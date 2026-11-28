@@ -1021,3 +1021,44 @@ test('E2-tx: a card made with the name field (no title given) is a note file at 
 });
 
 module.exports = { layout, node, snap, sample, sampleHeight, folded, converging, sized, sizedHeight, branchBase };
+
+
+// P1.12-x: a staged reply of 10 cards on a 40-card map cost ~1.5 s; the work that grew with the card count and repeated whole-map or parent-note reads is pinned here (call counts, not time).
+const costOf = async (count) => {
+  const h = await harness(tree4);
+  serialQueue(h);
+  const n = { readMap: 0, resolveTopicModel: 0, madeInFlight: 0, madePeak: 0 };
+  const readMap = h.repo.readMap.bind(h.repo);
+  h.repo.readMap = (...args) => { n.readMap++; return readMap(...args); };
+  const resolve = h.repo.resolveTopicModel.bind(h.repo);
+  h.repo.resolveTopicModel = (...args) => { n.resolveTopicModel++; return resolve(...args); };
+  const readNote = h.repo.readNote.bind(h.repo);
+  let inMade = false;
+  const made = h.view.readMadeNotes.bind(h.view);
+  h.view.readMadeNotes = async (...args) => { inMade = true; try { return await made(...args); } finally { inMade = false; } };
+  h.repo.readNote = async (...args) => {
+    if (!inMade) return readNote(...args);
+    n.madeInFlight++; n.madePeak = Math.max(n.madePeak, n.madeInFlight);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    n.madeInFlight--;
+    return readNote(...args);
+  };
+  const lines = await within(chatApply(h, kidsOf(h, count)), 5000, 'the reply is applied');
+  assert.equal(lines.filter(line => line.status === 'done').length, count);
+  assert.equal(h.view.map.nodes.filter(item => /Kid/.test(item.path)).length, count);
+  return n;
+};
+test('P1.12-x: the Map.md reads of a staged reply do not grow with its card count (the commit read each new note back with a read of every map)', async () => {
+  const five = await costOf(5), ten = await costOf(10);
+  assert.equal(ten.readMap, five.readMap, `Map.md reads: 5 cards ${five.readMap}, 10 cards ${ten.readMap}`);
+});
+test('P1.12-x: the cards of one parent in a staged reply resolve the parent note\'s model once', async () => {
+  const ten = await costOf(10);
+  assert.ok(ten.resolveTopicModel <= 1, `resolveTopicModel ran ${ten.resolveTopicModel} times`);
+});
+test('P1.12-x: the notes a flush made are read back together, not one after the other', async () => {
+  const ten = await costOf(10);
+  assert.ok(ten.madePeak > 1, `peak reads in flight ${ten.madePeak}`);
+});
+
+module.exports = { layout, node, snap, sample, sampleHeight, folded, converging, sized, sizedHeight, branchBase };

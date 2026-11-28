@@ -1715,6 +1715,8 @@ export class VisualAgentMapView extends ItemView {
     historyAt: number;
     /** The reply stopped waiting for the write: a commit that is still running refuses to write on (see settleStaged). */
     abandoned: boolean;
+    /** The model each parent note settled for a card of this reply (the parent is read once per reply). */
+    models: Map<string, string>;
   } | null = null;
   private chatBatchWriteTimeoutMs = CHAT_BATCH_WRITE_TIMEOUT_MS;
   private chatBatchTailTimeoutMs = CHAT_BATCH_TAIL_TIMEOUT_MS;
@@ -2676,6 +2678,8 @@ export class VisualAgentMapView extends ItemView {
         vault.on("modify", file => {
           this.invalidateKnowledgeRefs(file.path);
           this.onBookNoteModified(file.path);
+          // A target card of the waiting chat plan: Apply greys now (E3-z).
+          this.mapChatConversation.noteModified(file.path);
         })
       );
     }
@@ -7168,15 +7172,19 @@ export class VisualAgentMapView extends ItemView {
   }
   /** After a step made card notes: the cards' notes are read from the files they were written to (their path is final now). */
   private async readMadeNotes(cards: PendingCard[]): Promise<void> {
-    for (const card of cards) {
-      const node = this.map?.nodes.find(item => item.id === card.node.id);
-      if (!node || !this.map) continue;
-      try {
-        this.notes.set(node.id, await this.plugin.repo.readNote(node.path, this.map));
-      } catch {
-        // The preview stays until the next read of the map.
-      }
-    }
+    // Read together (they are independent reads); each lands only if its card is still on the map.
+    await Promise.all(
+      cards.map(async card => {
+        const node = this.map?.nodes.find(item => item.id === card.node.id);
+        if (!node || !this.map) return;
+        try {
+          const note = await this.plugin.repo.readNote(node.path, this.map);
+          if (this.map?.nodes.some(item => item.id === node.id)) this.notes.set(node.id, note);
+        } catch {
+          // The preview stays until the next read of the map.
+        }
+      })
+    );
   }
   /** Returns the snapshots its history entry restores (taken after any conflict was resolved), or null when nothing ran. */
   private async mapChange(change: (map: MapDocument) => void, rebuildDerivedData = true): Promise<void> {
@@ -15609,9 +15617,18 @@ export class VisualAgentMapView extends ItemView {
    */
   private measureClipped(card: HTMLElement): boolean {
     card.toggleClass("is-clipped", false);
-    const clipped = card.scrollHeight > card.clientHeight + 1;
+    const clipped = this.overflows(card);
     card.toggleClass("is-clipped", clipped);
     return clipped;
+  }
+  private overflows(card: HTMLElement): boolean {
+    return card.scrollHeight > card.clientHeight + 1;
+  }
+  /** measureClipped over many cards without interleaving: all classes off, then all reads (one layout), then all classes on. */
+  private measureClippedBatch(cards: HTMLElement[]): void {
+    for (const card of cards) card.toggleClass("is-clipped", false);
+    const clipped = cards.map(card => this.overflows(card));
+    cards.forEach((card, i) => card.toggleClass("is-clipped", clipped[i]));
   }
   private markClipped(card: HTMLElement, fixed: boolean): void {
     if (fixed) this.measureClipped(card);
@@ -19896,9 +19913,15 @@ export class VisualAgentMapView extends ItemView {
       const above: string | null = modelParent.parentId;
       modelParent = (above && this.map.nodes.find(item => item.id === above)) || null;
     }
-    const model = modelParent
-      ? (await this.plugin.repo.resolveTopicModel(modelParent.path, this.map ?? undefined)).model
-      : this.plugin.currentModelChoice().model;
+    // The cards of one staged reply under the same parent settle the same model: read the parent note once for the reply.
+    let model: string;
+    if (!modelParent) model = this.plugin.currentModelChoice().model;
+    else if (this.chatMapBatch?.on && this.chatMapBatch.models.has(modelParent.path))
+      model = this.chatMapBatch.models.get(modelParent.path)!;
+    else {
+      model = (await this.plugin.repo.resolveTopicModel(modelParent.path, this.map ?? undefined)).model;
+      this.chatMapBatch?.models.set(modelParent.path, model);
+    }
     if (livingConfig && !livingConfig.current()) return undefined;
     if (!isManagedMapPath(this.plugin.settings, this.path)) {
       new Notice(t("ui.legacy_map_view_only"));
@@ -23334,6 +23357,8 @@ export class VisualAgentMapView extends ItemView {
    */
   private holdDetailHeights(live: boolean): void {
     if (!this.cardEls) return;
+    // Reads first, writes after: no layout is forced between two cards.
+    const held: Array<[HTMLElement, number]> = [];
     for (const [id, card] of this.cardEls) {
       if (card.dataset.detailHold || card.style.height !== "") continue;
       const height = live
@@ -23341,25 +23366,29 @@ export class VisualAgentMapView extends ItemView {
         : this.heightsSeenMap === this.map?.id
           ? this.heightsSeen.get(id)
           : undefined;
-      if (!height) continue;
+      if (height) held.push([card, height]);
+    }
+    for (const [card, height] of held) {
       card.style.height = `${height}px`;
       card.dataset.detailHold = "1";
       this.ensureClipParts(card);
-      if (!live) this.measureClipped(card);
     }
+    if (!live) this.measureClippedBatch(held.map(([card]) => card));
   }
   /** Cards with a set height changed their content lines too: their clipped state is looked at again after the class is on. */
   private remeasureDetailClips(): void {
-    for (const card of this.cardEls?.values() ?? []) if (card.style.height !== "") this.measureClipped(card);
+    this.measureClippedBatch([...(this.cardEls?.values() ?? [])].filter(card => card.style.height !== ""));
   }
   private releaseDetailHeights(): void {
+    const remeasure: HTMLElement[] = [];
     for (const card of this.cardEls?.values() ?? []) {
       if (card.dataset.detailHold) {
         card.style.removeProperty("height");
         delete card.dataset.detailHold;
         card.toggleClass("is-clipped", false);
-      } else if (card.style.height !== "") this.measureClipped(card);
+      } else if (card.style.height !== "") remeasure.push(card);
     }
+    this.measureClippedBatch(remeasure);
   }
   /** The zoom tier the viewport classes show now, and the viewport element they were put on. */
   private zoomTier: ZoomTier = "normal";
@@ -25873,7 +25902,17 @@ export class VisualAgentMapView extends ItemView {
     // memory and written as one transaction before anything else writes, or at the end.
     const stage =
       adds > 0 && batched && !scope
-        ? { on: false, base: null, created: [], cards: [], path: "", mapId: "", historyAt: 0, abandoned: false }
+        ? {
+            on: false,
+            base: null,
+            created: [],
+            cards: [],
+            path: "",
+            mapId: "",
+            historyAt: 0,
+            abandoned: false,
+            models: new Map<string, string>()
+          }
         : null;
     const staged: { index: number; label: string; ids: string[] }[] = [];
     this.chatMapBatch = stage;

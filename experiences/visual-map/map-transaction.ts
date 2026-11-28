@@ -976,7 +976,8 @@ export function begin(deps: TransactionDeps): Transaction {
             const file = s.file(node.path);
             journal.cards!.push({ path: node.path, file, text: written ?? (await s.app.vault.read(file)) });
             madeCards.push({ key: item.key, node });
-            const note = await s.readNote(node.path);
+            // Only its lifecycle fields are used: a map holding just this card settles its model at once (no read of every map).
+            const note = await s.readNote(node.path, { ...(item.map as MapDocument), nodes: [node] });
             const op: FileOp = {
               kind: "create",
               original: node.path,

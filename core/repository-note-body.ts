@@ -15,7 +15,7 @@ import { contentHash } from "./content-hash";
 import { managedSectionValue } from "../note-values";
 import { dedupeImageEmbeds, imageKey, imageKeysIn } from "./image-keys";
 import { readCoverBlock, stripCoverBlock } from "./book-pipeline/cover-block";
-import { LIVING_NODE_BEGIN, LIVING_NODE_END } from "./living-node-region";
+import { LIVING_NODE_BEGIN, LIVING_NODE_END, splitLivingNodeRegion } from "./living-node-region";
 
 export const REFERENCE_START = "<!-- visual-agent-map:references:start -->";
 export const REFERENCE_END = "<!-- visual-agent-map:references:end -->";
@@ -257,22 +257,33 @@ function sectionBounds(content: string, heading: NoteSection): { start: number; 
   return { start, end: Math.min(...candidates) };
 }
 
-/** The raw text between the Detail heading and the Detail block (outside the block `detail` reads), or null with no block. */
+/** The note without its Living Node region (kept apart on every write); unchanged when the region is torn. */
+function withoutRegion(content: string): string {
+  try {
+    return splitLivingNodeRegion(content).body;
+  } catch {
+    return content;
+  }
+}
+const DETAIL_HEADING = new RegExp(`^## (?:${NOTE_HEADING_SETS.map(set => set.Detail).join("|")})[ \\t]*\\r?$`, "gm");
+/** The raw text from the Detail heading to the Detail block (outside the block `detail` reads), or null with no block. */
 function detailGap(content: string): { from: number; to: number } | null {
   const to = content.indexOf(DETAIL_START);
   if (to < 0) return null;
-  const heading = [...content.slice(0, to).matchAll(/^## .+$/gm)].at(-1);
+  const heading = [...content.slice(0, to).matchAll(DETAIL_HEADING)].at(-1);
   return heading ? { from: heading.index + heading[0].length, to } : null;
 }
 /** What the owner typed between the Detail heading and the Detail block: empty when nothing is there. */
 export function detailLead(content: string): string {
-  const gap = detailGap(content);
-  return gap ? content.slice(gap.from, gap.to).trim() : "";
+  const body = withoutRegion(content);
+  const gap = detailGap(body);
+  return gap ? body.slice(gap.from, gap.to).trim() : "";
 }
 /** A rebuilt note keeps the text the owner typed between the Detail heading and the Detail block, where it was. */
 export function keepDetailLead(rebuilt: string, original: string): string {
-  const gap = detailGap(original);
-  const lead = gap ? original.slice(gap.from, gap.to) : "";
+  const body = withoutRegion(original);
+  const gap = detailGap(body);
+  const lead = gap ? body.slice(gap.from, gap.to) : "";
   const now = detailGap(rebuilt);
   return lead.trim() && now && !rebuilt.slice(now.from, now.to).trim()
     ? `${rebuilt.slice(0, now.from)}${lead}${rebuilt.slice(now.to)}`

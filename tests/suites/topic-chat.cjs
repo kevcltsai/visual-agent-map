@@ -2253,6 +2253,19 @@ integrationTest('P5.8c: ask + a failing expand action with the window open gives
   assert.equal(h2.notices.slice(before2).filter(text => text.trim()).length, 1, 'a direct run failure keeps its one Notice');
 });
 
+integrationTest('P5.8c: ask + expand [a fails, c is busy]: the busy reason is not swallowed, so two Notices (one per reason)', async () => {
+  const h = await harness(); h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
+  const requests = providerSpy(h); requests.refuse = new Error('VAM stub mode (fail closed): provider=codex path: /tmp/codex');
+  h.plugin.quickExpandPending.add(h.node('c').path);
+  mockChat(h, answer([ACT.runMap('expand', [h.ids.a, h.ids.c])], 'Expanding.'));
+  const before = h.notices.length;
+  assert.equal(await h.host('a').submit('ask', 'split both'), true);
+  await finished(h);
+  const failures = h.notices.slice(before).filter(text => text.trim());
+  assert.equal(failures.length, 2, `one Notice per un-told reason, got ${JSON.stringify(failures)}`);
+  assert.ok(failures.some(text => text.includes('fail closed')) && failures.some(text => text.includes(t('ui.ai_running_ai'))), JSON.stringify(failures));
+});
+
 // P5.8b: a provider that refuses (exits non-zero with a stderr text, or cannot be started) is told by exactly one Notice with a readable reason; the window unlocks.
 integrationTest('P5.8b: AI explore / research when the provider refuses: one Notice with the reason in en, zh-TW and zh-CN, the window unlocks, a success shows none', async () => {
   const refusals = [

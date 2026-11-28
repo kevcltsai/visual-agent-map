@@ -18535,17 +18535,22 @@ export class VisualAgentMapView extends ItemView {
       if (!target) continue;
       if (this.topicChatBusy(target)) {
         reason = t("ui.ai_running_ai");
+        noticed = false;
         continue;
       }
       const note = await this.plugin.repo.readNote(target.path, this.map ?? undefined);
       if (this.aiLockReason("write", [id], new Map([[id, note]]))) {
         reason = t("ui.ai_locked_notice");
+        noticed = false;
         continue;
       }
       if (action.action === "research_standard") {
         const run = await this.runTopicChatResearch(target, note, mode, language, action.direction, signal);
         if (run.result) done++;
-        else if (run.failure) reason = run.failure;
+        else if (run.failure) {
+          reason = run.failure;
+          noticed = false;
+        }
       } else if (action.action === "expand") {
         const outcome = await this.chatExpand(target, action.direction, signal);
         if (outcome.status === "succeeded") done++;
@@ -18569,6 +18574,7 @@ export class VisualAgentMapView extends ItemView {
           action.direction,
           message => {
             reason = message;
+            noticed = false;
           },
           () => {},
           {

@@ -269,6 +269,11 @@ export class AiCardPopover {
     this.on(retry, "click", () => void this.trial());
   }
 
+  /** True while the editor holds changes that are not saved. */
+  hasDraft(): boolean {
+    return this.dirty();
+  }
+
   requestClose(): void {
     if (!this.dirty()) this.host.cancel();
     else {

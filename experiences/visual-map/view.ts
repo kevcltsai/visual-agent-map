@@ -2909,6 +2909,14 @@ export class VisualAgentMapView extends ItemView {
     scope.register(["Shift"], "Enter", cardKey(true));
     // Mod+F opens the map search only while the keyboard is on the map itself; in an editor, the chat or any field it stays Obsidian's.
     scope.register(["Mod"], "f", (event: KeyboardEvent): boolean => this.searchKey(event));
+    // Mod+W closes the map tab, and a view's onClose cannot refuse: while the editor holds an unsaved draft the key asks
+    // Save / Discard / Keep editing first (living-node.md section 3) and the tab stays. With no draft Obsidian closes the tab.
+    scope.register(["Mod"], "w", (event: KeyboardEvent): boolean => {
+      const open = this.aiCardOpen;
+      if (this.closed || event.isComposing || !open?.win.hasDraft()) return true;
+      open.win.requestClose();
+      return false;
+    });
     this.scope = scope;
   }
   /** Mod+F: true leaves the key to Obsidian, false means the map search took it. */

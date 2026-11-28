@@ -1169,6 +1169,62 @@ test('P3.3 return: the editor stays open, the draft is kept and the focus is on 
   assert.match(h.raw('A'), /Old/);
 });
 
+// P3.3 Meta+W: the key goes through the view's scope; a view's onClose cannot refuse, so the key is where the draft is guarded.
+const metaW = async h => {
+  h.view.installUndoScope();
+  const key = h.view.scope.keys.find(k => k.key === 'w' && k.modifiers.length === 1 && k.modifiers[0] === 'Mod');
+  const passed = key ? key.func({ key: 'w', isComposing: false, defaultPrevented: false }, {}) : true;
+  if (passed) await h.view.onClose();
+  return passed;
+};
+
+test('P3.3 Meta+W with an unsaved draft asks Save / Discard / Return and keeps the view open; Return keeps the draft', async () => {
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'Draft');
+  assert.equal(await metaW(h), false, 'the key is claimed, the tab is not closed');
+  assert.equal(h.view.closed, false, 'the view stays open');
+  assert.ok(h.view.aiCardOpen, 'the editor stays open');
+  assert.equal(choices(h).hidden, false, 'Save / Discard / Return are shown');
+  assert.deepEqual(findAll(choices(h), i => i.tag === 'button').map(i => i.text), ['Save', 'Discard', 'Return']);
+  assert.match(h.raw('A'), /Old/, 'nothing written yet');
+  choice(h, 'Return').click();
+  assert.ok(h.view.aiCardOpen);
+  assert.equal(h.question().value, 'Draft', 'Return keeps the draft');
+  assert.match(h.raw('A'), /Old/);
+});
+
+test('P3.3 Meta+W then Save writes the draft before the editor closes; then Meta+W closes the view', async () => {
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'New question');
+  assert.equal(await metaW(h), false);
+  choice(h, 'Save').click();
+  await until(() => h.view.aiCardOpen === null);
+  assert.match(h.raw('A'), /New question/);
+  assert.equal(await metaW(h), true, 'no draft left: Obsidian closes the tab');
+  assert.equal(h.view.closed, true);
+});
+
+test('P3.3 Meta+W then Discard writes nothing and closes the editor; with no draft Meta+W closes the view with no prompt', async () => {
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'Draft');
+  assert.equal(await metaW(h), false);
+  choice(h, 'Discard').click();
+  assert.equal(h.view.aiCardOpen, null);
+  assert.match(h.raw('A'), /Old/);
+  assert.equal(h.view.closed, false);
+  const g = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  g.view.openAiCardPopover(g.node('A'));
+  assert.equal(await metaW(g), true, 'an untouched editor: the key passes through');
+  assert.equal(g.view.closed, true);
+  assert.equal(g.view.aiCardOpen, null);
+  const k = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  assert.equal(await metaW(k), true, 'no editor open: the key passes through');
+  assert.equal(k.view.closed, true);
+});
+
 test('P3.3 another card with unsaved changes: the editor stays on the original card and shows the close choices', async () => {
   const h = await popoverHarness([['A', null, { prompt: 'Old' }], ['B', null, { prompt: 'Other' }]]);
   h.view.openAiCardPopover(h.node('A'));

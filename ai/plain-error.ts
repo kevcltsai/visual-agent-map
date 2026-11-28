@@ -3,6 +3,8 @@ import { classifyProviderError } from "./provider-error";
 
 /** Raw provider output: JSON, schema text, status codes, stack frames. Never shown in a main message. */
 const TECHNICAL = /[{}[\]]|schema|json|required|properties|invalid_request|\$\.|\bat \S+:\d+|\b[45]\d\d\b|<\/?\w+>/i;
+/** An internal failure code such as living-node-context-too-large: kebab-case, never a sentence. */
+const CODE_LIKE = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
 const NETWORK = /timed? ?out|timeout|etimedout|econn|enotfound|network|socket|fetch failed|offline|aborted by/i;
 
 export function rawErrorText(error: unknown): string {
@@ -13,7 +15,7 @@ export function rawErrorText(error: unknown): string {
 
 /** True when the raw text must stay out of the main message (it goes under "Technical details"). */
 function isTechnicalErrorText(raw: string): boolean {
-  return !raw || raw.length > 400 || TECHNICAL.test(raw);
+  return !raw || raw.length > 400 || TECHNICAL.test(raw) || CODE_LIKE.test(raw);
 }
 
 /**
@@ -27,8 +29,10 @@ export function plainFailure(context: string, error: unknown, locale?: ContentLa
   const kind = classifyProviderError(raw);
   // A sentence the product wrote itself (already says what happened and what to do) passes through unchanged.
   if (!kind && !NETWORK.test(raw) && !isTechnicalErrorText(raw) && raw.length > 60) return raw;
-  const reason =
-    kind === "quota"
+  const tooLarge = CODE_LIKE.test(raw) && /too-large/.test(raw);
+  const reason = tooLarge
+    ? say("error.plain_reason_too_large")
+    : kind === "quota"
       ? say("error.plain_reason_quota")
       : kind === "auth"
         ? say("error.plain_reason_auth")
@@ -40,8 +44,9 @@ export function plainFailure(context: string, error: unknown, locale?: ContentLa
               ? raw.replace(/[.。]+$/, "")
               : "";
   const first = reason ? say("error.plain_failed_reason_0_1", context, reason) : say("error.plain_failed_0", context);
-  const next =
-    kind === "auth"
+  const next = tooLarge
+    ? say("error.plain_next_shrink")
+    : kind === "auth"
       ? say("error.plain_next_signin")
       : kind === "quota"
         ? say("error.plain_next_quota")

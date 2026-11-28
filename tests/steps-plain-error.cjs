@@ -63,3 +63,39 @@ test('the plugin recordFailure logs the raw text and returns plain words for the
   assert.doesNotMatch(shown, /[{}]|"type"/);
   assert.ok(logged.some(line => line.includes(RAW)), 'the raw text stays in the log');
 });
+
+// P3.7-a: an internal failure code must never be the "reason" in the notice; sources that are too large get a readable reason.
+const CODE_LIKE = /\b[a-z0-9]+(?:-[a-z0-9]+){2,}\b/;
+
+test('a too-large-sources block shows a readable reason, not the raw code, in every language', () => {
+  const MAP_UNCHANGED = { en: /map was not changed/i, 'zh-TW': /心智圖沒有被改動/, 'zh-CN': /心智图没有被改动/ };
+  const SIZE = { en: /too large/i, 'zh-TW': /太大/, 'zh-CN': /太大/ };
+  for (const raw of ['living-node-context-too-large', 'living-range-too-large']) {
+    for (const locale of LOCALES) {
+      const text = plainFailure(translate(locale, 'ui.ai_card'), new Error(raw), locale);
+      assert.doesNotMatch(text, CODE_LIKE, `${locale} ${raw}: ${text}`);
+      assert.doesNotMatch(text, /too-large/, text);
+      assert.match(text, SIZE[locale], text);
+      assert.match(text, MAP_UNCHANGED[locale], text);
+      // No AI call was made, so the text must not promise that a retry costs one.
+      assert.doesNotMatch(text, /1 more AI call|再用 1 次 AI|再用 1 次 AI/, text);
+    }
+  }
+});
+
+test('other code-like internal failure codes are kept out of the reason too', () => {
+  for (const raw of ['living-section-ambiguous', 'living-node-busy-or-stale', 'missing-search-decision']) {
+    for (const locale of LOCALES) {
+      const text = plainFailure(translate(locale, 'ui.ai_card'), new Error(raw), locale);
+      assert.doesNotMatch(text, CODE_LIKE, `${locale} ${raw}: ${text}`);
+    }
+  }
+});
+
+test('the too-large strings exist in all three languages', () => {
+  for (const key of ['error.plain_reason_too_large', 'error.plain_next_shrink']) {
+    const english = translate('en', key);
+    assert.notEqual(english, key);
+    for (const locale of ['zh-TW', 'zh-CN']) assert.notEqual(translate(locale, key), english, `${key} ${locale}`);
+  }
+});

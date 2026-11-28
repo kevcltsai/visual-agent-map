@@ -586,6 +586,9 @@ export class ChatActionWriter {
         if (changed) return changed;
         const removed = await this.ports.removeToUnassignedEntry(node, action.branch);
         for (const path of removed?.parkedPaths?.() ?? []) run.parked?.add(path);
+        // Removing a card alone sets its children's parent to null (removeNodes, map-model.ts): that is this reply's own change.
+        if (removed)
+          for (const seen of Object.values(baseline.topicHashes)) if (seen.parentId === node.id) seen.parentId = null;
         return done;
       }
       case "edit_md_file": {

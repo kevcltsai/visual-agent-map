@@ -11136,3 +11136,46 @@ test('F08b comparison save: no host method or no anchor = no button; it follows 
   eq(cmpHeads(cmpBlock(h)), ['', 'Fee (NT$)', 'Fee (US$)', 'Discount (%)']);
   h.panel.reset(); assert.equal(cmpSaveButton(h), undefined);
 });
+
+// A reply's own earlier step is not an outside edit: deleting a card (branch false) re-parents its children, so a later step on a child must not be stale.
+const extEdit = (h, key, field, value, path = h.node(key).path) => { const p = path; h.contents.set(p, h.contents.get(p).replace(new RegExp(`^${field}:.*$`, 'm'), `${field}: ${value}`).replace(field === 'title' ? /^# .*$/m : /(## Current Summary\n\n).*/, field === 'title' ? `# ${value}` : `$1${value}`)); };
+integrationTest('map chat: same reply - delete the parent, then its child: both steps are done, one undo restores ids, paths, parents and files', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const snap = () => h.view.map.nodes.map(n => `${n.id}|${n.path}|${n.parentId}`).sort();
+  const files = () => [...h.contents.keys()].sort();
+  const beforeMap = snap(), beforeFiles = files();
+  assert.equal(h.node('c').parentId, h.ids.a);
+  const lines = await apply(h, [
+    { kind: 'delete_topic', nodeId: h.ids.a, branch: false },
+    { kind: 'delete_topic', nodeId: h.ids.c, branch: false }
+  ]);
+  eq(lines.map(l => l.status), ['done', 'done'], JSON.stringify(lines));
+  assert.ok(!h.view.map.nodes.some(n => n.id === h.ids.a || n.id === h.ids.c));
+  await h.view.travel(false);
+  eq(snap(), beforeMap); eq(files(), beforeFiles);
+  for (const n of h.view.map.nodes) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`);
+});
+integrationTest('map chat: same reply - delete the parent, then an outside edit of the child\'s summary: the child step is still stale and the edit stays', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const remove = h.view.removeToUnassignedEntry.bind(h.view), childPath = h.node('c').path; let edited = false;
+  h.view.removeToUnassignedEntry = async (...args) => { const entry = await remove(...args); if (!edited) { edited = true; extEdit(h, 'c', 'summary', 'Owner wrote this', childPath); } return entry; };
+  const lines = await apply(h, [
+    { kind: 'delete_topic', nodeId: h.ids.a, branch: false },
+    { kind: 'delete_topic', nodeId: h.ids.c, branch: false }
+  ]);
+  eq(lines.map(l => l.status), ['done', 'skipped'], JSON.stringify(lines)); assert.match(lines[1].text, /changed after you sent/);
+  assert.ok(h.view.map.nodes.some(n => n.id === h.ids.c), 'the child stays');
+  assert.match(h.contents.get(childPath), /Owner wrote this/);
+});
+integrationTest('map chat: same reply - an own summary edit of A, then an outside title edit of A: the next step on A is still stale', async () => {
+  const h = await harness(); await h.view.hydrate();
+  // The outside edit lands right after this reply's own first write has been taken into the baseline.
+  const read = h.repo.readNote.bind(h.repo); let injected = false;
+  h.repo.readNote = async (...args) => { const note = await read(...args); if (!injected && new Error().stack.includes('chatTopicAccept')) { injected = true; extEdit(h, 'a', 'title', 'Owner title'); } return note; };
+  const lines = await apply(h, [
+    { kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary' },
+    { kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary 2' }
+  ]);
+  assert.ok(injected); eq(lines.map(l => l.status), ['done', 'skipped'], JSON.stringify(lines));
+  assert.match(h.contents.get(h.node('a').path), /Owner title/);
+});

@@ -352,6 +352,18 @@ test('negative (F1 consumers): a plain focus restore that is not a field open/cl
   } finally { make.onFocus = null; }
 });
 
+test('hover jump: the real mouseenter on a jammed, unselected card leaves the viewport where it was; focusing it (the control) still pans', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
+  try {
+    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
+    card.handlers.get('mouseenter')({ target: card });
+    h.view.clearHoverTimer();
+    assert.equal(at(), start, 'first hover does not move the canvas');
+    card.handlers.get('focusin')({ target: card });
+    assert.notEqual(at(), start, 'control: focusing the same card still pans it');
+  } finally { make.onFocus = null; }
+});
+
 test('a fixed-height card is not clipped while its summary is being typed: no height, no fade; saving or Esc brings the height back', async () => {
   const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf');
   const node = h.view.map.nodes.find(n => n.id === h.ids.leaf); node.height = 120; h.build();

@@ -1075,18 +1075,6 @@ test('F13b: a user selection (not a framing action) still pans a card clear of t
   assert.notEqual(view.map.viewport.x, before, 'the canvas still pans outside a framing action');
 });
 
-test('hover jump: first hover (mouseenter) of a card that is not selected leaves the viewport where it was (no pan), a selected one still pans', () => {
-  const { view } = fitWithToolsFixture();
-  view.map.viewport = { ...inset.fitViewport({ minX: -360, minY: 0, maxX: 280, maxY: 540 }, { width: 640, height: 674 }, { top: 0, right: 0, bottom: 0, left: 0 }) };
-  const before = { ...view.map.viewport };
-  view.selection.setSelected('c1');
-  view.alignCardToolsOnHover(view.cardEls.get('c2')); // mouseenter on c2, which is not the selected card
-  assert.deepEqual({ ...view.map.viewport }, before, 'hovering an unselected card does not move the canvas');
-  view.selection.setSelected('c2');
-  view.alignCardTools(view.cardEls.get('c2'));
-  assert.notEqual(view.map.viewport.x, before.x, 'the selected card still pans');
-});
-
 // Review round 1, M3: framing a reply's ring with one to three cards must show the picture they circle too.
 test('M3: fitCards on ring cards frames the picture as well, not only the cards (and plain fit-only frames are unchanged)', () => {
   const { view, nodes } = makeView();

@@ -7,7 +7,7 @@ const dom = require('../support-dom.cjs');
 const { element, find, findAll, byLabel, tick } = dom;
 
 const { TopicChatWindow } = load('experiences/visual-map/topic-chat.ts', { obsidian });
-const { t } = load('i18n.ts');
+const { t, translate } = load('i18n.ts');
 const hasClass = (item, name) => dom.hasCls(item, name);
 
 function fixture({ anchor, submit, steer, stoppable, sources } = {}) {
@@ -470,6 +470,14 @@ function page() {
   return { doc, root: rootEl };
 }
 
+/** main.ts plus the view bundle's own setUiLanguage (the bundle has its own copy of i18n), so a test can switch the language the view speaks. */
+function viewEntry() {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'vam-topic-chat-'));
+  const file = path.join(dir, 'entry.ts');
+  fs.writeFileSync(file, `export * from ${JSON.stringify(path.join(root, 'main'))};\nexport { setUiLanguage } from ${JSON.stringify(path.join(root, 'i18n'))};\n`);
+  return file;
+}
+
 /** A trimmed copy of the map-chat harness: the real view and repository, a fake render() that repaints the overlay like render() does. */
 async function harness() {
   const { repo, app, files } = repoFixture('en');
@@ -507,7 +515,7 @@ async function harness() {
   });
   app.workspace = { getLeavesOfType: () => [], getActiveViewOfType: () => null, requestSaveLayout() {}, on() { return {}; } };
   const Notice = dom.makeNotice(notices);
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, MarkdownView, Notice, Modal: class { constructor(a) { this.app = a; } open() { control.modals.push(this); } close() {} }, Component: class { load() {} unload() {} } } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, createFragment: dom.createFragment, CSS: { escape: v => String(v) } });
+  const { VisualAgentMapView, setUiLanguage } = load(path.relative(root, viewEntry()), { obsidian: { ...obsidian, MarkdownView, Notice, Modal: class { constructor(a) { this.app = a; } open() { control.modals.push(this); } close() {} }, Component: class { load() {} unload() {} } } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, createFragment: dom.createFragment, CSS: { escape: v => String(v) } });
   const view = new VisualAgentMapView({ app }, plugin);
   ctx.view = view;
   const p = page();
@@ -525,7 +533,7 @@ async function harness() {
   view.render = () => { repaint(); };
   await reload(); repaint();
   const h = {
-    repo, files, app, view, plugin, ids, control, notices, Notice, page: p, repaint, overlay: () => overlay,
+    repo, files, app, view, plugin, ids, control, notices, Notice, setUiLanguage, page: p, repaint, overlay: () => overlay,
     node: key => view.map.nodes.find(n => n.id === ids[key]),
     saved: async () => (await repo.readMap(MAP)).nodes,
     entry: key => view.topicChatSessions.get(ids[key]),
@@ -756,7 +764,7 @@ function providerSpy(h) {
   const requests = [];
   const reply = schema => (schema ? JSON.stringify({ summary: 'S', detail: 'D', suggestions: [], visualReferences: [] }) : '# Body\n> b\n## Light\n> l\n## Noise\n> n\n## Heat\n> h');
   // `requests.hold` (a deferred) keeps every reply back until it resolves: the user can change the note meanwhile.
-  const answer = async (request, schema, controls) => { requests.push(request); controls.onAccepted?.(); await requests.hold?.promise; return reply(schema); };
+  const answer = async (request, schema, controls) => { requests.push(request); controls.onAccepted?.(); await requests.hold?.promise; if (requests.refuse) throw requests.refuse; return reply(schema); };
   // The Claude CLI turns its controls into its command line the way runTask does (ai/runtime/claude-code-cli.ts).
   real.aiRuntime.claude = () => ({ prewarm() {}, runTask: async (_prompt, model, effort, schema, controls) => answer({ provider: 'claude', controls, args: claudeTaskArgs(model, effort, schema, controls.webSearch ?? (controls.searchBudget ?? 0) > 0) }, schema, controls) });
   real.aiRuntime.codex = (_dir, local) => ({ runTask: async (_prompt, _model, _effort, schema, controls) => answer({ provider: 'codex', local, controls }, schema, controls) });
@@ -2224,4 +2232,41 @@ integrationTest('topic chat ask: map sources are sent first and read-only; a rep
   assert.equal(JSON.parse(h.requests[1].context.json).mapSources, undefined); assert.equal((await h.repo.readNote(h.node('a').path)).title, 'Body', 'the conversation that read sources stays behind the plan');
   const n = await harness(); mockChat(n, answer([{ kind: 'rename_topic', nodeId: n.ids.a, title: 'Direct' }]));
   await n.host('a').submit('ask', 'rename'); await finished(n); assert.equal((await n.repo.readNote(n.node('a').path)).title, 'Direct');
+});
+
+// P5.8b: a provider that refuses (exits non-zero with a stderr text, or cannot be started) is told by exactly one Notice with a readable reason; the window unlocks.
+integrationTest('P5.8b: AI explore / research when the provider refuses: one Notice with the reason in en, zh-TW and zh-CN, the window unlocks, a success shows none', async () => {
+  const refusals = [
+    new Error('VAM stub mode (fail closed): provider=codex path: /tmp/codex'),
+    Object.assign(new Error('spawn /nowhere/codex ENOENT'), { code: 'ENOENT' })
+  ];
+  const lead = { research: 'ui.topic_chat_failed_0', expand: 'log.ai_split_failed' };
+  // Each language runs all four kind / window / refusal pairings (every combination would only repeat the same paths).
+  const cases = [['research', true, 0], ['research', false, 1], ['expand', true, 1], ['expand', false, 0]];
+  for (const language of ['en', 'zh-TW', 'zh-CN']) for (const [kind, windowOpen, which] of cases) {
+    const refusal = refusals[which];
+    const label = `${language} ${kind} ${refusal.code ?? 'exit97'} window ${windowOpen ? 'open' : 'closed'}`;
+    const h = await harness(); h.setUiLanguage(language); h.plugin.settings.language = language; h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
+    const requests = providerSpy(h); requests.refuse = refusal; requests.hold = deferred();
+    const host = h.host('b');
+    const before = h.notices.length;
+    assert.equal(await host.submit(kind, 'dig deeper'), true, label);
+    await waitFor(() => requests.length >= 1);
+    if (!windowOpen) host.close();
+    requests.hold.resolve(); await idle(h, 'b');
+    const failures = h.notices.slice(before).filter(text => text.trim());
+    assert.equal(failures.length, 1, `${label}: exactly one Notice, got ${JSON.stringify(failures)}`);
+    assert.ok(failures[0].startsWith(translate(language, lead[kind], '')), `${label}: says in ${language} what did not finish: ${failures[0]}`);
+    assert.ok(failures[0].includes(refusal.code === 'ENOENT' ? 'ENOENT' : 'fail closed'), `${label}: gives the reason: ${failures[0]}`);
+    assert.equal(/[\u4e00-\u9fff]/.test(failures[0]), language !== 'en', `${label}: in the interface language: ${failures[0]}`);
+    assert.equal(h.entry('b').session.running, false, `${label}: unlocked`);
+    assert.equal(h.plugin.running.size, 0, `${label}: no stuck busy`);
+    assert.equal(h.plugin.activeTasks.size, 0, `${label}: no stuck task`);
+    // The button is usable again: the same request goes through once the provider answers, with no failure Notice.
+    requests.refuse = null; requests.hold = null; const after = h.notices.length;
+    if (!windowOpen) h.view.openTopicChat(h.node('b'));
+    assert.equal(await h.host('b').submit(kind, 'again'), true, `${label}: usable again`);
+    await idle(h, 'b');
+    assert.deepEqual(h.notices.slice(after).filter(text => text.includes('Your map was not changed') || text.includes('沒有變動') || text.includes('没有变动')), [], `${label}: a success shows no failure Notice: ${h.notices.slice(after)}`);
+  }
 });

@@ -2675,6 +2675,8 @@ export class VisualAgentMapView extends ItemView {
         vault.on("modify", file => {
           this.invalidateKnowledgeRefs(file.path);
           this.onBookNoteModified(file.path);
+          // A target card of the waiting chat plan: Apply greys now (E3-z).
+          this.mapChatConversation.noteModified(file.path);
         })
       );
     }

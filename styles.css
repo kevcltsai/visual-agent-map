@@ -834,6 +834,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-plan-blocked { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-map-chat-plan-items { margin: 4px 0 0; padding-inline-start: 1.6em; color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
 .vam-map-chat-plan-estimate { font-weight: var(--font-semibold); font-size: var(--font-ui-small); }
+.vam-map-chat-plan-buttons button.vam-map-chat-plan-apply:disabled { opacity: 0.4; cursor: not-allowed; }
 .vam-map-chat-plan-note, .vam-map-chat-plan-state { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-map-chat-plan-buttons { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .vam-map-chat-plan-summary { font-size: var(--font-ui-small); overflow-wrap: anywhere; }

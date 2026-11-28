@@ -207,7 +207,7 @@ export class MapChatConversation {
   /** Per waiting plan card: the cards its actions name and whether one of them changed after the proposal (E3-y). */
   private readonly planGates = new WeakMap<
     MapChatPlanCard,
-    { targets: string[]; stale: boolean; check(): Promise<boolean> }
+    { targets: string[]; stale: boolean; check(only?: readonly string[]): Promise<boolean> }
   >();
   /** The running turn's request (Stop and closing abort it); null while none runs. */
   controller: AbortController | null = null;
@@ -233,6 +233,26 @@ export class MapChatConversation {
       this.ports.panel()?.settlePlan(pending, "cancelled");
       this.ports.plans().get(pending)?.plan("cancelled");
     }
+  }
+  /**
+   * A note was saved (the view's vault 'modify'): while a plan card waits and the note is one of its targets, only that card's stamp
+   * is compared and the card is drawn again, so Apply greys with the reason at once instead of at the click. Otherwise no work.
+   */
+  noteModified(path: string): void {
+    const chat = this.ports.panel();
+    const pending = chat?.pendingPlan() ?? null;
+    const gate = pending ? this.planGates.get(pending) : undefined;
+    if (!chat || !pending || !gate || gate.stale) return;
+    const id = this.ports.map()?.nodes.find(node => node.path === path)?.id;
+    if (!id || !gate.targets.includes(id)) return;
+    const token = this.planToken;
+    void gate
+      .check([id])
+      .then(stale => {
+        if (stale && token === this.planToken && pending.state === "pending" && !this.ports.closed())
+          chat.refreshPlan();
+      })
+      .catch(() => undefined);
   }
   private planReasonText(
     reason: MapChatPlanReason,
@@ -340,11 +360,11 @@ export class MapChatConversation {
     const gate = {
       targets,
       stale: false,
-      check: async (): Promise<boolean> => {
+      check: async (only: readonly string[] = targets): Promise<boolean> => {
         const before = await seen;
         if (!before) return gate.stale;
-        const now = await this.ports.targetStamps(targets);
-        gate.stale = gate.stale || targets.some(id => before[id] !== now[id]);
+        const now = await this.ports.targetStamps(only);
+        gate.stale = gate.stale || only.some(id => before[id] !== now[id]);
         return gate.stale;
       }
     };

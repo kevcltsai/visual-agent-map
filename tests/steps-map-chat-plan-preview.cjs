@@ -456,3 +456,58 @@ test('E3-y branch delete (counter-example): a descendant of the deleted branch c
   assert.equal(h.view.map.nodes.length, before, 'nothing deleted');
   assert.match(card.blocked(), /changed after this proposal/);
 });
+
+/** The view's own vault listeners (a hand edit of the .md file raises 'modify'); the fake vault has no events of its own. */
+function listenToVault(h) {
+  const handlers = { modify: [] };
+  h.app.vault.on = (name, fn) => { (handlers[name] ??= []).push(fn); return { name, fn }; };
+  h.app.workspace.on = () => ({}); h.view.registerEvent = () => {};
+  h.view.registerWorkspaceEvents();
+  return {
+    edit: async id => {
+      const file = h.app.vault.getAbstractFileByPath(h.view.map.nodes.find(n => n.id === id).path);
+      await h.app.vault.process(file, text => text + '\nuser edit after the proposal\n');
+      for (const fn of handlers.modify) fn(file);
+      await new Promise(r => setTimeout(r, 30));
+    }
+  };
+}
+
+test('E3-z stale early: a target card\'s note edited while the plan waits greys Apply with the reason at once, without a click', async () => {
+  const { h, card } = await planned();
+  await new Promise(r => setTimeout(r, 20)); // the proposal's stamps are read
+  const vault = listenToVault(h);
+  assert.equal(card.blocked(), null);
+  const draws = h.chat.calls.filter(c => c[0] === 'refreshPlan').length;
+  await vault.edit(h.ids.a);
+  assert.match(card.blocked(), /changed after this proposal/);
+  assert.equal(h.chat.calls.filter(c => c[0] === 'refreshPlan').length, draws + 1, 'the card is drawn again, no click');
+  assert.equal(card.state, 'pending');
+});
+
+test('E3-z stale early (counter-example): a note the plan does not name, or no plan waiting, does no work', async () => {
+  const { h, card } = await planned([]);
+  await new Promise(r => setTimeout(r, 20));
+  const vault = listenToVault(h);
+  let reads = 0; const real = h.view.chatFileText.bind(h.view);
+  h.view.chatFileText = path => { reads++; return real(path); };
+  const draws = h.chat.calls.filter(c => c[0] === 'refreshPlan').length;
+  const other = await h.repo.createNote('Elsewhere', 'gpt-6-luna', h.view.map, MAP, 'inherited');
+  h.view.map.nodes.push(other);
+  await vault.edit(other.id);
+  assert.equal(card.blocked(), null);
+  assert.equal(reads, 0, 'a non-target note is not even read');
+  assert.equal(h.chat.calls.filter(c => c[0] === 'refreshPlan').length, draws);
+  card.state = 'cancelled';
+  await vault.edit(h.ids.a);
+  assert.equal(reads, 0, 'no plan waits: no work');
+});
+
+test('E3-z disabled Apply looks disabled: the rule exists in styles.css (no !important, no :has)', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  const rule = css.split('\n').find(line => /\.vam-map-chat-plan-apply:disabled/.test(line));
+  assert.ok(rule, 'a :disabled rule for the plan Apply button');
+  assert.match(rule, /opacity:\s*0\.\d+/);
+  assert.match(rule, /cursor:\s*not-allowed/);
+  assert.doesNotMatch(rule, /!important|:has\(/);
+});

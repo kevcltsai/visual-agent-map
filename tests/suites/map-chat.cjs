@@ -675,12 +675,12 @@ integrationTest('map chat: F3 - the summary changed while the AI was replying: t
   assert.equal((await h.note('a')).summary, 'User wrote this summary'); assert.equal((await h.note('b')).title, 'Mind work');
 });
 
-integrationTest('map chat: F3 - a changed title or parent makes rename, move and delete stale; an outline-only card is judged by title and parent only', async () => {
+integrationTest('map chat: F3 - a changed title or parent makes rename, move and delete stale; an outline-only card is judged by title, parent and summary (P2.10-c c5)', async () => {
   const h = await harness(); await h.view.hydrate();
   const baseline = topicBaseline(h, { full: false });
   await h.repo.updateNote(h.node('a').path, { summary: 'Edited summary' }); await h.view.hydrate();
   const ok = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], {}, undefined, baseline);
-  eq(ok.map(l => l.status), ['done'], 'the summary was never shown in full, so it is not compared');
+  eq(ok.map(l => l.status), ['skipped'], 'chat-data:37 compares the summary of every card the reply saw, outline-only included');
   const base2 = topicBaseline(h);
   await h.repo.updateNote(h.node('b').path, { title: 'Mind renamed by user' }); await h.view.hydrate();
   await h.plugin.mutate(() => h.view.mapChange(map => { map.nodes.find(n => n.id === h.ids.c).parentId = h.ids.b; })); await h.view.hydrate();
@@ -11211,4 +11211,47 @@ test('F08b comparison save: no host method or no anchor = no button; it follows 
   h.setLanguage('zh-TW'); h.panel.relabel(); assert.equal(cmpSaveButton(h).text, '另存成新卡'); h.setLanguage('zh-CN'); h.panel.relabel(); assert.equal(cmpSaveButton(h).text, '另存为新卡'); h.setLanguage('en'); h.panel.relabel();
   eq(cmpHeads(cmpBlock(h)), ['', 'Fee (NT$)', 'Fee (US$)', 'Discount (%)']);
   h.panel.reset(); assert.equal(cmpSaveButton(h), undefined);
+});
+
+// A reply's own earlier step is not an outside edit: deleting a card (branch false) re-parents its children, so a later step on a child must not be stale.
+const extEdit = (h, key, field, value, path = h.node(key).path) => { const p = path; h.contents.set(p, h.contents.get(p).replace(new RegExp(`^${field}:.*$`, 'm'), `${field}: ${value}`).replace(field === 'title' ? /^# .*$/m : /(## Current Summary\n\n).*/, field === 'title' ? `# ${value}` : `$1${value}`)); };
+integrationTest('map chat: same reply - delete the parent, then its child: both steps are done, one undo restores ids, paths, parents and files', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const snap = () => h.view.map.nodes.map(n => `${n.id}|${n.path}|${n.parentId}`).sort();
+  const files = () => [...h.contents.keys()].sort();
+  const beforeMap = snap(), beforeFiles = files();
+  assert.equal(h.node('c').parentId, h.ids.a);
+  const lines = await apply(h, [
+    { kind: 'delete_topic', nodeId: h.ids.a, branch: false },
+    { kind: 'delete_topic', nodeId: h.ids.c, branch: false }
+  ]);
+  eq(lines.map(l => l.status), ['done', 'done'], JSON.stringify(lines));
+  assert.ok(!h.view.map.nodes.some(n => n.id === h.ids.a || n.id === h.ids.c));
+  await h.view.travel(false);
+  eq(snap(), beforeMap); eq(files(), beforeFiles);
+  for (const n of h.view.map.nodes) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`);
+});
+integrationTest('map chat: same reply - delete the parent, then an outside edit of the child\'s summary: the child step is still stale and the edit stays', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const remove = h.view.removeToUnassignedEntry.bind(h.view), childPath = h.node('c').path; let edited = false;
+  h.view.removeToUnassignedEntry = async (...args) => { const entry = await remove(...args); if (!edited) { edited = true; extEdit(h, 'c', 'summary', 'Owner wrote this', childPath); } return entry; };
+  const lines = await apply(h, [
+    { kind: 'delete_topic', nodeId: h.ids.a, branch: false },
+    { kind: 'delete_topic', nodeId: h.ids.c, branch: false }
+  ]);
+  eq(lines.map(l => l.status), ['done', 'skipped'], JSON.stringify(lines)); assert.match(lines[1].text, /changed after you sent/);
+  assert.ok(h.view.map.nodes.some(n => n.id === h.ids.c), 'the child stays');
+  assert.match(h.contents.get(childPath), /Owner wrote this/);
+});
+integrationTest('map chat: same reply - an own summary edit of A, then an outside title edit of A: the next step on A is still stale', async () => {
+  const h = await harness(); await h.view.hydrate();
+  // The outside edit lands right after this reply's own first write has been taken into the baseline.
+  const read = h.repo.readNote.bind(h.repo); let injected = false;
+  h.repo.readNote = async (...args) => { const note = await read(...args); if (!injected && new Error().stack.includes('chatTopicAccept')) { injected = true; extEdit(h, 'a', 'title', 'Owner title'); } return note; };
+  const lines = await apply(h, [
+    { kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary' },
+    { kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary 2' }
+  ]);
+  assert.ok(injected); eq(lines.map(l => l.status), ['done', 'skipped'], JSON.stringify(lines));
+  assert.match(h.contents.get(h.node('a').path), /Owner title/);
 });

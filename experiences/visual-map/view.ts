@@ -212,6 +212,7 @@ import {
   shapeKindFor,
   showsToResearch
 } from "./topic-kind-shape";
+import { capEditorDrafts, editorDraftKey, pruneEditorDrafts } from "../../core/living-editor-drafts";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import {
@@ -17312,10 +17313,34 @@ export class VisualAgentMapView extends ItemView {
       // A change between the last input check and this listener is not missed.
       void check();
     };
+    // An unsaved draft kept from an earlier close of this card's editor (data.json), offered back by the editor.
+    const drafts = (this.plugin.settings.livingEditorDrafts ??= {});
+    if (node && pruneEditorDrafts(drafts, mapId, new Set(this.map.nodes.map(item => item.id))))
+      void this.plugin.saveSettings();
+    const draftKey = node ? editorDraftKey(mapId, node.id) : null;
     const win = new AiCardPopover(
       {
         cardTitle: node ? (note?.title ?? node.path) : null,
         initial: { question: split.question, sources: split.sources, keepOld: true },
+        restored: draftKey ? drafts[draftKey] : undefined,
+        persist: draft => {
+          if (!draftKey) return;
+          if (!draft) {
+            if (!drafts[draftKey]) return;
+            delete drafts[draftKey];
+          } else {
+            drafts[draftKey] = {
+              title: draft.values.title,
+              question: draft.values.question,
+              sources: draft.values.sources,
+              reconfirm: draft.values.reconfirm ?? [],
+              base: draft.base,
+              at: Date.now()
+            };
+            capEditorDrafts(drafts);
+          }
+          void this.plugin.saveSettings();
+        },
         anchor: () => {
           const area = this.contentEl?.querySelector<HTMLElement>(".vam-canvas-overlay")?.getBoundingClientRect();
           return area ? { card: area, area, controls: null } : null;

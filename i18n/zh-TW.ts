@@ -1283,6 +1283,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.living_node_save_first": "先儲存相同設定，再採用。",
   "ui.living_node_convert": "轉為普通卡",
   "ui.living_node_dirty": "未儲存的設定",
+  "ui.living_node_draft_restored": "已帶回你上次未儲存的修改。可以存好、放棄或返回繼續編輯。",
+  "ui.living_node_draft_stale": "你離開後這張卡已被改過。存好前請先確認：存好會取代卡片目前的設定。",
   "ui.living_node_use_run_card": "請使用「執行卡片」更新這張 AI 卡片。",
   "ui.ai_run_all_empty": "先新增一張 AI 卡",
   "ui.ai_run_all_stop": "停止全部執行",

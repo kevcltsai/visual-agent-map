@@ -193,7 +193,7 @@ async function harness(spec, { confirm = true } = {}) {
   const notices = [], menus = [], modals = [], calls = [], usage = [];
   let gate = null;
   const host = withExpansionCoordinator({
-    repo, settings: { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low' }, running: new Set(), logs: { appendLog() {} },
+    repo, settings: { ...DEFAULT_SETTINGS, livingEditorDrafts: {}, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low' }, saveSettings: async function () { (this.settingsSaved ??= []).push(JSON.stringify(this.settings.livingEditorDrafts)); }, running: new Set(), logs: { appendLog() {} },
     pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, expansionBatches: new Map(),
     recordFailure: (_l, e) => String(e?.message ?? e), views: () => [], mutate: async work => work(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     openDetails: async () => {}, invalidateLivingTrial() {}, restoreLivingOfficial: async () => {}, showLivingTrial: async () => {},
@@ -1225,6 +1225,93 @@ test('P3.3 Meta+W then Discard writes nothing and closes the editor; with no dra
   const k = await popoverHarness([['A', null, { prompt: 'Old' }]]);
   assert.equal(await metaW(k), true, 'no editor open: the key passes through');
   assert.equal(k.view.closed, true);
+});
+
+// P3.3 draft persistence: any close that skips the choices keeps the unsaved draft in data.json and offers it back.
+const drafts = h => h.view.plugin.settings.livingEditorDrafts;
+const reopen = h => { h.view.closed = false; h.view.openAiCardPopover(h.node('A')); };
+const restoredLines = h => findAll(choices(h), i => /Your unsaved changes from last time/.test(i.text ?? '')).length;
+for (const route of ['the tab X', 'Close tab from the command palette', 'closing the window', 'Meta+W while the right panel has focus']) {
+  test(`P3.3 draft kept: ${route} closes the view with a draft, and the same card's editor offers it back`, async () => {
+    const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+    h.view.openAiCardPopover(h.node('A'));
+    type(h, 'Draft kept');
+    // None of these routes calls requestClose: the leaf is detached and the view's onClose runs.
+    await h.view.onClose();
+    assert.equal(h.view.aiCardOpen, null);
+    const key = Object.keys(drafts(h));
+    assert.equal(key.length, 1, 'one draft is kept');
+    assert.equal(drafts(h)[key[0]].question, 'Draft kept');
+    assert.match(h.raw('A'), /Old/, 'the note is not written');
+    reopen(h);
+    assert.equal(h.question().value, 'Draft kept', 'the draft is filled back');
+    assert.equal(choices(h).hidden, false, 'Save / Discard / Return are offered');
+    assert.equal(restoredLines(h), 1, 'the restored line is shown');
+    assert.match(h.raw('A'), /Old/, 'restoring writes nothing');
+  });
+}
+
+test('P3.3 draft: Save and Discard clear the kept draft; Return keeps it', async () => {
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'One');
+  await h.view.onClose();
+  reopen(h);
+  choice(h, 'Return').click();
+  assert.equal(Object.keys(drafts(h)).length, 1, 'Return keeps the draft');
+  choice(h, 'Save').click();
+  await until(() => h.view.aiCardOpen === null);
+  assert.match(h.raw('A'), /One/);
+  assert.deepEqual(drafts(h), {}, 'Save clears it');
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'Two');
+  await h.view.onClose();
+  reopen(h);
+  choice(h, 'Discard').click();
+  assert.equal(h.view.aiCardOpen, null);
+  assert.deepEqual(drafts(h), {}, 'Discard clears it');
+  assert.match(h.raw('A'), /One/, 'Discard writes nothing');
+});
+
+test('P3.3 draft: typing is kept after a pause, and typing back to the saved text removes it', async () => {
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'Typing');
+  assert.deepEqual(drafts(h), {}, 'not on every key press');
+  await new Promise(r => setTimeout(r, 800));
+  assert.equal(Object.keys(drafts(h)).length, 1, 'kept after the pause');
+  assert.ok(h.view.plugin.settingsSaved.length >= 1, 'data.json is saved');
+  type(h, 'Old');
+  await new Promise(r => setTimeout(r, 800));
+  assert.equal(Object.keys(drafts(h)).length, 0, 'removed when it equals the saved text');
+  h.pop().keydown({ key: 'Escape' });
+  assert.equal(h.view.aiCardOpen, null, 'back to the saved text: closes without asking');
+});
+
+test('P3.3 draft: a card changed since the draft was kept shows a warning and is not overwritten', async () => {
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'Mine');
+  await h.view.onClose();
+  const stale = Object.values(drafts(h))[0];
+  stale.base = 'a different saved configuration';
+  reopen(h);
+  assert.equal(h.question().value, 'Mine');
+  assert.ok(findAll(choices(h), i => /changed after you left/.test(i.text ?? '')).length === 1, 'the stale warning is shown');
+  assert.match(h.raw('A'), /Old/, 'the card is untouched until the user saves');
+});
+
+test('P3.3 draft: drafts of cards the map no longer has are dropped, and a missing or damaged field loads as none', async () => {
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  const mapId = h.view.map.id;
+  drafts(h)[`${mapId}|gone`] = { title: '', question: 'x', sources: [], reconfirm: [], base: 'b', at: 1 };
+  drafts(h)['other-map|n1'] = { title: '', question: 'y', sources: [], reconfirm: [], base: 'b', at: 1 };
+  h.view.openAiCardPopover(h.node('A'));
+  assert.deepEqual(Object.keys(drafts(h)), ['other-map|n1'], 'this map\'s dead card is dropped; another map\'s draft is not touched');
+  const { settingsFromSaved } = S.load('settings-from-saved.ts', { obsidian: S.obsidian });
+  for (const saved of [null, {}, { livingEditorDrafts: 5 }, { livingEditorDrafts: [1] }, { livingEditorDrafts: { a: 3, b: { question: 1 } } }])
+    assert.equal(JSON.stringify(settingsFromSaved(saved).livingEditorDrafts), '{}', JSON.stringify(saved));
+  assert.equal(Object.keys(settingsFromSaved({ livingEditorDrafts: { k: { question: 'q', base: 'b', sources: ['s', 4] } } }).livingEditorDrafts.k.sources).length, 1);
 });
 
 test('P3.3 another card with unsaved changes: the editor stays on the original card and shows the close choices', async () => {

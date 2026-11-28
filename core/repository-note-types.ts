@@ -17,6 +17,8 @@ export interface Note extends PipelineFields {
   prompt: string;
   rules: string;
   detail: string;
+  /** Text under the Detail heading but outside the Detail block: part of the Detail for the stale check of an AI result. */
+  detailLead?: string;
   thinkingOrigin?: string;
   visualReferences: string;
   newFindings: string;

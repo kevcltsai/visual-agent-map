@@ -257,6 +257,28 @@ function sectionBounds(content: string, heading: NoteSection): { start: number; 
   return { start, end: Math.min(...candidates) };
 }
 
+/** The raw text between the Detail heading and the Detail block (outside the block `detail` reads), or null with no block. */
+function detailGap(content: string): { from: number; to: number } | null {
+  const to = content.indexOf(DETAIL_START);
+  if (to < 0) return null;
+  const heading = [...content.slice(0, to).matchAll(/^## .+$/gm)].at(-1);
+  return heading ? { from: heading.index + heading[0].length, to } : null;
+}
+/** What the owner typed between the Detail heading and the Detail block: empty when nothing is there. */
+export function detailLead(content: string): string {
+  const gap = detailGap(content);
+  return gap ? content.slice(gap.from, gap.to).trim() : "";
+}
+/** A rebuilt note keeps the text the owner typed between the Detail heading and the Detail block, where it was. */
+export function keepDetailLead(rebuilt: string, original: string): string {
+  const gap = detailGap(original);
+  const lead = gap ? original.slice(gap.from, gap.to) : "";
+  const now = detailGap(rebuilt);
+  return lead.trim() && now && !rebuilt.slice(now.from, now.to).trim()
+    ? `${rebuilt.slice(0, now.from)}${lead}${rebuilt.slice(now.to)}`
+    : rebuilt;
+}
+
 /** Detail as the app uses it: the Detail block, plus the open-items marker saved after it. */
 export function detailWithOpenItems(content: string): string {
   const detail = section(content, "Detail");

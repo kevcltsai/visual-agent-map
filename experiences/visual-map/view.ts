@@ -862,7 +862,8 @@ function applyStagedDelta(target: MapDocument, base: MapDocument, final: MapDocu
       continue;
     }
     if (!now) {
-      if (same(was, node)) continue;
+      // A card the layout only pushed (x/y) was not touched by the reply.
+      if (same({ ...was, x: 0, y: 0 }, { ...node, x: 0, y: 0 })) continue;
       throw new Error("changed-target");
     }
     const fields = now as unknown as Record<string, unknown>;
@@ -870,7 +871,11 @@ function applyStagedDelta(target: MapDocument, base: MapDocument, final: MapDocu
     const to = node as unknown as Record<string, unknown>;
     for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
       if (same(from[key], to[key])) continue;
-      if (!same(fields[key], from[key])) throw new Error("changed-target");
+      if (!same(fields[key], from[key])) {
+        // Layout is not content: a position another tab changed stays, the reply's push does not overwrite it.
+        if (key === "x" || key === "y") continue;
+        throw new Error("changed-target");
+      }
       if (key in to) fields[key] = clone(to[key]);
       else delete fields[key];
     }
@@ -6695,7 +6700,11 @@ export class VisualAgentMapView extends ItemView {
    */
   renamed(pairs: readonly RenamePair[], outside: boolean): void {
     if (!this.map) return;
-    rebaseMapNotePaths(this.map, chainRebase(pairs));
+    const rebase = chainRebase(pairs);
+    rebaseMapNotePaths(this.map, rebase);
+    // A reply's staged cards live on this.map; the map they started from follows the same moves, or a card another tab
+    // parked in Unassigned/ meanwhile looks changed by the reply when the batch is written.
+    if (this.chatMapBatch?.base) rebaseMapNotePaths(this.chatMapBatch.base, rebase);
     if (outside) this.history.clear();
   }
   deleted(file: TFile): void {

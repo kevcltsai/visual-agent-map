@@ -49,7 +49,8 @@ export function livingFailureCode(error: unknown): string {
   const message = String((error as { message?: unknown } | null)?.message ?? error);
   // A thrown "living-range-too-large: Intro, Methods" carries its code before the colon; the detail is never kept.
   const lead = message.split(":", 1)[0];
-  const code = CODE.test(lead) ? lead : "";
+  // A detail only follows a kebab-case code; "timeout: x" or "error: x" is still free text.
+  const code = CODE.test(lead) && (lead === message || lead.includes("-")) ? lead : "";
   if (isSearchNotPerformed(error)) return "web-required";
   if (/required-web|forbidden-web|web-check|missing-search-decision/.test(code)) return "web-required";
   if (/^living-section-ambiguous$/.test(code)) return "section-ambiguous";

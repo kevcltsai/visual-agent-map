@@ -122,6 +122,7 @@ test('the stored card reason reads the code before the colon, so a suffixed thro
   assert.equal(livingFailureCode(new Error('living-node-context-too-large')), 'range-too-large');
   // Free text that merely contains a colon stays an unknown failure.
   assert.equal(livingFailureCode(new Error('Something broke: in the provider')), 'provider-failed');
+  assert.equal(livingFailureCode(new Error('timeout: no answer')), 'timeout');
 });
 
 test('a section-ambiguous failure is stored as its own code and the card line is not "too large", in every language', () => {

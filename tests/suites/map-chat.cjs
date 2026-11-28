@@ -11136,3 +11136,37 @@ test('F08b comparison save: no host method or no anchor = no button; it follows 
   eq(cmpHeads(cmpBlock(h)), ['', 'Fee (NT$)', 'Fee (US$)', 'Discount (%)']);
   h.panel.reset(); assert.equal(cmpSaveButton(h), undefined);
 });
+integrationTest('chat 04 (P2.2-c): a reply that deletes three cards (uuid file names, one with a child) is one undo step, and Undo puts the cards and their notes back', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const trashed = []; h.app.fileManager.trashFile = async file => { trashed.push(file.path); h.files.delete(file.path); h.contents.delete(file.path); };
+  // Give two cards uuid file names, like the cards a chat creates.
+  for (const [key, uuid] of [['b', '3f2b8c1e-5a47-4d0e-9a61-7c1d2e4f8a90'], ['c', '9d4e7a20-1b3c-4f58-8e6a-0a5b6c7d8e91']]) {
+    const node = h.node(key); const to = `${node.path.split('/').slice(0, -1).join('/')}/${uuid}.md`;
+    await h.app.vault.rename(h.app.vault.getAbstractFileByPath(node.path), to); node.path = to;
+  }
+  await h.repo.saveMap(MAP, h.view.map); await h.view.hydrate();
+  const before = JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort());
+  const paths = (await h.saved()).map(n => n.path);
+  const lines = await apply(h, [{ kind: 'delete_topic', nodeId: h.ids.c, branch: false }, { kind: 'delete_topic', nodeId: h.ids.b, branch: false }, { kind: 'delete_topic', nodeId: h.ids.a, branch: false }]);
+  eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines));
+  assert.equal(h.view.map.nodes.some(n => [h.ids.a, h.ids.b, h.ids.c].includes(n.id)), false, 'the three cards left the map');
+  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
+  await h.view.travel(false);
+  assert.equal(JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort()), before, 'the three cards are back with their paths');
+  for (const p of paths) assert.ok(h.app.vault.getAbstractFileByPath(p), `${p} exists`);
+  assert.equal(h.view.history.redoEntry.label, 'AI chat reply');
+});
+integrationTest('chat 04 (P2.2-c): a typed chat reply that deletes cards (changeRequested, no auto-apply) leaves an enabled Undo button named for the reply, and its click path (queued travel) restores the cards', async () => {
+  const h = await harness({ viaSync: true }); await h.view.hydrate(); const chat = h.open();
+  const buttons = { undo: { dataset: { icon: 'x' }, attrs: {}, disabled: true, setAttr(name, value) { this.attrs[name] = value; } }, redo: { dataset: { icon: 'x' }, attrs: {}, disabled: true, setAttr(name, value) { this.attrs[name] = value; } } };
+  const root = h.view.contentEl; h.view.contentEl = new Proxy(root, { get: (target, key) => key === 'querySelector' ? selector => /data-history=(\w+)/.test(selector) ? buttons[selector.match(/data-history=(\w+)/)[1]] : target.querySelector(selector) : Reflect.get(target, key) });
+  const ids = [h.ids.c, h.ids.b, h.ids.a]; const before = JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort());
+  h.control.reply = async () => ({ reply: 'removing', actions: ids.map(nodeId => ({ kind: 'delete_topic', nodeId, branch: false })), rejected: [] });
+  h.type('remove them'); await h.view.sendMapChat();
+  assert.equal(chat.pendingPlan(), null); assert.equal(h.view.map.nodes.some(n => ids.includes(n.id)), false, 'the cards were deleted');
+  assert.equal(h.view.history.undoEntry?.label, 'AI chat reply');
+  assert.equal(buttons.undo.disabled, false, 'the toolbar Undo is enabled'); assert.equal(buttons.undo.attrs['aria-label'], 'Undo: AI chat reply');
+  await h.plugin.mutate(() => h.view.travel(false));
+  assert.equal(JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort()), before, 'the cards are back');
+  assert.equal(h.view.map.nodes.length, 4, 'and on the open map');
+});

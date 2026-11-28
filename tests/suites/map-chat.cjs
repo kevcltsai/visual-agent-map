@@ -675,12 +675,12 @@ integrationTest('map chat: F3 - the summary changed while the AI was replying: t
   assert.equal((await h.note('a')).summary, 'User wrote this summary'); assert.equal((await h.note('b')).title, 'Mind work');
 });
 
-integrationTest('map chat: F3 - a changed title or parent makes rename, move and delete stale; an outline-only card is judged by title and parent only', async () => {
+integrationTest('map chat: F3 - a changed title or parent makes rename, move and delete stale; an outline-only card is judged by title, parent and summary (P2.10-c c5)', async () => {
   const h = await harness(); await h.view.hydrate();
   const baseline = topicBaseline(h, { full: false });
   await h.repo.updateNote(h.node('a').path, { summary: 'Edited summary' }); await h.view.hydrate();
   const ok = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], {}, undefined, baseline);
-  eq(ok.map(l => l.status), ['done'], 'the summary was never shown in full, so it is not compared');
+  eq(ok.map(l => l.status), ['skipped'], 'chat-data:37 compares the summary of every card the reply saw, outline-only included');
   const base2 = topicBaseline(h);
   await h.repo.updateNote(h.node('b').path, { title: 'Mind renamed by user' }); await h.view.hydrate();
   await h.plugin.mutate(() => h.view.mapChange(map => { map.nodes.find(n => n.id === h.ids.c).parentId = h.ids.b; })); await h.view.hydrate();

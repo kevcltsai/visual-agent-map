@@ -72,6 +72,21 @@ test('owner vault update neither seeds nor requires fixture maps; other vaults s
   assert.throws(() => verifyTestVault(owner), /Fixture\/settings/);
 });
 
+test('--update-current on the owner vault never writes or changes codexPath / claudePath (the stub guard is not applied)', t => {
+  const { folder } = environment(t);
+  const owner = join(folder, 'owner', 'current');
+  prepareTestVault({ vault: owner });
+  const file = join(owner, '.obsidian/plugins/visual-agent-map/data.json');
+  const saved = JSON.parse(readFileSync(file, 'utf8')); delete saved.codexPath; delete saved.claudePath;
+  writeFileSync(file, JSON.stringify(saved, null, 2));
+  rmSync(join(owner, '.obsidian/vam-provider-guard'), { recursive: true });
+  const before = readFileSync(file, 'utf8');
+  writeFileSync(join(owner, '.obsidian/plugins/visual-agent-map/main.js'), 'stale plugin build');
+  updateCurrentTestVault({ vault: owner, owner, ownerIdleConfirmed: true });
+  assert.equal(readFileSync(file, 'utf8'), before);
+  assert.equal(existsSync(join(owner, '.obsidian/vam-provider-guard')), false);
+});
+
 test('in-place refresh preserves complete user-modified source-selection fixtures', t => {
   const { vault } = environment(t); prepareTestVault({ vault });
   const fixture = join(vault, 'Agent Workspace/Topics/Local Source Fixture');
@@ -978,4 +993,7 @@ test('test Obsidian runs from a background-only copy with a mock keychain', { sk
   // Electron's log goes into this test profile only, after --args so it never reaches `open` itself.
   assert.ok(args.indexOf('--enable-logging=file') > args.indexOf('--args'));
   assert.ok(args.includes('--log-file=/private/tmp/vam-e2e-x/.vam-app/electron.log'));
+  // stderr (V8 "AndDie" fatals) goes to the test profile; it is an `open` option, so it comes before --args.
+  assert.equal(args[args.indexOf('--stderr') + 1], '/private/tmp/vam-e2e-x/.vam-app/stderr.log');
+  assert.ok(args.indexOf('--stderr') < args.indexOf('--args'));
 });

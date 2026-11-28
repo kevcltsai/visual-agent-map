@@ -76,3 +76,18 @@ test('a card dropped on empty space is still written', () => {
   assert.equal(h.changes.length, 1);
   assert.equal(h.notes.length, 0);
 });
+
+test('a picked group dropped with a card middle on a descendant of a dragged branch is refused, nothing written', () => {
+  const h = harness();
+  h.view.selection.toggleMultiSelect();
+  h.view.selection.setSelected('a');
+  h.view.selection.replaceMulti(['a', 'root']);
+  h.view.selectedRoots = () => [h.view.map.nodes.find(n => n.id === 'a')];
+  h.down('a', 0, 0);
+  // a lands at x=700: its middle (840) is over c (800..1080), a descendant of a that is not picked.
+  h.fire('a', 'pointermove', 300, 0); h.flush();
+  h.fire('a', 'pointerup', 300, 0);
+  assert.equal(h.changes.length, 0, 'nothing is written');
+  assert.equal(h.notes.length, 1, 'a notice is shown');
+  assert.equal(h.cards.a.style.left, '400px', 'the cards go back');
+});

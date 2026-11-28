@@ -28693,6 +28693,12 @@ export class VisualAgentMapView extends ItemView {
             putBack();
             return;
           }
+          if (this.groupDroppedInsideOwnBranch(group, groupOrigins, delta)) {
+            // A picked card's middle is over a card of a dragged branch that stays put: the same refusal as one card.
+            putBack();
+            new Notice(t("ui.circular_links_are_not_allowed"));
+            return;
+          }
           placeGroup(delta.x, delta.y);
           const { x: dx, y: dy } = delta;
           // One change for the whole group, so one undo puts every card back.
@@ -28737,6 +28743,30 @@ export class VisualAgentMapView extends ItemView {
       for (const name of DOC_DRAG_ENDS) doc?.addEventListener(name, docEnd, true);
       win?.addEventListener("blur", blur);
     });
+  }
+  /** True when a picked card dropped with the group's offset has its middle over a card of a dragged branch that stays put. */
+  private groupDroppedInsideOwnBranch(
+    group: Map<string, HTMLElement>,
+    origins: Map<string, { x: number; y: number }>,
+    delta: { x: number; y: number }
+  ): boolean {
+    const nodes = this.map?.nodes;
+    if (!nodes) return false;
+    const inside = new Set<string>();
+    for (const id of group.keys()) for (const below of descendants(nodes, id)) if (!group.has(below)) inside.add(below);
+    for (const [id, el] of group) {
+      const from = origins.get(id);
+      if (!from) continue;
+      const px = from.x + delta.x + el.offsetWidth / 2;
+      const py = from.y + delta.y + el.offsetHeight / 2;
+      for (const below of inside) {
+        const other = this.cardEls.get(below);
+        if (!other) continue;
+        if (px >= other.offsetLeft && px < other.offsetLeft + other.offsetWidth)
+          if (py >= other.offsetTop && py < other.offsetTop + other.offsetHeight) return true;
+      }
+    }
+    return false;
   }
   /** True when a card dropped at `position` has its middle over a card of its own branch: it may not land there. */
   private droppedInsideOwnBranch(nodeId: string, position: { x: number; y: number }, card: HTMLElement): boolean {

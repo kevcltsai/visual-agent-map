@@ -1441,6 +1441,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_chain_end_other_background": "這一輪開始了整合、合併或分級，完成後不會自動接著做。",
   "ui.map_chat_chain_end_not_ready": "AI 還不能用，先停在這裡。",
   "ui.map_chat_chain_end_failed_0": "第 {0} 輪失敗了。",
+  "ui.map_chat_chain_end_failed_calls_0": "這段自動接續已用 {0} 次 AI。",
   "ui.map_chat_chain_end_failed_retry": "按重試會從這一輪接著做。",
   "ui.map_chat_chain_end_plan_cancelled": "計畫已取消，自動接續到此結束。",
   "ui.map_chat_plan_reason_auto_round_other_actions": "自動接續要做刪除或改寫，等你確認",

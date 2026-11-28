@@ -1156,3 +1156,92 @@ test('E3-y targets: a card named inside edit_book_structure items or edit_book_p
     assert.match(card.blocked(), /changed after this proposal/, name);
   }
 });
+
+// P2.10-c: a timed-out round is not sent again on its own (it would double the wait); other failures still get the one retry.
+test('turn: a timed-out round does not call retryAutoRound (one provider call, chain interrupted); exit 1 still retries once', async () => {
+  for (const message of ['request timed out', 'Timeout after 180000ms', 'provider timed-out']) {
+    const r = turnRig({ retryAuto: true });
+    await start(r);
+    r.state.requests[0].reject(new Error(message));
+    await r.sending;
+    assert.equal(r.state.requests.length, 1, `${message}: one provider call`);
+    assert.equal(all(r, 'retryAuto').length, 0, `${message}: retryAutoRound not called`);
+    assert.equal(all(r, 'interrupt').filter(e => e[1] === 'failed').length, 1, `${message}: the chain ends as failed`);
+    assert.equal(r.record.calls.at(-1)[2].reason, 'timeout');
+  }
+  const exit1 = turnRig({ retryAuto: true });
+  await start(exit1);
+  exit1.state.requests[0].reject(new Error('provider exited with code 1'));
+  await exit1.sending;
+  assert.equal(all(exit1, 'retryAuto').length, 1, 'exit 1 is retried once');
+  assert.equal(all(exit1, 'interrupt').filter(e => e[1] === 'failed').length, 0);
+});
+
+test('chain end note of a failed auto round tells the AI calls used; a non-auto chain says nothing about calls', () => {
+  const { MapChatPanel } = S.load('experiences/visual-map/map-chat.ts', { obsidian: { ...S.obsidian, Keymap: {}, setIcon() {} } });
+  const fake = { joinSentences: MapChatPanel.prototype.joinSentences, canRetry: () => true, messages: [{}, {}], chainRound: 1, chainMax: 3 };
+  const note = calls => MapChatPanel.prototype.chainEndText.call(fake, 'failed', '', undefined, fake.messages[1], 1, false, calls);
+  assert.match(note(2), /Round 1 failed\. This auto-continue run has used 2 AI calls\. Retry picks up/);
+  assert.doesNotMatch(note(undefined), /AI calls used/);
+});
+
+// P2.10-c (review): the real 3-minute timeout of both runtimes is told by `code`, not by a message that says "timeout".
+{
+  const { EventEmitter } = require('node:events');
+  const { translate } = S.load('i18n.ts');
+  const hangingWindow = () => {
+    const pending = [];
+    return { pending, setTimeout: (callback, ms) => { pending.push({ callback, ms }); return pending.length; }, clearTimeout() {}, fireTimeout: ms => pending.filter(p => p.ms === ms).forEach(p => p.callback()) };
+  };
+  const flushAll = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
+  const runtimeTimeouts = {
+    claude: async () => {
+      const win = hangingWindow();
+      const { ClaudeCodeCliRuntime } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn() {} } }, { window: win });
+      const spawn = () => { const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.kill = () => true; c.stdin = { end() {}, write() {} }; return c; };
+      const runtime = new ClaudeCodeCliRuntime({ executable: 'claude', cwd: '/p', env: {}, spawn });
+      const done = runtime.runTask('q', 'haiku', 'low', undefined, { timeoutMs: 180000 }).then(() => null, error => error);
+      await flushAll();
+      win.fireTimeout(180000);
+      return done;
+    },
+    codex: async () => {
+      const win = hangingWindow();
+      const spawn = () => {
+        const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.kill = () => {};
+        const emit = message => process.nextTick(() => c.stdout.emit('data', Buffer.from(JSON.stringify(message) + '\n')));
+        c.stdin = { write: line => {
+          const msg = JSON.parse(line);
+          if (msg.method === 'initialize') emit({ id: msg.id, result: {} });
+          else if (msg.method === 'config/read') emit({ id: msg.id, result: { config: { mcp_servers: {} } } });
+          else if (msg.method === 'thread/start') emit({ id: msg.id, result: { thread: { id: 't1' } } });
+          else if (msg.method === 'turn/start') emit({ id: msg.id, result: { turn: { id: 'u1' } } });
+          else emit({ id: msg.id, result: {} });
+        } };
+        return c;
+      };
+      const { CodexAppServerRuntime } = load('ai/runtime/codex-app-server.ts', { 'node:child_process': { spawn } }, { window: win });
+      const runtime = new CodexAppServerRuntime({ executable: 'codex', cwd: '/p', env: {}, clientVersion: 'test' });
+      const done = runtime.runTask('q', 'gpt-test', 'low', undefined, { timeoutMs: 180000 }).then(() => null, error => error);
+      await flushAll();
+      win.fireTimeout(180000);
+      const error = await done;
+      return error;
+    }
+  };
+  for (const name of Object.keys(runtimeTimeouts)) {
+    test(`timeout: the real ${name} 3-minute error is a timeout (code), its message has no "timeout" word, and a round that hit it is not retried`, async () => {
+      const error = await runtimeTimeouts[name]();
+      assert.ok(error, 'the runtime rejected');
+      assert.equal(error.message, translate('en', 'ui.ai_task_exceeded_0_minutes', 3));
+      assert.doesNotMatch(error.message, /time(d)?[\s-]?out/i, 'only the code can tell');
+      const r = turnRig({ retryAuto: true });
+      await start(r);
+      r.state.requests[0].reject(error);
+      await r.sending;
+      assert.equal(all(r, 'retryAuto').length, 0, 'retryAutoRound not called');
+      assert.equal(all(r, 'interrupt').filter(e => e[1] === 'failed').length, 1);
+      assert.equal(r.record.calls.at(-1)[2].reason, 'timeout');
+    });
+  }
+}

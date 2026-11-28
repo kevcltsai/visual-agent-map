@@ -10168,7 +10168,7 @@ integrationTest('P3 (h) not an auto-apply chain: no backup call, the write goes 
   const plain = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.b, title: 'Mind map' }]); eq(plain.map(l => l.status), ['done']); eq(calls, []);
 });
 integrationTest('P3 (i) auto-apply: a round that fails is sent once more; the second failure ends the chain; a non-auto chain does not retry', async () => {
-  const boom = () => { throw new Error('request timed out'); };
+  const boom = () => { throw new Error('provider exited with code 1'); };
   const h = await harness(); await h.view.hydrate(); h.view.setChatAutoApply(true); const chat = h.open(); chainReplies(h, boom, say('Back again.', [addRoot('x', 'X')], ''));
   h.type('go'); await h.view.sendMapChat(); await until(() => h.control.requests.length === 2 && !chat.isBusy); await tick();
   assert.equal(h.control.requests.length, 2, 'one retry'); assert.ok(h.view.map.nodes.some(n => n.path.includes('X')), 'the retried round wrote'); assert.equal(h.view.chatChain, null);
@@ -10177,6 +10177,12 @@ integrationTest('P3 (i) auto-apply: a round that fails is sent once more; the se
   assert.equal(g.control.requests.length, 2, 'the second failure is final'); assert.equal(g.view.chatChain, null); assert.equal(gchat.transcript().at(-1).error, true);
   const n = await harness(); await n.view.hydrate(); const nchat = n.open(); chainReplies(n, boom, say('never', [], ''));
   n.type('go'); await n.view.sendMapChat(); await tick(); await tick(); assert.equal(n.control.requests.length, 1, 'without auto-apply a failure is not retried'); assert.equal(nchat.transcript().at(-1).error, true);
+});
+integrationTest('P2.10-c auto-apply: a round that timed out (error code) is not sent again; the chain ends as failed after one request', async () => {
+  const timeout = () => { throw Object.assign(new Error('The AI task exceeded 3 minutes and was interrupted.'), { code: 'timeout' }); };
+  const h = await harness(); await h.view.hydrate(); h.view.setChatAutoApply(true); const chat = h.open(); chainReplies(h, timeout, say('never', [], ''));
+  h.type('go'); await h.view.sendMapChat(); await until(() => h.view.chatChain === null && !chat.isBusy); await tick(); await tick();
+  assert.equal(h.control.requests.length, 1, 'a timeout is not retried'); assert.equal(chat.transcript().at(-1).error, true);
 });
 integrationTest('P3 (i) auto-apply: a later round that fails is retried once (counted as a call, not as a round); its second failure ends the chain as failed', async () => {
   const boom = () => { throw new Error('boom'); };
@@ -10199,10 +10205,10 @@ integrationTest('P3 (i) auto-apply: Stop before the failure arrives, or while th
 });
 integrationTest('P3 review M1/L1: a retry that cannot be sent (notes loading) ends the chain as failed; the toggle turned off mid-round is read live, so no retry', async () => {
   const h = await harness(); await h.view.hydrate(); h.view.setChatAutoApply(true); const chat = h.open(); const spy = chainSpy(chat);
-  chainReplies(h, () => { h.view.notesLoading = () => true; throw new Error('request timed out'); }, say('never', [], ''));
+  chainReplies(h, () => { h.view.notesLoading = () => true; throw new Error('provider exited with code 1'); }, say('never', [], ''));
   h.type('go'); await h.view.sendMapChat(); await until(() => h.view.chatChain === null); void spy; assert.equal(chat.transcript().at(-1).error, true); assert.equal(h.control.requests.length, 1, 'no second request'); assert.equal(h.view.chatChain, null, 'not stuck in the round');
   const g = await harness(); await g.view.hydrate(); g.view.setChatAutoApply(true); const gchat = g.open(); const gspy = chainSpy(gchat);
-  chainReplies(g, () => { g.view.setChatAutoApply(false); throw new Error('request timed out'); }, say('never', [], ''));
+  chainReplies(g, () => { g.view.setChatAutoApply(false); throw new Error('provider exited with code 1'); }, say('never', [], ''));
   g.type('go'); await g.view.sendMapChat(); await until(() => g.view.chatChain === null); await tick(); void gspy; assert.equal(gchat.transcript().at(-1).error, true); assert.equal(g.control.requests.length, 1, 'switch off mid-round: no retry');
 });
 integrationTest('P3 review M2: set_appearance on an existing card backs up its note once, add_child and move_topic back up the parent notes, a failed backup writes nothing', async () => {

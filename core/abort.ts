@@ -24,3 +24,11 @@ export function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<
     );
   });
 }
+
+/** The error of a provider task that ran past its time limit: `code` lets callers tell it from other failures without reading the (translated) message. */
+export const timeoutError = (message: string): Error => Object.assign(new Error(message), { code: "timeout" });
+
+/** True for a {@link timeoutError}; a message that says "timed out" is accepted as a fallback for errors made elsewhere. */
+export const isTimeoutError = (error: unknown): boolean =>
+  (error as { code?: unknown } | null)?.code === "timeout" ||
+  /time(d)?[\s-]?out/i.test(String((error as { message?: unknown } | null)?.message ?? error));

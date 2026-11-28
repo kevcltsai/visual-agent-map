@@ -574,3 +574,33 @@ test('image: research started in the same round is waited for with the image; th
   assert.equal(carried(r.state.sends[0]), 'img-new');
   assert.equal(run.attachImageId, undefined);
 });
+
+// P2.10-c (review): the failed call counts; the number the failed note tells is the real total of the run.
+test('failed round: the AI calls told are the real count (fail+retry+fail = 2, timeout without retry = 1, earlier rounds add up)', () => {
+  const callsTold = r => ends(r.log).at(-1)[4];
+  const twice = rig({ autoApply: true });
+  const a = twice.runner.chainForRound(undefined, { ...ANCHOR }, 'hi');
+  assert.equal(twice.runner.retryAutoRound(a, origin0({ chain: { seq: a.seq } })), true);
+  twice.runner.interruptChain(a, 'failed');
+  assert.equal(callsTold(twice), 2, 'failed, retried, failed again');
+  assert.equal(events(twice.log).at(-1)[2].calls, 2);
+
+  const once = rig({ autoApply: true });
+  const b = once.runner.chainForRound(undefined, { ...ANCHOR }, 'hi');
+  once.runner.interruptChain(b, 'failed');
+  assert.equal(callsTold(once), 1, 'a timeout is not retried: the one call');
+
+  const later = rig({ autoApply: true, diagrams: false });
+  const c = later.runner.chainForRound(undefined, { ...ANCHOR }, 'one');
+  const research = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a', 'b'], source: 'web' };
+  later.runner.advanceChain(c, roundOf(newWork({}), { result: { reply: '', actions: [research], remaining: 'more', progress: null }, lines: [{ status: 'done', text: 'Research 2' }] }));
+  assert.equal(c.state.calls, 3);
+  c.state = { ...c.state, phase: 'round', round: 2 };
+  later.runner.interruptChain(c, 'failed');
+  assert.equal(callsTold(later), 4, 'three from the first round plus the failed call');
+
+  const off = rig();
+  const d = off.runner.chainForRound(undefined, { ...ANCHOR }, 'hi');
+  off.runner.interruptChain(d, 'failed');
+  assert.equal(ends(off.log).length, 0, 'a single round without auto-apply tells nothing, as before');
+});

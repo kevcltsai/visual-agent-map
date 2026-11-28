@@ -1,3 +1,4 @@
+import { isTimeoutError } from "../../core/abort";
 import { errorMessage } from "../../core/error-message";
 import { runAttempts } from "../../core/attempt-runner";
 import {
@@ -943,7 +944,7 @@ export class MapChatConversation {
           } catch (error) {
             if (alive()) {
               const failure = this.ports.errorText(error);
-              const timedOut = /time(d)?[\s-]?out/i.test(errorMessage(error));
+              const timedOut = isTimeoutError(error);
               chat.fail(failure.text, failure.wrapped ? failure.text : undefined, failure.technical);
               record?.end("failed", {
                 reason: timedOut ? "timeout" : "error",

@@ -1525,7 +1525,7 @@ export const en = {
     "This round started an integration, merge or prioritizing, and it does not go on by itself after that.",
   "ui.map_chat_chain_end_not_ready": "The AI is not ready to use, so it stops here.",
   "ui.map_chat_chain_end_failed_0": "Round {0} failed.",
-  "ui.map_chat_chain_end_failed_calls_0": "AI calls used so far: {0}.",
+  "ui.map_chat_chain_end_failed_calls_0": "This auto-continue run has used {0} AI calls.",
   "ui.map_chat_chain_end_failed_retry": "Retry picks up from this round.",
   "ui.map_chat_chain_end_plan_cancelled": "The plan was cancelled, so the automatic continuation ends here.",
   "ui.map_chat_plan_reason_auto_round_other_actions":

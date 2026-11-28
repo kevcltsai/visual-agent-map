@@ -341,6 +341,9 @@ export class MapChatChainRunner {
   /** Ends the chain from the outside (Stop, a new message, a failure, a map change): the first ending wins, a later one changes nothing. */
   interruptChain(run: ChatChainRun | null, reason: MapChatChainInterrupt): void {
     if (!run) return;
+    // A round whose request failed is a call that was made: it counts (a retry's own `+ 1` stands for the failed call before it).
+    if (reason === "failed" && run.state.autoApply && run.state.phase === "round")
+      run.state = { ...run.state, calls: run.state.calls + 1 };
     const step = interruptChainState(run.state, reason);
     if (step.decision.kind !== "end") return;
     // Waiting for the work means the round's reply was applied; any earlier phase means it was not.
@@ -358,7 +361,8 @@ export class MapChatChainRunner {
     const chat = this.ports.panel();
     if (run.waitShown) chat?.setChainWaiting(null);
     run.waitShown = false;
-    if (!this.chainShows(run)) return;
+    // A failed auto-apply round is told even when it is the only round: its note carries the AI calls the failure used.
+    if (!this.chainShows(run) && !(reason === "failed" && run.state.autoApply)) return;
     // The AI calls of the segment are counted and told only for an auto-apply chain.
     const calls = run.state.autoApply ? run.state.calls : undefined;
     this.ports.lastRecord()?.event("chain_end", {

@@ -88,6 +88,8 @@ export interface MapChatLine {
   basis?: MapChatBasis;
   /** Shown on its own like a line the reader has to look at, not folded into the done count. */
   loud?: boolean;
+  /** A failed line whose own Notice was already raised (an expansion that failed): the run end adds none. In memory only. */
+  noticed?: boolean;
   /** The one card the line is about: the panel offers "Locate" while it is on the map. In memory only (the record drops it). */
   nodeId?: string;
 }

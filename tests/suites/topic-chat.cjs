@@ -2234,6 +2234,25 @@ integrationTest('topic chat ask: map sources are sent first and read-only; a rep
   await n.host('a').submit('ask', 'rename'); await finished(n); assert.equal((await n.repo.readNote(n.node('a').path)).title, 'Direct');
 });
 
+// P5.8c: an ask whose expand action fails is told by one Notice (chatExpand's own), not two; a refusal of the chat itself is still told once.
+integrationTest('P5.8c: ask + a failing expand action with the window open gives exactly one Notice; a refused chat request still gives one', async () => {
+  const h = await harness(); h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
+  const requests = providerSpy(h); requests.refuse = new Error('VAM stub mode (fail closed): provider=codex path: /tmp/codex');
+  mockChat(h, answer([ACT.runMap('expand', [h.ids.a])], 'Expanding.'));
+  const before = h.notices.length;
+  assert.equal(await h.host('a').submit('ask', 'split this'), true);
+  await finished(h);
+  const failures = h.notices.slice(before).filter(text => text.trim());
+  assert.equal(failures.length, 1, `exactly one Notice, got ${JSON.stringify(failures)}`);
+  assert.ok(failures[0].includes('fail closed'), failures[0]);
+  assert.equal(h.entry('a').session.turns.at(-1).text.includes('fail closed'), true, 'the window still shows the failed line');
+  const h2 = await harness(); mockChat(h2, async () => { throw new Error('VAM stub mode (fail closed): chat refused'); });
+  const before2 = h2.notices.length;
+  assert.equal(await h2.host('a').submit('ask', 'hello'), true);
+  await finished(h2);
+  assert.equal(h2.notices.slice(before2).filter(text => text.trim()).length, 1, 'a direct run failure keeps its one Notice');
+});
+
 // P5.8b: a provider that refuses (exits non-zero with a stderr text, or cannot be started) is told by exactly one Notice with a readable reason; the window unlocks.
 integrationTest('P5.8b: AI explore / research when the provider refuses: one Notice with the reason in en, zh-TW and zh-CN, the window unlocks, a success shows none', async () => {
   const refusals = [

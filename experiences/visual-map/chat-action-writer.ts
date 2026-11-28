@@ -65,7 +65,13 @@ export type ChatOutcome =
       /** The line is shown without "View details" (it tells the reader something to wait for). */
       loud?: boolean;
     }
-  | { status: "skipped" | "failed"; reason: string; created?: boolean };
+  | {
+      status: "skipped" | "failed";
+      reason: string;
+      created?: boolean;
+      /** A failure whose own Notice was already raised: the topic chat's run end does not raise a second one. */
+      noticed?: boolean;
+    };
 /** What the writes of one reply have made so far: the real id behind each `ref`, and the cards created, in order. */
 export interface ChatRun {
   refs: Map<string, string>;

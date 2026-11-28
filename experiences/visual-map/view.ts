@@ -18527,6 +18527,8 @@ export class VisualAgentMapView extends ItemView {
   ): Promise<ChatOutcome> {
     let done = 0;
     let reason = t("ui.map_chat_skip_unavailable");
+    // True while `reason` is one chatExpand already told by a Notice.
+    let noticed = false;
     for (const id of targets) {
       if (signal.aborted) break;
       const target = this.map?.nodes.find(item => item.id === id);
@@ -18547,7 +18549,10 @@ export class VisualAgentMapView extends ItemView {
       } else if (action.action === "expand") {
         const outcome = await this.chatExpand(target, action.direction, signal);
         if (outcome.status === "succeeded") done++;
-        else if (outcome.status === "failed") reason = outcome.reason;
+        else if (outcome.status === "failed") {
+          reason = outcome.reason;
+          noticed = true;
+        }
       } else if (action.action === "synthesize") {
         let written = false;
         await this.startSynthesis(
@@ -18576,7 +18581,7 @@ export class VisualAgentMapView extends ItemView {
         if (written) done++;
       }
     }
-    return done ? { status: "done" } : { status: "failed", reason };
+    return done ? { status: "done" } : { status: "failed", reason, ...(noticed ? { noticed } : {}) };
   }
   private topicChatOpenFor(entry: TopicChatEntry): boolean {
     return this.topicChatOpen?.entry === entry;
@@ -25726,6 +25731,7 @@ export class VisualAgentMapView extends ItemView {
       };
     return {
       status: outcome.status,
+      ...(outcome.noticed ? { noticed: true } : {}),
       text: t(
         outcome.status === "skipped" ? "ui.map_chat_line_skipped_0_1" : "ui.map_chat_line_failed_0_1",
         label,

@@ -1170,12 +1170,14 @@ test('P3.3 return: the editor stays open, the draft is kept and the focus is on 
 });
 
 // P3.3 Meta+W: the key goes through the view's scope; a view's onClose cannot refuse, so the key is where the draft is guarded.
-const metaW = async h => {
+// Obsidian hands a scope handler its normalized modifiers: Meta on macOS, Ctrl elsewhere, never "Mod".
+const COMPILED_MOD = obsidian.Platform.isMacOS ? 'Meta' : 'Ctrl';
+const metaW = async (h, modifiers = COMPILED_MOD) => {
   h.view.installUndoScope();
   // The app scope is the hotkey manager: a key that reaches it runs "Close tab", which detaches the leaf and calls onClose.
   let closed = null;
   h.view.scope.parent = { handleKey: () => { closed = h.view.onClose(); } };
-  const result = h.view.scope.handleKey({ key: 'w', isComposing: false, defaultPrevented: false }, { modifiers: 'Mod', key: 'w', vkey: 'W' });
+  const result = h.view.scope.handleKey({ key: 'w', isComposing: false, defaultPrevented: false }, { modifiers, key: 'w', vkey: 'W' });
   await closed;
   return closed !== null;
 };
@@ -1194,6 +1196,14 @@ test('P3.3 Meta+W with an unsaved draft asks Save / Discard / Return and keeps t
   assert.ok(h.view.aiCardOpen);
   assert.equal(h.question().value, 'Draft', 'Return keeps the draft');
   assert.match(h.raw('A'), /Old/);
+});
+
+test('P3.3 Meta+W: the unnormalized "Mod" is not what Obsidian sends, so it does not trigger the guard', async () => {
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'Draft');
+  assert.equal(await metaW(h, 'Mod'), true, 'passed on to Close tab');
+  assert.equal(h.view.closed, true);
 });
 
 test('P3.3 Meta+W then Save writes the draft before the editor closes; then Meta+W closes the view', async () => {
@@ -1231,25 +1241,37 @@ test('P3.3 Meta+W then Discard writes nothing and closes the editor; with no dra
 const drafts = h => h.view.plugin.settings.livingEditorDrafts;
 const reopen = h => { h.view.closed = false; h.view.openAiCardPopover(h.node('A')); };
 const restoredLines = h => findAll(choices(h), i => /Your unsaved changes from last time/.test(i.text ?? '')).length;
-for (const route of ['the tab X', 'Close tab from the command palette', 'closing the window', 'Meta+W while the right panel has focus']) {
-  test(`P3.3 draft kept: ${route} closes the view with a draft, and the same card's editor offers it back`, async () => {
-    const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
-    h.view.openAiCardPopover(h.node('A'));
-    type(h, 'Draft kept');
-    // None of these routes calls requestClose: the leaf is detached and the view's onClose runs.
-    await h.view.onClose();
-    assert.equal(h.view.aiCardOpen, null);
-    const key = Object.keys(drafts(h));
-    assert.equal(key.length, 1, 'one draft is kept');
-    assert.equal(drafts(h)[key[0]].question, 'Draft kept');
-    assert.match(h.raw('A'), /Old/, 'the note is not written');
-    reopen(h);
-    assert.equal(h.question().value, 'Draft kept', 'the draft is filled back');
-    assert.equal(choices(h).hidden, false, 'Save / Discard / Return are offered');
-    assert.equal(restoredLines(h), 1, 'the restored line is shown');
-    assert.match(h.raw('A'), /Old/, 'restoring writes nothing');
-  });
-}
+test('P3.3 draft kept: closing the view by any route (onClose) keeps the draft, and the same card\'s editor offers it back', async () => {
+  // The tab X, Close tab from the command palette, closing the window and Meta+W in a side panel all detach the leaf and
+  // run onClose without requestClose; the real routes are checked on a real Obsidian.
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'Draft kept');
+  await h.view.onClose();
+  assert.equal(h.view.aiCardOpen, null);
+  const key = Object.keys(drafts(h));
+  assert.equal(key.length, 1, 'one draft is kept');
+  assert.equal(drafts(h)[key[0]].question, 'Draft kept');
+  assert.match(h.raw('A'), /Old/, 'the note is not written');
+  reopen(h);
+  assert.equal(h.question().value, 'Draft kept', 'the draft is filled back');
+  assert.equal(choices(h).hidden, false, 'Save / Discard / Return are offered');
+  assert.equal(restoredLines(h), 1, 'the restored line is shown');
+  assert.match(h.raw('A'), /Old/, 'restoring writes nothing');
+});
+
+test('P3.3 draft kept: data.json round trip (JSON then settingsFromSaved) restores the draft and does not warn the card changed', async () => {
+  const { settingsFromSaved } = S.load('settings-from-saved.ts', { obsidian: S.obsidian });
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'Through the disk');
+  await h.view.onClose();
+  h.view.plugin.settings.livingEditorDrafts = settingsFromSaved(JSON.parse(JSON.stringify(h.view.plugin.settings))).livingEditorDrafts;
+  reopen(h);
+  assert.equal(h.question().value, 'Through the disk');
+  assert.equal(restoredLines(h), 1);
+  assert.equal(findAll(choices(h), i => /changed after you left/.test(i.text ?? '')).length, 0, 'no false stale warning');
+});
 
 test('P3.3 draft: Save and Discard clear the kept draft; Return keeps it', async () => {
   const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);

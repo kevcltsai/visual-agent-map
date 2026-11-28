@@ -234,6 +234,7 @@ import {
   MarkdownView,
   Notice,
   parseYaml,
+  Platform,
   Scope,
   TFile,
   type App,
@@ -2914,9 +2915,11 @@ export class VisualAgentMapView extends ItemView {
     // Mod+W closes the map tab, and a view's onClose cannot refuse: while the editor holds an unsaved draft the key asks
     // Save / Discard / Keep editing first (living-node.md section 3) and the tab stays. A handler bound to a concrete key
     // ends the search whatever it returns (Scope.handleKey), so the key would never reach Obsidian's "Close tab". This
-    // catch-all (registered last, after the concrete keys) answers undefined for every other key, which passes it on.
+    // catch-all (registered last, after the concrete keys) answers undefined for every other key, which passes it on. The
+    // context holds Obsidian's normalized modifiers (Meta on macOS, Ctrl elsewhere), never "Mod".
     scope.register(null, null, (event: KeyboardEvent, context: KeymapContext) => {
-      if (context.modifiers !== "Mod" || context.key?.toLowerCase() !== "w") return undefined;
+      if (context.modifiers !== (Platform.isMacOS ? "Meta" : "Ctrl") || context.key?.toLowerCase() !== "w")
+        return undefined;
       const open = this.aiCardOpen;
       if (this.closed || event.isComposing || !open?.win.hasDraft()) return undefined;
       open.win.requestClose();

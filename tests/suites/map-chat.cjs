@@ -4231,11 +4231,6 @@ integrationTest('E2-tx: another tab removes a card the batch did not touch while
 // Real run (E2-tx w2 G1): the other tab's removal also moves the removed card's note to Unassigned/, and the rename event reaches this tab, which rebases the staged map's paths but not the batch's base.
 integrationTest('E2-tx: another tab removes an unrelated card for real (its note moves to Unassigned, the rename reaches this tab) while the batch is staged; the batch still writes', async () => {
   const h = await harness({ realRender: true, viaSync: true }); await h.view.hydrate();
-  const B = new h.view.constructor({ app: h.app }, h.plugin);
-  Object.assign(B, { path: MAP, contentEl: h.rootEl, closed: false, render() {}, focusNode() {}, fit() {} });
-  B.map = await h.repo.readMap(MAP);
-  B.hydrate = async () => { B.notes = new Map(await Promise.all(B.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)]))); };
-  await B.hydrate(); h.setOtherViews([B]);
   const oldPath = h.node('b').path; let created = 0, moved = null; const noteFromContent = h.repo.noteFromContent.bind(h.repo);
   h.repo.noteFromContent = async (...args) => {
     const made = await noteFromContent(...args);
@@ -4289,6 +4284,25 @@ integrationTest('E2-tx: another tab moves a card by hand while the batch layout 
   eq(lines.filter(l => l.status === 'done').length, 8, JSON.stringify(lines));
   const b = (await h.repo.readMap(MAP)).nodes.find(n => n.id === h.ids.b);
   assert.deepEqual([b.x, b.y], [1234, 4321]);
+});
+// A real conflict stays one: the reply changed the card's content-side fields (here collapsed) and another tab removed that card.
+integrationTest('E2-tx: a card the batch changed (not just pushed) and another tab removes still fails the whole batch; no card or note is left', async () => {
+  const h = await harness({ realRender: true, viaSync: true }); await h.view.hydrate();
+  const trashed = new Set(); const trash = h.app.fileManager.trashFile; h.app.fileManager.trashFile = async item => { trashed.add(item.path); return trash(item); };
+  const before = new Set(h.files.keys());
+  let created = 0; const noteFromContent = h.repo.noteFromContent.bind(h.repo);
+  h.repo.noteFromContent = async (...args) => {
+    const made = await noteFromContent(...args);
+    if (++created === 4) {
+      const staged = h.view.map.nodes.find(n => n.id === h.ids.b); staged.collapsed = !staged.collapsed;
+      const stored = await h.repo.readMap(MAP); await h.repo.saveMap(MAP, { ...stored, nodes: stored.nodes.filter(n => n.id !== h.ids.b) });
+    }
+    return made;
+  };
+  const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.a)));
+  eq(lines.filter(l => l.status === 'failed').length, 8, JSON.stringify(lines)); eq(lines.filter(l => l.status === 'done').length, 0);
+  assert.equal((await h.repo.readMap(MAP)).nodes.length, 3, 'no new card (the removed one stays removed)');
+  eq([...h.files.keys()].filter(p => !before.has(p) && !trashed.has(p) && p.startsWith('Agent Workspace/Topics/map-a/') && !p.includes('/Chats/')), [], 'no new note file is left');
 });
 integrationTest('E2-tx: another tab removes the parent the staged cards hang on; the whole batch fails and no card or note is left', async () => {
   const h = await harness({ realRender: true, viaSync: true }); await h.view.hydrate();

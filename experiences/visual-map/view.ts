@@ -15943,8 +15943,12 @@ export class VisualAgentMapView extends ItemView {
     // A framing action (Show all) is mid-way: its viewport is the answer, so the row stays where it fits instead of moving the canvas.
     // Likewise a repaint putting focus back (opening or closing a card's title/summary field redraws the card, which is taller
     // or shorter by the field and its hint): the user did not navigate, so the canvas must stay where it is.
+    // Only a chosen card's row moves the canvas: hovering or focusing any other card must not shift the map under the pointer.
+    const chosen = this.selection.state;
+    const isChosen = [chosen.selected, ...chosen.multiSelected].some(id => id && this.cardEls.get(id) === card);
     if (
       (spot.pan.dx || spot.pan.dy) &&
+      isChosen &&
       this.map &&
       !this.framingViewport &&
       !this.keepCanvasOnFieldRestore &&

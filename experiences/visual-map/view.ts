@@ -843,7 +843,7 @@ function isEditableTarget(target: unknown): boolean {
 /**
  * Puts what a reply's staged card changes did (`base` to `final`) on `target`, a map that others have changed since `base`:
  * new cards are added (a missing parent fails it), and a field a staged change moved is set where the card still has the
- * value it had in `base`. What the others changed stays.
+ * value it had in `base`. What the others changed stays; a card this reply did not touch that another tab removed stays removed.
  */
 function applyStagedDelta(target: MapDocument, base: MapDocument, final: MapDocument): void {
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -860,7 +860,10 @@ function applyStagedDelta(target: MapDocument, base: MapDocument, final: MapDocu
       nodes.set(added.id, added);
       continue;
     }
-    if (!now) throw new Error("changed-target");
+    if (!now) {
+      if (same(was, node)) continue;
+      throw new Error("changed-target");
+    }
     const fields = now as unknown as Record<string, unknown>;
     const from = was as unknown as Record<string, unknown>;
     const to = node as unknown as Record<string, unknown>;

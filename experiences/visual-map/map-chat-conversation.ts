@@ -1,3 +1,4 @@
+import { isTimeoutError } from "../../core/abort";
 import { errorMessage } from "../../core/error-message";
 import { runAttempts } from "../../core/attempt-runner";
 import {
@@ -943,15 +944,18 @@ export class MapChatConversation {
           } catch (error) {
             if (alive()) {
               const failure = this.ports.errorText(error);
+              const timedOut = isTimeoutError(error);
               chat.fail(failure.text, failure.wrapped ? failure.text : undefined, failure.technical);
               record?.end("failed", {
-                reason: /time(d)?[\s-]?out/i.test(errorMessage(error)) ? "timeout" : "error",
+                reason: timedOut ? "timeout" : "error",
                 reply: failure.text,
                 lines: [],
                 error: { text: failure.text, technical: failure.technical ?? "" }
               });
               this.returnSteers(steerState);
-              if (!this.ports.chain().retryAutoRound(run, origin)) this.ports.chain().interruptChain(run, "failed");
+              // A round that already waited out the provider's timeout is not sent again on its own: that would double the wait.
+              if (timedOut || !this.ports.chain().retryAutoRound(run, origin))
+                this.ports.chain().interruptChain(run, "failed");
             }
             return;
           } finally {

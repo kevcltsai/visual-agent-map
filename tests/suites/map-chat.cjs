@@ -675,12 +675,12 @@ integrationTest('map chat: F3 - the summary changed while the AI was replying: t
   assert.equal((await h.note('a')).summary, 'User wrote this summary'); assert.equal((await h.note('b')).title, 'Mind work');
 });
 
-integrationTest('map chat: F3 - a changed title or parent makes rename, move and delete stale; an outline-only card is judged by title and parent only', async () => {
+integrationTest('map chat: F3 - a changed title or parent makes rename, move and delete stale; an outline-only card is judged by title, parent and summary (P2.10-c c5)', async () => {
   const h = await harness(); await h.view.hydrate();
   const baseline = topicBaseline(h, { full: false });
   await h.repo.updateNote(h.node('a').path, { summary: 'Edited summary' }); await h.view.hydrate();
   const ok = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], {}, undefined, baseline);
-  eq(ok.map(l => l.status), ['done'], 'the summary was never shown in full, so it is not compared');
+  eq(ok.map(l => l.status), ['skipped'], 'chat-data:37 compares the summary of every card the reply saw, outline-only included');
   const base2 = topicBaseline(h);
   await h.repo.updateNote(h.node('b').path, { title: 'Mind renamed by user' }); await h.view.hydrate();
   await h.plugin.mutate(() => h.view.mapChange(map => { map.nodes.find(n => n.id === h.ids.c).parentId = h.ids.b; })); await h.view.hydrate();
@@ -4227,6 +4227,82 @@ integrationTest('E2-tx: another tab removes a card the batch did not touch while
   const saved = await h.repo.readMap(MAP);
   assert.equal(saved.nodes.length, 4 + 8 - 1, `8 new cards kept, the removed one stays removed: ${saved.nodes.length}`);
   assert.ok(!saved.nodes.some(n => n.id === h.ids.b), 'the removed card is off the map');
+});
+// Real run (E2-tx w2 G1): the other tab's removal also moves the removed card's note to Unassigned/, and the rename event reaches this tab, which rebases the staged map's paths but not the batch's base.
+integrationTest('E2-tx: another tab removes an unrelated card for real (its note moves to Unassigned, the rename reaches this tab) while the batch is staged; the batch still writes', async () => {
+  const h = await harness({ realRender: true, viaSync: true }); await h.view.hydrate();
+  const oldPath = h.node('b').path; let created = 0, moved = null; const noteFromContent = h.repo.noteFromContent.bind(h.repo);
+  h.repo.noteFromContent = async (...args) => {
+    const made = await noteFromContent(...args);
+    if (++created === 4) {
+      // What removeToUnassigned does to the files: Map.md without the card, its note moved to Unassigned/; the rename event reaches the chat tab.
+      const stored = await h.repo.readMap(MAP); const gone = stored.nodes.find(n => n.id === h.ids.b);
+      const file = h.app.vault.getAbstractFileByPath(oldPath); const newPath = `Agent Workspace/Topics/map-a/Unassigned/${oldPath.split('/').pop()}`;
+      await h.app.vault.rename(file, newPath); moved = newPath;
+      await h.repo.saveMap(MAP, { ...stored, nodes: stored.nodes.filter(n => n.id !== gone.id) });
+      h.view.renamed([[oldPath, newPath]], false);
+    }
+    return made;
+  };
+  const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.a)));
+  assert.ok(moved, 'the note was moved');
+  eq(lines.filter(l => l.status === 'done').length, 8, JSON.stringify(lines));
+  const saved = await h.repo.readMap(MAP);
+  assert.equal(saved.nodes.length, 4 + 8 - 1, `8 new cards kept, the removed one stays removed: ${saved.nodes.length}`);
+  assert.ok(!saved.nodes.some(n => n.id === h.ids.b), 'the removed card is off the map');
+});
+// The batch's own layout pushed the card another tab removes (its x/y differ in base and final): pushed is not touched.
+integrationTest('E2-tx: the card another tab removes was only pushed by the batch layout (x/y differ); the batch still writes', async () => {
+  const h = await harness({ realRender: true, viaSync: true }); await h.view.hydrate();
+  let created = 0; const noteFromContent = h.repo.noteFromContent.bind(h.repo);
+  h.repo.noteFromContent = async (...args) => {
+    const made = await noteFromContent(...args);
+    if (++created === 4) {
+      h.view.map.nodes.find(n => n.id === h.ids.b).y += 70;
+      const stored = await h.repo.readMap(MAP); await h.repo.saveMap(MAP, { ...stored, nodes: stored.nodes.filter(n => n.id !== h.ids.b) });
+    }
+    return made;
+  };
+  const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.a)));
+  eq(lines.filter(l => l.status === 'done').length, 8, JSON.stringify(lines));
+  const saved = await h.repo.readMap(MAP);
+  assert.equal(saved.nodes.length, 4 + 8 - 1); assert.ok(!saved.nodes.some(n => n.id === h.ids.b));
+});
+// Another tab drags an unrelated card while the batch's layout pushes it: the dragged position wins.
+integrationTest('E2-tx: another tab moves a card by hand while the batch layout pushes it; the batch writes and the hand-made position stays', async () => {
+  const h = await harness({ realRender: true, viaSync: true }); await h.view.hydrate();
+  let created = 0; const noteFromContent = h.repo.noteFromContent.bind(h.repo);
+  h.repo.noteFromContent = async (...args) => {
+    const made = await noteFromContent(...args);
+    if (++created === 4) {
+      h.view.map.nodes.find(n => n.id === h.ids.b).y += 70;
+      const stored = await h.repo.readMap(MAP); await h.repo.saveMap(MAP, { ...stored, nodes: stored.nodes.map(n => (n.id === h.ids.b ? { ...n, x: 1234, y: 4321 } : n)) });
+    }
+    return made;
+  };
+  const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.a)));
+  eq(lines.filter(l => l.status === 'done').length, 8, JSON.stringify(lines));
+  const b = (await h.repo.readMap(MAP)).nodes.find(n => n.id === h.ids.b);
+  assert.deepEqual([b.x, b.y], [1234, 4321]);
+});
+// A real conflict stays one: the reply changed the card's content-side fields (here collapsed) and another tab removed that card.
+integrationTest('E2-tx: a card the batch changed (not just pushed) and another tab removes still fails the whole batch; no card or note is left', async () => {
+  const h = await harness({ realRender: true, viaSync: true }); await h.view.hydrate();
+  const trashed = new Set(); const trash = h.app.fileManager.trashFile; h.app.fileManager.trashFile = async item => { trashed.add(item.path); return trash(item); };
+  const before = new Set(h.files.keys());
+  let created = 0; const noteFromContent = h.repo.noteFromContent.bind(h.repo);
+  h.repo.noteFromContent = async (...args) => {
+    const made = await noteFromContent(...args);
+    if (++created === 4) {
+      const staged = h.view.map.nodes.find(n => n.id === h.ids.b); staged.collapsed = !staged.collapsed;
+      const stored = await h.repo.readMap(MAP); await h.repo.saveMap(MAP, { ...stored, nodes: stored.nodes.filter(n => n.id !== h.ids.b) });
+    }
+    return made;
+  };
+  const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.a)));
+  eq(lines.filter(l => l.status === 'failed').length, 8, JSON.stringify(lines)); eq(lines.filter(l => l.status === 'done').length, 0);
+  assert.equal((await h.repo.readMap(MAP)).nodes.length, 3, 'no new card (the removed one stays removed)');
+  eq([...h.files.keys()].filter(p => !before.has(p) && !trashed.has(p) && p.startsWith('Agent Workspace/Topics/map-a/') && !p.includes('/Chats/')), [], 'no new note file is left');
 });
 integrationTest('E2-tx: another tab removes the parent the staged cards hang on; the whole batch fails and no card or note is left', async () => {
   const h = await harness({ realRender: true, viaSync: true }); await h.view.hydrate();
@@ -10092,7 +10168,7 @@ integrationTest('P3 (h) not an auto-apply chain: no backup call, the write goes 
   const plain = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.b, title: 'Mind map' }]); eq(plain.map(l => l.status), ['done']); eq(calls, []);
 });
 integrationTest('P3 (i) auto-apply: a round that fails is sent once more; the second failure ends the chain; a non-auto chain does not retry', async () => {
-  const boom = () => { throw new Error('request timed out'); };
+  const boom = () => { throw new Error('provider exited with code 1'); };
   const h = await harness(); await h.view.hydrate(); h.view.setChatAutoApply(true); const chat = h.open(); chainReplies(h, boom, say('Back again.', [addRoot('x', 'X')], ''));
   h.type('go'); await h.view.sendMapChat(); await until(() => h.control.requests.length === 2 && !chat.isBusy); await tick();
   assert.equal(h.control.requests.length, 2, 'one retry'); assert.ok(h.view.map.nodes.some(n => n.path.includes('X')), 'the retried round wrote'); assert.equal(h.view.chatChain, null);
@@ -10101,6 +10177,12 @@ integrationTest('P3 (i) auto-apply: a round that fails is sent once more; the se
   assert.equal(g.control.requests.length, 2, 'the second failure is final'); assert.equal(g.view.chatChain, null); assert.equal(gchat.transcript().at(-1).error, true);
   const n = await harness(); await n.view.hydrate(); const nchat = n.open(); chainReplies(n, boom, say('never', [], ''));
   n.type('go'); await n.view.sendMapChat(); await tick(); await tick(); assert.equal(n.control.requests.length, 1, 'without auto-apply a failure is not retried'); assert.equal(nchat.transcript().at(-1).error, true);
+});
+integrationTest('P2.10-c auto-apply: a round that timed out (error code) is not sent again; the chain ends as failed after one request', async () => {
+  const timeout = () => { throw Object.assign(new Error('The AI task exceeded 3 minutes and was interrupted.'), { code: 'timeout' }); };
+  const h = await harness(); await h.view.hydrate(); h.view.setChatAutoApply(true); const chat = h.open(); chainReplies(h, timeout, say('never', [], ''));
+  h.type('go'); await h.view.sendMapChat(); await until(() => h.view.chatChain === null && !chat.isBusy); await tick(); await tick();
+  assert.equal(h.control.requests.length, 1, 'a timeout is not retried'); assert.equal(chat.transcript().at(-1).error, true);
 });
 integrationTest('P3 (i) auto-apply: a later round that fails is retried once (counted as a call, not as a round); its second failure ends the chain as failed', async () => {
   const boom = () => { throw new Error('boom'); };
@@ -10123,10 +10205,10 @@ integrationTest('P3 (i) auto-apply: Stop before the failure arrives, or while th
 });
 integrationTest('P3 review M1/L1: a retry that cannot be sent (notes loading) ends the chain as failed; the toggle turned off mid-round is read live, so no retry', async () => {
   const h = await harness(); await h.view.hydrate(); h.view.setChatAutoApply(true); const chat = h.open(); const spy = chainSpy(chat);
-  chainReplies(h, () => { h.view.notesLoading = () => true; throw new Error('request timed out'); }, say('never', [], ''));
+  chainReplies(h, () => { h.view.notesLoading = () => true; throw new Error('provider exited with code 1'); }, say('never', [], ''));
   h.type('go'); await h.view.sendMapChat(); await until(() => h.view.chatChain === null); void spy; assert.equal(chat.transcript().at(-1).error, true); assert.equal(h.control.requests.length, 1, 'no second request'); assert.equal(h.view.chatChain, null, 'not stuck in the round');
   const g = await harness(); await g.view.hydrate(); g.view.setChatAutoApply(true); const gchat = g.open(); const gspy = chainSpy(gchat);
-  chainReplies(g, () => { g.view.setChatAutoApply(false); throw new Error('request timed out'); }, say('never', [], ''));
+  chainReplies(g, () => { g.view.setChatAutoApply(false); throw new Error('provider exited with code 1'); }, say('never', [], ''));
   g.type('go'); await g.view.sendMapChat(); await until(() => g.view.chatChain === null); await tick(); void gspy; assert.equal(gchat.transcript().at(-1).error, true); assert.equal(g.control.requests.length, 1, 'switch off mid-round: no retry');
 });
 integrationTest('P3 review M2: set_appearance on an existing card backs up its note once, add_child and move_topic back up the parent notes, a failed backup writes nothing', async () => {
@@ -11135,4 +11217,81 @@ test('F08b comparison save: no host method or no anchor = no button; it follows 
   h.setLanguage('zh-TW'); h.panel.relabel(); assert.equal(cmpSaveButton(h).text, '另存成新卡'); h.setLanguage('zh-CN'); h.panel.relabel(); assert.equal(cmpSaveButton(h).text, '另存为新卡'); h.setLanguage('en'); h.panel.relabel();
   eq(cmpHeads(cmpBlock(h)), ['', 'Fee (NT$)', 'Fee (US$)', 'Discount (%)']);
   h.panel.reset(); assert.equal(cmpSaveButton(h), undefined);
+});
+integrationTest('chat 04 (P2.2-c): a reply that deletes three cards (uuid file names, one with a child) is one undo step, and Undo puts the cards and their notes back', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const trashed = []; h.app.fileManager.trashFile = async file => { trashed.push(file.path); h.files.delete(file.path); h.contents.delete(file.path); };
+  // Give two cards uuid file names, like the cards a chat creates.
+  for (const [key, uuid] of [['b', '3f2b8c1e-5a47-4d0e-9a61-7c1d2e4f8a90'], ['c', '9d4e7a20-1b3c-4f58-8e6a-0a5b6c7d8e91']]) {
+    const node = h.node(key); const to = `${node.path.split('/').slice(0, -1).join('/')}/${uuid}.md`;
+    await h.app.vault.rename(h.app.vault.getAbstractFileByPath(node.path), to); node.path = to;
+  }
+  await h.repo.saveMap(MAP, h.view.map); await h.view.hydrate();
+  const before = JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort());
+  const paths = (await h.saved()).map(n => n.path);
+  const lines = await apply(h, [{ kind: 'delete_topic', nodeId: h.ids.c, branch: false }, { kind: 'delete_topic', nodeId: h.ids.b, branch: false }, { kind: 'delete_topic', nodeId: h.ids.a, branch: false }]);
+  eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines));
+  assert.equal(h.view.map.nodes.some(n => [h.ids.a, h.ids.b, h.ids.c].includes(n.id)), false, 'the three cards left the map');
+  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
+  await h.view.travel(false);
+  assert.equal(JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort()), before, 'the three cards are back with their paths');
+  for (const p of paths) assert.ok(h.app.vault.getAbstractFileByPath(p), `${p} exists`);
+  assert.equal(h.view.history.redoEntry.label, 'AI chat reply');
+});
+integrationTest('chat 04 (P2.2-c): a typed chat reply that deletes cards (changeRequested, no auto-apply) leaves an enabled Undo button named for the reply, and its click path (queued travel) restores the cards', async () => {
+  const h = await harness({ viaSync: true }); await h.view.hydrate(); const chat = h.open();
+  const buttons = { undo: { dataset: { icon: 'x' }, attrs: {}, disabled: true, setAttr(name, value) { this.attrs[name] = value; } }, redo: { dataset: { icon: 'x' }, attrs: {}, disabled: true, setAttr(name, value) { this.attrs[name] = value; } } };
+  const root = h.view.contentEl; h.view.contentEl = new Proxy(root, { get: (target, key) => key === 'querySelector' ? selector => /data-history=(\w+)/.test(selector) ? buttons[selector.match(/data-history=(\w+)/)[1]] : target.querySelector(selector) : Reflect.get(target, key) });
+  const ids = [h.ids.c, h.ids.b, h.ids.a]; const before = JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort());
+  h.control.reply = async () => ({ reply: 'removing', actions: ids.map(nodeId => ({ kind: 'delete_topic', nodeId, branch: false })), rejected: [] });
+  h.type('remove them'); await h.view.sendMapChat();
+  assert.equal(chat.pendingPlan(), null); assert.equal(h.view.map.nodes.some(n => ids.includes(n.id)), false, 'the cards were deleted');
+  assert.equal(h.view.history.undoEntry?.label, 'AI chat reply');
+  assert.equal(buttons.undo.disabled, false, 'the toolbar Undo is enabled'); assert.equal(buttons.undo.attrs['aria-label'], 'Undo: AI chat reply');
+  await h.plugin.mutate(() => h.view.travel(false));
+  assert.equal(JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort()), before, 'the cards are back');
+  assert.equal(h.view.map.nodes.length, 4, 'and on the open map');
+});
+
+// A reply's own earlier step is not an outside edit: deleting a card (branch false) re-parents its children, so a later step on a child must not be stale.
+const extEdit = (h, key, field, value, path = h.node(key).path) => { const p = path; h.contents.set(p, h.contents.get(p).replace(new RegExp(`^${field}:.*$`, 'm'), `${field}: ${value}`).replace(field === 'title' ? /^# .*$/m : /(## Current Summary\n\n).*/, field === 'title' ? `# ${value}` : `$1${value}`)); };
+integrationTest('map chat: same reply - delete the parent, then its child: both steps are done, one undo restores ids, paths, parents and files', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const snap = () => h.view.map.nodes.map(n => `${n.id}|${n.path}|${n.parentId}`).sort();
+  const files = () => [...h.contents.keys()].sort();
+  const beforeMap = snap(), beforeFiles = files();
+  assert.equal(h.node('c').parentId, h.ids.a);
+  const lines = await apply(h, [
+    { kind: 'delete_topic', nodeId: h.ids.a, branch: false },
+    { kind: 'delete_topic', nodeId: h.ids.c, branch: false }
+  ]);
+  eq(lines.map(l => l.status), ['done', 'done'], JSON.stringify(lines));
+  assert.ok(!h.view.map.nodes.some(n => n.id === h.ids.a || n.id === h.ids.c));
+  await h.view.travel(false);
+  eq(snap(), beforeMap); eq(files(), beforeFiles);
+  for (const n of h.view.map.nodes) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`);
+});
+integrationTest('map chat: same reply - delete the parent, then an outside edit of the child\'s summary: the child step is still stale and the edit stays', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const remove = h.view.removeToUnassignedEntry.bind(h.view), childPath = h.node('c').path; let edited = false;
+  h.view.removeToUnassignedEntry = async (...args) => { const entry = await remove(...args); if (!edited) { edited = true; extEdit(h, 'c', 'summary', 'Owner wrote this', childPath); } return entry; };
+  const lines = await apply(h, [
+    { kind: 'delete_topic', nodeId: h.ids.a, branch: false },
+    { kind: 'delete_topic', nodeId: h.ids.c, branch: false }
+  ]);
+  eq(lines.map(l => l.status), ['done', 'skipped'], JSON.stringify(lines)); assert.match(lines[1].text, /changed after you sent/);
+  assert.ok(h.view.map.nodes.some(n => n.id === h.ids.c), 'the child stays');
+  assert.match(h.contents.get(childPath), /Owner wrote this/);
+});
+integrationTest('map chat: same reply - an own summary edit of A, then an outside title edit of A: the next step on A is still stale', async () => {
+  const h = await harness(); await h.view.hydrate();
+  // The outside edit lands right after this reply's own first write has been taken into the baseline.
+  const read = h.repo.readNote.bind(h.repo); let injected = false;
+  h.repo.readNote = async (...args) => { const note = await read(...args); if (!injected && new Error().stack.includes('chatTopicAccept')) { injected = true; extEdit(h, 'a', 'title', 'Owner title'); } return note; };
+  const lines = await apply(h, [
+    { kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary' },
+    { kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary 2' }
+  ]);
+  assert.ok(injected); eq(lines.map(l => l.status), ['done', 'skipped'], JSON.stringify(lines));
+  assert.match(h.contents.get(h.node('a').path), /Owner title/);
 });

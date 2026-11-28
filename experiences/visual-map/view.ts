@@ -862,7 +862,8 @@ function applyStagedDelta(target: MapDocument, base: MapDocument, final: MapDocu
       continue;
     }
     if (!now) {
-      if (same(was, node)) continue;
+      // A card the layout only pushed (x/y) was not touched by the reply.
+      if (same({ ...was, x: 0, y: 0 }, { ...node, x: 0, y: 0 })) continue;
       throw new Error("changed-target");
     }
     const fields = now as unknown as Record<string, unknown>;
@@ -870,7 +871,11 @@ function applyStagedDelta(target: MapDocument, base: MapDocument, final: MapDocu
     const to = node as unknown as Record<string, unknown>;
     for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
       if (same(from[key], to[key])) continue;
-      if (!same(fields[key], from[key])) throw new Error("changed-target");
+      if (!same(fields[key], from[key])) {
+        // Layout is not content: a position another tab changed stays, the reply's push does not overwrite it.
+        if (key === "x" || key === "y") continue;
+        throw new Error("changed-target");
+      }
       if (key in to) fields[key] = clone(to[key]);
       else delete fields[key];
     }
@@ -2131,8 +2136,15 @@ export class VisualAgentMapView extends ItemView {
     const balanced = layoutOf(map).direction === "balanced";
     const targetSide = side(target, target.parentId ? byId.get(target.parentId) : undefined);
     const from = root.parentId ? byId.get(root.parentId) : undefined;
-    if (!from || way(from.id) !== way(target.id)) return false;
-    return !balanced || (targetSide !== 0 && side(root, from) === targetSide);
+    const grows = way(target.id);
+    if (!from || way(from.id) !== grows) return false;
+    if (balanced) return targetSide !== 0 && side(root, from) === targetSide;
+    // Any other layout: the branch root must also sit on the side the target grows (a branch hand-placed on the other side of its parent is laid out again).
+    if (grows === "right") return root.x > from.x;
+    if (grows === "left") return root.x < from.x;
+    if (grows === "down") return root.y > from.y;
+    if (grows === "up") return root.y < from.y;
+    return true;
   }
   /** True when new, unfolded or grown cards are placed locally (right, left, balanced, down, up); radial, timeline, fishbone and argument maps lay the whole map out (decision #18). */
   private placesLocally(map: MapDocument): boolean {
@@ -6695,7 +6707,11 @@ export class VisualAgentMapView extends ItemView {
    */
   renamed(pairs: readonly RenamePair[], outside: boolean): void {
     if (!this.map) return;
-    rebaseMapNotePaths(this.map, chainRebase(pairs));
+    const rebase = chainRebase(pairs);
+    rebaseMapNotePaths(this.map, rebase);
+    // A reply's staged cards live on this.map; the map they started from follows the same moves, or a card another tab
+    // parked in Unassigned/ meanwhile looks changed by the reply when the batch is written.
+    if (this.chatMapBatch?.base) rebaseMapNotePaths(this.chatMapBatch.base, rebase);
     if (outside) this.history.clear();
   }
   deleted(file: TFile): void {
@@ -8707,7 +8723,8 @@ export class VisualAgentMapView extends ItemView {
       parentId,
       x: at.x,
       y: at.y,
-      pathHint: probe.mapPath
+      pathHint: probe.mapPath,
+      ...(probe.revision ? { revision: probe.revision } : {})
     };
     const paths = this.knownRefPaths();
     paths.set(ref.id, probe.mapPath);
@@ -12458,7 +12475,9 @@ export class VisualAgentMapView extends ItemView {
         // One layout for the moved branches under the target, in the same history entry as the move.
         if (roots.length > 1 && !before && this.placesLocally(map)) {
           // A batch move keeps the branches' distances to each other: the top branch is laid out, the rest shift by the same offset, then only overlaps are pushed apart.
-          const lead = roots
+          // The lead comes from the branches that grow like the target (the others are laid out again, so their offset must not move the carried ones); with none, from all.
+          const leads = roots.filter(root => carried.has(root.id));
+          const lead = (leads.length ? leads : roots)
             .map(root => map.nodes.find(item => item.id === root.id)!)
             .reduce((a, b) => (b.y < a.y ? b : a));
           const start = new Map(
@@ -22633,8 +22652,15 @@ export class VisualAgentMapView extends ItemView {
       latestOutcome: note.livingNode?.outcome ?? "never",
       validity
     });
-    const status: AiCardStatus =
-      state !== "suggested" ? state : validity === "stale" || note.livingNode?.damaged ? "stale" : "pending";
+    // A locked card the round passed over says so (a stopped round says "stopped" instead).
+    const skipped = note.aiLocked === true && entry?.settlement === "not-run" && entry.aborted !== true;
+    const status: AiCardStatus = skipped
+      ? "skipped"
+      : state !== "suggested"
+        ? state
+        : validity === "stale" || note.livingNode?.damaged
+          ? "stale"
+          : "pending";
     this.aiStatusMemo.set(id, status);
     return status;
   }
@@ -22727,7 +22753,7 @@ export class VisualAgentMapView extends ItemView {
     }
     // Progress and trouble say so in the header with a mark and words, never by colour alone; done and suggested say nothing
     // here (the lock label takes the place when locked).
-    if (status !== "done" && status !== "pending" && note.aiLocked !== true) {
+    if (status !== "done" && status !== "pending" && (note.aiLocked !== true || status === "skipped")) {
       let anchor = header.querySelector<HTMLElement>(":scope > input");
       for (const each of shown) {
         const chip = createSpan({ cls: `vam-status vam-status-${each}`, text: t(`ui.ai_card_status_${each}`) });

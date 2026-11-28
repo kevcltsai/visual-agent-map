@@ -592,6 +592,9 @@ export class ChatActionWriter {
         if (changed) return changed;
         const removed = await this.ports.removeToUnassignedEntry(node, action.branch);
         for (const path of removed?.parkedPaths?.() ?? []) run.parked?.add(path);
+        // Removing a card alone sets its children's parent to null (removeNodes, map-model.ts): that is this reply's own change.
+        if (removed)
+          for (const seen of Object.values(baseline.topicHashes)) if (seen.parentId === node.id) seen.parentId = null;
         return done;
       }
       case "edit_md_file": {
@@ -1147,8 +1150,8 @@ export class ChatActionWriter {
     return this.ports.topicState(id, fresh);
   }
   /**
-   * The reason to skip a card action, or null when the card is as the model saw it. Title and parent are always compared;
-   * the summary and the Detail text only when the card was sent in full. `edit_topic_note` replaces the whole body, so it
+   * The reason to skip a card action, or null when the card is as the model saw it. Title, parent and summary are compared
+   * for every card; the Detail text only when the card was sent in full. `edit_topic_note` replaces the whole body, so it
    * needs a Detail baseline: a card the model saw only in the outline is never overwritten.
    */
   private async chatTopicStale(

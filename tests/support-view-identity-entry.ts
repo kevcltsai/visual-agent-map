@@ -2,3 +2,4 @@
 export { VisualAgentMapView } from "../main";
 export { setLivingIdentityStore } from "../experiences/visual-map/living-node-sources";
 export { livingCoordinator } from "../experiences/visual-map/living-node-runtime";
+export { setUiLanguage } from "../i18n";

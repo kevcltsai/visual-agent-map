@@ -211,7 +211,7 @@ async function harness(spec, { confirm = true } = {}) {
     addSeparator() { this.items.push({ separator: true }); return this; } showAtMouseEvent() { return this; } showAtPosition() { return this; }
   }
   const Modal = dom.makeModal();
-  const { VisualAgentMapView, setLivingIdentityStore: setViewIdentityStore, livingCoordinator: viewCoordinator } = S.load('tests/support-view-identity-entry.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal, Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
+  const { VisualAgentMapView, setLivingIdentityStore: setViewIdentityStore, livingCoordinator: viewCoordinator, setUiLanguage } = S.load('tests/support-view-identity-entry.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal, Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
@@ -276,7 +276,7 @@ async function harness(spec, { confirm = true } = {}) {
   const status = key => view.promptRuns.get(MAP)?.get(node(key).id)?.status;
   const done = () => until(() => view.promptBatch?.outcome);
   const runAll = async () => { view.startPromptRun(); };
-  return { hold: () => (gate = []), repo, app, contents, view, host, calls, notices, menus, modals, usage, plan, raw, node, status, done, runAll, hydrate, mapDoc, byKey, otherView, roundPort, runtime, setViewIdentityStore, viewCoordinator };
+  return { setUiLanguage, hold: () => (gate = []), repo, app, contents, view, host, calls, notices, menus, modals, usage, plan, raw, node, status, done, runAll, hydrate, mapDoc, byKey, otherView, roundPort, runtime, setViewIdentityStore, viewCoordinator };
 }
 
 // root -> mid -> leaf1, leaf2 ; root -> side
@@ -839,6 +839,36 @@ test('D2-3 Stop: a locked card was never part of the round, so it is skipped in 
   h.view.aiStatusMemo.clear();
   assert.notEqual(h.view.aiStatusOf(h.node('lk').id), 'stopped');
   assert.equal(h.view.aiStatusOf(h.node('leaf1').id), 'stopped');
+});
+
+test('P2.4 Run All: a locked AI card is skipped (no provider call), shows "skipped" on its face and in the summary, in all three languages; single Run stays disabled with its reason', async () => {
+  const { actionsFor } = S.load('experiences/visual-map/card-actions.ts', { obsidian: { ...obsidian, Platform: { isMacOS: false } } });
+  const { en, zhTW, zhCN } = { en: S.load('i18n/en.ts').en, zhTW: S.load('i18n/zh-TW.ts').zhTW, zhCN: S.load('i18n/zh-CN.ts').zhCN };
+  const expected = { en: ['Run finished: 1 done, 1 skipped', 'Skipped'], 'zh-TW': ['執行結束：完成 1、跳過 1', '跳過'], 'zh-CN': ['执行结束：完成 1、跳过 1', '跳过'] };
+  for (const language of ['en', 'zh-TW', 'zh-CN']) {
+    const h = await harness([['ok', null], ['lk', null, { locked: true }]]);
+    h.setUiLanguage(language);
+    try {
+      await h.runAll(); await h.done();
+      eq(h.calls.map(c => c.key), ['ok'], `${language}: the locked card never reaches the provider`);
+      eq(h.view.promptBatch.outcome, { done: 1, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 1, reused: 0 });
+      assert.equal(h.notices.at(-1), expected[language][0], language);
+      h.view.aiStatusMemo.clear();
+      assert.equal(h.view.aiStatusOf(h.node('lk').id), 'skipped', language);
+      const card = element('div'), header = card.createDiv({ cls: 'vam-node-header' });
+      card.createEl('h3', { cls: 'vam-card-title' });
+      h.view.paintPromptState(card, header, h.node('lk'), h.view.notes.get(h.node('lk').id));
+      eq(findAll(header, i => i.cls?.split(' ').includes('vam-status')).map(i => i.text), [expected[language][1]], `${language}: the card says skipped`);
+    } finally { h.setUiLanguage('en'); }
+  }
+  // The single-card Run (menu / context) is unchanged: disabled, with its explanation.
+  const note = { prompt: 'go', aiCard: true, aiLocked: true };
+  const ctx = { node: { id: 'ai' }, ids: ['ai'], nodes: [{ id: 'ai', parentId: null, path: 'ai.md' }], presentation: false, readOnly: false, multiSelect: false, bookLock: { ai: false, structure: false }, hasViewport: true, managedMap: true, note: () => note, isMerging: () => false, branchFocused: false, emptyCanvas: false, knowledgeRefs: { editable: false, copied: false }, titles: () => '', isArgumentCard: () => false, summaryFieldOffered: () => true, stylesEditable: true, aiRunning: () => false, bookMenu: () => true, mergeBlock: () => null, multiResearchRunning: () => false, runAllWorking: () => false, host: new Proxy({}, { get: () => () => {} }) };
+  const off = actionsFor('more', ctx).find(row => row.action.id === 'run-card').availability;
+  eq(off.ok, false);
+  eq(off.reasonKey, 'ui.card_action_off_ai_lock');
+  assert.equal(zhTW['ui.card_action_off_ai_lock'], '這張卡已鎖定，不讓 AI 修改；先在工具列解除鎖定');
+  assert.ok(en['ui.card_action_off_ai_lock'] && zhCN['ui.card_action_off_ai_lock']);
 });
 
 test('D2-3 Stop before the round is planned still says the run stopped', async () => {

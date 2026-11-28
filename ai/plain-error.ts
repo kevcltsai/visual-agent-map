@@ -3,6 +3,8 @@ import { classifyProviderError } from "./provider-error";
 
 /** Raw provider output: JSON, schema text, status codes, stack frames. Never shown in a main message. */
 const TECHNICAL = /[{}[\]]|schema|json|required|properties|invalid_request|\$\.|\bat \S+:\d+|\b[45]\d\d\b|<\/?\w+>/i;
+/** An internal failure code, bare or with a detail ("living-range-too-large: Intro, Methods"): kebab-case, never a sentence. */
+const CODE_LIKE = /^([a-z0-9]+(?:-[a-z0-9]+)+)(?::|$)/;
 const NETWORK = /timed? ?out|timeout|etimedout|econn|enotfound|network|socket|fetch failed|offline|aborted by/i;
 
 export function rawErrorText(error: unknown): string {
@@ -13,7 +15,7 @@ export function rawErrorText(error: unknown): string {
 
 /** True when the raw text must stay out of the main message (it goes under "Technical details"). */
 function isTechnicalErrorText(raw: string): boolean {
-  return !raw || raw.length > 400 || TECHNICAL.test(raw);
+  return !raw || raw.length > 400 || TECHNICAL.test(raw) || CODE_LIKE.test(raw);
 }
 
 /**
@@ -27,25 +29,38 @@ export function plainFailure(context: string, error: unknown, locale?: ContentLa
   const kind = classifyProviderError(raw);
   // A sentence the product wrote itself (already says what happened and what to do) passes through unchanged.
   if (!kind && !NETWORK.test(raw) && !isTechnicalErrorText(raw) && raw.length > 60) return raw;
-  const reason =
-    kind === "quota"
-      ? say("error.plain_reason_quota")
-      : kind === "auth"
-        ? say("error.plain_reason_auth")
-        : kind === "model-unavailable"
-          ? say("error.plain_reason_model")
-          : NETWORK.test(raw)
-            ? say("error.plain_reason_network")
-            : !isTechnicalErrorText(raw)
-              ? raw.replace(/[.。]+$/, "")
-              : "";
+  // The leading code decides the wording; its detail (section names, paths) stays in the technical details.
+  const code = CODE_LIKE.exec(raw)?.[1] ?? "";
+  const tooLarge = /too-large$/.test(code);
+  const ambiguous = code === "living-section-ambiguous";
+  const stale = /^living-node-busy/.test(code);
+  const reason = tooLarge
+    ? say("error.plain_reason_too_large")
+    : ambiguous
+      ? say("error.plain_reason_section_ambiguous")
+      : stale
+        ? say("error.plain_reason_busy")
+        : kind === "quota"
+          ? say("error.plain_reason_quota")
+          : kind === "auth"
+            ? say("error.plain_reason_auth")
+            : kind === "model-unavailable"
+              ? say("error.plain_reason_model")
+              : NETWORK.test(raw)
+                ? say("error.plain_reason_network")
+                : !isTechnicalErrorText(raw)
+                  ? raw.replace(/[.。]+$/, "")
+                  : "";
   const first = reason ? say("error.plain_failed_reason_0_1", context, reason) : say("error.plain_failed_0", context);
-  const next =
-    kind === "auth"
-      ? say("error.plain_next_signin")
-      : kind === "quota"
-        ? say("error.plain_next_quota")
-        : say("error.plain_next_retry");
+  const next = tooLarge
+    ? say("error.plain_next_shrink")
+    : ambiguous
+      ? say("error.plain_next_section")
+      : kind === "auth"
+        ? say("error.plain_next_signin")
+        : kind === "quota"
+          ? say("error.plain_next_quota")
+          : say("error.plain_next_retry");
   return `${first} ${say("error.plain_map_unchanged")} ${next}`;
 }
 

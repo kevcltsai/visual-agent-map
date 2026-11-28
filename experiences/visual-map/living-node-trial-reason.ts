@@ -11,12 +11,16 @@ const CODE = /^[a-z][a-z0-9-]{1,63}$/;
  */
 export function livingTrialReason(error: unknown): { key: TranslationKey; reason: string; code: string } {
   const message = String((error as { message?: unknown } | null)?.message ?? error);
-  const code = CODE.test(message) ? message : "";
+  // A thrown "living-range-too-large: Intro, Methods" carries its code before the colon; the detail is never kept.
+  const lead = message.split(":", 1)[0];
+  // A detail only follows a kebab-case code; "timeout: x" or "error: x" is still free text.
+  const code = CODE.test(lead) && (lead === message || lead.includes("-")) ? lead : "";
   const key = ((): TranslationKey => {
     // A runtime's own "no search happened" error is a sentence, not a code; it still is a web reason.
     if (isSearchNotPerformed(error)) return "ui.living_node_trial_reason_web";
     if (/required-web|forbidden-web|web-check|web-excerpt|missing-search-decision/.test(code))
       return "ui.living_node_trial_reason_web";
+    if (code === "living-section-ambiguous") return "ui.living_node_reason_section_ambiguous";
     if (/too-large/.test(code)) return "ui.living_node_reason_range_too_large";
     if (code === "source-changed") return "ui.living_node_trial_reason_source_changed";
     if (/^(stale-base|changed-knowledge)$/.test(code)) return "ui.living_node_trial_reason_replaced";

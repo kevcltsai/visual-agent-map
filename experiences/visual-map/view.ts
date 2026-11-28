@@ -15425,14 +15425,17 @@ export class VisualAgentMapView extends ItemView {
    */
   private measureClipped(card: HTMLElement): boolean {
     card.toggleClass("is-clipped", false);
-    const clipped = card.scrollHeight > card.clientHeight + 1;
+    const clipped = this.overflows(card);
     card.toggleClass("is-clipped", clipped);
     return clipped;
+  }
+  private overflows(card: HTMLElement): boolean {
+    return card.scrollHeight > card.clientHeight + 1;
   }
   /** measureClipped over many cards without interleaving: all classes off, then all reads (one layout), then all classes on. */
   private measureClippedBatch(cards: HTMLElement[]): void {
     for (const card of cards) card.toggleClass("is-clipped", false);
-    const clipped = cards.map(card => card.scrollHeight > card.clientHeight + 1);
+    const clipped = cards.map(card => this.overflows(card));
     cards.forEach((card, i) => card.toggleClass("is-clipped", clipped[i]));
   }
   private markClipped(card: HTMLElement, fixed: boolean): void {

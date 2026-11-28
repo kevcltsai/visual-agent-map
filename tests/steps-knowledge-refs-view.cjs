@@ -232,7 +232,7 @@ test('P5.8: a pasted reference stores the revision of the cited note as it is no
   (await h.viewOf(OTHER)).copyAsKnowledgeRef({ id: h.ids.original });
   h.view.pasteKnowledgeRef(h.ids.root); await h.settle(); await h.settle();
   const ref = (await h.saved()).knowledgeRefs.find(r => r.parentId === h.ids.root);
-  assert.equal(ref.revision, load('core/content-hash.ts').contentHash(h.contents.get(h.otherCard.path)));
+  assert.equal(ref.revision, load('ai/reference-materials.ts', { obsidian }).sourceRevision(load('experiences/visual-map/living-node-markdown.ts', { obsidian }).livingNoteForModel(h.contents.get(h.otherCard.path))));
   assert.equal((await h.saved()).knowledgeRefs.find(r => r.id === 'ref-a').revision, undefined, 'the older entry is left as it was');
 });
 

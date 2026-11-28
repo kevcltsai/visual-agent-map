@@ -153,15 +153,26 @@ async function world() {
   const target = { id: 'ref-1', mapId: b.id, nodeId: orig.id, pathHint: bPath };
   return { ...data, aPath, bPath, b: await repo.readMap(bPath), a: await repo.readMap(aPath), orig, anchor, target, io: repo.knowledgeRefIO() };
 }
+const sourceRevisionOf = text => load('ai/reference-materials.ts', { obsidian }).sourceRevision(load('experiences/visual-map/living-node-markdown.ts', { obsidian }).livingNoteForModel(text));
 const resolveOne = async (w, over = {}, options) => (await kr.resolveKnowledgeRefs([{ ...w.target, ...over }], w.io, options)).get('ref-1');
 const unavailable = (result, reason) => { assert.deepEqual(plain(result), { ok: false, reason }, `unavailable (${reason}) and carrying no content`); };
 
 test('P5.8: the resolver gives the cited note\'s revision (contentHash of its file text)', async () => {
   const w = await world();
   const result = await resolveOne(w);
-  assert.equal(result.revision, load('core/content-hash.ts').contentHash(w.contents.get(w.orig.path)));
+  assert.equal(result.revision, sourceRevisionOf(w.contents.get(w.orig.path)));
   await w.repo.updateNote(w.orig.path, { detail: 'Changed detail' });
   assert.notEqual((await resolveOne(w)).revision, result.revision, 'an edit of the note is another revision');
+});
+
+test('P5.8: a change of the frontmatter alone does not change the revision', async () => {
+  const w = await world();
+  const before = (await resolveOne(w)).revision;
+  const text = w.contents.get(w.orig.path);
+  assert.ok(text.startsWith('---'), 'the note has frontmatter');
+  w.contents.set(w.orig.path, text.replace(/^---\n/, '---\nextra-key: changed\n'));
+  assert.notEqual(w.contents.get(w.orig.path), text);
+  assert.equal((await resolveOne(w)).revision, before);
 });
 
 test('P5.8: an entry stored without revision (older data) is still usable, keeps its fields and its bytes', () => {

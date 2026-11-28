@@ -161,6 +161,7 @@ import {
   carryImageSection,
   dropPlaceholderSections,
   replaceBookPlanSection,
+  removeBookPlanCallout,
   fencedLines,
   normalizeWorkRecords,
   workLogLines,
@@ -1388,7 +1389,7 @@ export class BookPipelineRuns {
 
   /**
    * "Give up this book": removes `bookPipeline` from the map file so it is a normal mind map again. Only for a run that is stopped (or
-   * interrupted) or done, and never beside a drive of the map. No note is read or written; backups stay. The progress record the
+   * interrupted) or done, and never beside a drive of the map. The program's callouts of the chapters and the root's book-plan callout are taken off the notes (once the run is removed from the map); nothing else in a note is written; backups stay. The progress record the
    * plugin kept for the map is dropped with it.
    */
   async abandon(mapPath: string): Promise<void> {
@@ -1396,7 +1397,8 @@ export class BookPipelineRuns {
       if (this.ports.blocked(mapPath)) throw new BookPipelineRunError("blocked");
       await this.ports.mutate(async () => {
         if (this.dead(drive)) return;
-        const found = readBookPipeline(await this.ports.readMap(mapPath));
+        const map = await this.ports.readMap(mapPath);
+        const found = readBookPipeline(map);
         if (found.kind === "absent") throw new BookPipelineRunError("missing");
         if (found.kind === "unusable") throw new BookPipelineRunError("unusable");
         const waiting =
@@ -1412,8 +1414,27 @@ export class BookPipelineRuns {
           delete doc.bookPipeline;
         });
         this.last.delete(mapPath);
+        // Only once the book is gone: a failed abandon leaves the root's plan (maybe hand-edited at gate 1) for the run that goes on.
+        await this.clearBookPlan(drive, map);
       });
     });
+  }
+
+  /** Abandon: takes the book-plan callout off the root note (the one hidden box the confirm text promises to remove). An AI-locked root, or a note that cannot be written, is left as it is; the abandon goes on. */
+  private async clearBookPlan(drive: Drive, map: MapDocument): Promise<void> {
+    const roots = map.nodes.filter(node => !node.parentId);
+    if (roots.length !== 1) return;
+    const root = roots[0];
+    try {
+      const card = await this.ports.readCard(root.path);
+      if (card.aiLocked || removeBookPlanCallout(card.raw) === card.raw) return;
+      await this.ports.updateNoteRawGuarded(root.path, removeBookPlanCallout, {
+        expectedContent: card.raw,
+        authorize: () => !this.dead(drive)
+      });
+    } catch {
+      // the callout stays; the run is still given up
+    }
   }
 
   /** Continues a stopped (or interrupted) run from the cards' stages; `addBudget` first raises the call limit (the "add 100" button). */

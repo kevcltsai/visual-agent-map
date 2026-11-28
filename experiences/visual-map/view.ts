@@ -12453,7 +12453,12 @@ export class VisualAgentMapView extends ItemView {
       const moved = new Set<string>();
       const branchOf = new Map<string, Set<string>>();
       // The siblings take the order on screen first; each moved topic then comes last among the new parent's children (before the layout).
-      if (target) map.nodes = this.onScreenSiblingOrder(map);
+      if (target) {
+        map.nodes = this.onScreenSiblingOrder(map);
+        // The moved branches go under the target in the order they have on screen (the selection lists them in the saved order, which may differ).
+        const index = new Map(map.nodes.map((node, at) => [node.id, at]));
+        roots = [...roots].sort((a, b) => index.get(a.id)! - index.get(b.id)!);
+      }
       // Decided per branch before the move: it leaves a parent that grows the way the target grows (and on the same side in a balanced map).
       const carried = new Set(
         target && roots.length > 1 ? roots.filter(root => this.growsLikeTarget(map, root, target)).map(r => r.id) : []
@@ -12489,7 +12494,17 @@ export class VisualAgentMapView extends ItemView {
             ? new Map(map.nodes.map(node => [node.id, { x: node.x, y: node.y }]))
             : undefined;
           const items = leadCarried && map.canvasItems ? clone(map.canvasItems) : undefined;
-          this.arrangeBranch(map, target.id, branchOf.get(lead.id)!, undefined);
+          // The other moved roots are not laid out yet: set aside, so their old places are not "the previous sibling" the lead is put below (it would land far from the target, ahead of its true order).
+          const asideIds = new Set(roots.filter(root => root.id !== lead.id).map(root => root.id));
+          const setParent = (parentId: string | null) => {
+            map.nodes = map.nodes.map(node => (asideIds.has(node.id) ? { ...node, parentId } : node));
+          };
+          setParent(null);
+          try {
+            this.arrangeBranch(map, target.id, branchOf.get(lead.id)!, undefined);
+          } finally {
+            setParent(target.id);
+          }
           const placed = map.nodes.find(node => node.id === lead.id)!;
           const dx = placed.x - first.x,
             dy = placed.y - first.y;

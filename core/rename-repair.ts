@@ -89,7 +89,8 @@ export function isStaleLinkWrite(
   before: string,
   after: string,
   pairs: readonly RenamePair[],
-  spans: readonly (readonly [number, number])[]
+  spans: readonly (readonly [number, number])[],
+  replaced?: [number, number][]
 ): boolean {
   if (before === after || before.length > MAX_LENGTH || after.length > MAX_LENGTH) return false;
   const targets = pairs.map(([, to]) => bare(to));
@@ -108,7 +109,13 @@ export function isStaleLinkWrite(
       if (ends) {
         seen.add(key);
         const length = linkLength(after, j, targets);
-        if (length) for (const end of ends) if (walk(end, j + length)) return true;
+        if (length)
+          for (const end of ends) {
+            if (walk(end, j + length)) {
+              replaced?.push([i, end]);
+              return true;
+            }
+          }
       }
       if (i < before.length && before[i] === after[j]) {
         i++;
@@ -215,9 +222,17 @@ export class RenameRepairWatch {
     if (this.now() - watch.at > WINDOW_MS) return void this.watched.delete(path);
     const current = await this.io.read(path);
     if (current === watch.content) return;
-    if (!watch.spans.some(spans => isStaleLinkWrite(watch.content, current, watch.pairs, spans)))
-      return void this.watched.delete(path);
-    if (!markersLost(watch.content, current)) {
+    let replaced: [number, number][] = [];
+    const stale = watch.spans.some(spans => {
+      replaced = [];
+      return isStaleLinkWrite(watch.content, current, watch.pairs, spans, replaced);
+    });
+    if (!stale) return void this.watched.delete(path);
+    // A replaced stretch of VAM's text that is not a link to the renamed note (the offsets were taken before VAM's rewrite
+    // shifted the text) cut into something else, such as a citation footnote's id and revision.
+    const links = linkSpans(watch.content, watch.pairs);
+    const cutIntoText = replaced.some(([start, end]) => !links.some(([s, e]) => s === start && e === end));
+    if (!cutIntoText && !markersLost(watch.content, current)) {
       watch.content = current;
       return;
     }

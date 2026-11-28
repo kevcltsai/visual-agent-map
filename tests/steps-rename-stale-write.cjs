@@ -209,3 +209,30 @@ test('a second rename of a watched note keeps the first one watched', async () =
   await modified(h);
   assert.equal(h.contents.get(h.note.path), vamFirst, 'the first rename is still repaired');
 });
+
+test('P2.7-c: a stale write that lands in citation footnotes (no marker lost) is put back too', async () => {
+  const h = await harness({ living: false });
+  // Citation footnotes as the research writer leaves them: path + display name + id/revision comment.
+  const body = ['', 'Claim.[^1] More.[^2]', '', '[^1]: [[Sources/Src0.md|Src0]]%%vam-src:ph-A:e13f2c5d%%', '[^2]: [[Sources/Src2.md|Src2]]%%vam-src:ph-B:ab7b00c6%%', ''].join('\n');
+  h.contents.set(h.note.path, h.contents.get(h.note.path).replace('<!-- visual-agent-map:detail:start -->\n', `<!-- visual-agent-map:detail:start -->${body}`));
+  // Obsidian collects every link to the old file, in the note as it is when the rename starts.
+  const before = h.contents.get(h.note.path);
+  const spans = [...before.matchAll(/\[\[Sources\/Src0(?:\.md)?(?:\|[^\]]*)?\]\]/g)].map(m => [m.index, m.index + m[0].length, m[0].includes('|') ? '[[S1|S1]]' : '[[S1]]']).filter(span => span[2].includes('|'));
+  assert.equal(spans.length, 1, 'Obsidian updates the cited footnote link');
+  const stale = () => h.app.vault.process(h.files.get(h.note.path), current => {
+    let out = current;
+    for (const [start, end, link] of [...spans].reverse()) out = out.slice(0, start) + link + out.slice(end);
+    return out;
+  });
+  await rename(h, 'Sources/Src0.md', 'Sources/S1.md');
+  const vam = h.contents.get(h.note.path);
+  await stale();
+  const corrupted = h.contents.get(h.note.path);
+  assert.equal(markersLost(vam, corrupted), false, 'precondition: markers survive, only the footnote is damaged');
+  assert.ok(!corrupted.includes('%%vam-src:ph-A:e13f2c5d%%') || !/^\[\^1\]: \[\[S1/m.test(corrupted), `precondition: footnote damaged\n${corrupted}`);
+  await modified(h);
+  const repaired = h.contents.get(h.note.path);
+  assert.ok(repaired.includes('[^1]: [[Sources/S1.md|Src0]]%%vam-src:ph-A:e13f2c5d%%'), `the footnote keeps id and revision and follows the rename\n${repaired}`);
+  assert.equal(repaired, vam.replace('[[Sources/Src0.md|Src0]]', '[[Sources/S1.md|Src0]]'));
+  assert.ok(h.lines.some(line => line.includes('rename_stale_link_write_repaired')));
+});

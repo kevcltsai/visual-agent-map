@@ -87,6 +87,30 @@ test('--update-current on the owner vault never writes or changes codexPath / cl
   assert.equal(existsSync(join(owner, '.obsidian/vam-provider-guard')), false);
 });
 
+// HX-guardpath: the vault is built in a temp fixture dir and then renamed; the guard must point at the FINAL path.
+for (const live of [null, { provider: 'claude', model: 'sonnet' }]) {
+  test(`a new session vault's guard paths sit under the final vault, not the deleted temp fixture dir (${live ? '--live=sonnet' : 'stub'})`, t => {
+    const { folder, vault } = environment(t);
+    const bin = join(folder, 'bin'); mkdirSync(bin);
+    writeFileSync(join(bin, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const before = process.env.PATH; process.env.PATH = `${bin}:${before}`;
+    t.after(() => { process.env.PATH = before; });
+    prepareTestVault({ vault, live, owner: join(folder, 'other-owner') });
+    const config = join(vault, '.obsidian');
+    const saved = JSON.parse(readFileSync(join(config, 'plugins/visual-agent-map/data.json'), 'utf8'));
+    const shims = [saved.claudePath, saved.codexPath];
+    for (const shim of shims) {
+      assert.ok(shim.startsWith(join(vault, '.obsidian/vam-provider-guard') + '/'), `${shim} is under the final vault`);
+      assert.ok(existsSync(shim), `${shim} exists`);
+      const text = readFileSync(shim, 'utf8');
+      assert.doesNotMatch(text, /\.vam-fixture-/, 'no shim references the temp fixture dir');
+      assert.ok(text.includes(join(vault, '.obsidian/vam-provider-guard/calls.log')), 'calls.log path is under the final vault');
+      if (live && shim === saved.claudePath) assert.ok(text.includes(join(vault, '.obsidian/vam-provider-guard/live.log')), 'live.log path is under the final vault');
+    }
+    for (const file of [join(config, 'plugins/visual-agent-map/data.json')]) assert.doesNotMatch(readFileSync(file, 'utf8'), /\.vam-fixture-/);
+  });
+}
+
 test('in-place refresh preserves complete user-modified source-selection fixtures', t => {
   const { vault } = environment(t); prepareTestVault({ vault });
   const fixture = join(vault, 'Agent Workspace/Topics/Local Source Fixture');

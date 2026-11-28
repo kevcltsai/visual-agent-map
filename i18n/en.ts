@@ -1265,6 +1265,7 @@ export const en = {
   "ui.ai_card_status_waiting": "Waiting",
   "ui.ai_card_status_blocked": "Blocked",
   "ui.ai_card_status_stopped": "Stopped",
+  "ui.ai_card_status_skipped": "Skipped",
   "ui.ai_card_status_done": "Done",
   "ui.ai_card_failed_0": "Failed: {0}",
   "ui.ai_card_blocked_0": 'Card "{0}" did not finish; not run',

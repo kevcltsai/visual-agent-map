@@ -1197,6 +1197,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.ai_card_status_waiting": "等待",
   "ui.ai_card_status_blocked": "受阻",
   "ui.ai_card_status_stopped": "已停止",
+  "ui.ai_card_status_skipped": "跳过",
   "ui.ai_card_status_done": "已生成",
   "ui.ai_card_failed_0": "失败：{0}",
   "ui.ai_card_blocked_0": "子卡“{0}”未完成，没有执行",

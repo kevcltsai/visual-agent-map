@@ -22622,8 +22622,15 @@ export class VisualAgentMapView extends ItemView {
       latestOutcome: note.livingNode?.outcome ?? "never",
       validity
     });
-    const status: AiCardStatus =
-      state !== "suggested" ? state : validity === "stale" || note.livingNode?.damaged ? "stale" : "pending";
+    // A locked card the round passed over says so (a stopped round says "stopped" instead).
+    const skipped = note.aiLocked === true && entry?.settlement === "not-run" && entry.aborted !== true;
+    const status: AiCardStatus = skipped
+      ? "skipped"
+      : state !== "suggested"
+        ? state
+        : validity === "stale" || note.livingNode?.damaged
+          ? "stale"
+          : "pending";
     this.aiStatusMemo.set(id, status);
     return status;
   }
@@ -22716,7 +22723,7 @@ export class VisualAgentMapView extends ItemView {
     }
     // Progress and trouble say so in the header with a mark and words, never by colour alone; done and suggested say nothing
     // here (the lock label takes the place when locked).
-    if (status !== "done" && status !== "pending" && note.aiLocked !== true) {
+    if (status !== "done" && status !== "pending" && (note.aiLocked !== true || status === "skipped")) {
       let anchor = header.querySelector<HTMLElement>(":scope > input");
       for (const each of shown) {
         const chip = createSpan({ cls: `vam-status vam-status-${each}`, text: t(`ui.ai_card_status_${each}`) });

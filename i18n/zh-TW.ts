@@ -1198,6 +1198,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.ai_card_status_waiting": "等待",
   "ui.ai_card_status_blocked": "受阻",
   "ui.ai_card_status_stopped": "已停止",
+  "ui.ai_card_status_skipped": "跳過",
   "ui.ai_card_status_done": "已產生",
   "ui.ai_card_failed_0": "失敗：{0}",
   "ui.ai_card_blocked_0": "子卡「{0}」未完成，沒有執行",

@@ -185,12 +185,14 @@ test('setup window: after the keyboard adopts a trial the focus stays inside the
 
 test('setup window: a new unsaved card cannot adopt a trial and says why; a saved card adopts with no reason (P5.8-a)', async () => {
   ui.setUiLanguage('en');
-  const reason = ui.t('ui.living_node_adopt_save_first');
-  assert.equal(reason, 'Save this card first, then adopt a trial.');
-  const fresh = open();
+  const reason = ui.t('ui.living_node_save_first');
+  assert.equal(reason, 'Save first, then adopt.');
+  const fresh = open({ initial: { question: '', sources: [], keepOld: true } });
+  find(fresh.el, i => i.tag === 'textarea').value = 'Why?';
+  find(fresh.el, i => i.tag === 'textarea').input();
   const freshAdopt = find(fresh.el, i => i.tag === 'button' && i.text === ui.t('ui.living_node_adopt'));
   const status = find(fresh.el, i => i.attrs?.role === 'status');
-  assert.equal(status.text, '', 'nothing to explain before a trial');
+  assert.equal(status.text, ui.t('ui.living_node_dirty'), 'before a trial only the unsaved state shows');
   find(fresh.el, i => i.tag === 'button' && i.text === ui.t('ui.living_node_try_prompt')).click();
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(freshAdopt.disabled, true, 'a new card has nothing to adopt into');

@@ -1359,7 +1359,6 @@ export const en = {
   "ui.living_node_save_first": "Save first, then adopt.",
   "ui.living_node_convert": "Convert to ordinary card",
   "ui.living_node_dirty": "Unsaved configuration",
-  "ui.living_node_adopt_save_first": "Save this card first, then adopt a trial.",
   "ui.living_node_use_run_card": "Use Run card to update this AI card.",
   "ui.ai_run_all_empty": "Add an AI card first",
   "ui.ai_run_all_stop": "Stop running all",

@@ -1717,6 +1717,8 @@ export class VisualAgentMapView extends ItemView {
     historyAt: number;
     /** The reply stopped waiting for the write: a commit that is still running refuses to write on (see settleStaged). */
     abandoned: boolean;
+    /** The model each parent note settled for a card of this reply (the parent is read once per reply). */
+    models: Map<string, string>;
   } | null = null;
   private chatBatchWriteTimeoutMs = CHAT_BATCH_WRITE_TIMEOUT_MS;
   private chatBatchTailTimeoutMs = CHAT_BATCH_TAIL_TIMEOUT_MS;
@@ -7171,15 +7173,19 @@ export class VisualAgentMapView extends ItemView {
   }
   /** After a step made card notes: the cards' notes are read from the files they were written to (their path is final now). */
   private async readMadeNotes(cards: PendingCard[]): Promise<void> {
-    for (const card of cards) {
-      const node = this.map?.nodes.find(item => item.id === card.node.id);
-      if (!node || !this.map) continue;
-      try {
-        this.notes.set(node.id, await this.plugin.repo.readNote(node.path, this.map));
-      } catch {
-        // The preview stays until the next read of the map.
-      }
-    }
+    // Read together (they are independent reads); each lands only if its card is still on the map.
+    await Promise.all(
+      cards.map(async card => {
+        const node = this.map?.nodes.find(item => item.id === card.node.id);
+        if (!node || !this.map) return;
+        try {
+          const note = await this.plugin.repo.readNote(node.path, this.map);
+          if (this.map?.nodes.some(item => item.id === node.id)) this.notes.set(node.id, note);
+        } catch {
+          // The preview stays until the next read of the map.
+        }
+      })
+    );
   }
   /** Returns the snapshots its history entry restores (taken after any conflict was resolved), or null when nothing ran. */
   private async mapChange(change: (map: MapDocument) => void, rebuildDerivedData = true): Promise<void> {
@@ -19885,9 +19891,15 @@ export class VisualAgentMapView extends ItemView {
       const above: string | null = modelParent.parentId;
       modelParent = (above && this.map.nodes.find(item => item.id === above)) || null;
     }
-    const model = modelParent
-      ? (await this.plugin.repo.resolveTopicModel(modelParent.path, this.map ?? undefined)).model
-      : this.plugin.currentModelChoice().model;
+    // The cards of one staged reply under the same parent settle the same model: read the parent note once for the reply.
+    let model: string;
+    if (!modelParent) model = this.plugin.currentModelChoice().model;
+    else if (this.chatMapBatch?.on && this.chatMapBatch.models.has(modelParent.path))
+      model = this.chatMapBatch.models.get(modelParent.path)!;
+    else {
+      model = (await this.plugin.repo.resolveTopicModel(modelParent.path, this.map ?? undefined)).model;
+      this.chatMapBatch?.models.set(modelParent.path, model);
+    }
     if (livingConfig && !livingConfig.current()) return undefined;
     if (!isManagedMapPath(this.plugin.settings, this.path)) {
       new Notice(t("ui.legacy_map_view_only"));
@@ -25862,7 +25874,17 @@ export class VisualAgentMapView extends ItemView {
     // memory and written as one transaction before anything else writes, or at the end.
     const stage =
       adds > 0 && batched && !scope
-        ? { on: false, base: null, created: [], cards: [], path: "", mapId: "", historyAt: 0, abandoned: false }
+        ? {
+            on: false,
+            base: null,
+            created: [],
+            cards: [],
+            path: "",
+            mapId: "",
+            historyAt: 0,
+            abandoned: false,
+            models: new Map<string, string>()
+          }
         : null;
     const staged: { index: number; label: string; ids: string[] }[] = [];
     this.chatMapBatch = stage;

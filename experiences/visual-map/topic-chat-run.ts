@@ -204,7 +204,7 @@ export class TopicChatRun {
       );
     }
   }
-  /** Ends a run: the window (if open) shows one sentence; a closed window gets a Notice when `notice` says the task did not tell it. */
+  /** Ends a run: the window (if open) shows one sentence; a closed window gets a Notice when `notice` says the task did not tell it; a failure gets one with the window open too. */
   settle(
     entry: TopicChatEntry,
     sentence: string,
@@ -232,7 +232,8 @@ export class TopicChatRun {
       });
     entry.session.turns.push({ role: "ai", text: sentence, ...(markdown ? { markdown: true } : {}) });
     this.ports.notify(entry);
-    if (notice && !this.ports.window(entry)) this.ports.notice(sentence);
+    // A failure is always told by a Notice (an open window shows it as well): a refused provider must not look like a dead button.
+    if (notice && (status === "failed" || !this.ports.window(entry))) this.ports.notice(sentence);
   }
   /** True when the task has additions of any kind: then `running` stays on until they are settled (the gap after the reply). */
   private holdsSteers(entry: TopicChatEntry): boolean {

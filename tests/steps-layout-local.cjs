@@ -244,3 +244,42 @@ test('A9 fix: the push keeps the spacing of the map (compact 12, spacious 48)', 
     assert.equal(h.named('b').y, 200 + gap, `${spacing}: the later card sits one gap below`);
   }
 });
+
+// P1.4-a: one child added by hand (createNode) goes after its last sibling along the growth axis and pushes only the later
+// sibling subtrees, in every direction; an independent root tree far away stays.
+for (const dir of ['right', 'left', 'down', 'up']) {
+  test(`P1.4-a (${dir}): a new child goes after its last sibling, pushes only the following branches and no other tree`, async () => {
+    const spec = [['R', null, 0, 0], ['J', null, 0, 0], ['K', 'J', 0, 0]];
+    for (const b of ['A', 'B', 'C']) { spec.push([b, 'R', 0, 0]); for (let i = 0; i < 3; i++) spec.push([`${b}${i}`, b, 0, 0]); }
+    const vertical = dir === 'down' || dir === 'up';
+    // The map is laid out whole once, saved, and the other root tree stands clear of everything the push can reach.
+    const laid = support.layout.arrangeMap(spec.map(([id, parent]) => ({ id, parentId: parent, x: 0, y: 0, path: id })), undefined, () => 180, dir);
+    const at = new Map(laid.map(n => [n.id, n]));
+    const placed = spec.map(([id, parent]) => [id, parent, at.get(id).x + (vertical && (id === 'J' || id === 'K') ? 9000 : 0), at.get(id).y + (!vertical && (id === 'J' || id === 'K') ? 9000 : 0)]);
+    const h = await harness(placed, { layout: { direction: dir } });
+    h.id = id => h.named(id).id;
+    const before = snapshot(h), parent = h.named('B');
+    const kids = h.view.map.nodes.filter(n => n.parentId === parent.id);
+    const last = kids[kids.length - 1];
+    await h.view.addNode(parent, 'fresh');
+    const fresh = h.view.map.nodes.find(n => !before.has(n.id));
+    assert.equal(fresh.parentId, parent.id);
+    const lastNow = h.view.map.nodes.find(n => n.id === last.id);
+    assert.deepEqual([lastNow.x, lastNow.y], before.get(last.id), 'the previous sibling stays');
+    if (vertical) {
+      assert.equal(fresh.y, last.y, 'same row as its siblings');
+      assert.ok(fresh.x >= last.x + 280, 'after the previous sibling along x');
+      assert.ok(fresh.x - last.x <= 280 + 100, 'right next to the previous sibling, not slid away');
+    } else {
+      assert.ok(fresh.x === last.x, 'same column as its siblings');
+      assert.ok(fresh.y >= last.y + 180, 'after the previous sibling along y');
+      assert.ok(fresh.y - last.y <= 180 + 100, 'right next to the previous sibling, not slid away');
+    }
+    // Only the branch's own subtree and the subtrees of its later siblings (root tree R) may move; never the other root tree.
+    const allowed = new Set([...descendants(h.view.map.nodes, parent.id), ...descendants(h.view.map.nodes, h.id('C'))]);
+    assertStill(before, h, allowed, `add child ${dir}`);
+    for (const t of ['J', 'K']) assert.deepEqual([h.named(t).x, h.named(t).y], before.get(h.id(t)), `${t} (other tree) stays`);
+    assert.ok(h.view.map.nodes.some(n => before.get(n.id) && (before.get(n.id)[0] !== n.x || before.get(n.id)[1] !== n.y)), 'the later branch was pushed');
+    assert.deepEqual(overlapPairs(h), [], 'no two cards overlap');
+  });
+}

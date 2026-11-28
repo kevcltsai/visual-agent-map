@@ -431,7 +431,33 @@ function arrangeVerticalBranch(
   const rootBottom = Math.max(...roots.map(root => placed.get(root.id)!.y + cardHeight(heightOf, root.id)));
   const shiftY =
     direction === "up" ? parent.y - rowGap - rootBottom : parent.y + cardHeight(heightOf, parent.id) + rowGap - rootTop;
-  const fixed = nodes.filter(node => !newIds.has(node.id));
+  // After a previous sibling the new cards start right behind it along x (as a right or left map goes below it along y). They
+  // then slide only past the parent's own older descendants; the branches of other parents are pushed away by `pushNew`,
+  // never slid past.
+  const before = previousSibling(nodes, parent.id, newIds);
+  const own = new Set<string>();
+  if (before) {
+    const drawn = hints?.boxOf?.(before.id);
+    const edge = before.x + (drawn?.dx ?? 0) + (drawn?.w ?? obstacleWidth(before));
+    shiftX = Math.max(shiftX, edge + LAYOUT_GAP - Math.min(...roots.map(root => placed.get(root.id)!.x)));
+    const kids = new Map<string, string[]>();
+    for (const node of nodes) if (node.parentId) kids.set(node.parentId, [...(kids.get(node.parentId) ?? []), node.id]);
+    const walk = (id: string): void => {
+      own.add(id);
+      for (const kid of kids.get(id) ?? []) walk(kid);
+    };
+    // The later siblings and what hangs under them are pushed, so they are no obstacle to slide past.
+    const later = new Set<string>();
+    let seen = false;
+    for (const node of nodes) {
+      if (node.parentId !== parent.id) continue;
+      if (node.id === before.id) seen = true;
+      else if (seen && !newIds.has(node.id)) later.add(node.id);
+    }
+    own.add(parent.id);
+    for (const kid of kids.get(parent.id) ?? []) if (!later.has(kid)) walk(kid);
+  }
+  const fixed = nodes.filter(node => !newIds.has(node.id) && (!before || own.has(node.id)));
   for (;;) {
     let next = shiftX;
     for (const [id, point] of placed) {
@@ -457,10 +483,11 @@ function arrangeVerticalBranch(
     if (next === shiftX) break;
     shiftX = next;
   }
-  return nodes.map(node => {
+  const out = nodes.map(node => {
     const point = placed.get(node.id);
     return point ? { ...node, x: Math.round(point.x + shiftX), y: Math.round(point.y + shiftY) } : node;
   });
+  return before ? pushNew(out, newIds, heightOf, direction, LAYOUT_GAP, hints) : out;
 }
 
 /** The side of the root a card's branch is on, from where the topic under the root stands now; undefined if unknown. */

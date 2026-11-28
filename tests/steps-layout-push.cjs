@@ -161,10 +161,12 @@ test('l: arrangeNewBranch ten new cards in the middle keep earlier cards and pus
   noOverlap({ nodes: out }, heights(), (a, b) => a.id === 'root' || b.id === 'root' || a.id === 'far' || b.id === 'far');
 });
 
-test('m: arrangeNewBranch down map keeps the slide-along-x rule: nothing else moves', () => {
+test('m: arrangeNewBranch down map goes right after the previous sibling and pushes the later sibling along x, nothing else (P1.4-a)', () => {
   const nodes = [node('root', null, 0, 0), node('a', 'root', 0, 200), node('n', 'root', 0, 0), node('b', 'root', 330, 200), node('far', null, 0, 2000)];
   const out = place(nodes, ['n'], 'down');
-  sameExcept(nodes, out, ['n']);
+  assert.ok(xy(out, 'n')[0] >= 300 && xy(out, 'n')[0] < 400, 'n sits right behind a');
+  assert.ok(xy(out, 'b')[0] >= xy(out, 'n')[0] + 280, 'b is pushed past n');
+  sameExcept(nodes, out, ['n', 'b']);
 });
 
 test('n: arrangeNewBranch passes boxOf to the push (a wider measured previous card makes more room)', () => {

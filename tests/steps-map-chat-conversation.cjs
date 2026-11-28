@@ -1156,3 +1156,31 @@ test('E3-y targets: a card named inside edit_book_structure items or edit_book_p
     assert.match(card.blocked(), /changed after this proposal/, name);
   }
 });
+
+// P2.10-c: a timed-out round is not sent again on its own (it would double the wait); other failures still get the one retry.
+test('turn: a timed-out round does not call retryAutoRound (one provider call, chain interrupted); exit 1 still retries once', async () => {
+  for (const message of ['request timed out', 'Timeout after 180000ms', 'provider timed-out']) {
+    const r = turnRig({ retryAuto: true });
+    await start(r);
+    r.state.requests[0].reject(new Error(message));
+    await r.sending;
+    assert.equal(r.state.requests.length, 1, `${message}: one provider call`);
+    assert.equal(all(r, 'retryAuto').length, 0, `${message}: retryAutoRound not called`);
+    assert.equal(all(r, 'interrupt').filter(e => e[1] === 'failed').length, 1, `${message}: the chain ends as failed`);
+    assert.equal(r.record.calls.at(-1)[2].reason, 'timeout');
+  }
+  const exit1 = turnRig({ retryAuto: true });
+  await start(exit1);
+  exit1.state.requests[0].reject(new Error('provider exited with code 1'));
+  await exit1.sending;
+  assert.equal(all(exit1, 'retryAuto').length, 1, 'exit 1 is retried once');
+  assert.equal(all(exit1, 'interrupt').filter(e => e[1] === 'failed').length, 0);
+});
+
+test('chain end note of a failed auto round tells the AI calls used; a non-auto chain says nothing about calls', () => {
+  const { MapChatPanel } = S.load('experiences/visual-map/map-chat.ts', { obsidian: { ...S.obsidian, Keymap: {}, setIcon() {} } });
+  const fake = { joinSentences: MapChatPanel.prototype.joinSentences, canRetry: () => true, messages: [{}, {}], chainRound: 1, chainMax: 3 };
+  const note = calls => MapChatPanel.prototype.chainEndText.call(fake, 'failed', '', undefined, fake.messages[1], 1, false, calls);
+  assert.match(note(2), /Round 1 failed\. AI calls used so far: 2\. Retry picks up/);
+  assert.doesNotMatch(note(undefined), /AI calls used/);
+});

@@ -1360,6 +1360,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         // The retry sentence only where the failed round is still there with its button (a round that never went out is taken back).
         return this.joinSentences(
           say("ui.map_chat_chain_end_failed_0", round),
+          calls === undefined ? "" : say("ui.map_chat_chain_end_failed_calls_0", calls),
           !restored && this.canRetry(last, this.messages[this.messages.indexOf(last) - 1])
             ? say("ui.map_chat_chain_end_failed_retry")
             : ""

@@ -1,3 +1,4 @@
+import { timeoutError } from "../../core/abort";
 import type { WebSearchEvent } from "../types";
 import { outputSchemaFor, replyWithoutAddedNulls } from "./output-schema";
 import type { AiMilestones } from "../../ai-exchange-log";
@@ -363,7 +364,7 @@ export class CodexAppServerRuntime {
         timedOut = true;
         interrupt(5_000, t("error.ai_task_stop_after_timeout_failed"));
         reject(
-          new Error(
+          timeoutError(
             controls?.timeoutMessage ??
               (controls?.timeoutMs
                 ? t("ui.ai_task_exceeded_0_minutes", Math.ceil(controls.timeoutMs / 60_000))

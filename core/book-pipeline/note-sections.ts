@@ -719,6 +719,23 @@ export function replaceBookPlanSection(content: string, markdown: string): strin
   return lines.join("\n");
 }
 
+/**
+ * The root note without its book-plan callout (`> [!vam-book]- 全書企劃`, any language's title): the callout and the one blank line after it go,
+ * so a plan added at the end and taken off again gives the earlier text back. Every other callout, the frontmatter and all other text stay byte for byte; a text without the callout comes back as the same string.
+ */
+export function removeBookPlanCallout(content: string): string {
+  const lines = content.split("\n");
+  const fenced = fencedLines(lines);
+  const gone = new Set<number>();
+  for (const range of hiddenRanges(lines, fenced)) {
+    const title = /^[ \t]{0,3}>[ \t]?\[![^\]]+\][+-]?[ \t]*(.*?)[ \t]*$/.exec(bare(lines[range.start]))?.[1] ?? "";
+    if (!isBookPlanTitle(title)) continue;
+    for (let i = range.start; i < range.end; i++) gone.add(i);
+    if (range.end < lines.length && !bare(lines[range.end]).trim()) gone.add(range.end);
+  }
+  return gone.size ? lines.filter((_, i) => !gone.has(i)).join("\n") : content;
+}
+
 const isUpdateLogHeading = (text: string): boolean =>
   [SECTION_NAME.log.zh, SECTION_NAME.log.en].some(name => name.toLowerCase() === text.trim().toLowerCase());
 /** The "### 圖像" section the system writes after the picture search (its captions are not chapter facts). */

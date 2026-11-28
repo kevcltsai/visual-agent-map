@@ -1751,11 +1751,14 @@ test('abandon: a stopped run (planning or a gate) and a done run lose bookPipeli
   await assert.rejects(() => r.runs.abandon(r.mapPath), e => e.code === 'not_stopped', 'a gate that is waiting is not abandoned');
   await r.runs.stop(r.mapPath, { saved: true });
   const before = r.nodes.map((n, i) => JSON.stringify(r.raw(i)));
+  assert.ok(r.raw(0).includes('[!vam-book]- 全書企劃'), 'the root carries the plan callout before');
   await r.runs.abandon(r.mapPath);
   const map = await r.repo.readMap(r.mapPath);
   assert.equal(map.bookPipeline, undefined, 'the map is a normal mind map');
   assert.equal(r.runs.getProgress(r.mapPath), undefined, 'the progress record is dropped');
-  assert.deepEqual(r.nodes.map((n, i) => JSON.stringify(r.raw(i))), before, 'notes untouched');
+  const { removeBookPlanCallout } = S.load('core/book-pipeline/note-sections.ts');
+  assert.ok(!r.raw(0).includes('[!vam-book]- 全書企劃'), 'the plan callout is gone');
+  assert.deepEqual(r.nodes.map((n, i) => JSON.stringify(r.raw(i))), before.map((x, i) => i ? x : JSON.stringify(removeBookPlanCallout(JSON.parse(x)))), 'notes untouched but for the root\'s plan callout');
   await assert.rejects(() => r.runs.abandon(r.mapPath), e => e.code === 'missing');
   await r.runs.start(r.mapPath);
   assert.equal((await r.state()).phase, 'gate1', 'a plain start works afterwards');
@@ -1765,7 +1768,31 @@ test('abandon: a stopped run (planning or a gate) and a done run lose bookPipeli
   const doneBefore = r.nodes.map((n, i) => JSON.stringify(r.raw(i)));
   await r.runs.abandon(r.mapPath);
   assert.equal((await r.repo.readMap(r.mapPath)).bookPipeline, undefined, 'done: the book is removed');
-  assert.deepEqual(r.nodes.map((n, i) => JSON.stringify(r.raw(i))), doneBefore, 'done: notes untouched');
+  assert.deepEqual(r.nodes.map((n, i) => JSON.stringify(r.raw(i))), doneBefore.map((x, i) => i ? x : JSON.stringify(removeBookPlanCallout(JSON.parse(x)))), 'done: notes untouched but for the root\'s plan callout');
+});
+
+test('abandon: the book-plan callout leaves the root note and nothing else changes; a root without it, and the chapters, stay byte for byte', async () => {
+  const r = await rig();
+  await r.runs.start(r.mapPath);
+  await r.runs.stop(r.mapPath, { saved: true });
+  const plan = '> [!vam-book]- 全書企劃\n> 主線：給孩子的故事\n> - 材料 m';
+  const other = '> [!note] My own callout\n> keep me';
+  const rootPath = r.nodes[0].path;
+  const head = '---\ntitle: Root\nbook-role: intro\n---\n';
+  const withPlan = `${head}\n前段文字  \n\n${other}\n\n${plan}\n\n後段文字\n\n\n結尾\n`;
+  const without = `${head}\n前段文字  \n\n${other}\n\n後段文字\n\n\n結尾\n`;
+  r.contents.set(rootPath, withPlan);
+  const chapters = [1, 2].map(i => r.raw(i));
+  await r.runs.abandon(r.mapPath);
+  assert.equal(r.contents.get(rootPath), without, 'only the plan callout and its blank line are gone');
+  assert.deepEqual([1, 2].map(i => r.raw(i)), chapters, 'chapters untouched');
+  // Without the callout: byte for byte (the older `##` section is not the callout).
+  const r2 = await rig();
+  await r2.runs.start(r2.mapPath);
+  await r2.runs.stop(r2.mapPath, { saved: true });
+  r2.contents.set(r2.nodes[0].path, without);
+  await r2.runs.abandon(r2.mapPath);
+  assert.equal(r2.contents.get(r2.nodes[0].path), without, 'no plan callout: untouched');
 });
 
 test('abandon: a drive of the map refuses (busy) and an interrupted run (saved running, no drive) is abandoned', async () => {

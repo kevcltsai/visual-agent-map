@@ -161,6 +161,7 @@ import {
   carryImageSection,
   dropPlaceholderSections,
   replaceBookPlanSection,
+  removeBookPlanCallout,
   fencedLines,
   normalizeWorkRecords,
   workLogLines,
@@ -1405,6 +1406,8 @@ export class BookPipelineRuns {
         // The run's callouts go before the run does: afterwards no order is left to find them by.
         await this.ports.callouts?.clear(mapPath);
         if (this.dead(drive)) return;
+        await this.clearBookPlan(drive, await this.ports.readMap(mapPath));
+        if (this.dead(drive)) return;
         await this.ports.updateMap(mapPath, doc => {
           const again = readBookPipeline(doc);
           if (again.kind !== "usable" || again.data.runId !== found.data.runId)
@@ -1414,6 +1417,22 @@ export class BookPipelineRuns {
         this.last.delete(mapPath);
       });
     });
+  }
+
+  /** Abandon: takes the book-plan callout off the root note (the one hidden box the confirm text promises to remove). An AI-locked root, or a note that cannot be written, is left as it is; the abandon goes on. */
+  private async clearBookPlan(drive: Drive, map: MapDocument): Promise<void> {
+    const root = map.nodes.find(node => !node.parentId);
+    if (!root) return;
+    try {
+      const card = await this.ports.readCard(root.path);
+      if (card.aiLocked || removeBookPlanCallout(card.raw) === card.raw) return;
+      await this.ports.updateNoteRawGuarded(root.path, removeBookPlanCallout, {
+        expectedContent: card.raw,
+        authorize: () => !this.dead(drive)
+      });
+    } catch {
+      // the callout stays; the run is still given up
+    }
   }
 
   /** Continues a stopped (or interrupted) run from the cards' stages; `addBudget` first raises the call limit (the "add 100" button). */

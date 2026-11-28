@@ -1,3 +1,4 @@
+import { contentHash } from "./core/content-hash";
 import { parentPath, baseName } from "./core/repository-paths";
 import {
   moveTopicsWithRollback,
@@ -1498,8 +1499,8 @@ export class Repository {
       },
       readNote: async path => {
         try {
-          const note = await this.readNote(path);
-          return { title: note.title, summary: note.summary, detail: note.detail };
+          const { note, content } = await this.readNoteSnapshot(path);
+          return { title: note.title, summary: note.summary, detail: note.detail, revision: contentHash(content) };
         } catch {
           return null;
         }

@@ -216,3 +216,32 @@ test('q: a card inserted on top of many siblings is pushed in about linear time 
   // 10x the cards: linear is ~10x, quadratic ~100x, cubic ~1000x.
   assert.ok(large.best < 40 * Math.max(small.best, 0.2), `30 siblings ${small.best}ms, 300 siblings ${large.best}ms`);
 });
+
+// P1.4-a follow-up: the first child of a parent goes under it and pushes what it overlaps, never slides past other branches.
+for (const dir of ['down', 'up']) {
+  test(`r (${dir}): the first child of B lands under B and pushes C and its children, instead of sliding past them`, () => {
+    const s = dir === 'down' ? 1 : -1;
+    const nodes = [node('root', null, 990, 0), node('A', 'root', 330, 160 * s), node('B', 'root', 990, 160 * s), node('C', 'root', 1650, 160 * s)];
+    for (let i = 0; i < 3; i++) nodes.push(node(`a${i}`, 'A', i * 330, 320 * s));
+    for (let i = 0; i < 3; i++) nodes.push(node(`c${i}`, 'C', 990 + i * 330, 320 * s));
+    nodes.push(node('n', 'B', 0, 0));
+    const out = layout.arrangeNewBranch(nodes.map(item => ({ ...item })), 'B', new Set(['n']), heights(), undefined, dir);
+    assert.equal(xy(out, 'n')[0], 990, 'centred under B, not slid past C');
+    for (const id of ['C', 'c0', 'c1', 'c2']) assert.ok(xy(out, id)[0] > nodes.find(m => m.id === id).x, `${id} is pushed along x`);
+    sameExcept(nodes, out, ['n', 'C', 'c0', 'c1', 'c2']);
+    noOverlap({ nodes: out }, heights(), (a, b) => a.id === 'root' || b.id === 'root');
+  });
+
+  // A card that hits a text block's follower goes past it; the block and its followers stay (they are fixed obstacles).
+  test(`s (${dir}): a new card meets a text block's follower, steps past it, and the block and its followers stay`, () => {
+    const s = dir === 'down' ? 1 : -1;
+    const nodes = [node('root', null, 0, 0), node('A', 'root', 0, 160 * s), node('a1', 'A', 0, 320 * s), node('a2', 'A', 330, 320 * s),
+      node('T', 'root', 660, 160 * s, { path: '', width: 280 }), node('F', 'T', 660, 320 * s), node('B', 'root', 990, 160 * s), node('b1', 'B', 990, 320 * s),
+      node('n', 'A', 0, 0)];
+    const out = layout.arrangeNewBranch(nodes.map(item => ({ ...item })), 'A', new Set(['n']), heights(), undefined, dir);
+    sameExcept(nodes, out, ['n', 'B', 'b1']);
+    assert.ok(xy(out, 'n')[0] >= 660 + 280, 'n is past the follower');
+    assert.equal(xy(out, 'n')[1], 320 * s, 'in the same row as the followers');
+    noOverlap({ nodes: out }, heights(), (a, b) => a.id === 'root' || b.id === 'root');
+  });
+}

@@ -1112,7 +1112,8 @@ test('C-6: a new branch inside an override branch grows in that branch\'s direct
     const grown = [...base, node('n1', kid.id), node('n2', kid.id), node('n1a', 'n1')];
     const heightOf = id => wideHeight(id) ?? 150;
     const out = layout.arrangeNewBranch(grown, kid.id, new Set(['n1', 'n2', 'n1a']), heightOf, undefined, spec);
-    assert.deepEqual(snap(out.filter(item => base.some(b => b.id === item.id))), snap(base), `${spacing} older cards stay`);
+    // P1.4-a: in a down branch the new first children push what they overlap along x (never slide past it), so older cards may move along x only.
+    assert.deepEqual(snap(out.filter(item => base.some(b => b.id === item.id))).map(([id, , y]) => [id, y]), snap(base).map(([id, , y]) => [id, y]), `${spacing} older cards keep their rows`);
     assert.ok(noOverlap(out, heightOf, GAPS[spacing]), spacing);
     const by = new Map(out.map(item => [item.id, item]));
     assert.ok(by.get('n1').y > by.get(kid.id).y, `${spacing} the new card is below its parent, as in a down branch`);

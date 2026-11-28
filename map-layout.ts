@@ -431,9 +431,9 @@ function arrangeVerticalBranch(
   const rootBottom = Math.max(...roots.map(root => placed.get(root.id)!.y + cardHeight(heightOf, root.id)));
   const shiftY =
     direction === "up" ? parent.y - rowGap - rootBottom : parent.y + cardHeight(heightOf, parent.id) + rowGap - rootTop;
-  // After a previous sibling the new cards start right behind it along x (as a right or left map goes below it along y). They
-  // then slide only past the parent's own older descendants; the branches of other parents are pushed away by `pushNew`,
-  // never slid past.
+  // After a previous sibling the new cards start right behind it along x (as a right or left map goes below it along y); the
+  // first child is centred under its parent. They then slide only past the parent's own older descendants; whatever else they
+  // overlap (later siblings, other branches and trees) is pushed away by `pushNew`, never slid past.
   const before = previousSibling(nodes, parent.id, newIds);
   const own = new Set<string>();
   if (before) {
@@ -457,7 +457,7 @@ function arrangeVerticalBranch(
     own.add(parent.id);
     for (const kid of kids.get(parent.id) ?? []) if (!later.has(kid)) walk(kid);
   }
-  const fixed = nodes.filter(node => !newIds.has(node.id) && (!before || own.has(node.id)));
+  const fixed = nodes.filter(node => !newIds.has(node.id) && !!before && own.has(node.id));
   for (;;) {
     let next = shiftX;
     for (const [id, point] of placed) {
@@ -487,7 +487,7 @@ function arrangeVerticalBranch(
     const point = placed.get(node.id);
     return point ? { ...node, x: Math.round(point.x + shiftX), y: Math.round(point.y + shiftY) } : node;
   });
-  return before ? pushNew(out, newIds, heightOf, direction, LAYOUT_GAP, hints) : out;
+  return pushNew(out, newIds, heightOf, direction, LAYOUT_GAP, hints);
 }
 
 /** The side of the root a card's branch is on, from where the topic under the root stands now; undefined if unknown. */

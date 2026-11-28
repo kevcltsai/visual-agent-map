@@ -26,16 +26,18 @@ async function registered(notices) {
   return { bare, commands, setActive: view => { active = view; } };
 }
 
-test('P5.8 #13: the AI explore command with the model unavailable shows exactly one Notice naming the model', async () => {
+// `pinned` is the model the card's note resolves to (its own pin or an ancestor's); `ready` lists what discovery reports.
+async function run({ pinned, ready }) {
   const notices = [];
   const { bare, commands, setActive } = await registered(notices);
   const { VisualAgentMapView } = support.load('experiences/visual-map/view.ts', { obsidian: { ...support.obsidian, Notice: dom.makeNotice(notices) } });
   const root = support.node('root'), a = support.node('a', 'root');
   const doc = support.map([root, a]);
   bare.settings = { ...bare.settings, cliModel: 'gpt-test', language: 'en' };
-  bare.refreshModelDiscovery = async provider => ({ provider, status: 'ready', models: [] });
+  bare.refreshModelDiscovery = async provider => ({ provider, status: 'ready', models: provider === 'claude' ? ready.claude : ready.codex });
   bare.codexDiagnostic = () => ({ installed: true });
   bare.logs = { appendLog() {} };
+  bare.repo = { readNote: async () => ({ model: pinned }) };
   const view = new VisualAgentMapView({ app: {} }, bare);
   view.map = doc;
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
@@ -50,6 +52,21 @@ test('P5.8 #13: the AI explore command with the model unavailable shows exactly 
   assert.equal(command.checkCallback(true), true, 'control: the command applies to the selected card');
   assert.equal(command.checkCallback(false), true);
   await new Promise(resolve => setTimeout(resolve, 50));
+  return notices;
+}
+
+test('P5.8 #13: the AI explore command with the default model unavailable shows exactly one Notice naming the model', async () => {
+  const notices = await run({ pinned: 'gpt-test', ready: { codex: [], claude: [] } });
   assert.equal(notices.length, 1, `exactly one Notice, got ${notices.length}`);
   assert.match(JSON.stringify(notices[0]), /not available|gpt-test/i);
+});
+
+test('P5.8 #13: a card pinned to a ready model shows no Notice while the default codex is blocked', async () => {
+  const notices = await run({ pinned: 'claude:sonnet', ready: { codex: [], claude: ['claude:sonnet'] } });
+  assert.equal(notices.length, 0, `no Notice, got ${JSON.stringify(notices)}`);
+});
+
+test('P5.8 #13: a card pinned to an unavailable model shows exactly one Notice while the default is ready', async () => {
+  const notices = await run({ pinned: 'claude:gone', ready: { codex: ['gpt-test'], claude: ['claude:sonnet'] } });
+  assert.equal(notices.length, 1, `exactly one Notice, got ${notices.length}`);
 });

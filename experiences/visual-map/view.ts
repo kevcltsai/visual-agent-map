@@ -13990,7 +13990,11 @@ export class VisualAgentMapView extends ItemView {
       research: (card, opener) => {
         this.openTopicChat(card, opener);
         // A blocked provider says why on every entry (the palette command too), not only when a message is sent.
-        if (this.topicChatOpen?.entry.nodeId === card.id) void this.plugin.codexReadyForAi();
+        // It checks the card's own model (its pin or an ancestor's), the one a sent message runs, not only the default.
+        if (this.topicChatOpen?.entry.nodeId === card.id)
+          void this.plugin.repo
+            .readNote(card.path, this.map ?? undefined)
+            .then(note => this.plugin.aiReadyForModel(note.model));
       },
       openStyle: (card, opener) => this.openStyleFor(card, opener),
       stopAi: card => this.stopAiOn(card.path),

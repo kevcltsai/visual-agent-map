@@ -19,6 +19,12 @@ export interface KnowledgeRef {
   x: number;
   y: number;
   pathHint: string;
+  /**
+   * Revision of the cited note when it was cited: `contentHash` of the note file's text (DELIVERY_V3_3 P2.7: the citation keeps
+   * the original's ID, path and revision). Optional: an entry written before this field has none, and one whose resolver could not
+   * give it has none either. Never compared, never rewritten by a later read.
+   */
+  revision?: string;
 }
 
 const KEYS: readonly string[] = ["id", "mapId", "nodeId", "parentId", "x", "y", "pathHint"];
@@ -38,7 +44,7 @@ export function rawKnowledgeRefs(map: Pick<RefHost, "knowledgeRefs">): unknown[]
 }
 
 /**
- * The usable entries: exactly the seven known fields with the right types; an id that is a card of this map or an earlier
+ * The usable entries: exactly the seven known fields (plus an optional `revision` text) with the right types; an id that is a card of this map or an earlier
  * reference's id is not usable; a reference to this very map is not usable. A bad entry is skipped, never rewritten.
  */
 export function readKnowledgeRefs(map: RefHost): KnowledgeRef[] {
@@ -46,14 +52,14 @@ export function readKnowledgeRefs(map: RefHost): KnowledgeRef[] {
   const out: KnowledgeRef[] = [];
   for (const raw of rawKnowledgeRefs(map)) {
     if (!isRecord(raw)) continue;
-    const keys = Object.keys(raw);
+    const keys = Object.keys(raw).filter(key => key !== "revision");
     if (keys.length !== KEYS.length || !KEYS.every(key => keys.includes(key))) continue;
-    const { id, mapId, nodeId, parentId, x, y, pathHint } = raw;
+    const { id, mapId, nodeId, parentId, x, y, pathHint, revision } = raw;
     if (!isText(id) || !isText(mapId) || !isText(nodeId) || !isText(parentId) || !isText(pathHint)) continue;
     if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) continue;
     if (taken.has(id) || mapId === map.id) continue;
     taken.add(id);
-    out.push({ id, mapId, nodeId, parentId, x, y, pathHint });
+    out.push({ id, mapId, nodeId, parentId, x, y, pathHint, ...(isText(revision) ? { revision } : {}) });
   }
   return out;
 }
@@ -160,6 +166,8 @@ export type RefResolution =
       mapTitle: string;
       notePath: string;
       title: string;
+      /** `contentHash` of the note's text now, when the reader gave it. */
+      revision?: string;
       /** Only when the resolution was asked for the body. */
       summary?: string;
       detail?: string;
@@ -175,7 +183,7 @@ export interface KnowledgeRefIO {
   /** Frontmatter of a note, for the archive check. */
   noteFrontmatter(path: string): Promise<Record<string, unknown> | null | undefined>;
   /** The note's title and text, or null when it cannot be read. */
-  readNote(path: string): Promise<{ title: string; summary: string; detail: string } | null>;
+  readNote(path: string): Promise<{ title: string; summary: string; detail: string; revision?: string } | null>;
 }
 
 type ResolveTarget = Pick<KnowledgeRef, "mapId" | "nodeId" | "pathHint">;
@@ -246,6 +254,7 @@ export async function resolveKnowledgeRefs(
       mapTitle: map.title,
       notePath: node.path,
       title: note.title,
+      ...(note.revision ? { revision: note.revision } : {}),
       ...(options.withBody ? { summary: note.summary, detail: note.detail } : {})
     });
   }

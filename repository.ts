@@ -1,3 +1,4 @@
+import { sourceRevision } from "./ai/reference-materials";
 import { parentPath, baseName } from "./core/repository-paths";
 import {
   moveTopicsWithRollback,
@@ -69,6 +70,7 @@ import {
 import { redactLivingShareText } from "./experiences/sharing/living-node-redaction";
 import {
   livingDamageKind,
+  livingNoteForModel,
   readLivingMarkdown,
   renderLivingShareKnowledge
 } from "./experiences/visual-map/living-node-markdown";
@@ -1498,8 +1500,13 @@ export class Repository {
       },
       readNote: async path => {
         try {
-          const note = await this.readNote(path);
-          return { title: note.title, summary: note.summary, detail: note.detail };
+          const { note, content } = await this.readNoteSnapshot(path);
+          return {
+            title: note.title,
+            summary: note.summary,
+            detail: note.detail,
+            revision: sourceRevision(livingNoteForModel(content))
+          };
         } catch {
           return null;
         }

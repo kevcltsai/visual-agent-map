@@ -8723,7 +8723,8 @@ export class VisualAgentMapView extends ItemView {
       parentId,
       x: at.x,
       y: at.y,
-      pathHint: probe.mapPath
+      pathHint: probe.mapPath,
+      ...(probe.revision ? { revision: probe.revision } : {})
     };
     const paths = this.knownRefPaths();
     paths.set(ref.id, probe.mapPath);

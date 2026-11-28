@@ -149,6 +149,18 @@ test("B28: the card edge entries keep a 22px screen height when zoomed out (same
   }
 });
 
+// P1.3-a: cards painted before the presentation started keep their edge "+"; the stage flag (removed on exit) hides it.
+test("P1.3-a: the card edge entries are display:none while the stage is presenting, and no rule hides them otherwise", () => {
+  const css = readFileSync(resolve(root, "styles.css"), "utf8");
+  let hidesWhenPresenting = false;
+  postcss.parse(css).walkRules((rule) => {
+    if (!rule.selector.includes(".vam-card-edge") || !rule.some((d) => d.prop === "display" && d.value === "none")) return;
+    assert.ok(rule.selector.split(",").every((s) => s.includes("[data-presenting]")), `unconditional hide: ${rule.selector}`);
+    if (rule.selector.split(",").some((s) => /\.vam-node\s*>\s*\.vam-card-edge\s*$/.test(s.trim()))) hidesWhenPresenting = true;
+  });
+  assert.ok(hidesWhenPresenting, "a [data-presenting] rule hides the whole .vam-node > .vam-card-edge container (both + and AI entries)");
+});
+
 test("book styles: body pictures are not stretched, and the [!vam-book] hide rule never reaches the caption paragraph (V3.3 G01)", () => {
   const css = readFileSync(resolve(root, "styles.css"), "utf8");
   let hideRules = 0;

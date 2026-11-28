@@ -583,7 +583,6 @@ test('failed round: the AI calls told are the real count (fail+retry+fail = 2, t
   assert.equal(twice.runner.retryAutoRound(a, origin0({ chain: { seq: a.seq } })), true);
   twice.runner.interruptChain(a, 'failed');
   assert.equal(callsTold(twice), 2, 'failed, retried, failed again');
-  assert.equal(events(twice.log).at(-1)[2].calls, 2);
 
   const once = rig({ autoApply: true });
   const b = once.runner.chainForRound(undefined, { ...ANCHOR }, 'hi');
@@ -603,4 +602,16 @@ test('failed round: the AI calls told are the real count (fail+retry+fail = 2, t
   const d = off.runner.chainForRound(undefined, { ...ANCHOR }, 'hi');
   off.runner.interruptChain(d, 'failed');
   assert.equal(ends(off.log).length, 0, 'a single round without auto-apply tells nothing, as before');
+});
+
+// P2.10-c (review): a single-round failure is told on screen only; a record line would reload under an earlier, unrelated reply.
+test('failed single round after a successful message: the panel is told, the record gets no chain_end', () => {
+  const r = rig({ autoApply: true });
+  const first = r.runner.chainForRound(undefined, { ...ANCHOR }, 'one');
+  r.runner.advanceChain(first, roundOf(newWork({}), { result: { reply: 'ok', actions: [], remaining: '', progress: null }, lines: [] }));
+  assert.equal(events(r.log).filter(e => e[1] === 'chain_end' && e[2].round === 1).length, 0, 'the successful message adds none');
+  const second = r.runner.chainForRound(undefined, { ...ANCHOR }, 'two');
+  r.runner.interruptChain(second, 'failed');
+  assert.equal(ends(r.log).filter(e => e[1] === 'failed').length, 1, 'the panel tells the failure and its calls');
+  assert.equal(events(r.log).filter(e => e[1] === 'chain_end').length, 0, 'no chain_end in the record');
 });

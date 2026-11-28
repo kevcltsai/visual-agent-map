@@ -362,15 +362,18 @@ export class MapChatChainRunner {
     if (run.waitShown) chat?.setChainWaiting(null);
     run.waitShown = false;
     // A failed auto-apply round is told even when it is the only round: its note carries the AI calls the failure used.
-    if (!this.chainShows(run) && !(reason === "failed" && run.state.autoApply)) return;
+    const shows = this.chainShows(run);
+    if (!shows && !(reason === "failed" && run.state.autoApply)) return;
     // The AI calls of the segment are counted and told only for an auto-apply chain.
     const calls = run.state.autoApply ? run.state.calls : undefined;
-    this.ports.lastRecord()?.event("chain_end", {
-      reason,
-      round: run.state.round,
-      remaining,
-      ...(calls === undefined ? {} : { calls })
-    });
+    // Only the screen is told for that single round: a record line would be moved, when reloaded, under an earlier unrelated reply.
+    if (shows)
+      this.ports.lastRecord()?.event("chain_end", {
+        reason,
+        round: run.state.round,
+        remaining,
+        ...(calls === undefined ? {} : { calls })
+      });
     // "Done" is told only to a chain that went on by itself (round 2 on): a single round that finished adds nothing.
     if (chat && (chainEndNeedsNotice(reason) || (reason === "done" && run.state.round >= 2))) {
       // A failed round has its Retry button; the rest of the ends that can go on offer the next round.

@@ -697,7 +697,8 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
         : {})
     };
   };
-  for (const node of input.outline) topicHashes[node.id] = { title: node.title, parentId: node.parentId, summary: node.summary };
+  for (const node of input.outline)
+    topicHashes[node.id] = { title: node.title, parentId: node.parentId, summary: node.summary };
   const record = (path: string, content: string): string | null => {
     const key = normalizeVaultPath(path);
     if (key === null) return null;

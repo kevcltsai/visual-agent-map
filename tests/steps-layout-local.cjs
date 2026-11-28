@@ -244,3 +244,48 @@ test('A9 fix: the push keeps the spacing of the map (compact 12, spacious 48)', 
     assert.equal(h.named('b').y, 200 + gap, `${spacing}: the later card sits one gap below`);
   }
 });
+
+// P1.4-a: one child added by hand (createNode) goes after its last sibling along the growth axis and pushes only the later
+// sibling subtrees, in every direction; an independent root tree far away stays.
+for (const [dir, near] of [['right', false], ['left', false], ['down', false], ['up', false], ['right', true], ['left', true], ['down', true], ['up', true]]) {
+  test(`P1.4-a (${dir}${near ? ', other tree within reach' : ''}): a new child goes after its last sibling, pushes ${near ? 'the following branches and the tree they now cover' : 'only the following branches and no other tree'}`, async () => {
+    const spec = [['R', null, 0, 0], ['J', null, 0, 0], ['K', 'J', 0, 0], ['L', 'K', 0, 0]];
+    for (const b of ['A', 'B', 'C']) { spec.push([b, 'R', 0, 0]); for (let i = 0; i < 3; i++) spec.push([`${b}${i}`, b, 0, 0]); }
+    const vertical = dir === 'down' || dir === 'up';
+    // The map is laid out whole once, saved, and the other root tree stands clear of everything the push can reach.
+    const laid = support.layout.arrangeMap(spec.map(([id, parent]) => ({ id, parentId: parent, x: 0, y: 0, path: id })), undefined, () => 180, dir);
+    const at = new Map(laid.map(n => [n.id, n]));
+    // Far away: the other tree stands clear of everything the push can reach. Within reach: its card L sits one gap past the
+    // last card of branch C, where the pushed branch C will cover it.
+    const c2 = at.get('C2'), far = vertical ? { x: 9000, y: 0 } : { x: 0, y: 9000 };
+    const spot = id => (!near ? { x: at.get(id).x + (['J', 'K', 'L'].includes(id) ? far.x : 0), y: at.get(id).y + (['J', 'K', 'L'].includes(id) ? far.y : 0) } : id === 'L' ? (vertical ? { x: c2.x + 280 + 24, y: c2.y } : { x: c2.x, y: c2.y + 180 + 24 }) : at.get(id));
+    const placed = spec.map(([id, parent]) => [id, parent, spot(id).x, spot(id).y]);
+    const h = await harness(placed, { layout: { direction: dir } });
+    h.id = id => h.named(id).id;
+    const before = snapshot(h), parent = h.named('B');
+    const kids = h.view.map.nodes.filter(n => n.parentId === parent.id);
+    const last = kids[kids.length - 1];
+    await h.view.addNode(parent, 'fresh');
+    const fresh = h.view.map.nodes.find(n => !before.has(n.id));
+    assert.equal(fresh.parentId, parent.id);
+    const lastNow = h.view.map.nodes.find(n => n.id === last.id);
+    assert.deepEqual([lastNow.x, lastNow.y], before.get(last.id), 'the previous sibling stays');
+    if (vertical) {
+      assert.equal(fresh.y, last.y, 'same row as its siblings');
+      assert.ok(fresh.x >= last.x + 280, 'after the previous sibling along x');
+      assert.ok(fresh.x - last.x <= 280 + 100, 'right next to the previous sibling, not slid away');
+    } else {
+      assert.ok(fresh.x === last.x, 'same column as its siblings');
+      assert.ok(fresh.y >= last.y + 180, 'after the previous sibling along y');
+      assert.ok(fresh.y - last.y <= 180 + 100, 'right next to the previous sibling, not slid away');
+    }
+    // Only the branch's own subtree and the subtrees of its later siblings (root tree R) may move; never the other root tree.
+    const allowed = new Set([...descendants(h.view.map.nodes, parent.id), ...descendants(h.view.map.nodes, h.id('C')), ...(near ? descendants(h.view.map.nodes, h.id('J')) : [])]);
+    assertStill(before, h, allowed, `add child ${dir}`);
+    if (near) {
+      for (const t of ['J', 'K', 'L']) assert.notDeepEqual([h.named(t).x, h.named(t).y], before.get(h.id(t)), `${t} (other tree) is pushed off the branch that grew over it`);
+    } else for (const t of ['J', 'K', 'L']) assert.deepEqual([h.named(t).x, h.named(t).y], before.get(h.id(t)), `${t} (other tree) stays`);
+    assert.ok(h.view.map.nodes.some(n => before.get(n.id) && (before.get(n.id)[0] !== n.x || before.get(n.id)[1] !== n.y)), 'the later branch was pushed');
+    assert.deepEqual(overlapPairs(h), [], 'no two cards overlap');
+  });
+}

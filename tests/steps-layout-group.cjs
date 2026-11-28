@@ -1116,6 +1116,12 @@ test('C-6: a new branch inside an override branch grows in that branch\'s direct
     assert.deepEqual(snap(out.filter(item => base.some(b => b.id === item.id))).map(([id, , y]) => [id, y]), snap(base).map(([id, , y]) => [id, y]), `${spacing} older cards keep their rows`);
     assert.ok(noOverlap(out, heightOf, GAPS[spacing]), spacing);
     const by = new Map(out.map(item => [item.id, item]));
+    // The selected card and its ancestors stay put: only later siblings and branches the new cards hit may move along x.
+    for (const id of [kid.id, head.id, 'root']) {
+      const was = base.find(item => item.id === id), now = by.get(id);
+      assert.ok(Math.abs(now.x - was.x) <= 180 && Math.abs(now.y - was.y) <= 180, `${spacing} ${id} moves at most one card height`);
+      assert.deepEqual([now.x, now.y], [was.x, was.y], `${spacing} ${id} (the new card's ancestor) does not move`);
+    }
     assert.ok(by.get('n1').y > by.get(kid.id).y, `${spacing} the new card is below its parent, as in a down branch`);
     // Under the head itself too.
     const more = [...base, node('h1', head.id)];
@@ -1129,6 +1135,20 @@ test('C-6: a new branch inside an override branch grows in that branch\'s direct
   const set = layout.arrangeMap(withLayout(balanced, left.id, 'up'), undefined, wideHeight, balancedSpec('standard'));
   const out = layout.arrangeNewBranch([...set, node('q', left.id)], left.id, new Set(['q']), wideHeight, undefined, balancedSpec('standard'));
   assert.ok(out.find(item => item.id === 'q').y < out.find(item => item.id === left.id).y, 'above the head');
+});
+
+test('C-6b: adding a first child under a card of a down branch that overlaps an outer branch does not move the selected card', () => {
+  for (const spacing of SPACINGS) {
+    const spec = { direction: 'right', spacing };
+    const head = bigTopic(wide());
+    const base = layout.arrangeMap(withLayout(wide(), head.id, 'down'), undefined, wideHeight, spec);
+    const kid = base.find(item => item.parentId === head.id);
+    const heightOf = id => wideHeight(id) ?? 150;
+    const out = layout.arrangeNewBranch([...base, node('n1', kid.id)], kid.id, new Set(['n1']), heightOf, undefined, spec);
+    const was = base.find(item => item.id === kid.id), now = out.find(item => item.id === kid.id);
+    assert.ok(Math.abs(now.x - was.x) <= 180 && Math.abs(now.y - was.y) <= 180, `${spacing} the selected card moves at most one card height`);
+    assert.ok(noOverlap(out, heightOf, GAPS[spacing]), `${spacing} no overlap`);
+  }
 });
 
 test('C-4b: cleanBranchLayouts keeps none on an AIM map and is safe on long parent chains', () => {

@@ -457,37 +457,67 @@ function arrangeVerticalBranch(
     own.add(parent.id);
     for (const kid of kids.get(parent.id) ?? []) if (!later.has(kid)) walk(kid);
   }
-  const fixed = nodes.filter(node => !newIds.has(node.id) && !!before && own.has(node.id));
-  for (;;) {
-    let next = shiftX;
-    for (const [id, point] of placed) {
-      const own = cardHeight(heightOf, id);
-      const topY = point.y + shiftY;
-      for (const node of fixed) {
-        // The drawn box, when the caller measured one, replaces the stored size.
-        const drawn = hints?.boxOf?.(node.id);
-        const other = drawn?.h ?? cardHeight(heightOf, node.id);
-        const left = node.x + (drawn?.dx ?? 0);
-        const top = node.y + (drawn?.dy ?? 0);
-        const right = left + (drawn?.w ?? obstacleWidth(node));
-        const x = point.x + shiftX;
-        if (
-          x < right + LAYOUT_GAP &&
-          left < x + WIDTH + LAYOUT_GAP &&
-          topY < top + other + LAYOUT_GAP &&
-          top < topY + own + LAYOUT_GAP
-        )
-          next = Math.max(next, right + LAYOUT_GAP - point.x);
+  // Slides the new cards along x from `start` until none overlaps a card in `fixed`.
+  const slide = (start: number, fixed: MapNode[]): number => {
+    let shift = start;
+    for (;;) {
+      let next = shift;
+      for (const [id, point] of placed) {
+        const height = cardHeight(heightOf, id);
+        const topY = point.y + shiftY;
+        for (const node of fixed) {
+          // The drawn box, when the caller measured one, replaces the stored size.
+          const drawn = hints?.boxOf?.(node.id);
+          const other = drawn?.h ?? cardHeight(heightOf, node.id);
+          const left = node.x + (drawn?.dx ?? 0);
+          const top = node.y + (drawn?.dy ?? 0);
+          const right = left + (drawn?.w ?? obstacleWidth(node));
+          const x = point.x + shift;
+          if (
+            x < right + LAYOUT_GAP &&
+            left < x + WIDTH + LAYOUT_GAP &&
+            topY < top + other + LAYOUT_GAP &&
+            top < topY + height + LAYOUT_GAP
+          )
+            next = Math.max(next, right + LAYOUT_GAP - point.x);
+        }
       }
+      if (next === shift) return shift;
+      shift = next;
     }
-    if (next === shiftX) break;
-    shiftX = next;
+  };
+  const place = (shift: number): MapNode[] =>
+    nodes.map(node => {
+      const point = placed.get(node.id);
+      return point ? { ...node, x: Math.round(point.x + shift), y: Math.round(point.y + shiftY) } : node;
+    });
+  const out = place(
+    slide(
+      shiftX,
+      nodes.filter(node => !newIds.has(node.id) && !!before && own.has(node.id))
+    )
+  );
+  const pushed = pushNew(out, newIds, heightOf, direction, LAYOUT_GAP, hints);
+  // A push that moves the parent or one of its ancestors drags the new cards' own branch along (an outer branch the centred
+  // cards overlap counts as "earlier"), so the selected card would jump. Then this call slides past every older card, no push.
+  const chain = new Set<string>();
+  for (let id: string | null | undefined = parent.id; id && !chain.has(id);) {
+    chain.add(id);
+    const above: string | null | undefined = nodes.find(node => node.id === id)?.parentId;
+    id = above;
   }
-  const out = nodes.map(node => {
-    const point = placed.get(node.id);
-    return point ? { ...node, x: Math.round(point.x + shiftX), y: Math.round(point.y + shiftY) } : node;
+  const byId = new Map(pushed.map(node => [node.id, node]));
+  const moved = nodes.some(node => {
+    const after = byId.get(node.id);
+    return chain.has(node.id) && !!after && (after.x !== node.x || after.y !== node.y);
   });
-  return pushNew(out, newIds, heightOf, direction, LAYOUT_GAP, hints);
+  if (!moved) return pushed;
+  return place(
+    slide(
+      parent.x + (parent.path === "" ? (parent.width ?? WIDTH) : WIDTH) / 2 - middle,
+      nodes.filter(node => !newIds.has(node.id))
+    )
+  );
 }
 
 /** The side of the root a card's branch is on, from where the topic under the root stands now; undefined if unknown. */

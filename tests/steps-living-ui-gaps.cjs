@@ -183,6 +183,30 @@ test('setup window: after the keyboard adopts a trial the focus stays inside the
   assert.equal(calls.cancel, 1, 'Escape closes a clean editor');
 });
 
+test('setup window: a new unsaved card cannot adopt a trial and says why; a saved card adopts with no reason (P5.8-a)', async () => {
+  ui.setUiLanguage('en');
+  const reason = ui.t('ui.living_node_save_first');
+  assert.equal(reason, 'Save first, then adopt.');
+  const fresh = open({ initial: { question: '', sources: [], keepOld: true } });
+  find(fresh.el, i => i.tag === 'textarea').value = 'Why?';
+  find(fresh.el, i => i.tag === 'textarea').input();
+  const freshAdopt = find(fresh.el, i => i.tag === 'button' && i.text === ui.t('ui.living_node_adopt'));
+  const status = find(fresh.el, i => i.attrs?.role === 'status');
+  assert.equal(status.text, ui.t('ui.living_node_dirty'), 'before a trial only the unsaved state shows');
+  find(fresh.el, i => i.tag === 'button' && i.text === ui.t('ui.living_node_try_prompt')).click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(freshAdopt.disabled, true, 'a new card has nothing to adopt into');
+  assert.equal(status.text, reason, 'the reason is shown in the status line');
+  assert.equal(freshAdopt.attrs.title, reason, 'and as the button title');
+  const saved = open({ adopt: async () => true });
+  const savedAdopt = find(saved.el, i => i.tag === 'button' && i.text === ui.t('ui.living_node_adopt'));
+  find(saved.el, i => i.tag === 'button' && i.text === ui.t('ui.living_node_try_prompt')).click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(savedAdopt.disabled, false);
+  assert.equal(find(saved.el, i => i.attrs?.role === 'status').text, '');
+  assert.equal(savedAdopt.attrs.title, undefined);
+});
+
 test('setup window: a refused save keeps the confirm for another try; removing the source drops it', async () => {
   const { win, el } = open({ save: async () => false });
   win.markReplaced(['Ref']);

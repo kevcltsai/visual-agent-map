@@ -1280,6 +1280,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.living_node_save_first": "先保存相同设置，再采用。",
   "ui.living_node_convert": "转为普通卡",
   "ui.living_node_dirty": "未保存的设置",
+  "ui.living_node_adopt_save_first": "请先保存这张卡，再采用试跑。",
   "ui.living_node_use_run_card": "请使用“运行卡片”更新这张 AI 卡片。",
   "ui.ai_run_all_empty": "先新增一张 AI 卡",
   "ui.ai_run_all_stop": "停止全部执行",

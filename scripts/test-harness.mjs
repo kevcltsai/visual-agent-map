@@ -108,6 +108,8 @@ export function prepareTestVault({ vault = canonicalVault, artifact = root, prof
     verifyTestVault(fresh, artifact);
     rmSync(vault, { recursive: true, force: true });
     renameSync(fresh, vault);
+    // The guard was written with the temp fixture path (deleted below): bind it to the final path. Owner vault: never guarded; onboarding: no data.json, so a no-op.
+    if (!isOwnerVault(vault, owner)) applyProviderGuard(vault, live);
     return verifyTestVault(vault, artifact);
   } finally { rmSync(staging, { recursive: true, force: true }); }
 }

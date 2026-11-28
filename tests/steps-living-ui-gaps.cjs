@@ -183,6 +183,30 @@ test('setup window: after the keyboard adopts a trial the focus stays inside the
   assert.equal(calls.cancel, 1, 'Escape closes a clean editor');
 });
 
+test('setup window: a new unsaved card cannot adopt a trial and says why; a saved card adopts with no reason (P5.8-a)', async () => {
+  ui.setUiLanguage('en');
+  const reason = ui.t('ui.living_node_save_first');
+  assert.equal(reason, 'Save first, then adopt.');
+  const fresh = open({ initial: { question: '', sources: [], keepOld: true } });
+  find(fresh.el, i => i.tag === 'textarea').value = 'Why?';
+  find(fresh.el, i => i.tag === 'textarea').input();
+  const freshAdopt = find(fresh.el, i => i.tag === 'button' && i.text === ui.t('ui.living_node_adopt'));
+  const status = find(fresh.el, i => i.attrs?.role === 'status');
+  assert.equal(status.text, ui.t('ui.living_node_dirty'), 'before a trial only the unsaved state shows');
+  find(fresh.el, i => i.tag === 'button' && i.text === ui.t('ui.living_node_try_prompt')).click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(freshAdopt.disabled, true, 'a new card has nothing to adopt into');
+  assert.equal(status.text, reason, 'the reason is shown in the status line');
+  assert.equal(freshAdopt.attrs.title, reason, 'and as the button title');
+  const saved = open({ adopt: async () => true });
+  const savedAdopt = find(saved.el, i => i.tag === 'button' && i.text === ui.t('ui.living_node_adopt'));
+  find(saved.el, i => i.tag === 'button' && i.text === ui.t('ui.living_node_try_prompt')).click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(savedAdopt.disabled, false);
+  assert.equal(find(saved.el, i => i.attrs?.role === 'status').text, '');
+  assert.equal(savedAdopt.attrs.title, undefined);
+});
+
 test('setup window: a refused save keeps the confirm for another try; removing the source drops it', async () => {
   const { win, el } = open({ save: async () => false });
   win.markReplaced(['Ref']);
@@ -463,4 +487,21 @@ export { setUiLanguage } from "./i18n";
     } finally { view.setUiLanguage('en'); }
   }
   assert.deepEqual(opened, ['a.md', 'a.md', 'a.md']);
+});
+
+test('trial failure: a code with the detail production appends still gets its readable reason, and the detail is dropped', () => {
+  for (const lang of ['en', 'zh-TW', 'zh-CN']) {
+    reasonModule.setUiLanguage(lang);
+    const large = reasonModule.livingTrialReason(new Error('living-range-too-large: Intro, Methods'));
+    assert.equal(large.key, 'ui.living_node_reason_range_too_large', lang);
+    assert.equal(large.code, 'living-range-too-large', 'only the code is passed on');
+    const ambiguous = reasonModule.livingTrialReason(new Error('living-section-ambiguous: X > Y'));
+    assert.equal(ambiguous.key, 'ui.living_node_reason_section_ambiguous', lang);
+    assert.notEqual(ambiguous.key, 'ui.living_node_trial_reason_provider');
+    assert.doesNotMatch(ambiguous.reason + ambiguous.code, /X > Y/);
+    assert.notEqual(ambiguous.reason, ambiguous.key, 'translated, not the bare key');
+  }
+  // Free text with a colon is not a code.
+  assert.equal(reasonModule.livingTrialReason(new Error('timeout: no answer')).key, 'ui.living_node_trial_reason_timeout');
+  reasonModule.setUiLanguage('en');
 });

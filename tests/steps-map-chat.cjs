@@ -189,13 +189,13 @@ test('ticket 02: the context carries the map folder, the prompt sends a bare cre
   assert.equal(calls.length, 2);
   for (const call of calls) assert.match(call.slice(0, 200), /mapFolder: this\.plugin\.repo\.topicRoot\(this\.path\)/);
 });
-test('F2: topicHashes cover every outline card (title, parent) and, for cards sent in full, summary and the Detail hash', () => {
+test('F2: topicHashes cover every outline card (title, parent, summary) and, for cards sent in full, the Detail hash', () => {
   const built = context({ selected: [topic('a')], references: [topic('b', { detail: '' })] });
   const data = JSON.parse(built.json);
   assert.equal(data.selected[0].detail, 'a detail', 'the whole Detail goes to the model');
   assert.deepEqual(plain(built.topicHashes.a), { title: 'A', parentId: 'r', summary: 'a summary', detailHash: contentHash('a detail') });
   assert.equal(built.topicHashes.b.detailHash, contentHash(''), 'an empty Detail still has a baseline');
-  assert.deepEqual(plain(built.topicHashes.r), { title: 'Root', parentId: null }, 'outline-only: no summary or Detail baseline');
+  assert.deepEqual(plain(built.topicHashes.r), { title: 'Root', parentId: null, summary: 'Root summary' }, 'outline-only: a summary baseline (P2.10-c c5), no Detail baseline');
   assert.equal(built.topicHashes.a1.detailHash, undefined);
   assert.deepEqual(Object.keys(built.topicHashes).sort(), ['a', 'a1', 'b', 'r']);
 });

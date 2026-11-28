@@ -153,8 +153,52 @@ async function world() {
   const target = { id: 'ref-1', mapId: b.id, nodeId: orig.id, pathHint: bPath };
   return { ...data, aPath, bPath, b: await repo.readMap(bPath), a: await repo.readMap(aPath), orig, anchor, target, io: repo.knowledgeRefIO() };
 }
+const sourceRevisionOf = text => load('ai/reference-materials.ts', { obsidian }).sourceRevision(load('experiences/visual-map/living-node-markdown.ts', { obsidian }).livingNoteForModel(text));
 const resolveOne = async (w, over = {}, options) => (await kr.resolveKnowledgeRefs([{ ...w.target, ...over }], w.io, options)).get('ref-1');
 const unavailable = (result, reason) => { assert.deepEqual(plain(result), { ok: false, reason }, `unavailable (${reason}) and carrying no content`); };
+
+test('P5.8: the resolver gives the cited note\'s revision (contentHash of its file text)', async () => {
+  const w = await world();
+  const result = await resolveOne(w);
+  assert.equal(result.revision, sourceRevisionOf(w.contents.get(w.orig.path)));
+  await w.repo.updateNote(w.orig.path, { detail: 'Changed detail' });
+  assert.notEqual((await resolveOne(w)).revision, result.revision, 'an edit of the note is another revision');
+});
+
+test('P5.8: a change of the frontmatter alone does not change the revision', async () => {
+  const w = await world();
+  const before = (await resolveOne(w)).revision;
+  const text = w.contents.get(w.orig.path);
+  assert.ok(text.startsWith('---'), 'the note has frontmatter');
+  w.contents.set(w.orig.path, text.replace(/^---\n/, '---\nextra-key: changed\n'));
+  assert.notEqual(w.contents.get(w.orig.path), text);
+  assert.equal((await resolveOne(w)).revision, before);
+});
+
+test('P5.8: an entry stored without revision (older data) is still usable, keeps its fields and its bytes', () => {
+  const text = textOf(baseDoc({ knowledgeRefs: [ref()] }));
+  const map = mm.parseMap(text, quiet);
+  assert.deepEqual(plain(kr.readKnowledgeRefs(map)), [ref()]);
+  assert.equal('revision' in kr.readKnowledgeRefs(map)[0], false);
+  assert.equal(mm.serializeMap(map), text);
+});
+
+test('P5.8: a stored revision is read, written back unchanged, and survives move and hint refresh; a bad revision does not make the entry unusable', () => {
+  const withRevision = ref({ revision: 'abc123' });
+  const map = mm.parseMap(textOf(baseDoc({ knowledgeRefs: [withRevision, ref({ id: 'ref-2', nodeId: 'n2', revision: 7 })] })), quiet);
+  const read = kr.readKnowledgeRefs(map);
+  assert.deepEqual(plain(read.map(item => item.id)), ['ref-1', 'ref-2']);
+  assert.equal(read[0].revision, 'abc123');
+  assert.equal(read[1].revision, undefined, 'a revision that is not text is ignored, the entry stays');
+  kr.moveKnowledgeRef(map, 'ref-1', 5, 6);
+  kr.refreshPathHints(map, new Map([['ref-1', 'New/Map.md']]));
+  const after = plain(kr.rawKnowledgeRefs(map));
+  assert.equal(after[0].revision, 'abc123');
+  assert.equal(after[1].revision, 7, 'the stored entry is never rewritten by a read');
+  const added = baseDoc();
+  kr.appendKnowledgeRef(added, withRevision);
+  assert.equal(plain(kr.rawKnowledgeRefs(added))[0].revision, 'abc123');
+});
 
 test('4: resolving reads the original and writes nothing, in any file', async () => {
   const w = await world();

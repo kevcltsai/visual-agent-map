@@ -83,7 +83,7 @@ export function hasLivingNodeCycle(nodes: readonly LivingNodePlanNode[]): boolea
 }
 
 /**
- * Plan the reachable candidates for Run Card, or every unlocked AI card for Run All.
+ * Plan the reachable candidates for Run Card, or every unlocked AI card for Run All; a locked AI card is a skipped target either way.
  * Ordinary cards stop execution edges. A lock freezes just that card, not independently targeted descendants.
  * No provider calls or writes happen here. Unresolved ordinary Vault paths are checked by the source resolver.
  */
@@ -95,9 +95,8 @@ export function planLivingNodes(nodes: readonly LivingNodePlanNode[], requested?
   for (const id of new Set(requested ?? nodes.map(node => node.id))) {
     const node = byId.get(id);
     if (!isAiCard(node)) continue;
-    if (node?.aiLocked) {
-      if (requested) lockedTargets.push(id);
-    } else targets.add(id);
+    if (node?.aiLocked) lockedTargets.push(id);
+    else targets.add(id);
   }
   const edges = new Map<string, string[]>();
   const blocked = new Map<string, LivingNodeBlockReason>();

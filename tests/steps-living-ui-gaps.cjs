@@ -464,3 +464,20 @@ export { setUiLanguage } from "./i18n";
   }
   assert.deepEqual(opened, ['a.md', 'a.md', 'a.md']);
 });
+
+test('trial failure: a code with the detail production appends still gets its readable reason, and the detail is dropped', () => {
+  for (const lang of ['en', 'zh-TW', 'zh-CN']) {
+    reasonModule.setUiLanguage(lang);
+    const large = reasonModule.livingTrialReason(new Error('living-range-too-large: Intro, Methods'));
+    assert.equal(large.key, 'ui.living_node_reason_range_too_large', lang);
+    assert.equal(large.code, 'living-range-too-large', 'only the code is passed on');
+    const ambiguous = reasonModule.livingTrialReason(new Error('living-section-ambiguous: X > Y'));
+    assert.equal(ambiguous.key, 'ui.living_node_reason_section_ambiguous', lang);
+    assert.notEqual(ambiguous.key, 'ui.living_node_trial_reason_provider');
+    assert.doesNotMatch(ambiguous.reason + ambiguous.code, /X > Y/);
+    assert.notEqual(ambiguous.reason, ambiguous.key, 'translated, not the bare key');
+  }
+  // Free text with a colon is not a code.
+  assert.equal(reasonModule.livingTrialReason(new Error('timeout: no answer')).key, 'ui.living_node_trial_reason_timeout');
+  reasonModule.setUiLanguage('en');
+});

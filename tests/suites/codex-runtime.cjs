@@ -798,3 +798,17 @@ integrationTest('Codex reports the thread token usage of a call through onMilest
     } finally { runtime.stop(); }
   }
 });
+test('Codex child that exits before reading stdin fails the runtime with its stderr instead of an uncaught EPIPE', async () => {
+  const { EventEmitter } = require('node:events'), { Writable } = require('node:stream');
+  const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.kill = () => true;
+  // A pipe whose reader is already gone: every write fails with EPIPE (what Linux reports for a child that exited early).
+  child.stdin = new Writable({ write: (chunk, encoding, done) => { process.nextTick(() => { child.stderr.emit('data', Buffer.from('exited early')); child.emit('close', 97); }); done(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' })); } });
+  const uncaught = []; const record = error => uncaught.push(error); process.on('uncaughtException', record);
+  try {
+    const { CodexAppServerRuntime } = load('ai/runtime/codex-app-server.ts', { 'node:child_process': { spawn: () => child } });
+    const runtime = new CodexAppServerRuntime({ executable: 'codex', cwd: '/', env: {}, clientVersion: '1' });
+    await assert.rejects(runtime.start(), /exited early/);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(uncaught.map(error => error.code), []);
+  } finally { process.off('uncaughtException', record); }
+});

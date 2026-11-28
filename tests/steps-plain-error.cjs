@@ -64,36 +64,51 @@ test('the plugin recordFailure logs the raw text and returns plain words for the
   assert.ok(logged.some(line => line.includes(RAW)), 'the raw text stays in the log');
 });
 
-// P3.7-a: an internal failure code must never be the "reason" in the notice; sources that are too large get a readable reason.
+// P3.7-a: an internal failure code, bare or with the detail production appends, must never be the "reason" in the notice.
 const CODE_LIKE = /\b[a-z0-9]+(?:-[a-z0-9]+){2,}\b/;
+const MAP_UNCHANGED = { en: /map was not changed/i, 'zh-TW': /心智圖沒有被改動/, 'zh-CN': /心智图没有被改动/ };
+const CASES = [
+  // [raw as production throws it, reason wording per language, detail that must not leak]
+  ['living-node-context-too-large', { en: /too large/i, 'zh-TW': /太大/, 'zh-CN': /太大/ }, null],
+  ['living-range-too-large: Intro, Methods', { en: /too large/i, 'zh-TW': /太大/, 'zh-CN': /太大/ }, /Intro|Methods/],
+  ['living-section-ambiguous: X > Y', { en: /more than one place/, 'zh-TW': /不只一處/, 'zh-CN': /不止一处/ }, /X > Y/],
+  ['living-node-busy-or-stale', { en: /changed or was busy/, 'zh-TW': /改動或正在使用/, 'zh-CN': /改动或正在使用/ }, null]
+];
 
-test('a too-large-sources block shows a readable reason, not the raw code, in every language', () => {
-  const MAP_UNCHANGED = { en: /map was not changed/i, 'zh-TW': /心智圖沒有被改動/, 'zh-CN': /心智图没有被改动/ };
-  const SIZE = { en: /too large/i, 'zh-TW': /太大/, 'zh-CN': /太大/ };
-  for (const raw of ['living-node-context-too-large', 'living-range-too-large']) {
+test('a failure code shows a readable reason, not the raw code, in every language', () => {
+  for (const [raw, reason, detail] of CASES) {
     for (const locale of LOCALES) {
       const text = plainFailure(translate(locale, 'ui.ai_card'), new Error(raw), locale);
       assert.doesNotMatch(text, CODE_LIKE, `${locale} ${raw}: ${text}`);
-      assert.doesNotMatch(text, /too-large/, text);
-      assert.match(text, SIZE[locale], text);
+      assert.match(text, reason[locale], `${locale} ${raw}: ${text}`);
       assert.match(text, MAP_UNCHANGED[locale], text);
-      // No AI call was made, so the text must not promise that a retry costs one.
-      assert.doesNotMatch(text, /1 more AI call|再用 1 次 AI|再用 1 次 AI/, text);
+      if (detail) assert.doesNotMatch(text, detail, text);
+    }
+  }
+});
+
+test('before-AI blocks do not promise a retry costs an AI call; the detail stays in the technical details', () => {
+  for (const raw of ['living-node-context-too-large', 'living-range-too-large: Intro, Methods', 'living-section-ambiguous: X > Y']) {
+    for (const locale of LOCALES) {
+      const text = plainFailure(translate(locale, 'ui.ai_card'), new Error(raw), locale);
+      assert.doesNotMatch(text, /1 more AI call|再用 1 次 AI/, text);
+      assert.equal(cardFailure(raw, locale).technical, raw);
     }
   }
 });
 
 test('other code-like internal failure codes are kept out of the reason too', () => {
-  for (const raw of ['living-section-ambiguous', 'living-node-busy-or-stale', 'missing-search-decision']) {
+  for (const raw of ['missing-search-decision', 'some-unknown-code: with detail']) {
     for (const locale of LOCALES) {
       const text = plainFailure(translate(locale, 'ui.ai_card'), new Error(raw), locale);
       assert.doesNotMatch(text, CODE_LIKE, `${locale} ${raw}: ${text}`);
+      assert.doesNotMatch(text, /with detail/, text);
     }
   }
 });
 
-test('the too-large strings exist in all three languages', () => {
-  for (const key of ['error.plain_reason_too_large', 'error.plain_next_shrink']) {
+test('the failure-code strings exist in all three languages', () => {
+  for (const key of ['error.plain_reason_too_large', 'error.plain_next_shrink', 'error.plain_reason_section_ambiguous', 'error.plain_reason_busy', 'error.plain_next_section']) {
     const english = translate('en', key);
     assert.notEqual(english, key);
     for (const locale of ['zh-TW', 'zh-CN']) assert.notEqual(translate(locale, key), english, `${key} ${locale}`);

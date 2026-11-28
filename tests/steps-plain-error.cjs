@@ -114,3 +114,12 @@ test('the failure-code strings exist in all three languages', () => {
     for (const locale of ['zh-TW', 'zh-CN']) assert.notEqual(translate(locale, key), english, `${key} ${locale}`);
   }
 });
+
+test('the stored card reason reads the code before the colon, so a suffixed throw is not "provider-failed"', () => {
+  const S = require('./support.cjs');
+  const { livingFailureCode } = S.load('experiences/visual-map/living-node-state.ts', { obsidian: S.obsidian });
+  assert.equal(livingFailureCode(new Error('living-range-too-large: Intro, Methods')), 'range-too-large');
+  assert.equal(livingFailureCode(new Error('living-node-context-too-large')), 'range-too-large');
+  // Free text that merely contains a colon stays an unknown failure.
+  assert.equal(livingFailureCode(new Error('Something broke: in the provider')), 'provider-failed');
+});

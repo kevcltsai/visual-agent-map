@@ -1141,8 +1141,8 @@ export class ChatActionWriter {
     return this.ports.topicState(id, fresh);
   }
   /**
-   * The reason to skip a card action, or null when the card is as the model saw it. Title and parent are always compared;
-   * the summary and the Detail text only when the card was sent in full. `edit_topic_note` replaces the whole body, so it
+   * The reason to skip a card action, or null when the card is as the model saw it. Title, parent and summary are compared
+   * for every card; the Detail text only when the card was sent in full. `edit_topic_note` replaces the whole body, so it
    * needs a Detail baseline: a card the model saw only in the outline is never overwritten.
    */
   private async chatTopicStale(

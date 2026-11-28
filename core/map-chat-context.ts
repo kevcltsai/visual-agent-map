@@ -404,8 +404,9 @@ export interface MapChatContext {
   research?: { sent: string[]; deferred: MapChatResearchDeferred[] };
 }
 /**
- * What the model was shown of one card. `title` and `parentId` come from the outline, so every card has them. `summary` and
- * `detailHash` exist only for cards sent in full (selected or referenced): the outline clips the summary and has no Detail.
+ * What the model was shown of one card. `title`, `parentId` and `summary` (the whole summary at send time, though the outline
+ * clips or omits it) come from the outline, so every card has them. `detailHash` exists only for cards sent in full (selected
+ * or referenced): the outline has no Detail.
  */
 export interface MapChatTopicHash {
   title: string;
@@ -696,7 +697,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
         : {})
     };
   };
-  for (const node of input.outline) topicHashes[node.id] = { title: node.title, parentId: node.parentId };
+  for (const node of input.outline) topicHashes[node.id] = { title: node.title, parentId: node.parentId, summary: node.summary };
   const record = (path: string, content: string): string | null => {
     const key = normalizeVaultPath(path);
     if (key === null) return null;

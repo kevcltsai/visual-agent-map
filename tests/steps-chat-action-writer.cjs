@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { load, obsidian, i18nSource } = require('./support.cjs');
 const { ChatActionWriter, chatFailureReason } = load('experiences/visual-map/chat-action-writer.ts', { obsidian: {} });
 const { t } = load('i18n.ts');
-const { contentHash } = load('core/map-chat-context.ts');
+const { contentHash, buildMapChatContext } = load('core/map-chat-context.ts');
 
 // The module runs in its own vm realm, so what it returns is compared as plain data.
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -821,4 +821,20 @@ test('a failed chat action line shows plain words, never an internal code, in al
     const source = i18nSource(language);
     for (const key of ['ui.map_chat_fail_changed', 'ui.map_chat_fail_unknown']) assert.match(source, new RegExp(`"${key}": "[^"]+"`), `${language} ${key}`);
   }
+});
+
+test('chat action writer: P2.10-c c5 - a card the model saw only in the outline: the owner edits its summary while the reply is pending, update_summary is skipped as stale, the other action still runs', async () => {
+  const w = world({ notes: { a: { title: 'A', summary: 'S0' }, b: { title: 'B', summary: 'B0' }, c: { title: 'C' } } });
+  // The real context builder decides the baseline: no card is selected or referenced, so a is in the outline only.
+  const outline = w.map.nodes.map(item => ({ id: item.id, title: w.notes.get(item.id).title, summary: w.notes.get(item.id).summary, parentId: item.parentId, depth: item.parentId ? 1 : 0 }));
+  const context = buildMapChatContext({ mapTitle: 'Map', outline, selected: [], references: [], snippets: [], files: [], activeFile: null, history: [] });
+  const baseline = { mdHashes: {}, topicHashes: context.topicHashes, mapSourcePaths: [] };
+  w.notes.get('a').summary = 'OWNER-EDIT'; // the owner edits the note after the send, before the reply is applied
+  const first = await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'STALE-WRITE2' }, baseline);
+  assert.deepEqual(first.outcome, skippedOutcome('ui.map_chat_skip_topic_changed'));
+  assert.equal(w.notes.get('a').summary, 'OWNER-EDIT');
+  assert.deepEqual(w.only('noteChange'), []);
+  const second = await apply(w, { kind: 'update_summary', nodeId: 'b', summary: 'B1' }, baseline);
+  assert.deepEqual(second.outcome, { status: 'done' });
+  assert.equal(w.notes.get('b').summary, 'B1');
 });

@@ -1440,6 +1440,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_chain_end_other_background": "这一轮开始了整合、合并或分级，完成后不会自动接着做。",
   "ui.map_chat_chain_end_not_ready": "AI 还不能用，先停在这里。",
   "ui.map_chat_chain_end_failed_0": "第 {0} 轮失败了。",
+  "ui.map_chat_chain_end_failed_calls_0": "这段自动接续已用 {0} 次 AI。",
   "ui.map_chat_chain_end_failed_retry": "按重试会从这一轮接着做。",
   "ui.map_chat_chain_end_plan_cancelled": "计划已取消，自动接续到此结束。",
   "ui.map_chat_plan_reason_auto_round_other_actions": "自动接续要做删除或改写，等你确认",

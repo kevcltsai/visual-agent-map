@@ -1,3 +1,4 @@
+import { timeoutError } from "../../core/abort";
 import { spawn as nodeSpawn } from "node:child_process";
 import { outputSchemaFor } from "./output-schema";
 import { BadRequestError, isBadRequest, ProviderError } from "../bad-request";
@@ -528,7 +529,7 @@ export class ClaudeCodeCliRuntime {
         () => {
           stop();
           finish(
-            new Error(
+            timeoutError(
               controls.timeoutMessage ??
                 (controls.timeoutMs
                   ? t("ui.ai_task_exceeded_0_minutes", Math.ceil(controls.timeoutMs / 60_000))

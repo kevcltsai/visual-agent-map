@@ -838,3 +838,61 @@ test('chat action writer: P2.10-c c5 - a card the model saw only in the outline:
   assert.deepEqual(second.outcome, { status: 'done' });
   assert.equal(w.notes.get('b').summary, 'B1');
 });
+
+// P2.1-b: a reply that arrives late, in the order of the live run: send (context built) -> owner edit -> reply -> apply.
+// Contract chat-data.md: "stale: a target changed during the reply is skipped"; for topic actions the baseline is the title, summary,
+// Detail hash and parentId of the card at send time. Position (x/y), the preview section and other cards are not part of it.
+function sent(w, selectedIds) {
+  const outline = w.map.nodes.map(item => ({ id: item.id, title: w.notes.get(item.id).title, summary: w.notes.get(item.id).summary, parentId: item.parentId, depth: item.parentId ? 1 : 0 }));
+  const selected = selectedIds.map(id => ({ id, title: w.notes.get(id).title, summary: w.notes.get(id).summary, detail: w.notes.get(id).detail, path: `${id}.md` }));
+  const context = buildMapChatContext({ mapTitle: 'Map', outline, selected, references: [], snippets: [], files: [], activeFile: null, history: [] });
+  return { mdHashes: {}, topicHashes: context.topicHashes, mapSourcePaths: [] };
+}
+const lateWorld = () => world({ notes: { a: { title: 'A', summary: 'S0', detail: 'D0', preview: 'P0' }, b: { title: 'B', summary: 'B0' }, c: { title: 'C' } } });
+
+test('chat action writer: P2.1-b (i) map chat add_child under a, the owner moved another card (Map.md x) while the reply was pending: the position is not a baseline field, the child is written', async () => {
+  const w = lateWorld();
+  const baseline = sent(w, []);
+  w.nodeById('b').x = 37; // Map.md edit made while the reply was pending: a position, not title/summary/detail/parentId
+  const { outcome } = await apply(w, { kind: 'add_child', parentId: 'a', title: 'X1', summary: 'late' }, baseline);
+  assert.deepEqual(outcome, { status: 'done' });
+  assert.equal(w.only('addNode').length, 1);
+});
+
+test('chat action writer: P2.1-b (i) the same reply when the owner changed what the baseline holds (the other card moved to another parent): that card is skipped as stale, nothing is written to it', async () => {
+  const w = lateWorld();
+  const baseline = sent(w, []);
+  w.nodeById('b').parentId = 'c'; // Map.md edit while the reply was pending: parentId of b
+  const { outcome } = await apply(w, { kind: 'update_summary', nodeId: 'b', summary: 'B1' }, baseline);
+  assert.deepEqual(outcome, skippedOutcome('ui.map_chat_skip_topic_changed'));
+  assert.deepEqual(w.only('noteChange'), []);
+});
+
+test('chat action writer: P2.1-b (ii) topic chat add_child under a, the owner appended to a.md outside Summary/Detail while pending: the parent is unchanged by the baseline rule, the child is written and the owner text kept', async () => {
+  const w = lateWorld();
+  const baseline = sent(w, ['a']);
+  w.notes.get('a').preview += '\nOWNER-EDIT'; // appended to the note, before "## Detail": not title, summary or Detail
+  const { outcome } = await apply(w, { kind: 'add_child', parentId: 'a', title: 'X1', summary: 'late' }, baseline);
+  assert.deepEqual(outcome, { status: 'done' });
+  assert.equal(w.only('addNode').length, 1);
+  assert.equal(w.notes.get('a').preview, 'P0\nOWNER-EDIT');
+});
+
+test('chat action writer: P2.1-b (iii) topic chat update_summary on a, the owner edited outside Summary/Detail while pending: written, owner text kept; edited the Detail, the Summary or the title: skipped with its reason, nothing overwritten', async () => {
+  const w = lateWorld();
+  const baseline = sent(w, ['a']);
+  w.notes.get('a').preview += '\nOWNER-EDIT';
+  const { outcome } = await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'AI' }, baseline);
+  assert.deepEqual(outcome, { status: 'done' });
+  assert.equal(w.notes.get('a').summary, 'AI');
+  assert.equal(w.notes.get('a').preview, 'P0\nOWNER-EDIT');
+  for (const field of ['detail', 'summary', 'title']) {
+    const late = lateWorld();
+    const sentBaseline = sent(late, ['a']);
+    late.notes.get('a')[field] = 'OWNER-EDIT';
+    const result = await apply(late, { kind: 'update_summary', nodeId: 'a', summary: 'AI' }, sentBaseline);
+    assert.deepEqual(result.outcome, skippedOutcome('ui.map_chat_skip_topic_changed'), field);
+    assert.deepEqual(late.only('noteChange'), [], field);
+    assert.equal(late.notes.get('a')[field], 'OWNER-EDIT', field);
+  }
+});

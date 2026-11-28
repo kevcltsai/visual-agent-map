@@ -18,6 +18,7 @@ interface ReadableProcessStream {
 }
 interface WritableProcessStream {
   write(data: string): boolean;
+  on?(event: "error", listener: (error: Error) => void): this;
 }
 interface ChildProcessHandle {
   stdin: WritableProcessStream;
@@ -496,6 +497,11 @@ export class CodexAppServerRuntime {
     );
     this.child = child;
     this.options.onSpawn?.(child);
+    // A child that exits before reading (e.g. the stub-mode guard shim) makes a later write fail with EPIPE; without a listener
+    // that is an uncaught exception. The close event above reports the cause.
+    child.stdin.on?.("error", () => {
+      /* Surfaced through the process close event. */
+    });
     const stdoutDecoder = createUtf8StreamDecoder();
     const stderrDecoder = createUtf8StreamDecoder();
     child.stdout.on("data", chunk => this.consume(child, stdoutDecoder.write(chunk)));

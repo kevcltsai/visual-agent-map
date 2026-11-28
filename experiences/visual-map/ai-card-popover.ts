@@ -319,6 +319,10 @@ export class AiCardPopover {
     this.stopTrialEl.hidden = !this.trialRunning || !this.host.stopTrial;
     this.stopTrialEl.disabled = !this.trialRunning;
     this.adoptEl.disabled = !this.preview || this.busy || this.dirty() || !this.host.adopt;
+    // A new unsaved card has no card to adopt into: say so instead of leaving a silently disabled button.
+    const saveFirst = this.preview && !this.busy && !this.host.adopt;
+    if (saveFirst) this.adoptEl.setAttr("title", t("ui.living_node_save_first"));
+    else this.adoptEl.removeAttribute("title");
     this.questionEl.disabled = this.busy;
     if (this.convertEl) this.convertEl.disabled = this.trialRunning;
     this.statusEl.setText(
@@ -326,9 +330,11 @@ export class AiCardPopover {
         ? `${t("ui.ai_card_status_waiting")}: ${t("ui.living_node_trial_waiting_consent")}`
         : this.busy
           ? t("ui.ai_running")
-          : this.dirty()
-            ? t("ui.living_node_dirty")
-            : ""
+          : saveFirst
+            ? t("ui.living_node_save_first")
+            : this.dirty()
+              ? t("ui.living_node_dirty")
+              : ""
     );
   }
 

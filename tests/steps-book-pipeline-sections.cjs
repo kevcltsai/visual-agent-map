@@ -71,6 +71,18 @@ const ROOT = '---\nbook-goal: g\n---\n\n## 摘要\n\nS\n\n## 全書企劃\n\nOLD
 const CALLOUT = '> [!vam-book]- 全書企劃';
 const planText = load('core/book-pipeline/plan-text.ts');
 
+test('removeBookPlanCallout: takes only the plan callout and its blank line; a plan added at the end and removed gives the earlier text back; no callout: the same string', () => {
+  const base = '---\nt: 1\n---\n\nText\n\n> [!note] Mine\n> keep\n';
+  const added = sections.replaceBookPlanSection(base, 'PLAN\n- a');
+  assert.ok(added.includes('[!vam-book]- 全書企劃'));
+  assert.equal(sections.removeBookPlanCallout(added), base);
+  assert.equal(sections.removeBookPlanCallout(base), base);
+  const mid = 'A\n\n> [!vam-book]- Book plan\n> x\n\nB\n\n> [!vam-book]- 預覽\n> other hidden\n';
+  assert.equal(sections.removeBookPlanCallout('A\n> [!vam-book]- 全書企劃\n> x\n\nB\n'), 'A\n\nB\n', 'text right above the callout is not joined to what follows');
+  assert.equal(sections.removeBookPlanCallout('> [!vam-book]- 全書企劃\n> x\n\nB\n'), 'B\n', 'at the start of the note');
+  assert.equal(sections.removeBookPlanCallout(mid), 'A\n\nB\n\n> [!vam-book]- 預覽\n> other hidden\n');
+});
+
 test('replaceBookPlanSection: an older `##` section becomes the hidden callout (its ### children too); everything else stays byte for byte; a second write changes nothing', () => {
   const out = sections.replaceBookPlanSection(ROOT, 'NEW PLAN\n- a');
   assert.equal(out, `---\nbook-goal: g\n---\n\n## 摘要\n\nS\n\n${CALLOUT}\n> NEW PLAN\n> - a\n\n## 其他\n\nO\n`);

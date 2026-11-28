@@ -6,11 +6,11 @@ const dom = require('./support-dom.cjs');
 const MAP = 'Agent Workspace/Topics/map-b/Map.md';
 
 /** `spec` is [title, parentTitle|null, x, y, branch layout?] per node. */
-async function harness(spec, language = 'en') {
+async function harness(spec, language = 'en', mapLayout) {
   const { repo, app, contents } = support.fixture(language, { linkIndex: true });
   const settings = { ...support.DEFAULT_SETTINGS, language, cliModel: 'gpt-6-luna' };
   repo.settings = settings;
-  const mapDoc = { id: 'map-b', title: 'Batch', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  const mapDoc = { id: 'map-b', title: 'Batch', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 }, ...(mapLayout ? { layout: mapLayout } : {}) };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-b');
   const byTitle = new Map();
   for (const [title, parentTitle, x, y, layout] of spec) {
@@ -156,4 +156,137 @@ test('B19d-x: branches from different old parents are judged one by one: the sam
     if (!finals.some(m => Math.abs(m.y - y) < 80 && Math.abs(m.x - x) < 200)) assert.deepEqual([n.x, n.y], [x, y], `${h.view.notes.get(n.id)?.title} was not covered, so it stays`);
   }
   assert.deepEqual(overlaps(h), []);
+});
+
+// B19d-y: each branch is judged by its own place. A branch hand-placed on the other side of its old parent than the target grows is laid out again (not carried), and the carried ones take their offset only from a carried branch.
+const BASE = [['R', null, 1000, 80], ['A', 'R', 1360, 0], ['A1', 'A', 1720, 0], ['B', 'R', 1360, 200], ['B1', 'B', 1720, 200], ['T', 'R', 1360, 900], ['T1', 'T', 1720, 900]];
+const COL = 360; // the target's child column: target.x + COL
+const WRONG = [['Pl', 'R', 640, 400], ['Pl1', 'Pl', 280, 400], ['Pm', 'R', 640, 560], ['Pm1', 'Pm', 280, 560], ['Pn', 'R', 640, 720], ['Pn1', 'Pn', 280, 720]]; // right map, hand-placed left of R (the saved file drops a left layout here, so the data way is still right)
+const DOWN_BRANCH = [['Pd', 'R', 1000, -300, { direction: 'down' }], ['D', 'Pd', 1000, -200], ['D1', 'D', 1000, -100]];
+// Outside cards, one far away (never covered) and one pair (Y, O) right where the moved branches land.
+const OUTSIDE = [['F', 'R', 1360, -400], ['F1', 'F', 1720, -400], ['Y', 'R', 1360, 1004], ['O', 'Y', 1720, 1004], ['O1', 'O', 2080, 1004]];
+const without = (spec, ...titles) => spec.filter(row => !titles.includes(row[0]));
+async function moveBatch(spec, titles, target, mapLayout, prepare) {
+  const h = await harness(spec, 'en', mapLayout);
+  if (prepare) prepare(h);
+  const was = new Map(h.view.map.nodes.map(n => [h.view.notes.get(n.id).title, [n.x, n.y]]));
+  h.select(titles);
+  await h.view.moveBranches(h.view.selectedRoots(), h.named(target));
+  const at = title => [h.named(title).x, h.named(title).y];
+  const off = (one, two) => [h.named(two).x - h.named(one).x, h.named(two).y - h.named(one).y];
+  const wasOff = (one, two) => [was.get(two)[0] - was.get(one)[0], was.get(two)[1] - was.get(one)[1]];
+  return { h, was, at, off, wasOff };
+}
+const sameWay = ['A', 'A1', 'B', 'B1'];
+const checkLaidOut = (r, roots, kids) => {
+  const T = r.h.named('T');
+  for (const title of roots) {
+    assert.equal(r.h.named(title).parentId, T.id, `${title} is under the target`);
+    assert.equal(r.h.named(title).x, T.x + COL, `${title} sits in the target's child column`);
+  }
+  for (const [kid, root] of kids) assert.ok(r.h.named(kid).x > r.h.named(root).x, `${kid} grows right of ${root}`);
+  assert.deepEqual(overlaps(r.h), [], 'nothing overlaps');
+};
+
+test('B19d-y 1: two and three hand-placed wrong-side branches are all laid out in the target\'s child column; the outside cards stay', async () => {
+  for (const [titles, kids] of [[['Pl', 'Pm'], [['Pl1', 'Pl'], ['Pm1', 'Pm']]], [['Pl', 'Pm', 'Pn'], [['Pl1', 'Pl'], ['Pm1', 'Pm'], ['Pn1', 'Pn']]]]) {
+    const r = await moveBatch([...BASE, ...WRONG, ['F', 'R', 1360, -400]], titles, 'T');
+    checkLaidOut(r, titles, kids);
+    for (const title of ['A', 'A1', 'B', 'B1', 'T1', 'F']) assert.deepEqual(r.at(title), r.was.get(title), `${title} did not move`);
+  }
+});
+
+test('B19d-y 2: wrong-side branches that land on an outside card push only what they cover (that card with the siblings after it), the far card stays', async () => {
+  const r = await moveBatch([...BASE, ...WRONG, ...OUTSIDE], ['Pl', 'Pm'], 'T');
+  checkLaidOut(r, ['Pl', 'Pm'], [['Pl1', 'Pl'], ['Pm1', 'Pm']]);
+  assert.deepEqual(r.at('F'), r.was.get('F'));
+  assert.deepEqual(r.at('F1'), r.was.get('F1'));
+  const push = r.at('Y')[1] - r.was.get('Y')[1];
+  assert.ok(push > 0, 'the covered card was pushed');
+  for (const title of ['Y', 'O', 'O1']) assert.deepEqual(r.at(title), [r.was.get(title)[0], r.was.get(title)[1] + push], `${title} moves with its branch`);
+});
+
+test('B19d-y 3 (smoke c3): the top branch grows like the target, one is hand-placed left of its parent: the carried ones keep their offsets, the wrong-side one is laid out again right of the target', async () => {
+  for (const [titles, withOutside] of [[['A', 'Pl'], false], [['A', 'B', 'Pl'], false], [['A', 'B', 'Pl'], true]]) {
+    const r = await moveBatch([...BASE, ...WRONG, ...(withOutside ? OUTSIDE : [])], titles, 'T');
+    assert.deepEqual(r.off('A', 'A1'), r.wasOff('A', 'A1'));
+    if (titles.includes('B')) { assert.deepEqual(r.off('A', 'B'), r.wasOff('A', 'B')); assert.deepEqual(r.off('A', 'B1'), r.wasOff('A', 'B1')); }
+    checkLaidOut(r, titles, [['A1', 'A'], ['Pl1', 'Pl']]);
+    if (withOutside) { assert.deepEqual(r.at('F'), r.was.get('F')); assert.ok(r.at('Y')[1] > r.was.get('Y')[1], 'the covered card was pushed'); }
+  }
+});
+
+test('B19d-y 4: the top branch is the wrong-side one (or one of another way): the carried branches still land in the target\'s child column, not a column further', async () => {
+  const top = await moveBatch([...BASE, ['K', 'R', 640, -100], ['K1', 'K', 280, -100]], ['A', 'B', 'K'], 'T');
+  assert.deepEqual(top.off('A', 'B'), top.wasOff('A', 'B'), 'the carried pair keeps its offset');
+  checkLaidOut(top, ['A', 'B', 'K'], [['A1', 'A'], ['B1', 'B'], ['K1', 'K']]);
+  const down = await moveBatch([...BASE, ...DOWN_BRANCH], ['A', 'B', 'D'], 'T');
+  assert.deepEqual(down.off('A', 'B'), down.wasOff('A', 'B'));
+  checkLaidOut(down, ['A', 'B', 'D'], [['A1', 'A'], ['B1', 'B'], ['D1', 'D']]);
+});
+
+test('B19d-y 5: branches that all grow like the target and land on an outside card: offsets kept, only the covered card (with its siblings after it) is pushed, 1, 2 and 3 branches', async () => {
+  const C = [['C', 'R', 1360, 400], ['C1', 'C', 1720, 400]];
+  for (const titles of [['A'], ['A', 'B'], ['A', 'B', 'C']]) {
+    const r = await moveBatch([...BASE, ...C, ...OUTSIDE], titles, 'T');
+    const moved = ['A', 'A1', 'B', 'B1', 'C', 'C1'].filter(title => titles.includes(title[0]));
+    for (const one of moved) for (const two of moved) assert.deepEqual(r.off(one, two), r.wasOff(one, two), `${one}-${two} keeps its offset`);
+    assert.deepEqual(overlaps(r.h), []);
+    assert.deepEqual(r.at('F'), r.was.get('F'));
+    assert.ok(r.at('Y')[1] > r.was.get('Y')[1] && r.at('O')[1] > r.was.get('O')[1], 'the covered card and its parent were pushed');
+    for (const title of ['T1', ...['A', 'B', 'C'].filter(t => !titles.includes(t))]) assert.deepEqual(r.at(title), r.was.get(title), `${title} did not move`);
+  }
+});
+
+test('B19d-y 6: a single wrong-side branch, and a single branch of another way, are laid out under the target on the side it grows', async () => {
+  const left = await moveBatch([...BASE, ...WRONG], ['Pl'], 'T');
+  checkLaidOut(left, ['Pl'], [['Pl1', 'Pl']]);
+  const down = await moveBatch([...BASE, ...DOWN_BRANCH], ['D'], 'T');
+  checkLaidOut(down, ['D'], [['D1', 'D']]);
+});
+
+test('B19d-y 7: two branches of another way (the old parent grows down) landing on an outside card are laid out again; 0 overlaps, the far card stays', async () => {
+  const r = await moveBatch([...BASE, ...DOWN_BRANCH, ['Pe', 'R', 1000, -900, { direction: 'down' }], ['E', 'Pe', 1000, -800], ['E1', 'E', 1000, -700], ...OUTSIDE], ['D', 'E'], 'T');
+  checkLaidOut(r, ['D', 'E'], [['D1', 'D'], ['E1', 'E']]);
+  assert.deepEqual(r.at('F'), r.was.get('F'));
+  assert.ok(r.at('Y')[1] > r.was.get('Y')[1], 'the covered card was pushed');
+});
+
+test('B19d-y 8: in a down map a branch hand-placed above its parent is laid out again below the target (the side is judged on y), the one below its parent is carried', async () => {
+  const spec = [['R', null, 1000, 80], ['A', 'R', 1000, 300], ['A1', 'A', 1000, 500], ['P', 'R', 1000, -300], ['P1', 'P', 1000, -500], ['T', 'R', 1360, 300], ['T1', 'T', 1360, 500]];
+  const r = await moveBatch(spec, ['A', 'P'], 'T', { direction: 'down' });
+  const T = r.h.named('T');
+  for (const title of ['A', 'A1', 'P', 'P1']) assert.ok(r.h.named(title).y > T.y, `${title} is below the target`);
+  assert.ok(r.h.named('P1').y > r.h.named('P').y, 'P1 grows down from P');
+  assert.deepEqual(r.off('A', 'A1'), r.wasOff('A', 'A1'));
+  assert.deepEqual(overlaps(r.h), []);
+});
+
+test('B19d-y 9: balanced map: a branch from the other side of the root is laid out on the target\'s side, a branch from the same side is carried; a target that is the root lays the batch out again (sides are the layout\'s job)', async () => {
+  const bal = [['R', null, 1000, 80], ['E', 'R', 1360, 0], ['E1', 'E', 1720, 0], ['F', 'R', 1360, 200], ['F1', 'F', 1720, 200], ['G', 'R', 1360, 400], ['G1', 'G', 1720, 400], ['L', 'R', 640, 0], ['L1', 'L', 280, 0], ['M', 'R', 640, 200], ['M1', 'M', 280, 200], ['T', 'E', 1720, 900], ['T1', 'T', 2080, 900]];
+  const L = { direction: 'balanced' };
+  const other = await moveBatch(bal, ['L', 'M'], 'T', L);
+  for (const title of ['L', 'M']) assert.ok(other.h.named(title).x > other.h.named('T').x, `${title} is right of the target`);
+  assert.deepEqual(overlaps(other.h), []);
+  const same = await moveBatch(bal, ['F', 'G'], 'T', L);
+  assert.deepEqual(same.off('F', 'G'), same.wasOff('F', 'G'));
+  assert.deepEqual(same.off('F', 'F1'), same.wasOff('F', 'F1'));
+  const root = await moveBatch(without(bal, 'T', 'T1'), ['E', 'F'], 'R', L);
+  assert.equal(root.h.named('E').parentId, root.h.named('R').id);
+  assert.deepEqual(overlaps(root.h), []);
+});
+
+test('B19d-y 10: a collapsed target is opened by a batch of three; the carried branches keep their offsets', async () => {
+  const r = await moveBatch([...BASE, ['C', 'R', 1360, 400], ['C1', 'C', 1720, 400]], ['A', 'B', 'C'], 'T', undefined, h => { h.named('T').collapsed = true; });
+  assert.equal(r.h.named('T').collapsed, false);
+  for (const [one, two] of [['A', 'B'], ['A', 'C'], ['A', 'C1'], ['B', 'B1']]) assert.deepEqual(r.off(one, two), r.wasOff(one, two));
+  checkLaidOut(r, ['A', 'B', 'C'], [['A1', 'A'], ['B1', 'B'], ['C1', 'C']]);
+});
+
+test('B19d-y 11: radial, timeline and fishbone maps keep laying the whole map out on a batch move (A9 decision #18); they still move every branch under the target', async () => {
+  for (const direction of ['radial', 'timeline', 'fishbone']) {
+    const r = await moveBatch(BASE, ['A', 'B'], 'T', { direction });
+    for (const title of ['A', 'B']) assert.equal(r.h.named(title).parentId, r.h.named('T').id, `${direction}: ${title} is under the target`);
+    assert.deepEqual(overlaps(r.h), [], `${direction}: nothing overlaps`);
+  }
 });

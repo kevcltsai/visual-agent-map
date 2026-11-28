@@ -1784,6 +1784,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-view .vam-text-node > .vam-text-add:hover { color: color-mix(in srgb, var(--text-accent) 70%, var(--text-normal)); border-color: var(--interactive-accent); }
 .vam-view .vam-text-node:hover > .vam-text-add, .vam-view .vam-text-node:focus-within > .vam-text-add, .vam-view .vam-text-node.is-selected > .vam-text-add { opacity: 1; pointer-events: auto; }
 .vam-view .vam-stage[data-presenting] .vam-text-node > .vam-text-add { display: none; }
+.vam-view .vam-stage[data-presenting] .vam-node > .vam-card-edge { display: none; }
 .vam-view .vam-text-edge { opacity: 0.8; }
 .vam-view .vam-text-link { fill: none; stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.8; pointer-events: none; }
 .vam-view .vam-text-node.is-free { cursor: grab; }

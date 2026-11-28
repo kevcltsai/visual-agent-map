@@ -544,7 +544,7 @@ test('chat context: a text block lists the topics that follow it; the field and 
 });
 
 // ledger R1: each + on a block drifted the block and every follower down (minTop was applied to the whole block).
-for (const direction of ['right', 'left', 'balanced']) {
+for (const direction of ['right', 'left', 'balanced', 'down', 'up']) {
   test(`add: ${direction}: after 3 or more followers the block and the first follower stay put and the followers are evenly stacked`, async () => {
     const h = await harness(({ root }) => [txt({ parentId: root.id, x: 420, y: 80, text: 'hello' })]);
     h.view.map.layout = { direction };
@@ -555,8 +555,11 @@ for (const direction of ['right', 'left', 'balanced']) {
       await h.addFollower(title);
       await h.settle();
       const t = h.view.map.canvasItems.find(i => i.id === 't1');
-      const followers = h.view.map.nodes.filter(n => n.afterTextId === 't1').sort((a, b) => a.y - b.y);
-      placed.push({ ty: t.y, tx: t.x, first: followers[0]?.y, firstX: followers[0]?.x, ys: followers.map(n => n.y) });
+      const vertical = direction === 'down' || direction === 'up';
+      // Down and up lay followers out along x, the others along y.
+      const along = n => (vertical ? n.x : n.y);
+      const followers = h.view.map.nodes.filter(n => n.afterTextId === 't1').sort((a, b) => along(a) - along(b));
+      placed.push({ ty: t.y, tx: t.x, first: along(followers[0] ?? {}), ys: followers.map(along) });
     }
     for (const p of placed.slice(1)) {
       assert.equal(p.ty, placed[0].ty, 'the block does not move');
@@ -566,7 +569,7 @@ for (const direction of ['right', 'left', 'balanced']) {
     const ys = placed[3].ys;
     assert.equal(ys.length, 4);
     const steps = ys.slice(1).map((y, i) => y - ys[i]);
-    assert.ok(steps.every(s => s === steps[0] && s >= 180), `evenly stacked: ${steps}`);
+    assert.ok(steps.every(s => s === steps[0] && s >= (direction === 'down' || direction === 'up' ? 280 : 180)), `evenly stacked: ${steps}`);
     // The fixture's direct child sits on the block's spot; only the followers must be clear of everything.
     const follower = new Set(h.view.map.nodes.filter(n => n.afterTextId).map(n => n.id));
     assert.deepEqual(overlaps(h).filter(pair => pair.split('/').some(id => follower.has(id))), []);

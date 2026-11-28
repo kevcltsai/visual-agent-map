@@ -303,7 +303,7 @@ async function checkOrderAndAnchor(spec, titles, expectedOrder) {
   assert.deepEqual([...savedKids], ['T1', ...expectedOrder], 'saved sibling order');
   const onScreen = r.h.view.map.nodes.filter(n => n.parentId === T.id).sort((a, b) => a.y - b.y).map(n => title(n.id));
   assert.deepEqual([...onScreen], ['T1', ...expectedOrder], 'on-screen sibling order (by y) is the saved order');
-  // New children go after T's existing child; one card height of slack for the centring a layout may do.
+  // New children go after T's existing child: none may sit more than one card height above its slot (the bug put them ~1700 above).
   for (const name of expectedOrder) assert.ok(r.h.named(name).y >= slot - CARD, `${name} (y ${r.h.named(name).y}) is within one card height above T's first child slot (y ${slot})`);
   assert.deepEqual(overlaps(r.h), [], 'nothing overlaps');
   return r;
@@ -312,6 +312,7 @@ async function checkOrderAndAnchor(spec, titles, expectedOrder) {
 test('B19d-z 1 (G2 Rev): the top branch grows the other way: the moved branches keep their order l, a, b and the carried ones land by the target, not above it', async () => {
   const r = await checkOrderAndAnchor(REV, ['L', 'A', 'B'], ['L', 'A', 'B']);
   assert.ok(r.off('A', 'B')[1] >= r.wasOff('A', 'B')[1], 'the carried pair is not squeezed (it may only be spread)');
+  assert.equal(r.h.named('L').y, r.h.named('T1').y + CARD + 24, 'the first moved child lands right below T1 (card height 80 + layout gap 24 = 1604)');
   assert.deepEqual(r.off('A', 'A1'), r.wasOff('A', 'A1'));
   assert.ok(r.h.named('L1').x > r.h.named('L').x, 'the other-way branch grows right of the target');
 });
@@ -319,6 +320,13 @@ test('B19d-z 1 (G2 Rev): the top branch grows the other way: the moved branches 
 test('B19d-z 2: a branch of another way between two carried ones, and as the last one: the order a, m, b / a, b, m stays and nothing lands far above the target', async () => {
   const MID = [...REV.filter(row => row[0] !== 'L' && row[0] !== 'L1'), ['M', 'R', 640, 150], ['M1', 'M', 280, 150]];
   await checkOrderAndAnchor(MID, ['A', 'M', 'B'], ['A', 'M', 'B']);
+  // Regression guard (this case also passed before the fix, it is not red-first).
   const LAST = [...REV.filter(row => row[0] !== 'L' && row[0] !== 'L1'), ['M', 'R', 640, 700], ['M1', 'M', 280, 700]];
   await checkOrderAndAnchor(LAST, ['A', 'B', 'M'], ['A', 'B', 'M']);
+});
+
+test('B19d-z 3: branches from different old parents keep their on-screen order a, m, z even when the saved array lists the other parent first', async () => {
+  // Q (and its child Z, lowest on screen) comes first in the saved array; A under P is the highest, M (other way, under R) sits between.
+  const CROSS = [['R', null, 1000, 80], ['Q', 'R', 1360, 500], ['Z', 'Q', 1720, 600], ['P', 'R', 1360, -100], ['A', 'P', 1720, 0], ['M', 'R', 640, 300], ['M1', 'M', 280, 300], ['T', 'R', 1360, 1500], ['T1', 'T', 1720, 1500]];
+  await checkOrderAndAnchor(CROSS, ['A', 'M', 'Z'], ['A', 'M', 'Z']);
 });

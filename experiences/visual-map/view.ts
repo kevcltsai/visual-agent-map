@@ -12455,9 +12455,13 @@ export class VisualAgentMapView extends ItemView {
       // The siblings take the order on screen first; each moved topic then comes last among the new parent's children (before the layout).
       if (target) {
         map.nodes = this.onScreenSiblingOrder(map);
-        // The moved branches go under the target in the order they have on screen (the selection lists them in the saved order, which may differ).
-        const index = new Map(map.nodes.map((node, at) => [node.id, at]));
-        roots = [...roots].sort((a, b) => index.get(a.id)! - index.get(b.id)!);
+        // The moved branches go under the target in the order they have on screen: by their place along the target's sibling axis (the selection lists them in the saved order, which may differ, also across old parents).
+        const vertical = ["down", "up"].includes(this.directionOf(map, target.id));
+        const along = (root: MapNode) => {
+          const node = map.nodes.find(item => item.id === root.id)!;
+          return vertical ? node.x : node.y;
+        };
+        roots = [...roots].sort((a, b) => along(a) - along(b));
       }
       // Decided per branch before the move: it leaves a parent that grows the way the target grows (and on the same side in a balanced map).
       const carried = new Set(

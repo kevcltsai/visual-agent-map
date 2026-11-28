@@ -78,6 +78,8 @@ test('removeBookPlanCallout: takes only the plan callout and its blank line; a p
   assert.equal(sections.removeBookPlanCallout(added), base);
   assert.equal(sections.removeBookPlanCallout(base), base);
   const mid = 'A\n\n> [!vam-book]- Book plan\n> x\n\nB\n\n> [!vam-book]- 預覽\n> other hidden\n';
+  assert.equal(sections.removeBookPlanCallout('A\n> [!vam-book]- 全書企劃\n> x\n\nB\n'), 'A\n\nB\n', 'text right above the callout is not joined to what follows');
+  assert.equal(sections.removeBookPlanCallout('> [!vam-book]- 全書企劃\n> x\n\nB\n'), 'B\n', 'at the start of the note');
   assert.equal(sections.removeBookPlanCallout(mid), 'A\n\nB\n\n> [!vam-book]- 預覽\n> other hidden\n');
 });
 

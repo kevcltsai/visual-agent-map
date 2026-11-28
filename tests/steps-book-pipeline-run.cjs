@@ -1795,6 +1795,18 @@ test('abandon: the book-plan callout leaves the root note and nothing else chang
   assert.equal(r2.contents.get(r2.nodes[0].path), without, 'no plan callout: untouched');
 });
 
+test('abandon: when the map update fails, the book stays and the root note is byte-identical (the plan callout is taken off only after the run is removed)', async () => {
+  const r = await rig();
+  await r.runs.start(r.mapPath);
+  await r.runs.stop(r.mapPath, { saved: true });
+  const rootBefore = r.raw(0);
+  assert.ok(rootBefore.includes('[!vam-book]- 全書企劃'));
+  const runs = new BookPipelineRuns({ ...r.ports, updateMap: async () => { throw new Error('io'); } });
+  await runs.abandon(r.mapPath).catch(() => undefined);
+  assert.equal(r.raw(0), rootBefore, 'root untouched');
+  assert.notEqual((await r.repo.readMap(r.mapPath)).bookPipeline, undefined, 'the book is still there');
+});
+
 test('abandon: a drive of the map refuses (busy) and an interrupted run (saved running, no drive) is abandoned', async () => {
   const hold = defer();
   const r = await rig({ script: { global: () => hold.promise.then(() => ({ thread: 't', cards: r.nodes.map((n, i) => ({ id: n.id, role: i ? 'body' : 'intro' })), materials: [], decisions: {} })) } });

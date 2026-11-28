@@ -731,7 +731,9 @@ export function removeBookPlanCallout(content: string): string {
     const title = /^[ \t]{0,3}>[ \t]?\[![^\]]+\][+-]?[ \t]*(.*?)[ \t]*$/.exec(bare(lines[range.start]))?.[1] ?? "";
     if (!isBookPlanTitle(title)) continue;
     for (let i = range.start; i < range.end; i++) gone.add(i);
-    if (range.end < lines.length && !bare(lines[range.end]).trim()) gone.add(range.end);
+    // The blank line after goes only when the line before is blank (or there is none): text right above the callout keeps its separation from what follows.
+    const apart = range.start === 0 || !bare(lines[range.start - 1]).trim();
+    if (apart && range.end < lines.length && !bare(lines[range.end]).trim()) gone.add(range.end);
   }
   return gone.size ? lines.filter((_, i) => !gone.has(i)).join("\n") : content;
 }

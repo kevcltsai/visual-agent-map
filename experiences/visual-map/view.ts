@@ -237,6 +237,7 @@ import {
   TFile,
   type App,
   type EventRef,
+  type KeymapContext,
   WorkspaceLeaf,
   requestUrl,
   setIcon
@@ -2910,10 +2911,13 @@ export class VisualAgentMapView extends ItemView {
     // Mod+F opens the map search only while the keyboard is on the map itself; in an editor, the chat or any field it stays Obsidian's.
     scope.register(["Mod"], "f", (event: KeyboardEvent): boolean => this.searchKey(event));
     // Mod+W closes the map tab, and a view's onClose cannot refuse: while the editor holds an unsaved draft the key asks
-    // Save / Discard / Keep editing first (living-node.md section 3) and the tab stays. With no draft Obsidian closes the tab.
-    scope.register(["Mod"], "w", (event: KeyboardEvent): boolean => {
+    // Save / Discard / Keep editing first (living-node.md section 3) and the tab stays. A handler bound to a concrete key
+    // ends the search whatever it returns (Scope.handleKey), so the key would never reach Obsidian's "Close tab". This
+    // catch-all (registered last, after the concrete keys) answers undefined for every other key, which passes it on.
+    scope.register(null, null, (event: KeyboardEvent, context: KeymapContext) => {
+      if (context.modifiers !== "Mod" || context.key?.toLowerCase() !== "w") return undefined;
       const open = this.aiCardOpen;
-      if (this.closed || event.isComposing || !open?.win.hasDraft()) return true;
+      if (this.closed || event.isComposing || !open?.win.hasDraft()) return undefined;
       open.win.requestClose();
       return false;
     });

@@ -1172,10 +1172,12 @@ test('P3.3 return: the editor stays open, the draft is kept and the focus is on 
 // P3.3 Meta+W: the key goes through the view's scope; a view's onClose cannot refuse, so the key is where the draft is guarded.
 const metaW = async h => {
   h.view.installUndoScope();
-  const key = h.view.scope.keys.find(k => k.key === 'w' && k.modifiers.length === 1 && k.modifiers[0] === 'Mod');
-  const passed = key ? key.func({ key: 'w', isComposing: false, defaultPrevented: false }, {}) : true;
-  if (passed) await h.view.onClose();
-  return passed;
+  // The app scope is the hotkey manager: a key that reaches it runs "Close tab", which detaches the leaf and calls onClose.
+  let closed = null;
+  h.view.scope.parent = { handleKey: () => { closed = h.view.onClose(); } };
+  const result = h.view.scope.handleKey({ key: 'w', isComposing: false, defaultPrevented: false }, { modifiers: 'Mod', key: 'w', vkey: 'W' });
+  await closed;
+  return closed !== null;
 };
 
 test('P3.3 Meta+W with an unsaved draft asks Save / Discard / Return and keeps the view open; Return keeps the draft', async () => {

@@ -2131,8 +2131,15 @@ export class VisualAgentMapView extends ItemView {
     const balanced = layoutOf(map).direction === "balanced";
     const targetSide = side(target, target.parentId ? byId.get(target.parentId) : undefined);
     const from = root.parentId ? byId.get(root.parentId) : undefined;
-    if (!from || way(from.id) !== way(target.id)) return false;
-    return !balanced || (targetSide !== 0 && side(root, from) === targetSide);
+    const grows = way(target.id);
+    if (!from || way(from.id) !== grows) return false;
+    if (balanced) return targetSide !== 0 && side(root, from) === targetSide;
+    // Any other layout: the branch root must also sit on the side the target grows (a branch hand-placed on the other side of its parent is laid out again).
+    if (grows === "right") return root.x > from.x;
+    if (grows === "left") return root.x < from.x;
+    if (grows === "down") return root.y > from.y;
+    if (grows === "up") return root.y < from.y;
+    return true;
   }
   /** True when new, unfolded or grown cards are placed locally (right, left, balanced, down, up); radial, timeline, fishbone and argument maps lay the whole map out (decision #18). */
   private placesLocally(map: MapDocument): boolean {
@@ -12458,7 +12465,9 @@ export class VisualAgentMapView extends ItemView {
         // One layout for the moved branches under the target, in the same history entry as the move.
         if (roots.length > 1 && !before && this.placesLocally(map)) {
           // A batch move keeps the branches' distances to each other: the top branch is laid out, the rest shift by the same offset, then only overlaps are pushed apart.
-          const lead = roots
+          // The lead comes from the branches that grow like the target (the others are laid out again, so their offset must not move the carried ones); with none, from all.
+          const leads = roots.filter(root => carried.has(root.id));
+          const lead = (leads.length ? leads : roots)
             .map(root => map.nodes.find(item => item.id === root.id)!)
             .reduce((a, b) => (b.y < a.y ? b : a));
           const start = new Map(

@@ -295,7 +295,8 @@ export function promptInputKey(input: PromptInput): string {
 }
 
 /** The card face: "pending" is a suggested card (never run, or nothing out of date to say), "stale" one that needs a rerun. */
-export type AiCardStatus = "pending" | "waiting" | "running" | "stale" | "failed" | "blocked" | "stopped" | "done";
+export type AiCardStatus =
+  "pending" | "waiting" | "running" | "stale" | "failed" | "blocked" | "stopped" | "skipped" | "done";
 export interface AiCardStatusInput {
   /** True while this view's run (batch or single AI job) is working on the card. */
   running: boolean;

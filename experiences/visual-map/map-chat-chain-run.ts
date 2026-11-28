@@ -341,6 +341,9 @@ export class MapChatChainRunner {
   /** Ends the chain from the outside (Stop, a new message, a failure, a map change): the first ending wins, a later one changes nothing. */
   interruptChain(run: ChatChainRun | null, reason: MapChatChainInterrupt): void {
     if (!run) return;
+    // A round whose request failed is a call that was made: it counts (a retry's own `+ 1` stands for the failed call before it).
+    if (reason === "failed" && run.state.autoApply && run.state.phase === "round")
+      run.state = { ...run.state, calls: run.state.calls + 1 };
     const step = interruptChainState(run.state, reason);
     if (step.decision.kind !== "end") return;
     // Waiting for the work means the round's reply was applied; any earlier phase means it was not.
@@ -358,15 +361,19 @@ export class MapChatChainRunner {
     const chat = this.ports.panel();
     if (run.waitShown) chat?.setChainWaiting(null);
     run.waitShown = false;
-    if (!this.chainShows(run)) return;
+    // A failed auto-apply round is told even when it is the only round: its note carries the AI calls the failure used.
+    const shows = this.chainShows(run);
+    if (!shows && !(reason === "failed" && run.state.autoApply)) return;
     // The AI calls of the segment are counted and told only for an auto-apply chain.
     const calls = run.state.autoApply ? run.state.calls : undefined;
-    this.ports.lastRecord()?.event("chain_end", {
-      reason,
-      round: run.state.round,
-      remaining,
-      ...(calls === undefined ? {} : { calls })
-    });
+    // Only the screen is told for that single round: a record line would be moved, when reloaded, under an earlier unrelated reply.
+    if (shows)
+      this.ports.lastRecord()?.event("chain_end", {
+        reason,
+        round: run.state.round,
+        remaining,
+        ...(calls === undefined ? {} : { calls })
+      });
     // "Done" is told only to a chain that went on by itself (round 2 on): a single round that finished adds nothing.
     if (chat && (chainEndNeedsNotice(reason) || (reason === "done" && run.state.round >= 2))) {
       // A failed round has its Retry button; the rest of the ends that can go on offer the next round.

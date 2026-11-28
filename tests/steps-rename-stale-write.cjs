@@ -236,3 +236,27 @@ test('P2.7-c: a stale write that lands in citation footnotes (no marker lost) is
   assert.equal(repaired, vam.replace('[[Sources/Src0.md|Src0]]', '[[Sources/S1.md|Src0]]'));
   assert.ok(h.lines.some(line => line.includes('rename_stale_link_write_repaired')));
 });
+
+test('P2.7-c: a stale replacement that is a link cut by the next one (real note, footnote 3) is put back too', async () => {
+  const h = await harness({ living: false });
+  const body = ['', '[^1]: [[Sources/Src0.md|Src0]]%%vam-src:ph-A:e13f2c5d%%', '[^2]: [[Sources/Src0.md|Src0]]%%vam-src:pf1:2d654080%%', ''].join('\n');
+  h.contents.set(h.note.path, h.contents.get(h.note.path).replace('<!-- visual-agent-map:detail:start -->\n', `<!-- visual-agent-map:detail:start -->${body}`));
+  const before = h.contents.get(h.note.path);
+  const spans = [...before.matchAll(/\[\[Sources\/Src0\.md\|Src0\]\]/g)].map(m => [m.index, m.index + m[0].length]);
+  assert.equal(spans.length, 2);
+  // As in the real note: one replaced stretch reads `[[pf1 re[[pf1|pf1 renamed]]`, whose target parses as `pf1 re[[pf1`.
+  const links = ['[[Sour[[S1|Src0 renamed]]'];
+  const stale = () => h.app.vault.process(h.files.get(h.note.path), current => {
+    let out = current;
+    spans.slice(1).forEach(([start, end], i) => { out = out.slice(0, start) + links[i] + out.slice(end); });
+    return out;
+  });
+  await rename(h, 'Sources/Src0.md', 'Sources/S1.md');
+  const vam = h.contents.get(h.note.path);
+  await stale();
+  assert.match(h.contents.get(h.note.path), /\[\[Sour\[\[S1\|Src0 renamed\]\]/, 'precondition: the cut-in shape of the real note');
+  await modified(h);
+  const repaired = h.contents.get(h.note.path);
+  assert.equal(repaired, vam.replaceAll('[[Sources/Src0.md|Src0]]', '[[Sources/S1.md|Src0]]'));
+  assert.ok(repaired.includes('%%vam-src:ph-A:e13f2c5d%%') && repaired.includes('%%vam-src:pf1:2d654080%%'));
+});

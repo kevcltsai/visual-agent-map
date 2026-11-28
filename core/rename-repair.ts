@@ -53,7 +53,8 @@ function linkLength(text: string, at: number, targets: readonly string[]): numbe
       }
     }
     const found = bare(target);
-    if (targets.some(to => to === found || to.endsWith(`/${found}`))) return match[0].length;
+    // A target holding `[[` is an earlier replacement that the next one cut into (`[[Sour[[S1|x]]`).
+    if (found.includes("[[") || targets.some(to => to === found || to.endsWith(`/${found}`))) return match[0].length;
   }
   return 0;
 }

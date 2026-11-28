@@ -138,7 +138,10 @@ export function codexAppServerAiRuntime(
       try {
         const state = await c.refresh("codex");
         if (state.status === "ready" && state.models.includes(model)) return { status: "ready" };
-        return state.status === "missing" ? { status: "missing" } : { status: "model-unavailable" };
+        if (state.status === "missing") return { status: "missing" };
+        // Discovery that failed has a reason of its own (a refusal, not signed in); only a list without the model is "unavailable".
+        if (state.status === "error" && state.error) return { status: "error", error: state.error };
+        return { status: "model-unavailable" };
       } catch (error) {
         return { status: "error", error: error instanceof Error ? error.message : String(error) };
       }

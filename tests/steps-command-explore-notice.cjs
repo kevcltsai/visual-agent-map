@@ -1,0 +1,55 @@
+// P5.8 #13 (command path): the palette command "AI explore" (map-ai-explore-selected) with the model's provider not ready
+// says why with one Notice, as the chat does. Drives the command main.ts registers (its checkCallback), no direct helper call.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const support = require('./support.cjs');
+const dom = require('./support-dom.cjs');
+
+async function registered(notices) {
+  const { default: Plugin } = support.load('main.ts', { obsidian: { ...support.obsidian, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment });
+  const bare = new Plugin();
+  const plugin = new Proxy(bare, { get: (target, key, receiver) => key in target || typeof key !== 'string' || !/^(register|add)/.test(key) ? Reflect.get(target, key, receiver) : () => ({ setAttribute() {}, addClass() {}, addEventListener() {} }) });
+  const commands = [];
+  plugin.manifest = { id: 'visual-agent-map', version: '0.0.0-test', dir: '' };
+  const vault = {
+    adapter: { exists: async () => false, list: async () => ({ files: [], folders: [] }), read: async () => '', write: async () => {}, mkdir: async () => {} },
+    getAbstractFileByPath: () => null, read: async () => '', getMarkdownFiles: () => [], getFiles: () => [], getAllLoadedFiles: () => [], getRoot: () => ({ children: [] }), on: () => ({}),
+    create: async () => {}, createFolder: async () => {}, modify: async () => {}, process: async () => {}, rename: async () => {}, trash: async () => {}, delete: async () => {}
+  };
+  let active = null;
+  plugin.app = { vault, fileManager: { trashFile: async () => {}, renameFile: async () => {} }, metadataCache: { on: () => ({}), getFileCache: () => null },
+    workspace: { onLayoutReady: callback => callback(), on: () => ({}), getLeavesOfType: () => [], getActiveFile: () => null, getActiveViewOfType: () => active, layoutReady: true }, loadLocalStorage: () => null, saveLocalStorage() {} };
+  plugin.loadData = async () => ({ migrated: true, structureVersion: 2, workspaceInitialized: true, noteStylesFolder: 'WS/Styles' });
+  plugin.saveData = async () => {};
+  plugin.addCommand = command => { commands.push(command); return command; };
+  await plugin.onload(); await plugin.ready; await new Promise(resolve => setImmediate(resolve));
+  return { bare, commands, setActive: view => { active = view; } };
+}
+
+test('P5.8 #13: the AI explore command with the model unavailable shows exactly one Notice naming the model', async () => {
+  const notices = [];
+  const { bare, commands, setActive } = await registered(notices);
+  const { VisualAgentMapView } = support.load('experiences/visual-map/view.ts', { obsidian: { ...support.obsidian, Notice: dom.makeNotice(notices) } });
+  const root = support.node('root'), a = support.node('a', 'root');
+  const doc = support.map([root, a]);
+  bare.settings = { ...bare.settings, cliModel: 'gpt-test', language: 'en' };
+  bare.refreshModelDiscovery = async provider => ({ provider, status: 'ready', models: [] });
+  bare.codexDiagnostic = () => ({ installed: true });
+  bare.logs = { appendLog() {} };
+  const view = new VisualAgentMapView({ app: {} }, bare);
+  view.map = doc;
+  view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
+  view.enqueue = work => work();
+  // The chat window itself is not under test: opening it records the card it opened for.
+  view.openTopicChat = node => { view.topicChatOpen = { entry: { nodeId: node.id } }; };
+  view.selection.setSelected('a');
+  setActive(view);
+  const command = commands.find(item => item.id === 'map-ai-explore-selected');
+  assert.ok(command, 'control: main.ts registered the command');
+  notices.length = 0;
+  assert.equal(command.checkCallback(true), true, 'control: the command applies to the selected card');
+  assert.equal(command.checkCallback(false), true);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(notices.length, 1, `exactly one Notice, got ${notices.length}`);
+  assert.match(JSON.stringify(notices[0]), /not available|gpt-test/i);
+});

@@ -853,7 +853,7 @@ test('turn: slow 20 s shows the notice; Resend logs event, drops steers, restart
   assert.equal(late.log.length, before);
 });
 
-test('turn: a failure shows the text, records failed (timeout or error), returns steers; retryAutoRound true skips the interrupt', async () => {
+test('turn: a failure shows the text, records failed (timeout or error), returns steers', async () => {
   const r = turnRig();
   await start(r);
   r.state.requests[0].reject(new Error('request timed out'));
@@ -863,13 +863,19 @@ test('turn: a failure shows the text, records failed (timeout or error), returns
   assert.equal(r.record.calls.at(-1)[2].error.text, 'E:request timed out');
   assert.equal(all(r, 'interrupt').at(-1)[1], 'failed');
   assert.equal(all(r, 'restoreDraft').length, 1);
-  const other = turnRig({ retryAuto: true });
-  await start(other);
-  other.state.requests[0].reject(new Error('plain'));
-  await other.sending;
-  assert.equal(other.record.calls.at(-1)[2].reason, 'error');
-  assert.equal(all(other, 'interrupt').filter(e => e[1] === 'failed').length, 0);
-  assert.equal(other.conv.controller, null);
+});
+
+test('turn: a failed reply (provider exit 1, invalid JSON, timeout) asks the provider once, even with auto-apply on: no automatic second send (P2.10-c)', async () => {
+  for (const message of ['claude exited with code 1', 'Claude returned an invalid response', 'request timed out']) {
+    const r = turnRig({ retryAuto: true });
+    await start(r);
+    r.state.requests[0].reject(new Error(message));
+    await r.sending;
+    assert.equal(r.state.requests.length, 1, message);
+    assert.equal(all(r, 'send').length, 0, `${message}: nothing is sent again`);
+    assert.equal(all(r, 'retryAuto').length, 0, `${message}: no automatic retry is considered`);
+    assert.equal(all(r, 'interrupt').filter(e => e[1] === 'failed').length, 1, message);
+  }
 });
 
 test('turn: a plan is needed: only while busy; offers the card, flushes with false, records plan and marks logged', async () => {

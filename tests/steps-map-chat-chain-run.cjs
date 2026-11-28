@@ -168,50 +168,6 @@ test('two interrupts in a row: only the first takes effect, endChain is called o
   assert.equal(events(r.log)[0][2].reason, 'stopped');
 });
 
-test('retryAutoRound: once per round, calls + 1, send(origin copy, undefined, run); a second try is false', () => {
-  const r = rig({ autoApply: true });
-  const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'hi');
-  const origin = origin0({ chain: { seq: run.seq } });
-  assert.equal(r.runner.retryAutoRound(run, origin), true);
-  assert.equal(run.state.calls, 1);
-  assert.equal(run.retriedRound, 1);
-  assert.equal(r.state.sends.length, 1);
-  const [sent, restore, retryOf] = r.state.sends[0];
-  assert.equal(r.state.sends[0].length, 3);
-  assert.deepEqual(sent, origin);
-  assert.notEqual(sent, origin);
-  assert.equal(restore, undefined);
-  assert.equal(retryOf, run);
-  assert.equal(r.runner.retryAutoRound(run, origin), false);
-  assert.equal(run.state.calls, 1);
-  assert.equal(r.state.sends.length, 1);
-});
-
-test('retryAutoRound: every guard that fails returns false and sends nothing', () => {
-  const cases = {
-    'auto-apply off': (r, run) => { r.state.autoApply = false; },
-    'run is not current': (r, run) => { r.runner.current = null; },
-    'phase is not round': (r, run) => { run.state = { ...run.state, phase: 'waiting' }; },
-    'closed': (r, run) => { r.state.closed = true; },
-    'applying': (r, run) => { r.state.applying = true; },
-    'no map': (r, run) => { r.state.map = null; },
-    'notes loading': (r, run) => { r.state.notesLoading = true; }
-  };
-  for (const [name, change] of Object.entries(cases)) {
-    const r = rig({ autoApply: true });
-    const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'hi');
-    change(r, run);
-    assert.equal(r.runner.retryAutoRound(run, origin0()), false, name);
-    assert.equal(r.state.sends.length, 0, name);
-    assert.equal(run.state.calls, 0, name);
-    assert.equal(run.retriedRound, null, name);
-  }
-  const r = rig({ autoApply: true });
-  const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'hi');
-  assert.equal(r.runner.retryAutoRound(run, origin0({ text: '' })), false, 'no text');
-  assert.equal(r.state.sends.length, 0);
-});
-
 const point = (extra = {}) => ({
   message: 'go on', round: 2, maxRounds: 8, remaining: 'rest', lastResults: [{ text: 'x', status: 'done' }], selectedIds: ['a', 'gone'],
   stoppedRound: 2, reason: 'stopped', conversationId: 'c1', ...extra

@@ -135,8 +135,6 @@ export interface ChatChainRun {
   backedUp: Set<string>;
   /** Auto-apply chain: vault paths (md files, Map.md of a new map) the chain created itself; they have nothing to back up. */
   createdFiles: Set<string>;
-  /** Auto-apply chain: the round that was already retried once after a failure (a second failure ends the chain). */
-  retriedRound: number | null;
   /** Auto-apply chain: what the last applied round did directly ("research 12, ..."), shown on the next round's separator. */
   appliedText: string;
   /**
@@ -245,36 +243,11 @@ export class MapChatChainRunner {
       roundRemaining: origin?.continuation.remaining ?? "",
       backedUp: new Set(),
       createdFiles: new Set(),
-      retriedRound: null,
       appliedText: "",
       changeRequested: origin?.changeRequested === true
     };
     this.current = run;
     return run;
-  }
-  /**
-   * A round of an auto-apply chain failed (provider timeout, transient or format failure): the same round is sent once more, at once,
-   * counting as one more call of the chain. Only the live, un-stopped chain of this round is retried (a Stop or a new message has
-   * already ended it); a second failure of the round ends the chain as `failed` as usual. Returns whether a retry was started.
-   */
-  retryAutoRound(run: ChatChainRun, origin: MapChatOrigin): boolean {
-    // The switch is read live (run.state.autoApply lags it); the retry is only started when sendMapChat would really send it.
-    if (
-      !this.ports.autoApply() ||
-      run.retriedRound === run.state.round ||
-      this.current !== run ||
-      run.state.phase !== "round" ||
-      this.ports.closed() ||
-      this.ports.applying() ||
-      !this.ports.map() ||
-      this.ports.notesLoading() ||
-      !origin.text
-    )
-      return false;
-    run.retriedRound = run.state.round;
-    run.state = { ...run.state, calls: run.state.calls + 1 };
-    this.ports.send({ ...origin }, undefined, run);
-    return true;
   }
   /** The cards of an earlier AI selection that are still on the map. */
   private chainSelection(ids: string[]): string[] {

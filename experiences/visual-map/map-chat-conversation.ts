@@ -113,7 +113,6 @@ export interface MapChatConversationPorts {
     | "current"
     | "chainForRound"
     | "resumeChatChain"
-    | "retryAutoRound"
     | "finishChatRound"
     | "interruptChain"
     | "chainShows"
@@ -951,7 +950,7 @@ export class MapChatConversation {
                 error: { text: failure.text, technical: failure.technical ?? "" }
               });
               this.returnSteers(steerState);
-              if (!this.ports.chain().retryAutoRound(run, origin)) this.ports.chain().interruptChain(run, "failed");
+              this.ports.chain().interruptChain(run, "failed");
             }
             return;
           } finally {

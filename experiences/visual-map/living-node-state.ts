@@ -11,6 +11,7 @@ const REASON_KEYS: Record<string, TranslationKey> = {
   "dependency-blocked": "ui.living_node_reason_dependency",
   cycle: "ui.living_node_reason_cycle",
   "range-too-large": "ui.living_node_reason_range_too_large",
+  "section-ambiguous": "ui.living_node_reason_section_ambiguous",
   failed: "ui.living_node_reason_failed",
   "provider-failed": "ui.living_node_trial_reason_provider",
   "network-failed": "ui.living_node_trial_reason_network",
@@ -51,7 +52,8 @@ export function livingFailureCode(error: unknown): string {
   const code = CODE.test(lead) ? lead : "";
   if (isSearchNotPerformed(error)) return "web-required";
   if (/required-web|forbidden-web|web-check|missing-search-decision/.test(code)) return "web-required";
-  if (/too-large|^living-section-ambiguous/.test(code)) return "range-too-large";
+  if (/^living-section-ambiguous$/.test(code)) return "section-ambiguous";
+  if (/too-large/.test(code)) return "range-too-large";
   if (/^(stale-base|changed-knowledge|stale-or-cancelled-write|changed-[a-z-]+)$/.test(code)) return "source-changed";
   if (/^(ambiguous-living-node-region|invalid-generation|invalid-receipts|unknown-ownership)$/.test(code))
     return "markers-damaged";

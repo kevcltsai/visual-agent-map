@@ -1325,6 +1325,7 @@ export const en = {
     "A map file (Map.md) is VAM's own data and cannot be a source; remove it from the sources",
   "ui.living_node_reason_cycle": "Cards refer to each other in a loop",
   "ui.living_node_reason_range_too_large": "The chosen sections or notes are too large to send",
+  "ui.living_node_reason_section_ambiguous": "A chosen section matches more than one place in its note",
   "ui.living_node_reason_markers_damaged": "The Living Node markers are damaged; fix them by hand",
   "ui.living_node_save_failed_0": "The AI card was not saved: {0}",
   "ui.living_node_save_reason_empty": "The question is empty",

@@ -123,3 +123,20 @@ test('the stored card reason reads the code before the colon, so a suffixed thro
   // Free text that merely contains a colon stays an unknown failure.
   assert.equal(livingFailureCode(new Error('Something broke: in the provider')), 'provider-failed');
 });
+
+test('a section-ambiguous failure is stored as its own code and the card line is not "too large", in every language', () => {
+  const S = require('./support.cjs');
+  const state = S.load('experiences/visual-map/living-node-state.ts', { obsidian: S.obsidian });
+  const stored = state.livingFailureCode(new Error('living-section-ambiguous: X > Y'));
+  assert.equal(stored, 'section-ambiguous');
+  assert.equal(state.livingFailureCode(new Error('living-range-too-large: A, B')), 'range-too-large');
+  const key = state.livingReasonKey({ damaged: false, outcome: 'failed', reason: stored });
+  const want = { en: /more than one place/, 'zh-TW': /不只一處/, 'zh-CN': /不止一处/ };
+  for (const locale of LOCALES) {
+    const line = translate(locale, key);
+    assert.match(line, want[locale], `${locale}: ${line}`);
+    assert.doesNotMatch(line, /too large|太大/, line);
+  }
+  // A note saved with a code this build does not know still gets the generic line.
+  assert.equal(state.livingReasonKey({ damaged: false, outcome: 'failed', reason: 'zzz' }), 'ui.living_node_reason_failed');
+});

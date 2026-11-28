@@ -1250,6 +1250,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.living_node_reason_map_file": "心智图文件（Map.md）是 VAM 的内部数据，不能作为来源；请从来源移除",
   "ui.living_node_reason_cycle": "卡片互相引用，形成循环",
   "ui.living_node_reason_range_too_large": "选取的段落或笔记太大，无法发送",
+  "ui.living_node_reason_section_ambiguous": "选取的段落在笔记中对应到不止一处",
   "ui.living_node_reason_markers_damaged": "Living Node 标记已损坏，请手动修复",
   "ui.living_node_save_failed_0": "AI 卡片未保存：{0}",
   "ui.living_node_save_reason_empty": "问题为空",

@@ -8273,7 +8273,9 @@ export class VisualAgentMapView extends ItemView {
           ? async (path, scoped) => {
               await scoped.app.vault.process(scoped.file(path), bookMergeStampRaw);
             }
-          : undefined
+          : undefined,
+        // The merge rewrites this card's body already: it, and only it, is brought to the current format (storage-data).
+        { normalize: true }
       );
       for (const child of children) tx.park(child.path, parkFolder, before.id, "unassigned");
       entry = await tx

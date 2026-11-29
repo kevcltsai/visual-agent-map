@@ -158,7 +158,9 @@ export interface Transaction {
   rewriteNote(
     path: string,
     write: (path: string, attachment: AttachmentPath, repo: Repository) => Promise<void>,
-    settle?: (path: string, repo: Repository) => Promise<void>
+    settle?: (path: string, repo: Repository) => Promise<void>,
+    /** `normalize` brings this one note to the current format after the step's derived rebuild (an explicit rewrite of its body); no other note is reformatted. */
+    options?: { normalize?: boolean }
   ): Transaction;
   /**
    * Stores `data` as an attachment of `sourcePath` before any note or map write; the callbacks of `editMap` and
@@ -315,6 +317,7 @@ interface NoteOp {
   path: string;
   write: (path: string, attachment: AttachmentPath, repo: Repository) => Promise<void>;
   settle?: (path: string, repo: Repository) => Promise<void>;
+  normalize?: boolean;
 }
 interface NoteRecord extends NoteOp {
   beforeText: string;
@@ -567,7 +570,8 @@ export function begin(deps: TransactionDeps): Transaction {
     notes: { before: NoteStep[]; after: NoteStep[] } = { before: [], after: [] },
     refresh: string[] = [],
     base: Repository = repo as Repository,
-    paths?: string[]
+    paths?: string[],
+    normalizePaths: string[] = []
   ): Promise<Map<string, string>> {
     const journal: Journal = {
       files: [],
@@ -605,6 +609,7 @@ export function begin(deps: TransactionDeps): Transaction {
           });
         }
         await derive(rebuild, refresh, s, paths);
+        if (normalizePaths.length) await s.rebuildDerivedData({ roots: [], paths: normalizePaths }, { normalize: true });
         const snapshots = await journal.notes.snapshots();
         for (const item of journal.maps) await deps.onApplied(item.mapPath, clone(item.after));
         return snapshots;
@@ -854,7 +859,10 @@ export function begin(deps: TransactionDeps): Transaction {
           ...files.flatMap(step => [step.from, step.to])
         ])
       ];
-      const after = await run(files, maps, rebuild, notes, refresh, base, paths);
+      const normalizePaths = undoing
+        ? []
+        : noteRecords.filter(note => note.normalize).map(note => noteAt(ops, note.path, "undo"));
+      const after = await run(files, maps, rebuild, notes, refresh, base, paths, normalizePaths);
       for (const note of noteRecords) {
         const text = after.get(noteAt(ops, note.path, direction))!;
         if (undoing) note.beforeExpected = text;
@@ -933,9 +941,9 @@ export function begin(deps: TransactionDeps): Transaction {
       edits.push({ mapPath, edit });
       return transaction;
     },
-    rewriteNote(path, write, settle) {
+    rewriteNote(path, write, settle, options) {
       deps.guardPath?.(path);
-      noteOps.push({ path, write, ...(settle ? { settle } : {}) });
+      noteOps.push({ path, write, ...(settle ? { settle } : {}), ...(options?.normalize ? { normalize: true } : {}) });
       return transaction;
     },
     createNote(key, card) {
@@ -1136,6 +1144,8 @@ export function begin(deps: TransactionDeps): Transaction {
             });
           }
           await derive(rebuildRequested && rebuildNeeded, refresh, s, stepPaths());
+          const normalizePaths = noteRecords.filter(note => note.normalize).map(note => noteAt(ops, note.path, "undo"));
+          if (normalizePaths.length) await s.rebuildDerivedData({ roots: [], paths: normalizePaths }, { normalize: true });
           const after = await journal.notes.snapshots();
           for (const note of noteRecords) note.afterExpected = after.get(note.path)!;
           for (const record of records) await deps.onApplied(record.mapPath, clone(record.after));

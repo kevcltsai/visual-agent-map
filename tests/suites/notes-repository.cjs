@@ -317,10 +317,22 @@ integrationTest('a note cannot belong to two maps', async () => {
   await repo.createMap('One', [n]); await repo.createMap('Two', [n]);
   await assert.rejects(() => repo.rebuildDerivedData(), /同時出現在兩張心智圖/);
 });
-integrationTest('removing a node clears ownership and generated references while keeping the note', async () => {
+integrationTest('removing a node in saveMap keeps the note in place: agent-map-id and references are kept, note bytes unchanged', async () => {
+  // storage-data.md:59 (do not guess ownership) and :61 (old orphans stay in place); decision 2026-11-29 assertion flip (consultant):
+  // saveMap alone never strips the id or the references; only an explicit move to Unassigned/ or Archive/ rewrites them.
   const { repo, contents } = fixture(); const n = await topicNote(repo, 'kept'); const mapPath = await repo.createMap('One', [n]);
-  await repo.rebuildDerivedData(); const mapDoc = await repo.readMap(mapPath); mapDoc.nodes = []; await repo.saveMap(mapPath, mapDoc); await repo.rebuildDerivedData();
-  assert.equal((await repo.readNote(n.path)).mapId, ''); assert.doesNotMatch(contents.get(n.path), /visual-agent-map:references:start/); assert.doesNotMatch(contents.get(n.path), /agent-map-references:/);
+  await repo.rebuildDerivedData(); const owned = contents.get(n.path); const mapDoc = await repo.readMap(mapPath); mapDoc.nodes = []; await repo.saveMap(mapPath, mapDoc); await repo.rebuildDerivedData();
+  assert.equal((await repo.readNote(n.path)).mapId, mapDoc.id); assert.equal(contents.get(n.path), owned, 'the orphan is byte-identical');
+  assert.match(contents.get(n.path), /agent-map-id:/);
+});
+integrationTest('UI delete of a leaf (removeToUnassigned) moves the note to Unassigned/ and writes the unassigned references', async () => {
+  // DELIVERY_V3_3.md:152 (Delete leaf goes to Unassigned): the explicit move is the one path that rewrites identity and references.
+  const h = await mergeHarness(); const path = h.kid.path;
+  await h.view.removeToUnassigned(h.kid, false);
+  const unassigned = (await h.repo.collectionFiles(h.path, 'Unassigned')).map(f => f.path);
+  assert.equal(unassigned.length, 1); assert.match(unassigned[0], /\/Unassigned\//); assert.ok(!h.app.vault.getAbstractFileByPath(path), 'the note left Notes/');
+  assert.equal(h.fm(unassigned[0]).state, 'unassigned'); assert.ok(!(await h.repo.readMap(h.path)).nodes.some(n => n.id === h.kid.id));
+  assert.match(h.contents.get(unassigned[0]), /agent-map-references:\n(?:\s+-.*\n)*?\s+- .*\[\[[^\n]*Map\|?[^\n]*\]\]/); assert.match(h.contents.get(unassigned[0]), /Unassigned|未歸類|未分配/);
 });
 integrationTest('maps keep independent layout and preserve Markdown prose', async () => {
   const { repo, contents } = fixture(); const firstNode = await topicNote(repo, 'first', 'gpt-5.6-terra', 'map-a'); const secondNode = await topicNote(repo, 'second', 'gpt-5.6-terra', 'map-b');
@@ -1083,6 +1095,23 @@ integrationTest('visual reference placement: a sources alias equal to another se
   const detail = (await repo.readNote(n.path)).detail;
   assert.ok(detail.indexOf('**Pic**') > detail.indexOf('\nN\n'), 'after the Notes section text');
   assert.ok(detail.indexOf('**Pic**') < detail.indexOf('### Refs'), 'before the sources section');
+});
+integrationTest('rebuild scope of old-format notes: without normalize an owned note, a keyless ownerless note and an orphan stay byte-identical; an explicit rebuild still leaves an orphan alone and derives a keyless ownerless note', async () => {
+  // Coverage for the situations the two setups above no longer exercise (plain rebuild of an old-format note; a note with no owner).
+  const legacy = '\n\n## Visual References\n\n**Pic**\n\n![Pic](https://x/y.png)\n\nSource: https://x\n';
+  const { repo, app, contents } = fixture(); const owned = await topicNote(repo, 'Owned'); const orphan = await topicNote(repo, 'Orphan');
+  const mapPath = await repo.createMap('Scope', [owned, orphan]); await repo.rebuildDerivedData(undefined, { normalize: true });
+  const map = await repo.readMap(mapPath); map.nodes = map.nodes.filter(n => n.path === owned.path); await repo.saveMap(mapPath, map);
+  const bare = 'Agent Workspace/Unfiled/Bare2.md'; await repo.folder('Agent Workspace/Unfiled');
+  const bareContent = '---\nagent-map-node: true\nnode-id: bare2\ntitle: Bare2\n---\n# Bare2\n';
+  contents.set(bare, bareContent); await app.vault.create(bare, bareContent);
+  for (const path of [owned.path, orphan.path]) contents.set(path, `${contents.get(path).trimEnd()}${legacy}`);
+  const before = new Map([owned.path, orphan.path, bare].map(path => [path, contents.get(path)]));
+  await repo.rebuildDerivedData();
+  for (const [path, text] of before) assert.equal(contents.get(path), text, `plain rebuild leaves ${path} byte-identical`);
+  await repo.rebuildDerivedData(undefined, { normalize: true });
+  assert.equal(contents.get(orphan.path), before.get(orphan.path), 'an orphan is never reformatted, even by an explicit rebuild');
+  assert.match(contents.get(bare), /## Current Summary|## 目前摘要/, 'a keyless ownerless note is derived by the explicit rebuild');
 });
 integrationTest('legacy Visual References section moves into Detail before the Standard sources heading on rebuild (zh and en)', async () => {
   const { canonicalDetail } = load('ai/result-utils.ts');
@@ -1911,6 +1940,18 @@ integrationTest('V11: a guard refusal carries kind "guard" and the merged-topic 
   await h.view.travel(false); await h.repo.updateNote(h.parent.path, { summary: 'Edited after undo' });
   const redo = await h.view.travel(true).then(() => assert.fail('expected a rejection'), e => e);
   assert.equal(redo.kind, 'guard'); assert.match(redo.message, /merged topic was edited/); assert.equal(h.view.history.canRedo, true);
+});
+integrationTest('parent merge normalizes only the merged parent: an old-format parent merges, is edited, and undoes; every other note is byte-identical through the merge', async () => {
+  const h = await mergeHarness(); await parentOf(h);
+  const stray = 'Agent Workspace/Unfiled/Stray.md', strayText = '---\nagent-map-node: true\nnode-id: stray\ntitle: Stray\n---\n# Stray\n\n## Visual References\n\nold\n';
+  h.contents.set(stray, strayText); await h.app.vault.create(stray, strayText);
+  const beta = h.sources[1].path, betaText = h.contents.get(beta), parentText = h.contents.get(h.parent.path);
+  assert.match(parentText, /^## 預覽$/m, 'the parent starts in the old layout');
+  await parentMerge(h, 'Parent');
+  assert.equal(h.contents.get(beta), betaText, 'the unselected subtopic is byte-identical'); assert.equal(h.contents.get(stray), strayText, 'an unrelated note is byte-identical');
+  assert.match(h.contents.get(h.parent.path), /> \[!info\]- 預覽/, 'the merged parent is in the current layout');
+  await h.repo.updateNote(h.parent.path, { summary: 'Edited later' }); await h.repo.updateNote(h.parent.path, { summary: 'Parent summary' });
+  await h.view.travel(false); assert.equal(h.contents.get(h.parent.path), parentText, 'undo puts the old-layout text back');
 });
 const parentBegin = async (h, title) => {
   const snapshot = parentSnapshot(h);

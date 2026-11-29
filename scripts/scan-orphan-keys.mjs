@@ -39,8 +39,8 @@ export function scanVault(vault) {
 
 const arg = process.argv.find(a => a.startsWith("--vault="));
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
-  if (!arg) { console.error("usage: scan-orphan-keys.mjs --vault=<path> [--json]"); process.exit(2); }
+  if (!arg) { process.stderr.write("usage: scan-orphan-keys.mjs --vault=<path> [--json]" + "\n"); process.exit(2); }
   const rows = scanVault(arg.slice(8));
-  if (process.argv.includes("--json")) console.log(JSON.stringify(rows, null, 2));
-  else for (const r of rows) console.log(`${r.path}\tmissing: ${r.missing.join(",")}`);
+  if (process.argv.includes("--json")) process.stdout.write(JSON.stringify(rows, null, 2) + "\n");
+  else for (const r of rows) process.stdout.write(`${r.path}\tmissing: ${r.missing.join(",")}\n`);
 }

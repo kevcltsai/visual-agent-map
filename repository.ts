@@ -2640,6 +2640,16 @@ export class Repository {
     const title = noteTitle(content, fm, file.basename);
     if (fm.title !== undefined) fm.title = title;
     const owner = ownership.get(file.path);
+    // A note on no map outside Unassigned/ and Archive/ that names a map or carries generated references (an orphan) is
+    // left byte-identical: ownership is never guessed, and only an explicit move to Unassigned/ or Archive/ may rewrite
+    // its identity and references. A note with neither key has nothing to strip and is derived as before.
+    if (
+      !owner &&
+      !file.path.includes("/Archive/") &&
+      !file.path.includes("/Unassigned/") &&
+      (fm["agent-map-id"] !== undefined || fm["agent-map-references"] !== undefined)
+    )
+      return null;
     // `topic-state: inbox` is a legacy value (the Inbox concept was removed in 0.19): it is read and kept as written.
     let state: TopicState = file.path.includes("/Archive/")
       ? "archived"

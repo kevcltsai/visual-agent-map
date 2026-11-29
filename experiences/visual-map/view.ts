@@ -2691,6 +2691,12 @@ export class VisualAgentMapView extends ItemView {
       // A reference shows what its original is now: any rename or delete, or a save of a file it was read from, reads it again.
       this.registerEvent(vault.on("delete", () => this.invalidateKnowledgeRefs()));
       this.registerEvent(vault.on("rename", () => this.invalidateKnowledgeRefs()));
+      // An original put back (restore, undo of a delete, a sync) makes an unavailable reference usable again without reopening the map.
+      this.registerEvent(
+        vault.on("create", () => {
+          if ([...this.refResolved.values()].some(item => !item.ok)) this.invalidateKnowledgeRefs();
+        })
+      );
       // A chapter note of the open picture book was saved: a review box in it may have been ticked.
       this.registerEvent(
         vault.on("modify", file => {

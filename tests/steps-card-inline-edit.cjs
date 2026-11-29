@@ -417,6 +417,29 @@ test('drop jump: the repaint and focus restore a drop causes (the write it queue
   } finally { make.onFocus = null; }
 });
 
+for (const end of ['release', 'Esc']) test(`drop jump (deferred repaint, ${end}): the repaint a drag asked for (renderAfterDrag), run after the drop with a pending focus target, leaves the viewport where it was`, async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
+  try {
+    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
+    // The real render hands focus to the pending card; the browser's focusin on it re-fits the (jammed) tool row.
+    let focused = 0; make.onFocus = el => { if (el === card) { focused++; card.handlers.get('focusin')({ target: card }); } };
+    // Keep the drop's own write (and its hold) out of the way, so the repaint under test is the deferred one.
+    h.view.enqueueDrop = () => {};
+    const doc = { handlers: new Map(), addEventListener(n, fn) { this.handlers.set(n, fn); }, removeEventListener() {} }; h.view.contentEl.ownerDocument = doc;
+    card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    card.handlers.get('pointermove')({ type: 'pointermove', clientX: 160, clientY: 170 });
+    // The harness's render is a stub; this one keeps view.render's focusNodeId tail (restoringFocus, focus the card, clear) so the deferred repaint restores focus the way the real one does.
+    h.view.render = () => { h.view.restoringFocus = true; try { card.focus(); } finally { h.view.restoringFocus = false; } h.view.focusNodeId = null; };
+    h.view.renderAfterDrag = true; h.view.focusNodeId = h.ids.leaf;
+    if (end === 'Esc') doc.handlers.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+    else card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 160, clientY: 170, metaKey: false, ctrlKey: false });
+    for (let i = 0; i < 4; i++) await tick();
+    assert.equal(h.view.renderAfterDrag, false, 'the deferred repaint ran');
+    assert.ok(focused >= 1, 'the deferred repaint restored focus to the card');
+    assert.equal(at(), start, 'the deferred repaint after a drop does not move the viewport');
+  } finally { make.onFocus = null; }
+});
+
 test('hover jump (control): the real focusin, and a focus returning to the card, still pan a jammed unselected card', async () => {
   for (const restoring of [false, true]) {
     const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);

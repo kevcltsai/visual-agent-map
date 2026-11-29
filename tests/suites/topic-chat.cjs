@@ -834,6 +834,45 @@ integrationTest('E1b fence: a note changed after the send gets no research or in
   }
 });
 
+// P2.1-b: a research the chat started (run_map_action research_standard) is fenced on the owner's Detail as on the Summary.
+const lateResearch = async (edit, language = 'en') => {
+  const h = await harness(); h.setUiLanguage(language); h.plugin.settings.language = language; h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
+  const path = h.node('a').path;
+  await h.repo.updateNote(path, { status: 'completed', summary: 'Old summary', detail: 'Old detail' }); await h.view.hydrate();
+  const requests = providerSpy(h); requests.hold = deferred();
+  mockChat(h, answer([ACT.runMap('research_standard', [h.ids.a], { mode: 'quick' })], 'Researching.'));
+  assert.equal(await h.host('a').submit('ask', 'research it'), true);
+  await waitFor(() => requests.length >= 1);
+  const file = h.app.vault.getAbstractFileByPath(path);
+  if (edit) await h.repo.app.vault.adapter.write(path, edit(await h.app.vault.read(file)));
+  const edited = await h.app.vault.read(file);
+  requests.hold.resolve(); await finished(h);
+  return { h, path, edited, after: await h.app.vault.read(file), note: await h.repo.readNote(path) };
+};
+const ownerDetail = text => text.replace(/(## Detail\n)/, '$1\nOWNER-DETAIL-EDIT ');
+const ownerDetailInBlock = text => text.replace('Old detail', 'OWNER-DETAIL-EDIT Old detail');
+const ownerSummary = text => text.replace(/(## Current Summary\n)/, '$1\nOWNER-SUMMARY-EDIT ');
+for (const [name, edit, mark] of [['Detail (inside its block)', ownerDetailInBlock, 'OWNER-DETAIL-EDIT'], ['Detail (typed under the heading)', ownerDetail, 'OWNER-DETAIL-EDIT'], ['Summary', ownerSummary, 'OWNER-SUMMARY-EDIT']])
+  integrationTest(`P2.1-b: an owner edit of the ${name} while the chat's research runs is kept byte for byte; no result is written and one Notice says why (en, zh-TW, zh-CN)`, async () => {
+   for (const language of ['en', 'zh-TW', 'zh-CN']) {
+    const { h, edited, after } = await lateResearch(edit, language);
+    assert.ok(edited.includes(mark), 'the edit landed on disk');
+    // Only the running mark is taken back; every other byte is the owner's.
+    const bare = text => text.replace('status: running', 'status: completed').replace(/^updated: .*$/m, 'updated: X');
+    assert.equal(bare(after), bare(edited), `${name}: the note is byte for byte the owner's text`);
+    // The test bundle's task runner keeps its own English i18n copy (the view's follows the language), so the reason inside the Notice reads English here;
+    // the key itself must be worded in every language.
+    const key = 'ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved';
+    assert.ok(translate(language, key) && (language === 'en' || translate(language, key) !== translate('en', key)), `${language}: the reason is worded`);
+    assert.equal(h.notices.filter(n => n.includes(translate('en', key))).length, 1, `${language}: exactly one Notice says why: ${h.notices.join(' | ')}`);
+   }
+  });
+integrationTest('P2.1-b: no owner edit while the chat research runs: the result is written and no stale Notice shows', async () => {
+  const { h, after, note } = await lateResearch(null);
+  assert.equal(note.summary, 'S'); assert.ok(after.includes('D'), 'the detail is the result');
+  assert.ok(!h.notices.some(n => n.includes(t('ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved'))));
+});
+
 integrationTest('topic chat busy topic: submit is refused with a Notice and nothing starts', async () => {
   const h = await harness(); const calls = stubResearch(h);
   h.plugin.quickExpandPending.add(h.node('a').path);

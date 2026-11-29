@@ -4,6 +4,7 @@ import { FALLBACK_MODEL } from "../ai/model-resolution";
 import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
 import type { DetailTemplate } from "../ai/detail-templates";
+import type { LivingEditorDraft } from "./living-editor-drafts";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 
 export interface Settings {
@@ -16,6 +17,8 @@ export interface Settings {
   bookProofModel: string;
   /** Save every map AI conversation as a record file in the map folder (off by default). */
   mapChatRecords: boolean;
+  /** Unsaved Living Node editor drafts by `mapId|nodeId` (core/living-editor-drafts); offered back on reopen, never written to a note. */
+  livingEditorDrafts: Record<string, LivingEditorDraft>;
   detailTemplates: DetailTemplate[];
   defaultDetailTemplateId?: string;
   /** Workspace default note style: `style:<file name>`, an old template id, or a built-in style id. Absent = defaultDetailTemplateId. */
@@ -100,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mapChatOpen: true,
   mapChatImageMode: "preview",
   mapChatRecords: false,
+  livingEditorDrafts: {},
   experimentalArgumentMap: false,
   bookPlanModel: BOOK_PLAN_MODEL,
   bookWriteModel: BOOK_WRITE_MODEL,

@@ -212,6 +212,7 @@ import {
   shapeKindFor,
   showsToResearch
 } from "./topic-kind-shape";
+import { capEditorDrafts, editorDraftKey, pruneEditorDrafts } from "../../core/living-editor-drafts";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import {
@@ -233,10 +234,12 @@ import {
   MarkdownView,
   Notice,
   parseYaml,
+  Platform,
   Scope,
   TFile,
   type App,
   type EventRef,
+  type KeymapContext,
   WorkspaceLeaf,
   requestUrl,
   setIcon
@@ -2909,6 +2912,19 @@ export class VisualAgentMapView extends ItemView {
     scope.register(["Shift"], "Enter", cardKey(true));
     // Mod+F opens the map search only while the keyboard is on the map itself; in an editor, the chat or any field it stays Obsidian's.
     scope.register(["Mod"], "f", (event: KeyboardEvent): boolean => this.searchKey(event));
+    // Mod+W closes the map tab, and a view's onClose cannot refuse: while the editor holds an unsaved draft the key asks
+    // Save / Discard / Keep editing first (living-node.md section 3) and the tab stays. A handler bound to a concrete key
+    // ends the search whatever it returns (Scope.handleKey), so the key would never reach Obsidian's "Close tab". This
+    // catch-all (registered last, after the concrete keys) answers undefined for every other key, which passes it on. The
+    // context holds Obsidian's normalized modifiers (Meta on macOS, Ctrl elsewhere), never "Mod".
+    scope.register(null, null, (event: KeyboardEvent, context: KeymapContext) => {
+      if (context.modifiers !== (Platform.isMacOS ? "Meta" : "Ctrl") || context.key?.toLowerCase() !== "w")
+        return undefined;
+      const open = this.aiCardOpen;
+      if (this.closed || event.isComposing || !open?.win.hasDraft()) return undefined;
+      open.win.requestClose();
+      return false;
+    });
     this.scope = scope;
   }
   /** Mod+F: true leaves the key to Obsidian, false means the map search took it. */
@@ -17300,10 +17316,34 @@ export class VisualAgentMapView extends ItemView {
       // A change between the last input check and this listener is not missed.
       void check();
     };
+    // An unsaved draft kept from an earlier close of this card's editor (data.json), offered back by the editor.
+    const drafts = (this.plugin.settings.livingEditorDrafts ??= {});
+    if (node && pruneEditorDrafts(drafts, mapId, new Set(this.map.nodes.map(item => item.id))))
+      void this.plugin.saveSettings();
+    const draftKey = node ? editorDraftKey(mapId, node.id) : null;
     const win = new AiCardPopover(
       {
         cardTitle: node ? (note?.title ?? node.path) : null,
         initial: { question: split.question, sources: split.sources, keepOld: true },
+        restored: draftKey ? drafts[draftKey] : undefined,
+        persist: draft => {
+          if (!draftKey) return;
+          if (!draft) {
+            if (!drafts[draftKey]) return;
+            delete drafts[draftKey];
+          } else {
+            drafts[draftKey] = {
+              title: draft.values.title,
+              question: draft.values.question,
+              sources: draft.values.sources,
+              reconfirm: draft.values.reconfirm ?? [],
+              base: draft.base,
+              at: Date.now()
+            };
+            capEditorDrafts(drafts);
+          }
+          void this.plugin.saveSettings();
+        },
         anchor: () => {
           const area = this.contentEl?.querySelector<HTMLElement>(".vam-canvas-overlay")?.getBoundingClientRect();
           return area ? { card: area, area, controls: null } : null;

@@ -182,7 +182,7 @@ async function harness() {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice([]) } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   let queue = Promise.resolve();
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(), releaseOutline() {}, syncOutline() {}, setOutlineActive() {}, detailsShown: () => false,
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: (scope, scoped = repo) => scoped.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope), expansionBatches: new Map(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(), releaseOutline() {}, syncOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     activeTasks: new Map(), quickExpandPending: new Set(), abortChartJobs() {}, addChartsAfterWrite() {}, views: () => [], modelLabel: id => id,
     currentModelChoice() { return { model: this.settings.cliModel, reasoning: normalizeReasoningLevel(this.settings.cliReasoning) }; },
     aiCalls: { capabilitiesFor: () => ({}) },
@@ -509,4 +509,79 @@ test('F08a-x css: the table is not forced to its container width, cells keep wor
   assert.match(cells, /overflow-wrap:\s*normal/);
   assert.match(cells, /word-break:\s*keep-all/);
   assert.match(cells, /min-width:\s*\d+(px|em|ch)/);
+});
+
+// P4.5 originals: a note written before normalization stays byte-identical when the comparison is saved (the save's
+// derived-data rebuild covers only the new card, never the other notes of the map).
+async function oldFormatOriginals(h) {
+  const out = {};
+  for (const key of ['root', 'a', 'b', 'c']) {
+    const file = h.app.vault.getAbstractFileByPath(h.view.map.nodes.find(n => n.id === h.ids[key]).path);
+    const old = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => old);
+    out[key] = old;
+  }
+  return out;
+}
+
+test('F08b save (P4.5 originals): old-format source notes are byte-identical after the save; the new card and the map are written', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const orig = await oldFormatOriginals(h);
+  const mapBefore = await h.saved();
+  const result = await h.view.saveComparison(cmpFor(h), anchorOf(h));
+  assert.equal(result.ok, true);
+  for (const key of Object.keys(orig)) assert.equal(await noteOf(h, key), orig[key], `${key} note unchanged`);
+  const after = await h.saved();
+  assert.equal(after.nodes.length, mapBefore.nodes.length + 1, 'the map holds the new card');
+  const made = after.nodes.find(n => n.id === result.nodeId);
+  const text = await h.app.vault.read(h.app.vault.getAbstractFileByPath(made.path));
+  assert.match(text, /^agent-map-node:/m, 'the new card is a VAM note');
+  assert.match(text, /\| Ribeye \|/);
+  const note = await h.repo.readNote(made.path, after);
+  assert.equal(note.sourcePaths.length, 2, 'the source links were written with the note');
+});
+
+// P4.5 paste: a branch paste/copy rebuilds derived data for the new cards and their target parent only (storage-data:
+// a note without a reason to change stays byte-identical). It shares writeNewBranches with the comparison save.
+test('paste scope: unrelated old-format notes in the map are byte-identical; the copy and the target parent get their derived data', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
+  const strip = async n => {
+    const file = h.app.vault.getAbstractFileByPath(n.path);
+    const old = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => old);
+    return old;
+  };
+  const orig = { b: await strip(node('b')), c: await strip(node('c')) };
+  const rootBefore = await read(node('root'));
+  const tops = await h.view.copyBranches([node('a')], node('root'), { keepTitle: true });
+  assert.equal(tops.length, 1);
+  for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} (unrelated) unchanged`);
+  const after = await h.saved();
+  const copy = after.nodes.find(n => n.id === tops[0].id);
+  const copyText = await h.app.vault.read(h.app.vault.getAbstractFileByPath(copy.path));
+  assert.match(copyText, /agent-map-references:/, 'the copy got its references');
+  const rootAfter = await read(node('root'));
+  assert.notEqual(rootAfter, rootBefore, 'the target parent was rewritten');
+  assert.ok(rootAfter.includes(`[[${copy.path.replace(/\.md$/, '')}]]`) || rootAfter.includes(copy.path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the target parent child list names the copy');
+});
+
+test('paste scope (failure): a paste that fails parks the copies and leaves every other old-format note byte-identical', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
+  const orig = {};
+  for (const key of ['b', 'c']) {
+    const file = h.app.vault.getAbstractFileByPath(node(key).path);
+    orig[key] = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => orig[key]);
+  }
+  const nodesBefore = h.view.map.nodes.length;
+  await assert.rejects(h.view.copyBranches([node('a')], { ...node('root'), id: 'ghost-target' }, { keepTitle: true }));
+  for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} unchanged after the failed paste`);
+  assert.equal((await h.saved()).nodes.length, nodesBefore, 'the map is unchanged');
 });

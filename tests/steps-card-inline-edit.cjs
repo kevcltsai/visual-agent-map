@@ -607,3 +607,76 @@ test('right-click on one card: the toolbar actions, then the ⋯ list in its ord
   const open = menuTitles(h, m => h.view.addCardMenuActions(m, node('leaf'))).find(i => i.title === 'Open note');
   open.run({ metaKey: true }); assert.equal(tab, 1, 'Cmd-click on Open note opens a new tab');
 });
+
+test('a press on another control while the summary field is open: leaving the field does not repaint until the click is over, so the pressed button survives to its click', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'Some summary'); place(h, 'leaf');
+  press(h, 'leaf', centre(SUMMARY));
+  const area = summaryField(h, 'leaf'); assert.ok(area, 'summary field open');
+  const before = h.renders();
+  h.view.onPointerPress(true); // pointerdown on a tool button; the browser then blurs the field
+  area.handlers.get('blur')();
+  assert.equal(h.renders(), before, 'no repaint between the press and its release');
+  h.view.onPointerPress(false); // pointerup; the click follows in the same task
+  assert.equal(h.renders(), before, 'still none before the click has been delivered');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(h.renders(), before + 1, 'one repaint once the click is over');
+  assert.equal(nothingOpen(h, 'leaf'), true);
+});
+
+test('real event order on the document (pointerdown, mousedown, field blur, pointerup, mouseup, click): the pressed tool button is still the same connected node at mouseup and its click runs', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'Some summary'); place(h, 'leaf');
+  press(h, 'leaf', centre(SUMMARY));
+  const area = summaryField(h, 'leaf'); assert.ok(area, 'summary field open');
+  // The document the view listens on: it only collects the handlers the view registers, the test then fires them in browser order.
+  const doc = { handlers: new Map(), addEventListener(name, fn) { this.handlers.set(name, fn); } };
+  h.view.registerDomEvent = (el, name, fn, opts) => el.addEventListener(name, fn, opts);
+  h.view.bindPressTracking(doc);
+  const card = h.card('leaf'), button = findAll(card, i => i.tag === 'button' && i.classes.has('vam-card-tool'))[0];
+  assert.ok(button, 'a tool button is drawn');
+  const connected = el => h.stage.children.includes(el) && !el.removed;
+  let clicked = 0; button.handlers.set('click', () => { clicked++; });
+  doc.handlers.get('pointerdown')({});
+  card.handlers.get('mousedown')({ target: button });
+  area.handlers.get('blur')(); // the browser blurs the summary field as the button takes the press
+  doc.handlers.get('pointerup')({});
+  const sameAtMouseup = h.card('leaf') === card && connected(card) && !card.removed;
+  assert.ok(sameAtMouseup, 'the pressed card was replaced between mousedown and mouseup, so the click is lost');
+  if (sameAtMouseup) button.handlers.get('click')({}); // the browser delivers the click only to a node that is still there
+  assert.equal(clicked, 1, 'the click ran');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(nothingOpen(h, 'leaf'), true, 'the deferred repaint then closed the field');
+});
+
+test('a card title left by blur while a button is held repaints only after the release', async () => {
+  const h = await harness(); place(h, 'leaf');
+  editTitle(h, 'leaf');
+  const field = titleField(h, 'leaf'); assert.ok(field);
+  const before = h.renders();
+  h.view.onPointerPress(true);
+  field.handlers.get('blur')(); // unchanged title: no write, only a repaint
+  assert.equal(h.renders(), before, 'no repaint while the button is held');
+  h.view.onPointerPress(false);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(h.renders(), before + 1, 'one repaint after the release');
+});
+
+test('leaving the summary field with no button down repaints at once (unchanged behaviour)', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'Some summary'); place(h, 'leaf');
+  press(h, 'leaf', centre(SUMMARY));
+  const area = summaryField(h, 'leaf'), before = h.renders();
+  area.handlers.get('blur')();
+  assert.equal(h.renders(), before + 1);
+});
+
+test('the focus a press gives a tool button does not re-place the tool row under the pointer (the click would miss it); keyboard focus still places it', async () => {
+  const h = await harness(); place(h, 'leaf');
+  const card = h.card('leaf'); const aligned = []; card.matches = () => false;
+  h.view.alignCardTools = c => aligned.push(c);
+  card.handlers.get('mousedown')({ target: card }); // capture mousedown on the card or a button in it
+  assert.equal(h.view.pressHoldsCanvas, true, 'the press is held');
+  card.handlers.get('focusin')({ target: { tag: 'button' } }); // the browser focuses the pressed button in the same task
+  assert.equal(aligned.length, 0, 'no re-placement between mousedown and mouseup');
+  h.view.pressHoldsCanvas = false; // setTimeout(0) after the press
+  card.handlers.get('focusin')({ target: card }); // keyboard focus
+  assert.equal(aligned.length, 1, 'keyboard focus still places the row');
+});

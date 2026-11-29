@@ -1441,7 +1441,10 @@ export default class VisualAgentMapPlugin extends Plugin {
         this.app.vault.adapter,
         normalizePath(`${this.manifest.dir}/pending-note-writes.json`),
         error =>
-          this.logs.appendLog("error", `pending-note-writes.json: ${error instanceof Error ? error.message : String(error)}`)
+          this.logs.appendLog(
+            "error",
+            `pending-note-writes.json: ${error instanceof Error ? error.message : String(error)}`
+          )
       );
       await this.repo.pendingWrites.load();
     }

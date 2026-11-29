@@ -611,6 +611,29 @@ test('explicit rebuild (normalize) still brings an old-format note to the curren
   assert.match(text, /# [^\n]*\n\n## Current Summary/, 'the normalized layout puts a blank line under the title');
 });
 
+// Data-migration: a plain rebuild keeps a current-format note's callout sections (storage-data.md:29, :34).
+test('paste under a callout-format parent: Preview and Prompt stay callouts, the body outside the managed block is byte-identical; a plain rebuild afterwards changes nothing', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const rootFile = h.app.vault.getAbstractFileByPath(node('root').path);
+  await h.repo.updateNote(node('root').path, { preview: 'My preview', prompt: 'My prompt' });
+  const stripRefs = text => text.replace(/\n*<!-- visual-agent-map:references:start -->[\s\S]*?<!-- visual-agent-map:references:end -->\n?/, '\n');
+  const body = text => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+  const before = await h.app.vault.read(rootFile);
+  assert.match(before, /^> \[!info\]- (預覽|Preview)$/m, 'the fixture note has a Preview callout');
+  assert.match(before, /^> \[!info\]- Prompt$/m, 'the fixture note has a Prompt callout');
+  await h.view.copyBranches([node('a')], node('root'), { keepTitle: true });
+  const after = await h.app.vault.read(rootFile);
+  assert.notEqual(after, before, 'the parent was rewritten (new child link)');
+  assert.match(after, /^> \[!info\]- (預覽|Preview)$/m, 'Preview is still a callout');
+  assert.match(after, /^> \[!info\]- Prompt$/m, 'Prompt is still a callout');
+  assert.doesNotMatch(after, /^## (預覽|Preview|Prompt)\s*$/m, 'no old-format section was written');
+  assert.equal(stripRefs(body(after)), stripRefs(body(before)), 'the body outside the managed block is byte-identical');
+  await h.repo.rebuildDerivedData();
+  assert.equal(await h.app.vault.read(rootFile), after, 'a plain rebuild changes nothing more');
+});
+
 test('paste scope (failure): a paste that fails parks the copies and leaves every other old-format note byte-identical', async () => {
   const h = await harness();
   await h.view.hydrate();

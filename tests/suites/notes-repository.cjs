@@ -318,7 +318,7 @@ integrationTest('a note cannot belong to two maps', async () => {
   await assert.rejects(() => repo.rebuildDerivedData(), /同時出現在兩張心智圖/);
 });
 integrationTest('removing a node in saveMap keeps the note in place: agent-map-id and references are kept, note bytes unchanged', async () => {
-  // storage-data.md:59 (do not guess ownership) and :61 (old orphans stay in place); decision 2026-11-29 assertion flip (consultant):
+  // storage-data.md:60 (do not guess ownership) and :61 (old orphans stay in place); decision 2026-11-29 assertion flip (consultant):
   // saveMap alone never strips the id or the references; only an explicit move to Unassigned/ or Archive/ rewrites them.
   const { repo, contents } = fixture(); const n = await topicNote(repo, 'kept'); const mapPath = await repo.createMap('One', [n]);
   await repo.rebuildDerivedData(); const owned = contents.get(n.path); const mapDoc = await repo.readMap(mapPath); mapDoc.nodes = []; await repo.saveMap(mapPath, mapDoc); await repo.rebuildDerivedData();
@@ -1945,6 +1945,9 @@ integrationTest('parent merge normalizes only the merged parent: an old-format p
   const h = await mergeHarness(); await parentOf(h);
   const stray = 'Agent Workspace/Unfiled/Stray.md', strayText = '---\nagent-map-node: true\nnode-id: stray\ntitle: Stray\n---\n# Stray\n\n## Visual References\n\nold\n';
   h.contents.set(stray, strayText); await h.app.vault.create(stray, strayText);
+  // A plain rebuild keeps the callout layout (storage-data.md:29, :34), so the old layout is written explicitly here.
+  const { decodeCalloutSections } = load('core/repository-note-body.ts'), current = h.contents.get(h.parent.path);
+  const fmEnd = current.indexOf('\n---\n', 4) + 5; h.contents.set(h.parent.path, current.slice(0, fmEnd) + decodeCalloutSections(current.slice(fmEnd)));
   const beta = h.sources[1].path, betaText = h.contents.get(beta), parentText = h.contents.get(h.parent.path);
   assert.match(parentText, /^## 預覽$/m, 'the parent starts in the old layout');
   await parentMerge(h, 'Parent');

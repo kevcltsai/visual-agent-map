@@ -2754,15 +2754,20 @@ export class Repository {
     const referenceEnd = referenceStart >= 0 ? raw.indexOf(REFERENCE_END, referenceStart) : -1;
     const trailing = referenceEnd >= 0 ? raw.slice(referenceEnd + REFERENCE_END.length) : "";
     const kept = trailing.trim() ? trailing : "";
-    const rawBody = decodeCalloutSections(kept ? raw.slice(0, referenceEnd + REFERENCE_END.length) : raw);
+    const source = kept ? raw.slice(0, referenceEnd + REFERENCE_END.length) : raw;
+    const decodedBody = decodeCalloutSections(source);
     // Without an explicit rebuild the Preview stays where the user has it (ensurePreview would move it to the end,
-    // re-space it, or add an empty one); only the legacy "User Notes" section is folded in.
-    let body = !normalize && !section(rawBody, "User Notes") ? rawBody : ensurePreview(rawBody, language, textLanguage);
+    // re-space it, or add an empty one); only the legacy "User Notes" section is folded in. Nothing re-encodes the
+    // callout sections then, so they are not decoded: a callout-format note keeps its callouts, an old-format note its headings.
+    const inPlace = !normalize && !section(decodedBody, "User Notes");
+    const rawBody = inPlace ? canonicalHeadings(source, noteHeadingSet(source) ?? CANONICAL_HEADINGS) : decodedBody;
+    const hasCallout = inPlace && decodedBody !== rawBody;
+    let body = inPlace ? rawBody : ensurePreview(rawBody, language, textLanguage);
     if (isPlaceholder(text(fm.summary))) fm.summary = placeholder(textLanguage);
     const topicId = text(fm["topic-id"]),
       topic = topics.get(topicId);
     if (owner) {
-      if (!body.includes(DETAIL_START)) body = replaceSection(body, "Detail", section(body, "Detail"));
+      if (!body.includes(DETAIL_START) && !hasCallout) body = replaceSection(body, "Detail", section(body, "Detail"));
       const parent = owner.node.parentId ? owner.map.nodes.find(item => item.id === owner.node.parentId) : undefined;
       const children = owner.map.nodes.filter(item => item.parentId === owner.node.id);
       const ref = REFERENCE_TEXT[language];

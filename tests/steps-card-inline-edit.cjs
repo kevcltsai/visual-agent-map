@@ -607,3 +607,39 @@ test('right-click on one card: the toolbar actions, then the ⋯ list in its ord
   const open = menuTitles(h, m => h.view.addCardMenuActions(m, node('leaf'))).find(i => i.title === 'Open note');
   open.run({ metaKey: true }); assert.equal(tab, 1, 'Cmd-click on Open note opens a new tab');
 });
+
+test('a press on another control while the summary field is open: leaving the field does not repaint until the click is over, so the pressed button survives to its click', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'Some summary'); place(h, 'leaf');
+  press(h, 'leaf', centre(SUMMARY));
+  const area = summaryField(h, 'leaf'); assert.ok(area, 'summary field open');
+  const before = h.renders();
+  h.view.onPointerPress(true); // pointerdown on a tool button; the browser then blurs the field
+  area.handlers.get('blur')();
+  assert.equal(h.renders(), before, 'no repaint between the press and its release');
+  h.view.onPointerPress(false); // pointerup; the click follows in the same task
+  assert.equal(h.renders(), before, 'still none before the click has been delivered');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(h.renders(), before + 1, 'one repaint once the click is over');
+  assert.equal(nothingOpen(h, 'leaf'), true);
+});
+
+test('leaving the summary field with no button down repaints at once (unchanged behaviour)', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'Some summary'); place(h, 'leaf');
+  press(h, 'leaf', centre(SUMMARY));
+  const area = summaryField(h, 'leaf'), before = h.renders();
+  area.handlers.get('blur')();
+  assert.equal(h.renders(), before + 1);
+});
+
+test('the focus a press gives a tool button does not re-place the tool row under the pointer (the click would miss it); keyboard focus still places it', async () => {
+  const h = await harness(); place(h, 'leaf');
+  const card = h.card('leaf'); const aligned = []; card.matches = () => false;
+  h.view.alignCardTools = c => aligned.push(c);
+  card.handlers.get('mousedown')({ target: card }); // capture mousedown on the card or a button in it
+  assert.equal(h.view.pressHoldsCanvas, true, 'the press is held');
+  card.handlers.get('focusin')({ target: { tag: 'button' } }); // the browser focuses the pressed button in the same task
+  assert.equal(aligned.length, 0, 'no re-placement between mousedown and mouseup');
+  h.view.pressHoldsCanvas = false; // setTimeout(0) after the press
+  card.handlers.get('focusin')({ target: card }); // keyboard focus
+  assert.equal(aligned.length, 1, 'keyboard focus still places the row');
+});

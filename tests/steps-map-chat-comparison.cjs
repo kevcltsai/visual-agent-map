@@ -182,7 +182,7 @@ async function harness() {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice([]) } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   let queue = Promise.resolve();
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(), releaseOutline() {}, syncOutline() {}, setOutlineActive() {}, detailsShown: () => false,
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: (scope, scoped = repo, normalize = false) => scoped.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope, { normalize }), expansionBatches: new Map(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(), releaseOutline() {}, syncOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     activeTasks: new Map(), quickExpandPending: new Set(), abortChartJobs() {}, addChartsAfterWrite() {}, views: () => [], modelLabel: id => id,
     currentModelChoice() { return { model: this.settings.cliModel, reasoning: normalizeReasoningLevel(this.settings.cliReasoning) }; },
     aiCalls: { capabilitiesFor: () => ({}) },
@@ -509,4 +509,196 @@ test('F08a-x css: the table is not forced to its container width, cells keep wor
   assert.match(cells, /overflow-wrap:\s*normal/);
   assert.match(cells, /word-break:\s*keep-all/);
   assert.match(cells, /min-width:\s*\d+(px|em|ch)/);
+});
+
+// P4.5 originals: a note written before normalization stays byte-identical when the comparison is saved (the save's
+// derived-data rebuild covers only the new card, never the other notes of the map).
+async function oldFormatOriginals(h) {
+  const out = {};
+  for (const key of ['root', 'a', 'b', 'c']) {
+    const file = h.app.vault.getAbstractFileByPath(h.view.map.nodes.find(n => n.id === h.ids[key]).path);
+    const old = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => old);
+    out[key] = old;
+  }
+  return out;
+}
+
+test('F08b save (P4.5 originals): old-format source notes are byte-identical after the save; the new card and the map are written', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const orig = await oldFormatOriginals(h);
+  const mapBefore = await h.saved();
+  const result = await h.view.saveComparison(cmpFor(h), anchorOf(h));
+  assert.equal(result.ok, true);
+  for (const key of Object.keys(orig)) assert.equal(await noteOf(h, key), orig[key], `${key} note unchanged`);
+  const after = await h.saved();
+  assert.equal(after.nodes.length, mapBefore.nodes.length + 1, 'the map holds the new card');
+  const made = after.nodes.find(n => n.id === result.nodeId);
+  const text = await h.app.vault.read(h.app.vault.getAbstractFileByPath(made.path));
+  assert.match(text, /^agent-map-node:/m, 'the new card is a VAM note');
+  assert.match(text, /\| Ribeye \|/);
+  const note = await h.repo.readNote(made.path, after);
+  assert.equal(note.sourcePaths.length, 2, 'the source links were written with the note');
+});
+
+// P4.5 paste: a branch paste/copy rebuilds derived data for the new cards and their target parent only (storage-data:
+// a note without a reason to change stays byte-identical). It shares writeNewBranches with the comparison save.
+test('paste scope: unrelated old-format notes in the map are byte-identical; the copy and the target parent get their derived data', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
+  const strip = async n => {
+    const file = h.app.vault.getAbstractFileByPath(n.path);
+    const old = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => old);
+    return old;
+  };
+  const orig = { b: await strip(node('b')), c: await strip(node('c')) };
+  const rootBefore = await read(node('root'));
+  const tops = await h.view.copyBranches([node('a')], node('root'), { keepTitle: true });
+  assert.equal(tops.length, 1);
+  for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} (unrelated) unchanged`);
+  const after = await h.saved();
+  const copy = after.nodes.find(n => n.id === tops[0].id);
+  const copyText = await h.app.vault.read(h.app.vault.getAbstractFileByPath(copy.path));
+  assert.match(copyText, /agent-map-references:/, 'the copy got its references');
+  const rootAfter = await read(node('root'));
+  assert.notEqual(rootAfter, rootBefore, 'the target parent was rewritten');
+  assert.ok(rootAfter.includes(`[[${copy.path.replace(/\.md$/, '')}]]`) || rootAfter.includes(copy.path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the target parent child list names the copy');
+});
+
+test('paste scope (failure): a paste that fails parks the copies and leaves every other old-format note byte-identical', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
+  const orig = {};
+  for (const key of ['b', 'c']) {
+    const file = h.app.vault.getAbstractFileByPath(node(key).path);
+    orig[key] = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => orig[key]);
+  }
+  const nodesBefore = h.view.map.nodes.length;
+  await assert.rejects(h.view.copyBranches([node('a')], { ...node('root'), id: 'ghost-target' }, { keepTitle: true }));
+  for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} unchanged after the failed paste`);
+  assert.equal((await h.saved()).nodes.length, nodesBefore, 'the map is unchanged');
+});
+
+// P4.5 central scope: any map change (an AI task adding a card, a manual add) rebuilds derived data for the cards it
+// touched and their neighbours only; unrelated old-format notes stay byte-identical (storage-data: no reason, no rewrite).
+test('map change scope: adding a card leaves unrelated old-format notes byte-identical; the new card and its parent get derived data', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
+  const orig = {};
+  for (const key of ['b', 'c']) {
+    const file = h.app.vault.getAbstractFileByPath(node(key).path);
+    orig[key] = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => orig[key]);
+  }
+  const rootBefore = await read(node('root'));
+  const known = new Set(h.view.map.nodes.map(n => n.id));
+  await h.view.addNode(node('root'), 'Scoped child', true, false);
+  const fresh = (await h.saved()).nodes.find(n => !known.has(n.id));
+  assert.ok(fresh, 'the card was added');
+  for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} (unrelated) unchanged`);
+  assert.match(await read(fresh), /agent-map-references:/, 'the new card got its references');
+  const rootAfter = await read(node('root'));
+  assert.notEqual(rootAfter, rootBefore, 'the parent was rewritten');
+  assert.ok(rootAfter.includes(fresh.path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the parent child list names the new card');
+});
+
+// P4.5 central rule: an ordinary write (not an explicit rebuild) rewrites a note only when its derived values differ;
+// it never reformats an old-format note it has no reason to change. Helpers shared by the tests below.
+const OLD_FORMAT = /^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm;
+async function scopeHarness(keys = ['b', 'c']) {
+  const h = await harness();
+  await h.view.hydrate();
+  h.view.plugin.views ??= () => [h.view];
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
+  const orig = {};
+  for (const key of keys) {
+    const file = h.app.vault.getAbstractFileByPath(node(key).path);
+    orig[key] = (await h.app.vault.read(file)).replace(OLD_FORMAT, '');
+    await h.app.vault.process(file, () => orig[key]);
+  }
+  const unchanged = async (why) => { for (const key of keys) assert.equal(await read(node(key)), orig[key], `${key} (unrelated old-format) byte-identical ${why}`); };
+  return { h, node, read, orig, unchanged };
+}
+
+test('chat batch scope (P4.5): an AI reply adding cards leaves unrelated old-format notes byte-identical; the new cards and the parent get derived data', async () => {
+  const { h, node, read, unchanged } = await scopeHarness();
+  const rootBefore = await read(node('root'));
+  const known = new Set(h.view.map.nodes.map(n => n.id));
+  await h.view.applyMapChatActions({ actions: ['one', 'two', 'three', 'four', 'five'].map(title => ({ kind: 'add_child', parentId: h.ids.a, title: `Chat ${title}` })), rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
+  const fresh = (await h.saved()).nodes.filter(n => !known.has(n.id));
+  assert.equal(fresh.length, 5, 'a reply of five cards is a batch (the rebuild runs once at its end)');
+  await unchanged('after the chat batch');
+  for (const n of fresh) assert.match(await read(n), /agent-map-references:/, 'a new card got its references');
+  const aText = await read(node('a'));
+  for (const n of fresh) assert.ok(aText.includes(n.path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the parent child list names the card');
+  assert.equal(await read(node('root')), rootBefore, 'the grandparent is not a derived-data change either');
+});
+
+test('transaction scope (P4.5): a move, its undo and redo leave unrelated notes with stale references untouched; the moved topic and its parents are rebuilt', async () => {
+  const { h, node, read } = await scopeHarness([]);
+  // b's references are stale, but b is not part of the move: only the notes whose derived data the move changed may be rewritten.
+  const bFile = h.app.vault.getAbstractFileByPath(node('b').path);
+  const stale = (await h.app.vault.read(bFile)).replace(/^agent-map-references:\n/m, 'agent-map-references:\n  - Stale: [[nowhere]]\n');
+  assert.notEqual(stale, await read(node('b')), 'b was made stale');
+  await h.app.vault.process(bFile, () => stale);
+  const aBefore = await read(node('a'));
+  await h.view.moveTopic(node('a'), node('c'));
+  assert.equal(node('a').parentId, h.ids.c);
+  assert.equal(await read(node('b')), stale, 'b untouched by the move');
+  assert.notEqual(await read(node('a')), aBefore, 'the moved topic got its new parent reference');
+  const cText = await read(node('c'));
+  assert.ok(cText.includes(node('a').path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the new parent lists the moved topic');
+  await h.view.travel(false);
+  assert.equal(node('a').parentId, h.ids.root, 'undo moved it back');
+  assert.equal(await read(node('b')), stale, 'b untouched by the undo');
+  await h.view.travel(true);
+  assert.equal(node('a').parentId, h.ids.c);
+  assert.equal(await read(node('b')), stale, 'b untouched by the redo');
+});
+
+test('move scope (P4.5): a move, undo and redo leave unrelated old-format notes byte-identical', async () => {
+  const { h, node, unchanged } = await scopeHarness(['b']);
+  await h.view.moveTopic(node('a'), node('c'));
+  await unchanged('after the move');
+  await h.view.travel(false);
+  await unchanged('after the undo');
+  await h.view.travel(true);
+  await unchanged('after the redo');
+});
+
+test('text to card scope (P4.5): turning a text block into a card leaves unrelated old-format notes byte-identical', async () => {
+  const { h, node, read, unchanged } = await scopeHarness();
+  const doc = await h.repo.readMap(MAP);
+  doc.canvasItems = [{ kind: 'text', id: 't1', parentId: h.ids.root, text: 'Promoted idea\nsecond line', x: 700, y: 300 }];
+  await h.repo.saveMap(MAP, doc);
+  h.view.map = await h.repo.readMap(MAP);
+  await h.view.hydrate();
+  const known = new Set(h.view.map.nodes.map(n => n.id));
+  await h.view.promoteTextNode('t1');
+  const fresh = h.view.map.nodes.find(n => !known.has(n.id));
+  assert.ok(fresh, 'the card was made');
+  await unchanged('after the promotion');
+  assert.match(await read(fresh), /agent-map-references:/, 'the new card got its references');
+});
+
+test('explicit rebuild (P4.5): only { normalize: true } brings every old-format note to the current format', async () => {
+  const { h, node, read, orig, unchanged } = await scopeHarness();
+  await h.repo.rebuildDerivedData();
+  await unchanged('after an ordinary rebuild with nothing to change');
+  await h.repo.rebuildDerivedData(undefined, { normalize: true });
+  for (const key of Object.keys(orig)) {
+    const text = await read(node(key));
+    assert.match(text, /agent-map-references:/, `${key} got its references`);
+    assert.match(text, /cssclasses:/, `${key} got its css class`);
+  }
 });

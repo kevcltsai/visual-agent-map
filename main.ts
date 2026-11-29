@@ -1462,7 +1462,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         : firstAdopt
             .then(() => this.repo.migrate())
             .then(async () => {
-              await this.repo.rebuildDerivedData();
+              await this.repo.rebuildDerivedData(undefined, { normalize: true });
               this.settings.migrated = true;
             })
     ).then(async () => {
@@ -1867,7 +1867,7 @@ export default class VisualAgentMapPlugin extends Plugin {
             file.path.startsWith(`${this.settings.mapsFolder}/`) ||
             (isManagedMapPath(this.settings, file.path) && file.name === "Map.md")
           )
-            this.runMutation(() => this.repo.rebuildDerivedData());
+            this.runMutation(() => this.repo.rebuildDerivedData(undefined, { normalize: true }));
         }
       })
     );
@@ -1950,7 +1950,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       // VAM's own moves (an undo or redo parking pasted copies, for one) rebuild only the maps they touch: notes of a map
       // nobody operated on stay as written (B27x). A move made outside VAM still rebuilds everything.
       const outsideMove = renames.some(rename => rename.external);
-      if (changed || vamFile) await this.rebuildDerivedData(outsideMove ? undefined : scope);
+      if (changed || vamFile) await this.rebuildDerivedData(outsideMove ? undefined : scope, undefined, outsideMove);
       // Only one error can be thrown; the other is logged so it is not lost.
       if (sourceError && error) this.logs.appendLog("error", t("log.operation_failed_0", error.message));
       if (sourceError) throw sourceError;
@@ -2168,7 +2168,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // First re-find notes whose path changed behind the maps' back (e.g. a move interrupted by an unload); rebuilding
     // before that would read them as unowned and strip their map ids.
     await this.repo.reconcileMissingNodePaths();
-    await this.repo.rebuildDerivedData();
+    await this.repo.rebuildDerivedData(undefined, { normalize: true });
     for (const view of this.views()) await view.refreshFromPlugin();
     noticeInWindowOf(t("ui.vam_data_has_been_refreshed"), anchor);
   }
@@ -2198,7 +2198,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           this.mutate(async () => {
             this.connectWorkspace(root);
             await this.saveSettings();
-            await this.repo.rebuildDerivedData();
+            await this.repo.rebuildDerivedData(undefined, { normalize: true });
             for (const view of this.views()) await view.refreshFromPlugin();
             noticeInWindowOf(t("ui.reconnected_workspace_0", root), anchor);
           })
@@ -2836,10 +2836,12 @@ export default class VisualAgentMapPlugin extends Plugin {
   async rebuildDerivedData(
     scope?: string[] | { roots: string[]; paths?: string[] },
     /** The scoped repository of a running transaction: its derived-data writes must go through it. */
-    repo: Repository = this.repo
+    repo: Repository = this.repo,
+    /** An explicit rebuild brings old-format notes to the current format; an ordinary write does not. */
+    normalize = false
   ): Promise<void> {
     try {
-      await repo.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope);
+      await repo.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope, { normalize });
     } catch (error) {
       console.error("Visual Agent Map reference rebuild", error);
       new Notice(
@@ -2858,7 +2860,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         // Only a deleted map node can leave a dangling path; other deletions need no vault scan.
         if (!(await this.repo.anyMapNodePath(deleted))) return;
         const repaired = await this.repo.reconcileMissingNodePaths();
-        if (repaired) await this.rebuildDerivedData();
+        if (repaired) await this.rebuildDerivedData(undefined, undefined, true);
       }).catch(error => console.error("Visual Agent Map external rename reconciliation", error));
     }, 500);
   }

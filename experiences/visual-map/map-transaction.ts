@@ -47,7 +47,7 @@ export interface TransactionDeps {
     | "acceptsNoteHistory"
   >;
   /** `scope` is the repository the step writes through (a scoped view inside a transaction); omit it for the plain one. */
-  rebuildDerivedData: (scope?: Repository) => Promise<void>;
+  rebuildDerivedData: (scope?: Repository, paths?: string[]) => Promise<void>;
   /**
    * Rewrites the derived references of just these notes (the ends of relations this step changed), when no full
    * rebuild runs. A note whose derived text is already current is not written.
@@ -255,6 +255,43 @@ export function relationNotePaths(before: MapDocument, after: MapDocument): stri
       const node = map.nodes.find(item => item.id === id);
       if (node) paths.add(node.path);
     }
+  }
+  return [...paths];
+}
+/**
+ * The notes whose derived data (references and Reference Links) can differ between `before` and `after`: every card
+ * added, removed or whose map title, path, parent, children or relation lines changed. A step rebuilds these and no
+ * other note, so an old-format note the step did not affect stays byte-identical (storage-data: a note without a
+ * reason to change is not rewritten).
+ */
+export function derivedNotePaths(before: MapDocument, after: MapDocument): string[] {
+  const signatures = (map: MapDocument): Map<string, { path: string; sig: string }> => {
+    const ends = relationEnds(map),
+      pathOf = new Map(map.nodes.map(node => [node.id, node.path]));
+    return new Map(
+      map.nodes.map(node => [
+        node.id,
+        {
+          path: node.path,
+          sig: JSON.stringify([
+            map.id,
+            map.title,
+            node.path,
+            node.parentId ? (pathOf.get(node.parentId) ?? node.parentId) : null,
+            map.nodes.filter(item => item.parentId === node.id).map(item => item.path),
+            // The other end's path too: a renamed partner changes this note's relation line.
+            (ends.get(node.id) ?? []).map(end => [end, pathOf.get(end.slice(end.search(/[<>]/) + 1))])
+          ])
+        }
+      ])
+    );
+  };
+  const was = signatures(before),
+    now = signatures(after),
+    paths = new Set<string>();
+  for (const id of new Set([...was.keys(), ...now.keys()])) {
+    if (was.get(id)?.sig === now.get(id)?.sig) continue;
+    for (const item of [was.get(id), now.get(id)]) if (item) paths.add(item.path);
   }
   return [...paths];
 }
@@ -529,7 +566,8 @@ export function begin(deps: TransactionDeps): Transaction {
     rebuild: boolean,
     notes: { before: NoteStep[]; after: NoteStep[] } = { before: [], after: [] },
     refresh: string[] = [],
-    base: Repository = repo as Repository
+    base: Repository = repo as Repository,
+    paths?: string[]
   ): Promise<Map<string, string>> {
     const journal: Journal = {
       files: [],
@@ -566,12 +604,12 @@ export function begin(deps: TransactionDeps): Transaction {
             recordWrite: (before, after) => journal.maps.push({ mapPath: item.mapPath, restore: before, after })
           });
         }
-        await derive(rebuild, refresh, s);
+        await derive(rebuild, refresh, s, paths);
         const snapshots = await journal.notes.snapshots();
         for (const item of journal.maps) await deps.onApplied(item.mapPath, clone(item.after));
         return snapshots;
       } catch (error) {
-        return revert(journal, rebuild, error, refresh, s);
+        return revert(journal, rebuild, error, refresh, s, paths);
       }
     });
   }
@@ -591,8 +629,8 @@ export function begin(deps: TransactionDeps): Transaction {
   }
 
   /** The full rebuild when the step needs one, else a refresh of just the notes whose relation lines changed. */
-  async function derive(rebuild: boolean, refresh: string[], s: Repository): Promise<void> {
-    if (rebuild) await deps.rebuildDerivedData(s);
+  async function derive(rebuild: boolean, refresh: string[], s: Repository, paths?: string[]): Promise<void> {
+    if (rebuild) await deps.rebuildDerivedData(s, paths);
     else if (refresh.length && deps.refreshNotes) await deps.refreshNotes(refresh, s);
   }
 
@@ -601,7 +639,8 @@ export function begin(deps: TransactionDeps): Transaction {
     rebuild: boolean,
     error: unknown,
     refresh: string[],
-    s: Repository
+    s: Repository,
+    paths?: string[]
   ): Promise<never> {
     const problems: unknown[] = [];
     journal.notes.startRollback();
@@ -641,7 +680,7 @@ export function begin(deps: TransactionDeps): Transaction {
     await journal.notes.restore(problems);
     if (rebuild && (journal.files.length > 0 || journal.maps.length > 0)) {
       try {
-        await deps.rebuildDerivedData(s);
+        await deps.rebuildDerivedData(s, paths);
       } catch (problem) {
         problems.push(problem);
       }
@@ -802,7 +841,14 @@ export function begin(deps: TransactionDeps): Transaction {
             notes.after.push({ path: note.path, restore, apply: s => settle(noteAt(ops, note.path, "undo"), s) });
         }
       }
-      const after = await run(files, maps, rebuild, notes, refresh, base);
+      // Both ways touch the same notes: those of the maps' differences and of every file step.
+      const paths = [
+        ...new Set([
+          ...records.flatMap(record => derivedNotePaths(record.before, record.after)),
+          ...files.flatMap(step => [step.from, step.to])
+        ])
+      ];
+      const after = await run(files, maps, rebuild, notes, refresh, base, paths);
       for (const note of noteRecords) {
         const text = after.get(noteAt(ops, note.path, direction))!;
         if (undoing) note.beforeExpected = text;
@@ -950,6 +996,17 @@ export function begin(deps: TransactionDeps): Transaction {
       const refresh: string[] = [];
       // Marks the files this step creates until commit settles, so a parallel step does not reuse one it may trash.
       const owner = {};
+      // The notes this step can change the derived data of: its map differences, its cards and every note it moved.
+      const stepPaths = (): string[] => [
+        ...new Set(
+          [
+            ...records.flatMap(record => derivedNotePaths(record.before, record.after)),
+            ...ops.flatMap(op => [op.original, op.target]),
+            ...(journal.cards ?? []).map(card => card.path),
+            ...journal.files.flatMap(step => [step.from, step.to])
+          ].filter(path => path)
+        )
+      ];
       return journal.notes.run(async s => {
         try {
           authorize();
@@ -1072,12 +1129,14 @@ export function begin(deps: TransactionDeps): Transaction {
               }
             });
           }
-          await derive(rebuildRequested && rebuildNeeded, refresh, s);
+          await derive(rebuildRequested && rebuildNeeded, refresh, s, stepPaths());
           const after = await journal.notes.snapshots();
           for (const note of noteRecords) note.afterExpected = after.get(note.path)!;
           for (const record of records) await deps.onApplied(record.mapPath, clone(record.after));
         } catch (error) {
-          return revert(journal, rebuildRequested && rebuildNeeded, error, refresh, s).finally(() => release(owner));
+          return revert(journal, rebuildRequested && rebuildNeeded, error, refresh, s, stepPaths()).finally(() =>
+            release(owner)
+          );
         }
         release(owner);
         return entryFor(ops, records, rebuildNeeded, options.label, noteRecords, placed);

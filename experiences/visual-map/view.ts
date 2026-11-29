@@ -126,6 +126,7 @@ import { MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts"
 import { MergeDraftModal } from "./merge-draft-modal";
 import {
   begin as beginTransaction,
+  derivedNotePaths,
   isTransactionError,
   withVerifiedNoteHistory,
   type AttachmentPath,
@@ -7399,6 +7400,7 @@ export class VisualAgentMapView extends ItemView {
     // The file is stored (or an identical one reused) inside this step; a failed step trashes only a file it created.
     if (attachment) tx.createAttachment("image", { ...attachment, sourcePath: this.path });
     let before!: MapDocument, after!: MapDocument;
+    let parked: string[] = [];
     const viewport = clone(this.map.viewport);
     const opened = this.map;
     const mapPath = this.path;
@@ -7416,6 +7418,7 @@ export class VisualAgentMapView extends ItemView {
         })
         .commit({ deferRebuild: true, authorize });
       if (authorize && (this.closed || this.path !== mapPath || this.map?.id !== opened.id)) return { before, after };
+      parked = entry.parkedPaths?.() ?? [];
       this.history.push(entry);
       // Commit is asynchronous: the user may have panned meanwhile, so only a viewport the change itself set is applied.
       // A conflict window replaces this.map with another object (possibly the older file version): the viewport on screen wins then.
@@ -7437,7 +7440,11 @@ export class VisualAgentMapView extends ItemView {
     if (planned(before) !== planned(after)) this.livingGraph = undefined;
     try {
       if (rebuildDerivedData && (ownership(before) !== ownership(after) || created.length > 0 || cards.length > 0))
-        await this.plugin.rebuildDerivedData();
+        // Only the notes this change can alter the derived data of (its cards, their parents and children, moved cards).
+        await this.plugin.rebuildDerivedData({
+          roots: [],
+          paths: [...derivedNotePaths(before, after), ...created, ...parked, ...cards.map(card => card.node.path)]
+        });
     } catch (error) {
       this.render();
       throw error;
@@ -8148,7 +8155,7 @@ export class VisualAgentMapView extends ItemView {
         if (this.app.vault.getAbstractFileByPath(created.path)) {
           const parked = await repo.moveUnique(created.path, parkFolder);
           await repo.setLifecycle(parked, before.id, "", "unassigned");
-          await this.plugin.rebuildDerivedData();
+          await this.plugin.rebuildDerivedData(undefined, undefined, true);
         }
       } catch (parkError) {
         const earlier: unknown[] = isTransactionError(error, "rollback-failed")
@@ -12726,8 +12733,14 @@ export class VisualAgentMapView extends ItemView {
       await create(copies, pairs, newRelations);
       // Only the new copies are written, before the transaction; a failure parks them like any other.
       if (pairs.length) await repo.rewriteCopiedNoteLinks(pairs);
-      // The rebuild after the paste covers this map only: notes elsewhere (the copied source, for one) stay as written (B27).
-      const tx = cross ? cross.begin() : this.beginMapTransaction({ roots: [repo.topicRoot(this.path)] });
+      // The rebuild after the paste covers the new copies and the target parent (its child list) only: no other note of
+      // the map or the vault is rewritten (B27; storage-data: a note without a reason to change stays byte-identical).
+      const tx = cross
+        ? cross.begin()
+        : this.beginMapTransaction({
+            roots: [],
+            paths: [...copies.map(copy => copy.path), ...(target ? [target.path] : [])]
+          });
       for (const copy of copies) tx.create(copy.path, parkFolder, before.id);
       cross?.join(tx);
       entry = await tx
@@ -12762,14 +12775,15 @@ export class VisualAgentMapView extends ItemView {
       // The copies are created outside the transaction: park them (never delete them) and rebuild.
       let parkFailure: { error: unknown } | undefined;
       try {
-        let parkedAny = false;
+        const parkedPaths: string[] = [];
         for (const copy of copies) {
           if (!this.app.vault.getAbstractFileByPath(copy.path)) continue;
           const parked = await repo.moveUnique(copy.path, parkFolder);
-          parkedAny = true;
+          parkedPaths.push(parked);
           await repo.setLifecycle(parked, before.id, "", "unassigned");
         }
-        if (parkedAny) await this.plugin.rebuildDerivedData();
+        // Only the parked copies are rebuilt: a failed write must not rewrite any other note.
+        if (parkedPaths.length) await this.plugin.rebuildDerivedData({ roots: [], paths: parkedPaths });
       } catch (parkError) {
         parkFailure = { error: parkError };
       }
@@ -13388,7 +13402,8 @@ export class VisualAgentMapView extends ItemView {
     const plugin = this.plugin;
     return beginTransaction({
       repo: plugin.repo,
-      rebuildDerivedData: scoped => plugin.rebuildDerivedData(undefined, scoped),
+      rebuildDerivedData: (scoped, paths) =>
+        plugin.rebuildDerivedData(paths ? { roots: [], paths } : undefined, scoped),
       refreshNotes: (paths, scoped) => plugin.rebuildDerivedData(paths, scoped),
       validateStructure: (before, after) => validateLivingStructure(plugin.repo.app, plugin.repo, before, after),
       onApplied: () => {},
@@ -13462,10 +13477,11 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   /** Builds the transaction file-moving methods share: Map.md of the open map is checked for outside edits first and adopted after each apply. */
-  private beginMapTransaction(scope?: { roots: string[] }): Transaction {
+  private beginMapTransaction(scope?: { roots: string[]; paths?: string[] }): Transaction {
     return beginTransaction({
       repo: this.plugin.repo,
-      rebuildDerivedData: scoped => this.plugin.rebuildDerivedData(scope, scoped),
+      rebuildDerivedData: (scoped, paths) =>
+        this.plugin.rebuildDerivedData(scope ?? (paths ? { roots: [], paths } : undefined), scoped),
       refreshNotes: (paths, scoped) => this.plugin.rebuildDerivedData(paths, scoped),
       guardPath: path => this.assertChatWritable(path),
       validateStructure: (before, after) => validateLivingStructure(this.app, this.plugin.repo, before, after),

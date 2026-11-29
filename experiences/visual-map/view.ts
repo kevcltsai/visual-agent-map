@@ -28863,9 +28863,12 @@ export class VisualAgentMapView extends ItemView {
           const edit = this.cardDropEdit(node.id, { ...position }, position.x + card.offsetWidth / 2);
           this.enqueueDrop(this.holdCanvas(() => this.mapChange(edit)));
         } else if (e.metaKey || e.ctrlKey) {
+          // The press is over: a completed selection may pan, even when the press hold's own timer has not run yet.
+          this.pressHoldsCanvas = false;
           // "Click A, then Cmd+click B" selects both; two or more picked cards is topic selection (the module decides).
           this.applySelectionChange(this.selection.cmdClick(node.id, { canMultiSelect: this.canSelectTopics() }));
         } else {
+          this.pressHoldsCanvas = false;
           this.applySelectionChange(this.selection.click(node.id));
           if (this.notesLoading()) return;
           if (this.plugin.detailsShown()) this.openDetails(node, "follow");

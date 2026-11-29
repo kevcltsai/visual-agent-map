@@ -398,6 +398,19 @@ test('press jump (tool button / handle): a real mousedown inside a jammed card, 
   } finally { make.onFocus = null; }
 });
 
+test('click pan: a real press and release without movement (mousedown, focusin, pointerup in the same task) selects the card and pans once so the tool row fits', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
+  try {
+    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
+    card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    card.handlers.get('mousedown')({ target: card, button: 0 });
+    card.handlers.get('focusin')({ target: card });
+    assert.equal(at(), start, 'pressing does not move the viewport');
+    card.handlers.get('pointerup')({ type: 'pointerup', target: { closest: () => null }, clientX: 100, clientY: 100, metaKey: false, ctrlKey: false });
+    assert.notEqual(at(), start, 'the completed click pans the tool row into view, even before the press hold timer has run');
+  } finally { make.onFocus = null; }
+});
+
 test('drop jump: the repaint and focus restore a drop causes (the write it queues, and the render held back during the drag) leave the viewport where it was; keyboard focus afterwards still pans', async () => {
   const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
   try {

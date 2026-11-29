@@ -12689,7 +12689,9 @@ export class VisualAgentMapView extends ItemView {
       pairs: Array<{ from: string; to: string }>,
       relations: TopicRelation[]
     ) => Promise<void>,
-    cross?: CrossCut
+    cross?: CrossCut,
+    /** True: the derived-data rebuild after the write covers only the new copies, no other note of the map (storage-data: a note without a reason to change stays byte-identical). */
+    newOnly = false
   ): Promise<MapNode[]> {
     const viewport = clone(before.viewport);
     const copies: MapNode[] = [],
@@ -12704,7 +12706,11 @@ export class VisualAgentMapView extends ItemView {
       // Only the new copies are written, before the transaction; a failure parks them like any other.
       if (pairs.length) await repo.rewriteCopiedNoteLinks(pairs);
       // The rebuild after the paste covers this map only: notes elsewhere (the copied source, for one) stay as written (B27).
-      const tx = cross ? cross.begin() : this.beginMapTransaction({ roots: [repo.topicRoot(this.path)] });
+      const tx = cross
+        ? cross.begin()
+        : this.beginMapTransaction(
+            newOnly ? { roots: [], paths: copies.map(copy => copy.path) } : { roots: [repo.topicRoot(this.path)] }
+          );
       for (const copy of copies) tx.create(copy.path, parkFolder, before.id);
       cross?.join(tx);
       entry = await tx
@@ -13439,7 +13445,7 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   /** Builds the transaction file-moving methods share: Map.md of the open map is checked for outside edits first and adopted after each apply. */
-  private beginMapTransaction(scope?: { roots: string[] }): Transaction {
+  private beginMapTransaction(scope?: { roots: string[]; paths?: string[] }): Transaction {
     return beginTransaction({
       repo: this.plugin.repo,
       rebuildDerivedData: scoped => this.plugin.rebuildDerivedData(scope, scoped),
@@ -25609,7 +25615,7 @@ export class VisualAgentMapView extends ItemView {
       });
       node.parentId = null;
       copies.push(node);
-    });
+    }, undefined, true);
     const pushed = this.history.undoEntry;
     if (pushed && pushed !== previous) pushed.label = t("ui.map_chat_comparison_undo");
     return made[0];

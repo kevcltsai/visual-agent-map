@@ -79,7 +79,7 @@ export class AiCardPopover {
   ) {
     this.sources = [...host.initial.sources];
     // Closing the whole window (or quitting) runs neither the 600 ms debounce nor destroy(): keep the draft before the page goes.
-    if (host.persist) {
+    if (host.persist && typeof window.addEventListener === "function") {
       const keep = (): void => {
         if (!this.destroyed && !this.discarded) this.flushDraft();
       };

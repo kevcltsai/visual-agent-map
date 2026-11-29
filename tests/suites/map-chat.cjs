@@ -4320,6 +4320,25 @@ integrationTest('E2-tx: another tab removes the parent the staged cards hang on;
   assert.equal(saved.nodes.length, 3, `no new card: ${saved.nodes.length}`);
   eq([...h.files.keys()].filter(p => !before.has(p) && !trashed.has(p) && p.startsWith('Agent Workspace/Topics/map-a/') && !p.includes('/Chats/')), [], 'no new note file is left');
 });
+// P2.2-b: the user removes the batch's target parent on THIS tab (Delete + "only this topic", through the write queue) while the reply is in flight.
+for (const when of ['before the first card is staged', 'after the 4th card is staged', 'after the 8th card is staged']) integrationTest(`E2-tx P2.2-b: the user removes the target parent on this tab ${when}; the batch writes no card under it and leaves no note`, async () => {
+  const h = await harness({ realRender: true, viaSync: true }); await h.view.hydrate();
+  const trashed = new Set(); const trash = h.app.fileManager.trashFile; h.app.fileManager.trashFile = async item => { trashed.add(item.path); return trash(item); };
+  const before = new Set(h.files.keys());
+  const remove = () => h.view.removeToUnassigned(h.view.map.nodes.find(n => n.id === h.ids.b), false);
+  let removal; let created = 0;
+  if (when.startsWith('after')) { const nth = when.includes('8th') ? 8 : 4;
+    const noteFromContent = h.repo.noteFromContent.bind(h.repo);
+    h.repo.noteFromContent = async (...args) => { const made = await noteFromContent(...args); if (++created === nth) removal = remove(); return made; };
+  } else removal = remove();
+  const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.b)));
+  await withTimeout(removal);
+  const saved = await h.repo.readMap(MAP);
+  assert.ok(!saved.nodes.some(n => n.id === h.ids.b), 'the removed parent stays off the map');
+  const fresh = saved.nodes.filter(n => !n.path.includes('Unassigned') && ![...before].includes(n.path));
+  assert.equal(fresh.length, 0, `no card written under the removed parent: ${JSON.stringify(lines.map(l => l.status))} ${fresh.length}`);
+  eq([...h.files.keys()].filter(p => !before.has(p) && !trashed.has(p) && p.startsWith('Agent Workspace/Topics/map-a/') && !p.includes('/Chats/') && !p.includes('/Unassigned/')), [], 'no new note file is left');
+});
 integrationTest('E2-tx B1: undo on the held tab after the batch flush adopts the stored map and says so: a Notice, history buttons refreshed, the 8 new cards kept', async () => {
   const { h, B, seen, lines } = await twoTabs('travel');
   eq(lines.filter(l => l.status === 'done').length, 8, JSON.stringify(lines));

@@ -4158,7 +4158,6 @@ export class VisualAgentMapView extends ItemView {
   }
   async onClose(): Promise<void> {
     this.clearTidy(false);
-    this.clickPan?.stop();
     this.closed = true;
     this.bookStartModal?.close();
     this.bookStartModal = null;
@@ -4174,6 +4173,7 @@ export class VisualAgentMapView extends ItemView {
     else this.topicChatRecords?.close();
     this.closeMapSearch(false);
     this.exitPresentation(false);
+    this.clickPan?.stop();
     this.branchFocus = null;
     // A run-all batch stops with its view: nothing it has in flight is written afterwards.
     this.promptBatch?.leave?.();

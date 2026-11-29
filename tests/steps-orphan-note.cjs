@@ -108,3 +108,38 @@ test('O5 (documents current behaviour): startup adoption puts a kept-id orphan b
   assert.equal(adopted, 1, 'current behaviour: the orphan is adopted (contrary to storage-data.md:61)');
   assert.ok(listed, 'current behaviour: Map.md lists the orphan again');
 });
+
+test('O6: an orphan note\'s legacy Visual References section stays byte-identical through a rebuild', async () => {
+  const h = await setup('\n\n## Visual References\n\n**Pic**\n\n![Pic](https://x/y.png)\n\nSource: https://x\n');
+  const before = h.contents.get(h.orphanPath);
+  await h.repo.rebuildDerivedData();
+  assert.equal(h.contents.get(h.orphanPath), before, 'full');
+  await h.repo.rebuildDerivedData(undefined, { normalize: true });
+  assert.equal(h.contents.get(h.orphanPath), before, 'normalize');
+});
+
+test('O7: a card deleted through the UI, then archived, is not adopted back onto the map by a restart', async () => {
+  const h = await setup();
+  const { app, repo, contents } = h;
+  const card = await repo.createNote('Deleted card', 'model-a', h.doc, h.mapPath, 'workspace');
+  h.doc.nodes.push(card);
+  await repo.saveMap(h.mapPath, h.doc);
+  let pending = Promise.resolve();
+  const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: repo.settings, rebuildDerivedData: (_scope, scoped) => (scoped ?? repo).rebuildDerivedData(), mutate(work) { pending = pending.then(work); return pending; } };
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: quiet }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
+  const view = new VisualAgentMapView({ app }, plugin);
+  Object.assign(view, { path: h.mapPath, map: await repo.readMap(h.mapPath), render() {}, focusNode() {}, drawEdges() {}, updateHistoryButtons() {} });
+  await view.removeToUnassigned(card, false); await pending;
+  const [parked] = await repo.collectionFiles(h.mapPath, 'Unassigned');
+  assert.ok(parked, 'the note was parked in Unassigned/');
+  assert.match(contents.get(parked.path), /topic-state: unassigned/);
+  const onMap = async () => (await repo.readMap(h.mapPath)).nodes.some(n => n.id === card.id || n.path === parked.path);
+  await repo.adoptOrphanNodeNotes(); await repo.rebuildDerivedData();
+  assert.equal(await onMap(), false, 'an unassigned card stays off the map after a restart');
+  await view.parkFile(parked, 'Archive', 'archived'); await pending;
+  const [archived] = await repo.collectionFiles(h.mapPath, 'Archive');
+  assert.ok(archived, 'the note was archived');
+  assert.match(contents.get(archived.path), /topic-state: archived/);
+  await repo.adoptOrphanNodeNotes(); await repo.rebuildDerivedData();
+  assert.equal((await repo.readMap(h.mapPath)).nodes.some(n => n.id === card.id || n.path === archived.path), false, 'an archived card stays off the map after a restart');
+});

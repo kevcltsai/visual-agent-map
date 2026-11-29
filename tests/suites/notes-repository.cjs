@@ -410,13 +410,15 @@ integrationTest('a crash between a new card note and its Map.md write leaves no 
   assert.ok(map.nodes.some(item => item.id === orphan.id && item.parentId === null), 'the orphan note is listed in Map.md again');
   assert.match(contents.get(orphan.path), /agent-map-id: /, 'the note keeps its map id');
 });
-integrationTest('DX-crash order: a derived-data rebuild before adoption strips the orphan\'s map id, so adoption must come first', async () => {
+// storage-data.md:59 (ownership is never guessed) and :61 (old orphans stay in place); main.ts:2168-2169 calls stripping
+// the map id of an unowned note a hazard. Decision 2026-11-29 assertion flip (consultant): a rebuild keeps the id.
+integrationTest('DX-crash order: a derived-data rebuild before adoption keeps the orphan\'s map id', async () => {
   const { repo, contents } = fixture();
   const mapPath = await repo.createMap('Order'), doc = await repo.readMap(mapPath);
   const orphan = await repo.createNote('Late', 'a', doc, mapPath, 'workspace');
   await repo.rebuildDerivedData();
-  assert.doesNotMatch(contents.get(orphan.path), /agent-map-id: /);
-  assert.equal(await repo.adoptOrphanNodeNotes(), 0);
+  assert.match(contents.get(orphan.path), new RegExp(`agent-map-id: ${doc.id}`));
+  assert.equal(await repo.adoptOrphanNodeNotes(), 1, 'the kept id lets the crash orphan be adopted afterwards');
 });
 integrationTest('adoption leaves an orphan that names another map or lies outside this map\'s topic root alone', async () => {
   const { repo, app, contents } = fixture();
@@ -1091,7 +1093,7 @@ integrationTest('legacy Visual References section moves into Detail before the S
   const { canonicalDetail } = load('ai/result-utils.ts');
   const legacy = '\n\n## Visual References\n\n**Pic**\n\n![Pic](https://x/y.png)\n\nSource: https://x\n';
   for (const [language, knowledge, sources] of [['zh-TW', '背景與機制', '來源'], ['en', 'Background and mechanism', 'Sources']]) {
-    const { repo, contents } = fixture(language); const n = await topicNote(repo, `Legacy ${language}`);
+    const { repo, contents } = fixture(language); const n = await topicNote(repo, `Legacy ${language}`); await repo.createMap(`Legacy ${language}`, [n]);
     await repo.updateNote(n.path, { detail: canonicalDetail(`### ${knowledge}\n\nK`, language) });
     contents.set(n.path, `${contents.get(n.path).trimEnd()}${legacy}`);
     await repo.rebuildDerivedData();

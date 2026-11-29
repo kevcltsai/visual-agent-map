@@ -182,7 +182,7 @@ async function harness() {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice([]) } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   let queue = Promise.resolve();
   const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(), releaseOutline() {}, syncOutline() {}, setOutlineActive() {}, detailsShown: () => false,
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: (scope, scoped = repo) => scoped.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope), expansionBatches: new Map(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(), releaseOutline() {}, syncOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     activeTasks: new Map(), quickExpandPending: new Set(), abortChartJobs() {}, addChartsAfterWrite() {}, views: () => [], modelLabel: id => id,
     currentModelChoice() { return { model: this.settings.cliModel, reasoning: normalizeReasoningLevel(this.settings.cliReasoning) }; },
     aiCalls: { capabilitiesFor: () => ({}) },
@@ -509,4 +509,35 @@ test('F08a-x css: the table is not forced to its container width, cells keep wor
   assert.match(cells, /overflow-wrap:\s*normal/);
   assert.match(cells, /word-break:\s*keep-all/);
   assert.match(cells, /min-width:\s*\d+(px|em|ch)/);
+});
+
+// P4.5 originals: a note written before normalization stays byte-identical when the comparison is saved (the save's
+// derived-data rebuild covers only the new card, never the other notes of the map).
+async function oldFormatOriginals(h) {
+  const out = {};
+  for (const key of ['root', 'a', 'b', 'c']) {
+    const file = h.app.vault.getAbstractFileByPath(h.view.map.nodes.find(n => n.id === h.ids[key]).path);
+    const old = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => old);
+    out[key] = old;
+  }
+  return out;
+}
+
+test('F08b save (P4.5 originals): old-format source notes are byte-identical after the save; the new card and the map are written', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const orig = await oldFormatOriginals(h);
+  const mapBefore = await h.saved();
+  const result = await h.view.saveComparison(cmpFor(h), anchorOf(h));
+  assert.equal(result.ok, true);
+  for (const key of Object.keys(orig)) assert.equal(await noteOf(h, key), orig[key], `${key} note unchanged`);
+  const after = await h.saved();
+  assert.equal(after.nodes.length, mapBefore.nodes.length + 1, 'the map holds the new card');
+  const made = after.nodes.find(n => n.id === result.nodeId);
+  const text = await h.app.vault.read(h.app.vault.getAbstractFileByPath(made.path));
+  assert.match(text, /^agent-map-node:/m, 'the new card is a VAM note');
+  assert.match(text, /\| Ribeye \|/);
+  const note = await h.repo.readNote(made.path, after);
+  assert.equal(note.sourcePaths.length, 2, 'the source links were written with the note');
 });

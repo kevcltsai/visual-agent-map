@@ -125,6 +125,27 @@ test('the stored card reason reads the code before the colon, so a suffixed thro
   assert.equal(livingFailureCode(new Error('timeout: no answer')), 'timeout');
 });
 
+test('a rejected card keeps the exact rule as its detail, and a web-excerpt refusal is a validation reason in both readers', () => {
+  const S = require('./support.cjs');
+  const state = S.load('experiences/visual-map/living-node-state.ts', { obsidian: S.obsidian });
+  const trial = S.load('experiences/visual-map/living-node-trial-reason.ts', { obsidian: S.obsidian });
+  for (const code of ['unauthorized-evidence', 'invalid-evidence', 'invalid-proposal-field']) {
+    assert.equal(state.livingFailureCode(new Error(code)), 'validation-rejected', code);
+    assert.equal(state.livingFailureDetail(new Error(code)), code);
+  }
+  for (const code of ['web-excerpt-missing', 'unauthorized-web-excerpt', 'invalid-web-excerpt']) {
+    // The web was used; the reply's citation was wrong (A48), so it is not the "needs the web" line.
+    assert.equal(state.livingFailureCode(new Error(code)), 'validation-rejected', code);
+    assert.equal(trial.livingTrialReason(new Error(code)).key, 'ui.living_node_trial_reason_validation', code);
+    assert.equal(state.livingFailureDetail(new Error(code)), code);
+  }
+  // An unparsable reply has no code of its own; free text never becomes a detail.
+  let parseError;
+  try { JSON.parse('```json'); } catch (error) { parseError = error; }
+  assert.equal(state.livingFailureDetail(parseError), 'invalid-json');
+  assert.equal(state.livingFailureDetail(new Error('Something broke: /Users/me/vault')), '');
+});
+
 test('a section-ambiguous failure is stored as its own code and the card line is not "too large", in every language', () => {
   const S = require('./support.cjs');
   const state = S.load('experiences/visual-map/living-node-state.ts', { obsidian: S.obsidian });

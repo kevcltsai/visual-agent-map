@@ -41,16 +41,31 @@ export function isNetworkFailure(error: unknown): boolean {
   return typeof error === "string" && NETWORK.test(error);
 }
 
+/** The bare code a thrown error starts with, or "". */
+function bareCode(message: string): string {
+  // A thrown "living-range-too-large: Intro, Methods" carries its code before the colon; the detail is never kept.
+  const lead = message.split(":", 1)[0];
+  // A detail only follows a kebab-case code; "timeout: x" or "error: x" is still free text.
+  return CODE.test(lead) && (lead === message || lead.includes("-")) ? lead : "";
+}
+
+/**
+ * The exact rule that refused a card, kept beside its class so a "validation-rejected" can be traced afterwards. Only a
+ * bare code (an unparsable reply is "invalid-json"); free-form error text is "".
+ */
+export function livingFailureDetail(error: unknown): string {
+  const code = bareCode(String((error as { message?: unknown } | null)?.message ?? error));
+  if (code) return code;
+  return (error as { name?: unknown } | null)?.name === "SyntaxError" ? "invalid-json" : "";
+}
+
 /**
  * The short code stored with a failed card. Never raw error text, which can carry prompt text or paths: only the
  * class of the failure survives, and an unrecognised internal code is the generic "failed".
  */
 export function livingFailureCode(error: unknown): string {
   const message = String((error as { message?: unknown } | null)?.message ?? error);
-  // A thrown "living-range-too-large: Intro, Methods" carries its code before the colon; the detail is never kept.
-  const lead = message.split(":", 1)[0];
-  // A detail only follows a kebab-case code; "timeout: x" or "error: x" is still free text.
-  const code = CODE.test(lead) && (lead === message || lead.includes("-")) ? lead : "";
+  const code = bareCode(message);
   if (isSearchNotPerformed(error)) return "web-required";
   // The provider timeout carries its own code; its message is translated, so the text is never what classifies it.
   if ((error as { code?: unknown } | null)?.code === "timeout") return "timeout";

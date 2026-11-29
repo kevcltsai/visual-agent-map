@@ -903,6 +903,7 @@ export class Repository {
         lastContentChange: text(fm["living-node-last-content-change"]) || undefined,
         outcome,
         ...(text(fm["living-node-reason"]) ? { reason: text(fm["living-node-reason"]) } : {}),
+        ...(text(fm["living-node-reason-code"]) ? { reasonCode: text(fm["living-node-reason-code"]) } : {}),
         damaged,
         ...(damageKind ? { damageKind } : {})
       };

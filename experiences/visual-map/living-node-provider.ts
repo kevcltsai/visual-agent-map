@@ -1,6 +1,7 @@
 import type { AiCalls } from "../../core/ai-calls";
 import { allowedUrl, openedUrlsFromEvents, searchQueriesFromEvents } from "../../core/argument-map/source-proof";
 import { stepEffort } from "../../core/provider-step-runner";
+import { extractJsonObject } from "../../core/steps/task/parse";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../core/step-runner";
 import type { ModelChoice } from "../../ai/model-resolution";
 import {
@@ -12,6 +13,7 @@ import {
   type LivingKnowledge
 } from "./living-node-changes";
 import { livingSnapshotRevision } from "./living-node-markdown";
+import { livingFailureDetail } from "./living-node-state";
 import { buildLivingPrompt, LIVING_PROMPT_BUDGET } from "./living-node-retrieval";
 import { livingNodeRepairTemplate } from "./steps/fragments";
 
@@ -57,7 +59,9 @@ const step: StepDefinition<LivingStepInput, unknown> = {
   policy: text => {
     if (text.length > MAX_PROMPT_CHARS) throw new Error("living-node-context-too-large");
   },
-  parse: raw => JSON.parse(raw.trim()) as unknown
+  // A live reply can wrap the object in a code fence or a sentence (seen as "invalid-json" on a weekly review card);
+  // the object itself is still checked in full by normalizeLivingProposal.
+  parse: raw => JSON.parse(extractJsonObject(raw)) as unknown
 };
 
 function object(value: unknown): Record<string, unknown> {
@@ -290,6 +294,8 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
         signal,
         localCodex: false,
         noContentLog: true,
+        // The reply stays out of the log, but the bare rule that refused it is kept so a rejection can be traced.
+        failMessage: error => livingFailureDetail(error) || "failed",
         usage: { mapPath: input.mapPath },
         // The repair only re-cites what the first call already saw: no new search.
         task: repairing

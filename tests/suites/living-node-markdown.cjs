@@ -1158,6 +1158,27 @@ S.integrationTest('A41: required web records a checked artifact; no tool call, u
   await assert.rejects(() => generateLivingProposal(calls([opened(other)], [webExcerpts[1]]), input, new AbortController().signal), /unauthorized-web-check/);
 });
 
+S.integrationTest('Living Node reply: a fenced or prose-wrapped object is read; no object stays invalid-json and the log keeps the code', async () => {
+  const { livingFailureDetail } = S.load('experiences/visual-map/living-node-state.ts', { obsidian: S.obsidian });
+  const input = { prompt: 'Summarize local notes', language: 'en', model: undefined, base: empty(), context: '{"documents":[],"warnings":[]}', evidence: [], mapPath: 'Map.md' };
+  let failMessage;
+  const calls = reply => ({ run: async (prepared, options, finish) => {
+    failMessage = options.failMessage;
+    const body = JSON.stringify({ baseRevision: prepared.input.base.revision, requiresWeb: false, operations: [{ kind: 'output', text: 'Local result', evidence: [] }] });
+    return finish(reply(body), { signal: options.signal, parsed() {} });
+  } });
+  for (const wrap of [body => '```json\n' + body + '\n```', body => 'Here is the change set:\n' + body + '\nDone.']) {
+    const result = await generateLivingProposal(calls(wrap), input, new AbortController().signal);
+    assert.equal(result.proposal.operations[0].text, 'Local result');
+  }
+  const error = await generateLivingProposal(calls(() => 'I could not finish the review.'), input, new AbortController().signal).then(() => null, e => e);
+  assert.equal(livingFailureDetail(error), 'invalid-json');
+  // The exchange log gets the bare rule, never the reply or free error text.
+  assert.equal(failMessage(error), 'invalid-json');
+  assert.equal(failMessage(new Error('unauthorized-evidence')), 'unauthorized-evidence');
+  assert.equal(failMessage(new Error('Something broke: /Users/me/vault')), 'failed');
+});
+
 S.integrationTest('Living Node web: forbidden policy disables the tool at dispatch and refuses unexpected web proof', async () => {
   assert.equal(livingWebPolicy('只用本地筆記分析今日資訊'), 'forbidden');
   assert.equal(livingWebPolicy('Search the web for news'), 'required');

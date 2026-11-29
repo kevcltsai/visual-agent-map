@@ -96,11 +96,13 @@ test('reader: readableDate follows the language and the zone; a non-date is kept
 
 // ---- the persisted reason is internal -----------------------------------------------------------------------------------
 test('reason: a copied card starts without the reason, and it is an internal field the share scan knows', () => {
-  const metadata = { 'ai-card': true, 'living-node-ownership': 'x', 'living-node-outcome': 'failed', 'living-node-reason': 'failed', 'living-node-last-attempt': 't' };
+  const metadata = { 'ai-card': true, 'living-node-ownership': 'x', 'living-node-outcome': 'failed', 'living-node-reason': 'failed', 'living-node-reason-code': 'invalid-evidence', 'living-node-last-attempt': 't' };
   try { region.resetLivingCopyDiagnostics(metadata); } catch { /* the ownership check is not under test */ }
   assert.equal('living-node-reason' in metadata, false);
+  assert.equal('living-node-reason-code' in metadata, false);
   assert.equal('living-node-outcome' in metadata, false);
   assert.ok(plain(scan.INTERNAL_FIELD_NAMES).includes('living-node-reason'));
+  assert.ok(plain(scan.INTERNAL_FIELD_NAMES).includes('living-node-reason-code'));
 });
 
 // ---- the setup window ------------------------------------------------------------------------------------------------

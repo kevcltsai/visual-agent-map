@@ -800,6 +800,7 @@ export async function commitLivingMarkdown(port: LivingMarkdownPort, request: Li
         "living-node-last-successful-check": context.at,
         "living-node-outcome": "ok",
         "living-node-reason": null,
+        "living-node-reason-code": null,
         "living-node-input-revision": candidate.inputRevision,
         "living-node-success-knowledge": livingSnapshotRevision(managed),
         // What this run observably checked on the web; cleared when it checked nothing, so it is never stale.

@@ -60,7 +60,8 @@ export const INTERNAL_FIELD_NAMES = [
   "living-node-last-content-change",
   "living-node-last-change",
   "living-node-outcome",
-  "living-node-reason"
+  "living-node-reason",
+  "living-node-reason-code"
 ] as const;
 
 const NAMED_ENTITIES: Record<string, string> = {

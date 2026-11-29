@@ -38,7 +38,13 @@ import {
   livingSnapshotRevision,
   readLivingMarkdown
 } from "./living-node-markdown";
-import { livingConfigRevision, livingFailureCode, livingInputRevision, type LivingRead } from "./living-node-state";
+import {
+  livingConfigRevision,
+  livingFailureCode,
+  livingFailureDetail,
+  livingInputRevision,
+  type LivingRead
+} from "./living-node-state";
 import { generateLivingProposal } from "./living-node-provider";
 import { fitLivingContext, livingModelView, parseLivingSelectors, resolveLivingSection } from "./living-node-retrieval";
 import type { LivingAdoptionCheck, LivingTrialRequest } from "./living-node-trial";
@@ -602,6 +608,7 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
   }
   // Why a card did not finish, as a short code kept with its outcome so the card can say so after a reopen.
   const reasons = new Map<string, string>();
+  const details = new Map<string, string>();
   for (const [id, reason] of plan.blocked) {
     const failed = (kind: string): boolean =>
       !!sources.get(id)?.failures.some(failure => failure.required && failure.reason === kind);
@@ -683,6 +690,7 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
     const diagnostics: Promise<unknown>[] = [];
     const failed = (id: string, error: unknown): void => {
       reasons.set(id, livingFailureCode(error));
+      details.set(id, livingFailureDetail(error));
       port.onFailure(id, error);
     };
     const stamp = async (id: string, outcome: "failed" | "blocked"): Promise<void> => {
@@ -702,7 +710,9 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
             setFrontmatterKeys(content, {
               "living-node-last-attempt": new Date().toISOString(),
               "living-node-outcome": outcome,
-              "living-node-reason": reason
+              "living-node-reason": reason,
+              // The exact rule behind the class, so a "validation-rejected" can be traced afterwards.
+              "living-node-reason-code": details.get(id) || null
             }),
           { expectedContent: checked.snapshot.content, authorize: current }
         );

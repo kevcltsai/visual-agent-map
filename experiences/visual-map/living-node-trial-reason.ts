@@ -18,7 +18,7 @@ export function livingTrialReason(error: unknown): { key: TranslationKey; reason
   const key = ((): TranslationKey => {
     // A runtime's own "no search happened" error is a sentence, not a code; it still is a web reason.
     if (isSearchNotPerformed(error)) return "ui.living_node_trial_reason_web";
-    if (/required-web|forbidden-web|web-check|web-excerpt|missing-search-decision/.test(code))
+    if (/required-web|forbidden-web|web-check|missing-search-decision/.test(code))
       return "ui.living_node_trial_reason_web";
     if (code === "living-section-ambiguous") return "ui.living_node_reason_section_ambiguous";
     if (/too-large/.test(code)) return "ui.living_node_reason_range_too_large";

@@ -22976,7 +22976,8 @@ export class VisualAgentMapView extends ItemView {
           : undefined;
       if (reason) {
         const line = createEl("p", { cls: "vam-ai-reason", text: reason });
-        line.setAttr("title", reason);
+        const code = reasonKey ? note.livingNode?.reasonCode : undefined;
+        line.setAttr("title", code ? reason + "\n" + t("ui.living_node_trial_reason_code_0", code) : reason);
         line.setAttr("dir", "auto");
         (questionLine ?? title).after(line);
         parts.push(line);

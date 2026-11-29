@@ -213,6 +213,7 @@ export function resetLivingCopyDiagnostics(metadata: Record<string, unknown>): v
     "living-node-checked",
     "living-node-outcome",
     "living-node-reason",
+    "living-node-reason-code",
     "living-node-input-revision",
     "living-node-success-knowledge",
     "last-error"

@@ -209,3 +209,54 @@ test('a second rename of a watched note keeps the first one watched', async () =
   await modified(h);
   assert.equal(h.contents.get(h.note.path), vamFirst, 'the first rename is still repaired');
 });
+
+test('P2.7-c: a stale write that lands in citation footnotes (no marker lost) is put back too', async () => {
+  const h = await harness({ living: false });
+  // Citation footnotes as the research writer leaves them: path + display name + id/revision comment.
+  const body = ['', 'Claim.[^1] More.[^2]', '', '[^1]: [[Sources/Src0.md|Src0]]%%vam-src:ph-A:e13f2c5d%%', '[^2]: [[Sources/Src2.md|Src2]]%%vam-src:ph-B:ab7b00c6%%', ''].join('\n');
+  h.contents.set(h.note.path, h.contents.get(h.note.path).replace('<!-- visual-agent-map:detail:start -->\n', `<!-- visual-agent-map:detail:start -->${body}`));
+  // Obsidian collects every link to the old file, in the note as it is when the rename starts.
+  const before = h.contents.get(h.note.path);
+  const spans = [...before.matchAll(/\[\[Sources\/Src0(?:\.md)?(?:\|[^\]]*)?\]\]/g)].map(m => [m.index, m.index + m[0].length, m[0].includes('|') ? '[[S1|S1]]' : '[[S1]]']).filter(span => span[2].includes('|'));
+  assert.equal(spans.length, 1, 'Obsidian updates the cited footnote link');
+  const stale = () => h.app.vault.process(h.files.get(h.note.path), current => {
+    let out = current;
+    for (const [start, end, link] of [...spans].reverse()) out = out.slice(0, start) + link + out.slice(end);
+    return out;
+  });
+  await rename(h, 'Sources/Src0.md', 'Sources/S1.md');
+  const vam = h.contents.get(h.note.path);
+  await stale();
+  const corrupted = h.contents.get(h.note.path);
+  assert.equal(markersLost(vam, corrupted), false, 'precondition: markers survive, only the footnote is damaged');
+  assert.ok(!corrupted.includes('%%vam-src:ph-A:e13f2c5d%%') || !/^\[\^1\]: \[\[S1/m.test(corrupted), `precondition: footnote damaged\n${corrupted}`);
+  await modified(h);
+  const repaired = h.contents.get(h.note.path);
+  assert.ok(repaired.includes('[^1]: [[Sources/S1.md|Src0]]%%vam-src:ph-A:e13f2c5d%%'), `the footnote keeps id and revision and follows the rename\n${repaired}`);
+  assert.equal(repaired, vam.replace('[[Sources/Src0.md|Src0]]', '[[Sources/S1.md|Src0]]'));
+  assert.ok(h.lines.some(line => line.includes('rename_stale_link_write_repaired')));
+});
+
+test('P2.7-c: a stale replacement that is a link cut by the next one (real note, footnote 3) is put back too', async () => {
+  const h = await harness({ living: false });
+  const body = ['', '[^1]: [[Sources/Src0.md|Src0]]%%vam-src:ph-A:e13f2c5d%%', '[^2]: [[Sources/Src0.md|Src0]]%%vam-src:pf1:2d654080%%', ''].join('\n');
+  h.contents.set(h.note.path, h.contents.get(h.note.path).replace('<!-- visual-agent-map:detail:start -->\n', `<!-- visual-agent-map:detail:start -->${body}`));
+  const before = h.contents.get(h.note.path);
+  const spans = [...before.matchAll(/\[\[Sources\/Src0\.md\|Src0\]\]/g)].map(m => [m.index, m.index + m[0].length]);
+  assert.equal(spans.length, 2);
+  // As in the real note: one replaced stretch reads `[[pf1 re[[pf1|pf1 renamed]]`, whose target parses as `pf1 re[[pf1`.
+  const links = ['[[Sour[[S1|Src0 renamed]]'];
+  const stale = () => h.app.vault.process(h.files.get(h.note.path), current => {
+    let out = current;
+    spans.slice(1).forEach(([start, end], i) => { out = out.slice(0, start) + links[i] + out.slice(end); });
+    return out;
+  });
+  await rename(h, 'Sources/Src0.md', 'Sources/S1.md');
+  const vam = h.contents.get(h.note.path);
+  await stale();
+  assert.match(h.contents.get(h.note.path), /\[\[Sour\[\[S1\|Src0 renamed\]\]/, 'precondition: the cut-in shape of the real note');
+  await modified(h);
+  const repaired = h.contents.get(h.note.path);
+  assert.equal(repaired, vam.replaceAll('[[Sources/Src0.md|Src0]]', '[[Sources/S1.md|Src0]]'));
+  assert.ok(repaired.includes('%%vam-src:ph-A:e13f2c5d%%') && repaired.includes('%%vam-src:pf1:2d654080%%'));
+});

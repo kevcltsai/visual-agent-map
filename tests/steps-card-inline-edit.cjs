@@ -366,6 +366,23 @@ for (const chosen of [false, true]) {
   });
 }
 
+// Invariant: pressing or starting a drag on any card never changes the viewport; the browser's focus that follows the press (focusin) must not pan the tool row into view under the pointer.
+test('press jump: a real pointerdown on a jammed card, then the focusin the browser fires, leaves the viewport where it was; releasing and keyboard focus afterwards still pan', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
+  try {
+    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
+    card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    card.handlers.get('focusin')({ target: card });
+    assert.equal(at(), start, 'pressing the card does not move the viewport');
+    card.handlers.get('pointermove')({ type: 'pointermove', clientX: 140, clientY: 140 });
+    card.handlers.get('focusin')({ target: card });
+    assert.equal(at(), start, 'starting a drag does not move the viewport');
+    card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 140, clientY: 140, metaKey: false, ctrlKey: false });
+    card.handlers.get('focusin')({ target: card });
+    assert.notEqual(at(), start, 'control: keyboard focus after the press ended still pans');
+  } finally { make.onFocus = null; }
+});
+
 test('hover jump (control): the real focusin, and a focus returning to the card, still pan a jammed unselected card', async () => {
   for (const restoring of [false, true]) {
     const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);

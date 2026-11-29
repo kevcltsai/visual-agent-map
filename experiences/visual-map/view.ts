@@ -15999,6 +15999,7 @@ export class VisualAgentMapView extends ItemView {
     if (
       (spot.pan.dx || spot.pan.dy) &&
       !this.hoverHoldsCanvas &&
+      !this.dragging &&
       this.map &&
       !this.framingViewport &&
       !this.keepCanvasOnFieldRestore &&

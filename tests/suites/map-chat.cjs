@@ -4348,6 +4348,47 @@ integrationTest('E2-tx B1: undo on the held tab after the batch flush adopts the
   assert.equal(B.history.canUndo, false); assert.equal(B.map.nodes.length, 12, 'B shows the stored map (4 + 8)');
   assert.equal((await h.repo.readMap(MAP)).nodes.length, 12, 'Map.md keeps the 8 new cards');
 });
+// P2.2-b (tester f, 9/25 runs): tab B's drag is released while tab A's batch settles; its write is queued before the batch's re-read
+// write, so it reaches its conflict check after the batch let go of the views but before B read the batch's Map.md back. That
+// Map.md is VAM's own write: no conflict window, the drag goes onto it, and A's 8 cards stay.
+const dragOnB = async ({ outside = false } = {}) => {
+  const h = await harness({ realRender: true, viaSync: true }); await h.view.hydrate();
+  const B = new h.view.constructor({ app: h.app }, h.plugin);
+  Object.assign(B, { path: MAP, contentEl: h.rootEl, closed: false, render() {}, focusNode() {}, fit() {} });
+  B.map = await h.repo.readMap(MAP);
+  B.hydrate = async () => { B.notes = new Map(await Promise.all(B.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)]))); };
+  await B.hydrate(); h.setOtherViews([B]);
+  const drag = () => B.mapChange(map => { const node = map.nodes.find(n => n.id === h.ids.c); node.x = 1050; node.y = 651; });
+  let dropped;
+  const queueDrop = () => { dropped = new Promise((resolve, reject) => B.enqueueDrop(() => drag().then(resolve, reject))); };
+  if (outside) {
+    await h.repo.saveMap(MAP, { ...(await h.repo.readMap(MAP)), title: 'Edited outside' });
+    queueDrop();
+    await withTimeout(dropped);
+    return { h, B, lines: [] };
+  }
+  const release = h.view.releaseChatBatch.bind(h.view);
+  h.view.releaseChatBatch = async () => { queueDrop(); return release(); };
+  const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.root)));
+  await withTimeout(dropped);
+  return { h, B, lines };
+};
+integrationTest('E2-tx P2.2-b: a drag on tab B queued while tab A\'s batch settles opens no conflict window; B\'s drag and A\'s 8 cards are both kept', async () => {
+  const { h, B, lines } = await dragOnB();
+  eq(lines.filter(l => l.status === 'done').length, 8, JSON.stringify(lines));
+  assert.equal((h.control.modals ?? []).length, 0, 'no conflict window for the batch\'s own Map.md write');
+  const saved = await h.repo.readMap(MAP);
+  assert.equal(saved.nodes.length, 12, `Map.md keeps the 8 new cards (4 + 8): ${saved.nodes.length}`);
+  for (const node of saved.nodes) assert.ok(h.files.has(node.path), `a card has its note: ${node.path}`);
+  const pos = doc => { const node = doc.nodes.find(n => n.id === h.ids.c); return [node.x, node.y]; };
+  assert.deepEqual(pos(saved), [1050, 651], 'B\'s drag is on Map.md');
+  assert.equal(B.map.nodes.length, 12, 'B shows the stored map'); assert.deepEqual(pos(B.map), [1050, 651]);
+  assert.equal(B.syncHold, 0); assert.equal(B.syncPending, false); assert.equal(h.view.syncHold, 0);
+});
+integrationTest('E2-tx P2.2-b counter-check: Map.md edited outside VAM before a drag on tab B still opens the conflict window', async () => {
+  const { h } = await dragOnB({ outside: true });
+  assert.equal((h.control.modals ?? []).length, 1, 'an outside edit is still a conflict');
+});
 
 
 // ---- B2-0 L4: new cards do not overlap after a stop or an auto_layout that came first ------------------------------------

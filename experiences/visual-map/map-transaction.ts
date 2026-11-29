@@ -609,7 +609,8 @@ export function begin(deps: TransactionDeps): Transaction {
           });
         }
         await derive(rebuild, refresh, s, paths);
-        if (normalizePaths.length) await s.rebuildDerivedData({ roots: [], paths: normalizePaths }, { normalize: true });
+        if (normalizePaths.length)
+          await s.rebuildDerivedData({ roots: [], paths: normalizePaths }, { normalize: true });
         const snapshots = await journal.notes.snapshots();
         for (const item of journal.maps) await deps.onApplied(item.mapPath, clone(item.after));
         return snapshots;
@@ -1145,7 +1146,8 @@ export function begin(deps: TransactionDeps): Transaction {
           }
           await derive(rebuildRequested && rebuildNeeded, refresh, s, stepPaths());
           const normalizePaths = noteRecords.filter(note => note.normalize).map(note => noteAt(ops, note.path, "undo"));
-          if (normalizePaths.length) await s.rebuildDerivedData({ roots: [], paths: normalizePaths }, { normalize: true });
+          if (normalizePaths.length)
+            await s.rebuildDerivedData({ roots: [], paths: normalizePaths }, { normalize: true });
           const after = await journal.notes.snapshots();
           for (const note of noteRecords) note.afterExpected = after.get(note.path)!;
           for (const record of records) await deps.onApplied(record.mapPath, clone(record.after));

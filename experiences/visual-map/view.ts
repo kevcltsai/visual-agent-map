@@ -16041,11 +16041,7 @@ export class VisualAgentMapView extends ItemView {
     // A framing action (Show all) is mid-way: its viewport is the answer, so the row stays where it fits instead of moving the canvas.
     // Likewise a repaint putting focus back (opening or closing a card's title/summary field redraws the card, which is taller
     // or shorter by the field and its hint): the user did not navigate, so the canvas must stay where it is.
-    if (
-      (spot.pan.dx || spot.pan.dy) &&
-      this.map &&
-      !this.canvasHeld()
-    ) {
+    if ((spot.pan.dx || spot.pan.dy) && this.map && !this.canvasHeld()) {
       this.map.viewport = {
         ...this.map.viewport,
         x: this.map.viewport.x + spot.pan.dx,
@@ -28828,7 +28824,8 @@ export class VisualAgentMapView extends ItemView {
             // On a card: the picked branches become its children (same rule and write as "Move to...").
             putBack();
             if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
-            else if (!this.notesLoading()) this.enqueue(this.holdCanvas(() => this.moveBranches(this.selectedRoots(), landed.node)));
+            else if (!this.notesLoading())
+              this.enqueue(this.holdCanvas(() => this.moveBranches(this.selectedRoots(), landed.node)));
             return;
           }
           if (locked || timelineBlocked) {

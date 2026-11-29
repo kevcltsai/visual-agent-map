@@ -1077,6 +1077,21 @@ S.integrationTest('A48 live: validation failures map to the validation line, not
   for (const code of ['required-web-unavailable', 'required-web-evidence-missing', 'unauthorized-web-check']) assert.equal(livingFailureCode(new Error(code)), 'web-required', code);
 });
 
+S.integrationTest('P39 live: the service timeout classifies as timeout from its code, in zh-TW and en', async () => {
+  const { livingFailureCode } = S.load('experiences/visual-map/living-node-state.ts', { obsidian: S.obsidian });
+  const { AiTaskService } = S.load('core/ai-task-service.ts', { obsidian: S.obsidian });
+  const { timeoutError } = S.load('core/abort.ts', { obsidian: S.obsidian });
+  for (const ui of ['zh-TW', 'en']) {
+    // Same shape as the real runtimes: the timer rejects with timeoutError(controls.timeoutMessage).
+    const runtime = { runTask: async (_p, _m, _e, _s, controls) => { throw timeoutError(controls.timeoutMessage); } };
+    const service = new AiTaskService({ pluginDirectory: () => '/plugin', language: () => ui, defaultReasoning: () => 'low', exchangeLoggingEnabled: () => false, exchanges: () => null, codexRuntime: () => runtime, claudeRuntime: () => runtime });
+    const error = await service.askModel({ title: 'Goal', summary: '', rules: '', detail: '', task: 'Write', ancestors: '', mode: 'task', researchMode: 'local', timeoutMs: 300_000 }, 'gpt-6-luna', 'low').then(() => null, e => e);
+    assert.ok(error, ui);
+    assert.equal(livingFailureCode(error), 'timeout', ui);
+  }
+  assert.equal(livingFailureCode(new Error('provider timeout')), 'timeout');
+});
+
 S.integrationTest('A40: web evidence needs a model excerpt from an opened URL; the id is version-bound and cannot verify a correction (spike branch b)', () => {
   const { applyLivingChanges } = S.load('experiences/visual-map/living-node-changes.ts', { obsidian: S.obsidian });
   const url = 'https://example.com/price';

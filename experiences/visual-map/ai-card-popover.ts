@@ -233,8 +233,16 @@ export class AiCardPopover {
 
   reposition(): void {
     if (this.destroyed) return;
-    // The overlay belongs to the canvas only: left chat and right reading leaf stay independent.
-    this.el.setCssProps({ left: "12px", top: "12px", right: "12px", bottom: "12px" });
+    // The overlay belongs to the canvas only: left chat and right reading leaf stay independent. It is a side panel, not a
+    // cover: it sits on the half of the canvas away from its card, so the card and the map around it stay in view.
+    const at = this.host.anchor();
+    const cardOnRight = !!at && at.card.left + at.card.width / 2 > at.area.left + at.area.width / 2;
+    this.el.setCssProps({
+      top: "12px",
+      bottom: "auto",
+      left: cardOnRight ? "12px" : "auto",
+      right: cardOnRight ? "auto" : "12px"
+    });
   }
 
   /** A language change: every fixed word is set again; the draft, focus and open choices stay as they are. */

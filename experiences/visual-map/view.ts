@@ -198,6 +198,7 @@ import {
   type CoverPosition
 } from "./card-cover";
 import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edge-entry";
+import { keepSubmenuBeside } from "./submenu-beside";
 import { cardIndex, type CardIndex } from "./card-index";
 import { nextZoomTier, type ZoomTier } from "./zoom-tier";
 import { CoverFrameModal, frameToWrite } from "./cover-frame-editor";
@@ -7442,8 +7443,13 @@ export class VisualAgentMapView extends ItemView {
       JSON.stringify(map.nodes.map(node => [node.id, node.path, node.parentId]).sort());
     if (planned(before) !== planned(after)) this.livingGraph = undefined;
     try {
+      // Only this map's notes can change: its folder plus every card path before and after (a card kept elsewhere, a
+      // card taken off). Rebuilding the whole vault made each add or move wait on every note (500+ ms on a large vault).
       if (rebuildDerivedData && (ownership(before) !== ownership(after) || created.length > 0 || cards.length > 0))
-        await this.plugin.rebuildDerivedData();
+        await this.plugin.rebuildDerivedData({
+          roots: [this.plugin.repo.topicRoot(mapPath)],
+          paths: [...new Set([...before.nodes, ...after.nodes].map(node => node.path).concat(created))]
+        });
     } catch (error) {
       this.render();
       throw error;
@@ -11897,6 +11903,7 @@ export class VisualAgentMapView extends ItemView {
         }
         if (action.id === "add-other") {
           sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
+          if (sub) keepSubmenuBeside(sub, menu);
           return;
         }
         item.onClick(event => run(!!event && (event.metaKey || event.ctrlKey)));
@@ -11918,6 +11925,7 @@ export class VisualAgentMapView extends ItemView {
     menu.addItem(item => {
       item.setTitle(t("ui.book_card_menu")).setIcon("book-open");
       sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
+      if (sub) keepSubmenuBeside(sub, menu);
     });
     const target = sub ?? menu;
     this.addBookRerunMenuItem(target, node, why);
@@ -12092,6 +12100,7 @@ export class VisualAgentMapView extends ItemView {
     menu.addItem(item => {
       item.setTitle(t("ui.book_role_menu")).setIcon("book-open");
       sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
+      if (sub) keepSubmenuBeside(sub, menu);
     });
     if (sub) fill(sub);
     else fill(menu);
@@ -14190,6 +14199,7 @@ export class VisualAgentMapView extends ItemView {
       menu.addItem(item => {
         item.setTitle(t("ui.layout")).setIcon("list-tree");
         const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
+        if (sub) keepSubmenuBeside(sub, menu);
         if (sub) this.fillLayoutMenu(sub);
         else item.onClick(() => this.openLayoutMenu(event));
       });
@@ -17523,8 +17533,11 @@ export class VisualAgentMapView extends ItemView {
           void this.plugin.saveSettings();
         },
         anchor: () => {
-          const area = this.contentEl?.querySelector<HTMLElement>(".vam-canvas-overlay")?.getBoundingClientRect();
-          return area ? { card: area, area, controls: null } : null;
+          const area = this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay")?.getBoundingClientRect?.();
+          // The card being set up (or the one it is added under): the editor opens on the other side of it.
+          const anchorId = node?.id ?? parent?.id;
+          const card = (anchorId ? this.cardEls.get(anchorId) : undefined)?.getBoundingClientRect?.() ?? area;
+          return area && card ? { card, area, controls: null } : null;
         },
         pickNote: (done, closed) => this.pickAiCardNote(node?.path ?? parent?.path ?? "", done, closed),
         save: values => {

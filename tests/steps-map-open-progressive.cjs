@@ -21,6 +21,7 @@ const windowValues = {
   requestAnimationFrame: fn => { const id = clock.next++; clock.raf.push({ id, fn }); return id; },
   cancelAnimationFrame: id => { clock.raf = clock.raf.filter(frame => frame.id !== id); },
   activeDocument: { activeElement: null },
+  createDiv: value => make('div', typeof value === 'string' ? { cls: value } : value),
   createSvg: tag => ({ tag, attrs: {}, classes: [], children: [], setAttribute(n, v) { this.attrs[n] = v; }, getAttribute(n) { return this.attrs[n]; }, addClass(n) { this.classes.push(n); }, appendChild(c) { this.children.push(c); } })
 };
 const MODULES = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice([]) } }, windowValues);
@@ -32,12 +33,13 @@ const flushRaf = () => { const due = clock.raf; clock.raf = []; for (const frame
 const tick = async (n = 10) => { for (let i = 0; i < n; i++) await Promise.resolve(); await new Promise(resolve => setImmediate(resolve)); };
 
 // A DOM stand-in just big enough for renderNode: cards are plain objects.
-const make = (tag, init = {}) => ({ tag, children: [], dataset: {}, style: {}, attrs: {}, handlers: new Map(), classes: new Set(String(init.cls ?? '').split(' ').filter(Boolean)), text: init.text, tabIndex: init.tabIndex, checked: false, focused: 0, isConnected: true,
+const make = (tag, init = {}) => ({ tag, children: [], dataset: {}, style: { setProperty(name, value) { this[name] = value; }, removeProperty(name) { delete this[name]; } }, attrs: {}, handlers: new Map(), classes: new Set(String(init.cls ?? '').split(' ').filter(Boolean)), text: init.text, tabIndex: init.tabIndex, checked: false, focused: 0, isConnected: true,
   createDiv(value) { return this.createEl('div', typeof value === 'string' ? { cls: value } : value); },
   createSpan(value) { return this.createEl('span', typeof value === 'string' ? { cls: value } : value); },
   createEl(name, value = {}) { const child = make(name, value); child.parent = this; this.children.push(child); return child; },
   setAttr(name, value) { this.attrs[name] = value; }, addClass(...names) { names.forEach(name => this.classes.add(name)); }, removeClass(name) { this.classes.delete(name); },
   toggleClass(name, on) { if (on) this.classes.add(name); else this.classes.delete(name); }, hasClass(name) { return this.classes.has(name); }, addEventListener(name, handler) { this.handlers.set(name, handler); }, removeEventListener() {},
+  appendChild(child) { child.parent = this; this.children.push(child); return child; }, insertBefore(child, ref) { child.parent = this; const at = this.children.indexOf(ref); this.children.splice(at < 0 ? this.children.length : at, 0, child); return child; },
   setPointerCapture() {}, focus() { this.focused++; }, remove() { this.removed = true; }, getBoundingClientRect() { return { left: 0, right: 10, top: 0, bottom: 10 }; },
   querySelector() { return null; }, querySelectorAll() { return []; } });
 // A card is rebuilt with replaceWith: the new one (appended last by createDiv) takes the old one's place.
@@ -697,6 +699,39 @@ test('y (P1): the research progress in the header is not drawn while reading', a
   const call = source.indexOf('this.renderResearchProgress(toolbar)');
   assert.ok(call > 0);
   assert.match(source.slice(call - 160, call), /!this\.notesLoading\(\)/);
+});
+
+// A cover picture arrives after the first look (a fresh start, or a tab Obsidian restores, knows no picture shape yet): the card
+// grows and covers its neighbour, yet opening is no user action, so Map.md keeps its bytes. A picture painted later still tidies.
+test('z (map drift): a cover that arrives for the first look moves no card and leaves Map.md byte for byte', async () => {
+  const h = await harness();
+  await h.app.vault.create('img/drift.png', 'png');
+  h.app.vault.getResourcePath = file => `app://res/${file.path}`;
+  const cache = h.app.metadataCache, base = cache.getFileCache;
+  cache.getFileCache = file => (file.path === h.nodes[0].path ? { frontmatter: { 'topic-cover': '[[img/drift.png]]' } } : base(file));
+  const done = h.open();
+  await tick(); fireFrame();
+  h.release(0, 1, 2);
+  await done;
+  await tick();
+  const bytes = await h.app.vault.adapter.read(MAP);
+  const before = h.mutateCalls(), writes = h.writes.length;
+  const card = h.cards()[0];
+  const img = findAll(card, el => el.tag === 'img')[0];
+  assert.ok(img, 'the card paints a cover that waits for its picture');
+  Object.assign(img, { naturalWidth: 100, naturalHeight: 150 });
+  card.offsetHeight = 400;
+  img.handlers.get('load')();
+  await tick();
+  assert.equal(h.mutateCalls(), before, 'no tidy is queued for a picture of the first look');
+  assert.equal(h.writes.length, writes);
+  assert.equal(await h.app.vault.adapter.read(MAP), bytes);
+  assert.equal(h.view.heightsSeen.get(card.dataset.nodeId), 400, 'the picture height is the recorded one now');
+  // Counter-case: the same picture shape arriving again (no first look behind it) is ordinary growth and still tidies.
+  card.offsetHeight = 500;
+  h.view.afterCoverSized(card);
+  await h.chainDone();
+  assert.equal(h.mutateCalls(), before + 1, 'a cover that grows later still pushes what it covers');
 });
 
 test('AI highlight: old callbacks cannot clear a newer highlight or its timer', () => {

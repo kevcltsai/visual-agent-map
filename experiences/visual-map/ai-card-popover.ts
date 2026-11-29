@@ -1,4 +1,5 @@
 import { t, type TranslationKey } from "../../i18n";
+import type { LivingEditorDraft } from "../../core/living-editor-drafts";
 
 /** Legacy name retained while the setup surface moves into the central workspace. */
 export interface AiCardPopoverValues {
@@ -22,6 +23,10 @@ export interface AiCardPopoverHost {
   adopt?(): Promise<boolean>;
   convert?(): Promise<boolean>;
   changed?(): void;
+  /** A draft kept from an earlier close of this card's editor: it fills the fields and is offered back, never saved by itself. */
+  restored?: LivingEditorDraft;
+  /** The draft to keep (a snapshot) or null when there is none; called after typing pauses and when the editor goes away. */
+  persist?(draft: { values: AiCardPopoverValues; base: string } | null): void;
   cancel(): void;
 }
 
@@ -65,6 +70,8 @@ export class AiCardPopover {
   private readonly cleanups: Array<() => void> = [];
   private parentEl: HTMLElement | null = null;
   private destroyed = false;
+  private discarded = false;
+  private persistTimer: number | null = null;
 
   constructor(
     private readonly host: AiCardPopoverHost,
@@ -159,7 +166,12 @@ export class AiCardPopover {
     const back = this.closeChoices.createEl("button", { text: t("ui.living_node_return"), attr: { type: "button" } });
     this.track(back, "ui.living_node_return");
     this.on(saveClose, "click", () => void this.save(true));
-    this.on(discard, "click", () => this.host.cancel());
+    this.on(discard, "click", () => {
+      this.discarded = true;
+      this.cancelPersist();
+      this.host.persist?.(null);
+      this.host.cancel();
+    });
     this.on(back, "click", () => {
       this.closeChoices.hidden = true;
       this.questionEl.focus();
@@ -175,6 +187,29 @@ export class AiCardPopover {
       }
     });
     this.baseline = JSON.stringify(this.values());
+    const restored = host.restored;
+    if (restored) {
+      this.questionEl.value = restored.question;
+      if (this.titleEl) this.titleEl.value = restored.title;
+      this.sources.splice(0, this.sources.length, ...restored.sources);
+      for (const name of restored.reconfirm) this.reconfirm.add(name);
+      if (this.dirty()) {
+        this.track(
+          this.closeChoices.createDiv({ text: t("ui.living_node_draft_restored") }),
+          "ui.living_node_draft_restored"
+        );
+        if (restored.base !== this.baseline) {
+          this.track(
+            this.closeChoices.createDiv({
+              cls: "vam-living-editor-failure-note",
+              text: t("ui.living_node_draft_stale")
+            }),
+            "ui.living_node_draft_stale"
+          );
+        }
+        this.closeChoices.hidden = false;
+      } else host.persist?.(null);
+    }
     this.paintSources();
     this.refresh();
   }
@@ -269,6 +304,11 @@ export class AiCardPopover {
     this.on(retry, "click", () => void this.trial());
   }
 
+  /** True while the editor holds changes that are not saved. */
+  hasDraft(): boolean {
+    return this.dirty();
+  }
+
   requestClose(): void {
     if (!this.dirty()) this.host.cancel();
     else {
@@ -279,6 +319,9 @@ export class AiCardPopover {
 
   destroy(): void {
     if (this.destroyed) return;
+    // Any close that is not Discard keeps what is unsaved (a view closed by Meta+W, the tab's X or the window).
+    if (!this.discarded) this.flushDraft();
+    this.cancelPersist();
     this.destroyed = true;
     for (const cleanup of this.cleanups.splice(0)) cleanup();
     this.parentEl?.removeClass("has-topic-chat");
@@ -299,7 +342,21 @@ export class AiCardPopover {
     return JSON.stringify(this.values()) !== this.baseline;
   }
 
+  private cancelPersist(): void {
+    if (this.persistTimer !== null) window.clearTimeout(this.persistTimer);
+    this.persistTimer = null;
+  }
+
+  private flushDraft(): void {
+    this.cancelPersist();
+    this.host.persist?.(this.dirty() ? { values: this.values(), base: this.baseline } : null);
+  }
+
   private changed(): void {
+    if (this.host.persist) {
+      this.cancelPersist();
+      this.persistTimer = window.setTimeout(() => this.flushDraft(), 600);
+    }
     this.preview = false;
     this.clearFailure();
     this.host.changed?.();
@@ -356,6 +413,7 @@ export class AiCardPopover {
         this.reconfirm.clear();
         this.paintSources();
         this.baseline = JSON.stringify(this.values());
+        this.flushDraft();
         this.closeChoices.hidden = true;
         if (close) this.host.cancel();
       }

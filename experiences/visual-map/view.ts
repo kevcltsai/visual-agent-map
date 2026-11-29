@@ -212,6 +212,7 @@ import {
   shapeKindFor,
   showsToResearch
 } from "./topic-kind-shape";
+import { capEditorDrafts, editorDraftKey, pruneEditorDrafts } from "../../core/living-editor-drafts";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import {
@@ -233,10 +234,12 @@ import {
   MarkdownView,
   Notice,
   parseYaml,
+  Platform,
   Scope,
   TFile,
   type App,
   type EventRef,
+  type KeymapContext,
   WorkspaceLeaf,
   requestUrl,
   setIcon
@@ -2909,6 +2912,19 @@ export class VisualAgentMapView extends ItemView {
     scope.register(["Shift"], "Enter", cardKey(true));
     // Mod+F opens the map search only while the keyboard is on the map itself; in an editor, the chat or any field it stays Obsidian's.
     scope.register(["Mod"], "f", (event: KeyboardEvent): boolean => this.searchKey(event));
+    // Mod+W closes the map tab, and a view's onClose cannot refuse: while the editor holds an unsaved draft the key asks
+    // Save / Discard / Keep editing first (living-node.md section 3) and the tab stays. A handler bound to a concrete key
+    // ends the search whatever it returns (Scope.handleKey), so the key would never reach Obsidian's "Close tab". This
+    // catch-all (registered last, after the concrete keys) answers undefined for every other key, which passes it on. The
+    // context holds Obsidian's normalized modifiers (Meta on macOS, Ctrl elsewhere), never "Mod".
+    scope.register(null, null, (event: KeyboardEvent, context: KeymapContext) => {
+      if (context.modifiers !== (Platform.isMacOS ? "Meta" : "Ctrl") || context.key?.toLowerCase() !== "w")
+        return undefined;
+      const open = this.aiCardOpen;
+      if (this.closed || event.isComposing || !open?.win.hasDraft()) return undefined;
+      open.win.requestClose();
+      return false;
+    });
     this.scope = scope;
   }
   /** Mod+F: true leaves the key to Obsidian, false means the map search took it. */
@@ -12456,12 +12472,14 @@ export class VisualAgentMapView extends ItemView {
       if (target) {
         map.nodes = this.onScreenSiblingOrder(map);
         // The moved branches go under the target in the order they have on screen: by their place along the target's sibling axis (the selection lists them in the saved order, which may differ, also across old parents).
-        const vertical = ["down", "up"].includes(this.directionOf(map, target.id));
-        const along = (root: MapNode) => {
-          const node = map.nodes.find(item => item.id === root.id)!;
-          return vertical ? node.x : node.y;
-        };
-        roots = [...roots].sort((a, b) => along(a) - along(b));
+        if (roots.length > 1) {
+          const vertical = ["down", "up"].includes(this.directionOf(map, target.id));
+          const along = (root: MapNode) => {
+            const node = map.nodes.find(item => item.id === root.id)!;
+            return vertical ? node.x : node.y;
+          };
+          roots = [...roots].sort((a, b) => along(a) - along(b));
+        }
       }
       // Decided per branch before the move: it leaves a parent that grows the way the target grows (and on the same side in a balanced map).
       const carried = new Set(
@@ -17319,10 +17337,34 @@ export class VisualAgentMapView extends ItemView {
       // A change between the last input check and this listener is not missed.
       void check();
     };
+    // An unsaved draft kept from an earlier close of this card's editor (data.json), offered back by the editor.
+    const drafts = (this.plugin.settings.livingEditorDrafts ??= {});
+    if (node && pruneEditorDrafts(drafts, mapId, new Set(this.map.nodes.map(item => item.id))))
+      void this.plugin.saveSettings();
+    const draftKey = node ? editorDraftKey(mapId, node.id) : null;
     const win = new AiCardPopover(
       {
         cardTitle: node ? (note?.title ?? node.path) : null,
         initial: { question: split.question, sources: split.sources, keepOld: true },
+        restored: draftKey ? drafts[draftKey] : undefined,
+        persist: draft => {
+          if (!draftKey) return;
+          if (!draft) {
+            if (!drafts[draftKey]) return;
+            delete drafts[draftKey];
+          } else {
+            drafts[draftKey] = {
+              title: draft.values.title,
+              question: draft.values.question,
+              sources: draft.values.sources,
+              reconfirm: draft.values.reconfirm ?? [],
+              base: draft.base,
+              at: Date.now()
+            };
+            capEditorDrafts(drafts);
+          }
+          void this.plugin.saveSettings();
+        },
         anchor: () => {
           const area = this.contentEl?.querySelector<HTMLElement>(".vam-canvas-overlay")?.getBoundingClientRect();
           return area ? { card: area, area, controls: null } : null;
@@ -18565,27 +18607,37 @@ export class VisualAgentMapView extends ItemView {
   ): Promise<ChatOutcome> {
     let done = 0;
     let reason = t("ui.map_chat_skip_unavailable");
+    // True while `reason` is one chatExpand already told by a Notice.
+    let noticed = false;
     for (const id of targets) {
       if (signal.aborted) break;
       const target = this.map?.nodes.find(item => item.id === id);
       if (!target) continue;
       if (this.topicChatBusy(target)) {
         reason = t("ui.ai_running_ai");
+        noticed = false;
         continue;
       }
       const note = await this.plugin.repo.readNote(target.path, this.map ?? undefined);
       if (this.aiLockReason("write", [id], new Map([[id, note]]))) {
         reason = t("ui.ai_locked_notice");
+        noticed = false;
         continue;
       }
       if (action.action === "research_standard") {
         const run = await this.runTopicChatResearch(target, note, mode, language, action.direction, signal);
         if (run.result) done++;
-        else if (run.failure) reason = run.failure;
+        else if (run.failure) {
+          reason = run.failure;
+          noticed = false;
+        }
       } else if (action.action === "expand") {
         const outcome = await this.chatExpand(target, action.direction, signal);
         if (outcome.status === "succeeded") done++;
-        else if (outcome.status === "failed") reason = outcome.reason;
+        else if (outcome.status === "failed") {
+          reason = outcome.reason;
+          noticed = true;
+        }
       } else if (action.action === "synthesize") {
         let written = false;
         await this.startSynthesis(
@@ -18602,6 +18654,7 @@ export class VisualAgentMapView extends ItemView {
           action.direction,
           message => {
             reason = message;
+            noticed = false;
           },
           () => {},
           {
@@ -18614,7 +18667,7 @@ export class VisualAgentMapView extends ItemView {
         if (written) done++;
       }
     }
-    return done ? { status: "done" } : { status: "failed", reason };
+    return done ? { status: "done" } : { status: "failed", reason, ...(noticed ? { noticed } : {}) };
   }
   private topicChatOpenFor(entry: TopicChatEntry): boolean {
     return this.topicChatOpen?.entry === entry;
@@ -25771,6 +25824,7 @@ export class VisualAgentMapView extends ItemView {
       };
     return {
       status: outcome.status,
+      ...(outcome.noticed ? { noticed: true } : {}),
       text: t(
         outcome.status === "skipped" ? "ui.map_chat_line_skipped_0_1" : "ui.map_chat_line_failed_0_1",
         label,

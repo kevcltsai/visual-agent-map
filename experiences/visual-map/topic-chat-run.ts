@@ -190,7 +190,16 @@ export class TopicChatRun {
       if (refused) sentence = [sentence, t("ui.topic_chat_out_of_scope")].filter(Boolean).join("\n\n");
       if (!sentence) sentence = t("ui.topic_chat_result_unknown");
       if (controller.signal.aborted) this.settle(entry, t("ui.topic_chat_stopped"), live, false, "stopped", true);
-      else this.settle(entry, sentence, live, true, problems.length ? "failed" : "done", true);
+      // An action that failed with its own Notice (an expansion) has told the user: the end of the run adds none.
+      else
+        this.settle(
+          entry,
+          sentence,
+          live,
+          !(problems.length && problems.every(line => line.noticed)),
+          problems.length ? "failed" : "done",
+          true
+        );
     } catch (error) {
       end();
       const stopped = controller.signal.aborted;

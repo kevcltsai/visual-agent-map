@@ -283,7 +283,7 @@ test('A4: Mod+Z / Mod+Shift+Z live on the view scope, run travel once from any f
   // The same key event reaching both registered shift variants undoes one step only.
   travels.length = 0;
   const shared = { key: 'Z', target: element('div'), isComposing: false };
-  for (const k of scope.keys.filter(k => k.modifiers.includes('Shift'))) k.func(shared, {});
+  for (const k of scope.keys.filter(k => k.modifiers?.includes('Shift'))) k.func(shared, {});
   await tick();
   assert.deepEqual(travels, [true], 'no double undo');
   // A text control keeps its own undo: not handled, no travel.

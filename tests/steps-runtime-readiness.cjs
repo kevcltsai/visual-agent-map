@@ -129,6 +129,22 @@ for (const status of ['error', 'loading', 'idle']) {
   });
 }
 
+test('P5.8c Codex refused at discovery (error with a reason): the Notice names the reason, not "model unavailable"', async () => {
+  const reason = 'VAM stub mode (fail closed): codex refused';
+  const { plugin, seen } = fixture({ refresh: async provider => ({ provider, status: 'error', models: [], error: reason }) });
+  plugin.modelLabel = id => `label(${id})`;
+  assert.equal(await plugin.aiReadyForModel(CODEX), false);
+  assert.deepEqual(notices, [`Codex is not ready (${reason}). It may not be running or signed in. ${WHERE}`]);
+  assert.deepEqual(seen.logs, [['warn', `Codex App Server is not ready yet: ${reason}`]]);
+});
+
+test('P5.8c Codex lists models without the chosen one: still model-unavailable', async () => {
+  const { plugin } = fixture({ refresh: async provider => ({ provider, status: 'ready', models: ['other'] }) });
+  plugin.modelLabel = id => `label(${id})`;
+  assert.equal(await plugin.aiReadyForModel(CODEX), false);
+  assert.deepEqual(notices, [`label(${CODEX}) is not available in Codex right now. Pick another model, or check the connection. ${WHERE}`]);
+});
+
 test('X6 Codex discovery that throws logs one warning with the text, says it in a Notice (UX B8) and says no', async () => {
   // An Error of the plugin's own realm logs its message; anything else is logged as String(thrown) (this realm's Error
   // is "Error: boom2", a bare string is itself).

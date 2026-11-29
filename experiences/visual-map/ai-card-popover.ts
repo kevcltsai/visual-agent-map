@@ -78,6 +78,14 @@ export class AiCardPopover {
     parent: HTMLElement
   ) {
     this.sources = [...host.initial.sources];
+    // Closing the whole window (or quitting) runs neither the 600 ms debounce nor destroy(): keep the draft before the page goes.
+    if (host.persist) {
+      const keep = (): void => {
+        if (!this.destroyed && !this.discarded) this.flushDraft();
+      };
+      window.addEventListener("beforeunload", keep);
+      this.cleanups.push(() => window.removeEventListener("beforeunload", keep));
+    }
     this.el = parent.createDiv({ cls: "vam-ai-card-pop vam-living-editor" });
     this.el.setAttr("role", "dialog");
     const labelId = `vam-ai-card-pop-label-${++seq}`;

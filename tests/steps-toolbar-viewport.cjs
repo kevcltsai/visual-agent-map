@@ -1189,3 +1189,31 @@ test('chooseCardToolsSpot: at 25% a selected 70x25 card keeps its centre free of
   const reach = spot.side === 'top' ? spot.rect.bottom - card.top : spot.side === 'bottom' ? card.bottom - spot.rect.top : 0;
   assert.ok(reach < (card.bottom - card.top) / 2, `row reaches ${reach}px into a 25px card`);
 });
+
+test('chooseCardToolsSpot: at 25% the tool row stays off the card title (empty header and status chip) when another clear spot exists', () => {
+  const card = { left: 400, right: 470, top: 300, bottom: 325 };
+  const size = { width: 173, height: 32 };
+  const row = { left: card.right - 2.5 - size.width, right: card.right - 2.5 };
+  const visible = { left: 0, right: 1400, top: 0, bottom: 900 };
+  const above = { left: 380, right: 490, top: 200, bottom: 270 };
+  const below = { left: 380, right: 490, top: 355, bottom: 440 };
+  const cases = [
+    { name: 'empty header (title 5-10px down), room above and below', title: { left: 404, right: 466, top: 305, bottom: 310 }, others: [above, below] },
+    { name: 'status chip (title 11-16px down), room above and below', title: { left: 404, right: 466, top: 311, bottom: 316 }, others: [above, below] },
+    { name: 'status chip, only above is free', title: { left: 404, right: 466, top: 311, bottom: 316 }, others: [below] }
+  ];
+  for (const c of cases) {
+    const spot = inset.chooseCardToolsSpot({ card, row, size, others: c.others, controls: [], visible, title: c.title });
+    assert.equal(inset.rectsIntersect(spot.rect, c.title), false, `${c.name}: row on ${spot.side} (inset ${spot.inset}) covers the title, so a double-click would not rename`);
+    assert.equal(c.others.some(o => inset.rectsIntersect(spot.rect, o)), false, `${c.name}: row covers a neighbour`);
+  }
+});
+test('chooseCardToolsSpot: a spot over the title is still taken when every other spot covers a neighbour', () => {
+  const card = { left: 400, right: 470, top: 300, bottom: 325 };
+  const size = { width: 173, height: 32 };
+  const row = { left: card.right - 2.5 - size.width, right: card.right - 2.5 };
+  const others = [{ left: 380, right: 490, top: 200, bottom: 286 }, { left: 380, right: 490, top: 339, bottom: 440 }, { left: 200, right: 396, top: 286, bottom: 339 }, { left: 474, right: 700, top: 286, bottom: 339 }];
+  const title = { left: 404, right: 466, top: 305, bottom: 310 };
+  const spot = inset.chooseCardToolsSpot({ card, row, size, others, controls: [], visible: { left: 0, right: 1400, top: 0, bottom: 900 }, title });
+  assert.ok(spot.rect, 'a spot is still chosen');
+});

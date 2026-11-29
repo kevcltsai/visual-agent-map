@@ -610,3 +610,19 @@ test('map change scope: adding a card leaves unrelated old-format notes byte-ide
   assert.notEqual(rootAfter, rootBefore, 'the parent was rewritten');
   assert.ok(rootAfter.includes(fresh.path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the parent child list names the new card');
 });
+
+test('map change scope (control): the explicit rebuild still normalizes every old-format note', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
+  for (const key of ['b', 'c']) {
+    const file = h.app.vault.getAbstractFileByPath(node(key).path);
+    const old = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => old);
+  }
+  await h.view.addNode(node('root'), 'Scoped child', true, false);
+  assert.doesNotMatch(await read(node('b')), /agent-map-references:/, 'the ordinary write left b alone');
+  await h.repo.rebuildDerivedData();
+  for (const key of ['b', 'c']) assert.match(await read(node(key)), /agent-map-references:[\s\S]*cssclasses|cssclasses:[\s\S]*agent-map-references:/, `${key} normalized by the explicit rebuild`);
+});

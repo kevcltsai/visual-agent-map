@@ -279,7 +279,8 @@ export function derivedNotePaths(before: MapDocument, after: MapDocument): strin
             node.path,
             node.parentId ? (pathOf.get(node.parentId) ?? node.parentId) : null,
             map.nodes.filter(item => item.parentId === node.id).map(item => item.path),
-            ends.get(node.id) ?? []
+            // The other end's path too: a renamed partner changes this note's relation line.
+            (ends.get(node.id) ?? []).map(end => [end, pathOf.get(end.slice(end.search(/[<>]/) + 1))])
           ])
         }
       ])

@@ -152,6 +152,7 @@ import { AiExchangeLog } from "./ai-exchange-log";
 import { AiUsageStore } from "./core/ai-usage-store";
 import { VaultWriteRecovery } from "./core/vault-write-recovery";
 import { PendingSuggestions } from "./pending-suggestions";
+import { PendingNoteWrites } from "./pending-note-writes";
 import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
 import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchange-io";
@@ -1434,6 +1435,16 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
     }
     this.repo = new Repository(this.app, this.settings, recovery);
+    // Card notes a batch wrote before their Map.md write: what startup adoption is allowed to take back (plugin folder, not a note).
+    if (this.manifest.dir) {
+      this.repo.pendingWrites = new PendingNoteWrites(
+        this.app.vault.adapter,
+        normalizePath(`${this.manifest.dir}/pending-note-writes.json`),
+        error =>
+          this.logs.appendLog("error", `pending-note-writes.json: ${error instanceof Error ? error.message : String(error)}`)
+      );
+      await this.repo.pendingWrites.load();
+    }
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     this.repo.onUnreadableMaps = failures => this.reportUnreadableMaps(failures);
     // Takes back card notes whose Map.md write a crash cut off, before any rebuildDerivedData strips their map id and
@@ -1442,9 +1453,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     // already migrated adopts on layout ready, when Obsidian has finished scanning the vault folder (a note added while VAM
     // was closed is not in the file list before that). An unmigrated vault adopts at once, ahead of its migrate and rebuild,
     // inside `ready`. A failure is logged by mutate, not fatal; views open meanwhile re-read the map through mutate.
-    const adopt = (): Promise<void> =>
+    const adopt = (keepRecord = false): Promise<void> =>
       this.mutate(async () => {
         const adopted = await this.repo.adoptOrphanNodeNotes({
+          keepRecord,
           skipped: path => this.logs.appendLog("warn", t("log.orphan_note_skipped_duplicate_id_0", path)),
           failed: (mapPath, error) =>
             this.logs.appendLog("warn", `${mapPath}: ${error instanceof Error ? error.message : String(error)}`)
@@ -1453,9 +1465,9 @@ export default class VisualAgentMapPlugin extends Plugin {
       }).catch(() => undefined);
     // An unmigrated vault adopts once inside `ready` (ahead of its migrate rebuild) and again after the layout, which
     // catches notes Obsidian had not scanned yet; adoption is idempotent. `orphansAdopted` is the last of these.
-    const firstAdopt = this.settings.migrated ? Promise.resolve() : adopt();
+    const firstAdopt = this.settings.migrated ? Promise.resolve() : adopt(true);
     const layoutReady = new Promise<void>(resolve => this.app.workspace.onLayoutReady(resolve));
-    this.orphansAdopted = firstAdopt.then(() => layoutReady).then(adopt);
+    this.orphansAdopted = firstAdopt.then(() => layoutReady).then(() => adopt());
     const initialize = (
       this.settings.migrated
         ? Promise.resolve()

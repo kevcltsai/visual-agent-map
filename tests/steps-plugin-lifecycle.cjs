@@ -144,6 +144,10 @@ test('P3.9 load: a vault with a stale Living card makes no AI call and writes no
 async function bootWithOrphan(migrated, { hideUntilScanned }) {
   const f = S.fixture('en');
   const mapPath = await f.repo.createMap('Crashed batch'), doc = await f.repo.readMap(mapPath);
+  // The crashed batch's pending record lives in the plugin folder; the restarted plugin reads it from there.
+  const stored = new Map(), STORE = 'plugins/vam/pending-note-writes.json';
+  const adapter = { exists: async p => stored.has(p), read: async p => stored.get(p), write: async (p, v) => { stored.set(p, v); }, rename: async (a, b) => { stored.set(b, stored.get(a)); stored.delete(a); }, remove: async p => { stored.delete(p); } };
+  f.repo.pendingWrites = new (S.load('pending-note-writes.ts').PendingNoteWrites)(adapter, STORE);
   const orphan = await f.repo.createNote('Night market', 'a', doc, mapPath, 'workspace');
   const handlers = [], adoptCalls = [], layoutCallbacks = [];
   // Cold start: Obsidian is still scanning the vault folder, so the note added while VAM was closed is not listed yet.
@@ -157,11 +161,11 @@ async function bootWithOrphan(migrated, { hideUntilScanned }) {
     repo = value;
   } });
   const plugin = new Proxy(bare, { get: (target, key, receiver) => key in target || typeof key !== 'string' || !/^(register|add)/.test(key) ? Reflect.get(target, key, receiver) : () => ({ setAttribute() {}, addClass() {}, addEventListener() {} }) });
-  plugin.manifest = { id: 'visual-agent-map', version: '0.0.0-test', dir: '' };
+  plugin.manifest = { id: 'visual-agent-map', version: '0.0.0-test', dir: 'plugins/vam' };
   const on = (name, handler) => { handlers.push([name, handler]); return {}; };
   plugin.app = { ...f.app, fileManager: f.app.fileManager,
     metadataCache: { ...f.app.metadataCache, on: () => ({}) },
-    vault: { ...f.app.vault, on, getMarkdownFiles: () => f.app.vault.getMarkdownFiles().filter(file => state.scanned || file.path !== orphan.path) },
+    vault: { ...f.app.vault, adapter, on, getMarkdownFiles: () => f.app.vault.getMarkdownFiles().filter(file => state.scanned || file.path !== orphan.path) },
     workspace: { onLayoutReady: callback => layoutCallbacks.push(callback), on: () => ({}), getLeavesOfType: () => [], getActiveFile: () => null, getActiveViewOfType: () => null, layoutReady: false }, loadLocalStorage: () => null, saveLocalStorage() {} };
   plugin.loadData = async () => ({ migrated, structureVersion: 2, workspaceInitialized: true, noteStylesFolder: 'WS/Styles' });
   plugin.saveData = async () => {};
@@ -169,7 +173,7 @@ async function bootWithOrphan(migrated, { hideUntilScanned }) {
   const logs = [];
   plugin.logs = { appendLog: (level, line) => logs.push([level, line]), dispose() {} };
   await plugin.onload();
-  return { f, mapPath, orphan, plugin, bare, handlers, adoptCalls, layoutCallbacks, state, logs, fireLayout: () => { for (const callback of layoutCallbacks) callback(); } };
+  return { f, stored, STORE, mapPath, orphan, plugin, bare, handlers, adoptCalls, layoutCallbacks, state, logs, fireLayout: () => { for (const callback of layoutCallbacks) callback(); } };
 }
 const resolvedNow = async promise => { let done = false; promise.then(() => { done = true; }); await delay(20); return done; };
 
@@ -184,6 +188,7 @@ test('DX-orphan startup (migrated vault): ready does not wait for the layout; ad
   assert.equal(t.adoptCalls.length, 1, 'adoption ran exactly once, after the layout was ready');
   assert.ok((await t.f.repo.readMap(t.mapPath)).nodes.some(node => node.id === t.orphan.id), 'the orphan is listed in Map.md');
   assert.ok(t.logs.some(([, line]) => /Recovered 1 card note/.test(line)), 'the adoption is logged');
+  assert.equal(t.stored.get(t.STORE), '[]', 'the pending record is cleared after adoption');
   // A chat batch is now staging: the note is written, Map.md does not list it yet.
   const staged = await t.f.repo.createNote('Staged card', 'a', await t.f.repo.readMap(t.mapPath), t.mapPath, 'workspace');
   const mapBefore = t.f.contents.get(t.mapPath);

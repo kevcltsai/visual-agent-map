@@ -395,13 +395,24 @@ integrationTest('a crash between a new card note and its Map.md write leaves no 
   assert.ok(map.nodes.some(item => item.id === orphan.id && item.parentId === null), 'the orphan note is listed in Map.md again');
   assert.match(contents.get(orphan.path), /agent-map-id: /, 'the note keeps its map id');
 });
-integrationTest('DX-crash order: a derived-data rebuild before adoption strips the orphan\'s map id, so adoption must come first', async () => {
+integrationTest('DX-crash order: a derived-data rebuild no longer strips an ownerless note\'s map id, and adoption still takes a recorded orphan after it', async () => {
   const { repo, contents } = fixture();
   const mapPath = await repo.createMap('Order'), doc = await repo.readMap(mapPath);
   const orphan = await repo.createNote('Late', 'a', doc, mapPath, 'workspace');
   await repo.rebuildDerivedData();
-  assert.doesNotMatch(contents.get(orphan.path), /agent-map-id: /);
+  assert.match(contents.get(orphan.path), /agent-map-id: /);
+  assert.equal(await repo.adoptOrphanNodeNotes(), 1);
+});
+integrationTest('an unrecorded note naming the map (old orphan, copied or synced with fresh file times) is never adopted', async () => {
+  const { repo, app, contents, files } = fixture();
+  const mapPath = await repo.createMap('No record'), doc = await repo.readMap(mapPath);
+  const made = await repo.createNote('Old', 'a', doc, mapPath, 'workspace');
+  await repo.pendingWrites.remove(mapPath, () => true); // the record is gone: a restart without a crash
+  files.get(made.path).stat = { ctime: Date.now() + 1e6, mtime: Date.now() + 1e6, size: 1 };
+  const mapBefore = contents.get(mapPath), noteBefore = contents.get(made.path);
   assert.equal(await repo.adoptOrphanNodeNotes(), 0);
+  assert.equal(contents.get(mapPath), mapBefore);
+  assert.equal(contents.get(made.path), noteBefore);
 });
 integrationTest('adoption leaves an orphan that names another map or lies outside this map\'s topic root alone', async () => {
   const { repo, app, contents } = fixture();
@@ -426,6 +437,7 @@ integrationTest('adoption skips a copy whose node-id is already used and leaves 
   await repo.updateMap(mapPath, current => { current.nodes.push(real); });
   const copyPath = real.path.replace(/\.md$/, ' (conflict).md');
   await app.vault.create(copyPath, contents.get(real.path));
+  await repo.pendingWrites.add(mapPath, copyPath); // only a recorded path is ever considered
   const mapBefore = contents.get(mapPath), skipped = [];
   assert.equal(await repo.adoptOrphanNodeNotes({ skipped: path => skipped.push(path) }), 0);
   assert.equal(JSON.stringify(skipped), JSON.stringify([copyPath]));
@@ -437,7 +449,7 @@ integrationTest('adoption keeps the original of an id collision, not its "(1)", 
   const original = await repo.createNote('Night market', 'a', doc, mapPath, 'workspace');
   const dir = original.path.replace(/\/[^/]+$/, ''), base = original.path.split('/').pop().replace(/\.md$/, '');
   const copies = [`${dir}/${base} (1).md`, `${dir}/${base} 2.md`, `${dir}/${base}.sync-conflict-20260101.md`];
-  for (const path of copies) await app.vault.create(path, contents.get(original.path));
+  for (const path of copies) { await app.vault.create(path, contents.get(original.path)); await repo.pendingWrites.add(mapPath, path); }
   const skipped = [];
   assert.equal(await repo.adoptOrphanNodeNotes({ skipped: path => skipped.push(path) }), 1);
   assert.equal(JSON.stringify((await repo.readMap(mapPath)).nodes.map(node => node.path)), JSON.stringify([original.path]));

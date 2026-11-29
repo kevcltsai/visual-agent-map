@@ -96,10 +96,8 @@ test('O4: a stale node path after an external rename keeps its references until 
   assert.equal(h.contents.get(moved), before, 'the moved note keeps id and references while the map is stale');
 });
 
-test('O5: an old orphan survives rebuild and a restart adoption: not on the map, bytes unchanged', async () => {
+test('O5: an old orphan survives rebuild and a restart adoption: not on the map, bytes unchanged (no pending record)', async () => {
   const h = await setup();
-  const mapFile = h.files.get(h.mapPath), orphan = h.files.get(h.orphanPath);
-  orphan.stat.ctime = mapFile.stat.mtime - 1000; // created before the map was last saved
   const mapBefore = h.contents.get(h.mapPath), before = h.contents.get(h.orphanPath);
   await h.repo.rebuildDerivedData({ roots: [h.root] });
   assert.equal(await h.repo.adoptOrphanNodeNotes(), 0, 'nothing adopted');
@@ -107,10 +105,52 @@ test('O5: an old orphan survives rebuild and a restart adoption: not on the map,
   assert.equal(h.contents.get(h.orphanPath), before, 'orphan bytes unchanged');
 });
 
-test('O6 (guard): a note created after the map was last saved, naming it, is still adopted', async () => {
+test('O5b: file times are no crash signal: a copied/synced old orphan with ctime and mtime newer than Map.md is not adopted', async () => {
   const h = await setup();
   const mapFile = h.files.get(h.mapPath), orphan = h.files.get(h.orphanPath);
-  orphan.stat.ctime = mapFile.stat.mtime + 1000; // the crash orphan: its Map.md write never happened
+  orphan.stat.ctime = mapFile.stat.mtime + 100000; // sync, Finder copy, restore or git checkout: all times are now
+  orphan.stat.mtime = mapFile.stat.mtime + 100000;
+  const mapBefore = h.contents.get(h.mapPath), before = h.contents.get(h.orphanPath);
+  assert.equal(await h.repo.adoptOrphanNodeNotes(), 0);
+  assert.equal(h.contents.get(h.mapPath), mapBefore, 'Map.md unchanged');
+  assert.equal(h.contents.get(h.orphanPath), before, 'orphan bytes unchanged');
+});
+
+test('O6: a path in a surviving pending record, naming the map, is adopted and the record is cleared', async () => {
+  const h = await setup();
+  await h.repo.pendingWrites.add(h.mapPath, h.orphanPath); // the crashed batch wrote this record before the note
   assert.equal(await h.repo.adoptOrphanNodeNotes(), 1);
   assert.ok((await h.repo.readMap(h.mapPath)).nodes.some(n => n.path === h.orphanPath));
+  assert.equal(JSON.stringify(h.repo.pendingWrites.mapPaths()), JSON.stringify([]), 'the record is cleared');
+  assert.equal(await h.repo.adoptOrphanNodeNotes(), 0, 'a second start adopts nothing more');
+});
+
+test('O7: a batch crash through the real write path: record survives on disk, a restart adopts the card and clears it; an unrecorded old orphan stays', async () => {
+  const { PendingNoteWrites } = load('pending-note-writes.ts');
+  const h = await setup();
+  const saved = new Map();
+  const adapter = { exists: async p => saved.has(p), read: async p => saved.get(p), write: async (p, v) => { saved.set(p, v); }, rename: async (a, b) => { saved.set(b, saved.get(a)); saved.delete(a); }, remove: async p => { saved.delete(p); } };
+  h.repo.pendingWrites = new PendingNoteWrites(adapter, 'plugin/pending-note-writes.json');
+  const note = await h.repo.createNote('Crash card', 'm', h.doc, h.mapPath, 'workspace'); // Map.md write never happens
+  const before = h.contents.get(h.orphanPath);
+  const restarted = new PendingNoteWrites(adapter, 'plugin/pending-note-writes.json');
+  await restarted.load();
+  h.repo.pendingWrites = restarted;
+  assert.equal(JSON.stringify(restarted.paths(h.mapPath)), JSON.stringify([note.path]));
+  assert.equal(await h.repo.adoptOrphanNodeNotes(), 1);
+  const nodes = (await h.repo.readMap(h.mapPath)).nodes;
+  assert.equal(JSON.stringify(nodes.map(n => n.path)), JSON.stringify([note.path]), 'only the recorded card is adopted');
+  assert.equal(h.contents.get(h.orphanPath), before, 'the unrecorded old orphan is untouched');
+  assert.equal(saved.get('plugin/pending-note-writes.json'), '[]', 'the record is cleared on disk');
+});
+
+test('O8: the record is cleared after a successful Map.md write that lists the card, and keeps an unlisted one', async () => {
+  const h = await setup();
+  const a = await h.repo.createNote('A', 'm', h.doc, h.mapPath, 'workspace');
+  const b = await h.repo.createNote('B', 'm', h.doc, h.mapPath, 'workspace');
+  assert.deepEqual([...h.repo.pendingWrites.paths(h.mapPath)].sort(), [a.path, b.path].sort());
+  await h.repo.updateMap(h.mapPath, map => { map.nodes.push(a); });
+  assert.equal(JSON.stringify(h.repo.pendingWrites.paths(h.mapPath)), JSON.stringify([b.path]));
+  await h.repo.saveMap(h.mapPath, { ...(await h.repo.readMap(h.mapPath)), nodes: [a, b] });
+  assert.equal(JSON.stringify(h.repo.pendingWrites.mapPaths()), JSON.stringify([]));
 });

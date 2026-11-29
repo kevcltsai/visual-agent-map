@@ -116,6 +116,7 @@ import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiWriteGate } from "./core/ai-write-gate";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
+import { PendingNoteWrites } from "./pending-note-writes";
 import { splitFrontmatter } from "./core/link-rewrite";
 import { rewriteCopiedLinks } from "./core/copy-links";
 import { keepFrontmatterFormatting } from "./core/rename-link-guard";
@@ -441,6 +442,8 @@ export class Repository {
   private readonly viewportChanges = new WeakSet<object>();
   /** Per Map.md path: the node coordinates of the last text this plugin wrote there (memory only; see {@link coordinatesChangedOutside}). */
   private readonly writtenCoordinates = new Map<string, string>();
+  /** Card notes written before their Map.md write; the only crash-rescue signal for {@link adoptOrphanNodeNotes}. */
+  pendingWrites = new PendingNoteWrites();
 
   constructor(
     app: App,
@@ -1295,6 +1298,7 @@ export class Repository {
     const created = await this.createUniqueNote(
       folder,
       title,
+      mapPath,
       complete ? path => this.patchedNote(path, shell, complete.patch, complete.options ?? {}) : shell,
       onCreate
     );
@@ -1377,6 +1381,7 @@ export class Repository {
   private async createUniqueNote(
     folder: string,
     title: string,
+    mapPath: string,
     content: string | ((path: string) => string),
     onCreate?: (path: string, text: string) => void
   ): Promise<TFile> {
@@ -1385,6 +1390,8 @@ export class Repository {
       const path = this.unique(folder, title, failed);
       const text = typeof content === "function" ? content(path) : content;
       onCreate?.(path, text);
+      // Recorded before the file exists: a crash between this write and Map.md's leaves a path startup may adopt.
+      await this.root.pendingWrites.add(mapPath, path);
       try {
         return await this.app.vault.create(path, text);
       } catch (error) {
@@ -1425,7 +1432,7 @@ export class Repository {
     metadata["topic-state"] = "active";
     metadata.title = title;
     const body = source.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "").replace(/^# .*$/m, () => `# ${title}`);
-    const created = await this.createUniqueNote(folder, title, `---\n${stringifyYaml(metadata)}---\n${body}`);
+    const created = await this.createUniqueNote(folder, title, mapPath, `---\n${stringifyYaml(metadata)}---\n${body}`);
     return { id, path: created.path, parentId: null, x: 80, y: 80, collapsed: false };
   }
 
@@ -1855,6 +1862,14 @@ export class Repository {
       return text;
     });
     this.writtenCoordinates.set(path, print);
+    await this.clearListedPending(path, map);
+  }
+
+  /** Map.md now lists these notes: they are no longer a pending batch write. */
+  private async clearListedPending(mapPath: string, map: MapDocument): Promise<void> {
+    if (!this.root.pendingWrites.paths(mapPath).length) return;
+    const listed = new Set(map.nodes.map(node => node.path));
+    await this.root.pendingWrites.remove(mapPath, item => listed.has(item));
   }
 
   /**
@@ -1920,6 +1935,7 @@ export class Repository {
     if (this.viewportChanges.has(change)) this.viewportChanges.add(transform);
     await this.app.vault.process(this.file(path), transform);
     this.writtenCoordinates.set(path, print);
+    await this.clearListedPending(path, updated!);
     return updated!;
   }
 
@@ -2092,17 +2108,24 @@ export class Repository {
   }
 
   /**
-   * Startup recovery for a crash between a card note and its Map.md write (batch chat writes notes first, Map.md at the
-   * end): a node note that names a map by `agent-map-id`, lies under that map's topic root, is active, is listed by
-   * no map and was created after that map's Map.md was last written (a crash orphan is newer than the save that never
-   * happened) is added to that map as a root node, after the existing nodes. Nothing is deleted or rewritten except
-   * Map.md. An older unlisted note keeps its place and is never adopted (storage-data: old orphans are not classified
-   * again; a rebuild keeps their `agent-map-id`, so age is what tells them apart). Must run only when no chat batch can
-   * be in flight (plugin startup). Returns how many notes were adopted.
+   * Startup recovery for a crash between a card note and its Map.md write (a batch writes notes first, Map.md at the
+   * end). Only a path in the surviving pending record (see PendingNoteWrites: written before the note, cleared when
+   * Map.md lists it) is adopted, and only when its note names that map by `agent-map-id`, lies under the map's topic
+   * root, is active and is listed by no map: it becomes a root node after the existing nodes. No record, nothing
+   * adopted: file times cannot tell a crash orphan from an old unlisted note (a sync, copy or restore resets them), and
+   * old orphans stay where they are (storage-data). Nothing is deleted or rewritten except Map.md. The record is
+   * cleared at the end unless `report.keepRecord` (a first pass of two). Must run only when no chat batch can be in
+   * flight (plugin startup). Returns how many notes were adopted.
    */
   async adoptOrphanNodeNotes(
-    report: { skipped?: (path: string) => void; failed?: (mapPath: string, error: unknown) => void } = {}
+    report: {
+      skipped?: (path: string) => void;
+      failed?: (mapPath: string, error: unknown) => void;
+      keepRecord?: boolean;
+    } = {}
   ): Promise<number> {
+    const pending = this.root.pendingWrites;
+    if (!pending.mapPaths().length) return 0;
     const maps = await this.readableMaps();
     const listed = new Set<string>(),
       usedIds = new Set<string>();
@@ -2111,32 +2134,29 @@ export class Repository {
         listed.add(node.path);
         usedIds.add(node.id);
       }
-    const candidates: { path: string; id: string; mapId: string; created: number }[] = [];
+    const recorded = new Set(pending.mapPaths().flatMap(mapPath => pending.paths(mapPath)));
+    const candidates: { path: string; id: string; mapId: string }[] = [];
     for (const file of await this.markedFiles("agent-map-node")) {
-      if (listed.has(file.path)) continue;
+      if (listed.has(file.path) || !recorded.has(file.path)) continue;
       const fm = frontmatter(await this.app.vault.cachedRead(file));
       const mapId = text(fm["agent-map-id"]);
       if (!mapId || text(fm["topic-state"], "active") !== "active") continue;
-      candidates.push({
-        path: file.path,
-        id: text(fm["node-id"]),
-        mapId,
-        created: file.stat?.ctime ?? file.stat?.mtime ?? 0
-      });
+      candidates.push({ path: file.path, id: text(fm["node-id"]), mapId });
     }
     // The original wins an id collision: a "name (1)", iCloud "name 2" or conflict copy sorts after the file it copies.
     const copyLike = (path: string): boolean => /(?: \(\d+\)| \d+)\.md$|conflict[^/]*\.md$/i.test(path);
     candidates.sort((a, b) => Number(copyLike(a.path)) - Number(copyLike(b.path)) || a.path.localeCompare(b.path));
     let adopted = 0;
+    const failedMaps = new Set<string>();
     for (const { file, map } of maps) {
       const root = this.topicRoot(file.path);
       const own = candidates.filter(
         item =>
           item.mapId === map.id &&
+          pending.paths(file.path).includes(item.path) &&
           item.path.startsWith(`${root}/`) &&
           !item.path.startsWith(`${root}/Archive/`) &&
-          !item.path.startsWith(`${root}/Unassigned/`) &&
-          item.created >= (file.stat?.mtime ?? 0)
+          !item.path.startsWith(`${root}/Unassigned/`)
       );
       if (!own.length) continue;
       let added = 0;
@@ -2171,9 +2191,17 @@ export class Repository {
         adopted += added;
       } catch (error) {
         // One unwritable map must not keep the later maps from getting their orphans back.
+        failedMaps.add(file.path);
         report.failed?.(file.path, error);
       }
     }
+    if (!report.keepRecord)
+      for (const mapPath of pending.mapPaths())
+        if (
+          !failedMaps.has(mapPath) &&
+          (maps.some(item => item.file.path === mapPath) || !this.app.vault.getAbstractFileByPath(mapPath))
+        )
+          await pending.remove(mapPath, () => true);
     return adopted;
   }
 

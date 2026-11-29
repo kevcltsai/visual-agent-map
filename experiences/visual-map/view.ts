@@ -12689,9 +12689,7 @@ export class VisualAgentMapView extends ItemView {
       pairs: Array<{ from: string; to: string }>,
       relations: TopicRelation[]
     ) => Promise<void>,
-    cross?: CrossCut,
-    /** True: the derived-data rebuild after the write covers only the new copies, no other note of the map (storage-data: a note without a reason to change stays byte-identical). */
-    newOnly = false
+    cross?: CrossCut
   ): Promise<MapNode[]> {
     const viewport = clone(before.viewport);
     const copies: MapNode[] = [],
@@ -12705,12 +12703,14 @@ export class VisualAgentMapView extends ItemView {
       await create(copies, pairs, newRelations);
       // Only the new copies are written, before the transaction; a failure parks them like any other.
       if (pairs.length) await repo.rewriteCopiedNoteLinks(pairs);
-      // The rebuild after the paste covers this map only: notes elsewhere (the copied source, for one) stay as written (B27).
+      // The rebuild after the paste covers the new copies and the target parent (its child list) only: no other note of
+      // the map or the vault is rewritten (B27; storage-data: a note without a reason to change stays byte-identical).
       const tx = cross
         ? cross.begin()
-        : this.beginMapTransaction(
-            newOnly ? { roots: [], paths: copies.map(copy => copy.path) } : { roots: [repo.topicRoot(this.path)] }
-          );
+        : this.beginMapTransaction({
+            roots: [],
+            paths: [...copies.map(copy => copy.path), ...(target ? [target.path] : [])]
+          });
       for (const copy of copies) tx.create(copy.path, parkFolder, before.id);
       cross?.join(tx);
       entry = await tx
@@ -12745,14 +12745,15 @@ export class VisualAgentMapView extends ItemView {
       // The copies are created outside the transaction: park them (never delete them) and rebuild.
       let parkFailure: { error: unknown } | undefined;
       try {
-        let parkedAny = false;
+        const parkedPaths: string[] = [];
         for (const copy of copies) {
           if (!this.app.vault.getAbstractFileByPath(copy.path)) continue;
           const parked = await repo.moveUnique(copy.path, parkFolder);
-          parkedAny = true;
+          parkedPaths.push(parked);
           await repo.setLifecycle(parked, before.id, "", "unassigned");
         }
-        if (parkedAny) await this.plugin.rebuildDerivedData();
+        // Only the parked copies are rebuilt: a failed write must not rewrite any other note.
+        if (parkedPaths.length) await this.plugin.rebuildDerivedData({ roots: [], paths: parkedPaths });
       } catch (parkError) {
         parkFailure = { error: parkError };
       }
@@ -25608,20 +25609,14 @@ export class VisualAgentMapView extends ItemView {
       ? (await repo.resolveTopicModel(parent.path, map)).model
       : this.plugin.currentModelChoice().model;
     const previous = this.history.undoEntry;
-    const made = await this.writeNewBranches(
-      clone(map),
-      null,
-      async copies => {
-        const node = await repo.createNote(title, model, map, this.path, parent ? "inherited" : "workspace", {
-          detail,
-          complete: { patch: { sourcePaths, status: "completed" } }
-        });
-        node.parentId = null;
-        copies.push(node);
-      },
-      undefined,
-      true
-    );
+    const made = await this.writeNewBranches(clone(map), null, async copies => {
+      const node = await repo.createNote(title, model, map, this.path, parent ? "inherited" : "workspace", {
+        detail,
+        complete: { patch: { sourcePaths, status: "completed" } }
+      });
+      node.parentId = null;
+      copies.push(node);
+    });
     const pushed = this.history.undoEntry;
     if (pushed && pushed !== previous) pushed.label = t("ui.map_chat_comparison_undo");
     return made[0];

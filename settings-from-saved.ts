@@ -11,6 +11,7 @@ import {
   resolveMapFolders,
   type Settings
 } from "./core/repository-settings";
+import { normalizeEditorDrafts } from "./core/living-editor-drafts";
 import { initialUiLanguage } from "./i18n";
 import { clampPreviewScale, legacyPreviewScale } from "./ui/preview-utils";
 
@@ -133,6 +134,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapChatOpen: normalizeMapChatOpen(saved?.mapChatOpen),
     mapChatImageMode: normalizeMapChatImageMode(saved?.mapChatImageMode),
     mapChatRecords: saved?.mapChatRecords === true,
+    livingEditorDrafts: normalizeEditorDrafts(saved?.livingEditorDrafts),
     experimentalArgumentMap: saved?.experimentalArgumentMap === true,
     bookPlanModel: savedModel(saved?.bookPlanModel, DEFAULT_SETTINGS.bookPlanModel),
     bookWriteModel,

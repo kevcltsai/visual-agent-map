@@ -366,93 +366,6 @@ for (const chosen of [false, true]) {
   });
 }
 
-// Invariant: pressing or starting a drag on any card never changes the viewport; the browser's focus that follows the press (focusin) must not pan the tool row into view under the pointer.
-test('press jump: a real pointerdown on a jammed card, then the focusin the browser fires, leaves the viewport where it was; releasing and keyboard focus afterwards still pan', async () => {
-  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
-  try {
-    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
-    card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
-    card.handlers.get('focusin')({ target: card });
-    assert.equal(at(), start, 'pressing the card does not move the viewport');
-    card.handlers.get('pointermove')({ type: 'pointermove', clientX: 140, clientY: 140 });
-    card.handlers.get('focusin')({ target: card });
-    assert.equal(at(), start, 'starting a drag does not move the viewport');
-    card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 140, clientY: 140, metaKey: false, ctrlKey: false });
-    for (let i = 0; i < 6; i++) await tick();
-    card.handlers.get('focusin')({ target: card });
-    assert.notEqual(at(), start, 'control: keyboard focus after the press ended still pans');
-  } finally { make.onFocus = null; }
-});
-
-test('press jump (tool button / handle): a real mousedown inside a jammed card, then the focusin the browser fires on the pressed control, leaves the viewport where it was; later keyboard focus pans', async () => {
-  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
-  try {
-    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
-    const button = make('button');
-    card.handlers.get('mousedown')({ target: button, button: 0 });
-    card.handlers.get('focusin')({ target: button });
-    assert.equal(at(), start, 'pressing a control inside the card does not move the viewport');
-    await new Promise(resolve => setTimeout(resolve, 5));
-    card.handlers.get('focusin')({ target: button });
-    assert.notEqual(at(), start, 'control: keyboard focus on the same control afterwards still pans');
-  } finally { make.onFocus = null; }
-});
-
-test('click pan: a real press and release without movement (mousedown, focusin, pointerup in the same task) selects the card and pans once so the tool row fits', async () => {
-  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
-  try {
-    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
-    card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
-    card.handlers.get('mousedown')({ target: card, button: 0 });
-    card.handlers.get('focusin')({ target: card });
-    assert.equal(at(), start, 'pressing does not move the viewport');
-    card.handlers.get('pointerup')({ type: 'pointerup', target: { closest: () => null }, clientX: 100, clientY: 100, metaKey: false, ctrlKey: false });
-    assert.notEqual(at(), start, 'the completed click pans the tool row into view, even before the press hold timer has run');
-  } finally { make.onFocus = null; }
-});
-
-test('drop jump: the repaint and focus restore a drop causes (the write it queues, and the render held back during the drag) leave the viewport where it was; keyboard focus afterwards still pans', async () => {
-  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
-  try {
-    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
-    const seen = []; const real = h.view.mapChange.bind(h.view);
-    // What the render inside the drop's write does: hands focus back to the card (restoringFocus), which re-fits the tool row.
-    h.view.mapChange = async (...args) => { const out = await real(...args); h.view.restoringFocus = true; try { card.handlers.get('focusin')({ target: card }); } finally { h.view.restoringFocus = false; } seen.push(at()); return out; };
-    card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
-    card.handlers.get('pointermove')({ type: 'pointermove', clientX: 160, clientY: 170 });
-    card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 160, clientY: 170, metaKey: false, ctrlKey: false });
-    for (let i = 0; i < 6; i++) await tick();
-    assert.ok(seen.length >= 1, 'the drop wrote through mapChange');
-    assert.equal(seen[0], start, 'the focus restore inside the drop write does not move the viewport');
-    assert.equal(h.view.dropHoldsCanvas, 0, 'the hold is released');
-    card.handlers.get('focusin')({ target: card });
-    assert.notEqual(at(), start, 'control: keyboard focus after the drop still pans');
-  } finally { make.onFocus = null; }
-});
-
-for (const end of ['release', 'Esc']) test(`drop jump (deferred repaint, ${end}): the repaint a drag asked for (renderAfterDrag), run after the drop with a pending focus target, leaves the viewport where it was`, async () => {
-  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
-  try {
-    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
-    // The real render hands focus to the pending card; the browser's focusin on it re-fits the (jammed) tool row.
-    let focused = 0; make.onFocus = el => { if (el === card) { focused++; card.handlers.get('focusin')({ target: card }); } };
-    // Keep the drop's own write (and its hold) out of the way, so the repaint under test is the deferred one.
-    h.view.enqueueDrop = () => {};
-    const doc = { handlers: new Map(), addEventListener(n, fn) { this.handlers.set(n, fn); }, removeEventListener() {} }; h.view.contentEl.ownerDocument = doc;
-    card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
-    card.handlers.get('pointermove')({ type: 'pointermove', clientX: 160, clientY: 170 });
-    // The harness's render is a stub; this one keeps view.render's focusNodeId tail (restoringFocus, focus the card, clear) so the deferred repaint restores focus the way the real one does.
-    h.view.render = () => { h.view.restoringFocus = true; try { card.focus(); } finally { h.view.restoringFocus = false; } h.view.focusNodeId = null; };
-    h.view.renderAfterDrag = true; h.view.focusNodeId = h.ids.leaf;
-    if (end === 'Esc') doc.handlers.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-    else card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 160, clientY: 170, metaKey: false, ctrlKey: false });
-    for (let i = 0; i < 4; i++) await tick();
-    assert.equal(h.view.renderAfterDrag, false, 'the deferred repaint ran');
-    assert.ok(focused >= 1, 'the deferred repaint restored focus to the card');
-    assert.equal(at(), start, 'the deferred repaint after a drop does not move the viewport');
-  } finally { make.onFocus = null; }
-});
-
 test('hover jump (control): the real focusin, and a focus returning to the card, still pan a jammed unselected card', async () => {
   for (const restoring of [false, true]) {
     const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
@@ -636,7 +549,7 @@ test('real event order on the document (pointerdown, mousedown, field blur, poin
   const connected = el => h.stage.children.includes(el) && !el.removed;
   let clicked = 0; button.handlers.set('click', () => { clicked++; });
   doc.handlers.get('pointerdown')({});
-  card.handlers.get('mousedown')({ target: button });
+  card.handlers.get('mousedown')?.({ target: button }); // fired to whatever card listener exists (the press-hold one is reverted with the press pan)
   area.handlers.get('blur')(); // the browser blurs the summary field as the button takes the press
   doc.handlers.get('pointerup')({});
   const sameAtMouseup = h.card('leaf') === card && connected(card) && !card.removed;

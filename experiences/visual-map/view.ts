@@ -4016,6 +4016,8 @@ export class VisualAgentMapView extends ItemView {
   private startCardTitleEdit(node: MapNode, at: { caret?: number | null; select?: boolean } = {}): void {
     const note = this.notes.get(node.id);
     if (!note || !this.cardTextEditable() || this.inlineName) return;
+    // The field opens where the user is looking: a click's held tool-row pan must not move it away.
+    this.clickPan?.stop();
     this.suspendInlineSummary?.();
     this.inlineSummary = null;
     this.inlineName = {
@@ -4054,6 +4056,7 @@ export class VisualAgentMapView extends ItemView {
   private startCardSummaryEdit(node: MapNode, caret: number | null = null): void {
     const note = this.notes.get(node.id);
     if (!note || !this.cardTextEditable() || this.inlineSummary || this.inlineName) return;
+    this.clickPan?.stop();
     const original = isPlaceholder(note.summary) ? "" : note.summary;
     this.inlineSummary = { id: node.id, draft: original, original, caret };
     this.render();

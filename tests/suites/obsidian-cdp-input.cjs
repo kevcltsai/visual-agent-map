@@ -34,13 +34,14 @@ test('parseKeyCombo describes named, function and printable keys', async () => {
   assert.equal(parseKeyCombo('Mod+z', 'linux').text, '');
 });
 
-test('click sends a left mouse press and release at the point', async () => {
+test('click sends move, press and release with buttons at the point', async () => {
   const { createInput } = await lib();
   const { calls, send } = recorder();
   await createInput(send, 'darwin').click(10, 20);
   assert.deepEqual(calls, [
-    { method: 'Input.dispatchMouseEvent', params: { type: 'mousePressed', x: 10, y: 20, button: 'left', clickCount: 1 } },
-    { method: 'Input.dispatchMouseEvent', params: { type: 'mouseReleased', x: 10, y: 20, button: 'left', clickCount: 1 } }
+    { method: 'Input.dispatchMouseEvent', params: { type: 'mouseMoved', x: 10, y: 20, buttons: 0 } },
+    { method: 'Input.dispatchMouseEvent', params: { type: 'mousePressed', x: 10, y: 20, button: 'left', buttons: 1, clickCount: 1 } },
+    { method: 'Input.dispatchMouseEvent', params: { type: 'mouseReleased', x: 10, y: 20, button: 'left', buttons: 0, clickCount: 1 } }
   ]);
 });
 

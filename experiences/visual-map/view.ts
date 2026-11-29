@@ -2764,6 +2764,10 @@ export class VisualAgentMapView extends ItemView {
     this.registerDomEvent(this.contentEl, "keydown", event => this.presentationKey(event), { capture: true });
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
     this.registerDomEvent(this.contentEl, "focusin", event => this.trackMapFocus(event.target));
+    const pressDoc = this.contentEl.ownerDocument ?? document;
+    this.registerDomEvent(pressDoc, "pointerdown", () => this.onPointerPress(true), { capture: true });
+    for (const name of ["pointerup", "pointercancel"] as const)
+      this.registerDomEvent(pressDoc, name, () => this.onPointerPress(false), { capture: true });
     await this.plugin.ready;
     if (this.closed || this.viewEpoch !== epoch) return;
     if (!this.path && !this.mapOpenPending()) {
@@ -4025,6 +4029,22 @@ export class VisualAgentMapView extends ItemView {
     };
     this.render();
   }
+  /** A pointer button is down (set from the document in onOpen): a repaint now would replace the pressed control before its click. */
+  private pointerHeld = false;
+  private renderWhenReleased = false;
+  /** Repaints now, or, while a button is down, once the click that press makes is over (the pressed control must survive until then). */
+  private renderAfterRelease(): void {
+    if (this.pointerHeld) this.renderWhenReleased = true;
+    else this.render();
+  }
+  private onPointerPress(down: boolean): void {
+    this.pointerHeld = down;
+    if (down || !this.renderWhenReleased) return;
+    this.renderWhenReleased = false;
+    window.setTimeout(() => {
+      if (!this.closed && !this.pointerHeld) this.render();
+    }, 0);
+  }
   /** The card summary becomes a multi-line field in place, showing the whole text. Enter or leaving saves. */
   private startCardSummaryEdit(node: MapNode, caret: number | null = null): void {
     const note = this.notes.get(node.id);
@@ -4063,7 +4083,7 @@ export class VisualAgentMapView extends ItemView {
         this.focusNodeId = node.id;
         this.keepCanvasOnFieldRestore = true; // the repaint that hands focus back must not pan (consumed by render)
       }
-      if (!save || value === state.original.trim()) this.render();
+      if (!save || value === state.original.trim()) this.renderAfterRelease();
       else
         this.enqueue(async () => {
           await this.noteChange(node, { summary: value });
@@ -15539,7 +15559,8 @@ export class VisualAgentMapView extends ItemView {
       Array.from(card.querySelectorAll<HTMLElement>("button, .vam-card-resize, .vam-card-resize-y"));
     card.addEventListener("focusin", event => {
       if (event.target === card) aimTopic(true);
-      this.alignCardTools(card);
+      // The focus a press gives (a tool button, the card) must not re-place the row under the pointer: the click would miss it.
+      if (!this.pressHoldsCanvas) this.alignCardTools(card);
       for (const button of toolButtons()) button.tabIndex = 0;
       if (
         this.restoringFocus ||

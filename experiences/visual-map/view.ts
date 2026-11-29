@@ -14030,7 +14030,7 @@ export class VisualAgentMapView extends ItemView {
       setupAiCard: parent => this.openAiCardPopover(null, parent),
       addSibling: card =>
         this.enqueue(() => this.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)),
-      research: (card, opener) => this.openTopicChat(card, opener),
+      research: (card, opener) => this.openTopicChatWithReadiness(card, opener),
       openStyle: (card, opener) => this.openStyleFor(card, opener),
       stopAi: card => this.stopAiOn(card.path),
       rename: card => this.startCardTitleEdit(card, { select: true }),
@@ -17247,6 +17247,16 @@ export class VisualAgentMapView extends ItemView {
     return this.topicChatOpen?.entry.nodeId === node.id;
   }
   /** Opens the topic's chat next to its card; one window at a time (opening another closes this one, its task goes on). */
+  // A blocked provider says why on every entry (the palette command too), not only when a message is sent.
+  // It checks the card's own model (its pin or an ancestor's), the one a sent message runs, not only the default.
+  private openTopicChatWithReadiness(card: MapNode, opener?: { focus(): void; isConnected?: boolean } | null): void {
+    this.openTopicChat(card, opener);
+    if (this.topicChatOpen?.entry.nodeId === card.id)
+      void this.plugin.repo
+        .readNote(card.path, this.map ?? undefined)
+        .then(note => this.plugin.aiReadyForModel(note.model));
+  }
+
   private openTopicChat(node: MapNode, opener?: { focus(): void; isConnected?: boolean } | null): void {
     if (this.closed || !this.map || this.notesLoading() || this.presentation || this.bookLock().ai) return;
     if (this.aiLockReason("write", [node.id])) {

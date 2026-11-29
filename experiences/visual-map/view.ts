@@ -6687,7 +6687,7 @@ export class VisualAgentMapView extends ItemView {
           if (!isCurrent()) return;
           this.map = map;
           this.history.clear();
-          await this.plugin.rebuildDerivedData();
+          await this.plugin.rebuildDerivedData(undefined, undefined, true);
         }
         if (!isCurrent()) return;
         await this.hydrate(isCurrent);
@@ -8132,7 +8132,7 @@ export class VisualAgentMapView extends ItemView {
         if (this.app.vault.getAbstractFileByPath(created.path)) {
           const parked = await repo.moveUnique(created.path, parkFolder);
           await repo.setLifecycle(parked, before.id, "", "unassigned");
-          await this.plugin.rebuildDerivedData();
+          await this.plugin.rebuildDerivedData(undefined, undefined, true);
         }
       } catch (parkError) {
         const earlier: unknown[] = isTransactionError(error, "rollback-failed")

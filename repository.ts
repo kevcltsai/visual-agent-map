@@ -210,6 +210,21 @@ export function failureReason(error: unknown): string {
   const characters = [...message];
   return characters.length > LAST_ERROR_LIMIT ? `${characters.slice(0, LAST_ERROR_LIMIT - 1).join("")}…` : message;
 }
+/**
+ * True when the derived values of a note (map and topic ids, state, title, reference lines with the parent, children,
+ * relations and map link) differ between two copies of its text. Sections, markers and formatting do not count. A note
+ * with no references at all and no `model-source` is old-format: it is not judged to be missing them.
+ */
+function derivedValuesDiffer(stored: string, derived: string): boolean {
+  const was = frontmatter(stored),
+    now = frontmatter(derived);
+  const same = (key: string): boolean => JSON.stringify(was[key] ?? null) === JSON.stringify(now[key] ?? null);
+  if (!["agent-map-id", "topic-id", "topic-state"].every(same)) return true;
+  if (was.title !== undefined && !same("title")) return true;
+  if (was["agent-map-references"] === undefined && was["model-source"] === undefined) return false;
+  return !same("agent-map-references");
+}
+
 function text(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
@@ -2221,7 +2236,7 @@ export class Repository {
     const map: MapDocument = { version: 1, id, title: baseName(root), nodes, viewport: { x: 40, y: 40, zoom: 1 } };
     await this.app.vault.create(path, serializeMap(map, this.noteLanguage));
     for (const file of files) await this.setLifecycle(file.path, id, id, "active");
-    await this.rebuildDerivedData();
+    await this.rebuildDerivedData(undefined, { normalize: true });
     return path;
   }
 
@@ -2252,7 +2267,7 @@ export class Repository {
     for (const node of map.nodes)
       if (this.app.vault.getAbstractFileByPath(node.path) instanceof TFile)
         await this.setLifecycle(node.path, map.id, map.id, "active");
-    await this.rebuildDerivedData();
+    await this.rebuildDerivedData(undefined, { normalize: true });
     return target;
   }
 
@@ -2522,7 +2537,7 @@ export class Repository {
       await this.replaceSourcePath(oldPath, newPath);
       renamed++;
     }
-    if (renamed) await this.rebuildDerivedData();
+    if (renamed) await this.rebuildDerivedData(undefined, { normalize: true });
     return { renamed, failed };
   }
 
@@ -2541,8 +2556,15 @@ export class Repository {
           paths?: Iterable<string>;
           onWrite?: (path: string, before: string, after: string) => void;
         }
-      | string
+      | string,
+    /**
+     * `normalize` true (explicit rebuild, migrate, adopting notes into a map) brings every in-scope note to the current
+     * format. Otherwise a note is rewritten only when its derived values (ids, state, references) differ from what it
+     * stores: an ordinary write never reformats an old-format note it has no reason to change (storage-data).
+     */
+    options: { normalize?: boolean } = {}
   ): Promise<void> {
+    const normalize = options.normalize === true;
     const roots = typeof scope === "string" ? [scope] : (scope?.roots ?? []),
       extra = new Set(typeof scope === "string" ? [] : (scope?.paths ?? []));
     const inScope = (path: string): boolean =>
@@ -2575,9 +2597,11 @@ export class Repository {
       const cached = await this.app.vault.cachedRead(file),
         derived = this.derivedNoteContent(file, cached, ownership, topics);
       if (derived === null || derived === cached || livingRewriteIsReformatOnly(cached, derived, frontmatter)) continue;
+      if (!normalize && !derivedValuesDiffer(cached, derived)) continue;
       await this.app.vault.process(file, content => {
         const next = this.derivedNoteContent(file, content, ownership, topics) ?? content;
         if (livingRewriteIsReformatOnly(content, next, frontmatter)) return content;
+        if (!normalize && !derivedValuesDiffer(content, next)) return content;
         if (next !== content && typeof scope === "object") scope.onWrite?.(file.path, content, next);
         return next;
       });
@@ -2791,7 +2815,7 @@ export class Repository {
           return next as unknown as CanvasItem;
         });
     });
-    await this.rebuildDerivedData({ roots: [this.topicRoot(mapPath)] });
+    await this.rebuildDerivedData({ roots: [this.topicRoot(mapPath)] }, { normalize: true });
     return mapPath;
   }
 

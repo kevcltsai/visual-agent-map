@@ -611,18 +611,94 @@ test('map change scope: adding a card leaves unrelated old-format notes byte-ide
   assert.ok(rootAfter.includes(fresh.path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the parent child list names the new card');
 });
 
-test('map change scope (control): the explicit rebuild still normalizes every old-format note', async () => {
+// P4.5 central rule: an ordinary write (not an explicit rebuild) rewrites a note only when its derived values differ;
+// it never reformats an old-format note it has no reason to change. Helpers shared by the tests below.
+const OLD_FORMAT = /^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm;
+async function scopeHarness(keys = ['b', 'c']) {
   const h = await harness();
   await h.view.hydrate();
+  h.view.plugin.views ??= () => [h.view];
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
   const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
-  for (const key of ['b', 'c']) {
+  const orig = {};
+  for (const key of keys) {
     const file = h.app.vault.getAbstractFileByPath(node(key).path);
-    const old = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
-    await h.app.vault.process(file, () => old);
+    orig[key] = (await h.app.vault.read(file)).replace(OLD_FORMAT, '');
+    await h.app.vault.process(file, () => orig[key]);
   }
-  await h.view.addNode(node('root'), 'Scoped child', true, false);
-  assert.doesNotMatch(await read(node('b')), /agent-map-references:/, 'the ordinary write left b alone');
+  const unchanged = async (why) => { for (const key of keys) assert.equal(await read(node(key)), orig[key], `${key} (unrelated old-format) byte-identical ${why}`); };
+  return { h, node, read, orig, unchanged };
+}
+
+test('chat batch scope (P4.5): an AI reply adding cards leaves unrelated old-format notes byte-identical; the new cards and the parent get derived data', async () => {
+  const { h, node, read, unchanged } = await scopeHarness();
+  const rootBefore = await read(node('root'));
+  const known = new Set(h.view.map.nodes.map(n => n.id));
+  await h.view.applyMapChatActions({ actions: ['one', 'two', 'three', 'four', 'five'].map(title => ({ kind: 'add_child', parentId: h.ids.a, title: `Chat ${title}` })), rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
+  const fresh = (await h.saved()).nodes.filter(n => !known.has(n.id));
+  assert.equal(fresh.length, 5, 'a reply of five cards is a batch (the rebuild runs once at its end)');
+  await unchanged('after the chat batch');
+  for (const n of fresh) assert.match(await read(n), /agent-map-references:/, 'a new card got its references');
+  const aText = await read(node('a'));
+  for (const n of fresh) assert.ok(aText.includes(n.path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the parent child list names the card');
+  assert.equal(await read(node('root')), rootBefore, 'the grandparent is not a derived-data change either');
+});
+
+test('transaction scope (P4.5): a move, its undo and redo leave unrelated notes with stale references untouched; the moved topic and its parents are rebuilt', async () => {
+  const { h, node, read } = await scopeHarness([]);
+  // b's references are stale, but b is not part of the move: only the notes whose derived data the move changed may be rewritten.
+  const bFile = h.app.vault.getAbstractFileByPath(node('b').path);
+  const stale = (await h.app.vault.read(bFile)).replace(/^agent-map-references:\n/m, 'agent-map-references:\n  - Stale: [[nowhere]]\n');
+  assert.notEqual(stale, await read(node('b')), 'b was made stale');
+  await h.app.vault.process(bFile, () => stale);
+  const aBefore = await read(node('a'));
+  await h.view.moveTopic(node('a'), node('c'));
+  assert.equal(node('a').parentId, h.ids.c);
+  assert.equal(await read(node('b')), stale, 'b untouched by the move');
+  assert.notEqual(await read(node('a')), aBefore, 'the moved topic got its new parent reference');
+  const cText = await read(node('c'));
+  assert.ok(cText.includes(node('a').path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the new parent lists the moved topic');
+  await h.view.travel(false);
+  assert.equal(node('a').parentId, h.ids.root, 'undo moved it back');
+  assert.equal(await read(node('b')), stale, 'b untouched by the undo');
+  await h.view.travel(true);
+  assert.equal(node('a').parentId, h.ids.c);
+  assert.equal(await read(node('b')), stale, 'b untouched by the redo');
+});
+
+test('move scope (P4.5): a move, undo and redo leave unrelated old-format notes byte-identical', async () => {
+  const { h, node, unchanged } = await scopeHarness(['b']);
+  await h.view.moveTopic(node('a'), node('c'));
+  await unchanged('after the move');
+  await h.view.travel(false);
+  await unchanged('after the undo');
+  await h.view.travel(true);
+  await unchanged('after the redo');
+});
+
+test('text to card scope (P4.5): turning a text block into a card leaves unrelated old-format notes byte-identical', async () => {
+  const { h, node, read, unchanged } = await scopeHarness();
+  const doc = await h.repo.readMap(MAP);
+  doc.canvasItems = [{ kind: 'text', id: 't1', parentId: h.ids.root, text: 'Promoted idea\nsecond line', x: 700, y: 300 }];
+  await h.repo.saveMap(MAP, doc);
+  h.view.map = await h.repo.readMap(MAP);
+  await h.view.hydrate();
+  const known = new Set(h.view.map.nodes.map(n => n.id));
+  await h.view.promoteTextNode('t1');
+  const fresh = h.view.map.nodes.find(n => !known.has(n.id));
+  assert.ok(fresh, 'the card was made');
+  await unchanged('after the promotion');
+  assert.match(await read(fresh), /agent-map-references:/, 'the new card got its references');
+});
+
+test('explicit rebuild (P4.5): only { normalize: true } brings every old-format note to the current format', async () => {
+  const { h, node, read, orig, unchanged } = await scopeHarness();
   await h.repo.rebuildDerivedData();
-  for (const key of ['b', 'c']) assert.match(await read(node(key)), /agent-map-references:[\s\S]*cssclasses|cssclasses:[\s\S]*agent-map-references:/, `${key} normalized by the explicit rebuild`);
+  await unchanged('after an ordinary rebuild with nothing to change');
+  await h.repo.rebuildDerivedData(undefined, { normalize: true });
+  for (const key of Object.keys(orig)) {
+    const text = await read(node(key));
+    assert.match(text, /agent-map-references:/, `${key} got its references`);
+    assert.match(text, /cssclasses:/, `${key} got its css class`);
+  }
 });

@@ -702,6 +702,12 @@ export function begin(deps: TransactionDeps): Transaction {
         problems.push(problem);
       }
     }
+    // Whatever the rollback left in place (a changed or linked card) stays where it is and is never adopted on a restart.
+    try {
+      await s.forgetPendingWrites((journal.cards ?? []).map(item => item.path));
+    } catch (problem) {
+      problems.push(problem);
+    }
     for (const item of [...(journal.attachments ?? [])].reverse()) {
       if (problems.length > 0) break;
       if (!item.created || trashed.has(item.path)) continue;

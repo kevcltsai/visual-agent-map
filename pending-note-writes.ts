@@ -61,6 +61,20 @@ export class PendingNoteWrites {
     await this.save();
   }
 
+  /** A rolled-back batch's notes: whatever the rollback left in place is never adopted later. */
+  async forget(paths: readonly string[]): Promise<void> {
+    const drop = new Set(paths);
+    let changed = false;
+    for (const [mapPath, list] of [...this.entries]) {
+      const kept = list.filter(item => !drop.has(item));
+      if (kept.length === list.length) continue;
+      changed = true;
+      if (kept.length) this.entries.set(mapPath, kept);
+      else this.entries.delete(mapPath);
+    }
+    if (changed) await this.save();
+  }
+
   private save(): Promise<void> {
     if (!this.adapter || this.loadFailed) return Promise.resolve();
     const snapshot = JSON.stringify([...this.entries]);

@@ -1865,6 +1865,11 @@ export class Repository {
     await this.clearListedPending(path, map);
   }
 
+  /** A batch rolled back: its notes (those the rollback left in place too) are no longer crash candidates. */
+  forgetPendingWrites(paths: readonly string[]): Promise<void> {
+    return this.root.pendingWrites.forget(paths);
+  }
+
   /** Map.md now lists these notes: they are no longer a pending batch write. */
   private async clearListedPending(mapPath: string, map: MapDocument): Promise<void> {
     if (!this.root.pendingWrites.paths(mapPath).length) return;
@@ -2701,9 +2706,16 @@ export class Repository {
     const title = noteTitle(content, fm, file.basename);
     if (fm.title !== undefined) fm.title = title;
     const owner = ownership.get(file.path);
-    // A note on no map outside Unassigned/ and Archive/ (an orphan) is left byte-identical: ownership is never guessed,
-    // and only an explicit move to Unassigned/ or Archive/ may rewrite its identity and references.
-    if (!owner && !file.path.includes("/Archive/") && !file.path.includes("/Unassigned/")) return null;
+    // A note on no map outside Unassigned/ and Archive/ that names a map or carries generated references (an orphan) is
+    // left byte-identical: ownership is never guessed, and only an explicit move to Unassigned/ or Archive/ may rewrite
+    // its identity and references. A note with neither key has nothing to strip and is derived as before.
+    if (
+      !owner &&
+      !file.path.includes("/Archive/") &&
+      !file.path.includes("/Unassigned/") &&
+      (fm["agent-map-id"] !== undefined || fm["agent-map-references"] !== undefined)
+    )
+      return null;
     // `topic-state: inbox` is a legacy value (the Inbox concept was removed in 0.19): it is read and kept as written.
     let state: TopicState = file.path.includes("/Archive/")
       ? "archived"

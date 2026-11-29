@@ -200,7 +200,7 @@ integrationTest('a language switch never relabels an existing note: writes and r
   const { repo, app, contents } = fixture();
   const mapPath = await repo.createMap('Travel'), map = await repo.readMap(mapPath);
   const note = await repo.createNote('Route', 'model-a', map, mapPath, 'workspace');
-  map.nodes.push(note); await repo.saveMap(mapPath, map); await repo.rebuildDerivedData();
+  map.nodes.push(note); await repo.saveMap(mapPath, map); await repo.rebuildDerivedData(undefined, { normalize: true });
   await repo.updateNote(note.path, { detail: 'Keep detail', sourcePaths: ['Source.md'] });
   const beforeSwitch = contents.get(note.path);
   repo.settings.language = 'en';
@@ -214,14 +214,14 @@ integrationTest('a language switch never relabels an existing note: writes and r
   assert.match(markdown, /Keep detail/);
   assert.doesNotMatch(markdown, /## Preview|No conclusion yet|- Topic:|Source topic/);
   await repo.updateNote(note.path, { preview: 'My own preview' });
-  await repo.rebuildDerivedData();
+  await repo.rebuildDerivedData(undefined, { normalize: true });
   markdown = contents.get(note.path);
   assert.match(markdown, /> \[!info\]- 預覽\n> My own preview/);
   assert.match(markdown, /- 所屬主題：\[\[/);
   assert.doesNotMatch(markdown, /## Preview|\[!info\]- Preview|No conclusion yet|- Topic:/);
   assert.equal((await repo.readNote(note.path)).preview, 'My own preview');
   const fresh = await repo.createNote('Fresh', 'model-a', map, mapPath, 'workspace');
-  map.nodes.push(fresh); await repo.saveMap(mapPath, map); await repo.rebuildDerivedData();
+  map.nodes.push(fresh); await repo.saveMap(mapPath, map); await repo.rebuildDerivedData(undefined, { normalize: true });
   assert.doesNotMatch(contents.get(fresh.path), /預覽|尚未形成結論|目前摘要|詳細內容/, 'a new note uses the current UI language');
   assert.match(contents.get(fresh.path), /## Current Summary\n/);
   assert.match(contents.get(fresh.path), /- Topic: \[\[/);
@@ -229,7 +229,7 @@ integrationTest('a language switch never relabels an existing note: writes and r
   await repo.folder('Agent Workspace/Unfiled');
   const bareContent = '---\nagent-map-node: true\nnode-id: bare\ntitle: Bare\n---\n# Bare\n';
   contents.set(bare, bareContent); await app.vault.create(bare, bareContent);
-  await repo.rebuildDerivedData();
+  await repo.rebuildDerivedData(undefined, { normalize: true });
   assert.match(contents.get(bare), /## Current Summary\n\nNo conclusion yet/, 'a note with no derived labels uses the current UI language');
 });
 integrationTest('editing a note heading updates its card title and survives later note writes', async () => {
@@ -1088,10 +1088,10 @@ integrationTest('legacy Visual References section moves into Detail before the S
   const { canonicalDetail } = load('ai/result-utils.ts');
   const legacy = '\n\n## Visual References\n\n**Pic**\n\n![Pic](https://x/y.png)\n\nSource: https://x\n';
   for (const [language, knowledge, sources] of [['zh-TW', '背景與機制', '來源'], ['en', 'Background and mechanism', 'Sources']]) {
-    const { repo, contents } = fixture(language); const n = await topicNote(repo, `Legacy ${language}`);
+    const { repo, contents } = fixture(language); const n = await topicNote(repo, `Legacy ${language}`); await repo.createMap(`Legacy map ${language}`, [n]); // an owned note: an ownerless one is never reformatted
     await repo.updateNote(n.path, { detail: canonicalDetail(`### ${knowledge}\n\nK`, language) });
     contents.set(n.path, `${contents.get(n.path).trimEnd()}${legacy}`);
-    await repo.rebuildDerivedData();
+    await repo.rebuildDerivedData(undefined, { normalize: true });
     const raw = contents.get(n.path);
     assert.doesNotMatch(raw, /## Visual References/, language);
     const detail = (await repo.readNote(n.path)).detail;

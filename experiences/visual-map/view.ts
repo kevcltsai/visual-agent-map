@@ -6549,6 +6549,8 @@ export class VisualAgentMapView extends ItemView {
             }
           }
           const kept: string[] = [];
+          // Notes this rollback leaves in place are never adopted on a restart.
+          await repo.forgetPendingWrites(created.map(node => node.path));
           for (const node of [...created].reverse()) {
             const file = repo.app.vault.getAbstractFileByPath(node.path);
             if (!referenced || referenced.has(node.id)) {
@@ -20277,6 +20279,7 @@ export class VisualAgentMapView extends ItemView {
       // The step that made the topic (pushed by the change above): Esc in its name field takes it back.
       if (this.inlineName?.id === node.id) this.inlineName.createdStep = this.history.undoEntry;
     } catch (error) {
+      await this.plugin.repo.forgetPendingWrites([node.path]).catch(() => undefined);
       if (this.inlineName?.id === node.id) this.inlineName = null;
       if (deferred) this.notes.delete(node.id);
       if (

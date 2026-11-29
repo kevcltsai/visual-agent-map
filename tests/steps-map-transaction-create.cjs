@@ -304,3 +304,17 @@ test('tx.createNote: a rollback that fails to rebuild the derived data throws ro
   assert.equal(h.notesIn('Notes').filter(p => /Made/.test(p)).length, 1, 'the created note file stays for the retry');
   assert.equal(h.trashed.length, 0, 'nothing was trashed');
 });
+
+test('tx.createNote: a batch rolled back half way leaves its kept note unadopted: the pending record is emptied and a restart adopts nothing', async () => {
+  const h = await harness();
+  // The owner edits the made note while the batch runs, so the rollback keeps it (a changed card is never trashed).
+  const edit = (map, _r, _a, made) => { made('k'); const path = h.notesIn('Notes').find(p => /Made/.test(p)); h.contents.set(path, `${h.contents.get(path)}\nOwner words\n`); throw new Error('refused'); };
+  await h.rejected(h.view.beginMapTransaction().createNote('k', newCard(h)).editMap(MAP, edit).commit());
+  const spy = h.view.plugin.repo, kept = h.notesIn('Notes').filter(p => /Made/.test(p) && !h.trashed.includes(p));
+  assert.equal(kept.length, 1, 'the rollback left the edited note in place');
+  assert.equal(spy.pendingWrites.paths(MAP).includes(kept[0]), false, 'the rolled-back batch is no longer pending');
+  const mapBefore = h.contents.get(MAP), noteBefore = h.contents.get(kept[0]);
+  assert.equal(await spy.adoptOrphanNodeNotes(), 0, 'a restart adopts nothing');
+  assert.equal(h.contents.get(MAP), mapBefore);
+  assert.equal(h.contents.get(kept[0]), noteBefore);
+});

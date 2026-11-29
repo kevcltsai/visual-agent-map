@@ -15505,6 +15505,15 @@ export class VisualAgentMapView extends ItemView {
       this.attachCornerHandle(card, node);
     }
     card.addEventListener("click", event => this.onCardClick(event, card, node));
+    // Capture: sees presses on the card's own buttons and handles too, which the drag handler leaves alone. The browser focuses what was pressed right after this.
+    card.addEventListener(
+      "mousedown",
+      () => {
+        this.pressHoldsCanvas = true;
+        window.setTimeout(() => (this.pressHoldsCanvas = false), 0);
+      },
+      true
+    );
     card.addEventListener("keydown", event => this.onCardKeydown(event, card, node, note));
     const aimTopic = (on: boolean): void => {
       if (on) this.hoverTopic = node.id;
@@ -15906,6 +15915,42 @@ export class VisualAgentMapView extends ItemView {
     }
   }
   private hoverHoldsCanvas = false;
+  /** A press on a card or anything inside it (a tool button, a resize handle) holds the canvas through the focus the browser gives it in the same task. */
+  private pressHoldsCanvas = false;
+  /** Counts drop work in flight: the repaint and focus restore after a drop leave the canvas where the user put it. */
+  private dropHoldsCanvas = 0;
+  /** Wraps work so every focus restore it triggers (its render) leaves the viewport alone; works for sync and async work. */
+  private holdCanvas<T>(work: () => T): () => T {
+    return () => {
+      this.dropHoldsCanvas++;
+      let result: T;
+      try {
+        result = work();
+      } catch (error) {
+        this.dropHoldsCanvas--;
+        throw error;
+      }
+      if (typeof (result as { finally?: unknown } | undefined)?.finally === "function")
+        return (result as unknown as Promise<unknown>).finally(() => void this.dropHoldsCanvas--) as T;
+      this.dropHoldsCanvas--;
+      return result;
+    };
+  }
+  /**
+   * The one place that says the tool-row fit must not pan the canvas: hover, a press (and its focusin), a drag, a framing action,
+   * a field repaint restoring focus, or a selection that must not move the picture. Keyboard focus and a completed selection pan.
+   */
+  private canvasHeld(): boolean {
+    return (
+      this.hoverHoldsCanvas ||
+      this.pressHoldsCanvas ||
+      this.dropHoldsCanvas > 0 ||
+      this.dragging ||
+      this.framingViewport ||
+      this.keepCanvasOnFieldRestore ||
+      this.keepCanvasOnSelect
+    );
+  }
   /**
    * Hangs the card's tool row from the card's left edge when, right-aligned, its left end would be under the chat window
    * or past the canvas edge (a row wider than a card on the left edge); a row wider than the visible canvas wraps. Measured,
@@ -15996,14 +16041,7 @@ export class VisualAgentMapView extends ItemView {
     // A framing action (Show all) is mid-way: its viewport is the answer, so the row stays where it fits instead of moving the canvas.
     // Likewise a repaint putting focus back (opening or closing a card's title/summary field redraws the card, which is taller
     // or shorter by the field and its hint): the user did not navigate, so the canvas must stay where it is.
-    if (
-      (spot.pan.dx || spot.pan.dy) &&
-      !this.hoverHoldsCanvas &&
-      this.map &&
-      !this.framingViewport &&
-      !this.keepCanvasOnFieldRestore &&
-      !this.keepCanvasOnSelect
-    ) {
+    if ((spot.pan.dx || spot.pan.dy) && this.map && !this.canvasHeld()) {
       this.map.viewport = {
         ...this.map.viewport,
         x: this.map.viewport.x + spot.pan.dx,
@@ -28718,7 +28756,7 @@ export class VisualAgentMapView extends ItemView {
         } finally {
           if (this.renderAfterDrag && !this.dragging) {
             this.renderAfterDrag = false;
-            if (!this.closed) this.render();
+            if (!this.closed) this.holdCanvas(() => this.render())();
           }
           this.syncDependencyHighlight();
         }
@@ -28749,7 +28787,7 @@ export class VisualAgentMapView extends ItemView {
         } finally {
           if (this.renderAfterDrag && !this.dragging) {
             this.renderAfterDrag = false;
-            if (!this.closed) this.render();
+            if (!this.closed) this.holdCanvas(() => this.render())();
           }
           // A drop that puts the card back redraws no edges: the overlays come back here.
           this.syncDependencyHighlight();
@@ -28786,7 +28824,8 @@ export class VisualAgentMapView extends ItemView {
             // On a card: the picked branches become its children (same rule and write as "Move to...").
             putBack();
             if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
-            else if (!this.notesLoading()) this.enqueue(() => this.moveBranches(this.selectedRoots(), landed.node));
+            else if (!this.notesLoading())
+              this.enqueue(this.holdCanvas(() => this.moveBranches(this.selectedRoots(), landed.node)));
             return;
           }
           if (locked || timelineBlocked) {
@@ -28803,7 +28842,7 @@ export class VisualAgentMapView extends ItemView {
           const { x: dx, y: dy } = delta;
           // One change for the whole group, so one undo puts every card back.
           const edit = this.groupDropEdit(groupOrigins, dx, dy);
-          this.enqueueDrop(() => this.mapChange(edit));
+          this.enqueueDrop(this.holdCanvas(() => this.mapChange(edit)));
           return;
         }
         if (moved && locked) {
@@ -28814,7 +28853,7 @@ export class VisualAgentMapView extends ItemView {
           const dragged = this.map?.nodes.find(item => item.id === node.id);
           if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
           else if (dragged && !this.notesLoading())
-            this.enqueue(() => this.moveBranches([dragged], landed.node, false));
+            this.enqueue(this.holdCanvas(() => this.moveBranches([dragged], landed.node, false)));
         } else if (moved && this.droppedInsideOwnBranch(node.id, position, card)) {
           // Free-dropped with its middle on a card of its own branch (a miss of the hover above must not write it there).
           putBack();
@@ -28822,11 +28861,14 @@ export class VisualAgentMapView extends ItemView {
         } else if (moved) {
           paint();
           const edit = this.cardDropEdit(node.id, { ...position }, position.x + card.offsetWidth / 2);
-          this.enqueueDrop(() => this.mapChange(edit));
+          this.enqueueDrop(this.holdCanvas(() => this.mapChange(edit)));
         } else if (e.metaKey || e.ctrlKey) {
+          // The press is over: a completed selection may pan, even when the press hold's own timer has not run yet.
+          this.pressHoldsCanvas = false;
           // "Click A, then Cmd+click B" selects both; two or more picked cards is topic selection (the module decides).
           this.applySelectionChange(this.selection.cmdClick(node.id, { canMultiSelect: this.canSelectTopics() }));
         } else {
+          this.pressHoldsCanvas = false;
           this.applySelectionChange(this.selection.click(node.id));
           if (this.notesLoading()) return;
           if (this.plugin.detailsShown()) this.openDetails(node, "follow");

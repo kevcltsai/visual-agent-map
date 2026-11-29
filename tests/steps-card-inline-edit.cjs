@@ -449,6 +449,22 @@ test('double-click pan: a real double-click on an unselected card whose tool row
   } finally { make.onFocus = null; }
 });
 
+test('double-click pan (editing): once the double-click has opened the title field, moving the pointer away does not pan the canvas under the field', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h); titleMovesWithCanvas(h, 'leaf');
+  try {
+    const doc = fakeDoc(h); const point = centre(TITLE);
+    realClick(h, doc, card, point); realClick(h, doc, card, point, 2);
+    card.handlers.get('dblclick')({ target: card, clientX: point.x, clientY: point.y, preventDefault() {} });
+    assert.ok(titleField(h, 'leaf'), 'the double-click opened the title field');
+    // The field's repaint drew a new card element: give it the same jammed geometry, so a pan would show.
+    jam(h); const at = () => JSON.stringify(h.view.map.viewport); const start = at();
+    for (let i = 0; i < 4; i++) await tick();
+    doc.fire('pointermove', { clientX: point.x + 40, clientY: point.y + 30 });
+    assert.equal(at(), start, 'the canvas stays where it is while the title is being edited');
+    assert.ok(titleField(h, 'leaf') && h.view.inlineName, 'and the title field stays open');
+  } finally { make.onFocus = null; }
+});
+
 test('double-click pan (control): after a single click the tool row pans into view once the pointer moves away, not before', async () => {
   const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
   try {

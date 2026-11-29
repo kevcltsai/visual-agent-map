@@ -541,3 +541,47 @@ test('F08b save (P4.5 originals): old-format source notes are byte-identical aft
   const note = await h.repo.readNote(made.path, after);
   assert.equal(note.sourcePaths.length, 2, 'the source links were written with the note');
 });
+
+// P4.5 paste: a branch paste/copy rebuilds derived data for the new cards and their target parent only (storage-data:
+// a note without a reason to change stays byte-identical). It shares writeNewBranches with the comparison save.
+test('paste scope: unrelated old-format notes in the map are byte-identical; the copy and the target parent get their derived data', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
+  const strip = async n => {
+    const file = h.app.vault.getAbstractFileByPath(n.path);
+    const old = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => old);
+    return old;
+  };
+  const orig = { b: await strip(node('b')), c: await strip(node('c')) };
+  const rootBefore = await read(node('root'));
+  const tops = await h.view.copyBranches([node('a')], node('root'), { keepTitle: true });
+  assert.equal(tops.length, 1);
+  for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} (unrelated) unchanged`);
+  const after = await h.saved();
+  const copy = after.nodes.find(n => n.id === tops[0].id);
+  const copyText = await h.app.vault.read(h.app.vault.getAbstractFileByPath(copy.path));
+  assert.match(copyText, /agent-map-references:/, 'the copy got its references');
+  const rootAfter = await read(node('root'));
+  assert.notEqual(rootAfter, rootBefore, 'the target parent was rewritten');
+  assert.ok(rootAfter.includes(`[[${copy.path.replace(/\.md$/, '')}]]`) || rootAfter.includes(copy.path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the target parent child list names the copy');
+});
+
+test('paste scope (failure): a paste that fails parks the copies and leaves every other old-format note byte-identical', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
+  const orig = {};
+  for (const key of ['b', 'c']) {
+    const file = h.app.vault.getAbstractFileByPath(node(key).path);
+    orig[key] = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => orig[key]);
+  }
+  const nodesBefore = h.view.map.nodes.length;
+  await assert.rejects(h.view.copyBranches([node('a')], { ...node('root'), id: 'ghost-target' }, { keepTitle: true }));
+  for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} unchanged after the failed paste`);
+  assert.equal((await h.saved()).nodes.length, nodesBefore, 'the map is unchanged');
+});

@@ -383,6 +383,20 @@ test('press jump: a real pointerdown on a jammed card, then the focusin the brow
   } finally { make.onFocus = null; }
 });
 
+test('press jump (tool button / handle): a real mousedown inside a jammed card, then the focusin the browser fires on the pressed control, leaves the viewport where it was; later keyboard focus pans', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
+  try {
+    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
+    const button = make('button');
+    card.handlers.get('mousedown')({ target: button, button: 0 });
+    card.handlers.get('focusin')({ target: button });
+    assert.equal(at(), start, 'pressing a control inside the card does not move the viewport');
+    await new Promise(resolve => setTimeout(resolve, 5));
+    card.handlers.get('focusin')({ target: button });
+    assert.notEqual(at(), start, 'control: keyboard focus on the same control afterwards still pans');
+  } finally { make.onFocus = null; }
+});
+
 test('hover jump (control): the real focusin, and a focus returning to the card, still pan a jammed unselected card', async () => {
   for (const restoring of [false, true]) {
     const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);

@@ -15505,6 +15505,15 @@ export class VisualAgentMapView extends ItemView {
       this.attachCornerHandle(card, node);
     }
     card.addEventListener("click", event => this.onCardClick(event, card, node));
+    // Capture: sees presses on the card's own buttons and handles too, which the drag handler leaves alone. The browser focuses what was pressed right after this.
+    card.addEventListener(
+      "mousedown",
+      () => {
+        this.pressHoldsCanvas = true;
+        window.setTimeout(() => (this.pressHoldsCanvas = false), 0);
+      },
+      true
+    );
     card.addEventListener("keydown", event => this.onCardKeydown(event, card, node, note));
     const aimTopic = (on: boolean): void => {
       if (on) this.hoverTopic = node.id;
@@ -15906,6 +15915,22 @@ export class VisualAgentMapView extends ItemView {
     }
   }
   private hoverHoldsCanvas = false;
+  /** A press on a card or anything inside it (a tool button, a resize handle) holds the canvas through the focus the browser gives it in the same task. */
+  private pressHoldsCanvas = false;
+  /**
+   * The one place that says the tool-row fit must not pan the canvas: hover, a press (and its focusin), a drag, a framing action,
+   * a field repaint restoring focus, or a selection that must not move the picture. Keyboard focus and a completed selection pan.
+   */
+  private canvasHeld(): boolean {
+    return (
+      this.hoverHoldsCanvas ||
+      this.pressHoldsCanvas ||
+      this.dragging ||
+      this.framingViewport ||
+      this.keepCanvasOnFieldRestore ||
+      this.keepCanvasOnSelect
+    );
+  }
   /**
    * Hangs the card's tool row from the card's left edge when, right-aligned, its left end would be under the chat window
    * or past the canvas edge (a row wider than a card on the left edge); a row wider than the visible canvas wraps. Measured,
@@ -15998,12 +16023,8 @@ export class VisualAgentMapView extends ItemView {
     // or shorter by the field and its hint): the user did not navigate, so the canvas must stay where it is.
     if (
       (spot.pan.dx || spot.pan.dy) &&
-      !this.hoverHoldsCanvas &&
-      !this.dragging &&
       this.map &&
-      !this.framingViewport &&
-      !this.keepCanvasOnFieldRestore &&
-      !this.keepCanvasOnSelect
+      !this.canvasHeld()
     ) {
       this.map.viewport = {
         ...this.map.viewport,

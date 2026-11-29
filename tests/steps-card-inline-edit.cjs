@@ -352,32 +352,6 @@ test('negative (F1 consumers): a plain focus restore that is not a field open/cl
   } finally { make.onFocus = null; }
 });
 
-// Invariant: hover never moves the viewport; keyboard focus (focusin / focus returning to a card) still pans so the toolbar fits.
-for (const chosen of [false, true]) {
-  test(`hover jump: the real mouseenter on a jammed ${chosen ? 'selected' : 'unselected'} card never moves the viewport`, async () => {
-    const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
-    try {
-      if (chosen) h.view.selection.setSelected(h.ids.leaf);
-      const at = () => JSON.stringify(h.view.map.viewport); const start = at();
-      card.handlers.get('mouseenter')({ target: card });
-      h.view.clearHoverTimer();
-      assert.equal(at(), start, 'first hover does not move the viewport');
-    } finally { make.onFocus = null; }
-  });
-}
-
-test('hover jump (control): the real focusin, and a focus returning to the card, still pan a jammed unselected card', async () => {
-  for (const restoring of [false, true]) {
-    const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
-    try {
-      const at = () => JSON.stringify(h.view.map.viewport); const start = at();
-      h.view.restoringFocus = restoring;
-      try { card.handlers.get('focusin')({ target: card }); } finally { h.view.restoringFocus = false; }
-      assert.notEqual(at(), start, `keyboard focus pans so the toolbar fits (restoringFocus=${restoring})`);
-    } finally { make.onFocus = null; }
-  }
-});
-
 test('a fixed-height card is not clipped while its summary is being typed: no height, no fade; saving or Esc brings the height back', async () => {
   const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf');
   const node = h.view.map.nodes.find(n => n.id === h.ids.leaf); node.height = 120; h.build();

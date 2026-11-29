@@ -378,6 +378,7 @@ test('press jump: a real pointerdown on a jammed card, then the focusin the brow
     card.handlers.get('focusin')({ target: card });
     assert.equal(at(), start, 'starting a drag does not move the viewport');
     card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 140, clientY: 140, metaKey: false, ctrlKey: false });
+    for (let i = 0; i < 6; i++) await tick();
     card.handlers.get('focusin')({ target: card });
     assert.notEqual(at(), start, 'control: keyboard focus after the press ended still pans');
   } finally { make.onFocus = null; }
@@ -394,6 +395,25 @@ test('press jump (tool button / handle): a real mousedown inside a jammed card, 
     await new Promise(resolve => setTimeout(resolve, 5));
     card.handlers.get('focusin')({ target: button });
     assert.notEqual(at(), start, 'control: keyboard focus on the same control afterwards still pans');
+  } finally { make.onFocus = null; }
+});
+
+test('drop jump: the repaint and focus restore a drop causes (the write it queues, and the render held back during the drag) leave the viewport where it was; keyboard focus afterwards still pans', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
+  try {
+    const at = () => JSON.stringify(h.view.map.viewport); const start = at();
+    const seen = []; const real = h.view.mapChange.bind(h.view);
+    // What the render inside the drop's write does: hands focus back to the card (restoringFocus), which re-fits the tool row.
+    h.view.mapChange = async (...args) => { const out = await real(...args); h.view.restoringFocus = true; try { card.handlers.get('focusin')({ target: card }); } finally { h.view.restoringFocus = false; } seen.push(at()); return out; };
+    card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    card.handlers.get('pointermove')({ type: 'pointermove', clientX: 160, clientY: 170 });
+    card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 160, clientY: 170, metaKey: false, ctrlKey: false });
+    for (let i = 0; i < 6; i++) await tick();
+    assert.ok(seen.length >= 1, 'the drop wrote through mapChange');
+    assert.equal(seen[0], start, 'the focus restore inside the drop write does not move the viewport');
+    assert.equal(h.view.dropHoldsCanvas, 0, 'the hold is released');
+    card.handlers.get('focusin')({ target: card });
+    assert.notEqual(at(), start, 'control: keyboard focus after the drop still pans');
   } finally { make.onFocus = null; }
 });
 

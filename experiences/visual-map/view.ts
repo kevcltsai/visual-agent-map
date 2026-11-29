@@ -212,6 +212,7 @@ import {
   shapeKindFor,
   showsToResearch
 } from "./topic-kind-shape";
+import { capEditorDrafts, editorDraftKey, pruneEditorDrafts } from "../../core/living-editor-drafts";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import {
@@ -233,10 +234,12 @@ import {
   MarkdownView,
   Notice,
   parseYaml,
+  Platform,
   Scope,
   TFile,
   type App,
   type EventRef,
+  type KeymapContext,
   WorkspaceLeaf,
   requestUrl,
   setIcon
@@ -2909,6 +2912,19 @@ export class VisualAgentMapView extends ItemView {
     scope.register(["Shift"], "Enter", cardKey(true));
     // Mod+F opens the map search only while the keyboard is on the map itself; in an editor, the chat or any field it stays Obsidian's.
     scope.register(["Mod"], "f", (event: KeyboardEvent): boolean => this.searchKey(event));
+    // Mod+W closes the map tab, and a view's onClose cannot refuse: while the editor holds an unsaved draft the key asks
+    // Save / Discard / Keep editing first (living-node.md section 3) and the tab stays. A handler bound to a concrete key
+    // ends the search whatever it returns (Scope.handleKey), so the key would never reach Obsidian's "Close tab". This
+    // catch-all (registered last, after the concrete keys) answers undefined for every other key, which passes it on. The
+    // context holds Obsidian's normalized modifiers (Meta on macOS, Ctrl elsewhere), never "Mod".
+    scope.register(null, null, (event: KeyboardEvent, context: KeymapContext) => {
+      if (context.modifiers !== (Platform.isMacOS ? "Meta" : "Ctrl") || context.key?.toLowerCase() !== "w")
+        return undefined;
+      const open = this.aiCardOpen;
+      if (this.closed || event.isComposing || !open?.win.hasDraft()) return undefined;
+      open.win.requestClose();
+      return false;
+    });
     this.scope = scope;
   }
   /** Mod+F: true leaves the key to Obsidian, false means the map search took it. */
@@ -13987,15 +14003,7 @@ export class VisualAgentMapView extends ItemView {
       setupAiCard: parent => this.openAiCardPopover(null, parent),
       addSibling: card =>
         this.enqueue(() => this.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)),
-      research: (card, opener) => {
-        this.openTopicChat(card, opener);
-        // A blocked provider says why on every entry (the palette command too), not only when a message is sent.
-        // It checks the card's own model (its pin or an ancestor's), the one a sent message runs, not only the default.
-        if (this.topicChatOpen?.entry.nodeId === card.id)
-          void this.plugin.repo
-            .readNote(card.path, this.map ?? undefined)
-            .then(note => this.plugin.aiReadyForModel(note.model));
-      },
+      research: (card, opener) => this.openTopicChatWithReadiness(card, opener),
       openStyle: (card, opener) => this.openStyleFor(card, opener),
       stopAi: card => this.stopAiOn(card.path),
       rename: card => this.startCardTitleEdit(card, { select: true }),
@@ -15479,7 +15487,7 @@ export class VisualAgentMapView extends ItemView {
     };
     card.addEventListener("mouseenter", () => {
       aimTopic(true);
-      this.alignCardTools(card);
+      this.alignCardToolsOnHover(card);
       if (!note || this.selection.state.multiSelectMode || this.dragging) return;
       this.clearHoverTimer();
       this.hoverTimer = window.setTimeout(() => {
@@ -15861,6 +15869,16 @@ export class VisualAgentMapView extends ItemView {
       null
     );
   }
+  /** Fits the row for a pointer entering the card without moving the canvas: hovering is not navigating. */
+  private alignCardToolsOnHover(card: HTMLElement): void {
+    this.hoverHoldsCanvas = true;
+    try {
+      this.alignCardTools(card);
+    } finally {
+      this.hoverHoldsCanvas = false;
+    }
+  }
+  private hoverHoldsCanvas = false;
   /**
    * Hangs the card's tool row from the card's left edge when, right-aligned, its left end would be under the chat window
    * or past the canvas edge (a row wider than a card on the left edge); a row wider than the visible canvas wraps. Measured,
@@ -15953,6 +15971,7 @@ export class VisualAgentMapView extends ItemView {
     // or shorter by the field and its hint): the user did not navigate, so the canvas must stay where it is.
     if (
       (spot.pan.dx || spot.pan.dy) &&
+      !this.hoverHoldsCanvas &&
       this.map &&
       !this.framingViewport &&
       !this.keepCanvasOnFieldRestore &&
@@ -17201,6 +17220,16 @@ export class VisualAgentMapView extends ItemView {
     return this.topicChatOpen?.entry.nodeId === node.id;
   }
   /** Opens the topic's chat next to its card; one window at a time (opening another closes this one, its task goes on). */
+  // A blocked provider says why on every entry (the palette command too), not only when a message is sent.
+  // It checks the card's own model (its pin or an ancestor's), the one a sent message runs, not only the default.
+  private openTopicChatWithReadiness(card: MapNode, opener?: { focus(): void; isConnected?: boolean } | null): void {
+    this.openTopicChat(card, opener);
+    if (this.topicChatOpen?.entry.nodeId === card.id)
+      void this.plugin.repo
+        .readNote(card.path, this.map ?? undefined)
+        .then(note => this.plugin.aiReadyForModel(note.model));
+  }
+
   private openTopicChat(node: MapNode, opener?: { focus(): void; isConnected?: boolean } | null): void {
     if (this.closed || !this.map || this.notesLoading() || this.presentation || this.bookLock().ai) return;
     if (this.aiLockReason("write", [node.id])) {
@@ -17308,10 +17337,34 @@ export class VisualAgentMapView extends ItemView {
       // A change between the last input check and this listener is not missed.
       void check();
     };
+    // An unsaved draft kept from an earlier close of this card's editor (data.json), offered back by the editor.
+    const drafts = (this.plugin.settings.livingEditorDrafts ??= {});
+    if (node && pruneEditorDrafts(drafts, mapId, new Set(this.map.nodes.map(item => item.id))))
+      void this.plugin.saveSettings();
+    const draftKey = node ? editorDraftKey(mapId, node.id) : null;
     const win = new AiCardPopover(
       {
         cardTitle: node ? (note?.title ?? node.path) : null,
         initial: { question: split.question, sources: split.sources, keepOld: true },
+        restored: draftKey ? drafts[draftKey] : undefined,
+        persist: draft => {
+          if (!draftKey) return;
+          if (!draft) {
+            if (!drafts[draftKey]) return;
+            delete drafts[draftKey];
+          } else {
+            drafts[draftKey] = {
+              title: draft.values.title,
+              question: draft.values.question,
+              sources: draft.values.sources,
+              reconfirm: draft.values.reconfirm ?? [],
+              base: draft.base,
+              at: Date.now()
+            };
+            capEditorDrafts(drafts);
+          }
+          void this.plugin.saveSettings();
+        },
         anchor: () => {
           const area = this.contentEl?.querySelector<HTMLElement>(".vam-canvas-overlay")?.getBoundingClientRect();
           return area ? { card: area, area, controls: null } : null;
@@ -28530,9 +28583,13 @@ export class VisualAgentMapView extends ItemView {
         const self = this.map.nodes.find(item => item.id === node.id);
         const roots = group ? this.selectedRoots() : self ? [self] : [];
         const z = this.map.viewport.zoom;
+        // The pointer's map position comes from where the stage is on screen now, so a pane that moved or resized since the
+        // press (left panel open or closed) cannot offset it; without a measurable stage it follows the press instead.
+        const stage =
+          typeof this.stageEl?.getBoundingClientRect === "function" ? this.stageEl.getBoundingClientRect() : null;
         return this.reparentTargetAt(
-          origin.x + grab.x + (e.clientX - start.x) / z,
-          origin.y + grab.y + (e.clientY - start.y) / z,
+          stage ? (e.clientX - stage.left) / z : origin.x + grab.x + (e.clientX - start.x) / z,
+          stage ? (e.clientY - stage.top) / z : origin.y + grab.y + (e.clientY - start.y) / z,
           roots,
           node.id
         );
@@ -28709,6 +28766,12 @@ export class VisualAgentMapView extends ItemView {
             putBack();
             return;
           }
+          if (this.groupDroppedInsideOwnBranch(group, groupOrigins, delta)) {
+            // A picked card's middle is over a card of a dragged branch that stays put: the same refusal as one card.
+            putBack();
+            new Notice(t("ui.circular_links_are_not_allowed"));
+            return;
+          }
           placeGroup(delta.x, delta.y);
           const { x: dx, y: dy } = delta;
           // One change for the whole group, so one undo puts every card back.
@@ -28725,6 +28788,10 @@ export class VisualAgentMapView extends ItemView {
           if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
           else if (dragged && !this.notesLoading())
             this.enqueue(() => this.moveBranches([dragged], landed.node, false));
+        } else if (moved && this.droppedInsideOwnBranch(node.id, position, card)) {
+          // Free-dropped with its middle on a card of its own branch (a miss of the hover above must not write it there).
+          putBack();
+          new Notice(t("ui.circular_links_are_not_allowed"));
         } else if (moved) {
           paint();
           const edit = this.cardDropEdit(node.id, { ...position }, position.x + card.offsetWidth / 2);
@@ -28749,6 +28816,42 @@ export class VisualAgentMapView extends ItemView {
       for (const name of DOC_DRAG_ENDS) doc?.addEventListener(name, docEnd, true);
       win?.addEventListener("blur", blur);
     });
+  }
+  /** True when a picked card dropped with the group's offset has its middle over a card of a dragged branch that stays put. */
+  private groupDroppedInsideOwnBranch(
+    group: Map<string, HTMLElement>,
+    origins: Map<string, { x: number; y: number }>,
+    delta: { x: number; y: number }
+  ): boolean {
+    const nodes = this.map?.nodes;
+    if (!nodes) return false;
+    const inside = new Set<string>();
+    for (const id of group.keys()) for (const below of descendants(nodes, id)) if (!group.has(below)) inside.add(below);
+    for (const [id, el] of group) {
+      const from = origins.get(id);
+      if (!from) continue;
+      const px = from.x + delta.x + el.offsetWidth / 2;
+      const py = from.y + delta.y + el.offsetHeight / 2;
+      for (const below of inside) {
+        const other = this.cardEls.get(below);
+        if (!other) continue;
+        if (px >= other.offsetLeft && px < other.offsetLeft + other.offsetWidth)
+          if (py >= other.offsetTop && py < other.offsetTop + other.offsetHeight) return true;
+      }
+    }
+    return false;
+  }
+  /** True when a card dropped at `position` has its middle over a card of its own branch: it may not land there. */
+  private droppedInsideOwnBranch(nodeId: string, position: { x: number; y: number }, card: HTMLElement): boolean {
+    const dragged = this.map?.nodes.find(item => item.id === nodeId);
+    if (!dragged) return false;
+    const hit = this.reparentTargetAt(
+      position.x + card.offsetWidth / 2,
+      position.y + card.offsetHeight / 2,
+      [dragged],
+      nodeId
+    );
+    return !!hit?.invalid;
   }
   /**
    * The card under a dragged branch's pointer (map coordinates) that may become its parent, or null when the pointer is

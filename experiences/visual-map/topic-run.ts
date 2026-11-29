@@ -57,6 +57,7 @@ const researchVersion = (note: Note, status: string | undefined): string =>
     note.prompt,
     note.rules,
     note.detail,
+    note.detailLead,
     note.summary,
     note.model,
     note.reasoning,

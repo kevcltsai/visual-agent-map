@@ -27,7 +27,9 @@ import {
   isBookCardFrontmatter,
   decodeCalloutSections,
   previewSection,
+  detailLead,
   detailWithOpenItems,
+  keepDetailLead,
   section,
   replaceSection,
   originMarkdown,
@@ -909,6 +911,7 @@ export class Repository {
       prompt: section(content, "Prompt"),
       rules: section(content, "Rules"),
       detail: detailWithOpenItems(content),
+      detailLead: detailLead(content),
       thinkingOrigin: readThinkingOrigin(content),
       visualReferences: section(content, "Visual References"),
       newFindings: section(content, "Working Findings") || section(content, "New Findings"),
@@ -1247,9 +1250,12 @@ export class Repository {
       isBookCardFrontmatter(fm)
     );
     // Headings stay in the language the note was written in: a language switch never relabels an existing note.
-    const rendered = localizeHeadings(
-      withReferenceLinks(body, fm, language),
-      writtenHeadingSet(content, this.headingsFor(textLanguage))
+    const rendered = keepDetailLead(
+      localizeHeadings(
+        withReferenceLinks(body, fm, language),
+        writtenHeadingSet(content, this.headingsFor(textLanguage))
+      ),
+      withoutFrontmatter
     );
     return `---\n${keepFrontmatterFormatting(content, stringifyYaml(fm))}---\n${rendered}${separated.region ? `\n${separated.region}${trailing ? `${trailing}\n` : "\n"}` : ""}`;
   }

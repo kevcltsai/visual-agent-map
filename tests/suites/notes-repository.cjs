@@ -317,10 +317,25 @@ integrationTest('a note cannot belong to two maps', async () => {
   await repo.createMap('One', [n]); await repo.createMap('Two', [n]);
   await assert.rejects(() => repo.rebuildDerivedData(), /同時出現在兩張心智圖/);
 });
-integrationTest('removing a node clears ownership and generated references while keeping the note', async () => {
+// storage-data.md:60 (ownership is never guessed) and :61 (old orphans stay in place): a node taken off Map.md by
+// saveMap alone, outside Unassigned/ and Archive/, keeps its note byte-identical. Decision 2026-11-29 assertion flip (consultant).
+integrationTest('removing a node from Map.md keeps the note and its agent-map-id byte-identical', async () => {
   const { repo, contents } = fixture(); const n = await topicNote(repo, 'kept'); const mapPath = await repo.createMap('One', [n]);
-  await repo.rebuildDerivedData(); const mapDoc = await repo.readMap(mapPath); mapDoc.nodes = []; await repo.saveMap(mapPath, mapDoc); await repo.rebuildDerivedData();
-  assert.equal((await repo.readNote(n.path)).mapId, ''); assert.doesNotMatch(contents.get(n.path), /visual-agent-map:references:start/); assert.doesNotMatch(contents.get(n.path), /agent-map-references:/);
+  await repo.rebuildDerivedData(); const mapDoc = await repo.readMap(mapPath); const before = contents.get(n.path); mapDoc.nodes = []; await repo.saveMap(mapPath, mapDoc); await repo.rebuildDerivedData();
+  assert.equal((await repo.readNote(n.path)).mapId, mapDoc.id); assert.equal(contents.get(n.path), before);
+});
+// DELIVERY_V3_3.md:152: the UI delete path parks the note in Unassigned/ and rewrites it to the unassigned form.
+integrationTest('the UI delete path moves the note to Unassigned/ and writes unassigned references', async () => {
+  const { repo, app, contents } = fixture(), path = await repo.createMap('Delete', []), mapDoc = await repo.readMap(path);
+  const leaf = await repo.createNote('Leaf', 'a', mapDoc, path, 'workspace'); mapDoc.nodes.push(leaf); await repo.saveMap(path, mapDoc);
+  let pending = Promise.resolve();
+  const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: (_scope, scoped) => (scoped ?? repo).rebuildDerivedData(), mutate(work) { pending = pending.then(work); return pending; } };
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
+  const view = new VisualAgentMapView({ app }, plugin); view.path = path; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {};
+  await view.removeToUnassigned(leaf, false); await pending;
+  const parked = await repo.collectionFiles(path, 'Unassigned'); assert.equal(parked.length, 1); assert.ok(!contents.has(leaf.path), 'the note left its old path');
+  const out = contents.get(parked[0].path);
+  assert.doesNotMatch(out, /agent-map-id:/); assert.match(out, /topic-state: unassigned/); assert.match(out, /agent-map-references:/);
 });
 integrationTest('maps keep independent layout and preserve Markdown prose', async () => {
   const { repo, contents } = fixture(); const firstNode = await topicNote(repo, 'first', 'gpt-5.6-terra', 'map-a'); const secondNode = await topicNote(repo, 'second', 'gpt-5.6-terra', 'map-b');

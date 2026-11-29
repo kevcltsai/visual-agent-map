@@ -2093,10 +2093,12 @@ export class Repository {
 
   /**
    * Startup recovery for a crash between a card note and its Map.md write (batch chat writes notes first, Map.md at the
-   * end): a node note that names a map by `agent-map-id`, lies under that map's topic root, is active and is listed by
-   * no map is added to that map as a root node, after the existing nodes. Nothing is deleted or rewritten except Map.md.
-   * Must run only when no chat batch can be in flight (plugin startup), and before any rebuildDerivedData, which
-   * strips `agent-map-id` from notes no map owns. Returns how many notes were adopted.
+   * end): a node note that names a map by `agent-map-id`, lies under that map's topic root, is active, is listed by
+   * no map and was created after that map's Map.md was last written (a crash orphan is newer than the save that never
+   * happened) is added to that map as a root node, after the existing nodes. Nothing is deleted or rewritten except
+   * Map.md. An older unlisted note keeps its place and is never adopted (storage-data: old orphans are not classified
+   * again; a rebuild keeps their `agent-map-id`, so age is what tells them apart). Must run only when no chat batch can
+   * be in flight (plugin startup). Returns how many notes were adopted.
    */
   async adoptOrphanNodeNotes(
     report: { skipped?: (path: string) => void; failed?: (mapPath: string, error: unknown) => void } = {}
@@ -2109,13 +2111,18 @@ export class Repository {
         listed.add(node.path);
         usedIds.add(node.id);
       }
-    const candidates: { path: string; id: string; mapId: string }[] = [];
+    const candidates: { path: string; id: string; mapId: string; created: number }[] = [];
     for (const file of await this.markedFiles("agent-map-node")) {
       if (listed.has(file.path)) continue;
       const fm = frontmatter(await this.app.vault.cachedRead(file));
       const mapId = text(fm["agent-map-id"]);
       if (!mapId || text(fm["topic-state"], "active") !== "active") continue;
-      candidates.push({ path: file.path, id: text(fm["node-id"]), mapId });
+      candidates.push({
+        path: file.path,
+        id: text(fm["node-id"]),
+        mapId,
+        created: file.stat?.ctime ?? file.stat?.mtime ?? 0
+      });
     }
     // The original wins an id collision: a "name (1)", iCloud "name 2" or conflict copy sorts after the file it copies.
     const copyLike = (path: string): boolean => /(?: \(\d+\)| \d+)\.md$|conflict[^/]*\.md$/i.test(path);
@@ -2128,7 +2135,8 @@ export class Repository {
           item.mapId === map.id &&
           item.path.startsWith(`${root}/`) &&
           !item.path.startsWith(`${root}/Archive/`) &&
-          !item.path.startsWith(`${root}/Unassigned/`)
+          !item.path.startsWith(`${root}/Unassigned/`) &&
+          item.created >= (file.stat?.mtime ?? 0)
       );
       if (!own.length) continue;
       let added = 0;
@@ -2628,11 +2636,11 @@ export class Repository {
       // Compare against the in-memory copy, then derive again from the file's current content inside the write,
       // so an edit made after this read is not replaced by stale text.
       const cached = await this.app.vault.cachedRead(file),
-        derived = this.derivedNoteContent(file, cached, ownership, topics);
+        derived = this.derivedNoteContent(file, cached, ownership, topics, normalize);
       if (derived === null || derived === cached || livingRewriteIsReformatOnly(cached, derived, frontmatter)) continue;
       if (!normalize && !derivedValuesDiffer(cached, derived)) continue;
       await this.app.vault.process(file, content => {
-        const next = this.derivedNoteContent(file, content, ownership, topics) ?? content;
+        const next = this.derivedNoteContent(file, content, ownership, topics, normalize) ?? content;
         if (livingRewriteIsReformatOnly(content, next, frontmatter)) return content;
         if (!normalize && !derivedValuesDiffer(content, next)) return content;
         if (next !== content) this.watchRenameWrite(file.path, content, next);
@@ -2652,7 +2660,8 @@ export class Repository {
     file: TFile,
     content: string,
     ownership: Map<string, { map: MapDocument; mapPath: string; node: MapNode }>,
-    topics: Map<string, { map: MapDocument; mapPath: string }>
+    topics: Map<string, { map: MapDocument; mapPath: string }>,
+    normalize = true
   ): string | null {
     const fm = frontmatter(content);
     if (!marker(fm["agent-map-node"])) return null;
@@ -2705,11 +2714,10 @@ export class Repository {
     const referenceEnd = referenceStart >= 0 ? raw.indexOf(REFERENCE_END, referenceStart) : -1;
     const trailing = referenceEnd >= 0 ? raw.slice(referenceEnd + REFERENCE_END.length) : "";
     const kept = trailing.trim() ? trailing : "";
-    let body = ensurePreview(
-      decodeCalloutSections(kept ? raw.slice(0, referenceEnd + REFERENCE_END.length) : raw),
-      language,
-      textLanguage
-    );
+    const rawBody = decodeCalloutSections(kept ? raw.slice(0, referenceEnd + REFERENCE_END.length) : raw);
+    // Without an explicit rebuild the Preview stays where the user has it (ensurePreview would move it to the end,
+    // re-space it, or add an empty one); only the legacy "User Notes" section is folded in.
+    let body = !normalize && !section(rawBody, "User Notes") ? rawBody : ensurePreview(rawBody, language, textLanguage);
     if (isPlaceholder(text(fm.summary))) fm.summary = placeholder(textLanguage);
     const topicId = text(fm["topic-id"]),
       topic = topics.get(topicId);
@@ -2741,14 +2749,17 @@ export class Repository {
       delete fm["agent-map-references"];
       body = withoutReference(body);
     }
-    body = normalizeBodyOrder(
-      body,
-      title,
-      text(fm.summary, placeholder(textLanguage)),
-      language,
-      textLanguage,
-      isBookCardFrontmatter(fm)
-    );
+    // Only an explicit rebuild reorders and re-spaces the user's sections; an ordinary write (a paste's parent)
+    // updates the managed parts in place and leaves the rest of the body as written.
+    if (normalize)
+      body = normalizeBodyOrder(
+        body,
+        title,
+        text(fm.summary, placeholder(textLanguage)),
+        language,
+        textLanguage,
+        isBookCardFrontmatter(fm)
+      );
     const derived = localizeHeadings(
       withReferenceLinks(body, fm, language),
       writtenHeadingSet(content, this.headingsFor(textLanguage))

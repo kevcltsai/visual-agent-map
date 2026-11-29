@@ -15,15 +15,31 @@ export function frontmatterKeys(text) {
   return keys;
 }
 
-export function scanVault(vault) {
+export function scanVault(vault, skipped = []) {
   const out = [];
   const walk = dir => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      skipped.push({ path: relative(vault, dir), error: error.code ?? String(error) });
+      return;
+    }
+    for (const entry of entries) {
       if (entry.name.startsWith(".")) continue;
       const full = join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith(".md")) {
-        const keys = frontmatterKeys(readFileSync(full, "utf8"));
+      // Unassigned/ and Archive/ notes carry no agent-map-id by design, so they are not findings.
+      if (entry.isDirectory()) {
+        if (entry.name !== "Unassigned" && entry.name !== "Archive") walk(full);
+      } else if (entry.name.endsWith(".md")) {
+        let text;
+        try {
+          text = readFileSync(full, "utf8");
+        } catch (error) {
+          skipped.push({ path: relative(vault, full), error: error.code ?? String(error) });
+          continue;
+        }
+        const keys = frontmatterKeys(text);
         if (!keys || !/^(true|"true"|'true')$/.test(keys.get("agent-map-node") ?? "")) continue;
         if (keys.has("agent-map-id")) continue;
         const marked = ["topic-id", "node-id", "agent-map-references"].filter(k => keys.has(k));
@@ -40,7 +56,9 @@ export function scanVault(vault) {
 const arg = process.argv.find(a => a.startsWith("--vault="));
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
   if (!arg) { process.stderr.write("usage: scan-orphan-keys.mjs --vault=<path> [--json]" + "\n"); process.exit(2); }
-  const rows = scanVault(arg.slice(8));
+  const skipped = [];
+  const rows = scanVault(arg.slice(8), skipped);
+  for (const item of skipped) process.stderr.write(`skipped (unreadable): ${item.path} ${item.error}\n`);
   if (process.argv.includes("--json")) process.stdout.write(JSON.stringify(rows, null, 2) + "\n");
   else for (const r of rows) process.stdout.write(`${r.path}\tmissing: ${r.missing.join(",")}\n`);
 }

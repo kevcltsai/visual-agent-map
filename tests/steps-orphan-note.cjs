@@ -95,3 +95,22 @@ test('O4: a stale node path after an external rename keeps its references until 
   await h.repo.rebuildDerivedData({ roots: [h.root] });
   assert.equal(h.contents.get(moved), before, 'the moved note keeps id and references while the map is stale');
 });
+
+test('O5: an old orphan survives rebuild and a restart adoption: not on the map, bytes unchanged', async () => {
+  const h = await setup();
+  const mapFile = h.files.get(h.mapPath), orphan = h.files.get(h.orphanPath);
+  orphan.stat.ctime = mapFile.stat.mtime - 1000; // created before the map was last saved
+  const mapBefore = h.contents.get(h.mapPath), before = h.contents.get(h.orphanPath);
+  await h.repo.rebuildDerivedData({ roots: [h.root] });
+  assert.equal(await h.repo.adoptOrphanNodeNotes(), 0, 'nothing adopted');
+  assert.equal(h.contents.get(h.mapPath), mapBefore, 'Map.md unchanged');
+  assert.equal(h.contents.get(h.orphanPath), before, 'orphan bytes unchanged');
+});
+
+test('O6 (guard): a note created after the map was last saved, naming it, is still adopted', async () => {
+  const h = await setup();
+  const mapFile = h.files.get(h.mapPath), orphan = h.files.get(h.orphanPath);
+  orphan.stat.ctime = mapFile.stat.mtime + 1000; // the crash orphan: its Map.md write never happened
+  assert.equal(await h.repo.adoptOrphanNodeNotes(), 1);
+  assert.ok((await h.repo.readMap(h.mapPath)).nodes.some(n => n.path === h.orphanPath));
+});

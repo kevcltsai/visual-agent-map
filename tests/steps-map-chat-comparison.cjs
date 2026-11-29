@@ -569,6 +569,48 @@ test('paste scope: unrelated old-format notes in the map are byte-identical; the
   assert.ok(rootAfter.includes(`[[${copy.path.replace(/\.md$/, '')}]]`) || rootAfter.includes(copy.path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the target parent child list names the copy');
 });
 
+// V3.3 paste under an old-format parent: the parent's derived values change (a new child), so it is written, but only
+// the managed parts change. The user-authored body (no blank-line spacing, section order as written) stays byte-identical.
+test('paste under an old-format parent: the body outside the managed block is byte-identical, other keys are value-equal, a second paste adds only the child link', async () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const old = fs.readFileSync(path.join(__dirname, 'fixtures', 'p33-old-format-parent.md'), 'utf8');
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const rootFile = h.app.vault.getAbstractFileByPath(node('root').path);
+  await h.app.vault.process(rootFile, () => old);
+  const split = text => {
+    const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+    return { fm: obsidian.parseYaml(m[1]), body: m[2] };
+  };
+  const stripRefs = body => body.replace(/\n*<!-- visual-agent-map:references:start -->[\s\S]*?<!-- visual-agent-map:references:end -->\n?/, '\n');
+  const before = split(old);
+  await h.view.copyBranches([node('a')], node('root'), { keepTitle: true });
+  const first = await h.app.vault.read(rootFile), one = split(first);
+  assert.equal(stripRefs(one.body), before.body, 'the user body outside the managed block is byte-identical');
+  assert.match(one.body, /visual-agent-map:references:start/, 'the managed reference block is present');
+  for (const key of Object.keys(before.fm).filter(k => !['topic-id', 'agent-map-id', 'topic-state'].includes(k))) assert.deepEqual(one.fm[key], before.fm[key], `${key} keeps its value`);
+  assert.equal(one.fm['agent-map-references'].length >= 4, true, 'references are derived');
+  assert.match(one.fm['agent-map-references'][3], /\[\[.*\]\]/, 'the child list names the new card');
+  await h.view.copyBranches([node('a')], node('root'), { keepTitle: true });
+  const second = split(await h.app.vault.read(rootFile));
+  assert.equal(stripRefs(second.body), before.body, 'the second paste leaves the body untouched');
+  const noRefs = fm => { const { 'agent-map-references': _r, ...rest } = fm; return rest; };
+  assert.deepEqual(noRefs(second.fm), noRefs(one.fm), 'the second paste changes only the references');
+});
+
+test('explicit rebuild (normalize) still brings an old-format note to the current layout', async () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const old = fs.readFileSync(path.join(__dirname, 'fixtures', 'p33-old-format-parent.md'), 'utf8');
+  const h = await harness();
+  await h.view.hydrate();
+  const rootFile = h.app.vault.getAbstractFileByPath(h.view.map.nodes.find(n => n.id === h.ids.root).path);
+  await h.app.vault.process(rootFile, () => old);
+  await h.repo.rebuildDerivedData(undefined, { normalize: true });
+  const text = await h.app.vault.read(rootFile);
+  assert.match(text, /# [^\n]*\n\n## Current Summary/, 'the normalized layout puts a blank line under the title');
+});
+
 test('paste scope (failure): a paste that fails parks the copies and leaves every other old-format note byte-identical', async () => {
   const h = await harness();
   await h.view.hydrate();

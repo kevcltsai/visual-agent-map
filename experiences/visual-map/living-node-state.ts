@@ -52,6 +52,8 @@ export function livingFailureCode(error: unknown): string {
   // A detail only follows a kebab-case code; "timeout: x" or "error: x" is still free text.
   const code = CODE.test(lead) && (lead === message || lead.includes("-")) ? lead : "";
   if (isSearchNotPerformed(error)) return "web-required";
+  // The provider timeout carries its own code; its message is translated, so the text is never what classifies it.
+  if ((error as { code?: unknown } | null)?.code === "timeout") return "timeout";
   if (/required-web|forbidden-web|web-check|missing-search-decision/.test(code)) return "web-required";
   if (/^living-section-ambiguous$/.test(code)) return "section-ambiguous";
   if (/too-large/.test(code)) return "range-too-large";

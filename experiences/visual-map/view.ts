@@ -17533,7 +17533,7 @@ export class VisualAgentMapView extends ItemView {
           void this.plugin.saveSettings();
         },
         anchor: () => {
-          const area = this.contentEl?.querySelector<HTMLElement>(".vam-canvas-overlay")?.getBoundingClientRect();
+          const area = this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay")?.getBoundingClientRect?.();
           // The card being set up (or the one it is added under): the editor opens on the other side of it.
           const anchorId = node?.id ?? parent?.id;
           const card = (anchorId ? this.cardEls.get(anchorId) : undefined)?.getBoundingClientRect?.() ?? area;

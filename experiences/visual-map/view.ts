@@ -26017,17 +26017,26 @@ export class VisualAgentMapView extends ItemView {
     if (!held.length) return;
     this.heldViews = [];
     this.renderHold = Math.max(0, this.renderHold - 1);
-    for (const view of held) view.syncHold = Math.max(0, view.syncHold - 1);
     if (this.renderHold === 0 && this.renderPending) {
       this.renderPending = false;
       this.render();
     }
-    if (!held.some(view => view.syncPending)) return;
-    for (const view of held) view.syncPending = false;
+    const unhold = (): void => {
+      for (const view of held) {
+        view.syncHold = Math.max(0, view.syncHold - 1);
+        view.syncPending = false;
+      }
+    };
+    if (!held.some(view => view.syncPending)) {
+      unhold();
+      return;
+    }
     try {
-      // An empty write: its tail re-reads every view once.
+      // An empty write: its tail re-reads every view once. The views stay held (with the read owed) until it runs, so a write
+      // another view queued before it (a drag released while the batch settled) still sees the batch's Map.md as the owed
+      // read, not as an outside edit (resolveMapConflict).
       await this.waitAtMost(
-        this.plugin.mutate(async () => {}),
+        this.plugin.mutate(async () => unhold()),
         this.chatBatchTailTimeoutMs
       );
     } catch {

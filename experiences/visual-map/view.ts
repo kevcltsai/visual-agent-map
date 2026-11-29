@@ -16281,16 +16281,22 @@ export class VisualAgentMapView extends ItemView {
     if (!id || !this.map) return;
     this.fitKindShape(card, this.shapeKindOf(id));
     this.drawEdges();
+    // A picture that was still on its way at the map's first look is part of opening: its height is recorded, nothing moves.
+    if (this.openingCovers?.delete(id) && this.heightsSeenMap === this.map.id)
+      this.heightsSeen.set(id, card.offsetHeight);
     this.settleCardHeights();
   }
   /** Heights (canvas units) the cards had at the last check, and the map they belong to. */
   private heightsSeen = new Map<string, number>();
   private heightsSeenMap: string | null = null;
+  /** Cards whose cover picture had not arrived when the map was first looked at (see afterCoverSized). */
+  private openingCovers = new Set<string>();
   private settling = false;
   /**
    * A layout runs before a card is drawn at its final size: a cover's picture arrives later, a diamond's padding is fitted after
    * the card is built. A card that ended up taller than it was and now covers another gets the map laid out again with the real
-   * heights; when nothing is covered nothing moves. The first paint of a map only records heights (opening never moves a card).
+   * heights; when nothing is covered nothing moves. The first paint of a map only records heights, and so does a cover picture that
+   * arrives for that first paint (opening or restoring a map never moves a card, so Map.md is not rewritten on every start).
    */
   private settleCardHeights(): void {
     if (!this.map || this.closed || !this.cardEls || this.hiddenTab()) return;
@@ -16309,6 +16315,11 @@ export class VisualAgentMapView extends ItemView {
     const grew = cardsChangedHeight(first ? new Map() : previous, now);
     this.heightsSeenMap = this.map.id;
     this.heightsSeen = now;
+    if (first) {
+      this.openingCovers = new Set();
+      for (const [id, card] of this.cardEls)
+        if (cardCovers.get(card) && !cardCovers.get(card)!.frame.hasClass("is-sized")) this.openingCovers.add(id);
+    }
     if (!grew.size || this.settling) return;
     if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf) && !this.ringTidyNeeded(grew)) return;
     this.settling = true;

@@ -411,6 +411,104 @@ test('click pan: a real press and release without movement (mousedown, focusin, 
   } finally { make.onFocus = null; }
 });
 
+// A document that keeps every capture listener (the view's held click pan and a card drag both listen on it).
+const fakeDoc = h => {
+  const doc = { handlers: new Map(), addEventListener(n, fn) { if (!this.handlers.has(n)) this.handlers.set(n, new Set()); this.handlers.get(n).add(fn); }, removeEventListener(n, fn) { this.handlers.get(n)?.delete(fn); }, fire(n, e) { for (const fn of [...(this.handlers.get(n) ?? [])]) fn(e); } };
+  h.view.contentEl.ownerDocument = doc; return doc;
+};
+// A real mouse click on the card, in the browser's order: document capture first, then the card (which captured the pointer).
+const realClick = (h, doc, card, at, detail = 1) => {
+  const down = { target: card, button: 0, pointerId: 1, clientX: at.x, clientY: at.y };
+  doc.fire('pointerdown', down); card.handlers.get('pointerdown')({ ...down, target: { closest: () => null } });
+  card.handlers.get('mousedown')({ target: card, button: 0 });
+  card.handlers.get('focusin')({ target: card });
+  const up = { type: 'pointerup', target: card, pointerId: 1, clientX: at.x, clientY: at.y, metaKey: false, ctrlKey: false };
+  doc.fire('pointerup', up); card.handlers.get('pointerup')(up);
+  card.handlers.get('click')({ target: card, detail, clientX: at.x, clientY: at.y, metaKey: false, ctrlKey: false });
+};
+// The title moves with the canvas, as on screen: a pan between the two clicks takes it out from under the pointer.
+const titleMovesWithCanvas = (h, key) => {
+  const title = part(h, key, 'vam-card-title'), y0 = h.view.map.viewport.y, x0 = h.view.map.viewport.x;
+  title.getBoundingClientRect = () => { const dx = h.view.map.viewport.x - x0, dy = h.view.map.viewport.y - y0; return { left: TITLE.left + dx, right: TITLE.right + dx, top: TITLE.top + dy, bottom: TITLE.bottom + dy }; };
+};
+
+test('double-click pan: a real double-click on an unselected card whose tool row must pan into view opens the title field; the canvas does not move under the second press', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h); titleMovesWithCanvas(h, 'leaf');
+  try {
+    const doc = fakeDoc(h); const at = () => JSON.stringify(h.view.map.viewport); const start = at(); const point = centre(TITLE);
+    realClick(h, doc, card, point);
+    assert.equal(h.view.selection.state.selected, h.ids.leaf, 'the first click selects the card');
+    assert.equal(at(), start, 'the first click does not pan yet: a second click may follow at the same spot');
+    for (let i = 0; i < 4; i++) await tick();
+    doc.fire('pointermove', { clientX: point.x + 2, clientY: point.y + 1 });
+    assert.equal(at(), start, "a double-click's jitter does not run the pan");
+    realClick(h, doc, card, point, 2);
+    assert.equal(at(), start, 'the second press does not pan either');
+    card.handlers.get('dblclick')({ target: card, clientX: point.x, clientY: point.y, preventDefault() {} });
+    assert.ok(titleField(h, 'leaf'), 'the double-click opened the title field');
+  } finally { make.onFocus = null; }
+});
+
+test('double-click pan (editing): once the double-click has opened the title field, moving the pointer away does not pan the canvas under the field', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h); titleMovesWithCanvas(h, 'leaf');
+  try {
+    const doc = fakeDoc(h); const point = centre(TITLE);
+    realClick(h, doc, card, point); realClick(h, doc, card, point, 2);
+    card.handlers.get('dblclick')({ target: card, clientX: point.x, clientY: point.y, preventDefault() {} });
+    assert.ok(titleField(h, 'leaf'), 'the double-click opened the title field');
+    // The field's repaint drew a new card element: give it the same jammed geometry, so a pan would show.
+    jam(h); const at = () => JSON.stringify(h.view.map.viewport); const start = at();
+    for (let i = 0; i < 4; i++) await tick();
+    doc.fire('pointermove', { clientX: point.x + 40, clientY: point.y + 30 });
+    assert.equal(at(), start, 'the canvas stays where it is while the title is being edited');
+    assert.ok(titleField(h, 'leaf') && h.view.inlineName, 'and the title field stays open');
+  } finally { make.onFocus = null; }
+});
+
+test('double-click pan (control): after a single click the tool row pans into view once the pointer moves away, not before', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
+  try {
+    const doc = fakeDoc(h); const at = () => JSON.stringify(h.view.map.viewport); const start = at(); const point = centre(TITLE);
+    realClick(h, doc, card, point);
+    assert.equal(at(), start, 'held while the pointer rests where it clicked');
+    doc.fire('pointermove', { clientX: point.x + 40, clientY: point.y });
+    assert.notEqual(at(), start, 'moving away runs the pan');
+    assert.ok(!h.view.clickPan, 'and the hold is over');
+  } finally { make.onFocus = null; }
+});
+
+test('double-click pan (tool button): a press on a tool button while the pan is held lands before anything moves; the pan runs after that press, once the pointer moves', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
+  try {
+    const doc = fakeDoc(h); const at = () => JSON.stringify(h.view.map.viewport); const start = at(); const point = centre(TITLE);
+    realClick(h, doc, card, point);
+    const button = make('button'), spot = { clientX: 30, clientY: 15 };
+    doc.fire('pointerdown', { target: button, button: 0, ...spot });
+    card.handlers.get('mousedown')({ target: button, button: 0 });
+    card.handlers.get('focusin')({ target: button });
+    for (let i = 0; i < 4; i++) await tick();
+    doc.fire('pointermove', { clientX: 300, clientY: 300 });
+    assert.equal(at(), start, 'nothing moves while the button is pressed, even when the pointer moves');
+    doc.fire('pointerup', { type: 'pointerup', target: button, ...spot });
+    assert.equal(at(), start, 'nor on its release');
+    doc.fire('pointermove', { clientX: spot.clientX + 40, clientY: spot.clientY });
+    assert.notEqual(at(), start, 'the held pan runs once the pointer moves away after the press');
+  } finally { make.onFocus = null; }
+});
+
+test('double-click pan (keyboard): a key press after the click drops the held pan, and keyboard focus pans as before', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
+  try {
+    const doc = fakeDoc(h); const at = () => JSON.stringify(h.view.map.viewport); const start = at();
+    realClick(h, doc, card, centre(TITLE));
+    for (let i = 0; i < 4; i++) await tick();
+    doc.fire('keydown', { key: 'Tab' });
+    assert.ok(!h.view.clickPan, 'the key press ends the hold');
+    card.handlers.get('focusin')({ target: card });
+    assert.notEqual(at(), start, 'keyboard focus pans the tool row into view');
+  } finally { make.onFocus = null; }
+});
+
 test('drop jump: the repaint and focus restore a drop causes (the write it queues, and the render held back during the drag) leave the viewport where it was; keyboard focus afterwards still pans', async () => {
   const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
   try {

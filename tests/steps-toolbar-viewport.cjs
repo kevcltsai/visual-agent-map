@@ -1174,3 +1174,18 @@ test('B28 fix: the view hands the selected card\'s own edge entries to the tool-
   view.alignCardTools(view.cardEls.get('c2'));
   assert.equal(classes.has('is-side-right'), false, 'the row is not put beside the card over the "+ Topic card" entries');
 });
+
+test('chooseCardToolsSpot: at 25% a selected 70x25 card keeps its centre free of the tool row, so the second click of a double-click hits the card', () => {
+  const card = { left: 400, right: 470, top: 300, bottom: 325 };
+  const size = { width: 173, height: 32 };
+  const row = { left: card.right - 2.5 - size.width, right: card.right - 2.5 };
+  // Neighbours 14px above and below and on both sides: only a row pushed deep into the card clears them.
+  const others = [{ left: 380, right: 490, top: 200, bottom: 286 }, { left: 380, right: 490, top: 339, bottom: 440 }, { left: 200, right: 396, top: 286, bottom: 339 }, { left: 474, right: 700, top: 286, bottom: 339 }];
+  const visible = { left: 0, right: 1400, top: 0, bottom: 900 };
+  const spot = inset.chooseCardToolsSpot({ card, row, size, others, controls: [], visible });
+  const centre = { x: (card.left + card.right) / 2, y: (card.top + card.bottom) / 2 };
+  const hit = spot.rect.left <= centre.x && centre.x <= spot.rect.right && spot.rect.top <= centre.y && centre.y <= spot.rect.bottom;
+  assert.equal(hit, false, `row on ${spot.side} (inset ${spot.inset}) sits over the card centre: the double-click would press the row`);
+  const reach = spot.side === 'top' ? spot.rect.bottom - card.top : spot.side === 'bottom' ? card.bottom - spot.rect.top : 0;
+  assert.ok(reach < (card.bottom - card.top) / 2, `row reaches ${reach}px into a 25px card`);
+});

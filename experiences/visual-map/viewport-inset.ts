@@ -273,9 +273,10 @@ export function chooseCardToolsSpot(input: {
   avoid?: ScreenRect[];
 }): CardToolsSpot {
   const { card, row, size, others, controls, visible } = input;
-  const edge = input.edge ?? 6,
-    maxInset = input.maxInset ?? 14,
-    margin = 8,
+  const edge = input.edge ?? 6;
+  // The row never reaches past 45% of its own card's height, so a small card (25% zoom) keeps its centre for the second click of a double-click.
+  const maxInset = Math.max(0, Math.min(input.maxInset ?? 14, Math.floor((card.bottom - card.top) * 0.45) - edge));
+  const margin = 8,
     rightGap = input.rightGap ?? 4;
   const candidates: Array<{ side: CardToolsSide; inset: number; slide: number; rect: ScreenRect }> = [];
   // The row may slide sideways (preferred spot first, then alternately left and right) to clear a neighbour.

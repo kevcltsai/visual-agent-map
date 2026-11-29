@@ -205,7 +205,13 @@ export class RenameRepairWatch {
    * that text. A later rename's update may have been measured on any earlier text VAM rewrote, so the new pairs' links
    * are also looked up in those.
    */
-  remember(path: string, content: string, pairs: readonly RenamePair[], spans: [number, number][], before?: string): void {
+  remember(
+    path: string,
+    content: string,
+    pairs: readonly RenamePair[],
+    spans: [number, number][],
+    before?: string
+  ): void {
     if (!structureIsHealthy(content)) {
       this.watched.delete(path);
       return;

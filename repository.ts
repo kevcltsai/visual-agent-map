@@ -2330,9 +2330,19 @@ export class Repository {
     process: (path, change) => this.app.vault.process(this.file(path), change)
   });
 
-  private obsidianMayUpdateLinks(): boolean {
+  private alwaysUpdateSeen: boolean | undefined;
+
+  /**
+   * Obsidian may still write link positions it took before VAM's rewrite: always for "Just once", and for "Always update"
+   * when that choice was made in this very dialog (the setting turned true after VAM last saw it false).
+   */
+  obsidianMayUpdateLinks(): boolean {
     const vault = this.app.vault as unknown as { getConfig?: (key: string) => unknown };
-    return typeof vault.getConfig === "function" && vault.getConfig("alwaysUpdateLinks") !== true;
+    if (typeof vault.getConfig !== "function") return false;
+    const always = vault.getConfig("alwaysUpdateLinks") === true;
+    const chosenNow = always && this.alwaysUpdateSeen === false;
+    this.alwaysUpdateSeen = always;
+    return !always || chosenNow;
   }
 
   async replaceSourcePath(oldPath: string, newPath: string): Promise<void> {
@@ -2347,6 +2357,7 @@ export class Repository {
     if (!pairs.some(([from, to]) => from !== to)) return;
     const rebase = chainRebase(pairs);
     const failures: unknown[] = [];
+    const mayUpdate = this.obsidianMayUpdateLinks();
     for (const file of await this.markedFiles("agent-map-node")) {
       try {
         // Keep the indexed candidate filter. The actual rewrite uses the current file, not the earlier note snapshot.
@@ -2392,7 +2403,7 @@ export class Repository {
                 )
               : content;
           const written = living ? setFrontmatterKeys(next, { "living-node-refs": living }) : next;
-          if (written !== content && this.obsidianMayUpdateLinks())
+          if (written !== content && mayUpdate)
             this.renameWatch.remember(file.path, written, pairs, linkSpans(content, pairs));
           return written;
         });

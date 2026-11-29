@@ -3,6 +3,7 @@ import type { RenamePair } from "./rename-batch";
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_LENGTH = 400_000;
+const BASES = 8;
 const REFERENCES_START = "visual-agent-map:references:start";
 const REFERENCES_END = "visual-agent-map:references:end";
 
@@ -188,7 +189,7 @@ export function followRenamedLinks(content: string, pairs: readonly RenamePair[]
 export class RenameRepairWatch {
   private readonly watched = new Map<
     string,
-    { content: string; pairs: RenamePair[]; spans: [number, number][][]; at: number }
+    { content: string; pairs: RenamePair[]; spans: [number, number][][]; bases: string[]; at: number }
   >();
 
   constructor(
@@ -199,8 +200,12 @@ export class RenameRepairWatch {
     private readonly now: () => number = Date.now
   ) {}
 
-  /** `spans`: where the links to the renamed notes were in the note before VAM rewrote it (see `linkSpans`). */
-  remember(path: string, content: string, pairs: readonly RenamePair[], spans: [number, number][]): void {
+  /**
+   * `spans`: where the links to the renamed notes were in the note before VAM rewrote it (see `linkSpans`); `before` is
+   * that text. A later rename's update may have been measured on any earlier text VAM rewrote, so the new pairs' links
+   * are also looked up in those.
+   */
+  remember(path: string, content: string, pairs: readonly RenamePair[], spans: [number, number][], before?: string): void {
     if (!structureIsHealthy(content)) {
       this.watched.delete(path);
       return;
@@ -208,12 +213,27 @@ export class RenameRepairWatch {
     // Another rename of the same note while it is watched adds to the watch: Obsidian may still apply either update.
     const earlier = this.watched.get(path);
     const live = earlier && this.now() - earlier.at <= WINDOW_MS ? earlier : undefined;
+    const bases = [...(live?.bases ?? []), ...(before !== undefined ? [before] : [])].slice(-BASES);
+    const older = (live?.bases ?? []).map(base => linkSpans(base, pairs)).filter(found => found.length);
     this.watched.set(path, {
       content,
       pairs: [...(live?.pairs ?? []), ...pairs],
-      spans: [...(live?.spans ?? []), spans],
+      spans: [...(live?.spans ?? []), spans, ...older],
+      bases,
       at: this.now()
     });
+  }
+
+  /**
+   * VAM itself rewrote a watched note again (the rebuild of derived data right after a rename): `after` becomes the text
+   * Obsidian's stale offsets are measured against, and the watch survives. Any other text is not VAM's write.
+   */
+  followWrite(path: string, before: string, after: string): void {
+    const watch = this.watched.get(path);
+    if (!watch || watch.content !== before) return;
+    if (!structureIsHealthy(after)) return void this.watched.delete(path);
+    watch.bases = [...watch.bases, before].slice(-BASES);
+    watch.content = after;
   }
 
   watching(path: string): boolean {

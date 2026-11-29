@@ -505,3 +505,16 @@ test('trial failure: a code with the detail production appends still gets its re
   assert.equal(reasonModule.livingTrialReason(new Error('timeout: no answer')).key, 'ui.living_node_trial_reason_timeout');
   reasonModule.setUiLanguage('en');
 });
+
+test('setup window is a side panel, not a cover: it sits on the canvas half away from its card and never stretches to the bottom', () => {
+  const rect = (left, width) => ({ left, top: 0, width, height: 600, right: left + width, bottom: 600 });
+  for (const [cardLeft, side, other] of [[100, 'right', 'left'], [800, 'left', 'right']]) {
+    const parent = element('div');
+    const { win } = open({ anchor: () => ({ card: rect(cardLeft, 200), area: rect(0, 1000), controls: null }) });
+    win.mount(parent, false);
+    const style = prop => win.el.style.getPropertyValue?.(prop) ?? win.el.style[prop];
+    assert.equal(style(side), '12px', `card at ${cardLeft}: panel on the ${side}`);
+    assert.equal(style(other), 'auto', `card at ${cardLeft}: free on the ${other}`);
+    assert.equal(style('bottom'), 'auto', 'height follows the content');
+  }
+});

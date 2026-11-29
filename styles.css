@@ -2201,9 +2201,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-living-reader-outline button { text-align: start; white-space: normal; height: auto; }
 .vam-living-reader-content { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
 
-.vam-living-editor { position: absolute; z-index: 6; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 20px; gap: 12px; overflow-y: auto; background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); box-shadow: var(--shadow-s); }
+.vam-living-editor { position: absolute; z-index: 6; width: min(420px, calc(100% - 24px)); max-height: calc(100% - 24px); display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 20px; gap: 12px; overflow-y: auto; background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); box-shadow: var(--shadow-s); }
 .vam-living-editor-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.vam-living-editor .vam-ai-card-pop-question { flex: 1; min-height: 180px; height: auto; resize: vertical; }
+.vam-living-editor .vam-ai-card-pop-question { flex: 0 0 auto; min-height: 120px; height: 160px; resize: vertical; }
 .vam-living-editor .vam-ai-card-pop-foot { gap: 8px; flex-wrap: wrap; justify-content: flex-start; }
 .vam-living-editor .vam-ai-card-pop-foot button.mod-cta { background: color-mix(in srgb, var(--interactive-accent) 75%, black); color: var(--text-on-accent); }
 .vam-living-editor .vam-ai-card-pop-foot button.mod-cta:hover { background: color-mix(in srgb, var(--interactive-accent-hover, var(--interactive-accent)) 75%, black); color: var(--text-on-accent); }

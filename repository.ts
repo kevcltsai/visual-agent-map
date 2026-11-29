@@ -424,6 +424,9 @@ export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summ
   };
 };
 
+/** How long a rename stays in the set of moves whose Obsidian link update may still be pending (see RenameRepairWatch). */
+const RECENT_RENAME_MS = 10 * 60 * 1000;
+
 export class Repository {
   readonly app: App;
   /** The guarded App for one note-write guard (none: the plain one). */
@@ -2346,6 +2349,7 @@ export class Repository {
   });
 
   private alwaysUpdateSeen: boolean | undefined;
+  private recentRenames: { pair: RenamePair; at: number }[] = [];
 
   /**
    * Obsidian may still write link positions it took before VAM's rewrite: always for "Just once", and for "Always update"
@@ -2360,6 +2364,18 @@ export class Repository {
     return !always || chosenNow;
   }
 
+  /**
+   * VAM rewrites a note that links to a note renamed within the last minutes (the derived-data rebuild after a rename): the
+   * Obsidian update still pending for it was measured on `before`, so the watch starts (or follows) with the spans in `before`.
+   */
+  private watchRenameWrite(path: string, before: string, after: string): void {
+    if (this.renameWatch.watching(path)) return this.renameWatch.followWrite(path, before, after);
+    const now = Date.now();
+    const pairs = this.recentRenames.filter(entry => now - entry.at <= RECENT_RENAME_MS).map(entry => entry.pair);
+    const spans = pairs.length ? linkSpans(before, pairs) : [];
+    if (spans.length) this.renameWatch.remember(path, after, pairs, spans, before);
+  }
+
   async replaceSourcePath(oldPath: string, newPath: string): Promise<void> {
     await this.replaceSourcePaths([[oldPath, newPath]]);
   }
@@ -2372,7 +2388,13 @@ export class Repository {
     if (!pairs.some(([from, to]) => from !== to)) return;
     const rebase = chainRebase(pairs);
     const failures: unknown[] = [];
-    const mayUpdate = this.obsidianMayUpdateLinks();
+    // Obsidian's update for an earlier rename of the same minutes may still be pending: its offsets shift with this write
+    // too, so a rename right after one that was watched is watched as well (the "Always update" click comes once).
+    const now = Date.now();
+    this.recentRenames = this.recentRenames.filter(entry => now - entry.at <= RECENT_RENAME_MS);
+    const mayUpdate = this.obsidianMayUpdateLinks() || this.recentRenames.length > 0;
+    const watchedPairs = mayUpdate ? [...this.recentRenames.map(entry => entry.pair), ...pairs] : pairs;
+    if (mayUpdate) for (const pair of pairs) this.recentRenames.push({ pair, at: now });
     for (const file of await this.markedFiles("agent-map-node")) {
       try {
         // Keep the indexed candidate filter. The actual rewrite uses the current file, not the earlier note snapshot.
@@ -2419,7 +2441,7 @@ export class Repository {
               : content;
           const written = living ? setFrontmatterKeys(next, { "living-node-refs": living }) : next;
           if (written !== content && mayUpdate)
-            this.renameWatch.remember(file.path, written, pairs, linkSpans(content, pairs));
+            this.renameWatch.remember(file.path, written, watchedPairs, linkSpans(content, watchedPairs), content);
           return written;
         });
       } catch (error) {
@@ -2613,6 +2635,7 @@ export class Repository {
         const next = this.derivedNoteContent(file, content, ownership, topics) ?? content;
         if (livingRewriteIsReformatOnly(content, next, frontmatter)) return content;
         if (!normalize && !derivedValuesDiffer(content, next)) return content;
+        if (next !== content) this.watchRenameWrite(file.path, content, next);
         if (next !== content && typeof scope === "object") scope.onWrite?.(file.path, content, next);
         return next;
       });

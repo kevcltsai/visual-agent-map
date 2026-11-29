@@ -15569,8 +15569,7 @@ export class VisualAgentMapView extends ItemView {
       Array.from(card.querySelectorAll<HTMLElement>("button, .vam-card-resize, .vam-card-resize-y"));
     card.addEventListener("focusin", event => {
       if (event.target === card) aimTopic(true);
-      // The focus a press gives (a tool button, the card) must not re-place the row under the pointer: the click would miss it.
-      if (!this.pressHoldsCanvas) this.alignCardTools(card);
+      this.alignCardTools(card);
       for (const button of toolButtons()) button.tabIndex = 0;
       if (
         this.restoringFocus ||
@@ -16048,7 +16047,6 @@ export class VisualAgentMapView extends ItemView {
     }
     // The edge entries (V3.3 A6/B28) sit outside the card on the side children grow toward; the row keeps off them.
     const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
-    const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
     const spot = chooseCardToolsSpot({
       card: cardRect,
       row: { left: rowLeft, right: rowLeft + width },
@@ -16057,8 +16055,7 @@ export class VisualAgentMapView extends ItemView {
       controls: this.floatingControlRects(),
       visible: { left: visibleLeft, right: canvasRect.right, top: canvasRect.top, bottom: canvasRect.bottom },
       rightGap: cardToolsSideGap("right", zoom) * zoom,
-      avoid: edge && edge.right > edge.left && edge.bottom > edge.top ? [edge] : [],
-      title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined
+      avoid: edge && edge.right > edge.left && edge.bottom > edge.top ? [edge] : []
     });
     // Panning moves every card alike, so the side and inset chosen here stay right. In memory only, like keyboard navigation.
     if (spot.side === "bottom") tools.toggleClass("is-below", true);

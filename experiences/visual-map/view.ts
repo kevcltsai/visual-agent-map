@@ -2393,6 +2393,8 @@ export class VisualAgentMapView extends ItemView {
   private keepCanvasOnFieldRestore = false;
   /** True only while a chat reply selects its new branch root: the tool row must not pan the canvas then. */
   private keepCanvasOnSelect = false;
+  /** A press on a card or anything inside it (a tool button, a resize handle) holds the canvas through the focus the browser gives it in the same task. */
+  private pressHoldsCanvas = false;
   private onMapWindowFocus(): void {
     if (!this.focusRestorePending) return;
     this.focusRestorePending = false;
@@ -15535,6 +15537,15 @@ export class VisualAgentMapView extends ItemView {
       this.attachCornerHandle(card, node);
     }
     card.addEventListener("click", event => this.onCardClick(event, card, node));
+    // Capture: sees presses on the card's own buttons and handles too, which the drag handler leaves alone. The browser focuses what was pressed right after this.
+    card.addEventListener(
+      "mousedown",
+      () => {
+        this.pressHoldsCanvas = true;
+        window.setTimeout(() => (this.pressHoldsCanvas = false), 0);
+      },
+      true
+    );
     card.addEventListener("keydown", event => this.onCardKeydown(event, card, node, note));
     const aimTopic = (on: boolean): void => {
       if (on) this.hoverTopic = node.id;
@@ -15560,7 +15571,8 @@ export class VisualAgentMapView extends ItemView {
       Array.from(card.querySelectorAll<HTMLElement>("button, .vam-card-resize, .vam-card-resize-y"));
     card.addEventListener("focusin", event => {
       if (event.target === card) aimTopic(true);
-      this.alignCardTools(card);
+      // The focus a press gives (a tool button, the card) must not re-place the row under the pointer: the click would miss it.
+      if (!this.pressHoldsCanvas) this.alignCardTools(card);
       for (const button of toolButtons()) button.tabIndex = 0;
       if (
         this.restoringFocus ||

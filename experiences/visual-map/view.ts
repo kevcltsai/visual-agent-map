@@ -924,6 +924,8 @@ const ARROW_OFFSETS = new Map<string, -1 | 1>([
 ]);
 // Pointer events on the document that end a card drag whose card did not get them.
 const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
+/** How far (px) the pointer moves from a completed click before its tool-row pan runs: past a double-click's jitter. */
+const CLICK_PAN_SLOP = 8;
 /** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
 const TOOLS_MIN_ZOOM = 0.6;
 const TASK_PROGRESS_PREFIX = "vam-task:";
@@ -4156,6 +4158,7 @@ export class VisualAgentMapView extends ItemView {
   }
   async onClose(): Promise<void> {
     this.clearTidy(false);
+    this.clickPan?.stop();
     this.closed = true;
     this.bookStartModal?.close();
     this.bookStartModal = null;
@@ -15943,6 +15946,46 @@ export class VisualAgentMapView extends ItemView {
   private pressHoldsCanvas = false;
   /** Counts drop work in flight: the repaint and focus restore after a drop leave the canvas where the user put it. */
   private dropHoldsCanvas = 0;
+  /**
+   * The tool-row pan a completed click asked for, held until the gesture is over: the pointer moving away from where it
+   * clicked runs it, a key press drops it (keyboard focus pans by itself). A press in the meantime (a second click of a
+   * double-click, a tool button) keeps it held, so nothing moves under that press, and asks again from where it is released.
+   */
+  private clickPan: { stop: () => void } | null = null;
+  private holdClickPan(id: string, at: { clientX: number; clientY: number }): void {
+    this.clickPan?.stop();
+    const doc = this.contentEl?.ownerDocument;
+    if (typeof doc?.addEventListener !== "function") return;
+    let from = { x: at.clientX, y: at.clientY },
+      pressed = false;
+    const move = (e: PointerEvent): void => {
+      if (pressed || Math.hypot(e.clientX - from.x, e.clientY - from.y) <= CLICK_PAN_SLOP) return;
+      stop();
+      const card = this.cardEls.get(id);
+      const { selected, multiSelected } = this.selection.state;
+      if (card?.isConnected && (selected === id || multiSelected.has(id))) this.alignCardTools(card);
+    };
+    const down = (): void => void (pressed = true);
+    const up = (e: PointerEvent): void => {
+      pressed = false;
+      from = { x: e.clientX, y: e.clientY };
+    };
+    const stop = (): void => {
+      doc.removeEventListener("pointermove", move, true);
+      doc.removeEventListener("pointerdown", down, true);
+      doc.removeEventListener("pointerup", up, true);
+      doc.removeEventListener("pointercancel", up, true);
+      doc.removeEventListener("keydown", stop, true);
+      if (this.clickPan === pending) this.clickPan = null;
+    };
+    const pending = { stop };
+    this.clickPan = pending;
+    doc.addEventListener("pointermove", move, true);
+    doc.addEventListener("pointerdown", down, true);
+    doc.addEventListener("pointerup", up, true);
+    doc.addEventListener("pointercancel", up, true);
+    doc.addEventListener("keydown", stop, true);
+  }
   /** Wraps work so every focus restore it triggers (its render) leaves the viewport alone; works for sync and async work. */
   private holdCanvas<T>(work: () => T): () => T {
     return () => {
@@ -15962,12 +16005,14 @@ export class VisualAgentMapView extends ItemView {
   }
   /**
    * The one place that says the tool-row fit must not pan the canvas: hover, a press (and its focusin), a drag, a framing action,
-   * a field repaint restoring focus, or a selection that must not move the picture. Keyboard focus and a completed selection pan.
+   * a field repaint restoring focus, or a selection that must not move the picture. Keyboard focus pans; a completed click's
+   * selection pans once its gesture is over (holdClickPan).
    */
   private canvasHeld(): boolean {
     return (
       this.hoverHoldsCanvas ||
       this.pressHoldsCanvas ||
+      !!this.clickPan ||
       this.dropHoldsCanvas > 0 ||
       this.dragging ||
       this.framingViewport ||
@@ -28891,10 +28936,13 @@ export class VisualAgentMapView extends ItemView {
         } else if (e.metaKey || e.ctrlKey) {
           // The press is over: a completed selection may pan, even when the press hold's own timer has not run yet.
           this.pressHoldsCanvas = false;
+          this.holdClickPan(node.id, e);
           // "Click A, then Cmd+click B" selects both; two or more picked cards is topic selection (the module decides).
           this.applySelectionChange(this.selection.cmdClick(node.id, { canMultiSelect: this.canSelectTopics() }));
         } else {
           this.pressHoldsCanvas = false;
+          // The tool-row pan waits for the gesture to end: a second click landing now must still hit the title, not the row.
+          this.holdClickPan(node.id, e);
           this.applySelectionChange(this.selection.click(node.id));
           if (this.notesLoading()) return;
           if (this.plugin.detailsShown()) this.openDetails(node, "follow");

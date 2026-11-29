@@ -2664,6 +2664,9 @@ export class Repository {
     const title = noteTitle(content, fm, file.basename);
     if (fm.title !== undefined) fm.title = title;
     const owner = ownership.get(file.path);
+    // A note on no map outside Unassigned/ and Archive/ (an orphan) is left byte-identical: ownership is never guessed,
+    // and only an explicit move to Unassigned/ or Archive/ may rewrite its identity and references.
+    if (!owner && !file.path.includes("/Archive/") && !file.path.includes("/Unassigned/")) return null;
     // `topic-state: inbox` is a legacy value (the Inbox concept was removed in 0.19): it is read and kept as written.
     let state: TopicState = file.path.includes("/Archive/")
       ? "archived"

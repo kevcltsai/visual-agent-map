@@ -2764,10 +2764,7 @@ export class VisualAgentMapView extends ItemView {
     this.registerDomEvent(this.contentEl, "keydown", event => this.presentationKey(event), { capture: true });
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
     this.registerDomEvent(this.contentEl, "focusin", event => this.trackMapFocus(event.target));
-    const pressDoc = this.contentEl.ownerDocument ?? document;
-    this.registerDomEvent(pressDoc, "pointerdown", () => this.onPointerPress(true), { capture: true });
-    for (const name of ["pointerup", "pointercancel"] as const)
-      this.registerDomEvent(pressDoc, name, () => this.onPointerPress(false), { capture: true });
+    this.bindPressTracking(this.contentEl.ownerDocument ?? document);
     await this.plugin.ready;
     if (this.closed || this.viewEpoch !== epoch) return;
     if (!this.path && !this.mapOpenPending()) {
@@ -3975,11 +3972,11 @@ export class VisualAgentMapView extends ItemView {
           caret: null
         };
         new Notice(problem);
-        this.render();
+        this.renderAfterRelease();
         return;
       }
       const name = (value ?? "").trim();
-      if (!name || name === note.title) this.render();
+      if (!name || name === note.title) this.renderAfterRelease();
       else
         this.enqueue(async () => {
           await this.noteChange(node, { title: name });
@@ -4036,6 +4033,12 @@ export class VisualAgentMapView extends ItemView {
   private renderAfterRelease(): void {
     if (this.pointerHeld) this.renderWhenReleased = true;
     else this.render();
+  }
+  /** Follows the pointer button on the document (capture) so a repaint can wait for the click that a press makes. */
+  private bindPressTracking(pressDoc: Document): void {
+    this.registerDomEvent(pressDoc, "pointerdown", () => this.onPointerPress(true), { capture: true });
+    for (const name of ["pointerup", "pointercancel"] as const)
+      this.registerDomEvent(pressDoc, name, () => this.onPointerPress(false), { capture: true });
   }
   private onPointerPress(down: boolean): void {
     this.pointerHeld = down;
@@ -14529,7 +14532,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.map && this.inlineName?.target === "map") {
       const field = this.createInlineNameInput(switcher, "vam-map-title-input", t("ui.rename_mind_map"), value => {
         const name = sanitizeGeneratedTitle(value ?? "").trim();
-        if (!name || name === this.map?.title) this.render();
+        if (!name || name === this.map?.title) this.renderAfterRelease();
         else
           this.enqueue(async () => {
             try {

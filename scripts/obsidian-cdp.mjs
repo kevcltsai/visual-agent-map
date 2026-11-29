@@ -95,11 +95,13 @@ export function parseKeyCombo(combo, platform = process.platform) {
 
 // Trusted (isTrusted) mouse and keyboard input; in-page dispatched events do not trigger Obsidian's or VAM's handlers.
 export function createInput(send, platform = process.platform) {
-  const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  const mouse = (type, x, y, buttons) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
   return {
     async click(x, y) {
-      await mouse("mousePressed", x, y);
-      await mouse("mouseReleased", x, y);
+      // Real pointers move before pressing and Chromium reads `buttons` for pointer events.
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, buttons: 0 });
+      await mouse("mousePressed", x, y, 1);
+      await mouse("mouseReleased", x, y, 0);
     },
     async press(combo) {
       const { key, code, windowsVirtualKeyCode, modifiers, text } = parseKeyCombo(combo, platform);

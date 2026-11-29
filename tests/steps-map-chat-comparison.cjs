@@ -585,3 +585,28 @@ test('paste scope (failure): a paste that fails parks the copies and leaves ever
   for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} unchanged after the failed paste`);
   assert.equal((await h.saved()).nodes.length, nodesBefore, 'the map is unchanged');
 });
+
+// P4.5 central scope: any map change (an AI task adding a card, a manual add) rebuilds derived data for the cards it
+// touched and their neighbours only; unrelated old-format notes stay byte-identical (storage-data: no reason, no rewrite).
+test('map change scope: adding a card leaves unrelated old-format notes byte-identical; the new card and its parent get derived data', async () => {
+  const h = await harness();
+  await h.view.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
+  const orig = {};
+  for (const key of ['b', 'c']) {
+    const file = h.app.vault.getAbstractFileByPath(node(key).path);
+    orig[key] = (await h.app.vault.read(file)).replace(/^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm, '');
+    await h.app.vault.process(file, () => orig[key]);
+  }
+  const rootBefore = await read(node('root'));
+  const known = new Set(h.view.map.nodes.map(n => n.id));
+  await h.view.addNode(node('root'), 'Scoped child', true, false);
+  const fresh = (await h.saved()).nodes.find(n => !known.has(n.id));
+  assert.ok(fresh, 'the card was added');
+  for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} (unrelated) unchanged`);
+  assert.match(await read(fresh), /agent-map-references:/, 'the new card got its references');
+  const rootAfter = await read(node('root'));
+  assert.notEqual(rootAfter, rootBefore, 'the parent was rewritten');
+  assert.ok(rootAfter.includes(fresh.path.replace(/^.*\//, '').replace(/\.md$/, '')), 'the parent child list names the new card');
+});

@@ -126,6 +126,7 @@ import { MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts"
 import { MergeDraftModal } from "./merge-draft-modal";
 import {
   begin as beginTransaction,
+  derivedNotePaths,
   isTransactionError,
   withVerifiedNoteHistory,
   type AttachmentPath,
@@ -7376,6 +7377,7 @@ export class VisualAgentMapView extends ItemView {
     // The file is stored (or an identical one reused) inside this step; a failed step trashes only a file it created.
     if (attachment) tx.createAttachment("image", { ...attachment, sourcePath: this.path });
     let before!: MapDocument, after!: MapDocument;
+    let parked: string[] = [];
     const viewport = clone(this.map.viewport);
     const opened = this.map;
     const mapPath = this.path;
@@ -7393,6 +7395,7 @@ export class VisualAgentMapView extends ItemView {
         })
         .commit({ deferRebuild: true, authorize });
       if (authorize && (this.closed || this.path !== mapPath || this.map?.id !== opened.id)) return { before, after };
+      parked = entry.parkedPaths?.() ?? [];
       this.history.push(entry);
       // Commit is asynchronous: the user may have panned meanwhile, so only a viewport the change itself set is applied.
       // A conflict window replaces this.map with another object (possibly the older file version): the viewport on screen wins then.
@@ -7414,7 +7417,11 @@ export class VisualAgentMapView extends ItemView {
     if (planned(before) !== planned(after)) this.livingGraph = undefined;
     try {
       if (rebuildDerivedData && (ownership(before) !== ownership(after) || created.length > 0 || cards.length > 0))
-        await this.plugin.rebuildDerivedData();
+        // Only the notes this change can alter the derived data of (its cards, their parents and children, moved cards).
+        await this.plugin.rebuildDerivedData({
+          roots: [],
+          paths: [...derivedNotePaths(before, after), ...created, ...parked, ...cards.map(card => card.node.path)]
+        });
     } catch (error) {
       this.render();
       throw error;
@@ -13372,7 +13379,8 @@ export class VisualAgentMapView extends ItemView {
     const plugin = this.plugin;
     return beginTransaction({
       repo: plugin.repo,
-      rebuildDerivedData: scoped => plugin.rebuildDerivedData(undefined, scoped),
+      rebuildDerivedData: (scoped, paths) =>
+        plugin.rebuildDerivedData(paths ? { roots: [], paths } : undefined, scoped),
       refreshNotes: (paths, scoped) => plugin.rebuildDerivedData(paths, scoped),
       validateStructure: (before, after) => validateLivingStructure(plugin.repo.app, plugin.repo, before, after),
       onApplied: () => {},
@@ -13449,7 +13457,8 @@ export class VisualAgentMapView extends ItemView {
   private beginMapTransaction(scope?: { roots: string[]; paths?: string[] }): Transaction {
     return beginTransaction({
       repo: this.plugin.repo,
-      rebuildDerivedData: scoped => this.plugin.rebuildDerivedData(scope, scoped),
+      rebuildDerivedData: (scoped, paths) =>
+        this.plugin.rebuildDerivedData(scope ?? (paths ? { roots: [], paths } : undefined), scoped),
       refreshNotes: (paths, scoped) => this.plugin.rebuildDerivedData(paths, scoped),
       guardPath: path => this.assertChatWritable(path),
       validateStructure: (before, after) => validateLivingStructure(this.app, this.plugin.repo, before, after),

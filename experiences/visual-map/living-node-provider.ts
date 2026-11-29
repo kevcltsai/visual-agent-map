@@ -30,9 +30,18 @@ const MAX_PROMPT_CHARS = LIVING_PROMPT_BUDGET;
 
 const projectionFor = (input: LivingProviderInput) => buildLivingPrompt(input);
 
-/** Evidence rejections the model can fix by citing an allowed id. Everything else (an unknown record, bad JSON, a web
- * policy refusal, a stop) stays final and is never re-sent. */
-const REPAIRABLE = new Set(["unauthorized-evidence", "missing-evidence", "missing-new-evidence"]);
+/** The only top-level keys a reply may carry; anything else is "invalid-proposal-field". */
+const ENVELOPE_KEYS = ["baseRevision", "operations", "requiresWeb", "checkedWeb", "webExcerpts"];
+
+/** Rejections the model can fix: citing an allowed id, or dropping a top-level key outside ENVELOPE_KEYS (seen live on a
+ * weekly review card). Everything else (an unknown record, bad JSON, a web policy refusal, a stop) stays final and is
+ * never re-sent. */
+const REPAIRABLE = new Set([
+  "unauthorized-evidence",
+  "missing-evidence",
+  "missing-new-evidence",
+  "invalid-proposal-field"
+]);
 
 /** What a repair re-send tells the model: the rejection code, the 1-based operation and the ids it may cite. Never the
  * rejected reply or any source text. */
@@ -49,7 +58,9 @@ const repairNote = (repair: LivingRepair): string =>
   renderTemplate(livingNodeRepairTemplate, {
     code: repair.code,
     operation: repair.operation ? " at operation " + repair.operation : "",
-    allowed: JSON.stringify(repair.allowed)
+    allowed: JSON.stringify(repair.allowed),
+    // Only the allowed keys are named, never a rejected one: it is the model's own text.
+    fields: JSON.stringify(ENVELOPE_KEYS)
   });
 
 const step: StepDefinition<LivingStepInput, unknown> = {
@@ -115,12 +126,7 @@ export function normalizeLivingProposal(
   searched = false
 ) {
   const envelope = object(raw);
-  if (
-    Object.keys(envelope).some(
-      key => !["baseRevision", "operations", "requiresWeb", "checkedWeb", "webExcerpts"].includes(key)
-    )
-  )
-    throw new Error("invalid-proposal-field");
+  if (Object.keys(envelope).some(key => !ENVELOPE_KEYS.includes(key))) throw new Error("invalid-proposal-field");
   if (typeof envelope.requiresWeb !== "boolean") throw new Error("missing-search-decision");
   if (forbidWeb && (envelope.requiresWeb || opened.length)) throw new Error("forbidden-web-search");
   const openedUrls = new Set<string>();

@@ -636,6 +636,32 @@ S.integrationTest('D2-5 A36: missing and missing-new evidence are repaired once 
   assert.equal(url.sent.length, 2);
 });
 
+S.integrationTest('D2-5: an extra top-level key gets one repair naming only the allowed keys; a second extra key stays refused', async () => {
+  const f = S.fixture();
+  await f.app.vault.create(path, initial);
+  const base = readLivingMarkdown(f.contents.get(path));
+  const run = async replies => {
+    const sent = [];
+    const calls = { run: async (prepared, options, finish) => {
+      sent.push(prepared.prompt);
+      const extra = replies[Math.min(sent.length - 1, replies.length - 1)];
+      return finish(JSON.stringify({ baseRevision: base.revision, requiresWeb: false, operations: [good], ...extra }), { signal: options.signal, parsed() {} });
+    } };
+    const input = { model: 'm', reasoning: 'auto', prompt: 'track competitor', language: 'en', base, context: '{}', evidence: context.evidence, mapPath: 'map.md' };
+    return { sent, result: generateLivingProposal(calls, input, new AbortController().signal) };
+  };
+  const fixed = await run([{ weekSummary: 'secret-ish text' }, {}]);
+  assert.equal((await fixed.result).proposal.operations.length, 1);
+  assert.equal(fixed.sent.length, 2);
+  const repair = fixed.sent[1].slice(fixed.sent[0].length);
+  assert.match(repair, /invalid-proposal-field/);
+  assert.match(repair, /"baseRevision","operations","requiresWeb","checkedWeb","webExcerpts"/);
+  assert.ok(!repair.includes('weekSummary') && !repair.includes('secret-ish'));
+  const twice = await run([{ tools: ['shell'] }]);
+  await assert.rejects(() => twice.result, /invalid-proposal-field/);
+  assert.equal(twice.sent.length, 2);
+});
+
 S.integrationTest('D2-5 A36: an unknown record, bad JSON or a stop is never re-sent (1 call)', async () => {
   const unknown = await repairRound([[{ kind: 'supplement', id: 'ghost', evidence: ['e1'] }], [good]]);
   await assert.rejects(() => unknown.result, /unknown-record/);

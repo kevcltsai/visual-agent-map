@@ -171,7 +171,7 @@ test('aiCardTitle: the first line, 20 characters, trailing punctuation dropped; 
 
 // ---- the harness ------------------------------------------------------------------------------------------------------
 // spec: [key, parentKey|null, { prompt, noAi (a Prompt without `ai-card`), fresh, locked }]
-async function harness(spec, { confirm = true } = {}) {
+async function harness(spec, { confirm = true, bareWindow = false } = {}) {
   const { repo, app, contents } = fixture('en');
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -210,8 +210,12 @@ async function harness(spec, { confirm = true } = {}) {
     addItem(cb) { const item = { title: '', checked: undefined, click: null }; cb({ setTitle(v) { item.title = v; return this; }, setIcon() { return this; }, setChecked(v) { item.checked = v; return this; }, onClick(fn) { item.click = fn; return this; }, setWarning() { return this; } }); this.items.push(item); return this; }
     addSeparator() { this.items.push({ separator: true }); return this; } showAtMouseEvent() { return this; } showAtPosition() { return this; }
   }
+  const windowListeners = [];
+  const timers = [];
+  // bareWindow: a window object without addEventListener/removeEventListener (some hosts); timers are captured so the debounce can be fired by hand.
+  const windowEvents = bareWindow ? { setTimeout: fn => timers.push(fn) } : { addEventListener: (type, fn) => windowListeners.push([type, fn]), removeEventListener: (type, fn) => { const i = windowListeners.findIndex(l => l[0] === type && l[1] === fn); if (i >= 0) windowListeners.splice(i, 1); } };
   const Modal = dom.makeModal();
-  const { VisualAgentMapView, setLivingIdentityStore: setViewIdentityStore, livingCoordinator: viewCoordinator, setUiLanguage } = S.load('tests/support-view-identity-entry.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal, Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
+  const { VisualAgentMapView, setLivingIdentityStore: setViewIdentityStore, livingCoordinator: viewCoordinator, setUiLanguage } = S.load('tests/support-view-identity-entry.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal, Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {}, ...windowEvents });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
@@ -276,7 +280,7 @@ async function harness(spec, { confirm = true } = {}) {
   const status = key => view.promptRuns.get(MAP)?.get(node(key).id)?.status;
   const done = () => until(() => view.promptBatch?.outcome);
   const runAll = async () => { view.startPromptRun(); };
-  return { setUiLanguage, hold: () => (gate = []), repo, app, contents, view, host, calls, notices, menus, modals, usage, plan, raw, node, status, done, runAll, hydrate, mapDoc, byKey, otherView, roundPort, runtime, setViewIdentityStore, viewCoordinator };
+  return { windowListeners, timers, setUiLanguage, hold: () => (gate = []), repo, app, contents, view, host, calls, notices, menus, modals, usage, plan, raw, node, status, done, runAll, hydrate, mapDoc, byKey, otherView, roundPort, runtime, setViewIdentityStore, viewCoordinator };
 }
 
 // root -> mid -> leaf1, leaf2 ; root -> side
@@ -1258,6 +1262,35 @@ test('P3.3 draft kept: closing the view by any route (onClose) keeps the draft, 
   assert.equal(choices(h).hidden, false, 'Save / Discard / Return are offered');
   assert.equal(restoredLines(h), 1, 'the restored line is shown');
   assert.match(h.raw('A'), /Old/, 'restoring writes nothing');
+});
+
+test('P3.3 draft kept: closing the whole window (window beforeunload) within 600 ms keeps the typed draft in the saved data', async () => {
+  // Window close runs neither the 600 ms debounce nor onClose; Obsidian fires beforeunload on the page (same event the plugin's quit stop uses).
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]]);
+  h.view.openAiCardPopover(h.node('A'));
+  type(h, 'Typed then window closed');
+  assert.equal(Object.keys(drafts(h)).length, 0, 'the debounce has not run yet');
+  for (const [type, fn] of [...h.windowListeners]) if (type === 'beforeunload') fn();
+  const key = Object.keys(drafts(h));
+  assert.equal(key.length, 1, 'the draft is kept before the window goes');
+  assert.equal(drafts(h)[key[0]].question, 'Typed then window closed');
+  assert.ok(JSON.parse(h.view.plugin.settingsSaved.at(-1))[key[0]], 'and it was handed to saveData');
+  h.view.closeAiCardPopover?.();
+  await h.view.onClose();
+  assert.equal(h.windowListeners.filter(l => l[0] === 'beforeunload').length, 0, 'the listener is removed with the editor');
+});
+
+test('P3.3 draft kept: a window without addEventListener still opens the editor and the 600 ms debounce keeps the draft', async () => {
+  const h = await popoverHarness([['A', null, { prompt: 'Old' }]], { bareWindow: true });
+  assert.equal(typeof h.windowListeners.push, 'function');
+  assert.doesNotThrow(() => h.view.openAiCardPopover(h.node('A')), 'opening must not throw on a window lacking addEventListener');
+  assert.ok(h.view.aiCardOpen, 'the editor is open');
+  type(h, 'Typed on a bare window');
+  assert.equal(Object.keys(drafts(h)).length, 0, 'the debounce has not run yet');
+  for (const fn of h.timers.splice(0)) fn();
+  const key = Object.keys(drafts(h));
+  assert.equal(key.length, 1, 'the debounce keeps the draft');
+  assert.equal(drafts(h)[key[0]].question, 'Typed on a bare window');
 });
 
 test('P3.3 draft kept: data.json round trip (JSON then settingsFromSaved) restores the draft and does not warn the card changed', async () => {

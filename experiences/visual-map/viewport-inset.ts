@@ -271,6 +271,8 @@ export function chooseCardToolsSpot(input: {
   rightGap?: number;
   /** Rects the row must not cover while another spot is left (the card's own edge entries, V3.3 B28). */
   avoid?: ScreenRect[];
+  /** The card's title box: a double-click on it renames, so a spot over it is taken only when every spot clear of the neighbours and controls is over it. */
+  title?: ScreenRect;
 }): CardToolsSpot {
   const { card, row, size, others, controls, visible } = input;
   const edge = input.edge ?? 6;
@@ -333,6 +335,8 @@ export function chooseCardToolsSpot(input: {
   // The card's own edge entries stay clickable: a spot over them is taken only when every spot is over them.
   const avoid = input.avoid ?? [];
   const clear = attached.filter(candidate => !avoid.some(rect => rectsIntersect(candidate.rect, rect)));
+  const title = input.title;
+  const overTitle = (rect: ScreenRect): boolean => !!title && rectsIntersect(rect, title);
   const scored = (clear.length ? clear : attached).map(candidate => ({
     ...candidate,
     overlap: others.reduce((total, other) => total + overlapArea(candidate.rect, other), 0),
@@ -344,6 +348,7 @@ export function chooseCardToolsSpot(input: {
       candidate.rect.bottom > visible.bottom
   }));
   const chosen =
+    scored.find(item => item.overlap === 0 && !item.blocked && !overTitle(item.rect)) ??
     scored.find(item => item.overlap === 0 && !item.blocked) ??
     scored.find(item => item.overlap === 0) ??
     scored.reduce((best, item) => (item.overlap < best.overlap ? item : best));

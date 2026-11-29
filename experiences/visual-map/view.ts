@@ -16041,6 +16041,7 @@ export class VisualAgentMapView extends ItemView {
     }
     // The edge entries (V3.3 A6/B28) sit outside the card on the side children grow toward; the row keeps off them.
     const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
+    const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
     const spot = chooseCardToolsSpot({
       card: cardRect,
       row: { left: rowLeft, right: rowLeft + width },
@@ -16049,7 +16050,8 @@ export class VisualAgentMapView extends ItemView {
       controls: this.floatingControlRects(),
       visible: { left: visibleLeft, right: canvasRect.right, top: canvasRect.top, bottom: canvasRect.bottom },
       rightGap: cardToolsSideGap("right", zoom) * zoom,
-      avoid: edge && edge.right > edge.left && edge.bottom > edge.top ? [edge] : []
+      avoid: edge && edge.right > edge.left && edge.bottom > edge.top ? [edge] : [],
+      title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined
     });
     // Panning moves every card alike, so the side and inset chosen here stay right. In memory only, like keyboard navigation.
     if (spot.side === "bottom") tools.toggleClass("is-below", true);

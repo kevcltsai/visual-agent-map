@@ -260,3 +260,55 @@ test('P2.7-c: a stale replacement that is a link cut by the next one (real note,
   assert.equal(repaired, vam.replaceAll('[[Sources/Src0.md|Src0]]', '[[Sources/S1.md|Src0]]'));
   assert.ok(repaired.includes('%%vam-src:ph-A:e13f2c5d%%') && repaired.includes('%%vam-src:pf1:2d654080%%'));
 });
+
+// P2.7-c live (7c9ed8aa): Obsidian's update wrote the renamed note's link as `[[old name|new name]]` (target = the old
+// bare name), at offsets taken before VAM's rewrite, and the research writer's own source line sits in front of the footnotes.
+function liveNote(h) {
+  const body = [
+    '',
+    '### 來源',
+    '',
+    '來源清單：[^1] Sources/Src0.md；[^2] Sources/Src2.md',
+    '[^1]: [[Sources/Src0.md|Src0]]%%vam-src:ph-A:e13f2c5d%%',
+    '[^2]: [[Sources/Src2.md|Src2]]%%vam-src:ph-B:ab7b00c6%%',
+    ''
+  ].join('\n');
+  h.contents.set(h.note.path, h.contents.get(h.note.path).replace('<!-- visual-agent-map:detail:start -->\n', `<!-- visual-agent-map:detail:start -->${body}`));
+  return h.contents.get(h.note.path);
+}
+const staleOldNameWrite = (h, before) => {
+  const spans = [...before.matchAll(/\[\[Sources\/Src0\.md\|Src0\]\]/g)].map(m => [m.index, m.index + m[0].length]);
+  assert.equal(spans.length, 1);
+  return () => h.app.vault.process(h.files.get(h.note.path), current => {
+    let out = current;
+    for (const [start, end] of [...spans].reverse()) out = out.slice(0, start) + '[[Src0|Src0 renamed]]' + out.slice(end);
+    return out;
+  });
+};
+
+test('P2.7-c live: a stale write whose link keeps the old name as target (`[[Src0|Src0 renamed]]`) is put back', async () => {
+  const h = await harness({ living: false });
+  const stale = staleOldNameWrite(h, liveNote(h));
+  await rename(h, 'Sources/Src0.md', 'Sources/Src0 renamed.md');
+  const vam = h.contents.get(h.note.path);
+  await stale();
+  assert.notEqual(h.contents.get(h.note.path), vam, 'precondition: the stale write landed');
+  await modified(h);
+  const repaired = h.contents.get(h.note.path);
+  assert.equal(repaired, vam.replace('[[Sources/Src0.md|Src0]]', '[[Sources/Src0 renamed.md|Src0]]'));
+  assert.ok(repaired.includes('%%vam-src:ph-A:e13f2c5d%%') && !repaired.includes('[[Src0|'));
+});
+
+test('P2.7-c live: "Always update" chosen in this very dialog (config flips to true) still watches the first rename', async () => {
+  const h = await harness({ living: false });
+  let always = false;
+  h.app.vault.getConfig = key => (key === 'alwaysUpdateLinks' ? always : undefined);
+  h.repo.obsidianMayUpdateLinks();
+  const stale = staleOldNameWrite(h, liveNote(h));
+  always = true; // the click sets the config; Obsidian's write still comes after VAM's rewrite
+  await rename(h, 'Sources/Src0.md', 'Sources/Src0 renamed.md');
+  const vam = h.contents.get(h.note.path);
+  await stale();
+  await modified(h);
+  assert.equal(h.contents.get(h.note.path), vam.replace('[[Sources/Src0.md|Src0]]', '[[Sources/Src0 renamed.md|Src0]]'));
+});

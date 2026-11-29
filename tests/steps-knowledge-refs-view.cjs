@@ -368,3 +368,23 @@ test('F07b-z. chat add_relation / remove_relation action rows name the reference
     }
   }
 });
+
+test('P4.3 restore: an unavailable reference is usable again when its original is put back (vault create event), without reopening', async () => {
+  const h = await harness();
+  const listeners = {};
+  h.app.vault.on = (name, cb) => { (listeners[name] ||= []).push(cb); return { name, cb }; };
+  const realCreate = h.app.vault.create;
+  h.app.vault.create = async (p, c) => { const f = await realCreate(p, c); (listeners.create || []).forEach(cb => cb(f)); return f; };
+  h.app.workspace = { on: (name, cb) => ({ name, cb }) };
+  h.view.registerEvent = () => {};
+  h.view.registerWorkspaceEvents();
+  const gone = h.contents.get(OTHER);
+  await h.view.resolveKnowledgeRefsNow(); await h.settle();
+  assert.ok(!refEls(h)[0].hasClass('is-unavailable'));
+  h.files.delete(OTHER); h.contents.delete(OTHER);
+  (listeners.delete || []).forEach(cb => cb({ path: OTHER })); await h.settle();
+  assert.ok(refEls(h)[0].hasClass('is-unavailable'), 'gone while the original is deleted');
+  await h.app.vault.create(OTHER, gone); await h.settle();
+  assert.ok(!refEls(h)[0].hasClass('is-unavailable'), 'usable again after the original is restored');
+  assert.equal(refEls(h)[0].querySelector('.vam-knowledge-ref-title').text, 'Original card');
+});

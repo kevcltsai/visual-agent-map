@@ -33,7 +33,10 @@ const bare = (path: string): string =>
     .replace(/^\.?\//, "")
     .replace(/\.md$/i, "");
 
-/** The length of the link text Obsidian's updater writes at `at` for a note now at one of `targets`, or 0. */
+/**
+ * The length of the link text Obsidian's updater writes at `at` for a note now at one of `targets`, or 0. The live updater
+ * also writes the old bare name as target with the new name as alias (`[[ph-A|ph-A renamed]]`), so `targets` may hold both.
+ */
 function linkLength(text: string, at: number, targets: readonly string[]): number {
   const wiki = /!?\[\[([^\]|#^\n]+)(?:[#^|][^\]\n]*)?\]\]/y;
   const markdown = /!?\[[^\]\n]*\]\(<?([^)#>\n]+)(?:#[^)\n]*)?>?\)/y;
@@ -94,7 +97,7 @@ export function isStaleLinkWrite(
   replaced?: [number, number][]
 ): boolean {
   if (before === after || before.length > MAX_LENGTH || after.length > MAX_LENGTH) return false;
-  const targets = pairs.map(([, to]) => bare(to));
+  const targets = pairs.flatMap(([from, to]) => [bare(to), bare(from)]);
   const starts = new Map<number, number[]>();
   for (const [start, end] of spans) if (end <= before.length) starts.set(start, [...(starts.get(start) ?? []), end]);
   const seen = new Set<string>();

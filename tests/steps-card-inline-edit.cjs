@@ -623,6 +623,43 @@ test('a press on another control while the summary field is open: leaving the fi
   assert.equal(nothingOpen(h, 'leaf'), true);
 });
 
+test('real event order on the document (pointerdown, mousedown, field blur, pointerup, mouseup, click): the pressed tool button is still the same connected node at mouseup and its click runs', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'Some summary'); place(h, 'leaf');
+  press(h, 'leaf', centre(SUMMARY));
+  const area = summaryField(h, 'leaf'); assert.ok(area, 'summary field open');
+  // The document the view listens on: it only collects the handlers the view registers, the test then fires them in browser order.
+  const doc = { handlers: new Map(), addEventListener(name, fn) { this.handlers.set(name, fn); } };
+  h.view.registerDomEvent = (el, name, fn, opts) => el.addEventListener(name, fn, opts);
+  h.view.bindPressTracking(doc);
+  const card = h.card('leaf'), button = findAll(card, i => i.tag === 'button' && i.classes.has('vam-card-tool'))[0];
+  assert.ok(button, 'a tool button is drawn');
+  const connected = el => h.stage.children.includes(el) && !el.removed;
+  let clicked = 0; button.handlers.set('click', () => { clicked++; });
+  doc.handlers.get('pointerdown')({});
+  card.handlers.get('mousedown')({ target: button });
+  area.handlers.get('blur')(); // the browser blurs the summary field as the button takes the press
+  doc.handlers.get('pointerup')({});
+  const sameAtMouseup = h.card('leaf') === card && connected(card) && !card.removed;
+  assert.ok(sameAtMouseup, 'the pressed card was replaced between mousedown and mouseup, so the click is lost');
+  if (sameAtMouseup) button.handlers.get('click')({}); // the browser delivers the click only to a node that is still there
+  assert.equal(clicked, 1, 'the click ran');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(nothingOpen(h, 'leaf'), true, 'the deferred repaint then closed the field');
+});
+
+test('a card title left by blur while a button is held repaints only after the release', async () => {
+  const h = await harness(); place(h, 'leaf');
+  editTitle(h, 'leaf');
+  const field = titleField(h, 'leaf'); assert.ok(field);
+  const before = h.renders();
+  h.view.onPointerPress(true);
+  field.handlers.get('blur')(); // unchanged title: no write, only a repaint
+  assert.equal(h.renders(), before, 'no repaint while the button is held');
+  h.view.onPointerPress(false);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(h.renders(), before + 1, 'one repaint after the release');
+});
+
 test('leaving the summary field with no button down repaints at once (unchanged behaviour)', async () => {
   const h = await harness(); await withSummary(h, 'leaf', 'Some summary'); place(h, 'leaf');
   press(h, 'leaf', centre(SUMMARY));

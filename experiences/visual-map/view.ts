@@ -25608,14 +25608,20 @@ export class VisualAgentMapView extends ItemView {
       ? (await repo.resolveTopicModel(parent.path, map)).model
       : this.plugin.currentModelChoice().model;
     const previous = this.history.undoEntry;
-    const made = await this.writeNewBranches(clone(map), null, async copies => {
-      const node = await repo.createNote(title, model, map, this.path, parent ? "inherited" : "workspace", {
-        detail,
-        complete: { patch: { sourcePaths, status: "completed" } }
-      });
-      node.parentId = null;
-      copies.push(node);
-    }, undefined, true);
+    const made = await this.writeNewBranches(
+      clone(map),
+      null,
+      async copies => {
+        const node = await repo.createNote(title, model, map, this.path, parent ? "inherited" : "workspace", {
+          detail,
+          complete: { patch: { sourcePaths, status: "completed" } }
+        });
+        node.parentId = null;
+        copies.push(node);
+      },
+      undefined,
+      true
+    );
     const pushed = this.history.undoEntry;
     if (pushed && pushed !== previous) pushed.label = t("ui.map_chat_comparison_undo");
     return made[0];

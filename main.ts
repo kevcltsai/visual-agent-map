@@ -1434,6 +1434,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
     }
     this.repo = new Repository(this.app, this.settings, recovery);
+    this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     this.repo.onUnreadableMaps = failures => this.reportUnreadableMaps(failures);
     // Takes back card notes whose Map.md write a crash cut off, before any rebuildDerivedData strips their map id and
     // before a chat batch stages cards (the view awaits `orphansAdopted` first). `ready` does not wait for the layout:

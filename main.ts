@@ -1949,7 +1949,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       // VAM's own moves (an undo or redo parking pasted copies, for one) rebuild only the maps they touch: notes of a map
       // nobody operated on stay as written (B27x). A move made outside VAM still rebuilds everything.
       const outsideMove = renames.some(rename => rename.external);
-      if (changed || vamFile) await this.rebuildDerivedData(outsideMove ? undefined : scope, undefined, true);
+      if (changed || vamFile) await this.rebuildDerivedData(outsideMove ? undefined : scope, undefined, outsideMove);
       // Only one error can be thrown; the other is logged so it is not lost.
       if (sourceError && error) this.logs.appendLog("error", t("log.operation_failed_0", error.message));
       if (sourceError) throw sourceError;

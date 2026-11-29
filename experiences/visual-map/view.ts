@@ -6687,7 +6687,7 @@ export class VisualAgentMapView extends ItemView {
           if (!isCurrent()) return;
           this.map = map;
           this.history.clear();
-          await this.plugin.rebuildDerivedData(undefined, undefined, true);
+          await this.plugin.rebuildDerivedData();
         }
         if (!isCurrent()) return;
         await this.hydrate(isCurrent);

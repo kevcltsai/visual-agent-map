@@ -339,3 +339,55 @@ test('rename rebase preserves a concurrent Map.md title and coordinate edit insi
   assert.equal(after.title, 'Owner edit');
   assert.equal(after.nodes[1].x, 987);
 });
+
+// P4.5: only a move made outside VAM normalizes the map's old-format notes; VAM's own rename/move never reformats them.
+const OLD_FORMAT = /^(cssclasses|model-source|agent-map-references):.*\n(  - .*\n)*/gm;
+async function oldFormatScope() {
+  const h = harness();
+  const calls = [];
+  h.plugin.rebuildDerivedData = async (scope, repo = h.repo, normalize = false) => {
+    calls.push({ normalize });
+    await repo.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope, { normalize });
+  };
+  const a = await h.map('Alpha', 3);
+  const view = await h.open(a);
+  const [moving, ...others] = view.map.nodes.map(node => node.path);
+  const orig = new Map();
+  for (const path of others) {
+    const file = h.files.get(path);
+    const text = (await h.app.vault.read(file)).replace(OLD_FORMAT, '');
+    await h.app.vault.process(file, () => text);
+    orig.set(path, text);
+  }
+  const read = path => h.app.vault.read(h.files.get(path));
+  return { h, moving, others, orig, read, calls, folder: folderOf(a) };
+}
+
+test('own card rename (P4.5): unrelated old-format notes in the map stay byte-identical', async () => {
+  const { h, moving, others, orig, read, calls } = await oldFormatScope();
+  calls.length = 0;
+  await h.plugin.mutate(() => h.app.fileManager.renameFile(h.files.get(moving), moving.replace(/\.md$/, ' own.md')));
+  await settle(h.plugin);
+  assert.ok(calls.length >= 1, 'the rename batch rebuilt derived data');
+  assert.ok(calls.every(call => call.normalize === false), 'a plugin-initiated rename does not normalize');
+  for (const path of others) assert.equal(await read(path), orig.get(path), `${path} byte-identical`);
+});
+
+test('own move to Unassigned (P4.5): unrelated old-format notes in the map stay byte-identical', async () => {
+  const { h, moving, others, orig, read, calls, folder } = await oldFormatScope();
+  calls.length = 0;
+  await h.plugin.mutate(() => h.repo.moveUnique(moving, `${folder}/Unassigned`));
+  await settle(h.plugin);
+  assert.ok(calls.length >= 1, 'the rename batch rebuilt derived data');
+  assert.ok(calls.every(call => call.normalize === false));
+  for (const path of others) assert.equal(await read(path), orig.get(path), `${path} byte-identical`);
+});
+
+test('outside rename (P4.5 control): the explicit external reconciliation still normalizes old-format notes', async () => {
+  const { h, moving, others, calls } = await oldFormatScope();
+  calls.length = 0;
+  await h.app.fileManager.renameFile(h.files.get(moving), moving.replace(/\.md$/, ' out.md'));
+  await settle(h.plugin);
+  assert.ok(calls.some(call => call.normalize === true), 'an outside move normalizes');
+  for (const path of others) assert.match(await h.app.vault.read(h.files.get(path)), /agent-map-references:/, `${path} normalized`);
+});

@@ -167,7 +167,25 @@ function object(value: unknown): ObjectValue {
 
 function string(value: unknown, max = 10000): string {
   if (typeof value !== "string" || !value.trim() || value.length > max) throw new Error("invalid-text");
+  // The region's own markers are never stored inside a text: they would break or forge the managed region.
+  if (value.includes("<!-- vam-living-node")) throw new Error("invalid-text");
   return value.trim();
+}
+
+/**
+ * Longest output text: the card's whole answer, written like a topic card's detail (six sections, tables, charts). There
+ * is no topic-card detail limit to copy; 30,000 characters is about three times a long six-section detail with charts,
+ * and the output plus a separate AI latest result (2 x 30,000) still leave 40% of the 100,000-character prompt budget for
+ * records and sources on the next run.
+ */
+export const LIVING_OUTPUT_MAX = 30_000;
+/** Longest card-face summary: one sentence of at most 80 words is far below this. */
+const SUMMARY_MAX = 1_000;
+
+/** The card-face summary a proposal carries, trimmed, or undefined when it has none. */
+export function livingProposalSummary(raw: unknown): string | undefined {
+  const value = (raw as { summary?: unknown } | null)?.summary;
+  return value === undefined ? undefined : string(value, SUMMARY_MAX);
 }
 
 function id(value: unknown): string {
@@ -572,7 +590,8 @@ export function livingLegacySuppressionIds(base: Pick<LivingKnowledge, "suppress
 /** No file I/O and no arbitrary Markdown rewriting: a bad operation rejects the entire proposal. */
 export function applyLivingChanges(base: LivingKnowledge, raw: unknown, context: LivingChangeContext) {
   const proposal = object(raw);
-  exactKeys(proposal, ["baseRevision", "operations"]);
+  exactKeys(proposal, ["baseRevision", "operations", "summary"]);
+  livingProposalSummary(proposal);
   if (proposal.baseRevision !== base.revision) throw new Error("stale-base");
   if (!Array.isArray(proposal.operations) || proposal.operations.length > 200) throw new Error("invalid-operations");
   const records = new Map(base.records.map(record => [record.id, record]));
@@ -598,7 +617,7 @@ export function applyLivingChanges(base: LivingKnowledge, raw: unknown, context:
     const kind = operation.kind;
     if (kind === "output") {
       exactKeys(operation, ["kind", "text", "evidence"]);
-      const text = string(operation.text);
+      const text = string(operation.text, LIVING_OUTPUT_MAX);
       // A user-owned output is never touched: the AI result goes to its own slot. An edited or deleted slot is the
       // owner's decision: this operation is dropped and disclosed, and the rest of the proposal still applies.
       const blocked = livingAiLatestBlocked({ output, aiLatest, aiLatestDeleted: base.aiLatestDeleted }, text);

@@ -1,4 +1,9 @@
+import { detailStructurePrompt, standardTemplate } from "../../ai/detail-templates";
+import { isContentLanguage, noteLanguageOf, type ContentLanguage } from "../../i18n";
 import { renderTemplate } from "../../core/step-runner";
+import { inLanguage, OBSIDIAN_FORMAT } from "../../core/steps/_shared/fragments";
+import { detailStructure } from "../../core/steps/task/fragments";
+import { localizedResponseSchema } from "../../core/steps/task/schemas";
 import type { LivingKnowledge, LivingRecord } from "./living-node-changes";
 import { livingNodeChangeSetTemplate as promptTemplate } from "./steps/fragments";
 
@@ -202,12 +207,27 @@ export interface LivingPromptInput {
   context: string;
 }
 
+/** The output text follows a topic card's detail rules (the Standard sections and the Obsidian format) and its summary rule. */
+function cardRules(value: string): { detailRules: string; summaryRule: string } {
+  const language: ContentLanguage = isContentLanguage(value) ? value : "en";
+  return {
+    detailRules: [
+      detailStructurePrompt(standardTemplate(noteLanguageOf(language)), language, headings =>
+        detailStructure(language, headings)
+      ),
+      inLanguage(OBSIDIAN_FORMAT, language)
+    ].join("\n\n"),
+    summaryRule: localizedResponseSchema(language).properties.summary.description
+  };
+}
+
 export function renderLivingPrompt(input: LivingPromptInput, knowledge: string): string {
   return renderTemplate(promptTemplate, {
     prompt: JSON.stringify(input.prompt),
     language: JSON.stringify(input.language),
     knowledge,
-    context: input.context
+    context: input.context,
+    ...cardRules(input.language)
   });
 }
 

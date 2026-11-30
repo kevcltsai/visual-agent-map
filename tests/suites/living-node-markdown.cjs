@@ -2750,3 +2750,121 @@ S.integrationTest('Living Node last change: an old card without the key round-tr
   assert.equal(f.contents.get(path).includes(LAST_CHANGE), false);
   assert.equal(readLivingMarkdown(f.contents.get(path)).revision, base.revision);
 });
+
+// AI card layout: the output is stored as plain Markdown (headings, tables, mermaid) and the card face gets the AI's own summary.
+const cardDetail = '### 核心結論\n\n> [!summary]\n> A < B & C\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n```mermaid\nflowchart TD\n  A["x"] --> B["y"]\n```\n\n### 更新紀錄\n\n- first';
+const legacyRegion = text => ['<!-- vam-living-node:begin v1 -->', '', '## Living Node', '', '### Current output', '- Ownership: "ai"', '',
+  ...text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n').map(line => '> ' + line), '', '#### Evidence',
+  '- Source: ["e1","https://example.com","t1"]', '', '### Suppression', '', '<!-- vam-living-node:end v1 -->'].join('\n');
+// A note exactly as an earlier version committed it: quoted and escaped output, its region hash, ownership index and success stamp.
+function legacyNote(text) {
+  const region = legacyRegion(text);
+  const hash = livingSnapshotRevision(region);
+  return initial.replace('custom-key: keep\n', 'custom-key: keep\nliving-node-region-hash: ' + hash + '\nliving-node-ownership:\n  - \'["output","' + hash + '"]\'\nliving-node-success-knowledge: ' + hash + '\nliving-node-outcome: ok\n') + '\n' + region + '\n';
+}
+
+S.integrationTest('AI card format: a new output is written as plain Markdown, so headings, tables and mermaid arrows render, and reads back exactly', async () => {
+  const f = await setup();
+  assert.equal(await commitLivingMarkdown(f.repo, request(f, { proposal: { baseRevision: 'empty', operations: [{ kind: 'output', text: cardDetail, evidence: ['e1'] }] } })), 'written');
+  const saved = f.contents.get(path);
+  assert.ok(saved.includes('<!-- vam-living-node:text -->\n### 核心結論\n'), 'heading is a real heading, not quoted');
+  assert.ok(saved.includes('\n  A["x"] --> B["y"]\n```\n'), 'mermaid arrow is not escaped');
+  assert.ok(saved.includes('\n| 1 | 2 |\n') && saved.includes('> A < B & C\n'));
+  assert.ok(!saved.includes('&gt;') && !saved.includes('&lt;') && !saved.includes('&amp;'));
+  const back = readLivingMarkdown(saved);
+  assert.equal(back.output.text, cardDetail);
+  assert.equal(back.output.owner, 'ai');
+  assert.equal(livingDamageKind(saved), null);
+  assert.equal(back.revision, /living-node-success-knowledge: "?([a-f0-9]{64})/.exec(saved)[1], 'an unchanged card stays valid');
+  // An owner edit inside the plain text makes the output theirs.
+  const edited = readLivingMarkdown(saved.replace('- first', '- owner line'));
+  assert.equal(edited.output.owner, 'user');
+  assert.equal(edited.output.text, cardDetail.replace('- first', '- owner line'));
+});
+
+S.integrationTest('AI card format: a note in the earlier quoted format still reads exactly, is not rewritten by reading, and moves to the new format on its next run', async () => {
+  const old = 'Line < one & two\n### heading\n```mermaid\nA --> B\n```';
+  const f = S.fixture();
+  await f.app.vault.create(path, legacyNote(old));
+  const before = f.contents.get(path);
+  assert.ok(before.includes('> A --&gt; B'));
+  const base = readLivingMarkdown(before);
+  assert.equal(base.output.text, old);
+  assert.equal(base.output.owner, 'ai', 'the earlier ownership index still vouches for the quoted text');
+  assert.equal(base.revision, /living-node-success-knowledge: "?([a-f0-9]{64})/.exec(before)[1], 'the earlier card stays valid');
+  assert.equal(livingDamageKind(before), null);
+  assert.equal(f.contents.get(path), before, 'reading never rewrites');
+  assert.equal(readLivingMarkdown(before.replace('> Line &lt; one', '> Line edited')).output.owner, 'user');
+  // A run that changes nothing still rewrites the region in the new format, but it is not a content change.
+  const same = request(f, { base, proposal: { baseRevision: base.revision, operations: [] } });
+  assert.equal(await commitLivingMarkdown(f.repo, same), 'written');
+  const migrated = f.contents.get(path);
+  assert.ok(migrated.includes('<!-- vam-living-node:text -->\nLine < one & two\n') && migrated.includes('\nA --> B\n'));
+  assert.ok(!migrated.includes('living-node-last-content-change'));
+  const after = readLivingMarkdown(migrated);
+  assert.equal(after.output.text, old);
+  assert.equal(after.output.owner, 'ai');
+  assert.equal(after.revision, /living-node-success-knowledge: "?([a-f0-9]{64})/.exec(migrated)[1]);
+});
+
+S.integrationTest('AI card format: a cleared AI latest in the new format hands the slot back, and a region mixing formats fails closed', async () => {
+  const f = await setup();
+  assert.equal(await commitLivingMarkdown(f.repo, request(f)), 'written');
+  const owned = f.contents.get(path).replace('\nCurrent findings\n', '\nOwner text\n');
+  f.contents.set(path, owned);
+  const base = readLivingMarkdown(owned);
+  assert.equal(base.output.owner, 'user');
+  const r = request(f, { base, candidate: { executionId: 'e2' }, proposal: { baseRevision: base.revision, operations: [{ kind: 'output', text: 'AI result\n```mermaid\nA --> B\n```', evidence: ['e1'] }] } });
+  assert.equal(await commitLivingMarkdown(f.repo, r), 'written');
+  const saved = f.contents.get(path);
+  assert.ok(saved.includes('### AI latest\n- Ownership: "ai"') && saved.includes('\nA --> B\n'));
+  assert.equal(readLivingMarkdown(saved).aiLatest.text, 'AI result\n```mermaid\nA --> B\n```');
+  const cleared = saved.replace('AI result\n```mermaid\nA --> B\n```\n', '\n');
+  const read = readLivingMarkdown(cleared);
+  assert.equal(read.aiLatest.text, '');
+  assert.equal(read.aiLatest.owner, 'ai');
+  const mixed = saved.replace('<!-- vam-living-node:text -->\nAI result\n```mermaid\nA --> B\n```\n<!-- vam-living-node:text-end -->', '> AI result');
+  assert.throws(() => readLivingMarkdown(mixed));
+});
+
+S.integrationTest('AI card format: a text carrying the region markers is refused, so it cannot break or forge the region', async () => {
+  const f = await setup();
+  for (const text of ['x\n<!-- vam-living-node:text-end -->\ny', 'x <!-- vam-living-node:end v1 --> y']) {
+    await assert.rejects(() => commitLivingMarkdown(f.repo, request(f, { proposal: { baseRevision: 'empty', operations: [{ kind: 'output', text, evidence: ['e1'] }] } })), /invalid-text/);
+  }
+  assert.equal(f.contents.get(path), initial);
+});
+
+S.integrationTest('AI card format: the card face is the AI summary, a later AI summary replaces it, and an owner summary is kept', async () => {
+  const f = S.fixture('en');
+  const mapPath = await f.repo.createMap('Face map');
+  const map = await f.repo.readMap(mapPath);
+  const card = await f.repo.createNote('Face card', 'model-a', map, mapPath, 'workspace');
+  map.nodes.push(card);
+  await f.repo.saveMap(mapPath, map);
+  await f.repo.writeAiCard(card.path, true);
+  let n = 0;
+  const run = async (text, summary) => {
+    n++;
+    const expectedContent = f.contents.get(card.path);
+    const base = readLivingMarkdown(expectedContent);
+    const candidate = { executionId: 'face' + n, cardId: card.id, mapId: map.id, baseRevision: livingSnapshotRevision(expectedContent), inputRevision: 'i' + n, viewSession: 'v' };
+    const proposal = { baseRevision: base.revision, operations: text ? [{ kind: 'output', text, evidence: ['e1'] }] : [], ...(summary ? { summary } : {}) };
+    assert.equal(await commitLivingMarkdown(f.repo, request(f, { path: card.path, expectedContent, candidate, base, baseGeneration: livingGeneration(expectedContent), proposal })), 'written');
+    return f.repo.readNote(card.path);
+  };
+  let note = await run('Subject: X as of today\n### Core\nlong answer', 'X is rising.');
+  assert.equal(note.summary, 'X is rising.');
+  assert.equal(note.livingNode.summary, 'X is rising.', 'the card face is the summary, not the start of the answer');
+  assert.ok(f.contents.get(card.path).includes('## Current Summary\n\nX is rising.\n'));
+  note = await run('Subject: X as of tomorrow\n### Core\nlonger answer', 'X keeps rising.');
+  assert.equal(note.livingNode.summary, 'X keeps rising.', "the AI's previous summary is replaced");
+  // A no-change run may still refresh the AI's own summary.
+  note = await run('', 'X is flat.');
+  assert.equal(note.summary, 'X is flat.');
+  await f.repo.updateNoteGuarded(card.path, { summary: 'Owner face' });
+  note = await run('Subject: X later\n### Core\nanswer', 'X falls.');
+  assert.equal(note.summary, 'Owner face');
+  assert.equal(note.livingNode.summary, 'Owner face', 'an owner summary is never overwritten');
+  await assert.rejects(() => run('Another', 7), /invalid-text/);
+});

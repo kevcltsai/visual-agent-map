@@ -684,3 +684,47 @@ S.integrationTest('D2-5 A36: an unknown record, bad JSON or a stop is never re-s
   await second.result;
   assert.match(second.sent[1].prompt.slice(second.sent[0].prompt.length), /unauthorized-evidence at operation 2\b/);
 });
+
+// AI card layout: the prompt carries the topic card's detail and summary rules; the reply's summary and safe charts reach the proposal.
+async function cardRound(reply, extra = {}) {
+  const f = S.fixture();
+  await f.app.vault.create(path, initial);
+  const base = readLivingMarkdown(f.contents.get(path));
+  const sent = [];
+  const calls = { run: async (prepared, options, finish) => {
+    sent.push(prepared.prompt);
+    return finish(JSON.stringify({ baseRevision: base.revision, requiresWeb: false, ...reply }), { signal: options.signal, parsed() {} });
+  } };
+  const generated = await generateLivingProposal(calls, { model: 'm', reasoning: 'auto', prompt: 'track', language: 'zh-TW', base, context: '{}', evidence: context.evidence, mapPath: 'map.md', ...extra }, new AbortController().signal);
+  return { sent, generated };
+}
+
+S.integrationTest('AI card prompt: leaf and parent cards get the Standard six sections, the Obsidian format rules and the topic summary rule', async () => {
+  const { sent } = await cardRound({ operations: [{ kind: 'output', text: 'x', evidence: ['e1'] }], summary: 's' });
+  for (const heading of ['### 核心結論', '### 背景與機制', '### 更新紀錄']) assert.ok(sent[0].includes(heading), heading);
+  assert.ok(sent[0].includes('detail 必須且只能依序使用以下六個三級標題'));
+  assert.ok(sent[0].includes('detail 會在 Obsidian 中渲染'));
+  assert.ok(sent[0].includes('"summary"') && sent[0].includes('適合心智圖的一句繁體中文結論，80 字內'));
+  const en = S.load('experiences/visual-map/living-node-retrieval.ts', { obsidian: S.obsidian }).renderLivingPrompt({ prompt: 'p', language: 'en', context: '{}' }, '{}');
+  assert.ok(en.includes('The detail must use exactly these six level-three headings') && en.includes('The detail is rendered in Obsidian'));
+});
+
+S.integrationTest('AI card reply: the summary key is accepted and carried in the proposal; an unparsable chart becomes a text block before writing', async () => {
+  const text = '### 核心結論\n\n```mermaid\nbroken chart\n```\n\n```mermaid\nflowchart TD\n  A --> B\n```';
+  const checked = [];
+  const mermaidSyntax = async code => { checked.push(code); return code.startsWith('flowchart') ? 'ok' : 'invalid'; };
+  const { generated } = await cardRound({ operations: [{ kind: 'output', text, evidence: ['e1'] }], summary: '一句結論' }, { mermaidSyntax });
+  assert.equal(generated.proposal.summary, '一句結論');
+  assert.equal(generated.proposal.operations[0].text, text.replace('```mermaid\nbroken chart', '```text\nbroken chart'));
+  assert.equal(checked.length, 2);
+  // Without a summary the reply is still valid (the output then stays the face, as before).
+  const plain = await cardRound({ operations: [{ kind: 'output', text: 'y', evidence: ['e1'] }] });
+  assert.equal(plain.generated.proposal.summary, undefined);
+});
+
+S.integrationTest('AI card reply: a six-section output with charts may be far longer than the old 10,000 characters, up to the output limit', async () => {
+  const long = '### 核心結論\n' + 'x'.repeat(25_000);
+  const { generated } = await cardRound({ operations: [{ kind: 'output', text: long, evidence: ['e1'] }], summary: 's' });
+  assert.equal(generated.proposal.operations[0].text, long);
+  await assert.rejects(() => cardRound({ operations: [{ kind: 'output', text: 'x'.repeat(30_001), evidence: ['e1'] }] }), /invalid-text/);
+});

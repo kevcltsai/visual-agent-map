@@ -1,4 +1,6 @@
+import { loadMermaid } from "obsidian";
 import type { AiCalls } from "../../core/ai-calls";
+import { demoteUnparsableMermaid, mermaidSyntaxCheck, type MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 import { allowedUrl, openedUrlsFromEvents, searchQueriesFromEvents } from "../../core/argument-map/source-proof";
 import { stepEffort } from "../../core/provider-step-runner";
 import { extractJsonObject } from "../../core/steps/task/parse";
@@ -24,14 +26,18 @@ export interface LivingProviderInput extends ModelChoice {
   context: string;
   evidence: readonly LivingEvidence[];
   mapPath: string;
+  /** The mermaid parser check; defaults to Obsidian's mermaid. A chart it rejects is written as a plain text block. */
+  mermaidSyntax?: MermaidSyntaxCheck;
 }
+
+const defaultMermaidSyntax = mermaidSyntaxCheck(loadMermaid);
 
 const MAX_PROMPT_CHARS = LIVING_PROMPT_BUDGET;
 
 const projectionFor = (input: LivingProviderInput) => buildLivingPrompt(input);
 
 /** The only top-level keys a reply may carry; anything else is "invalid-proposal-field". */
-const ENVELOPE_KEYS = ["baseRevision", "operations", "requiresWeb", "checkedWeb", "webExcerpts"];
+const ENVELOPE_KEYS = ["baseRevision", "operations", "requiresWeb", "checkedWeb", "webExcerpts", "summary"];
 
 /** Rejections the model can fix: citing an allowed id, or dropping a top-level key outside ENVELOPE_KEYS (seen live on a
  * weekly review card). Everything else (an unknown record, bad JSON, a web policy refusal, a stop) stays final and is
@@ -65,7 +71,7 @@ const repairNote = (repair: LivingRepair): string =>
 
 const step: StepDefinition<LivingStepInput, unknown> = {
   id: "living-node-change-set",
-  version: 8,
+  version: 9,
   render: input => projectionFor(input).prompt + (input.repair ? repairNote(input.repair) : ""),
   policy: text => {
     if (text.length > MAX_PROMPT_CHARS) throw new Error("living-node-context-too-large");
@@ -225,11 +231,30 @@ export function normalizeLivingProposal(
     throw new Error("unexpected-web-check");
   }
   return {
-    proposal: { baseRevision: envelope.baseRevision, operations },
+    proposal: {
+      baseRevision: envelope.baseRevision,
+      operations,
+      ...(envelope.summary !== undefined ? { summary: envelope.summary } : {})
+    },
     context: { at, evidence: [...local, ...byUrl.values()] },
     /** What this run actually checked and when (a no-change or no-match result is only valid with this). */
     checked: checkedUrls.map(url => ({ url, at }))
   };
+}
+
+/** Like a topic card's detail, each output text has the mermaid charts the parser rejects turned into plain text blocks. */
+async function withSafeCharts(parsed: unknown, check: MermaidSyntaxCheck): Promise<unknown> {
+  const operations = (parsed as { operations?: unknown } | null)?.operations;
+  if (!Array.isArray(operations)) return parsed;
+  const safe = await Promise.all(
+    (operations as unknown[]).map(async value => {
+      const operation = value as { kind?: unknown; text?: unknown } | null;
+      return operation?.kind === "output" && typeof operation.text === "string"
+        ? { ...operation, text: await demoteUnparsableMermaid(operation.text, check) }
+        : value;
+    })
+  );
+  return { ...(parsed as object), operations: safe };
 }
 
 export async function generateLivingProposal(calls: AiCalls, input: LivingProviderInput, signal: AbortSignal) {
@@ -328,9 +353,10 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
               }
             }
       },
-      (raw, exchange) => {
+      async (raw, exchange) => {
         if (exchange.signal.aborted) throw new Error("cancelled");
-        const parsed = prepared.parse(raw);
+        const parsed = await withSafeCharts(prepared.parse(raw), input.mermaidSyntax ?? defaultMermaidSyntax);
+        if (exchange.signal.aborted) throw new Error("cancelled");
         lastParsed = parsed;
         const { normalized, droppedOperations, suppressedDropped, aiLatestDropped } = check(parsed);
         exchange.parsed();

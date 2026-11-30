@@ -17,6 +17,7 @@ import {
   livingEventTombstone,
   livingLastChangeValue,
   livingDeletedTextHash,
+  livingProposalSummary,
   livingSuppressionV2,
   livingSuppressionV2Entry,
   livingSuppressionV2Forms,
@@ -45,6 +46,8 @@ import {
 const HASH_KEY = "living-node-region-hash";
 const OWNERSHIP_KEY = "living-node-ownership";
 const COMMIT_KEY = "living-node-last-execution";
+/** Hash of the card-face summary the AI last wrote (never the text), so a later run knows it may replace it. */
+const SUMMARY_HASH_KEY = "living-node-summary-hash";
 /** Note-file heading of the AI result slot: English and stable, like every other heading. The UI label is localized. */
 const AI_LATEST = "### AI latest";
 
@@ -89,6 +92,18 @@ function unquote(value: string): string {
   return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 }
 
+/**
+ * The output and AI latest texts are written as plain Markdown between these two lines, so their headings, tables and
+ * mermaid charts render like a topic card's detail. A region whose output is still quoted (`> `, with & < > escaped) is
+ * the earlier format: it is read as it is and only rewritten by the next successful run.
+ */
+const TEXT_BEGIN = "<!-- vam-living-node:text -->";
+const TEXT_END = "<!-- vam-living-node:text-end -->";
+
+const block = (value: string): string => [TEXT_BEGIN, value.replace(/\r\n?/g, "\n"), TEXT_END].join("\n");
+/** The text of an output or AI latest slot in the region's format: plain Markdown, or quoted in a legacy region. */
+const slot = (value: string, legacy: boolean): string => (legacy ? quote(value) : block(value));
+
 const encoded = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
 const field = (name: string, value: string | null): string => `- ${name}: ${encoded(value)}`;
 
@@ -96,8 +111,12 @@ function sourceLines(entries: readonly LivingEvidence[]): string[] {
   return entries.map(entry => `- Source: ${encoded([entry.id, entry.source, entry.retrievedAt])}`);
 }
 
-/** A single readable, reversible Markdown representation. No second copy of claims in a hidden index. */
-function renderRegion(knowledge: LivingKnowledge): string {
+/**
+ * A single readable, reversible Markdown representation. No second copy of claims in a hidden index. `legacy` renders
+ * the output and AI latest texts quoted, as earlier versions wrote them: only to read such a region back exactly and to
+ * compute the ownership hashes, which keep that form so an index written by an earlier version still vouches for its text.
+ */
+function renderRegion(knowledge: LivingKnowledge, legacy = false): string {
   const lines = [
     BEGIN,
     "",
@@ -106,7 +125,7 @@ function renderRegion(knowledge: LivingKnowledge): string {
     "### Current output",
     field("Ownership", knowledge.output.owner),
     "",
-    quote(knowledge.output.text),
+    slot(knowledge.output.text, legacy),
     "",
     "#### Evidence",
     ...sourceLines(knowledge.output.evidence)
@@ -121,7 +140,7 @@ function renderRegion(knowledge: LivingKnowledge): string {
       field("Generated", knowledge.aiLatest.at),
       "",
       // An emptied section (heading kept) hands the slot back to the AI and has no quote line.
-      ...(knowledge.aiLatest.text ? [quote(knowledge.aiLatest.text)] : []),
+      ...(knowledge.aiLatest.text ? [slot(knowledge.aiLatest.text, legacy)] : []),
       "",
       "#### Evidence",
       ...sourceLines(knowledge.aiLatest.evidence)
@@ -166,8 +185,11 @@ function renderRegion(knowledge: LivingKnowledge): string {
   return lines.join("\n");
 }
 
-/** Decode only the exact format emitted by this version; unknown/corrupt data remains user-owned. */
-function decodeRegion(region: Region, revision: string): LivingKnowledge {
+/**
+ * Decode only the exact format emitted by this version or the earlier quoted one (`legacy`); unknown/corrupt data remains
+ * user-owned.
+ */
+function decodeRegion(region: Region, revision: string): { knowledge: LivingKnowledge; legacy: boolean } {
   const lines = region.text.split("\n");
   let at = 0;
   const fail = (): never => {
@@ -194,6 +216,17 @@ function decodeRegion(region: Region, revision: string): LivingKnowledge {
     if (!result.length) fail();
     return result.join("\n");
   };
+  /** The plain Markdown lines up to the closing line, or undefined when the slot is not in that form. */
+  const plain = (): string[] | undefined => {
+    if (lines[at] !== TEXT_BEGIN) return undefined;
+    const result: string[] = [];
+    for (at++; lines[at] !== TEXT_END; at++) {
+      if (lines[at] === undefined) return fail();
+      result.push(lines[at]);
+    }
+    at++;
+    return result;
+  };
   const evidence = (): LivingEvidence[] => {
     const result: LivingEvidence[] = [];
     const ids = new Set<string>();
@@ -214,7 +247,9 @@ function decodeRegion(region: Region, revision: string): LivingKnowledge {
   expect("### Current output");
   const outputOwner = owner();
   expect("");
-  const outputText = prose();
+  const outputLines = plain();
+  const legacy = !outputLines;
+  const outputText = outputLines ? outputLines.join("\n") : prose();
   expect("");
   expect("#### Evidence");
   const output = { text: outputText, owner: outputOwner, evidence: evidence() };
@@ -225,8 +260,8 @@ function decodeRegion(region: Region, revision: string): LivingKnowledge {
     const latestOwner = owner();
     const generated = text(readField("Generated"));
     expect("");
-    // The owner may clear the text; a bare ">" or "> " line left behind counts as empty.
-    const quoted: string[] = [];
+    // The owner may clear the text; a bare ">" or "> " line (or blank lines between the text markers) counts as empty.
+    const quoted: string[] = plain() ?? [];
     while (lines[at] !== undefined && /^>( |$)/.test(lines[at])) quoted.push(unquote(lines[at++].slice(2)));
     const latestText = quoted.every(line => !line.trim()) ? "" : quoted.join("\n");
     expect("");
@@ -294,12 +329,16 @@ function decodeRegion(region: Region, revision: string): LivingKnowledge {
   expect("");
   expect(END);
   const result = { revision, records, output, suppressed, ...(aiLatest ? { aiLatest } : {}) };
-  // A cleared AI latest may keep a bare quote marker; that is the only text accepted in place of the exact rendering.
+  // A cleared AI latest may keep a bare quote marker or its empty text markers; that is the only text accepted in place
+  // of the exact rendering.
   const exact = aiLatest?.text
     ? region.text
-    : region.text.replace(/(\n- Generated: [^\n]*\n\n)>[ \t]*\n(\n#### Evidence)/, "$1$2");
-  if (at !== lines.length || renderRegion(result) !== exact) fail();
-  return result;
+    : region.text.replace(
+        /(\n- Generated: [^\n]*\n\n)(?:>[ \t]*|<!-- vam-living-node:text -->\n(?:[ \t]*\n)*<!-- vam-living-node:text-end -->)\n(\n#### Evidence)/,
+        "$1$2"
+      );
+  if (at !== lines.length || renderRegion(result, legacy) !== exact) fail();
+  return { knowledge: result, legacy };
 }
 
 /** The note keeps the English heading; a view shows the localized label. User text is quoted, so it never matches. */
@@ -445,15 +484,15 @@ const emptyKnowledge = (): LivingKnowledge => ({
 });
 
 function recordHash(record: LivingRecord): string {
-  return livingSnapshotRevision(renderRegion({ ...emptyKnowledge(), records: [record] }));
+  return livingSnapshotRevision(renderRegion({ ...emptyKnowledge(), records: [record] }, true));
 }
 
 function outputHash(output: LivingKnowledge["output"]): string {
-  return livingSnapshotRevision(renderRegion({ ...emptyKnowledge(), output }));
+  return livingSnapshotRevision(renderRegion({ ...emptyKnowledge(), output }, true));
 }
 
 function aiLatestHash(aiLatest: LivingAiLatest): string {
-  return livingSnapshotRevision(renderRegion({ ...emptyKnowledge(), aiLatest }));
+  return livingSnapshotRevision(renderRegion({ ...emptyKnowledge(), aiLatest }, true));
 }
 
 interface OwnershipIndex {
@@ -539,8 +578,11 @@ function readOwnership(raw: unknown): OwnershipIndex | undefined {
   return index;
 }
 
-/** Reconcile only recognizable complete records; an unparseable region fails closed, byte for byte. */
-function reconcileOwnership(current: LivingKnowledge, index: OwnershipIndex): LivingKnowledge {
+/**
+ * Reconcile only recognizable complete records; an unparseable region fails closed, byte for byte. The revision is the
+ * hash of the region as written (`legacy`: the earlier quoted format), so an unchanged note keeps its revision.
+ */
+function reconcileOwnership(current: LivingKnowledge, index: OwnershipIndex, legacy = false): LivingKnowledge {
   const suppressed = new Set([...current.suppressed, ...index.suppressed]);
   const stored = new Set(suppressed);
   const ids = new Set(current.records.map(record => record.id));
@@ -591,7 +633,7 @@ function reconcileOwnership(current: LivingKnowledge, index: OwnershipIndex): Li
     ...(aiLatest ? { aiLatest } : {}),
     ...(aiLatestDeleted ? { aiLatestDeleted } : {})
   };
-  return { ...next, revision: livingSnapshotRevision(renderRegion(next)) };
+  return { ...next, revision: livingSnapshotRevision(renderRegion(next, legacy)) };
 }
 
 function readLivingData(content: string) {
@@ -603,13 +645,15 @@ function readLivingData(content: string) {
   // diagnostics, so refuse automatic integration rather than resurrecting data.
   if (!region && !index && hasLivingCommitMetadata(fm)) throw new Error("unknown-ownership");
   readLivingFence(fm);
-  const current = region ? decodeRegion(region, livingSnapshotRevision(region.text)) : emptyKnowledge();
-  if (!index) return { region, knowledge: current };
+  const decoded = region ? decodeRegion(region, livingSnapshotRevision(region.text)) : undefined;
+  const current = decoded?.knowledge ?? emptyKnowledge();
+  const legacy = !!decoded?.legacy;
+  if (!index) return { region, knowledge: current, legacy };
   if (!region) {
     const deleted = { ...current, output: { ...current.output, owner: "user" as const } };
-    return { region, knowledge: reconcileOwnership(deleted, index) };
+    return { region, knowledge: reconcileOwnership(deleted, index), legacy };
   }
-  return { region, knowledge: reconcileOwnership(current, index) };
+  return { region, knowledge: reconcileOwnership(current, index, legacy), legacy };
 }
 
 /** Reading never migrates or rewrites the legacy body. Recognizable manual edits become user-owned. */
@@ -683,16 +727,24 @@ export const livingWithoutFence = (content: string): string =>
 export const livingGeneration = (content: string): number => readLivingFence(frontmatter(content)).generation;
 
 /**
- * The latest summary (frontmatter `summary` and `## Current Summary`) follows the knowledge output of a commit. A summary the
- * user wrote (neither empty, the placeholder, nor the output this commit replaces) is theirs and stays as it is.
+ * The latest summary (frontmatter `summary` and `## Current Summary`) follows a commit: the AI's own short summary, or the
+ * knowledge output when a reply has none. A summary the user wrote (neither empty, the placeholder, the output this commit
+ * replaces, nor the summary the AI last wrote) is theirs and stays as it is.
  */
 function withLatestSummary(content: string, previous: string, latest: string): string {
   const headings = noteHeadingSet(content) ?? CANONICAL_HEADINGS;
   const canonical = canonicalHeadings(content, headings);
   const hasSection = /^## Current Summary[ \t]*\r?$/m.test(canonical);
-  const owned = frontmatter(content).summary;
+  const fm = frontmatter(content);
+  const owned = fm.summary;
   const current = (hasSection ? section(canonical, "Current Summary") : typeof owned === "string" ? owned : "").trim();
-  if (current && !isPlaceholder(current) && current !== previous.trim()) return content;
+  if (
+    current &&
+    !isPlaceholder(current) &&
+    current !== previous.trim() &&
+    fm[SUMMARY_HASH_KEY] !== livingSnapshotRevision(current)
+  )
+    return content;
   // A note without the section (not written by VAM) is not given one: its body stays as it is, only the frontmatter summary follows.
   if (!hasSection) return setFrontmatterKeys(content, { summary: latest });
   // The section helper leaves no blank line before the next heading when the section grew; the note keeps its spacing.
@@ -754,12 +806,13 @@ export async function commitLivingMarkdown(port: LivingMarkdownPort, request: Li
   const fm = validateNoteIdentity(expectedContent, candidate);
   const fence = readLivingFence(fm);
   if (fence.receipts.includes(candidate.executionId)) return "discarded";
-  const { region, knowledge: stored } = readLivingData(expectedContent);
+  const { region, knowledge: stored, legacy } = readLivingData(expectedContent);
   const matches = request.base.revision === stored.revision && renderRegion(request.base) === renderRegion(stored);
   if (!matches) throw new Error("base-mismatch");
   // The same knowledge under another generation means a commit, undo or redo happened since the base was read.
   if (request.baseGeneration !== fence.generation) throw new Error("stale-generation");
   const next = applyLivingChanges(stored, request.proposal, context);
+  const summary = livingProposalSummary(request.proposal);
   if (stored.revision === "empty" && !next.records.length && !next.output.text)
     throw new Error("missing-formal-result");
   const nextKnowledge = {
@@ -770,7 +823,9 @@ export async function commitLivingMarkdown(port: LivingMarkdownPort, request: Li
     ...(next.aiLatestDeleted ? { aiLatestDeleted: next.aiLatestDeleted } : {})
   };
   const managed = renderRegion(nextKnowledge);
-  const changed = !region || region.text !== managed;
+  // A region still in the earlier quoted format is rewritten in the current one, but only a knowledge change counts as one.
+  const rewrite = !region || region.text !== managed;
+  const changed = !region || region.text !== renderRegion(nextKnowledge, legacy);
   const changes = summarizeLivingChanges(stored, nextKnowledge);
   const checked = await request.inspect();
   if (signal.aborted || !request.isCurrent() || !canCommitLivingCandidate(candidate, checked)) return "discarded";
@@ -782,18 +837,22 @@ export async function commitLivingMarkdown(port: LivingMarkdownPort, request: Li
       const liveFence = readLivingFence(live);
       if (liveFence.receipts.includes(candidate.executionId) || liveFence.generation !== fence.generation)
         return content;
-      const replaced = changed
+      const replaced = rewrite
         ? region
           ? content.slice(0, region.start) + managed + content.slice(region.end)
           : content + (content.endsWith("\n") ? "\n" : "\n\n") + managed + "\n"
         : content;
+      // The reply's own summary follows the formal output; without one, a changed output is the summary, as before.
+      const latest = summary ?? (next.output.text !== stored.output.text ? next.output.text : "");
       const withSummary =
-        next.output.owner === "ai" && next.output.text.trim() && next.output.text !== stored.output.text
-          ? withLatestSummary(replaced, stored.output.text, next.output.text)
+        next.output.owner === "ai" && next.output.text.trim() && latest.trim()
+          ? withLatestSummary(replaced, stored.output.text, latest)
           : replaced;
+      const summaryWritten = withSummary !== replaced && summary !== undefined;
       committedContent = setFrontmatterKeys(withSummary, {
         [HASH_KEY]: livingSnapshotRevision(managed),
         [OWNERSHIP_KEY]: ownership(nextKnowledge),
+        ...(summaryWritten ? { [SUMMARY_HASH_KEY]: livingSnapshotRevision(summary.trim()) } : {}),
         [COMMIT_KEY]: candidate.executionId,
         ...livingFenceAfterCommit(liveFence, candidate.executionId),
         "living-node-last-attempt": context.at,

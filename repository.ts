@@ -877,8 +877,11 @@ export class Repository {
         const knowledge = readLivingMarkdown(raw);
         shareMarkdown = redactLivingShareText(renderLivingShareKnowledge(knowledge), basePath);
         knowledgeRevision = knowledge.revision;
+        // The card face is the note's summary (the AI's own short summary, or the owner's); a card whose summary is
+        // still empty shows the first line of its output, as before.
+        const written = (section(content, "Current Summary") || text(fm.summary)).trim();
         const firstLine =
-          knowledge.output.text
+          (written && !isPlaceholder(written) ? written : knowledge.output.text)
             .split(/\r?\n/)
             .find(line => line.trim())
             ?.trim() ?? "";

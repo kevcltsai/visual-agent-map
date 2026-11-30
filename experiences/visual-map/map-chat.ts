@@ -3759,7 +3759,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return !(batch && ((batch.restored && !batch.ended) || batch.running));
   }
   /** What an interrupted chain says and the one button that goes on with the next round. */
-  private buildResume(row: HTMLElement, message: MapChatMessage, point: MapChatResumePoint, actions: HTMLElement): void {
+  private buildResume(
+    row: HTMLElement,
+    message: MapChatMessage,
+    point: MapChatResumePoint,
+    actions: HTMLElement
+  ): void {
     const box = row.createDiv({
       cls: "vam-map-chat-batch vam-map-chat-resume",
       attr: { role: "status", tabindex: "-1" }
@@ -3876,8 +3881,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const retryable = this.canRetry(message, asked);
     const resumable = this.resumeShown(message) && !!message.resume;
     const undoable = !!message.replyUndo && !undoPlaced;
-    const actions =
-      resumable || undoable || retryable ? row.createDiv({ cls: "vam-map-chat-actions" }) : null;
+    const actions = resumable || undoable || retryable ? row.createDiv({ cls: "vam-map-chat-actions" }) : null;
     if (resumable && message.resume && actions) {
       this.buildResume(row, message, message.resume, actions);
       row.appendChild(actions);

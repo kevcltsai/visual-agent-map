@@ -236,3 +236,37 @@ test('KF24: a generated map leaves a legacy mixed map untouched, and the legacy 
   assert.ok(keys.includes('L-side') && keys.includes('L-leaf') && keys.indexOf('L-side') < keys.indexOf('L-root'));
   assert.equal(outcome.stopped, false);
 });
+
+test('KF11 live defect triage: after a Run All with a failed leaf, a second Run All (promptBatch kept, as a real click) reruns the failed leaf and ends with a visible outcome', async () => {
+  const h = await harness();
+  h.plan.fail.add('Leaf one');
+  h.view.startPromptRun();
+  await until(() => h.view.promptBatch?.outcome);
+  const first = h.view.promptBatch.outcome;
+  assert.equal(first.failed, 1);
+  assert.equal(first.blocked >= 2, true, 'the parent and root are blocked by the failed leaf');
+  h.plan.fail.clear();
+  h.calls.length = 0;
+  h.notices.length = 0;
+  // A real second click: the finished batch is still on the view, nothing resets it.
+  h.view.startPromptRun();
+  await until(() => h.view.promptBatch?.outcome && h.view.promptBatch.outcome !== first);
+  const second = h.view.promptBatch.outcome;
+  assert.equal(second.failed, 0);
+  assert.equal(second.blocked, 0);
+  assert.equal(h.calls.some(c => c.key === 'Leaf one'), true, 'the failed leaf runs again');
+  assert.equal(h.stamp('Root question').result, 'ok');
+  assert.equal(h.notices.some(n => /already running/i.test(String(n.message ?? n))), false);
+});
+
+test('KF11 live defect triage: a batch whose outcome was cleared by hand counts as running, so a click says "already running" and starts nothing (the live script artifact)', async () => {
+  const h = await harness();
+  await h.runAll();
+  h.view.promptBatch.outcome = null; // what scenario kf11 step 31 did
+  h.calls.length = 0;
+  h.notices.length = 0;
+  h.view.startPromptRun();
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.notices.length, 1, 'a visible notice, not silence');
+  assert.match(String(h.notices[0].message ?? h.notices[0]), /already running/i);
+});

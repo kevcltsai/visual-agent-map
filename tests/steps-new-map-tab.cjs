@@ -335,6 +335,20 @@ each('F1 the default map is opened by a new tab that is not told its map (it is 
   assert.deepEqual(w.defaultOpens, ['Maps/Default/Map.md'], 'without a pending map the tab opens the default one (so the guard under test is what skips it)');
 });
 
+each('KF-B openMapInNewTab before plugin.ready settled: the tab opens through the view onOpen, which awaits ready, so the call waits and returns the view (never null, no guard needed)', async ({ focusNewTab }) => {
+  const w = makeWorld({ focusNewTab });
+  let release; w.plugin.ready = new Promise(resolve => { release = resolve; });
+  let settled = false;
+  const call = w.plugin.openMapInNewTab('Maps/B/Map.md').then(view => { settled = true; return view; });
+  await settle();
+  assert.equal(settled, false, 'still waiting for ready, not returned early with null');
+  release();
+  const view = await withTimeout(call);
+  assert.ok(view, 'a view, not null');
+  assert.equal(view.targetPath(), 'Maps/B/Map.md');
+  assert.deepEqual(w.detached, [], 'no tab closed');
+});
+
 each('F4/M4 a setState that fails (Obsidian swallows it) is not a success: openMapInNewTab returns null, closes the new tab and keeps the Notice', async ({ focusNewTab }) => {
   const notices = [];
   const w = makeWorld({ setStateFails: true, focusNewTab, notices });

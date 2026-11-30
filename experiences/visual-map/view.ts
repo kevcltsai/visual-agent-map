@@ -663,6 +663,14 @@ import {
   type OutlinePlacement
 } from "./outline-import-modal";
 import { exportMapWithNotice } from "./outline-exchange-io";
+import {
+  AnalysisDraftModal,
+  type AnalysisBuildHost,
+  type AnalysisBuildInput,
+  type AnalysisScopeChoice
+} from "./analysis-draft-modal";
+import { buildScopeSnapshot, defaultScope, ScopeError, ScopeOverBudgetError } from "../../core/analysis-scope";
+import { AnalysisDraftError } from "../../core/analysis-draft-service";
 import { MultiResearchModal } from "./multi-research-modal";
 import {
   aiCardTitle,
@@ -4852,6 +4860,112 @@ export class VisualAgentMapView extends ItemView {
   /** The style folder for the pickers; a plugin without a style store (a test double) has none. */
   private stylePicker(): StylePicker | undefined {
     return stylePickerFor(this.app, this.plugin);
+  }
+  /** Scope budget of a Build: nodes and characters of titles plus saved summaries. Over it the user narrows the scope; nothing is cut. */
+  static readonly ANALYSIS_SCOPE_BUDGET = { maxNodes: 100, maxChars: 40_000 };
+  /**
+   * Build Analysis Tree (map level): opens the Build window on the selected topic's subtree, else the map's only root; with several
+   * roots and no selection the window asks the user to choose. Nothing is written until a later review creates the map.
+   */
+  openAnalysisBuild(): void {
+    const map = this.map;
+    if (!map || !map.nodes.length) {
+      new Notice(t("ui.analysis_build_no_topics"));
+      return;
+    }
+    const picked = defaultScope(map, this.selection.state.selected);
+    new AnalysisDraftModal(this.app, this.analysisBuildHost(picked.kind === "choose" ? null : picked.rootId)).open();
+  }
+  private analysisBuildHost(initialRootId: string | null): AnalysisBuildHost {
+    const session = this.captureBackgroundSession();
+    const titleOf = (id: string, path: string): string => this.notes.get(id)?.title || path;
+    const countBelow = (rootId: string): number => {
+      const inside = new Set([rootId]);
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const node of this.map?.nodes ?? [])
+          if (!inside.has(node.id) && node.parentId !== null && inside.has(node.parentId)) {
+            inside.add(node.id);
+            grew = true;
+          }
+      }
+      return inside.size;
+    };
+    return {
+      initialRootId,
+      choices: () => {
+        const nodes = this.map?.nodes ?? [];
+        const children = new Map<string | null, typeof nodes>();
+        for (const node of nodes) children.set(node.parentId, [...(children.get(node.parentId) ?? []), node]);
+        const out: AnalysisScopeChoice[] = [];
+        const seen = new Set<string>();
+        const walk = (parent: string | null, depth: number): void => {
+          for (const node of children.get(parent) ?? []) {
+            if (seen.has(node.id)) continue;
+            seen.add(node.id);
+            out.push({ id: node.id, title: titleOf(node.id, node.path), depth });
+            walk(node.id, depth + 1);
+          }
+        };
+        walk(null, 0);
+        return out;
+      },
+      describe: rootId => {
+        const node = this.map?.nodes.find(item => item.id === rootId);
+        return node ? { title: titleOf(node.id, node.path), nodes: countBelow(rootId) } : null;
+      },
+      generate: async (input: AnalysisBuildInput, signal) => {
+        const map = this.map;
+        if (!session() || !map || signal.aborted) throw new Error(t("ui.analysis_build_not_started"));
+        const settings = this.plugin.settings;
+        const { model, reasoning } = resolveTaskModel({
+          runOnce: null,
+          override: null,
+          current: this.plugin.currentModelChoice()
+        });
+        let result: Awaited<ReturnType<AnalysisBuildHost["generate"]>> = null;
+        try {
+          const ran = await this.plugin.confirmAiUsage(model, async () => {
+            if (!session() || signal.aborted) return;
+            const scope = await buildScopeSnapshot(
+              {
+                readNote: async path => {
+                  const note = await this.plugin.repo.readNote(path, map);
+                  return {
+                    title: note.title,
+                    summary: note.summary,
+                    ...(isAiCard(note) ? { aiCard: true as const } : {})
+                  };
+                }
+              },
+              map,
+              input.rootId,
+              VisualAgentMapView.ANALYSIS_SCOPE_BUDGET
+            );
+            if (!session() || signal.aborted) return;
+            result = await this.plugin.analysisDraft.generate(
+              {
+                goal: input.goal,
+                ...(input.framework.length ? { userFramework: input.framework } : {}),
+                scope,
+                language: settings.language,
+                contentLanguage: outputLanguageForMap(map, settings.language, input.goal),
+                model,
+                reasoning,
+                ...this.usageMapField()
+              },
+              signal
+            );
+          });
+          return ran ? result : null;
+        } catch (error) {
+          if (error instanceof AnalysisDraftError) throw error;
+          if (error instanceof ScopeOverBudgetError) throw new Error(t("error.analysis_draft_over_budget"));
+          if (error instanceof ScopeError) throw new Error(t("ui.analysis_build_scope_gone"));
+          throw new Error(plainFailure(t("error.plain_analysis_context"), error));
+        }
+      }
+    };
   }
   /** Adds an outline to the open map: under the selected topic, else as a new tree. A new map starts from + New mind map. */
   openOutlineImport(prefill?: OutlineDraftPrefill, summaries?: ReadonlyMap<string, string[]>): void {
@@ -14205,6 +14319,7 @@ export class VisualAgentMapView extends ItemView {
       });
       if (this.map.nodes.length && !this.selection.state.multiSelectMode)
         add(t("ui.select_topics"), "square-check", () => this.applySelectionChange(this.selection.toggleMultiSelect()));
+      add(t("ui.analysis_build_title"), "network", () => this.openAnalysisBuild());
       add(t("ui.open_topic_outline"), "list-tree", () => {
         void this.plugin.activateOutline(this).catch(error => new Notice(String(error)));
       });

@@ -183,6 +183,7 @@ import { AiTaskService } from "./core/ai-task-service";
 import { mermaidSyntaxCheck } from "./ai/mermaid-safety";
 import { localizedResponseSchema } from "./core/steps/task/schemas";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
+import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
 import { StructureReviewService, providerStructureReviewRunner } from "./core/structure-review-service";
 import { MapChatService, providerMapChatRunner } from "./core/map-chat-service";
 import { MarkdownSelectionAi } from "./experiences/markdown-context/selection-ai";
@@ -1103,6 +1104,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   };
   readonly aiTasks = new AiTaskService(this.aiTaskOptions);
   readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls));
+  readonly analysisDraft = new AnalysisDraftService(providerAnalysisDraftRunner(this.aiCalls));
   readonly structureReview = new StructureReviewService(providerStructureReviewRunner(this.aiCalls));
   readonly mapChat = new MapChatService(providerMapChatRunner(this.aiCalls));
   /** Translated share text kept for this Obsidian session only (never written to disk); emptied on unload. */
@@ -1533,6 +1535,13 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.addLocalizedCommand("import-outline", "ui.command_import_outline", () => {
       void this.activateView()
         .then(() => this.views()[0]?.openOutlineImport())
+        .catch(error => new Notice(String(error)));
+    });
+    this.addLocalizedCommand("build-analysis-tree", "ui.command_build_analysis_tree", () => {
+      void this.activateView()
+        .then(() =>
+          (this.app.workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0])?.openAnalysisBuild()
+        )
         .catch(error => new Notice(String(error)));
     });
     this.addLocalizedCommand("import-outline-exchange", "ui.command_import_exchange", () => {

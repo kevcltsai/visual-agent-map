@@ -1,0 +1,240 @@
+import { App, Modal } from "obsidian";
+import { t } from "../../i18n";
+import { draftPreorder } from "../../core/analysis-draft";
+import type { AnalysisDraftResult } from "../../core/analysis-draft-service";
+import { actionStatus, modalActions } from "../../ui/modals/action-bar";
+
+/** One topic the user may pick as the scope root; `depth` indents it in the list. */
+export interface AnalysisScopeChoice {
+  id: string;
+  title: string;
+  depth: number;
+}
+
+/** What the user entered. The scope root is a topic id of the open map; the view resolves it to a bounded snapshot. */
+export interface AnalysisBuildInput {
+  rootId: string;
+  goal: string;
+  /** Framework dimensions, one per non-blank line, in order. */
+  framework: string[];
+}
+
+/** What the open view gives the Build window (the window owns no map, vault or AI access). */
+export interface AnalysisBuildHost {
+  choices(): AnalysisScopeChoice[];
+  /** The default scope root (selected topic, else the only root); null when the user must choose. */
+  initialRootId: string | null;
+  describe(rootId: string): { title: string; nodes: number } | null;
+  /**
+   * Asks about AI usage, then generates the draft; nothing is written. Resolves null when AI did not start (usage declined);
+   * rejects with an Error whose message is plain words for the user.
+   */
+  generate(input: AnalysisBuildInput, signal: AbortSignal): Promise<AnalysisDraftResult | null>;
+  /** A finished draft (T9b's review takes it from here). Without it the window only reports that the draft is ready. */
+  onDraft?(result: AnalysisDraftResult, input: AnalysisBuildInput, modal: AnalysisDraftModal): void;
+}
+
+const messageOf = (error: unknown): string => {
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" ? message : String(error);
+};
+
+/** The framework box: one dimension per line, blanks dropped. */
+export const frameworkLines = (text: string): string[] =>
+  text
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+
+/**
+ * Build Analysis Tree, step 1: scope, goal, optional framework, Generate (with Stop). Copies the outline window's pattern
+ * (one Modal, fixed action bar, status line) and writes nothing: Cancel or Escape closes with zero writes, and a reply that
+ * arrives after the window closed or the run stopped is dropped.
+ */
+export class AnalysisDraftModal extends Modal {
+  private rootId: string | null;
+  private scopeLabel!: HTMLElement;
+  private scopePicker!: HTMLSelectElement;
+  private changeButton!: HTMLButtonElement;
+  private goal!: HTMLTextAreaElement;
+  private framework!: HTMLTextAreaElement;
+  private generateButton!: HTMLButtonElement;
+  private stopButton!: HTMLButtonElement;
+  private status!: HTMLElement;
+  private result: HTMLElement | null = null;
+  private controller: AbortController | null = null;
+  private closedByUser = false;
+  /** The draft of the last finished run (T9b reads it for the review step). */
+  draft: { result: AnalysisDraftResult; input: AnalysisBuildInput } | null = null;
+
+  constructor(
+    app: App,
+    private readonly host: AnalysisBuildHost
+  ) {
+    super(app);
+    this.rootId = host.initialRootId;
+  }
+
+  onOpen(): void {
+    this.closedByUser = false;
+    this.titleEl.setText(t("ui.analysis_build_title"));
+    const body = this.contentEl;
+    body.createEl("p", { text: t("ui.analysis_build_intro"), cls: "vam-hint vam-outline-intro" });
+
+    const scopeRow = body.createDiv("vam-analysis-scope");
+    this.scopeLabel = scopeRow.createSpan({ cls: "vam-outline-label", attr: { role: "status" } });
+    this.changeButton = scopeRow.createEl("button", {
+      text: t("ui.analysis_build_change_scope"),
+      attr: { type: "button" }
+    });
+    this.scopePicker = scopeRow.createEl("select", {
+      cls: "vam-analysis-scope-select",
+      attr: { "aria-label": t("ui.analysis_build_scope_select") }
+    });
+    const none = this.scopePicker.createEl("option", { text: t("ui.analysis_build_scope_choose") });
+    none.value = "";
+    for (const choice of this.host.choices()) {
+      const option = this.scopePicker.createEl("option", {
+        text: `${"– ".repeat(choice.depth)}${choice.title}`
+      });
+      option.value = choice.id;
+    }
+    this.scopePicker.value = this.rootId ?? "";
+    this.scopePicker.hidden = this.rootId !== null;
+    this.changeButton.addEventListener("click", () => {
+      this.scopePicker.hidden = !this.scopePicker.hidden;
+      if (!this.scopePicker.hidden) this.scopePicker.focus();
+    });
+    this.scopePicker.addEventListener("change", () => {
+      this.rootId = this.scopePicker.value || null;
+      this.syncScope();
+    });
+
+    body.createDiv({ cls: "vam-outline-label", text: t("ui.analysis_build_goal_label") });
+    this.goal = body.createEl("textarea", {
+      cls: "vam-outline-text",
+      attr: { "aria-label": t("ui.analysis_build_goal_label"), placeholder: t("ui.analysis_build_goal_placeholder") }
+    });
+    body.createDiv({ cls: "vam-outline-label", text: t("ui.analysis_build_framework_label") });
+    this.framework = body.createEl("textarea", {
+      cls: "vam-outline-text",
+      attr: {
+        "aria-label": t("ui.analysis_build_framework_label"),
+        placeholder: t("ui.analysis_build_framework_placeholder")
+      }
+    });
+
+    const actions = modalActions(this);
+    this.generateButton = actions.createEl("button", {
+      text: t("ui.analysis_build_generate"),
+      cls: "mod-cta",
+      attr: { type: "button" }
+    });
+    this.stopButton = actions.createEl("button", { text: t("ui.analysis_build_stop"), attr: { type: "button" } });
+    this.stopButton.hidden = true;
+    const cancel = actions.createEl("button", { text: t("ui.cancel"), attr: { type: "button" } });
+    this.status = actionStatus(actions);
+    this.generateButton.addEventListener("click", () => void this.generate());
+    this.stopButton.addEventListener("click", () => this.stop());
+    cancel.addEventListener("click", () => this.close());
+    this.syncScope();
+    (this.rootId === null ? this.scopePicker : this.goal).focus();
+  }
+
+  onClose(): void {
+    // Closing stops a run in flight; its late reply is dropped by generate().
+    this.closedByUser = true;
+    this.controller?.abort();
+    this.contentEl.empty();
+  }
+
+  private syncScope(): void {
+    const described = this.rootId ? this.host.describe(this.rootId) : null;
+    this.scopeLabel.setText(
+      described ? t("ui.analysis_build_scope_0_1", described.title, described.nodes) : t("ui.analysis_build_scope_none")
+    );
+  }
+
+  private show(message: string): void {
+    this.status.setText(message);
+  }
+
+  private async generate(): Promise<void> {
+    if (this.controller) return;
+    const goal = this.goal.value.trim();
+    if (!this.rootId || !this.host.describe(this.rootId)) {
+      this.syncScope();
+      this.show(t("ui.analysis_build_choose_scope"));
+      (this.scopePicker.hidden ? this.changeButton : this.scopePicker).focus();
+      return;
+    }
+    if (!goal) {
+      this.show(t("error.analysis_draft_empty_goal"));
+      this.goal.focus();
+      return;
+    }
+    const input: AnalysisBuildInput = { rootId: this.rootId, goal, framework: frameworkLines(this.framework.value) };
+    const controller = new AbortController();
+    this.controller = controller;
+    this.result?.remove();
+    this.result = null;
+    this.draft = null;
+    this.setBusy(true);
+    this.show(t("ui.analysis_build_generating"));
+    try {
+      const result = await this.host.generate(input, controller.signal);
+      // Closed, stopped or replaced meanwhile: a late reply is dropped.
+      if (this.closedByUser || controller.signal.aborted || this.controller !== controller) return;
+      if (!result) {
+        this.show(t("ui.analysis_build_not_started"));
+        return;
+      }
+      this.draft = { result, input };
+      this.show("");
+      if (this.host.onDraft) this.host.onDraft(result, input, this);
+      else this.showReady(result);
+    } catch (error) {
+      if (this.closedByUser || this.controller !== controller) return;
+      this.show(messageOf(error));
+    } finally {
+      // A stopped or closed run already released the window; only the run that still owns it does so here.
+      if (this.controller === controller) {
+        this.controller = null;
+        this.setBusy(false);
+        (this.draft === null ? this.goal : this.generateButton).focus();
+      }
+    }
+  }
+
+  /** Stop: the window is free again at once; whatever the run still returns is dropped (it no longer owns the window). */
+  private stop(): void {
+    const controller = this.controller;
+    if (!controller) return;
+    this.controller = null;
+    controller.abort();
+    this.setBusy(false);
+    this.show(t("error.analysis_draft_stopped"));
+    this.goal.focus();
+  }
+
+  /** Part 1's own result line: how many topics the draft has and that no note was written. T9b replaces it with the review. */
+  private showReady(result: AnalysisDraftResult): void {
+    const count = draftPreorder(result.draft.nodes).length || result.draft.nodes.length;
+    this.result = this.contentEl.createDiv({
+      cls: "vam-hint",
+      text: t("ui.analysis_build_ready_0", count),
+      attr: { role: "status" }
+    });
+  }
+
+  /** While a run is going the inputs are read-only and Stop takes Generate's place (and the focus). */
+  private setBusy(busy: boolean): void {
+    this.goal.disabled = busy;
+    this.framework.disabled = busy;
+    this.changeButton.disabled = busy;
+    this.scopePicker.disabled = busy;
+    this.generateButton.hidden = busy;
+    this.stopButton.hidden = !busy;
+    if (busy) this.stopButton.focus();
+  }
+}

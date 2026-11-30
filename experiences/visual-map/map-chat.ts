@@ -4247,7 +4247,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const succeeded = new Set(batch.succeeded);
     const failed = new Set(batch.failed.filter(id => !succeeded.has(id)));
     const inProgress = batch.running === true || (!batch.ended && !batch.restored);
-    const items = batch.topics.map(topic => ({
+    const items: TaskBatch["items"] = batch.topics.map(topic => ({
       title: topic.title,
       status: succeeded.has(topic.id) ? "done" : failed.has(topic.id) ? "failed" : inProgress ? "running" : "not_run"
     }));

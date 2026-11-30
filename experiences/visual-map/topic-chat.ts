@@ -136,6 +136,8 @@ export class TopicChatWindow {
   private readonly webEl: HTMLInputElement;
   private stopEl: HTMLButtonElement | null = null;
   private progressOpen = false;
+  private wasRunning = false;
+  private readonly webNoteEl: HTMLElement;
   private stopOutside: (() => void) | null = null;
   private readonly cleanups: Array<() => void> = [];
   private parentEl: HTMLElement | null = null;
@@ -246,6 +248,8 @@ export class TopicChatWindow {
       this.host.setMode(this.webEl.checked ? "standard" : "quick");
     });
     web.createSpan({ text: t("ui.topic_chat_web_search") });
+    this.webNoteEl = menu.createDiv({ cls: "vam-topic-chat-web-note", text: t("ui.topic_chat_web_locked") });
+    this.webNoteEl.hidden = true;
     menu.createEl("hr", { attr: { role: "separator" } });
     menu.createDiv({ cls: "vam-topic-chat-menu-label", text: t("ui.map_chat_scope_label") });
     menu.createDiv({ cls: "vam-topic-chat-scope", text: t("ui.topic_chat_scope_text") });
@@ -467,6 +471,13 @@ export class TopicChatWindow {
       );
   }
 
+  /** The open menu follows every state change; the focus stays on the same item (by position) when it was inside. */
+  private repaintPlusMenu(): void {
+    const at = this.plusItems.indexOf(this.doc?.activeElement as HTMLElement);
+    this.renderPlusMenu();
+    if (at >= 0) this.plusItems[at]?.focus();
+  }
+
   private watchOutside(inside: HTMLElement[], close: () => void): void {
     const doc = this.doc;
     if (!doc) return;
@@ -609,13 +620,16 @@ export class TopicChatWindow {
   private refresh(): void {
     if (this.destroyed) return;
     const session = this.host.session();
-    const busy = session.running || this.submitting;
     const empty = this.inputEl.value === "";
     this.topicEl.setText(this.host.topicTitle());
     this.paintChips(session);
-    if (this.plusOpen && busy) this.renderPlusMenu();
+    // A new run starts with its progress line collapsed, whatever the last run left open.
+    if (session.running && !this.wasRunning) this.progressOpen = false;
+    this.wasRunning = session.running;
+    if (this.plusOpen) this.repaintPlusMenu();
     this.webEl.checked = session.mode === "standard";
     this.webEl.disabled = session.running;
+    this.webNoteEl.hidden = !session.running;
     this.webLabelEl.setText(t(session.mode === "standard" ? "ui.topic_chat_web_short" : "ui.topic_chat_quick_short"));
     this.sourcesEl.setText(this.sourcesText());
     this.modeHintEl.setText(session.running && !empty ? t("ui.map_chat_steer_hint") : "");
@@ -657,7 +671,10 @@ export class TopicChatWindow {
     const stoppable = session.running && this.host.canStop();
     this.sendEl.hidden = stoppable;
     if (!stoppable) {
+      // Removing the focused Stop drops the keyboard to the page; the message field takes it (like Map Chat).
+      const stopHadFocus = !!this.stopEl && this.doc?.activeElement === this.stopEl;
       this.stopEl?.remove();
+      if (stopHadFocus) this.inputEl.focus();
       this.stopEl = null;
       return;
     }

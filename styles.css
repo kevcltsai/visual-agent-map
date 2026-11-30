@@ -859,8 +859,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-view .vam-map-chat .vam-map-chat-lines-summary button.vam-map-chat-undo-reply { margin-top: 0; min-height: 20px; padding: 0 6px; border: 0; background: transparent; color: color-mix(in srgb, var(--text-accent) 70%, var(--text-normal)); font-size: var(--font-ui-smaller); font-weight: normal; }
 .vam-view .vam-map-chat .vam-map-chat-lines-summary button.vam-map-chat-undo-reply:disabled { color: var(--text-faint); }
 /* A waiting plan is one box with an amber accent on its left: the question, what a new message does to it, and the actions. */
-.vam-map-chat-plan { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 4px 0 4px 10px; border-inline-start: 2px solid var(--background-modifier-border); }
-.vam-map-chat-plan.is-pending { border-inline-start-color: var(--color-orange); }
+.vam-map-chat-plan { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 4px 0 4px 10px; border-left: 2px solid var(--background-modifier-border); }
+.vam-map-chat-plan.is-pending { border-left-color: var(--color-orange); }
 .vam-map-chat-plan .vam-map-chat-plan-hint { margin: 0; }
 .vam-map-chat-plan-buttons button.vam-map-chat-plan-apply { background: var(--text-normal); color: var(--background-primary); }
 .vam-map-chat-plan-buttons button.vam-map-chat-plan-apply:hover:not(:disabled) { background: var(--text-muted); }
@@ -969,7 +969,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-composer .vam-map-chat-steer-hint.is-hidden, .vam-map-chat-composer .vam-map-chat-steer-hint[hidden] { display: none; }
 .vam-map-chat-msg.is-error .vam-map-chat-text { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
 /* A failed turn is one box with a red accent on its left; its actions (retry, undo) sit inside it. */
-.vam-map-chat-msg.is-error { padding: 4px 0 4px 10px; border-inline-start: 2px solid var(--color-red); border-radius: 0; }
+.vam-map-chat-msg.is-error { padding: 4px 0 4px 10px; border-left: 2px solid var(--color-red); border-radius: 0; }
 .vam-map-chat-role { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-map-chat-text { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .vam-map-chat-progress { color: var(--text-muted); font-size: var(--font-ui-small); }
@@ -999,7 +999,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-text.is-markdown p, .vam-map-chat-text.is-markdown ul, .vam-map-chat-text.is-markdown ol, .vam-map-chat-text.is-markdown pre, .vam-map-chat-text.is-markdown blockquote, .vam-map-chat-text.is-markdown table { margin-block: 0 0.5em; }
 .vam-map-chat-text.is-markdown .vam-map-chat-heading { margin-block: 0.5em 0.25em; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
 .vam-map-chat-text.is-markdown ul, .vam-map-chat-text.is-markdown ol { padding-inline-start: 1.4em; }
-.vam-map-chat-text.is-markdown blockquote { padding-inline-start: 0.75em; border-inline-start: 2px solid var(--background-modifier-border); color: var(--text-muted); }
+.vam-map-chat-text.is-markdown blockquote { padding-inline-start: 0.75em; color: var(--text-muted); }
 .vam-map-chat-text.is-markdown pre { overflow-x: auto; padding: 4px 6px; border-radius: var(--radius-s); background: var(--background-primary); white-space: pre; }
 .vam-map-chat-text.is-markdown hr { margin-block: 0.5em; }
 .vam-map-chat-text.is-markdown .vam-map-chat-plain { white-space: pre-wrap; }
@@ -1955,9 +1955,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-topic-chat-choice-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .vam-topic-chat-choice-start:focus-visible, .vam-topic-chat-choice-cancel:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-topic-chat-who { font-size: var(--font-ui-smaller); color: var(--text-muted); }
-.vam-topic-chat-steer { align-self: flex-end; display: flex; flex-direction: column; gap: 2px; max-width: 85%; padding: 5px 8px; border-left: 2px solid var(--interactive-accent); border-radius: var(--radius-s); background: var(--background-modifier-hover); overflow-wrap: anywhere; white-space: pre-wrap; }
+.vam-topic-chat-steer { align-self: flex-end; display: flex; flex-direction: column; gap: 2px; max-width: 85%; padding: 5px 8px; border: 1px solid var(--interactive-accent); border-radius: var(--radius-s); background: var(--background-modifier-hover); overflow-wrap: anywhere; white-space: pre-wrap; }
 .vam-topic-chat-steer-tag { font-size: var(--font-ui-smaller); color: var(--text-accent); }
-.vam-topic-chat-steer.is-queued { border-left-style: dashed; border-left-color: var(--text-muted); }
+.vam-topic-chat-steer.is-queued { border: 1px dashed var(--text-muted); }
 .vam-topic-chat-steer.is-queued .vam-topic-chat-steer-tag { color: var(--text-muted); }
 .vam-topic-chat-other-ways { align-self: flex-start; font-size: var(--font-ui-smaller); }
 .vam-topic-chat-send[hidden] { display: none; }
@@ -1991,6 +1991,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-topic-chat-composer button.vam-topic-chat-plus-item[aria-checked="true"] { color: var(--text-accent); }
 .vam-topic-chat-composer button.vam-topic-chat-plus-item.is-disabled { color: var(--text-muted); cursor: default; }
 .vam-topic-chat-scope, .vam-topic-chat-sources { padding: 0 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.vam-topic-chat-web-note { padding: 0 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-topic-chat-progress { padding: 0; }
 .vam-topic-chat button.vam-topic-chat-progress-button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-smaller); font-weight: normal; text-align: start; white-space: normal; cursor: pointer; }
 .vam-topic-chat-progress-row { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }

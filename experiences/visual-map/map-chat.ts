@@ -4348,7 +4348,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (blocked !== null) card.createDiv({ cls: "vam-map-chat-plan-blocked", text: blocked });
     else if (plan.previewNote) card.createDiv({ cls: "vam-map-chat-plan-note", text: plan.previewNote });
     // The line that says what a new message does to the plan lives inside the box that asks the question.
-    if (this.hintEl && !this.working) card.appendChild(this.hintEl);
+    if (this.hintEl && !this.working && plan === this.pendingPlan()) card.appendChild(this.hintEl);
     const buttons = card.createDiv({ cls: "vam-map-chat-plan-buttons" });
     const apply = plan.noApply
       ? undefined

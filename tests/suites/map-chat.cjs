@@ -3985,7 +3985,12 @@ test('B1 ui: single sources stay single: one typingInField (4 mentions: the defi
 test('B1 ui: the stylesheet takes colours and sizes from Obsidian variables only, has no floating-window rules left, and keeps the toolbar and zoom rules', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8'); const chatRules = css.split('\n').filter(line => /^\.(vam-map-chat|vam-chat-hero|vam-sr-only|vam-canvas \{)/.test(line)).join('\n');
   assert.ok(chatRules.length > 3000); assert.doesNotMatch(chatRules, /#[0-9a-fA-F]{3,8}\b|rgb\(|rgba\(|hsl\(/, 'no literal colours'); assert.doesNotMatch(css, /has-map-chat-open/, 'the floating-window make-room rules are gone');
-  assert.doesNotMatch(css, /\.vam-map-chat ~ \.vam-canvas-hint/); assert.doesNotMatch(css, /bottom: 392px/); assert.doesNotMatch(chatRules, /border-left|border-right: [2-9]|linear-gradient|background-clip: text/, 'none of the banned surface habits');
+  assert.doesNotMatch(css, /\.vam-map-chat ~ \.vam-canvas-hint/); assert.doesNotMatch(css, /bottom: 392px/); assert.doesNotMatch(chatRules, /linear-gradient|background-clip: text/, 'none of the banned surface habits');
+  // Side-stripe borders are banned on chat surfaces (border-left/right, border-inline-start/end, incl. -color/-style variants). Only the selectors the mockup
+  // requires may have one: VAM_AI_Interface_Mockups.html `.warning{border-left:2px solid ...}`, decision record 2026-11-30-ai-interface-consolidation#12.
+  const sideStripeAllowed = new Set(['.vam-map-chat', /* 1px panel divider, not a stripe */ '.vam-map-chat-plan', '.vam-map-chat-plan.is-pending', '.vam-map-chat-msg.is-error', '.vam-topic-chat-msg.is-failed']);
+  const sideStripe = css.split('\n').filter(line => /^\.(vam-map-chat|vam-topic-chat|vam-chat-hero)/.test(line) && /border-(left|right|inline-start|inline-end)\b/.test(line)).map(line => line.slice(0, line.indexOf(' {'))).filter(selector => !sideStripeAllowed.has(selector));
+  assert.deepEqual(sideStripe, [], 'no side-stripe border outside the mockup allowlist');
   assert.match(css, /^\.vam-map-tools \{ top: 12px; left: 12px;/m); assert.match(css, /^\.vam-zoom-controls \{ right: 12px; bottom: 12px; \}/m);
   assert.match(css, /^\.vam-workspace \{ display: flex;[^}]*position: relative;/m); assert.match(css, /^\.vam-canvas \{ position: relative; display: flex; flex: 1;/m);
   assert.match(css, /\.vam-map-chat\.is-overlay \+ \.vam-canvas \{ margin-left: 28px; \}/, 'B17: the folded chat edge is 28px');
@@ -11648,4 +11653,15 @@ test('AI-05 states: a failed or partial task says so in the line, failures and L
   assert.match(visibleText(toggleOf(f.parts.log())), /Partly done/); eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Failed: B (x)'], 'the failure is outside the collapsed line');
   assert.equal(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line-locate')).length, 1);
   const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('q'); g.panel.finish('r', [{ status: 'failed', text: 'Failed: B (x)' }]); assert.match(visibleText(toggleOf(g.parts.log()) ?? { text: 'none', children: [] }), /none/, 'only failures: nothing to disclose, and the failure shows by itself');
+});
+
+integrationTest('pass-2: the "new message replaces the plan" line stays on the pending plan card when an older task card is opened', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open();
+  h.control.reply = async () => ({ reply: 'plan', actions: planActions(h, 21), rejected: [] }); h.type('first'); await h.view.sendMapChat(); planButton(h, 'cancel').click(); await tick();
+  h.control.reply = async () => ({ reply: 'plan', actions: planActions(h, 22), rejected: [] }); h.type('second'); await h.view.sendMapChat();
+  assert.equal(chat.pendingPlan() !== null, true); const cards = planCard(h); assert.equal(cards.length, 2);
+  const hintHolder = () => planCard(h).filter(card => findAll(card, i => hasClass(i, 'vam-map-chat-plan-hint')).length > 0);
+  assert.equal(hintHolder().length, 1, 'one hint'); assert.equal(hintHolder()[0], planCard(h)[1], 'on the pending card');
+  openDetails(chat.logEl); chat.renderLog();
+  assert.equal(hintHolder().length, 1, 'still one hint after the older card is rebuilt'); assert.equal(hintHolder()[0], planCard(h)[1], 'still on the pending card');
 });

@@ -1119,6 +1119,7 @@ export const en = {
   "ui.card_settings_unlock": "Unlock",
   "ui.card_settings_locked_managed": "Locked by the research flow",
   "ui.topic_chat_web_search": "Search the web",
+  "ui.topic_chat_web_locked": "Cannot be changed while a task is running",
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",
@@ -1790,11 +1791,6 @@ export const en = {
   "ui.map_chat_auto_layout_added": "Arranged the map automatically after adding many topics",
   "ui.map_chat_added_cards": "Added {0} cards",
   "ui.map_chat_locate": "Locate ›",
-  "ui.map_chat_scope_all": "This turn may change: every card on this map.",
-  "ui.map_chat_scope_selected_one":
-    "This turn may change: every card on this map; an action that names no card uses the selected card (fixed at send).",
-  "ui.map_chat_scope_selected_0":
-    "This turn may change: every card on this map; an action that names no card uses the {0} selected cards (fixed at send).",
   "ui.map_chat_skip_parent_missing": "the parent topic was not created",
   "ui.map_chat_skip_no_children": "the topic has no subtopics",
   "ui.map_chat_skip_research_running": "research is already running on this map",

@@ -2486,3 +2486,25 @@ integrationTest('P5.8b: AI explore / research when the provider refuses: one Not
     assert.deepEqual(h.notices.slice(after).filter(text => text.includes('Your map was not changed') || text.includes('沒有變動') || text.includes('没有变动')), [], `${label}: a success shows no failure Notice: ${h.notices.slice(after)}`);
   }
 });
+
+test('pass-2: the open ＋ menu repaints on any state change and keeps the focus on the same item; the stop button hands its focus to the input; a new run starts collapsed; the web box says why it is locked', () => {
+  const f = fixture({ sources: () => 2 });
+  const notes = () => find(f.win.el, i => hasClass(i, 'vam-topic-chat-web-note'));
+  assert.equal(notes().hidden, true, 'idle: no reason line'); assert.equal(notes().text, t('ui.topic_chat_web_locked'));
+  f.plus().click(); const first = findAll(f.menu(), i => i.tag === 'button'); f.menu().keydown({ key: 'ArrowDown' });
+  assert.equal(f.doc.activeElement, first[1]);
+  f.session.draftKind = 'research'; f.refresh(); // a state change while NOT busy
+  const second = findAll(f.menu(), i => i.tag === 'button');
+  assert.notEqual(second[0], first[0], 'the menu was drawn again'); assert.equal(f.doc.activeElement, second[1], 'the focus stays on the same item');
+  assert.equal(second[0].attrs['aria-checked'], 'true', 'and shows the new state');
+  f.menu().keydown({ key: 'Escape' });
+  f.session.turns = [{ role: 'user', kind: 'synthesize', text: 'x' }]; f.session.running = true; f.session.progress = 'Step 1'; f.refresh();
+  assert.equal(notes().hidden, false, 'running: the reason line shows');
+  const line = () => find(f.win.el, i => hasClass(i, 'vam-progress-disclosure')); const button = () => find(line(), i => i.tag === 'button');
+  button().focus(); button().click(); assert.equal(button().attrs['aria-expanded'], 'true');
+  const stop = find(f.win.el, i => hasClass(i, 'vam-topic-chat-stop')); stop.focus(); assert.equal(f.doc.activeElement, stop);
+  f.session.running = false; f.refresh();
+  assert.equal(f.doc.activeElement, f.input, 'the focused stop button gives the focus to the input'); assert.equal(notes().hidden, true);
+  f.session.running = true; f.refresh();
+  assert.equal(button().attrs['aria-expanded'], 'false', 'the next run starts collapsed');
+});

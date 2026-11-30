@@ -2,6 +2,13 @@ import type { AiTaskKind, PreparedTaskContext, TaskContext } from "./types";
 
 /** Estimated tokens allowed for source content (about 192k characters). */
 export const SOURCE_CONTEXT_TOKEN_BUDGET = 48_000;
+/** The root and path titles alone do not fit the budget: narrow the scope. Thrown before any provider call. */
+export class EssentialContextOverBudgetError extends Error {
+  constructor() {
+    super("The root and path context does not fit the task budget.");
+    this.name = "EssentialContextOverBudgetError";
+  }
+}
 export const estimateTokens = (value: string | undefined): number => Math.ceil((value || "").length / 4);
 const dedupeRules = (value: string): string =>
   Array.from(
@@ -70,12 +77,22 @@ export function buildPreparedTaskContext(
     "anchorContext"
   ];
   const used = (): number => contextTokens(context);
+  const essential = (input.ancestorPath ?? "").trim();
   for (const key of optional)
-    if (used() > budget && context[key])
+    if (used() > budget && context[key]) {
+      // The ancestors drop their summaries and keep the root and path titles whole.
+      if (key === "ancestors" && essential) {
+        if (essential.length < context.ancestors.length) context.ancestors = essential;
+        continue;
+      }
       context[key] = String(context[key]).slice(
         0,
         Math.max(0, (budget - used() + estimateTokens(String(context[key]))) * 4)
       );
+    }
+  // Over budget with the titles in, but within it without them: the titles are what does not fit.
+  if (essential && used() > budget && used() - estimateTokens(context.ancestors) <= budget)
+    throw new EssentialContextOverBudgetError();
   const contextBreakdown = {
     task: estimateTokens(context.task),
     currentSummary: estimateTokens(context.summary),

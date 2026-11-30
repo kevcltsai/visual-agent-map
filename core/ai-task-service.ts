@@ -7,7 +7,12 @@ import {
   resolveDetailReferences,
   resolveSummaryReferences
 } from "../ai/reference-materials";
-import { buildPreparedTaskContext, estimateTokens, SOURCE_CONTEXT_TOKEN_BUDGET } from "../ai/context-builder";
+import {
+  buildPreparedTaskContext,
+  EssentialContextOverBudgetError,
+  estimateTokens,
+  SOURCE_CONTEXT_TOKEN_BUDGET
+} from "../ai/context-builder";
 import { effectiveReasoningLevel, normalizeReasoningLevel } from "../ai/task-policy";
 import { canonicalDetail, normalizeOutputScriptHeadings } from "../ai/result-utils";
 import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown-blocks";
@@ -229,12 +234,18 @@ export class AiTaskService {
     }
 
     const totalStarted = Date.now();
-    const prepared = buildPreparedTaskContext(
-      context,
-      model,
-      SOURCE_CONTEXT_TOKEN_BUDGET - estimateTokens(context.subtreeOutline),
-      provider
-    );
+    let prepared: ReturnType<typeof buildPreparedTaskContext>;
+    try {
+      prepared = buildPreparedTaskContext(
+        context,
+        model,
+        SOURCE_CONTEXT_TOKEN_BUDGET - estimateTokens(context.subtreeOutline),
+        provider
+      );
+    } catch (error) {
+      if (error instanceof EssentialContextOverBudgetError) throw new Error(t("ui.essential_context_exceeds_budget"));
+      throw error;
+    }
     if (prepared.context.sourceContext !== context.sourceContext) {
       throw new Error(t("ui.source_context_exceeds_budget"));
     }

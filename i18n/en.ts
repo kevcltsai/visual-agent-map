@@ -2331,6 +2331,8 @@ export const en = {
     "Search when external facts are needed. There is no fixed query or source count. Continue while a likely useful search can resolve a decision-relevant uncertainty; stop when the answer is sufficiently supported or further searches have low expected value. Identify unresolved gaps.",
   "research.web_required":
     'This research must use the web. If the topic\'s current Detail cites no source, or says it is not verified yet, search before you stop and cite what you found. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
+  "ui.essential_context_exceeds_budget":
+    "The root and path of this topic are too long for one request. Narrow the scope (shorter titles or a shallower topic); nothing was cut and nothing was sent.",
   "ui.source_context_exceeds_budget":
     "Source context exceeds the task budget. Choose less source content; nothing was omitted.",
   "error.file_not_found": "File not found",

@@ -2187,6 +2187,8 @@ export const zhTW: Record<TranslationKey, string> = {
     "需要外部事實時即可搜尋，搜尋次數與來源數沒有固定上限。只要合理的新搜尋仍可能解決會影響判斷的不確定性，就繼續查證；答案已有足夠支撐或後續搜尋的預期價值偏低時停止。明確列出仍未解的缺口。",
   "research.web_required":
     "這次研究必須上網。議題目前的 Detail 沒有來源，或寫著「尚未查證」時，要先搜尋才能停止，並引用查到的來源。不得以「本次未進行外部搜尋」之類的說明就結束；要嘛搜尋，要嘛明確說明無法連上網路。",
+  "ui.essential_context_exceeds_budget":
+    "這個議題的根議題與路徑太長，無法放進同一次請求。請縮小範圍（縮短標題或選較淺的議題）；程式未省略任何內容，也未送出請求。",
   "ui.source_context_exceeds_budget": "來源脈絡超過本次任務預算。請減少來源內容；程式未省略任何內容。",
   "error.file_not_found": "找不到檔案",
   "error.map_already_exists": "這個主題已有 Map.md。",

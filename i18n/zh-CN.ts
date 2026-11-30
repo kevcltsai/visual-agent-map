@@ -2187,6 +2187,8 @@ export const zhCN: Record<TranslationKey, string> = {
     "需要外部事实时即可搜索，搜索次数与来源数没有固定上限。只要合理的新搜索仍可能解决会影响判断的不确定性，就继续查证；答案已有足够支撑或后续搜索的预期价值偏低时停止。明确列出仍未解的缺口。",
   "research.web_required":
     "这次研究必须联网。议题目前的 Detail 没有来源，或写着“尚未查证”时，要先搜索才能停止，并引用查到的来源。不得以“本次未进行外部搜索”之类的说明就结束；要么搜索，要么明确说明无法连上网络。",
+  "ui.essential_context_exceeds_budget":
+    "这个议题的根议题与路径太长，无法放进同一次请求。请缩小范围（缩短标题或选较浅的议题）；程序未省略任何内容，也未发出请求。",
   "ui.source_context_exceeds_budget": "来源脉络超过本次任务预算。请减少来源内容；程序未省略任何内容。",
   "error.file_not_found": "找不到文件",
   "error.map_already_exists": "这个主题已有 Map.md。",

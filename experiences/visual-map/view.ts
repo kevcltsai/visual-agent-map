@@ -20497,6 +20497,7 @@ export class VisualAgentMapView extends ItemView {
               detail: note.detail,
               task: [task, options?.requirements].filter(Boolean).join("\n\n"),
               ancestors: await this.ancestorContext(parent, language),
+              ancestorPath: await this.ancestorPathContext(parent),
               ...this.anchorContextField(parent.id, language),
               referenceGroups: options?.referenceGroups,
               outputLanguage: options?.outputLanguage,
@@ -22283,7 +22284,7 @@ export class VisualAgentMapView extends ItemView {
       throw new PartialChildBatchError(`${partial.message} ${detail}`);
     }
   }
-  private async ancestorContext(node: MapNode, language: ContentLanguage): Promise<string> {
+  private ancestorChain(node: MapNode): MapNode[] {
     const chain: MapNode[] = [],
       seen = new Set([node.id]);
     let parent = node.parentId;
@@ -22294,6 +22295,17 @@ export class VisualAgentMapView extends ItemView {
       chain.unshift(n);
       parent = n.parentId;
     }
+    return chain;
+  }
+  /** The root and path titles (no summaries): the part of the ancestors the context builder never cuts. */
+  private async ancestorPathContext(node: MapNode): Promise<string> {
+    const lines: string[] = [];
+    for (const n of this.ancestorChain(node))
+      lines.push(`- ${(await this.plugin.repo.readNote(n.path, this.map ?? undefined)).title}`);
+    return lines.join("\n");
+  }
+  private async ancestorContext(node: MapNode, language: ContentLanguage): Promise<string> {
+    const chain = this.ancestorChain(node);
     const ancestors: string[] = [];
     for (const n of chain) {
       const info = await this.plugin.repo.readNote(n.path, this.map ?? undefined);
@@ -22362,6 +22374,7 @@ export class VisualAgentMapView extends ItemView {
             detail: note.detail,
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),
             ancestors: await this.ancestorContext(node, promptLanguage),
+            ancestorPath: await this.ancestorPathContext(node),
             userTexts: this.userTextContext(node.id),
             ...this.summaryDirections(node.id),
             workingFindings: note.newFindings,
@@ -22502,6 +22515,7 @@ export class VisualAgentMapView extends ItemView {
             detail: note.detail,
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),
             ancestors: await this.ancestorContext(node, options?.outputLanguage ?? language),
+            ancestorPath: await this.ancestorPathContext(node),
             userTexts: this.userTextContext(node.id),
             ...this.summaryDirections(node.id),
             workingFindings: note.newFindings,
@@ -30199,6 +30213,7 @@ export class VisualAgentMapView extends ItemView {
       accepted: onLaunchAccepted,
       resolveStyle: language => this.detailTemplateFor(node, undefined, undefined, language),
       ancestors: language => this.ancestorContext(node, language),
+      ancestorPath: () => this.ancestorPathContext(node),
       userTexts: () => this.userTextContext(node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {

@@ -246,6 +246,8 @@ export interface ResearchStart extends WritebackHooks {
   /** Resolves the note style when `request.runStyle` is not given (the view's version also writes choices and shows notices). */
   resolveStyle?: (language: ContentLanguage) => Promise<RunStyle>;
   ancestors?: (language: ContentLanguage) => Promise<string>;
+  /** The root and path titles of `ancestors` (the part the context builder never cuts). */
+  ancestorPath?: () => Promise<string>;
   userTexts?: () => string;
   /** The anchors of annotated images that relate to this topic, as a read-only block; "" adds nothing (annotated-image P5b). */
   anchorContext?: (language: ContentLanguage) => string;
@@ -1373,6 +1375,7 @@ export class TopicRuns {
         detail: note.detail,
         task: note.prompt,
         ancestors: (await options.ancestors?.(outputLanguage)) ?? "",
+        ...(options.ancestorPath ? { ancestorPath: await options.ancestorPath() } : {}),
         userTexts: options.userTexts?.() ?? "",
         // Only when there is text: a topic without anchors keeps the exact request it had before.
         ...(anchorText ? { anchorContext: anchorText } : {}),

@@ -244,34 +244,150 @@ export function normalizeLivingProposal(
 }
 
 /**
- * A code block opening that a plugin runs as code or a live query (Dataview, JS Engine, Templater, Buttons), also inside a
- * blockquote, callout or list item and at any indent: the container prefix and fence are kept, the language becomes `text`.
+ * Code block languages that only display: highlighted code, plain text, or a mermaid chart (checked by the intake). Any other
+ * language may be one a plugin runs or queries (Dataview, JS Engine, Templater, Buttons, Meta Bind, …), so it becomes `text`.
  */
-const EXECUTABLE_FENCE =
-  /^((?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*)(`{3,}|~{3,})[ \t]*\{?[ \t]*(?:dataviewjs|dataview|js-engine-debug|js-engine|templater|tpl|button|run-js)(?![\w-]).*$/gim;
+const DISPLAY_FENCE_LANGUAGES = new Set([
+  "text",
+  "txt",
+  "plain",
+  "plaintext",
+  "md",
+  "markdown",
+  "mermaid",
+  "json",
+  "yaml",
+  "yml",
+  "toml",
+  "ini",
+  "xml",
+  "html",
+  "css",
+  "scss",
+  "js",
+  "javascript",
+  "jsx",
+  "ts",
+  "typescript",
+  "tsx",
+  "python",
+  "py",
+  "bash",
+  "sh",
+  "shell",
+  "zsh",
+  "console",
+  "powershell",
+  "sql",
+  "csv",
+  "diff",
+  "c",
+  "cpp",
+  "csharp",
+  "cs",
+  "java",
+  "kotlin",
+  "go",
+  "rust",
+  "ruby",
+  "php",
+  "swift",
+  "r"
+]);
+/**
+ * A code block opening with an info string, also inside a blockquote, callout or list item and at any indent: the container
+ * prefix and fence are kept; a language not in DISPLAY_FENCE_LANGUAGES becomes `text`.
+ */
+const FENCE_OPEN = /^((?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*)(`{3,}|~{3,})[ \t]*(\S.*)$/gm;
 /**
  * A backtick run followed (after any spaces, line breaks or `>` container marks) by `=` or `$=`: it may open an inline
  * Dataview query or script, so it always gets a zero-width space before the `=`. No exception, not even a setext `===`
  * line under a line ending in a backtick (that one then reads as text, not a heading).
  */
 const INLINE_QUERY = /(`+)([\s>]*)(?=\$?=)/g;
-/** Raw HTML that loads or embeds something, or styles the page. */
-const ACTIVE_HTML =
-  /<(\/?)(script|iframe|frame|frameset|object|embed|img|picture|source|video|audio|svg|math|style|link|meta|base|form|input|button|textarea|select|portal)\b/gi;
+/** Inline HTML tags that only format text. Only bare ones stay HTML: with any attribute (style, background, …) they are text. */
+const PLAIN_HTML_TAGS = new Set([
+  "b",
+  "br",
+  "code",
+  "del",
+  "details",
+  "em",
+  "i",
+  "kbd",
+  "mark",
+  "s",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "summary",
+  "sup",
+  "u"
+]);
+/** A raw HTML tag start, open or close, and its end when the tag is bare (`<sup>`, `</sup>`, `<br />`). */
+const HTML_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>]|$)(\s*\/?>)?/g;
+/**
+ * True when the `<` at `at` opens a link destination in angle brackets (`[x](<my file.png>)`, the form for a path with
+ * spaces): Markdown reads it as the link's target, not HTML. Without quotes or `=` it could not carry a style or URL anyway.
+ */
+function angleDestination(text: string, at: number): boolean {
+  return /\]\([ \t]*$/.test(text.slice(Math.max(0, at - 8), at)) && /^<[^<>"'=\n\\]*>[ \t]*\)/.test(text.slice(at));
+}
+/** A link destination that is not a vault path: a scheme (`https:`, `data:`, …) or a host (`//host`). */
+const REMOTE_TARGET = /^\s*(?:[A-Za-z][A-Za-z0-9+.-]*:|\/\/)/;
+/** A `![[…]]` embed. */
+const WIKI_EMBED = /!\[\[([^\]\n]*)\]\]/g;
+/** Any other image start `![`, with the backslashes before it. */
+const IMAGE_START = /(\\*)!\[(?!\[)/g;
+/**
+ * The rest of an inline image whose destination is a plain vault path: no scheme, host, entity or backslash escape that
+ * could turn into a web address when Markdown reads it.
+ */
+const LOCAL_IMAGE_REST = /^[^[\]\n]*\]\(\s*<?(?!\/\/)[^\s()<>&\\:]+(?=[\s)>])/;
+const INLINE_IMAGE_REST = /^[^[\]\n]*\]\(/;
+
+/** Images that would load from the web become plain links; local vault images and embeds stay. */
+function neutralizeRemoteImages(text: string): string {
+  return text
+    .replace(WIKI_EMBED, (match, inner: string) => {
+      const [target, ...alias] = inner.split("|");
+      return REMOTE_TARGET.test(target) ? `[${alias.join("|") || target.trim()}](${target.trim()})` : match;
+    })
+    .replace(IMAGE_START, (match, slashes: string, offset: number, all: string) => {
+      if (slashes.length % 2) return match;
+      const rest = all.slice(offset + match.length);
+      if (LOCAL_IMAGE_REST.test(rest)) return match;
+      // An inline image to the web becomes its link; any other image form (reference, shortcut) is written as text.
+      return INLINE_IMAGE_REST.test(rest) ? `${slashes}[` : `${slashes}\\![`;
+    });
+}
 
 /**
  * Web pages can steer what the model writes, and an AI card's output is plain Markdown in the note, so nothing in it may
- * run or load when Obsidian shows it: a Dataview/JS Engine/Templater/Buttons block becomes a plain text block, an inline
- * Dataview query or script (`= …`, `$= …`) gets a zero-width space after its backtick, and raw HTML that embeds or loads
- * something (iframe, img, script, …) and Templater tags are written as text. Every rule applies to every line, inside code
- * too: no fence or code span state is tracked, so none can be confused. Idempotent.
+ * run or load when Obsidian shows it: a code block in a language that is not display-only becomes a plain text block, an
+ * inline Dataview query or script (`= …`, `$= …`) gets a zero-width space after its backtick, raw HTML other than a bare
+ * formatting tag (so any tag with a style or other attribute) and Templater tags are written as text, and an image from the
+ * web becomes a link. Every rule applies to every line, inside code too: no fence or code span state is tracked, so none
+ * can be confused. Idempotent.
  */
 export function neutralizeLivingText(text: string): string {
-  return text
-    .replace(EXECUTABLE_FENCE, "$1$2text")
-    .replace(INLINE_QUERY, "$1$2\u200b")
-    .replace(ACTIVE_HTML, "&lt;$1$2")
-    .replace(/<%/g, "&lt;%");
+  return neutralizeRemoteImages(
+    text
+      .replace(FENCE_OPEN, (line, prefix: string, fence: string, info: string) => {
+        // A backtick line whose info string holds a backtick is inline code, not a code block.
+        if (fence.startsWith("`") && info.includes("`")) return line;
+        const language = /^\{?[ \t]*([^\s{}`]+)/.exec(info)?.[1]?.toLowerCase();
+        return language && DISPLAY_FENCE_LANGUAGES.has(language) ? line : `${prefix}${fence}text`;
+      })
+      .replace(INLINE_QUERY, "$1$2\u200b")
+      .replace(HTML_TAG, (tag, _close: string, name: string, end: string | undefined, offset: number, all: string) =>
+        (end !== undefined && PLAIN_HTML_TAGS.has(name.toLowerCase())) || angleDestination(all, offset)
+          ? tag
+          : `&lt;${tag.slice(1)}`
+      )
+      .replace(/<%/g, "&lt;%")
+  );
 }
 
 /**
@@ -289,7 +405,11 @@ async function withSafeText(parsed: unknown, check: MermaidSyntaxCheck): Promise
           return operation?.kind === "output" && typeof operation.text === "string"
             ? {
                 ...operation,
-                text: await intakeAiMarkdownChecked(neutralizeLivingText(operation.text), { kind: "chat-topic-detail" }, check)
+                text: await intakeAiMarkdownChecked(
+                  neutralizeLivingText(operation.text),
+                  { kind: "chat-topic-detail" },
+                  check
+                )
               }
             : value;
         })

@@ -151,15 +151,15 @@ test('KF21: a required child failing blocks its parent and root, keeps their old
   assert.equal(outcome.blocked >= 2, true);
 });
 
-test('KF11: running again with nothing changed ends as no-change for every card and rewrites no output', async () => {
+test('KF11: running again with nothing changed skips every card (reused, no provider call) and rewrites no output', async () => {
   const h = await harness();
   await h.runAll();
   const before = NODES.map(n => outputOf(h.raw(n.title)));
   h.calls.length = 0;
   const outcome = await h.runAll();
   assert.deepEqual(NODES.map(n => outputOf(h.raw(n.title))), before);
-  eq(outcome, { done: 5, failed: 0, blocked: 0, stopped: false, noChange: 5, cancelled: 0, skipped: 0, reused: 0 });
-  assertNoWeb(h.calls.filter(c => c.key === 'Parent' || c.key === 'Root question').map(c => c.options.task));
+  eq(outcome, { done: 0, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 5 });
+  assert.equal(h.calls.length, 0, 'an unchanged card is skipped, not asked again');
 });
 
 test('KF11: a re-run card whose answer did not change reports no-change and does not rewrite its output', async () => {
@@ -280,5 +280,67 @@ test('spec 6 one-node analysis map: the only card is a valid leaf, Run All runs 
   assert.match(h.raw('Single evidence'), /Result: Single evidence/);
   h.calls.length = 0;
   const again = await h.runAll();
-  assert.equal(again.noChange, 1);
+  assert.equal(again.reused, 1);
+  assert.equal(h.calls.length, 0);
+});
+
+const wordedAnew = (h, counter = { n: 0 }) => { for (const node of NODES) h.plan.reply.set(node.title, input => JSON.stringify({ baseRevision: input.base.revision, requiresWeb: false, operations: [{ kind: 'output', text: 'Result ' + node.title + ' #' + (++counter.n), evidence: [] }] })); };
+
+test('KF11: a provider that words its answer differently on every call: the second and third Run All skip every card and call no provider', async () => {
+  const h = await harness();
+  wordedAnew(h);
+  const first = await h.runAll();
+  assert.equal(first.done, 5);
+  const before = NODES.map(x => outputOf(h.raw(x.title)));
+  h.calls.length = 0;
+  const second = await h.runAll();
+  assert.deepEqual(h.calls.map(c => c.key), [], 'nothing changed: no card calls the provider');
+  eq(second, { done: 0, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 5 });
+  // A real third click: the finished batch is still on the view.
+  const batch = h.view.promptBatch;
+  h.view.startPromptRun();
+  await until(() => h.view.promptBatch !== batch && h.view.promptBatch?.outcome);
+  assert.deepEqual(h.calls.map(c => c.key), [], 'third click calls no provider');
+  eq(h.view.promptBatch.outcome, { done: 0, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 5 });
+  assert.deepEqual(NODES.map(x => outputOf(h.raw(x.title))), before);
+});
+
+test('KF11 negative: an edited leaf prompt reruns that leaf and the cards above it, not the other branch', async () => {
+  const h = await harness();
+  wordedAnew(h);
+  await h.runAll();
+  await h.repo.updateNote(h.node('Leaf one').path, { prompt: 'Collect new evidence for leaf one.' });
+  await h.view.hydrate();
+  h.calls.length = 0;
+  const outcome = await h.runAll();
+  assert.deepEqual(h.calls.map(c => c.key).sort(), ['Leaf one', 'Parent', 'Root question']);
+  assert.equal(outcome.done, 3);
+  assert.equal(outcome.reused, 2);
+});
+
+test('KF11 negative: a leaf whose last attempt failed (with an earlier success and unchanged input) is retried by Run All', async () => {
+  const h = await harness();
+  wordedAnew(h);
+  await h.runAll();
+  h.plan.fail.add('Side leaf');
+  await h.view.startPromptRun([h.node('Side leaf').id]);
+  await until(() => h.view.promptBatch?.outcome?.failed === 1);
+  assert.equal(h.stamp('Side leaf').result, 'failed');
+  h.plan.fail.clear();
+  h.calls.length = 0;
+  const outcome = await h.runAll();
+  assert.equal(h.calls.some(c => c.key === 'Side leaf'), true, 'the failed leaf runs again');
+  assert.equal(outcome.failed, 0);
+  assert.equal(h.stamp('Side leaf').result, 'ok');
+});
+
+test('KF11 negative: an explicit Run Card still reruns an unchanged card', async () => {
+  const h = await harness();
+  wordedAnew(h);
+  await h.runAll();
+  h.calls.length = 0;
+  h.view.promptBatch = undefined;
+  h.view.startPromptRun([h.node('Side leaf').id]);
+  await until(() => h.view.promptBatch?.outcome);
+  assert.deepEqual(h.calls.map(c => c.key), ['Side leaf']);
 });

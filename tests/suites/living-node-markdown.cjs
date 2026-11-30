@@ -1568,7 +1568,9 @@ S.integrationTest('Living Node A33: a round gives each card one provider call an
     assert.ok(context.warnings.some(item => item.startsWith('map-source-budget-omitted')));
   }
   const before = f.contents.get('child.md');
-  assert.equal((await runLivingRound(f.port)).get('child'), 'no-change');
+  f.calls.length = 0;
+  assert.equal((await runLivingRound(f.port)).get('child'), 'reused');
+  assert.deepEqual(f.calls, [], 'an unchanged card is not asked again');
   const after = f.contents.get('child.md');
   assert.equal(after.slice(after.indexOf('# child')), before.slice(before.indexOf('# child')));
 });
@@ -1729,8 +1731,8 @@ S.integrationTest('Living Node A17: a locked upstream with data is reused untouc
   // Run All: the locked card is skipped, but its unlocked child below it is still an explicit target.
   f.calls.length = 0;
   const all = await runLivingRound(f.port);
-  assert.deepEqual([...f.calls].sort(), ['Research leaf', 'Research root', 'Research side']);
-  assert.equal(all.get('leaf'), 'no-change');
+  assert.deepEqual([...f.calls].sort(), []);
+  assert.equal(all.get('leaf'), 'reused');
   assert.equal(f.contents.get('mid.md'), lockedBytes);
 });
 
@@ -1740,12 +1742,14 @@ S.integrationTest('Living Node A18: a failed upstream blocks its consumer, an in
   const before = await f.repo.readNote('child.md');
   const oldText = readLivingMarkdown(f.contents.get('child.md')).output.text;
   const parentBefore = readLivingMarkdown(f.contents.get('parent.md')).output.text;
-  f.beforeReply(async prompt => { if (prompt === 'Research child') throw new Error('provider down'); });
+  // Run All skips an unchanged card, so the child needs an edited Prompt to be dispatched (and fail).
+  await f.repo.updateNote('child.md', { prompt: 'Research child again' });
+  f.beforeReply(async prompt => { if (prompt === 'Research child again') throw new Error('provider down'); });
   f.calls.length = 0;
   const results = await runLivingRound(f.port);
   assert.equal(results.get('child'), 'failed');
   assert.equal(results.get('parent'), 'blocked');
-  assert.equal(results.get('other'), 'no-change');
+  assert.equal(results.get('other'), 'reused');
   assert.ok(!f.calls.includes('Research parent'));
   const after = await f.repo.readNote('child.md');
   assert.equal(readLivingMarkdown(f.contents.get('child.md')).output.text, oldText);

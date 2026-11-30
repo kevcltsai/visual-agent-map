@@ -380,6 +380,9 @@ test('failed upstream blocks dependent branches without altering their last succ
   await h.runAll(); await h.done();
   const previous = stamp(h, 'mid').input;
   const oldContent = h.raw('mid').slice(h.raw('mid').indexOf('<!-- vam-living-node:begin'));
+  // Run All skips an unchanged card, so the leaf needs a new Prompt to be dispatched (and fail).
+  await h.repo.updateNote(h.node('leaf1').path, { prompt: 'Prompt leaf1 edited' });
+  await h.hydrate();
   h.plan.fail.add('leaf1');
   h.calls.length = 0;
   await h.runAll(); await h.done();
@@ -540,9 +543,9 @@ test('D2-2 last count: the end notice lists each class that happened; "done" is 
   h.plan.fail.delete('leaf1');
   h.view.promptBatch = undefined;
   await h.runAll(); await h.done();
-  // Run All forces every card: the two that were already done run again and write nothing new.
-  eq(h.view.promptBatch.outcome, { done: 5, failed: 0, blocked: 1, stopped: false, noChange: 2, cancelled: 0, skipped: 0, reused: 0 });
-  assert.equal(h.notices.at(-1), 'Run finished: 5 done (2 with no change), 1 blocked');
+  // Run All skips the two cards that were already done and unchanged; only the failed leaf and its dependents run.
+  eq(h.view.promptBatch.outcome, { done: 3, failed: 0, blocked: 1, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 2 });
+  assert.equal(h.notices.at(-1), 'Run finished: 3 done, 1 blocked, 2 already up to date');
   // Run Card on root: its valid dependencies are reused, and reused is not done.
   h.view.promptBatch = undefined;
   h.view.startPromptRun([h.node('root').id]); await h.done();
@@ -916,6 +919,7 @@ test('two batches: a card not yet reached by batch 2 is not shown done from batc
   await h.runAll(); await h.done();
   assert.equal(h.status('X'), 'done');
   await h.repo.updateNote(h.node('X').path, { prompt: 'Prompt X edited' });
+  await h.repo.updateNote(h.node('Y').path, { prompt: 'Prompt Y edited' });
   await h.hydrate();
   h.view.aiStatusMemo.clear();
   h.view.promptBatch = null;

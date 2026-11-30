@@ -582,6 +582,8 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
     boundary.has(card.id) ? { ...card, aiLocked: true, hasKnowledge: boundary.get(card.id)! } : card
   );
   const { plan, sources } = planLivingMap(planCards, [], resolver, requested);
+  // Run All is not an explicit rerun: a card whose inputs are unchanged since its last success is skipped (reused), whatever the model would say.
+  if (!requested) for (const item of plan.order) item.forced = false;
   if (!port.current() || port.signal.aborted) return undefined;
   let upstreamBlocked: string[] = [];
   if (trialIds.length) {
@@ -758,7 +760,8 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
             : value.input.base.revision === "empty"
               ? "stale"
               : fm["living-node-input-revision"] === value.input.inputRevision &&
-                  fm["living-node-success-knowledge"] === value.input.base.revision
+                  fm["living-node-success-knowledge"] === value.input.base.revision &&
+                  (fm["living-node-outcome"] === undefined || fm["living-node-outcome"] === "ok")
                 ? "valid"
                 : "stale";
           return { current: true, locked: false, validity };

@@ -751,6 +751,16 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private plusOpen = false;
   private plusButtons: HTMLElement[] = [];
   private stopPlusOutside: (() => void) | null = null;
+  /** The ⚙ key after the model, the popover of execution settings above the box, and the compact "Auto" word beside the key. */
+  private settingsEl!: HTMLButtonElement;
+  private settingsMenuEl!: HTMLElement;
+  private settingsOpen = false;
+  private stopSettingsOutside: (() => void) | null = null;
+  private autoLabelEl!: HTMLElement;
+  private settingsHeadEl!: HTMLElement;
+  private scopeLabelEl!: HTMLElement;
+  private scopeTextEl!: HTMLElement;
+  private flowHeadEl: HTMLButtonElement | null = null;
   private guideIconEl!: HTMLElement;
   private guideTextEl!: HTMLElement;
   private stopEl!: HTMLButtonElement;
@@ -997,6 +1007,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   dispose(): void {
     this.stopPlusOutside?.();
     this.stopPlusOutside = null;
+    this.stopSettingsOutside?.();
+    this.stopSettingsOutside = null;
     this.stopWatching?.();
     this.stopWatching = null;
     this.stopWatchingImage?.();
@@ -2411,15 +2423,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       attr: { role: "group", "aria-label": t("ui.argument_suggestions_label") }
     });
     this.usageEl = this.researchPanelEl.createEl("p", { cls: "vam-map-chat-argument-usage" });
-    this.imageModeEl = this.bodyEl.createDiv({ cls: "vam-map-chat-image-mode" });
-    this.imageModeEl.hidden = true;
-    this.flowEl = this.bodyEl.createDiv({
-      cls: "vam-map-chat-flow",
-      attr: { role: "group", "aria-label": t("ui.map_chat_flow_aria") }
-    });
-    this.flowEl.hidden = true;
-    this.autoApplyEl = this.bodyEl.createDiv({ cls: "vam-map-chat-auto-apply" });
-    this.autoApplyEl.hidden = true;
+    // The switch, picture mode and flow live in the ⚙ popover of the composer; the warning stays here, in view, while it is open.
     this.autoWarnEl = this.bodyEl.createDiv({ cls: "vam-map-chat-auto-apply-warning" });
     this.autoWarnEl.hidden = true;
     this.hintEl = this.bodyEl.createDiv({ cls: "vam-map-chat-plan-hint" });
@@ -2450,8 +2454,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     });
     // First control after the field, bottom left: one menu of references and ways to explore. Nothing in it sends or runs.
     this.buildPlusMenu(box);
-    // Then the model, then Send. Plain text at the bottom left, beside the keys on the right.
-    this.modelEl = box.createEl("select", {
+    // Then the foot: the model, the ⚙ key and "Auto" while it is on, beside the keys on the right.
+    const foot = box.createDiv({ cls: "vam-map-chat-foot" });
+    this.modelEl = foot.createEl("select", {
       cls: "vam-map-chat-model dropdown",
       attr: { "aria-label": t("ui.map_chat_model_label") }
     });
@@ -2459,6 +2464,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.host.setModel(this.modelEl.value);
       this.refreshControls();
     });
+    this.buildSettings(box, foot);
     this.steerHintEl = box.createSpan({ cls: "vam-map-chat-steer-hint", attr: { id: "vam-map-chat-steer-hint" } });
     this.steerHintEl.hidden = true;
     this.sendEl = box.createEl("button", {
@@ -2582,6 +2588,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (!this.built) return;
     this.bodyEl.setAttr("aria-label", t("ui.map_chat_title"));
     this.modelEl.setAttr("aria-label", t("ui.map_chat_model_label"));
+    this.relabelSettings();
     this.closeEl.setAttr("aria-label", t("ui.map_chat_close"));
     this.heroTitleEl.setText(t("ui.map_chat_hero_title"));
     this.guideTextEl.setText(t("ui.map_chat_empty_log"));
@@ -3101,6 +3108,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (!this.built) return;
     const shown = !!this.host.autoApply && !!this.host.setAutoApply;
     this.autoApplyEl.hidden = !shown;
+    this.autoLabelEl.hidden = !shown || !this.host.autoApply?.();
     if (!shown) {
       this.autoWarnEl.hidden = true;
       this.renderFlow();
@@ -3167,6 +3175,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const shown = !!flow && flow.steps.length >= 2 && !!this.host.autoApply?.();
     this.flowEl.hidden = !shown;
     this.flowEl.empty();
+    this.flowHeadEl = null;
     if (!flow || !shown) return;
     const total = flow.steps.length;
     const done = flow.steps.filter(step => step.status === "done").length;
@@ -3179,6 +3188,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       cls: "vam-map-chat-flow-head",
       attr: { type: "button", "aria-expanded": String(this.flowOpen), "aria-controls": `${this.id}-flow-steps` }
     });
+    this.flowHeadEl = head;
     head.addEventListener("click", () => {
       this.flowOpen = !this.flowOpen;
       this.renderFlow();
@@ -4480,6 +4490,127 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
   }
 
+  // ---- ⚙ execution settings ------------------------------------------------------------------------------------------
+
+  private buildSettings(box: HTMLElement, foot: HTMLElement): void {
+    const id = `${this.id}-settings`;
+    this.settingsEl = foot.createEl("button", {
+      cls: "vam-map-chat-settings",
+      attr: {
+        type: "button",
+        "aria-label": t("ui.map_chat_settings_label"),
+        title: t("ui.map_chat_settings_label"),
+        "aria-haspopup": "dialog",
+        "aria-expanded": "false",
+        "aria-controls": id
+      }
+    });
+    setIcon(this.settingsEl, "settings");
+    this.autoLabelEl = foot.createSpan({ cls: "vam-map-chat-auto-label", text: t("ui.map_chat_auto_short") });
+    this.autoLabelEl.hidden = true;
+    this.settingsMenuEl = box.createDiv({
+      cls: "vam-map-chat-settings-menu",
+      attr: { id, role: "dialog", "aria-label": t("ui.map_chat_settings_label"), tabindex: "-1" }
+    });
+    this.settingsMenuEl.hidden = true;
+    const menu = this.settingsMenuEl;
+    this.settingsHeadEl = menu.createDiv({ cls: "vam-map-chat-plus-label", text: t("ui.map_chat_settings_label") });
+    this.autoApplyEl = menu.createDiv({ cls: "vam-map-chat-auto-apply" });
+    this.autoApplyEl.hidden = true;
+    this.imageModeEl = menu.createDiv({ cls: "vam-map-chat-image-mode" });
+    this.imageModeEl.hidden = true;
+    this.flowEl = menu.createDiv({
+      cls: "vam-map-chat-flow",
+      attr: { role: "group", "aria-label": t("ui.map_chat_flow_aria") }
+    });
+    this.flowEl.hidden = true;
+    menu.createEl("hr", { attr: { role: "separator" } });
+    this.scopeLabelEl = menu.createDiv({ cls: "vam-map-chat-plus-label", text: t("ui.map_chat_scope_label") });
+    this.scopeTextEl = menu.createDiv({ cls: "vam-map-chat-scope-text", text: t("ui.map_chat_scope_text") });
+    this.settingsEl.addEventListener("click", () =>
+      this.settingsOpen ? this.closeSettings(true) : this.openSettings()
+    );
+    this.settingsEl.addEventListener("keydown", event => {
+      if (event.isComposing || !this.settingsOpen || event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeSettings(true);
+    });
+    menu.addEventListener("keydown", event => this.onSettingsKey(event));
+  }
+
+  private relabelSettings(): void {
+    this.settingsEl.setAttr("aria-label", t("ui.map_chat_settings_label"));
+    this.settingsEl.setAttr("title", t("ui.map_chat_settings_label"));
+    this.settingsMenuEl.setAttr("aria-label", t("ui.map_chat_settings_label"));
+    this.autoLabelEl.setText(t("ui.map_chat_auto_short"));
+    this.settingsHeadEl.setText(t("ui.map_chat_settings_label"));
+    this.scopeLabelEl.setText(t("ui.map_chat_scope_label"));
+    this.scopeTextEl.setText(t("ui.map_chat_scope_text"));
+  }
+
+  /** The keys of the popover that can be reached now, in reading order. */
+  private settingsKeys(): HTMLElement[] {
+    const keys: HTMLElement[] = [];
+    if (!this.autoApplyEl.hidden && this.autoApplyButtons) {
+      keys.push(this.autoApplyButtons.off, this.autoApplyButtons.on);
+      if (this.autoMoreEl && !this.autoMoreEl.hidden) keys.push(this.autoMoreEl);
+    }
+    if (!this.imageModeEl.hidden && this.imageModeButtons)
+      keys.push(this.imageModeButtons.preview, this.imageModeButtons.direct);
+    if (!this.flowEl.hidden && this.flowHeadEl) keys.push(this.flowHeadEl);
+    return keys;
+  }
+
+  private openSettings(): void {
+    if (!this.built || this.settingsOpen) return;
+    this.closePlus(false);
+    this.settingsOpen = true;
+    this.settingsMenuEl.hidden = false;
+    this.settingsEl.setAttr("aria-expanded", "true");
+    const doc = this.el.ownerDocument;
+    const outside = (event: Event): void => {
+      const target = event.target as Node | null;
+      if (target && (this.settingsMenuEl.contains(target) || this.settingsEl.contains(target))) return;
+      this.closeSettings(false);
+    };
+    doc.addEventListener("pointerdown", outside, true);
+    this.stopSettingsOutside = () => doc.removeEventListener("pointerdown", outside, true);
+    (this.settingsKeys()[0] ?? this.settingsMenuEl).focus();
+  }
+
+  /** `refocus`: the focus goes back to the ⚙ key (Escape, or a second press of it). */
+  private closeSettings(refocus: boolean): void {
+    if (!this.settingsOpen) return;
+    this.settingsOpen = false;
+    this.stopSettingsOutside?.();
+    this.stopSettingsOutside = null;
+    this.settingsMenuEl.hidden = true;
+    this.settingsEl.setAttr("aria-expanded", "false");
+    if (refocus) this.settingsEl.focus();
+  }
+
+  private onSettingsKey(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    const keys = this.settingsKeys();
+    const at = keys.indexOf(this.host.activeElement() as HTMLElement);
+    const move = (to: number): void => {
+      event.preventDefault();
+      keys[(to + keys.length) % keys.length]?.focus();
+    };
+    if (event.key === "Escape") {
+      // Closes the popover only; the window keeps its place.
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeSettings(true);
+    } else if (!keys.length) return;
+    else if (event.key === "ArrowDown" || event.key === "ArrowRight") move(at + 1);
+    else if (event.key === "ArrowUp" || event.key === "ArrowLeft") move(at < 0 ? keys.length - 1 : at - 1);
+    else if (event.key === "Home") move(0);
+    else if (event.key === "End") move(keys.length - 1);
+    else if (event.key === "Tab" && (event.shiftKey ? at <= 0 : at === keys.length - 1)) this.closeSettings(false);
+  }
+
   // ---- ＋ menu -----------------------------------------------------------------------------------------------------
 
   private buildPlusMenu(box: HTMLElement): void {
@@ -4592,6 +4723,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
 
   private openPlus(last = false): void {
     if (!this.built || this.plusOpen) return;
+    this.closeSettings(false);
     this.renderPlusMenu();
     this.plusOpen = true;
     this.plusMenuEl.hidden = false;

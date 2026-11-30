@@ -275,7 +275,7 @@ const plusKey = (f, k) => { let prevented = false, stopped = false; plusMenu(f).
 test('AI-02 plus: the key is in the composer, labelled, collapsed; a press opens one menu with the references and the five ways to explore, nothing is sent', () => {
   const f = panelFixture(); f.panel.setOpen(true);
   const box = find(f.panel.el, i => hasClass(i, 'vam-map-chat-composer'));
-  assert.equal(plusBtn(f).parent, box); assert.ok(box.children.indexOf(f.parts.input()) < box.children.indexOf(plusBtn(f)) && box.children.indexOf(plusBtn(f)) < box.children.indexOf(f.panel.modelEl), 'Tab: field, plus, model');
+  assert.equal(plusBtn(f).parent, box); assert.ok(box.children.indexOf(f.parts.input()) < box.children.indexOf(plusBtn(f)) && box.children.indexOf(plusBtn(f)) < box.children.indexOf(f.panel.modelEl.parent), 'Tab: field, plus, the foot with the model');
   assert.equal(plusBtn(f).attrs['aria-label'], 'Add references or ways to explore'); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(plusMenu(f).hidden, true);
   plusBtn(f).click();
   assert.equal(plusBtn(f).attrs['aria-expanded'], 'true'); assert.equal(plusMenu(f).hidden, false);
@@ -338,6 +338,58 @@ test('AI-02 plus: keyboard pattern: arrows move and wrap, Home/End, Escape close
   plusBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: f.parts.input() })); assert.equal(plusMenu(f).hidden, true, 'a press outside closes'); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0, 'the listener is gone');
   plusBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: plusItems(f)[0] })); assert.equal(plusMenu(f).hidden, false, 'a press inside does not');
   f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
+});
+
+// AI-03 (Map side): the foot is ＋ · model · ⚙ · Auto; ⚙ opens the execution settings (switch, picture mode, flow, real write scope).
+const setBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.settingsEl; };
+const setMenu = f => f.panel.settingsMenuEl;
+const setKey = (f, k, extra = {}) => { let prevented = false, stopped = false; setMenu(f).fire('keydown', { key: k, isComposing: false, shiftKey: false, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; }, ...extra }); return { prevented, stopped }; };
+const autoHost = (extra = {}) => { const s = { on: false, sets: [] }; const f = panelFixture({ autoApply: () => s.on, setAutoApply: v => { s.sets.push(v); s.on = v; }, ...extra }); f.panel.setOpen(true); return { ...f, s }; };
+
+test('AI-03 foot: the model, ⚙ and "Auto" share the foot beside the plus key; ⚙ is labelled, collapsed, and the popover holds the real write scope (not "selected only")', () => {
+  const f = autoHost(); const foot = f.panel.modelEl.parent;
+  assert.ok(hasClass(foot, 'vam-map-chat-foot')); assert.deepEqual(foot.children.map(c => c === f.panel.modelEl ? 'model' : c === setBtn(f) ? 'settings' : c === f.panel.autoLabelEl ? 'auto' : '?'), ['model', 'settings', 'auto']);
+  assert.equal(setBtn(f).attrs['aria-label'], 'Execution settings'); assert.equal(setBtn(f).attrs['aria-expanded'], 'false'); assert.equal(setMenu(f).hidden, true);
+  setBtn(f).click(); assert.equal(setMenu(f).hidden, false); assert.equal(setBtn(f).attrs['aria-expanded'], 'true');
+  const text = visibleText(setMenu(f)); assert.match(text, /Write scope/); assert.match(text, /Per your instruction and current permissions \(not only the selected cards\)/);
+  assert.doesNotMatch(text, /selected only/i);
+});
+test('AI-03 auto: the switch lives in the popover; "Auto" shows beside ⚙ only while it is on, follows the host value, and the warning stays outside the popover', () => {
+  const f = autoHost(); const label = f.panel.autoLabelEl; assert.equal(label.hidden, true); assert.equal(label.text, 'Auto');
+  setBtn(f).click(); const on = findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0]; on.click(); eq(f.s.sets, [true]); assert.equal(label.hidden, false);
+  const warn = find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-auto-apply-warning')); assert.equal(find(setMenu(f), i => i === warn), undefined, 'the full warning is outside the popover'); assert.equal(f.panel.bodyEl.children.includes(warn), true);
+  find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply-more')).click(); assert.equal(warn.hidden, false, 'Details opens it, still outside ⚙'); setBtn(f).click(); assert.equal(setMenu(f).hidden, true); assert.equal(warn.hidden, false, 'closing ⚙ keeps the warning in view');
+  f.s.on = false; f.panel.refreshAutoApply(); assert.equal(label.hidden, true); assert.equal(warn.hidden, true);
+  f.s.on = true; f.panel.refreshAutoApply(); assert.equal(label.hidden, false, 'a repainted panel follows the host');
+  assert.equal(find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-auto-apply') && i.parent === f.panel.bodyEl), undefined, 'no switch row in the page any more');
+});
+test('AI-03 unsupported: a host without the auto-apply hooks has no switch and no "Auto"; picture mode appears only with a picture; state survives close and reopen of ⚙', () => {
+  const plain = panelFixture(); plain.panel.setOpen(true); assert.equal(find(plain.panel.settingsMenuEl, i => hasClass(i, 'vam-map-chat-auto-apply')).hidden, true); assert.equal(plain.panel.autoLabelEl.hidden, true);
+  const f = autoHost(); setBtn(f).click(); findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0].click(); setBtn(f).click(); setBtn(f).click();
+  assert.deepEqual(findAll(setMenu(f), i => i.tag === 'button' && (i.text === 'Off' || i.text === 'On')).map(b => b.attrs['aria-pressed']), ['false', 'true'], 'the choice is still on after close and reopen'); eq(f.s.sets, [true]);
+  const img = imageHostFixture(); const mode = () => find(img.panel.settingsMenuEl, i => hasClass(i, 'vam-map-chat-image-mode')); assert.equal(mode().hidden, false); assert.ok(find(img.panel.settingsMenuEl, i => i === mode()), 'picture mode is in the popover');
+  img.set(null); assert.equal(mode().hidden, true, 'no picture, no picture mode');
+});
+test('AI-03 keyboard: arrows/Home/End move over the reachable controls and wrap, Escape closes only the popover and returns focus to ⚙ (also from ⚙), Tab past the last control closes, outside press closes, opening ＋ closes it', () => {
+  const f = autoHost(); setBtn(f).click(); const keys = () => f.panel.settingsKeys();
+  assert.equal(f.page.doc.activeElement, keys()[0], 'the first control takes the focus'); assert.equal(keys().length, 2, 'only Off and On while nothing else applies');
+  setKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, keys()[1]); setKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, keys()[0], 'wraps'); setKey(f, 'End'); assert.equal(f.page.doc.activeElement, keys()[1]); setKey(f, 'Home'); assert.equal(f.page.doc.activeElement, keys()[0]);
+  const tabIn = setKey(f, 'Tab'); assert.equal(tabIn.prevented, false); assert.equal(setMenu(f).hidden, false, 'Tab inside keeps it open'); 
+  const esc = setKey(f, 'Escape'); assert.ok(esc.prevented && esc.stopped, 'the window does not fold'); assert.equal(setMenu(f).hidden, true); assert.equal(f.page.doc.activeElement, setBtn(f)); assert.equal(f.panel.isOpen, true);
+  setBtn(f).click(); setBtn(f).fire('keydown', { key: 'Escape', isComposing: false, preventDefault() {}, stopPropagation() {} }); assert.equal(setMenu(f).hidden, true, 'Escape on the key closes it too'); assert.equal(f.page.doc.activeElement, setBtn(f));
+  setBtn(f).click(); f.page.doc.activeElement = keys().at(-1); setKey(f, 'Tab'); assert.equal(setMenu(f).hidden, true, 'Tab past the last control closes');
+  setBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: f.parts.input() })); assert.equal(setMenu(f).hidden, true, 'a press outside closes'); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
+  setBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: keys()[0] })); assert.equal(setMenu(f).hidden, false, 'a press inside does not');
+  plusBtn(f).click(); assert.equal(setMenu(f).hidden, true, 'one popover at a time'); assert.equal(plusMenu(f).hidden, false);
+  f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
+});
+test('AI-03 flow: the whole-flow block is in the popover, reachable by keyboard while auto-apply is on, and is not shown with the switch off', () => {
+  const f = autoHost(); setBtn(f).click(); findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0].click();
+  f.panel.setFlowProgress({ steps: [{ name: 'A', status: 'current' }, { name: 'B', status: 'todo' }], round: 1, calls: 1, maxCalls: 300 });
+  const flow = find(setMenu(f), i => hasClass(i, 'vam-map-chat-flow')); assert.ok(flow); assert.equal(flow.hidden, false);
+  const head = find(flow, i => hasClass(i, 'vam-map-chat-flow-head')); assert.ok(f.panel.settingsKeys().includes(head), 'the head is a key of the popover'); assert.equal(head.attrs['aria-expanded'], 'false');
+  head.click(); assert.equal(find(setMenu(f), i => hasClass(i, 'vam-map-chat-flow-head')).attrs['aria-expanded'], 'true', 'step selection list opens');
+  findAll(setMenu(f), i => i.tag === 'button' && i.text === 'Off')[0].click(); assert.equal(flow.hidden, true);
 });
 
 test('AI-02 plus: on the opening screen the hero examples are untouched and the plus works; the research tab (a claim, not an instruction) hides it and closes an open menu', () => {
@@ -3488,8 +3540,8 @@ test('P8 research tab: description, usage warning with 122, no start button, mod
   const warn = find(c.researchPanelEl, i => hasClass(i, 'vam-map-chat-argument-usage'));
   assert.match(warn.text, /122 AI calls/, 'usage shows 122'); assert.match(warn.text, /^⚠ /);
   assert.equal(findAll(c.bodyEl, i => i.tag === 'button' && /Start research/.test(i.text ?? '')).length, 0, 'no start-research button');
-  const box = c.inputEl.parent; assert.equal(c.modelEl.parent, box); assert.equal(c.sendEl.parent, box);
-  assert.ok(box.children.indexOf(c.inputEl) < box.children.indexOf(c.modelEl) && box.children.indexOf(c.modelEl) < box.children.indexOf(c.sendEl), 'field, model, send key');
+  const box = c.inputEl.parent; assert.equal(c.modelEl.parent.parent, box); assert.ok(hasClass(c.modelEl.parent, 'vam-map-chat-foot')); assert.equal(c.sendEl.parent, box);
+  assert.ok(box.children.indexOf(c.inputEl) < box.children.indexOf(c.modelEl.parent) && box.children.indexOf(c.modelEl.parent) < box.children.indexOf(c.sendEl), 'field, foot with the model, send key');
   assert.equal(c.sendEl.tag, 'button'); assert.equal(c.sendEl.attrs['aria-label'], 'Start research'); c.mapTabEl.click(); assert.equal(c.sendEl.attrs['aria-label'], 'Send', 'the map tab keeps the ordinary label');
 });
 
@@ -3755,9 +3807,9 @@ integrationTest('B1 ui: Escape on any control of the window folds it; the view\'
 
 integrationTest('B1 ui: Tab order follows the document: the reference chips, then the message field, then Send', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); chat.addTopicReference(h.ids.a);
-  const focusable = findAll(chat.bodyEl, i => (i.tag === 'button' || i.tag === 'textarea' || i.tag === 'select') && !i.hidden && i.attrs.tabindex !== '-1');
-  const names = focusable.map(i => hasClass(i, 'vam-map-chat-chip-remove') ? 'chip' : i === chat.inputEl ? 'input' : hasClass(i, 'vam-map-chat-send') ? 'send' : hasClass(i, 'vam-map-chat-stop') ? 'stop' : hasClass(i, 'vam-map-chat-resume-open') ? 'resume' : hasClass(i, 'vam-map-chat-plus') ? 'plus' : i.tag === 'select' ? 'model' : i.text === 'Off' || i.text === 'On' ? 'switch' : 'other');
-  const tail = names.slice(names.indexOf('switch')).filter(n => n !== 'stop'); eq(tail, ['switch', 'switch', 'resume', 'chip', 'input', 'plus', 'model', 'send'], 'the auto-apply Off/On row and the resume-summary button sit above the box; inside it the reference chips come first, then the field, the plus menu key, the model menu and Send (AI-01, AI-02)');
+  const focusable = findAll(chat.bodyEl, i => (i.tag === 'button' || i.tag === 'textarea' || i.tag === 'select') && !i.hidden && i.attrs.tabindex !== '-1' && !find(chat.settingsMenuEl, x => x === i)); // a closed popover is not in the Tab order
+  const names = focusable.map(i => hasClass(i, 'vam-map-chat-chip-remove') ? 'chip' : i === chat.inputEl ? 'input' : hasClass(i, 'vam-map-chat-send') ? 'send' : hasClass(i, 'vam-map-chat-stop') ? 'stop' : hasClass(i, 'vam-map-chat-resume-open') ? 'resume' : hasClass(i, 'vam-map-chat-plus') ? 'plus' : hasClass(i, 'vam-map-chat-settings') ? 'settings' : i.tag === 'select' ? 'model' : i.text === 'Off' || i.text === 'On' ? 'switch' : 'other');
+  const tail = names.slice(names.indexOf('resume')).filter(n => n !== 'stop'); eq(tail, ['resume', 'chip', 'input', 'plus', 'model', 'settings', 'send'], 'the resume-summary button sits above the box; inside it the reference chips come first, then the field, the plus menu key, the model menu, the settings key and Send (AI-01..03); the Off/On switch lives in the settings popover, not in the page');
   assert.ok(!focusable.some(i => i.attrs.tabindex && Number(i.attrs.tabindex) > 0), 'no positive tabindex');
 });
 
@@ -4263,9 +4315,9 @@ test('B2-0 F1: the deferred scroll is dropped when the window is folded again be
 // ---- B2-0 F3: the model menu keeps its width at 340px --------------------------------------------------------------------
 integrationTest('B2-0 F3: the model select in the composer gives way to the send key (max-width, ellipsis), and every entry shows its full label (MS-02: no follow-default entry, no shortened default label)', async () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  const rule = css.split('\n').find(line => line.startsWith('.vam-map-chat-composer .vam-map-chat-model {')); assert.ok(rule);
+  const rule = css.split('\n').find(line => line.startsWith('.vam-map-chat-foot {')); assert.ok(rule);
   // Chat layout: the menu sits in the composer; it gives way (max-width, ellipsis) to the send key instead of taking the head's width.
-  assert.match(rule, /max-width: calc\(100% - \d+px\);/); assert.match(rule, /text-overflow: ellipsis/);
+  assert.match(rule, /max-width: calc\(100% - \d+px\);/); assert.match(css.split('\n').find(line => line.startsWith('.vam-map-chat-composer .vam-map-chat-model {')), /text-overflow: ellipsis/);
   const h = await harness(); await h.view.hydrate(); h.plugin.settings.cliModel = 'gpt-6-luna'; h.plugin.modelLabel = id => id.startsWith('claude:') ? 'Claude Sonnet' : `OpenAI Codex · ${id}`;
   const choices = h.view.chatModelChoices(); const current = choices.find(c => c.value === 'gpt-6-luna');
   assert.equal(current.label, 'OpenAI Codex · gpt-6-luna', 'the full name is the label'); assert.equal(current.short, undefined); assert.equal(choices.some(c => c.value === ''), false);
@@ -9292,19 +9344,19 @@ test('chat layout: the model menu is in the composer after the message field and
   eq(f.panel.headEl.children.map(cls0), ['vam-map-chat-new', 'vam-map-chat-save', 'vam-map-chat-close'], 'only the icons are left in the head row');
   assert.equal(findAll(f.panel.el, i => hasClass(i, 'vam-map-chat-title') || hasClass(i, 'vam-map-chat-model-tag')).length, 0, 'no title text and no model tag');
   const composer = find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-composer'));
-  const order = composer.children.filter(c => [f.panel.inputEl, f.panel.modelEl, f.panel.sendEl].includes(c)).map(c => c === f.panel.inputEl ? 'input' : c === f.panel.modelEl ? 'model' : 'send');
+  const order = composer.children.filter(c => [f.panel.inputEl, f.panel.modelEl.parent, f.panel.sendEl].includes(c)).map(c => c === f.panel.inputEl ? 'input' : c === f.panel.modelEl.parent ? 'model' : 'send');
   eq(order, ['input', 'model', 'send'], 'Tab order: the field, the model, then Send');
   assert.equal(f.panel.modelEl.attrs['aria-label'], 'Current model: chat and new AI tasks use this one', 'the select keeps its accessible name');
   const plain = panelFixture(); plain.panel.setOpen(true); eq(plain.panel.headEl.children.map(cls0), ['vam-map-chat-save', 'vam-map-chat-close']);
 });
 
 test('chat layout: the model menu is plain text at the bottom left of the composer and gives way to the steer hint, the stop key and the chain-waiting controls', () => {
-  const model = cssRule('.vam-map-chat-composer .vam-map-chat-model');
-  assert.match(model, /position: absolute; left: 34px; bottom: 6px;/); assert.match(model, /border: 0; background-color: transparent;/); assert.match(model, /text-overflow: ellipsis;/);
-  assert.match(model, /max-width: calc\(100% - 80px\);/, 'room kept for the plus key and the Send key');
-  assert.match(cssRule('.vam-map-chat.has-steer-hint .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 188px\);/, 'room for the hint beside Stop');
-  assert.match(cssRule('.vam-map-chat.is-chain-waiting .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 118px\);/, 'room for Stop beside Send');
-  assert.match(cssRule('.vam-map-chat.is-chain-waiting.has-steer-hint .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 222px\);/, 'room for the hint, Stop and Send');
+  const model = cssRule('.vam-map-chat-composer .vam-map-chat-model'); const foot = cssRule('.vam-map-chat-foot');
+  assert.match(foot, /position: absolute; left: 34px; bottom: 6px;/); assert.match(model, /border: 0; background-color: transparent;/); assert.match(model, /text-overflow: ellipsis;/);
+  assert.match(foot, /max-width: calc\(100% - 80px\);/, 'room kept for the plus key and the Send key; the model, the settings key and "Auto" share the foot');
+  assert.match(cssRule('.vam-map-chat.has-steer-hint .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 188px\);/, 'room for the hint beside Stop');
+  assert.match(cssRule('.vam-map-chat.is-chain-waiting .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 118px\);/, 'room for Stop beside Send');
+  assert.match(cssRule('.vam-map-chat.is-chain-waiting.has-steer-hint .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 222px\);/, 'room for the hint, Stop and Send');
   assert.match(cssRule('.vam-map-chat-composer .vam-map-chat-steer-hint'), /max-width: 108px; white-space: normal; text-align: right;/, 'the hint has a fixed width the model can leave room for');
   const f = panelFixture(); f.panel.setOpen(true); const hint = () => f.panel.el.hasClass('has-steer-hint');
   assert.equal(hint(), false); f.panel.inputEl.value = 'x'; f.panel.inputEl.fire('input'); assert.equal(hint(), false, 'idle: no hint');
@@ -10498,7 +10550,7 @@ test('P2 switch: a row above the composer, "Apply this conversation automaticall
   assert.equal(f.warning().hidden, true, 'the full text waits for Details'); assert.match(f.warning().text ?? visibleText(f.warning()), /Deleting, merging, creating or switching mind maps/);
   on.click(); eq(f.s.sets, [true], 'the same choice twice changes nothing');
   off.click(); eq(f.s.sets, [true, false]); assert.equal(f.warning().hidden, true);
-  const order = findAll(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-auto-apply') || hasClass(i, 'vam-map-chat-composer')); assert.ok(hasClass(order[0], 'vam-map-chat-auto-apply'), 'above the composer');
+  const box = find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-composer')); assert.ok(find(box, i => hasClass(i, 'vam-map-chat-auto-apply')), 'inside the composer, in the settings popover (AI-03)');
 });
 test('P2 switch: a host without the hooks shows no row; the panel follows the host\'s value (so a repainted panel keeps the view\'s state)', () => {
   const plain1 = panelFixture(); plain1.panel.setOpen(true); assert.equal(find(plain1.panel.bodyEl, i => hasClass(i, 'vam-map-chat-auto-apply'))?.hidden ?? true, true);

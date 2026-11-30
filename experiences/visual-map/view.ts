@@ -247,6 +247,7 @@ import {
 } from "obsidian";
 import { documentsSnapshot, sourceNodeId, sourceRevision, type ReferenceGroup } from "../../ai/reference-materials";
 import { LivingBusyError, type LivingRun, type LivingRunEvent } from "./living-node-coordinator";
+import { addLivingCharts } from "./living-node-charts";
 import {
   inspectLivingValidity,
   livingCoordinator,
@@ -23024,6 +23025,42 @@ export class VisualAgentMapView extends ItemView {
               run.emit({ kind: "failure", id, reason: this.plugin.recordFailure(t("ui.ai_card"), cause) }),
             onCommit: (path, before, after) => {
               if (this.path === mapPath) this.recordLivingCommit(path, before, after);
+            },
+            onCharts: job => {
+              const context: TaskContext = {
+                title: job.title,
+                summary: "",
+                rules: "",
+                detail: "",
+                task: "",
+                ancestors: "",
+                mode: "task",
+                addCharts: true,
+                outputLanguage: cardOutputLanguage(map, this.plugin.settings.language, job.title),
+                usageMapPath: mapPath
+              };
+              void addLivingCharts(
+                {
+                  coordinator,
+                  mapId,
+                  viewSession: randomUUID(),
+                  repo: this.plugin.repo,
+                  signal: run.signal,
+                  current: () => session() && !this.plugin.repo.isDisposed(),
+                  busy: path =>
+                    this.plugin.topicRuns.isBusy(path) ||
+                    this.plugin.quickExpandPending.has(path) ||
+                    this.plugin.topicRuns.hasTask(path),
+                  eligible: () => this.plugin.aiTasks.chartEligible(context),
+                  chart: (detail, signal, onExchange) =>
+                    this.plugin.aiTasks.chartDetail({ input: context, detail, model: job.model, signal, onExchange }),
+                  failExchange: (id, reason) => this.plugin.aiTasks.failExchange(id, reason),
+                  onCommit: (path, before, after) => {
+                    if (this.path === mapPath) this.recordLivingCommit(path, before, after, t("ui.add_charts_history"));
+                  }
+                },
+                job
+              );
             }
           },
           requested
@@ -23078,7 +23115,7 @@ export class VisualAgentMapView extends ItemView {
     }
     return outcome;
   }
-  private recordLivingCommit(path: string, before: string, after: string): void {
+  private recordLivingCommit(path: string, before: string, after: string, label = t("ui.living_node_run_card")): void {
     if (before === after || this.closed) return;
     // Each restore moves the replay fence, so the guard compares the note with the fence keys removed: any other edit refuses.
     const restore = async (expected: string, replacement: string, scope?: Repository): Promise<void> => {
@@ -23097,7 +23134,7 @@ export class VisualAgentMapView extends ItemView {
         throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
     };
     this.history.push({
-      label: t("ui.living_node_run_card"),
+      label,
       undo: scope => restore(after, before, scope),
       redo: scope => restore(before, after, scope)
     });

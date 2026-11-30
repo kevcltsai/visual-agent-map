@@ -85,6 +85,8 @@ export class LivingCoordinator {
   private readonly runs = new Map<string, Set<LivingRun>>();
   private readonly active = new Set<ActiveLease>();
   private readonly byPath = new Map<string, ActiveLease>();
+  /** Background work holding no path (the chart step after a commit); stopped on unload. */
+  private readonly background = new Set<AbortController>();
   private closed = false;
 
   /** A path is held by one lease at a time; formal rounds of one map with disjoint paths run side by side. */
@@ -156,6 +158,13 @@ export class LivingCoordinator {
     return run;
   }
 
+  /** Follows background work until the returned function is called; unload aborts it (at once when already unloaded). */
+  track(controller: AbortController): () => void {
+    if (this.closed) controller.abort();
+    this.background.add(controller);
+    return () => this.background.delete(controller);
+  }
+
   stopView(viewSession: string): void {
     for (const entry of this.active) if (entry.viewSession === viewSession) entry.controller.abort();
   }
@@ -164,6 +173,7 @@ export class LivingCoordinator {
     this.closed = true;
     for (const runs of this.runs.values()) for (const run of runs) run.cancel();
     for (const entry of this.active) entry.controller.abort();
+    for (const controller of this.background) controller.abort();
   }
 
   private release(entry: ActiveLease): void {

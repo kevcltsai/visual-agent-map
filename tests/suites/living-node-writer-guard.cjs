@@ -52,6 +52,7 @@ const ALLOWED = {
   'experiences/visual-map/book-plan-chat.ts': { reason: 'forwards the same wrapped ports', calls: {'updateNoteGuarded': 2, 'updateNoteRawGuarded': 2} },
   'experiences/visual-map/book-structure-port.ts': { reason: 'title rewrite inside a map transaction, not AI content', calls: {'updateNote': 1} },
   'experiences/visual-map/chat-action-writer.ts': { reason: 'chat actions; map-chat-guard refuses Living Node notes first (living_node_protected) and the view port passes rejectAiCard on content', calls: {'noteChange': 2, 'vault.process': 2, 'writeTopicAppearance': 1, 'writeTopicKind': 1, 'writeHypothesisLeaning': 1, 'writeHypothesisStrength': 1} },
+  'experiences/visual-map/living-node-charts.ts': { reason: 'chart step write of a committed card: same-bytes guard plus its own lease, like the formal commit', calls: {'updateNoteRawGuarded': 1} },
   'experiences/visual-map/living-node-markdown.ts': { reason: 'formal-commit port type and its own commit write', calls: {'updateNoteRawGuarded': 2} },
   'experiences/visual-map/living-node-runtime.ts': { reason: 'runtime config save and diagnostic stamp', calls: {'updateNoteRawGuarded': 1, 'updateNoteGuarded': 1} },
   'experiences/visual-map/map-sources-control.ts': { reason: 'owner map-source edit, not AI', calls: {'writeMapSources': 1} },

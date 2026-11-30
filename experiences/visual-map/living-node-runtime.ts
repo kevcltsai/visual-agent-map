@@ -117,6 +117,18 @@ export interface LivingRoundPort {
   onSettled(id: string, result: LivingSettlement): void;
   onFailure(id: string, error: unknown): void;
   onCommit?(path: string, before: string, after: string): void;
+  /**
+   * A card's output changed in a commit: the caller may add diagrams in the background (living-node-charts). `content` is
+   * the note as written; `released` settles once this round has released its cards.
+   */
+  onCharts?(job: {
+    id: string;
+    path: string;
+    title: string;
+    model: string;
+    content: string;
+    released: Promise<void>;
+  }): void;
 }
 
 type LivingTrialPort = Pick<
@@ -131,6 +143,13 @@ interface Snapshot {
   note: Note;
   content: string;
 }
+
+/** A text without its mermaid blocks, whitespace collapsed: an output before and after the chart step reads the same. */
+const withoutCharts = (text: string): string =>
+  text
+    .replace(/^[ \t]*```mermaid\b[^\n]*\n[\s\S]*?^[ \t]*```[ \t]*$/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
 const rawText = (raw: string): string => raw.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
 
@@ -478,8 +497,11 @@ async function readInputs(
   };
   // Own user material participates in the input revision independently from AI-generated records.
   // The latest summary a commit wrote from this card's own output (D1-x9) is not new user material: it must not make the card stale again.
+  // The diagrams the chart step added later to that output are not either.
   const own =
-    base.output.text.trim() && snapshot.note.summary?.trim() === base.output.text.trim()
+    base.output.text.trim() &&
+    snapshot.note.summary &&
+    withoutCharts(snapshot.note.summary) === withoutCharts(base.output.text)
       ? { ...snapshot.note, summary: "" }
       : snapshot.note;
   add("self:" + id, snapshot.note.title, ownKnowledge(own));
@@ -631,6 +653,8 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
   const held = paths.length ? paths : [port.mapPath];
   const lease = port.coordinator.acquire(initialMap.id, port.viewSession, held, true, port.run);
   if (!lease) throw new LivingBusyError(port.coordinator.runHolding(held));
+  let releaseCards!: () => void;
+  const released = new Promise<void>(resolve => (releaseCards = resolve));
   const stop = (): void => lease.stop();
   port.signal.addEventListener("abort", stop, { once: true });
   if (port.signal.aborted) stop();
@@ -800,6 +824,7 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
             if (generated.suppressedDropped) port.onSuppressedDropped?.(id, generated.suppressedDropped);
             if (generated.aiLatestDropped) port.onAiLatestDropped?.(id, generated.aiLatestDropped);
             const changes = applyLivingChanges(input.base, generated.proposal, generated.context);
+            let committed: string | undefined;
             const outcome = await commitLivingMarkdown(port.repo, {
               path: pathOf(id),
               expectedContent: snapshot.content,
@@ -810,7 +835,10 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
               context: generated.context,
               signal,
               isCurrent: current,
-              onCommit: (path, before, after) => port.onCommit?.(path, before, after),
+              onCommit: (path, before, after) => {
+                committed = after;
+                port.onCommit?.(path, before, after);
+              },
               inspect: async () => {
                 const live = await read(id);
                 return {
@@ -825,6 +853,21 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
               }
             });
             if (outcome !== "written") throw new Error("stale-or-cancelled-write");
+            // Only a new output is offered diagrams; a run that left it as it was already had that chance.
+            if (committed !== undefined && port.onCharts && changes.output.text !== input.base.output.text) {
+              try {
+                port.onCharts({
+                  id,
+                  path: pathOf(id),
+                  title: snapshot.note.title,
+                  model: snapshot.note.model,
+                  content: committed,
+                  released
+                });
+              } catch {
+                // The chart step is optional; the commit stands.
+              }
+            }
             // A successful storage result is final; a later read or refresh cannot turn it into a failed run.
             return changes.changed ? "changed" : "no-change";
           } catch (error) {
@@ -850,6 +893,7 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
   } finally {
     port.signal.removeEventListener("abort", stop);
     lease.release();
+    releaseCards();
   }
 }
 

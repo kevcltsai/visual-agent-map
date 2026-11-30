@@ -748,13 +748,18 @@ export const livingGeneration = (content: string): number => readLivingFence(fro
  * knowledge output when a reply has none. A summary the user wrote (neither empty, the placeholder, the output this commit
  * replaces, nor the summary the AI last wrote) is theirs and stays as it is.
  */
-function withLatestSummary(content: string, previous: string, latest: string): string {
+function summaryOf(content: string) {
   const headings = noteHeadingSet(content) ?? CANONICAL_HEADINGS;
   const canonical = canonicalHeadings(content, headings);
   const hasSection = /^## Current Summary[ \t]*\r?$/m.test(canonical);
   const fm = frontmatter(content);
   const owned = fm.summary;
   const current = (hasSection ? section(canonical, "Current Summary") : typeof owned === "string" ? owned : "").trim();
+  return { headings, canonical, hasSection, fm, current };
+}
+
+function withLatestSummary(content: string, previous: string, latest: string): string {
+  const { headings, canonical, hasSection, fm, current } = summaryOf(content);
   if (
     current &&
     !isPlaceholder(current) &&
@@ -904,4 +909,37 @@ export async function commitLivingMarkdown(port: LivingMarkdownPort, request: Li
     }
   }
   return outcome;
+}
+
+/**
+ * The note after the background chart step: the AI-owned output of a just-committed card replaced by `output` (the same
+ * text with diagrams added), with the stamps a commit writes moved along (region hash, ownership index, successful
+ * knowledge, a new fence generation), so the card stays AI-owned and valid. A summary that is the old output keeps
+ * following later commits. Throws when the card is not exactly as its last commit left it.
+ */
+export function livingChartedContent(content: string, output: string): string {
+  const fm = frontmatter(content);
+  if (!readAiCard(fm) || readAiLocked(fm)) throw new Error("target-unavailable");
+  const fence = readLivingFence(fm);
+  const { region, knowledge, legacy } = readLivingData(content);
+  if (
+    !region ||
+    legacy ||
+    knowledge.output.owner !== "ai" ||
+    !knowledge.output.text.trim() ||
+    fm["living-node-success-knowledge"] !== knowledge.revision
+  )
+    throw new Error("stale-base");
+  const next = { ...knowledge, output: { ...knowledge.output, text: output } };
+  const managed = renderRegion(next);
+  const replaced = content.slice(0, region.start) + managed + content.slice(region.end);
+  const summary = summaryOf(content).current;
+  const keepSummary = !!summary && summary === knowledge.output.text.trim();
+  return setFrontmatterKeys(replaced, {
+    [HASH_KEY]: livingSnapshotRevision(managed),
+    [OWNERSHIP_KEY]: ownership(next),
+    ...(keepSummary ? { [SUMMARY_HASH_KEY]: livingSnapshotRevision(summary) } : {}),
+    [LIVING_GENERATION_KEY]: fence.generation + 1,
+    "living-node-success-knowledge": livingSnapshotRevision(managed)
+  });
 }

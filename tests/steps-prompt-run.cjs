@@ -352,7 +352,7 @@ test('Run All: one call per unlocked AI card, dependency order, optional web on 
   }
   eq(h.view.promptBatch.outcome, { done: 5, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 0 });
   for (const [key] of TREE) assert.equal(stamp(h, key).result, 'ok');
-  assert.match(h.raw('root'), /> Result: root/);
+  assert.ok(h.raw('root').includes('<!-- vam-living-node:text -->\nResult: root\n<!-- vam-living-node:text-end -->'));
 });
 
 test('Run All: legacy fresh mode never deletes existing manual content', async () => {
@@ -2388,15 +2388,15 @@ test('D1-x11 a hand edit of the output (made in the native editor) is kept by th
   h.host.aiCalls.run = (prepared, options, finish) => next === null ? origRun(prepared, options, finish)
     : (h.calls.push({ key: 'A', input: prepared.input, options }), finish(JSON.stringify({ baseRevision: prepared.input.base.revision, requiresWeb: false, operations: [{ kind: 'output', text: next, evidence: [] }] }), { signal: options.signal, parsed() {} }));
   const path = h.node('A').path;
-  assert.match(h.raw('A'), /> Result: A/);
-  h.contents.set(path, h.raw('A').replace('> Result: A', '> My own words'));
+  assert.ok(h.raw('A').includes('<!-- vam-living-node:text -->\nResult: A\n<!-- vam-living-node:text-end -->'));
+  h.contents.set(path, h.raw('A').replace('<!-- vam-living-node:text -->\nResult: A\n', '<!-- vam-living-node:text -->\nMy own words\n'));
   next = 'Machine second';
   const count = h.calls.length;
   h.view.promptBatch = null; h.view.startPromptRun([h.node('A').id]);
   await until(() => h.view.promptBatch?.outcome && h.calls.length > count);
   for (let i = 0; i < 15; i++) await dom.tick();
-  assert.match(h.raw('A'), /> My own words/, 'the human edit survives');
-  assert.match(h.raw('A'), /### AI latest[\s\S]*> Machine second/, 'the AI result lands in the AI latest area');
+  assert.ok(h.raw('A').includes('<!-- vam-living-node:text -->\nMy own words\n<!-- vam-living-node:text-end -->'), 'the human edit survives');
+  assert.match(h.raw('A'), /### AI latest[\s\S]*<!-- vam-living-node:text -->\nMachine second\n/, 'the AI result lands in the AI latest area');
 });
 
 test('D1-x7 an unsaved new Living card can be tried (A23): it runs the draft, writes nothing, creates no formal config; an empty Prompt is still refused', async () => {

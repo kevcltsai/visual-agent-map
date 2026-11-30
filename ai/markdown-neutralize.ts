@@ -66,11 +66,13 @@ const DISPLAY_INFO = /^[ \t]*\{?[ \t]*([A-Za-z0-9+#.-]+)(?=$|[ \t}])/;
  * line under a line ending in a backtick (that one then reads as text, not a heading).
  */
 const INLINE_QUERY = /(`+)([\s>]*)(?=\$?=)/g;
-/** Inline HTML tags that only format text. Only bare ones stay HTML: with any attribute (style, background, …) they are text. */
+/**
+ * Inline HTML tags that only format text. Only bare ones stay HTML: with any attribute (style, background, …) they are text.
+ * Not `<code>`: Dataview runs a code element whose text starts with `=` or `$=`, however it was written.
+ */
 const PLAIN_HTML_TAGS = new Set([
   "b",
   "br",
-  "code",
   "del",
   "details",
   "em",

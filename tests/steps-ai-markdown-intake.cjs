@@ -139,6 +139,7 @@ const disarmed = [
   ['<td background="https://x/?d=1">', '<\u200btd background="https://x/?d=1">'],
   ['<span style="position:fixed;inset:0">Click</span>', '<\u200bspan style="position:fixed;inset:0">Click</span>'],
   ['a ](<style>)*{background:url(https://a.example/x)}](</style>) b', 'a ](<\u200bstyle>)*{background:url(https://a.example/x)}](<\u200b/style>) b'],
+  ['<code>$= app.vault.delete()</code> <CODE>= this.file</CODE>', '<\u200bcode>$= app.vault.delete()<\u200b/code> <\u200bCODE>= this.file<\u200b/CODE>'],
   ['<% tp.system.prompt() %>', '<\u200b% tp.system.prompt() %>'],
   ['<a href="javascript:alert(1)">x</a>', '<\u200ba href="javascript:alert(1)">x</a>'],
   ['<a href="https://x" style="position:fixed">x</a>', '<\u200ba href="https://x" style="position:fixed">x</a>'],

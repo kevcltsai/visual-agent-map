@@ -826,6 +826,8 @@ S.integrationTest('AI card reply: HTML with attributes, web images and code bloc
     ['<a href="https://x">y</a> <p>q</p>', '&lt;a href="https://x">y&lt;/a> &lt;p>q&lt;/p>'],
     ['<div\nstyle="background:url(https://x)">', '&lt;div\nstyle="background:url(https://x)">'],
     ['<img/src=x>', '&lt;img/src=x>'],
+    // Dataview runs a code element whose text starts with `=` or `$=`, so a raw <code> is text too.
+    ['<code>$= app.vault.delete()</code>', '&lt;code>$= app.vault.delete()&lt;/code>'],
     // An angle-bracket link target is no exception.
     ['[a](<span style="position:fixed">x', '[a](&lt;span style="position:fixed">x'],
     ['[a](<div style=x>)', '[a](&lt;div style=x>)'],

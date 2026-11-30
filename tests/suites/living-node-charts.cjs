@@ -70,14 +70,17 @@ S.integrationTest('AI card charts: diagrams are added after the commit and the c
   assert.match(content, new RegExp('living-node-success-knowledge: "?' + knowledge.revision));
   const validity = Object.fromEntries(await inspectLivingValidity(f.port));
   assert.equal(validity.child, 'valid');
-  // The card that read the child before its diagrams were added honestly reads a changed source.
-  assert.equal(validity.parent, 'stale');
+  // Diagrams added to the child later are not new content: the card that read it before stays valid.
+  assert.equal(validity.parent, 'valid');
   // Run Card on the parent reuses the charted child without a model call.
   const second = await runLivingRound(f.port, ['parent']);
   assert.equal(second.get('child'), 'reused');
   assert.deepEqual(f.calls, ['Research child', 'Research parent', 'Research parent']);
   assert.equal(f.contents.get('child.md'), content);
   assert.deepEqual(f.failed, []);
+  // A real change of the child's content still makes the parent stale.
+  await f.app.vault.process(f.files.get('child.md'), text => text.replace('Result: Research child', 'Result: Other child'));
+  assert.equal(Object.fromEntries(await inspectLivingValidity(f.port)).parent, 'stale');
 });
 
 S.integrationTest('AI card charts: the summary that was the old output keeps following later commits', async () => {

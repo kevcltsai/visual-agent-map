@@ -469,11 +469,12 @@ async function readInputs(
     content: string,
     summary?: string,
     optional = false,
-    selected?: string
+    selected?: string,
+    revisionText = content
   ): void => {
     if (seen.has(identity)) return;
     seen.add(identity);
-    const revision = livingSnapshotRevision(content);
+    const revision = livingSnapshotRevision(revisionText);
     const scoped = selected ?? (!full && summary?.trim() && !isPlaceholder(summary) ? summary : content);
     const scope = selected !== undefined ? "section" : scoped === content ? "full" : "summary";
     if (candidates.length >= 100 || characters + scoped.length > 60_000) {
@@ -514,7 +515,11 @@ async function readInputs(
       const knowledge = readLivingMarkdown(data.content);
       const current = knowledge.output.text || data.note.summary;
       const text = [ownKnowledge(data.note), JSON.stringify(livingModelView(knowledge))].filter(Boolean).join("\n\n");
-      add(source.identity, data.note.title, text, current);
+      // A reader goes stale on the card's content, not on its region revision or the diagrams the chart step added later.
+      const { revision: _revision, ...view } = livingModelView(knowledge);
+      const unchartedView = { ...view, output: { ...view.output, text: withoutCharts(view.output.text) } };
+      const revisionText = withoutCharts(ownKnowledge(data.note)) + "\n\n" + JSON.stringify(unchartedView);
+      add(source.identity, data.note.title, text, current, false, undefined, revisionText);
     } else {
       const file = port.app.vault.getAbstractFileByPath(source.path);
       if (!(file instanceof TFile) || !allowedLivingNotePath(port.app, file.path)) throw new Error("missing-source");

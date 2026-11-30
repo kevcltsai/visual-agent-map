@@ -27306,7 +27306,8 @@ export class VisualAgentMapView extends ItemView {
         if (!current()) return;
         markChatBatchTopic(batch, topic.id, topic.status);
         if (topic.status !== "stopped") record("research_batch_topic", { id: topic.id, status: topic.status });
-        if (batch.running) show();
+        // A first run repaints too, so the chat's task line counts each card as it finishes, like the map banner.
+        if (batch.running || !batch.ended) show();
       },
       settled: result => {
         if (finished) return;

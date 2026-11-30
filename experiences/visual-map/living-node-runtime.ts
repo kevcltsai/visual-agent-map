@@ -36,6 +36,7 @@ import {
   livingGeneration,
   livingNoteForModel,
   livingSnapshotRevision,
+  livingWithoutAddedCharts,
   readLivingMarkdown
 } from "./living-node-markdown";
 import {
@@ -143,13 +144,6 @@ interface Snapshot {
   note: Note;
   content: string;
 }
-
-/** A text without its mermaid blocks, whitespace collapsed: an output before and after the chart step reads the same. */
-const withoutCharts = (text: string): string =>
-  text
-    .replace(/^[ \t]*```mermaid\b[^\n]*\n[\s\S]*?^[ \t]*```[ \t]*$/gm, "")
-    .replace(/\s+/g, " ")
-    .trim();
 
 const rawText = (raw: string): string => raw.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
 
@@ -503,7 +497,9 @@ async function readInputs(
   const ownSummary = snapshot.note.summary?.trim() ?? "";
   const own =
     ownSummary &&
-    ((base.output.text.trim() && withoutCharts(ownSummary) === withoutCharts(base.output.text)) ||
+    ((base.output.text.trim() &&
+      livingWithoutAddedCharts(ownSummary, snapshot.content) ===
+        livingWithoutAddedCharts(base.output.text, snapshot.content)) ||
       frontmatter(snapshot.content)["living-node-summary-hash"] === livingSnapshotRevision(ownSummary))
       ? { ...snapshot.note, summary: "" }
       : snapshot.note;
@@ -519,8 +515,9 @@ async function readInputs(
       const text = [ownKnowledge(data.note), JSON.stringify(livingModelView(knowledge))].filter(Boolean).join("\n\n");
       // A reader goes stale on the card's content, not on its region revision or the diagrams the chart step added later.
       const { revision: _revision, ...view } = livingModelView(knowledge);
-      const unchartedView = { ...view, output: { ...view.output, text: withoutCharts(view.output.text) } };
-      const revisionText = withoutCharts(ownKnowledge(data.note)) + "\n\n" + JSON.stringify(unchartedView);
+      const uncharted = (value: string): string => livingWithoutAddedCharts(value, data.content);
+      const unchartedView = { ...view, output: { ...view.output, text: uncharted(view.output.text) } };
+      const revisionText = uncharted(ownKnowledge(data.note)) + "\n\n" + JSON.stringify(unchartedView);
       add(source.identity, data.note.title, text, current, false, undefined, revisionText);
     } else {
       const file = port.app.vault.getAbstractFileByPath(source.path);

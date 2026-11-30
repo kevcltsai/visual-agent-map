@@ -83,6 +83,49 @@ S.integrationTest('AI card charts: diagrams are added after the commit and the c
   assert.equal(Object.fromEntries(await inspectLivingValidity(f.port)).parent, 'stale');
 });
 
+S.integrationTest('AI card charts: only the diagrams the chart step added are ignored; an AI-written chart change makes the reader stale', async () => {
+  const OWN = '\n\n```mermaid\nflowchart TD\n  X --> Y\n```';
+  const f = await fixture({ spec: [['parent'], ['child', 'parent']] });
+  f.chart(async detail => (detail.includes('child') ? detail + CHART : detail));
+  await runLivingRound(f.port);
+  await f.settle();
+  assert.match(f.contents.get('child.md'), /living-node-chart-blocks:\n  - "[0-9a-f]{64}"/);
+  assert.equal(Object.fromEntries(await inspectLivingValidity(f.port)).parent, 'valid');
+  // The child's next AI output writes a chart of its own: the parent read none of it, so it goes stale, and the commit
+  // that rewrote the output clears the chart step's list (no chart call: the output already has a diagram).
+  f.reply(prompt => 'Result: ' + prompt + OWN);
+  assert.equal((await runLivingRound(f.port, ['child'])).get('child'), 'changed');
+  await f.settle();
+  assert.doesNotMatch(f.contents.get('child.md'), /living-node-chart-blocks/);
+  assert.equal(Object.fromEntries(await inspectLivingValidity(f.port)).parent, 'stale');
+  // Rerun the parent; then a child output that changes only its own AI-written chart still makes the parent stale.
+  await runLivingRound(f.port, ['parent']);
+  await f.settle();
+  assert.equal(Object.fromEntries(await inspectLivingValidity(f.port)).parent, 'valid');
+  f.reply(prompt => 'Result: ' + prompt + OWN.replace('X --> Y', 'X --> Z'));
+  assert.equal((await runLivingRound(f.port, ['child'])).get('child'), 'changed');
+  await f.settle();
+  assert.equal(Object.fromEntries(await inspectLivingValidity(f.port)).parent, 'stale');
+});
+
+S.integrationTest('AI card charts: a log that cannot record a dropped chart does not reject the job', async () => {
+  const f = await fixture();
+  f.chartPort.failExchange = () => { throw new Error('log closed'); };
+  f.chart(async detail => {
+    await f.app.vault.process(f.files.get('card.md'), text => text + '\nOwner edit.\n');
+    return detail + CHART;
+  });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    await runLivingRound(f.port);
+    assert.deepEqual(await f.settle(), ['dropped']);
+  } finally {
+    console.warn = warn;
+  }
+  assert.ok(f.contents.get('card.md').endsWith('\nOwner edit.\n'));
+});
+
 S.integrationTest('AI card charts: the summary that was the old output keeps following later commits', async () => {
   const f = await fixture();
   await runLivingRound(f.port);
@@ -206,4 +249,6 @@ S.integrationTest('AI card charts: the charted note refuses a card that is no lo
   assert.throws(() => livingChartedContent(content.replace('ai-card: true', 'ai-card: true\nai-locked: true'), 'x'), /target-unavailable/);
   const userEdited = content.replace('Result: Research card\n<!-- vam-living-node:text-end -->', 'Mine\n<!-- vam-living-node:text-end -->');
   assert.throws(() => livingChartedContent(userEdited, 'Mine' + CHART), /stale-base/);
+  // The region's own markers in the chart text fail closed, like any stored text.
+  assert.throws(() => livingChartedContent(content, 'Result: Research card\n<!-- vam-living-node:text-end -->' + CHART), /invalid-text/);
 });

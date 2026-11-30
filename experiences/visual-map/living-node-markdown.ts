@@ -53,6 +53,22 @@ const AI_LATEST = "### AI latest";
 
 export const livingSnapshotRevision = (content: string): string => createHash("sha256").update(content).digest("hex");
 
+/** Hashes of the mermaid blocks the background chart step added to the current output; a commit that changes the output drops it. */
+const CHART_BLOCKS_KEY = "living-node-chart-blocks";
+const MERMAID_BLOCK = /^[ \t]*```mermaid\b[^\n]*\n[\s\S]*?^[ \t]*```[ \t]*$/gm;
+const chartBlockHash = (block: string): string => livingSnapshotRevision(block.trim());
+
+/**
+ * `text` without the diagrams the chart step added to this note (`content`), whitespace collapsed: an output before and
+ * after the chart step reads the same, while a mermaid block the AI wrote itself still counts.
+ */
+export function livingWithoutAddedCharts(text: string, content: string): string {
+  const listed = frontmatter(content)[CHART_BLOCKS_KEY];
+  const hashes = new Set(Array.isArray(listed) ? listed.filter((item): item is string => typeof item === "string") : []);
+  const stripped = hashes.size ? text.replace(MERMAID_BLOCK, block => (hashes.has(chartBlockHash(block)) ? "" : block)) : text;
+  return stripped.replace(/\s+/g, " ").trim();
+}
+
 interface Region {
   start: number;
   end: number;
@@ -876,6 +892,8 @@ export async function commitLivingMarkdown(port: LivingMarkdownPort, request: Li
         [OWNERSHIP_KEY]: ownership(nextKnowledge),
         ...(summaryWritten ? { [SUMMARY_HASH_KEY]: livingSnapshotRevision(summary.trim()) } : {}),
         [COMMIT_KEY]: candidate.executionId,
+        // A new output is all AI text: no diagram in it is the chart step's any more.
+        ...(next.output.text !== stored.output.text ? { [CHART_BLOCKS_KEY]: null } : {}),
         ...livingFenceAfterCommit(liveFence, candidate.executionId),
         "living-node-last-attempt": context.at,
         "living-node-last-successful-check": context.at,
@@ -918,6 +936,8 @@ export async function commitLivingMarkdown(port: LivingMarkdownPort, request: Li
  * following later commits. Throws when the card is not exactly as its last commit left it.
  */
 export function livingChartedContent(content: string, output: string): string {
+  // The region's own markers are never stored inside a text: they would break or forge the managed region.
+  if (output.includes("<!-- vam-living-node")) throw new Error("invalid-text");
   const fm = frontmatter(content);
   if (!readAiCard(fm) || readAiLocked(fm)) throw new Error("target-unavailable");
   const fence = readLivingFence(fm);
@@ -935,7 +955,10 @@ export function livingChartedContent(content: string, output: string): string {
   const replaced = content.slice(0, region.start) + managed + content.slice(region.end);
   const summary = summaryOf(content).current;
   const keepSummary = !!summary && summary === knowledge.output.text.trim();
+  const before = new Set((knowledge.output.text.match(MERMAID_BLOCK) ?? []).map(chartBlockHash));
+  const added = [...new Set((output.match(MERMAID_BLOCK) ?? []).map(chartBlockHash))].filter(hash => !before.has(hash));
   return setFrontmatterKeys(replaced, {
+    [CHART_BLOCKS_KEY]: added.length ? added : null,
     [HASH_KEY]: livingSnapshotRevision(managed),
     [OWNERSHIP_KEY]: ownership(next),
     ...(keepSummary ? { [SUMMARY_HASH_KEY]: livingSnapshotRevision(summary) } : {}),

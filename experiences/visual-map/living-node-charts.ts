@@ -72,6 +72,14 @@ export async function addLivingCharts(
   port.signal.addEventListener("abort", stop, { once: true });
   const untrack = port.coordinator.track(controller);
   let exchangeId = "";
+  // The job runs unawaited (void): a log that cannot record the drop must not turn into an unhandled rejection.
+  const fail = (reason: string): void => {
+    try {
+      port.failExchange(exchangeId, reason);
+    } catch (error) {
+      console.warn("Visual Agent Map chart step", error);
+    }
+  };
   const live = (): boolean => !controller.signal.aborted && !port.signal.aborted && port.current();
   try {
     const charted = await port.chart(output, controller.signal, id => {
@@ -87,7 +95,7 @@ export async function addLivingCharts(
     try {
       next = livingChartedContent(job.content, safe);
     } catch {
-      port.failExchange(exchangeId, t("log.chart_stale_not_applied"));
+      fail(t("log.chart_stale_not_applied"));
       return "dropped";
     }
     // A short lease of its own: a round that holds the card (or starts meanwhile) wins, and the diagrams are dropped.
@@ -95,7 +103,7 @@ export async function addLivingCharts(
       ? undefined
       : port.coordinator.acquire(port.mapId, port.viewSession, [job.path], true);
     if (!lease) {
-      port.failExchange(exchangeId, t("log.chart_stale_not_applied"));
+      fail(t("log.chart_stale_not_applied"));
       return "dropped";
     }
     try {
@@ -108,7 +116,7 @@ export async function addLivingCharts(
         }
       );
       if (outcome !== "written") {
-        port.failExchange(exchangeId, t(live() ? "log.chart_stale_not_applied" : "log.chart_stopped_not_applied"));
+        fail(t(live() ? "log.chart_stale_not_applied" : "log.chart_stopped_not_applied"));
         return "dropped";
       }
     } finally {
@@ -122,10 +130,10 @@ export async function addLivingCharts(
     return "written";
   } catch (error) {
     if (controller.signal.aborted || port.signal.aborted || (error instanceof Error && error.name === "AbortError"))
-      port.failExchange(exchangeId, t("log.chart_stopped_not_applied"));
+      fail(t("log.chart_stopped_not_applied"));
     else {
       console.warn("Visual Agent Map chart step", error);
-      port.failExchange(exchangeId, t("log.chart_not_added_0", "apply_error"));
+      fail(t("log.chart_not_added_0", "apply_error"));
     }
     return "dropped";
   } finally {

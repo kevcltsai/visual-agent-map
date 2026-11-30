@@ -16,6 +16,8 @@ import type { RestoredChainResume } from "../../core/map-chat-records";
 import { summarizeChatBatch, type ChatBatch, type ChatBatchSummary } from "../../core/map-chat-batch";
 import { renderChatMarkdown } from "../../core/map-chat-render";
 import { hasUnsavedChat } from "../../core/map-chat-transcript";
+import { groupTasks } from "../../core/map-chat-task";
+import { createProgressDisclosure, stepMark, type ProgressDisclosureState } from "../../ui/progress-disclosure";
 import {
   clampMapChatWidth,
   countChatLines,
@@ -363,6 +365,8 @@ export interface MapChatMessage {
   choices?: MapChatChoices;
   /** More result lines than fit are folded into a count; true while they are all shown. */
   linesOpen?: boolean;
+  /** On the last answer of a task: its "Full record and sources" is open (in memory only). */
+  recordsOpen?: boolean;
   /** The picture searches the reply asked for (`find_images`), one block per card, oldest first. */
   images?: MapChatImages[];
   /** On an assistant message: the name of the model that was current when its question was sent; it never changes afterwards. */
@@ -385,6 +389,15 @@ export interface MapChatMessage {
   replyBasis?: ReplyBasis;
   /** On an assistant message: it built a book outline asked for with the book example, so it offers the book start card (in memory only). */
   bookOffer?: true;
+}
+
+/** One task: the question the user sent and the rounds that continued it, with their answers. Only the last answer shows the task's line. */
+interface TaskContext {
+  users: MapChatMessage[];
+  assistants: MapChatMessage[];
+  /** Index of the earlier task this one is a new attempt at (a retried round of a chain that was closed), or null. */
+  retryOf: number | null;
+  index: number;
 }
 
 /** What the separator row of an automatic round shows. */
@@ -805,7 +818,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     { key: string; row: HTMLElement; body: HTMLElement; more: HTMLButtonElement | null }
   >();
   /** The progress stage of the running turn and when it started (the seconds count from there). Null when nothing runs. */
-  private stage: { kind: MapChatStage; since: number } | null = null;
+  private stage: { kind: MapChatStage; since: number; trail: MapChatStage[] } | null = null;
+  /** The tasks of the log (a question and the rounds that continued it), by their answers; rebuilt on every layout. */
+  private tasks = new Map<MapChatMessage, TaskContext>();
+  private taskTotal = 0;
   /** The label of the model the running turn was sent with (read once when the turn begins, so a switch mid-turn does not change it). */
   private stageModel = "";
   /** The stage line inside the AI bubble, with the two texts that change. */
@@ -1199,7 +1215,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     };
     this.messages.push(user, assistant);
     this.busy = true;
-    this.stage = { kind: stage, since: this.clockNow() };
+    this.stage = { kind: stage, since: this.clockNow(), trail: [stage] };
     this.stageModel = this.currentModelLabel();
     this.slow = null;
     if (this.built && !keepDraft) this.inputEl.value = "";
@@ -1518,8 +1534,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     // The seconds of waiting and writing run together from the question; applying counts its own, and so does the model's work
     // after the usage notice (the time the user took to answer it is not the model's).
     const fresh = kind === "applying" || current.kind === "consent";
-    this.stage = { kind, since: fresh ? this.clockNow() : current.since };
-    this.paintStage();
+    this.stage = { kind, since: fresh ? this.clockNow() : current.since, trail: [...current.trail, kind] };
+    // An open line lists the stages passed so far: it is laid out again; a closed one only rewrites its words.
+    if (this.stageMessage()?.linesOpen) this.renderLog();
+    else this.paintStage();
     this.speakStage();
     // Entering or leaving "consent" changes whether Stop is offered and what an empty canvas says.
     if (kind === "consent") this.renderBusy();
@@ -1637,7 +1655,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const last = this.messages.at(-1);
     if (!this.stage || !last?.streaming) return;
     this.slow = null;
-    this.stage = { kind: "waiting", since: this.clockNow() };
+    this.stage = { kind: "waiting", since: this.clockNow(), trail: ["waiting"] };
     last.text = "";
     last.lines = [];
     this.cancelFrame();
@@ -1672,7 +1690,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.applying = on;
     if (on) {
       // The plan's reply is finished already, so its message has no stage of its own: this one belongs to the apply.
-      this.stage = { kind: "applying", since: this.clockNow() };
+      this.stage = { kind: "applying", since: this.clockNow(), trail: ["applying"] };
     } else this.clearStage();
     this.renderLog();
     this.renderBusy();
@@ -1971,9 +1989,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** The rows of the log in order: the messages, with each opening before the message it was said ahead of. */
   private loggedMessages(): MapChatMessage[] {
+    // The question of an automatic round has no row: its round is listed in the record of the task it belongs to.
     const rows = this.messages.flatMap((message, index) => [
       ...this.openings.filter(opening => opening.at === index).map(opening => opening.message),
-      message
+      ...(message.auto ? [] : [message])
     ]);
     return [
       ...rows,
@@ -3094,6 +3113,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   setFlowProgress(flow: MapChatFlow | null): void {
     this.flow = flow;
     this.renderFlow();
+    // The task's line lists the AI's own steps while the flow runs.
+    if (this.stageMessage()?.linesOpen) this.renderLog();
   }
   /** Back to off when the conversation is replaced (reset, restore): the host is told only when it was on. */
   private switchAutoApplyOff(): void {
@@ -3446,20 +3467,84 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     else this.inputEl.focus();
   }
 
+  /** The task a message answers; one that is in no task (an opening) is a task of its own. */
+  private taskOf(message: MapChatMessage): TaskContext {
+    return this.tasks.get(message) ?? { users: [], assistants: [message], retryOf: null, index: -1 };
+  }
+  private computeTasks(): void {
+    this.tasks = new Map();
+    const groups = groupTasks(
+      this.messages.map(message => ({ auto: message.auto === true, seq: message.origin?.chain?.seq }))
+    );
+    this.taskTotal = groups.length;
+    groups.forEach((group, index) => {
+      const ctx: TaskContext = { users: [], assistants: [], retryOf: group.retryOf, index };
+      for (let at = group.from; at < group.to; at += 2) {
+        const answer = this.messages[at + 1];
+        ctx.users.push(this.messages[at]);
+        if (answer?.role === "assistant") {
+          ctx.assistants.push(answer);
+          this.tasks.set(answer, ctx);
+        }
+      }
+    });
+  }
+  /** The part of a row's key that comes from its task: the last answer shows the whole task, so it follows every round of it. */
+  private taskKey(message: MapChatMessage): string {
+    if (message.role !== "assistant") return "";
+    const ctx = this.taskOf(message);
+    const last = ctx.assistants.at(-1) === message;
+    const words = [
+      t("ui.map_chat_task_done"),
+      t("ui.map_chat_task_partial"),
+      t("ui.map_chat_task_failed"),
+      t("ui.map_chat_task_steps_now"),
+      t("ui.map_chat_task_model_plan"),
+      t("ui.map_chat_task_records"),
+      t("ui.map_chat_task_rounds"),
+      t("ui.map_chat_task_retry_of"),
+      t("ui.map_chat_auto_round_0_1", "", ""),
+      t("ui.map_chat_role_auto"),
+      t("ui.map_chat_chain_left_0", ""),
+      t("ui.map_chat_chain_partial_0_1", "", "")
+    ];
+    if (!last) return `task:m:${ctx.users.length}`;
+    const rounds = ctx.users.map(user => {
+      const info = user.auto ? user.autoInfo : undefined;
+      return user.auto
+        ? `${info?.round ?? ""}:${info?.maxRounds ?? ""}:${info?.remaining ?? ""}:${info?.partial ? `${info.partial.failed}/${info.partial.succeeded}` : ""}:${info?.calls ?? ""}:${info?.applied ?? ""}`
+        : "-";
+    });
+    const members = ctx.assistants.map(
+      answer =>
+        `${answer.lines
+          .map(settledLine)
+          .map(line => `${line.status}:${line.text}`)
+          .join(
+            "\n"
+          )}|${JSON.stringify(answer.lines.map(line => line.basis ?? null))}|${answer.plan ? `${answer.plan.state}:${answer.plan.stale ? 1 : 0}` : ""}|${answer.replyUndo ? 1 : 0}`
+    );
+    const running = this.stage && this.stageMessage() === message;
+    const flow = this.flow && ctx.index === this.taskTotal - 1 ? JSON.stringify(this.flow) : "";
+    return [
+      "task:L",
+      ctx.retryOf ?? "",
+      rounds.join(","),
+      members.join("\u0002"),
+      message.recordsOpen ? "ro" : "",
+      running && message.linesOpen ? `sk:${this.stage?.trail.join(",")}` : "",
+      flow,
+      this.host.autoApply?.() ? "aa" : "",
+      words.join("|")
+    ].join("\u0003");
+  }
+
   /** Everything a message row shows; the row is rebuilt only when this changes. */
   private rowKey(message: MapChatMessage): string {
     const asked = this.messages[this.messages.indexOf(message) - 1];
     return [
       message.role,
-      message.auto
-        ? `auto:${message.autoInfo?.round ?? ""}:${message.autoInfo?.maxRounds ?? ""}:${message.autoInfo?.remaining ?? ""}:${message.autoInfo?.partial ? `${message.autoInfo.partial.failed}/${message.autoInfo.partial.succeeded}` : ""}:${message.autoInfo?.calls ?? ""}:${message.autoInfo?.applied ?? ""}`
-        : "",
-      message.auto
-        ? t("ui.map_chat_auto_round_0_1", "", "") +
-          t("ui.map_chat_role_auto") +
-          t("ui.map_chat_chain_left_0", "") +
-          t("ui.map_chat_chain_partial_0_1", "", "")
-        : "",
+      this.taskKey(message),
       message.stale ? "x" : "",
       t("ui.map_chat_record_stale"),
       t("ui.map_chat_record_stale_short"),
@@ -3618,6 +3703,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.cancelFrame();
     const stick = forceEnd || this.atEnd();
     // Rows of messages that have not changed are kept as they are (no parsing, no new elements); only the rest is built.
+    this.computeTasks();
     const logged = this.loggedMessages();
     const keys = logged.map(message => this.rowKey(message));
     const kept = new Set<HTMLElement>();
@@ -3651,24 +3737,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     more: HTMLButtonElement | null;
   } {
     const row = this.logEl.createDiv({
-      cls: `vam-map-chat-msg is-${message.role}${message.error ? " is-error" : ""}${message.auto ? " is-auto" : ""}`
+      cls: `vam-map-chat-msg is-${message.role}${message.error ? " is-error" : ""}`
     });
-    // The question of an automatic round is not something the user said: its row is the separator between two rounds (rows follow the messages).
-    if (message.auto) {
-      const info = message.autoInfo;
-      const body = row.createDiv({ cls: "vam-map-chat-auto-title" });
-      body.setText(info?.round ? this.autoRoundLabel({ ...info, round: info.round }) : t("ui.map_chat_role_auto"));
-      if (info?.partial)
-        row.createDiv({
-          cls: "vam-map-chat-auto-note",
-          text: t("ui.map_chat_chain_partial_0_1", info.partial.failed, info.partial.succeeded)
-        });
-      if (info?.remaining?.trim())
-        row.createDiv({ cls: "vam-map-chat-auto-left", text: t("ui.map_chat_chain_left_0", info.remaining) });
-      if (info?.applied)
-        row.createDiv({ cls: "vam-map-chat-auto-applied", text: t("ui.map_chat_auto_applied_0", info.applied) });
-      return { row, body, more: null };
-    }
     row.createSpan({
       cls: "vam-map-chat-role",
       text: message.role === "user" ? t("ui.map_chat_role_you") : message.modelLabel || t("ui.map_chat_role_ai")
@@ -3680,12 +3750,22 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (message.replyBasis) this.buildReplyBasis(row, message.replyBasis);
     for (const steer of message.steers ?? []) this.buildSteer(row, steer);
     if (message.error && message.technical) this.buildTechnical(row, message.technical);
-    if (this.stage && this.stageMessage() === message) this.buildStage(row, message);
-    // An applied plan has no card of its own: its content is behind the same "View details" as the results.
+    // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.
+    const task = this.taskOf(message);
+    const undoPlaced = task.assistants.at(-1) === message ? this.buildTaskLine(row, message, task) : false;
+    // Research that failed in part is a warning, not a record: it stays in the conversation, per round, under the line.
+    if (task.assistants.at(-1) === message)
+      for (const user of task.users)
+        if (user.auto && user.autoInfo?.partial)
+          row.createDiv({
+            cls: "vam-map-chat-auto-note",
+            text: t("ui.map_chat_chain_partial_0_1", user.autoInfo.partial.failed, user.autoInfo.partial.succeeded)
+          });
+    // An applied plan has no card of its own: its content is in the record of the task.
     const applied = message.plan && message.plan.state === "applied" && !message.plan.stale ? message.plan : null;
     if (message.plan && !applied) this.buildPlan(row, message.plan, message);
     if (message.choices) this.buildChoices(row, message.choices);
-    const undoPlaced = message.lines.length > 0 || applied ? this.buildOutcome(row, message, applied) : false;
+    this.buildOutcome(row, message);
     this.buildBasis(row, message);
     if (message.images?.length) this.buildImages(row, message.images);
     if (message.comparison) this.buildComparison(row, message.comparison, message);
@@ -3756,10 +3836,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
    * left unread. Plain text only (titles are untrusted); "read", never "checked". The program decides it, not the model.
    */
   private buildBasis(row: HTMLElement, message: MapChatMessage): void {
-    // The basis is detail (behind "View details"); a note the AI could not read is an exception and always shows:
+    // The basis is in the record of the task; a note the AI could not read is an exception and always shows here:
     // the unread research notes, and a card built from its title only.
     const all = summarizeBasis(message.lines.flatMap(line => (line.basis ? [line.basis] : [])));
-    const entries = message.linesOpen ? all : all.filter(entry => entry.kind === "outline_only");
+    const entries = all.filter(entry => entry.kind === "outline_only");
     const unread = message.unread ?? [];
     if (!entries.length && !unread.length) return;
     const box = row.createDiv({ cls: "vam-map-chat-basis" });
@@ -3871,16 +3951,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     copy.addEventListener("click", () => void navigator.clipboard?.writeText(raw));
   }
 
-  /** The stage line of the running turn: the stage name, then the seconds (hidden from screen readers; they tick). */
-  private buildStage(row: HTMLElement, message: MapChatMessage): void {
-    const box = row.createDiv({ cls: `vam-map-chat-progress${message.text ? " is-compact" : ""}` });
-    const label = box.createSpan({ cls: "vam-map-chat-progress-stage" });
-    const elapsed = box.createSpan({ cls: "vam-map-chat-progress-elapsed" });
-    elapsed.setAttr("aria-hidden", "true");
-    this.stageEls = { box, label, elapsed, slow: null };
-    this.paintStage();
-  }
-
   /** A result the reader still has to look at: anything not done, and a picture line where some card got no picture. */
   private needsLook(line: MapChatLine): boolean {
     return line.status !== "done" || !!line.loud || !!line.imageGroup?.some(block => !placedImage(block));
@@ -3899,42 +3969,198 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.rows.get(message)?.row.querySelector<HTMLElement>(".vam-map-chat-lines-toggle")?.focus();
     });
   }
-  /**
-   * What a reply did: only what the reader has to act on is shown (failed, skipped, a picture search that missed, the closing
-   * notes). Done lines fold into a count, and with the applied plan card and the basis they sit behind "View details". Each
-   * line says what happened in words, so the colour is never the only sign. Returns whether Undo was put in the summary row.
-   */
-  private buildOutcome(row: HTMLElement, message: MapChatMessage, applied: MapChatPlanCard | null): boolean {
+  /** What the reader has to act on stays in the conversation, not behind the task's line: failed, skipped and missed lines, and the closing notes. */
+  private buildOutcome(row: HTMLElement, message: MapChatMessage): void {
     // While a picture search runs its block shows the progress; the result line returns when every search has ended.
     const shownLines = message.lines.filter(line => !line.imageGroup?.some(block => block.state === "searching"));
     const { results, notes } = splitChatLines(shownLines.map(settledLine), chatNoteTexts());
-    const folded = results.filter(line => !this.needsLook(line));
     const loud = results.filter(line => this.needsLook(line));
-    const hasBasis = message.lines.some(line => line.basis);
-    const hasDetail = folded.length > 0 || !!applied || hasBasis;
-    const open = hasDetail && message.linesOpen === true;
-    const undo = message.replyUndo;
-    if (!hasDetail && !loud.length && !notes.length && !undo) return false;
+    if (!loud.length && !notes.length) return;
     const list = row.createDiv({ cls: "vam-map-chat-lines" });
-    if (hasDetail || undo) {
-      const summary = list.createDiv("vam-map-chat-lines-summary");
-      if (folded.length)
-        this.buildCounts(summary.createSpan("vam-map-chat-lines-counts"), {
-          done: folded.length,
-          skipped: 0,
-          failed: 0
-        });
-      else if (applied) this.buildPlanSummary(summary.createSpan("vam-map-chat-lines-counts"), applied);
-      if (hasDetail) this.buildDetailToggle(summary, message, open);
-      if (undo) this.buildReplyUndo(summary, undo.token);
-    }
     for (const line of loud) this.buildResultLine(list, line);
-    if (open) {
-      if (applied) this.buildPlan(list, applied, message);
-      for (const line of folded) this.buildResultLine(list, line);
-    }
     for (const note of notes) list.createDiv({ cls: "vam-map-chat-line is-note", text: note.text });
-    return !!undo;
+  }
+
+  /**
+   * The one line of a task, on its last answer, collapsed by default: the real phase while it runs ("Writing"), what it came to once
+   * it is done. Open, it lists the steps that really happened (the stages passed, and the AI's own plan labelled as its own, never
+   * as stages the program proved), with the full record and sources one level deeper. There is no N/M and no percentage: the
+   * program has no finite list of stages. Anything the reader has to act on is built outside this line. Returns whether Undo was
+   * put beside the line.
+   */
+  private buildTaskLine(row: HTMLElement, message: MapChatMessage, task: TaskContext): boolean {
+    const running = !!this.stage && this.stageMessage() === message;
+    const shown = task.assistants.flatMap(answer =>
+      answer.lines.filter(line => !line.imageGroup?.some(block => block.state === "searching")).map(settledLine)
+    );
+    const { results } = splitChatLines(shown, chatNoteTexts());
+    const folded = results.filter(line => !this.needsLook(line));
+    const applied = task.assistants.flatMap(answer =>
+      answer.plan && answer.plan.state === "applied" && !answer.plan.stale ? [answer.plan] : []
+    );
+    const basis = summarizeBasis(
+      task.assistants.flatMap(answer => answer.lines.flatMap(line => (line.basis ? [line.basis] : [])))
+    ).filter(entry => entry.kind !== "outline_only");
+    const rounds = task.users.filter(user => user.auto);
+    const flow = this.shownFlow(task);
+    const hasRecords =
+      folded.length > 0 || applied.length > 0 || basis.length > 0 || rounds.length > 0 || task.retryOf !== null;
+    const undo = message.replyUndo;
+    if (!running && !hasRecords && !flow) {
+      if (!undo) return false;
+      this.buildReplyUndo(row.createDiv("vam-map-chat-lines-summary"), undo.token);
+      return true;
+    }
+    const counts = countChatLines(shown, chatNoteTexts());
+    const state: ProgressDisclosureState = running
+      ? "running"
+      : counts.failed
+        ? counts.done
+          ? "partial"
+          : "failed"
+        : "done";
+    const open = message.linesOpen === true;
+    const line = createProgressDisclosure(row, {
+      id: `${this.id}-task-${task.index}`,
+      open,
+      state,
+      boxCls: `vam-map-chat-task${running ? ` vam-map-chat-progress${message.text ? " is-compact" : ""}` : ""}`,
+      buttonCls: "vam-map-chat-lines-toggle",
+      onToggle: next => {
+        message.linesOpen = next;
+        this.renderLog();
+        // The row was rebuilt, and the button with it: the keyboard goes to its successor.
+        this.rows.get(message)?.row.querySelector<HTMLElement>(".vam-map-chat-lines-toggle")?.focus();
+      }
+    });
+    line.head.addClass("vam-map-chat-lines-summary");
+    if (running) {
+      line.label.addClass("vam-map-chat-progress-stage");
+      line.meta.addClass("vam-map-chat-progress-elapsed");
+      line.meta.setAttr("aria-hidden", "true");
+      this.stageEls = { box: line.box, label: line.label, elapsed: line.meta, slow: null };
+      this.paintStage();
+    } else {
+      line.label.createSpan({
+        text: t(
+          state === "done"
+            ? "ui.map_chat_task_done"
+            : state === "partial"
+              ? "ui.map_chat_task_partial"
+              : "ui.map_chat_task_failed"
+        )
+      });
+      const detail = folded.length
+        ? { done: folded.length, skipped: 0, failed: 0 }
+        : counts.done || counts.skipped || counts.failed
+          ? counts
+          : null;
+      if (detail || applied.length) {
+        line.label.createSpan({ text: t("ui.map_chat_count_separator") });
+        if (detail) this.buildCounts(line.label.createSpan("vam-map-chat-lines-counts"), detail);
+        else this.buildPlanSummary(line.label.createSpan("vam-map-chat-lines-counts"), applied[0]);
+      }
+    }
+    if (undo && !running) this.buildReplyUndo(line.head, undo.token);
+    if (!line.detail) return !!undo && !running;
+    this.buildTaskDetail(line.detail, message, task, { running, flow, folded, applied, basis, rounds });
+    return !!undo && !running;
+  }
+  /** The model's own steps (core/map-chat-progress) while an auto-apply flow of this task is on: only the last task has one. */
+  private shownFlow(task: TaskContext): MapChatFlow | null {
+    const flow = this.flow;
+    if (!flow || flow.steps.length < 2 || !this.host.autoApply?.() || task.index !== this.taskTotal - 1) return null;
+    return flow;
+  }
+  private buildTaskDetail(
+    detail: HTMLElement,
+    message: MapChatMessage,
+    task: TaskContext,
+    data: {
+      running: boolean;
+      flow: MapChatFlow | null;
+      folded: MapChatLine[];
+      applied: MapChatPlanCard[];
+      basis: BasisSummaryEntry[];
+      rounds: MapChatMessage[];
+    }
+  ): void {
+    const mark = (parent: HTMLElement, status: "done" | "current" | "todo"): void => {
+      parent.createSpan({
+        cls: "vam-map-chat-task-mark",
+        text: stepMark(status),
+        attr: { role: "img", "aria-label": t(`ui.map_chat_flow_status_${status}`) }
+      });
+    };
+    let steps = 0;
+    const stage = this.stage;
+    if (data.running && stage) {
+      const box = detail.createDiv("vam-map-chat-task-steps");
+      box.createDiv({ cls: "vam-map-chat-task-heading", text: t("ui.map_chat_task_steps_now") });
+      const list = box.createEl("ul", { cls: "vam-map-chat-task-list" });
+      stage.trail.forEach((kind, index) => {
+        const item = list.createEl("li", { cls: "vam-map-chat-task-step" });
+        const current = index === stage.trail.length - 1;
+        mark(item, current ? "current" : "done");
+        item.createSpan({ text: current ? this.stageLabel(kind) : t(`ui.map_chat_stage_${kind}`) });
+      });
+      steps++;
+    }
+    if (data.flow) {
+      const box = detail.createDiv("vam-map-chat-task-steps vam-map-chat-task-plan");
+      box.createDiv({ cls: "vam-map-chat-task-heading", text: t("ui.map_chat_task_model_plan") });
+      const list = box.createEl("ul", { cls: "vam-map-chat-task-list" });
+      data.flow.steps.forEach((step, index) => {
+        const item = list.createEl("li", { cls: `vam-map-chat-task-step is-${step.status}` });
+        mark(item, step.status);
+        item.createSpan({ text: `${index + 1}. ${step.name}` });
+      });
+      box.createDiv({ text: t("ui.map_chat_flow_calls_0_1", data.flow.calls, data.flow.maxCalls) });
+      steps++;
+    }
+    const hasRecords =
+      data.folded.length > 0 ||
+      data.applied.length > 0 ||
+      data.basis.length > 0 ||
+      data.rounds.length > 0 ||
+      task.retryOf !== null;
+    if (!hasRecords) return;
+    // Nothing above it: the record is the detail itself, with no empty step to open first.
+    let records: HTMLElement = detail;
+    if (steps) {
+      const box = detail.createEl("details", { cls: "vam-map-chat-task-records" });
+      if (message.recordsOpen) box.setAttr("open", "");
+      box.createEl("summary", { text: t("ui.map_chat_task_records") });
+      box.addEventListener("toggle", () => {
+        message.recordsOpen = box.hasAttribute("open");
+      });
+      records = box;
+    }
+    if (task.retryOf !== null)
+      records.createDiv({ cls: "vam-map-chat-task-retry", text: t("ui.map_chat_task_retry_of") });
+    if (data.rounds.length) {
+      const box = records.createDiv("vam-map-chat-task-rounds");
+      box.createDiv({ cls: "vam-map-chat-task-heading", text: t("ui.map_chat_task_rounds") });
+      for (const user of data.rounds) {
+        const info = user.autoInfo;
+        const round = box.createDiv("vam-map-chat-task-round");
+        round.createDiv({
+          cls: "vam-map-chat-auto-title",
+          text: info?.round ? this.autoRoundLabel({ ...info, round: info.round }) : t("ui.map_chat_role_auto")
+        });
+        if (info?.remaining?.trim())
+          round.createDiv({ cls: "vam-map-chat-auto-left", text: t("ui.map_chat_chain_left_0", info.remaining) });
+        if (info?.applied)
+          round.createDiv({ cls: "vam-map-chat-auto-applied", text: t("ui.map_chat_auto_applied_0", info.applied) });
+      }
+    }
+    const list = records.createDiv("vam-map-chat-lines");
+    for (const plan of data.applied) this.buildPlan(list, plan, message);
+    for (const line of data.folded) this.buildResultLine(list, line);
+    if (data.basis.length) {
+      const box = records.createDiv({ cls: "vam-map-chat-basis" });
+      for (const entry of data.basis) this.buildBasisEntry(box.createDiv("vam-map-chat-basis-line"), entry);
+    }
   }
 
   /** One result line; "Locate ›" after it when the card it is about is still on the map (the line's own text stays as it is). */

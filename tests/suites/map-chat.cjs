@@ -433,7 +433,7 @@ test('map chat: while the AI works Stop is shown with a visible status, the repl
   f.panel.finish('final answer', [{ status: 'done', text: 'Done: A' }, { status: 'skipped', text: 'Skipped: B' }]);
   assert.equal(f.parts.status().text, ''); assert.equal(f.parts.send().hidden, false); assert.equal(f.parts.stop().hidden, true);
   eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Skipped: B'], 'the done line is folded; the skipped one is shown');
-  openDetails(f.parts.log()); eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Skipped: B', 'Done: A'], 'View details brings the done line');
+  openDetails(f.parts.log()); eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Done: A', 'Skipped: B'], 'the line opens onto the done line, above the exceptions that stay in the conversation');
   eq(f.panel.turns(), [{ role: 'user', text: 'ask' }, { role: 'assistant', text: 'final answer' }]);
 });
 
@@ -3203,7 +3203,7 @@ test('P2.4a: the panel offers Locate only for a line whose card is on the map; t
   const locates = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line-locate'));
   assert.equal(locates().length, 1, 'folded: the loud line with a card'); locates()[0].click(); eq(located, ['a']);
   openDetails(f.panel.logEl); assert.equal(locates().length, 2, 'open: the done line with a card too');
-  eq(findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Failed: A (x)', 'Skipped: gone', 'Done: B', 'Done: map']);
+  eq(findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Done: B', 'Done: map', 'Failed: A (x)', 'Skipped: gone']);
   const old = panelFixture({ locateTopic: () => true }); old.panel.restore(restoredConversation()); openDetails(old.panel.logEl);
   assert.ok(findAll(old.panel.logEl, i => hasClass(i, 'vam-map-chat-line')).length > 0); assert.equal(findAll(old.panel.logEl, i => hasClass(i, 'vam-map-chat-line-locate')).length, 0, 'an old record has no card on its lines: no Locate');
 });
@@ -3872,7 +3872,7 @@ integrationTest('B1 ui: result lines name their status in words; done lines fold
   chat.finish('r', [{ status: 'done', text: 'Done: A' }, { status: 'skipped', text: 'Skipped: B (the topic is no longer on the map)' }, { status: 'failed', text: 'Failed: C (boom)' }, { status: 'done', text: 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.' }]);
   const lines = findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line')); eq(lines.map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Failed', 'Undo'], 'the done line is folded; skipped, failed and the closing note are shown'); assert.ok(hasClass(lines.at(-1), 'is-note'));
   assert.equal(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1);
-  openDetails(chat.logEl); eq(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line')).map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Failed', 'Done', 'Undo'], 'View details brings the done line; the closing note stays last');
+  openDetails(chat.logEl); eq(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line')).map(l => l.text.split(':')[0].split(' ')[0]), ['Done', 'Skipped', 'Failed', 'Undo'], 'the line opens onto the done line, above the exceptions; the closing note stays last');
 });
 
 integrationTest('book plan chat: a loud done line is shown without View details, and is not folded into the count', async () => {
@@ -3894,8 +3894,8 @@ integrationTest('B1 ui: done result lines fold into a count however many; the to
   const lines = [...Array.from({ length: 18 }, (_, i) => ({ status: 'done', text: `Done: card ${i}` })), { status: 'skipped', text: 'Skipped: x (y)' }, { status: 'skipped', text: 'Skipped: z (w)' }, { status: 'failed', text: 'Failed: q (r)' }, { status: 'done', text: 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.' }];
   chat.finish('r', lines);
   const text = () => visibleText(find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines'))); const shown = () => findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line'));
-  assert.match(text(), /18 done/); eq(shown().map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Skipped', 'Failed', 'Undo'], 'folded: failed and skipped lines and the closing line stay shown'); eq(shown().slice(-1).map(l => l.text), ['Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.'], 'the closing line is last');
-  let toggle = find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')); assert.equal(toggle.text, 'View details'); assert.equal(toggle.attrs['aria-expanded'], 'false'); toggle.click();
+  assert.match(visibleText(find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-counts'))), /18 done/); eq(shown().map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Skipped', 'Failed', 'Undo'], 'folded: failed and skipped lines and the closing line stay shown'); eq(shown().slice(-1).map(l => l.text), ['Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.'], 'the closing line is last');
+  let toggle = find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')); assert.match(visibleText(toggle), /Partly done/); assert.equal(toggle.attrs['aria-expanded'], 'false'); toggle.click();
   assert.equal(shown().length, 22); assert.ok(hasClass(shown().at(-1), 'is-note'), 'still last'); toggle = find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')); assert.equal(toggle.attrs['aria-expanded'], 'true'); assert.equal(h.page.doc.activeElement, toggle);
   toggle.click(); assert.equal(shown().length, 4);
   // Done lines always fold, however few.
@@ -8623,16 +8623,16 @@ test('ticket 06 control: a conversation without a chain gives exactly the pairs 
 test('P4 round: an automatic round shows a separator with the round and what is left (also in Traditional Chinese), the reader hears the round once, and a restored round shows its separator too', () => {
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('go'); f.panel.finish('Started.', []);
   f.panel.beginAutoRound(2, 8, REMAINING, autoOrigin());
-  const sep = find(f.parts.log(), i => hasClass(i, 'is-auto')); assert.equal(sep.hidden, undefined === sep.hidden ? undefined : false, 'the separator row is shown');
+  assert.equal(find(f.parts.log(), i => hasClass(i, 'is-auto')), undefined, 'no separator row: the round is listed in the record of the task'); openDetails(f.parts.log());
   eq(classTexts(f.parts.log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 2 of 8']); eq(classTexts(f.parts.log(), 'vam-map-chat-auto-left'), ['Left to do: Fill in the review skills']);
   assert.match(f.panel.liveEl.text, /round 2 of 8\. Preparing/, 'one sentence for the round, with the stage that opens it'); eq(f.panel.turns().map(t => t.role), ['user', 'assistant']);
-  f.panel.finish('Done.', []); f.panel.beginAutoRound(3, 8, '', autoOrigin(), { failed: 2, succeeded: 3 });
+  f.panel.finish('Done.', []); f.panel.beginAutoRound(3, 8, '', autoOrigin(), { failed: 2, succeeded: 3 }); openDetails(f.parts.log());
   eq(classTexts(f.parts.log(), 'vam-map-chat-auto-left').length, 1, 'no remaining, no line'); eq(classTexts(f.parts.log(), 'vam-map-chat-auto-note'), ['Some research failed (failed: 2, worked: 3), so this round builds only on what worked.']);
-  const z = panelFixture(); z.setLanguage('zh-TW'); z.panel.setOpen(true); z.panel.begin('go'); z.panel.finish('好', []); z.panel.beginAutoRound(2, 8, '依研究結果補齊子議題', autoOrigin(), { failed: 2, succeeded: 3 });
+  const z = panelFixture(); z.setLanguage('zh-TW'); z.panel.setOpen(true); z.panel.begin('go'); z.panel.finish('好', []); z.panel.beginAutoRound(2, 8, '依研究結果補齊子議題', autoOrigin(), { failed: 2, succeeded: 3 }); openDetails(z.parts.log());
   eq(classTexts(z.parts.log(), 'vam-map-chat-auto-title'), ['自動接續・第 2／8 輪']); eq(classTexts(z.parts.log(), 'vam-map-chat-auto-left'), ['剩下：依研究結果補齊子議題']); eq(classTexts(z.parts.log(), 'vam-map-chat-auto-note'), ['有 2 張卡研究失敗，只依成功的 3 篇接著做。']); z.setLanguage('en');
   const r = panelFixture(); r.panel.setOpen(true);
   r.panel.restore({ id: 'x', restoredAt: null, turns: [{ message: 'go', reply: 'One', lines: [], modelLabel: '', stalePlan: false }, { message: 'go', reply: 'Two', lines: [{ status: 'done', text: 'Added', basis: researchBasis('Notes') }], modelLabel: '', stalePlan: false, auto: true, round: 3 }, { message: 'go', reply: 'Three', lines: [], modelLabel: '', stalePlan: false, auto: true }] });
-  eq(classTexts(r.parts.log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 3 of 8', 'Automatic continuation'], 'a record with no round names no round'); assert.equal(findAll(r.parts.log(), i => hasClass(i, 'is-auto')).every(row => !row.hidden), true);
+  openDetails(r.parts.log()); eq(classTexts(r.parts.log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 3 of 8', 'Automatic continuation'], 'a record with no round names no round'); assert.equal(findAll(r.parts.log(), i => hasClass(i, 'is-auto')).length, 0, 'the rounds of a restored task are one line, not rows');
   eq(basisOf(r.parts.log()), ['Based on research note “Notes” (cards: 1)'], 'the basis comes back with the lines');
 });
 
@@ -8723,7 +8723,7 @@ integrationTest('P4 view: the full flow is on screen - the wait row, Stop, the s
   chainReplies(h, say('Added.', [{ kind: 'add_child', parentId: rootId, title: 'Alpha', summary: 'a' }, { kind: 'add_child', parentId: rootId, title: 'Beta', summary: 'b' }], ''));
   settleRun(runs[0]); await until(() => h.view.chatChain === null && h.control.requests.length === 2);
   assert.equal(waitRow(), undefined, 'the wait row is gone'); assert.equal(chat.stopEl.hidden, true);
-  eq(classTexts(log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 2 of 8']); eq(classTexts(log(), 'vam-map-chat-auto-left'), ['Left to do: Add the subtopics from the research']);
+  openDetails(log()); eq(classTexts(log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 2 of 8']); eq(classTexts(log(), 'vam-map-chat-auto-left'), ['Left to do: Add the subtopics from the research']);
   eq(basisOf(log()), ['Titles only (cards: 1) (no note was read for these)', 'Based on research note “Pstack” (cards: 2)']); eq(noteOf({ parts: { log } }), ['Done after 2 rounds.']);
   const one = await harness(); await one.view.hydrate(); const ochat = one.open(); chainReplies(one, say('Built it.', [addRoot('q', 'Quick')], '')); one.type('go'); await one.view.sendMapChat();
   eq(noteOf({ parts: { log: () => ochat.logEl } }), [], 'one round that finished adds no closing line'); eq(classTexts(ochat.logEl, 'vam-map-chat-auto-title'), []);
@@ -9067,7 +9067,7 @@ integrationTest('R5 O6: an auto round restores its "left" line and a chain end i
   const shown = async ls => { const r = await harness({ records: true }); await r.view.hydrate(); await seedRecord(r, ls.map(l => ({ ...l })), id); const c = r.open(); await until(() => c.hasMessages); return { c, text: visibleText(c.logEl), msgs: c.transcript() }; };
   const back = await shown(lines);
   eq(back.msgs.map(m => m.chainNote?.text).filter(Boolean), liveNotes, 'the restored sentence is the live one');
-  assert.ok(findAll(back.c.logEl, i => hasClass(i, 'vam-map-chat-auto-left')).map(visibleText).some(x => /Add the subtopics/.test(x)), 'the left line is back');
+  openDetails(back.c.logEl); assert.ok(findAll(back.c.logEl, i => hasClass(i, 'vam-map-chat-auto-left')).map(visibleText).some(x => /Add the subtopics/.test(x)), 'the left line is back');
   assert.equal(back.c.pendingPlan(), null, 'nothing resumes'); assert.equal(back.c.isBusy, false);
   const forged = lines.map(l => (l.type === 'event' && l.kind === 'chain_end' ? { ...l, reason: '<img src=x onerror=alert(1)>', remaining: '<b>x</b>' } : l));
   const bad = await shown(forged); assert.equal(bad.msgs.filter(m => m.chainNote).length, 0, 'an unknown reason shows nothing'); assert.doesNotMatch(bad.text, /<img|onerror/);
@@ -9447,12 +9447,12 @@ test('chat layout: results fold only the done lines into the counts and View det
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('q');
   const note = 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.';
   f.panel.finish('r', [{ status: 'done', text: 'Done: A' }, { status: 'done', text: 'Done: B' }, { status: 'done', text: 'Done: C' }, { status: 'failed', text: 'Failed: Q (boom)' }, { status: 'skipped', text: 'Skipped: S (gone)' }, { status: 'done', text: note }]);
-  const shown = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line')); const lines = () => find(f.panel.logEl, i => hasClass(i, 'vam-map-chat-lines'));
+  const shown = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line')); const lines = () => f.panel.logEl;
   eq(shown().map(l => l.text), ['Failed: Q (boom)', 'Skipped: S (gone)', note], 'the failure, the skip and the note are not hidden by default');
   assert.match(visibleText(find(lines(), i => hasClass(i, 'vam-map-chat-lines-summary'))), /3 done/); assert.doesNotMatch(visibleText(find(lines(), i => hasClass(i, 'vam-map-chat-lines-summary'))), /failed|skipped/);
   assert.ok(hasClass(shown().at(-1), 'is-note')); assert.ok(hasClass(shown()[0], 'is-failed'));
-  const t = toggleOf(lines()); assert.equal(t.text, 'View details'); t.click();
-  eq(shown().map(l => l.text), ['Failed: Q (boom)', 'Skipped: S (gone)', 'Done: A', 'Done: B', 'Done: C', note], 'open: the done lines join, the note stays last');
+  const t = toggleOf(lines()); assert.match(visibleText(t), /Partly done/); t.click();
+  eq(shown().map(l => l.text), ['Done: A', 'Done: B', 'Done: C', 'Failed: Q (boom)', 'Skipped: S (gone)', note], 'open: the done lines come with the line, the exceptions and the note stay below, the note last');
   assert.equal(toggleOf(lines()).attrs['aria-expanded'], 'true'); assert.equal(f.page.doc.activeElement, toggleOf(lines()));
   const none = panelFixture(); none.panel.setOpen(true); none.panel.begin('q'); none.panel.finish('r', [{ status: 'failed', text: 'Failed: Z (x)' }]);
   assert.equal(toggleOf(none.panel.logEl), undefined, 'nothing to fold: no toggle'); eq(findAll(none.panel.logEl, i => hasClass(i, 'vam-map-chat-line')).map(l => l.text), ['Failed: Z (x)']);
@@ -10061,7 +10061,7 @@ integrationTest('resume: the button sends auto round 3 with the remaining, the m
   const starts = recordLines(r, recordFiles(r)[0]).filter(l => l.type === 'turn_start'); const last = starts.at(-1);
   assert.equal(last.auto, true); assert.equal(last.round, 3); assert.equal(last.resumed, true); assert.equal(last.remaining, 'left 3');
   assert.equal(starts.filter(l => l.resumed).length, 1, 'only the first resumed round is marked');
-  eq(classTexts(c.logEl, 'vam-map-chat-auto-title').at(-1), 'Automatic continuation · round 3 of 8');
+  openDetails(c.logEl); eq(classTexts(c.logEl, 'vam-map-chat-auto-title').at(-1), 'Automatic continuation · round 3 of 8');
 });
 
 integrationTest('resume: stale fences - busy or applying keeps the point, a new message takes it away, another conversation never sends, and the button is off while the panel works', async () => {
@@ -10599,7 +10599,7 @@ integrationTest('P2 view: the round label of an auto chain counts AI calls, neve
   const h = await harness(); await h.view.hydrate(); h.view.setChatAutoApply(true); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h);
   chainReplies(h, say('Started.', [addRoot('r', 'R'), researchAct({ nodeIds: ['new:r'] })], 'Build from it'), say('Built.', [addRoot('y', 'Y')], ''));
   h.type('go'); await h.view.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => h.view.chatChain === null && h.control.requests.length === 2);
-  const sep = chat.transcript().find(m => m.auto); assert.equal(sep.autoInfo.calls > 0, true); const label = find(chat.logEl, i => hasClass(i, 'vam-map-chat-auto-title')); assert.match(visibleText(label), /^Automatic continuation · round 2 · AI calls used \d+\/300$/);
+  const sep = chat.transcript().find(m => m.auto); assert.equal(sep.autoInfo.calls > 0, true); openDetails(chat.logEl); const label = find(chat.logEl, i => hasClass(i, 'vam-map-chat-auto-title')); assert.match(visibleText(label), /^Automatic continuation · round 2 · AI calls used \d+\/300$/);
   assert.doesNotMatch(visibleText(label), /of 8/);
   const f = autoSwitch(); f.panel.begin('m'); f.panel.finish('r', []); f.panel.endChain('call_limit', 'More to do', undefined, 300); assert.match(f.panel.transcript().at(-1).chainNote.text, /Used 300 AI calls; stopping here\. Left: More to do\. To go on, say “continue”\./);
 });
@@ -10740,7 +10740,7 @@ integrationTest('P2 view: switch on, a delete plan card pending, switch off, a n
   try { await until(() => h.view.chatChain === null && h.control.requests.length === 4); } catch (e) { throw new Error(`reqs ${h.control.requests.length} chain ${JSON.stringify(h.view.chatChain?.state)} plan ${JSON.stringify(chat.pendingPlan()?.reasons)}`); }
   const rows = chat.transcript().filter(m => m.auto); assert.equal(rows.length >= 2, true, 'automatic rounds ran');
   for (const m of rows) assert.equal(m.autoInfo?.calls, undefined, `no calls in ${JSON.stringify(m.autoInfo)}`);
-  assert.doesNotMatch(visibleText(chat.logEl), /AI calls used/); assert.match(visibleText(chat.logEl), /round 2 of 8/); eq(calls, [], 'no backup');
+  openDetails(chat.logEl); assert.doesNotMatch(visibleText(chat.logEl), /AI calls used/); assert.match(visibleText(chat.logEl), /round 2 of 8/); eq(calls, [], 'no backup');
 });
 integrationTest('P2 view: create_md_file on an existing map-folder file this chat did not write is skipped with words that it cannot be read or changed here (read_md_file only reads own files); the next round sees that text', async () => {
   const h = await harness(); await h.view.hydrate(); h.view.setChatAutoApply(true); const chat = h.open();
@@ -11566,4 +11566,41 @@ integrationTest('map chat: same reply - an own summary edit of A, then an outsid
   ]);
   assert.ok(injected); eq(lines.map(l => l.status), ['done', 'skipped'], JSON.stringify(lines));
   assert.match(h.contents.get(h.node('a').path), /Owner title/);
+});
+
+test('AI-04 grouping: a question and the rounds that continued it are one task; a retried round of a closed chain is a new attempt, linked and never regrouped', () => {
+  const { groupTasks } = load('core/map-chat-task.ts');
+  const auto = seq => ({ auto: true, seq });
+  eq(groupTasks([{}, {}, auto(1), {}, auto(1), {}]).map(g => [g.from, g.to, g.retryOf]), [[0, 6, null]], 'a question with its rounds is one task');
+  eq(groupTasks([{ seq: 1 }, {}, auto(1), {}, { seq: 2 }, {}, auto(2), {}]).map(g => [g.from, g.to]), [[0, 4], [4, 8]], 'the next question starts the next task');
+  eq(groupTasks([{ seq: 1 }, {}, auto(1), {}, { seq: 2 }, {}, auto(1), {}]).map(g => [g.from, g.to, g.retryOf]), [[0, 4, null], [4, 6, null], [6, 8, 0]], 'a round of a chain that was closed is its own task, linked to the first');
+  eq(groupTasks([{}]).map(g => [g.from, g.to]), [[0, 1]], 'an unpaired question is still a task'); eq(groupTasks([]), []);
+});
+test('AI-04 line: one collapsed line per task, no fabricated N/M, the stages passed are listed once opened, and the answer-only reply has none', async () => {
+  const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('go');
+  const line = () => toggleOf(f.parts.log());
+  assert.equal(line().attrs['aria-expanded'], 'false', 'collapsed by default'); assert.ok(!/\d+\s*\/\s*\d+|%/.test(visibleText(line())), 'no denominator and no percentage');
+  assert.match(visibleText(line()), /Waiting for the model/); f.panel.streamReply('so far'); await tick();
+  assert.match(visibleText(line()), /Writing/); assert.equal(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1, 'one line');
+  line().click(); assert.equal(line().attrs['aria-expanded'], 'true'); assert.ok(line().attrs['aria-controls']);
+  const steps = findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-task-step')).map(visibleText); assert.equal(steps.length, 2); assert.match(steps.at(-1), /Writing/); assert.ok(!steps.some(s => /Applying/.test(s)), 'a stage that has not happened is not listed');
+  f.panel.finish('answer', []); assert.equal(find(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')), undefined, 'an answer-only reply leaves no widget behind');
+});
+test('AI-04 flow and rounds: the AI\'s own steps are labelled as its plan, a task of several rounds has one line, a partial research warning stays outside it', () => {
+  const f = panelFixture({ autoApply: () => true, setAutoApply: () => {} }); f.panel.setOpen(true); f.panel.begin('go'); f.panel.finish('Started.', [{ status: 'done', text: 'Added A' }]);
+  f.panel.beginAutoRound(2, 8, REMAINING, autoOrigin(), { failed: 1, succeeded: 2 });
+  f.panel.setFlowProgress({ steps: [{ name: 'Collect', status: 'done' }, { name: 'Write', status: 'current' }], round: 2, calls: 2, maxCalls: 300 });
+  eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1, 'two rounds, one line');
+  assert.equal(toggleOf(f.parts.log()).attrs['aria-expanded'], 'false'); eq(classTexts(f.parts.log(), 'vam-map-chat-auto-note').length, 1, 'the partial warning is not behind the line');
+  toggleOf(f.parts.log()).click(); const plan = find(f.parts.log(), i => hasClass(i, 'vam-map-chat-task-plan'));
+  assert.match(visibleText(plan), /The AI's own plan/); assert.match(visibleText(plan), /2\. Write/); assert.ok(!/runner|stage \d/i.test(visibleText(plan)));
+  f.panel.finish('Done.', []); toggleOf(f.parts.log()); assert.match(visibleText(toggleOf(f.parts.log())), /Done/);
+  eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1);
+});
+test('AI-05 states: a failed or partial task says so in the line, failures and Locate stay outside it, and Undo shows only while it is valid', () => {
+  let undone = false; const f = panelFixture({ replyUndoState: () => (undone ? 'undone' : 'ready'), undoReply: async () => { undone = true; }, locateTopic: () => true });
+  f.panel.setOpen(true); f.panel.begin('q'); f.panel.finish('r', [{ status: 'done', text: 'Done: A', nodeId: 'a' }, { status: 'failed', text: 'Failed: B (x)', nodeId: 'b' }]);
+  assert.match(visibleText(toggleOf(f.parts.log())), /Partly done/); eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Failed: B (x)'], 'the failure is outside the collapsed line');
+  assert.equal(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line-locate')).length, 1);
+  const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('q'); g.panel.finish('r', [{ status: 'failed', text: 'Failed: B (x)' }]); assert.match(visibleText(toggleOf(g.parts.log()) ?? { text: 'none', children: [] }), /none/, 'only failures: nothing to disclose, and the failure shows by itself');
 });

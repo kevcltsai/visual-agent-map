@@ -960,6 +960,21 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-progress-elapsed { font-variant-numeric: tabular-nums; }
 .vam-map-chat-progress-slow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; color: var(--text-normal); }
 .vam-map-chat-progress-resend { font-size: var(--font-ui-smaller); }
+/* One line per task (shared disclosure): collapsed by default; the words say the state, the mark and colour only back them up. */
+.vam-progress-disclosure { display: flex; flex-direction: column; gap: 4px; }
+.vam-progress-disclosure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.vam-progress-disclosure.is-partial .vam-progress-disclosure-mark { color: var(--text-warning); }
+.vam-progress-disclosure.is-failed .vam-progress-disclosure-mark { color: var(--text-error); }
+.vam-progress-disclosure-chevron { margin-inline-start: 4px; color: var(--text-faint); }
+.vam-progress-disclosure-detail { display: flex; flex-direction: column; gap: 6px; padding-inline-start: 8px; border-inline-start: 2px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.vam-map-chat button.vam-progress-disclosure-button.vam-map-chat-lines-toggle { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: normal; text-align: start; cursor: pointer; }
+.vam-map-chat-task.is-running .vam-progress-disclosure-button { color: var(--text-normal); }
+.vam-map-chat-task-heading { color: var(--text-normal); font-weight: var(--font-semibold); }
+.vam-map-chat-task-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.vam-map-chat-task-step { display: flex; align-items: baseline; gap: 6px; }
+.vam-map-chat-task-step.is-current { color: var(--text-normal); font-weight: var(--font-semibold); }
+.vam-map-chat-task-records > summary { cursor: pointer; color: var(--text-muted); }
+.vam-map-chat-task-round { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .vam-map-chat-text.is-markdown { white-space: normal; }
 .vam-map-chat-text.is-markdown > :first-child { margin-top: 0; }
 .vam-map-chat-text.is-markdown > :last-child { margin-bottom: 0; }

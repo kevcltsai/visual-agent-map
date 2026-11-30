@@ -1,0 +1,1 @@
+This re-send has no web access. The earlier attempt of this same run already opened these web pages, and they count as opened in this run: {{opened}}. If the task needs the web, keep requiresWeb true and list in checkedWeb the ones you rely on.

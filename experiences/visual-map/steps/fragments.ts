@@ -90,3 +90,4 @@ export const thinkingOriginBlock = (origin: string): string => renderTemplate(Th
 export const thinkingOriginDocumentBlock = (origin: string): string =>
   renderTemplate(ThinkingOriginLabelTemplate, { origin });
 export { default as livingNodeRepairTemplate } from "./living-node-repair.md";
+export { default as livingNodeRepairWebTemplate } from "./living-node-repair-web.md";

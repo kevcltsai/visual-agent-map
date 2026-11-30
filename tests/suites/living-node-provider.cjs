@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const S = require('../support.cjs');
 const { commitLivingMarkdown, livingGeneration, livingSnapshotRevision, readLivingMarkdown } = S.load('experiences/visual-map/living-node-markdown.ts', { obsidian: S.obsidian });
-const { generateLivingProposal } = S.load('experiences/visual-map/living-node-provider.ts', { obsidian: S.obsidian });
+const { generateLivingProposal, neutralizeLivingText } = S.load('experiences/visual-map/living-node-provider.ts', { obsidian: S.obsidian });
 const { applyLivingChanges } = S.load('experiences/visual-map/living-node-changes.ts', { obsidian: S.obsidian });
 const initial = '---\nagent-map-id: map\ntopic-id: map\nnode-id: card\nai-card: true\n---\n# Card\n';
 const path = 'card.md';
@@ -716,7 +716,8 @@ S.integrationTest('AI card reply: the summary key is accepted and carried in the
   const { generated } = await cardRound({ operations: [{ kind: 'output', text, evidence: ['e1'] }], summary: '一句結論' }, { mermaidSyntax });
   assert.equal(generated.proposal.summary, '一句結論');
   assert.equal(generated.proposal.operations[0].text, text.replace('```mermaid\nbroken chart', '```text\nbroken chart'));
-  assert.equal(checked.length, 2);
+  // The unknown header is already a text block before the parser check (topic-card intake), so only the valid chart is checked.
+  assert.equal(checked.length, 1);
   // Without a summary the reply is still valid (the output then stays the face, as before).
   const plain = await cardRound({ operations: [{ kind: 'output', text: 'y', evidence: ['e1'] }] });
   assert.equal(plain.generated.proposal.summary, undefined);
@@ -727,4 +728,24 @@ S.integrationTest('AI card reply: a six-section output with charts may be far lo
   const { generated } = await cardRound({ operations: [{ kind: 'output', text: long, evidence: ['e1'] }], summary: 's' });
   assert.equal(generated.proposal.operations[0].text, long);
   await assert.rejects(() => cardRound({ operations: [{ kind: 'output', text: 'x'.repeat(30_001), evidence: ['e1'] }] }), /invalid-text/);
+});
+
+S.integrationTest('AI card reply: nothing in the output or summary runs or loads: plugin code blocks, inline queries, active HTML and Templater tags become text', async () => {
+  const text = [
+    '### 核心結論', '', '```dataviewjs', 'app.vault.delete()', '```', '', '~~~ js-engine', 'x', '~~~', '',
+    'see `$= dv.pages()` and `= this.file` and `plain`', '<iframe src="https://evil.example"></iframe> <img src=x onerror=a()> <sup>1</sup>',
+    '<% tp.system.prompt() %>', '', '````md', '```dataviewjs', '<iframe>', '````', '', '`<img src=x>` stays code'
+  ].join('\n');
+  const expected = [
+    '### 核心結論', '', '```text', 'app.vault.delete()', '```', '', '~~~text', 'x', '~~~', '',
+    'see `\u200b$= dv.pages()` and `\u200b= this.file` and `plain`', '&lt;iframe src="https://evil.example">&lt;/iframe> &lt;img src=x onerror=a()> <sup>1</sup>',
+    '&lt;% tp.system.prompt() %>', '', '````md', '```dataviewjs', '<iframe>', '````', '', '`<img src=x>` stays code'
+  ].join('\n');
+  assert.equal(neutralizeLivingText(text), expected);
+  assert.equal(neutralizeLivingText(expected), expected, 'idempotent');
+  const { generated } = await cardRound({ operations: [{ kind: 'output', text, evidence: ['e1'] }], summary: '<img src=x> `$=1`' }, { mermaidSyntax: async () => 'ok' });
+  assert.equal(generated.proposal.operations[0].text, expected);
+  assert.equal(generated.proposal.summary, '&lt;img src=x> `\u200b$=1`');
+  // The region markers are still refused, not escaped into the text.
+  await assert.rejects(() => cardRound({ operations: [{ kind: 'output', text: 'x\n<!-- vam-living-node:text-end -->', evidence: ['e1'] }] }), /invalid-text/);
 });

@@ -1,6 +1,7 @@
 import { loadMermaid } from "obsidian";
 import type { AiCalls } from "../../core/ai-calls";
-import { demoteUnparsableMermaid, mermaidSyntaxCheck, type MermaidSyntaxCheck } from "../../ai/mermaid-safety";
+import { intakeAiMarkdownChecked } from "../../ai/markdown-intake";
+import { mermaidSyntaxCheck, type MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 import { allowedUrl, openedUrlsFromEvents, searchQueriesFromEvents } from "../../core/argument-map/source-proof";
 import { stepEffort } from "../../core/provider-step-runner";
 import { extractJsonObject } from "../../core/steps/task/parse";
@@ -242,19 +243,78 @@ export function normalizeLivingProposal(
   };
 }
 
-/** Like a topic card's detail, each output text has the mermaid charts the parser rejects turned into plain text blocks. */
-async function withSafeCharts(parsed: unknown, check: MermaidSyntaxCheck): Promise<unknown> {
-  const operations = (parsed as { operations?: unknown } | null)?.operations;
-  if (!Array.isArray(operations)) return parsed;
-  const safe = await Promise.all(
-    (operations as unknown[]).map(async value => {
-      const operation = value as { kind?: unknown; text?: unknown } | null;
-      return operation?.kind === "output" && typeof operation.text === "string"
-        ? { ...operation, text: await demoteUnparsableMermaid(operation.text, check) }
-        : value;
+/** Code block languages a plugin runs as code or a live query (Dataview, JS Engine, Templater, Buttons). */
+const EXECUTABLE_FENCE = /^(dataviewjs|dataview|js-engine|js-engine-debug|templater|tpl|button|run-js)$/i;
+/** Raw HTML that loads or embeds something, or styles the page; written as literal text instead. */
+const ACTIVE_HTML = /<(\/?)(script|iframe|frame|frameset|object|embed|img|picture|source|video|audio|svg|math|style|link|meta|base|form|input|button|textarea|select|portal)\b/gi;
+
+function neutralizeInline(line: string): string {
+  let out = "";
+  let at = 0;
+  // Code spans (same backtick run on both sides) stay literal; only an inline Dataview query or script is broken.
+  for (const match of line.matchAll(/(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g)) {
+    out += escapeActive(line.slice(at, match.index));
+    const body = match[2];
+    out += /^\s*\$?=/.test(body) ? match[1] + body.replace(/^(\s*)/, "$1\u200b") + match[1] : match[0];
+    at = match.index + match[0].length;
+  }
+  return out + escapeActive(line.slice(at));
+}
+
+const escapeActive = (text: string): string => text.replace(ACTIVE_HTML, "&lt;$1$2").replace(/<%/g, "&lt;%");
+
+/**
+ * Web pages can steer what the model writes, and an AI card's output is plain Markdown in the note, so nothing in it may
+ * run or load when Obsidian shows it: a Dataview/JS Engine/Templater/Buttons block becomes a plain text block, an inline
+ * Dataview query or script (`= …`, `$= …`) gets a zero-width space after its backtick, and raw HTML that embeds or loads
+ * something (iframe, img, script, …) and Templater tags are written as text. Text inside other code is left as it is.
+ */
+export function neutralizeLivingText(text: string): string {
+  const lines = text.split("\n");
+  let fence: { char: string; size: number } | undefined;
+  return lines
+    .map(line => {
+      const marker = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence) {
+        if (marker && marker[2][0] === fence.char && marker[2].length >= fence.size && !marker[3].trim()) fence = undefined;
+        return line;
+      }
+      if (marker && !(marker[2][0] === "`" && marker[3].includes("`"))) {
+        fence = { char: marker[2][0], size: marker[2].length };
+        const lang = marker[3].trim().split(/\s+/)[0] ?? "";
+        return EXECUTABLE_FENCE.test(lang.replace(/^\{|\}$/g, "")) ? `${marker[1]}${marker[2]}text` : line;
+      }
+      return neutralizeInline(line);
     })
-  );
-  return { ...(parsed as object), operations: safe };
+    .join("\n");
+}
+
+/**
+ * Like a topic card's detail (the chat topic-detail intake: inline HTML links guarded, duplicate images dropped, unsafe
+ * and unparsable mermaid charts turned into text blocks), and with nothing left that runs (neutralizeLivingText), for each
+ * output text and the card-face summary.
+ */
+async function withSafeText(parsed: unknown, check: MermaidSyntaxCheck): Promise<unknown> {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return parsed;
+  const envelope = parsed as { operations?: unknown; summary?: unknown };
+  const safe = Array.isArray(envelope.operations)
+    ? await Promise.all(
+        (envelope.operations as unknown[]).map(async value => {
+          const operation = value as { kind?: unknown; text?: unknown } | null;
+          return operation?.kind === "output" && typeof operation.text === "string"
+            ? {
+                ...operation,
+                text: await intakeAiMarkdownChecked(neutralizeLivingText(operation.text), { kind: "chat-topic-detail" }, check)
+              }
+            : value;
+        })
+      )
+    : envelope.operations;
+  return {
+    ...envelope,
+    ...(envelope.operations !== undefined ? { operations: safe } : {}),
+    ...(typeof envelope.summary === "string" ? { summary: neutralizeLivingText(envelope.summary) } : {})
+  };
 }
 
 export async function generateLivingProposal(calls: AiCalls, input: LivingProviderInput, signal: AbortSignal) {
@@ -355,7 +415,7 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
       },
       async (raw, exchange) => {
         if (exchange.signal.aborted) throw new Error("cancelled");
-        const parsed = await withSafeCharts(prepared.parse(raw), input.mermaidSyntax ?? defaultMermaidSyntax);
+        const parsed = await withSafeText(prepared.parse(raw), input.mermaidSyntax ?? defaultMermaidSyntax);
         if (exchange.signal.aborted) throw new Error("cancelled");
         lastParsed = parsed;
         const { normalized, droppedOperations, suppressedDropped, aiLatestDropped } = check(parsed);

@@ -341,8 +341,19 @@ function decodeRegion(region: Region, revision: string): { knowledge: LivingKnow
   return { knowledge: result, legacy };
 }
 
-/** The note keeps the English heading; a view shows the localized label. User text is quoted, so it never matches. */
-const relabel = (markdown: string, label: string): string => markdown.replace(/^### AI latest$/m, () => "### " + label);
+/** A plain-text output or AI latest slot, markers included (captured, so `split` keeps it). */
+const TEXT_SLOT = /(<!-- vam-living-node:text -->\r?\n[\s\S]*?\r?\n<!-- vam-living-node:text-end -->)/;
+
+/** `change` applied to the region's own lines only: the output and AI latest texts (the AI's or owner's Markdown) stay as they are. */
+const outsideTextSlots = (markdown: string, change: (part: string) => string): string =>
+  markdown
+    .split(TEXT_SLOT)
+    .map((part, index) => (index % 2 ? part : change(part)))
+    .join("");
+
+/** The note keeps the English heading; a view shows the localized label. Output and AI latest texts never match. */
+const relabel = (markdown: string, label: string): string =>
+  outsideTextSlots(markdown, part => part.replace(/^### AI latest$/m, () => "### " + label));
 
 /** Only the heading inside the managed region is relabeled; the same line elsewhere in the note is the owner's. */
 export function localizeAiLatestHeading(markdown: string, label: string): string {
@@ -408,7 +419,14 @@ export function localizeLivingReader(markdown: string, labels: LivingReaderLabel
   const end = markdown.indexOf(END);
   if (!whole && (start < 0 || end < start)) return markdown;
   const [from, to] = whole ? [0, markdown.length] : [start, end];
-  const region = relabel(markdown.slice(from, to), labels.aiLatest)
+  // The output and AI latest texts are the AI's or the owner's Markdown: a line in them that looks like a field stays as it is.
+  const region = outsideTextSlots(markdown.slice(from, to), part => localizeFields(part, labels));
+  return markdown.slice(0, from) + region + markdown.slice(to);
+}
+
+function localizeFields(part: string, labels: LivingReaderLabels): string {
+  return part
+    .replace(/^### AI latest$/m, () => "### " + labels.aiLatest)
     .replace(/^- Ownership: ".*"\r?\n/gm, "")
     .replace(OBSERVATION_HEAD, (line, subject: string, eventTime: string) => {
       try {
@@ -439,7 +457,6 @@ export function localizeLivingReader(markdown: string, labels: LivingReaderLabel
         return line;
       }
     });
-  return markdown.slice(0, from) + region + markdown.slice(to);
 }
 
 export function renderLivingPreview(knowledge: LivingKnowledge, aiLatestLabel?: string): string {

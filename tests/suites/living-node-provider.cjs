@@ -657,9 +657,38 @@ S.integrationTest('D2-5: an extra top-level key gets one repair naming only the 
   assert.match(repair, /invalid-proposal-field/);
   assert.match(repair, /"baseRevision","operations","requiresWeb","checkedWeb","webExcerpts"/);
   assert.ok(!repair.includes('weekSummary') && !repair.includes('secret-ish'));
+  // No page was opened: the repair says nothing about the web.
+  assert.doesNotMatch(repair, /no web access/);
   const twice = await run([{ tools: ['shell'] }]);
   await assert.rejects(() => twice.result, /invalid-proposal-field/);
   assert.equal(twice.sent.length, 2);
+});
+
+S.integrationTest('D2-5: a web-required repair is told the first call\'s opened pages count for checkedWeb, and its cited answer is accepted', async () => {
+  const f = S.fixture();
+  await f.app.vault.create(path, initial);
+  const base = readLivingMarkdown(f.contents.get(path));
+  const url = 'https://example.com/beta-prices';
+  const web = { requiresWeb: true, checkedWeb: [url], webExcerpts: [{ url, excerpt: 'Beta cut prices on Nov 27.' }] };
+  const cited = { ...good, evidence: [url] };
+  const sent = [];
+  const calls = { run: async (prepared, options, finish) => {
+    sent.push({ prompt: prepared.prompt, options });
+    // Only the first call can search; the repair has no web hook.
+    if (options.task.onWebSearchEvent)
+      options.task.onWebSearchEvent({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'openPage', url } } } });
+    const reply = sent.length === 1 ? { ...web, operations: [cited], note: 'extra' } : { ...web, operations: [cited] };
+    return finish(JSON.stringify({ baseRevision: base.revision, ...reply }), { signal: options.signal, parsed() {} });
+  } };
+  const input = { model: 'm', reasoning: 'auto', prompt: 'search the web for Beta pricing', language: 'en', base, context: '{}', evidence: context.evidence, mapPath: 'map.md' };
+  const result = await generateLivingProposal(calls, input, new AbortController().signal);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].options.task.searchBudget, 0);
+  const repair = sent[1].prompt.slice(sent[0].prompt.length);
+  assert.match(repair, /no web access/);
+  assert.match(repair, /count as opened in this run: \["https:\/\/example\.com\/beta-prices"\]/);
+  assert.equal(JSON.stringify(result.checked.map(item => item.url)), JSON.stringify([url]));
+  assert.equal(result.proposal.operations.length, 1);
 });
 
 S.integrationTest('D2-5 A36: an unknown record, bad JSON or a stop is never re-sent (1 call)', async () => {

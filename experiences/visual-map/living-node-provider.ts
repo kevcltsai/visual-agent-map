@@ -18,7 +18,7 @@ import {
 import { livingSnapshotRevision } from "./living-node-markdown";
 import { livingFailureDetail } from "./living-node-state";
 import { buildLivingPrompt, LIVING_PROMPT_BUDGET } from "./living-node-retrieval";
-import { livingNodeRepairTemplate } from "./steps/fragments";
+import { livingNodeRepairTemplate, livingNodeRepairWebTemplate } from "./steps/fragments";
 
 export interface LivingProviderInput extends ModelChoice {
   prompt: string;
@@ -56,6 +56,8 @@ interface LivingRepair {
   code: string;
   operation?: number;
   allowed: readonly string[];
+  /** Pages the first call opened: the repair has no web access, so the model is told they count for checkedWeb. */
+  opened: readonly string[];
 }
 
 type LivingStepInput = LivingProviderInput & { repair?: LivingRepair };
@@ -68,7 +70,10 @@ const repairNote = (repair: LivingRepair): string =>
     allowed: JSON.stringify(repair.allowed),
     // Only the allowed keys are named, never a rejected one: it is the model's own text.
     fields: JSON.stringify(ENVELOPE_KEYS)
-  });
+  }) +
+  (repair.opened.length
+    ? " " + renderTemplate(livingNodeRepairWebTemplate, { opened: JSON.stringify(repair.opened) })
+    : "");
 
 const step: StepDefinition<LivingStepInput, unknown> = {
   id: "living-node-change-set",
@@ -532,10 +537,11 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
     const code = error instanceof Error ? error.message : "";
     if (!REPAIRABLE.has(code) || signal.aborted) throw error;
     const parsed = lastParsed;
-    const allowed = [...input.evidence.map(item => item.id), ...openedUrlsFromEvents(events)];
+    const opened = openedUrlsFromEvents(events);
+    const allowed = [...input.evidence.map(item => item.id), ...opened];
     let repairInput: LivingStepInput;
     try {
-      repairInput = { ...input, repair: { code, operation: locate(parsed, code), allowed } };
+      repairInput = { ...input, repair: { code, operation: locate(parsed, code), allowed, opened } };
       prepareStep(step, repairInput);
     } catch {
       // A repair that no longer fits the prompt budget is not sent; the original rejection stands.

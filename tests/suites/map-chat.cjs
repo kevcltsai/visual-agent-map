@@ -10097,6 +10097,7 @@ integrationTest('resume: a plan card that was never applied before the reload sh
   eq(['zh-TW', 'zh-CN'].map(l => translate(l, 'ui.map_chat_chain_resume_0', 3)), ['從第 3 輪接著做', '从第 3 轮接着做']);
   eq(['zh-TW', 'zh-CN'].map(l => translate(l, 'ui.map_chat_chain_interrupted_0_1', 3, 8)), ['自動接續在外掛重新載入時中斷：停在第 3／8 輪。', '自动接续在插件重新加载时中断：停在第 3／8 轮。']);
   assert.equal(findAll(c.logEl, i => hasClass(i, 'vam-map-chat-resume')).length, 1, 'once, under the last reply only');
+  const actions = find(c.logEl, i => hasClass(i, 'vam-map-chat-actions')); assert.ok(actions, 'one flat action row'); assert.ok(find(actions, i => i === button), 'the resume button sits in the action row'); assert.ok(find(box, i => i === button) === undefined, 'no box inside the message box: the button is not in the resume text box');
 });
 
 integrationTest('resume: the button sends auto round 3 with the remaining, the message and the selection from the record, writes resumed:true, and a second press sends nothing', async () => {

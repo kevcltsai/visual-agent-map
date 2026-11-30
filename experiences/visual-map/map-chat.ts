@@ -3759,7 +3759,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return !(batch && ((batch.restored && !batch.ended) || batch.running));
   }
   /** What an interrupted chain says and the one button that goes on with the next round. */
-  private buildResume(row: HTMLElement, message: MapChatMessage, point: MapChatResumePoint): void {
+  private buildResume(row: HTMLElement, message: MapChatMessage, point: MapChatResumePoint, actions: HTMLElement): void {
     const box = row.createDiv({
       cls: "vam-map-chat-batch vam-map-chat-resume",
       attr: { role: "status", tabindex: "-1" }
@@ -3771,7 +3771,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       });
     if (point.remaining.trim())
       box.createDiv({ cls: "vam-map-chat-batch-left", text: t("ui.map_chat_chain_left_0", point.remaining) });
-    const run = box.createEl("button", {
+    const run = actions.createEl("button", {
       cls: "vam-map-chat-batch-rerun vam-map-chat-resume-run",
       text: t("ui.map_chat_chain_resume_0", point.round),
       attr: { type: "button" }
@@ -3871,8 +3871,18 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (message.chainNote)
       row.createDiv({ cls: `vam-map-chat-chain-note is-${message.chainNote.reason}`, text: message.chainNote.text });
     if (message.batch) this.buildBatch(row, message, message.batch);
-    if (this.resumeShown(message) && message.resume) this.buildResume(row, message, message.resume);
-    if (message.replyUndo && !undoPlaced) this.buildReplyUndo(row, message.replyUndo.token);
+    // One flat action row (resume, retry, undo) lives in the message's own box; no box inside a box.
+    const asked = this.messages[this.messages.indexOf(message) - 1];
+    const retryable = this.canRetry(message, asked);
+    const resumable = this.resumeShown(message) && !!message.resume;
+    const undoable = !!message.replyUndo && !undoPlaced;
+    const actions =
+      resumable || undoable || retryable ? row.createDiv({ cls: "vam-map-chat-actions" }) : null;
+    if (resumable && message.resume && actions) {
+      this.buildResume(row, message, message.resume, actions);
+      row.appendChild(actions);
+    }
+    if (undoable && message.replyUndo && actions) this.buildReplyUndo(actions, message.replyUndo.token);
     if (message.bookOffer) {
       const book = row.createEl("button", {
         cls: "mod-cta vam-map-chat-book-offer",
@@ -3882,11 +3892,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       book.addEventListener("click", () => this.host.startBook?.());
     }
     // What the AI actually did comes straight after what it said; the buttons that act on the answer come last.
-    const asked = this.messages[this.messages.indexOf(message) - 1];
     let more: HTMLButtonElement | null = null;
-    if (this.canRetry(message, asked) && asked?.origin) {
+    if (retryable && asked?.origin && actions) {
       const origin = asked.origin;
-      more = row.createEl("button", {
+      more = actions.createEl("button", {
         cls: "vam-map-chat-retry",
         text: t("ui.map_chat_retry"),
         attr: { type: "button" }

@@ -952,6 +952,9 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 /* A research batch the chat started that stopped, failed in part or was cut by a reload: what is left, and the button that runs it. */
 .vam-map-chat-batch { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--color-orange); border-radius: var(--radius-s); background: var(--background-modifier-hover); color: var(--text-normal); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
 .vam-map-chat-batch-left { color: var(--text-muted); }
+.vam-map-chat-msg .vam-map-chat-batch.vam-map-chat-resume { margin-top: 4px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.vam-map-chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.vam-map-chat .vam-map-chat-actions button.vam-map-chat-retry, .vam-view .vam-map-chat .vam-map-chat-actions button.vam-map-chat-undo-reply { margin-top: 0; }
 .vam-map-chat-batch-more { margin-left: 0.25em; }
 .vam-map-chat .vam-map-chat-batch button.vam-map-chat-batch-rerun { height: auto; padding: 3px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); }
 .vam-map-chat .vam-map-chat-batch button.vam-map-chat-batch-rerun:hover { background: var(--background-modifier-hover); }

@@ -1761,6 +1761,63 @@ test('stopping one round (its card Stop) leaves the other round running', async 
   eq(h.view.promptBatch.outcome, ONE(1));
 });
 
+// Holds the next readMap (Run All's planning) until the returned release is called; later reads go straight through.
+function holdNextMapRead(h) {
+  const read = h.repo.readMap.bind(h.repo);
+  let release;
+  const gate = new Promise(resolve => (release = resolve));
+  let held = false;
+  h.repo.readMap = async (...args) => { if (!held) { held = true; await gate; } return read(...args); };
+  return release;
+}
+
+test('Run Card that takes a card while Run All is still planning: Run All does not shrink to that round; it ends busy, the card round goes on', async () => {
+  const h = await harness(TREE);
+  const release = holdNextMapRead(h);
+  await h.runAll();
+  const all = h.view.promptBatch;
+  assert.equal(all.all, true);
+  h.plan.pause.add('leaf1');
+  h.view.startPromptRun([h.node('leaf1').id]);
+  await until(() => h.calls.length === 1);
+  const card = h.view.promptBatch;
+  assert.notEqual(card, all);
+  const before = h.notices.length;
+  release();
+  await until(() => all.outcome);
+  assert.equal(all.outcome.stopped, true, 'not reported as a normal finish');
+  eq(all.outcome, ONE(0, { stopped: true }));
+  assert.ok(h.notices.slice(before).some(n => String(n.message ?? n.text ?? n).includes(S.load('i18n.ts').t('ui.prompt_run_busy'))), 'the busy notice shows');
+  assert.equal(card.outcome, undefined, 'the card round goes on');
+  h.plan.go();
+  await until(() => card.outcome);
+  eq(card.outcome, ONE(1));
+  eq(h.calls.map(c => c.key), ['leaf1'], 'no other card ran');
+});
+
+test('toolbar Run all with a Run Card beside it: the button shows and stops the Run All batch, not the latest card round', async () => {
+  const h = await harness(TREE);
+  const release = holdNextMapRead(h);
+  await h.runAll();
+  const all = h.view.promptBatch;
+  h.plan.hang.add('leaf1');
+  h.view.startPromptRun([h.node('leaf1').id]);
+  await until(() => h.calls.length === 1);
+  const card = h.view.promptBatch;
+  assert.notEqual(card, all);
+  assert.equal(h.view.shownPromptBatch(), all);
+  h.view.stopPromptBatch();
+  assert.equal(all.controller.signal.aborted, true, 'the Run All round stops');
+  assert.equal(card.controller.signal.aborted, false, 'the card round goes on');
+  release();
+  await until(() => all.outcome);
+  assert.equal(all.outcome.stopped, true);
+  assert.equal(h.view.shownPromptBatch(), card, 'with Run All over, the button shows the card round');
+  h.view.stopPromptBatch();
+  await until(() => card.outcome);
+  assert.equal(card.outcome.stopped, true);
+});
+
 // ---- trial card in Run All (execution boundary) -----------------------------------------------------------------------
 async function ranOnce() {
   const h = await harness(TREE);

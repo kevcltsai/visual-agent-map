@@ -22778,10 +22778,12 @@ export class VisualAgentMapView extends ItemView {
       (!!this.promptBatch && !this.promptBatch.outcome) || [...this.livingBatches.keys()].some(state => !state.outcome)
     );
   }
-  /** The batch the Run All button shows and stops: the latest one still going on this map. */
+  /** The batch the Run All button shows and stops: the Run All one still going on this map, else the latest one. */
   private shownPromptBatch(): PromptBatchState | null {
-    const live = [this.promptBatch, ...[...this.livingBatches.keys()].reverse()];
-    return live.find(state => !!state && !state.outcome && state.mapPath === this.path) ?? null;
+    const live = [this.promptBatch, ...[...this.livingBatches.keys()].reverse()].filter(
+      (state): state is PromptBatchState => !!state && !state.outcome && state.mapPath === this.path
+    );
+    return live.find(state => state.all) ?? live[0] ?? null;
   }
   private leavePromptBatches(): void {
     this.promptBatch?.leave?.();
@@ -22860,7 +22862,13 @@ export class VisualAgentMapView extends ItemView {
     let followed = run;
     const stopRound = (): void => run.cancel();
     stop?.addEventListener("abort", stopRound, { once: true });
-    const state: PromptBatchState = { mapPath, controller: run.controller, total: 0, finished: 0 };
+    const state: PromptBatchState = {
+      mapPath,
+      controller: run.controller,
+      total: 0,
+      finished: 0,
+      ...(requested ? {} : { all: true })
+    };
     const previous = this.promptBatch;
     const cards = new Set<string>();
     this.promptBatch = state;
@@ -23022,10 +23030,16 @@ export class VisualAgentMapView extends ItemView {
         );
       } catch (cause) {
         // Planning found a card another round holds: this Run Card follows that round instead (unless stopped meanwhile).
-        holder = cause instanceof LivingBusyError && !run.signal.aborted ? cause.holder : undefined;
+        // Run All does not shrink to that round: it ends as busy, so the cards it did not run are not reported as finished.
+        holder = requested && cause instanceof LivingBusyError && !run.signal.aborted ? cause.holder : undefined;
         if (!holder) {
           error = true;
-          if (current()) new Notice(this.plugin.recordFailure(t("ui.ai_card"), cause));
+          if (current())
+            new Notice(
+              cause instanceof LivingBusyError
+                ? t("ui.prompt_run_busy")
+                : this.plugin.recordFailure(t("ui.ai_card"), cause)
+            );
         }
       } finally {
         stop?.removeEventListener("abort", stopRound);

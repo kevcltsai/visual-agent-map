@@ -39,4 +39,34 @@ function aiCallsFor(mod, options, activeTasks) {
   });
 }
 
-module.exports = { loadWithAiCalls, aiCallsFor };
+/**
+ * A fake provider runtime that records every dispatched request (KF01/KF16 payload checks, KF22 no-web).
+ * `reply(call)` answers each call (default: empty string). `calls[i]` = { prompt, model, effort, schema, controls }.
+ */
+function captureRequests(reply = () => '') {
+  const calls = [];
+  const runtime = { runTask: async (prompt, model, effort, schema, controls) => { const call = { prompt, model, effort, schema, controls }; calls.push(call); return reply(call); } };
+  return { runtime, calls, prompts: () => calls.map(call => call.prompt) };
+}
+
+/**
+ * Throws when a dispatched request (or an array of them) could reach the web: the same flags the Living Node forbidden-web
+ * dispatch sets (living-node-provider.ts: webSearch false, textOnly true, searchBudget 0, optionalWebSearch false), and no web tool in allowedTools.
+ */
+function assertNoWeb(args) {
+  const assert = require('node:assert/strict');
+  const list = Array.isArray(args) ? args : [args];
+  assert.ok(list.length > 0, 'assertNoWeb: no dispatched request to check');
+  list.forEach((call, i) => {
+    const c = call.controls || call;
+    assert.ok(!c.webSearch, `request ${i}: webSearch is on`);
+    assert.ok(!c.webSearchOnly, `request ${i}: webSearchOnly is on`);
+    assert.ok(!c.optionalWebSearch, `request ${i}: optionalWebSearch is on`);
+    assert.ok(!c.searchBudget, `request ${i}: searchBudget is ${c.searchBudget}`);
+    assert.equal(c.textOnly, true, `request ${i}: textOnly is not set`);
+    const tools = [].concat(c.allowedTools || [], c.tools || []).map(String);
+    assert.ok(!tools.some(tool => /web/i.test(tool)), `request ${i}: web tool allowed: ${tools.join(',')}`);
+  });
+}
+
+module.exports = { loadWithAiCalls, aiCallsFor, captureRequests, assertNoWeb };

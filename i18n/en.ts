@@ -3002,6 +3002,8 @@ export const en = {
     "Research this topic in depth: add viewpoints, counterexamples and recent data it does not cover yet.",
   "ui.topic_chat_suggest_expand":
     "Break this topic into subtopics to explore further; each subtopic should be researchable on its own.",
+  "ui.topic_chat_suggest_where_0_1_2": "Topic: {0}. Map root: {1}. Path: {2}.",
+  "ui.topic_chat_suggest_root_0": "Topic: {0} (the map root).",
   "ui.topic_chat_suggest_synthesize":
     "Synthesize the findings of the subtopics below: which conclusions agree, which conflict, and what is still missing.",
   "ui.topic_chat_research_done": "Research finished; the result was written back to this topic.",

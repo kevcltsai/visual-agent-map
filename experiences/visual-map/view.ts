@@ -18013,6 +18013,7 @@ export class VisualAgentMapView extends ItemView {
     const node = (): MapNode | undefined => this.map?.nodes.find(item => item.id === entry.nodeId);
     return {
       topicTitle: () => this.notes.get(entry.nodeId)?.title ?? node()?.path ?? "",
+      suggestionPath: () => this.chatAncestorTitles(entry.nodeId),
       mapSourceCount: () => this.mapSourcesControl?.sourceCount ?? 0,
       anchor: () => {
         const card = this.cardEls.get(entry.nodeId);
@@ -25612,6 +25613,20 @@ export class VisualAgentMapView extends ItemView {
     return null;
   }
   /** The title of a card as the chat shows it (the note's title, else its path); null when the card is no longer on the map. */
+  /** Titles from the map root to the parent of `id` (empty for the root); from the open map and the loaded notes only. */
+  private chatAncestorTitles(id: string): string[] {
+    const titles: string[] = [],
+      seen = new Set([id]);
+    let parent = this.map?.nodes.find(item => item.id === id)?.parentId;
+    while (parent && !seen.has(parent)) {
+      seen.add(parent);
+      const n = this.map?.nodes.find(item => item.id === parent);
+      if (!n) break;
+      titles.unshift(this.notes.get(n.id)?.title ?? n.path);
+      parent = n.parentId;
+    }
+    return titles;
+  }
   private chatTopicTitle(id: string): string | null {
     const node = this.map?.nodes.find(item => item.id === id);
     return node ? (this.notes.get(id)?.title ?? node.path) : null;

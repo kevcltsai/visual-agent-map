@@ -2820,6 +2820,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.topic_chat_you_0": "你・{0}",
   "ui.topic_chat_suggest_research": "深入研究這個議題：補上目前還沒涵蓋的觀點、反例和最新資料。",
   "ui.topic_chat_suggest_expand": "把這個議題拆成子議題往下探索，每個子議題要能各自研究。",
+  "ui.topic_chat_suggest_where_0_1_2": "議題：{0}。心智圖根議題：{1}。路徑：{2}。",
+  "ui.topic_chat_suggest_root_0": "議題：{0}（心智圖根議題）。",
   "ui.topic_chat_suggest_synthesize": "整合底下子議題的發現：哪些結論一致、哪些互相矛盾、還缺什麼。",
   "ui.topic_chat_research_done": "研究完成，結果已寫回這個議題。",
   "ui.topic_chat_expand_done_0_1": "已建立 {0} 個子議題：{1}。",

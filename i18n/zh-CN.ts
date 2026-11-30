@@ -2820,6 +2820,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.topic_chat_you_0": "你・{0}",
   "ui.topic_chat_suggest_research": "深入研究这个议题：补上目前还没涵盖的观点、反例和最新资料。",
   "ui.topic_chat_suggest_expand": "把这个议题拆成子议题往下探索，每个子议题要能各自研究。",
+  "ui.topic_chat_suggest_where_0_1_2": "议题：{0}。思维导图根议题：{1}。路径：{2}。",
+  "ui.topic_chat_suggest_root_0": "议题：{0}（思维导图根议题）。",
   "ui.topic_chat_suggest_synthesize": "整合底下子议题的发现：哪些结论一致、哪些互相矛盾、还缺什麼。",
   "ui.topic_chat_research_done": "研究完成，结果已写回这个议题。",
   "ui.topic_chat_expand_done_0_1": "已建立 {0} 个子议题：{1}。",

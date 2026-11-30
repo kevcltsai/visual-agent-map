@@ -13,10 +13,16 @@
       "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;window.__kf=window.__kf||{calls:[],failTitles:[],hangDraft:false};window.__kf.calls.length=0;window.__kf.failTitles.length=0;window.__kf.hangDraft=false;return true})()"
     },
     {
+      "eval": "app.plugins.plugins['visual-agent-map'].changeLanguage('en')"
+    },
+    {
+      "sleep": 500
+    },
+    {
       "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];const k=window.__kf;if(!k.orig){k.orig=p.aiCalls.run.bind(p.aiCalls);p.aiReadyForModel=async()=>true;p.aiCalls.run=async(prepared,options,finish)=>{const name=options.taskName;k.calls.push(name);if(name==='analysis-draft'){if(k.hangDraft)await new Promise(r=>options.signal.addEventListener('abort',r,{once:true}));if(options.signal.aborted)throw new Error('stopped');return finish(JSON.stringify({\"proposedMapTitle\": \"Market entry analysis\", \"sourceCoverage\": \"All three source notes\", \"warnings\": [], \"nodes\": [{\"draftId\": \"root\", \"parentDraftId\": null, \"title\": \"Should we enter the market?\", \"savedPrompt\": \"Answer the core question using only the direct children. State the criteria and the uncertainty. Do not search the web.\"}, {\"draftId\": \"cost\", \"parentDraftId\": \"root\", \"title\": \"Cost\", \"savedPrompt\": \"Collect the cost evidence: unit, scope, as-of date and source reliability. If a figure is not available say so instead of estimating.\", \"evidenceNeeds\": [\"current cost sheet\"]}, {\"draftId\": \"risk\", \"parentDraftId\": \"root\", \"title\": \"Risk\", \"savedPrompt\": \"Collect the risk evidence: regulation, supplier concentration, as-of date and source reliability. If no data is available say so.\"}, {\"draftId\": \"demand\", \"parentDraftId\": \"root\", \"title\": \"Demand\", \"savedPrompt\": \"Collect the demand evidence: search interest, customer requests, as-of date and source reliability. If no data is available say so.\"}]}),{signal:options.signal,parsed(){}});}if(name==='living-node'){const input=prepared.input;const title=JSON.parse(input.context).documents[0].title;k.calls.push('ln:'+title);(k.tasks=k.tasks||{})[title]=options.task||null;if(options.signal.aborted)throw new Error('stopped');if(k.failTitles.includes(title))throw new Error('stub provider failed: '+title);const text='Result: '+title;const ops=input.base.output.text===text?[]:[{kind:'output',text,evidence:[]}];return finish(JSON.stringify({baseRevision:input.base.revision,requiresWeb:false,operations:ops}),{signal:options.signal,parsed(){}});}return k.orig(prepared,options,finish);};}return true})()"
     },
     {
-      "eval": "(()=>{window.__kf.base=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length;return window.__kf.base})()"
+      "eval": "(()=>{window.__kf.base=app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).length;return window.__kf.base})()"
     },
     {
       "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab(\"Agent Workspace/Topics/KF Source/Map.md\").then(v=>!!v)"
@@ -26,8 +32,23 @@
       "timeoutMs": 30000
     },
     {
+      "waitUntil": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")",
+      "timeoutMs": 30000
+    },
+    {
       "assert": "source map open",
       "eval": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "gone": true,
+      "timeoutMs": 10000
     },
     {
       "eval": "app.commands.executeCommandById('visual-agent-map:build-analysis-tree')"
@@ -64,7 +85,7 @@
     },
     {
       "assert": "KF17: Create was refused, no map exists",
-      "eval": "app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length===window.__kf.base"
+      "eval": "app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).length===window.__kf.base"
     },
     {
       "assert": "KF17: the draft is read-only (node editor disabled or Create disabled)",
@@ -91,6 +112,21 @@
     },
     {
       "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('Agent Workspace/Topics/KF Source/Notes/kf-cost.md');await app.vault.process(f,t=>t.replace('Unit cost is 19 per item','Unit cost is 12 per item'));return true})()"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "gone": true,
+      "timeoutMs": 10000
+    },
+    {
+      "assert": "KF17: the review window closed after the check",
+      "eval": "!document.querySelector('.vam-review-modal')"
     }
   ]
 }

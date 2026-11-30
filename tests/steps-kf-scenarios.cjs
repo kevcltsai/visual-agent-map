@@ -11,7 +11,7 @@ const dir = path.join(__dirname, '..', 'scripts', 'scenarios');
 const files = fs.readdirSync(dir).filter(name => /^kf-.*\.json$/.test(name)).sort();
 
 test('the KF scenario set is present', () => {
-  assert.deepEqual(files, ['kf-build-live.json', 'kf-build.json', 'kf-explore.json', 'kf-legacy-live.json', 'kf-legacy.json', 'kf-locale.json', 'kf-recovery.json', 'kf-runall-live.json', 'kf-runall.json', 'kf-stale.json']);
+  assert.deepEqual(files, ['kf-build-live.json', 'kf-build.json', 'kf-explore.json', 'kf-legacy-live.json', 'kf-legacy.json', 'kf-locale.json', 'kf-recovery.json', 'kf-runall-live.json', 'kf-runall.json', 'kf-stale.json', 'kf-theme.json']);
 });
 
 for (const name of files) {

@@ -12,13 +12,23 @@
       "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;window.__kf=window.__kf||{calls:[],failTitles:[],hangDraft:false};window.__kf.calls.length=0;window.__kf.failTitles.length=0;window.__kf.hangDraft=false;return true})()"
     },
     {
-      "eval": "(()=>{window.__kf.base=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length;return window.__kf.base})()"
+      "eval": "app.plugins.plugins['visual-agent-map'].changeLanguage('en')"
+    },
+    {
+      "sleep": 500
+    },
+    {
+      "eval": "(()=>{window.__kf.base=app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).length;return window.__kf.base})()"
     },
     {
       "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab(\"Agent Workspace/Topics/KF Source/Map.md\").then(v=>!!v)"
     },
     {
       "waitFor": ".vam-view",
+      "timeoutMs": 30000
+    },
+    {
+      "waitUntil": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")",
       "timeoutMs": 30000
     },
     {

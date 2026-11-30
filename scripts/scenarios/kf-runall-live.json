@@ -13,7 +13,13 @@
       "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;window.__kf=window.__kf||{calls:[],failTitles:[],hangDraft:false};window.__kf.calls.length=0;window.__kf.failTitles.length=0;window.__kf.hangDraft=false;return true})()"
     },
     {
-      "eval": "(()=>{window.__kf.base=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length;return window.__kf.base})()"
+      "eval": "app.plugins.plugins['visual-agent-map'].changeLanguage('en')"
+    },
+    {
+      "sleep": 500
+    },
+    {
+      "eval": "(()=>{window.__kf.base=app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).length;return window.__kf.base})()"
     },
     {
       "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab(\"Agent Workspace/Topics/KF Source/Map.md\").then(v=>!!v)"
@@ -23,8 +29,23 @@
       "timeoutMs": 30000
     },
     {
+      "waitUntil": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")",
+      "timeoutMs": 30000
+    },
+    {
       "assert": "source map open",
       "eval": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "gone": true,
+      "timeoutMs": 10000
     },
     {
       "eval": "app.commands.executeCommandById('visual-agent-map:build-analysis-tree')"
@@ -50,7 +71,7 @@
       "eval": "document.querySelector(\".vam-analysis-review-actions .mod-cta\").click()"
     },
     {
-      "waitUntil": "app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length>=window.__kf.base+1",
+      "waitUntil": "app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).length>=window.__kf.base+1",
       "timeoutMs": 60000
     },
     {
@@ -59,7 +80,7 @@
       "timeoutMs": 30000
     },
     {
-      "waitUntil": "(()=>{const m=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop();return app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===m)})()",
+      "waitUntil": "(()=>{const m=app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).pop();return app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===m)})()",
       "timeoutMs": 30000
     },
     {
@@ -70,12 +91,12 @@
       "click": ".vam-run-all"
     },
     {
-      "waitUntil": "(()=>{const v=app.plugins.plugins['visual-agent-map'].views().find(v=>v.path===app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop());return !!v.promptBatch?.outcome})()",
+      "waitUntil": "(()=>{const v=app.plugins.plugins['visual-agent-map'].views().find(v=>v.path===app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).pop());return !!v.promptBatch?.outcome})()",
       "timeoutMs": 540000
     },
     {
       "assert": "live Run All finished with an outcome",
-      "eval": "(()=>{const o=app.plugins.plugins['visual-agent-map'].views().find(v=>v.path===app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop()).promptBatch.outcome;window.__kf.outcome=JSON.stringify(o);return !!o})()"
+      "eval": "(()=>{const o=app.plugins.plugins['visual-agent-map'].views().find(v=>v.path===app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).pop()).promptBatch.outcome;window.__kf.outcome=JSON.stringify(o);return !!o})()"
     },
     {
       "assert": "record outcome",

@@ -29,6 +29,16 @@ export interface CommitRepo {
   publishedMapId(root: string): Promise<string | null>;
   publishMap(root: string, map: MapDocument): Promise<string>;
   readNote(path: string, map?: MapDocument): Promise<{ prompt: string; aiCard?: boolean }>;
+  readNoteText(path: string): Promise<string>;
+  previewNote(
+    title: string,
+    model: string,
+    map: MapDocument,
+    mapPath: string,
+    modelSource: ModelSource,
+    initial: { nodeId: string },
+    avoid: ReadonlySet<string>
+  ): { content: string };
 }
 
 export interface CommitPorts {
@@ -108,6 +118,9 @@ export function commitAnalysisTree(request: CommitRequest, ports: CommitPorts): 
   return promise;
 }
 
+/** The model lines are the one thing a later attempt may legitimately differ in (the current model choice can change between attempts). */
+const withoutModel = (text: string): string => text.replace(/^(?:model|model-source|reasoning-level): .*\n/gm, "");
+
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 async function run(request: CommitRequest, ports: CommitPorts): Promise<CommitResult> {
@@ -182,12 +195,24 @@ async function run(request: CommitRequest, ports: CommitPorts): Promise<CommitRe
       const existing = resume ? await repo.findNodeNote(folder, item.id) : null;
       let node: MapNode;
       if (existing) {
-        // A note of an earlier attempt: reused only while it is still the empty shell (or already the draft's card); anything else is the user's.
+        // A note of an earlier attempt: reused only while its text is exactly the empty note this commit wrote (or it already is the
+        // draft's card); anything else, even an added line, is the user's.
         const note = await repo.readNote(existing);
-        const mine = note.prompt === item.prompt;
-        if (note.aiCard ? !mine : note.prompt !== "" && !mine)
-          throw new Error(`${existing} was changed after the earlier attempt and is left as it is`);
-        if (!(note.aiCard && mine)) configure.add(item.id);
+        const done = !!note.aiCard && note.prompt === item.prompt;
+        if (!done) {
+          const empty = repo.previewNote(
+            item.title,
+            request.model,
+            map,
+            mapPath,
+            request.modelSource,
+            { nodeId: item.id },
+            new Set()
+          ).content;
+          if (withoutModel(await repo.readNoteText(existing)) !== withoutModel(empty) || note.aiCard)
+            throw new Error(`${existing} was changed after the earlier attempt and is left as it is`);
+        }
+        if (!done) configure.add(item.id);
         node = { id: item.id, path: existing, parentId: null, x: 80, y: 80, collapsed: false };
       } else {
         node = await repo.createNote(item.title, request.model, map, mapPath, request.modelSource, { nodeId: item.id });

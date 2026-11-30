@@ -246,3 +246,40 @@ test('existing createMap is unchanged: a folder, Map.md with a new id, topic fol
   for (const name of ['Notes', 'Unassigned', 'Archive']) assert.ok(files.get(`${root}/${name}`));
   assert.ok(contents.has(path));
 });
+
+test('review fix (Medium): a leftover empty-looking note with added text is the user\'s: the resume stops as partial and leaves it', async () => {
+  const h = await harness();
+  const fault = failNth(h.app.vault, 'create', { at: 3, when: pathMatches('/Notes/') });
+  await assert.rejects(commit.commitAnalysisTree(h.request(), h.ports), e => e instanceof commit.CommitPartialError);
+  fault.restore();
+  const [path] = allNotes(h);
+  const edited = `${h.contents.get(path)}\nMy own paragraph.\n`;
+  h.contents.set(path, edited);
+  await assert.rejects(commit.commitAnalysisTree(h.request(), h.ports), e => e instanceof commit.CommitPartialError && /changed after/.test(e.reason));
+  assert.equal(h.contents.get(path), edited);
+  assert.equal(mapsIn(h).length, 0);
+});
+
+test('review fix (Medium): untouched leftover notes are still reused on resume even if the current model differs', async () => {
+  const h = await harness();
+  const fault = failNth(h.app.vault, 'create', { at: 3, when: pathMatches('/Notes/') });
+  await assert.rejects(commit.commitAnalysisTree(h.request(), h.ports), e => e instanceof commit.CommitPartialError);
+  fault.restore();
+  await commit.commitAnalysisTree({ ...h.request(), model: 'other-model' }, h.ports);
+  assert.equal(mapsIn(h).length, 1);
+  assert.equal(allNotes(h).length, 3);
+});
+
+test('review fix (Low): a resume does not write into a folder that now holds a foreign Map.md', async () => {
+  const h = await harness();
+  const fault = failNth(h.app.vault, 'create', { at: 3, when: pathMatches('/Notes/') });
+  await assert.rejects(commit.commitAnalysisTree(h.request(), h.ports), e => e instanceof commit.CommitPartialError);
+  fault.restore();
+  const folder = h.store.get('op-1').folder;
+  const foreign = core.serializeMap({ version: 1, id: 'someone-else', title: 'Foreign', nodes: [], viewport: { x: 0, y: 0, zoom: 1 } });
+  await h.app.vault.create(`${folder}/Map.md`, foreign);
+  const notesBefore = allNotes(h).length;
+  await assert.rejects(commit.commitAnalysisTree(h.request(), h.ports), e => e instanceof commit.CommitRejectedError && e.reason === 'reserve_failed');
+  assert.equal(h.contents.get(`${folder}/Map.md`), foreign);
+  assert.equal(allNotes(h).length, notesBefore);
+});

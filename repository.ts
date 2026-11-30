@@ -2766,6 +2766,9 @@ export class Repository {
    */
   async reserveMapFolder(root: string, resume = false): Promise<void> {
     await this.folder(this.settings.mindMapsFolder);
+    // A resume is for an unpublished folder of the same operation: one that already holds a Map.md is a map (its own or another's) and is not written to.
+    if (resume && this.app.vault.getAbstractFileByPath(`${root}/Map.md`))
+      throw new Error(`${root} already holds a map and is left as it is`);
     if (!resume) await this.app.vault.createFolder(root);
     await this.ensureTopicFolders(root);
   }
@@ -2779,6 +2782,11 @@ export class Repository {
       if (text(frontmatter(await this.app.vault.cachedRead(child))["node-id"]) === nodeId) return child.path;
     }
     return null;
+  }
+
+  /** The exact text of a note file (the commit compares a leftover note with the empty note it would have written). */
+  async readNoteText(path: string): Promise<string> {
+    return this.app.vault.read(this.file(path));
   }
 
   /** The map id of the Map.md in `root`, or null when there is none (or it cannot be read). */

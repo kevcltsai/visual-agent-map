@@ -1,7 +1,7 @@
 import type { MapNode } from "../../map-model";
 
 /** How many children of one batch research at the same time (argument research allows up to 9). */
-export const MAX_BATCH_CONCURRENCY = 6;
+export const MAX_BATCH_CONCURRENCY = 12;
 
 export interface ExpansionBatchState {
   parentPath: string;

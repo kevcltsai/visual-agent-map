@@ -24,25 +24,25 @@ test('a running expansion batch cannot be overwritten for the same parent', asyn
 });
 test('a batch reports topics waiting for a slot as queued until they start, and none after stop', async () => {
   const { ShallowExpansionCoordinator, MAX_BATCH_CONCURRENCY } = load('experiences/visual-map/expansion-batch.ts');
-  assert.equal(MAX_BATCH_CONCURRENCY, 6);
+  assert.equal(MAX_BATCH_CONCURRENCY, 12);
   const active = new Map(), states = new Map(), coordinator = new ShallowExpansionCoordinator(active, states);
   const release = new Map();
-  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n'];
   let running = 0, peak = 0;
   await coordinator.start('batch', ids.map(id => node(id)), async (child, _signal, accepted) => {
     accepted(); running++; peak = Math.max(peak, running);
     await new Promise(resolve => release.set(child.id, resolve)); running--;
   }, () => {});
-  await until(() => release.size === 6);
+  await until(() => release.size === 12);
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.equal(release.size, 6, 'no seventh child starts while six are running');
-  assert.deepEqual(ids.map(id => coordinator.isQueued(`${id}.md`)), [false, false, false, false, false, false, true, true]);
+  assert.equal(release.size, 12, 'no thirteenth child starts while twelve are running');
+  assert.deepEqual(ids.map(id => coordinator.isQueued(`${id}.md`)), [...Array(12).fill(false), true, true]);
   release.get('a')();
-  await until(() => release.has('g'));
-  assert.equal(coordinator.isQueued('g.md'), false); assert.equal(coordinator.isQueued('h.md'), true);
+  await until(() => release.has('m'));
+  assert.equal(coordinator.isQueued('m.md'), false); assert.equal(coordinator.isQueued('n.md'), true);
   coordinator.stop('batch');
-  assert.equal(coordinator.isQueued('h.md'), false);
-  assert.equal(peak, 6, 'at most six at once');
+  assert.equal(coordinator.isQueued('n.md'), false);
+  assert.equal(peak, 12, 'at most twelve at once');
   for (const resolve of release.values()) resolve();
   await until(() => states.get('batch').status === 'stopped');
 });

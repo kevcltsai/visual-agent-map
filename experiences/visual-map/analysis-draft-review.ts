@@ -66,6 +66,8 @@ export class AnalysisDraftReview {
   private selected: string;
   private approval: DraftApproval | null = null;
   private opId: string | null = null;
+  /** A root-only draft is a single evidence task: the first Create asks, the second (same revision) approves. */
+  private singleConfirmed = false;
   private phase: Phase = "edit";
   private partialFolder: string | null = null;
   private createdPath: string | null = null;
@@ -212,6 +214,7 @@ export class AnalysisDraftReview {
     this.validation = next.validation;
     this.approval = null;
     this.opId = null;
+    this.singleConfirmed = false;
     this.banner.setText("");
     this.refresh();
   }
@@ -350,7 +353,13 @@ export class AnalysisDraftReview {
     this.rebuildButton.hidden = this.phase !== "stale";
     this.openButton.hidden = this.phase !== "openFailed";
     this.createButton.setText(
-      t(this.phase === "creating" ? "ui.analysis_review_creating" : "ui.analysis_review_create")
+      t(
+        this.phase === "creating"
+          ? "ui.analysis_review_creating"
+          : this.singleConfirmed && this.validation.warnings.includes("root_has_no_children")
+            ? "ui.analysis_review_create_single"
+            : "ui.analysis_review_create"
+      )
     );
   }
 
@@ -361,6 +370,12 @@ export class AnalysisDraftReview {
       this.banner.setText(
         approved.issues.map(issue => this.issueText(issue)).join(" ") || t("ui.analysis_review_issues")
       );
+      return;
+    }
+    if (this.validation.warnings.includes("root_has_no_children") && !this.singleConfirmed) {
+      this.singleConfirmed = true;
+      this.banner.setText(t("ui.analysis_review_single_confirm"));
+      this.refresh();
       return;
     }
     // One operation id per approved revision: a second click of the same revision is the same operation.

@@ -270,3 +270,15 @@ test('KF11 live defect triage: a batch whose outcome was cleared by hand counts 
   assert.equal(h.notices.length, 1, 'a visible notice, not silence');
   assert.match(String(h.notices[0].message ?? h.notices[0]), /already running/i);
 });
+
+test('spec 6 one-node analysis map: the only card is a valid leaf, Run All runs it once with no synthesis, and a repeat is no-change', async () => {
+  const h = await harness({ nodes: [{ draftId: 'r', parentDraftId: null, title: 'Single evidence', savedPrompt: 'Collect the 2024 revenue of Acme. Do not search the web.' }] });
+  const outcome = await h.runAll();
+  eq(outcome, { done: 1, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 0 });
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(h.calls[0].context.documents.map(d => d.title), ['Single evidence'], 'no child is read: it is a leaf');
+  assert.match(h.raw('Single evidence'), /Result: Single evidence/);
+  h.calls.length = 0;
+  const again = await h.runAll();
+  assert.equal(again.noChange, 1);
+});

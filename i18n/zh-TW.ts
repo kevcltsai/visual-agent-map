@@ -76,6 +76,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.analysis_review_move_down": "下移",
   "ui.analysis_review_create": "建立分析樹",
   "ui.analysis_review_creating": "建立中…",
+  "ui.analysis_review_create_single": "確認：建立單一任務",
+  "ui.analysis_review_single_confirm":
+    "這棵樹只有一個證據任務，沒有綜合步驟。再按一次按鈕即照此建立；若目標需要比較多個因素，請先新增子議題。",
   "ui.analysis_review_revision_0": "第 {0} 版。建立時只會核准這個版本；任何修改都會產生新的一版。",
   "ui.analysis_review_new_topic": "新議題",
   "ui.analysis_review_issues": "建立前請先修正",
@@ -116,7 +119,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.analysis_issue_too_deep": "分析樹太深（{1}）。",
   "ui.analysis_issue_framework_missing": "你的架構面向「{0}」沒有對應的議題標題。",
   "ui.analysis_issue_framework_order": "你的架構面向「{0}」的順序不對。",
-  "ui.analysis_issue_root_has_no_children": "分析樹只有根議題。",
+  "ui.analysis_issue_root_has_no_children":
+    "分析樹只有根議題，等於單一證據任務、沒有綜合步驟。若目標需要比較多個因素，請新增子議題。",
   "error.plain_analysis_context": "分析樹沒有完成",
   "ui.command_import_outline": "匯入大綱",
   "ui.command_import_exchange": "匯入 OPML 或 FreeMind 檔",

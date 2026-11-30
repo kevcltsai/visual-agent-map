@@ -78,6 +78,9 @@ export const en = {
   "ui.analysis_review_move_down": "Move down",
   "ui.analysis_review_create": "Create analysis tree",
   "ui.analysis_review_creating": "Creating…",
+  "ui.analysis_review_create_single": "Confirm: create the single task",
+  "ui.analysis_review_single_confirm":
+    "This tree is one evidence task with no synthesis. Press the button again to accept it as is, or add child topics if the goal needs several factors compared.",
   "ui.analysis_review_revision_0":
     "Revision {0}. Creating approves exactly this version; any edit makes a new revision.",
   "ui.analysis_review_new_topic": "New topic",
@@ -124,7 +127,8 @@ export const en = {
   "ui.analysis_issue_too_deep": "The tree is too deep ({1}).",
   "ui.analysis_issue_framework_missing": 'Your framework dimension "{0}" is missing as a topic title.',
   "ui.analysis_issue_framework_order": 'Your framework dimension "{0}" is out of order.',
-  "ui.analysis_issue_root_has_no_children": "The tree has only a root topic.",
+  "ui.analysis_issue_root_has_no_children":
+    "The tree has only a root topic, so it is one evidence task with no synthesis. If your goal compares several factors, add child topics.",
   "error.plain_analysis_context": "The analysis tree did not finish",
   "ui.command_import_outline": "Import outline",
   "ui.command_import_exchange": "Import OPML or FreeMind file",

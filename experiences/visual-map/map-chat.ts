@@ -4249,13 +4249,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const inProgress = batch.running === true || (!batch.ended && !batch.restored);
     const items = batch.topics.map(topic => ({
       title: topic.title,
-      status: (succeeded.has(topic.id)
-        ? "done"
-        : failed.has(topic.id)
-          ? "failed"
-          : inProgress
-            ? "running"
-            : "not_run")
+      status: succeeded.has(topic.id) ? "done" : failed.has(topic.id) ? "failed" : inProgress ? "running" : "not_run"
     }));
     const done = items.filter(item => item.status === "done").length;
     const failedCount = items.filter(item => item.status === "failed").length;

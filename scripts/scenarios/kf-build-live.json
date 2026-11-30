@@ -19,6 +19,9 @@
       "sleep": 500
     },
     {
+      "eval": "app.plugins.plugins['visual-agent-map'].setCurrentModel('claude:haiku').then(()=>app.plugins.plugins['visual-agent-map'].settings.cliModel)"
+    },
+    {
       "eval": "(()=>{window.__kf.base=app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).length;return window.__kf.base})()"
     },
     {

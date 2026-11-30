@@ -1757,6 +1757,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_task_done": "已完成",
   "ui.map_chat_task_partial": "部分完成",
   "ui.map_chat_task_failed": "失败",
+  "ui.map_chat_task_stopped": "已停止",
   "ui.map_chat_task_steps_now": "目前的步骤",
   "ui.map_chat_task_model_plan": "AI 自己列的步骤（程序没有验证）",
   "ui.map_chat_task_records": "完整执行记录与来源",

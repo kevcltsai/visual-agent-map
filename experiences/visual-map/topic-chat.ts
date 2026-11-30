@@ -650,9 +650,10 @@ export class TopicChatWindow {
       });
   }
 
-  /** Stop (■) joins the foot beside Send only while the run can be stopped; a typed addition still goes by Send or Enter. */
+  /** Stop (■) takes the Send slot only while the run can be stopped (Send is hidden then, like Map Chat); a typed addition still goes by Enter. */
   private paintStop(session: TopicChatSession): void {
     const stoppable = session.running && this.host.canStop();
+    this.sendEl.hidden = stoppable;
     if (!stoppable) {
       this.stopEl?.remove();
       this.stopEl = null;

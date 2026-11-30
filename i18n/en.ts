@@ -1867,6 +1867,7 @@ export const en = {
   "ui.map_chat_task_done": "Done",
   "ui.map_chat_task_partial": "Partly done",
   "ui.map_chat_task_failed": "Failed",
+  "ui.map_chat_task_stopped": "Stopped",
   "ui.map_chat_task_steps_now": "Steps so far",
   "ui.map_chat_task_model_plan": "The AI's own plan (listed by the AI, not checked by the program)",
   "ui.map_chat_task_records": "Full record and sources",

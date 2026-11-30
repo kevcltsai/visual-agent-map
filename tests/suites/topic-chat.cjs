@@ -1999,12 +1999,14 @@ test('topic chat window stop: a labelled ■ in the foot calls the host while th
   assert.equal(btn.iconName, 'square');
   assert.ok(hasClass(btn.parent, 'vam-topic-chat-foot'), 'in the composer foot beside send');
   assert.ok(btn.parent.children.indexOf(btn) < btn.parent.children.indexOf(f.send()));
+  assert.equal(f.send().hidden, true, 'running: stop takes the send slot, send is hidden');
   btn.click();
   assert.equal(f.calls.stop, 1);
   assert.deepEqual(f.calls.submit, []);
   f.refresh(); assert.equal(stopBtn(), btn, 'a repaint keeps the same key');
   stoppable = false; f.refresh();
   assert.equal(stopBtn(), undefined, 'closing gap (cannot stop): no stop button');
+  assert.equal(f.send().hidden, false, 'closing gap: send shows again');
   assert.ok(findAll(f.win.el, i => hasClass(i, 'is-running')).length === 1, 'the progress line stays');
   stoppable = true; f.session.running = false; f.refresh();
   assert.equal(stopBtn(), undefined, 'idle again: no stop button');

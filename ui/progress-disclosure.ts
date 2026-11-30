@@ -3,7 +3,7 @@
  * chat hosts: the host passes the words, the open state and what to do on a toggle, so Map Chat and Topic Chat can share it.
  * The button carries `aria-expanded`; the detail is built only while open (the host fills it).
  */
-export type ProgressDisclosureState = "running" | "done" | "partial" | "failed";
+export type ProgressDisclosureState = "running" | "done" | "partial" | "failed" | "stopped";
 
 export interface ProgressDisclosureOptions {
   /** Unique within the page; the button points at the detail with it. */
@@ -28,7 +28,13 @@ export interface ProgressDisclosure {
   detail: HTMLElement | null;
 }
 
-const MARK: Record<ProgressDisclosureState, string> = { running: "◌", done: "✓", partial: "⚠", failed: "✕" };
+const MARK: Record<ProgressDisclosureState, string> = {
+  running: "◌",
+  done: "✓",
+  partial: "⚠",
+  failed: "✕",
+  stopped: "■"
+};
 /** The mark of one step in the detail; the host adds the word for it (colour is never the only sign). */
 export function stepMark(status: "done" | "current" | "todo" | "failed"): string {
   return status === "done" ? "✓" : status === "current" ? "●" : status === "failed" ? "✕" : "○";

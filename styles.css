@@ -972,6 +972,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-progress-disclosure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .vam-progress-disclosure.is-partial .vam-progress-disclosure-mark { color: var(--text-warning); }
 .vam-progress-disclosure.is-failed .vam-progress-disclosure-mark { color: var(--text-error); }
+.vam-progress-disclosure.is-stopped .vam-progress-disclosure-mark { color: var(--text-muted); }
 .vam-progress-disclosure-chevron { margin-inline-start: 4px; color: var(--text-faint); }
 .vam-progress-disclosure-detail { display: flex; flex-direction: column; gap: 6px; padding-inline-start: 8px; border-inline-start: 2px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-map-chat button.vam-progress-disclosure-button.vam-map-chat-lines-toggle { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: normal; text-align: start; cursor: pointer; }
@@ -1939,6 +1940,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-topic-chat-steer.is-queued { border-left-style: dashed; border-left-color: var(--text-muted); }
 .vam-topic-chat-steer.is-queued .vam-topic-chat-steer-tag { color: var(--text-muted); }
 .vam-topic-chat-other-ways { align-self: flex-start; font-size: var(--font-ui-smaller); }
+.vam-topic-chat-send[hidden] { display: none; }
 .vam-topic-chat-send:disabled { opacity: 0.5; cursor: default; }
 .vam-topic-chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 6px; border: 1px solid var(--interactive-accent); border-radius: var(--radius-m); }
 .vam-topic-chat-input { box-sizing: border-box; width: 100%; min-width: 0; resize: none; border: 0; background: transparent; box-shadow: none; caret-color: var(--text-accent); }

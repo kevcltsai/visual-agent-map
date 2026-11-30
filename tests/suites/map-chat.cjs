@@ -9478,6 +9478,15 @@ test('chat layout: opening View details on a waiting plan and then applying it l
   g.panel.settlePlan(other, 'cancelled'); assert.equal(find(g.panel.logEl, i => hasClass(i, 'vam-map-chat-plan-state')) !== undefined, true, 'cancelled still shows its state');
 });
 
+test('chat layout: a stopped turn with done lines reads Stopped on its task line, never Done', () => {
+  const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('q');
+  f.panel.streamReply('some words');
+  const last = f.panel.messages.at(-1); last.lines.push({ status: 'done', text: 'Done: A' });
+  f.panel.markStopped();
+  const text = visibleText(toggleOf(f.panel.logEl));
+  assert.match(text, /Stopped/); assert.doesNotMatch(text, /Done/);
+});
+
 test('chat layout: results fold only the done lines into the counts and View details; failed, skipped, stopped and the closing notes are always shown', () => {
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('q');
   const note = 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.';

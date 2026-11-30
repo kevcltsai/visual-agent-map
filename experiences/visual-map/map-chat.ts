@@ -375,6 +375,8 @@ export interface MapChatMessage {
   seenImage?: { note: string };
   /** "Apply directly" wrote this reply: the token of its undo step, for the "Undo this reply" button. In memory only, never saved. */
   replyUndo?: { token: object };
+  /** The user stopped this turn: its task line says so instead of "Done" (in memory only). */
+  stopped?: boolean;
   /** Restored from a saved conversation: Retry (if it ever shows) is no longer valid. */
   stale?: boolean;
   /** On an assistant message: the sentence that told why the automatic continuation ended after this reply (in memory only). */
@@ -1788,6 +1790,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         last.error = true;
       }
       last.streaming = false;
+      last.stopped = true;
     }
     this.busy = false;
     this.clearStage();
@@ -3575,6 +3578,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       t("ui.map_chat_task_done"),
       t("ui.map_chat_task_partial"),
       t("ui.map_chat_task_failed"),
+      t("ui.map_chat_task_stopped"),
       t("ui.map_chat_task_steps_now"),
       t("ui.map_chat_task_model_plan"),
       t("ui.map_chat_task_records"),
@@ -3636,6 +3640,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       message.linesOpen ? "o" : "",
       message.seenImage ? `seen:${message.seenImage.note}` : "",
       message.replyUndo ? "undo" : "",
+      message.stopped ? "stp" : "",
       message.comparison
         ? `cmp:${JSON.stringify(message.comparison)}:${t("ui.map_chat_comparison_title")}:${t("ui.map_chat_comparison_unknown")}:${this.comparisonTitles(message.comparison)}`
         : "",
@@ -4091,11 +4096,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const counts = countChatLines(shown, chatNoteTexts());
     const state: ProgressDisclosureState = running
       ? "running"
-      : counts.failed
-        ? counts.done
-          ? "partial"
-          : "failed"
-        : "done";
+      : message.stopped
+        ? "stopped"
+        : counts.failed
+          ? counts.done
+            ? "partial"
+            : "failed"
+          : "done";
     const open = message.linesOpen === true;
     const line = createProgressDisclosure(row, {
       id: `${this.id}-task-${task.index}`,
@@ -4122,9 +4129,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         text: t(
           state === "done"
             ? "ui.map_chat_task_done"
-            : state === "partial"
-              ? "ui.map_chat_task_partial"
-              : "ui.map_chat_task_failed"
+            : state === "stopped"
+              ? "ui.map_chat_task_stopped"
+              : state === "partial"
+                ? "ui.map_chat_task_partial"
+                : "ui.map_chat_task_failed"
         )
       });
       const detail = folded.length

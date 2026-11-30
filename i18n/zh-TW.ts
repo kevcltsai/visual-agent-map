@@ -1758,6 +1758,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_task_done": "已完成",
   "ui.map_chat_task_partial": "部分完成",
   "ui.map_chat_task_failed": "失敗",
+  "ui.map_chat_task_stopped": "已停止",
   "ui.map_chat_task_steps_now": "目前的步驟",
   "ui.map_chat_task_model_plan": "AI 自己列的步驟（程式沒有驗證）",
   "ui.map_chat_task_records": "完整執行紀錄與來源",

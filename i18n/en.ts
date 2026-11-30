@@ -2961,7 +2961,11 @@ export const en = {
   "ui.map_chat_record_failed":
     "Could not save the conversation record, so this conversation will not be saved for now.",
   "ui.map_chat_new_conversation": "New conversation",
-  "ui.map_chat_resume_open": "Resume summary",
+  "ui.map_chat_resume_open": "Resume unfinished work",
+  "ui.map_chat_header_title": "AI Chat",
+  "ui.map_chat_head_menu_label": "Chat menu",
+  "ui.map_chat_menu_save": "Save conversation",
+  "ui.map_chat_menu_new_busy": "Wait until the AI turn ends.",
   "ui.map_chat_resume_title": "Resume summary (read only)",
   "ui.map_chat_resume_close": "Close the resume summary",
   "ui.map_chat_resume_empty": "Not enough data: there is no record to resume from.",

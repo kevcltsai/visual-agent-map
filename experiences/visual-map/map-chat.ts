@@ -779,6 +779,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private stopEl!: HTMLButtonElement;
   private steerHintEl!: HTMLElement;
   private saveEl!: HTMLButtonElement;
+  /** The header ⋯ menu: resume, new conversation and save live in it (nothing else is in the head row but the title and Close). */
+  private headMenuBtnEl!: HTMLButtonElement;
+  private headMenuEl!: HTMLElement;
+  private headMenuAnchorEl!: HTMLElement;
+  private headTitleEl!: HTMLElement;
+  private headMenuOpen = false;
+  private headItemParts = new WeakMap<HTMLElement, [HTMLElement, HTMLElement]>();
+  private stopHeadMenuOutside: (() => void) | null = null;
   /** "New conversation": built only while the host says records are on. */
   private newEl: HTMLButtonElement | null = null;
   /** The "restored <time>" line above the log; null when the panel was not restored. */
@@ -1025,6 +1033,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.stopPlusOutside = null;
     this.stopSettingsOutside?.();
     this.stopSettingsOutside = null;
+    this.stopHeadMenuOutside?.();
+    this.stopHeadMenuOutside = null;
     this.stopWatching?.();
     this.stopWatching = null;
     this.stopWatchingImage?.();
@@ -2142,8 +2152,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private renderResumeButton(): void {
     if (!this.resumeOpenEl) return;
     this.resumeOpenEl.empty();
-    setIcon(this.resumeOpenEl.createSpan("vam-map-chat-resume-icon"), "history");
-    this.resumeOpenEl.createSpan({ text: t("ui.map_chat_resume_open") });
+    this.resumeOpenEl.createSpan({ cls: "vam-map-chat-head-item-text", text: t("ui.map_chat_resume_open") });
   }
   private async openResume(): Promise<void> {
     if (!this.host.resumeSummary) return;
@@ -2333,14 +2342,66 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       cls: "vam-map-chat-body",
       attr: { id: this.id, role: "region", "aria-label": t("ui.map_chat_title") }
     });
-    // Top strip: only the quiet icons (new conversation, save, close). The model menu lives in the message box.
+    // Top strip: the title, one ⋯ menu (resume, new conversation, save) and close. The model menu lives in the message box.
     this.headEl = this.bodyEl.createDiv("vam-map-chat-head");
-    this.saveEl = this.headEl.createEl("button", {
-      cls: "vam-map-chat-save clickable-icon",
-      attr: { type: "button", "aria-label": t("ui.map_chat_save"), title: t("ui.map_chat_save") }
+    this.headTitleEl = this.headEl.createSpan({ cls: "vam-map-chat-title", text: t("ui.map_chat_header_title") });
+    this.headMenuAnchorEl = this.headEl.createDiv("vam-map-chat-menu-anchor");
+    const headMenuId = `${this.id}-head-menu`;
+    this.headMenuBtnEl = this.headMenuAnchorEl.createEl("button", {
+      cls: "vam-map-chat-menu-btn clickable-icon",
+      attr: {
+        type: "button",
+        "aria-label": t("ui.map_chat_head_menu_label"),
+        title: t("ui.map_chat_head_menu_label"),
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        "aria-controls": headMenuId
+      }
     });
-    setIcon(this.saveEl, "file-down");
-    this.saveEl.addEventListener("click", () => void this.saveNote());
+    setIcon(this.headMenuBtnEl, "more-horizontal");
+    this.headMenuEl = this.headMenuAnchorEl.createDiv({
+      cls: "vam-map-chat-head-menu",
+      attr: { id: headMenuId, role: "menu", "aria-label": t("ui.map_chat_head_menu_label") }
+    });
+    this.headMenuEl.hidden = true;
+    this.headMenuBtnEl.addEventListener("click", () =>
+      this.headMenuOpen ? this.closeHeadMenu(true) : this.openHeadMenu()
+    );
+    this.headMenuBtnEl.addEventListener("keydown", event => {
+      if (event.isComposing || this.headMenuOpen || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      event.preventDefault();
+      this.openHeadMenu(event.key === "ArrowUp");
+    });
+    this.headMenuEl.addEventListener("keydown", event => this.onHeadMenuKey(event));
+    if (this.host.resumeSummary) {
+      this.resumeOpenEl = this.headMenuEl.createEl("button", {
+        cls: "vam-map-chat-resume-open",
+        attr: { type: "button", role: "menuitem", tabindex: "-1" }
+      });
+      this.resumeOpenEl.addEventListener("click", () => {
+        this.closeHeadMenu(true);
+        void this.openResume();
+      });
+      this.renderResumeButton();
+    }
+    this.saveEl = this.headMenuEl.createEl("button", {
+      cls: "vam-map-chat-save",
+      attr: {
+        type: "button",
+        role: "menuitem",
+        tabindex: "-1",
+        "aria-label": t("ui.map_chat_save"),
+        title: t("ui.map_chat_save")
+      }
+    });
+    this.headItemParts.set(this.saveEl, [
+      this.saveEl.createSpan({ cls: "vam-map-chat-head-item-text", text: t("ui.map_chat_menu_save") }),
+      this.saveEl.createSpan({ cls: "vam-map-chat-head-item-note" })
+    ]);
+    this.saveEl.addEventListener("click", () => {
+      this.closeHeadMenu(true);
+      void this.saveNote();
+    });
     const close = (this.closeEl = this.headEl.createEl("button", {
       cls: "vam-map-chat-close clickable-icon",
       attr: { "aria-label": t("ui.map_chat_close") }
@@ -2454,9 +2515,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (this.host.resumeSummary) {
       this.resumeEl = form.createDiv({ cls: "vam-map-chat-resume", attr: { role: "region" } });
       this.resumeEl.hidden = true;
-      this.resumeOpenEl = form.createEl("button", { cls: "vam-map-chat-resume-open", attr: { type: "button" } });
-      this.resumeOpenEl.addEventListener("click", () => void this.openResume());
-      this.renderResumeButton();
     }
     // The send / stop key sits inside the message box, bottom right: one box, one key at a time (↵ when idle, ■ while working).
     // What this turn may change, said as it is: the whole map, and the selection an action that names no card falls back to.
@@ -2563,14 +2621,20 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     if (!this.newEl) {
       const label = t("ui.map_chat_new_conversation");
-      const button = (this.newEl = this.headEl.createEl("button", {
-        cls: "vam-map-chat-new clickable-icon",
-        attr: { type: "button", "aria-label": label, title: label }
+      const button = (this.newEl = this.headMenuEl.createEl("button", {
+        cls: "vam-map-chat-new",
+        attr: { type: "button", role: "menuitem", tabindex: "-1", "aria-label": label, title: label }
       }));
-      setIcon(button, "square-pen");
-      button.addEventListener("click", () => this.startNewConversation());
+      this.headItemParts.set(button, [
+        button.createSpan({ cls: "vam-map-chat-head-item-text", text: label }),
+        button.createSpan({ cls: "vam-map-chat-head-item-note" })
+      ]);
+      button.addEventListener("click", () => {
+        this.closeHeadMenu(true);
+        this.startNewConversation();
+      });
       button.remove();
-      this.headEl.insertBefore(button, this.saveEl);
+      this.headMenuEl.insertBefore(button, this.saveEl);
     }
     this.newEl.hidden = this.hero;
     this.newEl.toggleClass("is-hidden", this.hero);
@@ -2578,6 +2642,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.newEl.toggleClass("is-disabled", this.working);
     this.newEl.setAttr("aria-label", t("ui.map_chat_new_conversation"));
     this.newEl.setAttr("title", t("ui.map_chat_new_conversation"));
+    this.setItemText(this.newEl, t("ui.map_chat_new_conversation"), this.working ? t("ui.map_chat_menu_new_busy") : "");
+    this.refreshHeadMenuVisible();
+  }
+  /** One menu item: its name, and under it (only while it is disabled) the reason. */
+  private setItemText(item: HTMLElement, name: string, reason: string): void {
+    const parts = this.headItemParts.get(item);
+    parts?.[0].setText(name);
+    parts?.[1].setText(reason);
   }
   private refreshSave(): void {
     if (!this.built || !this.saveEl) return;
@@ -2598,6 +2670,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     // Obsidian's hover tooltip reads aria-label, so the reason a disabled button is disabled goes there too.
     this.saveEl.setAttr("aria-label", why || t("ui.map_chat_save"));
     this.saveEl.setAttr("title", why || t("ui.map_chat_save"));
+    this.setItemText(this.saveEl, t("ui.map_chat_menu_save"), why);
+    this.refreshHeadMenuVisible();
   }
   /**
    * The interface language changed: the fixed words of the window (title, buttons, labels, row labels) are set again in the
@@ -2609,6 +2683,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.modelEl.setAttr("aria-label", t("ui.map_chat_model_label"));
     this.relabelSettings();
     this.closeEl.setAttr("aria-label", t("ui.map_chat_close"));
+    this.headTitleEl.setText(t("ui.map_chat_header_title"));
+    this.headMenuBtnEl.setAttr("aria-label", t("ui.map_chat_head_menu_label"));
+    this.headMenuBtnEl.setAttr("title", t("ui.map_chat_head_menu_label"));
+    this.headMenuEl.setAttr("aria-label", t("ui.map_chat_head_menu_label"));
     this.heroTitleEl.setText(t("ui.map_chat_hero_title"));
     this.guideTextEl.setText(t("ui.map_chat_empty_log"));
     this.logLabelEl.setText(t("ui.map_chat_log_label"));
@@ -2923,17 +3001,15 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** A reply came in while the window is folded to its edge: the edge shows a dot. */
   /**
-   * On the opening screen the message field and the examples come first: the head row is a last, hidden line, after the "empty
-   * map" button (so reading and Tab order match what is seen); the head row (icons only) is hidden there. In the window it is on top.
+   * The head row is always on top (title, ⋯, Close); on the opening screen only the ⋯ key stays in it (the resume summary), and the
+   * "empty map" button goes last.
    * Elements are moved only when they are out of place, so a control that has the keyboard is not moved for nothing.
    */
   private placeHeadAndEmptyMap(hero: boolean, panel: HTMLElement | null): void {
     const children = (): Element[] => Array.from(this.bodyEl.children);
-    if (!hero) {
-      if (children()[0] !== this.headEl) this.bodyEl.insertBefore(this.headEl, this.bodyEl.firstChild);
-      return;
-    }
-    const tail = panel ? [panel, this.headEl] : [this.headEl];
+    if (children()[0] !== this.headEl) this.bodyEl.insertBefore(this.headEl, this.bodyEl.firstChild);
+    if (!hero) return;
+    const tail = panel ? [panel] : [];
     const now = children().slice(-tail.length);
     if (tail.every((el, index) => now[index] === el)) return;
     for (const el of tail) {
@@ -3006,6 +3082,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.resizerEl.hidden = !docked;
     this.resizerEl.toggleClass("is-hidden", !docked);
     this.headEl.toggleClass("is-hero", hero);
+    this.refreshHeadMenuVisible();
     const tabbed = hero && !!this.host.startArgumentResearch;
     const onResearch = tabbed && this.heroTab === "research";
     this.tabsEl.hidden = !tabbed;
@@ -4791,6 +4868,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private openSettings(): void {
     if (!this.built || this.settingsOpen) return;
     this.closePlus(false);
+    this.closeHeadMenu(false);
     this.settingsOpen = true;
     this.settingsMenuEl.hidden = false;
     this.settingsEl.setAttr("aria-expanded", "true");
@@ -4835,6 +4913,75 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     else if (event.key === "Home") move(0);
     else if (event.key === "End") move(keys.length - 1);
     else if (event.key === "Tab" && (event.shiftKey ? at <= 0 : at === keys.length - 1)) this.closeSettings(false);
+  }
+
+  // ---- header ⋯ menu ------------------------------------------------------------------------------------------------
+
+  /** The menu items that exist and are shown now, in reading order: resume, new conversation, save. */
+  private headMenuItems(): HTMLElement[] {
+    return [this.resumeOpenEl, this.newEl, this.saveEl].filter(
+      (item): item is HTMLButtonElement => !!item && !item.hidden && !item.hasClass("is-hidden")
+    );
+  }
+
+  /** The ⋯ key shows only while the menu has something to offer (on the opening screen: only the resume summary). */
+  private refreshHeadMenuVisible(): void {
+    if (!this.built || !this.headMenuAnchorEl) return;
+    const any = this.headMenuItems().length > 0;
+    this.headMenuAnchorEl.hidden = !any;
+    this.headMenuAnchorEl.toggleClass("is-hidden", !any);
+    this.headEl.toggleClass("is-bare", this.hero && !any);
+    if (!any) this.closeHeadMenu(false);
+  }
+
+  private openHeadMenu(last = false): void {
+    if (!this.built || this.headMenuOpen) return;
+    this.closePlus(false);
+    this.closeSettings(false);
+    this.headMenuOpen = true;
+    this.headMenuEl.hidden = false;
+    this.headMenuBtnEl.setAttr("aria-expanded", "true");
+    const doc = this.el.ownerDocument;
+    const outside = (event: Event): void => {
+      const target = event.target as Node | null;
+      if (target && this.headMenuAnchorEl.contains(target)) return;
+      this.closeHeadMenu(false);
+    };
+    doc.addEventListener("pointerdown", outside, true);
+    this.stopHeadMenuOutside = () => doc.removeEventListener("pointerdown", outside, true);
+    const items = this.headMenuItems();
+    items[last ? items.length - 1 : 0]?.focus();
+  }
+
+  /** `refocus`: the focus goes back to the ⋯ key (Escape, a second press, or after an item ran). */
+  private closeHeadMenu(refocus: boolean): void {
+    if (!this.headMenuOpen) return;
+    this.headMenuOpen = false;
+    this.stopHeadMenuOutside?.();
+    this.stopHeadMenuOutside = null;
+    this.headMenuEl.hidden = true;
+    this.headMenuBtnEl.setAttr("aria-expanded", "false");
+    if (refocus) this.headMenuBtnEl.focus();
+  }
+
+  private onHeadMenuKey(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    const items = this.headMenuItems();
+    const at = items.indexOf(this.host.activeElement() as HTMLElement);
+    const move = (to: number): void => {
+      event.preventDefault();
+      items[(to + items.length) % items.length]?.focus();
+    };
+    if (event.key === "ArrowDown") move(at + 1);
+    else if (event.key === "ArrowUp") move(at < 0 ? items.length - 1 : at - 1);
+    else if (event.key === "Home") move(0);
+    else if (event.key === "End") move(items.length - 1);
+    else if (event.key === "Escape") {
+      // Closes the menu only; the window keeps its place.
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeHeadMenu(true);
+    } else if (event.key === "Tab") this.closeHeadMenu(false);
   }
 
   // ---- ＋ menu -----------------------------------------------------------------------------------------------------
@@ -4950,6 +5097,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private openPlus(last = false): void {
     if (!this.built || this.plusOpen) return;
     this.closeSettings(false);
+    this.closeHeadMenu(false);
     this.renderPlusMenu();
     this.plusOpen = true;
     this.plusMenuEl.hidden = false;

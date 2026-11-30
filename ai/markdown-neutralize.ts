@@ -129,8 +129,9 @@ export function neutralizeAiMarkdown(text: string, options: { topicCard?: boolea
   const lt = topicCard ? "<\u200b" : "&lt;";
   return neutralizeImages(
     text
-      // Every line end other than "\n" and "\r\n" becomes "\n", so a fence line is read whole (`.` stops at "\r" too).
-      .replace(/\r(?!\n)|[\u0085\u2028\u2029]/g, "\n")
+      // Every character a JavaScript `$`/`.` treats as a line end becomes "\n", so a fence line is read whole; a topic card
+      // keeps its "\r\n" (`.` stops at its "\r" too).
+      .replace(topicCard ? /\r(?!\n)|[\u0085\u2028\u2029]/g : /\r\n?|[\u0085\u2028\u2029]/g, "\n")
       .replace(FENCE_LINE, (line, prefix: string, fence: string, info: string) => {
         // A closing fence has no info string; a backtick line whose info string holds a backtick is inline code.
         if (/^[ \t]*$/.test(info) || (fence.startsWith("`") && info.includes("`"))) return line;

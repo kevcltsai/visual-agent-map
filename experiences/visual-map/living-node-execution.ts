@@ -111,7 +111,9 @@ export async function executeLivingPlan(
   // `order` is in dependency order, so every dependency in the round already has its promise when its consumer is scheduled.
   const settled = new Map<string, Promise<void>>();
   for (const item of plan.order) {
-    const deps = (plan.dependencies.get(item.id) ?? []).map(dep => settled.get(dep)).filter((dep): dep is Promise<void> => dep !== undefined);
+    const deps = (plan.dependencies.get(item.id) ?? [])
+      .map(dep => settled.get(dep))
+      .filter((dep): dep is Promise<void> => dep !== undefined);
     settled.set(
       item.id,
       Promise.all(deps).then(async () => {

@@ -63,6 +63,9 @@ export class AnalysisDraftModal extends Modal {
   private framework!: HTMLTextAreaElement;
   private generateButton!: HTMLButtonElement;
   private stopButton!: HTMLButtonElement;
+  private cancelButton!: HTMLButtonElement;
+  private cancelLabel = "";
+  private discardTimer = 0;
   private status!: HTMLElement;
   private result: HTMLElement | null = null;
   private controller: AbortController | null = null;
@@ -139,12 +142,38 @@ export class AnalysisDraftModal extends Modal {
     this.stopButton = actions.createEl("button", { text: t("ui.analysis_build_stop"), attr: { type: "button" } });
     this.stopButton.hidden = true;
     const cancel = actions.createEl("button", { text: t("ui.cancel"), attr: { type: "button" } });
+    this.cancelButton = cancel;
+    this.cancelLabel = t("ui.cancel");
     this.status = actionStatus(actions);
     this.generateButton.addEventListener("click", () => void this.generate());
     this.stopButton.addEventListener("click", () => this.stop());
     cancel.addEventListener("click", () => this.close());
     this.syncScope();
     (this.rootId === null ? this.scopePicker : this.goal).focus();
+  }
+
+  /**
+   * Closing with a draft that was not created warns first (button, Escape and click outside all come here); the same
+   * request again within five seconds discards the draft. Nothing is kept across closing.
+   */
+  close(): void {
+    if (this.review?.hasUnappliedDraft() && !this.discardTimer) {
+      this.discardTimer = window.setTimeout(() => this.disarmDiscard(), 5000);
+      this.cancelButton.setText(t("ui.discard_confirm"));
+      this.show(t("ui.discard_confirm_hint"));
+      return;
+    }
+    this.disarmDiscard();
+    super.close();
+  }
+
+  private disarmDiscard(): void {
+    if (this.discardTimer) {
+      window.clearTimeout(this.discardTimer);
+      this.discardTimer = 0;
+      this.cancelButton.setText(this.cancelLabel);
+      this.show("");
+    }
   }
 
   onClose(): void {

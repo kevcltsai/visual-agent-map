@@ -265,3 +265,32 @@ test('KF23: tree is keyboard navigable; same-title topics are distinct by id; la
   createButton(m).click(); await dom.tick();
   assert.deepEqual(plain(m.calls.create[0].draft.nodes).map(n => n.savedPrompt), ['p', 'first', 'second edited']);
 });
+
+test('closing with an edited, uncreated draft warns first (Cancel and Escape); a second request discards; no write', async () => {
+  const m = await open();
+  select(m, 'Risk'); typeInto(label(m, 'ui.analysis_review_node_prompt'), 'Edited and not created.');
+  const cancel = dom.button(m.modal.modalEl, t('ui.cancel'));
+  cancel.click();
+  assert.equal(m.modal.closeCount, 0);
+  assert.equal(m.modal.isOpen, true);
+  assert.equal(cancel.text, t('ui.discard_confirm'));
+  assert.ok(dom.texts(m.modal.modalEl).includes(t('ui.discard_confirm_hint')));
+  assert.equal(label(m, 'ui.analysis_review_node_prompt').value, 'Edited and not created.', 'the edit is still there after the warning');
+  cancel.click();
+  assert.equal(m.modal.closeCount, 1);
+  assert.equal(m.calls.create.length, 0);
+  const e = await open();
+  select(e, 'Risk'); typeInto(label(e, 'ui.analysis_review_node_prompt'), 'Edited.');
+  e.modal.scope.press('Escape');
+  assert.equal(e.modal.isOpen, true);
+  e.modal.close();
+  assert.equal(e.modal.isOpen, false);
+});
+
+test('after a successful create the window closes itself without the discard warning', async () => {
+  const m = await open();
+  createButton(m).click(); await dom.tick(); await dom.tick();
+  assert.deepEqual(m.calls.open, ['New/Map.md']);
+  assert.equal(m.modal.closeCount, 1);
+  assert.equal(m.modal.isOpen, false);
+});

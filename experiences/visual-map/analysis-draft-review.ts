@@ -164,6 +164,11 @@ export class AnalysisDraftReview {
     this.root?.remove();
   }
 
+  /** True while a draft the user can still lose is on screen: not being committed and not created yet. */
+  hasUnappliedDraft(): boolean {
+    return this.phase !== "creating" && !this.createdPath;
+  }
+
   focusTree(): void {
     this.rowOf(this.selected)?.focus();
   }

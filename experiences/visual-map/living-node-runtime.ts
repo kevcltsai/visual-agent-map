@@ -497,12 +497,14 @@ async function readInputs(
     return picked.length ? picked.join("\n\n") : undefined;
   };
   // Own user material participates in the input revision independently from AI-generated records.
-  // The latest summary a commit wrote from this card's own output (D1-x9) is not new user material: it must not make the card stale again.
-  // The diagrams the chart step added later to that output are not either.
+  // The latest summary a commit wrote from this card's own output (D1-x9), or the reply's own card-face summary (its hash is
+  // `living-node-summary-hash`), is not new user material: it must not make the card stale again. The diagrams the chart step
+  // added later to that output are not either.
+  const ownSummary = snapshot.note.summary?.trim() ?? "";
   const own =
-    base.output.text.trim() &&
-    snapshot.note.summary &&
-    withoutCharts(snapshot.note.summary) === withoutCharts(base.output.text)
+    ownSummary &&
+    ((base.output.text.trim() && withoutCharts(ownSummary) === withoutCharts(base.output.text)) ||
+      frontmatter(snapshot.content)["living-node-summary-hash"] === livingSnapshotRevision(ownSummary))
       ? { ...snapshot.note, summary: "" }
       : snapshot.note;
   add("self:" + id, snapshot.note.title, ownKnowledge(own));

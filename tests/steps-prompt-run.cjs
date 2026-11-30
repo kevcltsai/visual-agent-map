@@ -2519,6 +2519,23 @@ test('D1-x9 a later commit with a new summary updates it again; the same summary
   assert.equal(fmSummary(h.raw('A')), 'Mine');
 });
 
+test('a run whose reply carries its own card-face summary (not the output text) leaves the card done, not stale, after its own write', async () => {
+  const h = await harness([['A', null]]);
+  h.host.aiCalls.run = (prepared, options, finish) => finish(JSON.stringify({ baseRevision: prepared.input.base.revision, requiresWeb: false, summary: 'Short A', operations: [{ kind: 'output', text: 'Long result A', evidence: [] }] }), { signal: options.signal, parsed() {} });
+  await h.runAll(); await h.done();
+  assert.equal(fmSummary(h.raw('A')), 'Short A', 'the reply summary landed on the card face');
+  // Inspect with the same language port the view's round used (the harness hydrate uses a fixed one).
+  const validity = async () => (await h.runtime.inspectLivingValidity({
+    app: h.app, repo: h.repo, calls: h.host.aiCalls, mapPath: h.mapDoc.path ?? h.view.path, viewSession: 'validity',
+    signal: new AbortController().signal, current: () => true, mapSources: async () => [],
+    language: (live, note) => contentLanguage.cardOutputLanguage(live, 'en', note.title)
+  })).get(h.node('A').id);
+  assert.equal(await validity(), 'valid', 'the summary the run wrote is not new user material');
+  // A summary the owner writes afterwards is theirs: the card needs a rerun.
+  await h.repo.updateNote(h.node('A').path, { summary: 'Mine' });
+  assert.equal(await validity(), 'stale');
+});
+
 test('D1-x11 a hand edit of the output (made in the native editor) is kept by the next AI commit; the AI result goes to AI latest', async () => {
   const h = await popoverHarness([['A', null, {}]]);
   h.view.startPromptRun([h.node('A').id]); await h.done();

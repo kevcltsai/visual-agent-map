@@ -23,8 +23,18 @@ export interface LivingExecutionPort {
 const usable = (state: LivingSettlement | undefined): boolean =>
   state === "changed" || state === "no-change" || state === "reused";
 
-/** Sequential dispatch. The port owns snapshots, provider cancellation and the atomic commit boundary. */
-export async function executeLivingPlan(plan: LivingNodePlan, port: LivingExecutionPort) {
+/** At most this many AI cards of one round run at once (the same cap as the research pool). */
+export const LIVING_RUN_CONCURRENCY = 9;
+
+/**
+ * Dependency-aware parallel dispatch: a card starts once every card it depends on has settled, with at most
+ * {@link LIVING_RUN_CONCURRENCY} running at once. The port owns snapshots, provider cancellation and the atomic commit boundary.
+ */
+export async function executeLivingPlan(
+  plan: LivingNodePlan,
+  port: LivingExecutionPort,
+  concurrency = LIVING_RUN_CONCURRENCY
+) {
   const results = new Map<string, LivingSettlement>();
   const settle = (id: string, result: LivingSettlement): void => {
     results.set(id, result);
@@ -37,10 +47,24 @@ export async function executeLivingPlan(plan: LivingNodePlan, port: LivingExecut
   for (const id of plan.blocked.keys()) settle(id, "blocked");
   for (const id of plan.lockedTargets) settle(id, "not-run");
   const frozen = new Set(plan.frozen);
-  for (const item of plan.order) {
+  let free = Math.max(1, concurrency);
+  const waiting: (() => void)[] = [];
+  const slot = async (): Promise<void> => {
+    if (free > 0) {
+      free--;
+      return;
+    }
+    await new Promise<void>(resolve => waiting.push(resolve));
+  };
+  const release = (): void => {
+    const next = waiting.shift();
+    if (next) next();
+    else free++;
+  };
+  const runOne = async (item: LivingNodePlan["order"][number]): Promise<void> => {
     if (port.signal.aborted) {
       settle(item.id, "not-run");
-      continue;
+      return;
     }
     try {
       let blocked = false;
@@ -58,24 +82,24 @@ export async function executeLivingPlan(plan: LivingNodePlan, port: LivingExecut
       }
       if (port.signal.aborted) {
         settle(item.id, "not-run");
-        continue;
+        return;
       }
       if (blocked) {
         settle(item.id, "blocked");
-        continue;
+        return;
       }
       const state = await port.inspect(item.id);
       if (port.signal.aborted) {
         settle(item.id, "not-run");
-        continue;
+        return;
       }
       if (!state.current || state.locked) {
         settle(item.id, "blocked");
-        continue;
+        return;
       }
       if (!shouldRunLivingNode(item.forced, state.validity)) {
         settle(item.id, "reused");
-        continue;
+        return;
       }
       // A returned success denotes an already committed result. Stop cannot undo that commit.
       const result = await port.execute(item.id, port.signal);
@@ -83,6 +107,23 @@ export async function executeLivingPlan(plan: LivingNodePlan, port: LivingExecut
     } catch {
       settle(item.id, port.signal.aborted ? "cancelled" : "failed");
     }
+  };
+  // `order` is in dependency order, so every dependency in the round already has its promise when its consumer is scheduled.
+  const settled = new Map<string, Promise<void>>();
+  for (const item of plan.order) {
+    const deps = (plan.dependencies.get(item.id) ?? []).map(dep => settled.get(dep)).filter(Boolean);
+    settled.set(
+      item.id,
+      Promise.all(deps).then(async () => {
+        await slot();
+        try {
+          await runOne(item);
+        } finally {
+          release();
+        }
+      })
+    );
   }
+  await Promise.all(settled.values());
   return results;
 }

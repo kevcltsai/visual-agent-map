@@ -295,10 +295,16 @@ const DISPLAY_FENCE_LANGUAGES = new Set([
   "r"
 ]);
 /**
- * A code block opening with an info string, also inside a blockquote, callout or list item and at any indent: the container
- * prefix and fence are kept; a language not in DISPLAY_FENCE_LANGUAGES becomes `text`.
+ * A code block fence line, also inside a blockquote, callout or list item and at any indent, with the rest of the line (its
+ * info string, if any). An opening whose language is not in DISPLAY_FENCE_LANGUAGES keeps its prefix and fence and becomes
+ * `text`.
  */
-const FENCE_OPEN = /^((?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*)(`{3,}|~{3,})[ \t]*(\S.*)$/gm;
+const FENCE_LINE = /^((?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*)(`{3,}|~{3,})(.*)$/gm;
+/**
+ * The only info strings kept: a display language as the first word, after ASCII spaces only (any other leading space,
+ * such as a no-break space, is not trusted to be read the same way by every plugin).
+ */
+const DISPLAY_INFO = /^[ \t]*\{?[ \t]*([A-Za-z0-9+#.-]+)(?=$|[ \t}])/;
 /**
  * A backtick run followed (after any spaces, line breaks or `>` container marks) by `=` or `$=`: it may open an inline
  * Dataview query or script, so it always gets a zero-width space before the `=`. No exception, not even a setext `===`
@@ -325,66 +331,50 @@ const PLAIN_HTML_TAGS = new Set([
   "sup",
   "u"
 ]);
+/** Tags that load, embed, run or style something: written as text wherever they appear, before the formatting rule. */
+const ACTIVE_HTML =
+  /<(\/?)(script|iframe|frame|frameset|object|embed|img|picture|source|video|audio|svg|math|style|link|meta|base|form|input|button|textarea|select|template|portal)\b/gi;
 /** A raw HTML tag start, open or close, and its end when the tag is bare (`<sup>`, `</sup>`, `<br />`). */
 const HTML_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>]|$)(\s*\/?>)?/g;
-/**
- * True when the `<` at `at` opens a link destination in angle brackets (`[x](<my file.png>)`, the form for a path with
- * spaces): Markdown reads it as the link's target, not HTML. Without quotes or `=` it could not carry a style or URL anyway.
- */
-function angleDestination(text: string, at: number): boolean {
-  return /\]\([ \t]*$/.test(text.slice(Math.max(0, at - 8), at)) && /^<[^<>"'=\n\\]*>[ \t]*\)/.test(text.slice(at));
-}
-/** A link destination that is not a vault path: a scheme (`https:`, `data:`, …) or a host (`//host`). */
-const REMOTE_TARGET = /^\s*(?:[A-Za-z][A-Za-z0-9+.-]*:|\/\/)/;
 /** A `![[…]]` embed. */
 const WIKI_EMBED = /!\[\[([^\]\n]*)\]\]/g;
-/** Any other image start `![`, with the backslashes before it. */
+/** A Markdown image start `![` (not a wiki embed), with the backslashes before it. */
 const IMAGE_START = /(\\*)!\[(?!\[)/g;
-/**
- * The rest of an inline image whose destination is a plain vault path: no scheme, host, entity or backslash escape that
- * could turn into a web address when Markdown reads it.
- */
-const LOCAL_IMAGE_REST = /^[^[\]\n]*\]\(\s*<?(?!\/\/)[^\s()<>&\\:]+(?=[\s)>])/;
-const INLINE_IMAGE_REST = /^[^[\]\n]*\]\(/;
 
-/** Images that would load from the web become plain links; local vault images and embeds stay. */
-function neutralizeRemoteImages(text: string): string {
+/**
+ * No Markdown image stays an image: its `!` is escaped, so it reads as `!` and a link and loads nothing. A wiki embed stays
+ * only for a vault target (no `:` or `//`); any other becomes a link.
+ */
+function neutralizeImages(text: string): string {
   return text
     .replace(WIKI_EMBED, (match, inner: string) => {
       const [target, ...alias] = inner.split("|");
-      return REMOTE_TARGET.test(target) ? `[${alias.join("|") || target.trim()}](${target.trim()})` : match;
+      return /:|^\s*\/\//.test(target) ? `[${alias.join("|") || target.trim()}](${target.trim()})` : match;
     })
-    .replace(IMAGE_START, (match, slashes: string, offset: number, all: string) => {
-      if (slashes.length % 2) return match;
-      const rest = all.slice(offset + match.length);
-      if (LOCAL_IMAGE_REST.test(rest)) return match;
-      // An inline image to the web becomes its link; any other image form (reference, shortcut) is written as text.
-      return INLINE_IMAGE_REST.test(rest) ? `${slashes}[` : `${slashes}\\![`;
-    });
+    .replace(IMAGE_START, (match, slashes: string) => (slashes.length % 2 ? match : `${slashes}\\![`));
 }
 
 /**
  * Web pages can steer what the model writes, and an AI card's output is plain Markdown in the note, so nothing in it may
  * run or load when Obsidian shows it: a code block in a language that is not display-only becomes a plain text block, an
  * inline Dataview query or script (`= …`, `$= …`) gets a zero-width space after its backtick, raw HTML other than a bare
- * formatting tag (so any tag with a style or other attribute) and Templater tags are written as text, and an image from the
- * web becomes a link. Every rule applies to every line, inside code too: no fence or code span state is tracked, so none
+ * formatting tag (so any tag with a style or other attribute) and Templater tags are written as text, a Markdown image
+ * is written as `!` and a link, and a wiki embed of a web address becomes a link. Every rule applies to every line, inside code too: no fence or code span state is tracked, so none
  * can be confused. Idempotent.
  */
 export function neutralizeLivingText(text: string): string {
-  return neutralizeRemoteImages(
+  return neutralizeImages(
     text
-      .replace(FENCE_OPEN, (line, prefix: string, fence: string, info: string) => {
-        // A backtick line whose info string holds a backtick is inline code, not a code block.
-        if (fence.startsWith("`") && info.includes("`")) return line;
-        const language = /^\{?[ \t]*([^\s{}`]+)/.exec(info)?.[1]?.toLowerCase();
+      .replace(FENCE_LINE, (line, prefix: string, fence: string, info: string) => {
+        // A closing fence has no info string; a backtick line whose info string holds a backtick is inline code.
+        if (!info.trim() || (fence.startsWith("`") && info.includes("`"))) return line;
+        const language = DISPLAY_INFO.exec(info)?.[1]?.toLowerCase();
         return language && DISPLAY_FENCE_LANGUAGES.has(language) ? line : `${prefix}${fence}text`;
       })
       .replace(INLINE_QUERY, "$1$2\u200b")
-      .replace(HTML_TAG, (tag, _close: string, name: string, end: string | undefined, offset: number, all: string) =>
-        (end !== undefined && PLAIN_HTML_TAGS.has(name.toLowerCase())) || angleDestination(all, offset)
-          ? tag
-          : `&lt;${tag.slice(1)}`
+      .replace(ACTIVE_HTML, "&lt;$1$2")
+      .replace(HTML_TAG, (tag, _close: string, name: string, end: string | undefined) =>
+        end !== undefined && PLAIN_HTML_TAGS.has(name.toLowerCase()) ? tag : `&lt;${tag.slice(1)}`
       )
       .replace(/<%/g, "&lt;%")
   );

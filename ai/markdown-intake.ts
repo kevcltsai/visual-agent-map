@@ -11,8 +11,8 @@ import { neutralizeAiMarkdown } from "./markdown-neutralize";
  */
 type AiMarkdownTarget =
   /**
-   * disarm (nothing runs; web images and plain links stay) -> guard -> compose (sync business steps of the caller) -> dedupe (images in
-   * `seenImages` and earlier in the text).
+   * guard -> compose (sync business steps of the caller) -> dedupe (images in `seenImages` and earlier in the text) ->
+   * disarm (nothing runs; web images and plain links stay).
    */
   | { kind: "task-detail"; seenImages?: Iterable<string>; compose?: (guarded: string) => string }
   /** guard (frontmatter, inserted range [at, at + insertedLength)) -> dedupe (file, inserted range [at, length - tail)). */
@@ -21,7 +21,7 @@ type AiMarkdownTarget =
   | { kind: "argument-detail" };
 
 type CheckedAiMarkdownTarget =
-  /** disarm (nothing runs; web images and plain links stay) -> guard -> dedupe -> neutralize -> parser demote. */
+  /** guard -> dedupe -> disarm (nothing runs; web images and plain links stay) -> neutralize -> parser demote. */
   | { kind: "chat-topic-detail" }
   /** guard (frontmatter) -> dedupe (file) -> neutralize -> parser demote. */
   | { kind: "chat-new-file" }
@@ -31,9 +31,13 @@ type CheckedAiMarkdownTarget =
 export function intakeAiMarkdown(text: string, target: AiMarkdownTarget): string {
   switch (target.kind) {
     case "task-detail": {
-      const guarded = guardInlineHtmlLinks(neutralizeAiMarkdown(text, { topicCard: true }));
+      const guarded = guardInlineHtmlLinks(text);
       const composed = target.compose ? target.compose(guarded) : guarded;
-      return target.seenImages ? dedupeImageEmbeds(composed, { seen: target.seenImages }) : dedupeImageEmbeds(composed);
+      const deduped = target.seenImages
+        ? dedupeImageEmbeds(composed, { seen: target.seenImages })
+        : dedupeImageEmbeds(composed);
+      // Last: a step before may join lines (a dropped image line can put a backtick next to `= …`).
+      return neutralizeAiMarkdown(deduped, { topicCard: true });
     }
     case "chat-file-edit": {
       const guarded = guardInlineHtmlLinks(text, {
@@ -56,7 +60,7 @@ export async function intakeAiMarkdownChecked(
     case "chat-topic-detail":
       return demoteUnparsableMermaid(
         neutralizeUnsafeMermaid(
-          dedupeImageEmbeds(guardInlineHtmlLinks(neutralizeAiMarkdown(text, { topicCard: true })))
+          neutralizeAiMarkdown(dedupeImageEmbeds(guardInlineHtmlLinks(text)), { topicCard: true })
         ),
         check
       );

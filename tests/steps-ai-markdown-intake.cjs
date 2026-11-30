@@ -5,6 +5,7 @@ const { loadSource } = require('./support-replay.cjs');
 
 // Every destination goes through the intake module; the expected values below are fixed literals (the 6f2e1aee outputs).
 const intake = loadSource(`export * from './ai/markdown-intake';`, { obsidian: {} });
+const imageKeys = loadSource(`export * from './core/image-keys';`, { obsidian: {} });
 const SYNC = new Set(['task-detail', 'chat-file-edit', 'argument-detail']);
 async function run(kind, text, opts = {}) {
   if (SYNC.has(kind)) return intake.intakeAiMarkdown(text, { kind, ...opts });
@@ -158,6 +159,15 @@ test('topic card detail: plugin code blocks, inline queries, active HTML, Templa
   }
   // task-detail keeps CRLF line ends; a CRLF fence line is still read whole.
   assert.equal(await run('task-detail', '```dataviewjs\r\nx\r\n```'), '```text\r\nx\r\n```');
+});
+
+test('topic card detail: dropping a repeated image line cannot join a backtick to an inline query', async () => {
+  const query = /`\s*\$?=/;
+  const repeat = "![a](https://e.com/p.png)\n\nSee `\n![a](https://e.com/p.png)\n$= dv.el('b','x')`";
+  for (const kind of TOPIC_KINDS) assert.doesNotMatch(await run(kind, repeat, { check: valid }), query, kind);
+  const seen = await run('task-detail', "x `\n![a](https://e.com/p.png)\n= this.file.name`", { seenImages: imageKeys.imageKeysIn('![a](https://e.com/p.png)') });
+  assert.equal(seen.includes('p.png'), false, 'the seen image was dropped');
+  assert.doesNotMatch(seen, query);
 });
 
 test('topic card detail: figures, web images, videos, mermaid, tables, callouts, links and formatting stay as they are', async () => {

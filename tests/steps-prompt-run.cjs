@@ -503,8 +503,8 @@ test('toolbar Run all: disabled with a hint without an AI card; progress "n / N"
   h.view.renderRunAllButton(bar);
   const button = find(bar, i => i.tag === 'button' && i.cls?.includes('is-running'));
   assert.ok(button);
-  // n counts the finished cards plus the one still working (finished + 1): leaf2 and side done, leaf1 running.
-  assert.match(find(button, i => i.cls?.includes('vam-run-all-count')).text, /^3 \/ 5$/);
+  // n counts the finished cards (cards run side by side): leaf2 and side done, leaf1 running.
+  assert.match(find(button, i => i.cls?.includes('vam-run-all-count')).text, /^2 \/ 5$/);
   assert.equal(button.attrs['aria-label'], 'Stop running all');
   button.click();
   await h.done();
@@ -529,7 +529,7 @@ test('D2-2 progress: no "n / N" before the round is planned; N leaves out cards 
   assert.equal(early.count, undefined, 'no "0 / 0" before the total is known');
   await until(() => h.calls.length === 3 && h.view.promptBatch.finished === 2);
   assert.ok(!h.calls.some(c => c.key === 'solo' || c.key === 'lk'));
-  assert.equal(countOf(h).count, '3 / 5', 'leaf2 and side finished, leaf1 running; the blocked "solo" and the locked "lk" are not in N, nor counted as finished');
+  assert.equal(countOf(h).count, '2 / 5', 'leaf2 and side finished, leaf1 running; the blocked "solo" and the locked "lk" are not in N, nor counted as finished');
   h.view.stopPromptBatch(); await h.done();
   const g = await harness([['solo', null, MISSING]]);
   await g.runAll(); await g.done();

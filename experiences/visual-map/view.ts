@@ -7336,7 +7336,8 @@ export class VisualAgentMapView extends ItemView {
     const state = this.shownPromptBatch();
     const button = parent.createEl("button", { cls: "vam-run-all", attr: { type: "button" } });
     if (state) {
-      const done = Math.min(state.finished + 1, state.total);
+      // Cards of a round run side by side, so n is the cards already finished, not "the one working now".
+      const done = Math.min(state.finished, state.total);
       const known = !!state.planned && state.total > 0;
       const ring = createSvg("svg");
       ring.setAttribute("viewBox", "0 0 20 20");

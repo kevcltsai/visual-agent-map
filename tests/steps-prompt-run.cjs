@@ -352,7 +352,7 @@ test('Run All: one call per unlocked AI card, dependency order, optional web on 
   }
   eq(h.view.promptBatch.outcome, { done: 5, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 0 });
   for (const [key] of TREE) assert.equal(stamp(h, key).result, 'ok');
-  assert.match(h.raw('root'), /> Result: root/);
+  assert.ok(h.raw('root').includes('<!-- vam-living-node:text -->\nResult: root\n<!-- vam-living-node:text-end -->'));
 });
 
 test('Run All: legacy fresh mode never deletes existing manual content', async () => {
@@ -475,9 +475,11 @@ test('a second run is refused while a batch runs', async () => {
   const h = await harness(TREE);
   h.plan.hang.add('leaf1');
   await h.runAll();
-  await until(() => h.calls.length === 1);
+  // The three independent leaves (leaf1, leaf2, side) start together; leaf1 hangs, so the batch is still running.
+  await until(() => h.calls.length === 3);
   h.view.startPromptRun();
   assert.equal(h.notices.length, 1);
+  assert.equal(h.calls.length, 3, 'the refused run starts no call');
   h.view.stopPromptBatch(); await h.done();
 });
 
@@ -494,12 +496,15 @@ test('toolbar Run all: disabled with a hint without an AI card; progress "n / N"
   assert.equal(find(idle, i => i.tag === 'button').disabled ?? false, false);
   h.plan.hang.add('leaf1');
   await h.runAll();
-  await until(() => h.calls.length === 1);
+  // The independent leaves run side by side: leaf2 and side finish while leaf1 hangs; mid and root wait for their children.
+  await until(() => h.calls.length === 3 && h.view.promptBatch.finished === 2);
+  eq(h.calls.map(c => c.key).sort(), ['leaf1', 'leaf2', 'side']);
   const bar = element('div');
   h.view.renderRunAllButton(bar);
   const button = find(bar, i => i.tag === 'button' && i.cls?.includes('is-running'));
   assert.ok(button);
-  assert.match(find(button, i => i.cls?.includes('vam-run-all-count')).text, /^1 \/ 5$/);
+  // n counts the finished cards (cards run side by side): leaf2 and side done, leaf1 running.
+  assert.match(find(button, i => i.cls?.includes('vam-run-all-count')).text, /^2 \/ 5$/);
   assert.equal(button.attrs['aria-label'], 'Stop running all');
   button.click();
   await h.done();
@@ -522,8 +527,9 @@ test('D2-2 progress: no "n / N" before the round is planned; N leaves out cards 
   const early = countOf(h);
   assert.ok(early.button, 'the stop button shows at once');
   assert.equal(early.count, undefined, 'no "0 / 0" before the total is known');
-  await until(() => h.calls.length === 1);
-  assert.equal(countOf(h).count, '1 / 5', 'the blocked "solo" and the locked "lk" are not in N, nor counted as finished');
+  await until(() => h.calls.length === 3 && h.view.promptBatch.finished === 2);
+  assert.ok(!h.calls.some(c => c.key === 'solo' || c.key === 'lk'));
+  assert.equal(countOf(h).count, '2 / 5', 'leaf2 and side finished, leaf1 running; the blocked "solo" and the locked "lk" are not in N, nor counted as finished');
   h.view.stopPromptBatch(); await h.done();
   const g = await harness([['solo', null, MISSING]]);
   await g.runAll(); await g.done();
@@ -551,10 +557,11 @@ test('D2-2 last count: the end notice lists each class that happened; "done" is 
   const s = await harness(TREE);
   s.plan.hang.add('leaf1');
   await s.runAll();
-  await until(() => s.calls.length === 1);
+  // leaf2 and side finish beside the hanging leaf1; Stop then cancels leaf1 and the two cards waiting on it (mid, root).
+  await until(() => s.calls.length === 3 && s.view.promptBatch.finished === 2);
   s.view.stopPromptBatch(); await s.done();
-  eq(s.view.promptBatch.outcome, { done: 0, failed: 0, blocked: 0, stopped: true, noChange: 0, cancelled: 5, skipped: 0, reused: 0 });
-  assert.equal(s.notices.at(-1), 'Run stopped: 5 cancelled');
+  eq(s.view.promptBatch.outcome, { done: 2, failed: 0, blocked: 0, stopped: true, noChange: 0, cancelled: 3, skipped: 0, reused: 0 });
+  assert.equal(s.notices.at(-1), 'Run stopped: 2 done, 3 cancelled');
 });
 
 test('D2-2 chat: a run_living_* round where every card was already current says so, not "done"', async () => {
@@ -606,7 +613,7 @@ test('card menu: "Make it an AI card" on an ordinary card, "Edit AI card" on an 
 
 test('the closing abort is in the view source', () => {
   const src = fs.readFileSync(path.join(S.root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(src, /async onClose\(\)[^]*?this\.promptBatch\?\.controller\.abort\(\)/);
+  assert.match(src, /async onClose\(\)[^]*?this\.leavePromptBatches\(\)/);
 });
 
 // ---- arrows -----------------------------------------------------------------------------------------------------------
@@ -836,10 +843,11 @@ test('D2-3 Stop: a locked card was never part of the round, so it is skipped in 
   h.plan.hang.add('leaf1');
   // The toolbar refuses a locked target; a caller that does not (chat tools) puts it in the round as excluded.
   void h.view.runLivingBatch([h.node('root').id, h.node('lk').id]);
-  await until(() => h.calls.some(c => c.key === 'leaf1'));
+  // leaf2 and side run beside the hanging leaf1 and finish; leaf1, mid and root are cancelled by Stop.
+  await until(() => h.calls.length === 3 && h.view.promptBatch.finished === 2);
   h.view.stopPromptBatch(); await h.done();
-  eq(h.view.promptBatch.outcome, { done: 1, failed: 0, blocked: 0, stopped: true, noChange: 0, cancelled: 4, skipped: 1, reused: 0 });
-  assert.equal(h.notices.at(-1), 'Run stopped: 1 done, 4 cancelled, 1 skipped');
+  eq(h.view.promptBatch.outcome, { done: 2, failed: 0, blocked: 0, stopped: true, noChange: 0, cancelled: 3, skipped: 1, reused: 0 });
+  assert.equal(h.notices.at(-1), 'Run stopped: 2 done, 3 cancelled, 1 skipped');
   h.view.aiStatusMemo.clear();
   assert.notEqual(h.view.aiStatusOf(h.node('lk').id), 'stopped');
   assert.equal(h.view.aiStatusOf(h.node('leaf1').id), 'stopped');
@@ -912,7 +920,8 @@ test('V3.3 P1.2: a running AI card of Run all offers Stop in its toolbar (shown 
 
 // ---- review fixes: stale state between batches, popover prefill, save path ----------------------------------------------
 test('two batches: a card not yet reached by batch 2 is not shown done from batch 1 (waiting, its knowledge stale after a Prompt edit)', async () => {
-  const h = await harness([['Y', null], ['X', null]]);
+  // X is Y's parent, so in a round X waits until Y settles.
+  const h = await harness([['X', null], ['Y', 'X']]);
   await h.runAll(); await h.done();
   assert.equal(h.status('X'), 'done');
   await h.repo.updateNote(h.node('X').path, { prompt: 'Prompt X edited' });
@@ -1604,12 +1613,12 @@ test('two views: a second view joins the running progress instead of starting or
   const second = await h.otherView();
   h.plan.pause.add('leaf1');
   await h.runAll();
-  await until(() => h.calls.length === 1);
+  await until(() => h.calls.length === 3);
   second.startPromptRun();
   assert.ok(second.promptBatch && !second.promptBatch.outcome, 'the second view shows the progress');
   assert.equal(second.promptBatch.total, h.view.promptBatch.total);
   assert.ok(second.promptBatch.total > 0);
-  assert.equal(h.calls.length, 1, 'no second round');
+  assert.equal(h.calls.length, 3, 'no second round (leaf1, leaf2, side dispatched in parallel)');
   assert.ok(h.notices.length >= 1);
   assert.ok(second.promptRunning());
   h.plan.go();
@@ -1626,13 +1635,13 @@ test('Run Card while Run All runs: another view joins, the same view is told it 
   const second = await h.otherView();
   h.plan.pause.add('leaf1');
   await h.runAll();
-  await until(() => h.calls.length === 1);
+  await until(() => h.calls.length === 3);
   const before = h.notices.length;
   h.view.startPromptRun([h.node('side').id]);
   assert.equal(h.notices.length, before + 1, 'the same view keeps the "already running" notice');
   second.startPromptRun([h.node('side').id]);
   assert.ok(second.promptBatch && !second.promptBatch.outcome);
-  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls.length, 3);
   h.plan.go();
   await until(() => h.view.promptBatch.outcome && second.promptBatch.outcome);
   assert.equal(h.calls.length, 5, 'the run was the one Run All');
@@ -1643,7 +1652,7 @@ test('second-view cancel stops the shared run for every view', async () => {
   const second = await h.otherView();
   h.plan.hang.add('leaf1');
   await h.runAll();
-  await until(() => h.calls.length === 1);
+  await until(() => h.calls.length === 3);
   second.startPromptRun();
   second.stopPromptBatch();
   await until(() => h.view.promptBatch.outcome && second.promptBatch.outcome);
@@ -1657,7 +1666,7 @@ test('closing a view only unsubscribes; the last view closing cancels the run', 
   const second = await h.otherView();
   h.plan.pause.add('leaf1');
   await h.runAll();
-  await until(() => h.calls.length === 1);
+  await until(() => h.calls.length === 3);
   second.startPromptRun();
   await closeView(h.view);
   assert.equal(h.view.promptBatch.outcome.stopped, true, 'the closed view stops following');
@@ -1670,7 +1679,7 @@ test('closing a view only unsubscribes; the last view closing cancels the run', 
   const other = await g.otherView();
   g.plan.hang.add('leaf1');
   await g.runAll();
-  await until(() => g.calls.length === 1);
+  await until(() => g.calls.length === 3);
   other.startPromptRun();
   await closeView(g.view);
   assert.equal(other.promptBatch.outcome, undefined);
@@ -1678,6 +1687,135 @@ test('closing a view only unsubscribes; the last view closing cancels the run', 
   await until(() => other.promptBatch.outcome);
   assert.equal(other.promptBatch.outcome.stopped, true);
   assert.equal(g.calls.some(c => c.key === 'root'), false);
+});
+
+// ---- AI cards of one map run side by side when they share no card --------------------------------------------------------
+const ONE = (done, extra = {}) => ({ done, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 0, ...extra });
+
+test('Run Card on a card outside the running round starts its own round at once; each round settles on its own', async () => {
+  const h = await harness(TREE);
+  h.plan.pause.add('leaf1');
+  h.view.startPromptRun([h.node('leaf1').id]);
+  await until(() => h.calls.length === 1);
+  const first = h.view.promptBatch;
+  h.view.startPromptRun([h.node('side').id]);
+  await until(() => h.calls.some(c => c.key === 'side'));
+  const second = h.view.promptBatch;
+  assert.notEqual(first, second, 'a new round, not a join');
+  await until(() => second.outcome);
+  eq(second.outcome, ONE(1));
+  assert.equal(first.outcome, undefined, 'the first round goes on');
+  assert.equal(h.status('leaf1'), 'running', 'the other round keeps its card state');
+  assert.equal(h.status('side'), 'done');
+  assert.ok(h.view.promptRunning());
+  h.plan.go();
+  await until(() => first.outcome);
+  eq(first.outcome, ONE(1));
+  eq(h.calls.map(c => c.key).sort(), ['leaf1', 'side']);
+});
+
+test('Run Card whose round needs a card another round holds follows that round (same view: already running; other view: joins)', async () => {
+  const h = await harness(TREE);
+  const second = await h.otherView();
+  h.plan.pause.add('leaf1');
+  h.view.startPromptRun([h.node('leaf1').id]);
+  await until(() => h.calls.length === 1);
+  const first = h.view.promptBatch;
+  const before = h.notices.length;
+  // mid's round must run leaf1 (its child), which the first round holds.
+  h.view.startPromptRun([h.node('mid').id]);
+  await until(() => h.notices.length > before);
+  assert.equal(h.view.promptBatch, first, 'the same view keeps following its round');
+  second.startPromptRun([h.node('mid').id]);
+  await until(() => second.promptBatch?.planned);
+  assert.ok(!second.promptBatch.outcome, 'the other view follows the holding round');
+  assert.equal(second.promptBatch.total, first.total);
+  assert.equal(h.calls.length, 1, 'no second round');
+  h.plan.go();
+  await until(() => first.outcome && second.promptBatch.outcome);
+  eq(second.promptBatch.outcome, ONE(1));
+  eq(h.calls.map(c => c.key), ['leaf1']);
+});
+
+test('stopping one round (its card Stop) leaves the other round running', async () => {
+  const h = await harness(TREE);
+  h.plan.hang.add('leaf1');
+  h.plan.pause.add('side');
+  h.view.startPromptRun([h.node('leaf1').id]);
+  await until(() => h.calls.length === 1);
+  const first = h.view.promptBatch;
+  h.view.startPromptRun([h.node('side').id]);
+  await until(() => h.calls.some(c => c.key === 'side'));
+  const second = h.view.promptBatch;
+  h.view.cardActionContext(h.node('leaf1')).host.stopRunAll(h.node('leaf1'));
+  await until(() => first.outcome);
+  assert.equal(first.outcome.stopped, true);
+  assert.equal(second.outcome, undefined, 'the other round goes on');
+  h.plan.go();
+  await until(() => second.outcome);
+  eq(second.outcome, ONE(1));
+  // Both leases are released: the cards run again.
+  h.plan.hang.clear();
+  h.view.startPromptRun([h.node('leaf1').id]);
+  await until(() => h.view.promptBatch !== second && h.view.promptBatch?.outcome);
+  eq(h.view.promptBatch.outcome, ONE(1));
+});
+
+// Holds the next readMap (Run All's planning) until the returned release is called; later reads go straight through.
+function holdNextMapRead(h) {
+  const read = h.repo.readMap.bind(h.repo);
+  let release;
+  const gate = new Promise(resolve => (release = resolve));
+  let held = false;
+  h.repo.readMap = async (...args) => { if (!held) { held = true; await gate; } return read(...args); };
+  return release;
+}
+
+test('Run Card that takes a card while Run All is still planning: Run All does not shrink to that round; it ends busy, the card round goes on', async () => {
+  const h = await harness(TREE);
+  const release = holdNextMapRead(h);
+  await h.runAll();
+  const all = h.view.promptBatch;
+  assert.equal(all.all, true);
+  h.plan.pause.add('leaf1');
+  h.view.startPromptRun([h.node('leaf1').id]);
+  await until(() => h.calls.length === 1);
+  const card = h.view.promptBatch;
+  assert.notEqual(card, all);
+  const before = h.notices.length;
+  release();
+  await until(() => all.outcome);
+  assert.equal(all.outcome.stopped, true, 'not reported as a normal finish');
+  eq(all.outcome, ONE(0, { stopped: true }));
+  assert.ok(h.notices.slice(before).some(n => String(n.message ?? n.text ?? n).includes(S.load('i18n.ts').t('ui.prompt_run_busy'))), 'the busy notice shows');
+  assert.equal(card.outcome, undefined, 'the card round goes on');
+  h.plan.go();
+  await until(() => card.outcome);
+  eq(card.outcome, ONE(1));
+  eq(h.calls.map(c => c.key), ['leaf1'], 'no other card ran');
+});
+
+test('toolbar Run all with a Run Card beside it: the button shows and stops the Run All batch, not the latest card round', async () => {
+  const h = await harness(TREE);
+  const release = holdNextMapRead(h);
+  await h.runAll();
+  const all = h.view.promptBatch;
+  h.plan.hang.add('leaf1');
+  h.view.startPromptRun([h.node('leaf1').id]);
+  await until(() => h.calls.length === 1);
+  const card = h.view.promptBatch;
+  assert.notEqual(card, all);
+  assert.equal(h.view.shownPromptBatch(), all);
+  h.view.stopPromptBatch();
+  assert.equal(all.controller.signal.aborted, true, 'the Run All round stops');
+  assert.equal(card.controller.signal.aborted, false, 'the card round goes on');
+  release();
+  await until(() => all.outcome);
+  assert.equal(all.outcome.stopped, true);
+  assert.equal(h.view.shownPromptBatch(), card, 'with Run All over, the button shows the card round');
+  h.view.stopPromptBatch();
+  await until(() => card.outcome);
+  assert.equal(card.outcome.stopped, true);
 });
 
 // ---- trial card in Run All (execution boundary) -----------------------------------------------------------------------
@@ -1754,21 +1892,22 @@ test('a view that switches maps leaves the run; the round it started keeps readi
   h.host.expansionCoordinator.isRunning = key => { keys.push(key); return isRunning(key); };
   h.plan.pause.add('leaf1');
   await h.runAll();
-  await until(() => h.calls.length === 1);
+  // leaf2 and side run beside the paused leaf1; mid and root wait for it and so run after the switch.
+  await until(() => h.calls.length === 3);
   second.startPromptRun();
   // View A opens another map: it only leaves the run, which the other view keeps following.
   h.view.promptBatch.leave();
   h.view.path = 'Other.vam';
   h.view.map = { id: 'other-map', title: 'other', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   reads.length = 0; keys.length = 0;
-  const before = h.raw('side');
+  const before = h.raw('root');
   h.plan.go();
   await until(() => second.promptBatch.outcome);
   eq(second.promptBatch.outcome, { done: 5, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 0 });
   assert.ok(reads.length > 0 && keys.length > 0, 'the round read sources and checked busy after the switch');
   eq([...new Set(reads)], [MAP], 'sources come from the original map');
   eq([...new Set(keys)], ['multi-research:' + MAP], 'the busy check is for the original map');
-  assert.notEqual(h.raw('side'), before, 'writes still land on the original map');
+  assert.notEqual(h.raw('root'), before, 'writes still land on the original map');
 });
 
 test('a trial lease taken while validity is inspected makes the round fail busy with zero writes', async () => {
@@ -2380,6 +2519,23 @@ test('D1-x9 a later commit with a new summary updates it again; the same summary
   assert.equal(fmSummary(h.raw('A')), 'Mine');
 });
 
+test('a run whose reply carries its own card-face summary (not the output text) leaves the card done, not stale, after its own write', async () => {
+  const h = await harness([['A', null]]);
+  h.host.aiCalls.run = (prepared, options, finish) => finish(JSON.stringify({ baseRevision: prepared.input.base.revision, requiresWeb: false, summary: 'Short A', operations: [{ kind: 'output', text: 'Long result A', evidence: [] }] }), { signal: options.signal, parsed() {} });
+  await h.runAll(); await h.done();
+  assert.equal(fmSummary(h.raw('A')), 'Short A', 'the reply summary landed on the card face');
+  // Inspect with the same language port the view's round used (the harness hydrate uses a fixed one).
+  const validity = async () => (await h.runtime.inspectLivingValidity({
+    app: h.app, repo: h.repo, calls: h.host.aiCalls, mapPath: h.mapDoc.path ?? h.view.path, viewSession: 'validity',
+    signal: new AbortController().signal, current: () => true, mapSources: async () => [],
+    language: (live, note) => contentLanguage.cardOutputLanguage(live, 'en', note.title)
+  })).get(h.node('A').id);
+  assert.equal(await validity(), 'valid', 'the summary the run wrote is not new user material');
+  // A summary the owner writes afterwards is theirs: the card needs a rerun.
+  await h.repo.updateNote(h.node('A').path, { summary: 'Mine' });
+  assert.equal(await validity(), 'stale');
+});
+
 test('D1-x11 a hand edit of the output (made in the native editor) is kept by the next AI commit; the AI result goes to AI latest', async () => {
   const h = await popoverHarness([['A', null, {}]]);
   h.view.startPromptRun([h.node('A').id]); await h.done();
@@ -2388,15 +2544,15 @@ test('D1-x11 a hand edit of the output (made in the native editor) is kept by th
   h.host.aiCalls.run = (prepared, options, finish) => next === null ? origRun(prepared, options, finish)
     : (h.calls.push({ key: 'A', input: prepared.input, options }), finish(JSON.stringify({ baseRevision: prepared.input.base.revision, requiresWeb: false, operations: [{ kind: 'output', text: next, evidence: [] }] }), { signal: options.signal, parsed() {} }));
   const path = h.node('A').path;
-  assert.match(h.raw('A'), /> Result: A/);
-  h.contents.set(path, h.raw('A').replace('> Result: A', '> My own words'));
+  assert.ok(h.raw('A').includes('<!-- vam-living-node:text -->\nResult: A\n<!-- vam-living-node:text-end -->'));
+  h.contents.set(path, h.raw('A').replace('<!-- vam-living-node:text -->\nResult: A\n', '<!-- vam-living-node:text -->\nMy own words\n'));
   next = 'Machine second';
   const count = h.calls.length;
   h.view.promptBatch = null; h.view.startPromptRun([h.node('A').id]);
   await until(() => h.view.promptBatch?.outcome && h.calls.length > count);
   for (let i = 0; i < 15; i++) await dom.tick();
-  assert.match(h.raw('A'), /> My own words/, 'the human edit survives');
-  assert.match(h.raw('A'), /### AI latest[\s\S]*> Machine second/, 'the AI result lands in the AI latest area');
+  assert.ok(h.raw('A').includes('<!-- vam-living-node:text -->\nMy own words\n<!-- vam-living-node:text-end -->'), 'the human edit survives');
+  assert.match(h.raw('A'), /### AI latest[\s\S]*<!-- vam-living-node:text -->\nMachine second\n/, 'the AI result lands in the AI latest area');
 });
 
 test('D1-x7 an unsaved new Living card can be tried (A23): it runs the draft, writes nothing, creates no formal config; an empty Prompt is still refused', async () => {

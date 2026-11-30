@@ -1335,6 +1335,7 @@ integrationTest('header ⋯ menu: presentation, layout, select several, topic ou
   const ran = [];
   view.canPresent = () => true;
   view.startPresentation = () => ran.push('present');
+  view.openAnalysisBuild = () => ran.push('build');
   view.openLayoutMenu = () => ran.push('layout');
   view.applySelectionChange = () => ran.push('select');
   view.setFocusMode = on => ran.push(`focus ${on}`);
@@ -1344,14 +1345,14 @@ integrationTest('header ⋯ menu: presentation, layout, select several, topic ou
   view.openMapActions({ currentTarget: button, clientX: 0, clientY: 0 });
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 40, y: 30 }, 'the menu sits under the button, also for a keyboard click');
-  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Layout', 'Select several topics', 'Topic outline', 'Focus mode', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
-  assert.deepEqual(menu.separators, [5, 7]);
+  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Layout', 'Select several topics', 'Build Analysis Tree', 'Topic outline', 'Focus mode', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
+  assert.deepEqual(menu.separators, [6, 8]);
   for (const item of menu.items) item.click?.();
-  assert.deepEqual(ran, ['present', 'layout', 'select', 'outline', 'focus true', 'queued', 'queued', 'keys']);
+  assert.deepEqual(ran, ['present', 'layout', 'select', 'build', 'outline', 'focus true', 'queued', 'queued', 'keys']);
   view.canPresent = () => false;
   view.selection.state.multiSelectMode = true;
   view.openMapActions();
-  assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 3), ['Layout', 'Topic outline', 'Focus mode'], 'no presentation when it cannot start, no select entry while selecting');
+  assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Layout', 'Build Analysis Tree', 'Topic outline', 'Focus mode'], 'no presentation when it cannot start, no select entry while selecting');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const zoomBlock = source.slice(source.indexOf('const zoom = controls.createDiv("vam-zoom-controls")'), source.indexOf('this.stageEl = this.viewportEl.createDiv("vam-stage")'));
   assert.doesNotMatch(zoomBlock, /presentation|ui\.layout|select_topics/, 'the floating controls keep only zoom, show all and AI chat');

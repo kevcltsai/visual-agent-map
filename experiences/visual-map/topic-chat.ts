@@ -62,6 +62,8 @@ export interface TopicChatRect {
 /** What the window needs from its owner; the view implements it. */
 export interface TopicChatHost {
   topicTitle(): string;
+  /** Titles from the map root down to this card's parent (empty for the root card); read from the map, no AI. Absent: the plain suggestion. */
+  suggestionPath?(): readonly string[];
   /** How many map sources (saved and outside the vault) a request of this window reads besides the card's note. */
   mapSourceCount(): number;
   /** The topic card and the canvas area, both in the same (client) coordinates; null while the card is not drawn. */
@@ -108,8 +110,27 @@ function kindLabel(kind: TopicChatButtonKind): string {
   return t(`ui.topic_chat_${kind}`);
 }
 
-function suggestion(kind: TopicChatButtonKind): string {
-  return t(`ui.topic_chat_suggest_${kind}`);
+const SUGGEST_ANCESTORS = 3;
+const SUGGEST_TITLE_CHARS = 80;
+const clip = (title: string): string => {
+  const flat = title.replace(/\s+/g, " ").trim();
+  return flat.length > SUGGEST_TITLE_CHARS ? `${flat.slice(0, SUGGEST_TITLE_CHARS)}…` : flat;
+};
+
+/**
+ * The text a button puts in the input. Research and expand add where the card sits (its title, the map root and the last
+ * ancestors) from titles the map already has; integrate stays as it was. Without a path the plain text is used.
+ */
+export function topicChatSuggestion(kind: TopicChatButtonKind, title: string, ancestors?: readonly string[]): string {
+  const base = t(`ui.topic_chat_suggest_${kind}`);
+  if (kind === "synthesize" || !ancestors) return base;
+  const chain = ancestors.map(clip).filter(Boolean);
+  const own = clip(title);
+  if (!own) return base;
+  if (!chain.length) return `${base} ${t("ui.topic_chat_suggest_root_0", own)}`;
+  const near = chain.slice(-SUGGEST_ANCESTORS);
+  const path = [...(chain.length > near.length ? ["…"] : []), ...near, own].join(" > ");
+  return `${base} ${t("ui.topic_chat_suggest_where_0_1_2", own, chain[0], path)}`;
 }
 
 let labelSeq = 0;
@@ -408,7 +429,7 @@ export class TopicChatWindow {
     if (this.host.session().running) return;
     this.closePlus(false);
     // The suggestion goes into the input, all selected: send it as it is, or type over it.
-    this.inputEl.value = suggestion(kind);
+    this.inputEl.value = topicChatSuggestion(kind, this.host.topicTitle(), this.host.suggestionPath?.());
     this.host.setDraft(kind, this.inputEl.value);
     this.refresh();
     this.inputEl.focus();

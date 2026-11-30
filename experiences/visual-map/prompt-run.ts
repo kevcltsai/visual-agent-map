@@ -254,6 +254,8 @@ export interface PromptBatchState {
   outcome?: PromptOutcome;
   /** This view stops following the shared run; the last view to leave cancels it. */
   leave?: () => void;
+  /** Started by Run All (not Run Card): the toolbar's Run All button shows and stops this batch. */
+  all?: boolean;
 }
 
 // ---- AI card records, status and question text ----------------------------------------------------------------------------

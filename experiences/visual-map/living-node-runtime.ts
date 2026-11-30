@@ -29,13 +29,14 @@ import {
   type LivingSourceRef,
   type resolveLivingSources
 } from "./living-node-sources";
-import { LivingCoordinator } from "./living-node-coordinator";
+import { LivingBusyError, LivingCoordinator, type LivingRun } from "./living-node-coordinator";
 import { executeLivingPlan, type LivingSettlement } from "./living-node-execution";
 import {
   commitLivingMarkdown,
   livingGeneration,
   livingNoteForModel,
   livingSnapshotRevision,
+  livingWithoutAddedCharts,
   readLivingMarkdown
 } from "./living-node-markdown";
 import {
@@ -92,6 +93,8 @@ export interface LivingRoundPort {
   repo: Repository;
   calls: AiCalls;
   coordinator: LivingCoordinator;
+  /** The formal run this round reports to; its lease is tied to it so an overlapping Run Card follows it. */
+  run?: LivingRun;
   mapPath: string;
   viewSession: string;
   signal: AbortSignal;
@@ -115,6 +118,18 @@ export interface LivingRoundPort {
   onSettled(id: string, result: LivingSettlement): void;
   onFailure(id: string, error: unknown): void;
   onCommit?(path: string, before: string, after: string): void;
+  /**
+   * A card's output changed in a commit: the caller may add diagrams in the background (living-node-charts). `content` is
+   * the note as written; `released` settles once this round has released its cards.
+   */
+  onCharts?(job: {
+    id: string;
+    path: string;
+    title: string;
+    model: string;
+    content: string;
+    released: Promise<void>;
+  }): void;
 }
 
 type LivingTrialPort = Pick<
@@ -448,11 +463,12 @@ async function readInputs(
     content: string,
     summary?: string,
     optional = false,
-    selected?: string
+    selected?: string,
+    revisionText = content
   ): void => {
     if (seen.has(identity)) return;
     seen.add(identity);
-    const revision = livingSnapshotRevision(content);
+    const revision = livingSnapshotRevision(revisionText);
     const scoped = selected ?? (!full && summary?.trim() && !isPlaceholder(summary) ? summary : content);
     const scope = selected !== undefined ? "section" : scoped === content ? "full" : "summary";
     if (candidates.length >= 100 || characters + scoped.length > 60_000) {
@@ -475,9 +491,16 @@ async function readInputs(
     return picked.length ? picked.join("\n\n") : undefined;
   };
   // Own user material participates in the input revision independently from AI-generated records.
-  // The latest summary a commit wrote from this card's own output (D1-x9) is not new user material: it must not make the card stale again.
+  // The latest summary a commit wrote from this card's own output (D1-x9), or the reply's own card-face summary (its hash is
+  // `living-node-summary-hash`), is not new user material: it must not make the card stale again. The diagrams the chart step
+  // added later to that output are not either.
+  const ownSummary = snapshot.note.summary?.trim() ?? "";
   const own =
-    base.output.text.trim() && snapshot.note.summary?.trim() === base.output.text.trim()
+    ownSummary &&
+    ((base.output.text.trim() &&
+      livingWithoutAddedCharts(ownSummary, snapshot.content) ===
+        livingWithoutAddedCharts(base.output.text, snapshot.content)) ||
+      frontmatter(snapshot.content)["living-node-summary-hash"] === livingSnapshotRevision(ownSummary))
       ? { ...snapshot.note, summary: "" }
       : snapshot.note;
   add("self:" + id, snapshot.note.title, ownKnowledge(own));
@@ -490,7 +513,12 @@ async function readInputs(
       const knowledge = readLivingMarkdown(data.content);
       const current = knowledge.output.text || data.note.summary;
       const text = [ownKnowledge(data.note), JSON.stringify(livingModelView(knowledge))].filter(Boolean).join("\n\n");
-      add(source.identity, data.note.title, text, current);
+      // A reader goes stale on the card's content, not on its region revision or the diagrams the chart step added later.
+      const { revision: _revision, ...view } = livingModelView(knowledge);
+      const uncharted = (value: string): string => livingWithoutAddedCharts(value, data.content);
+      const unchartedView = { ...view, output: { ...view.output, text: uncharted(view.output.text) } };
+      const revisionText = uncharted(ownKnowledge(data.note)) + "\n\n" + JSON.stringify(unchartedView);
+      add(source.identity, data.note.title, text, current, false, undefined, revisionText);
     } else {
       const file = port.app.vault.getAbstractFileByPath(source.path);
       if (!(file instanceof TFile) || !allowedLivingNotePath(port.app, file.path)) throw new Error("missing-source");
@@ -626,8 +654,11 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
   for (const id of upstreamBlocked) reasons.set(id, "upstream-trial");
   const paths = plan.order.map(item => cards.find(card => card.id === item.id)!.path);
   if (!paths.length && !plan.blocked.size && !plan.lockedTargets.length) return new Map<string, LivingSettlement>();
-  const lease = port.coordinator.acquire(initialMap.id, port.viewSession, paths.length ? paths : [port.mapPath], true);
-  if (!lease) throw new Error("living-node-busy");
+  const held = paths.length ? paths : [port.mapPath];
+  const lease = port.coordinator.acquire(initialMap.id, port.viewSession, held, true, port.run);
+  if (!lease) throw new LivingBusyError(port.coordinator.runHolding(held));
+  let releaseCards!: () => void;
+  const released = new Promise<void>(resolve => (releaseCards = resolve));
   const stop = (): void => lease.stop();
   port.signal.addEventListener("abort", stop, { once: true });
   if (port.signal.aborted) stop();
@@ -797,6 +828,7 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
             if (generated.suppressedDropped) port.onSuppressedDropped?.(id, generated.suppressedDropped);
             if (generated.aiLatestDropped) port.onAiLatestDropped?.(id, generated.aiLatestDropped);
             const changes = applyLivingChanges(input.base, generated.proposal, generated.context);
+            let committed: string | undefined;
             const outcome = await commitLivingMarkdown(port.repo, {
               path: pathOf(id),
               expectedContent: snapshot.content,
@@ -807,7 +839,10 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
               context: generated.context,
               signal,
               isCurrent: current,
-              onCommit: (path, before, after) => port.onCommit?.(path, before, after),
+              onCommit: (path, before, after) => {
+                committed = after;
+                port.onCommit?.(path, before, after);
+              },
               inspect: async () => {
                 const live = await read(id);
                 return {
@@ -822,6 +857,21 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
               }
             });
             if (outcome !== "written") throw new Error("stale-or-cancelled-write");
+            // Only a new output is offered diagrams; a run that left it as it was already had that chance.
+            if (committed !== undefined && port.onCharts && changes.output.text !== input.base.output.text) {
+              try {
+                port.onCharts({
+                  id,
+                  path: pathOf(id),
+                  title: snapshot.note.title,
+                  model: snapshot.note.model,
+                  content: committed,
+                  released
+                });
+              } catch {
+                // The chart step is optional; the commit stands.
+              }
+            }
             // A successful storage result is final; a later read or refresh cannot turn it into a failed run.
             return changes.changed ? "changed" : "no-change";
           } catch (error) {
@@ -847,6 +897,7 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
   } finally {
     port.signal.removeEventListener("abort", stop);
     lease.release();
+    releaseCards();
   }
 }
 

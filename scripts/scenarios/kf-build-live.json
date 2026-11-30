@@ -1,0 +1,122 @@
+{
+  "name": "KF Build (LIVE provider: 2 calls): real draft generation, review, create; run with --live=claude:haiku",
+  "allowErrors": true,
+  "stepTimeoutMs": 600000,
+  "steps": [
+    {
+      "wait": true
+    },
+    {
+      "trust": true
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;window.__kf=window.__kf||{calls:[],failTitles:[],hangDraft:false};window.__kf.calls.length=0;window.__kf.failTitles.length=0;window.__kf.hangDraft=false;return true})()"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].changeLanguage('en')"
+    },
+    {
+      "sleep": 500
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].setCurrentModel('claude:haiku').then(()=>app.plugins.plugins['visual-agent-map'].settings.cliModel)"
+    },
+    {
+      "eval": "(()=>{window.__kf.base=app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).length;return window.__kf.base})()"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab(\"Agent Workspace/Topics/KF Source/Map.md\").then(v=>!!v)"
+    },
+    {
+      "waitFor": ".vam-view",
+      "timeoutMs": 30000
+    },
+    {
+      "waitUntil": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")",
+      "timeoutMs": 30000
+    },
+    {
+      "assert": "source map open",
+      "eval": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "gone": true,
+      "timeoutMs": 10000
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];const v=p.views().find(x=>x.path==='Agent Workspace/Topics/KF Source/Map.md');if(v)app.workspace.setActiveLeaf(v.leaf,{focus:false});return app.commands.executeCommandById('visual-agent-map:build-analysis-tree')})()"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "timeoutMs": 15000
+    },
+    {
+      "eval": "(()=>{const e=document.querySelector(\".vam-review-modal textarea\");e.value=\"Decide whether to enter the new regional market\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "eval": "(()=>{const e=document.querySelectorAll(\".vam-review-modal textarea\")[1];e.value=\"Cost\\nRisk\\nDemand\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "click": ".vam-review-modal .vam-next-actions .mod-cta"
+    },
+    {
+      "waitFor": ".vam-analysis-review",
+      "timeoutMs": 300000
+    },
+    {
+      "assert": "live draft: root plus at least the three framework topics",
+      "eval": "[...document.querySelectorAll('.vam-analysis-row')].length>=4"
+    },
+    {
+      "assert": "live draft: framework dimensions are kept in order",
+      "eval": "(()=>{const t=[...document.querySelectorAll('.vam-analysis-row')].map(r=>r.textContent.trim());const i=['Cost','Risk','Demand'].map(x=>t.findIndex(y=>y.includes(x)));return i.every(n=>n>=0)&&i[0]<i[1]&&i[1]<i[2]})()"
+    },
+    {
+      "assert": "live draft: no prompt holds a wiki link",
+      "eval": "(()=>{const r=document.querySelector('.vam-analysis-editor textarea');return !r.value.includes('[[')})()"
+    },
+    {
+      "screenshot": "kf-live-review"
+    },
+    {
+      "eval": "(()=>{const e=document.querySelector(\".vam-review-modal textarea\");e.value=\"Decide whether to enter the new regional market, with a focus on cost\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "click": ".vam-review-modal .vam-next-actions .mod-cta"
+    },
+    {
+      "waitFor": ".vam-analysis-review",
+      "timeoutMs": 300000
+    },
+    {
+      "assert": "regenerate dropped the old review (exactly one review shown)",
+      "eval": "document.querySelectorAll('.vam-analysis-review').length===1"
+    },
+    {
+      "eval": "document.querySelector(\".vam-analysis-review-actions .mod-cta\").click()"
+    },
+    {
+      "waitUntil": "app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).length>=window.__kf.base+1",
+      "timeoutMs": 60000
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "gone": true,
+      "timeoutMs": 30000
+    },
+    {
+      "assert": "one new map was created",
+      "eval": "app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).length===window.__kf.base+1"
+    },
+    {
+      "screenshot": "kf-live-created"
+    }
+  ]
+}

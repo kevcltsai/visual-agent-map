@@ -111,3 +111,31 @@ test('execution: a progress observer failure does not turn a committed result in
   assert.equal(results.get('child'), 'changed');
   assert.equal(results.get('root'), 'changed');
 });
+
+test('execution: independent cards run at the same time; a parent waits for all of its children', async () => {
+  const plan = planLivingNodes([ai('root'), ai('a', { parentId: 'root' }), ai('b', { parentId: 'root' }), ai('c', { parentId: 'root' })]);
+  let running = 0, peak = 0;
+  const order = [];
+  const results = await executeLivingPlan(plan, {
+    signal: new AbortController().signal, inspect: async () => ready('stale'),
+    execute: async id => {
+      running++; peak = Math.max(peak, running); order.push('start:' + id);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      running--; order.push('end:' + id);
+      return 'changed';
+    }
+  });
+  assert.equal(peak, 3);
+  assert.equal(order.indexOf('start:root') > Math.max(order.indexOf('end:a'), order.indexOf('end:b'), order.indexOf('end:c')), true);
+  assert.equal(results.get('root'), 'changed');
+});
+
+test('execution: no more than the concurrency cap run at once', async () => {
+  const plan = planLivingNodes(['a', 'b', 'c', 'd', 'e'].map(id => ai(id)));
+  let running = 0, peak = 0;
+  await executeLivingPlan(plan, {
+    signal: new AbortController().signal, inspect: async () => ready('stale'),
+    execute: async () => { running++; peak = Math.max(peak, running); await new Promise(r => setTimeout(r, 5)); running--; return 'changed'; }
+  }, 2);
+  assert.equal(peak, 2);
+});

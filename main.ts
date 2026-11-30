@@ -152,6 +152,7 @@ import { AiExchangeLog } from "./ai-exchange-log";
 import { AiUsageStore } from "./core/ai-usage-store";
 import { VaultWriteRecovery } from "./core/vault-write-recovery";
 import { PendingSuggestions } from "./pending-suggestions";
+import { KfOperationStore } from "./core/kf-operation-store";
 import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
 import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchange-io";
@@ -182,6 +183,7 @@ import { AiTaskService } from "./core/ai-task-service";
 import { mermaidSyntaxCheck } from "./ai/mermaid-safety";
 import { localizedResponseSchema } from "./core/steps/task/schemas";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
+import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
 import { StructureReviewService, providerStructureReviewRunner } from "./core/structure-review-service";
 import { MapChatService, providerMapChatRunner } from "./core/map-chat-service";
 import { MarkdownSelectionAi } from "./experiences/markdown-context/selection-ai";
@@ -1033,6 +1035,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Suggestions awaiting a decision; onload replaces it with the persisted store, {@link topicRuns} reads whichever is current. */
   pendingSuggestions: Map<string, Suggestion[]> = new Map();
+  /** Receipts of Knowledge Flow create operations (kf-operations.json); null when the plugin folder is not writable. */
+  kfOperations: KfOperationStore | null = null;
   readonly pendingResearchOptions = new Map<string, TaskOptions>();
   readonly logs: LogManager = debugLog;
   readonly aiRuntime = new AiRuntimeService({
@@ -1100,6 +1104,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   };
   readonly aiTasks = new AiTaskService(this.aiTaskOptions);
   readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls));
+  readonly analysisDraft = new AnalysisDraftService(providerAnalysisDraftRunner(this.aiCalls));
   readonly structureReview = new StructureReviewService(providerStructureReviewRunner(this.aiCalls));
   readonly mapChat = new MapChatService(providerMapChatRunner(this.aiCalls));
   /** Translated share text kept for this Obsidian session only (never written to disk); emptied on unload. */
@@ -1410,6 +1415,8 @@ export default class VisualAgentMapPlugin extends Plugin {
           )
       );
       await (this.pendingSuggestions as PendingSuggestions).load();
+      this.kfOperations = new KfOperationStore(adapter, normalizePath(`${this.manifest.dir}/kf-operations.json`));
+      await this.kfOperations.load();
     }
     const recovery =
       this.app.vault.adapter instanceof FileSystemAdapter && this.manifest.dir
@@ -1528,6 +1535,13 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.addLocalizedCommand("import-outline", "ui.command_import_outline", () => {
       void this.activateView()
         .then(() => this.views()[0]?.openOutlineImport())
+        .catch(error => new Notice(String(error)));
+    });
+    this.addLocalizedCommand("build-analysis-tree", "ui.command_build_analysis_tree", () => {
+      void this.activateView()
+        .then(() =>
+          (this.app.workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0])?.openAnalysisBuild()
+        )
         .catch(error => new Notice(String(error)));
     });
     this.addLocalizedCommand("import-outline-exchange", "ui.command_import_exchange", () => {

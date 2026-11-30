@@ -1,0 +1,73 @@
+{
+  "name": "KF16 explore: Research/Expand suggestion carries the card title, map root and path; editable; nothing sent",
+  "allowErrors": true,
+  "steps": [
+    {
+      "wait": true
+    },
+    {
+      "trust": true
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;window.__kf=window.__kf||{calls:[],failTitles:[],hangDraft:false};window.__kf.calls.length=0;window.__kf.failTitles.length=0;window.__kf.hangDraft=false;return true})()"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].changeLanguage('en')"
+    },
+    {
+      "sleep": 500
+    },
+    {
+      "eval": "(()=>{window.__kf.base=app.vault.getFiles().filter(f=>/^Agent Workspace\\/Mind Maps\\/[^/]+\\/Map\\.md$/.test(f.path)).sort((a,b)=>a.stat.ctime-b.stat.ctime).map(f=>f.path).length;return window.__kf.base})()"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab(\"Agent Workspace/Topics/KF Source/Map.md\").then(v=>!!v)"
+    },
+    {
+      "waitFor": ".vam-view",
+      "timeoutMs": 30000
+    },
+    {
+      "waitUntil": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")",
+      "timeoutMs": 30000
+    },
+    {
+      "assert": "source map open",
+      "eval": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")"
+    },
+    {
+      "eval": "(()=>{const v=app.plugins.plugins['visual-agent-map'].views().find(x=>x.path===\"Agent Workspace/Topics/KF Source/Map.md\");const n=v.map.nodes.find(x=>x.id==='kf-cost');v.openTopicChat(n);return true})()"
+    },
+    {
+      "waitFor": ".vam-topic-chat-input",
+      "timeoutMs": 15000
+    },
+    {
+      "eval": "[...document.querySelectorAll('.vam-topic-chat-action')].find(b=>b.textContent.trim()==='Research')?.click()"
+    },
+    {
+      "assert": "research suggestion names the card, the root and the path",
+      "eval": "(()=>{const v=document.querySelector('.vam-topic-chat-input').value;return v.includes('Cost data')&&v.includes('Market Notes')&&v.includes('Market Notes > Cost data')})()"
+    },
+    {
+      "eval": "(()=>{const e=document.querySelector('.vam-topic-chat-input');e.value=e.value+' EDITED';e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "assert": "the text stays editable and was not sent",
+      "eval": "document.querySelector('.vam-topic-chat-input').value.endsWith('EDITED')&&document.querySelectorAll('.vam-topic-chat-turn').length===0"
+    },
+    {
+      "eval": "[...document.querySelectorAll('.vam-topic-chat-action')].find(b=>b.textContent.trim()==='Expand')?.click()"
+    },
+    {
+      "assert": "expand suggestion also carries the path",
+      "eval": "document.querySelector('.vam-topic-chat-input').value.includes('Market Notes > Cost data')"
+    },
+    {
+      "screenshot": "kf16-explore"
+    },
+    {
+      "key": "Escape"
+    }
+  ]
+}

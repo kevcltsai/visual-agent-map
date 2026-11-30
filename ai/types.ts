@@ -82,6 +82,11 @@ export interface TaskContext {
   detail: string;
   task: string;
   ancestors: string;
+  /**
+   * The root and path titles of `ancestors`, one "- title" line each. Essential: the context builder never cuts them (it drops
+   * the summaries in `ancestors` first) and rejects the request when they alone do not fit. Absent: `ancestors` stays all-optional.
+   */
+  ancestorPath?: string;
   /** Text nodes the user wrote under this topic (read-only context); empty or absent adds nothing to the prompt. */
   userTexts?: string;
   /** Summary brackets under this topic: framed child titles and the user's conclusion text, read-only; empty or absent adds nothing. */

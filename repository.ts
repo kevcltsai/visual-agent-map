@@ -877,8 +877,11 @@ export class Repository {
         const knowledge = readLivingMarkdown(raw);
         shareMarkdown = redactLivingShareText(renderLivingShareKnowledge(knowledge), basePath);
         knowledgeRevision = knowledge.revision;
+        // The card face is the note's summary (the AI's own short summary, or the owner's); a card whose summary is
+        // still empty shows the first line of its output, as before.
+        const written = (section(content, "Current Summary") || text(fm.summary)).trim();
         const firstLine =
-          knowledge.output.text
+          (written && !isPlaceholder(written) ? written : knowledge.output.text)
             .split(/\r?\n/)
             .find(line => line.trim())
             ?.trim() ?? "";
@@ -2752,6 +2755,59 @@ export class Repository {
         return `---\n${stringifyYaml(current)}---\n${body}`;
       });
     }
+  }
+
+  /** The folder a new map named `title` would take now: never an existing folder or file (same naming as createMap). */
+  plannedMapFolder(title: string): string {
+    return this.uniqueFolder(this.settings.mindMapsFolder, title);
+  }
+
+  /**
+   * Creates a map's folder and its topic folders, without a Map.md (a folder without one is not a map). A new reservation refuses a
+   * folder that already exists, so it can never share or overwrite another one; a resume (`resume`) takes the folder its own
+   * earlier attempt made.
+   */
+  async reserveMapFolder(root: string, resume = false): Promise<void> {
+    await this.folder(this.settings.mindMapsFolder);
+    // A resume is for an unpublished folder of the same operation: one that already holds a Map.md is a map (its own or another's) and is not written to.
+    if (resume && this.app.vault.getAbstractFileByPath(`${root}/Map.md`))
+      throw new Error(`${root} already holds a map and is left as it is`);
+    if (!resume) await this.app.vault.createFolder(root);
+    await this.ensureTopicFolders(root);
+  }
+
+  /** The path of the note whose `node-id` is `nodeId` among the cards under `root/Notes`, or null. */
+  async findNodeNote(root: string, nodeId: string): Promise<string | null> {
+    const folder = this.app.vault.getAbstractFileByPath(`${root}/Notes`);
+    if (!(folder instanceof TFolder)) return null;
+    for (const child of folder.children) {
+      if (!(child instanceof TFile) || child.extension !== "md") continue;
+      if (text(frontmatter(await this.app.vault.cachedRead(child))["node-id"]) === nodeId) return child.path;
+    }
+    return null;
+  }
+
+  /** The exact text of a note file (the commit compares a leftover note with the empty note it would have written). */
+  async readNoteText(path: string): Promise<string> {
+    return this.app.vault.read(this.file(path));
+  }
+
+  /** The map id of the Map.md in `root`, or null when there is none (or it cannot be read). */
+  async publishedMapId(root: string): Promise<string | null> {
+    const file = this.app.vault.getAbstractFileByPath(`${root}/Map.md`);
+    if (!(file instanceof TFile)) return null;
+    try {
+      return (await this.readMap(file.path)).id;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Writes `root/Map.md` for a new map (the publish boundary). Never replaces an existing Map.md. */
+  async publishMap(root: string, map: MapDocument): Promise<string> {
+    const path = `${root}/Map.md`;
+    await this.app.vault.create(path, serializeMap(map, this.noteLanguage));
+    return path;
   }
 
   async createMap(title: string, nodes: MapNode[] = []): Promise<string> {

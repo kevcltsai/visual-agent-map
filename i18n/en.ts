@@ -1437,8 +1437,9 @@ export const en = {
   "ui.map_chat_title": "Ask AI",
   "ui.map_chat_references": "References for the AI",
   "ui.map_chat_input_label": "Message to the AI",
-  "ui.map_chat_input_placeholder":
-    "Ask a question, or ask the AI to change the map. Drag a topic card or a note here to add it as a reference.",
+  "ui.map_chat_input_placeholder": "What do you want to do?",
+  "ui.map_chat_input_context_placeholder": "How would you like to continue?",
+  "ui.map_chat_refs_more_0": "+{0} more",
   "ui.map_chat_send": "Send",
   "ui.map_chat_stop": "Stop",
   "ui.map_chat_model_label": "Current model: chat and new AI tasks use this one",

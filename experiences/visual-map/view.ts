@@ -16202,9 +16202,9 @@ export class VisualAgentMapView extends ItemView {
     this.applySelectionState(prevId, nextId, touched);
   }
   /** Mode changed: render the whole map. Only the selection changed: repaint the touched cards, bar and outline. */
-  applySelectionChange(change: SelectionChange): void {
-    // Choosing a card ends the picture selection of the chat (D7).
-    if (change.touched.length) this.clearChatImage();
+  applySelectionChange(change: SelectionChange, options: { keepChatImage?: boolean } = {}): void {
+    // Choosing a card ends the picture selection of the chat (D7); taking a card out of the selection (a chip's ×) does not.
+    if (change.touched.length && !options.keepChatImage) this.clearChatImage();
     // Every way of choosing a card (pointer release, click, keys) ends here: an outline reveal's opening folds back unless it holds the new pick.
     const picked = this.selection.state.selected;
     const pickedNode = change.touched.length && picked ? this.map?.nodes.find(item => item.id === picked) : undefined;
@@ -24516,6 +24516,7 @@ export class VisualAgentMapView extends ItemView {
       comparisonSaveBlock: (comparison, anchor) => this.comparisonSaveBlock(comparison, anchor),
       saveComparison: (comparison, anchor) => this.saveComparison(comparison, anchor),
       selectedIds: () => this.chatSelectionIds(),
+      deselectTopic: id => this.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
       send: () => {
         // A new message of the user starts a new piece of work: the AI's earlier picks no longer stand in for "the selection".
         this.aiTargets = null;

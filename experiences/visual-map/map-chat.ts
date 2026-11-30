@@ -467,6 +467,8 @@ export interface MapChatHost {
   ): Promise<{ ok: true; nodeId: string } | { ok: false; reason: string }>;
   /** Cards that are selected right now; they count as references without being dragged in. */
   selectedIds(): string[];
+  /** The × of a selected-topic chip: takes this one card out of the canvas selection (the card itself is untouched). Absent: the chip has no ×. */
+  deselectTopic?(id: string): void;
   /** The panel asks to send the current draft. */
   send(): void;
   /** The panel asks to stop the running request. */
@@ -573,6 +575,8 @@ export function expandFailureLine(title: string, reason: string): MapChatLine {
     text: t("ui.map_chat_line_failed_0_1", t("ui.map_chat_do_expand_topic_0", title), reason)
   };
 }
+/** Chips shown before the "＋N 張" button. */
+const CHIPS_SHOWN = 2;
 const clip = (value: string, limit = LABEL_LIMIT): string => {
   const text = value.replace(/\s+/g, " ").trim();
   const characters = [...text];
@@ -723,8 +727,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private liveEl!: HTMLElement;
   private stopResizing: (() => void) | null = null;
   private chipsEl!: HTMLElement;
-  /** "This turn may change: …" above the message box (P2.2a). */
-  private scopeEl!: HTMLElement;
+  /** The "＋N 張" button of the chips, while there are more than two; the list it opens is kept open only while it is still needed. */
+  private moreEl: HTMLElement | null = null;
+  private refsExpanded = false;
+  /** Something is selected, attached or read: the field asks how to continue instead of what to do. */
+  private hasContext = false;
   private statusEl!: HTMLElement;
   private resumeOpenEl: HTMLButtonElement | null = null;
   private resumeEl: HTMLElement | null = null;
@@ -1115,15 +1122,21 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderChips();
   }
   removeChip(chip: MapChatChip): void {
-    const at = this.chips.indexOf(chip);
+    const index = this.chips.indexOf(chip);
+    // Where its × sits among all the chip buttons (selected cards and the note come first now).
+    const at =
+      index < 0 || !this.built
+        ? -1
+        : this.removeButtons().indexOf(this.chipsEl.querySelectorAll<HTMLElement>(".vam-map-chat-chip-remove")[index]);
     this.chips = this.chips.filter(other => other !== chip);
     this.renderChips();
-    if (at < 0 || !this.built) return;
+    if (index < 0 || !this.built) return;
+    if (at < 0) {
+      this.inputEl.focus();
+      return;
+    }
     // The removed chip took the keyboard focus with it: hand it to the next chip, else the previous one, else the field.
-    const buttons = this.chipsEl.querySelectorAll<HTMLElement>(".vam-map-chat-chip-remove");
-    const target = buttons[at] ?? buttons[at - 1];
-    if (target) target.focus();
-    else this.inputEl.focus();
+    this.refocusRemove(at);
   }
   /** The selection changed: repaint the reference chips. */
   refreshSelection(): void {
@@ -2390,10 +2403,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       attr: { role: "group", "aria-label": t("ui.argument_suggestions_label") }
     });
     this.usageEl = this.researchPanelEl.createEl("p", { cls: "vam-map-chat-argument-usage" });
-    this.chipsEl = this.bodyEl.createDiv({
-      cls: "vam-map-chat-chips",
-      attr: { role: "group", "aria-label": t("ui.map_chat_references") }
-    });
     this.imageModeEl = this.bodyEl.createDiv({ cls: "vam-map-chat-image-mode" });
     this.imageModeEl.hidden = true;
     this.flowEl = this.bodyEl.createDiv({
@@ -2420,8 +2429,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     // The send / stop key sits inside the message box, bottom right: one box, one key at a time (↵ when idle, ■ while working).
     // What this turn may change, said as it is: the whole map, and the selection an action that names no card falls back to.
-    this.scopeEl = form.createDiv({ cls: "vam-map-chat-scope" });
     const box = form.createDiv("vam-map-chat-composer");
+    // The references live inside the box, above the field (no row of their own when there are none).
+    this.chipsEl = box.createDiv({
+      cls: "vam-map-chat-chips",
+      attr: { role: "group", "aria-label": t("ui.map_chat_references") }
+    });
+    this.chipsEl.hidden = true;
     this.inputEl = box.createEl("textarea", {
       cls: "vam-map-chat-input",
       attr: { rows: "3", "aria-label": t("ui.map_chat_input_label"), placeholder: t("ui.map_chat_input_placeholder") }
@@ -3272,24 +3286,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
 
   private renderChips(): void {
     if (!this.built) return;
-    const chosen = this.host.selectedIds().filter(id => this.host.topicTitle(id) !== null).length;
-    this.scopeEl.setText(
-      chosen === 0
-        ? t("ui.map_chat_scope_all")
-        : chosen === 1
-          ? t("ui.map_chat_scope_selected_one")
-          : t("ui.map_chat_scope_selected_0", String(chosen))
-    );
     this.chipsEl.empty();
+    this.moreEl = null;
     const dragged = new Set(this.chips.filter(chip => chip.kind === "topic").map(chip => (chip as { id: string }).id));
     const picture = this.host.image?.() ?? null;
     if (picture) {
       // The note is the user's or the AI's text: only setText ever shows it. No ×: the chip follows the selection on the canvas.
       const name = picture.note.trim() || picture.name;
-      // The small heading of the mockup: only while a picture is chosen, so a chat without one looks as before.
-      this.chipsEl
-        .createSpan({ cls: "vam-map-chat-refs-label", text: t("ui.map_chat_references") })
-        .setAttr("aria-hidden", "true");
       const chip = this.chipsEl.createDiv({ cls: "vam-map-chat-chip is-auto is-image" });
       const pin = chip.createSpan("vam-map-chat-chip-icon");
       pin.setAttr("aria-hidden", "true");
@@ -3310,40 +3313,117 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.chipsEl.createEl("p", { cls: "vam-map-chat-image-notice", text: unreadable, attr: { role: "status" } });
     this.sendEl.disabled = !!unreadable;
     this.sendEl.toggleClass("is-disabled", !!unreadable);
-    for (const id of this.host.selectedIds()) {
+    // One list, in the original order: selected cards (by id, never by title), the note, then what was dragged in.
+    const items: Array<{ full: string; draw: (parent: HTMLElement) => void }> = [];
+    const selectedIds = this.host.selectedIds();
+    for (const id of new Set(selectedIds)) {
       if (dragged.has(id)) continue;
       const title = this.host.topicTitle(id);
       if (title === null) continue;
-      const chip = this.chipsEl.createDiv({ cls: "vam-map-chat-chip is-auto" });
-      chip.createSpan({ cls: "vam-map-chat-chip-label", text: t("ui.map_chat_ref_selected_0", clip(title)) });
+      items.push({
+        full: title,
+        draw: parent => {
+          const chip = parent.createDiv({ cls: "vam-map-chat-chip is-auto", attr: { "data-topic-id": id } });
+          const label = t("ui.map_chat_ref_selected_0", clip(title));
+          chip.createSpan({ cls: "vam-map-chat-chip-label", text: label, attr: { title } });
+          const host = this.host;
+          if (!host.deselectTopic) return;
+          const remove = chip.createEl("button", {
+            cls: "vam-map-chat-selected-remove",
+            text: "×",
+            attr: { "aria-label": t("ui.map_chat_remove_ref_0", label), type: "button" }
+          });
+          remove.addEventListener("click", () => {
+            const at = this.removeButtons().indexOf(remove);
+            host.deselectTopic?.(id);
+            this.renderChips();
+            this.refocusRemove(at);
+          });
+        }
+      });
     }
     if (this.noteChip) {
       const note = this.noteChip;
-      const label = t("ui.map_chat_ref_note_0", clip(baseName(note)));
-      const chip = this.chipsEl.createDiv({ cls: "vam-map-chat-chip is-note" });
-      chip.createSpan({ cls: "vam-map-chat-chip-label", text: label });
-      const remove = chip.createEl("button", {
-        cls: "vam-map-chat-note-remove",
-        text: "×",
-        attr: { "aria-label": t("ui.map_chat_remove_ref_0", label), type: "button" }
-      });
-      remove.addEventListener("click", () => {
-        this.dismissedNote = note;
-        this.refreshNote();
-        this.inputEl.focus();
+      items.push({
+        full: baseName(note),
+        draw: parent => {
+          const label = t("ui.map_chat_ref_note_0", clip(baseName(note)));
+          const chip = parent.createDiv({ cls: "vam-map-chat-chip is-note" });
+          chip.createSpan({ cls: "vam-map-chat-chip-label", text: label, attr: { title: baseName(note) } });
+          const remove = chip.createEl("button", {
+            cls: "vam-map-chat-note-remove",
+            text: "×",
+            attr: { "aria-label": t("ui.map_chat_remove_ref_0", label), type: "button" }
+          });
+          remove.addEventListener("click", () => {
+            this.dismissedNote = note;
+            this.refreshNote();
+            this.inputEl.focus();
+          });
+        }
       });
     }
     for (const entry of this.chips) {
-      const label = this.chipLabel(entry);
-      const chip = this.chipsEl.createDiv({ cls: `vam-map-chat-chip is-${entry.kind}` });
-      chip.createSpan({ cls: "vam-map-chat-chip-label", text: label });
-      const remove = chip.createEl("button", {
-        cls: "vam-map-chat-chip-remove",
-        text: "×",
-        attr: { "aria-label": t("ui.map_chat_remove_ref_0", label), type: "button" }
+      // The full name for the tooltip and the "＋N" list: the card's title, the file's path, the dropped text.
+      const full =
+        entry.kind === "topic"
+          ? (this.host.topicTitle(entry.id) ?? this.chipLabel(entry))
+          : entry.kind === "file"
+            ? entry.path
+            : entry.text;
+      items.push({
+        full,
+        draw: parent => {
+          const label = this.chipLabel(entry);
+          const chip = parent.createDiv({ cls: `vam-map-chat-chip is-${entry.kind}` });
+          chip.createSpan({ cls: "vam-map-chat-chip-label", text: label, attr: { title: full } });
+          const remove = chip.createEl("button", {
+            cls: "vam-map-chat-chip-remove",
+            text: "×",
+            attr: { "aria-label": t("ui.map_chat_remove_ref_0", label), type: "button" }
+          });
+          // A card that is attached and also selected is one chip; its × ends both paths. It stays away until the selection changes or the card is attached again.
+          remove.addEventListener("click", () => {
+            if (entry.kind === "topic" && selectedIds.includes(entry.id)) this.host.deselectTopic?.(entry.id);
+            this.removeChip(entry);
+          });
+        }
       });
-      remove.addEventListener("click", () => this.removeChip(entry));
     }
+    this.hasContext = !!picture || items.length > 0;
+    if (items.length <= CHIPS_SHOWN) this.refsExpanded = false;
+    for (const item of items.slice(0, CHIPS_SHOWN)) item.draw(this.chipsEl);
+    if (items.length > CHIPS_SHOWN) {
+      const rest = items.slice(CHIPS_SHOWN);
+      const more = (this.moreEl = this.chipsEl.createEl("button", {
+        cls: "vam-map-chat-chips-more",
+        text: t("ui.map_chat_refs_more_0", String(rest.length)),
+        attr: {
+          type: "button",
+          "aria-expanded": String(this.refsExpanded),
+          title: rest.map(item => item.full).join("、")
+        }
+      }));
+      more.addEventListener("click", () => {
+        this.refsExpanded = !this.refsExpanded;
+        this.renderChips();
+        this.moreEl?.focus();
+      });
+      if (this.refsExpanded) for (const item of rest) item.draw(this.chipsEl);
+    }
+    // No context, no row: the field alone, with the short ask.
+    this.chipsEl.hidden = this.chipsEl.children.length === 0;
+    this.renderPlaceholder();
+  }
+  private removeButtons(): HTMLElement[] {
+    return Array.from<HTMLElement>(this.chipsEl.querySelectorAll("button")).filter(button => button !== this.moreEl);
+  }
+  /** A removed chip took the focus with it: the button now at its place, else the one before, else the field. */
+  private refocusRemove(at: number): void {
+    const buttons = this.removeButtons();
+    const target = buttons[at] ?? buttons[at - 1];
+    if (target) target.focus();
+    else this.inputEl.focus();
   }
 
   /** Everything a message row shows; the row is rebuilt only when this changes. */
@@ -4403,7 +4483,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
             ? "ui.map_chat_book_placeholder"
             : this.hero
               ? "ui.map_chat_hero_placeholder"
-              : "ui.map_chat_input_placeholder";
+              : this.hasContext
+                ? "ui.map_chat_input_context_placeholder"
+                : "ui.map_chat_input_placeholder";
     this.inputEl.setAttr("placeholder", t(key));
   }
   /** "Enter 補充" beside the stop key while a turn works and the field has text. */

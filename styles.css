@@ -755,7 +755,6 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-form { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: 6px; background: var(--background-primary); }
 .vam-map-chat-input { box-sizing: border-box; width: 100%; min-width: 0; resize: none; caret-color: var(--text-accent); }
 /* What this turn may change (P2.2a): one quiet line above the message box. */
-.vam-map-chat-scope { margin-bottom: 4px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .vam-map-chat-composer { position: relative; padding-bottom: 36px; border: 1px solid var(--background-modifier-border); border-radius: var(--input-radius); background: var(--background-modifier-form-field); cursor: text; }
 .vam-map-chat-composer:focus-within { border-color: var(--interactive-accent); box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
 .vam-map-chat-composer .vam-map-chat-input { padding-bottom: 4px; border: 0; background: transparent; box-shadow: none; }
@@ -951,20 +950,23 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-chip.is-note { border-style: solid; }
 /* Many selected cards would push the message field out of the window: the chips get about five rows, then scroll. */
 .vam-map-chat-chips { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 4px; max-height: 9em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--background-modifier-border-hover) transparent; }
-.vam-map-chat-chips:empty { display: none; }
+.vam-map-chat-chips:empty, .vam-map-chat-chips[hidden] { display: none; }
+.vam-map-chat-composer .vam-map-chat-chips { padding: 8px 8px 0; max-height: 7em; }
+.vam-map-chat-chips-more { height: auto; padding: 1px 8px; border: 1px solid var(--background-modifier-border); border-radius: 999px; background: var(--background-secondary); box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.vam-map-chat-chips-more:hover { color: var(--text-normal); }
+.vam-map-chat-chips-more:focus-visible, .vam-map-chat-selected-remove:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-map-chat-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 1px 4px 1px 8px; border: 1px solid var(--background-modifier-border); border-radius: 999px; background: var(--background-secondary); font-size: var(--font-ui-smaller); }
 .vam-map-chat-chip.is-auto { padding-right: 8px; border-style: dashed; }
 .vam-view .vam-map-chat-chip-sent { flex: 0 0 auto; margin-left: 4px; color: var(--text-muted); }
 .vam-view .vam-map-chat-image-notice { flex: 0 0 100%; margin: 0; color: var(--text-warning); font-size: var(--font-ui-smaller); }
 .vam-map-chat-composer button.vam-map-chat-send:disabled { opacity: 0.4; cursor: not-allowed; }
-.vam-view .vam-map-chat-refs-label { flex: 0 0 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-view .vam-map-chat-chip-icon, .vam-view .vam-map-chat-seen-icon { display: inline-flex; flex: 0 0 auto; align-items: center; color: var(--text-muted); }
 .vam-view .vam-map-chat-chip-icon svg, .vam-view .vam-map-chat-seen-icon svg { width: 12px; height: 12px; }
 .vam-view .vam-map-chat-seen-row { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; }
 .vam-view .vam-map-chat-seen-row .vam-map-chat-seen { margin-top: 0; }
 .vam-view .vam-map-chat-seen-icon { margin-top: 2px; }
 .vam-map-chat-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vam-map-chat-chip-remove, .vam-map-chat-note-remove { height: auto; padding: 0 4px; border: 0; background: transparent; box-shadow: none; }
+.vam-map-chat-chip-remove, .vam-map-chat-note-remove, .vam-map-chat-selected-remove { height: auto; padding: 0 4px; border: 0; background: transparent; box-shadow: none; }
 .vam-map-chat-status { min-height: 1.2em; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-reference-sources { display: flex; flex-direction: column; gap: 7px; margin: 14px 0; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); }
 .vam-reference-sources strong { margin-bottom: 2px; font-size: var(--font-ui-small); }

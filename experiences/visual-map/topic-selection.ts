@@ -187,6 +187,19 @@ export class TopicSelection {
     this.multi.clear();
     return this.commit(multi, ctx);
   }
+  /**
+   * The chat chip's ×: this one topic leaves the selection the chat reads (multi, primary, the AI's highlight). The mode is kept.
+   * When it was the last ticked card, a stale primary that the chat never showed is dropped too, so no hidden card reappears as a chip.
+   */
+  deselect(id: string, ctx: CommitContext = {}): SelectionChange {
+    const before = this.selected,
+      hadMulti = this.multi.size > 0;
+    this.multi.delete(id);
+    this.highlight?.delete(id);
+    if (this.selected === id || (hadMulti && !this.multi.size)) this.selected = null;
+    if (!this.multi.size) this.highlight = null;
+    return this.commit([id, before], ctx);
+  }
   /** Click on the empty canvas (14965-14975): ends a relation selection; outside multi-select also clears the selection. */
   clickEmpty(ctx: CommitContext = {}): SelectionChange {
     const hadRelation = this.relation !== null;

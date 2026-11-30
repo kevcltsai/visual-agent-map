@@ -745,6 +745,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private inputEl!: HTMLTextAreaElement;
   private sendEl!: HTMLButtonElement;
   private modelEl!: HTMLSelectElement;
+  /** The ＋ key at the bottom left of the box and the one menu above it (references, then ways to explore). */
+  private plusEl!: HTMLButtonElement;
+  private plusMenuEl!: HTMLElement;
+  private plusOpen = false;
+  private plusButtons: HTMLElement[] = [];
+  private stopPlusOutside: (() => void) | null = null;
   private guideIconEl!: HTMLElement;
   private guideTextEl!: HTMLElement;
   private stopEl!: HTMLButtonElement;
@@ -989,6 +995,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** The view is closing: release subscriptions, resize listeners and all scheduled paints. */
   dispose(): void {
+    this.stopPlusOutside?.();
+    this.stopPlusOutside = null;
     this.stopWatching?.();
     this.stopWatching = null;
     this.stopWatchingImage?.();
@@ -2440,7 +2448,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       cls: "vam-map-chat-input",
       attr: { rows: "3", "aria-label": t("ui.map_chat_input_label"), placeholder: t("ui.map_chat_input_placeholder") }
     });
-    // Second in the box, so Tab goes: the field, the model, Send. Plain text at the bottom left, beside the keys on the right.
+    // First control after the field, bottom left: one menu of references and ways to explore. Nothing in it sends or runs.
+    this.buildPlusMenu(box);
+    // Then the model, then Send. Plain text at the bottom left, beside the keys on the right.
     this.modelEl = box.createEl("select", {
       cls: "vam-map-chat-model dropdown",
       attr: { "aria-label": t("ui.map_chat_model_label") }
@@ -4470,6 +4480,165 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
   }
 
+  // ---- ＋ menu -----------------------------------------------------------------------------------------------------
+
+  private buildPlusMenu(box: HTMLElement): void {
+    const id = `${this.id}-plus-menu`;
+    this.plusEl = box.createEl("button", {
+      cls: "vam-map-chat-plus",
+      attr: {
+        type: "button",
+        "aria-label": t("ui.map_chat_plus_label"),
+        title: t("ui.map_chat_plus_label"),
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        "aria-controls": id
+      }
+    });
+    setIcon(this.plusEl, "plus");
+    this.plusMenuEl = box.createDiv({
+      cls: "vam-map-chat-plus-menu",
+      attr: { id, role: "menu", "aria-label": t("ui.map_chat_plus_label") }
+    });
+    this.plusMenuEl.hidden = true;
+    this.plusEl.addEventListener("click", () => (this.plusOpen ? this.closePlus(true) : this.openPlus()));
+    this.plusEl.addEventListener("keydown", event => {
+      if (event.isComposing || this.plusOpen || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      event.preventDefault();
+      this.openPlus(event.key === "ArrowUp");
+    });
+    this.plusMenuEl.addEventListener("keydown", event => this.onPlusKey(event));
+  }
+
+  private plusItems(): HTMLElement[] {
+    return this.plusButtons;
+  }
+
+  /** The ways to explore are about the selected cards (and the ones added as references), else about this map. */
+  private explorationSubject(): string {
+    const titles: string[] = [];
+    const ids = [...this.host.selectedIds(), ...this.chips.flatMap(chip => (chip.kind === "topic" ? [chip.id] : []))];
+    for (const id of new Set(ids)) {
+      const title = this.host.topicTitle(id);
+      if (title) titles.push(title);
+    }
+    return titles.length ? titles.join(t("ui.map_chat_plus_sep")) : t("ui.map_chat_plus_this_map");
+  }
+
+  /** The text goes after what is already typed, a blank line apart; the field gets the focus and the caret at the end. Nothing is sent. */
+  private appendToDraft(text: string): void {
+    const before = this.inputEl.value.replace(/\s+$/, "");
+    this.inputEl.value = before ? `${before}\n\n${text}` : text;
+    this.inputEl.focus();
+    this.inputEl.setSelectionRange?.(this.inputEl.value.length, this.inputEl.value.length);
+    this.inputEl.scrollTop = this.inputEl.scrollHeight;
+    this.renderSteerHint();
+  }
+
+  private renderPlusMenu(): void {
+    const menu = this.plusMenuEl;
+    menu.empty();
+    this.plusButtons = [];
+    const label = (text: string): void => {
+      menu.createDiv({ cls: "vam-map-chat-plus-label", text, attr: { role: "presentation" } });
+    };
+    const item = (text: string, note: string | null, enabled: boolean, run: () => void): void => {
+      const button = menu.createEl("button", {
+        cls: "vam-map-chat-plus-item",
+        attr: { type: "button", role: "menuitem", tabindex: "-1" }
+      });
+      this.plusButtons.push(button);
+      button.createSpan({ cls: "vam-map-chat-plus-item-text", text });
+      if (note) button.createSpan({ cls: "vam-map-chat-plus-item-note", text: note });
+      if (!enabled) {
+        button.setAttr("aria-disabled", "true");
+        button.addClass("is-disabled");
+      }
+      button.addEventListener("click", () => {
+        if (!enabled) return;
+        run();
+      });
+    };
+    label(t("ui.map_chat_plus_refs"));
+    this.refreshNote();
+    const visible = this.host.visibleNotePath();
+    if (!visible) item(t("ui.map_chat_plus_note"), t("ui.map_chat_plus_note_none"), false, () => {});
+    else if (this.noteChip)
+      item(t("ui.map_chat_plus_note"), t("ui.map_chat_plus_note_added_0", clip(baseName(visible))), false, () => {});
+    else
+      item(t("ui.map_chat_plus_note"), clip(baseName(visible)), true, () => {
+        this.dismissedNote = null;
+        this.refreshNote();
+        this.closePlus(true);
+      });
+    // The whole map goes with every message already (its outline is part of the context), so there is nothing to add.
+    item(t("ui.map_chat_plus_map"), t("ui.map_chat_plus_map_read"), false, () => {});
+    menu.createEl("hr", { attr: { role: "separator" } });
+    label(t("ui.map_chat_plus_explore"));
+    const kinds = [
+      ["free", "ui.map_chat_plus_free", "ui.map_chat_plus_free_0"],
+      ["issue", "ui.map_chat_plus_issue", "ui.map_chat_plus_issue_0"],
+      ["cause", "ui.map_chat_plus_cause", "ui.map_chat_plus_cause_0"],
+      ["compare", "ui.map_chat_plus_compare", "ui.map_chat_plus_compare_0"],
+      ["future", "ui.map_chat_plus_future", "ui.map_chat_plus_future_0"]
+    ] as const;
+    for (const [, name, template] of kinds)
+      item(t(name), null, true, () => {
+        const text = t(template, this.explorationSubject());
+        this.closePlus(false);
+        this.appendToDraft(text);
+      });
+  }
+
+  private openPlus(last = false): void {
+    if (!this.built || this.plusOpen) return;
+    this.renderPlusMenu();
+    this.plusOpen = true;
+    this.plusMenuEl.hidden = false;
+    this.plusEl.setAttr("aria-expanded", "true");
+    const doc = this.el.ownerDocument;
+    const outside = (event: Event): void => {
+      const target = event.target as Node | null;
+      if (target && (this.plusMenuEl.contains(target) || this.plusEl.contains(target))) return;
+      this.closePlus(false);
+    };
+    doc.addEventListener("pointerdown", outside, true);
+    this.stopPlusOutside = () => doc.removeEventListener("pointerdown", outside, true);
+    const items = this.plusItems();
+    items[last ? items.length - 1 : 0]?.focus();
+  }
+
+  /** `refocus`: the focus goes back to the ＋ key (a close by Escape or by a reference item). */
+  private closePlus(refocus: boolean): void {
+    if (!this.plusOpen) return;
+    this.plusOpen = false;
+    this.stopPlusOutside?.();
+    this.stopPlusOutside = null;
+    this.plusMenuEl.hidden = true;
+    this.plusEl.setAttr("aria-expanded", "false");
+    if (refocus) this.plusEl.focus();
+  }
+
+  private onPlusKey(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    const items = this.plusItems();
+    const at = items.indexOf(this.host.activeElement() as HTMLElement);
+    const move = (to: number): void => {
+      event.preventDefault();
+      items[(to + items.length) % items.length]?.focus();
+    };
+    if (event.key === "ArrowDown") move(at + 1);
+    else if (event.key === "ArrowUp") move(at < 0 ? items.length - 1 : at - 1);
+    else if (event.key === "Home") move(0);
+    else if (event.key === "End") move(items.length - 1);
+    else if (event.key === "Escape") {
+      // Closes the menu only; the window keeps its place.
+      event.preventDefault();
+      event.stopPropagation();
+      this.closePlus(true);
+    } else if (event.key === "Tab") this.closePlus(false);
+  }
+
   /** The field's hint: a follow-up while a turn works, the opening screen's ask, or the ordinary one. */
   private renderPlaceholder(): void {
     if (!this.built) return;
@@ -4487,6 +4656,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
                 ? "ui.map_chat_input_context_placeholder"
                 : "ui.map_chat_input_placeholder";
     this.inputEl.setAttr("placeholder", t(key));
+    // The research tab takes a claim, not a chat instruction: no references or exploration prompts there.
+    this.plusEl.hidden = this.researchMode();
+    if (this.plusEl.hidden) this.closePlus(false);
   }
   /** "Enter 補充" beside the stop key while a turn works and the field has text. */
   private renderSteerHint(): void {

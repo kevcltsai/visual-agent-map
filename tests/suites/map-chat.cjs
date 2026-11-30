@@ -265,6 +265,90 @@ test('AI-01 chips: chips live inside the composer, above the field; a selection 
   h.set(['a']); assert.equal(f.parts.input().value, 'half a thought'); assert.equal(f.panel.draft, 'half a thought');
 });
 
+// AI-02 (Map side): the ＋ menu. Reference items use the real visible note and the map context; suggestions only fill the editable field.
+const plusBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.plusEl; };
+const plusMenu = f => f.panel.plusMenuEl;
+const plusItems = f => findAll(plusMenu(f), i => i.attrs.role === 'menuitem');
+const plusItem = (f, name) => plusItems(f).find(i => i.children[0].text === name);
+const plusKey = (f, k) => { let prevented = false, stopped = false; plusMenu(f).fire('keydown', { key: k, isComposing: false, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } }); return { prevented, stopped }; };
+
+test('AI-02 plus: the key is in the composer, labelled, collapsed; a press opens one menu with the references and the five ways to explore, nothing is sent', () => {
+  const f = panelFixture(); f.panel.setOpen(true);
+  const box = find(f.panel.el, i => hasClass(i, 'vam-map-chat-composer'));
+  assert.equal(plusBtn(f).parent, box); assert.ok(box.children.indexOf(f.parts.input()) < box.children.indexOf(plusBtn(f)) && box.children.indexOf(plusBtn(f)) < box.children.indexOf(f.panel.modelEl), 'Tab: field, plus, model');
+  assert.equal(plusBtn(f).attrs['aria-label'], 'Add references or ways to explore'); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(plusMenu(f).hidden, true);
+  plusBtn(f).click();
+  assert.equal(plusBtn(f).attrs['aria-expanded'], 'true'); assert.equal(plusMenu(f).hidden, false);
+  eq(plusItems(f).map(i => i.children[0].text), ['Add current note', 'Add the whole map', 'Free exploration', 'Break it down systematically', 'Cause and effect', 'Compare viewpoints', 'Future scenarios']);
+  assert.equal(f.page.doc.activeElement, plusItems(f)[0], 'the first item takes the focus');
+  assert.equal(f.calls.send, 0); eq(f.panel.attachments(), []);
+  plusBtn(f).click(); assert.equal(plusMenu(f).hidden, true); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(f.page.doc.activeElement, plusBtn(f), 'a second press closes it and keeps the focus on the key');
+});
+
+test('AI-02 plus: "current note" follows the real visible note: unavailable when none, already added when it shows, back after the chip was taken off', () => {
+  const f = panelFixture(); f.panel.setOpen(true);
+  plusBtn(f).click();
+  let item = plusItem(f, 'Add current note'); assert.equal(item.attrs['aria-disabled'], 'true'); assert.equal(item.children[1].text, 'No note is visible right now');
+  item.click(); assert.equal(plusMenu(f).hidden, false, 'an unavailable item does nothing and keeps the menu'); assert.equal(f.panel.currentNote(), null);
+  plusBtn(f).click(); f.showNote('Notes/A.md');
+  plusBtn(f).click(); item = plusItem(f, 'Add current note'); assert.equal(item.attrs['aria-disabled'], 'true'); assert.equal(item.children[1].text, 'Already added: A'); assert.equal(f.panel.currentNote(), 'Notes/A.md');
+  plusBtn(f).click();
+  findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-note-remove'))[0].click(); assert.equal(f.panel.currentNote(), null);
+  plusBtn(f).click(); item = plusItem(f, 'Add current note'); assert.equal(item.attrs['aria-disabled'], undefined); assert.equal(item.children[1].text, 'A');
+  item.click();
+  assert.equal(f.panel.currentNote(), 'Notes/A.md'); assert.equal(plusMenu(f).hidden, true); assert.equal(f.page.doc.activeElement, plusBtn(f));
+  eq(f.panel.attachments(), [], 'the visible note is the note chip, not a second attachment'); assert.equal(f.calls.send, 0);
+});
+
+test('AI-02 plus: "whole map" says the map is already read and adds nothing, no chip, no permission change', () => {
+  const f = panelFixture(); f.panel.setOpen(true); plusBtn(f).click();
+  const item = plusItem(f, 'Add the whole map'); assert.equal(item.attrs['aria-disabled'], 'true'); assert.match(item.children[1].text, /Already read with every message/);
+  item.click(); assert.equal(plusMenu(f).hidden, false); eq(f.panel.attachments(), []); assert.equal(f.panel.chipsEl.hidden, true);
+});
+
+test('AI-02 plus: a suggestion appends localized text at a paragraph boundary, keeps the draft, focuses the field and never sends', () => {
+  const titles = { a: 'Alpha', b: 'Beta' }; let selected = ['a', 'b'];
+  const f = panelFixture({ topicTitle: id => titles[id] ?? null, selectedIds: () => selected }); f.panel.setOpen(true);
+  const input = f.parts.input();
+  plusBtn(f).click(); plusItem(f, 'Free exploration').click();
+  assert.equal(input.value, 'Explore Alpha, Beta freely and find connections that are easy to miss.'); assert.equal(plusMenu(f).hidden, true); assert.equal(f.page.doc.activeElement, input);
+  plusBtn(f).click(); plusItem(f, 'Compare viewpoints').click();
+  assert.equal(input.value, 'Explore Alpha, Beta freely and find connections that are easy to miss.\n\nCompare Alpha, Beta from different standpoints.', 'a blank line apart; the earlier text is kept');
+  input.value = 'my own words  \n'; plusBtn(f).click(); plusItem(f, 'Cause and effect').click();
+  assert.equal(input.value, 'my own words\n\nAnalyze the causes and effects of Alpha, Beta with a cause tree.');
+  selected = []; input.value = ''; plusBtn(f).click(); plusItem(f, 'Future scenarios').click();
+  assert.equal(input.value, 'Explore the possible futures of this map with a scenario tree.', 'no selection: this map');
+  f.panel.addTopicReference('b'); input.value = ''; plusBtn(f).click(); plusItem(f, 'Break it down systematically').click();
+  assert.equal(input.value, 'Break Beta down systematically with an issue tree.', 'an added card counts as a topic');
+  assert.equal(f.calls.send, 0); eq(f.panel.attachments(), [{ kind: 'topic', id: 'b' }]);
+  f.setLanguage('zh-TW'); input.value = ''; plusBtn(f).click(); plusItem(f, '自由探索').click(); assert.equal(input.value, '自由探索Beta，找出容易被忽略的關聯。');
+  f.setLanguage('zh-CN'); input.value = ''; plusBtn(f).click(); plusItem(f, '因果分析').click(); assert.equal(input.value, '以因果树分析Beta的原因与影响。'); f.setLanguage('en');
+});
+
+test('AI-02 plus: keyboard pattern: arrows move and wrap, Home/End, Escape closes only the menu and returns focus, Tab leaves, outside press closes, aria-expanded follows', () => {
+  const f = panelFixture(); f.panel.setOpen(true);
+  assert.equal(plusBtn(f).fire('keydown', { key: 'ArrowDown', isComposing: false, preventDefault() {} }), undefined);
+  assert.equal(plusMenu(f).hidden, false); assert.equal(f.page.doc.activeElement, plusItems(f)[0]);
+  plusKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, plusItems(f)[1]);
+  plusKey(f, 'End'); assert.equal(f.page.doc.activeElement, plusItems(f).at(-1)); plusKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, plusItems(f)[0], 'wraps');
+  plusKey(f, 'ArrowUp'); assert.equal(f.page.doc.activeElement, plusItems(f).at(-1), 'wraps up'); plusKey(f, 'Home'); assert.equal(f.page.doc.activeElement, plusItems(f)[0]);
+  const esc = plusKey(f, 'Escape'); assert.ok(esc.prevented && esc.stopped, 'the window does not fold'); assert.equal(plusMenu(f).hidden, true); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(f.page.doc.activeElement, plusBtn(f)); assert.equal(f.panel.isOpen, true);
+  plusBtn(f).fire('keydown', { key: 'ArrowUp', isComposing: false, preventDefault() {} }); assert.equal(f.page.doc.activeElement, plusItems(f).at(-1), 'ArrowUp from the key opens on the last item');
+  const tab = plusKey(f, 'Tab'); assert.equal(tab.prevented, false, 'Tab moves on by itself'); assert.equal(plusMenu(f).hidden, true);
+  plusBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: f.parts.input() })); assert.equal(plusMenu(f).hidden, true, 'a press outside closes'); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0, 'the listener is gone');
+  plusBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: plusItems(f)[0] })); assert.equal(plusMenu(f).hidden, false, 'a press inside does not');
+  f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
+});
+
+test('AI-02 plus: on the opening screen the hero examples are untouched and the plus works; the research tab (a claim, not an instruction) hides it and closes an open menu', () => {
+  const f = heroFixture(); const c = f.panel;
+  assert.ok(findAll(c.examplesEl, i => i.tag === 'button').length > 0, 'the empty-map examples stay'); assert.equal(plusBtn(f).hidden, false);
+  plusBtn(f).click(); assert.equal(plusMenu(f).hidden, false);
+  key(c.mapTabEl, { key: 'ArrowRight' });
+  assert.equal(plusBtn(f).hidden, true); assert.equal(plusMenu(f).hidden, true); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false');
+  key(c.researchTabEl, { key: 'ArrowLeft' }); assert.equal(plusBtn(f).hidden, false);
+});
+
 test('map chat: dragging over the panel is accepted and highlighted, leaving clears it', () => {
   const f = panelFixture();
   const dataTransfer = { types: ['text/plain'] }; let prevented = 0;
@@ -3672,8 +3756,8 @@ integrationTest('B1 ui: Escape on any control of the window folds it; the view\'
 integrationTest('B1 ui: Tab order follows the document: the reference chips, then the message field, then Send', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); chat.addTopicReference(h.ids.a);
   const focusable = findAll(chat.bodyEl, i => (i.tag === 'button' || i.tag === 'textarea' || i.tag === 'select') && !i.hidden && i.attrs.tabindex !== '-1');
-  const names = focusable.map(i => hasClass(i, 'vam-map-chat-chip-remove') ? 'chip' : i === chat.inputEl ? 'input' : hasClass(i, 'vam-map-chat-send') ? 'send' : hasClass(i, 'vam-map-chat-stop') ? 'stop' : hasClass(i, 'vam-map-chat-resume-open') ? 'resume' : i.tag === 'select' ? 'model' : i.text === 'Off' || i.text === 'On' ? 'switch' : 'other');
-  const tail = names.slice(names.indexOf('switch')).filter(n => n !== 'stop'); eq(tail, ['switch', 'switch', 'resume', 'chip', 'input', 'model', 'send'], 'the auto-apply Off/On row and the resume-summary button sit above the box; inside it the reference chips come first, then the field, the model menu and Send (AI-01)');
+  const names = focusable.map(i => hasClass(i, 'vam-map-chat-chip-remove') ? 'chip' : i === chat.inputEl ? 'input' : hasClass(i, 'vam-map-chat-send') ? 'send' : hasClass(i, 'vam-map-chat-stop') ? 'stop' : hasClass(i, 'vam-map-chat-resume-open') ? 'resume' : hasClass(i, 'vam-map-chat-plus') ? 'plus' : i.tag === 'select' ? 'model' : i.text === 'Off' || i.text === 'On' ? 'switch' : 'other');
+  const tail = names.slice(names.indexOf('switch')).filter(n => n !== 'stop'); eq(tail, ['switch', 'switch', 'resume', 'chip', 'input', 'plus', 'model', 'send'], 'the auto-apply Off/On row and the resume-summary button sit above the box; inside it the reference chips come first, then the field, the plus menu key, the model menu and Send (AI-01, AI-02)');
   assert.ok(!focusable.some(i => i.attrs.tabindex && Number(i.attrs.tabindex) > 0), 'no positive tabindex');
 });
 
@@ -9216,11 +9300,11 @@ test('chat layout: the model menu is in the composer after the message field and
 
 test('chat layout: the model menu is plain text at the bottom left of the composer and gives way to the steer hint, the stop key and the chain-waiting controls', () => {
   const model = cssRule('.vam-map-chat-composer .vam-map-chat-model');
-  assert.match(model, /position: absolute; left: 6px; bottom: 6px;/); assert.match(model, /border: 0; background-color: transparent;/); assert.match(model, /text-overflow: ellipsis;/);
-  assert.match(model, /max-width: calc\(100% - 52px\);/, 'room kept for the Send key');
-  assert.match(cssRule('.vam-map-chat.has-steer-hint .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 160px\);/, 'room for the hint beside Stop');
-  assert.match(cssRule('.vam-map-chat.is-chain-waiting .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 90px\);/, 'room for Stop beside Send');
-  assert.match(cssRule('.vam-map-chat.is-chain-waiting.has-steer-hint .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 194px\);/, 'room for the hint, Stop and Send');
+  assert.match(model, /position: absolute; left: 34px; bottom: 6px;/); assert.match(model, /border: 0; background-color: transparent;/); assert.match(model, /text-overflow: ellipsis;/);
+  assert.match(model, /max-width: calc\(100% - 80px\);/, 'room kept for the plus key and the Send key');
+  assert.match(cssRule('.vam-map-chat.has-steer-hint .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 188px\);/, 'room for the hint beside Stop');
+  assert.match(cssRule('.vam-map-chat.is-chain-waiting .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 118px\);/, 'room for Stop beside Send');
+  assert.match(cssRule('.vam-map-chat.is-chain-waiting.has-steer-hint .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 222px\);/, 'room for the hint, Stop and Send');
   assert.match(cssRule('.vam-map-chat-composer .vam-map-chat-steer-hint'), /max-width: 108px; white-space: normal; text-align: right;/, 'the hint has a fixed width the model can leave room for');
   const f = panelFixture(); f.panel.setOpen(true); const hint = () => f.panel.el.hasClass('has-steer-hint');
   assert.equal(hint(), false); f.panel.inputEl.value = 'x'; f.panel.inputEl.fire('input'); assert.equal(hint(), false, 'idle: no hint');

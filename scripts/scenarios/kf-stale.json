@@ -51,7 +51,7 @@
       "timeoutMs": 10000
     },
     {
-      "eval": "app.commands.executeCommandById('visual-agent-map:build-analysis-tree')"
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];const v=p.views().find(x=>x.path==='Agent Workspace/Topics/KF Source/Map.md');if(v)app.workspace.setActiveLeaf(v.leaf,{focus:false});return app.commands.executeCommandById('visual-agent-map:build-analysis-tree')})()"
     },
     {
       "waitFor": ".vam-review-modal",

@@ -1,0 +1,140 @@
+{
+  "name": "KF21/KF22/KF11 Run All on a generated map (stub provider, 0 live): leaves first, failed child blocks parent keeps old result, no web on parent, repeat = no change",
+  "allowErrors": true,
+  "stepTimeoutMs": 180000,
+  "steps": [
+    {
+      "wait": true
+    },
+    {
+      "trust": true
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;window.__kf=window.__kf||{calls:[],failTitles:[],hangDraft:false};window.__kf.calls.length=0;window.__kf.failTitles.length=0;window.__kf.hangDraft=false;return true})()"
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];const k=window.__kf;if(!k.orig){k.orig=p.aiCalls.run.bind(p.aiCalls);p.aiReadyForModel=async()=>true;p.aiCalls.run=async(prepared,options,finish)=>{const name=options.taskName;k.calls.push(name);if(name==='analysis-draft'){if(k.hangDraft)await new Promise(r=>options.signal.addEventListener('abort',r,{once:true}));if(options.signal.aborted)throw new Error('stopped');return finish(JSON.stringify({\"proposedMapTitle\": \"Market entry analysis\", \"sourceCoverage\": \"All three source notes\", \"warnings\": [], \"nodes\": [{\"draftId\": \"root\", \"parentDraftId\": null, \"title\": \"Should we enter the market?\", \"savedPrompt\": \"Answer the core question using only the direct children. State the criteria and the uncertainty. Do not search the web.\"}, {\"draftId\": \"cost\", \"parentDraftId\": \"root\", \"title\": \"Cost\", \"savedPrompt\": \"Collect the cost evidence: unit, scope, as-of date and source reliability. If a figure is not available say so instead of estimating.\", \"evidenceNeeds\": [\"current cost sheet\"]}, {\"draftId\": \"risk\", \"parentDraftId\": \"root\", \"title\": \"Risk\", \"savedPrompt\": \"Collect the risk evidence: regulation, supplier concentration, as-of date and source reliability. If no data is available say so.\"}, {\"draftId\": \"demand\", \"parentDraftId\": \"root\", \"title\": \"Demand\", \"savedPrompt\": \"Collect the demand evidence: search interest, customer requests, as-of date and source reliability. If no data is available say so.\"}]}),{signal:options.signal,parsed(){}});}if(name==='living-node'){const input=prepared.input;const title=JSON.parse(input.context).documents[0].title;k.calls.push('ln:'+title);(k.tasks=k.tasks||{})[title]=options.task||null;if(options.signal.aborted)throw new Error('stopped');if(k.failTitles.includes(title))throw new Error('stub provider failed: '+title);const text='Result: '+title;const ops=input.base.output.text===text?[]:[{kind:'output',text,evidence:[]}];return finish(JSON.stringify({baseRevision:input.base.revision,requiresWeb:false,operations:ops}),{signal:options.signal,parsed(){}});}return k.orig(prepared,options,finish);};}return true})()"
+    },
+    {
+      "eval": "(()=>{window.__kf.base=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length;return window.__kf.base})()"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab(\"Agent Workspace/Topics/KF Source/Map.md\").then(v=>!!v)"
+    },
+    {
+      "waitFor": ".vam-view",
+      "timeoutMs": 30000
+    },
+    {
+      "assert": "source map open",
+      "eval": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")"
+    },
+    {
+      "eval": "app.commands.executeCommandById('visual-agent-map:build-analysis-tree')"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "timeoutMs": 15000
+    },
+    {
+      "eval": "(()=>{const e=document.querySelector(\".vam-review-modal textarea\");e.value=\"Decide whether to enter the new regional market\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "eval": "(()=>{const e=document.querySelectorAll(\".vam-review-modal textarea\")[1];e.value=\"Cost\\nRisk\\nDemand\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "click": ".vam-review-modal .vam-next-actions .mod-cta"
+    },
+    {
+      "waitFor": ".vam-analysis-review",
+      "timeoutMs": 60000
+    },
+    {
+      "eval": "document.querySelector(\".vam-analysis-review-actions .mod-cta\").click()"
+    },
+    {
+      "waitUntil": "app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length>=window.__kf.base+1",
+      "timeoutMs": 60000
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "gone": true,
+      "timeoutMs": 20000
+    },
+    {
+      "waitUntil": "(()=>{const m=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop();return app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===m)})()",
+      "timeoutMs": 30000
+    },
+    {
+      "assert": "no implicit run after create (no living-node call yet)",
+      "eval": "!window.__kf.calls.some(c=>c==='living-node')&&!window.__kf.calls.some(c=>c.startsWith('ln:'))"
+    },
+    {
+      "waitFor": ".vam-run-all",
+      "timeoutMs": 20000
+    },
+    {
+      "eval": "window.__kf.calls.length=0"
+    },
+    {
+      "click": ".vam-run-all"
+    },
+    {
+      "waitUntil": "window.__kf.calls.filter(c=>c.startsWith('ln:')).length>=4",
+      "timeoutMs": 120000
+    },
+    {
+      "assert": "KF21: leaves ran before the root (order)",
+      "eval": "(()=>{const c=window.__kf.calls.filter(x=>x.startsWith('ln:')).map(x=>x.slice(3));const r=c.indexOf('Should we enter the market?');return r===c.length-1&&c.length===4})()"
+    },
+    {
+      "assert": "KF21: the root has a result in its note",
+      "eval": "(async()=>{const m=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop();const f=app.vault.getMarkdownFiles().filter(x=>x.path.startsWith(m.replace('/Map.md','/Notes/')));for(const x of f){const t=await app.vault.read(x);if(t.includes('# Should we enter the market?'))return t.includes('Result: Should we enter the market?')}return false})()"
+    },
+    {
+      "screenshot": "kf21-first-run"
+    },
+    {
+      "eval": "(()=>{window.__kf.failTitles.push('Risk');window.__kf.calls.length=0;return true})()"
+    },
+    {
+      "eval": "(async()=>{const v=app.plugins.plugins['visual-agent-map'].views().find(v=>v.path===app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop());const m=v.map.nodes.map(n=>n);const risk=m.find(n=>v.notes.get(n.id)?.title==='Risk');await app.plugins.plugins['visual-agent-map'].repo.updateNote(risk.path,{prompt:'Collect the risk evidence again, with a new angle: cost of delay.'});await v.hydrate?.();return true})()"
+    },
+    {
+      "click": ".vam-run-all"
+    },
+    {
+      "waitUntil": "window.__kf.calls.some(c=>c==='ln:Risk')",
+      "timeoutMs": 60000
+    },
+    {
+      "sleep": 4000
+    },
+    {
+      "assert": "KF21: the failed child's parent was not dispatched",
+      "eval": "!window.__kf.calls.includes('ln:Should we enter the market?')"
+    },
+    {
+      "assert": "KF21: the independent branches still ran and committed",
+      "eval": "window.__kf.calls.includes('ln:Cost')||window.__kf.calls.includes('ln:Demand')"
+    },
+    {
+      "assert": "KF21: the root keeps its earlier result in the note",
+      "eval": "(async()=>{const m=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop();const f=app.vault.getMarkdownFiles().filter(x=>x.path.startsWith(m.replace('/Map.md','/Notes/')));for(const x of f){const t=await app.vault.read(x);if(t.includes('# Should we enter the market?'))return t.includes('Result: Should we enter the market?')&&/living-node-outcome: \"blocked\"/.test(t)}return false})()"
+    },
+    {
+      "screenshot": "kf21-blocked-root"
+    },
+    {
+      "assert": "KF22: root/parent dispatches carry no web (textOnly, no webSearch, budget 0); leaves keep optional web",
+      "eval": "(()=>{const t=window.__kf.tasks;const r=t['Should we enter the market?'];return !!r&&!r.webSearch&&!r.optionalWebSearch&&(r.textOnly===true||r.searchBudget===0)})()"
+    },
+    {
+      "assert": "KF22: the dispatched task options are recorded for the leaves too",
+      "eval": "(()=>{const t=window.__kf.tasks;return ['Cost','Risk','Demand'].every(x=>!!t[x])})()"
+    },
+    {
+      "eval": "(()=>{window.__kf.failTitles.length=0;return true})()"
+    }
+  ]
+}

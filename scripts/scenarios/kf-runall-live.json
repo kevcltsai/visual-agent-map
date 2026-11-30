@@ -1,0 +1,88 @@
+{
+  "name": "KF Build + Run All LIVE (claude:haiku, 2 calls: 1 generation, then Run All is skipped unless budget allows)",
+  "allowErrors": true,
+  "stepTimeoutMs": 600000,
+  "steps": [
+    {
+      "wait": true
+    },
+    {
+      "trust": true
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;window.__kf=window.__kf||{calls:[],failTitles:[],hangDraft:false};window.__kf.calls.length=0;window.__kf.failTitles.length=0;window.__kf.hangDraft=false;return true})()"
+    },
+    {
+      "eval": "(()=>{window.__kf.base=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length;return window.__kf.base})()"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab(\"Agent Workspace/Topics/KF Source/Map.md\").then(v=>!!v)"
+    },
+    {
+      "waitFor": ".vam-view",
+      "timeoutMs": 30000
+    },
+    {
+      "assert": "source map open",
+      "eval": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")"
+    },
+    {
+      "eval": "app.commands.executeCommandById('visual-agent-map:build-analysis-tree')"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "timeoutMs": 15000
+    },
+    {
+      "eval": "(()=>{const e=document.querySelector(\".vam-review-modal textarea\");e.value=\"Decide whether to enter the new regional market\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "eval": "(()=>{const e=document.querySelectorAll(\".vam-review-modal textarea\")[1];e.value=\"Cost\\nRisk\\nDemand\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "click": ".vam-review-modal .vam-next-actions .mod-cta"
+    },
+    {
+      "waitFor": ".vam-analysis-review",
+      "timeoutMs": 300000
+    },
+    {
+      "eval": "document.querySelector(\".vam-analysis-review-actions .mod-cta\").click()"
+    },
+    {
+      "waitUntil": "app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length>=window.__kf.base+1",
+      "timeoutMs": 60000
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "gone": true,
+      "timeoutMs": 30000
+    },
+    {
+      "waitUntil": "(()=>{const m=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop();return app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===m)})()",
+      "timeoutMs": 30000
+    },
+    {
+      "waitFor": ".vam-run-all",
+      "timeoutMs": 20000
+    },
+    {
+      "click": ".vam-run-all"
+    },
+    {
+      "waitUntil": "(()=>{const v=app.plugins.plugins['visual-agent-map'].views().find(v=>v.path===app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop());return !!v.promptBatch?.outcome})()",
+      "timeoutMs": 540000
+    },
+    {
+      "assert": "live Run All finished with an outcome",
+      "eval": "(()=>{const o=app.plugins.plugins['visual-agent-map'].views().find(v=>v.path===app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop()).promptBatch.outcome;window.__kf.outcome=JSON.stringify(o);return !!o})()"
+    },
+    {
+      "assert": "record outcome",
+      "eval": "window.__kf.outcome"
+    },
+    {
+      "screenshot": "kf-runall-live-done"
+    }
+  ]
+}

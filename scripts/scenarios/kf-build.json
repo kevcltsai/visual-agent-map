@@ -1,0 +1,238 @@
+{
+  "name": "KF Build (stub provider, 0 live): entry+scope KF01, review KF02/13, keyboard KF23, cancel KF20, double click KF18",
+  "allowErrors": true,
+  "stepTimeoutMs": 120000,
+  "steps": [
+    {
+      "wait": true
+    },
+    {
+      "trust": true
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;window.__kf=window.__kf||{calls:[],failTitles:[],hangDraft:false};window.__kf.calls.length=0;window.__kf.failTitles.length=0;window.__kf.hangDraft=false;return true})()"
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];const k=window.__kf;if(!k.orig){k.orig=p.aiCalls.run.bind(p.aiCalls);p.aiReadyForModel=async()=>true;p.aiCalls.run=async(prepared,options,finish)=>{const name=options.taskName;k.calls.push(name);if(name==='analysis-draft'){if(k.hangDraft)await new Promise(r=>options.signal.addEventListener('abort',r,{once:true}));if(options.signal.aborted)throw new Error('stopped');return finish(JSON.stringify({\"proposedMapTitle\": \"Market entry analysis\", \"sourceCoverage\": \"All three source notes\", \"warnings\": [], \"nodes\": [{\"draftId\": \"root\", \"parentDraftId\": null, \"title\": \"Should we enter the market?\", \"savedPrompt\": \"Answer the core question using only the direct children. State the criteria and the uncertainty. Do not search the web.\"}, {\"draftId\": \"cost\", \"parentDraftId\": \"root\", \"title\": \"Cost\", \"savedPrompt\": \"Collect the cost evidence: unit, scope, as-of date and source reliability. If a figure is not available say so instead of estimating.\", \"evidenceNeeds\": [\"current cost sheet\"]}, {\"draftId\": \"risk\", \"parentDraftId\": \"root\", \"title\": \"Risk\", \"savedPrompt\": \"Collect the risk evidence: regulation, supplier concentration, as-of date and source reliability. If no data is available say so.\"}, {\"draftId\": \"demand\", \"parentDraftId\": \"root\", \"title\": \"Demand\", \"savedPrompt\": \"Collect the demand evidence: search interest, customer requests, as-of date and source reliability. If no data is available say so.\"}]}),{signal:options.signal,parsed(){}});}if(name==='living-node'){const input=prepared.input;const title=JSON.parse(input.context).documents[0].title;k.calls.push('ln:'+title);(k.tasks=k.tasks||{})[title]=options.task||null;if(options.signal.aborted)throw new Error('stopped');if(k.failTitles.includes(title))throw new Error('stub provider failed: '+title);const text='Result: '+title;const ops=input.base.output.text===text?[]:[{kind:'output',text,evidence:[]}];return finish(JSON.stringify({baseRevision:input.base.revision,requiresWeb:false,operations:ops}),{signal:options.signal,parsed(){}});}return k.orig(prepared,options,finish);};}return true})()"
+    },
+    {
+      "eval": "(()=>{window.__kf.base=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length;return window.__kf.base})()"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab(\"Agent Workspace/Topics/KF Source/Map.md\").then(v=>!!v)"
+    },
+    {
+      "waitFor": ".vam-view",
+      "timeoutMs": 30000
+    },
+    {
+      "assert": "source map open",
+      "eval": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Source/Map.md\")"
+    },
+    {
+      "eval": "app.commands.executeCommandById('visual-agent-map:build-analysis-tree')"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "timeoutMs": 15000
+    },
+    {
+      "assert": "KF01: the scope names the map root and its topic count",
+      "eval": "document.querySelector('.vam-analysis-scope').textContent.includes('Market Notes')"
+    },
+    {
+      "assert": "KF01: nothing was created by opening the window",
+      "eval": "app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length===window.__kf.base"
+    },
+    {
+      "screenshot": "kf01-build-window"
+    },
+    {
+      "eval": "(()=>{const e=document.querySelector(\".vam-review-modal textarea\");e.value=\"Decide whether to enter the new regional market\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "eval": "(()=>{const e=document.querySelectorAll(\".vam-review-modal textarea\")[1];e.value=\"Cost\\nRisk\\nDemand\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "click": ".vam-review-modal .vam-next-actions .mod-cta"
+    },
+    {
+      "waitFor": ".vam-analysis-review",
+      "timeoutMs": 60000
+    },
+    {
+      "assert": "KF02: the draft shows an outline of at least the root and three framework topics",
+      "eval": "[...document.querySelectorAll('.vam-analysis-row')].length>=4"
+    },
+    {
+      "assert": "KF02: Create is enabled for a valid draft",
+      "eval": "!document.querySelector(\".vam-analysis-review-actions .mod-cta\").disabled"
+    },
+    {
+      "assert": "KF01: nothing is written before Create",
+      "eval": "app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length===window.__kf.base"
+    },
+    {
+      "screenshot": "kf02-review"
+    },
+    {
+      "eval": "(()=>{const r=[...document.querySelectorAll('.vam-analysis-row')].find(x=>x.textContent.trim()===\"Cost\");r.click();return !!r})()"
+    },
+    {
+      "eval": "(()=>{const e=document.querySelector(\".vam-analysis-editor input\");e.value=\"Spending\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "assert": "KF02: renaming a required dimension blocks Create",
+      "eval": "document.querySelector(\".vam-analysis-review-actions .mod-cta\").disabled"
+    },
+    {
+      "assert": "KF02: the reason is shown in plain words",
+      "eval": "document.querySelector('.vam-analysis-issues').textContent.trim().length>0"
+    },
+    {
+      "eval": "(()=>{const e=document.querySelector(\".vam-analysis-editor input\");e.value=\"Cost\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "assert": "KF02: restoring the title re-enables Create",
+      "eval": "!document.querySelector(\".vam-analysis-review-actions .mod-cta\").disabled"
+    },
+    {
+      "eval": "[...document.querySelectorAll('.vam-analysis-tools button')][0].click()"
+    },
+    {
+      "assert": "KF13: a new child with an empty prompt blocks Create",
+      "eval": "document.querySelector(\".vam-analysis-review-actions .mod-cta\").disabled"
+    },
+    {
+      "eval": "[...document.querySelectorAll('.vam-analysis-tools button')][1].click()"
+    },
+    {
+      "assert": "KF13: deleting the new child re-enables Create",
+      "eval": "!document.querySelector(\".vam-analysis-review-actions .mod-cta\").disabled"
+    },
+    {
+      "eval": "(()=>{const r=[...document.querySelectorAll('.vam-analysis-row')][0];r.focus();return document.activeElement===r})()"
+    },
+    {
+      "key": "ArrowDown"
+    },
+    {
+      "assert": "KF23: ArrowDown moves the selection to the next row",
+      "eval": "[...document.querySelectorAll('.vam-analysis-row')][1].getAttribute('aria-selected')==='true'"
+    },
+    {
+      "eval": "[...document.querySelectorAll(\".vam-review-modal .vam-next-actions button\")].filter(b=>!b.hidden).pop().click()"
+    },
+    {
+      "assert": "close warns about the uncreated draft (window stays open)",
+      "eval": "!!document.querySelector(\".vam-review-modal\")&&[...document.querySelectorAll(\".vam-review-modal .vam-next-actions button\")].filter(b=>!b.hidden).pop().textContent.length>0&&document.querySelector('.vam-next-status').textContent.length>0"
+    },
+    {
+      "eval": "[...document.querySelectorAll(\".vam-review-modal .vam-next-actions button\")].filter(b=>!b.hidden).pop().click()"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "gone": true,
+      "timeoutMs": 10000
+    },
+    {
+      "assert": "KF20: cancel before Create wrote nothing",
+      "eval": "app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length===window.__kf.base"
+    },
+    {
+      "eval": "window.__kf.hangDraft=true"
+    },
+    {
+      "eval": "app.commands.executeCommandById('visual-agent-map:build-analysis-tree')"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "timeoutMs": 15000
+    },
+    {
+      "eval": "(()=>{const e=document.querySelector(\".vam-review-modal textarea\");e.value=\"Decide whether to enter the new regional market\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "click": ".vam-review-modal .vam-next-actions .mod-cta"
+    },
+    {
+      "eval": "new Promise(r=>setTimeout(()=>r(true),500))"
+    },
+    {
+      "eval": "[...document.querySelectorAll(\".vam-review-modal .vam-next-actions button\")].filter(b=>!b.hidden).pop().parentElement.querySelectorAll('button')[1].click()"
+    },
+    {
+      "assert": "KF20: Stop during generation leaves no review and no map",
+      "eval": "!document.querySelector('.vam-analysis-review')&&app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length===window.__kf.base"
+    },
+    {
+      "eval": "window.__kf.hangDraft=false"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "gone": true,
+      "timeoutMs": 10000
+    },
+    {
+      "eval": "app.commands.executeCommandById('visual-agent-map:build-analysis-tree')"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "timeoutMs": 15000
+    },
+    {
+      "eval": "(()=>{const e=document.querySelector(\".vam-review-modal textarea\");e.value=\"Decide whether to enter the new regional market\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "eval": "(()=>{const e=document.querySelectorAll(\".vam-review-modal textarea\")[1];e.value=\"Cost\\nRisk\\nDemand\";e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()"
+    },
+    {
+      "click": ".vam-review-modal .vam-next-actions .mod-cta"
+    },
+    {
+      "waitFor": ".vam-analysis-review",
+      "timeoutMs": 60000
+    },
+    {
+      "eval": "(()=>{const b=document.querySelector(\".vam-analysis-review-actions .mod-cta\");b.click();b.click();return true})()"
+    },
+    {
+      "waitUntil": "app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length>=window.__kf.base+1",
+      "timeoutMs": 60000
+    },
+    {
+      "sleep": 1500
+    },
+    {
+      "assert": "KF18: a double click made exactly one map",
+      "eval": "app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length===window.__kf.base+1"
+    },
+    {
+      "waitFor": ".vam-review-modal",
+      "gone": true,
+      "timeoutMs": 20000
+    },
+    {
+      "assert": "the new map opened in a view",
+      "eval": "(()=>{const m=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop();return app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===m)})()"
+    },
+    {
+      "assert": "every new note is an AI card with its saved prompt and no run record",
+      "eval": "(async()=>{const m=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).pop();const dir=m.replace('/Map.md','/Notes/');const files=app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dir));if(files.length<4)return false;for(const f of files){const t=await app.vault.read(f);if(!/^ai-card: true$/m.test(t)||/living-node-(outcome|last-attempt)/.test(t))return false}return true})()"
+    },
+    {
+      "assert": "the source map notes are unchanged",
+      "eval": "(async()=>{const t=await app.vault.read(app.vault.getAbstractFileByPath(\"Agent Workspace/Topics/KF Source/Notes/kf-cost.md\"));return t.includes('Unit cost is 12 per item')&&!/ai-card/.test(t)})()"
+    },
+    {
+      "screenshot": "kf18-created-map"
+    },
+    {
+      "assert": "no implicit run after create: no living-node call was made",
+      "eval": "!window.__kf.calls.some(c=>c==='living-node')"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "name": "KF24 legacy live smoke (1 call): Run All on the legacy mixed map with the real provider",
+  "allowErrors": true,
+  "stepTimeoutMs": 600000,
+  "steps": [
+    {
+      "wait": true
+    },
+    {
+      "trust": true
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;window.__kf=window.__kf||{calls:[],failTitles:[],hangDraft:false};window.__kf.calls.length=0;window.__kf.failTitles.length=0;window.__kf.hangDraft=false;return true})()"
+    },
+    {
+      "eval": "(()=>{window.__kf.base=app.vault.getFiles().map(f=>f.path).filter(p=>/^Agent Workspace\\/Topics\\/[^/]+\\/Map\\.md$/.test(p)&&!/\\/KF (Source|Legacy)\\//.test(p)).length;return window.__kf.base})()"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab(\"Agent Workspace/Topics/KF Legacy/Map.md\").then(v=>!!v)"
+    },
+    {
+      "waitFor": ".vam-view",
+      "timeoutMs": 30000
+    },
+    {
+      "assert": "legacy map open",
+      "eval": "app.plugins.plugins['visual-agent-map'].views().some(v=>v.path===\"Agent Workspace/Topics/KF Legacy/Map.md\")"
+    },
+    {
+      "click": ".vam-run-all"
+    },
+    {
+      "waitUntil": "(()=>{const v=app.plugins.plugins['visual-agent-map'].views().find(v=>v.path===\"Agent Workspace/Topics/KF Legacy/Map.md\");return !!v.promptBatch?.outcome})()",
+      "timeoutMs": 540000
+    },
+    {
+      "assert": "legacy live outcome",
+      "eval": "(()=>{window.__kf.outcome=JSON.stringify(app.plugins.plugins['visual-agent-map'].views().find(v=>v.path===\"Agent Workspace/Topics/KF Legacy/Map.md\").promptBatch.outcome);return true})()"
+    },
+    {
+      "assert": "record outcome",
+      "eval": "window.__kf.outcome"
+    },
+    {
+      "screenshot": "kf24-legacy-live"
+    }
+  ]
+}

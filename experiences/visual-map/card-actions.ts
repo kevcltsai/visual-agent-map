@@ -86,7 +86,8 @@ export const CARD_ACTION_REASONS = {
 
 /** The view methods an action runs through (VisualAgentMapView.cardActionContext supplies them). */
 export interface CardActionHost {
-  stopRunAll(): void;
+  /** Stops the round working on `node` (the Run all batch of this view without one); other rounds go on. */
+  stopRunAll(node?: MapNode): void;
   addTopic(): void;
   addChild(node: MapNode): void;
   /** The edge entry's add: one topic per click (addTopicFromEdge's pending flag). */
@@ -294,7 +295,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     // presenting. A plain button (no whenEditing), so loading and the locks do not stop it. The right-click never has it.
     applies: ctx => !!ctx.node && ctx.runAllWorking(ctx.node.id),
     available: ctx => gate(ctx, ["presentation", "multiSelect"]),
-    run: ctx => ctx.host.stopRunAll()
+    run: ctx => ctx.host.stopRunAll(card(ctx))
   },
   {
     id: "run-stop",

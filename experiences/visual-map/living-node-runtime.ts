@@ -29,7 +29,7 @@ import {
   type LivingSourceRef,
   type resolveLivingSources
 } from "./living-node-sources";
-import { LivingCoordinator } from "./living-node-coordinator";
+import { LivingBusyError, LivingCoordinator, type LivingRun } from "./living-node-coordinator";
 import { executeLivingPlan, type LivingSettlement } from "./living-node-execution";
 import {
   commitLivingMarkdown,
@@ -92,6 +92,8 @@ export interface LivingRoundPort {
   repo: Repository;
   calls: AiCalls;
   coordinator: LivingCoordinator;
+  /** The formal run this round reports to; its lease is tied to it so an overlapping Run Card follows it. */
+  run?: LivingRun;
   mapPath: string;
   viewSession: string;
   signal: AbortSignal;
@@ -626,8 +628,9 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
   for (const id of upstreamBlocked) reasons.set(id, "upstream-trial");
   const paths = plan.order.map(item => cards.find(card => card.id === item.id)!.path);
   if (!paths.length && !plan.blocked.size && !plan.lockedTargets.length) return new Map<string, LivingSettlement>();
-  const lease = port.coordinator.acquire(initialMap.id, port.viewSession, paths.length ? paths : [port.mapPath], true);
-  if (!lease) throw new Error("living-node-busy");
+  const held = paths.length ? paths : [port.mapPath];
+  const lease = port.coordinator.acquire(initialMap.id, port.viewSession, held, true, port.run);
+  if (!lease) throw new LivingBusyError(port.coordinator.runHolding(held));
   const stop = (): void => lease.stop();
   port.signal.addEventListener("abort", stop, { once: true });
   if (port.signal.aborted) stop();

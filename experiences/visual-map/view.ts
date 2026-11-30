@@ -246,6 +246,7 @@ import {
   setIcon
 } from "obsidian";
 import { documentsSnapshot, sourceNodeId, sourceRevision, type ReferenceGroup } from "../../ai/reference-materials";
+import { LivingBusyError, type LivingRun, type LivingRunEvent } from "./living-node-coordinator";
 import {
   inspectLivingValidity,
   livingCoordinator,
@@ -1964,8 +1965,10 @@ export class VisualAgentMapView extends ItemView {
   private focusAnchorRef: string | null = null;
   /** Prompt topics run from this view, by map path: memory only, so a reopened view starts blank (V1). */
   private promptRuns = new Map<string, Map<string, PromptRunEntry>>();
-  /** The run-all batch of this view (running, or ended and not yet dismissed). */
+  /** The latest AI card batch of this view (running, or ended and not yet dismissed). */
   private promptBatch: PromptBatchState | null = null;
+  /** Every batch of this view still going: the run it follows and the cards that run reported. Rounds without shared cards run side by side. */
+  private readonly livingBatches = new Map<PromptBatchState, { run: LivingRun; cards: Set<string> }>();
   /** Cards currently carrying `is-relation-end`, so a repaint only touches the cards that change. */
   private relationEndIds = new Set<string>();
   /** Ids of this view's two arrowheads (plain, and with a bar for "contradicts"); unique per view so two open maps never share (or lose) one. */
@@ -4198,7 +4201,7 @@ export class VisualAgentMapView extends ItemView {
     this.clickPan?.stop();
     this.branchFocus = null;
     // A run-all batch stops with its view: nothing it has in flight is written afterwards.
-    this.promptBatch?.leave?.();
+    this.leavePromptBatches();
     this.dropCanvasInteractionModes();
     this.suspendSummaryEdit?.();
     this.pendingSummary = null;
@@ -4670,7 +4673,7 @@ export class VisualAgentMapView extends ItemView {
     if (!isCurrent()) return;
     if (path !== this.path) {
       this.closeAiCardPopover();
-      this.promptBatch?.leave?.();
+      this.leavePromptBatches();
       // Another map on this screen ends the old map's picture-book run, as closing the view does.
       if (this.path) void this.plugin.bookPipelineRuns?.stop(this.path);
       this.closeMapSearch(false);
@@ -7330,8 +7333,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The toolbar's ghost 「▶ 全部執行」: disabled without an AI card; while it runs a progress ring and "n / N", a press stops it. */
   private renderRunAllButton(parent: HTMLElement): void {
-    const state =
-      this.promptBatch && !this.promptBatch.outcome && this.promptBatch.mapPath === this.path ? this.promptBatch : null;
+    const state = this.shownPromptBatch();
     const button = parent.createEl("button", { cls: "vam-run-all", attr: { type: "button" } });
     if (state) {
       const done = Math.min(state.finished + 1, state.total);
@@ -14230,7 +14232,7 @@ export class VisualAgentMapView extends ItemView {
     const node = target && "id" in target ? target : null;
     const refsEditable = (): boolean => this.canEditKnowledgeRefs() && !(node && this.isMerging(node.id));
     this.cardActionHost ??= {
-      stopRunAll: () => this.stopPromptBatch(),
+      stopRunAll: card => this.stopPromptBatch(card?.id),
       addTopic: () => this.enqueue(() => this.addNode(null)),
       addChild: card => this.enqueue(() => this.addNode(card)),
       addTopicFromEdge: card => this.addTopicFromEdge(card),
@@ -17730,7 +17732,8 @@ export class VisualAgentMapView extends ItemView {
           // A card in a formal run cannot be tried out; the run reads and writes it. An unsaved card has no formal state.
           if (
             node &&
-            (livingCoordinator(this.plugin).runOf(mapPath) || livingCoordinator(this.plugin).formalBusy(node.path))
+            (livingCoordinator(this.plugin).runsOf(mapPath).length ||
+              livingCoordinator(this.plugin).formalBusy(node.path))
           ) {
             new Notice(t("ui.living_node_trial_formal_busy"));
             return false;
@@ -22770,13 +22773,25 @@ export class VisualAgentMapView extends ItemView {
     );
   }
   private promptRunning(): boolean {
-    return !!this.promptBatch && !this.promptBatch.outcome;
+    return (
+      (!!this.promptBatch && !this.promptBatch.outcome) || [...this.livingBatches.keys()].some(state => !state.outcome)
+    );
+  }
+  /** The batch the Run All button shows and stops: the latest one still going on this map. */
+  private shownPromptBatch(): PromptBatchState | null {
+    const live = [this.promptBatch, ...[...this.livingBatches.keys()].reverse()];
+    return live.find(state => !!state && !state.outcome && state.mapPath === this.path) ?? null;
+  }
+  private leavePromptBatches(): void {
+    this.promptBatch?.leave?.();
+    for (const state of [...this.livingBatches.keys()]) state.leave?.();
   }
   /** Both explicit commands share the same round, dependency plan and write fence. */
   startPromptRun(requested?: readonly string[]): void {
     const map = this.map;
     if (!map || !this.path || this.notesLoading() || this.bookLock().ai || this.presentation) return;
-    if (this.promptRunning()) {
+    // Run All waits for this view's batch; a Run Card starts beside it unless it needs the same cards (runLivingBatch).
+    if (!requested && this.promptRunning()) {
       new Notice(t("ui.prompt_run_already"));
       return;
     }
@@ -22814,7 +22829,7 @@ export class VisualAgentMapView extends ItemView {
     stop?: AbortSignal
   ): Promise<PromptBatchState["outcome"]> {
     const map = this.map;
-    if (!map || !this.path || stop?.aborted || this.promptRunning()) return undefined;
+    if (!map || !this.path || stop?.aborted || (!requested && this.promptRunning())) return undefined;
     const mapPath = this.path;
     // This view may open another map while the round goes on for the others; the round keeps its own map.
     const mapId = map.id;
@@ -22826,17 +22841,32 @@ export class VisualAgentMapView extends ItemView {
       return undefined;
     }
     const session = this.captureMapSession();
-    // One formal run per map: a second view or a second Run follows the run that is already going.
-    const existing = coordinator.runOf(mapPath);
+    // Run All follows a round already going on the map. Run Card follows the round that holds one of its cards, and
+    // otherwise starts its own round beside the others (a round that needs a held card finds out while planning, below).
+    const runs = coordinator.runsOf(mapPath);
+    const existing = requested
+      ? coordinator.runHolding(requested.map(id => this.mapNodeById(id)?.path ?? ""))
+      : runs[runs.length - 1];
+    const follows = (target: LivingRun): boolean =>
+      [...this.livingBatches].some(([other, entry]) => !other.outcome && entry.run === target);
+    if (existing && follows(existing)) {
+      new Notice(t("ui.prompt_run_already"));
+      return undefined;
+    }
     const run = existing ?? coordinator.beginRun(mapPath);
     if (!run) return undefined;
     if (existing) new Notice(t("ui.living_node_run_joined"));
+    let followed = run;
     const stopRound = (): void => run.cancel();
     stop?.addEventListener("abort", stopRound, { once: true });
     const state: PromptBatchState = { mapPath, controller: run.controller, total: 0, finished: 0 };
+    const previous = this.promptBatch;
+    const cards = new Set<string>();
     this.promptBatch = state;
+    this.livingBatches.set(state, { run, cards });
     const failureReasons = new Map<string, string>();
     const trialSkipped = new Set<string>();
+    let trialNoticed = false;
     // Every card's result this round, for the last count; `excluded` settle at once and are not progress.
     const results = new Map<string, LivingSettlement>();
     let excluded = new Set<string>();
@@ -22847,22 +22877,31 @@ export class VisualAgentMapView extends ItemView {
     };
     let warnedOptionalSources = false;
     const viewCurrent = (): boolean => session() && !this.plugin.repo.isDisposed();
-    const current = (): boolean => viewCurrent() && !run.signal.aborted;
+    const current = (): boolean => viewCurrent() && !followed.signal.aborted;
     let finish!: (outcome: PromptBatchState["outcome"]) => void;
     const ended = new Promise<PromptBatchState["outcome"]>(resolve => (finish = resolve));
-    const unsubscribe = run.subscribe(event => {
+    const onEvent = (event: LivingRunEvent): void => {
       switch (event.kind) {
-        case "start":
+        case "start": {
           state.total = event.total;
           state.planned = true;
           excluded = new Set(event.excluded);
-          this.promptRuns.delete(mapPath);
+          for (const id of [...event.excluded, ...event.queued]) cards.add(id);
+          // Another round of this view still going keeps its cards' states; the rest of an earlier round's are cleared.
+          const kept = new Set<string>();
+          for (const [other, entry] of this.livingBatches)
+            if (other !== state && !other.outcome && other.mapPath === mapPath)
+              for (const id of entry.cards) kept.add(id);
+          const entries = this.promptRuns.get(mapPath);
+          if (entries) for (const id of [...entries.keys()]) if (!kept.has(id)) entries.delete(id);
           // A card of this round not reached yet waits, whatever an earlier round left on it.
           for (const id of event.queued) this.setPromptStatus(mapPath, id, "waiting");
           for (const id of trialSkipped) this.setPromptStatus(mapPath, id, "idle", failureReasons.get(id));
           if (current()) this.render();
           break;
+        }
         case "running":
+          cards.add(event.id);
           state.current = this.notes.get(event.id)?.title ?? event.id;
           this.setPromptStatus(mapPath, event.id, "running");
           break;
@@ -22876,11 +22915,14 @@ export class VisualAgentMapView extends ItemView {
             this.setPromptStatus(mapPath, id, "idle", failureReasons.get(id));
           }
           for (const id of event.blocked) failureReasons.set(id, t("ui.living_node_upstream_trial"));
-          if (event.skipped.length && viewCurrent()) new Notice(t("ui.living_node_trial_boundary"));
+          if (event.skipped.length && viewCurrent() && !trialNoticed) {
+            trialNoticed = true;
+            new Notice(t("ui.living_node_trial_boundary"));
+          }
           break;
         case "settled": {
           const result = event.result as LivingSettlement;
-          results.set(event.id, result === "not-run" && run.signal.aborted ? "cancelled" : result);
+          results.set(event.id, result === "not-run" && followed.signal.aborted ? "cancelled" : result);
           if (!excluded.has(event.id)) state.finished = Math.min(state.total, state.finished + 1);
           const usable = result === "changed" || result === "no-change" || result === "reused";
           this.setPromptStatus(
@@ -22888,25 +22930,26 @@ export class VisualAgentMapView extends ItemView {
             event.id,
             usable ? "done" : result === "failed" || result === "blocked" ? "blocked" : "idle",
             failureReasons.get(event.id),
-            { settlement: result, aborted: run.signal.aborted }
+            { settlement: result, aborted: followed.signal.aborted }
           );
           break;
         }
         case "done":
           // The skip line belongs to the batch only; the trial card is not stamped, so nothing else clears it.
           for (const id of trialSkipped) this.promptRuns.get(mapPath)?.delete(id);
-          state.outcome = outcomeOf(run.signal.aborted || event.error === true);
+          state.outcome = outcomeOf(followed.signal.aborted || event.error === true);
           if (session()) {
             // Stopped before any card ran (while planning or confirming): still say the run stopped.
             const summary =
               livingRunSummary(state.outcome) ||
-              (run.signal.aborted ? t("ui.ai_run_summary_stopped_0", t("ui.ai_run_summary_none")) : "");
+              (followed.signal.aborted ? t("ui.ai_run_summary_stopped_0", t("ui.ai_run_summary_none")) : "");
             if (summary) new Notice(summary);
           }
           finish(state.outcome);
           break;
       }
-    });
+    };
+    let unsubscribe = run.subscribe(onEvent);
     // Leaving only unsubscribes (the last view to leave cancels the run); this view's own batch then ends.
     state.leave = () => {
       unsubscribe();
@@ -22921,6 +22964,7 @@ export class VisualAgentMapView extends ItemView {
       else stop?.addEventListener("abort", state.leave, { once: true });
     } else {
       let error = false;
+      let holder: LivingRun | undefined;
       try {
         await runLivingRound(
           {
@@ -22928,6 +22972,7 @@ export class VisualAgentMapView extends ItemView {
             repo: this.plugin.repo,
             calls: this.plugin.aiCalls,
             coordinator,
+            run,
             mapPath,
             viewSession: randomUUID(),
             signal: run.signal,
@@ -22975,16 +23020,43 @@ export class VisualAgentMapView extends ItemView {
           requested
         );
       } catch (cause) {
-        error = true;
-        if (current()) new Notice(this.plugin.recordFailure(t("ui.ai_card"), cause));
+        // Planning found a card another round holds: this Run Card follows that round instead (unless stopped meanwhile).
+        holder = cause instanceof LivingBusyError && !run.signal.aborted ? cause.holder : undefined;
+        if (!holder) {
+          error = true;
+          if (current()) new Notice(this.plugin.recordFailure(t("ui.ai_card"), cause));
+        }
       } finally {
         stop?.removeEventListener("abort", stopRound);
-        run.emit({ kind: "done", error });
-        state.leave();
+        if (holder) {
+          // The own round never started: it ends without a word, and this batch follows the holder.
+          unsubscribe();
+          run.emit({ kind: "done" });
+        } else {
+          run.emit({ kind: "done", error });
+          state.leave();
+        }
+      }
+      if (holder && follows(holder)) {
+        // This view already follows that round: nothing new, as when the card was already held at the click.
+        this.livingBatches.delete(state);
+        if (this.promptBatch === state) this.promptBatch = previous;
+        new Notice(t("ui.prompt_run_already"));
+        return undefined;
+      }
+      if (holder) {
+        if (session()) new Notice(t("ui.living_node_run_joined"));
+        followed = holder;
+        state.controller = holder.controller;
+        this.livingBatches.set(state, { run: holder, cards });
+        unsubscribe = holder.subscribe(onEvent);
+        if (stop?.aborted) state.leave();
+        else stop?.addEventListener("abort", state.leave, { once: true });
       }
     }
     const outcome = await ended;
     stop?.removeEventListener("abort", state.leave);
+    this.livingBatches.delete(state);
     if (session()) {
       await this.hydrate();
       this.render();
@@ -23017,8 +23089,12 @@ export class VisualAgentMapView extends ItemView {
     this.updateHistoryButtons();
   }
 
-  stopPromptBatch(): void {
-    this.promptBatch?.controller.abort();
+  /** Stops the round working on card `id`, or the one the Run All button shows; any other round goes on. */
+  stopPromptBatch(id?: string): void {
+    const owner = id
+      ? [...this.livingBatches].find(([state, { cards }]) => !state.outcome && cards.has(id))?.[0]
+      : undefined;
+    (owner ?? this.shownPromptBatch() ?? this.promptBatch)?.controller.abort();
   }
   private aiStatusMemo = new Map<string, AiCardStatus>();
   /** True while this view's AI works on the card: the batch, a single run, a merge or a synthesis. */

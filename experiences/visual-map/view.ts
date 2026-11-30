@@ -17731,6 +17731,7 @@ export class VisualAgentMapView extends ItemView {
     };
     const open = this.aiCardOpen;
     win.mount(overlay);
+    this.topicChatOpen?.win.reposition();
     // The room and the pane start from the side panels and pane as the previous editor left them, once it gave them back.
     const start = (): void => {
       if (this.aiCardOpen !== open || !current()) return;
@@ -17766,6 +17767,7 @@ export class VisualAgentMapView extends ItemView {
     open.controller.abort();
     open.trial.close();
     open.win.destroy();
+    this.topicChatOpen?.win.reposition();
     if (!this.closed) this.restoreMapFocusSoon(open.nodeId ?? undefined);
     const node = open.nodeId ? this.mapNodeById(open.nodeId) : undefined;
     const target =
@@ -17952,6 +17954,7 @@ export class VisualAgentMapView extends ItemView {
     if (!overlay) return;
     const width = overlay.clientWidth ?? 0;
     this.aiCardOpen.room?.fit(width);
+    this.topicChatOpen?.win.reposition();
   }
   private sideDock(side: "left" | "right"): SideDock | undefined {
     const workspace = this.app.workspace as { leftSplit?: SideDock; rightSplit?: SideDock } | undefined;
@@ -18020,7 +18023,9 @@ export class VisualAgentMapView extends ItemView {
         if (!card?.getBoundingClientRect || !overlay?.getBoundingClientRect) return null;
         const controls =
           this.contentEl?.querySelector?.<HTMLElement>(".vam-zoom-controls")?.getBoundingClientRect?.() ?? null;
-        return { card: card.getBoundingClientRect(), area: overlay.getBoundingClientRect(), controls };
+        // The open AI card editor sits in the same overlay: the chat keeps clear of where it really is.
+        const avoid = this.aiCardOpen?.win.el.getBoundingClientRect?.() ?? null;
+        return { card: card.getBoundingClientRect(), area: overlay.getBoundingClientRect(), controls, avoid };
       },
       session: () => entry.session,
       subscribe: changed => {
@@ -24397,6 +24402,7 @@ export class VisualAgentMapView extends ItemView {
     this.syncChatNarrow();
     this.fitKindShapes();
     this.syncStatusBarClearance();
+    this.topicChatOpen?.win.reposition();
   }
   /**
    * Obsidian's status bar floats over the window's bottom-right corner. How far it reaches into the canvas and into the

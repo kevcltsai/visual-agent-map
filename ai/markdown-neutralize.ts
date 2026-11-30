@@ -95,6 +95,13 @@ const ACTIVE_HTML =
 const HTML_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>]|$)(\s*\/?>)?/g;
 /** A link tag with only an `href` to a web or mail address, as the inline link guard writes it (`<a href="url">`). */
 const PLAIN_LINK_TAG = /^<a href="(?:https?|mailto):[^"<>\s]*">/i;
+/** Every line end a JavaScript `$`/`.` sees other than "\n" and "\r\n". */
+const TOPIC_LINE_ENDS = /\r(?!\n)|[\u0085\u2028\u2029]/g;
+/**
+ * A topic card's line ends as neutralizeAiMarkdown reads them ("\r\n" kept), for a step that must see the same lines
+ * before it (the mermaid safety check).
+ */
+export const topicLineEnds = (text: string): string => text.replace(TOPIC_LINE_ENDS, "\n");
 /** A `![[…]]` embed. */
 const WIKI_EMBED = /!\[\[([^\]\n]*)\]\]/g;
 /** A Markdown image start `![` (not a wiki embed), with the backslashes before it. */
@@ -133,7 +140,7 @@ export function neutralizeAiMarkdown(text: string, options: { topicCard?: boolea
     text
       // Every character a JavaScript `$`/`.` treats as a line end becomes "\n", so a fence line is read whole; a topic card
       // keeps its "\r\n" (`.` stops at its "\r" too).
-      .replace(topicCard ? /\r(?!\n)|[\u0085\u2028\u2029]/g : /\r\n?|[\u0085\u2028\u2029]/g, "\n")
+      .replace(topicCard ? TOPIC_LINE_ENDS : /\r\n?|[\u0085\u2028\u2029]/g, "\n")
       .replace(FENCE_LINE, (line, prefix: string, fence: string, info: string) => {
         // A closing fence has no info string; a backtick line whose info string holds a backtick is inline code.
         if (/^[ \t]*$/.test(info) || (fence.startsWith("`") && info.includes("`"))) return line;

@@ -1,7 +1,7 @@
 import { guardInlineHtmlLinks } from "./markdown-blocks";
 import { demoteUnparsableMermaid, neutralizeUnsafeMermaid, type MermaidSyntaxCheck } from "./mermaid-safety";
 import { dedupeImageEmbeds } from "../core/image-keys";
-import { neutralizeAiMarkdown } from "./markdown-neutralize";
+import { neutralizeAiMarkdown, topicLineEnds } from "./markdown-neutralize";
 
 /**
  * The one door for AI-written Markdown on its way into a note or file: which cleanup steps run for each destination,
@@ -21,7 +21,7 @@ type AiMarkdownTarget =
   | { kind: "argument-detail" };
 
 type CheckedAiMarkdownTarget =
-  /** guard -> dedupe -> neutralize -> disarm (nothing runs; web images and plain links stay) -> parser demote. */
+  /** line ends -> guard -> dedupe -> neutralize -> disarm (nothing runs; web images and plain links stay) -> parser demote. */
   | { kind: "chat-topic-detail" }
   /** guard (frontmatter) -> dedupe (file) -> neutralize -> parser demote. */
   | { kind: "chat-new-file" }
@@ -58,9 +58,9 @@ export async function intakeAiMarkdownChecked(
 ): Promise<string> {
   switch (target.kind) {
     case "chat-topic-detail":
-      // Disarm after the mermaid cleanup: its `<br>` -> space can put a backtick next to `= …`.
+      // Disarm after the mermaid cleanup (its `<br>` -> space can put a backtick next to `= …`); both read the same lines.
       return demoteUnparsableMermaid(
-        neutralizeAiMarkdown(neutralizeUnsafeMermaid(dedupeImageEmbeds(guardInlineHtmlLinks(text))), {
+        neutralizeAiMarkdown(neutralizeUnsafeMermaid(dedupeImageEmbeds(guardInlineHtmlLinks(topicLineEnds(text)))), {
           topicCard: true
         }),
         check

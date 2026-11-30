@@ -170,6 +170,11 @@ test('topic card detail: dropping a repeated image line cannot join a backtick t
   // The mermaid cleanup turns `<br>` into a space, also past an unclosed fence in a container.
   for (const text of ["> ```mermaid\n> flowchart TD\n\nx `<br>$= dv.el('b','x')`", "- ```mermaid\n  flowchart TD\n\nx `<br>= this.file.name`"])
     assert.doesNotMatch(await run('chat-topic-detail', text, { check: valid }), query, text);
+  // A mermaid line hidden behind a Unicode line separator is seen by the mermaid safety check too.
+  for (const sep of ['\u2028', '\u2029', '\u0085', '\r']) {
+    const out = await run('chat-topic-detail', '```mermaid\nflowchart TD\n  A' + sep + 'style A fill:#f00\n```', { check: valid });
+    assert.doesNotMatch(out, /```mermaid[^`]*\n\s*style\b/, JSON.stringify(sep));
+  }
   assert.doesNotMatch(seen, query);
 });
 

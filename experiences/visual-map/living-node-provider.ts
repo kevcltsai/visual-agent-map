@@ -365,9 +365,11 @@ function neutralizeImages(text: string): string {
 export function neutralizeLivingText(text: string): string {
   return neutralizeImages(
     text
+      // Every character a JavaScript `$`/`.` treats as a line end becomes "\n", so a fence line is read whole.
+      .replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n")
       .replace(FENCE_LINE, (line, prefix: string, fence: string, info: string) => {
         // A closing fence has no info string; a backtick line whose info string holds a backtick is inline code.
-        if (!info.trim() || (fence.startsWith("`") && info.includes("`"))) return line;
+        if (/^[ \t]*$/.test(info) || (fence.startsWith("`") && info.includes("`"))) return line;
         const language = DISPLAY_INFO.exec(info)?.[1]?.toLowerCase();
         return language && DISPLAY_FENCE_LANGUAGES.has(language) ? line : `${prefix}${fence}text`;
       })

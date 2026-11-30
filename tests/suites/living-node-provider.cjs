@@ -848,3 +848,12 @@ S.integrationTest('AI card reply: HTML with attributes, web images and code bloc
   assert.equal(generated.proposal.summary, '&lt;div style="background:url(https://x)">s&lt;/div> \\![](https://x/?q=s) ](&lt;style>)*{background:url(https://a.example/x)}](&lt;/style>)');
   assert.equal(generated.proposal.operations[0].text, '\\![](https://x/?q=t) &lt;td background="https://x">');
 });
+
+S.integrationTest('AI card reply: a fence line split by a Unicode line separator, NEL or a lone CR is read whole', async () => {
+  for (const sep of [' ', ' ', '\u0085', '\r']) {
+    const out = neutralizeLivingText('```' + sep + 'dataviewjs\napp.vault.delete()\n```');
+    assert.equal(/```[^\n]*dataviewjs/.test(out), false, JSON.stringify(sep));
+    assert.equal(neutralizeLivingText(out), out, 'idempotent');
+  }
+  assert.equal(neutralizeLivingText('``` \nx\n```'), '```text\nx\n```', 'a non-ASCII blank rest is not a closing fence');
+});

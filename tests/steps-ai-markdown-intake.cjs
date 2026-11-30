@@ -167,6 +167,9 @@ test('topic card detail: dropping a repeated image line cannot join a backtick t
   for (const kind of TOPIC_KINDS) assert.doesNotMatch(await run(kind, repeat, { check: valid }), query, kind);
   const seen = await run('task-detail', "x `\n![a](https://e.com/p.png)\n= this.file.name`", { seenImages: imageKeys.imageKeysIn('![a](https://e.com/p.png)') });
   assert.equal(seen.includes('p.png'), false, 'the seen image was dropped');
+  // The mermaid cleanup turns `<br>` into a space, also past an unclosed fence in a container.
+  for (const text of ["> ```mermaid\n> flowchart TD\n\nx `<br>$= dv.el('b','x')`", "- ```mermaid\n  flowchart TD\n\nx `<br>= this.file.name`"])
+    assert.doesNotMatch(await run('chat-topic-detail', text, { check: valid }), query, text);
   assert.doesNotMatch(seen, query);
 });
 

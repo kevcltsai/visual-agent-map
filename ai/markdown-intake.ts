@@ -21,7 +21,7 @@ type AiMarkdownTarget =
   | { kind: "argument-detail" };
 
 type CheckedAiMarkdownTarget =
-  /** guard -> dedupe -> disarm (nothing runs; web images and plain links stay) -> neutralize -> parser demote. */
+  /** guard -> dedupe -> neutralize -> disarm (nothing runs; web images and plain links stay) -> parser demote. */
   | { kind: "chat-topic-detail" }
   /** guard (frontmatter) -> dedupe (file) -> neutralize -> parser demote. */
   | { kind: "chat-new-file" }
@@ -58,10 +58,11 @@ export async function intakeAiMarkdownChecked(
 ): Promise<string> {
   switch (target.kind) {
     case "chat-topic-detail":
+      // Disarm after the mermaid cleanup: its `<br>` -> space can put a backtick next to `= …`.
       return demoteUnparsableMermaid(
-        neutralizeUnsafeMermaid(
-          neutralizeAiMarkdown(dedupeImageEmbeds(guardInlineHtmlLinks(text)), { topicCard: true })
-        ),
+        neutralizeAiMarkdown(neutralizeUnsafeMermaid(dedupeImageEmbeds(guardInlineHtmlLinks(text))), {
+          topicCard: true
+        }),
         check
       );
     case "chat-new-file":

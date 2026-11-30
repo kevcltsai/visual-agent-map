@@ -680,7 +680,7 @@ export class MapChatConversation {
           run.partial ?? undefined,
           ...(run.state.autoApply ? [{ calls: run.state.calls, applied: run.appliedText }] : [])
         )
-      : chat.begin(message, origin, Boolean(again), "preparing");
+      : chat.begin(message, origin, Boolean(again), "preparing", false, undefined, Boolean(retryOf));
     run.turn = turn;
     let sent = false;
     let abandoned = false;

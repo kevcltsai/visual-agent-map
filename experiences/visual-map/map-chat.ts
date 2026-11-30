@@ -381,6 +381,8 @@ export interface MapChatMessage {
   stale?: boolean;
   /** On an assistant message: the sentence that told why the automatic continuation ended after this reply (in memory only). */
   chainNote?: { reason: MapChatChainEndReason; text: string };
+  /** On a user message: the automatic retry of the failed round before it. It belongs to that task: no row of its own (in memory only). */
+  autoRetry?: true;
   /** On an assistant message: the research batch this turn started (the view keeps it up to date); `restored` = read back from a record. */
   batch?: ChatBatch & { running?: boolean; restored?: boolean };
   /** On the last assistant message: the interrupted chain can go on from here (in memory only). */
@@ -400,6 +402,15 @@ interface TaskContext {
   /** Index of the earlier task this one is a new attempt at (a retried round of a chain that was closed), or null. */
   retryOf: number | null;
   index: number;
+}
+
+/** How far the research batch of a task is, from the batch record the chat already keeps (nothing counted anew). */
+interface TaskBatch {
+  total: number;
+  done: number;
+  failed: number;
+  phase: "running" | "done" | "partial" | "failed";
+  items: { title: string; status: "done" | "failed" | "running" | "not_run" }[];
 }
 
 /** What the separator row of an automatic round shows. */
@@ -1198,7 +1209,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     keepDraft = false,
     stage: MapChatStage = "waiting",
     auto = false,
-    autoInfo?: MapChatAutoInfo
+    autoInfo?: MapChatAutoInfo,
+    autoRetry = false
   ): MapChatTurnHandle {
     // A list of maps to pick from belongs to the message before; a new message ends its choices.
     const retired = this.messages.flatMap(message =>
@@ -1211,7 +1223,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       text: userText,
       lines: [],
       ...(origin ? { origin } : {}),
-      ...(auto ? { auto: true as const, ...(autoInfo ? { autoInfo } : {}) } : {})
+      ...(auto ? { auto: true as const, ...(autoInfo ? { autoInfo } : {}) } : {}),
+      ...(autoRetry ? { autoRetry: true as const } : {})
     };
     if (!auto) {
       this.chainRound = 1;
@@ -2002,10 +2015,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** The rows of the log in order: the messages, with each opening before the message it was said ahead of. */
   private loggedMessages(): MapChatMessage[] {
-    // The question of an automatic round has no row: its round is listed in the record of the task it belongs to.
+    // The question of an automatic round has no row: its round is listed in the record of the task it belongs to. Likewise the
+    // automatic retry of a failed round: its question repeats the one above, and the failed attempt it replaces gives way to it.
     const rows = this.messages.flatMap((message, index) => [
       ...this.openings.filter(opening => opening.at === index).map(opening => opening.message),
-      ...(message.auto ? [] : [message])
+      ...(message.auto || message.autoRetry || this.messages[index + 1]?.autoRetry ? [] : [message])
     ]);
     return [
       ...rows,
@@ -3559,7 +3573,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private computeTasks(): void {
     this.tasks = new Map();
     const groups = groupTasks(
-      this.messages.map(message => ({ auto: message.auto === true, seq: message.origin?.chain?.seq }))
+      this.messages.map(message => ({
+        auto: message.auto === true,
+        retry: message.autoRetry === true,
+        seq: message.origin?.chain?.seq
+      }))
     );
     this.taskTotal = groups.length;
     groups.forEach((group, index) => {
@@ -3592,11 +3610,22 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       t("ui.map_chat_auto_round_0_1", "", ""),
       t("ui.map_chat_role_auto"),
       t("ui.map_chat_chain_left_0", ""),
-      t("ui.map_chat_chain_partial_0_1", "", "")
+      t("ui.map_chat_chain_partial_0_1", "", ""),
+      t("ui.map_chat_task_batch_running"),
+      t("ui.map_chat_task_batch_progress_0_1", "", ""),
+      t("ui.map_chat_task_batch_items"),
+      t("ui.map_chat_task_batch_item_done"),
+      t("ui.map_chat_task_batch_item_failed"),
+      t("ui.map_chat_task_batch_item_running"),
+      t("ui.map_chat_task_batch_item_not_run"),
+      t("ui.map_chat_task_auto_retry"),
+      t("ui.map_chat_count_failed_0", "")
     ];
     if (!last) return `task:m:${ctx.users.length}`;
+    const batch = this.taskBatch(ctx);
     const rounds = ctx.users.map(user => {
       const info = user.auto ? user.autoInfo : undefined;
+      if (user.autoRetry) return "retry";
       return user.auto
         ? `${info?.round ?? ""}:${info?.maxRounds ?? ""}:${info?.remaining ?? ""}:${info?.partial ? `${info.partial.failed}/${info.partial.succeeded}` : ""}:${info?.calls ?? ""}:${info?.applied ?? ""}`
         : "-";
@@ -3616,6 +3645,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       "task:L",
       ctx.retryOf ?? "",
       rounds.join(","),
+      batch ? `${batch.phase}|${batch.items.map(item => `${item.status}:${item.title}`).join(",")}` : "",
       members.join("\u0002"),
       message.recordsOpen ? "ro" : "",
       running && message.linesOpen ? `sk:${this.stage?.trail.join(",")}` : "",
@@ -4102,9 +4132,17 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       task.assistants.flatMap(answer => answer.lines.flatMap(line => (line.basis ? [line.basis] : [])))
     ).filter(entry => entry.kind !== "outline_only");
     const rounds = task.users.filter(user => user.auto);
+    const retries = task.users.filter(user => user.autoRetry);
+    const batch = this.taskBatch(task);
     const flow = this.shownFlow(task);
     const hasRecords =
-      folded.length > 0 || applied.length > 0 || basis.length > 0 || rounds.length > 0 || task.retryOf !== null;
+      folded.length > 0 ||
+      applied.length > 0 ||
+      basis.length > 0 ||
+      rounds.length > 0 ||
+      retries.length > 0 ||
+      !!batch ||
+      task.retryOf !== null;
     const undo = message.replyUndo;
     if (!running && !hasRecords && !flow) {
       if (!undo) return false;
@@ -4116,11 +4154,15 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       ? "running"
       : message.stopped
         ? "stopped"
-        : counts.failed
-          ? counts.done
-            ? "partial"
-            : "failed"
-          : "done";
+        : batch
+          ? batch.phase
+          : retries.length && message.error
+            ? "failed"
+            : counts.failed
+              ? counts.done
+                ? "partial"
+                : "failed"
+              : "done";
     const open = message.linesOpen === true;
     const line = createProgressDisclosure(row, {
       id: `${this.id}-task-${task.index}`,
@@ -4142,6 +4184,33 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       line.meta.setAttr("aria-hidden", "true");
       this.stageEls = { box: line.box, label: line.label, elapsed: line.meta, slow: null };
       this.paintStage();
+    } else if (batch) {
+      // A research batch of the task: its own record says how far it is, not the AI's result lines.
+      line.label.createSpan({
+        text: t(
+          batch.phase === "running"
+            ? "ui.map_chat_task_batch_running"
+            : state === "stopped"
+              ? "ui.map_chat_task_stopped"
+              : batch.phase === "done"
+                ? "ui.map_chat_task_done"
+                : batch.phase === "partial"
+                  ? "ui.map_chat_task_partial"
+                  : "ui.map_chat_task_failed"
+        )
+      });
+      line.label.createSpan({ text: t("ui.map_chat_count_separator") });
+      line.label.createSpan({
+        cls: "vam-map-chat-lines-counts",
+        text: t("ui.map_chat_task_batch_progress_0_1", batch.done, batch.total)
+      });
+      if (batch.failed) {
+        line.label.createSpan({ text: t("ui.map_chat_count_separator") });
+        line.label.createSpan({
+          cls: "vam-map-chat-count-failed",
+          text: t("ui.map_chat_count_failed_0", batch.failed)
+        });
+      }
     } else {
       line.label.createSpan({
         text: t(
@@ -4167,10 +4236,38 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     if (undo && !running) this.buildReplyUndo(line.head, undo.token);
     if (!line.detail) return !!undo && !running;
-    this.buildTaskDetail(line.detail, message, task, { running, flow, folded, applied, basis, rounds });
+    this.buildTaskDetail(line.detail, message, task, { running, flow, folded, applied, basis, rounds, retries, batch });
     return !!undo && !running;
   }
   /** The model's own steps (core/map-chat-progress) while an auto-apply flow of this task is on: only the last task has one. */
+  /** The research batch a task started (the newest one), as the same record the batch box reads; null when it has none. */
+  private taskBatch(task: TaskContext): TaskBatch | null {
+    const batch = task.assistants.filter(answer => answer.batch).at(-1)?.batch;
+    if (!batch || !batch.topics.length) return null;
+    const succeeded = new Set(batch.succeeded);
+    const failed = new Set(batch.failed.filter(id => !succeeded.has(id)));
+    const inProgress = batch.running === true || (!batch.ended && !batch.restored);
+    const items = batch.topics.map(topic => ({
+      title: topic.title,
+      status: (succeeded.has(topic.id)
+        ? "done"
+        : failed.has(topic.id)
+          ? "failed"
+          : inProgress
+            ? "running"
+            : "not_run") as TaskBatch["items"][number]["status"]
+    }));
+    const done = items.filter(item => item.status === "done").length;
+    const failedCount = items.filter(item => item.status === "failed").length;
+    const phase: TaskBatch["phase"] = inProgress
+      ? "running"
+      : done === items.length
+        ? "done"
+        : done > 0
+          ? "partial"
+          : "failed";
+    return { total: items.length, done, failed: failedCount, phase, items };
+  }
   private shownFlow(task: TaskContext): MapChatFlow | null {
     const flow = this.flow;
     if (!flow || flow.steps.length < 2 || !this.host.autoApply?.() || task.index !== this.taskTotal - 1) return null;
@@ -4187,6 +4284,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       applied: MapChatPlanCard[];
       basis: BasisSummaryEntry[];
       rounds: MapChatMessage[];
+      retries: MapChatMessage[];
+      batch: TaskBatch | null;
     }
   ): void {
     const mark = (parent: HTMLElement, status: "done" | "current" | "todo"): void => {
@@ -4230,6 +4329,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       data.applied.length > 0 ||
       data.basis.length > 0 ||
       data.rounds.length > 0 ||
+      data.retries.length > 0 ||
+      !!data.batch ||
       task.retryOf !== null;
     if (!hasRecords && !data.flow) return;
     // Nothing above it: the record is the detail itself, with no empty step to open first.
@@ -4252,6 +4353,18 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     if (task.retryOf !== null)
       records.createDiv({ cls: "vam-map-chat-task-retry", text: t("ui.map_chat_task_retry_of") });
+    if (data.retries.length)
+      records.createDiv({ cls: "vam-map-chat-task-retry", text: t("ui.map_chat_task_auto_retry") });
+    if (data.batch) {
+      const box = records.createDiv("vam-map-chat-task-batch");
+      box.createDiv({ cls: "vam-map-chat-task-heading", text: t("ui.map_chat_task_batch_items") });
+      const list = box.createEl("ul", { cls: "vam-map-chat-task-list" });
+      for (const item of data.batch.items) {
+        const li = list.createEl("li", { cls: `vam-map-chat-task-step is-${item.status}` });
+        li.createSpan({ text: `「${item.title}」 ` });
+        li.createSpan({ text: t(`ui.map_chat_task_batch_item_${item.status}`) });
+      }
+    }
     if (data.rounds.length) {
       const box = records.createDiv("vam-map-chat-task-rounds");
       box.createDiv({ cls: "vam-map-chat-task-heading", text: t("ui.map_chat_task_rounds") });

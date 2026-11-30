@@ -11648,6 +11648,35 @@ test('AI-04 flow and rounds: the AI\'s own steps are labelled as its plan, a tas
   f.panel.finish('Done.', []); toggleOf(f.parts.log()); assert.match(visibleText(toggleOf(f.parts.log())), /Done/);
   eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1);
 });
+test('A09 batch: the task line follows the research batch (running n/m, then done/partial/failed with counts) and lists its items once opened', () => {
+  const batchOf = (succeeded, failed, ended) => ({ turn: 1, topics: [{ id: 'a', title: 'Topic A' }, { id: 'b', title: 'Topic B' }, { id: 'c', title: 'Topic C' }], succeeded, failed, ended, request: {} });
+  const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('research these'); f.panel.finish('Started 3.', [{ status: 'done', text: 'Started research' }]);
+  const batch = batchOf(['a'], [], false); const message = f.panel.attachBatch(batch); f.panel.refreshBatch(message);
+  const text = () => visibleText(toggleOf(f.parts.log()));
+  assert.ok(/Research running/.test(text()), text()); assert.ok(/1 of 3 done/.test(text()), text()); assert.ok(!/Done/.test(text()), 'not "Done" while it runs');
+  batch.failed.push('b'); f.panel.refreshBatch(message); assert.ok(/1 of 3 done/.test(text()) && /1 failed/.test(text()), text());
+  toggleOf(f.parts.log()).click(); const items = findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-task-step')).map(visibleText);
+  assert.equal(items.length, 3); assert.ok(/Topic A.*done/.test(items[0]) && /Topic B.*failed/.test(items[1]) && /Topic C.*running/.test(items[2]), items.join('|'));
+  batch.succeeded.push('c'); batch.ended = true; f.panel.refreshBatch(message); assert.ok(/Partly done/.test(text()) && /2 of 3 done/.test(text()) && /1 failed/.test(text()), text());
+  batch.succeeded.push('b'); batch.failed = []; f.panel.refreshBatch(message); assert.ok(/Done/.test(visibleText(toggleOf(f.parts.log()))), 'all succeeded: done');
+  const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('q'); g.panel.finish('r', []); const m2 = g.panel.attachBatch(batchOf([], ['a', 'b', 'c'], true)); g.panel.refreshBatch(m2);
+  assert.ok(/Failed/.test(visibleText(toggleOf(g.parts.log()))) && /0 of 3 done/.test(visibleText(toggleOf(g.parts.log()))));
+});
+test('A09 auto retry: the retried round of one send stays in one task, one failure box, one retry button; the round is in the record', () => {
+  const origin = { text: 'rewrite', chips: [], selectedIds: [] };
+  const f = panelFixture({ autoApply: () => true, setAutoApply: () => {}, retry: () => {} }); f.panel.setOpen(true);
+  f.panel.begin('rewrite', origin); f.panel.fail('Provider crashed');
+  f.panel.begin('rewrite', origin, true, 'preparing', false, undefined, true); f.panel.fail('Provider crashed');
+  const rows = findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-msg'));
+  eq(rows.filter(r => hasClass(r, 'is-user')).length, 1, 'the question shows once'); eq(rows.filter(r => hasClass(r, 'is-error')).length, 1, 'one failure box');
+  eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1, 'one task line'); assert.ok(/Failed/.test(visibleText(toggleOf(f.parts.log()))));
+  toggleOf(f.parts.log()).click(); assert.ok(/retried once automatically/.test(visibleText(f.parts.log())), 'the retry round is in the record');
+  eq(findAll(f.parts.log(), i => i.tag === 'button' && i.text === 'Retry').length, 1, 'one retry button');
+  const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('a', origin); g.panel.fail('x'); g.panel.begin('a', origin, true); g.panel.fail('x');
+  eq(findAll(g.parts.log(), i => hasClass(i, 'is-error')).length, 2, 'a manual retry is a genuine second send: both stay');
+  const { groupTasks } = load('core/map-chat-task.ts');
+  eq(groupTasks([{}, {}, { retry: true }, {}]).map(x => [x.from, x.to]), [[0, 4]], 'an automatic retry joins the task'); eq(groupTasks([{}, {}, {}, {}]).map(x => [x.from, x.to]), [[0, 2], [2, 4]], 'a manual retry is its own task');
+});
 test('AI-05 states: a failed or partial task says so in the line, failures and Locate stay outside it, and Undo shows only while it is valid', () => {
   let undone = false; const f = panelFixture({ replyUndoState: () => (undone ? 'undone' : 'ready'), undoReply: async () => { undone = true; }, locateTopic: () => true });
   f.panel.setOpen(true); f.panel.begin('q'); f.panel.finish('r', [{ status: 'done', text: 'Done: A', nodeId: 'a' }, { status: 'failed', text: 'Failed: B (x)', nodeId: 'b' }]);

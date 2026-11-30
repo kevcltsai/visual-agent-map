@@ -4,6 +4,8 @@
  */
 export interface TaskSeed {
   auto?: boolean;
+  /** The question is the automatic retry of the failed round before it (a user-role message, but the same task). */
+  retry?: boolean;
   /** The chain the round belongs to (`origin.chain.seq`), when it has one. */
   seq?: number;
 }
@@ -29,7 +31,7 @@ export function groupTasks(seeds: readonly TaskSeed[]): TaskGroup[] {
     if (first !== undefined) chains.add(first);
     const retryOf = seeds[at].auto && first !== undefined ? (closedBy.get(first) ?? null) : null;
     let end = Math.min(at + 2, seeds.length);
-    while (end < seeds.length && seeds[end].auto) {
+    while (end < seeds.length && (seeds[end].auto || seeds[end].retry)) {
       const seq = seeds[end].seq;
       if (seq !== undefined && closedBy.has(seq) && !chains.has(seq)) break;
       if (seq !== undefined) chains.add(seq);

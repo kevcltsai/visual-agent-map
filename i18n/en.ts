@@ -1518,6 +1518,7 @@ export const en = {
   "ui.map_chat_ref_text": "Dropped text",
   "ui.map_chat_ref_file_0": "Note: {0}",
   "ui.map_chat_ref_gone": "(removed topic)",
+  "ui.map_chat_empty_heading": "What do you want to explore?",
   "ui.map_chat_role_you": "You",
   "ui.map_chat_role_auto": "Automatic continuation",
   "ui.map_chat_auto_round_0_1": "Automatic continuation · round {0} of {1}",

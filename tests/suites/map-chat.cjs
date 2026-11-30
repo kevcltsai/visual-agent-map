@@ -216,10 +216,10 @@ const selRemoves = f => findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-
 
 test('AI-01 chips: two cards with the same title give two chips, by id; × asks the host to deselect that id only, and the card chip count follows', () => {
   const h = chipHost({ x: 'Same', y: 'Same', z: 'Other' }, ['x', 'y']); const { f } = h;
-  eq(chipLabels(f), ['Selected: Same', 'Selected: Same']);
+  eq(chipLabels(f), ['Same', 'Same']);
   assert.equal(selRemoves(f).length, 2); assert.ok(selRemoves(f).every(b => /^Remove reference: Selected: Same$/.test(b.attrs['aria-label'])));
   selRemoves(f)[1].click();
-  eq(h.deselected, ['y']); eq(h.selected(), ['x']); eq(chipLabels(f), ['Selected: Same']);
+  eq(h.deselected, ['y']); eq(h.selected(), ['x']); eq(chipLabels(f), ['Same']);
   assert.equal(f.page.doc.activeElement, selRemoves(f)[0], 'focus moves to the neighbouring ×');
   selRemoves(f)[0].click(); eq(h.deselected, ['y', 'x']); assert.equal(f.page.doc.activeElement, f.parts.input(), 'no chip left: the field'); assert.equal(f.panel.chipsEl.hidden, true);
 });
@@ -229,22 +229,22 @@ test('AI-01 chips: a host without deselectTopic shows selected chips without ×;
   const plain = panelFixture({ topicTitle: id => titles[id] ?? null, selectedIds: () => ['a'] }); plain.panel.setOpen(true); plain.panel.refreshSelection();
   assert.equal(selRemoves(plain).length, 0);
   const h = chipHost(titles, ['a', 'b', 'c', 'd']); const { f } = h;
-  eq(chipLabels(f), ['Selected: A', 'Selected: B']); assert.ok(moreBtn(f)); assert.equal(moreBtn(f).text, '+2 more'); assert.equal(moreBtn(f).attrs.title, 'C、D'); assert.equal(moreBtn(f).attrs['aria-expanded'], 'false');
+  eq(chipLabels(f), ['A', 'B']); assert.ok(moreBtn(f)); assert.equal(moreBtn(f).text, '+2 more'); assert.equal(moreBtn(f).attrs.title, 'C、D'); assert.equal(moreBtn(f).attrs['aria-expanded'], 'false');
   moreBtn(f).click();
-  eq(chipLabels(f), ['Selected: A', 'Selected: B', 'Selected: C', 'Selected: D']); assert.equal(moreBtn(f).attrs['aria-expanded'], 'true'); assert.equal(f.page.doc.activeElement, moreBtn(f), 'focus stays on the button');
-  selRemoves(f)[3].click(); eq(h.deselected, ['d']); eq(chipLabels(f), ['Selected: A', 'Selected: B', 'Selected: C']);
+  eq(chipLabels(f), ['A', 'B', 'C', 'D']); assert.equal(moreBtn(f).attrs['aria-expanded'], 'true'); assert.equal(f.page.doc.activeElement, moreBtn(f), 'focus stays on the button');
+  selRemoves(f)[3].click(); eq(h.deselected, ['d']); eq(chipLabels(f), ['A', 'B', 'C']);
   h.set(['a']); assert.ok(!moreBtn(f), 'two or fewer: no button');
-  h.set(['a', 'b', 'c']); eq(chipLabels(f), ['Selected: A', 'Selected: B'], 'it closes again once it was not needed');
+  h.set(['a', 'b', 'c']); eq(chipLabels(f), ['A', 'B'], 'it closes again once it was not needed');
   f.setLanguage('zh-TW'); h.set(['a', 'b', 'c']); assert.equal(moreBtn(f).text, '＋1 張'); f.setLanguage('en');
 });
 
 test('AI-01 chips: a card that is selected and attached is one chip; its × removes both and it stays gone until the selection changes or it is attached again', () => {
   const h = chipHost({ a: 'A', b: 'B' }, ['a', 'b']); const { f } = h;
   f.panel.addTopicReference('a');
-  eq(chipLabels(f), ['Selected: B', 'Topic: A']);
+  eq(chipLabels(f), ['B', 'Topic: A']);
   findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-chip-remove'))[0].click();
-  eq(h.deselected, ['a']); eq(f.panel.attachments(), []); eq(chipLabels(f), ['Selected: B']);
-  h.set(['a', 'b']); eq(chipLabels(f), ['Selected: A', 'Selected: B'], 'a changed selection brings it back as a selected chip');
+  eq(h.deselected, ['a']); eq(f.panel.attachments(), []); eq(chipLabels(f), ['B']);
+  h.set(['a', 'b']); eq(chipLabels(f), ['A', 'B'], 'a changed selection brings it back as a selected chip');
   f.panel.addTopicReference('a'); eq(f.panel.attachments(), [{ kind: 'topic', id: 'a' }], 'attaching again brings it back');
 });
 
@@ -444,10 +444,10 @@ test('map chat: dragging over the panel is accepted and highlighted, leaving cle
 test('map chat: selected cards show as references that cannot be removed here, and a dragged card is not listed twice', () => {
   const f = panelFixture(); f.panel.setOpen(true);
   f.select(['a', 'b']);
-  eq(f.parts.chipTexts(), ['Selected: Topic A', 'Selected: Topic B']);
+  eq(f.parts.chipTexts(), ['Topic A', 'Topic B']);
   assert.equal(findAll(f.parts.chips(), i => i.tag === 'button').length, 0);
   f.panel.addTopicReference('a');
-  eq(f.parts.chipTexts(), ['Selected: Topic B', 'Topic: Topic A']);
+  eq(f.parts.chipTexts(), ['Topic B', 'Topic: Topic A']);
   f.select(['zzz']);
   eq(f.parts.chipTexts(), ['Topic: Topic A'], 'a selected card that is not on the map is not shown');
 });
@@ -1590,9 +1590,9 @@ integrationTest('map chat: the selection (one card, or the selected set) shows a
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
   h.view.selection.setSelected(h.ids.a); h.view.paintCards([h.ids.a]);
   const labels = () => findAll(chat.chipsEl, i => hasClass(i, 'vam-map-chat-chip-label')).map(i => i.text);
-  eq(labels(), ['Selected: Body']);
+  eq(labels(), ['Body']);
   h.view.selection.retryFailed([h.ids.b, h.ids.c]); /* set + mode on, selected kept */ h.view.paintCards([h.ids.b]);
-  eq(labels(), ['Selected: Mind', 'Selected: REM'], 'in selection mode the selected set becomes the references');
+  eq(labels(), ['Mind', 'REM'], 'in selection mode the selected set becomes the references');
 });
 
 // ---- dragging a card onto the panel -------------------------------------------------------------------------------
@@ -3786,10 +3786,10 @@ test('map chat composer: the styles put the keys inside the box with theme varia
   const rule = sel => lines.find(line => line.startsWith(`${sel} {`)) ?? '';
   assert.match(rule('.vam-map-chat-composer'), /position: relative/);
   assert.match(rule('.vam-map-chat-composer button.vam-map-chat-send, .vam-map-chat-composer button.vam-map-chat-stop'), /position: absolute; right: \d+px; bottom: \d+px;[^}]*border-radius: 50%/);
-  assert.match(rule('.vam-map-chat-composer button.vam-map-chat-send'), /background: transparent/, 'idle: no fill');
+  assert.match(rule('.vam-map-chat-composer button.vam-map-chat-send'), /background: var\(--text-normal\)/, 'idle: round filled arrow (mockup)');
   // The shared key rule sets display at (0,2,1); the hide rule must match it, or both keys paint on the same spot.
   assert.match(rule('.vam-map-chat-composer button.vam-map-chat-send.is-hidden, .vam-map-chat-composer button.vam-map-chat-stop.is-hidden, .vam-map-chat-composer button.vam-map-chat-send[hidden], .vam-map-chat-composer button.vam-map-chat-stop[hidden]'), /display: none/, 'a hidden key is not drawn');
-  assert.match(rule('.vam-map-chat-composer button.vam-map-chat-stop'), /background: transparent; color: var\(--text-muted\)/, 'working: the stop key has no accent disc (chat layout)');
+  assert.match(rule('.vam-map-chat-composer button.vam-map-chat-stop'), /background: var\(--text-normal\); color: var\(--background-primary\)/, 'working: the stop key is a round filled disc in the text colour, never the accent (mockup)');
   for (const line of lines.filter(l => l.includes('.vam-map-chat-composer'))) assert.doesNotMatch(line, /#[0-9a-fA-F]{3,8}\b|rgb\(/, 'theme variables only');
   for (const gone of ['.vam-map-chat-suggest', '.vam-map-chat-suggestion', '.vam-map-chat-side']) assert.equal(css.includes(gone), false, `${gone} is gone`);
 });
@@ -4234,7 +4234,7 @@ integrationTest('B1 fix 20 and 24: the opening screen asks for a topic and hides
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8'); assert.match(css, /\.has-chat-hero \.vam-empty \{ display: none; \}/);
   hero.control.reply = async () => ({ reply: 'ok', actions: [], rejected: [] }); hero.type('Coffee'); await hero.view.sendMapChat(); assert.match(chat.inputEl.attrs.placeholder, /^What do you want to do/);
   const h = await harness(); await h.view.hydrate(); const side = h.open();
-  assert.equal(side.guideEl.hidden, false); assert.equal(visibleText(side.guideEl), 'No messages yet. The AI can build or extend this map, research its topics, or rearrange it.'); assert.equal(side.logEl.hidden, true);
+  assert.equal(side.guideEl.hidden, false); assert.equal(visibleText(side.guideEl), 'What do you want to explore?No messages yet. The AI can build or extend this map, research its topics, or rearrange it.'); assert.equal(side.logEl.hidden, true);
   side.begin('q'); assert.equal(side.guideEl.hidden, true); assert.equal(side.logEl.hidden, false);
 });
 
@@ -6188,7 +6188,7 @@ test('bug bash #10: a language change sets the chat window\'s fixed words again,
   assert.equal(chat.sendEl.attrs['aria-label'], 'Send');
   await plugin.changeLanguage('zh-TW');
   assert.ok(chat.el === el, 'not rebuilt');
-  assert.equal(visibleText(chat.guideEl), '還沒有對話。AI 可以建立或擴充這張心智圖、研究其中的議題，或重新整理版面。', 'the guidance a screen reader reads follows the language (the head has no title any more)');
+  assert.equal(visibleText(chat.guideEl), '你想探索什麼？還沒有對話。AI 可以建立或擴充這張心智圖、研究其中的議題，或重新整理版面。', 'the guidance a screen reader reads follows the language (the head has no title any more)');
   assert.equal(chat.sendEl.attrs['aria-label'], '送出');
   assert.equal(chat.stopEl.attrs['aria-label'], '停止'); assert.equal(chat.inputEl.attrs['aria-label'], '傳給 AI 的訊息');
   assert.equal(chat.bodyEl.attrs['aria-label'], '問 AI');
@@ -9403,16 +9403,17 @@ test('chat layout: the head row is a thin faint strip that clears on hover or fo
   assert.doesNotMatch(cssRule('.vam-map-chat-head'), /opacity/, 'the head is not faded: the ⋯ popover inside it must not be');
   assert.match(cssRule('.vam-map-chat-head.is-hero > :not(.vam-map-chat-menu-anchor)'), /display: none;/, 'on the opening screen only the ⋯ key stays');
   assert.match(cssRule('.vam-map-chat-head.is-bare'), /display: none;/, 'no empty row on the opening screen');
-  const stop = cssRule('.vam-map-chat-composer button.vam-map-chat-stop'); assert.match(stop, /background: transparent;/); assert.doesNotMatch(stop, /interactive-accent/);
+  const stop = cssRule('.vam-map-chat-composer button.vam-map-chat-stop'); assert.match(stop, /background: var\(--text-normal\);/); assert.doesNotMatch(stop, /interactive-accent/);
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'styles.css'), 'utf8'), /vam-map-chat-stop \{[^}]*background: var\(--interactive-accent\)/);
 });
 
-test('chat layout: an empty conversation is a dashed box with a faint chat icon; screen readers still read the guidance and it follows the language', () => {
+test('chat layout: an empty conversation is one centered heading; screen readers still read the guidance and it follows the language', () => {
   const f = panelFixture(); f.panel.setOpen(true); const guide = f.panel.guideEl;
-  const icon = find(guide, i => hasClass(i, 'vam-map-chat-guide-icon')); assert.ok(icon); assert.equal(icon.attrs['aria-hidden'], 'true'); assert.equal(icon.iconName, 'message-square');
+  const title = find(guide, i => hasClass(i, 'vam-map-chat-guide-title')); assert.ok(title); assert.equal(title.attrs['aria-hidden'], 'true'); assert.equal(visibleText(title), 'What do you want to explore?');
+  assert.equal(find(guide, i => hasClass(i, 'vam-map-chat-guide-icon')), undefined, 'no icon');
   assert.equal(findAll(guide, i => hasClass(i, 'vam-sr-only')).map(visibleText)[0], 'No messages yet. The AI can build or extend this map, research its topics, or rearrange it.');
-  assert.match(cssRule('.vam-map-chat-guide'), /border: 1px dashed var\(--background-modifier-border\);/);
-  f.setLanguage('zh-TW'); f.panel.relabel(); assert.match(findAll(guide, i => hasClass(i, 'vam-sr-only')).map(visibleText)[0], /^還沒有對話/); f.setLanguage('en');
+  assert.doesNotMatch(cssRule('.vam-map-chat-guide'), /border: 1px dashed/);
+  f.setLanguage('zh-TW'); f.panel.relabel(); assert.match(findAll(guide, i => hasClass(i, 'vam-sr-only')).map(visibleText)[0], /^還沒有對話/); assert.equal(visibleText(title), '你想探索什麼？'); f.setLanguage('en');
 });
 
 test('chat layout: a waiting plan is one summary line (every group label, the delete group too) with Apply, Cancel and View details; the lists wait behind the toggle and focus stays on it', () => {

@@ -776,8 +776,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private scopeLabelEl!: HTMLElement;
   private scopeTextEl!: HTMLElement;
   private flowHeadEl: HTMLButtonElement | null = null;
-  private guideIconEl!: HTMLElement;
   private guideTextEl!: HTMLElement;
+  private guideTitleEl!: HTMLElement;
   private stopEl!: HTMLButtonElement;
   private steerHintEl!: HTMLElement;
   private saveEl!: HTMLButtonElement;
@@ -2443,10 +2443,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     });
     this.researchDescEl.hidden = true;
     // A map that has content opens the window onto an empty log: one line says what it is for.
-    // A dashed box with a faint chat icon; the words stay for screen readers only.
+    // One centered heading; the longer guidance stays for screen readers only.
     this.guideEl = this.bodyEl.createDiv("vam-map-chat-guide");
-    this.guideIconEl = this.guideEl.createSpan({ cls: "vam-map-chat-guide-icon", attr: { "aria-hidden": "true" } });
-    setIcon(this.guideIconEl, "message-square");
+    this.guideTitleEl = this.guideEl.createSpan({
+      cls: "vam-map-chat-guide-title",
+      text: t("ui.map_chat_empty_heading"),
+      attr: { "aria-hidden": "true" }
+    });
     this.guideTextEl = this.guideEl.createSpan({ cls: "vam-sr-only", text: t("ui.map_chat_empty_log") });
     this.restoredEl = this.bodyEl.createDiv({ cls: "vam-map-chat-restored" });
     this.restoredEl.hidden = true;
@@ -2551,7 +2554,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       cls: "vam-map-chat-send",
       attr: { type: "button", "aria-label": t("ui.map_chat_send") }
     });
-    setIcon(this.sendEl, "corner-down-left");
+    setIcon(this.sendEl, "arrow-up");
     this.stopEl = box.createEl("button", {
       cls: "vam-map-chat-stop",
       attr: { type: "button", "aria-label": t("ui.map_chat_stop") }
@@ -2692,6 +2695,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.headMenuEl.setAttr("aria-label", t("ui.map_chat_head_menu_label"));
     this.heroTitleEl.setText(t("ui.map_chat_hero_title"));
     this.guideTextEl.setText(t("ui.map_chat_empty_log"));
+    this.guideTitleEl.setText(t("ui.map_chat_empty_heading"));
     this.logLabelEl.setText(t("ui.map_chat_log_label"));
     this.emptyMapEl.setText(t("ui.create_an_empty_mind_map"));
     this.examplesEl.setAttr("aria-label", t("ui.map_chat_examples_label"));
@@ -3445,8 +3449,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         full: title,
         draw: parent => {
           const chip = parent.createDiv({ cls: "vam-map-chat-chip is-auto", attr: { "data-topic-id": id } });
+          // The chip says the card's title; "Selected:" stays in the accessible name of its remove key.
           const label = t("ui.map_chat_ref_selected_0", clip(title));
-          chip.createSpan({ cls: "vam-map-chat-chip-label", text: label, attr: { title } });
+          chip.createSpan({ cls: "vam-map-chat-chip-label", text: clip(title), attr: { title } });
           const host = this.host;
           if (!host.deselectTopic) return;
           const remove = chip.createEl("button", {
@@ -4180,8 +4185,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     };
     let steps = 0;
     const stage = this.stage;
-    if (data.running && stage) {
-      const box = detail.createDiv("vam-map-chat-task-steps");
+    // One step list: the AI's own steps when it has them (the runner's phases and the AI-call budget then sit in the record below).
+    const phases = (parent: HTMLElement): void => {
+      if (!data.running || !stage) return;
+      const box = parent.createDiv("vam-map-chat-task-steps");
       box.createDiv({ cls: "vam-map-chat-task-heading", text: t("ui.map_chat_task_steps_now") });
       const list = box.createEl("ul", { cls: "vam-map-chat-task-list" });
       stage.trail.forEach((kind, index) => {
@@ -4190,8 +4197,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         mark(item, current ? "current" : "done");
         item.createSpan({ text: current ? this.stageLabel(kind) : t(`ui.map_chat_stage_${kind}`) });
       });
-      steps++;
-    }
+    };
     if (data.flow) {
       const box = detail.createDiv("vam-map-chat-task-steps vam-map-chat-task-plan");
       box.createDiv({ cls: "vam-map-chat-task-heading", text: t("ui.map_chat_task_model_plan") });
@@ -4201,7 +4207,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         mark(item, step.status);
         item.createSpan({ text: `${index + 1}. ${step.name}` });
       });
-      box.createDiv({ text: t("ui.map_chat_flow_calls_0_1", data.flow.calls, data.flow.maxCalls) });
+      steps++;
+    } else if (data.running && stage) {
+      phases(detail);
       steps++;
     }
     const hasRecords =
@@ -4210,7 +4218,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       data.basis.length > 0 ||
       data.rounds.length > 0 ||
       task.retryOf !== null;
-    if (!hasRecords) return;
+    if (!hasRecords && !data.flow) return;
     // Nothing above it: the record is the detail itself, with no empty step to open first.
     let records: HTMLElement = detail;
     if (steps) {
@@ -4221,6 +4229,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         message.recordsOpen = box.hasAttribute("open");
       });
       records = box;
+    }
+    if (data.flow) {
+      phases(records);
+      records.createDiv({
+        cls: "vam-map-chat-task-budget",
+        text: t("ui.map_chat_flow_calls_0_1", data.flow.calls, data.flow.maxCalls)
+      });
     }
     if (task.retryOf !== null)
       records.createDiv({ cls: "vam-map-chat-task-retry", text: t("ui.map_chat_task_retry_of") });
@@ -4332,6 +4347,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const blocked = plan.noApply ? null : (plan.blocked?.() ?? null);
     if (blocked !== null) card.createDiv({ cls: "vam-map-chat-plan-blocked", text: blocked });
     else if (plan.previewNote) card.createDiv({ cls: "vam-map-chat-plan-note", text: plan.previewNote });
+    // The line that says what a new message does to the plan lives inside the box that asks the question.
+    if (this.hintEl && !this.working) card.appendChild(this.hintEl);
     const buttons = card.createDiv({ cls: "vam-map-chat-plan-buttons" });
     const apply = plan.noApply
       ? undefined

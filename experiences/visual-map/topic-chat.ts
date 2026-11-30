@@ -17,6 +17,8 @@ export interface TopicChatTurn {
   text: string;
   /** An AI answer to a free question: shown through the chat's markdown whitelist (every other line is plain text). */
   markdown?: boolean;
+  /** The task ended in failure: the turn is drawn as the error box. */
+  failed?: boolean;
   /** Additions typed while this turn's task ran, in typed order; shown under the turn. "live" went into the task, "queued" waits for it to end. */
   steers?: ReadonlyArray<{ text: string; state: "live" | "queued" }>;
 }
@@ -677,7 +679,7 @@ export class TopicChatWindow {
     this.logEl.empty();
     for (const turn of session.turns) {
       const row = this.logEl.createDiv({
-        cls: turn.role === "user" ? "vam-topic-chat-msg is-me" : "vam-topic-chat-msg"
+        cls: `vam-topic-chat-msg${turn.role === "user" ? " is-me" : ""}${turn.failed ? " is-failed" : ""}`
       });
       const who =
         turn.role === "user"
@@ -686,7 +688,7 @@ export class TopicChatWindow {
             : t("ui.map_chat_role_you")
           : t("ui.map_chat_role_ai");
       row.createSpan({ cls: "vam-topic-chat-who", text: who });
-      const body = row.createSpan({ cls: "vam-topic-chat-text" });
+      const body = row.createSpan({ cls: `vam-topic-chat-text${turn.markdown ? " is-markdown" : ""}` });
       if (turn.markdown) renderChatMarkdown(body, turn.text, t("ui.map_chat_overflow_note"));
       else body.setText(turn.text);
       for (const steer of turn.steers ?? []) {
@@ -700,6 +702,13 @@ export class TopicChatWindow {
         bubble.createSpan({ cls: "vam-topic-chat-steer-text", text: steer.text });
       }
     }
+    // Nothing said yet: one centered heading (the field below is the invitation).
+    if (!session.turns.length && !session.choice && !session.running)
+      this.logEl.createDiv({
+        cls: "vam-topic-chat-empty",
+        text: t("ui.map_chat_empty_heading"),
+        attr: { "aria-hidden": "true" }
+      });
     if (session.choice) this.paintChoice(session.choice, heldPart, !this.choiceShown);
     this.choiceShown = !!session.choice;
     if (session.otherWays && !session.choice && !session.running) {
@@ -716,7 +725,7 @@ export class TopicChatWindow {
 
   /**
    * The one progress line of the running task: the real phase (the runner's own "step x of y" text, else "Running…"), collapsed.
-   * Open, it lists only what exists: the request that started the task and what it reads.
+   * Open, it lists only what exists: what the request reads (the request itself is already the bubble above).
    */
   private paintProgress(session: TopicChatSession, heldPart: string | null): void {
     const line = createProgressDisclosure(this.logEl, {
@@ -735,18 +744,6 @@ export class TopicChatWindow {
     if (heldPart === "progress") line.button.focus();
     const detail = line.detail;
     if (!detail) return;
-    const request = [...session.turns].reverse().find(turn => turn.role === "user");
-    if (request) {
-      const row = detail.createDiv("vam-topic-chat-progress-row");
-      row.createSpan({
-        cls: "vam-topic-chat-who",
-        text:
-          request.kind && request.kind !== "ask"
-            ? t("ui.topic_chat_you_0", kindLabel(request.kind))
-            : t("ui.map_chat_role_you")
-      });
-      row.createSpan({ text: request.text });
-    }
     detail.createDiv({ cls: "vam-topic-chat-progress-row", text: this.sourcesText() });
   }
 

@@ -2012,7 +2012,7 @@ test('topic chat window stop: a labelled ■ in the foot calls the host while th
   assert.equal(stopBtn(), undefined, 'idle again: no stop button');
 });
 
-test('topic chat progress line: one collapsed line with the real progress text; open it lists only the request and the sources; none when idle', () => {
+test('topic chat progress line: one collapsed line with the real progress text; open it lists only the sources (the request is the bubble above); none when idle', () => {
   const f = fixture({ sources: () => 2 });
   const line = () => find(f.win.el, i => hasClass(i, 'vam-progress-disclosure'));
   assert.ok(line() === undefined, 'idle: no widget');
@@ -2027,14 +2027,22 @@ test('topic chat progress line: one collapsed line with the real progress text; 
   assert.equal(button().attrs['aria-expanded'], 'true');
   const detail = find(line(), i => hasClass(i, 'vam-progress-disclosure-detail'));
   const rows = findAll(detail, i => hasClass(i, 'vam-topic-chat-progress-row'));
-  assert.equal(rows.length, 2, 'only the two real records: no invented steps');
-  assert.deepEqual(findAll(rows[0], i => !!i.text).map(i => i.text), [t('ui.topic_chat_you_0', t('ui.topic_chat_synthesize')), 'all of it']);
-  assert.equal(rows[1].text, "Sources: this card's note + 2 data sources");
+  assert.equal(rows.length, 1, 'only the real record: no invented steps, no echo of the request');
+  assert.equal(rows[0].text, "Sources: this card's note + 2 data sources");
   assert.ok(f.doc.activeElement === button(), 'the repaint gives the focus back to the toggle');
   f.session.progress = undefined; f.refresh();
   assert.equal(find(line(), i => hasClass(i, 'vam-progress-disclosure-label')).text, t('ui.topic_chat_running'), 'no progress text: the plain running word');
   f.session.running = false; f.refresh();
   assert.ok(line() === undefined, 'gone with the run');
+});
+
+test('topic chat turns: an empty window shows one centered heading; a failed turn is the error box; the AI label stays for screen readers only', () => {
+  const f = fixture({});
+  assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-empty')).length, 1, 'empty: one heading');
+  f.session.turns = [{ role: 'user', kind: 'ask', text: 'q' }, { role: 'ai', text: 'Did not finish: x', failed: true }, { role: 'ai', text: 'fine' }];
+  f.refresh();
+  assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-empty')).length, 0, 'no heading once there are turns');
+  assert.equal(findAll(f.win.el, i => hasClass(i, 'is-failed')).length, 1, 'only the failed turn is an error box');
 });
 
 // ---- Placement: the open AI card editor is never covered. ----

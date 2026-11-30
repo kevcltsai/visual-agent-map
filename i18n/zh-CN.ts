@@ -1433,6 +1433,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_ref_text": "拖入的文字",
   "ui.map_chat_ref_file_0": "笔记：{0}",
   "ui.map_chat_ref_gone": "（已移除的议题）",
+  "ui.map_chat_empty_heading": "你想探索什么？",
   "ui.map_chat_role_you": "你",
   "ui.map_chat_role_auto": "自动接续",
   "ui.map_chat_auto_round_0_1": "自动接续・第 {0}／{1} 轮",

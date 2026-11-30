@@ -1434,6 +1434,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_ref_text": "拖入的文字",
   "ui.map_chat_ref_file_0": "筆記：{0}",
   "ui.map_chat_ref_gone": "（已移除的議題）",
+  "ui.map_chat_empty_heading": "你想探索什麼？",
   "ui.map_chat_role_you": "你",
   "ui.map_chat_role_auto": "自動接續",
   "ui.map_chat_auto_round_0_1": "自動接續・第 {0}／{1} 輪",

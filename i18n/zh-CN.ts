@@ -2342,6 +2342,11 @@ export const zhCN: Record<TranslationKey, string> = {
   "error.outline_generate_over_budget": "主题与预设太长，无法送出；请缩短。",
   "error.outline_generate_note_too_long": "这张卡的笔记太长，无法展开",
   "error.outline_generate_stopped": "大纲生成已停止。",
+  "error.analysis_draft_empty_goal": "请先输入分析目标，再生成分析树。",
+  "error.analysis_draft_over_budget": "目标、框架与笔记太长，无法发送；请缩短或缩小范围。",
+  "error.analysis_draft_stopped": "分析树生成已停止。",
+  "error.analysis_draft_invalid": "AI 生成的分析树无法使用：{0}",
+  "error.analysis_draft_malformed": "AI 的回复不是有效的分析树。",
   "error.outline_generate_invalid": "无法使用 AI 的大纲：{0}",
   "error.outline_generate_no_headings": "AI 没有返回任何 Markdown 标题。",
   "error.outline_generate_non_heading":

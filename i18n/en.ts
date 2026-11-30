@@ -2496,6 +2496,12 @@ export const en = {
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",
   "error.outline_generate_stopped": "Outline generation stopped.",
+  "error.analysis_draft_empty_goal": "Enter an analysis goal before generating a tree.",
+  "error.analysis_draft_over_budget":
+    "The goal, framework and notes are too long to send; shorten them or narrow the scope.",
+  "error.analysis_draft_stopped": "Analysis tree generation stopped.",
+  "error.analysis_draft_invalid": "The AI analysis tree could not be used: {0}",
+  "error.analysis_draft_malformed": "The AI reply was not a valid analysis tree.",
   "error.outline_generate_invalid": "The AI outline could not be used: {0}",
   "error.outline_generate_no_headings": "The AI returned no Markdown headings.",
   "error.outline_generate_non_heading":

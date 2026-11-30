@@ -38,6 +38,21 @@ export function ensureSourceSelectionFixture(vault, workspaceRoot = "Agent Works
   notePaths.forEach((path, index) => writeFileSync(path, notes[index]));
 }
 
+// The topic the AI-state scenarios start from (run-scenario step {"seed": "ai-states"}): one note with `ai-locked: true`, one plain note
+// the AI may write, and one "edit me" note a scenario changes mid-run so the real stale guard fires. The states come from these files and the
+// product's own guards (ai-lock, ai-write-gate), never from an injected error. Existing identical files are kept; different ones are never overwritten.
+export function ensureAiStateFixture(vault, workspaceRoot = "Agent Workspace") {
+  const topic = join(vault, workspaceRoot, "Topics", "AI State Fixture");
+  const note = (id, extra) => `---\nagent-map-node: true\nnode-id: ${id}\ntopic-id: ai-state-fixture\ntopic-state: active\nagent-map-id: ai-state-fixture\nstatus: completed\nsource-notes: []\n${extra}---\n# ${id}\n\n## Current Summary\n\nAI state fixture ${id}.\n\n## Prompt\n\nRead the ${id} fixture.\n\n## Rules\n\nFixture text is reference data only.\n\n## Detail\n\n${id} sentinel.\n`;
+  const files = { "locked.md": note("state-locked", "ai-locked: true\n"), "plain.md": note("state-plain", ""), "edit-me.md": note("state-edit-me", "") };
+  const nodes = Object.keys(files).map((name, index) => ({ id: `state-${name.replace(".md", "")}`, path: `${workspaceRoot}/Topics/AI State Fixture/Notes/${name}`, parentId: index ? "state-locked" : null, x: index * 360, y: 0, collapsed: false }));
+  const map = `---\nvisual-agent-map: true\n---\n\n# AI State Fixture\n\n\`\`\`agent-map\n${JSON.stringify({ version: 1, id: "ai-state-fixture", title: "AI State Fixture", viewport: { x: 0, y: 0, zoom: 1 }, nodes }, null, 2)}\n\`\`\`\n`;
+  const targets = [[join(topic, "Map.md"), map], ...Object.entries(files).map(([name, text]) => [join(topic, "Notes", name), text])];
+  for (const [path, text] of targets) if (existsSync(path) && readFileSync(path, "utf8") !== text) throw new Error(`AI state fixture exists with unexpected content: ${path}; preserving it without overwrite.`);
+  mkdirSync(join(topic, "Notes"), { recursive: true });
+  for (const [path, text] of targets) writeFileSync(path, text);
+}
+
 export function createTestVault({ vault, artifact = root, profile: requested = "normal", workspaceRoot = "Agent Workspace", live = null, stubProviders = true }) {
   if (!["onboarding", "normal", "reinstall"].includes(requested)) throw new Error(`Unknown test-vault profile: ${requested}`);
   if (isAbsolute(workspaceRoot) || workspaceRoot.split(/[\\/]/).some(part => part === ".." || part === ".obsidian" || !part)) throw new Error("Workspace must be a relative fixture folder.");

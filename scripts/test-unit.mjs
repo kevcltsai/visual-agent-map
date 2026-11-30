@@ -13,6 +13,7 @@ export const nodeTestFiles = [
   "tests/css-support.mjs",
   "tests/changelog-section.mjs",
   "tests/run-scenario.mjs",
+  "tests/provider-replay.mjs",
   "tests/book-harness.mjs",
   "tests/perf-baseline.mjs",
   "tests/chat-timeline.mjs",

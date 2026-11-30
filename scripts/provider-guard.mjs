@@ -1,6 +1,7 @@
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Stub-mode fail-closed guard (harness side only). A provider call that no stub caught runs one of these shims instead of the
 // real claude / codex: it appends "<provider>\t<args>\t<cwd>" to calls.log, prints which provider and arguments were called, and
@@ -41,6 +42,9 @@ export function installProviderGuard(configDir, { live = null, env = process.env
   mkdirSync(directory, { recursive: true });
   const log = join(directory, "calls.log");
   const paths = {};
+  // Scripted replay (scripts/provider-replay.mjs): active only while a scenario has written replay.json next to the shims.
+  const replay = join(directory, "replay.mjs");
+  copyFileSync(fileURLToPath(new URL("./provider-replay.mjs", import.meta.url)), replay);
   for (const provider of ["claude", "codex"]) {
     const shim = join(directory, provider);
     const allow = provider === "claude" && live ? `model=""; prev=""
@@ -49,6 +53,7 @@ lower=$(printf '%s' "$model" | tr 'A-Z' 'a-z')
 case "$lower" in *${live.model}*) printf 'claude\\t%s\\t%s\\n' "$*" "$PWD" >> ${quote(join(directory, "live.log"))}; exec ${quote(real)} "$@" ;; esac
 ` : "";
     writeFileSync(shim, `#!/bin/sh
+[ -f ${quote(join(directory, "replay.json"))} ] && exec ${quote(process.execPath)} ${quote(replay)} ${provider} "$@"
 ${allow}${pathHint[provider]}
 printf '%s\\t%s\\t%s\\n' ${quote(provider)} "$*" "$PWD" >> ${quote(log)}
 echo "VAM stub mode (fail closed): provider=${provider} was called without a stub${live && provider === "claude" ? ` (only claude model ${live.model} is let through by --live)` : ""}; blocked, nothing was spawned. path: $path. args: $*. cwd: $PWD" >&2
@@ -70,4 +75,21 @@ export function applyProviderGuard(vault, live = null, env = process.env) {
   const saved = JSON.parse(readFileSync(file, "utf8"));
   writeFileSync(file, JSON.stringify({ ...saved, codexPath: guard.codexPath, claudePath: guard.claudePath }, null, 2));
   return guard;
+}
+
+// Scenario step {"providerScript": {...}}: the claude / codex entries the shims replay (see scripts/provider-replay.mjs). `null` removes the script
+// and its used-entry state, so every call is blocked again. Only a vault that already has the guard shims can take a script.
+export function writeReplayScript(vault, script) {
+  const directory = join(vault, ".ob" + "sidian", "vam-provider-guard");
+  if (!existsSync(join(directory, "replay.mjs"))) throw new Error(`providerScript: ${vault} has no provider guard shims (onboarding vault, or one made before replay existed); recreate it with the harness.`);
+  rmSync(join(directory, "replay-used.json"), { force: true });
+  if (script === null) { rmSync(join(directory, "replay.json"), { force: true }); return; }
+  if (!script || typeof script !== "object" || Array.isArray(script)) throw new Error("providerScript must be an object like {claude:[...], codex:[...]} or null.");
+  for (const key of Object.keys(script)) if (!["claude", "codex", "codexModels"].includes(key)) throw new Error(`providerScript has unknown key "${key}".`);
+  for (const key of ["claude", "codex", "codexModels"]) if (key in script && !Array.isArray(script[key])) throw new Error(`providerScript.${key} must be an array.`);
+  for (const entry of [...(script.claude ?? []), ...(script.codex ?? [])]) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("providerScript entries must be objects.");
+    if (entry.match !== undefined) new RegExp(entry.match, "s");
+  }
+  writeFileSync(join(directory, "replay.json"), JSON.stringify(script, null, 2));
 }

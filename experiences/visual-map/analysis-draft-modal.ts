@@ -3,6 +3,7 @@ import { t } from "../../i18n";
 import { draftPreorder } from "../../core/analysis-draft";
 import type { AnalysisDraftResult } from "../../core/analysis-draft-service";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
+import { AnalysisDraftReview, type AnalysisReviewHost } from "./analysis-draft-review";
 
 /** One topic the user may pick as the scope root; `depth` indents it in the list. */
 export interface AnalysisScopeChoice {
@@ -30,7 +31,9 @@ export interface AnalysisBuildHost {
    * rejects with an Error whose message is plain words for the user.
    */
   generate(input: AnalysisBuildInput, signal: AbortSignal): Promise<AnalysisDraftResult | null>;
-  /** A finished draft (T9b's review takes it from here). Without it the window only reports that the draft is ready. */
+  /** The review step's commit and navigation. Without it (and without onDraft) the window only reports that the draft is ready. */
+  review?: AnalysisReviewHost;
+  /** A finished draft handed to a custom step. */
   onDraft?(result: AnalysisDraftResult, input: AnalysisBuildInput, modal: AnalysisDraftModal): void;
 }
 
@@ -64,6 +67,9 @@ export class AnalysisDraftModal extends Modal {
   private result: HTMLElement | null = null;
   private controller: AbortController | null = null;
   private closedByUser = false;
+  private review: AnalysisDraftReview | null = null;
+  /** A commit or a recovery owns the window: the inputs stay as they were. */
+  private held = false;
   /** The draft of the last finished run (T9b reads it for the review step). */
   draft: { result: AnalysisDraftResult; input: AnalysisBuildInput } | null = null;
 
@@ -145,6 +151,7 @@ export class AnalysisDraftModal extends Modal {
     // Closing stops a run in flight; its late reply is dropped by generate().
     this.closedByUser = true;
     this.controller?.abort();
+    this.review = null;
     this.contentEl.empty();
   }
 
@@ -160,7 +167,7 @@ export class AnalysisDraftModal extends Modal {
   }
 
   private async generate(): Promise<void> {
-    if (this.controller) return;
+    if (this.controller || this.held) return;
     const goal = this.goal.value.trim();
     if (!this.rootId || !this.host.describe(this.rootId)) {
       this.syncScope();
@@ -178,6 +185,9 @@ export class AnalysisDraftModal extends Modal {
     this.controller = controller;
     this.result?.remove();
     this.result = null;
+    // A new build drops the old review with its approval.
+    this.review?.dispose();
+    this.review = null;
     this.draft = null;
     this.setBusy(true);
     this.show(t("ui.analysis_build_generating"));
@@ -192,6 +202,7 @@ export class AnalysisDraftModal extends Modal {
       this.draft = { result, input };
       this.show("");
       if (this.host.onDraft) this.host.onDraft(result, input, this);
+      else if (this.host.review) this.startReview(result);
       else this.showReady(result);
     } catch (error) {
       if (this.closedByUser || this.controller !== controller) return;
@@ -201,9 +212,35 @@ export class AnalysisDraftModal extends Modal {
       if (this.controller === controller) {
         this.controller = null;
         this.setBusy(false);
-        (this.draft === null ? this.goal : this.generateButton).focus();
+        const review = this.review as AnalysisDraftReview | null;
+        if (review) review.focusTree();
+        else (this.draft === null ? this.goal : this.generateButton).focus();
       }
     }
+  }
+
+  private startReview(result: AnalysisDraftResult): void {
+    const review = new AnalysisDraftReview(this.host.review!, result, {
+      hold: on => this.hold(on),
+      rebuild: () => {
+        review.dispose();
+        this.review = null;
+        void this.generate();
+      },
+      close: () => this.close(),
+      isClosed: () => this.closedByUser
+    });
+    this.review = review;
+    review.mount(this.contentEl);
+  }
+
+  private hold(on: boolean): void {
+    this.held = on;
+    this.goal.disabled = on;
+    this.framework.disabled = on;
+    this.changeButton.disabled = on;
+    this.scopePicker.disabled = on;
+    this.generateButton.disabled = on;
   }
 
   /** Stop: the window is free again at once; whatever the run still returns is dropped (it no longer owns the window). */

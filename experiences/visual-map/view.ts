@@ -669,7 +669,17 @@ import {
   type AnalysisBuildInput,
   type AnalysisScopeChoice
 } from "./analysis-draft-modal";
-import { buildScopeSnapshot, defaultScope, ScopeError, ScopeOverBudgetError } from "../../core/analysis-scope";
+import {
+  buildScopeSnapshot,
+  defaultScope,
+  recheckReadSet,
+  ScopeError,
+  ScopeOverBudgetError,
+  type ScopeReader,
+  type ScopeSnapshot
+} from "../../core/analysis-scope";
+import { commitAnalysisTree } from "../../core/analysis-commit";
+import { configureAnalysisCard } from "./analysis-commit-port";
 import { AnalysisDraftError } from "../../core/analysis-draft-service";
 import { MultiResearchModal } from "./multi-research-modal";
 import {
@@ -4891,8 +4901,53 @@ export class VisualAgentMapView extends ItemView {
       }
       return inside.size;
     };
+    // The snapshot of the latest build: the create step rechecks the source against it (spec section 6.1).
+    let snapshot: ScopeSnapshot | null = null;
+    let sourceMapPath: string | null = null;
+    const readerFor = (map: MapDocument): ScopeReader => ({
+      readNote: async path => {
+        const note = await this.plugin.repo.readNote(path, map);
+        return { title: note.title, summary: note.summary, ...(isAiCard(note) ? { aiCard: true as const } : {}) };
+      }
+    });
     return {
       initialRootId,
+      review: {
+        unavailable: () => (this.plugin.kfOperations ? null : t("ui.analysis_review_unavailable")),
+        create: async (request, isCancelled) => {
+          const store = this.plugin.kfOperations;
+          const checked = snapshot;
+          if (!store || !checked) throw new Error(t("ui.analysis_review_unavailable"));
+          const { model } = resolveTaskModel({
+            runOnce: null,
+            override: null,
+            current: this.plugin.currentModelChoice()
+          });
+          const result = await commitAnalysisTree(
+            { ...request, model, modelSource: "workspace" },
+            {
+              repo: this.plugin.repo,
+              store,
+              recheck: async () => {
+                const map = this.map;
+                if (!map || !session() || this.path !== sourceMapPath)
+                  return { ok: false, scopeInvalid: true, changed: [], missing: [], added: [], permissionChanged: [] };
+                return recheckReadSet(readerFor(map), map, checked);
+              },
+              isCancelled,
+              configureCard: configureAnalysisCard(this.app, this.plugin.repo)
+            }
+          );
+          // The commit wrote notes and Map.md directly; derive their Reference Links. Never after a partial write (that throws above).
+          await this.plugin.mutate(() => this.plugin.rebuildDerivedData()).catch(() => undefined);
+          return result;
+        },
+        open: async path => {
+          const view = await this.plugin.openMapInNewTab(path);
+          if (!view || view.path !== path) throw new Error(t("ui.analysis_review_open_failed"));
+        },
+        notify: message => void new Notice(message)
+      },
       choices: () => {
         const nodes = this.map?.nodes ?? [];
         const children = new Map<string | null, typeof nodes>();
@@ -4928,21 +4983,14 @@ export class VisualAgentMapView extends ItemView {
           const ran = await this.plugin.confirmAiUsage(model, async () => {
             if (!session() || signal.aborted) return;
             const scope = await buildScopeSnapshot(
-              {
-                readNote: async path => {
-                  const note = await this.plugin.repo.readNote(path, map);
-                  return {
-                    title: note.title,
-                    summary: note.summary,
-                    ...(isAiCard(note) ? { aiCard: true as const } : {})
-                  };
-                }
-              },
+              readerFor(map),
               map,
               input.rootId,
               VisualAgentMapView.ANALYSIS_SCOPE_BUDGET
             );
             if (!session() || signal.aborted) return;
+            snapshot = scope;
+            sourceMapPath = this.path;
             result = await this.plugin.analysisDraft.generate(
               {
                 goal: input.goal,

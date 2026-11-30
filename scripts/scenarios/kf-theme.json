@@ -51,7 +51,7 @@
       "timeoutMs": 10000
     },
     {
-      "eval": "app.commands.executeCommandById('visual-agent-map:build-analysis-tree')"
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];const v=p.views().find(x=>x.path==='Agent Workspace/Topics/KF Source/Map.md');if(v)app.workspace.setActiveLeaf(v.leaf,{focus:false});return app.commands.executeCommandById('visual-agent-map:build-analysis-tree')})()"
     },
     {
       "waitFor": ".vam-review-modal",
@@ -71,7 +71,7 @@
       "timeoutMs": 60000
     },
     {
-      "eval": "app.setTheme('moonstone');app.workspace.trigger('css-change');true"
+      "eval": "app.changeTheme('moonstone');app.workspace.trigger('css-change');true"
     },
     {
       "sleep": 800
@@ -89,7 +89,7 @@
       "screenshot": "kf-theme-light-review"
     },
     {
-      "eval": "app.setTheme('obsidian');app.workspace.trigger('css-change');true"
+      "eval": "app.changeTheme('obsidian');app.workspace.trigger('css-change');true"
     },
     {
       "sleep": 800
@@ -118,7 +118,7 @@
       "timeoutMs": 10000
     },
     {
-      "eval": "app.setTheme('moonstone');true"
+      "eval": "app.changeTheme('moonstone');true"
     }
   ]
 }

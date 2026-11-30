@@ -152,6 +152,7 @@ import { AiExchangeLog } from "./ai-exchange-log";
 import { AiUsageStore } from "./core/ai-usage-store";
 import { VaultWriteRecovery } from "./core/vault-write-recovery";
 import { PendingSuggestions } from "./pending-suggestions";
+import { KfOperationStore } from "./core/kf-operation-store";
 import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
 import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchange-io";
@@ -1033,6 +1034,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Suggestions awaiting a decision; onload replaces it with the persisted store, {@link topicRuns} reads whichever is current. */
   pendingSuggestions: Map<string, Suggestion[]> = new Map();
+  /** Receipts of Knowledge Flow create operations (kf-operations.json); null when the plugin folder is not writable. */
+  kfOperations: KfOperationStore | null = null;
   readonly pendingResearchOptions = new Map<string, TaskOptions>();
   readonly logs: LogManager = debugLog;
   readonly aiRuntime = new AiRuntimeService({
@@ -1410,6 +1413,8 @@ export default class VisualAgentMapPlugin extends Plugin {
           )
       );
       await (this.pendingSuggestions as PendingSuggestions).load();
+      this.kfOperations = new KfOperationStore(adapter, normalizePath(`${this.manifest.dir}/kf-operations.json`));
+      await this.kfOperations.load();
     }
     const recovery =
       this.app.vault.adapter instanceof FileSystemAdapter && this.manifest.dir

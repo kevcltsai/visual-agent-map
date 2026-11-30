@@ -113,6 +113,21 @@ export function createInput(send, platform = process.platform) {
   };
 }
 
+// Window sizes for the width-dependent layouts (narrow side panel, normal, wide). Only width and height change; nothing is focused or raised.
+export const windowPresets = { narrow: { width: 520, height: 860 }, normal: { width: 1100, height: 800 }, wide: { width: 1600, height: 900 } };
+
+export function windowSize(spec) {
+  const size = typeof spec === "string" ? windowPresets[spec] : spec;
+  if (!size || !(size.width >= 200) || !(size.height >= 200)) throw new Error(`Unknown window size ${JSON.stringify(spec)}: use ${Object.keys(windowPresets).join("/")} or {width, height} of at least 200.`);
+  return { width: Math.round(size.width), height: Math.round(size.height) };
+}
+
+// Theme through Obsidian's own setting (the test vault's app.json), then the same refresh Obsidian runs after a theme change.
+export const themeExpression = theme => {
+  if (theme !== "light" && theme !== "dark") throw new Error(`Unknown theme ${JSON.stringify(theme)}: use light or dark.`);
+  return `(()=>{app.vault.setConfig("theme",${JSON.stringify(theme === "dark" ? "obsidian" : "moonstone")});app.updateTheme?.();app.workspace.trigger("css-change");return document.body.classList.contains("theme-dark")?"dark":"light"})()`;
+};
+
 // Clicks the centre of the first element matching `selector` that has a size; throws (sending nothing) when none does.
 export async function clickSelector(cdp, selector) {
   const point = await cdp.evaluate(`(()=>{for(const el of document.querySelectorAll(${JSON.stringify(selector)})){const r=el.getBoundingClientRect();if(r.width>0&&r.height>0)return {x:r.left+r.width/2,y:r.top+r.height/2}}return null})()`);
@@ -172,8 +187,23 @@ export async function connectCdp(vault) {
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
       return result.result.value;
     },
-    async screenshot(path) {
-      const { data } = await send("Page.captureScreenshot", { format: "png" });
+    // Window size: Browser.setWindowBounds when the window answers it, else a device-metrics override of the page (same layout width).
+    async setWindowSize(spec) {
+      const { width, height } = windowSize(spec);
+      try {
+        const { windowId } = await send("Browser.getWindowForTarget");
+        await send("Browser.setWindowBounds", { windowId, bounds: { width, height, windowState: "normal" } });
+      } catch { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 0, mobile: false }); }
+      return { width, height };
+    },
+    // IME composition: the text stays "composing" (isComposing true, Enter must not send) until imeCommit inserts it.
+    async imeSetComposition(text) { await send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length }); },
+    async imeCommit(text) { await send("Input.insertText", { text }); },
+    // `full` captures the whole layout (every pane of the workspace), not only the part that is scrolled into view.
+    async screenshot(path, { full = false } = {}) {
+      let clip;
+      if (full) { const { cssContentSize: size } = await send("Page.getLayoutMetrics"); if (size?.width > 0 && size?.height > 0) clip = { x: 0, y: 0, width: size.width, height: size.height, scale: 1 }; }
+      const { data } = await send("Page.captureScreenshot", { format: "png", ...(clip ? { clip, captureBeyondViewport: true } : {}) });
       writeFileSync(path, Buffer.from(data, "base64"));
       return path;
     },

@@ -239,7 +239,12 @@ export class TopicChatRun {
         status,
         text: sentence
       });
-    entry.session.turns.push({ role: "ai", text: sentence, ...(markdown ? { markdown: true } : {}) });
+    entry.session.turns.push({
+      role: "ai",
+      text: sentence,
+      ...(markdown ? { markdown: true } : {}),
+      ...(status === "failed" ? { failed: true } : {})
+    });
     this.ports.notify(entry);
     // A failure is always told by a Notice (an open window shows it as well): a refused provider must not look like a dead button.
     if (notice && (status === "failed" || !this.ports.window(entry))) this.ports.notice(sentence);

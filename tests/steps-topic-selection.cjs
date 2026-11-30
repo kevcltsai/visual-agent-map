@@ -520,6 +520,25 @@ test('the same inputs give deeply equal state and change', () => {
   assert.deepEqual(run(), run());
 });
 
+// ---- AI-01: the chat chip's × (host deselect, decision #2) ----
+test('deselect: one id leaves multi, primary, the AI highlight and the tab stop; the mode stays; nothing else is touched', () => {
+  const s = seeded({ multi: ['a', 'b', 'c'], mode: true });
+  const c = s.deselect('b', { shown: SHOWN });
+  assert.deepEqual(st(s).multi, ['a', 'c']); assert.equal(st(s).mode, true); assert.ok(c.touched.includes('b'));
+  const p = fresh(); p.click('b', { shown: SHOWN }); p.cmdClick('c', MAP);
+  p.deselect('c', { shown: SHOWN }); assert.equal(st(p).selected, null, 'the primary goes with it'); assert.deepEqual(st(p).multi, ['b']);
+  const stop = fresh(); stop.click('c', { shown: SHOWN }); assert.equal(st(stop).stop, 'c');
+  stop.deselect('c', { shown: SHOWN }); assert.equal(st(stop).selected, null); assert.equal(st(stop).stop, 'a', 'the tab stop falls back, not left on the deselected card');
+});
+test('deselect: the AI highlight loses the card and stays pure for the rest; the last one ends it; a stale primary does not reappear', () => {
+  const s = fresh(); s.chatSelect(['a', 'b']);
+  s.deselect('a'); assert.deepEqual(st(s).multi, ['b']); assert.equal(s.isPureHighlight(), true);
+  s.deselect('b'); assert.deepEqual(st(s).multi, []); assert.equal(s.isPureHighlight(), false);
+  const stale = fresh(); stale.click('a'); stale.marquee(['b', 'c'], 'add', MAP);
+  stale.deselect('b'); stale.deselect('c'); assert.equal(st(stale).selected, null, 'the hidden primary is not left to show up as a chip');
+  assert.deepEqual(ch(fresh().deselect('zzz')), { touched: ['zzz'], mode: false, relation: false });
+});
+
 // ---- counter-example: no view / obsidian import (plan section 3 item 1) ----
 test('the module imports nothing from view or obsidian and touches no DOM', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'topic-selection.ts'), 'utf8');

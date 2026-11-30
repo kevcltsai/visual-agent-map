@@ -1,0 +1,197 @@
+{
+ "name": "provider script + UI primitives self-test",
+ "vault": "/private/tmp/vam-e2e-selftest",
+ "stepTimeoutMs": 120000,
+ "steps": [
+  {
+   "wait": true
+  },
+  {
+   "trust": true
+  },
+  {
+   "eval": "(()=>{const cp=window.require(\"child_process\"),fs=window.require(\"fs\");const dir=app.vault.adapter.basePath+\"/.obsidian\";const data=JSON.parse(fs.readFileSync(dir+\"/plugins/visual-agent-map/data.json\",\"utf8\"));\nwindow.__shim={claude:data.claudePath,codex:data.codexPath,log:()=>fs.readFileSync(dir+\"/vam-provider-guard/calls.log\",\"utf8\"),\nrun:(provider,args,input)=>{const r=cp.spawnSync(window.__shim[provider],args,{input,encoding:\"utf8\"});return {status:r.status,out:r.stdout,err:r.stderr}},\nrpc:(lines)=>{const r=cp.spawnSync(window.__shim.codex,[\"app-server\"],{input:lines.map(l=>JSON.stringify(l)).join(\"\\n\")+\"\\n\",encoding:\"utf8\"});return {status:r.status,msgs:r.stdout.split(\"\\n\").filter(Boolean).map(l=>JSON.parse(l)),err:r.stderr}},\nslow:(args,input)=>new Promise(done=>{const t=Date.now();const c=cp.spawn(window.__shim.claude,args);c.on(\"close\",(code,signal)=>done({signal,ms:Date.now()-t}));c.stdin.end(input);setTimeout(()=>c.kill(\"SIGTERM\"),400)})};return Object.keys(window.__shim).length})()"
+  },
+  {
+   "providerScript": {
+    "claude": [
+     {
+      "match": "ONE",
+      "text": "reply one",
+      "deltas": [
+       "reply ",
+       "one"
+      ],
+      "delayMs": 10
+     },
+     {
+      "match": "STRUCT",
+      "structured": {
+       "ok": true
+      }
+     },
+     {
+      "match": "BROKEN",
+      "deltas": [
+       "part"
+      ],
+      "exit": 1,
+      "stderr": "scripted partial failure"
+     },
+     {
+      "match": "SLOW",
+      "deltas": [
+       "slow"
+      ],
+      "holdMs": 60000
+     }
+    ],
+    "codex": [
+     {
+      "match": "STEPS",
+      "messages": [
+       "step one",
+       "step two"
+      ],
+      "deltas": [
+       "st"
+      ]
+     },
+     {
+      "match": "CODEXFAIL",
+      "error": "scripted codex failure"
+     }
+    ]
+   }
+  },
+  {
+   "assert": "claude json mode replays the scripted result",
+   "eval": "(()=>{const r=window.__shim.run('claude',['--print','--output-format','json'],'please ONE');const a=JSON.parse(r.out);return r.status===0&&a.at(-1).result==='reply one'})()"
+  },
+  {
+   "assert": "entry is consumed: ONE does not match a second time (exit 97)",
+   "eval": "window.__shim.run('claude',['--print','--output-format','json'],'ONE again').status",
+   "equals": 97
+  },
+  {
+   "assert": "claude schema reply carries structured_output",
+   "eval": "JSON.parse(window.__shim.run('claude',['--output-format','json'],'STRUCT').out).at(-1).structured_output.ok",
+   "equals": true
+  },
+  {
+   "assert": "claude partial stream prints text then exits 1 with stderr",
+   "eval": "(()=>{const r=window.__shim.run('claude',['--output-format','stream-json'],'BROKEN');return r.status===1&&r.out.includes('part')&&!r.out.includes('\"type\":\"result\"')&&r.err.includes('scripted partial failure')})()"
+  },
+  {
+   "assert": "slow claude stream stops on SIGTERM well before its hold",
+   "eval": "window.__shim.slow(['--output-format','stream-json'],'SLOW').then(r=>r.signal==='SIGTERM'&&r.ms<5000)"
+  },
+  {
+   "assert": "codex multi-step turn: thread, turn, two messages, completed",
+   "eval": "(r=>r.status===0&&r.msgs.some(m=>m.id===3&&m.result.turn.id)&&r.msgs.filter(m=>m.method==='item/completed').map(m=>m.params.item.text).join()==='step one,step two'&&r.msgs.at(-1).params.turn.status==='completed')(window.__shim.rpc([{id:1,method:\"initialize\",params:{}},{method:\"initialized\"},{id:2,method:\"thread/start\",params:{}},{id:3,method:\"turn/start\",params:{threadId:\"thread-1\",input:[{type:\"text\",text:\"STEPS\"}]}}]))"
+  },
+  {
+   "assert": "codex failed turn reports status failed with the scripted message",
+   "eval": "(r=>r.msgs.at(-1).params.turn.status==='failed'&&r.msgs.at(-1).params.turn.error.message==='scripted codex failure')(window.__shim.rpc([{id:1,method:\"initialize\",params:{}},{method:\"initialized\"},{id:2,method:\"thread/start\",params:{}},{id:3,method:\"turn/start\",params:{threadId:\"thread-1\",input:[{type:\"text\",text:\"CODEXFAIL\"}]}}]))"
+  },
+  {
+   "assert": "unmatched codex turn answers with an error and exits 97",
+   "eval": "(r=>r.status===97&&!!r.msgs.at(-1).error)(window.__shim.rpc([{id:1,method:\"initialize\",params:{}},{method:\"initialized\"},{id:2,method:\"thread/start\",params:{}},{id:3,method:\"turn/start\",params:{threadId:\"thread-1\",input:[{type:\"text\",text:\"NOTHING\"}]}}]))"
+  },
+  {
+   "assert": "calls.log records the unmatched calls",
+   "eval": "window.__shim.log()",
+   "contains": "claude\t"
+  },
+  {
+   "providerScript": null
+  },
+  {
+   "assert": "without a script every call is blocked again (exit 97)",
+   "eval": "window.__shim.run('claude',['--print'],'ONE').status",
+   "equals": 97
+  },
+  {
+   "theme": "dark"
+  },
+  {
+   "assert": "theme dark",
+   "eval": "document.body.classList.contains('theme-dark')"
+  },
+  {
+   "theme": "light"
+  },
+  {
+   "assert": "theme light",
+   "eval": "document.body.classList.contains('theme-light')"
+  },
+  {
+   "window": "narrow"
+  },
+  {
+   "sleep": 500
+  },
+  {
+   "assert": "window narrow",
+   "eval": "window.innerWidth<=560"
+  },
+  {
+   "screenshotFull": "selftest-narrow"
+  },
+  {
+   "window": "wide"
+  },
+  {
+   "sleep": 500
+  },
+  {
+   "assert": "window wide",
+   "eval": "window.innerWidth>=1500"
+  },
+  {
+   "window": "normal"
+  },
+  {
+   "sleep": 500
+  },
+  {
+   "assert": "window normal",
+   "eval": "window.innerWidth>=1000&&window.innerWidth<=1200"
+  },
+  {
+   "eval": "(()=>{const i=document.createElement('textarea');i.id='vam-selftest-ime';i.style.cssText='position:fixed;top:40px;left:40px;width:300px;height:60px;z-index:99999';document.body.appendChild(i);window.__ime={events:[]};for(const t of ['compositionstart','compositionupdate','compositionend'])i.addEventListener(t,e=>window.__ime.events.push(t+':'+e.data));i.focus();return document.activeElement===i})()"
+  },
+  {
+   "ime": "你好"
+  },
+  {
+   "assert": "IME composition is running (compositionstart/update seen, nothing committed yet)",
+   "eval": "window.__ime.events.join('|')+'#'+document.getElementById('vam-selftest-ime').value",
+   "contains": "compositionupdate:你好"
+  },
+  {
+   "imeCommit": "你好"
+  },
+  {
+   "assert": "IME commit ends the composition and puts the text in the input",
+   "eval": "document.getElementById('vam-selftest-ime').value",
+   "contains": "你好"
+  },
+  {
+   "eval": "document.getElementById('vam-selftest-ime').remove()"
+  },
+  {
+   "seed": "ai-states"
+  },
+  {
+   "waitUntil": "!!app.vault.getAbstractFileByPath('Agent Workspace/Topics/AI State Fixture/Notes/locked.md')"
+  },
+  {
+   "assert": "seeded locked note carries ai-locked",
+   "eval": "app.vault.cachedRead(app.vault.getAbstractFileByPath('Agent Workspace/Topics/AI State Fixture/Notes/locked.md')).then(t=>t.includes('ai-locked: true'))"
+  },
+  {
+   "screenshotFull": "selftest-full"
+  }
+ ]
+}

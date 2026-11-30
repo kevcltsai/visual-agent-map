@@ -12,6 +12,14 @@
 //   {"key": "Mod+Enter"}                        trusted key press
 //   {"sleep": 500}                              wait milliseconds
 //   {"screenshot": "name"}                      save <log dir>/name.png (path goes to the log)
+//   {"screenshotFull": "name"}                 like screenshot, but the whole layout (every pane), not only the scrolled-into-view part
+//   {"theme": "light"|"dark"}                   switch Obsidian's theme (test vault only)
+//   {"window": "narrow"|"normal"|"wide"}        resize the window (520x860 / 1100x800 / 1600x900), or {"window": {"width": n, "height": n}} (test vault only; never focuses)
+//   {"ime": "<text>"}                           start an IME composition in the focused input (stays composing; Enter must not send)
+//   {"imeCommit": "<text>"}                     commit the composition as typed text
+//   {"providerScript": {"claude": [...], "codex": [...]} | null}   what the claude / codex shims replay, in order, per call (null: block everything again).
+//                                               Entry fields: scripts/provider-replay.mjs. An unmatched call still exits 97 and is logged in vam-provider-guard/calls.log.
+//   {"seed": "ai-states"}                       add the "AI State Fixture" topic (ai-locked, plain and editable notes) to the vault
 //   {"waitFor": "<css selector>", "timeoutMs"?: 30000, "gone"?: true}   poll until a visible match appears (gone: until none is visible)
 //   {"waitUntil": "<js>", "timeoutMs"?: 30000}   poll until the expression is truthy (a promise is awaited)
 //   A wait that times out is a FAIL (exit 1) naming what never came, not a crash; the scenario stops there. Polls every 250 ms.
@@ -26,7 +34,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { assertTrusted, clickSelector, connectCdp, trustExpression, waitForInstance } from "./obsidian-cdp.mjs";
+import { assertTrusted, clickSelector, connectCdp, rendersInBackground, themeExpression, trustExpression, waitForInstance } from "./obsidian-cdp.mjs";
+import { writeReplayScript } from "./provider-guard.mjs";
+import { ensureAiStateFixture } from "./create-onboarding-test-vault.mjs";
 
 const visibleExpression = selector => `(()=>{const els=[...document.querySelectorAll(${JSON.stringify(selector)})];return {count:els.length,visible:els.some(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0})}})()`;
 
@@ -35,8 +45,10 @@ function judge(step, value) {
   if ("contains" in step) return { ok: String(value).includes(step.contains), detail: `got ${short(value)}, expected to contain ${short(step.contains)}` };
   return { ok: Boolean(value), detail: `got ${short(value)}, expected truthy` };
 }
-const ACTIONS = ["wait", "trust", "eval", "click", "key", "sleep", "screenshot", "waitFor", "waitUntil"];
+const ACTIONS = ["wait", "trust", "eval", "click", "key", "sleep", "screenshot", "waitFor", "waitUntil", "screenshotFull", "theme", "window", "ime", "imeCommit", "providerScript", "seed"];
 const KNOWN = new Set([...ACTIONS, "assert", "selector", "visible", "equals", "contains", "timeoutMs", "gone"]);
+// Steps that change the app window or the vault: never aimed at the owner's vault.
+const TEST_VAULT_ONLY = ["theme", "window", "ime", "imeCommit", "providerScript", "seed"];
 const DEFAULT_WAIT_MS = 30_000;
 const POLL_MS = 250;
 // Returns an error text when a step is malformed, otherwise undefined.
@@ -59,6 +71,14 @@ function validateStep(step, index) {
   if ("wait" in step && step.wait !== true) return `${where} wait must be true`;
   if ("trust" in step && step.trust !== true) return `${where} trust must be true`;
   if (actions.length !== 1) return `${where} needs exactly one action (${ACTIONS.join("/")}) or assert, got ${actions.length ? actions.join("+") : "none"}`;
+  if ("theme" in step && !["light", "dark"].includes(step.theme)) return `${where} theme must be "light" or "dark"`;
+  if ("window" in step) {
+    const sized = step.window === "narrow" || step.window === "normal" || step.window === "wide";
+    if (!sized && (typeof step.window !== "object" || step.window === null)) return `${where} window must be narrow, normal, wide or an object`;
+  }
+  if (("ime" in step && typeof step.ime !== "string") || ("imeCommit" in step && typeof step.imeCommit !== "string")) return `${where} ime/imeCommit need a text string`;
+  if ("seed" in step && step.seed !== "ai-states") return `${where} seed must be "ai-states"`;
+  if ("providerScript" in step && step.providerScript !== null && (typeof step.providerScript !== "object" || Array.isArray(step.providerScript))) return `${where} providerScript must be an object or null`;
   const isWait = "waitFor" in step || "waitUntil" in step;
   const stray = keys.filter(key => !ACTIONS.includes(key) && !(isWait && (key === "timeoutMs" || (key === "gone" && "waitFor" in step))));
   if (stray.length) return `${where} has ${stray.join(", ")} without assert`;
@@ -109,6 +129,10 @@ export async function runScenario(scenario, { logDir, connect = connectCdp, wait
       current = `step ${index + 1}`;
       log(`step ${index + 1}: ${JSON.stringify(step).slice(0, 300)}`);
       if (step.wait) { await guard(wait(vault), WAIT_STEP_EXTRA_MS); continue; }
+      const testOnly = TEST_VAULT_ONLY.find(key => key in step);
+      if (testOnly && !rendersInBackground(vault)) throw new Error(`${testOnly} is refused on the owner vault ${vault}`);
+      if ("providerScript" in step) { writeReplayScript(vault, step.providerScript); log(`  => provider script ${step.providerScript === null ? "cleared" : "written"}`); continue; }
+      if ("seed" in step) { ensureAiStateFixture(vault); log("  => AI State Fixture present"); continue; }
       cdp ??= await guard(connect(vault));
       const evaluate = expression => guard(cdp.evaluate(expression));
       if (step.assert !== undefined) {
@@ -144,7 +168,12 @@ export async function runScenario(scenario, { logDir, connect = connectCdp, wait
         }
         log(`  => ${met ? "met" : "timed out"}: ${want}`);
         if (!met) { fail(`wait for ${want}`, `not met within ${limit}ms`); break; }
-      } else if (step.screenshot !== undefined) log(`  => ${await guard(cdp.screenshot(join(logDir, `${String(step.screenshot).replace(/[^\w.-]/g, "_")}.png`)))}`);
+      } else if (step.theme !== undefined) log(`  => ${await evaluate(themeExpression(step.theme))}`);
+      else if (step.window !== undefined) log(`  => ${JSON.stringify(await guard(cdp.setWindowSize(step.window)))}`);
+      else if (step.ime !== undefined) await guard(cdp.imeSetComposition(step.ime));
+      else if (step.imeCommit !== undefined) await guard(cdp.imeCommit(step.imeCommit));
+      else if (step.screenshotFull !== undefined) log(`  => ${await guard(cdp.screenshot(join(logDir, `${String(step.screenshotFull).replace(/[^\w.-]/g, "_")}.png`), { full: true }))}`);
+      else if (step.screenshot !== undefined) log(`  => ${await guard(cdp.screenshot(join(logDir, `${String(step.screenshot).replace(/[^\w.-]/g, "_")}.png`)))}`);
     }
     let errors = [];
     if (cdp) { current = "reading app errors"; await delay(ERRORS_SETTLE_MS); errors = await guard(Promise.resolve().then(() => cdp.errors())); }

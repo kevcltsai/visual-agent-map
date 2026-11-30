@@ -23,7 +23,12 @@ function windowFor(title, path) {
   win.mount(root);
   const input = find(win.el, i => i.tag === 'textarea');
   input.select = () => {};
-  const action = kind => find(win.el, i => i.tag === 'button' && i.text === t(`ui.topic_chat_${kind}`));
+  // Research / expand live in the composer's ＋ menu, which builds its items when it opens.
+  const action = kind => {
+    const menu = find(win.el, i => i.classes.includes('vam-topic-chat-plus-menu'));
+    if (menu.hidden) find(win.el, i => i.tag === 'button' && i.attrs?.['aria-label'] === t('ui.topic_chat_plus_label')).click();
+    return find(win.el, i => i.tag === 'button' && i.text === t(`ui.topic_chat_${kind}`));
+  };
   return { input, action, submits, session };
 }
 

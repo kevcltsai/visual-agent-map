@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 import { t } from "../../i18n";
 import { renderChatMarkdown } from "../../core/map-chat-render";
+import { createProgressDisclosure } from "../../ui/progress-disclosure";
 import { INTEGRATION_DEPTHS as DEPTHS, type IntegrationDepth } from "./subtree-plan";
 
 /** The three buttons; a message typed without one is an "ask". */
@@ -16,6 +17,8 @@ export interface TopicChatTurn {
   text: string;
   /** An AI answer to a free question: shown through the chat's markdown whitelist (every other line is plain text). */
   markdown?: boolean;
+  /** The task ended in failure: the turn is drawn as the error box. */
+  failed?: boolean;
   /** Additions typed while this turn's task ran, in typed order; shown under the turn. "live" went into the task, "queued" waits for it to end. */
   steers?: ReadonlyArray<{ text: string; state: "live" | "queued" }>;
 }
@@ -64,7 +67,13 @@ export interface TopicChatHost {
   /** How many map sources (saved and outside the vault) a request of this window reads besides the card's note. */
   mapSourceCount(): number;
   /** The topic card and the canvas area, both in the same (client) coordinates; null while the card is not drawn. */
-  anchor(): { card: TopicChatRect; area: TopicChatRect; controls?: TopicChatRect | null } | null;
+  anchor(): {
+    card: TopicChatRect;
+    area: TopicChatRect;
+    controls?: TopicChatRect | null;
+    /** The open AI card editor, which this window keeps clear of. */
+    avoid?: TopicChatRect | null;
+  } | null;
   session(): TopicChatSession;
   /** Calls `changed` whenever the session changes; returns the unsubscribe function. */
   subscribe(changed: () => void): () => void;
@@ -94,6 +103,8 @@ const KINDS: readonly TopicChatButtonKind[] = ["research", "expand", "synthesize
 const WIDTH_FALLBACK = 340;
 const NARROW_AREA = 360;
 const GAP = 8;
+/** The least height the bottom sheet keeps when the editor leaves little room under it. */
+const MIN_BOTTOM_ROOM = 120;
 
 function kindLabel(kind: TopicChatButtonKind): string {
   return t(`ui.topic_chat_${kind}`);
@@ -131,11 +142,24 @@ export class TopicChatWindow {
   private readonly inputEl: HTMLTextAreaElement;
   private readonly sendEl: HTMLButtonElement;
   private readonly modeHintEl: HTMLElement;
-  private readonly kindEls = new Map<TopicChatButtonKind, HTMLButtonElement>();
-  private readonly scopeEl: HTMLElement;
+  private readonly topicEl: HTMLElement;
+  private readonly chipsEl: HTMLElement;
+  private readonly footEl: HTMLElement;
+  private readonly plusEl: HTMLButtonElement;
+  private readonly plusMenuEl: HTMLElement;
+  private plusItems: HTMLElement[] = [];
+  private plusOpen = false;
+  private readonly settingsEl: HTMLButtonElement;
+  private readonly settingsMenuEl: HTMLElement;
+  private settingsOpen = false;
+  private readonly webLabelEl: HTMLElement;
   private readonly sourcesEl: HTMLElement;
-  private readonly modeEl: HTMLElement;
   private readonly webEl: HTMLInputElement;
+  private stopEl: HTMLButtonElement | null = null;
+  private progressOpen = false;
+  private wasRunning = false;
+  private readonly webNoteEl: HTMLElement;
+  private stopOutside: (() => void) | null = null;
   private readonly cleanups: Array<() => void> = [];
   private parentEl: HTMLElement | null = null;
   private submitting = false;
@@ -159,7 +183,8 @@ export class TopicChatWindow {
     });
     this.el.setAttr("aria-labelledby", labelId);
     const head = this.el.createDiv("vam-topic-chat-head");
-    head.createSpan({ cls: "vam-topic-chat-title", text: host.topicTitle() });
+    head.createSpan({ cls: "vam-topic-chat-title", text: t("ui.topic_chat_title") });
+    this.topicEl = head.createSpan({ cls: "vam-topic-chat-topic", text: host.topicTitle() });
     const close = head.createEl("button", {
       cls: "vam-topic-chat-close clickable-icon",
       text: "×",
@@ -169,48 +194,89 @@ export class TopicChatWindow {
 
     this.logEl = this.el.createDiv("vam-topic-chat-log");
 
-    const actions = this.el.createDiv("vam-topic-chat-actions");
-    for (const kind of KINDS) {
-      const button = actions.createEl("button", {
-        cls: "vam-topic-chat-action",
-        text: kindLabel(kind),
-        attr: { type: "button", "aria-pressed": "false" }
-      });
-      this.kindEls.set(kind, button);
-      this.on(button, "click", () => this.pickKind(kind));
-    }
-
-    // What a reply of this window may write: the card and its subtree (anything else is skipped as out of scope).
-    this.el.createDiv({ cls: "vam-topic-chat-writable", text: t("ui.topic_chat_writable") });
     const composer = this.el.createDiv("vam-topic-chat-composer");
+    // The pinned topic (and the pressed task button) the next message is about; the window is never retargeted by the canvas selection.
+    this.chipsEl = composer.createDiv("vam-topic-chat-chips");
     this.inputEl = composer.createEl("textarea", {
       cls: "vam-topic-chat-input",
       attr: { rows: "3", "aria-labelledby": labelId }
     });
     this.on(this.inputEl, "input", () => this.typed());
     this.on(this.inputEl, "keydown", event => this.keydown(event));
-    // What the next request covers (this card, or its whole branch for an integration), what it reads, and whether it uses the web.
-    const meta = composer.createDiv("vam-topic-chat-meta");
-    this.scopeEl = meta.createSpan({ cls: "vam-topic-chat-scope" });
-    this.sourcesEl = meta.createSpan({ cls: "vam-topic-chat-sources" });
-    this.modeEl = meta.createSpan({ cls: "vam-topic-chat-mode" });
+    this.doc = parent.ownerDocument ?? null;
     const foot = composer.createDiv("vam-topic-chat-foot");
-    // Web search is the one difference between the two AI modes: ticked is the standard mode, unticked the quick one.
-    // The map remembers the mode once a research or expand is confirmed.
-    const web = foot.createEl("label", { cls: "vam-topic-chat-web" });
+    this.footEl = foot;
+    const plusId = `vam-topic-chat-plus-menu-${labelSeq}`;
+    this.plusEl = foot.createEl("button", {
+      cls: "vam-topic-chat-plus",
+      attr: {
+        type: "button",
+        "aria-label": t("ui.topic_chat_plus_label"),
+        title: t("ui.topic_chat_plus_label"),
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        "aria-controls": plusId
+      }
+    });
+    setIcon(this.plusEl, "plus");
+    const settingsId = `vam-topic-chat-settings-${labelSeq}`;
+    this.settingsEl = foot.createEl("button", {
+      cls: "vam-topic-chat-settings",
+      attr: {
+        type: "button",
+        "aria-label": t("ui.map_chat_settings_label"),
+        title: t("ui.map_chat_settings_label"),
+        "aria-haspopup": "dialog",
+        "aria-expanded": "false",
+        "aria-controls": settingsId
+      }
+    });
+    setIcon(this.settingsEl, "settings");
+    // Compact sign of the web search setting (it lives in the ⚙ popover).
+    this.webLabelEl = foot.createSpan({ cls: "vam-topic-chat-web-label" });
+    foot.createSpan({ cls: "vam-topic-chat-spacer" });
+    this.sendEl = foot.createEl("button", {
+      cls: "vam-topic-chat-send",
+      attr: { type: "button", "aria-label": t("ui.topic_chat_send") }
+    });
+    setIcon(this.sendEl, "arrow-up");
+    this.on(this.sendEl, "click", () => void this.send());
+    this.plusMenuEl = composer.createDiv({
+      cls: "vam-topic-chat-plus-menu",
+      attr: { id: plusId, role: "menu", "aria-label": t("ui.topic_chat_plus_label") }
+    });
+    this.plusMenuEl.hidden = true;
+    this.on(this.plusEl, "click", () => (this.plusOpen ? this.closePlus(true) : this.openPlus()));
+    this.on(this.plusEl, "keydown", event => {
+      if (event.isComposing || this.plusOpen || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      event.preventDefault();
+      this.openPlus(event.key === "ArrowUp");
+    });
+    this.on(this.plusMenuEl, "keydown", event => this.onPlusKey(event));
+    // ⚙: web search standard/quick is the one difference between the two AI modes (ticked is the standard mode, unticked the quick one).
+    // The map remembers the mode once a research or expand is confirmed. Then the real writable scope, and what a request reads.
+    this.settingsMenuEl = composer.createDiv({
+      cls: "vam-topic-chat-settings-menu",
+      attr: { id: settingsId, role: "dialog", "aria-label": t("ui.map_chat_settings_label"), tabindex: "-1" }
+    });
+    this.settingsMenuEl.hidden = true;
+    const menu = this.settingsMenuEl;
+    menu.createDiv({ cls: "vam-topic-chat-menu-label", text: t("ui.map_chat_settings_label") });
+    const web = menu.createEl("label", { cls: "vam-topic-chat-web" });
     this.webEl = web.createEl("input", { type: "checkbox", cls: "vam-topic-chat-web-box" });
     this.on(this.webEl, "change", () => {
       if (this.host.session().running) return;
       this.host.setMode(this.webEl.checked ? "standard" : "quick");
     });
     web.createSpan({ text: t("ui.topic_chat_web_search") });
-    this.doc = parent.ownerDocument ?? null;
-    this.sendEl = foot.createEl("button", {
-      cls: "vam-topic-chat-send",
-      attr: { type: "button", "aria-label": t("ui.topic_chat_send") }
-    });
-    setIcon(this.sendEl, "corner-down-left");
-    this.on(this.sendEl, "click", () => void this.send());
+    this.webNoteEl = menu.createDiv({ cls: "vam-topic-chat-web-note", text: t("ui.topic_chat_web_locked") });
+    this.webNoteEl.hidden = true;
+    menu.createEl("hr", { attr: { role: "separator" } });
+    menu.createDiv({ cls: "vam-topic-chat-menu-label", text: t("ui.map_chat_scope_label") });
+    menu.createDiv({ cls: "vam-topic-chat-scope", text: t("ui.topic_chat_scope_text") });
+    this.sourcesEl = menu.createDiv({ cls: "vam-topic-chat-sources" });
+    this.on(this.settingsEl, "click", () => (this.settingsOpen ? this.closeSettings(true) : this.openSettings()));
+    this.on(this.settingsMenuEl, "keydown", event => this.onSettingsKey(event));
     this.modeHintEl = composer.createDiv({
       cls: "vam-topic-chat-mode-hint",
       attr: { "aria-live": "polite" }
@@ -220,11 +286,16 @@ export class TopicChatWindow {
       if (event.key !== "Escape") return;
       event.preventDefault?.();
       event.stopPropagation?.();
-      // An open depth card takes the first Escape; only the next one closes the window.
-      if (this.host.session().choice) this.cancelChoice();
+      // An open ＋ or ⚙ popover takes the first Escape, then an open depth card; only the next one closes the window.
+      if (this.plusOpen) this.closePlus(true);
+      else if (this.settingsOpen) this.closeSettings(true);
+      else if (this.host.session().choice) this.cancelChoice();
       else this.requestClose();
     });
-    this.cleanups.push(host.subscribe(() => this.refresh()));
+    this.cleanups.push(
+      host.subscribe(() => this.refresh()),
+      () => this.stopOutside?.()
+    );
     const draft = host.session();
     this.inputEl.value = draft.draftText;
     this.refresh();
@@ -250,40 +321,75 @@ export class TopicChatWindow {
     if (focus) this.inputEl.focus();
   }
 
-  /** Right of the card when it fits, else left; a narrow canvas puts the window at the bottom. Missing geometry leaves it as is. */
+  /**
+   * Right of the card when it fits, else left; a narrow canvas puts the window at the bottom. The open AI card editor is never
+   * covered: the other side of the card is tried, then the bottom, under the editor. Missing geometry leaves it as is.
+   */
   reposition(): void {
     if (this.destroyed) return;
     const anchor = this.host.anchor();
     if (!anchor) return;
     const { card, area, controls } = anchor;
+    const avoid =
+      anchor.avoid && anchor.avoid.right > anchor.avoid.left && anchor.avoid.bottom > anchor.avoid.top
+        ? anchor.avoid
+        : null;
     const areaWidth = area.right - area.left;
     const areaHeight = area.bottom - area.top;
     if (!(areaWidth > 0)) return;
-    if (areaWidth < NARROW_AREA) {
+    const bottom = (): void => {
       this.el.addClass("is-bottom");
-      // The bottom placement keeps its 8px margins; a taller window gives the room back from its log.
+      // The bottom placement keeps its 8px margins; a taller window gives the room back from its log, and stays under the editor.
+      let room = areaHeight - 16;
+      if (avoid && avoid.bottom > area.top) room = Math.min(room, area.bottom - 8 - (avoid.bottom + GAP));
       this.el.setCssProps({
         left: "0px",
         top: "",
-        "--vam-topic-chat-max": areaHeight > 16 ? `${areaHeight - 16}px` : ""
+        "--vam-topic-chat-max": areaHeight > 16 ? `${Math.max(room, MIN_BOTTOM_ROOM)}px` : ""
       });
+    };
+    if (areaWidth < NARROW_AREA) {
+      bottom();
+      return;
+    }
+    const width = this.el.offsetWidth || WIDTH_FALLBACK;
+    const place = (wanted: number): { left: number; top: number; floor: number; hit: boolean } => {
+      const left = Math.max(0, Math.min(wanted, areaWidth - width));
+      let top = card.top - area.top;
+      let floor = areaHeight;
+      // Keep the window off the zoom/layout controls in the bottom corner: its lower edge stops above them when they share columns.
+      if (controls && controls.left < area.left + left + width && controls.right > area.left + left) {
+        floor = Math.min(floor, controls.top - area.top - GAP);
+      }
+      // The window never grows past the space it has: only its log gives way (it scrolls), so the input and buttons stay reachable.
+      const height = floor > 0 ? Math.min(this.el.offsetHeight || 0, floor) : this.el.offsetHeight || 0;
+      if (floor > 0) top = Math.max(0, Math.min(top, floor - height));
+      const hit =
+        !!avoid &&
+        area.left + left < avoid.right &&
+        area.left + left + width > avoid.left &&
+        area.top + top < avoid.bottom &&
+        area.top + top + height > avoid.top;
+      return { left, top, floor, hit };
+    };
+    const right = card.right - area.left + GAP;
+    const leftSide = card.left - area.left - width - GAP;
+    const sides = right + width > areaWidth ? [leftSide, right] : [right, leftSide];
+    let chosen = place(sides[0]);
+    if (chosen.hit) {
+      const other = place(sides[1]);
+      if (!other.hit) chosen = other;
+    }
+    if (chosen.hit) {
+      bottom();
       return;
     }
     this.el.removeClass("is-bottom");
-    const width = this.el.offsetWidth || WIDTH_FALLBACK;
-    let left = card.right - area.left + GAP;
-    if (left + width > areaWidth) left = card.left - area.left - width - GAP;
-    left = Math.max(0, Math.min(left, areaWidth - width));
-    let top = card.top - area.top;
-    let floor = areaHeight;
-    // Keep the window off the zoom/layout controls in the bottom corner: its lower edge stops above them when they share columns.
-    if (controls && controls.left < area.left + left + width && controls.right > area.left + left) {
-      floor = Math.min(floor, controls.top - area.top - GAP);
-    }
-    // The window never grows past the space it has: only its log gives way (it scrolls), so the input and buttons stay reachable.
-    const height = floor > 0 ? Math.min(this.el.offsetHeight || 0, floor) : this.el.offsetHeight || 0;
-    if (floor > 0) top = Math.max(0, Math.min(top, floor - height));
-    this.el.setCssProps({ left: `${left}px`, top: `${top}px`, "--vam-topic-chat-max": floor > 0 ? `${floor}px` : "" });
+    this.el.setCssProps({
+      left: `${chosen.left}px`,
+      top: `${chosen.top}px`,
+      "--vam-topic-chat-max": chosen.floor > 0 ? `${chosen.floor}px` : ""
+    });
   }
 
   /** Releases every listener and removes the window. Does not tell the host. */
@@ -321,12 +427,167 @@ export class TopicChatWindow {
 
   private pickKind(kind: TopicChatButtonKind): void {
     if (this.host.session().running) return;
+    this.closePlus(false);
     // The suggestion goes into the input, all selected: send it as it is, or type over it.
     this.inputEl.value = topicChatSuggestion(kind, this.host.topicTitle(), this.host.suggestionPath?.());
     this.host.setDraft(kind, this.inputEl.value);
     this.refresh();
     this.inputEl.focus();
     this.inputEl.select();
+  }
+
+  /** An exploration prompt goes after what is typed, a blank line apart; the kind of the draft stays. Nothing is sent. */
+  private appendExploration(text: string): void {
+    this.closePlus(false);
+    const before = this.inputEl.value.replace(/\s+$/, "");
+    this.inputEl.value = before ? `${before}\n\n${text}` : text;
+    this.host.setDraft(this.host.session().draftKind, this.inputEl.value);
+    this.refresh();
+    this.inputEl.focus();
+    this.inputEl.setSelectionRange?.(this.inputEl.value.length, this.inputEl.value.length);
+    this.inputEl.scrollTop = this.inputEl.scrollHeight;
+  }
+
+  // ---- ＋ menu: the three task buttons and the exploration prompts ---------------------------------------------------
+
+  private renderPlusMenu(): void {
+    const menu = this.plusMenuEl;
+    menu.empty();
+    this.plusItems = [];
+    const session = this.host.session();
+    const label = (text: string): void => {
+      menu.createDiv({ cls: "vam-topic-chat-menu-label", text, attr: { role: "presentation" } });
+    };
+    const item = (text: string, enabled: boolean, checked: boolean | null, run: () => void): void => {
+      const button = menu.createEl("button", {
+        cls: "vam-topic-chat-plus-item",
+        text,
+        attr: {
+          type: "button",
+          role: checked === null ? "menuitem" : "menuitemradio",
+          tabindex: "-1",
+          ...(checked === null ? {} : { "aria-checked": String(checked) })
+        }
+      });
+      this.plusItems.push(button);
+      if (!enabled) {
+        button.setAttr("aria-disabled", "true");
+        button.addClass("is-disabled");
+      }
+      button.addEventListener("click", () => {
+        if (enabled) run();
+      });
+    };
+    label(t("ui.topic_chat_plus_actions"));
+    for (const kind of KINDS)
+      item(kindLabel(kind), !session.running && !this.submitting, session.draftKind === kind, () =>
+        this.pickKind(kind)
+      );
+    menu.createEl("hr", { attr: { role: "separator" } });
+    label(t("ui.map_chat_plus_explore"));
+    const subject = this.host.topicTitle() || t("ui.map_chat_plus_this_map");
+    for (const key of ["free", "issue", "cause", "compare", "future"] as const)
+      item(t(`ui.map_chat_plus_${key}`), true, null, () =>
+        this.appendExploration(t(`ui.map_chat_plus_${key}_0`, subject))
+      );
+  }
+
+  /** The open menu follows every state change; the focus stays on the same item (by position) when it was inside. */
+  private repaintPlusMenu(): void {
+    const at = this.plusItems.indexOf(this.doc?.activeElement as HTMLElement);
+    this.renderPlusMenu();
+    if (at >= 0) this.plusItems[at]?.focus();
+  }
+
+  private watchOutside(inside: HTMLElement[], close: () => void): void {
+    const doc = this.doc;
+    if (!doc) return;
+    const outside = (event: Event): void => {
+      const target = event.target as Node | null;
+      if (target && inside.some(el => el.contains(target))) return;
+      close();
+    };
+    doc.addEventListener("pointerdown", outside, true);
+    this.stopOutside = () => doc.removeEventListener("pointerdown", outside, true);
+  }
+
+  private openPlus(last = false): void {
+    if (this.plusOpen || this.destroyed) return;
+    this.closeSettings(false);
+    this.renderPlusMenu();
+    this.plusOpen = true;
+    this.plusMenuEl.hidden = false;
+    this.plusEl.setAttr("aria-expanded", "true");
+    this.watchOutside([this.plusMenuEl, this.plusEl], () => this.closePlus(false));
+    this.plusItems[last ? this.plusItems.length - 1 : 0]?.focus();
+  }
+
+  /** `refocus`: the focus goes back to the ＋ key. */
+  private closePlus(refocus: boolean): void {
+    if (!this.plusOpen) return;
+    this.plusOpen = false;
+    this.stopOutside?.();
+    this.stopOutside = null;
+    this.plusMenuEl.hidden = true;
+    this.plusEl.setAttr("aria-expanded", "false");
+    if (refocus) this.plusEl.focus();
+  }
+
+  private onPlusKey(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    const items = this.plusItems;
+    const at = items.indexOf(this.doc?.activeElement as HTMLElement);
+    const move = (to: number): void => {
+      event.preventDefault();
+      items[(to + items.length) % items.length]?.focus();
+    };
+    if (event.key === "ArrowDown") move(at + 1);
+    else if (event.key === "ArrowUp") move(at < 0 ? items.length - 1 : at - 1);
+    else if (event.key === "Home") move(0);
+    else if (event.key === "End") move(items.length - 1);
+    else if (event.key === "Escape") {
+      // Closes the menu only; the window keeps its place.
+      event.preventDefault();
+      event.stopPropagation();
+      this.closePlus(true);
+    } else if (event.key === "Tab") this.closePlus(false);
+  }
+
+  // ---- ⚙ settings: web search and the real writable scope ------------------------------------------------------------
+
+  private settingsKeys(): HTMLElement[] {
+    return this.webEl.disabled ? [] : [this.webEl];
+  }
+
+  private openSettings(): void {
+    if (this.settingsOpen || this.destroyed) return;
+    this.closePlus(false);
+    this.settingsOpen = true;
+    this.settingsMenuEl.hidden = false;
+    this.settingsEl.setAttr("aria-expanded", "true");
+    this.watchOutside([this.settingsMenuEl, this.settingsEl], () => this.closeSettings(false));
+    (this.settingsKeys()[0] ?? this.settingsMenuEl).focus();
+  }
+
+  /** `refocus`: the focus goes back to the ⚙ key. */
+  private closeSettings(refocus: boolean): void {
+    if (!this.settingsOpen) return;
+    this.settingsOpen = false;
+    this.stopOutside?.();
+    this.stopOutside = null;
+    this.settingsMenuEl.hidden = true;
+    this.settingsEl.setAttr("aria-expanded", "false");
+    if (refocus) this.settingsEl.focus();
+  }
+
+  private onSettingsKey(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+      // Closes the popover only; the window keeps its place.
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeSettings(true);
+    } else if (event.key === "Tab") this.closeSettings(false);
   }
 
   private typed(): void {
@@ -380,35 +641,73 @@ export class TopicChatWindow {
   private refresh(): void {
     if (this.destroyed) return;
     const session = this.host.session();
-    const busy = session.running || this.submitting;
     const empty = this.inputEl.value === "";
-    for (const [kind, button] of this.kindEls) {
-      button.setAttr("aria-pressed", String(session.draftKind === kind));
-      button.toggleClass("is-active", session.draftKind === kind);
-      button.disabled = busy;
-    }
+    this.topicEl.setText(this.host.topicTitle());
+    this.paintChips(session);
+    // A new run starts with its progress line collapsed, whatever the last run left open.
+    if (session.running && !this.wasRunning) this.progressOpen = false;
+    this.wasRunning = session.running;
+    if (this.plusOpen) this.repaintPlusMenu();
     this.webEl.checked = session.mode === "standard";
     this.webEl.disabled = session.running;
-    this.scopeEl.setText(
-      t(session.draftKind === "synthesize" ? "ui.topic_chat_scope_branch" : "ui.topic_chat_scope_card")
-    );
-    const sources = this.host.mapSourceCount();
-    this.sourcesEl.setText(
-      sources === 0
-        ? t("ui.topic_chat_sources_note")
-        : t(sources === 1 ? "ui.topic_chat_sources_note_map_one" : "ui.topic_chat_sources_note_map_0", sources)
-    );
-    this.modeEl.setText(t(`ui.topic_chat_meta_mode_${session.mode}`));
+    this.webNoteEl.hidden = !session.running;
+    this.webLabelEl.setText(t(session.mode === "standard" ? "ui.topic_chat_web_short" : "ui.topic_chat_quick_short"));
+    this.sourcesEl.setText(this.sourcesText());
     this.modeHintEl.setText(session.running && !empty ? t("ui.map_chat_steer_hint") : "");
     this.inputEl.setAttr(
       "placeholder",
       session.running ? t("ui.map_chat_steer_placeholder") : t("ui.topic_chat_placeholder")
     );
     this.sendEl.disabled = !this.canSend();
+    this.paintStop(session);
     this.paintLog(session);
     // The log changed height, so the window may no longer fit where it was put; then the newest turn is brought into view again.
     this.reposition();
     this.logEl.scrollTop = this.logEl.scrollHeight;
+  }
+
+  /** What a request reads besides what the user typed: this card's note and the map's data sources. */
+  private sourcesText(): string {
+    const sources = this.host.mapSourceCount();
+    return sources === 0
+      ? t("ui.topic_chat_sources_note")
+      : t(sources === 1 ? "ui.topic_chat_sources_note_map_one" : "ui.topic_chat_sources_note_map_0", sources);
+  }
+
+  /** The chips of the composer: the pinned topic, and the task button pressed but not yet sent (it widens an integration to the branch). */
+  private paintChips(session: TopicChatSession): void {
+    this.chipsEl.empty();
+    const topic = this.chipsEl.createSpan({ cls: "vam-topic-chat-chip is-topic" });
+    topic.createSpan({ cls: "vam-topic-chat-chip-label", text: this.host.topicTitle() });
+    if (session.draftKind)
+      this.chipsEl.createSpan({
+        cls: "vam-topic-chat-chip is-kind",
+        text: kindLabel(session.draftKind),
+        attr: { "data-kind": session.draftKind }
+      });
+  }
+
+  /** Stop (■) takes the Send slot only while the run can be stopped (Send is hidden then, like Map Chat); a typed addition still goes by Enter. */
+  private paintStop(session: TopicChatSession): void {
+    const stoppable = session.running && this.host.canStop();
+    this.sendEl.hidden = stoppable;
+    if (!stoppable) {
+      // Removing the focused Stop drops the keyboard to the page; the message field takes it (like Map Chat).
+      const stopHadFocus = !!this.stopEl && this.doc?.activeElement === this.stopEl;
+      this.stopEl?.remove();
+      if (stopHadFocus) this.inputEl.focus();
+      this.stopEl = null;
+      return;
+    }
+    if (this.stopEl) return;
+    const stop = this.footEl.createEl("button", {
+      cls: "vam-topic-chat-stop",
+      attr: { type: "button", "aria-label": t("ui.topic_chat_stop"), title: t("ui.topic_chat_stop") }
+    });
+    setIcon(stop, "square");
+    stop.addEventListener("click", () => this.host.stop());
+    this.footEl.insertBefore(stop, this.sendEl);
+    this.stopEl = stop;
   }
 
   private paintLog(session: TopicChatSession): void {
@@ -418,7 +717,7 @@ export class TopicChatWindow {
     this.logEl.empty();
     for (const turn of session.turns) {
       const row = this.logEl.createDiv({
-        cls: turn.role === "user" ? "vam-topic-chat-msg is-me" : "vam-topic-chat-msg"
+        cls: `vam-topic-chat-msg${turn.role === "user" ? " is-me" : ""}${turn.failed ? " is-failed" : ""}`
       });
       const who =
         turn.role === "user"
@@ -427,7 +726,7 @@ export class TopicChatWindow {
             : t("ui.map_chat_role_you")
           : t("ui.map_chat_role_ai");
       row.createSpan({ cls: "vam-topic-chat-who", text: who });
-      const body = row.createSpan({ cls: "vam-topic-chat-text" });
+      const body = row.createSpan({ cls: `vam-topic-chat-text${turn.markdown ? " is-markdown" : ""}` });
       if (turn.markdown) renderChatMarkdown(body, turn.text, t("ui.map_chat_overflow_note"));
       else body.setText(turn.text);
       for (const steer of turn.steers ?? []) {
@@ -441,6 +740,13 @@ export class TopicChatWindow {
         bubble.createSpan({ cls: "vam-topic-chat-steer-text", text: steer.text });
       }
     }
+    // Nothing said yet: one centered heading (the field below is the invitation).
+    if (!session.turns.length && !session.choice && !session.running)
+      this.logEl.createDiv({
+        cls: "vam-topic-chat-empty",
+        text: t("ui.map_chat_empty_heading"),
+        attr: { "aria-hidden": "true" }
+      });
     if (session.choice) this.paintChoice(session.choice, heldPart, !this.choiceShown);
     this.choiceShown = !!session.choice;
     if (session.otherWays && !session.choice && !session.running) {
@@ -451,19 +757,32 @@ export class TopicChatWindow {
       });
       other.addEventListener("click", () => this.host.showOtherWays());
     }
-    if (session.running) {
-      const running = this.logEl.createDiv({ cls: "vam-topic-chat-msg is-running" });
-      running.createSpan({ text: session.progress || t("ui.topic_chat_running") });
-      if (this.host.canStop()) {
-        const stop = running.createEl("button", {
-          cls: "vam-topic-chat-stop",
-          text: t("ui.topic_chat_stop"),
-          attr: { type: "button", "aria-label": t("ui.topic_chat_stop") }
-        });
-        stop.addEventListener("click", () => this.host.stop());
-      }
-    }
+    if (session.running) this.paintProgress(session, heldPart);
     this.logEl.scrollTop = this.logEl.scrollHeight;
+  }
+
+  /**
+   * The one progress line of the running task: the real phase (the runner's own "step x of y" text, else "Running…"), collapsed.
+   * Open, it lists only what exists: what the request reads (the request itself is already the bubble above).
+   */
+  private paintProgress(session: TopicChatSession, heldPart: string | null): void {
+    const line = createProgressDisclosure(this.logEl, {
+      id: `vam-topic-chat-progress-${++labelSeq}`,
+      open: this.progressOpen,
+      state: "running",
+      boxCls: "vam-topic-chat-progress",
+      buttonCls: "vam-topic-chat-progress-button",
+      onToggle: open => {
+        this.progressOpen = open;
+        this.refresh();
+      }
+    });
+    line.button.setAttr("data-part", "progress");
+    line.label.setText(session.progress || t("ui.topic_chat_running"));
+    if (heldPart === "progress") line.button.focus();
+    const detail = line.detail;
+    if (!detail) return;
+    detail.createDiv({ cls: "vam-topic-chat-progress-row", text: this.sourcesText() });
   }
 
   /** The depth card: an AI message with three radio options and Start / Cancel. Arrows switch, Enter starts, Escape cancels. */

@@ -17,6 +17,8 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
 const visibleText = el => (el.text ?? '') + el.children.map(visibleText).join('');
 const replyBody = f => find(f.parts.log(), i => hasClass(i, 'is-assistant')).children.find(c => hasClass(c, 'vam-map-chat-text'));
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
+// Only the first two references show; "＋N" opens the rest (AI-01). Tests that act on every chip open it first.
+const openMoreChips = panel => { const more = find(panel.chipsEl, i => hasClass(i, 'vam-map-chat-chips-more')); if (more && more.attrs['aria-expanded'] !== 'true') more.click(); };
 const { contentHash, buildMapChatContext, MAP_CHAT_TURN_CHAR_LIMIT } = load('core/map-chat-context.ts');
 const outlineApi = load('experiences/visual-map/outline-import.ts', { obsidian });
 const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
@@ -120,6 +122,7 @@ test('map chat: removing a chip moves focus to the next chip\'s remove button, e
   const f = panelFixture(); f.panel.setOpen(true);
   for (const id of ['a', 'b']) f.panel.addTopicReference(id);
   f.panel.addSnippet('third', 'Notes/x.md', false);
+  openMoreChips(f.panel);
   const removes = () => findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-chip-remove'));
   const focused = () => f.page.doc.activeElement;
   assert.equal(removes().length, 3);
@@ -192,11 +195,242 @@ test('map chat: dropped text becomes a snippet chip, [[links]] become file chips
   assert.equal(f.panel.attachments().at(-1).kind, 'snippet'); assert.equal(f.panel.attachments().at(-1).text, '[[Missing]]');
   drop(f.panel.el, '   ');
   assert.equal(f.panel.attachments().length, 4);
-  const removes = findAll(f.parts.chips(), i => i.tag === 'button');
+  openMoreChips(f.panel);
+  const removes = findAll(f.parts.chips(), i => i.tag === 'button' && !hasClass(i, 'vam-map-chat-chips-more'));
   assert.equal(removes.length, 4); assert.ok(removes.every(b => /^Remove reference: /.test(b.attrs['aria-label'])), 'each remove button is named');
   assert.ok(removes.every(b => b.attrs.tabindex !== '-1'), 'the remove buttons stay in the Tab order');
   removes[0].click();
   assert.equal(f.panel.attachments().length, 3);
+});
+
+// AI-01 chips: a host that can deselect gives selected chips a ×; identity is the id, never the title; the first two show, "＋N" opens the rest.
+function chipHost(titles, initial = []) {
+  let selected = [...initial]; const deselected = [];
+  const f = panelFixture({ topicTitle: id => titles[id] ?? null, selectedIds: () => selected, deselectTopic: id => { deselected.push(id); selected = selected.filter(x => x !== id); f.panel.refreshSelection(); } });
+  f.panel.setOpen(true);
+  return { f, deselected, set: ids => { selected = [...ids]; f.panel.refreshSelection(); }, selected: () => selected };
+}
+const chipLabels = f => f.parts.chipTexts();
+const moreBtn = f => find(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-chips-more'));
+const selRemoves = f => findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-selected-remove'));
+
+test('AI-01 chips: two cards with the same title give two chips, by id; × asks the host to deselect that id only, and the card chip count follows', () => {
+  const h = chipHost({ x: 'Same', y: 'Same', z: 'Other' }, ['x', 'y']); const { f } = h;
+  eq(chipLabels(f), ['Same', 'Same']);
+  assert.equal(selRemoves(f).length, 2); assert.ok(selRemoves(f).every(b => /^Remove reference: Selected: Same$/.test(b.attrs['aria-label'])));
+  selRemoves(f)[1].click();
+  eq(h.deselected, ['y']); eq(h.selected(), ['x']); eq(chipLabels(f), ['Same']);
+  assert.equal(f.page.doc.activeElement, selRemoves(f)[0], 'focus moves to the neighbouring ×');
+  selRemoves(f)[0].click(); eq(h.deselected, ['y', 'x']); assert.equal(f.page.doc.activeElement, f.parts.input(), 'no chip left: the field'); assert.equal(f.panel.chipsEl.hidden, true);
+});
+
+test('AI-01 chips: a host without deselectTopic shows selected chips without ×; the "＋N" button lists the rest, opens them, and each can be removed', () => {
+  const titles = { a: 'A', b: 'B', c: 'C', d: 'D' };
+  const plain = panelFixture({ topicTitle: id => titles[id] ?? null, selectedIds: () => ['a'] }); plain.panel.setOpen(true); plain.panel.refreshSelection();
+  assert.equal(selRemoves(plain).length, 0);
+  const h = chipHost(titles, ['a', 'b', 'c', 'd']); const { f } = h;
+  eq(chipLabels(f), ['A', 'B']); assert.ok(moreBtn(f)); assert.equal(moreBtn(f).text, '+2 more'); assert.equal(moreBtn(f).attrs.title, 'C、D'); assert.equal(moreBtn(f).attrs['aria-expanded'], 'false');
+  moreBtn(f).click();
+  eq(chipLabels(f), ['A', 'B', 'C', 'D']); assert.equal(moreBtn(f).attrs['aria-expanded'], 'true'); assert.equal(f.page.doc.activeElement, moreBtn(f), 'focus stays on the button');
+  selRemoves(f)[3].click(); eq(h.deselected, ['d']); eq(chipLabels(f), ['A', 'B', 'C']);
+  h.set(['a']); assert.ok(!moreBtn(f), 'two or fewer: no button');
+  h.set(['a', 'b', 'c']); eq(chipLabels(f), ['A', 'B'], 'it closes again once it was not needed');
+  f.setLanguage('zh-TW'); h.set(['a', 'b', 'c']); assert.equal(moreBtn(f).text, '＋1 張'); f.setLanguage('en');
+});
+
+test('AI-01 chips: a card that is selected and attached is one chip; its × removes both and it stays gone until the selection changes or it is attached again', () => {
+  const h = chipHost({ a: 'A', b: 'B' }, ['a', 'b']); const { f } = h;
+  f.panel.addTopicReference('a');
+  eq(chipLabels(f), ['B', 'Topic: A']);
+  findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-chip-remove'))[0].click();
+  eq(h.deselected, ['a']); eq(f.panel.attachments(), []); eq(chipLabels(f), ['B']);
+  h.set(['a', 'b']); eq(chipLabels(f), ['A', 'B'], 'a changed selection brings it back as a selected chip');
+  f.panel.addTopicReference('a'); eq(f.panel.attachments(), [{ kind: 'topic', id: 'a' }], 'attaching again brings it back');
+});
+
+test('AI-01 chips: an attachment × removes only that attachment; the note × keeps its dismissed-note rule; long names keep the full title', () => {
+  const long = 'L'.repeat(80); const h = chipHost({ a: long, b: 'B' }, ['b']); const { f } = h; f.showNote('Notes/A.md');
+  f.panel.addTopicReference('a'); f.panel.addSnippet('snip', 'Notes/x.md', false); moreBtn(f).click();
+  assert.ok(findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-chip-label')).some(i => i.attrs.title && i.attrs.title.includes(long)), 'the full title stays on the chip');
+  findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-chip-remove'))[1].click();
+  assert.equal(f.panel.attachments().length, 1); eq(h.deselected, [], 'the selection is untouched'); assert.equal(f.panel.currentNote(), 'Notes/A.md');
+  findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-note-remove'))[0].click(); assert.equal(f.panel.currentNote(), null);
+  f.showNote('Notes/A.md'); assert.equal(f.panel.currentNote(), null, 'dismissed for that note');
+});
+
+test('AI-01 chips: chips live inside the composer, above the field; a selection change keeps the draft', () => {
+  const h = chipHost({ a: 'A' }); const { f } = h; f.parts.input().value = 'half a thought';
+  const box = find(f.panel.el, i => hasClass(i, 'vam-map-chat-composer'));
+  assert.equal(f.panel.chipsEl.parent, box); assert.ok(box.children.indexOf(f.panel.chipsEl) < box.children.indexOf(f.parts.input()));
+  h.set(['a']); assert.equal(f.parts.input().value, 'half a thought'); assert.equal(f.panel.draft, 'half a thought');
+});
+
+// AI-02 (Map side): the ＋ menu. Reference items use the real visible note and the map context; suggestions only fill the editable field.
+const plusBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.plusEl; };
+const plusMenu = f => f.panel.plusMenuEl;
+const plusItems = f => findAll(plusMenu(f), i => i.attrs.role === 'menuitem');
+const plusItem = (f, name) => plusItems(f).find(i => i.children[0].text === name);
+const plusKey = (f, k) => { let prevented = false, stopped = false; plusMenu(f).fire('keydown', { key: k, isComposing: false, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } }); return { prevented, stopped }; };
+
+test('AI-02 plus: the key is in the composer, labelled, collapsed; a press opens one menu with the references and the five ways to explore, nothing is sent', () => {
+  const f = panelFixture(); f.panel.setOpen(true);
+  const box = find(f.panel.el, i => hasClass(i, 'vam-map-chat-composer'));
+  assert.equal(plusBtn(f).parent, box); assert.ok(box.children.indexOf(f.parts.input()) < box.children.indexOf(plusBtn(f)) && box.children.indexOf(plusBtn(f)) < box.children.indexOf(f.panel.modelEl.parent), 'Tab: field, plus, the foot with the model');
+  assert.equal(plusBtn(f).attrs['aria-label'], 'Add references or ways to explore'); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(plusMenu(f).hidden, true);
+  plusBtn(f).click();
+  assert.equal(plusBtn(f).attrs['aria-expanded'], 'true'); assert.equal(plusMenu(f).hidden, false);
+  eq(plusItems(f).map(i => i.children[0].text), ['Add current note', 'Add the whole map', 'Free exploration', 'Break it down systematically', 'Cause and effect', 'Compare viewpoints', 'Future scenarios']);
+  assert.equal(f.page.doc.activeElement, plusItems(f)[0], 'the first item takes the focus');
+  assert.equal(f.calls.send, 0); eq(f.panel.attachments(), []);
+  plusBtn(f).click(); assert.equal(plusMenu(f).hidden, true); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(f.page.doc.activeElement, plusBtn(f), 'a second press closes it and keeps the focus on the key');
+});
+
+test('AI-02 plus: "current note" follows the real visible note: unavailable when none, already added when it shows, back after the chip was taken off', () => {
+  const f = panelFixture(); f.panel.setOpen(true);
+  plusBtn(f).click();
+  let item = plusItem(f, 'Add current note'); assert.equal(item.attrs['aria-disabled'], 'true'); assert.equal(item.children[1].text, 'No note is visible right now');
+  item.click(); assert.equal(plusMenu(f).hidden, false, 'an unavailable item does nothing and keeps the menu'); assert.equal(f.panel.currentNote(), null);
+  plusBtn(f).click(); f.showNote('Notes/A.md');
+  plusBtn(f).click(); item = plusItem(f, 'Add current note'); assert.equal(item.attrs['aria-disabled'], 'true'); assert.equal(item.children[1].text, 'Already added: A'); assert.equal(f.panel.currentNote(), 'Notes/A.md');
+  plusBtn(f).click();
+  findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-note-remove'))[0].click(); assert.equal(f.panel.currentNote(), null);
+  plusBtn(f).click(); item = plusItem(f, 'Add current note'); assert.equal(item.attrs['aria-disabled'], undefined); assert.equal(item.children[1].text, 'A');
+  item.click();
+  assert.equal(f.panel.currentNote(), 'Notes/A.md'); assert.equal(plusMenu(f).hidden, true); assert.equal(f.page.doc.activeElement, plusBtn(f));
+  eq(f.panel.attachments(), [], 'the visible note is the note chip, not a second attachment'); assert.equal(f.calls.send, 0);
+});
+
+test('AI-02 plus: "whole map" says the map is already read and adds nothing, no chip, no permission change', () => {
+  const f = panelFixture(); f.panel.setOpen(true); plusBtn(f).click();
+  const item = plusItem(f, 'Add the whole map'); assert.equal(item.attrs['aria-disabled'], 'true'); assert.match(item.children[1].text, /Already read with every message/);
+  item.click(); assert.equal(plusMenu(f).hidden, false); eq(f.panel.attachments(), []); assert.equal(f.panel.chipsEl.hidden, true);
+});
+
+test('AI-02 plus: a suggestion appends localized text at a paragraph boundary, keeps the draft, focuses the field and never sends', () => {
+  const titles = { a: 'Alpha', b: 'Beta' }; let selected = ['a', 'b'];
+  const f = panelFixture({ topicTitle: id => titles[id] ?? null, selectedIds: () => selected }); f.panel.setOpen(true);
+  const input = f.parts.input();
+  plusBtn(f).click(); plusItem(f, 'Free exploration').click();
+  assert.equal(input.value, 'Explore Alpha, Beta freely and find connections that are easy to miss.'); assert.equal(plusMenu(f).hidden, true); assert.equal(f.page.doc.activeElement, input);
+  plusBtn(f).click(); plusItem(f, 'Compare viewpoints').click();
+  assert.equal(input.value, 'Explore Alpha, Beta freely and find connections that are easy to miss.\n\nCompare Alpha, Beta from different standpoints.', 'a blank line apart; the earlier text is kept');
+  input.value = 'my own words  \n'; plusBtn(f).click(); plusItem(f, 'Cause and effect').click();
+  assert.equal(input.value, 'my own words\n\nAnalyze the causes and effects of Alpha, Beta with a cause tree.');
+  selected = []; input.value = ''; plusBtn(f).click(); plusItem(f, 'Future scenarios').click();
+  assert.equal(input.value, 'Explore the possible futures of this map with a scenario tree.', 'no selection: this map');
+  f.panel.addTopicReference('b'); input.value = ''; plusBtn(f).click(); plusItem(f, 'Break it down systematically').click();
+  assert.equal(input.value, 'Break Beta down systematically with an issue tree.', 'an added card counts as a topic');
+  assert.equal(f.calls.send, 0); eq(f.panel.attachments(), [{ kind: 'topic', id: 'b' }]);
+  f.setLanguage('zh-TW'); input.value = ''; plusBtn(f).click(); plusItem(f, '自由探索').click(); assert.equal(input.value, '自由探索Beta，找出容易被忽略的關聯。');
+  f.setLanguage('zh-CN'); input.value = ''; plusBtn(f).click(); plusItem(f, '因果分析').click(); assert.equal(input.value, '以因果树分析Beta的原因与影响。'); f.setLanguage('en');
+});
+
+test('AI-02 plus: keyboard pattern: arrows move and wrap, Home/End, Escape closes only the menu and returns focus, Tab leaves, outside press closes, aria-expanded follows', () => {
+  const f = panelFixture(); f.panel.setOpen(true);
+  assert.equal(plusBtn(f).fire('keydown', { key: 'ArrowDown', isComposing: false, preventDefault() {} }), undefined);
+  assert.equal(plusMenu(f).hidden, false); assert.equal(f.page.doc.activeElement, plusItems(f)[0]);
+  plusKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, plusItems(f)[1]);
+  plusKey(f, 'End'); assert.equal(f.page.doc.activeElement, plusItems(f).at(-1)); plusKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, plusItems(f)[0], 'wraps');
+  plusKey(f, 'ArrowUp'); assert.equal(f.page.doc.activeElement, plusItems(f).at(-1), 'wraps up'); plusKey(f, 'Home'); assert.equal(f.page.doc.activeElement, plusItems(f)[0]);
+  const esc = plusKey(f, 'Escape'); assert.ok(esc.prevented && esc.stopped, 'the window does not fold'); assert.equal(plusMenu(f).hidden, true); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(f.page.doc.activeElement, plusBtn(f)); assert.equal(f.panel.isOpen, true);
+  plusBtn(f).fire('keydown', { key: 'ArrowUp', isComposing: false, preventDefault() {} }); assert.equal(f.page.doc.activeElement, plusItems(f).at(-1), 'ArrowUp from the key opens on the last item');
+  const tab = plusKey(f, 'Tab'); assert.equal(tab.prevented, false, 'Tab moves on by itself'); assert.equal(plusMenu(f).hidden, true);
+  plusBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: f.parts.input() })); assert.equal(plusMenu(f).hidden, true, 'a press outside closes'); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0, 'the listener is gone');
+  plusBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: plusItems(f)[0] })); assert.equal(plusMenu(f).hidden, false, 'a press inside does not');
+  f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
+});
+
+// AI-06 (Map side): the header ⋯ menu holds resume, new and save with today's gating; no history item (decision #4).
+const hmBtn = f => { f.panel.el.ownerDocument = f.page.doc; return find(f.panel.headEl, i => hasClass(i, 'vam-map-chat-menu-btn')); };
+const hmMenu = f => find(f.panel.headEl, i => hasClass(i, 'vam-map-chat-head-menu'));
+const hmItems = f => hmMenu(f).children.filter(i => !i.hidden && !hasClass(i, 'is-hidden'));
+const hmKey = (f, k) => { let prevented = false, stopped = false; hmMenu(f).fire('keydown', { key: k, isComposing: false, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } }); return { prevented, stopped }; };
+test('AI-06 header menu: ⋯ opens resume, new, save (no history item); keyboard pattern; item runs close the menu', async () => {
+  const calls = []; const summary = { state: 'empty', items: [] };
+  const f = panelFixture({ recordsEnabled: () => true, newConversation: () => calls.push('new'), resumeSummary: async () => summary, saveTranscript: async () => { calls.push('save'); return { ok: true, path: 'x.md' }; } }); f.panel.setOpen(true);
+  f.panel.begin('q'); f.panel.finish('a', []);
+  assert.equal(hmMenu(f).hidden, true); assert.equal(hmBtn(f).attrs['aria-haspopup'], 'menu'); assert.equal(hmBtn(f).attrs['aria-label'], 'Chat menu');
+  eq(hmMenu(f).children.map(c => c.cls.split(' ')[0]), ['vam-map-chat-resume-open', 'vam-map-chat-new', 'vam-map-chat-save'], 'resume, new, save; no history item');
+  assert.equal(find(f.panel.headEl, i => hasClass(i, 'vam-map-chat-title')).text, 'AI Chat');
+  hmBtn(f).fire('keydown', { key: 'ArrowDown', isComposing: false, preventDefault() {} });
+  assert.equal(hmMenu(f).hidden, false); assert.equal(hmBtn(f).attrs['aria-expanded'], 'true'); assert.equal(f.page.doc.activeElement, hmItems(f)[0]);
+  hmKey(f, 'End'); assert.equal(f.page.doc.activeElement, hmItems(f).at(-1)); hmKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, hmItems(f)[0], 'wraps');
+  const esc = hmKey(f, 'Escape'); assert.ok(esc.prevented && esc.stopped, 'the window does not fold'); assert.equal(hmMenu(f).hidden, true); assert.equal(f.page.doc.activeElement, hmBtn(f)); assert.equal(f.panel.isOpen, true);
+  hmBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: f.parts.input() })); assert.equal(hmMenu(f).hidden, true, 'a press outside closes');
+  hmBtn(f).click(); find(hmMenu(f), i => hasClass(i, 'vam-map-chat-new')).click(); eq(calls, ['new']); assert.equal(hmMenu(f).hidden, true, 'an item closes the menu');
+  f.panel.begin('q2'); f.panel.finish('a2', []); hmBtn(f).click(); find(hmMenu(f), i => hasClass(i, 'vam-map-chat-save')).click(); await tick(); assert.ok(calls.includes('save'));
+  hmBtn(f).click(); find(hmMenu(f), i => hasClass(i, 'vam-map-chat-resume-open')).click(); await tick(); assert.equal(hmMenu(f).hidden, true);
+  assert.ok(find(f.panel.el, i => hasClass(i, 'vam-map-chat-resume') && !i.hidden), 'the resume panel opens from the menu');
+  f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
+});
+test('AI-06 header menu: gating is today\'s: New waits while working, Save names its reason; the menu key is gone when nothing is offered', () => {
+  const f = panelFixture({ recordsEnabled: () => true, newConversation() {}, saveTranscript: async () => ({ ok: true, path: 'x.md' }) }); f.panel.setOpen(true);
+  const save = find(hmMenu(f), i => hasClass(i, 'vam-map-chat-save'));
+  assert.equal(save.attrs['aria-disabled'], 'true'); assert.match(visibleText(save), /no finished chat/, 'the reason is shown in the item');
+  f.panel.begin('q'); const nw = find(hmMenu(f), i => hasClass(i, 'vam-map-chat-new'));
+  assert.equal(nw.attrs['aria-disabled'], 'true'); assert.match(visibleText(nw), /AI turn ends/);
+  const bare = panelFixture(); bare.panel.setOpen(true); assert.equal(find(bare.panel.el, i => hasClass(i, 'vam-map-chat-resume-open')), undefined, 'no resume item without the host summary');
+});
+
+// AI-03 (Map side): the foot is ＋ · model · ⚙ · Auto; ⚙ opens the execution settings (switch, picture mode, flow, real write scope).
+const setBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.settingsEl; };
+const setMenu = f => f.panel.settingsMenuEl;
+const setKey = (f, k, extra = {}) => { let prevented = false, stopped = false; setMenu(f).fire('keydown', { key: k, isComposing: false, shiftKey: false, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; }, ...extra }); return { prevented, stopped }; };
+const autoHost = (extra = {}) => { const s = { on: false, sets: [] }; const f = panelFixture({ autoApply: () => s.on, setAutoApply: v => { s.sets.push(v); s.on = v; }, ...extra }); f.panel.setOpen(true); return { ...f, s }; };
+
+test('AI-03 foot: the model, ⚙ and "Auto" share the foot beside the plus key; ⚙ is labelled, collapsed, and the popover holds the real write scope (not "selected only")', () => {
+  const f = autoHost(); const foot = f.panel.modelEl.parent;
+  assert.ok(hasClass(foot, 'vam-map-chat-foot')); assert.deepEqual(foot.children.map(c => c === f.panel.modelEl ? 'model' : c === setBtn(f) ? 'settings' : c === f.panel.autoLabelEl ? 'auto' : '?'), ['model', 'settings', 'auto']);
+  assert.equal(setBtn(f).attrs['aria-label'], 'Execution settings'); assert.equal(setBtn(f).attrs['aria-expanded'], 'false'); assert.equal(setMenu(f).hidden, true);
+  setBtn(f).click(); assert.equal(setMenu(f).hidden, false); assert.equal(setBtn(f).attrs['aria-expanded'], 'true');
+  const text = visibleText(setMenu(f)); assert.match(text, /Write scope/); assert.match(text, /Per your instruction and current permissions \(not only the selected cards\)/);
+  assert.doesNotMatch(text, /selected only/i);
+});
+test('AI-03 auto: the switch lives in the popover; "Auto" shows beside ⚙ only while it is on, follows the host value, and the warning stays outside the popover', () => {
+  const f = autoHost(); const label = f.panel.autoLabelEl; assert.equal(label.hidden, true); assert.equal(label.text, 'Auto');
+  setBtn(f).click(); const on = findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0]; on.click(); eq(f.s.sets, [true]); assert.equal(label.hidden, false);
+  const warn = find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-auto-apply-warning')); assert.equal(find(setMenu(f), i => i === warn), undefined, 'the full warning is outside the popover'); assert.equal(f.panel.bodyEl.children.includes(warn), true);
+  find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply-more')).click(); assert.equal(warn.hidden, false, 'Details opens it, still outside ⚙'); setBtn(f).click(); assert.equal(setMenu(f).hidden, true); assert.equal(warn.hidden, false, 'closing ⚙ keeps the warning in view');
+  f.s.on = false; f.panel.refreshAutoApply(); assert.equal(label.hidden, true); assert.equal(warn.hidden, true);
+  f.s.on = true; f.panel.refreshAutoApply(); assert.equal(label.hidden, false, 'a repainted panel follows the host');
+  assert.equal(find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-auto-apply') && i.parent === f.panel.bodyEl), undefined, 'no switch row in the page any more');
+});
+test('AI-03 unsupported: a host without the auto-apply hooks has no switch and no "Auto"; picture mode appears only with a picture; state survives close and reopen of ⚙', () => {
+  const plain = panelFixture(); plain.panel.setOpen(true); assert.equal(find(plain.panel.settingsMenuEl, i => hasClass(i, 'vam-map-chat-auto-apply')).hidden, true); assert.equal(plain.panel.autoLabelEl.hidden, true);
+  const f = autoHost(); setBtn(f).click(); findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0].click(); setBtn(f).click(); setBtn(f).click();
+  assert.deepEqual(findAll(setMenu(f), i => i.tag === 'button' && (i.text === 'Off' || i.text === 'On')).map(b => b.attrs['aria-pressed']), ['false', 'true'], 'the choice is still on after close and reopen'); eq(f.s.sets, [true]);
+  const img = imageHostFixture(); const mode = () => find(img.panel.settingsMenuEl, i => hasClass(i, 'vam-map-chat-image-mode')); assert.equal(mode().hidden, false); assert.ok(find(img.panel.settingsMenuEl, i => i === mode()), 'picture mode is in the popover');
+  img.set(null); assert.equal(mode().hidden, true, 'no picture, no picture mode');
+});
+test('AI-03 keyboard: arrows/Home/End move over the reachable controls and wrap, Escape closes only the popover and returns focus to ⚙ (also from ⚙), Tab past the last control closes, outside press closes, opening ＋ closes it', () => {
+  const f = autoHost(); setBtn(f).click(); const keys = () => f.panel.settingsKeys();
+  assert.equal(f.page.doc.activeElement, keys()[0], 'the first control takes the focus'); assert.equal(keys().length, 2, 'only Off and On while nothing else applies');
+  setKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, keys()[1]); setKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, keys()[0], 'wraps'); setKey(f, 'End'); assert.equal(f.page.doc.activeElement, keys()[1]); setKey(f, 'Home'); assert.equal(f.page.doc.activeElement, keys()[0]);
+  const tabIn = setKey(f, 'Tab'); assert.equal(tabIn.prevented, false); assert.equal(setMenu(f).hidden, false, 'Tab inside keeps it open'); 
+  const esc = setKey(f, 'Escape'); assert.ok(esc.prevented && esc.stopped, 'the window does not fold'); assert.equal(setMenu(f).hidden, true); assert.equal(f.page.doc.activeElement, setBtn(f)); assert.equal(f.panel.isOpen, true);
+  setBtn(f).click(); setBtn(f).fire('keydown', { key: 'Escape', isComposing: false, preventDefault() {}, stopPropagation() {} }); assert.equal(setMenu(f).hidden, true, 'Escape on the key closes it too'); assert.equal(f.page.doc.activeElement, setBtn(f));
+  setBtn(f).click(); f.page.doc.activeElement = keys().at(-1); setKey(f, 'Tab'); assert.equal(setMenu(f).hidden, true, 'Tab past the last control closes');
+  setBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: f.parts.input() })); assert.equal(setMenu(f).hidden, true, 'a press outside closes'); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
+  setBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: keys()[0] })); assert.equal(setMenu(f).hidden, false, 'a press inside does not');
+  plusBtn(f).click(); assert.equal(setMenu(f).hidden, true, 'one popover at a time'); assert.equal(plusMenu(f).hidden, false);
+  f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
+});
+test('AI-03 flow: the whole-flow block is in the popover, reachable by keyboard while auto-apply is on, and is not shown with the switch off', () => {
+  const f = autoHost(); setBtn(f).click(); findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0].click();
+  f.panel.setFlowProgress({ steps: [{ name: 'A', status: 'current' }, { name: 'B', status: 'todo' }], round: 1, calls: 1, maxCalls: 300 });
+  const flow = find(setMenu(f), i => hasClass(i, 'vam-map-chat-flow')); assert.ok(flow); assert.equal(flow.hidden, false);
+  const head = find(flow, i => hasClass(i, 'vam-map-chat-flow-head')); assert.ok(f.panel.settingsKeys().includes(head), 'the head is a key of the popover'); assert.equal(head.attrs['aria-expanded'], 'false');
+  head.click(); assert.equal(find(setMenu(f), i => hasClass(i, 'vam-map-chat-flow-head')).attrs['aria-expanded'], 'true', 'step selection list opens');
+  findAll(setMenu(f), i => i.tag === 'button' && i.text === 'Off')[0].click(); assert.equal(flow.hidden, true);
+});
+
+test('AI-02 plus: on the opening screen the hero examples are untouched and the plus works; the research tab (a claim, not an instruction) hides it and closes an open menu', () => {
+  const f = heroFixture(); const c = f.panel;
+  assert.ok(findAll(c.examplesEl, i => i.tag === 'button').length > 0, 'the empty-map examples stay'); assert.equal(plusBtn(f).hidden, false);
+  plusBtn(f).click(); assert.equal(plusMenu(f).hidden, false);
+  key(c.mapTabEl, { key: 'ArrowRight' });
+  assert.equal(plusBtn(f).hidden, true); assert.equal(plusMenu(f).hidden, true); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false');
+  key(c.researchTabEl, { key: 'ArrowLeft' }); assert.equal(plusBtn(f).hidden, false);
 });
 
 test('map chat: dragging over the panel is accepted and highlighted, leaving clears it', () => {
@@ -210,10 +444,10 @@ test('map chat: dragging over the panel is accepted and highlighted, leaving cle
 test('map chat: selected cards show as references that cannot be removed here, and a dragged card is not listed twice', () => {
   const f = panelFixture(); f.panel.setOpen(true);
   f.select(['a', 'b']);
-  eq(f.parts.chipTexts(), ['Selected: Topic A', 'Selected: Topic B']);
+  eq(f.parts.chipTexts(), ['Topic A', 'Topic B']);
   assert.equal(findAll(f.parts.chips(), i => i.tag === 'button').length, 0);
   f.panel.addTopicReference('a');
-  eq(f.parts.chipTexts(), ['Selected: Topic B', 'Topic: Topic A']);
+  eq(f.parts.chipTexts(), ['Topic B', 'Topic: Topic A']);
   f.select(['zzz']);
   eq(f.parts.chipTexts(), ['Topic: Topic A'], 'a selected card that is not on the map is not shown');
 });
@@ -231,7 +465,7 @@ test('map chat: while the AI works Stop is shown with a visible status, the repl
   f.panel.finish('final answer', [{ status: 'done', text: 'Done: A' }, { status: 'skipped', text: 'Skipped: B' }]);
   assert.equal(f.parts.status().text, ''); assert.equal(f.parts.send().hidden, false); assert.equal(f.parts.stop().hidden, true);
   eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Skipped: B'], 'the done line is folded; the skipped one is shown');
-  openDetails(f.parts.log()); eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Skipped: B', 'Done: A'], 'View details brings the done line');
+  openDetails(f.parts.log()); eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Done: A', 'Skipped: B'], 'the line opens onto the done line, above the exceptions that stay in the conversation');
   eq(f.panel.turns(), [{ role: 'user', text: 'ask' }, { role: 'assistant', text: 'final answer' }]);
 });
 
@@ -1356,9 +1590,9 @@ integrationTest('map chat: the selection (one card, or the selected set) shows a
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
   h.view.selection.setSelected(h.ids.a); h.view.paintCards([h.ids.a]);
   const labels = () => findAll(chat.chipsEl, i => hasClass(i, 'vam-map-chat-chip-label')).map(i => i.text);
-  eq(labels(), ['Selected: Body']);
+  eq(labels(), ['Body']);
   h.view.selection.retryFailed([h.ids.b, h.ids.c]); /* set + mode on, selected kept */ h.view.paintCards([h.ids.b]);
-  eq(labels(), ['Selected: Mind', 'Selected: REM'], 'in selection mode the selected set becomes the references');
+  eq(labels(), ['Mind', 'REM'], 'in selection mode the selected set becomes the references');
 });
 
 // ---- dragging a card onto the panel -------------------------------------------------------------------------------
@@ -1376,6 +1610,19 @@ async function dragHarness() {
   const up = () => events.get('pointerup')({ type: 'pointerup' });
   return { ...h, chat, card, events, changes, down, move, up };
 }
+
+integrationTest('AI-01: the chat host deselects one card through the view selection (multi, primary, tab stop), never deletes the card, and the chip row follows', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open(); const { a, b } = h.ids;
+  h.view.applySelectionChange(h.view.selection.replaceMulti([a, b]));
+  chat.refreshSelection(); eq(chat.host.selectedIds(), [a, b]); assert.equal(typeof chat.host.deselectTopic, 'function');
+  const before = h.view.map.nodes.length;
+  chat.host.deselectTopic(a);
+  eq(chat.host.selectedIds(), [b]); eq([...h.view.selection.state.multiSelected], [b]);
+  assert.equal(h.view.map.nodes.length, before, 'the card is still on the map');
+  chat.host.deselectTopic(b);
+  eq(chat.host.selectedIds(), []); assert.equal(h.view.selection.state.selected, null);
+  assert.notEqual(h.view.selection.state.tabStopId, undefined);
+});
 
 integrationTest('map chat: releasing a card over the panel adds a topic chip, puts the card back and writes nothing to the map', async () => {
   const d = await dragHarness();
@@ -1857,6 +2104,7 @@ test('map chat D1: the panel chip refreshes on mount, on refreshNote, and a remo
 test('map chat D1: dropped chips keep their remove behaviour with a note chip present', () => {
   const f = panelFixture(); f.panel.setOpen(true); f.showNote('Notes/A.md');
   for (const id of ['a', 'b']) f.panel.addTopicReference(id);
+  openMoreChips(f.panel);
   const removes = () => findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-chip-remove'));
   assert.equal(removes().length, 2); removes()[0].click();
   assert.equal(f.page.doc.activeElement, removes()[0]); assert.equal(f.panel.currentNote(), 'Notes/A.md');
@@ -2987,7 +3235,7 @@ test('P2.4a: the panel offers Locate only for a line whose card is on the map; t
   const locates = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line-locate'));
   assert.equal(locates().length, 1, 'folded: the loud line with a card'); locates()[0].click(); eq(located, ['a']);
   openDetails(f.panel.logEl); assert.equal(locates().length, 2, 'open: the done line with a card too');
-  eq(findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Failed: A (x)', 'Skipped: gone', 'Done: B', 'Done: map']);
+  eq(findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Done: B', 'Done: map', 'Failed: A (x)', 'Skipped: gone']);
   const old = panelFixture({ locateTopic: () => true }); old.panel.restore(restoredConversation()); openDetails(old.panel.logEl);
   assert.ok(findAll(old.panel.logEl, i => hasClass(i, 'vam-map-chat-line')).length > 0); assert.equal(findAll(old.panel.logEl, i => hasClass(i, 'vam-map-chat-line-locate')).length, 0, 'an old record has no card on its lines: no Locate');
 });
@@ -3002,26 +3250,22 @@ test('P2.4a: the record keeps a line as {status, text}: the card id stays in mem
   const f = panelFixture({ locateTopic: () => true }); f.panel.restore({ id: 'c1', restoredAt: new Date(2026, 10, 5).toISOString(), turns: restored.turns }); openDetails(f.panel.logEl);
   assert.equal(findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line-locate')).length, 0);
 });
-test('P2.2a: the line above the message box says what this turn may change: the whole map, and the selection an action without cards uses; three languages', () => {
+test('AI-01: no scope line under the composer (the real scope moves to settings); the field asks what to do, or how to continue once there is context; three languages', () => {
   const f = panelFixture(); f.panel.setOpen(true);
-  const scope = () => find(f.panel.el, i => hasClass(i, 'vam-map-chat-scope'));
-  const form = scope().parent; assert.ok(form.children.indexOf(scope()) < form.children.findIndex(c => hasClass(c, 'vam-map-chat-composer')), 'before the message box');
-  assert.equal(scope().text, 'This turn may change: every card on this map.');
-  f.select(['a']); assert.equal(scope().text, 'This turn may change: every card on this map; an action that names no card uses the selected card (fixed at send).');
-  f.select(['a', 'b']); assert.equal(scope().text, 'This turn may change: every card on this map; an action that names no card uses the 2 selected cards (fixed at send).');
-  f.select(['a', 'gone']); assert.match(scope().text, /uses the selected card/, 'a card no longer on the map is not counted');
-  f.setLanguage('zh-TW'); f.select(['a', 'b']); assert.equal(scope().text, '這輪可改：這張心智圖的所有卡；沒指定卡片的動作用已選的 2 張卡（送出時固定）。');
-  f.select(['a']); assert.equal(scope().text, '這輪可改：這張心智圖的所有卡；沒指定卡片的動作用已選的這張卡（送出時固定）。');
-  f.select([]); assert.equal(scope().text, '這輪可改：這張心智圖的所有卡。');
-  f.setLanguage('zh-CN'); f.select(['a', 'b']); assert.equal(scope().text, '这轮可改：这张地图的所有卡；没指定卡片的动作用已选的 2 张卡（发送时固定）。');
-  f.select([]); assert.equal(scope().text, '这轮可改：这张地图的所有卡。');
+  assert.ok(!find(f.panel.el, i => hasClass(i, 'vam-map-chat-scope')), 'no scope row');
+  const ask = () => f.parts.input().attrs.placeholder;
+  assert.equal(ask(), 'What do you want to do?'); assert.equal(f.parts.chips().hidden, true, 'no chip row without context');
+  f.select(['a']); assert.equal(ask(), 'How would you like to continue?'); assert.equal(f.parts.chips().hidden, false);
+  f.select(['a', 'gone']); assert.equal(f.parts.chipTexts().length, 1, 'a card no longer on the map is not counted');
+  f.setLanguage('zh-TW'); f.select(['a']); assert.equal(ask(), '你想怎麼繼續？'); f.select([]); assert.equal(ask(), '你想做什麼？');
+  f.setLanguage('zh-CN'); f.select([]); assert.equal(ask(), '你想做什么？'); f.select(['a']); assert.equal(ask(), '你想怎么继续？');
   f.setLanguage('en');
 });
 test('E2-stop: in a narrow pane with chips and a wrapped scope line the message box and Stop stay reachable: the body scrolls and the form sticks to its bottom (proxy: real bounding box needs the UI re-check, UI NOT RUN)', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8'); const rule = sel => css.split('\n').find(line => line.startsWith(`${sel} {`)) ?? '';
   assert.match(rule('.vam-map-chat-body'), /overflow-y: auto/, 'what is taller than the pane scrolls inside it instead of being cut off');
   const form = rule('.vam-map-chat-form');
-  assert.match(form, /position: sticky; bottom: 0/, 'the form (scope line, message box, Send/Stop) sticks to the pane bottom');
+  assert.match(form, /position: sticky; bottom: 0/, 'the form (message box with its chips, Send/Stop) sticks to the pane bottom');
   assert.match(form, /background: var\(--background-primary\)/, 'the stuck form hides what scrolls under it');
   assert.doesNotMatch(form, /!important/);
   const f = panelFixture(); f.panel.setOpen(true); f.select(['a', 'b', 'a']);
@@ -3237,7 +3481,7 @@ integrationTest('opening screen: removing the only item does not take the keyboa
 integrationTest('UX B6: on the opening screen the model menu is in the composer after the message field (never in the head row); the head row is hidden there and shows again in the window', async () => {
   const h = await harness({ empty: true }); await h.view.hydrate(); h.repaint(); const chat = h.view.chat; assert.equal(chat.isHero, true);
   const body = () => chat.bodyEl.children;
-  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-2), chat.heroActionsEl, 'the button row is second to last in the body'); assert.equal(chat.heroActionsEl.children[0], chat.examplesEl, 'the examples lead the row'); assert.equal(chat.heroActionsEl.children[1], chat.emptyMapEl, 'the empty-map button follows them'); }
+  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.examplesEl, 'the examples lead the row'); assert.equal(chat.heroActionsEl.children[1], chat.emptyMapEl, 'the empty-map button follows them'); }
   assert.ok(chat.headEl.hasClass('is-hero'), 'the head row is hidden on the opening screen'); assert.equal(find(chat.headEl, i => i === chat.modelEl), undefined, 'the model menu is not in the head row');
   const order = findAll(chat.bodyEl, i => i === chat.heroTitleEl || i === chat.inputEl || i === chat.modelEl).map(i => i === chat.heroTitleEl ? 'title' : i === chat.inputEl ? 'input' : 'model');
   eq(order, ['title', 'input', 'model'], 'reading and Tab order: the question, the field, then the model');
@@ -3328,8 +3572,8 @@ test('P8 research tab: description, usage warning with 122, no start button, mod
   const warn = find(c.researchPanelEl, i => hasClass(i, 'vam-map-chat-argument-usage'));
   assert.match(warn.text, /122 AI calls/, 'usage shows 122'); assert.match(warn.text, /^⚠ /);
   assert.equal(findAll(c.bodyEl, i => i.tag === 'button' && /Start research/.test(i.text ?? '')).length, 0, 'no start-research button');
-  const box = c.inputEl.parent; assert.equal(c.modelEl.parent, box); assert.equal(c.sendEl.parent, box);
-  assert.ok(box.children.indexOf(c.inputEl) < box.children.indexOf(c.modelEl) && box.children.indexOf(c.modelEl) < box.children.indexOf(c.sendEl), 'field, model, send key');
+  const box = c.inputEl.parent; assert.equal(c.modelEl.parent.parent, box); assert.ok(hasClass(c.modelEl.parent, 'vam-map-chat-foot')); assert.equal(c.sendEl.parent, box);
+  assert.ok(box.children.indexOf(c.inputEl) < box.children.indexOf(c.modelEl.parent) && box.children.indexOf(c.modelEl.parent) < box.children.indexOf(c.sendEl), 'field, foot with the model, send key');
   assert.equal(c.sendEl.tag, 'button'); assert.equal(c.sendEl.attrs['aria-label'], 'Start research'); c.mapTabEl.click(); assert.equal(c.sendEl.attrs['aria-label'], 'Send', 'the map tab keeps the ordinary label');
 });
 
@@ -3542,10 +3786,10 @@ test('map chat composer: the styles put the keys inside the box with theme varia
   const rule = sel => lines.find(line => line.startsWith(`${sel} {`)) ?? '';
   assert.match(rule('.vam-map-chat-composer'), /position: relative/);
   assert.match(rule('.vam-map-chat-composer button.vam-map-chat-send, .vam-map-chat-composer button.vam-map-chat-stop'), /position: absolute; right: \d+px; bottom: \d+px;[^}]*border-radius: 50%/);
-  assert.match(rule('.vam-map-chat-composer button.vam-map-chat-send'), /background: transparent/, 'idle: no fill');
+  assert.match(rule('.vam-map-chat-composer button.vam-map-chat-send'), /background: var\(--text-normal\)/, 'idle: round filled arrow (mockup)');
   // The shared key rule sets display at (0,2,1); the hide rule must match it, or both keys paint on the same spot.
   assert.match(rule('.vam-map-chat-composer button.vam-map-chat-send.is-hidden, .vam-map-chat-composer button.vam-map-chat-stop.is-hidden, .vam-map-chat-composer button.vam-map-chat-send[hidden], .vam-map-chat-composer button.vam-map-chat-stop[hidden]'), /display: none/, 'a hidden key is not drawn');
-  assert.match(rule('.vam-map-chat-composer button.vam-map-chat-stop'), /background: transparent; color: var\(--text-muted\)/, 'working: the stop key has no accent disc (chat layout)');
+  assert.match(rule('.vam-map-chat-composer button.vam-map-chat-stop'), /background: var\(--text-normal\); color: var\(--background-primary\)/, 'working: the stop key is a round filled disc in the text colour, never the accent (mockup)');
   for (const line of lines.filter(l => l.includes('.vam-map-chat-composer'))) assert.doesNotMatch(line, /#[0-9a-fA-F]{3,8}\b|rgb\(/, 'theme variables only');
   for (const gone of ['.vam-map-chat-suggest', '.vam-map-chat-suggestion', '.vam-map-chat-side']) assert.equal(css.includes(gone), false, `${gone} is gone`);
 });
@@ -3595,9 +3839,9 @@ integrationTest('B1 ui: Escape on any control of the window folds it; the view\'
 
 integrationTest('B1 ui: Tab order follows the document: the reference chips, then the message field, then Send', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); chat.addTopicReference(h.ids.a);
-  const focusable = findAll(chat.bodyEl, i => (i.tag === 'button' || i.tag === 'textarea' || i.tag === 'select') && !i.hidden && i.attrs.tabindex !== '-1');
-  const names = focusable.map(i => hasClass(i, 'vam-map-chat-chip-remove') ? 'chip' : i === chat.inputEl ? 'input' : hasClass(i, 'vam-map-chat-send') ? 'send' : hasClass(i, 'vam-map-chat-stop') ? 'stop' : hasClass(i, 'vam-map-chat-resume-open') ? 'resume' : i.tag === 'select' ? 'model' : i.text === 'Off' || i.text === 'On' ? 'switch' : 'other');
-  const tail = names.slice(names.indexOf('chip')).filter(n => n !== 'stop'); eq(tail, ['chip', 'switch', 'switch', 'resume', 'input', 'model', 'send'], 'the auto-apply Off/On row sits above the field; the resume-summary button (P4.8) is just above the field; the model menu is in the composer, between the field and Send');
+  const focusable = findAll(chat.bodyEl, i => (i.tag === 'button' || i.tag === 'textarea' || i.tag === 'select') && !i.hidden && i.attrs.tabindex !== '-1' && !find(chat.settingsMenuEl, x => x === i)); // a closed popover is not in the Tab order
+  const names = focusable.map(i => hasClass(i, 'vam-map-chat-chip-remove') ? 'chip' : i === chat.inputEl ? 'input' : hasClass(i, 'vam-map-chat-send') ? 'send' : hasClass(i, 'vam-map-chat-stop') ? 'stop' : hasClass(i, 'vam-map-chat-resume-open') ? 'resume' : hasClass(i, 'vam-map-chat-plus') ? 'plus' : hasClass(i, 'vam-map-chat-settings') ? 'settings' : i.tag === 'select' ? 'model' : i.text === 'Off' || i.text === 'On' ? 'switch' : 'other');
+  const tail = names.slice(names.indexOf('chip')).filter(n => n !== 'stop'); eq(tail, ['chip', 'input', 'plus', 'model', 'settings', 'send'], 'the resume summary now lives in the header menu (closed: not in the Tab order); inside the box the reference chips come first, then the field, the plus menu key, the model menu, the settings key and Send (AI-01..03); the Off/On switch lives in the settings popover, not in the page');
   assert.ok(!focusable.some(i => i.attrs.tabindex && Number(i.attrs.tabindex) > 0), 'no positive tabindex');
 });
 
@@ -3660,7 +3904,7 @@ integrationTest('B1 ui: result lines name their status in words; done lines fold
   chat.finish('r', [{ status: 'done', text: 'Done: A' }, { status: 'skipped', text: 'Skipped: B (the topic is no longer on the map)' }, { status: 'failed', text: 'Failed: C (boom)' }, { status: 'done', text: 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.' }]);
   const lines = findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line')); eq(lines.map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Failed', 'Undo'], 'the done line is folded; skipped, failed and the closing note are shown'); assert.ok(hasClass(lines.at(-1), 'is-note'));
   assert.equal(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1);
-  openDetails(chat.logEl); eq(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line')).map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Failed', 'Done', 'Undo'], 'View details brings the done line; the closing note stays last');
+  openDetails(chat.logEl); eq(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line')).map(l => l.text.split(':')[0].split(' ')[0]), ['Done', 'Skipped', 'Failed', 'Undo'], 'the line opens onto the done line, above the exceptions; the closing note stays last');
 });
 
 integrationTest('book plan chat: a loud done line is shown without View details, and is not folded into the count', async () => {
@@ -3682,8 +3926,8 @@ integrationTest('B1 ui: done result lines fold into a count however many; the to
   const lines = [...Array.from({ length: 18 }, (_, i) => ({ status: 'done', text: `Done: card ${i}` })), { status: 'skipped', text: 'Skipped: x (y)' }, { status: 'skipped', text: 'Skipped: z (w)' }, { status: 'failed', text: 'Failed: q (r)' }, { status: 'done', text: 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.' }];
   chat.finish('r', lines);
   const text = () => visibleText(find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines'))); const shown = () => findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line'));
-  assert.match(text(), /18 done/); eq(shown().map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Skipped', 'Failed', 'Undo'], 'folded: failed and skipped lines and the closing line stay shown'); eq(shown().slice(-1).map(l => l.text), ['Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.'], 'the closing line is last');
-  let toggle = find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')); assert.equal(toggle.text, 'View details'); assert.equal(toggle.attrs['aria-expanded'], 'false'); toggle.click();
+  assert.match(visibleText(find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-counts'))), /18 done/); eq(shown().map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Skipped', 'Failed', 'Undo'], 'folded: failed and skipped lines and the closing line stay shown'); eq(shown().slice(-1).map(l => l.text), ['Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.'], 'the closing line is last');
+  let toggle = find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')); assert.match(visibleText(toggle), /Partly done/); assert.equal(toggle.attrs['aria-expanded'], 'false'); toggle.click();
   assert.equal(shown().length, 22); assert.ok(hasClass(shown().at(-1), 'is-note'), 'still last'); toggle = find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')); assert.equal(toggle.attrs['aria-expanded'], 'true'); assert.equal(h.page.doc.activeElement, toggle);
   toggle.click(); assert.equal(shown().length, 4);
   // Done lines always fold, however few.
@@ -3741,7 +3985,12 @@ test('B1 ui: single sources stay single: one typingInField (4 mentions: the defi
 test('B1 ui: the stylesheet takes colours and sizes from Obsidian variables only, has no floating-window rules left, and keeps the toolbar and zoom rules', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8'); const chatRules = css.split('\n').filter(line => /^\.(vam-map-chat|vam-chat-hero|vam-sr-only|vam-canvas \{)/.test(line)).join('\n');
   assert.ok(chatRules.length > 3000); assert.doesNotMatch(chatRules, /#[0-9a-fA-F]{3,8}\b|rgb\(|rgba\(|hsl\(/, 'no literal colours'); assert.doesNotMatch(css, /has-map-chat-open/, 'the floating-window make-room rules are gone');
-  assert.doesNotMatch(css, /\.vam-map-chat ~ \.vam-canvas-hint/); assert.doesNotMatch(css, /bottom: 392px/); assert.doesNotMatch(chatRules, /border-left|border-right: [2-9]|linear-gradient|background-clip: text/, 'none of the banned surface habits');
+  assert.doesNotMatch(css, /\.vam-map-chat ~ \.vam-canvas-hint/); assert.doesNotMatch(css, /bottom: 392px/); assert.doesNotMatch(chatRules, /linear-gradient|background-clip: text/, 'none of the banned surface habits');
+  // Side-stripe borders are banned on chat surfaces (border-left/right, border-inline-start/end, incl. -color/-style variants). Only the selectors the mockup
+  // requires may have one: VAM_AI_Interface_Mockups.html `.warning{border-left:2px solid ...}`, decision record 2026-11-30-ai-interface-consolidation#12.
+  const sideStripeAllowed = new Set(['.vam-map-chat', /* 1px panel divider, not a stripe */ '.vam-map-chat-plan', '.vam-map-chat-plan.is-pending', '.vam-map-chat-msg.is-error', '.vam-topic-chat-msg.is-failed']);
+  const sideStripe = css.split('\n').filter(line => /^\.(vam-map-chat|vam-topic-chat|vam-chat-hero)/.test(line) && /border-(left|right|inline-start|inline-end)\b/.test(line)).map(line => line.slice(0, line.indexOf(' {'))).filter(selector => !sideStripeAllowed.has(selector));
+  assert.deepEqual(sideStripe, [], 'no side-stripe border outside the mockup allowlist');
   assert.match(css, /^\.vam-map-tools \{ top: 12px; left: 12px;/m); assert.match(css, /^\.vam-zoom-controls \{ right: 12px; bottom: 12px; \}/m);
   assert.match(css, /^\.vam-workspace \{ display: flex;[^}]*position: relative;/m); assert.match(css, /^\.vam-canvas \{ position: relative; display: flex; flex: 1;/m);
   assert.match(css, /\.vam-map-chat\.is-overlay \+ \.vam-canvas \{ margin-left: 28px; \}/, 'B17: the folded chat edge is 28px');
@@ -3988,9 +4237,9 @@ integrationTest('B1 fix 20 and 24: the opening screen asks for a topic and hides
   const hero = await harness({ empty: true }); await hero.view.hydrate(); hero.repaint(); const chat = hero.view.chat;
   assert.equal(chat.inputEl.attrs.placeholder, 'Say what you want to research or organize. One sentence is enough.'); assert.equal(chat.guideEl.hidden, true, 'no guidance on the opening screen');
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8'); assert.match(css, /\.has-chat-hero \.vam-empty \{ display: none; \}/);
-  hero.control.reply = async () => ({ reply: 'ok', actions: [], rejected: [] }); hero.type('Coffee'); await hero.view.sendMapChat(); assert.match(chat.inputEl.attrs.placeholder, /^Ask a question, or ask the AI to change the map/);
+  hero.control.reply = async () => ({ reply: 'ok', actions: [], rejected: [] }); hero.type('Coffee'); await hero.view.sendMapChat(); assert.match(chat.inputEl.attrs.placeholder, /^What do you want to do/);
   const h = await harness(); await h.view.hydrate(); const side = h.open();
-  assert.equal(side.guideEl.hidden, false); assert.equal(visibleText(side.guideEl), 'No messages yet. The AI can build or extend this map, research its topics, or rearrange it.'); assert.equal(side.logEl.hidden, true);
+  assert.equal(side.guideEl.hidden, false); assert.equal(visibleText(side.guideEl), 'What do you want to explore?No messages yet. The AI can build or extend this map, research its topics, or rearrange it.'); assert.equal(side.logEl.hidden, true);
   side.begin('q'); assert.equal(side.guideEl.hidden, true); assert.equal(side.logEl.hidden, false);
 });
 
@@ -4040,7 +4289,7 @@ test('B1 fix 17: retry and "show all" each get their own look, with enough weigh
 
 test('UX B4: the chat title is short in every language and is never cut with an ellipsis (it may wrap instead)', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8'); const rule = css.split('\n').find(line => line.startsWith('.vam-map-chat-title {')) ?? '';
-  assert.equal(rule, '', 'the head has no title element or rule any more (chat layout)');
+  assert.ok(rule && !/text-overflow: ellipsis/.test(rule), 'the head shows the short AI Chat title (AI-06) and it wraps instead of being cut');
   for (const id of ['en', 'zh-TW', 'zh-CN']) { const text = load(`i18n/${id}.ts`)[id.replace('-', '')]['ui.map_chat_title']; assert.ok(text.length <= 8, `${id}: "${text}" is short`); }
 });
 
@@ -4103,9 +4352,9 @@ test('B2-0 F1: the deferred scroll is dropped when the window is folded again be
 // ---- B2-0 F3: the model menu keeps its width at 340px --------------------------------------------------------------------
 integrationTest('B2-0 F3: the model select in the composer gives way to the send key (max-width, ellipsis), and every entry shows its full label (MS-02: no follow-default entry, no shortened default label)', async () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  const rule = css.split('\n').find(line => line.startsWith('.vam-map-chat-composer .vam-map-chat-model {')); assert.ok(rule);
+  const rule = css.split('\n').find(line => line.startsWith('.vam-map-chat-foot {')); assert.ok(rule);
   // Chat layout: the menu sits in the composer; it gives way (max-width, ellipsis) to the send key instead of taking the head's width.
-  assert.match(rule, /max-width: calc\(100% - \d+px\);/); assert.match(rule, /text-overflow: ellipsis/);
+  assert.match(rule, /max-width: calc\(100% - \d+px\);/); assert.match(css.split('\n').find(line => line.startsWith('.vam-map-chat-composer .vam-map-chat-model {')), /text-overflow: ellipsis/);
   const h = await harness(); await h.view.hydrate(); h.plugin.settings.cliModel = 'gpt-6-luna'; h.plugin.modelLabel = id => id.startsWith('claude:') ? 'Claude Sonnet' : `OpenAI Codex · ${id}`;
   const choices = h.view.chatModelChoices(); const current = choices.find(c => c.value === 'gpt-6-luna');
   assert.equal(current.label, 'OpenAI Codex · gpt-6-luna', 'the full name is the label'); assert.equal(current.short, undefined); assert.equal(choices.some(c => c.value === ''), false);
@@ -5194,7 +5443,7 @@ const saveButton = h => find(h.view.chat.headEl, i => i.tag === 'button' && hasC
 const today = () => localDate(new Date());
 integrationTest('B3 save: a button before Close in the head strip; hidden on the opening screen; disabled with a reason until a turn is finished', async () => {
   const { h, chat } = await imageHarness();
-  const order = chat.headEl.children.map(c => c.cls.split(' ')[0]); eq(order, ['vam-map-chat-save', 'vam-map-chat-close'], 'the head holds only Save and Close (chat layout: no title, tag or model menu)');
+  const order = chat.headEl.children.map(c => c.cls.split(' ')[0]); eq(order, ['vam-map-chat-title', 'vam-map-chat-menu-anchor', 'vam-map-chat-close'], 'the head holds the title, the ⋯ menu (Save is in it) and Close (AI-06)'); assert.equal(find(chat.headEl, i => hasClass(i, 'vam-map-chat-save')).parent, find(chat.headEl, i => hasClass(i, 'vam-map-chat-head-menu')));
   const button = saveButton(h); assert.equal(button.attrs['aria-label'], 'There is no finished chat to save yet.', 'bug bash #28: the reason is the accessible name while disabled'); assert.ok(button.attrs.title);
   assert.equal(button.attrs['aria-disabled'], 'true'); assert.equal(button.attrs.title, 'There is no finished chat to save yet.', 'a turn that is still streaming does not count');
   button.click(); await tick(); eq(savedPaths(h), []);
@@ -5944,7 +6193,7 @@ test('bug bash #10: a language change sets the chat window\'s fixed words again,
   assert.equal(chat.sendEl.attrs['aria-label'], 'Send');
   await plugin.changeLanguage('zh-TW');
   assert.ok(chat.el === el, 'not rebuilt');
-  assert.equal(visibleText(chat.guideEl), '還沒有對話。AI 可以建立或擴充這張心智圖、研究其中的議題，或重新整理版面。', 'the guidance a screen reader reads follows the language (the head has no title any more)');
+  assert.equal(visibleText(chat.guideEl), '你想探索什麼？還沒有對話。AI 可以建立或擴充這張心智圖、研究其中的議題，或重新整理版面。', 'the guidance a screen reader reads follows the language (the head has no title any more)');
   assert.equal(chat.sendEl.attrs['aria-label'], '送出');
   assert.equal(chat.stopEl.attrs['aria-label'], '停止'); assert.equal(chat.inputEl.attrs['aria-label'], '傳給 AI 的訊息');
   assert.equal(chat.bodyEl.attrs['aria-label'], '問 AI');
@@ -7086,7 +7335,8 @@ const stalePress = (el, calls) => { el.click(); key(el, { key: 'Enter' }); key(e
 test('map chat records: the New conversation button exists only while records are on, and the title row is unchanged otherwise', () => {
   const off = panelFixture(); off.panel.setOpen(true);
   assert.equal(newButton(off), undefined);
-  eq(off.panel.headEl.children.map(c => c.cls.split(' ')[0]), ['vam-map-chat-save', 'vam-map-chat-close']);
+  eq(off.panel.headEl.children.map(c => c.cls.split(' ')[0]), ['vam-map-chat-title', 'vam-map-chat-menu-anchor', 'vam-map-chat-close']);
+  eq(find(off.panel.headEl, i => hasClass(i, 'vam-map-chat-head-menu')).children.map(c => c.cls.split(' ')[0]), ['vam-map-chat-save'], 'the menu holds Save only');
   const falsy = panelFixture({ recordsEnabled: () => false, newConversation() {} }); falsy.panel.setOpen(true);
   assert.equal(newButton(falsy), undefined);
   let on = true; const calls = [];
@@ -7094,7 +7344,8 @@ test('map chat records: the New conversation button exists only while records ar
   const button = newButton(f);
   assert.ok(button); assert.equal(button.attrs['aria-label'], 'New conversation'); assert.equal(button.attrs.title, 'New conversation');
   assert.equal(button.attrs.type, 'button', 'a real button: Tab, Enter and Space work');
-  eq(f.panel.headEl.children.map(c => c.cls.split(' ')[0]), ['vam-map-chat-new', 'vam-map-chat-save', 'vam-map-chat-close']);
+  eq(f.panel.headEl.children.map(c => c.cls.split(' ')[0]), ['vam-map-chat-title', 'vam-map-chat-menu-anchor', 'vam-map-chat-close']);
+  eq(find(f.panel.headEl, i => hasClass(i, 'vam-map-chat-head-menu')).children.map(c => c.cls.split(' ')[0]), ['vam-map-chat-new', 'vam-map-chat-save'], 'the menu holds New, then Save');
   on = false; f.panel.refreshNote(); f.panel.begin('q'); f.panel.finish('a', []);
   assert.equal(newButton(f), undefined, 'switching records off removes the button');
 });
@@ -7584,14 +7835,14 @@ test('map chat steer N1/N2: Enter with no text, Shift+Enter and an IME confirmat
 test('map chat steer: while working the field says what to type, shows "Enter to add" only with text, and names the key; the stop key is the only button', () => {
   const f = panelFixture({ steer() {} }); f.panel.setOpen(true); const input = f.parts.input();
   const hint = () => find(f.panel.el, i => hasClass(i, 'vam-map-chat-steer-hint'));
-  assert.equal(input.attrs.placeholder.startsWith('Ask a question'), true); assert.equal(hint().hidden, true);
+  assert.equal(input.attrs.placeholder.startsWith('What do you want to do'), true); assert.equal(hint().hidden, true);
   f.panel.begin('q');
   assert.equal(input.attrs.placeholder, 'What do you want to add? The AI reads it midway through this reply.');
   assert.equal(hint().hidden, true, 'no text, no hint'); assert.equal(input.attrs['aria-describedby'], undefined);
   input.value = 'x'; input.fire('input');
   assert.equal(hint().hidden, false); assert.equal(hint().text, 'Enter to add'); assert.equal(input.attrs['aria-describedby'], hint().attrs.id); assert.equal(input.attrs['aria-keyshortcuts'], 'Enter');
   assert.equal(f.parts.send().hidden, true, 'no second button'); assert.equal(f.parts.stop().hidden, false);
-  f.panel.markStopped(); assert.equal(input.attrs.placeholder.startsWith('Ask a question'), true, 'the ordinary hint comes back'); assert.equal(hint().hidden, true); assert.equal(input.attrs['aria-keyshortcuts'], undefined);
+  f.panel.markStopped(); assert.equal(input.attrs.placeholder.startsWith('What do you want to do'), true, 'the ordinary hint comes back'); assert.equal(hint().hidden, true); assert.equal(input.attrs['aria-keyshortcuts'], undefined);
 });
 
 test('map chat steer: a follow-up is a bubble under the question and above the answer, tagged in words; queued says so; the field empties and the live region says it once', () => {
@@ -7860,12 +8111,12 @@ integrationTest('map chat steer: a reply with a plan keeps the waiting follow-up
 });
 
 // ---- F-b: mockup 方案甲 (M5) and the open plan card (M6) --------------------------------------------------------------------
-test('F-b M5 chip: a picture chip has a pin icon and a visible small heading "References for the AI"; the heading is not there without a picture; the seen line has an eye icon; icons are aria-hidden', () => {
+test('F-b M5 chip: a picture chip has a pin icon and no separate heading (the chips sit inside the composer); the seen line has an eye icon; icons are aria-hidden', () => {
   const f = imageHostFixture(null); const label = () => findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-refs-label'));
   f.panel.refreshSelection();
   assert.equal(label().length, 0, 'no picture: no heading');
   f.set({ id: 'i1', kind: 'annotated', note: 'Cow cuts', name: 'a.png' });
-  assert.equal(label().length, 1); assert.equal(label()[0].text, 'References for the AI'); assert.equal(label()[0].children.length, 0);
+  assert.equal(label().length, 0, 'AI-01: no standalone references heading, with or without a picture');
   const chip = find(f.panel.chipsEl, i => hasClass(i, 'is-image'));
   const icon = find(chip, i => hasClass(i, 'vam-map-chat-chip-icon'));
   assert.equal(icon.iconName, 'map-pin'); assert.equal(icon.attrs['aria-hidden'], 'true');
@@ -8411,16 +8662,16 @@ test('ticket 06 control: a conversation without a chain gives exactly the pairs 
 test('P4 round: an automatic round shows a separator with the round and what is left (also in Traditional Chinese), the reader hears the round once, and a restored round shows its separator too', () => {
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('go'); f.panel.finish('Started.', []);
   f.panel.beginAutoRound(2, 8, REMAINING, autoOrigin());
-  const sep = find(f.parts.log(), i => hasClass(i, 'is-auto')); assert.equal(sep.hidden, undefined === sep.hidden ? undefined : false, 'the separator row is shown');
+  assert.equal(find(f.parts.log(), i => hasClass(i, 'is-auto')), undefined, 'no separator row: the round is listed in the record of the task'); openDetails(f.parts.log());
   eq(classTexts(f.parts.log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 2 of 8']); eq(classTexts(f.parts.log(), 'vam-map-chat-auto-left'), ['Left to do: Fill in the review skills']);
   assert.match(f.panel.liveEl.text, /round 2 of 8\. Preparing/, 'one sentence for the round, with the stage that opens it'); eq(f.panel.turns().map(t => t.role), ['user', 'assistant']);
-  f.panel.finish('Done.', []); f.panel.beginAutoRound(3, 8, '', autoOrigin(), { failed: 2, succeeded: 3 });
+  f.panel.finish('Done.', []); f.panel.beginAutoRound(3, 8, '', autoOrigin(), { failed: 2, succeeded: 3 }); openDetails(f.parts.log());
   eq(classTexts(f.parts.log(), 'vam-map-chat-auto-left').length, 1, 'no remaining, no line'); eq(classTexts(f.parts.log(), 'vam-map-chat-auto-note'), ['Some research failed (failed: 2, worked: 3), so this round builds only on what worked.']);
-  const z = panelFixture(); z.setLanguage('zh-TW'); z.panel.setOpen(true); z.panel.begin('go'); z.panel.finish('好', []); z.panel.beginAutoRound(2, 8, '依研究結果補齊子議題', autoOrigin(), { failed: 2, succeeded: 3 });
+  const z = panelFixture(); z.setLanguage('zh-TW'); z.panel.setOpen(true); z.panel.begin('go'); z.panel.finish('好', []); z.panel.beginAutoRound(2, 8, '依研究結果補齊子議題', autoOrigin(), { failed: 2, succeeded: 3 }); openDetails(z.parts.log());
   eq(classTexts(z.parts.log(), 'vam-map-chat-auto-title'), ['自動接續・第 2／8 輪']); eq(classTexts(z.parts.log(), 'vam-map-chat-auto-left'), ['剩下：依研究結果補齊子議題']); eq(classTexts(z.parts.log(), 'vam-map-chat-auto-note'), ['有 2 張卡研究失敗，只依成功的 3 篇接著做。']); z.setLanguage('en');
   const r = panelFixture(); r.panel.setOpen(true);
   r.panel.restore({ id: 'x', restoredAt: null, turns: [{ message: 'go', reply: 'One', lines: [], modelLabel: '', stalePlan: false }, { message: 'go', reply: 'Two', lines: [{ status: 'done', text: 'Added', basis: researchBasis('Notes') }], modelLabel: '', stalePlan: false, auto: true, round: 3 }, { message: 'go', reply: 'Three', lines: [], modelLabel: '', stalePlan: false, auto: true }] });
-  eq(classTexts(r.parts.log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 3 of 8', 'Automatic continuation'], 'a record with no round names no round'); assert.equal(findAll(r.parts.log(), i => hasClass(i, 'is-auto')).every(row => !row.hidden), true);
+  openDetails(r.parts.log()); eq(classTexts(r.parts.log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 3 of 8', 'Automatic continuation'], 'a record with no round names no round'); assert.equal(findAll(r.parts.log(), i => hasClass(i, 'is-auto')).length, 0, 'the rounds of a restored task are one line, not rows');
   eq(basisOf(r.parts.log()), ['Based on research note “Notes” (cards: 1)'], 'the basis comes back with the lines');
 });
 
@@ -8447,7 +8698,7 @@ test('P4 wait: the row says how far, what is left and the seconds (hidden from r
   f.parts.stop().click(); assert.equal(f.calls.stop, 1, 'Stop goes to the host');
   f.panel.setChainWaiting({ kinds: ['expand'], total: 2, settled: 0 }, ''); eq(classTexts(f.parts.log(), 'vam-map-chat-chain-wait-label'), ['Expanding 0/2']); eq(classTexts(f.parts.log(), 'vam-map-chat-chain-wait-left'), [], 'nothing left, no line');
   f.panel.setChainWaiting({ kinds: ['research', 'expand'], total: 3, settled: 0 }, ''); eq(classTexts(f.parts.log(), 'vam-map-chat-chain-wait-label'), ['Researching and expanding 0/3']);
-  f.panel.setChainWaiting(null); assert.equal(row(), undefined, 'the row goes'); assert.equal(f.parts.stop().hidden, true); assert.equal(s.intervals.size, 0, 'the timer is cleared'); assert.equal(f.parts.input().attrs.placeholder.startsWith('Ask a question'), true);
+  f.panel.setChainWaiting(null); assert.equal(row(), undefined, 'the row goes'); assert.equal(f.parts.stop().hidden, true); assert.equal(s.intervals.size, 0, 'the timer is cleared'); assert.equal(f.parts.input().attrs.placeholder.startsWith('What do you want to do'), true);
   assert.equal(find(f.panel.el, i => hasClass(i, 'vam-map-chat-steer-hint')).text, '');
   f.panel.setChainWaiting({ kinds: ['research'], total: 1, settled: 0 }, 'x'); f.panel.reset(); assert.equal(s.intervals.size, 0, 'a reset clears the timer too'); assert.equal(f.panel.chainWaiting, null);
   const z = panelFixture(); z.setLanguage('zh-TW'); z.panel.setOpen(true); z.panel.begin('go'); z.panel.finish('好', []); z.panel.setChainWaiting({ kinds: ['research'], total: 5, settled: 0 }, '依研究結果補齊子議題');
@@ -8511,7 +8762,7 @@ integrationTest('P4 view: the full flow is on screen - the wait row, Stop, the s
   chainReplies(h, say('Added.', [{ kind: 'add_child', parentId: rootId, title: 'Alpha', summary: 'a' }, { kind: 'add_child', parentId: rootId, title: 'Beta', summary: 'b' }], ''));
   settleRun(runs[0]); await until(() => h.view.chatChain === null && h.control.requests.length === 2);
   assert.equal(waitRow(), undefined, 'the wait row is gone'); assert.equal(chat.stopEl.hidden, true);
-  eq(classTexts(log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 2 of 8']); eq(classTexts(log(), 'vam-map-chat-auto-left'), ['Left to do: Add the subtopics from the research']);
+  openDetails(log()); eq(classTexts(log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 2 of 8']); eq(classTexts(log(), 'vam-map-chat-auto-left'), ['Left to do: Add the subtopics from the research']);
   eq(basisOf(log()), ['Titles only (cards: 1) (no note was read for these)', 'Based on research note “Pstack” (cards: 2)']); eq(noteOf({ parts: { log } }), ['Done after 2 rounds.']);
   const one = await harness(); await one.view.hydrate(); const ochat = one.open(); chainReplies(one, say('Built it.', [addRoot('q', 'Quick')], '')); one.type('go'); await one.view.sendMapChat();
   eq(noteOf({ parts: { log: () => ochat.logEl } }), [], 'one round that finished adds no closing line'); eq(classTexts(ochat.logEl, 'vam-map-chat-auto-title'), []);
@@ -8855,7 +9106,7 @@ integrationTest('R5 O6: an auto round restores its "left" line and a chain end i
   const shown = async ls => { const r = await harness({ records: true }); await r.view.hydrate(); await seedRecord(r, ls.map(l => ({ ...l })), id); const c = r.open(); await until(() => c.hasMessages); return { c, text: visibleText(c.logEl), msgs: c.transcript() }; };
   const back = await shown(lines);
   eq(back.msgs.map(m => m.chainNote?.text).filter(Boolean), liveNotes, 'the restored sentence is the live one');
-  assert.ok(findAll(back.c.logEl, i => hasClass(i, 'vam-map-chat-auto-left')).map(visibleText).some(x => /Add the subtopics/.test(x)), 'the left line is back');
+  openDetails(back.c.logEl); assert.ok(findAll(back.c.logEl, i => hasClass(i, 'vam-map-chat-auto-left')).map(visibleText).some(x => /Add the subtopics/.test(x)), 'the left line is back');
   assert.equal(back.c.pendingPlan(), null, 'nothing resumes'); assert.equal(back.c.isBusy, false);
   const forged = lines.map(l => (l.type === 'event' && l.kind === 'chain_end' ? { ...l, reason: '<img src=x onerror=alert(1)>', remaining: '<b>x</b>' } : l));
   const bad = await shown(forged); assert.equal(bad.msgs.filter(m => m.chainNote).length, 0, 'an unknown reason shows nothing'); assert.doesNotMatch(bad.text, /<img|onerror/);
@@ -9129,22 +9380,23 @@ const planOf = (aiWork, extra = {}) => ({ reasons: ['r'], items: ['i1', 'i2'], g
 test('chat layout: the model menu is in the composer after the message field and before Send (Tab order), never in the head row; the head has no title or tag', () => {
   const f = panelFixture({ recordsEnabled: () => true, newConversation() {} }); f.panel.setOpen(true);
   assert.equal(find(f.panel.headEl, i => i === f.panel.modelEl), undefined, 'the model select is not in headEl');
-  eq(f.panel.headEl.children.map(cls0), ['vam-map-chat-new', 'vam-map-chat-save', 'vam-map-chat-close'], 'only the icons are left in the head row');
-  assert.equal(findAll(f.panel.el, i => hasClass(i, 'vam-map-chat-title') || hasClass(i, 'vam-map-chat-model-tag')).length, 0, 'no title text and no model tag');
+  eq(f.panel.headEl.children.map(cls0), ['vam-map-chat-title', 'vam-map-chat-menu-anchor', 'vam-map-chat-close'], 'the head row holds the title, the ⋯ menu and Close');
+  eq(find(f.panel.headEl, i => hasClass(i, 'vam-map-chat-head-menu')).children.map(cls0), ['vam-map-chat-new', 'vam-map-chat-save'], 'New and Save live in the menu');
+  assert.equal(findAll(f.panel.el, i => hasClass(i, 'vam-map-chat-model-tag')).length, 0, 'no model tag');
   const composer = find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-composer'));
-  const order = composer.children.filter(c => [f.panel.inputEl, f.panel.modelEl, f.panel.sendEl].includes(c)).map(c => c === f.panel.inputEl ? 'input' : c === f.panel.modelEl ? 'model' : 'send');
+  const order = composer.children.filter(c => [f.panel.inputEl, f.panel.modelEl.parent, f.panel.sendEl].includes(c)).map(c => c === f.panel.inputEl ? 'input' : c === f.panel.modelEl.parent ? 'model' : 'send');
   eq(order, ['input', 'model', 'send'], 'Tab order: the field, the model, then Send');
   assert.equal(f.panel.modelEl.attrs['aria-label'], 'Current model: chat and new AI tasks use this one', 'the select keeps its accessible name');
-  const plain = panelFixture(); plain.panel.setOpen(true); eq(plain.panel.headEl.children.map(cls0), ['vam-map-chat-save', 'vam-map-chat-close']);
+  const plain = panelFixture(); plain.panel.setOpen(true); eq(plain.panel.headEl.children.map(cls0), ['vam-map-chat-title', 'vam-map-chat-menu-anchor', 'vam-map-chat-close']);
 });
 
 test('chat layout: the model menu is plain text at the bottom left of the composer and gives way to the steer hint, the stop key and the chain-waiting controls', () => {
-  const model = cssRule('.vam-map-chat-composer .vam-map-chat-model');
-  assert.match(model, /position: absolute; left: 6px; bottom: 6px;/); assert.match(model, /border: 0; background-color: transparent;/); assert.match(model, /text-overflow: ellipsis;/);
-  assert.match(model, /max-width: calc\(100% - 52px\);/, 'room kept for the Send key');
-  assert.match(cssRule('.vam-map-chat.has-steer-hint .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 160px\);/, 'room for the hint beside Stop');
-  assert.match(cssRule('.vam-map-chat.is-chain-waiting .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 90px\);/, 'room for Stop beside Send');
-  assert.match(cssRule('.vam-map-chat.is-chain-waiting.has-steer-hint .vam-map-chat-composer .vam-map-chat-model'), /max-width: calc\(100% - 194px\);/, 'room for the hint, Stop and Send');
+  const model = cssRule('.vam-map-chat-composer .vam-map-chat-model'); const foot = cssRule('.vam-map-chat-foot');
+  assert.match(foot, /position: absolute; left: 34px; bottom: 6px;/); assert.match(model, /border: 0; background-color: transparent;/); assert.match(model, /text-overflow: ellipsis;/);
+  assert.match(foot, /max-width: calc\(100% - 80px\);/, 'room kept for the plus key and the Send key; the model, the settings key and "Auto" share the foot');
+  assert.match(cssRule('.vam-map-chat.has-steer-hint .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 188px\);/, 'room for the hint beside Stop');
+  assert.match(cssRule('.vam-map-chat.is-chain-waiting .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 118px\);/, 'room for Stop beside Send');
+  assert.match(cssRule('.vam-map-chat.is-chain-waiting.has-steer-hint .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 222px\);/, 'room for the hint, Stop and Send');
   assert.match(cssRule('.vam-map-chat-composer .vam-map-chat-steer-hint'), /max-width: 108px; white-space: normal; text-align: right;/, 'the hint has a fixed width the model can leave room for');
   const f = panelFixture(); f.panel.setOpen(true); const hint = () => f.panel.el.hasClass('has-steer-hint');
   assert.equal(hint(), false); f.panel.inputEl.value = 'x'; f.panel.inputEl.fire('input'); assert.equal(hint(), false, 'idle: no hint');
@@ -9153,19 +9405,20 @@ test('chat layout: the model menu is plain text at the bottom left of the compos
 });
 
 test('chat layout: the head row is a thin faint strip that clears on hover or focus, and is gone on the opening screen; the stop key has no accent disc', () => {
-  assert.match(cssRule('.vam-map-chat-head'), /justify-content: flex-end;/); assert.match(cssRule('.vam-map-chat-head'), /opacity: 0\.55;/);
-  assert.match(cssRule('.vam-map-chat:hover .vam-map-chat-head, .vam-map-chat-head:focus-within'), /opacity: 1;/);
-  assert.match(cssRule('.vam-map-chat-head.is-hero'), /display: none;/, 'no empty row on the opening screen');
-  const stop = cssRule('.vam-map-chat-composer button.vam-map-chat-stop'); assert.match(stop, /background: transparent;/); assert.doesNotMatch(stop, /interactive-accent/);
+  assert.doesNotMatch(cssRule('.vam-map-chat-head'), /opacity/, 'the head is not faded: the ⋯ popover inside it must not be');
+  assert.match(cssRule('.vam-map-chat-head.is-hero > :not(.vam-map-chat-menu-anchor)'), /display: none;/, 'on the opening screen only the ⋯ key stays');
+  assert.match(cssRule('.vam-map-chat-head.is-bare'), /display: none;/, 'no empty row on the opening screen');
+  const stop = cssRule('.vam-map-chat-composer button.vam-map-chat-stop'); assert.match(stop, /background: var\(--text-normal\);/); assert.doesNotMatch(stop, /interactive-accent/);
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'styles.css'), 'utf8'), /vam-map-chat-stop \{[^}]*background: var\(--interactive-accent\)/);
 });
 
-test('chat layout: an empty conversation is a dashed box with a faint chat icon; screen readers still read the guidance and it follows the language', () => {
+test('chat layout: an empty conversation is one centered heading; screen readers still read the guidance and it follows the language', () => {
   const f = panelFixture(); f.panel.setOpen(true); const guide = f.panel.guideEl;
-  const icon = find(guide, i => hasClass(i, 'vam-map-chat-guide-icon')); assert.ok(icon); assert.equal(icon.attrs['aria-hidden'], 'true'); assert.equal(icon.iconName, 'message-square');
+  const title = find(guide, i => hasClass(i, 'vam-map-chat-guide-title')); assert.ok(title); assert.equal(title.attrs['aria-hidden'], 'true'); assert.equal(visibleText(title), 'What do you want to explore?');
+  assert.equal(find(guide, i => hasClass(i, 'vam-map-chat-guide-icon')), undefined, 'no icon');
   assert.equal(findAll(guide, i => hasClass(i, 'vam-sr-only')).map(visibleText)[0], 'No messages yet. The AI can build or extend this map, research its topics, or rearrange it.');
-  assert.match(cssRule('.vam-map-chat-guide'), /border: 1px dashed var\(--background-modifier-border\);/);
-  f.setLanguage('zh-TW'); f.panel.relabel(); assert.match(findAll(guide, i => hasClass(i, 'vam-sr-only')).map(visibleText)[0], /^還沒有對話/); f.setLanguage('en');
+  assert.doesNotMatch(cssRule('.vam-map-chat-guide'), /border: 1px dashed/);
+  f.setLanguage('zh-TW'); f.panel.relabel(); assert.match(findAll(guide, i => hasClass(i, 'vam-sr-only')).map(visibleText)[0], /^還沒有對話/); assert.equal(visibleText(title), '你想探索什麼？'); f.setLanguage('en');
 });
 
 test('chat layout: a waiting plan is one summary line (every group label, the delete group too) with Apply, Cancel and View details; the lists wait behind the toggle and focus stays on it', () => {
@@ -9231,16 +9484,25 @@ test('chat layout: opening View details on a waiting plan and then applying it l
   g.panel.settlePlan(other, 'cancelled'); assert.equal(find(g.panel.logEl, i => hasClass(i, 'vam-map-chat-plan-state')) !== undefined, true, 'cancelled still shows its state');
 });
 
+test('chat layout: a stopped turn with done lines reads Stopped on its task line, never Done', () => {
+  const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('q');
+  f.panel.streamReply('some words');
+  const last = f.panel.messages.at(-1); last.lines.push({ status: 'done', text: 'Done: A' });
+  f.panel.markStopped();
+  const text = visibleText(toggleOf(f.panel.logEl));
+  assert.match(text, /Stopped/); assert.doesNotMatch(text, /Done/);
+});
+
 test('chat layout: results fold only the done lines into the counts and View details; failed, skipped, stopped and the closing notes are always shown', () => {
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('q');
   const note = 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.';
   f.panel.finish('r', [{ status: 'done', text: 'Done: A' }, { status: 'done', text: 'Done: B' }, { status: 'done', text: 'Done: C' }, { status: 'failed', text: 'Failed: Q (boom)' }, { status: 'skipped', text: 'Skipped: S (gone)' }, { status: 'done', text: note }]);
-  const shown = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line')); const lines = () => find(f.panel.logEl, i => hasClass(i, 'vam-map-chat-lines'));
+  const shown = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line')); const lines = () => f.panel.logEl;
   eq(shown().map(l => l.text), ['Failed: Q (boom)', 'Skipped: S (gone)', note], 'the failure, the skip and the note are not hidden by default');
   assert.match(visibleText(find(lines(), i => hasClass(i, 'vam-map-chat-lines-summary'))), /3 done/); assert.doesNotMatch(visibleText(find(lines(), i => hasClass(i, 'vam-map-chat-lines-summary'))), /failed|skipped/);
   assert.ok(hasClass(shown().at(-1), 'is-note')); assert.ok(hasClass(shown()[0], 'is-failed'));
-  const t = toggleOf(lines()); assert.equal(t.text, 'View details'); t.click();
-  eq(shown().map(l => l.text), ['Failed: Q (boom)', 'Skipped: S (gone)', 'Done: A', 'Done: B', 'Done: C', note], 'open: the done lines join, the note stays last');
+  const t = toggleOf(lines()); assert.match(visibleText(t), /Partly done/); t.click();
+  eq(shown().map(l => l.text), ['Done: A', 'Done: B', 'Done: C', 'Failed: Q (boom)', 'Skipped: S (gone)', note], 'open: the done lines come with the line, the exceptions and the note stay below, the note last');
   assert.equal(toggleOf(lines()).attrs['aria-expanded'], 'true'); assert.equal(f.page.doc.activeElement, toggleOf(lines()));
   const none = panelFixture(); none.panel.setOpen(true); none.panel.begin('q'); none.panel.finish('r', [{ status: 'failed', text: 'Failed: Z (x)' }]);
   assert.equal(toggleOf(none.panel.logEl), undefined, 'nothing to fold: no toggle'); eq(findAll(none.panel.logEl, i => hasClass(i, 'vam-map-chat-line')).map(l => l.text), ['Failed: Z (x)']);
@@ -9835,6 +10097,7 @@ integrationTest('resume: a plan card that was never applied before the reload sh
   eq(['zh-TW', 'zh-CN'].map(l => translate(l, 'ui.map_chat_chain_resume_0', 3)), ['從第 3 輪接著做', '从第 3 轮接着做']);
   eq(['zh-TW', 'zh-CN'].map(l => translate(l, 'ui.map_chat_chain_interrupted_0_1', 3, 8)), ['自動接續在外掛重新載入時中斷：停在第 3／8 輪。', '自动接续在插件重新加载时中断：停在第 3／8 轮。']);
   assert.equal(findAll(c.logEl, i => hasClass(i, 'vam-map-chat-resume')).length, 1, 'once, under the last reply only');
+  const actions = find(c.logEl, i => hasClass(i, 'vam-map-chat-actions')); assert.ok(actions, 'one flat action row'); assert.ok(find(actions, i => i === button), 'the resume button sits in the action row'); assert.ok(find(box, i => i === button) === undefined, 'no box inside the message box: the button is not in the resume text box');
 });
 
 integrationTest('resume: the button sends auto round 3 with the remaining, the message and the selection from the record, writes resumed:true, and a second press sends nothing', async () => {
@@ -9849,7 +10112,7 @@ integrationTest('resume: the button sends auto round 3 with the remaining, the m
   const starts = recordLines(r, recordFiles(r)[0]).filter(l => l.type === 'turn_start'); const last = starts.at(-1);
   assert.equal(last.auto, true); assert.equal(last.round, 3); assert.equal(last.resumed, true); assert.equal(last.remaining, 'left 3');
   assert.equal(starts.filter(l => l.resumed).length, 1, 'only the first resumed round is marked');
-  eq(classTexts(c.logEl, 'vam-map-chat-auto-title').at(-1), 'Automatic continuation · round 3 of 8');
+  openDetails(c.logEl); eq(classTexts(c.logEl, 'vam-map-chat-auto-title').at(-1), 'Automatic continuation · round 3 of 8');
 });
 
 integrationTest('resume: stale fences - busy or applying keeps the point, a new message takes it away, another conversation never sends, and the button is off while the panel works', async () => {
@@ -10338,7 +10601,7 @@ test('P2 switch: a row above the composer, "Apply this conversation automaticall
   assert.equal(f.warning().hidden, true, 'the full text waits for Details'); assert.match(f.warning().text ?? visibleText(f.warning()), /Deleting, merging, creating or switching mind maps/);
   on.click(); eq(f.s.sets, [true], 'the same choice twice changes nothing');
   off.click(); eq(f.s.sets, [true, false]); assert.equal(f.warning().hidden, true);
-  const order = findAll(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-auto-apply') || hasClass(i, 'vam-map-chat-composer')); assert.ok(hasClass(order[0], 'vam-map-chat-auto-apply'), 'above the composer');
+  const box = find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-composer')); assert.ok(find(box, i => hasClass(i, 'vam-map-chat-auto-apply')), 'inside the composer, in the settings popover (AI-03)');
 });
 test('P2 switch: a host without the hooks shows no row; the panel follows the host\'s value (so a repainted panel keeps the view\'s state)', () => {
   const plain1 = panelFixture(); plain1.panel.setOpen(true); assert.equal(find(plain1.panel.bodyEl, i => hasClass(i, 'vam-map-chat-auto-apply'))?.hidden ?? true, true);
@@ -10387,7 +10650,7 @@ integrationTest('P2 view: the round label of an auto chain counts AI calls, neve
   const h = await harness(); await h.view.hydrate(); h.view.setChatAutoApply(true); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h);
   chainReplies(h, say('Started.', [addRoot('r', 'R'), researchAct({ nodeIds: ['new:r'] })], 'Build from it'), say('Built.', [addRoot('y', 'Y')], ''));
   h.type('go'); await h.view.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => h.view.chatChain === null && h.control.requests.length === 2);
-  const sep = chat.transcript().find(m => m.auto); assert.equal(sep.autoInfo.calls > 0, true); const label = find(chat.logEl, i => hasClass(i, 'vam-map-chat-auto-title')); assert.match(visibleText(label), /^Automatic continuation · round 2 · AI calls used \d+\/300$/);
+  const sep = chat.transcript().find(m => m.auto); assert.equal(sep.autoInfo.calls > 0, true); openDetails(chat.logEl); const label = find(chat.logEl, i => hasClass(i, 'vam-map-chat-auto-title')); assert.match(visibleText(label), /^Automatic continuation · round 2 · AI calls used \d+\/300$/);
   assert.doesNotMatch(visibleText(label), /of 8/);
   const f = autoSwitch(); f.panel.begin('m'); f.panel.finish('r', []); f.panel.endChain('call_limit', 'More to do', undefined, 300); assert.match(f.panel.transcript().at(-1).chainNote.text, /Used 300 AI calls; stopping here\. Left: More to do\. To go on, say “continue”\./);
 });
@@ -10528,7 +10791,7 @@ integrationTest('P2 view: switch on, a delete plan card pending, switch off, a n
   try { await until(() => h.view.chatChain === null && h.control.requests.length === 4); } catch (e) { throw new Error(`reqs ${h.control.requests.length} chain ${JSON.stringify(h.view.chatChain?.state)} plan ${JSON.stringify(chat.pendingPlan()?.reasons)}`); }
   const rows = chat.transcript().filter(m => m.auto); assert.equal(rows.length >= 2, true, 'automatic rounds ran');
   for (const m of rows) assert.equal(m.autoInfo?.calls, undefined, `no calls in ${JSON.stringify(m.autoInfo)}`);
-  assert.doesNotMatch(visibleText(chat.logEl), /AI calls used/); assert.match(visibleText(chat.logEl), /round 2 of 8/); eq(calls, [], 'no backup');
+  openDetails(chat.logEl); assert.doesNotMatch(visibleText(chat.logEl), /AI calls used/); assert.match(visibleText(chat.logEl), /round 2 of 8/); eq(calls, [], 'no backup');
 });
 integrationTest('P2 view: create_md_file on an existing map-folder file this chat did not write is skipped with words that it cannot be read or changed here (read_md_file only reads own files); the next round sees that text', async () => {
   const h = await harness(); await h.view.hydrate(); h.view.setChatAutoApply(true); const chat = h.open();
@@ -10755,7 +11018,7 @@ test('book plan chat: while the plan is under review a turn is labelled by the c
   f.panel.begin('q'); f.panel.finish('answer', []);
   eq(f.panel.completedTurns().map(item => item.answer.modelLabel), ['Chief editor'], 'the label that is saved');
   review = false; f.panel.refreshSpeaker();
-  assert.match(f.panel.inputEl.attrs.placeholder, /^Ask a question/);
+  assert.match(f.panel.inputEl.attrs.placeholder, /^What do you want to do/);
   f.panel.begin('q2'); f.panel.finish('answer', []);
   eq(f.panel.completedTurns().map(item => item.answer.modelLabel), ['Chief editor', 'Haiku']);
 });
@@ -10812,7 +11075,7 @@ integrationTest('book plan chat: the opening comes once per conversation and pla
   // Leaving the review: no more openings, and the field is the usual one again.
   h.view.map.bookPipeline = { ...reviewData(h.view), phase: 'writing', phaseStartedAt: '2026-11-18T00:00:00.000Z' };
   h.view.syncChiefEditor();
-  eq(openingRows(chat).length, 2); assert.match(chat.inputEl.attrs.placeholder, /^Ask a question/);
+  eq(openingRows(chat).length, 2); assert.match(chat.inputEl.attrs.placeholder, /^What do you want to do/);
 });
 
 integrationTest('book plan chat: with records on the opening is written as an editor_opening event, and after a reload it is put back and not said twice', async () => {
@@ -11164,7 +11427,7 @@ test('P4.8 resume: no records says there is not enough data; closing, a new conv
 test('P4.8 resume: a host without the summary has no entry; the words follow the interface language', async () => {
   const bare = panelFixture(); assert.equal(find(bare.panel.el, i => hasClass(i, 'vam-map-chat-resume-open')), undefined);
   const { f, open } = summaryFixture({ state: 'empty', items: [] });
-  f.setLanguage('zh-TW'); f.panel.relabel(); await open(); assert.match(visibleText(summaryBlock(f)), /資料不足，沒有可恢復的紀錄/); assert.match(visibleText(find(f.panel.el, i => hasClass(i, 'vam-map-chat-resume-open'))), /恢復摘要/);
+  f.setLanguage('zh-TW'); f.panel.relabel(); await open(); assert.match(visibleText(summaryBlock(f)), /資料不足，沒有可恢復的紀錄/); assert.match(visibleText(find(f.panel.el, i => hasClass(i, 'vam-map-chat-resume-open'))), /恢復未完成工作/);
   f.setLanguage('en');
 });
 // ---- F09 impact analysis: a read-only block in the same window, shown by the view's card menu (no message, no turn, no record) ------
@@ -11354,4 +11617,81 @@ integrationTest('map chat: same reply - an own summary edit of A, then an outsid
   ]);
   assert.ok(injected); eq(lines.map(l => l.status), ['done', 'skipped'], JSON.stringify(lines));
   assert.match(h.contents.get(h.node('a').path), /Owner title/);
+});
+
+test('AI-04 grouping: a question and the rounds that continued it are one task; a retried round of a closed chain is a new attempt, linked and never regrouped', () => {
+  const { groupTasks } = load('core/map-chat-task.ts');
+  const auto = seq => ({ auto: true, seq });
+  eq(groupTasks([{}, {}, auto(1), {}, auto(1), {}]).map(g => [g.from, g.to, g.retryOf]), [[0, 6, null]], 'a question with its rounds is one task');
+  eq(groupTasks([{ seq: 1 }, {}, auto(1), {}, { seq: 2 }, {}, auto(2), {}]).map(g => [g.from, g.to]), [[0, 4], [4, 8]], 'the next question starts the next task');
+  eq(groupTasks([{ seq: 1 }, {}, auto(1), {}, { seq: 2 }, {}, auto(1), {}]).map(g => [g.from, g.to, g.retryOf]), [[0, 4, null], [4, 6, null], [6, 8, 0]], 'a round of a chain that was closed is its own task, linked to the first');
+  eq(groupTasks([{}]).map(g => [g.from, g.to]), [[0, 1]], 'an unpaired question is still a task'); eq(groupTasks([]), []);
+});
+test('AI-04 line: one collapsed line per task, no fabricated N/M, the stages passed are listed once opened, and the answer-only reply has none', async () => {
+  const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('go');
+  const line = () => toggleOf(f.parts.log());
+  assert.equal(line().attrs['aria-expanded'], 'false', 'collapsed by default'); assert.ok(!/\d+\s*\/\s*\d+|%/.test(visibleText(line())), 'no denominator and no percentage');
+  assert.match(visibleText(line()), /Waiting for the model/); f.panel.streamReply('so far'); await tick();
+  assert.match(visibleText(line()), /Writing/); assert.equal(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1, 'one line');
+  line().click(); assert.equal(line().attrs['aria-expanded'], 'true'); assert.ok(line().attrs['aria-controls']);
+  const steps = findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-task-step')).map(visibleText); assert.equal(steps.length, 2); assert.match(steps.at(-1), /Writing/); assert.ok(!steps.some(s => /Applying/.test(s)), 'a stage that has not happened is not listed');
+  f.panel.finish('answer', []); assert.equal(find(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')), undefined, 'an answer-only reply leaves no widget behind');
+});
+test('AI-04 flow and rounds: the AI\'s own steps are labelled as its plan, a task of several rounds has one line, a partial research warning stays outside it', () => {
+  const f = panelFixture({ autoApply: () => true, setAutoApply: () => {} }); f.panel.setOpen(true); f.panel.begin('go'); f.panel.finish('Started.', [{ status: 'done', text: 'Added A' }]);
+  f.panel.beginAutoRound(2, 8, REMAINING, autoOrigin(), { failed: 1, succeeded: 2 });
+  f.panel.setFlowProgress({ steps: [{ name: 'Collect', status: 'done' }, { name: 'Write', status: 'current' }], round: 2, calls: 2, maxCalls: 300 });
+  eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1, 'two rounds, one line');
+  assert.equal(toggleOf(f.parts.log()).attrs['aria-expanded'], 'false'); eq(classTexts(f.parts.log(), 'vam-map-chat-auto-note').length, 1, 'the partial warning is not behind the line');
+  toggleOf(f.parts.log()).click(); const plan = find(f.parts.log(), i => hasClass(i, 'vam-map-chat-task-plan'));
+  assert.match(visibleText(plan), /The AI's own plan/); assert.match(visibleText(plan), /2\. Write/); assert.ok(!/runner|stage \d/i.test(visibleText(plan)));
+  f.panel.finish('Done.', []); toggleOf(f.parts.log()); assert.match(visibleText(toggleOf(f.parts.log())), /Done/);
+  eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1);
+});
+test('A09 batch: the task line follows the research batch (running n/m, then done/partial/failed with counts) and lists its items once opened', () => {
+  const batchOf = (succeeded, failed, ended) => ({ turn: 1, topics: [{ id: 'a', title: 'Topic A' }, { id: 'b', title: 'Topic B' }, { id: 'c', title: 'Topic C' }], succeeded, failed, ended, request: {} });
+  const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('research these'); f.panel.finish('Started 3.', [{ status: 'done', text: 'Started research' }]);
+  const batch = batchOf(['a'], [], false); const message = f.panel.attachBatch(batch); f.panel.refreshBatch(message);
+  const text = () => visibleText(toggleOf(f.parts.log()));
+  assert.ok(/Research running/.test(text()), text()); assert.ok(/1 of 3 done/.test(text()), text()); assert.ok(!/Done/.test(text()), 'not "Done" while it runs');
+  batch.failed.push('b'); f.panel.refreshBatch(message); assert.ok(/1 of 3 done/.test(text()) && /1 failed/.test(text()), text());
+  toggleOf(f.parts.log()).click(); const items = findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-task-step')).map(visibleText);
+  assert.equal(items.length, 3); assert.ok(/Topic A.*done/.test(items[0]) && /Topic B.*failed/.test(items[1]) && /Topic C.*running/.test(items[2]), items.join('|'));
+  batch.succeeded.push('c'); batch.ended = true; f.panel.refreshBatch(message); assert.ok(/Partly done/.test(text()) && /2 of 3 done/.test(text()) && /1 failed/.test(text()), text());
+  batch.succeeded.push('b'); batch.failed = []; f.panel.refreshBatch(message); assert.ok(/Done/.test(visibleText(toggleOf(f.parts.log()))), 'all succeeded: done');
+  const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('q'); g.panel.finish('r', []); const m2 = g.panel.attachBatch(batchOf([], ['a', 'b', 'c'], true)); g.panel.refreshBatch(m2);
+  assert.ok(/Failed/.test(visibleText(toggleOf(g.parts.log()))) && /0 of 3 done/.test(visibleText(toggleOf(g.parts.log()))));
+});
+test('A09 auto retry: the retried round of one send stays in one task, one failure box, one retry button; the round is in the record', () => {
+  const origin = { text: 'rewrite', chips: [], selectedIds: [] };
+  const f = panelFixture({ autoApply: () => true, setAutoApply: () => {}, retry: () => {} }); f.panel.setOpen(true);
+  f.panel.begin('rewrite', origin); f.panel.fail('Provider crashed');
+  f.panel.begin('rewrite', origin, true, 'preparing', false, undefined, true); f.panel.fail('Provider crashed');
+  const rows = findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-msg'));
+  eq(rows.filter(r => hasClass(r, 'is-user')).length, 1, 'the question shows once'); eq(rows.filter(r => hasClass(r, 'is-error')).length, 1, 'one failure box');
+  eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1, 'one task line'); assert.ok(/Failed/.test(visibleText(toggleOf(f.parts.log()))));
+  toggleOf(f.parts.log()).click(); assert.ok(/retried once automatically/.test(visibleText(f.parts.log())), 'the retry round is in the record');
+  eq(findAll(f.parts.log(), i => i.tag === 'button' && i.text === 'Retry').length, 1, 'one retry button');
+  const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('a', origin); g.panel.fail('x'); g.panel.begin('a', origin, true); g.panel.fail('x');
+  eq(findAll(g.parts.log(), i => hasClass(i, 'is-error')).length, 2, 'a manual retry is a genuine second send: both stay');
+  const { groupTasks } = load('core/map-chat-task.ts');
+  eq(groupTasks([{}, {}, { retry: true }, {}]).map(x => [x.from, x.to]), [[0, 4]], 'an automatic retry joins the task'); eq(groupTasks([{}, {}, {}, {}]).map(x => [x.from, x.to]), [[0, 2], [2, 4]], 'a manual retry is its own task');
+});
+test('AI-05 states: a failed or partial task says so in the line, failures and Locate stay outside it, and Undo shows only while it is valid', () => {
+  let undone = false; const f = panelFixture({ replyUndoState: () => (undone ? 'undone' : 'ready'), undoReply: async () => { undone = true; }, locateTopic: () => true });
+  f.panel.setOpen(true); f.panel.begin('q'); f.panel.finish('r', [{ status: 'done', text: 'Done: A', nodeId: 'a' }, { status: 'failed', text: 'Failed: B (x)', nodeId: 'b' }]);
+  assert.match(visibleText(toggleOf(f.parts.log())), /Partly done/); eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line')).map(i => i.text), ['Failed: B (x)'], 'the failure is outside the collapsed line');
+  assert.equal(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-line-locate')).length, 1);
+  const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('q'); g.panel.finish('r', [{ status: 'failed', text: 'Failed: B (x)' }]); assert.match(visibleText(toggleOf(g.parts.log()) ?? { text: 'none', children: [] }), /none/, 'only failures: nothing to disclose, and the failure shows by itself');
+});
+
+integrationTest('pass-2: the "new message replaces the plan" line stays on the pending plan card when an older task card is opened', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open();
+  h.control.reply = async () => ({ reply: 'plan', actions: planActions(h, 21), rejected: [] }); h.type('first'); await h.view.sendMapChat(); planButton(h, 'cancel').click(); await tick();
+  h.control.reply = async () => ({ reply: 'plan', actions: planActions(h, 22), rejected: [] }); h.type('second'); await h.view.sendMapChat();
+  assert.equal(chat.pendingPlan() !== null, true); const cards = planCard(h); assert.equal(cards.length, 2);
+  const hintHolder = () => planCard(h).filter(card => findAll(card, i => hasClass(i, 'vam-map-chat-plan-hint')).length > 0);
+  assert.equal(hintHolder().length, 1, 'one hint'); assert.equal(hintHolder()[0], planCard(h)[1], 'on the pending card');
+  openDetails(chat.logEl); chat.renderLog();
+  assert.equal(hintHolder().length, 1, 'still one hint after the older card is rebuilt'); assert.equal(hintHolder()[0], planCard(h)[1], 'still on the pending card');
 });

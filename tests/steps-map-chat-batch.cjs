@@ -223,7 +223,8 @@ function chatStub() {
     transcript: () => [],
     appendLines() {},
     attachBatch(batch) { const message = { batch }; messages.push(message); return message; },
-    refreshBatch() {}
+    refreshed: 0,
+    refreshBatch() { this.refreshed++; }
   };
 }
 async function rig(options = {}) {
@@ -322,6 +323,7 @@ test('chat research: the batch hangs on the answer with the cards that will run,
   assert.equal(writes[0].turn, 3);
   starts[0].onTopic({ id: 'n1', title: 'Topic 1', status: 'succeeded' });
   starts[0].onTopic({ id: 'n2', title: 'Topic 2', status: 'failed' });
+  assert.ok(chat.refreshed === 2, 'a first run repaints the chat as each card finishes');
   starts[0].outcome({ kind: 'settled', succeeded: 1, failed: 1, stopped: 2, topics: [{ id: 'n3', title: 'Topic 3', status: 'stopped' }] });
   assert.equal(batch.ended, true);
   assert.deepEqual(plain(batch.succeeded), ['n1']);

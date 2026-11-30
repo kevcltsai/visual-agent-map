@@ -392,22 +392,15 @@ integrationTest('cancelling shallow research stops the batch without marking uns
     const finished = new Promise(resolve => { finishFirst = resolve; options.signal.addEventListener('abort', async () => { await repo.updateNote(child.path, { status: note.status }); resolve(); }, { once: true }); });
     return { finished };
   };
-  const children = await view.createChildBatch(parent, [
-    { title: 'First', task: 'Research first', contribution: '' },
-    { title: 'Second', task: 'Research second', contribution: '' },
-    { title: 'Third', task: 'Research third', contribution: '' },
-    { title: 'Fourth', task: 'Research fourth', contribution: '' },
-    { title: 'Fifth', task: 'Research fifth', contribution: '' },
-    { title: 'Sixth', task: 'Research sixth', contribution: '' },
-    { title: 'Seventh', task: 'Research seventh', contribution: '' }
-  ], { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
+  const titles = Array.from({ length: 13 }, (_, index) => `Topic ${index + 1}`);
+  const children = await view.createChildBatch(parent, titles.map(title => ({ title, task: `Research ${title}`, contribution: '' })), { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
   await view.startShallowResearch(parent, children, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], signal: controller.signal });
-  await until(() => started.length === 6);
+  await until(() => started.length === 12);
   plugin.expansionCoordinator.stop(parent.path);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
   finishFirst?.();
   const saved = await repo.readMap(mapPath);
-  assert.deepEqual(started, ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth']);
+  assert.deepEqual(started, titles.slice(0, 12));
   assert.equal(saved.nodes.slice(1).map(child => child.path).join('|'), Array.from(children, child => child.path).join('|'));
   for (const child of saved.nodes.slice(1)) assert.equal((await repo.readNote(child.path)).status, 'idea');
   assert.deepEqual(failures, []);
@@ -1391,17 +1384,17 @@ integrationTest('multi research without requirements uses the topic prompt alone
   assert.doesNotMatch(h.runs[0].options.task, /\n\n$/); assert.equal(h.runs[0].options.researchMode, 'research');
   h.finish.get('Solo')(); await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
 });
-integrationTest('multi research runs at most six topics at once and stop aborts every running one', async () => {
-  const h = await multiResearchHarness(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+integrationTest('multi research runs at most twelve topics at once and stop aborts every running one', async () => {
+  const h = await multiResearchHarness([...'ABCDEFGHIJKLMN']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.startMultiResearch(h.request);
-  await until(() => h.runs.length === 6); await new Promise(r => setTimeout(r, 20));
-  assert.equal(h.runs.length, 6);
-  h.finish.get('A')(); await until(() => h.runs.length === 7);
+  await until(() => h.runs.length === 12); await new Promise(r => setTimeout(r, 20));
+  assert.equal(h.runs.length, 12);
+  h.finish.get('A')(); await until(() => h.runs.length === 13);
   assert.equal(h.plugin.expansionBatches.get(h.key).completed, 1);
   h.view.stopMultiResearch();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'stopped');
-  assert.equal(h.runs.length, 7); assert.equal(h.plugin.running.size, 0);
+  assert.equal(h.runs.length, 13); assert.equal(h.plugin.running.size, 0);
   assert.ok(h.runs.every(run => run.options.signal.aborted));
 });
 integrationTest('multi research skips topics already running AI and tells the owner how many', async () => {
@@ -1491,23 +1484,23 @@ integrationTest('selection bar shows Research; starting leaves selection mode an
   assert.equal(toolbar().length, 1);
 });
 integrationTest('the multi research bar counts the topics running and names the first two, which change as topics finish', async () => {
-  const h = await multiResearchHarness(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+  const h = await multiResearchHarness([...'ABCDEFGHIJKLMN']);
   const element = (tag, o = {}) => ({ tag, text: o.text ?? '', cls: o.cls ?? '', children: [], listeners: {}, attrs: {},
     createDiv(v) { const c = element('div', { cls: typeof v === 'string' ? v : v?.cls }); this.children.push(c); return c; },
     createEl(n, v = {}) { const c = element(n, v); this.children.push(c); return c; }, createSpan(v = {}) { const c = element('span', v); this.children.push(c); return c; },
     addEventListener(n, fn) { this.listeners[n] = fn; }, addClass(n) { this.cls = `${this.cls} ${n}`.trim(); }, setAttr(k, v) { this.attrs[k] = v; } });
   const all = root => [root, ...root.children.flatMap(all)];
   const text = () => { const root = element('content'); h.view.renderMultiResearchStatus(root); return all(root).map(i => i.text).join('|'); };
-  h.view.notes = new Map(h.nodes.map((n, index) => [n.id, { title: 'ABCDEFGH'[index] }]));
+  h.view.notes = new Map(h.nodes.map((n, index) => [n.id, { title: 'ABCDEFGHIJKLMN'[index] }]));
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch(h.request); await until(() => h.runs.length === 6);
-  assert.ok(text().includes('In progress: 0 of 8 done · 6 running: A, B and more'), text());
+  await h.view.startMultiResearch(h.request); await until(() => h.runs.length === 12);
+  assert.ok(text().includes('In progress: 0 of 14 done · 12 running: A, B and more'), text());
   for (const id of ['A', 'B', 'C']) h.finish.get(id)();
-  await until(() => h.plugin.expansionBatches.get(h.key).completed === 3 && h.runs.length === 8);
-  assert.ok(text().includes('In progress: 3 of 8 done · 5 running: D, E and more'), text());
-  for (const id of ['D', 'E', 'F', 'G']) h.finish.get(id)();
-  await until(() => h.plugin.expansionBatches.get(h.key).completed === 7);
-  assert.ok(text().includes('In progress: 7 of 8 done · H'), text());
+  await until(() => h.plugin.expansionBatches.get(h.key).completed === 3 && h.runs.length === 14);
+  assert.ok(text().includes('In progress: 3 of 14 done · 11 running: D, E and more'), text());
+  for (const id of [...'DEFGHIJKLM']) h.finish.get(id)();
+  await until(() => h.plugin.expansionBatches.get(h.key).completed === 13);
+  assert.ok(text().includes('In progress: 13 of 14 done · N'), text());
   assert.ok(text().includes('Stop research'));
   h.view.stopMultiResearch();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'stopped');
@@ -1552,17 +1545,17 @@ integrationTest('multi research: stop before any topic is accepted gives exactly
   assert.equal(h.notices[0], 'Research stopped: 0 of 1 succeeded, 0 failed, 0 skipped.');
 });
 integrationTest('multi research: a topic that became busy before dispatch is skipped, not failed', async () => {
-  const h = await multiResearchHarness(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+  const h = await multiResearchHarness([...'ABCDEFGHIJKLM']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.startMultiResearch(h.request);
-  await until(() => h.runs.length === 6);
-  h.plugin.running.add(h.nodes[6].path);
-  for (const id of ['A', 'B', 'C', 'D', 'E', 'F']) h.finish.get(id)();
+  await until(() => h.runs.length === 12);
+  h.plugin.running.add(h.nodes[12].path);
+  for (const id of [...'ABCDEFGHIJKL']) h.finish.get(id)();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.runs.length, 6);
+  assert.equal(h.runs.length, 12);
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.failures.length, 0);
-  assert.equal(h.notices.at(-1), 'Research finished: 6 of 7 succeeded, 0 failed, 1 skipped.');
+  assert.equal(h.notices.at(-1), 'Research finished: 12 of 13 succeeded, 0 failed, 1 skipped.');
 });
 integrationTest('multi research summary counts only successful topics as succeeded', async () => {
   const h = await multiResearchHarness(['A', 'B']);

@@ -1,4 +1,7 @@
+import { loadMermaid } from "obsidian";
 import type { AiCalls } from "../../core/ai-calls";
+import { intakeAiMarkdownChecked } from "../../ai/markdown-intake";
+import { mermaidSyntaxCheck, type MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 import { allowedUrl, openedUrlsFromEvents, searchQueriesFromEvents } from "../../core/argument-map/source-proof";
 import { stepEffort } from "../../core/provider-step-runner";
 import { extractJsonObject } from "../../core/steps/task/parse";
@@ -24,14 +27,18 @@ export interface LivingProviderInput extends ModelChoice {
   context: string;
   evidence: readonly LivingEvidence[];
   mapPath: string;
+  /** The mermaid parser check; defaults to Obsidian's mermaid. A chart it rejects is written as a plain text block. */
+  mermaidSyntax?: MermaidSyntaxCheck;
 }
+
+const defaultMermaidSyntax = mermaidSyntaxCheck(loadMermaid);
 
 const MAX_PROMPT_CHARS = LIVING_PROMPT_BUDGET;
 
 const projectionFor = (input: LivingProviderInput) => buildLivingPrompt(input);
 
 /** The only top-level keys a reply may carry; anything else is "invalid-proposal-field". */
-const ENVELOPE_KEYS = ["baseRevision", "operations", "requiresWeb", "checkedWeb", "webExcerpts"];
+const ENVELOPE_KEYS = ["baseRevision", "operations", "requiresWeb", "checkedWeb", "webExcerpts", "summary"];
 
 /** Rejections the model can fix: citing an allowed id, or dropping a top-level key outside ENVELOPE_KEYS (seen live on a
  * weekly review card). Everything else (an unknown record, bad JSON, a web policy refusal, a stop) stays final and is
@@ -65,7 +72,7 @@ const repairNote = (repair: LivingRepair): string =>
 
 const step: StepDefinition<LivingStepInput, unknown> = {
   id: "living-node-change-set",
-  version: 8,
+  version: 9,
   render: input => projectionFor(input).prompt + (input.repair ? repairNote(input.repair) : ""),
   policy: text => {
     if (text.length > MAX_PROMPT_CHARS) throw new Error("living-node-context-too-large");
@@ -225,10 +232,73 @@ export function normalizeLivingProposal(
     throw new Error("unexpected-web-check");
   }
   return {
-    proposal: { baseRevision: envelope.baseRevision, operations },
+    proposal: {
+      baseRevision: envelope.baseRevision,
+      operations,
+      ...(envelope.summary !== undefined ? { summary: envelope.summary } : {})
+    },
     context: { at, evidence: [...local, ...byUrl.values()] },
     /** What this run actually checked and when (a no-change or no-match result is only valid with this). */
     checked: checkedUrls.map(url => ({ url, at }))
+  };
+}
+
+/**
+ * A code block opening that a plugin runs as code or a live query (Dataview, JS Engine, Templater, Buttons), also inside a
+ * blockquote, callout or list item and at any indent: the container prefix and fence are kept, the language becomes `text`.
+ */
+const EXECUTABLE_FENCE =
+  /^((?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*)(`{3,}|~{3,})[ \t]*\{?[ \t]*(?:dataviewjs|dataview|js-engine-debug|js-engine|templater|tpl|button|run-js)(?![\w-]).*$/gim;
+/**
+ * A backtick run followed (after any spaces, line breaks or `>` container marks) by `=` or `$=`: it may open an inline
+ * Dataview query or script, so it always gets a zero-width space before the `=`. No exception, not even a setext `===`
+ * line under a line ending in a backtick (that one then reads as text, not a heading).
+ */
+const INLINE_QUERY = /(`+)([\s>]*)(?=\$?=)/g;
+/** Raw HTML that loads or embeds something, or styles the page. */
+const ACTIVE_HTML =
+  /<(\/?)(script|iframe|frame|frameset|object|embed|img|picture|source|video|audio|svg|math|style|link|meta|base|form|input|button|textarea|select|portal)\b/gi;
+
+/**
+ * Web pages can steer what the model writes, and an AI card's output is plain Markdown in the note, so nothing in it may
+ * run or load when Obsidian shows it: a Dataview/JS Engine/Templater/Buttons block becomes a plain text block, an inline
+ * Dataview query or script (`= …`, `$= …`) gets a zero-width space after its backtick, and raw HTML that embeds or loads
+ * something (iframe, img, script, …) and Templater tags are written as text. Every rule applies to every line, inside code
+ * too: no fence or code span state is tracked, so none can be confused. Idempotent.
+ */
+export function neutralizeLivingText(text: string): string {
+  return text
+    .replace(EXECUTABLE_FENCE, "$1$2text")
+    .replace(INLINE_QUERY, "$1$2\u200b")
+    .replace(ACTIVE_HTML, "&lt;$1$2")
+    .replace(/<%/g, "&lt;%");
+}
+
+/**
+ * Like a topic card's detail (the chat topic-detail intake: inline HTML links guarded, duplicate images dropped, unsafe
+ * and unparsable mermaid charts turned into text blocks), and with nothing left that runs (neutralizeLivingText), for each
+ * output text and the card-face summary.
+ */
+async function withSafeText(parsed: unknown, check: MermaidSyntaxCheck): Promise<unknown> {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return parsed;
+  const envelope = parsed as { operations?: unknown; summary?: unknown };
+  const safe = Array.isArray(envelope.operations)
+    ? await Promise.all(
+        (envelope.operations as unknown[]).map(async value => {
+          const operation = value as { kind?: unknown; text?: unknown } | null;
+          return operation?.kind === "output" && typeof operation.text === "string"
+            ? {
+                ...operation,
+                text: await intakeAiMarkdownChecked(neutralizeLivingText(operation.text), { kind: "chat-topic-detail" }, check)
+              }
+            : value;
+        })
+      )
+    : envelope.operations;
+  return {
+    ...envelope,
+    ...(envelope.operations !== undefined ? { operations: safe } : {}),
+    ...(typeof envelope.summary === "string" ? { summary: neutralizeLivingText(envelope.summary) } : {})
   };
 }
 
@@ -328,9 +398,10 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
               }
             }
       },
-      (raw, exchange) => {
+      async (raw, exchange) => {
         if (exchange.signal.aborted) throw new Error("cancelled");
-        const parsed = prepared.parse(raw);
+        const parsed = await withSafeText(prepared.parse(raw), input.mermaidSyntax ?? defaultMermaidSyntax);
+        if (exchange.signal.aborted) throw new Error("cancelled");
         lastParsed = parsed;
         const { normalized, droppedOperations, suppressedDropped, aiLatestDropped } = check(parsed);
         exchange.parsed();

@@ -49,6 +49,30 @@ export function contextTokens(
   ].reduce((sum, value) => sum + estimateTokens(value), 0);
 }
 
+/**
+ * Every root/path title line stays; the summaries under them are kept root-first while they fit the leftover budget, the
+ * nearest ancestor's first to go. When the summaries cannot be matched to the titles they all go (the titles alone).
+ */
+function fitAncestors(essential: string, ancestors: string, otherTokens: () => number, budget: number): string {
+  const titles = essential.split("\n");
+  const blocks: string[][] = [];
+  for (const line of ancestors.split("\n")) {
+    if (/^- /.test(line) || !blocks.length) blocks.push([line]);
+    else blocks[blocks.length - 1].push(line);
+  }
+  if (blocks.length !== titles.length) return essential;
+  let room = Math.max(0, (budget - otherTokens() - estimateTokens(essential)) * 4);
+  return titles
+    .map((title, i) => {
+      const summary = blocks[i].slice(1).join("\n");
+      if (!summary || room <= 0) return title;
+      const kept = summary.length <= room ? summary : summary.slice(0, room);
+      room -= kept.length + 1;
+      return `${title}\n${kept}`;
+    })
+    .join("\n");
+}
+
 export function buildPreparedTaskContext(
   input: TaskContext,
   model: string,
@@ -77,12 +101,18 @@ export function buildPreparedTaskContext(
     "anchorContext"
   ];
   const used = (): number => contextTokens(context);
-  const essential = (input.ancestorPath ?? "").trim();
+  const essential = (input.ancestorPath ?? "").replace(/^\s*AI 規則：.*(?:\n|$)/gm, "").trim();
   for (const key of optional)
     if (used() > budget && context[key]) {
       // The ancestors drop their summaries and keep the root and path titles whole.
       if (key === "ancestors" && essential) {
-        if (essential.length < context.ancestors.length) context.ancestors = essential;
+        if (essential.length < context.ancestors.length)
+          context.ancestors = fitAncestors(
+            essential,
+            context.ancestors,
+            () => used() - estimateTokens(context.ancestors),
+            budget
+          );
         continue;
       }
       context[key] = String(context[key]).slice(

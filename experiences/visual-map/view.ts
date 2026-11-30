@@ -25626,7 +25626,6 @@ export class VisualAgentMapView extends ItemView {
     if (this.notesLoading()) return t("ui.map_chat_plan_blocked_loading");
     return null;
   }
-  /** The title of a card as the chat shows it (the note's title, else its path); null when the card is no longer on the map. */
   /** Titles from the map root to the parent of `id` (empty for the root); from the open map and the loaded notes only. */
   private chatAncestorTitles(id: string): string[] {
     const titles: string[] = [],
@@ -25636,11 +25635,12 @@ export class VisualAgentMapView extends ItemView {
       seen.add(parent);
       const n = this.map?.nodes.find(item => item.id === parent);
       if (!n) break;
-      titles.unshift(this.notes.get(n.id)?.title ?? n.path);
+      titles.unshift(this.notes.get(n.id)?.title ?? (n.path.split("/").pop() ?? n.path).replace(/\.md$/i, ""));
       parent = n.parentId;
     }
     return titles;
   }
+  /** The title of a card as the chat shows it (the note's title, else its path); null when the card is no longer on the map. */
   private chatTopicTitle(id: string): string | null {
     const node = this.map?.nodes.find(item => item.id === id);
     return node ? (this.notes.get(id)?.title ?? node.path) : null;

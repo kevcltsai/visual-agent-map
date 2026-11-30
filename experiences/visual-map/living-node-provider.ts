@@ -1,6 +1,7 @@
 import { loadMermaid } from "obsidian";
 import type { AiCalls } from "../../core/ai-calls";
 import { intakeAiMarkdownChecked } from "../../ai/markdown-intake";
+import { neutralizeAiMarkdown } from "../../ai/markdown-neutralize";
 import { mermaidSyntaxCheck, type MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 import { allowedUrl, openedUrlsFromEvents, searchQueriesFromEvents } from "../../core/argument-map/source-proof";
 import { stepEffort } from "../../core/provider-step-runner";
@@ -248,144 +249,8 @@ export function normalizeLivingProposal(
   };
 }
 
-/**
- * Code block languages that only display: highlighted code, plain text, or a mermaid chart (checked by the intake). Any other
- * language may be one a plugin runs or queries (Dataview, JS Engine, Templater, Buttons, Meta Bind, …), so it becomes `text`.
- */
-const DISPLAY_FENCE_LANGUAGES = new Set([
-  "text",
-  "txt",
-  "plain",
-  "plaintext",
-  "md",
-  "markdown",
-  "mermaid",
-  "json",
-  "yaml",
-  "yml",
-  "toml",
-  "ini",
-  "xml",
-  "html",
-  "css",
-  "scss",
-  "js",
-  "javascript",
-  "jsx",
-  "ts",
-  "typescript",
-  "tsx",
-  "python",
-  "py",
-  "bash",
-  "sh",
-  "shell",
-  "zsh",
-  "console",
-  "powershell",
-  "sql",
-  "csv",
-  "diff",
-  "c",
-  "cpp",
-  "csharp",
-  "cs",
-  "java",
-  "kotlin",
-  "go",
-  "rust",
-  "ruby",
-  "php",
-  "swift",
-  "r"
-]);
-/**
- * A code block fence line, also inside a blockquote, callout or list item and at any indent, with the rest of the line (its
- * info string, if any). An opening whose language is not in DISPLAY_FENCE_LANGUAGES keeps its prefix and fence and becomes
- * `text`.
- */
-const FENCE_LINE = /^((?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*)(`{3,}|~{3,})(.*)$/gm;
-/**
- * The only info strings kept: a display language as the first word, after ASCII spaces only (any other leading space,
- * such as a no-break space, is not trusted to be read the same way by every plugin).
- */
-const DISPLAY_INFO = /^[ \t]*\{?[ \t]*([A-Za-z0-9+#.-]+)(?=$|[ \t}])/;
-/**
- * A backtick run followed (after any spaces, line breaks or `>` container marks) by `=` or `$=`: it may open an inline
- * Dataview query or script, so it always gets a zero-width space before the `=`. No exception, not even a setext `===`
- * line under a line ending in a backtick (that one then reads as text, not a heading).
- */
-const INLINE_QUERY = /(`+)([\s>]*)(?=\$?=)/g;
-/** Inline HTML tags that only format text. Only bare ones stay HTML: with any attribute (style, background, …) they are text. */
-const PLAIN_HTML_TAGS = new Set([
-  "b",
-  "br",
-  "code",
-  "del",
-  "details",
-  "em",
-  "i",
-  "kbd",
-  "mark",
-  "s",
-  "small",
-  "span",
-  "strong",
-  "sub",
-  "summary",
-  "sup",
-  "u"
-]);
-/** Tags that load, embed, run or style something: written as text wherever they appear, before the formatting rule. */
-const ACTIVE_HTML =
-  /<(\/?)(script|iframe|frame|frameset|object|embed|img|picture|source|video|audio|svg|math|style|link|meta|base|form|input|button|textarea|select|template|portal)\b/gi;
-/** A raw HTML tag start, open or close, and its end when the tag is bare (`<sup>`, `</sup>`, `<br />`). */
-const HTML_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>]|$)(\s*\/?>)?/g;
-/** A `![[…]]` embed. */
-const WIKI_EMBED = /!\[\[([^\]\n]*)\]\]/g;
-/** A Markdown image start `![` (not a wiki embed), with the backslashes before it. */
-const IMAGE_START = /(\\*)!\[(?!\[)/g;
-
-/**
- * No Markdown image stays an image: its `!` is escaped, so it reads as `!` and a link and loads nothing. A wiki embed stays
- * only for a vault target (no `:` or `//`); any other becomes a link.
- */
-function neutralizeImages(text: string): string {
-  return text
-    .replace(WIKI_EMBED, (match, inner: string) => {
-      const [target, ...alias] = inner.split("|");
-      return /:|^\s*\/\//.test(target) ? `[${alias.join("|") || target.trim()}](${target.trim()})` : match;
-    })
-    .replace(IMAGE_START, (match, slashes: string) => (slashes.length % 2 ? match : `${slashes}\\![`));
-}
-
-/**
- * Web pages can steer what the model writes, and an AI card's output is plain Markdown in the note, so nothing in it may
- * run or load when Obsidian shows it: a code block in a language that is not display-only becomes a plain text block, an
- * inline Dataview query or script (`= …`, `$= …`) gets a zero-width space after its backtick, raw HTML other than a bare
- * formatting tag (so any tag with a style or other attribute) and Templater tags are written as text, a Markdown image
- * is written as `!` and a link, and a wiki embed of a web address becomes a link. Every rule applies to every line, inside code too: no fence or code span state is tracked, so none
- * can be confused. Idempotent.
- */
-export function neutralizeLivingText(text: string): string {
-  return neutralizeImages(
-    text
-      // Every character a JavaScript `$`/`.` treats as a line end becomes "\n", so a fence line is read whole.
-      .replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n")
-      .replace(FENCE_LINE, (line, prefix: string, fence: string, info: string) => {
-        // A closing fence has no info string; a backtick line whose info string holds a backtick is inline code.
-        if (/^[ \t]*$/.test(info) || (fence.startsWith("`") && info.includes("`"))) return line;
-        const language = DISPLAY_INFO.exec(info)?.[1]?.toLowerCase();
-        return language && DISPLAY_FENCE_LANGUAGES.has(language) ? line : `${prefix}${fence}text`;
-      })
-      .replace(INLINE_QUERY, "$1$2\u200b")
-      .replace(ACTIVE_HTML, "&lt;$1$2")
-      .replace(HTML_TAG, (tag, _close: string, name: string, end: string | undefined) =>
-        end !== undefined && PLAIN_HTML_TAGS.has(name.toLowerCase()) ? tag : `&lt;${tag.slice(1)}`
-      )
-      .replace(/<%/g, "&lt;%")
-  );
-}
+/** An AI card writes no image that loads from the web (see neutralizeAiMarkdown). Idempotent. */
+export const neutralizeLivingText = (text: string): string => neutralizeAiMarkdown(text);
 
 /**
  * Like a topic card's detail (the chat topic-detail intake: inline HTML links guarded, duplicate images dropped, unsafe

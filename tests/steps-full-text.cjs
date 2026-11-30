@@ -199,7 +199,8 @@ test('the fetched text survives the note write path word for word (headings, htm
   const detail = ft.attachFullText(DETAIL, [{ ok: true, url: RAW, name: 'SKILL.md', text }], 'zh-TW');
   const template = dt.standardTemplate('zh-TW');
   const written = ns.neutralizeText(mi.intakeAiMarkdown(detail, { kind: 'task-detail', compose: fresh => ru.canonicalDetail(fresh, 'zh-TW', template) }));
-  assert.ok(written.includes('````markdown\n' + text + '\n````'));
+  // Fetched web text is untrusted too: a tag start in it gets an invisible zero-width space (it reads the same in the code block).
+  assert.ok(written.includes('````markdown\n' + text.replace(/<(?=\/?(?:iframe|script)\b)/g, '<\u200b') + '\n````'));
 });
 
 test('every fetch asks for at most one byte over the cap; a 206 answer is used; a bad escape in the name does not throw', async () => {

@@ -1,6 +1,7 @@
 import { guardInlineHtmlLinks } from "./markdown-blocks";
 import { demoteUnparsableMermaid, neutralizeUnsafeMermaid, type MermaidSyntaxCheck } from "./mermaid-safety";
 import { dedupeImageEmbeds } from "../core/image-keys";
+import { neutralizeAiMarkdown } from "./markdown-neutralize";
 
 /**
  * The one door for AI-written Markdown on its way into a note or file: which cleanup steps run for each destination,
@@ -9,7 +10,10 @@ import { dedupeImageEmbeds } from "../core/image-keys";
  * write free of an await it did not ask for.
  */
 type AiMarkdownTarget =
-  /** guard -> compose (sync business steps of the caller) -> dedupe (images in `seenImages` and earlier in the text). */
+  /**
+   * disarm (nothing runs; web images and plain links stay) -> guard -> compose (sync business steps of the caller) -> dedupe (images in
+   * `seenImages` and earlier in the text).
+   */
   | { kind: "task-detail"; seenImages?: Iterable<string>; compose?: (guarded: string) => string }
   /** guard (frontmatter, inserted range [at, at + insertedLength)) -> dedupe (file, inserted range [at, length - tail)). */
   | { kind: "chat-file-edit"; at: number; insertedLength: number; tail: number }
@@ -17,7 +21,7 @@ type AiMarkdownTarget =
   | { kind: "argument-detail" };
 
 type CheckedAiMarkdownTarget =
-  /** guard -> dedupe -> neutralize -> parser demote. */
+  /** disarm (nothing runs; web images and plain links stay) -> guard -> dedupe -> neutralize -> parser demote. */
   | { kind: "chat-topic-detail" }
   /** guard (frontmatter) -> dedupe (file) -> neutralize -> parser demote. */
   | { kind: "chat-new-file" }
@@ -27,7 +31,7 @@ type CheckedAiMarkdownTarget =
 export function intakeAiMarkdown(text: string, target: AiMarkdownTarget): string {
   switch (target.kind) {
     case "task-detail": {
-      const guarded = guardInlineHtmlLinks(text);
+      const guarded = guardInlineHtmlLinks(neutralizeAiMarkdown(text, { topicCard: true }));
       const composed = target.compose ? target.compose(guarded) : guarded;
       return target.seenImages ? dedupeImageEmbeds(composed, { seen: target.seenImages }) : dedupeImageEmbeds(composed);
     }
@@ -50,7 +54,12 @@ export async function intakeAiMarkdownChecked(
 ): Promise<string> {
   switch (target.kind) {
     case "chat-topic-detail":
-      return demoteUnparsableMermaid(neutralizeUnsafeMermaid(dedupeImageEmbeds(guardInlineHtmlLinks(text))), check);
+      return demoteUnparsableMermaid(
+        neutralizeUnsafeMermaid(
+          dedupeImageEmbeds(guardInlineHtmlLinks(neutralizeAiMarkdown(text, { topicCard: true })))
+        ),
+        check
+      );
     case "chat-new-file":
       return demoteUnparsableMermaid(
         neutralizeUnsafeMermaid(dedupeImageEmbeds(guardInlineHtmlLinks(text, { frontmatter: true }), { file: true })),

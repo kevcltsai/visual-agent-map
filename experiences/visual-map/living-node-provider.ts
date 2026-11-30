@@ -243,50 +243,31 @@ export function normalizeLivingProposal(
   };
 }
 
-/** Code block languages a plugin runs as code or a live query (Dataview, JS Engine, Templater, Buttons). */
-const EXECUTABLE_FENCE = /^(dataviewjs|dataview|js-engine|js-engine-debug|templater|tpl|button|run-js)$/i;
-/** Raw HTML that loads or embeds something, or styles the page; written as literal text instead. */
-const ACTIVE_HTML = /<(\/?)(script|iframe|frame|frameset|object|embed|img|picture|source|video|audio|svg|math|style|link|meta|base|form|input|button|textarea|select|portal)\b/gi;
-
-function neutralizeInline(line: string): string {
-  let out = "";
-  let at = 0;
-  // Code spans (same backtick run on both sides) stay literal; only an inline Dataview query or script is broken.
-  for (const match of line.matchAll(/(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g)) {
-    out += escapeActive(line.slice(at, match.index));
-    const body = match[2];
-    out += /^\s*\$?=/.test(body) ? match[1] + body.replace(/^(\s*)/, "$1\u200b") + match[1] : match[0];
-    at = match.index + match[0].length;
-  }
-  return out + escapeActive(line.slice(at));
-}
-
-const escapeActive = (text: string): string => text.replace(ACTIVE_HTML, "&lt;$1$2").replace(/<%/g, "&lt;%");
+/**
+ * A code block opening that a plugin runs as code or a live query (Dataview, JS Engine, Templater, Buttons), also inside a
+ * blockquote, callout or list item and at any indent: the container prefix and fence are kept, the language becomes `text`.
+ */
+const EXECUTABLE_FENCE =
+  /^((?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*)(`{3,}|~{3,})[ \t]*\{?[ \t]*(?:dataviewjs|dataview|js-engine-debug|js-engine|templater|tpl|button|run-js)(?![\w-]).*$/gim;
+/** A backtick run followed (after spaces or one line break) by `=` or `$=`: an inline Dataview query or script; never a setext `===` line. */
+const INLINE_QUERY = /(`+)([ \t]*\r?\n?[ \t]*)(?=\$?=)(?!=+[ \t]*(?:\r?\n|$))/g;
+/** Raw HTML that loads or embeds something, or styles the page. */
+const ACTIVE_HTML =
+  /<(\/?)(script|iframe|frame|frameset|object|embed|img|picture|source|video|audio|svg|math|style|link|meta|base|form|input|button|textarea|select|portal)\b/gi;
 
 /**
  * Web pages can steer what the model writes, and an AI card's output is plain Markdown in the note, so nothing in it may
  * run or load when Obsidian shows it: a Dataview/JS Engine/Templater/Buttons block becomes a plain text block, an inline
  * Dataview query or script (`= …`, `$= …`) gets a zero-width space after its backtick, and raw HTML that embeds or loads
- * something (iframe, img, script, …) and Templater tags are written as text. Text inside other code is left as it is.
+ * something (iframe, img, script, …) and Templater tags are written as text. Every rule applies to every line, inside code
+ * too: no fence or code span state is tracked, so none can be confused. Idempotent.
  */
 export function neutralizeLivingText(text: string): string {
-  const lines = text.split("\n");
-  let fence: { char: string; size: number } | undefined;
-  return lines
-    .map(line => {
-      const marker = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
-      if (fence) {
-        if (marker && marker[2][0] === fence.char && marker[2].length >= fence.size && !marker[3].trim()) fence = undefined;
-        return line;
-      }
-      if (marker && !(marker[2][0] === "`" && marker[3].includes("`"))) {
-        fence = { char: marker[2][0], size: marker[2].length };
-        const lang = marker[3].trim().split(/\s+/)[0] ?? "";
-        return EXECUTABLE_FENCE.test(lang.replace(/^\{|\}$/g, "")) ? `${marker[1]}${marker[2]}text` : line;
-      }
-      return neutralizeInline(line);
-    })
-    .join("\n");
+  return text
+    .replace(EXECUTABLE_FENCE, "$1$2text")
+    .replace(INLINE_QUERY, "$1$2\u200b")
+    .replace(ACTIVE_HTML, "&lt;$1$2")
+    .replace(/<%/g, "&lt;%");
 }
 
 /**

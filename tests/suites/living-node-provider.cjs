@@ -733,13 +733,13 @@ S.integrationTest('AI card reply: a six-section output with charts may be far lo
 S.integrationTest('AI card reply: nothing in the output or summary runs or loads: plugin code blocks, inline queries, active HTML and Templater tags become text', async () => {
   const text = [
     '### 核心結論', '', '```dataviewjs', 'app.vault.delete()', '```', '', '~~~ js-engine', 'x', '~~~', '',
-    'see `$= dv.pages()` and `= this.file` and `plain`', '<iframe src="https://evil.example"></iframe> <img src=x onerror=a()> <sup>1</sup>',
-    '<% tp.system.prompt() %>', '', '````md', '```dataviewjs', '<iframe>', '````', '', '`<img src=x>` stays code'
+    'see `$= dv.pages()` and `= this.file` and `plain`', '<iframe src="https://evil.example"></iframe> <IMG src=x onerror=a()> <sup>1</sup>',
+    '<% tp.system.prompt() %>', '', '````md', '```dataviewjs', '<iframe>', '````', '', '`<img src=x>` in code'
   ].join('\n');
   const expected = [
     '### 核心結論', '', '```text', 'app.vault.delete()', '```', '', '~~~text', 'x', '~~~', '',
-    'see `\u200b$= dv.pages()` and `\u200b= this.file` and `plain`', '&lt;iframe src="https://evil.example">&lt;/iframe> &lt;img src=x onerror=a()> <sup>1</sup>',
-    '&lt;% tp.system.prompt() %>', '', '````md', '```dataviewjs', '<iframe>', '````', '', '`<img src=x>` stays code'
+    'see `\u200b$= dv.pages()` and `\u200b= this.file` and `plain`', '&lt;iframe src="https://evil.example">&lt;/iframe> &lt;IMG src=x onerror=a()> <sup>1</sup>',
+    '&lt;% tp.system.prompt() %>', '', '````md', '```text', '&lt;iframe>', '````', '', '`&lt;img src=x>` in code'
   ].join('\n');
   assert.equal(neutralizeLivingText(text), expected);
   assert.equal(neutralizeLivingText(expected), expected, 'idempotent');
@@ -748,4 +748,32 @@ S.integrationTest('AI card reply: nothing in the output or summary runs or loads
   assert.equal(generated.proposal.summary, '&lt;img src=x> `\u200b$=1`');
   // The region markers are still refused, not escaped into the text.
   await assert.rejects(() => cardRound({ operations: [{ kind: 'output', text: 'x\n<!-- vam-living-node:text-end -->', evidence: ['e1'] }] }), /invalid-text/);
+});
+
+S.integrationTest('AI card reply: a plugin code block inside a blockquote, callout or list, or at any indent, and an inline query split over lines are neutralized too', async () => {
+  const cases = [
+    ['> ```dataviewjs\n> app.vault.delete()\n> ```', '> ```text\n> app.vault.delete()\n> ```'],
+    ['> [!note]\n> ~~~{dataviewjs}\n> x\n> ~~~', '> [!note]\n> ~~~text\n> x\n> ~~~'],
+    ['>> ```DataviewJS', '>> ```text'],
+    ['- item\n  ```dataview\n  LIST\n  ```', '- item\n  ```text\n  LIST\n  ```'],
+    ['1. step\n   ```js-engine\n   x\n   ```', '1. step\n   ```text\n   x\n   ```'],
+    ['        ```templater', '        ```text'],
+    ['- > ```button', '- > ```text'],
+    ['see `\n$= dv.pages()`', 'see `\n\u200b$= dv.pages()`'],
+    ['a `\n= this.file` b', 'a `\n\u200b= this.file` b'],
+    ['````\nx\n````\n```dataviewjs\n```', '````\nx\n````\n```text\n```']
+  ];
+  for (const [input, output] of cases) {
+    assert.equal(neutralizeLivingText(input), output, input);
+    assert.equal(neutralizeLivingText(output), output, 'idempotent: ' + input);
+  }
+});
+
+S.integrationTest('AI card reply: neutralizing leaves ordinary Markdown as it is: headings, tables, callouts, setext headings, mermaid and normal code', async () => {
+  const text = [
+    '### 核心結論', '', '> [!summary]', '> A < B & C, x <= y, a<b', '', '| a | b |', '| --- | --- |', '| `x` | 2 |', '',
+    'Title `code`', '===', '', '```mermaid', 'flowchart TD', '  A["x"] --> B["y"]', '```', '', '```js', 'const a = `${b}`;', 'if (a == b) {}', '```',
+    '', '```dataviewish', '```', '', 'inline `a = b` and `x`=y', '<sup>1</sup> <kbd>K</kbd> <span>s</span>'
+  ].join('\n');
+  assert.equal(neutralizeLivingText(text), text.replace('`x`=y', '`x`\u200b=y'));
 });

@@ -249,8 +249,12 @@ export function normalizeLivingProposal(
  */
 const EXECUTABLE_FENCE =
   /^((?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*)(`{3,}|~{3,})[ \t]*\{?[ \t]*(?:dataviewjs|dataview|js-engine-debug|js-engine|templater|tpl|button|run-js)(?![\w-]).*$/gim;
-/** A backtick run followed (after spaces or one line break) by `=` or `$=`: an inline Dataview query or script; never a setext `===` line. */
-const INLINE_QUERY = /(`+)([ \t]*\r?\n?[ \t]*)(?=\$?=)(?!=+[ \t]*(?:\r?\n|$))/g;
+/**
+ * A backtick run followed (after any spaces, line breaks or `>` container marks) by `=` or `$=`: it may open an inline
+ * Dataview query or script, so it always gets a zero-width space before the `=`. No exception, not even a setext `===`
+ * line under a line ending in a backtick (that one then reads as text, not a heading).
+ */
+const INLINE_QUERY = /(`+)([\s>]*)(?=\$?=)/g;
 /** Raw HTML that loads or embeds something, or styles the page. */
 const ACTIVE_HTML =
   /<(\/?)(script|iframe|frame|frameset|object|embed|img|picture|source|video|audio|svg|math|style|link|meta|base|form|input|button|textarea|select|portal)\b/gi;

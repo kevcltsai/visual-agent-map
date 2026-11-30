@@ -761,6 +761,10 @@ S.integrationTest('AI card reply: a plugin code block inside a blockquote, callo
     ['- > ```button', '- > ```text'],
     ['see `\n$= dv.pages()`', 'see `\n\u200b$= dv.pages()`'],
     ['a `\n= this.file` b', 'a `\n\u200b= this.file` b'],
+    ['> [!note]\n> see `\n> =this.file`', '> [!note]\n> see `\n> \u200b=this.file`'],
+    ['> `\n>> $=dv.pages()`', '> `\n>> \u200b$=dv.pages()`'],
+    ['x `=\n===`', 'x `\u200b=\n===`'],
+    ['Title `code`\n===', 'Title `code`\n\u200b==='],
     ['````\nx\n````\n```dataviewjs\n```', '````\nx\n````\n```text\n```']
   ];
   for (const [input, output] of cases) {
@@ -772,7 +776,7 @@ S.integrationTest('AI card reply: a plugin code block inside a blockquote, callo
 S.integrationTest('AI card reply: neutralizing leaves ordinary Markdown as it is: headings, tables, callouts, setext headings, mermaid and normal code', async () => {
   const text = [
     '### 核心結論', '', '> [!summary]', '> A < B & C, x <= y, a<b', '', '| a | b |', '| --- | --- |', '| `x` | 2 |', '',
-    'Title `code`', '===', '', '```mermaid', 'flowchart TD', '  A["x"] --> B["y"]', '```', '', '```js', 'const a = `${b}`;', 'if (a == b) {}', '```',
+    'Title', '===', '', '```mermaid', 'flowchart TD', '  A["x"] --> B["y"]', '```', '', '```js', 'const a = `${b}`;', 'if (a == b) {}', '```',
     '', '```dataviewish', '```', '', 'inline `a = b` and `x`=y', '<sup>1</sup> <kbd>K</kbd> <span>s</span>'
   ].join('\n');
   assert.equal(neutralizeLivingText(text), text.replace('`x`=y', '`x`\u200b=y'));

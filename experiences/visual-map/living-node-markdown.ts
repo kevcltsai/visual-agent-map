@@ -64,8 +64,12 @@ const chartBlockHash = (block: string): string => livingSnapshotRevision(block.t
  */
 export function livingWithoutAddedCharts(text: string, content: string): string {
   const listed = frontmatter(content)[CHART_BLOCKS_KEY];
-  const hashes = new Set(Array.isArray(listed) ? listed.filter((item): item is string => typeof item === "string") : []);
-  const stripped = hashes.size ? text.replace(MERMAID_BLOCK, block => (hashes.has(chartBlockHash(block)) ? "" : block)) : text;
+  const hashes = new Set(
+    Array.isArray(listed) ? listed.filter((item): item is string => typeof item === "string") : []
+  );
+  const stripped = hashes.size
+    ? text.replace(MERMAID_BLOCK, block => (hashes.has(chartBlockHash(block)) ? "" : block))
+    : text;
   return stripped.replace(/\s+/g, " ").trim();
 }
 

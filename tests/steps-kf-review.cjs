@@ -294,3 +294,44 @@ test('after a successful create the window closes itself without the discard war
   assert.equal(m.modal.closeCount, 1);
   assert.equal(m.modal.isOpen, false);
 });
+
+// Spec section 6: a zero-child root is accepted only as an explicitly approved single evidence task.
+const ROOT_ONLY = () => [{ draftId: 'r', parentDraftId: null, title: 'Single evidence', savedPrompt: 'Collect the 2024 revenue of Acme from its filings; say when no data exists.' }];
+const singleResult = () => makeDraft({ nodes: ROOT_ONLY(), requiredFrameworkCoverage: [], warnings: [] });
+
+test('spec 6 zero-child root: the warning says it is one evidence task with no synthesis; the first Create asks to confirm and writes nothing', async () => {
+  const m = await open({ result: singleResult() });
+  assert.ok(dom.texts(m.el).includes(t('ui.analysis_issue_root_has_no_children')));
+  assert.match(t('ui.analysis_issue_root_has_no_children'), /evidence task/i);
+  btn(m, 'ui.analysis_review_create').click();
+  await dom.tick();
+  assert.equal(m.calls.create.length, 0, 'the first click is not an approval');
+  assert.equal(banner(m), t('ui.analysis_review_single_confirm'));
+  assert.equal(btn(m, 'ui.analysis_review_create_single').disabled, false);
+});
+
+test('spec 6 zero-child root: the confirming click creates once with the same approval', async () => {
+  const m = await open({ result: singleResult() });
+  btn(m, 'ui.analysis_review_create').click();
+  btn(m, 'ui.analysis_review_create_single').click();
+  await dom.tick();
+  assert.equal(m.calls.create.length, 1);
+  assert.equal(m.calls.create[0].draft.nodes.length, 1);
+});
+
+test('spec 6 zero-child root: an edit after the first click drops the confirmation', async () => {
+  const m = await open({ result: singleResult() });
+  btn(m, 'ui.analysis_review_create').click();
+  typeInto(label(m, 'ui.analysis_review_node_prompt'), 'Collect the 2023 revenue of Acme; say when no data exists.');
+  assert.equal(banner(m), '');
+  btn(m, 'ui.analysis_review_create').click();
+  await dom.tick();
+  assert.equal(m.calls.create.length, 0, 'asks again after the edit');
+});
+
+test('spec 6 one-node map: a draft with children is created with one click (no extra confirmation)', async () => {
+  const m = await open();
+  createButton(m).click();
+  await dom.tick();
+  assert.equal(m.calls.create.length, 1);
+});

@@ -4255,7 +4255,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
           ? "failed"
           : inProgress
             ? "running"
-            : "not_run") as TaskBatch["items"][number]["status"]
+            : "not_run")
     }));
     const done = items.filter(item => item.status === "done").length;
     const failedCount = items.filter(item => item.status === "failed").length;

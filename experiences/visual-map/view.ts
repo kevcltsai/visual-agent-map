@@ -272,6 +272,15 @@ import {
 import { livingCardState, livingReasonKey, livingRoundStats } from "./living-node-state";
 import type { LivingSettlement } from "./living-node-execution";
 import { resolveMapSources, type MapSource } from "./map-sources";
+import {
+  planResearchAll,
+  ResearchAllRuns,
+  researchAllMenu,
+  runResearchAll,
+  type ResearchAllLeafOutcome,
+  type ResearchAllMode,
+  type ResearchAllPorts
+} from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
 import { SidePanelRoom, type SideDock } from "./living-editor-room";
@@ -4198,6 +4207,7 @@ export class VisualAgentMapView extends ItemView {
     else this.topicChatRecords?.close();
     this.closeMapSearch(false);
     this.exitPresentation(false);
+    this.stopResearchAll();
     this.clickPan?.stop();
     this.branchFocus = null;
     // A run-all batch stops with its view: nothing it has in flight is written afterwards.
@@ -4676,6 +4686,8 @@ export class VisualAgentMapView extends ItemView {
       this.leavePromptBatches();
       // Another map on this screen ends the old map's picture-book run, as closing the view does.
       if (this.path) void this.plugin.bookPipelineRuns?.stop(this.path);
+      // 全部研究 on the old map stops with it, as closing the view does.
+      this.stopResearchAll();
       this.closeMapSearch(false);
       this.exitPresentation(false);
       this.branchFocus = null;
@@ -14444,6 +14456,20 @@ export class VisualAgentMapView extends ItemView {
       if (this.map.nodes.length && !this.selection.state.multiSelectMode)
         add(t("ui.select_topics"), "square-check", () => this.applySelectionChange(this.selection.toggleMultiSelect()));
       add(t("ui.analysis_build_title"), "network", () => this.openAnalysisBuild());
+      for (const entry of researchAllMenu(
+        this.researchAllRuns.isRunning(this.researchAllKey()),
+        this.researchAllHasSources()
+      )) {
+        if (entry.kind === "stop") add(t("ui.research_all_stop"), "square", () => this.stopResearchAll());
+        else {
+          const mode = entry.kind;
+          add(
+            t(mode === "local" ? "ui.research_all_local" : "ui.research_all_web"),
+            "flask-conical",
+            () => void this.startResearchAll(mode)
+          );
+        }
+      }
       add(t("ui.open_topic_outline"), "list-tree", () => {
         void this.plugin.activateOutline(this).catch(error => new Notice(String(error)));
       });
@@ -21883,6 +21909,138 @@ export class VisualAgentMapView extends ItemView {
   private multiResearchKey(): string {
     return `multi-research:${this.path}`;
   }
+  private readonly researchAllRuns = new ResearchAllRuns();
+  private researchAllKey(): string {
+    return `research-all:${this.path}`;
+  }
+  private researchAllHasSources(): boolean {
+    return (this.mapSourcesControl?.sourceCount ?? 0) > 0;
+  }
+  /** Stops 全部研究 on this map: the chain's controller and the leaf batch (nothing not yet started starts, nothing is written after). */
+  private stopResearchAll(): void {
+    if (!this.researchAllRuns.stop(this.researchAllKey())) return;
+    this.plugin.expansionCoordinator.stop(this.multiResearchKey());
+  }
+  /** 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last. */
+  private async startResearchAll(mode: ResearchAllMode): Promise<void> {
+    if (!this.map || this.closed) return;
+    const key = this.researchAllKey();
+    const controller = this.researchAllRuns.begin(key);
+    if (!controller) {
+      new Notice(t("ui.research_all_already_running"));
+      return;
+    }
+    const mapPath = this.path;
+    const mapId = this.map.id;
+    const live = (): boolean => !this.closed && this.path === mapPath && this.map?.id === mapId;
+    // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
+    const run = async (): Promise<void> => {
+      let referenceGroups: ReferenceGroup[] = [];
+      try {
+        referenceGroups = await this.readMapSourceGroups(controller.signal);
+      } catch {
+        // A stop (or a read failure) while the sources are read: no sources; the chain halts on the signal below.
+      }
+      if (controller.signal.aborted) return void new Notice(t("ui.research_all_stopped_0_1_2", 0, 0, 0));
+      const ports: ResearchAllPorts = {
+        nodes: () => this.subtreePlanNodes(),
+        live,
+        research: (ids, signal) =>
+          new Promise<ResearchAllLeafOutcome>(resolve => {
+            void this.startMultiResearch(
+              {
+                requirements: "",
+                researchMode: mode === "local" ? "local" : "research",
+                researchDepth: "normal",
+                ...(referenceGroups.length ? { referenceGroups } : {})
+              },
+              undefined,
+              undefined,
+              outcome =>
+                resolve(
+                  outcome.kind === "settled"
+                    ? {
+                        kind: "settled",
+                        succeeded: outcome.succeeded,
+                        failed: outcome.failed,
+                        stopped: outcome.stopped
+                      }
+                    : { kind: "not_started" }
+                ),
+              signal,
+              undefined,
+              ids
+            );
+          }),
+        state: id => {
+          const node = this.map?.nodes.find(item => item.id === id);
+          if (!node) return "missing";
+          if (this.aiLockReason("write", [id])) return "locked";
+          return this.topicChatBusy(node) ? "busy" : "ready";
+        },
+        integrate: async (id, signal) => {
+          const node = this.map?.nodes.find(item => item.id === id);
+          if (!node) return "none";
+          let written = false;
+          let failedRun = false;
+          try {
+            await this.startSynthesis(
+              node,
+              {
+                ...chatSynthesisOptions({ outputLanguage: this.plugin.settings.language, referenceGroups }),
+                researchMode: "local",
+                subtreeIntegration: true,
+                skipCharts: true,
+                signal,
+                onProgress: () => {}
+              },
+              "",
+              () => {
+                failedRun = true;
+              },
+              () => {},
+              {
+                isOpen: () => false,
+                accepted: cancel => signal.addEventListener("abort", cancel, { once: true }),
+                onWritten: () => {
+                  written = true;
+                }
+              }
+            );
+          } catch {
+            failedRun = true;
+          }
+          if (live()) await this.hydrate();
+          return written ? "written" : failedRun ? "failed" : "none";
+        }
+      };
+      const result = await runResearchAll(ports, controller.signal);
+      if (result.notStarted) new Notice(t("ui.research_all_not_started"));
+      else
+        new Notice(
+          t(
+            result.stopped ? "ui.research_all_stopped_0_1_2" : "ui.research_all_finished_0_1_2",
+            result.done,
+            result.skipped,
+            result.failed
+          )
+        );
+      if (live()) {
+        await this.hydrate();
+        this.render();
+      }
+    };
+    try {
+      const plan = planResearchAll(this.subtreePlanNodes());
+      // Leaves are confirmed by the batch itself (once per model); a plan with parents only asks for the current model here.
+      if (plan.leafIds.length) await run();
+      else await this.plugin.confirmAiUsage(this.currentModelId(), run);
+    } catch (error) {
+      errorNotice(error);
+    } finally {
+      this.researchAllRuns.end(key, controller);
+    }
+  }
   private openMultiResearch(retryBatchKey?: string): void {
     if (!this.map || !this.selection.state.multiSelected.size) return;
     const shown = [...this.selection.state.multiSelected].flatMap(id => {
@@ -21936,7 +22094,9 @@ export class VisualAgentMapView extends ItemView {
     onOutcome?: (outcome: ChatResearchOutcome) => void,
     signal?: AbortSignal,
     /** Hears each card as it comes out (succeeded, failed or stopped); a throw here never touches the batch. */
-    onTopic?: (topic: ChatWorkTopic) => void
+    onTopic?: (topic: ChatWorkTopic) => void,
+    /** The topics to research; undefined takes the multi-selection (every caller but 全部研究). */
+    explicitIds?: readonly string[]
   ): Promise<void> {
     let told = false;
     const tell = (outcome: ChatResearchOutcome): void => {
@@ -21959,7 +22119,8 @@ export class VisualAgentMapView extends ItemView {
         () => {
           batchStarted = true;
         },
-        onTopic
+        onTopic,
+        explicitIds
       );
     } finally {
       // Every way out that never started a batch tells it; a started one tells itself when it ends.
@@ -21973,16 +22134,18 @@ export class VisualAgentMapView extends ItemView {
     tell: (outcome: ChatResearchOutcome) => void,
     signal: AbortSignal | undefined,
     markStarted: () => void,
-    onTopic?: (topic: ChatWorkTopic) => void
+    onTopic?: (topic: ChatWorkTopic) => void,
+    explicitIds?: readonly string[]
   ): Promise<void> {
-    if (!this.map || !this.selection.state.multiSelected.size) return;
+    const wanted = explicitIds ?? [...this.selection.state.multiSelected];
+    if (!this.map || !wanted.length) return;
     const languageSource = this.batchLanguageSource();
     const key = this.multiResearchKey();
     if (this.plugin.expansionCoordinator.isRunning(key)) {
       new Notice(t("ui.multi_research_already_running"));
       return;
     }
-    const selected = [...this.selection.state.multiSelected]
+    const selected = wanted
       .map(id => this.map!.nodes.find(node => node.id === id))
       .filter((node): node is MapNode => !!node);
     try {

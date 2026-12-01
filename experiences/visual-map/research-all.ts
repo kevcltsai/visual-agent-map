@@ -1,0 +1,146 @@
+/**
+ * 「全部研究」 / Research All, map level: the plan over every root of the map, the chain that runs it (leaves once through the
+ * multi-research batch, then each parent bottom-up with the existing integrate step, each tree's root last), the per-map run
+ * fence and the menu entries. Pure: the view hands in ports. No view, no I/O.
+ */
+import { bottomUpOrder, unresearchedLeaves, type PlanNode } from "./subtree-plan";
+
+export interface ResearchAllPlan {
+  /** Unresearched leaves of every root's tree, deepest first within a tree. A leaf that is a root has no tree and is not here. */
+  leafIds: string[];
+  /** Nodes that integrate their children, in run order: per root, deeper first, the root last. */
+  parentIds: string[];
+}
+
+/** Roots are the nodes with no parent; the plan reads each tree with the subtree-plan helpers. */
+export function planResearchAll(nodes: readonly PlanNode[]): ResearchAllPlan {
+  const leafIds: string[] = [];
+  const parentIds: string[] = [];
+  for (const root of nodes.filter(node => node.parentId === null)) {
+    leafIds.push(...unresearchedLeaves(nodes, root.id));
+    parentIds.push(...bottomUpOrder(nodes, root.id));
+  }
+  return { leafIds, parentIds };
+}
+
+/** A parent integrates only when at least one direct child has been researched. */
+export function hasResearchedChild(nodes: readonly PlanNode[], id: string): boolean {
+  return nodes.some(node => node.parentId === id && node.researched);
+}
+
+export type ResearchAllMode = "local" | "web";
+
+export interface ResearchAllMenuEntry {
+  kind: "local" | "web" | "stop";
+}
+
+/** The map menu's entries under 「建立分析樹」: while a run is on one stop entry; else local first (only when the map has sources), then web. */
+export function researchAllMenu(running: boolean, hasMapSources: boolean): ResearchAllMenuEntry[] {
+  if (running) return [{ kind: "stop" }];
+  return hasMapSources ? [{ kind: "local" }, { kind: "web" }] : [{ kind: "web" }];
+}
+
+/** One run per key (research-all:<map path>), each with its own AbortController. */
+export class ResearchAllRuns {
+  private readonly runs = new Map<string, AbortController>();
+  isRunning(key: string): boolean {
+    return this.runs.has(key);
+  }
+  /** Null when a run with this key is already on: nothing starts. */
+  begin(key: string): AbortController | null {
+    if (this.runs.has(key)) return null;
+    const controller = new AbortController();
+    this.runs.set(key, controller);
+    return controller;
+  }
+  /** Aborts the run; true when there was one. */
+  stop(key: string): boolean {
+    const controller = this.runs.get(key);
+    if (!controller) return false;
+    controller.abort();
+    return true;
+  }
+  end(key: string, controller: AbortController): void {
+    if (this.runs.get(key) === controller) this.runs.delete(key);
+  }
+}
+
+export type ResearchAllLeafOutcome =
+  { kind: "not_started" } | { kind: "settled"; succeeded: number; failed: number; stopped: number };
+
+/** How one parent's integration came out: `written` (the note was rewritten), `failed`, or `none` (nothing written, no error). */
+export type ResearchAllParentOutcome = "written" | "failed" | "none";
+
+export interface ResearchAllPorts {
+  /** Current nodes of the map as the plan reads them (re-read before each step: notes change while the run goes). */
+  nodes(): PlanNode[];
+  /** False once the view is closed or shows another map. */
+  live(): boolean;
+  /** Researches these leaves through the multi-research batch; resolves when it has ended (or never started). */
+  research(ids: string[], signal: AbortSignal): Promise<ResearchAllLeafOutcome>;
+  /** `missing` (gone from the map), `locked` (AI lock), `busy` (an AI run is on it) or `ready`. */
+  state(id: string): "missing" | "locked" | "busy" | "ready";
+  /** Integrates the node's children; never writes after the signal aborted. Refreshes the view's notes when it returns. */
+  integrate(id: string, signal: AbortSignal): Promise<ResearchAllParentOutcome>;
+}
+
+export interface ResearchAllResult {
+  done: number;
+  skipped: number;
+  failed: number;
+  stopped: boolean;
+  /** The leaf batch never started (usage notice refused, a batch already running, aborted before the start). */
+  notStarted: boolean;
+}
+
+/** Runs the plan. One failure never stops the rest; the signal or a dead view stops it before the next step. */
+export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSignal): Promise<ResearchAllResult> {
+  const result: ResearchAllResult = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: false };
+  const halted = (): boolean => signal.aborted || !ports.live();
+  const plan = planResearchAll(ports.nodes());
+  if (plan.leafIds.length) {
+    const outcome = await ports.research(plan.leafIds, signal);
+    if (outcome.kind === "not_started") {
+      // A stop pressed before the batch began is a stop, not a failed start.
+      if (halted()) result.stopped = true;
+      else result.notStarted = true;
+      return result;
+    }
+    result.done += outcome.succeeded;
+    result.failed += outcome.failed;
+    result.skipped += Math.max(0, plan.leafIds.length - outcome.succeeded - outcome.failed - outcome.stopped);
+    if (halted()) {
+      result.stopped = true;
+      return result;
+    }
+  }
+  // The parents of the plan as it stands now (a leaf that failed leaves its parent with fewer researched children).
+  for (const id of plan.parentIds) {
+    if (halted()) {
+      result.stopped = true;
+      return result;
+    }
+    const state = ports.state(id);
+    if (state === "missing") continue;
+    if (state !== "ready" || !hasResearchedChild(ports.nodes(), id)) {
+      result.skipped++;
+      continue;
+    }
+    let outcome: ResearchAllParentOutcome;
+    try {
+      outcome = await ports.integrate(id, signal);
+    } catch {
+      outcome = "failed";
+    }
+    if (halted()) {
+      // A parent that was written before the stop still counts; nothing is started after it.
+      if (outcome === "written") result.done++;
+      result.stopped = true;
+      return result;
+    }
+    if (outcome === "written") result.done++;
+    else if (outcome === "failed") result.failed++;
+    else result.skipped++;
+  }
+  return result;
+}

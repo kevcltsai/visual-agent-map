@@ -15168,7 +15168,7 @@ export class VisualAgentMapView extends ItemView {
   private onMapLetterKey(event: KeyboardEvent): boolean {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.repeat) return false;
     if (event.key.length !== 1 || !/^[st]$/i.test(event.key)) return false;
-    if (this.presentation || this.closed || !this.map) return false;
+    if (this.presentation || this.closed || !this.map || this.notesLoading()) return false;
     if (isEditableTarget(event.target) || (event.target as Element | null)?.closest?.(".vam-map-chat")) return false;
     const select = event.key.toLowerCase() === "s";
     if (select && !this.map.nodes.length) return false;

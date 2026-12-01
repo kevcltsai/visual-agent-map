@@ -30,7 +30,8 @@ export function shortcutLabel(keys: string, mac = Platform.isMacOS): string {
   return keys
     .replace(/Mod/g, mac ? "⌘" : "Ctrl")
     .replace(/Shift/g, mac ? "⇧" : "Shift")
-    .replace(/Alt/g, mac ? "⌥" : "Alt");
+    .replace(/Alt/g, mac ? "⌥" : "Alt")
+    .replace(/Drag/g, t("ui.shortcut_key_drag"));
 }
 
 /** "Keyboard shortcuts": the map's keys, and where to give the VAM commands hotkeys of one's own. */

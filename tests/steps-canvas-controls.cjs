@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const S = require('./support.cjs');
 const dom = require('./support-dom.cjs');
-const { load } = require('./support-replay.cjs');
+const { load, loadSource } = require('./support-replay.cjs');
 const NoticeClass = dom.makeNotice([]);
 const { VisualAgentMapView } = load(
   'experiences/visual-map/view.ts',
@@ -228,5 +228,36 @@ test('P2: MAP_KEYBOARD_SHORTCUTS lists S, T, Shift+Drag, Alt+Drag, Space+Drag wi
     assert.ok(entry, keys);
     assert.equal(entry.action, action);
     for (const lang of ['en', 'zh-TW', 'zh-CN']) assert.notEqual(translate(lang, action), action, `${lang} ${action}`);
+  }
+});
+
+test('P2 guard: S and T while notes are loading are not taken (no preventDefault, no change)', async () => {
+  for (const k of ['s', 't']) {
+    const view = harness();
+    view.notesLoading = () => true;
+    const event = key(k);
+    view.onMapKeydown(event);
+    assert.equal(view.onMapLetterKey(key(k)), false);
+    await view.settled();
+    assert.equal(event.prevented, 0, k);
+    assert.equal(view.selection.state.multiSelectMode, false);
+    assert.equal(view.writes, 0);
+  }
+});
+
+test('P2: the "Drag" in Shift+Drag, Alt+Drag and Space+Drag follows the interface language', () => {
+  const want = { en: 'Drag', 'zh-TW': '拖曳', 'zh-CN': '拖动' };
+  // One bundle, so the modal and the language setter share the same i18n module state.
+  const { shortcutLabel, setUiLanguage } = loadSource("export { shortcutLabel } from './ui/modals/keyboard-shortcuts-modal'; export { setUiLanguage } from './i18n';", { obsidian: S.obsidian });
+  try {
+    for (const [lang, word] of Object.entries(want)) {
+      setUiLanguage(lang);
+      for (const keys of ['Shift+Drag', 'Alt+Drag', 'Space+Drag']) {
+        const label = shortcutLabel(keys, false);
+        assert.ok(label.endsWith(`+${word}`), `${lang} ${keys} -> ${label}`);
+      }
+    }
+  } finally {
+    setUiLanguage('en');
   }
 });

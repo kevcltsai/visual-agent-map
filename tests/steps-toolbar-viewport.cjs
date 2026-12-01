@@ -963,7 +963,7 @@ test('card tools: labelled buttons from the card action list (AI explore, Style,
   assert.match(view, /private openSelectionMoreMenu\(/, 'the selection bar keeps its More');
   assert.match(view, /alignCardTools\(card: HTMLElement\)[\s\S]*placeCardTools\(card, tools/);
   const { translate } = load('i18n.ts');
-  for (const lang of ['en', 'zh-TW', 'zh-CN']) for (const key of ['ui.card_more', 'ui.selection_more_hint', 'ui.selection_help_item', 'ui.selection_more', 'ui.selected_count_0']) {
+  for (const lang of ['en', 'zh-TW', 'zh-CN']) for (const key of ['ui.card_more', 'ui.selection_more_hint', 'ui.selection_more', 'ui.selected_count_0']) {
     assert.notEqual(translate(lang, key), key, `${lang} ${key}`);
   }
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -1030,7 +1030,6 @@ test('selection bar (B09): an action that cannot run keeps its button (aria-disa
   assert.equal(on.children.filter(c => c.tag === 'span' && c.attrs['aria-hidden'] !== 'true').length, 1, 'only the count span (and the group dividers): no reason line'); assert.equal(okWorkspace.classes.has('has-selection-why'), false);
   assert.equal(on.children.find(c => c.text === 'Merge').attrs['aria-disabled'], undefined);
   assert.equal(translate('zh-TW', 'ui.selected_count_0', 3), '已選 3 張'); assert.equal(translate('en', 'ui.selected_count_0', 3), '3 selected');
-  assert.equal(translate('zh-TW', 'ui.selection_help_item'), '操作說明');
   assert.equal(translate('zh-TW', 'ui.card_action_off_no_lockable'), '選取的卡都不能鎖定');
 });
 

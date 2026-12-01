@@ -1053,7 +1053,6 @@ integrationTest('canvas hint: a solid chip that goes away after the first zoom o
   assert.match(css, /^\.vam-canvas-overlay > \.vam-canvas-hint \{ position: absolute;[^}]*border: 1px solid var\(--background-modifier-border\);[^}]*background: var\(--background-primary\);/m, 'a solid chip with a border');
   const { translate } = load('i18n.ts');
   assert.equal(translate('zh-TW', 'ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open'), '拖曳空白處平移 · Shift＋拖曳框選 · 滾輪縮放 · 方向鍵切換議題');
-  assert.equal(translate('zh-TW', 'ui.drag_to_select_topics_hint'), '拖曳框選 · 按住 Option 拖曳減選 · 按住空白鍵拖曳或用中鍵平移 · 點議題加入或移除');
 });
 integrationTest('a viewport-only write skips the note re-read, while a content write still synchronizes', async () => {
   const { plugin, view, counts } = viewportFixture();
@@ -1356,7 +1355,8 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['View', 'Topic outline', 'Focus mode', 'AI'], 'no presentation when it cannot start');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const zoomBlock = source.slice(source.indexOf('const zoom = controls.createDiv("vam-zoom-controls")'), source.indexOf('this.stageEl = this.viewportEl.createDiv("vam-stage")'));
-  assert.doesNotMatch(zoomBlock, /presentation|ui\.layout|select_topics/, 'the floating controls keep only zoom, show all and AI chat');
+  assert.ok(zoomBlock.indexOf('"minus"') < zoomBlock.indexOf('"plus"') && zoomBlock.indexOf('"plus"') < zoomBlock.indexOf('"maximize"') && zoomBlock.indexOf('"maximize"') < zoomBlock.indexOf('renderSelectToggle(zoom)') && zoomBlock.indexOf('renderSelectToggle(zoom)') < zoomBlock.indexOf('renderLayoutButton(zoom)'), 'the floating controls hold zoom buttons, then the select toggle, then the layout button');
+  assert.doesNotMatch(zoomBlock, /presentation/, 'presentation stays in the header menu');
   assert.ok(!/iconButton\(zoom, "(workflow|chevrons-down-up)"/.test(source), 'no icon-only layout controls remain');
   const { translate } = load('i18n.ts');
   assert.equal(translate('en', 'ui.select_topics'), 'Select several topics'); assert.equal(translate('zh-TW', 'ui.select_topics'), '選取多個議題');
@@ -1761,7 +1761,6 @@ integrationTest('box selection: Shift+drag enters selection mode, an empty box c
 });
 integrationTest('selection gestures: hint texts, remove outline and the pan comment match the new gesture table', () => {
   const { translate } = load('i18n.ts');
-  assert.equal(translate('en', 'ui.drag_to_select_topics_hint'), 'Drag to box-select · Hold Option and drag to deselect · Hold Space and drag, or use the middle button, to pan · Click a topic to add or remove it');
   assert.equal(translate('en', 'ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open'), 'Drag empty space to pan · Shift-drag to box-select · Scroll to zoom · Arrow keys move between topics');
   assert.equal(translate('zh-TW', 'ui.select_subtopics'), '選取子議題'); assert.equal(translate('en', 'ui.select_subtopics'), 'Select subtopics');
   assert.equal(translate('zh-TW', 'ui.select_subtopics_hint'), '選取這個議題底下所有直屬子議題');

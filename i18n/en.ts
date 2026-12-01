@@ -176,6 +176,7 @@ export const en = {
   "ui.shortcut_marquee": "Draw a selection box on the canvas",
   "ui.shortcut_marquee_remove": "In select mode: take the cards in the box out of the selection",
   "ui.shortcut_pan_space": "Hold while dragging to move the canvas",
+  "ui.shortcut_key_drag": "Drag",
   "ui.model_discovery_summary_0_1": "Codex: {0} · Claude CLI candidates: {1}",
   "ui.my_editable_mind_map": "My editable mind map",
   "ui.language_changed_content_preserved": "VAM is now in English. Existing notes and chat text are unchanged.",
@@ -981,11 +982,8 @@ export const en = {
   "ui.research_progress_0_of_1": "Researched {0} / {1}",
   "ui.preview_card_size": "Hover preview size",
   "ui.preview_card_size_desc": "Scale of the note preview shown when you hover a topic on the map.",
-  "ui.drag_to_select_topics_hint":
-    "Drag to box-select · Hold Option and drag to deselect · Hold Space and drag, or use the middle button, to pan · Click a topic to add or remove it",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
     "Drag empty space to pan · Shift-drag to box-select · Scroll to zoom · Arrow keys move between topics",
-  "ui.clear": "Clear",
   "ui.select_topics": "Select several topics",
   "ui.finish_topic_selection": "Done selecting",
   "ui.selection_done": "Done",
@@ -996,7 +994,6 @@ export const en = {
   "ui.synthesize": "Synthesize",
   "ui.synthesize_0_topics": "Synthesize {0} topics",
   "ui.merge": "Merge",
-  "ui.merge_0_topics": "Merge {0} topics",
   "ui.merge_needs_two": "Select at least 2 topics to merge",
   "ui.merge_needs_same_parent": "Only topics under the same parent (or all top-level topics) can be merged",
   "ui.merge_ancestor_selected":
@@ -1135,7 +1132,6 @@ export const en = {
   "ui.select_subtopics_hint": "Select every direct subtopic of this topic",
   "ui.card_more": "⋯ More",
   "ui.selection_more_hint": "More actions for the selected topics",
-  "ui.selection_help_item": "Selection help",
   "ui.selection_more": "⋯",
   "ui.selected_count_0": "{0} selected",
   "ui.node_tool_remove": "Remove",

@@ -23,7 +23,7 @@ export interface PipelineFields {
 }
 export type PipelineFieldsPatch = { [K in keyof PipelineFields]?: PipelineFields[K] | null };
 
-export const BOOK_SETTING_FIELDS = ["reader", "goal", "angle", "tone", "length", "style"] as const;
+export const BOOK_SETTING_FIELDS = ["reader", "goal", "angle", "tone", "length", "style", "structure"] as const;
 export type BookSettingField = (typeof BOOK_SETTING_FIELDS)[number];
 export type BookSettings = Partial<Record<BookSettingField, string>>;
 export type BookSettingsPatch = Partial<Record<BookSettingField, string | null>>;
@@ -35,8 +35,10 @@ export const MAX_STEP_ATTEMPTS = 3;
 export const MAX_WRITERS = 12;
 /** A draft below this share of the target length (or with no body / broken structure) is a stub: retried once at once. */
 export const STUB_RATIO = 0.4;
-export const WRITE_TIMEOUT_MS = 180_000;
-export const EDITOR_TIMEOUT_MS = 150_000;
+/** Every AI step may search the web (owner 2026-12-02); timeouts are per call, not a book-wide time gate. */
+export const WRITE_TIMEOUT_MS = 360_000;
+export const EDITOR_TIMEOUT_MS = 480_000;
+export const PROOF_TIMEOUT_MS = 360_000;
 export const IMAGE_SLOT_TIMEOUT_MS = 120_000;
 export const VOICE_SAMPLE_MAX = 400;
 export const VOICE_RULES_MAX = 6;
@@ -48,11 +50,13 @@ export const MAX_STRUCTURE_ADDS = 3;
 export const FAILURE_CODE = /^[A-Za-z0-9_.:-]{1,60}$/;
 
 // ── Map.md bookPipeline v2 ──
-export const BOOK_PHASES = ["planning", "gate", "writing", "editing", "done"] as const;
+export const BOOK_PHASES = ["planning", "gate", "drafting", "revising", "editing", "proofing", "done"] as const;
 export type BookPhase = (typeof BOOK_PHASES)[number];
 export type BookStatus = "running" | "stopped";
 export type PauseReason = "budget" | "failed" | "map";
-export const CHAPTER_STATES = ["planned", "researched", "written", "edited", "needs-review", "hand-edited", "kept", "removed"] as const;
+export const CHAPTER_STATES = [
+  "planned", "researched", "drafted", "revised", "edited", "proofed", "needs-review", "hand-edited", "kept", "removed"
+] as const;
 export type ChapterState = (typeof CHAPTER_STATES)[number];
 
 export interface ChapterRun {
@@ -95,6 +99,12 @@ export interface EditorIssue {
   quote: string;
   problem: string;
 }
+export interface ProofState {
+  /** Hash of the chapter body the proof ran on. */
+  key: string;
+  attempts: number;
+  done?: true;
+}
 export interface EditorState {
   /** Hash of the inputs the pass was sent with (bible rev + chapter fingerprints); a stale result is dropped. */
   key: string;
@@ -129,6 +139,8 @@ export interface BookRunData {
   factsKey: string;
   structureEdit?: StructureEditState;
   editor?: EditorState;
+  /** chapterId -> its independent proof pass (after the editor pass). */
+  proof?: Record<string, ProofState>;
   /** Gate presses (`<time> <action> <outcome> [wait=<ms>]`; codes and times only). */
   gateTrace?: string[];
   startedAt: string;
@@ -154,6 +166,22 @@ export interface BibleChapter {
   children?: string[];
   /** One example belongs to exactly one chapter (checked by bible.ts). */
   examples: BibleExample[];
+  /** How the chapter opens into the next one (the editor's intent, not text to copy). */
+  bridge?: string;
+}
+/** The book's architecture, chosen by the chief editor from the topic, reader and goal (never a copy of the mind map's shape). */
+export const BOOK_ARCHITECTURES = [
+  "narrative", "chronological", "portraits", "case", "investigation", "journey", "essays", "debate", "textbook"
+] as const;
+export type BookArchitecture = (typeof BOOK_ARCHITECTURES)[number];
+/** A book-wide thread: a recurring character or question, or a setup paid off later. */
+export interface BibleThread {
+  name: string;
+  kind: "character" | "question" | "setup";
+  /** Chapter that introduces it. */
+  plantIn: string;
+  /** Chapters that return to or pay it off. */
+  payoffIn: string[];
 }
 export interface BibleTerm {
   canonical: string;
@@ -165,6 +193,10 @@ export interface Bible {
   title: string;
   reader: string;
   goal: string;
+  architecture: BookArchitecture;
+  /** The through-line of the whole book, ≤ 2 × {@link THESIS_MAX} characters. */
+  through: string;
+  threads: BibleThread[];
   voice: { sample: string; rules: string[] };
   style: { years: string; numerals: string; quotes?: string };
   terms: BibleTerm[];
@@ -196,7 +228,9 @@ export interface BookSidecar {
 }
 
 // ── chief editor / reader notes / rerun: one replacement schema ──
-export const REPLACEMENT_KINDS = ["repeat", "term", "number", "transition", "opening", "ending", "overview", "contradiction", "voice"] as const;
+export const REPLACEMENT_KINDS = [
+  "repeat", "term", "number", "transition", "opening", "ending", "overview", "contradiction", "voice", "fact", "thread"
+] as const;
 export type ReplacementKind = (typeof REPLACEMENT_KINDS)[number] | "note";
 export interface Replacement {
   chapterId: string;
@@ -207,6 +241,7 @@ export interface Replacement {
   /** ≤ {@link EDITOR_NOTE_MAX} characters; feeds the chapter's AI proof box. */
   note: string;
 }
+/** The chief editor's whole-book pass and each chapter's proof pass return the same shape (proof uses kind "fact"). */
 export interface EditorOutput {
   replacements: Replacement[];
   open: EditorIssue[];
@@ -264,7 +299,7 @@ export interface BodyRecordV2 {
   kept?: string;
   /** Figures the program placed in this chapter. */
   figures?: PlacedFigure[];
-  /** The chief editor's applied notes for this chapter (feeds the AI proof box), newest pass only. */
+  /** Applied notes of the newest editor pass and proof pass for this chapter (feed the AI proof box). */
   proof?: { pass: number; notes: { kind: ReplacementKind; note: string }[] };
 }
 
@@ -312,7 +347,8 @@ export const OPEN_QUOTE_MAX = 120;
 
 // ── timing log keys (codes and ms only) ──
 export const TIMING_KEYS = [
-  "plan_ms", "research_ready", "write_ms", "editor_ms", "images_ms", "book_total_ms", "editor_applied", "editor_rejected"
+  "plan_ms", "research_ready", "draft_ms", "revise_ms", "editor_ms", "proof_ms", "images_ms", "book_total_ms",
+  "editor_applied", "editor_rejected", "proof_applied", "proof_rejected"
 ] as const;
 export type TimingKey = (typeof TIMING_KEYS)[number];
 

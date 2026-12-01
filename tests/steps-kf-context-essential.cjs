@@ -63,3 +63,19 @@ test('KF15: AI 規則 lines are stripped from the path as well', () => {
   const r = builder.buildPreparedTaskContext({ ...base, ancestors: `- Root R\n- Branch B${'z'.repeat(9000)}`, ancestorPath: `AI 規則：x\n${path}` }, 'm', 50);
   assert.ok(!r.context.ancestors.includes('AI 規則'), r.context.ancestors.slice(0, 80));
 });
+
+test('CJK parts are counted one token per character and cut to fit the budget', () => {
+  const cjk = '研'.repeat(8000);
+  const r = builder.buildPreparedTaskContext({ ...base, sourceContext: cjk }, 'm', 1_000);
+  assert.equal(r.context.ancestors, path);
+  assert.ok(r.metrics.estimatedInputTokens <= 1_000, `fits: ${r.metrics.estimatedInputTokens}`);
+  assert.ok(r.context.sourceContext.length > 900 && r.context.sourceContext.length < 1_000, 'about one CJK character per token kept');
+  const anc = `- Root R\n  摘要：${'根'.repeat(400)}\n- Branch B\n  摘要：${'枝'.repeat(400)}`;
+  const input = { ...base, ancestors: anc, ancestorPath: path };
+  const need = builder.buildPreparedTaskContext(input, 'm', 1_000_000).metrics.estimatedInputTokens;
+  assert.ok(need > 800, 'CJK summaries count about one token per character');
+  const cut = builder.buildPreparedTaskContext(input, 'm', need - 100);
+  assert.ok(cut.context.ancestors.includes('根'.repeat(400)), 'root summary kept');
+  assert.ok(!cut.context.ancestors.includes('枝'.repeat(400)), 'nearest summary trimmed');
+  assert.ok(cut.metrics.estimatedInputTokens <= need - 100, 'fits');
+});

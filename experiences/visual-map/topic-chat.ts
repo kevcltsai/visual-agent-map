@@ -1,5 +1,5 @@
 import { setIcon } from "obsidian";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
 import { renderChatMarkdown } from "../../core/map-chat-render";
 import { createProgressDisclosure } from "../../ui/progress-disclosure";
 import { INTEGRATION_DEPTHS as DEPTHS, type IntegrationDepth } from "./subtree-plan";
@@ -62,8 +62,6 @@ export interface TopicChatRect {
 /** What the window needs from its owner; the view implements it. */
 export interface TopicChatHost {
   topicTitle(): string;
-  /** Titles from the map root down to this card's parent (empty for the root card); read from the map, no AI. Absent: the plain suggestion. */
-  suggestionPath?(): readonly string[];
   /** How many map sources (saved and outside the vault) a request of this window reads besides the card's note. */
   mapSourceCount(): number;
   /** The topic card and the canvas area, both in the same (client) coordinates; null while the card is not drawn. */
@@ -110,28 +108,36 @@ function kindLabel(kind: TopicChatButtonKind): string {
   return t(`ui.topic_chat_${kind}`);
 }
 
-const SUGGEST_ANCESTORS = 3;
-const SUGGEST_TITLE_CHARS = 80;
-const clip = (title: string): string => {
-  const flat = title.replace(/\s+/g, " ").trim();
-  return flat.length > SUGGEST_TITLE_CHARS ? `${flat.slice(0, SUGGEST_TITLE_CHARS)}…` : flat;
-};
-
 /**
- * The text a button puts in the input. Research and expand add where the card sits (its title, the map root and the last
- * ancestors) from titles the map already has; integrate stays as it was. Without a path the plain text is used.
+ * The text a button puts in the input: one short instruction, nothing else. Where the card sits (root and path titles)
+ * reaches the model through the request's context, not through this editable text.
  */
-export function topicChatSuggestion(kind: TopicChatButtonKind, title: string, ancestors?: readonly string[]): string {
-  const base = t(`ui.topic_chat_suggest_${kind}`);
-  if (kind === "synthesize" || !ancestors) return base;
-  const chain = ancestors.map(clip).filter(Boolean);
-  const own = clip(title);
-  if (!own) return base;
-  if (!chain.length) return `${base} ${t("ui.topic_chat_suggest_root_0", own)}`;
-  const near = chain.slice(-SUGGEST_ANCESTORS);
-  const path = [...(chain.length > near.length ? ["…"] : []), ...near, own].join(" > ");
-  return `${base} ${t("ui.topic_chat_suggest_where_0_1_2", own, chain[0], path)}`;
+export function topicChatSuggestion(kind: TopicChatButtonKind): string {
+  return t(`ui.topic_chat_suggest_${kind}`);
 }
+
+/** The ways of working that fit each task; the ＋ menu lists only the chosen task's. Each fills one editable instruction. */
+export const TOPIC_CHAT_METHODS: Readonly<
+  Record<TopicChatButtonKind, readonly { id: string; label: TranslationKey; text: TranslationKey }[]>
+> = {
+  research: [
+    { id: "free", label: "ui.topic_chat_method_free", text: "ui.topic_chat_method_research_free" },
+    { id: "cause", label: "ui.topic_chat_method_cause", text: "ui.topic_chat_method_research_cause" },
+    { id: "compare", label: "ui.topic_chat_method_compare", text: "ui.topic_chat_method_research_compare" },
+    { id: "future", label: "ui.topic_chat_method_future", text: "ui.topic_chat_method_research_future" }
+  ],
+  expand: [
+    { id: "issue", label: "ui.topic_chat_method_issue", text: "ui.topic_chat_method_expand_issue" },
+    { id: "mece", label: "ui.topic_chat_method_mece", text: "ui.topic_chat_method_expand_mece" },
+    { id: "logic", label: "ui.topic_chat_method_logic", text: "ui.topic_chat_method_expand_logic" },
+    { id: "5w1h", label: "ui.topic_chat_method_5w1h", text: "ui.topic_chat_method_expand_5w1h" },
+    { id: "why", label: "ui.topic_chat_method_why", text: "ui.topic_chat_method_expand_why" }
+  ],
+  synthesize: [
+    { id: "pyramid", label: "ui.topic_chat_method_pyramid", text: "ui.topic_chat_method_synthesize_pyramid" },
+    { id: "compare", label: "ui.topic_chat_method_compare", text: "ui.topic_chat_method_synthesize_compare" }
+  ]
+};
 
 let labelSeq = 0;
 
@@ -427,10 +433,27 @@ export class TopicChatWindow {
 
   private pickKind(kind: TopicChatButtonKind): void {
     if (this.host.session().running) return;
-    this.closePlus(false);
-    // The suggestion goes into the input, all selected: send it as it is, or type over it.
-    this.inputEl.value = topicChatSuggestion(kind, this.host.topicTitle(), this.host.suggestionPath?.());
+    // Step one of two: the task's suggestion goes into the input and the open menu turns to that task's ways of working.
+    this.inputEl.value = topicChatSuggestion(kind);
     this.host.setDraft(kind, this.inputEl.value);
+    this.refresh();
+    // The box has the focus, all selected (type over it or send it); the open menu stays beside it with the ways.
+    this.inputEl.focus();
+    this.inputEl.select();
+  }
+
+  /**
+   * Step two: a way of working. Its instruction replaces text this window filled in (or an empty box), all selected; words
+   * the user typed stay, and the instruction goes after them. The task stays the same, so it runs as that task.
+   */
+  private pickMethod(kind: TopicChatButtonKind, text: string): void {
+    if (this.host.session().running) return;
+    const now = this.inputEl.value.trim();
+    const filled = !now || now === topicChatSuggestion(kind) || TOPIC_CHAT_METHODS[kind].some(m => now === t(m.text));
+    if (!filled) return this.appendExploration(text);
+    this.closePlus(false);
+    this.inputEl.value = text;
+    this.host.setDraft(kind, text);
     this.refresh();
     this.inputEl.focus();
     this.inputEl.select();
@@ -484,12 +507,11 @@ export class TopicChatWindow {
         this.pickKind(kind)
       );
     menu.createEl("hr", { attr: { role: "separator" } });
-    label(t("ui.map_chat_plus_explore"));
-    const subject = this.host.topicTitle() || t("ui.map_chat_plus_this_map");
-    for (const key of ["free", "issue", "cause", "compare", "future"] as const)
-      item(t(`ui.map_chat_plus_${key}`), true, null, () =>
-        this.appendExploration(t(`ui.map_chat_plus_${key}_0`, subject))
-      );
+    const kind = session.draftKind;
+    if (!kind) return label(t("ui.topic_chat_methods_pick"));
+    label(t(`ui.topic_chat_methods_${kind}`));
+    for (const method of TOPIC_CHAT_METHODS[kind])
+      item(t(method.label), !session.running && !this.submitting, null, () => this.pickMethod(kind, t(method.text)));
   }
 
   /** The open menu follows every state change; the focus stays on the same item (by position) when it was inside. */
@@ -591,6 +613,7 @@ export class TopicChatWindow {
   }
 
   private typed(): void {
+    this.closePlus(false);
     const { draftKind } = this.host.session();
     this.host.setDraft(draftKind, this.inputEl.value);
     this.refresh();
@@ -610,6 +633,7 @@ export class TopicChatWindow {
 
   private async send(): Promise<void> {
     if (!this.canSend()) return;
+    this.closePlus(false);
     const session = this.host.session();
     const text = this.inputEl.value.trim();
     if (session.running) {

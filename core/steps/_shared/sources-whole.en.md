@@ -1,0 +1,1 @@
+The source documents below are given in full, not pre-extracted. Before writing, go through every document and use every fact that bears on the topic and task; do not stop at the first relevant document.

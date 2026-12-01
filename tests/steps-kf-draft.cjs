@@ -6,7 +6,7 @@ const d = load('core/analysis-draft.ts');
 // The bounds are read from the quick outline's source so the two cannot drift (outline-import.ts needs the Obsidian runtime to load).
 const quickLimit = name => Number(new RegExp(`export const ${name} = (\\d+)`).exec(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/outline-import.ts'), 'utf8'))[1]);
 
-const node = (draftId, parentDraftId, extra = {}) => ({ draftId, parentDraftId, title: `T ${draftId}`, savedPrompt: `Prompt ${draftId}`, ...extra });
+const node = (draftId, parentDraftId, extra = {}) => ({ draftId, parentDraftId, title: `T ${draftId}`, ...extra });
 const make = (nodes, extra = {}) => d.createDraft({ proposedMapTitle: 'Map', analysisGoal: 'goal', nodes, ...extra });
 const tree = () => make([node('r', null), node('a', 'r'), node('b', 'r'), node('a1', 'a')]);
 const codes = draft => d.validateDraft(draft).issues.map(issue => issue.code);
@@ -14,10 +14,10 @@ const plain = value => JSON.parse(JSON.stringify(value));
 // The module runs in its own vm realm, so compare through JSON.
 const same = (actual, expected) => assert.deepEqual(plain(actual), plain(expected));
 
-test('limits reuse the quick outline bounds (30 nodes in all, 6 levels, prompt cap 8000)', () => {
+test('limits reuse the quick outline bounds (30 nodes in all, 6 levels)', () => {
   assert.equal(d.DRAFT_MAX_LEVELS, quickLimit('QUICK_OUTLINE_MAX_LEVELS'));
   assert.equal(d.DRAFT_MAX_NODES, quickLimit('QUICK_OUTLINE_MAX_TOPICS'));
-  assert.equal(d.DRAFT_MAX_PROMPT, 8000);
+  assert.equal(d.DRAFT_MAX_PROMPT, undefined, 'no prompt is saved, so there is no prompt cap');
 });
 
 test('KF13: a connected one-root tree validates; a one-node draft only warns', () => {
@@ -43,19 +43,10 @@ test('KF13: duplicate id, dangling parent, cycle, self parent, unreachable chain
   assert.ok(codes(make([node('', null)])).includes('empty_draft_id'));
 });
 
-test('KF13: every node needs a title and a nonempty trimmed prompt (an AI Card)', () => {
+test('KF13: every node needs a title; the retired prompt field is an unknown field now (the parser strips it, no prompt on a topic card)', () => {
   same(codes(make([node('r', null, { title: '  ' })])), ['empty_title']);
-  same(codes(make([node('r', null, { savedPrompt: ' \n\t ' })])), ['empty_prompt']);
-  same(codes(make([node('r', null), node('a', 'r', { savedPrompt: '' })])), ['empty_prompt']);
-});
-
-test('KF13: an over-long prompt rejects the whole draft, nothing is cut', () => {
-  const at = make([node('r', null, { savedPrompt: 'x'.repeat(8000) })]);
-  assert.equal(d.validateDraft(at).ok, true);
-  const over = make([node('r', null, { savedPrompt: 'x'.repeat(8001) }), node('a', 'r')]);
-  same(codes(over), ['prompt_too_long']);
-  assert.equal(over.nodes[0].savedPrompt.length, 8001, 'the prompt is untouched');
-  assert.equal(d.approve(over, over.revision).ok, false);
+  same(codes(make([node('r', null, { savedPrompt: 'x' })])), ['unknown_field']);
+  assert.equal(d.validateDraft(make([node('r', null), node('a', 'r', { title: '' })])).ok, false);
 });
 
 test('KF13: 30 nodes pass, 31 do not; 6 levels pass, 7 do not', () => {
@@ -67,12 +58,12 @@ test('KF13: 30 nodes pass, 31 do not; 6 levels pass, 7 do not', () => {
   same(codes(deep(7)), ['too_deep']);
 });
 
-test('KF14: prompts and titles with wikilinks, embeds, relative links or reference keys are rejected; external links and plain text pass', () => {
+test('KF14: titles with wikilinks, embeds, relative links or reference keys are rejected; external links and plain text pass', () => {
   for (const bad of ['see [[Other note]]', '![[img.png]]', 'read [x](Notes/a.md)', 'living-node-refs: [a]', 'agent-map-id: m1']) {
-    assert.ok(codes(make([node('r', null, { savedPrompt: bad })])).includes('reference_syntax'), bad);
+    assert.ok(codes(make([node('r', null, { title: bad })])).includes('reference_syntax'), bad);
   }
   assert.ok(codes(make([node('r', null, { title: 'About [[X]]' })])).includes('reference_syntax'));
-  same(codes(make([node('r', null, { savedPrompt: 'cite [IMF](https://imf.org/x) and a[0] ] only' })])), []);
+  same(codes(make([node('r', null, { title: 'cite [IMF](https://imf.org/x) and a[0] ] only' })])), []);
 });
 
 test('KF14: model-supplied reference fields on a node are rejected', () => {
@@ -111,12 +102,11 @@ test('edits: each yields a new frozen revision and revalidates; the previous rev
   const base = tree();
   const before = JSON.stringify(base);
   const steps = [
-    d.addChild(base, 'b', { draftId: 'b1', title: 'New', savedPrompt: 'P' }),
+    d.addChild(base, 'b', { draftId: 'b1', title: 'New' }),
     d.deleteSubtree(base, 'a'),
     d.moveDown(base, 'a'),
     d.moveUp(base, 'b'),
     d.editTitle(base, 'a', 'Renamed'),
-    d.editPrompt(base, 'a', 'New prompt'),
     d.editMapTitle(base, 'Other')
   ];
   for (const step of steps) {
@@ -133,8 +123,8 @@ test('edits: each yields a new frozen revision and revalidates; the previous rev
 
 test('edits: revalidation catches what the edit broke; boundary moves are a no-content revision; bad targets throw', () => {
   const base = tree();
-  same(codes(d.editPrompt(base, 'a', '  ').draft), ['empty_prompt']);
-  assert.equal(d.editPrompt(base, 'a', 'see [[x]]').validation.ok, false);
+  same(codes(d.editTitle(base, 'a', '  ').draft), ['empty_title']);
+  assert.equal(d.editTitle(base, 'a', 'see [[x]]').validation.ok, false);
   same((d.moveUp(base, 'a').draft.nodes), plain(base.nodes), 'first sibling cannot move up');
   assert.throws(() => d.editTitle(base, 'nope', 'x'), e => e.name === 'DraftEditError' && e.reason === 'unknown_node');
   assert.throws(() => d.deleteSubtree(base, 'r'), e => e.reason === 'cannot_delete_root');
@@ -151,7 +141,7 @@ test('KF02: approval binds one revision; any edit clears it and a stale revision
   assert.equal(d.approvalCurrent(base, null), false);
   const forged = { ...approved.approval, revision: stale.revision };
   assert.equal(d.approvalCurrent(stale, forged), false, 'a re-labelled token does not match another revision content');
-  const broken = d.editPrompt(base, 'a', '').draft;
+  const broken = d.editTitle(base, 'a', '').draft;
   const refused = d.approve(broken, broken.revision);
   assert.equal(refused.ok, false);
   assert.equal(refused.reason, 'invalid');
@@ -163,4 +153,42 @@ test('createDraft: copies its input (a later change to the source cannot alter t
   nodes[0].title = 'mutated';
   assert.equal(draft.nodes[0].title, 'T r');
   assert.equal(draft.revision, 1);
+});
+
+test('compileDraft: titles and the tree only; no prompt on a compiled node', () => {
+  const draft = make([node('r', null), node('a', 'r')]);
+  let n = 0;
+  const compiled = plain(d.compileDraft(draft, () => `id${++n}`));
+  same(compiled, [{ id: 'id1', parentId: null, title: 'T r', draftId: 'r' }, { id: 'id2', parentId: 'id1', title: 'T a', draftId: 'a' }]);
+});
+
+test('outline edits: addSibling lands right after the node; indent/outdent move whole subtrees; the root never moves', () => {
+  const draft = make([node('r', null), node('a', 'r'), node('b', 'r'), node('b1', 'b'), node('c', 'r')]);
+  const order = e => d.draftPreorder(e.draft.nodes).map(n => n.draftId).join();
+  const sib = d.addSibling(draft, 'a', { draftId: 'n', title: 'N' });
+  assert.equal(order(sib), 'r,a,n,b,b1,c');
+  assert.throws(() => d.addSibling(draft, 'r', { draftId: 'n', title: 'N' }));
+  assert.equal(d.indent(draft, 'a'), null, 'no sibling above');
+  assert.equal(d.indent(draft, 'r'), null);
+  const ind = d.indent(draft, 'c');
+  assert.equal(order(ind), 'r,a,b,b1,c');
+  assert.equal(ind.draft.nodes.find(n => n.draftId === 'c').parentDraftId, 'b', 'last child of the sibling above');
+  assert.equal(ind.validation.ok, true);
+  const out = d.outdent(ind.draft, 'c');
+  assert.equal(order(out), 'r,a,b,b1,c');
+  assert.equal(out.draft.nodes.find(n => n.draftId === 'c').parentDraftId, 'r');
+  assert.equal(d.outdent(draft, 'a'), null, 'a top-level topic cannot leave the root');
+  const withKids = d.indent(make([node('r', null), node('a', 'r'), node('b', 'r'), node('b1', 'b')]), 'b');
+  assert.equal(order(withKids), 'r,a,b,b1', 'the subtree follows');
+  assert.equal(withKids.draft.nodes.find(n => n.draftId === 'b1').parentDraftId, 'b');
+  assert.equal(draft.revision + 1, ind.draft.revision);
+});
+
+test('the framework check is for the AI reply only: the first revision keeps it, any edit drops it', () => {
+  const draft = make([node('r', null), node('x', 'r', { title: 'Cost' })], { requiredFrameworkCoverage: ['Cost'] });
+  assert.equal(d.validateDraft(draft).ok, true);
+  const renamed = d.editTitle(draft, 'x', 'Spending');
+  assert.equal(renamed.validation.ok, true);
+  assert.deepEqual(plain(renamed.draft.requiredFrameworkCoverage), []);
+  assert.equal(d.validateDraft(make([node('r', null), node('x', 'r', { title: 'Spending' })], { requiredFrameworkCoverage: ['Cost'] })).ok, false);
 });

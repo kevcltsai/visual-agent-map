@@ -20,7 +20,6 @@ export const nodeTestFiles = [
   "tests/prompt-snapshots.cjs",
   "tests/card-status-consistent.cjs",
   "tests/replay.cjs",
-  "tests/markdown-selection-auto-open.cjs",
   "tests/step-runner.cjs",
   "tests/steps-*.cjs",
   "tests/codex-parallel-runtime.cjs",

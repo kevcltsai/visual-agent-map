@@ -1161,55 +1161,32 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 
 
 
-.vam-context-ai-launcher { position: fixed; z-index: var(--layer-menu); padding: 4px 10px; border-radius: 999px; box-shadow: var(--shadow-s); font-size: var(--font-ui-small); }
-.vam-context-ai-launcher[hidden] { display: none; }
-.vam-context-ai-panel { position: fixed; z-index: var(--layer-popover); display: flex; flex-direction: column; max-height: calc(100vh - 24px); overflow: hidden; box-sizing: border-box; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-l); background: var(--background-primary); box-shadow: var(--shadow-l); }
-.vam-context-ai-panel [hidden] { display: none; }
-.vam-context-ai-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 10px 0 16px; }
-.vam-context-ai-header h3 { margin: 0; font-size: var(--font-ui-medium); font-weight: 650; }
-.vam-context-ai-close { flex: 0 0 auto; }
-.vam-context-ai-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; padding: 4px 16px 0; }
-.vam-context-ai-body > * { flex-shrink: 0; }
-.vam-context-ai-intro { margin: 0 0 12px; font-size: var(--font-ui-smaller); line-height: 1.45; }
-.vam-context-ai-source { margin: 0 0 14px; padding: 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
-.vam-context-ai-source figcaption { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-context-ai-source > :first-child:not(figcaption) { margin-bottom: 6px; }
-.vam-context-ai-panel.has-result .vam-context-ai-quote { max-height: 48px; }
-.vam-context-ai-quote { max-height: 96px; margin: 0; padding: 0; overflow: auto; border: 0; color: var(--text-normal); font-size: var(--font-ui-small); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.vam-context-ai-presets { display: flex; flex-wrap: wrap; gap: 6px; }
-.vam-context-ai-preset { display: inline-flex; align-items: center; gap: 6px; }
-.vam-context-ai-preset-icon { display: inline-flex; color: var(--text-muted); }
-.vam-context-ai-preset-icon svg { width: 15px; height: 15px; }
-.vam-context-ai-preset.is-active { box-shadow: inset 0 0 0 1px var(--interactive-accent); color: var(--text-accent); opacity: 1; }
-.vam-context-ai-preset.is-active .vam-context-ai-preset-icon { color: var(--text-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
-.vam-context-ai-disclosure { margin: 6px 0 12px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-context-ai-instruction, .vam-context-ai-output { display: block; box-sizing: border-box; width: 100%; resize: vertical; font-size: var(--font-ui-small); line-height: 1.5; }
-.vam-context-ai-instruction { min-height: 3.4em; }
-.vam-context-ai-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; white-space: nowrap; border: 0; }
-.vam-context-ai-status { display: flex; align-items: flex-start; gap: 8px; min-height: 1.5em; margin: 8px 0 0; color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: pre-wrap; overflow-wrap: anywhere; }
-.vam-context-ai-status:empty { min-height: 0; margin: 0; }
-.vam-context-ai-status.is-running::before { content: ""; flex: 0 0 auto; width: 7px; height: 7px; margin-top: 0.45em; border-radius: 50%; background: var(--interactive-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
-.vam-context-ai-result { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
-.vam-context-ai-diff { display: flex; flex-direction: column; gap: 4px; }
-.vam-context-ai-label { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: 600; }
-.vam-context-ai-before { display: block; max-height: 96px; overflow-y: auto; padding: 6px 8px; border-radius: var(--radius-s); background: rgba(var(--color-red-rgb), 0.08); color: var(--text-muted); font-size: var(--font-ui-small); white-space: pre-wrap; overflow-wrap: anywhere; }
-.vam-context-ai-output { min-height: 7em; }
-.vam-context-ai-preview { overflow: auto; max-height: 320px; }
-.vam-context-ai-preview:empty { display: none; }
-.vam-context-ai-image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin-top: 12px; }
-.vam-context-ai-image-choice { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); transition: border-color 120ms ease-out; }
-.vam-context-ai-image-choice.is-selected { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
-.vam-context-ai-image-choice.is-broken { display: none; }
-.vam-context-ai-image-pick { display: flex; flex-direction: column; align-items: stretch; gap: 4px; height: auto; padding: 0; border: 0; box-shadow: none; background: transparent; text-align: left; }
-.vam-context-ai-image-pick img { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: var(--radius-s); background: var(--background-secondary); object-fit: cover; }
-.vam-context-ai-image-title { overflow: hidden; color: var(--text-normal); font-size: var(--font-ui-smaller); text-overflow: ellipsis; white-space: nowrap; }
-.vam-context-ai-image-choice a { font-size: var(--font-ui-smaller); }
-.vam-context-ai-footer { display: flex; flex-direction: column; gap: 8px; margin: 14px -16px 0; padding: 10px 16px 12px; border-top: 1px solid var(--background-modifier-border); background: var(--background-primary); position: sticky; bottom: 0; }
-.vam-context-ai-result-actions, .vam-context-ai-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-.vam-context-ai-shortcut { flex: 1 1 auto; color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-context-ai-panel.is-running .vam-context-ai-output { opacity: 0.6; }
+.vam-annotation { border-bottom: 1px solid rgba(var(--color-yellow-rgb), 0.9); background: rgba(var(--color-yellow-rgb), 0.22); }
+.vam-annotation.is-failed { border-bottom-style: dashed; border-bottom-color: rgba(var(--color-orange-rgb), 0.9); background: rgba(var(--color-orange-rgb), 0.18); }
+::highlight(vam-annotation) { background-color: rgba(var(--color-yellow-rgb), 0.22); }
+::highlight(vam-annotation-failed) { background-color: rgba(var(--color-orange-rgb), 0.18); }
+.vam-annotation-header { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; }
+.vam-annotation-header[hidden] { display: none; }
+.vam-annotation-status { color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
+.vam-annotation-status:empty { display: none; }
+.vam-annotation-status.is-running { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--background-modifier-hover); color: var(--text-normal); }
+.vam-annotation-status.is-running::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--interactive-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
+.vam-annotation-stop { height: auto; padding: 0 6px; border: 0; box-shadow: none; background: none; color: var(--text-accent); font-size: var(--font-ui-smaller); text-decoration: underline; }
+.vam-annotation-run { height: auto; padding: 2px 10px; border-radius: 999px; font-size: var(--font-ui-smaller); white-space: nowrap; }
+.vam-annotation-run[hidden] { display: none; }
+.vam-annotation-button { display: inline-flex; align-items: center; gap: 2px; }
+.vam-annotation-button.is-active { background: var(--background-modifier-active-hover); color: var(--text-accent); }
+.vam-annotation-icon, .vam-annotation-caret { display: inline-flex; }
+.vam-annotation-caret svg { width: 12px; height: 12px; }
+.vam-annotation-badge { min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-smaller); line-height: 16px; text-align: center; }
+.vam-annotation-badge[hidden] { display: none; }
+.vam-annotation-box, .vam-annotation-card { position: fixed; z-index: var(--layer-popover); display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-l); }
+.vam-annotation-box { flex-direction: row; align-items: flex-end; }
+.vam-annotation-input { flex: 1 1 auto; box-sizing: border-box; width: 100%; min-height: 3.2em; resize: vertical; font-size: var(--font-ui-small); line-height: 1.45; }
+.vam-annotation-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.vam-annotation-reason { margin: 0; color: var(--text-warning); font-size: var(--font-ui-smaller); line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) {
-  .vam-context-ai-preset.is-active .vam-context-ai-preset-icon, .vam-context-ai-status.is-running::before { animation: none; }
+  .vam-annotation-status.is-running::before { animation: none; }
 }
 
 .vam-image-action { position: fixed; z-index: var(--layer-notice); }

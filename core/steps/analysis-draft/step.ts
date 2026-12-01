@@ -1,7 +1,14 @@
 import { estimateTokens } from "../../../ai/context-builder";
-import { translate, uiLocale, type ContentLanguage } from "../../../i18n";
+import { translate, uiLocale, type ContentLanguage, type TranslationKey } from "../../../i18n";
 import type { ReasoningLevel } from "../../../ai/types";
-import { createDraft, validateDraft, type Draft, type DraftNode, type DraftValidation } from "../../analysis-draft";
+import {
+  createDraft,
+  validateDraft,
+  type Draft,
+  type DraftIssue,
+  type DraftNode,
+  type DraftValidation
+} from "../../analysis-draft";
 import { renderScopeForPrompt, type ScopeSnapshot } from "../../analysis-scope";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { inLanguageNaming } from "../_shared/fragments";
@@ -126,14 +133,24 @@ export function parseAnalysisDraftReply(raw: string, request: AnalysisDraftReque
   if (!validation.ok)
     throw new AnalysisDraftError(
       "invalid",
-      translate(
-        locale,
-        "error.analysis_draft_invalid",
-        [...new Set(validation.issues.map(issue => issue.code))].join(", ")
-      ),
+      translate(locale, "error.analysis_draft_invalid", issueSentences(locale, draft.nodes, validation.issues)),
       validation.issues.map(issue => issue.code)
     );
   return { draft, validation };
+}
+
+/** What went wrong in the user's own words: each issue's plain sentence (never the internal code), one per distinct sentence. */
+function issueSentences(
+  locale: ReturnType<typeof uiLocale>,
+  nodes: readonly DraftNode[],
+  issues: readonly DraftIssue[]
+): string {
+  const sentences = issues.map(issue => {
+    const node = issue.draftId ? nodes.find(candidate => candidate.draftId === issue.draftId) : undefined;
+    const subject = node ? node.title.trim() : (issue.detail ?? "");
+    return translate(locale, `ui.analysis_issue_${issue.code}` as TranslationKey, subject, issue.detail ?? "");
+  });
+  return [...new Set(sentences)].join(" ");
 }
 
 /** Propose an analysis tree (a draft of issue titles) from a goal, an optional framework and an optional scope snapshot. Plain JSON reply, no web, no tools. */

@@ -115,6 +115,16 @@ test('a reply that fails the validator is retried once, then a typed invalid err
   }
 });
 
+test('B5: the invalid-draft message is plain words per issue, never an internal code', async () => {
+  for (const language of ['en', 'zh-TW']) {
+    const { service } = serviceWith([good()]);
+    let message = '';
+    await service.generate(await request({ userFramework: ['Price', 'Cost'], language }), new AbortController().signal).catch(error => { message = error.message; });
+    assert.ok(message.includes('Cost'), `${language}: names the missing dimension: ${message}`);
+    assert.ok(!/framework_missing|framework_order|reference_syntax/.test(message), `${language}: no internal code: ${message}`);
+  }
+});
+
 test('an empty goal and an over-length goal, framework or scope are refused before any provider call', async () => {
   const cases = [[{ goal: '  ' }, 'empty_goal'], [{ goal: 'g'.repeat(4001) }, 'over_budget'], [{ userFramework: ['d'.repeat(4001)] }, 'over_budget']];
   for (const [extra, code] of cases) {

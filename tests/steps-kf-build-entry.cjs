@@ -31,6 +31,7 @@ const fwBox = m => dom.byLabel(m.modal.contentEl, t('ui.analysis_build_framework
 const btn = (m, key) => dom.button(m.modal.modalEl, t(key));
 const statusText = m => dom.find(m.modal.modalEl, i => i.hasClass('vam-next-status')).text;
 const settle = () => dom.tick();
+const flushTimers = () => new Promise(resolve => setTimeout(resolve, 5));
 
 test('KF01: the scope label names the root title and its node count; Change scope shows the picker', () => {
   const m = open();
@@ -76,6 +77,7 @@ test('Generate passes the trimmed goal and framework lines (blanks dropped); suc
 });
 
 test('generating state: inputs read-only, Stop replaces Generate and holds the focus; Stop aborts and says stopped', async () => {
+  await flushTimers(); // the previous test's window still has its B6 focus timer pending; let it fire before this window takes the focus
   let release;
   const m = open({ generate: (input, signal) => new Promise((resolve, reject) => { release = resolve; signal.addEventListener('abort', () => reject(new Error('x'))); }) });
   goalBox(m).value = 'g';
@@ -194,8 +196,8 @@ test('KF23: the labels exist in all three locales and differ from each other', (
   const keys = ['ui.command_build_analysis_tree', 'ui.analysis_build_title', 'ui.analysis_build_goal_label', 'ui.analysis_build_generate', 'ui.analysis_build_stop', 'ui.analysis_build_change_scope'];
   const read = f => fs.readFileSync(path.join(root, 'i18n', f), 'utf8');
   for (const file of ['en.ts', 'zh-TW.ts', 'zh-CN.ts']) for (const key of keys) assert.match(read(file), new RegExp(`"${key}": "[^"]+"`), `${file} ${key}`);
-  assert.match(read('zh-TW.ts'), /"ui.analysis_build_title": "建立分析樹"/);
-  assert.match(read('zh-CN.ts'), /"ui.analysis_build_title": "建立分析树"/);
+  assert.match(read('zh-TW.ts'), /"ui.analysis_build_title": "建立 Bottom-up 分析樹"/);
+  assert.match(read('zh-CN.ts'), /"ui.analysis_build_title": "建立 Bottom-up 分析树"/);
 });
 
 // ---- the entry points and the view's host --------------------------------------------------------------------------------
@@ -336,4 +338,58 @@ test('goal only on an empty map: the commit recheck passes without a snapshot (c
   await mh.generate({ rootId: 'r', goal: 'g', framework: [] }, live());
   mat.view.map = { id: 'm1', nodes: [{ id: 'r2', path: 'r2.md', parentId: null }] };
   assert.equal(await create(mh), 'CommitStaleError');
+});
+
+// ---- analysis-tree v3 Slice B ----
+const radio = (m, key) => dom.byLabel(m.modal.contentEl, t(key));
+
+test('B5 the framework box splits on newlines, 、 ， and commas; blanks dropped', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(frameworkLines('成本、風險，時程,人力\n 品質 \n\n'))), ['成本', '風險', '時程', '人力', '品質']);
+});
+
+test('B6 the goal box has the focus at open and takes it back on the next turn (after Obsidian moved it)', async () => {
+  const m = open();
+  assert.equal(dom.focusedNow(), goalBox(m));
+  btn(m, 'ui.cancel').focus();
+  await flushTimers();
+  assert.equal(dom.focusedNow(), goalBox(m));
+});
+
+test('B7 typing in the goal clears the last complaint', async () => {
+  const m = open();
+  goalBox(m).value = '  ';
+  btn(m, 'ui.analysis_build_generate').click(); await settle();
+  assert.equal(statusText(m), t('error.analysis_draft_empty_goal'));
+  goalBox(m).value = 'x'; goalBox(m).input();
+  assert.equal(statusText(m), '');
+});
+
+test('placement: default is "this map" when available; without hereAvailable it is off, unchecked and explained, and "new" is chosen', () => {
+  const on = open({ hereAvailable: () => true });
+  assert.equal(radio(on, 'ui.analysis_placement_here').checked, true);
+  assert.equal(radio(on, 'ui.analysis_placement_here').disabled, false);
+  const off = open();
+  assert.equal(radio(off, 'ui.analysis_placement_here').disabled, true);
+  assert.equal(radio(off, 'ui.analysis_placement_here').checked, false);
+  assert.equal(radio(off, 'ui.analysis_placement_new').checked, true);
+  assert.equal(dom.texts(off.el).includes(t('ui.analysis_placement_here_off')), true);
+});
+
+test('(a) closing without creating remembers the inputs; the next window restores them; a created tree clears the memory', async () => {
+  const saved = [];
+  const first = open({ hereAvailable: () => true, remember: x => saved.push(x) });
+  goalBox(first).value = 'Why churn?';
+  fwBox(first).value = 'Cost、Risk';
+  const r = radio(first, 'ui.analysis_placement_new'); r.checked = true; r.change();
+  first.modal.close();
+  assert.equal(saved.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(saved[0])), { goal: 'Why churn?', framework: 'Cost、Risk', mode: 'material', placement: 'new', rootId: 'r' });
+  const second = open({ hereAvailable: () => true, remembered: saved[0], remember: x => saved.push(x) });
+  assert.equal(goalBox(second).value, 'Why churn?');
+  assert.equal(fwBox(second).value, 'Cost、Risk');
+  assert.equal(radio(second, 'ui.analysis_placement_new').checked, true);
+  // an empty window remembers nothing
+  const empty = open({ remember: x => saved.push(x) });
+  empty.modal.close();
+  assert.equal(saved.length, 1);
 });

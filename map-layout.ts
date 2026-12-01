@@ -1,5 +1,5 @@
 import { assignSides, greedySides, sideFromOffset, sideFromTextBox, type BalancedSide } from "./layouts/balanced";
-import { allowsBranchLayout, branchDirectionOf, composePositions, layoutDirectionFor } from "./layouts/compose";
+import { allowsBranchLayout, composePositions, layoutDirectionFor, ownDirectionOf } from "./layouts/compose";
 import { fishbonePositions } from "./layouts/fishbone";
 import { radialPositions } from "./layouts/radial";
 import { timelinePositions } from "./layouts/timeline";
@@ -31,6 +31,9 @@ function knownSide(topic: MapNode, root: MapNode): BalancedSide | undefined {
 }
 /** Vertical space kept between two stacked cards at the standard spacing, in canvas units. */
 export const LAYOUT_GAP = 24;
+
+/** Extra space kept above a new analysis tree for the kind label over its root card. */
+const TREE_LABEL_ROOM = 32;
 
 /** How tightly cards are packed: column distance and the gap between stacked cards, in canvas units. */
 export type LayoutSpacing = "compact" | "standard" | "spacious";
@@ -329,7 +332,7 @@ function positions(
   };
   const tree = { roots, kidsOf, joinsOf, heightFor };
   // Branches with a layout of their own are arranged as blocks (decision D9); the other maps ignore them.
-  if (allowsBranchLayout(direction) && nodes.some(node => branchDirectionOf(node)))
+  if (allowsBranchLayout(direction) && nodes.some(node => ownDirectionOf(node)))
     return composePositions({ ...tree, width: WIDTH, column: COLUMN, mapDirection: direction, engine });
   return engine(direction, tree);
 }
@@ -663,9 +666,10 @@ export function arrangeNewTree(
   layout: LayoutKind | MapLayout = "right"
 ): MapNode[] {
   const { direction, column: COLUMN, gap: LAYOUT_GAP } = resolveLayout(layout);
-  const gap = LAYOUT_GAP;
   const root = nodes.find(node => node.id === rootId);
   if (!root || !newIds.has(rootId)) return nodes;
+  // An analysis tree carries a kind label above its root; the space between trees is shorter than that label.
+  const gap = LAYOUT_GAP + (root.treeKind === "analysis" ? TREE_LABEL_ROOM : 0);
   const fixed = nodes.filter(node => !newIds.has(node.id));
   const fixedRoots = fixed.filter(node => !node.parentId);
   if (isVertical(direction)) {
@@ -712,7 +716,7 @@ export function arrangeNewTree(
     });
   }
   const left = Math.min(...(fixedRoots.length ? fixedRoots : fixed).map(node => node.x), fixed.length ? Infinity : 80);
-  const top = fixed.length ? Math.max(...fixed.map(node => node.y + cardHeight(heightOf, node.id))) + LAYOUT_GAP : 80;
+  const top = fixed.length ? Math.max(...fixed.map(node => node.y + cardHeight(heightOf, node.id))) + gap : 80;
   const placed = positions(
     nodes.filter(node => newIds.has(node.id)),
     [root],

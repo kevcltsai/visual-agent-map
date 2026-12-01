@@ -233,6 +233,12 @@ export function readBodyRecord(detail: string): BodyRecord | undefined {
 
 /** empty: no text; clean: as the program left it; edited: differs from the stored fingerprint; unknown: text but no fingerprint. */
 export type BodyState = "empty" | "clean" | "edited" | "unknown";
+/** A `book-body:vN` line (outside code) of a version this code does not read: the text may be hand-edited, so it is never judged clean. */
+const otherBodyVersion = (detail: string): boolean => {
+  const lines = detail.split("\n");
+  const fenced = fencedLines(lines);
+  return lines.some((l, i) => !fenced[i] && /^(?:[ \t]{0,3}>[ \t]?)*<!-- book-body:v\d+ /.test(bare(l).trim()));
+};
 function vouched(detail: string): boolean {
   const rec = readBodyRecord(detail);
   return !!rec?.fp && rec.fp === integrityFp(detail, rec.v) && (rec.v === 1 || figuresMatch(detail, rec.figures));
@@ -241,7 +247,7 @@ export function bodyState(detail: string, wrote: boolean = hasHiddenCallout(deta
   const rec = readBodyRecord(detail);
   if (!rec?.fp) {
     if (!integrityText(detail, rec?.v ?? 2)) return "empty";
-    if (wrote && !rec && !/<!-- book-(?:proof|slots):v1 /.test(detail)) return "clean";
+    if (wrote && !rec && !/<!-- book-(?:proof|slots):v1 /.test(detail) && !otherBodyVersion(detail)) return "clean";
   }
   return vouched(detail) ? "clean" : rec?.fp ? "edited" : "unknown";
 }

@@ -187,9 +187,9 @@ export function undoClosure(applied: readonly AppliedOp[], opIds: Iterable<strin
   const touched = new Set<string>();
   const named = new Set<string>();
   const touch = (a: AppliedOp): void => {
-    touched.add(nameOf(a.op));
     named.add(nameOf(a.op));
-    if (a.op.kind === "rename") return;
+    if (a.op.kind === "rename") return; // a rename keeps its place: no later add/move/remove leans on it
+    touched.add(nameOf(a.op));
     if (a.before.parent && a.before.parent !== rootId) touched.add(a.before.parent);
     if (a.before.after) touched.add(a.before.after);
   };

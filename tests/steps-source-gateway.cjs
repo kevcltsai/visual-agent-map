@@ -270,3 +270,21 @@ test('claudeTokens counts one token per CJK character and one per 2.5 other char
   assert.equal(plan(300_000, 'x').whole, true);
   assert.equal(gateway.planSourceDelivery([group([doc('a.md', 400_000)])], parts, true).kind, 'condense', 'without a limit: the usual budget');
 });
+
+test('usual budget counts CJK at one token per character: a CJK source the old length/4 let through now condenses', async () => {
+  const { sourceBudgetTokens, estimateTokens } = load('ai/context-builder.ts');
+  assert.equal(sourceBudgetTokens('研究資料'), 4);
+  assert.equal(sourceBudgetTokens('研究abcd'), 3);
+  assert.equal(sourceBudgetTokens(undefined), 0);
+  for (const text of ['', 'a', 'abcde', 'x'.repeat(192_001), 'Mixed English, punctuation; and 123\n'.repeat(50)])
+    assert.equal(sourceBudgetTokens(text), estimateTokens(text), 'text without CJK counts exactly as before');
+  const parts = { title: 't', summary: '', rules: '', detail: '', task: '', ancestors: '', mode: 'merge' };
+  const plan = fill => gateway.planSourceDelivery([group([doc('a.md', 60_000, fill)])], parts).kind;
+  assert.equal(plan('字'), 'condense', '60k CJK characters are ~60k tokens, over the 48k budget (length/4 said 15k)');
+  assert.equal(plan('x'), 'direct', '60k other characters still count 15k tokens');
+  const h = rig();
+  await ask(h, { referenceGroups: [group([doc('a.md', 60_000, '字')])], referenceDelivery: 'direct' });
+  assert.equal(h.calls.length, 2, 'merge with a CJK-heavy source: extract, then the task');
+  assert.ok(h.calls[0].prompt.includes('Extract relevant facts'));
+  assert.ok(!h.calls[1].prompt.includes('字'.repeat(1_000)), 'the raw CJK documents are not sent direct');
+});

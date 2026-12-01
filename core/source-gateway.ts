@@ -1,4 +1,4 @@
-import { contextTokens, estimateTokens, SOURCE_CONTEXT_TOKEN_BUDGET } from "../ai/context-builder";
+import { contextTokens, SOURCE_CONTEXT_TOKEN_BUDGET, sourceBudgetTokens } from "../ai/context-builder";
 import {
   REFERENCE_BATCH_CHARACTER_LIMIT,
   referenceBatches,
@@ -69,7 +69,7 @@ export function claudeTokens(value: string | undefined): number {
 
 /** The tokens the service lets the request use: the source budget minus the outline that is counted separately. */
 export function requestBudget(parts: Pick<SourceRequestParts, "subtreeOutline">): number {
-  return SOURCE_CONTEXT_TOKEN_BUDGET - estimateTokens(parts.subtreeOutline);
+  return SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(parts.subtreeOutline);
 }
 
 /**

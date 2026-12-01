@@ -11,7 +11,7 @@ import {
   buildPreparedTaskContext,
   EssentialContextOverBudgetError,
   contextTokens,
-  estimateTokens,
+  sourceBudgetTokens,
   SOURCE_CONTEXT_TOKEN_BUDGET
 } from "../ai/context-builder";
 import { effectiveReasoningLevel, normalizeReasoningLevel } from "../ai/task-policy";
@@ -200,7 +200,10 @@ export class AiTaskService {
       throw new Error(t("ui.claude_model_is_not_supported_0", model));
     }
 
-    if (estimateTokens(input.sourceContext) > SOURCE_CONTEXT_TOKEN_BUDGET)
+    // A reference extract or reduce request is sized by the batch packer (REFERENCE_BATCH_CHARACTER_LIMIT, about one token per
+    // CJK character by design), not by the source budget: it is neither checked nor cut here.
+    const referencePass = role === "reference-extract" || role === "reference-reduce";
+    if (!referencePass && sourceBudgetTokens(input.sourceContext) > SOURCE_CONTEXT_TOKEN_BUDGET)
       throw new Error(t("ui.source_context_exceeds_budget"));
     let context = input;
     // Full-text blocks are program-owned: the model sees a placeholder, never the fetched text, and the blocks go back after the reply.
@@ -256,12 +259,13 @@ export class AiTaskService {
     const totalStarted = Date.now();
     let prepared: ReturnType<typeof buildPreparedTaskContext>;
     try {
-      const budget = SOURCE_CONTEXT_TOKEN_BUDGET - estimateTokens(context.subtreeOutline);
-      // Whole documents were checked against Claude's limit with every part counted: nothing may be cut.
+      const budget = SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline);
+      // Whole documents were checked against Claude's limit with every part counted, and a reference pass is sized by its
+      // batch: nothing may be cut.
       prepared = buildPreparedTaskContext(
         context,
         model,
-        sourcesWhole ? Math.max(budget, contextTokens(context)) : budget,
+        sourcesWhole || referencePass ? Math.max(budget, contextTokens(context)) : budget,
         provider
       );
     } catch (error) {

@@ -2825,6 +2825,7 @@ export class VisualAgentMapView extends ItemView {
     // Escape inside the chat window folds the window (the panel handles it); it never clears the map's selection.
     const target = event.target as HTMLElement | null;
     if (target?.closest("input, textarea, select, [contenteditable=true], .vam-map-chat")) return;
+    if (this.onMapLetterKey(event)) return;
     // Something that already took this Esc (a menu, a dialog), or a menu still open, closes alone; only a bare Esc clears the selection.
     // A menu that this very key just closed is already gone from the page, so its hide is remembered for the rest of the key event.
     if (event.key === "Escape" && (event.defaultPrevented || this.contentEl.ownerDocument.querySelector(".menu")))
@@ -6344,20 +6345,26 @@ export class VisualAgentMapView extends ItemView {
     this.fillLayoutMenu(menu);
     this.showMenuUnder(menu, event);
   }
-  /** Layout: collapse levels, direction, spacing and auto layout (a submenu of the header ⋯ menu). */
+  /** A menu entry that opens a submenu; a menu without submenus (tests) lists the entries right after it instead. */
+  private addSubmenu(menu: Menu, title: string, icon: string, fill: (into: Menu) => void): void {
+    let sub: Menu | undefined;
+    menu.addItem(item => {
+      item.setTitle(title).setIcon(icon);
+      sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
+      if (sub) keepSubmenuBeside(sub, menu);
+    });
+    if (sub) fill(sub);
+    else fill(menu);
+  }
+  /** Layout: "Tidy map" first (key T), then direction, spacing and expand / collapse, each a submenu. */
   private fillLayoutMenu(menu: Menu): void {
-    const choices: { title: string; icon: string; levels: number | null }[] = [
-      { title: t("ui.collapse_all"), icon: "chevrons-down-up", levels: 0 },
-      { title: t("ui.expand_all"), icon: "chevrons-up-down", levels: null },
-      ...[1, 2, 3].map(level => ({ title: t("ui.expand_to_level_0", level), icon: "list-tree", levels: level }))
-    ];
-    for (const choice of choices)
-      menu.addItem(item =>
-        item
-          .setTitle(choice.title)
-          .setIcon(choice.icon)
-          .onClick(() => this.collapseTo(choice.levels))
-      );
+    menu.addItem(item => {
+      item
+        .setTitle(t("ui.tidy_map"))
+        .setIcon("workflow")
+        .onClick(() => this.autoLayout());
+      this.menuHint(item, "T");
+    });
     menu.addSeparator();
     // An AIM map always grows to the right, and so does an argument map.
     if (this.map && !this.map.aim && !this.argumentLive()) {
@@ -6372,35 +6379,46 @@ export class VisualAgentMapView extends ItemView {
         { direction: "timeline", title: t("ui.layout_direction_timeline"), icon: "git-commit-horizontal" },
         { direction: "fishbone", title: t("ui.layout_direction_fishbone"), icon: "fish" }
       ];
-      for (const choice of directions)
-        menu.addItem(item =>
-          item
-            .setTitle(choice.title)
-            .setIcon(choice.icon)
-            .setChecked(choice.direction === current.direction)
-            .onClick(() => this.setLayout({ direction: choice.direction }))
-        );
-      menu.addSeparator();
+      this.addSubmenu(menu, t("ui.layout_direction"), "move-horizontal", into => {
+        for (const choice of directions)
+          into.addItem(item =>
+            item
+              .setTitle(choice.title)
+              .setIcon(choice.icon)
+              .setChecked(choice.direction === current.direction)
+              .onClick(() => this.setLayout({ direction: choice.direction }))
+          );
+      });
       const spacings: { spacing: LayoutSpacing; title: string }[] = [
         { spacing: "compact", title: t("ui.layout_spacing_compact") },
         { spacing: "standard", title: t("ui.layout_spacing_standard") },
         { spacing: "spacious", title: t("ui.layout_spacing_spacious") }
       ];
-      for (const choice of spacings)
-        menu.addItem(item =>
+      this.addSubmenu(menu, t("ui.layout_spacing"), "move-vertical", into => {
+        for (const choice of spacings)
+          into.addItem(item =>
+            item
+              .setTitle(choice.title)
+              .setIcon("move-vertical")
+              .setChecked(choice.spacing === (current.spacing ?? "standard"))
+              .onClick(() => this.setLayout({ spacing: choice.spacing }))
+          );
+      });
+    }
+    const choices: { title: string; icon: string; levels: number | null }[] = [
+      { title: t("ui.collapse_all"), icon: "chevrons-down-up", levels: 0 },
+      { title: t("ui.expand_all"), icon: "chevrons-up-down", levels: null },
+      ...[1, 2, 3].map(level => ({ title: t("ui.expand_to_level_0", level), icon: "list-tree", levels: level }))
+    ];
+    this.addSubmenu(menu, t("ui.layout_levels"), "list-tree", into => {
+      for (const choice of choices)
+        into.addItem(item =>
           item
             .setTitle(choice.title)
-            .setIcon("move-vertical")
-            .setChecked(choice.spacing === (current.spacing ?? "standard"))
-            .onClick(() => this.setLayout({ spacing: choice.spacing }))
+            .setIcon(choice.icon)
+            .onClick(() => this.collapseTo(choice.levels))
         );
-    }
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.tidy_map"))
-        .setIcon("workflow")
-        .onClick(() => this.autoLayout())
-    );
+    });
   }
   /** The tab's "More options" menu: export the open map as OPML or FreeMind. Reading only, so a read-only map may use it. */
   override onPaneMenu(menu: Menu, source: string): void {
@@ -14267,6 +14285,13 @@ export class VisualAgentMapView extends ItemView {
         if (warning) item.setWarning(true);
       });
     };
+    // A group name: Obsidian draws it as a label (not clickable, skipped by the keyboard); a host without it shows nothing.
+    const label = (title: string): void => {
+      menu.addItem(item => {
+        item.setTitle(title);
+        (item as Partial<Pick<MenuItem, "setIsLabel">>).setIsLabel?.(true);
+      });
+    };
     // A narrow header: the tools it hid come first.
     if (extra?.length) {
       for (const entry of extra)
@@ -14277,28 +14302,21 @@ export class VisualAgentMapView extends ItemView {
         });
       menu.addSeparator();
     }
-    // The canvas views and modes that used to float over the map (map management lives in the title ▾ menu).
+    // Three groups (view | AI | upkeep), a separator between them. Layout and select-several live at the bottom right of the canvas.
     if (this.map) {
+      label(t("ui.menu_group_view"));
       if (this.canPresent()) add(t("ui.presentation_start"), "presentation", () => this.startPresentation());
-      menu.addItem(item => {
-        item.setTitle(t("ui.layout")).setIcon("list-tree");
-        const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
-        if (sub) keepSubmenuBeside(sub, menu);
-        if (sub) this.fillLayoutMenu(sub);
-        else item.onClick(() => this.openLayoutMenu(event));
-      });
-      if (this.map.nodes.length && !this.selection.state.multiSelectMode)
-        add(t("ui.select_topics"), "square-check", () => this.applySelectionChange(this.selection.toggleMultiSelect()));
-      add(t("ui.analysis_build_title"), "network", () => this.openAnalysisBuild());
       add(t("ui.open_topic_outline"), "list-tree", () => {
         void this.plugin.activateOutline(this).catch(error => new Notice(String(error)));
       });
       add(t("ui.focus_mode"), "maximize-2", () => this.setFocusMode(true));
       menu.addSeparator();
+      label(t("ui.menu_group_ai"));
+      add(t("ui.analysis_build_title"), "network", () => this.openAnalysisBuild());
+      menu.addSeparator();
       add(t("ui.organize"), "folder-tree", () => this.enqueue(() => this.openOrganizer()));
     }
     add(t("ui.repair_missing_mind_map"), "wrench", () => this.enqueue(() => this.repairMissingTopic()));
-    menu.addSeparator();
     add(t("ui.keyboard_shortcuts"), "keyboard", () => this.openKeyboardShortcuts());
     this.showMenuUnder(menu, event);
   }
@@ -14827,7 +14845,10 @@ export class VisualAgentMapView extends ItemView {
       this.markCanvasHintSeen();
       this.fit();
     });
-    // Presentation, layout and select-several moved to the header ⋯ menu; focus mode leaves only this way back.
+    // After the zoom buttons: Drag | Select (key S), then Layout (key T tidies the whole map).
+    if (this.map.nodes.length) this.renderSelectToggle(zoom);
+    this.renderLayoutButton(zoom);
+    // Presentation and the tools it hides are in the header ⋯ menu; focus mode leaves only this way back.
     if (this.focusMode)
       this.iconButton(canvas, "minimize-2", t("ui.exit_focus_mode"), () => this.setFocusMode(false)).addClass(
         "vam-exit-focus"
@@ -15097,6 +15118,58 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map) return;
     this.renderSelectTool(tools);
     // No goal control: goal grading is off for an AIM map (see renderMapTools).
+  }
+  /** Drag | Select, a two-segment switch beside the zoom buttons. Pressing the segment that is not on is pressing S. */
+  private renderSelectToggle(zoom: HTMLElement): void {
+    const selecting = this.selection.state.multiSelectMode;
+    zoom.createSpan({ cls: "vam-controls-sep", attr: { "aria-hidden": "true" } });
+    const group = zoom.createDiv({ cls: "vam-select-toggle", attr: { role: "group", "aria-label": t("ui.select_toggle") } });
+    const segment = (on: boolean, text: string, key?: string): void => {
+      const button = group.createEl("button", { cls: "vam-select-toggle-segment", attr: { "aria-pressed": String(on) } });
+      if (on) button.addClass("is-active");
+      button.createSpan({ text });
+      if (key) button.createSpan({ cls: "vam-select-toggle-key", text: key });
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        if (!on) this.toggleSelectMode();
+      });
+    };
+    segment(!selecting, t("ui.select_toggle_drag"));
+    segment(selecting, t("ui.select_toggle_select"), "S");
+  }
+  /** The S key and the Drag | Select switch: topic selection on or off. A map with no cards has nothing to select. */
+  private toggleSelectMode(): void {
+    if (!this.map?.nodes.length) return;
+    this.applySelectionChange(this.selection.toggleMultiSelect());
+  }
+  /** "Layout" at the bottom right: Tidy map (key T) first, then direction, spacing and expand / collapse. */
+  private renderLayoutButton(zoom: HTMLElement): void {
+    zoom.createSpan({ cls: "vam-controls-sep", attr: { "aria-hidden": "true" } });
+    const button = zoom.createEl("button", {
+      cls: "vam-layout-button",
+      text: t("ui.layout"),
+      attr: { "aria-label": t("ui.layout_button_tip"), title: t("ui.layout_button_tip"), "aria-haspopup": "menu" }
+    });
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      this.openLayoutMenu(event);
+    });
+  }
+  /**
+   * S switches topic selection, T tidies the whole map. Only a bare letter: not with a modifier, not while composing, not in a
+   * text field or the chat, not in a presentation. Returns true when the key was taken.
+   */
+  private onMapLetterKey(event: KeyboardEvent): boolean {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.repeat) return false;
+    if (event.key.length !== 1 || !/^[st]$/i.test(event.key)) return false;
+    if (this.presentation || this.closed || !this.map) return false;
+    if (isEditableTarget(event.target) || (event.target as Element | null)?.closest?.(".vam-map-chat")) return false;
+    const select = event.key.toLowerCase() === "s";
+    if (select && !this.map.nodes.length) return false;
+    event.preventDefault();
+    if (select) this.toggleSelectMode();
+    else this.autoLayout();
+    return true;
   }
   /** The one toolbar control: an icon-only button; the name shows as the aria-label tooltip. */
   private renderSelectTool(tools: HTMLElement): void {

@@ -111,3 +111,10 @@ test('A1 a new analysis tree keeps more room above it than a new plain tree', ()
   const analysisNew = layout.arrangeNewTree([...base, lay('p', null, { treeKind: 'analysis' }), lay('p1', 'p')], 'p', new Set(['p', 'p1']), () => 100, 'right');
   assert.equal(at(analysisNew, 'p').y - at(plainNew, 'p').y, 32);
 });
+
+test('a conclusion card with no direct evidence shows no count (not "0 項依據")', () => {
+  const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const at = view.indexOf('"ui.tree_evidence_count_0"');
+  assert.ok(at > 0);
+  assert.match(view.slice(at - 120, at), /if \(evidence\) header\.createSpan\(/, 'the count span is only made for a non-zero count');
+});

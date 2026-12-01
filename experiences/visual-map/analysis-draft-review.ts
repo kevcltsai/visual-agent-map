@@ -51,6 +51,8 @@ export interface ReviewHooks {
   rebuild(): void;
   close(): void;
   isClosed(): boolean;
+  /** The commit finished after the window was closed: the kept inputs must not invite a second tree. */
+  lateCreated?(): void;
   /** Where the tree goes (chosen on the first page). */
   placement(): AnalysisPlacementKind;
   /** A line in the window's status area (the regenerate warning). */
@@ -116,6 +118,15 @@ export class AnalysisDraftReview {
   ) {
     this.draft = initial.draft;
     this.validation = initial.validation;
+    // A tree added to this map has no map title (its row is hidden): a blank one must not block Create, so the root's title stands in.
+    if (hooks.placement() === "here" && !initial.draft.proposedMapTitle.trim()) {
+      const root = initial.draft.nodes.find(node => !node.parentDraftId);
+      if (root?.title.trim()) {
+        const named = editMapTitle(initial.draft, root.title);
+        this.draft = named.draft;
+        this.validation = named.validation;
+      }
+    }
   }
 
   mount(parent: HTMLElement, bar: HTMLElement, anchor: HTMLElement): void {
@@ -493,6 +504,7 @@ export class AnalysisDraftReview {
     try {
       const result = await this.host.create(request, () => this.hooks.isClosed());
       if (this.hooks.isClosed()) {
+        this.hooks.lateCreated?.();
         this.host.notify(
           t(
             request.placement === "here" ? "ui.analysis_review_late_here_0" : "ui.analysis_review_late_0",

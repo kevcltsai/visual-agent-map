@@ -136,6 +136,8 @@ export interface ShareNodePayload {
   detailHtml?: string;
   /** Optional (share-match-map): this branch's own growth direction (already cleaned by the map reader). Absent means the map's. `version` stays 1. */
   layout?: { direction: BranchDirection };
+  /** Optional (analysis tree v3): only on a root; "analysis" means its whole tree grows down like the map's Analysis tree. Absent otherwise. `version` stays 1. */
+  treeKind?: "analysis";
   /** Optional (share-match-map): the card's cover picture; only with notes and images in the file. Default look values are not written. `version` stays 1. */
   cover?: ShareCoverPayload;
   /** Optional (D-2026-10-116): this note's text per translated language, keyed by language id. The original stays in the fields above. */
@@ -642,6 +644,7 @@ export function buildSharePayload(
     }
     const branch = branchDirectionOf(node);
     if (branch) out.layout = { direction: branch };
+    if (!node.parentId && node.treeKind === "analysis") out.treeKind = "analysis";
     const coverEntry = withImages ? options.covers?.[node.id] : undefined;
     const cover = coverEntry ? shareCover(coverEntry, assets) : undefined;
     if (cover) out.cover = cover;

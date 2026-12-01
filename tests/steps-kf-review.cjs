@@ -454,3 +454,30 @@ test('here: a created result carries its focus node to host.open, and the rememb
   assert.deepEqual(m.calls.focus, ['root-1']);
   assert.deepEqual(remembered.at(-1), null, 'a created tree forgets the inputs');
 });
+
+test('here: a blank proposed map title does not block Create (the row is hidden); new still needs it', async () => {
+  const blank = makeDraft({ proposedMapTitle: ' ' });
+  const here = await open({ hostExtra: { hereAvailable: () => true }, place: 'here', result: blank });
+  assert.equal(createButton(here).disabled, false);
+  createButton(here).click(); await dom.tick();
+  assert.equal(here.calls.create.length, 1);
+  assert.equal(here.calls.create[0].placement, 'here');
+  const fresh = await open({ hostExtra: { hereAvailable: () => true }, place: 'new', result: blank });
+  assert.equal(createButton(fresh).disabled, true);
+});
+
+test('memo: clearing both inputs of a remembered window and closing clears the memo; a late create clears it too', async () => {
+  const saved = [];
+  const empty = await open({ hostExtra: { remembered: { goal: 'old', framework: '', mode: 'material', placement: 'new', rootId: 'r' }, remember: x => saved.push(x) } });
+  dom.byLabel(empty.modal.contentEl, t('ui.analysis_build_goal_label')).value = '';
+  empty.modal.close(); empty.modal.close();
+  assert.deepEqual(saved.at(-1), null, 'the stale memo is cleared');
+  const late = [];
+  let release;
+  const m2 = await open({ create: () => new Promise(resolve => { release = resolve; }), hostExtra: { remember: x => late.push(x) } });
+  createButton(m2).click();
+  dom.button(m2.modal.modalEl, t('ui.cancel')).click();
+  assert.equal(late.at(-1)?.goal, 'goal', 'closing mid-create keeps the inputs');
+  release({ mapPath: 'Late/Map.md', mapId: 'm', replayed: false }); await dom.tick(); await dom.tick();
+  assert.deepEqual(late.at(-1), null, 'a create that lands after closing forgets them');
+});

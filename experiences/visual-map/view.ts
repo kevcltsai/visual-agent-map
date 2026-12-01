@@ -15816,7 +15816,7 @@ export class VisualAgentMapView extends ItemView {
         // An open conclusion counts its direct evidence.
         const evidence =
           this.paintChildren?.get(node.id)?.length ?? this.map!.nodes.filter(item => item.parentId === node.id).length;
-        header.createSpan({ cls: "vam-tree-count", text: t("ui.tree_evidence_count_0", evidence) });
+        if (evidence) header.createSpan({ cls: "vam-tree-count", text: t("ui.tree_evidence_count_0", evidence) });
       }
     }
     // The cover frame sits above the title; it adds nothing when the topic has no local image.
@@ -22067,6 +22067,8 @@ export class VisualAgentMapView extends ItemView {
     const live = (): boolean => !this.closed && this.path === mapPath && this.map?.id === mapId;
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
+      // The leaf batches' web tally, added up: research all posts the one notice, so the web lines belong in it.
+      const web: ResearchWebTally = { searches: 0, counted: 0, withoutSearch: 0 };
       let referenceGroups: ReferenceGroup[] = [];
       try {
         referenceGroups = await this.readMapSourceGroups(controller.signal);
@@ -22087,7 +22089,11 @@ export class VisualAgentMapView extends ItemView {
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
               undefined,
-              undefined,
+              settledWeb => {
+                web.searches += settledWeb.searches;
+                web.counted += settledWeb.counted;
+                web.withoutSearch += settledWeb.withoutSearch;
+              },
               outcome =>
                 resolve(
                   outcome.kind === "settled"
@@ -22154,12 +22160,15 @@ export class VisualAgentMapView extends ItemView {
       if (result.notStarted) new Notice(t("ui.research_all_not_started"));
       else
         new Notice(
-          t(
-            result.stopped ? "ui.research_all_stopped_0_1_2" : "ui.research_all_finished_0_1_2",
-            result.done,
-            result.skipped,
-            result.failed
-          )
+          [
+            t(
+              result.stopped ? "ui.research_all_stopped_0_1_2" : "ui.research_all_finished_0_1_2",
+              result.done,
+              result.skipped,
+              result.failed
+            ),
+            ...researchWebLines(web).map(line => line.text)
+          ].join(" ")
         );
       if (live()) {
         await this.hydrate();

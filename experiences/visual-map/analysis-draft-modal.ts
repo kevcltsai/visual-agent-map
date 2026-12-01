@@ -321,7 +321,7 @@ export class AnalysisDraftModal extends Modal {
         placement: this.placement,
         rootId: this.rootId
       });
-    else if (created) this.host.remember?.(null);
+    else if (created || this.host.remembered) this.host.remember?.(null);
     // Closing stops a run in flight; its late reply is dropped by generate().
     this.closedByUser = true;
     this.controller?.abort();
@@ -426,6 +426,7 @@ export class AnalysisDraftModal extends Modal {
       },
       close: () => this.close(),
       isClosed: () => this.closedByUser,
+      lateCreated: () => this.host.remember?.(null),
       placement: () => this.placement,
       status: message => this.show(message)
     });

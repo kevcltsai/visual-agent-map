@@ -282,13 +282,20 @@ export class AnalysisDraftReview {
       input.value = node.title;
       input.dataset.draftId = node.draftId;
       input.disabled = locked;
-      input.addEventListener("input", () =>
-        this.edit(draft => editTitle(draft, node.draftId, input.value), { rows: false })
-      );
+      let remove: HTMLButtonElement | null = null;
+      input.addEventListener("input", () => {
+        this.edit(draft => editTitle(draft, node.draftId, input.value), { rows: false });
+        // The delete button names the topic as it is typed now.
+        if (remove) {
+          const label = t("ui.analysis_review_remove_0", input.value.trim() || t("ui.analysis_review_new_topic"));
+          remove.setAttr("aria-label", label);
+          remove.setAttr("title", label);
+        }
+      });
       input.addEventListener("keydown", event => this.onKey(event, node, index));
       if (node.parentDraftId !== null) {
         const name = node.title.trim() || t("ui.analysis_review_new_topic");
-        const remove = row.createEl("button", {
+        const removeButton = row.createEl("button", {
           cls: "vam-analysis-remove",
           text: "×",
           attr: {
@@ -297,8 +304,9 @@ export class AnalysisDraftReview {
             title: t("ui.analysis_review_remove_0", name)
           }
         });
-        remove.disabled = locked;
-        remove.addEventListener("click", () => this.remove(node, index));
+        remove = removeButton;
+        removeButton.disabled = locked;
+        removeButton.addEventListener("click", () => this.remove(node, index));
       }
     });
   }

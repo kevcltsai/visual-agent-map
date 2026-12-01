@@ -82,6 +82,8 @@ export interface ResearchAllPorts {
   state(id: string): "missing" | "locked" | "busy" | "ready";
   /** Integrates the node's children; never writes after the signal aborted. Refreshes the view's notes when it returns. */
   integrate(id: string, signal: AbortSignal): Promise<ResearchAllParentOutcome>;
+  /** Re-reads the view's notes (they lag the writes by a debounce); awaited after the leaf batch, before the parents are judged. */
+  refresh(): Promise<void>;
 }
 
 export interface ResearchAllResult {
@@ -98,8 +100,15 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
   const result: ResearchAllResult = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: false };
   const halted = (): boolean => signal.aborted || !ports.live();
   const plan = planResearchAll(ports.nodes());
-  if (plan.leafIds.length) {
-    const outcome = await ports.research(plan.leafIds, signal);
+  // Leaves that are AI-locked or busy are skipped and counted; the rest go through one batch.
+  const readyLeaves: string[] = [];
+  for (const id of plan.leafIds) {
+    const state = ports.state(id);
+    if (state === "ready") readyLeaves.push(id);
+    else if (state !== "missing") result.skipped++;
+  }
+  if (readyLeaves.length) {
+    const outcome = await ports.research(readyLeaves, signal);
     if (outcome.kind === "not_started") {
       // A stop pressed before the batch began is a stop, not a failed start.
       if (halted()) result.stopped = true;
@@ -108,11 +117,12 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     }
     result.done += outcome.succeeded;
     result.failed += outcome.failed;
-    result.skipped += Math.max(0, plan.leafIds.length - outcome.succeeded - outcome.failed - outcome.stopped);
+    result.skipped += Math.max(0, readyLeaves.length - outcome.succeeded - outcome.failed - outcome.stopped);
     if (halted()) {
       result.stopped = true;
       return result;
     }
+    await ports.refresh();
   }
   // The parents of the plan as it stands now (a leaf that failed leaves its parent with fewer researched children).
   for (const id of plan.parentIds) {

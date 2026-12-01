@@ -38,6 +38,7 @@ function harness(options = {}) {
       }
       return { kind: 'settled', succeeded, failed, stopped: ids.length - succeeded - failed };
     },
+    refresh: async () => { if (options.onRefresh) options.onRefresh(nodes); },
     state: id => (options.locked ?? []).includes(id) ? 'locked' : (options.busy ?? []).includes(id) ? 'busy' : 'ready',
     integrate: async (id, signal) => {
       log.push(`integrate:${id}`);
@@ -171,4 +172,26 @@ test('wiring: the menu item sits under Build Analysis Tree and startMultiResearc
   assert.match(view, /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
   assert.match(view, /bookPipelineRuns\?\.stop\(this\.path\);\s*\/\/[^\n]*\n\s*this\.stopResearchAll\(\);/, 'switching maps stops it');
   assert.match(view, /async onClose\(\)[^]*?this\.exitPresentation\(false\);\s*this\.stopResearchAll\(\);/, 'closing the view stops it');
+});
+
+test('the notes lag the leaf writes until refresh: parents are judged after refresh, so a parent whose leaves just finished is integrated', async () => {
+  const h = harness();
+  const stale = world().map(item => ({ ...item }));
+  let fresh = false;
+  const realNodes = h.ports.nodes;
+  h.ports.nodes = () => (fresh ? realNodes() : stale);
+  h.ports.refresh = async () => { fresh = true; };
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.log, ['research:l1,l2,l3,m1', 'integrate:p1', 'integrate:p2', 'integrate:r', 'integrate:q', 'integrate:s']);
+  assert.equal(result.skipped, 0);
+});
+
+test('every unresearched leaf locked or busy: the batch is not started, they are counted skipped, parents with a researched child still integrate', async () => {
+  const h = harness({ locked: ['l1', 'l2', 'l3'], busy: ['m1'] });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(h.log.some(line => line.startsWith('research')), false, 'no batch');
+  assert.equal(result.notStarted, false);
+  // 4 leaves skipped; p2 has researched l4 so p2 and r integrate; p1, q, s have none and are skipped.
+  assert.deepEqual(h.log, ['integrate:p2', 'integrate:r']);
+  assert.deepEqual(plain(result), { done: 2, skipped: 4 + 3, failed: 0, stopped: false, notStarted: false });
 });

@@ -370,3 +370,14 @@ test('spec 6 one-node map: a draft with children is created with one click (no e
   await dom.tick();
   assert.equal(m.calls.create.length, 1);
 });
+
+test('A3 the delete button names the topic as it is typed now, not as it was rendered', async () => {
+  const m = await open();
+  const costInput = rowInput(m, 'Cost');
+  const costRemove = () => removeButtons(m)[0];
+  typeInto(costInput, 'Pricing');
+  assert.equal(costRemove().attrs['aria-label'], t('ui.analysis_review_remove_0', 'Pricing'));
+  assert.equal(costRemove().attrs.title, t('ui.analysis_review_remove_0', 'Pricing'));
+  typeInto(costInput, '');
+  assert.equal(costRemove().attrs['aria-label'], t('ui.analysis_review_remove_0', t('ui.analysis_review_new_topic')));
+});

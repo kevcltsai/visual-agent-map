@@ -21916,10 +21916,9 @@ export class VisualAgentMapView extends ItemView {
   private researchAllHasSources(): boolean {
     return (this.mapSourcesControl?.sourceCount ?? 0) > 0;
   }
-  /** Stops 全部研究 on this map: the chain's controller and the leaf batch (nothing not yet started starts, nothing is written after). */
+  /** Stops 全部研究 on this map: the chain's controller; the leaf batch stops through the same signal (nothing not yet started starts, nothing is written after). */
   private stopResearchAll(): void {
-    if (!this.researchAllRuns.stop(this.researchAllKey())) return;
-    this.plugin.expansionCoordinator.stop(this.multiResearchKey());
+    this.researchAllRuns.stop(this.researchAllKey());
   }
   /** 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last. */
   private async startResearchAll(mode: ResearchAllMode): Promise<void> {
@@ -21972,6 +21971,9 @@ export class VisualAgentMapView extends ItemView {
               ids
             );
           }),
+        refresh: async () => {
+          if (live()) await this.hydrate();
+        },
         state: id => {
           const node = this.map?.nodes.find(item => item.id === id);
           if (!node) return "missing";

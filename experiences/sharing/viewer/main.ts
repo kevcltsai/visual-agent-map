@@ -254,7 +254,8 @@ export function startViewer(doc: Document): void {
       collapsed: !!item.collapsed,
       ...(width !== undefined && width !== CARD_WIDTH ? { width } : {}),
       ...(height !== undefined ? { height } : {}),
-      ...(isBranchDirection(branch) ? { layout: { direction: branch } } : {})
+      ...(isBranchDirection(branch) ? { layout: { direction: branch } } : {}),
+      ...(item.treeKind === "analysis" && typeof item.parentId !== "string" ? { treeKind: "analysis" as const } : {})
     });
     const cover = readCover(item.cover, assets);
     if (cover) covers.set(item.id, cover);

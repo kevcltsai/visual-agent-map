@@ -18,6 +18,11 @@ export interface MapNode {
    * does not match an attached text of the same parent.
    */
   afterTextId?: string;
+  /**
+   * The kind of the tree this card is the root of: "analysis" marks a Bottom-up analysis tree, read only on a root (a
+   * child inherits its root's kind through `treeKindOf`). Absent, or any other value, is a Top-down mind map.
+   */
+  treeKind?: "analysis";
   aimKind?: AimNodeKind;
   aimQuestion?: {
     requestId: string;
@@ -29,6 +34,37 @@ export interface MapNode {
   aimConvergesFromNodeIds?: string[];
   /** Explicitly removed follow-ups must not be recreated by crash recovery. */
   aimDismissedQuestionRequestIds?: string[];
+}
+/** The kind of the tree holding `id`: "analysis" when its root is marked so, else "topdown" (every old map). */
+export function treeKindOf(nodes: readonly MapNode[], id: string): "analysis" | "topdown" {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const seen = new Set<string>();
+  let node = byId.get(id);
+  while (node?.parentId && !seen.has(node.id)) {
+    seen.add(node.id);
+    node = byId.get(node.parentId);
+  }
+  return node && !node.parentId && node.treeKind === "analysis" ? "analysis" : "topdown";
+}
+/** Every card of every analysis tree: "root" for the marked conclusion, "member" for the cards below it. One pass for a whole paint. */
+export function analysisRoles(nodes: readonly MapNode[]): Map<string, "root" | "member"> {
+  const roles = new Map<string, "root" | "member">();
+  const roots = nodes.filter(node => !node.parentId && node.treeKind === "analysis");
+  if (!roots.length) return roles;
+  const kids = new Map<string, string[]>();
+  for (const node of nodes) if (node.parentId) kids.set(node.parentId, [...(kids.get(node.parentId) ?? []), node.id]);
+  const todo: string[] = [];
+  for (const root of roots) {
+    roles.set(root.id, "root");
+    todo.push(root.id);
+  }
+  for (let id = todo.pop(); id !== undefined; id = todo.pop())
+    for (const child of kids.get(id) ?? [])
+      if (!roles.has(child)) {
+        roles.set(child, "member");
+        todo.push(child);
+      }
+  return roles;
 }
 export type AimNodeKind = "topic" | "question" | "answer" | "research" | "synthesis" | "conclusion";
 

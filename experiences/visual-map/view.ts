@@ -4882,11 +4882,12 @@ export class VisualAgentMapView extends ItemView {
    */
   openAnalysisBuild(): void {
     const map = this.map;
-    if (!map || !map.nodes.length) {
+    if (!map) {
       new Notice(t("ui.analysis_build_no_topics"));
       return;
     }
-    const picked = defaultScope(map, this.selection.state.selected);
+    // An empty map still opens the window: only the goal-only mode is available there.
+    const picked = map.nodes.length ? defaultScope(map, this.selection.state.selected) : { kind: "choose" as const };
     new AnalysisDraftModal(this.app, this.analysisBuildHost(picked.kind === "choose" ? null : picked.rootId)).open();
   }
   private analysisBuildHost(initialRootId: string | null): AnalysisBuildHost {
@@ -4920,7 +4921,7 @@ export class VisualAgentMapView extends ItemView {
         create: async (request, isCancelled) => {
           const store = this.plugin.kfOperations;
           const checked = snapshot;
-          if (!store || !checked) throw new Error(t("ui.analysis_review_unavailable"));
+          if (!store) throw new Error(t("ui.analysis_review_unavailable"));
           const { model } = resolveTaskModel({
             runOnce: null,
             override: null,
@@ -4932,6 +4933,9 @@ export class VisualAgentMapView extends ItemView {
               repo: this.plugin.repo,
               store,
               recheck: async () => {
+                // Goal-only build: there is no source scope to recheck.
+                if (!checked)
+                  return { ok: true, scopeInvalid: false, changed: [], missing: [], added: [], permissionChanged: [] };
                 const map = this.map;
                 if (!map || !session() || this.path !== sourceMapPath)
                   return { ok: false, scopeInvalid: true, changed: [], missing: [], added: [], permissionChanged: [] };
@@ -4984,20 +4988,23 @@ export class VisualAgentMapView extends ItemView {
         try {
           const ran = await this.plugin.confirmAiUsage(model, async () => {
             if (!session() || signal.aborted) return;
-            const scope = await buildScopeSnapshot(
-              readerFor(map),
-              map,
-              input.rootId,
-              VisualAgentMapView.ANALYSIS_SCOPE_BUDGET
-            );
-            if (!session() || signal.aborted) return;
-            snapshot = scope;
-            sourceMapPath = this.path;
+            let scope: ScopeSnapshot | undefined;
+            if (input.rootId !== null) {
+              scope = await buildScopeSnapshot(
+                readerFor(map),
+                map,
+                input.rootId,
+                VisualAgentMapView.ANALYSIS_SCOPE_BUDGET
+              );
+              if (!session() || signal.aborted) return;
+            }
+            snapshot = scope ?? null;
+            sourceMapPath = scope ? this.path : null;
             result = await this.plugin.analysisDraft.generate(
               {
                 goal: input.goal,
                 ...(input.framework.length ? { userFramework: input.framework } : {}),
-                scope,
+                ...(scope ? { scope } : {}),
                 language: settings.language,
                 contentLanguage: outputLanguageForMap(map, settings.language, input.goal),
                 model,

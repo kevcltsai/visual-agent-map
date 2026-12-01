@@ -2399,6 +2399,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-background-notice-action { margin-top: var(--vam-space-2, 8px); margin-right: var(--vam-space-2, 8px); }
 
 /* Build Analysis Tree: review step */
+.vam-analysis-mode { display: flex; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); overflow: hidden; }
+.vam-analysis-mode button { flex: 1; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.vam-analysis-mode button.is-active { background: var(--background-modifier-active-hover); color: var(--text-accent); font-weight: var(--font-semibold); }
 .vam-analysis-review { display: flex; flex-direction: column; gap: var(--size-4-2); margin-top: var(--size-4-3); max-width: 44rem; margin-inline: auto; width: 100%; }
 .vam-analysis-tree { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); max-height: 14rem; overflow-y: auto; }
 .vam-analysis-row { padding: var(--size-2-2) var(--size-4-2); padding-left: calc(var(--size-4-2) + var(--vam-analysis-depth, 0) * var(--size-4-4)); cursor: pointer; }

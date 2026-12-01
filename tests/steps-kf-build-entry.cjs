@@ -140,16 +140,54 @@ test('double press of Generate starts one run', async () => {
   assert.equal(started, 1);
 });
 
-test('KF23: keyboard order is scope, change scope, picker, goal, framework, Generate, Stop, Cancel; every field has an aria-label', () => {
+test('KF23: keyboard order is mode choice, scope, change scope, picker, goal, framework, Generate, Stop, Cancel; every field has an aria-label', () => {
   const m = open();
   const order = dom.findAll(m.modal.modalEl, i => ['button', 'select', 'textarea'].includes(i.tag)).map(i => i.attrs['aria-label'] ?? i.text);
   assert.deepEqual(order, [
-    t('ui.analysis_build_change_scope'), t('ui.analysis_build_scope_select'), t('ui.analysis_build_goal_label'),
+    t('ui.analysis_build_mode_material'), t('ui.analysis_build_mode_goal'), t('ui.analysis_build_change_scope'), t('ui.analysis_build_scope_select'), t('ui.analysis_build_goal_label'),
     t('ui.analysis_build_framework_label'), t('ui.analysis_build_generate'), t('ui.analysis_build_stop'), t('ui.cancel')
   ]);
   assert.equal(dom.focusedNow(), goalBox(m), 'opens on the goal');
   const status = dom.find(m.modal.modalEl, i => i.hasClass('vam-next-status'));
   assert.equal(status.attrs['aria-live'], 'polite');
+});
+
+const modeBtn = (m, key) => dom.button(m.modal.contentEl, t(key));
+const scopeRowOf = m => dom.find(m.modal.contentEl, i => i.hasClass('vam-analysis-scope'));
+
+test('A2 mode choice: material is the default and shows the Material row; goal-only hides it and sends rootId null without a scope check', async () => {
+  const m = open({ initialRootId: null });
+  const material = modeBtn(m, 'ui.analysis_build_mode_material'), goal = modeBtn(m, 'ui.analysis_build_mode_goal');
+  assert.equal(material.attrs['aria-checked'], 'true'); assert.equal(goal.attrs['aria-checked'], 'false');
+  assert.equal(scopeRowOf(m).hidden, false);
+  goal.click();
+  assert.equal(goal.attrs['aria-checked'], 'true'); assert.equal(material.attrs['aria-checked'], 'false');
+  assert.equal(scopeRowOf(m).hidden, true);
+  assert.equal(dom.texts(m.el).includes(t('ui.analysis_build_goal_intro')), true);
+  goalBox(m).value = 'Should we add a membership?';
+  btn(m, 'ui.analysis_build_generate').click(); await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(m.calls.generate[0].input)), { rootId: null, goal: 'Should we add a membership?', framework: [] });
+  assert.equal(statusText(m) === t('ui.analysis_build_choose_scope'), false);
+  material.click();
+  assert.equal(scopeRowOf(m).hidden, false);
+});
+
+test('A2 empty map: only the goal-only mode is available and it generates', async () => {
+  const m = open({ choices: () => [], initialRootId: null });
+  assert.equal(modeBtn(m, 'ui.analysis_build_mode_material').disabled, true);
+  assert.equal(modeBtn(m, 'ui.analysis_build_mode_goal').attrs['aria-checked'], 'true');
+  assert.equal(scopeRowOf(m).hidden, true);
+  goalBox(m).value = 'g';
+  btn(m, 'ui.analysis_build_generate').click(); await settle();
+  assert.equal(m.calls.generate[0].input.rootId, null);
+});
+
+test('mode choice is locked while a run is going', async () => {
+  const m = open({ generate: () => new Promise(() => {}) });
+  goalBox(m).value = 'g';
+  btn(m, 'ui.analysis_build_generate').click(); await settle();
+  assert.equal(modeBtn(m, 'ui.analysis_build_mode_goal').disabled, true);
+  assert.equal(modeBtn(m, 'ui.analysis_build_mode_material').disabled, true);
 });
 
 test('KF23: the labels exist in all three locales and differ from each other', () => {
@@ -221,7 +259,9 @@ test('openAnalysisBuild: selection beats root; one root is the default; several 
   assert.equal(run(MAP, null), null, 'two roots and no selection: choose');
   assert.equal(run({ id: 'm', nodes: [MAP.nodes[0], MAP.nodes[1]] }, null), 'r', 'the only root');
   notices.length = 0;
-  assert.equal(run({ id: 'm', nodes: [] }, null), undefined);
+  assert.equal(run({ id: 'm', nodes: [] }, null), null, 'an empty map still opens the window (goal-only)');
+  assert.deepEqual(notices, []);
+  assert.equal(run(null, null), undefined);
   assert.deepEqual(notices, [t('ui.analysis_build_no_topics')]);
 });
 
@@ -264,4 +304,36 @@ test('generate: an over-budget scope and a vanished scope root say plain words; 
   f.view.draftFails = new Error('ECONNRESET socket hang up');
   await assert.rejects(f.host('r').generate({ rootId: 'r', goal: 'g', framework: [] }, live()), e => !/ECONNRESET/.test(e.message) && e.message.length > 0);
   assert.equal(f.calls.draft.length, 1);
+});
+
+test('generate (goal only): consent, then one draft call with no scope; no note is read', async () => {
+  const { host, calls } = fakeView();
+  const result = await host(null).generate({ rootId: null, goal: 'g', framework: [] }, live());
+  assert.equal(result, RESULT);
+  assert.equal(calls.confirmed, 1);
+  assert.deepEqual(calls.read, []);
+  assert.equal('scope' in calls.draft[0], false);
+  assert.equal(calls.draft[0].goal, 'g');
+});
+
+test('goal only on an empty map: the commit recheck passes without a snapshot (cancel is reached, not stale); material mode with a vanished source is stale', async () => {
+  const drafts = load('core/analysis-draft.ts');
+  const draft = drafts.createDraft({ proposedMapTitle: 'T', analysisGoal: 'g', nodes: [{ draftId: 'r', parentDraftId: null, title: 'Root', savedPrompt: '' }, { draftId: 'c', parentDraftId: 'r', title: 'Kid', savedPrompt: '' }] });
+  const approval = drafts.approve(draft, draft.revision).approval;
+  const create = (h) => h.review.create({ opId: 'op1', draft, approval }, () => true).then(() => 'done', e => e.name);
+  const mk = (over) => {
+    const f = fakeView(over);
+    f.view.plugin.kfOperations = { get: () => undefined };
+    f.view.plugin.repo.publishedMapId = async () => null;
+    return f;
+  };
+  const goal = mk({ map: { id: 'e', nodes: [] } });
+  const gh = goal.host(null);
+  await gh.generate({ rootId: null, goal: 'g', framework: [] }, live());
+  assert.equal(await create(gh), 'CommitCancelledError');
+  const mat = mk();
+  const mh = mat.host('r');
+  await mh.generate({ rootId: 'r', goal: 'g', framework: [] }, live());
+  mat.view.map = { id: 'm1', nodes: [{ id: 'r2', path: 'r2.md', parentId: null }] };
+  assert.equal(await create(mh), 'CommitStaleError');
 });

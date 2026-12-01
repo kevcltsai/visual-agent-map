@@ -681,7 +681,6 @@ import {
   type ScopeSnapshot
 } from "../../core/analysis-scope";
 import { commitAnalysisTree } from "../../core/analysis-commit";
-import { configureAnalysisCard } from "./analysis-commit-port";
 import { AnalysisDraftError } from "../../core/analysis-draft-service";
 import { MultiResearchModal } from "./multi-research-modal";
 import {
@@ -4938,8 +4937,7 @@ export class VisualAgentMapView extends ItemView {
                   return { ok: false, scopeInvalid: true, changed: [], missing: [], added: [], permissionChanged: [] };
                 return recheckReadSet(readerFor(map), map, checked);
               },
-              isCancelled,
-              configureCard: configureAnalysisCard(this.app, this.plugin.repo)
+              isCancelled
             }
           );
           // The commit wrote notes and Map.md directly; derive their Reference Links. Never after a partial write (that throws above).

@@ -7,7 +7,7 @@ const commit = load('core/analysis-commit.ts', { obsidian });
 const { KfOperationStore } = load('core/kf-operation-store.ts');
 const draftApi = load('core/analysis-draft.ts');
 const scope = load('core/analysis-scope.ts');
-const { configureAnalysisCard } = load('experiences/visual-map/analysis-commit-port.ts', { obsidian });
+const plain = value => JSON.parse(JSON.stringify(value));
 
 const STORE = 'plugin/kf-operations.json';
 function memoryAdapter() {
@@ -15,7 +15,7 @@ function memoryAdapter() {
   return { files, exists: async p => files.has(p), read: async p => files.get(p), write: async (p, d) => { files.set(p, d); }, rename: async (a, b) => { files.set(b, files.get(a)); files.delete(a); }, remove: async p => { files.delete(p); } };
 }
 
-async function harness({ adapter = memoryAdapter() } = {}) {
+async function harness({ adapter = memoryAdapter(), goalOnly = false } = {}) {
   const { repo, app, contents, files } = fixture('en');
   const sourcePath = await repo.createMap('Source');
   const source = { id: 'src-map', title: 'Source', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
@@ -33,10 +33,12 @@ async function harness({ adapter = memoryAdapter() } = {}) {
   const raw = draftApi.createDraft({
     proposedMapTitle: 'Analysis', analysisGoal: 'goal',
     nodes: [
-      { draftId: 'r', parentDraftId: null, title: 'Root question', savedPrompt: 'Answer the root question.' },
-      { draftId: 'a', parentDraftId: 'r', title: 'First branch', savedPrompt: 'Analyse the first branch.' },
-      { draftId: 'b', parentDraftId: 'r', title: 'Second branch', savedPrompt: 'Analyse the second branch.' }
-    ]
+      { draftId: 'r', parentDraftId: null, title: 'Root question' },
+      { draftId: 'a', parentDraftId: 'r', title: 'First branch' },
+      { draftId: 'b', parentDraftId: 'r', title: 'Second branch' }
+    ],
+    // Build mode (a): the read set is the scope; mode (b), goal only: none.
+    readSet: goalOnly ? [] : snapshot.entries.map(entry => ({ nodeId: entry.nodeId, path: entry.path, revision: entry.revision }))
   });
   const approved = draftApi.approve(raw, raw.revision);
   assert.equal(approved.ok, true);
@@ -46,12 +48,11 @@ async function harness({ adapter = memoryAdapter() } = {}) {
   const ports = {
     repo, store,
     recheck: () => scope.recheckReadSet(reader, sourceMap, snapshot),
-    isCancelled: () => state.cancelled,
-    configureCard: configureAnalysisCard(app, repo)
+    isCancelled: () => state.cancelled
   };
   const request = (opId = 'op-1') => ({ opId, draft: raw, approval: approved.approval, model: 'm', modelSource: 'workspace' });
   const sourceFiles = () => new Map([...contents].filter(([p]) => p.startsWith(sourcePath.replace('/Map.md', '/'))));
-  return { repo, app, contents, files, store, adapter, ports, request, state, sourcePath, sourceBefore: new Map(sourceFiles()), sourceFiles, sourceMap, srcNodes, raw, approved };
+  return { snapshot, repo, app, contents, files, store, adapter, ports, request, state, sourcePath, sourceBefore: new Map(sourceFiles()), sourceFiles, sourceMap, srcNodes, raw, approved };
 }
 const mapsIn = h => [...h.contents.keys()].filter(p => p.endsWith('/Map.md') && p !== h.sourcePath);
 const newFolder = h => mapsIn(h)[0]?.replace('/Map.md', '');
@@ -70,15 +71,49 @@ test('KF03/KF04: commit makes a new map with new ids, source byte-identical, no 
   for (const n of map.nodes) {
     assert.equal(sourceIds.has(n.id), false);
     const note = await h.repo.readNote(n.path, map);
-    assert.equal(note.aiCard, true);
-    assert.ok(note.prompt.startsWith('Answer') || note.prompt.startsWith('Analyse'));
+    assert.ok(!note.aiCard, 'a plain topic card, no AI Card mark');
+    assert.equal(note.prompt, '', 'no saved prompt');
+    assert.ok(!h.contents.get(n.path).includes('ai-card'));
   }
   assert.deepEqual([...h.sourceFiles()], [...h.sourceBefore]);
-  const written = [...h.contents].filter(([p]) => !h.sourceBefore.has(p) && p.endsWith('.md')).map(([, text]) => text).join('\n');
+  const writtenFiles = [...h.contents].filter(([p]) => !h.sourceBefore.has(p) && p.endsWith('.md'));
+  const written = writtenFiles.map(([, text]) => text).join('\n');
   assert.ok(!written.includes('[['));
-  for (const bad of [h.sourceMap.id, ...h.srcNodes.map(n => n.id), ...h.srcNodes.map(n => n.path)]) assert.ok(!written.includes(bad), bad);
+  for (const bad of [h.sourceMap.id, ...h.srcNodes.map(n => n.id)]) assert.ok(!written.includes(bad), bad);
+  // The scope notes are named only as the new map's `file:` sources (in Map.md), never inside a card.
+  const cards = writtenFiles.filter(([p]) => p !== result.mapPath).map(([, text]) => text).join('\n');
+  for (const bad of h.srcNodes.map(n => n.path)) assert.ok(!cards.includes(bad), bad);
   assert.equal(h.store.get('op-1').state, 'published');
   assert.equal(h.store.get('op-1').mapPath, result.mapPath);
+});
+
+test('mode (a): Map.md records the scope notes as file: map sources, in read-set order, and nothing else changes in Map.md', async () => {
+  const h = await harness();
+  const result = await commit.commitAnalysisTree(h.request(), h.ports);
+  const expected = plain(h.snapshot.entries.map(entry => ({ kind: 'file', path: entry.path })));
+  assert.equal(expected.length, 2);
+  assert.deepEqual(plain(await h.repo.readMapSources(result.mapPath)), expected);
+  assert.match(h.contents.get(result.mapPath), /^---\nvisual-agent-map: true\nmap-sources:\n {2}- "?file:/);
+  assert.equal((await h.repo.readMap(result.mapPath)).nodes.length, 3);
+});
+
+test('mode (b): a goal-only draft (empty read set) writes no map-sources key and still needs no scope', async () => {
+  const h = await harness({ goalOnly: true });
+  const result = await commit.commitAnalysisTree(h.request(), h.ports);
+  assert.deepEqual(plain(await h.repo.readMapSources(result.mapPath)), []);
+  assert.doesNotMatch(h.contents.get(result.mapPath), /map-sources/);
+  assert.match(h.contents.get(result.mapPath), /^---\nvisual-agent-map: true\n---\n/);
+  for (const n of (await h.repo.readMap(result.mapPath)).nodes) assert.ok(!(await h.repo.readNote(n.path)).aiCard);
+});
+
+test('mode (a) resume: sources are written once with the published Map.md after a partial run (a fault at Map.md leaves none behind)', async () => {
+  const h = await harness();
+  const fault = failNth(h.app.vault, 'create', { at: 1, when: p => String(p).endsWith('/Map.md') && p !== h.sourcePath });
+  await assert.rejects(commit.commitAnalysisTree(h.request(), h.ports), e => e instanceof commit.CommitPartialError);
+  assert.equal(mapsIn(h).length, 0, 'no Map.md, so no map-sources anywhere');
+  fault.restore();
+  const result = await commit.commitAnalysisTree(h.request(), h.ports);
+  assert.equal((await h.repo.readMapSources(result.mapPath)).length, 2);
 });
 
 test('KF17: a stale read set blocks the commit before any write (no receipt, no folder)', async () => {
@@ -161,12 +196,6 @@ test('KF19: fault while creating note 2 -> partial, folder reported, retry resum
   await partialThenRetry(h, fault, error => assert.equal(error.notePaths.length, 1));
 });
 
-test('KF19: fault while saving a card configuration -> partial, retry configures the rest', async () => {
-  const h = await harness();
-  const fault = failNth(h.ports, 'configureCard', { at: 2 });
-  await partialThenRetry(h, fault);
-});
-
 test('KF19: fault at Map.md -> notes stay, no map, retry publishes', async () => {
   const h = await harness();
   const fault = failNth(h.app.vault, 'create', { at: 1, when: pathMatches('/Map.md') && (p => String(p).endsWith('/Map.md') && p !== h.sourcePath) });
@@ -211,15 +240,15 @@ test('KF19: a failed folder reservation is recorded as failed and writes no note
   assert.equal(h.store.get('op-1').state, 'published');
 });
 
-test('a user-modified note of the earlier attempt stops the resume as partial and is never overwritten', async () => {
+test('a leftover note that the user turned into an AI card stops the resume as partial and is never overwritten', async () => {
   const h = await harness();
-  const fault = failNth(h.ports, 'configureCard', { at: 3 });
+  const fault = failNth(h.app.vault, 'create', { at: 3, when: pathMatches('/Notes/') });
   await assert.rejects(commit.commitAnalysisTree(h.request(), h.ports), e => e instanceof commit.CommitPartialError);
   fault.restore();
-  const [path] = allNotes(h).filter(p => h.contents.get(p).includes('Answer the root question.'));
-  const edited = h.contents.get(path).replace('Answer the root question.', 'My own prompt.');
-  assert.notEqual(edited, h.contents.get(path));
-  h.contents.set(path, edited);
+  const [path] = allNotes(h);
+  await h.repo.writeAiCard(path, true);
+  const edited = h.contents.get(path);
+  assert.match(edited, /ai-card/);
   await assert.rejects(commit.commitAnalysisTree(h.request(), h.ports), e => e instanceof commit.CommitPartialError && /changed after/.test(e.reason));
   assert.equal(h.contents.get(path), edited);
   assert.equal(mapsIn(h).length, 0);

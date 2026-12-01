@@ -14,7 +14,7 @@ const reader = { readNote: async path => notes.get(path) ?? null };
 const snapshotOf = (budget = { maxNodes: 50, maxChars: 10_000 }) => scope.buildScopeSnapshot(reader, { id: 'm1', nodes }, 'A', budget);
 
 const request = async (extra = {}) => ({ goal: 'Compare brands', scope: await snapshotOf(), language: 'en', model: 'gpt-6-luna', reasoning: 'low', ...extra });
-const node = (draftId, parentDraftId, title, extra = {}) => ({ draftId, parentDraftId, title, savedPrompt: `Prompt for ${title}`, ...extra });
+const node = (draftId, parentDraftId, title, extra = {}) => ({ draftId, parentDraftId, title, ...extra });
 const good = (extra = {}) => JSON.stringify({ proposedMapTitle: 'Cola analysis', sourceCoverage: 'notes cover pricing only', warnings: [], nodes: [node('n1', null, 'Answer'), node('n2', 'n1', 'Price'), node('n3', 'n1', 'Taste')], ...extra });
 
 function serviceWith(replies) {
@@ -42,13 +42,37 @@ test('KF02: the framework dimensions go in, in order, as a JSON array; none mean
   assert.ok(mod.buildAnalysisDraftPrompt(await request()).includes('empty means none): []'));
 });
 
-test('KF05/06/07/08/10/11: the prompt carries the rubric rules (leaf evidence task, parent direct children, root goal, no invented facts)', async () => {
+test('the prompt asks for issue titles only: no saved prompt, evidence or summary; the notes are material', async () => {
   const prompt = mod.buildAnalysisDraftPrompt(await request());
-  for (const phrase of ['repeatable evidence task', 'the entity, the scope, the as-of date, the units', 'source reliability', 'no data is found',
-    'synthesizes only its direct children', 'does not start a new search by default', 'root\'s prompt answers the goal', 'spelled exactly as given and in the given order',
-    'evidenceNeeds', 'Never invent facts', 'No wikilinks', 'search the web'])
+  for (const phrase of ['plain topic cards', 'only the issue titles', 'Exactly one root', 'distinct and must not overlap', 'Use the quoted notes as material',
+    'spelled exactly as given and in the given order', 'Never invent facts', 'No wikilinks', 'search the web', '30 nodes and 6 levels'])
     assert.ok(prompt.includes(phrase), phrase);
-  assert.ok(mod.buildAnalysisDraftPrompt(await request({ contentLanguage: 'zh-TW' })).includes('只綜合它的直接子節點'));
+  for (const gone of ['savedPrompt', 'evidenceNeeds', 'summaryForPreview', 'AI card', 'repeatable evidence task', 'sourceCoverage'])
+    assert.ok(!prompt.includes(gone), `retired: ${gone}`);
+  assert.ok(mod.buildAnalysisDraftPrompt(await request({ contentLanguage: 'zh-TW' })).includes('只提出議題標題'));
+});
+
+test('goal-only mode (b): no scope, no source block, no source-notes rules; the goal is still a JSON string', async () => {
+  for (const contentLanguage of ['en', 'zh-TW']) {
+    const prompt = mod.buildAnalysisDraftPrompt(await request({ scope: undefined, contentLanguage, goal: 'Plan "launch"' }));
+    assert.ok(!prompt.includes('<source-notes') && !prompt.includes('Quoted notes') && !prompt.includes('{{'), contentLanguage);
+    assert.ok(!prompt.includes('quoted source notes') && !prompt.includes('引用的來源筆記') && !prompt.includes('Use the quoted notes') && !prompt.includes('引用的筆記當作素材'));
+    assert.ok(prompt.includes('"Plan \\"launch\\""'), contentLanguage);
+  }
+  const { service, capture } = serviceWith([good()]);
+  const result = await service.generate(await request({ scope: undefined }), new AbortController().signal);
+  assert.deepEqual(plain(result.draft).readSet, [], 'no scope, no read set (so the commit writes no map sources)');
+  assert.equal(capture.calls.length, 1);
+  assertNoWeb(capture.calls);
+});
+
+test('a reply that still carries savedPrompt, summaryForPreview or evidenceNeeds is accepted and those fields are dropped', async () => {
+  const noisy = good({ nodes: [node('n1', null, 'Answer', { savedPrompt: 'x', summaryForPreview: 's', evidenceNeeds: ['e'] }), node('n2', 'n1', 'Price', { evidenceNeeds: 'not a list', savedPrompt: 'read [[Secret]]' })] });
+  const { service } = serviceWith([noisy]);
+  const draft = plain((await service.generate(await request(), new AbortController().signal)).draft);
+  assert.deepEqual(draft.nodes.map(n => n.title), ['Answer', 'Price']);
+  for (const n of draft.nodes) assert.deepEqual(Object.keys(n).sort(), ['draftId', 'parentDraftId', 'savedPrompt', 'title']);
+  assert.ok(draft.nodes.every(n => n.savedPrompt === ''));
 });
 
 test('a valid reply becomes a validated draft with the read set and framework coverage', async () => {
@@ -81,10 +105,9 @@ test('malformed output twice is a typed malformed error after exactly two calls'
 test('a reply that fails the validator is retried once, then a typed invalid error names the issues', async () => {
   const cases = {
     framework_missing: [{ userFramework: ['Price', 'Cost'] }, good()],
-    reference_syntax: [{}, good({ nodes: [node('n1', null, 'Answer', { savedPrompt: 'read [[Secret]]' })] })],
+    reference_syntax: [{}, good({ nodes: [node('n1', null, 'read [[Secret]]')] })],
     multiple_roots: [{}, good({ nodes: [node('n1', null, 'A'), node('n2', null, 'B')] })],
-    unknown_field: [{}, good({ nodes: [node('n1', null, 'A', { path: '../x.md' })] })],
-    prompt_too_long: [{}, good({ nodes: [node('n1', null, 'A', { savedPrompt: 'p'.repeat(8001) })] })]
+    unknown_field: [{}, good({ nodes: [node('n1', null, 'A', { path: '../x.md' })] })]
   };
   for (const [code, [extra, reply]] of Object.entries(cases)) {
     const { service, capture } = serviceWith([reply]);

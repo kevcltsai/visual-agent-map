@@ -100,19 +100,19 @@ test('KF02: an edit after a failed create gets a new operation id, revision and 
   assert.equal(b.draft.nodes.find(n => n.draftId === 'b').savedPrompt, 'Changed.');
 });
 
-test('KF13: an invalid draft cannot be created from the UI (empty prompt, over-long prompt, reference syntax)', async () => {
+test('KF13: an invalid draft cannot be created from the UI (empty title, reference syntax in a title); a prompt is no longer required', async () => {
+  // Analysis tree v2: topic cards carry no saved prompt, so a new node with an empty prompt is valid (T3b will drop the prompt field).
   const m = await open();
   btn(m, 'ui.analysis_review_add_child').click();
   assert.equal(label(m, 'ui.analysis_review_node_title').value, t('ui.analysis_review_new_topic'));
+  assert.equal(createButton(m).disabled, false);
+  typeInto(label(m, 'ui.analysis_review_node_title'), '  ');
   assert.equal(createButton(m).disabled, true);
-  assert.equal(issues(m).length, 1);
   createButton(m).click(); await dom.tick();
   assert.equal(m.calls.create.length, 0);
-  typeInto(label(m, 'ui.analysis_review_node_prompt'), 'See [[Secret note]]');
+  typeInto(label(m, 'ui.analysis_review_node_title'), 'See [[Secret note]]');
   assert.equal(createButton(m).disabled, true);
-  typeInto(label(m, 'ui.analysis_review_node_prompt'), 'x'.repeat(8001));
-  assert.equal(createButton(m).disabled, true);
-  typeInto(label(m, 'ui.analysis_review_node_prompt'), 'Fine prompt.');
+  typeInto(label(m, 'ui.analysis_review_node_title'), 'Fine title');
   assert.equal(createButton(m).disabled, false);
 });
 

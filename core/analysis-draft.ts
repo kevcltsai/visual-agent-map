@@ -9,8 +9,6 @@ import { contentHash } from "./content-hash";
 /** Same bounds as the quick outline (outline-import.ts QUICK_OUTLINE_MAX_*), counted on the whole draft: 30 nodes in all, root included. */
 export const DRAFT_MAX_LEVELS = 6;
 export const DRAFT_MAX_NODES = 30;
-/** The existing livingPrompt cap (map-chat step). A longer prompt rejects the draft; it is never cut. */
-export const DRAFT_MAX_PROMPT = 8_000;
 
 export interface BuildRequest {
   sourceMapId: string;
@@ -27,6 +25,10 @@ export interface DraftNode {
   draftId: string;
   parentDraftId: string | null;
   title: string;
+  /**
+   * Retired: analysis maps are plain topic cards, so no prompt is saved or validated and the compiler and commit ignore it. The
+   * draft model never returns it (the parser sets ""). Kept only until the review window stops editing it (T3b), then removed.
+   */
   savedPrompt: string;
   summaryForPreview?: string;
   evidenceNeeds?: readonly string[];
@@ -62,8 +64,6 @@ export type DraftIssueCode =
   | "cycle"
   | "unreachable"
   | "empty_title"
-  | "empty_prompt"
-  | "prompt_too_long"
   | "reference_syntax"
   | "unknown_field"
   | "too_many_nodes"
@@ -156,10 +156,7 @@ export function validateDraft(draft: Draft): DraftValidation {
     for (const key of Object.keys(node))
       if (!NODE_FIELDS.has(key)) issues.push({ code: "unknown_field", draftId: id, detail: key });
     if (!text(node.title).trim()) issues.push({ code: "empty_title", draftId: id });
-    if (!text(node.savedPrompt).trim()) issues.push({ code: "empty_prompt", draftId: id });
-    if (text(node.savedPrompt).length > DRAFT_MAX_PROMPT) issues.push({ code: "prompt_too_long", draftId: id });
-    if (REFERENCE_SYNTAX.test(text(node.savedPrompt)) || REFERENCE_SYNTAX.test(text(node.title)))
-      issues.push({ code: "reference_syntax", draftId: id });
+    if (REFERENCE_SYNTAX.test(text(node.title))) issues.push({ code: "reference_syntax", draftId: id });
     if (node.parentDraftId !== null && !byId.has(node.parentDraftId))
       issues.push({ code: "dangling_parent", draftId: id, detail: String(node.parentDraftId) });
   }
@@ -284,10 +281,10 @@ const need = (draft: Draft, draftId: string): DraftNode => {
 export function addChild(
   draft: Draft,
   parentDraftId: string,
-  child: { draftId: string; title: string; savedPrompt: string }
+  child: { draftId: string; title: string; savedPrompt?: string }
 ): DraftEdit {
   need(draft, parentDraftId);
-  return revise(draft, { nodes: [...draft.nodes, { ...child, parentDraftId }] });
+  return revise(draft, { nodes: [...draft.nodes, { ...child, savedPrompt: child.savedPrompt ?? "", parentDraftId }] });
 }
 
 /** Removes the node and everything below it. The root cannot be deleted (a draft without one is not editable further). */
@@ -361,7 +358,6 @@ export interface CompiledNode {
   id: string;
   parentId: string | null;
   title: string;
-  prompt: string;
   draftId: string;
 }
 
@@ -383,7 +379,6 @@ export function compileDraft(draft: Draft, allocateId: (draftId: string) => stri
     id: ids.get(node.draftId)!,
     parentId: node.parentDraftId === null ? null : ids.get(node.parentDraftId)!,
     title: node.title.trim(),
-    prompt: node.savedPrompt.trim(),
     draftId: node.draftId
   }));
 }

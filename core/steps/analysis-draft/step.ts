@@ -8,6 +8,8 @@ import { inLanguageNaming } from "../_shared/fragments";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
 import promptEn from "./prompt.en.md";
+import promptGoalEn from "./prompt.goal.en.md";
+import promptGoalZh from "./prompt.goal.zh.md";
 import promptZh from "./prompt.zh.md";
 import { instructionLanguageOf } from "../../../i18n";
 
@@ -23,8 +25,8 @@ export interface AnalysisDraftRequest {
   goal: string;
   /** The user's required framework dimensions, in order (blank entries dropped). */
   userFramework?: readonly string[];
-  /** The scope snapshot: quoted as untrusted data in a block of its own. */
-  scope: ScopeSnapshot;
+  /** The scope snapshot (build mode a): quoted as untrusted data in a block of its own. Absent in goal-only mode (b). */
+  scope?: ScopeSnapshot;
   language: ContentLanguage;
   /** Language of the prompt and model output; defaults to `language`, which stays the interface language for errors. */
   contentLanguage?: ContentLanguage;
@@ -88,25 +90,24 @@ export function parseAnalysisDraftReply(raw: string, request: AnalysisDraftReque
   const nodes: DraftNode[] = [];
   for (const item of parsed.nodes) {
     if (!isRecord(item)) throw malformed();
-    const { draftId, parentDraftId, title, savedPrompt, evidenceNeeds, ...rest } = item;
-    if (
-      typeof draftId !== "string" ||
-      !(parentDraftId === null || typeof parentDraftId === "string") ||
-      typeof title !== "string" ||
-      typeof savedPrompt !== "string"
-    )
-      throw malformed();
-    const needs = evidenceNeeds === undefined ? undefined : stringList(evidenceNeeds);
-    if (needs === null) throw malformed();
-    // Unknown fields stay on the node on purpose: the validator reports them (unknown_field).
-    nodes.push({
-      ...rest,
+    // Titles only: a model that still sends the retired prompt, summary or evidence fields is ignored, not refused.
+    const {
       draftId,
       parentDraftId,
       title,
-      savedPrompt,
-      ...(needs ? { evidenceNeeds: needs } : {})
-    });
+      savedPrompt: _prompt,
+      summaryForPreview: _summary,
+      evidenceNeeds: _needs,
+      ...rest
+    } = item;
+    if (
+      typeof draftId !== "string" ||
+      !(parentDraftId === null || typeof parentDraftId === "string") ||
+      typeof title !== "string"
+    )
+      throw malformed();
+    // Unknown fields stay on the node on purpose: the validator reports them (unknown_field).
+    nodes.push({ ...rest, draftId, parentDraftId, title, savedPrompt: "" });
   }
   const draft = createDraft({
     proposedMapTitle: parsed.proposedMapTitle,
@@ -114,7 +115,11 @@ export function parseAnalysisDraftReply(raw: string, request: AnalysisDraftReque
     nodes,
     requiredFrameworkCoverage: frameworkOf(request),
     sourceCoverage: coverage,
-    readSet: request.scope.entries.map(entry => ({ nodeId: entry.nodeId, path: entry.path, revision: entry.revision })),
+    readSet: (request.scope?.entries ?? []).map(entry => ({
+      nodeId: entry.nodeId,
+      path: entry.path,
+      revision: entry.revision
+    })),
     warnings
   });
   const validation = validateDraft(draft);
@@ -131,13 +136,14 @@ export function parseAnalysisDraftReply(raw: string, request: AnalysisDraftReque
   return { draft, validation };
 }
 
-/** Propose an analysis tree (a draft) from a goal, an optional framework and a scope snapshot. Plain JSON reply, no web, no tools. */
+/** Propose an analysis tree (a draft of issue titles) from a goal, an optional framework and an optional scope snapshot. Plain JSON reply, no web, no tools. */
 export const analysisDraftStep: StepDefinition<AnalysisDraftRequest, AnalysisDraftResult> = {
   id: "analysis-draft",
   version: 1,
   render: request => {
     const content = request.contentLanguage ?? request.language;
-    const template = instructionLanguageOf(content) === "zh" ? promptZh : promptEn;
+    const zh = instructionLanguageOf(content) === "zh";
+    const template = request.scope ? (zh ? promptZh : promptEn) : zh ? promptGoalZh : promptGoalEn;
     return renderTemplate(template, {
       languageInstruction: inLanguageNaming(
         { zh: languageZh, en: languageEn },
@@ -151,7 +157,7 @@ export const analysisDraftStep: StepDefinition<AnalysisDraftRequest, AnalysisDra
       ),
       goal: JSON.stringify(request.goal.trim()),
       framework: JSON.stringify(frameworkOf(request)),
-      sources: renderScopeForPrompt(request.scope)
+      ...(request.scope ? { sources: renderScopeForPrompt(request.scope) } : {})
     });
   },
   policy: (prompt, request) => {

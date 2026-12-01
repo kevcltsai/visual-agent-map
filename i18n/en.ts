@@ -3144,10 +3144,39 @@ export const en = {
     "Research this topic in depth: add viewpoints, counterexamples and recent data it does not cover yet.",
   "ui.topic_chat_suggest_expand":
     "Break this topic into subtopics to explore further; each subtopic should be researchable on its own.",
-  "ui.topic_chat_suggest_where_0_1_2": "Topic: {0}. Map root: {1}. Path: {2}.",
-  "ui.topic_chat_suggest_root_0": "Topic: {0} (the map root).",
   "ui.topic_chat_suggest_synthesize":
     "Synthesize the findings of the subtopics below: which conclusions agree, which conflict, and what is still missing.",
+  "ui.topic_chat_methods_pick": "Pick a task above, then a way to do it",
+  "ui.topic_chat_methods_research": "Ways to research",
+  "ui.topic_chat_methods_expand": "Ways to expand",
+  "ui.topic_chat_methods_synthesize": "Ways to synthesize",
+  "ui.topic_chat_method_free": "Free exploration",
+  "ui.topic_chat_method_cause": "Cause and effect",
+  "ui.topic_chat_method_compare": "Compare viewpoints",
+  "ui.topic_chat_method_future": "Future scenarios",
+  "ui.topic_chat_method_issue": "Issue tree",
+  "ui.topic_chat_method_mece": "MECE",
+  "ui.topic_chat_method_logic": "Logic tree (how)",
+  "ui.topic_chat_method_5w1h": "5W1H",
+  "ui.topic_chat_method_why": "Why-why (root causes)",
+  "ui.topic_chat_method_pyramid": "Pyramid principle (answer first)",
+  "ui.topic_chat_method_research_free": "Explore this topic freely and find connections that are easy to miss.",
+  "ui.topic_chat_method_research_cause": "Research the causes and effects of this topic and how they link.",
+  "ui.topic_chat_method_research_compare":
+    "Research this topic from different positions: each side's arguments and evidence.",
+  "ui.topic_chat_method_research_future":
+    "Research how this topic could develop in future scenarios, and the early signs of each.",
+  "ui.topic_chat_method_expand_issue":
+    "Break this topic into sub-questions with an issue tree; each must be researchable on its own.",
+  "ui.topic_chat_method_expand_mece": "Break this topic into MECE subtopics: no overlaps, nothing missing.",
+  "ui.topic_chat_method_expand_logic":
+    "Break this topic into the ways to achieve it with a logic tree, level by level.",
+  "ui.topic_chat_method_expand_5w1h": "Break this topic into subtopics with 5W1H: who, what, when, where, why and how.",
+  "ui.topic_chat_method_expand_why": "Ask why again and again to break this topic into layers of root causes.",
+  "ui.topic_chat_method_synthesize_pyramid":
+    "Synthesize the subtopics' findings with the pyramid principle: one conclusion first, then the reasons for it.",
+  "ui.topic_chat_method_synthesize_compare":
+    "Synthesize the subtopics' findings by comparing their positions: where they agree and where they conflict.",
   "ui.topic_chat_research_done": "Research finished; the result was written back to this topic.",
   "ui.topic_chat_expand_done_0_1": "Created {0} subtopics: {1}.",
   "ui.topic_chat_synthesis_done_0": "Synthesized the findings of {0} subtopics and wrote them back to this topic.",

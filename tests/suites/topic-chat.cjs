@@ -156,7 +156,7 @@ test('topic chat shows an AI answer to a question through the markdown whitelist
   assert.equal(findAll(texts[1], i => i.tag === 'script').length, 0);
 });
 
-test('topic chat ＋ menu: research, expand, synthesize, then the five exploration prompts; no note, map, model or ⋯ items', () => {
+test('topic chat ＋ menu: research, expand, synthesize first, the ways only after a task is picked; no note, map, model or ⋯ items', () => {
   const f = fixture();
   assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-actions') || hasClass(i, 'vam-topic-chat-action')).length, 0, 'no permanent action strip');
   assert.equal(f.menu().hidden, true, 'closed until asked');
@@ -164,25 +164,45 @@ test('topic chat ＋ menu: research, expand, synthesize, then the five explorati
   f.plus().click();
   assert.equal(f.menu().hidden, false); assert.equal(f.plus().attrs['aria-expanded'], 'true');
   const items = findAll(f.menu(), i => i.tag === 'button');
-  assert.deepEqual(items.map(b => b.text), [t('ui.topic_chat_research'), t('ui.topic_chat_expand'), t('ui.topic_chat_synthesize'), ...['free', 'issue', 'cause', 'compare', 'future'].map(k => t(`ui.map_chat_plus_${k}`))]);
+  assert.deepEqual(items.map(b => b.text), [t('ui.topic_chat_research'), t('ui.topic_chat_expand'), t('ui.topic_chat_synthesize')], 'no ways before a task');
+  assert.ok(find(f.menu(), i => i.text === t('ui.topic_chat_methods_pick')), 'says to pick a task first');
   assert.ok(items.slice(0, 3).every(b => b.attrs.role === 'menuitemradio' && b.attrs['aria-checked'] === 'false'));
   assert.equal(findAll(f.win.el, i => i.tag === 'select' || hasClass(i, 'vam-map-chat-model')).length, 0, 'no model control');
   assert.equal(findAll(f.win.el, i => i.text === '⋯' || /head-menu/.test(i.cls ?? '')).length, 0, 'no ⋯');
   assert.equal(findAll(f.menu(), i => i.text === t('ui.map_chat_plus_note') || i.text === t('ui.map_chat_plus_map')).length, 0, 'no note or map reference actions');
   f.action('synthesize').click();
   assert.equal(f.session.draftKind, 'synthesize');
-  assert.equal(f.menu().hidden, true, 'picking closes the menu');
-  f.plus().click();
-  assert.deepEqual(findAll(f.menu(), i => i.tag === 'button').slice(0, 3).map(b => b.attrs['aria-checked']), ['false', 'false', 'true']);
+  assert.equal(f.menu().hidden, false, 'step two: the menu stays open');
+  assert.equal(f.input.value, t('ui.topic_chat_suggest_synthesize'));
+  const after = findAll(f.menu(), i => i.tag === 'button');
+  assert.deepEqual(after.slice(0, 3).map(b => b.attrs['aria-checked']), ['false', 'false', 'true']);
+  assert.deepEqual(after.slice(3).map(b => b.text), [t('ui.topic_chat_method_pyramid'), t('ui.topic_chat_method_compare')]);
+  assert.ok(find(f.menu(), i => i.text === t('ui.topic_chat_methods_synthesize')));
 });
 
-test('topic chat ＋ exploration prompt is appended to the draft with the topic name, keeps the pressed kind and sends nothing', () => {
+test('topic chat ＋ ways follow the task: research and expand each list only their own', () => {
   const f = fixture();
+  const ways = kind => { f.action(kind).click(); return findAll(f.menu(), i => i.tag === 'button').slice(3).map(b => b.text); };
+  assert.deepEqual(ways('research'), ['free', 'cause', 'compare', 'future'].map(k => t(`ui.topic_chat_method_${k}`)));
+  assert.deepEqual(ways('expand'), ['issue', 'mece', 'logic', '5w1h', 'why'].map(k => t(`ui.topic_chat_method_${k}`)));
+  assert.equal(f.session.draftKind, 'expand');
+});
+
+test('topic chat ＋ way: replaces the filled-in text, else goes after typed words; keeps the kind and sends nothing', () => {
+  const f = fixture();
+  f.action('expand').click();
+  find(f.menu(), i => i.tag === 'button' && i.text === t('ui.topic_chat_method_mece')).click();
+  assert.equal(f.input.value, t('ui.topic_chat_method_expand_mece'), 'the suggestion is replaced');
+  assert.equal(f.session.draftKind, 'expand');
+  assert.equal(f.menu().hidden, true);
+  f.plus().click();
+  find(f.menu(), i => i.tag === 'button' && i.text === t('ui.topic_chat_method_why')).click();
+  assert.equal(f.input.value, t('ui.topic_chat_method_expand_why'), 'one filled-in way replaces another');
   f.action('research').click();
   f.type('first');
   f.plus().click();
-  find(f.menu(), i => i.tag === 'button' && i.text === t('ui.map_chat_plus_cause')).click();
-  assert.equal(f.input.value, `first\n\n${t('ui.map_chat_plus_cause_0', 'Premise')}`);
+  find(f.menu(), i => i.tag === 'button' && i.text === t('ui.topic_chat_method_cause')).click();
+  assert.equal(f.input.value, `first\n\n${t('ui.topic_chat_method_research_cause')}`);
   assert.equal(f.session.draftText, f.input.value);
   assert.equal(f.session.draftKind, 'research', 'the kind stays');
   assert.deepEqual(f.calls.submit, []);

@@ -161,6 +161,7 @@ test('stylesheet: tiers show only what the ticket says, the old 60% rules stay',
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\{[^}]*visibility:\s*hidden/, 'overview hides the card body without changing its size');
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\.vam-card-title[^{]*\{[^}]*visibility:\s*visible/, 'the title stays');
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\.vam-status-error/, 'anomaly labels stay');
+  assert.match(css, /\.vam-viewport\.is-zoom-overview \.vam-node > \.vam-card-title \{[^}]*min\([^)]*var\(--vam-zoom[^}]*zoom:[^}]*position:\s*absolute[^}]*-webkit-line-clamp:\s*2/, 'the overview title grows as the map zooms out, two lines at most, placed over the card so the card keeps its size');
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\.vam-node-stop[^{]*\{[^}]*scale\(calc\([^)]*var\(--vam-zoom/, 'the stop button is counter-scaled');
   assert.match(css, /\.vam-card-detail-line\s*\{[^}]*display:\s*none/, 'the detail line is built but hidden by default');
   assert.match(css, /\.vam-viewport\.is-zoom-detail \.vam-card-detail-line\s*\{[^}]*display:\s*block/);
@@ -258,6 +259,19 @@ test('B12-x: at 150% each card keeps its normal frame height (nothing grows, so 
   assert.equal(view.zoomTier, 'normal');
   assert.equal(cards.a.style.height, '', 'normal zoom: the hold is gone');
   assert.ok(!cards.a.classes.has('is-clipped'));
+});
+
+test('overview: the title laid over the card no longer gives it height, so each card is held at its normal height; back at normal it is released', () => {
+  const { view, cards } = detailView({ a: 99, b: 250 });
+  // The overview class takes the title out of the flow: unheld, a card would shrink by its title line.
+  view.viewportEl.toggleClass = (name, on) => { if (name === 'is-zoom-overview') for (const c of Object.values(cards)) c.natural += on ? -33 : 33; };
+  view.map.viewport.zoom = 0.4; view.transform();
+  assert.equal(view.zoomTier, 'overview');
+  assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [99, 250], 'frames are the normal heights');
+  view.map.viewport.zoom = 1; view.transform();
+  assert.equal(view.zoomTier, 'normal');
+  assert.deepEqual([cards.a.style.height, cards.b.style.height], ['', ''], 'normal zoom: the hold is gone');
+  assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [99, 250]);
 });
 
 test('B12-x: a card painted inside the detail tier is held at its last normal height', () => {

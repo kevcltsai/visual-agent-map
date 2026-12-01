@@ -653,7 +653,7 @@ import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
 import { PASTE_TEXT_MAX_CHARS, parseIndentedText, type IndentedTextRejection } from "./clipboard-text";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
 import { cutSourceProblem, ledgerFor, sameApartFromStamps } from "./cross-map-history";
-import { computeTidy, mapSignature, overlayPositions, type TidyPreview } from "./layout-preview";
+import { computeTidy, mapSignature, overlayPositions } from "./layout-preview";
 import { planGhostLayout, type PlanGhostEdge, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
 import {
   OutlineImportModal,
@@ -954,6 +954,8 @@ const TASK_PROGRESS_PREFIX = "vam-task:";
 const EXPORT_TARGET_SLOT = "vam-export-target";
 /** How long the "merged, can undo" Notice stays, so its Undo button can be used. */
 const MERGE_DONE_NOTICE_MS = 15000;
+/** The "tidied" Notice (with Undo) stays about 4 seconds. */
+const TIDY_DONE_NOTICE_MS = 4000;
 /** How long the "added N cards" corner hint stays after a reply's batch. */
 const CHAT_ADDED_HINT_MS = 8000;
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
@@ -4183,7 +4185,6 @@ export class VisualAgentMapView extends ItemView {
     return true;
   }
   async onClose(): Promise<void> {
-    this.clearTidy(false);
     this.closed = true;
     this.bookStartModal?.close();
     this.bookStartModal = null;
@@ -4714,7 +4715,6 @@ export class VisualAgentMapView extends ItemView {
     }
     this.path = path;
     this.map = map;
-    this.clearTidy(false);
     this.selection.exitMultiSelect("openMap");
     this.history.clear();
     this.restoreCrossProxies();
@@ -6263,138 +6263,57 @@ export class VisualAgentMapView extends ItemView {
       this.fit();
     });
   }
-  /** "Tidy map": shows the result first (a preview), writes only on Apply. */
+  /** "Tidy map": applies at once (one undo step) and says what moved, with an Undo button. */
   private autoLayout(): void {
-    this.openTidyPreview();
+    this.runTidy();
   }
-  /** The pending Tidy preview: where cards would go. Display only; cleared by any change of the map. */
-  private tidy: (TidyPreview & { branchId?: string; mapId: string; signature: string }) | null = null;
-  private tidyBarEl: HTMLElement | null = null;
   /** Folded branches the search has opened for itself (memory only; never written) and where the revealed cards are drawn. */
   private searchOpen: {
     expanded: Set<string>;
     positions: Map<string, { x: number; y: number }>;
     signature: string;
   } | null = null;
-  private tidyKeys: ((event: KeyboardEvent) => void) | null = null;
-  /** Where focus was when the preview opened; given back when it closes. */
-  private tidyReturnFocus: { el: HTMLElement; key: string | null } | null = null;
-  /** A repaint replaces the elements, so the focus is remembered by a selector that finds the new one. */
-  private tidyFocusKey(el: HTMLElement): string | null {
-    const card = el.closest?.<HTMLElement>("[data-node-id]");
-    const id = card?.dataset.nodeId;
-    if (el.matches?.(".vam-map-actions-button")) return ".vam-map-actions-button";
-    if (id && el.matches?.(".vam-card-tool-more")) return `[data-node-id="${CSS.escape(id)}"] .vam-card-tool-more`;
-    if (id && card === el) return `[data-node-id="${CSS.escape(id)}"]`;
-    return null;
-  }
-  /** After the last repaint: the same element (or its replacement), else the selected card, else the viewport (which cannot take focus; it stays out of the Tab order). */
-  private restoreTidyFocus(back: { el: HTMLElement; key: string | null } | null): void {
-    if (this.closed) return;
-    const found = back?.key ? this.contentEl.querySelector<HTMLElement>(back.key) : null;
-    const selected = this.selection.state.selected;
-    const card = selected
-      ? this.contentEl.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(selected)}"]`)
-      : null;
-    const target = found ?? (back?.el.isConnected ? back.el : null) ?? card ?? this.viewportEl;
-    target?.focus?.({ preventScroll: true });
-  }
   private tidyArrange(map: MapDocument, branchId?: string): void {
     if (branchId) this.arrangeBranch(map, branchId, descendants(map.nodes, branchId));
     else this.arrangeAll(map);
   }
-  private openTidyPreview(branchId?: string): void {
+  /**
+   * Tidy the whole map or one branch in one undo step. What moves is worked out when the write's turn comes, so a map that
+   * changed meanwhile is judged as it is then. Nothing moves: a Notice and no write, no history step.
+   */
+  private runTidy(branchId?: string): void {
     if (!this.map || this.presentation || this.notesLoading()) return;
-    this.clearTidy(false);
-    // A view built without a document (tests) has nothing to give back.
-    const active = typeof activeDocument === "undefined" ? null : (activeDocument.activeElement as HTMLElement | null);
-    this.tidyReturnFocus =
-      active && typeof this.contentEl.contains === "function" && this.contentEl.contains(active)
-        ? { el: active, key: this.tidyFocusKey(active) }
-        : null;
-    const result = computeTidy(this.map, copy => this.tidyArrange(copy, branchId));
-    this.tidy = { ...result, branchId, mapId: this.map.id, signature: mapSignature(this.map) };
-    this.tidyKeys = event => {
-      const target = event.target as HTMLElement | null;
-      // Esc is left to text fields only; the focused Apply button still cancels. Enter on a button presses that button.
-      const inText = !!target?.closest?.("input, textarea, [contenteditable]");
-      const inField = inText || !!target?.closest?.("button");
-      if (event.key === "Escape" && !event.isComposing && !inText) {
-        event.preventDefault();
-        event.stopPropagation();
-        this.clearTidy();
-      } else if (event.key === "Enter" && !event.isComposing && !inField && this.tidy?.positions.size) {
-        event.preventDefault();
-        event.stopPropagation();
-        this.applyTidy();
+    this.enqueueMapSession(async () => {
+      const map = this.map;
+      if (!map) return;
+      const moved = computeTidy(map, copy => this.tidyArrange(copy, branchId));
+      if (moved.positions.size === 0) {
+        new Notice(t("ui.tidy_nothing_to_move"));
+        return;
       }
-    };
-    this.contentEl.addEventListener("keydown", this.tidyKeys, true);
-    this.render();
-  }
-  /** Drops the preview (and its key handler); `repaint` false when a repaint follows anyway. */
-  private clearTidy(repaint = true, restoreFocus = true): void {
-    if (this.tidyKeys) this.contentEl.removeEventListener("keydown", this.tidyKeys, true);
-    this.tidyKeys = null;
-    this.tidyBarEl?.remove();
-    this.tidyBarEl = null;
-    const had = this.tidy !== null;
-    this.tidy = null;
-    if (had && repaint && !this.closed) this.render();
-    const back = this.tidyReturnFocus;
-    this.tidyReturnFocus = null;
-    if (had && restoreFocus) this.restoreTidyFocus(back);
-  }
-  /** One undo step. A map that changed since the preview is previewed again instead of written. */
-  private applyTidy(): void {
-    const tidy = this.tidy;
-    if (!tidy || !this.map) return;
-    const stale = tidy.mapId !== this.map.id || tidy.signature !== mapSignature(this.map);
-    const back = this.tidyReturnFocus;
-    this.clearTidy(false, false);
-    if (stale) return this.openTidyPreview(tidy.branchId);
-    // The write repaints asynchronously; focus goes back after that last repaint.
-    this.enqueue(async () => {
-      await this.mapChange(map => this.tidyArrange(map, tidy.branchId), false);
-      this.restoreTidyFocus(back);
+      const previous = this.history.undoEntry;
+      await this.mapChange(copy => this.tidyArrange(copy, branchId), false);
+      const entry = this.history.undoEntry;
+      const notes: string[] = [];
+      if (map.canvasItems?.some(item => item.kind === "summary")) notes.push(t("ui.tidy_bracket_limit"));
+      if (branchId && ["radial", "timeline", "fishbone"].includes(layoutOf(map).direction))
+        notes.push(t("ui.tidy_whole_only"));
+      const message = [t("ui.tidy_done", moved.count || moved.positions.size), ...notes].join(" ");
+      if (!entry || entry === previous) {
+        new Notice(message, TIDY_DONE_NOTICE_MS);
+        return;
+      }
+      const stillHere = this.captureMapSession();
+      // Undo only while this tidy is still the newest step of this same map; anything else just closes the Notice.
+      actionNotice(
+        message,
+        t("ui.undo"),
+        () => {
+          if (stillHere() && this.history.undoEntry === entry) this.enqueue(() => this.travel(false));
+        },
+        TIDY_DONE_NOTICE_MS
+      );
     });
-  }
-  /** Any change of the map, another file, or another layout clears the preview. */
-  private dropStaleTidy(): void {
-    if (this.tidy && (!this.map || this.tidy.mapId !== this.map.id || this.tidy.signature !== mapSignature(this.map)))
-      this.clearTidy(false);
-  }
-  /** Dashed boxes where the moving cards stood, the moving cards marked, and the Apply / Cancel bar. */
-  private renderTidyPreview(canvas: HTMLElement): void {
-    const tidy = this.tidy;
-    if (!tidy || !this.map || !this.stageEl) return;
-    const before = new Map(this.map.nodes.map(node => [node.id, node]));
-    for (const id of tidy.positions.keys()) {
-      const old = before.get(id);
-      const card = this.cardEls.get(id);
-      if (!old || !card) continue;
-      card.addClass("is-layout-preview");
-      const ghost = createDiv("vam-layout-ghost");
-      ghost.setAttr("aria-hidden", "true");
-      ghost.style.left = `${old.x}px`;
-      ghost.style.top = `${old.y}px`;
-      ghost.style.width = `${card.offsetWidth || old.width || CARD_WIDTH}px`;
-      ghost.style.height = `${card.offsetHeight || old.height || 0}px`;
-      this.stageEl.prepend(ghost);
-    }
-    const bar = canvas.createDiv("vam-canvas-overlay vam-layout-preview-bar");
-    bar.setAttr("role", "status");
-    const main = bar.createDiv("vam-layout-preview-main");
-    main.createSpan({ text: t(tidy.branchId ? "ui.tidy_branch_preview" : "ui.tidy_map_preview", tidy.count) });
-    this.button(main, t("ui.apply"), () => this.applyTidy(), tidy.positions.size === 0).addClass("mod-cta");
-    this.button(main, t("ui.cancel"), () => this.clearTidy());
-    const notes: string[] = [];
-    if (this.map.canvasItems?.some(item => item.kind === "summary")) notes.push(t("ui.tidy_bracket_limit"));
-    if (tidy.branchId && ["radial", "timeline", "fishbone"].includes(layoutOf(this.map).direction))
-      notes.push(t("ui.tidy_whole_only"));
-    if (notes.length) bar.createDiv({ cls: "vam-layout-preview-note", text: notes.join(" ") });
-    this.tidyBarEl = bar;
-    bar.querySelector<HTMLElement>("button.mod-cta:not([disabled])")?.focus({ preventScroll: true });
   }
   /**
    * Stores the map's arrangement and spacing and re-arranges the whole map in one undo step. A right map at standard
@@ -7534,7 +7453,6 @@ export class VisualAgentMapView extends ItemView {
     cards: PendingCard[] = []
   ): Promise<{ before: MapDocument; after: MapDocument } | null> {
     if (!this.map) return null;
-    this.clearTidy(false);
     const staging = this.chatMapBatch;
     if (staging?.on && !attachment && !authorize) {
       const map = this.map;
@@ -14252,7 +14170,7 @@ export class VisualAgentMapView extends ItemView {
       editAiCard: card => this.openAiCardPopover(card),
       selectSubtopics: card => this.selectSubtopics(card),
       addSummary: ids => this.addSummaryOver(ids),
-      tidyBranch: card => this.openTidyPreview(card.id),
+      tidyBranch: card => this.runTidy(card.id),
       noteStyle: card => void this.chooseTopicStyle(card),
       fillAddMenu: (menu, card) => this.fillAddMenu(menu, card),
       fillBookMenu: (menu, card) => this.addBookMenu(menu, card),
@@ -14931,7 +14849,6 @@ export class VisualAgentMapView extends ItemView {
     this.edgesEl.addClass("vam-edges");
     this.edgesEl.setAttribute("aria-hidden", "true");
     this.stageEl.appendChild(this.edgesEl);
-    this.dropStaleTidy();
     // A change to the map while the search has branches open drops the temporary view (its places were made for the old map).
     if (this.searchOpen && (!this.map || this.searchOpen.signature !== mapSignature(this.map))) this.searchOpen = null;
     const shown = this.canvasNodes();
@@ -14959,7 +14876,6 @@ export class VisualAgentMapView extends ItemView {
     }
     for (const fit of fits) fit();
     this.renderCanvasItems();
-    this.renderTidyPreview(canvas);
     this.paintKnowledgeRefs();
     this.paintPlanGhosts();
     if (this.focusNodeId) {
@@ -15974,7 +15890,7 @@ export class VisualAgentMapView extends ItemView {
         : shown;
     // A view only: these copies carry display positions and must never be written back to the map.
     const placed = open?.positions.size ? overlayPositions(nodes, open.positions) : nodes;
-    return this.tidy ? overlayPositions(placed, this.tidy.positions) : placed;
+    return placed;
   }
   /** Arrow keys walk the tree: left to the parent, right to the first child, up/down among siblings. */
   private keyboardNeighbor(node: MapNode, key: string): MapNode | undefined {

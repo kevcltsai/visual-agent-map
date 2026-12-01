@@ -1414,9 +1414,9 @@ test('PV2-V7: dragging a first-level topic in a right map, or a detail in a time
 
 test('PV2-V8: a branch set to down then back to Follow the map loses the field and returns to the map default; each is one undo step', async () => {
   const h = await harness(tree4);
-  // A10：P1.4 整理全圖取代 Auto layout（先預覽）: choosing it only previews; Apply writes.
+  // A10：P1.4 整理全圖取代 Auto layout（先預覽）: choosing it applies at once.
   await h.choose('Tidy map');
-  h.view.applyTidy(); await h.settled(); await h.settled();
+  await h.settled(); await h.settled();
   const base = JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y]));
   const writes = h.view.history.past.length;
   await branchPanel(h, 'A').press('Lay out downward');

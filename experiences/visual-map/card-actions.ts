@@ -108,7 +108,7 @@ export interface CardActionHost {
   editAiCard(node: MapNode): void;
   selectSubtopics(node: MapNode): void;
   addSummary(ids: readonly string[]): void;
-  /** Tidy this branch (V3.3 A10): the preview of the card's branch laid out again (openTidyPreview). */
+  /** Tidy this branch (V3.3 A10): the card's branch laid out again at once (runTidy). */
   tidyBranch(node: MapNode): void;
   noteStyle(node: MapNode): void;
   fillAddMenu(menu: Menu, node: MapNode): void;

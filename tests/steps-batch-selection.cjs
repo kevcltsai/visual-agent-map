@@ -433,12 +433,10 @@ test('B19c structure lock: Tidy this branch moves cards only: parents, paths and
   const h = await harness(SPEC);
   h.view.bookLock = () => ({ ai: true, structure: true });
   const before = h.files(), nodes = await mapNodes(h);
-  h.view.openTidyPreview(h.named('Root').id);
-  assert.ok(h.view.tidy?.positions.size > 0, 'the preview opens under the lock and moves cards');
   const history = h.view.history.past.length;
-  h.view.applyTidy();
+  h.view.runTidy(h.named('Root').id);
   await h.settled();
-  assert.equal(h.view.history.past.length, history + 1, 'Apply writes, in one step');
+  assert.equal(h.view.history.past.length, history + 1, 'Tidy writes at once, in one step, under the lock');
   const after = await mapNodes(h);
   assert.notEqual(JSON.stringify(after), JSON.stringify(nodes), 'some card moved');
   assert.equal(structure(after), structure(nodes), 'parents, paths and order unchanged');

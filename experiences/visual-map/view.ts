@@ -261,6 +261,7 @@ import {
   livingCrossCut,
   type LivingConfigSave
 } from "./living-node-runtime";
+import { livingShownValidity, type LivingValidity } from "./living-node-freshness";
 import { livingHighlight, type LivingDependencyGraph } from "./living-node-map";
 import { LivingTrial, type LivingAdoptionCheck } from "./living-node-trial";
 import {
@@ -7393,7 +7394,11 @@ export class VisualAgentMapView extends ItemView {
     return (this.map?.nodes ?? []).filter(node => {
       const note = this.notes.get(node.id);
       if (note?.status === "completed") return true;
-      return !!note && isAiCard(note) && !note.livingNode?.damaged && this.livingValidity.get(node.id) === "valid";
+      return (
+        !!note &&
+        isAiCard(note) &&
+        livingShownValidity(this.livingValidity.get(node.id), note.livingNode?.damaged) === "valid"
+      );
     }).length;
   }
   private renderResearchProgress(parent: HTMLElement): void {
@@ -23414,7 +23419,7 @@ export class VisualAgentMapView extends ItemView {
       !!this.plugin.researchProgress?.get(node.path)
     );
   }
-  private livingValidity = new Map<string, "none" | "valid" | "stale">();
+  private livingValidity = new Map<string, LivingValidity>();
   /** What each runnable AI card depends on, from the same validity pass; absent while unknown. */
   private livingGraph: LivingDependencyGraph | undefined;
   /** The tree lines this view marked and the overlay lines it added for the selected card's dependencies. */
@@ -23449,7 +23454,7 @@ export class VisualAgentMapView extends ItemView {
       ? "skipped"
       : state !== "suggested"
         ? state
-        : validity === "stale" || note.livingNode?.damaged
+        : livingShownValidity(validity, note.livingNode?.damaged) === "stale"
           ? "stale"
           : "pending";
     this.aiStatusMemo.set(id, status);
@@ -23492,7 +23497,7 @@ export class VisualAgentMapView extends ItemView {
     const shown: AiCardStatus[] = [status];
     if (
       (status === "failed" || status === "blocked" || status === "stopped") &&
-      (this.livingValidity.get(node.id) === "stale" || note.livingNode?.damaged)
+      livingShownValidity(this.livingValidity.get(node.id), note.livingNode?.damaged) === "stale"
     )
       shown.push("stale");
     const names: string[] = [t("ui.ai_card"), ...shown.map(each => t(`ui.ai_card_status_${each}`))];

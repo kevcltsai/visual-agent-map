@@ -175,9 +175,7 @@ const TABLE = [
   ['add-frame', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['summary-add-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['ai-lock-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
-  ['clear-selection', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['remove-selected', 'more', ['a', 'd'], 'ok ok mg ok ok ok ok bk'], // confirmRemoveSelected refuses merging branches
-  ['selection-help', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'], // B09: the bar's "?" is the ⋯ menu's last row
   // Right-click on a selection (the !single branch): canEditSummary.
   ['summary-add-selected', 'context', ['a', 'd'], 'ok ro ok ok pr ok ok ok'],
   ['note-style', 'context', ['a'], 'ok ro ok ok pr ok ok ok'], // one topic in selection mode
@@ -329,10 +327,10 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   eq(ids('context', ctxFor('a', 'normal')), [...CARD_TOOLBAR.card, ...ids('more', ctxFor('a', 'normal'))]);
   eq(ids('context', ctxFor('ai', 'normal')), ['research', 'open-note', ...ids('more', ctxFor('ai', 'normal'))]);
   assert.equal(action('add-other').group, 4, 'the ⋯ list puts a separator before Add another type');
-  // renderSelectionBar (B09, B19b): Color, Move to, Merge, Research, (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Clear, Remove, Selection help.
-  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['batch-color', 'batch-size', 'move-to', 'merge', 'multi-research', 'finish-selection']);
-  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal', { aimMap: true })), ['batch-color', 'move-to', 'merge', 'multi-research', 'finish-selection'], 'B19c: an old AIM map has no card size');
-  eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:clear-selection', '2:remove-selected', '2:selection-help']);
+  // renderSelectionBar (canvas controls cleanup P3): Merge, Research | Color, Size, Move to | (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Remove (warning, last).
+  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['merge', 'multi-research', 'batch-color', 'batch-size', 'move-to', 'finish-selection']);
+  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal', { aimMap: true })), ['merge', 'multi-research', 'batch-color', 'move-to', 'finish-selection'], 'B19c: an old AIM map has no card size');
+  eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:remove-selected']);
   // The rules B06/B07 move to: ⋯ = the card's menu actions minus the toolbar set; right-click = toolbar, separator, ⋯.
   for (const kind of ['card', 'ai-card']) {
     const more = ruleMoreSet(kind);
@@ -440,9 +438,7 @@ test('card actions: run hands each action to the view method its entry calls now
   eq(run('summary-add-selected', ['a', 'd'], 'context'), [['addSummary', ['a', 'd']]]);
   // A mixed or unlocked selection locks every lockable topic; an all-locked one unlocks.
   eq(run('ai-lock-selected', ['a', 'd'], 'more'), [['setAiLock', [byId('a'), byId('d')], true]]);
-  eq(run('clear-selection', ['a', 'd'], 'more'), [['clearSelection']]);
   eq(run('remove-selected', ['a', 'd'], 'more'), [['removeSelected']]);
-  eq(run('selection-help', ['a', 'd'], 'toolbar'), [['selectionHelp']]);
   eq(run('finish-selection', ['a', 'd'], 'toolbar'), [['finishSelection']]);
 });
 

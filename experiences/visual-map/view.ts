@@ -14214,11 +14214,7 @@ export class VisualAgentMapView extends ItemView {
       synthesize: () => this.integrateSelected(),
       addFrame: () => this.openAddBoundary(),
       setAiLock: (nodes, locked) => this.enqueue(() => this.setAiLock(nodes, locked)),
-      clearSelection: () => this.applySelectionChange(this.selection.clearMulti()),
       removeSelected: () => this.confirmRemoveSelected(),
-      selectionHelp: () => {
-        new Notice(t("ui.drag_to_select_topics_hint"), 12000);
-      },
       finishSelection: () => this.applySelectionChange(this.selection.toggleMultiSelect()),
       exploreImage: id => this.exploreImage(id)
     };
@@ -22354,7 +22350,12 @@ export class VisualAgentMapView extends ItemView {
       more.addClass("vam-selection-more");
       more.addEventListener("click", event => this.openSelectionMoreMenu(event, count));
     };
+    // Merge · Research | Color Size Move to | ⋯ Done: a divider falls between groups of the bar.
+    let lastGroup: number | null = null;
     for (const { action, availability } of entries) {
+      if (lastGroup !== null && action.group !== lastGroup)
+        selection.createSpan({ cls: "vam-selection-sep", attr: { "aria-hidden": "true" } });
+      lastGroup = action.group;
       if (action.id === "finish-selection") addMore();
       // Not natively disabled: a disabled button cannot take focus, so keyboard and screen-reader users could not read why.
       const reasonText = availability.ok ? "" : t(availability.reasonKey, ...(availability.reasonArgs ?? []));
@@ -22371,13 +22372,16 @@ export class VisualAgentMapView extends ItemView {
         button.setAttr("title", reasonText);
         if (!reasons.includes(reasonText)) reasons.push(reasonText);
       }
-      // The main action follows the count: Merge for two or more, Research for one.
+      // The main action follows the count: Merge for two or more (its label stays plain "Merge"), Research for one.
       if (action.id === "merge") {
-        if (count > 1) button.setAttr("aria-label", t("ui.merge_0_topics", count));
         if (count > 1) button.addClass("mod-cta");
       } else if (action.id === "multi-research") {
         button.setAttr("aria-label", count > 1 ? t("ui.research_0_topics", count) : t("ui.research_one_topic"));
         if (count === 1) button.addClass("mod-cta");
+      } else if (action.id === "finish-selection") {
+        // Esc does the same as Done (onMapKeydown ends the selection mode); the key shows on the button.
+        button.setAttr("aria-label", t("ui.finish_topic_selection"));
+        button.createSpan({ cls: "vam-selection-key", text: "Esc" });
       }
     }
     if (reasons.length) {
@@ -22391,7 +22395,7 @@ export class VisualAgentMapView extends ItemView {
   private offForBook(availability: CardAvailability): boolean {
     return !availability.ok && availability.reasonKey === CARD_ACTION_REASONS.bookLock;
   }
-  /** What the narrow selection bar has no room for: Synthesize, Copy to…, frame, summary bracket, AI lock, Clear, Remove, the help. */
+  /** What the narrow selection bar has no room for: Synthesize, Copy to…, frame, summary bracket, AI lock, then Remove (a warning row, last). */
   private openSelectionMoreMenu(event: MouseEvent, count: number): void {
     const menu = this.newMenu();
     const context = this.cardActionContext([...this.selection.state.multiSelected]);
@@ -22412,6 +22416,7 @@ export class VisualAgentMapView extends ItemView {
           .setIcon(action.iconFor?.(context) ?? action.icon)
           .setDisabled(!availability.ok)
           .onClick(() => action.run(context, {}));
+        if (action.warning) item.setWarning(true);
         if (!availability.ok) {
           // The reason goes under the greyed row (a menu item has no subtitle of its own).
           const dom = (item as unknown as { dom?: HTMLElement }).dom;

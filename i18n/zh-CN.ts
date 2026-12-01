@@ -930,6 +930,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.clear": "清除",
   "ui.select_topics": "选择多个议题",
   "ui.finish_topic_selection": "完成选择",
+  "ui.selection_done": "完成",
   "ui.prompt_select_topics": "请选择议题",
   "ui.remove": "删除",
   "ui.move_to": "移动到…",

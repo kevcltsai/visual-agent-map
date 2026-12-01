@@ -2366,7 +2366,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 
 /* B09: the selection bar's reason line (V3.3 P1.8f) and the reason under a greyed row of its ⋯ menu. */
 .vam-selection-bar.has-why { flex-wrap: wrap; row-gap: var(--vam-space-1); }
-.vam-selection-bar > .vam-selection-why { flex: 1 0 100%; order: 1; overflow: visible; white-space: normal; color: var(--vam-muted); }
+.vam-selection-bar > .vam-selection-why { flex: 1 0 100%; order: -1; overflow: visible; white-space: normal; color: var(--vam-muted); }
 .vam-canvas.has-selection-bar.has-selection-why { padding-bottom: 68px; }
 .vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint { margin-bottom: 68px; }
 .menu-item.vam-menu-item-has-why { flex-wrap: wrap; }
@@ -2404,3 +2404,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-analysis-issue { color: var(--text-error); }
 .vam-analysis-note { color: var(--text-muted); }
 .vam-analysis-banner:not(:empty) { padding: var(--size-4-2); border-radius: var(--radius-s); background: var(--background-secondary); }
+
+.vam-selection-bar > .vam-selection-sep { flex: 0 0 1px; align-self: stretch; margin: 4px 2px; background: var(--background-modifier-border); }
+.vam-selection-bar .vam-selection-key { margin-inline-start: 6px; padding: 0 4px; border: 1px solid var(--background-modifier-border); border-radius: 4px; font-size: var(--font-ui-smaller); color: var(--vam-muted); }

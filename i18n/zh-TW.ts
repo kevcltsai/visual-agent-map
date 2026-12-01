@@ -930,6 +930,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.clear": "清除",
   "ui.select_topics": "選取多個議題",
   "ui.finish_topic_selection": "完成選取",
+  "ui.selection_done": "完成",
   "ui.prompt_select_topics": "請選取議題",
   "ui.remove": "刪除",
   "ui.move_to": "移動到…",

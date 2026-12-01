@@ -988,6 +988,7 @@ export const en = {
   "ui.clear": "Clear",
   "ui.select_topics": "Select several topics",
   "ui.finish_topic_selection": "Done selecting",
+  "ui.selection_done": "Done",
   "ui.prompt_select_topics": "Select topics",
   "ui.remove": "Remove",
   "ui.move_to": "Move to…",

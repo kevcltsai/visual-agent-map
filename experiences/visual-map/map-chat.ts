@@ -638,7 +638,7 @@ let panelSequence = 0;
 
 type HeroTab = "map" | "research";
 const HERO_TABS: readonly HeroTab[] = ["map", "research"];
-/** The opening screen's examples (owner 2026-11-23: two): the picture one first, then the book one, both marked new (owner 2026-11-24); `slot` is the blank the field selects. */
+/** The opening screen's examples (owner 2026-11-23: two; 2026-12-02: a third, break a topic down to atomic concepts): picture, book, atomic, all marked new; `slot` is the blank the field selects. */
 const MAP_CHAT_EXAMPLES = [
   {
     book: false,
@@ -655,6 +655,14 @@ const MAP_CHAT_EXAMPLES = [
     label: "ui.map_chat_example_book",
     prompt: "ui.map_chat_example_book_prompt",
     slot: "ui.map_chat_example_book_slot"
+  },
+  {
+    book: false,
+    isNew: true,
+    icon: "🧩",
+    label: "ui.map_chat_example_atomic",
+    prompt: "ui.map_chat_example_atomic_prompt",
+    slot: "ui.map_chat_example_atomic_slot"
   }
 ] as const;
 /** The pool of suggested claims of the research tab (each shown text is its i18n key's). */

@@ -2025,6 +2025,10 @@ export const en = {
   "ui.map_chat_example_book": "Make a picture book",
   "ui.map_chat_example_book_prompt": "I want to make a picture book about “topic”. Build the outline first.",
   "ui.map_chat_example_book_slot": "topic",
+  "ui.map_chat_example_atomic": "Break down to atomic concepts",
+  "ui.map_chat_example_atomic_prompt":
+    "Break “topic” down into a mind map, level by level, until every leaf topic is one atomic concept: one idea, not divisible further, understandable on its own.",
+  "ui.map_chat_example_atomic_slot": "topic",
   "ui.map_chat_book_offer": "Make it a picture book →",
   "ui.map_chat_empty_log":
     "No messages yet. The AI can build or extend this map, research its topics, or rearrange it.",

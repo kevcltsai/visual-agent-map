@@ -224,3 +224,23 @@ test('v1 shapes seen in real books (structure only): a finished one reads as abs
   assert.equal(st.readBookRun({ bookPipeline: planning }).kind, 'legacy');
   assert.equal(st.readBookRun({ bookPipeline: { ...planning, v: 3 } }).kind, 'unusable');
 });
+
+test('plan edits of architecture, through-line, threads and bridge: applied, no re-research, thread ids still checked', () => {
+  const b = book();
+  const threads = [{ name: '主角', kind: 'character', plantIn: 'a', payoffIn: ['b'] }];
+  const book2 = bible.applyBibleEdit(b, { kind: 'book', architecture: 'investigation', through: '新主線', threads });
+  assert.equal(book2.architecture, 'investigation');
+  assert.equal(book2.through, '新主線');
+  assert.deepEqual(plain(book2.threads), threads);
+  assert.equal(b.architecture, 'narrative', 'the input is not changed');
+  const bridged = bible.applyBibleEdit(book2, { kind: 'chapter', chapterId: 'a', bridge: '帶到下一章' });
+  assert.equal(bridged.chapters[0].bridge, '帶到下一章');
+  const diff = bible.diffBible(b, bridged);
+  assert.deepEqual(plain(diff), { research: [], removed: [], bookChanged: true });
+  assert.deepEqual(codes(bridged), []);
+  const dangling = bible.applyBibleEdit(b, {
+    kind: 'book',
+    threads: [{ name: '伏筆', kind: 'setup', plantIn: 'a', payoffIn: ['gone'] }]
+  });
+  assert.deepEqual(codes(dangling), ['thread_unknown_chapter']);
+});

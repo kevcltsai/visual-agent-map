@@ -176,6 +176,42 @@ test('P1: Undo after another map was opened does nothing to that map', async () 
   assert.equal(JSON.stringify(view.map), before);
 });
 
+function holdQueue(view) {
+  const held = [];
+  view.enqueue = work => { held.push(work); };
+  return async () => { for (const work of held.splice(0)) await work(); };
+}
+
+test('P1: Undo clicked while another history-pushing write is already queued leaves that write and does nothing', async () => {
+  const view = tidyHarness();
+  view.autoLayout();
+  await view.settled();
+  const flush = holdQueue(view);
+  const later = { label: 'rename', undo: async () => {}, redo: async () => {} };
+  // A write queued before the click runs first, and pushes its own history step.
+  view.enqueue(async () => { view.history.push(later); });
+  pressUndo(lastNotice());
+  await flush();
+  assert.equal(view.travelled, 0);
+  assert.equal(view.history.undoEntry, later, 'the queued write is still the newest step');
+});
+
+test('P1: Undo clicked, then another map opens before the queue runs: that map is not touched', async () => {
+  const view = tidyHarness();
+  view.autoLayout();
+  await view.settled();
+  const flush = holdQueue(view);
+  pressUndo(lastNotice());
+  view.path = 'b.md';
+  view.mapOpenEpoch++;
+  view.map = mapOf('right');
+  view.history = new History();
+  const before = JSON.stringify(view.map);
+  await flush();
+  assert.equal(view.travelled, 0);
+  assert.equal(JSON.stringify(view.map), before);
+});
+
 test('P1: tidy does not run in presentation mode, while notes load, or without a map', async () => {
   for (const patch of [{ presentation: true }, { notesLoading: () => true }, { map: null }]) {
     const view = tidyHarness();

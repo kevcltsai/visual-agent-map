@@ -6310,7 +6310,11 @@ export class VisualAgentMapView extends ItemView {
         message,
         t("ui.undo"),
         () => {
-          if (stillHere() && this.history.undoEntry === entry) this.enqueue(() => this.travel(false));
+          // Re-checked inside the queue: a write queued before this click may have run first.
+          if (stillHere())
+            this.enqueueMapSession(async () => {
+              if (this.history.undoEntry === entry) await this.travel(false);
+            }, stillHere);
         },
         TIDY_DONE_NOTICE_MS
       );

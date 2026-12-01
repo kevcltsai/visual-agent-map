@@ -154,7 +154,8 @@ const file = (n, over = {}) => ({ title: `File:Coffee grinder ${n}.jpg`, index: 
 const withMeta = (n, license, extra = {}) => { const f = file(n, extra); f.imageinfo[0].extmetadata.LicenseShortName = { value: license }; return f; };
 const reply = (...pages) => async () => ({ status: 200, text: JSON.stringify({ query: { pages } }) });
 const fit = (...verdicts) => { const calls = []; return { calls, call: async req => { calls.push(req); const v = verdicts[Math.min(calls.length, verdicts.length) - 1]; return typeof v === 'string' ? { ok: false, code: v } : { ok: true, text: JSON.stringify(v) }; } }; };
-const env = (fetch, ai, extra = {}) => ({ ai, fetch, signal: new AbortController().signal, chapter: '咖啡', used: new Set(), spacingMs: 0, ...extra });
+const shot = async () => answer(JPEG, 'image/jpeg');
+const env = (fetch, ai, extra = {}) => ({ ai, fetch, download: shot, signal: new AbortController().signal, chapter: '咖啡', used: new Set(), spacingMs: 0, ...extra });
 const YES = { fits: true, caption: 'A burr grinder with *beans*.' };
 
 test('findForSlot: a fitting open-licence file is placed with hash, licence, a cleaned caption and the images role', async () => {
@@ -164,6 +165,8 @@ test('findForSlot: a fitting open-licence file is placed with hash, licence, a c
   assert.deepEqual([r.figure.id, r.figure.hash, r.figure.url, r.figure.licence, r.figure.kind, r.figure.caption], ['s1', types.hashText('coffee_grinder.jpg'), URL1, 'CC BY-SA 4.0', 'photo', 'A burr grinder with beans .']);
   assert.equal(r.figure.page, 'https://commons.wikimedia.org/wiki/File:Coffee_grinder_1.jpg');
   assert.deepEqual([ai.calls.length, ai.calls[0].role, typeof ai.calls[0].timeoutMs, ai.calls[0].prompt.includes('Coffee grinder 1')], [1, "images", "number", true]);
+  assert.equal(ai.calls[0].imageDataUrl, `data:image/jpeg;base64,${Buffer.from(JPEG).toString('base64')}`, 'the thumbnail is attached, not put in the prompt');
+  assert.ok(!ai.calls[0].prompt.includes('base64'));
 });
 
 test('findForSlot: unknown or restricted licence is refused before any AI call', async () => {
@@ -266,4 +269,14 @@ test('composeFigure: three lines in the frozen order plus one source line; hosti
   assert.equal(out.source, '- [A burr grinder b](https://commons.wikimedia.org/wiki/File:Coffee_grinder_%281%29.jpg) · CC BY-SA 4.0');
   assert.equal(img.composeFigure({ ...figure, url: 'http://x.example/a.jpg' }), undefined);
   assert.equal(img.composeFigure({ ...figure, url: 'https://x.example/a b.jpg' }), undefined);
+});
+
+test('findForSlot: a thumbnail that cannot be downloaded (or has the wrong type) is not placed and costs no model call; the next candidate is looked at', async () => {
+  const ai = fit(YES);
+  const bad = async url => /Coffee_grinder\.jpg/.test(url) ? { status: 404, headers: {}, bytes: new ArrayBuffer(0) } : answer(JPEG, 'image/jpeg');
+  let r = await img.findForSlot(SLOT, env(reply(file(1), file(2)), ai, { download: bad }));
+  assert.deepEqual([r.ok, ai.calls.length, /Coffee_grinder_2/.test(r.figure.url)], [true, 1, true]);
+  const ai2 = fit(YES);
+  r = await img.findForSlot(SLOT, env(reply(file(1)), ai2, { download: async () => answer(JPEG, 'text/html') }));
+  assert.deepEqual([r.ok, r.code, ai2.calls.length], [false, 'no_result', 0]);
 });

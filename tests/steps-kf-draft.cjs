@@ -43,10 +43,9 @@ test('KF13: duplicate id, dangling parent, cycle, self parent, unreachable chain
   assert.ok(codes(make([node('', null)])).includes('empty_draft_id'));
 });
 
-test('KF13: every node needs a title; a retired prompt field is not validated (no prompt is saved on a topic card)', () => {
+test('KF13: every node needs a title; the retired prompt field is an unknown field now (the parser strips it, no prompt on a topic card)', () => {
   same(codes(make([node('r', null, { title: '  ' })])), ['empty_title']);
-  same(codes(make([node('r', null, { savedPrompt: ' \n\t ' })])), []);
-  same(codes(make([node('r', null, { savedPrompt: 'x'.repeat(9000) }), node('a', 'r')])), []);
+  same(codes(make([node('r', null, { savedPrompt: 'x' })])), ['unknown_field']);
   assert.equal(d.validateDraft(make([node('r', null), node('a', 'r', { title: '' })])).ok, false);
 });
 
@@ -157,8 +156,39 @@ test('createDraft: copies its input (a later change to the source cannot alter t
 });
 
 test('compileDraft: titles and the tree only; no prompt on a compiled node', () => {
-  const draft = make([node('r', null, { savedPrompt: 'ignored' }), node('a', 'r')]);
+  const draft = make([node('r', null), node('a', 'r')]);
   let n = 0;
   const compiled = plain(d.compileDraft(draft, () => `id${++n}`));
   same(compiled, [{ id: 'id1', parentId: null, title: 'T r', draftId: 'r' }, { id: 'id2', parentId: 'id1', title: 'T a', draftId: 'a' }]);
+});
+
+test('outline edits: addSibling lands right after the node; indent/outdent move whole subtrees; the root never moves', () => {
+  const draft = make([node('r', null), node('a', 'r'), node('b', 'r'), node('b1', 'b'), node('c', 'r')]);
+  const order = e => d.draftPreorder(e.draft.nodes).map(n => n.draftId).join();
+  const sib = d.addSibling(draft, 'a', { draftId: 'n', title: 'N' });
+  assert.equal(order(sib), 'r,a,n,b,b1,c');
+  assert.throws(() => d.addSibling(draft, 'r', { draftId: 'n', title: 'N' }));
+  assert.equal(d.indent(draft, 'a'), null, 'no sibling above');
+  assert.equal(d.indent(draft, 'r'), null);
+  const ind = d.indent(draft, 'c');
+  assert.equal(order(ind), 'r,a,b,b1,c');
+  assert.equal(ind.draft.nodes.find(n => n.draftId === 'c').parentDraftId, 'b', 'last child of the sibling above');
+  assert.equal(ind.validation.ok, true);
+  const out = d.outdent(ind.draft, 'c');
+  assert.equal(order(out), 'r,a,b,b1,c');
+  assert.equal(out.draft.nodes.find(n => n.draftId === 'c').parentDraftId, 'r');
+  assert.equal(d.outdent(draft, 'a'), null, 'a top-level topic cannot leave the root');
+  const withKids = d.indent(make([node('r', null), node('a', 'r'), node('b', 'r'), node('b1', 'b')]), 'b');
+  assert.equal(order(withKids), 'r,a,b,b1', 'the subtree follows');
+  assert.equal(withKids.draft.nodes.find(n => n.draftId === 'b1').parentDraftId, 'b');
+  assert.equal(draft.revision + 1, ind.draft.revision);
+});
+
+test('the framework check is for the AI reply only: the first revision keeps it, any edit drops it', () => {
+  const draft = make([node('r', null), node('x', 'r', { title: 'Cost' })], { requiredFrameworkCoverage: ['Cost'] });
+  assert.equal(d.validateDraft(draft).ok, true);
+  const renamed = d.editTitle(draft, 'x', 'Spending');
+  assert.equal(renamed.validation.ok, true);
+  assert.deepEqual(plain(renamed.draft.requiredFrameworkCoverage), []);
+  assert.equal(d.validateDraft(make([node('r', null), node('x', 'r', { title: 'Spending' })], { requiredFrameworkCoverage: ['Cost'] })).ok, false);
 });

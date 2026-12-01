@@ -1,4 +1,4 @@
-// KF-T9b: draft review and create in the Build window (KF02, KF13, KF16, KF17, KF18, KF19, KF20, KF23). DOM stand-in; the host is a plain object.
+// KF-T9b / analysis-tree v2 T3b: the title-outline confirmation and create in the Build window (A3; KF02, KF13, KF16, KF17, KF18, KF19, KF20, KF23). DOM stand-in; the host is a plain object.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, obsidian } = require('./support.cjs');
@@ -11,9 +11,9 @@ const draftApi = load('core/analysis-draft.ts');
 const { t } = load('i18n.ts');
 
 const NODES = () => [
-  { draftId: 'r', parentDraftId: null, title: 'Root question', savedPrompt: 'Answer the root.' },
-  { draftId: 'a', parentDraftId: 'r', title: 'Cost', savedPrompt: 'Analyse cost.' },
-  { draftId: 'b', parentDraftId: 'r', title: 'Risk', savedPrompt: 'Analyse risk.', evidenceNeeds: ['sales data'], warnings: ['thin source'] }
+  { draftId: 'r', parentDraftId: null, title: 'Root question' },
+  { draftId: 'a', parentDraftId: 'r', title: 'Cost' },
+  { draftId: 'b', parentDraftId: 'r', title: 'Risk', warnings: ['thin source'] }
 ];
 const makeDraft = (extra = {}) => {
   const draft = draftApi.createDraft({ proposedMapTitle: 'Analysis', analysisGoal: 'goal', nodes: NODES(), requiredFrameworkCoverage: ['Cost'], warnings: ['Coverage is partial'], ...extra });
@@ -42,36 +42,40 @@ async function open({ create, openMap, unavailable = null, result = makeDraft() 
   const m = { modal, calls, el: modal.contentEl };
   return m;
 }
-const rows = m => dom.findAll(m.el, i => i.attrs.role === 'treeitem');
-const rowByTitle = (m, title) => rows(m).find(r => r.text === title);
-const label = (m, key) => dom.byLabel(m.el, t(key));
+const inputs = m => dom.findAll(m.el, i => i.tag === 'input' && i.dataset.draftId);
+const rows = m => inputs(m).map(i => i.value);
+const levels = m => inputs(m).map(i => i.attrs['aria-label']);
+const rowInput = (m, title) => inputs(m).find(i => i.value === title);
+const label = (m, key, ...args) => dom.byLabel(m.el, t(key, ...args));
 const btn = (m, key) => dom.button(m.el, t(key));
 const banner = m => dom.find(m.el, i => i.hasClass('vam-analysis-banner')).text;
 const issues = m => dom.findAll(m.el, i => i.hasClass('vam-analysis-issue')).map(i => i.text);
 const typeInto = (box, value) => { box.value = value; box.input(); };
-const select = (m, title) => rowByTitle(m, title).click();
+const key = (input, k, extra = {}) => input.keydown({ key: k, ...extra });
+const removeButtons = m => dom.findAll(m.el, i => i.hasClass('vam-analysis-remove'));
 const createButton = m => btn(m, 'ui.analysis_review_create');
+const addTopic = m => btn(m, 'ui.analysis_review_add_topic');
+const levelOf = (m, title) => rowInput(m, title).attrs['aria-label'];
 
-test('review shows the outline, per-node editor, warnings and evidence needs; nothing is created yet', async () => {
+test('A3 the confirmation is one indented outline of title inputs: no prompt, revision, notes or up/down; Create is enabled', async () => {
   const m = await open();
-  assert.deepEqual(rows(m).map(r => [r.text, r.attrs['aria-level']]), [['Root question', '1'], ['Cost', '2'], ['Risk', '2']]);
-  assert.equal(label(m, 'ui.analysis_review_tree').attrs.role, 'tree');
-  assert.equal(label(m, 'ui.analysis_review_node_title').value, 'Root question');
-  const notes = dom.texts(m.el);
-  assert.ok(notes.includes('Coverage is partial'));
-  assert.ok(notes.includes(t('ui.analysis_review_evidence_0_1', 'Risk', 'sales data')));
-  assert.ok(notes.includes(t('ui.analysis_review_warning_0_1', 'Risk', 'thin source')));
+  assert.deepEqual(rows(m), ['Root question', 'Cost', 'Risk']);
+  assert.deepEqual(levels(m), [t('ui.analysis_review_row_0', 1), t('ui.analysis_review_row_0', 2), t('ui.analysis_review_row_0', 2)]);
+  assert.equal(dom.texts(m.el).includes(t('ui.analysis_review_heading')), true);
+  assert.equal(dom.texts(m.el).includes(t('ui.analysis_review_hint')), true);
+  assert.equal(dom.findAll(m.el, i => i.tag === 'textarea' && i.attrs['aria-label'] !== t('ui.analysis_build_goal_label') && i.attrs['aria-label'] !== t('ui.analysis_build_framework_label')).length, 0, 'no prompt box');
+  const all = dom.texts(m.el).join('|');
+  assert.doesNotMatch(all, /Coverage is partial|thin source|Revision|revision/);
+  assert.equal(removeButtons(m).length, 2, 'every non-root row has a delete button');
+  assert.equal(removeButtons(m)[0].text, '×');
+  assert.deepEqual(['ui.analysis_review_create', 'ui.analysis_review_rebuild', 'ui.analysis_review_add_topic'].map(k => !!btn(m, k)), [true, true, true]);
   assert.equal(createButton(m).disabled, false);
   assert.equal(m.calls.create.length, 0);
 });
 
-test('KF02: the framework dimension is kept; renaming it blocks Create in plain words', async () => {
+test('A4 the framework check is for the AI reply only: renaming a framework topic does not block Create', async () => {
   const m = await open();
-  select(m, 'Cost');
-  typeInto(label(m, 'ui.analysis_review_node_title'), 'Spending');
-  assert.equal(createButton(m).disabled, true);
-  assert.deepEqual(issues(m), [t('ui.analysis_issue_framework_missing', 'Cost')]);
-  typeInto(label(m, 'ui.analysis_review_node_title'), 'Cost');
+  typeInto(rowInput(m, 'Cost'), 'Spending');
   assert.equal(createButton(m).disabled, false);
   assert.deepEqual(issues(m), []);
 });
@@ -91,49 +95,87 @@ test('KF02: with no edit a second Create is the same operation (same id, same ap
 test('KF02: an edit after a failed create gets a new operation id, revision and approval', async () => {
   const m = await open({ create: async () => { throw new commit.CommitRejectedError('receipt_unavailable'); } });
   createButton(m).click(); await dom.tick();
-  select(m, 'Risk'); typeInto(label(m, 'ui.analysis_review_node_prompt'), 'Changed.');
+  typeInto(rowInput(m, 'Risk'), 'Risks');
   createButton(m).click(); await dom.tick();
   const [a, b] = m.calls.create;
   assert.notEqual(a.opId, b.opId);
   assert.equal(b.approval.revision, a.approval.revision + 1);
   assert.notEqual(a.approval.digest, b.approval.digest);
-  assert.equal(b.draft.nodes.find(n => n.draftId === 'b').savedPrompt, 'Changed.');
+  assert.equal(b.draft.nodes.find(n => n.draftId === 'b').title, 'Risks');
 });
 
-test('KF13: an invalid draft cannot be created from the UI (empty title, reference syntax in a title); a prompt is no longer required', async () => {
-  // Analysis tree v2: topic cards carry no saved prompt, so a new node with an empty prompt is valid (T3b will drop the prompt field).
+test('KF13: an empty title or reference syntax blocks Create in plain words; the new row starts empty with the focus', async () => {
   const m = await open();
-  btn(m, 'ui.analysis_review_add_child').click();
-  assert.equal(label(m, 'ui.analysis_review_node_title').value, t('ui.analysis_review_new_topic'));
-  assert.equal(createButton(m).disabled, false);
-  typeInto(label(m, 'ui.analysis_review_node_title'), '  ');
+  addTopic(m).click();
+  assert.deepEqual(rows(m), ['Root question', 'Cost', 'Risk', '']);
+  assert.equal(dom.focusedNow().dataset.draftId, 'new-1');
   assert.equal(createButton(m).disabled, true);
+  assert.deepEqual(issues(m), [t('ui.analysis_issue_empty_title')]);
   createButton(m).click(); await dom.tick();
   assert.equal(m.calls.create.length, 0);
-  typeInto(label(m, 'ui.analysis_review_node_title'), 'See [[Secret note]]');
+  typeInto(dom.focusedNow(), 'See [[Secret note]]');
   assert.equal(createButton(m).disabled, true);
-  typeInto(label(m, 'ui.analysis_review_node_title'), 'Fine title');
+  typeInto(dom.focusedNow(), 'Fine title');
   assert.equal(createButton(m).disabled, false);
+  assert.equal(dom.focusedNow().value, 'Fine title', 'typing keeps the row and the caret in place');
 });
 
-test('KF16: the user edit wins: the created request carries the edited titles, prompts, order and map title', async () => {
+test('A3 Enter adds a sibling right below, Tab / Shift+Tab change the level, Alt+Arrow moves, the delete button removes the subtree', async () => {
+  const m = await open();
+  key(rowInput(m, 'Cost'), 'Enter');
+  assert.deepEqual(rows(m), ['Root question', 'Cost', '', 'Risk']);
+  assert.equal(dom.focusedNow().dataset.draftId, 'new-1');
+  typeInto(dom.focusedNow(), 'Demand');
+  key(rowInput(m, 'Demand'), 'Tab');
+  assert.equal(levelOf(m, 'Demand'), t('ui.analysis_review_row_0', 3), 'indented under Cost');
+  assert.equal(dom.focusedNow().dataset.draftId, 'new-1', 'the focus stays on the moved row');
+  key(rowInput(m, 'Demand'), 'Tab', { shiftKey: true });
+  assert.equal(levelOf(m, 'Demand'), t('ui.analysis_review_row_0', 2));
+  key(rowInput(m, 'Demand'), 'ArrowUp', { altKey: true });
+  assert.deepEqual(rows(m), ['Root question', 'Demand', 'Cost', 'Risk']);
+  key(rowInput(m, 'Demand'), 'ArrowDown', { altKey: true });
+  assert.deepEqual(rows(m), ['Root question', 'Cost', 'Demand', 'Risk']);
+  // The root: Enter adds a child (a root has no sibling); Tab and Shift+Tab do nothing there.
+  key(rowInput(m, 'Root question'), 'Enter');
+  assert.equal(rows(m).length, 5);
+  let prevented = 0;
+  rowInput(m, 'Root question').keydown({ key: 'Tab', preventDefault() { prevented++; } });
+  assert.equal(prevented, 0, 'Tab that cannot indent keeps its normal focus move');
+  key(rowInput(m, 'Cost'), 'Tab'); // nothing above Cost under the root's first child? Cost is the first child: no change
+  assert.equal(levelOf(m, 'Cost'), t('ui.analysis_review_row_0', 2));
+  // Delete takes the subtree with it.
+  key(rowInput(m, 'Demand'), 'Tab');
+  assert.equal(levelOf(m, 'Demand'), t('ui.analysis_review_row_0', 3));
+  removeButtons(m)[0].click();
+  assert.deepEqual(rows(m), ['Root question', 'Risk', ''], 'Cost and its child Demand are gone');
+  assert.equal(dom.focusedNow().dataset.draftId, 'r');
+});
+
+test('A3 ArrowUp / ArrowDown move between rows; an IME composition Enter adds nothing', async () => {
+  const m = await open();
+  key(rowInput(m, 'Root question'), 'ArrowDown');
+  assert.equal(dom.focusedNow().value, 'Cost');
+  key(rowInput(m, 'Cost'), 'ArrowUp');
+  assert.equal(dom.focusedNow().value, 'Root question');
+  key(rowInput(m, 'Cost'), 'Enter', { isComposing: true });
+  assert.equal(rows(m).length, 3);
+});
+
+test('KF16: the user edit wins: the created request carries the edited titles, order and map title', async () => {
   const m = await open();
   typeInto(label(m, 'ui.analysis_review_map_title'), 'My map');
-  select(m, 'Risk'); btn(m, 'ui.analysis_review_move_up').click();
-  assert.deepEqual(rows(m).map(r => r.text), ['Root question', 'Risk', 'Cost']);
-  typeInto(label(m, 'ui.analysis_review_node_title'), 'Risks');
-  btn(m, 'ui.analysis_review_add_child').click();
-  typeInto(label(m, 'ui.analysis_review_node_title'), 'Mitigation'); typeInto(label(m, 'ui.analysis_review_node_prompt'), 'Mitigate.');
-  select(m, 'Cost'); btn(m, 'ui.analysis_review_delete').click();
-  assert.deepEqual(rows(m).map(r => [r.text, r.attrs['aria-level']]), [['Root question', '1'], ['Risks', '2'], ['Mitigation', '3']]);
-  assert.deepEqual(issues(m), [t('ui.analysis_issue_framework_missing', 'Cost')]);   // the framework dimension was deleted
-  select(m, 'Risks'); btn(m, 'ui.analysis_review_add_child').click();               // keep it valid: re-add Cost
-  typeInto(label(m, 'ui.analysis_review_node_title'), 'Cost'); typeInto(label(m, 'ui.analysis_review_node_prompt'), 'Cost again.');
+  key(rowInput(m, 'Risk'), 'ArrowUp', { altKey: true });
+  assert.deepEqual(rows(m), ['Root question', 'Risk', 'Cost']);
+  typeInto(rowInput(m, 'Risk'), 'Risks');
+  key(rowInput(m, 'Risks'), 'Enter'); typeInto(dom.focusedNow(), 'Mitigation'); key(dom.focusedNow(), 'Tab');
+  assert.deepEqual(rows(m), ['Root question', 'Risks', 'Mitigation', 'Cost']);
+  assert.equal(levelOf(m, 'Mitigation'), t('ui.analysis_review_row_0', 3));
   createButton(m).click(); await dom.tick();
   const sent = plain(m.calls.create[0].draft);
   assert.equal(sent.proposedMapTitle, 'My map');
-  assert.deepEqual(sent.nodes.map(n => n.title), ['Root question', 'Risks', 'Mitigation', 'Cost']);
+  assert.deepEqual(plain(draftApi.draftPreorder(sent.nodes).map(n => n.title)), ['Root question', 'Risks', 'Mitigation', 'Cost']);
   assert.equal(sent.nodes[1].draftId, 'b');
+  assert.ok(sent.nodes.every(n => !('savedPrompt' in n)));
 });
 
 test('KF17: a stale source makes the draft read-only with a Rebuild; Rebuild builds again', async () => {
@@ -141,8 +183,10 @@ test('KF17: a stale source makes the draft read-only with a Rebuild; Rebuild bui
   createButton(m).click(); await dom.tick();
   assert.equal(banner(m), t('ui.analysis_review_stale'));
   assert.equal(createButton(m).hidden, true);
-  for (const key of ['ui.analysis_review_node_title', 'ui.analysis_review_node_prompt', 'ui.analysis_review_map_title']) assert.equal(label(m, key).disabled, true);
-  for (const key of ['ui.analysis_review_add_child', 'ui.analysis_review_delete', 'ui.analysis_review_move_up', 'ui.analysis_review_move_down']) assert.equal(btn(m, key).disabled, true);
+  assert.equal(label(m, 'ui.analysis_review_map_title').disabled, true);
+  assert.ok(inputs(m).every(i => i.disabled), 'every title is read-only');
+  assert.ok(removeButtons(m).every(b => b.disabled));
+  assert.equal(addTopic(m).disabled, true);
   assert.equal(dom.focusedNow(), btn(m, 'ui.analysis_review_rebuild'));
   assert.equal(m.calls.generate, 1);
   btn(m, 'ui.analysis_review_rebuild').click(); await dom.tick();
@@ -187,7 +231,7 @@ test('KF19: a partial commit names the folder and explains the source rule; Retr
   assert.ok(banner(m).includes(t('ui.analysis_review_partial_rule')));
   assert.equal(btn(m, 'ui.analysis_review_retry').hidden, false);
   assert.equal(createButton(m).hidden, true);
-  assert.equal(label(m, 'ui.analysis_review_node_title').disabled, true);
+  assert.ok(inputs(m).every(i => i.disabled), 'a partial commit makes the outline read-only');
   assert.equal(dom.byLabel(m.modal.contentEl, t('ui.analysis_build_goal_label')).disabled, true);
   btn(m, 'ui.analysis_review_retry').click(); await dom.tick();
   assert.equal(m.calls.create[1].opId, m.calls.create[0].opId);
@@ -239,48 +283,39 @@ test('regenerate after a goal edit drops the review and its approval', async () 
   assert.equal(dom.findAll(m2.el, i => i.hasClass('vam-analysis-review')).length, 1);
 });
 
-test('KF23: tree is keyboard navigable; same-title topics are distinct by id; labels exist', async () => {
+test('KF23: same-title topics are distinct by id; every row and control has a text label', async () => {
   const same = makeDraft({ nodes: [
-    { draftId: 'r', parentDraftId: null, title: 'Root', savedPrompt: 'p' },
-    { draftId: 'a', parentDraftId: 'r', title: 'Cost', savedPrompt: 'first' },
-    { draftId: 'b', parentDraftId: 'r', title: 'Cost', savedPrompt: 'second' }
+    { draftId: 'r', parentDraftId: null, title: 'Root' },
+    { draftId: 'a', parentDraftId: 'r', title: 'Cost' },
+    { draftId: 'b', parentDraftId: 'r', title: 'Cost' }
   ], requiredFrameworkCoverage: [] });
   const m = await open({ result: same });
-  const key = (row, k) => row.keydown({ key: k });
-  assert.equal(rows(m)[0].attrs['aria-selected'], 'true');
-  assert.equal(rows(m)[0].attrs.tabindex, '0');
-  key(rows(m)[0], 'ArrowDown');
-  assert.equal(rows(m)[1].attrs['aria-selected'], 'true');
-  assert.equal(dom.focusedNow().dataset.draftId, 'a');
-  key(rows(m)[1], 'ArrowDown');
-  assert.equal(label(m, 'ui.analysis_review_node_prompt').value, 'second');
-  typeInto(label(m, 'ui.analysis_review_node_prompt'), 'second edited');
-  key(rows(m)[2], 'ArrowUp'); key(rows(m)[1], 'Home');
-  assert.equal(label(m, 'ui.analysis_review_node_prompt').value, 'p');
-  key(rows(m)[0], 'End');
-  assert.equal(dom.focusedNow().dataset.draftId, 'b');
-  const prompts = plain(JSON.parse(JSON.stringify(m.modal.draft.result.draft.nodes))).map(n => n.savedPrompt);
-  assert.deepEqual(prompts, ['p', 'first', 'second']);   // the original draft object is untouched
-  for (const k of ['ui.analysis_review_map_title', 'ui.analysis_review_tree', 'ui.analysis_review_node_title', 'ui.analysis_review_node_prompt']) assert.ok(label(m, k), k);
+  assert.deepEqual(rows(m), ['Root', 'Cost', 'Cost']);
+  typeInto(inputs(m)[2], 'Cost edited');
+  assert.deepEqual(plain(m.modal.draft.result.draft.nodes).map(n => n.title), ['Root', 'Cost', 'Cost'], 'the original draft object is untouched');
+  assert.ok(inputs(m).every(i => i.attrs['aria-label']));
+  assert.ok(removeButtons(m).every(b => b.attrs['aria-label'].length > 1 && b.attrs.title));
+  for (const k of ['ui.analysis_review_map_title']) assert.ok(label(m, k), k);
+  assert.equal(dom.byLabel(m.el, t('ui.analysis_review_tree')).attrs.role, 'group');
   createButton(m).click(); await dom.tick();
-  assert.deepEqual(plain(m.calls.create[0].draft.nodes).map(n => n.savedPrompt), ['p', 'first', 'second edited']);
+  assert.deepEqual(plain(m.calls.create[0].draft.nodes).map(n => n.title), ['Root', 'Cost', 'Cost edited']);
 });
 
 test('closing with an edited, uncreated draft warns first (Cancel and Escape); a second request discards; no write', async () => {
   const m = await open();
-  select(m, 'Risk'); typeInto(label(m, 'ui.analysis_review_node_prompt'), 'Edited and not created.');
+  typeInto(rowInput(m, 'Risk'), 'Edited and not created.');
   const cancel = dom.button(m.modal.modalEl, t('ui.cancel'));
   cancel.click();
   assert.equal(m.modal.closeCount, 0);
   assert.equal(m.modal.isOpen, true);
   assert.equal(cancel.text, t('ui.discard_confirm'));
   assert.ok(dom.texts(m.modal.modalEl).includes(t('ui.discard_confirm_hint')));
-  assert.equal(label(m, 'ui.analysis_review_node_prompt').value, 'Edited and not created.', 'the edit is still there after the warning');
+  assert.equal(rowInput(m, 'Edited and not created.').value, 'Edited and not created.', 'the edit is still there after the warning');
   cancel.click();
   assert.equal(m.modal.closeCount, 1);
   assert.equal(m.calls.create.length, 0);
   const e = await open();
-  select(e, 'Risk'); typeInto(label(e, 'ui.analysis_review_node_prompt'), 'Edited.');
+  typeInto(rowInput(e, 'Risk'), 'Edited.');
   e.modal.scope.press('Escape');
   assert.equal(e.modal.isOpen, true);
   e.modal.close();
@@ -296,13 +331,13 @@ test('after a successful create the window closes itself without the discard war
 });
 
 // Spec section 6: a zero-child root is accepted only as an explicitly approved single evidence task.
-const ROOT_ONLY = () => [{ draftId: 'r', parentDraftId: null, title: 'Single evidence', savedPrompt: 'Collect the 2024 revenue of Acme from its filings; say when no data exists.' }];
+const ROOT_ONLY = () => [{ draftId: 'r', parentDraftId: null, title: 'Single evidence' }];
 const singleResult = () => makeDraft({ nodes: ROOT_ONLY(), requiredFrameworkCoverage: [], warnings: [] });
 
-test('spec 6 zero-child root: the warning says it is one evidence task with no synthesis; the first Create asks to confirm and writes nothing', async () => {
+test('spec 6 zero-child root: the warning says the map would be one card; the first Create asks to confirm and writes nothing', async () => {
   const m = await open({ result: singleResult() });
   assert.ok(dom.texts(m.el).includes(t('ui.analysis_issue_root_has_no_children')));
-  assert.match(t('ui.analysis_issue_root_has_no_children'), /evidence task/i);
+  assert.match(t('ui.analysis_issue_root_has_no_children'), /only a root topic/i);
   btn(m, 'ui.analysis_review_create').click();
   await dom.tick();
   assert.equal(m.calls.create.length, 0, 'the first click is not an approval');
@@ -322,7 +357,7 @@ test('spec 6 zero-child root: the confirming click creates once with the same ap
 test('spec 6 zero-child root: an edit after the first click drops the confirmation', async () => {
   const m = await open({ result: singleResult() });
   btn(m, 'ui.analysis_review_create').click();
-  typeInto(label(m, 'ui.analysis_review_node_prompt'), 'Collect the 2023 revenue of Acme; say when no data exists.');
+  typeInto(rowInput(m, 'Single evidence'), 'Single evidence 2023');
   assert.equal(banner(m), '');
   btn(m, 'ui.analysis_review_create').click();
   await dom.tick();

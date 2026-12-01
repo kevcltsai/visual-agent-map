@@ -13,7 +13,7 @@ const { AnalysisDraftModal, frameworkLines } = modalMod;
 const { t } = load('i18n.ts');
 
 const CHOICES = [{ id: 'r', title: 'Root', depth: 0 }, { id: 'a', title: 'Alpha', depth: 1 }];
-const RESULT = { draft: { nodes: [{ draftId: 'x', parentDraftId: null, title: 'T', savedPrompt: 'p' }] }, validation: { ok: true, issues: [], warnings: [] } };
+const RESULT = { draft: { nodes: [{ draftId: 'x', parentDraftId: null, title: 'T' }] }, validation: { ok: true, issues: [], warnings: [] } };
 function open(over = {}) {
   const calls = { generate: [], described: [] };
   const host = {
@@ -318,7 +318,7 @@ test('generate (goal only): consent, then one draft call with no scope; no note 
 
 test('goal only on an empty map: the commit recheck passes without a snapshot (cancel is reached, not stale); material mode with a vanished source is stale', async () => {
   const drafts = load('core/analysis-draft.ts');
-  const draft = drafts.createDraft({ proposedMapTitle: 'T', analysisGoal: 'g', nodes: [{ draftId: 'r', parentDraftId: null, title: 'Root', savedPrompt: '' }, { draftId: 'c', parentDraftId: 'r', title: 'Kid', savedPrompt: '' }] });
+  const draft = drafts.createDraft({ proposedMapTitle: 'T', analysisGoal: 'g', nodes: [{ draftId: 'r', parentDraftId: null, title: 'Root' }, { draftId: 'c', parentDraftId: 'r', title: 'Kid' }] });
   const approval = drafts.approve(draft, draft.revision).approval;
   const create = (h) => h.review.create({ opId: 'op1', draft, approval }, () => true).then(() => 'done', e => e.name);
   const mk = (over) => {

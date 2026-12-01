@@ -1,14 +1,16 @@
 import {
   addChild,
+  addSibling,
   approvalCurrent,
   approve,
   deleteSubtree,
   draftPreorder,
   editMapTitle,
-  editPrompt,
   editTitle,
+  indent,
   moveDown,
   moveUp,
+  outdent,
   type Draft,
   type DraftApproval,
   type DraftEdit,
@@ -56,17 +58,17 @@ const REJECTED_KEY: Record<CommitRejectedError["reason"], TranslationKey> = {
 };
 
 /**
- * Build Analysis Tree, step 2: review the draft, edit it, create it. Every edit makes a new revision (validator rerun, approval
- * dropped); Create approves exactly the current revision and generates one operation id for it, so a double click or a retry is
- * one map. Nothing is written before Create; a stale source or a partial write turns the draft read-only.
+ * Build Analysis Tree, step 2: confirm the outline. One indented list of topic titles, each an input; nothing else is editable.
+ * Every edit makes a new revision (validator rerun, approval dropped); Create approves exactly the current revision and generates
+ * one operation id for it, so a double click or a retry is one map. Nothing is written before Create; a stale source or a
+ * partial write turns the outline read-only.
  */
 export class AnalysisDraftReview {
   private draft: Draft;
   private validation: DraftValidation;
-  private selected: string;
   private approval: DraftApproval | null = null;
   private opId: string | null = null;
-  /** A root-only draft is a single evidence task: the first Create asks, the second (same revision) approves. */
+  /** A root-only draft is a single card: the first Create asks, the second (same revision) approves. */
   private singleConfirmed = false;
   private phase: Phase = "edit";
   private partialFolder: string | null = null;
@@ -74,16 +76,9 @@ export class AnalysisDraftReview {
   private seq = 0;
   private root!: HTMLElement;
   private mapTitle!: HTMLInputElement;
-  private revisionLine!: HTMLElement;
-  private tree!: HTMLElement;
-  private nodeTitle!: HTMLInputElement;
-  private nodePrompt!: HTMLTextAreaElement;
+  private outline!: HTMLElement;
   private addButton!: HTMLButtonElement;
-  private deleteButton!: HTMLButtonElement;
-  private upButton!: HTMLButtonElement;
-  private downButton!: HTMLButtonElement;
   private issuesEl!: HTMLElement;
-  private notesEl!: HTMLElement;
   private banner!: HTMLElement;
   private createButton!: HTMLButtonElement;
   private retryButton!: HTMLButtonElement;
@@ -97,64 +92,46 @@ export class AnalysisDraftReview {
   ) {
     this.draft = initial.draft;
     this.validation = initial.validation;
-    this.selected = (draftPreorder(initial.draft.nodes)[0] ?? initial.draft.nodes[0])?.draftId ?? "";
   }
 
   mount(parent: HTMLElement): void {
     this.root = parent.createDiv({ cls: "vam-analysis-review" });
     this.root.createEl("h3", { text: t("ui.analysis_review_heading") });
+    this.root.createDiv({ cls: "vam-hint", text: t("ui.analysis_review_hint") });
     this.mapTitle = this.root.createEl("input", {
       cls: "vam-analysis-review-map-title",
       attr: { type: "text", "aria-label": t("ui.analysis_review_map_title") }
     });
     this.mapTitle.value = this.draft.proposedMapTitle;
-    this.revisionLine = this.root.createDiv({ cls: "vam-hint" });
-    this.tree = this.root.createDiv({
-      cls: "vam-analysis-tree",
-      attr: { role: "tree", "aria-label": t("ui.analysis_review_tree") }
+    this.outline = this.root.createDiv({
+      cls: "vam-analysis-outline",
+      attr: { role: "group", "aria-label": t("ui.analysis_review_tree") }
     });
-    const editor = this.root.createDiv({ cls: "vam-analysis-editor" });
-    this.nodeTitle = editor.createEl("input", {
-      attr: { type: "text", "aria-label": t("ui.analysis_review_node_title") }
+    this.addButton = this.root.createEl("button", {
+      cls: "vam-analysis-add",
+      text: t("ui.analysis_review_add_topic"),
+      attr: { type: "button" }
     });
-    this.nodePrompt = editor.createEl("textarea", {
-      cls: "vam-outline-text",
-      attr: { "aria-label": t("ui.analysis_review_node_prompt") }
-    });
-    const tools = editor.createDiv({ cls: "vam-analysis-tools" });
-    const tool = (key: TranslationKey): HTMLButtonElement =>
-      tools.createEl("button", { text: t(key), attr: { type: "button" } });
-    this.addButton = tool("ui.analysis_review_add_child");
-    this.deleteButton = tool("ui.analysis_review_delete");
-    this.upButton = tool("ui.analysis_review_move_up");
-    this.downButton = tool("ui.analysis_review_move_down");
+    this.root.createDiv({ cls: "vam-hint", text: t("ui.analysis_review_keys_hint") });
     this.issuesEl = this.root.createDiv({ cls: "vam-analysis-issues", attr: { role: "status" } });
-    this.notesEl = this.root.createDiv({ cls: "vam-analysis-notes" });
     this.banner = this.root.createDiv({ cls: "vam-analysis-banner", attr: { role: "alert" } });
     const actions = this.root.createDiv({ cls: "vam-analysis-review-actions" });
+    this.rebuildButton = actions.createEl("button", {
+      text: t("ui.analysis_review_rebuild"),
+      attr: { type: "button" }
+    });
     this.createButton = actions.createEl("button", {
       text: t("ui.analysis_review_create"),
       cls: "mod-cta",
       attr: { type: "button" }
     });
     this.retryButton = actions.createEl("button", { text: t("ui.analysis_review_retry"), attr: { type: "button" } });
-    this.rebuildButton = actions.createEl("button", {
-      text: t("ui.analysis_review_rebuild"),
-      attr: { type: "button" }
-    });
     this.openButton = actions.createEl("button", { text: t("ui.analysis_review_open"), attr: { type: "button" } });
 
-    this.mapTitle.addEventListener("input", () => this.edit(draft => editMapTitle(draft, this.mapTitle.value)));
-    this.nodeTitle.addEventListener("input", () =>
-      this.edit(draft => editTitle(draft, this.selected, this.nodeTitle.value))
+    this.mapTitle.addEventListener("input", () =>
+      this.edit(draft => editMapTitle(draft, this.mapTitle.value), { rows: false })
     );
-    this.nodePrompt.addEventListener("input", () =>
-      this.edit(draft => editPrompt(draft, this.selected, this.nodePrompt.value))
-    );
-    this.addButton.addEventListener("click", () => this.add());
-    this.deleteButton.addEventListener("click", () => this.remove());
-    this.upButton.addEventListener("click", () => this.move(moveUp, this.upButton));
-    this.downButton.addEventListener("click", () => this.move(moveDown, this.downButton));
+    this.addButton.addEventListener("click", () => this.addTopic());
     this.createButton.addEventListener("click", () => void this.create());
     this.retryButton.addEventListener("click", () => void this.run());
     this.rebuildButton.addEventListener("click", () => this.hooks.rebuild());
@@ -171,8 +148,9 @@ export class AnalysisDraftReview {
     return this.phase !== "creating" && !this.createdPath;
   }
 
+  /** The first title input (the root's), where the keyboard starts. */
   focusTree(): void {
-    this.rowOf(this.selected)?.focus();
+    this.inputOf(this.ordered()[0]?.node.draftId ?? "")?.focus();
   }
 
   private get readOnly(): boolean {
@@ -181,10 +159,6 @@ export class AnalysisDraftReview {
 
   private get nodes(): readonly DraftNode[] {
     return this.draft.nodes;
-  }
-
-  private current(): DraftNode | undefined {
-    return this.nodes.find(node => node.draftId === this.selected);
   }
 
   private ordered(): { node: DraftNode; depth: number }[] {
@@ -198,16 +172,26 @@ export class AnalysisDraftReview {
     });
   }
 
-  private rowOf(id: string): HTMLElement | null {
+  private inputOf(id: string): HTMLInputElement | null {
     return (
-      Array.from(this.tree.querySelectorAll<HTMLElement>(".vam-analysis-row")).find(
-        row => row.dataset.draftId === id
+      Array.from(this.outline.querySelectorAll<HTMLInputElement>("input")).find(
+        input => input.dataset.draftId === id
       ) ?? null
     );
   }
 
-  /** Every edit is a new revision: validator rerun, approval and operation id dropped. */
-  private edit(change: (draft: Draft) => DraftEdit): void {
+  private newId(): string {
+    let draftId: string;
+    do draftId = `new-${++this.seq}`;
+    while (this.nodes.some(node => node.draftId === draftId));
+    return draftId;
+  }
+
+  /**
+   * Every edit is a new revision: validator rerun, approval and operation id dropped. Typing in a title keeps the rows as they are
+   * (the caret stays); a structure change rebuilds them and puts the focus on `focusId`.
+   */
+  private edit(change: (draft: Draft) => DraftEdit, options: { rows?: boolean; focusId?: string } = {}): void {
     if (this.readOnly) return;
     const next = change(this.draft);
     this.draft = next.draft;
@@ -216,67 +200,62 @@ export class AnalysisDraftReview {
     this.opId = null;
     this.singleConfirmed = false;
     this.banner.setText("");
-    this.refresh();
+    this.refresh(options.rows !== false);
+    if (options.focusId) this.inputOf(options.focusId)?.focus();
   }
 
-  private select(id: string, focus: boolean): void {
-    this.selected = id;
-    this.refresh();
-    if (focus) this.focusTree();
+  /** The new-topic button: a new last topic under the root. */
+  private addTopic(): void {
+    const root = this.nodes.find(node => node.parentDraftId === null);
+    if (!root || this.readOnly) return;
+    const draftId = this.newId();
+    this.edit(draft => addChild(draft, root.draftId, { draftId, title: "" }), { focusId: draftId });
   }
 
-  private add(): void {
-    const parent = this.current();
-    if (!parent || this.readOnly) return;
-    let draftId: string;
-    do draftId = `new-${++this.seq}`;
-    while (this.nodes.some(node => node.draftId === draftId));
-    this.edit(draft =>
-      addChild(draft, parent.draftId, { draftId, title: t("ui.analysis_review_new_topic"), savedPrompt: "" })
+  /** Enter: a new topic below, at the same level (the root has no sibling, so its new topic is a child). */
+  private addBelow(node: DraftNode): void {
+    const draftId = this.newId();
+    this.edit(
+      draft =>
+        node.parentDraftId === null
+          ? addChild(draft, node.draftId, { draftId, title: "" })
+          : addSibling(draft, node.draftId, { draftId, title: "" }),
+      { focusId: draftId }
     );
-    this.selected = draftId;
-    this.refresh();
-    this.nodeTitle.focus();
   }
 
-  private remove(): void {
-    const target = this.current();
-    if (!target || target.parentDraftId === null || this.readOnly) return;
-    const parent = target.parentDraftId;
-    this.edit(draft => deleteSubtree(draft, target.draftId));
-    this.selected = parent;
-    this.refresh();
-    this.focusTree();
+  private remove(node: DraftNode, index: number): void {
+    if (node.parentDraftId === null || this.readOnly) return;
+    const before = this.ordered()[index - 1]?.node.draftId ?? node.parentDraftId;
+    this.edit(draft => deleteSubtree(draft, node.draftId), { focusId: before });
   }
 
-  private move(step: (draft: Draft, id: string) => DraftEdit, button: HTMLButtonElement): void {
-    if (!this.current() || this.readOnly) return;
-    this.edit(draft => step(draft, this.selected));
-    if (!button.disabled) button.focus();
-    else this.focusTree();
-  }
-
-  private onTreeKey(event: KeyboardEvent, index: number, list: { node: DraftNode }[]): void {
-    const at =
-      event.key === "ArrowDown"
-        ? index + 1
-        : event.key === "ArrowUp"
-          ? index - 1
-          : event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? list.length - 1
-              : null;
-    if (at === null) {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        this.select(list[index].node.draftId, true);
-      }
-      return;
+  private onKey(event: KeyboardEvent, node: DraftNode, index: number): void {
+    if (event.isComposing) return;
+    const list = this.ordered();
+    const focusAt = (at: number): void => {
+      event.preventDefault();
+      const target = list[Math.max(0, Math.min(list.length - 1, at))];
+      if (target) this.inputOf(target.node.draftId)?.focus();
+    };
+    if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      if (node.parentDraftId === null || this.readOnly) return;
+      this.edit(draft => (event.key === "ArrowUp" ? moveUp(draft, node.draftId) : moveDown(draft, node.draftId)), {
+        focusId: node.draftId
+      });
+    } else if (event.key === "ArrowUp") focusAt(index - 1);
+    else if (event.key === "ArrowDown") focusAt(index + 1);
+    else if (event.key === "Enter") {
+      event.preventDefault();
+      if (!this.readOnly) this.addBelow(node);
+    } else if (event.key === "Tab" && !this.readOnly) {
+      const moved = event.shiftKey ? outdent(this.draft, node.draftId) : indent(this.draft, node.draftId);
+      // Nothing to indent or outdent: Tab keeps its normal job (moving the focus on).
+      if (!moved) return;
+      event.preventDefault();
+      this.edit(() => moved, { focusId: node.draftId });
     }
-    event.preventDefault();
-    const target = list[Math.max(0, Math.min(list.length - 1, at))];
-    if (target) this.select(target.node.draftId, true);
   }
 
   private issueText(issue: DraftIssue): string {
@@ -285,47 +264,51 @@ export class AnalysisDraftReview {
     return t(`ui.analysis_issue_${issue.code}` as TranslationKey, subject, issue.detail ?? "");
   }
 
-  private refresh(): void {
+  private renderRows(): void {
     const list = this.ordered();
-    if (!this.current()) this.selected = list[0]?.node.draftId ?? "";
     const locked = this.readOnly;
-    this.tree.empty();
+    this.outline.empty();
     list.forEach(({ node, depth }, index) => {
-      const on = node.draftId === this.selected;
-      const row = this.tree.createDiv({
-        cls: `vam-analysis-row${on ? " is-selected" : ""}`,
-        text: node.title.trim() || t("ui.analysis_review_new_topic"),
+      const row = this.outline.createDiv({ cls: "vam-analysis-row" });
+      row.setCssProps({ "--vam-analysis-depth": String(depth) });
+      const input = row.createEl("input", {
+        cls: depth === 0 ? "vam-analysis-title is-root" : "vam-analysis-title",
         attr: {
-          role: "treeitem",
-          "aria-level": String(depth + 1),
-          "aria-selected": String(on),
-          tabindex: on ? "0" : "-1"
+          type: "text",
+          "aria-label": t("ui.analysis_review_row_0", depth + 1),
+          placeholder: t("ui.analysis_review_new_topic")
         }
       });
-      row.dataset.draftId = node.draftId;
-      row.setCssProps({ "--vam-analysis-depth": String(depth) });
-      row.addEventListener("click", () => this.select(node.draftId, true));
-      row.addEventListener("keydown", event => this.onTreeKey(event, index, list));
+      input.value = node.title;
+      input.dataset.draftId = node.draftId;
+      input.disabled = locked;
+      input.addEventListener("input", () =>
+        this.edit(draft => editTitle(draft, node.draftId, input.value), { rows: false })
+      );
+      input.addEventListener("keydown", event => this.onKey(event, node, index));
+      if (node.parentDraftId !== null) {
+        const name = node.title.trim() || t("ui.analysis_review_new_topic");
+        const remove = row.createEl("button", {
+          cls: "vam-analysis-remove",
+          text: "×",
+          attr: {
+            type: "button",
+            "aria-label": t("ui.analysis_review_remove_0", name),
+            title: t("ui.analysis_review_remove_0", name)
+          }
+        });
+        remove.disabled = locked;
+        remove.addEventListener("click", () => this.remove(node, index));
+      }
     });
-    const node = this.current();
+  }
+
+  private refresh(rows = true): void {
+    if (rows) this.renderRows();
+    const locked = this.readOnly;
     this.mapTitle.disabled = locked;
     if (this.mapTitle.value !== this.draft.proposedMapTitle) this.mapTitle.value = this.draft.proposedMapTitle;
-    this.revisionLine.setText(t("ui.analysis_review_revision_0", this.draft.revision));
-    if (node) {
-      if (this.nodeTitle.dataset.draftId !== node.draftId || this.nodeTitle.value !== node.title)
-        this.nodeTitle.value = node.title;
-      if (this.nodeTitle.dataset.draftId !== node.draftId || this.nodePrompt.value !== node.savedPrompt)
-        this.nodePrompt.value = node.savedPrompt;
-      this.nodeTitle.dataset.draftId = node.draftId;
-    }
-    this.nodeTitle.disabled = locked || !node;
-    this.nodePrompt.disabled = locked || !node;
-    this.addButton.disabled = locked || !node;
-    this.deleteButton.disabled = locked || !node || node.parentDraftId === null;
-    const siblings = node ? this.nodes.filter(item => item.parentDraftId === node.parentDraftId) : [];
-    const at = node ? siblings.findIndex(item => item.draftId === node.draftId) : -1;
-    this.upButton.disabled = locked || at <= 0;
-    this.downButton.disabled = locked || at < 0 || at >= siblings.length - 1;
+    this.addButton.disabled = locked;
 
     this.issuesEl.empty();
     if (!this.validation.ok) {
@@ -333,24 +316,14 @@ export class AnalysisDraftReview {
       for (const issue of this.validation.issues)
         this.issuesEl.createDiv({ text: this.issueText(issue), cls: "vam-analysis-issue" });
     }
-    this.notesEl.empty();
-    const notes: string[] = [...this.draft.warnings];
-    for (const warning of this.validation.warnings) notes.push(t(`ui.analysis_issue_${warning}` as TranslationKey));
-    for (const item of this.nodes) {
-      const name = item.title.trim() || t("ui.analysis_review_new_topic");
-      for (const warning of item.warnings ?? []) notes.push(t("ui.analysis_review_warning_0_1", name, warning));
-      for (const need of item.evidenceNeeds ?? []) notes.push(t("ui.analysis_review_evidence_0_1", name, need));
-    }
-    if (notes.length) {
-      this.notesEl.createDiv({ text: t("ui.analysis_review_notes"), cls: "vam-outline-label" });
-      for (const note of notes) this.notesEl.createDiv({ text: note, cls: "vam-analysis-note" });
-    }
+    for (const warning of this.validation.warnings)
+      this.issuesEl.createDiv({ text: t(`ui.analysis_issue_${warning}` as TranslationKey), cls: "vam-analysis-note" });
     const unavailable = this.host.unavailable();
     if (unavailable && this.phase === "edit") this.banner.setText(unavailable);
     this.createButton.disabled = this.phase !== "edit" || !this.validation.ok || !!unavailable;
     this.createButton.hidden = this.phase === "partial" || this.phase === "openFailed" || this.phase === "stale";
     this.retryButton.hidden = this.phase !== "partial";
-    this.rebuildButton.hidden = this.phase !== "stale";
+    this.rebuildButton.hidden = this.phase !== "stale" && this.phase !== "edit";
     this.openButton.hidden = this.phase !== "openFailed";
     this.createButton.setText(
       t(

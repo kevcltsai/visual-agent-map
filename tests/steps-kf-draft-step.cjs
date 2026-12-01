@@ -71,8 +71,7 @@ test('a reply that still carries savedPrompt, summaryForPreview or evidenceNeeds
   const { service } = serviceWith([noisy]);
   const draft = plain((await service.generate(await request(), new AbortController().signal)).draft);
   assert.deepEqual(draft.nodes.map(n => n.title), ['Answer', 'Price']);
-  for (const n of draft.nodes) assert.deepEqual(Object.keys(n).sort(), ['draftId', 'parentDraftId', 'savedPrompt', 'title']);
-  assert.ok(draft.nodes.every(n => n.savedPrompt === ''));
+  for (const n of draft.nodes) assert.deepEqual(Object.keys(n).sort(), ['draftId', 'parentDraftId', 'title']);
 });
 
 test('a valid reply becomes a validated draft with the read set and framework coverage', async () => {

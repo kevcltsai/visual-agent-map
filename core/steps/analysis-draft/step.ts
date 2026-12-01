@@ -107,7 +107,7 @@ export function parseAnalysisDraftReply(raw: string, request: AnalysisDraftReque
     )
       throw malformed();
     // Unknown fields stay on the node on purpose: the validator reports them (unknown_field).
-    nodes.push({ ...rest, draftId, parentDraftId, title, savedPrompt: "" });
+    nodes.push({ ...rest, draftId, parentDraftId, title });
   }
   const draft = createDraft({
     proposedMapTitle: parsed.proposedMapTitle,

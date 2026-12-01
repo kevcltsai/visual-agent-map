@@ -4508,7 +4508,6 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-edges .vam-edge.is-dep-run, .vam-edges .vam-edge-dep-overlay.is-dep-run { stroke: var(--interactive-accent); stroke-width: 3; opacity: 1; }
 .vam-edges .vam-edge.is-dep-read, .vam-edges .vam-edge-dep-overlay.is-dep-read { stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 4 4; opacity: 1; }
 .vam-edge.vam-edge-analysis { stroke: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke-width: 2; }
-.vam-node[data-tree-role="root"] { border: 1.5px solid var(--interactive-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 15%, transparent); }
 .vam-node .vam-tree-tag { padding: 1px 7px; border-radius: 5px; font-weight: 700; background: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-secondary)); color: color-mix(in srgb, var(--interactive-accent) 45%, var(--text-normal)); }
 .vam-node[data-tree-role="root"] .vam-tree-tag { background: var(--interactive-accent); color: var(--text-on-accent); }
 .vam-node .vam-tree-count { margin-left: auto; padding: 1px 6px; border-radius: 5px; font-size: var(--font-ui-smaller); background: var(--background-modifier-border); color: var(--text-muted); font-variant-numeric: tabular-nums; }

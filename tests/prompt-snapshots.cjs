@@ -390,4 +390,28 @@ test('collect snapshots: preset instruction strings composed directly from i18n'
   }
 });
 
+test('collect snapshots: picture-book engine v2 steps (core/book/prompts, one per step and language)', () => {
+  const book2 = support.load('core/book/steps.ts', { obsidian: support.obsidian });
+  const chapter = (id, extra = {}) => ({ id, title: `Chapter ${id}`, role: 'body', thesis: `Thesis ${id}`, covers: ['topic'], overview: false, examples: [{ name: `Example ${id}`, angle: 'angle' }], bridge: 'hands over', ...extra });
+  const bible = { v: 1, title: 'Western art', reader: 'Curious adults', goal: 'See how art changed', architecture: 'narrative', through: 'Each age answers the last', threads: [{ name: 'The workshop', kind: 'setup', plantIn: 'c1', payoffIn: ['c2'] }], voice: { sample: 'A sample paragraph.', rules: ['Vary openings'] }, style: { years: '1415', numerals: '3,000' }, terms: [{ canonical: 'Brunelleschi', variants: ['Brunelesco'] }], chapters: [chapter('c1'), chapter('c2')], factSummaries: { c1: 'Perspective was shown in 1415.', c2: 'Light became theatre.' } };
+  const sheet = { chapterId: 'c1', bibleRev: 1, planKey: 'k', facts: [{ claim: 'Brunelleschi demonstrated perspective around 1415.', source: 'a book', sure: true }], details: 'The baptistery mirror trick.', figures: [{ need: 'artwork', subject: 'Trinity fresco' }], summary: 'Perspective in 1415.' };
+  for (const [language, tag] of LANGUAGES) {
+    const env = { language, ai: {}, signal: undefined };
+    const text = [{ id: 'c1', title: 'Chapter c1', text: 'Body one.' }, { id: 'c2', title: 'Chapter c2', text: 'Body two.', readOnly: true }];
+    const P = book2.prompts;
+    const rows = [
+      ['plan', P.plan(env, { title: 'Western art', summary: 'Painting through the ages', rootId: 'root', cards: [{ id: 'c1', title: 'Renaissance', summary: 'Perspective', parent: 'root' }, { id: 'c2', title: 'Baroque', summary: 'Light', parent: 'root' }], settings: { reader: 'Curious adults', structure: 'story first' } })],
+      ['research', P.research(env, bible, bible.chapters[0])],
+      ['draft', P.draft(env, bible, bible.chapters[0], sheet, 3000)],
+      ['revise', P.revise(env, bible, 'c1', text, 3000)],
+      ['edit', P.edit(env, bible, text)],
+      ['proof', P.proof(env, bible, text[0])],
+      ['notes', P.notes(env, bible, text[0], 'Shorten the opening')],
+      ['chat', P.chat(env, bible, 'Make chapter two the first', [{ owner: 'Hello', editor: 'Hi' }])],
+      ['suggest', P.suggest(env, 'Western art', 'Painting through the ages', ['Renaissance', 'Baroque'])]
+    ];
+    for (const [name, prompt] of rows) record(`book2-${name}.${tag}`, `core/book/steps.ts prompts.${name}`, language, prompt);
+  }
+});
+
 compareTest('prompt snapshots match the checked-in files byte for byte');

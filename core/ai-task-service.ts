@@ -53,8 +53,11 @@ import { readerFacingDetail } from "./steps/task/render";
 import { chartsWanted, selectionFromContext } from "./steps/task/assemble";
 import { renderTaskSteer } from "./steps/task-steer/steer";
 
-/** How many independent extract requests of one condensing run at the same time. */
-export const CONDENSE_EXTRACT_CONCURRENCY = 3;
+/**
+ * How many independent requests of one condensing round run at the same time. Twelve, the batch research limit, so every
+ * extract (at most thirteen under the call cap) usually goes out in one wave instead of waiting for a slot.
+ */
+export const CONDENSE_EXTRACT_CONCURRENCY = 12;
 
 export { extractJsonObject } from "./steps/task/parse";
 
@@ -859,8 +862,8 @@ export class AiTaskService {
       round++;
       const batches = round === 1 ? working : packReferenceChunks(working);
       const findings: string[] = new Array<string>(batches.length);
-      // Extract chunks are independent, so they run a few at a time; reduce stays one by one.
-      const slots = round === 1 ? Math.min(CONDENSE_EXTRACT_CONCURRENCY, batches.length) : 1;
+      // Chunks of one round (extract or reduce) are independent, so they run side by side.
+      const slots = Math.min(CONDENSE_EXTRACT_CONCURRENCY, batches.length);
       let next = 0;
       let failed = false;
       const roundController = new AbortController();

@@ -816,13 +816,13 @@ test('reference extraction failure stops sibling requests and preserves the orig
       call.controls.signal.addEventListener('abort', () => reject(abortError('sibling stopped')), { once: true });
     });
   } });
-  const documents = [1, 2, 3, 4].map(n => ({ path: `n${n}.md`, content: 'x'.repeat(90_001) }));
+  const documents = Array.from({ length: 13 }, (_, n) => ({ path: `n${n}.md`, content: 'x'.repeat(90_001) }));
   const done = h.service.condenseReferences(context({ referenceGroups: [{ id: 'g', name: 'g', location: 'l', documents }] }), 'gpt-6-luna', 'low');
-  await waitFor(() => h.state.calls.length === 3);
+  await waitFor(() => h.state.calls.length === 12);
   rejectFirst(boom);
   await assert.rejects(done, error => error === boom);
   await flush();
-  assert.equal(h.state.calls.length, 3, 'no fourth extract starts after a sibling fails');
+  assert.equal(h.state.calls.length, 12, 'no thirteenth extract starts after a sibling fails');
   assert.ok(h.state.calls.slice(1).every(call => call.controls.signal.aborted));
 });
 

@@ -143,9 +143,9 @@ test('batch sharing decided per child request: sources fit alone but not beside 
   assert.equal(small.calls.length, 1); assert.equal(gateway.sharedSourceFindings(1, async () => 'x'), undefined);
 });
 
-test('first condensing round runs extract requests a few at a time, keeps findings in source order, and a stop halts new sends', async () => {
+test('first condensing round runs extract requests side by side up to the limit, keeps findings in source order, and a stop halts new sends', async () => {
   const { CONDENSE_EXTRACT_CONCURRENCY } = load('core/ai-task-service.ts');
-  assert.equal(CONDENSE_EXTRACT_CONCURRENCY, 3);
+  assert.equal(CONDENSE_EXTRACT_CONCURRENCY, 12);
   const documents = [1, 2, 3, 4, 5].map(n => doc(`n${n}.md`, 100_000, String(n)));
   let running = 0, peak = 0;
   const reply = async call => {
@@ -160,24 +160,40 @@ test('first condensing round runs extract requests a few at a time, keeps findin
   const progress = [];
   const findings = await h.service.condenseReferences(context({ referenceGroups: [group(documents)], onProgress: text => progress.push(text) }), 'gpt-6-luna', 'low');
   assert.equal(h.calls.length, 5, 'one extract per chunk, no reduce needed');
-  assert.equal(peak, 3, 'never more than three extract requests at once');
+  assert.equal(peak, 5, 'all five extract requests go out at once');
   assert.deepEqual(findings.match(/finding-\d/g), ['finding-1', 'finding-2', 'finding-3', 'finding-4', 'finding-5']);
   assert.equal(progress.at(-1), '', 'progress is cleared at the end');
   assert.equal(progress.filter(Boolean).length, 5);
 
   const stop = new AbortController();
   const stopped = rig(async call => { if (call.n === 2) stop.abort(); await new Promise(resolve => setTimeout(resolve, 20)); return JSON.stringify({ summary: 'S', detail: 'D', suggestions: [], visualReferences: [] }); });
-  await assert.rejects(stopped.service.condenseReferences(context({ referenceGroups: [group(documents)] }), 'gpt-6-luna', 'low', stop.signal), error => error.name === 'AbortError');
+  const thirteen = Array.from({ length: 13 }, (_, n) => doc(`m${n}.md`, 100_000));
+  await assert.rejects(stopped.service.condenseReferences(context({ referenceGroups: [group(thirteen)] }), 'gpt-6-luna', 'low', stop.signal), error => error.name === 'AbortError');
   await new Promise(resolve => setTimeout(resolve, 80));
-  assert.ok(stopped.calls.length <= 3, `no request starts after the stop (sent ${stopped.calls.length})`);
+  assert.ok(stopped.calls.length <= 12, `no request starts after the stop (sent ${stopped.calls.length})`);
+});
+
+test('a reduce round with several chunks sends them side by side', async () => {
+  const documents = [1, 2, 3, 4].map(n => doc(`r${n}.md`, 150_000, String(n)));
+  let running = 0, reducePeak = 0;
+  const h = rig(async call => {
+    const extract = call.prompt.includes('Extract relevant facts');
+    running++; if (!extract) reducePeak = Math.max(reducePeak, running);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    running--;
+    return finding(extract ? 90_000 : 100);
+  });
+  await h.service.condenseReferences(context({ referenceGroups: [group(documents)] }), 'gpt-6-luna', 'low');
+  assert.equal(h.calls.length, 8, 'four extracts, then four reduce chunks');
+  assert.equal(reducePeak, 4, 'the four reduce chunks run at once');
 });
 
 test('a failed extract stops the other slots from sending more chunks', async () => {
-  const documents = [1, 2, 3, 4, 5, 6].map(n => doc(`n${n}.md`, 100_000));
+  const documents = Array.from({ length: 13 }, (_, n) => doc(`n${n}.md`, 100_000));
   const h = rig(async call => { await new Promise(resolve => setTimeout(resolve, 10)); if (call.n === 1) throw new Error('provider down'); return finding(100); });
   await assert.rejects(h.service.condenseReferences(context({ referenceGroups: [group(documents)] }), 'gpt-6-luna', 'low'), /provider down/);
   await new Promise(resolve => setTimeout(resolve, 60));
-  assert.equal(h.calls.length, 3, 'only the three already in flight were sent');
+  assert.equal(h.calls.length, 12, 'only the twelve already in flight were sent');
 });
 
 test('source delivery packs documents at most once before dispatch and skips packing prepared or empty sources', async () => {

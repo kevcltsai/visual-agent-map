@@ -603,7 +603,7 @@ test('merge supplement over budget (ticket 03): only the map sources are condens
   await service.askModel({ title: 'T', summary: '', rules: '', detail: 'CARD_TEXT', task: 'supplement', ancestors: '', mode: 'merge', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceDelivery: 'direct', referenceGroups: [{ id: 'g', name: 'Sources', location: 'Map.md', documents: [{ path: 'a.md', content: 'SOURCE_SENTINEL_SMALL' }] }] }, 'claude:sonnet', 'low');
   assert.equal(calls.length, 1); assert.match(calls[0], /SOURCE_SENTINEL_SMALL/);
 });
-test('research with sources: one request holds the original text when it fits one batch; over one batch it is still extracted; the source budget is 48k tokens', async () => {
+test('research with sources: one request holds the original text when it fits one batch, or for Claude while the whole request fits the Claude limit; over that it is still extracted; the source budget is 48k tokens', async () => {
   const { AiTaskService } = load('core/ai-task-service.ts');
   const reply = JSON.stringify({ summary: 'S', detail: 'D', suggestions: [], visualReferences: [] });
   const run = async (sizes, sourceContext) => {
@@ -619,8 +619,11 @@ test('research with sources: one request holds the original text when it fits on
   assert.doesNotMatch(fit[0], /Extract relevant facts/);
   for (let index = 0; index < 8; index++) assert.match(fit[0], new RegExp(`SENTINEL_${index} `));
   assert.match(fit[0], /Source registry/);
-  const over = await run([100_000, 100_000]);
-  assert.ok(over.length >= 3, 'two batches are extracted, then the main request');
+  const whole = await run([100_000, 100_000]);
+  assert.equal(whole.length, 1, 'Claude, one research card: over the usual budget but within the Claude limit, the documents go whole');
+  assert.match(whole[0], /SENTINEL_1 /);
+  const over = await run([250_000, 250_000]);
+  assert.ok(over.length >= 3, 'over the Claude limit: the batches are extracted, then the main request');
   assert.match(over[0], /Extract relevant facts/);
   await run([1_000], 'y'.repeat(180_000));
   await assert.rejects(run([1_000], 'y'.repeat(192_004)), /budget|exceed/i);

@@ -8,7 +8,9 @@ import type { MapDocument, MapNode } from "../map-model";
 /**
  * The Knowledge Flow commit (spec §6, decision D3): turns an approved draft into a new map that is either complete or not a map.
  * Order: approval -> replay -> read-set recheck -> cancel check -> receipt `started` (ids, folder) -> reserve folder -> notes ->
- * layout -> card configuration -> Map.md LAST (the publish boundary: a folder without Map.md is no map) -> receipt `published`.
+ * layout -> Map.md LAST, carrying the map sources (the publish boundary: a folder without Map.md is no map) -> receipt `published`.
+ * The notes are plain topics (no prompt, no AI Card mark). A draft built from a scope records the scope notes as the map's
+ * `file:` sources (the draft's read set), so later research without the web can read them; a goal-only draft writes none.
  * Nothing already on disk is deleted or overwritten; a failure leaves the notes, reports the folder, and a retry with the same
  * operation id resumes in that folder. No Run is started. The source map is never touched (the commit never receives it).
  */
@@ -27,8 +29,8 @@ export interface CommitRepo {
   ): Promise<MapNode>;
   findNodeNote(root: string, nodeId: string): Promise<string | null>;
   publishedMapId(root: string): Promise<string | null>;
-  publishMap(root: string, map: MapDocument): Promise<string>;
-  readNote(path: string, map?: MapDocument): Promise<{ prompt: string; aiCard?: boolean }>;
+  /** Creates Map.md; `sourcePaths` become its `file:` map sources in the same write. */
+  publishMap(root: string, map: MapDocument, sourcePaths?: readonly string[]): Promise<string>;
   readNoteText(path: string): Promise<string>;
   previewNote(
     title: string,
@@ -47,8 +49,6 @@ export interface CommitPorts {
   /** The read-set recheck bound to the source map and snapshot (core/analysis-scope.ts recheckReadSet). */
   recheck(): Promise<ReadSetCheck>;
   isCancelled(): boolean;
-  /** Saves the prompt and the AI Card mark of one new note (saveLivingConfig through `configureAnalysisCard`). */
-  configureCard(map: MapDocument, id: string, prompt: string): Promise<void>;
 }
 
 export interface CommitRequest {
@@ -190,41 +190,37 @@ async function run(request: CommitRequest, ports: CommitPorts): Promise<CommitRe
   try {
     const ids = new Map(record.nodes.map(node => [node.draftId, node.id]));
     const compiled = compileDraft(draft, draftId => ids.get(draftId) ?? "");
-    const configure = new Set<string>();
     for (const item of compiled) {
       const existing = resume ? await repo.findNodeNote(folder, item.id) : null;
       let node: MapNode;
       if (existing) {
-        // A note of an earlier attempt: reused only while its text is exactly the empty note this commit wrote (or it already is the
-        // draft's card); anything else, even an added line, is the user's.
-        const note = await repo.readNote(existing);
-        const done = !!note.aiCard && note.prompt === item.prompt;
-        if (!done) {
-          const empty = repo.previewNote(
-            item.title,
-            request.model,
-            map,
-            mapPath,
-            request.modelSource,
-            { nodeId: item.id },
-            new Set()
-          ).content;
-          if (withoutModel(await repo.readNoteText(existing)) !== withoutModel(empty) || note.aiCard)
-            throw new Error(`${existing} was changed after the earlier attempt and is left as it is`);
-        }
-        if (!done) configure.add(item.id);
+        // A note of an earlier attempt: reused only while its text is exactly the empty note this commit wrote; anything else,
+        // even an added line, is the user's.
+        const empty = repo.previewNote(
+          item.title,
+          request.model,
+          map,
+          mapPath,
+          request.modelSource,
+          { nodeId: item.id },
+          new Set()
+        ).content;
+        if (withoutModel(await repo.readNoteText(existing)) !== withoutModel(empty))
+          throw new Error(`${existing} was changed after the earlier attempt and is left as it is`);
         node = { id: item.id, path: existing, parentId: null, x: 80, y: 80, collapsed: false };
       } else {
         node = await repo.createNote(item.title, request.model, map, mapPath, request.modelSource, { nodeId: item.id });
-        configure.add(item.id);
       }
       notePaths.push(node.path);
       map.nodes.push({ ...node, parentId: item.parentId });
     }
     const root = compiled.find((item: CompiledNode) => item.parentId === null)!;
     map.nodes = arrangeNewTree(map.nodes, root.id, new Set(compiled.map(item => item.id)));
-    for (const item of compiled) if (configure.has(item.id)) await ports.configureCard(map, item.id, item.prompt);
-    await repo.publishMap(folder, map);
+    await repo.publishMap(
+      folder,
+      map,
+      draft.readSet.map(entry => entry.path)
+    );
   } catch (error: unknown) {
     await saved({ state: "partial", error: message(error), notePaths }).catch(() => undefined);
     throw new CommitPartialError(folder, opId, notePaths, message(error));

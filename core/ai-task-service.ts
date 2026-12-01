@@ -10,7 +10,8 @@ import {
 import {
   buildPreparedTaskContext,
   EssentialContextOverBudgetError,
-  estimateTokens,
+  contextTokens,
+  sourceBudgetTokens,
   SOURCE_CONTEXT_TOKEN_BUDGET
 } from "../ai/context-builder";
 import { effectiveReasoningLevel, normalizeReasoningLevel } from "../ai/task-policy";
@@ -32,7 +33,13 @@ import { prepareStep } from "./step-runner";
 import { runAttempts, type Attempt, type AttemptClock } from "./attempt-runner";
 import { AiCalls, type AiCallExchange } from "./ai-calls";
 import { aiRuntimeForModel } from "./ai-runtime-service";
-import { resolveSourceDelivery, sourceText, MAX_CONDENSE_CALLS, estimateCondenseCalls } from "./source-gateway";
+import {
+  resolveSourceDelivery,
+  sourceText,
+  MAX_CONDENSE_CALLS,
+  estimateCondenseCalls,
+  CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
+} from "./source-gateway";
 import { referenceTask } from "./steps/reference/step";
 import { taskResponseShape } from "./steps/task/schemas";
 import { openedUrlsFromEvents, searchQueriesFromEvents } from "./argument-map/source-proof";
@@ -193,7 +200,10 @@ export class AiTaskService {
       throw new Error(t("ui.claude_model_is_not_supported_0", model));
     }
 
-    if (estimateTokens(input.sourceContext) > SOURCE_CONTEXT_TOKEN_BUDGET)
+    // A reference extract or reduce request is sized by the batch packer (REFERENCE_BATCH_CHARACTER_LIMIT, about one token per
+    // CJK character by design), not by the source budget: it is neither checked nor cut here.
+    const referencePass = role === "reference-extract" || role === "reference-reduce";
+    if (!referencePass && sourceBudgetTokens(input.sourceContext) > SOURCE_CONTEXT_TOKEN_BUDGET)
       throw new Error(t("ui.source_context_exceeds_budget"));
     let context = input;
     // Full-text blocks are program-owned: the model sees a placeholder, never the fetched text, and the blocks go back after the reply.
@@ -203,6 +213,7 @@ export class AiTaskService {
       : { detail: input.detail, blocks: [], notices: 0 };
     if (priorFullText.detail !== input.detail) context = { ...context, detail: priorFullText.detail };
     let accepted = onRequestAccepted;
+    let sourcesWhole = false;
     const referenceGroups = context.referenceGroups ?? [];
     if (referenceGroups.some(group => group.documents.length)) {
       // Reference extraction sends model requests before the main one. The first accepted request
@@ -227,11 +238,18 @@ export class AiTaskService {
           context.sharedReferenceCondense
             ? context.sharedReferenceCondense(signal ?? new AbortController().signal)
             : this.extractReferenceFindings(context, model, reasoning, signal, accepted),
-        overBudget: () => new Error(t("ui.source_context_exceeds_budget"))
+        overBudget: () => new Error(t("ui.source_context_exceeds_budget")),
+        // Claude, one research card: reading the documents in one request beats extraction rounds plus the main request
+        // in time and tokens. A batch keeps its one shared condensing: each child sending every document would multiply
+        // tokens. Synthesis and merge keep the usual budget (not compared).
+        ...(provider === "claude" && (context.mode ?? "task") === "task" && !context.sharedReferenceCondense
+          ? { wholeTokenLimit: CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT, onWhole: () => (sourcesWhole = true) }
+          : {})
       });
       context = {
         ...context,
         sourceContext: sourceText(referenceGroups, findings, context.sourceContext),
+        ...(sourcesWhole ? { sourcesWhole: true as const } : {}),
         referenceGroups: undefined,
         preparedReferenceFindings: undefined,
         sharedReferenceCondense: undefined
@@ -241,10 +259,13 @@ export class AiTaskService {
     const totalStarted = Date.now();
     let prepared: ReturnType<typeof buildPreparedTaskContext>;
     try {
+      const budget = SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline);
+      // Whole documents were checked against Claude's limit with every part counted, and a reference pass is sized by its
+      // batch: nothing may be cut.
       prepared = buildPreparedTaskContext(
         context,
         model,
-        SOURCE_CONTEXT_TOKEN_BUDGET - estimateTokens(context.subtreeOutline),
+        sourcesWhole || referencePass ? Math.max(budget, contextTokens(context)) : budget,
         provider
       );
     } catch (error) {

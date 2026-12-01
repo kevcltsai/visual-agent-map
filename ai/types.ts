@@ -104,6 +104,8 @@ export interface TaskContext {
   workingFindings?: string;
   sourceContext?: string;
   referenceGroups?: ReferenceGroup[];
+  /** The documents in `sourceContext` are whole, above the usual budget (Claude, one card): the prompt says to read every one. */
+  sourcesWhole?: true;
   /** "direct" (merge and synthesize): send the reference documents themselves when they fit one batch, instead of extracting findings first. */
   referenceDelivery?: "direct";
   /** Findings the caller already condensed from `referenceGroups` (AiTaskService.condenseReferences): used as they are, no extraction runs. The catalog still comes from `referenceGroups`. */

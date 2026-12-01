@@ -19,7 +19,11 @@ import {
 import { livingSnapshotRevision } from "./living-node-markdown";
 import { livingFailureDetail } from "./living-node-state";
 import { buildLivingPrompt, LIVING_PROMPT_BUDGET } from "./living-node-retrieval";
-import { livingNodeRepairTemplate, livingNodeRepairWebTemplate } from "./steps/fragments";
+import {
+  livingNodeRepairSearchedTemplate,
+  livingNodeRepairTemplate,
+  livingNodeRepairWebTemplate
+} from "./steps/fragments";
 
 export interface LivingProviderInput extends ModelChoice {
   prompt: string;
@@ -59,6 +63,8 @@ interface LivingRepair {
   allowed: readonly string[];
   /** Pages the first call opened: the repair has no web access, so the model is told they count for checkedWeb. */
   opened: readonly string[];
+  /** The first call searched: with no page opened, the model is told checkedWeb stays, empty (live: repairs left it out). */
+  searched: boolean;
 }
 
 type LivingStepInput = LivingProviderInput & { repair?: LivingRepair };
@@ -74,7 +80,9 @@ const repairNote = (repair: LivingRepair): string =>
   }) +
   (repair.opened.length
     ? " " + renderTemplate(livingNodeRepairWebTemplate, { opened: JSON.stringify(repair.opened) })
-    : "");
+    : repair.searched
+      ? " " + livingNodeRepairSearchedTemplate
+      : "");
 
 const step: StepDefinition<LivingStepInput, unknown> = {
   id: "living-node-change-set",
@@ -406,7 +414,16 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
     const allowed = [...input.evidence.map(item => item.id), ...opened];
     let repairInput: LivingStepInput;
     try {
-      repairInput = { ...input, repair: { code, operation: locate(parsed, code), allowed, opened } };
+      repairInput = {
+        ...input,
+        repair: {
+          code,
+          operation: locate(parsed, code),
+          allowed,
+          opened,
+          searched: activity.some(item => !!item.query)
+        }
+      };
       prepareStep(step, repairInput);
     } catch {
       // A repair that no longer fits the prompt budget is not sent; the original rejection stands.

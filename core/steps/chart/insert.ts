@@ -66,11 +66,16 @@ function fenceMask(lines: string[]): boolean[] {
   return mask;
 }
 
+/** An ATX heading is always a one-line block of its own, so it never joins the paragraph or table next to it. */
+const HEADING = /^\s*#{1,6}\s/;
+
 function blockOf(lines: string[], mask: boolean[], idx: number): [number, number] {
   let a = idx,
     b = idx;
-  while (a > 0 && lines[a - 1].trim() && !mask[a - 1]) a--;
-  while (b < lines.length - 1 && lines[b + 1].trim() && !mask[b + 1]) b++;
+  if (HEADING.test(lines[idx])) return [a, b];
+  const joins = (i: number) => lines[i].trim() && !mask[i] && !HEADING.test(lines[i]);
+  while (a > 0 && joins(a - 1)) a--;
+  while (b < lines.length - 1 && joins(b + 1)) b++;
   return [a, b];
 }
 

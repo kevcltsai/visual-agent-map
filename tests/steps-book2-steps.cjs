@@ -30,7 +30,7 @@ test('plan: new chapter needs an add op; dropped card needs a remove op; bad enu
   assert.equal((await steps.planBook(fake([added]).env, planInput)).ok, true);
   const cases = [planJson({ bible: { chapters: [chapter('c1'), chapter('c2'), chapter('n1')] } }), planJson({ bible: { chapters: [chapter('c1')] } }), planJson({ bible: { architecture: 'chaos' } }), planJson({ bible: { extra: 1 } }), planJson({ top: { extra: 1 } }), 'not json', '[]', planJson({ bible: { chapters: [chapter('c1'), chapter('c1')] } })];
   for (const text of cases) same(await steps.planBook(fake([text]).env, planInput), { ok: false, code: 'bad_json' });
-  const removed = planJson({ bible: { chapters: [chapter('c1')] }, top: { ops: [{ kind: 'remove', reason: 'r', card: 'c2' }] } });
+  const removed = planJson({ bible: { chapters: [chapter('c1')], threads: [] }, top: { ops: [{ kind: 'remove', reason: 'r', card: 'c2' }] } });
   assert.equal((await steps.planBook(fake([removed]).env, planInput)).ok, true);
 });
 
@@ -52,7 +52,7 @@ test('research: fact sheet carries the caller fence; web on; empty and malformed
 });
 
 test('draft prompt: whole bible, every fact summary, own sheet, thesis and examples, bans, no source-safety text', async () => {
-  const { calls, env } = fake(['x'.repeat(1000)]);
+  const { calls, env } = fake(['word '.repeat(1100)]);
   const out = await steps.draftChapter(env, bible, 'c1', sheet, 1000);
   assert.equal(out.ok, true);
   const p = calls[0].prompt;
@@ -67,18 +67,18 @@ test('draft and revise: stub detection on short, headings-only, unclosed fence; 
   const stubs = ['short', '## H\n\n<!-- vam-fig:{"subject":"a","kind":"photo"} -->\n' + ' '.repeat(2000), 'x'.repeat(900) + '\n```mermaid\ngraph TD\n'];
   for (const text of stubs) {
     same(await steps.draftChapter(fake([text]).env, bible, 'c1', sheet, 1000), { ok: false, code: 'stub' });
-    same(await steps.reviseChapter(fake([text]).env, bible, 'c1', [{ id: 'c1', title: 'A', text: 'd' }], 1000), { ok: false, code: 'stub' });
+    same(await steps.reviseChapter(fake([text]).env, bible, 'c1', [{ id: 'c1', title: 'A', text: 'd' }], sheet, 1000), { ok: false, code: 'stub' });
   }
-  const wrapped = await steps.draftChapter(fake(['```markdown\n' + 'word '.repeat(300) + '\n```']).env, bible, 'c1', sheet, 1000);
+  const wrapped = await steps.draftChapter(fake(['```markdown\n' + 'word '.repeat(500) + '\n```']).env, bible, 'c1', sheet, 1000);
   assert.equal(wrapped.ok, true); assert.ok(!wrapped.value.includes('```'));
   same(await steps.draftChapter(fake([{ ok: false, code: 'timeout' }]).env, bible, 'c1', sheet, 1000), { ok: false, code: 'timeout' });
 });
 
 test('revise prompt: every full draft in context, own id, keeps markers', async () => {
   const { calls, env } = fake(['word '.repeat(300)]);
-  await steps.reviseChapter(env, bible, 'c2', [{ id: 'c1', title: 'A', text: 'DRAFT-ONE' }, { id: 'c2', title: 'B', text: 'DRAFT-TWO' }], 1000);
+  await steps.reviseChapter(env, bible, 'c2', [{ id: 'c1', title: 'A', text: 'DRAFT-ONE' }, { id: 'c2', title: 'B', text: 'DRAFT-TWO' }], sheet, 1000);
   const p = calls[0].prompt;
-  for (const needle of ['DRAFT-ONE', 'DRAFT-TWO', 'Your chapter id: c2', 'vam-fig', 'call back']) assert.ok(p.includes(needle), needle);
+  for (const needle of ['DRAFT-ONE', 'DRAFT-TWO', 'Your chapter id: c2', 'vam-fig', 'call back', 'FACT-ONE', 'Add no new fact', 'overview chapter only guides', 'about 1000 words', 'no lists']) assert.ok(p.includes(needle), needle);
   assert.equal(calls[0].web, true);
 });
 
@@ -86,9 +86,9 @@ const rep = (over = {}) => ({ chapterId: 'c1', quote: 'q', replacement: 'r', kin
 test('edit: parses replacements and open, clamps note, web on, read-only flag in prompt; bad shapes fail', async () => {
   const text = JSON.stringify({ replacements: [rep(), rep({ kind: 'thread' })], open: [{ chapterId: 'c2', quote: 'q', problem: 'p' }] });
   const { calls, env } = fake([text]);
-  const out = await steps.editBook(env, bible, [{ id: 'c1', title: 'A', text: 'ONE' }, { id: 'c2', title: 'B', text: 'TWO', readOnly: true }]);
+  const out = await steps.editBook(env, bible, [{ id: 'c1', title: 'A', text: 'ONE' }, { id: 'c2', title: 'Tc2', text: 'TWO', readOnly: true }]);
   assert.equal(out.value.replacements.length, 2); assert.equal(out.value.replacements[0].note.length, 60);
-  assert.equal(calls[0].web, true); assert.equal(calls[0].timeoutMs, 480000); assert.match(calls[0].prompt, /\[c2\] TB \(read-only\)|\(read-only\)/);
+  assert.equal(calls[0].web, true); assert.equal(calls[0].timeoutMs, 480000); assert.match(calls[0].prompt, /\[c2\] Tc2 \(read-only\)/);
   const badOnes = [JSON.stringify({ replacements: [rep({ kind: 'note' })], open: [] }), JSON.stringify({ replacements: [rep({ kind: 'bogus' })], open: [] }), JSON.stringify({ replacements: [{ ...rep(), extra: 1 }], open: [] }), JSON.stringify({ replacements: [], open: [], extra: 1 }), JSON.stringify({ replacements: 'x', open: [] }), JSON.stringify({ replacements: [rep({ quote: 5 })], open: [] }), '{']
   for (const t of badOnes) same(await steps.editBook(fake([t]).env, bible, []), { ok: false, code: 'bad_json' });
   same(await steps.editBook(fake([{ ok: false, code: 'cancelled' }]).env, bible, []), { ok: false, code: 'cancelled' });
@@ -125,4 +125,60 @@ test('suggest: known fields only, single line, clamped; unknown field or empty f
   const out = await steps.suggestSettings(fake([JSON.stringify({ reader: 'a\nb', structure: 'z'.repeat(300) })]).env, 'T', 'S', ['A']);
   same(JSON.parse(JSON.stringify(out.value.map(s => [s.field, s.value.length]))), [['reader', 3], ['structure', 200]]);
   for (const t of [JSON.stringify({ colour: 'red' }), '{}', JSON.stringify({ reader: 4 })]) same(await steps.suggestSettings(fake([t]).env, 'T', 'S', []), { ok: false, code: 'bad_json' });
+});
+
+test('plan: referential integrity (threads, children, overview, op references) and last-JSON-block extraction', async () => {
+  const withOps = ops => planJson({ top: { ops } });
+  const cases = [
+    planJson({ bible: { threads: [{ name: 'T', kind: 'setup', plantIn: 'zz', payoffIn: [] }] } }),
+    planJson({ bible: { threads: [{ name: 'T', kind: 'setup', plantIn: 'c1', payoffIn: ['zz'] }] } }),
+    planJson({ bible: { chapters: [chapter('c1', { children: ['zz'] }), chapter('c2')] } }),
+    planJson({ bible: { chapters: [chapter('c1', { overview: true }), chapter('c2')] } }),
+    withOps([{ kind: 'merge', reason: 'r', card: 'c2', into: 'zz' }]),
+    withOps([{ kind: 'move', reason: 'r', card: 'c2', parent: 'zz' }]),
+    withOps([{ kind: 'move', reason: 'r', card: 'c2', parent: 'root', after: 'zz' }]),
+    withOps([{ kind: 'rename', reason: 'r', card: 'zz', title: 'x' }])
+  ];
+  for (const text of cases) same(await steps.planBook(fake([text]).env, planInput), { ok: false, code: 'bad_json' });
+  const fine = planJson({ bible: { chapters: [chapter('c1', { overview: true, children: ['c2'] }), chapter('c2')] }, top: { ops: [{ kind: 'move', reason: 'r', card: 'c2', parent: 'c1', after: 'c1' }] } });
+  assert.equal((await steps.planBook(fake([fine]).env, planInput)).ok, true);
+  const merged = planJson({ bible: { chapters: [chapter('c1')], threads: [] }, top: { ops: [{ kind: 'merge', reason: 'r', card: 'c2', into: 'c1' }] } });
+  assert.equal((await steps.planBook(fake([merged]).env, planInput)).ok, true);
+  const talky = 'I searched first.\n{ "note": 1 }\nHere it is:\n' + JSON.stringify(JSON.parse(planJson()), null, 2);
+  assert.equal((await steps.planBook(fake([talky]).env, planInput)).ok, true);
+});
+
+test('draft: a meta lead-in line is a stub; English length counts words; Chinese counts characters', async () => {
+  const body = 'word '.repeat(300);
+  for (const lead of ['我先查一下資料。', 'Here is the chapter:', 'Let me write it.']) same(await steps.draftChapter(fake([lead + '\n\n' + body]).env, bible, 'c1', sheet, 300), { ok: false, code: 'stub' });
+  assert.equal((await steps.draftChapter(fake([body]).env, bible, 'c1', sheet, 300)).ok, true);
+  same(await steps.draftChapter(fake(['word '.repeat(50)]).env, bible, 'c1', sheet, 300), { ok: false, code: 'stub' });
+  const zh = fake(['字'.repeat(200)]);
+  zh.env.language = 'zh';
+  assert.equal((await steps.draftChapter(zh.env, bible, 'c1', sheet, 300)).ok, true);
+  assert.match(zh.calls[0].prompt, /about 300 characters/);
+});
+
+test('draft prompt: anti-generated-prose rules; edit prompt flags recurring machine-written formulas; research role', async () => {
+  const d = fake(['word '.repeat(300)]);
+  await steps.draftChapter(d.env, bible, 'c1', sheet, 300);
+  for (const needle of ['seasoned nonfiction author', 'not X but Y', 'no bullet or numbered lists', 'groups of three', '事實上']) assert.ok(d.calls[0].prompt.includes(needle), needle);
+  const e = fake([JSON.stringify({ replacements: [], open: [] })]);
+  await steps.editBook(e.env, bible, []);
+  assert.ok(e.calls[0].prompt.includes('machine-written'));
+  const r = fake([JSON.stringify({ facts: [{ claim: 'c', source: 's', sure: true }], details: '', figures: [], summary: '' })]);
+  await steps.researchChapter(r.env, bible, 'c1', { bibleRev: 1, planKey: 'k' });
+  assert.equal(r.calls[0].role, 'plan');
+});
+
+test('revise: overview chapter prompt says it only guides; chat accepts architecture, through, threads and bridge', async () => {
+  const ov = { ...bible, chapters: [chapter('c1', { overview: true, children: ['c2'] }), chapter('c2')] };
+  const { calls, env } = fake(['word '.repeat(300)]);
+  await steps.reviseChapter(env, ov, 'c1', [{ id: 'c1', title: 'A', text: 'd' }], sheet, 300);
+  assert.match(calls[0].prompt, /"overview":true/); assert.match(calls[0].prompt, /overview chapter only guides/);
+  const text = JSON.stringify({ reply: 'ok', edits: [{ kind: 'book', architecture: 'journey', through: 'new line', threads: [{ name: 'T', kind: 'question', plantIn: 'c1', payoffIn: ['c2'] }] }, { kind: 'chapter', chapterId: 'c2', bridge: 'hand over' }] });
+  const out = await steps.chatAtGate(fake([text]).env, bible, 'm', []);
+  assert.equal(out.value.edits[0].architecture, 'journey'); assert.equal(out.value.edits[1].bridge, 'hand over');
+  for (const edit of [{ kind: 'book', architecture: 'chaos' }, { kind: 'book', threads: [{ name: 'T', kind: 'question', plantIn: 'zz', payoffIn: [] }] }])
+    same(await steps.chatAtGate(fake([JSON.stringify({ reply: '', edits: [edit] })]).env, bible, 'm', []), { ok: false, code: 'bad_json' });
 });

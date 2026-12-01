@@ -10,7 +10,7 @@ Look for:
 - opening, ending, transition: a template opening ("上一章…", "Last chapter…"), a recap list or a closing question for the next chapter, or a formula repeated across chapters; rewrite that sentence.
 - thread: a thread the bible plants or pays off that the chapter does not, or a callback that names something never introduced.
 - overview: an overview chapter explaining what its children explain; cut it down to guiding.
-- voice: study-note language about sources or missing data ("現有資料不足", "我沒有核對過"); rewrite it as a plain statement or cut it.
+- voice: study-note language about sources or missing data ("現有資料不足", "我沒有核對過"), or a formula a reader would notice as machine-written when it recurs across chapters (the same contrast pattern, closing aphorisms, list-shaped passages); rewrite that sentence.
 
 Rules:
 - quote is copied exactly from the chapter text and occurs exactly once in that chapter; choose 10 to 60 characters, long enough to be unique. replacement replaces the quote only. note says what changed, at most 60 characters.

@@ -93,13 +93,19 @@ const strings = (value: unknown, max: number, each = SHORT): string[] => list(va
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T =>
   allowed.includes(value as T) ? (value as T) : bad();
 
+/** The reply as JSON: the whole text, else the first block that starts at a line start with `{` and parses (a model may talk first). */
 function json(text: string): unknown {
   const body = text.trim().replace(/^```(?:json)?\s*\n([\s\S]*)\n```$/, "$1");
-  try {
-    return JSON.parse(body);
-  } catch {
-    return bad();
+  const starts = [0, ...[...body.matchAll(/\n(?=\{)/g)].map(match => match.index + 1)];
+  for (const start of starts) {
+    const tail = body.slice(start).replace(/\n?```\s*$/, "");
+    try {
+      return JSON.parse(tail);
+    } catch {
+      /* try the next block start */
+    }
   }
+  return bad();
 }
 const unique = (ids: string[]): string[] => (new Set(ids).size === ids.length ? ids : bad());
 
@@ -117,6 +123,8 @@ async function ask<T>(
     throw error;
   }
 }
+/** Target lengths count words for English and characters otherwise. */
+const unit = (env: StepEnv): string => (env.language === "en" ? "words" : "characters");
 const language = (env: StepEnv, anchor: string): string => languageInstruction(env.language, anchor);
 const data = (value: unknown): string => JSON.stringify(value);
 const round = (bible: Bible): Bible => ({ ...bible, factSummaries: {} });
@@ -147,15 +155,25 @@ export const prompts = {
     renderTemplate(draftTemplate, {
       languageInstruction: language(env, bible.title),
       target: String(target),
+      unit: unit(env),
       bible: data(round(bible)),
       chapter: data(chapter),
       summaries: summaries(bible),
       facts: data({ facts: facts.facts, details: facts.details, figures: facts.figures })
     }),
-  revise: (env: StepEnv, bible: Bible, chapterId: string, drafts: ChapterText[], target: number): string =>
+  revise: (
+    env: StepEnv,
+    bible: Bible,
+    chapterId: string,
+    drafts: ChapterText[],
+    facts: FactSheet,
+    target: number
+  ): string =>
     renderTemplate(reviseTemplate, {
       languageInstruction: language(env, bible.title),
       target: String(target),
+      unit: unit(env),
+      facts: data({ facts: facts.facts, details: facts.details }),
       bible: data(round(bible)),
       chapterId,
       drafts: chaptersText(drafts)
@@ -301,6 +319,24 @@ export async function planBook(
     ]);
     const gone = new Set(ops.flatMap(op => (op.kind === "remove" || op.kind === "merge" ? [op.card] : [])));
     if (ids.some(id => !known.has(id)) || input.cards.some(card => !ids.includes(card.id) && !gone.has(card.id))) bad();
+    const threads = list(rec.threads, 12).map(parseThread);
+    const allowed = new Set([...ids, ...known, input.rootId]);
+    const refs = ops.flatMap(op =>
+      ("card" in op ? [op.card] : []).concat(
+        "into" in op ? [op.into] : [],
+        "parent" in op ? [op.parent] : [],
+        "after" in op && op.after ? [op.after] : []
+      )
+    );
+    if (
+      refs.some(ref => !allowed.has(ref)) ||
+      threads.some(thread => !ids.includes(thread.plantIn) || thread.payoffIn.some(id => !ids.includes(id))) ||
+      chapters.some(
+        chapter =>
+          (chapter.children ?? []).some(id => !ids.includes(id)) || (chapter.overview && !chapter.children?.length)
+      )
+    )
+      bad();
     const bible: Bible = {
       v: 1,
       title: word(rec.title),
@@ -308,7 +344,7 @@ export async function planBook(
       goal: str(rec.goal),
       architecture: oneOf(rec.architecture, BOOK_ARCHITECTURES),
       through: str(rec.through, THESIS_MAX * 2),
-      threads: list(rec.threads, 12).map(parseThread),
+      threads,
       voice: parseVoice(rec.voice),
       style: parseStyle(rec.style),
       terms: parseTerms(rec.terms),
@@ -359,7 +395,7 @@ export async function researchChapter(
 
 // ── draft / revise ──
 /** Pure Markdown, or null (a stub): nothing but headings/markers, shorter than STUB_RATIO of the target, or an unclosed code fence. */
-export function checkChapterText(raw: string, target: number): string | null {
+export function checkChapterText(raw: string, target: number, words = false): string | null {
   const text = raw
     .trim()
     .replace(/^```(?:markdown|md)?\s*\n([\s\S]*)\n```$/, "$1")
@@ -369,9 +405,13 @@ export function checkChapterText(raw: string, target: number): string | null {
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/^#+\s.*$/gm, "")
     .replace(/\s+/g, "");
-  if (!prose || text.length < target * STUB_RATIO || (text.match(/^```/gm) ?? []).length % 2) return null;
+  const length = words ? text.split(/\s+/).length : text.length;
+  const lead = text.split("\n", 1)[0];
+  if (/^(我先查|我先搜|我來查|讓我先|讓我來|Let me|Here is|Here's|以下是)/i.test(lead)) return null;
+  if (!prose || length < target * STUB_RATIO || (text.match(/^```/gm) ?? []).length % 2) return null;
   return text;
 }
+/** `target` is in words for English and characters otherwise. */
 async function writeStep(env: StepEnv, prompt: string, target: number): Promise<StepResult<string>> {
   const result = await env.ai.call({
     role: "write",
@@ -381,7 +421,7 @@ async function writeStep(env: StepEnv, prompt: string, target: number): Promise<
     signal: env.signal
   });
   if (!result.ok) return result;
-  const text = checkChapterText(result.text, target);
+  const text = checkChapterText(result.text, target, env.language === "en");
   return text === null ? { ok: false, code: "stub" } : { ok: true, value: text };
 }
 /** First draft of one chapter (run all chapters in parallel). */
@@ -403,9 +443,10 @@ export function reviseChapter(
   bible: Bible,
   chapterId: string,
   drafts: ChapterText[],
+  facts: FactSheet,
   target: number
 ): Promise<StepResult<string>> {
-  return writeStep(env, prompts.revise(env, bible, chapterId, drafts, target), target);
+  return writeStep(env, prompts.revise(env, bible, chapterId, drafts, facts, target), target);
 }
 
 // ── edit / proof / notes ──
@@ -473,10 +514,14 @@ export function applyReaderNotes(
 }
 
 // ── chat / suggest (no web) ──
+const threadsIn = (value: unknown, bible: Bible): BibleThread[] =>
+  list(value, 12)
+    .map(parseThread)
+    .filter(thread => bible.chapters.some(chapter => chapter.id === thread.plantIn) || bad());
 function parseEdit(value: unknown, index: number, bible: Bible): BibleEdit {
   const kind = (value as Rec | null)?.kind;
   if (kind === "chapter") {
-    const rec = shape(value, ["kind", "chapterId"], ["thesis", "covers", "examples", "role"]);
+    const rec = shape(value, ["kind", "chapterId"], ["thesis", "covers", "examples", "role", "bridge"]);
     const chapterId = word(rec.chapterId, 60);
     if (!bible.chapters.some(chapter => chapter.id === chapterId)) bad();
     return {
@@ -485,18 +530,26 @@ function parseEdit(value: unknown, index: number, bible: Bible): BibleEdit {
       ...(rec.thesis === undefined ? {} : { thesis: str(rec.thesis, THESIS_MAX) }),
       ...(rec.covers === undefined ? {} : { covers: strings(rec.covers, 8) }),
       ...(rec.examples === undefined ? {} : { examples: parseExamples(rec.examples) }),
-      ...(rec.role === undefined ? {} : { role: oneOf(rec.role, BOOK_ROLES) })
+      ...(rec.role === undefined ? {} : { role: oneOf(rec.role, BOOK_ROLES) }),
+      ...(rec.bridge === undefined ? {} : { bridge: str(rec.bridge) })
     };
   }
   if (kind === "book") {
-    const rec = shape(value, ["kind"], ["reader", "goal", "voice", "style", "terms"]);
+    const rec = shape(
+      value,
+      ["kind"],
+      ["reader", "goal", "voice", "style", "terms", "architecture", "through", "threads"]
+    );
     return {
       kind,
       ...(rec.reader === undefined ? {} : { reader: str(rec.reader) }),
       ...(rec.goal === undefined ? {} : { goal: str(rec.goal) }),
       ...(rec.voice === undefined ? {} : { voice: parseVoice(rec.voice) }),
       ...(rec.style === undefined ? {} : { style: parseStyle(rec.style) }),
-      ...(rec.terms === undefined ? {} : { terms: parseTerms(rec.terms) })
+      ...(rec.terms === undefined ? {} : { terms: parseTerms(rec.terms) }),
+      ...(rec.architecture === undefined ? {} : { architecture: oneOf(rec.architecture, BOOK_ARCHITECTURES) }),
+      ...(rec.through === undefined ? {} : { through: str(rec.through, THESIS_MAX * 2) }),
+      ...(rec.threads === undefined ? {} : { threads: threadsIn(rec.threads, bible) })
     };
   }
   if (kind === "structure") return { kind, op: parseOp(shape(value, ["kind", "op"]).op, `c${index + 1}`) };

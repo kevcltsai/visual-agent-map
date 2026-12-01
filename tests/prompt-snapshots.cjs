@@ -403,7 +403,7 @@ test('collect snapshots: picture-book engine v2 steps (core/book/prompts, one pe
       ['plan', P.plan(env, { title: 'Western art', summary: 'Painting through the ages', rootId: 'root', cards: [{ id: 'c1', title: 'Renaissance', summary: 'Perspective', parent: 'root' }, { id: 'c2', title: 'Baroque', summary: 'Light', parent: 'root' }], settings: { reader: 'Curious adults', structure: 'story first' } })],
       ['research', P.research(env, bible, bible.chapters[0])],
       ['draft', P.draft(env, bible, bible.chapters[0], sheet, 3000)],
-      ['revise', P.revise(env, bible, 'c1', text, 3000)],
+      ['revise', P.revise(env, bible, 'c1', text, sheet, 3000)],
       ['edit', P.edit(env, bible, text)],
       ['proof', P.proof(env, bible, text[0])],
       ['notes', P.notes(env, bible, text[0], 'Shorten the opening')],

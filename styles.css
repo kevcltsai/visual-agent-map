@@ -2403,8 +2403,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-analysis-mode button { flex: 1; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .vam-analysis-mode button.is-active { background: var(--background-modifier-active-hover); color: var(--text-accent); font-weight: var(--font-semibold); }
 .vam-analysis-review { display: flex; flex-direction: column; gap: var(--size-4-2); margin-top: var(--size-4-3); max-width: 44rem; margin-inline: auto; width: 100%; }
-.vam-analysis-review-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
-.vam-analysis-outline { display: flex; flex-direction: column; gap: var(--size-2-2); }
+.vam-analysis-review-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); position: sticky; bottom: 0; padding-block: var(--size-4-2); background: var(--background-primary); }
+.vam-analysis-outline { display: flex; flex-direction: column; gap: var(--size-2-2); max-height: 40vh; overflow-y: auto; }
 .vam-analysis-row { display: flex; align-items: center; gap: var(--size-4-2); padding-left: calc(var(--vam-analysis-depth, 0) * var(--size-4-5)); }
 .vam-analysis-title { flex: 1; min-width: 0; }
 .vam-analysis-title.is-root { font-weight: var(--font-semibold); }

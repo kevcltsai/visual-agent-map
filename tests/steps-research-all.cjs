@@ -195,3 +195,33 @@ test('every unresearched leaf locked or busy: the batch is not started, they are
   assert.deepEqual(h.log, ['integrate:p2', 'integrate:r']);
   assert.deepEqual(plain(result), { done: 2, skipped: 4 + 3, failed: 0, stopped: false, notStarted: false });
 });
+
+test('stop: kills the leaf batch under its own research-all key, never the multi-research key; the batch runs under that key', () => {
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const stopFn = view.slice(view.indexOf('private stopResearchAll(): void {'), view.indexOf('/** 全部研究 (map level)'));
+  assert.match(stopFn, /expansionCoordinator\?\.stop\(this\.researchAllLeafKey\(\)\)/);
+  assert.doesNotMatch(stopFn, /multiResearchKey/);
+  assert.match(view, /researchAllLeafKey\(\): string \{\s*return `research-all-leaves:\$\{this\.path\}`;/);
+  assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
+  // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
+  assert.match(view, /ids,\s*this\.researchAllLeafKey\(\)\s*\);/);
+  assert.match(view, /const key = batchKey \?\? this\.multiResearchKey\(\);/);
+});
+
+test('coordinator: after launch the external signal no longer reaches the batch; stopping the research-all key aborts it and leaves a multi-research batch running', async () => {
+  const { ShallowExpansionCoordinator } = loadSource(`export * from "./experiences/visual-map/expansion-batch";`);
+  const coordinator = new ShallowExpansionCoordinator(new Map(), new Map());
+  const external = new AbortController();
+  const seen = {};
+  const child = path => ({ id: path, path });
+  const hold = name => (c, signal, accepted) => new Promise(resolve => { accepted(); seen[name] = signal; signal.addEventListener('abort', () => resolve(), { once: true }); });
+  await coordinator.start('research-all-leaves:m.md', [child('a')], hold('all'), () => {}, external.signal);
+  await coordinator.start('multi-research:m.md', [child('b')], hold('multi'), () => {});
+  external.abort();
+  assert.equal(seen.all.aborted, false, 'the signal alone does not stop a launched batch');
+  coordinator.stop('research-all-leaves:m.md');
+  assert.equal(seen.all.aborted, true);
+  assert.equal(seen.multi.aborted, false, 'the user multi-research batch survives');
+  assert.equal(coordinator.isRunning('multi-research:m.md'), true);
+  coordinator.stop('multi-research:m.md');
+});

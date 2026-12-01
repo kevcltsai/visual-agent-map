@@ -21913,12 +21913,17 @@ export class VisualAgentMapView extends ItemView {
   private researchAllKey(): string {
     return `research-all:${this.path}`;
   }
+  /** The coordinator key of 全部研究's leaf batch: its own, so stopping it never touches the user's own multi-research batch. */
+  private researchAllLeafKey(): string {
+    return `research-all-leaves:${this.path}`;
+  }
   private researchAllHasSources(): boolean {
     return (this.mapSourcesControl?.sourceCount ?? 0) > 0;
   }
-  /** Stops 全部研究 on this map: the chain's controller; the leaf batch stops through the same signal (nothing not yet started starts, nothing is written after). */
+  /** Stops 全部研究 on this map: the chain's controller, and its own leaf batch through the coordinator (processes killed, nothing written after). */
   private stopResearchAll(): void {
     this.researchAllRuns.stop(this.researchAllKey());
+    this.plugin.expansionCoordinator?.stop(this.researchAllLeafKey());
   }
   /** 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last. */
   private async startResearchAll(mode: ResearchAllMode): Promise<void> {
@@ -21968,7 +21973,8 @@ export class VisualAgentMapView extends ItemView {
                 ),
               signal,
               undefined,
-              ids
+              ids,
+              this.researchAllLeafKey()
             );
           }),
         refresh: async () => {
@@ -22098,7 +22104,9 @@ export class VisualAgentMapView extends ItemView {
     /** Hears each card as it comes out (succeeded, failed or stopped); a throw here never touches the batch. */
     onTopic?: (topic: ChatWorkTopic) => void,
     /** The topics to research; undefined takes the multi-selection (every caller but 全部研究). */
-    explicitIds?: readonly string[]
+    explicitIds?: readonly string[],
+    /** The coordinator key of the batch; undefined is this map's multi-research key (every caller but 全部研究). */
+    batchKey?: string
   ): Promise<void> {
     let told = false;
     const tell = (outcome: ChatResearchOutcome): void => {
@@ -22122,7 +22130,8 @@ export class VisualAgentMapView extends ItemView {
           batchStarted = true;
         },
         onTopic,
-        explicitIds
+        explicitIds,
+        batchKey
       );
     } finally {
       // Every way out that never started a batch tells it; a started one tells itself when it ends.
@@ -22137,12 +22146,13 @@ export class VisualAgentMapView extends ItemView {
     signal: AbortSignal | undefined,
     markStarted: () => void,
     onTopic?: (topic: ChatWorkTopic) => void,
-    explicitIds?: readonly string[]
+    explicitIds?: readonly string[],
+    batchKey?: string
   ): Promise<void> {
     const wanted = explicitIds ?? [...this.selection.state.multiSelected];
     if (!this.map || !wanted.length) return;
     const languageSource = this.batchLanguageSource();
-    const key = this.multiResearchKey();
+    const key = batchKey ?? this.multiResearchKey();
     if (this.plugin.expansionCoordinator.isRunning(key)) {
       new Notice(t("ui.multi_research_already_running"));
       return;

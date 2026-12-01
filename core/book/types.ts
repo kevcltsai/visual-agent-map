@@ -383,6 +383,7 @@ export interface AiCall {
   timeoutMs: number;
   signal: AbortSignal;
 }
+/** `text` is only the model's final message (no lead-in from earlier turns or tool use). The call must honour `signal`. */
 export interface AiPort {
   /** Reserves one budget call before sending; resolves to the model text or a {@link StepFailure}. */
   call(request: AiCall): Promise<{ ok: true; text: string } | { ok: false; code: StepFailure }>;
@@ -403,9 +404,13 @@ export type BibleEdit =
       covers?: string[];
       examples?: BibleExample[];
       role?: BookRole;
+      bridge?: string;
     }
   | {
       kind: "book";
+      architecture?: BookArchitecture;
+      through?: string;
+      threads?: BibleThread[];
       voice?: Bible["voice"];
       style?: Bible["style"];
       terms?: BibleTerm[];

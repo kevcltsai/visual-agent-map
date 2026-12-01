@@ -323,6 +323,9 @@ export async function downloadCover(
 // ── Commons search ──
 export const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
 export const COMMONS_REQUEST_MS = 10_000;
+/** A 429 that names a longer wait than this ends the slot's search; at most this many seconds in all for a run. */
+const COMMONS_RETRY_MAX_MS = 30_000;
+export const COMMONS_RUN_BACKOFF_MS = 180_000;
 const FIT_MS = 90_000;
 const QUERIES_PER_SLOT = 3;
 const FIT_TRIES = 3;
@@ -352,9 +355,19 @@ export interface ImageEnv {
   /** Tests only: the slot limit and the pause between Commons requests. */
   slotMs?: number;
   spacingMs?: number;
+  /** The run's 429 waits so far (shared by its slots); absent: one budget for the whole process. */
+  run?: { waited: number };
 }
 export type ImageFailure =
-  "cancelled" | "timeout" | "no_response" | "no_result" | "licence" | "duplicate" | "mismatch" | "provider";
+  | "cancelled"
+  | "timeout"
+  | "no_response"
+  | "no_result"
+  | "licence"
+  | "duplicate"
+  | "mismatch"
+  | "provider"
+  | "no_picture";
 export type ImageResult = { ok: true; figure: PlacedFigure; off: boolean } | { ok: false; code: ImageFailure };
 interface Candidate {
   title: string;
@@ -454,14 +467,39 @@ function parseAnswer(text: string): Candidate[] {
 }
 
 let queueTail: Promise<void> = Promise.resolve();
-/** One Commons request at a time for every slot, `spacing` ms apart (a burst is what draws the 429). */
-function turn<T>(spacing: number, run: () => Promise<T>): Promise<T> {
-  const answer = queueTail.then(run);
-  queueTail = answer.then(
-    () => new Promise<void>(r => window.setTimeout(r, spacing)),
-    () => undefined
-  );
-  return answer;
+/** Every slot waits while a 429's Retry-After runs (epoch ms). */
+let pausedUntil = 0;
+/** What one run has spent waiting on 429 answers; once over {@link COMMONS_RUN_BACKOFF_MS} nothing more is asked. */
+const commonsRun = { waited: 0 };
+/** Resolves true when `work` settles, false when `signal` aborts first. */
+const settled = (work: Promise<unknown>, signal: AbortSignal): Promise<boolean> =>
+  new Promise(resolve => {
+    const onAbort = (): void => resolve(false);
+    if (signal.aborted) return resolve(false);
+    signal.addEventListener("abort", onAbort, { once: true });
+    const done = (): void => (signal.removeEventListener("abort", onAbort), resolve(true));
+    work.then(done, done);
+  });
+/**
+ * One Commons request at a time for every slot, `spacing` ms apart (a burst is what draws the 429). The wait for the turn and for a
+ * 429 pause races `signal`: an aborted slot leaves the line at once, never runs and never pays the spacing. Undefined: it did not run.
+ */
+async function turn<T>(spacing: number, signal: AbortSignal, run: () => Promise<T>): Promise<T | undefined> {
+  const before = queueTail;
+  let release = (): void => undefined;
+  queueTail = new Promise<void>(resolve => (release = resolve));
+  if (!(await settled(before, signal))) {
+    void before.then(release); // pass the turn on once the one ahead is done
+    return undefined;
+  }
+  try {
+    const pause = pausedUntil - Date.now();
+    if (pause > 0) await settled(new Promise<void>(r => window.setTimeout(r, pause)), signal);
+    return signal.aborted ? undefined : await run();
+  } finally {
+    if (signal.aborted) release();
+    else window.setTimeout(release, spacing);
+  }
 }
 /** `work`'s answer, or undefined after `ms` or on abort (a failed request is undefined too). */
 function bounded<T>(work: Promise<T>, ms: number, signal: AbortSignal): Promise<T | undefined> {
@@ -534,9 +572,10 @@ export async function fitCheck(ai: AiPort, request: FitRequest, signal: AbortSig
 }
 /** One plain line: no line breaks, no markup characters, capped. */
 const oneLine = (value: unknown, max: number): string =>
+  // A whitelist: letters, digits, marks and a few plain punctuation marks; everything else (%, #, $, =, *, |, ~, <, [, \\, /, &) becomes a space.
   typeof value === "string"
     ? value
-        .replace(/[*_`<>[\]〔〕]/g, " ")
+        .replace(/[^\p{L}\p{N}\p{M} .,;:'"’“”「」『』（）、。，；：！？·…—–()!?-]+/gu, " ")
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, max)
@@ -574,21 +613,26 @@ export async function findForSlot(slot: ImageSlot, env: ImageEnv): Promise<Image
     let answered = false;
     let refusal: ImageFailure = "no_result";
     let fits = 0;
+    const run = env.run ?? commonsRun;
     for (const query of queries) {
       let got: CommonsResponse | undefined;
-      for (let retry = 0; retry < 2; retry++) {
-        got = await turn(env.spacingMs ?? 1000, () =>
-          signal.aborted
-            ? Promise.resolve(undefined)
-            : bounded(
-                Promise.resolve().then(() => env.fetch(searchUrl(query))),
-                COMMONS_REQUEST_MS,
-                signal
-              )
+      for (let retry = 0; retry < 3; retry++) {
+        if (run.waited >= COMMONS_RUN_BACKOFF_MS) break;
+        got = await turn(env.spacingMs ?? 1000, signal, () =>
+          bounded(
+            Promise.resolve().then(() => env.fetch(searchUrl(query))),
+            COMMONS_REQUEST_MS,
+            signal
+          )
         );
-        const wait = got?.status === 429 ? retryAfterMs(got.headers, Date.now()) : undefined;
-        if (wait === undefined || wait > COVER_RETRY_MAX_MS) break;
-        await bounded(new Promise<void>(r => window.setTimeout(r, wait)), wait + 50, signal);
+        if (got?.status !== 429) break;
+        const wait = retryAfterMs(got.headers, Date.now()) ?? 2000 * 2 ** retry;
+        if (wait > COMMONS_RETRY_MAX_MS || run.waited + wait > COMMONS_RUN_BACKOFF_MS) {
+          run.waited = COMMONS_RUN_BACKOFF_MS; // asked to slow down for too long: ask nothing more this run
+          break;
+        }
+        run.waited += wait;
+        pausedUntil = Math.max(pausedUntil, Date.now() + wait); // every slot waits, not only this one
       }
       if (signal.aborted) return stopped();
       if (got?.status !== 200) continue;
@@ -608,22 +652,30 @@ export async function findForSlot(slot: ImageSlot, env: ImageEnv): Promise<Image
         if (fits++ >= FIT_TRIES) break;
         const shown = await downloadCover(c.url, env.download, { signal, timeoutMs: COVER_TIMEOUT_MS });
         if (signal.aborted) return stopped();
-        if (!shown.ok) continue; // a picture that cannot be looked at is not placed
-        const fit = await fitCheck(
-          env.ai,
-          {
-            chapter: env.chapter,
-            subject: slot.subject,
-            kind: slot.kind,
-            title: c.title,
-            about: c.about,
-            language: env.language,
-            imageDataUrl: dataUrl(shown.bytes, shown.mime)
-          },
-          signal,
-          Math.min(FIT_MS, env.slotMs ?? IMAGE_SLOT_TIMEOUT_MS)
+        if (!shown.ok) {
+          refusal = "no_picture"; // a picture that cannot be looked at is not placed
+          continue;
+        }
+        const fitMs = Math.min(FIT_MS, env.slotMs ?? IMAGE_SLOT_TIMEOUT_MS);
+        const fit = await bounded(
+          fitCheck(
+            env.ai,
+            {
+              chapter: env.chapter,
+              subject: slot.subject,
+              kind: slot.kind,
+              title: c.title,
+              about: c.about,
+              language: env.language,
+              imageDataUrl: dataUrl(shown.bytes, shown.mime)
+            },
+            signal,
+            fitMs
+          ),
+          fitMs + 1000,
+          signal
         );
-        if (signal.aborted) return stopped();
+        if (signal.aborted || !fit) return stopped();
         if (!fit.ok) {
           if (fit.code === "provider") return { ok: false, code: "provider" };
           refusal = "mismatch"; // a model answer that cannot be read is no fit

@@ -155,7 +155,7 @@ const withMeta = (n, license, extra = {}) => { const f = file(n, extra); f.image
 const reply = (...pages) => async () => ({ status: 200, text: JSON.stringify({ query: { pages } }) });
 const fit = (...verdicts) => { const calls = []; return { calls, call: async req => { calls.push(req); const v = verdicts[Math.min(calls.length, verdicts.length) - 1]; return typeof v === 'string' ? { ok: false, code: v } : { ok: true, text: JSON.stringify(v) }; } }; };
 const shot = async () => answer(JPEG, 'image/jpeg');
-const env = (fetch, ai, extra = {}) => ({ ai, fetch, download: shot, signal: new AbortController().signal, chapter: '咖啡', used: new Set(), spacingMs: 0, ...extra });
+const env = (fetch, ai, extra = {}) => ({ ai, fetch, download: shot, signal: new AbortController().signal, chapter: '咖啡', used: new Set(), spacingMs: 0, run: { waited: 0 }, ...extra });
 const YES = { fits: true, caption: 'A burr grinder with *beans*.' };
 
 test('findForSlot: a fitting open-licence file is placed with hash, licence, a cleaned caption and the images role', async () => {
@@ -222,10 +222,8 @@ test('findForSlot: a search that never answers times out at the slot limit; erro
 });
 
 test('findForSlot: a slot limit also stops a slow model look; cancel before and during the search and the look is "cancelled" and places nothing', async () => {
-  const slowAi = { call: () => new Promise(() => {}) };
   const slow = await img.findForSlot(SLOT, env(reply(file(1)), { call: (req) => new Promise(resolve => req.signal.addEventListener('abort', () => resolve({ ok: false, code: 'timeout' }))) }, { slotMs: 40 }));
   assert.equal(slow.code, 'timeout');
-  void slowAi;
   const pre = new AbortController(); pre.abort();
   const ai = fit(YES);
   assert.equal((await img.findForSlot(SLOT, env(reply(file(1)), ai, { signal: pre.signal }))).code, 'cancelled');
@@ -278,5 +276,40 @@ test('findForSlot: a thumbnail that cannot be downloaded (or has the wrong type)
   assert.deepEqual([r.ok, ai.calls.length, /Coffee_grinder_2/.test(r.figure.url)], [true, 1, true]);
   const ai2 = fit(YES);
   r = await img.findForSlot(SLOT, env(reply(file(1)), ai2, { download: async () => answer(JPEG, 'text/html') }));
-  assert.deepEqual([r.ok, r.code, ai2.calls.length], [false, 'no_result', 0]);
+  assert.deepEqual([r.ok, r.code, ai2.calls.length], [false, 'no_picture', 0]);
+});
+
+test('findForSlot: slots cancelled while queued return promptly (no spacing paid); a queued slot still times out at its own limit', async () => {
+  const spacing = 1000;
+  const hang = () => new Promise(() => {});
+  const ctl = new AbortController();
+  setTimeout(() => ctl.abort(), 50);
+  const from = Date.now();
+  const all = await Promise.all([1, 2, 3, 4, 5].map(() => img.findForSlot(SLOT, env(hang, fit(YES), { signal: ctl.signal, spacingMs: spacing }))));
+  assert.deepEqual(all.map(r => r.code), Array(5).fill('cancelled'));
+  assert.ok(Date.now() - from < spacing, 'all five returned together');
+  const head = img.findForSlot(SLOT, env(hang, fit(YES), { slotMs: 300, spacingMs: 1000 }));
+  const queued = await img.findForSlot(SLOT, env(hang, fit(YES), { slotMs: 40, spacingMs: 1000 }));
+  assert.equal(queued.code, 'timeout');
+  assert.equal((await head).code, 'timeout');
+});
+
+test('findForSlot: a 429 with a short Retry-After pauses and is asked again; a long one stops the run\'s searching', async () => {
+  let n = 0;
+  const once = async () => (++n === 1 ? { status: 429, text: '', headers: { 'Retry-After': '0' } } : { status: 200, text: JSON.stringify({ query: { pages: [file(1)] } }) });
+  assert.equal((await img.findForSlot(SLOT, env(once, fit(YES)))).ok, true);
+  const run = { waited: 0 };
+  let calls = 0;
+  const long = async () => { calls++; return { status: 429, text: '', headers: { 'Retry-After': '99' } }; };
+  await img.findForSlot(SLOT, env(long, fit(YES), { run }));
+  await img.findForSlot(SLOT, env(long, fit(YES), { run }));
+  assert.equal(calls, 1, 'the second slot asks nothing');
+});
+
+test('composeFigure: markdown-active characters in caption, subject and licence never reach the note', () => {
+  const nasty = '%%hide%% #tag $x$ ==mark== https://evil.example/x ~~s~~ <b> [l](u) | `c` \\';
+  const out = img.composeFigure({ id: 's', hash: 'h', url: URL1, page: 'https://commons.wikimedia.org/wiki/File:A.jpg', licence: nasty, caption: nasty, subject: nasty, kind: 'photo' });
+  const rest = out.block.split('\n').slice(0, 2).join('\n').replace(URL1, '') + out.source.replace('https://commons.wikimedia.org/wiki/File:A.jpg', '');
+  for (const bad of ['%', '#', '$', '==', '~', '<', '`', '|', '\\', '//']) assert.ok(!rest.includes(bad), bad);
+  assert.ok(out.block.split('\n')[1].includes('hide') && /^\*[^*]+\*$/.test(out.block.split('\n')[1]));
 });

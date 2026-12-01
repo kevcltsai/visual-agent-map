@@ -281,7 +281,7 @@ test('i18n: the locked notice and the toggle names exist in every language', () 
 // The lock lives in the selection bar's More menu now: open it and take the lock entry (title, disabled, click) as a button-like object.
 const selectionButton = (h) => {
   const entries = [];
-  h.view.newMenu = () => { const m = { addItem(build) { const it = { attrs: {} }; const chain = { setTitle(t) { it.text = t; it.attrs.title = t; it.attrs['aria-label'] = t; return chain; }, setIcon() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = () => fn(); return chain; } }; build(chain); entries.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
+  h.view.newMenu = () => { const m = { addItem(build) { const it = { attrs: {} }; const chain = { setTitle(t) { it.text = t; it.attrs.title = t; it.attrs['aria-label'] = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = () => fn(); return chain; } }; build(chain); entries.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
   h.view.openSelectionMoreMenu({}, h.view.selection.state.multiSelected.size);
   const entry = entries.find(i => /lock|鎖|解除/i.test(i.text));
   if (entry) entry.attrs['aria-pressed'] = /解除|Unlock/.test(entry.text) ? 'true' : / \(/.test(entry.text) ? 'mixed' : 'false';
@@ -337,12 +337,12 @@ test('03 bulk: nothing selected has no menu row; a selection with no lockable ca
   h.view.selection.replaceMulti([h.nodes[0].id]);
   h.view.isArgumentCard = () => true;
   const reasons = [];
-  h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.text = t; return chain; }, setIcon() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; chain.dom = { setAttr() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); if (it.disabled) it.reason = reasons.at(-1); (m.entries ??= []).push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
+  h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.text = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; chain.dom = { setAttr() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); if (it.disabled) it.reason = reasons.at(-1); (m.entries ??= []).push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
   const menu = h.view.newMenu(); h.view.newMenu = () => menu;
   h.view.openSelectionMoreMenu({}, 1);
   const lock = menu.entries.find(i => i.text === 'Lock from AI');
   assert.ok(lock, 'still listed'); assert.equal(lock.disabled, true); assert.equal(lock.reason, 'None of the selected cards can be locked');
-  assert.equal(menu.entries.at(-1).text, 'Selection help', 'the help is the last row');
+  assert.equal(menu.entries.at(-1).text, 'Delete selected', 'Remove (the warning row) is the last row; the help row is gone');
   assert.match(read('experiences/visual-map/view.ts'), /openSelectionMoreMenu\(event: MouseEvent, count: number\)[\s\S]*?actionsFor\("more", context\)/, 'the bar\'s More menu is made from the card action list');
 });
 

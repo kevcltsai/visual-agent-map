@@ -15119,9 +15119,15 @@ export class VisualAgentMapView extends ItemView {
   private renderSelectToggle(zoom: HTMLElement): void {
     const selecting = this.selection.state.multiSelectMode;
     zoom.createSpan({ cls: "vam-controls-sep", attr: { "aria-hidden": "true" } });
-    const group = zoom.createDiv({ cls: "vam-select-toggle", attr: { role: "group", "aria-label": t("ui.select_toggle") } });
+    const group = zoom.createDiv({
+      cls: "vam-select-toggle",
+      attr: { role: "group", "aria-label": t("ui.select_toggle") }
+    });
     const segment = (on: boolean, text: string, key?: string): void => {
-      const button = group.createEl("button", { cls: "vam-select-toggle-segment", attr: { "aria-pressed": String(on) } });
+      const button = group.createEl("button", {
+        cls: "vam-select-toggle-segment",
+        attr: { "aria-pressed": String(on) }
+      });
       if (on) button.addClass("is-active");
       button.createSpan({ text });
       if (key) button.createSpan({ cls: "vam-select-toggle-key", text: key });

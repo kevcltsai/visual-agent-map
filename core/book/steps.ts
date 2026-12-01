@@ -46,6 +46,7 @@ export interface StepEnv {
   ai: AiPort;
   language: ContentLanguage;
   signal: AbortSignal;
+  lengthUnit: "words" | "characters";
 }
 export type StepResult<T> = { ok: true; value: T } | { ok: false; code: StepFailure };
 export interface MapCard {
@@ -123,8 +124,8 @@ async function ask<T>(
     throw error;
   }
 }
-/** Target lengths count words for English and characters otherwise. */
-const unit = (env: StepEnv): string => (env.language === "en" ? "words" : "characters");
+/** Target lengths are counted in `StepEnv.lengthUnit`: the caller picks words for languages written with spaces, characters otherwise. */
+const unit = (env: StepEnv): string => env.lengthUnit;
 const language = (env: StepEnv, anchor: string): string => languageInstruction(env.language, anchor);
 const data = (value: unknown): string => JSON.stringify(value);
 const round = (bible: Bible): Bible => ({ ...bible, factSummaries: {} });
@@ -421,7 +422,7 @@ async function writeStep(env: StepEnv, prompt: string, target: number): Promise<
     signal: env.signal
   });
   if (!result.ok) return result;
-  const text = checkChapterText(result.text, target, env.language === "en");
+  const text = checkChapterText(result.text, target, env.lengthUnit === "words");
   return text === null ? { ok: false, code: "stub" } : { ok: true, value: text };
 }
 /** First draft of one chapter (run all chapters in parallel). */

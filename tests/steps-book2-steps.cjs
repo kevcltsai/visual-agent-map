@@ -7,7 +7,7 @@ const support = require('./support.cjs');
 const steps = support.load('core/book/steps.ts', { obsidian: support.obsidian });
 const same = (actual, expected) => assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected);
 const ctl = new AbortController();
-const fake = replies => { const calls = []; return { calls, env: { language: 'en', signal: ctl.signal, ai: { async call(request) { calls.push(request); const next = replies.shift(); return typeof next === 'string' ? { ok: true, text: next } : next; } } } }; };
+const fake = replies => { const calls = []; return { calls, env: { language: 'en', lengthUnit: 'words', signal: ctl.signal, ai: { async call(request) { calls.push(request); const next = replies.shift(); return typeof next === 'string' ? { ok: true, text: next } : next; } } } }; };
 const chapter = (id, extra = {}) => ({ id, title: `T${id}`, role: 'body', thesis: `thesis ${id}`, covers: ['a'], overview: false, examples: [{ name: `Ex${id}`, angle: 'x' }], ...extra });
 const bible = { v: 1, title: 'Book', reader: 'r', goal: 'g', architecture: 'narrative', through: 'tl', threads: [], voice: { sample: 's', rules: ['r1'] }, style: { years: 'Y', numerals: 'N' }, terms: [{ canonical: 'Churchill', variants: ['Church'] }], chapters: [chapter('c1'), chapter('c2')], factSummaries: { c1: 'SUM-ONE', c2: 'SUM-TWO' } };
 const sheet = { chapterId: 'c1', bibleRev: 3, planKey: 'k', facts: [{ claim: 'FACT-ONE', source: 'src', sure: true }], details: 'det', figures: [], summary: 'sum' };
@@ -154,7 +154,7 @@ test('draft: a meta lead-in line is a stub; English length counts words; Chinese
   assert.equal((await steps.draftChapter(fake([body]).env, bible, 'c1', sheet, 300)).ok, true);
   same(await steps.draftChapter(fake(['word '.repeat(50)]).env, bible, 'c1', sheet, 300), { ok: false, code: 'stub' });
   const zh = fake(['字'.repeat(200)]);
-  zh.env.language = 'zh';
+  zh.env.language = 'zh'; zh.env.lengthUnit = 'characters';
   assert.equal((await steps.draftChapter(zh.env, bible, 'c1', sheet, 300)).ok, true);
   assert.match(zh.calls[0].prompt, /about 300 characters/);
 });

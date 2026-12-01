@@ -396,7 +396,7 @@ test('collect snapshots: picture-book engine v2 steps (core/book/prompts, one pe
   const bible = { v: 1, title: 'Western art', reader: 'Curious adults', goal: 'See how art changed', architecture: 'narrative', through: 'Each age answers the last', threads: [{ name: 'The workshop', kind: 'setup', plantIn: 'c1', payoffIn: ['c2'] }], voice: { sample: 'A sample paragraph.', rules: ['Vary openings'] }, style: { years: '1415', numerals: '3,000' }, terms: [{ canonical: 'Brunelleschi', variants: ['Brunelesco'] }], chapters: [chapter('c1'), chapter('c2')], factSummaries: { c1: 'Perspective was shown in 1415.', c2: 'Light became theatre.' } };
   const sheet = { chapterId: 'c1', bibleRev: 1, planKey: 'k', facts: [{ claim: 'Brunelleschi demonstrated perspective around 1415.', source: 'a book', sure: true }], details: 'The baptistery mirror trick.', figures: [{ need: 'artwork', subject: 'Trinity fresco' }], summary: 'Perspective in 1415.' };
   for (const [language, tag] of LANGUAGES) {
-    const env = { language, ai: {}, signal: undefined };
+    const env = { language, lengthUnit: language === 'en' ? 'words' : 'characters', ai: {}, signal: undefined };
     const text = [{ id: 'c1', title: 'Chapter c1', text: 'Body one.' }, { id: 'c2', title: 'Chapter c2', text: 'Body two.', readOnly: true }];
     const P = book2.prompts;
     const rows = [

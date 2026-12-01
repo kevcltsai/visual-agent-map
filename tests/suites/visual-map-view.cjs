@@ -896,7 +896,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
-  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 topics', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Remove']);
+  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 topics', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
   view.applySelectionChange(view.selection.replaceMulti(['a']));
   const single = recordMenus(view)(view.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
@@ -1344,18 +1344,20 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   view.openMapActions({ currentTarget: button, clientX: 0, clientY: 0 });
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 40, y: 30 }, 'the menu sits under the button, also for a keyboard click');
-  // P2: no Layout and no Select several (they live at the bottom right); View | AI | upkeep, a separator between the groups (the group names are labels, or absent on a host without them).
-  assert.deepEqual(menu.items.map(item => item.title), ['View', 'Start presentation', 'Topic outline', 'Focus mode', 'AI', 'Build Analysis Tree', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
-  assert.deepEqual(menu.separators, [4, 6]);
+  // P2: no Layout and no Select several (they live at the bottom right); view | AI | upkeep, a separator between the groups (no group labels: a label is bigger than the items and takes keyboard focus).
+  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Topic outline', 'Focus mode', 'Build Analysis Tree', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
+  assert.deepEqual(menu.separators, [3, 4]);
   for (const item of menu.items) item.click?.();
   assert.deepEqual(ran, ['present', 'outline', 'focus true', 'build', 'queued', 'queued', 'keys']);
   view.canPresent = () => false;
   view.selection.state.multiSelectMode = true;
   view.openMapActions();
-  assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['View', 'Topic outline', 'Focus mode', 'AI'], 'no presentation when it cannot start');
+  assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Topic outline', 'Focus mode', 'Build Analysis Tree', 'Organize notes and folders'], 'no presentation when it cannot start');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const zoomBlock = source.slice(source.indexOf('const zoom = controls.createDiv("vam-zoom-controls")'), source.indexOf('this.stageEl = this.viewportEl.createDiv("vam-stage")'));
-  assert.ok(zoomBlock.indexOf('"minus"') < zoomBlock.indexOf('"plus"') && zoomBlock.indexOf('"plus"') < zoomBlock.indexOf('"maximize"') && zoomBlock.indexOf('"maximize"') < zoomBlock.indexOf('renderSelectToggle(zoom)') && zoomBlock.indexOf('renderSelectToggle(zoom)') < zoomBlock.indexOf('renderLayoutButton(zoom)'), 'the floating controls hold zoom buttons, then the select toggle, then the layout button');
+  const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'renderLayoutButton(zoom)'].map(needle => zoomBlock.indexOf(needle));
+  assert.ok(zoomAt.every(at => at >= 0), 'every floating control is in the zoom block');
+  assert.ok(zoomAt.every((at, i) => !i || zoomAt[i - 1] < at), 'the floating controls hold zoom buttons, then the select toggle, then the layout button');
   assert.doesNotMatch(zoomBlock, /presentation/, 'presentation stays in the header menu');
   assert.ok(!/iconButton\(zoom, "(workflow|chevrons-down-up)"/.test(source), 'no icon-only layout controls remain');
   const { translate } = load('i18n.ts');

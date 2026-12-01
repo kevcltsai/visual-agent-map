@@ -986,6 +986,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "error.merge_rollback_failed": "合并失败，且无法完全还原，请检查 Unassigned 文件夹",
   "ui.research_0_topics": "研究 {0} 个议题",
   "ui.research_one_topic": "研究 1 个议题",
+  "ui.delete_selected": "删除所选",
   "ui.remove_selected_topics": "删除选择的议题",
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "选择的分支会从图中移除，笔记移到 Unassigned，可撤销。",
@@ -1026,8 +1027,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.layout_spacing_spacious": "宽松间距",
   "ui.auto_layout": "自动排版",
   "ui.layout": "排版",
-  "ui.menu_group_view": "视图",
-  "ui.menu_group_ai": "AI",
   "ui.layout_direction": "方向",
   "ui.layout_spacing": "间距",
   "ui.layout_levels": "展开／收起",

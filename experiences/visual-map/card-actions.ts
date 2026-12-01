@@ -901,7 +901,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
   },
   {
     id: "remove-selected",
-    titleKey: "ui.remove",
+    titleKey: "ui.delete_selected",
     icon: "trash",
     warning: true,
     scope: ["multi"],

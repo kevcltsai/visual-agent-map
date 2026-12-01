@@ -14285,13 +14285,6 @@ export class VisualAgentMapView extends ItemView {
         if (warning) item.setWarning(true);
       });
     };
-    // A group name: Obsidian draws it as a label (not clickable, skipped by the keyboard); a host without it shows nothing.
-    const label = (title: string): void => {
-      menu.addItem(item => {
-        item.setTitle(title);
-        (item as Partial<Pick<MenuItem, "setIsLabel">>).setIsLabel?.(true);
-      });
-    };
     // A narrow header: the tools it hid come first.
     if (extra?.length) {
       for (const entry of extra)
@@ -14304,14 +14297,12 @@ export class VisualAgentMapView extends ItemView {
     }
     // Three groups (view | AI | upkeep), a separator between them. Layout and select-several live at the bottom right of the canvas.
     if (this.map) {
-      label(t("ui.menu_group_view"));
       if (this.canPresent()) add(t("ui.presentation_start"), "presentation", () => this.startPresentation());
       add(t("ui.open_topic_outline"), "list-tree", () => {
         void this.plugin.activateOutline(this).catch(error => new Notice(String(error)));
       });
       add(t("ui.focus_mode"), "maximize-2", () => this.setFocusMode(true));
       menu.addSeparator();
-      label(t("ui.menu_group_ai"));
       add(t("ui.analysis_build_title"), "network", () => this.openAnalysisBuild());
       menu.addSeparator();
       add(t("ui.organize"), "folder-tree", () => this.enqueue(() => this.openOrganizer()));

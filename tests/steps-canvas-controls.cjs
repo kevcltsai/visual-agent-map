@@ -187,12 +187,12 @@ test('P2: the header ⋯ menu has no Layout and no Select several; three groups 
   const text = rowsText(menu.rows);
   assert.ok(!text.includes(en('ui.layout')), text.join('|'));
   assert.ok(!text.includes(en('ui.select_topics')), text.join('|'));
-  assert.deepEqual(text.filter(x => !x.startsWith('[')), [
+  assert.deepEqual(text, [
     en('ui.presentation_start'), en('ui.open_topic_outline'), en('ui.focus_mode'), '---',
     en('ui.analysis_build_title'), '---',
     en('ui.organize'), en('ui.repair_missing_mind_map'), en('ui.keyboard_shortcuts')
   ]);
-  assert.deepEqual(menu.rows.filter(r => r.label).map(r => r.title), [en('ui.menu_group_view'), en('ui.menu_group_ai')]);
+  assert.equal(menu.rows.filter(r => r.label).length, 0, 'no setIsLabel rows: a label is bigger than the items and takes keyboard focus');
 });
 
 test('P2: Layout menu: Tidy map first with the T hint, then a separator, Direction, Spacing, Expand / collapse', () => {
@@ -260,4 +260,14 @@ test('P2: the "Drag" in Shift+Drag, Alt+Drag and Space+Drag follows the interfac
   } finally {
     setUiLanguage('en');
   }
+});
+
+test('P3: a narrow pane lifts the zoom cluster and hints above a wrapping selection bar; wide panes keep the one-row lift', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const narrow = css.slice(css.indexOf('@container (max-width: 480px) {\n  .vam-selection-bar'));
+  assert.ok(css.includes('@container (max-width: 480px) {\n  .vam-selection-bar'), 'the narrow block exists');
+  assert.match(narrow, /\.vam-selection-bar \{ flex-wrap: wrap; \}/);
+  assert.match(narrow, /has-selection-bar \.vam-zoom-controls[^{]*\{ margin-bottom: 132px; \}/);
+  assert.match(narrow, /has-selection-why \.vam-zoom-controls[^{]*\{ margin-bottom: 156px; \}/);
+  assert.match(css, /\.vam-canvas\.has-selection-bar \.vam-zoom-controls, \.vam-canvas\.has-selection-bar \.vam-canvas-hint \{ margin-bottom: 44px; \}/, 'wide panes keep 44px');
 });

@@ -342,7 +342,7 @@ test('03 bulk: nothing selected has no menu row; a selection with no lockable ca
   h.view.openSelectionMoreMenu({}, 1);
   const lock = menu.entries.find(i => i.text === 'Lock from AI');
   assert.ok(lock, 'still listed'); assert.equal(lock.disabled, true); assert.equal(lock.reason, 'None of the selected cards can be locked');
-  assert.equal(menu.entries.at(-1).text, 'Remove', 'Remove (the warning row) is the last row; the help row is gone');
+  assert.equal(menu.entries.at(-1).text, 'Delete selected', 'Remove (the warning row) is the last row; the help row is gone');
   assert.match(read('experiences/visual-map/view.ts'), /openSelectionMoreMenu\(event: MouseEvent, count: number\)[\s\S]*?actionsFor\("more", context\)/, 'the bar\'s More menu is made from the card action list');
 });
 

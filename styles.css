@@ -2407,3 +2407,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 
 .vam-selection-bar > .vam-selection-sep { flex: 0 0 1px; align-self: stretch; margin: 4px 2px; background: var(--background-modifier-border); }
 .vam-selection-bar .vam-selection-key { margin-inline-start: 6px; padding: 0 4px; border: 1px solid var(--background-modifier-border); border-radius: 4px; font-size: var(--font-ui-smaller); color: var(--vam-muted); }
+/* A narrow pane (under 480px): the selection bar may wrap to several rows, so the zoom cluster and the hints sit above all of them instead of under the bar. */
+@container (max-width: 480px) {
+  .vam-selection-bar { flex-wrap: wrap; }
+  .vam-canvas.has-selection-bar .vam-zoom-controls, .vam-canvas.has-selection-bar .vam-canvas-hint, .vam-canvas.has-selection-bar .vam-chat-added-hint { margin-bottom: 132px; }
+  .vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-chat-added-hint { margin-bottom: 156px; }
+}

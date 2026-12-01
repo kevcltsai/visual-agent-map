@@ -439,6 +439,10 @@ test('card actions: run hands each action to the view method its entry calls now
   // A mixed or unlocked selection locks every lockable topic; an all-locked one unlocks.
   eq(run('ai-lock-selected', ['a', 'd'], 'more'), [['setAiLock', [byId('a'), byId('d')], true]]);
   eq(run('remove-selected', ['a', 'd'], 'more'), [['removeSelected']]);
+  // The selection overflow row says "Delete selected" (the mockup), not the shared "Remove".
+  const del = titleKeyFor(action('remove-selected'), 'more', ctxFor(['a', 'd'], 'normal'));
+  assert.equal(del, 'ui.delete_selected');
+  eq([en[del], zhTW[del], zhCN[del]], ['Delete selected', '刪除所選', '删除所选']);
   eq(run('finish-selection', ['a', 'd'], 'toolbar'), [['finishSelection']]);
 });
 

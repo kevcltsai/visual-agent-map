@@ -987,6 +987,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "error.merge_rollback_failed": "合併失敗，且無法完全還原，請檢查 Unassigned 資料夾",
   "ui.research_0_topics": "研究 {0} 個議題",
   "ui.research_one_topic": "研究 1 個議題",
+  "ui.delete_selected": "刪除所選",
   "ui.remove_selected_topics": "刪除選取的議題",
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "選取的分支會從圖中移除，筆記移到 Unassigned，可復原。",
@@ -1027,8 +1028,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.layout_spacing_spacious": "寬鬆間距",
   "ui.auto_layout": "自動排版",
   "ui.layout": "排版",
-  "ui.menu_group_view": "檢視",
-  "ui.menu_group_ai": "AI",
   "ui.layout_direction": "方向",
   "ui.layout_spacing": "間距",
   "ui.layout_levels": "展開／收合",

@@ -1049,6 +1049,7 @@ export const en = {
   "error.merge_rollback_failed": "Merge failed and could not be fully undone. Check the Unassigned folder.",
   "ui.research_0_topics": "Research {0} topics",
   "ui.research_one_topic": "Research 1 topic",
+  "ui.delete_selected": "Delete selected",
   "ui.remove_selected_topics": "Remove selected topics",
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "Selected branches leave the map; their notes move to Unassigned and can be restored.",
@@ -1091,8 +1092,6 @@ export const en = {
   "ui.layout_spacing_spacious": "Spacious spacing",
   "ui.auto_layout": "Auto layout",
   "ui.layout": "Layout",
-  "ui.menu_group_view": "View",
-  "ui.menu_group_ai": "AI",
   "ui.layout_direction": "Direction",
   "ui.layout_spacing": "Spacing",
   "ui.layout_levels": "Expand / collapse",

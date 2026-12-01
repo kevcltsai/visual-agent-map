@@ -29,12 +29,43 @@ export type SourceRequestParts = Pick<
   | "subtreeOutline"
 >;
 
+const REQUEST_PART_KEYS = [
+  "title",
+  "summary",
+  "rules",
+  "detail",
+  "task",
+  "ancestors",
+  "workingFindings",
+  "sourceContext",
+  "anchorContext",
+  "subtreeOutline"
+] as const satisfies readonly (keyof SourceRequestParts)[];
+
 /** Most model requests one condensing may send (extract + reduce), checked before sending and again while running. */
 export const MAX_CONDENSE_CALLS = 16;
 /** The condensed evidence is final once it is at most this many characters; longer is reduced again. */
 export const CONDENSED_FINDINGS_CHARACTER_LIMIT = 18_000;
 
-export type SourceDelivery = { kind: "none" } | { kind: "direct"; text: string } | { kind: "condense" };
+export type SourceDelivery = { kind: "none" } | { kind: "direct"; text: string; whole?: true } | { kind: "condense" };
+
+/**
+ * Claude, one card: the documents still go in whole while the WHOLE request (every part, nothing cut) stays under this
+ * many tokens by {@link claudeTokens}. Claude models take 200k; the rest is for the CLI's own prompt, the step's
+ * instructions, web results and the reply. One request reading the documents is faster and uses fewer tokens than
+ * extraction rounds plus the main request.
+ */
+export const CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT = 140_000;
+
+/**
+ * A token count that does not undercount: one token per CJK character, one per 2.5 other characters (a 448k-character
+ * English and Markdown prompt measured 167k input tokens, 2.7 characters per token).
+ */
+export function claudeTokens(value: string | undefined): number {
+  const text = value || "";
+  const cjk = text.match(/[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/g)?.length ?? 0;
+  return cjk + Math.ceil(((text.length - cjk) * 2) / 5);
+}
 
 /** The tokens the service lets the request use: the source budget minus the outline that is counted separately. */
 export function requestBudget(parts: Pick<SourceRequestParts, "subtreeOutline">): number {
@@ -57,23 +88,31 @@ function fixedParts(parts: SourceRequestParts): SourceRequestParts {
 export function planSourceDelivery(
   groups: readonly ReferenceGroup[],
   parts: SourceRequestParts,
-  allowDirect = true
+  allowDirect = true,
+  wholeTokenLimit?: number
 ): SourceDelivery {
-  return planWithBatches(groups, parts, allowDirect, () => referenceBatches([...groups]));
+  return planWithBatches(groups, parts, allowDirect, () => referenceBatches([...groups]), wholeTokenLimit);
 }
 
 function planWithBatches(
   groups: readonly ReferenceGroup[],
   parts: SourceRequestParts,
   allowDirect: boolean,
-  batches: () => string[]
+  batches: () => string[],
+  wholeTokenLimit?: number
 ): SourceDelivery {
   if (!groups.some(group => group.documents.length)) return { kind: "none" };
   if (!allowDirect) return { kind: "condense" };
   const text = batches().join("\n\n");
   const full = sourceText(groups, text, parts.sourceContext);
   const total = contextTokens({ ...fixedParts(parts), sourceContext: full });
-  return total <= requestBudget(parts) ? { kind: "direct", text } : { kind: "condense" };
+  if (total <= requestBudget(parts)) return { kind: "direct", text };
+  if (wholeTokenLimit === undefined) return { kind: "condense" };
+  const whole = REQUEST_PART_KEYS.reduce(
+    (sum, key) => sum + claudeTokens(key === "sourceContext" ? full : parts[key]),
+    0
+  );
+  return whole <= wholeTokenLimit ? { kind: "direct", text, whole: true } : { kind: "condense" };
 }
 
 /**
@@ -113,16 +152,29 @@ export interface ResolveSourcesInput {
   condense: () => Promise<string>;
   /** Thrown when the estimate is over the cap, before anything is sent. */
   overBudget: () => Error;
+  /** Sends the documents whole above the usual budget while the whole request fits this many tokens ({@link claudeTokens}). */
+  wholeTokenLimit?: number;
+  /** Called when the documents go in whole above the usual budget: nothing in the request may be cut afterwards. */
+  onWhole?: () => void;
 }
 
 /** Returns the text to put in the request's source context before the catalog, or "" when there are no sources. */
 export async function resolveSourceDelivery(input: ResolveSourcesInput): Promise<string> {
   let packed: string[] | undefined;
   const batches = () => (packed ??= referenceBatches([...input.groups]));
-  const plan = planWithBatches(input.groups, input.parts, input.allowDirect && input.prepared === undefined, batches);
+  const plan = planWithBatches(
+    input.groups,
+    input.parts,
+    input.allowDirect && input.prepared === undefined,
+    batches,
+    input.wholeTokenLimit
+  );
   if (plan.kind === "none") return "";
   if (input.prepared !== undefined) return input.prepared;
-  if (plan.kind === "direct") return plan.text;
+  if (plan.kind === "direct") {
+    if (plan.whole) input.onWhole?.();
+    return plan.text;
+  }
   if (condenseCallsForBatches(batches().length) > MAX_CONDENSE_CALLS) throw input.overBudget();
   return input.condense();
 }

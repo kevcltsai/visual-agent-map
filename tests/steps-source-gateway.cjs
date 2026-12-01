@@ -220,3 +220,53 @@ test('source delivery packs documents at most once before dispatch and skips pac
   assert.equal(reads, 1);
   assert.equal(condensings, 2);
 });
+
+test('Claude, one card: documents over the usual budget go whole while the whole request fits the Claude limit', async () => {
+  const groups = [group([doc('a.md', 300_000, '~')])];
+  const claude = rig();
+  await claude.service.askModel(context({ mode: 'task', referenceGroups: groups, referenceDelivery: 'direct', detail: 'OLD-DETAIL' }), 'claude:opus', 'low');
+  assert.equal(claude.calls.length, 1, 'one request reads the documents; no extraction rounds');
+  assert.equal(claude.calls[0].prompt.split('~').length - 1, 300_000, 'every character of the documents is sent');
+  assert.ok(claude.calls[0].prompt.includes('OLD-DETAIL'), 'nothing in the request is cut afterwards');
+  const whole = /given in full|完整原文/;
+  assert.match(claude.calls[0].prompt, whole, 'the prompt says the documents are whole and to read every one');
+  const small = rig();
+  await small.service.askModel(context({ mode: 'task', referenceGroups: [group([doc('a.md', 1_000, '~')])], referenceDelivery: 'direct' }), 'claude:opus', 'low');
+  assert.equal(small.calls.length, 1);
+  assert.doesNotMatch(small.calls[0].prompt, whole, 'documents under the usual budget keep the prompt as before');
+  const codex = rig();
+  await ask(codex, { mode: 'task', referenceGroups: groups, referenceDelivery: 'direct' });
+  assert.ok(codex.calls.length > 1, 'Codex keeps the usual budget and condenses');
+  const over = rig();
+  await over.service.askModel(context({ mode: 'task', referenceGroups: [group([doc('a.md', 380_000)])], referenceDelivery: 'direct' }), 'claude:opus', 'low');
+  assert.ok(over.calls.length > 1, 'over the Claude limit: condensed as before');
+  assert.doesNotMatch(over.calls.at(-1).prompt, whole, 'condensed findings are not called whole');
+  const prepared = rig();
+  await prepared.service.askModel(context({ mode: 'task', referenceGroups: groups, referenceDelivery: 'direct', preparedReferenceFindings: 'PREPARED' }), 'claude:opus', 'low');
+  assert.equal(prepared.calls.length, 1);
+  assert.doesNotMatch(prepared.calls[0].prompt, whole, 'findings a caller prepared are not called whole');
+  const synth = rig();
+  await synth.service.askModel(context({ mode: 'synthesize', referenceGroups: groups, referenceDelivery: 'direct' }), 'claude:opus', 'low');
+  assert.ok(synth.calls.length > 1, 'synthesis keeps the usual budget and condenses');
+  const shared = rig();
+  let sharedCalls = 0;
+  await shared.service.askModel(context({ mode: 'task', referenceGroups: groups, referenceDelivery: 'direct', sharedReferenceCondense: async () => { sharedCalls++; return 'shared findings'; } }), 'claude:opus', 'low');
+  assert.equal(sharedCalls, 1, 'a batch child keeps the one shared condensing');
+  assert.ok(!shared.calls[0].prompt.includes('~'.repeat(1_000)));
+  const merge = rig();
+  await merge.service.askModel(context({ referenceGroups: groups, referenceDelivery: 'direct' }), 'claude:opus', 'low');
+  assert.ok(merge.calls.length > 1, 'merge keeps the usual budget and condenses');
+});
+
+test('claudeTokens counts one token per CJK character and one per 2.5 other characters', () => {
+  assert.equal(gateway.claudeTokens('研究資料'), 4);
+  assert.equal(gateway.claudeTokens('abcdefghij'), 4);
+  assert.equal(gateway.claudeTokens('研究abc'), 4);
+  assert.equal(gateway.claudeTokens(undefined), 0);
+  const parts = { title: 't', summary: '', rules: '', detail: '', task: '', ancestors: '', mode: 'task' };
+  const plan = (size, fill) => gateway.planSourceDelivery([group([doc('a.md', size, fill)])], parts, true, gateway.CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT);
+  assert.equal(plan(200_000, '字').kind, 'condense', '200k CJK characters are ~200k tokens, over the limit');
+  assert.equal(plan(300_000, 'x').kind, 'direct', '300k other characters count 120k tokens, under the limit');
+  assert.equal(plan(300_000, 'x').whole, true);
+  assert.equal(gateway.planSourceDelivery([group([doc('a.md', 400_000)])], parts, true).kind, 'condense', 'without a limit: the usual budget');
+});

@@ -110,7 +110,11 @@ export class ResearchProgressStore {
     if (!entry) return;
     const text = (source.kind === "search" ? source.query : siteName(source.url)).trim();
     const sources = (entry.sources ??= []);
-    if (!text || sources.length >= SOURCE_LIMIT || sources.some(item => item.kind === source.kind && item.text === text))
+    if (
+      !text ||
+      sources.length >= SOURCE_LIMIT ||
+      sources.some(item => item.kind === source.kind && item.text === text)
+    )
       return;
     sources.push({ kind: source.kind, text });
     this.notify(path);

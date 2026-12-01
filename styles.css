@@ -1777,6 +1777,13 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 @media (prefers-reduced-motion: reduce) { .vam-view .vam-text-node > .vam-text-add.vam-text-add { transition: none; } }
 /* Opening a map: cards are drawn before their notes are read. A card whose note is not read yet shows grey bars for the summary. */
 .vam-view .vam-card-loading-bars { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.vam-view .vam-card-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--font-ui-smaller); color: var(--vam-muted); min-width: 0; }
+.vam-view .vam-card-source { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.vam-view .vam-card-source.is-current { color: var(--text-normal); }
+.vam-view .vam-card-source-icon { display: inline-flex; flex: none; }
+.vam-view .vam-card-source-icon svg { width: 13px; height: 13px; }
+.vam-view .vam-card-source-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.vam-view .vam-card-sources-count { color: var(--text-faint); }
 .vam-view .vam-loading-bar { display: block; height: 8px; border-radius: 4px; background: var(--background-modifier-border); animation: vam-loading-pulse 1.4s ease-in-out infinite; }
 .vam-view .vam-loading-bar:last-child { width: 62%; }
 @keyframes vam-loading-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }

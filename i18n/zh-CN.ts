@@ -2393,6 +2393,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "log.claude_starting_0_1": "启动 Claude Code：{0} --print ({1})",
   "ui.research_stage_waiting": "等待模型",
   "ui.research_stage_searching": "搜索中",
+  "ui.research_sources_count_0_1": "已搜索 {0} 次 · 已读 {1} 个网站",
   "ui.research_stage_searching_0": "搜索中：{0}",
   "ui.research_stage_reading": "阅读来源",
   "ui.research_stage_writing": "撰写中",

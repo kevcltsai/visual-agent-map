@@ -2546,6 +2546,7 @@ export const en = {
   "log.claude_starting_0_1": "Starting Claude Code: {0} --print ({1})",
   "ui.research_stage_waiting": "Waiting for the model",
   "ui.research_stage_searching": "Searching",
+  "ui.research_sources_count_0_1": "Searched {0} · read {1} sites",
   "ui.research_stage_searching_0": "Searching: {0}",
   "ui.research_stage_reading": "Reading sources",
   "ui.research_stage_writing": "Writing",

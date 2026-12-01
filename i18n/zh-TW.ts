@@ -2393,6 +2393,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "log.claude_starting_0_1": "啟動 Claude Code：{0} --print ({1})",
   "ui.research_stage_waiting": "等待模型",
   "ui.research_stage_searching": "搜尋中",
+  "ui.research_sources_count_0_1": "已搜尋 {0} 次 · 已讀 {1} 個網站",
   "ui.research_stage_searching_0": "搜尋中：{0}",
   "ui.research_stage_reading": "閱讀來源",
   "ui.research_stage_writing": "撰寫中",

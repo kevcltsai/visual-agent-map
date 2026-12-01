@@ -7033,17 +7033,19 @@ export class VisualAgentMapView extends ItemView {
       ? [progress.stage, progress.query ?? "", progress.slow ? 1 : 0, progress.resend ? 1 : 0].join("|")
       : "";
   }
-  private researchStageText(progress: ResearchProgress): string {
-    const stage = this.researchStageName(progress);
+  private researchStageText(progress: ResearchProgress, withQuery = true): string {
+    const stage = this.researchStageName(progress, withQuery);
     const withModel = progress.model
       ? t("ui.progress_stage_with_model_0_1", stage, this.plugin.modelLabel(progress.model))
       : stage;
     return progress.style ? `${withModel} · ${progress.style}` : withModel;
   }
-  private researchStageName(progress: ResearchProgress): string {
+  private researchStageName(progress: ResearchProgress, withQuery = true): string {
     switch (progress.stage) {
       case "searching":
-        return progress.query ? t("ui.research_stage_searching_0", progress.query) : t("ui.research_stage_searching");
+        return progress.query && withQuery
+          ? t("ui.research_stage_searching_0", progress.query)
+          : t("ui.research_stage_searching");
       case "reading":
         return t("ui.research_stage_reading");
       case "writing":
@@ -7179,6 +7181,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map.nodes.some(node => node.path === path)) return;
     this.paintHoverResearch();
     this.paintCardPreview(path);
+    this.paintCardSources(path);
     this.announceResearchStage(path);
     const progress = this.plugin.researchProgress.get(path);
     const sig = this.researchSig(progress);
@@ -7203,7 +7206,8 @@ export class VisualAgentMapView extends ItemView {
     if (!stageEl) return false;
     const oldText = stageEl.textContent ?? "";
     const before = card.offsetHeight; // before the chip text changes: the header may wrap to another height
-    const text = this.researchStageText(progress);
+    // A card that lists its searches shows the query there, not in the chip.
+    const text = this.researchStageText(progress, !card.querySelector(".vam-card-sources"));
     stageEl.setText(text);
     stageEl.setAttr("title", text);
     const label = cardLabels.get(card);
@@ -7246,6 +7250,69 @@ export class VisualAgentMapView extends ItemView {
    * Streams the summary preview into the card itself. Text only: no render, nothing is saved. Once the preview is gone
    * (Stop, stale, failure, a retraction) the stored summary comes back; success is drawn by the note refresh.
    */
+  /**
+   * Whether a card lists the searches and pages of its running research: only before the answer preview arrives, and only
+   * on a card with no summary of its own to show (a stored summary stays as it is).
+   */
+  private cardShowsSources(
+    progress: ResearchProgress | undefined,
+    note: Note | undefined
+  ): progress is ResearchProgress {
+    return (
+      !!progress &&
+      progress.stage !== "charts" &&
+      !progress.preview?.summary &&
+      !!(progress.sources?.length || (progress.stage === "searching" && progress.query)) &&
+      (!note ||
+        !(note.livingNode?.summary || note.summary).trim() ||
+        isPlaceholder(note.livingNode?.summary || note.summary))
+    );
+  }
+  /** The searches (the one running last) and pages of a research: up to three lines, else a count and the latest two. */
+  private fillCardSources(list: HTMLElement, progress: ResearchProgress): void {
+    list.empty();
+    const items = [...(progress.sources ?? [])];
+    const running = progress.stage === "searching" && progress.query;
+    if (running && !items.some(item => item.kind === "search" && item.text === progress.query))
+      items.push({ kind: "search", text: progress.query! });
+    const shown = items.length > 3 ? items.slice(-2) : items;
+    if (items.length > 3) {
+      const searches = items.filter(item => item.kind === "search").length;
+      list.createEl("li", {
+        cls: "vam-card-sources-count",
+        text: t("ui.research_sources_count_0_1", searches, items.length - searches)
+      });
+    }
+    shown.forEach((item, index) => {
+      const line = list.createEl("li", { cls: `vam-card-source is-${item.kind}` });
+      if (index === shown.length - 1 && progress.stage !== "writing") line.addClass("is-current");
+      setIcon(line.createSpan({ cls: "vam-card-source-icon" }), item.kind === "search" ? "search" : "file-text");
+      line.createSpan({ cls: "vam-card-source-text", text: item.text, attr: { title: item.text } });
+    });
+  }
+  /** Adds, refreshes or removes a card's source list in place as its research reports searches and pages. */
+  private paintCardSources(path: string): void {
+    const node = this.map?.nodes.find(item => item.path === path);
+    const card = node && this.cardEls.get(node.id);
+    if (!node || !card) return;
+    const progress = this.plugin.researchProgress?.get(path);
+    let list = card.querySelector<HTMLElement>(".vam-card-sources");
+    if (!this.cardShowsSources(progress, this.notes.get(node.id))) {
+      if (!list) return;
+      list.remove();
+      this.fitKindShape(card, this.shapeKindOf(node.id));
+      return;
+    }
+    if (!list) {
+      const title = card.querySelector<HTMLElement>(".vam-card-title");
+      if (!title) return;
+      card.querySelector(".vam-card-loading-bars")?.remove();
+      list = card.createEl("ul", { cls: "vam-card-sources" });
+      (card.querySelector(".vam-ai-question") ?? title).after(list);
+    }
+    this.fillCardSources(list, progress);
+    this.fitKindShape(card, this.shapeKindOf(node.id));
+  }
   private paintCardPreview(path: string): void {
     const node = this.map?.nodes.find(item => item.path === path);
     const card = node && this.cardEls.get(node.id);
@@ -15354,7 +15421,7 @@ export class VisualAgentMapView extends ItemView {
     );
     if (!loading) {
       const statusText = research
-        ? this.researchStageText(research)
+        ? this.researchStageText(research, !this.cardShowsSources(research, note))
         : merging
           ? t("ui.merging")
           : active
@@ -15637,6 +15704,8 @@ export class VisualAgentMapView extends ItemView {
     else if (research?.preview?.summary) {
       this.fillCardPreview(card.createEl("p", { cls: "vam-card-summary" }), research.preview.summary, false);
       this.paintPreviewLabel(card, true);
+    } else if (this.cardShowsSources(research, note)) {
+      this.fillCardSources(card.createEl("ul", { cls: "vam-card-sources" }), research);
     } else if (loading) {
       const bars = card.createDiv({ cls: "vam-card-loading-bars" });
       bars.setAttr("aria-hidden", "true");

@@ -3,6 +3,9 @@
 // attempt the user replaced (re-send) is easy to tell apart.
 export type ResearchStageName = "searching" | "reading" | "writing";
 
+/** One finished web step of the running attempt: a search that ran (its query) or a page the model opened (its address). */
+export type ResearchSource = { kind: "search"; query: string } | { kind: "page"; url: string };
+
 export interface ResearchPreviewFields {
   summary?: string;
   detail?: string;
@@ -23,6 +26,8 @@ export interface ResearchObserver {
   /** An attempt starts (attempt 1 right away, then one per user re-send); progress resets to "waiting". */
   onAttempt?(attemptId: string, attempt: number): void;
   onStage?(attemptId: string, stage: ResearchStageName, query?: string): void;
+  /** A search finished or a page was opened (display only: the card lists them while the answer is not written yet). */
+  onSource?(attemptId: string, source: ResearchSource): void;
   /** The text of the answer being written so far; `null` clears it (retracted or replaced). Nothing here is saved. */
   onPreview?(attemptId: string, fields: ResearchPreviewFields | null): void;
   /**

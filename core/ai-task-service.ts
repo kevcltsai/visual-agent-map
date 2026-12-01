@@ -88,6 +88,8 @@ interface AttemptSetup {
     | "onSteer"
   >;
   onExchange: (id: string) => void;
+  /** Every web event of this attempt's call (display only). */
+  onWebEvent: (event: CodexWebSearchEvent) => void;
   /** Runs when the reply arrives; throws for a superseded attempt so its entry is not flipped from failed back to received. */
   afterReply: () => void;
 }
@@ -351,11 +353,14 @@ export class AiTaskService {
                 onRequest: () => {
                   if (live()) controls.onRequest();
                 },
-                onWebSearchEvent: webHook
-                  ? event => {
-                      if (live()) webHook(event);
-                    }
-                  : undefined,
+                onWebSearchEvent:
+                  webHook || setup
+                    ? event => {
+                        if (!live()) return;
+                        webHook?.(event);
+                        setup?.onWebEvent(event);
+                      }
+                    : undefined,
                 ...(setup ? setup.hooks : {})
               },
               ...(setup
@@ -655,6 +660,13 @@ export class AiTaskService {
         },
         onExchange: id => {
           exchangeId = id;
+        },
+        onWebEvent: event => {
+          if (!observer.onSource || event.method !== "item/completed" || !seen()) return;
+          for (const query of searchQueriesFromEvents([event]))
+            safe(() => observer.onSource?.(attemptId, { kind: "search", query }));
+          for (const url of openedUrlsFromEvents([event]))
+            safe(() => observer.onSource?.(attemptId, { kind: "page", url }));
         },
         afterReply: () => {
           if (!attempt.live()) throw cancelled();

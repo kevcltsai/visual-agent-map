@@ -1048,3 +1048,26 @@ integrationTest('research write-back: old Detail has A and the rewrite has A (tw
     if (updateMode === 'top') assert.ok(detail.includes(old), `top keeps the old Detail as it was: ${detail}`);
   }
 });
+test('live sources: completed web events of the running attempt reach observer.onSource; started events and replaced attempts do not', async () => {
+  const web = (method, action) => ({ method, params: { item: { id: 'w', type: 'webSearch', action } } });
+  const h = observedHarness({ attempts: call => {
+    call.controls.onStreamMode?.('stream-json'); call.controls.onAccepted();
+    if (call.number === 1) return abortOn(call.controls.signal);
+    call.controls.onFirstEvent();
+    call.controls.onWebSearchEvent(web('item/started', null));
+    call.controls.onWebSearchEvent(web('item/completed', { type: 'search', query: 'synthetic query' }));
+    call.controls.onWebSearchEvent(web('item/completed', { type: 'openPage', url: 'https://example.org/page' }));
+    return Promise.resolve(h.answer);
+  } });
+  h.observer.onSource = (id, source) => h.events.push(['source', source]);
+  const done = h.ask();
+  await h.waitFor(() => h.calls.length === 1);
+  h.clock.advance(20_000);
+  const first = h.calls[0];
+  h.observer.resend();
+  await done;
+  first.controls.onWebSearchEvent(web('item/completed', { type: 'search', query: 'late' }));
+  assert.deepEqual(JSON.parse(JSON.stringify(h.events.filter(e => e[0] === 'source'))), [
+    ['source', { kind: 'search', query: 'synthetic query' }], ['source', { kind: 'page', url: 'https://example.org/page' }]
+  ]);
+});

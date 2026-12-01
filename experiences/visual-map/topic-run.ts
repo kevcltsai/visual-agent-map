@@ -15,6 +15,7 @@ import {
   steerObserver,
   type ResearchObserver,
   type ResearchPreviewFields,
+  type ResearchSource,
   type ResearchStageName,
   type ResearchSteer
 } from "../../ai/research-observer";
@@ -119,6 +120,7 @@ export interface RunProgress extends ChartProgress {
   newAttempt(path: string, attemptId: string, now: number): void;
   stage(path: string, attemptId: string, stage: ResearchStageName | "charts", now: number, query?: string): void;
   preview(path: string, attemptId: string, fields: ResearchPreviewFields): void;
+  source?(path: string, attemptId: string, source: ResearchSource): void;
   markSlow(path: string, attemptId: string, slow: boolean, resend?: () => void): void;
 }
 
@@ -794,6 +796,9 @@ export class TopicRuns {
       },
       onPreview: (id, fields) => {
         if (owns()) progress.preview(path, id, fields ?? {});
+      },
+      onSource: (id, source) => {
+        if (owns()) progress.source?.(path, id, source);
       }
     };
     if (replace)

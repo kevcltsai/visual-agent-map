@@ -117,3 +117,12 @@ test('undo of nothing: no items restores nothing and the text is untouched', () 
   const out = nt.undoNotes(BODY, { path: 'c.md', fpAfter: cf.integrityFp(BODY), items: [], at: 'x' });
   assert.deepEqual(plain(out), { text: BODY, restored: 0, skipped: 0, intact: true });
 });
+
+test('undo puts the reader original paragraph back verbatim, whatever it holds', () => {
+  const original = '達芬奇的段落，==舊稿==%%備註#1：改%%，現有資料不足。 <!-- 我的註解 -->';
+  const after = '新的段落。';
+  const record = { path: 'c.md', fpAfter: 'x', items: [{ before: original, after }], at: 'now' };
+  const out = nt.undoNotes(`前。\n\n${after}\n\n後。`, record);
+  assert.deepEqual(plain({ restored: out.restored, skipped: out.skipped }), { restored: 1, skipped: 0 });
+  assert.ok(out.text.includes(original), 'no sanitizing, no residue check on the owner text');
+});

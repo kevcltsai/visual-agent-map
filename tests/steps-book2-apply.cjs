@@ -181,3 +181,35 @@ test('openToProgram: untouched or empty only', () => {
   assert.equal(ap.openToProgram(body.replace('開頭一句。', '我改的。')), false);
   assert.equal(ap.openToProgram('我自己寫的，沒有程式的紀錄'), false);
 });
+
+test('commitApplied: a note apply on a hand-edited chapter leaves it edited; a kept chapter stays kept; the notes are still recorded', async () => {
+  const edited = body.replace('結尾段落。', '我自己改的結尾。');
+  assert.equal(cf.bodyState(edited), 'edited');
+  const run = async (detail, replacement) => {
+    const result = ap.applyReplacements(
+      { c1: { body: detail, sentFp: cf.integrityFp(detail) } },
+      { replacements: [rep('開頭一句。', replacement, { kind: 'note', note: '改開頭' })], open: [] },
+      BIBLE
+    );
+    const p = port();
+    await ap.commitApplied(p, { c1: { path: 'c1.md', raw: rawOf(detail) } }, result, 1);
+    return cf.detailBlockOf(p.log[1][2]);
+  };
+  const afterEdited = await run(edited, '開頭。');
+  assert.equal(cf.bodyState(afterEdited), 'edited', 'a reader note does not make the owner edit look program-written');
+  assert.deepEqual(plain(cf.readBodyRecord(afterEdited).proof.notes), [{ kind: 'note', note: '改開頭' }]);
+  const kept = cf.keepDetail(edited);
+  assert.equal(cf.isKept(kept), true);
+  const afterKept = await run(kept, '開頭。');
+  assert.equal(cf.isKept(afterKept), true, 'kept stays kept');
+  assert.equal(cf.bodyState(afterKept), 'edited');
+  assert.ok(afterKept.includes('開頭。'));
+  assert.equal(cf.bodyState(await run(body, '開頭。')), 'clean', 'an untouched chapter still follows its own fingerprint');
+});
+
+test('commitApplied: a result for a chapter with no file becomes open issues instead of throwing', async () => {
+  const result = apply([rep('開頭一句。', '開頭。')]);
+  const out = await ap.commitApplied(port(), {}, result, 1);
+  assert.deepEqual(codes(out), ['fingerprint_changed']);
+  assert.deepEqual(plain(out.applied), []);
+});

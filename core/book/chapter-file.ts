@@ -295,6 +295,18 @@ export function keepDetail(detail: string): string {
 /** A later program change of the text: the fingerprint follows only when the text it started from still carried its own. */
 export const programStamp = (base: string, next: string): string => (vouched(base) ? stampDetail(next) : next);
 
+/**
+ * A program change of `base` into `next` that also carries new proof notes. The record follows the text only when `base` carried its own
+ * fingerprint; a hand-edited chapter stays edited and a kept one stays kept (its kept mark moves to the new text), notes included.
+ */
+export function programStampProof(base: string, next: string, proof: NonNullable<BodyRecordV2["proof"]>): string {
+  if (vouched(base)) return stampDetail(next, { proof });
+  const rec = readBodyRecord(next);
+  if (!rec) return next;
+  const kept = isKept(base) ? integrityFp(next, rec.v) : rec.kept;
+  return setRecord(next, { ...rec, ...(kept ? { kept } : {}), proof });
+}
+
 // ── on a note's whole raw text ──
 const DETAIL_START = "<!-- visual-agent-map:detail:start -->";
 const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
@@ -335,16 +347,27 @@ export function mayRewriteRaw(raw: string, allow: { rerun?: boolean; permit?: st
 
 // ── model text ──
 /**
- * Model text made safe to write: forged `[!vam-*]` callouts and owner markers neutralized, every HTML comment dropped except a valid
- * `vam-fig` marker (so no fingerprint line, figure record or managed marker can be forged), a lone `---` line turned into `***`.
+ * Model text made safe to write: every HTML comment dropped except a valid `vam-fig` marker (so no fingerprint line, figure record or managed
+ * marker can be forged), an unclosed `<!--` escaped, THEN forged `[!vam-*]` callouts and owner markers neutralized (so a comment spliced into
+ * them cannot rebuild one), a lone `---` line turned into `***`. Each step repeats until the text is stable (a removal can join a new one).
  */
 export function sanitizeModelText(text: string): string {
-  const calm = neutralizeText(text.replace(/\r\n?/g, "\n")).replace(/\[!\s*vam-[\w-]*\s*(?:\|[^\]]*)?\]/gi, "[!note]");
-  const clean = calm.replace(/<!--[\s\S]*?(?:-->|$)/g, c => {
+  const stable = (from: string, step: (s: string) => string): string => {
+    for (let s = from; ;) {
+      const next = step(s);
+      if (next === s) return s;
+      s = next;
+    }
+  };
+  const validMarker = (c: string): boolean => {
     const m = new RegExp(`^${FIG_MARKER.source}$`).exec(c);
-    return m && parseMarker(m[1]) ? c : "";
-  });
-  const lines = clean.split("\n");
+    return !!m && !!parseMarker(m[1]);
+  };
+  const noComments = stable(text.replace(/\r\n?/g, "\n"), s =>
+    s.replace(/<!--[\s\S]*?-->/g, c => (validMarker(c) ? c : ""))
+  ).replace(/<!--[\s\S]*?-->|<!--/g, c => (validMarker(c) ? c : "&lt;!--"));
+  const calm = stable(noComments, s => neutralizeText(s).replace(/\[!\s*vam-[\w-]*\s*(?:\|[^\]]*)?\]/gi, "[!note]"));
+  const lines = calm.split("\n");
   const fenced = fencedLines(lines);
   return lines.map((l, i) => (!fenced[i] && /^[ \t]{0,3}-{3,}[ \t]*$/.test(l) ? "***" : l)).join("\n");
 }

@@ -12,7 +12,7 @@ import {
   integrityFp,
   readBodyRecord,
   sanitizeModelText,
-  stampDetail,
+  programStampProof,
   withDetail,
   writeChapter
 } from "./chapter-file";
@@ -152,13 +152,21 @@ export async function commitApplied(
   for (const [id, body] of Object.entries(result.bodies)) {
     const file = files[id];
     const mine = result.applied.filter(r => r.chapterId === id);
-    const old = readBodyRecord(detailBlockOf(file.raw) ?? "")?.proof;
+    if (!file) {
+      for (const replacement of mine) {
+        out.rejected.push({ replacement, code: "fingerprint_changed" });
+        out.open.push({ chapterId: id, quote: replacement.quote, problem: "fingerprint_changed" });
+      }
+      continue;
+    }
+    const base = detailBlockOf(file.raw) ?? "";
+    const old = readBodyRecord(base)?.proof;
     const notes = [...(old?.pass === pass ? old.notes : []), ...mine.map(r => ({ kind: r.kind, note: r.note }))];
     const code = await writeChapter(
       port,
       file.path,
       file.raw,
-      withDetail(file.raw, stampDetail(body, { proof: { pass, notes } }))
+      withDetail(file.raw, programStampProof(base, body, { pass, notes }))
     );
     if (code === "ok") {
       out.bodies[id] = body;

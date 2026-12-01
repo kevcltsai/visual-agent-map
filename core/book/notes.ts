@@ -2,9 +2,8 @@
  * The reader's notes inside a chapter: `==text==%%備註#n：note%%`. A note is applied as a replacement of its paragraph (kind "note") through the
  * same apply rules as the editor's; the notes never change the fingerprint (the wrappers are projected away there). Pure.
  */
-import { applyReplacements } from "./apply";
 import { fencedLines, integrityFp, withoutHiddenCallouts } from "./chapter-file";
-import type { ApplyResult, NotesUndoRecord, Replacement } from "./types";
+import type { NotesUndoRecord, Replacement } from "./types";
 
 const PARTS = /==((?:(?!==)[^\r\n])+?)==%%備註#(\d+)：((?:(?!%%)[^\r\n])*)%%/g;
 export const SKIP_MARK = " ⚠ 這則沒套用";
@@ -117,25 +116,13 @@ export function undoNotes(
   detail: string,
   rec: NotesUndoRecord
 ): { text: string; restored: number; skipped: number; intact: boolean } {
-  const fp = integrityFp(detail);
-  const res: ApplyResult = applyReplacements(
-    { c: { body: detail, sentFp: fp } },
-    {
-      replacements: rec.items.map(i => ({
-        chapterId: "c",
-        quote: i.after,
-        replacement: i.before,
-        kind: "note",
-        note: ""
-      })),
-      open: []
-    },
-    { terms: [] }
-  );
-  return {
-    text: res.bodies.c ?? detail,
-    restored: res.applied.length,
-    skipped: res.rejected.length,
-    intact: fp === rec.fpAfter
-  };
+  let text = detail;
+  let restored = 0;
+  for (const i of rec.items) {
+    const at = text.indexOf(i.after);
+    if (!i.after || at < 0 || text.indexOf(i.after, at + 1) >= 0) continue;
+    text = text.slice(0, at) + i.before + text.slice(at + i.after.length);
+    restored++;
+  }
+  return { text, restored, skipped: rec.items.length - restored, intact: integrityFp(detail) === rec.fpAfter };
 }

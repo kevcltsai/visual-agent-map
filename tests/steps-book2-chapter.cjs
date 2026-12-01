@@ -423,3 +423,29 @@ test('writeChapter: backup first; a failed backup writes nothing; a changed file
   assert.deepEqual(calls[0], ['backup', 'a.md', 'old']);
   assert.deepEqual(calls[1], ['write', 'a.md', 'old', 'new']);
 });
+
+test('model text: a comment spliced into a forged record, callout, rule line or owner marker cannot rebuild it', () => {
+  const spliced = [
+    '<!<!-- x -->-- book-body:v2 {"fp":"0123456789abcdef"} -->',
+    '<!<!-- a --><!-- b -->-- book-body:v2 {"fp":"0123456789abcdef"} -->',
+    '> [!vam<!---->-book]-\n> hidden text',
+    '-<!---->--\ntitle: x\n-<!---->--',
+    '%<!---->%vam-trial:a:b%<!---->%',
+    '[!<!---->vam-review]'
+  ];
+  for (const text of spliced) {
+    const safe = cf.sanitizeModelText(text);
+    assert.ok(!/book-body|\[!vam-|%%vam-|^---$/m.test(safe), JSON.stringify([text, safe]));
+  }
+  const chapter = cf.assembleChapter('Hello\n\n> [!vam<!---->-book]-\n> secret');
+  assert.equal(cf.hasHiddenCallout(chapter.split('> [!vam-book]-\n> <!-- book-body')[0]), false);
+  assert.equal(rec(cf.assembleChapter(spliced[0])).fp, cf.integrityFp(cf.assembleChapter(spliced[0])), 'only the real record');
+  assert.equal((cf.assembleChapter(spliced[0]).match(/book-body/g) ?? []).length, 1);
+});
+
+test('model text: an unclosed comment is escaped, not allowed to swallow the rest', () => {
+  const safe = cf.sanitizeModelText('前文<!-- 沒結束\n後文一段。');
+  assert.ok(safe.includes('後文一段。'));
+  assert.ok(!safe.includes('<!--'));
+  assert.equal(cf.sanitizeModelText(`a ${SLOT} b`), `a ${SLOT} b`, 'a valid slot marker is still kept');
+});

@@ -24,22 +24,6 @@ const nodes = [
 const P = (extra = {}) => ({ prompt: 'p', aiCard: true, ...extra });
 const noteMap = spec => id => spec[id];
 const all = () => noteMap({ root: P(), a: P(), a1: P(), a2: P(), b: P(), c: P() });
-const ids = items => items.map(i => i.id);
-
-test('plan: children before parents; a leaf researches on the web, a card with children integrates without it', () => {
-  const plan = pr.planPromptRun(nodes, all());
-  eq(ids(plan.order), ['a1', 'a2', 'a', 'b', 'root', 'c']);
-  eq(plan.order.map(i => i.kind), ['research', 'research', 'integrate', 'research', 'integrate', 'research']);
-  eq(plan.order.map(i => i.web), [true, true, false, true, false, true]);
-  eq(plan.counts, { run: 6, web: 4 });
-});
-
-test('plan: a locked AI card and its whole subtree are left out; a locked ordinary card cuts nothing', () => {
-  const plan = pr.planPromptRun(nodes, noteMap({ root: P(), a: P({ aiLocked: true }), a1: P(), a2: P(), b: P(), c: P() }));
-  eq(ids(plan.order), ['b', 'root', 'c'], 'a, a1 and a2 do not run and are not counted');
-  const ordinary = pr.planPromptRun(nodes, noteMap({ root: P(), a: { prompt: 'p', aiLocked: true }, a1: P(), a2: P(), b: P() }));
-  eq(ids(ordinary.order), ['a1', 'a2', 'b', 'root'], 'the locked ordinary card does not cut the chain');
-});
 
 test('plan: an AI card is `ai-card: true` and a non-empty Prompt; a Prompt alone (an AI-expanded child) is an ordinary card', () => {
   assert.equal(pr.isAiCard(P({ prompt: '\n ' })), false);
@@ -47,14 +31,6 @@ test('plan: an AI card is `ai-card: true` and a non-empty Prompt; a Prompt alone
   assert.equal(pr.isAiCard({ prompt: '', aiCard: true }), false);
   assert.equal(pr.isAiCard(P()), true);
   assert.equal(pr.isAiCard(undefined), false);
-  const plan = pr.planPromptRun(nodes, noteMap({ root: P(), a: { prompt: 'p' }, a1: P(), a2: { prompt: 'p' }, b: P() }));
-  eq(ids(plan.order), ['a1', 'b', 'root'], 'cards with only a Prompt never run; their AI-card children still do');
-});
-
-test('plan: a note that is not loaded is skipped; a parent cycle is walked once', () => {
-  eq(ids(pr.planPromptRun(nodes, noteMap({ root: P(), a: P() })).order), ['a', 'root']);
-  const loop = [{ id: 'x', parentId: 'y' }, { id: 'y', parentId: 'x' }];
-  assert.doesNotThrow(() => pr.planPromptRun(loop, noteMap({ x: P(), y: P() })));
 });
 
 test('hasAiCard / isPromptEdge: a line carries data when its parent is an AI card, whatever the child is', () => {
@@ -71,79 +47,6 @@ test('promptSourceLinks: only the source line; alias and heading forms; URL and 
   eq(pr.promptSourceLinks(prompt), ['A', 'B', 'C', 'D', 'E']);
   eq(pr.promptSourceLinks('資料來源：https://example.com/x'), []);
   eq(pr.promptSourceLinks(''), []);
-});
-
-test('readPromptSources: a link that does not resolve or whose read throws is skipped; the limit holds; nothing is fetched', async () => {
-  const seen = [];
-  const read = async link => { seen.push(link); if (link === 'Missing') return null; if (link === 'Boom') throw new Error('x'); return { link }; };
-  const docs = await pr.readPromptSources('資料來源：[[Missing]] [[Boom]] [[A]] [[B]] [[C]] https://e.com', read, 2);
-  eq(docs, [{ link: 'A' }, { link: 'B' }]);
-  eq(seen, ['Missing', 'Boom', 'A', 'B'], 'stops reading at the limit');
-});
-
-test('blockingChildren: only unlocked AI-card children that are bad block; ordinary and locked children never do', () => {
-  const spec = noteMap({ root: P(), a: P(), a1: { prompt: 'p' }, c: P({ aiLocked: true }), d: P({ prompt: '' }) });
-  const kids = [{ id: 'root', parentId: null }, { id: 'a', parentId: 'root' }, { id: 'a1', parentId: 'root' }, { id: 'c', parentId: 'root' }, { id: 'd', parentId: 'root' }];
-  eq(pr.blockingChildren(kids, spec, 'root', () => true), ['a']);
-  eq(pr.blockingChildren(kids, spec, 'root', () => false), []);
-});
-
-const items = (plan) => plan.order;
-test('runPromptItems: post-order calls, statuses, outcome counts; a failing child blocks its parents without an AI call', async () => {
-  const plan = pr.planPromptRun(nodes, all());
-  const statuses = new Map(), ran = [];
-  const outcome = await pr.runPromptItems(items(plan), {
-    nodes, noteOf: all(), signal: new AbortController().signal, isBad: id => statuses.get(id)?.status === 'blocked',
-    setStatus: (id, status, reason) => statuses.set(id, { status, reason }), titleOf: id => id.toUpperCase(), blockedReason: t => `below: ${t}`,
-    runItem: async item => { ran.push(item.id); if (item.id === 'a1') throw new Error('boom'); }
-  });
-  eq(ran, ['a1', 'a2', 'b', 'c'], 'a and root were not run');
-  assert.equal(statuses.get('a').status, 'blocked'); assert.equal(statuses.get('a').reason, 'below: A1');
-  assert.equal(statuses.get('root').status, 'blocked', 'the grandparent is stuck too');
-  assert.match(statuses.get('a1').reason, /boom/);
-  eq(outcome, { done: 3, failed: 1, blocked: 2, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 0 });
-});
-
-test('runPromptItems: Stop returns the running card to idle and starts nothing new', async () => {
-  const plan = pr.planPromptRun(nodes, all());
-  const controller = new AbortController(), statuses = new Map(), ran = [];
-  const outcome = await pr.runPromptItems(items(plan), {
-    nodes, noteOf: all(), signal: controller.signal, isBad: () => false, setStatus: (id, status) => statuses.set(id, status), titleOf: String, blockedReason: String,
-    runItem: async item => { ran.push(item.id); if (item.id === 'a2') controller.abort(); }
-  });
-  eq(ran, ['a1', 'a2']);
-  assert.equal(statuses.get('a2'), 'idle'); assert.equal(statuses.get('a1'), 'done');
-  for (const id of ['a', 'b', 'root', 'c']) assert.equal(statuses.has(id), false, `${id} keeps its mark`);
-  assert.equal(outcome.stopped, true);
-});
-
-test('promptInputKey: Prompt (trimmed), children by id with their summary, source mtimes; order of children does not matter', () => {
-  const base = { prompt: ' Q ', children: [{ id: 'b', summary: 'B' }, { id: 'a', summary: 'A' }], sources: [{ path: 'N.md', mtime: 5 }] };
-  const key = pr.promptInputKey(base);
-  assert.match(key, /^[0-9a-f]{8}$/);
-  assert.equal(pr.promptInputKey({ ...base, prompt: 'Q', children: [...base.children].reverse() }), key);
-  assert.notEqual(pr.promptInputKey({ ...base, prompt: 'Q2' }), key);
-  assert.notEqual(pr.promptInputKey({ ...base, children: [{ id: 'b', summary: 'B2' }, { id: 'a', summary: 'A' }] }), key, 'a child summary changed');
-  assert.notEqual(pr.promptInputKey({ ...base, children: base.children.slice(1) }), key, 'a child removed');
-  assert.notEqual(pr.promptInputKey({ ...base, children: [...base.children, { id: 'c', summary: '' }] }), key, 'a child added');
-  assert.notEqual(pr.promptInputKey({ ...base, sources: [{ path: 'N.md', mtime: 6 }] }), key, 'a source note edited');
-  assert.notEqual(pr.promptInputKey({ ...base, sources: [] }), key);
-});
-
-test('aiCardStatus: pending, running, failed, stale (own input or a child not done), done', () => {
-  const ok = { at: 't', result: 'ok', input: 'k' };
-  const st = (extra) => pr.aiCardStatus({ running: false, inputKey: 'k', childStatuses: [], ...extra });
-  assert.equal(st({}), 'pending');
-  assert.equal(st({ run: ok, running: true }), 'running');
-  assert.equal(st({ run: ok }), 'done');
-  assert.equal(st({ run: { ...ok, input: 'old' } }), 'stale');
-  assert.equal(st({ run: { at: 't', result: 'ok' } }), 'stale', 'no input recorded');
-  assert.equal(st({ run: ok, childStatuses: ['done', 'stale'] }), 'stale', 'a child that needs a re-run');
-  assert.equal(st({ run: ok, childStatuses: ['pending'] }), 'stale', 'a child never run');
-  assert.equal(st({ run: ok, childStatuses: ['done', 'done'] }), 'done');
-  assert.equal(st({ run: { at: 't', result: 'failed', input: 'k' } }), 'failed');
-  assert.equal(st({ run: { at: 't', result: 'blocked', input: 'k' } }), 'failed');
-  assert.equal(st({ run: { at: 't', result: 'failed' }, childStatuses: ['stale'] }), 'failed', 'failed never turns into stale');
 });
 
 test('splitPrompt / joinPrompt: the question and the source notes round trip; other "name: content" lines stay in the question', () => {

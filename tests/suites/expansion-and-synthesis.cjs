@@ -3179,3 +3179,32 @@ integrationTest('map sources: map chat integration (one card and several cards) 
   await f.view.chatSynthesize([f.parent.id, f.child.id], 'Integrate both');
   assert.deepEqual(plain(seen.referenceGroups), [mapSourceGroup], 'the several-card integration (selection synthesis) carries them too');
 });
+
+test('live sources on the card: searches then pages, three lines at most, gone once the preview arrives or the card has a summary', () => {
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
+  const { ResearchProgressStore } = load('experiences/visual-map/research-progress.ts');
+  const el = (tag, o = {}) => { const n = { tag, cls: new Set(String(o.cls ?? '').split(' ').filter(Boolean)), text: o.text, children: [] };
+    n.createEl = (tg, x) => { const c = el(tg, x); n.children.push(c); return c; }; n.createSpan = x => n.createEl('span', x);
+    n.addClass = c => n.cls.add(c); n.empty = () => { n.children = []; }; return n; };
+  const lines = list => list.children.map(li => [[...li.cls].join(' '), li.children.length ? li.children[1].text : li.text]);
+  const view = new VisualAgentMapView({ app: {} }, attachTopicRuns({ settings: { ...DEFAULT_SETTINGS, language: 'en' } }));
+  const store = new ResearchProgressStore();
+  const idea = { title: 'T', summary: '' };
+  store.begin('a.md', 'x', 0);
+  assert.equal(view.cardShowsSources(store.get('a.md'), idea), false, 'nothing to list while waiting');
+  store.stage('a.md', 'x', 'searching', 1, 'first query');
+  assert.equal(view.cardShowsSources(store.get('a.md'), idea), true);
+  assert.equal(view.researchStageText(store.get('a.md'), false), 'Searching', 'the chip leaves the query to the list');
+  let list = el('ul'); view.fillCardSources(list, store.get('a.md'));
+  assert.deepEqual(lines(list), [['vam-card-source is-search is-current', 'first query']]);
+  store.source('a.md', 'x', { kind: 'search', query: 'first query' });
+  store.stage('a.md', 'x', 'reading', 2);
+  for (const url of ['https://www.a.org/1', 'https://b.org/2', 'https://c.org/3']) store.source('a.md', 'x', { kind: 'page', url });
+  list = el('ul'); view.fillCardSources(list, store.get('a.md'));
+  assert.deepEqual(lines(list), [['vam-card-sources-count', 'Searched 1 · read 3 sites'], ['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
+  assert.equal(view.cardShowsSources(store.get('a.md'), { title: 'T', summary: 'A stored summary' }), false, 'a stored summary stays');
+  store.stage('a.md', 'x', 'writing', 3);
+  assert.equal(view.cardShowsSources(store.get('a.md'), idea), true, 'still listed until the preview arrives');
+  store.preview('a.md', 'x', { summary: 'Preview' });
+  assert.equal(view.cardShowsSources(store.get('a.md'), idea), false);
+});

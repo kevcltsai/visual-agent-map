@@ -1,0 +1,1 @@
+This re-send has no web access. The earlier attempt of this same run searched but opened no page. If the task needs the web, keep requiresWeb true and send "checkedWeb": [] (empty, never left out); only output operations can stand on that search.

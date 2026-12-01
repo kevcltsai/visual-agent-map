@@ -1,5 +1,5 @@
 import { App, Modal } from "obsidian";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
 import { draftPreorder } from "../../core/analysis-draft";
 import type { AnalysisDraftResult } from "../../core/analysis-draft-service";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
@@ -14,7 +14,8 @@ export interface AnalysisScopeChoice {
 
 /** What the user entered. The scope root is a topic id of the open map; the view resolves it to a bounded snapshot. */
 export interface AnalysisBuildInput {
-  rootId: string;
+  /** The scope root (material mode); null in goal-only mode: no scope, no snapshot, no read set. */
+  rootId: string | null;
   goal: string;
   /** Framework dimensions, one per non-blank line, in order. */
   framework: string[];
@@ -56,6 +57,11 @@ export const frameworkLines = (text: string): string[] =>
  */
 export class AnalysisDraftModal extends Modal {
   private rootId: string | null;
+  /** "material": the open map's topics are the material; "goal": the goal alone (no scope, works on an empty map). */
+  private mode: "material" | "goal";
+  private intro!: HTMLElement;
+  private modeButtons!: Record<"material" | "goal", HTMLButtonElement>;
+  private scopeRow!: HTMLElement;
   private scopeLabel!: HTMLElement;
   private scopePicker!: HTMLSelectElement;
   private changeButton!: HTMLButtonElement;
@@ -82,15 +88,31 @@ export class AnalysisDraftModal extends Modal {
   ) {
     super(app);
     this.rootId = host.initialRootId;
+    this.mode = host.choices().length ? "material" : "goal";
   }
 
   onOpen(): void {
     this.closedByUser = false;
     this.titleEl.setText(t("ui.analysis_build_title"));
     const body = this.contentEl;
-    body.createEl("p", { text: t("ui.analysis_build_intro"), cls: "vam-hint vam-outline-intro" });
+    const group = body.createDiv({
+      cls: "vam-analysis-mode",
+      attr: { role: "radiogroup", "aria-label": t("ui.analysis_build_mode_group") }
+    });
+    const modeButton = (mode: "material" | "goal", key: TranslationKey): HTMLButtonElement => {
+      const button = group.createEl("button", { text: t(key), attr: { type: "button", role: "radio" } });
+      button.addEventListener("click", () => this.setMode(mode));
+      return button;
+    };
+    this.modeButtons = {
+      material: modeButton("material", "ui.analysis_build_mode_material"),
+      goal: modeButton("goal", "ui.analysis_build_mode_goal")
+    };
+    this.modeButtons.material.disabled = this.host.choices().length === 0;
+    this.intro = body.createEl("p", { cls: "vam-hint vam-outline-intro" });
 
     const scopeRow = body.createDiv("vam-analysis-scope");
+    this.scopeRow = scopeRow;
     this.scopeLabel = scopeRow.createSpan({ cls: "vam-outline-label", attr: { role: "status" } });
     this.changeButton = scopeRow.createEl("button", {
       text: t("ui.analysis_build_change_scope"),
@@ -148,8 +170,9 @@ export class AnalysisDraftModal extends Modal {
     this.generateButton.addEventListener("click", () => void this.generate());
     this.stopButton.addEventListener("click", () => this.stop());
     cancel.addEventListener("click", () => this.close());
+    this.syncMode();
     this.syncScope();
-    (this.rootId === null ? this.scopePicker : this.goal).focus();
+    (this.mode === "material" && this.rootId === null ? this.scopePicker : this.goal).focus();
   }
 
   /**
@@ -184,6 +207,22 @@ export class AnalysisDraftModal extends Modal {
     this.contentEl.empty();
   }
 
+  private setMode(mode: "material" | "goal"): void {
+    if (this.held || this.controller || mode === this.mode || this.modeButtons[mode].disabled) return;
+    this.mode = mode;
+    this.syncMode();
+  }
+
+  /** The choice, the intro line and the material row follow the mode; the goal-only mode has no scope row at all. */
+  private syncMode(): void {
+    for (const [mode, button] of Object.entries(this.modeButtons) as ["material" | "goal", HTMLButtonElement][]) {
+      button.setAttr("aria-checked", String(mode === this.mode));
+      button.toggleClass("is-active", mode === this.mode);
+    }
+    this.intro.setText(t(this.mode === "material" ? "ui.analysis_build_intro" : "ui.analysis_build_goal_intro"));
+    this.scopeRow.hidden = this.mode !== "material";
+  }
+
   private syncScope(): void {
     const described = this.rootId ? this.host.describe(this.rootId) : null;
     this.scopeLabel.setText(
@@ -198,7 +237,7 @@ export class AnalysisDraftModal extends Modal {
   private async generate(): Promise<void> {
     if (this.controller || this.held) return;
     const goal = this.goal.value.trim();
-    if (!this.rootId || !this.host.describe(this.rootId)) {
+    if (this.mode === "material" && (!this.rootId || !this.host.describe(this.rootId))) {
       this.syncScope();
       this.show(t("ui.analysis_build_choose_scope"));
       (this.scopePicker.hidden ? this.changeButton : this.scopePicker).focus();
@@ -209,7 +248,11 @@ export class AnalysisDraftModal extends Modal {
       this.goal.focus();
       return;
     }
-    const input: AnalysisBuildInput = { rootId: this.rootId, goal, framework: frameworkLines(this.framework.value) };
+    const input: AnalysisBuildInput = {
+      rootId: this.mode === "material" ? this.rootId : null,
+      goal,
+      framework: frameworkLines(this.framework.value)
+    };
     const controller = new AbortController();
     this.controller = controller;
     this.result?.remove();
@@ -269,6 +312,8 @@ export class AnalysisDraftModal extends Modal {
     this.framework.disabled = on;
     this.changeButton.disabled = on;
     this.scopePicker.disabled = on;
+    this.modeButtons.goal.disabled = on;
+    this.modeButtons.material.disabled = on || this.host.choices().length === 0;
     this.generateButton.disabled = on;
   }
 
@@ -299,6 +344,8 @@ export class AnalysisDraftModal extends Modal {
     this.framework.disabled = busy;
     this.changeButton.disabled = busy;
     this.scopePicker.disabled = busy;
+    this.modeButtons.goal.disabled = busy;
+    this.modeButtons.material.disabled = busy || this.host.choices().length === 0;
     this.generateButton.hidden = busy;
     this.stopButton.hidden = !busy;
     if (busy) this.stopButton.focus();

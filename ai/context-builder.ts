@@ -1,6 +1,6 @@
 import type { AiTaskKind, PreparedTaskContext, TaskContext } from "./types";
 
-/** Estimated tokens allowed for source content (about 192k characters). */
+/** Estimated tokens allowed for source content (about 192k characters of English, 48k of CJK; see {@link sourceBudgetTokens}). */
 export const SOURCE_CONTEXT_TOKEN_BUDGET = 48_000;
 /** The root and path titles alone do not fit the budget: narrow the scope. Thrown before any provider call. */
 export class EssentialContextOverBudgetError extends Error {
@@ -10,6 +10,26 @@ export class EssentialContextOverBudgetError extends Error {
   }
 }
 export const estimateTokens = (value: string | undefined): number => Math.ceil((value || "").length / 4);
+/** CJK characters (same set as `claudeTokens` in core/source-gateway.ts): about one token each, not one per 4 characters. */
+const CJK_CHAR = /[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
+const CJK_CHARS = new RegExp(CJK_CHAR.source, "g");
+/** Quarter-token units: 4 per CJK character, 1 per other character. */
+const tokenUnits = (text: string): number => text.length + 3 * (text.match(CJK_CHARS)?.length ?? 0);
+/**
+ * The source budget's token estimate: one token per CJK character, one per 4 other characters. Text with no CJK counts
+ * exactly as {@link estimateTokens}; CJK text (about 1 token per character) is no longer counted 4x too low.
+ */
+export const sourceBudgetTokens = (value: string | undefined): number => Math.ceil(tokenUnits(value || "") / 4);
+/** The longest prefix of `text` within `units` quarter-token units (see {@link sourceBudgetTokens}). */
+function sliceToUnits(text: string, units: number): string {
+  if (tokenUnits(text) <= units) return text;
+  let used = 0;
+  for (let i = 0; i < text.length; i++) {
+    used += CJK_CHAR.test(text[i]) ? 4 : 1;
+    if (used > units) return text.slice(0, i);
+  }
+  return text;
+}
 const dedupeRules = (value: string): string =>
   Array.from(
     new Map(
@@ -46,7 +66,7 @@ export function contextTokens(
     context.workingFindings,
     context.sourceContext,
     context.anchorContext
-  ].reduce((sum, value) => sum + estimateTokens(value), 0);
+  ].reduce((sum, value) => sum + sourceBudgetTokens(value), 0);
 }
 
 /**
@@ -61,13 +81,13 @@ function fitAncestors(essential: string, ancestors: string, otherTokens: () => n
     else blocks[blocks.length - 1].push(line);
   }
   if (blocks.length !== titles.length) return essential;
-  let room = Math.max(0, (budget - otherTokens() - estimateTokens(essential)) * 4);
+  let room = Math.max(0, (budget - otherTokens() - sourceBudgetTokens(essential)) * 4);
   return titles
     .map((title, i) => {
       const summary = blocks[i].slice(1).join("\n");
       if (!summary || room <= 0) return title;
-      const kept = summary.length <= room ? summary : summary.slice(0, room);
-      room -= kept.length + 1;
+      const kept = sliceToUnits(summary, room);
+      room -= tokenUnits(kept) + 1;
       return `${title}\n${kept}`;
     })
     .join("\n");
@@ -110,28 +130,28 @@ export function buildPreparedTaskContext(
           context.ancestors = fitAncestors(
             essential,
             context.ancestors,
-            () => used() - estimateTokens(context.ancestors),
+            () => used() - sourceBudgetTokens(context.ancestors),
             budget
           );
         continue;
       }
-      context[key] = String(context[key]).slice(
-        0,
-        Math.max(0, (budget - used() + estimateTokens(String(context[key]))) * 4)
+      context[key] = sliceToUnits(
+        String(context[key]),
+        Math.max(0, (budget - used() + sourceBudgetTokens(String(context[key]))) * 4)
       );
     }
   // Over budget with the titles in, but within it without them: the titles are what does not fit.
-  if (essential && used() > budget && used() - estimateTokens(context.ancestors) <= budget)
+  if (essential && used() > budget && used() - sourceBudgetTokens(context.ancestors) <= budget)
     throw new EssentialContextOverBudgetError();
   const contextBreakdown = {
-    task: estimateTokens(context.task),
-    currentSummary: estimateTokens(context.summary),
-    currentDetail: estimateTokens(context.detail),
-    effectiveRules: estimateTokens(context.rules),
-    ancestors: estimateTokens(context.ancestors),
-    workingFindings: estimateTokens(context.workingFindings),
-    sourceContext: estimateTokens(context.sourceContext),
-    anchorContext: estimateTokens(context.anchorContext)
+    task: sourceBudgetTokens(context.task),
+    currentSummary: sourceBudgetTokens(context.summary),
+    currentDetail: sourceBudgetTokens(context.detail),
+    effectiveRules: sourceBudgetTokens(context.rules),
+    ancestors: sourceBudgetTokens(context.ancestors),
+    workingFindings: sourceBudgetTokens(context.workingFindings),
+    sourceContext: sourceBudgetTokens(context.sourceContext),
+    anchorContext: sourceBudgetTokens(context.anchorContext)
   };
   const estimatedInputTokens = [
     contextBreakdown.task,

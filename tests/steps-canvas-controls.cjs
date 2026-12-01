@@ -182,6 +182,9 @@ test('P2: the Layout button opens the Layout menu and names Tidy map T in its to
 
 test('P2: the header ⋯ menu has no Layout and no Select several; three groups with separators', () => {
   const view = harness();
+  view.researchAllRuns = { isRunning: () => false };
+  view.researchAllKey = () => 'research-all:map';
+  view.researchAllHasSources = () => false;
   const menu = menuOf(view);
   view.openMapActions();
   const text = rowsText(menu.rows);
@@ -189,7 +192,7 @@ test('P2: the header ⋯ menu has no Layout and no Select several; three groups 
   assert.ok(!text.includes(en('ui.select_topics')), text.join('|'));
   assert.deepEqual(text, [
     en('ui.presentation_start'), en('ui.open_topic_outline'), en('ui.focus_mode'), '---',
-    en('ui.analysis_build_title'), '---',
+    en('ui.analysis_build_title'), en('ui.research_all_web'), '---',
     en('ui.organize'), en('ui.repair_missing_mind_map'), en('ui.keyboard_shortcuts')
   ]);
   assert.equal(menu.rows.filter(r => r.label).length, 0, 'no setIsLabel rows: a label is bigger than the items and takes keyboard focus');

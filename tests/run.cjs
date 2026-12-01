@@ -15,6 +15,7 @@ const suites = [
   'notes-repository.cjs',
   'living-node-markdown.cjs',
   'living-node-charts.cjs',
+  'living-node-freshness.cjs',
   'living-node-writer-admission.cjs',
   'living-node-writer-guard.cjs',
   'living-node-provider.cjs',

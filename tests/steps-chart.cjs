@@ -66,6 +66,34 @@ test('anchor rules: paragraph and table anchors pass, everything else fails', as
   assert.equal(await code(mixed, [draft('Para line 5', 'pie\n  title x\n  "a" : 5')]), 'anchor_bad_block');
 });
 
+test('anchor rules: a heading right above or below a paragraph or table is its own block (live: 8 of 10 refusals)', async () => {
+  // Live notes write "#### heading" with the paragraph or table on the very next line; the heading is never part of it.
+  const note = [
+    '#### Seats',
+    'Party A went from 14 to 11 seats.',
+    '#### Table',
+    '| Party | Seats |',
+    '|---|---|',
+    '| A | 11 |',
+    '#### Next',
+    'Tail.'
+  ].join('\n');
+  const pie = 'pie\n  title x\n  "a" : 11';
+  const para = await apply(note, [draft('Party A went from 14 to 11 seats.', pie)]);
+  assert.equal(para.ok, true);
+  assert.equal(
+    para.detail,
+    note.replace('11 seats.\n', '11 seats.\n\n```mermaid\n' + pie + '\n```\n\n')
+  );
+  const table = await apply(note, [draft('| A | 11 |', pie)]);
+  assert.equal(table.ok, true);
+  assert.equal(table.detail, note.replace('| A | 11 |\n', '| A | 11 |\n\n```mermaid\n' + pie + '\n```\n\n'));
+  // The heading itself, a list or a quote stays refused; a heading does not make a mixed paragraph+table block valid.
+  assert.equal(await code(note, [draft('#### Seats', pie)]), 'anchor_bad_block');
+  assert.equal(await code('#### H\nPara 11\n- item', [draft('Para 11', pie)]), 'anchor_bad_block');
+  assert.equal(await code('#### H\nPara 11\n| a | b |', [draft('Para 11', pie)]), 'anchor_bad_block');
+});
+
 test('number rules: sourced numbers pass; midpoints, invented bounds and non-body sources fail', async () => {
   const range = 'timeline\n  title T\n  160–180 mm : Larva';
   assert.equal(await code(NOTE, [draft(P1, range)]), 'ok');

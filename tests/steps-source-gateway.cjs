@@ -143,9 +143,9 @@ test('batch sharing decided per child request: sources fit alone but not beside 
   assert.equal(small.calls.length, 1); assert.equal(gateway.sharedSourceFindings(1, async () => 'x'), undefined);
 });
 
-test('first condensing round runs extract requests a few at a time, keeps findings in source order, and a stop halts new sends', async () => {
+test('first condensing round runs extract requests side by side up to the limit, keeps findings in source order, and a stop halts new sends', async () => {
   const { CONDENSE_EXTRACT_CONCURRENCY } = load('core/ai-task-service.ts');
-  assert.equal(CONDENSE_EXTRACT_CONCURRENCY, 3);
+  assert.equal(CONDENSE_EXTRACT_CONCURRENCY, 12);
   const documents = [1, 2, 3, 4, 5].map(n => doc(`n${n}.md`, 100_000, String(n)));
   let running = 0, peak = 0;
   const reply = async call => {
@@ -160,24 +160,40 @@ test('first condensing round runs extract requests a few at a time, keeps findin
   const progress = [];
   const findings = await h.service.condenseReferences(context({ referenceGroups: [group(documents)], onProgress: text => progress.push(text) }), 'gpt-6-luna', 'low');
   assert.equal(h.calls.length, 5, 'one extract per chunk, no reduce needed');
-  assert.equal(peak, 3, 'never more than three extract requests at once');
+  assert.equal(peak, 5, 'all five extract requests go out at once');
   assert.deepEqual(findings.match(/finding-\d/g), ['finding-1', 'finding-2', 'finding-3', 'finding-4', 'finding-5']);
   assert.equal(progress.at(-1), '', 'progress is cleared at the end');
   assert.equal(progress.filter(Boolean).length, 5);
 
   const stop = new AbortController();
   const stopped = rig(async call => { if (call.n === 2) stop.abort(); await new Promise(resolve => setTimeout(resolve, 20)); return JSON.stringify({ summary: 'S', detail: 'D', suggestions: [], visualReferences: [] }); });
-  await assert.rejects(stopped.service.condenseReferences(context({ referenceGroups: [group(documents)] }), 'gpt-6-luna', 'low', stop.signal), error => error.name === 'AbortError');
+  const thirteen = Array.from({ length: 13 }, (_, n) => doc(`m${n}.md`, 100_000));
+  await assert.rejects(stopped.service.condenseReferences(context({ referenceGroups: [group(thirteen)] }), 'gpt-6-luna', 'low', stop.signal), error => error.name === 'AbortError');
   await new Promise(resolve => setTimeout(resolve, 80));
-  assert.ok(stopped.calls.length <= 3, `no request starts after the stop (sent ${stopped.calls.length})`);
+  assert.ok(stopped.calls.length <= 12, `no request starts after the stop (sent ${stopped.calls.length})`);
+});
+
+test('a reduce round with several chunks sends them side by side', async () => {
+  const documents = [1, 2, 3, 4].map(n => doc(`r${n}.md`, 150_000, String(n)));
+  let running = 0, reducePeak = 0;
+  const h = rig(async call => {
+    const extract = call.prompt.includes('Extract relevant facts');
+    running++; if (!extract) reducePeak = Math.max(reducePeak, running);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    running--;
+    return finding(extract ? 90_000 : 100);
+  });
+  await h.service.condenseReferences(context({ referenceGroups: [group(documents)] }), 'gpt-6-luna', 'low');
+  assert.equal(h.calls.length, 8, 'four extracts, then four reduce chunks');
+  assert.equal(reducePeak, 4, 'the four reduce chunks run at once');
 });
 
 test('a failed extract stops the other slots from sending more chunks', async () => {
-  const documents = [1, 2, 3, 4, 5, 6].map(n => doc(`n${n}.md`, 100_000));
+  const documents = Array.from({ length: 13 }, (_, n) => doc(`n${n}.md`, 100_000));
   const h = rig(async call => { await new Promise(resolve => setTimeout(resolve, 10)); if (call.n === 1) throw new Error('provider down'); return finding(100); });
   await assert.rejects(h.service.condenseReferences(context({ referenceGroups: [group(documents)] }), 'gpt-6-luna', 'low'), /provider down/);
   await new Promise(resolve => setTimeout(resolve, 60));
-  assert.equal(h.calls.length, 3, 'only the three already in flight were sent');
+  assert.equal(h.calls.length, 12, 'only the twelve already in flight were sent');
 });
 
 test('source delivery packs documents at most once before dispatch and skips packing prepared or empty sources', async () => {
@@ -203,4 +219,72 @@ test('source delivery packs documents at most once before dispatch and skips pac
   assert.equal(await gateway.resolveSourceDelivery({ ...input, allowDirect: false }), 'findings');
   assert.equal(reads, 1);
   assert.equal(condensings, 2);
+});
+
+test('Claude, one card: documents over the usual budget go whole while the whole request fits the Claude limit', async () => {
+  const groups = [group([doc('a.md', 300_000, '~')])];
+  const claude = rig();
+  await claude.service.askModel(context({ mode: 'task', referenceGroups: groups, referenceDelivery: 'direct', detail: 'OLD-DETAIL' }), 'claude:opus', 'low');
+  assert.equal(claude.calls.length, 1, 'one request reads the documents; no extraction rounds');
+  assert.equal(claude.calls[0].prompt.split('~').length - 1, 300_000, 'every character of the documents is sent');
+  assert.ok(claude.calls[0].prompt.includes('OLD-DETAIL'), 'nothing in the request is cut afterwards');
+  const whole = /given in full|完整原文/;
+  assert.match(claude.calls[0].prompt, whole, 'the prompt says the documents are whole and to read every one');
+  const small = rig();
+  await small.service.askModel(context({ mode: 'task', referenceGroups: [group([doc('a.md', 1_000, '~')])], referenceDelivery: 'direct' }), 'claude:opus', 'low');
+  assert.equal(small.calls.length, 1);
+  assert.doesNotMatch(small.calls[0].prompt, whole, 'documents under the usual budget keep the prompt as before');
+  const codex = rig();
+  await ask(codex, { mode: 'task', referenceGroups: groups, referenceDelivery: 'direct' });
+  assert.ok(codex.calls.length > 1, 'Codex keeps the usual budget and condenses');
+  const over = rig();
+  await over.service.askModel(context({ mode: 'task', referenceGroups: [group([doc('a.md', 380_000)])], referenceDelivery: 'direct' }), 'claude:opus', 'low');
+  assert.ok(over.calls.length > 1, 'over the Claude limit: condensed as before');
+  assert.doesNotMatch(over.calls.at(-1).prompt, whole, 'condensed findings are not called whole');
+  const prepared = rig();
+  await prepared.service.askModel(context({ mode: 'task', referenceGroups: groups, referenceDelivery: 'direct', preparedReferenceFindings: 'PREPARED' }), 'claude:opus', 'low');
+  assert.equal(prepared.calls.length, 1);
+  assert.doesNotMatch(prepared.calls[0].prompt, whole, 'findings a caller prepared are not called whole');
+  const synth = rig();
+  await synth.service.askModel(context({ mode: 'synthesize', referenceGroups: groups, referenceDelivery: 'direct' }), 'claude:opus', 'low');
+  assert.ok(synth.calls.length > 1, 'synthesis keeps the usual budget and condenses');
+  const shared = rig();
+  let sharedCalls = 0;
+  await shared.service.askModel(context({ mode: 'task', referenceGroups: groups, referenceDelivery: 'direct', sharedReferenceCondense: async () => { sharedCalls++; return 'shared findings'; } }), 'claude:opus', 'low');
+  assert.equal(sharedCalls, 1, 'a batch child keeps the one shared condensing');
+  assert.ok(!shared.calls[0].prompt.includes('~'.repeat(1_000)));
+  const merge = rig();
+  await merge.service.askModel(context({ referenceGroups: groups, referenceDelivery: 'direct' }), 'claude:opus', 'low');
+  assert.ok(merge.calls.length > 1, 'merge keeps the usual budget and condenses');
+});
+
+test('claudeTokens counts one token per CJK character and one per 2.5 other characters', () => {
+  assert.equal(gateway.claudeTokens('研究資料'), 4);
+  assert.equal(gateway.claudeTokens('abcdefghij'), 4);
+  assert.equal(gateway.claudeTokens('研究abc'), 4);
+  assert.equal(gateway.claudeTokens(undefined), 0);
+  const parts = { title: 't', summary: '', rules: '', detail: '', task: '', ancestors: '', mode: 'task' };
+  const plan = (size, fill) => gateway.planSourceDelivery([group([doc('a.md', size, fill)])], parts, true, gateway.CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT);
+  assert.equal(plan(200_000, '字').kind, 'condense', '200k CJK characters are ~200k tokens, over the limit');
+  assert.equal(plan(300_000, 'x').kind, 'direct', '300k other characters count 120k tokens, under the limit');
+  assert.equal(plan(300_000, 'x').whole, true);
+  assert.equal(gateway.planSourceDelivery([group([doc('a.md', 400_000)])], parts, true).kind, 'condense', 'without a limit: the usual budget');
+});
+
+test('usual budget counts CJK at one token per character: a CJK source the old length/4 let through now condenses', async () => {
+  const { sourceBudgetTokens, estimateTokens } = load('ai/context-builder.ts');
+  assert.equal(sourceBudgetTokens('研究資料'), 4);
+  assert.equal(sourceBudgetTokens('研究abcd'), 3);
+  assert.equal(sourceBudgetTokens(undefined), 0);
+  for (const text of ['', 'a', 'abcde', 'x'.repeat(192_001), 'Mixed English, punctuation; and 123\n'.repeat(50)])
+    assert.equal(sourceBudgetTokens(text), estimateTokens(text), 'text without CJK counts exactly as before');
+  const parts = { title: 't', summary: '', rules: '', detail: '', task: '', ancestors: '', mode: 'merge' };
+  const plan = fill => gateway.planSourceDelivery([group([doc('a.md', 60_000, fill)])], parts).kind;
+  assert.equal(plan('字'), 'condense', '60k CJK characters are ~60k tokens, over the 48k budget (length/4 said 15k)');
+  assert.equal(plan('x'), 'direct', '60k other characters still count 15k tokens');
+  const h = rig();
+  await ask(h, { referenceGroups: [group([doc('a.md', 60_000, '字')])], referenceDelivery: 'direct' });
+  assert.equal(h.calls.length, 2, 'merge with a CJK-heavy source: extract, then the task');
+  assert.ok(h.calls[0].prompt.includes('Extract relevant facts'));
+  assert.ok(!h.calls[1].prompt.includes('字'.repeat(1_000)), 'the raw CJK documents are not sent direct');
 });

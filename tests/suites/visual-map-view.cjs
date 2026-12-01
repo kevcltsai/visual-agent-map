@@ -1344,15 +1344,15 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   view.openMapActions({ currentTarget: button, clientX: 0, clientY: 0 });
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 40, y: 30 }, 'the menu sits under the button, also for a keyboard click');
-  // P2: no Layout and no Select several (they live at the bottom right); view | AI | upkeep, a separator between the groups (no group labels: a label is bigger than the items and takes keyboard focus).
-  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Topic outline', 'Focus mode', 'Build Analysis Tree', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
-  assert.deepEqual(menu.separators, [3, 4]);
+  // P2: no Layout and no Select several (they live at the bottom right); view | AI | upkeep, a separator between the groups (no group labels: a label is bigger than the items and takes keyboard focus). Research all sits in the AI group.
+  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Topic outline', 'Focus mode', 'Build Analysis Tree', 'Research all: search the web to fill gaps', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
+  assert.deepEqual(menu.separators, [3, 5]);
   for (const item of menu.items) item.click?.();
   assert.deepEqual(ran, ['present', 'outline', 'focus true', 'build', 'queued', 'queued', 'keys']);
   view.canPresent = () => false;
   view.selection.state.multiSelectMode = true;
   view.openMapActions();
-  assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Topic outline', 'Focus mode', 'Build Analysis Tree', 'Organize notes and folders'], 'no presentation when it cannot start');
+  assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Topic outline', 'Focus mode', 'Build Analysis Tree', 'Research all: search the web to fill gaps'], 'no presentation when it cannot start');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const zoomBlock = source.slice(source.indexOf('const zoom = controls.createDiv("vam-zoom-controls")'), source.indexOf('this.stageEl = this.viewportEl.createDiv("vam-stage")'));
   const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'renderLayoutButton(zoom)'].map(needle => zoomBlock.indexOf(needle));

@@ -1308,6 +1308,10 @@ test('research pipeline: a refusal by the pipeline finalize is logged as a refus
   const handle = await h.runs.start('A.md', 'research', h.options({ pipeline: hooks({ finalize: () => null }).pipeline }));
   await handle.finished;
   assert.match(h.log.exchanges.find(e => e[0] === 'failed')[2], /no usable chapter text/);
+  // The pipeline's rule code goes into the same line (live: 9 refusals logged with no rule, so none could be traced).
+  const r = guardedRuns({ onGuarded: opt => { assert.equal(opt.finalize('TEXT'), null); return 'discarded'; } });
+  await (await r.runs.start('A.md', 'research', r.options({ pipeline: hooks({ finalize: () => null, refusal: () => 'no_edits' }).pipeline }))).finished;
+  assert.match(r.log.exchanges.find(e => e[0] === 'failed')[2], /no usable chapter text.* \(no_edits\)$/);
   const h2 = guardedRuns({ onGuarded: () => 'discarded' });
   const handle2 = await h2.runs.start('A.md', 'research', h2.options({ pipeline: hooks({ finalize: c => c }).pipeline }));
   await handle2.finished;

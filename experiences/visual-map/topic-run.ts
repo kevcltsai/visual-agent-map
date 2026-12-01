@@ -15,6 +15,7 @@ import {
   steerObserver,
   type ResearchObserver,
   type ResearchPreviewFields,
+  type ResearchSource,
   type ResearchStageName,
   type ResearchSteer
 } from "../../ai/research-observer";
@@ -119,6 +120,7 @@ export interface RunProgress extends ChartProgress {
   newAttempt(path: string, attemptId: string, now: number): void;
   stage(path: string, attemptId: string, stage: ResearchStageName | "charts", now: number, query?: string): void;
   preview(path: string, attemptId: string, fields: ResearchPreviewFields): void;
+  source?(path: string, attemptId: string, source: ResearchSource): void;
   markSlow(path: string, attemptId: string, slow: boolean, resend?: () => void): void;
 }
 
@@ -270,6 +272,8 @@ export interface ResearchStart extends WritebackHooks {
     authorize: (current?: string) => boolean;
     /** Runs on the file text inside the write itself; null refuses the write (the author's body is never saved unchecked). */
     finalize: (content: string) => string | null;
+    /** Why `finalize` refused (a rule code), added to the exchange log line. */
+    refusal?: () => string;
     onBudgetExhausted: () => void;
     onDiscarded?: () => void;
     /** The write leaves the note's Summary as it is (a chapter expansion: the answer only describes what it added). */
@@ -792,6 +796,9 @@ export class TopicRuns {
       },
       onPreview: (id, fields) => {
         if (owns()) progress.preview(path, id, fields ?? {});
+      },
+      onSource: (id, source) => {
+        if (owns()) progress.source?.(path, id, source);
       }
     };
     if (replace)
@@ -1659,7 +1666,11 @@ export class TopicRuns {
               : "discarded";
             if (outcome === "discarded") {
               await this.settleRunning(repo, path, { status: note.status });
-              markDiscarded(t(refused ? "log.result_refused_not_written" : "log.stale_result_not_written"));
+              const rule = refused ? guard.refusal?.() : "";
+              markDiscarded(
+                t(refused ? "log.result_refused_not_written" : "log.stale_result_not_written") +
+                  (rule ? ` (${rule})` : "")
+              );
               options.pipeline?.onDiscarded?.();
               fail(t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"));
               return;

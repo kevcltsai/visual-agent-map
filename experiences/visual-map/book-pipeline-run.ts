@@ -537,6 +537,8 @@ export interface AuthorInput {
   authorize: (current?: string) => boolean;
   /** Runs inside the author's write on the text about to be saved: the cleaned text, or null (nothing is written). Pass it to the guarded write. */
   finalize: (content: string) => string | null;
+  /** The rule that made `finalize` refuse the write, for the AI exchange log (empty when none is known). */
+  refusal?: () => string;
 }
 export type AuthorOutcome =
   | { outcome: "written" }
@@ -5370,7 +5372,8 @@ export class BookPipelineRuns {
           signal,
           admission: drive.admission,
           authorize: authorizeWrite,
-          finalize
+          finalize,
+          refusal: () => unsafeRule || (noEdits ? "no_edits" : lostText ? "lost_text" : emptyBody ? "no_body" : "")
         })
       );
     };

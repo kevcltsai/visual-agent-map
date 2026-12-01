@@ -1,8 +1,15 @@
 // Plugin-level progress store for in-flight research, keyed by note path. No DOM; views subscribe and re-read via get().
+import type { ResearchSource } from "../../ai/research-observer";
+
 export type ResearchStage = "waiting" | "searching" | "reading" | "writing" | "charts";
 export interface ResearchPreview {
   summary?: string;
   detailTail?: string;
+}
+/** A finished search (its query) or an opened page (its site name), in the order they happened. */
+export interface ResearchSourceItem {
+  kind: "search" | "page";
+  text: string;
 }
 export interface ResearchProgress {
   attemptId: string;
@@ -14,6 +21,8 @@ export interface ResearchProgress {
   /** Offered while `slow`: replaces the current attempt with a fresh one. */
   resend?: () => void;
   preview?: ResearchPreview;
+  /** Searches and pages of the current attempt; absent until the first one. */
+  sources?: ResearchSourceItem[];
   /** The model that runs this task; shown after the stage name. */
   model?: string;
   /** The note style line ("Note style: … · …"); shown after the model. Absent unless a style file or a topic-type structure applies. */
@@ -26,6 +35,15 @@ export interface ResearchProgressClock {
 }
 export const PREVIEW_THROTTLE_MS = 200;
 export const DETAIL_TAIL_CHARS = 600;
+export const SOURCE_LIMIT = 20;
+/** The site name of a page address ("www." dropped); the address itself when it does not parse. */
+export function siteName(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "") || url;
+  } catch {
+    return url;
+  }
+}
 const realClock: ResearchProgressClock = {
   now: () => Date.now(),
   setTimeout: (callback, ms) => window.setTimeout(callback, ms),
@@ -87,6 +105,20 @@ export class ResearchProgressStore {
     entry.preview = preview;
     this.notifyThrottled(path);
   }
+  source(path: string, attemptId: string, source: ResearchSource): void {
+    const entry = this.current(path, attemptId);
+    if (!entry) return;
+    const text = (source.kind === "search" ? source.query : siteName(source.url)).trim();
+    const sources = (entry.sources ??= []);
+    if (
+      !text ||
+      sources.length >= SOURCE_LIMIT ||
+      sources.some(item => item.kind === source.kind && item.text === text)
+    )
+      return;
+    sources.push({ kind: source.kind, text });
+    this.notify(path);
+  }
   newAttempt(path: string, attemptId: string, now: number): void {
     const entry = this.entries.get(path);
     if (!entry) return;
@@ -98,6 +130,7 @@ export class ResearchProgressStore {
     delete entry.resend;
     delete entry.preview;
     delete entry.query;
+    delete entry.sources;
     this.notify(path);
   }
   /** Removes the entry (and so its preview). With an attempt id, only if that attempt still owns it (a chart step may have taken over). */

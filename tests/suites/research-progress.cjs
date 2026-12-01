@@ -231,3 +231,21 @@ test('research progress: cancel also releases an opaque undefined timer handle',
   callback();
   assert.equal(calls, 1);
 });
+
+test('research progress: finished searches and opened pages are listed per attempt (site names, no repeats, capped)', () => {
+  const { store, calls } = setup();
+  store.begin('a.md', 'x1', 0);
+  store.source('a.md', 'x1', { kind: 'search', query: ' synthetic query ' });
+  store.source('a.md', 'x1', { kind: 'page', url: 'https://www.example.org/a/b?c=1' });
+  store.source('a.md', 'x1', { kind: 'page', url: 'https://example.org/other' });
+  store.source('a.md', 'x1', { kind: 'page', url: 'not a url' });
+  store.source('a.md', 'old', { kind: 'search', query: 'stale' });
+  assert.deepEqual(JSON.parse(JSON.stringify(store.get('a.md').sources)), [
+    { kind: 'search', text: 'synthetic query' }, { kind: 'page', text: 'example.org' }, { kind: 'page', text: 'not a url' }
+  ]);
+  assert.equal(calls.length, 4, 'each new item notifies at once; a repeat and a stale attempt do not');
+  for (let index = 0; index < 30; index++) store.source('a.md', 'x1', { kind: 'search', query: `q${index}` });
+  assert.equal(store.get('a.md').sources.length, 20);
+  store.newAttempt('a.md', 'x2', 5);
+  assert.equal(store.get('a.md').sources, undefined, 'a new attempt starts with an empty list');
+});

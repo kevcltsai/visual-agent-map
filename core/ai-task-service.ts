@@ -10,7 +10,8 @@ import {
 import {
   buildPreparedTaskContext,
   EssentialContextOverBudgetError,
-  estimateTokens,
+  contextTokens,
+  sourceBudgetTokens,
   SOURCE_CONTEXT_TOKEN_BUDGET
 } from "../ai/context-builder";
 import { effectiveReasoningLevel, normalizeReasoningLevel } from "../ai/task-policy";
@@ -32,7 +33,13 @@ import { prepareStep } from "./step-runner";
 import { runAttempts, type Attempt, type AttemptClock } from "./attempt-runner";
 import { AiCalls, type AiCallExchange } from "./ai-calls";
 import { aiRuntimeForModel } from "./ai-runtime-service";
-import { resolveSourceDelivery, sourceText, MAX_CONDENSE_CALLS, estimateCondenseCalls } from "./source-gateway";
+import {
+  resolveSourceDelivery,
+  sourceText,
+  MAX_CONDENSE_CALLS,
+  estimateCondenseCalls,
+  CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
+} from "./source-gateway";
 import { referenceTask } from "./steps/reference/step";
 import { taskResponseShape } from "./steps/task/schemas";
 import { openedUrlsFromEvents, searchQueriesFromEvents } from "./argument-map/source-proof";
@@ -53,8 +60,11 @@ import { readerFacingDetail } from "./steps/task/render";
 import { chartsWanted, selectionFromContext } from "./steps/task/assemble";
 import { renderTaskSteer } from "./steps/task-steer/steer";
 
-/** How many independent extract requests of one condensing run at the same time. */
-export const CONDENSE_EXTRACT_CONCURRENCY = 3;
+/**
+ * How many independent requests of one condensing round run at the same time. Twelve, the batch research limit, so every
+ * extract (at most thirteen under the call cap) usually goes out in one wave instead of waiting for a slot.
+ */
+export const CONDENSE_EXTRACT_CONCURRENCY = 12;
 
 export { extractJsonObject } from "./steps/task/parse";
 
@@ -85,6 +95,8 @@ interface AttemptSetup {
     | "onSteer"
   >;
   onExchange: (id: string) => void;
+  /** Every web event of this attempt's call (display only). */
+  onWebEvent: (event: CodexWebSearchEvent) => void;
   /** Runs when the reply arrives; throws for a superseded attempt so its entry is not flipped from failed back to received. */
   afterReply: () => void;
 }
@@ -188,7 +200,10 @@ export class AiTaskService {
       throw new Error(t("ui.claude_model_is_not_supported_0", model));
     }
 
-    if (estimateTokens(input.sourceContext) > SOURCE_CONTEXT_TOKEN_BUDGET)
+    // A reference extract or reduce request is sized by the batch packer (REFERENCE_BATCH_CHARACTER_LIMIT, about one token per
+    // CJK character by design), not by the source budget: it is neither checked nor cut here.
+    const referencePass = role === "reference-extract" || role === "reference-reduce";
+    if (!referencePass && sourceBudgetTokens(input.sourceContext) > SOURCE_CONTEXT_TOKEN_BUDGET)
       throw new Error(t("ui.source_context_exceeds_budget"));
     let context = input;
     // Full-text blocks are program-owned: the model sees a placeholder, never the fetched text, and the blocks go back after the reply.
@@ -198,6 +213,7 @@ export class AiTaskService {
       : { detail: input.detail, blocks: [], notices: 0 };
     if (priorFullText.detail !== input.detail) context = { ...context, detail: priorFullText.detail };
     let accepted = onRequestAccepted;
+    let sourcesWhole = false;
     const referenceGroups = context.referenceGroups ?? [];
     if (referenceGroups.some(group => group.documents.length)) {
       // Reference extraction sends model requests before the main one. The first accepted request
@@ -222,11 +238,18 @@ export class AiTaskService {
           context.sharedReferenceCondense
             ? context.sharedReferenceCondense(signal ?? new AbortController().signal)
             : this.extractReferenceFindings(context, model, reasoning, signal, accepted),
-        overBudget: () => new Error(t("ui.source_context_exceeds_budget"))
+        overBudget: () => new Error(t("ui.source_context_exceeds_budget")),
+        // Claude, one research card: reading the documents in one request beats extraction rounds plus the main request
+        // in time and tokens. A batch keeps its one shared condensing: each child sending every document would multiply
+        // tokens. Synthesis and merge keep the usual budget (not compared).
+        ...(provider === "claude" && (context.mode ?? "task") === "task" && !context.sharedReferenceCondense
+          ? { wholeTokenLimit: CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT, onWhole: () => (sourcesWhole = true) }
+          : {})
       });
       context = {
         ...context,
         sourceContext: sourceText(referenceGroups, findings, context.sourceContext),
+        ...(sourcesWhole ? { sourcesWhole: true as const } : {}),
         referenceGroups: undefined,
         preparedReferenceFindings: undefined,
         sharedReferenceCondense: undefined
@@ -236,10 +259,13 @@ export class AiTaskService {
     const totalStarted = Date.now();
     let prepared: ReturnType<typeof buildPreparedTaskContext>;
     try {
+      const budget = SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline);
+      // Whole documents were checked against Claude's limit with every part counted, and a reference pass is sized by its
+      // batch: nothing may be cut.
       prepared = buildPreparedTaskContext(
         context,
         model,
-        SOURCE_CONTEXT_TOKEN_BUDGET - estimateTokens(context.subtreeOutline),
+        sourcesWhole || referencePass ? Math.max(budget, contextTokens(context)) : budget,
         provider
       );
     } catch (error) {
@@ -348,11 +374,14 @@ export class AiTaskService {
                 onRequest: () => {
                   if (live()) controls.onRequest();
                 },
-                onWebSearchEvent: webHook
-                  ? event => {
-                      if (live()) webHook(event);
-                    }
-                  : undefined,
+                onWebSearchEvent:
+                  webHook || setup
+                    ? event => {
+                        if (!live()) return;
+                        webHook?.(event);
+                        setup?.onWebEvent(event);
+                      }
+                    : undefined,
                 ...(setup ? setup.hooks : {})
               },
               ...(setup
@@ -653,6 +682,13 @@ export class AiTaskService {
         onExchange: id => {
           exchangeId = id;
         },
+        onWebEvent: event => {
+          if (!observer.onSource || event.method !== "item/completed" || !seen()) return;
+          for (const query of searchQueriesFromEvents([event]))
+            safe(() => observer.onSource?.(attemptId, { kind: "search", query }));
+          for (const url of openedUrlsFromEvents([event]))
+            safe(() => observer.onSource?.(attemptId, { kind: "page", url }));
+        },
         afterReply: () => {
           if (!attempt.live()) throw cancelled();
         }
@@ -859,8 +895,8 @@ export class AiTaskService {
       round++;
       const batches = round === 1 ? working : packReferenceChunks(working);
       const findings: string[] = new Array<string>(batches.length);
-      // Extract chunks are independent, so they run a few at a time; reduce stays one by one.
-      const slots = round === 1 ? Math.min(CONDENSE_EXTRACT_CONCURRENCY, batches.length) : 1;
+      // Chunks of one round (extract or reduce) are independent, so they run side by side.
+      const slots = Math.min(CONDENSE_EXTRACT_CONCURRENCY, batches.length);
       let next = 0;
       let failed = false;
       const roundController = new AbortController();

@@ -603,7 +603,7 @@ test('merge supplement over budget (ticket 03): only the map sources are condens
   await service.askModel({ title: 'T', summary: '', rules: '', detail: 'CARD_TEXT', task: 'supplement', ancestors: '', mode: 'merge', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceDelivery: 'direct', referenceGroups: [{ id: 'g', name: 'Sources', location: 'Map.md', documents: [{ path: 'a.md', content: 'SOURCE_SENTINEL_SMALL' }] }] }, 'claude:sonnet', 'low');
   assert.equal(calls.length, 1); assert.match(calls[0], /SOURCE_SENTINEL_SMALL/);
 });
-test('research with sources: one request holds the original text when it fits one batch; over one batch it is still extracted; the source budget is 48k tokens', async () => {
+test('research with sources: one request holds the original text when it fits one batch, or for Claude while the whole request fits the Claude limit; over that it is still extracted; the source budget is 48k tokens', async () => {
   const { AiTaskService } = load('core/ai-task-service.ts');
   const reply = JSON.stringify({ summary: 'S', detail: 'D', suggestions: [], visualReferences: [] });
   const run = async (sizes, sourceContext) => {
@@ -619,8 +619,11 @@ test('research with sources: one request holds the original text when it fits on
   assert.doesNotMatch(fit[0], /Extract relevant facts/);
   for (let index = 0; index < 8; index++) assert.match(fit[0], new RegExp(`SENTINEL_${index} `));
   assert.match(fit[0], /Source registry/);
-  const over = await run([100_000, 100_000]);
-  assert.ok(over.length >= 3, 'two batches are extracted, then the main request');
+  const whole = await run([100_000, 100_000]);
+  assert.equal(whole.length, 1, 'Claude, one research card: over the usual budget but within the Claude limit, the documents go whole');
+  assert.match(whole[0], /SENTINEL_1 /);
+  const over = await run([250_000, 250_000]);
+  assert.ok(over.length >= 3, 'over the Claude limit: the batches are extracted, then the main request');
   assert.match(over[0], /Extract relevant facts/);
   await run([1_000], 'y'.repeat(180_000));
   await assert.rejects(run([1_000], 'y'.repeat(192_004)), /budget|exceed/i);
@@ -1047,4 +1050,27 @@ integrationTest('research write-back: old Detail has A and the rewrite has A (tw
     assert.doesNotMatch(detail, /!\[Latte ref\]/, `${updateMode}: its image line goes`);
     if (updateMode === 'top') assert.ok(detail.includes(old), `top keeps the old Detail as it was: ${detail}`);
   }
+});
+test('live sources: completed web events of the running attempt reach observer.onSource; started events and replaced attempts do not', async () => {
+  const web = (method, action) => ({ method, params: { item: { id: 'w', type: 'webSearch', action } } });
+  const h = observedHarness({ attempts: call => {
+    call.controls.onStreamMode?.('stream-json'); call.controls.onAccepted();
+    if (call.number === 1) return abortOn(call.controls.signal);
+    call.controls.onFirstEvent();
+    call.controls.onWebSearchEvent(web('item/started', null));
+    call.controls.onWebSearchEvent(web('item/completed', { type: 'search', query: 'synthetic query' }));
+    call.controls.onWebSearchEvent(web('item/completed', { type: 'openPage', url: 'https://example.org/page' }));
+    return Promise.resolve(h.answer);
+  } });
+  h.observer.onSource = (id, source) => h.events.push(['source', source]);
+  const done = h.ask();
+  await h.waitFor(() => h.calls.length === 1);
+  h.clock.advance(20_000);
+  const first = h.calls[0];
+  h.observer.resend();
+  await done;
+  first.controls.onWebSearchEvent(web('item/completed', { type: 'search', query: 'late' }));
+  assert.deepEqual(JSON.parse(JSON.stringify(h.events.filter(e => e[0] === 'source'))), [
+    ['source', { kind: 'search', query: 'synthetic query' }], ['source', { kind: 'page', url: 'https://example.org/page' }]
+  ]);
 });

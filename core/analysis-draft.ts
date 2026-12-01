@@ -9,8 +9,6 @@ import { contentHash } from "./content-hash";
 /** Same bounds as the quick outline (outline-import.ts QUICK_OUTLINE_MAX_*), counted on the whole draft: 30 nodes in all, root included. */
 export const DRAFT_MAX_LEVELS = 6;
 export const DRAFT_MAX_NODES = 30;
-/** The existing livingPrompt cap (map-chat step). A longer prompt rejects the draft; it is never cut. */
-export const DRAFT_MAX_PROMPT = 8_000;
 
 export interface BuildRequest {
   sourceMapId: string;
@@ -27,9 +25,6 @@ export interface DraftNode {
   draftId: string;
   parentDraftId: string | null;
   title: string;
-  savedPrompt: string;
-  summaryForPreview?: string;
-  evidenceNeeds?: readonly string[];
   warnings?: readonly string[];
 }
 
@@ -62,8 +57,6 @@ export type DraftIssueCode =
   | "cycle"
   | "unreachable"
   | "empty_title"
-  | "empty_prompt"
-  | "prompt_too_long"
   | "reference_syntax"
   | "unknown_field"
   | "too_many_nodes"
@@ -83,15 +76,7 @@ export interface DraftValidation {
   warnings: string[];
 }
 
-const NODE_FIELDS = new Set([
-  "draftId",
-  "parentDraftId",
-  "title",
-  "savedPrompt",
-  "summaryForPreview",
-  "evidenceNeeds",
-  "warnings"
-]);
+const NODE_FIELDS = new Set(["draftId", "parentDraftId", "title", "warnings"]);
 
 /** Wikilinks, embeds, relative markdown links and the frontmatter keys that make a note reference another: none may come from a model. */
 const REFERENCE_SYNTAX =
@@ -156,10 +141,7 @@ export function validateDraft(draft: Draft): DraftValidation {
     for (const key of Object.keys(node))
       if (!NODE_FIELDS.has(key)) issues.push({ code: "unknown_field", draftId: id, detail: key });
     if (!text(node.title).trim()) issues.push({ code: "empty_title", draftId: id });
-    if (!text(node.savedPrompt).trim()) issues.push({ code: "empty_prompt", draftId: id });
-    if (text(node.savedPrompt).length > DRAFT_MAX_PROMPT) issues.push({ code: "prompt_too_long", draftId: id });
-    if (REFERENCE_SYNTAX.test(text(node.savedPrompt)) || REFERENCE_SYNTAX.test(text(node.title)))
-      issues.push({ code: "reference_syntax", draftId: id });
+    if (REFERENCE_SYNTAX.test(text(node.title))) issues.push({ code: "reference_syntax", draftId: id });
     if (node.parentDraftId !== null && !byId.has(node.parentDraftId))
       issues.push({ code: "dangling_parent", draftId: id, detail: String(node.parentDraftId) });
   }
@@ -269,9 +251,13 @@ export interface DraftEdit {
   validation: DraftValidation;
 }
 
-/** Every edit lands here: a new frozen revision, revalidated. The old revision stays as it was. */
+/**
+ * Every edit lands here: a new frozen revision, revalidated. The old revision stays as it was. The framework check belongs to the
+ * AI reply only (analysis-tree-v2 decision 4), so an edit drops the required dimensions: the user's own outline is checked for
+ * structure alone.
+ */
 function revise(draft: Draft, patch: Partial<Pick<Draft, "nodes" | "proposedMapTitle">>): DraftEdit {
-  const next = deepFreeze(clone({ ...draft, ...patch, revision: draft.revision + 1 }));
+  const next = deepFreeze(clone({ ...draft, ...patch, requiredFrameworkCoverage: [], revision: draft.revision + 1 }));
   return { draft: next, validation: validateDraft(next) };
 }
 
@@ -281,13 +267,18 @@ const need = (draft: Draft, draftId: string): DraftNode => {
   return node;
 };
 
-export function addChild(
-  draft: Draft,
-  parentDraftId: string,
-  child: { draftId: string; title: string; savedPrompt: string }
-): DraftEdit {
+export function addChild(draft: Draft, parentDraftId: string, child: { draftId: string; title: string }): DraftEdit {
   need(draft, parentDraftId);
   return revise(draft, { nodes: [...draft.nodes, { ...child, parentDraftId }] });
+}
+
+/** A new topic at the same level, right after `afterDraftId` (sibling order is array order). The root has no sibling. */
+export function addSibling(draft: Draft, afterDraftId: string, child: { draftId: string; title: string }): DraftEdit {
+  const target = need(draft, afterDraftId);
+  if (target.parentDraftId === null) throw new DraftEditError("cannot_delete_root");
+  const nodes = [...draft.nodes];
+  nodes.splice(nodes.indexOf(target) + 1, 0, { ...child, parentDraftId: target.parentDraftId });
+  return revise(draft, { nodes });
 }
 
 /** Removes the node and everything below it. The root cannot be deleted (a draft without one is not editable further). */
@@ -322,15 +313,36 @@ function moveAmongSiblings(draft: Draft, draftId: string, step: -1 | 1): DraftEd
 export const moveUp = (draft: Draft, draftId: string): DraftEdit => moveAmongSiblings(draft, draftId, -1);
 export const moveDown = (draft: Draft, draftId: string): DraftEdit => moveAmongSiblings(draft, draftId, 1);
 
-function editNode(draft: Draft, draftId: string, patch: Partial<DraftNode>): DraftEdit {
+export function editTitle(draft: Draft, draftId: string, title: string): DraftEdit {
   need(draft, draftId);
-  return revise(draft, { nodes: draft.nodes.map(node => (node.draftId === draftId ? { ...node, ...patch } : node)) });
+  return revise(draft, { nodes: draft.nodes.map(node => (node.draftId === draftId ? { ...node, title } : node)) });
 }
 
-export const editTitle = (draft: Draft, draftId: string, title: string): DraftEdit =>
-  editNode(draft, draftId, { title });
-export const editPrompt = (draft: Draft, draftId: string, savedPrompt: string): DraftEdit =>
-  editNode(draft, draftId, { savedPrompt });
+/** Tab: the topic becomes the last child of the sibling above it. Null when it has no sibling above (the root never moves). */
+export function indent(draft: Draft, draftId: string): DraftEdit | null {
+  const target = need(draft, draftId);
+  if (target.parentDraftId === null) return null;
+  const siblings = draft.nodes.filter(node => node.parentDraftId === target.parentDraftId);
+  const above = siblings[siblings.indexOf(target) - 1];
+  if (!above) return null;
+  const rest = draft.nodes.filter(node => node !== target);
+  let at = rest.indexOf(above);
+  rest.forEach((node, index) => {
+    if (node.parentDraftId === above.draftId) at = Math.max(at, index);
+  });
+  rest.splice(at + 1, 0, { ...target, parentDraftId: above.draftId });
+  return revise(draft, { nodes: rest });
+}
+
+/** Shift+Tab: the topic becomes the sibling right after its parent. Null at the top level (a second root is not allowed). */
+export function outdent(draft: Draft, draftId: string): DraftEdit | null {
+  const target = need(draft, draftId);
+  const parent = draft.nodes.find(node => node.draftId === target.parentDraftId);
+  if (!parent || parent.parentDraftId === null) return null;
+  const rest = draft.nodes.filter(node => node !== target);
+  rest.splice(rest.indexOf(parent) + 1, 0, { ...target, parentDraftId: parent.parentDraftId });
+  return revise(draft, { nodes: rest });
+}
 export const editMapTitle = (draft: Draft, proposedMapTitle: string): DraftEdit => revise(draft, { proposedMapTitle });
 
 /** Binds an approval to exactly one revision and its content; any later edit makes it stale. */
@@ -361,7 +373,6 @@ export interface CompiledNode {
   id: string;
   parentId: string | null;
   title: string;
-  prompt: string;
   draftId: string;
 }
 
@@ -383,7 +394,6 @@ export function compileDraft(draft: Draft, allocateId: (draftId: string) => stri
     id: ids.get(node.draftId)!,
     parentId: node.parentDraftId === null ? null : ids.get(node.parentDraftId)!,
     title: node.title.trim(),
-    prompt: node.savedPrompt.trim(),
     draftId: node.draftId
   }));
 }

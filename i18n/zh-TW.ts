@@ -1037,6 +1037,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.layout_direction_fishbone": "魚骨圖排列",
   "ui.tidy_map": "整理全圖",
   "ui.tidy_branch": "整理此分支",
+  "ui.tidy_on_fold": "收合／展開後自動整理全圖",
   "ui.tidy_done": "已整理，{0} 張卡移動。",
   "ui.tidy_nothing_to_move": "沒有卡片需要移動。",
   "ui.tidy_bracket_limit": "摘要括號不會跟著移動，可能和卡片對不上。",

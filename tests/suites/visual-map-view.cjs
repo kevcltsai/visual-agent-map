@@ -1495,7 +1495,7 @@ integrationTest('collapse control: sets the flags, fits the map and is a single 
   assert.equal(saved, writes + 1, 'one write'); assert.equal(at('b').x, at('a').x + 360, 'auto layout re-arranges the map'); assert.notEqual(at('c').y, -9999);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：收合鈕在同一次變更 arrangeAll；新：局部 layout 下收合不動卡、展開只推開被覆蓋者，只有整圖 layout（radial／timeline／fishbone／argument）才 arrangeAll。
-  assert.match(source, /n\.collapsed = !n\.collapsed;(?:\s*\/\/[^\n]*)*\s*if \(!this\.placesLocally\(map\)\) this\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map; otherwise it places locally');
+  assert.match(source, /n\.collapsed = !n\.collapsed;(?:\s*\/\/[^\n]*)*\s*if \(tidy \|\| !this\.placesLocally\(map\)\) this\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map or the tidy-after-fold switch is on; otherwise it places locally');
 });
 integrationTest('Layout menu offers collapse all, expand all, levels 1 to 3, a separator, the eight arrangements, a separator, the three spacings and Auto layout', () => {
   const menus = [];
@@ -1504,10 +1504,12 @@ integrationTest('Layout menu offers collapse all, expand all, levels 1 to 3, a s
   const calls = []; view.collapseTo = levels => calls.push(levels); view.autoLayout = () => calls.push('arrange'); view.setLayout = patch => calls.push(patch.direction ?? patch.spacing);
   view.openLayoutMenu({});
   // P2 (canvas controls cleanup): Tidy map first, a separator, then Direction, Spacing and Expand / collapse (this Menu has no submenus, so each parent row is followed by its choices).
-  assert.deepEqual(menus[0].items.map(item => item.separator ? '---' : item.title), ['Tidy map', '---', 'Direction', 'Lay out to the right', 'Lay out to the left', 'Lay out downward', 'Lay out upward', 'Lay out balanced left and right', 'Lay out radially', 'Lay out as a timeline', 'Lay out as a fishbone', 'Spacing', 'Compact spacing', 'Standard spacing', 'Spacious spacing', 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']);
-  assert.deepEqual(menus[0].items.filter(item => !item.separator).map(item => item.checked), [undefined, undefined, true, false, false, false, false, false, false, false, undefined, false, true, false, undefined, undefined, undefined, undefined, undefined, undefined], 'the current direction and spacing are checked');
+  assert.deepEqual(menus[0].items.map(item => item.separator ? '---' : item.title), ['Tidy map', 'Tidy map after fold / unfold', '---', 'Direction', 'Lay out to the right', 'Lay out to the left', 'Lay out downward', 'Lay out upward', 'Lay out balanced left and right', 'Lay out radially', 'Lay out as a timeline', 'Lay out as a fishbone', 'Spacing', 'Compact spacing', 'Standard spacing', 'Spacious spacing', 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']);
+  assert.deepEqual(menus[0].items.filter(item => !item.separator).map(item => item.checked), [undefined, false, undefined, true, false, false, false, false, false, false, false, undefined, false, true, false, undefined, undefined, undefined, undefined, undefined, undefined], 'the current direction and spacing are checked');
+  view.plugin.saveSettings = async () => calls.push('saved');
   menus[0].items.filter(item => !item.separator).forEach(item => item.click?.());
-  assert.deepEqual(calls, ['arrange', 'right', 'left', 'down', 'up', 'balanced', 'radial', 'timeline', 'fishbone', 'compact', 'standard', 'spacious', 0, null, 1, 2, 3]);
+  assert.equal(view.plugin.settings.autoTidyOnFold, true, 'the switch turns on');
+  assert.deepEqual(calls, ['arrange', 'saved', 'right', 'left', 'down', 'up', 'balanced', 'radial', 'timeline', 'fishbone', 'compact', 'standard', 'spacious', 0, null, 1, 2, 3]);
   const { translate } = load('i18n.ts');
   assert.equal(translate('zh-TW', 'ui.layout'), '排版'); assert.equal(translate('en', 'ui.layout'), 'Layout');
 });

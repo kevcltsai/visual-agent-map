@@ -17,6 +17,8 @@ export interface Settings {
   bookProofModel: string;
   /** Save every map AI conversation as a record file in the map folder (off by default). */
   mapChatRecords: boolean;
+  /** Layout menu switch: folding or unfolding a card re-arranges the whole map and centres on that card (off by default). */
+  autoTidyOnFold: boolean;
   /** Unsaved Living Node editor drafts by `mapId|nodeId` (core/living-editor-drafts); offered back on reopen, never written to a note. */
   livingEditorDrafts: Record<string, LivingEditorDraft>;
   detailTemplates: DetailTemplate[];
@@ -103,6 +105,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mapChatOpen: true,
   mapChatImageMode: "preview",
   mapChatRecords: false,
+  autoTidyOnFold: false,
   livingEditorDrafts: {},
   experimentalArgumentMap: false,
   bookPlanModel: BOOK_PLAN_MODEL,

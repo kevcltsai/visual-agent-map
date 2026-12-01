@@ -289,3 +289,32 @@ for (const [dir, near] of [['right', false], ['left', false], ['down', false], [
     assert.deepEqual(overlapPairs(h), [], 'no two cards overlap');
   });
 }
+
+test('Tidy after fold: the Layout menu switch is saved; with it on, a fold or unfold arranges the whole map and centres on that card', async () => {
+  const h = await fixtureHarness('right');
+  let saves = 0;
+  h.view.plugin.saveSettings = async () => { saves++; };
+  h.view.openLayoutMenu({});
+  const item = h.menus.at(-1).items.find(entry => entry.title === 'Tidy map after fold / unfold');
+  assert.equal(item.checked, false, 'off by default');
+  item.click();
+  assert.equal(h.view.plugin.settings.autoTidyOnFold, true);
+  assert.equal(saves, 1);
+  const { computeTidy } = support.load('experiences/visual-map/layout-preview.ts');
+  const tidyLeft = () => computeTidy(h.view.map, copy => h.view.arrangeAll(copy)).positions.size;
+  const focused = [];
+  h.view.focusNode = node => focused.push(node.id);
+  h.view.cardEls.set(h.id('perf-b0'), { offsetHeight: 180 });
+  for (const collapsed of [true, false]) {
+    const steps = h.view.history.past.length;
+    // The repaint after the fold measures the revealed cards: every card turns out shorter than the guess.
+    h.view.flushChatRender = () => { h.view.cardHeightOf = () => (collapsed ? 180 : 60); };
+    h.view.toggleCollapsed(h.named('perf-b2'));
+    await h.settled(); await h.settled(); await h.settled();
+    assert.equal(h.named('perf-b2').collapsed, collapsed);
+    assert.equal(tidyLeft(), 0, 'Tidy map right after it has nothing left to move');
+    assert.equal(h.view.history.past.length, steps + 1, 'the fold and its tidy are one undo step');
+  }
+  assert.deepEqual(focused, [h.id('perf-b2'), h.id('perf-b2')], 'the camera centres on the clicked card each time');
+  assert.deepEqual(overlapPairs(h), []);
+});

@@ -2290,6 +2290,15 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-edges .vam-edge.is-dep-run, .vam-edges .vam-edge-dep-overlay.is-dep-run { stroke: var(--interactive-accent); stroke-width: 3; opacity: 1; }
 .vam-edges .vam-edge.is-dep-read, .vam-edges .vam-edge-dep-overlay.is-dep-read { stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 4 4; opacity: 1; }
 .vam-prompt-arrow { fill: var(--text-faint); stroke: none; }
+/* Bottom-up analysis trees: purple conclusion frame, conclusion / evidence tags, the evidence count, a kind label over each root, and purple lines with an arrow at the parent's end. */
+.vam-edge.vam-edge-analysis { stroke: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke-width: 2; }
+.vam-analysis-arrow { fill: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke: none; }
+.vam-node[data-tree-role="root"] { border: 1.5px solid var(--interactive-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 15%, transparent); }
+.vam-node .vam-tree-tag { padding: 1px 7px; border-radius: 5px; font-weight: 700; background: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-secondary)); color: color-mix(in srgb, var(--interactive-accent) 45%, var(--text-normal)); }
+.vam-node[data-tree-role="root"] .vam-tree-tag { background: var(--interactive-accent); color: var(--text-on-accent); }
+.vam-node .vam-tree-count { margin-left: auto; padding: 1px 6px; border-radius: 5px; font-size: var(--font-ui-smaller); background: var(--background-modifier-border); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.vam-node .vam-tree-kind-label { position: absolute; left: 0; bottom: calc(100% + 6px); padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: 999px; font-size: var(--font-ui-small); line-height: 1.3; white-space: nowrap; pointer-events: none; background: var(--background-secondary); color: var(--text-muted); }
+.vam-node .vam-tree-kind-label[data-tree-kind="analysis"] { background: color-mix(in srgb, var(--interactive-accent) 15%, var(--background-secondary)); border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border)); color: color-mix(in srgb, var(--interactive-accent) 45%, var(--text-normal)); }
 .vam-menu-hint { margin-inline-start: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
 .vam-living-reader { display: flex; flex-direction: column; min-height: 0; gap: 8px; padding: 12px; }
@@ -2403,7 +2412,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-analysis-mode button { flex: 1; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .vam-analysis-mode button.is-active { background: var(--background-modifier-active-hover); color: var(--text-accent); font-weight: var(--font-semibold); }
 .vam-analysis-review { display: flex; flex-direction: column; gap: var(--size-4-2); margin-top: var(--size-4-3); max-width: 44rem; margin-inline: auto; width: 100%; }
-.vam-analysis-review-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); position: sticky; bottom: 0; padding-block: var(--size-4-2); background: var(--background-primary); }
 .vam-analysis-outline { display: flex; flex-direction: column; gap: var(--size-2-2); max-height: 40vh; overflow-y: auto; }
 .vam-analysis-row { display: flex; align-items: center; gap: var(--size-4-2); padding-left: calc(var(--vam-analysis-depth, 0) * var(--size-4-5)); }
 .vam-analysis-title { flex: 1; min-width: 0; }
@@ -2414,3 +2422,11 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-analysis-issue { color: var(--text-error); }
 .vam-analysis-note { color: var(--text-muted); }
 .vam-analysis-banner:not(:empty) { padding: var(--size-4-2); border-radius: var(--radius-s); background: var(--background-secondary); }
+
+/* Build Analysis Tree: the step bar and the "where to put it" choice (analysis-tree v3, page 1 and 2 share one window) */
+.vam-analysis-steps { display: flex; flex-wrap: wrap; gap: var(--size-2-3); margin-bottom: var(--size-4-2); font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.vam-analysis-step { border: 1px solid var(--background-modifier-border); border-radius: 999px; padding: 1px var(--size-4-2); }
+.vam-analysis-step.on { border-color: var(--interactive-accent); color: var(--text-accent); background: var(--background-modifier-hover); }
+.vam-analysis-form [hidden] { display: none; }
+.vam-analysis-placement { display: flex; flex-wrap: wrap; gap: var(--size-4-4); }
+.vam-analysis-placement-option { display: flex; align-items: center; gap: var(--size-2-3); }

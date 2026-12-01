@@ -29,6 +29,16 @@ export function branchDirectionOf(
   return isBranchDirection(direction) ? direction : undefined;
 }
 
+/**
+ * The direction a card's own branch grows in: its branch layout, else "down" for the root of a Bottom-up analysis tree
+ * (a root has no layout of its own; the tree's kind stands in for it).
+ */
+export function ownDirectionOf(
+  node: { parentId?: string | null; layout?: unknown; treeKind?: unknown } | undefined
+): BranchDirection | undefined {
+  return branchDirectionOf(node) ?? (node && !node.parentId && node.treeKind === "analysis" ? "down" : undefined);
+}
+
 const sideOf = (dx: number): BranchDirection | undefined => sideFromOffset(dx);
 
 /**
@@ -40,11 +50,9 @@ const sideOf = (dx: number): BranchDirection | undefined => sideFromOffset(dx);
  * arranging, and come back into effect when the map goes back to a direction that allows them) without the opposite
  * check. An AIM map keeps no branch layouts. `nodes` must have no cycle and no missing parent.
  */
-export function cleanBranchLayouts<T extends { id: string; parentId?: string | null; x: number; layout?: unknown }>(
-  nodes: T[],
-  mapDirection: string,
-  aim = false
-): void {
+export function cleanBranchLayouts<
+  T extends { id: string; parentId?: string | null; x: number; layout?: unknown; treeKind?: unknown }
+>(nodes: T[], mapDirection: string, aim = false): void {
   const byId = new Map(nodes.map(node => [node.id, node]));
   const done = new Set<string>();
   const directionAbove = (id: string, from: T): string | undefined => {
@@ -77,7 +85,7 @@ export function cleanBranchLayouts<T extends { id: string; parentId?: string | n
 }
 
 /** The nearest branch layout at or above `id`, else `fallback`. */
-function layoutDirectionIn<T extends { id: string; parentId?: string | null; layout?: unknown }>(
+function layoutDirectionIn<T extends { id: string; parentId?: string | null; layout?: unknown; treeKind?: unknown }>(
   byId: Map<string, T>,
   id: string,
   fallback: string | undefined
@@ -89,7 +97,7 @@ function layoutDirectionIn<T extends { id: string; parentId?: string | null; lay
     node = node.parentId ? byId.get(node.parentId) : undefined
   ) {
     seen.add(node.id);
-    const own = branchDirectionOf(node);
+    const own = ownDirectionOf(node);
     if (own) return own;
   }
   return fallback;
@@ -99,11 +107,9 @@ function layoutDirectionIn<T extends { id: string; parentId?: string | null; lay
  * The direction the cards below `id` grow in: the layout of the nearest card at or above it that has its own branch
  * layout, else `mapDirection`. Maps that do not allow branch layouts always answer `mapDirection`.
  */
-export function layoutDirectionFor<T extends { id: string; parentId?: string | null; layout?: unknown }>(
-  nodes: T[],
-  id: string,
-  mapDirection: string
-): string {
+export function layoutDirectionFor<
+  T extends { id: string; parentId?: string | null; layout?: unknown; treeKind?: unknown }
+>(nodes: T[], id: string, mapDirection: string): string {
   if (!allowsBranchLayout(mapDirection)) return mapDirection;
   return layoutDirectionIn(new Map(nodes.map(node => [node.id, node])), id, mapDirection) ?? mapDirection;
 }
@@ -112,7 +118,9 @@ export const oppositeDirection = (direction: BranchDirection): BranchDirection =
   direction === "right" ? "left" : direction === "left" ? "right" : direction === "down" ? "up" : "down";
 
 /** What the composer needs from an engine call and from the tree; the caller decides what is collapsed or joined. */
-export interface ComposeInput<T extends { id: string; parentId?: string | null; layout?: unknown }> {
+export interface ComposeInput<
+  T extends { id: string; parentId?: string | null; layout?: unknown; treeKind?: unknown }
+> {
   roots: T[];
   kidsOf: (node: T) => T[];
   joinsOf: (node: T) => T[];
@@ -144,11 +152,12 @@ type Point = { x: number; y: number };
  * replaces (right, left, balanced), or its top edge (bottom edge for up) on that card's row, centred on the slot (down,
  * up). Cards outside the blocks are exactly where the parent's arrangement alone puts them.
  */
-export function composePositions<T extends { id: string; parentId?: string | null; layout?: unknown }>(
-  input: ComposeInput<T>
-): Map<string, Point> {
+export function composePositions<
+  T extends { id: string; parentId?: string | null; layout?: unknown; treeKind?: unknown }
+>(input: ComposeInput<T>): Map<string, Point> {
   const { width, column, mapDirection, engine } = input;
-  const arrange = (roots: T[], direction: string): Map<string, Point> => {
+  // `topLevel` is only the call for the map itself: there a root with its own direction (an analysis tree) is a block too.
+  const arrange = (roots: T[], direction: string, topLevel = false): Map<string, Point> => {
     const heads: { node: T; root: T }[] = [];
     const walk = (node: T, root: T): void => {
       for (const child of [...input.kidsOf(node), ...input.joinsOf(node)]) {
@@ -156,12 +165,15 @@ export function composePositions<T extends { id: string; parentId?: string | nul
         else walk(child, root);
       }
     };
-    for (const root of roots) walk(root, root);
+    for (const root of roots) {
+      if (topLevel && ownDirectionOf(root)) heads.push({ node: root, root });
+      else walk(root, root);
+    }
     const tree = { roots, kidsOf: input.kidsOf, joinsOf: input.joinsOf, heightFor: input.heightFor };
     if (!heads.length) return engine(direction, tree);
     const vertical = direction === "down" || direction === "up";
     const blocks = heads.map(({ node, root }) => {
-      const placed = arrange([node], branchDirectionOf(node)!);
+      const placed = arrange([node], ownDirectionOf(node)!);
       let minX = Infinity,
         maxX = -Infinity,
         minY = Infinity,
@@ -224,5 +236,5 @@ export function composePositions<T extends { id: string; parentId?: string | nul
     }
     return result;
   };
-  return arrange(input.roots, mapDirection);
+  return arrange(input.roots, mapDirection, true);
 }

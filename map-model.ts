@@ -15,6 +15,7 @@ import { readKnowledgeRefs } from "./experiences/visual-map/knowledge-refs";
 import { isLayoutKind, isStoredLayoutSpacing, type MapLayout } from "./map-layout";
 import { isContentLanguage, t, translate, type ContentLanguage, type NoteLanguage } from "./i18n";
 import {
+  analysisRoles,
   applyCollapseLevel,
   CARD_WIDTH,
   clampCardHeight,
@@ -28,7 +29,16 @@ import {
   type AimNodeKind,
   type MapNode
 } from "./map-graph";
-export { applyCollapseLevel, branchSize, childIndex, descendants, parentIdsForNode, treeKindOf, visibleNodes };
+export {
+  analysisRoles,
+  applyCollapseLevel,
+  branchSize,
+  childIndex,
+  descendants,
+  parentIdsForNode,
+  treeKindOf,
+  visibleNodes
+};
 export type { AimNodeKind, MapNode };
 export interface MapDocument {
   version: 1;

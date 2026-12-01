@@ -1,5 +1,5 @@
 // Pure rules for how a tree line is drawn, shared by the map view and the share viewer (which cannot import the view).
-import { allowsBranchLayout, branchDirectionOf } from "../../layouts/compose";
+import { allowsBranchLayout, ownDirectionOf } from "../../layouts/compose";
 import type { MapNode } from "../../map-graph";
 
 /** `layoutDirectionFor` for many ids at once: builds the id lookup one time and remembers each answer. */
@@ -30,7 +30,7 @@ export function branchDirectionResolver(
       seen.add(id);
       answer =
         rings?.get(id) ??
-        (layered ? branchDirectionOf(node) : undefined) ??
+        (layered ? ownDirectionOf(node) : undefined) ??
         (node.parentId ? resolve(node.parentId, seen) : mapDirection);
     }
     known.set(id, answer);

@@ -104,3 +104,11 @@ test('P6 A15 duplicateMap: the ring flag and the top-level topics of an annotate
   const rels = JSON.parse(JSON.stringify(copy.canvasItems.find(i => i.kind === 'annotated-image').relations));
   assert.deepEqual(rels, [{ kind: 'related', from: 'a1', to: r1.id, ring: true }, { kind: 'related', from: 'a2', to: r2.id }]);
 });
+
+test('analysis tree: duplicateMap keeps the root marker on the copy', async () => {
+  const { repo, mapPath } = await sourceMap();
+  await repo.updateMap(mapPath, m => { m.nodes[0].treeKind = 'analysis'; });
+  const copy = await repo.readMap(await repo.duplicateMap(mapPath, 'Trip analysis copy'));
+  assert.equal(copy.nodes[0].treeKind, 'analysis');
+  assert.equal('treeKind' in copy.nodes[1], false);
+});

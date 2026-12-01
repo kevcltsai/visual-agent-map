@@ -18,20 +18,28 @@ import {
   type DraftNode,
   type DraftValidation
 } from "../../core/analysis-draft";
-import type { CommitPartialError, CommitRejectedError, CommitResult } from "../../core/analysis-commit";
+import type { CommitPartialError, CommitRejectedError } from "../../core/analysis-commit";
 import { t, type TranslationKey } from "../../i18n";
 
 /** What the open view gives the review step. The review owns no map, vault or AI access; the commit and the navigation are the host's. */
+export type AnalysisPlacementKind = "here" | "new";
+
+/** What a finished create hands back: the map that holds the tree, and (for "this map") the new root card to put the focus on. */
+export interface AnalysisReviewResult {
+  mapPath: string;
+  focusNodeId?: string;
+}
+
 export interface AnalysisReviewHost {
   /** A plain reason creation is impossible right now (no operation record), else null. */
   unavailable(): string | null;
   /** Runs the commit of one approved revision. `isCancelled` turns true when the window closed (only checked before the first write). */
   create(
-    request: { opId: string; draft: Draft; approval: DraftApproval },
+    request: { opId: string; draft: Draft; approval: DraftApproval; placement: AnalysisPlacementKind },
     isCancelled: () => boolean
-  ): Promise<CommitResult>;
-  /** Opens the new map through Obsidian's own navigation. */
-  open(mapPath: string): Promise<void>;
+  ): Promise<AnalysisReviewResult>;
+  /** Shows the result: opens the new map through Obsidian's own navigation, or (this map) puts the focus on the new root card. */
+  open(mapPath: string, focusNodeId?: string): Promise<void>;
   /** A notice outside the window (the window may be gone). */
   notify(message: string): void;
 }
@@ -43,6 +51,10 @@ export interface ReviewHooks {
   rebuild(): void;
   close(): void;
   isClosed(): boolean;
+  /** Where the tree goes (chosen on the first page). */
+  placement(): AnalysisPlacementKind;
+  /** A line in the window's status area (the regenerate warning). */
+  status(message: string): void;
 }
 
 /** The commit errors are told apart by name (they cross the host boundary and the test bundles). */
@@ -59,6 +71,7 @@ const REJECTED_KEY: Record<CommitRejectedError["reason"], TranslationKey> = {
 
 /**
  * Build Analysis Tree, step 2: confirm the outline. One indented list of topic titles, each an input; nothing else is editable.
+ * The buttons (Regenerate, Create, Retry, Open) sit in the window's own button row beside Cancel, not in this block.
  * Every edit makes a new revision (validator rerun, approval dropped); Create approves exactly the current revision and generates
  * one operation id for it, so a double click or a retry is one map. Nothing is written before Create; a stale source or a
  * partial write turns the outline read-only.
@@ -73,9 +86,19 @@ export class AnalysisDraftReview {
   private phase: Phase = "edit";
   private partialFolder: string | null = null;
   private createdPath: string | null = null;
+  private createdFocus: string | undefined;
+  /** Earlier revisions of the outline, newest last, for Mod+Z. */
+  private undoStack: { draft: Draft; validation: DraftValidation }[] = [];
+  /** The row whose typing already made an undo step (one typing run is one step). */
+  private typingId: string | null = null;
+  /** The outline was changed by the user: Regenerate asks before it throws the edits away. */
+  private edited = false;
+  private rebuildTimer = 0;
+  private rebuildLabel = "";
   private seq = 0;
   private root!: HTMLElement;
   private mapTitle!: HTMLInputElement;
+  private mapTitleRow!: HTMLElement;
   private outline!: HTMLElement;
   private addButton!: HTMLButtonElement;
   private issuesEl!: HTMLElement;
@@ -84,6 +107,7 @@ export class AnalysisDraftReview {
   private retryButton!: HTMLButtonElement;
   private rebuildButton!: HTMLButtonElement;
   private openButton!: HTMLButtonElement;
+  private barButtons: HTMLButtonElement[] = [];
 
   constructor(
     private readonly host: AnalysisReviewHost,
@@ -94,11 +118,21 @@ export class AnalysisDraftReview {
     this.validation = initial.validation;
   }
 
-  mount(parent: HTMLElement): void {
-    this.root = parent.createDiv({ cls: "vam-analysis-review" });
-    this.root.createEl("h3", { text: t("ui.analysis_review_heading") });
-    this.root.createDiv({ cls: "vam-hint", text: t("ui.analysis_review_hint") });
-    this.mapTitle = this.root.createEl("input", {
+  mount(parent: HTMLElement, bar: HTMLElement, anchor: HTMLElement): void {
+    this.root = parent.createDiv({
+      cls: "vam-analysis-review",
+      attr: { role: "group", "aria-label": t("ui.analysis_review_heading") }
+    });
+    const here = this.hooks.placement() === "here";
+    this.root.createDiv({
+      cls: "vam-hint",
+      text: t(here ? "ui.analysis_review_hint_here" : "ui.analysis_review_hint")
+    });
+    // The new map's title: only a new map has one (a tree added to this map is named by its root card).
+    this.mapTitleRow = this.root.createDiv({ cls: "vam-analysis-review-map-title-row" });
+    this.mapTitleRow.hidden = here;
+    this.mapTitleRow.createDiv({ cls: "vam-outline-label", text: t("ui.analysis_new_map_title_label") });
+    this.mapTitle = this.mapTitleRow.createEl("input", {
       cls: "vam-analysis-review-map-title",
       attr: { type: "text", "aria-label": t("ui.analysis_review_map_title") }
     });
@@ -115,32 +149,67 @@ export class AnalysisDraftReview {
     this.root.createDiv({ cls: "vam-hint", text: t("ui.analysis_review_keys_hint") });
     this.issuesEl = this.root.createDiv({ cls: "vam-analysis-issues", attr: { role: "status" } });
     this.banner = this.root.createDiv({ cls: "vam-analysis-banner", attr: { role: "alert" } });
-    const actions = this.root.createDiv({ cls: "vam-analysis-review-actions" });
-    this.rebuildButton = actions.createEl("button", {
-      text: t("ui.analysis_review_rebuild"),
-      attr: { type: "button" }
-    });
-    this.createButton = actions.createEl("button", {
-      text: t("ui.analysis_review_create"),
-      cls: "mod-cta",
-      attr: { type: "button" }
-    });
-    this.retryButton = actions.createEl("button", { text: t("ui.analysis_review_retry"), attr: { type: "button" } });
-    this.openButton = actions.createEl("button", { text: t("ui.analysis_review_open"), attr: { type: "button" } });
+    // One button row for the whole window: these go into the window's bar, in front of Cancel.
+    const barButton = (text: string, cls?: string): HTMLButtonElement => {
+      const button = bar.createEl("button", { text, ...(cls ? { cls } : {}), attr: { type: "button" } });
+      bar.insertBefore(button, anchor);
+      this.barButtons.push(button);
+      return button;
+    };
+    this.rebuildLabel = t("ui.analysis_review_rebuild");
+    this.rebuildButton = barButton(this.rebuildLabel);
+    this.createButton = barButton(t("ui.analysis_review_create"), "mod-cta");
+    this.retryButton = barButton(t("ui.analysis_review_retry"));
+    this.openButton = barButton(t("ui.analysis_review_open"));
 
     this.mapTitle.addEventListener("input", () =>
-      this.edit(draft => editMapTitle(draft, this.mapTitle.value), { rows: false })
+      this.edit(draft => editMapTitle(draft, this.mapTitle.value), { rows: false, typing: "map-title" })
     );
     this.addButton.addEventListener("click", () => this.addTopic());
     this.createButton.addEventListener("click", () => void this.create());
     this.retryButton.addEventListener("click", () => void this.run());
-    this.rebuildButton.addEventListener("click", () => this.hooks.rebuild());
+    this.rebuildButton.addEventListener("click", () => this.rebuild());
     this.openButton.addEventListener("click", () => void this.finish());
     this.refresh();
   }
 
+  /** Regenerate: an outline the user edited asks first (press again within five seconds); an untouched one just starts. */
+  private rebuild(): void {
+    if (this.edited && this.phase === "edit") {
+      if (!this.rebuildTimer) {
+        this.rebuildTimer = window.setTimeout(() => this.disarmRebuild(), 5000);
+        this.rebuildButton.setText(t("ui.analysis_review_rebuild_confirm"));
+        this.rebuildButton.addClass("mod-warning");
+        this.hooks.status(t("ui.analysis_review_rebuild_confirm_hint"));
+        return;
+      }
+    }
+    this.disarmRebuild();
+    this.hooks.rebuild();
+  }
+
+  private disarmRebuild(): void {
+    if (!this.rebuildTimer) return;
+    window.clearTimeout(this.rebuildTimer);
+    this.rebuildTimer = 0;
+    this.rebuildButton.setText(this.rebuildLabel);
+    this.rebuildButton.removeClass("mod-warning");
+    this.hooks.status("");
+  }
+
   dispose(): void {
+    if (this.rebuildTimer) {
+      window.clearTimeout(this.rebuildTimer);
+      this.rebuildTimer = 0;
+    }
     this.root?.remove();
+    for (const button of this.barButtons) button.remove();
+    this.barButtons = [];
+  }
+
+  /** True once the tree was written (the window then closes without the discard warning and forgets its inputs). */
+  isCreated(): boolean {
+    return this.createdPath !== null;
   }
 
   /** True while a draft the user can still lose is on screen: not being committed and not created yet. */
@@ -150,7 +219,15 @@ export class AnalysisDraftReview {
 
   /** The first title input (the root's), where the keyboard starts. */
   focusTree(): void {
-    this.inputOf(this.ordered()[0]?.node.draftId ?? "")?.focus();
+    this.focusRow(this.ordered()[0]?.node.draftId ?? "");
+  }
+
+  /** Focuses a row and keeps it in view (the list scrolls, so a new row near the bottom is never left out of sight). */
+  private focusRow(id: string): void {
+    const input = this.inputOf(id);
+    if (!input) return;
+    input.focus();
+    input.scrollIntoView?.({ block: "nearest" });
   }
 
   private get readOnly(): boolean {
@@ -191,9 +268,16 @@ export class AnalysisDraftReview {
    * Every edit is a new revision: validator rerun, approval and operation id dropped. Typing in a title keeps the rows as they are
    * (the caret stays); a structure change rebuilds them and puts the focus on `focusId`.
    */
-  private edit(change: (draft: Draft) => DraftEdit, options: { rows?: boolean; focusId?: string } = {}): void {
+  private edit(
+    change: (draft: Draft) => DraftEdit,
+    options: { rows?: boolean; focusId?: string; typing?: string } = {}
+  ): void {
     if (this.readOnly) return;
     const next = change(this.draft);
+    // One undo step per structure change, and one per run of typing in the same row.
+    if (options.typing === undefined || this.typingId !== options.typing) this.pushUndo();
+    this.typingId = options.typing ?? null;
+    this.edited = true;
     this.draft = next.draft;
     this.validation = next.validation;
     this.approval = null;
@@ -201,7 +285,27 @@ export class AnalysisDraftReview {
     this.singleConfirmed = false;
     this.banner.setText("");
     this.refresh(options.rows !== false);
-    if (options.focusId) this.inputOf(options.focusId)?.focus();
+    if (options.focusId) this.focusRow(options.focusId);
+  }
+
+  private pushUndo(): void {
+    this.undoStack.push({ draft: this.draft, validation: this.validation });
+    if (this.undoStack.length > 100) this.undoStack.shift();
+  }
+
+  /** Mod+Z: the outline goes back to the revision before the last change (delete, add, move, indent, or a run of typing). */
+  private undo(focusId: string): void {
+    const previous = this.undoStack.pop();
+    if (!previous || this.readOnly) return;
+    this.draft = previous.draft;
+    this.validation = previous.validation;
+    this.approval = null;
+    this.opId = null;
+    this.singleConfirmed = false;
+    this.typingId = null;
+    this.banner.setText("");
+    this.refresh(true);
+    this.focusRow(this.inputOf(focusId) ? focusId : (this.ordered()[0]?.node.draftId ?? ""));
   }
 
   /** The new-topic button: a new last topic under the root. */
@@ -232,6 +336,18 @@ export class AnalysisDraftReview {
 
   private onKey(event: KeyboardEvent, node: DraftNode, index: number): void {
     if (event.isComposing) return;
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === "z" &&
+      this.undoStack.length &&
+      !this.readOnly
+    ) {
+      event.preventDefault();
+      this.undo(node.draftId);
+      return;
+    }
     const list = this.ordered();
     const focusAt = (at: number): void => {
       event.preventDefault();
@@ -284,7 +400,7 @@ export class AnalysisDraftReview {
       input.disabled = locked;
       let remove: HTMLButtonElement | null = null;
       input.addEventListener("input", () => {
-        this.edit(draft => editTitle(draft, node.draftId, input.value), { rows: false });
+        this.edit(draft => editTitle(draft, node.draftId, input.value), { rows: false, typing: node.draftId });
         // The delete button names the topic as it is typed now.
         if (remove) {
           const label = t("ui.analysis_review_remove_0", input.value.trim() || t("ui.analysis_review_new_topic"));
@@ -369,7 +485,7 @@ export class AnalysisDraftReview {
 
   private async run(): Promise<void> {
     if ((this.phase !== "edit" && this.phase !== "partial") || !this.approval || !this.opId) return;
-    const request = { opId: this.opId, draft: this.draft, approval: this.approval };
+    const request = { opId: this.opId, draft: this.draft, approval: this.approval, placement: this.hooks.placement() };
     this.phase = "creating";
     this.banner.setText("");
     this.hooks.hold(true);
@@ -377,10 +493,16 @@ export class AnalysisDraftReview {
     try {
       const result = await this.host.create(request, () => this.hooks.isClosed());
       if (this.hooks.isClosed()) {
-        this.host.notify(t("ui.analysis_review_late_0", result.mapPath));
+        this.host.notify(
+          t(
+            request.placement === "here" ? "ui.analysis_review_late_here_0" : "ui.analysis_review_late_0",
+            result.mapPath
+          )
+        );
         return;
       }
       this.createdPath = result.mapPath;
+      this.createdFocus = result.focusNodeId;
       await this.finish();
     } catch (error) {
       if (this.hooks.isClosed()) return;
@@ -429,7 +551,7 @@ export class AnalysisDraftReview {
   private async finish(): Promise<void> {
     if (!this.createdPath) return;
     try {
-      await this.host.open(this.createdPath);
+      await this.host.open(this.createdPath, this.createdFocus);
       if (!this.hooks.isClosed()) this.hooks.close();
     } catch {
       if (this.hooks.isClosed()) return;

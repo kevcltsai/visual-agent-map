@@ -1,8 +1,8 @@
-import { approvalCurrent, compileDraft, type CompiledNode, type Draft, type DraftApproval } from "./analysis-draft";
+import { approvalCurrent, compileDraft, type Draft, type DraftApproval } from "./analysis-draft";
 import type { ReadSetCheck } from "./analysis-scope";
 import { KfOperationStore, type KfOperationRecord } from "./kf-operation-store";
 import type { ModelSource } from "./repository-note-types";
-import { arrangeNewTree } from "../map-layout";
+import { analysisTreeNodes, addAnalysisTree } from "./analysis-commit-here";
 import type { MapDocument, MapNode } from "../map-model";
 
 /**
@@ -214,8 +214,8 @@ async function run(request: CommitRequest, ports: CommitPorts): Promise<CommitRe
       notePaths.push(node.path);
       map.nodes.push({ ...node, parentId: item.parentId });
     }
-    const root = compiled.find((item: CompiledNode) => item.parentId === null)!;
-    map.nodes = arrangeNewTree(map.nodes, root.id, new Set(compiled.map(item => item.id)));
+    // Only the root carries the Bottom-up mark; the tree lays out downwards from it.
+    map.nodes = addAnalysisTree([], analysisTreeNodes(compiled, map.nodes));
     await repo.publishMap(
       folder,
       map,

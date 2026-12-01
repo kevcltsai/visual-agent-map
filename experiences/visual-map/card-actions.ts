@@ -173,6 +173,8 @@ export interface CardActionContext {
   branchFocused: boolean;
   /** This map's references may change here (canEditKnowledgeRefs) and the card is not merging; a card was copied as a reference. */
   knowledgeRefs: { editable: boolean; copied: boolean };
+  /** Where the card stands in a Bottom-up analysis tree: its conclusion (the root), one of its other cards, or null (Top-down). */
+  analysisRole?(id: string): "root" | "member" | null;
   note(id: string): PromptNoteRef | undefined;
   isMerging(id: string): boolean;
   /** The cards' titles as one list, joined with the language's list separator. */
@@ -281,6 +283,9 @@ function lockState(ctx: CardActionContext): { nodes: MapNode[]; all: boolean } {
     .filter((node): node is MapNode => !!node && !ctx.isArgumentCard(node.id) && !!ctx.note(node.id));
   return { nodes, all: nodes.length > 0 && nodes.every(node => ctx.note(node.id)?.aiLocked === true) };
 }
+
+/** The card acted on stands in an analysis tree: its menu leaves out what a conclusion and its evidence never use. */
+const inAnalysisTree = (ctx: CardActionContext): boolean => !!ctx.node && !!ctx.analysisRole?.(ctx.node.id);
 
 export const CARD_ACTIONS: readonly CardAction[] = [
   {
@@ -527,6 +532,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     surfaces: ["more"],
     order: 90,
     group: 3,
+    applies: ctx => !inAnalysisTree(ctx),
     available: ctx => gate(ctx, CARD),
     run: ctx => ctx.host.addSummary([card(ctx).id])
   },
@@ -551,7 +557,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     order: 100,
     group: 3,
     // A card has it in its ⋯ and right-click; a selection only in the right-click menu, and only for one topic.
-    applies: ctx => !!ctx.node || (ctx.surface === "context" && ctx.ids.length === 1),
+    applies: ctx => !inAnalysisTree(ctx) && (!!ctx.node || (ctx.surface === "context" && ctx.ids.length === 1)),
     available: ctx => gate(ctx, ctx.node ? CARD : ["presentation", "readOnly"]),
     run: ctx => {
       const node = ctx.node ?? ctx.nodes.find(item => item.id === ctx.ids[0]);
@@ -582,7 +588,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     order: 120,
     group: 3,
     // An ordinary note card (no argument card); the picture-book lock is the gate below.
-    applies: ctx => !!ctx.node && !ctx.isArgumentCard(ctx.node.id) && !!ctx.note(ctx.node.id),
+    applies: ctx => !!ctx.node && !inAnalysisTree(ctx) && !ctx.isArgumentCard(ctx.node.id) && !!ctx.note(ctx.node.id),
     available: ctx => gate(ctx, [...CARD, "bookAi"]),
     run: ctx => ctx.host.editAiCard(card(ctx))
   },
@@ -622,6 +628,8 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     surfaces: ["context", "command", "key"],
     order: 150,
     group: 4,
+    // A tree of evidence has one conclusion: its root offers no sibling.
+    applies: ctx => !(ctx.node && ctx.analysisRole?.(ctx.node.id) === "root"),
     available: ctx => gate(ctx, [...CARD, "bookStructure"]),
     run: ctx => ctx.host.addSibling(card(ctx))
   },
@@ -633,6 +641,7 @@ export const CARD_ACTIONS: readonly CardAction[] = [
     surfaces: ["more"],
     order: 160,
     group: 4,
+    applies: ctx => !inAnalysisTree(ctx),
     available: ctx => gate(ctx, [...CARD, "bookStructure"]),
     run: (ctx, options) => {
       if (options?.menu) ctx.host.fillAddMenu(options.menu, card(ctx));

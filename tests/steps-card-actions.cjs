@@ -654,3 +654,35 @@ test('card actions: the A7 AI entries, edge "✦ AI card" and empty-canvas "✦ 
   assert.match(view, /if \(!this\.bookLock\(\)\.ai\)\s*entries\.push\(\{\s*kind: "ai",[\s\S]{0,160}onClick: \(\) => this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, node\)\)/);
   assert.match(view, /if \(this\.cardTextEditable\(\) && !this\.bookLock\(\)\.ai && isManagedMapPath\(this\.plugin\.settings, this\.path\)\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
 });
+
+// Analysis trees (v3 M1-M4): the conclusion and its evidence leave out five entries; Top-down cards keep every one.
+test('analysis tree menus: M1 every card hides summary-add, note-style, ai-card and add-other; M2 only the conclusion hides add-sibling', () => {
+  const ids = (surface, ctx) => actionsFor(surface, ctx).map(entry => entry.action.id);
+  const roleOf = role => ({ analysisRole: () => role });
+  for (const role of ['root', 'member']) {
+    for (const target of ['a', 'b', 'p']) {
+      const more = ids('more', ctxFor(target, 'normal', roleOf(role))), context = ids('context', ctxFor(target, 'normal', roleOf(role)));
+      for (const id of ['summary-add', 'note-style', 'ai-card', 'add-other']) assert.ok(!more.includes(id) && !context.includes(id), `${role} ${target} has no ${id}`);
+    }
+  }
+  assert.ok(!ids('context', ctxFor('a', 'normal', roleOf('root'))).includes('add-sibling'));
+  assert.ok(ids('context', ctxFor('b', 'normal', roleOf('member'))).includes('add-sibling'));
+  // The rest stays: a card still adds a child, and an AI card keeps its run entry.
+  assert.ok(ids('more', ctxFor('a', 'normal', roleOf('root'))).includes('add-child'));
+  assert.ok(ids('more', ctxFor('ai', 'normal', roleOf('member'))).includes('run-card'));
+});
+
+test('analysis tree menus: M4 a Top-down card (null or no role) keeps every entry, in the same order', () => {
+  const ids = (surface, ctx) => actionsFor(surface, ctx).map(entry => entry.action.id);
+  const before = { more: {}, context: {}, toolbar: {} };
+  for (const target of ['a', 'b', 'ai', 'p']) for (const surface of Object.keys(before)) {
+    const plain = ids(surface, ctxFor(target, 'normal'));
+    before[surface][target] = plain;
+    eq(ids(surface, ctxFor(target, 'normal', { analysisRole: () => null })), plain, `${target} ${surface}`);
+  }
+  for (const id of ['summary-add', 'note-style', 'ai-card', 'add-other']) assert.ok(before.more.b.includes(id) || before.context.b.includes(id), `${id} stays on a Top-down card`);
+  assert.ok(before.context.b.includes('add-sibling') && before.context.a.includes('add-sibling'));
+  // Snapshot of the lists before analysis trees existed.
+  eq(before.more.a, ['card-settings', 'focus-branch', 'add-summary-field', 'select-subtopics', 'summary-add', 'tidy-branch', 'note-style', 'ai-card', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'toggle-collapse', 'remove']);
+  eq(before.context.b, ['research', 'style', 'open-note', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'ai-card', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'remove']);
+});

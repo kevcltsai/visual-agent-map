@@ -46,6 +46,26 @@ export function treeKindOf(nodes: readonly MapNode[], id: string): "analysis" | 
   }
   return node && !node.parentId && node.treeKind === "analysis" ? "analysis" : "topdown";
 }
+/** Every card of every analysis tree: "root" for the marked conclusion, "member" for the cards below it. One pass for a whole paint. */
+export function analysisRoles(nodes: readonly MapNode[]): Map<string, "root" | "member"> {
+  const roles = new Map<string, "root" | "member">();
+  const roots = nodes.filter(node => !node.parentId && node.treeKind === "analysis");
+  if (!roots.length) return roles;
+  const kids = new Map<string, string[]>();
+  for (const node of nodes) if (node.parentId) kids.set(node.parentId, [...(kids.get(node.parentId) ?? []), node.id]);
+  const todo: string[] = [];
+  for (const root of roots) {
+    roles.set(root.id, "root");
+    todo.push(root.id);
+  }
+  for (let id = todo.pop(); id !== undefined; id = todo.pop())
+    for (const child of kids.get(id) ?? [])
+      if (!roles.has(child)) {
+        roles.set(child, "member");
+        todo.push(child);
+      }
+  return roles;
+}
 export type AimNodeKind = "topic" | "question" | "answer" | "research" | "synthesis" | "conclusion";
 
 /** Standard card width and the range a user can resize it to, in canvas units. */

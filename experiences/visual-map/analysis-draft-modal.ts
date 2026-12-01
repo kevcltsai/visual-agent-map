@@ -21,12 +21,31 @@ export interface AnalysisBuildInput {
   framework: string[];
 }
 
+/** Where the finished tree goes: a new tree on the open map, or a new map of its own. */
+export type AnalysisPlacement = "here" | "new";
+
+/** What the window remembers when it is closed without creating (kept in the view's memory only; the outline is not part of it). */
+export interface AnalysisBuildMemo {
+  goal: string;
+  /** The framework box as typed. */
+  framework: string;
+  mode: "material" | "goal";
+  placement: AnalysisPlacement;
+  rootId: string | null;
+}
+
 /** What the open view gives the Build window (the window owns no map, vault or AI access). */
 export interface AnalysisBuildHost {
   choices(): AnalysisScopeChoice[];
   /** The default scope root (selected topic, else the only root); null when the user must choose. */
   initialRootId: string | null;
   describe(rootId: string): { title: string; nodes: number } | null;
+  /** True when "this map, a new tree" can be used on the open map. Absent: it cannot. */
+  hereAvailable?(): boolean;
+  /** The inputs of a window that was closed without creating, to fill in again. */
+  remembered?: AnalysisBuildMemo | null;
+  /** Called when the window closes: the inputs to keep, or null (the tree was created: start empty next time). */
+  remember?(memo: AnalysisBuildMemo | null): void;
   /**
    * Asks about AI usage, then generates the draft; nothing is written. Resolves null when AI did not start (usage declined);
    * rejects with an Error whose message is plain words for the user.
@@ -43,10 +62,10 @@ const messageOf = (error: unknown): string => {
   return typeof message === "string" ? message : String(error);
 };
 
-/** The framework box: one dimension per line, blanks dropped. */
+/** The framework box: one dimension per line, or separated by 、 ， or a comma; blanks dropped. */
 export const frameworkLines = (text: string): string[] =>
   text
-    .split(/\r?\n/)
+    .split(/\r?\n|[、，,]/)
     .map(line => line.trim())
     .filter(Boolean);
 
@@ -59,6 +78,13 @@ export class AnalysisDraftModal extends Modal {
   private rootId: string | null;
   /** "material": the open map's topics are the material; "goal": the goal alone (no scope, works on an empty map). */
   private mode: "material" | "goal";
+  private placement: AnalysisPlacement;
+  private page: 1 | 2 = 1;
+  private busy = false;
+  private steps!: HTMLElement;
+  private form!: HTMLElement;
+  private placementRadios!: Record<AnalysisPlacement, HTMLInputElement>;
+  private placementOff!: HTMLElement;
   private intro!: HTMLElement;
   private modeButtons!: Record<"material" | "goal", HTMLButtonElement>;
   private scopeRow!: HTMLElement;
@@ -71,6 +97,7 @@ export class AnalysisDraftModal extends Modal {
   private stopButton!: HTMLButtonElement;
   private cancelButton!: HTMLButtonElement;
   private cancelLabel = "";
+  private actionBar!: HTMLElement;
   private discardTimer = 0;
   private status!: HTMLElement;
   private result: HTMLElement | null = null;
@@ -87,14 +114,39 @@ export class AnalysisDraftModal extends Modal {
     private readonly host: AnalysisBuildHost
   ) {
     super(app);
-    this.rootId = host.initialRootId;
-    this.mode = host.choices().length ? "material" : "goal";
+    const memo = host.remembered ?? null;
+    const hasMaterial = host.choices().length > 0;
+    this.mode = memo
+      ? memo.mode === "material" && hasMaterial
+        ? "material"
+        : "goal"
+      : hasMaterial
+        ? "material"
+        : "goal";
+    this.rootId = memo?.rootId && host.describe(memo.rootId) ? memo.rootId : host.initialRootId;
+    this.placement = memo?.placement ?? "here";
+    if (!this.hereAvailable()) this.placement = "new";
+  }
+
+  private hereAvailable(): boolean {
+    return this.host.hereAvailable?.() === true;
   }
 
   onOpen(): void {
     this.closedByUser = false;
     this.titleEl.setText(t("ui.analysis_build_title"));
-    const body = this.contentEl;
+    const memo = this.host.remembered ?? null;
+    this.page = 1;
+    this.busy = false;
+    this.steps = this.contentEl.createDiv({
+      cls: "vam-analysis-steps",
+      attr: { "aria-label": t("ui.analysis_build_title") }
+    });
+    const stepOne = this.steps.createSpan({ cls: "vam-analysis-step", text: t("ui.analysis_step_write") });
+    const stepTwo = this.steps.createSpan({ cls: "vam-analysis-step", text: t("ui.analysis_step_confirm") });
+    stepOne.dataset.step = "1";
+    stepTwo.dataset.step = "2";
+    const body = (this.form = this.contentEl.createDiv("vam-analysis-form"));
     const group = body.createDiv({
       cls: "vam-analysis-mode",
       attr: { role: "radiogroup", "aria-label": t("ui.analysis_build_mode_group") }
@@ -155,7 +207,17 @@ export class AnalysisDraftModal extends Modal {
       }
     });
 
-    const actions = modalActions(this);
+    this.buildPlacement(body);
+    if (memo) {
+      this.goal.value = memo.goal;
+      this.framework.value = memo.framework;
+    }
+    this.goal.addEventListener("input", () => {
+      // Typing again clears the last complaint (an empty goal, no scope) but never a running run's or a discard warning's line.
+      if (!this.controller && !this.discardTimer) this.show("");
+    });
+
+    const actions = (this.actionBar = modalActions(this));
     this.generateButton = actions.createEl("button", {
       text: t("ui.analysis_build_generate"),
       cls: "mod-cta",
@@ -172,7 +234,56 @@ export class AnalysisDraftModal extends Modal {
     cancel.addEventListener("click", () => this.close());
     this.syncMode();
     this.syncScope();
-    (this.mode === "material" && this.rootId === null ? this.scopePicker : this.goal).focus();
+    this.syncPage();
+    const focusStart = (): void =>
+      (this.mode === "material" && this.rootId === null ? this.scopePicker : this.goal).focus();
+    focusStart();
+    // Obsidian moves the focus once more after onOpen; the goal box takes it back on the next turn.
+    window.setTimeout(() => {
+      if (!this.closedByUser && this.page === 1 && !this.busy && !this.held) focusStart();
+    }, 0);
+  }
+
+  /** "Where to put it": two radios; "this map" is off (with the reason) where the open map cannot take a tree. */
+  private buildPlacement(body: HTMLElement): void {
+    body.createDiv({ cls: "vam-outline-label", text: t("ui.analysis_placement_label") });
+    const group = body.createDiv({
+      cls: "vam-analysis-placement",
+      attr: { role: "radiogroup", "aria-label": t("ui.analysis_placement_label") }
+    });
+    const radio = (value: AnalysisPlacement, key: TranslationKey): HTMLInputElement => {
+      const label = group.createEl("label", { cls: "vam-analysis-placement-option" });
+      const input = label.createEl("input", {
+        attr: { type: "radio", name: "vam-analysis-placement", value, "aria-label": t(key) }
+      });
+      label.createSpan({ text: t(key) });
+      input.addEventListener("change", () => {
+        if (input.checked && !this.held && !this.controller) this.placement = value;
+      });
+      return input;
+    };
+    this.placementRadios = {
+      here: radio("here", "ui.analysis_placement_here"),
+      new: radio("new", "ui.analysis_placement_new")
+    };
+    const here = this.hereAvailable();
+    this.placementRadios.here.disabled = !here;
+    this.placementRadios.here.checked = this.placement === "here";
+    this.placementRadios.new.checked = this.placement === "new";
+    this.placementOff = body.createDiv({ cls: "vam-hint", text: t("ui.analysis_placement_here_off") });
+    this.placementOff.hidden = here;
+  }
+
+  /** The step bar and the first page follow the page; the second page is the review (it hides the form and takes the button row). */
+  private syncPage(): void {
+    for (const step of Array.from(this.steps.children) as HTMLElement[]) {
+      const on = step.dataset.step === String(this.page);
+      step.toggleClass("on", on);
+      if (on) step.setAttr("aria-current", "step");
+      else step.removeAttribute("aria-current");
+    }
+    this.form.hidden = this.page === 2;
+    this.generateButton.hidden = this.page === 2 || this.busy;
   }
 
   /**
@@ -200,6 +311,17 @@ export class AnalysisDraftModal extends Modal {
   }
 
   onClose(): void {
+    // The inputs survive closing without a tree (the outline does not); a created tree starts the next window empty.
+    const created = this.review?.isCreated() === true;
+    if (!created && (this.goal.value.trim() || this.framework.value.trim()))
+      this.host.remember?.({
+        goal: this.goal.value,
+        framework: this.framework.value,
+        mode: this.mode,
+        placement: this.placement,
+        rootId: this.rootId
+      });
+    else if (created) this.host.remember?.(null);
     // Closing stops a run in flight; its late reply is dropped by generate().
     this.closedByUser = true;
     this.controller?.abort();
@@ -261,6 +383,7 @@ export class AnalysisDraftModal extends Modal {
     this.review?.dispose();
     this.review = null;
     this.draft = null;
+    this.page = 1;
     this.setBusy(true);
     this.show(t("ui.analysis_build_generating"));
     try {
@@ -297,13 +420,19 @@ export class AnalysisDraftModal extends Modal {
       rebuild: () => {
         review.dispose();
         this.review = null;
+        this.page = 1;
+        this.syncPage();
         void this.generate();
       },
       close: () => this.close(),
-      isClosed: () => this.closedByUser
+      isClosed: () => this.closedByUser,
+      placement: () => this.placement,
+      status: message => this.show(message)
     });
     this.review = review;
-    review.mount(this.contentEl);
+    this.page = 2;
+    this.syncPage();
+    review.mount(this.contentEl, this.actionBar, this.cancelButton);
   }
 
   private hold(on: boolean): void {
@@ -314,6 +443,8 @@ export class AnalysisDraftModal extends Modal {
     this.scopePicker.disabled = on;
     this.modeButtons.goal.disabled = on;
     this.modeButtons.material.disabled = on || this.host.choices().length === 0;
+    this.placementRadios.new.disabled = on;
+    this.placementRadios.here.disabled = on || !this.hereAvailable();
     this.generateButton.disabled = on;
   }
 
@@ -346,7 +477,10 @@ export class AnalysisDraftModal extends Modal {
     this.scopePicker.disabled = busy;
     this.modeButtons.goal.disabled = busy;
     this.modeButtons.material.disabled = busy || this.host.choices().length === 0;
-    this.generateButton.hidden = busy;
+    this.placementRadios.new.disabled = busy;
+    this.placementRadios.here.disabled = busy || !this.hereAvailable();
+    this.busy = busy;
+    this.generateButton.hidden = busy || this.page === 2;
     this.stopButton.hidden = !busy;
     if (busy) this.stopButton.focus();
   }

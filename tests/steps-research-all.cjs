@@ -225,3 +225,12 @@ test('coordinator: after launch the external signal no longer reaches the batch;
   assert.equal(coordinator.isRunning('multi-research:m.md'), true);
   coordinator.stop('multi-research:m.md');
 });
+
+test('(b) wiring: a multi-research run started with a batch key (research all) posts no notice of its own; onSettled still runs', () => {
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const at = view.indexOf('ui.multi_research_stopped');
+  assert.ok(at > 0);
+  const before = view.slice(Math.max(0, at - 700), at);
+  assert.match(before, /if \(!batchKey\)\s*new Notice\(/, 'the notice is skipped when a batch key is given');
+  assert.match(view.slice(at, at + 900), /onSettled\?\.\(web\);/, 'the outcome callback is not skipped');
+});

@@ -18,6 +18,11 @@ export interface MapNode {
    * does not match an attached text of the same parent.
    */
   afterTextId?: string;
+  /**
+   * The kind of the tree this card is the root of: "analysis" marks a Bottom-up analysis tree, read only on a root (a
+   * child inherits its root's kind through `treeKindOf`). Absent, or any other value, is a Top-down mind map.
+   */
+  treeKind?: "analysis";
   aimKind?: AimNodeKind;
   aimQuestion?: {
     requestId: string;
@@ -29,6 +34,17 @@ export interface MapNode {
   aimConvergesFromNodeIds?: string[];
   /** Explicitly removed follow-ups must not be recreated by crash recovery. */
   aimDismissedQuestionRequestIds?: string[];
+}
+/** The kind of the tree holding `id`: "analysis" when its root is marked so, else "topdown" (every old map). */
+export function treeKindOf(nodes: readonly MapNode[], id: string): "analysis" | "topdown" {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const seen = new Set<string>();
+  let node = byId.get(id);
+  while (node?.parentId && !seen.has(node.id)) {
+    seen.add(node.id);
+    node = byId.get(node.parentId);
+  }
+  return node && !node.parentId && node.treeKind === "analysis" ? "analysis" : "topdown";
 }
 export type AimNodeKind = "topic" | "question" | "answer" | "research" | "synthesis" | "conclusion";
 

@@ -23,11 +23,12 @@ import {
   childIndex,
   descendants,
   parentIdsForNode,
+  treeKindOf,
   visibleNodes,
   type AimNodeKind,
   type MapNode
 } from "./map-graph";
-export { applyCollapseLevel, branchSize, childIndex, descendants, parentIdsForNode, visibleNodes };
+export { applyCollapseLevel, branchSize, childIndex, descendants, parentIdsForNode, treeKindOf, visibleNodes };
 export type { AimNodeKind, MapNode };
 export interface MapDocument {
   version: 1;
@@ -606,6 +607,8 @@ export function parseMap(content: string, log?: RelationLogger): MapDocument {
       throw new Error("Invalid dismissed AIM question identities.");
     ids.add(n.id);
     n.collapsed = n.collapsed === true;
+    // A tree kind this version cannot store as text is dropped; an unknown string is kept as saved and read as Top-down.
+    if (n.treeKind !== undefined && typeof n.treeKind !== "string") delete n.treeKind;
     if (n.width !== undefined) {
       const width = clampCardWidth(n.width);
       if (width === undefined || width === CARD_WIDTH) delete n.width;

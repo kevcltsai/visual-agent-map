@@ -3049,7 +3049,8 @@ export const en = {
   "ui.settings_reasoning_name": "Reasoning level",
   "ui.settings_reasoning_desc": "Auto: Low for simple tasks, Medium for complex synthesis.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
-  "ui.settings_ai_task_timeout_desc": "A task running longer than this is interrupted and its incomplete result is not applied. Raise it for long tasks.",
+  "ui.settings_ai_task_timeout_desc":
+    "A task running longer than this is interrupted and its incomplete result is not applied. Raise it for long tasks.",
   "ui.settings_ai_task_timeout_minutes_0": "{0} minutes",
   "ui.settings_ai_connection_name": "AI connection",
   "ui.settings_ai_connection_desc": "Where Codex and Claude Code are installed, and their status.",

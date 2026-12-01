@@ -529,20 +529,17 @@ export class ClaudeCodeCliRuntime {
       };
       const limitMs =
         controls.timeoutMs ?? this.options.timeoutMs ?? this.options.taskTimeoutMs?.() ?? CLAUDE_TASK_TIMEOUT_MS;
-      const timeout = window.setTimeout(
-        () => {
-          stop();
-          finish(
-            timeoutError(
-              controls.timeoutMessage ??
-                (controls.timeoutMs
-                  ? t("ui.ai_task_exceeded_0_minutes", Math.ceil(controls.timeoutMs / 60_000))
-                  : t("ui.the_ai_task_exceeded_0_minutes_vam_attempts_to_interrupt_it", Math.ceil(limitMs / 60_000)))
-            )
-          );
-        },
-        limitMs
-      );
+      const timeout = window.setTimeout(() => {
+        stop();
+        finish(
+          timeoutError(
+            controls.timeoutMessage ??
+              (controls.timeoutMs
+                ? t("ui.ai_task_exceeded_0_minutes", Math.ceil(controls.timeoutMs / 60_000))
+                : t("ui.the_ai_task_exceeded_0_minutes_vam_attempts_to_interrupt_it", Math.ceil(limitMs / 60_000)))
+          )
+        );
+      }, limitMs);
       controls.signal?.addEventListener("abort", onAbort, { once: true });
       const stdoutDecoder = createUtf8StreamDecoder();
       const stderrDecoder = createUtf8StreamDecoder();

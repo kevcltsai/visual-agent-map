@@ -34,6 +34,8 @@ import ClaudeStructuredOutputZH from "./claude-structured-output.zh.md";
 import ClaudeStructuredOutputEN from "./claude-structured-output.en.md";
 import LocalFirstZH from "./local-first.zh.md";
 import LocalFirstEN from "./local-first.en.md";
+import SourcesWholeZH from "./sources-whole.zh.md";
+import SourcesWholeEN from "./sources-whole.en.md";
 import NoneZH from "./none.zh.md";
 import NoneEN from "./none.en.md";
 import ObsidianFormatZH from "./obsidian-format.zh.md";
@@ -161,6 +163,8 @@ export const LABEL_USER_TEXT: FragmentPair = pair(LabelUserTextZH, LabelUserText
 export const LABEL_TASK: FragmentPair = pair(LabelTaskZH, LabelTaskEN);
 export const LABEL_TOPIC: FragmentPair = pair(LabelTopicZH, LabelTopicEN);
 export const LOCAL_FIRST: FragmentPair = pair(LocalFirstZH, LocalFirstEN);
+/** Put before the sources when they are the documents themselves above the usual budget (Claude, one card). */
+export const SOURCES_WHOLE: FragmentPair = pair(SourcesWholeZH, SourcesWholeEN);
 export const NONE: FragmentPair = pair(NoneZH, NoneEN);
 /** How a reader-facing detail uses Obsidian syntax (callouts, tables, mermaid, task lists, highlights). */
 export const OBSIDIAN_FORMAT: FragmentPair = pair(ObsidianFormatZH, ObsidianFormatEN);

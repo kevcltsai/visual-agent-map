@@ -43,6 +43,7 @@ import {
   ROLE_QUICK,
   SOURCE_SAFETY,
   SOURCE_SAFETY_QUICK,
+  SOURCES_WHOLE,
   toneBlock,
   withProviderOutput
 } from "../_shared/fragments";
@@ -522,7 +523,12 @@ export function assembleTaskPrompt(
     )
   );
   add(
-    input(context.sourceContext ? `${inLanguage(LABEL_SOURCES, language)}:\n${context.sourceContext}` : "", "sources")
+    input(
+      context.sourceContext
+        ? `${context.sourcesWhole ? `${inLanguage(SOURCES_WHOLE, language)}\n\n` : ""}${inLanguage(LABEL_SOURCES, language)}:\n${context.sourceContext}`
+        : "",
+      "sources"
+    )
   );
   if (context.userTexts) add(input(`${inLanguage(LABEL_USER_TEXT, language)}:\n${context.userTexts}`, "user-texts"));
   if (context.summaryDirections)

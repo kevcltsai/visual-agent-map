@@ -2804,9 +2804,14 @@ export class Repository {
   }
 
   /** Writes `root/Map.md` for a new map (the publish boundary). Never replaces an existing Map.md. */
-  async publishMap(root: string, map: MapDocument): Promise<string> {
+  async publishMap(root: string, map: MapDocument, sourcePaths: readonly string[] = []): Promise<string> {
     const path = `${root}/Map.md`;
-    await this.app.vault.create(path, serializeMap(map, this.noteLanguage));
+    const content = serializeMap(map, this.noteLanguage);
+    const sources = serializeMapSources(sourcePaths.map(source => ({ kind: "file" as const, path: source })));
+    await this.app.vault.create(
+      path,
+      sources.length ? setFrontmatterKeys(content, { [MAP_SOURCES_KEY]: sources }) : content
+    );
     return path;
   }
 

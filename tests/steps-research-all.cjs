@@ -1,0 +1,227 @@
+// 全部研究 (map level): the plan over every root, the chain (leaves once, parents bottom-up, roots last), stop, view close, duplicate
+// start, failure isolation, AI lock and the menu entries. Unit level: the view hands its ports to the chain, fakes stand in here.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadSource } = require('./support-replay.cjs');
+
+const M = loadSource(`export * from "./experiences/visual-map/research-all";`);
+const plain = value => JSON.parse(JSON.stringify(value));
+const node = (id, parentId, researched = false) => ({ id, parentId, title: id, summary: '', researched });
+
+// root r: p1 (l1, l2), p2 (l3); second root s: q (m1); researched leaf l4 under p2.
+const world = () => [
+  node('r', null), node('p1', 'r'), node('l1', 'p1'), node('l2', 'p1'), node('p2', 'r'), node('l3', 'p2'), node('l4', 'p2', true),
+  node('s', null), node('q', 's'), node('m1', 'q')
+];
+
+// Fakes: research marks the leaves researched (except the failing ones); integrate marks the parent researched and logs the order.
+function harness(options = {}) {
+  const nodes = world();
+  const log = [];
+  const state = { live: true, ...options.state };
+  const controller = new AbortController();
+  const ports = {
+    nodes: () => nodes,
+    live: () => state.live,
+    research: async (ids, signal) => {
+      log.push(`research:${ids.join(',')}`);
+      if (options.onResearch) await options.onResearch({ ids, signal, controller, state });
+      if (options.notStarted) return { kind: 'not_started' };
+      let succeeded = 0, failed = 0;
+      for (const id of ids) {
+        if (signal.aborted) break;
+        if ((options.failLeaves ?? []).includes(id)) { failed++; continue; }
+        nodes.find(item => item.id === id).researched = true;
+        succeeded++;
+      }
+      return { kind: 'settled', succeeded, failed, stopped: ids.length - succeeded - failed };
+    },
+    refresh: async () => { if (options.onRefresh) options.onRefresh(nodes); },
+    state: id => (options.locked ?? []).includes(id) ? 'locked' : (options.busy ?? []).includes(id) ? 'busy' : 'ready',
+    integrate: async (id, signal) => {
+      log.push(`integrate:${id}`);
+      if (options.onIntegrate) await options.onIntegrate({ id, signal, controller, state });
+      if ((options.failParents ?? []).includes(id)) return 'failed';
+      if (signal.aborted) return 'none';
+      nodes.find(item => item.id === id).researched = true;
+      return 'written';
+    }
+  };
+  return { ports, log, controller, state, nodes };
+}
+
+test('plan: unresearched leaves of every root, parents deeper first with each root last; researched leaves are not planned', () => {
+  assert.deepEqual(plain(M.planResearchAll(world())), { leafIds: ['l1', 'l2', 'l3', 'm1'], parentIds: ['p1', 'p2', 'r', 'q', 's'] });
+  assert.equal(M.hasResearchedChild(world(), 'p2'), true);
+  assert.equal(M.hasResearchedChild(world(), 'p1'), false);
+});
+
+test('two roots: one leaf batch of all leaves, then every parent bottom-up with each root after its own tree', async () => {
+  const h = harness();
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.log, ['research:l1,l2,l3,m1', 'integrate:p1', 'integrate:p2', 'integrate:r', 'integrate:q', 'integrate:s']);
+  assert.deepEqual(plain(result), { done: 9, skipped: 0, failed: 0, stopped: false, notStarted: false });
+});
+
+test('already researched leaves are not researched again, their parents still integrate', async () => {
+  const h = harness();
+  for (const item of h.nodes) if (['l1', 'l2', 'l3', 'm1'].includes(item.id)) item.researched = true;
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(h.log.some(line => line.startsWith('research')), false, 'no batch');
+  assert.deepEqual(h.log, ['integrate:p1', 'integrate:p2', 'integrate:r', 'integrate:q', 'integrate:s']);
+  assert.equal(result.done, 5);
+});
+
+test('stop during the leaf phase: no parent starts and the result says stopped', async () => {
+  const h = harness({ onResearch: ({ controller }) => controller.abort() });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.log, ['research:l1,l2,l3,m1']);
+  assert.equal(result.stopped, true);
+  assert.equal(result.notStarted, false);
+});
+
+test('stop pressed before the batch began is a stop, not a failed start', async () => {
+  const h = harness({ notStarted: true, onResearch: ({ controller }) => controller.abort() });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(result.stopped, true);
+  assert.equal(result.notStarted, false);
+});
+
+test('a batch that never started (usage refused) ends the run with notStarted and nothing else', async () => {
+  const h = harness({ notStarted: true });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.log, ['research:l1,l2,l3,m1']);
+  assert.equal(result.notStarted, true);
+});
+
+test('stop between parents: the next parent never starts; the one in flight writes nothing and is not counted', async () => {
+  const h = harness({ onIntegrate: ({ id, controller }) => { if (id === 'p2') controller.abort(); } });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.log, ['research:l1,l2,l3,m1', 'integrate:p1', 'integrate:p2']);
+  assert.equal(h.nodes.find(item => item.id === 'p2').researched, false, 'no write after the stop');
+  assert.equal(result.stopped, true);
+  assert.equal(result.done, 4 + 1, 'four leaves and p1');
+});
+
+test('view closed mid-chain: no further parent starts', async () => {
+  const h = harness({ onIntegrate: ({ id, state }) => { if (id === 'p1') state.live = false; } });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.log, ['research:l1,l2,l3,m1', 'integrate:p1']);
+  assert.equal(result.stopped, true);
+});
+
+test('a failed leaf does not stop the rest; its parent with no researched child is skipped and reported', async () => {
+  const h = harness({ failLeaves: ['l1', 'l2'] });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.log, ['research:l1,l2,l3,m1', 'integrate:p2', 'integrate:r', 'integrate:q', 'integrate:s']);
+  assert.deepEqual(plain(result), { done: 2 + 4, skipped: 1, failed: 2, stopped: false, notStarted: false });
+});
+
+test('a failed parent does not stop the others', async () => {
+  const h = harness({ failParents: ['p2'] });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.log.slice(1), ['integrate:p1', 'integrate:p2', 'integrate:r', 'integrate:q', 'integrate:s']);
+  assert.equal(result.failed, 1);
+  assert.equal(result.done, 4 + 4);
+});
+
+test('a locked or busy parent is skipped and counted, never integrated; the rest run', async () => {
+  const h = harness({ locked: ['p1'], busy: ['q'] });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  // p1 (locked) and q (busy) are skipped; r still has p2 researched; s has no researched child once q is skipped.
+  assert.deepEqual(h.log.slice(1), ['integrate:p2', 'integrate:r']);
+  assert.equal(result.skipped, 3);
+  assert.equal(result.failed, 0);
+});
+
+test('a throwing port counts as one failure and the run goes on', async () => {
+  const h = harness({ onIntegrate: ({ id }) => { if (id === 'p1') throw new Error('boom'); } });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(result.failed, 1);
+  assert.equal(h.log.at(-1), 'integrate:s');
+});
+
+test('duplicate start: the second begin on the same key is refused; another map is its own run; stop aborts only that one', () => {
+  const runs = new M.ResearchAllRuns();
+  const first = runs.begin('research-all:A.md');
+  assert.ok(first);
+  assert.equal(runs.begin('research-all:A.md'), null);
+  const other = runs.begin('research-all:B.md');
+  assert.ok(other);
+  assert.equal(runs.stop('research-all:A.md'), true);
+  assert.equal(first.signal.aborted, true);
+  assert.equal(other.signal.aborted, false);
+  assert.equal(runs.stop('research-all:C.md'), false);
+  runs.end('research-all:A.md', first);
+  assert.equal(runs.isRunning('research-all:A.md'), false);
+  assert.ok(runs.begin('research-all:A.md'), 'a finished run frees the key');
+});
+
+test('menu: sources give local first then web; no sources shows only web; a running run shows only stop', () => {
+  assert.deepEqual(plain(M.researchAllMenu(false, true)), [{ kind: 'local' }, { kind: 'web' }]);
+  assert.deepEqual(plain(M.researchAllMenu(false, false)), [{ kind: 'web' }]);
+  assert.deepEqual(plain(M.researchAllMenu(true, true)), [{ kind: 'stop' }]);
+});
+
+test('wiring: the menu item sits under Build Analysis Tree and startMultiResearch takes explicit ids last', () => {
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const build = view.indexOf('add(t("ui.analysis_build_title")');
+  assert.ok(build > 0 && view.indexOf('researchAllMenu(', build) > build && view.indexOf('researchAllMenu(', build) - build < 200);
+  assert.match(view, /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
+  assert.match(view, /bookPipelineRuns\?\.stop\(this\.path\);\s*\/\/[^\n]*\n\s*this\.stopResearchAll\(\);/, 'switching maps stops it');
+  assert.match(view, /async onClose\(\)[^]*?this\.exitPresentation\(false\);\s*this\.stopResearchAll\(\);/, 'closing the view stops it');
+});
+
+test('the notes lag the leaf writes until refresh: parents are judged after refresh, so a parent whose leaves just finished is integrated', async () => {
+  const h = harness();
+  const stale = world().map(item => ({ ...item }));
+  let fresh = false;
+  const realNodes = h.ports.nodes;
+  h.ports.nodes = () => (fresh ? realNodes() : stale);
+  h.ports.refresh = async () => { fresh = true; };
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.log, ['research:l1,l2,l3,m1', 'integrate:p1', 'integrate:p2', 'integrate:r', 'integrate:q', 'integrate:s']);
+  assert.equal(result.skipped, 0);
+});
+
+test('every unresearched leaf locked or busy: the batch is not started, they are counted skipped, parents with a researched child still integrate', async () => {
+  const h = harness({ locked: ['l1', 'l2', 'l3'], busy: ['m1'] });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(h.log.some(line => line.startsWith('research')), false, 'no batch');
+  assert.equal(result.notStarted, false);
+  // 4 leaves skipped; p2 has researched l4 so p2 and r integrate; p1, q, s have none and are skipped.
+  assert.deepEqual(h.log, ['integrate:p2', 'integrate:r']);
+  assert.deepEqual(plain(result), { done: 2, skipped: 4 + 3, failed: 0, stopped: false, notStarted: false });
+});
+
+test('stop: kills the leaf batch under its own research-all key, never the multi-research key; the batch runs under that key', () => {
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const stopFn = view.slice(view.indexOf('private stopResearchAll(): void {'), view.indexOf('/** 全部研究 (map level)'));
+  assert.match(stopFn, /expansionCoordinator\?\.stop\(this\.researchAllLeafKey\(\)\)/);
+  assert.doesNotMatch(stopFn, /multiResearchKey/);
+  assert.match(view, /researchAllLeafKey\(\): string \{\s*return `research-all-leaves:\$\{this\.path\}`;/);
+  assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
+  // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
+  assert.match(view, /ids,\s*this\.researchAllLeafKey\(\)\s*\);/);
+  assert.match(view, /const key = batchKey \?\? this\.multiResearchKey\(\);/);
+});
+
+test('coordinator: after launch the external signal no longer reaches the batch; stopping the research-all key aborts it and leaves a multi-research batch running', async () => {
+  const { ShallowExpansionCoordinator } = loadSource(`export * from "./experiences/visual-map/expansion-batch";`);
+  const coordinator = new ShallowExpansionCoordinator(new Map(), new Map());
+  const external = new AbortController();
+  const seen = {};
+  const child = path => ({ id: path, path });
+  const hold = name => (c, signal, accepted) => new Promise(resolve => { accepted(); seen[name] = signal; signal.addEventListener('abort', () => resolve(), { once: true }); });
+  await coordinator.start('research-all-leaves:m.md', [child('a')], hold('all'), () => {}, external.signal);
+  await coordinator.start('multi-research:m.md', [child('b')], hold('multi'), () => {});
+  external.abort();
+  assert.equal(seen.all.aborted, false, 'the signal alone does not stop a launched batch');
+  coordinator.stop('research-all-leaves:m.md');
+  assert.equal(seen.all.aborted, true);
+  assert.equal(seen.multi.aborted, false, 'the user multi-research batch survives');
+  assert.equal(coordinator.isRunning('multi-research:m.md'), true);
+  coordinator.stop('multi-research:m.md');
+});

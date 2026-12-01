@@ -55,7 +55,16 @@ export type BookPhase = (typeof BOOK_PHASES)[number];
 export type BookStatus = "running" | "stopped";
 export type PauseReason = "budget" | "failed" | "map";
 export const CHAPTER_STATES = [
-  "planned", "researched", "drafted", "revised", "edited", "proofed", "needs-review", "hand-edited", "kept", "removed"
+  "planned",
+  "researched",
+  "drafted",
+  "revised",
+  "edited",
+  "proofed",
+  "needs-review",
+  "hand-edited",
+  "kept",
+  "removed"
 ] as const;
 export type ChapterState = (typeof CHAPTER_STATES)[number];
 
@@ -73,14 +82,31 @@ export interface ChapterRun {
 }
 
 export type StructureOp =
-  | { id: string; reason: string; kind: "add"; title: string; summary: string; parent: string; after?: string; ref: string }
+  | {
+      id: string;
+      reason: string;
+      kind: "add";
+      title: string;
+      summary: string;
+      parent: string;
+      after?: string;
+      ref: string;
+    }
   | { id: string; reason: string; kind: "remove"; card: string }
   | { id: string; reason: string; kind: "merge"; card: string; into: string }
   | { id: string; reason: string; kind: "move"; card: string; parent: string; after?: string }
   | { id: string; reason: string; kind: "rename"; card: string; title: string };
 export type StructureNode = { id: string; parentId: string | null; title: string };
 export type StructureRejectCode =
-  | "unknown_card" | "root" | "locked" | "has_children" | "chapter_has_sections" | "depends_on_rejected" | "cycle" | "bad_title" | "bad_ref";
+  | "unknown_card"
+  | "root"
+  | "locked"
+  | "has_children"
+  | "chapter_has_sections"
+  | "depends_on_rejected"
+  | "cycle"
+  | "bad_title"
+  | "bad_ref";
 export type StructureBefore = { parent: string | null; after?: string; title: string; summary?: string };
 export type AppliedOp = { id: string; op: StructureOp; before: StructureBefore };
 export interface StructureEditState {
@@ -148,13 +174,13 @@ export interface BookRunData {
 }
 
 export type BookRead =
-  | { kind: "absent" }
-  | { kind: "usable"; data: BookRunData }
-  | { kind: "legacy" }
-  | { kind: "unusable" };
+  { kind: "absent" } | { kind: "usable"; data: BookRunData } | { kind: "legacy" } | { kind: "unusable" };
 
 // ── sidecar book-data.json ──
-export interface BibleExample { name: string; angle: string }
+export interface BibleExample {
+  name: string;
+  angle: string;
+}
 export interface BibleChapter {
   id: string;
   title: string;
@@ -171,7 +197,15 @@ export interface BibleChapter {
 }
 /** The book's architecture, chosen by the chief editor from the topic, reader and goal (never a copy of the mind map's shape). */
 export const BOOK_ARCHITECTURES = [
-  "narrative", "chronological", "portraits", "case", "investigation", "journey", "essays", "debate", "textbook"
+  "narrative",
+  "chronological",
+  "portraits",
+  "case",
+  "investigation",
+  "journey",
+  "essays",
+  "debate",
+  "textbook"
 ] as const;
 export type BookArchitecture = (typeof BOOK_ARCHITECTURES)[number];
 /** A book-wide thread: a recurring character or question, or a setup paid off later. */
@@ -204,7 +238,11 @@ export interface Bible {
   /** chapterId -> ≤ {@link FACT_SUMMARY_MAX} characters; filled after research. */
   factSummaries: Record<string, string>;
 }
-export interface Fact { claim: string; source: string; sure: boolean }
+export interface Fact {
+  claim: string;
+  source: string;
+  sure: boolean;
+}
 export type FigureNeed = "photo" | "artwork" | "diagram";
 export interface FactSheet {
   chapterId: string;
@@ -229,7 +267,17 @@ export interface BookSidecar {
 
 // ── chief editor / reader notes / rerun: one replacement schema ──
 export const REPLACEMENT_KINDS = [
-  "repeat", "term", "number", "transition", "opening", "ending", "overview", "contradiction", "voice", "fact", "thread"
+  "repeat",
+  "term",
+  "number",
+  "transition",
+  "opening",
+  "ending",
+  "overview",
+  "contradiction",
+  "voice",
+  "fact",
+  "thread"
 ] as const;
 export type ReplacementKind = (typeof REPLACEMENT_KINDS)[number] | "note";
 export interface Replacement {
@@ -248,8 +296,17 @@ export interface EditorOutput {
 }
 /** Why a replacement became an open issue instead of being applied. */
 export type ApplyRejectCode =
-  | "quote_missing" | "quote_ambiguous" | "fingerprint_changed" | "locked_chapter" | "touches_figure" | "touches_heading"
-  | "touches_mermaid" | "forbidden_variant" | "research_voice" | "leftover_marker" | "backup_failed";
+  | "quote_missing"
+  | "quote_ambiguous"
+  | "fingerprint_changed"
+  | "locked_chapter"
+  | "touches_figure"
+  | "touches_heading"
+  | "touches_mermaid"
+  | "forbidden_variant"
+  | "research_voice"
+  | "leftover_marker"
+  | "backup_failed";
 export interface ApplyResult {
   /** chapterId -> new body (only chapters that changed). */
   bodies: Record<string, string>;
@@ -261,7 +318,10 @@ export interface ApplyResult {
 // ── writing ──
 /** Writer marker for a real photo/artwork slot; replaced by a figure block or removed with no trace. */
 export const FIG_MARKER = /<!-- vam-fig:(\{[^\n]*?\}) -->/g;
-export interface FigSlot { subject: string; kind: "photo" | "artwork" }
+export interface FigSlot {
+  subject: string;
+  kind: "photo" | "artwork";
+}
 
 /** AI step failure codes (steps.ts); never model text. */
 export type StepFailure = "timeout" | "cancelled" | "bad_json" | "stub" | "empty" | "provider";
@@ -318,6 +378,8 @@ export interface AiCall {
   role: BookModelRole;
   prompt: string;
   web?: boolean;
+  /** A picture attached for a look-and-compare check (data URL); never rendered into the prompt. */
+  imageDataUrl?: string;
   timeoutMs: number;
   signal: AbortSignal;
 }
@@ -334,10 +396,27 @@ export interface VaultPort {
 
 // ── chat / gate edits of the plan (replaces map-chat PlanEditChange / ChatStructureItem) ──
 export type BibleEdit =
-  | { kind: "chapter"; chapterId: string; thesis?: string; covers?: string[]; examples?: BibleExample[]; role?: BookRole }
-  | { kind: "book"; voice?: Bible["voice"]; style?: Bible["style"]; terms?: BibleTerm[]; reader?: string; goal?: string }
+  | {
+      kind: "chapter";
+      chapterId: string;
+      thesis?: string;
+      covers?: string[];
+      examples?: BibleExample[];
+      role?: BookRole;
+    }
+  | {
+      kind: "book";
+      voice?: Bible["voice"];
+      style?: Bible["style"];
+      terms?: BibleTerm[];
+      reader?: string;
+      goal?: string;
+    }
   | { kind: "structure"; op: StructureOp };
-export interface SettingsSuggestion { field: BookSettingField; value: string }
+export interface SettingsSuggestion {
+  field: BookSettingField;
+  value: string;
+}
 
 // ── sidecar location ──
 /** File name of the sidecar, in the same folder as the book's root note. */
@@ -347,8 +426,18 @@ export const OPEN_QUOTE_MAX = 120;
 
 // ── timing log keys (codes and ms only) ──
 export const TIMING_KEYS = [
-  "plan_ms", "research_ready", "draft_ms", "revise_ms", "editor_ms", "proof_ms", "images_ms", "book_total_ms",
-  "editor_applied", "editor_rejected", "proof_applied", "proof_rejected"
+  "plan_ms",
+  "research_ready",
+  "draft_ms",
+  "revise_ms",
+  "editor_ms",
+  "proof_ms",
+  "images_ms",
+  "book_total_ms",
+  "editor_applied",
+  "editor_rejected",
+  "proof_applied",
+  "proof_rejected"
 ] as const;
 export type TimingKey = (typeof TIMING_KEYS)[number];
 

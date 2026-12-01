@@ -1890,6 +1890,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_example_book": "做一本图文书",
   "ui.map_chat_example_book_prompt": "我想做一本关于“主题”的图文书，先帮我建大纲",
   "ui.map_chat_example_book_slot": "主题",
+  "ui.map_chat_example_atomic": "拆到原子概念",
+  "ui.map_chat_example_atomic_prompt":
+    "帮我把“主题”拆成心智图：一层一层往下拆，直到每个最末端的议题都是一个原子概念——只讲一件事、不能再拆、单独看也懂",
+  "ui.map_chat_example_atomic_slot": "主题",
   "ui.map_chat_book_offer": "做成图文书 →",
   "ui.map_chat_empty_log": "还没有对话。AI 可以建立或扩充这张地图、研究其中的议题，或重新整理布局。",
   "ui.map_chat_canvas_building": "正在建立地图…",

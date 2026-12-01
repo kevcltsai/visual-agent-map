@@ -21752,6 +21752,7 @@ export class VisualAgentMapView extends ItemView {
           pipeline: {
             authorize: input.authorize,
             finalize: input.finalize,
+            ...(input.refusal ? { refusal: input.refusal } : {}),
             ...(input.keepSummary ? { keepSummary: true } : {}),
             ...(input.inPlace ? { keepStatusOnFailure: true } : {}),
             onBudgetExhausted: () => {

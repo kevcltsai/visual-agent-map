@@ -691,6 +691,39 @@ S.integrationTest('D2-5: a web-required repair is told the first call\'s opened 
   assert.equal(result.proposal.operations.length, 1);
 });
 
+S.integrationTest('D2-5: a web-required repair after a search that opened no page is told checkedWeb stays and is [] (live: 2 repairs failed required-web-check-missing)', async () => {
+  const f = S.fixture();
+  await f.app.vault.create(path, initial);
+  const base = readLivingMarkdown(f.contents.get(path));
+  const searched = { method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'beta prices' } } } };
+  const output = { kind: 'output', text: 'No new pricing found.', evidence: ['e1'] };
+  // The first reply is the honest no-match (searched, nothing opened) plus one extra key; the repair answers as its note says.
+  const answer = { requiresWeb: true, checkedWeb: [], operations: [output] };
+  const sent = [];
+  const calls = { run: async (prepared, options, finish) => {
+    sent.push(prepared.prompt);
+    if (options.task.onWebSearchEvent) options.task.onWebSearchEvent(searched);
+    const reply = sent.length === 1 ? { ...answer, note: 'extra' } : answer;
+    return finish(JSON.stringify({ baseRevision: base.revision, ...reply }), { signal: options.signal, parsed() {} });
+  } };
+  const input = { model: 'm', reasoning: 'auto', prompt: 'search the web for Beta pricing', language: 'en', base, context: '{}', evidence: context.evidence, mapPath: 'map.md' };
+  const result = await generateLivingProposal(calls, input, new AbortController().signal);
+  assert.equal(sent.length, 2);
+  const repair = sent[1].slice(sent[0].length);
+  assert.match(repair, /no web access/);
+  assert.match(repair, /searched but opened no page/);
+  assert.match(repair, /"checkedWeb": \[\]/);
+  assert.ok(!repair.includes('beta prices'), 'the search text is not echoed');
+  assert.equal(result.proposal.operations.length, 1);
+  // The same reply without checkedWeb is still refused: the check itself is unchanged.
+  const missing = { requiresWeb: true, operations: [output] };
+  const strict = { run: async (prepared, options, finish) => {
+    if (options.task.onWebSearchEvent) options.task.onWebSearchEvent(searched);
+    return finish(JSON.stringify({ baseRevision: base.revision, ...missing }), { signal: options.signal, parsed() {} });
+  } };
+  await assert.rejects(() => generateLivingProposal(strict, input, new AbortController().signal), /required-web-check-missing/);
+});
+
 S.integrationTest('D2-5 A36: an unknown record, bad JSON or a stop is never re-sent (1 call)', async () => {
   const unknown = await repairRound([[{ kind: 'supplement', id: 'ghost', evidence: ['e1'] }], [good]]);
   await assert.rejects(() => unknown.result, /unknown-record/);

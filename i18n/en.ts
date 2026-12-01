@@ -1265,10 +1265,10 @@ export const en = {
   "ui.unable_to_open_the_right_details_sidebar": "Unable to open the right details sidebar.",
   "ui.cli_mode_requires_desktop_obsidian": "CLI mode requires desktop Obsidian",
   "ui.plugin_folder_not_found": "Plugin folder not found",
-  "ui.if_an_ai_task_exceeds_3_minutes_vam_attempts_to_interrupt_it":
-    "If an AI task exceeds 3 minutes, VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied.",
-  "ui.the_ai_task_exceeded_3_minutes_vam_attempts_to_interrupt_it":
-    "The AI task exceeded 3 minutes. VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied; try a smaller task.",
+  "ui.if_an_ai_task_exceeds_0_minutes_vam_attempts_to_interrupt_it":
+    "If an AI task exceeds {0} minutes, VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied. You can change the limit in Settings → AI task time limit.",
+  "ui.the_ai_task_exceeded_0_minutes_vam_attempts_to_interrupt_it":
+    "The AI task exceeded {0} minutes. VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied; try a smaller task, or raise the limit in Settings → AI task time limit.",
   "ui.synthesize_0_source_topics_ai_reads_their_full_knowledge_and":
     "Synthesize {0} selected topics. Choose full content or summaries below in this window; the new root topic is created directly and you can undo it.",
   "ui.delete_0": "Delete “{0}”",
@@ -3048,6 +3048,9 @@ export const en = {
   "ui.settings_model_desc": "Chat and new AI tasks use this model.",
   "ui.settings_reasoning_name": "Reasoning level",
   "ui.settings_reasoning_desc": "Auto: Low for simple tasks, Medium for complex synthesis.",
+  "ui.settings_ai_task_timeout_name": "AI task time limit",
+  "ui.settings_ai_task_timeout_desc": "A task running longer than this is interrupted and its incomplete result is not applied. Raise it for long tasks.",
+  "ui.settings_ai_task_timeout_minutes_0": "{0} minutes",
   "ui.settings_ai_connection_name": "AI connection",
   "ui.settings_ai_connection_desc": "Where Codex and Claude Code are installed, and their status.",
   "ui.settings_connected_count_0": "{0} connected",

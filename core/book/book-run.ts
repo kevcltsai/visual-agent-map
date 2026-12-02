@@ -896,7 +896,8 @@ export class BookRun {
       return await this.withSide(async cx => {
         const first = await this.readChapter(chapterId);
         const sheet = this.side!.facts[chapterId];
-        if (!first || !sheet) return { ok: false, code: "no_facts" };
+        if (!first || !sheet)
+          return { ok: false, code: !first && (await this.bodyless(chapterId)) ? "no_body" : "no_facts" };
         const permit = integrityFpRaw(first.raw);
         const target = chapterTarget(this.map!.settings, this.map!.language);
         const tries = async <T>(call: () => Promise<StepResult<T>>): Promise<StepResult<T>> => {
@@ -1144,6 +1145,12 @@ export class BookRun {
     const detail = raw === null ? undefined : detailBlockOf(raw);
     return raw === null || detail === undefined || path === undefined ? undefined : { raw, detail, path };
   }
+  /** The chapter note is there but has no Detail block (its markers were removed): nothing the program could write into. */
+  private async bodyless(id: string): Promise<boolean> {
+    const path = this.data?.chapters[id]?.path;
+    const raw = path === undefined ? null : await this.vault.read(path);
+    return raw !== null && detailBlockOf(raw) === undefined;
+  }
   /** Changes one chapter's Detail in its queue (backup first, `writeIf`, a lost race re-reads, 3 tries). */
   private rewriteDetail(cx: Cx, id: string, change: (detail: string) => string): Promise<string> {
     return this.enqueue(`c:${id}`, async () => {
@@ -1239,12 +1246,12 @@ export class BookRun {
     text: string,
     state: ChapterState,
     allow: { rerun?: boolean; permit?: string } = {}
-  ): Promise<"ok" | "stale" | "locked" | "failed"> {
+  ): Promise<"ok" | "stale" | "locked" | "failed" | "no_body"> {
     return this.enqueue(`c:${id}`, async () => {
       for (let n = 0; n < 3; n++) {
         if (!this.holds(cx, id, rev)) return "stale";
         const file = await this.readChapter(id);
-        if (!file) return "failed";
+        if (!file) return (await this.bodyless(id)) ? "no_body" : "failed";
         if (!mayRewriteRaw(file.raw, allow)) {
           this.patch(id, { state: isKeptRaw(file.raw) ? "kept" : "hand-edited" });
           return "locked";
@@ -1460,7 +1467,16 @@ export class BookRun {
     );
     if (!this.alive(cx)) return;
     this.mark("draft_ms", Date.now() - t0);
+    if (await this.nothingWritten()) return;
     this.advance(cx, "revising");
+  }
+  /** After the drafts every chapter needs review (none has text to go on): the book stops failed instead of finishing empty; `no_body` when a note has no body section. */
+  private async nothingWritten(): Promise<boolean> {
+    const order = effectiveOrder(this.data!);
+    if (!order.length || order.some(id => this.data!.chapters[id].state !== "needs-review")) return false;
+    const bodyless = await Promise.all(order.map(id => this.bodyless(id)));
+    this.halt({ reason: "failed", code: bodyless.some(Boolean) ? "no_body" : "nothing_written" });
+    return true;
   }
   /** Draft or revise of one chapter: the call, then the write; out of attempts or an unwritable chapter ends in "needs-review" (a locked one in its own state). */
   private write(cx: Cx, id: string, state: ChapterState, call: () => Promise<StepResult<string>>): Promise<void> {
@@ -1473,12 +1489,13 @@ export class BookRun {
     call: () => Promise<StepResult<string>>
   ): Promise<void> {
     if (!this.alive(cx)) return;
+    if (await this.bodyless(id)) return this.needsReview(id, "write_no_body");
     const rev = this.data!.chapters[id].rev;
     const r = await this.chapterStep(cx, id, call);
     if (!r) return;
     if (!r.ok) return this.needsReview(id, `${state === "drafted" ? "draft" : "revise"}_${r.code}`);
     const done = await this.writeText(cx, id, rev, r.value, state);
-    if (done === "failed") this.needsReview(id, "write_failed");
+    if (done === "failed" || done === "no_body") this.needsReview(id, `write_${done}`);
     else if (done === "ok" && state === "revised") this.kickImages(cx);
   }
   private async revising(cx: Cx): Promise<void> {

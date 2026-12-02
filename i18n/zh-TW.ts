@@ -3339,6 +3339,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_fail_backup": "備份原筆記失敗，為保護你的內容而停止",
   "ui.book_fail_discarded": "內容在執行中被修改，結果已丟棄",
   "ui.book_fail_card_removed": "卡片不在心智圖上或讀不到",
+  "ui.book_fail_no_body":
+    "章節筆記沒有程式可寫入的正文區（筆記裡的正文區標記不見了）。可用 Obsidian 的「檔案復原」把筆記還原到有正文區的版本，或在心智圖上刪掉這張卡再新增一張，然後再試一次",
   "ui.book_fail_other": "發生未預期的錯誤",
   "ui.book_resume": "從停處繼續",
   "ui.book_restart": "重新設定再開始",
@@ -3513,6 +3515,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_reason_no_open_page": "校對時沒有成功開啟任何來源頁",
   "ui.book_reason_chapters_too_long": "章節清單太長，無法放進同一次企劃請求",
   "ui.book_reason_all_facts_unverified": "所有事實項目都無法查證",
+  "ui.book_reason_no_body": "筆記沒有可寫入的正文區",
   "ui.book_reason_unsafe_body": "寫出的內容沒通過安全檢查，這次沒有寫入，卡片維持原樣",
   "ui.book_reason_fix_no_edits": "自動修正沒有給出可用的修改，章節維持原樣",
   "ui.book_reason_fix_lost_text": "自動修正會刪掉圖片或讓章節太短，章節維持原樣",

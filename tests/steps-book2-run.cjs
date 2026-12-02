@@ -349,6 +349,28 @@ test('attempt limits: a chapter whose research keeps failing gives up after thre
   assert.equal(v.data.phase, 'done');
 });
 
+test('no chapter note has a body section (Detail markers gone): no draft is asked for, the book stops failed with no_body instead of finishing, and a rerun names no_body', async () => {
+  const bare = title => `---\ntitle: ${title}\n---\n# ${title}\n\nonly text, no section\n`;
+  const t = setup({ files: { c1: bare('章c1'), c2: bare('章c2'), c3: bare('章c3') } });
+  const v = await toDone(t);
+  assert.equal(v.data.phase, 'drafting');
+  assert.equal(v.data.status, 'stopped');
+  assert.equal(v.data.pauseReason, 'failed');
+  assert.equal(v.data.failureCode, 'no_body');
+  assert.equal(t.ai.of('draft').length, 0, 'no call is spent on a chapter that cannot be written');
+  for (const id of t.list) assert.ok(t.fields.some(([p, patch]) => p === `B/${id}.md` && patch.pipelineIssue === 'write_no_body'), id);
+  assert.deepEqual(plain(await t.run.rerunChapter('c1')), { ok: false, code: 'no_body' });
+});
+
+test('one chapter note without a body section: the others are written and the book finishes with that chapter needing review', async () => {
+  const t = setup({ files: { c2: '---\ntitle: 章c2\n---\n# 章c2\n' } });
+  const v = await toDone(t);
+  assert.equal(v.data.phase, 'done');
+  assert.equal(v.data.chapters.c2.state, 'needs-review');
+  assert.ok(t.fields.some(([p, patch]) => p === 'B/c2.md' && patch.pipelineIssue === 'write_no_body'));
+  assert.match(chapterText(t.vault, 'c1'), /c1的/);
+});
+
 test('attempt limits: the editor failing three times pauses the run; retry gives it fresh attempts and finishes', async () => {
   let bad = true;
   const t = setup({ over: { edit: () => bad ? { ok: false, code: 'timeout' } : NONE } });

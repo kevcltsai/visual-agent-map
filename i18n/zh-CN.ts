@@ -3338,6 +3338,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_fail_backup": "备份原笔记失败，为保护你的内容而停止",
   "ui.book_fail_discarded": "内容在运行中被修改，结果已丢弃",
   "ui.book_fail_card_removed": "卡片不在心智图上或读不到",
+  "ui.book_fail_no_body":
+    "章节笔记没有程序可写入的正文区（笔记里的正文区标记不见了）。可用 Obsidian 的“文件恢复”把笔记还原到有正文区的版本，或在心智图上删掉这张卡再新增一张，然后再试一次",
   "ui.book_fail_other": "发生未预期的错误",
   "ui.book_resume": "从停处继续",
   "ui.book_restart": "重新设置再开始",
@@ -3512,6 +3514,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_reason_no_open_page": "校对时没有成功打开任何来源页",
   "ui.book_reason_chapters_too_long": "章节清单太长，无法放进同一次企划请求",
   "ui.book_reason_all_facts_unverified": "所有事实项目都无法查证",
+  "ui.book_reason_no_body": "笔记没有可写入的正文区",
   "ui.book_reason_unsafe_body": "写出的内容没通过安全检查，这次没有写入，卡片保持原样",
   "ui.book_reason_fix_no_edits": "自动修正没有给出可用的修改，章节保持原样",
   "ui.book_reason_fix_lost_text": "自动修正会删掉图片或让章节太短，章节保持原样",

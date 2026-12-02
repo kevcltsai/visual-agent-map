@@ -1537,7 +1537,11 @@ export class BookRun {
   /** The canon check before the editor; a failed check only loses its list (the editor still reads the whole book). */
   private async canonCheck(cx: Cx, snap: Snap[]): Promise<CanonMismatch[]> {
     const t0 = Date.now();
-    const r = await checkCanon(this.env(cx), this.side!.bible, snap.filter(s => !s.readOnly));
+    const r = await checkCanon(
+      this.env(cx),
+      this.side!.bible,
+      snap.filter(s => !s.readOnly)
+    );
     this.mark("canon_ms", Date.now() - t0);
     if (r.ok) {
       this.mark("canon_mismatches", r.value.length);

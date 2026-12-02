@@ -558,7 +558,12 @@ export function editBook(
 ): Promise<StepResult<EditorOutput>> {
   return ask(
     env,
-    { role: "proof", prompt: prompts.edit(env, bible, chapters, target, mismatches), web: true, timeoutMs: EDITOR_TIMEOUT_MS },
+    {
+      role: "proof",
+      prompt: prompts.edit(env, bible, chapters, target, mismatches),
+      web: true,
+      timeoutMs: EDITOR_TIMEOUT_MS
+    },
     text => parseEditorOutput(text)
   );
 }
@@ -583,7 +588,11 @@ const MAX_MISMATCHES = 30;
  * The canon check before the chief editor: each chapter's checkable facts (one call per chapter), then one comparison
  * against the bible's canon and each other. A chapter whose list fails is left out of the comparison; the editor still reads it.
  */
-export async function checkCanon(env: StepEnv, bible: Bible, chapters: ChapterText[]): Promise<StepResult<CanonMismatch[]>> {
+export async function checkCanon(
+  env: StepEnv,
+  bible: Bible,
+  chapters: ChapterText[]
+): Promise<StepResult<CanonMismatch[]>> {
   const lists = await Promise.all(
     chapters.map(chapter =>
       ask(env, { role: "proof", prompt: prompts.canonFacts(env, bible, chapter), timeoutMs: PROOF_TIMEOUT_MS }, text =>

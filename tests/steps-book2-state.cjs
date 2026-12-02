@@ -268,4 +268,12 @@ test('roleIsOwners: book-role-by decides once written; a stale legacy pipeline-r
   assert.equal(st.roleIsOwners({ 'book-role': 'body', 'pipeline-role': 'body' }), false);
   assert.equal(st.roleIsOwners({ 'book-role': 'intro', 'book-role-by': 'ai', 'pipeline-role': 'body' }), false, 'v2 AI re-plan of a legacy note stays the AI\'s');
   assert.equal(st.roleIsOwners({ 'book-role': 'gallery', 'book-role-by': 'ai', 'pipeline-role': 'body' }), false, 'handing a legacy hand-set role to AI takes effect');
+  assert.equal(st.roleIsOwners({ 'book-role': 'gallery', 'book-role-by': '', 'pipeline-role': 'body' }), true, 'empty book-role-by reads as absent');
+  assert.equal(st.roleIsOwners({ 'book-role': 'gallery', 'book-role-by': null, 'pipeline-role': 'body' }), true, 'null book-role-by reads as absent');
+  assert.equal(st.roleIsOwners({ 'book-role': 'body', 'book-role-by': null, 'pipeline-role': 'body' }), false);
+});
+
+test('roleIsOwners: a hand-typed book-role-by "Owner" (any case, spaces) or YAML true reads as owner', () => {
+  for (const by of ['Owner', ' OWNER ', 'owner ', true]) assert.equal(st.roleIsOwners({ 'book-role': 'intro', 'book-role-by': by }), true, String(by));
+  for (const by of ['AI', ' ai', false]) assert.equal(st.roleIsOwners({ 'book-role': 'intro', 'book-role-by': by }), false, String(by));
 });

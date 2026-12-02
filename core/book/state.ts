@@ -42,8 +42,9 @@ export function plainPipelineLine(value: unknown): string | undefined {
  * it decides alone: v2 never updates the stale `pipeline-role` line. Reads the raw frontmatter: the fields do not carry `pipeline-role`.
  */
 export function roleIsOwners(fm: Record<string, unknown>): boolean {
-  const by = fm["book-role-by"];
-  if (by !== undefined && by !== null && by !== "") return by === "owner";
+  const raw = fm["book-role-by"];
+  const by = typeof raw === "string" ? raw.trim().toLowerCase() : raw;
+  if (by !== undefined && by !== null && by !== "") return by === "owner" || by === true;
   const legacy = fm["pipeline-role"];
   return legacy !== undefined && legacy !== null && legacy !== "" && legacy !== fm["book-role"];
 }

@@ -140,5 +140,5 @@ test('annotations controller source check: the annotate-selection command refuse
   const start = source.indexOf('annotateSelection(checking: boolean): boolean {');
   assert.ok(start >= 0, 'annotateSelection exists');
   const body = source.slice(start, source.indexOf('\n  }\n', start));
-  assert.match(body, /view\.getMode\(\) !== "source"\) return false/);
+  assert.match(body, /view\.getMode\(\) !== "source"[^\n]*\) return false;/);
 });

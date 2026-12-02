@@ -1963,27 +1963,29 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .has-topic-chat.vam-canvas-overlay { z-index: 5; }
 .vam-topic-chat-input { padding: 0; font: inherit; line-height: var(--line-height-normal); }
 .vam-topic-chat-input::placeholder { color: var(--text-faint); }
+.vam-topic-chat-kinds { display: flex; flex-wrap: wrap; gap: 16px; }
+.vam-topic-chat-methods { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.vam-topic-chat-methods::-webkit-scrollbar { display: none; }
+.vam-topic-chat-composer .vam-topic-chat-methods button.vam-topic-chat-method { flex: 0 0 auto; white-space: nowrap; }
+.vam-topic-chat-composer button.vam-topic-chat-action, .vam-topic-chat-composer button.vam-topic-chat-method { height: auto; border: 0; background: transparent; box-shadow: none; font-size: var(--font-ui-small); cursor: pointer; }
+.vam-topic-chat-composer button.vam-topic-chat-action { padding: 2px 2px 4px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--text-muted); }
+.vam-topic-chat-composer button.vam-topic-chat-action[aria-pressed="true"] { border-bottom-color: var(--interactive-accent); color: var(--text-accent); font-weight: var(--font-semibold); }
+.vam-topic-chat-composer button.vam-topic-chat-method { padding: 2px 8px; border-radius: 999px; color: var(--text-normal); font-size: var(--font-ui-smaller); }
+.vam-topic-chat-composer button.vam-topic-chat-method[aria-pressed="true"] { background: hsla(var(--interactive-accent-hsl), 0.15); color: var(--text-accent); font-weight: var(--font-semibold); }
+.vam-topic-chat-composer button.vam-topic-chat-action:hover:not(:disabled), .vam-topic-chat-composer button.vam-topic-chat-method:hover:not(:disabled) { color: var(--text-normal); background-color: var(--background-modifier-hover); }
+.vam-topic-chat-composer button.vam-topic-chat-action:disabled, .vam-topic-chat-composer button.vam-topic-chat-method:disabled { opacity: 0.5; cursor: default; }
 .vam-topic-chat-foot { display: flex; align-items: center; gap: 6px; }
 .vam-topic-chat-web { display: flex; align-items: center; gap: 6px; padding: 4px 8px; color: var(--text-normal); cursor: pointer; }
-.vam-topic-chat-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.vam-topic-chat-chip { display: inline-flex; align-items: center; max-width: 100%; padding: 1px 8px; border: 1px solid var(--background-modifier-border); border-radius: 999px; background: var(--background-secondary); font-size: var(--font-ui-smaller); }
-.vam-topic-chat-chip.is-kind { border-color: var(--interactive-accent); color: var(--text-accent); }
-.vam-topic-chat-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vam-topic-chat-foot button.vam-topic-chat-plus, .vam-topic-chat-foot button.vam-topic-chat-settings { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; min-width: 24px; height: 28px; min-height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--text-muted); cursor: pointer; }
-.vam-topic-chat-foot button.vam-topic-chat-plus:hover, .vam-topic-chat-foot button.vam-topic-chat-settings:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
-.vam-topic-chat-plus .svg-icon, .vam-topic-chat-settings .svg-icon { width: 16px; height: 16px; }
+.vam-topic-chat-foot button.vam-topic-chat-settings { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; min-width: 24px; height: 28px; min-height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--text-muted); cursor: pointer; }
+.vam-topic-chat-foot button.vam-topic-chat-settings:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.vam-topic-chat-settings .svg-icon { width: 16px; height: 16px; }
 .vam-topic-chat-web-label { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-topic-chat-spacer { flex: 1 1 auto; }
-.vam-topic-chat-plus-menu, .vam-topic-chat-settings-menu { position: absolute; left: 6px; bottom: 40px; z-index: var(--layer-popover); box-sizing: border-box; display: flex; flex-direction: column; max-width: calc(100% - 12px); max-height: min(60vh, 24em); overflow-y: auto; padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); cursor: default; }
-.vam-topic-chat-plus-menu { min-width: 200px; }
+.vam-topic-chat-settings-menu { position: absolute; left: 6px; bottom: 40px; z-index: var(--layer-popover); box-sizing: border-box; display: flex; flex-direction: column; max-width: calc(100% - 12px); max-height: min(60vh, 24em); overflow-y: auto; padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); cursor: default; }
 .vam-topic-chat-settings-menu { width: 260px; gap: 2px; }
-.vam-topic-chat-plus-menu[hidden], .vam-topic-chat-settings-menu[hidden] { display: none; }
-.vam-topic-chat-plus-menu hr, .vam-topic-chat-settings-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--background-modifier-border); }
+.vam-topic-chat-settings-menu[hidden] { display: none; }
+.vam-topic-chat-settings-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--background-modifier-border); }
 .vam-topic-chat-menu-label { padding: 4px 8px 2px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-topic-chat-composer button.vam-topic-chat-plus-item { display: block; width: 100%; height: auto; padding: 4px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; cursor: pointer; }
-.vam-topic-chat-composer button.vam-topic-chat-plus-item:hover:not(.is-disabled), .vam-topic-chat-composer button.vam-topic-chat-plus-item:focus-visible { background: var(--background-modifier-hover); }
-.vam-topic-chat-composer button.vam-topic-chat-plus-item[aria-checked="true"] { color: var(--text-accent); }
-.vam-topic-chat-composer button.vam-topic-chat-plus-item.is-disabled { color: var(--text-muted); cursor: default; }
 .vam-topic-chat-scope, .vam-topic-chat-sources { padding: 0 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-topic-chat-web-note { padding: 0 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-topic-chat-progress { padding: 0; }

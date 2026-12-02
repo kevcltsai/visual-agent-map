@@ -19,8 +19,15 @@ export { setUiLanguage } from "./i18n";
 test('chat language: the request follows the book (plugin language en), not the Chinese owner message', async () => {
   const prompts = [];
   const run = async language => {
-    const self = { settings: { ...support.DEFAULT_SETTINGS, language }, aiCalls: { run: async prepared => { prompts.push(JSON.stringify(prepared)); return { reply: 'ok', changes: {} }; } }, currentModelChoice: () => ({ reasoning: 'low' }) };
-    await bundle.Plugin.prototype.editBookSettings.call(self, { mapPath: MAP, model: 'claude:opus', message: '讓語氣更活潑一點', settings: {}, turns: [] }, new AbortController().signal);
+    // The plugin's new entry: the step runs on the book host's model port, whose prompt carries the book's language.
+    const self = {
+      settings: { ...support.DEFAULT_SETTINGS, language },
+      aiCalls: { run: async (prepared, _options, finish) => { prompts.push(JSON.stringify(prepared)); finish(JSON.stringify({ reply: 'ok', changes: {} })); } },
+      currentModelChoice: () => ({ reasoning: 'low' }),
+      repo: {}, app: { vault: {} }, manifest: { version: '0.0.0' }, logs: { appendLog() {} }, mutate: async work => work()
+    };
+    self.bookHostDeps = bundle.Plugin.prototype.bookHostDeps.bind(self);
+    await bundle.Plugin.prototype.bookSettingsCalls.call(self, MAP).edit({ model: 'claude:opus', message: '讓語氣更活潑一點', settings: {}, turns: [] }, new AbortController().signal).catch(() => undefined);
     return prompts.at(-1);
   };
   const en = await run('en');

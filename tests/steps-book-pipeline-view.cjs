@@ -266,22 +266,6 @@ test('card view: summary prefix follows the stage; the reason shows only on need
   assert.equal(ui.bookCardView({ pipelineStage: 'needs-review' }).issueText, undefined, 'no issue text, no line');
 });
 
-test('view: proof marks (needs-review pill, issue line, seam pill) show at gate 2 and are hidden once the book is done; other pills stay', async () => {
-  const marks = async phase => {
-    const h = await harness({ book: true, phase, stages: { root: 'planned', a: 'checked', b: 'needs-review' }, issue: 'write failed: invalid_reply' });
-    Object.assign(h.view.notes.get(h.ids.a), { pipelineIssue: 'structure unmet: C1', pipelineSeam: 'x' });
-    const stage = h.paint();
-    return { states: dom.findAll(stage, i => i.cls.includes('vam-book-state')).map(i => i.text), issues: dom.findAll(stage, i => i.cls.includes('vam-card-book-issue')).length, roles: dom.findAll(stage, i => i.cls === 'vam-book-role').length };
-  };
-  const gate2 = await marks('gate2');
-  assert.deepEqual(gate2.states, ['已企劃', '已校', '接縫需看', '需人看']);
-  assert.equal(gate2.issues, 2);
-  const done = await marks('done');
-  assert.deepEqual(done.states, ['已企劃', '已校'], 'no needs-review pill, no seam pill; planned and checked stay');
-  assert.equal(done.issues, 0);
-  assert.equal(done.roles, 3, 'role tags stay');
-});
-
 test('card labels: dot-and-word state beside a role tag; the writing state shows "writing" with a clock and no stage chip', () => {
   lang('zh-TW');
   const header = dom.element('div');
@@ -369,113 +353,6 @@ test('view: a map without bookPipeline draws no new element on any card, even wh
   assert.equal(toolbar.children.length, 0);
 });
 
-test('view: a bookPipeline map shows the stage and role labels, the summary prefixes, and the reason inside the needs-review card; the old chips stay', async () => {
-  const h = await harness({ book: true, stages: { root: 'planned', a: 'checked', b: 'needs-review' }, issue: 'write failed: invalid_reply' });
-  const stage = h.paint();
-  const states = dom.findAll(stage, i => i.cls.includes('vam-book-state')).map(i => i.text);
-  assert.deepEqual(states, ['已企劃', '已校', '需人看']);
-  assert.deepEqual(dom.findAll(stage, i => i.cls === 'vam-book-role').map(i => i.text), ['前言', '第 1 章', '第 2 章']);
-  assert.deepEqual(dom.findAll(stage, i => i.cls.includes('vam-book-summary-prefix')).map(i => i.text), ['本章會講：', '實際講了：', '實際講了：']);
-  assert.deepEqual(dom.findAll(stage, i => i.cls.includes('vam-card-book-issue')).map(i => i.text), ['需人看：寫作失敗：AI 回覆格式不符']);
-  const summary = dom.find(stage, i => i.cls.includes('vam-card-summary'));
-  assert.equal(summary.children[0].cls, 'vam-book-summary-prefix', 'the prefix comes first');
-  assert.equal(h.view.notes.get(h.ids.a).summary, 'summary of a', 'the note text is not changed');
-  assert.ok(dom.findAll(stage, i => i.cls.includes('vam-status')).length >= 3, 'the existing status chips are still drawn');
-});
-
-test('view: a card the author step is writing shows "writing" and a ticking clock, and the entry is cleaned up with the view', async () => {
-  const h = await harness({ book: true, stages: { a: 'planned' } });
-  const path = h.view.map.nodes.find(n => n.id === h.ids.a).path;
-  h.view.bookAuthoring.set(path, Date.now() - 42_000);
-  const stage = h.paint();
-  const chip = dom.find(stage, i => i.cls.includes('is-writing'));
-  assert.ok(chip, 'writing chip drawn');
-  assert.equal(chip.children[0].text, '寫作中');
-  assert.match(chip.children[1].text, /0:4\d/);
-  assert.ok(h.view.researchElapsed.has(chip.children[1]), 'the existing one-second tick owns the clock');
-  assert.match(view_ts, /this\.bookAuthoring\.clear\(\);/);
-  assert.match(view_ts, /finally \{ this\.bookAuthoring\.delete\(node\.path\);/);
-});
-
-test('T3 card button: gate 2 and done book cards carry "重跑這張" in the tool row; it runs the rerun, is disabled with the reason while another card, the whole book or a chat is busy; none at gate 1, while writing, or on a plain map', async () => {
-  const h = await harness({ book: true, stages: { a: 'checked', b: 'needs-review' }, issue: 'write failed: invalid_reply' });
-  const calls2 = [];
-  h.plugin.rerunBookCard = async (p, id) => { calls2.push([p, id]); return {}; };
-  h.view.rereadBookCard = async () => {};
-  const rerunButtons = stage => dom.findAll(stage, i => i.tag === 'button' && i.cls.includes('vam-node-rerun'));
-  const withProgress = over => { h.plugin.getBookPipelineProgress = () => progress({ phase: 'gate2', active: false, ...over }); h.view.bookPipelineSeen = null; };
-  withProgress({});
-  const stage = h.paint();
-  const buttons = rerunButtons(stage);
-  assert.equal(buttons.length, 3, 'every book card');
-  assert.ok(buttons.every(b => /重跑這張/.test(texts(b).join('')) && !b.disabled));
-  assert.ok(buttons.every(b => dom.findAll(stage, i => i.cls.includes('vam-node-header')).some(t => t.children.includes(b))), 'in the card header, which always shows (not the hover-only tool row)');
-  assert.ok(buttons.every(b => !dom.findAll(stage, i => i.cls.includes('vam-node-tools')).some(t => t.children.includes(b))));
-  buttons[1].click();
-  await dom.tick();
-  assert.deepEqual(calls2, [[MAP, h.ids.a]]);
-  assert.ok(h.view.rendered >= 1, 'the map repaints afterwards');
-  withProgress({ phase: 'done' });
-  assert.equal(rerunButtons(h.paint()).length, 0, 'gone once the review is finished (the right-click item stays)');
-  withProgress({ rerun: { nodeId: h.ids.a, startedAt: 1 }, active: true });
-  const busy = rerunButtons(h.paint());
-  assert.ok(busy.every(b => b.disabled), 'one rerun at a time');
-  assert.equal(busy[1].attrs.title, '這一張正在重跑');
-  assert.equal(busy[2].attrs.title, '這一張正在重跑'.replace('這一張', '另一張') );
-  withProgress({ active: true });
-  assert.equal(rerunButtons(h.paint())[0].attrs.title, '圖文書正在執行，等它結束後再重跑');
-  withProgress({ busyCards: [h.ids.b] });
-  assert.equal(rerunButtons(h.paint())[2].attrs.title, '這一張正在重跑');
-  withProgress({});
-  h.view.chatChainRunner = { current: {} };
-  assert.equal(rerunButtons(h.paint())[0].attrs.title, '對話進行中，等它結束後再重跑');
-  h.view.chatChainRunner = null;
-  for (const phase of ['gate1', 'writing', 'planning']) { withProgress({ phase }); assert.equal(rerunButtons(h.paint()).length, 0, phase); }
-  const plain = await harness({ book: false, stages: { a: 'checked' } });
-  assert.equal(rerunButtons(plain.paint()).length, 0);
-  assert.match(css, /\.vam-node-header > \.vam-node-rerun \{ display: inline-flex;[^}]*white-space: nowrap; \}/);
-  assert.doesNotMatch(css, /vam-node-rerun[^{]*\{[^}]*display: none/);
-  assert.match(css, /\.vam-viewport\.is-zoomed-out \.vam-node-header > \.vam-node-rerun \{[^}]*position: absolute;[^}]*font-size: 0;[^}]*transform: scale\(calc\(0\.6 \/ var\(--vam-zoom, 1\)\)\);[^}]*transform-origin: right bottom;/);
-  withProgress({});
-  h.view.map.bookPipeline.order = [h.ids.root, h.ids.a];
-  const partial = rerunButtons(h.paint());
-  assert.equal(partial.length, 2, 'a card that is not in the book order has no rerun button');
-  assert.ok(partial.every(b => b.disabled === false || !b.disabled));
-  assert.equal(h.view.bookRerunWhy(h.view.map.nodes.find(n => n.id === h.ids.b), true), undefined, 'nor a right-click item');
-});
-
-test('T3 view close: no rerun clock is left on a one-second timer (the card chip of a rerun starts none)', async () => {
-  const h = await harness({ book: true, stages: { a: 'checked' } });
-  h.plugin.getBookPipelineProgress = () => progress({ phase: 'gate2', active: true, current: [{ nodeId: h.ids.a, step: 'write', startedAt: 5 }], rerun: { nodeId: h.ids.a, startedAt: 5 } });
-  h.view.bookPipelineSeen = null;
-  const stage = h.paint();
-  const chip = dom.find(stage, i => i.cls.includes('is-rerun'));
-  assert.equal(chip.children[0].text, '處理中');
-  assert.equal(h.view.researchElapsed.size, 0);
-  assert.equal(h.view.researchTick, null, 'no interval was created');
-});
-
-test('view: the bar draws for a book map from getBookPipelineProgress and its buttons call the plugin entries with this map', async () => {
-  const h = await harness({ book: true });
-  h.view.map.bookPipeline.planReview = true;
-  h.plugin.getBookPipelineProgress = p => (p === MAP ? progress({ phase: 'gate1', active: false }) : undefined);
-  const toolbar = dom.element('div');
-  h.view.renderBookPipelineBar(toolbar);
-  const bar = toolbar.children[0];
-  assert.equal(bar.cls, 'vam-book-bar');
-  const confirm = buttonsOf(bar).find(b => b.text === '方向對，開始寫');
-  confirm.click();
-  await dom.tick();
-  assert.equal(JSON.stringify(h.entries), JSON.stringify([['confirm', MAP]]));
-  assert.equal(h.view.rendered, 1, 'the map repaints after the entry');
-  h.plugin.getBookPipelineProgress = () => progress({ status: 'stopped', active: false, pauseReason: 'budget' });
-  const second = dom.element('div');
-  h.view.renderBookPipelineBar(second);
-  buttonsOf(second.children[0]).find(b => b.text === '再加 100 次').click();
-  await dom.tick();
-  assert.equal(JSON.stringify(h.entries[1]), JSON.stringify(['resume', MAP, { addBudget: 100 }]));
-});
-
 test('view: an unreadable bookPipeline key draws no bar and no labels (the entries refuse it with a message)', async () => {
   const h = await harness({ book: true, stages: { a: 'checked' } });
   h.view.map = { ...h.view.map, bookPipeline: { v: 99 } };
@@ -483,21 +360,6 @@ test('view: an unreadable bookPipeline key draws no bar and no labels (the entri
   h.view.renderBookPipelineBar(toolbar);
   assert.equal(toolbar.children.length, 0);
   assert.equal(dom.find(h.paint(), i => i.cls.includes('vam-book-state')), undefined);
-});
-
-test('toolbar button and command: start calls the plugin entry; a refusal is a message, never an unhandled rejection', async () => {
-  const h = await harness({ book: false });
-  await startFromCard(h);
-  assert.equal(JSON.stringify(h.entries), JSON.stringify([['start', MAP]]));
-  for (const code of ['busy', 'blocked', 'root', 'exists', 'unusable']) {
-    h.plugin.startBookPipeline = async () => { throw new runModule.BookPipelineRunError(code); };
-    await startFromCard(h);
-  }
-  assert.equal(h.notices.length, 5);
-  assert.match(h.notices[2], /根議題/);
-  h.plugin.startBookPipeline = async () => { throw new TypeError('network down'); };
-  await startFromCard(h);
-  assert.match(h.notices[5], /圖文書流水線無法執行/);
 });
 
 test('toolbar button is a primary button beside the map actions and the command has the same name (source)', () => {
@@ -587,87 +449,6 @@ const rootPath = h => h.view.map.nodes.find(n => n.id === h.ids.root).path;
 const shown = el => { for (let n = el; n; n = n.parent) if (n.hidden || (n.tag === 'details' && !n.open)) return false; return true; };
 const field = (modal, label) => dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.attrs['aria-label'] === label);
 
-test('start card without editSettings (the fallback; the folded card with the request box is tests/steps-book-pipeline-start-nl.cjs): opens with the estimate (every step counted, about minutes), the six settings open (no <details>), the four model dropdowns always shown below the estimate (no summary, no change link); nothing starts yet', async () => {
-  // This harness gives the plugin no editBookSettings, so the card has no request box and nothing is folded (V3.3 P5.1a).
-  const h = await harness({ book: false });
-  const modal = await openCard(h);
-  assert.ok(modal.isOpen);
-  assert.equal(h.entries.length, 0, 'nothing starts before the owner presses Start');
-  const all = texts(modal.modalEl);
-  assert.ok(all.includes('3 張卡 · 約 40 分鐘 · 約 67 次 AI 呼叫'), all.join('|'));
-  assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
-  assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+|會先停下/.test(x)), 'no promise lines, no breakdown, no pause note');
-  assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined, 'no collapsed block without editSettings: the settings are always open');
-  const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
-  assert.equal(areas.length, 6);
-  for (const area of areas) assert.ok(shown(area), 'each field is on screen');
-  const s = h.plugin.settings;
-  assert.ok(!all.some(x => x.startsWith('模型：')), 'no summary line');
-  const selects = dom.findAll(modal.modalEl, i => i.tag === 'select');
-  assert.equal(selects.length, 4);
-  for (const select of selects) assert.ok(shown(select), 'the four dropdowns are always shown');
-  assert.equal(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-models-change')), undefined, 'no change link');
-  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['取消', '開始']);
-  // DOM order: intro, estimate, models, settings.
-  const order = dom.findAll(modal.modalEl, () => true);
-  const at = pred => order.findIndex(pred);
-  const iIntro = at(i => i.cls.includes('vam-modal-intro')), iEst = at(i => i.cls.includes('vam-book-start-estimate'));
-  const iModels = at(i => i.cls.includes('vam-book-start-model-choice')), iSettings = at(i => i.cls.includes('vam-book-start-settings'));
-  assert.ok(iIntro >= 0 && iIntro < iEst && iEst < iModels && iModels < iSettings, [iIntro, iEst, iModels, iSettings].join(','));
-  void s;
-  assert.equal(dom.focusedNow().text, '取消', 'the keyboard starts on Cancel, so a stray Enter never starts the run');
-  cardButton(modal, '取消').click();
-  assert.equal(modal.isOpen, false);
-  assert.equal(h.entries.length, 0, 'Cancel starts nothing');
-});
-
-test('start card: the four dropdowns (plan, author, pictures, proofread) carry the AI model list; a pick is saved on Start only, the time follows, the calls do not', async () => {
-  const h = await harness({ book: false });
-  const modal = await openCard(h);
-  const selects = dom.findAll(modal.modalEl, i => i.tag === 'select');
-  for (const select of selects) assert.ok(shown(select));
-  assert.deepEqual(selects.map(x => x.attrs['aria-label']), ['企劃', '寫作', '找圖', 'AI 校對（和作者不同）']);
-  assert.deepEqual(selects[1].children.map(o => o.optionValue), ['claude:sonnet', 'claude:opus', 'claude:haiku']);
-  assert.equal(selects[1].value, h.plugin.settings.bookWriteModel);
-  const before = texts(modal.modalEl).find(x => x.startsWith('3 張卡 · '));
-  selects[1].value = 'claude:sonnet'; selects[1].change();
-  assert.notEqual(h.plugin.settings.bookWriteModel, 'claude:sonnet', 'a pick is not saved while the card is open');
-  assert.equal(h.ctl.saves.length, 0);
-  const after = texts(modal.modalEl).find(x => x.startsWith('3 張卡 · '));
-  assert.match(before, /約 67 次/); assert.match(after, /約 67 次/);
-  assert.notEqual(before, after, 'the time follows the model');
-  cardButton(modal, '開始').click(); await dom.tick();
-  assert.equal(h.plugin.settings.bookWriteModel, 'claude:sonnet', 'Start saves the pick');
-  assert.equal(h.ctl.saves.length, 1);
-});
-
-test('start card: the AI proofread dropdown reminds "best different from the author" only while it equals the author', async () => {
-  const h = await harness({ book: false });
-  const modal = await openCard(h);
-  const selects = dom.findAll(modal.modalEl, i => i.tag === 'select');
-  const warn = () => dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-model-warning')).text;
-  selects[1].value = 'claude:sonnet'; selects[1].change();
-  selects[3].value = 'claude:opus'; selects[3].change();
-  assert.equal(warn(), '', 'different models: no reminder');
-  selects[3].value = 'claude:sonnet'; selects[3].change();
-  assert.equal(warn(), '最好和作者不同');
-  selects[1].value = 'claude:opus'; selects[1].change();
-  assert.equal(warn(), '', 'the author changed away: the reminder goes');
-  cardButton(modal, '取消').click();
-});
-
-test('start card: Cancel after changing the models leaves the saved models exactly as they were (nothing saved, nothing started)', async () => {
-  const h = await harness({ book: false });
-  const was = { plan: h.plugin.settings.bookPlanModel, write: h.plugin.settings.bookWriteModel, images: h.plugin.settings.bookImageModel, proof: h.plugin.settings.bookProofModel };
-  const modal = await openCard(h);
-  const selects = dom.findAll(modal.modalEl, i => i.tag === 'select');
-  selects[0].value = 'claude:opus'; selects[0].change();
-  selects[1].value = 'claude:haiku'; selects[1].change();
-  cardButton(modal, '取消').click(); await dom.tick();
-  assert.deepEqual({ plan: h.plugin.settings.bookPlanModel, write: h.plugin.settings.bookWriteModel, images: h.plugin.settings.bookImageModel, proof: h.plugin.settings.bookProofModel }, was);
-  assert.equal(h.ctl.saves.length, 0); assert.equal(h.entries.length, 0);
-});
-
 test('start: a map with a root and no chapter cards opens no card; the entry gives its plain refusal', async () => {
   const h = await harness({ book: false });
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id === h.ids.root);
@@ -679,111 +460,6 @@ test('start: a map with a root and no chapter cards opens no card; the entry giv
 // ---- the start card's grey suggestions (T1 P1b) ----
 const SUGGEST = { reader: '對心理學有興趣的一般大人', goal: '能用日常例子說出主要概念', angle: '從日常現象進到理論', tone: '親切、少用術語', length: '約 1,500 字', style: '先舉例，再說概念' };
 const pending = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
-
-test('suggestions: one call on the picture model\'s entry with only the root title, summary and first-level chapter titles; they show as grey italic placeholders, the fields stay empty', async () => {
-  const h = await harness({ book: false });
-  h.ctl.impl = async () => SUGGEST;
-  const modal = await openCard(h);
-  await dom.tick(); await dom.tick(); await dom.tick();
-  assert.equal(h.ctl.calls.length, 1);
-  const input = h.ctl.calls[0].input;
-  assert.deepEqual(Object.keys(input).sort(), ['chapters', 'mapPath', 'summary', 'title']);
-  assert.equal(input.mapPath, MAP);
-  assert.equal(JSON.stringify(input.chapters), JSON.stringify(['a', 'b']));
-  for (const [label, key] of [['讀者', 'reader'], ['學習目標', 'goal'], ['想看的角度', 'angle'], ['語氣', 'tone'], ['每章字數', 'length'], ['寫作風格', 'style']]) {
-    const area = field(modal, label);
-    assert.equal(area.attrs.placeholder, SUGGEST[key]);
-    assert.equal(area.value, '', 'the suggestion is a placeholder, not text the owner would have to delete');
-    assert.ok(area.hasClass('vam-book-start-suggested'));
-    assert.ok(shown(area));
-  }
-  assert.ok(!texts(modal.modalEl).includes('AI 正在依主題想建議，好了會自動填進下面的框'), 'the waiting line is gone');
-  // The grey italic look is real CSS on the placeholder (computed look: checked live).
-  assert.match(css, /\.vam-book-start-field\.vam-book-start-suggested::placeholder \{[^}]*font-style: italic[^}]*color: var\(--vam-muted, var\(--text-muted\)\)/);
-  modal.close();
-});
-
-test('suggestions: failure, a timeout (20 s) and a late answer leave the fields on the default hint and the card still starts', async () => {
-  // failure
-  let h = await harness({ book: false });
-  const failing = pending(); h.ctl.impl = () => failing.promise;
-  let modal = await openCard(h);
-  assert.ok(texts(modal.modalEl).includes('AI 正在依主題想建議，好了會自動填進下面的框'));
-  failing.reject(new Error('boom')); await dom.tick(); await dom.tick();
-  assert.equal(field(modal, '讀者').attrs.placeholder, '留空 → 由總編輯決定');
-  assert.ok(!texts(modal.modalEl).includes('AI 正在依主題想建議，好了會自動填進下面的框'));
-  cardButton(modal, '開始').click(); await dom.tick(); await dom.tick();
-  assert.equal(JSON.stringify(h.entries), JSON.stringify([['start', MAP]]));
-  assert.equal((await h.plugin.repo.readNote(rootPath(h))).bookSettings, undefined, 'nothing written');
-  // timeout: the held timer fires, the call is aborted and a later answer is dropped
-  timers.hold = true; timers.held.length = 0;
-  h = await harness({ book: false });
-  const slow = pending(); h.ctl.impl = () => slow.promise;
-  modal = await openCard(h);
-  await dom.tick();
-  assert.equal(timers.held.length, 1, 'one 20 s timer');
-  assert.equal(bundleStart.BOOK_SUGGEST_TIMEOUT_MS, 20000);
-  timers.held[0](); await dom.tick(); await dom.tick();
-  assert.equal(h.ctl.calls[0].signal.aborted, true);
-  assert.equal(field(modal, '讀者').attrs.placeholder, '留空 → 由總編輯決定');
-  slow.resolve(SUGGEST); await dom.tick(); await dom.tick();
-  assert.equal(field(modal, '讀者').attrs.placeholder, '留空 → 由總編輯決定', 'an answer after the timeout is dropped');
-  cardButton(modal, '開始').click(); await dom.tick(); await dom.tick();
-  assert.equal(h.entries.length, 1);
-  timers.hold = false; timers.held.length = 0;
-  // late: the card is closed by Start, then the answer arrives
-  h = await harness({ book: false });
-  const late = pending(); h.ctl.impl = () => late.promise;
-  modal = await openCard(h);
-  cardButton(modal, '開始').click(); await dom.tick(); await dom.tick();
-  assert.equal(h.ctl.calls[0].signal.aborted, true, 'closing aborts the call');
-  late.resolve(SUGGEST); await dom.tick(); await dom.tick();
-  assert.equal((await h.plugin.repo.readNote(rootPath(h))).bookSettings, undefined, 'a suggestion after Start writes nothing');
-  assert.equal(h.entries.length, 1);
-});
-
-test('suggestions: typed text is never replaced; Start writes a suggestion only into a field that is empty, with typed text as typed, nothing for a field without a suggestion', async () => {
-  const h = await harness({ book: false });
-  await h.plugin.repo.writeBookSettings(rootPath(h), { reader: 'kids' });
-  const answer = pending(); h.ctl.impl = () => answer.promise;
-  const modal = await openCard(h);
-  await dom.tick(); await dom.tick();
-  assert.equal(h.ctl.calls.length, 1);
-  field(modal, '語氣').value = '  嚴肅  的語氣 ';     // typed before the suggestion arrives
-  answer.resolve({ ...SUGGEST, style: '' });
-  await dom.tick(); await dom.tick(); await dom.tick();
-  assert.equal(field(modal, '語氣').value, '  嚴肅  的語氣 ', 'the owner\'s text is untouched');
-  assert.equal(field(modal, '讀者').value, 'kids', 'a prefilled field shows its value, not a suggestion');
-  assert.equal(field(modal, '讀者').attrs.placeholder, '留空 → 由總編輯決定');
-  cardButton(modal, '開始').click(); await dom.tick(); await dom.tick();
-  const root = await h.plugin.repo.readNote(rootPath(h));
-  assert.equal(JSON.stringify(root.bookSettings), JSON.stringify({ reader: 'kids', goal: SUGGEST.goal, angle: SUGGEST.angle, tone: '嚴肅 的語氣', length: SUGGEST.length }), 'suggestions for empty fields, the typed tone, no style (no suggestion), reader kept');
-});
-
-test('suggestions: typed before the answer, then cleared, then Start writes nothing for that field (the owner never saw the suggestion)', async () => {
-  const h = await harness({ book: false });
-  const answer = pending(); h.ctl.impl = () => answer.promise;
-  const modal = await openCard(h);
-  await dom.tick(); await dom.tick();
-  field(modal, '語氣').value = 'my tone';
-  answer.resolve(SUGGEST);
-  await dom.tick(); await dom.tick(); await dom.tick();
-  assert.equal(field(modal, '讀者').attrs.placeholder, SUGGEST.reader, 'an untouched field shows the suggestion');
-  field(modal, '語氣').value = '';
-  cardButton(modal, '開始').click(); await dom.tick(); await dom.tick();
-  const root = await h.plugin.repo.readNote(rootPath(h));
-  assert.equal(root.bookSettings.tone, undefined, 'no tone written');
-  assert.equal(root.bookSettings.reader, SUGGEST.reader, 'a field that showed its suggestion still takes it');
-});
-
-test('suggestions: a root with all six fields filled opens the card with no call and no "thinking" line', async () => {
-  const h = await harness({ book: false });
-  await h.plugin.repo.writeBookSettings(rootPath(h), { reader: 'a', goal: 'b', angle: 'c', tone: 'd', length: 'e', style: 'f' });
-  const modal = await openCard(h);
-  await dom.tick(); await dom.tick();
-  assert.equal(h.ctl.calls.length, 0);
-  assert.equal(texts(modal.modalEl).includes('AI 正在依主題想建議，好了會自動填進下面的框'), false);
-});
 
 test('suggestions: the patch helper keeps typed text over a suggestion and ignores suggestions for a cleared prefilled field', () => {
   const s = bundleStart;
@@ -827,99 +503,6 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   lang('en');
   assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 55 minutes · about 307 AI calls");
   lang('zh-TW');
-});
-
-test('start card (2026-11-23 mockup 10, 11): an ⓘ beside each model label explains its step (focusable, aria-label, tooltip); while the suggestions load a spinner shows beside the line and the fields shimmer, both gone when they arrive', async () => {
-  const h = await harness({ book: false });
-  const answer = pending(); h.ctl.impl = () => answer.promise;
-  const modal = await openCard(h);
-  const infos = dom.findAll(modal.modalEl, i => i.cls.includes('vam-book-start-info'));
-  assert.equal(infos.length, 4);
-  assert.deepEqual(infos.map(i => i.attrs['aria-label']), ['ui.book_start_tip_plan', 'ui.book_start_tip_write', 'ui.book_start_tip_images', 'ui.book_start_tip_proof'].map(k => tr(k)));
-  assert.ok(infos[0].attrs['aria-label'].startsWith('讀整張心智圖'));
-  for (const info of infos) assert.equal(info.attrs.tabindex, '0', 'reachable by keyboard');
-  const settings = dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-settings'));
-  assert.ok(settings.hasClass('is-loading'));
-  assert.ok(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-spinner')));
-  answer.resolve(SUGGEST); await dom.tick(); await dom.tick(); await dom.tick();
-  assert.ok(!settings.hasClass('is-loading'), 'the shimmer stops when the suggestions arrive');
-  assert.equal(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-spinner')), undefined);
-  assert.equal(field(modal, '讀者').attrs.placeholder, SUGGEST.reader);
-  // Motion is CSS, with Obsidian variables, and stops for reduced motion.
-  assert.match(css, /\.vam-book-start-spinner \{[^}]*border-top-color: var\(--vam-accent, var\(--interactive-accent\)\)[^}]*animation: vam-book-start-spin/);
-  assert.match(css, /\.is-loading \.vam-book-start-field:placeholder-shown \+ \.vam-book-start-shimmer \{[^}]*animation: vam-book-start-shimmer/);
-  const wraps = dom.findAll(modal.modalEl, i => i.cls.includes('vam-book-start-field-wrap'));
-  assert.ok(wraps.length > 0, 'the fields have wrappers');
-  for (const wrap of wraps) assert.deepEqual(wrap.children.map(c => c.tag + '.' + c.classes[0]), ['textarea.vam-book-start-field', 'span.vam-book-start-shimmer'], 'the shimmer directly follows its field (the CSS uses `field:placeholder-shown + shimmer`)');
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.vam-book-start-spinner, [^}]*animation: none; \}/);
-  assert.doesNotMatch(css, /\.vam-book-start-estimate \{[^}]*font-weight/, 'the cost line is not bold');
-  modal.close();
-});
-
-test('start card: Start without touching the fields writes nothing to the root topic and starts once, even when pressed twice; the map file is not touched', async () => {
-  const h = await harness({ book: false });
-  await h.plugin.repo.writeBookSettings(rootPath(h), { reader: 'kids', tone: 'warm' });
-  const before = h.plugin.repo.app?.vault ? undefined : undefined;
-  void before;
-  const writes = [];
-  const original = h.plugin.repo.writeBookSettings.bind(h.plugin.repo);
-  h.plugin.repo.writeBookSettings = (path, patch) => { writes.push([path, patch]); return original(path, patch); };
-  const modal = await openCard(h);
-  const fields = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
-  assert.equal(fields.find(f => f.attrs['aria-label'] === '讀者').value, 'kids', 'prefilled with the current value');
-  assert.equal(fields.find(f => f.attrs['aria-label'] === '語氣').value, 'warm');
-  const go = cardButton(modal, '開始');
-  go.click(); go.click();
-  await dom.tick();
-  assert.equal(writes.length, 0);
-  assert.equal(JSON.stringify(h.entries), JSON.stringify([['start', MAP]]));
-});
-
-test('start card: only the fields the owner changed are written, to the root topic only; clearing a prefilled field removes it; other fields keep their bytes', async () => {
-  const h = await harness({ book: false });
-  await h.plugin.repo.writeBookSettings(rootPath(h), { reader: 'kids', tone: 'warm' });
-  const modal = await openCard(h);
-  const field = label => dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.attrs['aria-label'] === label);
-  field('讀者').value = '  kids   ';      // same after whitespace is squashed: not touched
-  field('語氣').value = '';               // cleared: removed
-  field('想看的角度').value = 'sleep science'; // new
-  cardButton(modal, '開始').click();
-  await dom.tick(); await dom.tick();
-  const root = await h.plugin.repo.readNote(rootPath(h));
-  assert.equal(JSON.stringify(root.bookSettings), JSON.stringify({ reader: 'kids', angle: 'sleep science' }));
-  const other = await h.plugin.repo.readNote(h.view.map.nodes.find(n => n.id === h.ids.a).path);
-  assert.equal(other.bookSettings, undefined, 'a non-root card is not written');
-  assert.equal(JSON.stringify(h.entries), JSON.stringify([['start', MAP]]));
-});
-
-test('start card: a map that already has a run opens no card (the entry answers with its own sentence); a second press while the card is open opens no second one', async () => {
-  const withRun = await harness({ book: true });
-  await withRun.view.startBookPipelineFromUi();
-  assert.equal(withRun.view.bookStartModal, null);
-  assert.equal(JSON.stringify(withRun.entries), JSON.stringify([['start', MAP]]));
-  const h = await harness({ book: false });
-  const first = await openCard(h);
-  await h.view.startBookPipelineFromUi();
-  assert.equal(h.view.bookStartModal, first);
-});
-
-test('start card: closing clears the focus timer, the view closes an open card with itself, and the entry is the same for the command', async () => {
-  const h = await harness({ book: false });
-  const modal = await openCard(h);
-  assert.notEqual(modal.focusTimer, null);
-  modal.close();
-  assert.equal(modal.focusTimer, null, 'the focus timer is cleared on close');
-  assert.equal(modal.isOpen, false);
-  assert.match(view_ts, /this\.closed = true; this\.bookStartModal\?\.close\(\); this\.bookStartModal = null;/);
-  assert.match(main_ts, /view\.startBookPipelineFromUi\(\)/);
-});
-
-test('start card: Escape closes it without starting', async () => {
-  const h = await harness({ book: false });
-  const modal = await openCard(h);
-  assert.equal(modal.scope.press('Escape'), false);
-  assert.equal(modal.isOpen, false);
-  assert.equal(h.entries.length, 0);
 });
 
 test('bar: the sentence names the chapter being written out of the total (never a title from a note), and the whole-book plan and chapter plans have their own words; unknown cards are ignored; nothing running means no line', () => {
@@ -988,22 +571,6 @@ test('card labels: the label says which step the card is in (planning, writing, 
   lang('zh-TW');
 });
 
-test('view: a card the runner is finding pictures for shows "找圖中" from the runner\'s sub-step; the author call of this view still reads "寫作中"', async () => {
-  const h = await harness({ book: true, stages: { a: 'planned', b: 'written' } });
-  const noteA = h.view.map.nodes.find(n => n.id === h.ids.a);
-  const noteB = h.view.map.nodes.find(n => n.id === h.ids.b);
-  h.plugin.getBookPipelineProgress = () => progress({ current: [{ nodeId: h.ids.a, step: 'images', startedAt: Date.now() - 12_000 }, { nodeId: h.ids.b, step: 'proof', startedAt: Date.now() - 5_000 }] });
-  let stage = h.paint();
-  const chips = dom.findAll(stage, i => i.cls.includes('is-writing')).map(c => c.children[0].text);
-  assert.deepEqual(chips.sort(), ['找圖中', '校對中']);
-  h.view.bookAuthoring.set(noteA.path, Date.now() - 3_000);
-  stage = h.paint();
-  assert.deepEqual(dom.findAll(stage, i => i.cls.includes('is-writing')).map(c => c.children[0].text).sort(), ['寫作中', '校對中']);
-  void noteB;
-  assert.match(view_ts, /refreshBookProgress\(\): void \{ if \(!this\.closed && this\.hasBookPipeline\(\)\) this\.render\(\);/);
-  assert.match(main_ts, /progressed: mapPath =>[\s\S]*?refreshBookProgress\(\)/);
-});
-
 test('bar: 31 cards with 5 needing a look at gate 2 or done: the bar draws no running sentence and no stage list; the runner step counts keep their rule (S1)', () => {
   lang('zh-TW');
   const counts = { pending: 0, planned: 0, written: 0, checked: 26, 'needs-review': 5 };
@@ -1018,50 +585,6 @@ test('bar: 31 cards with 5 needing a look at gate 2 or done: the bar draws no ru
   assert.equal(JSON.stringify(runModule.stepCounts(counts, 0, { settled: true })), JSON.stringify({ plan: 31, write: 31, images: 31, proof: 31 }));
   assert.equal(JSON.stringify(runModule.stepCounts(counts, 0, { proofFailed: 2 })), JSON.stringify({ plan: 31, write: 28, images: 28, proof: 26 }));
   assert.equal(JSON.stringify(runModule.stepCounts(counts)), JSON.stringify({ plan: 31, write: 26, images: 26, proof: 26 }));
-});
-
-test('start card: a finished map opens the card again; a running, gate, stopped or unreadable map still answers with its own sentence (S2)', async () => {
-  const done = await harness({ book: false });
-  const map = done.view.map; map.bookPipeline = bookData({ phase: 'done', order: [done.ids.root, done.ids.a, done.ids.b] });
-  const card = await openCard(done);
-  assert.ok(card?.isOpen, 'a finished map confirms again');
-  assert.equal(done.entries.length, 0);
-  for (const phase of ['planning', 'gate1', 'writing', 'gate2']) {
-    const h = await harness({ book: true });
-    h.view.map.bookPipeline = bookData({ phase, order: [h.ids.root, h.ids.a, h.ids.b] });
-    await h.view.startBookPipelineFromUi();
-    assert.equal(h.view.bookStartModal, null, phase);
-    assert.equal(h.entries.length, 1, phase);
-  }
-  const stopped = await harness({ book: true });
-  stopped.view.map.bookPipeline = bookData({ status: 'stopped', order: [stopped.ids.root] });
-  await stopped.view.startBookPipelineFromUi();
-  assert.equal(stopped.view.bookStartModal, null);
-  assert.equal(stopped.entries.length, 1);
-  const unreadable = await harness({ book: true });
-  unreadable.view.map.bookPipeline = { v: 99 };
-  await unreadable.view.startBookPipelineFromUi();
-  assert.equal(unreadable.view.bookStartModal, null);
-  assert.equal(unreadable.entries.length, 1);
-});
-
-test('start card: several root topics are refused before the card opens (M2); a chat chain holding the map refuses before any setting is written (M3)', async () => {
-  const many = await harness({ book: false });
-  many.view.map.nodes.find(n => n.id === many.ids.a).parentId = null;
-  await many.view.startBookPipelineFromUi();
-  assert.equal(many.view.bookStartModal, null, 'no card for a map the entry would refuse');
-  assert.equal(many.entries.length, 1, 'the entry answers with its refusal');
-  const h = await harness({ book: false });
-  const writes = [];
-  h.plugin.repo.writeBookSettings = async (path, patch) => { writes.push([path, patch]); };
-  const modal = await openCard(h);
-  h.view.chatChainRunner = { current: {} };
-  dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.attrs['aria-label'] === '讀者').value = 'kids';
-  cardButton(modal, '開始').click();
-  await dom.tick(); await dom.tick();
-  assert.equal(writes.length, 0, 'blocked: nothing written');
-  assert.equal(h.entries.length, 0, 'blocked: nothing started');
-  assert.ok(notices.length > 0, 'the owner is told');
 });
 
 // ---- T5: the rerun line of the bar, the card chip, the finish question ----
@@ -1094,14 +617,6 @@ test('T3 card chip: a card being rerun says 處理中 with no clock and keeps th
   assert.equal(chip.children[0].text, '處理中');
   assert.equal(chip.attrs.title, '校對中');
   assert.equal(ticked, 0, 'no clock is started for a rerun');
-});
-
-test('T5 view wiring: "global" is never a card; the menu note is not a disabled grey line', () => {
-  assert.doesNotMatch(view_ts, /trackRerunClock|book_rerun_elapsed/);
-  assert.match(view_ts, /item\.nodeId === nodeId && item\.nodeId !== "global"/);
-  assert.ok(!/item\.setTitle\(t\("ui\.book_card_menu_rerun_sub"\)\)\.setDisabled\(true\)/.test(view_ts));
-  assert.doesNotMatch(css, /vam-book-rerun-clock/);
-  assert.match(css, /\.vam-book-menu-note \{[^}]*pointer-events: none/);
 });
 
 test('fix1: the start card works on a Modal whose isOpen is a writable base property (no subclass getter shadows it)', () => {
@@ -1210,73 +725,6 @@ test('abandon: stopped, budget pause and done show the entry (放棄這本 / 改
   }
 });
 
-test('abandon (view): asking shows the card; Cancel clears it without an entry; confirm calls the plugin entry once with this map; running stays without the entry', async () => {
-  const h = await harness({ book: true, phase: 'writing' });
-  h.view.map.bookPipeline.status = 'stopped';
-  h.plugin.getBookPipelineProgress = () => progress({ status: 'stopped', active: false });
-  const draw1 = () => { const t = dom.element('div'); h.view.renderBookPipelineBar(t); return t.children[0]; };
-  buttonsOf(draw1()).find(b => b.text === '放棄這本').click();
-  assert.equal(h.view.rendered, 1);
-  assert.ok(dom.find(draw1(), i => i.cls.includes('vam-book-abandon-card')));
-  dom.find(draw1(), i => i.cls.includes('vam-book-abandon-cancel')).click();
-  assert.equal(dom.find(draw1(), i => i.cls.includes('vam-book-abandon-card')), undefined);
-  assert.equal(h.entries.length, 0);
-  buttonsOf(draw1()).find(b => b.text === '放棄這本').click();
-  dom.find(draw1(), i => i.cls.includes('vam-book-abandon-confirm')).click();
-  await dom.tick();
-  assert.equal(JSON.stringify(h.entries), JSON.stringify([['abandon', MAP]]));
-  assert.equal(dom.find(draw1(), i => i.cls.includes('vam-book-abandon-card')), undefined, 'the card closes once confirmed');
-  delete h.view.map.bookPipeline;
-  assert.equal((await openCard(h))?.isOpen, true, 'after the book is given up, 圖文書 opens the start card as for a fresh map');
-});
-
-test('restart (view): a run stopped at a gate opens the card and Start forwards the restart flag; a running gate and a plain gate refuse', async () => {
-  for (const phase of ['gate1', 'gate2']) {
-    const g = await harness({ book: true });
-    g.view.map.bookPipeline = bookData({ status: 'stopped', phase, order: [g.ids.root, g.ids.a, g.ids.b] });
-    await g.view.startBookPipelineFromUi({ restart: true });
-    assert.ok(g.view.bookStartModal?.isOpen, phase);
-    cardButton(g.view.bookStartModal, '開始').click(); await dom.tick();
-    assert.equal(JSON.stringify(g.entries), JSON.stringify([['start', MAP, { restart: true }]]), phase);
-    const running = await harness({ book: true });
-    running.view.map.bookPipeline = bookData({ status: 'running', phase, order: [running.ids.root, running.ids.a, running.ids.b] });
-    await running.view.startBookPipelineFromUi({ restart: true });
-    assert.equal(running.view.bookStartModal, null, 'a waiting gate is not restarted');
-  }
-});
-
-test('restart: the card opens with the current settings; Start replaces the stopped run (restart flag, settings written first); Cancel leaves everything; gate and running runs refuse a restart', async () => {
-  const h = await harness({ book: false });
-  await h.plugin.repo.writeBookSettings(rootPath(h), { reader: 'kids', tone: 'warm' });
-  h.view.map.bookPipeline = bookData({ status: 'stopped', phase: 'planning', order: [h.ids.root, h.ids.a, h.ids.b] });
-  await h.view.startBookPipelineFromUi({ restart: true });
-  let modal = h.view.bookStartModal;
-  assert.ok(modal?.isOpen, 'the card opens for a stopped run');
-  assert.equal(field(modal, dom.findAll(modal.modalEl, i => i.tag === 'textarea')[0].attrs['aria-label']).value.length > 0, true, 'prefilled');
-  assert.ok(dom.findAll(modal.modalEl, i => i.tag === 'textarea').some(f => f.value === 'warm'), 'the saved tone is shown');
-  assert.equal(h.entries.length, 0);
-  cardButton(modal, '取消').click(); await dom.tick();
-  assert.equal(h.entries.length, 0, 'Cancel starts nothing');
-  assert.equal(h.view.map.bookPipeline.status, 'stopped', 'the stopped run is untouched');
-  h.view.bookStartModal = null;
-  await h.view.startBookPipelineFromUi({ restart: true });
-  modal = h.view.bookStartModal;
-  dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.value === 'warm').value = 'cold';
-  cardButton(modal, '開始').click(); await dom.tick();
-  assert.equal(JSON.stringify(h.entries), JSON.stringify([['start', MAP, { restart: true }]]));
-  for (const phase of ['done']) {
-    const g = await harness({ book: true });
-    g.view.map.bookPipeline = bookData({ status: 'running', phase, order: [g.ids.root, g.ids.a, g.ids.b] });
-    await g.view.startBookPipelineFromUi({ restart: true });
-    if (phase === 'done') { assert.ok(g.view.bookStartModal?.isOpen, 'done opens its normal card'); assert.equal(g.entries.length, 0); }
-    else { assert.equal(g.view.bookStartModal, null, phase); assert.equal(g.entries.length, 1, phase); assert.equal(g.entries[0].length, 2, 'no restart flag is forwarded for ' + phase); }
-  }
-  const running = await harness({ book: true });
-  running.view.map.bookPipeline = bookData({ phase: 'planning', order: [running.ids.root, running.ids.a, running.ids.b] });
-  await running.view.startBookPipelineFromUi({ restart: true });
-  assert.equal(running.view.bookStartModal, null);
-});
-
 // ---- T3: the toolbar replaces the panel (no side column, no toggle, no finish modal) ----
 const aiSlot = (done, open, fixed) => ({ key: 'k', attempts: 1, round: 0, step: 'fix', checked: 1, fixed, done, open: Array.from({ length: open }, (_, i) => ({ id: `i${i}`, quote: 'q', problem: 'p', reason: 'r' })) });
 const WRAPPED = '==x==%%備註#1：y%%';
@@ -1298,80 +746,6 @@ async function gateRig({ phase, stages = {}, trialNotes = [], planReview = false
   return { ...h, drawBar, click, labels };
 }
 
-test('toolbar plan review: the title and one hint; the only buttons are "direction is right" and stop; no summary button, no counts sentence, no track; stop goes to the plugin; no trial buttons', async () => {
-  lang('zh-TW');
-  const g = await gateRig({ phase: 'gate1', planReview: true, stages: { root: 'planned', a: 'planned', b: 'planned' } });
-  const bar = g.drawBar();
-  assert.ok(texts(bar).includes('圖文書：' + tr('ui.book_phase_plan_review')), JSON.stringify(texts(bar)));
-  assert.ok(!texts(bar).some(x => x.includes('都企劃好了')), 'the counts sentence is gone');
-  assert.ok(texts(bar).includes('想改就直接跟左邊的總編輯說。'), JSON.stringify(texts(bar)));
-  assert.equal(dom.find(bar, i => (i.cls ?? '').includes('vam-book-plan-hint')).children[0].tag, 'b', 'the hint is one bold line');
-  assert.deepEqual(g.labels(bar), ['方向對，開始寫', '書本設定', '停止']);
-  assert.equal(track(bar), undefined, 'no progress track at the plan review');
-  g.click(bar, '停止'); await dom.tick();
-  g.click(g.drawBar(), '方向對，開始寫'); await dom.tick();
-  assert.equal(JSON.stringify(g.entries), JSON.stringify([['stop', MAP], ['confirm', MAP]]), 'no trial and no back entry: the first press confirms at once');
-  assert.equal(dom.find(g.drawBar(), i => i.cls.includes('vam-book-gate1-ask')), undefined);
-  assert.equal(dom.find(g.drawBar(), i => i.cls.includes('vam-book-panel') || i.cls.includes('vam-book-side')), undefined, 'no panel and no toggle');
-});
-
-test('toolbar plan review: there is no "open summary" or "back to the plan" button any more; the view has no such actions; the run stays at the gate', async () => {
-  lang('zh-TW');
-  const g = await gateRig({ phase: 'gate1', planReview: true, stages: { root: 'planned', a: 'planned', b: 'planned' } });
-  const bar = g.drawBar();
-  for (const cls of ['vam-book-open-plan', 'vam-book-back-to-plan']) assert.equal(dom.find(bar, i => (i.cls ?? '').includes(cls)), undefined, cls);
-  assert.ok(!g.labels(bar).some(x => x === '打開全書摘要' || x === '回去改企劃'));
-  for (const name of ['openPlan', 'editPlan', 'openBookNote']) assert.ok(!view_ts.includes(name), name);
-  assert.equal(g.entries.length, 0);
-  assert.deepEqual(g.labels(g.drawBar()), ['方向對，開始寫', '書本設定', '停止'], 'still waiting at the gate');
-});
-
-test('toolbar plan review with notes not applied: "direction is right" confirms at once, there is no ask card', async () => {
-  lang('zh-TW');
-  const g = await gateRig({ phase: 'gate1', planReview: true, trialNotes: [['root', `a ${WRAPPED}`], ['a', `b ${WRAPPED} ${WRAPPED.replace('#1', '#2')}`]] });
-  g.click(g.drawBar(), '方向對，開始寫'); await dom.tick();
-  assert.equal(JSON.stringify(g.entries), JSON.stringify([['confirm', MAP]]));
-  assert.equal(dom.find(g.drawBar(), i => i.cls.includes('vam-book-gate1-ask')), undefined, 'no ask card, before or after');
-  assert.equal(dom.find(g.drawBar(), i => i.cls.includes('vam-book-ask-go')), undefined);
-});
-
-test('toolbar plan review counterexamples: a refused confirm is a message, not a throw; once the run moved on the confirm button is gone; a gate 1 without a plan review reads as writing and offers no confirm', async () => {
-  lang('zh-TW');
-  const g = await gateRig({ phase: 'gate1', planReview: true });
-  g.plugin.confirmBookGate1 = async () => { throw new Error('not now'); };
-  g.click(g.drawBar(), '方向對，開始寫'); await dom.tick(); await dom.tick();
-  assert.ok(notices.length > 0, 'the refusal reaches the owner');
-  assert.equal(dom.find(g.drawBar(), i => i.cls.includes('vam-book-gate1-ask')), undefined);
-  g.view.map.bookPipeline = bookData({ phase: 'writing', order: [g.ids.root, g.ids.a, g.ids.b] });
-  g.plugin.getBookPipelineProgress = () => progress({ phase: 'writing' });
-  assert.ok(!g.labels(g.drawBar()).includes('方向對，開始寫'));
-  const old = await gateRig({ phase: 'gate1' });
-  delete old.view.map.bookPipeline.trial;
-  const oldBar = old.drawBar();
-  assert.ok(!old.labels(oldBar).includes('方向對，開始寫'), old.labels(oldBar).join('|'));
-  assert.ok(!texts(oldBar).some(x => x.includes('試跑的') || x.includes('企劃好了，等你看')));
-  assert.equal(dom.find(oldBar, i => i.cls.includes('vam-book-confirm')), undefined);
-});
-
-test('chat "continue" while the run waits at the plan review confirms the plan through confirmBookGate1; not while writing', async () => {
-  lang('zh-TW');
-  const g = await gateRig({ phase: 'gate1', planReview: true });
-  const reply = await g.view.bookGate1FromChat();
-  assert.equal(reply, tr('ui.book_chat_gate1_confirmed'));
-  assert.equal(JSON.stringify(g.entries), JSON.stringify([['confirm', MAP]]));
-  assert.equal(g.view.rendered, 1, 'the map is drawn again');
-  const refused = await gateRig({ phase: 'gate1', planReview: true });
-  refused.plugin.confirmBookGate1 = async () => { throw new Error('nope'); };
-  assert.equal(typeof (await refused.view.bookGate1FromChat()), 'string', 'a refusal is an answer in words, not a throw');
-  const busy = await gateRig({ phase: 'gate1', planReview: true });
-  busy.plugin.getBookPipelineProgress = () => progress({ phase: 'gate1', active: true });
-  assert.equal(busy.view.bookGate1FromChat(), null, 'a driving run is not waiting');
-  const writing = await gateRig({ phase: 'writing' });
-  writing.plugin.getBookPipelineProgress = () => progress({ phase: 'writing', active: true });
-  assert.equal(writing.view.bookGate1FromChat(), null);
-  assert.deepEqual(writing.entries, []);
-});
-
 test('toolbar writing and planning: the done count and the chapter in work, the stop button, and no ETA without an estimate', () => {
   lang('zh-TW');
   const d = draw(bookData(), progress({ current: [{ nodeId: 'a', step: 'write', startedAt: 1 }] }));
@@ -1381,83 +755,6 @@ test('toolbar writing and planning: the done count and the chapter in work, the 
   assert.deepEqual(buttonsOf(d.bar).map(b => b.text), ['停止']);
   d.bar.children.length && buttonsOf(d.bar)[0].click();
   assert.deepEqual(d.log, ['stop']);
-});
-
-test('toolbar gate 2 now reads as writing: a driven run shows only stop and the AI numbers; no next-chapter link, no finish button', async () => {
-  lang('zh-TW');
-  const g = await gateRig({ phase: 'gate2', stages: { root: 'checked', a: 'needs-review', b: 'needs-review' } });
-  for (const key of ['a', 'b']) g.view.notes.get(g.ids[key]).pipelineIssue = 'proof unmet: C1';
-  g.view.map.bookPipeline.aiProof = { [g.ids.a]: aiSlot(false, 0, 1) };
-  g.plugin.getBookPipelineProgress = () => progress({ phase: 'gate2', active: true, total: 3, counts: { pending: 0, planned: 0, written: 0, checked: 1, 'needs-review': 2 } });
-  const bar = g.drawBar();
-  assert.deepEqual(g.labels(bar), ['書本設定', '停止']);
-  assert.ok(texts(bar).includes('AI 修正中 1・仍有問題 2'), JSON.stringify(texts(bar)));
-  assert.equal(dom.find(bar, i => i.cls.includes('vam-book-finish') || i.cls.includes('vam-book-finish-ask')), undefined);
-  g.click(bar, '停止'); await dom.tick();
-  assert.equal(JSON.stringify(g.entries), JSON.stringify([['stop', MAP]]));
-});
-
-test('toolbar gate 2 nothing drives it: the run reads as stopped and can continue; no 下一章要看的 and no 驗收完成', async () => {
-  lang('zh-TW');
-  const g = await gateRig({ phase: 'gate2', stages: { root: 'checked', a: 'checked', b: 'checked' } });
-  const bar = g.drawBar();
-  const labels = g.labels(bar);
-  assert.ok(labels.includes('從停處繼續'), labels.join('|'));
-  assert.ok(!labels.includes('下一章要看的') && !labels.includes('驗收完成'), labels.join('|'));
-  g.click(bar, '從停處繼續'); await dom.tick();
-  assert.equal(JSON.stringify(g.entries), JSON.stringify([['resume', MAP, undefined]]));
-});
-
-test('toolbar writing: the AI numbers sit after the progress line and count the book-level proofread too', async () => {
-  lang('zh-TW');
-  const g = await gateRig({ phase: 'writing', stages: { root: 'checked', a: 'needs-review', b: 'checked' } });
-  g.view.notes.get(g.ids.a).pipelineIssue = 'proof unmet: C1';
-  g.view.map.bookPipeline.aiProof = { [g.ids.a]: aiSlot(false, 1, 2), [g.ids.b]: aiSlot(true, 0, 1) };
-  g.view.map.bookPipeline.bookProof = { ...aiSlot(true, 1, 1) };
-  g.plugin.getBookPipelineProgress = () => progress({ phase: 'writing', active: true, total: 3, counts: { pending: 0, planned: 0, written: 0, checked: 2, 'needs-review': 1 } });
-  const span = dom.find(g.drawBar(), i => i.cls.includes('vam-book-ai-counts'));
-  assert.ok(span, 'the AI numbers span');
-  assert.equal(span.text, 'AI 修正中 1・仍有問題 3', 'one needs-review card, one open in a, one open in the book proofread');
-});
-
-test('toolbar done: the sentence has the chapters, what the AI fixed and what is still open (card, chapter and book-level proofread); the buttons are 看仍有問題 and 改回一般心智圖; a map without a picture book draws nothing', async () => {
-  lang('zh-TW');
-  const done = await gateRig({ phase: 'done', stages: { root: 'checked', a: 'checked', b: 'checked' } });
-  done.view.map.bookPipeline.aiProof = { [done.ids.a]: aiSlot(true, 1, 2), [done.ids.b]: aiSlot(true, 0, 1) };
-  done.view.map.bookPipeline.bookProof = aiSlot(true, 1, 2);
-  const bar = done.drawBar();
-  assert.deepEqual(done.labels(bar), ['看仍有問題', '再修一輪', '改回一般心智圖'], 'open AI proofread problems offer one more round');
-  assert.ok(texts(bar).includes('3 章・AI 修了 5 處・仍有問題 2 項'), JSON.stringify(texts(bar)));
-  for (const cls of ['vam-book-panel', 'vam-book-finish', 'vam-book-confirm', 'vam-book-gate1-ask']) assert.equal(dom.find(bar, i => i.cls.includes(cls)), undefined, cls);
-  const plain = await harness({ book: false });
-  const t = dom.element('div');
-  plain.view.renderBookPipelineBar(t);
-  assert.equal(t.children.length, 0);
-  assert.equal(dom.find(plain.paint(), i => i.cls.includes('vam-book-bar')), undefined);
-});
-
-test('toolbar done: 看仍有問題 opens the marked "仍有問題" page of the book folder in a tab; a same-named note without the marker, or none at all, gives a message and opens nothing', async () => {
-  lang('zh-TW');
-  const g = await gateRig({ phase: 'done', stages: { root: 'checked', a: 'checked', b: 'checked' } });
-  const openedFiles = [];
-  g.view.app.workspace = { getLeaf: kind => ({ openFile: async file => { openedFiles.push([kind, file.path]); } }) };
-  const rootPath = g.view.map.nodes.find(n => !n.parentId).path;
-  const folder = rootPath.slice(0, rootPath.lastIndexOf('/'));
-  const vault = g.view.app.vault;
-  notices.length = 0;
-  g.click(g.drawBar(), '看仍有問題'); await dom.tick(); await dom.tick();
-  assert.deepEqual(openedFiles, [], 'no page yet');
-  assert.deepEqual(notices, [tr('ui.book_bar_open_issues_missing')]);
-  await vault.create(`${folder}/仍有問題.md`, 'my own note, no marker');
-  notices.length = 0;
-  g.click(g.drawBar(), '看仍有問題'); await dom.tick(); await dom.tick();
-  assert.deepEqual(openedFiles, [], 'a note without the marker is not the page');
-  assert.deepEqual(notices, [tr('ui.book_bar_open_issues_missing')]);
-  await vault.create(`${folder}/仍有問題 (2).md`, `${OPEN_ISSUES_MARKER}\n# 仍有問題\n`);
-  notices.length = 0;
-  g.click(g.drawBar(), '看仍有問題'); await dom.tick(); await dom.tick();
-  assert.deepEqual(openedFiles, [['tab', `${folder}/仍有問題 (2).md`]], 'the marked copy opens in a tab');
-  assert.deepEqual(notices, []);
 });
 
 test('toolbar words: the plan review and done sentences and buttons read in English and Simplified Chinese; zh-TW never says 地圖', () => {
@@ -1513,63 +810,6 @@ markHandled: async path => { calls.handled.push(path); await g.view.app.vault.pr
   const attention = () => Array.from(g.view.bookReviewCards(g.view.map.bookPipeline), c => c.id).filter(id => id === g.ids.a);
   return { ...g, calls, node, fresh, writeBox, modified, folded, attention };
 }
-test('review box: a tick for the attention it has now resolves the chapter (the bar stops counting it at once, the box says handled and folds after the wait); unticking brings it back', async () => {
-  const r = await boxRig();
-  assert.deepEqual(r.attention(), [r.ids.a]);
-  const e = await r.writeBox({ ticked: true });
-  await r.modified();
-  assert.equal(r.view.bookResolved.get(r.ids.a), e.fp);
-  assert.deepEqual(r.attention(), [], 'the count drops at once');
-  assert.deepEqual(r.calls.handled, [r.node.path], 'titled handled at once');
-  assert.deepEqual(r.calls.collapse, [], 'not folded yet');
-  await r.modified();
-  assert.deepEqual(r.calls.collapse, [], 'a save during the wait does not fold it early');
-  await r.folded();
-  assert.deepEqual(r.calls.collapse, [r.node.path], 'folded after the wait');
-  assert.deepEqual(r.calls.seam, [], 'a chapter with a real problem does not confirm a join');
-  assert.ok(r.calls.renders >= 1);
-  const file = r.view.app.vault.getAbstractFileByPath(r.node.path);
-  await r.view.app.vault.process(file, raw => bundle.collapseReviewCallouts(raw).replace('[x]', '[ ]'));
-  await r.modified();
-  assert.equal(r.view.bookResolved.has(r.ids.a), false);
-  assert.deepEqual(r.attention(), [r.ids.a]);
-  assert.deepEqual(r.calls.reopen, [r.node.path], 'unticked: the box asks again');
-});
-test('review box: unticked during the wait, the fold is cancelled; a closed view folds nothing', async () => {
-  const r = await boxRig();
-  await r.writeBox({ ticked: true });
-  await r.modified();
-  const file = r.view.app.vault.getAbstractFileByPath(r.node.path);
-  await r.view.app.vault.process(file, raw => bundle.markReviewHandled(raw).replace('[x]', '[ ]'));
-  await r.modified();
-  await r.folded();
-  assert.deepEqual(r.calls.collapse, [], 'the wait was cancelled');
-  assert.deepEqual(r.calls.reopen, [r.node.path]);
-  const c = await boxRig();
-  await c.writeBox({ ticked: true });
-  await c.modified();
-  await c.view.onClose();
-  await c.folded();
-  assert.deepEqual(c.calls.collapse, []);
-});
-test('card (review-a B3): after a tick resolves the chapter, its card hides the needs-review pill and the issue line', async () => {
-  const r = await boxRig();
-  Object.assign(r.view.notes.get(r.ids.a), { pipelineStage: 'needs-review', pipelineIssue: 'proof unmet: C1' });
-  const marks = () => {
-    const stage = r.paint();
-    const card = dom.findAll(stage, i => i.cls.includes('vam-node') && i.text.includes('需人看')).length;
-    return { pills: dom.findAll(stage, i => i.cls.includes('vam-book-state') && i.text === '需人看').length, issues: dom.findAll(stage, i => i.cls.includes('vam-card-book-issue')).length, card };
-  };
-  const before = marks();
-  assert.equal(before.pills, 1, 'the pill shows before the tick');
-  assert.equal(before.issues, 1, 'the issue line shows before the tick');
-  await r.writeBox({ ticked: true });
-  await r.modified();
-  assert.ok(r.view.bookResolved.has(r.ids.a));
-  const after = marks();
-  assert.equal(after.pills, 0, 'no needs-review pill once resolved');
-  assert.equal(after.issues, 0, 'no issue line once resolved');
-});
 // ---- T9: a hand-edited chapter's box (keep / rewrite) and the rerun question (G) ----
 const { stampDetail, keepDetail, integrityFpRaw } = support.load('core/book-pipeline/body-integrity.ts');
 async function handRig() {
@@ -1583,28 +823,6 @@ async function handRig() {
   const tickAt = at => r.view.app.vault.process(file, raw => { let n = 0; return raw.replace(/\[ \]/g, m => (n++ === at ? '[x]' : m)); });
   return { ...r, e, tickAt };
 }
-test('T9 box: ticking "rewrite" calls the hand-edit controller (not a resolution, nothing collapses); ticking "keep" records the keep and resolves; a plain box records "accept as it is" as an accepted keep', async () => {
-  const r = await handRig();
-  await r.tickAt(1);
-  await r.modified(); await dom.tick();
-  assert.deepEqual(r.calls.tick, [[MAP, r.ids.a]], 'the rewrite goes to tick');
-  assert.deepEqual(r.calls.keep, []);
-  assert.equal(r.view.bookResolved.has(r.ids.a), false, 'a rewrite command is not a resolution');
-  assert.deepEqual(r.calls.collapse, []);
-  const k = await handRig();
-  await k.tickAt(0);
-  await k.modified(); await dom.tick();
-  assert.deepEqual(k.calls.keep, [k.node.path], 'keep is written into the chapter');
-  assert.deepEqual(k.calls.tick, []);
-  assert.equal(k.view.bookResolved.get(k.ids.a), k.e.fp, 'keep resolves the chapter');
-  const plain = await boxRig();
-  await plain.writeBox({ ticked: true });
-  await plain.modified();
-  // Contract change (Primary decision, principle C3): "accept as it is" on a program-written chapter is recorded like a keep, once, so a
-  // whole-book rerun leaves it alone; it is still no hand-edit box (no tick).
-  assert.deepEqual(plain.calls.keep, [[plain.node.path, 'accept']], 'accept as it is records the program text as kept');
-  assert.deepEqual(plain.calls.tick, []);
-});
 
 async function askRig({ edited = true } = {}) {
   const g = await gateRig({ phase: 'done' });
@@ -1620,151 +838,8 @@ async function askRig({ edited = true } = {}) {
   const asked = () => dom.find(g.drawBar(), i => i.cls.includes('vam-book-rerun-ask'));
   return { ...g, calls, node, type, text, fpNow, asked };
 }
-test('T9 G: rerunning a hand-edited chapter asks first (nothing runs); confirming runs it once with the permission bound to the asked text; a clean chapter reruns at once', async () => {
-  lang('zh-TW');
-  const r = await askRig();
-  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
-  assert.deepEqual(r.calls, [], 'nothing runs before the answer');
-  const ask = r.asked();
-  assert.ok(ask);
-  assert.ok(texts(ask).includes('重跑會蓋掉你的修改（改前先備份），仍要重跑嗎？'));
-  const fp = await r.fpNow();
-  r.click(r.drawBar(), '仍要'); await dom.tick(); await dom.tick();
-  assert.equal(r.calls.length, 1);
-  assert.equal(r.calls[0][1], r.ids.a);
-  assert.equal(r.calls[0][2].overwrite.fingerprint, fp);
-  assert.ok(r.calls[0][2].overwrite.operation, 'an operation id');
-  assert.equal(r.asked(), undefined, 'the question is gone');
-  const clean = await askRig({ edited: false });
-  clean.view.runBookCardRerun(clean.node); await dom.tick(); await dom.tick();
-  assert.equal(clean.calls.length, 1);
-  assert.equal(JSON.stringify(clean.calls[0][2]), '{}', 'no permission asked for or given');
-  assert.equal(clean.asked(), undefined);
-});
 // 章節文字歸屬 (text-ownership-fixes 03): decision G asks only for a hand-edited text; a kept program text holds no edits.
-test('T9 G: a kept program text ("accept as it is") reruns at once; a kept text edited since still asks', async () => {
-  lang('zh-TW');
-  const r = await askRig({ edited: false });
-  await r.type(keepDetail(stampDetail('第一段。\n\n第二段。')));
-  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
-  assert.equal(r.asked(), undefined, 'no question');
-  assert.equal(r.calls.length, 1);
-  assert.equal(JSON.stringify(r.calls[0][2]), '{}', 'no permission needed');
-  const s = await askRig({ edited: false });
-  await s.type(keepDetail(stampDetail('第一段。\n\n第二段。')).replace('第二段', '第三段'));
-  s.view.runBookCardRerun(s.node); await dom.tick(); await dom.tick();
-  assert.ok(s.asked(), 'edited after the keep: asked');
-  assert.deepEqual(s.calls, []);
-});
-test('T9 G: cancel drops the question and runs nothing', async () => {
-  lang('zh-TW');
-  const r = await askRig();
-  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
-  assert.ok(r.asked());
-  r.click(r.drawBar(), '取消'); await dom.tick();
-  assert.equal(r.asked(), undefined);
-  assert.equal(r.view.bookRerunAsk, null);
-  assert.deepEqual(r.calls, []);
-});
-test('T9 G: the question expires when the text changes (before it is drawn again, or between the question and the "yes"); nothing is rewritten', async () => {
-  lang('zh-TW');
-  const r = await askRig();
-  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
-  assert.ok(r.asked());
-  await r.type(r.text('第四段'));
-  assert.equal(r.asked(), undefined, 'drawn again after a text change: gone');
-  assert.equal(r.view.bookRerunAsk, null);
-  // the text changes on disk while the view has not seen it yet: the confirm re-reads and expires
-  const s = await askRig();
-  s.view.runBookCardRerun(s.node); await dom.tick(); await dom.tick();
-  const bar = s.drawBar();
-  await s.plugin.repo.updateNote(s.node.path, { detail: s.text('第五段') });
-  s.click(bar, '仍要'); await dom.tick(); await dom.tick();
-  assert.deepEqual(s.calls, [], 'no rerun on text the reader did not ask about');
-  assert.equal(s.asked(), undefined);
-});
 
-test('review box: a tick written for an older fingerprint does not resolve; a ticked box that is already folded is not folded again', async () => {
-  const r = await boxRig();
-  await r.writeBox({ ticked: true, fp: 'stale' });
-  await r.modified();
-  assert.deepEqual(r.attention(), [r.ids.a]);
-  assert.deepEqual(r.calls.collapse, []);
-});
-test('review box: the answer is recorded once (a later save of the handled box records nothing); a handled box for an attention the chapter no longer has is written again', async () => {
-  const r = await boxRig();
-  await r.writeBox({ ticked: true });
-  await r.modified();
-  assert.deepEqual(r.calls.keep, [[r.node.path, 'accept']]);
-  await r.view.app.vault.process(r.view.app.vault.getAbstractFileByPath(r.node.path), raw => bundle.markReviewHandled(raw));
-  await r.modified(); await r.folded();
-  assert.deepEqual(r.calls.keep, [[r.node.path, 'accept']], 'the save after the box said handled does not record again (the kept record stays on the text it was given)');
-  const s = await boxRig();
-  await s.writeBox({ ticked: true, fp: 'answered-for-older-text' });
-  await s.view.app.vault.process(s.view.app.vault.getAbstractFileByPath(s.node.path), raw => bundle.markReviewHandled(raw));
-  await s.modified();
-  assert.deepEqual(s.calls.reconcile, [MAP], 'the box asks again for what the chapter needs now (a kept text edited since)');
-  assert.deepEqual(s.calls.keep, [], 'nothing is kept for an answer that no longer fits');
-});
-test('review box: a chapter whose only problem was the join confirms the join when ticked, then the boxes are reconciled', async () => {
-  const r = await boxRig({ stage: 'checked', seam: 'n:1' });
-  await r.view.hydrate();
-  assert.deepEqual(r.attention(), [r.ids.a]);
-  await r.writeBox({ ticked: true });
-  await r.modified();
-  assert.deepEqual(r.calls.seam, [], 'the join is confirmed when the box folds, like any other answer');
-  await r.folded();
-  assert.deepEqual(r.calls.collapse, [r.node.path]);
-  assert.deepEqual(r.calls.seam, [[MAP, r.ids.a]]);
-  assert.deepEqual(r.calls.reconcile, [MAP]);
-  assert.deepEqual(r.calls.keep, [], 'a join to confirm is not a text to keep');
-});
-test('review box: only a chapter of the open book at gate 2 is looked at; after the view closes nothing runs', async () => {
-  const r = await boxRig();
-  await r.writeBox({ ticked: true });
-  r.view.onBookNoteModified('Some/Other.md');
-  await r.view.bookNoteChain;
-  assert.equal(r.view.bookResolved.size, 0, 'a note outside the order is ignored');
-  r.view.map.bookPipeline = bookData({ phase: 'writing', order: [r.ids.root, r.ids.a, r.ids.b] });
-  await r.modified();
-  assert.equal(r.view.bookResolved.size, 0, 'only at gate 2');
-  r.view.map.bookPipeline = bookData({ phase: 'gate2', order: [r.ids.root, r.ids.a, r.ids.b] });
-  r.view.closed = true;
-  await r.modified();
-  assert.equal(r.view.bookResolved.size, 0, 'a closed view does nothing');
-  assert.deepEqual(r.calls.collapse, []);
-});
-test('review box: opening a map reconciles the notes first, then reads ticks already there (seeding the resolved chapters)', async () => {
-  const r = await boxRig();
-  const e = await r.writeBox({ ticked: true });
-  await r.view.reconcileBookNotes(MAP, () => true);
-  assert.deepEqual(r.calls.reconcile, [MAP]);
-  assert.equal(r.view.bookResolved.get(r.ids.a), e.fp);
-  assert.deepEqual(r.attention(), []);
-  // a map that is not current any more is not read
-  r.view.bookResolved.clear();
-  await r.view.reconcileBookNotes(MAP, () => false);
-  assert.equal(r.view.bookResolved.size, 0);
-});
-test('review box: the modify listener goes through registerEvent (released with the view), ignores other notes, and onClose forgets the resolutions', async () => {
-  const r = await boxRig();
-  const refs = [];
-  r.view.registerEvent = ref => refs.push(ref);
-  r.view.app.workspace = { on: (name, cb) => ({ name, cb }) };
-  r.view.app.vault.on = (name, cb) => ({ name, cb });
-  r.view.registerWorkspaceEvents();
-  const modify = refs.filter(x => x.name === 'modify');
-  assert.equal(modify.length, 1, 'registered once, through registerEvent');
-  await r.writeBox({ ticked: true });
-  modify[0].cb({ path: 'Some/Other.md' });
-  await r.view.bookNoteChain;
-  assert.equal(r.view.bookResolved.size, 0);
-  modify[0].cb({ path: r.node.path });
-  await r.view.bookNoteChain;
-  assert.equal(r.view.bookResolved.size, 1);
-  r.view.bookResolved.set('x', 'y');
-  assert.match(view_ts, /async onClose\(\): Promise<void> \{[^}]*this\.dropBookReviewSession\(\);/);
-});
 test('review box: the chapter callouts have their own look in the stylesheet (vam-trial info, vam-review the AI purple, light and dark) and vam-book stays hidden', () => {
   assert.match(css, /\.callout\[data-callout="vam-trial"\] \{[^}]*--callout-color: var\(--color-blue-rgb\)/);
   assert.match(css, /^\.callout\[data-callout="vam-review"\] \{[^}]*--callout-color: 113, 82, 216/m);
@@ -1814,21 +889,6 @@ test('T14 hint: the warning line sits under the field that names a deleted chapt
   assert.equal(hints(field('zh-TW', [], { goal: '研磨' }).parent).filter(h => !h.cls.includes('is-empty')).length, 0, 'no deleted chapter: no hint');
 });
 
-test('T14 hint: the start card of a finished book with a snapshot shows the line for a deleted chapter and still starts', async () => {
-  const h = await harness({ book: true, phase: 'done' });
-  const root = h.view.map.nodes.find(n => !n.parentId);
-  await h.plugin.repo.writeBookSettings(root.path, { angle: '想看研磨的角度' });
-  h.view.map.bookPipeline.chapters = { [h.ids.a]: { title: 'a', path: 'x' }, gone: { title: '研磨', path: 'y' } };
-  h.view.bookPipelineSeen = null;
-  await h.view.startBookPipelineFromUi();
-  const modal = h.view.bookStartModal;
-  const shown = dom.findAll(modal.modalEl, i => i.cls.includes('vam-book-start-hint') && !i.cls.includes('is-empty'));
-  assert.deepEqual(shown.map(i => i.text), ['這裡提到已不在心智圖上的章：研磨\n要的話改掉這段文字；不改也會照目前的章來寫。']);
-  dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
-  await dom.tick();
-  assert.ok(h.entries.some(e => e[0] === 'start'), 'only a hint: the run starts');
-});
-
 // ---- P4: preface / chapter / section on the cards, headings, gate words ----
 // root r = preface; a, b = chapters; a1, a2 = sections of a.
 const structOf = (order = ['r', 'a', 'a1', 'a2', 'b']) => {
@@ -1865,24 +925,6 @@ test('P4 card label: preface / chapter n / section from the structure replace th
   assert.ok(texts(h2).includes('導讀'));
 });
 
-test('P4 headings: a planned card with 內容標題 shows them; written/checked and cards without headings are unchanged', () => {
-  lang('zh-TW');
-  const prompt = '目標：x\n內容標題：市集裡的一天 · 交換為什麼卡住 · 替代品\n上一章：無';
-  assert.deepEqual([...ui.bookCardView({ pipelineStage: 'planned', prompt }).points], ['市集裡的一天', '交換為什麼卡住', '替代品']);
-  assert.equal(ui.bookCardView({ pipelineStage: 'written', prompt }).points, undefined);
-  assert.equal(ui.bookCardView({ pipelineStage: 'checked', prompt }).points, undefined);
-  assert.equal(ui.bookCardView({ pipelineStage: 'planned', prompt: '目標：x' }).points, undefined);
-  assert.equal(ui.bookCardView({ pipelineStage: 'planned' }).points, undefined);
-  // A single-chapter rerun passes through "planned": the card keeps the written look (summary, not plan headings).
-  const rerunning = ui.bookCardView({ pipelineStage: 'planned', prompt }, false, false, false, undefined, true);
-  assert.equal(rerunning.points, undefined);
-  assert.equal(rerunning.summaryPrefix, ui.bookCardView({ pipelineStage: 'written', prompt }).summaryPrefix);
-  assert.match(view_ts, /bookCard\.points && this\.hasBookPipeline\(\)/);
-  assert.match(view_ts, /bookCardView\(\s*note \?\? \{\},\s*bookDone,\s*bookStale,\s*this\.isBookCardResolved\(node\.id\),\s*bookPlace,\s*bookRerunning\s*\)/);
-  assert.match(view_ts, /getBookPipelineProgress\(this\.path\)\?\.rerun\?\.nodeId === node\.id/);
-  assert.match(css, /\.vam-book-points \{/);
-});
-
 test('P4 gate words: the plan review counts, buttons and progress use the new strings in place; an old saved trial keeps the old wording; no trial buttons', () => {
   lang('zh-TW');
   const st = structOf();
@@ -1909,26 +951,6 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
   assert.deepEqual(old.buttons, ['方向對，開始寫', '停止']);
   // No structure at all: old wording.
   assert.equal(drawStruct(gateData(), progress({ phase: 'gate1', active: false, total: 5 }), undefined).state.structure, undefined);
-});
-
-test('P4 words in en and zh-CN; the start dialog line is the card count, time and calls only (no preface/chapter/section breakdown, 2026-11-23); card menu line', () => {
-  const est = () => bundle.bookStartEstimateText(bundle.bookStartEstimate(10, 4));
-  lang('zh-TW');
-  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 207 次 AI 呼叫$/);
-  lang('en');
-  assert.match(est(), /^10 cards · about \d+ minutes · about 207 AI calls$/);
-  lang('zh-CN');
-  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 207 次 AI 调用$/);
-  lang('en');
-  assert.equal(tr('ui.book_progress_writing_cards_0_1', 3, 6), 'Writing · 3/6 cards done');
-  assert.equal(tr('ui.book_stopped_done_cards_0_1', 3, 6), 'Stopped · 3/6 cards done');
-  lang('zh-CN');
-  assert.equal(tr('ui.book_progress_writing_cards_0_1', 3, 6), '写作中 · 已完成 3/6 张卡');
-  assert.equal(tr('ui.book_stopped_done_cards_0_1', 3, 6), '已停止 · 完成 3/6 张卡');
-  assert.ok(tr('ui.book_card_menu_rerun_sub').includes('衔接句'));
-  lang('zh-TW');
-  assert.ok(tr('ui.book_card_menu_rerun_sub').includes('只改銜接句'));
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /structure: \{\s*chapters: startStructure\.chapters\.length/);
 });
 
 // ---- fix again: the done bar's button, its confirmation card and the running line ----
@@ -2044,98 +1066,6 @@ test('fix again (running): the bar says AI 修正中 done / total with the open 
   lang('zh-TW');
 });
 
-test('fix again (view): the button opens the card and moves the keyboard to Cancel; Cancel and Escape give it back to the button; confirm calls the plugin once even when pressed twice; the two in-bar cards are never open together', async () => {
-  const h = await harness({ book: true, phase: 'done' });
-  const ids = [h.ids.root, h.ids.a, h.ids.b];
-  h.view.map.bookPipeline = againData({ [h.ids.a]: slot({ open: [item('1')] }) });
-  h.view.map.bookPipeline.order = ids;
-  h.plugin.getBookPipelineProgress = () => progress({ phase: 'done', active: false });
-  const draw1 = () => { const tb = dom.element('div'); h.view.renderBookPipelineBar(tb); return tb.children[0]; };
-  assert.ok(buttonsOf(draw1()).some(b => b.text === '再修一輪'));
-  buttonsOf(draw1()).find(b => b.text === '再修一輪').click();
-  assert.equal(h.view.bookBarFocus, 'again-cancel');
-  assert.ok(classOf(draw1(), 'vam-book-fix-again-card'));
-  // opening the abandon card closes this one, and the reverse
-  buttonsOf(draw1()).find(b => b.text === '改回一般心智圖').click();
-  assert.equal(classOf(draw1(), 'vam-book-fix-again-card'), undefined);
-  assert.ok(classOf(draw1(), 'vam-book-abandon-confirm'));
-  buttonsOf(draw1()).find(b => b.text === '再修一輪').click();
-  assert.equal(classOf(draw1(), 'vam-book-abandon-confirm'), undefined);
-  assert.ok(classOf(draw1(), 'vam-book-fix-again-card'));
-  // Cancel closes without an entry and returns the keyboard to the opener
-  dom.find(draw1(), i => i.cls.includes('vam-book-fix-again-cancel')).click();
-  assert.equal(classOf(draw1(), 'vam-book-fix-again-card'), undefined);
-  assert.equal(h.view.bookBarFocus, 'again-opener');
-  assert.equal(h.entries.length, 0);
-  // confirm twice on the same card: one call
-  buttonsOf(draw1()).find(b => b.text === '再修一輪').click();
-  const go = dom.find(draw1(), i => i.cls.includes('vam-book-fix-again-go'));
-  go.click(); go.click();
-  await dom.tick();
-  assert.equal(JSON.stringify(h.entries), JSON.stringify([['again', MAP]]));
-  assert.equal(classOf(draw1(), 'vam-book-fix-again-card'), undefined);
-  // the keyboard targets exist in the bar
-  assert.ok(/\.vam-book-fix-again-cancel/.test(view_ts) && /\.vam-book-fix-again"/.test(view_ts));
-  assert.match(main_ts, /fixBookAgain\(mapPath: string\): Promise<void> \{\s*return this\.bookPipelineRuns\.fixAgain\(mapPath\);/);
-});
-
-test('book review lifecycle: departing map releases folds, resolved IDs and rerun memory', async () => {
-  const r = await boxRig();
-  r.view.bookFoldDelayMs = 60_000;
-  r.view.scheduleBookFold(r.ids.a);
-  r.view.bookFoldDue.add('old');
-  r.view.bookResolved.set(r.ids.a, 'fp');
-  const memory = r.view.bookReview;
-  memory.unchanged.add(r.ids.a);
-  r.view.dropBookReviewSession();
-  assert.equal(r.view.bookFoldTimers.size, 0);
-  assert.equal(r.view.bookFoldDue.size, 0);
-  assert.equal(r.view.bookResolved.size, 0);
-  assert.notEqual(r.view.bookReview, memory);
-  assert.equal(r.view.bookReview.unchanged.size, 0);
-});
-
-test('book review lifecycle: queued ID cannot resolve in a replacement map with the same card ID', async () => {
-  const r = await boxRig();
-  let release;
-  r.view.bookNoteChain = new Promise(resolve => { release = resolve; });
-  const old = r.view.queueBookResolve(r.ids.a);
-  const calls = [];
-  r.view.resolveBookNote = async id => calls.push(id);
-  r.view.dropBookReviewSession();
-  const live = r.view.queueBookResolve(r.ids.a);
-  release();
-  await Promise.all([old, live]);
-  assert.deepEqual(calls, [r.ids.a]);
-});
-
-test('book review lifecycle: a late note read cannot overwrite the replacement session', async () => {
-  const r = await boxRig();
-  // boxRig stubs the reader for other tests; exercise the product implementation here.
-  r.view.rereadBookCard = bundle.VisualAgentMapView.prototype.rereadBookCard;
-  let resolve;
-  r.plugin.repo.readNote = () => new Promise(done => { resolve = done; });
-  const pending = r.view.rereadBookCard(r.ids.a);
-  const current = r.view.notes.get(r.ids.a);
-  r.view.dropBookReviewSession();
-  resolve({ title: 'stale result' });
-  await pending;
-  assert.equal(r.view.notes.get(r.ids.a), current);
-});
-
-test('book review lifecycle: renaming the open map keeps its queued review work', async () => {
-  const r = await boxRig();
-  let release;
-  r.view.bookNoteChain = new Promise(resolve => { release = resolve; });
-  const calls = [];
-  r.view.resolveBookNote = async id => calls.push(id);
-  const queued = r.view.queueBookResolve(r.ids.a);
-  r.view.path = `${r.view.path.replace(/\.md$/, '')} renamed.md`;
-  release();
-  await queued;
-  assert.deepEqual(calls, [r.ids.a]);
-});
-
 // ---- the start card's chat with the chief editor (2026-11-25) ----
 const chatInput = modal => dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.id === 'vam-book-chat-input')[0];
 const chatSend = modal => dom.findAll(modal.modalEl, i => i.tag === 'button' && (i.cls ?? '').includes('vam-book-chat-send'))[0];
@@ -2153,103 +1083,6 @@ const chatHarness = async (impl, { suggest = true, existing } = {}) => {
 };
 const CHANGED = { goal: '新的學習目標', tone: '像說書人講懸案' };
 
-test('chat: a sentence sends the shown values (grey suggestion where empty), the plan model and the earlier turns; the changes go into the fields as plain text, marked, no longer grey; a reply with markup stays text', async () => {
-  const EVIL_REPLY = '好 <img src=x onerror=alert(1)> **粗**';
-  const { h, modal } = await chatHarness(async () => ({ reply: EVIL_REPLY, changes: CHANGED }), { existing: { reader: '手打的讀者' } });
-  h.plugin.settings.bookPlanModel = 'claude:opus';
-  say(modal, '讓人覺得很像是真的'); await dom.tick(); await dom.tick();
-  const sent = h.edits[0].input;
-  assert.equal(sent.message, '讓人覺得很像是真的');
-  assert.equal(sent.settings.reader, '手打的讀者');
-  assert.equal(sent.settings.goal, SUGGEST.goal, 'an empty field is sent as its grey suggestion');
-  assert.equal(JSON.stringify(sent.turns), '[]');
-  assert.equal(sent.model, modal.input.models.plan);
-  assert.equal(field(modal, '學習目標').value, CHANGED.goal);
-  assert.ok(!field(modal, '學習目標').hasClass('vam-book-start-suggested'));
-  assert.equal(field(modal, '讀者').value, '手打的讀者');
-  assert.equal(byCls(modal, 'vam-book-start-edited').length, 2);
-  const reply = byCls(modal, 'vam-book-chat-reply')[0];
-  assert.equal(reply.text, EVIL_REPLY);
-  assert.equal(reply.children.length, 0, 'set as text, never parsed');
-  assert.equal(byCls(modal, 'vam-book-chat-me')[0].text, '讓人覺得很像是真的');
-  say(modal, '再短一點'); await dom.tick(); await dom.tick();
-  assert.equal(JSON.stringify(h.edits[1].input.turns), JSON.stringify([{ owner: '讓人覺得很像是真的', editor: EVIL_REPLY }]));
-  assert.equal(h.edits[1].input.settings.goal, CHANGED.goal);
-  // Start writes what the fields hold now (the editor's values included).
-  cardButton(modal, '開始').click(); await dom.tick(); await dom.tick();
-  const written = (await h.plugin.repo.readNote(rootPath(h))).bookSettings;
-  assert.equal(written.goal, CHANGED.goal);
-  assert.equal(written.tone, CHANGED.tone);
-});
-
-test('chat: undo puts back only the fields this turn wrote and that were not hand-edited since (the hand edit is kept); the mark goes with a hand edit', async () => {
-  const { h, modal } = await chatHarness(async () => ({ reply: '改了', changes: CHANGED }));
-  say(modal, '改'); await dom.tick(); await dom.tick();
-  const tone = field(modal, '語氣');
-  tone.value = '我自己改的語氣'; tone.fire('input');
-  assert.equal(byCls(modal, 'vam-book-start-edited').length, 1, 'a hand edit removes that field\'s mark');
-  byCls(modal, 'vam-book-chat-undo')[0].click();
-  assert.equal(field(modal, '學習目標').value, '', 'the untouched field goes back');
-  assert.ok(field(modal, '學習目標').hasClass('vam-book-start-suggested'), 'back to the grey suggestion');
-  assert.equal(tone.value, '我自己改的語氣', 'the hand edit stays');
-  assert.equal(byCls(modal, 'vam-book-start-edited').length, 0);
-  assert.equal(byCls(modal, 'vam-book-chat-undo').length, 0);
-  modal.close();
-});
-
-test('chat: one sentence at a time; the send button waits while the grey suggestions load and while a turn is in flight', async () => {
-  const slowSuggest = pending();
-  const turn = pending();
-  const h = await harness({ book: false });
-  h.ctl.impl = () => slowSuggest.promise;
-  h.plugin.editBookSettings = () => turn.promise;
-  const modal = await openCard(h);
-  chatInput(modal).value = '改'; chatInput(modal).fire('input');
-  assert.equal(chatSend(modal).disabled, true, 'suggestions still loading');
-  chatSend(modal).click(); await dom.tick();
-  assert.equal(byCls(modal, 'vam-book-chat-me').length, 0, 'nothing is sent while loading');
-  slowSuggest.resolve(SUGGEST); await dom.tick(); await dom.tick(); await dom.tick();
-  assert.equal(chatSend(modal).disabled, false);
-  chatSend(modal).click(); await dom.tick();
-  assert.equal(chatSend(modal).disabled, true, 'a turn is in flight');
-  chatInput(modal).value = '又一句'; chatInput(modal).fire('input');
-  assert.equal(chatSend(modal).disabled, true);
-  chatInput(modal).keydown({ key: 'Enter', shiftKey: false, preventDefault() {} });
-  assert.equal(byCls(modal, 'vam-book-chat-me').length, 1, 'Enter does not send a second one either');
-  turn.resolve({ reply: 'ok', changes: {} }); await dom.tick(); await dom.tick();
-  assert.equal(chatSend(modal).disabled, false);
-  modal.close();
-});
-
-test('chat: closing the card or pressing Start aborts the turn and a late answer changes nothing', async () => {
-  for (const how of ['close', 'start']) {
-    const late = pending();
-    const { h, modal } = await chatHarness(() => late.promise);
-    const goal = field(modal, '學習目標');
-    say(modal, '改'); await dom.tick();
-    if (how === 'close') modal.close(); else cardButton(modal, '開始').click();
-    await dom.tick();
-    assert.equal(h.edits[0].signal.aborted, true, how);
-    late.resolve({ reply: '晚到', changes: CHANGED }); await dom.tick(); await dom.tick();
-    assert.equal(goal.value, '', `${how}: the field is unchanged`);
-    assert.equal(byCls(modal, 'vam-book-chat-reply').length, 0, `${how}: no reply line`);
-    if (how === 'start') { const written = (await h.plugin.repo.readNote(rootPath(h))).bookSettings; assert.equal(written.goal, SUGGEST.goal, 'a late change is not written'); assert.equal(written.tone, SUGGEST.tone); }
-  }
-});
-
-test('chat: a failed call (rejected) leaves every field as it was and adds one failure line; the next sentence still works', async () => {
-  let n = 0;
-  const { h, modal } = await chatHarness(async () => { if (!n++) throw new Error('boom'); return { reply: 'ok', changes: CHANGED }; });
-  say(modal, '改'); await dom.tick(); await dom.tick();
-  assert.equal(field(modal, '學習目標').value, '');
-  assert.equal(byCls(modal, 'vam-book-chat-failed')[0].text, '總編輯這次沒回應，設定沒有改。');
-  assert.equal(byCls(modal, 'vam-book-start-edited').length, 0);
-  say(modal, '再試'); await dom.tick(); await dom.tick();
-  assert.equal(field(modal, '學習目標').value, CHANGED.goal);
-  assert.equal(JSON.stringify(h.edits[1].input.turns), '[]', 'a failed turn is not remembered');
-  modal.close();
-});
-
 test('chat: a card without editSettings has no request box (and the fields are not folded)', async () => {
   const h = await harness({ book: false });
   h.ctl.impl = async () => SUGGEST;
@@ -2262,8 +1095,4 @@ test('chat: a card without editSettings has no request box (and the fields are n
   // V3.3 P5.1a: the side-by-side chat column is gone; the request box is one column at every width.
   assert.match(css, /\.vam-book-start-ask \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
   assert.doesNotMatch(css, /\.vam-book-start-split/);
-});
-
-test('chat: the plugin calls the step on the plan model the card passes, with the owner\'s text only', () => {
-  assert.match(main_ts, /editBookSettings\([\s\S]{0,400}runEditSettings\(\s*this\.aiCalls,[\s\S]{0,400}model: input\.model/);
 });

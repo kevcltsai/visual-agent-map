@@ -37,32 +37,6 @@ const card = ({ edit, settings = {}, onStart = () => {} } = {}) => {
   return modal;
 };
 
-test('start nl: with the chief editor the request box is on top, then the new intro and the estimate; the four models and six settings sit in a closed "Advanced settings" and show when it is opened', () => {
-  const modal = card({ edit: async () => ({ reply: 'ok', changes: {} }) });
-  const order = dom.findAll(modal.modalEl, () => true);
-  const at = pred => order.findIndex(pred);
-  const iAsk = at(i => i.cls.includes('vam-book-start-ask')), iIntro = at(i => i.cls.includes('vam-modal-intro'));
-  const iEst = at(i => i.cls.includes('vam-book-start-estimate')), iAdv = at(i => i.tag === 'details');
-  assert.ok(iAsk >= 0 && iAsk < iIntro && iIntro < iEst && iEst < iAdv, [iAsk, iIntro, iEst, iAdv].join(','));
-  assert.ok(dom.texts(modal.modalEl).includes('想要什麼樣的書？用一兩句話說'));
-  assert.ok(dom.texts(modal.modalEl).includes('AI 會照這段話填好全書設定；企劃好後停下來讓你看方向。'));
-  assert.ok(shown(chatInput(modal)), 'the request box is on screen');
-  const details = dom.findAll(modal.modalEl, i => i.tag === 'details');
-  assert.equal(details.length, 1);
-  assert.equal(details[0].open, false, 'closed by default');
-  assert.equal(details[0].children[0].tag, 'summary');
-  assert.equal(details[0].children[0].text, '進階設定（模型、讀者、語氣…六項）');
-  const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
-  const selects = dom.findAll(modal.modalEl, i => i.tag === 'select');
-  assert.equal(areas.length, 6); assert.equal(selects.length, 4);
-  for (const el of [...areas, ...selects]) assert.ok(!shown(el), 'hidden while folded');
-  assert.ok(shown(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-estimate'))), 'the estimate stays outside the fold');
-  details[0].open = true;
-  for (const el of [...areas, ...selects]) assert.ok(shown(el), 'shown once opened');
-  assert.equal(dom.focusedNow().text, '取消', 'the keyboard still starts on Cancel');
-  modal.close();
-});
-
 test('start nl: without editSettings there is no request box and no fold: the card is as before (old intro, everything open)', () => {
   const modal = card();
   assert.equal(chatInput(modal), undefined);

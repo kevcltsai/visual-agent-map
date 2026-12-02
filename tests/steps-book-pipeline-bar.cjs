@@ -337,11 +337,12 @@ async function viewRig({ book = true, phase = 'gate2' } = {}) {
     Object.assign(created, { parentId: ids.length ? ids[0] : null, x: 0, y: mapDoc.nodes.length * 100 });
     mapDoc.nodes.push(created); ids.push(created.id);
   }
-  if (book) mapDoc.bookPipeline = { v: 1, runId: 'r1', phase, status: 'running', order: ids, globalPlanned: true, attempts: { global: 1 }, revisions: {}, budget: { used: 1, limit: 300 }, revision: 1, startedAt: '2026-11-17T00:00:00.000Z', phaseStartedAt: '2026-11-17T00:00:00.000Z' };
+  const newPhase = { gate2: 'proofing', writing: 'drafting', gate1: 'gate' }[phase] ?? phase;
+  if (book) mapDoc.bookPipeline = { v: 2, runId: 'r1', phase: newPhase, status: 'stopped', stopEpoch: 0, revision: 1, budget: { used: 1, limit: 300 }, order: ids, chapters: Object.fromEntries(mapDoc.nodes.map(n => [n.id, { title: n.id, path: n.path, rev: 1, state: 'planned', attempts: 0 }])), bibleRev: 1, factsKey: 'k', startedAt: '2026-11-17T00:00:00.000Z', phaseStartedAt: '2026-11-17T00:00:00.000Z' };
   await app.vault.create(MAP, S.core.serializeMap(mapDoc));
   await repo.rebuildDerivedData();
   const calls = [];
-  const plugin = S.withExpansionCoordinator({ repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, mutate: work => Promise.resolve().then(work), getBookPipelineProgress: () => undefined, argumentRuns: { isRunning: () => false }, rerunBookCard: async (p, id) => { calls.push(['rerun', p, id]); } });
+  const plugin = S.withExpansionCoordinator({ repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, mutate: work => Promise.resolve().then(work), bookRun: () => ({ state: () => ({ kind: 'absent', running: false, busy: false, working: {} }) }), argumentRuns: { isRunning: () => false }, rerunBookCard: async (p, id) => { calls.push(['rerun', p, id]); } });
   S.attachTopicRuns(plugin);
   const view = new bundle.VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = dom.element('div'); view.contentEl = dom.element('div');

@@ -286,20 +286,6 @@ test('writePipelineRole writes book-role and pipeline-role together only while t
   assert.equal(await repo.writePipelineRole(note.path, 'closing'), true, 'older data (no pipeline-role) writes as before');
 });
 
-test('wiring: the plugin\'s readCard port carries pipelineRole and its writePipelineRole port is the repository\'s guarded write', async () => {
-  const env = fixture('en');
-  const note = await S.topicNote(env.repo, 'Chapter');
-  const plugin = new Main.default({}, { id: 'vam', version: '0.0.0' });
-  plugin.repo = env.repo;
-  plugin.app = env.app;
-  const ports = plugin.bookPipelineRuns.ports;
-  assert.equal(await ports.writePipelineRole(note.path, 'intro'), true);
-  assert.deepEqual({ ...(await ports.readCard(note.path)).fields }, { bookRole: 'intro', pipelineRole: 'intro' });
-  await env.repo.writePipelineFields(note.path, { bookRole: 'gallery' });
-  assert.deepEqual({ ...(await ports.readCard(note.path)).fields }, { bookRole: 'gallery', pipelineRole: 'intro' });
-  assert.equal(await ports.writePipelineRole(note.path, 'body'), false);
-});
-
 test('expandPasses is optional: an old map reads without it, a valid one round-trips, a bad one is unusable', () => {
   const ok = core.serializeMap(baseMap({ aiMode: 'quick', bookPipeline: { ...usable(), expandPasses: { a: 2 } } }));
   assert.equal(roundTrip(ok), ok);

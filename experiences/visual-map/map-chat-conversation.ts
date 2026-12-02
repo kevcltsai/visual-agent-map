@@ -419,10 +419,7 @@ export class MapChatConversation {
     });
     // Nothing in the reply can be applied: the structure cards only say what was refused (no cost note then) and no other action is left.
     const noApply =
-      !!diff &&
-      !groups.length &&
-      !bookDiffs.length &&
-      structureCards.every(card => card.note === undefined);
+      !!diff && !groups.length && !bookDiffs.length && structureCards.every(card => card.note === undefined);
     rows.push(
       ...(result.suggestions ?? []).map((suggestion, at): MapChatSuggestionRow => {
         const row: MapChatSuggestionRow = {

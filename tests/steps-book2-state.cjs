@@ -244,3 +244,20 @@ test('plan edits of architecture, through-line, threads and bridge: applied, no 
   });
   assert.deepEqual(codes(dangling), ['thread_unknown_chapter']);
 });
+
+// The root topic's book settings go to the note and come back, all seven fields (the book's architecture included).
+test('writeBookSettings then readNote returns every setting field, including structure; null clears one', async () => {
+  const S = require('./support.cjs');
+  const { repo, app } = S.fixture('en');
+  const MAP = 'Agent Workspace/Topics/map-a/Map.md';
+  const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
+  await app.vault.create(MAP, S.core.serializeMap(mapDoc));
+  const root = await repo.createNote('Book', 'gpt-6-luna', mapDoc, MAP, 'workspace');
+  const all = { reader: 'r', goal: 'g', angle: 'a', tone: 't', length: 'l', style: 's', structure: 'chapters in time order' };
+  await repo.writeBookSettings(root.path, all);
+  assert.deepEqual({ ...(await repo.readNote(root.path)).bookSettings }, all);
+  await repo.writeBookSettings(root.path, { structure: null });
+  const { structure, ...rest } = all;
+  assert.deepEqual({ ...(await repo.readNote(root.path)).bookSettings }, rest);
+});

@@ -146,14 +146,13 @@ import { upgradeLegacyAimText } from "./core/legacy-names";
 import { managedNodeIds } from "./core/argument-map/model";
 import { isNoteBackupPath } from "./core/blocks/block-files";
 import {
-  bookSettingsFrontmatter,
   pipelineFrontmatter,
-  readBookSettings,
   readPipelineFields,
   type BookRole,
-  type BookSettingsPatch,
   type PipelineFieldsPatch
 } from "./core/book-pipeline/model";
+import { bookSettingsFrontmatter, readBookSettings } from "./core/book/state";
+import type { BookSettingsPatch } from "./core/book/types";
 export type { ReasoningLevel, ResearchDepth, ResearchMode, VisualMode, VisualReference } from "./ai/types";
 export { normalizeReasoningLevel } from "./ai/task-policy";
 export { linkAlias, safeName } from "./core/repository-names";

@@ -387,11 +387,7 @@ export function planFor(
     )
   )
     reasons.push("living_node_confirm");
-  if (
-    actions.some(
-      action => action.kind === "edit_book_plan" || action.kind === "edit_book_structure"
-    )
-  )
+  if (actions.some(action => action.kind === "edit_book_plan" || action.kind === "edit_book_structure"))
     reasons.push("book_plan_edit");
   // Moving an anchor changes what the user placed: always a plan, whatever the image mode or auto-apply say (G06a).
   if (actions.some(action => action.kind === "move_anchor")) reasons.push("move_anchor_confirm");

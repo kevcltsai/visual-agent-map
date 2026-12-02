@@ -93,3 +93,80 @@ test('applyBibleEdits tells each refusal in its sentence and passes success thro
   assert.equal(await chat.applyBibleEdits(thrown, [], m => say.push(m)), false);
   assert.equal(say.length, 1);
 });
+
+const GATE = { runId: 'run-1', phaseStartedAt: 't0', phase: 'gate' };
+const PLAN = { runId: 'run-1', phaseStartedAt: 't0', bible: BIBLE, rootId: 'r', nodes: NODES, locked: ['b'], unlocked: ['a'], busy: false };
+const fakeRun = (data, out) => { const calls = []; return { calls, state: () => ({ data }), editPlan: async edits => { calls.push(edits); return out; } }; };
+const label = n => `wrote ${n}`;
+
+test('applyBookChat: a done outcome counts what the engine applied and notes a skipped edit', async () => {
+  const run = fakeRun(GATE, { ok: true, applied: 2, skipped: 1 });
+  const out = plain(await chat.applyBookChat(run, [{ kind: 'book', through: 'x' }], PLAN, label));
+  assert.equal(out.status, 'done');
+  assert.equal(out.label, 'wrote 2');
+  assert.equal(typeof out.note, 'string');
+  assert.equal(run.calls.length, 1);
+  assert.equal(plain(await chat.applyBookChat(fakeRun(GATE, { ok: true, applied: 1, skipped: 0 }), [], PLAN, label)).note, undefined);
+});
+
+test('applyBookChat: another run, a changed phase start, no gate or no plan is skipped without calling the engine', async () => {
+  for (const [name, data, plan] of [
+    ['other run', { ...GATE, runId: 'run-2' }, PLAN],
+    ['changed phase start', { ...GATE, phaseStartedAt: 't1' }, PLAN],
+    ['not at the gate', { ...GATE, phase: 'write' }, PLAN],
+    ['no run', undefined, PLAN],
+    ['no plan in the baseline', GATE, undefined],
+    ['busy plan', GATE, { ...PLAN, busy: true }]
+  ]) {
+    const run = fakeRun(data, { ok: true, applied: 1, skipped: 0 });
+    const out = plain(await chat.applyBookChat(run, [], plan, label));
+    assert.equal(out.status, 'skipped', name);
+    assert.equal(run.calls.length, 0, name);
+  }
+});
+
+test('applyBookChat: engine refusals (wrong_phase, busy), nothing applied and a throw each read as their own outcome', async () => {
+  const wrong = plain(await chat.applyBookChat(fakeRun(GATE, { ok: false, code: 'wrong_phase' }), [], PLAN, label));
+  const busy = plain(await chat.applyBookChat(fakeRun(GATE, { ok: false, code: 'busy' }), [], PLAN, label));
+  assert.equal(wrong.status, 'skipped');
+  assert.equal(busy.status, 'skipped');
+  assert.notEqual(wrong.reason, busy.reason);
+  assert.equal(plain(await chat.applyBookChat(fakeRun(GATE, { ok: true, applied: 0, skipped: 2 }), [], PLAN, label)).status, 'skipped');
+  const thrown = { state: () => ({ data: GATE }), editPlan: async () => { throw new Error('x'); } };
+  assert.equal(plain(await chat.applyBookChat(thrown, [], PLAN, label)).status, 'failed');
+});
+
+test('baselineOfContext: the context plan as a baseline; busy or no bible gives none', () => {
+  const b = chat.baselineOfContext(PLAN);
+  assert.equal(b.bible, BIBLE);
+  assert.deepEqual([...b.locked], ['b']);
+  assert.equal(chat.baselineOfContext({ ...PLAN, busy: true }), undefined);
+  assert.equal(chat.baselineOfContext({ ...PLAN, bible: undefined }), undefined);
+  assert.equal(chat.baselineOfContext(undefined), undefined);
+});
+
+test('bookPlanChatInput: only at the gate; busy sends no bible; a bible too long is tooLarge; the opening rides along', () => {
+  const card = { title: '書', settings: { a: 1 } };
+  const tree = { rootId: 'r', nodes: NODES, locked: ['b'] };
+  const view = { data: GATE, bible: BIBLE, busy: false };
+  const ok = plain(chat.bookPlanChatInput(view, card, tree, 'hi'));
+  assert.equal(ok.runId, 'run-1');
+  assert.equal(ok.opening, 'hi');
+  assert.deepEqual(ok.bible, BIBLE);
+  assert.deepEqual(ok.locked, ['b']);
+  assert.equal(chat.bookPlanChatInput({ ...view, data: { ...GATE, phase: 'write' } }, card, tree), undefined);
+  assert.equal(chat.bookPlanChatInput({ ...view, data: undefined }, card, tree), undefined);
+  assert.equal(chat.bookPlanChatInput({ ...view, bible: undefined }, card, tree), undefined);
+  const busy = plain(chat.bookPlanChatInput({ ...view, busy: true }, card, tree));
+  assert.equal(busy.busy, true);
+  assert.equal(busy.bible, undefined);
+  const big = plain(chat.bookPlanChatInput({ ...view, bible: { ...BIBLE, through: 'x'.repeat(70000) } }, card, tree));
+  assert.equal(big.tooLarge, true);
+  assert.equal(big.bible, undefined);
+});
+
+test('structureEdits: items become one structure edit per engine op', () => {
+  const edits = plain(chat.structureEdits([{ kind: 'rename', nodeId: 'b', title: '新名' }], chat.baselineOfContext(PLAN), 'z'));
+  assert.ok(edits.length >= 1);
+  assert.ok(edits.every(e => e.kind === 'structure' && e.op));
+});

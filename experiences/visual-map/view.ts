@@ -1657,7 +1657,11 @@ export class VisualAgentMapView extends ItemView {
       nodes.push({ id, parentId: node.parentId ?? null, title: card.title });
       if (card.aiLocked) locked.push(id);
     }
-    return bookPlanChatInput(view, { title: rootCard.title, settings: rootCard.settings }, { rootId: root.id, nodes, locked });
+    return bookPlanChatInput(
+      view,
+      { title: rootCard.title, settings: rootCard.settings },
+      { rootId: root.id, nodes, locked }
+    );
   }
   /** Picture searches the chat started; the view owns them, so closing it or leaving the map stops them. */
   private chatImageFinder = new ChatImageFinder({

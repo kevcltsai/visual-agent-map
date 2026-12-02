@@ -30,7 +30,11 @@ export function baselineOfContext(plan: MapChatContext["bookPlan"] | undefined):
     : undefined;
 }
 /** The chat's structure changes as engine edits (one structure op each); ids are fresh per call. */
-export function structureEdits(items: readonly ChatStructureItem[], baseline: BibleBaseline, stamp = Date.now().toString(36)): BibleEdit[] {
+export function structureEdits(
+  items: readonly ChatStructureItem[],
+  baseline: BibleBaseline,
+  stamp = Date.now().toString(36)
+): BibleEdit[] {
   return chatStructureOps(items, baseline, stamp).map(op => ({ kind: "structure" as const, op }));
 }
 
@@ -244,7 +248,14 @@ export async function applyBookChat(
 ): Promise<ChatOutcome> {
   const skipped = (reason: string): ChatOutcome => ({ status: "skipped", reason });
   const data = run.state().data;
-  if (!plan || plan.busy || !data || data.phase !== "gate" || data.runId !== plan.runId || data.phaseStartedAt !== plan.phaseStartedAt)
+  if (
+    !plan ||
+    plan.busy ||
+    !data ||
+    data.phase !== "gate" ||
+    data.runId !== plan.runId ||
+    data.phaseStartedAt !== plan.phaseStartedAt
+  )
     return skipped(t("ui.map_chat_skip_book_started"));
   try {
     const out = await run.editPlan(edits);

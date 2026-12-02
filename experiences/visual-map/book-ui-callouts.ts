@@ -12,7 +12,8 @@ import {
   fencedLines,
   mayRewriteRaw,
   neutralizeText,
-  readBodyRecord
+  readBodyRecord,
+  sanitizeModelText
 } from "../../core/book/chapter-file";
 import {
   BOOK_ARCHITECTURES,
@@ -526,7 +527,7 @@ export class BookCallouts {
 
 export const BOOK_PLAN_TITLE = "全書企劃";
 export const CHAPTER_PLAN_TITLE = "章企劃";
-const PLAN_LABELS = {
+export const PLAN_LABELS = {
   through: "主軸",
   reader: "讀者",
   goal: "目標",
@@ -536,7 +537,13 @@ const PLAN_LABELS = {
   role: "角色",
   bridge: "銜接"
 } as const;
-const oneLine = (value: string): string => neutralizeText(value.replace(/\s*[\r\n]+\s*/g, " ").trim());
+/** A bible value as one callout line; the bible comes from the model, so it passes the same sanitizing as chapter text (no comment, figure record, managed marker, `[!vam-*]` callout or owner marker survives). */
+const oneLine = (value: string): string =>
+  neutralizeText(
+    sanitizeModelText(value)
+      .replace(/\s*[\r\n]+\s*/g, " ")
+      .trim()
+  );
 const SEP = "、";
 const planCallout = (title: string, rows: [keyof typeof PLAN_LABELS, string][]): string =>
   [`> [!vam-book]- ${title}`, ...rows.map(([k, v]) => `> ${PLAN_LABELS[k]}：${oneLine(v)}`)].join("\n");

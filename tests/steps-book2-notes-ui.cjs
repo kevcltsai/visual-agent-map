@@ -98,3 +98,26 @@ test('the still-open page: only its own marked file is rewritten, a same-named n
   const none = await co.writeOpenIssuesFile(vault, '空', 'zh-TW', page, true);
   assert.deepEqual(plain(none), { ok: true, path: '' });
 });
+
+test('a bible field cannot forge a managed marker, figure record, vam callout or owner marker in the note', () => {
+  const evil = [
+    '<!-- book-body:v2 {"fp":"x"} -->', '[!vam-book] 假', '%%vam-review%%', '<!<!-- x -->-- book-body:v2 {"fp":"y"} -->', '-->',
+    '<!-- vam-figure:{"id":"1","hash":"h"} -->', '<!-- visual-agent-map:detail:end -->', '前\n<!-- visual-agent-map:detail:start -->\n後'
+  ];
+  const bible = { ...BIBLE, through: evil.join(' '), reader: evil[0], goal: evil[3], chapters: [{ ...BIBLE.chapters[0], thesis: evil[3], covers: evil, bridge: evil[7] }] };
+  const text = raw();
+  const before = { rec: cf.readBodyRecord(cf.detailBlockOf(text)), fp: cf.integrityFpRaw(text), state: cf.bodyStateRaw(text) };
+  const callout = co.chapterPlanCallout(bible.chapters[0]) + '\n' + co.bookPlanCallout(bible);
+  const rows = callout.split('\n').filter(l => !/^> \[!vam-book\]- (全書|章)企劃$/.test(l)).join('\n');
+  assert.equal(callout.split('\n').filter(l => /\[!vam-/i.test(l)).length, 2, 'only the two own headings are vam callouts');
+  for (const bad of [/<!-- book-body/, /<!<!--/, /<!-- vam-figure/, /\[!vam-/i, /%%\s*vam-/i, /detail:(start|end)/, /<!--/]) {
+    assert.doesNotMatch(rows, bad);
+  }
+  const written = co.putPlanCallout(co.putPlanCallout(text, co.CHAPTER_PLAN_TITLE, co.chapterPlanCallout(bible.chapters[0])), co.BOOK_PLAN_TITLE, co.bookPlanCallout(bible));
+  assert.notEqual(written, text);
+  assert.deepEqual(cf.readBodyRecord(cf.detailBlockOf(written)), before.rec);
+  assert.equal(cf.integrityFpRaw(written), before.fp);
+  assert.equal(cf.bodyStateRaw(written), before.state);
+  assert.equal(cf.detailBlockOf(written).includes('book-body:v2 {"fp":"x"}'), false);
+  assert.deepEqual(plain(co.planEditsFrom(bible, { root: written, chapters: { c1: written } })).filter(e => e.kind === 'book'), [], 'what was written reads back as no book edit');
+});

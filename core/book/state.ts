@@ -37,15 +37,15 @@ export function plainPipelineLine(value: unknown): string | undefined {
   return line ? Array.from(line).slice(0, PIPELINE_ISSUE_MAX).join("") : undefined;
 }
 /**
- * Whether a chapter's role is the owner's: `book-role-by: owner`, or a legacy v1 note whose `pipeline-role` (the pipeline's own choice)
- * is present and differs from `book-role` (the owner changed it by hand). Reads the raw frontmatter: the fields do not carry `pipeline-role`.
+ * Whether a chapter's role is the owner's: `book-role-by: owner`, or a legacy v1 note with no `book-role-by` whose `pipeline-role`
+ * (the pipeline's own choice) is present and differs from `book-role` (the owner changed it by hand). Once `book-role-by` is written
+ * it decides alone: v2 never updates the stale `pipeline-role` line. Reads the raw frontmatter: the fields do not carry `pipeline-role`.
  */
 export function roleIsOwners(fm: Record<string, unknown>): boolean {
+  const by = fm["book-role-by"];
+  if (by !== undefined && by !== null && by !== "") return by === "owner";
   const legacy = fm["pipeline-role"];
-  return (
-    fm["book-role-by"] === "owner" ||
-    (legacy !== undefined && legacy !== null && legacy !== "" && legacy !== fm["book-role"])
-  );
+  return legacy !== undefined && legacy !== null && legacy !== "" && legacy !== fm["book-role"];
 }
 export function readPipelineFields(fm: Record<string, unknown>): PipelineFields {
   const stage = readPipelineStage(fm["pipeline-stage"]);

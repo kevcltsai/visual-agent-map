@@ -261,3 +261,11 @@ test('writeBookSettings then readNote returns every setting field, including str
   const { structure, ...rest } = all;
   assert.deepEqual({ ...(await repo.readNote(root.path)).bookSettings }, rest);
 });
+
+test('roleIsOwners: book-role-by decides once written; a stale legacy pipeline-role counts only when book-role-by is absent', () => {
+  assert.equal(st.roleIsOwners({ 'book-role': 'intro', 'book-role-by': 'owner' }), true);
+  assert.equal(st.roleIsOwners({ 'book-role': 'gallery', 'pipeline-role': 'body' }), true, 'legacy hand edit');
+  assert.equal(st.roleIsOwners({ 'book-role': 'body', 'pipeline-role': 'body' }), false);
+  assert.equal(st.roleIsOwners({ 'book-role': 'intro', 'book-role-by': 'ai', 'pipeline-role': 'body' }), false, 'v2 AI re-plan of a legacy note stays the AI\'s');
+  assert.equal(st.roleIsOwners({ 'book-role': 'gallery', 'book-role-by': 'ai', 'pipeline-role': 'body' }), false, 'handing a legacy hand-set role to AI takes effect');
+});

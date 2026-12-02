@@ -482,6 +482,21 @@ export interface ChatResearchRequest {
   rewrite?: true;
 }
 /**
+ * The chat's "Find images while researching" switch: while it is on, every research the reply asks for looks for pictures too
+ * (which makes it Standard, the mode that searches the web), unless the reply named Quick.
+ */
+export function withChatImages(actions: MapChatAction[], findImages: boolean): MapChatAction[] {
+  if (!findImages) return actions;
+  return actions.map(action =>
+    action.kind === "run_map_action" &&
+    action.action === "research_standard" &&
+    action.mode !== "quick" &&
+    !action.images
+      ? { ...action, images: true }
+      : action
+  );
+}
+/**
  * The mode a research runs in: the mode the user named, then Standard when the model says the research needs the web
  * (`needsWeb`) or the user asked for images (`images`; the reply text is not scanned), then the mode the map remembers,
  * then Quick (D-2026-10-228, 231; the web rule replaces 228's "no guess at how unfamiliar the topic is", map chat only).

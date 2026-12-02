@@ -384,13 +384,14 @@ const setMenu = f => f.panel.settingsMenuEl;
 const setKey = (f, k, extra = {}) => { let prevented = false, stopped = false; setMenu(f).fire('keydown', { key: k, isComposing: false, shiftKey: false, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; }, ...extra }); return { prevented, stopped }; };
 const autoHost = (extra = {}) => { const s = { on: false, sets: [] }; const f = panelFixture({ autoApply: () => s.on, setAutoApply: v => { s.sets.push(v); s.on = v; }, ...extra }); f.panel.setOpen(true); return { ...f, s }; };
 
-test('AI-03 foot: the model, ⚙ and "Auto" share the foot beside the plus key; ⚙ is labelled, collapsed, and the popover holds the real write scope (not "selected only")', () => {
+test('AI-03 foot: the model, ⚙ and "Auto" share the foot beside the plus key; ⚙ is labelled, collapsed, and the popover says what Off and On do (owner 2026-12-03: no write scope line)', () => {
   const f = autoHost(); const foot = f.panel.modelEl.parent;
   assert.ok(hasClass(foot, 'vam-map-chat-foot')); assert.deepEqual(foot.children.map(c => c === f.panel.modelEl ? 'model' : c === setBtn(f) ? 'settings' : c === f.panel.autoLabelEl ? 'auto' : '?'), ['model', 'settings', 'auto']);
   assert.equal(setBtn(f).attrs['aria-label'], 'Execution settings'); assert.equal(setBtn(f).attrs['aria-expanded'], 'false'); assert.equal(setMenu(f).hidden, true);
   setBtn(f).click(); assert.equal(setMenu(f).hidden, false); assert.equal(setBtn(f).attrs['aria-expanded'], 'true');
-  const text = visibleText(setMenu(f)); assert.match(text, /Write scope/); assert.match(text, /Per your instruction and current permissions \(not only the selected cards\)/);
-  assert.doesNotMatch(text, /selected only/i);
+  const text = visibleText(setMenu(f)); assert.match(text, /Off: AI shows you its note changes first; nothing is written until you press Apply\./);
+  assert.match(text, /On: Writes directly without waiting; deleting and merging still ask first, and everything can be undone\./);
+  assert.doesNotMatch(text, /Write scope/); assert.doesNotMatch(text, /Per your instruction and current permissions/);
 });
 test('AI-03 auto: the switch lives in the popover; "Auto" shows beside ⚙ only while it is on, follows the host value, and the warning stays outside the popover', () => {
   const f = autoHost(); const label = f.panel.autoLabelEl; assert.equal(label.hidden, true); assert.equal(label.text, 'Auto');
@@ -420,6 +421,77 @@ test('AI-03 keyboard: arrows/Home/End move over the reachable controls and wrap,
   setBtn(f).click(); (f.page.doc.listeners.pointerdown ?? []).forEach(fn => fn({ target: keys()[0] })); assert.equal(setMenu(f).hidden, false, 'a press inside does not');
   plusBtn(f).click(); assert.equal(setMenu(f).hidden, true, 'one popover at a time'); assert.equal(plusMenu(f).hidden, false);
   f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
+});
+// ---- owner 2026-12-03: "Find images while researching" in ⚙, and "Complete my prompt" beside Send ----
+const findImagesHost = (start = true, extra = {}) => { const s = { on: start, sets: [] }; return { s, hooks: { findImages: () => s.on, setFindImages: v => { s.sets.push(v); s.on = v; }, ...extra } }; };
+const findRow = f => find(setMenu(f), i => hasClass(i, 'vam-map-chat-find-images'));
+test('find images: the switch sits in ⚙ after the auto-apply switch with its one-line explanation; a press calls setFindImages once and repaints; its keys come last in settingsKeys', () => {
+  const { s, hooks } = findImagesHost(true); const f = autoHost(hooks);
+  setBtn(f).click(); const row = findRow(f);
+  assert.equal(row.hidden, false); assert.match(visibleText(row), /Find images while researching/); assert.match(visibleText(row), /While researching, also find pictures on the web and put them in the notes\./);
+  const kids = setMenu(f).children; const at = kids.indexOf(row); assert.equal(kids[at - 1].tag, 'hr', 'a separator above it'); assert.equal(kids[at - 1].hidden, false, 'shown: the auto-apply switch is above');
+  assert.ok(at > kids.indexOf(find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply'))), 'after the auto-apply switch');
+  const [off, on] = findAll(row, i => i.tag === 'button'); assert.equal(on.attrs['aria-pressed'], 'true'); assert.equal(off.attrs['aria-pressed'], 'false');
+  on.click(); eq(s.sets, [], 'pressing the segment that is on does nothing');
+  off.click(); eq(s.sets, [false]); assert.equal(off.attrs['aria-pressed'], 'true'); assert.equal(on.attrs['aria-pressed'], 'false');
+  const keys = f.panel.settingsKeys(); assert.ok(keys.at(-2) === off && keys.at(-1) === on, 'after Off and On of auto-apply'); assert.equal(keys.length, 4);
+  const none = autoHost(); setBtn(none).click(); assert.equal(findRow(none).hidden, true, 'a host without the hooks has no row'); assert.equal(none.panel.settingsKeys().length, 2);
+});
+test('find images: the opening screen has no auto-apply switch (owner 2026-12-03) but has the find-images row, without the separator', () => {
+  const { s, hooks } = findImagesHost(false); const f = heroFixture({ autoApply: () => false, setAutoApply: () => {}, ...hooks });
+  setBtn(f).click();
+  assert.equal(find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply')).hidden, true, 'no auto-apply switch on the opening screen');
+  const row = findRow(f); assert.equal(row.hidden, false); const kids = setMenu(f).children; assert.equal(kids[kids.indexOf(row) - 1].hidden, true, 'no separator above the only row');
+  const [off, on] = findAll(row, i => i.tag === 'button'); const keys = f.panel.settingsKeys(); assert.ok(keys.length === 2 && keys[0] === off && keys[1] === on, 'only its Off and On');
+  on.click(); eq(s.sets, [true]);
+});
+const improveHost = () => {
+  const asks = [];
+  const improvePrompt = (draft, signal) => new Promise((resolve, reject) => { const call = { draft, signal, resolve, reject }; asks.push(call); signal.addEventListener('abort', () => { call.aborted = true; }); });
+  const f = panelFixture({ improvePrompt }); f.panel.setOpen(true);
+  const keyEl = () => f.panel.improveEl; const box = () => f.panel.improveBoxEl;
+  const type = text => { f.panel.inputEl.value = text; f.panel.inputEl.fire('input'); };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  return { ...f, asks, keyEl, box, type, settle };
+};
+test('improve key: shown only with text in the field and no turn working; it leaves room in the foot', () => {
+  const f = improveHost(); assert.equal(f.keyEl().hidden, true, 'empty field: no key'); assert.equal(f.panel.el.hasClass('has-improve'), false);
+  f.type('   '); assert.equal(f.keyEl().hidden, true, 'blank text: no key');
+  f.type('coffee'); assert.equal(f.keyEl().hidden, false); assert.equal(f.keyEl().text, '✨ Complete my prompt'); assert.equal(f.panel.el.hasClass('has-improve'), true);
+  f.panel.begin('q', undefined, true); assert.equal(f.keyEl().hidden, true, 'a turn working: no key');
+  const none = panelFixture(); none.panel.setOpen(true); none.panel.inputEl.value = 'x'; none.panel.inputEl.fire('input'); assert.equal(none.panel.improveEl.hidden, true, 'a host without improvePrompt has no key');
+  assert.match(cssRule('.vam-map-chat.has-improve .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(50% - 34px\);/);
+});
+test('improve key: a press asks once with the trimmed draft and shows busy; a second press or Escape cancels and nothing shows when the answer comes late', async () => {
+  const f = improveHost(); f.type('  coffee  ');
+  f.keyEl().click(); assert.equal(f.asks.length, 1); assert.equal(f.asks[0].draft, 'coffee');
+  assert.equal(f.keyEl().text, '✨ Writing…'); assert.equal(f.keyEl().attrs['aria-busy'], 'true'); assert.equal(f.keyEl().attrs.title, 'Click or press Esc to cancel'); assert.ok(hasClass(f.keyEl(), 'is-busy'));
+  f.keyEl().click(); assert.equal(f.asks[0].aborted, true, 'a second press aborts'); assert.equal(f.keyEl().text, '✨ Complete my prompt');
+  f.asks[0].resolve({ prompt: 'late', added: '' }); await f.settle(); assert.equal(f.box().hidden, true, 'a cancelled answer says nothing');
+  f.keyEl().click(); assert.equal(f.asks.length, 2);
+  assert.equal(key(f.panel.inputEl, { key: 'Escape' }), true, 'Escape in the field is taken'); assert.equal(f.asks[1].aborted, true); assert.equal(f.panel.isOpen, true, 'the window stays open');
+  f.keyEl().click(); f.page.doc.activeElement = f.keyEl();
+  let prevented = false; f.panel.el.fire('keydown', { key: 'Escape', isComposing: false, target: f.keyEl(), preventDefault() { prevented = true; } });
+  assert.equal(f.asks[2].aborted, true, 'Escape on the key cancels too'); assert.equal(prevented, true); assert.equal(f.panel.isOpen, true); assert.equal(f.page.doc.activeElement, f.keyEl(), 'the keyboard stays on the key');
+});
+test('improve box: "Use this" replaces the field and focuses it without sending; "Keep mine" closes it; typing closes it; an error is one line without "Use this"', async () => {
+  const f = improveHost(); f.type('coffee'); f.keyEl().click();
+  f.asks[0].resolve({ prompt: 'Break coffee into origins, roasts and brewing, three levels, cite sources', added: 'directions, depth' }); await f.settle();
+  assert.equal(f.box().hidden, false); assert.equal(f.keyEl().text, '✨ Complete my prompt', 'the key is idle again');
+  assert.match(visibleText(f.box()), /Suggested wording/); assert.match(visibleText(f.box()), /Break coffee into origins/); assert.match(visibleText(f.box()), /Added: directions, depth/);
+  const [use, keep] = findAll(f.box(), i => i.tag === 'button'); assert.equal(use.text, 'Use this'); assert.equal(keep.text, 'Keep mine');
+  use.click(); assert.equal(f.panel.inputEl.value, 'Break coffee into origins, roasts and brewing, three levels, cite sources'); assert.equal(f.page.doc.activeElement, f.panel.inputEl);
+  assert.equal(f.asks.length, 1); assert.equal(f.calls.send, 0, 'nothing is sent'); assert.equal(f.box().hidden, true);
+  f.keyEl().click(); f.asks[1].resolve({ prompt: 'Other', added: '' }); await f.settle();
+  assert.doesNotMatch(visibleText(f.box()), /Added:/, 'nothing added: no line');
+  findAll(f.box(), i => i.tag === 'button')[1].click(); assert.equal(f.box().hidden, true, 'Keep mine closes it'); assert.equal(f.panel.inputEl.value, 'Break coffee into origins, roasts and brewing, three levels, cite sources', 'and keeps the text');
+  f.keyEl().click(); f.asks[2].resolve({ prompt: 'Again', added: '' }); await f.settle(); assert.equal(f.box().hidden, false);
+  f.type('Break coffee into origins!'); assert.equal(f.box().hidden, true, 'typing closes the suggestion');
+  f.keyEl().click(); f.asks[3].reject(new Error('The CLI is not signed in')); await f.settle();
+  const error = find(f.box(), i => hasClass(i, 'vam-map-chat-improve-error')); assert.equal(error.text, 'Could not complete the prompt: The CLI is not signed in');
+  assert.deepEqual(findAll(f.box(), i => i.tag === 'button').map(b => b.text), ['Keep mine'], 'an error has no Use this');
+  assert.match(cssRule('.vam-map-chat-improve-error'), /white-space: nowrap;/, 'one line');
+  f.panel.begin('q'); assert.equal(f.box().hidden, true, 'sending closes it');
 });
 test('AI-03 flow: the whole-flow block is in the popover, reachable by keyboard while auto-apply is on, and is not shown with the switch off', () => {
   const f = autoHost(); setBtn(f).click(); findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0].click();
@@ -3633,7 +3705,7 @@ const exampleButtons = chat => {
 };
 test('Book entry 12: the opening screen shows two examples under the field (owner 2026-11-23), the picture one first, then the book one, both marked new (owner 2026-11-24); a click fills the field and selects the blank', () => {
   const f = heroFixture(); const c = f.panel; const buttons = exampleButtons(c);
-  assert.equal(buttons.length, 3, 'three examples (owner 2026-12-02 added the atomic one)');
+  assert.equal(buttons.length, 4, 'four examples (owner 2026-12-02 added the atomic one, 2026-12-03 the bottom-up one)');
   assert.equal(c.examplesEl.parent, c.heroActionsEl, 'in the mind map tab panel, below the composer'); assert.equal(c.examplesEl.attrs.role, 'group'); assert.equal(c.examplesEl.attrs['aria-label'], 'Examples');
   assert.ok(hasClass(buttons[0], 'is-new')); assert.match(visibleText(buttons[0]), /Start from a picture.*New/);
   assert.equal(find(buttons[0], i => i.text === '🖼').attrs['aria-hidden'], 'true', 'the picture icon is not read out');
@@ -3653,6 +3725,11 @@ test('Book entry 12: the opening screen shows two examples under the field (owne
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic');
   assert.equal(c.bookIntent, false, 'the atomic example is not the book flow');
   assert.equal(f.calls.send, 0, 'the atomic example does not send either');
+  assert.ok(hasClass(buttons[3], 'is-new')); assert.match(visibleText(buttons[3]), /Build up from the bottom.*New/);
+  assert.equal(find(buttons[3], i => i.text === '🌱').attrs['aria-hidden'], 'true', 'the bottom-up icon is not read out');
+  buttons[3].click(); assert.match(c.inputEl.value, /from the bottom up.*one overall conclusion/);
+  assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic');
+  assert.equal(c.bookIntent, false, 'the bottom-up example is not the book flow'); assert.equal(f.calls.send, 0, 'it does not send either');
   c.researchTabEl.click(); assert.equal(c.heroActionsEl.hidden, true, 'the research tab has its own suggestions');
 });
 test('Book entry 12: the examples are in Traditional Chinese: both with the new tag, the picture one with the owner\'s sentence, the book one with the 「主題」 blank', () => {
@@ -3665,6 +3742,9 @@ test('Book entry 12: the examples are in Traditional Chinese: both with the new 
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '主題');
   assert.match(visibleText(buttons[2]), /拆到原子概念新/); buttons[2].click();
   assert.equal(c.inputEl.value, '幫我把「主題」拆成心智圖：一層一層往下拆，直到每個最末端的議題都是一個原子概念——只講一件事、不能再拆、單獨看也懂');
+  assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '主題');
+  assert.match(visibleText(buttons[3]), /由下往上歸納新/); buttons[3].click();
+  assert.equal(c.inputEl.value, '我有一些關於「主題」的零散想法和事實，幫我由下往上建分析樹：先列出最具體的事實與觀察，把相近的歸成一群，每群寫一句上一層的結論，再一層層往上歸納，直到最上面只剩一句總結論');
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '主題');
   f.setLanguage('en');
 });
@@ -4764,7 +4844,7 @@ integrationTest('D-231: researching cards the reply created no longer means a fa
   eq(started[3].request, standardRequest, 'an empty target list (the current selection) follows the map mode');
 });
 integrationTest('B2 shallow research: researching 12 new cards waits as a plan; after Apply all 12 are in one Quick research batch', async () => {
-  const h = await harness(); await h.view.hydrate(); const chat = h.open(); const started = startedResearch(h);
+  const h = await harness(); await h.view.hydrate(); h.view.plugin.settings.mapChatFindImages = false; const chat = h.open(); const started = startedResearch(h);
   const refs = Array.from({ length: 12 }, (_, i) => `r${i}`);
   h.control.reply = async () => ({ reply: 'I will build and research.', actions: [...refs.map(newCard), researchAct({ nodeIds: refs.map(r => `new:${r}`) })], rejected: [] });
   h.type('build and research'); await h.view.sendMapChat();
@@ -4772,6 +4852,15 @@ integrationTest('B2 shallow research: researching 12 new cards waits as a plan; 
   openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /Starts research on 12 topics/); assert.match(visibleText(planCard(h)[0]), /At least 12 AI calls/, 'Quick (no map mode): 12 research calls, no diagram call');
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); await tick();
   assert.equal(started.length, 1); assert.equal(started[0].selected.length, 12); eq(started[0].request, quickRequest); assert.equal(h.view.map.nodes.length, 16);
+});
+integrationTest('find images (owner 2026-12-03, on by default): a chat research that names no mode looks for pictures, so it runs Standard; switched off it stays Quick', async () => {
+  const run = async on => {
+    const h = await harness(); await h.view.hydrate(); if (on !== undefined) h.view.plugin.settings.mapChatFindImages = on; h.open(); const started = startedResearch(h);
+    h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a] })], rejected: [] });
+    h.type('research it'); await h.view.sendMapChat(); await until(() => started.length === 1); return started[0].request;
+  };
+  const byDefault = await run(); assert.equal(byDefault.mapAiMode, 'standard'); assert.equal(byDefault.imageSearch, true);
+  eq(await run(false), quickRequest);
 });
 integrationTest('B2 shallow research: 9 new cards researched are applied at once with no plan card', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); const started = startedResearch(h);
@@ -4803,7 +4892,7 @@ integrationTest('B2 research: the finished batch adds its search count to the an
 });
 integrationTest('B2 research with images: when the batch ends, topics that got no image are named in one line; with images or without asking, nothing is added', async () => {
   const run = async (images, bodies) => {
-    const h = await harness(); await h.view.hydrate(); const chat = h.open(); const settles = [];
+    const h = await harness(); await h.view.hydrate(); h.view.plugin.settings.mapChatFindImages = false; const chat = h.open(); const settles = [];
     h.view.startMultiResearch = async (request, key, onWeb, onSettled) => { settles.push(onSettled); };
     for (const [id, body] of Object.entries(bodies)) h.contents.set(h.node(id).path, `${h.contents.get(h.node(id).path)}${body}`);
     h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a, h.ids.b, h.ids.c], images })], rejected: [] });

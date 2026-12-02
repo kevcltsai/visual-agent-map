@@ -193,12 +193,71 @@ test('P2: the header ⋯ menu has no Layout and no Select several; three groups 
   assert.ok(!text.includes(en('ui.select_topics')), text.join('|'));
   assert.deepEqual(text, [
     en('ui.presentation_start'), en('ui.open_topic_outline'), en('ui.focus_mode'), '---',
-    en('ui.analysis_build_title'), en('ui.research_all_web'), '---',
+    en('ui.analysis_build_title'), '---',
     en('ui.organize'), en('ui.repair_missing_mind_map'), en('ui.keyboard_shortcuts')
   ]);
   assert.equal(menu.rows.filter(r => r.label).length, 0, 'no setIsLabel rows: a label is bigger than the items and takes keyboard focus');
 });
 
+// Owner 2026-12-03: 全部研究 moved from ⋯ to the toolbar, right after 全部執行.
+function researchAllView({ running = false, sources = false } = {}) {
+  const view = harness();
+  const state = { running, sources, started: [], stopped: 0, shown: [] };
+  view.researchAllRuns = { isRunning: () => state.running };
+  view.researchAllKey = () => 'research-all:a.md';
+  view.researchAllHasSources = () => state.sources;
+  view.startResearchAll = async mode => { state.started.push(mode); };
+  view.stopResearchAll = () => { state.stopped++; };
+  view.showMenuUnder = (menu, event) => { state.shown.push({ menu, event }); };
+  const menu = menuOf(view);
+  const header = dom.element('div');
+  view.renderResearchAllButton(header);
+  const button = dom.find(header, i => i.tag === 'button' && (i.cls ?? '').includes('vam-research-all'));
+  return { view, state, menu, header, button };
+}
+test('toolbar Research all: one press starts the web run when the map has no sources; the label, icon and narrow-hide class', () => {
+  const { state, menu, button } = researchAllView();
+  assert.ok(dom.hasCls(button, 'vam-header-wide'), 'a narrow header hides it');
+  assert.equal(button.attrs['aria-label'], en('ui.research_all')); assert.ok(button.children.some(c => c.text === en('ui.research_all')), 'the visible label');
+  assert.ok(dom.find(button, i => i.iconName === 'flask-conical'), 'the flask icon');
+  assert.ok(!dom.hasCls(button, 'is-running'));
+  button.click();
+  assert.deepEqual(state.started, ['web']); assert.equal(menu.rows.length, 0, 'no menu'); assert.equal(state.shown.length, 0);
+});
+test('toolbar Research all: with map sources a press opens a menu under the button with "existing data only" then "search the web"; each starts its mode', () => {
+  const { state, menu, button } = researchAllView({ sources: true });
+  const event = { currentTarget: button };
+  button.fire('click', event);
+  assert.deepEqual(state.started, [], 'nothing starts before a choice'); assert.equal(state.shown.length, 1); assert.equal(state.shown[0].menu, menu);
+  assert.deepEqual(rowsText(menu.rows), [en('ui.research_all_local'), en('ui.research_all_web')]);
+  assert.ok(menu.rows.every(r => r.icon === 'flask-conical'));
+  menu.rows[0].run(); menu.rows[1].run(); assert.deepEqual(state.started, ['local', 'web']);
+});
+test('toolbar Research all: while it runs the button reads "Stop research all" with a square and a press stops it; the state is read again on the press', () => {
+  const run = researchAllView({ running: true });
+  assert.equal(run.button.attrs['aria-label'], en('ui.research_all_stop')); assert.ok(dom.hasCls(run.button, 'is-running'));
+  assert.ok(dom.find(run.button, i => i.iconName === 'square'));
+  run.button.click(); assert.equal(run.state.stopped, 1); assert.deepEqual(run.state.started, []);
+  const stale = researchAllView(); stale.state.running = true; stale.button.click();
+  assert.equal(stale.state.stopped, 1, 'drawn idle, running by the press: the press stops'); assert.deepEqual(stale.state.started, []);
+  const ended = researchAllView({ running: true }); ended.state.running = false; ended.button.click();
+  assert.equal(ended.state.stopped, 0, 'drawn running, ended by the press: it starts'); assert.deepEqual(ended.state.started, ['web']);
+});
+test('narrow header ⋯: the Research all choices come straight after Run all (no second menu): web only, local then web with sources, stop while running', () => {
+  const items = opts => {
+    const { view, header } = researchAllView(opts);
+    view.openMapSearch = () => {}; view.startBookPipelineFromUi = () => {}; view.openExportMenu = () => {};
+    return [...view.narrowHeaderItems(header, {})].map(i => i.title);
+  };
+  assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all_web')]);
+  assert.deepEqual(items({ sources: true }).slice(-2), [en('ui.research_all_local'), en('ui.research_all_web')]);
+  assert.deepEqual(items({ running: true }).slice(-1), [en('ui.research_all_stop')]);
+  const { view, state, header } = researchAllView({ sources: true });
+  const list = view.narrowHeaderItems(header, {}); list.at(-2).action(); list.at(-1).action(); assert.deepEqual(state.started, ['local', 'web']);
+  const stop = researchAllView({ running: true }); stop.view.narrowHeaderItems(stop.header, {}).at(-1).action(); assert.equal(stop.state.stopped, 1);
+  const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.researchAllKey = () => 'k'; bare.researchAllHasSources = () => false;
+  assert.ok(!bare.narrowHeaderItems(dom.element('div'), {}).some(i => i.title === en('ui.research_all_web')), 'no button in the header (no map): no entry');
+});
 test('P2: Layout menu: Tidy map first with the T hint, the tidy-after-fold switch, then a separator, Direction, Spacing, Expand / collapse', () => {
   const view = harness();
   const menu = menuOf(view);

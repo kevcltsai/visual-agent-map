@@ -135,6 +135,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapChatWidth: normalizeMapChatWidth(saved?.mapChatWidth),
     mapChatOpen: normalizeMapChatOpen(saved?.mapChatOpen),
     mapChatImageMode: normalizeMapChatImageMode(saved?.mapChatImageMode),
+    mapChatFindImages: saved?.mapChatFindImages !== false,
     mapChatRecords: saved?.mapChatRecords === true,
     autoTidyOnFold: saved?.autoTidyOnFold === true,
     livingEditorDrafts: normalizeEditorDrafts(saved?.livingEditorDrafts),

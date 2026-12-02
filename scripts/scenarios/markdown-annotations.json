@@ -10,7 +10,7 @@
       "trust": true
     },
     {
-      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;p.aiReadyForModel=async()=>true;const s=window.__an={calls:[],hold:false,release:null};p.aiCalls.run=async(prepared,options,finish)=>{s.calls.push(prepared.prompt);if(s.hold)await new Promise(r=>{s.release=r;options.signal.addEventListener('abort',r,{once:true})});if(options.signal.aborted)throw new Error('stopped');return finish(\"{\\\"results\\\": [{\\\"target\\\": \\\"t1\\\", \\\"status\\\": \\\"ok\\\", \\\"replacement\\\": \\\"| 指標 | 公式 | 白話文指標說明 |\\\\n| --- | --- | --- |\\\\n| 本益比（PER） | 收盤價 ÷ 每股參考稅後純益 | 用現在股價，要幾年賺回來 |\\\\n| 殖利率 | 每股股利 ÷ 收盤價 × 100% | 每投入 100 元，一年領回多少股利 |\\\"}, {\\\"target\\\": \\\"t2\\\", \\\"status\\\": \\\"skipped\\\", \\\"reason\\\": \\\"需要查資料\\\"}, {\\\"target\\\": \\\"t3\\\", \\\"status\\\": \\\"ok\\\", \\\"replacement\\\": \\\"第三段改寫\\\"}]}\",{signal:options.signal})};return true})()"
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;p.aiReadyForModel=async()=>true;const s=window.__an={calls:[],hold:false,release:null};p.aiCalls.run=async(prepared,options,finish)=>{s.calls.push(prepared.prompt);if(s.hold)await new Promise(r=>{s.release=r;options.signal.addEventListener('abort',r,{once:true})});if(options.signal.aborted)throw new Error('stopped');return finish(s.reply??\"{\\\"results\\\": [{\\\"target\\\": \\\"t1\\\", \\\"status\\\": \\\"ok\\\", \\\"replacement\\\": \\\"| 指標 | 公式 | 白話文指標說明 |\\\\n| --- | --- | --- |\\\\n| 本益比（PER） | 收盤價 ÷ 每股參考稅後純益 | 用現在股價，要幾年賺回來 |\\\\n| 殖利率 | 每股股利 ÷ 收盤價 × 100% | 每投入 100 元，一年領回多少股利 |\\\"}, {\\\"target\\\": \\\"t2\\\", \\\"status\\\": \\\"skipped\\\", \\\"reason\\\": \\\"需要查資料\\\"}, {\\\"target\\\": \\\"t3\\\", \\\"status\\\": \\\"ok\\\", \\\"replacement\\\": \\\"第三段改寫\\\"}]}\",{signal:options.signal})};return true})()"
     },
     {
       "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('annot.md');if(f)await app.vault.delete(f);const n=await app.vault.create('annot.md',\"# 三個指標的定義\\n\\n| 指標 | 公式 |\\n| --- | --- |\\n| 本益比（PER） | 收盤價 ÷ 每股參考稅後純益 |\\n| 殖利率 | 每股股利 ÷ 收盤價 × 100% |\\n\\n以下是推論，來源沒有寫到：數值相同時，本益比和股價淨值比越低、殖利率越高，表面上越「便宜」。\\n\\n第三段文字等一下會被改掉。\\n\");const leaf=app.workspace.getLeaf(true);await leaf.openFile(n,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});return true})()"
@@ -215,6 +215,133 @@
     },
     {
       "eval": "(async()=>{await app.vault.delete(app.vault.getAbstractFileByPath('annot-renamed.md'));return true})()"
+    },
+    {
+      "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('cell.md');if(f)await app.vault.delete(f);const n=await app.vault.create('cell.md',\"| 名稱 | 公式 |\\n| --- | --- |\\n| 甲 | 一 |\\n\\n尾段。\\n\");const leaf=app.workspace.getLeaf(true);await leaf.openFile(n,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});await new Promise(r=>setTimeout(r,600));return true})()"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf('公式');v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+2));return a})()"
+    },
+    {
+      "assert": "2 right-click inside a table cell adds the annotation on that cell's text",
+      "eval": "(async()=>{const v=app.workspace.activeLeaf.view;const cell=[...v.contentEl.querySelectorAll('.cm-table-widget th')].find(c=>c.textContent.includes('公式'));if(!cell)return 'no cell';const r=cell.getBoundingClientRect();cell.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+8,clientY:r.top+8,button:2}));await new Promise(r=>setTimeout(r,500));const item=[...document.querySelectorAll('.menu .menu-item')].find(i=>/AI annotation|AI 註解/.test(i.textContent));if(!item){const t=[...document.querySelectorAll('.menu .menu-item')].map(i=>i.textContent);document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return 'no item '+JSON.stringify(t)}item.click();await new Promise(r=>setTimeout(r,300));const b=document.querySelector('.vam-annotation-box textarea');if(!b)return 'no box';b.value='加說明';b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));const a=app.plugins.plugins['visual-agent-map'].annotationStore.get('cell.md');return a.length===1&&a[0].text==='公式'?true:JSON.stringify(a)})()",
+      "equals": true
+    },
+    {
+      "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('read.md');if(f)await app.vault.delete(f);const n=await app.vault.create('read.md',\"甲段落文字。\\n\\n乙段。\\n\");const leaf=app.workspace.getLeaf(true);await leaf.openFile(n,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});await new Promise(r=>setTimeout(r,600));return true})()"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf(\"甲段落\");v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+3));v.editor.focus();app.commands.executeCommandById('visual-agent-map:markdown-selection-ai');return a})()"
+    },
+    {
+      "waitFor": ".vam-annotation-box"
+    },
+    {
+      "eval": "(()=>{const b=document.querySelector('.vam-annotation-box textarea');b.value=\"改寫\";b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return !document.querySelector('.vam-annotation-box')})()"
+    },
+    {
+      "eval": "(async()=>{const leaf=app.workspace.activeLeaf;await leaf.setViewState({type:'markdown',state:{file:'read.md',mode:'preview'}});window.__an.reply=JSON.stringify({results:[{target:'t1',status:'ok',replacement:'丙段落'}]});window.__an.hold=false;window.__an.n=window.__an.calls.length;await new Promise(r=>setTimeout(r,500));return leaf.view.getMode()})()"
+    },
+    {
+      "eval": "app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-run').click()"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "waitFor": ".workspace-leaf.mod-active .vam-annotation-status.is-running",
+      "gone": true
+    },
+    {
+      "assert": "B1 reading view: the run writes the file itself",
+      "eval": "(async()=>{const t=await app.vault.read(app.vault.getAbstractFileByPath('read.md'));const a=app.plugins.plugins['visual-agent-map'].annotationStore.get('read.md');return t==='丙段落文字。\\n\\n乙段。\\n'&&a.length===0&&window.__an.calls.length===window.__an.n+1?true:JSON.stringify({t,a,c:window.__an.calls.length-window.__an.n})})()",
+      "equals": true
+    },
+    {
+      "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('lock.md');if(f)await app.vault.delete(f);const n=await app.vault.create('lock.md',\"---\\nai-locked: true\\n---\\n鎖定的文字。\\n\");const leaf=app.workspace.getLeaf(true);await leaf.openFile(n,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});await new Promise(r=>setTimeout(r,600));return true})()"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf(\"鎖定的文字\");v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+5));v.editor.focus();app.commands.executeCommandById('visual-agent-map:markdown-selection-ai');return a})()"
+    },
+    {
+      "waitFor": ".vam-annotation-box"
+    },
+    {
+      "eval": "(()=>{const b=document.querySelector('.vam-annotation-box textarea');b.value=\"改寫\";b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return !document.querySelector('.vam-annotation-box')})()"
+    },
+    {
+      "eval": "window.__an.n=window.__an.calls.length;true"
+    },
+    {
+      "eval": "app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-run').click()"
+    },
+    {
+      "sleep": 600
+    },
+    {
+      "assert": "B2 ai-locked note: no AI call, a notice, text unchanged",
+      "eval": "(()=>{const d=app.workspace.activeLeaf.view.editor.getValue();const notice=[...document.querySelectorAll('.notice')].some(n=>/lock|鎖/i.test(n.textContent));return window.__an.calls.length===window.__an.n&&notice&&d.includes('鎖定的文字。')?true:JSON.stringify({c:window.__an.calls.length-window.__an.n,notice,d})})()",
+      "equals": true
+    },
+    {
+      "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('lock2.md');if(f)await app.vault.delete(f);const n=await app.vault.create('lock2.md',\"可改的文字。\\n\");const leaf=app.workspace.getLeaf(true);await leaf.openFile(n,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});await new Promise(r=>setTimeout(r,600));return true})()"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf(\"可改的文字\");v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+5));v.editor.focus();app.commands.executeCommandById('visual-agent-map:markdown-selection-ai');return a})()"
+    },
+    {
+      "waitFor": ".vam-annotation-box"
+    },
+    {
+      "eval": "(()=>{const b=document.querySelector('.vam-annotation-box textarea');b.value=\"改寫\";b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return !document.querySelector('.vam-annotation-box')})()"
+    },
+    {
+      "eval": "window.__an.reply=JSON.stringify({results:[{target:'t1',status:'ok',replacement:'不該寫入'}]});window.__an.hold=true;app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-run').click();true"
+    },
+    {
+      "waitFor": ".workspace-leaf.mod-active .vam-annotation-status.is-running"
+    },
+    {
+      "eval": "(()=>{const e=app.workspace.activeLeaf.view.editor;e.replaceRange('---\\nai-locked: true\\n---\\n',{line:0,ch:0});window.__an.release();return true})()"
+    },
+    {
+      "waitFor": ".workspace-leaf.mod-active .vam-annotation-status.is-running",
+      "gone": true
+    },
+    {
+      "assert": "B2 locked while the AI runs: nothing written, marked locked",
+      "eval": "(()=>{const d=app.workspace.activeLeaf.view.editor.getValue();const a=app.plugins.plugins['visual-agent-map'].annotationStore.get('lock2.md');return !d.includes('不該寫入')&&a.length===1&&a[0].failure==='locked'?true:JSON.stringify({d,a})})()",
+      "equals": true
+    },
+    {
+      "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('managed.md');if(f)await app.vault.delete(f);const n=await app.vault.create('managed.md',\"卡片文字。\\n\");const leaf=app.workspace.getLeaf(true);await leaf.openFile(n,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});await new Promise(r=>setTimeout(r,600));return true})()"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf(\"卡片文字\");v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+4));v.editor.focus();app.commands.executeCommandById('visual-agent-map:markdown-selection-ai');return a})()"
+    },
+    {
+      "waitFor": ".vam-annotation-box"
+    },
+    {
+      "eval": "(()=>{const b=document.querySelector('.vam-annotation-box textarea');b.value=\"改寫\";b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return !document.querySelector('.vam-annotation-box')})()"
+    },
+    {
+      "eval": "(()=>{const c=app.plugins.plugins['visual-agent-map'].markdownAnnotations;window.__an.keepManaged=c.options.isManagedNote;c.options.isManagedNote=async()=>true;window.__an.hold=false;window.__an.n=window.__an.calls.length;app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-run').click();return true})()"
+    },
+    {
+      "sleep": 600
+    },
+    {
+      "assert": "B2 argument-managed note: no AI call, text unchanged",
+      "eval": "(()=>{const c=app.plugins.plugins['visual-agent-map'].markdownAnnotations;c.options.isManagedNote=window.__an.keepManaged;const d=app.workspace.activeLeaf.view.editor.getValue();return window.__an.calls.length===window.__an.n&&d==='卡片文字。\\n'?true:JSON.stringify({c:window.__an.calls.length-window.__an.n,d})})()",
+      "equals": true
+    },
+    {
+      "eval": "(async()=>{for(const n of ['cell.md','read.md','lock.md','lock2.md','managed.md']){const f=app.vault.getAbstractFileByPath(n);if(f)await app.vault.delete(f)}return true})()"
+    },
+    {
+      "assert": "8 deleting notes drops their annotations",
+      "eval": "['cell.md','read.md','lock.md','lock2.md','managed.md'].every(n=>app.plugins.plugins['visual-agent-map'].annotationStore.get(n).length===0)"
     }
   ]
 }

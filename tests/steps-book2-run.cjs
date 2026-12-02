@@ -255,7 +255,7 @@ test('a hand-edited chapter stays locked: drafts, editor and proof leave it alon
   const file = raw('章c2', edited);
   const t = setup({
     files: { c2: file },
-    over: { edit: () => JSON.stringify({ replacements: [{ chapterId: 'c2', quote: '我自己改過的內容', replacement: '被改掉', kind: 'voice', note: 'x' }], open: [] }) }
+    over: { edit: () => JSON.stringify({ replacements: [{ chapterId: 'c1', quote: 'c1的獨特句子B。', replacement: 'c1的潤飾句子。', kind: 'voice', note: '順一下' }, { chapterId: 'c2', quote: '我自己改過的內容', replacement: '被改掉', kind: 'voice', note: 'x' }], open: [] }) }
   });
   const v = await toDone(t);
   assert.equal(t.vault.files.get('B/c2.md'), file, 'byte for byte the owner\'s file');
@@ -394,11 +394,15 @@ test('old v1 data: an unfinished v1 book is legacy (no start; abandon removes on
 });
 
 test('reader notes: refused while the book is running; on a finished book applied to one chapter and undone', async () => {
-  const t = setup({ over: { notes: () => JSON.stringify({ replacements: [{ quote: 'c2的獨特句子B。', replacement: 'c2的新句子。', note: '依備註' }] }) } });
+  const t = setup({ over: { notes: () => JSON.stringify({ replacements: [{ quote: `==c2的獨特句子B。==%%備註#1：改%%${FILLER}`, replacement: `c2的新句子。${FILLER}`, note: '依備註' }] }) } });
   await toGate(t);
-  await t.run.approve();
+  const going = t.run.approve();
+  await tick();
   assert.deepEqual(plain(await t.run.applyNotes('c2', '改一下')), { ok: false, code: 'busy' }, 'the book is running');
+  await going;
   await t.run.whenIdle();
+  const noted = `==c2的獨特句子B。==%%備註#1：改%%${FILLER}`;
+  t.vault.files.set('B/c2.md', t.vault.files.get('B/c2.md').replace(`c2的獨特句子B。${FILLER}`, noted));
   const r = await t.run.applyNotes('c2', '改一下');
   assert.deepEqual([r.ok, r.applied, r.skipped], [true, 1, 0]);
   assert.ok(chapterText(t.vault, 'c2').includes('c2的新句子'));
@@ -408,4 +412,31 @@ test('reader notes: refused while the book is running; on a finished book applie
   assert.deepEqual([u.ok, u.restored], [true, 1]);
   assert.ok(chapterText(t.vault, 'c2').includes('c2的獨特句子B'));
   assert.equal(sidecar(t.vault).notesUndo.c2, undefined);
+});
+
+const PROOF = { pass: 1, notes: [{ quote: '甲', replacement: '乙', note: '校對', at: '2026-12-02T00:00:00Z' }] };
+const proofOf = detail => cf.readBodyRecord(detail).proof;
+
+test('proof notes: a kept chapter whose body is the program version stays kept (its kept mark moves to the new text)', () => {
+  const base = cf.keepDetail(cf.stampDetail(`\n${body('c1', 'A')}\n`));
+  assert.equal(cf.isKept(base), true);
+  const out = cf.programStampProof(base, base.replace('c1的獨特句子A', 'c1的獨特句子B'), PROOF);
+  assert.equal(cf.isKept(out), true, 'still kept');
+  assert.equal(cf.bodyState(out), 'clean');
+  assert.equal(proofOf(out).notes[0].note, '校對');
+  assert.ok(out.includes('c1的獨特句子B'));
+});
+
+test('proof notes: a v1 body record on a hand-edited chapter is rewritten as v2 with the proof note; the chapter stays edited', () => {
+  const text = `\n${body('c1', 'A')}\n`;
+  const v1 = t => `${t}\n> [!vam-book]-\n> <!-- book-body:v1 {"fp":"${cf.integrityFp(text, 1)}"} -->\n`;
+  const base = v1(text).replace('c1的獨特句子A', 'c1的我改的A');
+  assert.equal(cf.readBodyRecord(base).v, 1);
+  assert.equal(cf.bodyState(base), 'edited');
+  const out = cf.programStampProof(base, base.replace('c1的我改的A', 'c1的程式再改A'), PROOF);
+  const rec = cf.readBodyRecord(out);
+  assert.equal(rec.v, 2);
+  assert.equal(rec.proof.notes[0].note, '校對');
+  assert.equal(cf.bodyState(out), 'edited', 'a hand-edited chapter is never made clean by a proof note');
+  assert.equal(cf.isKept(out), false);
 });

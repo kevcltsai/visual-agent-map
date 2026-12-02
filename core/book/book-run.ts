@@ -11,15 +11,7 @@
  */
 import type { ContentLanguage } from "../../i18n";
 import { applyReplacements, commitApplied } from "./apply";
-import {
-  applyBibleEdit,
-  checkBible,
-  diffBible,
-  planKey,
-  readSidecar,
-  sidecarText,
-  type BibleProblem
-} from "./bible";
+import { applyBibleEdit, checkBible, diffBible, planKey, readSidecar, sidecarText, type BibleProblem } from "./bible";
 import {
   assembleChapter,
   bodyStateRaw,
@@ -291,7 +283,7 @@ export class BookRun {
         this.saves,
         ...this.queues.values()
       ];
-      await Promise.all(pending.map(p => p?.catch(() => undefined)));
+      await Promise.all(pending.flatMap(p => (p ? [p.catch(() => undefined)] : [])));
       if (!this.driving && !this.research.size && !this.imageJobs.size) return;
     }
   }
@@ -454,7 +446,7 @@ export class BookRun {
         const edits = r.value.edits.filter(
           (e): e is Exclude<BibleEdit, { kind: "structure" }> => e.kind !== "structure"
         );
-        const before = this.side!.bible;
+        const before = this.side.bible;
         let research: string[] = [];
         let removed: string[] = [];
         const ok = await this.mergeSidecar(cur => {

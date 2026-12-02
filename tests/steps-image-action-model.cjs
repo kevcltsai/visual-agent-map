@@ -1,5 +1,5 @@
-// MS-05 P5a: the selection AI panel reads the current model when a run starts (not when it opens), the image-translate
-// action warns beforehand under a Claude model, and the panel goes through plugin.currentModelChoice().
+// MS-05 P5a: the image-translate action reads the current model when a run starts, warns beforehand under a Claude model,
+// and goes through plugin.currentModelChoice() (the Markdown image action in image-action.ts).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -47,7 +47,7 @@ function setup(modelRef) {
     document: { activeElement: null },
     window: { getSelection: () => null, innerWidth: 1000, innerHeight: 800, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout, clearTimeout }
   };
-  const { MarkdownSelectionAi } = load('experiences/markdown-context/selection-ai.ts', { obsidian }, globals);
+  const { MarkdownImageAction } = load('experiences/markdown-context/image-action.ts', { obsidian }, globals);
   const markdown = 'Intro. Selected words here. Outro.';
   const selected = 'Selected words here.';
   const view = Object.assign(new MarkdownView(), {
@@ -59,36 +59,11 @@ function setup(modelRef) {
     metadataCache: { getFirstLinkpathDest: () => null }
   };
   const sentModels = [];
-  const ai = new MarkdownSelectionAi(app, { model: () => modelRef.value, imageNeedsCodex: () => modelRef.value.startsWith('claude:'), autoOpen: () => true, language: () => 'English', run: async (_prepared, model) => { sentModels.push(model); return ''; } });
+  const ai = new MarkdownImageAction(app, { model: () => modelRef.value, imageNeedsCodex: () => modelRef.value.startsWith('claude:'), autoOpen: () => true, language: () => 'English', run: async (_prepared, model) => { sentModels.push(model); return ''; } });
   ai.load();
   const fire = (type, event = {}) => { for (const listener of listeners[type] ?? []) listener(event); };
   return { ai, app, fire, sentModels, image: new HTMLImageElement() };
 }
-
-const pressFirstPreset = async app => {
-  const panel = app.workspace.containerEl.children.find(item => item.cls === 'vam-context-ai-panel');
-  panel.descendants().find(item => item.cls === 'vam-context-ai-presets').children[0].listeners.click[0]();
-  for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve));
-};
-
-test('a panel left open sends the model that is current when the run starts, Codex then Claude', async () => {
-  const modelRef = { value: 'gpt-5.6-luna' };
-  const { ai, app, sentModels } = setup(modelRef);
-  assert.equal(ai.openForSelection(false), true);
-  modelRef.value = 'claude:sonnet';
-  await pressFirstPreset(app);
-  assert.ok(sentModels.length >= 1, 'a model call was made');
-  assert.equal(sentModels[0], 'claude:sonnet', 'the run used the model chosen after the panel opened');
-  assert.ok(sentModels.every(model => model === 'claude:sonnet'));
-});
-
-test('a panel opened under Codex still sends Codex when the model did not change', async () => {
-  const modelRef = { value: 'gpt-5.6-luna' };
-  const { ai, app, sentModels } = setup(modelRef);
-  ai.openForSelection(false);
-  await pressFirstPreset(app);
-  assert.equal(sentModels[0], 'gpt-5.6-luna');
-});
 
 const hintOf = app => {
   const popover = app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-popover'));
@@ -132,11 +107,11 @@ test('pressing a translate button re-reads the model, so a switch to Claude show
   assert.deepEqual(sentModels, ['claude:sonnet'], 'the run still sends, so the runtime error stays the last defence');
 });
 
-test('the selection AI takes the model from plugin.currentModelChoice()', () => {
+test('the image action takes the model from plugin.currentModelChoice()', () => {
   const main = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
   assert.match(main, /currentModelChoice\(\): ModelChoice \{\s*const \{ model, reasoning \} = resolveTaskModel\(\{\s*current:/);
-  assert.match(main, /model: \(\) => this\.currentModelChoice\(\)\.model,\s*imageNeedsCodex/);
+  assert.match(main, /new MarkdownImageAction\(this\.app, \{\s*model: \(\) => this\.currentModelChoice\(\)\.model,\s*imageNeedsCodex/);
   assert.match(main, /imageNeedsCodex: \(\) => this\.runtimeIdFor\(this\.currentModelChoice\(\)\.model\) === "claude"/);
-  const panel = fs.readFileSync(path.join(root, 'experiences/markdown-context/selection-ai.ts'), 'utf8');
-  assert.doesNotMatch(panel, /this\.model\b/, 'the panel keeps no model copy');
+  const action = fs.readFileSync(path.join(root, 'experiences/markdown-context/image-action.ts'), 'utf8');
+  assert.doesNotMatch(action, /this\.model\b/, 'the action keeps no model copy');
 });

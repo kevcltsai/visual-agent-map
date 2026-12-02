@@ -318,15 +318,10 @@ test('entry markdown selection AI: the repository names a managed note, and only
   assert.equal(await plain.repo.isArgumentManagedNote(plain.nodes[0].path), false, 'a map without argumentMap behaves as before');
 });
 
-test('entry markdown selection AI: a managed note opened in the editor gets no model call and no write', async () => {
-  const { runPanel } = require('./support-selection-ai.cjs');
-  const notices = [];
-  const outcome = await runPanel({ markdown: 'A note\n\ntext to rewrite\n', selected: 'text to rewrite', replies: ['Rewritten'], outcome: true, notices, isManagedNote: async () => true });
-  assert.deepEqual(outcome.sent, [], 'no model call for a managed note');
-  assert.deepEqual(outcome.replaced, []);
-  assert.match(notices.join('|'), LOCKED_NOTICE);
-  const free = await runPanel({ markdown: 'A note\n\ntext to rewrite\n', selected: 'text to rewrite', replies: ['Rewritten'], outcome: true, isManagedNote: async () => false });
-  assert.equal(free.sent.length, 1, 'an ordinary note still reaches the model');
+test('entry markdown annotations: a managed note opened in the editor gets no model call and no write', () => {
+  require('./support-annotation-guards.cjs').assertLockedBeforeRunAndApply();
+  const main = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
+  assert.match(main, /isManagedNote: notePath => this\.repo\.isArgumentManagedNote\(notePath\)/, 'main.ts hands the controller the repository question');
 });
 
 // ---- the runner is not an AI entry --------------------------------------------------------------------------------------

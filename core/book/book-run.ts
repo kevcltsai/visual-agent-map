@@ -34,11 +34,17 @@ import {
 } from "./chapter-file";
 import {
   composeFigure,
+  coverFolderName,
+  downloadCover,
   figureHash,
   findForSlot,
+  imageKey,
+  readCoverRecord,
   refind,
   type CommonsFetch,
+  type CoverDownload,
   type CoverFetch,
+  type CoverRecord,
   type ImageEnv
 } from "./images";
 import { checkNoteReplacements, markSkipped, undoNotes, undoRecord } from "./notes";
@@ -50,7 +56,6 @@ import {
   editBook,
   proofChapter,
   applyReaderNotes,
-  chatAtGate,
   type ChapterText,
   type MapCard,
   type StepEnv,
@@ -131,6 +136,15 @@ export interface BookHost {
    */
   undoStructure(ops: InverseOp[], archived: Record<string, string>): Promise<StructureResult>;
   setFields(path: string, patch: PipelineFieldsPatch): Promise<void>;
+  /** Saves a downloaded cover as a new file in `folder` (an existing file of the same name is reused, never overwritten); `file` is the vault path. */
+  saveCover(
+    folder: string,
+    title: string,
+    url: string,
+    download: Extract<CoverDownload, { ok: true }>
+  ): Promise<{ ok: true; file: string } | { ok: false }>;
+  /** Writes the chapter note's `book-cover` frontmatter (see `coverFrontmatterValue`); the text is not touched. */
+  setCover(path: string, record: Omit<CoverRecord, "block">): Promise<void>;
   /** The run state or the set of chapters being worked on changed (the UI redraws from `state()`). Never called after `dispose()`. */
   changed?(): void;
   now(): string;
@@ -207,6 +221,16 @@ export function chapterTarget(settings: BookSettings, language: string): number 
 }
 const visible = (detail: string): string =>
   withoutHiddenCallouts(detail.replace(/\r\n/g, "\n").split("\n")).join("\n").trim();
+/**
+ * The sidecar also keeps `proofOpen`, the proofreader's part of `open`, so a new whole-book editor pass can replace the editor's issues and keep
+ * the proof issues of chapters that are not proofread again. Not in the frozen type; an older file without it simply has none.
+ */
+type ProofTagged = BookSidecar & { proofOpen?: EditorIssue[] };
+const proofOpenOf = (side: ProofTagged | undefined): EditorIssue[] => side?.proofOpen ?? [];
+const withProofOpen = (side: BookSidecar, proofOpen: EditorIssue[]): BookSidecar => {
+  const tagged: ProofTagged = { ...side, proofOpen };
+  return tagged;
+};
 const clip = (issue: EditorIssue): EditorIssue => ({ ...issue, quote: issue.quote.slice(0, OPEN_QUOTE_MAX) });
 const factsKeyOf = (facts: BookSidecar["facts"]): string =>
   hashText(
@@ -516,31 +540,6 @@ export class BookRun {
     return { ok: true };
   }
 
-  /** At the gate: the owner's message. The plan edits it asks for are checked (a thread to a chapter that is not there is turned down) and applied. */
-  async chat(
-    message: string,
-    turns: { owner: string; editor: string }[]
-  ): Promise<Outcome & { reply?: string; applied?: number; skipped?: number }> {
-    const d = this.data;
-    if (!d || d.phase !== "gate" || !this.side) return { ok: false, code: "wrong_phase" };
-    if (this.busy.has("chat")) return { ok: false, code: "busy" };
-    this.busy.add("chat");
-    const sent = { runId: d.runId, rev: this.side.bibleRev };
-    try {
-      return await this.withSide(async cx => {
-        const r = await chatAtGate(this.env(cx), this.side!.bible, message, turns);
-        if (!r.ok) return { ok: false, code: r.code };
-        const now = this.data;
-        if (!now || now.runId !== sent.runId || now.phase !== "gate" || this.side?.bibleRev !== sent.rev)
-          return { ok: false, code: "stale" };
-        const out = await this.applyEdits(cx, r.value.edits);
-        return out.ok ? { ...out, reply: r.value.reply } : out;
-      });
-    } finally {
-      this.busy.delete("chat");
-    }
-  }
-
   /** At the gate: plan edits (what the planning chat or the owner's changes to the plan callouts ask for). A thread to a chapter that is not there is turned down; structure edits go to the map. */
   async editPlan(edits: BibleEdit[]): Promise<Outcome & { applied?: number; skipped?: number }> {
     const d = this.data;
@@ -721,7 +720,7 @@ export class BookRun {
       ...this.running(x),
       phase: "editing",
       phaseStartedAt: this.host.now(),
-      editor: { key: "", attempts: 0, open: [] }
+      editor: { key: "", attempts: 0, open: x.editor?.open ?? [] }
     }));
     await this.launch();
     return { ok: true };
@@ -1147,6 +1146,8 @@ export class BookRun {
     for (const id of effectiveOrder(this.data!)) {
       const file = await this.readChapter(id);
       for (const f of (file && readBodyRecord(file.detail)?.figures) ?? []) used.add(f.hash);
+      const cover = file && readCoverRecord(file.raw);
+      if (cover?.key) used.add(figureHash(cover.key));
     }
     return used;
   }
@@ -1507,7 +1508,10 @@ export class BookRun {
         key,
         attempts: d.editor?.attempts ?? 0,
         done: true,
-        open: [...(only ? (d.editor?.open ?? []).filter(i => i.chapterId !== only) : []), ...open.map(clip)]
+        open: [
+          ...(only ? (d.editor?.open ?? []).filter(i => i.chapterId !== only) : proofOpenOf(this.side).map(clip)),
+          ...open.map(clip)
+        ]
       },
       chapters: Object.fromEntries(
         Object.entries(d.chapters).map(([id, c]) => [
@@ -1521,13 +1525,17 @@ export class BookRun {
         this.fields(id, { pipelineStage: "needs-review", pipelineIssue: open.find(i => i.chapterId === id)!.problem });
   }
   private addOpen(open: EditorIssue[], only?: string): Promise<boolean> {
-    return this.mergeSidecar(cur => ({
-      ...cur,
-      open: [
-        ...(only ? (cur.open ?? []).filter(i => i.chapterId !== only) : (cur.open ?? []).filter(() => false)),
-        ...open
-      ]
-    }));
+    return this.mergeSidecar(cur => {
+      const kept = proofOpenOf(cur).filter(i => !only || i.chapterId !== only);
+      return withProofOpen(
+        {
+          ...cur,
+          // a whole-book pass replaces the editor's issues and keeps the proof ones; a one-chapter pass also drops that chapter's proof issues (it is proofread again)
+          open: [...(only ? (cur.open ?? []).filter(i => i.chapterId !== only) : kept), ...open]
+        },
+        kept
+      );
+    });
   }
   /** The editor pass of a rerun: the whole book is read, only this chapter may change. */
   private async editorPass(cx: Cx, id: string): Promise<void> {
@@ -1592,14 +1600,28 @@ export class BookRun {
         this.mark("proof_applied", done.applied.length);
         this.mark("proof_rejected", done.rejected);
         if (!this.alive(cx)) return;
-        await this.mergeSidecar(cur => ({ ...cur, open: [...(cur.open ?? []), ...open] }));
+        const before = proofOpenOf(this.side).filter(i => i.chapterId === id);
+        const stale = (i: EditorIssue): boolean =>
+          before.some(o => clip(o).quote === clip(i).quote && o.problem === i.problem);
+        await this.mergeSidecar(cur =>
+          withProofOpen(
+            {
+              ...cur,
+              open: [...(cur.open ?? []).filter(i => i.chapterId !== id || !stale(i)), ...open]
+            },
+            [...proofOpenOf(cur).filter(i => i.chapterId !== id), ...open]
+          )
+        );
         this.commit(d => ({
           ...d,
           proof: {
             ...d.proof,
             [id]: { key: done.detail !== undefined ? integrityFp(done.detail) : key, attempts, done: true }
           },
-          editor: d.editor && { ...d.editor, open: [...d.editor.open, ...open.map(clip)] },
+          editor: d.editor && {
+            ...d.editor,
+            open: [...d.editor.open.filter(i => i.chapterId !== id || !stale(clip(i))), ...open.map(clip)]
+          },
           chapters: {
             ...d.chapters,
             [id]: { ...d.chapters[id], state: d.chapters[id].state === "needs-review" ? "needs-review" : "proofed" }
@@ -1655,6 +1677,60 @@ export class BookRun {
     return this.working(id, "images", cx.side, () => this.imageSlots(cx, id));
   }
   private async imageSlots(cx: Cx, id: string): Promise<void> {
+    await this.bodyFigures(cx, id);
+    if (this.holds(cx)) await this.coverFor(cx, id);
+  }
+  /** The chapter's cover (card frontmatter `book-cover`, file in the book's cover folder): found once, not again when the note already records one (a missing one too). */
+  private async coverFor(cx: Cx, id: string): Promise<void> {
+    const file = await this.readChapter(id);
+    if (!file || !mayRewriteRaw(file.raw) || readCoverRecord(file.raw)) return;
+    const title = this.data!.chapters[id].title;
+    const thesis = this.side?.bible.chapters.find(c => c.id === id)?.thesis;
+    const subject = [title, thesis].filter(Boolean).join(": ").slice(0, 200);
+    const record = (r: Omit<CoverRecord, "block">): Promise<void> =>
+      this.enqueue(`c:${id}`, async () => {
+        if (this.holds(cx)) await this.host.setCover(file.path, r);
+      }).catch(() => this.host.log("book-cover-failed"));
+    let found: Extract<Awaited<ReturnType<typeof findForSlot>>, { ok: true }> | undefined;
+    let last: string | undefined;
+    for (let tries = 0; tries < 2 && !found; tries++) {
+      const r = await findForSlot({ id: "cover", subject, kind: "photo" }, this.imageEnv(cx, title));
+      if (!this.holds(cx) || (!r.ok && r.code === "cancelled")) return;
+      if (!r.ok) {
+        last = r.code;
+        break;
+      }
+      if (!this.used.has(r.figure.hash)) {
+        found = r;
+        this.used.add(r.figure.hash);
+      }
+    }
+    if (!found) {
+      if (last && ["no_result", "licence", "duplicate", "mismatch", "no_picture"].includes(last))
+        await record({ missing: true, off: false });
+      return;
+    }
+    const { figure } = found;
+    const dir = this.map!.sidecarPath.split("/").slice(0, -1);
+    const saved = await (async () => {
+      const download = await downloadCover(figure.url, this.host.download, { signal: cx.signal });
+      if (!download.ok || !this.holds(cx)) return undefined;
+      return this.host.saveCover([...dir, coverFolderName(this.map!.language)].join("/"), title, figure.url, download);
+    })().catch(() => undefined);
+    if (!saved?.ok || !this.holds(cx)) {
+      this.used.delete(figure.hash);
+      return;
+    }
+    await record({
+      file: saved.file,
+      key: imageKey(figure.url),
+      caption: figure.caption,
+      source: figure.page,
+      missing: false,
+      off: found.off
+    });
+  }
+  private async bodyFigures(cx: Cx, id: string): Promise<void> {
     const heading = SPLIT_LANGUAGES.test(this.map!.language) ? "圖片來源" : "Image sources";
     for (let guard = 0; guard < 24 && this.holds(cx); guard++) {
       const file = await this.readChapter(id);

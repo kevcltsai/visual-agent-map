@@ -733,3 +733,45 @@ export function composeFigure(figure: PlacedFigure): { block: string; source: st
     source: `- [${oneLine(caption, 80)}](${link(figure.page)}) · ${oneLine(figure.licence, 100)}`
   };
 }
+
+// ── saved cover: folder, file name, the `book-cover` frontmatter value ──
+const COVER_TITLE_MAX = 40;
+/** The folder of a book's saved covers, inside the book's own folder. */
+export const coverFolderName = (language: string): string => (/^zh/i.test(language) ? "封面圖" : "Covers");
+/**
+ * The saved copy's name: `<cleaned card title, at most 40 characters>-<hash of the picture's key>.<ext>`. The title loses `\ / : * ? " < > | # ^ [ ]`,
+ * control characters, `..` and leading dots; nothing left becomes `cover`. Undefined for an extension other than png, jpg or webp.
+ */
+export function coverFileName(title: string, sourceUrl: string, ext: string): string | undefined {
+  if (ext !== "png" && ext !== "jpg" && ext !== "webp") return undefined;
+  const cleaned = title
+    .replace(/[\\/:*?"<>|#^[\]\p{Cc}\p{Cf}]/gu, " ")
+    .replace(/\.{2,}/g, ".")
+    .replace(/\s+/g, " ")
+    .trim();
+  const name = Array.from(cleaned.replace(/^[.\s]+/, ""))
+    .slice(0, COVER_TITLE_MAX)
+    .join("")
+    .replace(/[.\s]+$/, "");
+  return `${name || "cover"}-${figureHash(sourceUrl).slice(0, 8)}.${ext}`;
+}
+/** The vault path of a cover file inside its folder; undefined when a folder segment is `.` or `..` or the file name could leave the folder. */
+export function coverPath(folder: string, fileName: string): string | undefined {
+  if (!fileName || /[\\/]/.test(fileName) || fileName.includes("..") || fileName.startsWith(".")) return undefined;
+  const segments = folder.split("/").filter(Boolean);
+  if (segments.some(segment => segment === "." || segment === ".." || segment.includes("\\"))) return undefined;
+  return [...segments, fileName].join("/");
+}
+/** The value of the `book-cover` frontmatter line for a record (a double-quoted YAML string holding the JSON; {@link readCoverRecord} reads it back). */
+export function coverFrontmatterValue(record: Omit<CoverRecord, "block">): string {
+  const body = record.missing
+    ? { missing: 1 }
+    : {
+        file: record.file,
+        key: record.key,
+        ...(record.caption ? { caption: record.caption } : {}),
+        ...(record.source ? { source: record.source } : {}),
+        ...(record.off ? { off: 1 } : {})
+      };
+  return JSON.stringify(JSON.stringify(body));
+}

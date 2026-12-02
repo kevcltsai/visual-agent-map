@@ -408,7 +408,7 @@ test('collect snapshots: picture-book engine v2 steps (core/book/prompts, one pe
       ['edit', P.edit(env, bible, text)],
       ['proof', P.proof(env, bible, text[0])],
       ['notes', P.notes(env, bible, text[0], 'Shorten the opening')],
-      ['chat', P.chat(env, bible, 'Make chapter two the first', [{ owner: 'Hello', editor: 'Hi' }])],
+      ['edit-settings', P.editSettings(env, { reader: 'Curious adults', structure: 'story first' }, 'Make the tone warmer', [{ owner: 'Hello', editor: 'Hi' }])],
       ['suggest', P.suggest(env, 'Western art', 'Painting through the ages', ['Renaissance', 'Baroque'])]
     ];
     for (const [name, prompt] of rows) record(`book2-${name}.${tag}`, `core/book/steps.ts prompts.${name}`, language, prompt);

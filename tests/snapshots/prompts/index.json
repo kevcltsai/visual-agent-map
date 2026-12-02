@@ -556,21 +556,6 @@
       "language": "zh-CN",
       "schema": true
     },
-    "book2-chat.en": {
-      "builder": "core/book/steps.ts prompts.chat",
-      "language": "en",
-      "schema": false
-    },
-    "book2-chat.zh": {
-      "builder": "core/book/steps.ts prompts.chat",
-      "language": "zh-TW",
-      "schema": false
-    },
-    "book2-chat.zh-CN": {
-      "builder": "core/book/steps.ts prompts.chat",
-      "language": "zh-CN",
-      "schema": false
-    },
     "book2-draft.en": {
       "builder": "core/book/steps.ts prompts.draft",
       "language": "en",
@@ -583,6 +568,21 @@
     },
     "book2-draft.zh-CN": {
       "builder": "core/book/steps.ts prompts.draft",
+      "language": "zh-CN",
+      "schema": false
+    },
+    "book2-edit-settings.en": {
+      "builder": "core/book/steps.ts prompts.edit-settings",
+      "language": "en",
+      "schema": false
+    },
+    "book2-edit-settings.zh": {
+      "builder": "core/book/steps.ts prompts.edit-settings",
+      "language": "zh-TW",
+      "schema": false
+    },
+    "book2-edit-settings.zh-CN": {
+      "builder": "core/book/steps.ts prompts.edit-settings",
       "language": "zh-CN",
       "schema": false
     },

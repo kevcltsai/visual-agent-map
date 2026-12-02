@@ -38,7 +38,7 @@ import reviseTemplate from "./prompts/revise.md";
 import editTemplate from "./prompts/edit.md";
 import proofTemplate from "./prompts/proof.md";
 import notesTemplate from "./prompts/notes.md";
-import chatTemplate from "./prompts/chat.md";
+import editSettingsTemplate from "./prompts/edit-settings.md";
 import suggestTemplate from "./prompts/suggest.md";
 
 /** What every step needs: the model port, the book's language, and the run's abort signal. */
@@ -68,7 +68,6 @@ const REPLY_MAX = 300;
 const MAX_REPLACEMENTS = 40;
 const MAX_FACTS = 40;
 const MAX_FIGURES = 6;
-const MAX_EDITS = 20;
 const DETAILS_MAX = 3000;
 const SHORT = 400;
 
@@ -199,12 +198,21 @@ export const prompts = {
       notes: data(notes),
       chapter: chapter.text
     }),
-  chat: (env: StepEnv, bible: Bible, message: string, turns: { owner: string; editor: string }[]): string =>
-    renderTemplate(chatTemplate, {
-      languageInstruction: language(env, bible.title),
-      bible: data(bible),
-      turns: data(turns),
-      message: data(message)
+  editSettings: (
+    env: StepEnv,
+    settings: BookSettings,
+    message: string,
+    turns: { owner: string; editor: string }[]
+  ): string =>
+    renderTemplate(editSettingsTemplate, {
+      languageInstruction: language(env, ""),
+      message: data(message.replace(/\s+/g, " ").trim().slice(0, 500)),
+      settings: data(
+        Object.fromEntries(BOOK_SETTING_FIELDS.map(field => [field, (settings[field] ?? "").slice(0, VALUE_MAX)]))
+      ),
+      turns: data(
+        turns.slice(-6).map(turn => ({ owner: turn.owner.slice(0, 500), editor: turn.editor.slice(0, REPLY_MAX) }))
+      )
     }),
   suggest: (env: StepEnv, title: string, summary: string, chapters: string[]): string =>
     renderTemplate(suggestTemplate, {
@@ -514,12 +522,12 @@ export function applyReaderNotes(
   );
 }
 
-// ── chat / suggest (no web) ──
+// ── plan edits / settings (no web) ──
 const threadsIn = (value: unknown, bible: Bible): BibleThread[] =>
   list(value, 12)
     .map(parseThread)
     .filter(thread => bible.chapters.some(chapter => chapter.id === thread.plantIn) || bad());
-function parseEdit(value: unknown, index: number, bible: Bible): BibleEdit {
+export function parseEdit(value: unknown, index: number, bible: Bible): BibleEdit {
   const kind = (value as Rec | null)?.kind;
   if (kind === "chapter") {
     const rec = shape(value, ["kind", "chapterId"], ["thesis", "covers", "examples", "role", "bridge"]);
@@ -556,21 +564,28 @@ function parseEdit(value: unknown, index: number, bible: Bible): BibleEdit {
   if (kind === "structure") return { kind, op: parseOp(shape(value, ["kind", "op"]).op, `c${index + 1}`) };
   return bad();
 }
-/** The owner's message at the plan gate: a short reply and the bible edits it asks for. */
-export function chatAtGate(
+/** The start card's talk with the chief editor: a short reply and the settings the message changes (only those that differ from the current ones). No web. */
+export function editSettings(
   env: StepEnv,
-  bible: Bible,
+  settings: BookSettings,
   message: string,
   turns: { owner: string; editor: string }[]
-): Promise<StepResult<{ reply: string; edits: BibleEdit[] }>> {
+): Promise<StepResult<{ reply: string; changes: SettingsSuggestion[] }>> {
   return ask(
     env,
-    { role: "plan", prompt: prompts.chat(env, bible, message, turns), timeoutMs: LIGHT_TIMEOUT_MS },
+    { role: "plan", prompt: prompts.editSettings(env, settings, message, turns), timeoutMs: LIGHT_TIMEOUT_MS },
     text => {
-      const rec = shape(json(text), ["reply", "edits"]);
+      const rec = shape(json(text), ["reply", "changes"]);
+      const reply = str(rec.reply, REPLY_MAX).replace(/\s+/g, " ") || bad();
+      const changes = shape(rec.changes, BOOK_SETTING_FIELDS);
       return {
-        reply: str(rec.reply, REPLY_MAX),
-        edits: list(rec.edits, MAX_EDITS).map((edit, index) => parseEdit(edit, index, bible))
+        reply,
+        changes: BOOK_SETTING_FIELDS.flatMap(field => {
+          const value = str(changes[field], VALUE_MAX).replace(/\s+/g, " ");
+          return value && value !== (settings[field] ?? "").replace(/\s+/g, " ").trim().slice(0, VALUE_MAX)
+            ? [{ field, value }]
+            : [];
+        })
       };
     }
   );

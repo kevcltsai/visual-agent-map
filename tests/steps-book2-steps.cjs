@@ -112,13 +112,26 @@ test('notes: forced chapter id and kind note; extra fields fail', async () => {
   same(await steps.applyReaderNotes(fake([JSON.stringify({ replacements: [{ quote: 'q', replacement: 'r', note: 'n', kind: 'term' }] })]).env, bible, ch, 'x'), { ok: false, code: 'bad_json' });
 });
 
-test('chat: bible edits parsed; unknown chapter, unknown kind, extra fields fail; no web', async () => {
-  const text = JSON.stringify({ reply: 'ok', edits: [{ kind: 'chapter', chapterId: 'c1', thesis: 'new' }, { kind: 'book', terms: [{ canonical: 'A', variants: ['B'] }] }, { kind: 'structure', op: { kind: 'move', reason: 'r', card: 'c2', parent: 'root' } }] });
+test('parseEdit: bible edits parsed; unknown chapter, unknown kind, extra fields fail', () => {
+  const edits = [{ kind: 'chapter', chapterId: 'c1', thesis: 'new' }, { kind: 'book', terms: [{ canonical: 'A', variants: ['B'] }] }, { kind: 'structure', op: { kind: 'move', reason: 'r', card: 'c2', parent: 'root' } }];
+  const out = edits.map((edit, index) => steps.parseEdit(edit, index, bible));
+  assert.equal(out.length, 3); assert.equal(out[2].op.id, 'c3');
+  for (const edit of [{ kind: 'chapter', chapterId: 'zz', thesis: 't' }, { kind: 'weird' }, { kind: 'chapter', chapterId: 'c1', extra: 1 }, { kind: 'structure', op: { kind: 'remove', reason: 'r' } }])
+    assert.throws(() => steps.parseEdit(edit, 0, bible));
+});
+
+test('editSettings: only changed fields come back, single line; extra or missing field, empty reply fail; no web', async () => {
+  const current = { reader: 'adults', tone: 'warm' };
+  const text = JSON.stringify({ reply: 'Made the\ntone dry.', changes: { reader: 'adults', goal: '', angle: '', tone: 'dry\nand sharp', length: '', style: '', structure: 'a story arc' } });
   const { calls, env } = fake([text]);
-  const out = await steps.chatAtGate(env, bible, 'move c2', []);
-  assert.equal(out.value.edits.length, 3); assert.equal(out.value.edits[2].op.id, 'c3'); assert.notEqual(calls[0].web, true);
-  for (const edits of [[{ kind: 'chapter', chapterId: 'zz', thesis: 't' }], [{ kind: 'weird' }], [{ kind: 'chapter', chapterId: 'c1', extra: 1 }], [{ kind: 'structure', op: { kind: 'remove', reason: 'r' } }]])
-    same(await steps.chatAtGate(fake([JSON.stringify({ reply: '', edits })]).env, bible, 'm', []), { ok: false, code: 'bad_json' });
+  const out = await steps.editSettings(env, current, 'drier please', [{ owner: 'hi', editor: 'hello' }]);
+  same(out.value, { reply: 'Made the tone dry.', changes: [{ field: 'tone', value: 'dry and sharp' }, { field: 'structure', value: 'a story arc' }] });
+  assert.notEqual(calls[0].web, true); assert.equal(calls[0].role, 'plan');
+  assert.match(calls[0].prompt, /"reader":"adults"/); assert.match(calls[0].prompt, /drier please/);
+  const all = { goal: '', angle: '', tone: '', length: '', style: '', structure: '', reader: '' };
+  for (const body of [{ reply: 'r', changes: { ...all, extra: 'x' } }, { reply: 'r', changes: { goal: '' } }, { reply: '', changes: all }, { reply: 'r', changes: { ...all, tone: 1 } }, { reply: 'r', changes: all, more: 1 }])
+    same(await steps.editSettings(fake([JSON.stringify(body)]).env, current, 'm', []), { ok: false, code: 'bad_json' });
+  same(await steps.editSettings(fake(['not json']).env, current, 'm', []), { ok: false, code: 'bad_json' });
 });
 
 test('suggest: known fields only, single line, clamped; unknown field or empty fails', async () => {
@@ -171,14 +184,13 @@ test('draft prompt: anti-generated-prose rules; edit prompt flags recurring mach
   assert.equal(r.calls[0].role, 'plan');
 });
 
-test('revise: overview chapter prompt says it only guides; chat accepts architecture, through, threads and bridge', async () => {
+test('revise: overview chapter prompt says it only guides; parseEdit accepts architecture, through, threads and bridge', async () => {
   const ov = { ...bible, chapters: [chapter('c1', { overview: true, children: ['c2'] }), chapter('c2')] };
   const { calls, env } = fake(['word '.repeat(300)]);
   await steps.reviseChapter(env, ov, 'c1', [{ id: 'c1', title: 'A', text: 'd' }], sheet, 300);
   assert.match(calls[0].prompt, /"overview":true/); assert.match(calls[0].prompt, /overview chapter only guides/);
-  const text = JSON.stringify({ reply: 'ok', edits: [{ kind: 'book', architecture: 'journey', through: 'new line', threads: [{ name: 'T', kind: 'question', plantIn: 'c1', payoffIn: ['c2'] }] }, { kind: 'chapter', chapterId: 'c2', bridge: 'hand over' }] });
-  const out = await steps.chatAtGate(fake([text]).env, bible, 'm', []);
-  assert.equal(out.value.edits[0].architecture, 'journey'); assert.equal(out.value.edits[1].bridge, 'hand over');
+  const edits = [{ kind: 'book', architecture: 'journey', through: 'new line', threads: [{ name: 'T', kind: 'question', plantIn: 'c1', payoffIn: ['c2'] }] }, { kind: 'chapter', chapterId: 'c2', bridge: 'hand over' }].map((edit, index) => steps.parseEdit(edit, index, bible));
+  assert.equal(edits[0].architecture, 'journey'); assert.equal(edits[1].bridge, 'hand over');
   for (const edit of [{ kind: 'book', architecture: 'chaos' }, { kind: 'book', threads: [{ name: 'T', kind: 'question', plantIn: 'zz', payoffIn: [] }] }])
-    same(await steps.chatAtGate(fake([JSON.stringify({ reply: '', edits: [edit] })]).env, bible, 'm', []), { ok: false, code: 'bad_json' });
+    assert.throws(() => steps.parseEdit(edit, 0, bible));
 });

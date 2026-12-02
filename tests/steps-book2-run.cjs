@@ -7,6 +7,7 @@ const S = require('./support.cjs');
 const { BookRun } = S.load('core/book/book-run.ts');
 const cf = S.load('core/book/chapter-file.ts');
 const types = S.load('core/book/types.ts');
+const img = S.load('core/book/images.ts');
 
 const plain = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -34,7 +35,7 @@ function fakeAi(list, over = {}) {
   const calls = [];
   const kindOf = req => req.role === 'images' ? 'fit' : /^You gather facts/.test(req.prompt) ? 'research' : /^You are the author of one chapter/.test(req.prompt) ? 'draft'
     : /^You are the author revising/.test(req.prompt) ? 'revise' : /^You are the chief editor reading/.test(req.prompt) ? 'edit' : /^You are an independent proofreader/.test(req.prompt) ? 'proof'
-      : /^You are the chief editor designing/.test(req.prompt) ? 'plan' : /^You are the chief editor talking/.test(req.prompt) ? 'chat' : /^You apply a reader/.test(req.prompt) ? 'notes' : 'other';
+      : /^You are the chief editor designing/.test(req.prompt) ? 'plan' : /^You apply a reader/.test(req.prompt) ? 'notes' : 'other';
   const chapterOf = (kind, prompt) => kind === 'revise' ? /Your chapter id: (\S+)/.exec(prompt)?.[1] : kind === 'proof' ? /chapterId is always (\S+?)\./.exec(prompt)?.[1]
     : kind === 'research' || kind === 'draft' ? /^\{"id":"([^"]+)"/m.exec(prompt)?.[1] : undefined;
   const defaults = {
@@ -46,7 +47,6 @@ function fakeAi(list, over = {}) {
     proof: () => NONE,
     fit: () => JSON.stringify({ fits: true, caption: '一台研磨機。' }),
     notes: () => JSON.stringify({ replacements: [] }),
-    chat: () => JSON.stringify({ reply: '好', edits: [] })
   };
   const count = {};
   return {
@@ -91,7 +91,7 @@ function setup({ n = 3, over = {}, files = {}, loadRun, language = 'zh-TW' } = {
   let seq = 0;
   const host = {
     ai, vault,
-    fetch: async () => ({ status: 200, text: JSON.stringify({ query: { pages: [{ title: 'File:Coffee grinder 1.jpg', index: 1, imageinfo: [{ url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Coffee_grinder_1.jpg', thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Coffee_grinder_1.jpg/1280px-Coffee_grinder_1.jpg', mime: 'image/jpeg', thumbmime: 'image/jpeg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Coffee_grinder_1.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, ImageDescription: { value: 'A burr grinder' }, Categories: { value: 'Coffee' } } }] }] } }) }),
+    fetch: async () => ({ status: 200, text: JSON.stringify({ query: { pages: [{ title: 'File:Coffee grinder 1.jpg', index: 1, imageinfo: [{ url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Coffee_grinder_1.jpg', thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Coffee_grinder_1.jpg/1280px-Coffee_grinder_1.jpg', mime: 'image/jpeg', thumbmime: 'image/jpeg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Coffee_grinder_1.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, ImageDescription: { value: 'A burr grinder 論點' }, Categories: { value: 'Coffee' } } }] }] } }) }),
     download: async () => ({ status: 200, headers: { 'Content-Type': 'image/jpeg' }, bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).buffer }),
     async readMap() {
       return {
@@ -106,6 +106,9 @@ function setup({ n = 3, over = {}, files = {}, loadRun, language = 'zh-TW' } = {
     undone: [], undoResult: () => ({ edit: { applied: [], rejected: [], before: { rootId: 'root', nodes: [] } }, chapters: map.list.map(id => ({ id, title: `章${id}`, path: `B/${id}.md` })) }),
     changed: () => { changes.n++; },
     async setFields(path, patch) { fields.push([path, patch]); },
+    covers: { saved: [], records: [], saveResult: undefined },
+    async saveCover(folder, title, url, download) { host.covers.saved.push([folder, title, url, download.ext]); return host.covers.saveResult ?? { ok: true, file: `${folder}/${title}.${download.ext}` }; },
+    async setCover(path, record) { host.covers.records.push([path, record]); store.set(path, store.get(path).replace(/^---\n/, `---\nbook-cover: ${img.coverFrontmatterValue(record)}\n`)); },
     now: () => '2026-12-02T00:00:00Z',
     newId: () => `run${++seq}`,
     log: line => logs.push(line),
@@ -187,13 +190,12 @@ test('research that arrives after the plan changed is dropped; the chapter is re
   const late = gate();
   const t = setup({
     over: {
-      research: async (_r, id, n) => { if (id === 'c2' && n === 1) await late.open; return sheetJson(id, n); },
-      chat: () => JSON.stringify({ reply: '好', edits: [{ kind: 'chapter', chapterId: 'c2', thesis: '新論點' }] })
+      research: async (_r, id, n) => { if (id === 'c2' && n === 1) await late.open; return sheetJson(id, n); }
     }
   });
   await t.run.load();
   await t.run.start();
-  const r = await t.run.chat('改第二章', []);
+  const r = await t.run.editPlan([{ kind: 'chapter', chapterId: 'c2', thesis: '新論點' }]);
   assert.equal(r.ok, true);
   late.release();
   await t.run.whenIdle();
@@ -447,7 +449,7 @@ test('proof notes: a v1 body record on a hand-edited chapter is rewritten as v2 
 });
 
 // ── B4 C1: owner actions and UI state ──
-const placedFetch = names => async () => ({ status: 200, text: JSON.stringify({ query: { pages: names.map((n, i) => ({ title: `File:${n}.jpg`, index: i + 1, imageinfo: [{ url: `https://upload.wikimedia.org/wikipedia/commons/a/ab/${n}.jpg`, thumburl: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/${n}.jpg/1280px-${n}.jpg`, mime: 'image/jpeg', thumbmime: 'image/jpeg', descriptionurl: `https://commons.wikimedia.org/wiki/File:${n}.jpg`, extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, ImageDescription: { value: 'A burr grinder' }, Categories: { value: 'Coffee' } } }] })) } }) });
+const placedFetch = names => async () => ({ status: 200, text: JSON.stringify({ query: { pages: names.map((n, i) => ({ title: `File:${n}.jpg`, index: i + 1, imageinfo: [{ url: `https://upload.wikimedia.org/wikipedia/commons/a/ab/${n}.jpg`, thumburl: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/${n}.jpg/1280px-${n}.jpg`, mime: 'image/jpeg', thumbmime: 'image/jpeg', descriptionurl: `https://commons.wikimedia.org/wiki/File:${n}.jpg`, extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, ImageDescription: { value: 'A burr grinder 論點' }, Categories: { value: 'Coffee' } } }] })) } }) });
 const withFigure = { draft: (_r, id) => id === 'c1' ? `${body('c1', 'A')}\n\n${MARKER}\n` : body(id, 'A'), revise: (_r, id) => id === 'c1' ? `${body('c1', 'B')}\n\n${MARKER}\n` : body(id, 'B') };
 
 test('UI state: changed fires on commits and work changes, working names the chapter and step, busy follows the drive and side operations', async () => {
@@ -509,6 +511,7 @@ test('map changed: load and resume pause with map; keepMap takes the map as it i
   const stopping = t.run.stop();
   hold.release();
   await stopping;
+  await going;
   await going;
   await t.run.whenIdle();
   t.map.list = ['c1', 'c2'];
@@ -573,6 +576,111 @@ test('editAgain: a book whose texts did not change is edited again but nothing i
   await t.run.whenIdle();
   assert.equal(t.ai.of('edit').length, 2);
   assert.equal(t.ai.of('proof').length, 3);
+});
+
+test('editAgain: open issues of chapters that are not proofread again stay; the editor\'s old issues and the issues of re-proofed chapters are replaced', async () => {
+  const issue = (chapterId, problem) => ({ chapterId, quote: `${chapterId}的獨特句子B。`, problem });
+  const t = setup({
+    n: 2,
+    over: {
+      edit: (_r, _i, n) => JSON.stringify(n === 1
+        ? { replacements: [], open: [issue('c2', 'editor-old')] }
+        : { replacements: [{ chapterId: 'c2', quote: 'c2的獨特句子B。', replacement: 'c2的再修句子。', kind: 'voice', note: '再順' }], open: [issue('c1', 'editor-new')] }),
+      proof: (_r, id, n) => JSON.stringify({ replacements: [], open: [issue(id, `proof-${id}-${n}`)] })
+    }
+  });
+  await toDone(t);
+  const problems = () => sidecar(t.vault).open.map(i => i.problem).sort();
+  assert.deepEqual(problems(), ['editor-old', 'proof-c1-1', 'proof-c2-1']);
+  await t.run.editAgain();
+  await t.run.whenIdle();
+  assert.deepEqual(t.ai.of('proof').slice(2).map(c => c.id), ['c2'], 'only c2 changed');
+  assert.deepEqual(problems(), ['editor-new', 'proof-c1-1', 'proof-c2-2'], 'c1 keeps its proof issue; c2 and the editor are replaced');
+  assert.deepEqual(plain(t.run.state().open).map(i => i.problem).sort(), problems());
+  assert.deepEqual(plain(t.run.state().data.editor.open).map(i => i.problem).sort(), problems(), 'the Map.md copy follows');
+});
+
+test('keepMap: a chapter added on the map after drafting goes back to drafting for the new chapter only and the editor reads the book again', async () => {
+  const hold = gate();
+  const t = setup({ n: 2, over: { edit: async (_r, _i, n) => { if (n === 1) await hold.open; return NONE; } } });
+  await toGate(t);
+  const going = t.run.approve();
+  while (!t.ai.of('edit').length) await tick();
+  const stopping = t.run.stop();
+  hold.release();
+  await stopping;
+  await going;
+  t.map.list = ['c1', 'c2', 'c3'];
+  t.vault.files.set('B/c3.md', raw('章c3'));
+  assert.deepEqual(plain(await t.run.resume()), { ok: false, code: 'map' });
+  assert.deepEqual(plain(await t.run.keepMap()), { ok: true });
+  await t.run.whenIdle();
+  const v = t.run.state();
+  assert.equal(v.data.phase, 'done');
+  assert.deepEqual(t.ai.of('draft').map(c => c.id).sort(), ['c1', 'c2', 'c3'], 'c1 and c2 are not written again');
+  assert.equal(t.ai.of('edit').length, 2, 'the editor ran again over three chapters');
+  assert.ok(t.ai.of('edit')[1].prompt.includes('c3的獨特句子'), 'and saw the new chapter');
+  assert.deepEqual(plain(v.data.accepted), ['c1', 'c2', 'c3']);
+});
+
+const THREE = ['Coffee_grinder_1', 'Coffee_grinder_2', 'Coffee_grinder_3'];
+test('chapter covers: every chapter gets its own cover (not the book\'s pictures, not each other\'s), saved in the cover folder and recorded on the chapter note', async () => {
+  const t = setup({ n: 2, over: withFigure });
+  t.host.fetch = placedFetch(THREE);
+  await toDone(t);
+  const { saved, records } = t.host.covers;
+  assert.deepEqual(saved.map(s => s[0]), ['B/封面圖', 'B/封面圖']);
+  assert.deepEqual(records.map(r => r[0]).sort(), ['B/c1.md', 'B/c2.md']);
+  assert.ok(records.every(([, r]) => r.missing === false && r.file.startsWith('B/封面圖/') && r.key && r.source.startsWith('https://commons.wikimedia.org/')));
+  const fig = cf.readBodyRecord(chapterText(t.vault, 'c1')).figures[0];
+  const hashes = [...records.map(([, r]) => img.figureHash(r.key)), fig.hash];
+  assert.equal(new Set(hashes).size, 3, 'three different pictures');
+  assert.ok(saved.every(s => s[1].startsWith('章c')), 'the file is named after the chapter');
+});
+
+test('chapter covers: a picture nobody has is recorded as missing; a chapter that already records a cover is left alone and its cover is not reused', async () => {
+  const none = setup({ n: 2 });
+  none.host.fetch = async () => ({ status: 200, text: JSON.stringify({ query: { pages: [] } }) });
+  await toDone(none);
+  assert.deepEqual(plain(none.host.covers.records.map(r => r[1])), [{ missing: true, off: false }, { missing: true, off: false }]);
+  assert.equal(none.host.covers.saved.length, 0);
+  const t = setup({ n: 2, files: { c1: raw('章c1').replace('title: 章c1', `title: 章c1\nbook-cover: ${img.coverFrontmatterValue({ file: 'B/封面圖/x.jpg', key: 'coffee_grinder_1.jpg', missing: false, off: false })}`) } });
+  t.host.fetch = placedFetch(['Coffee_grinder_1', 'Coffee_grinder_2']);
+  await toDone(t);
+  assert.deepEqual(t.host.covers.records.map(r => r[0]), ['B/c2.md']);
+  assert.equal(t.host.covers.records[0][1].key, 'coffee_grinder_2.jpg');
+  const again = t.host.covers.records.length;
+  await t.run.editAgain();
+  await t.run.whenIdle();
+  assert.equal(t.host.covers.records.length, again, 'a chapter note that records a cover is not searched again');
+});
+
+test('chapter covers: a failed save or download writes no record; a stop while saving writes none either', async () => {
+  const bad = setup({ n: 1 });
+  bad.host.covers.saveResult = { ok: false };
+  await toDone(bad);
+  assert.equal(bad.host.covers.saved.length > 0, true);
+  assert.equal(bad.host.covers.records.length, 0, 'the save failed');
+  let looks = 0;
+  const dl = setup({ n: 1 });
+  const ok = dl.host.download;
+  dl.host.download = async (url, ...rest) => { return ++looks === 1 ? ok(url, ...rest) : { status: 404, headers: {}, bytes: new ArrayBuffer(0) }; };
+  await toDone(dl);
+  assert.equal(dl.host.covers.saved.length, 0, 'the cover download failed after the look');
+  assert.ok(dl.host.covers.records.every(r => r[1].missing), 'no cover file is recorded (a later look that cannot see its picture reads as not found)');
+  const hold = gate();
+  const t = setup({ n: 1 });
+  const save = t.host.saveCover;
+  let reached = false;
+  t.host.saveCover = async (...a) => { reached = true; await hold.open; return save(...a); };
+  await toGate(t);
+  const going = t.run.approve();
+  while (!reached) await tick();
+  const stopping = t.run.stop();
+  hold.release();
+  await stopping;
+  await going;
+  assert.equal(t.host.covers.records.length, 0, 'stopped: no record');
 });
 
 test('refindFigure: another picture replaces the placed one (block, record, sources) and restoreFigure puts the old one back; busy and legacy figures are refused', async () => {
@@ -655,7 +763,6 @@ test('editPlan: chapter and book edits apply at the gate and the changed chapter
   assert.equal(t.ai.of('research').length, researched + 1, 'only c1 is researched again');
   assert.equal(sidecar(t.vault).bible.chapters[0].thesis, '新的論點');
   assert.deepEqual(plain(await t.run.editPlan([{ kind: 'book', threads: [THREAD] }])), { ok: true, applied: 1, skipped: 0 });
-  assert.equal(t.ai.of('chat').length, 0);
   await t.run.approve();
   await t.run.whenIdle();
   assert.deepEqual(plain(await t.run.editPlan([])), { ok: false, code: 'wrong_phase' }, 'not after the writing started');

@@ -313,3 +313,20 @@ test('composeFigure: markdown-active characters in caption, subject and licence 
   for (const bad of ['%', '#', '$', '==', '~', '<', '`', '|', '\\', '//']) assert.ok(!rest.includes(bad), bad);
   assert.ok(out.block.split('\n')[1].includes('hide') && /^\*[^*]+\*$/.test(out.block.split('\n')[1]));
 });
+
+test('cover save helpers: folder per language, safe file name with the picture hash, path stays in the folder, frontmatter value reads back', () => {
+  assert.equal(img.coverFolderName('zh-TW'), '封面圖');
+  assert.equal(img.coverFolderName('en'), 'Covers');
+  const name = img.coverFileName('Ch: 1/2 [a]^#', URL1, 'jpg');
+  assert.match(name, /^Ch 1 2 a-[0-9a-f]{8}\.jpg$/);
+  assert.equal(img.coverFileName('x', URL1, 'jpg'), img.coverFileName('x', URL1.replace('upload', 'upload'), 'jpg'), 'same picture, same name');
+  assert.match(img.coverFileName('...', URL1, 'png'), /^cover-/);
+  assert.equal(img.coverFileName('x', URL1, 'gif'), undefined);
+  assert.equal(img.coverPath('B/封面圖', name), `B/封面圖/${name}`);
+  for (const bad of ['../x.jpg', 'a/b.jpg', '.hidden', '']) assert.equal(img.coverPath('B/Covers', bad), undefined, bad);
+  assert.equal(img.coverPath('B/../Covers', 'a.jpg'), undefined);
+  const rec = { file: 'B/Covers/a.jpg', key: 'a.jpg', caption: 'A "quoted" one', source: 'https://commons.wikimedia.org/wiki/File:A.jpg', missing: false, off: true };
+  const read = value => img.readCoverRecord(`---\ntitle: T\nbook-cover: ${value}\n---\n# T\n`);
+  assert.deepEqual(JSON.parse(JSON.stringify(read(img.coverFrontmatterValue(rec)))), rec);
+  assert.deepEqual(JSON.parse(JSON.stringify(read(img.coverFrontmatterValue({ missing: true, off: false })))), { missing: true, off: false });
+});

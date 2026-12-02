@@ -120,7 +120,13 @@ import {
 } from "./presentation-mode";
 import { bookStructure, type BookStructure } from "../../core/book/card-place";
 import { selectionOutputLanguage } from "../../core/content-language";
-import { alignSiblingsToScreen, bookChapterOrder, bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
+import {
+  alignSiblingsToScreen,
+  bookChapterOrder,
+  bookReadingOrder,
+  bySiblingAxis,
+  readingOrder
+} from "./presentation-order";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
 import { MergeDraftModal } from "./merge-draft-modal";

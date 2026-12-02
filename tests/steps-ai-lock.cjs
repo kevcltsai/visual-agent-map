@@ -829,7 +829,7 @@ const { assertLockedBeforeRunAndApply } = require('./support-annotation-guards.c
 const LOCKED_NOTE = '---\ntype: topic\nai-locked: true\n---\n\nSome text to rewrite.\n';
 const OPEN_NOTE = '---\ntype: topic\n---\n\nSome text to rewrite.\n';
 
-test('08 annotations: a locked or managed note gets no AI call and a locked notice; the guard runs again before the write', () => {
+test('08 annotations controller source: the lock check runs before the AI call (refusal notice, then return) and again before the write', () => {
   assertLockedBeforeRunAndApply();
 });
 
@@ -924,7 +924,7 @@ test('fix B1: an AI-generated outline is blocked at import when the parent got l
   assert.equal(h.view.map.nodes.length, count + 1, 'the pasted outline still goes in');
 });
 
-test('fix M2a: annotations: a note locked while the AI runs is not written when the result arrives', () => {
+test('fix M2a: annotations controller source: apply re-checks the lock before the write, so a note locked while the AI runs is refused (source-order check)', () => {
   assertLockedBeforeRunAndApply();
   const { planBatch } = S.load('experiences/markdown-context/annotations/model.ts');
   const doc = 'Some text to rewrite.';

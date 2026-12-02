@@ -19,7 +19,7 @@ const cases = {
 const note = c => `---\n${c.fm}---\n\nSome text to rewrite. ${embed}\n\n${c.tail}`;
 
 for (const [name, c] of Object.entries(cases)) {
-  test(`editor writers: annotations refuse ${name} before the AI call and before the edit`, () => {
+  test(`editor writers: annotations controller source: lock check before the AI call and before the edit; admission refuses ${name}`, () => {
     const parse = text => require('yaml').parse(text);
     const refusal = livingEditorRefusal(note(c), parse);
     assert.ok(refusal, 'the editor-side admission refuses this note');

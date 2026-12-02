@@ -318,7 +318,7 @@ test('entry markdown selection AI: the repository names a managed note, and only
   assert.equal(await plain.repo.isArgumentManagedNote(plain.nodes[0].path), false, 'a map without argumentMap behaves as before');
 });
 
-test('entry markdown annotations: a managed note opened in the editor gets no model call and no write', () => {
+test('entry markdown annotations controller source: the managed-note lock check runs before the model call and the write', () => {
   require('./support-annotation-guards.cjs').assertLockedBeforeRunAndApply();
   const main = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
   assert.match(main, /isManagedNote: notePath => this\.repo\.isArgumentManagedNote\(notePath\)/, 'main.ts hands the controller the repository question');

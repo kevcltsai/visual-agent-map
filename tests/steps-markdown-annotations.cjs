@@ -46,6 +46,16 @@ test('locate keeps the stored offsets, follows moved text, and uses prefix/suffi
   assert.deepEqual(range(locate('xx' + doc, bare)), { from: 24, to: 27 });
 });
 
+test('relocateAll: an annotation marked "changed" whose text is found again is located with no failure and no failureNote', () => {
+  const doc = 'one two three';
+  const a = { ...annotate(doc, 'two', 'y', 'a'), failure: 'changed', failureNote: 'text changed' };
+  const { located, orphans } = relocateAll(doc, [a]);
+  assert.equal(orphans.length, 0);
+  assert.equal(located.length, 1);
+  assert.equal(located[0].failure, undefined);
+  assert.equal(located[0].failureNote, undefined);
+});
+
 test('relocateAll anchors what it can and keeps the rest as "changed" orphans', () => {
   const doc = 'one two three';
   const a = annotate(doc, 'one', 'x', 'a');

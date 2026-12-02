@@ -29,7 +29,7 @@ class FakeElement {
   remove() {}
 }
 
-function setup(modelRef) {
+function setup(modelRef, autoOpen = true) {
   const listeners = {};
   class Component {
     load() { this.onload?.(); }
@@ -59,7 +59,7 @@ function setup(modelRef) {
     metadataCache: { getFirstLinkpathDest: () => null }
   };
   const sentModels = [];
-  const ai = new MarkdownImageAction(app, { model: () => modelRef.value, imageNeedsCodex: () => modelRef.value.startsWith('claude:'), autoOpen: () => true, language: () => 'English', run: async (_prepared, model) => { sentModels.push(model); return ''; } });
+  const ai = new MarkdownImageAction(app, { model: () => modelRef.value, imageNeedsCodex: () => modelRef.value.startsWith('claude:'), autoOpen: () => autoOpen, language: () => 'English', run: async (_prepared, model) => { sentModels.push(model); return ''; } });
   ai.load();
   const fire = (type, event = {}) => { for (const listener of listeners[type] ?? []) listener(event); };
   return { ai, app, fire, sentModels, image: new HTMLImageElement() };
@@ -114,4 +114,31 @@ test('the image action takes the model from plugin.currentModelChoice()', () => 
   assert.match(main, /imageNeedsCodex: \(\) => this\.runtimeIdFor\(this\.currentModelChoice\(\)\.model\) === "claude"/);
   const action = fs.readFileSync(path.join(root, 'experiences/markdown-context/image-action.ts'), 'utf8');
   assert.doesNotMatch(action, /this\.model\b/, 'the action keeps no model copy');
+});
+
+test('auto-open off: clicking an image opens no translate action; on, it does', () => {
+  const off = setup({ value: 'gpt-5.6-luna' }, false);
+  off.fire('click', { target: off.image });
+  assert.equal(off.app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-pill')), undefined);
+  const on = setup({ value: 'gpt-5.6-luna' }, true);
+  on.fire('click', { target: on.image });
+  assert.ok(on.app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-pill')), 'the pill appears with the setting on');
+});
+
+test('the auto-open setting defaults to on, an older save keeps it on, and it is wired into the image action and settings tab', () => {
+  const { DEFAULT_SETTINGS } = load('repository.ts', { obsidian: { App: class {}, TFile: class {}, TFolder: class {}, normalizePath: value => value, parseYaml: () => ({}), stringifyYaml: () => '' } });
+  assert.equal(DEFAULT_SETTINGS.markdownSelectionAiAutoOpen, true);
+  assert.match(fs.readFileSync(path.join(root, 'settings-from-saved.ts'), 'utf8'), /markdownSelectionAiAutoOpen: saved\?\.markdownSelectionAiAutoOpen !== false/);
+  const main = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
+  assert.match(main, /new MarkdownImageAction\(this\.app, \{[\s\S]*?autoOpen: \(\) => this\.settings\.markdownSelectionAiAutoOpen/);
+  const tab = fs.readFileSync(path.join(root, 'ui/settings-tab.ts'), 'utf8');
+  assert.match(tab, /this\.plugin\.settings\.markdownSelectionAiAutoOpen = value/);
+});
+
+test('annotations controller source check: the annotate-selection command refuses outside source mode (reading mode)', () => {
+  const source = fs.readFileSync(path.join(root, 'experiences/markdown-context/annotations/controller.ts'), 'utf8');
+  const start = source.indexOf('annotateSelection(checking: boolean): boolean {');
+  assert.ok(start >= 0, 'annotateSelection exists');
+  const body = source.slice(start, source.indexOf('\n  }\n', start));
+  assert.match(body, /view\.getMode\(\) !== "source"\) return false/);
 });

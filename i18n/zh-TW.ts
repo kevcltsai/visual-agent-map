@@ -60,6 +60,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.analysis_build_intro":
     "AI 會讀取此範圍內主題的標題與摘要，針對你的目標提出分析樹。在你檢視並建立之前，不會寫入任何內容。",
   "ui.analysis_build_scope_0_1": "材料：{0} · {1} 個主題",
+  "ui.analysis_build_scope_one_0": "材料：{0} · 1 個主題",
   "ui.analysis_build_scope_none": "材料：尚未選擇",
   "ui.analysis_build_scope_choose": "選擇主題…",
   "ui.analysis_build_scope_select": "範圍主題",
@@ -74,6 +75,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.analysis_build_generating": "正在生成分析樹… 不會寫入你的筆記。",
   "ui.analysis_build_not_started": "分析樹沒有開始。",
   "ui.analysis_build_ready_0": "草稿已完成：{0} 個主題。尚未寫入任何筆記。",
+  "ui.analysis_build_ready_one": "草稿已完成：1 個主題。尚未寫入任何筆記。",
   "ui.analysis_build_no_topics": "這張心智圖沒有主題，無法建立分析樹。",
   "ui.analysis_build_scope_gone": "範圍主題已不在這張圖中，請重新選擇範圍。",
   "ui.analysis_review_heading": "確認大綱",

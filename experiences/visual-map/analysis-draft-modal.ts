@@ -348,7 +348,11 @@ export class AnalysisDraftModal extends Modal {
   private syncScope(): void {
     const described = this.rootId ? this.host.describe(this.rootId) : null;
     this.scopeLabel.setText(
-      described ? t("ui.analysis_build_scope_0_1", described.title, described.nodes) : t("ui.analysis_build_scope_none")
+      !described
+        ? t("ui.analysis_build_scope_none")
+        : described.nodes === 1
+          ? t("ui.analysis_build_scope_one_0", described.title)
+          : t("ui.analysis_build_scope_0_1", described.title, described.nodes)
     );
   }
 
@@ -465,7 +469,7 @@ export class AnalysisDraftModal extends Modal {
     const count = draftPreorder(result.draft.nodes).length || result.draft.nodes.length;
     this.result = this.contentEl.createDiv({
       cls: "vam-hint",
-      text: t("ui.analysis_build_ready_0", count),
+      text: count === 1 ? t("ui.analysis_build_ready_one") : t("ui.analysis_build_ready_0", count),
       attr: { role: "status" }
     });
   }

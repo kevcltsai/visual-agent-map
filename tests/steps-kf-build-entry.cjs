@@ -71,7 +71,7 @@ test('Generate passes the trimmed goal and framework lines (blanks dropped); suc
   fwBox(m).value = 'Cause\n\n  Cost \r\nFix\n';
   btn(m, 'ui.analysis_build_generate').click(); await settle();
   assert.deepEqual(JSON.parse(JSON.stringify(m.calls.generate[0].input)), { rootId: 'r', goal: 'Why churn?', framework: ['Cause', 'Cost', 'Fix'] });
-  assert.equal(dom.texts(m.el).includes(t('ui.analysis_build_ready_0', 1)), true);
+  assert.equal(dom.texts(m.el).includes(t('ui.analysis_build_ready_one')), true);
   assert.equal(btn(m, 'ui.analysis_build_generate').hidden, false);
   assert.deepEqual(JSON.parse(JSON.stringify(frameworkLines(' a \n\n b'))), ['a', 'b']);
 });
@@ -197,7 +197,7 @@ test('KF23: the labels exist in all three locales and differ from each other', (
   const read = f => fs.readFileSync(path.join(root, 'i18n', f), 'utf8');
   for (const file of ['en.ts', 'zh-TW.ts', 'zh-CN.ts']) for (const key of keys) assert.match(read(file), new RegExp(`"${key}": "[^"]+"`), `${file} ${key}`);
   assert.match(read('zh-TW.ts'), /"ui.analysis_build_title": "建立 Bottom-up 分析樹"/);
-  assert.match(read('zh-CN.ts'), /"ui.analysis_build_title": "建立 Bottom-up 分析树"/);
+  assert.match(read('zh-CN.ts'), /"ui.analysis_build_title": "新建 Bottom-up 分析树"/);
 });
 
 // ---- the entry points and the view's host --------------------------------------------------------------------------------

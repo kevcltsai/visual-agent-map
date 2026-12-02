@@ -93,7 +93,10 @@ export function relocateAll(
       orphans.push({ ...annotation, failure: "changed" });
       continue;
     }
-    located.push(withRange(doc, annotation, at.from, at.to));
+    // Found again: an earlier "text changed" (e.g. read before the note's text had loaded) no longer holds.
+    const found =
+      annotation.failure === "changed" ? { ...annotation, failure: undefined, failureNote: undefined } : annotation;
+    located.push(withRange(doc, found, at.from, at.to));
   }
   return { located: located.sort((a, b) => a.from - b.from), orphans };
 }

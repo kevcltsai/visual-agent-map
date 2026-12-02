@@ -1,4 +1,4 @@
-import { ChangeSet } from "@codemirror/state";
+import { ChangeSet, Text as DocText } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import {
   Component,
@@ -6,6 +6,7 @@ import {
   Menu,
   Notice,
   Platform,
+  TFile,
   editorInfoField,
   loadMermaid,
   parseYaml,
@@ -33,7 +34,8 @@ import {
   withRange,
   type Annotation,
   type AnnotationFailure,
-  type BatchResult
+  type BatchResult,
+  type BatchTarget
 } from "./model";
 import type { AnnotationStore } from "./store";
 
@@ -91,6 +93,8 @@ export class MarkdownAnnotations extends Component {
   private card: { el: HTMLElement; id: string; close(): void } | null = null;
   private cardTimer: number | null = null;
   private lastPopup = "";
+  /** False once unloaded: late timers and run endings must not draw again. */
+  private alive = false;
 
   private store: AnnotationStore;
 
@@ -130,6 +134,7 @@ export class MarkdownAnnotations extends Component {
   });
 
   onload(): void {
+    this.alive = true;
     const refresh = (): void => {
       this.syncHeaders();
       for (const cm of this.editors) if (this.loaded.get(cm) !== pathOfCm(cm)) this.loadMarks(cm);
@@ -142,7 +147,8 @@ export class MarkdownAnnotations extends Component {
       this.app.workspace.on("editor-menu", (menu, editor, info) => {
         if (!(info instanceof MarkdownView) || !info.file || !editor.somethingSelected()) return;
         const view = info;
-        const { from, to } = selectionOf(editor);
+        // The view's editor reports note offsets even inside a table cell's own editor.
+        const { from, to } = selectionOf(view.editor);
         menu.addItem(item =>
           item
             .setSection("title")
@@ -184,6 +190,7 @@ export class MarkdownAnnotations extends Component {
   }
 
   onunload(): void {
+    this.alive = false;
     for (const run of this.runs.values()) run.controller.abort();
     this.runs.clear();
     this.box?.close();
@@ -223,8 +230,10 @@ export class MarkdownAnnotations extends Component {
   /** Loads the stored annotations of the editor's note into its marks, re-anchoring them to the text. */
   private loadMarks(cm: EditorView): void {
     const path = pathOfCm(cm);
-    if (!path || !this.editors.has(cm)) return;
+    if (!this.alive || !path || !this.editors.has(cm)) return;
     const stored = this.store.get(path);
+    // The note's text has not loaded yet: anchoring now would mark every annotation as changed.
+    if (stored.length && cm.state.doc.length === 0) return;
     const { located, orphans } = relocateAll(cm.state.doc.toString(), stored);
     this.loaded.set(cm, path);
     if (stored.length) this.store.set(path, [...located, ...orphans]);
@@ -239,6 +248,7 @@ export class MarkdownAnnotations extends Component {
       window.setTimeout(() => this.loadMarks(cm), 0);
       return;
     }
+    if (!before.size && !this.store.get(path).length) return;
     const doc = cm.state.doc.toString();
     const marks = new Map(markedRanges(cm).map(mark => [mark.id, mark]));
     const next: Annotation[] = [];
@@ -279,7 +289,7 @@ export class MarkdownAnnotations extends Component {
   // ── adding ────────────────────────────────────────────────────────────
 
   private onSelectionDone(): void {
-    if (this.box || this.card) return;
+    if (!this.alive || this.box || this.card) return;
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (!view?.file || view.getMode() !== "source" || !this.modes.get(view)) return;
     if (!view.containerEl.contains(document.activeElement)) return;
@@ -336,7 +346,11 @@ export class MarkdownAnnotations extends Component {
       close();
       if (!annotation || view.file?.path !== path) return;
       const list = this.list(path);
-      const clash = annotationAt(list, annotation.from, annotation.to);
+      const clash = annotationAt(
+        list.filter(item => item.failure !== "changed" || this.isShown(path, item.id)),
+        annotation.from,
+        annotation.to
+      );
       if (clash) {
         this.showCard(path, clash.id, rect);
         return;
@@ -386,8 +400,7 @@ export class MarkdownAnnotations extends Component {
       const hit = this.cellAt(event.clientX, event.clientY);
       if (hit) ({ id, rect } = hit);
     }
-    const view = this.markdownViews().find(item => item.containerEl.contains(target));
-    const path = view?.file?.path;
+    const path = id ? this.markdownViews().find(item => item.containerEl.contains(target))?.file?.path : undefined;
     if (id && rect && path && !this.runs.has(path)) {
       this.cancelCardClose();
       if (this.card?.id !== id && !this.box) this.showCard(path, id, rect);
@@ -436,9 +449,14 @@ export class MarkdownAnnotations extends Component {
     const actions = el.createDiv({ cls: "vam-annotation-actions" });
     const remove = actions.createEl("button", { text: t("ui.annotation_delete") });
     const save = actions.createEl("button", { cls: "mod-cta", text: t("ui.annotation_save") });
+    // While the note runs, its result belongs to the instruction that was sent: no edits until it ends.
+    const running = this.runs.has(path);
+    input.readOnly = running;
+    save.disabled = running;
+    remove.disabled = running;
     const commit = (): void => {
       const instruction = input.value.trim();
-      if (!instruction) return;
+      if (!instruction || this.runs.has(path)) return;
       this.update(
         path,
         this.list(path).map(item =>
@@ -449,6 +467,7 @@ export class MarkdownAnnotations extends Component {
     };
     save.addEventListener("click", commit);
     remove.addEventListener("click", () => {
+      if (this.runs.has(path)) return;
       this.update(
         path,
         this.list(path).filter(item => item.id !== id)
@@ -482,7 +501,9 @@ export class MarkdownAnnotations extends Component {
 
   /** Finds the rendered table cell of each annotation inside a table and highlights its text there. */
   private drawCells(cm: EditorView): void {
-    if (!cm.dom.isConnected) return;
+    if (!this.alive || !cm.dom.isConnected) return;
+    const marks = markedRanges(cm);
+    if (!marks.length && !this.cellRanges.has(cm)) return;
     const doc = cm.state.doc.toString();
     const widgets = Array.from(cm.dom.querySelectorAll<HTMLElement>(".cm-table-widget"));
     const found: { id: string; failed: boolean; range: Range }[] = [];
@@ -494,7 +515,7 @@ export class MarkdownAnnotations extends Component {
           return -1;
         }
       });
-      for (const mark of markedRanges(cm)) {
+      for (const mark of marks) {
         const table = tableAt(doc, mark.from);
         if (!table) continue;
         const widget = widgets.find((_item, index) => positions[index] >= table.from && positions[index] <= table.to);
@@ -514,7 +535,7 @@ export class MarkdownAnnotations extends Component {
 
   private paintHighlights(): void {
     const registry = highlightRegistry();
-    if (!registry || typeof Highlight === "undefined") return;
+    if (!this.alive || !registry || typeof Highlight === "undefined") return;
     const plain: Range[] = [];
     const failed: Range[] = [];
     for (const ranges of this.cellRanges.values())
@@ -526,6 +547,7 @@ export class MarkdownAnnotations extends Component {
   // ── header ────────────────────────────────────────────────────────────
 
   private syncHeaders(): void {
+    if (!this.alive) return;
     const views = new Set(this.markdownViews());
     for (const [view, header] of this.headers)
       if (!views.has(view) || !header.wrap.isConnected) {
@@ -559,7 +581,7 @@ export class MarkdownAnnotations extends Component {
     header.status.removeClass("is-running");
     header.runButton.hidden = true;
     header.runButton.toggleClass("mod-cta", true);
-    if (run) {
+    if (run?.count) {
       header.status.addClass("is-running");
       header.status.createSpan({ text: t("ui.annotation_running_0", run.count) });
       const stop = header.status.createEl("button", { cls: "vam-annotation-stop", text: t("ui.annotation_stop") });
@@ -588,7 +610,7 @@ export class MarkdownAnnotations extends Component {
     const runButton = wrap.createEl("button", { cls: "vam-annotation-run mod-cta" });
     runButton.addEventListener("click", () => {
       const path = view.file?.path;
-      if (path) void this.runNote(view, path);
+      if (path) void this.runNote(path);
     });
     const button = wrap.createDiv({ cls: "clickable-icon view-action vam-annotation-button" });
     button.setAttribute("aria-label", t("ui.annotation_mode_toggle"));
@@ -626,52 +648,83 @@ export class MarkdownAnnotations extends Component {
 
   // ── running ───────────────────────────────────────────────────────────
 
-  private async locked(path: string, text: string): Promise<string | null> {
-    let managed = false;
+  private async managed(path: string): Promise<boolean> {
     try {
-      managed = (await this.options.isManagedNote?.(path)) ?? false;
+      return (await this.options.isManagedNote?.(path)) ?? false;
     } catch {
       /* An unreadable map cannot name its cards; the note's own frontmatter decides. */
+      return false;
     }
-    if (managed || noteTextAiLocked(text, parseYaml)) return t("ui.ai_locked_notice");
+  }
+
+  /** Why AI may not write this note's text (AI lock, Living Node), or null. */
+  private textRefusal(text: string): string | null {
+    if (noteTextAiLocked(text, parseYaml)) return t("ui.ai_locked_notice");
     const living = livingEditorRefusal(text, parseYaml);
     if (living) return t(living === "damaged" ? "error.living_node_markers_damaged" : "ui.living_node_use_run_card");
     return null;
   }
 
-  private async runNote(view: MarkdownView, path: string): Promise<void> {
+  private async locked(path: string, text: string): Promise<string | null> {
+    if (await this.managed(path)) return t("ui.ai_locked_notice");
+    return this.textRefusal(text);
+  }
+
+  /** An editing (source or live preview) editor of the note with its marks loaded; a reading view's editor lags the file. */
+  private sourceEditor(path: string): EditorView | null {
+    for (const view of this.markdownViews(path)) {
+      const cm = view.getMode() === "source" ? cmOf(view) : null;
+      if (cm && this.loaded.get(cm) === path) return cm;
+    }
+    return null;
+  }
+
+  /** The note's text and its annotations as they are now: from an editing editor, else from the file. */
+  private async snapshot(path: string): Promise<{ doc: string; annotations: Annotation[] } | null> {
+    const cm = this.sourceEditor(path);
+    if (cm) {
+      const doc = cm.state.doc.toString();
+      const marks = new Map(markedRanges(cm).map(mark => [mark.id, mark]));
+      const annotations = this.list(path).flatMap(item => {
+        const mark = marks.get(item.id);
+        return mark ? [withRange(doc, item, mark.from, mark.to)] : [];
+      });
+      return { doc, annotations };
+    }
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return null;
+    const doc = await this.app.vault.read(file);
+    return { doc, annotations: relocateAll(doc, this.list(path)).located };
+  }
+
+  private async runNote(path: string): Promise<void> {
     if (this.runs.has(path)) return;
+    // Taken before any await: a second click while this one checks is ignored, and stop/unload reach it.
+    const run: Run = { controller: new AbortController(), count: 0 };
+    this.runs.set(path, run);
     this.box?.close();
     this.card?.close();
-    const cm = cmOf(view);
-    if (!cm) return;
-    const doc = cm.state.doc.toString();
-    const refusal = await this.locked(path, doc);
-    if (refusal) {
-      new Notice(refusal);
-      return;
-    }
-    const shown = new Set(markedRanges(cm).map(mark => mark.id));
-    const annotations = this.list(path)
-      .filter(item => shown.has(item.id))
-      .map(item => {
-        const mark = markedRanges(cm).find(range => range.id === item.id);
-        return mark ? withRange(doc, item, mark.from, mark.to) : item;
-      });
-    if (!annotations.length) return;
-    const targets = batchTargets(doc, annotations);
-    const context = batchContext(doc, targets);
-    const prepared = prepareStep(annotateStep, {
-      note: context.text,
-      mode: context.mode,
-      targets,
-      language: this.options.language(annotations.map(item => item.text).join("\n"))
-    });
-    const run: Run = { controller: new AbortController(), count: annotations.length };
-    this.runs.set(path, run);
-    this.outcomes.delete(path);
-    this.syncHeaders();
     try {
+      const snap = await this.snapshot(path);
+      if (!snap || run.controller.signal.aborted) return;
+      const refusal = await this.locked(path, snap.doc);
+      if (refusal) {
+        new Notice(refusal);
+        return;
+      }
+      const { doc, annotations } = snap;
+      if (!annotations.length || run.controller.signal.aborted) return;
+      const targets = batchTargets(doc, annotations);
+      const context = batchContext(doc, targets);
+      const prepared = prepareStep(annotateStep, {
+        note: context.text,
+        mode: context.mode,
+        targets,
+        language: this.options.language(annotations.map(item => item.text).join("\n"))
+      });
+      run.count = annotations.length;
+      this.outcomes.delete(path);
+      this.syncHeaders();
       const raw = await this.options.run(prepared, this.options.model(), run.controller.signal);
       if (run.controller.signal.aborted) return;
       const results = prepared.parse(raw);
@@ -683,7 +736,7 @@ export class MarkdownAnnotations extends Component {
             await intakeAiMarkdownChecked(result.replacement, { kind: "selection-insert" }, mermaidSyntax)
           );
       if (run.controller.signal.aborted) return;
-      await this.apply(path, targets, results, cleaned);
+      await this.apply(path, targets, results, cleaned, run.controller.signal);
     } catch (error) {
       if (!run.controller.signal.aborted) new Notice(error instanceof Error ? error.message : String(error));
     } finally {
@@ -696,7 +749,8 @@ export class MarkdownAnnotations extends Component {
     path: string,
     targets: ReturnType<typeof batchTargets>,
     results: readonly BatchResult[],
-    cleaned: ReadonlyMap<string, string>
+    cleaned: ReadonlyMap<string, string>,
+    signal: AbortSignal
   ): Promise<void> {
     const ids = new Set(targets.flatMap(target => target.annotations.map(item => item.id)));
     const markAll = (failure: AnnotationFailure): void => {
@@ -705,57 +759,115 @@ export class MarkdownAnnotations extends Component {
       );
       this.update(path, list);
     };
-    const view = this.markdownViews(path)[0];
-    const cm = view ? cmOf(view) : null;
-    if (!view || !cm || this.loaded.get(cm) !== path) {
-      markAll("closed");
-      return;
-    }
     // AI lock and Living Node admission again, on the text as it is now.
-    if (await this.locked(path, cm.state.doc.toString())) {
+    const managed = await this.managed(path);
+    if (signal.aborted) return;
+    if (managed) {
       markAll("locked");
       return;
     }
-    const doc = cm.state.doc.toString();
-    const marks = new Map(markedRanges(cm).map(mark => [mark.id, mark]));
-    const outcome = planBatch(
-      doc,
-      targets,
-      results,
-      target => {
-        const mark = marks.get(target.annotations[0].id);
-        if (!mark) return null;
-        if (target.kind === "text") return { from: mark.from, to: mark.to };
-        return tableAt(doc, mark.from);
-      },
-      (target, replacement) => cleaned.get(target.id) ?? replacement
-    );
-    const applied = new Set(outcome.applied);
-    const failures = new Map(outcome.failed.map(item => [item.id, item]));
-    const changes = ChangeSet.of(outcome.changes, doc.length);
-    const remaining: Annotation[] = [];
-    for (const item of this.list(path)) {
-      if (applied.has(item.id)) continue;
-      const failure = failures.get(item.id);
-      const mark = marks.get(item.id);
-      const base = failure ? { ...item, failure: failure.failure, failureNote: failure.note } : item;
-      remaining.push(mark ? { ...base, from: changes.mapPos(mark.from, 1), to: changes.mapPos(mark.to, -1) } : base);
+    const clean = (target: BatchTarget, replacement: string): string => cleaned.get(target.id) ?? replacement;
+    const cm = this.sourceEditor(path);
+    if (cm) {
+      const doc = cm.state.doc.toString();
+      if (this.textRefusal(doc)) {
+        markAll("locked");
+        return;
+      }
+      const marks = new Map(markedRanges(cm).map(mark => [mark.id, { from: mark.from, to: mark.to }]));
+      const settled = settle(doc, this.list(path), marks, targets, results, clean);
+      cm.dispatch({
+        changes: settled.changes,
+        effects: setAnnotationMarks.of(settled.remaining.filter(item => settled.shown.has(item.id)).map(markOf)),
+        userEvent: "vam.annotations"
+      });
+      this.finish(path, settled.remaining, settled.applied);
+      return;
     }
-    const shownAfter = remaining.filter(item => marks.has(item.id) && item.from < item.to);
-    cm.dispatch({
-      changes,
-      effects: setAnnotationMarks.of(shownAfter.map(markOf)),
-      userEvent: "vam.annotations"
+    // No editing view (reading view only, or the note was closed): edit the file itself, checked against its text now.
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile) || !this.markdownViews(path).length) {
+      markAll("closed");
+      return;
+    }
+    let settled: Settled | null = null;
+    let refused = false;
+    await this.app.vault.process(file, data => {
+      if (signal.aborted) return data;
+      if (this.textRefusal(data)) {
+        refused = true;
+        return data;
+      }
+      const ranges = new Map(
+        relocateAll(data, this.list(path)).located.map(item => [item.id, { from: item.from, to: item.to }])
+      );
+      settled = settle(data, this.list(path), ranges, targets, results, clean);
+      return settled.newDoc;
     });
-    const newDoc = cm.state.doc.toString();
-    const next = remaining.map(item =>
-      marks.has(item.id) && item.from < item.to ? withRange(newDoc, item, item.from, item.to) : item
-    );
-    this.update(path, next);
-    if (applied.size) this.outcomes.set(path, { applied: applied.size });
-    // Reading view: the change is made in the hidden editor, so save it to the note.
-    if (view.getMode() !== "source") void view.save();
+    if (refused) markAll("locked");
+    else if (settled) this.finish(path, (settled as Settled).remaining, (settled as Settled).applied);
   }
+
+  private finish(path: string, remaining: Annotation[], applied: number): void {
+    this.update(path, remaining);
+    if (applied) this.outcomes.set(path, { applied });
+  }
+}
+
+interface Settled {
+  changes: ChangeSet;
+  newDoc: string;
+  remaining: Annotation[];
+  /** The remaining annotations that still have text to mark. */
+  shown: Set<string>;
+  applied: number;
+}
+
+/**
+ * Plans the batch on `doc` with each annotation's current range (`ranges`; a target's range is its first annotation's,
+ * or the table around it) and returns the edit plus the annotations left: failed ones with their reason, every one
+ * re-anchored to the new text. Annotations without a range keep their stored place.
+ */
+function settle(
+  doc: string,
+  list: readonly Annotation[],
+  ranges: ReadonlyMap<string, { from: number; to: number }>,
+  targets: readonly BatchTarget[],
+  results: readonly BatchResult[],
+  clean: (target: BatchTarget, replacement: string) => string
+): Settled {
+  const outcome = planBatch(
+    doc,
+    targets,
+    results,
+    target => {
+      const range = ranges.get(target.annotations[0].id);
+      if (!range) return null;
+      return target.kind === "text" ? range : tableAt(doc, range.from);
+    },
+    clean
+  );
+  const applied = new Set(outcome.applied);
+  const failures = new Map(outcome.failed.map(item => [item.id, item]));
+  const changes = ChangeSet.of(outcome.changes, doc.length);
+  const newDoc = changes.apply(DocText.of(doc.split("\n"))).toString();
+  const remaining: Annotation[] = [];
+  const shown = new Set<string>();
+  for (const item of list) {
+    if (applied.has(item.id)) continue;
+    const failure = failures.get(item.id);
+    const base = failure ? { ...item, failure: failure.failure, failureNote: failure.note } : item;
+    const range = ranges.get(item.id);
+    if (!range) {
+      remaining.push(base);
+      continue;
+    }
+    const from = changes.mapPos(range.from, 1);
+    const to = changes.mapPos(range.to, -1);
+    if (from < to) shown.add(item.id);
+    remaining.push(from < to ? withRange(newDoc, base, from, to) : base);
+  }
+  return { changes, newDoc, remaining, shown, applied: applied.size };
 }
 
 /** The CSS Custom Highlight registry (a Map; the bundled DOM types predate its methods). */

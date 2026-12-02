@@ -172,6 +172,15 @@ test('batchContext sends the whole note up to 24000 characters, else windows of 
   assert.ok(edge.text.startsWith(doc.slice(0, 605)) && edge.text.endsWith(doc.slice(-605)));
 });
 
+test('parseBatchResults reads the JSON after a sentence the model wrote first (claude:opus, owner report 12-02)', () => {
+  const ids = ['t1'];
+  const table = '| 指標 | 白話解釋 |\n| --- | --- |\n| 本益比 | 幾年回本 {約} |';
+  const reply = 'Keep empty rows unchanged (add empty cell).\n\n' + JSON.stringify({ results: [{ target: 't1', status: 'ok', replacement: table }] });
+  assert.deepEqual(j(parseBatchResults(reply, ids)), [{ target: 't1', status: 'ok', replacement: table }]);
+  assert.deepEqual(j(parseBatchResults('Here you go:\n```json\n' + JSON.stringify({ results: [{ target: 't1', status: 'skipped', reason: 'x' }] }) + '\n```\nDone.', ids)), [{ target: 't1', status: 'skipped', reason: 'x' }]);
+  assert.throws(() => parseBatchResults('Keep empty rows unchanged (add empty cell).', ids), 'a reply with no JSON at all still fails, so the run marks every annotation instead of writing');
+});
+
 test('parseBatchResults reads fenced JSON, a bare array and {results}; drops unknown and duplicate ids; throws on garbage', () => {
   const ids = ['t1', 't2'];
   const body = [{ target: 't1', status: 'ok', replacement: 'new' }, { target: 't2', status: 'skipped', reason: 'needs web research' }];

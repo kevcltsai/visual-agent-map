@@ -739,7 +739,14 @@ export class MarkdownAnnotations extends Component {
       this.syncHeaders();
       const raw = await this.options.run(prepared, this.options.model(), run.controller.signal);
       if (run.controller.signal.aborted) return;
-      const results = prepared.parse(raw);
+      let results: BatchResult[];
+      try {
+        results = prepared.parse(raw);
+      } catch {
+        // An unreadable reply writes nothing: every annotation stays, marked "AI returned nothing", and can run again.
+        results = [];
+        new Notice(t("ui.annotation_reply_unreadable"));
+      }
       const cleaned = new Map<string, string>();
       for (const result of results)
         if (result.status === "ok")

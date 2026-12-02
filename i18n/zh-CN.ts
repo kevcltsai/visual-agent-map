@@ -399,6 +399,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.annotation_reason_no_result": "没有应用：AI 没有回复这条注解。",
   "ui.annotation_reason_locked": "没有应用：这份笔记锁定了 AI 修改。",
   "ui.annotation_reason_closed": "没有应用：结果回来前笔记已关闭。",
+  "ui.annotation_reply_unreadable": "看不懂 AI 的回复，笔记没有改；注解都保留了，可以再执行一次。",
   "ui.context_ai_image_unavailable": "无法读取此图片。请使用已加载的 PNG、JPEG、WebP 或 GIF 图片。",
   "ui.context_ai_note_changed": "AI 处理期间笔记已变更，没有写入任何内容。请重新打开快捷功能再试一次。",
   "ui.synthesis_content": "议题整合内容",

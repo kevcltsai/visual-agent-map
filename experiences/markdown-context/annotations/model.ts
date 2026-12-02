@@ -1,3 +1,5 @@
+import { extractJsonObject } from "../../../core/steps/task/parse";
+
 /**
  * Selection annotations, the pure part: where an annotation sits in a note, the markdown table around it, the one batch
  * request the run sends, and the edits its answer turns into. Nothing here touches Obsidian or the DOM.
@@ -245,7 +247,13 @@ export function parseBatchResults(raw: string, targetIds: readonly string[]): Ba
     .trim()
     .replace(/^```(?:json)?\s*/, "")
     .replace(/\s*```$/, "");
-  const value: unknown = JSON.parse(body);
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    // Some models write a sentence before the JSON ("Keep empty rows unchanged. {...}"): read the JSON object itself.
+    value = JSON.parse(extractJsonObject(raw));
+  }
   const list = Array.isArray(value)
     ? value
     : value && typeof value === "object" && Array.isArray((value as { results?: unknown }).results)

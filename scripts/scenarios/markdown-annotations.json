@@ -364,11 +364,34 @@
       "eval": "(async()=>{window.__an.side.detach();await new Promise(r=>setTimeout(r,300));return true})()"
     },
     {
-      "eval": "(async()=>{for(const n of ['cell.md','read.md','lock.md','lock2.md','managed.md','sw1.md','sw2.md']){const f=app.vault.getAbstractFileByPath(n);if(f)await app.vault.delete(f)}return true})()"
+      "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('bad.md');if(f)await app.vault.delete(f);const n=await app.vault.create('bad.md',\"壞回覆的句子。\\n\");const leaf=app.workspace.getLeaf(true);await leaf.openFile(n,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});await new Promise(r=>setTimeout(r,600));return true})()"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf(\"壞回覆的句子\");v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+6));v.editor.focus();app.commands.executeCommandById('visual-agent-map:markdown-selection-ai');return a})()"
+    },
+    {
+      "waitFor": ".vam-annotation-box"
+    },
+    {
+      "eval": "(()=>{const b=document.querySelector('.vam-annotation-box textarea');b.value=\"改寫\";b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return !document.querySelector('.vam-annotation-box')})()"
+    },
+    {
+      "eval": "(()=>{window.__an.hold=false;window.__an.reply='Keep empty rows unchanged (add empty cell).';window.__an.n=window.__an.calls.length;document.querySelectorAll('.notice').forEach(n=>n.remove());app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-run').click();return true})()"
+    },
+    {
+      "sleep": 800
+    },
+    {
+      "assert": "10 a reply with no JSON: note unchanged, annotation kept as 'AI returned nothing', plain-words notice (no raw JSON error)",
+      "eval": "(()=>{window.__an.reply=undefined;const d=app.workspace.activeLeaf.view.editor.getValue();const a=app.plugins.plugins['visual-agent-map'].annotationStore.get('bad.md');const n=[...document.querySelectorAll('.notice')].map(x=>x.textContent).join('|');return window.__an.calls.length===window.__an.n+1&&d==='壞回覆的句子。\\n'&&a.length===1&&a[0].failure==='no_result'&&/看不懂|Could not read/.test(n)&&!/JSON/.test(n)?true:JSON.stringify({d,a,n})})()",
+      "equals": true
+    },
+    {
+      "eval": "(async()=>{for(const n of ['cell.md','read.md','lock.md','lock2.md','managed.md','sw1.md','sw2.md','bad.md']){const f=app.vault.getAbstractFileByPath(n);if(f)await app.vault.delete(f)}return true})()"
     },
     {
       "assert": "8 deleting notes drops their annotations",
-      "eval": "['cell.md','read.md','lock.md','lock2.md','managed.md','sw1.md','sw2.md'].every(n=>app.plugins.plugins['visual-agent-map'].annotationStore.get(n).length===0)"
+      "eval": "['cell.md','read.md','lock.md','lock2.md','managed.md','sw1.md','sw2.md','bad.md'].every(n=>app.plugins.plugins['visual-agent-map'].annotationStore.get(n).length===0)"
     }
   ]
 }

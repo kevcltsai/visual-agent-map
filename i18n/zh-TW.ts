@@ -399,6 +399,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.annotation_reason_no_result": "沒有套用：AI 沒有回覆這條註解。",
   "ui.annotation_reason_locked": "沒有套用：這份筆記鎖定了 AI 修改。",
   "ui.annotation_reason_closed": "沒有套用：結果回來前筆記已關閉。",
+  "ui.annotation_reply_unreadable": "看不懂 AI 的回覆，筆記沒有改；註解都保留了，可以再執行一次。",
   "ui.context_ai_image_unavailable": "無法讀取此圖片。請使用已載入的 PNG、JPEG、WebP 或 GIF 圖片。",
   "ui.context_ai_note_changed": "AI 處理期間筆記已變更，沒有寫入任何內容。請重新開啟快捷功能再試一次。",
   "ui.synthesis_content": "議題整合內容",

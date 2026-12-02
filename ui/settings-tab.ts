@@ -2,6 +2,7 @@ import type VisualAgentMapPlugin from "../main";
 import { SUPPORTED_LANGUAGES, t, type TranslationKey } from "../i18n";
 import { normalizeReasoningLevel } from "../repository";
 import { modelDiscoverySummary, syncModelSelect } from "../core/model-discovery";
+import { AI_TASK_TIMEOUT_CHOICES } from "../core/repository-settings";
 import { clampPreviewScale } from "./preview-utils";
 import { App, Modal, normalizePath, PluginSettingTab, Setting } from "obsidian";
 import type { SettingDefinition, SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionPage } from "obsidian";
@@ -926,6 +927,22 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
               type: "dropdown",
               key: "cliReasoning",
               options: { auto: t("ui.auto"), low: t("ui.low"), medium: t("ui.medium"), high: t("ui.high") }
+            }
+          },
+          {
+            name: t("ui.settings_ai_task_timeout_name"),
+            render: setting => {
+              setting
+                .setName(t("ui.settings_ai_task_timeout_name"))
+                .setDesc(t("ui.settings_ai_task_timeout_desc"))
+                .addDropdown(dropdown => {
+                  for (const minutes of AI_TASK_TIMEOUT_CHOICES)
+                    dropdown.addOption(String(minutes), t("ui.settings_ai_task_timeout_minutes_0", minutes));
+                  dropdown.setValue(String(this.plugin.settings.aiTaskTimeoutMinutes)).onChange(async value => {
+                    this.plugin.settings.aiTaskTimeoutMinutes = Number(value);
+                    await this.plugin.saveSettings();
+                  });
+                });
             }
           },
           {

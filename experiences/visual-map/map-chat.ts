@@ -2888,15 +2888,15 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** Turns the waiting upgrade offers of `message` into buttons; a click sends that offer's message. Nothing runs before the click. */
   private offerUpgrades(message: MapChatMessage): void {
     const upgrades = message.upgrades;
-    const send = this.host.sendUpgrade;
-    if (!upgrades || !send || !message.lines.some(line => line.status === "done")) return;
+    const host = this.host;
+    if (!upgrades || !host.sendUpgrade || !message.lines.some(line => line.status === "done")) return;
     message.upgrades = undefined;
     // A question of the same reply still waiting for an answer (a topic type, which map to open) keeps its place.
     if (message.choices && !message.choices.picked) return;
     this.retireChoices();
     message.choices = {
       prompt: t("ui.map_chat_upgrade_prompt"),
-      options: upgrades.map(upgrade => ({ label: upgrade.label, pick: () => send(upgrade.message) })),
+      options: upgrades.map(upgrade => ({ label: upgrade.label, pick: () => host.sendUpgrade?.(upgrade.message) })),
       picked: false
     };
   }

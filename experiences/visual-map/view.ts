@@ -24342,6 +24342,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.cardEls) return;
     // Reads first, writes after: no layout is forced between two cards.
     const held: Array<[HTMLElement, number]> = [];
+    const unknown: HTMLElement[] = [];
     for (const [id, card] of this.cardEls) {
       if (card.dataset.detailHold || card.style.height !== "") continue;
       const height = live
@@ -24350,6 +24351,14 @@ export class VisualAgentMapView extends ItemView {
           ? this.heightsSeen.get(id)
           : undefined;
       if (height) held.push([card, height]);
+      else if (!live) unknown.push(card);
+    }
+    // A map opened already zoomed out (or in) has no normal-zoom height yet: read it with the tier class off for one layout.
+    const tierClass = this.zoomTier === "overview" ? "is-zoom-overview" : "is-zoom-detail";
+    if (unknown.length && this.viewportEl && this.zoomTier !== "normal" && this.zoomTierEl === this.viewportEl) {
+      this.viewportEl.toggleClass(tierClass, false);
+      for (const card of unknown) if (card.offsetHeight) held.push([card, card.offsetHeight]);
+      this.viewportEl.toggleClass(tierClass, true);
     }
     for (const [card, height] of held) {
       card.style.height = `${height}px`;

@@ -274,6 +274,23 @@ test('overview: the title laid over the card no longer gives it height, so each 
   assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [99, 250]);
 });
 
+test('overview: a map opened already zoomed out (no normal height seen yet) still holds each card at its normal height', () => {
+  const { view, cards } = detailView({ a: 79, b: 250 });
+  const on = new Set();
+  // The overview class takes the title out of the flow: unheld, a card shrinks by its title line.
+  view.viewportEl.toggleClass = (name, yes) => {
+    if (name !== 'is-zoom-overview' || on.has(name) === yes) return;
+    yes ? on.add(name) : on.delete(name);
+    for (const c of Object.values(cards)) c.natural += yes ? -33 : 33;
+  };
+  view.heightsSeenMap = null; view.heightsSeen = new Map();
+  view.zoomTier = 'overview'; view.zoomTierEl = view.viewportEl; view.viewportEl.toggleClass('is-zoom-overview', true);
+  view.measureClippedBatch = () => {};
+  view.holdDetailHeights(false);
+  assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [79, 250], 'held at the normal heights, read with the tier class off');
+  assert.ok(on.has('is-zoom-overview'), 'the tier class is back on');
+});
+
 test('B12-x: a card painted inside the detail tier is held at its last normal height', () => {
   const { view, cards } = detailView({ a: 119 });
   view.map.id = 'm'; view.heightsSeen = new Map([['a', 119]]); view.heightsSeenMap = 'm';

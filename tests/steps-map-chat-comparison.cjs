@@ -62,12 +62,12 @@ test('F08a parse: nothing usable (no attribute, no valid row, malformed) leaves 
   assert.equal(parse({ attributes: 'x', rows: 'y' }).comparison, undefined);
 });
 
-test('F08a schema and version: comparison is optional with attributes and rows; the step is version 37', () => {
+test('F08a schema and version: comparison is optional with attributes and rows; the step is version 38', () => {
   const field = MAP_CHAT_SCHEMA.properties.comparison;
   assert.equal(field.type, 'object');
   assert.deepEqual(plain(field.required), ['attributes', 'rows']);
   assert.equal(MAP_CHAT_SCHEMA.required.includes('comparison'), false);
-  assert.equal(mapChatStep.version, 37);
+  assert.equal(mapChatStep.version, 38);
 });
 
 // ---- pure builder ----

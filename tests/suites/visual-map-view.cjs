@@ -1344,15 +1344,15 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   view.openMapActions({ currentTarget: button, clientX: 0, clientY: 0 });
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 40, y: 30 }, 'the menu sits under the button, also for a keyboard click');
-  // P2: no Layout and no Select several (they live at the bottom right); view | AI | upkeep, a separator between the groups (no group labels: a label is bigger than the items and takes keyboard focus). Research all sits in the AI group.
-  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Topic outline', 'Focus mode', 'Build Bottom-up analysis tree', 'Research all: search the web to fill gaps', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
-  assert.deepEqual(menu.separators, [3, 5]);
+  // P2: no Layout and no Select several (they live at the bottom right); view | AI | upkeep, a separator between the groups (no group labels: a label is bigger than the items and takes keyboard focus). Research all moved to the toolbar (owner 2026-12-03).
+  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Topic outline', 'Focus mode', 'Build Bottom-up analysis tree', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
+  assert.deepEqual(menu.separators, [3, 4]);
   for (const item of menu.items) item.click?.();
   assert.deepEqual(ran, ['present', 'outline', 'focus true', 'build', 'queued', 'queued', 'keys']);
   view.canPresent = () => false;
   view.selection.state.multiSelectMode = true;
   view.openMapActions();
-  assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Topic outline', 'Focus mode', 'Build Bottom-up analysis tree', 'Research all: search the web to fill gaps'], 'no presentation when it cannot start');
+  assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Topic outline', 'Focus mode', 'Build Bottom-up analysis tree', 'Organize notes and folders'], 'no presentation when it cannot start');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const zoomBlock = source.slice(source.indexOf('const zoom = controls.createDiv("vam-zoom-controls")'), source.indexOf('this.stageEl = this.viewportEl.createDiv("vam-stage")'));
   const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'renderLayoutButton(zoom)'].map(needle => zoomBlock.indexOf(needle));
@@ -5022,14 +5022,14 @@ const b17Header = ({ popout = false, collapsed = true, nodes = 1 } = {}) => {
   const header = dom.element('div');
   fx.view.contentEl = header;
   fx.view.renderHeaderActions(header);
-  const kind = b => ((b.cls ?? '').includes('vam-sources-button') ? 'sources' : (b.cls ?? '').includes('vam-book-button') ? 'book' : (b.cls ?? '').includes('vam-share-button') ? 'share' : (b.cls ?? '').includes('vam-run-all') ? 'run-all' : b.dataset.icon);
+  const kind = b => ((b.cls ?? '').includes('vam-sources-button') ? 'sources' : (b.cls ?? '').includes('vam-book-button') ? 'book' : (b.cls ?? '').includes('vam-share-button') ? 'share' : (b.cls ?? '').includes('vam-run-all') ? 'run-all' : (b.cls ?? '').includes('vam-research-all') ? 'research-all' : b.dataset.icon);
   const order = () => dom.findAll(header, c => c.tag === 'button').map(kind);
   const reader = () => dom.find(header, c => c.tag === 'button' && (c.cls ?? '').includes('vam-reader-toggle'));
   return { ...fx, calls, rightSplit, header, order, reader, layoutHandlers };
 };
-integrationTest('B17 header: data sources, search, undo, redo, book, share, run all, ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
+integrationTest('B17 header: data sources, search, undo, redo, book, share, run all, research all (owner 2026-12-03), ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
   const fx = b17Header();
-  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'redo-2', 'book', 'share', 'run-all', 'more-vertical', 'panel-right']);
+  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'redo-2', 'book', 'share', 'run-all', 'research-all', 'more-vertical', 'panel-right']);
   const search = dom.find(fx.header, c => c.tag === 'button' && c.dataset.icon === 'search');
   assert.equal(search.attrs['aria-label'], 'Search this map');
   let searched = 0; fx.view.openMapSearch = () => searched++;
@@ -5064,12 +5064,12 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   width = 380; fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), true, '380px is narrow');
   more.click(); const narrow = menus.at(-1);
-  assert.deepEqual(narrow.items.slice(0, 7).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Reader']);
+  assert.deepEqual(narrow.items.slice(0, 8).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all: search the web to fill gaps', 'Reader']);
   assert.equal(narrow.items[5].disabled, true, 'run all is greyed out like its button (no AI card)');
-  assert.equal(narrow.separators[0], 7, 'a separator after the moved tools');
+  assert.equal(narrow.separators[0], 8, 'a separator after the moved tools');
   assert.equal(narrow.items[2].disabled, true, 'redo is greyed out with nothing to redo');
-  assert.deepEqual(narrow.items.slice(7).map(i => i.title), wide, 'then the usual entries');
-  narrow.items[6].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
+  assert.deepEqual(narrow.items.slice(8).map(i => i.title), wide, 'then the usual entries');
+  narrow.items[7].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
   let searched = 0; fx.view.openMapSearch = () => searched++; narrow.items[1].click(); assert.equal(searched, 1);
   narrow.items[0].click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');

@@ -107,6 +107,7 @@ import {
   turnAdmission
 } from "./knowledge-retrieval";
 import { runCardRank } from "../../core/card-rank-service";
+import { runPromptImprove, type PromptImproveResult } from "../../core/prompt-improve-service";
 import { estimateCondenseCalls } from "../../core/source-gateway";
 import { buildMapSearchBar, searchMap, stepSearch, type MapSearchBar, type MapSearchResult } from "./map-search-bar";
 import { collapsedAncestors } from "./map-search";
@@ -7056,6 +7057,27 @@ export class VisualAgentMapView extends ItemView {
       this.researchTick = null;
     }
   }
+  /** The map chat's "Complete my prompt": one call on the chat's current model; declining the usage notice closes it quietly (null). */
+  private async improveChatPrompt(draft: string, signal: AbortSignal): Promise<PromptImproveResult | null> {
+    const settings = this.plugin.settings;
+    const model = this.currentModelId();
+    let result: PromptImproveResult | null = null;
+    await this.plugin.confirmAiUsage(model, async () => {
+      result = await runPromptImprove(
+        this.plugin.aiCalls,
+        {
+          ...this.usageMapField(),
+          draft,
+          language: settings.language,
+          model,
+          reasoning: normalizeReasoningLevel(settings.cliReasoning)
+        },
+        signal
+      );
+    });
+    // Declined (or no AI for the model): the suggestion closes without a word.
+    return result;
+  }
   /** The map a request's token usage is counted under (this view's map file). */
   private usageMapField(): { usageMapPath?: string } {
     return this.path ? { usageMapPath: this.path } : {};
@@ -7430,6 +7452,47 @@ export class VisualAgentMapView extends ItemView {
     }
     button.setAttr("aria-label", t("ui.ai_run_all"));
     button.addEventListener("click", () => this.whenEditing(() => this.startPromptRun()));
+  }
+  /**
+   * The toolbar's 「⚗ 全部研究」 beside 全部執行 (owner 2026-12-03, moved out of ⋯): with no map sources it starts the web run at
+   * once, with sources it asks which one; while it runs it is 「■ 停止全部研究」.
+   */
+  private renderResearchAllButton(parent: HTMLElement): void {
+    if (!this.map) return;
+    const running = this.researchAllRuns.isRunning(this.researchAllKey());
+    const button = parent.createEl("button", { cls: "vam-research-all vam-header-wide", attr: { type: "button" } });
+    const label = t(running ? "ui.research_all_stop" : "ui.research_all");
+    setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : "flask-conical");
+    button.createSpan({ text: label });
+    button.setAttr("aria-label", label);
+    if (running) button.addClass("is-running");
+    button.addEventListener("click", event => {
+      // Looked at again on the press: the run may have ended or the sources changed since the header was drawn.
+      const entries = researchAllMenu(
+        this.researchAllRuns.isRunning(this.researchAllKey()),
+        this.researchAllHasSources()
+      );
+      if (entries[0]?.kind === "stop") {
+        this.stopResearchAll();
+        return;
+      }
+      if (entries.length === 1) {
+        void this.startResearchAll("web");
+        return;
+      }
+      const menu = this.newMenu();
+      for (const entry of entries) {
+        if (entry.kind === "stop") continue;
+        const mode = entry.kind;
+        menu.addItem(item =>
+          item
+            .setTitle(t(mode === "local" ? "ui.research_all_local" : "ui.research_all_web"))
+            .setIcon("flask-conical")
+            .onClick(() => void this.startResearchAll(mode))
+        );
+      }
+      this.showMenuUnder(menu, event);
+    });
   }
   /** Runs a card-tool action unless a presentation is on: a presentation is read-only, so these entries do nothing. */
   private whenEditing(action: () => void): void {
@@ -14486,20 +14549,6 @@ export class VisualAgentMapView extends ItemView {
       add(t("ui.focus_mode"), "maximize-2", () => this.setFocusMode(true));
       menu.addSeparator();
       add(t("ui.analysis_build_title"), "network", () => this.openAnalysisBuild());
-      for (const entry of researchAllMenu(
-        this.researchAllRuns.isRunning(this.researchAllKey()),
-        this.researchAllHasSources()
-      )) {
-        if (entry.kind === "stop") add(t("ui.research_all_stop"), "square", () => this.stopResearchAll());
-        else {
-          const mode = entry.kind;
-          add(
-            t(mode === "local" ? "ui.research_all_local" : "ui.research_all_web"),
-            "flask-conical",
-            () => void this.startResearchAll(mode)
-          );
-        }
-      }
       menu.addSeparator();
       add(t("ui.organize"), "folder-tree", () => this.enqueue(() => this.openOrganizer()));
     }
@@ -15234,6 +15283,7 @@ export class VisualAgentMapView extends ItemView {
     this.addExportButton(headerActions).addClass("vam-header-wide");
     this.renderRunAllButton(headerActions);
     headerActions.querySelector(".vam-run-all")?.addClass("vam-header-wide");
+    this.renderResearchAllButton(headerActions);
     this.iconButton(headerActions, "more-vertical", t("ui.more_mind_map_actions"), event =>
       this.openMapActions(event, this.headerNarrow() ? this.narrowHeaderItems(headerActions, event) : undefined)
     ).addClass("vam-map-actions-button");
@@ -15296,6 +15346,23 @@ export class VisualAgentMapView extends ItemView {
         action: () => runAll.click()
       });
     }
+    // 全部研究 hides with the header: its choices go straight into ⋯ (no second menu).
+    if (header.querySelector(".vam-research-all"))
+      for (const entry of researchAllMenu(
+        this.researchAllRuns.isRunning(this.researchAllKey()),
+        this.researchAllHasSources()
+      )) {
+        if (entry.kind === "stop")
+          items.push({ title: t("ui.research_all_stop"), icon: "square", action: () => this.stopResearchAll() });
+        else {
+          const mode = entry.kind;
+          items.push({
+            title: t(mode === "local" ? "ui.research_all_local" : "ui.research_all_web"),
+            icon: "flask-conical",
+            action: () => void this.startResearchAll(mode)
+          });
+        }
+      }
     const reader = header.querySelector<HTMLButtonElement>(".vam-reader-toggle");
     if (reader)
       items.push({
@@ -21781,6 +21848,8 @@ export class VisualAgentMapView extends ItemView {
       new Notice(t("ui.research_all_already_running"));
       return;
     }
+    // The toolbar key turns into 「■ 停止全部研究」 now, and back when the run ends.
+    this.render();
     const mapPath = this.path;
     const mapId = this.map.id;
     const live = (): boolean => !this.closed && this.path === mapPath && this.map?.id === mapId;
@@ -21903,6 +21972,7 @@ export class VisualAgentMapView extends ItemView {
       errorNotice(error);
     } finally {
       this.researchAllRuns.end(key, controller);
+      if (!this.closed) this.render();
     }
   }
   private openMultiResearch(retryBatchKey?: string): void {
@@ -25026,6 +25096,13 @@ export class VisualAgentMapView extends ItemView {
         this.plugin.settings.mapChatImageMode = mode;
         void this.plugin.saveSettings();
       },
+      findImages: () => this.plugin.settings.mapChatFindImages,
+      setFindImages: on => {
+        if (this.plugin.settings.mapChatFindImages === on) return;
+        this.plugin.settings.mapChatFindImages = on;
+        void this.plugin.saveSettings();
+      },
+      improvePrompt: (draft, signal) => this.improveChatPrompt(draft, signal),
       replyUndoState: token => this.chatReplyUndoState(token as TransactionEntry),
       undoReply: token => this.undoChatReply(token as TransactionEntry),
       setWidth: (width, commit) => {
@@ -25658,6 +25735,7 @@ export class VisualAgentMapView extends ItemView {
       requestChat: (...args) => this.plugin.mapChat.chat(...args),
       researchSent: () => this.chatResearchSent,
       autoApply: () => this.chatAutoApply,
+      findImages: () => this.plugin.settings.mapChatFindImages,
       planOptions: (run, request) => ({
         diagrams: this.plugin.settings.addDiagramsAfterResearch,
         mapAiMode: this.map?.aiMode,

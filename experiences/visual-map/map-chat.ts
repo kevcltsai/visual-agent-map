@@ -568,6 +568,12 @@ export interface MapChatHost {
   imageMode?(): "preview" | "direct";
   /** The user switched it; the view remembers it at once. */
   setImageMode?(mode: "preview" | "direct"): void;
+  /** "Find images while researching" (remembered, on by default). Absent together with `setFindImages`: no switch. */
+  findImages?(): boolean;
+  /** The user switched it; the view remembers it at once. */
+  setFindImages?(on: boolean): void;
+  /** "Complete my prompt": one AI call on the current model that rewrites `draft` into a fuller instruction. Absent: no key. */
+  improvePrompt?(draft: string, signal: AbortSignal): Promise<{ prompt: string; added: string } | null>;
   /** "Apply this conversation automatically" is on (the view owns it; it is never saved). Absent together with `setAutoApply`: no switch. */
   autoApply?(): boolean;
   /** The user (or a reset, a restore, a new conversation) changed the switch; the view uses the new value from the next round on. */
@@ -643,7 +649,10 @@ let panelSequence = 0;
 
 type HeroTab = "map" | "research";
 const HERO_TABS: readonly HeroTab[] = ["map", "research"];
-/** The opening screen's examples (owner 2026-11-23: two; 2026-12-02: a third, break a topic down to atomic concepts): picture, book, atomic, all marked new; `slot` is the blank the field selects. */
+/**
+ * The opening screen's examples (owner 2026-11-23: two; 2026-12-02: a third, break a topic down to atomic concepts; 2026-12-03:
+ * a fourth, build up from the bottom): picture, book, atomic, bottom-up, all marked new; `slot` is the blank the field selects.
+ */
 const MAP_CHAT_EXAMPLES = [
   {
     book: false,
@@ -668,6 +677,14 @@ const MAP_CHAT_EXAMPLES = [
     label: "ui.map_chat_example_atomic",
     prompt: "ui.map_chat_example_atomic_prompt",
     slot: "ui.map_chat_example_atomic_slot"
+  },
+  {
+    book: false,
+    isNew: true,
+    icon: "🌱",
+    label: "ui.map_chat_example_bottomup",
+    prompt: "ui.map_chat_example_bottomup_prompt",
+    slot: "ui.map_chat_example_bottomup_slot"
   }
 ] as const;
 /** The pool of suggested claims of the research tab (each shown text is its i18n key's). */
@@ -797,8 +814,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private stopSettingsOutside: (() => void) | null = null;
   private autoLabelEl!: HTMLElement;
   private settingsHeadEl!: HTMLElement;
-  private scopeLabelEl!: HTMLElement;
-  private scopeTextEl!: HTMLElement;
   private flowHeadEl: HTMLButtonElement | null = null;
   private guideTextEl!: HTMLElement;
   private guideTitleEl!: HTMLElement;
@@ -839,6 +854,25 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private autoNoteEl: HTMLElement | null = null;
   private autoMoreEl: HTMLButtonElement | null = null;
   private autoWarnOpen = false;
+  /** What Off and On do, always under the switch (owner 2026-12-03). */
+  private autoExplainEl: HTMLElement | null = null;
+  /** "Find images while researching" [Off | On]: its row (after a separator from the switch above), built on first use. */
+  private findImagesEl!: HTMLElement;
+  private findImagesSepEl!: HTMLElement;
+  private findImagesParts: {
+    label: HTMLElement;
+    group: HTMLElement;
+    off: HTMLButtonElement;
+    on: HTMLButtonElement;
+    explain: HTMLElement;
+  } | null = null;
+  /** "Complete my prompt": the key beside Send, the suggestion box above the composer, and the request in work. */
+  private improveEl!: HTMLButtonElement;
+  private improveBoxEl!: HTMLElement;
+  private improveRun: AbortController | null = null;
+  private improveResult: { prompt: string; added: string } | { error: string } | null = null;
+  /** The result the box was built for: it is built again only for a new one (a repaint keeps the keyboard on its keys). */
+  private improveBoxFor: object | null = null;
   /** Whether the whole-flow block shows its step list (closed by default, closed again by a new conversation). */
   private flowOpen = false;
   /** The whole-flow block: the steps of the instruction and where it stands (in memory only). */
@@ -1036,6 +1070,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.applyOpen();
     this.refreshNote();
     this.refreshControls();
+    // The opening screen has no auto-apply switch; the side window has it.
+    this.renderAutoApply();
     this.restoreScroll();
   }
   /** After a repaint the log is scrolled where it was: at the end it stays at the end (a new element starts at the top). */
@@ -1055,6 +1091,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** The view is closing: release subscriptions, resize listeners and all scheduled paints. */
   dispose(): void {
+    this.improveRun?.abort();
+    this.improveRun = null;
     this.stopPlusOutside?.();
     this.stopPlusOutside = null;
     this.stopSettingsOutside?.();
@@ -1256,7 +1294,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.stage = { kind: stage, since: this.clockNow(), trail: [stage] };
     this.stageModel = this.currentModelLabel();
     this.slow = null;
-    if (this.built && !keepDraft) this.inputEl.value = "";
+    if (this.built && !keepDraft) {
+      this.inputEl.value = "";
+      this.dismissImprove();
+    }
     this.renderLog(true);
     this.renderBusy();
     this.startStageTimer();
@@ -1991,6 +2032,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   reset(): void {
     this.closeResume();
     this.closeImpact();
+    this.dismissImprove();
     this.paintScope.reset();
     this.rows = new WeakMap();
     this.messages = [];
@@ -2552,6 +2594,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.resumeEl = form.createDiv({ cls: "vam-map-chat-resume", attr: { role: "region" } });
       this.resumeEl.hidden = true;
     }
+    // "Complete my prompt"'s suggestion, right above the message box; nothing in it sends. Not live: the panel has one live region.
+    this.improveBoxEl = form.createDiv({ cls: "vam-map-chat-improve-box", attr: { role: "region" } });
+    this.improveBoxEl.hidden = true;
     // The send / stop key sits inside the message box, bottom right: one box, one key at a time (↵ when idle, ■ while working).
     // What this turn may change, said as it is: the whole map, and the selection an action that names no card falls back to.
     const box = form.createDiv("vam-map-chat-composer");
@@ -2580,6 +2625,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.buildSettings(box, foot);
     this.steerHintEl = box.createSpan({ cls: "vam-map-chat-steer-hint", attr: { id: "vam-map-chat-steer-hint" } });
     this.steerHintEl.hidden = true;
+    this.improveEl = box.createEl("button", { cls: "vam-map-chat-improve", attr: { type: "button" } });
+    this.improveEl.hidden = true;
+    this.improveEl.addEventListener("click", () => this.improvePressed());
     this.sendEl = box.createEl("button", {
       cls: "vam-map-chat-send",
       attr: { type: "button", "aria-label": t("ui.map_chat_send") }
@@ -2603,13 +2651,24 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.composing = false;
     });
     this.inputEl.addEventListener("keydown", event => this.onKey(event));
-    this.inputEl.addEventListener("input", () => this.renderSteerHint());
+    this.inputEl.addEventListener("input", () => {
+      // A suggestion (or one on its way) was for the text before this change.
+      if (this.improveRun || this.improveResult) this.dismissImprove();
+      this.renderSteerHint();
+    });
     // The visible note can change without any event the view hears (a collapsed sidebar, say); focusing the field is the last look before typing.
     this.inputEl.addEventListener("focus", () => this.refreshNote());
     // Escape on any other control of the window folds it too (the message field handles its own, above).
     this.el.addEventListener("keydown", event => {
       const target = event.target as { tagName?: string } | null;
       if (event.key !== "Escape" || event.target === this.inputEl || target?.tagName === "SELECT") return;
+      if (this.improveRun && !event.isComposing) {
+        event.preventDefault();
+        const hadFocus = this.host.activeElement() === this.improveEl;
+        this.dismissImprove();
+        if (hadFocus) this.improveEl.focus();
+        return;
+      }
       if (this.hero || event.isComposing) return;
       event.preventDefault();
       if (this.narrow) this.collapseOverlay(true);
@@ -2910,6 +2969,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
 
   private onKey(event: KeyboardEvent): void {
     if (event.key === "Escape" && !event.isComposing && !this.composing) {
+      // A "Complete my prompt" request in work: Escape cancels it, and only it.
+      if (this.improveRun) {
+        event.preventDefault();
+        this.dismissImprove();
+        return;
+      }
       // On the opening screen there is no window to fold.
       if (this.hero) return;
       event.preventDefault();
@@ -3261,15 +3326,19 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (this.host.autoApply?.()) this.host.setAutoApply?.(false);
     this.renderAutoApply();
   }
-  /** "Apply this conversation automatically" [Off | On]: above the composer, with the warning under it while it is on. */
+  /**
+   * "Apply this conversation automatically" [Off | On]: in the ⚙ popover, what Off and On do under it, and the warning while it is
+   * on. Not on the opening screen (owner 2026-12-03: there is no conversation to apply yet).
+   */
   private renderAutoApply(): void {
     if (!this.built) return;
-    const shown = !!this.host.autoApply && !!this.host.setAutoApply;
+    const shown = !!this.host.autoApply && !!this.host.setAutoApply && !this.hero;
     this.autoApplyEl.hidden = !shown;
     this.autoLabelEl.hidden = !shown || !this.host.autoApply?.();
     if (!shown) {
       this.autoWarnEl.hidden = true;
       this.renderFlow();
+      this.renderFindImages();
       return;
     }
     if (!this.autoApplyButtons) {
@@ -3304,6 +3373,16 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       });
       this.autoWarnEl.id = `${this.id}-auto-warning`;
       this.autoWarnEl.setText(t("ui.map_chat_auto_apply_warning"));
+      this.autoExplainEl = this.autoApplyEl.createDiv({ cls: "vam-map-chat-settings-explain" });
+    }
+    this.autoExplainEl?.empty();
+    for (const [lead, text] of [
+      ["ui.map_chat_auto_apply_off_lead", "ui.map_chat_auto_apply_off_explain"],
+      ["ui.map_chat_auto_apply_on_lead", "ui.map_chat_auto_apply_on_explain"]
+    ] as const) {
+      const line = this.autoExplainEl?.createDiv();
+      line?.createEl("b", { text: t(lead) });
+      line?.createSpan({ text: t(text) });
     }
     const on = !!this.host.autoApply?.();
     for (const [button, pressed] of [
@@ -3322,6 +3401,52 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     this.autoWarnEl.hidden = !on || !this.autoWarnOpen;
     this.renderFlow();
+    this.renderFindImages();
+  }
+  /** "Find images while researching" [Off | On] with one line on what it does: on the opening screen and in a conversation. */
+  private renderFindImages(): void {
+    if (!this.built) return;
+    const shown = !!this.host.findImages && !!this.host.setFindImages;
+    this.findImagesEl.hidden = !shown;
+    this.findImagesSepEl.hidden = !shown || this.autoApplyEl.hidden;
+    if (!shown) return;
+    if (!this.findImagesParts) {
+      const label = this.findImagesEl.createSpan({ cls: "vam-map-chat-find-images-label" });
+      const group = this.findImagesEl.createSpan({ cls: "vam-map-chat-find-images-group", attr: { role: "group" } });
+      const make = (wantOn: boolean): HTMLButtonElement => {
+        const button = group.createEl("button", {
+          cls: "vam-map-chat-image-mode-button",
+          attr: { type: "button", "aria-pressed": "false" }
+        });
+        button.addEventListener("click", () => {
+          if (!!this.host.findImages?.() === wantOn) return;
+          this.host.setFindImages?.(wantOn);
+          this.renderFindImages();
+        });
+        return button;
+      };
+      const [off, on] = [make(false), make(true)];
+      this.findImagesParts = {
+        label,
+        group,
+        off,
+        on,
+        explain: this.findImagesEl.createDiv({ cls: "vam-map-chat-settings-explain" })
+      };
+    }
+    const { label, group, explain } = this.findImagesParts;
+    label.setText(t("ui.map_chat_find_images_label"));
+    group.setAttr("aria-label", t("ui.map_chat_find_images_label"));
+    explain.setText(t("ui.map_chat_find_images_explain"));
+    const on = !!this.host.findImages?.();
+    for (const [button, pressed, key] of [
+      [this.findImagesParts.off, !on, "ui.map_chat_auto_apply_off"],
+      [this.findImagesParts.on, on, "ui.map_chat_auto_apply_on"]
+    ] as const) {
+      button.setText(t(key));
+      button.setAttr("aria-pressed", String(pressed));
+      button.toggleClass("is-active", pressed);
+    }
   }
   /**
    * The whole-flow block: one line (steps done or the step in work with its name, the round, a thin bar like the research bar)
@@ -5012,9 +5137,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       attr: { role: "group", "aria-label": t("ui.map_chat_flow_aria") }
     });
     this.flowEl.hidden = true;
-    menu.createEl("hr", { attr: { role: "separator" } });
-    this.scopeLabelEl = menu.createDiv({ cls: "vam-map-chat-plus-label", text: t("ui.map_chat_scope_label") });
-    this.scopeTextEl = menu.createDiv({ cls: "vam-map-chat-scope-text", text: t("ui.map_chat_scope_text") });
+    this.findImagesSepEl = menu.createEl("hr", { attr: { role: "separator" } });
+    this.findImagesSepEl.hidden = true;
+    this.findImagesEl = menu.createDiv({ cls: "vam-map-chat-find-images" });
+    this.findImagesEl.hidden = true;
     this.settingsEl.addEventListener("click", () =>
       this.settingsOpen ? this.closeSettings(true) : this.openSettings()
     );
@@ -5033,8 +5159,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.settingsMenuEl.setAttr("aria-label", t("ui.map_chat_settings_label"));
     this.autoLabelEl.setText(t("ui.map_chat_auto_short"));
     this.settingsHeadEl.setText(t("ui.map_chat_settings_label"));
-    this.scopeLabelEl.setText(t("ui.map_chat_scope_label"));
-    this.scopeTextEl.setText(t("ui.map_chat_scope_text"));
   }
 
   /** The keys of the popover that can be reached now, in reading order. */
@@ -5047,6 +5171,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (!this.imageModeEl.hidden && this.imageModeButtons)
       keys.push(this.imageModeButtons.preview, this.imageModeButtons.direct);
     if (!this.flowEl.hidden && this.flowHeadEl) keys.push(this.flowHeadEl);
+    if (!this.findImagesEl.hidden && this.findImagesParts) keys.push(this.findImagesParts.off, this.findImagesParts.on);
     return keys;
   }
 
@@ -5354,6 +5479,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     // The research tab takes a claim, not a chat instruction: no references or exploration prompts there.
     this.plusEl.hidden = this.researchMode();
     if (this.plusEl.hidden) this.closePlus(false);
+    this.renderImprove();
   }
   /** "Enter 補充" beside the stop key while a turn works and the field has text. */
   private renderSteerHint(): void {
@@ -5370,6 +5496,108 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     else this.inputEl.removeAttribute?.("aria-keyshortcuts");
     if (show) this.inputEl.setAttr("aria-describedby", "vam-map-chat-steer-hint");
     else this.inputEl.removeAttribute?.("aria-describedby");
+    this.renderImprove();
+  }
+  // ---- "Complete my prompt" -------------------------------------------------------------------------------------------
+
+  /** The key beside Send: only with text in the field and no turn running (the research tab takes a claim, not a prompt). */
+  private renderImprove(): void {
+    // The field's hint is painted while the window is still being built, before this key exists.
+    if (!this.built || !this.improveEl) return;
+    const busy = !!this.improveRun;
+    const show =
+      !!this.host.improvePrompt &&
+      !this.working &&
+      !this.researchMode() &&
+      (busy || this.inputEl.value.trim().length > 0);
+    this.improveEl.hidden = !show;
+    this.improveEl.toggleClass("is-hidden", !show);
+    // The foot (+, model, ⚙) leaves room for the key.
+    this.el.toggleClass("has-improve", show);
+    this.improveEl.toggleClass("is-busy", busy);
+    this.improveEl.setText(t(busy ? "ui.map_chat_improve_busy" : "ui.map_chat_improve"));
+    this.improveEl.setAttr("aria-busy", String(busy));
+    if (busy) this.improveEl.setAttr("title", t("ui.map_chat_improve_cancel"));
+    else this.improveEl.removeAttribute?.("title");
+    this.renderImproveBox();
+  }
+  /** The suggestion above the composer: the fuller text, what it added, "Use this" and "Keep mine"; or the short error line. */
+  private renderImproveBox(): void {
+    const box = this.improveBoxEl;
+    const result = this.improveResult;
+    const shown = !!result && !this.researchMode();
+    box.hidden = !shown;
+    box.toggleClass("is-hidden", !shown);
+    if (this.improveBoxFor === result) return;
+    this.improveBoxFor = result;
+    box.empty();
+    if (!result) return;
+    box.setAttr("aria-label", t("ui.map_chat_improve_head"));
+    box.createDiv({ cls: "vam-map-chat-improve-head", text: t("ui.map_chat_improve_head") });
+    if ("error" in result) {
+      box.createDiv({ cls: "vam-map-chat-improve-error", text: t("ui.map_chat_improve_failed_0", result.error) });
+    } else {
+      box.createDiv({ cls: "vam-map-chat-improve-text", text: result.prompt });
+      if (result.added)
+        box.createDiv({ cls: "vam-map-chat-improve-added", text: t("ui.map_chat_improve_added_0", result.added) });
+    }
+    const keys = box.createDiv({ cls: "vam-map-chat-improve-keys" });
+    if (!("error" in result)) {
+      const use = keys.createEl("button", {
+        cls: "mod-cta",
+        text: t("ui.map_chat_improve_use"),
+        attr: { type: "button" }
+      });
+      use.addEventListener("click", () => this.useImprove(result.prompt));
+    }
+    const keep = keys.createEl("button", { text: t("ui.map_chat_improve_keep"), attr: { type: "button" } });
+    keep.addEventListener("click", () => {
+      this.dismissImprove();
+      this.inputEl.focus();
+    });
+  }
+  /** A press of the key: asks for a suggestion, or (while one is on its way) cancels it. */
+  private improvePressed(): void {
+    if (this.improveRun) {
+      this.dismissImprove();
+      return;
+    }
+    const draft = this.inputEl.value.trim();
+    if (!draft || !this.host.improvePrompt || this.working) return;
+    const run = new AbortController();
+    this.improveRun = run;
+    this.improveResult = null;
+    this.renderImprove();
+    void this.host.improvePrompt(draft, run.signal).then(
+      result =>
+        result
+          ? this.improveSettled(run, { prompt: result.prompt, added: result.added })
+          : this.improveRun === run && this.dismissImprove(),
+      (error: unknown) => this.improveSettled(run, { error: errorMessage(error) })
+    );
+  }
+  private improveSettled(run: AbortController, result: { prompt: string; added: string } | { error: string }): void {
+    // A cancelled or replaced request says nothing.
+    if (this.improveRun !== run || run.signal.aborted) return;
+    this.improveRun = null;
+    this.improveResult = result;
+    this.renderImprove();
+  }
+  /** "Use this": the suggestion replaces the field's text and the keyboard goes there; nothing is sent. */
+  private useImprove(prompt: string): void {
+    this.dismissImprove();
+    this.inputEl.value = prompt;
+    this.renderSteerHint();
+    this.inputEl.focus();
+    this.inputEl.setSelectionRange(prompt.length, prompt.length);
+  }
+  /** Ends the request in work (if any) and closes the suggestion. */
+  private dismissImprove(): void {
+    if (!this.built) return;
+    this.improveRun?.abort();
+    this.improveRun = null;
+    this.improveResult = null;
+    this.renderImprove();
   }
   private renderBusy(): void {
     if (!this.built) return;

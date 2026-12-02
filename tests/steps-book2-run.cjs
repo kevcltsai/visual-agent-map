@@ -170,6 +170,7 @@ test('canon check: each chapter\'s facts, one comparison, the mismatches go to t
   const edit = t.ai.of('edit')[0].prompt;
   assert.ok(edit.includes(JSON.stringify([mismatch])), 'the known chapter\'s mismatch reaches the editor; an unknown chapter id is dropped');
   assert.match(t.ai.of('canonCheck')[0].prompt, /事實1/);
+  assert.deepEqual([...new Set([...t.ai.of('canonFacts'), ...t.ai.of('canonCheck')].map(c => c.role))], ['write'], 'the canon check runs on the write model');
   assert.equal(t.run.state().timing?.canon_mismatches ?? t.run.timing?.canon_mismatches, 1);
 
   const f = setup({ over: { canonCheck: () => ({ ok: false, code: 'provider' }) } });

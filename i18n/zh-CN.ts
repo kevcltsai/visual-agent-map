@@ -1014,6 +1014,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.layout_direction_fishbone": "鱼骨图排列",
   "ui.tidy_map": "整理全图",
   "ui.tidy_branch": "整理此分支",
+  "ui.tidy_on_fold": "折叠／展开后自动整理全图",
   "ui.tidy_done": "已整理，{0} 张卡移动。",
   "ui.tidy_nothing_to_move": "没有卡片需要移动。",
   "ui.tidy_bracket_limit": "摘要括号不会跟着移动，可能和卡片对不上。",

@@ -1080,6 +1080,7 @@ export const en = {
   "ui.layout_direction_fishbone": "Lay out as a fishbone",
   "ui.tidy_map": "Tidy map",
   "ui.tidy_branch": "Tidy this branch",
+  "ui.tidy_on_fold": "Tidy map after fold / unfold",
   "ui.tidy_done": "Tidied, {0} cards moved.",
   "ui.tidy_nothing_to_move": "No cards need to move.",
   "ui.tidy_bracket_limit": "Summary brackets stay where they are and may no longer line up with their cards.",

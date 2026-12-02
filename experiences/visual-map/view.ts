@@ -6425,6 +6425,16 @@ export class VisualAgentMapView extends ItemView {
         .onClick(() => this.autoLayout());
       this.menuHint(item, "T");
     });
+    menu.addItem(item =>
+      item
+        .setTitle(t("ui.tidy_on_fold"))
+        .setIcon("refresh-cw")
+        .setChecked(this.plugin.settings.autoTidyOnFold)
+        .onClick(() => {
+          this.plugin.settings.autoTidyOnFold = !this.plugin.settings.autoTidyOnFold;
+          void this.plugin.saveSettings();
+        })
+    );
     menu.addSeparator();
     // An AIM map always grows to the right, and so does an argument map.
     if (this.map && !this.map.aim && !this.argumentLive()) {
@@ -12368,13 +12378,16 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Folds or unfolds a card's branch: the card's fold tool and its menu entry. */
   private toggleCollapsed(node: MapNode): void {
-    this.enqueue(() =>
-      this.mapChange(map => {
+    // The Layout menu's "tidy after fold" switch: the whole map is re-arranged and the camera centres on this card.
+    const tidy = this.plugin.settings.autoTidyOnFold;
+    this.enqueue(async () => {
+      const mark = this.history.mark();
+      await this.mapChange(map => {
         const n = map.nodes.find(item => item.id === node.id);
         if (!n) return;
         n.collapsed = !n.collapsed;
         // Folding moves nothing; unfolding keeps the revealed cards where they were stored and pushes only what they cover.
-        if (!this.placesLocally(map)) this.arrangeAll(map);
+        if (tidy || !this.placesLocally(map)) this.arrangeAll(map);
         else if (!n.collapsed) {
           const revealed = new Set<string>();
           const reveal = (id: string): void => {
@@ -12391,8 +12404,18 @@ export class VisualAgentMapView extends ItemView {
             if (cardsOverlapAny(map.nodes, revealed, this.cardHeightOf)) this.arrangeAll(map);
           }
         }
-      })
-    );
+      });
+      if (!tidy || !this.map) return;
+      // Cards just unfolded were laid out with guessed heights; drawn now, the map is laid out again with the real ones, in the
+      // same undo step as the fold.
+      this.flushChatRender();
+      if (computeTidy(this.map, copy => this.arrangeAll(copy)).positions.size) {
+        await this.mapChange(map => this.arrangeAll(map), false);
+        this.history.collapseSince(mark);
+      }
+      const placed = this.map?.nodes.find(item => item.id === node.id);
+      if (placed) this.focusNode(placed, true, true);
+    });
   }
   /** Keyboard and command route of the fold: focus stays on the card through the repaint. */
   private collapseByKey(node: MapNode): void {

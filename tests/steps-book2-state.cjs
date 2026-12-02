@@ -82,6 +82,8 @@ test('a run that was running when the app closed reads as stopped; the card lock
   assert.deepEqual(plain(st.bookCardLock('done')), { ai: false, structure: false });
   assert.deepEqual(plain(st.bookCardLock('gate')), { ai: true, structure: false });
   assert.deepEqual(plain(st.bookCardLock('drafting')), { ai: true, structure: true });
+  assert.deepEqual(plain(st.bookCardLock('drafting', true)), { ai: true, structure: true, stopped: true });
+  assert.deepEqual(plain(st.bookCardLock('done', true)), { ai: false, structure: false });
 });
 
 test('order, map difference, budget and fence', () => {

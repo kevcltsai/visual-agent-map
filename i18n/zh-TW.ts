@@ -1107,6 +1107,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_action_off_merging": "這張卡正在合併，完成後再操作",
   "ui.card_action_off_ai_lock": "這張卡已鎖定，不讓 AI 修改；先在工具列解除鎖定",
   "ui.card_action_off_book_lock": "圖文書正在這張心智圖上執行，停止後再操作",
+  "ui.card_action_off_book_stopped": "圖文書已停止：先從停處繼續或放棄這本，再操作這張卡",
   "ui.card_action_off_presentation": "簡報中無法使用",
   "ui.card_action_off_multi_select": "選取多個議題時無法使用",
   "ui.card_action_off_no_lockable": "選取的卡都不能鎖定",

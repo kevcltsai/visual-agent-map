@@ -38,8 +38,9 @@ const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const lang = language => { setUiLanguage(language); };
 const texts = el => dom.findAll(el, i => i.text).map(i => i.text);
 const bookData = (over = {}) => ({
-  v: 1, runId: 'r1', phase: 'writing', status: 'running', order: ['a', 'b', 'c', 'd'], globalPlanned: true, attempts: { global: 1 }, revisions: {},
-  budget: { used: 12, limit: 300 }, revision: 1, startedAt: '2026-11-17T00:00:00.000Z', phaseStartedAt: '2026-11-17T00:00:00.000Z', ...over
+  v: 2, runId: 'r1', phase: 'drafting', status: 'running', stopEpoch: 0, revision: 1, budget: { used: 12, limit: 300 },
+  order: ['a', 'b', 'c', 'd'], chapters: {}, bibleRev: 1, factsKey: 'k',
+  startedAt: '2026-11-17T00:00:00.000Z', phaseStartedAt: '2026-11-17T00:00:00.000Z', ...over
 });
 const progress = (over = {}) => ({
   runId: 'r1', phase: 'writing', status: 'running', active: true, total: 4,
@@ -59,7 +60,7 @@ async function harness({ book, stages = {}, issue, phase }) {
     Object.assign(created, { parentId: parent ? ids[parent] : null, x: 0, y: mapDoc.nodes.length * 100 });
     mapDoc.nodes.push(created); ids[key] = created.id;
   }
-  if (book) mapDoc.bookPipeline = bookData({ order: [ids.root, ids.a, ids.b], ...(phase ? { phase } : {}) });
+  if (book) mapDoc.bookPipeline = bookData({ order: [ids.root, ids.a, ids.b], chapters: Object.fromEntries(mapDoc.nodes.map(n => [n.id, { title: n.id, path: n.path, rev: 1, state: 'planned', attempts: 0 }])), ...(phase ? { phase } : {}) });
   await app.vault.create(MAP, support.core.serializeMap(mapDoc));
   await repo.rebuildDerivedData();
   notices.length = 0;
@@ -70,7 +71,7 @@ async function harness({ book, stages = {}, issue, phase }) {
   const plugin = support.withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     mutate: work => Promise.resolve().then(work),
-    getBookPipelineProgress: () => undefined,
+    bookRun: () => ({ state: () => (ctl.phase ? { kind: 'usable', data: { ...ctl.view.map.bookPipeline, phase: ctl.phase }, running: false, busy: false, working: {} } : { kind: 'absent', running: false, busy: false, working: {} }) }),
     argumentRuns: { isRunning: () => false },
     modelLabel: model => `M:${model}`,
     availableModels: () => ['claude:sonnet', 'claude:opus', 'claude:haiku'],
@@ -85,6 +86,7 @@ async function harness({ book, stages = {}, issue, phase }) {
   });
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
+  ctl.view = view;
   view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = dom.element('div'); view.contentEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.labelCard = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
@@ -108,11 +110,12 @@ const menuRows = (h, nodeKey) => {
 };
 // The titles of the rows that can be used now.
 const menuOf = (h, nodeKey) => menuRows(h, nodeKey).filter(i => !i.disabled).map(i => i.title);
-const atPhase = (h, phase) => { h.plugin.getBookPipelineProgress = () => (phase ? progress({ phase }) : undefined); h.view.bookPipelineSeen = null; };
+// The engine's own phase (the run knows it), or undefined: the engine has nothing and the phase saved in Map.md counts.
+const atPhase = (h, phase) => { h.ctl.phase = phase; h.view.bookPipelineSeen = null; };
 
 test('book lock: while the book writes, a card has no AI explore and no edge +; Style (B19b-x, decision #62), Note and More stay (the menu greys Research, the new topics, card settings and select subtopics, with the book lock as the reason)', async () => {
   const h = await harness({ book: true, stages: { a: 'planned', b: 'planned' } });
-  for (const phase of ['planning', 'writing', 'gate2']) {
+  for (const phase of ['planning', 'drafting', 'proofing']) {
     atPhase(h, phase);
     const stage = h.paint();
     assert.equal(byCls(stage, 'vam-ai-explore').length, 0, `${phase}: no Research`);
@@ -138,19 +141,19 @@ test('book lock: while the book writes, a card has no AI explore and no edge +; 
 });
 
 test('book lock: the saved phase counts when the runner knows nothing (after a reload, a stopped run); the plan review keeps structure, not AI', async () => {
-  const h = await harness({ book: true, phase: 'writing', stages: { a: 'planned' } });
+  const h = await harness({ book: true, phase: 'drafting', stages: { a: 'planned' } });
   h.view.map.bookPipeline.status = 'stopped';
   atPhase(h, undefined);
   let stage = h.paint();
   assert.equal(byCls(stage, 'vam-ai-explore').length, 0, 'stopped but not abandoned: still locked');
   assert.equal(byCls(stage, 'vam-card-edge-add').length, 0, 'stopped: no edge +');
   assert.equal(byCls(stage, 'vam-card-tool-style').length, 3, 'stopped: Style stays (B19b-x)');
-  atPhase(h, 'gate1');
+  atPhase(h, 'gate');
   stage = h.paint();
-  assert.equal(byCls(stage, 'vam-ai-explore').length, 0, 'gate 1: no AI');
-  assert.equal(byCls(stage, 'vam-card-edge-add').length, 3, 'gate 1: the edge + stays (the review detects hand edits)');
-  assert.equal(byCls(stage, 'vam-card-tool-style').length, 3, 'gate 1: Style stays');
-  assert.ok(menuOf(h, 'a').includes(tr('ui.card_settings_menu')), 'gate 1: card settings stay');
+  assert.equal(byCls(stage, 'vam-ai-explore').length, 0, 'gate: no AI');
+  assert.equal(byCls(stage, 'vam-card-edge-add').length, 3, 'gate: the edge + stays (the review detects hand edits)');
+  assert.equal(byCls(stage, 'vam-card-tool-style').length, 3, 'gate: Style stays');
+  assert.ok(menuOf(h, 'a').includes(tr('ui.card_settings_menu')), 'gate: card settings stay');
   assert.ok(menuOf(h, 'a').includes(tr('ui.card_menu_add_child')));
   assert.ok(!menuOf(h, 'a').includes(tr('ui.ai_explore')));
 });
@@ -172,7 +175,7 @@ test('book lock: done, and a map without a book, give every tool back', async ()
 
 test('book lock: the entries refuse too while the book writes (AI chat, the + list, Delete key, drag onto a card)', async () => {
   const h = await harness({ book: true, stages: { a: 'planned' } });
-  atPhase(h, 'writing');
+  atPhase(h, 'drafting');
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
   h.view.openTopicChat(node);
   assert.equal(h.view.topicChatOpen ?? null, null, 'no topic chat opens');
@@ -197,7 +200,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
 
 test('book lock: a structure lock adds no text block from any entry (the panel and palette add, a free block, the canvas right-click): Map.md is not written', async () => {
   const h = await harness({ book: true, stages: { a: 'planned' } });
-  atPhase(h, 'writing');
+  atPhase(h, 'drafting');
   let pending = Promise.resolve();
   h.plugin.mutate = work => (pending = pending.then(work));
   const settle = async () => { await pending; await dom.tick(); await pending; };

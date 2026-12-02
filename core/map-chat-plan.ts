@@ -389,8 +389,7 @@ export function planFor(
     reasons.push("living_node_confirm");
   if (
     actions.some(
-      action =>
-        action.kind === "edit_book_plan" || action.kind === "edit_book_structure" || action.kind === "edit_book_thread"
+      action => action.kind === "edit_book_plan" || action.kind === "edit_book_structure"
     )
   )
     reasons.push("book_plan_edit");

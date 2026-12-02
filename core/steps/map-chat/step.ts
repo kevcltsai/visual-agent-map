@@ -13,8 +13,9 @@ import { languageVariables } from "../_shared/fragments";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { ANCHOR_LIMIT, ANCHOR_RELATION_LIMIT, NOTE_LIMIT } from "../../../experiences/visual-map/canvas-items";
 import type { MapChatContext, MapChatImageScope, MapChatRelation } from "../../map-chat-context";
-import { changesBrief, parseChange, type PlanEditChange } from "../book-pipeline/plan-edit";
-import type { ChatStructureItem } from "../../book-pipeline/structure-edit";
+import { parseEdit } from "../../book/steps";
+import type { ChatStructureItem } from "../../book/structure";
+import { BOOK_ARCHITECTURES, BOOK_ROLES, type BibleEdit } from "../../book/types";
 import {
   RELATION_DESCRIPTION_MAX_LENGTH,
   TOPIC_RELATION_KINDS,
@@ -68,7 +69,6 @@ export const MAP_CHAT_ACTION_KINDS = [
   "link_anchor",
   "read_md_file",
   "edit_book_plan",
-  "edit_book_thread",
   "place_image",
   "configure_ai_card",
   "move_anchor"
@@ -84,8 +84,7 @@ const BOOK_PLAN_STRUCTURE_KINDS: ReadonlySet<string> = new Set([
 const BOOK_PLAN_BUSY_KINDS: ReadonlySet<string> = new Set([
   ...BOOK_PLAN_STRUCTURE_KINDS,
   "reorder_topics",
-  "edit_book_plan",
-  "edit_book_thread"
+  "edit_book_plan"
 ]);
 /** At most this many structure items in one reply (the whole-book plan's own cap). */
 const BOOK_STRUCTURE_ITEM_LIMIT = 6;
@@ -152,12 +151,10 @@ export type MapChatAction =
   | { kind: "edit_md_file"; path: string; find: string; replace: string }
   | { kind: "create_md_file"; path: string; content: string }
   | { kind: "read_md_file"; path: string }
-  /** Changes to the brief fields of existing cards of a book plan under review (only when the context has `bookPlan`); a change to covers, points or previous carries its whole new checklist. Never adds, removes or moves a card. */
-  | { kind: "edit_book_plan"; changes: PlanEditChange[] }
+  /** Edits to the chapters and the book-wide plan of a book plan under review (only when the context has `bookPlan`); each is a {@link BibleEdit} the engine checks again. Never adds, removes or moves a card (that is `edit_book_structure`). */
+  | { kind: "edit_book_plan"; edits: BibleEdit[] }
   /** The structure changes of a book plan under review (only when the context has `bookPlan`): the parser's grouping of add_child, move_topic, delete_topic and rename_topic, always last in the reply. */
   | { kind: "edit_book_structure"; items: ChatStructureItem[] }
-  /** The whole new thread of the book plan under review (only when the context has `bookPlan`). */
-  | { kind: "edit_book_thread"; content: string }
   /** `all` is true when the reply asked for every card; `nodeIds` then lists them all. */
   | { kind: "select_topics"; nodeIds: string[]; all: boolean }
   | {
@@ -284,7 +281,7 @@ export type MapChatRejectCode =
   | "book_busy"
   /** Book plan only: reorder_topics is not done (move_topic is). */
   | "book_reorder"
-  /** Book plan only: a card changed by an earlier edit_book_plan of the reply, or a second thread. */
+  /** Book plan only: a chapter (or the book) changed by an earlier edit_book_plan of the reply. */
   | "book_duplicate"
   /** A topic type on a map that has none (AIM). An `add_child` that carries one is kept as an ordinary topic and counted here too. */
   | "no_topic_kinds"
@@ -427,30 +424,61 @@ export const MAP_CHAT_SCHEMA = {
           x: { type: "number" },
           y: { type: "number" },
           note: STRING,
-          // edit_book_plan only: one entry per card to change; an empty string or list keeps that field (strict mode wants every field present).
-          changes: {
+          // edit_book_plan only: one entry per chapter (or the book) to change; an empty string or list keeps that field (strict mode wants every field present).
+          edits: {
             type: "array",
             items: {
               type: "object",
               additionalProperties: false,
               properties: {
-                id: STRING,
-                covers: STRING,
-                points: { type: "array", items: STRING },
-                entry: STRING,
-                handoff: STRING,
-                previous: STRING,
-                checklist: {
+                kind: { type: "string", enum: ["chapter", "book"] },
+                chapterId: STRING,
+                thesis: STRING,
+                covers: { type: "array", items: STRING },
+                role: { type: "string", enum: [...BOOK_ROLES, ""] },
+                bridge: STRING,
+                examples: {
                   type: "array",
                   items: {
                     type: "object",
                     additionalProperties: false,
-                    properties: { type: { type: "string", enum: ["structure", "fact"] }, text: STRING },
-                    required: ["type", "text"]
+                    properties: { name: STRING, angle: STRING },
+                    required: ["name", "angle"]
+                  }
+                },
+                reader: STRING,
+                goal: STRING,
+                through: STRING,
+                architecture: { type: "string", enum: [...BOOK_ARCHITECTURES, ""] },
+                threads: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    additionalProperties: false,
+                    properties: {
+                      name: STRING,
+                      kind: { type: "string", enum: ["character", "question", "setup"] },
+                      plantIn: STRING,
+                      payoffIn: { type: "array", items: STRING }
+                    },
+                    required: ["name", "kind", "plantIn", "payoffIn"]
                   }
                 }
               },
-              required: ["id", "covers", "points", "entry", "handoff", "previous", "checklist"]
+              required: [
+                "kind",
+                "chapterId",
+                "thesis",
+                "covers",
+                "role",
+                "bridge",
+                "examples",
+                "reader",
+                "goal",
+                "through",
+                "architecture",
+                "threads"
+              ]
             }
           }
         },
@@ -495,7 +523,7 @@ export const MAP_CHAT_SCHEMA = {
           "x",
           "y",
           "note",
-          "changes"
+          "edits"
         ]
       }
     },
@@ -606,6 +634,27 @@ export function linkSources(summary: string, paths: readonly string[] | undefine
   return out;
 }
 
+/** A model entry of `edit_book_plan` as the raw edit {@link parseEdit} checks: only the fields of its kind, and only those that carry a value (empty keeps). */
+function bookEditRaw(entry: unknown): Record<string, unknown> | undefined {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return undefined;
+  const item = entry as Record<string, unknown>;
+  const kind = item.kind;
+  const fields =
+    kind === "chapter"
+      ? ["chapterId", "thesis", "covers", "role", "bridge", "examples"]
+      : kind === "book"
+        ? ["reader", "goal", "through", "architecture", "threads"]
+        : undefined;
+  if (!fields) return undefined;
+  const raw: Record<string, unknown> = { kind };
+  for (const key of fields) {
+    const value = item[key];
+    if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) continue;
+    raw[key] = value;
+  }
+  return Object.keys(raw).length > (kind === "chapter" ? 2 : 1) ? raw : undefined;
+}
+
 /**
  * Parser. A reply that is not a JSON object with a string `reply` and an `actions` array rejects the whole reply with
  * {@link MapChatError}. Inside `actions` each item is judged alone: one that is not an object, has an unknown kind, names a
@@ -623,7 +672,7 @@ export function linkSources(summary: string, paths: readonly string[] | undefine
 export function parseMapChat(
   raw: string,
   context: Pick<MapChatContext, "nodeIds" | "parents"> & {
-    bookPlan?: Pick<NonNullable<MapChatContext["bookPlan"]>, "unlocked"> & { busy?: boolean };
+    bookPlan?: Pick<NonNullable<MapChatContext["bookPlan"]>, "unlocked" | "bible"> & { busy?: boolean };
     sourcePaths?: readonly string[];
     noEditableMap?: boolean;
     aim?: boolean;
@@ -676,7 +725,6 @@ export function parseMapChat(
   const items: ChatStructureItem[] = [];
   let placedImage = false;
   const planned = new Set<string>();
-  let threaded = false;
   body.actions.forEach((entry: unknown, index: number) => {
     try {
       if (index >= MAP_CHAT_MAX_ACTIONS) throw new Dropped("too_many");
@@ -908,38 +956,33 @@ export function parseMapChat(
           break;
         }
         case "edit_book_plan": {
-          // Only while a book plan is under review (the context sent one): the cards it may name are the unlocked ones it listed.
+          // Only while a book plan is under review (the context sent a bible): the chapters it may name are the unlocked ones it listed.
           const plan = context.bookPlan;
-          if (!plan) throw new Dropped("bad_value");
-          if (!Array.isArray(item.changes)) throw new Dropped("missing_field");
+          if (!plan?.bible) throw new Dropped("bad_value");
+          if (!Array.isArray(item.edits)) throw new Dropped("missing_field");
           const known = new Set(plan.unlocked);
-          const seen = new Set<string>();
-          const changes: PlanEditChange[] = [];
+          const edits: BibleEdit[] = [];
           const codes: MapChatRejectCode[] = [];
-          for (const one of item.changes) {
-            const change = parseChange(one, known);
-            // A card with a bad shape, an unknown or locked id, or a repeated id is dropped on its own; so is a change to covers, points or
-            // previous that comes without the checklist written for it (the old checklist would describe the old ideas).
-            if (!change || seen.has(change.id)) codes.push("bad_value");
-            else if (planned.has(change.id)) codes.push("book_duplicate");
-            else if (changesBrief(change) && !change.checklist) codes.push("missing_field");
+          for (const one of item.edits) {
+            const raw = bookEditRaw(one);
+            // An entry with a bad shape, an unknown or locked chapter, or no field at all is dropped on its own; so is a second entry for the same chapter (or book).
+            let edit: BibleEdit | undefined;
+            try {
+              edit = raw ? parseEdit(raw, index, plan.bible) : undefined;
+            } catch {
+              edit = undefined;
+            }
+            const key = edit?.kind === "chapter" ? edit.chapterId : "book";
+            if (!edit || (edit.kind === "chapter" && !known.has(edit.chapterId))) codes.push("bad_value");
+            else if (planned.has(key)) codes.push("book_duplicate");
             else {
-              seen.add(change.id);
-              changes.push(change);
+              planned.add(key);
+              edits.push(edit);
             }
           }
-          if (!changes.length) throw new Dropped(codes[0] ?? "missing_field");
+          if (!edits.length) throw new Dropped(codes[0] ?? "missing_field");
           for (const code of codes) rejected.push({ index, code });
-          for (const change of changes) planned.add(change.id);
-          actions.push({ kind: "edit_book_plan", changes });
-          break;
-        }
-        case "edit_book_thread": {
-          if (!context.bookPlan) throw new Dropped("bad_value");
-          const content = text("content");
-          if (threaded) throw new Dropped("book_duplicate");
-          threaded = true;
-          actions.push({ kind: "edit_book_thread", content });
+          actions.push({ kind: "edit_book_plan", edits });
           break;
         }
         case "read_md_file":
@@ -1202,10 +1245,7 @@ export function parseMapChat(
       rejected.push({ index, code: error.code });
     }
   });
-  // The thread goes in before the briefs that follow it, and the structure last (the apply order).
-  const thread = actions.findIndex(action => action.kind === "edit_book_thread");
-  const firstBrief = actions.findIndex(action => action.kind === "edit_book_plan");
-  if (thread > firstBrief && firstBrief >= 0) actions.splice(firstBrief, 0, ...actions.splice(thread, 1));
+  // The plan edits go in first and the structure last (the apply order).
   if (items.length) actions.push({ kind: "edit_book_structure", items });
   const progress = normalizeProgress(body.progress);
   const comparison = parseComparison(body.comparison, known);

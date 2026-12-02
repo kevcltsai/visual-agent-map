@@ -431,15 +431,7 @@ import { DEFAULT_OUTLINE_PRESET_ID, listPresets, resolvePreset } from "../../ai/
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { backupNoteFile } from "./note-backup";
 import { stopLabelKey, type ResearchStart, type SelectionSynthesisTask, type WritebackHooks } from "./topic-run";
-import {
-  applyBookPlanEdit,
-  applyBookStructureEdit,
-  applyBookThreadEdit,
-  bookPlanChatInput,
-  replanRun,
-  reviewRun,
-  type BookPlanChatDeps
-} from "./book-plan-chat";
+import { applyBookChat, baselineOfContext, bookPlanChatInput, structureEdits } from "./book-ui-chat";
 import { bookCardLock, effectiveOrder, readBookRun } from "../../core/book/state";
 import { BOOK_SETTING_FIELDS, type BookPhase, type BookRole, type BookSettings } from "../../core/book/types";
 import type { BookView, Outcome, WorkStep } from "../../core/book/book-run";
@@ -547,6 +539,7 @@ import {
   type MapChatSummary,
   type MapChatUserText,
   type MapChatContext,
+  type MapChatContextInput,
   type MapChatOutlineNode,
   type MapChatTurn,
   type MapChatTopicRef
@@ -1623,35 +1616,23 @@ export class VisualAgentMapView extends ItemView {
       return file instanceof TFile ? file : null;
     },
     applyBookPlanEdit: (action, baseline) =>
-      this.applyingBookPlan(() => applyBookPlanEdit(this.bookPlanChatDeps(), action, baseline)),
-    applyBookThreadEdit: (action, baseline) =>
-      this.applyingBookPlan(() => applyBookThreadEdit(this.bookPlanChatDeps(), action, baseline)),
-    applyBookStructureEdit: async (action, baseline) => {
-      // The runner's own gate entry asks bookPipelineBlocked: this chat turn's apply is not a reason to refuse itself
-      // (another entry meanwhile gets "busy" from the runner's drive slot).
-      this.bookStructureOwn = true;
-      try {
-        const outcome = await applyBookStructureEdit(this.bookPlanChatDeps(), action, baseline);
-        if (outcome.status === "done") await this.rereadBookRun();
-        return outcome;
-      } finally {
-        this.bookStructureOwn = false;
-      }
-    }
+      this.applyingBookPlan(() =>
+        applyBookChat(this.plugin.bookRun(this.path), action.edits, baseline.bookPlan, n =>
+          t("ui.map_chat_do_edit_book_plan_0", n)
+        )
+      ),
+    applyBookStructureEdit: (action, baseline) =>
+      this.applyingBookPlan(async () => {
+        const tree = baselineOfContext(baseline.bookPlan);
+        if (!tree) return { status: "skipped", reason: t("ui.map_chat_skip_book_started") };
+        return applyBookChat(this.plugin.bookRun(this.path), structureEdits(action.items, tree), baseline.bookPlan, n =>
+          t("ui.map_chat_do_edit_book_structure_0", n)
+        );
+      })
   });
-  /** The run goes to planning while the cards are planned again in the background: the bar reads the saved run now, as the undo path's repaint does. */
-  private async rereadBookRun(): Promise<void> {
-    if (this.closed || !this.map || !this.path) return;
-    const saved = await this.plugin.repo.readMap(this.path).catch(() => null);
-    if (!saved || this.closed || !this.map || saved.id !== this.map.id) return;
-    this.map.bookPipeline = saved.bookPipeline;
-    this.render();
-  }
-  /** True while the chat's own structure apply runs: the chat turn does not block the runner then (bookPipelineBlocked). */
-  private bookStructureOwn = false;
-  /** True while the chat writes a plan edit to the cards: the book run does not start writing meanwhile. */
+  /** True while the chat writes a plan edit: the book run does not start writing meanwhile. */
   private bookPlanApplying = false;
-  /** The book run's own "direction is right" is blocked while the plan is being written (bookPipelineBlocked). */
+  /** The book run's own "direction is right" is blocked while the plan is being written (bookPlanBlocked). */
   private async applyingBookPlan<T>(work: () => Promise<T>): Promise<T> {
     this.bookPlanApplying = true;
     try {
@@ -1660,20 +1641,23 @@ export class VisualAgentMapView extends ItemView {
       this.bookPlanApplying = false;
     }
   }
-  private bookPlanChatDeps(): BookPlanChatDeps {
-    return {
-      map: () => this.map,
-      readMap: () => this.plugin.repo.readMap(this.path),
-      readCard: path => this.plugin.readBookCardForChat(path),
-      updateNoteGuarded: (path, patch, options) =>
-        this.plugin.repo.updateNoteGuarded(path, patch, { ...options, rejectAiCard: true }),
-      language: () => this.plugin.settings.language,
-      updateNoteRawGuarded: (path, transform, options) =>
-        this.plugin.repo.updateNoteRawGuarded(path, transform, { ...options, rejectAiCard: true }),
-      // The new engine takes structure changes as plan edits (C6c moves this chat onto them); until then the old path is refused.
-      editStructure: () =>
-        Promise.reject(Object.assign(new Error("blocked"), { name: "BookPipelineRunError", code: "blocked" }))
-    };
+  /** The `bookPlan` a chat turn is sent: only while this map's book waits at the plan gate (the cards as the engine's bible, hand-locked ones marked). */
+  private async bookPlanChatNow(): Promise<MapChatContextInput["bookPlan"] | undefined> {
+    const map = this.map;
+    const view = this.path && this.hasBookPipeline() ? this.plugin.bookRun(this.path).state() : undefined;
+    const root = map?.nodes.find(node => !node.parentId);
+    if (!map || !root || !view?.data || view.data.phase !== "gate") return undefined;
+    const rootCard = await this.plugin.readBookCardForChat(root.path);
+    const nodes = [{ id: root.id, parentId: null as string | null, title: rootCard.title }];
+    const locked: string[] = rootCard.aiLocked ? [root.id] : [];
+    for (const id of effectiveOrder(view.data)) {
+      const node = map.nodes.find(item => item.id === id);
+      if (!node) continue;
+      const card = await this.plugin.readBookCardForChat(node.path);
+      nodes.push({ id, parentId: node.parentId ?? null, title: card.title });
+      if (card.aiLocked) locked.push(id);
+    }
+    return bookPlanChatInput(view, { title: rootCard.title, settings: rootCard.settings }, { rootId: root.id, nodes, locked });
   }
   /** Picture searches the chat started; the view owns them, so closing it or leaving the map stops them. */
   private chatImageFinder = new ChatImageFinder({
@@ -21520,7 +21504,7 @@ export class VisualAgentMapView extends ItemView {
   /** True while a conversation chain or a multi-select research holds this map: a picture-book run must not start or write then. */
   bookPipelineBlocked(): boolean {
     return (
-      (!!this.chatChainRunner?.current && !this.bookStructureOwn) ||
+      !!this.chatChainRunner?.current ||
       this.bookPlanApplying ||
       this.plugin.expansionBatches.get(this.multiResearchKey())?.status === "running" ||
       (!!this.path && this.plugin.argumentRuns.isRunning(this.path))
@@ -24729,7 +24713,7 @@ export class VisualAgentMapView extends ItemView {
         void this.rerunChatBatch(message).catch(error => errorNotice(error));
       },
       modelName: id => this.plugin.modelLabel(id),
-      planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
+      planReview: () => this.bookViewNow()?.data?.phase === "gate",
       resolveLink: link => {
         const file = this.app.metadataCache.getFirstLinkpathDest(link, this.sourceMarkdownFile()?.path ?? "");
         return file && file.extension === "md" ? file.path : null;
@@ -25199,7 +25183,7 @@ export class VisualAgentMapView extends ItemView {
     }
     const ownFiles = await this.chatFiles.carry(sentPaths);
     // The chief editor's turn: only while the plan waits for the author (gate1, plan review, running); everything else is as always.
-    const bookPlan = await bookPlanChatInput(this.bookPlanChatDeps()).catch(() => undefined);
+    const bookPlan = await this.bookPlanChatNow().catch(() => undefined);
     const context = buildMapChatContext({
       noteForModel: livingNoteForModel,
       mapTitle: map.title,
@@ -25979,11 +25963,9 @@ export class VisualAgentMapView extends ItemView {
       case "place_image":
         return t("ui.map_chat_do_place_image_0", action.direction || "…");
       case "edit_book_plan":
-        return t("ui.map_chat_do_edit_book_plan_0", action.changes.length);
+        return t("ui.map_chat_do_edit_book_plan_0", action.edits.length);
       case "edit_book_structure":
         return t("ui.map_chat_do_edit_book_structure_0", action.items.length);
-      case "edit_book_thread":
-        return t("ui.map_chat_do_edit_book_thread");
       case "select_topics":
         return t("ui.map_chat_do_select_0", action.all ? nodes.length : action.nodeIds.length);
       case "create_map":

@@ -8,6 +8,7 @@ import type { ReasoningLevel } from "../../ai/types";
 import type { ContentLanguage } from "../../i18n";
 import type { MapDocument } from "../../map-model";
 import type { Repository } from "../../repository";
+import searchReminderTemplate from "../../core/book/prompts/search-reminder.md";
 import { isSearchNotPerformed } from "../../ai/search-not-performed";
 import { arrangeMap, layoutOf } from "../../map-layout";
 import { setFrontmatterKeys } from "../../core/repository-frontmatter";
@@ -98,8 +99,7 @@ interface Card {
   ownerRole: boolean;
 }
 
-const SEARCH_REMINDER =
-  "Your last reply used no web search. Run WebSearch now, before you write the answer, and fetch the pages you rely on.";
+const SEARCH_REMINDER = searchReminderTemplate.trim();
 
 export function createBookHost(deps: BookHostDeps): BookHost {
   const { repo, files, aiCalls } = deps;

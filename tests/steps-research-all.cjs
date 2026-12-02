@@ -170,7 +170,7 @@ test('wiring: the menu item sits under Build Analysis Tree and startMultiResearc
   const build = view.indexOf('add(t("ui.analysis_build_title")');
   assert.ok(build > 0 && view.indexOf('researchAllMenu(', build) > build && view.indexOf('researchAllMenu(', build) - build < 200);
   assert.match(view, /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
-  assert.match(view, /stopBookRunOfMap\(\);\s*\/\/[^\n]*\n\s*this\.stopResearchAll\(\);/, 'switching maps stops it');
+  assert.match(view, /stopBookRunOfMap\("[^"]*"\);\s*\/\/[^\n]*\n\s*this\.stopResearchAll\(\);/, 'switching maps stops it');
   assert.match(view, /async onClose\(\)[^]*?this\.exitPresentation\(false\);\s*this\.stopResearchAll\(\);/, 'closing the view stops it');
 });
 

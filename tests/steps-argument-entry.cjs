@@ -102,7 +102,11 @@ test('the start dialog is gone: its module is deleted, nothing imports or names 
   const stale = /argument-start-modal|ArgumentStartModal|argument_start_(title|confirm|button|usage_0)/;
   const hits = repoFiles(root, { skipDirectories: ['node_modules', '.git'] })
     .filter(file => /\.(ts|cjs|mjs)$/.test(file) && file !== 'tests/steps-argument-entry.cjs')
-    .filter(file => stale.test(fs.readFileSync(path.join(root, file), 'utf8')));
+    .filter(file => {
+      // Another test file's temporary script (tests/affected-probe-<pid>.cjs) can be deleted between the listing and this read.
+      try { return stale.test(fs.readFileSync(path.join(root, file), 'utf8')); }
+      catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+    });
   assert.deepEqual(hits, []);
 });
 

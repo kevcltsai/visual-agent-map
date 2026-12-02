@@ -7,7 +7,7 @@ const model = load('experiences/markdown-context/annotations/model.ts');
 const { AnnotationStore, decodeAnnotations } = load('experiences/markdown-context/annotations/store.ts', {}, { window: { setTimeout, clearTimeout } });
 const { annotateStep } = load('experiences/markdown-context/steps/annotate/step.ts');
 const { prepareStep } = load('core/step-runner.ts');
-const { makeAnnotation, locate, relocateAll, withRange, annotationAt, tableAt, tableCell, batchTargets, batchContext, parseBatchResults, planBatch, applyChanges } = model;
+const { makeAnnotation, locate, locateExact, relocateAll, withRange, annotationAt, tableAt, tableCell, batchTargets, batchContext, parseBatchResults, planBatch, applyChanges } = model;
 
 // Values built inside the module sandbox have another realm's prototypes: compare them as plain JSON.
 const j = value => JSON.parse(JSON.stringify(value));
@@ -46,14 +46,42 @@ test('locate keeps the stored offsets, follows moved text, and uses prefix/suffi
   assert.deepEqual(range(locate('xx' + doc, bare)), { from: 24, to: 27 });
 });
 
-test('relocateAll: an annotation marked "changed" whose text is found again is located with no failure and no failureNote', () => {
+test('relocateAll keeps a run\'s reason ("changed" included) when the text is found again: only editing the instruction clears it (markdown-data.md)', () => {
   const doc = 'one two three';
-  const a = { ...annotate(doc, 'two', 'y', 'a'), failure: 'changed', failureNote: 'text changed' };
-  const { located, orphans } = relocateAll(doc, [a]);
+  const a = { ...annotate(doc, 'two', 'y', 'a'), failure: 'changed' };
+  const b = { ...annotate(doc, 'three', 'z', 'b'), failure: 'unsupported', failureNote: 'needs a web search' };
+  const { located, orphans } = relocateAll(doc, [a, b]);
   assert.equal(orphans.length, 0);
-  assert.equal(located.length, 1);
-  assert.equal(located[0].failure, undefined);
-  assert.equal(located[0].failureNote, undefined);
+  assert.deepEqual(j(located.map(item => [item.id, item.failure, item.failureNote ?? null])), [['a', 'changed', null], ['b', 'unsupported', 'needs a web search']]);
+});
+
+test('locateExact: stored offsets with their surroundings, else a unique text-with-surroundings, else null', () => {
+  const doc = 'alpha beta gamma';
+  const a = annotate(doc, 'beta', 'x', 'a');
+  assert.deepEqual(j(locateExact(doc, a)), { from: 6, to: 10 }, 'stored place still fits');
+  const moved = 'NEW alpha beta gamma';
+  assert.deepEqual(j(locateExact(moved, a)), { from: 10, to: 14 }, 'shifted but unique with its surroundings');
+  assert.equal(locateExact('alpha BETA gamma', a), null, 'text itself changed');
+  assert.equal(locateExact('alpha beta delta', a), null, 'surroundings changed: not pinned down');
+});
+
+test('locateExact refuses a duplicate: the same sentence twice with the same surroundings is not written', () => {
+  const doc = 'Same line.\n\nSame line.\n';
+  const a = annotate(doc, 'Same line', 'x', 'a', 1);
+  // Text added in front: the stored offset no longer fits, and both copies now share the stored surroundings.
+  const shifted = 'Same line.\n\nSame line.\n\nSame line.\n';
+  assert.equal(locateExact(shifted, { ...a, from: a.from + 3, to: a.to + 3 }), null);
+  // relocateAll (used for showing) would still pick one; the file write must not.
+  assert.ok(locate(shifted, { ...a, from: a.from + 3, to: a.to + 3 }));
+});
+
+test('planBatch with locateExact ranges: an ambiguous target is reported changed and nothing is written', () => {
+  const doc = 'Same line.\n\nSame line.\n\nSame line.\n';
+  const a = { ...annotate('Same line.\n\nSame line.\n', 'Same line', 'x', 'a', 1), from: 15, to: 24 };
+  const targets = batchTargets(doc, [{ ...a, from: 12, to: 21 }]);
+  const out = planBatch(doc, targets, [{ target: 't1', status: 'ok', replacement: 'Other' }], () => locateExact(doc, a));
+  assert.equal(out.changes.length, 0);
+  assert.deepEqual(j(out.failed), [{ id: 'a', failure: 'changed' }]);
 });
 
 test('relocateAll anchors what it can and keeps the rest as "changed" orphans', () => {

@@ -48,6 +48,7 @@ function assertLockedBeforeRunAndApply() {
   const body = apply.slice(process);
   assert.ok(body.indexOf('signal.aborted') < body.indexOf('settle('), 'a stopped run never writes the file');
   assert.ok(body.indexOf('this.textRefusal(data)') < body.indexOf('settle('), 'the file text is checked before the edit');
+  assert.ok(body.indexOf('locateExact(') >= 0 && body.indexOf('locateExact(') < body.indexOf('settle(') && body.indexOf('relocateAll(') < 0, 'the file write uses only unambiguous places (locateExact), never the nearest match');
   assert.match(source, /kind: "selection-insert"/, 'replacements go through the Markdown intake');
 }
 

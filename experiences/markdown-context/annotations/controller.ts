@@ -24,6 +24,7 @@ import { annotateStep } from "../steps/annotate/step";
 import { annotationExtension, markedRanges, setAnnotationMarks, type MarkedRange } from "./editor-extension";
 import {
   annotationAt,
+  locateExact,
   batchContext,
   batchTargets,
   makeAnnotation,
@@ -798,9 +799,13 @@ export class MarkdownAnnotations extends Component {
         refused = true;
         return data;
       }
-      const ranges = new Map(
-        relocateAll(data, this.list(path)).located.map(item => [item.id, { from: item.from, to: item.to }])
-      );
+      // Only an unambiguous place is written; a target that cannot be pinned down is reported as changed.
+      const ranges = new Map<string, { from: number; to: number }>();
+      for (const item of this.list(path)) {
+        const at = locateExact(data, item);
+        if (at && ![...ranges.values()].some(other => at.from < other.to && other.from < at.to))
+          ranges.set(item.id, at);
+      }
       settled = settle(data, this.list(path), ranges, targets, results, clean);
       return settled.newDoc;
     });

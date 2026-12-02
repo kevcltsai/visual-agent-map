@@ -46,6 +46,7 @@ export const en = {
   "ui.command_open_map": "Open mind map",
   "ui.map_chat_toggle_command": "Toggle map AI chat",
   "ui.command_selection_ai": "Add AI annotation to selection",
+  "ui.command_annotations_run": "Run AI annotations in this note",
   "ui.command_build_analysis_tree": "Build Bottom-up analysis tree",
   "ui.analysis_build_title": "Build Bottom-up analysis tree",
   "ui.research_all_local": "Research all: use existing data only",

@@ -1,0 +1,220 @@
+{
+  "name": "Markdown annotations (stub AI, 0 live)",
+  "allowErrors": false,
+  "stepTimeoutMs": 60000,
+  "steps": [
+    {
+      "wait": true
+    },
+    {
+      "trust": true
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.claudeUsageNoticeSeen=true;p.settings.codexUsageNoticeSeen=true;p.aiReadyForModel=async()=>true;const s=window.__an={calls:[],hold:false,release:null};p.aiCalls.run=async(prepared,options,finish)=>{s.calls.push(prepared.prompt);if(s.hold)await new Promise(r=>{s.release=r;options.signal.addEventListener('abort',r,{once:true})});if(options.signal.aborted)throw new Error('stopped');return finish(\"{\\\"results\\\": [{\\\"target\\\": \\\"t1\\\", \\\"status\\\": \\\"ok\\\", \\\"replacement\\\": \\\"| 指標 | 公式 | 白話文指標說明 |\\\\n| --- | --- | --- |\\\\n| 本益比（PER） | 收盤價 ÷ 每股參考稅後純益 | 用現在股價，要幾年賺回來 |\\\\n| 殖利率 | 每股股利 ÷ 收盤價 × 100% | 每投入 100 元，一年領回多少股利 |\\\"}, {\\\"target\\\": \\\"t2\\\", \\\"status\\\": \\\"skipped\\\", \\\"reason\\\": \\\"需要查資料\\\"}, {\\\"target\\\": \\\"t3\\\", \\\"status\\\": \\\"ok\\\", \\\"replacement\\\": \\\"第三段改寫\\\"}]}\",{signal:options.signal})};return true})()"
+    },
+    {
+      "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('annot.md');if(f)await app.vault.delete(f);const n=await app.vault.create('annot.md',\"# 三個指標的定義\\n\\n| 指標 | 公式 |\\n| --- | --- |\\n| 本益比（PER） | 收盤價 ÷ 每股參考稅後純益 |\\n| 殖利率 | 每股股利 ÷ 收盤價 × 100% |\\n\\n以下是推論，來源沒有寫到：數值相同時，本益比和股價淨值比越低、殖利率越高，表面上越「便宜」。\\n\\n第三段文字等一下會被改掉。\\n\");const leaf=app.workspace.getLeaf(true);await leaf.openFile(n,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});return true})()"
+    },
+    {
+      "waitFor": ".workspace-leaf.mod-active .vam-annotation-button"
+    },
+    {
+      "assert": "1 header button sits just before the reading/edit toggle",
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const w=v.containerEl.querySelector('.vam-annotation-header');return w.nextElementSibling===v.modeButtonEl})()"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf(\"數值相同時\");v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+5));v.editor.focus();document.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));return a})()"
+    },
+    {
+      "sleep": 400
+    },
+    {
+      "assert": "1 mode off: selecting text opens nothing",
+      "selector": ".vam-annotation-box",
+      "visible": false
+    },
+    {
+      "click": ".workspace-leaf.mod-active .vam-annotation-icon"
+    },
+    {
+      "assert": "1 mode on: button is pressed",
+      "eval": "app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-button').classList.contains('is-active')"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf(\"本益比和股價淨值比越低、殖利率越高，表面上越「便宜」\");v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+26));v.editor.focus();document.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));return a})()"
+    },
+    {
+      "waitFor": ".vam-annotation-box"
+    },
+    {
+      "assert": "1 mode on: Enter saves the annotation",
+      "eval": "(()=>{const b=document.querySelector('.vam-annotation-box textarea');b.value=\"改成比較保守的說法\";b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return !document.querySelector('.vam-annotation-box')})()"
+    },
+    {
+      "waitFor": ".workspace-leaf.mod-active .cm-content .vam-annotation"
+    },
+    {
+      "click": ".workspace-leaf.mod-active .vam-annotation-icon"
+    },
+    {
+      "assert": "2 right-click menu: 'Add AI annotation…' right under Look up",
+      "eval": "(async()=>{const v=app.workspace.activeLeaf.view;const el=[...v.contentEl.querySelectorAll('.cm-line')].find(l=>l.textContent.startsWith('以下'));const r=el.getBoundingClientRect();el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+10,clientY:r.top+5,button:2}));await new Promise(r=>setTimeout(r,500));const m=document.querySelector('.menu');const items=[...m.querySelectorAll('.menu-item')].map(i=>i.textContent);document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await new Promise(r=>setTimeout(r,200));if(document.querySelector('.menu'))return 'menu still open';const i=items.findIndex(t=>/^Look up|^查詢/.test(t));return /AI annotation|AI 註解/.test(items[i+1]||'')?true:JSON.stringify(items)})()",
+      "equals": true
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf('| 指標')+2;v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+2));return a})()"
+    },
+    {
+      "eval": "app.commands.executeCommandById('visual-agent-map:markdown-selection-ai')"
+    },
+    {
+      "waitFor": ".vam-annotation-box"
+    },
+    {
+      "assert": "2 table cell annotation saved",
+      "eval": "(()=>{const b=document.querySelector('.vam-annotation-box textarea');b.value=\"在表格旁邊加一欄白話文指標說明\";b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return !document.querySelector('.vam-annotation-box')})()"
+    },
+    {
+      "waitUntil": "(CSS.highlights.get('vam-annotation')?.size??0)>=1",
+      "timeoutMs": 5000
+    },
+    {
+      "assert": "3 table cell is highlighted (CSS highlight in the table widget)",
+      "eval": "[...CSS.highlights.get('vam-annotation')].some(r=>r.startContainer.parentElement.closest('.cm-table-widget'))"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf(\"第三段文字\");v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+5));v.editor.focus();return a})()"
+    },
+    {
+      "eval": "app.commands.executeCommandById('visual-agent-map:markdown-selection-ai')"
+    },
+    {
+      "waitFor": ".vam-annotation-box"
+    },
+    {
+      "eval": "(()=>{const b=document.querySelector('.vam-annotation-box textarea');b.value=\"改短\";b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return !document.querySelector('.vam-annotation-box')})()"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf(\"越低\");v.editor.setSelection(v.editor.offsetToPos(a),v.editor.offsetToPos(a+2));v.editor.focus();return a})()"
+    },
+    {
+      "eval": "app.commands.executeCommandById('visual-agent-map:markdown-selection-ai')"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "3 selecting inside an annotation opens its card, not a new box",
+      "eval": "!!document.querySelector('.vam-annotation-card') && !document.querySelector('.vam-annotation-box') && document.querySelector('.vam-annotation-card textarea').value==='改成比較保守的說法'"
+    },
+    {
+      "eval": "(()=>{const c=document.querySelector('.vam-annotation-card');c.querySelector('textarea').value='改成比較保守的說法，並加上僅供參考';c.querySelector('.mod-cta').click();return true})()"
+    },
+    {
+      "assert": "3 card edit saved",
+      "eval": "app.plugins.plugins['visual-agent-map'].annotationStore.get('annot.md').some(a=>a.instruction==='改成比較保守的說法，並加上僅供參考')"
+    },
+    {
+      "assert": "4 badge shows 3 and the run button says 3",
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view.containerEl;return v.querySelector('.vam-annotation-badge').textContent==='3'&&/3/.test(v.querySelector('.vam-annotation-run').textContent)&&!v.querySelector('.vam-annotation-run').hidden})()"
+    },
+    {
+      "screenshot": "annotated"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].annotationStore.flush()"
+    },
+    {
+      "assert": "8 saved in markdown-annotations.json, not in the note",
+      "eval": "(async()=>{const dir=app.plugins.plugins['visual-agent-map'].manifest.dir;const t=await app.vault.adapter.read(dir+'/markdown-annotations.json');const note=await app.vault.adapter.read('annot.md');return t.includes('白話文指標說明')&&!note.includes('白話文指標說明')})()"
+    },
+    {
+      "eval": "(async()=>{const f=app.vault.getAbstractFileByPath('annot.md');app.workspace.activeLeaf.detach();await new Promise(r=>setTimeout(r,300));const leaf=app.workspace.getLeaf(true);await leaf.openFile(f,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});return true})()"
+    },
+    {
+      "waitFor": ".workspace-leaf.mod-active .cm-content .vam-annotation"
+    },
+    {
+      "assert": "8 annotations come back after closing and reopening",
+      "eval": "app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-badge').textContent==='3'"
+    },
+    {
+      "eval": "(async()=>{await app.fileManager.renameFile(app.vault.getAbstractFileByPath('annot.md'),'annot-renamed.md');return true})()"
+    },
+    {
+      "assert": "8 annotations follow a rename",
+      "eval": "app.plugins.plugins['visual-agent-map'].annotationStore.get('annot-renamed.md').length===3&&app.plugins.plugins['visual-agent-map'].annotationStore.get('annot.md').length===0"
+    },
+    {
+      "eval": "window.__an.hold=true;window.__an.before=app.workspace.activeLeaf.view.editor.getValue();app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-run').click()"
+    },
+    {
+      "waitFor": ".workspace-leaf.mod-active .vam-annotation-status.is-running"
+    },
+    {
+      "assert": "6 running header shows count and stop",
+      "eval": "(()=>{const s=app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-status');return /3/.test(s.textContent)&&!!s.querySelector('.vam-annotation-stop')})()"
+    },
+    {
+      "assert": "5 one AI call holding the whole note and all three annotations",
+      "eval": "window.__an.calls.length===1&&window.__an.calls[0].includes('白話文指標說明')&&window.__an.calls[0].includes('第三段文字')&&window.__an.calls[0].includes('\"kind\":\"table\"')"
+    },
+    {
+      "eval": "(()=>{const v=app.workspace.activeLeaf.view;const d=v.editor.getValue();const a=d.indexOf('文字等一下');v.editor.replaceRange('內容',v.editor.offsetToPos(a),v.editor.offsetToPos(a+2));return true})()"
+    },
+    {
+      "eval": "window.__an.release()"
+    },
+    {
+      "waitFor": ".workspace-leaf.mod-active .vam-annotation-status.is-running",
+      "gone": true
+    },
+    {
+      "assert": "5 table rewritten with the new column",
+      "eval": "app.workspace.activeLeaf.view.editor.getValue().includes('| 指標 | 公式 | 白話文指標說明 |')"
+    },
+    {
+      "assert": "6 edited-during-run item not applied, reason changed",
+      "eval": "(()=>{const d=app.workspace.activeLeaf.view.editor.getValue();const a=app.plugins.plugins['visual-agent-map'].annotationStore.get('annot-renamed.md');return d.includes('第三段內容等一下會被改掉')&&a.some(x=>x.failure==='changed')})()"
+    },
+    {
+      "assert": "7 skipped item stays highlighted as failed",
+      "eval": "app.plugins.plugins['visual-agent-map'].annotationStore.get('annot-renamed.md').some(x=>x.failure==='unsupported')&&!!app.workspace.activeLeaf.view.containerEl.querySelector('.cm-content .vam-annotation.is-failed')"
+    },
+    {
+      "assert": "7 header says applied and not applied",
+      "eval": "app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-status').textContent",
+      "contains": "1"
+    },
+    {
+      "screenshot": "applied"
+    },
+    {
+      "eval": "app.workspace.activeLeaf.view.editor.undo()"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "7 one undo restores the table",
+      "eval": "(()=>{const d=app.workspace.activeLeaf.view.editor.getValue();return (d.includes('| 指標 | 公式 |\\n')&&!d.includes('白話文指標說明 |'))||d})()",
+      "equals": true
+    },
+    {
+      "eval": "(()=>{const m=app.workspace.activeLeaf.view.containerEl.querySelector('.vam-annotation-caret');m.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:10,clientY:10}));return true})()"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "eval": "(()=>{const i=[...document.querySelectorAll('.menu .menu-item')].find(x=>/清除|Clear/.test(x.textContent));i.click();return true})()"
+    },
+    {
+      "assert": "4 clear all removes every annotation",
+      "eval": "app.plugins.plugins['visual-agent-map'].annotationStore.get('annot-renamed.md').length===0&&!app.workspace.activeLeaf.view.containerEl.querySelector('.cm-content .vam-annotation')"
+    },
+    {
+      "eval": "(async()=>{await app.vault.delete(app.vault.getAbstractFileByPath('annot-renamed.md'));return true})()"
+    }
+  ]
+}

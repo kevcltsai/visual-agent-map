@@ -2702,7 +2702,7 @@ export const zhCN: Record<TranslationKey, string> = {
     "逐章查事实、数字、前后一致和引用，查到就直接修。最好和作者用不同的模型；作者用 Sonnet 时建议 Opus。",
   "ui.settings_book_calls_name": "每本书 AI 调用上限",
   "ui.settings_book_calls_desc":
-    "一本书用到这个调用次数就会暂停（50 到 2000，默认 300）。新开的书才套用新数字；暂停后点「再加 100 次」就能继续。",
+    "一本书用到这个调用次数就会暂停（50 到 2000，默认 300）。新开的书才套用新数字；暂停后点“再加 100 次”就能继续。",
   "ui.settings_book_note": "变更下一次流水线才生效，进行中的不受影响。",
   "ui.settings_group_ai": "AI",
   "ui.settings_group_notes": "笔记",

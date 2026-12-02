@@ -16,6 +16,9 @@ Look for:
 
 
 
+Mismatches a separate fact check found between chapters and the canon (an empty list means none). Fix each with a replacement of kind contradiction in the chapter named, or put it in open if you cannot tell which side is right:
+[]
+
 Rules:
 - quote is copied exactly from the chapter text and occurs exactly once in that chapter; choose 10 to 60 characters, long enough to be unique. replacement replaces the quote only. note says what changed, at most 60 characters.
 - Never change or move headings, ```mermaid blocks, images, image captions or comment lines; chapters marked read-only are for reference, with no replacement.

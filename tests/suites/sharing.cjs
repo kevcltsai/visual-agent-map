@@ -729,6 +729,20 @@ test('sharing clean: the write-back\'s own backup log line is removed (any note 
   assert.ok(out.includes('> [!note]- 研究備註') && out.includes('body'));
 });
 
+test('sharing clean: the backup log line is removed after a dangling %% (a neutralized ％％vam-review marker keeps its closing %%)', () => {
+  const md = [
+    '> ％％vam-review:a:b:c%%',
+    '',
+    '> [!note] 舊版內容（改寫時未保留）',
+    '> 2026-12-02　已重新寫入，舊版備份在 Agent Workspace/筆記風格/備份/筆記/思想實驗 2026-12-02 094225.md',
+    '',
+    'body'
+  ].join('\n');
+  const out = cleanMd(md).markdown;
+  assert.ok(!out.includes('094225.md'), 'own line gone even inside an unclosed comment range');
+  assert.ok(out.includes('body'));
+});
+
 // share-complete P1: kind, shape, relations, boundaries, free pictures. Only whitelisted values travel; plain text only.
 test('sharing complete: kind and shape take whitelisted values only; rounded and topic are not written', () => {
   const { notesById } = cleanedNotes();

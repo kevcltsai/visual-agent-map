@@ -345,6 +345,25 @@
       "equals": true
     },
     {
+      "eval": "(async()=>{const l=app.workspace.getRightLeaf(false);window.__an.side=l;await l.openFile(app.vault.getAbstractFileByPath('sw1.md'),{state:{mode:'source',source:false}});app.workspace.rightSplit.expand();app.workspace.setActiveLeaf(l,{focus:false});await new Promise(r=>setTimeout(r,1000));return true})()"
+    },
+    {
+      "assert": "9 sidebar (view header hidden): the run button sits in a bar at the top of the note and is visible",
+      "eval": "(()=>{const v=window.__an.side.view;const b=v.contentEl.querySelector(':scope > .vam-annotation-header.is-in-note .vam-annotation-run');if(!b)return 'no bar';const r=b.getBoundingClientRect();return getComputedStyle(v.headerEl).display==='none'&&!b.hidden&&r.width>0&&r.height>0&&/2/.test(b.textContent)?true:JSON.stringify({w:r.width,h:r.height,t:b.textContent,hidden:b.hidden})})()",
+      "equals": true
+    },
+    {
+      "eval": "(async()=>{window.__an.hold=false;window.__an.n=window.__an.calls.length;window.__an.cmd=app.commands.executeCommandById('visual-agent-map:markdown-annotations-run');await new Promise(r=>setTimeout(r,1500));return true})()"
+    },
+    {
+      "assert": "9 command palette 'Run AI annotations in this note' runs the active note's annotations",
+      "eval": "(()=>{const c=window.__an.calls.length-window.__an.n;return window.__an.cmd!==false&&c===1&&window.__an.calls.at(-1).includes('甲句子')?true:JSON.stringify({cmd:window.__an.cmd,c})})()",
+      "equals": true
+    },
+    {
+      "eval": "(async()=>{window.__an.side.detach();await new Promise(r=>setTimeout(r,300));return true})()"
+    },
+    {
       "eval": "(async()=>{for(const n of ['cell.md','read.md','lock.md','lock2.md','managed.md','sw1.md','sw2.md']){const f=app.vault.getAbstractFileByPath(n);if(f)await app.vault.delete(f)}return true})()"
     },
     {

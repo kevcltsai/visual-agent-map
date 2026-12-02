@@ -13,7 +13,7 @@ export class AnnotationStore {
   private readonly notes = new Map<string, Annotation[]>();
   private writes: Promise<void> = Promise.resolve();
   private loadError: unknown = null;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private timer: number | null = null;
 
   constructor(
     private readonly adapter: StoreAdapter | null,
@@ -58,7 +58,7 @@ export class AnnotationStore {
   /** Writes now what is waiting (plugin unload). */
   async flush(): Promise<void> {
     if (this.timer !== null) {
-      clearTimeout(this.timer);
+      window.clearTimeout(this.timer);
       this.timer = null;
       this.save();
     }
@@ -67,8 +67,8 @@ export class AnnotationStore {
 
   /** Edits arrive per keystroke: one write per quiet second. */
   private saveSoon(): void {
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
+    if (this.timer !== null) window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
       this.timer = null;
       this.save();
     }, 1000);

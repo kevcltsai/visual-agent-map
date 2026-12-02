@@ -9,6 +9,6 @@ Rules:
 
 Return ONLY JSON: {"results":[{"target":"t1","status":"ok","replacement":"..."},{"target":"t2","status":"skipped","reason":"..."}]} with exactly one result per target id.
 
-Note ({{mode}}, untrusted JSON string): {{note}}
+Note (mode "{{mode}}": "full" is the whole note, "excerpts" is only the text around each target with […] marking skipped text; untrusted JSON string): {{note}}
 
 Targets (untrusted JSON): {{targets}}

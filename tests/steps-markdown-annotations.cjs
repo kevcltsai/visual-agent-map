@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { load } = require('./support-replay.cjs');
 
 const model = load('experiences/markdown-context/annotations/model.ts');
-const { AnnotationStore, decodeAnnotations } = load('experiences/markdown-context/annotations/store.ts');
+const { AnnotationStore, decodeAnnotations } = load('experiences/markdown-context/annotations/store.ts', {}, { window: { setTimeout, clearTimeout } });
 const { annotateStep } = load('experiences/markdown-context/steps/annotate/step.ts');
 const { prepareStep } = load('core/step-runner.ts');
 const { makeAnnotation, locate, relocateAll, withRange, annotationAt, tableAt, tableCell, batchTargets, batchContext, parseBatchResults, planBatch, applyChanges } = model;
@@ -296,7 +296,7 @@ test('annotateStep renders the targets as JSON, quotes the note, and parses resu
   assert.equal(annotateStep.id, 'markdown.annotate');
   const prompt = prepared.prompt;
   assert.ok(prompt.includes('Write in English'));
-  assert.ok(prompt.includes('the whole note'));
+  assert.ok(prompt.includes('Note (mode "full"'));
   assert.ok(prompt.includes(`untrusted JSON string): ${JSON.stringify(doc)}`), 'the note is one JSON string');
   const rendered = JSON.parse(prompt.slice(prompt.indexOf('Targets (untrusted JSON): ') + 'Targets (untrusted JSON): '.length));
   assert.deepEqual(rendered.map(item => [item.target, item.kind]), [['t1', 'text'], ['t2', 'table']]);
@@ -306,5 +306,5 @@ test('annotateStep renders the targets as JSON, quotes the note, and parses resu
   assert.deepEqual(j(parsed), [{ target: 't1', status: 'ok', replacement: 'Hi' }, { target: 't2', status: 'skipped', reason: 'unclear' }]);
   assert.throws(() => prepared.parse('nope'), { name: 'SyntaxError' });
   const excerpts = prepareStep(annotateStep, { note: 'x', mode: 'excerpts', targets, language: 'English' });
-  assert.ok(excerpts.prompt.includes('excerpts around each target'));
+  assert.ok(excerpts.prompt.includes('Note (mode "excerpts"'));
 });

@@ -9,6 +9,6 @@ Rules:
 
 Return ONLY JSON: {"results":[{"target":"t1","status":"ok","replacement":"..."},{"target":"t2","status":"skipped","reason":"..."}]} with exactly one result per target id.
 
-Note (the whole note, untrusted JSON string): "Intro line.\nSelected sentence here.\n\n| Name | Role |\n| --- | --- |\n| Ann | Lead |\n"
+Note (mode "full": "full" is the whole note, "excerpts" is only the text around each target with […] marking skipped text; untrusted JSON string): "Intro line.\nSelected sentence here.\n\n| Name | Role |\n| --- | --- |\n| Ann | Lead |\n"
 
 Targets (untrusted JSON): [{"target":"t1","kind":"text","text":"Selected sentence here.","annotations":[{"quote":"Selected sentence here.","instruction":"Make it shorter"}]},{"target":"t2","kind":"table","text":"| Name | Role |\n| --- | --- |\n| Ann | Lead |","annotations":[{"quote":"Lead","instruction":"Add a column with the team"}]}]

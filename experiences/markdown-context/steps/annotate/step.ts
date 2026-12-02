@@ -17,7 +17,7 @@ export const annotateStep: StepDefinition<AnnotateInput, BatchResult[]> = {
   render: ({ note, mode, targets, language }) =>
     renderTemplate(template, {
       language,
-      mode: mode === "full" ? "the whole note" : "excerpts around each target; […] marks skipped text",
+      mode,
       note: JSON.stringify(note),
       targets: JSON.stringify(
         targets.map(target => ({

@@ -3708,6 +3708,8 @@ test('Upgrade offers: a reply that waits on its plan card shows them only once t
   c.begin('again'); c.finish('Another plan.', []);
   const other = { reasons: ['r'], items: ['i'], estimate: 'e', state: 'pending', apply() {}, cancel() {} }; c.showPlan(other); c.attachUpgrades(ups);
   c.settlePlan(other, 'cancelled'); assert.ok(choices().every(b => b.disabled), 'a cancelled plan offers nothing new');
+  c.begin('kind'); c.finish('ok', [{ status: 'done', text: 'Done: x' }]); c.showChoices({ prompt: 'Which?', options: [{ label: 'only type', pick() {} }], picked: false }); c.attachUpgrades(ups);
+  assert.deepEqual(choices().filter(b => !b.disabled).map(b => b.text), ['only type'], 'an open question of the same reply keeps its place');
   const g = heroFixture(); g.panel.begin('build'); g.panel.finish('ok', [{ status: 'done', text: 'Done: x' }]); g.panel.attachUpgrades(ups);
   assert.equal(findAll(g.panel.logEl, i => hasClass(i, 'vam-map-chat-choice')).length, 0, 'no sender: no offer');
 });

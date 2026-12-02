@@ -190,7 +190,7 @@ const GOLDEN = {
   ],
   [
    "%%vam-trial:a%% and %% vam-review:z",
-   "％％vam-trial:a%% and ％％ vam-review:z"
+   "％％vam-trial:a％％ and ％％ vam-review:z"
   ],
   [
    "[!note] fine",

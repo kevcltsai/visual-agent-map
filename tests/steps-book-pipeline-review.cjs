@@ -288,7 +288,8 @@ test('neutralizeDetail: an author cannot forge the program callouts or markers (
   assert.equal(b.findProgramCallouts(out).length, 0);
   assert.equal(b.readReviewState(out), undefined);
   assert.equal(b.neutralizeDetail(b.neutralizeDetail(note(forged))), out, 'idempotent');
-  assert.equal(b.neutralizeText('> [!vam-review] a %%vam-review:r:n:f%%'), '> [!note] a ％％vam-review:r:n:f%%');
+  assert.equal(b.neutralizeText('> [!vam-review] a %%vam-review:r:n:f%%'), '> [!note] a ％％vam-review:r:n:f％％', 'the closing %% too: no lone %% opens an Obsidian comment');
+  assert.equal(b.neutralizeText('%%vam-trial:a 和 %%真的%%'), '％％vam-trial:a 和 %%真的%%', 'an author comment later on the line keeps its own %% pair');
   assert.equal(b.neutralizeDetail(note('> [!vam-book]- 研究備註\n> x')).includes('[!note]-'), true, 'vam-book still neutralized');
   assert.equal(b.neutralizeDetail(note('plain 50%% off and a %%real comment%%')), note('plain 50%% off and a %%real comment%%'), 'ordinary %% is left alone');
 });

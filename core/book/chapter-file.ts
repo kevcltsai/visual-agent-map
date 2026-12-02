@@ -46,10 +46,12 @@ export function fencedLines(lines: string[]): boolean[] {
 }
 
 const HIDDEN_TYPE = /\[!\s*vam-(?:book|trial|review)\s*(?:\|[^\]]*)?\]/gi;
-const OWNER_MARKER = /%%(?=[ \t]*vam-(?:trial|review|callout-version)\b)/gi;
+/** An owner marker and the `%%` that directly ends its token: both become full-width, so no lone `%%` opens an Obsidian comment. A later `%%` on the line (an author's own comment) is left alone. */
+const OWNER_MARKER = /%%([ \t]*vam-(?:trial|review|callout-version)\b[^%\s]*)(%%)?/gi;
+const fullWidthMarker = (_match: string, body: string, close?: string): string => `％％${body}${close ? "％％" : ""}`;
 /** Author-controlled text: hidden callout types become `[!note]`, owner markers get full-width percent signs. Same as the old neutralizeText. */
 export const neutralizeText = (text: string): string =>
-  text.replace(HIDDEN_TYPE, "[!note]").replace(OWNER_MARKER, "％％");
+  text.replace(HIDDEN_TYPE, "[!note]").replace(OWNER_MARKER, fullWidthMarker);
 
 /** The run of `>` lines that starts at `from`: end (exclusive). */
 const quoteEnd = (lines: string[], fenced: boolean[], from: number): number => {

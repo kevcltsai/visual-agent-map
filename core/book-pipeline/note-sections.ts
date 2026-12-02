@@ -125,8 +125,11 @@ export function hasHiddenCallout(text: string): boolean {
 /** The hidden callout type as Obsidian may read it: spaces inside the brackets, a `|metadata` tail. */
 const HIDDEN_TYPE = /\[!\s*vam-(?:book|trial|review)\s*(?:\|[^\]]*)?\]/gi;
 /** The program's owner markers (`%%vam-trial:…%%`, `%%vam-review:…%%`, the version line): an author's copy is turned into full-width percent signs. */
-const OWNER_MARKER = /%%(?=[ \t]*vam-(?:trial|review|callout-version)\b)/gi;
-const neutralize = (text: string): string => text.replace(HIDDEN_TYPE, "[!note]").replace(OWNER_MARKER, "％％");
+/** An owner marker and the `%%` that directly ends its token: both become full-width, so no lone `%%` opens an Obsidian comment. A later `%%` on the line (an author's own comment) is left alone. */
+const OWNER_MARKER = /%%([ \t]*vam-(?:trial|review|callout-version)\b[^%\s]*)(%%)?/gi;
+const fullWidthMarker = (_match: string, body: string, close?: string): string => `％％${body}${close ? "％％" : ""}`;
+const neutralize = (text: string): string =>
+  text.replace(HIDDEN_TYPE, "[!note]").replace(OWNER_MARKER, fullWidthMarker);
 
 /** Author-controlled text outside the Detail span (the summary, the visual references): the same plain replace over the whole text. */
 export const neutralizeText = (text: string): string => neutralize(text);

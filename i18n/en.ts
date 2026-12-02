@@ -433,7 +433,8 @@ export const en = {
   "ui.annotation_reason_no_result": "Not applied: AI returned nothing for this annotation.",
   "ui.annotation_reason_locked": "Not applied: this note is locked for AI edits.",
   "ui.annotation_reason_closed": "Not applied: the note was closed before the results arrived.",
-  "ui.annotation_reply_unreadable": "Could not read the AI's reply, so the note is unchanged; your annotations are kept and you can run them again.",
+  "ui.annotation_reply_unreadable":
+    "Could not read the AI's reply, so the note is unchanged; your annotations are kept and you can run them again.",
   "ui.context_ai_image_unavailable": "Cannot read this image. Use a loaded PNG, JPEG, WebP or GIF image.",
   "ui.context_ai_note_changed":
     "The note changed while AI was working. Nothing was written; reopen the shortcut and try again.",

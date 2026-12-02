@@ -1,0 +1,100 @@
+// Picture-book engine v2, C5: the program's callouts in the notes (AI proof box, please-look box, plan callouts read back as BibleEdit,
+// "still open" page) driven by the engine's BookView. Unit level; the real look is UI evidence.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./support-replay.cjs');
+
+const co = load('experiences/visual-map/book-ui-callouts.ts');
+const cf = load('core/book/chapter-file.ts');
+const plain = v => JSON.parse(JSON.stringify(v));
+
+const START = '<!-- visual-agent-map:detail:start -->';
+const END = '<!-- visual-agent-map:detail:end -->';
+const withText = text => `---\ntitle: c\n---\n# c\n\n${START}\n${cf.assembleChapter(text)}\n${END}\n`;
+const raw = () => withText('第一段內容。\n\n第二段內容。');
+
+test('writing the AI proof box or the plan callout never changes the chapter fingerprint', () => {
+  const text = raw();
+  const box = co.aiProofCallout({ checked: 2, fixes: [{ problem: '年份錯', replacement: '1969 年' }], open: [{ problem: '人名', reason: 'not_fixed' }] }, 'run1', 'c1');
+  const withBox = co.putProgramCallout(text, box);
+  assert.notEqual(withBox, text);
+  assert.equal(cf.integrityFp(cf.detailBlockOf(withBox)), cf.integrityFp(cf.detailBlockOf(text)));
+  assert.equal(co.putProgramCallout(withBox, box), withBox, 'writing it again changes nothing');
+  assert.equal(cf.bodyStateRaw(withBox), cf.bodyStateRaw(text), 'the chapter does not turn hand-edited');
+  const plan = co.putPlanCallout(withBox, co.CHAPTER_PLAN_TITLE, '> [!vam-book]- 章企劃\n> 論點：x');
+  assert.equal(cf.integrityFp(cf.detailBlockOf(plan)), cf.integrityFp(cf.detailBlockOf(text)));
+  assert.equal(co.removeProgramCallouts(withBox), text, 'taking the box off restores the text');
+});
+
+test('alignCallouts: same fingerprint stays, another run goes, no wanted box removes it', () => {
+  const text = raw();
+  const box = co.aiProofCallout({ checked: 1, fixes: [], open: [] }, 'run1', 'c1');
+  const once = co.alignCallouts(text, { runId: 'run1', nodeId: 'c1', box });
+  assert.equal(co.alignCallouts(once, { runId: 'run1', nodeId: 'c1', box }), once);
+  assert.equal(co.alignCallouts(once, { runId: 'run2', nodeId: 'c1' }), text);
+  assert.equal(co.alignCallouts(once, undefined), text);
+});
+
+const BIBLE = {
+  v: 1, title: 'B', reader: '讀者甲', goal: '目標乙', architecture: 'narrative', through: '主軸丙', threads: [], voice: { sample: '', rules: [] },
+  style: { years: '', numerals: '', quotes: '' }, terms: [], factSummaries: {},
+  chapters: [{ id: 'c1', title: '一', role: 'body', thesis: '論點一', covers: ['甲', '乙'], overview: false, examples: [], bridge: '接下一章' }]
+};
+
+test('plan callouts as the bible wrote them read back as no edit; owner changes become BibleEdit', () => {
+  const root = co.putPlanCallout(raw(), co.BOOK_PLAN_TITLE, co.bookPlanCallout(BIBLE));
+  const chapter = co.putPlanCallout(raw(), co.CHAPTER_PLAN_TITLE, co.chapterPlanCallout(BIBLE.chapters[0]));
+  assert.deepEqual(plain(co.planEditsFrom(BIBLE, { root, chapters: { c1: chapter } })), []);
+  const root2 = root.replace('主軸：主軸丙', '主軸：新主軸').replace('架構：narrative', '架構：debate');
+  const chapter2 = chapter.replace('論點：論點一', '論點：新論點').replace('涵蓋：甲、乙', '涵蓋：甲、乙、丙').replace('角色：body', '角色：不存在');
+  assert.deepEqual(plain(co.planEditsFrom(BIBLE, { root: root2, chapters: { c1: chapter2 } })), [
+    { kind: 'book', through: '新主軸', architecture: 'debate' },
+    { kind: 'chapter', chapterId: 'c1', thesis: '新論點', covers: ['甲', '乙', '丙'] }
+  ]);
+});
+
+test('BookCallouts writes the done book boxes only while the engine is idle, and never to a locked or hand-edited chapter', async () => {
+  const files = { 'c1.md': raw(), 'c2.md': raw().replace('第一段內容。', '被我改過的內容。') };
+  const writes = [];
+  const callouts = new co.BookCallouts({
+    readText: async p => files[p],
+    write: async (p, f) => { const next = f(files[p]); writes.push(p); const was = files[p]; files[p] = next; return was === next ? 'unchanged' : 'written'; }
+  });
+  const chapters = { c1: { title: '一', path: 'c1.md', state: 'proofed', rev: 1, attempts: 0 }, c2: { title: '二', path: 'c2.md', state: 'hand-edited', rev: 1, attempts: 0 } };
+  const view = { kind: 'usable', data: { runId: 'r1', phase: 'done', chapters }, open: [{ chapterId: 'c1', quote: 'q', problem: '人名不一致' }], busy: true, running: false, working: {}, timing: {} };
+  await callouts.align(view);
+  assert.deepEqual(writes, [], 'busy: nothing is written');
+  await callouts.align({ ...view, busy: false });
+  assert.ok(files['c1.md'].includes('[!vam-review]'), 'the proof box is written');
+  assert.ok(files['c1.md'].includes('人名不一致'));
+  assert.ok(!files['c2.md'].includes('[!vam-review]'), 'a hand-edited chapter without a box is left byte for byte');
+  const before = files['c1.md'];
+  await callouts.align({ ...view, busy: false });
+  assert.equal(files['c1.md'], before, 'aligning again changes nothing');
+  assert.equal(await callouts.clear(view), true);
+  assert.ok(!files['c1.md'].includes('[!vam-review]'));
+});
+
+test('needs-review chapter gets the please-look box with its first open problem', () => {
+  const view = { data: { runId: 'r1', chapters: { c1: { title: '一', path: 'c1.md', state: 'needs-review' } } }, open: [{ chapterId: 'c1', quote: 'q', problem: '位置不符' }] };
+  const box = co.chapterBox(view, 'c1', raw());
+  assert.ok(box.startsWith('> [!vam-review|vam-attention]'));
+  assert.ok(box.includes('位置不符'));
+});
+
+test('the still-open page: only its own marked file is rewritten, a same-named note is never touched', async () => {
+  const files = new Map([['書/仍有問題.md', '我自己的筆記']]);
+  const vault = { read: async p => files.get(p), create: async (p, c) => { files.set(p, c); }, modify: async (p, c) => { files.set(p, c); } };
+  const page = co.composeOpenIssuesNote({ bookTitle: 'B', language: 'zh-TW', checked: 1, issues: [{ chapterId: 'c1', quote: 'q', problem: '人名' }], attention: [], titleOf: () => '一' });
+  assert.ok(page.startsWith(co.OPEN_ISSUES_MARKER));
+  const name = co.openIssuesFileName('zh-TW');
+  files.set(`書/${name}`, '我自己的筆記');
+  const r = await co.writeOpenIssuesFile(vault, '書', 'zh-TW', page);
+  assert.equal(r.ok, true);
+  assert.equal(files.get(`書/${name}`), '我自己的筆記');
+  assert.ok(files.get(r.path).startsWith(co.OPEN_ISSUES_MARKER));
+  const again = await co.writeOpenIssuesFile(vault, '書', 'zh-TW', page + 'x');
+  assert.equal(again.path, r.path, 'the earlier page is rewritten');
+  const none = await co.writeOpenIssuesFile(vault, '空', 'zh-TW', page, true);
+  assert.deepEqual(plain(none), { ok: true, path: '' });
+});

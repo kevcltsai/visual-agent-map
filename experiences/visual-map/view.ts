@@ -1989,11 +1989,13 @@ export class VisualAgentMapView extends ItemView {
   private cardEls = new Map<string, HTMLElement>();
   /** Rendered card height in canvas units (offsetHeight ignores zoom). A card not on screen yet gets the median of the rendered ones; undefined when nothing is rendered. */
   private cardHeightOf = (id: string): number | undefined =>
+    // A card being folded or unfolded is laid out at the height it last had in its new state (a folded card shows a badge).
+    (this.heightPin?.id === id ? this.heightPin.height : undefined) ||
     this.layoutCardHeightOf(id) ||
     // card-height: a card that is not drawn yet is as tall as the user set it, before the median guess.
     this.map?.nodes.find(node => node.id === id)?.height ||
     // A card folded away since it was last drawn keeps that height.
-    (this.heightsSeenMap === this.map?.id ? this.heightsKnown.get(id) : undefined) ||
+    (this.heightsSeenMap === this.map?.id ? this.heightsKnown.get(this.foldKey(id)) : undefined) ||
     // A text node is no card: its measured height (drawn, or measured in a hidden copy), else the default.
     (this.isTextId(id)
       ? this.textBoxOf(id)?.height || TEXT_NODE_HEIGHT
@@ -12333,29 +12335,40 @@ export class VisualAgentMapView extends ItemView {
     const tidy = this.plugin.settings.autoTidyOnFold;
     this.enqueue(async () => {
       const mark = this.history.mark();
-      await this.mapChange(map => {
-        const n = map.nodes.find(item => item.id === node.id);
-        if (!n) return;
-        n.collapsed = !n.collapsed;
-        // Folding moves nothing; unfolding keeps the revealed cards where they were stored and pushes only what they cover.
-        if (tidy || !this.placesLocally(map)) this.arrangeAll(map);
-        else if (!n.collapsed) {
-          const revealed = new Set<string>();
-          const reveal = (id: string): void => {
-            for (const child of map.nodes) {
-              if (child.parentId !== id || revealed.has(child.id)) continue;
-              revealed.add(child.id);
-              if (!child.collapsed) reveal(child.id);
+      try {
+        await this.mapChange(map => {
+          const n = map.nodes.find(item => item.id === node.id);
+          if (!n) return;
+          // The layout takes the card at the height it last had in its new state (one pass, no second tidy).
+          const pinned =
+            tidy && this.heightsSeenMap === map.id
+              ? this.heightsKnown.get(this.foldKey(n.id, !n.collapsed))
+              : undefined;
+          this.heightPin = pinned ? { id: n.id, height: pinned } : null;
+          n.collapsed = !n.collapsed;
+          // Folding moves nothing; unfolding keeps the revealed cards where they were stored and pushes only what they cover.
+          if (tidy || !this.placesLocally(map)) this.arrangeAll(map);
+          else if (!n.collapsed) {
+            const revealed = new Set<string>();
+            const reveal = (id: string): void => {
+              for (const child of map.nodes) {
+                if (child.parentId !== id || revealed.has(child.id)) continue;
+                revealed.add(child.id);
+                if (!child.collapsed) reveal(child.id);
+              }
+            };
+            reveal(n.id);
+            if (revealed.size) {
+              this.pushFrom(map, revealed);
+              // A card still covered after the push (a revealed card over its own neighbour) falls back to the whole layout.
+              if (cardsOverlapAny(map.nodes, revealed, this.cardHeightOf)) this.arrangeAll(map);
             }
-          };
-          reveal(n.id);
-          if (revealed.size) {
-            this.pushFrom(map, revealed);
-            // A card still covered after the push (a revealed card over its own neighbour) falls back to the whole layout.
-            if (cardsOverlapAny(map.nodes, revealed, this.cardHeightOf)) this.arrangeAll(map);
           }
-        }
-      });
+          this.heightPin = null;
+        });
+      } finally {
+        this.heightPin = null;
+      }
       if (!tidy || !this.map) return;
       // Cards just unfolded were laid out with guessed heights; drawn now, the map is laid out again with the real ones, in the
       // same undo step as the fold.
@@ -16705,7 +16718,7 @@ export class VisualAgentMapView extends ItemView {
     this.heightsSeen = now;
     // Remembered past a fold: a card unfolded again is laid out at the height it had, not a guess.
     if (first) this.heightsKnown = new Map();
-    for (const [id, height] of now) if (height) this.heightsKnown.set(id, height);
+    for (const [id, height] of now) if (height) this.heightsKnown.set(this.foldKey(id), height);
     if (first) {
       this.openingCovers = new Set();
       for (const [id, card] of this.cardEls)
@@ -16723,6 +16736,12 @@ export class VisualAgentMapView extends ItemView {
   private settleLater = new Set<string>();
   /** Last normal-zoom height of every card drawn on this map, kept while the card is folded away. */
   private heightsKnown = new Map<string, number>();
+  /** See cardHeightOf: the toggled card's height while a fold or unfold lays the map out. */
+  private heightPin: { id: string; height: number } | null = null;
+  /** A card's remembered height depends on whether it is folded (`id|1`) or not (`id|0`). */
+  private foldKey(id: string, collapsed = !!this.map?.nodes.find(node => node.id === id)?.collapsed): string {
+    return `${id}|${collapsed ? 1 : 0}`;
+  }
   private queueSettle(grew: Set<string>, previous: Map<string, number>): void {
     if (!this.map) return;
     if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf) && !this.ringTidyNeeded(grew)) return;

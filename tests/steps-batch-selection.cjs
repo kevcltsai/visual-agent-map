@@ -449,7 +449,7 @@ test('B19c structure lock: Tidy this branch moves cards only: parents, paths and
 // same undo step (before: the repaint's height settling wrote a second step, and Undo took two presses).
 const layoutApi = support.load('map-layout.ts');
 /** Cards drawn as tall as their style height, else as their natural height; the repaint runs the height settling as render does. */
-function drawnCards(h, natural = {}) {
+function drawnCards(h, natural = {}, { realHeights = false } = {}) {
   const view = h.view;
   const cardOf = id => {
     const style = { width: '', height: '', padding: '', removeProperty(name) { this[name] = ''; } };
@@ -459,7 +459,7 @@ function drawnCards(h, natural = {}) {
     return { style, dataset: { nodeId: id }, get offsetHeight() { return parseFloat(style.height) || natural[id] || 80; }, get offsetWidth() { return parseFloat(style.width) || 280; } };
   };
   view.render = () => { view.cardEls = new Map(view.map.nodes.map(n => [n.id, cardOf(n.id)])); view.settleCardHeights(); };
-  view.cardHeightOf = id => view.cardEls.get(id)?.offsetHeight || 80;
+  if (!realHeights) view.cardHeightOf = id => view.cardEls.get(id)?.offsetHeight || 80;
   view.render();
   const writes = { n: 0 };
   const begin = view.beginMapTransaction.bind(view);
@@ -532,6 +532,27 @@ test('settle: a card folded away keeps its last drawn height for the next layout
   Object.assign(probe, { map: h.view.map, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown, cardEls: new Map(h.view.cardEls) });
   probe.cardEls.delete(a1);
   assert.equal(probe.cardHeightOf(a1), 260);
+});
+test('tidy after fold: the toggled card is laid out at its height in its new state, so a re-unfold is one layout write', async () => {
+  const h = await harness(SPEC);
+  // The real height lookup (the harness stubs it): a fresh view's, re-bound to this one's state through the same fields.
+  const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
+  h.view.cardHeightOf = id => { Object.assign(probe, { map: h.view.map, cardEls: h.view.cardEls, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown, heightPin: h.view.heightPin, zoomTier: h.view.zoomTier }); return probe.cardHeightOf(id); };
+  h.view.plugin.settings.autoTidyOnFold = true;
+  const a = h.named('A').id;
+  // A folded card shows a badge: taller folded than open.
+  const natural = {};
+  Object.defineProperty(natural, a, { enumerable: true, get: () => (h.view.map.nodes.find(n => n.id === a).collapsed ? 104 : 80) });
+  drawnCards(h, natural, { realHeights: true });
+  const toggle = async () => { h.view.toggleCollapsed(h.view.map.nodes.find(n => n.id === a)); await quiet(h); };
+  await toggle(); await toggle(); await toggle();
+  let writes = 0;
+  const original = h.view.mapChange.bind(h.view);
+  h.view.mapChange = (...args) => { writes++; return original(...args); };
+  await toggle();
+  assert.equal(h.view.map.nodes.find(n => n.id === a).collapsed, false);
+  assert.equal(writes, 1, 'both heights are known: the first layout is final');
+  overlapFree(h);
 });
 test('B19c-x: a height handle drag (the card is drawn at its new height before the write) is one Map.md write and one undo step too', async () => {
   const h = await harness(SPEC);

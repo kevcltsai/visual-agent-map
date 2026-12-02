@@ -1,0 +1,171 @@
+// Picture-book engine v2, B4: the plugin's own wiring (main.ts) over the real engine, host and repository, with a fake model.
+// Whole flow through the plugin's public entries, a Map.md change that pauses the run, onunload, and a closing view.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const S = require('./support.cjs');
+
+const { BookRuns, createBookHost } = S.load('experiences/visual-map/book-run.ts', { obsidian: S.obsidian }, { window: { setTimeout, clearTimeout } });
+const { default: Plugin, VisualAgentMapView } = S.load('main.ts', { obsidian: S.obsidian }, { window: { setTimeout, clearTimeout, setInterval, clearInterval } });
+
+const MAP = 'Agent Workspace/Topics/map-w1/Map.md';
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const until = async predicate => { for (let i = 0; i < 400; i++) { if (predicate()) return; await tick(); } throw new Error('condition not reached'); };
+const FILLER = '這是一段說明文字。'.repeat(20);
+const IDS = ['c1', 'c2', 'c3'];
+
+/** The model: one answer per step kind, picked from the prompt (the same shapes the engine's own tests use). */
+function fakeModel(list, over = {}) {
+  const calls = [];
+  const kindOf = (role, prompt) => role === 'images' ? 'fit' : /^You gather facts/.test(prompt) ? 'research' : /^You are the author of one chapter/.test(prompt) ? 'draft'
+    : /^You are the author revising/.test(prompt) ? 'revise' : /^You are the chief editor reading/.test(prompt) ? 'edit' : /^You are an independent proofreader/.test(prompt) ? 'proof'
+      : /^You are the chief editor designing/.test(prompt) ? 'plan' : 'other';
+  const chapterOf = (kind, prompt) => kind === 'revise' ? /Your chapter id: (\S+)/.exec(prompt)?.[1] : kind === 'proof' ? /chapterId is always (\S+?)\./.exec(prompt)?.[1]
+    : kind === 'research' || kind === 'draft' ? /^\{"id":"([^"]+)"/m.exec(prompt)?.[1] : undefined;
+  const defaults = {
+    plan: () => JSON.stringify({ bible: { title: '咖啡', reader: '一般讀者', goal: '懂咖啡', architecture: 'narrative', through: '從豆到杯', threads: [], voice: { sample: '', rules: [] }, style: { years: '西元', numerals: '阿拉伯' }, terms: [], chapters: list.map(id => ({ id, title: `章${id}`, role: 'body', thesis: `論點${id}`, covers: [], overview: false, examples: [] })) }, ops: [] }),
+    research: (id) => JSON.stringify({ facts: [{ claim: `事實${id}`, source: 's', sure: true }], details: '細節', figures: [], summary: `S-${id}` }),
+    draft: id => `${id}的獨特句子A。${FILLER}`,
+    revise: id => `${id}的獨特句子B。${FILLER}`,
+    edit: () => JSON.stringify({ replacements: [], open: [] }),
+    proof: () => JSON.stringify({ replacements: [], open: [] }),
+    fit: () => JSON.stringify({ fits: true, caption: '一台研磨機。' })
+  };
+  return {
+    calls,
+    of: kind => calls.filter(c => c.kind === kind),
+    async run(prepared, options) {
+      const role = options.taskName.replace(/^book-/, '');
+      const prompt = prepared.prompt;
+      const kind = kindOf(role, prompt);
+      const id = chapterOf(kind, prompt);
+      calls.push({ kind, id });
+      return (over[kind] ?? defaults[kind])(id, prompt, options);
+    }
+  };
+}
+
+/** A real plugin (main.ts) over the in-memory vault: the repository, the engine host and the book entries are real; the model, the views and the chapter boxes are fakes. */
+async function setup({ book = true, over = {} } = {}) {
+  const { repo, app, contents } = S.fixture('zh-TW', { linkIndex: true });
+  const mapDoc = { id: 'map-w1', title: '咖啡', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  app.vault.modify = async (file, text) => { contents.set(file.path, text); };
+  app.workspace = { getLeavesOfType: () => [], on: () => ({}) };
+  const plugin = new Plugin({}, { id: 'vam', version: '9.9.9' });
+  Object.assign(plugin, { manifest: { id: "vam", version: "9.9.9" }, app, repo, settings: { ...S.DEFAULT_SETTINGS, language: 'zh-TW', cliModel: 'gpt-6-luna' }, logs: { appendLog() {} } });
+  repo.settings = plugin.settings;
+  plugin.mutate = work => Promise.resolve().then(work);
+  plugin.rebuildDerivedData = () => repo.rebuildDerivedData();
+  // The book's own length setting (the root card), so the short fake chapters are long enough; and no wait between picture searches.
+  const readNote = repo.readNote.bind(repo);
+  repo.readNote = async (...args) => { const note = await readNote(...args); return args[0] === mapDoc.nodes[0]?.path ? { ...note, bookSettings: { ...note.bookSettings, length: '200' } } : note; };
+  plugin.bookRuns = new BookRuns((mapPath, onChange) => Object.assign(createBookHost(plugin.bookHostDeps(mapPath, onChange)), { images: { slotMs: 0, spacingMs: 0 } }));
+  const model = fakeModel(IDS, over);
+  plugin.aiCalls.run = model.run;
+  plugin.aiCalls.capabilitiesFor = () => ({});
+  const changed = [];
+  plugin.bookChanged = mapPath => { changed.push(mapPath); };
+  plugin.bookKit = () => ({ callouts: { align() {}, dispose() {}, clear: async () => {} }, handEdits: { settle() {}, dispose() {} }, notesApply: { dispose() {} }, refind: { dispose() {} } });
+  plugin.bookPlanCallouts = async () => ({ collect: async () => [] });
+  plugin.views = () => [];
+  // The note backup is the host's own test (steps-book2-host); the in-memory vault cannot create its folder twice at once.
+  plugin.backupBookNote = async () => ({ ok: true });
+  await repo.ensureTopicFolders('Agent Workspace/Topics/map-w1');
+  const root = await repo.createNote('咖啡', 'gpt-6-luna', mapDoc, MAP, 'workspace', { summary: '咖啡的故事' });
+  Object.assign(root, { parentId: null, x: 0, y: 0 });
+  mapDoc.nodes.push(root);
+  for (const id of IDS) {
+    const card = await repo.createNote(`章${id}`, 'gpt-6-luna', mapDoc, MAP, 'workspace', { summary: `摘要${id}` });
+    Object.assign(card, { id, parentId: root.id, x: 0, y: mapDoc.nodes.length * 100 });
+    mapDoc.nodes.push(card);
+  }
+  await app.vault.create(MAP, S.core.serializeMap(mapDoc));
+  await repo.rebuildDerivedData();
+  return { plugin, repo, app, model, changed, mapDoc, book };
+}
+const dataOf = plugin => plugin.bookRun(MAP).state().data;
+
+test('wiring: start -> plan gate -> approve -> done through the plugin entries; chapters are written and the engine state is saved in Map.md', async () => {
+  const t = await setup();
+  assert.deepEqual(JSON.parse(JSON.stringify(await t.plugin.startBookPipeline(MAP))), { ok: true });
+  await t.plugin.bookRun(MAP).whenIdle();
+  assert.equal(dataOf(t.plugin).phase, 'gate');
+  assert.equal(t.model.of('draft').length, 0, 'nothing is written before the owner approves');
+  assert.ok(t.changed.length > 0, 'the plugin hears the engine change');
+  assert.deepEqual(JSON.parse(JSON.stringify(await t.plugin.approveBookPlan(MAP))), { ok: true });
+  await t.plugin.bookRun(MAP).whenIdle();
+  const state = t.plugin.bookRun(MAP).state();
+  assert.equal(state.data.phase, 'done');
+  assert.equal(state.running, false);
+  assert.equal(t.model.of("draft").length, 3, "one draft per chapter");
+  assert.ok(t.model.of("proof").length >= 1, "the proof pass ran");
+  const map = await t.repo.readMap(MAP);
+  assert.equal(map.bookPipeline.phase, 'done', 'saved in Map.md');
+  for (const node of map.nodes.filter(n => IDS.includes(n.id))) assert.match(await t.app.vault.read(t.app.vault.getAbstractFileByPath(node.path)), /獨特句子/);
+});
+
+test('wiring: a card added while the plan waits at the gate pauses the run as "map changed" (the plan is refused); keeping the map lets it go on to done; a save that changes no card reloads nothing', async () => {
+  const t = await setup();
+  await t.plugin.startBookPipeline(MAP);
+  await t.plugin.bookRun(MAP).whenIdle();
+  assert.equal(dataOf(t.plugin).phase, 'gate');
+  const rev = dataOf(t.plugin).revision;
+  await t.plugin.bookMapModified(MAP);
+  assert.equal(dataOf(t.plugin).pauseReason, undefined, 'our own save (no card changed) pauses nothing');
+  assert.equal(dataOf(t.plugin).revision, rev);
+  const card = await t.repo.createNote('新卡', 'gpt-6-luna', t.mapDoc, MAP, 'workspace', { summary: '新' });
+  await t.repo.updateMap(MAP, doc => { doc.nodes.push({ ...card, id: 'extra', parentId: doc.nodes.find(n => !n.parentId).id, x: 0, y: 900 }); });
+  await t.plugin.bookMapModified(MAP);
+  assert.equal(dataOf(t.plugin).pauseReason, 'map');
+  assert.deepEqual(JSON.parse(JSON.stringify(dataOf(t.plugin).changed)), { added: ['extra'], missing: [] });
+  assert.deepEqual(JSON.parse(JSON.stringify(await t.plugin.approveBookPlan(MAP))), { ok: false, code: 'map' });
+  assert.equal(t.model.of('draft').length, 0, 'nothing is written on a changed map');
+  assert.deepEqual(JSON.parse(JSON.stringify(await t.plugin.keepBookMap(MAP))), { ok: true });
+  await t.plugin.approveBookPlan(MAP);
+  await t.plugin.bookRun(MAP).whenIdle();
+  assert.equal(dataOf(t.plugin).phase, 'done');
+});
+
+test('wiring: onunload disposes every engine: a start after it is refused, never run', async () => {
+  const t = await setup();
+  await t.plugin.startBookPipeline(MAP);
+  await t.plugin.bookRun(MAP).whenIdle();
+  const run = t.plugin.bookRun(MAP);
+  try { Plugin.prototype.onunload.call(t.plugin); } catch { /* the rest of unload needs a real app */ }
+  assert.equal(t.plugin.bookRuns.has(MAP), false, 'the engines are gone');
+  assert.ok(run.state().kind, 'the disposed engine still answers state');
+  const calls = t.model.calls.length;
+  const out = await t.plugin.startBookPipeline(MAP).catch(error => ({ ok: false, thrown: String(error) }));
+  assert.notDeepEqual(JSON.parse(JSON.stringify(out)), { ok: true });
+  await tick();
+  assert.equal(t.model.calls.length, calls, 'no model call after unload');
+});
+
+// ---- a closing view stops only a book map's run ----
+test('wiring: closing a view stops the run of a map that has a book; a plain map creates no engine', async () => {
+  const proto = VisualAgentMapView.prototype;
+  const stops = [];
+  const plugin = { stopBookPipeline: async p => { stops.push(p); } };
+  const bookMap = { bookPipeline: { v: 2, runId: 'r', phase: 'drafting', status: 'running', order: [], chapters: {}, revision: 1, budget: { used: 0, limit: 300 }, stopEpoch: 0, bibleRev: 1, factsKey: 'k', startedAt: 'x', phaseStartedAt: 'x' } };
+  proto.stopBookRunOfMap.call({ path: 'B.md', map: bookMap, plugin });
+  proto.stopBookRunOfMap.call({ path: 'P.md', map: { id: 'p', nodes: [] }, plugin });
+  proto.stopBookRunOfMap.call({ path: undefined, map: bookMap, plugin });
+  assert.deepEqual(stops, ['B.md'], 'only the map with a book is stopped');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const close = source.indexOf('async onClose(');
+  assert.ok(close > 0);
+  assert.match(source.slice(close, close + 6000), /this\.stopBookRunOfMap\(\)/, 'closing the view stops the run');
+  assert.match(source, /private async openMapInMutation\([\s\S]{0,1500}this\.stopBookRunOfMap\(\)/, 'leaving a map stops its run');
+});
+
+test('wiring: a plain map never creates an engine (the plugin registry stays empty) when a view closes', async () => {
+  const t = await setup();
+  const plainMap = await t.repo.readMap(MAP);
+  assert.equal(plainMap.bookPipeline, undefined);
+  const view = Object.create(VisualAgentMapView.prototype);
+  Object.assign(view, { path: MAP, map: plainMap, plugin: t.plugin });
+  view.stopBookRunOfMap();
+  await tick();
+  assert.equal(t.plugin.bookRuns.has(MAP), false, 'no engine for a plain map');
+});

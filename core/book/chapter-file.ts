@@ -293,18 +293,26 @@ export function keepDetail(detail: string): string {
   return old.kept === kept ? detail : setRecord(detail, { ...old, kept });
 }
 /** A later program change of the text: the fingerprint follows only when the text it started from still carried its own. */
-export const programStamp = (base: string, next: string): string => (vouched(base) ? stampDetail(next) : next);
+export const programStamp = (base: string, next: string): string => {
+  if (!vouched(base)) return next;
+  const stamped = stampDetail(next);
+  return isKept(base) ? keepDetail(stamped) : stamped;
+};
 
 /**
  * A program change of `base` into `next` that also carries new proof notes. The record follows the text only when `base` carried its own
  * fingerprint; a hand-edited chapter stays edited and a kept one stays kept (its kept mark moves to the new text), notes included.
  */
 export function programStampProof(base: string, next: string, proof: NonNullable<BodyRecordV2["proof"]>): string {
-  if (vouched(base)) return stampDetail(next, { proof });
+  if (vouched(base)) {
+    const stamped = stampDetail(next, { proof });
+    return isKept(base) ? keepDetail(stamped) : stamped;
+  }
   const rec = readBodyRecord(next);
   if (!rec) return next;
-  const kept = isKept(base) ? integrityFp(next, rec.v) : rec.kept;
-  return setRecord(next, { ...rec, ...(kept ? { kept } : {}), proof });
+  // the record is written as v2 so the notes can be read back (a v1 line carries none)
+  const kept = isKept(base) ? integrityFp(next, 2) : rec.kept;
+  return setRecord(next, { ...rec, v: 2, ...(kept ? { kept } : {}), proof });
 }
 
 // ── on a note's whole raw text ──
@@ -316,11 +324,13 @@ export function detailBlockOf(content: string): string | undefined {
   return start < 0 || end < 0 ? undefined : content.slice(start + DETAIL_START.length, end);
 }
 const spliceDetail = (raw: string, change: (detail: string) => string): string => {
-  const detail = detailBlockOf(raw);
-  if (detail === undefined) return raw;
-  const at = raw.indexOf(detail);
+  const start = raw.indexOf(DETAIL_START);
+  const end = raw.indexOf(DETAIL_END, start + 1);
+  if (start < 0 || end < 0) return raw;
+  const at = start + DETAIL_START.length;
+  const detail = raw.slice(at, end);
   const next = change(detail);
-  return next === detail ? raw : `${raw.slice(0, at)}${next}${raw.slice(at + detail.length)}`;
+  return next === detail ? raw : `${raw.slice(0, at)}${next}${raw.slice(end)}`;
 };
 /** The note's raw text with its Detail block replaced. */
 export const withDetail = (raw: string, detail: string): string => spliceDetail(raw, () => detail);

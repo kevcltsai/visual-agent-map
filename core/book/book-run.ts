@@ -11,7 +11,15 @@
  */
 import type { ContentLanguage } from "../../i18n";
 import { applyReplacements, commitApplied } from "./apply";
-import { applyBibleEdit, checkBible, diffBible, planKey, readSidecar, sidecarText } from "./bible";
+import {
+  applyBibleEdit,
+  checkBible,
+  diffBible,
+  planKey,
+  readSidecar,
+  sidecarText,
+  type BibleProblem
+} from "./bible";
 import {
   assembleChapter,
   bodyStateRaw,
@@ -56,8 +64,8 @@ import {
   type AiPort,
   type AppliedOp,
   type Bible,
+  type BibleChapter,
   type BibleEdit,
-  type BibleProblem,
   type BookPhase,
   type BookRead,
   type BookRunData,
@@ -201,10 +209,16 @@ const grew = (before: Bible, after: Bible): boolean => {
 function reconcile(bible: Bible, chapters: { id: string; title: string }[]): Bible {
   const byId = new Map(bible.chapters.map(c => [c.id, c]));
   const ids = new Set(chapters.map(c => c.id));
-  const list = chapters.map(c => ({
-    ...(byId.get(c.id) ?? { id: c.id, role: "body" as const, thesis: "", covers: [], overview: false, examples: [] }),
-    title: c.title
-  }));
+  const fresh = (c: { id: string }): BibleChapter => ({
+    id: c.id,
+    title: "",
+    role: "body",
+    thesis: "",
+    covers: [],
+    overview: false,
+    examples: []
+  });
+  const list = chapters.map(c => ({ ...(byId.get(c.id) ?? fresh(c)), title: c.title }));
   return {
     ...bible,
     chapters: list.map(c => (c.children ? { ...c, children: c.children.filter(id => ids.has(id)) } : c)),

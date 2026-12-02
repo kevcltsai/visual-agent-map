@@ -62,7 +62,7 @@ const ALLOWED = {
   'experiences/visual-map/outline-import.ts': { reason: 'summary of a card created by the import, not an existing Living Node', calls: {'updateNote': 1} },
   'experiences/visual-map/topic-run.ts': { reason: 'status stamps; content writes carry writeOptions with newVisualReferences (asserted below)', calls: {'updateNote': 3} },
   'experiences/visual-map/view.ts': { reason: 'owner UI actions (metadata, cover, merge stamp, undo restore), chat picture cover (checked on its own bytes); chat content goes through noteChange with the flag', calls: {'noteChange': 7, 'vault.process': 9, 'updateNote': 4, 'writeTopicAppearance': 3, 'writeAiLocked': 3, 'writeBookRoleChoice': 1, 'writeAiCard': 2, 'writeHypothesisStrength': 1, 'writeHypothesisLeaning': 1, 'writeTopicKind': 1, 'writeTopicLinks': 1, 'writeTopicMarkers': 1, 'writeTopicColor': 1, 'writeTopicStyle': 1, 'writeBookSettings': 1, 'updateNoteRawGuarded': 1, 'writeNoteStyle': 1} },
-  'main.ts': { reason: 'formal-commit port rawGuarded; pipeline field ports; processNote port for image translate (gated above)', calls: {'updateNoteRawGuarded': 1, 'writePipelineFields': 2, 'writePipelineRole': 1, 'vault.process': 1} }
+  'main.ts': { reason: 'formal-commit port rawGuarded; the picture-book host repo passes rawGuarded/writePipelineFields through (book-run.ts flags its writes, asserted below); processNote port for image translate (gated above)', calls: {'updateNoteRawGuarded': 2, 'writePipelineFields': 1, 'vault.process': 1} }
 };
 
 test('living node writer guard: every guarded-writer call outside repository.ts has an admission flag in its own call expression or is allow-listed', () => {
@@ -83,11 +83,12 @@ test('living node writer guard: shared writer options and the AI ports keep thei
   const read = name => fs.readFileSync(path.join(root, name), 'utf8');
   for (const line of read('experiences/visual-map/topic-run.ts').split('\n').filter(l => /const writeOptions\s*=/.test(l)))
     assert.match(line, /newVisualReferences: true/);
-  for (const name of ['main.ts', 'experiences/visual-map/view.ts']) {
+  for (const name of ['experiences/visual-map/view.ts']) {
     const source = read(name);
     assert.match(source, /updateNoteGuarded\(path, patch, \{ \.\.\.options, rejectAiCard: true \}\)/, name);
     assert.match(source, /updateNoteRawGuarded\(path, transform, \{ \.\.\.options, rejectAiCard: true \}\)/, name);
   }
+  assert.equal((read('experiences/visual-map/book-run.ts').match(/rejectAiCard: true/g) ?? []).length, 2, 'book host flags its guarded note writes');
   assert.match(read('main.ts'), /updateNoteGuarded\(path, patch, \{ rejectAiCard: true \}\)/, 'argument-run port');
   assert.match(read('experiences/visual-map/view.ts').replace(/\s+/g, ' '), /noteChange\( again\.node, \{ detail:[^;]*?, true \)/, 'chat picture placement passes rejectAiCard');
 });

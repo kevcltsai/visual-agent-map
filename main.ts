@@ -3,7 +3,6 @@ import type { TopicMarker } from "./topic-markers";
 import { registerInternalMarkerPresentation } from "./experiences/markdown-context/internal-markers";
 import { upgradeSocialVideoLinks } from "./experiences/markdown-context/social-video-cards";
 import { markPictureParagraphs } from "./experiences/markdown-context/picture-paragraphs";
-import { registerBookPlanView } from "./experiences/visual-map/book-plan-view";
 import { registerBookFigures } from "./experiences/book-figures/register";
 import { registerMermaidZoom, type MermaidZoomHandle } from "./experiences/mermaid-zoom/register";
 import { KnowledgeIndex } from "./experiences/visual-map/knowledge-retrieval";
@@ -22,66 +21,53 @@ import type { TaskOptions } from "./experiences/visual-map/modals";
 import { attachmentPath } from "./experiences/visual-map/attachment-store";
 import { selectionOutputLanguage } from "./core/content-language";
 import { isLivingNodeNote } from "./core/living-node-region";
-import {
-  BookPipelineRunError,
-  BookPipelineRuns,
-  type BookPipelineProgress,
-  type PipelineCard,
-  type BookRerunResult,
-  type NotesApplyResult,
-  type RefindResult
-} from "./experiences/visual-map/book-pipeline-run";
-import type { StructureNode, StructureOp } from "./core/book-pipeline/structure-edit";
-import { bookErrorReason, bookRefusalText, lockedSkippedNotice } from "./experiences/visual-map/book-pipeline-ui";
 import { backupNoteFile } from "./experiences/visual-map/note-backup";
-import { writeOpenIssuesFile } from "./experiences/visual-map/book-open-issues-file";
+import { BookRun, type Outcome } from "./core/book/book-run";
+import { readBookRun } from "./core/book/state";
+import { suggestSettings, editSettings, type StepEnv } from "./core/book/steps";
+import { countNotes } from "./core/book/notes";
+import { BookRuns, createBookHost, type BookHostDeps } from "./experiences/visual-map/book-run";
 import {
   BookCallouts,
+  BookPlanCallouts,
   createNoteWriter,
   editorViewsOf,
   rerenderReadingViewsWhenLoaded,
   shownText,
+  writeOpenIssuesFile,
   type OpenNoteView
-} from "./experiences/visual-map/book-pipeline-callouts";
-import { BookHandEdits } from "./experiences/visual-map/book-pipeline-handedit";
-import {
-  BookNoteModal,
-  BookNotes,
-  type NotesEditor,
-  type NotesLeaf
-} from "./experiences/visual-map/book-pipeline-notes-ui";
-import { BookNotesApply } from "./experiences/visual-map/book-pipeline-notes-apply";
-import { BookRefindSlot } from "./experiences/visual-map/book-pipeline-refind-slot";
-import { figureUrlAt } from "./core/book-pipeline/refind-slot";
-import { locateAppliedShown } from "./core/book-pipeline/notes-apply";
-import { showAppliedNotice } from "./experiences/visual-map/book-applied-notice";
+} from "./experiences/visual-map/book-ui-callouts";
 import {
   AppliedHighlights,
-  appliedExtension,
+  BookHandEdits,
+  BookNoteModal,
+  BookNotes,
+  BookNotesApply,
+  BookRefindSlot,
   ReadingHighlight,
+  appliedExtension,
   rerenderReadingViews,
   sectionSource,
   setApplied,
-  type HighlightTarget
-} from "./experiences/visual-map/book-applied-highlight";
+  showAppliedNotice,
+  type HighlightTarget,
+  type NotesEditor,
+  type NotesLeaf
+} from "./experiences/visual-map/book-ui-notes";
+import type { BookSettingsCalls } from "./experiences/visual-map/book-ui-start";
+import { registerBookPlanMarks } from "./experiences/visual-map/book-ui-plan-view";
+import type { PipelineCard } from "./experiences/visual-map/book-pipeline-run";
+import { figureUrlAt } from "./core/book-pipeline/refind-slot";
 import type { EditorView } from "@codemirror/view";
-import { countNotes } from "./core/book-pipeline/book-notes";
-import { effectiveOrder, readBookPipeline } from "./core/book-pipeline/model";
-import { runPlanStep } from "./core/steps/book-pipeline/run";
-import { runProofread } from "./core/steps/book-pipeline/proofread";
-import { runFindImages } from "./core/steps/book-pipeline/find-images";
-import { downloadPicture, runImageFitCheck } from "./core/steps/book-pipeline/image-fit-check";
-import { createPictureFetch } from "./experiences/visual-map/picture-transport";
-import { runDrawDiagrams } from "./core/steps/book-pipeline/draw-diagrams";
-import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
-import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
-import { COMMONS_API } from "./core/book-pipeline/commons-search";
-import { downloadCover, saveCover } from "./core/book-pipeline/cover-download";
-import { withCover } from "./experiences/visual-map/card-cover";
-import { runSuggestSettings } from "./core/steps/book-pipeline/suggest-settings";
-import { runEditSettings, type EditSettingsResult } from "./core/steps/book-pipeline/edit-settings";
-import type { BookSettings } from "./core/book-pipeline/model";
-import { t, setUiLanguage, translate, languagePromptName, uiLocale, type TranslationKey } from "./i18n";
+import {
+  t,
+  setUiLanguage,
+  translate,
+  languagePromptName,
+  uiLocale,
+  type ContentLanguage,
+  type TranslationKey
+} from "./i18n";
 import {
   addIcon,
   FileSystemAdapter,
@@ -91,7 +77,6 @@ import {
   type Editor,
   normalizePath,
   requestUrl,
-  arrayBufferToBase64,
   Notice,
   Plugin,
   TFile,
@@ -242,8 +227,14 @@ interface PendingRename {
 /** The plugin's public repository page (the README's address): the contact part of the Wikimedia User-Agent. */
 const PUBLIC_REPO_URL = "https://github.com/kevcltsai/visual-agent-map";
 
-/** One transport for every picture look: Node https, no automatic redirect, no private address (see picture-transport.ts). */
-const pictureFetch = createPictureFetch({ userAgent: `VisualAgentMap-Obsidian-plugin (${PUBLIC_REPO_URL})` });
+/** What the picture-book screen needs of one map: its engine and the parts that write to its chapter notes. */
+export interface BookKit {
+  run: BookRun;
+  callouts: BookCallouts;
+  handEdits: BookHandEdits;
+  notesApply: BookNotesApply;
+  refind: BookRefindSlot;
+}
 
 export default class VisualAgentMapPlugin extends Plugin {
   /** Diagnostics for the mermaid zoom viewer (observer count); read by UI checks only. */
@@ -359,59 +350,42 @@ export default class VisualAgentMapPlugin extends Plugin {
     t: (key, ...values) => t(key, ...values),
     confirmUsage: () => this.confirmAiUsage(this.currentModelChoice().model, async () => {})
   });
-  /**
-   * Picture-book pipeline runner, keyed by map path. Entries: {@link startBookPipeline} and friends (the screen and the
-   * commands call those). The map's open view supplies the author call and the image probe; without one they fail.
-   */
-  /** The picture-book chapter notes' callouts (trial hint, review box); every program write to a chapter note goes through its writer. */
-  /** The write coordinator of the chapter notes: the callouts, the reader's notes and (T6) the rewrite all go through it. */
+  /** Picture-book engines, one per map path (created on first use; {@link loadedBookRun} reads Map.md and the sidecar). */
+  private readonly bookRuns = new BookRuns((mapPath, changed) => createBookHost(this.bookHostDeps(mapPath, changed)));
+  private readonly bookLoads = new Map<string, Promise<BookRun>>();
+  private readonly bookKits = new Map<string, BookKit>();
+  /** The cards of each map as the last look saw them: a Map.md write that changes none of them (our own save) does not reload the run. */
+  private readonly bookMapSigs = new Map<string, string>();
+  /** Runs whose plan callouts were written at the gate (once each; {@link showBookPlan} forces another). */
+  private readonly bookPlanShown = new Set<string>();
+  /** The write coordinator of the chapter notes: the callouts, the reader's notes and the engine's rewrites all go through it. */
   private readonly bookNoteWriter = createNoteWriter({
     openViews: path => this.openMarkdownViews(path),
     canWrite: content => !isLivingNodeNote(content, frontmatter(content)),
     rawGuarded: (path, transform, options) => this.repo.updateNoteRawGuarded(path, transform, options),
-    rerender: path =>
-      rerenderReadingViewsWhenLoaded(
-        this.app.workspace
-          .getLeavesOfType("markdown")
-          .flatMap(leaf => (leaf.view instanceof MarkdownView ? [leaf.view] : []))
-          .map(view => ({
-            path: view.file?.path,
-            reading: view.getMode() === "preview",
-            data: () => view.getViewData(),
-            rerender: () => view.previewMode.rerender(true)
-          })),
-        path,
-        async () => {
-          const file = this.app.vault.getAbstractFileByPath(path);
-          if (!(file instanceof TFile)) throw new Error("missing");
-          return this.app.vault.read(file);
-        },
-        ms => new Promise(done => window.setTimeout(done, ms))
-      )
+    rerender: path => this.rerenderBookReading(path)
   });
-  readonly bookCallouts = new BookCallouts({
-    readMap: path => this.repo.readMap(path),
-    readCard: path => this.readBookCard(path),
-    readText: async path => {
-      const file = this.app.vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) throw new Error("missing");
-      return this.app.vault.read(file);
-    },
-    write: (path, transform) => this.bookNoteWriter(path, transform),
-    log: line => this.logs.appendLog("info", line),
-    newId: () => crypto.randomUUID()
-  });
-  /** The reader's two answers on a hand-edited chapter's box (keep; rewrite now or queued behind a running book). */
-  readonly bookHandEdits = new BookHandEdits({
-    readMap: path => this.repo.readMap(path),
-    readCard: path => this.readBookCard(path),
-    write: (path, transform) => this.bookNoteWriter(path, transform),
-    writeFields: (path, patch) => this.repo.writePipelineFields(path, patch),
-    rerunCard: (mapPath, nodeId, options) => this.bookPipelineRuns.rerunCard(mapPath, nodeId, options),
-    isRunning: mapPath => this.bookPipelineRuns.isRunning(mapPath),
-    newId: () => crypto.randomUUID(),
-    log: line => this.logs.appendLog("info", line)
-  });
+  /** Redraws the reading views of a chapter once they hold the file's current text. */
+  private rerenderBookReading(path: string): Promise<unknown> {
+    return rerenderReadingViewsWhenLoaded(
+      this.app.workspace
+        .getLeavesOfType("markdown")
+        .flatMap(leaf => (leaf.view instanceof MarkdownView ? [leaf.view] : []))
+        .map(view => ({
+          path: view.file?.path,
+          reading: view.getMode() === "preview",
+          data: () => view.getViewData(),
+          rerender: () => view.previewMode.rerender(true)
+        })),
+      path,
+      async () => {
+        const file = this.app.vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) throw new Error("missing");
+        return this.app.vault.read(file);
+      },
+      ms => new Promise(done => window.setTimeout(done, ms))
+    );
+  }
   /** The reader's notes of a picture-book chapter: editor-menu item, commands, input dialog and the header action. */
   private readonly bookNotes = new BookNotes({
     leaves: () => this.bookNoteLeaves(),
@@ -419,17 +393,21 @@ export default class VisualAgentMapPlugin extends Plugin {
     write: (path, transform) => this.bookNoteWriter(path, transform),
     askNote: (selected, submit) => new BookNoteModal(this.app, selected, submit).open(),
     notice: message => void new Notice(message),
-    applyNotes: path => this.applyBookNotes(path),
+    applyNotes: path => this.kitOfChapter(path)?.notesApply.press(path),
     addBlocked: path => {
       const map = this.bookChapterMaps.get(path);
-      return map && this.bookPipelineRuns.isRunning(map) ? t("ui.book_refused_drive_running") : null;
+      return map && this.bookRuns.has(map) && this.bookRun(map).state().running
+        ? t("ui.book_refused_drive_running")
+        : null;
     },
     applyStatus: path => {
-      const running = this.bookNotesApply.isRunning(path);
-      const disabled = this.bookNotesApply.disabledReason(path);
+      const apply = this.kitOfChapter(path)?.notesApply;
+      if (!apply) return { running: false };
+      const running = apply.isRunning(path);
+      const disabled = apply.disabledReason(path);
       return {
         running,
-        ...(running ? { elapsed: this.bookNotesApply.elapsed(path) ?? "0:00" } : {}),
+        ...(running ? { elapsed: apply.elapsed(path) ?? "0:00" } : {}),
         ...(disabled ? { disabled } : {})
       };
     }
@@ -437,95 +415,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   private bookNotesTimer: number | null = null;
   /** Chapter note path to its map path, filled when the chapters are looked up (the header action needs the map synchronously). */
   private readonly bookChapterMaps = new Map<string, string>();
-  /** The apply job of a chapter (clock, cancel, messages) and the undo of the last apply. */
-  private readonly bookNotesApply = new BookNotesApply({
-    run: (path, signal) => this.runBookNotes(path, signal),
-    cancel: path => {
-      const map = this.bookChapterMaps.get(path);
-      if (map) this.bookPipelineRuns.cancelNotes(map);
-    },
-    mapBusy: path => {
-      const map = this.bookChapterMaps.get(path);
-      if (!map) return null;
-      if (this.bookPipelineRuns.isRunning(map)) return "drive";
-      return this.bookPipelineRuns.isApplyingNotes(map) ? "notes" : null;
-    },
-    codeOf: error => (error instanceof BookPipelineRunError ? error.code : undefined),
-    refusalText: error => bookRefusalText(error),
-    reasonText: error => bookErrorReason(error),
-    write: (path, transform) => this.bookNoteWriter(path, transform),
-    notice: message => void new Notice(message),
-    noticeAction: (message, label, onClick, ms) =>
-      showAppliedNotice(
-        document.body,
-        { set: (run, delay) => window.setTimeout(run, delay), clear: handle => window.clearTimeout(handle as number) },
-        message,
-        label,
-        onClick,
-        ms
-      ),
-    highlight: (path, ranges, afters) => void this.showBookHighlight(path, ranges, afters),
-    releaseHighlight: () => {
-      this.bookHighlights.release();
-      this.readingHighlight.release();
-    },
-    flush: async path => {
-      for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
-        if (leaf.view instanceof MarkdownView && leaf.view.file?.path === path) await leaf.view.save();
-    },
-    undone: path => {
-      rerenderReadingViews(
-        this.app.workspace
-          .getLeavesOfType("markdown")
-          .flatMap(leaf => (leaf.view instanceof MarkdownView ? [leaf.view] : []))
-          .map(view => ({
-            path: view.file?.path,
-            reading: view.getMode() === "preview",
-            rerender: () => view.previewMode.rerender(true)
-          })),
-        path
-      );
-      const map = this.bookChapterMaps.get(path);
-      if (map) void this.bookCallouts.reconcile(map);
-    },
-    changed: () => this.bookNotes.paint(),
-    now: () => Date.now(),
-    setTimer: (run, ms) => window.setTimeout(run, ms),
-    clearTimer: handle => window.clearTimeout(handle as number),
-    setTick: (run, ms) => window.setInterval(run, ms),
-    clearTick: handle => window.clearInterval(handle as number)
-  });
-  /** "Find another picture" for one picture of a chapter (V3.3 P5.1b): the job, cancel, messages and the undo of the last swap. */
-  private readonly bookRefindSlot = new BookRefindSlot({
-    run: (path, url, signal) => this.runBookRefind(path, url, signal),
-    cancel: path => {
-      const map = this.bookChapterMaps.get(path);
-      if (map) this.bookPipelineRuns.cancelNotes(map);
-    },
-    mapBusy: path => {
-      const map = this.bookChapterMaps.get(path);
-      if (!map) return null;
-      if (this.bookPipelineRuns.isRunning(map)) return "drive";
-      return this.bookPipelineRuns.isApplyingNotes(map) ? "notes" : null;
-    },
-    codeOf: error => (error instanceof BookPipelineRunError ? error.code : undefined),
-    refusalText: error => bookRefusalText(error),
-    reasonText: error => bookErrorReason(error),
-    write: (path, transform) => this.bookNoteWriter(path, transform),
-    notice: message => void new Notice(message),
-    noticeAction: (message, label, onClick, ms) =>
-      showAppliedNotice(
-        document.body,
-        { set: (run, delay) => window.setTimeout(run, delay), clear: handle => window.clearTimeout(handle as number) },
-        message,
-        label,
-        onClick,
-        ms
-      ),
-    changed: () => this.bookNotes.paint(),
-    setTimer: (run, ms) => window.setTimeout(run, ms),
-    clearTimer: handle => window.clearTimeout(handle as number)
-  });
   /** The light-green mark on the paragraphs just rewritten, in every open editor of the note (10 s). */
   private readonly bookHighlights = new AppliedHighlights({
     targets: () => this.bookHighlightTargets(),
@@ -553,7 +442,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     setTimer: (run, ms) => window.setTimeout(run, ms),
     clearTimer: handle => window.clearTimeout(handle as number)
   });
-  /** The marks follow the paragraphs' text in the note as it is now (the offsets of the apply are stale once the review box is stamped), never a callout. */
+  /** The marks follow the paragraphs' text in the note as it is now (a box stamped after the apply moves the offsets), never a callout. */
   private async showBookHighlight(
     path: string,
     ranges: readonly { from: number; to: number }[],
@@ -561,12 +450,12 @@ export default class VisualAgentMapPlugin extends Plugin {
   ): Promise<void> {
     let found = ranges;
     try {
-      const file = this.app.vault.getAbstractFileByPath(path);
-      if (file instanceof TFile)
-        found = await locateAppliedShown(
-          { editor: () => this.openMarkdownViews(path)[0]?.text(), file: () => this.app.vault.read(file) },
-          afters
-        );
+      const text = await this.readBookNoteText(path);
+      if (text !== null)
+        found = afters.flatMap(after => {
+          const at = after ? text.indexOf(after) : -1;
+          return at < 0 ? [] : [{ from: at, to: at + after.length }];
+        });
     } catch {
       found = [];
     }
@@ -588,29 +477,12 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     return out;
   }
-  /** The header action, the menu item and the command end here. */
-  private applyBookNotes(path: string): void {
-    this.bookNotesApply.press(path);
-  }
-  /** Finds the chapter's map and card, then runs the runner's notes job (a refusal or failure is thrown to the controller). */
-  private async runBookNotes(path: string, signal: AbortSignal): Promise<NotesApplyResult> {
-    for (const { file, map } of await this.repo.readableMaps()) {
-      const node = map.nodes.find(item => item.path === path);
-      const read = readBookPipeline(map);
-      if (node && read.kind === "usable" && effectiveOrder(read.data).includes(node.id))
-        return await this.bookPipelineRuns.applyNotes(file.path, node.id, { signal });
-    }
-    throw new BookPipelineRunError("missing");
-  }
-  /** Finds the chapter's map and card, then runs the runner's picture job (a refusal or failure is thrown to the controller). */
-  private async runBookRefind(path: string, url: string, signal: AbortSignal): Promise<RefindResult> {
-    for (const { file, map } of await this.repo.readableMaps()) {
-      const node = map.nodes.find(item => item.path === path);
-      const read = readBookPipeline(map);
-      if (node && read.kind === "usable" && effectiveOrder(read.data).includes(node.id))
-        return await this.bookPipelineRuns.refindSlot(file.path, node.id, url, { signal });
-    }
-    throw new BookPipelineRunError("missing");
+  /** The chapter note's text as the engine reads it (an open editor's text first); null when the file is gone. */
+  private async readBookNoteText(path: string): Promise<string | null> {
+    const open = this.openMarkdownViews(path)[0];
+    if (open) return open.text();
+    const file = this.app.vault.getAbstractFileByPath(path);
+    return file instanceof TFile ? this.app.vault.read(file) : null;
   }
   /** The note backup service: works with no map tab open (the runner, the notes apply and the map view all use it). */
   backupBookNote(path: string, content: string): Promise<{ ok: true; path: string } | { ok: false }> {
@@ -665,13 +537,17 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (!candidates.size) return found;
     const maps = await this.repo.readableMaps();
     for (const { file, map } of maps) {
-      const read = readBookPipeline(map);
+      const read = readBookRun(map);
       if (read.kind !== "usable") continue;
-      for (const node of map.nodes)
-        if (candidates.has(node.path) && effectiveOrder(read.data).includes(node.id)) {
-          found.add(node.path);
-          this.bookChapterMaps.set(node.path, file.path);
+      let isBook = false;
+      for (const chapter of Object.values(read.data.chapters))
+        if (chapter.state !== "removed" && candidates.has(chapter.path)) {
+          found.add(chapter.path);
+          this.bookChapterMaps.set(chapter.path, file.path);
+          isBook = true;
         }
+      // The notes controller needs the run's state (chapter ids, busy): load it now when only a chapter note is open.
+      if (isBook) void this.loadedBookRun(file.path).catch(() => undefined);
     }
     // A closed, renamed or deleted map, or a chapter that left the book, no longer points anywhere.
     const live = new Set(maps.map(({ file }) => file.path));
@@ -713,11 +589,12 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The editor menu item and the command of "find another picture" (no public API for a picture's menu in reading mode). */
   private registerBookRefind(): void {
-    const refind = this.bookRefindSlot;
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, view) => {
         const at = this.bookFigureAt(editor, view.file?.path);
         if (!at) return;
+        const refind = this.kitOfChapter(at.path)?.refind;
+        if (!refind) return;
         const running = refind.isRunning(at.path);
         menu.addItem(item =>
           item
@@ -734,6 +611,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         editorCheckCallback: (checking, editor, ctx) => {
           const at = this.bookFigureAt(editor, ctx.file?.path);
           if (!at) return false;
+          const refind = this.kitOfChapter(at.path)?.refind;
+          if (!refind) return false;
           if (!checking) refind.press(at.path, at.url);
           return true;
         }
@@ -783,7 +662,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         checkCallback: checking => {
           const view = this.app.workspace.getActiveViewOfType(MarkdownView);
           const path = view?.file?.path;
-          const running = !!path && this.bookNotesApply.isRunning(path);
+          const running = !!path && !!this.kitOfChapter(path)?.notesApply.isRunning(path);
           if (!view || !notes.isChapter(path) || (!running && !countNotes(shownText(view)))) return false;
           if (!checking) notes.apply(path);
           return true;
@@ -796,8 +675,9 @@ export default class VisualAgentMapPlugin extends Plugin {
         id: "book-note-undo",
         name: t("ui.command_book_note_undo"),
         checkCallback: checking => {
-          if (!this.bookNotesApply.canUndo()) return false;
-          if (!checking) void this.bookNotesApply.undo();
+          const apply = [...this.bookKits.values()].find(kit => kit.notesApply.canUndo())?.notesApply;
+          if (!apply) return false;
+          if (!checking) void apply.undo();
           return true;
         }
       }),
@@ -826,176 +706,253 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.app.vault.on("modify", file => {
         if (file instanceof TFile && this.isMap(file)) {
           this.refreshBookNotesSoon();
-          void this.bookPipelineRuns.mapModified(file.path);
+          void this.bookMapModified(file.path).catch(() => undefined);
         } else notes.paint();
       })
     );
     this.app.workspace.onLayoutReady(() => this.refreshBookNotesSoon());
   }
-  readonly bookPipelineRuns = new BookPipelineRuns({
-    mutate: work => this.mutate(work),
-    readMap: path => this.repo.readMap(path),
-    updateMap: (path, change) => this.repo.updateMap(path, change),
-    readCard: path => this.readBookCard(path),
-    writePipelineFields: (path, patch) => this.repo.writePipelineFields(path, patch),
-    writePipelineRole: (path, role) => this.repo.writePipelineRole(path, role),
-    updateNoteGuarded: (path, patch, options) =>
-      this.repo.updateNoteGuarded(path, patch, { ...options, rejectAiCard: true }),
-    updateNoteRawGuarded: (path, transform, options) =>
-      this.repo.updateNoteRawGuarded(path, transform, { ...options, rejectAiCard: true }),
-    editBookStructure: (mapPath, work) =>
-      createBookStructurePort({
-        repo: this.repo,
-        rebuildDerivedData: scoped => this.rebuildDerivedData(undefined, scoped)
-      })(mapPath, work),
-    runPlan: (step, request, run) => runPlanStep(this.aiCalls, step, request, run),
-    runProofread: (request, run) => runProofread(this.aiCalls, request, run),
-    aiProof: (request, run) => runAiProof(this.aiCalls, request, run),
-    aiFix: (request, run) => runAiFix(this.aiCalls, request, run),
-    aiBookProof: (request, run) => runAiBookProof(this.aiCalls, request, run),
-    findImages: (request, run) => runFindImages(this.aiCalls, request, run),
-    lookAtImage: (request, run) => runImageFitCheck(this.aiCalls, request, run),
-    // A candidate picture for the model to look at: https over Node (no silent redirect, no private address), 8 MB cap while streaming, PNG/JPEG/GIF/WebP, 15 s, shrunk to the model's image input. Held in memory only, never written to the vault.
-    fetchPicture: async (url, model, signal) => {
-      const picture = await downloadPicture(url, pictureFetch, { signal });
-      if (!picture.ok) return undefined;
-      try {
-        return await fitImageForInput(
-          `data:${picture.mime};base64,${arrayBufferToBase64(picture.bytes.buffer as ArrayBuffer)}`,
-          this.aiCalls.capabilitiesFor(model).imageInput,
-          signal
-        );
-      } catch {
-        return undefined;
-      }
-    },
-    drawDiagrams: (request, run) => runDrawDiagrams(this.aiCalls, request, run),
-    diagramsOn: () => this.settings.addDiagramsAfterResearch,
-    mermaidSyntax: (code: string) => this.mermaidSyntax(code),
-    // requestUrl has no abort: searchCommons races its own timeout. Only the Commons API is asked (the address is built by the program).
-    fetchCommons: async url => {
-      if (!url.startsWith(`${COMMONS_API}?`)) throw new Error("refused");
-      // Wikimedia asks API clients to name themselves; only the plugin name and version (no user data).
-      const response = await requestUrl({
-        url,
-        method: "GET",
-        headers: { "Api-User-Agent": `VisualAgentMap-Obsidian-plugin/${this.manifest.version}` },
-        throw: false
+  /** What the engine's host is made of: the plugin's model calls, vault, repository, structure transaction and network. */
+  private bookHostDeps(mapPath: string, changed: () => void, planModel?: string): BookHostDeps {
+    const repo = this.repo;
+    // Map writes go through the plugin's serialized write queue (and read the open views back), as every other map write does.
+    const queued = async <T>(work: () => Promise<T>): Promise<T> => {
+      let out: T | undefined;
+      await this.mutate(async () => {
+        out = await work();
       });
-      return { status: response.status, text: response.text, headers: response.headers };
-    },
-    // The cover picture: only upload.wikimedia.org (downloadCover refuses every other address before any request). requestUrl cannot
-    // be aborted, so downloadCover drops an answer that arrives late. Wikimedia's policy asks for the client name, version and a contact
-    // address; the plugin's public repository page is that address (no user data is sent).
-    fetchCoverImage: (url, signal) =>
-      downloadCover(
-        url,
-        async (address, init) => {
-          const response = await requestUrl({
-            url: address,
-            method: init.method ?? "GET",
-            headers: init.headers,
-            throw: false
-          });
-          return {
-            status: response.status,
-            headers: response.headers,
-            bytes: init.method ? new ArrayBuffer(0) : response.arrayBuffer
-          };
+      return out as T;
+    };
+    const structure = createBookStructurePort({
+      repo,
+      rebuildDerivedData: scoped => this.rebuildDerivedData(undefined, scoped)
+    });
+    const vault = this.app.vault;
+    const fileAt = (path: string): TFile | null => {
+      const file = vault.getAbstractFileByPath(normalizePath(path));
+      return file instanceof TFile ? file : null;
+    };
+    return {
+      mapPath,
+      repo: {
+        readMap: (...args) => repo.readMap(...args),
+        readNote: (...args) => repo.readNote(...args),
+        writePipelineFields: (...args) => repo.writePipelineFields(...args),
+        updateNoteRawGuarded: (...args) => repo.updateNoteRawGuarded(...args),
+        updateMap: (path, change) => queued(() => repo.updateMap(path, change))
+      },
+      aiCalls: this.aiCalls,
+      models: () => ({
+        plan: planModel ?? this.settings.bookPlanModel,
+        write: this.settings.bookWriteModel,
+        images: this.settings.bookImageModel,
+        proof: this.settings.bookProofModel,
+        reasoning: this.currentModelChoice().reasoning
+      }),
+      language: () => selectionOutputLanguage(this.settings.language, ""),
+      fitImage: (dataUrl, limits, signal) => fitImageForInput(dataUrl, limits, signal),
+      structure: (path, work) => queued(() => structure(path, work)),
+      files: {
+        read: async path => {
+          const file = fileAt(path);
+          return file ? vault.read(file) : null;
         },
-        { signal, userAgent: `VisualAgentMap-Obsidian-plugin/${this.manifest.version} (${PUBLIC_REPO_URL})` }
-      ),
-    setCoverLink: (content, link) => withCover(content, link),
-    saveCover: (folder, title, sourceUrl, download, signal) =>
-      saveCover(
-        {
-          exists: path => this.app.vault.adapter.exists(normalizePath(path)),
-          createBinary: (path, data) => this.app.vault.createBinary(normalizePath(path), data),
-          ensureFolder: async path => {
-            let current = "";
-            for (const part of normalizePath(path).split("/")) {
-              current = current ? `${current}/${part}` : part;
-              if (!this.app.vault.getAbstractFileByPath(current)) await this.app.vault.createFolder(current);
-            }
+        openText: path => this.openMarkdownViews(path)[0]?.text(),
+        create: async (path, text) => {
+          await vault.create(normalizePath(path), text);
+        },
+        modify: async (path, text) => {
+          const file = fileAt(path);
+          if (!file) throw new Error(path);
+          await vault.modify(file, text);
+        },
+        exists: path => vault.adapter.exists(normalizePath(path)),
+        createBinary: async (path, data) => {
+          await vault.createBinary(normalizePath(path), data);
+        },
+        ensureFolder: async path => {
+          let current = "";
+          for (const part of normalizePath(path).split("/")) {
+            current = current ? `${current}/${part}` : part;
+            if (!vault.getAbstractFileByPath(current)) await vault.createFolder(current);
           }
         },
-        folder,
-        title,
-        sourceUrl,
-        download,
-        signal
-      ),
-    author: async input => {
-      const view = this.views().find(item => item.mapPath === input.mapPath);
-      if (view) return view.runBookAuthor(input);
-      // No view of this map (it was switched away or closed): not a failure; the run ends for this map.
-      void this.bookPipelineRuns.stop(input.mapPath).catch(() => undefined);
-      return { outcome: "cancelled" };
-    },
-    probeImage: async (url, signal) => {
-      const view = this.views()[0];
-      return view ? view.probeBookImage(url, signal) : { ok: false, reason: "no_view" };
-    },
-    backupNote: (path, raw) => this.backupBookNote(path, raw),
-    writeOpenIssues: (folder, language, content, existingOnly) =>
-      writeOpenIssuesFile(
-        {
-          read: async path => {
-            const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-            return file instanceof TFile ? this.app.vault.read(file) : undefined;
-          },
-          create: async (path, text) => {
-            await this.app.vault.create(normalizePath(path), text);
-          },
-          modify: async (path, text) => {
-            const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-            if (!(file instanceof TFile)) throw new Error(path);
-            await this.app.vault.modify(file, text);
-          }
-        },
-        folder,
-        language,
-        content,
-        existingOnly
-      ),
-    lockedSkipped: titles => void new Notice(lockedSkippedNotice(titles)),
-    notes: {
+        rerender: path => void this.rerenderBookReading(path).catch(() => undefined)
+      },
+      backupNote: (path, content) => this.backupBookNote(path, content),
+      request: request =>
+        requestUrl({ ...request, throw: false }).then(response => ({
+          status: response.status,
+          text: response.text,
+          headers: response.headers,
+          arrayBuffer: response.arrayBuffer
+        })),
+      version: this.manifest.version,
+      repoUrl: PUBLIC_REPO_URL,
+      changed,
+      log: line => this.logs.appendLog("info", line)
+    };
+  }
+  /** The map's engine (created, not loaded). */
+  bookRun(mapPath: string): BookRun {
+    return this.bookRuns.get(mapPath, () => this.bookChanged(mapPath));
+  }
+  /** The map's engine once Map.md and the sidecar are read (one read per map; {@link bookMapModified} reloads it later). */
+  loadedBookRun(mapPath: string): Promise<BookRun> {
+    let load = this.bookLoads.get(mapPath);
+    if (!load) {
+      const run = this.bookRun(mapPath);
+      this.bookKit(mapPath);
+      load = run.load().then(async () => {
+        this.bookMapSigs.set(mapPath, await this.bookMapSig(mapPath));
+        this.bookChanged(mapPath);
+        return run;
+      });
+      this.bookLoads.set(mapPath, load);
+      load.catch(() => this.bookLoads.delete(mapPath));
+    }
+    return load;
+  }
+  private async bookMapSig(mapPath: string): Promise<string> {
+    const map = await this.repo.readMap(mapPath);
+    return JSON.stringify(map.nodes.map(node => [node.id, node.parentId ?? null]));
+  }
+  /** Map.md was written: when the book's cards changed (the owner added or removed one), the run reads it again and checks them. */
+  private async bookMapModified(mapPath: string): Promise<void> {
+    if (!this.bookRuns.has(mapPath) || !this.bookLoads.has(mapPath)) return;
+    const run = this.bookRun(mapPath);
+    if (run.state().busy) return;
+    await run.whenIdle();
+    if (this.unloaded || run.state().busy) return;
+    const sig = await this.bookMapSig(mapPath);
+    const read = readBookRun(await this.repo.readMap(mapPath));
+    const stored = read.kind === "usable" ? read.data.revision : -1;
+    if (sig === this.bookMapSigs.get(mapPath) && stored === (run.state().data?.revision ?? -1)) return;
+    this.bookMapSigs.set(mapPath, sig);
+    await run.load();
+    this.bookChanged(mapPath);
+  }
+  /** The run's state or chapters in work changed: redraw the bar and the header actions, align the chapter boxes, send a queued rewrite. */
+  private bookChanged(mapPath: string): void {
+    if (this.unloaded) return;
+    const run = this.bookRun(mapPath);
+    const kit = this.bookKit(mapPath);
+    this.views()
+      .find(view => view.mapPath === mapPath)
+      ?.refreshBookProgress();
+    this.bookNotes.paint();
+    const state = run.state();
+    void kit.callouts.align(state);
+    void kit.handEdits.settle();
+    if (state.data?.phase === "gate" && !state.busy && !this.bookPlanShown.has(state.data.runId)) {
+      this.bookPlanShown.add(state.data.runId);
+      void this.showBookPlan(mapPath);
+    }
+  }
+  /** The part of the picture-book UI that belongs to one map: its chapter boxes, hand-edit answers, notes job and picture search. */
+  bookKit(mapPath: string): BookKit {
+    const known = this.bookKits.get(mapPath);
+    if (known) return known;
+    const run = this.bookRun(mapPath);
+    const log = (line: string): void => this.logs.appendLog("info", line);
+    const callouts = new BookCallouts({
       readText: async path => {
-        const open = this.openMarkdownViews(path)[0];
-        if (open) return open.text();
         const file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) throw new Error("missing");
         return this.app.vault.read(file);
       },
-      write: (path, transform) => this.bookNoteWriter(path, transform)
-    },
-    blocked: path => this.views().some(view => view.mapPath === path && view.bookPipelineBlocked()),
-    config: () => ({
-      planModel: this.settings.bookPlanModel,
-      authorModel: this.settings.bookWriteModel,
-      imageModel: this.settings.bookImageModel,
-      proofModel: this.settings.bookProofModel,
-      reasoning: this.currentModelChoice().reasoning,
-      language: selectionOutputLanguage(this.settings.language, "")
-    }),
-    modelLabel: model => this.modelLabel(model),
-    now: () => new Date().toISOString(),
-    newId: () => crypto.randomUUID(),
-    log: line => this.logs.appendLog("info", line),
-    progressed: mapPath => {
-      this.views()
-        .find(view => view.mapPath === mapPath)
-        ?.refreshBookProgress();
-      this.bookNotes.paint();
-    },
-    callouts: {
-      reconcile: path => this.bookCallouts.reconcile(path),
-      clear: path => this.bookCallouts.clear(path),
-      clearNotes: (path, runId, cards) => this.bookCallouts.clearNotes(path, runId, cards)
-    },
-    // A drive is over: a rewrite the reader queued behind it may run now.
-    settled: mapPath => void this.bookHandEdits.drain(mapPath)
-  });
+      write: (path, transform) => this.bookNoteWriter(path, transform),
+      log
+    });
+    const noticeAction = (message: string, label: string, onClick: () => void, ms: number): { hide(): void } =>
+      showAppliedNotice(
+        document.body,
+        {
+          set: (task, delay) => window.setTimeout(task, delay),
+          clear: handle => window.clearTimeout(handle as number)
+        },
+        message,
+        label,
+        onClick,
+        ms
+      );
+    const kit: BookKit = {
+      run,
+      callouts,
+      handEdits: new BookHandEdits({ engine: run, notice: message => void new Notice(message) }),
+      notesApply: new BookNotesApply({
+        engine: run,
+        read: path => this.readBookNoteText(path),
+        notice: message => void new Notice(message),
+        noticeAction,
+        highlight: (path, ranges, afters) => void this.showBookHighlight(path, ranges, afters),
+        releaseHighlight: () => {
+          this.bookHighlights.release();
+          this.readingHighlight.release();
+        },
+        flush: async path => {
+          for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
+            if (leaf.view instanceof MarkdownView && leaf.view.file?.path === path) await leaf.view.save();
+        },
+        undone: path => {
+          rerenderReadingViews(
+            this.app.workspace
+              .getLeavesOfType("markdown")
+              .flatMap(leaf => (leaf.view instanceof MarkdownView ? [leaf.view] : []))
+              .map(view => ({
+                path: view.file?.path,
+                reading: view.getMode() === "preview",
+                rerender: () => view.previewMode.rerender(true)
+              })),
+            path
+          );
+          void callouts.align(run.state());
+        },
+        changed: () => this.bookNotes.paint(),
+        now: () => Date.now(),
+        setTimer: (task, ms) => window.setTimeout(task, ms),
+        clearTimer: handle => window.clearTimeout(handle as number),
+        setTick: (task, ms) => window.setInterval(task, ms),
+        clearTick: handle => window.clearInterval(handle as number)
+      }),
+      refind: new BookRefindSlot({
+        engine: run,
+        read: path => this.readBookNoteText(path),
+        notice: message => void new Notice(message),
+        noticeAction,
+        changed: () => this.bookNotes.paint(),
+        setTimer: (task, ms) => window.setTimeout(task, ms),
+        clearTimer: handle => window.clearTimeout(handle as number)
+      })
+    };
+    this.bookKits.set(mapPath, kit);
+    return kit;
+  }
+  /** The kit of the map a chapter note belongs to (known once the chapters were looked up). */
+  private kitOfChapter(path: string): BookKit | undefined {
+    const map = this.bookChapterMaps.get(path);
+    return map ? this.bookKit(map) : undefined;
+  }
+  /** The plan callouts of the book (root note) and its chapters, as the gate shows and reads them. */
+  private async bookPlanCallouts(mapPath: string): Promise<BookPlanCallouts> {
+    const map = await this.repo.readMap(mapPath);
+    const rootPath = map.nodes.find(node => !node.parentId)?.path ?? "";
+    return new BookPlanCallouts({
+      rootPath: () => rootPath,
+      readText: async path => {
+        const text = await this.readBookNoteText(path);
+        if (text === null) throw new Error("missing");
+        return text;
+      },
+      write: (path, transform) => this.bookNoteWriter(path, transform),
+      log: line => this.logs.appendLog("info", line)
+    });
+  }
+  /** Writes (again) the plan callouts into the notes while the book waits at the gate. */
+  async showBookPlan(mapPath: string): Promise<void> {
+    const run = await this.loadedBookRun(mapPath);
+    await (await this.bookPlanCallouts(mapPath)).show(run.state());
+  }
   /** A card note as the picture-book runner reads it (fields, text and the raw file); the chat's chief editor reads cards the same way. */
   async readBookCardForChat(path: string): Promise<PipelineCard> {
     return this.readBookCard(path);
@@ -1173,8 +1130,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       const message = error instanceof Error ? error.message : String(error);
       this.logs.appendLog("error", t("log.operation_failed_0", message));
       console.error("Visual Agent Map", error);
-      // A picture-book refusal is shown by its caller in the owner's words; a second, raw notice would only repeat it.
-      if (!(error instanceof BookPipelineRunError)) errorNotice(error);
+      errorNotice(error);
     });
     return result;
   }
@@ -1341,9 +1297,12 @@ export default class VisualAgentMapPlugin extends Plugin {
     for (const kind of TOPIC_KINDS) addIcon(kindIconId(kind), kindIconSvg(kind));
     this.mermaidZoom = registerMermaidZoom(this);
     registerBookFigures(this);
-    registerBookPlanView(
+    registerBookPlanMarks(
       this,
-      () => this.settings.language,
+      {
+        language: () => this.settings.language,
+        open: () => [...this.bookKits.values()].some(kit => kit.run.state().data?.phase === "gate")
+      },
       notePath => this.rerunBookChapterFromNote(notePath)
     );
     const markdownSelectionAi = (this.markdownSelectionAi = new MarkdownSelectionAi(this.app, {
@@ -2366,104 +2325,87 @@ export default class VisualAgentMapPlugin extends Plugin {
     // vam-tokens: the reader sits outside the map view, so it carries the VAM token root itself (V3.3 G01).
     leaf.view.containerEl.toggleClass("vam-tokens", isBook);
   }
-  /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
-  startBookPipeline(mapPath: string, options: { restart?: boolean } = {}): Promise<void> {
-    return this.bookPipelineRuns.start(mapPath, options);
+  /** Picture-book entries (the screen and the commands call these). A refusal is an Outcome (`ok: false` and a code), never a throw. */
+  async startBookPipeline(mapPath: string): Promise<Outcome> {
+    return (await this.loadedBookRun(mapPath)).start();
   }
-  /** The start card's grey suggestions: one text-only call on the picture model, in the book's language. The caller owns the timeout and the abort. */
-  suggestBookSettings(
-    input: { mapPath: string; title: string; summary: string; chapters: string[] },
-    signal: AbortSignal
-  ): Promise<BookSettings> {
-    return runSuggestSettings(
-      this.aiCalls,
-      {
-        usageMapPath: input.mapPath,
-        language: selectionOutputLanguage(this.settings.language, ""),
-        model: this.settings.bookImageModel,
-        reasoning: this.currentModelChoice().reasoning,
-        bookTitle: input.title,
-        summary: input.summary,
-        chapters: input.chapters
+  /** The start card's two calls before a book exists (grey suggestions, one turn with the chief editor); `planModel` is the one the card shows now. */
+  bookSettingsCalls(mapPath: string): BookSettingsCalls {
+    const env = (signal: AbortSignal, planModel?: string): StepEnv => {
+      const language = selectionOutputLanguage(this.settings.language, "");
+      return {
+        ai: createBookHost(this.bookHostDeps(mapPath, () => undefined, planModel)).ai,
+        language,
+        signal,
+        lengthUnit: /^(zh|ja|ko)/.test(language) ? "characters" : "words"
+      };
+    };
+    return {
+      suggest: async (input, signal) => {
+        const result = await suggestSettings(env(signal), input.title, input.summary, input.chapters);
+        return result.ok ? result.value : null;
       },
-      { signal }
-    );
+      edit: async (input, signal) => {
+        const result = await editSettings(env(signal, input.model), input.settings, input.message, input.turns);
+        if (!result.ok) throw new Error(result.code);
+        return result.value;
+      }
+    };
   }
-  /** One turn of the start card's talk with the chief editor: one text-only call on the plan model the card shows now. The caller owns the timeout and the abort. */
-  editBookSettings(
-    input: {
-      mapPath: string;
-      model: string;
-      message: string;
-      settings: BookSettings;
-      turns: { owner: string; editor: string }[];
-    },
-    signal: AbortSignal
-  ): Promise<EditSettingsResult> {
-    return runEditSettings(
-      this.aiCalls,
+  async stopBookPipeline(mapPath: string): Promise<void> {
+    await (await this.loadedBookRun(mapPath)).stop();
+  }
+  /** Takes the program's boxes off the chapters, then gives the book up. */
+  async abandonBookPipeline(mapPath: string): Promise<Outcome> {
+    const run = await this.loadedBookRun(mapPath);
+    await this.bookKit(mapPath).callouts.clear(run.state());
+    return run.abandon();
+  }
+  async resumeBookPipeline(mapPath: string, options: { addBudget?: number } = {}): Promise<Outcome> {
+    return (await this.loadedBookRun(mapPath)).resume(options);
+  }
+  /** "Go" at the plan gate: the owner's changes to the plan callouts go in first, then the book is written. */
+  async approveBookPlan(mapPath: string): Promise<Outcome> {
+    const run = await this.loadedBookRun(mapPath);
+    const edits = await (await this.bookPlanCallouts(mapPath)).collect(run.state());
+    if (edits.length) {
+      const edited = await run.editPlan(edits);
+      if (!edited.ok) return edited;
+    }
+    return run.approve();
+  }
+  async editBookAgain(mapPath: string): Promise<Outcome> {
+    return (await this.loadedBookRun(mapPath)).editAgain();
+  }
+  async keepBookMap(mapPath: string): Promise<Outcome> {
+    return (await this.loadedBookRun(mapPath)).keepMap();
+  }
+  async undoBookStructure(mapPath: string, opIds: string[] | "all"): Promise<Outcome & { blocked?: string[] }> {
+    return (await this.loadedBookRun(mapPath)).undoStructure(opIds);
+  }
+  /** The book's "still open" page, written into the book's folder (an earlier page is rewritten, a note that is not ours never touched). */
+  writeBookOpenIssues(folder: string, language: ContentLanguage, content: string, existingOnly = false) {
+    const vault = this.app.vault;
+    return writeOpenIssuesFile(
       {
-        usageMapPath: input.mapPath,
-        language: selectionOutputLanguage(this.settings.language, ""),
-        model: input.model,
-        reasoning: this.currentModelChoice().reasoning,
-        message: input.message,
-        settings: input.settings,
-        turns: input.turns
+        read: async path => {
+          const file = vault.getAbstractFileByPath(normalizePath(path));
+          return file instanceof TFile ? vault.read(file) : undefined;
+        },
+        create: async (path, text) => {
+          await vault.create(normalizePath(path), text);
+        },
+        modify: async (path, text) => {
+          const file = vault.getAbstractFileByPath(normalizePath(path));
+          if (!(file instanceof TFile)) throw new Error(path);
+          await vault.modify(file, text);
+        }
       },
-      { signal }
+      folder,
+      language,
+      content,
+      existingOnly
     );
-  }
-  stopBookPipeline(mapPath: string, options: { saved?: boolean } = {}): Promise<void> {
-    return this.bookPipelineRuns.stop(mapPath, options);
-  }
-  abandonBookPipeline(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.abandon(mapPath);
-  }
-  fixBookAgain(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.fixAgain(mapPath);
-  }
-  resumeBookPipeline(mapPath: string, options: { addBudget?: number } = {}): Promise<void> {
-    return this.bookPipelineRuns.resume(mapPath, options);
-  }
-  keepBookMap(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.keepBookMap(mapPath);
-  }
-  undoBookStructure(mapPath: string, opIds: readonly string[] | "all"): Promise<void> {
-    return this.bookPipelineRuns.undoStructureEdit(mapPath, opIds);
-  }
-  editBookStructureAtReview(
-    mapPath: string,
-    ops: readonly StructureOp[],
-    expect: { runId: string; phaseStartedAt: string; nodes: readonly StructureNode[] },
-    opening: string | ((affected: number) => string)
-  ): ReturnType<BookPipelineRuns["editStructureAtReview"]> {
-    return this.bookPipelineRuns.editStructureAtReview(mapPath, ops, expect, opening);
-  }
-  confirmBookGate1(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.confirmGate1(mapPath);
-  }
-  startBookTrial(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.startTrial(mapPath);
-  }
-  backBookToPlan(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.backToPlan(mapPath);
-  }
-  rerunBookCard(
-    mapPath: string,
-    nodeId: string,
-    options: { avoidSources?: readonly string[]; overwrite?: { operation: string; fingerprint: string } } = {}
-  ): Promise<BookRerunResult> {
-    return this.bookPipelineRuns.rerunCard(mapPath, nodeId, options);
-  }
-  finishBookRun(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.finishRun(mapPath);
-  }
-  confirmBookSeam(mapPath: string, nodeId: string): Promise<void> {
-    return this.bookPipelineRuns.confirmSeam(mapPath, nodeId);
-  }
-  getBookPipelineProgress(mapPath: string): BookPipelineProgress | undefined {
-    return this.bookPipelineRuns.getProgress(mapPath);
   }
   onunload(): void {
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.
@@ -2471,15 +2413,18 @@ export default class VisualAgentMapPlugin extends Plugin {
     livingCoordinator(this).unload();
     this.topicRuns.dispose();
     this.argumentRuns.dispose();
-    this.bookPipelineRuns.dispose();
-    this.bookCallouts.dispose();
-    this.bookHandEdits.dispose();
+    this.bookRuns.disposeAll();
+    for (const kit of this.bookKits.values()) {
+      kit.callouts.dispose();
+      kit.handEdits.dispose();
+      kit.notesApply.dispose();
+      kit.refind.dispose();
+    }
+    this.bookKits.clear();
     if (this.bookNotesTimer !== null) window.clearTimeout(this.bookNotesTimer);
     this.bookNotesTimer = null;
     if (this.bookPaintTimer !== null) window.clearTimeout(this.bookPaintTimer);
     this.bookPaintTimer = null;
-    this.bookNotesApply.dispose();
-    this.bookRefindSlot.dispose();
     this.bookHighlights.dispose();
     this.readingHighlight.release();
     this.bookNotes.dispose();

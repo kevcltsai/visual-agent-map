@@ -96,6 +96,7 @@ test('ai: web asks for web search only; a picture is shrunk for the model and at
   await h.ai.call(call({ role: 'images', web: true, imageDataUrl: 'data:image/png;base64,AA' }));
   const { options } = s.calls[0];
   assert.equal(options.task.webSearchOnly, true);
+  assert.equal(options.task.optionalWebSearch, true, 'a reply without a search is still accepted (live: the plan step never searched and always failed)');
   assert.ok(options.task.searchBudget > 0);
   assert.equal(options.localCodex, false);
   assert.equal(options.task.imageDataUrl, 'data:image/png;base64,AA#fit');

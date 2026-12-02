@@ -135,7 +135,8 @@ export function createBookHost(deps: BookHostDeps): BookHost {
             usage: { action: "other", mapPath: deps.mapPath },
             task: {
               ...(req.web
-                ? { webSearchOnly: true, searchBudget: WEB_SEARCH_BUDGET }
+                ? // The web is offered, not demanded: a step that needs no search (plan, revise, proof) must not fail for skipping it.
+                  { webSearchOnly: true, optionalWebSearch: true, searchBudget: WEB_SEARCH_BUDGET }
                 : { textOnly: true, searchBudget: 0 }),
               timeoutMs: req.timeoutMs,
               // The result is the model's last message only (earlier turns and tool talk are not part of the answer).

@@ -46,8 +46,8 @@ export const en = {
   "ui.command_open_map": "Open mind map",
   "ui.map_chat_toggle_command": "Toggle map AI chat",
   "ui.command_selection_ai": "Use AI on selected text",
-  "ui.command_build_analysis_tree": "Build analysis tree",
-  "ui.analysis_build_title": "Build Analysis Tree",
+  "ui.command_build_analysis_tree": "Build Bottom-up analysis tree",
+  "ui.analysis_build_title": "Build Bottom-up Analysis Tree",
   "ui.research_all_local": "Research all: use existing data only",
   "ui.research_all_web": "Research all: search the web to fill gaps",
   "ui.research_all_stop": "Stop research all",
@@ -82,13 +82,13 @@ export const en = {
   "ui.analysis_review_hint":
     "This creates a new map. Each line is one topic card. Edit the words, add or delete lines directly.",
   "ui.analysis_review_keys_hint":
-    "Press Enter on a line to add one at the same level; Tab / Shift+Tab changes the level; Alt+Up / Down moves it.",
+    "Press Enter on a line to add one at the same level; Tab / Shift+Tab changes the level; Alt+Up / Down moves it; Cmd / Ctrl+Z undoes.",
   "ui.analysis_review_row_0": "Topic title, level {0}",
   "ui.analysis_review_remove_0": 'Delete "{0}" and the topics under it',
   "ui.analysis_review_add_topic": "+ Add a topic",
   "ui.analysis_review_tree": "Analysis tree outline",
   "ui.analysis_review_map_title": "Map title",
-  "ui.analysis_review_create": "Create mind map",
+  "ui.analysis_review_create": "Create analysis tree",
   "ui.analysis_review_creating": "Creating…",
   "ui.analysis_review_create_single": "Confirm: create just the root",
   "ui.analysis_review_single_confirm":
@@ -134,6 +134,19 @@ export const en = {
   "ui.analysis_issue_framework_order": 'Your framework dimension "{0}" is out of order.',
   "ui.analysis_issue_root_has_no_children":
     "The outline has only a root topic. Add topics if the goal needs several parts.",
+  "ui.analysis_placement_label": "Where to put it",
+  "ui.analysis_placement_here": "This map, add a new tree",
+  "ui.analysis_placement_new": "A new map",
+  "ui.analysis_placement_here_off": 'This map cannot take an analysis tree. Choose "A new map".',
+  "ui.analysis_step_write": "1 Write the topic",
+  "ui.analysis_step_confirm": "2 Confirm the outline",
+  "ui.analysis_review_rebuild_confirm": "Press again to regenerate",
+  "ui.analysis_review_rebuild_confirm_hint":
+    "The outline was edited. Regenerating discards your edits. Press again within 5 seconds to confirm.",
+  "ui.analysis_new_map_title_label": "New map title",
+  "ui.analysis_review_hint_here":
+    "This adds one analysis tree to this map. Each line is one topic card. Edit the words, add or delete lines directly.",
+  "ui.analysis_review_late_here_0": "The analysis tree was added to this map after you closed the window: {0}",
   "error.plain_analysis_context": "The analysis tree did not finish",
   "ui.command_import_outline": "Import outline",
   "ui.command_import_exchange": "Import OPML or FreeMind file",
@@ -979,7 +992,12 @@ export const en = {
   "ui.zoom_tier_overview": "Overview",
   "ui.zoom_tier_detail": "Detail",
   "ui.card_detail_line_0_1_2": "🔗 {0} · {1} · {2} sub-topics",
-  "ui.new_map": "New mind map",
+  "ui.new_map": "New Top-down mind map",
+  "ui.tree_kind_topdown": "Top-down mind map",
+  "ui.tree_kind_analysis": "Bottom-up analysis tree",
+  "ui.tree_role_conclusion": "Conclusion",
+  "ui.tree_role_evidence": "Evidence",
+  "ui.tree_evidence_count_0": "{0} evidence",
   "ui.researched": "Researched",
   "ui.output_settings": "Output",
   "ui.topic_card_label_0_1": "{0}, {1}",
@@ -1265,10 +1283,10 @@ export const en = {
   "ui.unable_to_open_the_right_details_sidebar": "Unable to open the right details sidebar.",
   "ui.cli_mode_requires_desktop_obsidian": "CLI mode requires desktop Obsidian",
   "ui.plugin_folder_not_found": "Plugin folder not found",
-  "ui.if_an_ai_task_exceeds_3_minutes_vam_attempts_to_interrupt_it":
-    "If an AI task exceeds 3 minutes, VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied.",
-  "ui.the_ai_task_exceeded_3_minutes_vam_attempts_to_interrupt_it":
-    "The AI task exceeded 3 minutes. VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied; try a smaller task.",
+  "ui.if_an_ai_task_exceeds_0_minutes_vam_attempts_to_interrupt_it":
+    "If an AI task exceeds {0} minutes, VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied. You can change the limit in Settings → AI task time limit.",
+  "ui.the_ai_task_exceeded_0_minutes_vam_attempts_to_interrupt_it":
+    "The AI task exceeded {0} minutes. VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied; try a smaller task, or raise the limit in Settings → AI task time limit.",
   "ui.synthesize_0_source_topics_ai_reads_their_full_knowledge_and":
     "Synthesize {0} selected topics. Choose full content or summaries below in this window; the new root topic is created directly and you can undo it.",
   "ui.delete_0": "Delete “{0}”",
@@ -2007,6 +2025,10 @@ export const en = {
   "ui.map_chat_example_book": "Make a picture book",
   "ui.map_chat_example_book_prompt": "I want to make a picture book about “topic”. Build the outline first.",
   "ui.map_chat_example_book_slot": "topic",
+  "ui.map_chat_example_atomic": "Break down to atomic concepts",
+  "ui.map_chat_example_atomic_prompt":
+    "Break “topic” down into a mind map, level by level, until every leaf topic is one atomic concept: one idea, not divisible further, understandable on its own.",
+  "ui.map_chat_example_atomic_slot": "topic",
   "ui.map_chat_book_offer": "Make it a picture book →",
   "ui.map_chat_empty_log":
     "No messages yet. The AI can build or extend this map, research its topics, or rearrange it.",
@@ -3044,6 +3066,10 @@ export const en = {
   "ui.settings_model_desc": "Chat and new AI tasks use this model.",
   "ui.settings_reasoning_name": "Reasoning level",
   "ui.settings_reasoning_desc": "Auto: Low for simple tasks, Medium for complex synthesis.",
+  "ui.settings_ai_task_timeout_name": "AI task time limit",
+  "ui.settings_ai_task_timeout_desc":
+    "A task running longer than this is interrupted and its incomplete result is not applied. Raise it for long tasks.",
+  "ui.settings_ai_task_timeout_minutes_0": "{0} minutes",
   "ui.settings_ai_connection_name": "AI connection",
   "ui.settings_ai_connection_desc": "Where Codex and Claude Code are installed, and their status.",
   "ui.settings_connected_count_0": "{0} connected",

@@ -364,7 +364,7 @@ integrationTest('legacy-aim-map: New mind map (title ▾ menu) makes the map at 
   const view = new VisualAgentMapView({ app: {} }, { repo: {}, settings: { ...DEFAULT_SETTINGS } });
   let direct = 0; view.openNewMindMapModal = () => { direct++; };
   view.openMapTitleMenu({});
-  menus[0].items.find(item => item.title === 'New mind map').click();
+  menus[0].items.find(item => item.title === 'New Top-down mind map').click();
   assert.equal(menus.length, 1, 'no further menu');
   assert.equal(direct, 1, 'the map is made directly');
 });

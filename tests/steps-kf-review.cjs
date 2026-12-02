@@ -21,8 +21,8 @@ const makeDraft = (extra = {}) => {
 };
 const plain = value => JSON.parse(JSON.stringify(value));
 
-async function open({ create, openMap, unavailable = null, result = makeDraft() } = {}) {
-  const calls = { create: [], open: [], notify: [], generate: 0 };
+async function open({ create, openMap, unavailable = null, result = makeDraft(), hostExtra = {}, place } = {}) {
+  const calls = { create: [], open: [], focus: [], notify: [], generate: 0 };
   const host = {
     choices: () => [{ id: 'r', title: 'Root', depth: 0 }], initialRootId: 'r',
     describe: () => ({ title: 'Root', nodes: 3 }),
@@ -30,13 +30,15 @@ async function open({ create, openMap, unavailable = null, result = makeDraft() 
     review: {
       unavailable: () => unavailable,
       create: async (request, isCancelled) => { calls.create.push({ ...request, isCancelled }); return create ? create(request, isCancelled) : { mapPath: 'New/Map.md', mapId: 'm', replayed: false }; },
-      open: async path => { calls.open.push(path); if (openMap) await openMap(path); },
+      open: async (path, focusNodeId) => { calls.open.push(path); calls.focus.push(focusNodeId); if (openMap) await openMap(path); },
       notify: message => calls.notify.push(message)
-    }
+    },
+    ...hostExtra
   };
   const modal = new AnalysisDraftModal({}, host);
   modal.open();
   dom.byLabel(modal.contentEl, t('ui.analysis_build_goal_label')).value = 'goal';
+  if (place) { const radio = dom.byLabel(modal.contentEl, t(place === 'here' ? 'ui.analysis_placement_here' : 'ui.analysis_placement_new')); radio.checked = true; radio.change(); }
   dom.button(modal.modalEl, t('ui.analysis_build_generate')).click();
   await dom.tick();
   const m = { modal, calls, el: modal.contentEl };
@@ -47,7 +49,7 @@ const rows = m => inputs(m).map(i => i.value);
 const levels = m => inputs(m).map(i => i.attrs['aria-label']);
 const rowInput = (m, title) => inputs(m).find(i => i.value === title);
 const label = (m, key, ...args) => dom.byLabel(m.el, t(key, ...args));
-const btn = (m, key) => dom.button(m.el, t(key));
+const btn = (m, key) => dom.button(m.modal.modalEl, t(key));
 const banner = m => dom.find(m.el, i => i.hasClass('vam-analysis-banner')).text;
 const issues = m => dom.findAll(m.el, i => i.hasClass('vam-analysis-issue')).map(i => i.text);
 const typeInto = (box, value) => { box.value = value; box.input(); };
@@ -61,7 +63,7 @@ test('A3 the confirmation is one indented outline of title inputs: no prompt, re
   const m = await open();
   assert.deepEqual(rows(m), ['Root question', 'Cost', 'Risk']);
   assert.deepEqual(levels(m), [t('ui.analysis_review_row_0', 1), t('ui.analysis_review_row_0', 2), t('ui.analysis_review_row_0', 2)]);
-  assert.equal(dom.texts(m.el).includes(t('ui.analysis_review_heading')), true);
+  assert.equal(dom.texts(m.el).includes(t('ui.analysis_review_heading')), false, 'D: no heading above the outline; the step bar names the page');
   assert.equal(dom.texts(m.el).includes(t('ui.analysis_review_hint')), true);
   assert.equal(dom.findAll(m.el, i => i.tag === 'textarea' && i.attrs['aria-label'] !== t('ui.analysis_build_goal_label') && i.attrs['aria-label'] !== t('ui.analysis_build_framework_label')).length, 0, 'no prompt box');
   const all = dom.texts(m.el).join('|');
@@ -380,4 +382,102 @@ test('A3 the delete button names the topic as it is typed now, not as it was ren
   assert.equal(costRemove().attrs.title, t('ui.analysis_review_remove_0', 'Pricing'));
   typeInto(costInput, '');
   assert.equal(costRemove().attrs['aria-label'], t('ui.analysis_review_remove_0', t('ui.analysis_review_new_topic')));
+});
+
+// ---- analysis-tree v3 Slice B: one page per step, one primary button, undo, regenerate confirm, placement ----
+const ctaButtons = m => dom.findAll(m.modal.modalEl, i => i.tag === 'button' && i.hasClass('mod-cta') && !i.hidden);
+const mapTitleRow = m => dom.find(m.el, i => i.hasClass('vam-analysis-review-map-title-row'));
+const stepBar = m => dom.findAll(m.modal.modalEl, i => i.hasClass('vam-analysis-step'));
+const formEl = m => dom.find(m.modal.modalEl, i => i.hasClass('vam-analysis-form'));
+const undoKey = (m, title) => key(rowInput(m, title), 'z', { metaKey: true });
+
+test('D1 exactly one primary button on each page; the step bar marks the page and the form is hidden on page 2', async () => {
+  const m = await open();
+  assert.deepEqual(ctaButtons(m).map(b => b.text), [t('ui.analysis_review_create')]);
+  assert.equal(formEl(m).hidden, true);
+  assert.deepEqual(stepBar(m).map(s => s.attrs['aria-current'] ?? null), [null, 'step']);
+  assert.equal(btn(m, 'ui.analysis_build_generate').hidden, true);
+  assert.equal(dom.findAll(m.el, i => i.tag === 'h3').length, 0, 'no heading inside the page');
+});
+
+test('D3 Regenerate: an untouched outline starts at once; after an edit the first press only asks (mod-warning), the second within the window runs', async () => {
+  const m = await open();
+  btn(m, 'ui.analysis_review_rebuild').click(); await dom.tick();
+  assert.equal(m.calls.generate, 2, 'untouched: one press regenerates');
+  typeInto(rowInput(m, 'Cost'), 'Spending');
+  const rebuild = btn(m, 'ui.analysis_review_rebuild');
+  rebuild.click(); await dom.tick();
+  assert.equal(m.calls.generate, 2, 'first press after an edit does not regenerate');
+  assert.equal(rebuild.hasClass('mod-warning'), true);
+  assert.equal(rebuild.text, t('ui.analysis_review_rebuild_confirm'));
+  rebuild.click(); await dom.tick();
+  assert.equal(m.calls.generate, 3, 'second press regenerates');
+});
+
+test('B2 Mod+Z undoes typing, delete, add and indent one step at a time and stops at the generated outline', async () => {
+  const m = await open();
+  typeInto(rowInput(m, 'Cost'), 'Spending');
+  removeButtons(m)[1].click();
+  assert.deepEqual(rows(m), ['Root question', 'Spending']);
+  undoKey(m, 'Spending');
+  assert.deepEqual(rows(m), ['Root question', 'Spending', 'Risk'], 'delete undone');
+  undoKey(m, 'Spending');
+  assert.deepEqual(rows(m), ['Root question', 'Cost', 'Risk'], 'typing undone');
+  addTopic(m).click();
+  assert.equal(rows(m).length, 4);
+  undoKey(m, 'Cost');
+  assert.deepEqual(rows(m), ['Root question', 'Cost', 'Risk'], 'add undone');
+  key(rowInput(m, 'Risk'), 'Tab');
+  assert.equal(levelOf(m, 'Risk'), t('ui.analysis_review_row_0', 3));
+  undoKey(m, 'Risk');
+  assert.equal(levelOf(m, 'Risk'), t('ui.analysis_review_row_0', 2), 'indent undone');
+  undoKey(m, 'Risk');
+  assert.deepEqual(rows(m), ['Root question', 'Cost', 'Risk'], 'nothing before the generated outline');
+});
+
+test('placement here: the map-title row is hidden and the request says here; new: the row shows and the request says new', async () => {
+  const here = await open({ hostExtra: { hereAvailable: () => true }, place: 'here' });
+  assert.equal(mapTitleRow(here).hidden, true);
+  createButton(here).click(); await dom.tick();
+  assert.equal(here.calls.create[0].placement, 'here');
+  const fresh = await open({ hostExtra: { hereAvailable: () => true }, place: 'new' });
+  assert.equal(mapTitleRow(fresh).hidden, false);
+  createButton(fresh).click(); await dom.tick();
+  assert.equal(fresh.calls.create[0].placement, 'new');
+});
+
+test('here: a created result carries its focus node to host.open, and the remembered inputs are cleared', async () => {
+  const remembered = [];
+  const m = await open({ hostExtra: { hereAvailable: () => true, remember: x => remembered.push(x) }, place: 'here', create: async () => ({ mapPath: 'Cur/Map.md', mapId: 'm', replayed: false, focusNodeId: 'root-1' }) });
+  createButton(m).click(); await dom.tick(); await dom.tick();
+  assert.deepEqual(m.calls.open, ['Cur/Map.md']);
+  assert.deepEqual(m.calls.focus, ['root-1']);
+  assert.deepEqual(remembered.at(-1), null, 'a created tree forgets the inputs');
+});
+
+test('here: a blank proposed map title does not block Create (the row is hidden); new still needs it', async () => {
+  const blank = makeDraft({ proposedMapTitle: ' ' });
+  const here = await open({ hostExtra: { hereAvailable: () => true }, place: 'here', result: blank });
+  assert.equal(createButton(here).disabled, false);
+  createButton(here).click(); await dom.tick();
+  assert.equal(here.calls.create.length, 1);
+  assert.equal(here.calls.create[0].placement, 'here');
+  const fresh = await open({ hostExtra: { hereAvailable: () => true }, place: 'new', result: blank });
+  assert.equal(createButton(fresh).disabled, true);
+});
+
+test('memo: clearing both inputs of a remembered window and closing clears the memo; a late create clears it too', async () => {
+  const saved = [];
+  const empty = await open({ hostExtra: { remembered: { goal: 'old', framework: '', mode: 'material', placement: 'new', rootId: 'r' }, remember: x => saved.push(x) } });
+  dom.byLabel(empty.modal.contentEl, t('ui.analysis_build_goal_label')).value = '';
+  empty.modal.close(); empty.modal.close();
+  assert.deepEqual(saved.at(-1), null, 'the stale memo is cleared');
+  const late = [];
+  let release;
+  const m2 = await open({ create: () => new Promise(resolve => { release = resolve; }), hostExtra: { remember: x => late.push(x) } });
+  createButton(m2).click();
+  dom.button(m2.modal.modalEl, t('ui.cancel')).click();
+  assert.equal(late.at(-1)?.goal, 'goal', 'closing mid-create keeps the inputs');
+  release({ mapPath: 'Late/Map.md', mapId: 'm', replayed: false }); await dom.tick(); await dom.tick();
+  assert.deepEqual(late.at(-1), null, 'a create that lands after closing forgets them');
 });

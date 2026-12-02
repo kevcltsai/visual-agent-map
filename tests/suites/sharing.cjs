@@ -44,6 +44,22 @@ const cleanedNotes = (includeDetail = true) => {
 };
 const options = overrides => ({ includeDetail: true, includeImages: true, language: 'en', vamVersion: '0.25.0', exportedAt: '2026-10-23T00:00:00.000Z', assets: { 'image-1': 'data:image/webp;base64,AAAA' }, ...overrides });
 
+test('sharing: an analysis root carries treeKind in the payload, other maps stay byte-identical', () => {
+  const { notesById } = cleanedNotes();
+  const map = fixtureMap();
+  const before = JSON.stringify(format.buildSharePayload(map, notesById, options()));
+  assert.equal(before.includes('treeKind'), false);
+  const root = map.nodes.find(node => !node.parentId);
+  const child = map.nodes.find(node => node.parentId);
+  const marked = { ...map, nodes: map.nodes.map(node => (node === root ? { ...node, treeKind: 'analysis' } : node === child ? { ...node, treeKind: 'analysis' } : node)) };
+  const payload = format.buildSharePayload(marked, notesById, options());
+  assert.equal(payload.nodes.find(node => node.id === root.id).treeKind, 'analysis');
+  assert.equal(payload.nodes.find(node => node.id === child.id).treeKind, undefined, 'only a root carries it');
+  const { branchDirectionResolver } = load('experiences/visual-map/tree-edge-rules.ts');
+  const viewerNodes = payload.nodes.map(item => ({ id: item.id, path: item.id, parentId: item.parentId, x: 0, y: 0, collapsed: false, ...(item.treeKind ? { treeKind: item.treeKind } : {}) }));
+  assert.equal(branchDirectionResolver(viewerNodes, 'right')(child.id), 'down');
+});
+
 test('sharing: payload has only the Spec fields and the 7 content kinds survive cleaning', () => {
   const { notesById } = cleanedNotes();
   const payload = format.buildSharePayload(fixtureMap(), notesById, options());

@@ -323,6 +323,7 @@ import {
   descendants,
   History,
   inheritModel,
+  analysisRoles,
   type MapDocument,
   type MapNode,
   parentIdsForNode,
@@ -332,6 +333,7 @@ import {
   retargetRelationsToTopic,
   setTopicRelations,
   supersededAimNodeIds,
+  treeKindOf,
   type TopicRelation,
   type TopicRelationKind,
   visibleNodes
@@ -679,6 +681,7 @@ import {
   AnalysisDraftModal,
   type AnalysisBuildHost,
   type AnalysisBuildInput,
+  type AnalysisBuildMemo,
   type AnalysisScopeChoice
 } from "./analysis-draft-modal";
 import {
@@ -687,10 +690,18 @@ import {
   recheckReadSet,
   ScopeError,
   ScopeOverBudgetError,
+  type ReadSetCheck,
   type ScopeReader,
   type ScopeSnapshot
 } from "../../core/analysis-scope";
-import { commitAnalysisTree } from "../../core/analysis-commit";
+import { approvalCurrent, compileDraft, type Draft, type DraftApproval } from "../../core/analysis-draft";
+import {
+  CommitCancelledError,
+  CommitRejectedError,
+  CommitStaleError,
+  commitAnalysisTree
+} from "../../core/analysis-commit";
+import { addAnalysisTree, analysisTreeNode } from "../../core/analysis-commit-here";
 import { AnalysisDraftError } from "../../core/analysis-draft-service";
 import { MultiResearchModal } from "./multi-research-modal";
 import {
@@ -2374,6 +2385,8 @@ export class VisualAgentMapView extends ItemView {
   /** The map's child lists for the paint in progress (the detail line counts a card's direct sub-topics). */
   private paintChildren: Map<string, MapNode[]> | null = null;
   /** The map's nodes by id and their depths while a paint draws its cards; null otherwise. */
+  /** Which cards stand in an analysis tree, built once per paint; empty when the map has none. */
+  private paintAnalysisRoles: ReadonlyMap<string, "root" | "member"> | null = null;
   private paintCardIndex: CardIndex | null = null;
   /** The book structure computed once for a whole paint (every card asks for its place); null outside a paint. */
   private paintBookStructure: { value: BookStructure | undefined } | null = null;
@@ -2522,6 +2535,7 @@ export class VisualAgentMapView extends ItemView {
     this.paintChildren = childIndex(this.map.nodes);
     this.paintBranchSize = branchSizeResolver(this.paintChildren);
     this.paintCardIndex = cardIndex(this.map.nodes);
+    this.paintAnalysisRoles = analysisRoles(this.map.nodes);
     this.paintBookStructure = { value: this.bookStructureNow() };
     this.pendingCardFits = fits;
     try {
@@ -2544,6 +2558,7 @@ export class VisualAgentMapView extends ItemView {
       this.paintBranchSize = null;
       this.paintChildren = null;
       this.paintCardIndex = null;
+      this.paintAnalysisRoles = null;
       this.paintBookStructure = null;
       this.pendingCardFits = null;
     }
@@ -4904,6 +4919,18 @@ export class VisualAgentMapView extends ItemView {
     const picked = map.nodes.length ? defaultScope(map, this.selection.state.selected) : { kind: "choose" as const };
     new AnalysisDraftModal(this.app, this.analysisBuildHost(picked.kind === "choose" ? null : picked.rootId)).open();
   }
+  /** The Build window's inputs when it was closed without creating (this view's memory only; created or reloaded: empty). */
+  private analysisBuildMemo: AnalysisBuildMemo | null = null;
+  /**
+   * "This map, a new tree" needs a map that is managed, ordinary and in a direction that lets one tree go down on its own: not an
+   * AIM or argument map, and not radial, timeline or fishbone (they take no branch arrangement).
+   */
+  private analysisHereAvailable(): boolean {
+    const map = this.map;
+    if (!map || !isManagedMapPath(this.plugin.settings, this.path)) return false;
+    if (map.aim || map.argumentMap !== undefined) return false;
+    return allowsBranchLayout(layoutOf(map).direction);
+  }
   private analysisBuildHost(initialRootId: string | null): AnalysisBuildHost {
     const session = this.captureBackgroundSession();
     const titleOf = (id: string, path: string): string => this.notes.get(id)?.title || path;
@@ -4928,13 +4955,31 @@ export class VisualAgentMapView extends ItemView {
         return { title: note.title, summary: note.summary, ...(isAiCard(note) ? { aiCard: true as const } : {}) };
       }
     });
+    const getMemo = (): AnalysisBuildMemo | null => this.analysisBuildMemo;
+    const recheck = async (): Promise<ReadSetCheck> => {
+      // Goal-only build: there is no source scope to recheck.
+      if (!snapshot)
+        return { ok: true, scopeInvalid: false, changed: [], missing: [], added: [], permissionChanged: [] };
+      const map = this.map;
+      if (!map || !session() || this.path !== sourceMapPath)
+        return { ok: false, scopeInvalid: true, changed: [], missing: [], added: [], permissionChanged: [] };
+      return recheckReadSet(readerFor(map), map, snapshot);
+    };
     return {
       initialRootId,
+      hereAvailable: () => this.analysisHereAvailable(),
+      get remembered() {
+        return getMemo();
+      },
+      remember: next => {
+        this.analysisBuildMemo = next;
+      },
       review: {
         unavailable: () => (this.plugin.kfOperations ? null : t("ui.analysis_review_unavailable")),
         create: async (request, isCancelled) => {
+          if (request.placement === "here")
+            return this.writeAnalysisTreeHere(request, { isCancelled, recheck, session });
           const store = this.plugin.kfOperations;
-          const checked = snapshot;
           if (!store) throw new Error(t("ui.analysis_review_unavailable"));
           const { model } = resolveTaskModel({
             runOnce: null,
@@ -4946,15 +4991,7 @@ export class VisualAgentMapView extends ItemView {
             {
               repo: this.plugin.repo,
               store,
-              recheck: async () => {
-                // Goal-only build: there is no source scope to recheck.
-                if (!checked)
-                  return { ok: true, scopeInvalid: false, changed: [], missing: [], added: [], permissionChanged: [] };
-                const map = this.map;
-                if (!map || !session() || this.path !== sourceMapPath)
-                  return { ok: false, scopeInvalid: true, changed: [], missing: [], added: [], permissionChanged: [] };
-                return recheckReadSet(readerFor(map), map, checked);
-              },
+              recheck,
               isCancelled
             }
           );
@@ -4962,7 +4999,8 @@ export class VisualAgentMapView extends ItemView {
           await this.plugin.mutate(() => this.plugin.rebuildDerivedData()).catch(() => undefined);
           return result;
         },
-        open: async path => {
+        open: async (path, focusNodeId) => {
+          if (focusNodeId && path === this.path) return this.focusAnalysisRoot(focusNodeId);
           const view = await this.plugin.openMapInNewTab(path);
           if (!view || view.path !== path) throw new Error(t("ui.analysis_review_open_failed"));
         },
@@ -12848,6 +12886,72 @@ export class VisualAgentMapView extends ItemView {
     await this.copyBranches(this.selectedRoots(), target, {});
   }
   /**
+   * Build Analysis Tree, "this map, a new tree": writes the approved outline as a new top-level tree of the open map, to the right of
+   * every existing card, in one transaction and one history step (Cmd+Z removes the whole tree). Nothing is written when the window
+   * closed, the source changed or the map is not the one the window was opened on; a failure midway parks the notes in Unassigned
+   * and leaves the map as it was. No map sources are written (the material is this map's own cards; sources are not undoable).
+   */
+  private async writeAnalysisTreeHere(
+    request: { draft: Draft; approval: DraftApproval },
+    ports: { isCancelled(): boolean; recheck(): Promise<ReadSetCheck>; session(): boolean }
+  ): Promise<{ mapPath: string; focusNodeId: string }> {
+    if (!approvalCurrent(request.draft, request.approval)) throw new CommitRejectedError("stale_approval");
+    let outcome: { rootId: string } | { error: unknown } | undefined;
+    // Failures are returned to the window (plain words in its banner), not announced a second time by the write queue.
+    await this.plugin.mutate(async () => {
+      try {
+        const map = this.map;
+        if (!map || !ports.session() || !this.analysisHereAvailable())
+          throw new Error(t("ui.analysis_placement_here_off"));
+        const { model } = resolveTaskModel({
+          runOnce: null,
+          override: null,
+          current: this.plugin.currentModelChoice()
+        });
+        const before = clone(map);
+        const tops = await this.writeNewBranches(
+          before,
+          null,
+          async copies => {
+            const check = await ports.recheck();
+            if (!check.ok) throw new CommitStaleError(check);
+            if (ports.isCancelled()) throw new CommitCancelledError();
+            const compiled = compileDraft(request.draft, () => crypto.randomUUID());
+            for (const item of compiled) {
+              const note = await this.plugin.repo.createNote(item.title, model, before, this.path, "workspace", {
+                nodeId: item.id
+              });
+              copies.push(analysisTreeNode(item, note));
+            }
+          },
+          undefined,
+          (nodes, copies, current) =>
+            addAnalysisTree(
+              nodes.filter(node => !copies.some(copy => copy.id === node.id)),
+              copies,
+              this.cardHeightOf,
+              layoutOf(current)
+            )
+        );
+        const root = tops[0];
+        if (!root) throw new Error(t("ui.analysis_review_cancelled"));
+        outcome = { rootId: root.id };
+      } catch (error) {
+        outcome = { error };
+      }
+    });
+    if (!outcome || "error" in outcome) throw outcome ? outcome.error : new Error(t("ui.analysis_review_cancelled"));
+    return { mapPath: this.path, focusNodeId: outcome.rootId };
+  }
+  /** After "this map, a new tree": the new root card is chosen, in view and holds the keyboard focus. */
+  private focusAnalysisRoot(id: string): void {
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (!node) return;
+    this.selection.setSelected(id);
+    this.render();
+    this.focusNode(node, false);
+  }
+  /**
    * Duplicates the branches under `roots` below `target` (null = as new top-level trees), as one transaction. Copy to…
    * gives each copy the "copy" suffix; a paste keeps the title (`keepTitle`) and may add relations between copied
    * topics, given by the original ids. Returns the new top topics.
@@ -12922,7 +13026,9 @@ export class VisualAgentMapView extends ItemView {
       pairs: Array<{ from: string; to: string }>,
       relations: TopicRelation[]
     ) => Promise<void>,
-    cross?: CrossCut
+    cross?: CrossCut,
+    /** Places new top-level trees itself (an analysis tree grows down from its root); the default arranges them by the map's layout. */
+    placeTree?: (nodes: MapNode[], copies: MapNode[], map: MapDocument) => MapNode[]
   ): Promise<MapNode[]> {
     const viewport = clone(before.viewport);
     const copies: MapNode[] = [],
@@ -12955,7 +13061,8 @@ export class VisualAgentMapView extends ItemView {
           if (found) {
             found.collapsed = false;
             this.arrangeBranch(map, found.id, new Set(copies.map(copy => copy.id)), undefined);
-          } else
+          } else if (placeTree) map.nodes = placeTree(map.nodes, copies, map);
+          else
             for (const top of copies.filter(copy => copy.parentId === null))
               map.nodes = arrangeNewTree(
                 map.nodes,
@@ -14331,6 +14438,7 @@ export class VisualAgentMapView extends ItemView {
         },
         copied: !!sessionFor(this.plugin).getReference()
       },
+      analysisRole: id => analysisRoles(this.map?.nodes ?? []).get(id) ?? null,
       note: id => this.notes.get(id),
       isMerging: id => this.isMerging(id),
       titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),
@@ -14975,6 +15083,7 @@ export class VisualAgentMapView extends ItemView {
     this.paintChildren = this.map ? childIndex(this.map.nodes) : null;
     this.paintBranchSize = this.paintChildren ? branchSizeResolver(this.paintChildren) : null;
     this.paintCardIndex = this.map ? cardIndex(this.map.nodes) : null;
+    this.paintAnalysisRoles = this.map ? analysisRoles(this.map.nodes) : null;
     this.paintBookStructure = { value: this.bookStructureNow() };
     const fits: Array<() => void> = [];
     this.pendingCardFits = fits;
@@ -14986,6 +15095,7 @@ export class VisualAgentMapView extends ItemView {
       this.paintBranchSize = null;
       this.paintChildren = null;
       this.paintCardIndex = null;
+      this.paintAnalysisRoles = null;
       this.paintBookStructure = null;
       this.pendingCardFits = null;
     }
@@ -15303,6 +15413,8 @@ export class VisualAgentMapView extends ItemView {
     // Every handler below acts on the real node, so nothing written to the map can carry display coordinates.
     const index = this.paintCardIndex ?? cardIndex(this.map?.nodes ?? []);
     const node = index.node(shownNode.id) ?? shownNode;
+    const analysisRoleMap = this.paintAnalysisRoles ?? analysisRoles(this.map?.nodes ?? []);
+    const analysisRole = analysisRoleMap.get(node.id);
     // A card whose note is not read yet is drawn from the map alone: the title the cache knows and grey bars for the summary.
     const loading = this.cardLoading(node);
     const note = loading ? undefined : this.notes.get(node.id),
@@ -15539,6 +15651,22 @@ export class VisualAgentMapView extends ItemView {
       const named = cardLabels.get(card)?.textContent;
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, kindText));
     }
+    // A card in a Bottom-up analysis tree says whether it is the conclusion or one of its evidence; the conclusion's frame is purple.
+    if (analysisRole) {
+      card.dataset.treeRole = analysisRole;
+      header.createSpan({
+        cls: "vam-hypothesis-tag vam-tree-tag",
+        text: t(analysisRole === "root" ? "ui.tree_role_conclusion" : "ui.tree_role_evidence")
+      });
+    }
+    // Once the map has an analysis tree, every root names its tree's kind above it; a map without one draws nothing here.
+    if (!node.parentId && analysisRoleMap.size) {
+      card.createDiv({
+        cls: "vam-tree-kind-label",
+        text: t(analysisRole ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown"),
+        attr: { "data-tree-kind": analysisRole ? "analysis" : "topdown", "aria-hidden": "true" }
+      });
+    }
     // Markers (done, warning, star, priority): decorative symbols in the header, named in the card's accessible name.
     this.paintCardMarkers(card, header, node.id);
     this.paintCardLinks(card, tools, node.id);
@@ -15684,6 +15812,11 @@ export class VisualAgentMapView extends ItemView {
         );
         collapse.addClass("vam-collapse-button", "is-collapsed");
         collapse.setAttr("aria-expanded", "false");
+      } else if (analysisRole === "root") {
+        // An open conclusion counts its direct evidence.
+        const evidence =
+          this.paintChildren?.get(node.id)?.length ?? this.map!.nodes.filter(item => item.parentId === node.id).length;
+        if (evidence) header.createSpan({ cls: "vam-tree-count", text: t("ui.tree_evidence_count_0", evidence) });
       }
     }
     // The cover frame sits above the title; it adds nothing when the topic has no local image.
@@ -16619,7 +16752,7 @@ export class VisualAgentMapView extends ItemView {
     // Notes are still being read: cards are not at their final size, so nothing is recorded or tidied. The final paint is this map's first look.
     if (this.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
-    if (this.zoomTier === "detail") this.holdDetailHeights(false);
+    if (this.zoomTier !== "normal") this.holdDetailHeights(false);
     // A zoom tier (overview / detail) changes card heights on purpose: that is never a reason to push a neighbour. Looked at again at normal zoom.
     if (this.zoomTier === "overview" || this.zoomTier === "detail") return;
     // A chat reply or an active drag has not finished placing its cards. Preserve the previous heights until it is done.
@@ -19255,6 +19388,11 @@ export class VisualAgentMapView extends ItemView {
       this.renderHypothesisSection(panel, node, close, "relations");
     }
     if (this.branchLayoutChoices(node).length) this.renderBranchLayoutSection(panel, node);
+    // An analysis tree's card has no "Note style…" in its menus; it is set here instead.
+    if (note && this.map && treeKindOf(this.map.nodes, node.id) === "analysis") {
+      const style = panel.createDiv("vam-inspector-section vam-note-style-section");
+      this.button(style, t("ui.note_style_menu"), () => void this.chooseTopicStyle(node));
+    }
     if (note) {
       this.renderAiLockSection(panel, node, heading);
     }
@@ -21929,6 +22067,8 @@ export class VisualAgentMapView extends ItemView {
     const live = (): boolean => !this.closed && this.path === mapPath && this.map?.id === mapId;
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
+      // The leaf batches' web tally, added up: research all posts the one notice, so the web lines belong in it.
+      const web: ResearchWebTally = { searches: 0, counted: 0, withoutSearch: 0 };
       let referenceGroups: ReferenceGroup[] = [];
       try {
         referenceGroups = await this.readMapSourceGroups(controller.signal);
@@ -21949,7 +22089,11 @@ export class VisualAgentMapView extends ItemView {
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
               undefined,
-              undefined,
+              settledWeb => {
+                web.searches += settledWeb.searches;
+                web.counted += settledWeb.counted;
+                web.withoutSearch += settledWeb.withoutSearch;
+              },
               outcome =>
                 resolve(
                   outcome.kind === "settled"
@@ -22016,12 +22160,15 @@ export class VisualAgentMapView extends ItemView {
       if (result.notStarted) new Notice(t("ui.research_all_not_started"));
       else
         new Notice(
-          t(
-            result.stopped ? "ui.research_all_stopped_0_1_2" : "ui.research_all_finished_0_1_2",
-            result.done,
-            result.skipped,
-            result.failed
-          )
+          [
+            t(
+              result.stopped ? "ui.research_all_stopped_0_1_2" : "ui.research_all_finished_0_1_2",
+              result.done,
+              result.skipped,
+              result.failed
+            ),
+            ...researchWebLines(web).map(line => line.text)
+          ].join(" ")
         );
       if (live()) {
         await this.hydrate();
@@ -22293,18 +22440,21 @@ export class VisualAgentMapView extends ItemView {
               const state = this.plugin.expansionBatches.get(key);
               if (state && state.status !== "running" && !reported) {
                 reported = true;
-                new Notice(
-                  [
-                    t(
-                      state.status === "stopped" ? "ui.multi_research_stopped" : "ui.multi_research_finished",
-                      state.succeeded,
-                      state.total,
-                      state.failures.length,
-                      skipped
-                    ),
-                    ...researchWebLines(web).map(line => line.text)
-                  ].join(" ")
-                );
+                // Research all (it passes a batch key) tells the outcome once, in its own notice; only a research the user started
+                // on a selection reports here.
+                if (!batchKey)
+                  new Notice(
+                    [
+                      t(
+                        state.status === "stopped" ? "ui.multi_research_stopped" : "ui.multi_research_finished",
+                        state.succeeded,
+                        state.total,
+                        state.failures.length,
+                        skipped
+                      ),
+                      ...researchWebLines(web).map(line => line.text)
+                    ].join(" ")
+                  );
                 onSettled?.(web);
                 const stopped = state.status === "stopped";
                 for (const node of nodes)
@@ -24175,11 +24325,12 @@ export class VisualAgentMapView extends ItemView {
       this.zoomTier = tier;
       this.zoomTierEl = this.viewportEl ?? null;
       // Entering detail: the cards are still at their normal height, so it is read before the class makes them taller.
-      if (tier === "detail" && was !== "detail") this.holdDetailHeights(true);
+      // Overview holds them too: its title is laid over the card and no longer gives the card its height.
+      if (tier !== "normal" && was !== "overview" && was !== "detail") this.holdDetailHeights(true);
       this.viewportEl?.toggleClass("is-zoom-overview", tier === "overview");
       this.viewportEl?.toggleClass("is-zoom-detail", tier === "detail");
       if (tier === "detail" && was !== "detail") this.remeasureDetailClips();
-      if (tier !== "detail" && was === "detail") this.releaseDetailHeights();
+      if (tier === "normal" && (was === "overview" || was === "detail")) this.releaseDetailHeights();
     }
   }
   /**
@@ -24191,6 +24342,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.cardEls) return;
     // Reads first, writes after: no layout is forced between two cards.
     const held: Array<[HTMLElement, number]> = [];
+    const unknown: HTMLElement[] = [];
     for (const [id, card] of this.cardEls) {
       if (card.dataset.detailHold || card.style.height !== "") continue;
       const height = live
@@ -24199,6 +24351,14 @@ export class VisualAgentMapView extends ItemView {
           ? this.heightsSeen.get(id)
           : undefined;
       if (height) held.push([card, height]);
+      else if (!live) unknown.push(card);
+    }
+    // A map opened already zoomed out (or in) has no normal-zoom height yet: read it with the tier class off for one layout.
+    const tierClass = this.zoomTier === "overview" ? "is-zoom-overview" : "is-zoom-detail";
+    if (unknown.length && this.viewportEl && this.zoomTier !== "normal" && this.zoomTierEl === this.viewportEl) {
+      this.viewportEl.toggleClass(tierClass, false);
+      for (const card of unknown) if (card.offsetHeight) held.push([card, card.offsetHeight]);
+      this.viewportEl.toggleClass(tierClass, true);
     }
     for (const [card, height] of held) {
       card.style.height = `${height}px`;
@@ -29958,6 +30118,8 @@ export class VisualAgentMapView extends ItemView {
         : null;
     const tipped = new Set<string>();
     let promptArrow = false;
+    let analysisArrow = false;
+    const analysisOf = analysisRoles(allNodes);
     for (const node of shown) {
       const parents = parentIdsForNode(node);
       for (const parentId of parents) {
@@ -29987,8 +30149,16 @@ export class VisualAgentMapView extends ItemView {
         if (parentId !== node.parentId) path.addClass("vam-edge-convergence");
         // A mind map's own parent line is drawn lighter than the semantic lines (decision 35); AIM and the share viewer keep the accent line.
         if (!this.map.aim && parentId === node.parentId) path.setAttribute("data-parent-line", "");
+        // An analysis tree's evidence points up at what it supports: a purple line with an arrow at the parent's end.
+        const analysisEdge = !afterText && parentId === node.parentId && analysisOf.get(node.id) === "member";
+        if (analysisEdge) {
+          path.addClass("vam-edge-analysis");
+          path.setAttribute("marker-start", `url(#${this.relationMarkerId}-analysis)`);
+          analysisArrow = true;
+        }
         // A line from an AI card to a child carries data upward: a thin grey line with an arrow at the parent's end.
         if (
+          !analysisEdge &&
           !this.map.aim &&
           !afterText &&
           parentId === node.parentId &&
@@ -30079,9 +30249,10 @@ export class VisualAgentMapView extends ItemView {
         else this.spineEls.delete(node.id);
       }
     }
-    if (promptArrow) {
+    if (promptArrow || analysisArrow) {
       const defs = createSvg("defs");
-      defs.appendChild(this.promptArrowMarker());
+      if (promptArrow) defs.appendChild(this.promptArrowMarker());
+      if (analysisArrow) defs.appendChild(this.promptArrowMarker("analysis"));
       this.edgesEl.appendChild(defs);
     }
     for (const line of lines) this.edgesEl.appendChild(line);
@@ -30335,10 +30506,10 @@ export class VisualAgentMapView extends ItemView {
     return out;
   }
   /** The arrowhead of a Prompt line, drawn at the line's start (the parent's end) and turned to point at the parent, in neutral grey. */
-  private promptArrowMarker(): SVGMarkerElement {
+  private promptArrowMarker(kind: "prompt" | "analysis" = "prompt"): SVGMarkerElement {
     const marker = createSvg("marker"),
       arrow = createSvg("path");
-    marker.setAttribute("id", `${this.relationMarkerId}-prompt`);
+    marker.setAttribute("id", `${this.relationMarkerId}-${kind}`);
     marker.setAttribute("viewBox", "0 0 10 10");
     marker.setAttribute("refX", "10");
     marker.setAttribute("refY", "5");
@@ -30347,7 +30518,7 @@ export class VisualAgentMapView extends ItemView {
     marker.setAttribute("markerUnits", "userSpaceOnUse");
     marker.setAttribute("orient", "auto-start-reverse");
     arrow.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
-    arrow.addClass("vam-prompt-arrow");
+    arrow.addClass(kind === "analysis" ? "vam-analysis-arrow" : "vam-prompt-arrow");
     marker.appendChild(arrow);
     return marker;
   }

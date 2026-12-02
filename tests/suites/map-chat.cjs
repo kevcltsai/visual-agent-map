@@ -3622,7 +3622,7 @@ const exampleButtons = chat => {
 };
 test('Book entry 12: the opening screen shows two examples under the field (owner 2026-11-23), the picture one first, then the book one, both marked new (owner 2026-11-24); a click fills the field and selects the blank', () => {
   const f = heroFixture(); const c = f.panel; const buttons = exampleButtons(c);
-  assert.equal(buttons.length, 2, 'two examples');
+  assert.equal(buttons.length, 3, 'three examples (owner 2026-12-02 added the atomic one)');
   assert.equal(c.examplesEl.parent, c.heroActionsEl, 'in the mind map tab panel, below the composer'); assert.equal(c.examplesEl.attrs.role, 'group'); assert.equal(c.examplesEl.attrs['aria-label'], 'Examples');
   assert.ok(hasClass(buttons[0], 'is-new')); assert.match(visibleText(buttons[0]), /Start from a picture.*New/);
   assert.equal(find(buttons[0], i => i.text === '🖼').attrs['aria-hidden'], 'true', 'the picture icon is not read out');
@@ -3636,6 +3636,12 @@ test('Book entry 12: the opening screen shows two examples under the field (owne
   assert.equal(f.calls.send, 0, 'a click does not send');
   buttons[0].click(); assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'back stretches');
   assert.equal(f.calls.send, 0, 'the picture example does not send either');
+  assert.ok(hasClass(buttons[2], 'is-new')); assert.match(visibleText(buttons[2]), /atomic concepts.*New/);
+  assert.equal(find(buttons[2], i => i.text === '🧩').attrs['aria-hidden'], 'true', 'the atomic icon is not read out');
+  buttons[2].click(); assert.match(c.inputEl.value, /every leaf topic is one atomic concept/);
+  assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic');
+  assert.equal(c.bookIntent, false, 'the atomic example is not the book flow');
+  assert.equal(f.calls.send, 0, 'the atomic example does not send either');
   c.researchTabEl.click(); assert.equal(c.heroActionsEl.hidden, true, 'the research tab has its own suggestions');
 });
 test('Book entry 12: the examples are in Traditional Chinese: both with the new tag, the picture one with the owner\'s sentence, the book one with the 「主題」 blank', () => {
@@ -3645,6 +3651,9 @@ test('Book entry 12: the examples are in Traditional Chinese: both with the new 
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '背部伸展');
   assert.match(visibleText(buttons[1]), /做一本圖文書新/); buttons[1].click();
   assert.equal(c.inputEl.value, '我想做一本關於「主題」的圖文書，先幫我建大綱');
+  assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '主題');
+  assert.match(visibleText(buttons[2]), /拆到原子概念新/); buttons[2].click();
+  assert.equal(c.inputEl.value, '幫我把「主題」拆成心智圖：一層一層往下拆，直到每個最末端的議題都是一個原子概念——只講一件事、不能再拆、單獨看也懂');
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '主題');
   f.setLanguage('en');
 });

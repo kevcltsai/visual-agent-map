@@ -568,7 +568,7 @@ export interface MapChatHost {
   /** The user switched it; the view remembers it at once. */
   setFindImages?(on: boolean): void;
   /** "Complete my prompt": one AI call on the current model that rewrites `draft` into a fuller instruction. Absent: no key. */
-  improvePrompt?(draft: string, signal: AbortSignal): Promise<{ prompt: string; added: string }>;
+  improvePrompt?(draft: string, signal: AbortSignal): Promise<{ prompt: string; added: string } | null>;
   /** "Apply this conversation automatically" is on (the view owns it; it is never saved). Absent together with `setAutoApply`: no switch. */
   autoApply?(): boolean;
   /** The user (or a reset, a restore, a new conversation) changed the switch; the view uses the new value from the next round on. */
@@ -5538,7 +5538,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.improveResult = null;
     this.renderImprove();
     void this.host.improvePrompt(draft, run.signal).then(
-      result => this.improveSettled(run, { prompt: result.prompt, added: result.added }),
+      result =>
+        result
+          ? this.improveSettled(run, { prompt: result.prompt, added: result.added })
+          : this.improveRun === run && this.dismissImprove(),
       (error: unknown) => this.improveSettled(run, { error: errorMessage(error) })
     );
   }

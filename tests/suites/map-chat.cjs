@@ -493,6 +493,11 @@ test('improve box: "Use this" replaces the field and focuses it without sending;
   assert.match(cssRule('.vam-map-chat-improve-error'), /white-space: nowrap;/, 'one line');
   f.panel.begin('q'); assert.equal(f.box().hidden, true, 'sending closes it');
 });
+test('improve: a declined usage notice (null answer) closes the box quietly, with no error line', async () => {
+  const f = improveHost(); f.type('coffee'); f.keyEl().click();
+  f.asks[0].resolve(null); await f.settle();
+  assert.equal(f.box().hidden, true); assert.ok(!find(f.box(), i => hasClass(i, 'vam-map-chat-improve-error'))); assert.equal(f.keyEl().text, '✨ Complete my prompt');
+});
 test('AI-03 flow: the whole-flow block is in the popover, reachable by keyboard while auto-apply is on, and is not shown with the switch off', () => {
   const f = autoHost(); setBtn(f).click(); findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0].click();
   f.panel.setFlowProgress({ steps: [{ name: 'A', status: 'current' }, { name: 'B', status: 'todo' }], round: 1, calls: 1, maxCalls: 300 });

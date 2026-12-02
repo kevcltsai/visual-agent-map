@@ -7057,8 +7057,8 @@ export class VisualAgentMapView extends ItemView {
       this.researchTick = null;
     }
   }
-  /** The map chat's "Complete my prompt": one call on the chat's current model; declining the usage notice cancels it. */
-  private async improveChatPrompt(draft: string, signal: AbortSignal): Promise<PromptImproveResult> {
+  /** The map chat's "Complete my prompt": one call on the chat's current model; declining the usage notice closes it quietly (null). */
+  private async improveChatPrompt(draft: string, signal: AbortSignal): Promise<PromptImproveResult | null> {
     const settings = this.plugin.settings;
     const model = this.currentModelId();
     let result: PromptImproveResult | null = null;
@@ -7075,7 +7075,7 @@ export class VisualAgentMapView extends ItemView {
         signal
       );
     });
-    if (!result) throw new Error(t("ui.ai_task_cancelled"));
+    // Declined (or no AI for the model): the suggestion closes without a word.
     return result;
   }
   /** The map a request's token usage is counted under (this view's map file). */

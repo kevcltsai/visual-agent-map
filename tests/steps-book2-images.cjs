@@ -330,3 +330,25 @@ test('cover save helpers: folder per language, safe file name with the picture h
   assert.deepEqual(JSON.parse(JSON.stringify(read(img.coverFrontmatterValue(rec)))), rec);
   assert.deepEqual(JSON.parse(JSON.stringify(read(img.coverFrontmatterValue({ missing: true, off: false })))), { missing: true, off: false });
 });
+
+// ── live run 4: a Chinese subject never matched an English Commons title, so no candidate reached the look and 0 pictures were placed ──
+test('findForSlot: a Han subject with no English terms still reaches the picture look (run 4: 0 images, 0 haiku calls); English terms filter by title', async () => {
+  const han = { id: 'z1', subject: '雅克-路易·大衛《蘇格拉底之死》(1787)', kind: 'artwork' };
+  const ai = fit(YES);
+  const r = await img.findForSlot(han, env(reply(file(1)), ai));
+  assert.equal(r.ok, true);
+  assert.equal(ai.calls.length, 1, 'the look decides, no title filter a Han subject cannot pass');
+  const ai2 = fit(YES);
+  const r2 = await img.findForSlot({ ...han, terms: ['Death of Socrates David'] }, env(reply(file(1)), ai2));
+  assert.deepEqual([r2.ok, r2.code, ai2.calls.length], [false, 'no_result', 0], 'with English terms an unrelated title is still skipped');
+  const ai3 = fit(YES);
+  assert.equal((await img.findForSlot({ ...han, terms: ['coffee grinder'] }, env(reply(file(1)), ai3))).ok, true);
+});
+
+test('parseMarker: the optional English query is kept (trimmed, 120 characters); a marker without one is as before', () => {
+  const cf = S.load('core/book/chapter-file.ts');
+  const m = cf.parseMarker(JSON.stringify({ subject: '蘇格拉底之死', kind: 'artwork', query: '  Death of Socrates David  ' }));
+  assert.deepEqual([m.subject, m.kind, m.query], ['蘇格拉底之死', 'artwork', 'Death of Socrates David']);
+  assert.equal('query' in cf.parseMarker(JSON.stringify({ subject: 'x', kind: 'photo' })), false);
+  assert.equal(cf.parseMarker(JSON.stringify({ subject: 'x', kind: 'photo', query: 'q'.repeat(300) })).query.length, 120);
+});

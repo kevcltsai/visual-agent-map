@@ -91,7 +91,7 @@ test('revise prompt: every full draft in context, own id, keeps markers', async 
   const { calls, env } = fake(['word '.repeat(300)]);
   await steps.reviseChapter(env, bible, 'c2', [{ id: 'c1', title: 'A', text: 'DRAFT-ONE' }, { id: 'c2', title: 'B', text: 'DRAFT-TWO' }], sheet, 1000);
   const p = calls[0].prompt;
-  for (const needle of ['DRAFT-ONE', 'DRAFT-TWO', 'Your chapter id: c2', 'vam-fig', 'call back', 'FACT-ONE', 'Add no new fact', 'overview chapter only guides', 'about 1000 words', 'no lists']) assert.ok(p.includes(needle), needle);
+  for (const needle of ['DRAFT-ONE', 'DRAFT-TWO', 'Your chapter id: c2', 'vam-fig', 'call back', 'FACT-ONE', 'Add no new fact', 'overview chapter only guides', 'about 1000 words', 'No lists']) assert.ok(p.includes(needle), needle);
   assert.equal(calls[0].web, true);
 });
 
@@ -188,7 +188,7 @@ test('draft: a meta lead-in line is a stub; English length counts words; Chinese
 test('draft prompt: anti-generated-prose rules; edit prompt flags recurring machine-written formulas; research role', async () => {
   const d = fake(['word '.repeat(300)]);
   await steps.draftChapter(d.env, bible, 'c1', sheet, 300);
-  for (const needle of ['seasoned nonfiction author', 'not X but Y', 'no bullet or numbered lists', 'groups of three', '事實上']) assert.ok(d.calls[0].prompt.includes(needle), needle);
+  for (const needle of ['one particular author', 'not X but Y', 'no bullet or numbered lists', 'Name one thing instead of listing three', 'never replays that case', '事實上']) assert.ok(d.calls[0].prompt.includes(needle), needle);
   const e = fake([JSON.stringify({ replacements: [], open: [] })]);
   await steps.editBook(e.env, bible, []);
   assert.ok(e.calls[0].prompt.includes('machine-written'));
@@ -206,4 +206,70 @@ test('revise: overview chapter prompt says it only guides; parseEdit accepts arc
   assert.equal(edits[0].architecture, 'journey'); assert.equal(edits[1].bridge, 'hand over');
   for (const edit of [{ kind: 'book', architecture: 'chaos' }, { kind: 'book', threads: [{ name: 'T', kind: 'question', plantIn: 'zz', payoffIn: [] }] }])
     assert.throws(() => steps.parseEdit(edit, 0, bible));
+});
+
+const zh = env => ({ ...env, language: 'zh-TW', lengthUnit: 'characters' });
+const han = n => '字'.repeat(n);
+
+test('zh books: Chinese numeral, full-width punctuation and Taiwan-rendering rules reach plan, draft, revise, edit and proof prompts; en books get none', async () => {
+  const reply = () => ['word '.repeat(300)];
+  for (const [name, run] of [
+    ['draft', e => steps.draftChapter(e, bible, 'c1', sheet, 300)],
+    ['revise', e => steps.reviseChapter(e, bible, 'c1', [{ id: 'c1', title: 'A', text: 'D' }], sheet, 300)],
+    ['edit', e => steps.editBook(e, bible, [])],
+    ['proof', e => steps.proofChapter(e, bible, { id: 'c1', title: 'A', text: 'D' })],
+    ['plan', e => steps.planBook(e, planInput)]
+  ]) {
+    const z = fake(reply()); await run(zh(z.env));
+    for (const needle of ['五個人', '，：？！；', 'Taiwan']) assert.ok(z.calls[0].prompt.includes(needle), `${name}: ${needle}`);
+    const en = fake(reply()); await run(en.env);
+    assert.ok(!en.calls[0].prompt.includes('五個人'), `${name} en`);
+  }
+});
+
+test('voice: draft, revise and edit prompts carry the uneven-paragraph voice, the canon rule and the contradiction duty; plan asks for thread canon', async () => {
+  const d = fake(['word '.repeat(300)]); await steps.draftChapter(d.env, bible, 'c1', sheet, 300);
+  assert.match(d.calls[0].prompt, /uneven on purpose/); assert.match(d.calls[0].prompt, /canon/);
+  const r = fake(['word '.repeat(300)]); await steps.reviseChapter(r.env, bible, 'c1', [{ id: 'c1', title: 'A', text: 'D' }], sheet, 300);
+  assert.match(r.calls[0].prompt, /one-line "reveal" paragraph/); assert.match(r.calls[0].prompt, /Story facts/);
+  const e = fake([JSON.stringify({ replacements: [], open: [] })]); await steps.editBook(e.env, bible, []);
+  assert.match(e.calls[0].prompt, /with replacements[^]*never with a note/); assert.match(e.calls[0].prompt, /concede-then-flip/);
+  const p = fake([JSON.stringify({ replacements: [], open: [] })]); await steps.proofChapter(p.env, bible, { id: 'c1', title: 'A', text: 'D' });
+  assert.match(p.calls[0].prompt, /contradiction:/);
+  const pl = fake([planJson()]); await steps.planBook(pl.env, planInput);
+  assert.match(pl.calls[0].prompt, /threads\[\]\.canon/);
+});
+
+test('thread canon: parsed (optional, clamped); a thread without one is unchanged', async () => {
+  const withCanon = JSON.parse(planJson()); withCanon.bible.threads = [{ name: 'T', kind: 'character', canon: 'x'.repeat(2000), plantIn: 'c1', payoffIn: [] }, { name: 'U', kind: 'question', plantIn: 'c1', payoffIn: [] }];
+  const out = await steps.planBook(fake([JSON.stringify(withCanon)]).env, planInput);
+  assert.equal(out.ok, true);
+  assert.equal(out.value.bible.threads[0].canon.length, 1200); assert.equal('canon' in out.value.bible.threads[1], false);
+});
+
+test('edit prompt: the length rule names the floor (70% of the target) and asks for an open issue; no target, no rule', async () => {
+  const a = fake([JSON.stringify({ replacements: [], open: [] })]); await steps.editBook(zh(a.env), bible, [], 3000);
+  assert.ok(a.calls[0].prompt.includes('under 2100 characters') && a.calls[0].prompt.includes('too_short'));
+  const b = fake([JSON.stringify({ replacements: [], open: [] })]); await steps.editBook(b.env, bible, []);
+  assert.ok(!b.calls[0].prompt.includes('too_short'));
+});
+
+test('revise: a chapter far under the target gets one expand retry and the longer text wins; long enough or a still-short retry costs no more', async () => {
+  const short = han(1500), long = han(2800);
+  const a = fake([short, long]); const ra = await steps.reviseChapter(zh(a.env), bible, 'c1', [{ id: 'c1', title: 'A', text: 'D' }], sheet, 3000);
+  assert.deepEqual([ra.ok, ra.value.length, a.calls.length], [true, 2800, 2]); assert.ok(a.calls[1].prompt.includes('far under the required'));
+  const b = fake([han(2500)]); const rb = await steps.reviseChapter(zh(b.env), bible, 'c1', [{ id: 'c1', title: 'A', text: 'D' }], sheet, 3000);
+  assert.deepEqual([rb.value.length, b.calls.length], [2500, 1]);
+  const c = fake([han(1500), han(1250)]); const rc = await steps.reviseChapter(zh(c.env), bible, 'c1', [{ id: 'c1', title: 'A', text: 'D' }], sheet, 3000);
+  assert.deepEqual([rc.value.length, c.calls.length], [1500, 2], 'the shorter retry is dropped');
+});
+
+test('zh written chapter: half-width punctuation after Han becomes full-width; code, comments, URLs, digits and English books stay', async () => {
+  const text = '他說,我們走吧:好嗎?不!行;好。\n\n1,000人 12:30 see a,b http://x.y/a,b\n\n`中文,code`\n\n```mermaid\nA-->B,中文,x\n```\n\n<!-- vam-fig:{"subject":"中文,圖","kind":"photo"} -->\n' + han(20);
+  const z = fake([text]); const out = await steps.draftChapter(zh(z.env), bible, 'c1', sheet, 20);
+  const v = out.value;
+  assert.ok(v.includes('他說，我們走吧：好嗎？不！行；好。'));
+  for (const kept of ['1,000人', '12:30', 'see a,b', 'http://x.y/a,b', '`中文,code`', 'A-->B,中文,x', '"subject":"中文,圖"']) assert.ok(v.includes(kept), kept);
+  const e = fake([text]); const outEn = await steps.draftChapter(e.env, bible, 'c1', sheet, 5);
+  assert.ok(outEn.value.includes('他說,我們走吧'));
 });

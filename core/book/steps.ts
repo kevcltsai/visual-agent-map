@@ -10,6 +10,7 @@ import {
   FACT_SUMMARY_MAX,
   PROOF_TIMEOUT_MS,
   REPLACEMENT_KINDS,
+  LENGTH_FLOOR,
   STUB_RATIO,
   THESIS_MAX,
   VOICE_RULES_MAX,
@@ -37,6 +38,7 @@ import researchTemplate from "./prompts/research.md";
 import draftTemplate from "./prompts/draft.md";
 import reviseTemplate from "./prompts/revise.md";
 import editTemplate from "./prompts/edit.md";
+import { fullWidthPunctuation } from "./punctuation";
 import proofTemplate from "./prompts/proof.md";
 import notesTemplate from "./prompts/notes.md";
 import editSettingsTemplate from "./prompts/edit-settings.md";
@@ -130,6 +132,15 @@ async function ask<T>(
 /** Target lengths are counted in `StepEnv.lengthUnit`: the caller picks words for languages written with spaces, characters otherwise. */
 const unit = (env: StepEnv): string => env.lengthUnit;
 const language = (env: StepEnv, anchor: string): string => languageInstruction(env.language, anchor);
+const CANON_MAX = 1200;
+/** Rules a Chinese book adds to every prose prompt: full-width punctuation, Chinese numerals for small counts, Taiwan renderings. Empty for other languages. */
+export function localeRules(env: StepEnv): string {
+  if (!/^zh/.test(env.language)) return "";
+  const taiwan = /^zh-(CN|Hans)/i.test(env.language)
+    ? ""
+    : "\n- Translated names and terms: use the renderings Taiwan publishers use (as in Taiwan's Ministry of Education term bank and Taiwanese Wikipedia), never the mainland rendering; the bible's terms table holds the Taiwan form as canonical.";
+  return `Chinese writing rules:\n- Punctuation: full-width ，：？！； only; never a half-width , : ? ! ; next to Han characters.\n- Numerals: counts of people, things and months under about ten are written in Chinese numerals (五個人, 四條人命, 三個月), as Taiwan publishing does; years, percentages, statistics and quantities with units stay in Arabic digits.${taiwan}`;
+}
 const data = (value: unknown): string => JSON.stringify(value);
 const round = (bible: Bible): Bible => ({ ...bible, factSummaries: {} });
 
@@ -144,6 +155,7 @@ export interface PlanInput {
 export const prompts = {
   plan: (env: StepEnv, input: PlanInput): string =>
     renderTemplate(planTemplate, {
+      localeRules: localeRules(env),
       languageInstruction: language(env, input.title),
       settings: data(input.settings),
       root: data({ id: input.rootId, title: input.title, summary: input.summary }),
@@ -157,6 +169,7 @@ export const prompts = {
     }),
   draft: (env: StepEnv, bible: Bible, chapter: BibleChapter, facts: FactSheet, target: number): string =>
     renderTemplate(draftTemplate, {
+      localeRules: localeRules(env),
       languageInstruction: language(env, bible.title),
       target: String(target),
       unit: unit(env),
@@ -174,6 +187,7 @@ export const prompts = {
     target: number
   ): string =>
     renderTemplate(reviseTemplate, {
+      localeRules: localeRules(env),
       languageInstruction: language(env, bible.title),
       target: String(target),
       unit: unit(env),
@@ -182,14 +196,19 @@ export const prompts = {
       chapterId,
       drafts: chaptersText(drafts)
     }),
-  edit: (env: StepEnv, bible: Bible, chapters: ChapterText[]): string =>
+  edit: (env: StepEnv, bible: Bible, chapters: ChapterText[], target = 0): string =>
     renderTemplate(editTemplate, {
+      localeRules: localeRules(env),
+      lengthRule: target
+        ? `- length: a chapter whose prose is under ${Math.round(target * LENGTH_FLOOR)} ${unit(env)} (the target is about ${target}) is too thin: put it in open with problem "too_short" (a local replacement cannot fix it).`
+        : "",
       languageInstruction: language(env, bible.title),
       bible: data(round(bible)),
       chapters: chaptersText(chapters)
     }),
   proof: (env: StepEnv, bible: Bible, chapter: ChapterText): string =>
     renderTemplate(proofTemplate, {
+      localeRules: localeRules(env),
       languageInstruction: language(env, bible.title),
       bible: data(round(bible)),
       chapterId: chapter.id,
@@ -274,9 +293,10 @@ const parseStyle = (value: unknown): Bible["style"] => {
   };
 };
 const parseThread = (value: unknown): BibleThread => {
-  const rec = shape(value, ["name", "kind", "plantIn", "payoffIn"]);
+  const rec = shape(value, ["name", "kind", "plantIn", "payoffIn"], ["canon"]);
   return {
     name: word(rec.name),
+    ...(rec.canon === undefined || rec.canon === "" ? {} : { canon: str(rec.canon, CANON_MAX) }),
     kind: oneOf(rec.kind, ["character", "question", "setup"] as const),
     plantIn: str(rec.plantIn, 60),
     payoffIn: strings(rec.payoffIn, 12, 60)
@@ -442,7 +462,16 @@ async function writeStep(env: StepEnv, prompt: string, target: number): Promise<
   });
   if (!result.ok) return result;
   const text = checkChapterText(result.text, target, env.lengthUnit === "words");
-  return text === null ? { ok: false, code: "stub" } : { ok: true, value: text };
+  if (text === null) return { ok: false, code: "stub" };
+  return { ok: true, value: /^zh/.test(env.language) ? fullWidthPunctuation(text) : text };
+}
+/** Length of a chapter's prose in the run's unit (code, comments and headings do not count). */
+export function proseLength(text: string, env: StepEnv): number {
+  const prose = text
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/^#+\s.*$/gm, "");
+  return env.lengthUnit === "words" ? prose.split(/\s+/).filter(Boolean).length : prose.replace(/\s+/g, "").length;
 }
 /** First draft of one chapter (run all chapters in parallel). */
 export function draftChapter(
@@ -458,7 +487,7 @@ export function draftChapter(
     : Promise.resolve({ ok: false, code: "empty" });
 }
 /** Final text of one chapter, rewritten with every chapter's full draft in context. */
-export function reviseChapter(
+export async function reviseChapter(
   env: StepEnv,
   bible: Bible,
   chapterId: string,
@@ -466,7 +495,16 @@ export function reviseChapter(
   facts: FactSheet,
   target: number
 ): Promise<StepResult<string>> {
-  return writeStep(env, prompts.revise(env, bible, chapterId, drafts, facts, target), target);
+  const prompt = prompts.revise(env, bible, chapterId, drafts, facts, target);
+  const first = await writeStep(env, prompt, target);
+  if (!first.ok || proseLength(first.value, env) >= target * LENGTH_FLOOR) return first;
+  // far under the target (live run 4: ~1,000 of 1,200 asked, and the editor cannot add a chapter's worth): one expand retry, the longer text wins
+  const again = await writeStep(
+    env,
+    `${prompt}\n\nYour previous revision was only ${proseLength(first.value, env)} ${unit(env)}, far under the required about ${target}. Write the whole chapter again at the required length: develop each point with concrete detail, scenes and examples from the fact sheet and drafts, without padding or repetition. Previous revision (data):\n${first.value}`,
+    target
+  );
+  return again.ok && proseLength(again.value, env) > proseLength(first.value, env) ? again : first;
 }
 
 // ── edit / proof / notes ──
@@ -495,10 +533,15 @@ function parseEditorOutput(text: string, only?: string): EditorOutput {
   return { replacements, open };
 }
 /** The chief editor reads the whole book once. */
-export function editBook(env: StepEnv, bible: Bible, chapters: ChapterText[]): Promise<StepResult<EditorOutput>> {
+export function editBook(
+  env: StepEnv,
+  bible: Bible,
+  chapters: ChapterText[],
+  target = 0
+): Promise<StepResult<EditorOutput>> {
   return ask(
     env,
-    { role: "proof", prompt: prompts.edit(env, bible, chapters), web: true, timeoutMs: EDITOR_TIMEOUT_MS },
+    { role: "proof", prompt: prompts.edit(env, bible, chapters, target), web: true, timeoutMs: EDITOR_TIMEOUT_MS },
     text => parseEditorOutput(text)
   );
 }

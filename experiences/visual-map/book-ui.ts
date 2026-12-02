@@ -162,15 +162,17 @@ export function bookBarState(
       : undefined;
   const mode: BookBarMode = mapChange
     ? "changed"
-    : status === "stopped" && pauseReason === "budget"
-      ? "budget"
-      : status === "stopped" || interrupted
-        ? "stopped"
-        : writingLike
-          ? "writing"
-          : phase === "gate"
-            ? "gate"
-            : phase;
+    : phase === "done"
+      ? "done" // the engine ends a finished book as status "stopped", phase "done": that is done, not stopped
+      : status === "stopped" && pauseReason === "budget"
+        ? "budget"
+        : status === "stopped" || interrupted
+          ? "stopped"
+          : writingLike
+            ? "writing"
+            : phase === "gate"
+              ? "gate"
+              : phase;
   const current = mode === "planning" || mode === "writing" ? currentOf(data, view) : undefined;
   const steps = Object.values(view.working);
   const open = (view.open?.length ?? 0) + order.filter(id => data.chapters[id]?.state === "needs-review").length;

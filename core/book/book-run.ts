@@ -212,12 +212,15 @@ class Pool {
   }
 }
 
+/** Default chapter length when the owner set none: the old engine had no default and left it to the model (about 3,200 字 per long chapter, see bookLengthRule); this keeps that order of size. */
+export const DEFAULT_TARGET_HAN = 3000;
+export const DEFAULT_TARGET_WORDS = 1800;
 const SPLIT_LANGUAGES = /^(zh|ja|ko)/;
 /** The target length of one chapter from the owner's `length` setting (a number or a range; anything else: a default). */
 export function chapterTarget(settings: BookSettings, language: string): number {
   const numbers = (settings.length ?? "").match(/\d[\d,]*/g)?.map(n => Number(n.replace(/,/g, ""))) ?? [];
   if (numbers.length >= 2) return Math.round((numbers[0] + numbers[1]) / 2);
-  return numbers[0] || (SPLIT_LANGUAGES.test(language) ? 1200 : 700);
+  return numbers[0] || (SPLIT_LANGUAGES.test(language) ? DEFAULT_TARGET_HAN : DEFAULT_TARGET_WORDS);
 }
 const visible = (detail: string): string =>
   withoutHiddenCallouts(detail.replace(/\r\n/g, "\n").split("\n")).join("\n").trim();
@@ -345,7 +348,7 @@ export class BookRun {
       data: this.data,
       bible: this.side?.bible,
       open: this.side?.open,
-      running: !!this.driving,
+      running: !!this.driving || this.starting,
       busy: !!this.driving || this.busy.size > 0 || this.sideCtls.size > 0,
       working: this.workingNow(),
       timing: { ...this.timing }
@@ -463,6 +466,7 @@ export class BookRun {
     if (d.pauseReason === "map") return { ok: false, code: "map" };
     this.map = await this.host.readMap();
     if (this.checkMap()) return { ok: false, code: "map" };
+    this.starting = true;
     this.commit(x => ({
       ...this.running(x),
       phase: "drafting",
@@ -490,6 +494,7 @@ export class BookRun {
     this.map = await this.host.readMap();
     if (this.checkMap()) return { ok: false, code: "map" };
     const extra = options.addBudget ?? (d.pauseReason === "budget" ? BUDGET_STEP : 0);
+    this.starting = true;
     this.commit(x => ({ ...this.running(x), budget: { used: x.budget.used, limit: x.budget.limit + extra } }));
     await this.launch();
     return { ok: true };
@@ -1081,8 +1086,13 @@ export class BookRun {
     this.timing[key] = (this.timing[key] ?? 0) + value;
     this.host.log(`book-timing ${key}=${value}`);
   }
+  /** Between the commit that says "running" and the drive that starts: the bar must not read this gap as an interrupted run (it flashed "stopped" after the gate's approval). */
+  private starting = false;
   private launch(): Promise<void> {
-    if (this.driving) return this.driving;
+    if (this.driving) {
+      this.starting = false;
+      return this.driving;
+    }
     this.ctl = new AbortController();
     this.runStart = Date.now();
     const cx: Cx = { runId: this.data!.runId, epoch: this.data!.stopEpoch, side: false, signal: this.ctl.signal };
@@ -1096,6 +1106,7 @@ export class BookRun {
         this.driving = undefined;
       });
     this.driving = run;
+    this.starting = false;
     return run;
   }
 
@@ -1270,7 +1281,8 @@ export class BookRun {
         const res = applyReplacements(
           { [id]: { body: file.detail, sentFp, locked: o.locked ?? !mayRewriteRaw(file.raw) } },
           { replacements: reps, open: [] },
-          this.side!.bible
+          this.side!.bible,
+          SPLIT_LANGUAGES.test(this.map!.language)
         );
         if (!res.applied.length) return { ...none, open: res.open, rejected: res.rejected.length };
         const done = await commitApplied(this.vault, { [id]: { path: file.path, raw: file.raw } }, res, o.pass);
@@ -1497,7 +1509,12 @@ export class BookRun {
     this.commit(d => ({ ...d, editor: { key, attempts: d.editor?.attempts ?? 0, open: d.editor?.open ?? [] } }));
     let last: StepFailure = "provider";
     while (this.alive(cx) && this.data!.editor!.attempts < MAX_STEP_ATTEMPTS) {
-      const r = await editBook(this.env(cx), this.side!.bible, snap);
+      const r = await editBook(
+        this.env(cx),
+        this.side!.bible,
+        snap,
+        chapterTarget(this.map!.settings, this.map!.language)
+      );
       if (!this.alive(cx)) return;
       if (r.ok) {
         if (this.data!.editor?.key !== key) return;
@@ -1580,7 +1597,8 @@ export class BookRun {
     const r = await editBook(
       this.env(cx),
       this.side!.bible,
-      snap.map(s => (s.id === id ? s : { ...s, readOnly: true }))
+      snap.map(s => (s.id === id ? s : { ...s, readOnly: true })),
+      chapterTarget(this.map!.settings, this.map!.language)
     );
     if (r.ok && this.alive(cx)) await this.finishEditor(cx, key, snap, r.value, id);
   }
@@ -1774,7 +1792,12 @@ export class BookRun {
       if (!marker) return;
       let figure: PlacedFigure | undefined;
       for (let tries = 0; tries < 2 && !figure; tries++) {
-        const slot = { id: `f${hashText(`${marker.subject}${guard}`).slice(0, 6)}`, ...marker };
+        const { query, ...rest } = marker;
+        const slot = {
+          id: `f${hashText(`${marker.subject}${guard}`).slice(0, 6)}`,
+          ...rest,
+          ...(query ? { terms: [query] } : {})
+        };
         const r = await findForSlot(slot, this.imageEnv(cx, this.data!.chapters[id].title));
         if (!this.holds(cx) || (!r.ok && r.code === "cancelled")) return;
         if (!r.ok) break;

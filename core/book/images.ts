@@ -608,7 +608,12 @@ export async function findForSlot(slot: ImageSlot, env: ImageEnv): Promise<Image
           .filter(Boolean)
       )
     ].slice(0, QUERIES_PER_SLOT);
-    const ask = words([slot.subject, ...(slot.terms ?? [])].join(" "));
+    // Commons titles are mostly English: a Han subject with no English terms is judged by the picture look alone, never by a title filter it cannot pass
+    const ask = slot.terms?.length
+      ? words(slot.terms.join(" "))
+      : /\p{Script=Han}/u.test(slot.subject)
+        ? []
+        : words(slot.subject);
     const need = Math.min(2, ask.length);
     let answered = false;
     let refusal: ImageFailure = "no_result";

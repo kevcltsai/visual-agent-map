@@ -35,6 +35,8 @@ export const MAX_STEP_ATTEMPTS = 3;
 export const MAX_WRITERS = 12;
 /** A draft below this share of the target length (or with no body / broken structure) is a stub: retried once at once. */
 export const STUB_RATIO = 0.4;
+/** A revised chapter under this share of the target length gets one expand retry; the chief editor flags it as too thin. */
+export const LENGTH_FLOOR = 0.7;
 /** Every AI step may search the web (owner 2026-12-02); timeouts are per call, not a book-wide time gate. */
 export const WRITE_TIMEOUT_MS = 360_000;
 export const EDITOR_TIMEOUT_MS = 480_000;
@@ -212,6 +214,8 @@ export type BookArchitecture = (typeof BOOK_ARCHITECTURES)[number];
 export interface BibleThread {
   name: string;
   kind: "character" | "question" | "setup";
+  /** Optional (added after the freeze): the thread's fixed story facts, pinned once by the plan so parallel drafts agree (who, timeline, evidence, deadlines, key lines verbatim). */
+  canon?: string;
   /** Chapter that introduces it. */
   plantIn: string;
   /** Chapters that return to or pay it off. */
@@ -321,6 +325,8 @@ export const FIG_MARKER = /<!-- vam-fig:(\{[^\n]*?\}) -->/g;
 export interface FigSlot {
   subject: string;
   kind: "photo" | "artwork";
+  /** Optional: English search words for Commons (proper names in their original language); a Chinese subject alone finds nothing there. */
+  query?: string;
 }
 
 /** AI step failure codes (steps.ts); never model text. */

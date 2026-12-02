@@ -4,6 +4,7 @@
  * once, it adds or removes no figure, Mermaid block or heading, and the new text carries no banned spelling, research voice or leftover marker.
  * Everything else becomes an open issue with a code. Pure; the one async function writes through a port (backup first).
  */
+import { fullWidthPunctuation } from "./punctuation";
 import { termHits } from "./bible";
 import {
   bodyState,
@@ -82,7 +83,9 @@ export interface ChapterInput {
 export function applyReplacements(
   chapters: Record<string, ChapterInput>,
   output: EditorOutput,
-  bible: Pick<Bible, "terms">
+  bible: Pick<Bible, "terms">,
+  /** A Chinese book: the replacement's half-width punctuation after Han characters becomes full-width. */
+  fullWidth = false
 ): ApplyResult {
   const bodies: Record<string, string> = {};
   const applied: Replacement[] = [];
@@ -90,7 +93,8 @@ export function applyReplacements(
   for (const r of output.replacements) {
     const ch = chapters[r.chapterId];
     const cur = bodies[r.chapterId] ?? ch?.body ?? "";
-    const rep = sanitizeModelText(r.replacement);
+    const clean = sanitizeModelText(r.replacement);
+    const rep = fullWidth ? fullWidthPunctuation(clean) : clean;
     const n = r.quote ? occurrences(cur, r.quote) : 0;
     const at = n === 1 ? cur.indexOf(r.quote) : -1;
     const next = at >= 0 ? cur.slice(0, at) + rep + cur.slice(at + r.quote.length) : cur;

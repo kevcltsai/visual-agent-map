@@ -851,3 +851,18 @@ test('a structure change the map turns down (host throws structure_failed) is an
   assert.deepEqual(plain(await t2.run.undoStructure('all')), { ok: false, code: 'structure_conflict' });
   assert.equal(t2.run.state().busy, false);
 });
+
+test('approval never reads as an interrupted run: every change notice after the gate shows the run as running; a finished book commits status stopped, phase done', async () => {
+  const t = setup({});
+  await toGate(t);
+  const seen = [];
+  const before = t.host.changed;
+  t.host.changed = () => { before(); const v = t.run.state(); if (v.data.phase !== 'gate') seen.push([v.data.phase, v.data.status, v.running]); };
+  assert.deepEqual(plain(await t.run.approve()), { ok: true });
+  await t.run.whenIdle();
+  const writing = seen.filter(([phase]) => phase !== 'done');
+  assert.ok(writing.length > 0);
+  assert.deepEqual(writing.filter(([, status, running]) => status === 'running' && !running), [], 'status running while nothing drives would draw "stopped"');
+  const last = t.run.state();
+  assert.deepEqual([last.data.phase, last.data.status, last.running], ['done', 'stopped', false]);
+});

@@ -356,3 +356,11 @@ test('entry, card labels and rerun menu: refusals read in words, never a raw cod
   assert.equal(R({ running: false, busy: true, working: w('a') }, 'a', false), 'this');
 });
 function setUiLanguage_zh() { bundle.setUiLanguage('zh-TW'); }
+
+test('bar done: a finished book (engine commits status stopped, phase done) reads done, not stopped; a budget or map stop still wins', () => {
+  const ids = ['a', 'b', 'c'];
+  const done = bundle.bookBarState(VIEW(DAT({ phase: 'done', status: 'stopped' })), ids);
+  assert.equal(done.mode, 'done');
+  assert.equal(bundle.bookBarState(VIEW(DAT({ phase: 'done', status: 'stopped' }), { running: false }), ids).mode, 'done');
+  assert.equal(bundle.bookBarState(VIEW(DAT({ phase: 'drafting', status: 'stopped' })), ids).mode, 'stopped', 'a stop before the end is still stopped');
+});

@@ -96,12 +96,16 @@ const CAPTION_LINE = /^\*(.+)\*$/;
 const SOURCES_HEADING = /^#{1,6}[ \t]+(?:圖片來源|图片来源|來源|来源|Image sources|Sources)[ \t]*$/i;
 export function parseMarker(json: string): FigSlot | undefined {
   try {
-    const d = JSON.parse(json) as { subject?: unknown; kind?: unknown };
+    const d = JSON.parse(json) as { subject?: unknown; kind?: unknown; query?: unknown };
     return typeof d.subject === "string" &&
       d.subject.trim() &&
       d.subject.length <= 200 &&
       (d.kind === "photo" || d.kind === "artwork")
-      ? { subject: d.subject, kind: d.kind }
+      ? {
+          subject: d.subject,
+          kind: d.kind,
+          ...(typeof d.query === "string" && d.query.trim() ? { query: d.query.trim().slice(0, 120) } : {})
+        }
       : undefined;
   } catch {
     return undefined;

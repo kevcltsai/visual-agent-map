@@ -3506,7 +3506,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_reason_backup_failed": "备份失败，为保护原文未改写",
   "ui.book_reason_discarded": "写入时内容已被改动，结果已丢弃",
   "ui.book_reason_empty_list": "没有验收清单",
-  "ui.book_reason_no_body": "卡片没有正文可校对",
   "ui.book_reason_invalid_reply": "AI 回复格式不符",
   "ui.book_reason_failed": "执行失败",
   "ui.book_reason_author_failed": "写作调用失败",

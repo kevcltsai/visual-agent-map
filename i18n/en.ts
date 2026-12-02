@@ -3733,7 +3733,6 @@ export const en = {
   "ui.book_reason_backup_failed": "the backup failed, so the original was not rewritten",
   "ui.book_reason_discarded": "the note changed while writing, so the result was discarded",
   "ui.book_reason_empty_list": "there is no checklist",
-  "ui.book_reason_no_body": "the card has no body to proofread",
   "ui.book_reason_invalid_reply": "the AI reply had the wrong format",
   "ui.book_reason_failed": "the call failed",
   "ui.book_reason_author_failed": "the writing call failed",

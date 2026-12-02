@@ -11,6 +11,8 @@ import {
   PROOF_TIMEOUT_MS,
   REPLACEMENT_KINDS,
   LENGTH_FLOOR,
+  MAX_STRUCTURE_ADDS,
+  MAX_STRUCTURE_OPS,
   STUB_RATIO,
   THESIS_MAX,
   VOICE_RULES_MAX,
@@ -169,6 +171,8 @@ export const prompts = {
     renderTemplate(planTemplate, {
       localeRules: localeRules(env),
       languageInstruction: language(env, input.title),
+      maxOps: String(MAX_STRUCTURE_OPS),
+      maxAdds: String(MAX_STRUCTURE_ADDS),
       settings: data(input.settings),
       root: data({ id: input.rootId, title: input.title, summary: input.summary }),
       cards: data(input.cards)

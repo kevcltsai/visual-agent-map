@@ -25,6 +25,12 @@ test('plan: one web call, bible without fact summaries, ops with ids', async () 
   assert.match(calls[0].prompt, /"structure":"story"/); assert.match(calls[0].prompt, /Story first/);
 });
 
+test('plan: the prompt states the structure cap the map applies (both live runs proposed more and got every op dropped)', async () => {
+  const types = support.load('core/book/types.ts');
+  const prompt = steps.prompts.plan(fake([]).env, planInput);
+  assert.ok(prompt.includes(`At most ${types.MAX_STRUCTURE_OPS} ops, of which at most ${types.MAX_STRUCTURE_ADDS} add a chapter`), 'cap in the plan prompt');
+});
+
 const planWith = reply => steps.planBook(fake([reply, reply, reply]).env, planInput);
 
 test('plan: architecture with its reason after it ("journey: ..." / "Investigation — ...") counts as the word (live sonnet wrote it 3/3 times); an unknown word is still refused', async () => {

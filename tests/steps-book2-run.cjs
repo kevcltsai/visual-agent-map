@@ -84,6 +84,8 @@ function setup({ n = 3, over = {}, files = {}, loadRun, language = 'zh-TW' } = {
   const ai = fakeAi(list, over);
   const stored = { value: loadRun };
   const saves = [];
+  const map = { list: [...list] };
+  const changes = { n: 0 };
   const fields = [];
   const logs = [];
   let seq = 0;
@@ -94,12 +96,15 @@ function setup({ n = 3, over = {}, files = {}, loadRun, language = 'zh-TW' } = {
     async readMap() {
       return {
         rootId: 'root', title: '咖啡', summary: '咖啡的故事', language, sidecarPath: 'B/book-data.json', settings: { length: '200' }, ownerRoles: [],
-        cards: list.map(id => ({ id, title: `章${id}`, summary: `摘要${id}`, parent: 'root' })), paths: Object.fromEntries(list.map(id => [id, `B/${id}.md`]))
+        cards: map.list.map(id => ({ id, title: `章${id}`, summary: `摘要${id}`, parent: 'root' })), paths: Object.fromEntries(map.list.map(id => [id, `B/${id}.md`]))
       };
     },
     async loadRun() { return stored.value; },
     async saveRun(next) { stored.value = next; saves.push(next); },
-    async applyStructure() { return { edit: { applied: [], rejected: [], before: { rootId: 'root', nodes: [] } }, chapters: list.map(id => ({ id, title: `章${id}`, path: `B/${id}.md` })) }; },
+    async applyStructure() { return { edit: { applied: [], rejected: [], before: { rootId: 'root', nodes: [] } }, chapters: map.list.map(id => ({ id, title: `章${id}`, path: `B/${id}.md` })) }; },
+    async undoStructure(ops, archived) { host.undone.push([ops, archived]); return host.undoResult(); },
+    undone: [], undoResult: () => ({ edit: { applied: [], rejected: [], before: { rootId: 'root', nodes: [] } }, chapters: map.list.map(id => ({ id, title: `章${id}`, path: `B/${id}.md` })) }),
+    changed: () => { changes.n++; },
     async setFields(path, patch) { fields.push([path, patch]); },
     now: () => '2026-12-02T00:00:00Z',
     newId: () => `run${++seq}`,
@@ -107,7 +112,7 @@ function setup({ n = 3, over = {}, files = {}, loadRun, language = 'zh-TW' } = {
     images: { spacingMs: 0 }
   };
   const run = new BookRun(host);
-  return { run, host, vault, ai, stored, saves, fields, logs, list };
+  return { run, host, vault, ai, stored, saves, fields, logs, list, map, changes };
 }
 const chapterText = (vault, id) => detailOf(vault.files.get(`B/${id}.md`));
 const sidecar = vault => JSON.parse(vault.files.get('B/book-data.json'));
@@ -439,4 +444,268 @@ test('proof notes: a v1 body record on a hand-edited chapter is rewritten as v2 
   assert.equal(rec.proof.notes[0].note, '校對');
   assert.equal(cf.bodyState(out), 'edited', 'a hand-edited chapter is never made clean by a proof note');
   assert.equal(cf.isKept(out), false);
+});
+
+// ── B4 C1: owner actions and UI state ──
+const placedFetch = names => async () => ({ status: 200, text: JSON.stringify({ query: { pages: names.map((n, i) => ({ title: `File:${n}.jpg`, index: i + 1, imageinfo: [{ url: `https://upload.wikimedia.org/wikipedia/commons/a/ab/${n}.jpg`, thumburl: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/${n}.jpg/1280px-${n}.jpg`, mime: 'image/jpeg', thumbmime: 'image/jpeg', descriptionurl: `https://commons.wikimedia.org/wiki/File:${n}.jpg`, extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, ImageDescription: { value: 'A burr grinder' }, Categories: { value: 'Coffee' } } }] })) } }) });
+const withFigure = { draft: (_r, id) => id === 'c1' ? `${body('c1', 'A')}\n\n${MARKER}\n` : body(id, 'A'), revise: (_r, id) => id === 'c1' ? `${body('c1', 'B')}\n\n${MARKER}\n` : body(id, 'B') };
+
+test('UI state: changed fires on commits and work changes, working names the chapter and step, busy follows the drive and side operations', async () => {
+  const hold = gate();
+  const t = setup({ n: 2, over: { draft: async (_r, id) => { if (id === 'c1') await hold.open; return body(id, 'A'); } } });
+  await toGate(t);
+  const before = t.changes.n;
+  assert.ok(before > 0, 'planning and research reported');
+  assert.equal(t.run.state().busy, false);
+  const going = t.run.approve();
+  while (!t.ai.of('draft').some(c => c.id === 'c1')) await tick();
+  const v = t.run.state();
+  assert.equal(v.busy, true);
+  assert.equal(v.working.c1.step, 'write');
+  assert.ok(!v.working.c1.rerun);
+  assert.ok(t.changes.n > before, 'the host was told');
+  hold.release();
+  await going;
+  await t.run.whenIdle();
+  assert.deepEqual(plain(t.run.state().working), {});
+  assert.equal(t.run.state().busy, false);
+  const n = t.changes.n;
+  const r = t.run.rerunChapter('c2');
+  while (!t.run.state().working.c2) await tick();
+  assert.equal(t.run.state().working.c2.rerun, true, 'a rerun is marked');
+  assert.equal(t.run.state().busy, true);
+  await r;
+  assert.ok(t.changes.n > n);
+});
+
+test('dispose: a result that arrives after the view is gone is not written, saved or reported', async () => {
+  const hold = gate();
+  const t = setup({ over: { draft: async (_r, id) => { await hold.open; return body(id, 'A'); } } });
+  await toGate(t);
+  const going = t.run.approve();
+  while (t.ai.of('draft').length < 3) await tick();
+  await tick();
+  t.run.dispose();
+  const [saves, changes, fields] = [t.saves.length, t.changes.n, t.fields.length];
+  const files = new Map(t.vault.files);
+  hold.release();
+  await going;
+  await t.run.whenIdle();
+  assert.equal(chapterText(t.vault, 'c2').trim(), '', 'the late draft is not written');
+  assert.equal(t.saves.length, saves);
+  assert.equal(t.changes.n, changes);
+  assert.equal(t.fields.length, fields);
+  assert.deepEqual(plain([...t.vault.files]), plain([...files]), 'no file changed after dispose');
+  assert.equal(t.ai.of('revise').length, 0, 'nothing new is asked');
+  t.run.dispose();
+});
+
+test('map changed: load and resume pause with map; keepMap takes the map as it is and the run continues', async () => {
+  const hold = gate();
+  const t = setup({ over: { draft: async (_r, id, n) => { if (n === 1) await hold.open; return body(id, 'A'); } } });
+  await toGate(t);
+  const going = t.run.approve();
+  while (t.ai.of('draft').length < 3) await tick();
+  const stopping = t.run.stop();
+  hold.release();
+  await stopping;
+  await going;
+  await t.run.whenIdle();
+  t.map.list = ['c1', 'c2'];
+  assert.deepEqual(plain(await t.run.resume()), { ok: false, code: 'map' });
+  let v = t.run.state();
+  assert.equal(v.data.status, 'stopped');
+  assert.equal(v.data.pauseReason, 'map');
+  assert.deepEqual(plain(v.data.changed), { added: [], missing: ['c3'] });
+  const again = new BookRun(t.host);
+  const lv = await again.load();
+  assert.equal(lv.data.pauseReason, 'map', 'a reopened run sees the same difference');
+  assert.deepEqual(plain(await t.run.resume()), { ok: false, code: 'map' }, 'resume alone does not go on');
+  assert.deepEqual(plain(await t.run.keepMap()), { ok: true });
+  await t.run.whenIdle();
+  v = t.run.state();
+  assert.equal(v.data.phase, 'done');
+  assert.equal(v.data.pauseReason, undefined);
+  assert.equal(v.data.chapters.c3.state, 'removed');
+  assert.deepEqual(plain(v.data.accepted), ['c1', 'c2']);
+  assert.deepEqual(plain(v.bible.chapters.map(c => c.id)), ['c1', 'c2']);
+  assert.deepEqual(plain(await t.run.keepMap()), { ok: false, code: 'wrong_phase' }, 'nothing to keep when the map did not change');
+});
+
+test('map changed at the gate: approve is refused (map); a chapter added on the map is researched and written after keepMap', async () => {
+  const t = setup({ n: 2 });
+  await toGate(t);
+  t.map.list = ['c1', 'c2', 'c3'];
+  t.vault.files.set('B/c3.md', raw('章c3'));
+  assert.deepEqual(plain(await t.run.approve()), { ok: false, code: 'map' });
+  assert.deepEqual(plain(t.run.state().data.changed), { added: ['c3'], missing: [] });
+  assert.deepEqual(plain(await t.run.keepMap()), { ok: true });
+  assert.equal(t.run.state().data.phase, 'gate');
+  await t.run.whenIdle();
+  assert.deepEqual(plain(await t.run.approve()), { ok: true });
+  await t.run.whenIdle();
+  const v = t.run.state();
+  assert.equal(v.data.phase, 'done');
+  assert.ok(chapterText(t.vault, 'c3').includes('c3的獨特句子B'), 'the new chapter is researched and written');
+  assert.deepEqual(v.data.order, ['c1', 'c2', 'c3']);
+});
+
+test('editAgain: only on a finished book; the editor reads the book again and only the chapters whose text changed are proofread again', async () => {
+  const t = setup({ over: { edit: (_r, _i, n) => JSON.stringify({ replacements: n === 1 ? [] : [{ chapterId: 'c2', quote: 'c2的獨特句子B。', replacement: 'c2的再修句子。', kind: 'voice', note: '再順' }], open: [] }) } });
+  assert.deepEqual(plain(await t.run.editAgain()), { ok: false, code: 'wrong_phase' });
+  await toDone(t);
+  assert.equal(t.ai.of('proof').length, 3);
+  const mid = t.run.editAgain();
+  assert.deepEqual(plain(await t.run.editAgain()), { ok: false, code: 'wrong_phase' }, 'it is going already');
+  assert.deepEqual(plain(await mid), { ok: true });
+  await t.run.whenIdle();
+  const v = t.run.state();
+  assert.equal(v.data.phase, 'done');
+  assert.equal(t.ai.of('edit').length, 2);
+  assert.deepEqual(t.ai.of('proof').slice(3).map(c => c.id), ['c2'], 'c1 and c3 did not change');
+  assert.ok(chapterText(t.vault, 'c2').includes('c2的再修句子'));
+});
+
+test('editAgain: a book whose texts did not change is edited again but nothing is proofread again', async () => {
+  const t = setup({ over: { edit: () => NONE } });
+  await toDone(t);
+  await t.run.editAgain();
+  await t.run.whenIdle();
+  assert.equal(t.ai.of('edit').length, 2);
+  assert.equal(t.ai.of('proof').length, 3);
+});
+
+test('refindFigure: another picture replaces the placed one (block, record, sources) and restoreFigure puts the old one back; busy and legacy figures are refused', async () => {
+  const t = setup({ n: 2, over: withFigure });
+  await toDone(t);
+  const first = cf.readBodyRecord(chapterText(t.vault, 'c1')).figures[0];
+  t.host.fetch = placedFetch(['Coffee_grinder_1', 'Coffee_grinder_2']);
+  const r = await t.run.refindFigure('c1', first.hash);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.previous.hash, first.hash);
+  let text = chapterText(t.vault, 'c1');
+  const now = cf.readBodyRecord(text).figures;
+  assert.equal(now.length, 1);
+  assert.notEqual(now[0].hash, first.hash);
+  assert.ok(text.includes('Coffee_grinder_2') && !text.includes('Coffee_grinder_1.jpg'), 'the new picture is in the text');
+  assert.equal((text.match(/vam-figure/g) ?? []).length, 1);
+  assert.equal(cf.bodyStateRaw(t.vault.files.get('B/c1.md')), 'clean', 'the chapter still looks program-written');
+  assert.equal((text.match(/Coffee_grinder_\d/g) ?? []).length >= 1, true);
+  assert.deepEqual(plain(await t.run.refindFigure('c1', 'nope')), { ok: false, code: 'no_figure' });
+  const back = await t.run.restoreFigure('c1', r.previous, now[0].hash);
+  assert.deepEqual(plain(back), { ok: true });
+  text = chapterText(t.vault, 'c1');
+  assert.equal(cf.readBodyRecord(text).figures[0].hash, first.hash);
+  assert.ok(text.includes('Coffee_grinder_1.jpg') && !text.includes('Coffee_grinder_2'));
+  assert.equal(cf.bodyStateRaw(t.vault.files.get('B/c1.md')), 'clean');
+  assert.deepEqual(plain(await t.run.restoreFigure('c1', r.previous, 'zzz')), { ok: false, code: 'no_figure' });
+  // a book that is running refuses
+  const going = t.run.editAgain();
+  assert.deepEqual(plain(await t.run.refindFigure('c1', now[0].hash)), { ok: false, code: 'busy' });
+  await going;
+});
+
+test('refindFigure: a picture of an old book (no v2 record) is refused as legacy_figure and the chapter is untouched', async () => {
+  const t = setup({ n: 1 });
+  await toDone(t);
+  const legacy = `${body('c1', 'B')}\n\n![x](https://upload.wikimedia.org/a.jpg)\n*old*\n<!-- vam-figure:{"id":"f1","hash":"abcd"} -->\n\n<!-- book-body:v1 {"fp":"0123456789abcdef"} -->\n`;
+  t.vault.files.set('B/c1.md', raw('章c1', legacy));
+  const before = t.vault.files.get('B/c1.md');
+  assert.deepEqual(plain(await t.run.refindFigure('c1', 'abcd')), { ok: false, code: 'legacy_figure' });
+  assert.deepEqual(plain(await t.run.restoreFigure('c1', { id: 'f1', hash: 'abcd', url: 'https://x', page: 'https://x', licence: 'l', caption: 'c', subject: 's', kind: 'photo' }, 'abcd')), { ok: false, code: 'legacy_figure' });
+  assert.equal(t.vault.files.get('B/c1.md'), before);
+});
+
+test('keepChapter: a hand-edited chapter becomes kept (state, fingerprint) and later program writes leave it alone', async () => {
+  const t = setup({ n: 2 });
+  await toDone(t);
+  t.vault.files.set('B/c1.md', t.vault.files.get('B/c1.md').replace('c1的潤飾句子', '我自己改的句子'));
+  assert.equal(cf.bodyStateRaw(t.vault.files.get('B/c1.md')), 'edited');
+  assert.deepEqual(plain(await t.run.keepChapter('c1')), { ok: true });
+  const raw1 = t.vault.files.get('B/c1.md');
+  assert.equal(cf.isKeptRaw(raw1), true);
+  const ch = t.run.state().data.chapters.c1;
+  assert.equal(ch.state, 'kept');
+  assert.equal(ch.fp, cf.integrityFp(detailOf(raw1)));
+  assert.ok(raw1.includes('我自己改的句子'), 'the text itself is untouched');
+  assert.deepEqual(plain(await t.run.keepChapter('nope')), { ok: false, code: 'no_chapter' });
+  await t.run.editAgain();
+  await t.run.whenIdle();
+  assert.ok(chapterText(t.vault, 'c1').includes('我自己改的句子'));
+});
+
+const THREAD = { name: '伏筆', kind: 'setup', plantIn: 'c1', payoffIn: ['c2'] };
+test('editPlan: chapter and book edits apply at the gate and the changed chapter is researched again; a thread to a missing chapter is skipped; only at the gate', async () => {
+  const t = setup();
+  assert.deepEqual(plain(await t.run.editPlan([])), { ok: false, code: 'wrong_phase' });
+  await toGate(t);
+  const researched = t.ai.of('research').length;
+  const r = await t.run.editPlan([
+    { kind: 'chapter', chapterId: 'c1', thesis: '新的論點' },
+    { kind: 'book', threads: [{ ...THREAD, plantIn: 'c9' }] },
+    { kind: 'book', through: '新的主線' }
+  ]);
+  assert.deepEqual([r.ok, r.applied, r.skipped], [true, 2, 1]);
+  await t.run.whenIdle();
+  const v = t.run.state();
+  assert.equal(v.bible.chapters.find(c => c.id === 'c1').thesis, '新的論點');
+  assert.equal(v.bible.through, '新的主線');
+  assert.deepEqual(plain(v.bible.threads), [], 'the bad thread is not in the bible');
+  assert.equal(v.data.bibleRev, 2);
+  assert.equal(t.ai.of('research').length, researched + 1, 'only c1 is researched again');
+  assert.equal(sidecar(t.vault).bible.chapters[0].thesis, '新的論點');
+  assert.deepEqual(plain(await t.run.editPlan([{ kind: 'book', threads: [THREAD] }])), { ok: true, applied: 1, skipped: 0 });
+  assert.equal(t.ai.of('chat').length, 0);
+  await t.run.approve();
+  await t.run.whenIdle();
+  assert.deepEqual(plain(await t.run.editPlan([])), { ok: false, code: 'wrong_phase' }, 'not after the writing started');
+});
+
+test('undoStructure: refused whole when a parked note cannot go back (place taken); then the removed chapter comes back, is researched again and the op is recorded as undone', async () => {
+  const t = setup();
+  t.host.applyStructure = async () => {
+    t.map.list = ['c1', 'c2'];
+    return {
+      edit: { applied: [{ id: 'o1', op: { id: 'o1', reason: 'x', kind: 'remove', card: 'c3' }, before: { parent: 'root', after: 'c2', title: '章c3' } }], rejected: [], archived: { c3: 'B/Archive/c3.md' }, before: { rootId: 'root', nodes: [] } },
+      chapters: ['c1', 'c2'].map(id => ({ id, title: `章${id}`, path: `B/${id}.md` }))
+    };
+  };
+  t.vault.files.set('B/Archive/c3.md', raw('章c3'));
+  t.vault.files.delete('B/c3.md');
+  t.host.undoResult = () => {
+    t.map.list = ['c1', 'c2', 'c3'];
+    t.vault.files.set('B/c3.md', t.vault.files.get('B/Archive/c3.md'));
+    t.vault.files.delete('B/Archive/c3.md');
+    return { edit: { applied: [], rejected: [], before: { rootId: 'root', nodes: [] } }, chapters: ['c1', 'c2', 'c3'].map(id => ({ id, title: `章${id}`, path: `B/${id}.md` })) };
+  };
+  await toGate(t);
+  assert.deepEqual(plain(t.run.state().data.order), ['c1', 'c2']);
+  assert.deepEqual(plain(await t.run.undoStructure(['nope'])), { ok: false, code: 'nothing' });
+  t.vault.files.set('B/c3.md', raw('別的筆記'));
+  const blocked = await t.run.undoStructure('all');
+  assert.deepEqual(plain(blocked), { ok: false, code: 'blocked', blocked: ['c3'] });
+  assert.equal(t.host.undone.length, 0, 'nothing was moved');
+  assert.deepEqual(plain(t.run.state().data.order), ['c1', 'c2']);
+  t.vault.files.delete('B/c3.md');
+  const researched = t.ai.of('research').length;
+  assert.deepEqual(plain(await t.run.undoStructure(['o1'])), { ok: true });
+  await t.run.whenIdle();
+  const v = t.run.state();
+  assert.equal(t.host.undone.length, 1);
+  assert.deepEqual(plain(t.host.undone[0][0].map(o => [o.kind, o.card])), [['restore', 'c3']]);
+  assert.deepEqual(plain(v.data.order), ['c1', 'c2', 'c3']);
+  assert.deepEqual(plain(v.data.structureEdit.undone), ['o1']);
+  assert.equal(v.data.structureEdit.archived.c3, undefined);
+  assert.equal(t.ai.of('research').length, researched + 1, 'the restored chapter is researched');
+  assert.deepEqual(plain(await t.run.undoStructure('all')), { ok: false, code: 'nothing' }, 'already undone');
+  await t.run.approve();
+  await t.run.whenIdle();
+  assert.equal(t.run.state().data.phase, 'done');
+});
+
+test('G3: the proof pass on a vouched chapter keeps it clean and records the applied note for the AI proof box', async () => {
+  const t = setup({ n: 2, over: { proof: (_r, id) => JSON.stringify({ replacements: id === 'c2' ? [{ chapterId: 'c2', quote: 'c2的獨特句子B。', replacement: 'c2的校過句子。', kind: 'fact', note: '字' }] : [], open: [] }) } });
+  await toDone(t);
+  assert.equal(cf.bodyStateRaw(t.vault.files.get('B/c2.md')), 'clean');
+  assert.ok(cf.readBodyRecord(chapterText(t.vault, 'c2')).proof.notes.some(n => n.note === '字'));
 });

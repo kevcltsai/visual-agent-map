@@ -16,20 +16,31 @@ import {
   assembleChapter,
   bodyStateRaw,
   detailBlockOf,
+  figureBlock,
   fillMarker,
   integrityFp,
   integrityFpRaw,
   integrityText,
   isKeptRaw,
+  keepDetail,
   mayRewriteRaw,
   programStamp,
   readBodyRecord,
+  stampDetail,
   readMarkers,
   withDetail,
   withoutHiddenCallouts,
   writeChapter
 } from "./chapter-file";
-import { composeFigure, figureHash, findForSlot, type CommonsFetch, type CoverFetch, type ImageEnv } from "./images";
+import {
+  composeFigure,
+  figureHash,
+  findForSlot,
+  refind,
+  type CommonsFetch,
+  type CoverFetch,
+  type ImageEnv
+} from "./images";
 import { checkNoteReplacements, markSkipped, undoNotes, undoRecord } from "./notes";
 import {
   planBook,
@@ -45,7 +56,8 @@ import {
   type StepEnv,
   type StepResult
 } from "./steps";
-import { effectiveOrder, fenceHolds, readBookRun, reserveBudget, stoppedOnLoad } from "./state";
+import { effectiveOrder, fenceHolds, mapDifference, readBookRun, reserveBudget, stoppedOnLoad } from "./state";
+import { inverseOps, planRestore, undoClosure, type InverseOp } from "./structure";
 import {
   BUDGET_STEP,
   DEFAULT_BUDGET_LIMIT,
@@ -113,7 +125,14 @@ export interface BookHost {
   saveRun(next: BookRunData | undefined): Promise<void>;
   /** Applies structure ops to the map (and moves removed notes to Archive); never throws for a turned-down op. */
   applyStructure(ops: StructureOp[]): Promise<StructureResult>;
+  /**
+   * Undoes structure ops (inverse ops, last first) and moves the parked notes of `archived` (card -> Archive path) back; only `chapters` of
+   * the result is used. The run has already checked that no target is occupied.
+   */
+  undoStructure(ops: InverseOp[], archived: Record<string, string>): Promise<StructureResult>;
   setFields(path: string, patch: PipelineFieldsPatch): Promise<void>;
+  /** The run state or the set of chapters being worked on changed (the UI redraws from `state()`). Never called after `dispose()`. */
+  changed?(): void;
   now(): string;
   newId(): string;
   /** One line, codes and numbers only. */
@@ -122,6 +141,7 @@ export interface BookHost {
   images?: { slotMs?: number; spacingMs?: number };
 }
 
+export type WorkStep = "plan" | "write" | "images" | "proof";
 export type Outcome = { ok: true } | { ok: false; code: string };
 export interface BookView {
   kind: BookRead["kind"];
@@ -131,6 +151,10 @@ export interface BookView {
   open?: EditorIssue[];
   /** A drive (the phases) is going. */
   running: boolean;
+  /** A drive or an owner side operation (notes, rerun, figure, plan edit, ...) is going: a new owner action would be refused as busy. */
+  busy: boolean;
+  /** What each chapter is being worked on right now (the newest step when there are several). */
+  working: Record<string, { step: WorkStep; startedAt: number; rerun?: true }>;
   timing: Partial<Record<TimingKey, number>>;
 }
 
@@ -219,6 +243,23 @@ function reconcile(bible: Bible, chapters: { id: string; title: string }[]): Bib
       .map(t => ({ ...t, payoffIn: t.payoffIn.filter(id => ids.has(id)) }))
   };
 }
+/** The place a parked note came from: `Archive/<name>` (or `<name> (2)`) back to the folder above. */
+const originalPath = (archive: string): string =>
+  archive.replace(
+    /(^|\/)Archive\/(.+?)(?: \(\d+\))?(\.[^./]+)?$/,
+    (_m, dir: string, base: string, ext = "") => `${dir}${base}${ext}`
+  );
+/** `detail` with the picture `from` replaced by `to` (block, record and sources line); undefined when the block is no longer there as placed. */
+function swapFigure(detail: string, from: PlacedFigure, to: PlacedFigure, heading: string): string | undefined {
+  const block = figureBlock(from);
+  const at = detail.indexOf(block);
+  if (at < 0) return undefined;
+  const figures = (readBodyRecord(detail)?.figures ?? []).map(f => (f.hash === from.hash ? to : f));
+  let next = `${detail.slice(0, at)}${figureBlock(to)}${detail.slice(at + block.length)}`;
+  const [was, now] = [composeFigure(from)?.source, composeFigure(to)?.source];
+  if (now) next = was && next.includes(was) ? next.replace(was, () => now) : addSource(next, now, heading);
+  return stampDetail(next, { figures });
+}
 /** The Detail with one sources line added under the sources heading (made if missing), before the hidden record callout. */
 function addSource(detail: string, line: string, heading: string): string {
   const lines = detail.split("\n");
@@ -259,8 +300,19 @@ export class BookRun {
   private runStart = Date.now();
   private timing: Partial<Record<TimingKey, number>> = {};
   private busy = new Set<string>();
+  private disposed = false;
+  private work = new Map<string, { id: string; step: WorkStep; startedAt: number; rerun?: true }>();
+  /** The host's vault, but nothing is written once the run is disposed. */
+  private readonly vault: VaultPort;
 
-  constructor(private readonly host: BookHost) {}
+  constructor(private readonly host: BookHost) {
+    const v = host.vault;
+    this.vault = {
+      read: p => v.read(p),
+      writeIf: (p, expected, next) => (this.disposed ? Promise.resolve(false) : v.writeIf(p, expected, next)),
+      backup: (p, text) => (this.disposed ? Promise.resolve(false) : v.backup(p, text))
+    };
+  }
 
   // ── reading ──
   state(): BookView {
@@ -270,8 +322,40 @@ export class BookRun {
       bible: this.side?.bible,
       open: this.side?.open,
       running: !!this.driving,
+      busy: !!this.driving || this.busy.size > 0 || this.sideCtls.size > 0,
+      working: this.workingNow(),
       timing: { ...this.timing }
     };
+  }
+  private workingNow(): BookView["working"] {
+    const out: BookView["working"] = {};
+    for (const w of this.work.values())
+      if (!out[w.id] || w.startedAt >= out[w.id].startedAt)
+        out[w.id] = { step: w.step, startedAt: w.startedAt, ...(w.rerun ? { rerun: true as const } : {}) };
+    return out;
+  }
+  /** Runs `job` with the chapter shown as being worked on (`step`) for the UI. */
+  private async working<T>(id: string, step: WorkStep, rerun: boolean, job: () => Promise<T>): Promise<T> {
+    const key = `${id}|${step}`;
+    this.work.set(key, { id, step, startedAt: Date.now(), ...(rerun ? { rerun: true as const } : {}) });
+    this.notify();
+    try {
+      return await job();
+    } finally {
+      this.work.delete(key);
+      this.notify();
+    }
+  }
+  private notify(): void {
+    if (!this.disposed) this.host.changed?.();
+  }
+  /** The view is gone: every call is aborted and nothing is written or reported from now on (a run that was going comes back stopped on the next load). */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.ctl.abort();
+    for (const c of this.sideCtls) c.abort();
+    this.research.clear();
   }
   /** Resolves when no drive, research, picture job or write is pending (tests, and the UI before it re-reads). */
   async whenIdle(): Promise<void> {
@@ -299,9 +383,10 @@ export class BookRun {
       this.data = stoppedOnLoad(read.data);
       if (this.data !== read.data) this.commit(d => d);
       if (this.data.phase !== "planning") {
-        this.side = readSidecar(await this.host.vault.read(this.map.sidecarPath)) ?? undefined;
+        this.side = readSidecar(await this.vault.read(this.map.sidecarPath)) ?? undefined;
         if (!this.side)
           this.commit(d => ({ ...d, status: "stopped", pauseReason: "failed", failureCode: "sidecar_missing" }));
+        else this.checkMap();
       }
     }
     return this.state();
@@ -342,6 +427,9 @@ export class BookRun {
     const d = this.data;
     if (!d || d.phase !== "gate" || !this.side) return { ok: false, code: "wrong_phase" };
     if (this.driving || this.busy.size) return { ok: false, code: "busy" };
+    if (d.pauseReason === "map") return { ok: false, code: "map" };
+    this.map = await this.host.readMap();
+    if (this.checkMap()) return { ok: false, code: "map" };
     this.commit(x => ({
       ...this.running(x),
       phase: "drafting",
@@ -365,6 +453,8 @@ export class BookRun {
     if (d.pauseReason === "map") return { ok: false, code: "map" };
     await this.driving?.catch(() => undefined);
     if (this.busy.size) return { ok: false, code: "busy" };
+    this.map = await this.host.readMap();
+    if (this.checkMap()) return { ok: false, code: "map" };
     const extra = options.addBudget ?? (d.pauseReason === "budget" ? BUDGET_STEP : 0);
     this.commit(x => ({ ...this.running(x), budget: { used: x.budget.used, limit: x.budget.limit + extra } }));
     await this.launch();
@@ -418,7 +508,10 @@ export class BookRun {
     this.data = undefined;
     this.side = undefined;
     this.kind = "absent";
-    this.saves = this.saves.then(() => this.host.saveRun(undefined)).catch(() => this.host.log("book-save-failed"));
+    this.saves = this.saves
+      .then(() => (this.disposed ? undefined : this.host.saveRun(undefined)))
+      .catch(() => this.host.log("book-save-failed"));
+    this.notify();
     await this.saves;
     return { ok: true };
   }
@@ -440,64 +533,276 @@ export class BookRun {
         const now = this.data;
         if (!now || now.runId !== sent.runId || now.phase !== "gate" || this.side?.bibleRev !== sent.rev)
           return { ok: false, code: "stale" };
-        const ops = r.value.edits.flatMap(e => (e.kind === "structure" ? [e.op] : []));
-        const res = ops.length ? await this.host.applyStructure(ops) : undefined;
-        let skipped = 0;
-        const edits = r.value.edits.filter(
-          (e): e is Exclude<BibleEdit, { kind: "structure" }> => e.kind !== "structure"
-        );
-        const before = this.side.bible;
-        let research: string[] = [];
-        let removed: string[] = [];
-        const ok = await this.mergeSidecar(cur => {
-          let bible = res ? reconcile(cur.bible, res.chapters) : cur.bible;
-          for (const edit of edits) {
-            const next = applyBibleEdit(bible, edit);
-            if (grew(bible, next)) skipped++;
-            else bible = next;
-          }
-          const diff = diffBible(before, bible);
-          research = diff.research;
-          removed = diff.removed;
-          if (!research.length && !removed.length) return { ...cur, bible };
-          const gone = new Set([...research, ...removed]);
-          const bibleRev = cur.bibleRev + 1;
-          const facts = Object.fromEntries(
-            Object.entries(cur.facts)
-              .filter(([id]) => !gone.has(id))
-              .map(([id, s]) => [id, { ...s, bibleRev }])
-          );
-          const factSummaries = Object.fromEntries(Object.entries(bible.factSummaries).filter(([id]) => !gone.has(id)));
-          return { ...cur, bibleRev, facts, bible: { ...bible, factSummaries } };
-        });
-        if (!ok) return { ok: false, code: "sidecar" };
-        const parts = res ? await this.chaptersFrom(res.chapters, this.data!.chapters) : undefined;
-        this.commit(x => {
-          const chapters = { ...(parts?.chapters ?? x.chapters) };
-          for (const id of research)
-            if (chapters[id] && !["hand-edited", "kept", "removed"].includes(chapters[id].state))
-              chapters[id] = { ...chapters[id], state: "planned", attempts: 0 };
-          const edit =
-            res && x.structureEdit
-              ? this.mergeEdit(x.structureEdit, res.edit)
-              : res
-                ? { runId: x.runId, ...res.edit }
-                : x.structureEdit;
-          return {
-            ...x,
-            chapters,
-            order: parts?.order ?? x.order,
-            bibleRev: this.side!.bibleRev,
-            factsKey: factsKeyOf(this.side!.facts),
-            ...(edit ? { structureEdit: edit } : {})
-          };
-        });
-        for (const id of [...research, ...removed]) this.research.delete(id);
-        this.kickResearch(cx);
-        return { ok: true, reply: r.value.reply, applied: edits.length - skipped + ops.length, skipped };
+        const out = await this.applyEdits(cx, r.value.edits);
+        return out.ok ? { ...out, reply: r.value.reply } : out;
       });
     } finally {
       this.busy.delete("chat");
+    }
+  }
+
+  /** At the gate: plan edits (what the planning chat or the owner's changes to the plan callouts ask for). A thread to a chapter that is not there is turned down; structure edits go to the map. */
+  async editPlan(edits: BibleEdit[]): Promise<Outcome & { applied?: number; skipped?: number }> {
+    const d = this.data;
+    if (!d || d.phase !== "gate" || !this.side) return { ok: false, code: "wrong_phase" };
+    if (this.driving || this.busy.has("chat")) return { ok: false, code: "busy" };
+    this.busy.add("chat");
+    try {
+      return await this.withSide(cx => this.applyEdits(cx, edits));
+    } finally {
+      this.busy.delete("chat");
+    }
+  }
+  private async applyEdits(cx: Cx, edits: BibleEdit[]): Promise<Outcome & { applied?: number; skipped?: number }> {
+    const ops = edits.flatMap(e => (e.kind === "structure" ? [e.op] : []));
+    const res = ops.length ? await this.host.applyStructure(ops) : undefined;
+    const plain = edits.filter((e): e is Exclude<BibleEdit, { kind: "structure" }> => e.kind !== "structure");
+    const r = await this.reshape({
+      list: res?.chapters,
+      edits: plain,
+      edit: x =>
+        res && x.structureEdit
+          ? this.mergeEdit(x.structureEdit, res.edit)
+          : res
+            ? { runId: x.runId, ...res.edit }
+            : x.structureEdit
+    });
+    if (!r.ok) return r;
+    this.afterReshape(cx, r);
+    return { ok: true, applied: plain.length - r.skipped + ops.length, skipped: r.skipped };
+  }
+  private afterReshape(cx: Cx, r: { research: string[]; removed: string[] }): void {
+    for (const id of [...r.research, ...r.removed]) this.research.delete(id);
+    this.kickResearch(cx);
+  }
+  /**
+   * The shared tail of every change of the plan or the chapter list: the bible follows the list (`reconcile`) and takes the edits (one that makes
+   * the bible worse is skipped), changed chapters lose their fact sheet and are researched again, the run's chapters follow the list.
+   */
+  private async reshape(change: {
+    list?: { id: string; title: string; path: string }[];
+    edits?: Exclude<BibleEdit, { kind: "structure" }>[];
+    /** Chapters to research again whatever the diff says (merge targets of an undo). */
+    extra?: string[];
+    edit?: (x: BookRunData) => StructureEditState | undefined;
+  }): Promise<{ ok: false; code: string } | { ok: true; skipped: number; research: string[]; removed: string[] }> {
+    if (!this.data || !this.side) return { ok: false, code: "wrong_phase" };
+    const before = this.side.bible;
+    let skipped = 0;
+    let research: string[] = [];
+    let removed: string[] = [];
+    const ok = await this.mergeSidecar(cur => {
+      skipped = 0;
+      let bible = change.list ? reconcile(cur.bible, change.list) : cur.bible;
+      for (const edit of change.edits ?? []) {
+        const next = applyBibleEdit(bible, edit);
+        if (grew(bible, next)) skipped++;
+        else bible = next;
+      }
+      const diff = diffBible(before, bible);
+      research = [
+        ...new Set([...diff.research, ...(change.extra ?? []).filter(id => bible.chapters.some(c => c.id === id))])
+      ];
+      removed = diff.removed;
+      if (!research.length && !removed.length) return { ...cur, bible };
+      const gone = new Set([...research, ...removed]);
+      const bibleRev = cur.bibleRev + 1;
+      const facts = Object.fromEntries(
+        Object.entries(cur.facts)
+          .filter(([id]) => !gone.has(id))
+          .map(([id, s]) => [id, { ...s, bibleRev }])
+      );
+      const factSummaries = Object.fromEntries(Object.entries(bible.factSummaries).filter(([id]) => !gone.has(id)));
+      return { ...cur, bibleRev, facts, bible: { ...bible, factSummaries } };
+    });
+    if (!ok) return { ok: false, code: "sidecar" };
+    const parts = change.list ? await this.chaptersFrom(change.list, this.data.chapters) : undefined;
+    this.commit(x => {
+      const chapters = { ...(parts?.chapters ?? x.chapters) };
+      for (const id of research)
+        if (chapters[id] && !["hand-edited", "kept", "removed"].includes(chapters[id].state))
+          chapters[id] = { ...chapters[id], state: "planned", attempts: 0 };
+      const edit = change.edit?.(x);
+      return {
+        ...x,
+        chapters,
+        order: parts?.order ?? x.order,
+        bibleRev: this.side!.bibleRev,
+        factsKey: factsKeyOf(this.side!.facts),
+        ...(edit ? { structureEdit: edit } : {})
+      };
+    });
+    return { ok: true, skipped, research, removed };
+  }
+  /**
+   * At the gate: takes back structure edits (`"all"`, or the chosen ones plus every later one that leans on them). Refused whole (`blocked`: the
+   * cards) when a parked note cannot go back because its place is taken or its Archive file is gone.
+   */
+  async undoStructure(opIds: string[] | "all"): Promise<Outcome & { blocked?: string[] }> {
+    const d = this.data;
+    const edit = d?.structureEdit;
+    if (!d || d.phase !== "gate" || !this.side) return { ok: false, code: "wrong_phase" };
+    if (this.driving || this.busy.has("chat")) return { ok: false, code: "busy" };
+    const undone = new Set(edit?.undone ?? []);
+    const live = (edit?.applied ?? []).filter(a => !undone.has(a.id));
+    const want = opIds === "all" ? live.map(a => a.id) : opIds.filter(id => live.some(a => a.id === id));
+    if (!edit || !want.length) return { ok: false, code: "nothing" };
+    this.busy.add("chat");
+    try {
+      return await this.withSide(async cx => {
+        const ids = undoClosure(live, want, edit.before.rootId);
+        const ops = inverseOps(live, ids);
+        const archived = edit.archived ?? {};
+        const cards = ops.flatMap(o => (o.kind === "restore" ? [o.card] : []));
+        const originals = Object.fromEntries(
+          cards.filter(c => archived[c] !== undefined).map(c => [c, originalPath(archived[c])])
+        );
+        const present = new Set<string>();
+        for (const path of [...Object.values(archived), ...Object.values(originals)])
+          if ((await this.vault.read(path)) !== null) present.add(path);
+        const plan = planRestore(archived, cards, originals, p => present.has(p));
+        if (plan.blocked.length) return { ok: false, code: "blocked", blocked: plan.blocked.map(b => b.card) };
+        const res = await this.host.undoStructure(ops, archived);
+        const now = this.data;
+        if (!now || now.runId !== d.runId || now.phase !== "gate" || this.disposed) return { ok: false, code: "stale" };
+        const back = new Set(plan.moves.map(m => m.card));
+        const r = await this.reshape({
+          list: res.chapters,
+          extra: live.flatMap(a => (ids.has(a.id) && a.op.kind === "merge" ? [a.op.into] : [])),
+          edit: x =>
+            x.structureEdit && {
+              ...x.structureEdit,
+              undone: [...(x.structureEdit.undone ?? []), ...ids],
+              archived: Object.fromEntries(Object.entries(x.structureEdit.archived ?? {}).filter(([c]) => !back.has(c)))
+            }
+        });
+        if (!r.ok) return r;
+        this.afterReshape(cx, r);
+        return { ok: true };
+      });
+    } finally {
+      this.busy.delete("chat");
+    }
+  }
+  /** Map changed under a paused run: "go on with the map as it is now" (chapters follow the map, new ones are researched, then the run continues). */
+  async keepMap(): Promise<Outcome> {
+    const d = this.data;
+    if (!d || d.pauseReason !== "map" || !this.side) return { ok: false, code: "wrong_phase" };
+    await this.driving?.catch(() => undefined);
+    if (this.busy.size) return { ok: false, code: "busy" };
+    this.busy.add("map");
+    try {
+      this.map = await this.host.readMap();
+      const list = this.mapChapters();
+      const ids = list.map(c => c.id);
+      const added = mapDifference(d, ids).added;
+      const r = await this.reshape({ list });
+      if (!r.ok) return r;
+      this.commit(x => {
+        const { pauseReason: _p, changed: _c, ...rest } = x;
+        const later = added.length > 0 && ["revising", "editing", "proofing"].includes(x.phase);
+        return {
+          ...rest,
+          accepted: ids,
+          ...(later ? { phase: "drafting" as const, editor: undefined } : {})
+        };
+      });
+    } finally {
+      this.busy.delete("map");
+    }
+    return this.resume();
+  }
+  /** After the run is done: the chief editor reads the whole book once more; only chapters whose text changed since are proofread again. */
+  async editAgain(): Promise<Outcome> {
+    const d = this.data;
+    if (!d || this.kind !== "usable" || d.phase !== "done" || !this.side) return { ok: false, code: "wrong_phase" };
+    if (this.driving || this.busy.size) return { ok: false, code: "busy" };
+    this.commit(x => ({
+      ...this.running(x),
+      phase: "editing",
+      phaseStartedAt: this.host.now(),
+      editor: { key: "", attempts: 0, open: [] }
+    }));
+    await this.launch();
+    return { ok: true };
+  }
+  /** "Find another picture" for one placed figure; `previous` is what to hand to {@link restoreFigure} for "put the old one back". Only pictures the program recorded (v2). */
+  async refindFigure(chapterId: string, hash: string): Promise<Outcome & { previous?: PlacedFigure }> {
+    const guard = this.sideGuard(chapterId);
+    if (guard) return guard;
+    this.busy.add(chapterId);
+    try {
+      return await this.withSide(async cx => {
+        const file = await this.readChapter(chapterId);
+        if (!file) return { ok: false, code: "missing" };
+        const rec = readBodyRecord(file.detail);
+        if (rec?.v !== 2) return { ok: false, code: "legacy_figure" };
+        const old = rec.figures?.find(f => f.hash === hash);
+        if (!old) return { ok: false, code: "no_figure" };
+        if (!mayRewriteRaw(file.raw)) return { ok: false, code: "locked" };
+        this.used = await this.usedHashes();
+        const r = await this.working(chapterId, "images", true, () =>
+          refind(old, this.imageEnv(cx, this.data!.chapters[chapterId].title))
+        );
+        if (!r.ok) return { ok: false, code: r.code };
+        if (!this.holds(cx)) return { ok: false, code: "stale" };
+        if (!composeFigure(r.figure)) return { ok: false, code: "no_picture" };
+        const code = await this.swapIn(cx, chapterId, old, r.figure);
+        return code === "ok" ? { ok: true, previous: old } : { ok: false, code };
+      });
+    } finally {
+      this.busy.delete(chapterId);
+    }
+  }
+  /** Puts `previous` (from {@link refindFigure}) back in place of the picture with `currentHash`. */
+  async restoreFigure(chapterId: string, previous: PlacedFigure, currentHash: string): Promise<Outcome> {
+    const guard = this.sideGuard(chapterId);
+    if (guard) return guard;
+    this.busy.add(chapterId);
+    try {
+      return await this.withSide(async cx => {
+        const file = await this.readChapter(chapterId);
+        const rec = file && readBodyRecord(file.detail);
+        if (!file || rec?.v !== 2) return { ok: false, code: file ? "legacy_figure" : "missing" };
+        const current = rec.figures?.find(f => f.hash === currentHash);
+        if (!current) return { ok: false, code: "no_figure" };
+        const code = await this.swapIn(cx, chapterId, current, previous);
+        return code === "ok" ? { ok: true } : { ok: false, code };
+      });
+    } finally {
+      this.busy.delete(chapterId);
+    }
+  }
+  private async swapIn(cx: Cx, id: string, from: PlacedFigure, to: PlacedFigure): Promise<string> {
+    let swapped = false;
+    const heading = SPLIT_LANGUAGES.test(this.map!.language) ? "圖片來源" : "Image sources";
+    const code = await this.rewriteDetail(cx, id, detail => {
+      const next = swapFigure(detail, from, to, heading);
+      swapped = next !== undefined;
+      return next ?? detail;
+    });
+    return code !== "ok" ? code : swapped ? "ok" : "missing_figure";
+  }
+  /** "Keep my version" of a hand-edited chapter: the program stops asking and leaves it alone. */
+  async keepChapter(chapterId: string): Promise<Outcome> {
+    const guard = this.sideGuard(chapterId);
+    if (guard) return guard;
+    this.busy.add(chapterId);
+    try {
+      return await this.withSide(async cx => {
+        const code = await this.rewriteDetail(cx, chapterId, keepDetail);
+        if (code !== "ok") return { ok: false, code };
+        const file = await this.readChapter(chapterId);
+        if (!file) return { ok: false, code: "missing" };
+        this.patch(chapterId, {
+          state: "kept",
+          rev: this.data!.chapters[chapterId].rev + 1,
+          fp: integrityFp(file.detail)
+        });
+        return { ok: true };
+      });
+    } finally {
+      this.busy.delete(chapterId);
     }
   }
 
@@ -578,24 +883,29 @@ export class BookRun {
           return last;
         };
         const rev = () => this.data!.chapters[chapterId].rev;
-        const drafted = await tries(() => draftChapter(this.env(cx), this.side!.bible, chapterId, sheet, target));
-        if (!drafted.ok) return { ok: false, code: drafted.code };
-        if ((await this.writeText(cx, chapterId, rev(), drafted.value, "drafted", { rerun: true, permit })) !== "ok")
-          return { ok: false, code: "write" };
-        const drafts = await this.snapshotTexts();
-        const revised = await tries(() =>
-          reviseChapter(this.env(cx), this.side!.bible, chapterId, drafts, sheet, target)
-        );
-        if (!revised.ok) return { ok: false, code: revised.code };
-        const now = await this.readChapter(chapterId);
-        if (
-          !now ||
-          (await this.writeText(cx, chapterId, rev(), revised.value, "revised", {
-            rerun: true,
-            permit: integrityFpRaw(now.raw)
-          })) !== "ok"
-        )
-          return { ok: false, code: "write" };
+        const rewrite = async (): Promise<{ ok: false; code: string } | undefined> => {
+          const drafted = await tries(() => draftChapter(this.env(cx), this.side!.bible, chapterId, sheet, target));
+          if (!drafted.ok) return { ok: false, code: drafted.code };
+          if ((await this.writeText(cx, chapterId, rev(), drafted.value, "drafted", { rerun: true, permit })) !== "ok")
+            return { ok: false, code: "write" };
+          const drafts = await this.snapshotTexts();
+          const revised = await tries(() =>
+            reviseChapter(this.env(cx), this.side!.bible, chapterId, drafts, sheet, target)
+          );
+          if (!revised.ok) return { ok: false, code: revised.code };
+          const now = await this.readChapter(chapterId);
+          if (
+            !now ||
+            (await this.writeText(cx, chapterId, rev(), revised.value, "revised", {
+              rerun: true,
+              permit: integrityFpRaw(now.raw)
+            })) !== "ok"
+          )
+            return { ok: false, code: "write" };
+          return undefined;
+        };
+        const failed = await this.working(chapterId, "write", true, rewrite);
+        if (failed) return failed;
         this.used = await this.usedHashes();
         await this.imageJob(cx, chapterId);
         await this.editorPass(cx, chapterId);
@@ -608,6 +918,29 @@ export class BookRun {
   }
 
   // ── plumbing ──
+  /** The book's chapters on the map now (the root's direct children). */
+  private mapChapters(): { id: string; title: string; path: string }[] {
+    const map = this.map!;
+    return map.cards.flatMap(c =>
+      c.parent === map.rootId && map.paths[c.id] !== undefined
+        ? [{ id: c.id, title: c.title, path: map.paths[c.id] }]
+        : []
+    );
+  }
+  /** The map's chapters no longer match what the run accepted: the run pauses (`map`) with the differing ids. True when it paused. */
+  private checkMap(): boolean {
+    const d = this.data;
+    if (!d || !this.map || d.phase === "planning" || d.phase === "done") return false;
+    const diff = mapDifference(
+      d,
+      this.mapChapters().map(c => c.id)
+    );
+    if (!diff.added.length && !diff.missing.length) return false;
+    if (d.status === "running") this.halt({ reason: "map" });
+    else this.commit(x => ({ ...x, pauseReason: "map" }));
+    this.commit(x => ({ ...x, changed: diff }));
+    return true;
+  }
   private sideGuard(chapterId: string): { ok: false; code: string } | undefined {
     if (!this.data || !this.side || !this.data.chapters[chapterId]) return { ok: false, code: "no_chapter" };
     if (this.driving || (this.data.status === "running" && this.data.phase !== "gate" && this.data.phase !== "done"))
@@ -638,9 +971,13 @@ export class BookRun {
   }
   /** Commits a change of the run state (in memory at once, to Map.md through one queue). */
   private commit(change: (d: BookRunData) => BookRunData): void {
+    if (this.disposed) return;
     const next = { ...change(this.data!), revision: this.data!.revision + 1 };
     this.data = next;
-    this.saves = this.saves.then(() => this.host.saveRun(next)).catch(() => this.host.log("book-save-failed"));
+    this.saves = this.saves
+      .then(() => (this.disposed ? undefined : this.host.saveRun(next)))
+      .catch(() => this.host.log("book-save-failed"));
+    this.notify();
   }
   private patch(id: string, change: Partial<ChapterRun>): void {
     this.commit(d => ({ ...d, chapters: { ...d.chapters, [id]: { ...d.chapters[id], ...change } } }));
@@ -656,6 +993,7 @@ export class BookRun {
   private alive(cx: Cx): boolean {
     const d = this.data;
     return (
+      !this.disposed &&
       !!d &&
       d.runId === cx.runId &&
       d.stopEpoch === cx.epoch &&
@@ -738,14 +1076,14 @@ export class BookRun {
     return this.enqueue("sidecar", async () => {
       const path = this.map!.sidecarPath;
       for (let n = 0; n < 3; n++) {
-        const text = await this.host.vault.read(path);
+        const text = await this.vault.read(path);
         const found = readSidecar(text);
         const cur = base ?? found ?? this.side;
         if (!cur) return false;
         const next = change(cur);
         if (!next) return false;
-        if (text !== null && (base || !found) && !(await this.host.vault.backup(path, text))) return false;
-        if (await this.host.vault.writeIf(path, text, sidecarText(next))) {
+        if (text !== null && (base || !found) && !(await this.vault.backup(path, text))) return false;
+        if (await this.vault.writeIf(path, text, sidecarText(next))) {
           this.side = next;
           return true;
         }
@@ -758,7 +1096,7 @@ export class BookRun {
   // ── chapters on disk ──
   private async readChapter(id: string): Promise<{ raw: string; detail: string; path: string } | undefined> {
     const path = this.data?.chapters[id]?.path;
-    const raw = path === undefined ? null : await this.host.vault.read(path);
+    const raw = path === undefined ? null : await this.vault.read(path);
     const detail = raw === null ? undefined : detailBlockOf(raw);
     return raw === null || detail === undefined || path === undefined ? undefined : { raw, detail, path };
   }
@@ -771,7 +1109,7 @@ export class BookRun {
         if (!file) return "missing";
         const next = change(file.detail);
         if (next === file.detail) return "ok";
-        const code = await writeChapter(this.host.vault, file.path, file.raw, withDetail(file.raw, next));
+        const code = await writeChapter(this.vault, file.path, file.raw, withDetail(file.raw, next));
         if (code === "ok") return "ok";
         if (code === "backup_failed") return code;
       }
@@ -779,7 +1117,7 @@ export class BookRun {
     });
   }
   private async classify(path: string): Promise<ChapterState> {
-    const raw = await this.host.vault.read(path);
+    const raw = await this.vault.read(path);
     if (raw === null) return "planned";
     return isKeptRaw(raw) ? "kept" : ["clean", "empty"].includes(bodyStateRaw(raw)) ? "planned" : "hand-edited";
   }
@@ -841,7 +1179,7 @@ export class BookRun {
   }
   private fields(id: string, patch: PipelineFieldsPatch): void {
     const path = this.data?.chapters[id]?.path;
-    if (path) void this.host.setFields(path, patch).catch(() => this.host.log("book-fields-failed"));
+    if (path && !this.disposed) void this.host.setFields(path, patch).catch(() => this.host.log("book-fields-failed"));
   }
   private needsReview(id: string, code: string): void {
     this.patch(id, { state: "needs-review" });
@@ -866,7 +1204,7 @@ export class BookRun {
           return "locked";
         }
         const next = withDetail(file.raw, assembleChapter(text));
-        const code = await writeChapter(this.host.vault, file.path, file.raw, next);
+        const code = await writeChapter(this.vault, file.path, file.raw, next);
         if (code === "backup_failed") return "failed";
         if (code === "conflict") continue;
         const ch = this.data!.chapters[id];
@@ -904,10 +1242,10 @@ export class BookRun {
           this.side!.bible
         );
         if (!res.applied.length) return { ...none, open: res.open, rejected: res.rejected.length };
-        const done = await commitApplied(this.host.vault, { [id]: { path: file.path, raw: file.raw } }, res, o.pass);
+        const done = await commitApplied(this.vault, { [id]: { path: file.path, raw: file.raw } }, res, o.pass);
         const lost = done.applied.length < res.applied.length && done.rejected.every(x => x.code !== "backup_failed");
         if (lost && n < 2) continue;
-        const after = done.applied.length ? detailBlockOf((await this.host.vault.read(file.path)) ?? "") : undefined;
+        const after = done.applied.length ? detailBlockOf((await this.vault.read(file.path)) ?? "") : undefined;
         if (after !== undefined) this.patch(id, { rev: this.data!.chapters[id].rev + 1, fp: integrityFp(after) });
         return { applied: done.applied, open: done.open, rejected: done.rejected.length, detail: after };
       }
@@ -1015,7 +1353,7 @@ export class BookRun {
         continue;
       }
       const job: Promise<void> = this.researchPool
-        .run(() => this.researchOne(cx, id))
+        .run(() => this.working(id, "plan", cx.side, () => this.researchOne(cx, id)))
         .catch(() => this.host.log("book-research-failed"))
         .finally(() => {
           if (this.research.get(id) === job) this.research.delete(id);
@@ -1073,7 +1411,15 @@ export class BookRun {
     this.advance(cx, "revising");
   }
   /** Draft or revise of one chapter: the call, then the write; out of attempts or an unwritable chapter ends in "needs-review" (a locked one in its own state). */
-  private async write(cx: Cx, id: string, state: ChapterState, call: () => Promise<StepResult<string>>): Promise<void> {
+  private write(cx: Cx, id: string, state: ChapterState, call: () => Promise<StepResult<string>>): Promise<void> {
+    return this.working(id, "write", cx.side, () => this.writeStep(cx, id, state, call));
+  }
+  private async writeStep(
+    cx: Cx,
+    id: string,
+    state: ChapterState,
+    call: () => Promise<StepResult<string>>
+  ): Promise<void> {
     if (!this.alive(cx)) return;
     const rev = this.data!.chapters[id].rev;
     const r = await this.chapterStep(cx, id, call);
@@ -1199,9 +1545,17 @@ export class BookRun {
   // the proofreader: one independent pass per chapter
   private async proofing(cx: Cx): Promise<void> {
     const t0 = Date.now();
-    const todo = effectiveOrder(this.data!).filter(
-      id => !this.data!.proof?.[id]?.done && (this.data!.proof?.[id]?.attempts ?? 0) < MAX_STEP_ATTEMPTS
-    );
+    const todo: string[] = [];
+    for (const id of effectiveOrder(this.data!)) {
+      const p = this.data!.proof?.[id];
+      if (!p?.done) {
+        if ((p?.attempts ?? 0) < MAX_STEP_ATTEMPTS) todo.push(id);
+        continue;
+      }
+      // a finished chapter is read again only when its text changed since its pass (the editor again, notes, a rerun)
+      const file = p.key ? await this.readChapter(id) : undefined;
+      if (file && integrityFp(file.detail) !== p.key) todo.push(id);
+    }
     await Promise.all(todo.map(id => this.writers.run(() => this.proofOne(cx, id))));
     if (!this.alive(cx)) return;
     this.mark("proof_ms", Date.now() - t0);
@@ -1214,7 +1568,10 @@ export class BookRun {
     this.mark("book_total_ms", Date.now() - this.runStart);
     this.commit(d => ({ ...this.running(d), status: "stopped", phase: "done", phaseStartedAt: this.host.now() }));
   }
-  private async proofOne(cx: Cx, id: string): Promise<void> {
+  private proofOne(cx: Cx, id: string): Promise<void> {
+    return this.working(id, "proof", cx.side, () => this.proofStep(cx, id));
+  }
+  private async proofStep(cx: Cx, id: string): Promise<void> {
     if (!this.alive(cx)) return;
     const ch = this.data!.chapters[id];
     const file = await this.readChapter(id);
@@ -1238,7 +1595,10 @@ export class BookRun {
         await this.mergeSidecar(cur => ({ ...cur, open: [...(cur.open ?? []), ...open] }));
         this.commit(d => ({
           ...d,
-          proof: { ...d.proof, [id]: { key, attempts, done: true } },
+          proof: {
+            ...d.proof,
+            [id]: { key: done.detail !== undefined ? integrityFp(done.detail) : key, attempts, done: true }
+          },
           editor: d.editor && { ...d.editor, open: [...d.editor.open, ...open.map(clip)] },
           chapters: {
             ...d.chapters,
@@ -1291,7 +1651,10 @@ export class BookRun {
     };
   }
   /** Fills every `vam-fig` marker of a chapter, one after the other: a found picture is placed, a failed slot is removed without a trace. */
-  private async imageJob(cx: Cx, id: string): Promise<void> {
+  private imageJob(cx: Cx, id: string): Promise<void> {
+    return this.working(id, "images", cx.side, () => this.imageSlots(cx, id));
+  }
+  private async imageSlots(cx: Cx, id: string): Promise<void> {
     const heading = SPLIT_LANGUAGES.test(this.map!.language) ? "圖片來源" : "Image sources";
     for (let guard = 0; guard < 24 && this.holds(cx); guard++) {
       const file = await this.readChapter(id);

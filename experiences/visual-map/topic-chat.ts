@@ -470,7 +470,14 @@ export class TopicChatWindow {
     const at = this.actionKeys.indexOf(this.doc?.activeElement as HTMLButtonElement);
     this.dropActionKeys();
     const enabled = !session.running && !this.submitting;
-    const key = (row: HTMLElement, cls: string, text: string, pressed: boolean, title: string | null, run: () => void): void => {
+    const key = (
+      row: HTMLElement,
+      cls: string,
+      text: string,
+      pressed: boolean,
+      title: string | null,
+      run: () => void
+    ): void => {
       const el = row.createEl("button", {
         cls,
         text,

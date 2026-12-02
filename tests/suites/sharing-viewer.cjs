@@ -147,9 +147,11 @@ test('AGPL distribution: plugin and share HTML carry both license texts and the 
   for (const file of ['LICENSE', 'LICENSES/Apache-2.0.txt']) assert.ok(shell.includes(escape(read(file))), `${file} full text is embedded`);
   assert.match(read('main.js'), /Apache License\n\/\/ Apache: Version 2\.0/);
   assert.match(shell, /Your map and media remain your content and are not relicensed by this viewer/);
-  assert.match(shell, /#vam-license-notice\{position:fixed;inset-inline:0;inset-block-end:0/);
-  assert.match(shell, /max-height:18vh;overflow:auto/);
-  assert.match(shell, /pointer-events:none;user-select:text/);
+  // The notice is one small button in a corner; the copyright line, the source offer and both texts open from it.
+  assert.match(shell, /#vam-license-notice\{position:fixed;inset-inline-start:8px;inset-block-end:8px/);
+  assert.match(shell, /<footer id="vam-license-notice">\n<details><summary>License<\/summary>\n<p>Viewer program: AGPL-3\.0-only\./);
+  assert.match(shell, /<\/pre>\n<\/details>\n<\/footer>/);
+  assert.match(shell, /details\[open\]\{[^}]*max-height:60vh;overflow:auto/);
   assert.doesNotMatch(shell, /<a\b[^>]*href=["']https?:/i, 'source offer is visible text and causes no automatic network request');
 });
 

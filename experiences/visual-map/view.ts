@@ -1903,6 +1903,8 @@ export class VisualAgentMapView extends ItemView {
   private researchTick: number | null = null;
   /** The picture-book start card while it is open (closed with the view). */
   private bookStartModal: BookStartModal | null = null;
+  /** The start card's last grey suggestions, by map, root and settings (a reopen makes no new call). */
+  private bookSuggestCache: { key: string; value: BookSettings } | null = null;
   private researchRenderTimer: number | null = null;
   /** Persistent, visually hidden live region for research stage changes; outside contentEl so a render never rebuilds it. */
   private announcer: HTMLElement | null = null;
@@ -21571,9 +21573,10 @@ export class VisualAgentMapView extends ItemView {
     const rootNote = root ? await this.plugin.repo.readNote(root.path).catch(() => null) : null;
     if (this.closed || this.bookStartModal?.isShown) return;
     const settings = this.plugin.settings;
-    // The grey suggestions: one call on the picture model, dropped when the card closes (Start, Cancel, view closed) or after 20 s.
+    // The grey suggestions: one call on the picture model when the card asks (its fields first shown), dropped when the card closes
+    // (Start, Cancel, view closed) or 20 s after it was asked.
     const suggesting = new AbortController();
-    const suggestTimer = window.setTimeout(() => suggesting.abort(), BOOK_SUGGEST_TIMEOUT_MS);
+    let suggestTimer: number | null = null;
     // A chapter not loaded into the view is named by its file name, so a deleted chapter of the same name is not reported as gone.
     const chapterTitles = new Map(
       map.nodes.map(node => [
@@ -21601,9 +21604,10 @@ export class VisualAgentMapView extends ItemView {
       // The chat beside the fields: one call per sentence, on the plan model the card shows now (the card owns the abort and the timeout).
       editSettings: (request, signal) => settingsCalls.edit(request, signal),
       onClose: () => {
-        window.clearTimeout(suggestTimer);
+        if (suggestTimer !== null) window.clearTimeout(suggestTimer);
         suggesting.abort();
       },
+      requestSuggestions: () => requestSuggestions(),
       onStart: (patch, picked) => {
         void this.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
@@ -21635,8 +21639,19 @@ export class VisualAgentMapView extends ItemView {
     });
     const ownSettings: BookSettings = rootNote?.bookSettings ?? {};
     const suggestCall = !!root && BOOK_SETTING_FIELDS.some(field => !ownSettings[field]?.trim());
-    if (root && suggestCall) {
-      const children = map.nodes.filter(node => node.parentId === root.id).slice(0, 40);
+    const children = root ? map.nodes.filter(node => node.parentId === root.id).slice(0, 40) : [];
+    // A reopened card on the same map, root and settings shows the last answer again instead of a new call.
+    const cacheKey = JSON.stringify([
+      path,
+      rootNote?.title ?? "",
+      rootNote?.summary ?? "",
+      ownSettings,
+      children.map(node => node.id)
+    ]);
+    const requestSuggestions = (): void => {
+      if (!root || !suggestCall) return modal.setSuggestions(null);
+      if (this.bookSuggestCache?.key === cacheKey) return modal.setSuggestions(this.bookSuggestCache.value);
+      suggestTimer = window.setTimeout(() => suggesting.abort(), BOOK_SUGGEST_TIMEOUT_MS);
       const request = (async (): Promise<BookSettings | null> => {
         const chapters = (
           await Promise.all(
@@ -21660,15 +21675,16 @@ export class VisualAgentMapView extends ItemView {
       );
       // Failed, timed out or late: the fields stay blank and the card starts as usual.
       void Promise.race([request, dropped]).then(
-        found => modal.setSuggestions(found),
+        found => {
+          if (found) this.bookSuggestCache = { key: cacheKey, value: found };
+          modal.setSuggestions(found);
+        },
         () => modal.setSuggestions(null)
       );
       request.catch(() => undefined);
-    }
+    };
     this.bookStartModal = modal;
     this.openMapModal(modal);
-    // No call is made (every field filled, or no root): the "thinking up suggestions" line must not stay.
-    if (!suggestCall) modal.setSuggestions(null);
   }
   /** True while a conversation chain or a multi-select research holds this map: a picture-book run must not start or write then. */
   bookPipelineBlocked(): boolean {

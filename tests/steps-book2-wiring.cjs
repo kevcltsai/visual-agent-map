@@ -145,6 +145,27 @@ test('wiring: a Map.md write that changes the card tree while the plan waits at 
   assert.equal(dataOf(t.plugin).phase, 'done');
 });
 
+test('B5 wiring: a reload (new engines over the same vault) makes no model call; resuming the book stopped at the plan gate makes none either once its research is in', async () => {
+  const t = await setup();
+  await t.plugin.startBookPipeline(MAP);
+  await t.plugin.bookRun(MAP).whenIdle();
+  assert.equal(dataOf(t.plugin).phase, 'gate');
+  const before = t.model.calls.length;
+  // Plugin disable/enable or reload: fresh engines, nothing loaded yet; the chapter-note scan and the bar load the run again.
+  t.plugin.bookRuns = new BookRuns((mapPath, onChange) => Object.assign(createBookHost(t.plugin.bookHostDeps(mapPath, onChange)), { images: { slotMs: 0, spacingMs: 0 } }));
+  t.plugin.bookLoads = new Map();
+  await t.plugin.loadedBookRun(MAP);
+  await t.plugin.bookRun(MAP).whenIdle();
+  await tick();
+  assert.equal(dataOf(t.plugin).status, 'stopped', 'the gate that was waiting reads stopped after the reload');
+  assert.deepEqual(t.model.calls.slice(before), [], 'the reload makes no model call');
+  assert.deepEqual(JSON.parse(JSON.stringify(await t.plugin.resumeBookPipeline(MAP))), { ok: true });
+  await t.plugin.bookRun(MAP).whenIdle();
+  await tick();
+  assert.equal(dataOf(t.plugin).phase, 'gate', 'it waits at the gate again');
+  assert.deepEqual(t.model.calls.slice(before), [], 'resuming at the gate makes no model call (the research is in the sidecar)');
+});
+
 test('wiring: onunload disposes every engine: a start after it is refused, never run', async () => {
   const t = await setup();
   await t.plugin.startBookPipeline(MAP);

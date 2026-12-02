@@ -1987,7 +1987,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-topic-chat-input { padding: 0; font: inherit; line-height: var(--line-height-normal); }
 .vam-topic-chat-input::placeholder { color: var(--text-faint); }
 .vam-topic-chat-kinds { display: flex; flex-wrap: wrap; gap: 16px; }
-.vam-topic-chat-methods { display: flex; flex-wrap: wrap; gap: 4px; }
+.vam-topic-chat-methods { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.vam-topic-chat-methods::-webkit-scrollbar { display: none; }
+.vam-topic-chat-composer .vam-topic-chat-methods button.vam-topic-chat-method { flex: 0 0 auto; white-space: nowrap; }
 .vam-topic-chat-composer button.vam-topic-chat-action, .vam-topic-chat-composer button.vam-topic-chat-method { height: auto; border: 0; background: transparent; box-shadow: none; font-size: var(--font-ui-small); cursor: pointer; }
 .vam-topic-chat-composer button.vam-topic-chat-action { padding: 2px 2px 4px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--text-muted); }
 .vam-topic-chat-composer button.vam-topic-chat-action[aria-pressed="true"] { border-bottom-color: var(--interactive-accent); color: var(--text-accent); font-weight: var(--font-semibold); }

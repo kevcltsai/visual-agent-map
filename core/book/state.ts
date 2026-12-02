@@ -26,7 +26,7 @@ const isCount = (v: unknown): v is number => typeof v === "number" && Number.isI
 const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
 const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.every(isText);
 
-// ── frontmatter (keys as v1; `pipeline-role` / `pipeline-seam` are neither read into the fields nor written) ──
+// ── frontmatter (keys as v1; `pipeline-role` / `pipeline-seam` are neither read into the fields nor written; see roleIsOwners) ──
 export const readPipelineStage = (v: unknown): PipelineStage | undefined => PIPELINE_STAGES.find(s => s === v);
 export const readBookRole = (v: unknown): BookRole | undefined => BOOK_ROLES.find(r => r === v);
 const readRoleBy = (v: unknown): BookRoleBy | undefined => (v === "owner" || v === "ai" ? v : undefined);
@@ -35,6 +35,18 @@ export function plainPipelineLine(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const line = value.replace(/\s+/g, " ").trim();
   return line ? Array.from(line).slice(0, PIPELINE_ISSUE_MAX).join("") : undefined;
+}
+/**
+ * Whether a chapter's role is the owner's: `book-role-by: owner`, or a legacy v1 note with no `book-role-by` whose `pipeline-role`
+ * (the pipeline's own choice) is present and differs from `book-role` (the owner changed it by hand). Once `book-role-by` is written
+ * it decides alone: v2 never updates the stale `pipeline-role` line. Reads the raw frontmatter: the fields do not carry `pipeline-role`.
+ */
+export function roleIsOwners(fm: Record<string, unknown>): boolean {
+  const raw = fm["book-role-by"];
+  const by = typeof raw === "string" ? raw.trim().toLowerCase() : raw;
+  if (by !== undefined && by !== null && by !== "") return by === "owner" || by === true;
+  const legacy = fm["pipeline-role"];
+  return legacy !== undefined && legacy !== null && legacy !== "" && legacy !== fm["book-role"];
 }
 export function readPipelineFields(fm: Record<string, unknown>): PipelineFields {
   const stage = readPipelineStage(fm["pipeline-stage"]);
@@ -181,11 +193,16 @@ export function readBookRun(map: { bookPipeline?: unknown }): BookRead {
 export const stoppedOnLoad = (data: BookRunData): BookRunData =>
   data.status === "running" ? { ...data, status: "stopped" } : data;
 
-/** What a book takes from the map's cards while it owns the map: card AI until done, structure edits except at the gate. */
-export function bookCardLock(phase: BookRunData["phase"] | undefined): { ai: boolean; structure: boolean } {
-  return phase === undefined || phase === "done"
-    ? { ai: false, structure: false }
-    : { ai: true, structure: phase !== "gate" };
+/**
+ * What a book takes from the map's cards while it owns the map: card AI until done, structure edits except at the gate. A stopped
+ * book still owns the map (until it continues to done or is given up); `stopped` lets the reason say so.
+ */
+export function bookCardLock(
+  phase: BookRunData["phase"] | undefined,
+  stopped = false
+): { ai: boolean; structure: boolean; stopped?: true } {
+  if (phase === undefined || phase === "done") return { ai: false, structure: false };
+  return { ai: true, structure: phase !== "gate", ...(stopped ? { stopped: true as const } : {}) };
 }
 /** The chapters the run works on: `order` without the removed ones. */
 export const effectiveOrder = (data: Pick<BookRunData, "order" | "chapters">): string[] =>

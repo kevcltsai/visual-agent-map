@@ -145,15 +145,8 @@ import {
 import { upgradeLegacyAimText } from "./core/legacy-names";
 import { managedNodeIds } from "./core/argument-map/model";
 import { isNoteBackupPath } from "./core/blocks/block-files";
-import {
-  bookSettingsFrontmatter,
-  pipelineFrontmatter,
-  readBookSettings,
-  readPipelineFields,
-  type BookRole,
-  type BookSettingsPatch,
-  type PipelineFieldsPatch
-} from "./core/book-pipeline/model";
+import { bookSettingsFrontmatter, pipelineFrontmatter, readBookSettings, readPipelineFields } from "./core/book/state";
+import type { BookRole, BookSettingsPatch, PipelineFieldsPatch } from "./core/book/types";
 export type { ReasoningLevel, ResearchDepth, ResearchMode, VisualMode, VisualReference } from "./ai/types";
 export { normalizeReasoningLevel } from "./ai/task-policy";
 export { linkAlias, safeName } from "./core/repository-names";
@@ -1569,33 +1562,9 @@ export class Repository {
     if (!Object.keys(values).length) return;
     await this.app.vault.process(this.file(path), content => setFrontmatterKeys(content, values));
   }
-
-  /**
-   * Writes the pipeline's role choice (`book-role` and `pipeline-role` together) only while the card's role is still the pipeline's:
-   * decided inside the same file transaction. A `book-role` that differs from a present `pipeline-role` was changed by hand and stays.
-   * Returns whether it wrote. A note without `pipeline-role` (older data) is written as before.
-   */
-  async writePipelineRole(path: string, role: BookRole): Promise<boolean> {
-    let wrote = false;
-    await this.app.vault.process(this.file(path), content => {
-      const fm = readPipelineFields(frontmatter(content));
-      const byHand = !!fm.pipelineRole && !!fm.bookRole && fm.bookRole !== fm.pipelineRole;
-      // An owner choice (even the same value as the pipeline's) and a hand edit both keep the role; a hand edit is recorded as the owner's.
-      if (fm.bookRoleBy === "owner" || byHand) {
-        return byHand && fm.bookRoleBy !== "owner"
-          ? setFrontmatterKeys(content, pipelineFrontmatter({ bookRoleBy: "owner" }))
-          : content;
-      }
-      wrote = true;
-      return setFrontmatterKeys(content, pipelineFrontmatter({ bookRole: role, pipelineRole: role }));
-    });
-    return wrote;
-  }
-
   /**
    * The owner's chapter-role choice from the card menu, in one guarded file transaction: a role writes `book-role` and
-   * `book-role-by: owner` (also when the value is unchanged); "ai" writes `book-role-by: ai` and sets `pipeline-role` to the
-   * current `book-role`, so the next plan may change it and a hand-edit check does not read it as the owner's.
+   * `book-role-by: owner` (also when the value is unchanged); "ai" writes `book-role-by: ai`, so the next plan may change the role.
    */
   async writeBookRoleChoice(
     path: string,
@@ -1607,11 +1576,7 @@ export class Repository {
       content => {
         if (choice !== "ai")
           return setFrontmatterKeys(content, pipelineFrontmatter({ bookRole: choice, bookRoleBy: "owner" }));
-        const role = readPipelineFields(frontmatter(content)).bookRole;
-        return setFrontmatterKeys(
-          content,
-          pipelineFrontmatter({ bookRoleBy: "ai", ...(role ? { pipelineRole: role } : {}) })
-        );
+        return setFrontmatterKeys(content, pipelineFrontmatter({ bookRoleBy: "ai" }));
       },
       options
     );

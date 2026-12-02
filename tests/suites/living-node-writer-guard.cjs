@@ -43,15 +43,13 @@ function unflaggedCalls() {
   return found;
 }
 const ALLOWED = {
-  'core/book-pipeline/plan-edit.ts': { reason: 'plan-edit ports: owner-authorized plan edits, not AI', calls: {'updateNoteGuarded': 3} },
   'core/repository-relocation.ts': { reason: 'folder relocation rewrites, not AI', calls: {'vault.process': 2} },
   'core/repository-workspace-move.ts': { reason: 'workspace move rewrites, not AI', calls: {'vault.process': 1} },
   'experiences/markdown-context/annotations/controller.ts': { reason: 'editor-side AI writer (reading view only); textRefusal (ai-locked + livingEditorRefusal) runs on the same text inside the process callback, asserted in support-annotation-guards.cjs', calls: {'vault.process': 1} },
   'experiences/markdown-context/image-translate-action.ts': { reason: 'editor-side AI writer; livingEditorRefusal runs before the write', calls: {'vault.process': 1} },
   'experiences/visual-map/argument-run.ts': { reason: 'AI writer through a port; main.ts wires updateNote to updateNoteGuarded with rejectAiCard (asserted below)', calls: {'updateNote': 2} },
-  'experiences/visual-map/book-pipeline-run.ts': { reason: 'AI writer through ports; main.ts and view.ts wrap them with rejectAiCard (asserted below); writePipelineFields/Role are pipeline metadata', calls: {'updateNoteGuarded': 12, 'updateNoteRawGuarded': 11, 'writePipelineFields': 6, 'writePipelineRole': 1} },
-  'experiences/visual-map/book-plan-chat.ts': { reason: 'forwards the same wrapped ports', calls: {'updateNoteGuarded': 2, 'updateNoteRawGuarded': 2} },
-  'experiences/visual-map/book-structure-port.ts': { reason: 'title rewrite inside a map transaction, not AI content', calls: {'updateNote': 1} },
+  'experiences/visual-map/book-run.ts': { reason: 'book host adapter: chapter writes go through updateNoteRawGuarded with rejectAiCard; writePipelineFields is pipeline metadata', calls: {'writePipelineFields': 1} },
+  'experiences/visual-map/book-run-structure.ts': { reason: 'title rewrite inside a map transaction, not AI content', calls: {'updateNote': 1} },
   'experiences/visual-map/chat-action-writer.ts': { reason: 'chat actions; map-chat-guard refuses Living Node notes first (living_node_protected) and the view port passes rejectAiCard on content', calls: {'noteChange': 2, 'vault.process': 2, 'writeTopicAppearance': 1, 'writeTopicKind': 1, 'writeHypothesisLeaning': 1, 'writeHypothesisStrength': 1} },
   'experiences/visual-map/living-node-charts.ts': { reason: 'chart step write of a committed card: same-bytes guard plus its own lease, like the formal commit', calls: {'updateNoteRawGuarded': 1} },
   'experiences/visual-map/living-node-markdown.ts': { reason: 'formal-commit port type and its own commit write', calls: {'updateNoteRawGuarded': 2} },
@@ -62,7 +60,7 @@ const ALLOWED = {
   'experiences/visual-map/outline-import.ts': { reason: 'summary of a card created by the import, not an existing Living Node', calls: {'updateNote': 1} },
   'experiences/visual-map/topic-run.ts': { reason: 'status stamps; content writes carry writeOptions with newVisualReferences (asserted below)', calls: {'updateNote': 3} },
   'experiences/visual-map/view.ts': { reason: 'owner UI actions (metadata, cover, merge stamp, undo restore), chat picture cover (checked on its own bytes); chat content goes through noteChange with the flag', calls: {'noteChange': 7, 'vault.process': 9, 'updateNote': 4, 'writeTopicAppearance': 3, 'writeAiLocked': 3, 'writeBookRoleChoice': 1, 'writeAiCard': 2, 'writeHypothesisStrength': 1, 'writeHypothesisLeaning': 1, 'writeTopicKind': 1, 'writeTopicLinks': 1, 'writeTopicMarkers': 1, 'writeTopicColor': 1, 'writeTopicStyle': 1, 'writeBookSettings': 1, 'updateNoteRawGuarded': 1, 'writeNoteStyle': 1} },
-  'main.ts': { reason: 'formal-commit port rawGuarded; pipeline field ports; processNote port for image translate (gated above)', calls: {'updateNoteRawGuarded': 1, 'writePipelineFields': 2, 'writePipelineRole': 1, 'vault.process': 1} }
+  'main.ts': { reason: 'formal-commit port rawGuarded; the picture-book host repo passes rawGuarded/writePipelineFields through (book-run.ts flags its writes, asserted below); processNote port for image translate (gated above)', calls: {'updateNoteRawGuarded': 2, 'writePipelineFields': 1, 'vault.process': 1} }
 };
 
 test('living node writer guard: every guarded-writer call outside repository.ts has an admission flag in its own call expression or is allow-listed', () => {
@@ -83,11 +81,7 @@ test('living node writer guard: shared writer options and the AI ports keep thei
   const read = name => fs.readFileSync(path.join(root, name), 'utf8');
   for (const line of read('experiences/visual-map/topic-run.ts').split('\n').filter(l => /const writeOptions\s*=/.test(l)))
     assert.match(line, /newVisualReferences: true/);
-  for (const name of ['main.ts', 'experiences/visual-map/view.ts']) {
-    const source = read(name);
-    assert.match(source, /updateNoteGuarded\(path, patch, \{ \.\.\.options, rejectAiCard: true \}\)/, name);
-    assert.match(source, /updateNoteRawGuarded\(path, transform, \{ \.\.\.options, rejectAiCard: true \}\)/, name);
-  }
+  assert.equal((read('experiences/visual-map/book-run.ts').match(/rejectAiCard: true/g) ?? []).length, 2, 'book host flags its guarded note writes');
   assert.match(read('main.ts'), /updateNoteGuarded\(path, patch, \{ rejectAiCard: true \}\)/, 'argument-run port');
   assert.match(read('experiences/visual-map/view.ts').replace(/\s+/g, ' '), /noteChange\( again\.node, \{ detail:[^;]*?, true \)/, 'chat picture placement passes rejectAiCard');
 });

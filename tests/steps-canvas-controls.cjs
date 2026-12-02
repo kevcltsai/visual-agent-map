@@ -27,7 +27,8 @@ function harness({ nodes = messy(), aim = false } = {}) {
   Object.assign(view, {
     map: { id: 'm', title: 'M', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, ...(aim ? { aim: true } : {}) },
     path: 'a.md', closed: false, mapOpenEpoch: 0, presentation: false, history: new History(), selection: new TopicSelection(),
-    notesLoading: () => false, canPresent: () => true, argumentLive: () => false, showMenuUnder() {}
+    notesLoading: () => false, canPresent: () => true, argumentLive: () => false, showMenuUnder() {},
+    plugin: { settings: { autoTidyOnFold: false } }
   });
   view.writes = 0; view.queue = []; view.selectionCalls = 0;
   view.enqueue = work => { view.queue.push(work()); };
@@ -198,14 +199,16 @@ test('P2: the header ⋯ menu has no Layout and no Select several; three groups 
   assert.equal(menu.rows.filter(r => r.label).length, 0, 'no setIsLabel rows: a label is bigger than the items and takes keyboard focus');
 });
 
-test('P2: Layout menu: Tidy map first with the T hint, then a separator, Direction, Spacing, Expand / collapse', () => {
+test('P2: Layout menu: Tidy map first with the T hint, the tidy-after-fold switch, then a separator, Direction, Spacing, Expand / collapse', () => {
   const view = harness();
   const menu = menuOf(view);
   view.fillLayoutMenu(menu);
-  const [first, second] = menu.rows;
+  const [first, second, third] = menu.rows;
   assert.equal(first.title, en('ui.tidy_map'));
   assert.equal(first.hint, 'T');
-  assert.equal(second.kind, 'sep');
+  assert.equal(second.title, en('ui.tidy_on_fold'));
+  assert.equal(second.checked, false);
+  assert.equal(third.kind, 'sep');
   const titles = rowsText(menu.rows);
   assert.ok(titles.includes(en('ui.layout_direction')));
   assert.ok(titles.indexOf(en('ui.layout_direction')) < titles.indexOf(en('ui.layout_spacing')));

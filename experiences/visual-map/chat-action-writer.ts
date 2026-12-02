@@ -232,14 +232,9 @@ export interface ChatWriterPorts {
   noteChatOwnFile(path: string, text: string, created: boolean): void;
   /** The vault file at `path`, or null when there is none (or it is not a file). */
   fileOf(path: string): TFile | null;
-  /** Writes an `edit_book_plan` reply to the cards of the book plan under review (see book-plan-chat.ts). */
+  /** Applies an `edit_book_plan` reply to the plan at the gate through the book run (see book-ui-chat.ts). */
   applyBookPlanEdit(
     action: Extract<MapChatAction, { kind: "edit_book_plan" }>,
-    baseline: Pick<MapChatContext, "bookPlan">
-  ): Promise<ChatOutcome>;
-  /** Writes an `edit_book_thread` reply to the root note's thread lines. */
-  applyBookThreadEdit(
-    action: Extract<MapChatAction, { kind: "edit_book_thread" }>,
     baseline: Pick<MapChatContext, "bookPlan">
   ): Promise<ChatOutcome>;
   /** Applies an `edit_book_structure` reply through the book run (never the generic map writer). */
@@ -295,7 +290,6 @@ export class ChatActionWriter {
     const gone = skipped("ui.map_chat_skip_topic_gone");
     const done: ChatOutcome = { status: "done" };
     if (action.kind === "edit_book_plan") return this.ports.applyBookPlanEdit(action, baseline);
-    if (action.kind === "edit_book_thread") return this.ports.applyBookThreadEdit(action, baseline);
     if (action.kind === "edit_book_structure") return this.ports.applyBookStructureEdit(action, baseline);
     const configDir = this.app.vault.configDir;
     /** The real id behind an id of the reply; null when it names a card of this reply that was never created. */

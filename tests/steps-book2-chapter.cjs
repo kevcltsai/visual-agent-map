@@ -190,7 +190,7 @@ const GOLDEN = {
   ],
   [
    "%%vam-trial:a%% and %% vam-review:z",
-   "％％vam-trial:a%% and ％％ vam-review:z"
+   "％％vam-trial:a％％ and ％％ vam-review:z"
   ],
   [
    "[!note] fine",
@@ -235,6 +235,8 @@ test('v1 judgement is the same as the old code: state, fingerprint, kept, record
 test('fencedLines and neutralizeText give the old outputs', () => {
   assert.deepEqual(plain(cf.fencedLines(GOLDEN.fenced.lines)), GOLDEN.fenced.flags);
   for (const [input, want] of GOLDEN.neutral) assert.equal(cf.neutralizeText(input), want);
+  assert.equal(cf.neutralizeText('> [!vam-review] a %%vam-review:r:n:f%%'), '> [!note] a ％％vam-review:r:n:f％％', 'the closing %% too: no lone %% opens an Obsidian comment');
+  assert.equal(cf.neutralizeText('%%vam-trial:a 和 %%真的%%'), '％％vam-trial:a 和 %%真的%%', 'an author comment later on the line keeps its own %% pair');
 });
 
 test('v:1 unfinished, v:1 done and v:3 records: each read as what it is', () => {

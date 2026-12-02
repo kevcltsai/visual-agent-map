@@ -42,7 +42,6 @@
               "link_anchor",
               "read_md_file",
               "edit_book_plan",
-              "edit_book_thread",
               "place_image",
               "configure_ai_card",
               "move_anchor"
@@ -262,65 +261,136 @@
           "note": {
             "type": "string"
           },
-          "changes": {
+          "edits": {
             "type": "array",
             "items": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "id": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "chapter",
+                    "book"
+                  ]
+                },
+                "chapterId": {
+                  "type": "string"
+                },
+                "thesis": {
                   "type": "string"
                 },
                 "covers": {
-                  "type": "string"
-                },
-                "points": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   }
                 },
-                "entry": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "intro",
+                    "body",
+                    "gallery",
+                    "closing",
+                    ""
+                  ]
+                },
+                "bridge": {
                   "type": "string"
                 },
-                "handoff": {
-                  "type": "string"
-                },
-                "previous": {
-                  "type": "string"
-                },
-                "checklist": {
+                "examples": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
-                      "type": {
-                        "type": "string",
-                        "enum": [
-                          "structure",
-                          "fact"
-                        ]
+                      "name": {
+                        "type": "string"
                       },
-                      "text": {
+                      "angle": {
                         "type": "string"
                       }
                     },
                     "required": [
-                      "type",
-                      "text"
+                      "name",
+                      "angle"
+                    ]
+                  }
+                },
+                "reader": {
+                  "type": "string"
+                },
+                "goal": {
+                  "type": "string"
+                },
+                "through": {
+                  "type": "string"
+                },
+                "architecture": {
+                  "type": "string",
+                  "enum": [
+                    "narrative",
+                    "chronological",
+                    "portraits",
+                    "case",
+                    "investigation",
+                    "journey",
+                    "essays",
+                    "debate",
+                    "textbook",
+                    ""
+                  ]
+                },
+                "threads": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "character",
+                          "question",
+                          "setup"
+                        ]
+                      },
+                      "plantIn": {
+                        "type": "string"
+                      },
+                      "payoffIn": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "kind",
+                      "plantIn",
+                      "payoffIn"
                     ]
                   }
                 }
               },
               "required": [
-                "id",
+                "kind",
+                "chapterId",
+                "thesis",
                 "covers",
-                "points",
-                "entry",
-                "handoff",
-                "previous",
-                "checklist"
+                "role",
+                "bridge",
+                "examples",
+                "reader",
+                "goal",
+                "through",
+                "architecture",
+                "threads"
               ]
             }
           }
@@ -365,7 +435,7 @@
           "x",
           "y",
           "note",
-          "changes"
+          "edits"
         ]
       }
     },

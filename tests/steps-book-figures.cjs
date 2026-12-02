@@ -2,8 +2,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
-const spec = S.load('core/book-pipeline/figure-spec.ts');
-const layout = S.load('core/book-pipeline/figure-layout.ts');
+const spec = S.load('experiences/book-figures/figure-spec.ts');
+const layout = S.load('experiences/book-figures/figure-layout.ts');
 
 const parse = raw => {
   const r = spec.parseFigure(raw);

@@ -36,7 +36,7 @@ import type {
   MapChatTurnHandle
 } from "./map-chat";
 import { newChatWork, type ChatChainRun, type ChatRoundWork, type MapChatChainRunner } from "./map-chat-chain-run";
-import { bookPlanDiff, bookStructureCard, bookThreadDiff } from "./book-plan-diff";
+import { baselineOfContext, bibleEditDiff, structureEdits } from "./book-ui-chat";
 import { planGhostRelations, planGhostSpecs, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
 import type { TransactionEntry } from "./map-transaction";
 import type { MapChatTurnRecord, TurnEndFields } from "./map-chat-turn-record";
@@ -376,22 +376,27 @@ export class MapChatConversation {
       this.ports.actionLabel(result.actions[index], refTitles, baseline.selectedIds ?? [])
     );
     // A change to the book plan shows each card as before and after, with its own two buttons.
-    const bookDiffs = result.actions.flatMap(action =>
-      action.kind === "edit_book_plan" ? (bookPlanDiff(action, baseline) ?? []) : []
-    );
-    const threadCard = result.actions.flatMap(action =>
-      action.kind === "edit_book_thread" ? (bookThreadDiff(action, baseline) ?? []) : []
-    );
-    const structureCards = result.actions.flatMap(action =>
-      action.kind === "edit_book_structure" ? (bookStructureCard(action, baseline) ?? []) : []
-    );
-    // In the order the reply is applied: the thread, the cards' plans, the structure.
-    const diffs = [...threadCard.slice(0, 1), ...bookDiffs, ...structureCards];
+    const bookBaseline = baselineOfContext(baseline.bookPlan);
+    const bookDiffs = bookBaseline
+      ? (bibleEditDiff(
+          result.actions.flatMap(action => (action.kind === "edit_book_plan" ? action.edits : [])),
+          bookBaseline
+        ) ?? [])
+      : [];
+    const structureCards = bookBaseline
+      ? (bibleEditDiff(
+          result.actions.flatMap(action =>
+            action.kind === "edit_book_structure" ? structureEdits(action.items, bookBaseline) : []
+          ),
+          bookBaseline
+        ) ?? [])
+      : [];
+    // In the order the reply is applied: the plan edits, then the structure.
+    const diffs = [...bookDiffs, ...structureCards];
     const diff = diffs.length ? diffs : undefined;
     // A kind whose card is shown is not listed again as a group line; a kind without a card (nothing to show) still is.
     const carded = new Set<string>([
       ...(bookDiffs.length ? ["edit_book_plan"] : []),
-      ...(threadCard.length ? ["edit_book_thread"] : []),
       ...(structureCards.length ? ["edit_book_structure"] : [])
     ]);
     // The same lines by kind of work, so a 100-action plan reads as five folded lists. Next to a diff the groups are the other actions
@@ -414,11 +419,7 @@ export class MapChatConversation {
     });
     // Nothing in the reply can be applied: the structure cards only say what was refused (no cost note then) and no other action is left.
     const noApply =
-      !!diff &&
-      !groups.length &&
-      !bookDiffs.length &&
-      !threadCard.length &&
-      structureCards.every(card => card.note === undefined);
+      !!diff && !groups.length && !bookDiffs.length && structureCards.every(card => card.note === undefined);
     rows.push(
       ...(result.suggestions ?? []).map((suggestion, at): MapChatSuggestionRow => {
         const row: MapChatSuggestionRow = {
@@ -1105,7 +1106,8 @@ function planTargetIds(
   for (const action of actions) {
     read(action);
     if (action.kind === "edit_book_structure") for (const item of action.items) read(item);
-    if (action.kind === "edit_book_plan") for (const change of action.changes) take(change.id);
+    if (action.kind === "edit_book_plan")
+      for (const edit of action.edits) if (edit.kind === "chapter") take(edit.chapterId);
   }
   // Children are found by parent, so the descendants of a branch delete are named too.
   for (let at = 0; at < branches.length; at++)

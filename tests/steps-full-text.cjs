@@ -193,7 +193,7 @@ test('not a full-text request: nothing is fetched and the detail is unchanged', 
 test('the fetched text survives the note write path word for word (headings, html and callouts inside stay inert)', () => {
   const ru = S.load('ai/result-utils.ts');
   const mi = S.load('ai/markdown-intake.ts');
-  const ns = S.load('core/book-pipeline/note-sections.ts');
+  const ns = S.load('core/book/chapter-file.ts');
   const dt = S.load('ai/detail-templates.ts');
   const text = SKILL + '\n### Deep\n> [!note] hi\n<iframe src="https://e.org"></iframe>\n![[secret.png]]\n- [ ] task';
   const detail = ft.attachFullText(DETAIL, [{ ok: true, url: RAW, name: 'SKILL.md', text }], 'zh-TW');

@@ -10,6 +10,9 @@ import {
   FACT_SUMMARY_MAX,
   PROOF_TIMEOUT_MS,
   REPLACEMENT_KINDS,
+  LENGTH_FLOOR,
+  MAX_STRUCTURE_ADDS,
+  MAX_STRUCTURE_OPS,
   STUB_RATIO,
   THESIS_MAX,
   VOICE_RULES_MAX,
@@ -17,6 +20,7 @@ import {
   WRITE_TIMEOUT_MS,
   type AiCall,
   type AiPort,
+  type BookArchitecture,
   type Bible,
   type BibleChapter,
   type BibleEdit,
@@ -36,9 +40,12 @@ import researchTemplate from "./prompts/research.md";
 import draftTemplate from "./prompts/draft.md";
 import reviseTemplate from "./prompts/revise.md";
 import editTemplate from "./prompts/edit.md";
+import { fullWidthPunctuation } from "./punctuation";
 import proofTemplate from "./prompts/proof.md";
+import canonFactsTemplate from "./prompts/canon-facts.md";
+import canonCheckTemplate from "./prompts/canon-check.md";
 import notesTemplate from "./prompts/notes.md";
-import chatTemplate from "./prompts/chat.md";
+import editSettingsTemplate from "./prompts/edit-settings.md";
 import suggestTemplate from "./prompts/suggest.md";
 
 /** What every step needs: the model port, the book's language, and the run's abort signal. */
@@ -68,7 +75,6 @@ const REPLY_MAX = 300;
 const MAX_REPLACEMENTS = 40;
 const MAX_FACTS = 40;
 const MAX_FIGURES = 6;
-const MAX_EDITS = 20;
 const DETAILS_MAX = 3000;
 const SHORT = 400;
 
@@ -93,6 +99,9 @@ const list = (value: unknown, max: number): unknown[] => (Array.isArray(value) ?
 const strings = (value: unknown, max: number, each = SHORT): string[] => list(value, max).map(item => str(item, each));
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T =>
   allowed.includes(value as T) ? (value as T) : bad();
+/** The architecture word; a model often adds its reason after it ("journey: …", "Journey — …"), so the leading word counts. */
+const architectureOf = (value: unknown): BookArchitecture =>
+  oneOf(typeof value === "string" ? (/^\s*([a-z]+)/i.exec(value)?.[1] ?? "").toLowerCase() : value, BOOK_ARCHITECTURES);
 
 /** The reply as JSON: the whole text, else the first block that starts at a line start with `{` and parses (a model may talk first). */
 function json(text: string): unknown {
@@ -106,7 +115,17 @@ function json(text: string): unknown {
       /* try the next block start */
     }
   }
-  return bad();
+  // A fenced JSON block followed by prose (live research listed its sources after the fence): the one block that parses.
+  // Two or more that parse is ambiguous (which one is the answer?), so it is a bad reply, not a guess.
+  const parsed: unknown[] = [];
+  for (const match of body.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n```/g)) {
+    try {
+      parsed.push(JSON.parse(match[1]));
+    } catch {
+      /* not JSON: skip it */
+    }
+  }
+  return parsed.length === 1 ? parsed[0] : bad();
 }
 const unique = (ids: string[]): string[] => (new Set(ids).size === ids.length ? ids : bad());
 
@@ -127,6 +146,15 @@ async function ask<T>(
 /** Target lengths are counted in `StepEnv.lengthUnit`: the caller picks words for languages written with spaces, characters otherwise. */
 const unit = (env: StepEnv): string => env.lengthUnit;
 const language = (env: StepEnv, anchor: string): string => languageInstruction(env.language, anchor);
+const CANON_MAX = 1200;
+/** Rules a Chinese book adds to every prose prompt: full-width punctuation, Chinese numerals for small counts, Taiwan renderings. Empty for other languages. */
+export function localeRules(env: StepEnv): string {
+  if (!/^zh/.test(env.language)) return "";
+  const taiwan = /^zh-(CN|Hans)/i.test(env.language)
+    ? ""
+    : "\n- Translated names and terms: use the renderings Taiwan publishers use (as in Taiwan's Ministry of Education term bank and Taiwanese Wikipedia), never the mainland rendering; the bible's terms table holds the Taiwan form as canonical.";
+  return `Chinese writing rules:\n- Punctuation: full-width ，：？！； only; never a half-width , : ? ! ; next to Han characters.\n- Numerals: counts of people, things and months under about ten are written in Chinese numerals (五個人, 四條人命, 三個月), as Taiwan publishing does; years, percentages, statistics and quantities with units stay in Arabic digits.${taiwan}`;
+}
 const data = (value: unknown): string => JSON.stringify(value);
 const round = (bible: Bible): Bible => ({ ...bible, factSummaries: {} });
 
@@ -141,7 +169,10 @@ export interface PlanInput {
 export const prompts = {
   plan: (env: StepEnv, input: PlanInput): string =>
     renderTemplate(planTemplate, {
+      localeRules: localeRules(env),
       languageInstruction: language(env, input.title),
+      maxOps: String(MAX_STRUCTURE_OPS),
+      maxAdds: String(MAX_STRUCTURE_ADDS),
       settings: data(input.settings),
       root: data({ id: input.rootId, title: input.title, summary: input.summary }),
       cards: data(input.cards)
@@ -154,6 +185,7 @@ export const prompts = {
     }),
   draft: (env: StepEnv, bible: Bible, chapter: BibleChapter, facts: FactSheet, target: number): string =>
     renderTemplate(draftTemplate, {
+      localeRules: localeRules(env),
       languageInstruction: language(env, bible.title),
       target: String(target),
       unit: unit(env),
@@ -171,6 +203,7 @@ export const prompts = {
     target: number
   ): string =>
     renderTemplate(reviseTemplate, {
+      localeRules: localeRules(env),
       languageInstruction: language(env, bible.title),
       target: String(target),
       unit: unit(env),
@@ -179,14 +212,33 @@ export const prompts = {
       chapterId,
       drafts: chaptersText(drafts)
     }),
-  edit: (env: StepEnv, bible: Bible, chapters: ChapterText[]): string =>
+  edit: (env: StepEnv, bible: Bible, chapters: ChapterText[], target = 0, mismatches: CanonMismatch[] = []): string =>
     renderTemplate(editTemplate, {
+      localeRules: localeRules(env),
+      lengthRule: target
+        ? `- length: a chapter whose prose is under ${Math.round(target * LENGTH_FLOOR)} ${unit(env)} (the target is about ${target}) is too thin: put it in open with problem "too_short" (a local replacement cannot fix it).`
+        : "",
       languageInstruction: language(env, bible.title),
       bible: data(round(bible)),
-      chapters: chaptersText(chapters)
+      chapters: chaptersText(chapters),
+      canon: data(mismatches)
+    }),
+  canonFacts: (env: StepEnv, bible: Bible, chapter: ChapterText): string =>
+    renderTemplate(canonFactsTemplate, {
+      languageInstruction: language(env, bible.title),
+      bible: data(round(bible)),
+      chapterId: chapter.id,
+      chapter: chapter.text
+    }),
+  canonCheck: (env: StepEnv, bible: Bible, facts: ChapterFacts[]): string =>
+    renderTemplate(canonCheckTemplate, {
+      languageInstruction: language(env, bible.title),
+      bible: data(round(bible)),
+      facts: data(facts)
     }),
   proof: (env: StepEnv, bible: Bible, chapter: ChapterText): string =>
     renderTemplate(proofTemplate, {
+      localeRules: localeRules(env),
       languageInstruction: language(env, bible.title),
       bible: data(round(bible)),
       chapterId: chapter.id,
@@ -199,12 +251,21 @@ export const prompts = {
       notes: data(notes),
       chapter: chapter.text
     }),
-  chat: (env: StepEnv, bible: Bible, message: string, turns: { owner: string; editor: string }[]): string =>
-    renderTemplate(chatTemplate, {
-      languageInstruction: language(env, bible.title),
-      bible: data(bible),
-      turns: data(turns),
-      message: data(message)
+  editSettings: (
+    env: StepEnv,
+    settings: BookSettings,
+    message: string,
+    turns: { owner: string; editor: string }[]
+  ): string =>
+    renderTemplate(editSettingsTemplate, {
+      languageInstruction: language(env, ""),
+      message: data(message.replace(/\s+/g, " ").trim().slice(0, 500)),
+      settings: data(
+        Object.fromEntries(BOOK_SETTING_FIELDS.map(field => [field, (settings[field] ?? "").slice(0, VALUE_MAX)]))
+      ),
+      turns: data(
+        turns.slice(-6).map(turn => ({ owner: turn.owner.slice(0, 500), editor: turn.editor.slice(0, REPLY_MAX) }))
+      )
     }),
   suggest: (env: StepEnv, title: string, summary: string, chapters: string[]): string =>
     renderTemplate(suggestTemplate, {
@@ -262,9 +323,10 @@ const parseStyle = (value: unknown): Bible["style"] => {
   };
 };
 const parseThread = (value: unknown): BibleThread => {
-  const rec = shape(value, ["name", "kind", "plantIn", "payoffIn"]);
+  const rec = shape(value, ["name", "kind", "plantIn", "payoffIn"], ["canon"]);
   return {
     name: word(rec.name),
+    ...(rec.canon === undefined || rec.canon === "" ? {} : { canon: str(rec.canon, CANON_MAX) }),
     kind: oneOf(rec.kind, ["character", "question", "setup"] as const),
     plantIn: str(rec.plantIn, 60),
     payoffIn: strings(rec.payoffIn, 12, 60)
@@ -343,7 +405,7 @@ export async function planBook(
       title: word(rec.title),
       reader: str(rec.reader),
       goal: str(rec.goal),
-      architecture: oneOf(rec.architecture, BOOK_ARCHITECTURES),
+      architecture: architectureOf(rec.architecture),
       through: str(rec.through, THESIS_MAX * 2),
       threads,
       voice: parseVoice(rec.voice),
@@ -368,7 +430,14 @@ export async function researchChapter(
   if (!chapter) return { ok: false, code: "empty" };
   return ask(
     env,
-    { role: "plan", prompt: prompts.research(env, bible, chapter), web: true, timeoutMs: WRITE_TIMEOUT_MS },
+    {
+      role: "plan",
+      prompt: prompts.research(env, bible, chapter),
+      web: true,
+      requireWeb: true,
+      label: chapterId,
+      timeoutMs: WRITE_TIMEOUT_MS
+    },
     text => {
       const rec = shape(json(text), ["facts", "details", "figures", "summary"]);
       const facts: Fact[] = list(rec.facts, MAX_FACTS).map(item => {
@@ -423,7 +492,16 @@ async function writeStep(env: StepEnv, prompt: string, target: number): Promise<
   });
   if (!result.ok) return result;
   const text = checkChapterText(result.text, target, env.lengthUnit === "words");
-  return text === null ? { ok: false, code: "stub" } : { ok: true, value: text };
+  if (text === null) return { ok: false, code: "stub" };
+  return { ok: true, value: /^zh/.test(env.language) ? fullWidthPunctuation(text) : text };
+}
+/** Length of a chapter's prose in the run's unit (code, comments and headings do not count). */
+export function proseLength(text: string, env: StepEnv): number {
+  const prose = text
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/^#+\s.*$/gm, "");
+  return env.lengthUnit === "words" ? prose.split(/\s+/).filter(Boolean).length : prose.replace(/\s+/g, "").length;
 }
 /** First draft of one chapter (run all chapters in parallel). */
 export function draftChapter(
@@ -439,7 +517,7 @@ export function draftChapter(
     : Promise.resolve({ ok: false, code: "empty" });
 }
 /** Final text of one chapter, rewritten with every chapter's full draft in context. */
-export function reviseChapter(
+export async function reviseChapter(
   env: StepEnv,
   bible: Bible,
   chapterId: string,
@@ -447,7 +525,16 @@ export function reviseChapter(
   facts: FactSheet,
   target: number
 ): Promise<StepResult<string>> {
-  return writeStep(env, prompts.revise(env, bible, chapterId, drafts, facts, target), target);
+  const prompt = prompts.revise(env, bible, chapterId, drafts, facts, target);
+  const first = await writeStep(env, prompt, target);
+  if (!first.ok || proseLength(first.value, env) >= target * LENGTH_FLOOR) return first;
+  // far under the target (live run 4: ~1,000 of 1,200 asked, and the editor cannot add a chapter's worth): one expand retry, the longer text wins
+  const again = await writeStep(
+    env,
+    `${prompt}\n\nYour previous revision was only ${proseLength(first.value, env)} ${unit(env)}, far under the required about ${target}. Write the whole chapter again at the required length: develop each point with concrete detail, scenes and examples from the fact sheet and drafts, without padding or repetition. Previous revision (data):\n${first.value}`,
+    target
+  );
+  return again.ok && proseLength(again.value, env) > proseLength(first.value, env) ? again : first;
 }
 
 // ── edit / proof / notes ──
@@ -475,12 +562,76 @@ function parseEditorOutput(text: string, only?: string): EditorOutput {
   if (only && [...replacements, ...open].some(item => item.chapterId !== only)) bad();
   return { replacements, open };
 }
-/** The chief editor reads the whole book once. */
-export function editBook(env: StepEnv, bible: Bible, chapters: ChapterText[]): Promise<StepResult<EditorOutput>> {
+/** The chief editor reads the whole book once; `mismatches` come from {@link checkCanon} and must each be fixed or left open. */
+export function editBook(
+  env: StepEnv,
+  bible: Bible,
+  chapters: ChapterText[],
+  target = 0,
+  mismatches: CanonMismatch[] = []
+): Promise<StepResult<EditorOutput>> {
   return ask(
     env,
-    { role: "proof", prompt: prompts.edit(env, bible, chapters), web: true, timeoutMs: EDITOR_TIMEOUT_MS },
+    {
+      role: "proof",
+      prompt: prompts.edit(env, bible, chapters, target, mismatches),
+      web: true,
+      timeoutMs: EDITOR_TIMEOUT_MS
+    },
     text => parseEditorOutput(text)
+  );
+}
+export interface CanonFact {
+  fact: string;
+  quote: string;
+}
+export interface ChapterFacts {
+  chapterId: string;
+  title: string;
+  facts: CanonFact[];
+}
+/** A chapter fact that disagrees with the canon or another chapter; `quote` is in chapter `chapterId`. */
+export interface CanonMismatch {
+  chapterId: string;
+  quote: string;
+  problem: string;
+}
+const MAX_CANON_FACTS = 60;
+const MAX_MISMATCHES = 30;
+/**
+ * The canon check before the chief editor: each chapter's checkable facts (one call per chapter), then one comparison
+ * against the bible's canon and each other. A chapter whose list fails is left out of the comparison; the editor still reads it.
+ * Runs on the write model: live sonnet missed a contradiction opus caught (decision D18).
+ */
+export async function checkCanon(
+  env: StepEnv,
+  bible: Bible,
+  chapters: ChapterText[]
+): Promise<StepResult<CanonMismatch[]>> {
+  const lists = await Promise.all(
+    chapters.map(chapter =>
+      ask(env, { role: "write", prompt: prompts.canonFacts(env, bible, chapter), timeoutMs: PROOF_TIMEOUT_MS }, text =>
+        list(shape(json(text), ["facts"]).facts, MAX_CANON_FACTS).map(item => {
+          const rec = shape(item, ["fact", "quote"]);
+          return { fact: word(rec.fact, 300), quote: str(rec.quote, 200) };
+        })
+      )
+    )
+  );
+  const facts: ChapterFacts[] = [];
+  for (const [i, r] of lists.entries()) {
+    if (!r.ok && r.code === "cancelled") return r;
+    if (r.ok) facts.push({ chapterId: chapters[i].id, title: chapters[i].title, facts: r.value });
+  }
+  if (!facts.length) return lists.find((r): r is { ok: false; code: StepFailure } => !r.ok) ?? { ok: true, value: [] };
+  const known = new Set(facts.map(f => f.chapterId));
+  return ask(env, { role: "write", prompt: prompts.canonCheck(env, bible, facts), timeoutMs: PROOF_TIMEOUT_MS }, text =>
+    list(shape(json(text), ["mismatches"]).mismatches, MAX_MISMATCHES)
+      .map(item => {
+        const rec = shape(item, ["chapterId", "quote", "problem"]);
+        return { chapterId: word(rec.chapterId, 60), quote: str(rec.quote, 600), problem: word(rec.problem, 300) };
+      })
+      .filter(m => known.has(m.chapterId))
   );
 }
 /** Independent fact proof of one chapter; every replacement is kind "fact" for that chapter. */
@@ -514,12 +665,12 @@ export function applyReaderNotes(
   );
 }
 
-// ── chat / suggest (no web) ──
+// ── plan edits / settings (no web) ──
 const threadsIn = (value: unknown, bible: Bible): BibleThread[] =>
   list(value, 12)
     .map(parseThread)
     .filter(thread => bible.chapters.some(chapter => chapter.id === thread.plantIn) || bad());
-function parseEdit(value: unknown, index: number, bible: Bible): BibleEdit {
+export function parseEdit(value: unknown, index: number, bible: Bible): BibleEdit {
   const kind = (value as Rec | null)?.kind;
   if (kind === "chapter") {
     const rec = shape(value, ["kind", "chapterId"], ["thesis", "covers", "examples", "role", "bridge"]);
@@ -548,7 +699,7 @@ function parseEdit(value: unknown, index: number, bible: Bible): BibleEdit {
       ...(rec.voice === undefined ? {} : { voice: parseVoice(rec.voice) }),
       ...(rec.style === undefined ? {} : { style: parseStyle(rec.style) }),
       ...(rec.terms === undefined ? {} : { terms: parseTerms(rec.terms) }),
-      ...(rec.architecture === undefined ? {} : { architecture: oneOf(rec.architecture, BOOK_ARCHITECTURES) }),
+      ...(rec.architecture === undefined ? {} : { architecture: architectureOf(rec.architecture) }),
       ...(rec.through === undefined ? {} : { through: str(rec.through, THESIS_MAX * 2) }),
       ...(rec.threads === undefined ? {} : { threads: threadsIn(rec.threads, bible) })
     };
@@ -556,21 +707,28 @@ function parseEdit(value: unknown, index: number, bible: Bible): BibleEdit {
   if (kind === "structure") return { kind, op: parseOp(shape(value, ["kind", "op"]).op, `c${index + 1}`) };
   return bad();
 }
-/** The owner's message at the plan gate: a short reply and the bible edits it asks for. */
-export function chatAtGate(
+/** The start card's talk with the chief editor: a short reply and the settings the message changes (only those that differ from the current ones). No web. */
+export function editSettings(
   env: StepEnv,
-  bible: Bible,
+  settings: BookSettings,
   message: string,
   turns: { owner: string; editor: string }[]
-): Promise<StepResult<{ reply: string; edits: BibleEdit[] }>> {
+): Promise<StepResult<{ reply: string; changes: SettingsSuggestion[] }>> {
   return ask(
     env,
-    { role: "plan", prompt: prompts.chat(env, bible, message, turns), timeoutMs: LIGHT_TIMEOUT_MS },
+    { role: "plan", prompt: prompts.editSettings(env, settings, message, turns), timeoutMs: LIGHT_TIMEOUT_MS },
     text => {
-      const rec = shape(json(text), ["reply", "edits"]);
+      const rec = shape(json(text), ["reply", "changes"]);
+      const reply = str(rec.reply, REPLY_MAX).replace(/\s+/g, " ") || bad();
+      const changes = shape(rec.changes, BOOK_SETTING_FIELDS);
       return {
-        reply: str(rec.reply, REPLY_MAX),
-        edits: list(rec.edits, MAX_EDITS).map((edit, index) => parseEdit(edit, index, bible))
+        reply,
+        changes: BOOK_SETTING_FIELDS.flatMap(field => {
+          const value = str(changes[field], VALUE_MAX).replace(/\s+/g, " ");
+          return value && value !== (settings[field] ?? "").replace(/\s+/g, " ").trim().slice(0, VALUE_MAX)
+            ? [{ field, value }]
+            : [];
+        })
       };
     }
   );

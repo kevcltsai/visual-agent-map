@@ -3,12 +3,12 @@
  * Pure: no vault, no UI. Stores:
  *  - Map.md top-level `bookPipeline` ({@link BookRunData}, `v: 2`); `v: 1` unfinished is legacy (notice + abandon), `v: 1` done reads as absent;
  *  - the book folder sidecar `book-data.json` ({@link BookSidecar}: bible + fact sheets), never in Map.md;
- *  - chapter frontmatter ({@link PipelineFields}) and the root topic's six `book-*` settings ({@link BookSettings});
+ *  - chapter frontmatter ({@link PipelineFields}) and the root topic's seven `book-*` settings ({@link BookSettings});
  *  - the chapter body fingerprint line `<!-- book-body:v2 {...} -->` (v1 is still read for hand-edit detection).
  */
 import { createHash } from "node:crypto";
 
-// ── frontmatter (keys unchanged from v1; `pipeline-role` / `pipeline-seam` are no longer written, kept as read) ──
+// ── frontmatter (keys unchanged from v1; `pipeline-role` / `pipeline-seam` are neither read into the fields nor written; a legacy `pipeline-role` is only read raw, to tell a hand-set role) ──
 export const BOOK_ROLES = ["intro", "body", "gallery", "closing"] as const;
 export type BookRole = (typeof BOOK_ROLES)[number];
 export type BookRoleBy = "owner" | "ai";
@@ -30,11 +30,22 @@ export type BookSettingsPatch = Partial<Record<BookSettingField, string | null>>
 
 // ── limits ──
 export const DEFAULT_BUDGET_LIMIT = 300;
+export const MIN_BUDGET_LIMIT = 50;
+export const MAX_BUDGET_LIMIT = 2000;
+/** The per-book AI call limit setting, whole and within [MIN, MAX]; anything that is not a number gives the default. */
+export function clampBudgetLimit(value: unknown): number {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  return Number.isFinite(n)
+    ? Math.max(MIN_BUDGET_LIMIT, Math.min(MAX_BUDGET_LIMIT, Math.round(n)))
+    : DEFAULT_BUDGET_LIMIT;
+}
 export const BUDGET_STEP = 100;
 export const MAX_STEP_ATTEMPTS = 3;
 export const MAX_WRITERS = 12;
 /** A draft below this share of the target length (or with no body / broken structure) is a stub: retried once at once. */
 export const STUB_RATIO = 0.4;
+/** A revised chapter under this share of the target length gets one expand retry; the chief editor flags it as too thin. */
+export const LENGTH_FLOOR = 0.7;
 /** Every AI step may search the web (owner 2026-12-02); timeouts are per call, not a book-wide time gate. */
 export const WRITE_TIMEOUT_MS = 360_000;
 export const EDITOR_TIMEOUT_MS = 480_000;
@@ -212,6 +223,8 @@ export type BookArchitecture = (typeof BOOK_ARCHITECTURES)[number];
 export interface BibleThread {
   name: string;
   kind: "character" | "question" | "setup";
+  /** Optional (added after the freeze): the thread's fixed story facts, pinned once by the plan so parallel drafts agree (who, timeline, evidence, deadlines, key lines verbatim). */
+  canon?: string;
   /** Chapter that introduces it. */
   plantIn: string;
   /** Chapters that return to or pay it off. */
@@ -321,6 +334,8 @@ export const FIG_MARKER = /<!-- vam-fig:(\{[^\n]*?\}) -->/g;
 export interface FigSlot {
   subject: string;
   kind: "photo" | "artwork";
+  /** Optional: English search words for Commons (proper names in their original language); a Chinese subject alone finds nothing there. */
+  query?: string;
 }
 
 /** AI step failure codes (steps.ts); never model text. */
@@ -378,6 +393,9 @@ export interface AiCall {
   role: BookModelRole;
   prompt: string;
   web?: boolean;
+  /** With `web`: the reply counts only when the model searched or fetched (the fact sheet). `label` names the chapter in the host log. */
+  requireWeb?: boolean;
+  label?: string;
   /** A picture attached for a look-and-compare check (data URL); never rendered into the prompt. */
   imageDataUrl?: string;
   timeoutMs: number;
@@ -435,6 +453,8 @@ export const TIMING_KEYS = [
   "research_ready",
   "draft_ms",
   "revise_ms",
+  "canon_ms",
+  "canon_mismatches",
   "editor_ms",
   "proof_ms",
   "images_ms",

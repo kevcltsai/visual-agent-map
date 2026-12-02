@@ -117,12 +117,12 @@ test('merged Detail: ### title sections in order, empty sources skipped, inner h
 });
 
 test('merged Detail of book chapters (T9, re-verify item 5): one body record with the merged text\'s fingerprint, so a book rerun may rewrite it; a merge with no record stays rewritable', () => {
-  const bi = load('core/book-pipeline/body-integrity.ts');
+  const bi = load('core/book/chapter-file.ts');
   const chapter = text => bi.stampDetail(`${text}\n\n### 來源\n- https://example.com/${text.length}\n`);
   const detail = mergedDetail([{ title: 'A', detail: chapter('第一章正文。') }, { title: 'B', detail: chapter('第二章正文。') }]);
-  assert.equal((detail.match(/book-body:v1/g) ?? []).length, 1, 'the sources\' records are replaced by one');
+  assert.equal((detail.match(/book-body:v2/g) ?? []).length, 1, 'the sources\' records are replaced by one');
   assert.equal(bi.bodyState(detail), 'clean', 'not a hand edit');
-  assert.equal(bi.readBodyRecord(detail).fp, bi.integrityFp(detail));
+  assert.equal(bi.readBodyRecord(detail).fp, bi.integrityFp(detail, 2));
   // A merge of cards without a record carries none (outside a book map nothing changes); in a book map the view stamps the
   // merged note (bookMergeStampRaw, next test), so it stays rewritable.
   const plainMerge = mergedDetail([{ title: 'A', detail: '甲。' }, { title: 'B', detail: '乙。' }]);
@@ -132,7 +132,7 @@ test('merged Detail of book chapters (T9, re-verify item 5): one body record wit
 });
 
 test('book map merge (re-verify item 5): a merge of record-less cards is stamped and stays rewritable; a prose card never in the book still skips; an empty merge gets no record', () => {
-  const bi = load('core/book-pipeline/body-integrity.ts');
+  const bi = load('core/book/chapter-file.ts');
   const note = detail => `---\ntitle: X\n---\n<!-- visual-agent-map:detail:start -->\n${detail}\n<!-- visual-agent-map:detail:end -->\n`;
   const merged = note(mergedDetail([{ title: 'A', detail: '甲。' }, { title: 'B', detail: '乙。' }]));
   assert.equal(bi.bodyStateRaw(merged), 'unknown', 'unstamped, the merge would read as the reader\'s own text');

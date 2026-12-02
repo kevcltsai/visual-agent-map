@@ -313,3 +313,42 @@ test('composeFigure: markdown-active characters in caption, subject and licence 
   for (const bad of ['%', '#', '$', '==', '~', '<', '`', '|', '\\', '//']) assert.ok(!rest.includes(bad), bad);
   assert.ok(out.block.split('\n')[1].includes('hide') && /^\*[^*]+\*$/.test(out.block.split('\n')[1]));
 });
+
+test('cover save helpers: folder per language, safe file name with the picture hash, path stays in the folder, frontmatter value reads back', () => {
+  assert.equal(img.coverFolderName('zh-TW'), '封面圖');
+  assert.equal(img.coverFolderName('en'), 'Covers');
+  const name = img.coverFileName('Ch: 1/2 [a]^#', URL1, 'jpg');
+  assert.match(name, /^Ch 1 2 a-[0-9a-f]{8}\.jpg$/);
+  assert.equal(img.coverFileName('x', URL1, 'jpg'), img.coverFileName('x', URL1.replace('upload', 'upload'), 'jpg'), 'same picture, same name');
+  assert.match(img.coverFileName('...', URL1, 'png'), /^cover-/);
+  assert.equal(img.coverFileName('x', URL1, 'gif'), undefined);
+  assert.equal(img.coverPath('B/封面圖', name), `B/封面圖/${name}`);
+  for (const bad of ['../x.jpg', 'a/b.jpg', '.hidden', '']) assert.equal(img.coverPath('B/Covers', bad), undefined, bad);
+  assert.equal(img.coverPath('B/../Covers', 'a.jpg'), undefined);
+  const rec = { file: 'B/Covers/a.jpg', key: 'a.jpg', caption: 'A "quoted" one', source: 'https://commons.wikimedia.org/wiki/File:A.jpg', missing: false, off: true };
+  const read = value => img.readCoverRecord(`---\ntitle: T\nbook-cover: ${value}\n---\n# T\n`);
+  assert.deepEqual(JSON.parse(JSON.stringify(read(img.coverFrontmatterValue(rec)))), rec);
+  assert.deepEqual(JSON.parse(JSON.stringify(read(img.coverFrontmatterValue({ missing: true, off: false })))), { missing: true, off: false });
+});
+
+// ── live run 4: a Chinese subject never matched an English Commons title, so no candidate reached the look and 0 pictures were placed ──
+test('findForSlot: a Han subject with no English terms still reaches the picture look (run 4: 0 images, 0 haiku calls); English terms filter by title', async () => {
+  const han = { id: 'z1', subject: '雅克-路易·大衛《蘇格拉底之死》(1787)', kind: 'artwork' };
+  const ai = fit(YES);
+  const r = await img.findForSlot(han, env(reply(file(1)), ai));
+  assert.equal(r.ok, true);
+  assert.equal(ai.calls.length, 1, 'the look decides, no title filter a Han subject cannot pass');
+  const ai2 = fit(YES);
+  const r2 = await img.findForSlot({ ...han, terms: ['Death of Socrates David'] }, env(reply(file(1)), ai2));
+  assert.deepEqual([r2.ok, r2.code, ai2.calls.length], [false, 'no_result', 0], 'with English terms an unrelated title is still skipped');
+  const ai3 = fit(YES);
+  assert.equal((await img.findForSlot({ ...han, terms: ['coffee grinder'] }, env(reply(file(1)), ai3))).ok, true);
+});
+
+test('parseMarker: the optional English query is kept (trimmed, 120 characters); a marker without one is as before', () => {
+  const cf = S.load('core/book/chapter-file.ts');
+  const m = cf.parseMarker(JSON.stringify({ subject: '蘇格拉底之死', kind: 'artwork', query: '  Death of Socrates David  ' }));
+  assert.deepEqual([m.subject, m.kind, m.query], ['蘇格拉底之死', 'artwork', 'Death of Socrates David']);
+  assert.equal('query' in cf.parseMarker(JSON.stringify({ subject: 'x', kind: 'photo' })), false);
+  assert.equal(cf.parseMarker(JSON.stringify({ subject: 'x', kind: 'photo', query: 'q'.repeat(300) })).query.length, 120);
+});

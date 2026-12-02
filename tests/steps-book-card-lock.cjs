@@ -14,23 +14,11 @@ const notices = [];
 const timers = { hold: false, held: [] };
 class OptionStub { constructor(text, value) { const o = dom.element('option', { text }); o.optionValue = value; o.value = value; o.disabled = false; return o; } }
 const bundle = loadSource(`
-export * from "./experiences/visual-map/book-pipeline-ui";
-export { bookChapterCalls, bookWholeCalls, bookStartEstimate, bookStartEstimateText, bookSettingsPatch, BookStartModal, BOOK_SUGGEST_TIMEOUT_MS } from "./experiences/visual-map/book-pipeline-start-modal";
-export { deletedChapterTitles, mentionedDeletedChapters, renderBookSettingsFields } from "./experiences/visual-map/book-pipeline-start-modal";
-export { BookStepError } from "./core/steps/book-pipeline/base";
-export { BookPipelineRunError, stepCounts } from "./experiences/visual-map/book-pipeline-run";
-export { readBookPipeline } from "./core/book-pipeline/model";
-export { fixAgainPlan } from "./core/book-pipeline/machine";
-export { bookStructure } from "./core/book-pipeline/structure";
-export { OPEN_ISSUES_MARKER } from "./core/book-pipeline/open-issues";
-export { reviewEntries, putProgramCallout, collapseReviewCallouts, markReviewHandled } from "./experiences/visual-map/book-pipeline-review";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
+export { stampDetail, keepDetail } from "./core/book/chapter-file";
 export { setUiLanguage, t } from "./i18n";
 `, { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice(notices), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, Option: OptionStub, window: { setTimeout: (fn, ms) => (ms === 20000 && timers.hold ? (timers.held.push(fn), 99) : setTimeout(fn, ms)), clearTimeout, setInterval, clearInterval } });
 const { setUiLanguage, t: tr } = bundle;
-const legacy = require('./support-legacy-boxes.cjs')(bundle);
-const { OPEN_ISSUES_MARKER } = bundle;
-const ui = bundle, runModule = bundle, model = bundle, bundleStart = bundle;
 const flat = text => text.replace(/\s+/g, ' ');
 const view_ts = flat(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'));
 const main_ts = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
@@ -38,8 +26,9 @@ const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const lang = language => { setUiLanguage(language); };
 const texts = el => dom.findAll(el, i => i.text).map(i => i.text);
 const bookData = (over = {}) => ({
-  v: 1, runId: 'r1', phase: 'writing', status: 'running', order: ['a', 'b', 'c', 'd'], globalPlanned: true, attempts: { global: 1 }, revisions: {},
-  budget: { used: 12, limit: 300 }, revision: 1, startedAt: '2026-11-17T00:00:00.000Z', phaseStartedAt: '2026-11-17T00:00:00.000Z', ...over
+  v: 2, runId: 'r1', phase: 'drafting', status: 'running', stopEpoch: 0, revision: 1, budget: { used: 12, limit: 300 },
+  order: ['a', 'b', 'c', 'd'], chapters: {}, bibleRev: 1, factsKey: 'k',
+  startedAt: '2026-11-17T00:00:00.000Z', phaseStartedAt: '2026-11-17T00:00:00.000Z', ...over
 });
 const progress = (over = {}) => ({
   runId: 'r1', phase: 'writing', status: 'running', active: true, total: 4,
@@ -59,7 +48,7 @@ async function harness({ book, stages = {}, issue, phase }) {
     Object.assign(created, { parentId: parent ? ids[parent] : null, x: 0, y: mapDoc.nodes.length * 100 });
     mapDoc.nodes.push(created); ids[key] = created.id;
   }
-  if (book) mapDoc.bookPipeline = bookData({ order: [ids.root, ids.a, ids.b], ...(phase ? { phase } : {}) });
+  if (book) mapDoc.bookPipeline = bookData({ order: [ids.root, ids.a, ids.b], chapters: Object.fromEntries(mapDoc.nodes.map(n => [n.id, { title: n.id, path: n.path, rev: 1, state: 'planned', attempts: 0 }])), ...(phase ? { phase } : {}) });
   await app.vault.create(MAP, support.core.serializeMap(mapDoc));
   await repo.rebuildDerivedData();
   notices.length = 0;
@@ -70,7 +59,8 @@ async function harness({ book, stages = {}, issue, phase }) {
   const plugin = support.withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     mutate: work => Promise.resolve().then(work),
-    getBookPipelineProgress: () => undefined,
+    bookRun: () => ({ state: () => (ctl.phase ? { kind: 'usable', data: { ...ctl.view.map.bookPipeline, phase: ctl.phase, status: ctl.running ? 'running' : 'stopped' }, running: !!ctl.running, busy: !!ctl.busy, working: ctl.working ?? {}, timing: {} } : { kind: 'absent', running: false, busy: false, working: {} }) }),
+    loadedBookRun: async () => ({ rerunChapter: async id => { ctl.reruns = [...(ctl.reruns ?? []), id]; return { ok: true }; } }),
     argumentRuns: { isRunning: () => false },
     modelLabel: model => `M:${model}`,
     availableModels: () => ['claude:sonnet', 'claude:opus', 'claude:haiku'],
@@ -85,6 +75,7 @@ async function harness({ book, stages = {}, issue, phase }) {
   });
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
+  ctl.view = view;
   view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = dom.element('div'); view.contentEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.labelCard = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
@@ -108,11 +99,13 @@ const menuRows = (h, nodeKey) => {
 };
 // The titles of the rows that can be used now.
 const menuOf = (h, nodeKey) => menuRows(h, nodeKey).filter(i => !i.disabled).map(i => i.title);
-const atPhase = (h, phase) => { h.plugin.getBookPipelineProgress = () => (phase ? progress({ phase }) : undefined); h.view.bookPipelineSeen = null; };
+// The engine's own phase (the run knows it), or undefined: the engine has nothing and the phase saved in Map.md counts.
+const atPhase = (h, phase) => { h.ctl.phase = phase; h.view.bookPipelineSeen = null; };
 
 test('book lock: while the book writes, a card has no AI explore and no edge +; Style (B19b-x, decision #62), Note and More stay (the menu greys Research, the new topics, card settings and select subtopics, with the book lock as the reason)', async () => {
   const h = await harness({ book: true, stages: { a: 'planned', b: 'planned' } });
-  for (const phase of ['planning', 'writing', 'gate2']) {
+  h.ctl.running = true;
+  for (const phase of ['planning', 'drafting', 'proofing']) {
     atPhase(h, phase);
     const stage = h.paint();
     assert.equal(byCls(stage, 'vam-ai-explore').length, 0, `${phase}: no Research`);
@@ -138,21 +131,69 @@ test('book lock: while the book writes, a card has no AI explore and no edge +; 
 });
 
 test('book lock: the saved phase counts when the runner knows nothing (after a reload, a stopped run); the plan review keeps structure, not AI', async () => {
-  const h = await harness({ book: true, phase: 'writing', stages: { a: 'planned' } });
+  const h = await harness({ book: true, phase: 'drafting', stages: { a: 'planned' } });
   h.view.map.bookPipeline.status = 'stopped';
   atPhase(h, undefined);
   let stage = h.paint();
   assert.equal(byCls(stage, 'vam-ai-explore').length, 0, 'stopped but not abandoned: still locked');
   assert.equal(byCls(stage, 'vam-card-edge-add').length, 0, 'stopped: no edge +');
   assert.equal(byCls(stage, 'vam-card-tool-style').length, 3, 'stopped: Style stays (B19b-x)');
-  atPhase(h, 'gate1');
+  atPhase(h, 'gate');
   stage = h.paint();
-  assert.equal(byCls(stage, 'vam-ai-explore').length, 0, 'gate 1: no AI');
-  assert.equal(byCls(stage, 'vam-card-edge-add').length, 3, 'gate 1: the edge + stays (the review detects hand edits)');
-  assert.equal(byCls(stage, 'vam-card-tool-style').length, 3, 'gate 1: Style stays');
-  assert.ok(menuOf(h, 'a').includes(tr('ui.card_settings_menu')), 'gate 1: card settings stay');
+  assert.equal(byCls(stage, 'vam-ai-explore').length, 0, 'gate: no AI');
+  assert.equal(byCls(stage, 'vam-card-edge-add').length, 3, 'gate: the edge + stays (the review detects hand edits)');
+  assert.equal(byCls(stage, 'vam-card-tool-style').length, 3, 'gate: Style stays');
+  assert.ok(menuOf(h, 'a').includes(tr('ui.card_settings_menu')), 'gate: card settings stay');
   assert.ok(menuOf(h, 'a').includes(tr('ui.card_menu_add_child')));
   assert.ok(!menuOf(h, 'a').includes(tr('ui.ai_explore')));
+});
+
+test('book lock: a stopped, unfinished book keeps the lock but says to continue or give up the book, not "try again when it stops"', async () => {
+  const h = await harness({ book: true, phase: 'drafting', stages: { a: 'planned' } });
+  for (const [label, setup] of [['engine stopped', () => { atPhase(h, 'drafting'); h.ctl.running = false; }], ['saved phase, engine knows nothing', () => atPhase(h, undefined)]]) {
+    setup();
+    h.paint();
+    const row = menuRows(h, 'root').find(i => i.title === tr('ui.ai_explore'));
+    assert.ok(row?.disabled, `${label}: still locked`);
+    assert.deepEqual(row.hints.map(o => o.text), [tr('ui.card_action_off_book_stopped')], `${label}: the stopped reason`);
+    assert.notEqual(tr('ui.card_action_off_book_stopped'), tr('ui.card_action_off_book_lock'));
+  }
+  // Running again: the running reason comes back.
+  atPhase(h, 'drafting'); h.ctl.running = true; h.paint();
+  assert.deepEqual(menuRows(h, 'root').find(i => i.title === tr('ui.ai_explore')).hints.map(o => o.text), [tr('ui.card_action_off_book_lock')]);
+});
+
+test('B5 start card: opening it makes no AI call; opening Advanced settings asks for the grey suggestions once; a reopen on the same map and settings asks nothing', async () => {
+  const h = await harness({ book: false });
+  const calls = [];
+  h.plugin.bookSettingsCalls = () => ({
+    suggest: async input => { calls.push(input); return [{ field: 'reader', value: '建議讀者' }]; },
+    edit: async () => ({ reply: 'ok', changes: [] })
+  });
+  const ticks = async () => { for (let i = 0; i < 6; i++) await dom.tick(); };
+  const openAdvanced = modal => { const d = dom.findAll(modal.modalEl, i => i.tag === 'details')[0]; d.open = true; d.fire('toggle'); };
+  await h.view.startBookPipelineFromUi();
+  const first = h.view.bookStartModal;
+  assert.ok(first?.isShown, 'the card is open');
+  await ticks();
+  assert.equal(calls.length, 0, 'opening the card makes no AI call');
+  openAdvanced(first);
+  await ticks();
+  assert.equal(calls.length, 1, 'opening Advanced settings asks once');
+  assert.equal(first.suggested.reader, '建議讀者', 'the answer shows in the empty field');
+  openAdvanced(first);
+  await ticks();
+  assert.equal(calls.length, 1, 'opening it again asks nothing');
+  first.close();
+  await h.view.startBookPipelineFromUi();
+  const second = h.view.bookStartModal;
+  assert.notEqual(second, first);
+  await ticks();
+  openAdvanced(second);
+  await ticks();
+  assert.equal(calls.length, 1, 'a reopen on the same map and settings makes no new call');
+  assert.equal(second.suggested.reader, '建議讀者', 'it shows the last answer');
+  second.close();
 });
 
 test('book lock: done, and a map without a book, give every tool back', async () => {
@@ -172,7 +213,7 @@ test('book lock: done, and a map without a book, give every tool back', async ()
 
 test('book lock: the entries refuse too while the book writes (AI chat, the + list, Delete key, drag onto a card)', async () => {
   const h = await harness({ book: true, stages: { a: 'planned' } });
-  atPhase(h, 'writing');
+  atPhase(h, 'drafting');
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
   h.view.openTopicChat(node);
   assert.equal(h.view.topicChatOpen ?? null, null, 'no topic chat opens');
@@ -197,7 +238,8 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
 
 test('book lock: a structure lock adds no text block from any entry (the panel and palette add, a free block, the canvas right-click): Map.md is not written', async () => {
   const h = await harness({ book: true, stages: { a: 'planned' } });
-  atPhase(h, 'writing');
+  atPhase(h, 'drafting');
+  h.ctl.running = true;
   let pending = Promise.resolve();
   h.plugin.mutate = work => (pending = pending.then(work));
   const settle = async () => { await pending; await dom.tick(); await pending; };
@@ -329,4 +371,106 @@ test('notes loading (decision #35, P1.1): the card ⋯ and right-click open, eve
   more[0].fire('click', { metaKey: false, ctrlKey: false });
   h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, clientX: 5, clientY: 5, preventDefault() {} });
   assert.equal(opened.length, 2, 'no menu while presenting');
+});
+
+// ---- the card's "重跑這張" button and the hand-edit question (decision G), on the new engine's phases ----
+const rerunButtons = stage => dom.findAll(stage, i => i.tag === 'button' && (i.cls ?? '').split(' ').includes('vam-node-rerun'));
+
+test('T3 card button: a finished book\'s cards carry "重跑這張" in the card header; it asks the engine to rerun that chapter; it is disabled with the reason while another card or a chat is busy; none while writing, at the plan review, or on a plain map', async () => {
+  lang('zh-TW');
+  const h = await harness({ book: true, stages: { a: 'checked', b: 'needs-review' }, issue: 'write failed: invalid_reply' });
+  h.view.rereadBookCard = async () => {};
+  atPhase(h, 'done');
+  const stage = h.paint();
+  const buttons = rerunButtons(stage);
+  assert.equal(buttons.length, 3, 'every book card');
+  assert.ok(buttons.every(b => /重跑這張/.test(texts(b).join('')) && !b.disabled));
+  assert.ok(buttons.every(b => dom.findAll(stage, i => (i.cls ?? '').includes('vam-node-header')).some(t => t.children.includes(b))), 'in the card header, which always shows');
+  buttons[1].click();
+  await dom.tick(); await dom.tick();
+  assert.deepEqual(h.ctl.reruns, [h.ids.a]);
+  assert.ok(h.view.rendered >= 1, 'the map repaints afterwards');
+  h.ctl.working = { [h.ids.a]: { step: 'write', startedAt: 1, rerun: true } };
+  const busy = rerunButtons(h.paint());
+  assert.ok(busy.every(b => b.disabled), 'one rerun at a time');
+  assert.equal(busy[1].attrs.title, '這一張正在重跑');
+  assert.equal(busy[2].attrs.title, '另一張正在重跑');
+  h.ctl.working = {};
+  h.view.chatChainRunner = { current: {} };
+  assert.equal(rerunButtons(h.paint())[0].attrs.title, '對話進行中，等它結束後再重跑');
+  h.view.chatChainRunner = null;
+  for (const phase of ['gate', 'drafting']) { atPhase(h, phase); h.ctl.running = phase === 'drafting'; assert.equal(rerunButtons(h.paint()).length, 0, phase); }
+  h.ctl.running = false;
+  const plain = await harness({ book: false });
+  assert.equal(rerunButtons(plain.paint()).length, 0, 'a plain map');
+});
+
+async function askRig({ edited = true } = {}) {
+  const h = await harness({ book: true, stages: { a: 'checked' } });
+  atPhase(h, 'done');
+  h.view.rereadBookCard = async () => {};
+  const node = h.view.map.nodes.find(n => n.id === h.ids.a);
+  const write = async detail => { await h.plugin.repo.updateNote(node.path, { detail }); h.view.notes.set(h.ids.a, await h.plugin.repo.readNote(node.path)); };
+  const text = (word = '第二段') => bundle.stampDetail('第一段。\n\n第二段。').replace('第二段', word);
+  await write(edited ? text('第三段') : bundle.stampDetail('第一段。\n\n第二段。'));
+  const bar = () => { const toolbar = dom.element('div'); h.view.renderBookPipelineBar(toolbar); return toolbar; };
+  const asked = () => dom.find(bar(), i => (i.cls ?? '').includes('vam-book-rerun-ask'));
+  const click = (el, cls) => dom.find(el, i => i.tag === 'button' && (i.cls ?? '').split(' ').includes(cls)).click();
+  return { ...h, node, write, text, bar, asked, click };
+}
+test('T9 G: rerunning a hand-edited chapter asks first (nothing runs); confirming runs it once; a clean chapter reruns at once', async () => {
+  lang('zh-TW');
+  const r = await askRig();
+  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  assert.equal(r.ctl.reruns, undefined, 'nothing runs before the answer');
+  const ask = r.asked();
+  assert.ok(ask);
+  assert.ok(texts(ask).includes('重跑會蓋掉你的修改（改前先備份），仍要重跑嗎？'));
+  r.click(r.bar(), 'vam-book-ask-go'); await dom.tick(); await dom.tick();
+  assert.deepEqual(r.ctl.reruns, [r.ids.a]);
+  assert.equal(r.asked(), undefined, 'the question is gone');
+  const clean = await askRig({ edited: false });
+  clean.view.runBookCardRerun(clean.node); await dom.tick(); await dom.tick();
+  assert.deepEqual(clean.ctl.reruns, [clean.ids.a]);
+  assert.equal(clean.asked(), undefined);
+});
+test('T9 G: a kept program text ("accept as it is") reruns at once; a kept text edited since still asks', async () => {
+  lang('zh-TW');
+  const r = await askRig({ edited: false });
+  await r.write(bundle.keepDetail(bundle.stampDetail('第一段。\n\n第二段。')));
+  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  assert.equal(r.asked(), undefined, 'no question');
+  assert.deepEqual(r.ctl.reruns, [r.ids.a]);
+  const s = await askRig({ edited: false });
+  await s.write(bundle.keepDetail(bundle.stampDetail('第一段。\n\n第二段。')).replace('第二段', '第三段'));
+  s.view.runBookCardRerun(s.node); await dom.tick(); await dom.tick();
+  assert.ok(s.asked(), 'edited after the keep: asked');
+  assert.equal(s.ctl.reruns, undefined);
+});
+test('T9 G: cancel drops the question and runs nothing', async () => {
+  lang('zh-TW');
+  const r = await askRig();
+  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  assert.ok(r.asked());
+  r.click(r.bar(), 'vam-book-ask-cancel'); await dom.tick();
+  assert.equal(r.asked(), undefined);
+  assert.equal(r.view.bookRerunAsk, null);
+  assert.equal(r.ctl.reruns, undefined);
+});
+test('T9 G: the question expires when the text changes (before it is drawn again, or between the question and the "yes"); nothing is rewritten', async () => {
+  lang('zh-TW');
+  const r = await askRig();
+  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  assert.ok(r.asked());
+  await r.write(r.text('第四段'));
+  assert.equal(r.asked(), undefined, 'drawn again after a text change: gone');
+  assert.equal(r.view.bookRerunAsk, null);
+  // the text changes on disk while the view has not seen it yet: the confirm re-reads and expires
+  const s = await askRig();
+  s.view.runBookCardRerun(s.node); await dom.tick(); await dom.tick();
+  const bar = s.bar();
+  await s.plugin.repo.updateNote(s.node.path, { detail: s.text('第五段') });
+  s.click(bar, 'vam-book-ask-go'); await dom.tick(); await dom.tick();
+  assert.equal(s.ctl.reruns, undefined, 'no rerun on text the reader did not ask about');
+  assert.equal(s.asked(), undefined);
 });

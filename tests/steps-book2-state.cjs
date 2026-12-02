@@ -82,6 +82,8 @@ test('a run that was running when the app closed reads as stopped; the card lock
   assert.deepEqual(plain(st.bookCardLock('done')), { ai: false, structure: false });
   assert.deepEqual(plain(st.bookCardLock('gate')), { ai: true, structure: false });
   assert.deepEqual(plain(st.bookCardLock('drafting')), { ai: true, structure: true });
+  assert.deepEqual(plain(st.bookCardLock('drafting', true)), { ai: true, structure: true, stopped: true });
+  assert.deepEqual(plain(st.bookCardLock('done', true)), { ai: false, structure: false });
 });
 
 test('order, map difference, budget and fence', () => {
@@ -243,4 +245,37 @@ test('plan edits of architecture, through-line, threads and bridge: applied, no 
     threads: [{ name: '伏筆', kind: 'setup', plantIn: 'a', payoffIn: ['gone'] }]
   });
   assert.deepEqual(codes(dangling), ['thread_unknown_chapter']);
+});
+
+// The root topic's book settings go to the note and come back, all seven fields (the book's architecture included).
+test('writeBookSettings then readNote returns every setting field, including structure; null clears one', async () => {
+  const S = require('./support.cjs');
+  const { repo, app } = S.fixture('en');
+  const MAP = 'Agent Workspace/Topics/map-a/Map.md';
+  const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
+  await app.vault.create(MAP, S.core.serializeMap(mapDoc));
+  const root = await repo.createNote('Book', 'gpt-6-luna', mapDoc, MAP, 'workspace');
+  const all = { reader: 'r', goal: 'g', angle: 'a', tone: 't', length: 'l', style: 's', structure: 'chapters in time order' };
+  await repo.writeBookSettings(root.path, all);
+  assert.deepEqual({ ...(await repo.readNote(root.path)).bookSettings }, all);
+  await repo.writeBookSettings(root.path, { structure: null });
+  const { structure, ...rest } = all;
+  assert.deepEqual({ ...(await repo.readNote(root.path)).bookSettings }, rest);
+});
+
+test('roleIsOwners: book-role-by decides once written; a stale legacy pipeline-role counts only when book-role-by is absent', () => {
+  assert.equal(st.roleIsOwners({ 'book-role': 'intro', 'book-role-by': 'owner' }), true);
+  assert.equal(st.roleIsOwners({ 'book-role': 'gallery', 'pipeline-role': 'body' }), true, 'legacy hand edit');
+  assert.equal(st.roleIsOwners({ 'book-role': 'body', 'pipeline-role': 'body' }), false);
+  assert.equal(st.roleIsOwners({ 'book-role': 'intro', 'book-role-by': 'ai', 'pipeline-role': 'body' }), false, 'v2 AI re-plan of a legacy note stays the AI\'s');
+  assert.equal(st.roleIsOwners({ 'book-role': 'gallery', 'book-role-by': 'ai', 'pipeline-role': 'body' }), false, 'handing a legacy hand-set role to AI takes effect');
+  assert.equal(st.roleIsOwners({ 'book-role': 'gallery', 'book-role-by': '', 'pipeline-role': 'body' }), true, 'empty book-role-by reads as absent');
+  assert.equal(st.roleIsOwners({ 'book-role': 'gallery', 'book-role-by': null, 'pipeline-role': 'body' }), true, 'null book-role-by reads as absent');
+  assert.equal(st.roleIsOwners({ 'book-role': 'body', 'book-role-by': null, 'pipeline-role': 'body' }), false);
+});
+
+test('roleIsOwners: a hand-typed book-role-by "Owner" (any case, spaces) or YAML true reads as owner', () => {
+  for (const by of ['Owner', ' OWNER ', 'owner ', true]) assert.equal(st.roleIsOwners({ 'book-role': 'intro', 'book-role-by': by }), true, String(by));
+  for (const by of ['AI', ' ai', false]) assert.equal(st.roleIsOwners({ 'book-role': 'intro', 'book-role-by': by }), false, String(by));
 });

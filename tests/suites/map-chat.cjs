@@ -371,6 +371,12 @@ test('AI-06 header menu: gating is today\'s: New waits while working, Save names
   assert.equal(nw.attrs['aria-disabled'], 'true'); assert.match(visibleText(nw), /AI turn ends/);
   const bare = panelFixture(); bare.panel.setOpen(true); assert.equal(find(bare.panel.el, i => hasClass(i, 'vam-map-chat-resume-open')), undefined, 'no resume item without the host summary');
 });
+test('AI-06 header menu: the opening screen has no ⋯ key (resume hidden there); the side panel shows resume again', () => {
+  const f = heroFixture({ recordsEnabled: () => true, newConversation() {}, resumeSummary: async () => ({ state: 'empty', items: [] }) });
+  assert.equal(hmItems(f).length, 0, 'nothing offered on the opening screen'); assert.ok(f.panel.headEl.hasClass('is-bare'), 'no ⋯ key, no empty row');
+  f.panel.mount(f.overlay, 'side'); f.panel.setOpen(true);
+  assert.ok(hmItems(f).some(i => hasClass(i, 'vam-map-chat-resume-open')), 'resume is back beside the canvas'); assert.equal(f.panel.headEl.hasClass('is-bare'), false);
+});
 
 // AI-03 (Map side): the foot is ＋ · model · ⚙ · Auto; ⚙ opens the execution settings (switch, picture mode, flow, real write scope).
 const setBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.settingsEl; };

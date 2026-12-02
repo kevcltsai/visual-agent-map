@@ -105,6 +105,14 @@ export function bookReadingOrder(map: Parameters<typeof layoutOf>[0] & { nodes: 
   return readingOrder(map.nodes, { includeHidden: true, balanced: layoutOf(map).direction === "balanced" });
 }
 
+/** The book's chapters as the engine counts them: the root's children in reading order (no root, no sections). */
+export function bookChapterOrder(map: Parameters<typeof bookReadingOrder>[0]): string[] {
+  const parent = new Map(map.nodes.map(node => [node.id, node.parentId ?? null]));
+  const order = bookReadingOrder(map);
+  const root = order.find(id => parent.get(id) === null);
+  return root === undefined ? [] : order.filter(id => parent.get(id) === root);
+}
+
 /** One step through `order` without wrapping. Unknown or null current: first (delta 1) or last (delta -1). */
 export function stepOrder(order: string[], currentId: string | null, delta: 1 | -1): OrderStep | null {
   const total = order.length;

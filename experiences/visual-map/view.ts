@@ -120,7 +120,7 @@ import {
 } from "./presentation-mode";
 import { bookStructure, type BookStructure } from "../../core/book/card-place";
 import { selectionOutputLanguage } from "../../core/content-language";
-import { alignSiblingsToScreen, bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
+import { alignSiblingsToScreen, bookChapterOrder, bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
 import { MergeDraftModal } from "./merge-draft-modal";
@@ -21241,7 +21241,7 @@ export class VisualAgentMapView extends ItemView {
     // The engine has not read the book yet: it repaints when it has.
     if (view.kind !== read.kind) return;
     // A run paused for a map change, a gate or a finished book counts the map as it is now, the way the engine reads it.
-    const state = bookBarState(view, bookReadingOrder(map), id => this.notes.get(id)?.title);
+    const state = bookBarState(view, bookChapterOrder(map), id => this.notes.get(id)?.title);
     if (!state) return;
     this.syncChiefEditor();
     const runId = view.data?.runId ?? null;

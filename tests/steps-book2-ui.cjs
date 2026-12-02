@@ -11,6 +11,7 @@ const bundle = loadSource(`
 export { BookStartModal, BookSettingsViewModal, bookSettingsPatch, renderBookSettingsFields } from "./experiences/visual-map/book-ui-start";
 export { bookBarState, renderBookBar, bookTitleText, bookProgressText, bookFailureText, bookOutcomeText, runBookEntry, bookCardView, renderBookCardLabels, bookIssueText, bookRerunMenuReason, isBookGateWaiting } from "./experiences/visual-map/book-ui";
 export { setUiLanguage, t } from "./i18n";
+export { bookChapterOrder } from "./experiences/visual-map/presentation-order";
 export { mentionedDeletedChapters, deletedChapterTitles } from "./experiences/visual-map/book-ui-start";
 `, { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, Option: OptionStub, window: { setTimeout, clearTimeout, setInterval, clearInterval } });
 bundle.setUiLanguage('zh-TW');
@@ -363,4 +364,16 @@ test('bar done: a finished book (engine commits status stopped, phase done) read
   assert.equal(done.mode, 'done');
   assert.equal(bundle.bookBarState(VIEW(DAT({ phase: 'done', status: 'stopped' }), { running: false }), ids).mode, 'done');
   assert.equal(bundle.bookBarState(VIEW(DAT({ phase: 'drafting', status: 'stopped' })), ids).mode, 'stopped', 'a stop before the end is still stopped');
+});
+
+test('bar done: the map line counts chapters the way the engine does (root children only); the root and sections are not "1 more chapter" (B5 tester)', () => {
+  const node = (id, parentId, y) => ({ id, path: `${id}.md`, parentId, x: parentId ? 300 : 0, y, collapsed: false });
+  const map = { version: 1, id: 'm', title: 'M', nodes: [node('r', null, 0), node('a', 'r', 0), node('b', 'r', 100), node('a1', 'a', 0)], viewport: { x: 0, y: 0, zoom: 1 } };
+  const ids = bundle.bookChapterOrder(map);
+  assert.deepEqual([...ids], ['a', 'b']);
+  const data = DAT({ phase: 'done', status: 'stopped', order: ['a', 'b'], chapters: { a: { state: 'proofed' }, b: { state: 'proofed' } } });
+  const { state, bar } = draw(VIEW(data), ids);
+  assert.equal(state.mode, 'done');
+  assert.ok(!texts(bar).some(x => x.includes('心智圖變了')), texts(bar).join(' | '));
+  assert.equal(bundle.bookChapterOrder({ ...map, nodes: [] }).length, 0, 'no root: no chapters');
 });

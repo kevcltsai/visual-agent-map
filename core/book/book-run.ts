@@ -65,7 +65,7 @@ import { effectiveOrder, fenceHolds, mapDifference, readBookRun, reserveBudget, 
 import { inverseOps, planRestore, undoClosure, type InverseOp } from "./structure";
 import {
   BUDGET_STEP,
-  DEFAULT_BUDGET_LIMIT,
+  clampBudgetLimit,
   MAX_STEP_ATTEMPTS,
   MAX_WRITERS,
   OPEN_QUOTE_MAX,
@@ -147,6 +147,8 @@ export interface BookHost {
   setCover(path: string, record: Omit<CoverRecord, "block">): Promise<void>;
   /** The run state or the set of chapters being worked on changed (the UI redraws from `state()`). Never called after `dispose()`. */
   changed?(): void;
+  /** The AI call limit a NEW book starts with (the owner's setting); absent = the default. Books already started keep their stored limit. */
+  budgetLimit?(): number;
   now(): string;
   newId(): string;
   /** One line, codes and numbers only. */
@@ -446,7 +448,7 @@ export class BookRun {
       status: "running",
       stopEpoch: 0,
       revision: 0,
-      budget: { used: 0, limit: DEFAULT_BUDGET_LIMIT },
+      budget: { used: 0, limit: clampBudgetLimit(this.host.budgetLimit?.()) },
       order: [],
       chapters: {},
       bibleRev: 0,

@@ -2872,6 +2872,9 @@ export const en = {
   "ui.settings_book_proof_name": "AI proofread (different from the author)",
   "ui.settings_book_proof_desc":
     "Checks each chapter's facts, numbers, consistency and citations and fixes what it finds. Best a different model from the author; Opus is suggested when the author is Sonnet.",
+  "ui.settings_book_calls_name": "AI calls per book",
+  "ui.settings_book_calls_desc":
+    "A book pauses when it has used this many AI calls (50 to 2000, default 300). Only new books use a changed number; after a pause, Add 100 calls continues it.",
   "ui.settings_book_note": "Changes apply from the next pipeline run; a run in progress is not affected.",
   "ui.settings_group_ai": "AI",
   "ui.settings_group_notes": "Notes",

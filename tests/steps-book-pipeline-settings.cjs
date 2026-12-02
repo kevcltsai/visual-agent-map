@@ -204,3 +204,30 @@ test('T10c splitLengthIssue: notice tokens beside a pure length issue are part o
   assert.equal(s.length.measured, 241);
   assert.equal(L.splitLengthIssue('proof unmet: C2 length:over:241:100-200:字:v1').rest, 'proof unmet: C2');
 });
+
+test('book call limit: default 300, saved values sanitised, the settings row saves a clamped whole number', () => {
+  const { settingsFromSaved } = S.load('settings-from-saved.ts');
+  assert.equal(DEFAULT_SETTINGS.bookCallLimit, 300);
+  assert.equal(settingsFromSaved({}).bookCallLimit, 300);
+  for (const [saved, want] of [[120, 120], [10, 50], [5000, 2000], [75.6, 76], ['abc', 300], [null, 300], [NaN, 300], ['400', 400]])
+    assert.equal(settingsFromSaved({ bookCallLimit: saved }).bookCallLimit, want, String(saved));
+  const settings = { ...DEFAULT_SETTINGS };
+  const saved = [];
+  let onChange;
+  const inputEl = { attrs: {}, listeners: {}, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(k, fn) { this.listeners[k] = fn; } };
+  let shown = '';
+  const text = { inputEl, setValue(v) { shown = v; return this; }, getValue: () => shown };
+  const row = { name: '', setName(n) { this.name = n; return this; }, setDesc(d) { this.desc = d; return this; }, addText(fn) { fn(text); return this; } };
+  tab.renderBookCallLimitSetting(row, { settings, saveSettings: async () => { saved.push(settings.bookCallLimit); } });
+  assert.equal(row.name, M.translate('en', 'ui.settings_book_calls_name'));
+  assert.equal(shown, '300');
+  assert.equal(inputEl.type, 'number');
+  shown = '450'; inputEl.listeners.change();
+  shown = '3'; inputEl.listeners.change();
+  assert.deepEqual(saved, [450, 50]);
+  assert.equal(shown, '50');
+  for (const lang of ['en', 'zh-TW', 'zh-CN']) for (const k of ['name', 'desc']) assert.ok(M.translate(lang, `ui.settings_book_calls_${k}`) !== `ui.settings_book_calls_${k}`);
+  assert.equal(M.translate('zh-TW', 'ui.settings_book_calls_name'), '每本書 AI 呼叫上限');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'ui/settings-tab.ts'), 'utf8');
+  assert.match(src, /renderBookCallLimitSetting\(setting, this\.plugin\)/);
+});

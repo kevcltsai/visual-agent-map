@@ -30,6 +30,15 @@ export type BookSettingsPatch = Partial<Record<BookSettingField, string | null>>
 
 // ── limits ──
 export const DEFAULT_BUDGET_LIMIT = 300;
+export const MIN_BUDGET_LIMIT = 50;
+export const MAX_BUDGET_LIMIT = 2000;
+/** The per-book AI call limit setting, whole and within [MIN, MAX]; anything that is not a number gives the default. */
+export function clampBudgetLimit(value: unknown): number {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  return Number.isFinite(n)
+    ? Math.max(MIN_BUDGET_LIMIT, Math.min(MAX_BUDGET_LIMIT, Math.round(n)))
+    : DEFAULT_BUDGET_LIMIT;
+}
 export const BUDGET_STEP = 100;
 export const MAX_STEP_ATTEMPTS = 3;
 export const MAX_WRITERS = 12;

@@ -5,6 +5,7 @@ import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
 import type { DetailTemplate } from "../ai/detail-templates";
 import type { LivingEditorDraft } from "./living-editor-drafts";
+import { DEFAULT_BUDGET_LIMIT } from "./book/types";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 
 export interface Settings {
@@ -15,6 +16,8 @@ export interface Settings {
   bookWriteModel: string;
   bookImageModel: string;
   bookProofModel: string;
+  /** AI calls one picture book may use before it pauses (50 to 2000, default 300); a new book reads it at start. */
+  bookCallLimit: number;
   /** Save every map AI conversation as a record file in the map folder (off by default). */
   mapChatRecords: boolean;
   /** Unsaved Living Node editor drafts by `mapId|nodeId` (core/living-editor-drafts); offered back on reopen, never written to a note. */
@@ -109,6 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bookWriteModel: BOOK_WRITE_MODEL,
   bookImageModel: BOOK_IMAGE_MODEL,
   bookProofModel: BOOK_PROOF_MODEL,
+  bookCallLimit: DEFAULT_BUDGET_LIMIT,
   cliReasoning: "low",
   previewScale: 120,
   models: "",

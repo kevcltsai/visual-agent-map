@@ -368,6 +368,28 @@ test('budget: the call that does not fit pauses the run (budget); resume with mo
   assert.deepEqual([d.phase, d.budget.limit], ['done', 106]);
 });
 
+test('budget limit: a new book starts at the setting (default 300, clamped 50-2000); a stored book keeps its own limit', async () => {
+  const limitOf = async budgetLimit => {
+    const t = setup();
+    if (budgetLimit) t.host.budgetLimit = budgetLimit;
+    const v = await toGate(t);
+    return v.data.budget.limit;
+  };
+  assert.equal(types.DEFAULT_BUDGET_LIMIT, 300);
+  assert.equal(await limitOf(undefined), 300);
+  assert.equal(await limitOf(() => 80), 80);
+  assert.equal(await limitOf(() => 5), 50);
+  assert.equal(await limitOf(() => 99999), 2000);
+  assert.equal(await limitOf(() => NaN), 300);
+  const t = setup();
+  await toGate(t);
+  await t.run.stop();
+  t.host.budgetLimit = () => 700;
+  const again = new BookRun(t.host);
+  await again.load();
+  assert.equal(again.state().data.budget.limit, 300);
+});
+
 test('reopening: a run that was running comes back stopped, and continues from there', async () => {
   const t = setup();
   await toGate(t);

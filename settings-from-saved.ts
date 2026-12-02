@@ -14,6 +14,7 @@ import {
 import { normalizeEditorDrafts } from "./core/living-editor-drafts";
 import { initialUiLanguage } from "./i18n";
 import { clampPreviewScale, legacyPreviewScale } from "./ui/preview-utils";
+import { clampBudgetLimit } from "./core/book/types";
 
 /**
  * The old per-chat model (`mapChatModel`, removed when the chat and the settings page became one current model): a saved
@@ -140,6 +141,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     bookWriteModel,
     bookImageModel: savedModel(saved?.bookImageModel, DEFAULT_SETTINGS.bookImageModel),
     bookProofModel: savedModel(saved?.bookProofModel, defaultProofModel(bookWriteModel)),
+    bookCallLimit: clampBudgetLimit(saved?.bookCallLimit),
     cliReasoning: normalizeReasoningLevel(saved?.cliReasoning),
     previewScale:
       saved?.previewScale !== undefined

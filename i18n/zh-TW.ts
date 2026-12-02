@@ -2700,6 +2700,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_book_proof_name": "AI 校對（和作者不同）",
   "ui.settings_book_proof_desc":
     "逐章查事實、數字、前後一致和引用，查到就直接修。最好和作者用不同的模型；作者用 Sonnet 時建議 Opus。",
+  "ui.settings_book_calls_name": "每本書 AI 呼叫上限",
+  "ui.settings_book_calls_desc":
+    "一本書用到這個呼叫次數就會暫停（50 到 2000，預設 300）。新開的書才套用新數字；暫停後按「再加 100 次」就能繼續。",
   "ui.settings_book_note": "變更下一次流水線才生效，進行中的不受影響。",
   "ui.settings_group_ai": "AI",
   "ui.settings_group_notes": "筆記",

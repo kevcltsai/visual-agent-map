@@ -85,6 +85,7 @@ export interface BookHostDeps {
   log(line: string): void;
   now?(): string;
   newId?(): string;
+  budgetLimit?(): number;
 }
 
 interface Card {
@@ -502,6 +503,7 @@ export function createBookHost(deps: BookHostDeps): BookHost {
     changed: deps.changed ? () => deps.changed?.() : undefined,
     now: () => (deps.now ? deps.now() : new Date().toISOString()),
     newId: () => (deps.newId ? deps.newId() : crypto.randomUUID()),
+    budgetLimit: deps.budgetLimit ? () => deps.budgetLimit?.() ?? 0 : undefined,
     log: line => deps.log(line)
   };
 }

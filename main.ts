@@ -790,6 +790,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       version: this.manifest.version,
       repoUrl: PUBLIC_REPO_URL,
       changed,
+      budgetLimit: () => this.settings.bookCallLimit,
       log: line => this.logs.appendLog("info", line)
     };
   }

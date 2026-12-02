@@ -3507,7 +3507,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_reason_backup_failed": "備份失敗，為保護原文未改寫",
   "ui.book_reason_discarded": "寫入時內容已被改動，結果已丟棄",
   "ui.book_reason_empty_list": "沒有驗收清單",
-  "ui.book_reason_no_body": "卡片沒有正文可校對",
   "ui.book_reason_invalid_reply": "AI 回覆格式不符",
   "ui.book_reason_failed": "執行失敗",
   "ui.book_reason_author_failed": "寫作呼叫失敗",

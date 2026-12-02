@@ -683,6 +683,9 @@ export class MapChatConversation {
         )
       : chat.begin(message, origin, Boolean(again), "preparing", false, undefined, Boolean(retryOf));
     run.turn = turn;
+    // The first message of a conversation moves the opening screen's panel into the side window, where "Preparing" shows: the
+    // opening screen has no log, and building the request can take a while (an AI call ranks past cards).
+    this.ports.relocate();
     let sent = false;
     let abandoned = false;
     // Takes the turn back and puts the draft into the field again (a retry has no draft to put back). `reason`
@@ -697,6 +700,8 @@ export class MapChatConversation {
       const retracted = chat.retract(turn, again ? restore : draft);
       this.ports.chain().interruptChain(run, ends);
       if (!retracted) return;
+      // A first message taken back leaves no conversation: the panel goes back to the opening screen, the draft in its field.
+      this.ports.relocate();
       if (reason !== undefined && (!autoOrigin || ends === "failed")) this.ports.notice(reason);
     };
     // Stop while preparing is the user's own act: the send is taken back like any early end, without a Notice.
@@ -778,8 +783,6 @@ export class MapChatConversation {
             this.ports.path() === anchor.path;
           // A plan still waiting for its yes belongs to the question before this one.
           this.supersedeChatPlan();
-          // The first message of a conversation moves the opening screen's panel into the side window.
-          this.ports.relocate();
           // From here the request goes out: the bubble leaves "Preparing".
           chat.setStage("waiting");
           const modelName = this.ports.modelLabel(request.model);

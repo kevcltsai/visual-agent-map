@@ -541,7 +541,7 @@ test('turn: a normal send runs in the documented order, origin and anchor includ
   assert.deepEqual(begin[2], { text: 'hello', chips: [{ name: 'chip' }], selectedIds: ['s1'], imageId: 'img1' });
   assert.equal(begin[4], 'preparing');
   assert.deepEqual(first(r, 'chainForRound')[2], { path: ANCHOR.path, id: 'm1' });
-  assert.deepEqual(names(r.log), ['interrupt', 'chainForRound', 'begin', 'build', 'confirm', 'beginRecord', 'register', 'clearPreview', 'relocate', 'stage']);
+  assert.deepEqual(names(r.log), ['interrupt', 'chainForRound', 'begin', 'relocate', 'build', 'confirm', 'beginRecord', 'register', 'clearPreview', 'stage']);
   assert.equal(first(r, 'stage')[1], 'waiting');
   assert.equal(first(r, 'register')[1], 'map-chat-view:1');
   assert.equal(r.conv.taskKey, 'map-chat-view:1');
@@ -610,7 +610,7 @@ test('turn: the record end that returns false does not mark logged', async () =>
 test('turn: buildRequest throws: draft back, interrupt failed, the error as Notice; closed gives no Notice', async () => {
   const r = turnRig({ build: () => Promise.reject(new Error('bad')) });
   await start(r);
-  assert.deepEqual(r.log.slice(-3), [['retract', 'hello'], ['interrupt', 'failed'], ['notice', 'bad']]);
+  assert.deepEqual(r.log.slice(-4), [['retract', 'hello'], ['interrupt', 'failed'], ['relocate'], ['notice', 'bad']]);
   assert.equal(r.conv.prepAbandon, null);
   const c = turnRig({ build: () => { c.state.closed = true; return Promise.reject(new Error('bad')); } });
   await start(c);
@@ -643,7 +643,7 @@ test('turn: Stop while preparing aborts the build signal, puts the draft back, n
   assert.equal(typeof r.conv.prepAbandon, 'function');
   r.conv.stopMapChat();
   assert.equal(r.state.buildSignal.aborted, true);
-  assert.deepEqual(r.log.slice(-3), [['retract', 'hello'], ['interrupt', 'stopped'], ['focus']]);
+  assert.deepEqual(r.log.slice(-4), [['retract', 'hello'], ['interrupt', 'stopped'], ['relocate'], ['focus']]);
   assert.equal(all(r, 'notice').length, 0);
   assert.equal(r.conv.prepAbandon, null);
   assert.equal(all(r, 'interrupt').at(-1)[1], 'stopped');
@@ -716,7 +716,7 @@ test('turn: the two not-sent Notices differ (draft vs kept)', async () => {
 test('turn: confirm throws before sent: abandoned failed with the error; after sent it is rethrown', async () => {
   const r = turnRig({ confirmAs: 'throw' });
   await start(r);
-  assert.deepEqual(r.log.slice(-3), [['retract', 'hello'], ['interrupt', 'failed'], ['notice', 'confirm boom']]);
+  assert.deepEqual(r.log.slice(-4), [['retract', 'hello'], ['interrupt', 'failed'], ['relocate'], ['notice', 'confirm boom']]);
   const late = turnRig({ confirmAs: 'throwAfter' });
   await start(late);
   late.state.requests[0].resolve(REPLY());

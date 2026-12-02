@@ -1176,6 +1176,8 @@ export const en = {
   "ui.card_action_off_merging": "This card is being merged; try again when it finishes",
   "ui.card_action_off_ai_lock": "This card is locked from AI; unlock it in the toolbar first",
   "ui.card_action_off_book_lock": "The picture book is running on this mind map; try again when it stops",
+  "ui.card_action_off_book_stopped":
+    "The picture book has stopped: continue it from where it stopped or give up this book first",
   "ui.card_action_off_presentation": "Not available during a presentation",
   "ui.card_action_off_multi_select": "Not available while selecting several topics",
   "ui.card_action_off_no_lockable": "None of the selected cards can be locked",

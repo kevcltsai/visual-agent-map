@@ -1106,6 +1106,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_action_off_merging": "这张卡正在合并，完成后再操作",
   "ui.card_action_off_ai_lock": "这张卡已锁定，不让 AI 修改；先在工具栏解除锁定",
   "ui.card_action_off_book_lock": "图文书正在这张心智图上执行，停止后再操作",
+  "ui.card_action_off_book_stopped": "图文书已停止：先从停处继续或放弃这本，再操作这张卡",
   "ui.card_action_off_presentation": "演示中无法使用",
   "ui.card_action_off_multi_select": "选择多个议题时无法使用",
   "ui.card_action_off_no_lockable": "选取的卡都不能锁定",

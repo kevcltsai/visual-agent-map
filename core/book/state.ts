@@ -193,11 +193,16 @@ export function readBookRun(map: { bookPipeline?: unknown }): BookRead {
 export const stoppedOnLoad = (data: BookRunData): BookRunData =>
   data.status === "running" ? { ...data, status: "stopped" } : data;
 
-/** What a book takes from the map's cards while it owns the map: card AI until done, structure edits except at the gate. */
-export function bookCardLock(phase: BookRunData["phase"] | undefined): { ai: boolean; structure: boolean } {
-  return phase === undefined || phase === "done"
-    ? { ai: false, structure: false }
-    : { ai: true, structure: phase !== "gate" };
+/**
+ * What a book takes from the map's cards while it owns the map: card AI until done, structure edits except at the gate. A stopped
+ * book still owns the map (until it continues to done or is given up); `stopped` lets the reason say so.
+ */
+export function bookCardLock(
+  phase: BookRunData["phase"] | undefined,
+  stopped = false
+): { ai: boolean; structure: boolean; stopped?: true } {
+  if (phase === undefined || phase === "done") return { ai: false, structure: false };
+  return { ai: true, structure: phase !== "gate", ...(stopped ? { stopped: true as const } : {}) };
 }
 /** The chapters the run works on: `order` without the removed ones. */
 export const effectiveOrder = (data: Pick<BookRunData, "order" | "chapters">): string[] =>

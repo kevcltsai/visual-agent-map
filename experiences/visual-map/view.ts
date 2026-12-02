@@ -694,10 +694,12 @@ import {
 } from "./prompt-run";
 import {
   actionsFor,
+  bookLockReason,
   CARD_ACTION_REASONS,
   CARD_COMMANDS,
   CARD_TOOLBAR,
   cardActionKind,
+  isBookLockReason,
   shortcutKeysFor,
   titleKeyFor,
   type CardAction,
@@ -11870,9 +11872,7 @@ export class VisualAgentMapView extends ItemView {
     const plain = stop || action.id === "open-note";
     if (
       !availability.ok &&
-      (stop ||
-        availability.reasonKey === CARD_ACTION_REASONS.readOnly ||
-        availability.reasonKey === CARD_ACTION_REASONS.bookLock)
+      (stop || availability.reasonKey === CARD_ACTION_REASONS.readOnly || isBookLockReason(availability.reasonKey))
     )
       return null;
     const cls = stop ? "vam-card-tool-stop" : CARD_TOOL_CLASSES[action.id];
@@ -12511,7 +12511,7 @@ export class VisualAgentMapView extends ItemView {
           this.drawInDom(menu);
           item.setDisabled(true);
           (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
-          this.menuHint(item, t(CARD_ACTION_REASONS.bookLock), "vam-menu-reason");
+          this.menuHint(item, t(bookLockReason(this.bookLock())), "vam-menu-reason");
           return;
         }
         item.onClick(() => this.enqueue(() => this.addFreeText(point)));
@@ -21213,9 +21213,11 @@ export class VisualAgentMapView extends ItemView {
     return view.data ? view : undefined;
   }
   /** The one check every card AI and structure entry asks: what a picture-book run that owns this map takes away now (bookCardLock). */
-  private bookLock(): { ai: boolean; structure: boolean } {
+  private bookLock(): { ai: boolean; structure: boolean; stopped?: true } {
     if (!this.hasBookPipeline()) return bookCardLock(undefined);
-    return bookCardLock(this.bookViewNow()?.data?.phase ?? this.bookPipelineSeen?.phase);
+    const data = this.bookViewNow()?.data;
+    // Without the engine's view nothing runs in this window (a saved "running" reads as stopped, stoppedOnLoad).
+    return bookCardLock(data?.phase ?? this.bookPipelineSeen?.phase, data?.status !== "running");
   }
   /** What a card is doing now: the engine's sub-step (planning, writing, finding pictures, proofreading). */
   private bookWorkingStep(nodeId: string): { step: WorkStep; startedAt: number; rerun?: true } | undefined {
@@ -22441,7 +22443,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The action is off because a picture-book run owns the map: the bar and its More leave such an action out. */
   private offForBook(availability: CardAvailability): boolean {
-    return !availability.ok && availability.reasonKey === CARD_ACTION_REASONS.bookLock;
+    return !availability.ok && isBookLockReason(availability.reasonKey);
   }
   /** What the narrow selection bar has no room for: Synthesize, Copy to…, frame, summary bracket, AI lock, then Remove (a warning row, last). */
   private openSelectionMoreMenu(event: MouseEvent, count: number): void {

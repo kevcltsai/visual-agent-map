@@ -104,6 +104,7 @@ const atPhase = (h, phase) => { h.ctl.phase = phase; h.view.bookPipelineSeen = n
 
 test('book lock: while the book writes, a card has no AI explore and no edge +; Style (B19b-x, decision #62), Note and More stay (the menu greys Research, the new topics, card settings and select subtopics, with the book lock as the reason)', async () => {
   const h = await harness({ book: true, stages: { a: 'planned', b: 'planned' } });
+  h.ctl.running = true;
   for (const phase of ['planning', 'drafting', 'proofing']) {
     atPhase(h, phase);
     const stage = h.paint();
@@ -145,6 +146,21 @@ test('book lock: the saved phase counts when the runner knows nothing (after a r
   assert.ok(menuOf(h, 'a').includes(tr('ui.card_settings_menu')), 'gate: card settings stay');
   assert.ok(menuOf(h, 'a').includes(tr('ui.card_menu_add_child')));
   assert.ok(!menuOf(h, 'a').includes(tr('ui.ai_explore')));
+});
+
+test('book lock: a stopped, unfinished book keeps the lock but says to continue or give up the book, not "try again when it stops"', async () => {
+  const h = await harness({ book: true, phase: 'drafting', stages: { a: 'planned' } });
+  for (const [label, setup] of [['engine stopped', () => { atPhase(h, 'drafting'); h.ctl.running = false; }], ['saved phase, engine knows nothing', () => atPhase(h, undefined)]]) {
+    setup();
+    h.paint();
+    const row = menuRows(h, 'root').find(i => i.title === tr('ui.ai_explore'));
+    assert.ok(row?.disabled, `${label}: still locked`);
+    assert.deepEqual(row.hints.map(o => o.text), [tr('ui.card_action_off_book_stopped')], `${label}: the stopped reason`);
+    assert.notEqual(tr('ui.card_action_off_book_stopped'), tr('ui.card_action_off_book_lock'));
+  }
+  // Running again: the running reason comes back.
+  atPhase(h, 'drafting'); h.ctl.running = true; h.paint();
+  assert.deepEqual(menuRows(h, 'root').find(i => i.title === tr('ui.ai_explore')).hints.map(o => o.text), [tr('ui.card_action_off_book_lock')]);
 });
 
 test('book lock: done, and a map without a book, give every tool back', async () => {
@@ -190,6 +206,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
 test('book lock: a structure lock adds no text block from any entry (the panel and palette add, a free block, the canvas right-click): Map.md is not written', async () => {
   const h = await harness({ book: true, stages: { a: 'planned' } });
   atPhase(h, 'drafting');
+  h.ctl.running = true;
   let pending = Promise.resolve();
   h.plugin.mutate = work => (pending = pending.then(work));
   const settle = async () => { await pending; await dom.tick(); await pending; };

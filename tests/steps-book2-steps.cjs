@@ -273,3 +273,22 @@ test('zh written chapter: half-width punctuation after Han becomes full-width; c
   const e = fake([text]); const outEn = await steps.draftChapter(e.env, bible, 'c1', sheet, 5);
   assert.ok(outEn.value.includes('他說,我們走吧'));
 });
+
+test('canon check: one fact call per chapter, then one comparison with every list; unknown chapter ids dropped; one failed list is left out; all failed returns the failure', async () => {
+  const facts = JSON.stringify({ facts: [{ fact: '小澄二十九歲', quote: '小澄二十九歲' }] });
+  const check = JSON.stringify({ mismatches: [{ chapterId: 'c2', quote: 'q', problem: 'p' }, { chapterId: 'zz', quote: 'q', problem: 'p' }] });
+  const chapters = [{ id: 'c1', title: 'A', text: 'one' }, { id: 'c2', title: 'B', text: 'two' }];
+  const a = fake([facts, facts, check]);
+  const r = await steps.checkCanon(a.env, bible, chapters);
+  same(r, { ok: true, value: [{ chapterId: 'c2', quote: 'q', problem: 'p' }] });
+  assert.equal(a.calls.length, 3);
+  assert.match(a.calls[0].prompt, /^You are a fact checker\. List/); assert.equal(a.calls[0].web, undefined);
+  assert.match(a.calls[2].prompt, /^You are a fact checker\. Below/); assert.match(a.calls[2].prompt, /小澄二十九歲/);
+  const b = fake(['not json', facts, JSON.stringify({ mismatches: [] })]);
+  same(await steps.checkCanon(b.env, bible, chapters), { ok: true, value: [] });
+  assert.doesNotMatch(b.calls[2].prompt, /"chapterId":"c1"/);
+  const c = fake([{ ok: false, code: 'provider' }, { ok: false, code: 'timeout' }]);
+  same(await steps.checkCanon(c.env, bible, chapters), { ok: false, code: 'provider' });
+  assert.equal(c.calls.length, 2);
+  assert.match(steps.prompts.edit(a.env, bible, chapters, 0, [{ chapterId: 'c2', quote: 'q', problem: 'p' }]), /Mismatches a separate fact check found[\s\S]*"problem":"p"/);
+});

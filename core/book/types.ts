@@ -453,6 +453,8 @@ export const TIMING_KEYS = [
   "research_ready",
   "draft_ms",
   "revise_ms",
+  "canon_ms",
+  "canon_mismatches",
   "editor_ms",
   "proof_ms",
   "images_ms",

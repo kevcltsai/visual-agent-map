@@ -213,3 +213,13 @@ test('commitApplied: a result for a chapter with no file becomes open issues ins
   assert.deepEqual(codes(out), ['fingerprint_changed']);
   assert.deepEqual(plain(out.applied), []);
 });
+
+test('a Chinese quote copied with half-width punctuation still finds the full-width text (live editor quoted 「訊號,量的」 for 「訊號，量的」); not in other books', () => {
+  const body = '第二段，講一個觀點：手指。';
+  const sentFp = cf.integrityFp(body);
+  const rep = [{ chapterId: 'c1', quote: '第二段,講一個觀點:手指', replacement: '第二段，講一個觀點：手腕', kind: 'contradiction', note: 'n' }];
+  const zh = ap.applyReplacements({ c1: { body, sentFp } }, { replacements: rep, open: [] }, BIBLE, true);
+  assert.equal(zh.bodies.c1, '第二段，講一個觀點：手腕。');
+  const other = ap.applyReplacements({ c1: { body, sentFp } }, { replacements: rep, open: [] }, BIBLE, false);
+  assert.equal(other.rejected[0].code, 'quote_missing');
+});

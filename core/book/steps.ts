@@ -40,6 +40,8 @@ import reviseTemplate from "./prompts/revise.md";
 import editTemplate from "./prompts/edit.md";
 import { fullWidthPunctuation } from "./punctuation";
 import proofTemplate from "./prompts/proof.md";
+import canonFactsTemplate from "./prompts/canon-facts.md";
+import canonCheckTemplate from "./prompts/canon-check.md";
 import notesTemplate from "./prompts/notes.md";
 import editSettingsTemplate from "./prompts/edit-settings.md";
 import suggestTemplate from "./prompts/suggest.md";
@@ -196,7 +198,7 @@ export const prompts = {
       chapterId,
       drafts: chaptersText(drafts)
     }),
-  edit: (env: StepEnv, bible: Bible, chapters: ChapterText[], target = 0): string =>
+  edit: (env: StepEnv, bible: Bible, chapters: ChapterText[], target = 0, mismatches: CanonMismatch[] = []): string =>
     renderTemplate(editTemplate, {
       localeRules: localeRules(env),
       lengthRule: target
@@ -204,7 +206,21 @@ export const prompts = {
         : "",
       languageInstruction: language(env, bible.title),
       bible: data(round(bible)),
-      chapters: chaptersText(chapters)
+      chapters: chaptersText(chapters),
+      canon: data(mismatches)
+    }),
+  canonFacts: (env: StepEnv, bible: Bible, chapter: ChapterText): string =>
+    renderTemplate(canonFactsTemplate, {
+      languageInstruction: language(env, bible.title),
+      bible: data(round(bible)),
+      chapterId: chapter.id,
+      chapter: chapter.text
+    }),
+  canonCheck: (env: StepEnv, bible: Bible, facts: ChapterFacts[]): string =>
+    renderTemplate(canonCheckTemplate, {
+      languageInstruction: language(env, bible.title),
+      bible: data(round(bible)),
+      facts: data(facts)
     }),
   proof: (env: StepEnv, bible: Bible, chapter: ChapterText): string =>
     renderTemplate(proofTemplate, {
@@ -532,17 +548,66 @@ function parseEditorOutput(text: string, only?: string): EditorOutput {
   if (only && [...replacements, ...open].some(item => item.chapterId !== only)) bad();
   return { replacements, open };
 }
-/** The chief editor reads the whole book once. */
+/** The chief editor reads the whole book once; `mismatches` come from {@link checkCanon} and must each be fixed or left open. */
 export function editBook(
   env: StepEnv,
   bible: Bible,
   chapters: ChapterText[],
-  target = 0
+  target = 0,
+  mismatches: CanonMismatch[] = []
 ): Promise<StepResult<EditorOutput>> {
   return ask(
     env,
-    { role: "proof", prompt: prompts.edit(env, bible, chapters, target), web: true, timeoutMs: EDITOR_TIMEOUT_MS },
+    { role: "proof", prompt: prompts.edit(env, bible, chapters, target, mismatches), web: true, timeoutMs: EDITOR_TIMEOUT_MS },
     text => parseEditorOutput(text)
+  );
+}
+export interface CanonFact {
+  fact: string;
+  quote: string;
+}
+export interface ChapterFacts {
+  chapterId: string;
+  title: string;
+  facts: CanonFact[];
+}
+/** A chapter fact that disagrees with the canon or another chapter; `quote` is in chapter `chapterId`. */
+export interface CanonMismatch {
+  chapterId: string;
+  quote: string;
+  problem: string;
+}
+const MAX_CANON_FACTS = 60;
+const MAX_MISMATCHES = 30;
+/**
+ * The canon check before the chief editor: each chapter's checkable facts (one call per chapter), then one comparison
+ * against the bible's canon and each other. A chapter whose list fails is left out of the comparison; the editor still reads it.
+ */
+export async function checkCanon(env: StepEnv, bible: Bible, chapters: ChapterText[]): Promise<StepResult<CanonMismatch[]>> {
+  const lists = await Promise.all(
+    chapters.map(chapter =>
+      ask(env, { role: "proof", prompt: prompts.canonFacts(env, bible, chapter), timeoutMs: PROOF_TIMEOUT_MS }, text =>
+        list(shape(json(text), ["facts"]).facts, MAX_CANON_FACTS).map(item => {
+          const rec = shape(item, ["fact", "quote"]);
+          return { fact: word(rec.fact, 300), quote: str(rec.quote, 200) };
+        })
+      )
+    )
+  );
+  const facts: ChapterFacts[] = [];
+  for (const [i, r] of lists.entries()) {
+    if (!r.ok && r.code === "cancelled") return r;
+    if (r.ok) facts.push({ chapterId: chapters[i].id, title: chapters[i].title, facts: r.value });
+  }
+  if (!facts.length) return lists.find((r): r is { ok: false; code: StepFailure } => !r.ok) ?? { ok: true, value: [] };
+  const known = new Set(facts.map(f => f.chapterId));
+  return ask(env, { role: "proof", prompt: prompts.canonCheck(env, bible, facts), timeoutMs: PROOF_TIMEOUT_MS }, text =>
+    list(shape(json(text), ["mismatches"]).mismatches, MAX_MISMATCHES)
+      .map(item => {
+        const rec = shape(item, ["chapterId", "quote", "problem"]);
+        return { chapterId: word(rec.chapterId, 60), quote: str(rec.quote, 600), problem: word(rec.problem, 300) };
+      })
+      .filter(m => known.has(m.chapterId))
   );
 }
 /** Independent fact proof of one chapter; every replacement is kind "fact" for that chapter. */

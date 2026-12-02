@@ -35,7 +35,8 @@ function fakeAi(list, over = {}) {
   const calls = [];
   const kindOf = req => req.role === 'images' ? 'fit' : /^You gather facts/.test(req.prompt) ? 'research' : /^You are the author of one chapter/.test(req.prompt) ? 'draft'
     : /^You are the author revising/.test(req.prompt) ? 'revise' : /^You are the chief editor reading/.test(req.prompt) ? 'edit' : /^You are an independent proofreader/.test(req.prompt) ? 'proof'
-      : /^You are the chief editor designing/.test(req.prompt) ? 'plan' : /^You apply a reader/.test(req.prompt) ? 'notes' : 'other';
+      : /^You are the chief editor designing/.test(req.prompt) ? 'plan' : /^You apply a reader/.test(req.prompt) ? 'notes'
+        : /^You are a fact checker\. List/.test(req.prompt) ? 'canonFacts' : /^You are a fact checker\. Below/.test(req.prompt) ? 'canonCheck' : 'other';
   const chapterOf = (kind, prompt) => kind === 'revise' ? /Your chapter id: (\S+)/.exec(prompt)?.[1] : kind === 'proof' ? /chapterId is always (\S+?)\./.exec(prompt)?.[1]
     : kind === 'research' || kind === 'draft' ? /^\{"id":"([^"]+)"/m.exec(prompt)?.[1] : undefined;
   const defaults = {
@@ -47,6 +48,8 @@ function fakeAi(list, over = {}) {
     proof: () => NONE,
     fit: () => JSON.stringify({ fits: true, caption: '一台研磨機。' }),
     notes: () => JSON.stringify({ replacements: [] }),
+    canonFacts: () => JSON.stringify({ facts: [] }),
+    canonCheck: () => JSON.stringify({ mismatches: [] }),
   };
   const count = {};
   return {
@@ -136,8 +139,9 @@ test('whole book: plan, gate, research, parallel drafts, revise with every draft
   assert.equal(v.data.phase, 'done');
   assert.equal(v.data.status, 'stopped');
   assert.deepEqual(Object.values(v.data.chapters).map(c => c.state), ['proofed', 'proofed', 'proofed']);
-  assert.deepEqual([u.ai.of('draft').length, u.ai.of('revise').length, u.ai.of('edit').length, u.ai.of('proof').length], [3, 3, 1, 3]);
+  assert.deepEqual([u.ai.of('draft').length, u.ai.of('revise').length, u.ai.of('canonFacts').length, u.ai.of('canonCheck').length, u.ai.of('edit').length, u.ai.of('proof').length], [3, 3, 3, 1, 1, 3]);
   const order = u.ai.calls.map(c => c.kind);
+  assert.ok(order.lastIndexOf('revise') < order.indexOf('canonFacts') && order.lastIndexOf('canonFacts') < order.indexOf('canonCheck') && order.indexOf('canonCheck') < order.indexOf('edit'), 'the canon check runs between the revisions and the editor');
   assert.ok(order.lastIndexOf('research') < order.indexOf('draft'), 'every fact sheet is in before the first draft');
   assert.ok(order.lastIndexOf('draft') < order.indexOf('revise') && order.lastIndexOf('revise') < order.indexOf('edit') && order.indexOf('edit') < order.indexOf('proof'));
   for (const c of u.ai.of('revise')) for (const id of u.list) assert.ok(c.prompt.includes(`${id}的獨特句子A`), `revise ${c.id} sees the draft of ${id}`);
@@ -145,7 +149,7 @@ test('whole book: plan, gate, research, parallel drafts, revise with every draft
   assert.ok(chapterText(u.vault, 'c1').includes('c1的潤飾句子'), 'the editor replacement is applied');
   assert.equal(cf.bodyStateRaw(u.vault.files.get('B/c1.md')), 'clean', 'the fingerprint follows the program writes');
   assert.ok(cf.readBodyRecord(chapterText(u.vault, 'c1')).proof.notes.some(n => n.note === '順一下'), 'the AI proof box has the applied note');
-  for (const key of ['plan_ms', 'research_ready', 'draft_ms', 'revise_ms', 'editor_ms', 'proof_ms', 'book_total_ms', 'editor_applied', 'editor_rejected', 'proof_applied', 'proof_rejected'])
+  for (const key of ['plan_ms', 'research_ready', 'draft_ms', 'revise_ms', 'canon_ms', 'canon_mismatches', 'editor_ms', 'proof_ms', 'book_total_ms', 'editor_applied', 'editor_rejected', 'proof_applied', 'proof_rejected'])
     assert.equal(typeof v.timing[key], 'number', key);
   assert.ok(Object.keys(v.timing).every(k => types.TIMING_KEYS.includes(k)));
   assert.equal(v.timing.editor_applied, 1);
@@ -154,6 +158,25 @@ test('whole book: plan, gate, research, parallel drafts, revise with every draft
   assert.ok(u.fields.some(([p, patch]) => p === 'B/c2.md' && patch.pipelineStage === 'checked'), 'the stage field follows');
   assert.ok(sidecar(u.vault).facts.c3 && sidecar(u.vault).bible.factSummaries.c3 === 'S-c3-1');
   assert.equal(u.stored.value.phase, 'done', 'Map.md ends with the finished run');
+});
+
+test('canon check: each chapter\'s facts, one comparison, the mismatches go to the editor; a failed check leaves the editor running with an empty list', async () => {
+  const mismatch = { chapterId: 'c2', quote: 'c2的獨特句子B。', problem: '年齡應為29歲' };
+  const t = setup({ over: {
+    canonFacts: (_r, _id, n) => JSON.stringify({ facts: [{ fact: `事實${n}`, quote: '句子' }] }),
+    canonCheck: () => JSON.stringify({ mismatches: [mismatch, { chapterId: 'nope', quote: 'x', problem: 'y' }] })
+  } });
+  await toDone(t);
+  const edit = t.ai.of('edit')[0].prompt;
+  assert.ok(edit.includes(JSON.stringify([mismatch])), 'the known chapter\'s mismatch reaches the editor; an unknown chapter id is dropped');
+  assert.match(t.ai.of('canonCheck')[0].prompt, /事實1/);
+  assert.equal(t.run.state().timing?.canon_mismatches ?? t.run.timing?.canon_mismatches, 1);
+
+  const f = setup({ over: { canonCheck: () => ({ ok: false, code: 'provider' }) } });
+  await toDone(f);
+  assert.ok(f.ai.of('edit')[0].prompt.includes('right:\n[]'), 'the editor still runs, with no list');
+  assert.ok(f.logs.some(l => /book-canon-failed code=provider/.test(l)));
+  assert.equal(f.run.state().data.phase, 'done');
 });
 
 test('the editor reads the book while a figure is being placed in a chapter; the replacement still applies and the figure stays', async () => {

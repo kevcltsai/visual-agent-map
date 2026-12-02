@@ -95,9 +95,11 @@ export function applyReplacements(
     const cur = bodies[r.chapterId] ?? ch?.body ?? "";
     const clean = sanitizeModelText(r.replacement);
     const rep = fullWidth ? fullWidthPunctuation(clean) : clean;
-    const n = r.quote ? occurrences(cur, r.quote) : 0;
-    const at = n === 1 ? cur.indexOf(r.quote) : -1;
-    const next = at >= 0 ? cur.slice(0, at) + rep + cur.slice(at + r.quote.length) : cur;
+    // a model often copies a Chinese quote with half-width punctuation; the text has the full-width form
+    const quote = fullWidth && r.quote && !cur.includes(r.quote) ? fullWidthPunctuation(r.quote) : r.quote;
+    const n = quote ? occurrences(cur, quote) : 0;
+    const at = n === 1 ? cur.indexOf(quote) : -1;
+    const next = at >= 0 ? cur.slice(0, at) + rep + cur.slice(at + quote.length) : cur;
     const before = guarded(cur);
     const after = guarded(next);
     const code: ApplyRejectCode | undefined = !ch

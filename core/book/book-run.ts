@@ -54,6 +54,8 @@ import {
   draftChapter,
   reviseChapter,
   editBook,
+  checkCanon,
+  type CanonMismatch,
   proofChapter,
   applyReaderNotes,
   type ChapterText,
@@ -1509,13 +1511,15 @@ export class BookRun {
     }
     const key = hashText(JSON.stringify([this.side!.bibleRev, snap.map(s => [s.id, s.sentFp])]));
     this.commit(d => ({ ...d, editor: { key, attempts: d.editor?.attempts ?? 0, open: d.editor?.open ?? [] } }));
+    const mismatches = await this.canonCheck(cx, snap);
     let last: StepFailure = "provider";
     while (this.alive(cx) && this.data!.editor!.attempts < MAX_STEP_ATTEMPTS) {
       const r = await editBook(
         this.env(cx),
         this.side!.bible,
         snap,
-        chapterTarget(this.map!.settings, this.map!.language)
+        chapterTarget(this.map!.settings, this.map!.language),
+        mismatches
       );
       if (!this.alive(cx)) return;
       if (r.ok) {
@@ -1529,6 +1533,18 @@ export class BookRun {
       this.commit(d => ({ ...d, editor: { ...d.editor!, attempts: d.editor!.attempts + 1 } }));
     }
     if (this.alive(cx)) this.halt({ reason: "failed", code: `editor_${last}` });
+  }
+  /** The canon check before the editor; a failed check only loses its list (the editor still reads the whole book). */
+  private async canonCheck(cx: Cx, snap: Snap[]): Promise<CanonMismatch[]> {
+    const t0 = Date.now();
+    const r = await checkCanon(this.env(cx), this.side!.bible, snap.filter(s => !s.readOnly));
+    this.mark("canon_ms", Date.now() - t0);
+    if (r.ok) {
+      this.mark("canon_mismatches", r.value.length);
+      return r.value;
+    }
+    if (r.code !== "cancelled") this.host.log(`book-canon-failed code=${r.code}`);
+    return [];
   }
   /** Applies one editor output chapter by chapter (each in its queue, on the text as it is now) and records counts and open issues. */
   private async finishEditor(cx: Cx, key: string, snap: Snap[], out: EditorOutput, only?: string): Promise<void> {

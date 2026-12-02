@@ -1884,6 +1884,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "幫我把「主題」拆成心智圖：一層一層往下拆，直到每個最末端的議題都是一個原子概念——只講一件事、不能再拆、單獨看也懂",
   "ui.map_chat_example_atomic_slot": "主題",
   "ui.map_chat_book_offer": "做成圖文書 →",
+  "ui.map_chat_upgrade_prompt": "還可以這樣升級這張圖：",
   "ui.map_chat_empty_log": "還沒有對話。AI 可以建立或擴充這張心智圖、研究其中的議題，或重新整理版面。",
   "ui.map_chat_canvas_building": "正在建立心智圖…",
   "ui.map_chat_canvas_consent": "等待你確認使用額度。同意後才會開始建立心智圖。",

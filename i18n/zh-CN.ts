@@ -1883,6 +1883,7 @@ export const zhCN: Record<TranslationKey, string> = {
     "帮我把“主题”拆成心智图：一层一层往下拆，直到每个最末端的议题都是一个原子概念——只讲一件事、不能再拆、单独看也懂",
   "ui.map_chat_example_atomic_slot": "主题",
   "ui.map_chat_book_offer": "做成图文书 →",
+  "ui.map_chat_upgrade_prompt": "还可以这样升级这张图：",
   "ui.map_chat_empty_log": "还没有对话。AI 可以建立或扩充这张地图、研究其中的议题，或重新整理布局。",
   "ui.map_chat_canvas_building": "正在建立地图…",
   "ui.map_chat_canvas_consent": "等待你确认使用额度。同意后才会开始建立地图。",

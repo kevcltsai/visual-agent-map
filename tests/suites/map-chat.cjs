@@ -3687,6 +3687,31 @@ test('Book entry 13: a reply that waits on its plan card offers the book only on
   c.settlePlan(plan, 'applied', [{ status: 'done', text: 'Done: x' }]); assert.equal(offers().length, 1, 'offered after the plan wrote the outline');
 });
 
+test('Upgrade offers: a reply that wrote cards shows its offers as buttons; a click sends that offer\'s message, nothing before', () => {
+  const sent = []; const f = heroFixture({ sendUpgrade: text => sent.push(text) }); const c = f.panel;
+  const choices = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice'));
+  const ups = [{ label: 'Bridge the chapters', message: 'Add a bridge at the end of each chapter' }, { label: 'Finish the stories', message: 'Finish every story' }];
+  c.begin('answer only'); c.finish('Just an answer.', []); c.attachUpgrades(ups); assert.equal(choices().length, 0, 'a reply that wrote nothing: no offer');
+  c.begin('build'); c.finish('I will build the tree.', [{ status: 'done', text: 'Done: x' }]); c.attachUpgrades(ups);
+  assert.deepEqual(choices().map(b => b.text), ['Bridge the chapters', 'Finish the stories']); assert.match(visibleText(c.logEl), /Ways to take this map further:/);
+  assert.deepEqual(sent, [], 'nothing is sent before a click');
+  choices()[0].click(); assert.deepEqual(sent, ['Add a bridge at the end of each chapter']); assert.ok(choices().every(b => b.disabled), 'one pick ends the offers');
+});
+test('Upgrade offers: a reply that waits on its plan card shows them only once the plan is applied, never after a cancel', () => {
+  const f = heroFixture({ sendUpgrade: () => {} }); const c = f.panel;
+  const choices = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice'));
+  const ups = [{ label: 'a', message: 'A' }];
+  c.begin('build'); c.finish('Here is the plan.', []);
+  const plan = { reasons: ['r'], items: ['i'], estimate: 'e', state: 'pending', apply() {}, cancel() {} }; c.showPlan(plan); c.attachUpgrades(ups);
+  assert.equal(choices().length, 0, 'nothing written yet');
+  c.settlePlan(plan, 'applied', [{ status: 'done', text: 'Done: x' }]); assert.equal(choices().length, 1, 'offered after the plan wrote the tree');
+  c.begin('again'); c.finish('Another plan.', []);
+  const other = { reasons: ['r'], items: ['i'], estimate: 'e', state: 'pending', apply() {}, cancel() {} }; c.showPlan(other); c.attachUpgrades(ups);
+  c.settlePlan(other, 'cancelled'); assert.ok(choices().every(b => b.disabled), 'a cancelled plan offers nothing new');
+  const g = heroFixture(); g.panel.begin('build'); g.panel.finish('ok', [{ status: 'done', text: 'Done: x' }]); g.panel.attachUpgrades(ups);
+  assert.equal(findAll(g.panel.logEl, i => hasClass(i, 'vam-map-chat-choice')).length, 0, 'no sender: no offer');
+});
+
 integrationTest('P9a counterexample: the map chat cannot start a hypothesis research run, however the message is worded', async () => {
   const h = await harness({ empty: true }); await h.view.hydrate(); h.repaint();
   const runs = []; h.plugin.argumentRuns = { isRunning: () => false, start: (...a) => { runs.push(['start', ...a]); return Promise.resolve(); }, resume: (...a) => { runs.push(['resume', ...a]); return Promise.resolve(); }, stop: (...a) => { runs.push(['stop', ...a]); } };

@@ -106,7 +106,7 @@ function callClaude(p, prompt, schema, model) {
 function rawLayer(raw) {
   try {
     const value = JSON.parse(raw);
-    return { actions: Array.isArray(value.actions) ? value.actions : [], reply: typeof value.reply === "string" ? value.reply : "", remaining: typeof value.remaining === "string" ? value.remaining : "" };
+    return { actions: Array.isArray(value.actions) ? value.actions : [], reply: typeof value.reply === "string" ? value.reply : "", remaining: typeof value.remaining === "string" ? value.remaining : "", ...(Array.isArray(value.upgrades) ? { upgrades: value.upgrades } : {}) };
   } catch { return null; }
 }
 

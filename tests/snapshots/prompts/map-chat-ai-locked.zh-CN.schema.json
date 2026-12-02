@@ -587,6 +587,25 @@
           "source"
         ]
       }
+    },
+    "upgrades": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "message"
+        ]
+      }
     }
   },
   "required": [

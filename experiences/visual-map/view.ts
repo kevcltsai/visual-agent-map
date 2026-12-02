@@ -24938,6 +24938,12 @@ export class VisualAgentMapView extends ItemView {
     return {
       createEmptyMap: () => this.startBlankMap(),
       startBook: () => void this.startBookPipelineFromUi(),
+      sendUpgrade: text => {
+        const chat = this.chat;
+        if (!chat || chat.isBusy || this.chatApplying || this.closed) return;
+        this.aiTargets = null;
+        void this.sendMapChat({ text, chips: [], selectedIds: [] });
+      },
       bookReady: () => {
         const map = this.map;
         const roots = map?.nodes.filter(node => !node.parentId) ?? [];

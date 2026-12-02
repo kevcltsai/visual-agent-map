@@ -1997,6 +1997,7 @@ export const en = {
     "Break “topic” down into a mind map, level by level, until every leaf topic is one atomic concept: one idea, not divisible further, understandable on its own.",
   "ui.map_chat_example_atomic_slot": "topic",
   "ui.map_chat_book_offer": "Make it a picture book →",
+  "ui.map_chat_upgrade_prompt": "Ways to take this map further:",
   "ui.map_chat_empty_log":
     "No messages yet. The AI can build or extend this map, research its topics, or rearrange it.",
   "ui.map_chat_canvas_building": "Building the map…",

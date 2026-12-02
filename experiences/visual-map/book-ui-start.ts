@@ -475,14 +475,15 @@ export class BookStartModal extends Modal {
       this.refreshSend();
       this.input.requestSuggestions();
     };
-    if (advanced) advanced.addEventListener("toggle", () => advanced.open && askSuggestions());
-    else askSuggestions();
     this.fields = renderBookSettingsFields(
       settings,
       this.input.settings,
       this.input.deletedChapterTitles,
       this.input.chapterTitles
     );
+    // After the fields exist: a suggestion that comes back at once still shows in them.
+    if (advanced) advanced.addEventListener("toggle", () => advanced.open && askSuggestions());
+    else askSuggestions();
     for (const [field, area] of this.fields.areas) area.addEventListener("input", () => this.refreshMark(field));
     this.refreshEstimate();
     const actions = modalActions(this);

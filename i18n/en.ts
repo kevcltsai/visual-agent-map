@@ -1177,7 +1177,7 @@ export const en = {
   "ui.card_action_off_ai_lock": "This card is locked from AI; unlock it in the toolbar first",
   "ui.card_action_off_book_lock": "The picture book is running on this mind map; try again when it stops",
   "ui.card_action_off_book_stopped":
-    "The picture book has stopped: continue it from where it stopped or give up this book first",
+    "The picture book has stopped: continue it or give up this book from the progress bar first",
   "ui.card_action_off_presentation": "Not available during a presentation",
   "ui.card_action_off_multi_select": "Not available while selecting several topics",
   "ui.card_action_off_no_lockable": "None of the selected cards can be locked",
@@ -3560,8 +3560,9 @@ export const en = {
   "ui.book_fail_discarded": "The content changed during the run, so the result was dropped",
   "ui.book_fail_card_removed": "A card is not on the map or cannot be read",
   "ui.book_fail_no_body":
-    "The chapter note has no body section the program can write into (its section markers are gone). Restore the note to a version with the section using Obsidian's File recovery, or delete the card on the map and add it again, then try again",
+    "The chapter note has no body section the program can write into (its section markers are gone). Restore the note to a version with the section using Obsidian's File recovery, then press Retry",
   "ui.book_fail_other": "An unexpected error happened",
+  "ui.book_fail_nothing_written": "No chapter was written this time (every AI call failed); press Retry later",
   "ui.book_resume": "Continue from where it stopped",
   "ui.book_restart": "Change settings and start over",
   "ui.book_map_changed_0_1": "The map changed: {0} chapters added, {1} removed",

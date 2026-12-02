@@ -80,7 +80,8 @@ const FAILURE_KEY: Record<string, TranslationKey> = {
   ai_locked: "ui.ai_locked_notice",
   card_removed: "ui.book_fail_card_removed",
   missing: "ui.book_fail_card_removed",
-  no_body: "ui.book_fail_no_body"
+  no_body: "ui.book_fail_no_body",
+  nothing_written: "ui.book_fail_nothing_written"
 };
 /** The engine's failure codes (`plan_<why>`, `editor_<why>`, ...) read by their reason; a reply that was not valid JSON is the format failure. */
 const failureReason = (code: string): string => {

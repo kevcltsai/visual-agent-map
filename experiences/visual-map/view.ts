@@ -223,6 +223,7 @@ import { capEditorDrafts, editorDraftKey, pruneEditorDrafts } from "../../core/l
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import {
+  getUiLanguage,
   noteLanguageOf,
   t,
   topicStatusLabel,
@@ -21646,7 +21647,8 @@ export class VisualAgentMapView extends ItemView {
       rootNote?.title ?? "",
       rootNote?.summary ?? "",
       ownSettings,
-      children.map(node => node.id)
+      children.map(node => [node.id, this.notes.get(node.id)?.title ?? ""]),
+      getUiLanguage()
     ]);
     const requestSuggestions = (): void => {
       if (!root || !suggestCall) return modal.setSuggestions(null);

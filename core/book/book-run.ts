@@ -399,13 +399,22 @@ export class BookRun {
   /** Reads Map.md and the sidecar. A run that was "running" when the app closed comes back stopped. */
   async load(): Promise<BookView> {
     const read = readBookRun({ bookPipeline: await this.host.loadRun() });
+    // Read again in the same session (Map.md changed under the waiting plan): the gate is still waiting, nothing "was running" before.
+    const stayAtGate =
+      this.data?.phase === "gate" &&
+      this.data.status === "running" &&
+      read.kind === "usable" &&
+      read.data.runId === this.data.runId;
     this.kind = read.kind;
     this.data = undefined;
     this.side = undefined;
     this.map = await this.host.readMap();
     if (read.kind === "usable") {
-      this.data = stoppedOnLoad(read.data);
-      if (this.data !== read.data) this.commit(d => d);
+      this.data = stayAtGate ? read.data : stoppedOnLoad(read.data);
+      if (this.data !== read.data) {
+        this.host.log(`book-stopped-on-load phase=${this.data.phase}`);
+        this.commit(d => d);
+      }
       if (this.data.phase !== "planning") {
         this.side = readSidecar(await this.vault.read(this.map.sidecarPath)) ?? undefined;
         if (!this.side)
@@ -465,7 +474,8 @@ export class BookRun {
     return { ok: true };
   }
   /** Stops everything at once: results still in flight are dropped (stop epoch), calls are aborted. */
-  async stop(): Promise<void> {
+  async stop(by = "unknown"): Promise<void> {
+    this.host.log(`book-stop by=${by} phase=${this.data?.phase ?? "-"} status=${this.data?.status ?? "-"}`);
     this.halt();
     await this.driving?.catch(() => undefined);
     await this.saves;
@@ -1029,6 +1039,8 @@ export class BookRun {
     if (!d) return;
     const active = d.status === "running" || this.sideCtls.size > 0;
     if (!active) return;
+    if (pause)
+      this.host.log(`book-halt reason=${pause.reason}${pause.code ? ` code=${pause.code}` : ""} phase=${d.phase}`);
     this.commit(x => {
       const { pauseReason: _p, failureCode: _f, ...rest } = x;
       return {

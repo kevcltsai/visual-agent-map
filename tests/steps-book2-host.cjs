@@ -106,6 +106,30 @@ test('ai: web asks for web search only; a picture is shrunk for the model and at
   assert.equal('imageDataUrl' in none.s.calls[0].options.task, false);
 });
 
+test('ai: a fact-sheet call (requireWeb) demands a search; no search is asked once more (bounded), the second reply is taken and the defect is logged with the chapter', async () => {
+  const notDone = () => Object.assign(new Error('no search'), { name: 'SearchNotPerformedError' });
+  const first = make();
+  await first.h.ai.call(call({ role: 'plan', web: true, requireWeb: true, label: 'c1' }));
+  assert.equal(first.s.calls[0].options.task.optionalWebSearch, false, 'the fact sheet requires retrieval');
+  assert.equal(first.s.logs.length, 0);
+  let n = 0;
+  const lazy = make({ run: async (p, o, f) => { if (++n === 1) throw notDone(); return f('sheet'); } });
+  eq({ ...(await lazy.h.ai.call(call({ role: 'plan', web: true, requireWeb: true, label: 'c7' }))) }, { ok: true, text: 'sheet' });
+  assert.equal(lazy.s.calls.length, 2, 'one retry, no more');
+  assert.equal(lazy.s.calls[1].options.task.optionalWebSearch, true, 'the retry reply is accepted even without a search');
+  assert.match(lazy.s.calls[1].prepared.prompt, /WebSearch/);
+  assert.ok(lazy.s.logs.includes('book-research-no-search chapter=c7'));
+  const never = make({ run: async () => { throw notDone(); } });
+  eq({ ...(await never.h.ai.call(call({ role: 'plan', web: true, requireWeb: true, label: 'c2' }))) }, { ok: false, code: 'provider' });
+  assert.equal(never.s.calls.length, 2, 'still one retry only, then a provider failure');
+});
+
+test('ai: a provider failure names its real error in the log', async () => {
+  const { s, h } = make({ run: async () => { throw new Error('boom detail'); } });
+  eq({ ...(await h.ai.call(call({ role: 'plan', web: true }))) }, { ok: false, code: 'provider' });
+  assert.ok(s.logs.some(line => /^book-ai-failed role=plan .*boom detail/.test(line)));
+});
+
 test('ai: failures are codes: cancelled, timeout, provider, empty', async () => {
   const stop = ctl();
   const cancelled = make({ run: async (p, o) => new Promise((_, reject) => o.signal.addEventListener('abort', () => reject(new Error('x')))) });

@@ -8,6 +8,7 @@ import type { ReasoningLevel } from "../../ai/types";
 import type { ContentLanguage } from "../../i18n";
 import type { MapDocument } from "../../map-model";
 import type { Repository } from "../../repository";
+import { isSearchNotPerformed } from "../../ai/search-not-performed";
 import { arrangeMap, layoutOf } from "../../map-layout";
 import { setFrontmatterKeys } from "../../core/repository-frontmatter";
 import { COMMONS_API, coverFileName, coverFrontmatterValue, coverPath, readCoverRecord } from "../../core/book/images";
@@ -96,6 +97,9 @@ interface Card {
   ownerRole: boolean;
 }
 
+const SEARCH_REMINDER =
+  "Your last reply used no web search. Run WebSearch now, before you write the answer, and fetch the pages you rely on.";
+
 export function createBookHost(deps: BookHostDeps): BookHost {
   const { repo, files, aiCalls } = deps;
   const read = async (path: string): Promise<string | null> => files.openText(path) ?? (await files.read(path));
@@ -120,35 +124,54 @@ export function createBookHost(deps: BookHostDeps): BookHost {
         const image = req.imageDataUrl
           ? await deps.fitImage(req.imageDataUrl, aiCalls.capabilitiesFor(model).imageInput, own.signal)
           : undefined;
-        const prepared = prepareStep(CALL_STEP, { prompt: req.prompt });
-        const text = await aiCalls.run(
-          prepared,
-          {
-            model,
-            effort: stepEffort(models.reasoning),
-            topic: `Book ${req.role}`,
-            taskName: `book-${req.role}`,
-            signal: own.signal,
-            localCodex: !req.web,
-            noContentLog: true,
-            failMessage: () => "failed",
-            usage: { action: "other", mapPath: deps.mapPath },
-            task: {
-              ...(req.web
-                ? // The web is offered, not demanded: a step that needs no search (plan, revise, proof) must not fail for skipping it.
-                  { webSearchOnly: true, optionalWebSearch: true, searchBudget: WEB_SEARCH_BUDGET }
-                : { textOnly: true, searchBudget: 0 }),
-              timeoutMs: req.timeoutMs,
-              // The result is the model's last message only (earlier turns and tool talk are not part of the answer).
-              resolveLast: true,
-              ...(image ? { imageDataUrl: image } : {})
-            }
-          },
-          raw => prepared.parse(raw)
-        );
+        const send = (prompt: string, optional: boolean): Promise<string> => {
+          const prepared = prepareStep(CALL_STEP, { prompt });
+          return aiCalls.run(
+            prepared,
+            {
+              model,
+              effort: stepEffort(models.reasoning),
+              topic: `Book ${req.role}`,
+              taskName: `book-${req.role}`,
+              signal: own.signal,
+              localCodex: !req.web,
+              noContentLog: true,
+              failMessage: () => "failed",
+              usage: { action: "other", mapPath: deps.mapPath },
+              task: {
+                ...(req.web
+                  ? // The web is offered; only the fact sheet demands a search (plan, revise, proof must not fail for skipping it).
+                    { webSearchOnly: true, optionalWebSearch: optional, searchBudget: WEB_SEARCH_BUDGET }
+                  : { textOnly: true, searchBudget: 0 }),
+                timeoutMs: req.timeoutMs,
+                // The result is the model's last message only (earlier turns and tool talk are not part of the answer).
+                resolveLast: true,
+                ...(image ? { imageDataUrl: image } : {})
+              }
+            },
+            raw => prepared.parse(raw)
+          );
+        };
+        let text: string;
+        const demand = req.web === true && req.requireWeb === true;
+        try {
+          text = await send(req.prompt, !demand);
+        } catch (error) {
+          if (!demand || !isSearchNotPerformed(error) || own.signal.aborted) throw error;
+          // Asked once more to search; the second reply is taken even without a search, and the defect is logged.
+          deps.log(`book-research-no-search chapter=${req.label ?? "?"}`);
+          text = await send(`${req.prompt}\n\n${SEARCH_REMINDER}`, true);
+        }
         if (req.signal.aborted) return { ok: false, code: "cancelled" };
         return text.trim() ? { ok: true, text } : { ok: false, code: "empty" };
-      } catch {
+      } catch (error) {
+        if (!req.signal.aborted && !timedOut)
+          deps.log(
+            `book-ai-failed role=${req.role} ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`.slice(
+              0,
+              300
+            )
+          );
         const code: StepFailure = req.signal.aborted ? "cancelled" : timedOut ? "timeout" : "provider";
         return { ok: false, code };
       } finally {

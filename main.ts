@@ -2352,8 +2352,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
     };
   }
-  async stopBookPipeline(mapPath: string): Promise<void> {
-    await (await this.loadedBookRun(mapPath)).stop();
+  async stopBookPipeline(mapPath: string, by = "ui"): Promise<void> {
+    await (await this.loadedBookRun(mapPath)).stop(by);
   }
   /** Takes the program's boxes off the chapters, then gives the book up. */
   async abandonBookPipeline(mapPath: string): Promise<Outcome> {

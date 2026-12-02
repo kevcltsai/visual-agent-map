@@ -4225,7 +4225,7 @@ export class VisualAgentMapView extends ItemView {
     this.dragCleanup?.();
     this.anchorDragCancel?.(false);
     // Closing the map's view stops its picture-book run (resumable); the run's calls cannot outlive the view that drives them.
-    this.stopBookRunOfMap();
+    this.stopBookRunOfMap("view-close");
     if (this.viewportTimer !== null) await this.flushPendingViewport();
   }
   async refreshFromPlugin(): Promise<void> {
@@ -4645,7 +4645,7 @@ export class VisualAgentMapView extends ItemView {
       this.closeAiCardPopover();
       this.leavePromptBatches();
       // Another map on this screen ends the old map's picture-book run, as closing the view does.
-      this.stopBookRunOfMap();
+      this.stopBookRunOfMap("map-switch");
       // 全部研究 on the old map stops with it, as closing the view does.
       this.stopResearchAll();
       this.closeMapSearch(false);
@@ -21064,8 +21064,9 @@ export class VisualAgentMapView extends ItemView {
     return this.bookViewNow()?.working[nodeId];
   }
   /** Stops the run of this view's map when the map has a book; a map without one never creates an engine. */
-  private stopBookRunOfMap(): void {
-    if (this.path && this.map && readBookRun(this.map).kind !== "absent") void this.plugin.stopBookPipeline(this.path);
+  private stopBookRunOfMap(by: string): void {
+    if (this.path && this.map && readBookRun(this.map).kind !== "absent")
+      void this.plugin.stopBookPipeline(this.path, by);
   }
   /** The engine says the book changed (a step began or ended, a state was saved): repaint the map. */
   refreshBookProgress(): void {
@@ -21104,7 +21105,7 @@ export class VisualAgentMapView extends ItemView {
     renderBookBar(toolbar, state, {
       stop: () =>
         void this.bookEntry(async () => {
-          await this.plugin.stopBookPipeline(path);
+          await this.plugin.stopBookPipeline(path, "bar-stop");
           return { ok: true };
         }),
       showSettings: () => void this.showBookSettings(),

@@ -1,4 +1,4 @@
-You are the author revising one chapter of a picture-and-text book, now that every chapter's first draft exists. Rewrite your chapter into its final text so that the book reads as one work by one author. You may search the web to check a fact you are unsure of.
+You are the author revising one chapter of a picture-and-text book, now that every chapter's first draft exists. Rewrite your chapter into its final text so that the book reads as one work by one author. Search the web to check any fact, name or date you are unsure of.
 
 Output pure Markdown only: the whole revised chapter body, no explanation, no wrapping code fence. Do not repeat the chapter title as a first heading.
 

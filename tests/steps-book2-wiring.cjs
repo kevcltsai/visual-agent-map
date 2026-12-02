@@ -127,6 +127,24 @@ test('wiring: a card added while the plan waits at the gate pauses the run as "m
   assert.equal(dataOf(t.plugin).phase, 'done');
 });
 
+test('wiring: a Map.md write that changes the card tree while the plan waits at the gate reloads the run but never stops it (live run 3: gate turned into "stopped" with no reason)', async () => {
+  const t = await setup();
+  await t.plugin.startBookPipeline(MAP);
+  await t.plugin.bookRun(MAP).whenIdle();
+  assert.equal(dataOf(t.plugin).phase, 'gate');
+  assert.equal(dataOf(t.plugin).status, 'running', 'the gate waits as running, nothing in flight');
+  // A card below a chapter: the card tree signature changes, the chapters do not.
+  const card = await t.repo.createNote('細節', 'gpt-6-luna', t.mapDoc, MAP, 'workspace', { summary: '細' });
+  await t.repo.updateMap(MAP, doc => { doc.nodes.push({ ...card, id: 'deep', parentId: 'c1', x: 0, y: 900 }); });
+  await t.plugin.bookMapModified(MAP);
+  assert.equal(dataOf(t.plugin).phase, 'gate');
+  assert.equal(dataOf(t.plugin).status, 'running', 'reloading the gate does not stop it');
+  assert.equal(dataOf(t.plugin).pauseReason, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(await t.plugin.approveBookPlan(MAP))), { ok: true });
+  await t.plugin.bookRun(MAP).whenIdle();
+  assert.equal(dataOf(t.plugin).phase, 'done');
+});
+
 test('wiring: onunload disposes every engine: a start after it is refused, never run', async () => {
   const t = await setup();
   await t.plugin.startBookPipeline(MAP);
@@ -146,17 +164,19 @@ test('wiring: onunload disposes every engine: a start after it is refused, never
 test('wiring: closing a view stops the run of a map that has a book; a plain map creates no engine', async () => {
   const proto = VisualAgentMapView.prototype;
   const stops = [];
-  const plugin = { stopBookPipeline: async p => { stops.push(p); } };
+  const bys = [];
+  const plugin = { stopBookPipeline: async (p, by) => { stops.push(p); bys.push(by); } };
   const bookMap = { bookPipeline: { v: 2, runId: 'r', phase: 'drafting', status: 'running', order: [], chapters: {}, revision: 1, budget: { used: 0, limit: 300 }, stopEpoch: 0, bibleRev: 1, factsKey: 'k', startedAt: 'x', phaseStartedAt: 'x' } };
-  proto.stopBookRunOfMap.call({ path: 'B.md', map: bookMap, plugin });
-  proto.stopBookRunOfMap.call({ path: 'P.md', map: { id: 'p', nodes: [] }, plugin });
-  proto.stopBookRunOfMap.call({ path: undefined, map: bookMap, plugin });
+  proto.stopBookRunOfMap.call({ path: 'B.md', map: bookMap, plugin }, "t");
+  proto.stopBookRunOfMap.call({ path: 'P.md', map: { id: 'p', nodes: [] }, plugin }, "t");
+  proto.stopBookRunOfMap.call({ path: undefined, map: bookMap, plugin }, "t");
   assert.deepEqual(stops, ['B.md'], 'only the map with a book is stopped');
+  assert.deepEqual(bys, ['t'], 'every stop names its caller');
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const close = source.indexOf('async onClose(');
   assert.ok(close > 0);
-  assert.match(source.slice(close, close + 6000), /this\.stopBookRunOfMap\(\)/, 'closing the view stops the run');
-  assert.match(source, /private async openMapInMutation\([\s\S]{0,1500}this\.stopBookRunOfMap\(\)/, 'leaving a map stops its run');
+  assert.match(source.slice(close, close + 6000), /this\.stopBookRunOfMap\(/, 'closing the view stops the run');
+  assert.match(source, /private async openMapInMutation\([\s\S]{0,1500}this\.stopBookRunOfMap\("map-switch"\)/, 'leaving a map stops its run');
 });
 
 test('wiring: a plain map never creates an engine (the plugin registry stays empty) when a view closes', async () => {
@@ -165,7 +185,7 @@ test('wiring: a plain map never creates an engine (the plugin registry stays emp
   assert.equal(plainMap.bookPipeline, undefined);
   const view = Object.create(VisualAgentMapView.prototype);
   Object.assign(view, { path: MAP, map: plainMap, plugin: t.plugin });
-  view.stopBookRunOfMap();
+  view.stopBookRunOfMap("t");
   await tick();
   assert.equal(t.plugin.bookRuns.has(MAP), false, 'no engine for a plain map');
 });

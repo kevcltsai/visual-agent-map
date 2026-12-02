@@ -380,7 +380,14 @@ export async function researchChapter(
   if (!chapter) return { ok: false, code: "empty" };
   return ask(
     env,
-    { role: "plan", prompt: prompts.research(env, bible, chapter), web: true, timeoutMs: WRITE_TIMEOUT_MS },
+    {
+      role: "plan",
+      prompt: prompts.research(env, bible, chapter),
+      web: true,
+      requireWeb: true,
+      label: chapterId,
+      timeoutMs: WRITE_TIMEOUT_MS
+    },
     text => {
       const rec = shape(json(text), ["facts", "details", "figures", "summary"]);
       const facts: Fact[] = list(rec.facts, MAX_FACTS).map(item => {

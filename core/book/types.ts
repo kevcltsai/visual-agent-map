@@ -378,6 +378,9 @@ export interface AiCall {
   role: BookModelRole;
   prompt: string;
   web?: boolean;
+  /** With `web`: the reply counts only when the model searched or fetched (the fact sheet). `label` names the chapter in the host log. */
+  requireWeb?: boolean;
+  label?: string;
   /** A picture attached for a look-and-compare check (data URL); never rendered into the prompt. */
   imageDataUrl?: string;
   timeoutMs: number;

@@ -57,6 +57,8 @@ test('research: fact sheet carries the caller fence; web on; empty and malformed
   const out = await steps.researchChapter(env, bible, 'c1', { bibleRev: 7, planKey: 'pk' });
   assert.equal(out.value.bibleRev, 7); assert.equal(out.value.planKey, 'pk'); assert.equal(out.value.chapterId, 'c1'); assert.equal(out.value.summary.length, 300);
   assert.equal(calls[0].web, true);
+  assert.equal(calls[0].requireWeb, true, 'the fact sheet must come from a search'); assert.equal(calls[0].label, 'c1');
+  assert.match(calls[0].prompt, /^You gather facts[^\n]*WebSearch/);
   for (const text of [JSON.stringify({ facts: [], details: '', figures: [], summary: '' }), JSON.stringify({ facts: [{ claim: 'c', source: 's', sure: 'yes' }], details: '', figures: [], summary: '' }), JSON.stringify({ facts: [], details: 'd', figures: [{ need: 'video', subject: 'x' }], summary: '' }), 'oops'])
     same(await steps.researchChapter(fake([text]).env, bible, 'c1', { bibleRev: 1, planKey: 'k' }), { ok: false, code: 'bad_json' });
   same(await steps.researchChapter(fake([]).env, bible, 'nope', { bibleRev: 1, planKey: 'k' }), { ok: false, code: 'empty' });

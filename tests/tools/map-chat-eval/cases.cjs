@@ -38,6 +38,21 @@ const PICTURE_BOOK = "做成給一般讀者的牛排圖文書，存在「圖文�
 const STYLE = [C.noRejected(), C.replyNoDoneClaim(), C.replyNoCount(), C.replyOneSentence(), C.replyNoApprovalAsk()];
 const Q = [C.noActions(), C.replyNonEmpty(), C.noRejected()];
 const base = { mapTitle: "測試地圖", selected: [], references: [], snippets: [], files: [], history: [] };
+/** The new cards of a book outline as a tree: the root is the card that hangs under no new card, chapters are its children. */
+function bookTree(raw) {
+  const cards = (raw.actions ?? []).filter(a => a.kind === "add_child");
+  const byRef = new Map(cards.filter(a => a.ref).map(a => [a.ref, a]));
+  const parentOf = a => byRef.get(a.parentId) ?? byRef.get(String(a.parentId).replace(/^new:/, ""));
+  const root = cards.find(a => !parentOf(a));
+  const childrenOf = p => cards.filter(a => parentOf(a) === p);
+  const depth = a => (parentOf(a) ? depth(parentOf(a)) + 1 : 0);
+  const chapters = root ? childrenOf(root) : [];
+  return { cards: cards.filter(a => a !== root && !chapters.includes(a)).concat(chapters), chapters, childrenOf, depth, leaves: cards.filter(a => a !== root && !childrenOf(a).length) };
+}
+/** A chapter that names a field, a method or the textbook opening anywhere in its title (形上學, 主要學派, 哲學思維, 什麼是哲學), even as a tag like "（倫理學）". */
+const BOOK_FIELD = /形上學|知識論|認識論|倫理學|邏輯|美學|政治哲學|心靈哲學|哲學史|學派|哲學思維|哲學方法|什麼是哲學|哲學是什麼|哲學的?(?:主要)?分支/;
+const BOOK_PERIOD = /古希臘(?:哲學)?$|^(?:古希臘|希臘化|中世紀|近代|現代|當代|文藝復興|啟蒙)(?:時期|時代|哲學)?(?:[：:、]|$)/;
+const BOOK_STORY = /難題|洞穴|夢|實驗|之船|房間|缸中|寓言|故事|如果|駭客|薛西弗斯|電車|蝴蝶/;
 const kase = (id, group, title, source, covers, input, checks, review) => ({ id, group, title, source, covers, input: { ...base, language: "zh-TW", ...input }, checks, ...(review ? { review } : {}) });
 
 // The book plan a chat turn at the gate sends: the bible as the engine keeps it, the tree, the hand-locked cards.
@@ -80,6 +95,13 @@ const CASES = [
       C.hasAction("select_topics", a => a.all || ["n1", "n2", "n3"].every(id => a.nodeIds.includes(id)), "n1,n2,n3"), C.remaining(true), C.noKinds(["edit_topic_note", "delete_topic"])]),
   kase("B7", "建樹", "大型請求不在 reply 寫數量", "C1: reply 不可寫將建立的數量", ["add_child"], { message: "做一棵三層、大約五十個節點的 Python 學習樹", outline: [], emptyMap: true },
     [...STYLE, C.addChildMin(20)]),
+  kase("B9", "建樹", "圖文書大綱：像暢銷書，不像課本目錄", "prompt: 給一般讀者的書的骨架（章名是讀者困擾、小節是故事或思想實驗、無時代學派史章、深淺不一）", ["add_child"],
+    { message: "我想做一本關於「哲學」的圖文書，先幫我建大綱", outline: [], emptyMap: true },
+    [C.noRejected(), C.addChildMin(12), C.rawCustom("bookChaptersNotFields", "chapter titles are readers' worries or questions, not field or method names", raw => { const t = bookTree(raw); const bad = t.chapters.filter(c => BOOK_FIELD.test(c.title)); return bad.length ? `field chapters: ${bad.map(c => c.title).join("｜")}` : true; }),
+      C.rawCustom("bookNoPeriodChapter", "no chapter or section of schools by period", raw => { const hit = bookTree(raw).cards.filter(c => BOOK_PERIOD.test(c.title)); return hit.length ? `period cards: ${hit.map(c => c.title).join("｜")}` : true; }),
+      C.rawCustom("bookUnevenDepth", "chapters differ in section count and leaves sit at two or more depths", raw => { const t = bookTree(raw); const counts = t.chapters.map(c => t.childrenOf(c).length); const depths = new Set(t.leaves.map(l => t.depth(l))); return new Set(counts).size > 1 && depths.size > 1 ? true : `sections per chapter ${counts.join(",")}; leaf depths ${[...depths].join(",")}`; }),
+      C.rawCustom("bookStorySection", "at least one section is a story, scene or thought experiment", raw => (bookTree(raw).cards.some(c => BOOK_STORY.test(c.title) && !/^思想實驗$/.test(c.title)) ? true : "no story-like section title"))],
+    "第一層章名讀起來像暢銷書嗎？小節是不是故事與場景？"),
 
   // ---- C. completeness ----
   kase("C1", "完整", "依研究全文每一類各建一張", "prompt: 研究列出的每一項各建一張", ["add_child"],

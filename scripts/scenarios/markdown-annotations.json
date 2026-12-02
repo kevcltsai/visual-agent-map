@@ -337,11 +337,19 @@
       "equals": true
     },
     {
-      "eval": "(async()=>{for(const n of ['cell.md','read.md','lock.md','lock2.md','managed.md']){const f=app.vault.getAbstractFileByPath(n);if(f)await app.vault.delete(f)}return true})()"
+      "eval": "(async()=>{const S=app.plugins.plugins['visual-agent-map'].annotationStore;for(const n of ['sw1.md','sw2.md']){const f=app.vault.getAbstractFileByPath(n);if(f)await app.vault.delete(f)}const a=await app.vault.create('sw1.md','甲句子在這。\\n乙句子在那。\\n');const b=await app.vault.create('sw2.md','完全不同的內容。\\n');S.set('sw1.md',[{id:'s1',from:0,to:3,text:'甲句子',prefix:'',suffix:'在這。',instruction:'x'},{id:'s2',from:7,to:10,text:'乙句子',prefix:'。\\n',suffix:'在那。',instruction:'y',failure:'changed'}]);const leaf=app.workspace.getLeaf(true);await leaf.openFile(a,{state:{mode:'source',source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});await new Promise(r=>setTimeout(r,600));await leaf.openFile(b,{state:{mode:'source',source:false}});await new Promise(r=>setTimeout(r,600));await leaf.openFile(a,{state:{mode:'source',source:false}});await new Promise(r=>setTimeout(r,800));return true})()"
+    },
+    {
+      "assert": "8 same-tab switch away and back: no false 'changed', a run's 'changed' stays",
+      "eval": "(()=>{const a=app.plugins.plugins['visual-agent-map'].annotationStore.get('sw1.md');const b=app.plugins.plugins['visual-agent-map'].annotationStore.get('sw2.md');const s1=a.find(x=>x.id==='s1'),s2=a.find(x=>x.id==='s2');return a.length===2&&!s1.failure&&s2.failure==='changed'&&b.length===0&&app.workspace.activeLeaf.view.containerEl.querySelectorAll('.cm-content .vam-annotation').length===2?true:JSON.stringify({a,b})})()",
+      "equals": true
+    },
+    {
+      "eval": "(async()=>{for(const n of ['cell.md','read.md','lock.md','lock2.md','managed.md','sw1.md','sw2.md']){const f=app.vault.getAbstractFileByPath(n);if(f)await app.vault.delete(f)}return true})()"
     },
     {
       "assert": "8 deleting notes drops their annotations",
-      "eval": "['cell.md','read.md','lock.md','lock2.md','managed.md'].every(n=>app.plugins.plugins['visual-agent-map'].annotationStore.get(n).length===0)"
+      "eval": "['cell.md','read.md','lock.md','lock2.md','managed.md','sw1.md','sw2.md'].every(n=>app.plugins.plugins['visual-agent-map'].annotationStore.get(n).length===0)"
     }
   ]
 }

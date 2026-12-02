@@ -78,6 +78,26 @@ export function locate(doc: string, annotation: Annotation): { from: number; to:
 }
 
 /**
+ * The annotation's range in `doc` only when it is unambiguous, for writing into a file nobody is editing in view: the
+ * stored offsets still hold the text with its stored surroundings, or the text with its surroundings occurs exactly once.
+ * Anything else (moved next to an identical copy, context edited) is null, so the target is reported as changed.
+ */
+export function locateExact(doc: string, annotation: Annotation): { from: number; to: number } | null {
+  const { text, prefix, suffix, from } = annotation;
+  if (!text) return null;
+  const fits = (at: number): boolean =>
+    doc.slice(at, at + text.length) === text &&
+    doc.slice(Math.max(0, at - prefix.length), at) === prefix &&
+    doc.slice(at + text.length, at + text.length + suffix.length) === suffix;
+  if (fits(from)) return { from, to: from + text.length };
+  const whole = prefix + text + suffix;
+  const first = doc.indexOf(whole);
+  if (first < 0 || doc.indexOf(whole, first + 1) >= 0) return null;
+  const at = first + prefix.length;
+  return { from: at, to: at + text.length };
+}
+
+/**
  * Re-anchors every annotation to `doc`. An annotation whose text is gone (or would overlap one placed before it) is kept
  * as an orphan: it is not shown in the note, counts as not applied ("changed"), and leaves only through "clear all".
  */
@@ -93,10 +113,8 @@ export function relocateAll(
       orphans.push({ ...annotation, failure: "changed" });
       continue;
     }
-    // Found again: an earlier "text changed" (e.g. read before the note's text had loaded) no longer holds.
-    const found =
-      annotation.failure === "changed" ? { ...annotation, failure: undefined, failureNote: undefined } : annotation;
-    located.push(withRange(doc, found, at.from, at.to));
+    // A reason from a run ("changed" included) stays until the instruction is edited.
+    located.push(withRange(doc, annotation, at.from, at.to));
   }
   return { located: located.sort((a, b) => a.from - b.from), orphans };
 }

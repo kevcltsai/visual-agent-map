@@ -1185,10 +1185,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.unable_to_open_the_right_details_sidebar": "无法打开右侧详情栏。",
   "ui.cli_mode_requires_desktop_obsidian": "CLI 模式只支持桌面版 Obsidian",
   "ui.plugin_folder_not_found": "找不到插件目录",
-  "ui.if_an_ai_task_exceeds_3_minutes_vam_attempts_to_interrupt_it":
-    "AI 任务超过 3 分钟时，为避免长时间占用资源，VAM 会尝试中断；未完成的结果不会应用。",
-  "ui.the_ai_task_exceeded_3_minutes_vam_attempts_to_interrupt_it":
-    "AI 任务超过 3 分钟，为避免长时间占用资源，VAM 会尝试中断。未完成的结果不会应用；请缩小任务范围后重试。",
+  "ui.if_an_ai_task_exceeds_0_minutes_vam_attempts_to_interrupt_it":
+    "AI 任务超过 {0} 分钟时，为避免长时间占用资源，VAM 会尝试中断；未完成的结果不会应用。可在设置的“AI 任务时间上限”调整。",
+  "ui.the_ai_task_exceeded_0_minutes_vam_attempts_to_interrupt_it":
+    "AI 任务超过 {0} 分钟，为避免长时间占用资源，VAM 会尝试中断。未完成的结果不会应用；请缩小任务范围后重试，或到设置的“AI 任务时间上限”调高。",
   "ui.synthesize_0_source_topics_ai_reads_their_full_knowledge_and":
     "整合 {0} 个已选议题。可在下方选择完整内容或摘要；AI 完成后会直接创建新根议题，可撤销。",
   "ui.delete_0": "删除“{0}”",
@@ -2857,6 +2857,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_model_desc": "聊天和新的 AI 任务都用这个模型。",
   "ui.settings_reasoning_name": "推理等级",
   "ui.settings_reasoning_desc": "自动：简单任务用 Low，复杂整合用 Medium。",
+  "ui.settings_ai_task_timeout_name": "AI 任务时间上限",
+  "ui.settings_ai_task_timeout_desc": "任务运行超过这个时间会被中断，未完成的结果不会应用。长任务可调高。",
+  "ui.settings_ai_task_timeout_minutes_0": "{0} 分钟",
   "ui.settings_ai_connection_name": "AI 连接",
   "ui.settings_ai_connection_desc": "Codex 与 Claude Code 的安装位置和状态。",
   "ui.settings_connected_count_0": "{0} 个已连接",

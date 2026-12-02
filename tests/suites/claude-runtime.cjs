@@ -173,9 +173,23 @@ test('Claude timeout stops its process and never accepts a late structured resul
   const { ClaudeCodeCliRuntime } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn } });
   const runtime = new ClaudeCodeCliRuntime({ executable: 'claude', cwd: '/plugin', env: {}, spawn, timeoutMs: 15 });
   const task = runtime.runTask('prompt', 'sonnet', 'low', {});
-  await assert.rejects(task, /exceeded 3 minutes/);
+  await assert.rejects(task, /exceeded 1 minutes/);
   child.stdout.emit('data', Buffer.from(JSON.stringify({ structured_output: { detail: 'late write' } })));
   child.emit('close', 0);
+  assert.deepEqual(kills, ['SIGTERM']);
+});
+test('Claude task with no limit of its own uses the AI task time limit setting, read at each task', async () => {
+  const { EventEmitter } = require('node:events'); const kills = [];
+  const spawn = () => {
+    const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+    child.kill = signal => { kills.push(signal); if (signal === 'SIGTERM') process.nextTick(() => child.emit('close', null, signal)); return true; };
+    child.stdin = { end: () => {} }; return child;
+  };
+  const { ClaudeCodeCliRuntime } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn } });
+  let limit = 5 * 60_000;
+  const runtime = new ClaudeCodeCliRuntime({ executable: 'claude', cwd: '/plugin', env: {}, spawn, taskTimeoutMs: () => limit });
+  limit = 15;
+  await assert.rejects(runtime.runTask('prompt', 'sonnet', 'low', {}), /exceeded 1 minutes/);
   assert.deepEqual(kills, ['SIGTERM']);
 });
 test('Claude launch failure before stdin flush never reports accepted', async () => {

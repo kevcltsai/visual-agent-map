@@ -1044,6 +1044,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly aiRuntime = new AiRuntimeService({
     codexPath: () => this.settings.codexPath,
     claudePath: () => this.settings.claudePath,
+    taskTimeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000,
     clientVersion: () => this.manifest.version || "0.0.0",
     pluginDirectory: () => this.pluginDirectory(),
     readLocalFile: path => FileSystemAdapter.readLocalFile(path),

@@ -169,6 +169,8 @@ export function aiRuntimeForModel(
 export interface AiRuntimeServiceOptions {
   codexPath: () => string;
   claudePath: () => string;
+  /** Time limit for an AI task that sets none of its own (the AI task time limit setting). */
+  taskTimeoutMs?: () => number;
   clientVersion: () => string;
   onLog: (level: LogLevel, message: string) => void;
   /** Tests inject a fake clock for the warm pool's idle timeout. */
@@ -273,6 +275,7 @@ export class AiRuntimeService {
       env: this.cliEnvironment(executable),
       clientVersion: this.options.clientVersion(),
       webSearchDisabled: local,
+      ...(this.options.taskTimeoutMs ? { taskTimeoutMs: this.options.taskTimeoutMs } : {}),
       onSpawn: child => this.trackProcess(child),
       ...(this.options.readLocalFile ? { readLocalFile: this.options.readLocalFile } : {}),
       onLog: (level, message) => this.options.onLog(level, message)
@@ -291,6 +294,7 @@ export class AiRuntimeService {
       cwd: pluginDirectory,
       env: this.cliEnvironment(executable),
       warmPool: this.warmPool,
+      ...(this.options.taskTimeoutMs ? { taskTimeoutMs: this.options.taskTimeoutMs } : {}),
       onSpawn: child => this.trackProcess(child),
       ...(this.options.claudeSpawn ? { spawn: this.options.claudeSpawn } : {}),
       onLog: (level, message) => this.options.onLog(level, message)

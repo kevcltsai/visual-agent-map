@@ -911,7 +911,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.zoom_tier_overview": "全局",
   "ui.zoom_tier_detail": "细节",
   "ui.card_detail_line_0_1_2": "🔗 {0} · {1} · {2} 个子议题",
-  "ui.new_map": "新建 Top-down 心智图",
+  "ui.new_map": "新建心智图",
   "ui.tree_kind_topdown": "Top-down 心智图",
   "ui.tree_kind_analysis": "Bottom-up 分析树",
   "ui.tree_role_conclusion": "结论",

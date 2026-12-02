@@ -911,7 +911,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.zoom_tier_overview": "全局",
   "ui.zoom_tier_detail": "細節",
   "ui.card_detail_line_0_1_2": "🔗 {0} · {1} · {2} 個子議題",
-  "ui.new_map": "新增 Top-down 心智圖",
+  "ui.new_map": "新增心智圖",
   "ui.tree_kind_topdown": "Top-down 心智圖",
   "ui.tree_kind_analysis": "Bottom-up 分析樹",
   "ui.tree_role_conclusion": "結論",

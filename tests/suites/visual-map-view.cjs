@@ -1364,9 +1364,9 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   assert.equal(translate('en', 'ui.select_topics'), 'Select several topics'); assert.equal(translate('zh-TW', 'ui.select_topics'), '選取多個議題');
   assert.equal(translate('en', 'ui.finish_topic_selection'), 'Done selecting'); assert.equal(translate('zh-TW', 'ui.finish_topic_selection'), '完成選取');
   assert.equal(translate('zh-TW', 'ui.organize'), '整理筆記與資料夾'); assert.equal(translate('zh-TW', 'ui.focus_mode'), '專注模式');
-  assert.equal(translate('zh-TW', 'ui.new_map'), '新增 Top-down 心智圖');
+  assert.equal(translate('zh-TW', 'ui.new_map'), '新增心智圖');
 });
-integrationTest('header title ▾ menu: switch, new, then rename and duplicate, then delete set apart as a warning; each entry runs its action', () => {
+integrationTest('header title ▾ menu: switch, then rename and duplicate, then delete set apart as a warning; each entry runs its action', () => {
   const menus = [], dialogs = [];
   class Modal { open() { dialogs.push(this); } close() {} }
   const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu: class Menu { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } } });
@@ -1382,11 +1382,11 @@ integrationTest('header title ▾ menu: switch, new, then rename and duplicate, 
   assert.equal(dialogs.length, 0, 'no dialog opens');
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 4, y: 40 }, 'the menu sits under the title');
-  assert.deepEqual(menu.items.map(item => item.title), ['Switch mind map', 'New Top-down mind map', 'Rename', 'Duplicate', 'Delete']);
-  assert.deepEqual(menu.separators, [2, 4]);
+  assert.deepEqual(menu.items.map(item => item.title), ['Switch mind map', 'Rename', 'Duplicate', 'Delete']);
+  assert.deepEqual(menu.separators, [1, 3]);
   assert.equal(menu.items.at(-1).warning, true);
   for (const item of menu.items) item.click();
-  assert.deepEqual(ran, ['switch', 'new', 'rename', 'duplicate', 'delete']);
+  assert.deepEqual(ran, ['switch', 'rename', 'duplicate', 'delete']);
   const { translate } = load('i18n.ts');
   for (const language of ['zh-TW', 'zh-CN'])
     for (const key of ['ui.rename_current_mind_map', 'ui.duplicate_current_mind_map', 'ui.organize', 'ui.repair_missing_mind_map', 'ui.delete_current_mind_map'])
@@ -1436,17 +1436,20 @@ test('applyCollapseLevel: collapse all, expand all and expand to level N set the
   const cyclic = [node('x', 'y'), node('y', 'x')]; core.applyCollapseLevel(cyclic, 1);
   assert.equal(cyclic.length, 2, 'a corrupt parent cycle does not hang');
 });
-integrationTest('New mind map (title ▾ menu) makes a map at once and imports no outline; the toolbar has no topic menu; the palette command adds to the open map only', () => {
+integrationTest('New mind map (header button beside the title) makes a map at once and imports no outline; the toolbar has no topic menu; the palette command adds to the open map only', () => {
   const opened = [], menus = [];
   class Modal { constructor(app) { this.app = app; } open() { opened.push(this); } close() {} }
   class Menu { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { title: '', icon: '', click: null, setTitle(value) { this.title = value; return this; }, setIcon(value) { this.icon = value; return this; }, setWarning() { return this; }, onClick(handler) { this.click = handler; return this; } }; callback(item); this.items.push(item); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } }
   const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu });
   let made = 0; view.openNewMindMapModal = () => { made++; };
-  view.openMapTitleMenu({});
-  menus[0].items.find(item => item.title === 'New Top-down mind map').click();
+  const toolbar = dom.element('div');
+  view.renderNewMapButton(toolbar);
+  const button = dom.find(toolbar, c => dom.hasCls(c, 'vam-new-map-button'));
+  assert.equal(button.attrs['aria-label'], 'New mind map', 'the plus alone still has a name on a narrow pane');
+  assert.ok(dom.find(button, c => dom.hasCls(c, 'vam-new-map-label') && c.text === 'New mind map'), 'the button says New mind map');
+  button.click();
   assert.equal(made, 1, 'New mind map makes a mind map at once');
-  assert.equal(menus.length, 1, 'no second menu opens, so it has no outline import');
-  menus.length = 0;
+  assert.equal(menus.length, 0, 'no menu opens, so it has no outline import');
   view.path = `${DEFAULT_SETTINGS.topicsFolder}/Topic/Map.md`;
   assert.equal(menus.length, 0, 'the toolbar has no topic menu any more; the palette command is the way to paste an outline');
   const placement = modal => modal.placementRequest();

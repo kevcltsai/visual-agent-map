@@ -970,7 +970,7 @@ export const en = {
   "ui.zoom_tier_overview": "Overview",
   "ui.zoom_tier_detail": "Detail",
   "ui.card_detail_line_0_1_2": "🔗 {0} · {1} · {2} sub-topics",
-  "ui.new_map": "New Top-down mind map",
+  "ui.new_map": "New mind map",
   "ui.tree_kind_topdown": "Top-down mind map",
   "ui.tree_kind_analysis": "Bottom-up analysis tree",
   "ui.tree_role_conclusion": "Conclusion",

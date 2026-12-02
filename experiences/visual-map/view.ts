@@ -6958,7 +6958,7 @@ export class VisualAgentMapView extends ItemView {
       void this.plugin.openMapInNewTab(path).catch(error => errorNotice(error));
     else this.enqueue(() => this.openMapInMutation(path));
   }
-  /** The title ▾ menu: switch, add, rename, duplicate and delete maps, all in one place. */
+  /** The title ▾ menu: switch, rename, duplicate and delete maps. Adding a map is the header button beside it. */
   private openMapTitleMenu(event?: MouseEvent): void {
     const menu = this.newMenu();
     const add = (title: string, icon: string, action: () => void, warning = false): void => {
@@ -6968,7 +6968,6 @@ export class VisualAgentMapView extends ItemView {
       });
     };
     add(t("ui.switch_mind_map"), "chevrons-up-down", () => this.openMapSwitcher());
-    add(t("ui.new_map"), "plus", () => this.openNewMindMapModal());
     if (this.map) {
       menu.addSeparator();
       add(t("ui.rename_current_mind_map"), "pencil", () => this.startMapTitleEdit());
@@ -14838,7 +14837,7 @@ export class VisualAgentMapView extends ItemView {
     this.contentEl.removeClass?.("is-notes-loading");
     this.contentEl.toggleClass("is-focus-mode", this.focusMode && !!this.map);
     const toolbar = this.contentEl.createDiv("vam-toolbar");
-    // The title ▾ opens the map menu (switch, add, rename, duplicate, delete); a rename edits the title in place.
+    // The title ▾ opens the map menu (switch, rename, duplicate, delete); a rename edits the title in place.
     const switcher = toolbar.createDiv({ cls: "vam-map-switcher" });
     const mapName = this.map?.title ?? "Visual Agent Map";
     if (this.map && this.inlineName?.target === "map") {
@@ -14857,7 +14856,7 @@ export class VisualAgentMapView extends ItemView {
       });
       field.setAttr("size", String(Math.max(8, Math.min(40, [...field.value].length + 2))));
     } else {
-      // The title ▾ is the one place to switch, add, rename, duplicate and delete maps.
+      // The title ▾ is the one place to switch, rename, duplicate and delete maps.
       const title = switcher.createEl("button", { cls: "vam-map-title-button" });
       title.setAttr("aria-label", this.map ? t("ui.map_menu") : t("ui.switch_mind_map"));
       title.setAttr("aria-haspopup", this.map ? "menu" : "dialog");
@@ -14869,6 +14868,7 @@ export class VisualAgentMapView extends ItemView {
         else this.openMapSwitcher();
       });
     }
+    this.renderNewMapButton(toolbar);
     if (this.map && this.map.nodes.length && !this.notesLoading()) this.renderResearchProgress(toolbar);
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.renderHeaderActions(headerActions);
@@ -15206,6 +15206,14 @@ export class VisualAgentMapView extends ItemView {
    * toggle. Undo and redo stay where they were (they are how a mistake is taken back). A narrow pane (is-header-narrow) shows
    * only the title, undo and ⋯; the rest (`vam-header-wide`) moves to the top of ⋯.
    */
+  /** Adding a map sits beside the title, one click away; a narrow pane keeps only the plus (the label stays as the tooltip). */
+  private renderNewMapButton(toolbar: HTMLElement): void {
+    const button = toolbar.createEl("button", { cls: "vam-new-map-button" });
+    button.setAttr("aria-label", t("ui.new_map"));
+    setIcon(button.createSpan("vam-new-map-icon"), "plus");
+    button.createSpan({ text: t("ui.new_map"), cls: "vam-new-map-label" });
+    button.addEventListener("click", () => this.openNewMindMapModal());
+  }
   private renderHeaderActions(headerActions: HTMLElement): void {
     this.renderHeaderSources(headerActions);
     this.iconButton(headerActions, "search", t("ui.command_map_search"), () => this.openMapSearch()).addClass(

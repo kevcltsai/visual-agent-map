@@ -362,6 +362,14 @@ test('no chapter note has a body section (Detail markers gone): no draft is aske
   assert.deepEqual(plain(await t.run.rerunChapter('c1')), { ok: false, code: 'no_body' });
 });
 
+test('every draft call fails (AI down): the book stops failed with nothing_written instead of finishing (reviewer B5 fixes)', async () => {
+  const t = setup({ over: { draft: () => ({ ok: false, code: 'timeout' }) } });
+  const v = await toDone(t);
+  assert.equal(v.data.status, 'stopped');
+  assert.equal(v.data.pauseReason, 'failed');
+  assert.equal(v.data.failureCode, 'nothing_written');
+});
+
 test('one chapter note without a body section: the others are written and the book finishes with that chapter needing review', async () => {
   const t = setup({ files: { c2: '---\ntitle: 章c2\n---\n# 章c2\n' } });
   const v = await toDone(t);

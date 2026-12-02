@@ -296,6 +296,8 @@ test('bar modes: each state shows its own buttons and the existing CSS classes',
   assert.notEqual(noBody, bundle.bookFailureText('other'), 'a chapter note without a body section has its own reason');
   assert.match(noBody, /正文區/);
   assert.equal(bundle.bookOutcomeText('no_body'), noBody, 'the rerun refusal reads the same reason');
+  assert.notEqual(bundle.bookFailureText('nothing_written'), bundle.bookFailureText('other'), 'a book where every chapter failed says so, not an unexpected error');
+  assert.match(bundle.bookFailureText('nothing_written'), /重試/);
   assert.match(bundle.bookIssueText('write_no_body'), /正文區/);
 });
 

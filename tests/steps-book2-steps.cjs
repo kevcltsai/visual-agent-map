@@ -25,6 +25,17 @@ test('plan: one web call, bible without fact summaries, ops with ids', async () 
   assert.match(calls[0].prompt, /"structure":"story"/); assert.match(calls[0].prompt, /Story first/);
 });
 
+const planWith = reply => steps.planBook(fake([reply, reply, reply]).env, planInput);
+
+test('plan: architecture with its reason after it ("journey: ..." / "Investigation — ...") counts as the word (live sonnet wrote it 3/3 times); an unknown word is still refused', async () => {
+  for (const [raw, want] of [['journey: each chapter unlocks the next', 'journey'], ['Investigation — a mystery', 'investigation'], ['  essays', 'essays']]) {
+    const out = await planWith(planJson({ bible: { architecture: raw } }));
+    assert.equal(out.ok, true, raw);
+    assert.equal(out.value.bible.architecture, want);
+  }
+  assert.equal((await planWith(planJson({ bible: { architecture: 'chaotic: no' } }))).ok, false);
+});
+
 test('plan: new chapter needs an add op; dropped card needs a remove op; bad enum, extra field, bad JSON -> bad_json', async () => {
   const added = planJson({ bible: { chapters: [chapter('c1'), chapter('c2'), chapter('n1')] }, top: { ops: [{ kind: 'add', reason: 'r', title: 'N', summary: 's', parent: 'root', ref: 'n1' }] } });
   assert.equal((await steps.planBook(fake([added]).env, planInput)).ok, true);

@@ -17,6 +17,7 @@ import {
   WRITE_TIMEOUT_MS,
   type AiCall,
   type AiPort,
+  type BookArchitecture,
   type Bible,
   type BibleChapter,
   type BibleEdit,
@@ -92,6 +93,9 @@ const list = (value: unknown, max: number): unknown[] => (Array.isArray(value) ?
 const strings = (value: unknown, max: number, each = SHORT): string[] => list(value, max).map(item => str(item, each));
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T =>
   allowed.includes(value as T) ? (value as T) : bad();
+/** The architecture word; a model often adds its reason after it ("journey: …", "Journey — …"), so the leading word counts. */
+const architectureOf = (value: unknown): BookArchitecture =>
+  oneOf(typeof value === "string" ? (/^\s*([a-z]+)/i.exec(value)?.[1] ?? "").toLowerCase() : value, BOOK_ARCHITECTURES);
 
 /** The reply as JSON: the whole text, else the first block that starts at a line start with `{` and parses (a model may talk first). */
 function json(text: string): unknown {
@@ -351,7 +355,7 @@ export async function planBook(
       title: word(rec.title),
       reader: str(rec.reader),
       goal: str(rec.goal),
-      architecture: oneOf(rec.architecture, BOOK_ARCHITECTURES),
+      architecture: architectureOf(rec.architecture),
       through: str(rec.through, THESIS_MAX * 2),
       threads,
       voice: parseVoice(rec.voice),
@@ -556,7 +560,7 @@ export function parseEdit(value: unknown, index: number, bible: Bible): BibleEdi
       ...(rec.voice === undefined ? {} : { voice: parseVoice(rec.voice) }),
       ...(rec.style === undefined ? {} : { style: parseStyle(rec.style) }),
       ...(rec.terms === undefined ? {} : { terms: parseTerms(rec.terms) }),
-      ...(rec.architecture === undefined ? {} : { architecture: oneOf(rec.architecture, BOOK_ARCHITECTURES) }),
+      ...(rec.architecture === undefined ? {} : { architecture: architectureOf(rec.architecture) }),
       ...(rec.through === undefined ? {} : { through: str(rec.through, THESIS_MAX * 2) }),
       ...(rec.threads === undefined ? {} : { threads: threadsIn(rec.threads, bible) })
     };

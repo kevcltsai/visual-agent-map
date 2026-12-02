@@ -554,7 +554,12 @@ export class BookRun {
   }
   private async applyEdits(cx: Cx, edits: BibleEdit[]): Promise<Outcome & { applied?: number; skipped?: number }> {
     const ops = edits.flatMap(e => (e.kind === "structure" ? [e.op] : []));
-    const res = ops.length ? await this.host.applyStructure(ops) : undefined;
+    let res: StructureResult | undefined;
+    if (ops.length) {
+      const done = await this.structured(() => this.host.applyStructure(ops));
+      if (!done.ok) return { ok: false, code: done.code };
+      res = done.value;
+    }
     const plain = edits.filter((e): e is Exclude<BibleEdit, { kind: "structure" }> => e.kind !== "structure");
     const r = await this.reshape({
       list: res?.chapters,
@@ -661,7 +666,9 @@ export class BookRun {
           if ((await this.vault.read(path)) !== null) present.add(path);
         const plan = planRestore(archived, cards, originals, p => present.has(p));
         if (plan.blocked.length) return { ok: false, code: "blocked", blocked: plan.blocked.map(b => b.card) };
-        const res = await this.host.undoStructure(ops, archived);
+        const undone = await this.structured(() => this.host.undoStructure(ops, archived));
+        if (!undone.ok) return { ok: false, code: undone.code };
+        const res = undone.value;
         const now = this.data;
         if (!now || now.runId !== d.runId || now.phase !== "gate" || this.disposed) return { ok: false, code: "stale" };
         const back = new Set(plan.moves.map(m => m.card));
@@ -945,6 +952,17 @@ export class BookRun {
     if (this.driving || (this.data.status === "running" && this.data.phase !== "gate" && this.data.phase !== "done"))
       return { ok: false, code: "busy" };
     return this.busy.has(chapterId) || this.busy.has("chat") ? { ok: false, code: "busy" } : undefined;
+  }
+  /** The host throws `structure_failed:<code>` when the map turns a structure change down; that is an outcome, not a crash. */
+  private async structured<T>(call: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; code: string }> {
+    try {
+      return { ok: true, value: await call() };
+    } catch (error) {
+      const message = (error as { message?: unknown } | null)?.message;
+      const m = typeof message === "string" ? /^structure_failed:(\w+)/.exec(message) : null;
+      if (!m) throw error;
+      return { ok: false, code: `structure_${m[1]}` };
+    }
   }
   private async withSide<T>(fn: (cx: Cx) => Promise<T>): Promise<T> {
     const ctl = new AbortController();
@@ -1313,8 +1331,13 @@ export class BookRun {
         last = "bad_json";
         continue;
       }
-      const res = await this.host.applyStructure(r.value.ops);
+      const applied = await this.structured(() => this.host.applyStructure(r.value.ops));
       if (!this.alive(cx)) return;
+      if (!applied.ok) {
+        this.halt({ reason: "failed", code: applied.code });
+        return;
+      }
+      const res = applied.value;
       const bible = reconcile(r.value.bible, res.chapters);
       const side: BookSidecar = { v: 1, bibleRev: 1, bible, facts: {} };
       if (!(await this.mergeSidecar(() => side, side))) return;

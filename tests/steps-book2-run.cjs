@@ -816,3 +816,38 @@ test('G3: the proof pass on a vouched chapter keeps it clean and records the app
   assert.equal(cf.bodyStateRaw(t.vault.files.get('B/c2.md')), 'clean');
   assert.ok(cf.readBodyRecord(chapterText(t.vault, 'c2')).proof.notes.some(n => n.note === '字'));
 });
+
+test('a structure change the map turns down (host throws structure_failed) is an outcome: planning pauses, editPlan and undoStructure return the code', async () => {
+  const fail = () => { throw new Error('structure_failed:conflict'); };
+  const t = setup();
+  const real = t.host.applyStructure;
+  t.host.applyStructure = fail;
+  await t.run.load();
+  await t.run.start();
+  await t.run.whenIdle();
+  let v = t.run.state();
+  assert.equal(v.data.status, 'stopped');
+  assert.equal(v.data.pauseReason, 'failed');
+  assert.equal(v.data.failureCode, 'structure_conflict');
+  t.host.applyStructure = real;
+  await t.run.retry();
+  await t.run.whenIdle();
+  assert.equal(t.run.state().data.phase, 'gate');
+  t.host.applyStructure = fail;
+  assert.deepEqual(plain(await t.run.editPlan([{ kind: 'structure', op: { id: 'o1', kind: 'rename', card: 'c1', title: '新' } }])), { ok: false, code: 'structure_conflict' });
+  assert.equal(t.run.state().busy, false, 'the side operation is released');
+  const t2 = setup();
+  t2.host.applyStructure = async () => {
+    t2.map.list = ['c1', 'c2'];
+    return {
+      edit: { applied: [{ id: 'o1', op: { id: 'o1', reason: 'x', kind: 'remove', card: 'c3' }, before: { parent: 'root', after: 'c2', title: '章c3' } }], rejected: [], archived: { c3: 'B/Archive/c3.md' }, before: { rootId: 'root', nodes: [] } },
+      chapters: ['c1', 'c2'].map(id => ({ id, title: `章${id}`, path: `B/${id}.md` }))
+    };
+  };
+  t2.vault.files.set('B/Archive/c3.md', raw('章c3'));
+  t2.vault.files.delete('B/c3.md');
+  t2.host.undoStructure = fail;
+  await toGate(t2);
+  assert.deepEqual(plain(await t2.run.undoStructure('all')), { ok: false, code: 'structure_conflict' });
+  assert.equal(t2.run.state().busy, false);
+});

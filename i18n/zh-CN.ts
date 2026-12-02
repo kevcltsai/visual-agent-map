@@ -3340,7 +3340,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_fail_discarded": "内容在运行中被修改，结果已丢弃",
   "ui.book_fail_card_removed": "卡片不在心智图上或读不到",
   "ui.book_fail_no_body":
-    "章节笔记没有程序可写入的正文区（笔记里的正文区标记不见了）。可用 Obsidian 的“文件恢复”把笔记还原到有正文区的版本，然后按“重试”",
+    "章节笔记没有程序可写入的正文区（笔记里的正文区标记不见了）。可用 Obsidian 的“文件恢复”把笔记还原到有正文区的版本，然后再试一次",
   "ui.book_fail_other": "发生未预期的错误",
   "ui.book_fail_nothing_written": "这次没有写出任何章节（AI 调用都失败了），稍后按“重试”重跑",
   "ui.book_resume": "从停处继续",

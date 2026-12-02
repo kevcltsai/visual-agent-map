@@ -3341,7 +3341,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_fail_discarded": "內容在執行中被修改，結果已丟棄",
   "ui.book_fail_card_removed": "卡片不在心智圖上或讀不到",
   "ui.book_fail_no_body":
-    "章節筆記沒有程式可寫入的正文區（筆記裡的正文區標記不見了）。可用 Obsidian 的「檔案復原」把筆記還原到有正文區的版本，然後按「重試」",
+    "章節筆記沒有程式可寫入的正文區（筆記裡的正文區標記不見了）。可用 Obsidian 的「檔案復原」把筆記還原到有正文區的版本，然後再試一次",
   "ui.book_fail_other": "發生未預期的錯誤",
   "ui.book_fail_nothing_written": "這次沒有寫出任何章節（AI 呼叫都失敗了），稍後按「重試」重跑",
   "ui.book_resume": "從停處繼續",

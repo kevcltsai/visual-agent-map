@@ -3560,7 +3560,7 @@ export const en = {
   "ui.book_fail_discarded": "The content changed during the run, so the result was dropped",
   "ui.book_fail_card_removed": "A card is not on the map or cannot be read",
   "ui.book_fail_no_body":
-    "The chapter note has no body section the program can write into (its section markers are gone). Restore the note to a version with the section using Obsidian's File recovery, then press Retry",
+    "The chapter note has no body section the program can write into (its section markers are gone). Restore the note to a version with the section using Obsidian's File recovery, then try again",
   "ui.book_fail_other": "An unexpected error happened",
   "ui.book_fail_nothing_written": "No chapter was written this time (every AI call failed); press Retry later",
   "ui.book_resume": "Continue from where it stopped",

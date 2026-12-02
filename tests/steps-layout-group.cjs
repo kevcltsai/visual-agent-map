@@ -1245,7 +1245,7 @@ test('V1: choosing Lay out downward is one write and one undo step; the field is
 test('V1b: the menu lists the eight arrangements and the three spacings after the original items and checks the current ones', async () => {
   const h = await harness(tree4);
   h.view.openLayoutMenu({});
-  assert.deepEqual(h.menuTitles(), ['Tidy map', '---', 'Direction', 'Lay out to the right', 'Lay out to the left', DOWN, UP, BALANCED, RADIAL, TIMELINE, FISHBONE, 'Spacing', COMPACT, STANDARD, SPACIOUS, 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']); // Canvas controls cleanup P2: Tidy map first (this double has no submenus: each one's entries follow its row)
+  assert.deepEqual(h.menuTitles(), ['Tidy map', 'Tidy map after fold / unfold', '---', 'Direction', 'Lay out to the right', 'Lay out to the left', DOWN, UP, BALANCED, RADIAL, TIMELINE, FISHBONE, 'Spacing', COMPACT, STANDARD, SPACIOUS, 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']); // Canvas controls cleanup P2: Tidy map first (this double has no submenus: each one's entries follow its row)
   const checked = () => h.menus.at(-1).items.filter(item => item.checked).map(item => item.title);
   assert.deepEqual(checked(), ['Lay out to the right', STANDARD]);
   await h.choose(DOWN);
@@ -1333,7 +1333,7 @@ test('V4b: a branch with its own direction draws its edges by the parent card\'s
 });
 
 test('V5: an AIM map has none of the new menu items', async () => {
-  const original = ['Tidy map', '---', 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']; // Canvas controls cleanup P2: Tidy map first
+  const original = ['Tidy map', 'Tidy map after fold / unfold', '---', 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']; // Canvas controls cleanup P2: Tidy map first
   const h = await harness(tree4);
   h.view.map.aim = { version: 1, branches: [], runs: [], pendingCommits: [] };
   h.view.openLayoutMenu({});

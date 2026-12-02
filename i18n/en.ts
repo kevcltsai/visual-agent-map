@@ -2515,6 +2515,10 @@ export const en = {
   "ui.book_setting_tone": "Tone",
   "ui.book_setting_length": "Words per chapter",
   "ui.book_setting_style": "Writing style",
+  "ui.book_setting_structure": "Book structure",
+  "ui.book_setting_structure_hint":
+    "Options: narrative, chronological, portraits, cases, investigation, journey, essays, debate, textbook, or write your own",
+  "ui.book_legacy_notice": "An older picture book. Give it up to start again.",
   "ui.book_setting_empty": "Empty → the chief editor decides",
   "log.exchange_full_prompt": "Full prompt:",
   "log.exchange_legacy_prompt_missing": "(older record without the full prompt)",
@@ -3483,7 +3487,7 @@ export const en = {
     "The AI plans, writes, finds pictures for and proofreads every chapter; after planning it stops so you can check the direction.",
   "ui.book_start_intro_ask":
     "The AI fills in the whole-book settings from what you say here; after planning it stops so you can check the direction.",
-  "ui.book_start_advanced": "Advanced settings (models, reader, tone… six in all)",
+  "ui.book_start_advanced": "Advanced settings (models, reader, tone… seven in all)",
   "ui.book_start_estimate_0_1_2": "{0} cards · about {1} · about {2} AI calls",
   "ui.book_start_tip_plan":
     "Reads the whole map and decides the book's structure, what each chapter covers and how chapters connect. It needs deep thinking: the strongest model is best.",

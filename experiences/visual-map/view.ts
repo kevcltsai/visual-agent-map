@@ -7463,8 +7463,10 @@ export class VisualAgentMapView extends ItemView {
     const button = parent.createEl("button", { cls: "vam-research-all vam-header-wide", attr: { type: "button" } });
     const label = t(running ? "ui.research_all_stop" : "ui.research_all");
     setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : "flask-conical");
-    button.createSpan({ text: label });
+    // The word hides in a pane under 900px (only the icon stays, the toolbar keeps one row); the name stays for the tooltip.
+    button.createSpan({ cls: "vam-research-all-label", text: label });
     button.setAttr("aria-label", label);
+    button.setAttr("title", label);
     if (running) button.addClass("is-running");
     button.addEventListener("click", event => {
       // Looked at again on the press: the run may have ended or the sources changed since the header was drawn.

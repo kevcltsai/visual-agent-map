@@ -2,7 +2,7 @@
 /* The map pane, not the window, decides what the header and canvas captions can afford. */
 @container (max-width: 820px) { .vam-research-progress-track, .vam-canvas-overlay > .vam-canvas-hint { display: none; } }
 /* The new-map label goes before the header would need a second row; below 600px the title also gives up the room the plus takes. */
-@container (max-width: 900px) { .vam-new-map-label { display: none; } }
+@container (max-width: 900px) { .vam-new-map-label, .vam-research-all-label { display: none; } }
 @container (max-width: 600px) { .vam-toolbar .vam-research-progress { display: none; } .vam-toolbar .vam-map-switcher { max-width: calc(60% - 52px); } }
 .workspace-leaf-content[data-type="visual-agent-map-outline"] .vam-outline { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .vam-outline-heading { padding: 14px 12px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -25,6 +25,7 @@ export { bookStructure } from "./core/book-pipeline/structure";
 export { OPEN_ISSUES_MARKER } from "./core/book-pipeline/open-issues";
 export { reviewEntries, putProgramCallout, collapseReviewCallouts, markReviewHandled } from "./experiences/visual-map/book-pipeline-review";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
+export { stampDetail, keepDetail } from "./core/book/chapter-file";
 export { setUiLanguage, t } from "./i18n";
 `, { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice(notices), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, Option: OptionStub, window: { setTimeout: (fn, ms) => (ms === 20000 && timers.hold ? (timers.held.push(fn), 99) : setTimeout(fn, ms)), clearTimeout, setInterval, clearInterval } });
 const { setUiLanguage, t: tr } = bundle;
@@ -71,7 +72,8 @@ async function harness({ book, stages = {}, issue, phase }) {
   const plugin = support.withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     mutate: work => Promise.resolve().then(work),
-    bookRun: () => ({ state: () => (ctl.phase ? { kind: 'usable', data: { ...ctl.view.map.bookPipeline, phase: ctl.phase }, running: false, busy: false, working: {} } : { kind: 'absent', running: false, busy: false, working: {} }) }),
+    bookRun: () => ({ state: () => (ctl.phase ? { kind: 'usable', data: { ...ctl.view.map.bookPipeline, phase: ctl.phase, status: ctl.running ? 'running' : 'stopped' }, running: !!ctl.running, busy: !!ctl.busy, working: ctl.working ?? {}, timing: {} } : { kind: 'absent', running: false, busy: false, working: {} }) }),
+    loadedBookRun: async () => ({ rerunChapter: async id => { ctl.reruns = [...(ctl.reruns ?? []), id]; return { ok: true }; } }),
     argumentRuns: { isRunning: () => false },
     modelLabel: model => `M:${model}`,
     availableModels: () => ['claude:sonnet', 'claude:opus', 'claude:haiku'],
@@ -332,4 +334,106 @@ test('notes loading (decision #35, P1.1): the card ⋯ and right-click open, eve
   more[0].fire('click', { metaKey: false, ctrlKey: false });
   h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, clientX: 5, clientY: 5, preventDefault() {} });
   assert.equal(opened.length, 2, 'no menu while presenting');
+});
+
+// ---- the card's "重跑這張" button and the hand-edit question (decision G), on the new engine's phases ----
+const rerunButtons = stage => dom.findAll(stage, i => i.tag === 'button' && (i.cls ?? '').split(' ').includes('vam-node-rerun'));
+
+test('T3 card button: a finished book\'s cards carry "重跑這張" in the card header; it asks the engine to rerun that chapter; it is disabled with the reason while another card or a chat is busy; none while writing, at the plan review, or on a plain map', async () => {
+  lang('zh-TW');
+  const h = await harness({ book: true, stages: { a: 'checked', b: 'needs-review' }, issue: 'write failed: invalid_reply' });
+  h.view.rereadBookCard = async () => {};
+  atPhase(h, 'done');
+  const stage = h.paint();
+  const buttons = rerunButtons(stage);
+  assert.equal(buttons.length, 3, 'every book card');
+  assert.ok(buttons.every(b => /重跑這張/.test(texts(b).join('')) && !b.disabled));
+  assert.ok(buttons.every(b => dom.findAll(stage, i => (i.cls ?? '').includes('vam-node-header')).some(t => t.children.includes(b))), 'in the card header, which always shows');
+  buttons[1].click();
+  await dom.tick(); await dom.tick();
+  assert.deepEqual(h.ctl.reruns, [h.ids.a]);
+  assert.ok(h.view.rendered >= 1, 'the map repaints afterwards');
+  h.ctl.working = { [h.ids.a]: { step: 'write', startedAt: 1, rerun: true } };
+  const busy = rerunButtons(h.paint());
+  assert.ok(busy.every(b => b.disabled), 'one rerun at a time');
+  assert.equal(busy[1].attrs.title, '這一張正在重跑');
+  assert.equal(busy[2].attrs.title, '另一張正在重跑');
+  h.ctl.working = {};
+  h.view.chatChainRunner = { current: {} };
+  assert.equal(rerunButtons(h.paint())[0].attrs.title, '對話進行中，等它結束後再重跑');
+  h.view.chatChainRunner = null;
+  for (const phase of ['gate', 'drafting']) { atPhase(h, phase); h.ctl.running = phase === 'drafting'; assert.equal(rerunButtons(h.paint()).length, 0, phase); }
+  h.ctl.running = false;
+  const plain = await harness({ book: false });
+  assert.equal(rerunButtons(plain.paint()).length, 0, 'a plain map');
+});
+
+async function askRig({ edited = true } = {}) {
+  const h = await harness({ book: true, stages: { a: 'checked' } });
+  atPhase(h, 'done');
+  h.view.rereadBookCard = async () => {};
+  const node = h.view.map.nodes.find(n => n.id === h.ids.a);
+  const write = async detail => { await h.plugin.repo.updateNote(node.path, { detail }); h.view.notes.set(h.ids.a, await h.plugin.repo.readNote(node.path)); };
+  const text = (word = '第二段') => bundle.stampDetail('第一段。\n\n第二段。').replace('第二段', word);
+  await write(edited ? text('第三段') : bundle.stampDetail('第一段。\n\n第二段。'));
+  const bar = () => { const toolbar = dom.element('div'); h.view.renderBookPipelineBar(toolbar); return toolbar; };
+  const asked = () => dom.find(bar(), i => (i.cls ?? '').includes('vam-book-rerun-ask'));
+  const click = (el, cls) => dom.find(el, i => i.tag === 'button' && (i.cls ?? '').split(' ').includes(cls)).click();
+  return { ...h, node, write, text, bar, asked, click };
+}
+test('T9 G: rerunning a hand-edited chapter asks first (nothing runs); confirming runs it once; a clean chapter reruns at once', async () => {
+  lang('zh-TW');
+  const r = await askRig();
+  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  assert.equal(r.ctl.reruns, undefined, 'nothing runs before the answer');
+  const ask = r.asked();
+  assert.ok(ask);
+  assert.ok(texts(ask).includes('重跑會蓋掉你的修改（改前先備份），仍要重跑嗎？'));
+  r.click(r.bar(), 'vam-book-ask-go'); await dom.tick(); await dom.tick();
+  assert.deepEqual(r.ctl.reruns, [r.ids.a]);
+  assert.equal(r.asked(), undefined, 'the question is gone');
+  const clean = await askRig({ edited: false });
+  clean.view.runBookCardRerun(clean.node); await dom.tick(); await dom.tick();
+  assert.deepEqual(clean.ctl.reruns, [clean.ids.a]);
+  assert.equal(clean.asked(), undefined);
+});
+test('T9 G: a kept program text ("accept as it is") reruns at once; a kept text edited since still asks', async () => {
+  lang('zh-TW');
+  const r = await askRig({ edited: false });
+  await r.write(bundle.keepDetail(bundle.stampDetail('第一段。\n\n第二段。')));
+  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  assert.equal(r.asked(), undefined, 'no question');
+  assert.deepEqual(r.ctl.reruns, [r.ids.a]);
+  const s = await askRig({ edited: false });
+  await s.write(bundle.keepDetail(bundle.stampDetail('第一段。\n\n第二段。')).replace('第二段', '第三段'));
+  s.view.runBookCardRerun(s.node); await dom.tick(); await dom.tick();
+  assert.ok(s.asked(), 'edited after the keep: asked');
+  assert.equal(s.ctl.reruns, undefined);
+});
+test('T9 G: cancel drops the question and runs nothing', async () => {
+  lang('zh-TW');
+  const r = await askRig();
+  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  assert.ok(r.asked());
+  r.click(r.bar(), 'vam-book-ask-cancel'); await dom.tick();
+  assert.equal(r.asked(), undefined);
+  assert.equal(r.view.bookRerunAsk, null);
+  assert.equal(r.ctl.reruns, undefined);
+});
+test('T9 G: the question expires when the text changes (before it is drawn again, or between the question and the "yes"); nothing is rewritten', async () => {
+  lang('zh-TW');
+  const r = await askRig();
+  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  assert.ok(r.asked());
+  await r.write(r.text('第四段'));
+  assert.equal(r.asked(), undefined, 'drawn again after a text change: gone');
+  assert.equal(r.view.bookRerunAsk, null);
+  // the text changes on disk while the view has not seen it yet: the confirm re-reads and expires
+  const s = await askRig();
+  s.view.runBookCardRerun(s.node); await dom.tick(); await dom.tick();
+  const bar = s.bar();
+  await s.plugin.repo.updateNote(s.node.path, { detail: s.text('第五段') });
+  s.click(bar, 'vam-book-ask-go'); await dom.tick(); await dom.tick();
+  assert.equal(s.ctl.reruns, undefined, 'no rerun on text the reader did not ask about');
+  assert.equal(s.asked(), undefined);
 });

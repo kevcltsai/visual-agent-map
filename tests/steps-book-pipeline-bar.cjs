@@ -16,6 +16,7 @@ export * from "./experiences/visual-map/book-pipeline-ui";
 export { BookReviewMemory, runTrackedRerun } from "./experiences/visual-map/book-pipeline-review";
 export { BookPipelineRuns, BookPipelineRunError } from "./experiences/visual-map/book-pipeline-run";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
+export { bookOutcomeText } from "./experiences/visual-map/book-ui";
 export { setUiLanguage } from "./i18n";
 export { shortHash } from "./core/book-pipeline/image-slots";
 export { bookStructure } from "./core/book-pipeline/structure";
@@ -342,7 +343,10 @@ async function viewRig({ book = true, phase = 'gate2' } = {}) {
   await app.vault.create(MAP, S.core.serializeMap(mapDoc));
   await repo.rebuildDerivedData();
   const calls = [];
-  const plugin = S.withExpansionCoordinator({ repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, mutate: work => Promise.resolve().then(work), bookRun: () => ({ state: () => ({ kind: 'absent', running: false, busy: false, working: {} }) }), argumentRuns: { isRunning: () => false }, rerunBookCard: async (p, id) => { calls.push(['rerun', p, id]); } });
+  // The fake engine's look at the book: `progress(desc)` sets it (phase as the old bar said it, active = a drive is going, busyCards / rerun = chapters in work).
+  const st = { phase: newPhase, status: 'stopped', running: false, busy: false, working: {} };
+  const bookView = () => (book ? { kind: 'usable', data: { ...(view.map?.bookPipeline ?? mapDoc.bookPipeline), phase: st.phase, status: st.status }, running: st.running, busy: st.busy, working: st.working, timing: {} } : { kind: 'absent', running: false, busy: false, working: {} });
+  const plugin = S.withExpansionCoordinator({ repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, mutate: work => Promise.resolve().then(work), bookRun: () => ({ state: bookView }), loadedBookRun: async () => ({ rerunChapter: async id => { calls.push(['rerun', MAP, id]); return { ok: true }; } }), argumentRuns: { isRunning: () => false } });
   S.attachTopicRuns(plugin);
   const view = new bundle.VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = dom.element('div'); view.contentEl = dom.element('div');
@@ -350,7 +354,16 @@ async function viewRig({ book = true, phase = 'gate2' } = {}) {
   view.render = () => {};
   const log = [];
   view.chat = { isHero: false, isOpen: true, setOpen: (open, focus) => { log.push(['chat', open, !!focus]); } };
-  const progress = over => { plugin.getBookPipelineProgress = () => over; };
+  const PHASE = { gate1: 'gate', gate2: 'proofing', writing: 'drafting', done: 'done' };
+  const progress = over => {
+    st.phase = over ? (PHASE[over.phase] ?? over.phase) : newPhase;
+    st.status = over?.active ? 'running' : 'stopped';
+    st.running = !!over?.active;
+    st.busy = false;
+    st.working = {};
+    for (const id of over?.busyCards ?? []) st.working[id] = { step: 'write', startedAt: 1 };
+    if (over?.rerun) st.working[over.rerun.nodeId] = { step: 'write', startedAt: over.rerun.startedAt, rerun: true };
+  };
   const menu = node => { const items = []; const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.title = v; return chain; }, setIcon(v) { it.icon = v; return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); items.push(it); return m; }, addSeparator() { items.push({ separator: true }); return m; } }; view.addCardMenuActions(m, node); return items; };
   const prog = (phase2, extra = {}) => ({ runId: 'r1', phase: phase2, status: 'running', active: false, total: 2, counts: { pending: 0, planned: 0, written: 0, checked: 2, 'needs-review': 0 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', busyCards: [], ...extra });
   return { view, plugin, log, calls, progress, menu, prog };
@@ -374,15 +387,19 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   }
   // When it cannot be used the second line says why.
   const why = progressOver => { h.progress(h.prog('gate2', progressOver)); const items = h.menu(node); const at = items.findIndex(i => i.title === '重寫這一章'); return { disabled: items[at].disabled, line: items[at + 1].title }; };
-  assert.deepEqual(why({ active: true }), { disabled: true, line: '圖文書正在執行，等它結束後再重跑' });
+  // While the drive runs the engine takes no one-chapter rerun at all (it is only for a finished or stopped book): no item, not a disabled one.
+  h.progress(h.prog('gate2', { active: true }));
+  assert.equal(h.menu(node).some(i => i.title === '重寫這一章'), false, 'no rerun item while the drive runs');
   assert.deepEqual(why({ busyCards: [node.id] }), { disabled: true, line: '這一張正在重跑' });
   assert.deepEqual(why({ rerun: { nodeId: node.id, startedAt: 1 } }), { disabled: true, line: '這一張正在重跑' });
   assert.deepEqual(why({ rerun: { nodeId: 'other', startedAt: 1 } }), { disabled: true, line: '另一張正在重跑' });
   h.view.chatChainRunner = { current: {} };
   assert.deepEqual(why({}), { disabled: true, line: '對話進行中，等它結束後再重跑' });
   h.view.chatChainRunner = null;
+  h.progress(h.prog('writing', { active: true }));
+  assert.equal(h.menu(node).some(i => i.title === '重寫這一章'), false, 'not while the drive is writing');
   h.progress(h.prog('writing'));
-  assert.equal(h.menu(node).some(i => i.title === '重寫這一章'), false, 'not while planning or writing');
+  assert.equal(h.menu(node).some(i => i.title === '重寫這一章'), true, 'a book stopped while writing can rewrite one chapter');
   h.progress(h.prog('gate2'));
   let reread = 0;
   h.view.rereadBookCard = async () => { reread++; };
@@ -392,21 +409,21 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   assert.equal(reread, 1);
 });
 
-test('right-click rerun through the view: "same result" lands on the review memory of the view, a changed result clears the old mark', async () => {
+// The "same result" memory (review box) is gone with decision D12: the engine returns an Outcome; a refusal reaches the owner as a notice, and the note line stays a note.
+test('right-click rerun through the view: an engine refusal is told in a notice (never thrown) and the card is read again', async () => {
   const h = await viewRig();
   const node = h.view.map.nodes[1];
   h.progress(h.prog('gate2'));
-  h.view.rereadBookCard = async () => {};
-    let next = { unchanged: true };
-  h.plugin.rerunBookCard = async () => next;
-  const click = async () => { h.menu(node).find(i => i.title === '重寫這一章').click(); await settle(); };
-  await click();
-  assert.ok(h.view.bookReview.unchanged.has(node.id), 'the same result is remembered');
-  next = { unchanged: false };
-  await click();
-  assert.ok(!h.view.bookReview.unchanged.has(node.id), 'a changed result clears it');
+  let reread = 0;
+  h.view.rereadBookCard = async () => { reread++; };
+  h.plugin.loadedBookRun = async () => ({ rerunChapter: async () => ({ ok: false, code: 'busy' }) });
+  notices.length = 0;
+  h.menu(node).find(i => i.title === '重寫這一章').click();
+  await settle();
+  assert.equal(reread, 1);
+  assert.equal(notices.length, 1, 'one plain sentence for the refusal');
+  assert.equal(notices[0], bundle.bookOutcomeText('busy'));
   const view_ts = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(view_ts, /runTrackedRerun\(this\.bookReview, nodeId,/);
   assert.match(view_ts, /dom\?\.setAttr\("aria-disabled", "true"\)/);
 });
 
@@ -928,11 +945,11 @@ test('structure undo: the keyboard goes to the next remaining undo button, else 
   proto.applyBookBarFocus.call(sel('structure-toggle'));
   proto.applyBookBarFocus.call(sel('plan-go'));
   assert.deepEqual(asked, ['.vam-book-structure-toggle', '.vam-book-confirm']);
-  const text = code => proto.structureUndoRefusalText.call({}, new bundle.BookPipelineRunError(code));
+  const text = code => proto.structureUndoRefusalText.call({}, code);
   assert.equal(text('missing'), '找不到封存的筆記，沒有還原任何東西。');
   assert.equal(text('stale'), '心智圖剛被改過，沒有還原；請再按一次。');
-  assert.equal(text('busy'), bundle.bookRefusalText(new bundle.BookPipelineRunError('busy')));
-  assert.equal(text('not_gate1'), bundle.bookRefusalText(new bundle.BookPipelineRunError('not_gate1')));
+  assert.equal(text('busy'), bundle.bookOutcomeText('busy'));
+  assert.equal(text('not_gate1'), bundle.bookOutcomeText('not_gate1'));
   setUiLanguage('en');
   assert.equal(text('stale'), 'The map was just changed, so nothing was undone. Press undo again.');
   setUiLanguage('zh-TW');

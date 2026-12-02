@@ -79,7 +79,8 @@ const FAILURE_KEY: Record<string, TranslationKey> = {
   discarded: "ui.book_fail_discarded",
   ai_locked: "ui.ai_locked_notice",
   card_removed: "ui.book_fail_card_removed",
-  missing: "ui.book_fail_card_removed"
+  missing: "ui.book_fail_card_removed",
+  no_body: "ui.book_fail_no_body"
 };
 /** The engine's failure codes (`plan_<why>`, `editor_<why>`, ...) read by their reason; a reply that was not valid JSON is the format failure. */
 const failureReason = (code: string): string => {
@@ -750,7 +751,8 @@ const OUTCOME_KEY: Record<string, TranslationKey> = {
   blocked: "ui.book_refused_unsafe",
   locked: "ui.ai_locked_notice",
   budget: "ui.book_refused_budget",
-  empty: "ui.book_refused_empty"
+  empty: "ui.book_refused_empty",
+  no_body: "ui.book_fail_no_body"
 };
 
 /** A plain localized reason for an error that is not an engine refusal; the raw message (English, internal) is never shown. */
@@ -806,7 +808,8 @@ const STEP_REASON_KEY: Record<string, TranslationKey> = {
   timeout: "ui.book_reason_failed",
   cancelled: "ui.book_reason_failed",
   failed: "ui.book_reason_failed",
-  no_facts: "ui.book_reason_all_facts_unverified"
+  no_facts: "ui.book_reason_all_facts_unverified",
+  no_body: "ui.book_reason_no_body"
 };
 
 /**

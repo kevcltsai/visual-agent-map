@@ -282,6 +282,11 @@ test('bar modes: each state shows its own buttons and the existing CSS classes',
   assert.ok(hasCls(failed.bar, 'vam-book-restart') && hasCls(failed.bar, 'vam-book-abandon'));
   assert.equal(bundle.bookFailureText('draft_bad_json'), bundle.bookFailureText('invalid_reply'));
   assert.equal(bundle.bookFailureText('weird_code'), bundle.bookFailureText('other'));
+  const noBody = bundle.bookFailureText('no_body');
+  assert.notEqual(noBody, bundle.bookFailureText('other'), 'a chapter note without a body section has its own reason');
+  assert.match(noBody, /正文區/);
+  assert.equal(bundle.bookOutcomeText('no_body'), noBody, 'the rerun refusal reads the same reason');
+  assert.match(bundle.bookIssueText('write_no_body'), /正文區/);
 });
 
 test('bar legacy: an unfinished v1 book shows only the notice and "give up"', () => {

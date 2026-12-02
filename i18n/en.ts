@@ -3557,6 +3557,8 @@ export const en = {
   "ui.book_fail_backup": "Backing up the original note failed, so it stopped to protect your content",
   "ui.book_fail_discarded": "The content changed during the run, so the result was dropped",
   "ui.book_fail_card_removed": "A card is not on the map or cannot be read",
+  "ui.book_fail_no_body":
+    "The chapter note has no body section the program can write into (its section markers are gone). Restore the note to a version with the section using Obsidian's File recovery, or delete the card on the map and add it again, then try again",
   "ui.book_fail_other": "An unexpected error happened",
   "ui.book_resume": "Continue from where it stopped",
   "ui.book_restart": "Change settings and start over",
@@ -3738,6 +3740,7 @@ export const en = {
   "ui.book_reason_no_open_page": "no source page was opened while proofreading",
   "ui.book_reason_chapters_too_long": "the chapter list is too long for one planning request",
   "ui.book_reason_all_facts_unverified": "none of the factual items could be verified",
+  "ui.book_reason_no_body": "the note has no body section to write into",
   "ui.book_reason_unsafe_body":
     "the written text did not pass the safety check; nothing was written and the card was left as it was",
   "ui.book_reason_fix_no_edits": "the automatic fix gave no usable edit, so the chapter was left as it was",

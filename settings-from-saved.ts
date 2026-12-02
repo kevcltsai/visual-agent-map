@@ -3,6 +3,7 @@ import { normalizeTemplates } from "./ai/detail-templates";
 import { normalizePresets } from "./ai/prompt-presets";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import {
+  AI_TASK_TIMEOUT_CHOICES,
   DEFAULT_SETTINGS,
   defaultProofModel,
   normalizeMapChatWidth,
@@ -142,6 +143,9 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     bookImageModel: savedModel(saved?.bookImageModel, DEFAULT_SETTINGS.bookImageModel),
     bookProofModel: savedModel(saved?.bookProofModel, defaultProofModel(bookWriteModel)),
     cliReasoning: normalizeReasoningLevel(saved?.cliReasoning),
+    aiTaskTimeoutMinutes: (AI_TASK_TIMEOUT_CHOICES as readonly number[]).includes(Number(saved?.aiTaskTimeoutMinutes))
+      ? Number(saved?.aiTaskTimeoutMinutes)
+      : DEFAULT_SETTINGS.aiTaskTimeoutMinutes,
     previewScale:
       saved?.previewScale !== undefined
         ? clampPreviewScale(saved.previewScale)

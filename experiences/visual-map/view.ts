@@ -16775,7 +16775,7 @@ export class VisualAgentMapView extends ItemView {
     // Notes are still being read: cards are not at their final size, so nothing is recorded or tidied. The final paint is this map's first look.
     if (this.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
-    if (this.zoomTier === "detail") this.holdDetailHeights(false);
+    if (this.zoomTier !== "normal") this.holdDetailHeights(false);
     // A zoom tier (overview / detail) changes card heights on purpose: that is never a reason to push a neighbour. Looked at again at normal zoom.
     if (this.zoomTier === "overview" || this.zoomTier === "detail") return;
     // A chat reply or an active drag has not finished placing its cards. Preserve the previous heights until it is done.
@@ -24348,11 +24348,12 @@ export class VisualAgentMapView extends ItemView {
       this.zoomTier = tier;
       this.zoomTierEl = this.viewportEl ?? null;
       // Entering detail: the cards are still at their normal height, so it is read before the class makes them taller.
-      if (tier === "detail" && was !== "detail") this.holdDetailHeights(true);
+      // Overview holds them too: its title is laid over the card and no longer gives the card its height.
+      if (tier !== "normal" && was !== "overview" && was !== "detail") this.holdDetailHeights(true);
       this.viewportEl?.toggleClass("is-zoom-overview", tier === "overview");
       this.viewportEl?.toggleClass("is-zoom-detail", tier === "detail");
       if (tier === "detail" && was !== "detail") this.remeasureDetailClips();
-      if (tier !== "detail" && was === "detail") this.releaseDetailHeights();
+      if (tier === "normal" && (was === "overview" || was === "detail")) this.releaseDetailHeights();
     }
   }
   /**
@@ -24364,6 +24365,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.cardEls) return;
     // Reads first, writes after: no layout is forced between two cards.
     const held: Array<[HTMLElement, number]> = [];
+    const unknown: HTMLElement[] = [];
     for (const [id, card] of this.cardEls) {
       if (card.dataset.detailHold || card.style.height !== "") continue;
       const height = live
@@ -24372,6 +24374,14 @@ export class VisualAgentMapView extends ItemView {
           ? this.heightsSeen.get(id)
           : undefined;
       if (height) held.push([card, height]);
+      else if (!live) unknown.push(card);
+    }
+    // A map opened already zoomed out (or in) has no normal-zoom height yet: read it with the tier class off for one layout.
+    const tierClass = this.zoomTier === "overview" ? "is-zoom-overview" : "is-zoom-detail";
+    if (unknown.length && this.viewportEl && this.zoomTier !== "normal" && this.zoomTierEl === this.viewportEl) {
+      this.viewportEl.toggleClass(tierClass, false);
+      for (const card of unknown) if (card.offsetHeight) held.push([card, card.offsetHeight]);
+      this.viewportEl.toggleClass(tierClass, true);
     }
     for (const [card, height] of held) {
       card.style.height = `${height}px`;

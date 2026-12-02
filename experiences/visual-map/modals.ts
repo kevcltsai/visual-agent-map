@@ -707,7 +707,10 @@ export class NextStepModal extends Modal {
     refreshSummary();
     titleInput.focus();
     adjustBody.createEl("p", {
-      text: t("ui.if_an_ai_task_exceeds_3_minutes_vam_attempts_to_interrupt_it"),
+      text: t(
+        "ui.if_an_ai_task_exceeds_0_minutes_vam_attempts_to_interrupt_it",
+        this.plugin.settings.aiTaskTimeoutMinutes
+      ),
       cls: "vam-hint"
     });
   }

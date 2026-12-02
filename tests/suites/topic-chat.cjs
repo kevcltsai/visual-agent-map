@@ -9,13 +9,11 @@ const { element, find, findAll, byLabel, tick } = dom;
 const { TopicChatWindow } = load('experiences/visual-map/topic-chat.ts', { obsidian });
 const { t, translate } = load('i18n.ts');
 const hasClass = (item, name) => dom.hasCls(item, name);
-/** The task items live in the ＋ menu: opens it when closed, returns the item of `kind`. */
-const taskItem = (winEl, kind) => {
-  const menu = find(winEl, i => hasClass(i, 'vam-topic-chat-plus-menu'));
-  if (menu.hidden) byLabel(winEl, t('ui.topic_chat_plus_label')).click();
-  return find(menu, i => i.tag === 'button' && i.text === t(`ui.topic_chat_${kind}`));
-};
-const isOff = item => item.attrs['aria-disabled'] === 'true';
+/** The task tabs sit above the input, always in sight. */
+const taskItem = (winEl, kind) => find(winEl, i => hasClass(i, 'vam-topic-chat-action') && i.text === t(`ui.topic_chat_${kind}`));
+/** The ways of the pressed task (none until one is pressed). */
+const wayKeys = winEl => findAll(winEl, i => hasClass(i, 'vam-topic-chat-method'));
+const isOff = item => item.disabled === true;
 
 function fixture({ anchor, submit, steer, stoppable, sources } = {}) {
   const docListeners = {};
@@ -48,9 +46,8 @@ function fixture({ anchor, submit, steer, stoppable, sources } = {}) {
   const input = find(win.el, i => i.tag === 'textarea');
   calls.selectAll = 0;
   input.select = () => { calls.selectAll++; };
-  // The three task buttons now live in the ＋ menu: opening it (when closed) is part of reaching one.
-  const plus = () => byLabel(win.el, t('ui.topic_chat_plus_label'));
-  const menu = () => find(win.el, i => hasClass(i, 'vam-topic-chat-plus-menu'));
+  const ways = () => wayKeys(win.el);
+  const way = label => ways().find(b => b.text === label);
   const action = kind => taskItem(win.el, kind);
   const send = () => byLabel(win.el, t('ui.topic_chat_send'));
   const type = text => { input.value = text; input.input(); };
@@ -58,7 +55,7 @@ function fixture({ anchor, submit, steer, stoppable, sources } = {}) {
   const refresh = () => watchers.slice().forEach(fn => fn());
   const web = () => find(win.el, i => hasClass(i, 'vam-topic-chat-web-box'));
   const scope = () => find(win.el, i => hasClass(i, 'vam-topic-chat-scope'));
-  return { win, root, session, calls, input, action, send, type, press, refresh, watchers, doc, web, scope, plus, menu };
+  return { win, root, session, calls, input, action, send, type, press, refresh, watchers, doc, web, scope, ways, way };
 }
 const ghost = f => f.input.attrs.placeholder;
 
@@ -156,82 +153,80 @@ test('topic chat shows an AI answer to a question through the markdown whitelist
   assert.equal(findAll(texts[1], i => i.tag === 'script').length, 0);
 });
 
-test('topic chat ＋ menu: research, expand, synthesize first, the ways only after a task is picked; no note, map, model or ⋯ items', () => {
+test('topic chat task tabs: research, expand, synthesize above the input; no ＋, chips, model or ⋯; the ways only after a task is pressed', () => {
   const f = fixture();
-  assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-actions') || hasClass(i, 'vam-topic-chat-action')).length, 0, 'no permanent action strip');
-  assert.equal(f.menu().hidden, true, 'closed until asked');
-  assert.equal(f.plus().attrs['aria-expanded'], 'false');
-  f.plus().click();
-  assert.equal(f.menu().hidden, false); assert.equal(f.plus().attrs['aria-expanded'], 'true');
-  const items = findAll(f.menu(), i => i.tag === 'button');
-  assert.deepEqual(items.map(b => b.text), [t('ui.topic_chat_research'), t('ui.topic_chat_expand'), t('ui.topic_chat_synthesize')], 'no ways before a task');
-  assert.ok(find(f.menu(), i => i.text === t('ui.topic_chat_methods_pick')), 'says to pick a task first');
-  assert.ok(items.slice(0, 3).every(b => b.attrs.role === 'menuitemradio' && b.attrs['aria-checked'] === 'false'));
+  assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-plus') || hasClass(i, 'vam-topic-chat-plus-menu')).length, 0, 'no ＋ key or menu');
+  assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-chip')).length, 0, 'no chips: the head names the topic');
+  const tabs = findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-action'));
+  assert.deepEqual(tabs.map(b => b.text), [t('ui.topic_chat_research'), t('ui.topic_chat_expand'), t('ui.topic_chat_synthesize')]);
+  assert.ok(tabs.every(b => b.attrs['aria-pressed'] === 'false'));
+  assert.deepEqual(f.ways(), [], 'no ways before a task');
+  assert.equal(f.input.attrs.rows, '4', 'the box takes the ways row while none shows');
   assert.equal(findAll(f.win.el, i => i.tag === 'select' || hasClass(i, 'vam-map-chat-model')).length, 0, 'no model control');
   assert.equal(findAll(f.win.el, i => i.text === '⋯' || /head-menu/.test(i.cls ?? '')).length, 0, 'no ⋯');
-  assert.equal(findAll(f.menu(), i => i.text === t('ui.map_chat_plus_note') || i.text === t('ui.map_chat_plus_map')).length, 0, 'no note or map reference actions');
   f.action('synthesize').click();
   assert.equal(f.session.draftKind, 'synthesize');
-  assert.equal(f.menu().hidden, false, 'step two: the menu stays open');
   assert.equal(f.input.value, t('ui.topic_chat_suggest_synthesize'));
-  const after = findAll(f.menu(), i => i.tag === 'button');
-  assert.deepEqual(after.slice(0, 3).map(b => b.attrs['aria-checked']), ['false', 'false', 'true']);
-  assert.deepEqual(after.slice(3).map(b => b.text), [t('ui.topic_chat_method_pyramid'), t('ui.topic_chat_method_compare')]);
-  assert.ok(find(f.menu(), i => i.text === t('ui.topic_chat_methods_synthesize')));
+  assert.deepEqual(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-action')).map(b => b.attrs['aria-pressed']), ['false', 'false', 'true']);
+  assert.deepEqual(f.ways().map(b => b.text), [t('ui.topic_chat_method_ai'), t('ui.topic_chat_method_pyramid'), t('ui.topic_chat_method_compare')]);
+  assert.deepEqual(f.ways().map(b => b.attrs['aria-pressed']), ['true', 'false', 'false'], 'AI decides is the default way');
+  assert.equal(f.ways()[1].attrs.title, t('ui.topic_chat_method_synthesize_pyramid'), 'the full instruction shows on hover');
+  assert.equal(f.input.attrs.rows, '3', 'the box gives up a line to the ways, so the window keeps its height');
 });
 
-test('topic chat ＋ ways follow the task: research and expand each list only their own', () => {
+test('topic chat ways follow the task: research and expand each list only their own, after AI decides', () => {
   const f = fixture();
-  const ways = kind => { f.action(kind).click(); return findAll(f.menu(), i => i.tag === 'button').slice(3).map(b => b.text); };
-  assert.deepEqual(ways('research'), ['free', 'cause', 'compare', 'future'].map(k => t(`ui.topic_chat_method_${k}`)));
-  assert.deepEqual(ways('expand'), ['issue', 'mece', 'logic', '5w1h', 'why'].map(k => t(`ui.topic_chat_method_${k}`)));
+  const ways = kind => { f.action(kind).click(); return f.ways().map(b => b.text); };
+  assert.deepEqual(ways('research'), ['ai', 'free', 'cause', 'compare', 'future'].map(k => t(`ui.topic_chat_method_${k}`)));
+  assert.deepEqual(ways('expand'), ['ai', 'issue', 'mece', 'logic', '5w1h', 'why'].map(k => t(`ui.topic_chat_method_${k}`)));
   assert.equal(f.session.draftKind, 'expand');
 });
 
-test('topic chat ＋ way: replaces the filled-in text, else goes after typed words; keeps the kind and sends nothing', () => {
+test('topic chat way: replaces the filled-in text, else goes after typed words; keeps the kind and sends nothing; AI decides puts the suggestion back', () => {
   const f = fixture();
   f.action('expand').click();
-  find(f.menu(), i => i.tag === 'button' && i.text === t('ui.topic_chat_method_mece')).click();
+  f.way(t('ui.topic_chat_method_mece')).click();
   assert.equal(f.input.value, t('ui.topic_chat_method_expand_mece'), 'the suggestion is replaced');
   assert.equal(f.session.draftKind, 'expand');
-  assert.equal(f.menu().hidden, true);
-  f.plus().click();
-  find(f.menu(), i => i.tag === 'button' && i.text === t('ui.topic_chat_method_why')).click();
+  assert.equal(f.way(t('ui.topic_chat_method_mece')).attrs['aria-pressed'], 'true');
+  f.way(t('ui.topic_chat_method_why')).click();
   assert.equal(f.input.value, t('ui.topic_chat_method_expand_why'), 'one filled-in way replaces another');
+  f.way(t('ui.topic_chat_method_ai')).click();
+  assert.equal(f.input.value, t('ui.topic_chat_suggest_expand'), 'AI decides: the task suggestion again');
   f.action('research').click();
   f.type('first');
-  f.plus().click();
-  find(f.menu(), i => i.tag === 'button' && i.text === t('ui.topic_chat_method_cause')).click();
+  assert.ok(f.ways().every(b => b.attrs['aria-pressed'] === 'false'), 'typed words: no way is marked');
+  f.way(t('ui.topic_chat_method_cause')).click();
   assert.equal(f.input.value, `first\n\n${t('ui.topic_chat_method_research_cause')}`);
   assert.equal(f.session.draftText, f.input.value);
   assert.equal(f.session.draftKind, 'research', 'the kind stays');
   assert.deepEqual(f.calls.submit, []);
   assert.equal(f.doc.activeElement, f.input);
-  assert.equal(f.menu().hidden, true);
 });
 
-test('topic chat ＋ and ⚙ popovers: keys move, Escape closes only the popover and returns to its key, outside press closes, one open at a time', () => {
+test('topic chat task tab pressed again: back to a free question; filled-in text goes, typed words stay', () => {
+  const f = fixture();
+  f.action('expand').click();
+  f.action('expand').click();
+  assert.equal(f.session.draftKind, null);
+  assert.equal(f.input.value, '', 'the suggestion this window filled in goes');
+  assert.deepEqual(f.ways(), []);
+  assert.equal(f.input.attrs.rows, '4');
+  f.action('research').click(); f.type('my own words');
+  f.action('research').click();
+  assert.equal(f.session.draftKind, null);
+  assert.equal(f.input.value, 'my own words', 'typed words stay');
+});
+
+test('topic chat ⚙ popover: Escape closes only the popover and returns to its key, outside press closes, a second press closes', () => {
   const f = fixture();
   const settings = byLabel(f.win.el, t('ui.map_chat_settings_label'));
   const menu = () => find(f.win.el, i => hasClass(i, 'vam-topic-chat-settings-menu'));
-  f.plus().keydown({ key: 'ArrowDown' });
-  assert.equal(f.menu().hidden, false);
-  const items = findAll(f.menu(), i => i.tag === 'button');
-  assert.equal(f.doc.activeElement, items[0], 'first item has the focus');
-  f.menu().keydown({ key: 'ArrowDown' });
-  assert.equal(f.doc.activeElement, items[1]);
-  f.menu().keydown({ key: 'End' }); assert.equal(f.doc.activeElement, items.at(-1));
-  f.menu().keydown({ key: 'ArrowDown' }); assert.equal(f.doc.activeElement, items[0], 'wraps');
-  f.menu().keydown({ key: 'Escape' });
-  assert.equal(f.menu().hidden, true); assert.equal(f.doc.activeElement, f.plus());
-  assert.equal(f.calls.close, 0, 'the window stays');
   settings.click();
   assert.equal(menu().hidden, false); assert.equal(settings.attrs['aria-expanded'], 'true');
   assert.equal(f.doc.activeElement, f.web(), 'the web box takes the focus');
-  f.plus().click();
-  assert.equal(menu().hidden, true, 'opening ＋ closes ⚙'); assert.equal(f.menu().hidden, false);
   f.doc.listeners.pointerdown.forEach(fn => fn({ target: f.input }));
-  assert.equal(f.menu().hidden, true, 'an outside press closes it');
+  assert.equal(menu().hidden, true, 'an outside press closes it');
   settings.click(); settings.click();
   assert.equal(menu().hidden, true, 'a second press closes');
   settings.click();
@@ -241,12 +236,8 @@ test('topic chat ＋ and ⚙ popovers: keys move, Escape closes only the popover
   assert.equal(f.calls.close, 1);
 });
 
-test('topic chat composer: pinned topic chip, the pressed kind as a chip, the web/quick sign, header with 議題探索 and the topic name', () => {
+test('topic chat composer: the web/quick sign, header with 議題探索 and the topic name', () => {
   const f = fixture();
-  const chips = () => findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-chip'));
-  assert.deepEqual(chips().map(c => c.text || c.children[0].text), ['Premise']);
-  f.action('expand').click();
-  assert.deepEqual(chips().map(c => c.text || c.children[0].text), ['Premise', t('ui.topic_chat_expand')]);
   const sign = () => find(f.win.el, i => hasClass(i, 'vam-topic-chat-web-label')).text;
   assert.equal(sign(), t('ui.topic_chat_quick_short'));
   f.web().checked = true; f.web().change();
@@ -2507,17 +2498,16 @@ integrationTest('P5.8b: AI explore / research when the provider refuses: one Not
   }
 });
 
-test('pass-2: the open ＋ menu repaints on any state change and keeps the focus on the same item; the stop button hands its focus to the input; a new run starts collapsed; the web box says why it is locked', () => {
+test('pass-2: the task tabs repaint on any state change and keep the focus on the same key; the stop button hands its focus to the input; a new run starts collapsed; the web box says why it is locked', () => {
   const f = fixture({ sources: () => 2 });
   const notes = () => find(f.win.el, i => hasClass(i, 'vam-topic-chat-web-note'));
   assert.equal(notes().hidden, true, 'idle: no reason line'); assert.equal(notes().text, t('ui.topic_chat_web_locked'));
-  f.plus().click(); const first = findAll(f.menu(), i => i.tag === 'button'); f.menu().keydown({ key: 'ArrowDown' });
-  assert.equal(f.doc.activeElement, first[1]);
+  const tabs = () => findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-action'));
+  const first = tabs(); first[1].focus();
   f.session.draftKind = 'research'; f.refresh(); // a state change while NOT busy
-  const second = findAll(f.menu(), i => i.tag === 'button');
-  assert.notEqual(second[0], first[0], 'the menu was drawn again'); assert.equal(f.doc.activeElement, second[1], 'the focus stays on the same item');
-  assert.equal(second[0].attrs['aria-checked'], 'true', 'and shows the new state');
-  f.menu().keydown({ key: 'Escape' });
+  const second = tabs();
+  assert.notEqual(second[0], first[0], 'the tabs were drawn again'); assert.equal(f.doc.activeElement, second[1], 'the focus stays on the same key');
+  assert.equal(second[0].attrs['aria-pressed'], 'true', 'and shows the new state');
   f.session.turns = [{ role: 'user', kind: 'synthesize', text: 'x' }]; f.session.running = true; f.session.progress = 'Step 1'; f.refresh();
   assert.equal(notes().hidden, false, 'running: the reason line shows');
   const line = () => find(f.win.el, i => hasClass(i, 'vam-progress-disclosure')); const button = () => find(line(), i => i.tag === 'button');

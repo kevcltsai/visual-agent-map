@@ -11,6 +11,7 @@ const { load } = require('./support-replay.cjs');
 
 const { translate } = load('i18n.ts');
 const ORIGINAL = 'data:image/png;base64,ORIGINAL';
+const ANNOTATE_INPUT = { note: 'Selected text', mode: 'full', targets: [{ id: 't1', kind: 'text', from: 0, to: 13, original: 'Selected text', annotations: [{ id: 'a1', quote: 'Selected text', instruction: 'Condense' }] }], language: 'English' };
 const image = { complete: true, naturalWidth: 10, naturalHeight: 10 };
 
 // A fake DOM for fitImageForInput: an img whose natural size depends on its src, and a canvas that records its use.
@@ -60,7 +61,7 @@ function setup({ sizes = {}, logging = true } = {}) {
   });
   plugin.aiRuntime.codex = (_directory, local) => { state.codexLocal.push(local); return runtime('codex'); };
   plugin.aiRuntime.claude = () => { state.claudeCalls++; return runtime('claude'); };
-  const prepared = () => mod.prepareStep(mod.planStep, { instruction: 'Condense', selected: 'Selected text', context: '', hasImage: false });
+  const prepared = () => mod.prepareStep(mod.annotateStep, ANNOTATE_INPUT);
   return { plugin, mod, events, state, script, dom, prepared, names: () => events.map(event => event[0]) };
 }
 
@@ -85,7 +86,7 @@ test('markdown call: a Codex text call logs begin, sent, received, milestones, c
   assert.deepEqual(h.names(), ['begin', 'sent', 'received', 'milestones', 'completed']);
   const [begin, sent, received, milestones, completed] = h.events;
   const id = begin[1].id;
-  assert.deepEqual({ ...begin[1], id: undefined, startedAt: undefined }, { id: undefined, startedAt: undefined, topic: 'Markdown selection', mode: 'task', model: 'gpt-6-luna', effort: begin[1].effort, step: 'markdown.plan@1' });
+  assert.deepEqual({ ...begin[1], id: undefined, startedAt: undefined }, { id: undefined, startedAt: undefined, topic: 'Markdown selection', mode: 'task', model: 'gpt-6-luna', effort: begin[1].effort, step: 'markdown.annotate@1' });
   assert.ok(begin[1].effort, 'the effort is the setting in effect');
   assert.equal(sent[1], id);
   assert.deepEqual(sent[2], { request: { via: 'codex' }, prompt: h.state.runs[0].prompt });

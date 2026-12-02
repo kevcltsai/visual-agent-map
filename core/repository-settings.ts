@@ -7,6 +7,9 @@ import type { DetailTemplate } from "../ai/detail-templates";
 import type { LivingEditorDraft } from "./living-editor-drafts";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 
+/** Minutes offered for the AI task time limit; 3 is the default. */
+export const AI_TASK_TIMEOUT_CHOICES = [3, 5, 10, 20, 30] as const;
+
 export interface Settings {
   /** Hidden developer switch (edit data.json only, no settings UI): off hides every way to start or resume hypothesis research. Old argument maps still open. */
   experimentalArgumentMap: boolean;
@@ -62,6 +65,8 @@ export interface Settings {
   /** The chat's switch "AI changes to a picture": show a preview first, or apply at once. Remembered between sessions. */
   mapChatImageMode: "preview" | "direct";
   cliReasoning: ReasoningLevel;
+  /** Wall-clock limit for one AI task that sets no limit of its own (map chat, topic chat, …): one of AI_TASK_TIMEOUT_CHOICES minutes. */
+  aiTaskTimeoutMinutes: number;
   previewSize?: "small" | "medium" | "large";
   previewScale: number;
   models: string;
@@ -113,6 +118,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bookImageModel: BOOK_IMAGE_MODEL,
   bookProofModel: BOOK_PROOF_MODEL,
   cliReasoning: "low",
+  aiTaskTimeoutMinutes: 3,
   previewScale: 120,
   models: "",
   migrated: false,

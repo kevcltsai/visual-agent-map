@@ -1,4 +1,4 @@
-import { createBookStructurePort } from "./experiences/visual-map/book-structure-port";
+import { createBookStructurePort } from "./experiences/visual-map/book-run-structure";
 import type { TopicMarker } from "./topic-markers";
 import { registerInternalMarkerPresentation } from "./experiences/markdown-context/internal-markers";
 import { upgradeSocialVideoLinks } from "./experiences/markdown-context/social-video-cards";
@@ -24,6 +24,7 @@ import { isLivingNodeNote } from "./core/living-node-region";
 import { backupNoteFile } from "./experiences/visual-map/note-backup";
 import { BookRun, type Outcome } from "./core/book/book-run";
 import { readBookRun } from "./core/book/state";
+import type { BookSettings, PipelineFields } from "./core/book/types";
 import { suggestSettings, editSettings, type StepEnv } from "./core/book/steps";
 import { countNotes } from "./core/book/notes";
 import { BookRuns, createBookHost, type BookHostDeps } from "./experiences/visual-map/book-run";
@@ -56,8 +57,7 @@ import {
 } from "./experiences/visual-map/book-ui-notes";
 import type { BookSettingsCalls } from "./experiences/visual-map/book-ui-start";
 import { registerBookPlanMarks } from "./experiences/visual-map/book-ui-plan-view";
-import type { PipelineCard } from "./experiences/visual-map/book-pipeline-run";
-import { figureUrlAt } from "./core/book-pipeline/refind-slot";
+import { figureUrlAt } from "./core/book/figure-at";
 import type { EditorView } from "@codemirror/view";
 import {
   t,
@@ -227,6 +227,19 @@ interface PendingRename {
 /** The plugin's public repository page (the README's address): the contact part of the Wikimedia User-Agent. */
 const PUBLIC_REPO_URL = "https://github.com/kevcltsai/visual-agent-map";
 
+/** A card note as the plugin's book code reads it: fields, text, the raw file and the six `book-*` values. */
+interface PipelineCard {
+  path: string;
+  title: string;
+  summary: string;
+  prompt: string;
+  detail: string;
+  raw: string;
+  /** `ai-locked: true` in `raw`, read the way the write fence reads it. */
+  aiLocked?: boolean;
+  fields: PipelineFields;
+  settings: BookSettings;
+}
 /** What the picture-book screen needs of one map: its engine and the parts that write to its chapter notes. */
 export interface BookKit {
   run: BookRun;
@@ -977,10 +990,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       fields: {
         ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}),
         ...(note.bookRole ? { bookRole: note.bookRole } : {}),
-        ...(note.pipelineRole ? { pipelineRole: note.pipelineRole } : {}),
         ...(note.bookRoleBy ? { bookRoleBy: note.bookRoleBy } : {}),
-        ...(note.pipelineIssue ? { pipelineIssue: note.pipelineIssue } : {}),
-        ...(note.pipelineSeam ? { pipelineSeam: note.pipelineSeam } : {})
+        ...(note.pipelineIssue ? { pipelineIssue: note.pipelineIssue } : {})
       }
     };
   }

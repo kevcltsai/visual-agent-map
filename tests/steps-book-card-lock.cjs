@@ -14,24 +14,11 @@ const notices = [];
 const timers = { hold: false, held: [] };
 class OptionStub { constructor(text, value) { const o = dom.element('option', { text }); o.optionValue = value; o.value = value; o.disabled = false; return o; } }
 const bundle = loadSource(`
-export * from "./experiences/visual-map/book-pipeline-ui";
-export { bookChapterCalls, bookWholeCalls, bookStartEstimate, bookStartEstimateText, bookSettingsPatch, BookStartModal, BOOK_SUGGEST_TIMEOUT_MS } from "./experiences/visual-map/book-pipeline-start-modal";
-export { deletedChapterTitles, mentionedDeletedChapters, renderBookSettingsFields } from "./experiences/visual-map/book-pipeline-start-modal";
-export { BookStepError } from "./core/steps/book-pipeline/base";
-export { BookPipelineRunError, stepCounts } from "./experiences/visual-map/book-pipeline-run";
-export { readBookPipeline } from "./core/book-pipeline/model";
-export { fixAgainPlan } from "./core/book-pipeline/machine";
-export { bookStructure } from "./core/book-pipeline/structure";
-export { OPEN_ISSUES_MARKER } from "./core/book-pipeline/open-issues";
-export { reviewEntries, putProgramCallout, collapseReviewCallouts, markReviewHandled } from "./experiences/visual-map/book-pipeline-review";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
 export { stampDetail, keepDetail } from "./core/book/chapter-file";
 export { setUiLanguage, t } from "./i18n";
 `, { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice(notices), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, Option: OptionStub, window: { setTimeout: (fn, ms) => (ms === 20000 && timers.hold ? (timers.held.push(fn), 99) : setTimeout(fn, ms)), clearTimeout, setInterval, clearInterval } });
 const { setUiLanguage, t: tr } = bundle;
-const legacy = require('./support-legacy-boxes.cjs')(bundle);
-const { OPEN_ISSUES_MARKER } = bundle;
-const ui = bundle, runModule = bundle, model = bundle, bundleStart = bundle;
 const flat = text => text.replace(/\s+/g, ' ');
 const view_ts = flat(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'));
 const main_ts = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');

@@ -5,8 +5,8 @@
  * front matter and is always a Wikimedia Commons file.
  */
 
-import { licenceStatus, restrictedKind, type LicenceStatus } from "../../core/book-pipeline/image-licence";
-import { fencedLines } from "../../core/book-pipeline/note-sections";
+import { licenceStatus, restrictedKind, type LicenceStatus } from "../../core/book/images";
+import { fencedLines } from "../../core/book/chapter-file";
 
 export type FigureProblem = "unknown" | "nc" | "nd" | "restricted";
 

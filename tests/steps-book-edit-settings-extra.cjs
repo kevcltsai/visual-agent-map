@@ -11,7 +11,7 @@ const timers = { hold: false, held: [] };
 class OptionStub { constructor(text, value) { const o = dom.element('option', { text }); o.optionValue = value; o.value = value; o.disabled = false; return o; } }
 const bundle = loadSource(`
 export { default as Plugin } from "./main";
-export { BookStartModal, BOOK_EDIT_TIMEOUT_MS } from "./experiences/visual-map/book-pipeline-start-modal";
+export { BookStartModal, BOOK_EDIT_TIMEOUT_MS } from "./experiences/visual-map/book-ui-start";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
 export { setUiLanguage } from "./i18n";
 `, { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, Option: OptionStub, window: { setTimeout: (fn, ms) => (ms === bundle.BOOK_EDIT_TIMEOUT_MS && timers.hold ? (timers.held.push(fn), 99) : setTimeout(fn, ms)), clearTimeout, setInterval, clearInterval } });

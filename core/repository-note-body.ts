@@ -14,7 +14,7 @@ import { fencedLines } from "../ai/markdown-blocks";
 import { contentHash } from "./content-hash";
 import { managedSectionValue } from "../note-values";
 import { dedupeImageEmbeds, imageKey, imageKeysIn } from "./image-keys";
-import { readCoverBlock, stripCoverBlock } from "./book-pipeline/cover-block";
+import { readCoverBlock, stripCoverBlock } from "./book/images";
 import { LIVING_NODE_BEGIN, LIVING_NODE_END, splitLivingNodeRegion } from "./living-node-region";
 
 export const REFERENCE_START = "<!-- visual-agent-map:references:start -->";
@@ -562,7 +562,7 @@ export function normalizeBodyOrder(
   textLanguage: NoteLanguage = language,
   book = false
 ): string {
-  // The cover block of a picture-book note (see core/book-pipeline/cover-block.ts) stays directly under the title wherever it was found;
+  // The cover block of a picture-book note (see core/book/images.ts) stays directly under the title wherever it was found;
   // it is taken out first so its embed never feeds the Preview.
   const cover = readCoverBlock(content);
   const coverBlock = cover ? content.slice(cover.from, cover.to) : "";

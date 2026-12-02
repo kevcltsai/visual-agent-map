@@ -41,7 +41,7 @@ import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
 import { withThinkingOrigin } from "./thinking-origin";
-import { neutralizeText } from "../../core/book-pipeline/note-sections";
+import { neutralizeText } from "../../core/book/chapter-file";
 import { formatIssuesPatch, originBaseline, summaryForPrompt } from "./note-write-helpers";
 
 /** Which note the run read: another note at the same path (a different map or topic id) is not the run's topic. */

@@ -1,6 +1,6 @@
 import type { MarkdownPostProcessorContext, Plugin } from "obsidian";
-import { layoutFigure, type FigureNode } from "../../core/book-pipeline/figure-layout";
-import { parseFigure } from "../../core/book-pipeline/figure-spec";
+import { layoutFigure, type FigureNode } from "./figure-layout";
+import { parseFigure } from "./figure-spec";
 import { t } from "../../i18n";
 
 const SVG_NS = "http://www.w3.org/2000/svg";

@@ -118,7 +118,7 @@ import {
   type PresentationAction,
   type PresentationState
 } from "./presentation-mode";
-import { bookStructure, type BookStructure } from "../../core/book-pipeline/structure";
+import { bookStructure, type BookStructure } from "../../core/book/card-place";
 import { selectionOutputLanguage } from "../../core/content-language";
 import { alignSiblingsToScreen, bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
@@ -12258,9 +12258,7 @@ export class VisualAgentMapView extends ItemView {
     const data = this.bookViewNow()?.data;
     if (!data || !effectiveOrder(data).includes(node.id)) return undefined;
     const note = this.notes.get(node.id);
-    // The owner's when recorded, or a hand edit of older data (book-role differs from the pipeline's record).
-    const owner =
-      note?.bookRoleBy === "owner" || (!!note?.pipelineRole && !!note.bookRole && note.bookRole !== note.pipelineRole);
+    const owner = note?.bookRoleBy === "owner";
     const labels: Record<BookRole, string> = {
       body: t("ui.book_role_body"),
       intro: t("ui.book_role_intro"),

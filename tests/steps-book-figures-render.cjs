@@ -5,8 +5,8 @@ const { load } = require('./support-replay.cjs');
 const S = require('./support.cjs');
 
 const reg = load('experiences/book-figures/register.ts', { obsidian: S.obsidian });
-const layout = S.load('core/book-pipeline/figure-layout.ts');
-const spec = S.load('core/book-pipeline/figure-spec.ts');
+const layout = S.load('experiences/book-figures/figure-layout.ts');
+const spec = S.load('experiences/book-figures/figure-spec.ts');
 
 class El {
   constructor(tag) { this.tag = tag; this.attrs = {}; this.children = []; this.textContent = null; this.classes = []; }

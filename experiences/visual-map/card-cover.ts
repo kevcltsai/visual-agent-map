@@ -3,7 +3,7 @@
  * note body, and never touches the network: URLs are skipped, and a link only counts when `resolve` finds a local
  * image file. Pure functions, no DOM.
  */
-import { readCoverRecord } from "../../core/book-pipeline/cover-block";
+import { readCoverRecord } from "../../core/book/images";
 import { setFrontmatterKeys } from "../../repository";
 
 export type CoverResult = { path: string } | { off: true } | null;

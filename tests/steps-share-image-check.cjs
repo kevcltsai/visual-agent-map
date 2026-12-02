@@ -7,7 +7,7 @@ const path = require('node:path');
 const support = require('./support.cjs');
 const { obsidian, load, plain } = support;
 const check = load('experiences/sharing/share-image-check.ts');
-const licence = load('core/book-pipeline/image-licence.ts');
+const licence = load('core/book/images.ts');
 
 const NOTE = fs.readFileSync(path.join(__dirname, 'fixtures', 'sharing', 'book-images.md'), 'utf8');
 

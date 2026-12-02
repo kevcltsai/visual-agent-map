@@ -27,7 +27,7 @@ import {
   type StructureNode,
   type StructureOp
 } from "../../core/book/types";
-import type { StructureWork, StructureResult as PortResult } from "./book-structure-port";
+import type { StructureWork, StructureResult as PortResult } from "./book-run-structure";
 import { withCover } from "./card-cover";
 import { bookReadingOrder } from "./presentation-order";
 

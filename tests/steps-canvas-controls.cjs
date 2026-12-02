@@ -218,7 +218,10 @@ function researchAllView({ running = false, sources = false } = {}) {
 test('toolbar Research all: one press starts the web run when the map has no sources; the label, icon and narrow-hide class', () => {
   const { state, menu, button } = researchAllView();
   assert.ok(dom.hasCls(button, 'vam-header-wide'), 'a narrow header hides it');
-  assert.equal(button.attrs['aria-label'], en('ui.research_all')); assert.ok(button.children.some(c => c.text === en('ui.research_all')), 'the visible label');
+  assert.equal(button.attrs['aria-label'], en('ui.research_all')); assert.ok(button.children.some(c => c.text === en('ui.research_all') && (c.cls ?? '').includes('vam-research-all-label')), 'the visible label');
+  assert.equal(button.attrs.title, en('ui.research_all'), 'the name stays as a tooltip when the word hides');
+  const styles = require('fs').readFileSync(require('path').join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.match(styles, /@container \(max-width: 900px\) \{[^}]*\.vam-research-all-label[^}]*display: none/, 'under 900px only the icon stays, so the toolbar keeps one row');
   assert.ok(dom.find(button, i => i.iconName === 'flask-conical'), 'the flask icon');
   assert.ok(!dom.hasCls(button, 'is-running'));
   button.click();

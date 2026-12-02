@@ -1,6 +1,6 @@
 // UI audit bugfix-2, packet P5 (AI panel, styles, English leftovers): the synthesis name and reasoning labels follow the
 // interface language, the usage filter and debug log are localized, the style editor and style rows show readable text,
-// and a saved chat style asks before it is removed. The selection-AI reading-view and insert-here cases live in steps-markdown.cjs.
+// and a saved chat style asks before it is removed. 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,7 +11,7 @@ const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const dictionary = file => Object.values(load(file)).find(value => value && typeof value === 'object' && 'ui.usage_filter_total' in value);
 const LANGUAGES = ['i18n/en.ts', 'i18n/zh-TW.ts', 'i18n/zh-CN.ts'];
 const NEW_KEYS = [
-  'ui.context_ai_inserted_after', 'ui.context_ai_accept_unavailable', 'ui.editor_sections_none', 'ui.note_style_part_unknown_0',
+  'ui.editor_sections_none', 'ui.note_style_part_unknown_0',
   'ui.usage_filter_total', 'ui.ai_status_preparing', 'ui.ai_status_sent', 'ui.ai_status_received', 'ui.ai_status_parsed',
   'ui.ai_status_completed', 'ui.ai_status_failed'
 ];

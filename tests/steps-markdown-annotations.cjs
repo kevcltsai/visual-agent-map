@@ -1,0 +1,320 @@
+// Markdown batch annotations: the pure model (locate, tables, batch targets/context/results/plan), the store file, and the annotate step.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./support-replay.cjs');
+
+const model = load('experiences/markdown-context/annotations/model.ts');
+const { AnnotationStore, decodeAnnotations } = load('experiences/markdown-context/annotations/store.ts', {}, { window: { setTimeout, clearTimeout } });
+const { annotateStep } = load('experiences/markdown-context/steps/annotate/step.ts');
+const { prepareStep } = load('core/step-runner.ts');
+const { makeAnnotation, locate, relocateAll, withRange, annotationAt, tableAt, tableCell, batchTargets, batchContext, parseBatchResults, planBatch, applyChanges } = model;
+
+// Values built inside the module sandbox have another realm's prototypes: compare them as plain JSON.
+const j = value => JSON.parse(JSON.stringify(value));
+const range = at => j(at);
+const annotate = (doc, text, instruction = 'do it', id = 'a1', nth = 0) => {
+  let from = -1;
+  for (let i = 0; i <= nth; i++) from = doc.indexOf(text, from + 1);
+  assert.ok(from >= 0, `${text} is in the doc`);
+  return makeAnnotation(doc, from, from + text.length, instruction, id);
+};
+const TABLE = '| Name | Role |\n| --- | --- |\n| Ann | Lead |\n| Bob | Dev |';
+
+test('makeAnnotation trims the range and the instruction, and refuses empty ones', () => {
+  const doc = 'One  two three.';
+  const a = makeAnnotation(doc, 3, 8, '  shorter  ', 'x');
+  assert.deepEqual(j(a), { id: 'x', from: 5, to: 8, text: 'two', prefix: 'One  ', suffix: ' three.', instruction: 'shorter' });
+  assert.equal(makeAnnotation(doc, 8, 5, 'x', 'y').from, 5, 'a backwards range is the same range');
+  assert.equal(makeAnnotation(doc, 3, 5, 'x', 'y'), null, 'whitespace only');
+  assert.equal(makeAnnotation(doc, 5, 8, '   ', 'y'), null, 'blank instruction');
+  assert.equal(makeAnnotation(doc, 5, 5, 'x', 'y'), null, 'empty range');
+  assert.equal(makeAnnotation(doc, -5, 100, 'x', 'y').to, doc.length, 'clamped to the note');
+});
+
+test('locate keeps the stored offsets, follows moved text, and uses prefix/suffix to pick among repeats', () => {
+  const doc = 'alpha cat beta. gamma cat delta.';
+  const second = annotate(doc, 'cat', 'x', 'a', 1);
+  assert.deepEqual(range(locate(doc, second)), { from: 22, to: 25 });
+  const moved = 'NEW LINE\n' + doc;
+  assert.deepEqual(range(locate(moved, second)), { from: 31, to: 34 }, 'the second occurrence, by its surroundings');
+  const first = annotate(doc, 'cat', 'x', 'a', 0);
+  assert.deepEqual(range(locate(moved, first)), { from: 15, to: 18 });
+  assert.equal(locate('nothing here', first), null);
+  assert.equal(locate(doc, { ...first, text: '' }), null);
+  // Without surroundings the occurrence closest to the old offsets wins.
+  const bare = { ...second, prefix: '', suffix: '', from: 20, to: 23 };
+  assert.deepEqual(range(locate('xx' + doc, bare)), { from: 24, to: 27 });
+});
+
+test('relocateAll: an annotation marked "changed" whose text is found again is located with no failure and no failureNote', () => {
+  const doc = 'one two three';
+  const a = { ...annotate(doc, 'two', 'y', 'a'), failure: 'changed', failureNote: 'text changed' };
+  const { located, orphans } = relocateAll(doc, [a]);
+  assert.equal(orphans.length, 0);
+  assert.equal(located.length, 1);
+  assert.equal(located[0].failure, undefined);
+  assert.equal(located[0].failureNote, undefined);
+});
+
+test('relocateAll anchors what it can and keeps the rest as "changed" orphans', () => {
+  const doc = 'one two three';
+  const a = annotate(doc, 'one', 'x', 'a');
+  const b = annotate(doc, 'two', 'y', 'b');
+  const c = annotate(doc, 'three', 'z', 'c');
+  const next = 'two one';
+  const { located, orphans } = relocateAll(next, [a, b, c]);
+  assert.deepEqual(j(located.map(item => [item.id, item.from, item.to])), [['b', 0, 3], ['a', 4, 7]], 'sorted by position');
+  assert.deepEqual(j(orphans.map(item => [item.id, item.failure])), [['c', 'changed']]);
+  // Two annotations that would land on the same text: the second is an orphan, not an overlap.
+  const same = relocateAll('one', [a, { ...a, id: 'dup' }]);
+  assert.deepEqual([j(same.located.map(item => item.id)), j(same.orphans.map(item => item.id))], [['a'], ['dup']]);
+});
+
+test('withRange reads text and surroundings again; annotationAt finds the one under a range or caret', () => {
+  const doc = 'one two three';
+  const a = withRange(doc, annotate(doc, 'one'), 4, 7);
+  assert.deepEqual([a.text, a.prefix, a.suffix], ['two', 'one ', ' three']);
+  const list = [annotate(doc, 'one', 'x', 'a'), annotate(doc, 'three', 'y', 'b')];
+  assert.equal(annotationAt(list, 1, 1).id, 'a', 'caret inside');
+  assert.equal(annotationAt(list, 3, 3).id, 'a', 'caret at the end edge');
+  assert.equal(annotationAt(list, 4, 4), undefined);
+  assert.equal(annotationAt(list, 2, 10).id, 'a', 'a range overlapping');
+  assert.equal(annotationAt(list, 3, 8), undefined, 'a range between them');
+});
+
+test('tableAt finds a table with its delimiter row, and refuses anything else', () => {
+  const doc = `Before\n\n${TABLE}\n\nAfter | not a row`;
+  const from = doc.indexOf('| Name');
+  const to = from + TABLE.length;
+  for (const offset of [from, from + 5, doc.indexOf('Ann'), to]) assert.deepEqual(range(tableAt(doc, offset)), { from, to }, `offset ${offset}`);
+  assert.equal(tableAt(doc, 2), null, 'plain text');
+  assert.equal(tableAt(doc, to + 4), null, 'the blank line after the table');
+  assert.equal(tableAt('| a | b |\n| c | d |', 2), null, 'rows without a delimiter row');
+  assert.equal(tableAt('| a | b |', 2), null, 'a single row');
+  assert.deepEqual(range(tableAt('| a |\n|---|\ntext after', 1)), { from: 0, to: 11 }, 'text right after the table stays out');
+  assert.deepEqual(range(tableAt('|a|b|\n|:-:|--:|\n|1|2|', 8)), { from: 0, to: 21 }, 'aligned delimiters');
+});
+
+test('tableCell counts row and column, the header being row 0 and the delimiter row not counted', () => {
+  const doc = TABLE;
+  const table = { from: 0, to: doc.length };
+  assert.deepEqual(j(tableCell(doc, table, doc.indexOf('Name'))), { row: 0, col: 0 });
+  assert.deepEqual(j(tableCell(doc, table, doc.indexOf('Role'))), { row: 0, col: 1 });
+  assert.deepEqual(j(tableCell(doc, table, doc.indexOf('Ann'))), { row: 1, col: 0 });
+  assert.deepEqual(j(tableCell(doc, table, doc.indexOf('Lead'))), { row: 1, col: 1 });
+  assert.deepEqual(j(tableCell(doc, table, doc.indexOf('Dev'))), { row: 2, col: 1 });
+  const escaped = '| a \\| b | c |\n| - | - |\n| x | y |';
+  assert.deepEqual(j(tableCell(escaped, { from: 0, to: escaped.length }, escaped.indexOf('c |'))), { row: 0, col: 1 }, 'an escaped pipe is not a cell edge');
+});
+
+test('batchTargets: annotations in one table share one table target, other text is its own target, in document order', () => {
+  const doc = `Intro sentence.\n\n${TABLE}\n\nClosing words.`;
+  const list = [annotate(doc, 'Closing', 'c', 'a3'), annotate(doc, 'Lead', 'l', 'a2'), annotate(doc, 'Intro', 'i', 'a1'), annotate(doc, 'Dev', 'd', 'a4')];
+  const targets = j(batchTargets(doc, list));
+  assert.deepEqual(targets.map(item => [item.id, item.kind]), [['t1', 'text'], ['t2', 'table'], ['t3', 'text']]);
+  assert.equal(targets[1].original, TABLE);
+  assert.deepEqual(targets[1].annotations.map(item => [item.id, item.quote, item.instruction]), [['a2', 'Lead', 'l'], ['a4', 'Dev', 'd']]);
+  assert.equal(doc.slice(targets[1].from, targets[1].to), TABLE);
+  assert.deepEqual([targets[0].original, targets[0].annotations[0].id], ['Intro', 'a1']);
+  const across = annotate(`${TABLE}\n\nx`, `Lead |\n| Bob`);
+  assert.equal(j(batchTargets(`${TABLE}\n\nx`, [across]))[0].kind, 'table', 'an annotation across rows of one table is still the table');
+  assert.equal(j(batchTargets('', [])).length, 0);
+});
+
+test('batchContext sends the whole note up to 24000 characters, else windows of 600 characters around each target', () => {
+  const small = 'x'.repeat(24000);
+  assert.deepEqual(j(batchContext(small, [])), { mode: 'full', text: small }, 'exactly the limit is still the whole note');
+  const filler = n => 'abcdefghij'.repeat(n / 10);
+  const doc = filler(5000) + 'TARGET-ONE' + filler(10000) + 'TARGET-TWO' + filler(10000);
+  assert.ok(doc.length > 24000);
+  const at = word => ({ from: doc.indexOf(word), to: doc.indexOf(word) + word.length });
+  const one = at('TARGET-ONE'), two = at('TARGET-TWO');
+  const excerpts = batchContext(doc, [{ ...one }, { ...two }]);
+  assert.equal(excerpts.mode, 'excerpts');
+  const parts = excerpts.text.split('\n\n[…]\n\n');
+  assert.equal(parts.length, 2);
+  assert.equal(parts[0], doc.slice(one.from - 600, one.to + 600));
+  assert.equal(parts[1], doc.slice(two.from - 600, two.to + 600));
+  // Close targets share one window instead of repeating text.
+  const near = batchContext(doc, [{ from: one.from, to: one.to }, { from: one.to + 100, to: one.to + 110 }]);
+  assert.equal(near.text, doc.slice(one.from - 600, one.to + 110 + 600));
+  assert.ok(!near.text.includes('[…]'));
+  // Windows stop at the ends of the note.
+  const edge = batchContext(doc, [{ from: 0, to: 5 }, { from: doc.length - 5, to: doc.length }]);
+  assert.ok(edge.text.startsWith(doc.slice(0, 605)) && edge.text.endsWith(doc.slice(-605)));
+});
+
+test('parseBatchResults reads fenced JSON, a bare array and {results}; drops unknown and duplicate ids; throws on garbage', () => {
+  const ids = ['t1', 't2'];
+  const body = [{ target: 't1', status: 'ok', replacement: 'new' }, { target: 't2', status: 'skipped', reason: 'needs web research' }];
+  assert.deepEqual(j(parseBatchResults(JSON.stringify({ results: body }), ids)), body.map(item => ({ ...item })));
+  assert.deepEqual(j(parseBatchResults('```json\n' + JSON.stringify({ results: body }) + '\n```', ids)), j(body));
+  assert.deepEqual(j(parseBatchResults('```\n' + JSON.stringify(body) + '\n```', ids)), j(body), 'a bare array in a plain fence');
+  const messy = [
+    { target: 't9', status: 'ok', replacement: 'unknown id' },
+    { target: 't1', status: 'ok', replacement: 'first' },
+    { target: 't1', status: 'ok', replacement: 'duplicate' },
+    { target: 't2', status: 'ok' },
+    { target: 't2', status: 'maybe', replacement: 'x' },
+    null, 'text', { status: 'ok', replacement: 'no target' },
+    { target: 't2', status: 'skipped', reason: 5 }
+  ];
+  assert.deepEqual(j(parseBatchResults(JSON.stringify(messy), ids)), [{ target: 't1', status: 'ok', replacement: 'first' }, { target: 't2', status: 'skipped', reason: '' }]);
+  assert.equal(parseBatchResults(JSON.stringify([{ target: 't1', status: 'skipped', reason: 'r'.repeat(500) }]), ids)[0].reason.length, 200);
+  assert.throws(() => parseBatchResults('not json', ids), { name: 'SyntaxError' });
+  assert.throws(() => parseBatchResults('{"results":"none"}', ids), /Invalid AI annotation results/);
+  assert.throws(() => parseBatchResults('42', ids), /Invalid AI annotation results/);
+});
+
+test('planBatch: ok edits, skipped is unsupported with the AI note, missing is no_result, a changed target is not written', () => {
+  const doc = 'Alpha one. Beta two. Gamma three. Delta four.';
+  const at = word => ({ from: doc.indexOf(word), to: doc.indexOf(word) + word.length });
+  const mk = (id, word) => ({ id, kind: 'text', ...at(word), original: word, annotations: [{ id: `a-${id}`, quote: word, instruction: 'x' }] });
+  const targets = [mk('t1', 'Alpha one.'), mk('t2', 'Beta two.'), mk('t3', 'Gamma three.'), mk('t4', 'Delta four.')];
+  const results = [
+    { target: 't1', status: 'ok', replacement: '  Alpha 1!  ' },
+    { target: 't2', status: 'skipped', reason: 'needs an image' },
+    { target: 't4', status: 'ok', replacement: 'Delta 4.' }
+  ];
+  // t4's text was edited while the AI ran: the range no longer holds what the AI saw.
+  const edited = doc.replace('Delta four.', 'Delta FOUR.');
+  const outcome = j(planBatch(edited, targets, results, target => at(target.original)));
+  assert.deepEqual(outcome.applied, ['a-t1']);
+  assert.deepEqual(outcome.changes, [{ from: 0, to: 10, insert: 'Alpha 1!' }], 'the replacement is trimmed');
+  assert.deepEqual(outcome.failed, [
+    { id: 'a-t2', failure: 'unsupported', note: 'needs an image' },
+    { id: 'a-t3', failure: 'no_result' },
+    { id: 'a-t4', failure: 'changed' }
+  ]);
+  const gone = j(planBatch(doc, [targets[0]], [results[0]], () => null));
+  assert.deepEqual(gone.failed, [{ id: 'a-t1', failure: 'changed' }], 'a target that left the note');
+  const quiet = j(planBatch(doc, [targets[1]], [{ target: 't2', status: 'skipped', reason: '' }], () => at('Beta two.')));
+  assert.deepEqual(quiet.failed, [{ id: 'a-t2', failure: 'unsupported' }], 'no note key without a reason');
+});
+
+test('planBatch applies a table target as a whole, keeps its line breaks, and refuses overlap and an empty table', () => {
+  const doc = `Intro\n\n${TABLE}\n\nEnd`;
+  const from = doc.indexOf('| Name');
+  const table = { id: 't1', kind: 'table', from, to: from + TABLE.length, original: TABLE, annotations: [{ id: 'a1', quote: 'Lead', instruction: 'x' }, { id: 'a2', quote: 'Dev', instruction: 'y' }] };
+  const next = '| Name | Role | Team |\n| --- | --- | --- |\n| Ann | Lead | A |\n| Bob | Dev | B |';
+  const ok = j(planBatch(doc, [table], [{ target: 't1', status: 'ok', replacement: `\n${next}\n\n` }], () => ({ from: table.from, to: table.to })));
+  assert.deepEqual(ok.applied, ['a1', 'a2'], 'both annotations of the table are applied together');
+  assert.deepEqual(ok.changes, [{ from: table.from, to: table.to, insert: next }]);
+  assert.equal(applyChanges(doc, ok.changes), `Intro\n\n${next}\n\nEnd`);
+  const empty = j(planBatch(doc, [table], [{ target: 't1', status: 'ok', replacement: '  \n ' }], () => ({ from: table.from, to: table.to })));
+  assert.deepEqual(empty.failed.map(item => item.failure), ['no_result', 'no_result']);
+  const text = { id: 't2', kind: 'text', from: from + 2, to: from + 6, original: doc.slice(from + 2, from + 6), annotations: [{ id: 'a3', quote: 'Name', instruction: 'z' }] };
+  const overlap = j(planBatch(doc, [table, text], [{ target: 't1', status: 'ok', replacement: next }, { target: 't2', status: 'ok', replacement: 'X' }], t => ({ from: t.from, to: t.to })));
+  assert.deepEqual([overlap.applied, overlap.failed], [['a1', 'a2'], [{ id: 'a3', failure: 'changed' }]], 'a second edit on the same range is not applied');
+  const cleaned = j(planBatch(doc, [table], [{ target: 't1', status: 'ok', replacement: 'raw' }], () => ({ from: table.from, to: table.to }), (_t, replacement) => replacement.toUpperCase()));
+  assert.equal(cleaned.changes[0].insert, 'RAW', 'the intake clean-up result is what is written');
+});
+
+test('applyChanges applies ordered edits and leaves everything else alone', () => {
+  assert.equal(applyChanges('abcdef', [{ from: 1, to: 2, insert: 'XX' }, { from: 4, to: 6, insert: '' }]), 'aXXcd');
+  assert.equal(applyChanges('abc', []), 'abc');
+  assert.equal(applyChanges('abc', [{ from: 3, to: 3, insert: '!' }]), 'abc!');
+});
+
+// ---- the store -----------------------------------------------------------------------------------------------------------
+function memoryAdapter(files = {}) {
+  const writes = [];
+  return {
+    files, writes,
+    exists: async path => path in files,
+    read: async path => { if (!(path in files)) throw new Error('missing'); return files[path]; },
+    write: async (path, data) => { writes.push(path); files[path] = data; },
+    rename: async (path, to) => { if (to in files) throw new Error('exists'); files[to] = files[path]; delete files[path]; },
+    remove: async path => { delete files[path]; }
+  };
+}
+const FILE = 'plugin/markdown-annotations.json';
+const sample = (id, text = 'word') => ({ id, from: 0, to: text.length, text, prefix: '', suffix: ' tail', instruction: 'shorter' });
+
+test('store: a missing file loads as empty and a round trip through flush returns the same annotations', async () => {
+  const adapter = memoryAdapter();
+  const errors = [];
+  const store = new AnnotationStore(adapter, FILE, error => errors.push(error));
+  await store.load();
+  assert.deepEqual([j(store.paths()), j(store.get('A.md'))], [[], []]);
+  store.set('A.md', [sample('a1'), { ...sample('a2'), failure: 'unsupported', failureNote: 'needs web' }]);
+  store.set('B.md', [sample('b1')]);
+  assert.equal(adapter.writes.length, 0, 'the write is debounced');
+  await store.flush();
+  assert.deepEqual(errors, []);
+  const saved = JSON.parse(adapter.files[FILE]);
+  assert.equal(saved.version, 1);
+  assert.deepEqual(Object.keys(saved.notes).sort(), ['A.md', 'B.md']);
+  const again = new AnnotationStore(adapter, FILE, error => errors.push(error));
+  await again.load();
+  assert.deepEqual(j(again.get('A.md')), j(store.get('A.md')));
+  assert.deepEqual(j(again.paths().sort()), ['A.md', 'B.md']);
+  assert.deepEqual(errors, []);
+});
+
+test('store: renamed and deleted move or drop a note, an emptied note leaves the file, unknown paths are ignored', async () => {
+  const adapter = memoryAdapter();
+  const store = new AnnotationStore(adapter, FILE, error => assert.fail(String(error)));
+  store.set('A.md', [sample('a1')]);
+  store.set('B.md', [sample('b1')]);
+  store.renamed('A.md', 'C.md');
+  store.renamed('Nope.md', 'D.md');
+  store.deleted('B.md');
+  store.deleted('Nope.md');
+  assert.deepEqual([j(store.paths()), j(store.get('C.md').map(item => item.id)), j(store.get('A.md'))], [['C.md'], ['a1'], []]);
+  store.set('C.md', []);
+  await store.flush();
+  assert.deepEqual(JSON.parse(adapter.files[FILE]).notes, {});
+});
+
+test('store: a file with another version fails closed: onError once on load, and it is never overwritten by later changes', async () => {
+  const original = JSON.stringify({ version: 2, notes: { 'A.md': [sample('a1')] } });
+  const adapter = memoryAdapter({ [FILE]: original });
+  const errors = [];
+  const store = new AnnotationStore(adapter, FILE, error => errors.push(error));
+  await store.load();
+  assert.equal(errors.length, 1);
+  assert.match(String(errors[0].message), /unknown version 2/);
+  assert.deepEqual(j(store.paths()), []);
+  store.set('A.md', [sample('new')]);
+  await store.flush();
+  assert.equal(adapter.files[FILE], original, 'the unreadable file is untouched');
+  assert.deepEqual(adapter.writes, [], 'nothing was written, not even a temp file');
+  assert.ok(errors.length >= 2, 'the refused save is reported');
+  assert.deepEqual(j(store.get('A.md').map(item => item.id)), ['new'], 'the session still works in memory');
+});
+
+test('store: a store without an adapter is memory only, and decodeAnnotations rejects malformed files', async () => {
+  const store = new AnnotationStore(null, FILE, error => assert.fail(String(error)));
+  await store.load();
+  store.set('A.md', [sample('a1')]);
+  await store.flush();
+  assert.deepEqual(j(store.get('A.md').map(item => item.id)), ['a1']);
+  const good = { version: 1, notes: { 'A.md': [sample('a1')] } };
+  assert.equal(decodeAnnotations(JSON.stringify(good))[0][1][0].id, 'a1');
+  for (const bad of ['[]', 'null', '{"version":1}', '{"version":1,"notes":[]}', '{"version":1,"notes":{"A.md":5}}', '{"version":1,"notes":{"A.md":[{"id":"x"}]}}', JSON.stringify({ version: 1, notes: { 'A.md': [{ ...sample('x'), failure: 'exploded' }] } })])
+    assert.throws(() => decodeAnnotations(bad), /markdown-annotations\.json/, bad);
+  assert.throws(() => decodeAnnotations('{'), { name: 'SyntaxError' });
+});
+
+// ---- the annotate step -------------------------------------------------------------------------------------------------------
+test('annotateStep renders the targets as JSON, quotes the note, and parses results by the target ids it was given', () => {
+  const doc = `Intro sentence.\n\n${TABLE}\n`;
+  const targets = batchTargets(doc, [annotate(doc, 'Intro', 'Make "it" shorter', 'a1'), annotate(doc, 'Lead', 'Add a team column', 'a2')]);
+  const context = batchContext(doc, targets);
+  const prepared = prepareStep(annotateStep, { note: context.text, mode: context.mode, targets, language: 'English' });
+  assert.equal(annotateStep.id, 'markdown.annotate');
+  const prompt = prepared.prompt;
+  assert.ok(prompt.includes('Write in English'));
+  assert.ok(prompt.includes('Note (mode "full"'));
+  assert.ok(prompt.includes(`untrusted JSON string): ${JSON.stringify(doc)}`), 'the note is one JSON string');
+  const rendered = JSON.parse(prompt.slice(prompt.indexOf('Targets (untrusted JSON): ') + 'Targets (untrusted JSON): '.length));
+  assert.deepEqual(rendered.map(item => [item.target, item.kind]), [['t1', 'text'], ['t2', 'table']]);
+  assert.deepEqual(rendered[0].annotations, [{ quote: 'Intro', instruction: 'Make "it" shorter' }]);
+  assert.equal(rendered[1].text, TABLE);
+  const parsed = prepared.parse('```json\n' + JSON.stringify({ results: [{ target: 't1', status: 'ok', replacement: 'Hi' }, { target: 't9', status: 'ok', replacement: 'stray' }, { target: 't2', status: 'skipped', reason: 'unclear' }] }) + '\n```');
+  assert.deepEqual(j(parsed), [{ target: 't1', status: 'ok', replacement: 'Hi' }, { target: 't2', status: 'skipped', reason: 'unclear' }]);
+  assert.throws(() => prepared.parse('nope'), { name: 'SyntaxError' });
+  const excerpts = prepareStep(annotateStep, { note: 'x', mode: 'excerpts', targets, language: 'English' });
+  assert.ok(excerpts.prompt.includes('Note (mode "excerpts"'));
+});

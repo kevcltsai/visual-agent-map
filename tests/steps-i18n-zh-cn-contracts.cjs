@@ -99,7 +99,7 @@ test('B2: the Detail prompt under zh-CN names the note language for headings and
   assert.ok(!tw.includes('逐字照上列'));
 });
 
-test('B1: the selection-AI command and the map ribbon refresh with the language', () => {
+test('B1: the annotate-selection command and the map ribbon refresh with the language', () => {
   const { default: Plugin } = load('main.ts', { obsidian });
   const plugin = new Plugin(), attributes = {};
   const selection = { name: '' };
@@ -112,6 +112,7 @@ test('B1: the selection-AI command and the map ribbon refresh with the language'
   assert.equal(selection.name, 'Visual Agent Map: ' + i18n.translate('zh-CN', 'ui.command_selection_ai'));
   const source = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
   assert.ok(/id: "markdown-selection-ai"[\s\S]{0,200}key: "ui\.command_selection_ai"/.test(source), 'the selection command is registered as localized');
+  assert.ok(/id: "markdown-selection-ai"[\s\S]{0,200}markdownAnnotations\.annotateSelection\(checking\)/.test(source), 'the command still opens an annotation on the selection');
 });
 
 test('B5: the model discovery summary reads the dictionaries, including the error text', () => {

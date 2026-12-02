@@ -1,9 +1,3 @@
-prompt.context_ai_condense: Condense the selected text while preserving its key meaning and important conditions.
-
-prompt.context_ai_translate: Translate the selected text into Target language. Preserve names and formatting where possible.
-
-prompt.context_ai_search_images: Find existing images on the web related to the selected text and nearby context. Return a concise image search query. Do not add a caption unless requested.
-
 prompt.research_topic: Research “Target language”: fill in evidence, sources, and uncertainties.
 
 prompt.search_budget_exhausted: The web search budget is used up. Stop searching and finish the answer from the information already gathered; list anything missing as unconfirmed.

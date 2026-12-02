@@ -380,14 +380,12 @@ test('output languages: a manual choice in the task menu is saved on the map whe
   for (const call of ['request.topic', 'rootQuestion']) assert.ok(view.includes(`outputLanguageForMap(this.map, settings.language, ${call})`), `map-level run: ${call}`);
 });
 
-test('output languages: the Markdown selection AI is wired to the selected text', () => {
+test('output languages: the Markdown annotations are wired to the selected text', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.ts'), 'utf8');
   assert.match(main, /selectionOutputLanguage\(this\.settings\.language, selected\)/);
-  const panel = fs.readFileSync(path.join(__dirname, '..', 'experiences/markdown-context/selection-ai.ts'), 'utf8');
-  assert.match(panel, /this\.options\.language\(snapshot\.text\)/);
-  // Translate reads the target language, so it gets the interface language, never the follow-the-text clause.
-  assert.match(main, /translateTarget: \(\) => languagePromptName\(this\.settings\.language, "en", "plain"\)/);
-  assert.match(panel, /translatePresetStep\.render\(\{ language, target: this\.translateTarget \}\)/);
+  assert.match(main, /new MarkdownAnnotations\(this\.app, \{[\s\S]*?language: selected =>\s*languagePromptName\(selectionOutputLanguage\(this\.settings\.language, selected\)/);
+  const controller = fs.readFileSync(path.join(__dirname, '..', 'experiences/markdown-context/annotations/controller.ts'), 'utf8');
+  assert.match(controller, /language: this\.options\.language\(annotations\.map\(item => item\.text\)\.join\("\\n"\)\)/);
 });
 
 test('output languages: no existing prompt snapshot changed (the new languages add none)', () => {

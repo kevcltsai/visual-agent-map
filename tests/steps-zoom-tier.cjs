@@ -51,6 +51,7 @@ function makeView(zoom = 1) {
   const classes = new Set();
   const calls = { render: 0, arrange: 0, edges: 0, mutate: 0 };
   Object.assign(view, {
+    settleLater: new Set(), heightsKnown: new Map(),
     map: { nodes: [{ id: 'a', path: 'a.md', parentId: null, x: 0, y: 0 }], viewport: { x: 40, y: 40, zoom } },
     viewportEl: {
       clientWidth: 1000, clientHeight: 600,

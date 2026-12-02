@@ -1992,6 +1992,8 @@ export class VisualAgentMapView extends ItemView {
     this.layoutCardHeightOf(id) ||
     // card-height: a card that is not drawn yet is as tall as the user set it, before the median guess.
     this.map?.nodes.find(node => node.id === id)?.height ||
+    // A card folded away since it was last drawn keeps that height.
+    (this.heightsSeenMap === this.map?.id ? this.heightsKnown.get(id) : undefined) ||
     // A text node is no card: its measured height (drawn, or measured in a hidden copy), else the default.
     (this.isTextId(id)
       ? this.textBoxOf(id)?.height || TEXT_NODE_HEIGHT
@@ -16701,12 +16703,28 @@ export class VisualAgentMapView extends ItemView {
     const grew = cardsChangedHeight(first ? new Map() : previous, now);
     this.heightsSeenMap = this.map.id;
     this.heightsSeen = now;
+    // Remembered past a fold: a card unfolded again is laid out at the height it had, not a guess.
+    if (first) this.heightsKnown = new Map();
+    for (const [id, height] of now) if (height) this.heightsKnown.set(id, height);
     if (first) {
       this.openingCovers = new Set();
       for (const [id, card] of this.cardEls)
         if (cardCovers.get(card) && !cardCovers.get(card)!.frame.hasClass("is-sized")) this.openingCovers.add(id);
     }
-    if (!grew.size || this.settling) return;
+    if (!grew.size) return;
+    if (this.settling) {
+      // A write is already waiting: these cards join it (or the one after it) instead of being lost as already seen.
+      for (const id of grew) this.settleLater.add(id);
+      return;
+    }
+    this.queueSettle(new Set(grew), previous);
+  }
+  /** Cards that grew while a settle write was waiting (see settleCardHeights). */
+  private settleLater = new Set<string>();
+  /** Last normal-zoom height of every card drawn on this map, kept while the card is folded away. */
+  private heightsKnown = new Map<string, number>();
+  private queueSettle(grew: Set<string>, previous: Map<string, number>): void {
+    if (!this.map) return;
     if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf) && !this.ringTidyNeeded(grew)) return;
     this.settling = true;
     const mapId = this.map.id;
@@ -16718,17 +16736,28 @@ export class VisualAgentMapView extends ItemView {
         // A reply began while this waited: it lays out its own cards; look again at the next render.
         if (this.renderHold > 0 || this.history.grouping) {
           this.heightsSeen = previous;
+          this.settleLater.clear();
           return;
         }
+        for (const id of this.settleLater) grew.add(id);
+        this.settleLater.clear();
         // What was seen may be stale after the wait (another job moved cards): write only for an overlap that is still there.
         if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf) && !this.ringTidyNeeded(grew)) return;
-        await this.mapChange(map => this.tidyAfterResize(map, grew), false);
+        // With "tidy map after fold / unfold" on, a card that grew late (a cover picture) tidies the whole map too.
+        await this.mapChange(
+          map => (this.plugin.settings.autoTidyOnFold ? this.arrangeAll(map) : this.tidyAfterResize(map, grew)),
+          false
+        );
       })
       .catch(() => {
         // Only the tidy-up failed; the user can lay the map out by hand.
       })
       .finally(() => {
         this.settling = false;
+        if (!this.settleLater.size || this.map?.id !== mapId) return;
+        const later = new Set(this.settleLater);
+        this.settleLater.clear();
+        this.queueSettle(later, this.heightsSeen);
       });
   }
   /** Stops lazy loading for every cover; the next paint makes a fresh observer. */

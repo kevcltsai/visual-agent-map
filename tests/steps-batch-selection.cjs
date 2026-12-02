@@ -510,6 +510,29 @@ test('B19c-x: a card that grows by itself (a longer summary) and covers another 
   overlapFree(h);
   assert.equal(writes.n, 1); assert.equal(h.view.history.past.length, steps + 1);
 });
+test('settle: a card that grows while an earlier settle write still waits joins it, so neither card is left covering another', async () => {
+  const h = await harness([['Root', null, 1000, 80], ['A', 'Root', 1360, 0], ['B', 'Root', 1360, 300], ['C', 'Root', 1360, 600], ['D', 'Root', 1360, 900]]);
+  const natural = {};
+  drawnCards(h, natural);
+  // Two cover pictures arrive one after the other: A first (covers B), then C (covers D) while A's write is queued.
+  natural[h.named('A').id] = 350;
+  h.view.render();
+  assert.equal(h.view.settling, true, 'the first growth queued a write');
+  natural[h.named('C').id] = 400;
+  h.view.render();
+  await quiet(h);
+  overlapFree(h);
+});
+test('settle: a card folded away keeps its last drawn height for the next layout instead of the median guess', async () => {
+  const h = await harness(SPEC);
+  const a1 = h.named('A1').id;
+  drawnCards(h, { [a1]: 260 });
+  // A view with the real height lookup (the harness stubs it) and the heights this one has seen.
+  const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
+  Object.assign(probe, { map: h.view.map, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown, cardEls: new Map(h.view.cardEls) });
+  probe.cardEls.delete(a1);
+  assert.equal(probe.cardHeightOf(a1), 260);
+});
 test('B19c-x: a height handle drag (the card is drawn at its new height before the write) is one Map.md write and one undo step too', async () => {
   const h = await harness(SPEC);
   await tallerCovers(h, () => { h.view.cardEls.get(h.named('A').id).style.height = '400px'; return h.view.resizeCard(h.named('A').id, { height: 400 }); });

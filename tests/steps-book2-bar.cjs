@@ -177,6 +177,27 @@ test('T14 menu: a chapter card of a usable book has the role item with five choi
   setUiLanguage('zh-TW');
 });
 
+test('T14 menu: a legacy v1 note whose pipeline-role differs from book-role is the owner\'s hand edit (marked as the owner role); equal values are not', async () => {
+  const h = await viewRig();
+  const node = h.view.map.nodes[1];
+  const set = async (role, legacy) => {
+    await h.plugin.repo.updateNoteRawGuarded(node.path, c => c.replace(/^---\n/, `---\nbook-role: ${role}\npipeline-role: ${legacy}\n`));
+    h.view.notes.delete(node.id); await h.view.rereadBookCard(node.id);
+  };
+  await set('gallery', 'body');
+  const note = await noteOf(h, node);
+  assert.equal(note.bookRoleBy, undefined, 'no book-role-by marker on the legacy note');
+  assert.deepEqual(roleMenu(h, node).choices.map(c => !!c.checked), [false, false, true, false, false], 'the hand-set role is marked, not "AI decides"');
+});
+
+test('T14 menu: a legacy note with pipeline-role equal to book-role stays with AI', async () => {
+  const h = await viewRig();
+  const node = h.view.map.nodes[1];
+  await h.plugin.repo.updateNoteRawGuarded(node.path, c => c.replace(/^---\n/, '---\nbook-role: body\npipeline-role: body\n'));
+  h.view.notes.delete(node.id); await h.view.rereadBookCard(node.id);
+  assert.deepEqual(roleMenu(h, node).choices.map(c => !!c.checked), [false, false, false, false, true]);
+});
+
 test('T14 menu: absent on a non-chapter card (not in the book order) and on a map without a usable book', async () => {
   const h = await viewRig();
   const node = h.view.map.nodes[1];

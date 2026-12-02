@@ -218,6 +218,22 @@ test('download: GET keeps the body, HEAD has none; the User-Agent names the plug
 });
 
 // ── Map.md ──
+test('readMap: a legacy note\'s hand-set role (pipeline-role present and different from book-role) is an owner role; an equal one and a v1 chapter without it are not', async () => {
+  const { s, h } = make();
+  s.files.set('T/c1.md', '---\nbook-role: gallery\npipeline-role: body\n---\n# 一\n');
+  s.files.set('T/c3.md', '---\nbook-role: body\npipeline-role: body\n---\n# 三\n');
+  eq((await h.readMap()).ownerRoles, ['c1', 'c2']);
+});
+
+// A chapter note written by the v1 engine (no book-role-by, no pipeline-role, v1 proof leftovers) reads without throwing and is not an owner role.
+test('readMap: a real v1 chapter note (fixture) reads as a chapter with no owner role and no error', async () => {
+  const { s, h } = make();
+  s.files.set('T/c3.md', require('node:fs').readFileSync(require('node:path').join(__dirname, 'fixtures', 'book-sleep-cycle-after-rerun1.md'), 'utf8'));
+  const view = await h.readMap();
+  eq(view.cards.map(c => c.id), ['c1', 'c2', 'c3']);
+  eq(view.ownerRoles, ['c2']);
+});
+
 test('readMap: root, cards, paths, owner roles, settings, language, sidecar next to the root note, cover key', async () => {
   const { s, h } = make();
   s.files.set('T/R.md', `---\nbook-cover: ${JSON.stringify(JSON.stringify({ file: 'T/x.png', key: 'k1' }))}\n---\n# 書\n`);

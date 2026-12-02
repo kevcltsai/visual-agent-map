@@ -64,6 +64,8 @@ test('research: fact sheet carries the caller fence; web on; empty and malformed
   same(await steps.researchChapter(fake([]).env, bible, 'nope', { bibleRev: 1, planKey: 'k' }), { ok: false, code: 'empty' });
   const trailed = '```json\n' + good + '\n```\n\n資料來源：\n- [A](https://a.example)';
   assert.equal((await steps.researchChapter(fake([trailed]).env, bible, 'c1', { bibleRev: 1, planKey: 'k' })).ok, true, 'a fenced sheet followed by a source list (live sonnet did this) still parses');
+  const twoBlocks = '```json\n' + good + '\n```\n\nand an example:\n```json\n{"other":1}\n```';
+  same(await steps.researchChapter(fake([twoBlocks]).env, bible, 'c1', { bibleRev: 1, planKey: 'k' }), { ok: false, code: 'bad_json' }, 'two fenced blocks that both parse are ambiguous: bad_json, not the last one');
 });
 
 test('draft prompt: whole bible, every fact summary, own sheet, thesis and examples, bans, no source-safety text', async () => {

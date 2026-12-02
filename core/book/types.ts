@@ -3,12 +3,12 @@
  * Pure: no vault, no UI. Stores:
  *  - Map.md top-level `bookPipeline` ({@link BookRunData}, `v: 2`); `v: 1` unfinished is legacy (notice + abandon), `v: 1` done reads as absent;
  *  - the book folder sidecar `book-data.json` ({@link BookSidecar}: bible + fact sheets), never in Map.md;
- *  - chapter frontmatter ({@link PipelineFields}) and the root topic's six `book-*` settings ({@link BookSettings});
+ *  - chapter frontmatter ({@link PipelineFields}) and the root topic's seven `book-*` settings ({@link BookSettings});
  *  - the chapter body fingerprint line `<!-- book-body:v2 {...} -->` (v1 is still read for hand-edit detection).
  */
 import { createHash } from "node:crypto";
 
-// ── frontmatter (keys unchanged from v1; `pipeline-role` / `pipeline-seam` are no longer written, kept as read) ──
+// ── frontmatter (keys unchanged from v1; `pipeline-role` / `pipeline-seam` are neither read into the fields nor written; a legacy `pipeline-role` is only read raw, to tell a hand-set role) ──
 export const BOOK_ROLES = ["intro", "body", "gallery", "closing"] as const;
 export type BookRole = (typeof BOOK_ROLES)[number];
 export type BookRoleBy = "owner" | "ai";

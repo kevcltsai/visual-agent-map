@@ -11,7 +11,8 @@ import type { Repository } from "../../repository";
 import searchReminderTemplate from "../../core/book/prompts/search-reminder.md";
 import { isSearchNotPerformed } from "../../ai/search-not-performed";
 import { arrangeMap, layoutOf } from "../../map-layout";
-import { setFrontmatterKeys } from "../../core/repository-frontmatter";
+import { frontmatter, setFrontmatterKeys } from "../../core/repository-frontmatter";
+import { roleIsOwners } from "../../core/book/state";
 import { COMMONS_API, coverFileName, coverFrontmatterValue, coverPath, readCoverRecord } from "../../core/book/images";
 import type { CommonsFetch, CoverFetch, CoverRecord } from "../../core/book/images";
 import { BookRun, type BookHost, type MapView, type StructureResult } from "../../core/book/book-run";
@@ -255,7 +256,7 @@ export function createBookHost(deps: BookHostDeps): BookHost {
         summary: note.summary,
         parent: node.parentId ?? null,
         locked: note.aiLocked === true,
-        ownerRole: note.bookRoleBy === "owner"
+        ownerRole: note.bookRoleBy === "owner" || roleIsOwners(frontmatter((await read(node.path)) ?? ""))
       });
     }
     return out;

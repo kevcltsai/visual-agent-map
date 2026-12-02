@@ -432,7 +432,7 @@ import type { UpdateMode } from "../../ai/note-style-recipe";
 import { backupNoteFile } from "./note-backup";
 import { stopLabelKey, type ResearchStart, type SelectionSynthesisTask, type WritebackHooks } from "./topic-run";
 import { applyBookChat, baselineOfContext, bookPlanChatInput, structureEdits } from "./book-ui-chat";
-import { bookCardLock, effectiveOrder, readBookRun } from "../../core/book/state";
+import { bookCardLock, effectiveOrder, readBookRun, roleIsOwners } from "../../core/book/state";
 import { BOOK_SETTING_FIELDS, type BookPhase, type BookRole, type BookSettings } from "../../core/book/types";
 import type { BookView, Outcome, WorkStep } from "../../core/book/book-run";
 import { integrityFp, integrityFpRaw, mayRewriteRaw } from "../../core/book/chapter-file";
@@ -12258,7 +12258,9 @@ export class VisualAgentMapView extends ItemView {
     const data = this.bookViewNow()?.data;
     if (!data || !effectiveOrder(data).includes(node.id)) return undefined;
     const note = this.notes.get(node.id);
-    const owner = note?.bookRoleBy === "owner";
+    const file = this.app.vault.getAbstractFileByPath(node.path);
+    const fm = file instanceof TFile ? (this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) : {};
+    const owner = roleIsOwners({ ...fm, ...(note?.bookRoleBy ? { "book-role-by": note.bookRoleBy } : {}) });
     const labels: Record<BookRole, string> = {
       body: t("ui.book_role_body"),
       intro: t("ui.book_role_intro"),

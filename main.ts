@@ -227,7 +227,7 @@ interface PendingRename {
 /** The plugin's public repository page (the README's address): the contact part of the Wikimedia User-Agent. */
 const PUBLIC_REPO_URL = "https://github.com/kevcltsai/visual-agent-map";
 
-/** A card note as the plugin's book code reads it: fields, text, the raw file and the six `book-*` values. */
+/** A card note as the plugin's book code reads it: fields, text, the raw file and the seven `book-*` values. */
 interface PipelineCard {
   path: string;
   title: string;

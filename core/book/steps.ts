@@ -113,15 +113,17 @@ function json(text: string): unknown {
       /* try the next block start */
     }
   }
-  // A fenced JSON block followed by prose (live research listed its sources after the fence): the last block that parses.
-  for (const match of [...body.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n```/g)].reverse()) {
+  // A fenced JSON block followed by prose (live research listed its sources after the fence): the one block that parses.
+  // Two or more that parse is ambiguous (which one is the answer?), so it is a bad reply, not a guess.
+  const parsed: unknown[] = [];
+  for (const match of body.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n```/g)) {
     try {
-      return JSON.parse(match[1]);
+      parsed.push(JSON.parse(match[1]));
     } catch {
-      /* try the previous fenced block */
+      /* not JSON: skip it */
     }
   }
-  return bad();
+  return parsed.length === 1 ? parsed[0] : bad();
 }
 const unique = (ids: string[]): string[] => (new Set(ids).size === ids.length ? ids : bad());
 

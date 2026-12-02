@@ -26,7 +26,7 @@ const isCount = (v: unknown): v is number => typeof v === "number" && Number.isI
 const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
 const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.every(isText);
 
-// ── frontmatter (keys as v1; `pipeline-role` / `pipeline-seam` are neither read into the fields nor written) ──
+// ── frontmatter (keys as v1; `pipeline-role` / `pipeline-seam` are neither read into the fields nor written; see roleIsOwners) ──
 export const readPipelineStage = (v: unknown): PipelineStage | undefined => PIPELINE_STAGES.find(s => s === v);
 export const readBookRole = (v: unknown): BookRole | undefined => BOOK_ROLES.find(r => r === v);
 const readRoleBy = (v: unknown): BookRoleBy | undefined => (v === "owner" || v === "ai" ? v : undefined);
@@ -35,6 +35,17 @@ export function plainPipelineLine(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const line = value.replace(/\s+/g, " ").trim();
   return line ? Array.from(line).slice(0, PIPELINE_ISSUE_MAX).join("") : undefined;
+}
+/**
+ * Whether a chapter's role is the owner's: `book-role-by: owner`, or a legacy v1 note whose `pipeline-role` (the pipeline's own choice)
+ * is present and differs from `book-role` (the owner changed it by hand). Reads the raw frontmatter: the fields do not carry `pipeline-role`.
+ */
+export function roleIsOwners(fm: Record<string, unknown>): boolean {
+  const legacy = fm["pipeline-role"];
+  return (
+    fm["book-role-by"] === "owner" ||
+    (legacy !== undefined && legacy !== null && legacy !== "" && legacy !== fm["book-role"])
+  );
 }
 export function readPipelineFields(fm: Record<string, unknown>): PipelineFields {
   const stage = readPipelineStage(fm["pipeline-stage"]);

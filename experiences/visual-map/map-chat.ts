@@ -5078,9 +5078,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     );
   }
 
-  /** The ⋯ key shows only while the menu has something to offer (on the opening screen: only the resume summary). */
+  /** The ⋯ key shows only while the menu has something to offer (the opening screen offers nothing, so it has none). */
   private refreshHeadMenuVisible(): void {
     if (!this.built || !this.headMenuAnchorEl) return;
+    if (this.resumeOpenEl) {
+      this.resumeOpenEl.hidden = this.hero;
+      this.resumeOpenEl.toggleClass("is-hidden", this.hero);
+    }
     const any = this.headMenuItems().length > 0;
     this.headMenuAnchorEl.hidden = !any;
     this.headMenuAnchorEl.toggleClass("is-hidden", !any);

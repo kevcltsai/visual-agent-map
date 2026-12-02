@@ -62,6 +62,8 @@ test('research: fact sheet carries the caller fence; web on; empty and malformed
   for (const text of [JSON.stringify({ facts: [], details: '', figures: [], summary: '' }), JSON.stringify({ facts: [{ claim: 'c', source: 's', sure: 'yes' }], details: '', figures: [], summary: '' }), JSON.stringify({ facts: [], details: 'd', figures: [{ need: 'video', subject: 'x' }], summary: '' }), 'oops'])
     same(await steps.researchChapter(fake([text]).env, bible, 'c1', { bibleRev: 1, planKey: 'k' }), { ok: false, code: 'bad_json' });
   same(await steps.researchChapter(fake([]).env, bible, 'nope', { bibleRev: 1, planKey: 'k' }), { ok: false, code: 'empty' });
+  const trailed = '```json\n' + good + '\n```\n\n資料來源：\n- [A](https://a.example)';
+  assert.equal((await steps.researchChapter(fake([trailed]).env, bible, 'c1', { bibleRev: 1, planKey: 'k' })).ok, true, 'a fenced sheet followed by a source list (live sonnet did this) still parses');
 });
 
 test('draft prompt: whole bible, every fact summary, own sheet, thesis and examples, bans, no source-safety text', async () => {

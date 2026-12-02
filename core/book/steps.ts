@@ -113,6 +113,14 @@ function json(text: string): unknown {
       /* try the next block start */
     }
   }
+  // A fenced JSON block followed by prose (live research listed its sources after the fence): the last block that parses.
+  for (const match of [...body.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n```/g)].reverse()) {
+    try {
+      return JSON.parse(match[1]);
+    } catch {
+      /* try the previous fenced block */
+    }
+  }
   return bad();
 }
 const unique = (ids: string[]): string[] => (new Set(ids).size === ids.length ? ids : bad());

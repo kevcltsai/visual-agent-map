@@ -34,11 +34,11 @@ test('chapter and book edits become field cards with only the fields that change
     { kind: 'chapter', chapterId: 'b', thesis: '論點二' }
   ], base()));
   assert.equal(cards.length, 2, 'unchanged and unknown chapters make no card');
-  assert.equal(cards[0].title, '全書企劃');
+  assert.equal(cards[0].title, 'Book plan', 'the labels follow the UI language (English here), not a fixed Chinese text');
   assert.equal(cards[0].place, 'first');
-  assert.deepEqual(cards[0].fields.map(f => [f.label, f.before, f.after]), [['主軸', '主軸丙', '新主軸']]);
+  assert.deepEqual(cards[0].fields.map(f => [f.label, f.before, f.after]), [['Through-line', '主軸丙', '新主軸']]);
   assert.equal(cards[1].title, '第一章');
-  assert.deepEqual(cards[1].fields.map(f => f.label), ['論點', '銜接']);
+  assert.deepEqual(cards[1].fields.map(f => f.label), ['Thesis', 'Bridge']);
   const thesis = cards[1].fields[0];
   assert.deepEqual(thesis.parts.map(p => p.kind), ['same', 'del', 'ins'], 'a kept first sentence is shown as kept');
 });

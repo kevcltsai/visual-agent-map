@@ -4,7 +4,6 @@ import type { BookRun } from "../../core/book/book-run";
 import { affectedCards, simulateStructure } from "../../core/book/structure";
 import type { Bible, BibleEdit, StructureNode, StructureOp } from "../../core/book/types";
 import { itemText, placer, bookOutcomeText } from "./book-ui";
-import { BOOK_PLAN_TITLE, PLAN_LABELS } from "./book-ui-callouts";
 import type { MapChatPlanDiffCard } from "./map-chat";
 
 /** What the edits are compared with: the bible and the tree as the proposal saw them (`locked` = cards the owner edited by hand). */
@@ -22,13 +21,47 @@ export function bibleBaseline(
   return view.bible ? { bible: view.bible, ...tree } : undefined;
 }
 
+/** The card labels follow the UI language (the cards are chat UI, not note text). */
 const LABEL = {
-  ...PLAN_LABELS,
-  threads: "故事線",
-  voice: "語氣",
-  style: "體例",
-  terms: "用語",
-  examples: "例子"
+  get through() {
+    return t("ui.map_chat_book_label_through");
+  },
+  get reader() {
+    return t("ui.map_chat_book_label_reader");
+  },
+  get goal() {
+    return t("ui.map_chat_book_label_goal");
+  },
+  get architecture() {
+    return t("ui.map_chat_book_label_architecture");
+  },
+  get thesis() {
+    return t("ui.map_chat_book_label_thesis");
+  },
+  get covers() {
+    return t("ui.map_chat_book_label_covers");
+  },
+  get role() {
+    return t("ui.map_chat_book_label_role");
+  },
+  get bridge() {
+    return t("ui.map_chat_book_label_bridge");
+  },
+  get threads() {
+    return t("ui.map_chat_book_label_threads");
+  },
+  get voice() {
+    return t("ui.map_chat_book_label_voice");
+  },
+  get style() {
+    return t("ui.map_chat_book_label_style");
+  },
+  get terms() {
+    return t("ui.map_chat_book_label_terms");
+  },
+  get examples() {
+    return t("ui.map_chat_book_label_examples");
+  }
 };
 const join = (items: readonly string[]): string => items.join(t("ui.map_chat_count_separator"));
 const voiceText = (v: Bible["voice"]): string => join([v.sample, ...v.rules].filter(Boolean));
@@ -66,7 +99,7 @@ export function bibleEditDiff(edits: readonly BibleEdit[], baseline: BibleBaseli
           edit.terms && join(edit.terms.map(x => x.canonical))
         )
       ];
-      if (fields.length) cards.push({ title: BOOK_PLAN_TITLE, fields, place: "first" });
+      if (fields.length) cards.push({ title: t("ui.map_chat_book_plan_title"), fields, place: "first" });
     } else if (edit.kind === "chapter") {
       const chapter = bible.chapters.find(c => c.id === edit.chapterId);
       if (!chapter) continue;

@@ -163,6 +163,39 @@ test('book lock: a stopped, unfinished book keeps the lock but says to continue 
   assert.deepEqual(menuRows(h, 'root').find(i => i.title === tr('ui.ai_explore')).hints.map(o => o.text), [tr('ui.card_action_off_book_lock')]);
 });
 
+test('B5 start card: opening it makes no AI call; opening Advanced settings asks for the grey suggestions once; a reopen on the same map and settings asks nothing', async () => {
+  const h = await harness({ book: false });
+  const calls = [];
+  h.plugin.bookSettingsCalls = () => ({
+    suggest: async input => { calls.push(input); return [{ field: 'reader', value: '建議讀者' }]; },
+    edit: async () => ({ reply: 'ok', changes: [] })
+  });
+  const ticks = async () => { for (let i = 0; i < 6; i++) await dom.tick(); };
+  const openAdvanced = modal => { const d = dom.findAll(modal.modalEl, i => i.tag === 'details')[0]; d.open = true; d.fire('toggle'); };
+  await h.view.startBookPipelineFromUi();
+  const first = h.view.bookStartModal;
+  assert.ok(first?.isShown, 'the card is open');
+  await ticks();
+  assert.equal(calls.length, 0, 'opening the card makes no AI call');
+  openAdvanced(first);
+  await ticks();
+  assert.equal(calls.length, 1, 'opening Advanced settings asks once');
+  assert.equal(first.suggested.reader, '建議讀者', 'the answer shows in the empty field');
+  openAdvanced(first);
+  await ticks();
+  assert.equal(calls.length, 1, 'opening it again asks nothing');
+  first.close();
+  await h.view.startBookPipelineFromUi();
+  const second = h.view.bookStartModal;
+  assert.notEqual(second, first);
+  await ticks();
+  openAdvanced(second);
+  await ticks();
+  assert.equal(calls.length, 1, 'a reopen on the same map and settings makes no new call');
+  assert.equal(second.suggested.reader, '建議讀者', 'it shows the last answer');
+  second.close();
+});
+
 test('book lock: done, and a map without a book, give every tool back', async () => {
   const h = await harness({ book: true, stages: { a: 'checked' } });
   atPhase(h, 'done');

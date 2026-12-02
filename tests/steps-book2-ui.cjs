@@ -30,13 +30,14 @@ const say = async (modal, text) => {
   await dom.tick(); await dom.tick();
 };
 const type = (modal, label, text) => { const f = field(modal, label); f.value = text; f.fire('input'); };
-const card = ({ edit, settings = {}, onStart = () => {} } = {}) => {
+const card = ({ edit, settings = {}, onStart = () => {}, requestSuggestions } = {}) => {
   const modal = new bundle.BookStartModal({}, {
     cards: 3,
     models: { plan: 'a', write: 'b', images: 'c', proof: 'd' },
     modelChoice: { options: () => ['a', 'b', 'c', 'd', 'e'], label: x => x, onChange() {} },
     settings,
     ...(edit ? { editSettings: edit } : {}),
+    ...(requestSuggestions ? { requestSuggestions } : {}),
     onStart
   });
   modal.open();
@@ -154,12 +155,21 @@ test('start nl: three languages carry the new lines (the kept list uses each lan
   assert.match(css, /\.vam-book-start-ask \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
 });
 
-test('start nl: while the suggestions load, the line under the request box says Send waits; the card without the box keeps the old line', () => {
-  const ask = card({ edit: async () => ({ reply: 'ok', changes: [] }) });
+test('start nl: while the suggestions load, the line under the request box says Send waits; the card without the box keeps the old line (B5: asked when Advanced settings opens, not on open)', () => {
+  let asked = 0;
+  const ask = card({ edit: async () => ({ reply: 'ok', changes: [] }), requestSuggestions: () => { asked++; } });
   const box = dom.find(ask.modalEl, i => i.cls.includes('vam-book-start-ask'));
+  assert.equal(asked, 0, 'nothing is asked when the card opens');
+  assert.ok(!dom.texts(box).includes('AI 正在想建議，好了就能送出'), 'no loading line before it is asked');
+  const details = dom.findAll(ask.modalEl, i => i.tag === 'details')[0];
+  details.open = true; details.fire('toggle');
+  assert.equal(asked, 1, 'opening Advanced settings asks once');
   assert.ok(dom.texts(box).includes('AI 正在想建議，好了就能送出'));
+  details.open = false; details.fire('toggle'); details.open = true; details.fire('toggle');
+  assert.equal(asked, 1, 'folding and opening again asks nothing more');
   ask.close();
-  const plain = card();
+  const plain = card({ requestSuggestions: () => { asked++; } });
+  assert.equal(asked, 2, 'without the fold the fields show at once, so it asks at once');
   assert.ok(dom.texts(plain.modalEl).includes('AI 正在依主題想建議，好了會自動填進下面的框'));
   plain.close();
 });

@@ -2017,6 +2017,7 @@ export const en = {
     "I have scattered ideas and facts about “topic”. Help me build an analysis tree from the bottom up: first list the most concrete facts and observations, group the similar ones, write a one-sentence conclusion one level up for each group, and keep summarizing upward level by level until only one overall conclusion is left at the top.",
   "ui.map_chat_example_bottomup_slot": "topic",
   "ui.map_chat_book_offer": "Make it a picture book →",
+  "ui.map_chat_upgrade_prompt": "Ways to take this map further:",
   "ui.map_chat_empty_log":
     "No messages yet. The AI can build or extend this map, research its topics, or rearrange it.",
   "ui.map_chat_canvas_building": "Building the map…",

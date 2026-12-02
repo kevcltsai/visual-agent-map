@@ -1902,6 +1902,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "我有一些關於「主題」的零散想法和事實，幫我由下往上建分析樹：先列出最具體的事實與觀察，把相近的歸成一群，每群寫一句上一層的結論，再一層層往上歸納，直到最上面只剩一句總結論",
   "ui.map_chat_example_bottomup_slot": "主題",
   "ui.map_chat_book_offer": "做成圖文書 →",
+  "ui.map_chat_upgrade_prompt": "還可以這樣升級這張圖：",
   "ui.map_chat_empty_log": "還沒有對話。AI 可以建立或擴充這張心智圖、研究其中的議題，或重新整理版面。",
   "ui.map_chat_canvas_building": "正在建立心智圖…",
   "ui.map_chat_canvas_consent": "等待你確認使用額度。同意後才會開始建立心智圖。",

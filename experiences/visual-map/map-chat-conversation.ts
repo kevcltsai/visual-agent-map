@@ -68,6 +68,7 @@ export type ChatTurnPanel = ChatPlanPanel &
     | "takeSteerTexts"
     | "finish"
     | "attachComparison"
+    | "attachUpgrades"
     | "fail"
     | "setUnreadNotes"
     | "setReplyBasis"
@@ -903,6 +904,8 @@ export class MapChatConversation {
               if (chat.isBusy) {
                 chat.finish(result.reply, []);
                 if (result.comparison) chat.attachComparison(result.comparison, anchor);
+                // Shown once the plan is applied (the card holds what they would upgrade); a cancelled plan never shows them.
+                if (result.upgrades) chat.attachUpgrades(result.upgrades);
                 chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
                 this.showUnreadResearch(chat, turn, request.context);
                 this.ports.markTurn(origin, request);
@@ -945,6 +948,7 @@ export class MapChatConversation {
               const entry = this.ports.replyEntry();
               const shown = chat.finish(result.reply, lines);
               if (result.comparison) chat.attachComparison(result.comparison, anchor);
+              if (result.upgrades) chat.attachUpgrades(result.upgrades);
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
               this.showUnreadResearch(chat, turn, request.context);
               this.ports.markTurn(origin, request, entry);

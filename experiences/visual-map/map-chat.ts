@@ -33,6 +33,7 @@ import type { ResumeItem, ResumeSummary } from "../../core/map-chat-resume";
 import type { ImpactItem, ImpactResult } from "../../core/map-impact";
 import { errorMessage } from "../../core/error-message";
 import { buildComparisonTable, comparisonColumnHeader, type MapChatComparison } from "../../core/map-chat-comparison";
+import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
 
 /**
  * How much of each earlier round's reply a chain keeps in history. A chain has up to {@link MAP_CHAT_CHAIN_MAX_ROUNDS} rounds in one
@@ -393,6 +394,8 @@ export interface MapChatMessage {
   replyBasis?: ReplyBasis;
   /** On an assistant message: it built a book outline asked for with the book example, so it offers the book start card (in memory only). */
   bookOffer?: true;
+  /** On an assistant message: the reply's upgrade offers, waiting until something it wrote is on the map (in memory only). */
+  upgrades?: MapChatUpgrade[];
 }
 
 /** One task: the question the user sent and the rounds that continued it, with their answers. Only the last answer shows the task's line. */
@@ -507,6 +510,8 @@ export interface MapChatHost {
   startBook?(): void;
   /** The map now has the shape a book starts from (one root topic and chapter cards under it). */
   bookReady?(): boolean;
+  /** A picked upgrade offer: `text` is sent as the user's next message. Absent: no offer is shown. */
+  sendUpgrade?(text: string): void;
   /** The opening screen's "Hypothesis research" tab: sending a non-blank claim there starts the research directly. Absent: no tabs. */
   startArgumentResearch?(claim: string): void;
   /** The most AI calls one research can make, for the usage warning of the research tab. */
@@ -1905,7 +1910,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       message.lateFailures = undefined;
     } else message.lateFailures = undefined;
     if (lines) lines = message.lines = onceImageLines(lines);
-    if (state === "applied" && lines?.some(line => line.status === "done")) this.offerBook(message);
+    if (state === "applied" && lines?.some(line => line.status === "done")) {
+      this.offerBook(message);
+      this.offerUpgrades(message);
+    }
     this.renderLog();
     this.renderHint();
     this.host.stateChanged?.();
@@ -2927,6 +2935,29 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         else this.inputEl.setSelectionRange(at, at + slot.length);
       });
     }
+  }
+  /** The finished reply offers ways to upgrade the tree it built; they show once something it wrote is on the map (a plan: once applied). */
+  attachUpgrades(upgrades: MapChatUpgrade[]): void {
+    const last = this.messages.at(-1);
+    if (!upgrades.length || !last || last.role !== "assistant" || last.error) return;
+    last.upgrades = upgrades;
+    this.offerUpgrades(last);
+    this.renderLog();
+  }
+  /** Turns the waiting upgrade offers of `message` into buttons; a click sends that offer's message. Nothing runs before the click. */
+  private offerUpgrades(message: MapChatMessage): void {
+    const upgrades = message.upgrades;
+    const host = this.host;
+    if (!upgrades || !host.sendUpgrade || !message.lines.some(line => line.status === "done")) return;
+    message.upgrades = undefined;
+    // A question of the same reply still waiting for an answer (a topic type, which map to open) keeps its place.
+    if (message.choices && !message.choices.picked) return;
+    this.retireChoices();
+    message.choices = {
+      prompt: t("ui.map_chat_upgrade_prompt"),
+      options: upgrades.map(upgrade => ({ label: upgrade.label, pick: () => host.sendUpgrade?.(upgrade.message) })),
+      picked: false
+    };
   }
   /** A reply that ended with the map in a book's shape, after the book example was used, offers the book start card (once). */
   private offerBook(message: MapChatMessage): void {

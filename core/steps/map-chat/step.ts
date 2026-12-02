@@ -321,6 +321,15 @@ export interface MapChatResult {
   suggestions?: MapChatRelationSuggestion[];
   /** A comparison table of cards (V3.3 P4.5): shown read only under the reply, never written; absent = none. */
   comparison?: MapChatComparison;
+  /** After a tree was built (only on a reply with nothing `remaining`): next steps the user can send with one click; absent = none. */
+  upgrades?: MapChatUpgrade[];
+}
+/** At most this many upgrade offers are kept from one reply (the first valid ones). */
+export const MAP_CHAT_UPGRADE_LIMIT = 3;
+/** One offer to improve the tree just built: the button's words and the message a click sends as the user's. Nothing is done before. */
+export interface MapChatUpgrade {
+  label: string;
+  message: string;
 }
 export { MAP_CHAT_COMPARISON_LIMIT };
 /** At most this many relation suggestions are kept from one reply (the first valid ones). */
@@ -595,6 +604,15 @@ export const MAP_CHAT_SCHEMA = {
           source: STRING
         },
         required: ["fromId", "toId", "relationKind", "reason", "source"]
+      }
+    },
+    upgrades: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { label: STRING, message: STRING },
+        required: ["label", "message"]
       }
     }
   },
@@ -1252,16 +1270,39 @@ export function parseMapChat(
   const suggestions = Array.isArray(body.suggestions)
     ? relationSuggestions(body.suggestions, known, referenceIds, context.relations ?? [], context.aim === true)
     : undefined;
+  const remaining = normalizeRemaining(body.remaining);
+  // Offered only once the work is done: a reply that leaves something for the next round offers nothing yet.
+  const upgrades = remaining ? [] : upgradeOffers(body.upgrades);
   return {
     reply: body.reply,
     actions,
     rejected,
-    remaining: normalizeRemaining(body.remaining),
+    remaining,
     changeRequested: body.changeRequested === true,
     ...(progress ? { progress } : {}),
     ...(suggestions ? { suggestions } : {}),
-    ...(comparison ? { comparison } : {})
+    ...(comparison ? { comparison } : {}),
+    ...(upgrades.length ? { upgrades } : {})
   };
+}
+
+/** A button label is one line of at most this many characters; the message it sends, at most {@link UPGRADE_MESSAGE_MAX}. */
+const UPGRADE_LABEL_MAX = 40;
+const UPGRADE_MESSAGE_MAX = 500;
+/** The first {@link MAP_CHAT_UPGRADE_LIMIT} offers that have both a label and a message, each squeezed to one line and cut. */
+function upgradeOffers(value: unknown): MapChatUpgrade[] {
+  if (!Array.isArray(value)) return [];
+  const line = (text: unknown, max: number): string =>
+    typeof text === "string" ? [...text.replace(/\s+/g, " ").trim()].slice(0, max).join("") : "";
+  const kept: MapChatUpgrade[] = [];
+  for (const item of value) {
+    if (kept.length >= MAP_CHAT_UPGRADE_LIMIT) break;
+    if (!item || typeof item !== "object") continue;
+    const label = line((item as Record<string, unknown>).label, UPGRADE_LABEL_MAX);
+    const message = line((item as Record<string, unknown>).message, UPGRADE_MESSAGE_MAX);
+    if (label && message) kept.push({ label, message });
+  }
+  return kept;
 }
 
 /** One comparison cell or name is one line of at most this many characters. */
@@ -1371,7 +1412,7 @@ export function renderMapChatSteer(text: string): string {
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 39,
+  version: 40,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";

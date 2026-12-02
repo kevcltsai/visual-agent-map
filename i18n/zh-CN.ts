@@ -1901,6 +1901,7 @@ export const zhCN: Record<TranslationKey, string> = {
     "我有一些关于“主题”的零散想法和事实，帮我由下往上建分析树：先列出最具体的事实与观察，把相近的归成一群，每群写一句上一层的结论，再一层层往上归纳，直到最上面只剩一句总结论",
   "ui.map_chat_example_bottomup_slot": "主题",
   "ui.map_chat_book_offer": "做成图文书 →",
+  "ui.map_chat_upgrade_prompt": "还可以这样升级这张图：",
   "ui.map_chat_empty_log": "还没有对话。AI 可以建立或扩充这张地图、研究其中的议题，或重新整理布局。",
   "ui.map_chat_canvas_building": "正在建立地图…",
   "ui.map_chat_canvas_consent": "等待你确认使用额度。同意后才会开始建立地图。",

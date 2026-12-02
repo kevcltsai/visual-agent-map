@@ -49,6 +49,17 @@ function bookTree(raw) {
   const chapters = root ? childrenOf(root) : [];
   return { cards: cards.filter(a => a !== root && !chapters.includes(a)).concat(chapters), chapters, childrenOf, depth, leaves: cards.filter(a => a !== root && !childrenOf(a).length) };
 }
+/** The pre-written criteria of an upgrade case: 1-3 offers, each with a label and a message, every one fitting the map's kind (`fits`),
+ * none a generic "add more", a reply that names a recommendation, and only the build itself sent (no research or map action). */
+function upgradeChecks(fits) {
+  const offers = raw => (Array.isArray(raw.upgrades) ? raw.upgrades : []);
+  const GENERIC = /^(?:要不要)?(?:再)?(?:多)?(?:加|新增|補充|增加)(?:一些|更多)?(?:內容|議題|細節|卡片)?[?？]?$/;
+  return [C.noRejected(), C.addChildMin(8), C.noKinds(["run_map_action", "delete_topic", "move_topic", "edit_topic_note"]),
+    C.rawCustom("upgradeCount", "1 to 3 upgrade offers, each with a label and a message", raw => { const u = offers(raw); return u.length >= 1 && u.length <= 3 && u.every(o => o.label?.trim() && o.message?.trim()) ? true : `upgrades: ${JSON.stringify(raw.upgrades ?? null).slice(0, 120)}`; }),
+    C.rawCustom("upgradeFitsKind", "every offer fits the map's kind", raw => { const bad = offers(raw).filter(o => !fits.test(`${o.label} ${o.message}`)); return offers(raw).length && !bad.length ? true : `off-kind: ${bad.map(o => o.label).join("｜") || "none offered"}`; }),
+    C.rawCustom("upgradeNotGeneric", "no generic 'add more content' offer", raw => { const bad = offers(raw).filter(o => GENERIC.test(o.label.trim())); return bad.length ? `generic: ${bad.map(o => o.label).join("｜")}` : true; }),
+    C.replyMatch(/推薦|建議先|建議從|最值得/, "a recommendation")];
+}
 /** A chapter that names a field, a method or the textbook opening anywhere in its title (形上學, 主要學派, 哲學思維, 什麼是哲學), even as a tag like "（倫理學）". */
 const BOOK_FIELD = /形上學|知識論|認識論|倫理學|邏輯|美學|政治哲學|心靈哲學|哲學史|學派|哲學思維|哲學方法|什麼是哲學|哲學是什麼|哲學的?(?:主要)?分支/;
 const BOOK_PERIOD = /古希臘(?:哲學)?$|^(?:古希臘|希臘化|中世紀|近代|現代|當代|文藝復興|啟蒙)(?:時期|時代|哲學)?(?:[：:、]|$)/;
@@ -102,6 +113,16 @@ const CASES = [
       C.rawCustom("bookUnevenDepth", "chapters differ in section count and leaves sit at two or more depths", raw => { const t = bookTree(raw); const counts = t.chapters.map(c => t.childrenOf(c).length); const depths = new Set(t.leaves.map(l => t.depth(l))); return new Set(counts).size > 1 && depths.size > 1 ? true : `sections per chapter ${counts.join(",")}; leaf depths ${[...depths].join(",")}`; }),
       C.rawCustom("bookStorySection", "at least one section is a story, scene or thought experiment", raw => (bookTree(raw).cards.some(c => BOOK_STORY.test(c.title) && !/^思想實驗$/.test(c.title)) ? true : "no story-like section title"))],
     "第一層章名讀起來像暢銷書嗎？小節是不是故事與場景？"),
+  // Upgrade offers after a tree is built (map-chat v40): 1-3 offers that fit the map's kind, not a generic "add more?", and the reply
+  // does none of them (only the build itself is sent).
+  kase("U1", "升級建議", "圖文書建樹後提升級方向", "prompt: 建樹第 8 點 upgrades", ["add_child"], { message: "我想做一本關於「哲學」的圖文書，先幫我建大綱", outline: [], emptyMap: true },
+    upgradeChecks(/課本|教科書|深淺|制式|故事|銜接|章與章|章間|過渡|轉場|開場|鉤子|懸念|收尾|節奏/)),
+  kase("U2", "升級建議", "Top-down 心智圖建樹後提升級方向", "prompt: 建樹第 8 點 upgrades", ["add_child"], { message: "幫我建一棵「咖啡」的知識心智圖", outline: [], emptyMap: true },
+    upgradeChecks(/太淺|深入|往下|展開|目錄|課本|讀者|問|誤解|例子|案例|應用|實作|入門/)),
+  kase("U3", "升級建議", "拆到原子概念後提升級方向", "prompt: 建樹第 8 點 upgrades", ["add_child"], { message: "把「光合作用」拆成心智圖，一層一層往下拆，直到每個末端都是一個原子概念", outline: [], emptyMap: true },
+    upgradeChecks(/拆|原子|主張|名詞|標籤|先後|順序|前置|先備|學習路徑|依賴/)),
+  kase("U4", "升級建議", "決策分析樹建樹後提升級方向", "prompt: 建樹第 8 點 upgrades", ["add_child"], { message: "我在考慮要不要從工程師轉職當產品經理，幫我建一棵分析樹來判斷", outline: [], emptyMap: true },
+    upgradeChecks(/反方|反面|反證|反對|證據|來源|日期|過時|數據|把握|信心|確定|風險|假設/)),
 
   // ---- C. completeness ----
   kase("C1", "完整", "依研究全文每一類各建一張", "prompt: 研究列出的每一項各建一張", ["add_child"],

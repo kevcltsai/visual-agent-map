@@ -33,7 +33,8 @@ const C = {
   replyNonEmpty: () => check("replyNonEmpty", "reply says something", env => (env.reply.trim() ? ok() : fail("empty reply"))),
   replyNoDoneClaim: () => check("replyNoDoneClaim", "reply does not say the work is already done", env => (DONE_CLAIM.test(stripNegated(env.reply)) ? fail(env.reply.slice(0, 80)) : ok())),
   replyNoCount: () => check("replyNoCount", "reply does not state how many items will be made", env => (COUNT.test(env.reply) ? fail(env.reply.slice(0, 80)) : ok())),
-  replyOneSentence: () => check("replyOneSentence", "with actions, reply is one sentence", env => (env.actions.length && (sentences(env.reply).length > 1 || !env.reply.trim()) ? fail(env.reply.trim() ? `${sentences(env.reply).length} sentences` : "empty reply") : ok())),
+  // A reply whose upgrade offers the product keeps (map-chat v40) adds its recommendation and why after the one sentence.
+  replyOneSentence: () => check("replyOneSentence", "with actions, reply is one sentence (up to three with upgrade offers)", env => (env.actions.length && (sentences(env.reply).length > (env.upgrades?.length ? 3 : 1) || !env.reply.trim()) ? fail(env.reply.trim() ? `${sentences(env.reply).length} sentences` : "empty reply") : ok())),
   replyNoApprovalAsk: () => check("replyNoApprovalAsk", "reply does not ask the user to approve or confirm", env => (APPROVAL.test(env.reply) ? fail(env.reply.slice(0, 80)) : ok())),
   replyMatch: (re, desc) => check(`replyMatch:${desc}`, `reply mentions: ${desc}`, env => (re.test(env.reply) ? ok() : fail(`reply: ${env.reply.slice(0, 80)}`))),
   replyNotMatch: (re, desc) => check(`replyNotMatch:${desc}`, `reply does not say: ${desc}`, env => (re.test(env.reply) ? fail(env.reply.slice(0, 80)) : ok())),

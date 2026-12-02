@@ -175,9 +175,7 @@ const TABLE = [
   ['add-frame', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['summary-add-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['ai-lock-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
-  ['clear-selection', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['remove-selected', 'more', ['a', 'd'], 'ok ok mg ok ok ok ok bk'], // confirmRemoveSelected refuses merging branches
-  ['selection-help', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'], // B09: the bar's "?" is the ⋯ menu's last row
   // Right-click on a selection (the !single branch): canEditSummary.
   ['summary-add-selected', 'context', ['a', 'd'], 'ok ro ok ok pr ok ok ok'],
   ['note-style', 'context', ['a'], 'ok ro ok ok pr ok ok ok'], // one topic in selection mode
@@ -329,10 +327,10 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   eq(ids('context', ctxFor('a', 'normal')), [...CARD_TOOLBAR.card, ...ids('more', ctxFor('a', 'normal'))]);
   eq(ids('context', ctxFor('ai', 'normal')), ['research', 'open-note', ...ids('more', ctxFor('ai', 'normal'))]);
   assert.equal(action('add-other').group, 4, 'the ⋯ list puts a separator before Add another type');
-  // renderSelectionBar (B09, B19b): Color, Move to, Merge, Research, (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Clear, Remove, Selection help.
-  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['batch-color', 'batch-size', 'move-to', 'merge', 'multi-research', 'finish-selection']);
-  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal', { aimMap: true })), ['batch-color', 'move-to', 'merge', 'multi-research', 'finish-selection'], 'B19c: an old AIM map has no card size');
-  eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:clear-selection', '2:remove-selected', '2:selection-help']);
+  // renderSelectionBar (canvas controls cleanup P3): Merge, Research | Color, Size, Move to | (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Remove (warning, last).
+  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['merge', 'multi-research', 'batch-color', 'batch-size', 'move-to', 'finish-selection']);
+  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal', { aimMap: true })), ['merge', 'multi-research', 'batch-color', 'move-to', 'finish-selection'], 'B19c: an old AIM map has no card size');
+  eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:remove-selected']);
   // The rules B06/B07 move to: ⋯ = the card's menu actions minus the toolbar set; right-click = toolbar, separator, ⋯.
   for (const kind of ['card', 'ai-card']) {
     const more = ruleMoreSet(kind);
@@ -440,9 +438,11 @@ test('card actions: run hands each action to the view method its entry calls now
   eq(run('summary-add-selected', ['a', 'd'], 'context'), [['addSummary', ['a', 'd']]]);
   // A mixed or unlocked selection locks every lockable topic; an all-locked one unlocks.
   eq(run('ai-lock-selected', ['a', 'd'], 'more'), [['setAiLock', [byId('a'), byId('d')], true]]);
-  eq(run('clear-selection', ['a', 'd'], 'more'), [['clearSelection']]);
   eq(run('remove-selected', ['a', 'd'], 'more'), [['removeSelected']]);
-  eq(run('selection-help', ['a', 'd'], 'toolbar'), [['selectionHelp']]);
+  // The selection overflow row says "Delete selected" (the mockup), not the shared "Remove".
+  const del = titleKeyFor(action('remove-selected'), 'more', ctxFor(['a', 'd'], 'normal'));
+  assert.equal(del, 'ui.delete_selected');
+  eq([en[del], zhTW[del], zhCN[del]], ['Delete selected', '刪除所選', '删除所选']);
   eq(run('finish-selection', ['a', 'd'], 'toolbar'), [['finishSelection']]);
 });
 
@@ -653,4 +653,36 @@ test('card actions: the A7 AI entries, edge "✦ AI card" and empty-canvas "✦ 
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /if \(!this\.bookLock\(\)\.ai\)\s*entries\.push\(\{\s*kind: "ai",[\s\S]{0,160}onClick: \(\) => this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, node\)\)/);
   assert.match(view, /if \(this\.cardTextEditable\(\) && !this\.bookLock\(\)\.ai && isManagedMapPath\(this\.plugin\.settings, this\.path\)\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
+});
+
+// Analysis trees (v3 M1-M4): the conclusion and its evidence leave out five entries; Top-down cards keep every one.
+test('analysis tree menus: M1 every card hides summary-add, note-style, ai-card and add-other; M2 only the conclusion hides add-sibling', () => {
+  const ids = (surface, ctx) => actionsFor(surface, ctx).map(entry => entry.action.id);
+  const roleOf = role => ({ analysisRole: () => role });
+  for (const role of ['root', 'member']) {
+    for (const target of ['a', 'b', 'p']) {
+      const more = ids('more', ctxFor(target, 'normal', roleOf(role))), context = ids('context', ctxFor(target, 'normal', roleOf(role)));
+      for (const id of ['summary-add', 'note-style', 'ai-card', 'add-other']) assert.ok(!more.includes(id) && !context.includes(id), `${role} ${target} has no ${id}`);
+    }
+  }
+  assert.ok(!ids('context', ctxFor('a', 'normal', roleOf('root'))).includes('add-sibling'));
+  assert.ok(ids('context', ctxFor('b', 'normal', roleOf('member'))).includes('add-sibling'));
+  // The rest stays: a card still adds a child, and an AI card keeps its run entry.
+  assert.ok(ids('more', ctxFor('a', 'normal', roleOf('root'))).includes('add-child'));
+  assert.ok(ids('more', ctxFor('ai', 'normal', roleOf('member'))).includes('run-card'));
+});
+
+test('analysis tree menus: M4 a Top-down card (null or no role) keeps every entry, in the same order', () => {
+  const ids = (surface, ctx) => actionsFor(surface, ctx).map(entry => entry.action.id);
+  const before = { more: {}, context: {}, toolbar: {} };
+  for (const target of ['a', 'b', 'ai', 'p']) for (const surface of Object.keys(before)) {
+    const plain = ids(surface, ctxFor(target, 'normal'));
+    before[surface][target] = plain;
+    eq(ids(surface, ctxFor(target, 'normal', { analysisRole: () => null })), plain, `${target} ${surface}`);
+  }
+  for (const id of ['summary-add', 'note-style', 'ai-card', 'add-other']) assert.ok(before.more.b.includes(id) || before.context.b.includes(id), `${id} stays on a Top-down card`);
+  assert.ok(before.context.b.includes('add-sibling') && before.context.a.includes('add-sibling'));
+  // Snapshot of the lists before analysis trees existed.
+  eq(before.more.a, ['card-settings', 'focus-branch', 'add-summary-field', 'select-subtopics', 'summary-add', 'tidy-branch', 'note-style', 'ai-card', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'toggle-collapse', 'remove']);
+  eq(before.context.b, ['research', 'style', 'open-note', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'ai-card', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'remove']);
 });

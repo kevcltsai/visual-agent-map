@@ -222,7 +222,7 @@ test('the selection bar offers "Add frame" for the selected topics, in its More 
   const h = await harness();
   const entriesOf = () => {
     let listed = [];
-    h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.title = t; return chain; }, setIcon() { return chain; }, setDisabled(v) { it.disabled = v; return chain; }, setChecked() { return chain; }, onClick(fn) { it.fn = fn; return chain; } }; build(chain); listed.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
+    h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.title = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = v; return chain; }, setChecked() { return chain; }, onClick(fn) { it.fn = fn; return chain; } }; build(chain); listed.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
     const more = find(h.view.renderSelectionBar(element('div')), i => i.tag === 'button' && i.attrs?.['aria-label'] === 'More actions for the selected topics');
     if (!more) return null;
     more.click(); return listed;

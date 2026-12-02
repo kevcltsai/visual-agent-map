@@ -30,6 +30,12 @@ import {
   type LivingKnowledge,
   type LivingRecord
 } from "./living-node-changes";
+import {
+  livingChartsCleared,
+  livingChartsMark,
+  livingSummaryIsAiWritten,
+  livingSummaryMark
+} from "./living-node-freshness";
 import { livingModelView } from "./living-node-retrieval";
 import { canCommitLivingCandidate, type LivingCandidateIdentity, type LivingCommitCheck } from "./living-node-state";
 
@@ -46,32 +52,10 @@ import {
 const HASH_KEY = "living-node-region-hash";
 const OWNERSHIP_KEY = "living-node-ownership";
 const COMMIT_KEY = "living-node-last-execution";
-/** Hash of the card-face summary the AI last wrote (never the text), so a later run knows it may replace it. */
-const SUMMARY_HASH_KEY = "living-node-summary-hash";
 /** Note-file heading of the AI result slot: English and stable, like every other heading. The UI label is localized. */
 const AI_LATEST = "### AI latest";
 
 export const livingSnapshotRevision = (content: string): string => createHash("sha256").update(content).digest("hex");
-
-/** Hashes of the mermaid blocks the background chart step added to the current output; a commit that changes the output drops it. */
-const CHART_BLOCKS_KEY = "living-node-chart-blocks";
-const MERMAID_BLOCK = /^[ \t]*```mermaid\b[^\n]*\n[\s\S]*?^[ \t]*```[ \t]*$/gm;
-const chartBlockHash = (block: string): string => livingSnapshotRevision(block.trim());
-
-/**
- * `text` without the diagrams the chart step added to this note (`content`), whitespace collapsed: an output before and
- * after the chart step reads the same, while a mermaid block the AI wrote itself still counts.
- */
-export function livingWithoutAddedCharts(text: string, content: string): string {
-  const listed = frontmatter(content)[CHART_BLOCKS_KEY];
-  const hashes = new Set(
-    Array.isArray(listed) ? listed.filter((item): item is string => typeof item === "string") : []
-  );
-  const stripped = hashes.size
-    ? text.replace(MERMAID_BLOCK, block => (hashes.has(chartBlockHash(block)) ? "" : block))
-    : text;
-  return stripped.replace(/\s+/g, " ").trim();
-}
 
 interface Region {
   start: number;
@@ -780,12 +764,7 @@ function summaryOf(content: string) {
 
 function withLatestSummary(content: string, previous: string, latest: string): string {
   const { headings, canonical, hasSection, fm, current } = summaryOf(content);
-  if (
-    current &&
-    !isPlaceholder(current) &&
-    current !== previous.trim() &&
-    fm[SUMMARY_HASH_KEY] !== livingSnapshotRevision(current)
-  )
+  if (current && !isPlaceholder(current) && current !== previous.trim() && !livingSummaryIsAiWritten(fm, current))
     return content;
   // A note without the section (not written by VAM) is not given one: its body stays as it is, only the frontmatter summary follows.
   if (!hasSection) return setFrontmatterKeys(content, { summary: latest });
@@ -894,10 +873,10 @@ export async function commitLivingMarkdown(port: LivingMarkdownPort, request: Li
       committedContent = setFrontmatterKeys(withSummary, {
         [HASH_KEY]: livingSnapshotRevision(managed),
         [OWNERSHIP_KEY]: ownership(nextKnowledge),
-        ...(summaryWritten ? { [SUMMARY_HASH_KEY]: livingSnapshotRevision(summary.trim()) } : {}),
+        ...(summaryWritten ? livingSummaryMark(summary) : {}),
         [COMMIT_KEY]: candidate.executionId,
         // A new output is all AI text: no diagram in it is the chart step's any more.
-        ...(next.output.text !== stored.output.text ? { [CHART_BLOCKS_KEY]: null } : {}),
+        ...(next.output.text !== stored.output.text ? livingChartsCleared() : {}),
         ...livingFenceAfterCommit(liveFence, candidate.executionId),
         "living-node-last-attempt": context.at,
         "living-node-last-successful-check": context.at,
@@ -959,13 +938,11 @@ export function livingChartedContent(content: string, output: string): string {
   const replaced = content.slice(0, region.start) + managed + content.slice(region.end);
   const summary = summaryOf(content).current;
   const keepSummary = !!summary && summary === knowledge.output.text.trim();
-  const before = new Set((knowledge.output.text.match(MERMAID_BLOCK) ?? []).map(chartBlockHash));
-  const added = [...new Set((output.match(MERMAID_BLOCK) ?? []).map(chartBlockHash))].filter(hash => !before.has(hash));
   return setFrontmatterKeys(replaced, {
-    [CHART_BLOCKS_KEY]: added.length ? added : null,
+    ...livingChartsMark(knowledge.output.text, output),
     [HASH_KEY]: livingSnapshotRevision(managed),
     [OWNERSHIP_KEY]: ownership(next),
-    ...(keepSummary ? { [SUMMARY_HASH_KEY]: livingSnapshotRevision(summary) } : {}),
+    ...(keepSummary ? livingSummaryMark(summary) : {}),
     [LIVING_GENERATION_KEY]: fence.generation + 1,
     "living-node-success-knowledge": livingSnapshotRevision(managed)
   });

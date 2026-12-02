@@ -361,7 +361,7 @@ test('B19c: no disabled reason on the selection bar, under it, or under a greyed
       if (child.cls.includes('vam-selection-why')) texts.push(child.text);
     }
     const reasons = [];
-    h.view.newMenu = () => { const m = { addItem(build) { const chain = { setTitle() { return chain; }, setIcon() { return chain; }, setDisabled() { return chain; }, onClick() { return chain; } }; chain.dom = { setAttr(name, value) { if (name === 'title') reasons.push(value); }, addClass() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
+    h.view.newMenu = () => { const m = { addItem(build) { const chain = { setTitle() { return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled() { return chain; }, onClick() { return chain; } }; chain.dom = { setAttr(name, value) { if (name === 'title') reasons.push(value); }, addClass() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
     h.view.openSelectionMoreMenu({}, h.view.selection.state.multiSelected.size);
     texts.push(...reasons);
   };
@@ -399,7 +399,7 @@ test('B19c structure lock: the selection ⋯ keeps Add frame and Add summary on;
   h.view.bookLock = () => ({ ai: true, structure: true });
   h.select(['A', 'B']);
   const entries = [];
-  h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.text = v; return chain; }, setIcon() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; build(chain); entries.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
+  h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.text = v; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; build(chain); entries.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
   h.view.openSelectionMoreMenu({}, 2);
   for (const text of ['Add frame', 'Add summary bracket']) {
     const entry = entries.find(item => item.text === text);
@@ -433,12 +433,10 @@ test('B19c structure lock: Tidy this branch moves cards only: parents, paths and
   const h = await harness(SPEC);
   h.view.bookLock = () => ({ ai: true, structure: true });
   const before = h.files(), nodes = await mapNodes(h);
-  h.view.openTidyPreview(h.named('Root').id);
-  assert.ok(h.view.tidy?.positions.size > 0, 'the preview opens under the lock and moves cards');
   const history = h.view.history.past.length;
-  h.view.applyTidy();
+  h.view.runTidy(h.named('Root').id);
   await h.settled();
-  assert.equal(h.view.history.past.length, history + 1, 'Apply writes, in one step');
+  assert.equal(h.view.history.past.length, history + 1, 'Tidy writes at once, in one step, under the lock');
   const after = await mapNodes(h);
   assert.notEqual(JSON.stringify(after), JSON.stringify(nodes), 'some card moved');
   assert.equal(structure(after), structure(nodes), 'parents, paths and order unchanged');

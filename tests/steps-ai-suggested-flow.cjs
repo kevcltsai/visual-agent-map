@@ -673,3 +673,16 @@ test('flow: a rewrite of a note with sections lets the AI decide them again; the
   assert.equal(h.contexts[2].aiSections, 'follow');
   assert.equal(h.settings.noteStyleByKind.topic, 'builtin:ai-suggested');
 });
+
+test('keepDroppedContent: the program\'s own callouts (review box with its owner marker, hidden work log) are not author text and are never put back', () => {
+  const first = noSources.sections[0].name;
+  const review = '> [!vam-review]- AI 校對：查了 8 項，修了 1 處，0 處沒修好\n> %%vam-review:729f7995-a0a3:cc5826d2-49a5:e203f77f94eb37ee%%';
+  const log = '> [!vam-book]- 研究備註\n> 2026-12-02　已重新寫入，舊版備份在 Agent Workspace/筆記風格/備份/筆記/形上學 2026-12-02 093721.md';
+  const old = `### ${first}\nThe rate is 44 percent.\n\n${review}\n\n${log}\n`;
+  const out = keepDroppedContent({ ...base, template: noSources, oldDetail: old, newDetail: `### ${first}\nNothing.\n` });
+  assert.ok(out.detail.includes('44 percent'), out.detail);
+  for (const leaked of ['vam-review', 'AI 校對', '已重新寫入', 'vam-book', '研究備註']) assert.ok(!out.detail.includes(leaked), `${leaked} leaked:\n${out.detail}`);
+  // Only the program's callouts: an author's callout of the same look but without the owner marker is still author text.
+  const author = keepDroppedContent({ ...base, template: noSources, oldDetail: `### ${first}\n> [!note] 查了 8 項\n`, newDetail: `### ${first}\nNothing.\n` });
+  assert.ok(author.detail.includes('查了 8 項'), author.detail);
+});

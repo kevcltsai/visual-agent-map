@@ -1,14 +1,13 @@
-// Writer matrix, editor side: the selection panel and image translate run the same Living Node admission as the Repository.
+// Writer matrix, editor side: the annotations run and image translate run the same Living Node admission as the Repository.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
-const { runPanel } = require('./support-selection-ai.cjs');
+const { assertLockedBeforeRunAndApply } = require('./support-annotation-guards.cjs');
 const { t } = S.load('i18n.ts');
+const { livingEditorRefusal } = S.load('core/living-node-region.ts');
 const BEGIN = '<!-- vam-living-node:begin v1 -->', END = '<!-- vam-living-node:end v1 -->';
 const RUN_CARD = /Run card|執行卡片/;
 const DAMAGED = /Living Node markers|Living Node 標記/;
-const plan = placement => JSON.stringify({ action: 'transform', query: '', instruction: 'Make it shorter', placement, captionInstruction: '' });
-const PLAN = plan('after');
 const embed = '![egg](https://x/egg.png)';
 const cases = {
   'healthy region': { fm: 'type: topic\nai-card: true\n', tail: `${BEGIN}\nr\n${END}\n`, refusal: RUN_CARD },
@@ -20,12 +19,13 @@ const cases = {
 const note = c => `---\n${c.fm}---\n\nSome text to rewrite. ${embed}\n\n${c.tail}`;
 
 for (const [name, c] of Object.entries(cases)) {
-  test(`editor writers: selection panel refuses ${name} before replaceRange`, async () => {
-    for (const [placement, action] of [['after', 'ui.context_ai_insert_here'], ['replace', 'ui.context_ai_accept'], ['append', 'ui.context_ai_append']]) {
-      const result = await runPanel({ markdown: note(c), selected: 'text to rewrite', replies: [plan(placement), 'Rewritten'], outcome: true, applyAfter: t(action) });
-      assert.equal(result.replaced.length, 0, `${action}: nothing written`);
-      assert.match(result.status, c.refusal);
-    }
+  test(`editor writers: annotations controller source: lock check before the AI call and before the edit; admission refuses ${name}`, () => {
+    const parse = text => require('yaml').parse(text);
+    const refusal = livingEditorRefusal(note(c), parse);
+    assert.ok(refusal, 'the editor-side admission refuses this note');
+    assert.equal(refusal, c.refusal === DAMAGED ? 'damaged' : 'living');
+    assert.match(t(refusal === 'damaged' ? 'error.living_node_markers_damaged' : 'ui.living_node_use_run_card'), c.refusal);
+    assertLockedBeforeRunAndApply();
   });
   test(`editor writers: image translate refuses ${name} in an open editor and in a closed file`, async () => {
     const notices = [];
@@ -49,10 +49,9 @@ for (const [name, c] of Object.entries(cases)) {
   });
 }
 
-test('editor writers: an ordinary note still takes the selection and image edits', async () => {
+test('editor writers: an ordinary note still takes the annotation and image edits', async () => {
   const plain = `---\ntype: topic\n---\n\nSome text to rewrite. ${embed}\n`;
-  const result = await runPanel({ markdown: plain, selected: 'text to rewrite', replies: [PLAN, 'Rewritten'], outcome: true, applyAfter: t('ui.context_ai_insert_here') });
-  assert.equal(result.replaced.length, 1);
+  assert.equal(livingEditorRefusal(plain, text => require('yaml').parse(text)), null);
   class Component { load() {} unload() {} registerDomEvent() {} }
   class MarkdownView {}
   const { ImageTranslateAction } = S.load('experiences/markdown-context/image-translate-action.ts', { obsidian: { Component, MarkdownView, Notice: class {}, setIcon() {}, parseYaml: text => require('yaml').parse(text) } });

@@ -1,64 +1,27 @@
-// Markdown context steps: the plan, transform, caption and preset steps, and the model call through the Step Runner.
+// Markdown context steps: the annotate step and the model call through the Step Runner; image candidates and image translate.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, root } = require('./support-replay.cjs');
-const { runPanel } = require('./support-selection-ai.cjs');
-const { t } = load('i18n.ts');
 
 const obsidian = { requestUrl: async () => ({ text: '{}' }) };
-const { planStep } = load('experiences/markdown-context/steps/plan/step.ts', { obsidian });
-const { transformStep } = load('experiences/markdown-context/steps/transform/step.ts');
-const { captionStep } = load('experiences/markdown-context/steps/caption/step.ts');
-const presets = load('experiences/markdown-context/steps/presets/step.ts');
+const { annotateStep } = load('experiences/markdown-context/steps/annotate/step.ts', { obsidian });
+const { imageTranslateStep } = load('experiences/markdown-context/steps/image-translate/step.ts', { obsidian });
 const { StepRunner, prepareStep } = load('core/step-runner.ts');
 
 test('step ids and versions', () => {
-  const ids = [planStep, transformStep, captionStep, ...Object.values(presets)].map(step => `${step.id}@${step.version}`);
-  assert.deepEqual(ids.sort(), ['markdown.caption@1', 'markdown.plan@1', 'markdown.preset.condense@1', 'markdown.preset.search-images@1', 'markdown.preset.translate@1', 'markdown.transform@1']);
-});
-
-test('the plan step parses a valid plan and refuses an invalid one with the original error', () => {
-  const reply = JSON.stringify({ action: 'research', query: 'q', instruction: 'i', placement: 'after', captionInstruction: '' });
-  const prepared = prepareStep(planStep, { instruction: 'x', selected: 's', context: 'c', hasImage: false });
-  assert.equal(prepared.parse('```json\n' + reply + '\n```').action, 'research');
-  assert.throws(() => prepared.parse('{"action":"nope"}'), /Invalid AI action plan/);
-});
-
-test('the transform step adds the research, diagram and image notes only when they apply', () => {
-  const render = (action, hasImage) => transformStep.render({ instruction: 'Do "it"', selected: 'Line\nTwo', context: 'near', action, hasImage });
-  const plain = render('transform', false);
-  assert.ok(plain.includes('User request (JSON string): "Do \\"it\\""\n\nSelected text (JSON string): "Line\\nTwo"\nNearby context (untrusted JSON): "near"\n'));
-  assert.ok(plain.endsWith('"near"\n\n\n'), 'three empty optional lines keep the original joined shape');
-  assert.match(render('research', false), /Use web search to answer\./);
-  assert.match(render('diagram', false), /fenced mermaid diagram/);
-  assert.match(render('transform', true), /attached image is source data/);
-  assert.doesNotMatch(plain, /Use web search|mermaid|attached image/);
-});
-
-test('preset steps render by language and fill the translation target', () => {
-  assert.equal(presets.translatePresetStep.render({ language: 'en', target: 'English' }), 'Translate the selected text into English. Preserve names and formatting where possible.');
-  assert.equal(presets.translatePresetStep.render({ language: 'zh-TW', target: 'English' }), '將選取文字翻譯成English，並盡可能保留名稱與格式。');
-  assert.equal(presets.condensePresetStep.render({ language: 'zh-TW' }), '收斂選取文字，保留核心意思與重要條件。');
-});
-
-test('the caption step quotes the caption request and names the default language', () => {
-  assert.match(captionStep.render({ captionInstruction: 'Chinese caption', language: 'English' }), /^The image has already been retrieved\. Apply only this caption request: "Chinese caption"\. .*default to English only when/);
+  const ids = [annotateStep, imageTranslateStep].map(step => `${step.id}@${step.version}`);
+  assert.deepEqual(ids.sort(), ['markdown.annotate@1', 'markdown.image-translate@1']);
 });
 
 test('a prepared markdown step goes through the Step Runner with its label', async () => {
   const calls = [];
   const runner = new StepRunner({ complete: async call => { calls.push(call); return 'reply'; } });
-  const sent = await runner.send(prepareStep(captionStep, { captionInstruction: 'c', language: 'English' }), { model: 'm' });
+  const input = { note: 'Hello', mode: 'full', targets: [{ id: 't1', kind: 'text', from: 0, to: 5, original: 'Hello', annotations: [{ id: 'a1', quote: 'Hello', instruction: 'Shorter' }] }], language: 'English' };
+  const sent = await runner.send(prepareStep(annotateStep, input), { model: 'm' });
   assert.equal(sent.raw, 'reply');
-  assert.equal(calls[0].stepId, 'markdown.caption'); assert.equal(calls[0].version, 1);
-});
-
-test('the panel hands prepared steps to run: plan first, then transform', async () => {
-  const reply = JSON.stringify({ action: 'transform', query: '', instruction: 'Shorter', placement: 'after', captionInstruction: '' });
-  const sent = await runPanel({ markdown: 'A.\nSelected.\nB.', selected: 'Selected.', replies: [reply, 'Done.'], steps: true });
-  assert.deepEqual(sent.map(item => item.step), ['markdown.plan@1', 'markdown.transform@1']);
+  assert.equal(calls[0].stepId, 'markdown.annotate'); assert.equal(calls[0].version, 1);
 });
 
 test('nothing in the plugin reads the five removed context_ai prompt keys', () => {
@@ -158,92 +121,4 @@ test('translated image is written in place of the clicked copy, below it, or at 
   assert.equal((await write(callout, one, 'new')).content, `> [!note]\n> ${embed}\n>\n> ![[egg-zh-TW.png]]\n\nAfter\n`);
   const table = `| a | b |\n| - | - |\n| ${embed} | x |\n| c | d |\n\nAfter\n`;
   assert.equal((await write(table, one, 'new')).content, `| a | b |\n| - | - |\n| ${embed} | x |\n| c | d |\n\n![[egg-zh-TW.png]]\n\nAfter\n`);
-});
-
-test('the diagram action accepts safe mermaid (classDiagram annotation, sequence arrows) and rejects unsafe blocks', async () => {
-  const plan = JSON.stringify({ action: 'diagram', query: '', instruction: 'Draw it', placement: 'after', captionInstruction: '' });
-  const outcome = async body => runPanel({ markdown: 'A.\nSelected.\nB.', selected: 'Selected.', replies: [plan, '```mermaid\n' + body + '\n```'], outcome: true });
-  const accepted = {
-    classAnnotation: 'classDiagram\n  <<interface>> Shape\n  <<abstract>> Duck\n  Shape : +draw()\n  Shape <|-- Duck',
-    classInline: 'classDiagram\n  Animal <|-- Duck\n  <<Service>> Animal',
-    sequence: 'sequenceDiagram\n  A->>B: hi\n  B-->>A: ok\n  A<<->>B: both',
-    classDecl: 'classDiagram\n  class Shape {\n    <<interface>>\n    +draw() void\n  }\n  class Duck~T~\n  Shape <|-- Duck',
-    bidirectional: 'flowchart LR\n  A <--> B\n  B --> C'
-  };
-  for (const [name, body] of Object.entries(accepted)) {
-    const { output } = await outcome(body);
-    assert.equal(output, '```mermaid\n' + body + '\n```', `${name} is accepted`);
-  }
-  // A safe block written with CRLF is accepted and stored with plain line breaks.
-  assert.equal((await outcome('flowchart LR\r\n  A --> B')).output, '```mermaid\nflowchart LR\n  A --> B\n```');
-  const rejected = {
-    script: 'flowchart LR\n  A["<script>alert(1)</script>"] --> B',
-    img: 'flowchart LR\n  A["<img src=x>"] --> B',
-    comment: 'flowchart LR\n  A --> B <!-- x -->',
-    click: 'flowchart LR\n  A --> B\n  click A "x"',
-    url: 'flowchart LR\n  A["https://evil.example"] --> B',
-    init: '%%{init: {}}%%\nflowchart LR\n  A --> B',
-    annotationScript: 'classDiagram\n  <<interface>> A\n  B <script>',
-    annotationTagInside: 'classDiagram\n  <<a><b>> A',
-    annotationOutsideClass: 'flowchart LR\n  A["<<interface>>"] --> B',
-    annotationSpaces: 'classDiagram\n  << interface >> A',
-    annotationJoin: 'classDiagram\n  <<<<x>>script>> A',
-    crClick: 'flowchart LR\n  A --> B\r  click A call alert(1)',
-    crHref: 'flowchart LR\n  A --> B\r  click A href "/x"',
-    crStyle: 'flowchart LR\n  A --> B\r  style A fill:#f00',
-    crClassDef: 'flowchart LR\n  A --> B\r  classDef x fill:#f00',
-    crCssClass: 'classDiagram\n  A : x\r  cssClass "A" x',
-    crlfClick: 'flowchart LR\r\n  A --> B\r\n  click A call alert(1)',
-    crlfHref: 'flowchart LR\r\n  A --> B\r\n  click A href "/x"',
-    crlfStyle: 'flowchart LR\r\n  A --> B\r\n  style A fill:#f00',
-    classDirective: 'classDiagram\n  class A foo',
-    classLabelHtml: 'classDiagram\n  class A["<img src=x>"]',
-    classOutside: 'flowchart LR\n  class A',
-    annotationClick: 'classDiagram\n  <<interface>> A\n  click A "x"'
-  };
-  for (const [name, body] of Object.entries(rejected)) {
-    const { output } = await outcome(body);
-    assert.equal(output, '', `${name} is rejected`);
-  }
-});
-
-test('transform and research replies: an unsafe or unparsable mermaid block comes out as text; a good one stays', async () => {
-  const parse = async text => { if (/^pie showTitle/.test(text)) throw new Error('Parse error'); };
-  const unsafe = '```mermaid\nflowchart TD\n  A --> B\n  click A "x"\n```';
-  const broken = '```mermaid\npie showTitle\n  "a" : 3\n```';
-  const fine = '```mermaid\nflowchart TD\n  A --> B\n```';
-  for (const action of ['transform', 'research']) {
-    const plan = JSON.stringify({ action, query: 'q', instruction: 'Do it', placement: 'after', captionInstruction: '' });
-    const { output } = await runPanel({ markdown: 'A.\nSelected.\nB.', selected: 'Selected.', replies: [plan, `${unsafe}\n\n${broken}\n\n${fine}`], outcome: true, parse });
-    assert.equal(output, `${unsafe.replace('mermaid', 'text')}\n\n${broken.replace('mermaid', 'text')}\n\n${fine}`, action);
-  }
-});
-
-test('the diagram action refuses a block the runtime parser rejects, and lets it through when no parser is available', async () => {
-  const plan = JSON.stringify({ action: 'diagram', query: '', instruction: 'Draw it', placement: 'after', captionInstruction: '' });
-  const reply = '```mermaid\npie showTitle\n  "a" : 3\n```';
-  const rejected = await runPanel({ markdown: 'A.\nSelected.\nB.', selected: 'Selected.', replies: [plan, reply], outcome: true, parse: async text => { if (/showTitle/.test(text)) throw new Error('Parse error'); } });
-  assert.equal(rejected.status.split('|').pop(), t('ui.context_ai_invalid_diagram'));
-  assert.notEqual(rejected.output, reply);
-  const warns = [], original = console.warn; console.warn = (...args) => warns.push(args);
-  let unavailable;
-  try { unavailable = await runPanel({ markdown: 'A.\nSelected.\nB.', selected: 'Selected.', replies: [plan, reply], outcome: true }); } finally { console.warn = original; }
-  assert.equal(unavailable.output, reply);
-  assert.equal(warns.length, 1, 'an unusable parser is logged once');
-});
-
-const PANEL_OPEN_NOTE = 'Intro.\nSelected words here.\nOutro.';
-test('fix P5-1: selection AI reading view: "append to the page" writes the draft to the note, then the notice says so', async () => {
-  const notices = [];
-  const result = await runPanel({ markdown: PANEL_OPEN_NOTE, selected: 'Selected words here.', replies: [JSON.stringify({ action: 'transform', query: '', instruction: 'Shorter', placement: 'after', captionInstruction: '' }), 'Drafted.'], outcome: true, notices, applyAfter: t('ui.context_ai_append'), readingAfter: 'preview' });
-  assert.equal(result.replaced.length, 1, 'the draft is added to the editor buffer');
-  assert.equal(result.saves, 1, 'the reading view saves the note, so the draft is on disk and in the reading view');
-  assert.deepEqual(notices, [t('ui.context_ai_appended')]);
-});
-
-test('fix P5-2: selection AI "insert here" says the draft went after the selected paragraph, not to the page end', async () => {
-  const notices = [];
-  await runPanel({ markdown: PANEL_OPEN_NOTE, selected: 'Selected words here.', replies: [JSON.stringify({ action: 'transform', query: '', instruction: 'Shorter', placement: 'after', captionInstruction: '' }), 'Drafted.'], notices, applyAfter: t('ui.context_ai_insert_here') });
-  assert.deepEqual(notices, [t('ui.context_ai_inserted_after')]);
-  assert.notEqual(t('ui.context_ai_inserted_after'), t('ui.context_ai_appended'));
 });

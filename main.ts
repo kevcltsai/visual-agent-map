@@ -171,7 +171,9 @@ import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-
 import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
 import { StructureReviewService, providerStructureReviewRunner } from "./core/structure-review-service";
 import { MapChatService, providerMapChatRunner } from "./core/map-chat-service";
-import { MarkdownSelectionAi } from "./experiences/markdown-context/selection-ai";
+import { MarkdownImageAction } from "./experiences/markdown-context/image-action";
+import { MarkdownAnnotations } from "./experiences/markdown-context/annotations/controller";
+import { AnnotationStore } from "./experiences/markdown-context/annotations/store";
 import { noticeInWindowOf } from "./ui/modals/notice-in-window";
 import { openInWindowOf } from "./ui/modals/open-in-window";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
@@ -1011,6 +1013,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly aiRuntime = new AiRuntimeService({
     codexPath: () => this.settings.codexPath,
     claudePath: () => this.settings.claudePath,
+    taskTimeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000,
     clientVersion: () => this.manifest.version || "0.0.0",
     pluginDirectory: () => this.pluginDirectory(),
     readLocalFile: path => FileSystemAdapter.readLocalFile(path),
@@ -1112,7 +1115,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   private firstInstallMapPath: string | null = null;
   languageSwitchPending = false;
   /** The floating "Use AI on selection" button; its text follows the interface language. */
-  private markdownSelectionAi: MarkdownSelectionAi | null = null;
+  private markdownAnnotations: MarkdownAnnotations | null = null;
+  /** Annotations live in memory until the plugin-folder store has loaded (desktop only). */
+  private annotationStore = new AnnotationStore(null, "", () => undefined);
   recordFailure(context: string, error: unknown): string {
     const message = error instanceof Error ? error.message : String(error);
     this.logs.appendLog("error", `${context}：${message}`);
@@ -1317,24 +1322,30 @@ export default class VisualAgentMapPlugin extends Plugin {
       },
       notePath => this.rerunBookChapterFromNote(notePath)
     );
-    const markdownSelectionAi = (this.markdownSelectionAi = new MarkdownSelectionAi(this.app, {
+    this.addChild(
+      new MarkdownImageAction(this.app, {
+        model: () => this.currentModelChoice().model,
+        imageNeedsCodex: () => this.runtimeIdFor(this.currentModelChoice().model) === "claude",
+        autoOpen: () => this.settings.markdownSelectionAiAutoOpen,
+        run: (prepared, model, signal, image, webSearch, generateImage) =>
+          this.runConfirmedMarkdownContextAi(prepared, model, signal, image, webSearch, generateImage),
+        saveImage: (dataUrl, notePath, name) => this.saveGeneratedImage(dataUrl, notePath, name),
+        processNote: (file, edit) => this.repo.app.vault.process(file, edit)
+      })
+    );
+    const markdownAnnotations = (this.markdownAnnotations = new MarkdownAnnotations(this.app, {
+      store: this.annotationStore,
       model: () => this.currentModelChoice().model,
-      imageNeedsCodex: () => this.runtimeIdFor(this.currentModelChoice().model) === "claude",
-      modelLabel: model => this.modelLabel(model),
-      autoOpen: () => this.settings.markdownSelectionAiAutoOpen,
       language: selected =>
         languagePromptName(selectionOutputLanguage(this.settings.language, selected), "en", "plain", {
           kind: "selection",
           text: selected
         }),
-      translateTarget: () => languagePromptName(this.settings.language, "en", "plain"),
-      run: (prepared, model, signal, image, webSearch, generateImage) =>
-        this.runConfirmedMarkdownContextAi(prepared, model, signal, image, webSearch, generateImage),
-      isManagedNote: notePath => this.repo.isArgumentManagedNote(notePath),
-      saveImage: (dataUrl, notePath, name) => this.saveGeneratedImage(dataUrl, notePath, name),
-      processNote: (file, edit) => this.repo.app.vault.process(file, edit)
+      run: (prepared, model, signal) => this.runConfirmedMarkdownContextAi(prepared, model, signal),
+      isManagedNote: notePath => this.repo.isArgumentManagedNote(notePath)
     }));
-    this.addChild(markdownSelectionAi);
+    this.addChild(markdownAnnotations);
+    this.registerEditorExtension(markdownAnnotations.extension);
     // Tag reading-view blocks with their source lines so an action on a rendered image finds its embed.
     this.registerMarkdownPostProcessor(element => markPictureParagraphs(element));
     this.registerMarkdownPostProcessor((element, context) => {
@@ -1347,9 +1358,17 @@ export default class VisualAgentMapPlugin extends Plugin {
       command: this.addCommand({
         id: "markdown-selection-ai",
         name: t("ui.command_selection_ai"),
-        checkCallback: checking => markdownSelectionAi.openForSelection(checking)
+        checkCallback: checking => markdownAnnotations.annotateSelection(checking)
       }),
       key: "ui.command_selection_ai"
+    });
+    this.localizedCommands.push({
+      command: this.addCommand({
+        id: "markdown-annotations-run",
+        name: t("ui.command_annotations_run"),
+        checkCallback: checking => markdownAnnotations.runActiveNote(checking)
+      }),
+      key: "ui.command_annotations_run"
     });
     this.addLocalizedCommand("book-pipeline", "ui.command_book_pipeline", () => {
       const view = this.app.workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0];
@@ -1388,6 +1407,17 @@ export default class VisualAgentMapPlugin extends Plugin {
       await (this.pendingSuggestions as PendingSuggestions).load();
       this.kfOperations = new KfOperationStore(adapter, normalizePath(`${this.manifest.dir}/kf-operations.json`));
       await this.kfOperations.load();
+      this.annotationStore = new AnnotationStore(
+        adapter,
+        normalizePath(`${this.manifest.dir}/markdown-annotations.json`),
+        error =>
+          this.logs.appendLog(
+            "error",
+            `markdown-annotations.json: ${error instanceof Error ? error.message : String(error)}`
+          )
+      );
+      await this.annotationStore.load();
+      this.markdownAnnotations?.useStore(this.annotationStore);
     }
     const recovery =
       this.app.vault.adapter instanceof FileSystemAdapter && this.manifest.dir
@@ -2721,7 +2751,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   refreshLocalizedEntrypoints(): void {
     this.ribbonIcon?.setAttribute("aria-label", translate(this.settings.language, "ui.open_map"));
-    this.markdownSelectionAi?.refreshLanguage();
+    this.markdownAnnotations?.refreshLanguage();
     for (const leaf of this.app.workspace.getLeavesOfType(LIVING_READER_VIEW))
       if (leaf.view instanceof LivingReaderView) leaf.view.refreshLanguage();
     for (const { command, key } of this.localizedCommands)

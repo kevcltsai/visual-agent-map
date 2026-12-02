@@ -45,6 +45,7 @@ function unflaggedCalls() {
 const ALLOWED = {
   'core/repository-relocation.ts': { reason: 'folder relocation rewrites, not AI', calls: {'vault.process': 2} },
   'core/repository-workspace-move.ts': { reason: 'workspace move rewrites, not AI', calls: {'vault.process': 1} },
+  'experiences/markdown-context/annotations/controller.ts': { reason: 'editor-side AI writer (reading view only); textRefusal (ai-locked + livingEditorRefusal) runs on the same text inside the process callback, asserted in support-annotation-guards.cjs', calls: {'vault.process': 1} },
   'experiences/markdown-context/image-translate-action.ts': { reason: 'editor-side AI writer; livingEditorRefusal runs before the write', calls: {'vault.process': 1} },
   'experiences/visual-map/argument-run.ts': { reason: 'AI writer through a port; main.ts wires updateNote to updateNoteGuarded with rejectAiCard (asserted below)', calls: {'updateNote': 2} },
   'experiences/visual-map/book-run.ts': { reason: 'book host adapter: chapter writes go through updateNoteRawGuarded with rejectAiCard; writePipelineFields is pipeline metadata', calls: {'writePipelineFields': 1} },

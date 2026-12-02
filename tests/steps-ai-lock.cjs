@@ -281,7 +281,7 @@ test('i18n: the locked notice and the toggle names exist in every language', () 
 // The lock lives in the selection bar's More menu now: open it and take the lock entry (title, disabled, click) as a button-like object.
 const selectionButton = (h) => {
   const entries = [];
-  h.view.newMenu = () => { const m = { addItem(build) { const it = { attrs: {} }; const chain = { setTitle(t) { it.text = t; it.attrs.title = t; it.attrs['aria-label'] = t; return chain; }, setIcon() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = () => fn(); return chain; } }; build(chain); entries.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
+  h.view.newMenu = () => { const m = { addItem(build) { const it = { attrs: {} }; const chain = { setTitle(t) { it.text = t; it.attrs.title = t; it.attrs['aria-label'] = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = () => fn(); return chain; } }; build(chain); entries.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
   h.view.openSelectionMoreMenu({}, h.view.selection.state.multiSelected.size);
   const entry = entries.find(i => /lock|鎖|解除/i.test(i.text));
   if (entry) entry.attrs['aria-pressed'] = /解除|Unlock/.test(entry.text) ? 'true' : / \(/.test(entry.text) ? 'mixed' : 'false';
@@ -337,12 +337,12 @@ test('03 bulk: nothing selected has no menu row; a selection with no lockable ca
   h.view.selection.replaceMulti([h.nodes[0].id]);
   h.view.isArgumentCard = () => true;
   const reasons = [];
-  h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.text = t; return chain; }, setIcon() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; chain.dom = { setAttr() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); if (it.disabled) it.reason = reasons.at(-1); (m.entries ??= []).push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
+  h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.text = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; chain.dom = { setAttr() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); if (it.disabled) it.reason = reasons.at(-1); (m.entries ??= []).push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
   const menu = h.view.newMenu(); h.view.newMenu = () => menu;
   h.view.openSelectionMoreMenu({}, 1);
   const lock = menu.entries.find(i => i.text === 'Lock from AI');
   assert.ok(lock, 'still listed'); assert.equal(lock.disabled, true); assert.equal(lock.reason, 'None of the selected cards can be locked');
-  assert.equal(menu.entries.at(-1).text, 'Selection help', 'the help is the last row');
+  assert.equal(menu.entries.at(-1).text, 'Delete selected', 'Remove (the warning row) is the last row; the help row is gone');
   assert.match(read('experiences/visual-map/view.ts'), /openSelectionMoreMenu\(event: MouseEvent, count: number\)[\s\S]*?actionsFor\("more", context\)/, 'the bar\'s More menu is made from the card action list');
 });
 
@@ -825,17 +825,12 @@ test('07 chat context: locked cards are marked only when the map has one; withou
 });
 
 // ---- ticket 08: editor selection AI and image translate --------------------------------------------------------------
-const { runPanel } = require('./support-selection-ai.cjs');
+const { assertLockedBeforeRunAndApply } = require('./support-annotation-guards.cjs');
 const LOCKED_NOTE = '---\ntype: topic\nai-locked: true\n---\n\nSome text to rewrite.\n';
 const OPEN_NOTE = '---\ntype: topic\n---\n\nSome text to rewrite.\n';
 
-test('08 selection AI: a locked note gets no AI call and a locked notice; an unlocked note runs as before', async () => {
-  const notices = [];
-  const locked = await runPanel({ markdown: LOCKED_NOTE, selected: 'text to rewrite', replies: ['Rewritten'], outcome: true, notices });
-  assert.equal(locked.sent.length, 0, 'provider calls: 0');
-  assert.match(locked.status + notices.join('\n'), LOCKED_NOTICE);
-  const open = await runPanel({ markdown: OPEN_NOTE, selected: 'text to rewrite', replies: ['Rewritten'], outcome: true });
-  assert.equal(open.sent.length, 1);
+test('08 annotations controller source: the lock check runs before the AI call (refusal notice, then return) and again before the write', () => {
+  assertLockedBeforeRunAndApply();
 });
 
 test('08 image translate: a locked note is not written and no image AI runs; an unlocked note is written as before', async () => {
@@ -929,14 +924,15 @@ test('fix B1: an AI-generated outline is blocked at import when the parent got l
   assert.equal(h.view.map.nodes.length, count + 1, 'the pasted outline still goes in');
 });
 
-const PLAN = JSON.stringify({ action: 'transform', query: '', instruction: 'Make it shorter', placement: 'after', captionInstruction: '' });
-test('fix M2a: selection AI: a note locked while the draft is generating is not written on accept', async () => {
-  const result = await runPanel({ markdown: OPEN_NOTE, selected: 'text to rewrite', replies: [PLAN, 'Rewritten'], outcome: true, lockDuring: LOCKED_NOTE, applyAfter: t('ui.context_ai_insert_here') });
-  assert.equal(result.sent.length, 2, 'the draft was generated');
-  assert.equal(result.replaced.length, 0, 'nothing written');
-  assert.match(result.status, LOCKED_NOTICE);
-  const open = await runPanel({ markdown: OPEN_NOTE, selected: 'text to rewrite', replies: [PLAN, 'Rewritten'], outcome: true, applyAfter: t('ui.context_ai_insert_here') });
-  assert.equal(open.replaced.length, 1, 'an unlocked note is written');
+test('fix M2a: annotations controller source: apply re-checks the lock before the write, so a note locked while the AI runs is refused (source-order check)', () => {
+  assertLockedBeforeRunAndApply();
+  const { planBatch } = S.load('experiences/markdown-context/annotations/model.ts');
+  const doc = 'Some text to rewrite.';
+  const target = { id: 't1', kind: 'text', from: 5, to: 9, original: 'text', annotations: [{ id: 'a1', quote: 'text', instruction: 'x' }] };
+  const results = [{ target: 't1', status: 'ok', replacement: 'words' }];
+  assert.deepEqual(JSON.parse(JSON.stringify(planBatch(doc, [target], results, () => ({ from: 5, to: 9 })).applied)), ['a1'], 'an unchanged target is written');
+  const edited = planBatch('Some xext to rewrite.', [target], results, () => ({ from: 5, to: 9 }));
+  assert.deepEqual(JSON.parse(JSON.stringify([edited.changes, edited.failed])), [[], [{ id: 'a1', failure: 'changed' }]], 'a target edited meanwhile is not written');
 });
 
 test('fix M2b: child-topic suggestions: a topic locked while the AI proposes stores and offers nothing', async () => {

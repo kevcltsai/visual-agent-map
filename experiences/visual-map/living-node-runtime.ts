@@ -36,9 +36,14 @@ import {
   livingGeneration,
   livingNoteForModel,
   livingSnapshotRevision,
-  livingWithoutAddedCharts,
   readLivingMarkdown
 } from "./living-node-markdown";
+import {
+  livingSelfMaterial,
+  livingSourceRevisionText,
+  livingValidity,
+  type LivingValidity
+} from "./living-node-freshness";
 import {
   livingConfigRevision,
   livingFailureCode,
@@ -491,19 +496,11 @@ async function readInputs(
     return picked.length ? picked.join("\n\n") : undefined;
   };
   // Own user material participates in the input revision independently from AI-generated records.
-  // The latest summary a commit wrote from this card's own output (D1-x9), or the reply's own card-face summary (its hash is
-  // `living-node-summary-hash`), is not new user material: it must not make the card stale again. The diagrams the chart step
-  // added later to that output are not either.
-  const ownSummary = snapshot.note.summary?.trim() ?? "";
-  const own =
-    ownSummary &&
-    ((base.output.text.trim() &&
-      livingWithoutAddedCharts(ownSummary, snapshot.content) ===
-        livingWithoutAddedCharts(base.output.text, snapshot.content)) ||
-      frontmatter(snapshot.content)["living-node-summary-hash"] === livingSnapshotRevision(ownSummary))
-      ? { ...snapshot.note, summary: "" }
-      : snapshot.note;
-  add("self:" + id, snapshot.note.title, ownKnowledge(own));
+  add(
+    "self:" + id,
+    snapshot.note.title,
+    ownKnowledge(livingSelfMaterial(snapshot.note, frontmatter(snapshot.content), base.output.text))
+  );
   for (const source of resolved.sources) {
     if (port.signal.aborted || !port.current()) throw new Error("cancelled");
     if (!allowedLivingNotePath(port.app, source.path)) throw new Error("unauthorized-source");
@@ -513,11 +510,11 @@ async function readInputs(
       const knowledge = readLivingMarkdown(data.content);
       const current = knowledge.output.text || data.note.summary;
       const text = [ownKnowledge(data.note), JSON.stringify(livingModelView(knowledge))].filter(Boolean).join("\n\n");
-      // A reader goes stale on the card's content, not on its region revision or the diagrams the chart step added later.
-      const { revision: _revision, ...view } = livingModelView(knowledge);
-      const uncharted = (value: string): string => livingWithoutAddedCharts(value, data.content);
-      const unchartedView = { ...view, output: { ...view.output, text: uncharted(view.output.text) } };
-      const revisionText = uncharted(ownKnowledge(data.note)) + "\n\n" + JSON.stringify(unchartedView);
+      const revisionText = livingSourceRevisionText(
+        frontmatter(data.content),
+        ownKnowledge(data.note),
+        livingModelView(knowledge)
+      );
       add(source.identity, data.note.title, text, current, false, undefined, revisionText);
     } else {
       const file = port.app.vault.getAbstractFileByPath(source.path);
@@ -783,15 +780,11 @@ export async function runLivingRound(port: LivingRoundPort, requested?: readonly
             throw error;
           });
           cache.set(id, value);
-          const fm = frontmatter(value.snapshot.content);
-          const validity = !usableKnowledge(value.snapshot)
-            ? "none"
-            : value.input.base.revision === "empty"
-              ? "stale"
-              : fm["living-node-input-revision"] === value.input.inputRevision &&
-                  fm["living-node-success-knowledge"] === value.input.base.revision
-                ? "valid"
-                : "stale";
+          const validity = livingValidity(frontmatter(value.snapshot.content), {
+            hasKnowledge: usableKnowledge(value.snapshot),
+            baseRevision: value.input.base.revision,
+            inputRevision: value.input.inputRevision
+          });
           return { current: true, locked: false, validity };
         },
         execute: async (id, signal) => {
@@ -1212,12 +1205,12 @@ export async function prepareLivingTrial(port: LivingTrialPort, id: string, prom
         }
         try {
           const data = await readInputs(readPort, map, item.id, dependency, resolved);
-          const fm = frontmatter(dependency.content);
-          if (
-            data.base.revision === "empty" ||
-            fm["living-node-input-revision"] !== data.inputRevision ||
-            fm["living-node-success-knowledge"] !== data.base.revision
-          ) {
+          const validity = livingValidity(frontmatter(dependency.content), {
+            hasKnowledge: true,
+            baseRevision: data.base.revision,
+            inputRevision: data.inputRevision
+          });
+          if (validity !== "valid") {
             dependenciesReady = false;
             break;
           }
@@ -1321,7 +1314,7 @@ export async function inspectLivingValidity(
   const { snapshots, cards } = await prepareMap(port, map, noteReads);
   const planned = planLivingMap(cards, [], sourceResolver(port.app));
   port.onDependencies?.(livingDependencyGraph(cards, planned));
-  const validity = new Map<string, "none" | "valid" | "stale">();
+  const validity = new Map<string, LivingValidity>();
   for (const card of cards) {
     if (!isAiCard(card)) continue;
     if (card.aiLocked) validity.set(card.id, card.hasKnowledge ? "valid" : "none");
@@ -1337,20 +1330,15 @@ export async function inspectLivingValidity(
     if (!snapshot || !resolved) continue;
     try {
       const data = await readInputs(readPort, map, item.id, snapshot, resolved);
-      const fm = frontmatter(snapshot.content);
-      const hasKnowledge = usableKnowledge(snapshot);
-      if (!hasKnowledge || data.base.revision === "empty") {
-        validity.set(item.id, hasKnowledge ? "stale" : "none");
-        continue;
-      }
       const pending = (planned.plan.dependencies.get(item.id) ?? []).some(id => validity.get(id) !== "valid");
       validity.set(
         item.id,
-        !pending &&
-          fm["living-node-input-revision"] === data.inputRevision &&
-          fm["living-node-success-knowledge"] === data.base.revision
-          ? "valid"
-          : "stale"
+        livingValidity(frontmatter(snapshot.content), {
+          hasKnowledge: usableKnowledge(snapshot),
+          baseRevision: data.base.revision,
+          inputRevision: data.inputRevision,
+          pending
+        })
       );
     } catch {
       validity.set(item.id, cards.find(card => card.id === item.id)?.hasKnowledge ? "stale" : "none");

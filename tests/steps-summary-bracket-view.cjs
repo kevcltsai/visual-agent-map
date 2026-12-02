@@ -463,7 +463,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   h.view.removeByKey = node => calls.push(['remove', node.id]);
   h.view.startCardSummaryEdit = node => calls.push(['summary', node.id]);
   h.view.addSummaryOver = ids => calls.push(['bracket', ...ids]);
-  h.view.openTidyPreview = id => calls.push(['tidy', id]);
+  h.view.runTidy = id => calls.push(['tidy', id]);
   h.view.chooseTopicStyle = node => calls.push(['style', node.id]);
   h.view.openAiCardPopover = node => calls.push(['ai-card', node.id]);
   h.view.enterBranchFocus = id => calls.push(['focus', id]);

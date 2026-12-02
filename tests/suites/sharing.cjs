@@ -44,6 +44,22 @@ const cleanedNotes = (includeDetail = true) => {
 };
 const options = overrides => ({ includeDetail: true, includeImages: true, language: 'en', vamVersion: '0.25.0', exportedAt: '2026-10-23T00:00:00.000Z', assets: { 'image-1': 'data:image/webp;base64,AAAA' }, ...overrides });
 
+test('sharing: an analysis root carries treeKind in the payload, other maps stay byte-identical', () => {
+  const { notesById } = cleanedNotes();
+  const map = fixtureMap();
+  const before = JSON.stringify(format.buildSharePayload(map, notesById, options()));
+  assert.equal(before.includes('treeKind'), false);
+  const root = map.nodes.find(node => !node.parentId);
+  const child = map.nodes.find(node => node.parentId);
+  const marked = { ...map, nodes: map.nodes.map(node => (node === root ? { ...node, treeKind: 'analysis' } : node === child ? { ...node, treeKind: 'analysis' } : node)) };
+  const payload = format.buildSharePayload(marked, notesById, options());
+  assert.equal(payload.nodes.find(node => node.id === root.id).treeKind, 'analysis');
+  assert.equal(payload.nodes.find(node => node.id === child.id).treeKind, undefined, 'only a root carries it');
+  const { branchDirectionResolver } = load('experiences/visual-map/tree-edge-rules.ts');
+  const viewerNodes = payload.nodes.map(item => ({ id: item.id, path: item.id, parentId: item.parentId, x: 0, y: 0, collapsed: false, ...(item.treeKind ? { treeKind: item.treeKind } : {}) }));
+  assert.equal(branchDirectionResolver(viewerNodes, 'right')(child.id), 'down');
+});
+
 test('sharing: payload has only the Spec fields and the 7 content kinds survive cleaning', () => {
   const { notesById } = cleanedNotes();
   const payload = format.buildSharePayload(fixtureMap(), notesById, options());
@@ -711,6 +727,20 @@ test('sharing clean: the write-back\'s own backup log line is removed (any note 
   assert.ok(out.includes('171239.md，我刪過一段'), 'an edited line stays for the leak gate');
   assert.ok(out.includes('Agent Workspace/x 2026-11-22 171239.md'), 'code stays');
   assert.ok(out.includes('> [!note]- 研究備註') && out.includes('body'));
+});
+
+test('sharing clean: the backup log line is removed after a dangling %% (a neutralized ％％vam-review marker keeps its closing %%)', () => {
+  const md = [
+    '> ％％vam-review:a:b:c%%',
+    '',
+    '> [!note] 舊版內容（改寫時未保留）',
+    '> 2026-12-02　已重新寫入，舊版備份在 Agent Workspace/筆記風格/備份/筆記/思想實驗 2026-12-02 094225.md',
+    '',
+    'body'
+  ].join('\n');
+  const out = cleanMd(md).markdown;
+  assert.ok(!out.includes('094225.md'), 'own line gone even inside an unclosed comment range');
+  assert.ok(out.includes('body'));
 });
 
 // share-complete P1: kind, shape, relations, boundaries, free pictures. Only whitelisted values travel; plain text only.

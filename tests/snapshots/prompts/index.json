@@ -527,17 +527,17 @@
       "schema": true
     },
     "i18n-direct.preset-instructions.en": {
-      "builder": "i18n translate() of strings assembled in UI/runtime classes (selection-ai presets, view research task, codex search-budget steer, reference reduce round which needs >18k chars of evidence to trigger); weaker than a builder snapshot",
+      "builder": "i18n translate() of strings assembled in UI/runtime classes (view research task, codex search-budget steer, reference reduce round which needs >18k chars of evidence to trigger); weaker than a builder snapshot",
       "language": "en",
       "schema": false
     },
     "i18n-direct.preset-instructions.zh": {
-      "builder": "i18n translate() of strings assembled in UI/runtime classes (selection-ai presets, view research task, codex search-budget steer, reference reduce round which needs >18k chars of evidence to trigger); weaker than a builder snapshot",
+      "builder": "i18n translate() of strings assembled in UI/runtime classes (view research task, codex search-budget steer, reference reduce round which needs >18k chars of evidence to trigger); weaker than a builder snapshot",
       "language": "zh-TW",
       "schema": false
     },
     "i18n-direct.preset-instructions.zh-CN": {
-      "builder": "i18n translate() of strings assembled in UI/runtime classes (selection-ai presets, view research task, codex search-budget steer, reference reduce round which needs >18k chars of evidence to trigger); weaker than a builder snapshot",
+      "builder": "i18n translate() of strings assembled in UI/runtime classes (view research task, codex search-budget steer, reference reduce round which needs >18k chars of evidence to trigger); weaker than a builder snapshot",
       "language": "zh-CN",
       "schema": false
     },
@@ -636,18 +636,8 @@
       "language": "zh-CN",
       "schema": true
     },
-    "markdown-context.plan-image": {
-      "builder": "markdown-context/action-plan.ts planPrompt with image (not localized)",
-      "language": "none",
-      "schema": false
-    },
-    "markdown-context.plan-text": {
-      "builder": "markdown-context/action-plan.ts planPrompt (not localized)",
-      "language": "none",
-      "schema": false
-    },
-    "markdown-context.run-prompt": {
-      "builder": "markdown-context/selection-ai.ts runPrompt via the panel (transform action, not localized)",
+    "markdown-context.annotate": {
+      "builder": "markdown-context/steps/annotate/step.ts annotateStep (one text target, one table target; not localized)",
       "language": "none",
       "schema": false
     },

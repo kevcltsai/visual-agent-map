@@ -18,14 +18,20 @@ export const MAP_KEYBOARD_SHORTCUTS: readonly { keys: readonly string[]; action:
   { keys: ["Mod+C"], action: "ui.shortcut_copy" },
   { keys: ["Mod+X"], action: "ui.shortcut_cut" },
   { keys: ["Mod+V"], action: "ui.shortcut_paste" },
-  { keys: ["Esc"], action: "ui.shortcut_clear_selection" }
+  { keys: ["Esc"], action: "ui.shortcut_clear_selection" },
+  { keys: ["S"], action: "ui.shortcut_select_mode" },
+  { keys: ["T"], action: "ui.shortcut_tidy_map" },
+  { keys: ["Shift+Drag"], action: "ui.shortcut_marquee" },
+  { keys: ["Alt+Drag"], action: "ui.shortcut_marquee_remove" },
+  { keys: ["Space+Drag"], action: "ui.shortcut_pan_space" }
 ];
 
 export function shortcutLabel(keys: string, mac = Platform.isMacOS): string {
   return keys
     .replace(/Mod/g, mac ? "⌘" : "Ctrl")
     .replace(/Shift/g, mac ? "⇧" : "Shift")
-    .replace(/Alt/g, mac ? "⌥" : "Alt");
+    .replace(/Alt/g, mac ? "⌥" : "Alt")
+    .replace(/Drag/g, t("ui.shortcut_key_drag"));
 }
 
 /** "Keyboard shortcuts": the map's keys, and where to give the VAM commands hotkeys of one's own. */

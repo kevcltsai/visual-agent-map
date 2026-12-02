@@ -380,12 +380,12 @@ const valueOf = page => typeof page.displayValue === 'function' ? page.displayVa
 const statusOf = page => typeof page.status === 'function' ? page.status() : page.status;
 const pageNamed = (tab, name) => allPages(tab.getSettingDefinitions()).find(p => p.name === name);
 
-test('settings page: five top-level groups in order, eighteen rows (the Picture book heading, four model rows, the calls-per-book row and a note sit in the AI group; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
+test('settings page: five top-level groups in order, nineteen rows (the AI task time limit, the Picture book heading, four model rows, the calls-per-book row and a note sit in the AI group; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
   const { tab } = groupedTab();
   const defs = tab.getSettingDefinitions();
   assert.ok(defs.every(d => d.type === 'group'), 'the top level holds only groups');
   assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Notes', 'Map', 'Advanced']);
-  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 18);
+  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 19);
   assert.deepEqual(plain(pagesOf(defs).map(p => p.name)), ['AI connection', 'Note style', 'Advanced and troubleshooting']);
   const note = pageNamed(tab, 'Note style');
   assert.deepEqual(plain(pagesOf(note.items).map(p => p.name)), [], 'the "By topic type" sub-page is gone (grilling Q11)');
@@ -714,6 +714,13 @@ test('turning records off asks keep/delete with count N', async () => {
     assert.equal(w.enabled, false);
     assert.deepEqual(trashed, []);
   }
+});
+
+test('AI task time limit: a saved choice is kept, anything else falls back to 3 minutes', () => {
+  const { settingsFromSaved } = load('settings-from-saved.ts');
+  assert.equal(settingsFromSaved(null, 'en').aiTaskTimeoutMinutes, 3);
+  assert.equal(settingsFromSaved({ aiTaskTimeoutMinutes: 20 }, 'en').aiTaskTimeoutMinutes, 20);
+  for (const bad of [7, 0, -5, 'ten', 600]) assert.equal(settingsFromSaved({ aiTaskTimeoutMinutes: bad }, 'en').aiTaskTimeoutMinutes, 3);
 });
 
 test('saved settings normalization is available without the plugin shell and preserves its public facade', () => {

@@ -1,6 +1,7 @@
 import { sectionLookup, type DetailTemplate } from "../../../ai/detail-templates";
 import { fencedLines } from "../../../ai/markdown-blocks";
 import { translateNote, type ContentLanguage } from "../../../i18n";
+import { withoutHiddenCallouts } from "../../book/chapter-file";
 import { linksOf, normalNumber, noteNumbers } from "../../evidence-tokens";
 import { carryForwardSources } from "./carry-sources";
 
@@ -127,7 +128,11 @@ export function keepDroppedContent(input: {
   const { template, language } = input;
   // A mermaid fence is a chart: the chart step may draw it again and its numbers are not facts (the merge check ignores them
   // too), so it is neither compared nor put back.
-  const oldDetail = withoutMermaid(input.oldDetail);
+  // The program's own callouts (the hidden work log, a review or trial box with its owner marker) are not the author's text: their
+  // owners write them again, so they are neither compared nor put back as visible quotes.
+  const oldDetail = withoutMermaid(
+    withoutHiddenCallouts(input.oldDetail.replace(/\r\n/g, "\n").split("\n")).join("\n")
+  );
   const logHeadings = template.sections
     .filter(section => section.role === "log")
     .flatMap(section => [section.name, ...section.aliases]);

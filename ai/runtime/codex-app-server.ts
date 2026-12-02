@@ -62,6 +62,8 @@ export interface CodexAppServerOptions {
   /** Reads a file outside the vault (Obsidian's FileSystemAdapter.readLocalFile); needed only for generated images saved to disk. */
   readLocalFile?: ReadLocalFile;
   onLog?: (level: "info" | "warn" | "error", message: string) => void;
+  /** Time limit for a turn whose controls set none; read at each turn so a settings change applies at once. */
+  taskTimeoutMs?: () => number;
 }
 
 interface RpcResponse {
@@ -358,6 +360,7 @@ export class CodexAppServerRuntime {
 
     let timedOut = false,
       interruptRequested = false;
+    const limitMs = controls?.timeoutMs ?? this.options.taskTimeoutMs?.() ?? TURN_TIMEOUT_MS;
     const completed = new Promise<string>((resolve, reject) => {
       const timeout = window.setTimeout(() => {
         this.turns.delete(threadId);
@@ -368,10 +371,10 @@ export class CodexAppServerRuntime {
             controls?.timeoutMessage ??
               (controls?.timeoutMs
                 ? t("ui.ai_task_exceeded_0_minutes", Math.ceil(controls.timeoutMs / 60_000))
-                : t("ui.the_ai_task_exceeded_3_minutes_vam_attempts_to_interrupt_it"))
+                : t("ui.the_ai_task_exceeded_0_minutes_vam_attempts_to_interrupt_it", Math.ceil(limitMs / 60_000)))
           )
         );
-      }, controls?.timeoutMs ?? TURN_TIMEOUT_MS);
+      }, limitMs);
       this.turns.set(threadId, {
         messages: [],
         visibleMessages: new Map(),

@@ -407,15 +407,16 @@ test('V4d: in a down map moved and copied topics go below their parent, not to i
 });
 
 test('V5: an AIM map offers no direction in the Layout menu', async () => {
-  // A10: P1.4 "Tidy map" replaces the "Auto layout" menu item (same action), so the last title changed.
-  const original = ['Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3', '---', 'Tidy map'];
+  // Canvas controls cleanup P2: "Tidy map" is the first item; this double has no submenus, so each submenu's entries follow its row.
+  const levels = ['Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3'];
+  const original = ['Tidy map', 'Tidy map after fold / unfold', '---', 'Expand / collapse', ...levels];
   const h = await harness(tree4);
   h.view.map.aim = { version: 1, branches: [], runs: [], pendingCommits: [] };
   h.view.openLayoutMenu({});
   assert.deepEqual(h.menuTitles(), original);
   h.view.map.aim = undefined;
   h.view.openLayoutMenu({});
-  assert.deepEqual(h.menuTitles(), ['Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3', '---', RIGHT_TITLE, LEFT_TITLE, 'Lay out downward', 'Lay out upward', 'Lay out balanced left and right', 'Lay out radially', 'Lay out as a timeline', 'Lay out as a fishbone', '---', 'Compact spacing', 'Standard spacing', 'Spacious spacing', 'Tidy map']);
+  assert.deepEqual(h.menuTitles(), ['Tidy map', 'Tidy map after fold / unfold', '---', 'Direction', RIGHT_TITLE, LEFT_TITLE, 'Lay out downward', 'Lay out upward', 'Lay out balanced left and right', 'Lay out radially', 'Lay out as a timeline', 'Lay out as a fishbone', 'Spacing', 'Compact spacing', 'Standard spacing', 'Spacious spacing', 'Expand / collapse', ...levels]);
 });
 
 // ---- P3: the map chat's new cards follow the map's direction. ----

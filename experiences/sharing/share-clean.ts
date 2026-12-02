@@ -264,7 +264,8 @@ export function cleanShareMarkdown(md: string, ctx: ShareCleanContext): ShareCle
     result +=
       cleanSegment(dropWritebackBackupLines(text.slice(from, range.start)), ctx, out) +
       (range.comment
-        ? cleanSegment(text.slice(range.start, range.end), ctx, out, true)
+        ? // A lone `%%` (e.g. a neutralized `％％vam-review:…%%` marker) opens a range the renderer may still show: drop the line here too.
+          cleanSegment(dropWritebackBackupLines(text.slice(range.start, range.end)), ctx, out, true)
         : text.slice(range.start, range.end));
     from = range.end;
   }

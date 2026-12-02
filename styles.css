@@ -76,6 +76,13 @@
 .vam-chat-added-hint .vam-chat-added-locate { height: auto; padding: 2px 6px; background: transparent; box-shadow: none; color: var(--text-accent); }
 .vam-canvas.has-selection-bar .vam-chat-added-hint { margin-bottom: 44px; }
 .vam-zoom { min-width: 52px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+/* Drag | Select switch and the Layout button, after the zoom buttons. */
+.vam-zoom-controls .vam-controls-sep { width: 1px; align-self: stretch; margin: 2px 3px; background: var(--background-modifier-border); }
+.vam-select-toggle { display: inline-flex; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); overflow: hidden; }
+.vam-zoom-controls .vam-select-toggle-segment { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 0; color: var(--text-muted); }
+.vam-zoom-controls .vam-select-toggle-segment.is-active { background: var(--background-modifier-active-hover); box-shadow: inset 0 0 0 1px var(--interactive-accent); color: var(--text-normal); }
+.vam-select-toggle-key { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.vam-zoom-controls .vam-layout-button { padding: 0 10px; color: var(--text-muted); }
 /* Token usage: the button at the left end of the zoom controls and the popover above them. */
 .vam-zoom-controls > .vam-usage-button { width: auto; gap: 4px; padding: 0 6px; font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .vam-usage-button[aria-expanded="true"] { background: var(--background-modifier-hover); color: var(--text-normal); box-shadow: inset 0 0 0 1px var(--interactive-accent); }
@@ -1154,55 +1161,34 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 
 
 
-.vam-context-ai-launcher { position: fixed; z-index: var(--layer-menu); padding: 4px 10px; border-radius: 999px; box-shadow: var(--shadow-s); font-size: var(--font-ui-small); }
-.vam-context-ai-launcher[hidden] { display: none; }
-.vam-context-ai-panel { position: fixed; z-index: var(--layer-popover); display: flex; flex-direction: column; max-height: calc(100vh - 24px); overflow: hidden; box-sizing: border-box; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-l); background: var(--background-primary); box-shadow: var(--shadow-l); }
-.vam-context-ai-panel [hidden] { display: none; }
-.vam-context-ai-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 10px 0 16px; }
-.vam-context-ai-header h3 { margin: 0; font-size: var(--font-ui-medium); font-weight: 650; }
-.vam-context-ai-close { flex: 0 0 auto; }
-.vam-context-ai-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; padding: 4px 16px 0; }
-.vam-context-ai-body > * { flex-shrink: 0; }
-.vam-context-ai-intro { margin: 0 0 12px; font-size: var(--font-ui-smaller); line-height: 1.45; }
-.vam-context-ai-source { margin: 0 0 14px; padding: 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
-.vam-context-ai-source figcaption { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-context-ai-source > :first-child:not(figcaption) { margin-bottom: 6px; }
-.vam-context-ai-panel.has-result .vam-context-ai-quote { max-height: 48px; }
-.vam-context-ai-quote { max-height: 96px; margin: 0; padding: 0; overflow: auto; border: 0; color: var(--text-normal); font-size: var(--font-ui-small); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.vam-context-ai-presets { display: flex; flex-wrap: wrap; gap: 6px; }
-.vam-context-ai-preset { display: inline-flex; align-items: center; gap: 6px; }
-.vam-context-ai-preset-icon { display: inline-flex; color: var(--text-muted); }
-.vam-context-ai-preset-icon svg { width: 15px; height: 15px; }
-.vam-context-ai-preset.is-active { box-shadow: inset 0 0 0 1px var(--interactive-accent); color: var(--text-accent); opacity: 1; }
-.vam-context-ai-preset.is-active .vam-context-ai-preset-icon { color: var(--text-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
-.vam-context-ai-disclosure { margin: 6px 0 12px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-context-ai-instruction, .vam-context-ai-output { display: block; box-sizing: border-box; width: 100%; resize: vertical; font-size: var(--font-ui-small); line-height: 1.5; }
-.vam-context-ai-instruction { min-height: 3.4em; }
-.vam-context-ai-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; white-space: nowrap; border: 0; }
-.vam-context-ai-status { display: flex; align-items: flex-start; gap: 8px; min-height: 1.5em; margin: 8px 0 0; color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: pre-wrap; overflow-wrap: anywhere; }
-.vam-context-ai-status:empty { min-height: 0; margin: 0; }
-.vam-context-ai-status.is-running::before { content: ""; flex: 0 0 auto; width: 7px; height: 7px; margin-top: 0.45em; border-radius: 50%; background: var(--interactive-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
-.vam-context-ai-result { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
-.vam-context-ai-diff { display: flex; flex-direction: column; gap: 4px; }
-.vam-context-ai-label { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: 600; }
-.vam-context-ai-before { display: block; max-height: 96px; overflow-y: auto; padding: 6px 8px; border-radius: var(--radius-s); background: rgba(var(--color-red-rgb), 0.08); color: var(--text-muted); font-size: var(--font-ui-small); white-space: pre-wrap; overflow-wrap: anywhere; }
-.vam-context-ai-output { min-height: 7em; }
-.vam-context-ai-preview { overflow: auto; max-height: 320px; }
-.vam-context-ai-preview:empty { display: none; }
-.vam-context-ai-image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin-top: 12px; }
-.vam-context-ai-image-choice { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); transition: border-color 120ms ease-out; }
-.vam-context-ai-image-choice.is-selected { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
-.vam-context-ai-image-choice.is-broken { display: none; }
-.vam-context-ai-image-pick { display: flex; flex-direction: column; align-items: stretch; gap: 4px; height: auto; padding: 0; border: 0; box-shadow: none; background: transparent; text-align: left; }
-.vam-context-ai-image-pick img { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: var(--radius-s); background: var(--background-secondary); object-fit: cover; }
-.vam-context-ai-image-title { overflow: hidden; color: var(--text-normal); font-size: var(--font-ui-smaller); text-overflow: ellipsis; white-space: nowrap; }
-.vam-context-ai-image-choice a { font-size: var(--font-ui-smaller); }
-.vam-context-ai-footer { display: flex; flex-direction: column; gap: 8px; margin: 14px -16px 0; padding: 10px 16px 12px; border-top: 1px solid var(--background-modifier-border); background: var(--background-primary); position: sticky; bottom: 0; }
-.vam-context-ai-result-actions, .vam-context-ai-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-.vam-context-ai-shortcut { flex: 1 1 auto; color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-context-ai-panel.is-running .vam-context-ai-output { opacity: 0.6; }
+.vam-annotation { border-bottom: 1px solid rgba(var(--color-yellow-rgb), 0.9); background: rgba(var(--color-yellow-rgb), 0.22); }
+.vam-annotation.is-failed { border-bottom-style: dashed; border-bottom-color: rgba(var(--color-orange-rgb), 0.9); background: rgba(var(--color-orange-rgb), 0.18); }
+::highlight(vam-annotation) { background-color: rgba(var(--color-yellow-rgb), 0.22); }
+::highlight(vam-annotation-failed) { background-color: rgba(var(--color-orange-rgb), 0.18); }
+.vam-annotation-header { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; }
+.vam-annotation-header[hidden] { display: none; }
+.vam-annotation-header.is-in-note { display: flex; justify-content: flex-end; flex-wrap: wrap; margin: 0; padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); }
+.vam-annotation-header.is-in-note[hidden] { display: none; }
+.vam-annotation-status { color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
+.vam-annotation-status:empty { display: none; }
+.vam-annotation-status.is-running { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--background-modifier-hover); color: var(--text-normal); }
+.vam-annotation-status.is-running::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--interactive-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
+.vam-annotation-stop { height: auto; padding: 0 6px; border: 0; box-shadow: none; background: none; color: var(--text-accent); font-size: var(--font-ui-smaller); text-decoration: underline; }
+.vam-annotation-run { height: auto; padding: 2px 10px; border-radius: 999px; font-size: var(--font-ui-smaller); white-space: nowrap; }
+.vam-annotation-run[hidden] { display: none; }
+.vam-annotation-button { display: inline-flex; align-items: center; gap: 2px; }
+.vam-annotation-button.is-active { background: var(--background-modifier-active-hover); color: var(--text-accent); }
+.vam-annotation-icon, .vam-annotation-caret { display: inline-flex; }
+.vam-annotation-caret svg { width: 12px; height: 12px; }
+.vam-annotation-badge { min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-smaller); line-height: 16px; text-align: center; }
+.vam-annotation-badge[hidden] { display: none; }
+.vam-annotation-box, .vam-annotation-card { position: fixed; z-index: var(--layer-popover); display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-l); }
+.vam-annotation-box { flex-direction: row; align-items: flex-end; }
+.vam-annotation-input { flex: 1 1 auto; box-sizing: border-box; width: 100%; min-height: 3.2em; resize: vertical; font-size: var(--font-ui-small); line-height: 1.45; }
+.vam-annotation-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.vam-annotation-reason { margin: 0; color: var(--text-warning); font-size: var(--font-ui-smaller); line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) {
-  .vam-context-ai-preset.is-active .vam-context-ai-preset-icon, .vam-context-ai-status.is-running::before { animation: none; }
+  .vam-annotation-status.is-running::before { animation: none; }
 }
 
 .vam-image-action { position: fixed; z-index: var(--layer-notice); }
@@ -1979,27 +1965,29 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .has-topic-chat.vam-canvas-overlay { z-index: 5; }
 .vam-topic-chat-input { padding: 0; font: inherit; line-height: var(--line-height-normal); }
 .vam-topic-chat-input::placeholder { color: var(--text-faint); }
+.vam-topic-chat-kinds { display: flex; flex-wrap: wrap; gap: 16px; }
+.vam-topic-chat-methods { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.vam-topic-chat-methods::-webkit-scrollbar { display: none; }
+.vam-topic-chat-composer .vam-topic-chat-methods button.vam-topic-chat-method { flex: 0 0 auto; white-space: nowrap; }
+.vam-topic-chat-composer button.vam-topic-chat-action, .vam-topic-chat-composer button.vam-topic-chat-method { height: auto; border: 0; background: transparent; box-shadow: none; font-size: var(--font-ui-small); cursor: pointer; }
+.vam-topic-chat-composer button.vam-topic-chat-action { padding: 2px 2px 4px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--text-muted); }
+.vam-topic-chat-composer button.vam-topic-chat-action[aria-pressed="true"] { border-bottom-color: var(--interactive-accent); color: var(--text-accent); font-weight: var(--font-semibold); }
+.vam-topic-chat-composer button.vam-topic-chat-method { padding: 2px 8px; border-radius: 999px; color: var(--text-normal); font-size: var(--font-ui-smaller); }
+.vam-topic-chat-composer button.vam-topic-chat-method[aria-pressed="true"] { background: hsla(var(--interactive-accent-hsl), 0.15); color: var(--text-accent); font-weight: var(--font-semibold); }
+.vam-topic-chat-composer button.vam-topic-chat-action:hover:not(:disabled), .vam-topic-chat-composer button.vam-topic-chat-method:hover:not(:disabled) { color: var(--text-normal); background-color: var(--background-modifier-hover); }
+.vam-topic-chat-composer button.vam-topic-chat-action:disabled, .vam-topic-chat-composer button.vam-topic-chat-method:disabled { opacity: 0.5; cursor: default; }
 .vam-topic-chat-foot { display: flex; align-items: center; gap: 6px; }
 .vam-topic-chat-web { display: flex; align-items: center; gap: 6px; padding: 4px 8px; color: var(--text-normal); cursor: pointer; }
-.vam-topic-chat-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.vam-topic-chat-chip { display: inline-flex; align-items: center; max-width: 100%; padding: 1px 8px; border: 1px solid var(--background-modifier-border); border-radius: 999px; background: var(--background-secondary); font-size: var(--font-ui-smaller); }
-.vam-topic-chat-chip.is-kind { border-color: var(--interactive-accent); color: var(--text-accent); }
-.vam-topic-chat-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vam-topic-chat-foot button.vam-topic-chat-plus, .vam-topic-chat-foot button.vam-topic-chat-settings { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; min-width: 24px; height: 28px; min-height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--text-muted); cursor: pointer; }
-.vam-topic-chat-foot button.vam-topic-chat-plus:hover, .vam-topic-chat-foot button.vam-topic-chat-settings:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
-.vam-topic-chat-plus .svg-icon, .vam-topic-chat-settings .svg-icon { width: 16px; height: 16px; }
+.vam-topic-chat-foot button.vam-topic-chat-settings { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; min-width: 24px; height: 28px; min-height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--text-muted); cursor: pointer; }
+.vam-topic-chat-foot button.vam-topic-chat-settings:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.vam-topic-chat-settings .svg-icon { width: 16px; height: 16px; }
 .vam-topic-chat-web-label { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-topic-chat-spacer { flex: 1 1 auto; }
-.vam-topic-chat-plus-menu, .vam-topic-chat-settings-menu { position: absolute; left: 6px; bottom: 40px; z-index: var(--layer-popover); box-sizing: border-box; display: flex; flex-direction: column; max-width: calc(100% - 12px); max-height: min(60vh, 24em); overflow-y: auto; padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); cursor: default; }
-.vam-topic-chat-plus-menu { min-width: 200px; }
+.vam-topic-chat-settings-menu { position: absolute; left: 6px; bottom: 40px; z-index: var(--layer-popover); box-sizing: border-box; display: flex; flex-direction: column; max-width: calc(100% - 12px); max-height: min(60vh, 24em); overflow-y: auto; padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); cursor: default; }
 .vam-topic-chat-settings-menu { width: 260px; gap: 2px; }
-.vam-topic-chat-plus-menu[hidden], .vam-topic-chat-settings-menu[hidden] { display: none; }
-.vam-topic-chat-plus-menu hr, .vam-topic-chat-settings-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--background-modifier-border); }
+.vam-topic-chat-settings-menu[hidden] { display: none; }
+.vam-topic-chat-settings-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--background-modifier-border); }
 .vam-topic-chat-menu-label { padding: 4px 8px 2px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-topic-chat-composer button.vam-topic-chat-plus-item { display: block; width: 100%; height: auto; padding: 4px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; cursor: pointer; }
-.vam-topic-chat-composer button.vam-topic-chat-plus-item:hover:not(.is-disabled), .vam-topic-chat-composer button.vam-topic-chat-plus-item:focus-visible { background: var(--background-modifier-hover); }
-.vam-topic-chat-composer button.vam-topic-chat-plus-item[aria-checked="true"] { color: var(--text-accent); }
-.vam-topic-chat-composer button.vam-topic-chat-plus-item.is-disabled { color: var(--text-muted); cursor: default; }
 .vam-topic-chat-scope, .vam-topic-chat-sources { padding: 0 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-topic-chat-web-note { padding: 0 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-topic-chat-progress { padding: 0; }
@@ -2177,6 +2165,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 /* Zoom tiers (view-only, see zoom-tier.ts). Overview (below 60%): only the title, anomaly labels and the stop button show; the rest is hidden with visibility, so no card changes size. */
 .vam-viewport.is-zoom-overview .vam-node > :not(svg) { visibility: hidden; }
 .vam-viewport.is-zoom-overview .vam-node > .vam-card-title, .vam-viewport.is-zoom-overview .vam-node > .vam-card-title-input { visibility: visible; }
+/* Overview: the title grows as the map zooms out (zoom keeps a topic's own text size and wraps inside the card), up to 2.2 times and two lines, so the topic stays readable. It is placed over the card (absolute, inside the padding) so the card keeps its size. */
+.vam-viewport.is-zoom-overview .vam-node > .vam-card-title { --vam-overview-title-zoom: min(2.2, calc(0.9 / var(--vam-zoom, 1))); zoom: var(--vam-overview-title-zoom); position: absolute; inset: calc(var(--vam-card-padding) / var(--vam-overview-title-zoom)); margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 2lh; overflow: hidden; }
 .vam-viewport.is-zoom-overview .vam-node-header > :not(.vam-status-error):not(.vam-node-stop) { visibility: hidden; }
 .vam-viewport.is-zoom-overview .vam-node-header > .vam-status-error, .vam-viewport.is-zoom-overview .vam-node-header > .vam-node-stop { visibility: visible; transform: scale(calc(0.85 / var(--vam-zoom, 1))); transform-origin: left center; }
 /* Detail (above 125%): the summary may take up to 8 lines and one more line counts links, type and sub-topics (built into every card, shown here only). */
@@ -2291,6 +2281,16 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-edges .vam-edge.is-dep-run, .vam-edges .vam-edge-dep-overlay.is-dep-run { stroke: var(--interactive-accent); stroke-width: 3; opacity: 1; }
 .vam-edges .vam-edge.is-dep-read, .vam-edges .vam-edge-dep-overlay.is-dep-read { stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 4 4; opacity: 1; }
 .vam-prompt-arrow { fill: var(--text-faint); stroke: none; }
+/* Bottom-up analysis trees: purple conclusion frame, conclusion / evidence tags, the evidence count, a kind label over each root, and purple lines with an arrow at the parent's end. */
+.vam-edge.vam-edge-analysis { stroke: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke-width: 2; }
+.vam-analysis-arrow { fill: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke: none; }
+/* 0,3,0 and after the research-frame rules, so the conclusion keeps its solid frame on an unresearched (idea) or queued card; an error frame still wins. */
+.vam-node:not([data-aim-kind], [data-status="error"])[data-tree-role="root"] { border: 1.5px solid var(--interactive-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 15%, transparent); }
+.vam-node .vam-tree-tag { padding: 1px 7px; border-radius: 5px; font-weight: 700; background: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-secondary)); color: color-mix(in srgb, var(--interactive-accent) 45%, var(--text-normal)); }
+.vam-node[data-tree-role="root"] .vam-tree-tag { background: var(--interactive-accent); color: var(--text-on-accent); }
+.vam-node .vam-tree-count { margin-left: auto; padding: 1px 6px; border-radius: 5px; font-size: var(--font-ui-smaller); background: var(--background-modifier-border); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.vam-node .vam-tree-kind-label { position: absolute; left: 0; bottom: calc(100% + 6px); padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: 999px; font-size: var(--font-ui-small); line-height: 1.3; white-space: nowrap; pointer-events: none; background: var(--background-secondary); color: var(--text-muted); }
+.vam-node .vam-tree-kind-label[data-tree-kind="analysis"] { background: color-mix(in srgb, var(--interactive-accent) 15%, var(--background-secondary)); border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border)); color: color-mix(in srgb, var(--interactive-accent) 45%, var(--text-normal)); }
 .vam-menu-hint { margin-inline-start: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
 .vam-living-reader { display: flex; flex-direction: column; min-height: 0; gap: 8px; padding: 12px; }
@@ -2319,12 +2319,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-ai-card-pop-chip.is-replaced { flex-wrap: wrap; border-color: var(--text-error); }
 .vam-ai-card-pop-chip-warn { color: var(--text-error); font-size: var(--font-ui-smaller); }
 .vam-ai-card-pop-chip-confirm { font-size: var(--font-ui-smaller); }
-.vam-node.is-layout-preview { border-style: solid; box-shadow: 0 0 0 2px var(--interactive-accent), var(--shadow-s); }
-.vam-layout-ghost { position: absolute; box-sizing: border-box; pointer-events: none; border: 1.5px dashed var(--text-faint); border-radius: var(--vam-radius-card, 12px); }
-.vam-layout-preview-bar { inset: 8px auto auto 50%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: min(92%, 640px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border: 1px solid var(--interactive-accent); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); font-size: var(--font-ui-small); }
-.vam-layout-preview-main { display: flex; align-items: center; gap: 8px; }
-.vam-layout-preview-main > span { flex: 1 1 auto; min-width: 0; }
-.vam-layout-preview-note { color: var(--text-warning); }
 .vam-outline-handle { flex: 0 0 14px; cursor: grab; color: var(--text-faint); font-size: var(--font-ui-smaller); line-height: 1; text-align: center; user-select: none; }
 .vam-outline-row:hover .vam-outline-handle { color: var(--text-muted); }
 .vam-outline-row.is-dragging { opacity: 0.5; }
@@ -2373,7 +2367,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 
 /* B09: the selection bar's reason line (V3.3 P1.8f) and the reason under a greyed row of its ⋯ menu. */
 .vam-selection-bar.has-why { flex-wrap: wrap; row-gap: var(--vam-space-1); }
-.vam-selection-bar > .vam-selection-why { flex: 1 0 100%; order: 1; overflow: visible; white-space: normal; color: var(--vam-muted); }
+.vam-selection-bar > .vam-selection-why { flex: 1 0 100%; order: -1; overflow: visible; white-space: normal; color: var(--vam-muted); }
 .vam-canvas.has-selection-bar.has-selection-why { padding-bottom: 68px; }
 .vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint { margin-bottom: 68px; }
 .menu-item.vam-menu-item-has-why { flex-wrap: wrap; }
@@ -2404,7 +2398,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-analysis-mode button { flex: 1; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .vam-analysis-mode button.is-active { background: var(--background-modifier-active-hover); color: var(--text-accent); font-weight: var(--font-semibold); }
 .vam-analysis-review { display: flex; flex-direction: column; gap: var(--size-4-2); margin-top: var(--size-4-3); max-width: 44rem; margin-inline: auto; width: 100%; }
-.vam-analysis-review-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); position: sticky; bottom: 0; padding-block: var(--size-4-2); background: var(--background-primary); }
 .vam-analysis-outline { display: flex; flex-direction: column; gap: var(--size-2-2); max-height: 40vh; overflow-y: auto; }
 .vam-analysis-row { display: flex; align-items: center; gap: var(--size-4-2); padding-left: calc(var(--vam-analysis-depth, 0) * var(--size-4-5)); }
 .vam-analysis-title { flex: 1; min-width: 0; }
@@ -2415,3 +2408,20 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-analysis-issue { color: var(--text-error); }
 .vam-analysis-note { color: var(--text-muted); }
 .vam-analysis-banner:not(:empty) { padding: var(--size-4-2); border-radius: var(--radius-s); background: var(--background-secondary); }
+
+.vam-selection-bar > .vam-selection-sep { flex: 0 0 1px; align-self: stretch; margin: 4px 2px; background: var(--background-modifier-border); }
+.vam-selection-bar .vam-selection-key { margin-inline-start: 6px; padding: 0 4px; border: 1px solid var(--background-modifier-border); border-radius: 4px; font-size: var(--font-ui-smaller); color: var(--vam-muted); }
+/* A narrow pane (under 480px): the selection bar may wrap to several rows, so the zoom cluster and the hints sit above all of them instead of under the bar. */
+@container (max-width: 480px) {
+  .vam-selection-bar { flex-wrap: wrap; }
+  .vam-canvas.has-selection-bar .vam-zoom-controls, .vam-canvas.has-selection-bar .vam-canvas-hint, .vam-canvas.has-selection-bar .vam-chat-added-hint { margin-bottom: 132px; }
+  .vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-chat-added-hint { margin-bottom: 156px; }
+}
+
+/* Build Analysis Tree: the step bar and the "where to put it" choice (analysis-tree v3, page 1 and 2 share one window) */
+.vam-analysis-steps { display: flex; flex-wrap: wrap; gap: var(--size-2-3); margin-bottom: var(--size-4-2); font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.vam-analysis-step { border: 1px solid var(--background-modifier-border); border-radius: 999px; padding: 1px var(--size-4-2); }
+.vam-analysis-step.on { border-color: var(--interactive-accent); color: var(--text-accent); background: var(--background-modifier-hover); }
+.vam-analysis-form [hidden] { display: none; }
+.vam-analysis-placement { display: flex; flex-wrap: wrap; gap: var(--size-4-4); }
+.vam-analysis-placement-option { display: flex; align-items: center; gap: var(--size-2-3); }

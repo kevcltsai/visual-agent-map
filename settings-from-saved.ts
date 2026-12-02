@@ -3,6 +3,7 @@ import { normalizeTemplates } from "./ai/detail-templates";
 import { normalizePresets } from "./ai/prompt-presets";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import {
+  AI_TASK_TIMEOUT_CHOICES,
   DEFAULT_SETTINGS,
   defaultProofModel,
   normalizeMapChatWidth,
@@ -135,6 +136,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapChatOpen: normalizeMapChatOpen(saved?.mapChatOpen),
     mapChatImageMode: normalizeMapChatImageMode(saved?.mapChatImageMode),
     mapChatRecords: saved?.mapChatRecords === true,
+    autoTidyOnFold: saved?.autoTidyOnFold === true,
     livingEditorDrafts: normalizeEditorDrafts(saved?.livingEditorDrafts),
     experimentalArgumentMap: saved?.experimentalArgumentMap === true,
     bookPlanModel: savedModel(saved?.bookPlanModel, DEFAULT_SETTINGS.bookPlanModel),
@@ -143,6 +145,9 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     bookProofModel: savedModel(saved?.bookProofModel, defaultProofModel(bookWriteModel)),
     bookCallLimit: clampBudgetLimit(saved?.bookCallLimit),
     cliReasoning: normalizeReasoningLevel(saved?.cliReasoning),
+    aiTaskTimeoutMinutes: (AI_TASK_TIMEOUT_CHOICES as readonly number[]).includes(Number(saved?.aiTaskTimeoutMinutes))
+      ? Number(saved?.aiTaskTimeoutMinutes)
+      : DEFAULT_SETTINGS.aiTaskTimeoutMinutes,
     previewScale:
       saved?.previewScale !== undefined
         ? clampPreviewScale(saved.previewScale)

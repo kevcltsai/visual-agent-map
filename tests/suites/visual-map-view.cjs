@@ -787,7 +787,7 @@ const selectionView = (load, extra = {}, shim = obsidian) => {
 };
 // Replaces the view's menu with a recorder; the returned function clicks a button and gives back the entries it listed.
 const recordMenus = view => {
-  view.newMenu = () => { const entries = []; const menu = { entries, addItem(build) { const it = {}; const chain = { setTitle(t) { it.title = t; return chain; }, setIcon() { return chain; }, setDisabled(v) { it.disabled = v; return chain; }, setChecked() { return chain; }, onClick(fn) { it.fn = fn; return chain; } }; build(chain); entries.push(it); return menu; }, addSeparator() { return menu; }, showAtMouseEvent() { view.lastMenu = menu; } }; return menu; };
+  view.newMenu = () => { const entries = []; const menu = { entries, addItem(build) { const it = {}; const chain = { setTitle(t) { it.title = t; return chain; }, setIcon() { return chain; }, setWarning(v) { it.warning = v; return chain; }, setDisabled(v) { it.disabled = v; return chain; }, setChecked() { return chain; }, onClick(fn) { it.fn = fn; return chain; } }; build(chain); entries.push(it); return menu; }, addSeparator() { return menu; }, showAtMouseEvent() { view.lastMenu = menu; } }; return menu; };
   return button => { view.lastMenu = null; button.handlers.get('click')({ stopPropagation() {} }); return view.lastMenu?.entries ?? []; };
 };
 integrationTest('selection, arrow keys and select-mode toggles repaint only the affected cards and never render', () => {
@@ -885,9 +885,9 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   };
   assert.deepEqual(labels([]), [], 'no card picked: the bar is empty');
   // B09, B19b: Color, Move to…, Merge, Research, ⋯, Done selecting (the "?" is the last row of ⋯).
-  assert.deepEqual(labels(['a']).slice(0, 5), [['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined], ['Merge', false, undefined], ['Research', false, 'Research 1 topic']]);
-  assert.deepEqual(labels(['a', 'b', 'c']).slice(0, 5), [['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined], ['Merge', false, 'Merge 3 topics'], ['Research', false, 'Research 3 topics']]);
-  assert.deepEqual(labels(['a', 'b', 'c']).map(([text]) => text), ['Color ▾', 'Size ▾', 'Move to…', 'Merge', 'Research', '⋯', 'Done selecting']);
+  assert.deepEqual(labels(['a']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 1 topic'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
+  assert.deepEqual(labels(['a', 'b', 'c']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 3 topics'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
+  assert.deepEqual(labels(['a', 'b', 'c']).map(([text]) => text), ['Merge', 'Research', 'Color ▾', 'Size ▾', 'Move to…', '⋯', 'Done']);
   const countBar = view.renderSelectionBar(selectionDom()('div'));
   assert.equal(countBar.children[0].text, '3 selected'); assert.match(countBar.children[0].attrs['aria-label'], /^Selected 3: /, 'the names moved to the aria-label');
   const { translate } = load('i18n.ts');
@@ -896,7 +896,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
-  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 topics', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Clear', 'Remove', 'Selection help']);
+  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 topics', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
   view.applySelectionChange(view.selection.replaceMulti(['a']));
   const single = recordMenus(view)(view.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
@@ -1053,7 +1053,6 @@ integrationTest('canvas hint: a solid chip that goes away after the first zoom o
   assert.match(css, /^\.vam-canvas-overlay > \.vam-canvas-hint \{ position: absolute;[^}]*border: 1px solid var\(--background-modifier-border\);[^}]*background: var\(--background-primary\);/m, 'a solid chip with a border');
   const { translate } = load('i18n.ts');
   assert.equal(translate('zh-TW', 'ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open'), '拖曳空白處平移 · Shift＋拖曳框選 · 滾輪縮放 · 方向鍵切換議題');
-  assert.equal(translate('zh-TW', 'ui.drag_to_select_topics_hint'), '拖曳框選 · 按住 Option 拖曳減選 · 按住空白鍵拖曳或用中鍵平移 · 點議題加入或移除');
 });
 integrationTest('a viewport-only write skips the note re-read, while a content write still synchronizes', async () => {
   const { plugin, view, counts } = viewportFixture();
@@ -1329,7 +1328,7 @@ integrationTest('A4 two states: an unselected card keeps links, model and the se
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /\.vam-card-summary-add \{ display: none;/);
 });
-integrationTest('header ⋯ menu: presentation, layout, select several, topic outline and focus mode, then the maintenance entries; map management is not here', () => {
+integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no select several), then the maintenance entries; map management is not here', () => {
   const menus = [];
   const { view } = selectionView(load, { activateOutline: async () => ran.push('outline') }, { ...obsidian, Menu: class Menu { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } } });
   const ran = [];
@@ -1345,23 +1344,27 @@ integrationTest('header ⋯ menu: presentation, layout, select several, topic ou
   view.openMapActions({ currentTarget: button, clientX: 0, clientY: 0 });
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 40, y: 30 }, 'the menu sits under the button, also for a keyboard click');
-  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Layout', 'Select several topics', 'Build Analysis Tree', 'Research all: search the web to fill gaps', 'Topic outline', 'Focus mode', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
-  assert.deepEqual(menu.separators, [7, 9]);
+  // P2: no Layout and no Select several (they live at the bottom right); view | AI | upkeep, a separator between the groups (no group labels: a label is bigger than the items and takes keyboard focus). Research all sits in the AI group.
+  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Topic outline', 'Focus mode', 'Build Bottom-up analysis tree', 'Research all: search the web to fill gaps', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
+  assert.deepEqual(menu.separators, [3, 5]);
   for (const item of menu.items) item.click?.();
-  assert.deepEqual(ran, ['present', 'layout', 'select', 'build', 'outline', 'focus true', 'queued', 'queued', 'keys']);
+  assert.deepEqual(ran, ['present', 'outline', 'focus true', 'build', 'queued', 'queued', 'keys']);
   view.canPresent = () => false;
   view.selection.state.multiSelectMode = true;
   view.openMapActions();
-  assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 5), ['Layout', 'Build Analysis Tree', 'Research all: search the web to fill gaps', 'Topic outline', 'Focus mode'], 'no presentation when it cannot start, no select entry while selecting');
+  assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Topic outline', 'Focus mode', 'Build Bottom-up analysis tree', 'Research all: search the web to fill gaps'], 'no presentation when it cannot start');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const zoomBlock = source.slice(source.indexOf('const zoom = controls.createDiv("vam-zoom-controls")'), source.indexOf('this.stageEl = this.viewportEl.createDiv("vam-stage")'));
-  assert.doesNotMatch(zoomBlock, /presentation|ui\.layout|select_topics/, 'the floating controls keep only zoom, show all and AI chat');
+  const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'renderLayoutButton(zoom)'].map(needle => zoomBlock.indexOf(needle));
+  assert.ok(zoomAt.every(at => at >= 0), 'every floating control is in the zoom block');
+  assert.ok(zoomAt.every((at, i) => !i || zoomAt[i - 1] < at), 'the floating controls hold zoom buttons, then the select toggle, then the layout button');
+  assert.doesNotMatch(zoomBlock, /presentation/, 'presentation stays in the header menu');
   assert.ok(!/iconButton\(zoom, "(workflow|chevrons-down-up)"/.test(source), 'no icon-only layout controls remain');
   const { translate } = load('i18n.ts');
   assert.equal(translate('en', 'ui.select_topics'), 'Select several topics'); assert.equal(translate('zh-TW', 'ui.select_topics'), '選取多個議題');
   assert.equal(translate('en', 'ui.finish_topic_selection'), 'Done selecting'); assert.equal(translate('zh-TW', 'ui.finish_topic_selection'), '完成選取');
   assert.equal(translate('zh-TW', 'ui.organize'), '整理筆記與資料夾'); assert.equal(translate('zh-TW', 'ui.focus_mode'), '專注模式');
-  assert.equal(translate('zh-TW', 'ui.new_map'), '新增心智圖');
+  assert.equal(translate('zh-TW', 'ui.new_map'), '新增 Top-down 心智圖');
 });
 integrationTest('header title ▾ menu: switch, new, then rename and duplicate, then delete set apart as a warning; each entry runs its action', () => {
   const menus = [], dialogs = [];
@@ -1379,7 +1382,7 @@ integrationTest('header title ▾ menu: switch, new, then rename and duplicate, 
   assert.equal(dialogs.length, 0, 'no dialog opens');
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 4, y: 40 }, 'the menu sits under the title');
-  assert.deepEqual(menu.items.map(item => item.title), ['Switch mind map', 'New mind map', 'Rename', 'Duplicate', 'Delete']);
+  assert.deepEqual(menu.items.map(item => item.title), ['Switch mind map', 'New Top-down mind map', 'Rename', 'Duplicate', 'Delete']);
   assert.deepEqual(menu.separators, [2, 4]);
   assert.equal(menu.items.at(-1).warning, true);
   for (const item of menu.items) item.click();
@@ -1440,7 +1443,7 @@ integrationTest('New mind map (title ▾ menu) makes a map at once and imports n
   const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu });
   let made = 0; view.openNewMindMapModal = () => { made++; };
   view.openMapTitleMenu({});
-  menus[0].items.find(item => item.title === 'New mind map').click();
+  menus[0].items.find(item => item.title === 'New Top-down mind map').click();
   assert.equal(made, 1, 'New mind map makes a mind map at once');
   assert.equal(menus.length, 1, 'no second menu opens, so it has no outline import');
   menus.length = 0;
@@ -1486,13 +1489,13 @@ integrationTest('collapse control: sets the flags, fits the map and is a single 
   // Auto layout from the Layout menu re-arranges every topic in one write.
   for (const nodes of [doc.nodes, view.map.nodes]) { nodes.find(item => item.id === 'b').x = 9999; nodes.find(item => item.id === 'c').y = -9999; }
   const writes = saved;
-  // A10：P1.4 整理全圖取代 Auto layout（先預覽）: the menu action only previews; Apply writes.
+  // A10：P1.4 整理全圖取代 Auto layout（先預覽）: the menu action applies at once.
   view.contentEl = { addEventListener() {}, removeEventListener() {} };
-  view.autoLayout(); view.applyTidy(); await view.pending;
+  view.autoLayout(); await view.pending;
   assert.equal(saved, writes + 1, 'one write'); assert.equal(at('b').x, at('a').x + 360, 'auto layout re-arranges the map'); assert.notEqual(at('c').y, -9999);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：收合鈕在同一次變更 arrangeAll；新：局部 layout 下收合不動卡、展開只推開被覆蓋者，只有整圖 layout（radial／timeline／fishbone／argument）才 arrangeAll。
-  assert.match(source, /n\.collapsed = !n\.collapsed;(?:\s*\/\/[^\n]*)*\s*if \(!this\.placesLocally\(map\)\) this\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map; otherwise it places locally');
+  assert.match(source, /n\.collapsed = !n\.collapsed;(?:\s*\/\/[^\n]*)*\s*if \(tidy \|\| !this\.placesLocally\(map\)\) this\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map or the tidy-after-fold switch is on; otherwise it places locally');
 });
 integrationTest('Layout menu offers collapse all, expand all, levels 1 to 3, a separator, the eight arrangements, a separator, the three spacings and Auto layout', () => {
   const menus = [];
@@ -1500,10 +1503,13 @@ integrationTest('Layout menu offers collapse all, expand all, levels 1 to 3, a s
   const { view } = selectionView(load, {}, { ...obsidian, Menu });
   const calls = []; view.collapseTo = levels => calls.push(levels); view.autoLayout = () => calls.push('arrange'); view.setLayout = patch => calls.push(patch.direction ?? patch.spacing);
   view.openLayoutMenu({});
-  assert.deepEqual(menus[0].items.map(item => item.separator ? '---' : item.title), ['Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3', '---', 'Lay out to the right', 'Lay out to the left', 'Lay out downward', 'Lay out upward', 'Lay out balanced left and right', 'Lay out radially', 'Lay out as a timeline', 'Lay out as a fishbone', '---', 'Compact spacing', 'Standard spacing', 'Spacious spacing', 'Tidy map']); // A10：P1.4 整理全圖取代 Auto layout（先預覽）
-  assert.deepEqual(menus[0].items.filter(item => !item.separator).map(item => item.checked), [undefined, undefined, undefined, undefined, undefined, true, false, false, false, false, false, false, false, false, true, false, undefined], 'the current direction and spacing are checked');
-  menus[0].items.filter(item => !item.separator).forEach(item => item.click());
-  assert.deepEqual(calls, [0, null, 1, 2, 3, 'right', 'left', 'down', 'up', 'balanced', 'radial', 'timeline', 'fishbone', 'compact', 'standard', 'spacious', 'arrange']);
+  // P2 (canvas controls cleanup): Tidy map first, a separator, then Direction, Spacing and Expand / collapse (this Menu has no submenus, so each parent row is followed by its choices).
+  assert.deepEqual(menus[0].items.map(item => item.separator ? '---' : item.title), ['Tidy map', 'Tidy map after fold / unfold', '---', 'Direction', 'Lay out to the right', 'Lay out to the left', 'Lay out downward', 'Lay out upward', 'Lay out balanced left and right', 'Lay out radially', 'Lay out as a timeline', 'Lay out as a fishbone', 'Spacing', 'Compact spacing', 'Standard spacing', 'Spacious spacing', 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']);
+  assert.deepEqual(menus[0].items.filter(item => !item.separator).map(item => item.checked), [undefined, false, undefined, true, false, false, false, false, false, false, false, undefined, false, true, false, undefined, undefined, undefined, undefined, undefined, undefined], 'the current direction and spacing are checked');
+  view.plugin.saveSettings = async () => calls.push('saved');
+  menus[0].items.filter(item => !item.separator).forEach(item => item.click?.());
+  assert.equal(view.plugin.settings.autoTidyOnFold, true, 'the switch turns on');
+  assert.deepEqual(calls, ['arrange', 'saved', 'right', 'left', 'down', 'up', 'balanced', 'radial', 'timeline', 'fishbone', 'compact', 'standard', 'spacious', 0, null, 1, 2, 3]);
   const { translate } = load('i18n.ts');
   assert.equal(translate('zh-TW', 'ui.layout'), '排版'); assert.equal(translate('en', 'ui.layout'), 'Layout');
 });
@@ -1759,7 +1765,6 @@ integrationTest('box selection: Shift+drag enters selection mode, an empty box c
 });
 integrationTest('selection gestures: hint texts, remove outline and the pan comment match the new gesture table', () => {
   const { translate } = load('i18n.ts');
-  assert.equal(translate('en', 'ui.drag_to_select_topics_hint'), 'Drag to box-select · Hold Option and drag to deselect · Hold Space and drag, or use the middle button, to pan · Click a topic to add or remove it');
   assert.equal(translate('en', 'ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open'), 'Drag empty space to pan · Shift-drag to box-select · Scroll to zoom · Arrow keys move between topics');
   assert.equal(translate('zh-TW', 'ui.select_subtopics'), '選取子議題'); assert.equal(translate('en', 'ui.select_subtopics'), 'Select subtopics');
   assert.equal(translate('zh-TW', 'ui.select_subtopics_hint'), '選取這個議題底下所有直屬子議題');

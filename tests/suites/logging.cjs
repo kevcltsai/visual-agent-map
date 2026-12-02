@@ -103,7 +103,7 @@ integrationTest('turning exchange logging off during a task stops recording its 
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 integrationTest('a Markdown selection reply that arrives after Stop is logged as failed without being received', async () => {
-  const { Plugin, prepareStep, planStep } = load('tests/fixtures/entries/markdown-call.ts', { obsidian });
+  const { Plugin, prepareStep, annotateStep } = load('tests/fixtures/entries/markdown-call.ts', { obsidian });
   const { AiExchangeLog } = load('ai-exchange-log.ts');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-markdown-stop-'));
   try {
@@ -112,11 +112,11 @@ integrationTest('a Markdown selection reply that arrives after Stop is logged as
     plugin.exchanges = new AiExchangeLog(nodeFsAdapter, path.join(directory, 'exchanges.json'), error => assert.fail(String(error)));
     const stop = new AbortController();
     plugin.aiRuntime.codex = () => ({ runTask: async (_prompt, _model, _effort, _schema, controls) => { controls.onRequest({ input: 'sent prompt' }); stop.abort(); return 'late reply'; } });
-    const prepared = prepareStep(planStep, { instruction: 'Condense', selected: 'Selected text', context: '', hasImage: false });
+    const prepared = prepareStep(annotateStep, { note: 'Selected text', mode: 'full', targets: [{ id: 't1', kind: 'text', from: 0, to: 13, original: 'Selected text', annotations: [{ id: 'a1', quote: 'Selected text', instruction: 'Condense' }] }], language: 'English' });
     await assert.rejects(plugin.runMarkdownContextAi(prepared, 'test-model', stop.signal));
     await plugin.exchanges.flush();
     const [entry] = plugin.exchanges.getEntries();
-    assert.equal(entry.step, 'markdown.plan@1'); assert.match(entry.request, /sent prompt/);
+    assert.equal(entry.step, 'markdown.annotate@1'); assert.match(entry.request, /sent prompt/);
     assert.equal(entry.response, ''); assert.equal(entry.status, 'failed');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });

@@ -9,7 +9,6 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const { load: loadModule, loadSource } = require('./support-replay.cjs');
 const support = require('./support.cjs');
-const { runPanel } = require('./support-selection-ai.cjs');
 
 const { LANGUAGES, snapshotCollector } = require('./support-prompt-snapshots.cjs');
 const { record, recordContext, compareTest } = snapshotCollector({ directory: path.join(__dirname, 'snapshots', 'prompts'), generator: 'tests/prompt-snapshots.cjs', minimum: 100 });
@@ -263,15 +262,14 @@ test('collect snapshots: Markdown context and shared services', async () => {
     const imageChatContext = buildMapChatContext({ mapTitle: 'Map title', outline: chatOutline, selected: [], references: [], snippets: [], files: [], history: [], selectedImage: { id: 'img1', kind: 'annotated', note: 'Beef cuts', anchors: [{ id: 'anc-1', x: 0.25, y: 0.5, note: 'Ribeye' }], relations: [{ kind: 'related', from: 'anc-1', to: 'n2' }], imageAttached: true } });
     record(`map-chat-image.${tag}`, 'core/map-chat-service.ts buildMapChatPrompt (annotated image selected)', language, buildMapChatPrompt({ language, message: 'Mark the brisket on the picture', context: imageChatContext, model: 'm', reasoning: 'low' }), MAP_CHAT_SCHEMA);
   }
-  const { planStep } = support.load('experiences/markdown-context/steps/plan/step.ts', { obsidian: support.obsidian });
-  const planPrompt = (instruction, selected, context, hasImage) => planStep.render({ instruction, selected, context, hasImage });
-  record('markdown-context.plan-text', 'markdown-context/action-plan.ts planPrompt (not localized)', 'none', planPrompt('Rewrite this', 'Selected text', 'Nearby context', false));
-  record('markdown-context.plan-image', 'markdown-context/action-plan.ts planPrompt with image (not localized)', 'none', planPrompt('Describe this', 'Selected text', 'Nearby context', true));
-  // runPrompt is private to selection-ai.ts: drive the real panel and read what it sends through its `run` seam.
-  const planReply = JSON.stringify({ action: 'transform', query: '', instruction: 'Make the selected text shorter', placement: 'after', captionInstruction: '' });
-  const sentByPanel = await runPanel({ markdown: 'Intro line.\nSelected sentence here.\nOutro line.', selected: 'Selected sentence here.', replies: [planReply, 'Shorter.'] });
-  assert.equal(sentByPanel.length, 2, 'the panel asked for a plan, then for the transformation');
-  record('markdown-context.run-prompt', 'markdown-context/selection-ai.ts runPrompt via the panel (transform action, not localized)', 'none', sentByPanel[1]);
+  const { annotateStep } = support.load('experiences/markdown-context/steps/annotate/step.ts', { obsidian: support.obsidian });
+  const { batchTargets, batchContext } = support.load('experiences/markdown-context/annotations/model.ts');
+  // One note with a text annotation and a table annotation: the real model builds the targets and the context.
+  const note = 'Intro line.\nSelected sentence here.\n\n| Name | Role |\n| --- | --- |\n| Ann | Lead |\n';
+  const at = (text, instruction, id) => { const from = note.indexOf(text); return { id, from, to: from + text.length, text, prefix: '', suffix: '', instruction }; };
+  const targets = batchTargets(note, [at('Selected sentence here.', 'Make it shorter', 'a1'), at('Lead', 'Add a column with the team', 'a2')]);
+  const context = batchContext(note, targets);
+  record('markdown-context.annotate', 'markdown-context/steps/annotate/step.ts annotateStep (one text target, one table target; not localized)', 'none', annotateStep.render({ note: context.text, mode: context.mode, targets, language: 'English' }));
 });
 
 test('collect snapshots: Claude structured-output instruction (task, chart)', async () => {
@@ -342,13 +340,11 @@ test('collect snapshots: preset instruction strings composed directly from i18n'
   const { researchTopicTask } = loadModule('experiences/visual-map/steps/fragments.ts');
   const { referenceTask } = loadModule('core/steps/reference/step.ts');
   const { searchBudgetExhaustedMessage } = loadModule('ai/runtime/messages/index.ts');
-  const presetSteps = support.load('experiences/markdown-context/steps/presets/step.ts');
   for (const [language, tag] of LANGUAGES) {
-    const presets = { 'prompt.context_ai_condense': presetSteps.condensePresetStep, 'prompt.context_ai_translate': presetSteps.translatePresetStep, 'prompt.context_ai_search_images': presetSteps.searchImagesPresetStep };
     const others = { 'prompt.research_topic': () => researchTopicTask(language, 'Target language'), 'prompt.search_budget_exhausted': () => searchBudgetExhaustedMessage(language), 'prompt.reference_reduce': () => referenceTask('reduce', language), 'prompt.reference_extract_focus': () => referenceTask('extract', language, { title: 'Topic T', task: 'Research Topic T.\n\nPaste the full text' }), 'prompt.reference_reduce_focus': () => referenceTask('reduce', language, { title: 'Topic T', task: 'Research Topic T.\n\nPaste the full text' }) };
-    const keys = [...Object.keys(presets), 'prompt.research_topic', 'prompt.search_budget_exhausted', 'prompt.reference_reduce', 'prompt.reference_extract_focus', 'prompt.reference_reduce_focus'];
-    const text = key => (presets[key] ? presets[key].render({ language, target: 'Target language' }) : others[key]());
-    record(`i18n-direct.preset-instructions.${tag}`, 'i18n translate() of strings assembled in UI/runtime classes (selection-ai presets, view research task, codex search-budget steer, reference reduce round which needs >18k chars of evidence to trigger); weaker than a builder snapshot', language, keys.map(key => `${key}: ${text(key)}`).join('\n\n'));
+    const keys = ['prompt.research_topic', 'prompt.search_budget_exhausted', 'prompt.reference_reduce', 'prompt.reference_extract_focus', 'prompt.reference_reduce_focus'];
+    const text = key => others[key]();
+    record(`i18n-direct.preset-instructions.${tag}`, 'i18n translate() of strings assembled in UI/runtime classes (view research task, codex search-budget steer, reference reduce round which needs >18k chars of evidence to trigger); weaker than a builder snapshot', language, keys.map(key => `${key}: ${text(key)}`).join('\n\n'));
   }
 });
 

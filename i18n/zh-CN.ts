@@ -44,6 +44,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.command_open_map": "打开心智图",
   "ui.map_chat_toggle_command": "开关心智图 AI 对话",
   "ui.command_selection_ai": "为选取文字加 AI 注解",
+  "ui.command_annotations_run": "执行这份笔记的 AI 注解",
   "ui.command_build_analysis_tree": "新建 Bottom-up 分析树",
   "ui.analysis_build_title": "新建 Bottom-up 分析树",
   "ui.research_all_local": "全部研究：只用已有资料",

@@ -1391,6 +1391,14 @@ export default class VisualAgentMapPlugin extends Plugin {
       }),
       key: "ui.command_selection_ai"
     });
+    this.localizedCommands.push({
+      command: this.addCommand({
+        id: "markdown-annotations-run",
+        name: t("ui.command_annotations_run"),
+        checkCallback: checking => markdownAnnotations.runActiveNote(checking)
+      }),
+      key: "ui.command_annotations_run"
+    });
     this.addLocalizedCommand("book-pipeline", "ui.command_book_pipeline", () => {
       const view = this.app.workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0];
       if (view) void view.startBookPipelineFromUi();

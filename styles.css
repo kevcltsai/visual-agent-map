@@ -1167,6 +1167,8 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 ::highlight(vam-annotation-failed) { background-color: rgba(var(--color-orange-rgb), 0.18); }
 .vam-annotation-header { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; }
 .vam-annotation-header[hidden] { display: none; }
+.vam-annotation-header.is-in-note { display: flex; justify-content: flex-end; flex-wrap: wrap; margin: 0; padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); }
+.vam-annotation-header.is-in-note[hidden] { display: none; }
 .vam-annotation-status { color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
 .vam-annotation-status:empty { display: none; }
 .vam-annotation-status.is-running { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--background-modifier-hover); color: var(--text-normal); }

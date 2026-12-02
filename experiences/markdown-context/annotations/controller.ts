@@ -215,6 +215,14 @@ export class MarkdownAnnotations extends Component {
     return true;
   }
 
+  /** Command palette: run the active note's annotations (the header button can be out of sight, e.g. in a sidebar). */
+  runActiveNote(checking: boolean): boolean {
+    const path = this.app.workspace.getActiveFile()?.path;
+    if (!path || this.runs.has(path) || !this.runnable(path)) return false;
+    if (!checking) void this.runNote(path);
+    return true;
+  }
+
   // ── annotations of a note ─────────────────────────────────────────────
 
   private markdownViews(path?: string): MarkdownView[] {
@@ -567,6 +575,7 @@ export class MarkdownAnnotations extends Component {
     }
     const path = view.file?.path;
     header.path = path;
+    placeHeader(view, header.wrap);
     header.wrap.hidden = !path;
     if (!path) return;
     const list = this.list(path);
@@ -594,12 +603,17 @@ export class MarkdownAnnotations extends Component {
     if (failed) parts.push(t("ui.annotation_unapplied_0", failed));
     if (!parts.length && mode) parts.push(t("ui.annotation_mode_hint"));
     header.status.setText(parts.join(" · "));
-    const runnable =
-      list.length - list.filter(item => item.failure === "changed" && !this.isShown(path, item.id)).length;
+    const runnable = this.runnable(path);
     if (runnable > 0) {
       header.runButton.hidden = false;
       header.runButton.setText(t("ui.annotation_run_0", runnable));
     }
+  }
+
+  /** Annotations a run would send: all but those whose text is gone from the note. */
+  private runnable(path: string): number {
+    const list = this.list(path);
+    return list.length - list.filter(item => item.failure === "changed" && !this.isShown(path, item.id)).length;
   }
 
   private createHeader(view: MarkdownView): Header | null {
@@ -640,10 +654,7 @@ export class MarkdownAnnotations extends Component {
       this.lastPopup = "";
       this.paintHeader(view);
     });
-    // Beside the reading/editing toggle.
-    const toggle = (view as unknown as { modeButtonEl?: HTMLElement }).modeButtonEl;
-    if (toggle?.parentElement === actions) actions.insertBefore(wrap, toggle);
-    else actions.prepend(wrap);
+    placeHeader(view, wrap);
     return { path: view.file?.path, wrap, status, runButton, button, badge };
   }
 
@@ -885,6 +896,26 @@ function markOf(annotation: Annotation): MarkedRange {
 
 function selectionOf(editor: Editor): { from: number; to: number } {
   return { from: editor.posToOffset(editor.getCursor("from")), to: editor.posToOffset(editor.getCursor("to")) };
+}
+
+/**
+ * Beside the reading/editing toggle; where Obsidian hides the view header (a sidebar, or the tab title bar turned off),
+ * a slim bar at the top of the note instead, so the controls stay in sight.
+ */
+function placeHeader(view: MarkdownView, wrap: HTMLElement): void {
+  const actions = (view as unknown as { actionsEl?: HTMLElement }).actionsEl;
+  const headerEl = (view as unknown as { headerEl?: HTMLElement }).headerEl;
+  const inNote = !!headerEl?.isConnected && getComputedStyle(headerEl).display === "none";
+  wrap.toggleClass("is-in-note", inNote);
+  if (inNote) {
+    if (wrap.parentElement !== view.contentEl) view.contentEl.prepend(wrap);
+    return;
+  }
+  if (!actions) return;
+  const toggle = (view as unknown as { modeButtonEl?: HTMLElement }).modeButtonEl;
+  if (toggle?.parentElement === actions) {
+    if (wrap.nextElementSibling !== toggle) actions.insertBefore(wrap, toggle);
+  } else if (wrap.parentElement !== actions) actions.prepend(wrap);
 }
 
 function failureText(failure: AnnotationFailure): string {

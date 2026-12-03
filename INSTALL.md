@@ -36,7 +36,7 @@ Do not install files from the repository's `main` branch into a production vault
 1. Install either the [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview).
 2. Open the CLI in Terminal and complete sign-in with the corresponding account.
 3. Return to VAM and open **Settings → Visual Agent Map**. Check or set the installed CLI path and use **Check again**.
-4. In VAM settings, choose a **Model** from the available provider models (Claude models include Haiku); the chat and new AI tasks use it. Some task windows, such as researching several topics or the AI outline import, let you pick another model for that run. A task keeps its provider for the full run; it will not switch providers automatically.
+4. In VAM settings, choose a **Model** from the available provider models (Claude models include Haiku); the map chat and most AI tasks use it. A picture book picks its own model for each step on its start card (Claude models by default), and some task windows, such as researching several topics or the AI outline import, let you pick another model for that run. A task keeps its provider for the full run; it will not switch providers automatically. A topic given its own model in an earlier version keeps it (shown as a tag on the card).
 
 VAM never installs or updates either CLI for you. At least one provider must be installed; the other can remain unavailable.
 
@@ -67,7 +67,7 @@ Open a mind map and choose **Share this map** (command or button). VAM saves one
 
 ## Data and permissions
 
-In a Markdown note you can add AI annotations (**Add AI annotation to selection**) and run them together (**Run AI annotations in this note**). A run sends the whole note (excerpts around each target if it is long), the targeted text and your instructions; the rewritten text is applied to the note directly and can be undone. Clicking an image in a note offers **Translate image**: **Replace image** or **Add new image** writes a translated copy into the note; it requires Codex, sends the image data when you run it, and keeps the original image file. To stop the offer, turn off **Offer “Translate image” when clicking an image** in settings.
+In a Markdown note you can add AI annotations (**Add AI annotation to selection**) and run them together (**Run AI annotations in this note**). A run sends the whole note (excerpts around each target if it is long), the targeted text and your instructions; the rewritten text is applied to the note directly and can be undone with Cmd/Ctrl+Z in an editing view. Clicking an image in a note offers **Translate image**: **Replace image** or **Add new image** writes a translated copy into the note; it requires Codex, sends the image data when you run it, and keeps the original image file. To stop the offer, turn off **Offer “Translate image” when clicking an image** in settings.
 
 VAM has no telemetry and does not store API keys. AI tasks send relevant content, including research context and selected background files, through your local CLI to OpenAI or Anthropic. The map AI chat also sends the map outline, the titles of your other maps, the cards you select or reference, the note open beside the map in full (shown as a chip you can remove), notes and text you drop in, and the last few messages; the chat can edit those notes and create new Markdown notes in your vault, but not inside the Obsidian settings folder. It can also send up to 5 cards from your other maps, read-only: cards you add, or cards VAM finds by matching words of your message (the chat names those it found). When many cards match, an extra AI call first sends titles and short excerpts of up to 20 of them to rank them. **Build Bottom-up analysis tree**, when it uses this map's topics as material, sends the titles and summaries of the topics in the chosen scope. Your provider allowance or charges may apply. AI request/reply logging is off by default; when enabled, the local exchange log can include full prompts, requests, replies, search queries, and provider error text, including private note content. Treat it as private data before copying, sharing, or syncing the plugin folder.
 
@@ -75,7 +75,7 @@ The CLI inherits Obsidian's OS permissions; read-only or tool restrictions are n
 
 The map AI chat also sends an annotated image you select (the picture itself). Research, expansion and synthesis read the items in the map's data sources. A data source can be a folder outside the vault that you add; VAM reads it only as reference for that map, and the folder list stays on this device. Saving map AI conversations is off by default; when turned on, they are stored in your vault. When a research request asks for the full or original text of a file, VAM itself downloads the raw file from GitHub addresses the AI opened during that request (up to 3 files). When research writes a YouTube video into a note, VAM asks YouTube's oEmbed service (www.youtube.com) whether that video is public and playable, sending only the video address, and removes the video if it is private or deleted. Images in a share file that link to the web are loaded by the reader's browser from the original site; whether to publish a share file is up to you. When you share, VAM lists the pictures whose licence is unknown or restricted so you can decide whether to leave them out.
 
-For picture books, VAM itself searches Wikimedia Commons (commons.wikimedia.org) for each picture position and chapter cover with short search lines (up to 3 per position), downloads at most 3 candidate pictures per search to show them to the AI, and places only open-licence files. Pictures in the chapter text are links to Wikimedia, loaded from there when you view the note; covers are saved as files in the book's cover folder. The book's AI steps, such as planning, research and proofreading, may also search the web through your CLI. A book pauses when it reaches **AI calls per book** (50 to 2000, default 300; set for new books), and **Add 100 calls** continues it.
+For picture books, VAM itself searches Wikimedia Commons (commons.wikimedia.org) for each picture position and chapter cover with short search lines (up to 3 per position), downloads at most 3 candidate pictures per position to show them to the AI, and places only open-licence files. Pictures in the chapter text are links to Wikimedia, loaded from there when you view the note; covers are saved as files in the book's cover folder. The book's AI steps, such as planning, research and proofreading, may also search the web through your CLI. A book pauses when it reaches **AI calls per book** (50 to 2000, default 300; set for new books), and **Add 100 calls** continues it.
 
 ## Interrupted Markdown writes
 
@@ -145,7 +145,7 @@ VAM 不需要專屬 API key。獨立 CLI 不需要 npm；只有從原始碼建�
 1. 安裝 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview)。
 2. 在 Terminal 開啟安裝的 CLI，並依照流程使用對應帳號登入。
 3. 回到 VAM，開啟 **Settings → Visual Agent Map**，確認該服務的 CLI 路徑並選擇 **重新檢查**。
-4. 在 VAM 設定的「模型」從可用模型中選擇（Claude 模型包含 Haiku）；對話與新的 AI 任務都用它。部分任務視窗（例如一次研究多個議題、AI 大綱匯入）可以為該次執行另選模型。任務執行期間固定使用同一個服務，不會自動切換。
+4. 在 VAM 設定的「模型」從可用模型中選擇（Claude 模型包含 Haiku）；地圖對話與大多數 AI 任務都用它。圖文書在開始卡片上為每個步驟各自選模型（預設為 Claude 模型）；部分任務視窗（例如一次研究多個議題、AI 大綱匯入）可以為該次執行另選模型。任務執行期間固定使用同一個服務，不會自動切換。舊版為議題指定的模型會保留（卡片上會顯示模型標籤）。
 
 VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個可未安裝。
 
@@ -176,7 +176,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 ## 資料與權限
 
-在 Markdown 筆記中可以「為選取文字加 AI 註解」，再用「執行這份筆記的 AI 註解」一次執行。執行時會傳送整篇筆記（長筆記只傳各目標附近的節錄）、目標文字與你的指示；改寫結果直接套用到筆記，可以復原。點筆記中的圖片時會提供「生成翻譯圖片」：選「取代原圖」或「新增一張」後，翻譯版圖片寫入筆記；它需要 Codex，執行時才傳送圖片資料，原始圖片檔保持不變。若不要這個選項，可在設定關閉「點圖片時提供「翻譯圖片」」。
+在 Markdown 筆記中可以「為選取文字加 AI 註解」，再用「執行這份筆記的 AI 註解」一次執行。執行時會傳送整篇筆記（長筆記只傳各目標附近的節錄）、目標文字與你的指示；改寫結果直接套用到筆記，在編輯模式下可用 Cmd/Ctrl+Z 復原。點筆記中的圖片時會提供「生成翻譯圖片」：選「取代原圖」或「新增一張」後，翻譯版圖片寫入筆記；它需要 Codex，執行時才傳送圖片資料，原始圖片檔保持不變。若不要這個選項，可在設定關閉「點圖片時提供「翻譯圖片」」。
 
 VAM 不含遙測，也不儲存 API key。AI 任務會透過本機 CLI 將相關內容，包括研究脈絡與選取的背景檔，傳送至 OpenAI 或 Anthropic，可能使用帳號額度或產生費用。地圖 AI 對話另外會送出地圖大綱、你其他地圖的標題、你選取或加入參考的議題、地圖旁開著的整篇筆記（以可移除的標籤顯示）、你拖入的筆記與文字，以及最近幾則訊息；對話可以修改這些筆記，也能在 vault 新增 Markdown 筆記，但不會寫進 Obsidian 設定資料夾。對話也可能以唯讀方式送出最多 5 張其他地圖的議題卡：你自己加入的，或 VAM 比對你訊息中的字詞找到的（對話會列出它找到的卡）。符合的卡很多時，會先多一次 AI 呼叫，送出最多 20 張的標題與短節錄來排序。「建立 Bottom-up 分析樹」以這張圖的議題為素材時，會送出所選範圍內議題的標題與摘要。AI 請求／回覆紀錄預設關閉；啟用後，本機交換紀錄可能包含完整提示詞、請求、回覆、搜尋文字、提供者錯誤文字及私人筆記。複製、分享或同步外掛資料夾前，請將紀錄視為私人資料。
 
@@ -184,7 +184,7 @@ CLI 繼承 Obsidian 的作業系統權限；唯讀或工具限制不等於 OS sa
 
 地圖 AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開與收斂會讀取地圖資料來源裡的項目。資料來源也可以是你加入的 Vault 外資料夾；VAM 只把它當成該地圖的參考讀取，資料夾清單只存在這台裝置。保存地圖 AI 對話預設關閉；開啟後對話會存在你的 vault。研究要求某個檔案的全文或原文時，VAM 會自己從 AI 在該次要求中開啟過的 GitHub 位址下載原始檔（最多 3 個）。研究把 YouTube 影片寫進筆記時，VAM 會向 YouTube 的 oEmbed 服務（www.youtube.com）確認該影片是公開且可播放的，只送出影片網址；私人或已刪除的影片會被移除。分享檔裡連到網路的圖片，會由讀者的瀏覽器向原網站載入；要不要發佈分享檔由你決定。分享時，VAM 會列出授權不明或受限的圖片，讓你決定是否拿掉。
 
-製作圖文書時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）為每個圖位與章節封面搜尋圖片，送出簡短搜尋文字（每個圖位最多 3 行），每次搜尋最多下載 3 張候選圖片給 AI 檢視，只放入開放授權的檔案。章節內文圖片是 Wikimedia 連結，閱讀筆記時由該處載入；封面則存成這本書封面資料夾內的檔案。圖文書的 AI 步驟（例如企劃、研究、校對）也可能透過你的 CLI 上網搜尋。一本書用完「每本書 AI 呼叫上限」（50 至 2000，預設 300；改動只影響新書）就會暫停，按「再加 100 次」可繼續。
+製作圖文書時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）為每個圖位與章節封面搜尋圖片，送出簡短搜尋文字（每個圖位最多 3 行），每個圖位最多下載 3 張候選圖片給 AI 檢視，只放入開放授權的檔案。章節內文圖片是 Wikimedia 連結，閱讀筆記時由該處載入；封面則存成這本書封面資料夾內的檔案。圖文書的 AI 步驟（例如企劃、研究、校對）也可能透過你的 CLI 上網搜尋。一本書用完「每本書 AI 呼叫上限」（50 至 2000，預設 300；改動只影響新書）就會暫停，按「再加 100 次」可繼續。
 
 ## Markdown 寫入中斷
 

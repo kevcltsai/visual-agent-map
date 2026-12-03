@@ -20293,7 +20293,7 @@ export class VisualAgentMapView extends ItemView {
     const managed = this.isArgumentCard(node.id);
     const locked = managed || this.notes.get(node.id)?.aiLocked === true;
     // An AI card carries the lock button always (shown on hover or focus); any other card only while it is locked.
-    const aiCard = !managed && isAiCard(this.notes.get(node.id));
+    const aiCard = !aiCardsHidden() && !managed && isAiCard(this.notes.get(node.id));
     if (!this.map || (!locked && !aiCard)) return;
     if (locked) card.dataset.aiLocked = "true";
     const button = header.createEl("button", { cls: `vam-card-ai-lock${locked ? "" : " is-hover-only"}` });

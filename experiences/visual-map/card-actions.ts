@@ -984,6 +984,11 @@ export const CARD_COMMANDS: readonly { commandId: string; mapAction: MapCommandA
 /** The actions that make or set up an AI card from an ordinary card or the empty canvas. */
 const AI_CARD_ENTRIES: readonly CardActionId[] = ["ai-root", "edge-ai-card", "ai-card"];
 
+/** Hidden AI cards: no entry above, and on a saved AI card no research (it only answers "use Run card", which is hidden). */
+const hiddenWithAiCards = (id: CardActionId, ctx: CardActionContext): boolean =>
+  aiCardsHidden() &&
+  (AI_CARD_ENTRIES.includes(id) || (id === "research" && !!ctx.node && isAiCard(ctx.note(ctx.node.id))));
+
 /** What the context is about: one canvas image, one card (ordinary or AI), a selection, or the map. */
 export function cardActionKind(ctx: CardActionContext): CardScope {
   if (ctx.image) return "image";
@@ -1018,7 +1023,7 @@ export function actionsFor(
             (action.scope.includes(kind) || (kind !== "image" && action.scope.includes("map"))) &&
             (!toolbar || toolbar.includes(action.id))
         )
-  ).filter(action => !(aiCardsHidden() && AI_CARD_ENTRIES.includes(action.id)) && (action.applies?.(ctx) ?? true));
+  ).filter(action => !hiddenWithAiCards(action.id, ctx) && (action.applies?.(ctx) ?? true));
   if (toolbar) offered.sort((a, b) => toolbar.indexOf(a.id) - toolbar.indexOf(b.id));
   return offered.map(action => ({ action, availability: action.available(ctx) }));
 }

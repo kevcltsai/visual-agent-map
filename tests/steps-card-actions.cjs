@@ -692,6 +692,9 @@ test('hidden AI cards (the shipped build): no entry to make, set up or run one, 
   const hidden = S.load('experiences/visual-map/card-actions.ts', { obsidian }, {}, { define: { __VAM_HIDE_AI_CARDS__: 'true' } });
   const entries = ['ai-root', 'edge-ai-card', 'ai-card', 'run-card', 'run-stop', 'ai-lock', 'ai-settings', 'stop-run-all'];
   assert.equal(hidden.cardActionKind(ctxFor('ai', 'normal')), 'card');
+  for (const surface of ['toolbar', 'context', 'command'])
+    assert.ok(!hidden.actionsFor(surface, ctxFor('ai', 'normal')).some(entry => entry.action.id === 'research'), surface);
+  assert.ok(hidden.actionsFor('toolbar', ctxFor('a', 'normal')).some(entry => entry.action.id === 'research'));
   for (const target of ['a', 'ai', null])
     for (const surface of ['toolbar', 'more', 'context', 'edge', 'canvas', 'command']) {
       const ids = hidden.actionsFor(surface, ctxFor(target, 'normal', { emptyCanvas: target === null })).map(entry => entry.action.id);

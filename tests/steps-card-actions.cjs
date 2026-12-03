@@ -702,3 +702,20 @@ test('hidden AI cards (the shipped build): no entry to make, set up or run one, 
     }
   assert.equal(S.load('experiences/visual-map/prompt-run.ts', {}, {}, { define: { __VAM_HIDE_AI_CARDS__: 'true' } }).isPromptEdge(() => ({ prompt: 'p', aiCard: true }), 'a'), false);
 });
+
+test('hidden AI cards: map chat is not offered AI card actions and drops them from a reply', () => {
+  const load = define => S.load('core/steps/map-chat/step.ts', { obsidian }, {}, define);
+  const hidden = load({ define: { __VAM_HIDE_AI_CARDS__: 'true' } });
+  const shown = load({});
+  const enums = step => JSON.stringify(step.MAP_CHAT_SCHEMA.properties.actions.items.properties);
+  for (const name of ['configure_ai_card', 'run_living_card', 'run_living_all']) {
+    assert.ok(enums(shown).includes(name), `control: ${name}`);
+    assert.ok(!enums(hidden).includes(name), name);
+  }
+  for (const language of ['en', 'zh-TW']) {
+    const request = { message: 'hi', language, context: { json: '{}' } };
+    assert.match(shown.mapChatStep.render(request), /configure_ai_card/);
+    assert.doesNotMatch(hidden.mapChatStep.render(request), /configure_ai_card|run_living/);
+    assert.match(hidden.mapChatStep.render(request), /AI cards are not available/);
+  }
+});

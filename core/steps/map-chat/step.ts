@@ -14,6 +14,7 @@ import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { ANCHOR_LIMIT, ANCHOR_RELATION_LIMIT, NOTE_LIMIT } from "../../../experiences/visual-map/canvas-items";
 import type { MapChatContext, MapChatImageScope, MapChatRelation } from "../../map-chat-context";
 import { parseEdit } from "../../book/steps";
+import { aiCardsHidden } from "../../../experiences/visual-map/prompt-run";
 import type { ChatStructureItem } from "../../book/structure";
 import { BOOK_ARCHITECTURES, BOOK_ROLES, type BibleEdit } from "../../book/types";
 import {
@@ -106,6 +107,11 @@ const LEGACY_RESEARCH_DEPTHS = ["fast", "normal", "deep"] as const;
 export const MAP_CHAT_MAX_ACTIONS = 100;
 /** Prefix of a temporary id a reply gives to an anchor it places itself; `ref: "p1"` on `add_anchor` is named `anchor:p1` by later `link_anchor`s. */
 export const MAP_CHAT_ANCHOR_PREFIX = "anchor:";
+/** Actions that make, set up or run an AI card: not offered while the feature is hidden. */
+const isAiCardKind = (kind: string): boolean => kind === "configure_ai_card";
+const isAiCardRun = (action: string): boolean => action === "run_living_card" || action === "run_living_all";
+const AI_CARDS_HIDDEN_LINE =
+  "- AI cards are not available: add_child content must be empty, and never offer to create, edit or run an AI card.";
 /** Prefix of a temporary id a reply gives to a card it creates itself; `ref: "n1"` is named `new:n1` by later actions. */
 export const MAP_CHAT_NEW_PREFIX = "new:";
 const REF_FORMAT = /^[A-Za-z0-9_-]{1,40}$/;
@@ -393,7 +399,10 @@ export const MAP_CHAT_SCHEMA = {
         // parseMapChat reads only the named fields, so a stray one (a context key copied over) must not fail the whole reply.
         [IGNORE_EXTRA_FIELDS]: true,
         properties: {
-          kind: { type: "string", enum: [...MAP_CHAT_ACTION_KINDS] },
+          kind: {
+            type: "string",
+            enum: MAP_CHAT_ACTION_KINDS.filter(kind => !(aiCardsHidden() && isAiCardKind(kind)))
+          },
           nodeId: STRING,
           ref: STRING,
           parentId: STRING,
@@ -409,7 +418,10 @@ export const MAP_CHAT_SCHEMA = {
           nodeIds: { type: "array", items: STRING },
           all: { type: "boolean" },
           branch: { type: "boolean" },
-          action: { type: "string", enum: [...MAP_RUN_ACTIONS, ""] },
+          action: {
+            type: "string",
+            enum: [...MAP_RUN_ACTIONS.filter(action => !(aiCardsHidden() && isAiCardRun(action))), ""]
+          },
           direction: STRING,
           mode: { type: "string", enum: [...MAP_CHAT_RESEARCH_MODES, ""] },
           images: { type: "boolean" },
@@ -828,7 +840,12 @@ export function parseMapChat(
           // Plain `content` means "create an AI card" only where that can be true; anywhere else it is ignored (pre-Living-Node behaviour).
           const rawPrompt = text("content", false);
           const livingPrompt =
-            rawPrompt && !context.bookPlan && !context.aim && rawPrompt.length <= 8_000 && !text("summary", false)
+            !aiCardsHidden() &&
+            rawPrompt &&
+            !context.bookPlan &&
+            !context.aim &&
+            rawPrompt.length <= 8_000 &&
+            !text("summary", false)
               ? rawPrompt
               : "";
           if (book) {
@@ -878,7 +895,7 @@ export function parseMapChat(
           break;
         }
         case "configure_ai_card": {
-          if (context.bookPlan || context.aim) throw new Dropped("bad_value");
+          if (aiCardsHidden() || context.bookPlan || context.aim) throw new Dropped("bad_value");
           const content = text("content");
           if (content.length > 8_000) throw new Dropped("bad_value");
           const nodeId = node("nodeId", true);
@@ -1016,7 +1033,8 @@ export function parseMapChat(
         }
         case "run_map_action": {
           const action = text("action");
-          if (!(MAP_RUN_ACTIONS as readonly string[]).includes(action)) throw new Dropped("bad_value");
+          if (!(MAP_RUN_ACTIONS as readonly string[]).includes(action) || (aiCardsHidden() && isAiCardRun(action)))
+            throw new Dropped("bad_value");
           const nodeIds = list("nodeIds");
           if (action === "run_living_card" && !nodeIds.length) throw new Dropped("missing_field");
           if (action === "run_living_all" && nodeIds.length) throw new Dropped("bad_value");
@@ -1416,7 +1434,9 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
-    return renderTemplate(zh ? templateZh : templateEn, {
+    const template = zh ? templateZh : templateEn;
+    const offered = aiCardsHidden() ? template.replace(/^- configure_ai_card.*$/m, AI_CARDS_HIDDEN_LINE) : template;
+    return renderTemplate(offered, {
       styleInstruction: zh ? conciseZh : conciseEn,
       languageInstruction: renderTemplate(
         zh ? languageZh : languageEn,

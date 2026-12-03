@@ -733,6 +733,7 @@ async function harness({ aim = false, document = false, empty = false, realRende
     saveSettings: async () => { control.saves = (control.saves ?? 0) + 1; },
     stopBookPipeline: async () => {},
     bookRun: () => ({ state: () => control.book.view, editPlan: async edits => { control.book.edits.push(edits); return typeof control.book.result === 'function' ? control.book.result(edits) : control.book.result; } }),
+    chatBookRun: () => plugin.bookRun(),
     loadedBookRun: async () => plugin.bookRun(),
     // The real plugin's methods (main.ts) on this stand-in, so the view is tested against the shipped current-model logic.
     currentModelListeners: new Set(),

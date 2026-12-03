@@ -7,6 +7,7 @@ const path = require('node:path');
 const S = require('./support.cjs');
 
 const { BookRuns, createBookHost } = S.load('experiences/visual-map/book-run.ts', { obsidian: S.obsidian }, { window: { setTimeout, clearTimeout } });
+const Chat = S.load('experiences/visual-map/book-ui-chat.ts', { obsidian: S.obsidian }, { window: { setTimeout, clearTimeout } });
 const { default: Plugin, VisualAgentMapView } = S.load('main.ts', { obsidian: S.obsidian }, { window: { setTimeout, clearTimeout, setInterval, clearInterval } });
 
 const MAP = 'Agent Workspace/Topics/map-w1/Map.md';
@@ -209,6 +210,58 @@ test('wiring: giving the book up removes the plan boxes from the root and chapte
     for (const text of after) assert.doesNotMatch(text, /\[!vam-book\]- (全書企劃|章企劃|Book plan|Chapter plan)/, language);
     if (language === 'zh-TW') assert.equal(after.filter(text => /獨特句子/.test(text)).length, IDS.length, 'chapter text stays');
   }
+});
+
+/** A real plugin waiting at the plan gate with the real plan boxes in its notes. */
+async function atGateWithBoxes() {
+  const t = await setup();
+  delete t.plugin.bookPlanCallouts;
+  await t.plugin.startBookPipeline(MAP);
+  await t.plugin.bookRun(MAP).whenIdle();
+  assert.equal(dataOf(t.plugin).phase, 'gate');
+  await t.plugin.showBookPlan(MAP);
+  const pathOf = async id => (await t.repo.readMap(MAP)).nodes.find(n => (id ? n.id === id : !n.parentId)).path;
+  t.note = async id => t.app.vault.read(t.app.vault.getAbstractFileByPath(await pathOf(id)));
+  t.ownerTypes = async (id, change) => t.app.vault.modify(t.app.vault.getAbstractFileByPath(await pathOf(id)), change(await t.note(id)));
+  t.chat = edits => {
+    const state = t.plugin.bookRun(MAP).state();
+    const plan = { runId: state.data.runId, phaseStartedAt: state.data.phaseStartedAt, busy: false };
+    return Chat.applyBookChat(t.plugin.chatBookRun(MAP), edits, plan, () => 'ok');
+  };
+  t.start = async () => {
+    assert.deepEqual(JSON.parse(JSON.stringify(await t.plugin.approveBookPlan(MAP))), { ok: true });
+    const { bible } = t.plugin.bookRun(MAP).state();
+    await t.plugin.bookRun(MAP).whenIdle();
+    return bible;
+  };
+  return t;
+}
+
+test('wiring: a plan change made in the chat is not undone by Start: the plan boxes follow it', async () => {
+  const t = await atGateWithBoxes();
+  const out = await t.chat([{ kind: 'book', through: '聊天改的主軸' }, { kind: 'chapter', chapterId: 'c1', thesis: '聊天改的論點' }]);
+  assert.equal(out.status, 'done');
+  assert.match(await t.note(), /主軸：聊天改的主軸/);
+  assert.match(await t.note('c1'), /論點：聊天改的論點/);
+  const bible = await t.start();
+  assert.equal(bible.through, '聊天改的主軸');
+  assert.equal(bible.chapters[0].thesis, '聊天改的論點');
+});
+
+test('wiring: what the owner changed in the plan boxes before a chat change stays in the notes and goes in at Start, also in a field the chat changed too', async () => {
+  const t = await atGateWithBoxes();
+  await t.ownerTypes(undefined, text => text.replace('讀者：一般讀者', '讀者：我改的讀者'));
+  await t.ownerTypes('c1', text => text.replace('論點：論點c1', '論點：我改的論點\n> 我自己加的一行'));
+  const out = await t.chat([{ kind: 'book', through: '聊天改的主軸' }, { kind: 'chapter', chapterId: 'c1', thesis: '聊天改的論點', bridge: '聊天改的銜接' }]);
+  assert.equal(out.status, 'done');
+  assert.match(await t.note(), /讀者：我改的讀者/);
+  assert.match(await t.note('c1'), /論點：我改的論點\n> 我自己加的一行/);
+  assert.match(await t.note('c1'), /銜接：聊天改的銜接/);
+  const bible = await t.start();
+  assert.equal(bible.reader, '我改的讀者');
+  assert.equal(bible.through, '聊天改的主軸');
+  assert.equal(bible.chapters[0].thesis, '我改的論點');
+  assert.equal(bible.chapters[0].bridge, '聊天改的銜接');
 });
 
 // ---- a closing view stops only a book map's run ----

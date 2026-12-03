@@ -182,3 +182,41 @@ test('giving the book up takes off exactly the plan boxes the program wrote; a b
     }
   }
 });
+
+test('plan boxes follow a changed plan: only untouched rows move; a removed box stays removed; a new chapter gets a box; a chapter that left is left alone', async () => {
+  for (const language of ['zh-TW', 'en']) {
+    const [c1] = EN_BIBLE.chapters;
+    const added = { ...c1, id: 'c9', thesis: 'Brand new', bridge: undefined };
+    const after = { ...EN_BIBLE, through: 'Line from chat', chapters: [{ ...c1, thesis: 'Thesis from chat', bridge: 'Bridge from chat' }, added] };
+    const gone = { ...c1, id: 'gone' };
+    const before = { ...EN_BIBLE, chapters: [{ ...c1, bridge: undefined }, gone] };
+    const box = c => co.putPlanCallout(raw(), co.CHAPTER_PLAN_TITLE, co.chapterPlanCallout(c, language));
+    const files = { 'root.md': raw(), 'c1.md': box(before.chapters[0]).replace(/\n/g, '\r\n'), 'c9.md': raw(), 'gone.md': box(gone) };
+    const logged = [];
+    const make = () => new co.BookPlanCallouts({
+      rootPath: () => 'root.md',
+      language: () => language,
+      readText: async p => files[p],
+      write: async (p, transform) => { if (!(p in files)) throw new Error('missing'); const next = transform(files[p]); if (next === files[p]) return 'unchanged'; files[p] = next; return 'written'; },
+      log: line => logged.push(line)
+    });
+    const view = (bible, ids) => ({ bible, data: { phase: 'gate', chapters: Object.fromEntries(ids.map(id => [id, { path: `${id}.md` }])) } });
+    await make().follow(view(before, ['c1', 'gone']), view(after, ['c1', 'c9']));
+    assert.equal(files['root.md'], raw(), 'a box the owner removed is not written again');
+    assert.equal(files['c1.md'], box(after.chapters[0]).replace(/\n/g, '\r\n'), language);
+    assert.equal(files['c9.md'], box(added), language);
+    assert.equal(files['gone.md'], box(gone));
+    // A chapter new to the plan whose note already holds a box keeps it; a fenced copy of a box is the owner's text.
+    const held = box({ ...added, thesis: 'Held' });
+    files['c9.md'] = held;
+    const fenced = `${raw()}\n\`\`\`\n${co.chapterPlanCallout(before.chapters[0], language)}\n\`\`\`\n`;
+    files['c1.md'] = fenced;
+    await make().follow(view(before, ['c1']), view(after, ['c1', 'c9']));
+    assert.equal(files['c9.md'], held);
+    assert.equal(files['c1.md'], fenced);
+    assert.deepEqual(logged, []);
+    delete files['c1.md'];
+    await make().follow(view(before, ['c1']), view(after, ['c1']));
+    assert.deepEqual(logged, ['callout_failed error']);
+  }
+});

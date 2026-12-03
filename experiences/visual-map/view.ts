@@ -1642,7 +1642,7 @@ export class VisualAgentMapView extends ItemView {
     },
     applyBookPlanEdit: (action, baseline) =>
       this.applyingBookPlan(() =>
-        applyBookChat(this.plugin.bookRun(this.path), action.edits, baseline.bookPlan, n =>
+        applyBookChat(this.plugin.chatBookRun(this.path), action.edits, baseline.bookPlan, n =>
           t("ui.map_chat_do_edit_book_plan_0", n)
         )
       ),
@@ -1650,8 +1650,11 @@ export class VisualAgentMapView extends ItemView {
       this.applyingBookPlan(async () => {
         const tree = baselineOfContext(baseline.bookPlan);
         if (!tree) return { status: "skipped", reason: t("ui.map_chat_skip_book_started") };
-        return applyBookChat(this.plugin.bookRun(this.path), structureEdits(action.items, tree), baseline.bookPlan, n =>
-          t("ui.map_chat_do_edit_book_structure_0", n)
+        return applyBookChat(
+          this.plugin.chatBookRun(this.path),
+          structureEdits(action.items, tree),
+          baseline.bookPlan,
+          n => t("ui.map_chat_do_edit_book_structure_0", n)
         );
       })
   });

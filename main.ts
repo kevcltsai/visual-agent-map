@@ -970,6 +970,22 @@ export default class VisualAgentMapPlugin extends Plugin {
     const run = await this.loadedBookRun(mapPath);
     await (await this.bookPlanCallouts(mapPath)).show(run.state());
   }
+  /** The book run as the planning chat changes it: a plan edit that went through also brings the plan callouts up to date. */
+  chatBookRun(mapPath: string): Pick<BookRun, "state" | "editPlan"> {
+    const run = this.bookRun(mapPath);
+    return {
+      state: () => run.state(),
+      editPlan: async edits => {
+        const before = run.state();
+        const outcome = await run.editPlan(edits);
+        if (outcome.ok)
+          await this.bookPlanCallouts(mapPath)
+            .then(boxes => boxes.follow(before, run.state()))
+            .catch(() => this.logs.appendLog("info", "callout_failed error"));
+        return outcome;
+      }
+    };
+  }
   /** A card note as the picture-book runner reads it (fields, text and the raw file); the chat's chief editor reads cards the same way. */
   async readBookCardForChat(path: string): Promise<PipelineCard> {
     return this.readBookCard(path);

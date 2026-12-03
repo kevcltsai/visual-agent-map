@@ -653,6 +653,32 @@ function removePlanCallouts(text: string, kind: PlanKind, rows: PlanRow[]): stri
   return gone.size ? lines.filter((_, i) => !gone.has(i)).join("\n") : text;
 }
 
+/**
+ * The text with the rows of its plan box moved from the plan's old values to its new ones. Only a row that still reads as the program wrote
+ * `before` changes: a row the owner changed, a line the owner added and a box the owner removed stay as they are.
+ */
+function refreshPlanCallout(text: string, kind: PlanKind, before: PlanRow[], after: PlanRow[]): string {
+  const lines = text.split("\n");
+  const fenced = fencedLines(lines);
+  const head = planHead(kind);
+  const at = lines.findIndex((l, i) => !fenced[i] && head.test(bare(l)));
+  if (at < 0) return text;
+  const was = new Map<string, string>(before.map(([k, v]) => [PLAN_LABELS[k], oneLine(v).trim()]));
+  const now = new Map<string, string>(after.map(([k, v]) => [PLAN_LABELS[k], oneLine(v).trim()]));
+  for (let i = at + 1; i < lines.length && !fenced[i] && QUOTE_LINE.test(lines[i]); i++) {
+    const line = bare(lines[i]);
+    const m = PLAN_ROW.exec(line);
+    if (!m) continue;
+    const label = planLabel(m[1]);
+    const old = was.get(label);
+    const next = now.get(label);
+    if (old === undefined || next === undefined || old === next || m[2].trim() !== old) continue;
+    const start = line.slice(0, line.length - m[2].length);
+    lines[i] = `${start}${start.endsWith(":") ? " " : ""}${next}${lines[i].slice(line.length)}`;
+  }
+  return lines.join("\n");
+}
+
 const isArchitecture = (v: string): v is BookArchitecture => (BOOK_ARCHITECTURES as readonly string[]).includes(v);
 const isRole = (v: string): v is BookRole => (BOOK_ROLES as readonly string[]).includes(v);
 /** The edits the owner's changes to the plan callouts mean: only a row whose text differs from the bible is an edit; an unknown role or architecture is ignored. */
@@ -732,6 +758,40 @@ export class BookPlanCallouts {
       const result = await this.ports
         .write(path, text => removePlanCallouts(text, kind, rows))
         .catch(() => "error" as const);
+      if (result === "refused" || result === "error") this.ports.log?.(`callout_failed ${result}`);
+    }
+  }
+  /**
+   * Brings the plan boxes up to a plan the program changed (the planning chat), so "go" does not read the old values back as the owner's
+   * edits. The owner's own changes in the boxes stay; a chapter new to the plan gets its box; a chapter that left keeps its note as it is.
+   * Failures are logged, never thrown.
+   */
+  async follow(before: BookView, after: BookView): Promise<void> {
+    const old = before.bible;
+    const { data, bible } = after;
+    if (!old || !data || !bible) return;
+    const language = this.ports.language();
+    const targets: [string, (text: string) => string][] = [
+      [this.ports.rootPath(), text => refreshPlanCallout(text, "book", bookRows(old), bookRows(bible))],
+      ...bible.chapters.flatMap((c): [string, (text: string) => string][] => {
+        const path = data.chapters[c.id]?.path;
+        if (!path) return [];
+        const was = old.chapters.find(o => o.id === c.id);
+        return [
+          [
+            path,
+            was
+              ? text => refreshPlanCallout(text, "chapter", chapterRows(was), chapterRows(c))
+              : text =>
+                  readPlanCallout(text, CHAPTER_PLAN_TITLE)
+                    ? text
+                    : putPlanCallout(text, CHAPTER_PLAN_TITLE, chapterPlanCallout(c, language))
+          ]
+        ];
+      })
+    ];
+    for (const [path, transform] of targets) {
+      const result = await this.ports.write(path, transform).catch(() => "error" as const);
       if (result === "refused" || result === "error") this.ports.log?.(`callout_failed ${result}`);
     }
   }

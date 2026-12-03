@@ -121,3 +121,64 @@ test('a bible field cannot forge a managed marker, figure record, vam callout or
   assert.equal(cf.detailBlockOf(written).includes('book-body:v2 {"fp":"x"}'), false);
   assert.deepEqual(plain(co.planEditsFrom(bible, { root: written, chapters: { c1: written } })).filter(e => e.kind === 'book'), [], 'what was written reads back as no book edit');
 });
+
+const EN_BIBLE = { ...BIBLE, reader: 'Reader A', goal: 'Goal B', through: 'Line C', chapters: [{ id: 'c1', title: 'One', role: 'body', thesis: 'Thesis one', covers: ['x', 'y'], overview: false, examples: [], bridge: 'next' }] };
+
+test('plan callouts are titled and labelled in the book language and read back as no edit; boxes stored with Chinese titles still parse', () => {
+  const root = co.putPlanCallout(raw(), co.BOOK_PLAN_TITLE, co.bookPlanCallout(EN_BIBLE, 'en'));
+  const chapter = co.putPlanCallout(raw(), co.CHAPTER_PLAN_TITLE, co.chapterPlanCallout(EN_BIBLE.chapters[0], 'en'));
+  assert.match(root, /^> \[!vam-book\]- Book plan$/m);
+  assert.match(root, /^> Through-line: Line C$/m);
+  assert.match(chapter, /^> \[!vam-book\]- Chapter plan$/m);
+  assert.match(chapter, /^> Thesis: Thesis one$/m);
+  assert.doesNotMatch(root + chapter, /全書企劃|章企劃|主軸|論點/);
+  assert.deepEqual(plain(co.planEditsFrom(EN_BIBLE, { root, chapters: { c1: chapter } })), []);
+  assert.deepEqual(plain(co.planEditsFrom(EN_BIBLE, { root: root.replace('Through-line: Line C', 'Through-line: New line'), chapters: { c1: chapter.replace('Thesis: Thesis one', 'Thesis: New thesis') } })), [
+    { kind: 'book', through: 'New line' },
+    { kind: 'chapter', chapterId: 'c1', thesis: 'New thesis' }
+  ]);
+  // A book written before: Chinese title and labels, read and replaced in place under an English book (never a second box).
+  const old = co.putPlanCallout(raw(), co.BOOK_PLAN_TITLE, co.bookPlanCallout(EN_BIBLE));
+  assert.match(old, /^> \[!vam-book\]- 全書企劃$/m);
+  assert.deepEqual(plain(co.planEditsFrom(EN_BIBLE, { root: old.replace('主軸：Line C', '主軸：Changed'), chapters: {} })), [{ kind: 'book', through: 'Changed' }]);
+  assert.equal(co.putPlanCallout(old, co.BOOK_PLAN_TITLE, co.bookPlanCallout(EN_BIBLE, 'en')), root);
+  const cn = co.chapterPlanCallout(EN_BIBLE.chapters[0], 'zh-CN');
+  assert.match(cn, /^> \[!vam-book\]- 章企划\n> 论点：Thesis one/);
+  assert.deepEqual(plain(co.planEditsFrom(EN_BIBLE, { chapters: { c1: co.putPlanCallout(raw(), co.CHAPTER_PLAN_TITLE, cn) } })), []);
+});
+
+test('giving the book up takes off exactly the plan boxes the program wrote; a box holding anything the owner typed stays', async () => {
+  for (const language of ['zh-TW', 'en']) {
+    const clean = raw();
+    const files = {
+      'root.md': co.putPlanCallout(clean, co.BOOK_PLAN_TITLE, co.bookPlanCallout(EN_BIBLE, language)),
+      'c1.md': co.putPlanCallout(clean, co.CHAPTER_PLAN_TITLE, co.chapterPlanCallout(EN_BIBLE.chapters[0], language))
+    };
+    const view = { bible: EN_BIBLE, data: { phase: 'done', chapters: { c1: { path: 'c1.md' } } } };
+    const make = () => new co.BookPlanCallouts({
+      rootPath: () => 'root.md',
+      language: () => language,
+      readText: async p => files[p],
+      write: async (p, transform) => { const next = transform(files[p]); if (next === files[p]) return 'unchanged'; files[p] = next; return 'written'; }
+    });
+    const written = { ...files };
+    await make().clear(view);
+    assert.deepEqual(files, { 'root.md': clean, 'c1.md': clean }, language);
+    // CRLF notes lose the box too.
+    files['c1.md'] = written['c1.md'].replace(/\n/g, '\r\n');
+    await make().clear(view);
+    assert.equal(files['c1.md'], clean.replace(/\n/g, '\r\n'));
+    const head = written['c1.md'].split('\n').find(l => l.startsWith('> [!vam-book]'));
+    const kept = [
+      written['c1.md'].replace(head, `${head}\n> my own thought`),
+      written['c1.md'].replace('Thesis one', 'Thesis one, rewritten by me'),
+      written['c1.md'].replace(head, '> [!vam-book]- My notes'),
+      `${clean}\n\`\`\`\n${co.chapterPlanCallout(EN_BIBLE.chapters[0], language)}\n\`\`\`\n`
+    ];
+    for (const text of kept) {
+      files['c1.md'] = text;
+      await make().clear(view);
+      assert.equal(files['c1.md'], text);
+    }
+  }
+});

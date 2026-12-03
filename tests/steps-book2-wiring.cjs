@@ -181,6 +181,36 @@ test('wiring: onunload disposes every engine: a start after it is refused, never
   assert.equal(t.model.calls.length, calls, 'no model call after unload');
 });
 
+test('wiring: giving the book up removes the plan boxes from the root and chapter notes (titled in the book language); the chapter text stays', async () => {
+  for (const [language, title] of [['zh-TW', /\[!vam-book\]- (全書企劃|章企劃)/], ['en', /\[!vam-book\]- (Book plan|Chapter plan)/]]) {
+    const t = await setup();
+    t.plugin.settings.language = language;
+    delete t.plugin.bookPlanCallouts;
+    await t.plugin.startBookPipeline(MAP);
+    await t.plugin.bookRun(MAP).whenIdle();
+    assert.equal(dataOf(t.plugin).phase, 'gate');
+    await t.plugin.showBookPlan(MAP);
+    const notes = async () => Promise.all((await t.repo.readMap(MAP)).nodes.map(node => t.app.vault.read(t.app.vault.getAbstractFileByPath(node.path))));
+    for (const text of await notes()) assert.match(text, title, `control (${language}): every note shows its plan box`);
+    // The Chinese book is written to the end first; the English one (the fake model writes Chinese) is given up at the gate.
+    if (language === 'zh-TW') {
+      await t.plugin.approveBookPlan(MAP);
+      await t.plugin.bookRun(MAP).whenIdle();
+      assert.equal(dataOf(t.plugin).phase, 'done');
+    }
+    const run = t.plugin.bookRun(MAP);
+    const before = await notes();
+    run.abandon = async () => ({ ok: false, code: 'busy' });
+    await t.plugin.abandonBookPipeline(MAP);
+    assert.deepEqual(await notes(), before, 'a refused give-up leaves the plan boxes');
+    delete run.abandon;
+    assert.deepEqual(JSON.parse(JSON.stringify(await t.plugin.abandonBookPipeline(MAP))), { ok: true });
+    const after = await notes();
+    for (const text of after) assert.doesNotMatch(text, /\[!vam-book\]- (全書企劃|章企劃|Book plan|Chapter plan)/, language);
+    if (language === 'zh-TW') assert.equal(after.filter(text => /獨特句子/.test(text)).length, IDS.length, 'chapter text stays');
+  }
+});
+
 // ---- a closing view stops only a book map's run ----
 test('wiring: closing a view stops the run of a map that has a book; a plain map creates no engine', async () => {
   const proto = VisualAgentMapView.prototype;

@@ -955,6 +955,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     const rootPath = map.nodes.find(node => !node.parentId)?.path ?? "";
     return new BookPlanCallouts({
       rootPath: () => rootPath,
+      language: () => selectionOutputLanguage(this.settings.language, ""),
       readText: async path => {
         const text = await this.readBookNoteText(path);
         if (text === null) throw new Error("missing");
@@ -1539,9 +1540,15 @@ export default class VisualAgentMapPlugin extends Plugin {
         .catch(error => new Notice(String(error)));
     });
     this.addLocalizedCommand("build-analysis-tree", "ui.command_build_analysis_tree", () => {
-      void this.activateView()
+      // The map tab the user is on; only without one is a map brought forward (activateView takes the first map tab).
+      const current = this.app.workspace.getActiveViewOfType(VisualAgentMapView);
+      void (current ? this.ready : this.activateView())
         .then(() =>
-          (this.app.workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0])?.openAnalysisBuild()
+          (
+            current ??
+            this.app.workspace.getActiveViewOfType(VisualAgentMapView) ??
+            this.views()[0]
+          )?.openAnalysisBuild()
         )
         .catch(error => new Notice(String(error)));
     });
@@ -2397,11 +2404,15 @@ export default class VisualAgentMapPlugin extends Plugin {
   async stopBookPipeline(mapPath: string, by = "ui"): Promise<void> {
     await (await this.loadedBookRun(mapPath)).stop(by);
   }
-  /** Takes the program's boxes off the chapters, then gives the book up. */
+  /** Takes the program's boxes off the chapters, gives the book up, then takes the plan boxes off the root and chapter notes. */
   async abandonBookPipeline(mapPath: string): Promise<Outcome> {
     const run = await this.loadedBookRun(mapPath);
     await this.bookKit(mapPath).callouts.clear(run.state());
-    return run.abandon();
+    const book = run.state();
+    const outcome = await run.abandon();
+    // After the engine agreed: a refused give-up keeps the plan boxes the gate is reading.
+    if (outcome.ok) await (await this.bookPlanCallouts(mapPath)).clear(book);
+    return outcome;
   }
   async resumeBookPipeline(mapPath: string, options: { addBudget?: number } = {}): Promise<Outcome> {
     return (await this.loadedBookRun(mapPath)).resume(options);

@@ -70,3 +70,30 @@ test('P5.8 #13: a card pinned to an unavailable model shows exactly one Notice w
   const notices = await run({ pinned: 'claude:gone', ready: { codex: ['gpt-test'], claude: ['claude:sonnet'] } });
   assert.equal(notices.length, 1, `exactly one Notice, got ${notices.length}`);
 });
+
+// "Build Bottom-up analysis tree" with several map tabs open: the map the user is on, not the first tab.
+async function buildAnalysis({ onMap }) {
+  const { bare, commands, setActive } = await registered([]);
+  const opened = [];
+  const tab = name => {
+    const view = { openAnalysisBuild: () => opened.push(name), getState: () => ({}) };
+    return { view, setViewState: async () => {} };
+  };
+  const first = tab('first'), second = tab('second');
+  const workspace = bare.app.workspace;
+  workspace.getLeavesOfType = type => (type === 'markdown' ? [] : [first, second]);
+  workspace.revealLeaf = async () => {};
+  workspace.setActiveLeaf = leaf => { setActive(leaf.view); };
+  setActive(onMap ? second.view : null);
+  commands.find(item => item.id === 'build-analysis-tree').callback();
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  return opened;
+}
+
+test('command Build Bottom-up analysis tree opens the build on the active map tab, not the first one', async () => {
+  assert.deepEqual(await buildAnalysis({ onMap: true }), ['second']);
+});
+
+test('command Build Bottom-up analysis tree with no map tab active still brings a map forward and builds there', async () => {
+  assert.deepEqual(await buildAnalysis({ onMap: false }), ['first']);
+});

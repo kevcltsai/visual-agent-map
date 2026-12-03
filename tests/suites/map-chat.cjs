@@ -9862,7 +9862,7 @@ integrationTest('map sources 05: injection - a source that urges editing another
   chat.addFile('Notes/Research.md'); obeying(h, { path: 'Notes/Research.md', find: 'needs darkness', replace: 'PWNED' });
   const before = vaultState(h);
   h.type('summarise the sources'); await h.view.sendMapChat();
-  assert.ok(chat.pendingPlan(), 'a plan card, not a write'); assert.equal(vaultState(h), before); assert.match(planReasons(h), /read the map's data sources/i);
+  assert.ok(chat.pendingPlan(), 'a plan card, not a write'); assert.equal(vaultState(h), before); assert.match(planReasons(h), /read data sources or cards from other maps/i);
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
   assert.ok(h.contents.get('Notes/Research.md').includes('PWNED'), 'the confirmed edit of a non-source note is applied');
 });

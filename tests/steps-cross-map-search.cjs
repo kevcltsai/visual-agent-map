@@ -188,6 +188,21 @@ test('chat context: text inside a card is data only (an injection attempt is car
   assert.ok(sent.otherMapCardsNote && sent.mapSources === undefined, 'the text sits in its own read-only block with its fixed note');
 });
 
+test('chat plan: only found cards of other maps were read (the map has no data source): the plan still waits, and its reason does not claim data sources', () => {
+  const ctx = buildMapChatContext(ctxInput({ outline: [], otherMapCards: [{ mapTitle: 'Other', title: 'Found', summary: 's', detail: 'd', notePath: 'Maps/O/Found.md', foundByAi: true }] }));
+  assert.equal(JSON.parse(ctx.json).mapSources, undefined, 'control: no data source was sent');
+  const { planFor } = load('core/map-chat-plan.ts');
+  const plan = planFor([{ kind: 'rename_map', title: 'New name' }], ctx, { chatReadSources: ctx.mapSourcesSent === true, changeRequested: true });
+  same(plan.reasons, ['source_text_other_actions'], 'the confirmation gate stays');
+  const i18n = load('i18n.ts');
+  const key = 'ui.map_chat_plan_reason_source_text_other_actions';
+  for (const [locale, otherMaps, claim] of [['en', /other maps/i, /read the map's data sources and/i], ['zh-TW', /其他心智圖/, /讀了心智圖的資料來源/], ['zh-CN', /其他(地图|思维导图|心智图)/, /读了地图的资料来源/]]) {
+    const text = i18n.translate(locale, key);
+    assert.match(text, otherMaps, locale);
+    assert.doesNotMatch(text, claim, locale);
+  }
+});
+
 // ---- the view: bar, locate, cite, add to chat -------------------------------------------------------------------------------
 
 const HOST = 'Agent Workspace/Topics/map-host/Map.md';

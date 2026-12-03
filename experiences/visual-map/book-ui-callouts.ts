@@ -1,5 +1,6 @@
 import {
   instructionLanguageOf,
+  LANGUAGES,
   t,
   translate,
   translateNote,
@@ -525,6 +526,7 @@ export class BookCallouts {
 
 // ---- the plan callouts (book plan on the root note, chapter plan on each chapter note) ----
 
+/** The zh-TW title and row labels: the names `readPlanCallout` takes and answers with, whatever language a box was written in. */
 export const BOOK_PLAN_TITLE = "全書企劃";
 export const CHAPTER_PLAN_TITLE = "章企劃";
 export const PLAN_LABELS = {
@@ -537,6 +539,35 @@ export const PLAN_LABELS = {
   role: "角色",
   bridge: "銜接"
 } as const;
+type PlanKind = "book" | "chapter";
+type PlanRow = [keyof typeof PLAN_LABELS, string];
+const TITLE_KEYS = {
+  book: "ui.book_plan_note_book_title",
+  chapter: "ui.book_plan_note_chapter_title"
+} as const;
+const LABEL_KEYS = {
+  through: "ui.book_plan_note_through",
+  reader: "ui.book_plan_note_reader",
+  goal: "ui.book_plan_note_goal",
+  architecture: "ui.book_plan_note_architecture",
+  thesis: "ui.book_plan_note_thesis",
+  covers: "ui.book_plan_note_covers",
+  role: "ui.book_plan_note_role",
+  bridge: "ui.book_plan_note_bridge"
+} as const;
+/** Every title a plan box of this kind may carry (a box stays readable when the book's language changes, and older books wrote Chinese only). */
+const planTitles = (kind: PlanKind): string[] => LANGUAGES.map(l => translate(l.id, TITLE_KEYS[kind]));
+const planHead = (kind: PlanKind): RegExp =>
+  new RegExp(`^[ \\t]{0,3}>[ \\t]?\\[!vam-book\\][+-]?[ \\t]+(?:${planTitles(kind).join("|")})[ \\t]*$`, "i");
+const kindOfTitle = (title: string): PlanKind => (title === CHAPTER_PLAN_TITLE ? "chapter" : "book");
+const PLAN_ROW = /^[ \t]{0,3}>[ \t]?([^：:]+)[：:][ \t]*(.*)$/;
+/** The zh-TW label of a row label written in any language (an unknown label is returned as it is). */
+function planLabel(written: string): string {
+  const label = written.trim();
+  for (const [row, key] of Object.entries(LABEL_KEYS))
+    if (LANGUAGES.some(l => translate(l.id, key) === label)) return PLAN_LABELS[row as keyof typeof PLAN_LABELS];
+  return label;
+}
 /** A bible value as one callout line; the bible comes from the model, so it passes the same sanitizing as chapter text (no comment, figure record, managed marker, `[!vam-*]` callout or owner marker survives). */
 const oneLine = (value: string): string =>
   neutralizeText(
@@ -545,44 +576,50 @@ const oneLine = (value: string): string =>
       .trim()
   );
 const SEP = "、";
-const planCallout = (title: string, rows: [keyof typeof PLAN_LABELS, string][]): string =>
-  [`> [!vam-book]- ${title}`, ...rows.map(([k, v]) => `> ${PLAN_LABELS[k]}：${oneLine(v)}`)].join("\n");
+const bookRows = (bible: Bible): PlanRow[] => [
+  ["through", bible.through],
+  ["reader", bible.reader],
+  ["goal", bible.goal],
+  ["architecture", bible.architecture]
+];
+const chapterRows = (chapter: BibleChapter): PlanRow[] => [
+  ["thesis", chapter.thesis],
+  ["covers", chapter.covers.join(SEP)],
+  ["role", chapter.role],
+  ["bridge", chapter.bridge ?? ""]
+];
+const planCallout = (kind: PlanKind, rows: PlanRow[], language: ContentLanguage): string => {
+  const colon = instructionLanguageOf(language) === "zh" ? "：" : ": ";
+  return [
+    `> [!vam-book]- ${translate(language, TITLE_KEYS[kind])}`,
+    ...rows.map(([k, v]) => `> ${translate(language, LABEL_KEYS[k])}${colon}${oneLine(v)}`)
+  ].join("\n");
+};
 
 /** The root note's hidden `[!vam-book]` book plan callout: the through-line, reader, goal and architecture. */
-export const bookPlanCallout = (bible: Bible): string =>
-  planCallout(BOOK_PLAN_TITLE, [
-    ["through", bible.through],
-    ["reader", bible.reader],
-    ["goal", bible.goal],
-    ["architecture", bible.architecture]
-  ]);
+export const bookPlanCallout = (bible: Bible, language: ContentLanguage = "zh-TW"): string =>
+  planCallout("book", bookRows(bible), language);
 /** A chapter note's chapter plan callout: thesis, what it covers, its role and how it opens into the next chapter. */
-export const chapterPlanCallout = (chapter: BibleChapter): string =>
-  planCallout(CHAPTER_PLAN_TITLE, [
-    ["thesis", chapter.thesis],
-    ["covers", chapter.covers.join(SEP)],
-    ["role", chapter.role],
-    ["bridge", chapter.bridge ?? ""]
-  ]);
+export const chapterPlanCallout = (chapter: BibleChapter, language: ContentLanguage = "zh-TW"): string =>
+  planCallout("chapter", chapterRows(chapter), language);
 
-/** The `label：value` rows of the plan callout with this title in a note text (undefined when there is none). */
+/** The rows (keyed by the {@link PLAN_LABELS} value) of the plan callout with this title in a note text (undefined when there is none). */
 export function readPlanCallout(text: string, title: string): Record<string, string> | undefined {
   const lines = text.split("\n").map(bare);
-  const at = lines.findIndex(l =>
-    new RegExp(`^[ \\t]{0,3}>[ \\t]?\\[!vam-book\\][+-]?[ \\t]+${title}[ \\t]*$`, "i").test(l)
-  );
+  const head = planHead(kindOfTitle(title));
+  const at = lines.findIndex(l => head.test(l));
   if (at < 0) return undefined;
   const rows: Record<string, string> = {};
   for (let i = at + 1; i < lines.length && QUOTE_LINE.test(lines[i]); i++) {
-    const m = /^[ \t]{0,3}>[ \t]?([^：:]+)[：:][ \t]*(.*)$/.exec(lines[i]);
-    if (m) rows[m[1].trim()] = m[2].trim();
+    const m = PLAN_ROW.exec(lines[i]);
+    if (m) rows[planLabel(m[1])] = m[2].trim();
   }
   return rows;
 }
 /** The plan callout with this title replaced (or put at the top of the Detail block); unchanged when it already reads the same. */
 export function putPlanCallout(text: string, title: string, callout: string): string {
   const lines = text.split("\n");
-  const head = new RegExp(`^[ \\t]{0,3}>[ \\t]?\\[!vam-book\\][+-]?[ \\t]+${title}[ \\t]*$`, "i");
+  const head = planHead(kindOfTitle(title));
   const at = lines.findIndex(l => head.test(bare(l)));
   if (at < 0) return putAtTop(text, callout);
   let end = at + 1;
@@ -590,6 +627,30 @@ export function putPlanCallout(text: string, title: string, callout: string): st
   const cr = text.includes("\r\n") ? "\r" : "";
   const next = [...lines.slice(0, at), ...callout.split("\n").map(l => l + cr), ...lines.slice(end)].join("\n");
   return next;
+}
+/**
+ * The text without the plan callouts that still read exactly as the program writes `rows`, each with the one blank line it brought. A box that
+ * holds anything else (a line the owner added, a value that is not the plan's) is the owner's text and stays whole.
+ */
+function removePlanCallouts(text: string, kind: PlanKind, rows: PlanRow[]): string {
+  const lines = text.split("\n");
+  const fenced = fencedLines(lines);
+  const head = planHead(kind);
+  const written = new Map<string, string>(rows.map(([k, v]) => [PLAN_LABELS[k], oneLine(v).trim()]));
+  const own = (line: string): boolean => {
+    const m = PLAN_ROW.exec(line);
+    return !!m && written.get(planLabel(m[1])) === m[2].trim();
+  };
+  const gone = new Set<number>();
+  for (let i = 0; i < lines.length; i++) {
+    if (fenced[i] || !head.test(bare(lines[i]))) continue;
+    let end = i + 1;
+    while (end < lines.length && !fenced[end] && QUOTE_LINE.test(lines[end])) end++;
+    if (!lines.slice(i + 1, end).every(l => own(bare(l)))) continue;
+    for (let j = i; j < end; j++) gone.add(j);
+    if (end < lines.length && !bare(lines[end]).trim()) gone.add(end);
+  }
+  return gone.size ? lines.filter((_, i) => !gone.has(i)).join("\n") : text;
 }
 
 const isArchitecture = (v: string): v is BookArchitecture => (BOOK_ARCHITECTURES as readonly string[]).includes(v);
@@ -635,23 +696,44 @@ export function planEditsFrom(bible: Bible, texts: { root?: string; chapters: Re
 export interface PlanCalloutPorts extends BookCalloutPorts {
   /** Vault path of the book's root note. */
   rootPath(): string;
+  /** The book's content language: the plan boxes are titled and labelled in it. */
+  language(): ContentLanguage;
 }
-/** Writes the plan callouts when the book waits at the plan gate, and reads the owner's changes back before "go". */
+/** Writes the plan callouts when the book waits at the plan gate, reads the owner's changes back before "go", and takes them off when the book is given up. */
 export class BookPlanCallouts {
   constructor(private readonly ports: PlanCalloutPorts) {}
   /** Root and chapter notes get their plan callout (rewritten only when it differs). Only at the gate with the engine idle. */
   async show(view: BookView): Promise<void> {
     const data = view.data;
     if (!data || data.phase !== "gate" || view.busy || !view.bible) return;
+    const language = this.ports.language();
     const targets: [string, string, string][] = [
-      [this.ports.rootPath(), BOOK_PLAN_TITLE, bookPlanCallout(view.bible)],
+      [this.ports.rootPath(), BOOK_PLAN_TITLE, bookPlanCallout(view.bible, language)],
       ...view.bible.chapters.flatMap((c): [string, string, string][] => {
         const path = data.chapters[c.id]?.path;
-        return path ? [[path, CHAPTER_PLAN_TITLE, chapterPlanCallout(c)]] : [];
+        return path ? [[path, CHAPTER_PLAN_TITLE, chapterPlanCallout(c, language)]] : [];
       })
     ];
     for (const [path, title, callout] of targets)
       await this.ports.write(path, text => putPlanCallout(text, title, callout)).catch(() => undefined);
+  }
+  /** Takes the plan boxes off the root and chapter notes (the book is given up); `view` is the book as it was. Failures are logged, never thrown. */
+  async clear(view: BookView): Promise<void> {
+    const { data, bible } = view;
+    if (!data || !bible) return;
+    const targets: [string, PlanKind, PlanRow[]][] = [
+      [this.ports.rootPath(), "book", bookRows(bible)],
+      ...bible.chapters.flatMap((c): [string, PlanKind, PlanRow[]][] => {
+        const path = data.chapters[c.id]?.path;
+        return path ? [[path, "chapter", chapterRows(c)]] : [];
+      })
+    ];
+    for (const [path, kind, rows] of targets) {
+      const result = await this.ports
+        .write(path, text => removePlanCallouts(text, kind, rows))
+        .catch(() => "error" as const);
+      if (result === "refused" || result === "error") this.ports.log?.(`callout_failed ${result}`);
+    }
   }
   /** The edits the owner made to the callouts (feed them to `BookRun.editPlan` before `approve()`). */
   async collect(view: BookView): Promise<BibleEdit[]> {
@@ -674,10 +756,8 @@ export const PLAN_CALLOUT_CLASS = "vam-book-plan";
 export const PLAN_HIDDEN_CLASS = "vam-book-plan-hidden";
 const DONE_ATTR = "data-vam-plan-view";
 const CALLOUT = '.callout[data-callout="vam-book"]';
-const PLAN_TITLES = new Map<string, "book" | "chapter">([
-  [BOOK_PLAN_TITLE, "book"],
-  [CHAPTER_PLAN_TITLE, "chapter"]
-]);
+const planKindShown = (title: string): PlanKind | undefined =>
+  (["book", "chapter"] as const).find(kind => planTitles(kind).includes(title));
 /** What the plan view needs from its surroundings: the book's content language, and whether the plan is waiting at the gate (shown open once). */
 export interface PlanViewEnv {
   language: () => ContentLanguage;
@@ -690,7 +770,7 @@ export function markPlanCallouts(root: HTMLElement, env: PlanViewEnv): void {
   for (const callout of callouts) {
     if (callout.hasAttribute(DONE_ATTR)) continue;
     const title = callout.querySelector<HTMLElement>(".callout-title-inner");
-    const kind = title ? PLAN_TITLES.get((title.textContent ?? "").trim()) : undefined;
+    const kind = title ? planKindShown((title.textContent ?? "").trim()) : undefined;
     if (!title || !kind) continue;
     callout.classList.add(PLAN_CALLOUT_CLASS);
     const content = callout.querySelector<HTMLElement>(".callout-content");

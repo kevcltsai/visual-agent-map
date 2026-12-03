@@ -3594,6 +3594,8 @@ export const en = {
   "ui.book_map_keep": "Carry on as before (without the new cards)",
   "ui.book_refused_empty":
     "This mind map has only a root topic and no chapter cards, so there is nothing to write. Add chapter cards first.",
+  "ui.book_refused_no_root":
+    "This mind map has no topics yet, so there is nothing to write. Add a root topic and some chapter cards first.",
   "ui.book_refused_not_stopped": "The picture book is waiting at a check point. Stop it first, then give it up.",
   "ui.book_refused_notes_busy": "The notes of a chapter are already being applied.",
   "ui.book_refused_drive_running": "The picture book is running. Apply the notes when it stops or finishes.",

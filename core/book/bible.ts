@@ -13,7 +13,8 @@ import {
   type Bible,
   type BibleChapter,
   type BibleEdit,
-  type BookSidecar
+  type BookSidecar,
+  type BibleTerm
 } from "./types";
 
 export interface BibleProblem {
@@ -33,6 +34,10 @@ export interface BibleProblem {
 }
 const norm = (s: string): string => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 const chars = (s: string): number => Array.from(s).length;
+
+/** A planned term table without the variants that only re-spell their own right spelling (case, spacing): they ban nothing else, and would refuse the whole plan. */
+export const withoutOwnSpellings = (terms: BibleTerm[]): BibleTerm[] =>
+  terms.map(t => ({ ...t, variants: t.variants.filter(v => norm(v) !== norm(t.canonical)) }));
 
 /** Every rule the bible must keep; empty when it is sound. */
 export function checkBible(b: Bible): BibleProblem[] {

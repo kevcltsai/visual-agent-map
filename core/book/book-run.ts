@@ -50,6 +50,7 @@ import {
 import { checkNoteReplacements, markSkipped, undoNotes, undoRecord } from "./notes";
 import {
   planBook,
+  planRejection,
   researchChapter,
   draftChapter,
   reviseChapter,
@@ -439,6 +440,8 @@ export class BookRun {
     if (this.kind === "legacy" || this.kind === "unusable") return { ok: false, code: this.kind };
     if (this.kind === "usable" && this.data?.phase !== "done") return { ok: false, code: "exists" };
     this.map = await this.host.readMap();
+    // A root alone has no chapter to write: refused before any call.
+    if (!this.map.cards.length) return { ok: false, code: "empty" };
     const now = this.host.now();
     this.side = undefined;
     this.timing = {};
@@ -1348,8 +1351,10 @@ export class BookRun {
     const t0 = Date.now();
     const map = this.map!;
     let last: StepFailure = "provider";
+    let rejected: string | undefined;
     for (let n = 0; n < MAX_STEP_ATTEMPTS && this.alive(cx); n++) {
       const r = await planBook(this.env(cx), {
+        rejected,
         title: map.title,
         summary: map.summary,
         rootId: map.rootId,
@@ -1360,10 +1365,13 @@ export class BookRun {
       if (!r.ok) {
         if (r.code === "cancelled") return;
         last = r.code;
+        rejected = r.reason ?? rejected;
         continue;
       }
-      if (checkBible(r.value.bible).length) {
+      const problems = checkBible(r.value.bible);
+      if (problems.length) {
         last = "bad_json";
+        rejected = planRejection(problems);
         continue;
       }
       const applied = await this.structured(() => this.host.applyStructure(r.value.ops));

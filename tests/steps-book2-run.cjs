@@ -339,6 +339,39 @@ test('a sidecar that can never be written pauses the run with a neutral failure 
   assert.deepEqual([d.status, d.pauseReason, d.failureCode], ['stopped', 'failed', 'sidecar_conflict']);
 });
 
+test('plan retry: the next attempt is told why the last plan was refused (a missing card; a term conflict); a timeout in between keeps the reason', async () => {
+  const lacking = () => { const p = JSON.parse(bibleJson(ids(3))); p.bible.chapters.pop(); return JSON.stringify(p); };
+  const clash = () => { const p = JSON.parse(bibleJson(ids(3))); p.bible.terms = [{ canonical: '豆', variants: ['杯'] }, { canonical: '杯', variants: [] }]; return JSON.stringify(p); };
+  for (const [bad, why] of [[lacking, /card \\"c3\\" is neither a chapter/], [clash, /variant \\"杯\\" is another term's canonical/]]) {
+    const t = setup({ over: { plan: (_r, _id, n) => n === 1 ? bad() : n === 2 ? { ok: false, code: 'timeout' } : bibleJson(ids(3)) } });
+    const v = await toGate(t);
+    assert.equal(v.data.phase, 'gate');
+    const prompts = t.ai.of('plan').map(c => c.prompt);
+    assert.equal(prompts.length, 3);
+    assert.doesNotMatch(prompts[0], /previous reply was rejected/);
+    assert.match(prompts[1], why);
+    assert.match(prompts[2], why);
+  }
+});
+
+test('plan: a term listing its own spelling as a variant reaches the gate on the first call', async () => {
+  const own = () => { const p = JSON.parse(bibleJson(ids(3))); p.bible.terms = [{ canonical: 'sunflower', variants: ['sun flower', 'Sunflower'] }]; return JSON.stringify(p); };
+  const t = setup({ over: { plan: own } });
+  const v = await toGate(t);
+  assert.equal(v.data.phase, 'gate');
+  assert.equal(t.ai.of('plan').length, 1);
+});
+
+test('start: a map with only a root topic and no chapter cards is refused with "empty"; no model call, nothing saved', async () => {
+  const t = setup({ n: 0 });
+  await t.run.load();
+  assert.deepEqual(plain(await t.run.start()), { ok: false, code: 'empty' });
+  await t.run.whenIdle();
+  assert.equal(t.ai.calls.length, 0);
+  assert.equal(t.saves.length, 0);
+  assert.equal(t.run.state().kind, 'absent');
+});
+
 test('attempt limits: a chapter whose research keeps failing gives up after three tries and needs review; the book still finishes', async () => {
   const t = setup({ over: { research: (_r, id, n) => id === 'c3' ? 'not json' : sheetJson(id, n) } });
   const v = await toDone(t);

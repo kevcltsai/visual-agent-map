@@ -3370,6 +3370,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_map_replan": "重新规划",
   "ui.book_map_keep": "照旧跑完（不含新卡）",
   "ui.book_refused_empty": "这张心智图只有根议题、没有章节卡片，没有东西可以写。请先加上章节卡片。",
+  "ui.book_refused_no_root": "这张心智图还没有任何议题，没有东西可以写。请先加上根议题和章节卡片。",
   "ui.book_refused_not_stopped": "图文书正停在检查点。请先停止，再放弃。",
   "ui.book_refused_notes_busy": "这一章的备注正在套用中。",
   "ui.book_refused_drive_running": "图文书正在运行，请等它停止或完成后再套用备注。",

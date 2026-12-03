@@ -3371,6 +3371,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_map_replan": "重新規劃",
   "ui.book_map_keep": "照舊跑完（不含新卡）",
   "ui.book_refused_empty": "這張心智圖只有根議題、沒有章節卡片，沒有東西可以寫。請先加上章節卡片。",
+  "ui.book_refused_no_root": "這張心智圖還沒有任何議題，沒有東西可以寫。請先加上根議題和章節卡片。",
   "ui.book_refused_not_stopped": "圖文書正停在檢查點。請先停止，再放棄。",
   "ui.book_refused_notes_busy": "這一章的備註正在套用中。",
   "ui.book_refused_drive_running": "圖文書正在執行中，請等它停止或完成後再套用備註。",

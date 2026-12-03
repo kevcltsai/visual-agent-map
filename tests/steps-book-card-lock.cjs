@@ -196,6 +196,20 @@ test('B5 start card: opening it makes no AI call; opening Advanced settings asks
   second.close();
 });
 
+test('picture book on a mind map with no topics says it needs a topic first and never enters the engine', async () => {
+  const h = await harness({ book: false });
+  h.view.map.nodes = [];
+  for (const [language, want] of [['zh-TW', /還沒有任何議題/], ['en', /no topics yet/]]) {
+    lang(language);
+    notices.length = 0;
+    await h.view.startBookPipelineFromUi();
+    assert.equal(notices.length, 1);
+    assert.match(String(notices[0]?.message ?? notices[0]), want);
+  }
+  assert.deepEqual(h.entries, []);
+  assert.ok(!h.view.bookStartModal?.isShown);
+});
+
 test('book lock: done, and a map without a book, give every tool back', async () => {
   const h = await harness({ book: true, stages: { a: 'checked' } });
   atPhase(h, 'done');

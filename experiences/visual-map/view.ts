@@ -21692,6 +21692,8 @@ export class VisualAgentMapView extends ItemView {
     if (!this.path || !map) return;
     const path = this.path;
     const roots = map.nodes.filter(node => !node.parentId);
+    // No topic at all: there is nothing to plan from, and the engine could only fail on it.
+    if (!roots.length) return void new Notice(t("ui.book_refused_no_root"));
     // A map with a run still going (or one that cannot be read) has nothing to confirm: the entry answers with its own sentence.
     // So does a map without exactly one root topic: the card would only lead to the same refusal.
     const existing = readBookRun(map);

@@ -16,13 +16,13 @@ https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
 
 ![A Visual Agent Map mind map in Obsidian with one question split into connected topic cards](assets/screenshots/map-overview.png)
 
-Type one question and VAM splits it into topics on a map. Research any branch (Quick answers from the model's own knowledge, Standard searches the web), expand it further, or just tell the map chat what to change. You can also build a map by hand with no AI.
+Type one question and VAM splits it into topics on a map. Research any branch (Quick answers from the model's own knowledge, Standard searches the web), expand it further, or just tell the map chat what to change. To work from a goal, run **Build Bottom-up analysis tree**, review and create the tree, then press **Research all** (use existing data only, or search the web to fill gaps). You can also build a map by hand with no AI.
 
 ## Picture book: from one topic to a whole book
 
 ![A picture-book map with a preface, chapters and sections, and one illustrated chapter open beside it](assets/screenshots/picture-book.png)
 
-Name a topic and collect pictures for it: a chief editor plans the preface, chapters and sections, and you confirm the plan before anything is written. An author then writes each chapter with pictures and diagrams, and a different AI model proofreads it, so the book reads from start to finish instead of as loose notes. You can stop at any step, or give up the book and keep the map.
+Open a mind map, press **Picture book** and describe the book: a chief editor plans the preface, chapters and sections, and you confirm the plan before writing starts. The chapters are then drafted with Wikimedia Commons pictures and diagrams, revised, edited and proofread (by default by a different AI model), so the book reads from start to finish instead of as loose notes. You can stop along the way, or give up the book and keep the map.
 
 ## Start from one picture
 
@@ -41,7 +41,7 @@ The interface is in English, Traditional Chinese and Simplified Chinese; AI answ
 
 ## Privacy
 
-VAM has no telemetry and stores no API keys. AI features start the Codex or Claude Code program you installed as a separate program on your computer, which sends the relevant notes, map content and selected pictures to OpenAI or Anthropic (your plan's allowance or charges apply) and searches the web in Standard mode and picture search. Picture books may also search Wikimedia Commons directly, and research checks YouTube videos with YouTube's oEmbed service. A map's data source can also be a folder outside the vault that you add: VAM only reads it, and keeps the list of those folders in one file on this device, outside the vault. Share files are never uploaded. Full details: [Data and permissions](INSTALL.md#data-and-permissions).
+VAM has no telemetry and stores no API keys. AI features start the Codex or Claude Code program you installed as a separate program on your computer, which sends the relevant notes, map content and selected pictures to OpenAI or Anthropic (your plan's allowance or charges apply) and searches the web in Standard mode and picture search. For picture books VAM also searches Wikimedia Commons itself, and research checks YouTube videos with YouTube's oEmbed service. A map's data source can also be a folder outside the vault that you add: VAM only reads it, and keeps the list of those folders in one file on this device, outside the vault. Share files are never uploaded. Full details: [Data and permissions](INSTALL.md#data-and-permissions).
 
 ## Credits and license
 

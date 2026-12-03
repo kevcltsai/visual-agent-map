@@ -849,7 +849,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     editBookStructure: (mapPath, work) =>
       createBookStructurePort({
         repo: this.repo,
-        rebuildDerivedData: scoped => this.rebuildDerivedData(undefined, scoped)
+        rebuildDerivedData: (scoped, scope) => this.rebuildDerivedData(scope, scoped)
       })(mapPath, work),
     runPlan: (step, request, run) => runPlanStep(this.aiCalls, step, request, run),
     runProofread: (request, run) => runProofread(this.aiCalls, request, run),

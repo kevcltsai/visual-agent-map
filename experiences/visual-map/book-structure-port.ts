@@ -21,8 +21,10 @@ export interface StructureWork {
 export type StructureResult = { ok: true } | { ok: false; code: string; rollbackFailed?: true };
 
 export interface StructurePortDeps {
-  repo: TransactionDeps["repo"] & Pick<Repository, "createNote" | "resolveTopicModel" | "topicFolder" | "updateNote">;
-  rebuildDerivedData: (scope?: Repository) => Promise<void>;
+  repo: TransactionDeps["repo"] &
+    Pick<Repository, "createNote" | "resolveTopicModel" | "topicFolder" | "topicRoot" | "updateNote">;
+  /** `scope` is this book's own map (its folder and its cards): another map's notes are never rewritten by a structure change. */
+  rebuildDerivedData: (repo: Repository | undefined, scope: { roots: string[]; paths: string[] }) => Promise<void>;
 }
 
 export function createBookStructurePort(
@@ -46,7 +48,11 @@ export function createBookStructurePort(
       }
       const tx = begin({
         repo,
-        rebuildDerivedData: deps.rebuildDerivedData,
+        rebuildDerivedData: scoped =>
+          deps.rebuildDerivedData(scoped, {
+            roots: [repo.topicRoot(mapPath)],
+            paths: map.nodes.map(node => node.path)
+          }),
         onApplied: () => undefined,
         checkConflict: () => undefined
       });

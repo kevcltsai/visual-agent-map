@@ -5052,6 +5052,31 @@ const SOP = (r) => [
 ];
 const newRunner = r => new BookPipelineRuns(r.ports);
 
+test('a structure change rebuilds only its own map: a book card of another map keeps its exact bytes', async () => {
+  const r = await rig();
+  // Another map's chapter, written by hand: quoted YAML and the body on the detail start marker line (a vault-wide rebuild rewrites both).
+  const other = await r.repo.createMap('Other');
+  const chapter = await r.repo.createNote('OtherChapter', 'model-a', await r.repo.readMap(other), other, 'workspace', { summary: 'other summary' });
+  await r.repo.updateMap(other, d => { d.nodes.push(chapter); });
+  await r.app.vault.process(r.app.vault.getAbstractFileByPath(chapter.path), text => text
+    .replace('title: OtherChapter', 'title: "OtherChapter"')
+    .replace('status: idea', 'status: "idea"\npipeline-stage: "planned"')
+    .replace('<!-- visual-agent-map:detail:start -->\n\n', '<!-- visual-agent-map:detail:start -->Chapter body on the marker line\n'));
+  const otherBefore = r.contents.get(chapter.path);
+  assert.doesNotMatch(r.raw(1), /agent-map-references/, 'the own card has no derived references yet');
+  // The plugin's wiring: the port's scope reaches Plugin.rebuildDerivedData(scope, scoped) → scoped.rebuildDerivedData(scope).
+  const port = createBookStructurePort({ repo: r.repo, rebuildDerivedData: (scoped, scope) => scoped.rebuildDerivedData(scope) });
+  const card = r.nodes[1];
+  const result = await port(r.mapPath, {
+    create: [], archive: [], restore: [], rename: [{ id: card.id, path: card.path, title: 'RenamedA' }],
+    edit: (doc, tools) => { const node = doc.nodes.find(n => n.id === card.id); node.path = tools.pathOf(node.path); }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(r.contents.get(chapter.path), otherBefore, 'the other map\'s book card is byte for byte unchanged');
+  const renamed = (await mapNow(r)).nodes.find(n => n.id === card.id).path;
+  assert.match(r.contents.get(renamed), /agent-map-references/, 'the own map\'s derived data is still rebuilt');
+});
+
 test('P2a apply: add, merge (archive) and rename in one transaction; the map and the run agree and the run never pauses for the map change', async () => {
   const { r, requests } = await structureRig(SOP);
   const bRaw = r.raw(2);

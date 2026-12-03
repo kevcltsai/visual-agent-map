@@ -66,7 +66,7 @@ import {
 } from "./experiences/visual-map/book-applied-highlight";
 import type { EditorView } from "@codemirror/view";
 import { countNotes } from "./core/book-pipeline/book-notes";
-import { effectiveOrder, readBookPipeline, v2BookSidecarPath } from "./core/book-pipeline/model";
+import { effectiveOrder, readBookPipeline } from "./core/book-pipeline/model";
 import { giveUpV2Book } from "./experiences/visual-map/book-v2";
 import { runPlanStep } from "./core/steps/book-pipeline/run";
 import { runProofread } from "./core/steps/book-pipeline/proofread";
@@ -2399,12 +2399,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
   startBookPipeline(mapPath: string, options: { restart?: boolean } = {}): Promise<void> {
-    // A v2 book with only its sidecar reads as "no book" here: refused, so the old engine never writes to it.
-    if (this.v2BookSidecarExists(mapPath)) return Promise.reject(new BookPipelineRunError("unusable"));
     return this.bookPipelineRuns.start(mapPath, options);
-  }
-  private v2BookSidecarExists(mapPath: string): boolean {
-    return this.app.vault.getAbstractFileByPath(v2BookSidecarPath(mapPath)) !== null;
   }
   /** Gives up a v2 book: drops its v2 `bookPipeline` key and moves the sidecar into the map's Archive folder (giveUpV2Book). */
   giveUpV2Book(mapPath: string): Promise<void> {
@@ -2412,7 +2407,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       {
         readMap: path => this.repo.readMap(path),
         updateMap: (path, change) => this.repo.updateMap(path, change),
-        exists: path => this.app.vault.getAbstractFileByPath(path) !== null,
+        exists: path => !!this.app.vault.getAbstractFileByPath(path),
         folder: path => this.repo.folder(path),
         rename: async (from, to) => {
           const file = this.app.vault.getAbstractFileByPath(from);
@@ -2497,7 +2492,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     return this.bookPipelineRuns.confirmGate1(mapPath);
   }
   startBookTrial(mapPath: string): Promise<void> {
-    if (this.v2BookSidecarExists(mapPath)) return Promise.reject(new BookPipelineRunError("unusable"));
     return this.bookPipelineRuns.startTrial(mapPath);
   }
   backBookToPlan(mapPath: string): Promise<void> {

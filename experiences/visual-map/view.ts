@@ -21965,12 +21965,12 @@ export class VisualAgentMapView extends ItemView {
       }
     );
   }
-  /** A book made by the retired v2 engine (isV2Book): the old engine never writes to it until it is given up. */
+  /** A book made by the retired v2 engine (isV2Book): the old engine never writes to it until it is given up (every start goes through startBookPipelineFromUi). */
   private isV2BookMap(): boolean {
     return (
       !!this.map &&
       !!this.path &&
-      isV2Book(this.map, this.app.vault.getAbstractFileByPath(v2BookSidecarPath(this.path)) !== null)
+      isV2Book(this.map, !!this.app.vault?.getAbstractFileByPath(v2BookSidecarPath(this.path)))
     );
   }
   /** The toolbar button and the command: start a picture-book run on this map. */

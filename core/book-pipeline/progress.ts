@@ -198,6 +198,9 @@ export function bookProgress(input: BookProgressInput): BookProgressModel {
       : atReview || writingOn
         ? "on"
         : "off";
+  // Past the trial's review the trial is finished, all of its cards: a trial card that needs a look later or is written again is
+  // counted by the writing and proofread cells, not by the trial's (which would read "1/2" on a finished book).
+  if (writingOn && trial.length) Object.assign(trialCell, { running: 0, done: trialCell.total, warn: 0 });
   const flowCell = (key: "write" | "proof"): StageCell => {
     const c = cell(key, "off", cards, key);
     if (!writingOn) {

@@ -14986,8 +14986,8 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     this.renderNewMapButton(toolbar);
-    // A picture book in progress shows its own progress bar: the "researched x / y" meter is hidden until the book is done.
-    if (this.map && this.map.nodes.length && !this.notesLoading() && !this.bookInProgress())
+    // A picture book shows its own progress bar (running, stopped or done): the "researched x / y" meter is hidden while it is there.
+    if (this.map && this.map.nodes.length && !this.notesLoading() && !this.showsBookBar())
       this.renderResearchProgress(toolbar);
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.renderHeaderActions(headerActions);
@@ -21464,12 +21464,10 @@ export class VisualAgentMapView extends ItemView {
     const live = this.path ? this.plugin.getBookPipelineProgress(this.path)?.phase : undefined;
     return bookCardLock(live ?? this.bookPipelineSeen?.phase);
   }
-  /** A picture book whose run is not finished owns this map's progress display. */
-  private bookInProgress(): boolean {
-    if (!this.map || !this.path || !this.hasBookPipeline() || this.isV2BookMap()) return false;
-    const read = readBookPipeline(this.map);
-    if (read.kind !== "usable") return false;
-    return (this.plugin.getBookPipelineProgress(this.path)?.phase ?? read.data.phase) !== "done";
+  /** The toolbar draws a picture-book bar (renderBookPipelineBar): a v2 book, or a usable book in any phase, done or stopped included. */
+  private showsBookBar(): boolean {
+    if (!this.map || !this.path) return false;
+    return this.isV2BookMap() || readBookPipeline(this.map).kind === "usable";
   }
   /** The book's one progress model, with the inputs the bar reads; undefined without a usable (old-engine) book. */
   private bookModel(): BookProgressModel | undefined {

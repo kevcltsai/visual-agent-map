@@ -2461,7 +2461,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-stage.is-plan, .vam-book-light.is-plan, .vam-book-seg.is-plan { --vam-book-light: var(--color-blue); }
 .vam-book-stage.is-trial, .vam-book-stage.is-write, .vam-book-light.is-write, .vam-book-seg.is-write { --vam-book-light: var(--color-purple); }
 .vam-book-stage.is-proof, .vam-book-light.is-proof, .vam-book-seg.is-proof { --vam-book-light: var(--color-green); }
-.vam-book-stage.is-confirm, .vam-book-stage.is-review { --vam-book-light: var(--color-orange); }
+/* A passed gate lights like a done step (accent); orange is only for a gate waiting for the owner (the wait/warn rules below). */
+.vam-book-stage.is-confirm, .vam-book-stage.is-review { --vam-book-light: var(--interactive-accent); }
 .vam-book-seg.is-plan, .vam-book-seg.is-write, .vam-book-seg.is-proof { background: var(--vam-book-light); }
 .vam-book-stage[data-state="on"] .vam-book-stage-dot, .vam-book-light.is-on .vam-book-light-dot { background: var(--vam-book-light); border-color: var(--vam-book-light); }
 .vam-book-stage[data-state="run"] .vam-book-stage-dot, .vam-book-light.is-run .vam-book-light-dot { border-color: var(--vam-book-light); background: color-mix(in srgb, var(--vam-book-light) 55%, transparent); animation: vam-book-blink 1.6s ease-in-out infinite; }

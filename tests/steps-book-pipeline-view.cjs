@@ -2478,3 +2478,20 @@ test('counterexamples: a finished book and a stopped book: nothing blinks, no ti
   assert.equal(dom.find(bar, i => i.cls === 'vam-book-bar-eta'), undefined, 'no time left without a drive');
   assert.ok(buttonsOf(bar).some(b => b.text === '從停處繼續'));
 });
+
+test('toolbar (live 12-04): the "researched x / y" meter stays hidden whenever the book bar is shown, a finished or stopped book included', async () => {
+  lang('zh-TW');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const call = source.indexOf('this.renderResearchProgress(toolbar)');
+  assert.match(source.slice(call - 160, call), /!this\.showsBookBar\(\)/, 'the meter asks the same question as the bar');
+  const look = async (opts, progress) => {
+    const h = await harness(opts);
+    if (progress) h.plugin.getBookPipelineProgress = () => progress;
+    const toolbar = dom.element('div');
+    h.view.renderBookPipelineBar(toolbar);
+    return { hidesMeter: h.view.showsBookBar(), bar: !!dom.find(toolbar, i => (i.cls ?? '').split(/\s+/).includes('vam-book-bar')) };
+  };
+  for (const phase of ['done', 'writing', 'gate1']) assert.deepEqual(await look({ book: true, phase }), { hidesMeter: true, bar: true }, phase);
+  assert.deepEqual(await look({ book: true, phase: 'writing' }, { phase: 'done', status: 'done' }), { hidesMeter: true, bar: true }, 'the runner says done');
+  assert.deepEqual(await look({ book: false }), { hidesMeter: false, bar: false }, 'a map without a book keeps the meter');
+});

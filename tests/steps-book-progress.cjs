@@ -146,3 +146,30 @@ test('progress: the whole-book proofread is a job with a clock; ETA passes only 
   assert.equal(model(data, stages).etaSeconds, undefined);
   assert.equal(model(data, stages, { active: false }).say.code, 'stopped');
 });
+
+test('progress (live 12-04): a finished book with a 2-card trial counts the trial 2/2 even when a trial card needs a look later or is written again', () => {
+  const order = ids(6);
+  const stages = Object.fromEntries(order.map(id => [id, 'checked']));
+  stages.c1 = 'needs-review';
+  const issues = { c1: 'unmet: C1' };
+  const bookProof = { key: 'b', attempts: 1, round: 0, step: 'proof', done: true, checked: 1 };
+  const data = { ...run(order, { globalPlanned: true, planEdited: true }), phase: 'done', bookProof };
+  const m = bookProgress({ data, stageOf: id => stages[id], issueOf: id => issues[id], active: false });
+  const trial = cell(m, 'trial');
+  assert.deepEqual([trial.state, trial.running, trial.done, trial.warn, trial.total], ['on', 0, 2, 0, 2]);
+  assert.equal(cell(m, 'proof').warn, 1, 'the card still asks for a look in the proofread cell');
+  const writing = { ...data, phase: 'writing' };
+  delete writing.bookProof;
+  stages.c1 = undefined;
+  const rewrite = model(writing, stages, { live: [{ nodeId: 'c1', step: 'write', startedAt: 1 }] });
+  assert.deepEqual([cell(rewrite, 'trial').running, cell(rewrite, 'trial').done], [0, 2], 'a trial card written again belongs to the writing cell');
+});
+
+test('progress CSS (live 12-04): a passed gate (確認方向, 看試寫) lights like a done step; orange only while it waits or warns', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  const gate = /\.vam-book-stage\.is-confirm, \.vam-book-stage\.is-review \{ --vam-book-light: ([^;]+); \}/.exec(css);
+  assert.ok(gate, 'the gate cells set their light colour');
+  assert.doesNotMatch(gate[1], /orange/, 'a passed gate is not orange');
+  assert.match(css, /\.vam-book-stage\[data-state="wait"\] \.vam-book-stage-dot, \.vam-book-stage\[data-state="warn"\] \.vam-book-stage-dot[^{]*\{ background: var\(--color-orange\)/);
+  assert.match(css, /\.vam-book-stage\[data-state="on"\] \.vam-book-stage-dot[^{]*\{ background: var\(--vam-book-light\)/);
+});

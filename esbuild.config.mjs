@@ -25,7 +25,7 @@ const context = await esbuild.context({
   format: "cjs",
   target: "es2018",
   banner: { js: licenseBanner },
-  define: { __VAM_RELEASE_BUILD__: JSON.stringify(isReleaseBuild), __VAM_HIDE_AI_CARDS__: JSON.stringify(process.env.VAM_SHOW_AI_CARDS !== "1") },
+  define: { __VAM_RELEASE_BUILD__: JSON.stringify(isReleaseBuild), __VAM_HIDE_AI_CARDS__: JSON.stringify(isReleaseBuild || process.env.VAM_SHOW_AI_CARDS !== "1") },
   logLevel: "info",
   sourcemap: production ? false : "inline",
   treeShaking: true,

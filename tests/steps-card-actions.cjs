@@ -716,6 +716,13 @@ test('hidden AI cards: map chat is not offered AI card actions and drops them fr
     const request = { message: 'hi', language, context: { json: '{}' } };
     assert.match(shown.mapChatStep.render(request), /configure_ai_card/);
     assert.doesNotMatch(hidden.mapChatStep.render(request), /configure_ai_card|run_living/);
-    assert.match(hidden.mapChatStep.render(request), /AI cards are not available/);
+    assert.match(hidden.mapChatStep.render(request), language === 'en' ? /AI cards are not available/ : /AI 卡功能目前不提供/);
   }
+  const reply = JSON.stringify({ reply: 'ok', actions: [
+    { kind: 'add_child', parentId: '', title: 'T', content: 'research this' },
+    { kind: 'configure_ai_card', nodeId: 'x', content: 'p' },
+    { kind: 'run_map_action', action: 'run_living_all', nodeIds: [] }
+  ] });
+  const parsed = hidden.mapChatStep.parse(reply, { message: 'hi', language: 'en', context: { json: '{}', ids: ['x'], parents: {}, sourcePaths: [] } });
+  assert.deepEqual(JSON.parse(JSON.stringify(parsed.actions.map(item => [item.kind, 'livingPrompt' in item]))), [['add_child', false]]);
 });

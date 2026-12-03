@@ -157,7 +157,8 @@ export function bookBarState(
   mapIds?: readonly string[],
   structure?: BookStructure,
   titleOf?: (nodeId: string) => string | undefined,
-  issueOf?: (nodeId: string) => string | undefined
+  issueOf?: (nodeId: string) => string | undefined,
+  resolved?: (nodeId: string) => boolean
 ): BookBarState {
   // The saved "done" of the same run is final: a runner record that still says gate2 is older than the owner's acceptance.
   const savedDone = data.phase === "done" && (!progress || progress.runId === data.runId);
@@ -172,7 +173,9 @@ export function bookBarState(
   const failure = progress ? progress.failureCode : data.failureCode;
   // The final gate passes by itself: a run in it reads as writing (and as stopped when nothing drives it). Both gate 1 stops (the plan
   // review and the trial's review) wait for the owner, so after a reload they read as the same gate, never as stopped.
-  const writingLike = phase === "writing" || phase === "gate2";
+  // A gate 1 with neither a plan review nor a trial (an older saved run) has nothing to wait for: it reads as writing too.
+  const writingLike =
+    phase === "writing" || phase === "gate2" || (phase === "gate1" && !data.planReview && !data.trial?.length);
   const interrupted = (phase === "planning" || writingLike) && !active;
   const mapChange =
     status === "stopped" && pauseReason === "map" && !active
@@ -240,7 +243,7 @@ export function bookBarState(
     budget,
     globalDone: data.globalPlanned === true,
     ai,
-    model: bookProgressOf(data, progress, stageOf, issueOf),
+    model: bookProgressOf(data, progress, stageOf, issueOf, resolved),
     ...(placed && structure
       ? {
           structure: {
@@ -282,7 +285,8 @@ export function bookProgressOf(
   data: BookPipelineData,
   progress: BookPipelineProgress | undefined,
   stageOf: (nodeId: string) => PipelineStage | undefined,
-  issueOf?: (nodeId: string) => string | undefined
+  issueOf?: (nodeId: string) => string | undefined,
+  resolved?: (nodeId: string) => boolean
 ): BookProgressModel {
   const phase = livePhase(data, progress);
   const status = phase === "done" && data.phase === "done" ? data.status : (progress?.status ?? data.status);
@@ -292,9 +296,11 @@ export function bookProgressOf(
     status,
     stageOf,
     ...(issueOf ? { issueOf } : {}),
+    ...(resolved ? { resolved } : {}),
     active: progress?.active ?? false,
     ...(progress?.current ? { live: progress.current } : {}),
-    ...(progress?.etaSeconds !== undefined ? { etaSeconds: progress.etaSeconds } : {})
+    // The time left is shown only while a drive runs the book (a stopped run or a gate has no speed to go by).
+    ...(progress?.active && progress.etaSeconds !== undefined ? { etaSeconds: progress.etaSeconds } : {})
   });
 }
 
@@ -769,6 +775,11 @@ export function bookSayText(model: BookProgressModel): { main: string; sub: stri
     case "stopped":
       return { main: t("ui.book_say_stopped"), sub: t("ui.book_say_stopped_sub") };
   }
+}
+/** The chat's answer to "how far is the book": the explanation line and the percentage, read from the same model as the bar. */
+export function bookProgressAnswerText(model: BookProgressModel): string {
+  const words = bookSayText(model);
+  return [words.main, words.sub, bookFootText(model)].join("\n");
 }
 /** The explanation line under the stage row (a stopped, budget or changed bar keeps its own sentence instead). */
 function renderSay(bar: HTMLElement, state: BookBarState, actions: BookBarActions): void {

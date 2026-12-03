@@ -461,12 +461,13 @@ import {
   v2BookSidecarPath
 } from "../../core/book-pipeline/model";
 import { integrityFp, integrityFpRaw, mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
-import type { CardLights } from "../../core/book-pipeline/progress";
+import type { BookProgressModel, CardLights } from "../../core/book-pipeline/progress";
 import { renderBookV2Bar } from "./book-v2";
 import {
   type BookBarActions,
   bookBarState,
   bookCardView,
+  bookProgressAnswerText,
   bookProgressOf,
   bookRefusalText,
   isBookGate1Waiting,
@@ -21463,18 +21464,28 @@ export class VisualAgentMapView extends ItemView {
     if (read.kind !== "usable") return false;
     return (this.plugin.getBookPipelineProgress(this.path)?.phase ?? read.data.phase) !== "done";
   }
-  /** A card's three lights from the one progress model (the bar reads the same model); undefined for a card outside the run. */
-  private bookLightsOf(nodeId: string): CardLights | undefined {
+  /** The book's one progress model, with the inputs the bar reads; undefined without a usable (old-engine) book. */
+  private bookModel(): BookProgressModel | undefined {
     if (!this.map || !this.path || this.isV2BookMap()) return undefined;
     const read = readBookPipeline(this.map);
     if (read.kind !== "usable") return undefined;
-    const model = bookProgressOf(
+    return bookProgressOf(
       read.data,
       this.plugin.getBookPipelineProgress(this.path),
       id => readPipelineStage(this.notes.get(id)?.pipelineStage),
-      id => this.notes.get(id)?.pipelineIssue
+      id => this.notes.get(id)?.pipelineIssue,
+      id => this.isBookCardResolved(id)
     );
-    return model.cards.find(card => card.nodeId === nodeId);
+  }
+  /** A card's three lights from the one progress model (the bar reads the same model); undefined for a card outside the run. */
+  private bookLightsOf(nodeId: string): CardLights | undefined {
+    return this.bookModel()?.cards.find(card => card.nodeId === nodeId);
+  }
+  /** The chat's answer when asked how far the book is; null on a map without a book (the message then goes to the AI). */
+  private bookProgressFromChat(): string | null {
+    if (this.notesLoading()) return null;
+    const model = this.bookModel();
+    return model ? bookProgressAnswerText(model) : null;
   }
   /** What a card is doing now: the runner's sub-step (planning, writing, finding pictures, proofreading) or the author call this view runs. */
   private bookWorkingStep(
@@ -21527,7 +21538,8 @@ export class VisualAgentMapView extends ItemView {
       bookReadingOrder(map),
       this.bookStructureOf(effectiveOrder(read.data)),
       id => this.notes.get(id)?.title,
-      id => this.notes.get(id)?.pipelineIssue
+      id => this.notes.get(id)?.pipelineIssue,
+      id => this.isBookCardResolved(id)
     );
     this.syncChiefEditor();
     // The map-changed choice takes the keyboard once when it appears (the same way the inline asks do).
@@ -26206,6 +26218,7 @@ export class VisualAgentMapView extends ItemView {
         new Notice(text);
       },
       bookGate1Confirm: () => this.bookGate1FromChat(),
+      bookProgressAnswer: () => this.bookProgressFromChat(),
       send: (...args) => this.sendMapChat(...args)
     };
   }

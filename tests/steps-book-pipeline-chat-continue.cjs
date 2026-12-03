@@ -7,7 +7,7 @@ const S = require('./support.cjs');
 const { MapChatConversation } = load('experiences/visual-map/map-chat-conversation.ts', { obsidian: S.obsidian });
 const { isBookGate1Waiting } = load('experiences/visual-map/book-pipeline-ui.ts', { obsidian: S.obsidian });
 
-function rig({ draft = '繼續', last, gate1 } = {}) {
+function rig({ draft = '繼續', last, gate1, progress } = {}) {
   const log = [];
   const panel = {
     isBusy: false,
@@ -30,7 +30,8 @@ function rig({ draft = '繼續', last, gate1 } = {}) {
       interruptChain: () => log.push(['interrupt']),
       chainForRound: () => { log.push(['chainForRound']); throw new Error('went on to the AI path'); }
     }),
-    ...(gate1 ? { bookGate1Confirm: () => { log.push(['gate1']); return gate1(); } } : {})
+    ...(gate1 ? { bookGate1Confirm: () => { log.push(['gate1']); return gate1(); } } : {}),
+    ...(progress ? { bookProgressAnswer: () => { log.push(['progress']); return progress(); } } : {})
   };
   return { conv: new MapChatConversation(ports), log };
 }
@@ -85,4 +86,40 @@ test('isBookGate1Waiting: gate 1 and not driving only', () => {
 test('the confirmation sentence exists in all three languages', () => {
   const fs = require('node:fs');
   for (const lang of ['en', 'zh-TW', 'zh-CN']) assert.match(fs.readFileSync(`${__dirname}/../i18n/${lang}.ts`, 'utf8'), /"ui\.book_chat_gate1_confirmed": ".{4,}"/, lang);
+});
+
+// Decision 5: asked how far the book is, the chat answers from the bar's progress model, locally; never on its own.
+test('decision 5: a short progress question on a book map is answered locally from the progress model, no AI call', async () => {
+  for (const word of ['進度？', '进度', 'progress?', 'Progress', '到哪了', '書寫到哪了？', '  現在進度如何  ']) {
+    const r = rig({ draft: word, progress: () => '② 寫作中\n你不用做事。\n完成 45%' });
+    await r.conv.sendMapChat();
+    assert.deepEqual(r.log, [['progress'], ['begin', word.trim()], ['clearDraft'], ['finish', '② 寫作中\n你不用做事。\n完成 45%', 0]], word);
+  }
+});
+
+test('decision 5 counterexamples: no book (null) or no port goes to the AI; a long message or another word never asks the model', async () => {
+  for (const progress of [undefined, () => null]) {
+    const r = rig({ draft: '進度？', progress });
+    await assert.rejects(() => r.conv.sendMapChat(), /AI path/);
+    assert.ok(!names(r.log).includes('begin'));
+  }
+  for (const draft of ['請把第三章的進度表改成依照時間排序再重寫一次', 'hello', '繼續寫', '']) {
+    const r = rig({ draft, progress: () => 'x' });
+    if (draft) await assert.rejects(() => r.conv.sendMapChat(), /AI path/, draft);
+    else await r.conv.sendMapChat();
+    assert.ok(!names(r.log).includes('progress'), `not asked: ${draft}`);
+  }
+});
+
+test('decision 5: the answer is the bar\'s explanation line and percentage from the same model', () => {
+  const ui = load('experiences/visual-map/book-pipeline-ui.ts', { obsidian: S.obsidian });
+  const { isBookProgressQuestion, BOOK_PROGRESS_QUESTION_MAX } = load('core/book-pipeline/progress.ts', {});
+  ui.setUiLanguage?.('zh-TW');
+  const data = { v: 1, runId: 'r', phase: 'writing', status: 'running', order: ['a', 'b'], globalPlanned: true, budget: { used: 1, limit: 300 }, revision: 1, startedAt: 'x', phaseStartedAt: 'x' };
+  const stages = { a: 'checked', b: 'written' };
+  const model = ui.bookProgressOf(data, { runId: 'r', phase: 'writing', status: 'running', active: true, total: 2, counts: { pending: 0, planned: 0, written: 1, checked: 1, 'needs-review': 0 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x' }, id => stages[id]);
+  const say = ui.bookSayText(model);
+  assert.equal(ui.bookProgressAnswerText(model), [say.main, say.sub, ui.bookFootText(model)].join('\n'));
+  assert.ok(isBookProgressQuestion('x'.repeat(BOOK_PROGRESS_QUESTION_MAX - 2) + '進度'));
+  assert.ok(!isBookProgressQuestion('x'.repeat(BOOK_PROGRESS_QUESTION_MAX - 1) + '進度'), 'one character too long');
 });

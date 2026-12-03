@@ -84,11 +84,21 @@ export interface BookProgressInput {
   stageOf: (nodeId: string) => PipelineStage | undefined;
   /** A card's `pipeline-issue` (its failing step is read from `plan|write|proof failed`). */
   issueOf?: (nodeId: string) => string | undefined;
+  /** The reader ticked this card's review box for the attention it has now: its proofread finding no longer needs a look. */
+  resolved?: (nodeId: string) => boolean;
   /** A drive is running the book now. */
   active: boolean;
   /** The runner's jobs in work: a card id, "global", or the whole-book keys (PLAN_EDIT_BUSY, BOOK_PROOF_BUSY). */
   live?: readonly { nodeId: string; step: LiveStep; startedAt: number }[];
   etaSeconds?: number;
+}
+
+/** The longest chat message still read as a plain "how far is the book" question (a longer one is a request for the AI). */
+export const BOOK_PROGRESS_QUESTION_MAX = 20;
+/** A short chat message asking how far the book is ("進度？", "到哪了", "progress?"); the chat then answers from this model, no AI call. */
+export function isBookProgressQuestion(message: string): boolean {
+  const text = message.trim();
+  return text.length > 0 && text.length <= BOOK_PROGRESS_QUESTION_MAX && /進度|进度|progress|到哪/i.test(text);
 }
 
 /** Which step a needs-review card stopped at: `plan|write|proof failed: …`; any other issue is the proofread's finding. */
@@ -138,9 +148,12 @@ export function bookProgress(input: BookProgressInput): BookProgressModel {
   const atConfirm = phase === "gate1" && !!data.planReview;
   const inTrial = phase === "planning" && !!trial.length && !data.planReview;
   const atReview = phase === "gate1" && !data.planReview && !!trial.length;
-  const writingOn = phase === "writing" || phase === "gate2" || phase === "done";
+  // A gate 1 with neither a plan review nor a trial (an older saved run) waits for nobody: it is part of the writing.
+  const legacyGate = phase === "gate1" && !data.planReview && !trial.length;
+  const writingOn = phase === "writing" || phase === "gate2" || phase === "done" || legacyGate;
   const stopped =
-    status === "stopped" || ((phase === "planning" || phase === "writing" || phase === "gate2") && !input.active);
+    status === "stopped" ||
+    ((phase === "planning" || phase === "writing" || phase === "gate2" || legacyGate) && !input.active);
   const total = cards.length;
   const cell = (
     key: StageKey,
@@ -293,7 +306,7 @@ function cardLights(
     else if (failed === "write") write = warn;
     else {
       write = on;
-      proof = warn;
+      proof = input.resolved?.(nodeId) ? on : warn;
     }
   }
   if (live) {

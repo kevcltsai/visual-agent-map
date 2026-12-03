@@ -9,6 +9,7 @@ import {
   type MapChatChainInterrupt
 } from "../../core/map-chat-chain";
 import { replyBasisOf } from "../../core/map-chat-basis";
+import { isBookProgressQuestion } from "../../core/book-pipeline/progress";
 import type { MapChatContext } from "../../core/map-chat-context";
 import { CHAT_PLAN_GROUP_ORDER, chatPlanGroupOf } from "../../core/map-chat-layout";
 import {
@@ -186,6 +187,8 @@ export interface MapChatConversationPorts {
    * the refusal's reason). null when the map is not waiting there. Absent in fixtures of other flows.
    */
   bookGate1Confirm?(): Promise<string> | null;
+  /** The picture book's progress in words (the bar's explanation line), or null when this map has no book in progress. */
+  bookProgressAnswer?(): string | null;
   send(again?: MapChatOrigin, restore?: string, retryOf?: ChatChainRun): Promise<void>;
 }
 type PlanBaseline = Pick<
@@ -647,6 +650,16 @@ export class MapChatConversation {
         chat.clearDraft();
         const reply = await gate1;
         if (!this.ports.closed() && chat.hasTurn(turn)) chat.finish(reply, []);
+        return;
+      }
+    }
+    // Asked how far the book is: answered from the same progress model as the bar, locally (no AI call). Only when asked.
+    if (!again && isBookProgressQuestion(message)) {
+      const answer = this.ports.bookProgressAnswer?.();
+      if (answer) {
+        const turn = chat.begin(message, undefined, false, "preparing");
+        chat.clearDraft();
+        if (!this.ports.closed() && chat.hasTurn(turn)) chat.finish(answer, []);
         return;
       }
     }

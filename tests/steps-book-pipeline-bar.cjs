@@ -559,7 +559,7 @@ test('P8c bar: while running the bar says how many chapters the AI is fixing and
   const bar = dom.element('div');
   bundle.renderBookBar(bar, bundle.bookBarState(data, writingProgress, () => undefined), { stop() {}, resume() {}, addBudget() {}, confirmGate1() {} });
   assert.equal(one(bar, 'vam-book-ai-counts').text, 'AI 修正中 1・仍有問題 2');
-  assert.equal(one(bar, 'vam-book-now').children.some(child => child.cls?.includes('vam-book-ai-counts')), true);
+  assert.equal(one(bar, 'vam-book-say').children.some(child => child.cls?.includes('vam-book-ai-counts')), true, 'the AI numbers sit on the explanation line');
   const words = texts(bar).join('|');
   assert.ok(!/要你看|需人看|驗收|仍要完成/.test(words), words);
   // gate 2 is the writing state; nothing drives it after a reload, so it reads as stopped
@@ -598,7 +598,11 @@ test('P8c bar: the plan review has two buttons (go and stop) and one hint line; 
   assert.equal(hint.children[0].tag, 'b');
   assert.equal(hint.children[0].text, '想改就直接跟左邊的總編輯說。');
   assert.equal(texts(bar).filter(x => x.includes('都企劃好了')).length, 0, 'no counts sentence');
-  assert.equal(one(bar, 'vam-book-track'), undefined, 'nothing is finished yet: no track');
+  // The approved mockup keeps the track at the plan review: only plan lights are lit, so it has the plan colour only.
+  const planTrack = one(bar, 'vam-book-track');
+  assert.equal(planTrack.attrs['aria-valuenow'], String(state.model.lit));
+  assert.equal(planTrack.attrs['aria-valuemax'], String(state.model.denominator));
+  assert.deepEqual(all(planTrack, 'vam-book-seg').map(seg => seg.cls), state.model.segments.plan ? ['vam-book-seg is-plan'] : [], 'nothing written or proofread yet');
   assert.ok(!/試跑|跳過/.test(texts(bar).join('|')), 'no trial buttons');
 });
 

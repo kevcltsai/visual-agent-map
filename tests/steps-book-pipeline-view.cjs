@@ -61,24 +61,30 @@ const draw = (data, prog, stageOf = noStage, withRestart = false) => {
 };
 const buttonsOf = bar => dom.findAll(bar, i => i.tag === 'button');
 const track = bar => dom.find(bar, i => i.attrs.role === 'progressbar');
+/** Each book card's three lights, in map order: "plan:on write:run proof:off". */
+const cardLights = stage => dom.findAll(stage, i => (i.cls ?? '').split(/\s+/).includes('vam-book-lights'))
+  .map(row => row.children.map(light => light.cls.replace(/^vam-book-light is-(\w+) is-(\w+)$/, '$1:$2')).join(' '));
 
 test('bar: running writing phase shows the phase, one plain sentence with the progress, a stop button and a progressbar with aria values and a text alternative; no stage list', () => {
   lang('zh-TW');
-  const d = draw(bookData(), progress({ current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] }));
+  const stages = { a: 'checked', b: 'needs-review', c: 'written', d: 'planned' };
+  const d = draw(bookData(), progress({ current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] }), id => stages[id]);
   assert.equal(d.bar.attrs.role, 'group');
   assert.ok(texts(d.bar).includes('圖文書：寫作、找圖與校對中'));
   assert.equal(dom.findAll(d.bar, i => i.tag === 'li').length, 0, 'no five-stage list');
-  assert.equal(dom.find(d.bar, i => i.cls.includes('vam-book-now-text')).text, '寫作中 · 已完成 2/4 章');
-  assert.equal(dom.find(d.bar, i => i.cls.includes('vam-book-now-at')).text, '正在寫第 1 章');
+  // The one plain sentence is the explanation line; the done count and the chapter in work stay for screen readers.
+  const say = dom.find(d.bar, i => i.cls.includes('vam-book-say-main'));
+  assert.equal(say.text, '② 寫作、③ 校對同時在跑：寫完一張就馬上校對。');
+  assert.equal(say.attrs['aria-description'], '寫作中 · 已完成 2/4 章，正在寫第 3 章');
   const t = track(d.bar);
-  // The fill counts finished chapters only (proofread + needs a person): 1 checked + 1 needs-review.
-  assert.deepEqual([t.attrs['aria-valuemin'], t.attrs['aria-valuemax'], t.attrs['aria-valuenow']], ['0', '4', '2']);
-  assert.equal(t.attrs['aria-valuetext'], '寫作中 · 已完成 2/4 章，正在寫第 1 章');
+  // Only lit lights fill the track: plan 4 cards + whole-book plan + chief editor = 6, writing 3 (a, b, c), proofread 0 (a is in
+  // its proofread, b needs a look); the denominator is 4 cards x 3 + 3 whole-book jobs.
+  assert.deepEqual([t.attrs['aria-valuemin'], t.attrs['aria-valuemax'], t.attrs['aria-valuenow']], ['0', '15', '9']);
+  assert.equal(t.attrs['aria-valuetext'], '完成 60%（9 / 15 盞燈）');
   assert.deepEqual(buttonsOf(d.bar).map(b => b.text), ['停止']);
   const segs = dom.findAll(t, i => i.cls.includes('vam-book-seg'));
-  assert.equal(segs.length, 2, 'only finished chapters fill the track: no planned or written segment');
-  assert.ok(segs.every(seg => /is-checked|is-needs-review/.test(seg.cls)), JSON.stringify(segs.map(seg => seg.cls)));
-  assert.ok(!segs.some(seg => /is-planned|is-written/.test(seg.cls)));
+  assert.deepEqual(segs.map(seg => seg.cls), ['vam-book-seg is-plan', 'vam-book-seg is-write'], 'no proofread segment while nothing is proofread');
+  assert.deepEqual([d.state.model.segments.plan, d.state.model.segments.write, d.state.model.segments.proof], [6, 3, 0]);
   assert.equal(dom.findAll(d.bar, i => (i.cls ?? '').includes('mod-warning')).length, 0, 'stop is no longer a warning button');
   buttonsOf(d.bar)[0].click();
   assert.deepEqual(d.log, ['stop']);
@@ -88,9 +94,9 @@ test('bar: running writing phase shows the phase, one plain sentence with the pr
 
 test('bar: every phase and status has its own words (zh-TW, en, zh-CN); gate 2 and a gate 1 without a plan review read as writing', () => {
   const words = {
-    'zh-TW': { planning: '圖文書：企劃中', gate1: '圖文書：全書企劃好了，看方向對不對', writing: '圖文書：寫作、找圖與校對中', done: '圖文書：已完成', stopped: '圖文書：已停止', budget: '圖文書：額度用完' },
-    en: { planning: 'Picture book: Planning', gate1: 'Picture book: Whole-book plan ready, check the direction', writing: 'Picture book: Writing, finding pictures and proofreading', done: 'Picture book: Finished', stopped: 'Picture book: Stopped', budget: 'Picture book: Call budget used up' },
-    'zh-CN': { planning: '图文书：企划中', gate1: '图文书：全书企划好了，看方向对不对', writing: '图文书：写作、找图与校对中', done: '图文书：已完成', stopped: '图文书：已停止', budget: '图文书：额度用完' }
+    'zh-TW': { planning: '圖文書：企劃中', gate1: '圖文書：全書企劃好了，看方向對不對', writing: '圖文書：寫作、找圖與校對中', done: '圖文書：已完成', stopped: '圖文書：已停止', budget: '圖文書：額度用完', review: '圖文書：等你確認' },
+    en: { planning: 'Picture book: Planning', gate1: 'Picture book: Whole-book plan ready, check the direction', writing: 'Picture book: Writing, finding pictures and proofreading', done: 'Picture book: Finished', stopped: 'Picture book: Stopped', budget: 'Picture book: Call budget used up', review: 'Picture book: Waiting for your confirmation' },
+    'zh-CN': { planning: '图文书：企划中', gate1: '图文书：全书企划好了，看方向对不对', writing: '图文书：写作、找图与校对中', done: '图文书：已完成', stopped: '图文书：已停止', budget: '图文书：额度用完', review: '图文书：等你确认' }
   };
   for (const [language, expected] of Object.entries(words)) {
     lang(language);
@@ -98,7 +104,9 @@ test('bar: every phase and status has its own words (zh-TW, en, zh-CN); gate 2 a
       const over = phase === 'gate1' ? { phase, planReview: true, trial: ['a'] } : { phase };
       assert.equal(ui.bookTitleText(ui.bookBarState(bookData(over), progress({ phase }), noStage)), expected[phase === 'gate2' ? 'writing' : phase], `${language} ${phase}`);
     }
-    assert.equal(ui.bookTitleText(ui.bookBarState(bookData({ phase: 'gate1', trial: ['a'] }), progress({ phase: 'gate1' }), noStage)), expected.writing, `${language} gate1 without a plan review`);
+    // Decision 7: a gate 1 after the trial (no plan review, a trial) waits for the owner's look at the trial; one with neither is writing.
+    assert.equal(ui.bookTitleText(ui.bookBarState(bookData({ phase: 'gate1', trial: ['a'] }), progress({ phase: 'gate1', active: false }), noStage)), expected.review, `${language} gate1 after the trial`);
+    assert.equal(ui.bookTitleText(ui.bookBarState(bookData({ phase: 'gate1' }), progress({ phase: 'gate1' }), noStage)), expected.writing, `${language} gate1 without a plan review or a trial`);
     assert.equal(ui.bookTitleText(ui.bookBarState(bookData({ phase: 'done' }), undefined, noStage)), expected.done, `${language} done`);
     assert.equal(ui.bookTitleText(ui.bookBarState(bookData({ status: 'stopped' }), progress({ status: 'stopped', active: false }), noStage)), expected.stopped);
     assert.equal(ui.bookTitleText(ui.bookBarState(bookData(), progress({ status: 'stopped', active: false, pauseReason: 'budget' }), noStage)), expected.budget);
@@ -154,8 +162,14 @@ test('bar: at gate 1 the confirm button shows (and calls confirmGate1); not in o
 test('bar: a bar with nothing finished still has valid aria values (total 0 does not divide)', () => {
   const d = draw(bookData({ order: [] }), progress({ total: 0, counts: { pending: 0, planned: 0, written: 0, checked: 0, 'needs-review': 0 } }));
   const t = track(d.bar);
-  assert.deepEqual([t.attrs['aria-valuemax'], t.attrs['aria-valuenow']], ['0', '0']);
-  assert.equal(dom.findAll(t, i => i.cls.includes('vam-book-seg')).length, 0);
+  // No cards: the denominator is the 3 whole-book jobs only (never 0, so nothing divides by zero); lit = whole-book plan + chief.
+  assert.deepEqual([t.attrs['aria-valuemax'], t.attrs['aria-valuenow']], ['3', '2']);
+  assert.equal(t.attrs['aria-valuetext'], '完成 67%（2 / 3 盞燈）');
+  const segs = dom.findAll(t, i => i.cls.includes('vam-book-seg'));
+  assert.deepEqual(segs.map(seg => seg.cls), ['vam-book-seg is-plan']);
+  assert.ok(segs.every(seg => Number.isFinite(parseFloat(seg.style.width))), 'every segment width is a number');
+  const none = ui.bookProgressOf(bookData({ order: [], globalPlanned: false, phase: 'planning' }), undefined, noStage);
+  assert.equal(ui.bookFootText({ ...none, denominator: 0, lit: 0 }), '完成 0%（0 / 0 盞燈）', 'a zero denominator reads 0%, not NaN');
 });
 
 test('gate press cancelled while waiting: the sentence is about the gate button, not about notes', () => {
@@ -272,13 +286,18 @@ test('view: proof marks (needs-review pill, issue line, seam pill) show at gate 
     const h = await harness({ book: true, phase, stages: { root: 'planned', a: 'checked', b: 'needs-review' }, issue: 'write failed: invalid_reply' });
     Object.assign(h.view.notes.get(h.ids.a), { pipelineIssue: 'structure unmet: C1', pipelineSeam: 'x' });
     const stage = h.paint();
-    return { states: dom.findAll(stage, i => i.cls.includes('vam-book-state')).map(i => i.text), issues: dom.findAll(stage, i => i.cls.includes('vam-card-book-issue')).length, roles: dom.findAll(stage, i => i.cls === 'vam-book-role').length };
+    return { states: dom.findAll(stage, i => i.cls.includes('vam-book-state')).map(i => i.text), lights: cardLights(stage), issues: dom.findAll(stage, i => i.cls.includes('vam-card-book-issue')).length, roles: dom.findAll(stage, i => i.cls === 'vam-book-role').length };
   };
+  // The planned / checked / needs-review pills are now the three lights (approved mockup); b's write failed, so its writing light is orange.
+  const lights = ['plan:on write:off proof:off', 'plan:on write:on proof:on', 'plan:on write:warn proof:off'];
   const gate2 = await marks('gate2');
-  assert.deepEqual(gate2.states, ['已企劃', '已校', '接縫需看', '需人看']);
+  assert.deepEqual(gate2.states, ['接縫需看']);
+  assert.deepEqual(gate2.lights, lights);
   assert.equal(gate2.issues, 2);
   const done = await marks('done');
-  assert.deepEqual(done.states, ['已企劃', '已校'], 'no needs-review pill, no seam pill; planned and checked stay');
+  assert.deepEqual(done.states, [], 'no seam pill once done');
+  // The mockup's finished book ("done, but N cards need your look") keeps the orange light; only the issue line goes.
+  assert.deepEqual(done.lights, lights);
   assert.equal(done.issues, 0);
   assert.equal(done.roles, 3, 'role tags stay');
 });
@@ -373,8 +392,11 @@ test('view: a map without bookPipeline draws no new element on any card, even wh
 test('view: a bookPipeline map shows the stage and role labels, the summary prefixes, and the reason inside the needs-review card; the old chips stay', async () => {
   const h = await harness({ book: true, stages: { root: 'planned', a: 'checked', b: 'needs-review' }, issue: 'write failed: invalid_reply' });
   const stage = h.paint();
-  const states = dom.findAll(stage, i => i.cls.includes('vam-book-state')).map(i => i.text);
-  assert.deepEqual(states, ['已企劃', '已校', '需人看']);
+  assert.equal(dom.findAll(stage, i => i.cls.includes('vam-book-state')).length, 0, 'the lights replace the state pills');
+  // While writing, a checked chapter whose AI proofread is still due is not proofread yet (decision 1: proofread includes the AI's).
+  assert.deepEqual(cardLights(stage), ['plan:on write:off proof:off', 'plan:on write:on proof:off', 'plan:on write:warn proof:off']);
+  const warnLight = dom.find(stage, i => (i.cls ?? '').includes('is-write is-warn'));
+  assert.equal(warnLight.attrs['aria-label'], '寫作：' + tr('ui.book_light_warn'), 'the state is in words for screen readers');
   assert.deepEqual(dom.findAll(stage, i => i.cls === 'vam-book-role').map(i => i.text), ['前言', '第 1 章', '第 2 章']);
   assert.deepEqual(dom.findAll(stage, i => i.cls.includes('vam-book-summary-prefix')).map(i => i.text), ['本章會講：', '實際講了：', '實際講了：']);
   assert.deepEqual(dom.findAll(stage, i => i.cls.includes('vam-card-book-issue')).map(i => i.text), ['需人看：寫作失敗：AI 回覆格式不符']);
@@ -389,11 +411,13 @@ test('view: a card the author step is writing shows "writing" and a ticking cloc
   const path = h.view.map.nodes.find(n => n.id === h.ids.a).path;
   h.view.bookAuthoring.set(path, Date.now() - 42_000);
   const stage = h.paint();
-  const chip = dom.find(stage, i => i.cls.includes('is-writing'));
-  assert.ok(chip, 'writing chip drawn');
-  assert.equal(chip.children[0].text, '寫作中');
-  assert.match(chip.children[1].text, /0:4\d/);
-  assert.ok(h.view.researchElapsed.has(chip.children[1]), 'the existing one-second tick owns the clock');
+  const light = dom.find(stage, i => (i.cls ?? '') === 'vam-book-light is-write is-run');
+  assert.ok(light, 'the writing light blinks');
+  assert.equal(light.attrs['aria-label'], '寫作：進行中');
+  const clock = dom.find(light, i => (i.cls ?? '') === 'vam-book-light-clock');
+  assert.match(clock.text, /0:4\d/);
+  assert.ok(h.view.researchElapsed.has(clock), 'the existing one-second tick owns the clock');
+  assert.equal(dom.findAll(stage, i => (i.cls ?? '').includes('is-run')).length, 1, 'only that card blinks');
   assert.match(view_ts, /this\.bookAuthoring\.clear\(\);/);
   assert.match(view_ts, /finally \{ this\.bookAuthoring\.delete\(node\.path\);/);
 });
@@ -930,9 +954,9 @@ test('bar: the sentence names the chapter being written out of the total (never 
     current: [{ nodeId: 'd', step: 'images', startedAt: 1 }, { nodeId: 'c', step: 'write', startedAt: 2 }] });
   const parent = dom.element('div');
   ui.renderBookBar(parent, ui.bookBarState(bookData({ order }), prog, noStage), calls().actions);
-  const now = dom.find(parent, i => i.cls.includes('vam-book-now-text'));
-  assert.equal(now.text, '寫作中 · 已完成 1/5 章');
-  assert.equal(dom.find(parent, i => i.cls.includes('vam-book-now-at')).text, '正在寫第 3 章');
+  // The sentence with the chapter in work is the explanation line's text for screen readers (the lights show it on the cards).
+  const now = dom.find(parent, i => i.cls.includes('vam-book-say-main'));
+  assert.equal(now.attrs['aria-description'], '寫作中 · 已完成 1/5 章，正在寫第 3 章');
   assert.equal(ui.bookProgressText(ui.bookBarState(bookData({ order }), prog, noStage)), '寫作中 · 已完成 1/5 章，正在寫第 3 章', 'the aria text is both parts');
   const withCurrent = (current, over = {}) => ui.bookBarState(bookData({ phase: 'planning', globalPlanned: false, ...over }), progress({ phase: 'planning', current }), noStage);
   const s = withCurrent([{ nodeId: 'a', step: 'plan', startedAt: 1 }, { nodeId: 'global', step: 'plan', startedAt: 1 }]);
@@ -945,20 +969,23 @@ test('bar: the sentence names the chapter being written out of the total (never 
   const gate = dom.element('div');
   ui.renderBookBar(gate, ui.bookBarState(bookData({ phase: 'gate1' }), progress({ phase: 'gate1', active: false }), noStage), calls().actions);
   assert.equal(dom.find(gate, i => i.cls.includes('vam-book-now')), undefined);
+  assert.equal(dom.find(gate, i => i.cls.includes('vam-book-say')), undefined, 'a stopped run keeps its own sentence, no explanation line');
   // Without a current card (a reload) the number comes from the settled cards, never past the total.
   lang('en');
   assert.equal(ui.bookProgressText(ui.bookBarState(bookData(), progress({ counts: { pending: 0, planned: 0, written: 0, checked: 4, 'needs-review': 0 } }), noStage)), 'Writing · 4/4 chapters done, Now writing chapter 4');
   lang('zh-TW');
 });
 
-test('bar: the remaining time sits on the "now" line and only when the runner gave one (it gives none below five finished cards)', () => {
+test('bar: the remaining time sits beside the percentage under the track and only when the runner gave one (it gives none below five finished cards)', () => {
   lang('zh-TW');
   const cur = [{ nodeId: 'a', step: 'write', startedAt: 1 }];
   const draw2 = over => { const parent = dom.element('div'); ui.renderBookBar(parent, ui.bookBarState(bookData(), progress({ current: cur, ...over }), noStage), calls().actions); return parent; };
   assert.equal(dom.find(draw2({}), i => i.cls.includes('vam-book-bar-eta')), undefined);
   assert.equal(dom.find(draw2({ etaSeconds: 130 }), i => i.cls.includes('vam-book-bar-eta')).text, '約剩 2 分鐘');
-  assert.equal(dom.find(draw2({}), i => i.cls.includes('vam-book-now')).children.length, 3, 'the sentence, the chapter in work and the AI numbers; no time');
-  assert.equal(dom.find(draw2({ etaSeconds: 130 }), i => i.cls.includes('vam-book-now')).children.length, 4);
+  const foot = bar => dom.find(bar, i => i.cls === 'vam-book-foot').children.map(c => c.cls);
+  assert.deepEqual(foot(draw2({})), ['vam-book-foot-pct'], 'the percentage only; no time');
+  assert.deepEqual(foot(draw2({ etaSeconds: 130 })), ['vam-book-foot-pct', 'vam-book-bar-eta']);
+  assert.deepEqual(foot(draw2({ etaSeconds: 130, active: false })), ['vam-book-foot-pct'], 'nothing drives the run: no time left');
 });
 
 test('bar: a saved v1 map is only read: the data is not changed, and after a reload the progress comes from the cards\' stages', () => {
@@ -995,11 +1022,14 @@ test('view: a card the runner is finding pictures for shows "找圖中" from the
   const noteB = h.view.map.nodes.find(n => n.id === h.ids.b);
   h.plugin.getBookPipelineProgress = () => progress({ current: [{ nodeId: h.ids.a, step: 'images', startedAt: Date.now() - 12_000 }, { nodeId: h.ids.b, step: 'proof', startedAt: Date.now() - 5_000 }] });
   let stage = h.paint();
-  const chips = dom.findAll(stage, i => i.cls.includes('is-writing')).map(c => c.children[0].text);
-  assert.deepEqual(chips.sort(), ['找圖中', '校對中']);
+  // Finding pictures is part of writing (decision 1): a's writing light blinks; b's proofread light blinks; each with its clock.
+  const running = st => dom.findAll(st, i => /^vam-book-light is-\w+ is-run$/.test(i.cls ?? '')).map(l => [l.cls, dom.find(l, c => c.cls === 'vam-book-light-clock')?.text]);
+  assert.deepEqual(running(stage).map(r => r[0]), ['vam-book-light is-write is-run', 'vam-book-light is-proof is-run']);
+  assert.match(running(stage)[0][1], /0:1\d/, 'the clock runs from the runner\'s start of the sub-step');
+  assert.match(running(stage)[1][1], /0:0\d/);
   h.view.bookAuthoring.set(noteA.path, Date.now() - 3_000);
   stage = h.paint();
-  assert.deepEqual(dom.findAll(stage, i => i.cls.includes('is-writing')).map(c => c.children[0].text).sort(), ['寫作中', '校對中']);
+  assert.deepEqual(running(stage).map(r => r[0]), ['vam-book-light is-write is-run', 'vam-book-light is-proof is-run'], 'the author call of this view is the same writing light, not a second one');
   void noteB;
   assert.match(view_ts, /refreshBookProgress\(\): void \{ if \(!this\.closed && this\.hasBookPipeline\(\)\) this\.render\(\);/);
   assert.match(main_ts, /progressed: mapPath =>[\s\S]*?refreshBookProgress\(\)/);
@@ -1307,11 +1337,15 @@ test('toolbar plan review: the title and one hint; the only buttons are "directi
   assert.ok(!texts(bar).some(x => x.includes('都企劃好了')), 'the counts sentence is gone');
   assert.ok(texts(bar).includes('想改就直接跟左邊的總編輯說。'), JSON.stringify(texts(bar)));
   assert.equal(dom.find(bar, i => (i.cls ?? '').includes('vam-book-plan-hint')).children[0].tag, 'b', 'the hint is one bold line');
-  assert.deepEqual(g.labels(bar), ['方向對，開始寫', '書本設定', '停止']);
-  assert.equal(track(bar), undefined, 'no progress track at the plan review');
+  // The approved mockup: with a trial, try a few cards first or write them all; no back-to-plan button at the plan review.
+  assert.deepEqual(g.labels(bar), ['先試寫 3 張', '方向對，全部開始寫', '書本設定', '停止']);
+  const planTrack = track(bar);
+  assert.ok(planTrack, 'the track shows at the plan review (the mockup), with plan lights only');
+  assert.deepEqual(dom.findAll(planTrack, i => i.cls.includes('vam-book-seg')).map(seg => seg.cls), ['vam-book-seg is-plan']);
   g.click(bar, '停止'); await dom.tick();
-  g.click(g.drawBar(), '方向對，開始寫'); await dom.tick();
-  assert.equal(JSON.stringify(g.entries), JSON.stringify([['stop', MAP], ['confirm', MAP]]), 'no trial and no back entry: the first press confirms at once');
+  g.click(g.drawBar(), '方向對，全部開始寫'); await dom.tick();
+  g.click(g.drawBar(), '先試寫 3 張'); await dom.tick();
+  assert.equal(JSON.stringify(g.entries), JSON.stringify([['stop', MAP], ['confirm', MAP], ['trial', MAP]]), 'each button calls its own entry at once; no back entry');
   assert.equal(dom.find(g.drawBar(), i => i.cls.includes('vam-book-gate1-ask')), undefined);
   assert.equal(dom.find(g.drawBar(), i => i.cls.includes('vam-book-panel') || i.cls.includes('vam-book-side')), undefined, 'no panel and no toggle');
 });
@@ -1324,13 +1358,13 @@ test('toolbar plan review: there is no "open summary" or "back to the plan" butt
   assert.ok(!g.labels(bar).some(x => x === '打開全書摘要' || x === '回去改企劃'));
   for (const name of ['openPlan', 'editPlan', 'openBookNote']) assert.ok(!view_ts.includes(name), name);
   assert.equal(g.entries.length, 0);
-  assert.deepEqual(g.labels(g.drawBar()), ['方向對，開始寫', '書本設定', '停止'], 'still waiting at the gate');
+  assert.deepEqual(g.labels(g.drawBar()), ['先試寫 3 張', '方向對，全部開始寫', '書本設定', '停止'], 'still waiting at the gate');
 });
 
 test('toolbar plan review with notes not applied: "direction is right" confirms at once, there is no ask card', async () => {
   lang('zh-TW');
   const g = await gateRig({ phase: 'gate1', planReview: true, trialNotes: [['root', `a ${WRAPPED}`], ['a', `b ${WRAPPED} ${WRAPPED.replace('#1', '#2')}`]] });
-  g.click(g.drawBar(), '方向對，開始寫'); await dom.tick();
+  g.click(g.drawBar(), '方向對，全部開始寫'); await dom.tick();
   assert.equal(JSON.stringify(g.entries), JSON.stringify([['confirm', MAP]]));
   assert.equal(dom.find(g.drawBar(), i => i.cls.includes('vam-book-gate1-ask')), undefined, 'no ask card, before or after');
   assert.equal(dom.find(g.drawBar(), i => i.cls.includes('vam-book-ask-go')), undefined);
@@ -1340,12 +1374,12 @@ test('toolbar plan review counterexamples: a refused confirm is a message, not a
   lang('zh-TW');
   const g = await gateRig({ phase: 'gate1', planReview: true });
   g.plugin.confirmBookGate1 = async () => { throw new Error('not now'); };
-  g.click(g.drawBar(), '方向對，開始寫'); await dom.tick(); await dom.tick();
+  g.click(g.drawBar(), '方向對，全部開始寫'); await dom.tick(); await dom.tick();
   assert.ok(notices.length > 0, 'the refusal reaches the owner');
   assert.equal(dom.find(g.drawBar(), i => i.cls.includes('vam-book-gate1-ask')), undefined);
   g.view.map.bookPipeline = bookData({ phase: 'writing', order: [g.ids.root, g.ids.a, g.ids.b] });
   g.plugin.getBookPipelineProgress = () => progress({ phase: 'writing' });
-  assert.ok(!g.labels(g.drawBar()).includes('方向對，開始寫'));
+  assert.ok(!g.labels(g.drawBar()).some(x => x.startsWith('方向對') || x.startsWith('先試寫')));
   const old = await gateRig({ phase: 'gate1' });
   delete old.view.map.bookPipeline.trial;
   const oldBar = old.drawBar();
@@ -1377,7 +1411,7 @@ test('toolbar writing and planning: the done count and the chapter in work, the 
   lang('zh-TW');
   const d = draw(bookData(), progress({ current: [{ nodeId: 'a', step: 'write', startedAt: 1 }] }));
   assert.equal(ui.bookProgressText(d.state), '寫作中 · 已完成 2/4 章，正在寫第 1 章');
-  assert.ok(texts(d.bar).includes('寫作中 · 已完成 2/4 章') && texts(d.bar).includes('正在寫第 1 章'), JSON.stringify(texts(d.bar)));
+  assert.equal(dom.find(d.bar, i => i.cls.includes('vam-book-say-main')).attrs['aria-description'], '寫作中 · 已完成 2/4 章，正在寫第 1 章', JSON.stringify(texts(d.bar)));
   assert.equal(dom.findAll(d.bar, i => i.cls.includes('vam-book-bar-eta')).length, 0);
   assert.deepEqual(buttonsOf(d.bar).map(b => b.text), ['停止']);
   d.bar.children.length && buttonsOf(d.bar)[0].click();
@@ -1559,16 +1593,18 @@ test('card (review-a B3): after a tick resolves the chapter, its card hides the 
   const marks = () => {
     const stage = r.paint();
     const card = dom.findAll(stage, i => i.cls.includes('vam-node') && i.text.includes('需人看')).length;
-    return { pills: dom.findAll(stage, i => i.cls.includes('vam-book-state') && i.text === '需人看').length, issues: dom.findAll(stage, i => i.cls.includes('vam-card-book-issue')).length, card };
+    // The needs-review mark is now the card's orange proofread light (the approved mockup's lights replace the pill).
+    return { pills: dom.findAll(stage, i => (i.cls ?? '').split(/\s+/).includes('vam-book-light') && i.cls.includes('is-warn')).length, issues: dom.findAll(stage, i => i.cls.includes('vam-card-book-issue')).length, card };
   };
   const before = marks();
-  assert.equal(before.pills, 1, 'the pill shows before the tick');
+  assert.equal(before.pills, 1, 'the orange light shows before the tick');
   assert.equal(before.issues, 1, 'the issue line shows before the tick');
   await r.writeBox({ ticked: true });
   await r.modified();
   assert.ok(r.view.bookResolved.has(r.ids.a));
   const after = marks();
-  assert.equal(after.pills, 0, 'no needs-review pill once resolved');
+  assert.equal(after.pills, 0, 'no orange light once resolved');
+  assert.ok(r.view.bookLightsOf(r.ids.a).proof.state === 'on', 'the resolved card reads proofread on the card');
   assert.equal(after.issues, 0, 'no issue line once resolved');
 });
 // ---- T9: a hand-edited chapter's box (keep / rewrite) and the rerun question (G) ----
@@ -1891,15 +1927,17 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
   assert.ok(!a.texts.some(x => x.includes('都企劃好了')), 'the counts sentence is gone: ' + a.texts.join('|'));
   assert.deepEqual(a.buttons, ['方向對，開始寫', '停止']);
   assert.ok(a.texts.includes('想改就直接跟左邊的總編輯說。'), a.texts.join('|'));
-  assert.equal(a.hasTrack, false, 'plan review: no progress track');
+  assert.equal(a.hasTrack, true, 'plan review: the track shows its lit plan lights (approved mockup)');
   const noSections = structOf(['r', 'a', 'b']);
   const b = drawStruct(gateData({ order: ['r', 'a', 'b'], trial: ['r', 'a'] }), progress({ phase: 'gate1', active: false, total: 3 }), noSections);
   assert.ok(!b.texts.some(x => x.includes('都企劃好了')));
   assert.deepEqual(b.buttons, ['方向對，開始寫', '停止']);
-  // Without a plan review a gate 1 is writing: no plan sentence, no confirm, no trial wording.
+  // Without a plan review, a gate 1 with a trial is the trial's review (decision 7): no plan sentence, no plan confirm, no old
+  // trial wording; its one way on is "OK, write the rest" (back to the plan only when the view offers it).
   const c = drawStruct(gateData({ planReview: undefined }), progress({ phase: 'gate1', active: false, total: 5 }), st);
   assert.ok(!c.texts.some(x => x.includes('試跑的') || x.includes('都企劃好了')), c.texts.join('|'));
   assert.ok(!c.buttons.includes('方向對，開始寫') && !c.buttons.includes('打開前言') && !c.buttons.includes('打開第 1 章'), c.buttons.join('|'));
+  assert.deepEqual(c.buttons, ['OK，寫其他張', '停止']);
   // Progress lines.
   const plan = ui.bookProgressText(ui.bookBarState(bookData({ phase: 'planning', planReview: true, order: ['r', 'a', 'a1', 'a2', 'b'], trial: ['r', 'a', 'a1', 'a2'] }), progress({ phase: 'planning', total: 5, current: [{ nodeId: 'a1', step: 'plan', startedAt: 1 }] }), noStage, undefined, st));
   assert.match(plan, /正在企劃第 3／5 張卡/);

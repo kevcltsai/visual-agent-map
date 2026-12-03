@@ -151,10 +151,20 @@ test('trial: when every trial card is removed, "carry on as before" picks the tr
   assert.equal(some.phase, 'gate1');
 });
 
-test('gates: gateWaitsForPerson holds the plan review and the trial (decision 7); the final gate passes by itself', () => {
+test('gates: gateWaitsForPerson holds the plan review and a real trial (decision 7); an older gate 1 without either and the final gate pass by themselves', () => {
   const run = machine.newBookPipeline({ runId: 'g', order: ['r', 'a'], now: NOW });
   assert.deepEqual(['plan', 'trial', 'final'].map(gate => machine.gateWaitsForPerson(run, gate)), [true, true, false]);
   assert.deepEqual(plain(machine.nextActions({ ...run, phase: 'gate1' }, {})), { actions: [], hold: 'gate1' });
   assert.deepEqual(plain(machine.nextActions({ ...run, phase: 'gate1', planReview: undefined }, {})), { actions: [], hold: 'gate1' });
+  // An older saved gate 1 with neither a plan review nor a trial has nothing to show the owner: it moves on into the writing, as the bar
+  // already reads it (no hold that the bar would call stopped and resume would hold again).
+  const legacy = { ...run, phase: 'gate1', planReview: undefined, trial: undefined };
+  assert.equal(machine.gateWaitsForPerson(legacy, 'trial'), false);
+  assert.equal(machine.gateWaitsForPerson({ ...legacy, trial: [] }, 'trial'), false);
+  assert.equal(machine.gateWaitsForPerson(legacy, 'plan'), true, 'a plan review always waits');
+  assert.deepEqual(plain(machine.nextActions(legacy, { r: 'planned', a: 'planned' })), { actions: [{ type: 'advance_phase' }] });
+  assert.equal(machine.advancePhase(legacy, { r: 'planned', a: 'planned' }, 'later').phase, 'writing');
+  const trialGate = { ...run, phase: 'gate1', planReview: undefined, trial: ['r'] };
+  assert.equal(machine.advancePhase(trialGate, { r: 'checked', a: 'planned' }, 'later').phase, 'gate1', 'the trial review still holds');
   assert.deepEqual(plain(machine.nextActions({ ...run, phase: 'gate2' }, {})), { actions: [{ type: 'advance_phase' }] });
 });

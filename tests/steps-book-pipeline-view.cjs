@@ -1330,7 +1330,7 @@ async function gateRig({ phase, stages = {}, trialNotes = [], planReview = false
   return { ...h, drawBar, click, labels };
 }
 
-test('toolbar plan review: the title and one hint; the only buttons are "direction is right" and stop; no summary button, no counts sentence, no track; stop goes to the plugin; no trial buttons', async () => {
+test('toolbar plan review: the title and one hint; the buttons are try a few, "direction is right", book settings and stop; no summary button, no counts sentence; a plan-only track; each button calls its own entry', async () => {
   lang('zh-TW');
   const g = await gateRig({ phase: 'gate1', planReview: true, stages: { root: 'planned', a: 'planned', b: 'planned' } });
   const bar = g.drawBar();

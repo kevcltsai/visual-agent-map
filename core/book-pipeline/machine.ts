@@ -129,10 +129,11 @@ export type PipelineGate = "plan" | "trial" | "final";
 /**
  * Whether the run stops at a gate until the owner confirms. The one place that decides it: the plan review waits (the direction is
  * the owner's), and so does the trial's result (written and proofread, the owner reads it before the rest is written: OK writes the
- * rest, or the run goes back to the plan). The final gate passes by itself, the AI proofread being the check that follows.
+ * rest, or the run goes back to the plan). The final gate passes by itself, the AI proofread being the check that follows. A gate 1
+ * with neither a plan review nor a trial (an older saved run) has nothing to show the owner: it passes on into the writing.
  */
-export function gateWaitsForPerson(_data: BookPipelineData, gate: PipelineGate): boolean {
-  return gate !== "final";
+export function gateWaitsForPerson(data: BookPipelineData, gate: PipelineGate): boolean {
+  return gate === "plan" || (gate === "trial" && !!data.trial?.length);
 }
 
 /**

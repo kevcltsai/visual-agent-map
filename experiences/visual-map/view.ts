@@ -2402,6 +2402,8 @@ export class VisualAgentMapView extends ItemView {
   private paintCardIndex: CardIndex | null = null;
   /** The book structure computed once for a whole paint (every card asks for its place); null outside a paint. */
   private paintBookStructure: { value: BookStructure | undefined } | null = null;
+  /** The book's progress model for the paint in progress (built once, not once per card); null outside a paint. */
+  private paintBookModel: { value: BookProgressModel | undefined } | null = null;
   /** The map node with this id: from the paint's index while a paint draws its cards, else a search of the map. */
   private mapNodeById(id: string | undefined): MapNode | undefined {
     if (id === undefined) return undefined;
@@ -2549,6 +2551,7 @@ export class VisualAgentMapView extends ItemView {
     this.paintCardIndex = cardIndex(this.map.nodes);
     this.paintAnalysisRoles = analysisRoles(this.map.nodes);
     this.paintBookStructure = { value: this.bookStructureNow() };
+    this.paintBookModel = { value: this.bookModel() };
     this.pendingCardFits = fits;
     try {
       const cut = this.cutIds();
@@ -2572,6 +2575,7 @@ export class VisualAgentMapView extends ItemView {
       this.paintCardIndex = null;
       this.paintAnalysisRoles = null;
       this.paintBookStructure = null;
+      this.paintBookModel = null;
       this.pendingCardFits = null;
     }
     for (const fit of fits) fit();
@@ -15184,6 +15188,7 @@ export class VisualAgentMapView extends ItemView {
     this.paintCardIndex = this.map ? cardIndex(this.map.nodes) : null;
     this.paintAnalysisRoles = this.map ? analysisRoles(this.map.nodes) : null;
     this.paintBookStructure = { value: this.bookStructureNow() };
+    this.paintBookModel = { value: this.bookModel() };
     const fits: Array<() => void> = [];
     this.pendingCardFits = fits;
     try {
@@ -15196,6 +15201,7 @@ export class VisualAgentMapView extends ItemView {
       this.paintCardIndex = null;
       this.paintAnalysisRoles = null;
       this.paintBookStructure = null;
+      this.paintBookModel = null;
       this.pendingCardFits = null;
     }
     for (const fit of fits) fit();
@@ -21480,7 +21486,9 @@ export class VisualAgentMapView extends ItemView {
   }
   /** A card's three lights from the one progress model (the bar reads the same model); undefined for a card outside the run. */
   private bookLightsOf(nodeId: string): CardLights | undefined {
-    return this.bookModel()?.cards.find(card => card.nodeId === nodeId);
+    return (this.paintBookModel ? this.paintBookModel.value : this.bookModel())?.cards.find(
+      card => card.nodeId === nodeId
+    );
   }
   /** The chat's answer when asked how far the book is; null on a map without a book (the message then goes to the AI). */
   private bookProgressFromChat(): string | null {

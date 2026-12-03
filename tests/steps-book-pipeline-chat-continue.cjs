@@ -113,13 +113,16 @@ test('decision 5 counterexamples: no book (null) or no port goes to the AI; a lo
 
 test('decision 5: the answer is the bar\'s explanation line and percentage from the same model', () => {
   const ui = load('experiences/visual-map/book-pipeline-ui.ts', { obsidian: S.obsidian });
-  const { isBookProgressQuestion, BOOK_PROGRESS_QUESTION_MAX } = load('core/book-pipeline/progress.ts', {});
+  const { isBookProgressQuestion } = load('core/book-pipeline/progress.ts', {});
   ui.setUiLanguage?.('zh-TW');
   const data = { v: 1, runId: 'r', phase: 'writing', status: 'running', order: ['a', 'b'], globalPlanned: true, budget: { used: 1, limit: 300 }, revision: 1, startedAt: 'x', phaseStartedAt: 'x' };
   const stages = { a: 'checked', b: 'written' };
   const model = ui.bookProgressOf(data, { runId: 'r', phase: 'writing', status: 'running', active: true, total: 2, counts: { pending: 0, planned: 0, written: 1, checked: 1, 'needs-review': 0 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x' }, id => stages[id]);
   const say = ui.bookSayText(model);
   assert.equal(ui.bookProgressAnswerText(model), [say.main, say.sub, ui.bookFootText(model)].join('\n'));
-  assert.ok(isBookProgressQuestion('x'.repeat(BOOK_PROGRESS_QUESTION_MAX - 2) + '進度'));
-  assert.ok(!isBookProgressQuestion('x'.repeat(BOOK_PROGRESS_QUESTION_MAX - 1) + '進度'), 'one character too long');
+  for (const q of ['進度', '進度？', '進度呢', '目前的進度如何？', '現在進度如何', '到哪了', '到哪了？', '寫到哪了', '书写到哪了？', '进度怎么样？', 'progress', "What's the progress?", 'how far along is it?', 'How far?'])
+    assert.ok(isBookProgressQuestion(q), q);
+  // A request that only mentions the progress is not the question: it goes to the AI.
+  for (const q of ['把進度表刪掉', '進度條能改顏色嗎', '到哪裡找圖？', '把进度表删掉', 'progress bar color?', 'show progress of chapter 3', ''])
+    assert.ok(!isBookProgressQuestion(q), q);
 });

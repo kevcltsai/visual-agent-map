@@ -93,12 +93,16 @@ export interface BookProgressInput {
   etaSeconds?: number;
 }
 
-/** The longest chat message still read as a plain "how far is the book" question (a longer one is a request for the AI). */
-export const BOOK_PROGRESS_QUESTION_MAX = 20;
-/** A short chat message asking how far the book is ("進度？", "到哪了", "progress?"); the chat then answers from this model, no AI call. */
+// Only a whole question about how far the book is ("進度？", "書寫到哪了", "what's the progress?"); a request that merely mentions the
+// progress ("把進度表刪掉", "進度條能改顏色嗎", "到哪裡找圖？") goes to the AI.
+const ZH_PROGRESS =
+  /^(現在|目前|现在)?(這本書|这本书|書|书)?的?(寫|写)?的?(進度|进度)(呢|如何|怎樣|怎样|怎麼樣|怎么样)?[了呢嗎吗？?。!！]*$/;
+const ZH_HOW_FAR = /^(現在|目前|现在)?(這本書|这本书|書|书)?(寫|写)?到哪(裡|里)?了?[呢嗎吗？?。!！]*$/;
+const EN_PROGRESS = /^(what['’]?s the )?progress\??$|^how far( along)?( is it)?\??$/i;
+/** A chat message asking how far the book is; the chat then answers from this model, no AI call. */
 export function isBookProgressQuestion(message: string): boolean {
   const text = message.trim();
-  return text.length > 0 && text.length <= BOOK_PROGRESS_QUESTION_MAX && /進度|进度|progress|到哪/i.test(text);
+  return ZH_PROGRESS.test(text) || ZH_HOW_FAR.test(text) || EN_PROGRESS.test(text);
 }
 
 /** Which step a needs-review card stopped at: `plan|write|proof failed: …`; any other issue is the proofread's finding. */

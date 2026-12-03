@@ -1,0 +1,1 @@
+- AI 卡功能目前不提供：add_child 的 content 必須留空，不可提議建立、編輯或執行 AI 卡。標記 aiCard 的卡片唯讀：不可用 update_summary、edit_topic_note 或任意 Markdown 編輯改它。

@@ -3518,7 +3518,11 @@ export class BookPipelineRuns {
    * One call over every card's brief, then the changes it names are written. A failure, a stop or a late result never blocks the book:
    * a stop gives the attempt back (the pass runs again after a resume), the third failure lets the run go on without the pass.
    */
+  /** The chief editor's pass, shown as a live whole-book job (PLAN_EDIT_BUSY) while it works. */
   private async planEditPass(drive: Drive): Promise<void> {
+    return this.liveJob(drive, PLAN_EDIT_BUSY, "plan", () => this.planEditPassWork(drive));
+  }
+  private async planEditPassWork(drive: Drive): Promise<void> {
     const begun = await drive.store.commit(state => {
       const dispatched = beginPlanEdit(state);
       return dispatched
@@ -3784,7 +3788,17 @@ export class BookPipelineRuns {
    * One step of a chapter's independent AI proofread: the check (the proof model, web search) or the fix (the author model, edits
    * applied by the program). The attempt is counted before the call and saved; a stop or a text changed meanwhile drops the result.
    */
+  /** A chapter's AI proofread or fix, shown as the card's proof step while it works. */
   private async aiChapter(
+    drive: Drive,
+    nodeId: string,
+    want: "proof" | "fix",
+    rerun = false,
+    again = false
+  ): Promise<void> {
+    return this.liveJob(drive, nodeId, "proof", () => this.aiChapterWork(drive, nodeId, want, rerun, again));
+  }
+  private async aiChapterWork(
     drive: Drive,
     nodeId: string,
     want: "proof" | "fix",
@@ -4030,7 +4044,21 @@ export class BookPipelineRuns {
    * One step of the whole-book AI proofread: the check (the proof model, text only, over every chapter) or the fix (the author model; the
    * edits are applied chapter by chapter, each chapter written once). Same fences as {@link aiChapter}.
    */
+  /** The whole-book AI proofread or fix, shown as a live whole-book job (BOOK_PROOF_BUSY) while it works. */
   private async aiBook(drive: Drive, want: "proof" | "fix", again = false): Promise<void> {
+    return this.liveJob(drive, BOOK_PROOF_BUSY, "proof", () => this.aiBookWork(drive, want, again));
+  }
+  /** Records a job in the drive's live list (the progress model's running lights and clocks) for as long as `work` runs. */
+  private async liveJob(drive: Drive, key: string, step: BookSubStep, work: () => Promise<void>): Promise<void> {
+    drive.sub.set(key, { step, startedAt: Date.parse(this.ports.now()) });
+    this.ports.progressed?.(drive.mapPath);
+    try {
+      await work();
+    } finally {
+      drive.sub.delete(key);
+    }
+  }
+  private async aiBookWork(drive: Drive, want: "proof" | "fix", again = false): Promise<void> {
     if (!this.ports.aiBookProof || !this.ports.aiFix) return;
     const signal = drive.controller.signal;
     const input = await this.bookProofInput(drive).catch(() => undefined);

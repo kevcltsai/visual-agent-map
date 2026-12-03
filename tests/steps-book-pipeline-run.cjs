@@ -6649,3 +6649,23 @@ test('AI lock, whole book: every chapter locked and nothing checked: no new file
     assert.equal(withoutPipelineKeys(r.raw(i)), withoutPipelineKeys(holder.raws[i]), `chapter ${i} is byte for byte as locked, the pipeline keys aside`);
   }
 });
+
+test('progress: the chief editor, each chapter AI proofread and the whole-book proofread are live jobs while they work, gone after', async () => {
+  const seen = { planEdit: [], ai: [], book: [] };
+  const live = () => (r.runs.getProgress(r.mapPath).current ?? []).map(item => `${item.nodeId}:${item.step}`);
+  const r = await rig({
+    ai: true,
+    script: {
+      planEdit: () => { seen.planEdit.push(live()); return []; },
+      aiProof: async () => { seen.ai.push(live()); return { checks: [], prior: [], dropped: {} }; },
+      aiBookProof: async () => { seen.book.push(live()); return { checks: [], prior: [], dropped: {} }; }
+    }
+  });
+  await r.runs.start(r.mapPath);
+  assert.ok(seen.planEdit.length && seen.planEdit.every(list => list.includes('#plan-edit:plan')), JSON.stringify(seen.planEdit));
+  await confirmDone(r.runs, r.mapPath);
+  assert.ok(seen.ai.length >= 3, JSON.stringify(seen.ai));
+  assert.ok(seen.ai.every(list => list.some(item => r.nodes.some(n => item === `${n.id}:proof`))), JSON.stringify(seen.ai));
+  assert.ok(seen.book.length && seen.book.every(list => list.includes('#book-proof:proof')), JSON.stringify(seen.book));
+  assert.equal(r.runs.getProgress(r.mapPath).current, undefined, 'nothing is left live after the run');
+});

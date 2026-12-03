@@ -416,8 +416,11 @@ function currentOf(
   // A chapter in its automatic fix round is not "the chapter being written": a first-time chapter in work is named instead.
   const fixing = (nodeId: string): boolean =>
     nodeId !== "global" && (data.autoFixes?.[nodeId] ?? 0) > 0 && !settled(nodeId);
+  // Whole-book jobs ("#…": the chief editor, the whole-book proofread) are not a chapter in work; the explanation line shows them.
   const entries = (progress.current ?? []).filter(
-    item => item.nodeId === "global" || (position(item.nodeId) >= 0 && !settled(item.nodeId))
+    item =>
+      !item.nodeId.startsWith("#") &&
+      (item.nodeId === "global" || (position(item.nodeId) >= 0 && !settled(item.nodeId)))
   );
   if (!entries.length) {
     const waiting = order.find(fixing);

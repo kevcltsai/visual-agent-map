@@ -489,6 +489,29 @@ test('reopening: a run that was running comes back stopped, and continues from t
   assert.equal(again.state().data.phase, 'done');
 });
 
+test('reloading twice at once at the plan gate keeps it waiting; two loads at once of a reopened book still read stopped', async () => {
+  const t = setup();
+  await toGate(t);
+  const views = await Promise.all([t.run.load(), t.run.load()]);
+  await t.run.whenIdle();
+  for (const view of [...views, t.run.state()]) assert.deepEqual([view.data.phase, view.data.status], ['gate', 'running']);
+  assert.equal(t.stored.value.status, 'running');
+  assert.deepEqual(t.logs.filter(l => l.startsWith('book-stopped-on-load')), []);
+  const again = new BookRun(t.host);
+  for (const view of await Promise.all([again.load(), again.load()])) assert.deepEqual([view.data.phase, view.data.status], ['gate', 'stopped']);
+  await again.whenIdle();
+  assert.equal(t.stored.value.status, 'stopped');
+});
+
+test('a reload that fails does not block the next one', async () => {
+  const t = setup();
+  await toGate(t);
+  const readMap = t.host.readMap;
+  t.host.readMap = async () => { t.host.readMap = readMap; throw new Error('gone'); };
+  const [first, second] = await Promise.allSettled([t.run.load(), t.run.load()]);
+  assert.deepEqual([first.status, second.status], ['rejected', 'fulfilled']);
+});
+
 test('old v1 data: an unfinished v1 book is legacy (no start; abandon removes only that key); a finished v1 reads as no book', async () => {
   const t = setup({ loadRun: { v: 1, phase: 'writing', chapters: {} } });
   assert.equal((await t.run.load()).kind, 'legacy');

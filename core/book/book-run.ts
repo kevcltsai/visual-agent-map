@@ -405,7 +405,11 @@ export class BookRun {
   }
 
   /** Reads Map.md and the sidecar. A run that was "running" when the app closed comes back stopped. */
-  async load(): Promise<BookView> {
+  load(): Promise<BookView> {
+    // One read at a time: a read that overlapped another would find the state cleared and stop a waiting gate.
+    return this.enqueue("load", () => this.read());
+  }
+  private async read(): Promise<BookView> {
     const read = readBookRun({ bookPipeline: await this.host.loadRun() });
     // Read again in the same session (Map.md changed under the waiting plan): the gate is still waiting, nothing "was running" before.
     const stayAtGate =

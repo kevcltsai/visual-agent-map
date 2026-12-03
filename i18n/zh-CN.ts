@@ -3712,7 +3712,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_say_trial_0": "试写：先写 {0} 张给你看写法对不对。",
   "ui.book_say_trial_sub_0": "你不用做事。这 {0} 张写完、校对完就停下来等你看。",
   "ui.book_say_review_0": "等你：看试写的 {0} 张，写法对不对。",
-  "ui.book_say_review_sub_0": "试写的 {0} 张已写完、校对完，其他张都还没开始写。OK 就写其他张；不 OK 回去改企划，试写的 {0} 张会照新企划重写。",
+  "ui.book_say_review_sub_0":
+    "试写的 {0} 张已写完、校对完，其他张都还没开始写。OK 就写其他张；不 OK 回去改企划，试写的 {0} 张会照新企划重写。",
   "ui.book_say_write": "② 写作、③ 校对同时在跑：写完一张就马上校对。",
   "ui.book_say_write_sub": "你不用做事。全部写完、校对完，最后会再整本校对一次。",
   "ui.book_say_book_proof": "③ 校对：正在整本 AI 校对。",

@@ -3951,24 +3951,30 @@ export const en = {
   "ui.book_say_global": "① Plan: writing the whole-book plan.",
   "ui.book_say_global_sub": "Nothing for you to do. Then every card gets its own plan.",
   "ui.book_say_plan_0_1_2": "① Plan: each card is planned on its own, {0} in progress, {1} / {2} done.",
-  "ui.book_say_plan_sub": "Nothing for you to do. The chief editor reads the plans next, then you confirm the direction.",
+  "ui.book_say_plan_sub":
+    "Nothing for you to do. The chief editor reads the plans next, then you confirm the direction.",
   "ui.book_say_chief": "① Plan: the chief editor is reading the whole plan.",
-  "ui.book_say_chief_sub": "Every card is planned. Nothing for you to do; after the read-through you confirm the direction.",
+  "ui.book_say_chief_sub":
+    "Every card is planned. Nothing for you to do; after the read-through you confirm the direction.",
   "ui.book_say_confirm": "Your turn: check that the direction is right.",
-  "ui.book_say_confirm_sub_0": "Every plan is done and no card is running. If you like it, try {0} cards first to see the writing, or start writing them all.",
+  "ui.book_say_confirm_sub_0":
+    "Every plan is done and no card is running. If you like it, try {0} cards first to see the writing, or start writing them all.",
   "ui.book_say_confirm_sub_all": "Every plan is done and no card is running. If you like it, start writing.",
   "ui.book_say_trial_0": "Trial: writing {0} cards first so you can see whether the writing is right.",
   "ui.book_say_trial_sub_0": "Nothing for you to do. Once these {0} are written and proofread, the run stops for you.",
   "ui.book_say_review_0": "Your turn: read the {0} trial cards and check the writing.",
-  "ui.book_say_review_sub_0": "The {0} trial cards are written and proofread; no other card is written yet. OK writes the rest; otherwise go back to the plan and the {0} trial cards are rewritten from the new plan.",
+  "ui.book_say_review_sub_0":
+    "The {0} trial cards are written and proofread; no other card is written yet. OK writes the rest; otherwise go back to the plan and the {0} trial cards are rewritten from the new plan.",
   "ui.book_say_write": "② Writing and ③ proofreading run together: each card is proofread as soon as it is written.",
-  "ui.book_say_write_sub": "Nothing for you to do. When every card is written and proofread, the whole book is proofread once more.",
+  "ui.book_say_write_sub":
+    "Nothing for you to do. When every card is written and proofread, the whole book is proofread once more.",
   "ui.book_say_book_proof": "③ Proofread: the AI is proofreading the whole book.",
   "ui.book_say_book_proof_sub": "Nothing for you to do. After this the book is finished.",
   "ui.book_say_done": "Finished: every card is written and proofread.",
   "ui.book_say_done_sub": "Nothing for you to do.",
   "ui.book_say_done_review_0": "Finished, but {0} cards need your look.",
-  "ui.book_say_done_review_sub_0": "Open an orange card to see what the problem is; the other {0} are written and proofread.",
+  "ui.book_say_done_review_sub_0":
+    "Open an orange card to see what the problem is; the other {0} are written and proofread.",
   "ui.book_say_stopped": "Stopped.",
   "ui.book_say_stopped_sub": "Press “Continue from where it stopped” on the book bar to pick up again.",
   "ui.book_foot_0_1_2": "{0}% done ({1} / {2} lights)",

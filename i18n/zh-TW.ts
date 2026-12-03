@@ -3713,7 +3713,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_say_trial_0": "試寫：先寫 {0} 張給你看寫法對不對。",
   "ui.book_say_trial_sub_0": "你不用做事。這 {0} 張寫完、校對完就停下來等你看。",
   "ui.book_say_review_0": "等你：看試寫的 {0} 張，寫法對不對。",
-  "ui.book_say_review_sub_0": "試寫的 {0} 張已寫完、校對完，其他張都還沒開始寫。OK 就寫其他張；不 OK 回去改企劃，試寫的 {0} 張會照新企劃重寫。",
+  "ui.book_say_review_sub_0":
+    "試寫的 {0} 張已寫完、校對完，其他張都還沒開始寫。OK 就寫其他張；不 OK 回去改企劃，試寫的 {0} 張會照新企劃重寫。",
   "ui.book_say_write": "② 寫作、③ 校對同時在跑：寫完一張就馬上校對。",
   "ui.book_say_write_sub": "你不用做事。全部寫完、校對完，最後會再整本校對一次。",
   "ui.book_say_book_proof": "③ 校對：正在整本 AI 校對。",

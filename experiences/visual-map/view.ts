@@ -15727,9 +15727,10 @@ export class VisualAgentMapView extends ItemView {
         // The step this card is in right now (memory only): the label says it, the clock runs from when the step began.
         const working = this.bookWorkingStep(node.id, node.path);
         const lights = this.bookLightsOf(node.id);
-        // An author call this view runs itself is not in the runner's record: its writing light blinks too.
+        // An author call this view runs itself is not in the runner's record: its writing light blinks too (the runner's own jobs
+        // are in the model already, and only while a drive runs).
         const card =
-          lights && working && !working.rerun && working.step === "write" && lights.write.state !== "run"
+          lights && working && !working.rerun && this.bookAuthoring.has(node.path) && lights.write.state !== "run"
             ? { ...lights, write: { state: "run" as const, startedAt: working.startedAt } }
             : lights;
         renderBookCardLabels(

@@ -320,19 +320,19 @@ test('card labels: dot-and-word state beside a role tag; the writing state shows
 });
 
 // ---- the view: a real renderNode on a fake vault, with and without bookPipeline ----
-async function harness({ book, stages = {}, issue, phase }) {
+async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', 'b'] }) {
   const { repo, app } = support.fixture('zh-TW', { linkIndex: true });
   const settings = { ...support.DEFAULT_SETTINGS, language: 'zh-TW', cliModel: 'gpt-6-luna' };
   repo.settings = settings;
   const mapDoc = { id: 'map-bk1', title: 'BK', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-bk1');
   const ids = {};
-  for (const [key, parent] of [['root', null], ['a', 'root'], ['b', 'root']]) {
+  for (const [key, parent] of keys.map(key => [key, key === 'root' ? null : 'root'])) {
     const created = await repo.createNote(key, 'gpt-6-luna', mapDoc, MAP, 'workspace', { summary: `summary of ${key}` });
     Object.assign(created, { parentId: parent ? ids[parent] : null, x: 0, y: mapDoc.nodes.length * 100 });
     mapDoc.nodes.push(created); ids[key] = created.id;
   }
-  if (book) mapDoc.bookPipeline = bookData({ order: [ids.root, ids.a, ids.b], ...(phase ? { phase } : {}) });
+  if (book) mapDoc.bookPipeline = bookData({ order: keys.map(key => ids[key]), ...(phase ? { phase } : {}) });
   await app.vault.create(MAP, support.core.serializeMap(mapDoc));
   await repo.rebuildDerivedData();
   notices.length = 0;
@@ -403,7 +403,8 @@ test('view: a bookPipeline map shows the stage and role labels, the summary pref
   const summary = dom.find(stage, i => i.cls.includes('vam-card-summary'));
   assert.equal(summary.children[0].cls, 'vam-book-summary-prefix', 'the prefix comes first');
   assert.equal(h.view.notes.get(h.ids.a).summary, 'summary of a', 'the note text is not changed');
-  assert.ok(dom.findAll(stage, i => i.cls.includes('vam-status')).length >= 3, 'the existing status chips are still drawn');
+  // The three state chips this test counted are now each card's row of three lights.
+  assert.deepEqual(dom.findAll(stage, i => i.cls === 'vam-book-lights').map(row => row.children.length), [3, 3, 3], 'every book card draws its three lights');
 });
 
 test('view: a card the author step is writing shows "writing" and a ticking clock, and the entry is cleaned up with the view', async () => {
@@ -2356,4 +2357,124 @@ test('v2 book: after Give up resolves the bar is gone at once (the view re-reads
   const again = dom.element('div');
   h.view.renderBookPipelineBar(again);
   assert.equal(again.children.length, 0, 'v2 bar no longer drawn');
+});
+
+// ---- cross-surface consistency: the stage row, the card lights and the track read one model (2026-12-04 progress lights) ----
+const SEVEN = ['root', 'a', 'b', 'c', 'd', 'e', 'f'];
+const barOf = h => { const toolbar = dom.element('div'); h.view.renderBookPipelineBar(toolbar); return dom.find(toolbar, i => (i.cls ?? '').split(/\s+/).includes('vam-book-bar')); };
+const stageCell = (bar, key) => dom.find(bar, i => (i.cls ?? '') === `vam-book-stage is-${key}`);
+const cellNumbers = cell => {
+  const text = dom.find(cell, i => i.cls === 'vam-book-stage-count')?.text ?? '';
+  const m = /(?:(\d+) 張進行中 · )?(\d+)\/(\d+)/.exec(text);
+  return m ? { running: Number(m[1] ?? 0), done: Number(m[2]), total: Number(m[3]) } : { running: 0, done: 0, total: 0 };
+};
+const lightsIn = (stage, key, state) => dom.findAll(stage, i => (i.cls ?? '') === `vam-book-light is-${key} is-${state}`).length;
+
+test('consistency: 7 cards running at once: the stage-row counts equal the blinking and lit lights on the cards and the track segments', async () => {
+  const stages = { root: 'checked', a: 'written', b: 'written', c: 'planned', d: 'planned', e: 'planned', f: 'checked' };
+  const h = await harness({ book: true, keys: SEVEN, stages });
+  const now = Date.now();
+  // 7 jobs at once: 4 cards writing or finding pictures, 3 proofreading.
+  const current = [['c', 'write'], ['d', 'images'], ['e', 'write'], ['f', 'write'], ['root', 'proof'], ['a', 'proof'], ['b', 'proof']]
+    .map(([key, step], i) => ({ nodeId: h.ids[key], step, startedAt: now - (i + 1) * 1000 }));
+  h.plugin.getBookPipelineProgress = () => progress({ total: 7, current });
+  h.view.bookPipelineSeen = null;
+  const cards = h.paint();
+  const bar = barOf(h);
+  assert.equal(lightsIn(cards, 'write', 'run'), 4);
+  assert.equal(lightsIn(cards, 'proof', 'run'), 3);
+  assert.equal(dom.findAll(cards, i => i.cls === 'vam-book-light-clock').length, 7, 'every blinking light has its clock');
+  for (const key of ['write', 'proof']) {
+    const n = cellNumbers(stageCell(bar, key));
+    assert.equal(n.running, lightsIn(cards, key, 'run'), `${key}: running in the row = blinking on the cards`);
+    assert.equal(n.done, lightsIn(cards, key, 'on'), `${key}: done in the row = lit on the cards`);
+    assert.equal(n.total, 7);
+    assert.equal(stageCell(bar, key).attrs['data-state'] ?? stageCell(bar, key).dataset.state, 'run', `${key} blinks in the row`);
+  }
+  // The track counts only lit lights: the cards' lit lights + the whole-book plan + the chief editor (book proofread not yet).
+  const t = track(bar);
+  const litOnCards = ['plan', 'write', 'proof'].reduce((sum, key) => sum + lightsIn(cards, key, 'on'), 0);
+  assert.equal(t.attrs['aria-valuenow'], String(litOnCards + 2));
+  assert.equal(t.attrs['aria-valuemax'], String(7 * 3 + 3));
+  const width = key => parseFloat(dom.find(t, i => i.cls === `vam-book-seg is-${key}`)?.style.width ?? '0');
+  assert.ok(Math.abs(width('write') - (lightsIn(cards, 'write', 'on') / 24) * 100) < 1e-9, 'the writing segment is the lit writing lights');
+  assert.ok(Math.abs(width('plan') - ((lightsIn(cards, 'plan', 'on') + 2) / 24) * 100) < 1e-9);
+  assert.equal(dom.find(t, i => i.cls === 'vam-book-seg is-proof'), undefined, 'nothing proofread is lit yet');
+});
+
+test('consistency: a whole-book job (the chief editor, the whole-book proofread) shows on the explanation line with a live clock, no card blinks', async () => {
+  for (const [phase, nodeId, step, code] of [['planning', '#plan-edit', 'plan', 'chief'], ['gate2', '#book-proof', 'proof', 'book_proof']]) {
+    const h = await harness({ book: true, keys: SEVEN, phase, stages: Object.fromEntries(SEVEN.map(k => [k, phase === 'planning' ? 'planned' : 'checked'])) });
+    h.plugin.getBookPipelineProgress = () => progress({ phase, total: 7, current: [{ nodeId, step, startedAt: Date.now() - 70_000 }] });
+    h.view.bookPipelineSeen = null;
+    const cards = h.paint();
+    const bar = barOf(h);
+    const say = dom.find(bar, i => (i.cls ?? '').startsWith('vam-book-say') && i.dataset?.code);
+    assert.equal(say.dataset.code, code, phase);
+    const clock = dom.find(say, i => i.cls === 'vam-book-say-clock');
+    assert.match(clock.text, /1:1\d/, `${code}: the clock runs from the job's start`);
+    assert.ok(h.view.researchElapsed.has(clock), 'the one-second tick owns it');
+    assert.equal(dom.findAll(cards, i => /is-run$/.test(i.cls ?? '')).length, 0, `${code}: no card blinks for a whole-book job`);
+  }
+});
+
+test('consistency: a reload at either gate (confirm the direction, review the trial) draws the same gate, never "stopped"', async () => {
+  for (const planReview of [true, false]) {
+    const h = await harness({ book: true, phase: 'gate1', stages: { root: planReview ? 'planned' : 'checked', a: planReview ? 'planned' : 'checked', b: 'planned' } });
+    Object.assign(h.view.map.bookPipeline, { trial: [h.ids.root, h.ids.a] }, planReview ? { planReview: true } : {});
+    h.plugin.getBookPipelineProgress = () => undefined; // a reload: the runner knows nothing
+    h.view.bookPipelineSeen = null;
+    h.paint();
+    const bar = barOf(h);
+    assert.equal(bar.dataset.mode, 'gate1', `planReview ${planReview}`);
+    const labels = buttonsOf(bar).map(b => b.text);
+    assert.ok(!labels.includes('從停處繼續'), labels.join('|'));
+    const cell = stageCell(bar, planReview ? 'confirm' : 'review');
+    assert.equal(cell.dataset.state, 'wait');
+    assert.equal(dom.find(bar, i => i.dataset?.code && (i.cls ?? '').startsWith('vam-book-say')).dataset.code, planReview ? 'confirm' : 'review');
+    if (planReview) assert.deepEqual(labels.filter(x => x !== '書本設定' && x !== '停止'), ['先試寫 2 張', '方向對，全部開始寫']);
+    else assert.deepEqual(labels.filter(x => x !== '書本設定' && x !== '停止'), ['OK，寫其他張', '回去改企劃']);
+  }
+});
+
+test('counterexamples: an archived (removed) card has no lights and is not counted; a book without a trial shows "略過" for both trial cells', async () => {
+  const h = await harness({ book: true, stages: { root: 'checked', a: 'written', b: 'checked' } });
+  h.view.map.bookPipeline.removed = [h.ids.b];
+  h.plugin.getBookPipelineProgress = () => progress({ total: 2, current: [{ nodeId: h.ids.b, step: 'write', startedAt: Date.now() }] });
+  h.view.bookPipelineSeen = null;
+  const cards = h.paint();
+  assert.equal(cardLights(cards).length, 2, 'only the two cards still in the book have lights');
+  assert.equal(dom.findAll(cards, i => /is-run$/.test(i.cls ?? '')).length, 0, 'a stale job on the archived card does not blink');
+  const bar = barOf(h);
+  assert.equal(track(bar).attrs['aria-valuemax'], String(2 * 3 + 3));
+  for (const key of ['trial', 'review']) {
+    const cell = stageCell(bar, key);
+    assert.equal(cell.dataset.state, 'skip', key);
+    assert.equal(dom.find(cell, i => i.cls === 'vam-book-stage-count').text, '略過', key);
+  }
+});
+
+test('counterexamples: a finished book and a stopped book: nothing blinks, no time left, no explanation clock; a finished book with an orange card asks for a look', async () => {
+  const done = await harness({ book: true, phase: 'done', stages: { root: 'checked', a: 'checked', b: 'needs-review' }, issue: 'proof unmet: C1' });
+  done.plugin.getBookPipelineProgress = () => undefined;
+  done.view.bookPipelineSeen = null;
+  let cards = done.paint();
+  let bar = barOf(done);
+  assert.equal(dom.find(bar, i => i.dataset?.code && (i.cls ?? '').startsWith('vam-book-say')).dataset.code, 'done_review');
+  assert.equal(stageCell(bar, 'proof').dataset.state, 'warn');
+  assert.equal(lightsIn(cards, 'proof', 'warn'), 1);
+  assert.equal(dom.findAll(cards, i => /is-run$/.test(i.cls ?? '')).length + dom.findAll(bar, i => i.dataset?.state === 'run').length, 0);
+  assert.equal(dom.find(bar, i => i.cls === 'vam-book-bar-eta'), undefined);
+  const stopped = await harness({ book: true, stages: { root: 'checked', a: 'written', b: 'planned' } });
+  // The runner's last record still lists a job, but nothing drives the run any more.
+  stopped.plugin.getBookPipelineProgress = () => progress({ status: 'stopped', active: false, etaSeconds: 300, current: [{ nodeId: stopped.ids.b, step: 'write', startedAt: Date.now() }] });
+  stopped.view.bookPipelineSeen = null;
+  cards = stopped.paint();
+  bar = barOf(stopped);
+  assert.equal(bar.dataset.mode, 'stopped');
+  assert.equal(dom.findAll(cards, i => /is-run$/.test(i.cls ?? '')).length, 0, 'no card blinks');
+  assert.equal(dom.findAll(bar, i => i.dataset?.state === 'run').length, 0, 'no stage blinks');
+  assert.equal(dom.find(bar, i => (i.cls ?? '').startsWith('vam-book-say')), undefined, 'the stopped sentence stands alone');
+  assert.equal(dom.find(bar, i => i.cls === 'vam-book-bar-eta'), undefined, 'no time left without a drive');
+  assert.ok(buttonsOf(bar).some(b => b.text === '從停處繼續'));
 });

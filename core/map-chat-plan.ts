@@ -29,8 +29,8 @@ export const MAP_CHAT_EXPAND_CALLS_PER_CARD = 2;
  * `research_text_other_actions`: the same rule for a first round or an ordinary message of a conversation that has started research
  * (decisions #14, #16): the text can reach the model by any card or earlier reply and is untrusted wherever it is read.
  *
- * `source_text_other_actions`: the same rule when the conversation read the map's data sources (this turn or an earlier one):
- * the sources, their condensed text and the turns after them are untrusted input.
+ * `source_text_other_actions`: the same rule when the conversation read the map's data sources or found cards of other maps (this
+ * turn or an earlier one): that text, its condensed form and the turns after it are untrusted input.
  *
  * `call_budget` (auto-apply only): the segment's AI calls so far plus this reply's estimate pass {@link MAP_CHAT_AUTO_MAX_CALLS}.
  * `auto_apply_confirm` (auto-apply only): an action outside the allow-list (delete, maps, a file outside the map folder)

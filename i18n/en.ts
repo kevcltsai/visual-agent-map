@@ -1674,7 +1674,7 @@ export const en = {
   "ui.map_chat_plan_reason_research_text_other_actions":
     "The AI read the full web research text and now wants to delete or rewrite things; it waits for your confirmation",
   "ui.map_chat_plan_reason_source_text_other_actions":
-    "The AI read the map's data sources and now wants to delete or rewrite things; it waits for your confirmation",
+    "This conversation read data sources or cards from other maps, so the changes in this reply wait for your confirmation",
   "ui.map_chat_research_deferred_0": "“{0}” did not fit this round and is read in the next one.",
   "ui.map_chat_research_oversize_0": "“{0}” is too long, so it was not read.",
   "ui.map_chat_basis_quote_0": "“{0}”",

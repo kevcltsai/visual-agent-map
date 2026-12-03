@@ -1569,9 +1569,15 @@ export default class VisualAgentMapPlugin extends Plugin {
         .catch(error => new Notice(String(error)));
     });
     this.addLocalizedCommand("build-analysis-tree", "ui.command_build_analysis_tree", () => {
-      void this.activateView()
+      // The map tab the user is on; only without one is a map brought forward (activateView takes the first map tab).
+      const current = this.app.workspace.getActiveViewOfType(VisualAgentMapView);
+      void (current ? this.ready : this.activateView())
         .then(() =>
-          (this.app.workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0])?.openAnalysisBuild()
+          (
+            current ??
+            this.app.workspace.getActiveViewOfType(VisualAgentMapView) ??
+            this.views()[0]
+          )?.openAnalysisBuild()
         )
         .catch(error => new Notice(String(error)));
     });

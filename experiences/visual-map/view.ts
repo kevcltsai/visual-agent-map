@@ -461,11 +461,13 @@ import {
   v2BookSidecarPath
 } from "../../core/book-pipeline/model";
 import { integrityFp, integrityFpRaw, mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
+import type { CardLights } from "../../core/book-pipeline/progress";
 import { renderBookV2Bar } from "./book-v2";
 import {
   type BookBarActions,
   bookBarState,
   bookCardView,
+  bookProgressOf,
   bookRefusalText,
   isBookGate1Waiting,
   renderBookBar,
@@ -14979,7 +14981,9 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     this.renderNewMapButton(toolbar);
-    if (this.map && this.map.nodes.length && !this.notesLoading()) this.renderResearchProgress(toolbar);
+    // A picture book in progress shows its own progress bar: the "researched x / y" meter is hidden until the book is done.
+    if (this.map && this.map.nodes.length && !this.notesLoading() && !this.bookInProgress())
+      this.renderResearchProgress(toolbar);
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.renderHeaderActions(headerActions);
     this.renderBookPipelineBar(toolbar);
@@ -15721,6 +15725,12 @@ export class VisualAgentMapView extends ItemView {
       if (note && this.hasBookPipeline()) {
         // The step this card is in right now (memory only): the label says it, the clock runs from when the step began.
         const working = this.bookWorkingStep(node.id, node.path);
+        const lights = this.bookLightsOf(node.id);
+        // An author call this view runs itself is not in the runner's record: its writing light blinks too.
+        const card =
+          lights && working && !working.rerun && working.step === "write" && lights.write.state !== "run"
+            ? { ...lights, write: { state: "run" as const, startedAt: working.startedAt } }
+            : lights;
         renderBookCardLabels(
           header,
           bookCard,
@@ -15731,6 +15741,15 @@ export class VisualAgentMapView extends ItemView {
                 track: element => {
                   element.setText(this.researchElapsedText(working.startedAt));
                   this.trackResearchElapsed(element, working.startedAt);
+                }
+              }
+            : undefined,
+          card
+            ? {
+                card,
+                track: (element, startedAt) => {
+                  element.setText(this.researchElapsedText(startedAt));
+                  this.trackResearchElapsed(element, startedAt);
                 }
               }
             : undefined
@@ -21437,6 +21456,26 @@ export class VisualAgentMapView extends ItemView {
     const live = this.path ? this.plugin.getBookPipelineProgress(this.path)?.phase : undefined;
     return bookCardLock(live ?? this.bookPipelineSeen?.phase);
   }
+  /** A picture book whose run is not finished owns this map's progress display. */
+  private bookInProgress(): boolean {
+    if (!this.map || !this.path || !this.hasBookPipeline() || this.isV2BookMap()) return false;
+    const read = readBookPipeline(this.map);
+    if (read.kind !== "usable") return false;
+    return (this.plugin.getBookPipelineProgress(this.path)?.phase ?? read.data.phase) !== "done";
+  }
+  /** A card's three lights from the one progress model (the bar reads the same model); undefined for a card outside the run. */
+  private bookLightsOf(nodeId: string): CardLights | undefined {
+    if (!this.map || !this.path || this.isV2BookMap()) return undefined;
+    const read = readBookPipeline(this.map);
+    if (read.kind !== "usable") return undefined;
+    const model = bookProgressOf(
+      read.data,
+      this.plugin.getBookPipelineProgress(this.path),
+      id => readPipelineStage(this.notes.get(id)?.pipelineStage),
+      id => this.notes.get(id)?.pipelineIssue
+    );
+    return model.cards.find(card => card.nodeId === nodeId);
+  }
   /** What a card is doing now: the runner's sub-step (planning, writing, finding pictures, proofreading) or the author call this view runs. */
   private bookWorkingStep(
     nodeId: string,
@@ -21487,7 +21526,8 @@ export class VisualAgentMapView extends ItemView {
       // A run paused for a map change, a gate or a finished book counts the map as it is now, the way the runner reads it.
       bookReadingOrder(map),
       this.bookStructureOf(effectiveOrder(read.data)),
-      id => this.notes.get(id)?.title
+      id => this.notes.get(id)?.title,
+      id => this.notes.get(id)?.pipelineIssue
     );
     this.syncChiefEditor();
     // The map-changed choice takes the keyboard once when it appears (the same way the inline asks do).
@@ -21534,6 +21574,12 @@ export class VisualAgentMapView extends ItemView {
       },
       addBudget: () => void this.bookEntry(() => this.plugin.resumeBookPipeline(path, { addBudget: 100 })),
       confirmGate1: () => void this.bookEntry(() => this.plugin.confirmBookGate1(path)),
+      startTrial: () => void this.bookEntry(() => this.plugin.startBookTrial(path)),
+      backToPlan: () => void this.bookEntry(() => this.plugin.backBookToPlan(path)),
+      trackClock: (element, startedAt) => {
+        element.setText(this.researchElapsedText(startedAt));
+        this.trackResearchElapsed(element, startedAt);
+      },
       openIssues: () => void this.openBookOpenIssues(),
       undoStructure: ids => void this.undoBookStructure(path, ids),
       ...(state.structureEdit ? { structureAccept: this.bookStructureAccept(map.id, state.structureEdit.key) } : {}),

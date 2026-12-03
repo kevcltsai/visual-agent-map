@@ -2449,3 +2449,29 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-analysis-form [hidden] { display: none; }
 .vam-analysis-placement { display: flex; flex-wrap: wrap; gap: var(--size-4-4); }
 .vam-analysis-placement-option { display: flex; align-items: center; gap: var(--size-2-3); }
+
+/* Picture-book progress: three lights per card, the stage row, the explanation line and the three-colour track (plan blue, writing purple, proofread green, needs-a-person orange). */
+.vam-book-stages, .vam-book-lights { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vam-space-1, 4px) var(--vam-space-2, 8px); font-size: var(--font-ui-small); min-width: 0; }
+.vam-book-stage { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; color: var(--text-muted); white-space: nowrap; }
+.vam-book-stage[data-state="run"], .vam-book-stage[data-state="on"] { color: var(--text-normal); }
+.vam-book-stage[data-state="run"] { background: color-mix(in srgb, var(--interactive-accent) 16%, transparent); }
+.vam-book-stage[data-state="wait"], .vam-book-stage[data-state="warn"] { color: var(--text-normal); background: color-mix(in srgb, var(--color-orange) 22%, transparent); }
+.vam-book-stage-arrow { color: var(--text-faint); }
+.vam-book-stage-dot, .vam-book-light-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--text-muted); display: inline-block; flex: none; }
+.vam-book-stage.is-plan, .vam-book-light.is-plan, .vam-book-seg.is-plan { --vam-book-light: var(--color-blue); }
+.vam-book-stage.is-trial, .vam-book-stage.is-write, .vam-book-light.is-write, .vam-book-seg.is-write { --vam-book-light: var(--color-purple); }
+.vam-book-stage.is-proof, .vam-book-light.is-proof, .vam-book-seg.is-proof { --vam-book-light: var(--color-green); }
+.vam-book-stage.is-confirm, .vam-book-stage.is-review { --vam-book-light: var(--color-orange); }
+.vam-book-seg.is-plan, .vam-book-seg.is-write, .vam-book-seg.is-proof { background: var(--vam-book-light); }
+.vam-book-stage[data-state="on"] .vam-book-stage-dot, .vam-book-light.is-on .vam-book-light-dot { background: var(--vam-book-light); border-color: var(--vam-book-light); }
+.vam-book-stage[data-state="run"] .vam-book-stage-dot, .vam-book-light.is-run .vam-book-light-dot { border-color: var(--vam-book-light); background: color-mix(in srgb, var(--vam-book-light) 55%, transparent); animation: vam-book-blink 1.6s ease-in-out infinite; }
+.vam-book-stage[data-state="wait"] .vam-book-stage-dot, .vam-book-stage[data-state="warn"] .vam-book-stage-dot, .vam-book-light.is-warn .vam-book-light-dot { background: var(--color-orange); border-color: var(--color-orange); }
+.vam-book-light { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--text-muted); }
+.vam-book-light-clock { color: var(--vam-book-light); font-variant-numeric: tabular-nums; }
+.vam-book-say { font-size: var(--font-ui-small); margin: var(--vam-space-1, 4px) 0; overflow-wrap: anywhere; }
+.vam-book-say-clock { margin-left: 6px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.vam-book-say .vam-book-ai-counts { margin-left: 8px; color: var(--text-muted); }
+.vam-book-say-sub { color: var(--text-muted); }
+.vam-book-foot { display: flex; justify-content: space-between; gap: 8px; font-size: var(--font-ui-smaller); color: var(--text-muted); margin-top: 4px; }
+@keyframes vam-book-blink { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .vam-book-stage[data-state="run"] .vam-book-stage-dot, .vam-book-light.is-run .vam-book-light-dot { animation: none; } }

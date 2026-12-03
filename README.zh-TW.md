@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
 
 ![圖文書心智圖：序、章、節，旁邊開著一章圖文內容](assets/screenshots/picture-book.png)
 
-開啟一張心智圖，按「圖文書」並描述你想要的書：總編輯先規劃序、各章與各節，你確認企劃後才開始寫。接著逐章寫出初稿、配上 Wikimedia Commons 圖片與圖表，再經修訂、編輯與校對（預設由另一個 AI 模型校對），讓整本書能從頭讀到尾，而不是零散的筆記。過程中能停下，也能放棄這本書、保留地圖。
+說出一個議題並收集圖片：總編輯先規劃序、各章與各節，你確認企劃後才開始寫。接著作者逐章寫出圖文並茂的內容、配上圖表，再由另一個 AI 模型校對，讓整本書能從頭讀到尾，而不是零散的筆記。任何階段都能停下，也能放棄這本書、保留地圖。
 
 ## 從一張圖片展開
 
@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
 
 ## 隱私
 
-VAM 不含遙測，也不儲存 API key。AI 功能會在你的電腦上另外啟動你安裝的 Codex 或 Claude Code 程式，把相關筆記、地圖內容與你選的圖片傳送至 OpenAI 或 Anthropic（可能使用帳號額度或產生費用），並在標準模式與找圖時上網搜尋。做圖文書時 VAM 也會自己向 Wikimedia Commons 搜尋圖片；研究會向 YouTube 的 oEmbed 服務確認影片，要求檔案全文時 VAM 也會從 AI 開啟過的 GitHub 位址下載原始檔。地圖的資料來源也可以是你加入的 vault 外資料夾：VAM 只讀取它，這些資料夾的清單存在本機 vault 外的一個檔案。分享檔不會被上傳。完整說明：[資料與權限](INSTALL.md#資料與權限)。
+VAM 不含遙測，也不儲存 API key。AI 功能會在你的電腦上另外啟動你安裝的 Codex 或 Claude Code 程式，把相關筆記、地圖內容與你選的圖片傳送至 OpenAI 或 Anthropic（可能使用帳號額度或產生費用），並在標準模式與找圖時上網搜尋。圖文書也可能直接向 Wikimedia Commons 搜尋圖片，研究也會向 YouTube 的 oEmbed 服務確認影片，要求檔案全文時 VAM 也會從 AI 開啟過的 GitHub 位址下載原始檔。地圖的資料來源也可以是你加入的 vault 外資料夾：VAM 只讀取它，這些資料夾的清單存在本機 vault 外的一個檔案。分享檔不會被上傳。完整說明：[資料與權限](INSTALL.md#資料與權限)。
 
 ## 致謝與授權
 

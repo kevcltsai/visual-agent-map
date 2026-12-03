@@ -36,7 +36,7 @@ Do not install files from the repository's `main` branch into a production vault
 1. Install either the [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview).
 2. Open the CLI in Terminal and complete sign-in with the corresponding account.
 3. Return to VAM and open **Settings → Visual Agent Map**. Check or set the installed CLI path and use **Check again**.
-4. In VAM settings, choose a **Model** from the available provider models (Claude models include Haiku); the map chat and most AI tasks use it. A picture book picks its own model for each step on its start card (Claude models by default), and some task windows, such as researching several topics or the AI outline import, let you pick another model for that run. A task keeps its provider for the full run; it will not switch providers automatically. A topic given its own model in an earlier version keeps it (shown as a tag on the card).
+4. In VAM settings, choose a **Model** from the available provider models (Claude models include Haiku); the map chat and most AI tasks use it. Some task windows, such as researching several topics or the AI outline import, let you pick another model for that run. A task keeps its provider for the full run; it will not switch providers automatically. A topic given its own model in an earlier version keeps it (shown as a tag on the card).
 
 VAM never installs or updates either CLI for you. At least one provider must be installed; the other can remain unavailable.
 
@@ -73,9 +73,7 @@ VAM has no telemetry and does not store API keys. AI tasks send relevant content
 
 The CLI inherits Obsidian's OS permissions; read-only or tool restrictions are not an OS sandbox. VAM runs the CLI program you installed, and when you use Standard research or picture search that program searches the web for you (Quick mode does not). Thumbnails of picture candidates are loaded from their websites. VAM may read vault Markdown paths to find its workspace and probe CLI paths outside the vault. Share files are written only where you choose in the save window; VAM never uploads them. Optional AI exchange logs and temporary files are stored in plugin data. Copy actions write requested text to the clipboard; VAM does not read clipboard contents or install/update your CLI.
 
-The map AI chat also sends an annotated image you select (the picture itself). Research, expansion and synthesis read the items in the map's data sources. A data source can be a folder outside the vault that you add; VAM reads it only as reference for that map, and the folder list stays on this device. Saving map AI conversations is off by default; when turned on, they are stored in your vault. When a research request asks for the full or original text of a file, VAM itself downloads the raw file from GitHub addresses the AI opened during that request (up to 3 files). When research writes a YouTube video into a note, VAM asks YouTube's oEmbed service (www.youtube.com) whether that video is public and playable, sending only the video address, and removes the video if it is private or deleted. Images in a share file that link to the web are loaded by the reader's browser from the original site; whether to publish a share file is up to you. When you share, VAM lists the pictures whose licence is unknown or restricted so you can decide whether to leave them out.
-
-For picture books, VAM itself searches Wikimedia Commons (commons.wikimedia.org) for each picture position and chapter cover with short search lines (up to 3 per position), downloads at most 3 candidate pictures per position to show them to the AI, and places only open-licence files. Pictures in the chapter text are links to Wikimedia, loaded from there when you view the note; covers are saved as files in the book's cover folder. The book's AI steps, such as planning, research and proofreading, may also search the web through your CLI. A book pauses when it reaches **AI calls per book** (50 to 2000, default 300; set for new books), and **Add 100 calls** continues it.
+The map AI chat also sends an annotated image you select (the picture itself). Research, expansion and synthesis read the items in the map's data sources. A data source can be a folder outside the vault that you add; VAM reads it only as reference for that map, and the folder list stays on this device. Saving map AI conversations is off by default; when turned on, they are stored in your vault. When a research request asks for the full or original text of a file, VAM itself downloads the raw file from GitHub addresses the AI opened during that request (up to 3 files). When the picture-book writer's picture search leaves a picture position empty, VAM itself searches Wikimedia Commons (commons.wikimedia.org), sending only a short search line for that position. When research writes a YouTube video into a note, VAM asks YouTube's oEmbed service (www.youtube.com) whether that video is public and playable, sending only the video address, and removes the video if it is private or deleted. A picture book may take a body picture from any website (the cover uses only Wikimedia Commons); VAM sends at most 3 non-Wikimedia candidate pictures per chapter to the AI to look at, downloading each once in memory (shrunk before it is sent) and never saving it, and skips a picture it cannot read. Images in a share file that link to the web are loaded by the reader's browser from the original site; whether to publish a share file is up to you. When you share, VAM lists the pictures whose licence is unknown or restricted so you can decide whether to leave them out.
 
 ## Interrupted Markdown writes
 
@@ -91,7 +89,7 @@ Standard research searches the web and provides source links, but finding a sour
 
 Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
 
-Images found by AI web search may not be free to reuse; check each source page. An unfinished picture book from 0.36.0 cannot be continued; you can only give it up, and the chapter text already written is kept. Map undo/redo is temporary and clears when you switch maps or close the view.
+Images found by AI web search may not be free to reuse; check each source page. Map undo/redo is temporary and clears when you switch maps or close the view.
 
 New mind maps are created in `Mind Maps/` inside your workspace folder (the name can be changed in settings, which renames the existing folder and closes the Settings window while it runs; Obsidian may ask about links for each map). Existing maps in `Topics/` keep working where they are; VAM never moves them on its own. To move them, run the command "Organize workspace folders", which shows a preview first and restores everything if a step fails. The Inbox is no longer managed: notes in an existing `Inbox/` folder are left untouched. When "Organize workspace folders" leaves the legacy `Topics/` folder or the `Inbox/` folder completely empty, it moves that empty folder to the trash (following your Obsidian trash setting); a folder that still contains anything is never touched. Maps saved with the pre-0.4 structure (outside these folders) can still be opened and viewed, but cannot be renamed, edited structurally, or organized. If Obsidian is closed or VAM is disabled while a move is running, some maps may be left in their new folder with outdated links inside VAM; run "Refresh VAM data" (it repairs those paths first) or start "Organize workspace folders" again.
 
@@ -145,7 +143,7 @@ VAM 不需要專屬 API key。獨立 CLI 不需要 npm；只有從原始碼建�
 1. 安裝 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview)。
 2. 在 Terminal 開啟安裝的 CLI，並依照流程使用對應帳號登入。
 3. 回到 VAM，開啟 **Settings → Visual Agent Map**，確認該服務的 CLI 路徑並選擇 **重新檢查**。
-4. 在 VAM 設定的「模型」從可用模型中選擇（Claude 模型包含 Haiku）；地圖對話與大多數 AI 任務都用它。圖文書在開始卡片上為每個步驟各自選模型（預設為 Claude 模型）；部分任務視窗（例如一次研究多個議題、AI 大綱匯入）可以為該次執行另選模型。任務執行期間固定使用同一個服務，不會自動切換。舊版為議題指定的模型會保留（卡片上會顯示模型標籤）。
+4. 在 VAM 設定的「模型」從可用模型中選擇（Claude 模型包含 Haiku）；地圖對話與大多數 AI 任務都用它。部分任務視窗（例如一次研究多個議題、AI 大綱匯入）可以為該次執行另選模型。任務執行期間固定使用同一個服務，不會自動切換。舊版為議題指定的模型會保留（卡片上會顯示模型標籤）。
 
 VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個可未安裝。
 
@@ -182,9 +180,7 @@ VAM 不含遙測，也不儲存 API key。AI 任務會透過本機 CLI 將相關
 
 CLI 繼承 Obsidian 的作業系統權限；唯讀或工具限制不等於 OS sandbox。VAM 會執行你安裝的 CLI 程式；使用標準研究或找圖時，該程式會代你上網搜尋（快速模式不會）。找圖候選的縮圖會直接從各網站載入。分享檔只會寫到你在存檔視窗選的位置，VAM 不會上傳。VAM 可能讀取 Vault 的 Markdown 路徑來尋找工作區，也會探測 Vault 外的 CLI 路徑。選用的 AI 往返紀錄與暫存檔會保存在外掛資料中。複製操作只將指定文字寫入剪貼簿；VAM 不讀取剪貼簿內容，也不會自行安裝或更新 CLI。
 
-地圖 AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開與收斂會讀取地圖資料來源裡的項目。資料來源也可以是你加入的 Vault 外資料夾；VAM 只把它當成該地圖的參考讀取，資料夾清單只存在這台裝置。保存地圖 AI 對話預設關閉；開啟後對話會存在你的 vault。研究要求某個檔案的全文或原文時，VAM 會自己從 AI 在該次要求中開啟過的 GitHub 位址下載原始檔（最多 3 個）。研究把 YouTube 影片寫進筆記時，VAM 會向 YouTube 的 oEmbed 服務（www.youtube.com）確認該影片是公開且可播放的，只送出影片網址；私人或已刪除的影片會被移除。分享檔裡連到網路的圖片，會由讀者的瀏覽器向原網站載入；要不要發佈分享檔由你決定。分享時，VAM 會列出授權不明或受限的圖片，讓你決定是否拿掉。
-
-製作圖文書時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）為每個圖位與章節封面搜尋圖片，送出簡短搜尋文字（每個圖位最多 3 行），每個圖位最多下載 3 張候選圖片給 AI 檢視，只放入開放授權的檔案。章節內文圖片是 Wikimedia 連結，閱讀筆記時由該處載入；封面則存成這本書封面資料夾內的檔案。圖文書的 AI 步驟（例如企劃、研究、校對）也可能透過你的 CLI 上網搜尋。一本書用完「每本書 AI 呼叫上限」（50 至 2000，預設 300；改動只影響新書）就會暫停，按「再加 100 次」可繼續。
+地圖 AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開與收斂會讀取地圖資料來源裡的項目。資料來源也可以是你加入的 Vault 外資料夾；VAM 只把它當成該地圖的參考讀取，資料夾清單只存在這台裝置。保存地圖 AI 對話預設關閉；開啟後對話會存在你的 vault。研究要求某個檔案的全文或原文時，VAM 會自己從 AI 在該次要求中開啟過的 GitHub 位址下載原始檔（最多 3 個）。圖文書找圖後仍有空著的圖位時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）搜尋，只送出該圖位的一行簡短搜尋文字。研究把 YouTube 影片寫進筆記時，VAM 會向 YouTube 的 oEmbed 服務（www.youtube.com）確認該影片是公開且可播放的，只送出影片網址；私人或已刪除的影片會被移除。圖文書的內文圖片可能來自任何網站（封面只用 Wikimedia Commons）；VAM 每章最多把 3 張非 Wikimedia 的候選圖片交給 AI 檢視，每張只在記憶體下載一次（送出前先縮小）、不存檔，讀不了的圖片會略過。分享檔裡連到網路的圖片，會由讀者的瀏覽器向原網站載入；要不要發佈分享檔由你決定。分享時，VAM 會列出授權不明或受限的圖片，讓你決定是否拿掉。
 
 ## Markdown 寫入中斷
 
@@ -200,7 +196,7 @@ VAM 透過 Repository 修改既有 Markdown 檔之前，會先在外掛資料夾
 
 同時研究多個議題會用掉較多額度，模型忙碌時部分議題可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
 
-AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。0.36.0 尚未完成的圖文書無法繼續，只能放棄；已寫好的章節文字會保留。地圖的復原／重做是暫存紀錄，切換地圖或關閉視圖後會清除。
+AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。地圖的復原／重做是暫存紀錄，切換地圖或關閉視圖後會清除。
 
 新的心智圖會建立在工作區資料夾內的 `Mind Maps/`（資料夾名稱可在設定中修改，會一併重新命名既有資料夾，執行時設定視窗會關閉，Obsidian 可能會逐份詢問連結處理方式）。`Topics/` 內既有的地圖維持原位、照常可用；VAM 不會自行搬動它們。要搬移請執行「整理工作區資料夾」指令，它會先顯示預覽，任一步失敗會還原全部。收件匣（Inbox）不再由 VAM 管理：既有 `Inbox/` 內的筆記原封不動。當「整理工作區資料夾」讓舊的 `Topics/` 或 `Inbox/` 資料夾完全清空時，會把該空資料夾移到垃圾桶（依你的 Obsidian 垃圾桶設定）；仍有任何內容的資料夾絕不會被動到。以 0.4 前舊結構儲存的地圖（不在上述資料夾內）仍可開啟與檢視，但不能改名、不能修改結構，也不會被整理。若搬移進行中關閉了 Obsidian 或停用了 VAM，部分地圖可能已在新資料夾但 VAM 內的路徑尚未更新；請執行「重新整理 VAM 資料」（會先修復這些路徑），或再次執行「整理工作區資料夾」。
 

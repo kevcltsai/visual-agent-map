@@ -4,13 +4,6 @@
 
 ## [0.37.0] - 2026-12-03
 
-### A rebuilt picture book
-
-Ask for a book in plain words and confirm the plan; the AI then drafts, revises, edits and proofreads it.
-
-- Chapters are compared for conflicting facts before the final edit, and you can ask for a different picture for any picture slot.
-- Set how many AI calls a new book may use, and add more when they run out.
-
 ### A map chat that shows its work
 
 Type a rough idea and press "Complete my prompt"; after building a tree the chat offers up to three next steps you can send with one click.
@@ -34,7 +27,6 @@ Select several cards to merge them or change their colour and size, or search al
 ### Changed
 
 - "Use AI on selection" is replaced by annotations. Map goals, relevance tiers and priority, progress, flag and face markers are no longer shown.
-- An unfinished picture book from 0.36.0 cannot be continued; giving it up keeps the chapters already written.
 - From 0.37.0, VAM is licensed under `AGPL-3.0-only`. Published versions 0.22.0–0.36.0 remain under Apache-2.0; 0.21.0 and earlier remain under AGPL-3.0-only.
 
 ### Fixes

@@ -519,6 +519,21 @@ export function readBookPipeline(map: { bookPipeline?: unknown }): BookPipelineR
   return { kind: "usable", data };
 }
 
+/** Where the retired v2 engine kept a book's data: `Notes/book-data.json` in the map's folder. */
+export function v2BookSidecarPath(mapPath: string): string {
+  const folder = mapPath.split("/").slice(0, -1).join("/");
+  return folder ? `${folder}/Notes/book-data.json` : "Notes/book-data.json";
+}
+/** `bookPipeline` as the retired v2 engine wrote it (`v: 2`). */
+export const isV2Pipeline = (raw: unknown): boolean => isObject(raw) && raw.v === 2;
+/**
+ * A book made by the retired v2 engine: its `bookPipeline` has `v: 2`, or its sidecar (v2BookSidecarPath) exists. This engine
+ * never writes to one; the bar offers only to give it up. readBookPipeline is unchanged (a v2 key still reads as unusable).
+ */
+export function isV2Book(map: { bookPipeline?: unknown }, sidecarExists: boolean): boolean {
+  return sidecarExists || isV2Pipeline(map.bookPipeline);
+}
+
 /**
  * What a picture-book run takes away from the map's cards while it owns the map (any phase before "done", running or stopped; abandon
  * deletes `bookPipeline`): card AI until the book is done, and structure edits while the program plans, writes or checks. Gate 1 keeps

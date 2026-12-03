@@ -3408,6 +3408,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_refind_failed_0": "找图失败（{0}），章节没有改动。",
   "ui.book_refind_undo_done": "已换回原来的图。",
   "ui.book_refind_undo_refused": "还原没有成功（这张图之后又被改过），章节没有改动。",
+  "ui.book_v2_notice": "这是新版图文书，已停用。可放弃后重新开始。",
+  "ui.book_v2_give_up": "放弃",
   "ui.book_abandon": "放弃这本",
   "ui.book_remove": "改回普通心智图",
   "ui.book_abandon_title": "放弃这本图文书？",

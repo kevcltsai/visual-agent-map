@@ -3409,6 +3409,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_refind_failed_0": "找圖失敗（{0}），章節沒有改動。",
   "ui.book_refind_undo_done": "已換回原來的圖。",
   "ui.book_refind_undo_refused": "還原沒有成功（這張圖之後又被改過），章節沒有改動。",
+  "ui.book_v2_notice": "這是新版圖文書，已停用。可放棄後重新開始。",
+  "ui.book_v2_give_up": "放棄",
   "ui.book_abandon": "放棄這本",
   "ui.book_remove": "改回一般心智圖",
   "ui.book_abandon_title": "放棄這本圖文書？",

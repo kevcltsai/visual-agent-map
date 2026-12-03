@@ -451,14 +451,17 @@ import {
   BOOK_SETTING_FIELDS,
   bookCardLock,
   effectiveOrder,
+  isV2Book,
   type BookRole,
   type PipelinePhase,
   type BookSettings,
   readBookPipeline,
   readPipelineStage,
-  type BookPipelineData
+  type BookPipelineData,
+  v2BookSidecarPath
 } from "../../core/book-pipeline/model";
 import { integrityFp, integrityFpRaw, mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
+import { renderBookV2Bar } from "./book-v2";
 import {
   type BookBarActions,
   bookBarState,
@@ -21460,6 +21463,11 @@ export class VisualAgentMapView extends ItemView {
   /** The map's picture-book bar: only for a map that has `bookPipeline` (even an unreadable one is not drawn: the entries refuse it). */
   private renderBookPipelineBar(toolbar: HTMLElement): void {
     if (!this.map || !this.path) return;
+    if (this.isV2BookMap()) {
+      const path = this.path;
+      renderBookV2Bar(toolbar, () => void this.bookEntry(() => this.plugin.giveUpV2Book(path)));
+      return;
+    }
     const read = readBookPipeline(this.map);
     if (read.kind !== "usable") return;
     const path = this.path;
@@ -21957,10 +21965,22 @@ export class VisualAgentMapView extends ItemView {
       }
     );
   }
+  /** A book made by the retired v2 engine (isV2Book): the old engine never writes to it until it is given up. */
+  private isV2BookMap(): boolean {
+    return (
+      !!this.map &&
+      !!this.path &&
+      isV2Book(this.map, this.app.vault.getAbstractFileByPath(v2BookSidecarPath(this.path)) !== null)
+    );
+  }
   /** The toolbar button and the command: start a picture-book run on this map. */
   async startBookPipelineFromUi(options: { restart?: boolean } = {}): Promise<void> {
     const map = this.map;
     if (!this.path || !map) return;
+    if (this.isV2BookMap()) {
+      new Notice(t("ui.book_v2_notice"));
+      return;
+    }
     const path = this.path;
     const roots = map.nodes.filter(node => !node.parentId);
     // A map with a run still going (or one that cannot be read) has nothing to confirm: the entry answers with its own sentence.

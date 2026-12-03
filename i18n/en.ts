@@ -3638,6 +3638,8 @@ export const en = {
   "ui.book_refind_undo_done": "The earlier picture is back.",
   "ui.book_refind_undo_refused":
     "The undo did not go through (the picture was changed since), so the chapter was not changed.",
+  "ui.book_v2_notice": "This book was made by the newer engine, which is retired. Give it up to start again.",
+  "ui.book_v2_give_up": "Give up",
   "ui.book_abandon": "Give up this book",
   "ui.book_remove": "Back to plain mind map",
   "ui.book_abandon_title": "Give up this picture book?",

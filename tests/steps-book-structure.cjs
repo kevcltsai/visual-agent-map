@@ -151,10 +151,10 @@ test('trial: when every trial card is removed, "carry on as before" picks the tr
   assert.equal(some.phase, 'gate1');
 });
 
-test('gates: gateWaitsForPerson holds only the plan review; the trial and the final gate pass by themselves', () => {
+test('gates: gateWaitsForPerson holds the plan review and the trial (decision 7); the final gate passes by itself', () => {
   const run = machine.newBookPipeline({ runId: 'g', order: ['r', 'a'], now: NOW });
-  assert.deepEqual(['plan', 'trial', 'final'].map(gate => machine.gateWaitsForPerson(run, gate)), [true, false, false]);
+  assert.deepEqual(['plan', 'trial', 'final'].map(gate => machine.gateWaitsForPerson(run, gate)), [true, true, false]);
   assert.deepEqual(plain(machine.nextActions({ ...run, phase: 'gate1' }, {})), { actions: [], hold: 'gate1' });
-  assert.deepEqual(plain(machine.nextActions({ ...run, phase: 'gate1', planReview: undefined }, {})), { actions: [{ type: 'advance_phase' }] });
+  assert.deepEqual(plain(machine.nextActions({ ...run, phase: 'gate1', planReview: undefined }, {})), { actions: [], hold: 'gate1' });
   assert.deepEqual(plain(machine.nextActions({ ...run, phase: 'gate2' }, {})), { actions: [{ type: 'advance_phase' }] });
 });

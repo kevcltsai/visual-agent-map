@@ -528,7 +528,8 @@ test('trial: a new run carries the first three cards; every card is planned firs
   assert.deepEqual(actionsOf(state, stages).actions, [{ type: 'advance_phase' }]);
   state = machine.advancePhase(state, stages, NOW);
   assert.equal(state.phase, 'gate1', 'a needs-review trial card does not hold gate 1 back');
-  assert.deepEqual(actionsOf(state, stages), { actions: [{ type: 'advance_phase' }] }, 'the trial gate passes by itself');
+  assert.deepEqual(actionsOf(state, stages), { actions: [], hold: 'gate1' }, 'the trial gate waits for the owner (decision 7)');
+  assert.equal(machine.advancePhase(state, stages, NOW), state, 'nothing moves the trial gate on by itself');
   const back = machine.backToPlan(state, NOW);
   assert.equal(back.phase, 'gate1'); assert.equal(back.planReview, true, 'back to the plan review');
   assert.deepEqual(actionsOf(back, stages), { actions: [], hold: 'gate1' }, 'the plan review still waits');
@@ -809,7 +810,7 @@ test('ai proof: a chapter that needs a person is proofread too (R1 T1); a trial 
   assert.deepEqual(plain(machine.nextActions({ ...state, phase: 'gate1', planReview: true }, stages, new Set(), AI)), { actions: [], hold: 'gate1' });
 });
 
-test('old saves: a run parked at gate2 does the whole-book proofread and then finishes; a trial gate1 goes on; the plan review still waits; consistency stays readable', () => {
+test('old saves: a run parked at gate2 does the whole-book proofread and then finishes; a trial gate1 waits for the owner like the plan review; consistency stays readable', () => {
   const { state: start, stages } = checkedRun();
   const consistency = { key: 'x', attempts: 1, done: true, findings: [] };
   const old = { ...start, phase: 'gate2', consistency };
@@ -821,8 +822,9 @@ test('old saves: a run parked at gate2 does the whole-book proofread and then fi
   assert.deepEqual(plain(machine.nextActions(done, stages, new Set(), AI).actions), [{ type: 'advance_phase' }]);
   assert.equal(machine.advancePhase(done, stages, NOW).phase, 'done');
   const gate1 = { ...start, phase: 'gate1', trial: ['a'] };
-  assert.deepEqual(plain(machine.nextActions(gate1, stages, new Set(), AI).actions), [{ type: 'advance_phase' }]);
-  assert.equal(machine.advancePhase(gate1, stages, NOW).phase, 'writing');
+  assert.deepEqual(plain(machine.nextActions(gate1, stages, new Set(), AI)), { actions: [], hold: 'gate1' });
+  assert.equal(machine.advancePhase(gate1, stages, NOW).phase, 'gate1');
+  assert.equal(machine.confirmGate1(gate1, NOW).phase, 'writing', 'the owner\'s OK writes the rest');
   assert.deepEqual(plain(machine.nextActions({ ...gate1, planReview: true }, stages, new Set(), AI)), { actions: [], hold: 'gate1' });
 });
 

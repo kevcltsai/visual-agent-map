@@ -127,11 +127,12 @@ export function cardRevision(data: BookPipelineData, nodeId: string): number {
 /** The three gates of a run: the plan review, the trial's result, and the one before the book counts as done. */
 export type PipelineGate = "plan" | "trial" | "final";
 /**
- * Whether the run stops at a gate until the owner confirms. The one place that decides it: only the plan review waits (the direction is
- * the owner's); the trial's result and the final gate pass by themselves, the AI proofread being the check that follows.
+ * Whether the run stops at a gate until the owner confirms. The one place that decides it: the plan review waits (the direction is
+ * the owner's), and so does the trial's result (written and proofread, the owner reads it before the rest is written: OK writes the
+ * rest, or the run goes back to the plan). The final gate passes by itself, the AI proofread being the check that follows.
  */
 export function gateWaitsForPerson(_data: BookPipelineData, gate: PipelineGate): boolean {
-  return gate === "plan";
+  return gate !== "final";
 }
 
 /**

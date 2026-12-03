@@ -1501,9 +1501,13 @@ test('T5 trial: every card is planned, then only the first three are written and
   await r.runs.start(r.mapPath);
   let s = await r.state();
   same(s.trial, trial);
-  assert.equal(s.phase, 'done'); assert.equal(s.status, 'running', 'the trial gate passes by itself: no owner step');
+  assert.equal(s.phase, 'gate1'); assert.equal(s.status, 'running', 'the trial gate waits for the owner (decision 7)');
+  assert.equal(r.runs.getProgress(r.mapPath)?.active, false, 'nothing runs while the owner reads the trial');
   same(r.stat.plan, ['global', ...r.nodes.map(n => n.id)], 'the whole book is planned before the trial is written');
-  same(r.stat.author.slice(0, 3), trial, 'the trial chapters are written first');
+  same(r.stat.author, trial, 'only the trial chapters are written before the owner\'s OK');
+  for (let i = 0; i < 3; i++) assert.equal(stageOf(r.raw(i)), 'checked', 'the trial is written and proofread');
+  for (let i = 3; i < 5; i++) assert.equal(stageOf(r.raw(i)), 'planned', 'the rest waits');
+  await confirmDone(r.runs, r.mapPath);
   for (let i = 0; i < 5; i++) { assert.equal(stageOf(r.raw(i)), 'checked'); assert.ok((await r.note(i)).detail.includes(bodyOf(T5_TITLES[i]))); }
   s = await r.state();
   assert.equal(s.phase, 'done');
@@ -1523,6 +1527,7 @@ test('T5 trial: retryTrial reruns only the trial cards with the models read agai
   r.runs.ports.runPlan = async (step, request, run) => { planModels.push(request.model); return planPort(step, request, run); };
   await assert.rejects(() => r.runs.retryTrial(r.mapPath), e => e.code === 'missing', 'no run yet');
   await r.runs.start(r.mapPath);
+  await confirmDone(r.runs, r.mapPath);
   const trial = r.nodes.slice(0, 3).map(n => n.id);
   const outside = [3, 4].map(i => r.raw(i));
   await toTrialGate(r);
@@ -1531,7 +1536,7 @@ test('T5 trial: retryTrial reruns only the trial cards with the models read agai
   r.models.plan = 'n1'; r.models.author = 'n2'; r.models.proof = 'n3';
   await r.runs.retryTrial(r.mapPath); await idle(r);
   const s = await r.state();
-  assert.equal(s.phase, 'done'); assert.equal(s.status, 'running');
+  assert.equal(s.phase, 'gate1', 'the retried trial waits for the owner again'); assert.equal(s.status, 'running');
   same(r.stat.plan.slice(planned), trial, 'the whole-book plan is not redone');
   same(r.stat.author.slice(authored), trial);
   assert.equal(r.stat.proof.length, proofs + 3);
@@ -1541,6 +1546,7 @@ test('T5 trial: retryTrial reruns only the trial cards with the models read agai
   assert.equal(s.budget.used, used + 9);
   for (let i = 0; i < 3; i++) assert.equal(stageOf(r.raw(i)), 'checked');
   same([3, 4].map(i => r.raw(i)), outside);
+  await confirmDone(r.runs, r.mapPath);
   await assert.rejects(() => r.runs.retryTrial(r.mapPath), e => e.code === 'finished', 'the run is done: not at gate 1');
   await toTrialGate(r);
   await r.runs.retryTrial(r.mapPath); await idle(r);
@@ -1590,8 +1596,11 @@ test('T5 trial: fewer than three cards: the trial is every card, and gate 1 show
   await r.runs.start(r.mapPath);
   const s = await r.state();
   same(s.trial, r.nodes.map(n => n.id));
-  assert.equal(s.phase, 'done');
+  assert.equal(s.phase, 'gate1', 'the trial waits for the owner');
+  for (let i = 0; i < 2; i++) assert.equal(stageOf(r.raw(i)), 'checked', 'gate 1 shows every card finished');
   assert.equal(r.stat.author.length, 2);
+  await confirmDone(r.runs, r.mapPath);
+  assert.equal((await r.state()).phase, 'done');
   assert.equal(r.stat.author.length, 2, 'nothing is written twice');
 });
 
@@ -1606,8 +1615,10 @@ test('plan review: every chapter is planned, then the run waits for the owner be
   await assert.rejects(() => r.runs.backToPlan(r.mapPath), e => e.code === 'not_gate1', 'already at the plan');
   await r.runs.startTrial(r.mapPath); await idle(r);
   s = await r.state();
-  assert.equal(s.phase, 'done'); assert.equal(s.planReview, undefined);
-  same(r.stat.author.slice(0, 3), trial, 'the trial is written first');
+  assert.equal(s.phase, 'gate1'); assert.equal(s.planReview, undefined, 'the trial\'s own gate 1');
+  same(r.stat.author, trial, 'the trial is written first, and the run waits for the owner');
+  await confirmDone(r.runs, r.mapPath);
+  assert.equal((await r.state()).phase, 'done');
   same(r.stat.author, r.nodes.map(n => n.id), 'then the rest, each chapter once');
   await assert.rejects(() => r.runs.startTrial(r.mapPath), e => e.code === 'finished', 'the trial already ran');
 });
@@ -1637,10 +1648,12 @@ test('back to the plan: the trial chapters return to planned with their plans ke
   const planned = r.stat.plan.length;
   await r.runs.startTrial(r.mapPath); await idle(r);
   s = await r.state();
-  assert.equal(s.phase, 'done'); assert.equal(s.planReview, undefined);
+  assert.equal(s.phase, 'gate1'); assert.equal(s.planReview, undefined, 'the new trial waits for the owner');
   assert.equal(r.stat.plan.length, planned, 'no chapter is planned again');
-  same(r.stat.author, [...r.nodes.map(n => n.id), ...trial], 'the first trial wrote the book; the trial chapters are written again');
+  same(r.stat.author, [...trial, ...trial], 'the first trial wrote the trial chapters; they are written again, nothing else');
   for (let i = 0; i < 3; i++) assert.equal(stageOf(r.raw(i)), 'checked');
+  await confirmDone(r.runs, r.mapPath);
+  same(r.stat.author, [...trial, ...trial, ...r.nodes.slice(3).map(n => n.id)], 'the OK writes the rest once');
 });
 
 test('T5 trial: retry while a trial card is needs-review: its counters start over and it is tried again', async () => {
@@ -1649,14 +1662,14 @@ test('T5 trial: retry while a trial card is needs-review: its counters start ove
   const rr = r; const r0 = { id: r.nodes[1].id };
   await r.runs.start(r.mapPath);
   let s = await r.state();
-  assert.equal(s.phase, 'done', 'a trial card that needs a person does not hold the run');
+  assert.equal(s.phase, 'gate1', 'a trial card that needs a person does not hold the trial: the run waits at its gate');
   assert.equal(stageOf(r.raw(1)), 'needs-review');
   assert.equal(s.attempts[r0.id].write, 3);
   fail = false;
   await toTrialGate(r);
   await r.runs.retryTrial(r.mapPath); await idle(r);
   s = await r.state();
-  assert.equal(s.phase, 'done');
+  assert.equal(s.phase, 'gate1');
   assert.equal(stageOf(r.raw(1)), 'checked', 'the retry gave it a fresh try');
   assert.equal((await r.note(1)).pipelineIssue ?? '', '', 'the old issue is gone');
 });
@@ -1673,7 +1686,9 @@ test('T5 trial: stop during the trial keeps the trial; resume finishes it withou
   assert.equal(s.status, 'stopped'); assert.equal(s.phase, 'planning'); assert.equal(s.trial.length, 3);
   await r.runs.resume(r.mapPath); await settle();
   s = await r.state();
-  assert.equal(s.phase, 'done'); assert.equal(s.status, 'running');
+  assert.equal(s.phase, 'gate1'); assert.equal(s.status, 'running', 'the resumed trial stops at its gate');
+  for (let i = 0; i < 3; i++) assert.equal(stageOf(r.raw(i)), 'checked');
+  await confirmDone(r.runs, r.mapPath);
   for (let i = 0; i < 5; i++) assert.equal(stageOf(r.raw(i)), 'checked');
   assert.equal(r.stat.author.filter(id => id === r.nodes[0].id).length, 1, 'a card finished before the stop is not written again');
   assert.equal(r.stat.author.indexOf(r.nodes[3].id) > r.stat.author.indexOf(r.nodes[2].id), true, 'a card outside the trial is written after the trial');
@@ -2817,7 +2832,7 @@ test('T10c length: a chapter that is too short is asked for new text in change b
   assert.match((await r.note(1)).pipelineIssue, /^proof unmet: C2 length:over:\d+:100-200:字:v\d+$/, 'length does not lower the fact failure, and sits beside it');
 });
 
-test('R trial fix: a trial chapter still too short after its one redo gets no second fix round (gate 1 passes by itself; nobody read the trial); the log names why the author is called', async () => {
+test('R trial fix: a trial chapter still too short after its one redo gets no second fix round (not at the trial gate, not after the owner\'s OK); the log names why the author is called', async () => {
   const seen = [];
   const r = await lenRig({ trial: true });
   r.script.author = lengthAuthor(r, seen, 10, 10);
@@ -2826,6 +2841,9 @@ test('R trial fix: a trial chapter still too short after its one redo gets no se
   const id = r.nodes[1].id;
   assert.ok((await r.state()).trial.includes(id), 'the chapter is in the trial');
   const fixes = () => seen.filter(([at, instruction]) => at === id && instruction !== undefined).length;
+  assert.equal((await r.state()).phase, 'gate1', 'the trial waits for the owner');
+  assert.equal(fixes(), 1, 'the one redo only');
+  await confirmDone(r.runs, r.mapPath);
   assert.equal((await r.state()).phase, 'done');
   assert.equal(fixes(), 1, 'the one redo only: no second round after the trial');
   assert.equal(stageOf(r.raw(1)), 'needs-review');
@@ -2848,6 +2866,8 @@ test('W trial (live v6 〈土壤〉): the reasons a trial chapter had survive to
   };
   await r.runs.start(r.mapPath); await idle(r);
   await r.runs.startTrial(r.mapPath); await idle(r);
+  assert.equal((await r.state()).phase, 'gate1', 'the trial waits for the owner');
+  await confirmDone(r.runs, r.mapPath);
   assert.equal((await r.state()).phase, 'done');
   assert.equal(seen.filter(([at, instruction]) => at === id && instruction !== undefined).length >= 1, true, 'the fix round ran and failed');
   const issue = (await r.note(1)).pipelineIssue;
@@ -3181,7 +3201,9 @@ test('expand passes: a trial chapter has one fix round and at most BOOK_EXPAND_P
   await r.runs.start(r.mapPath); await idle(r);
   assert.equal((await r.state()).planReview, true); assert.equal(seen.length, 0, 'nothing is written at the plan review');
   await r.runs.startTrial(r.mapPath); await idle(r);
-  assert.equal((await r.state()).phase, 'done', 'the trial gate passes by itself');
+  assert.equal((await r.state()).phase, 'gate1', 'the trial gate waits for the owner');
+  await confirmDone(r.runs, r.mapPath);
+  assert.equal((await r.state()).phase, 'done');
   const { MAX_AUTO_FIXES, BOOK_EXPAND_PASSES } = S.load('core/book-pipeline/model.ts');
   const trial = r.nodes.slice(0, 3);
   const log = r.stat.logs.join('\n');
@@ -4484,7 +4506,7 @@ test('gate press while the gate-reaching drive is ending: waits, then applies on
     ctl.hold.resolve();
     await start; await press; await idle(r);
     const s = await r.state();
-    assert.equal(s.phase, 'done'); assert.equal(s.planReview, undefined);
+    assert.equal(s.phase, action === 'startTrial' ? 'gate1' : 'done', 'a trial stops at its own gate'); assert.equal(s.planReview, undefined);
     assert.ok(r.stat.author.length >= 3, 'writing started');
     const lines = await trace();
     assert.equal(lines.length, 1, JSON.stringify(lines));
@@ -4503,7 +4525,7 @@ test('gate press while waiting: a second click is refused busy and applies nothi
   ctl.hold.resolve();
   await start; await first; await idle(r);
   assert.equal(await wrong, 'busy');
-  assert.equal((await r.state()).phase, 'done');
+  assert.equal((await r.state()).phase, 'gate1', 'the trial ran to its gate');
   assert.equal(r.stat.plan.filter(x => x === 'global').length, 1, 'planned once');
   const lines = await trace();
   assert.equal(lines.filter(l => /startTrial applied/.test(l)).length, 1);
@@ -4620,7 +4642,7 @@ test('the gate trace is capped, kept by the drive\'s own state writes, and the r
   assert.equal(s.gateTrace.length, 20);
   await r.runs.startTrial(r.mapPath); await idle(r);
   s = await r.state();
-  assert.equal(s.phase, 'done'); assert.equal(s.gateTrace.length, 20, 'later state writes keep the trace');
+  assert.equal(s.phase, 'gate1'); assert.equal(s.gateTrace.length, 20, 'later state writes keep the trace');
   assert.match(s.gateTrace.at(-1), /startTrial applied/);
   assert.ok(s.gateTrace.every(l => !/Secret/.test(l)), 'no owner text');
 });

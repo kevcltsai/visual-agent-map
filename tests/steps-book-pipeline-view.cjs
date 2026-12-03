@@ -22,6 +22,7 @@ export { deletedChapterTitles, mentionedDeletedChapters, renderBookSettingsField
 export { BookStepError } from "./core/steps/book-pipeline/base";
 export { BookPipelineRunError, stepCounts } from "./experiences/visual-map/book-pipeline-run";
 export { readBookPipeline } from "./core/book-pipeline/model";
+export { giveUpV2Book } from "./experiences/visual-map/book-v2";
 export { fixAgainPlan } from "./core/book-pipeline/machine";
 export { bookStructure } from "./core/book-pipeline/structure";
 export { OPEN_ISSUES_MARKER } from "./core/book-pipeline/open-issues";
@@ -2266,4 +2267,55 @@ test('chat: a card without editSettings has no request box (and the fields are n
 
 test('chat: the plugin calls the step on the plan model the card passes, with the owner\'s text only', () => {
   assert.match(main_ts, /editBookSettings\([\s\S]{0,400}runEditSettings\(\s*this\.aiCalls,[\s\S]{0,400}model: input\.model/);
+});
+
+// ---- a book made by the retired v2 engine: the old engine never writes to it; the bar offers only "Give up" ----
+const SIDECAR = 'Agent Workspace/Topics/map-bk1/Notes/book-data.json';
+const v2Harness = async ({ sidecar, key }) => {
+  const h = await harness({ book: false });
+  if (sidecar) await h.view.app.vault.create(SIDECAR, '{}');
+  if (key) { h.view.map.bookPipeline = { v: 2, phase: 'writing' }; }
+  return h;
+};
+const v2Cases = [['sidecar only (no bookPipeline key)', { sidecar: true }], ['bookPipeline v:2 key', { key: true }]];
+for (const [name, opts] of v2Cases) {
+  test(`v2 book (${name}): start shows the notice and never calls plugin.startBookPipeline; the bar is the v2 bar with Give up`, async () => {
+    const h = await v2Harness(opts);
+    await h.view.startBookPipelineFromUi();
+    assert.deepEqual(h.entries, [], 'plugin.startBookPipeline is not called');
+    assert.ok(notices.includes(tr('ui.book_v2_notice')), JSON.stringify(notices));
+    assert.ok(!h.view.bookStartModal, 'no start card');
+    const toolbar = dom.element('div');
+    h.view.renderBookPipelineBar(toolbar);
+    const bar = dom.find(toolbar, i => i.attrs['data-mode'] === 'v2' || i.dataset?.mode === 'v2');
+    assert.ok(bar, 'v2 bar drawn');
+    assert.ok(texts(bar).includes(tr('ui.book_v2_notice')));
+    assert.deepEqual(buttonsOf(bar).map(b => b.text), [tr('ui.book_v2_give_up')]);
+  });
+}
+test('v2 book control: a plain map without sidecar or v2 key still starts normally', async () => {
+  const h = await v2Harness({});
+  await h.view.startBookPipelineFromUi();
+  assert.ok(!notices.includes(tr('ui.book_v2_notice')));
+  assert.ok(h.view.bookStartModal?.isOpen || h.entries.length > 0, 'start proceeds');
+});
+test('v2 book: after Give up resolves the bar is gone at once (the view re-reads the saved map, no vault modify needed)', async () => {
+  const h = await v2Harness({ sidecar: true, key: true });
+  await h.plugin.repo.updateMap(MAP, m => { m.bookPipeline = { v: 2, phase: 'writing' }; });
+  h.plugin.giveUpV2Book = path => bundle.giveUpV2Book({
+    readMap: p => h.plugin.repo.readMap(p),
+    updateMap: (p, change) => h.plugin.repo.updateMap(p, change),
+    exists: p => !!h.view.app.vault.getAbstractFileByPath(p),
+    folder: p => h.plugin.repo.folder(p),
+    rename: async (from, to) => { await h.view.app.vault.rename(h.view.app.vault.getAbstractFileByPath(from), to); },
+    now: () => new Date('2026-12-04T00:00:00Z')
+  }, path);
+  const toolbar = dom.element('div');
+  h.view.renderBookPipelineBar(toolbar);
+  buttonsOf(toolbar)[0].click();
+  for (let i = 0; i < 10; i++) await dom.tick();
+  assert.equal(h.view.map.bookPipeline, undefined, 'stale v2 key dropped from the view map');
+  const again = dom.element('div');
+  h.view.renderBookPipelineBar(again);
+  assert.equal(again.children.length, 0, 'v2 bar no longer drawn');
 });

@@ -21465,7 +21465,15 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map || !this.path) return;
     if (this.isV2BookMap()) {
       const path = this.path;
-      renderBookV2Bar(toolbar, () => void this.bookEntry(() => this.plugin.giveUpV2Book(path)));
+      renderBookV2Bar(
+        toolbar,
+        () =>
+          void this.bookEntry(async () => {
+            await this.plugin.giveUpV2Book(path);
+            // this.map may be stale: read the saved key so the bar goes at once, not at the next vault modify.
+            await this.rereadBookRun();
+          })
+      );
       return;
     }
     const read = readBookPipeline(this.map);

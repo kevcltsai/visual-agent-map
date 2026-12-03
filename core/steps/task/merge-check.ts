@@ -1,7 +1,7 @@
 import { sectionLookup, type DetailTemplate } from "../../../ai/detail-templates";
 import { fencedLines } from "../../../ai/markdown-blocks";
 import { translateNote, type ContentLanguage } from "../../../i18n";
-import { withoutHiddenCallouts } from "../../book/chapter-file";
+import { withoutHiddenCallouts } from "./program-callouts";
 import { linksOf, normalNumber, noteNumbers } from "../../evidence-tokens";
 import { carryForwardSources } from "./carry-sources";
 

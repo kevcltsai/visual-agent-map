@@ -35,9 +35,7 @@ import {
   type StepFailure,
   type StructureOp
 } from "./types";
-import { withoutOwnSpellings, type BibleProblem } from "./bible";
 import planTemplate from "./prompts/plan.md";
-import planRetryTemplate from "./prompts/plan-retry.md";
 import researchTemplate from "./prompts/research.md";
 import draftTemplate from "./prompts/draft.md";
 import reviseTemplate from "./prompts/revise.md";
@@ -57,8 +55,7 @@ export interface StepEnv {
   signal: AbortSignal;
   lengthUnit: "words" | "characters";
 }
-/** `reason`: why a plan reply was refused, told to the next attempt (the plan step only). */
-export type StepResult<T> = { ok: true; value: T } | { ok: false; code: StepFailure; reason?: string };
+export type StepResult<T> = { ok: true; value: T } | { ok: false; code: StepFailure };
 export interface MapCard {
   id: string;
   title: string;
@@ -81,14 +78,10 @@ const MAX_FIGURES = 6;
 const DETAILS_MAX = 3000;
 const SHORT = 400;
 
-class Bad extends Error {
-  constructor(readonly reason?: string) {
-    super();
-  }
-}
+class Bad extends Error {}
 type Rec = Record<string, unknown>;
-const bad = (reason?: string): never => {
-  throw new Bad(reason);
+const bad = (): never => {
+  throw new Bad();
 };
 
 /** An object whose keys are all in `required` + `optional`, and has every required one. */
@@ -122,18 +115,17 @@ function json(text: string): unknown {
       /* try the next block start */
     }
   }
-  // A fenced JSON block followed by prose (live research listed its sources after the fence): the one block that parses.
-  // Two or more that parse is ambiguous (which one is the answer?), so it is a bad reply, not a guess.
-  const parsed: unknown[] = [];
-  for (const match of body.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n```/g)) {
+  // A fenced JSON block followed by prose (live research listed its sources after the fence): the last block that parses.
+  for (const match of [...body.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n```/g)].reverse()) {
     try {
-      parsed.push(JSON.parse(match[1]));
+      return JSON.parse(match[1]);
     } catch {
-      /* not JSON: skip it */
+      /* try the previous fenced block */
     }
   }
-  return parsed.length === 1 ? parsed[0] : bad();
+  return bad();
 }
+const unique = (ids: string[]): string[] => (new Set(ids).size === ids.length ? ids : bad());
 
 async function ask<T>(
   env: StepEnv,
@@ -145,8 +137,7 @@ async function ask<T>(
   try {
     return { ok: true, value: parse(result.text) };
   } catch (error) {
-    if (error instanceof Bad)
-      return { ok: false, code: "bad_json", ...(error.reason ? { reason: error.reason.slice(0, SHORT) } : {}) };
+    if (error instanceof Bad) return { ok: false, code: "bad_json" };
     throw error;
   }
 }
@@ -172,12 +163,10 @@ export interface PlanInput {
   rootId: string;
   cards: MapCard[];
   settings: BookSettings;
-  /** Why the previous plan reply was refused. */
-  rejected?: string;
 }
 export const prompts = {
-  plan: (env: StepEnv, input: PlanInput): string => {
-    const first = renderTemplate(planTemplate, {
+  plan: (env: StepEnv, input: PlanInput): string =>
+    renderTemplate(planTemplate, {
       localeRules: localeRules(env),
       languageInstruction: language(env, input.title),
       maxOps: String(MAX_STRUCTURE_OPS),
@@ -185,11 +174,7 @@ export const prompts = {
       settings: data(input.settings),
       root: data({ id: input.rootId, title: input.title, summary: input.summary }),
       cards: data(input.cards)
-    });
-    return input.rejected
-      ? `${first}\n\n${renderTemplate(planRetryTemplate, { reason: data(input.rejected) })}`
-      : first;
-  },
+    }),
   research: (env: StepEnv, bible: Bible, chapter: BibleChapter): string =>
     renderTemplate(researchTemplate, {
       languageInstruction: language(env, bible.title),
@@ -371,8 +356,7 @@ export async function planBook(
   env: StepEnv,
   input: PlanInput
 ): Promise<StepResult<{ bible: Bible; ops: StructureOp[] }>> {
-  const request = { role: "plan" as const, prompt: prompts.plan(env, input), web: true, timeoutMs: WRITE_TIMEOUT_MS };
-  const result = await ask(env, request, text => {
+  return ask(env, { role: "plan", prompt: prompts.plan(env, input), web: true, timeoutMs: WRITE_TIMEOUT_MS }, text => {
     const top = shape(json(text), ["bible", "ops"]);
     const rec = shape(top.bible, [
       "title",
@@ -387,19 +371,15 @@ export async function planBook(
       "chapters"
     ]);
     const chapters = list(rec.chapters, 60).map(parseChapter);
-    const ids = chapters.map(chapter => chapter.id);
-    if (!ids.length) bad("chapters is empty");
-    if (new Set(ids).size !== ids.length) bad("chapter ids repeat");
+    const ids = unique(chapters.map(chapter => chapter.id));
+    if (!ids.length) bad();
     const ops = parseOps(top.ops, "p");
     const known = new Set([
       ...input.cards.map(card => card.id),
       ...ops.flatMap(op => (op.kind === "add" ? [op.ref] : []))
     ]);
     const gone = new Set(ops.flatMap(op => (op.kind === "remove" || op.kind === "merge" ? [op.card] : [])));
-    const unknown = ids.find(id => !known.has(id));
-    if (unknown !== undefined) bad(`chapter id "${unknown}" is not a given card id or an add op ref`);
-    const lost = input.cards.find(card => !ids.includes(card.id) && !gone.has(card.id));
-    if (lost) bad(`card "${lost.id}" is neither a chapter nor removed or merged by an op`);
+    if (ids.some(id => !known.has(id)) || input.cards.some(card => !ids.includes(card.id) && !gone.has(card.id))) bad();
     const threads = list(rec.threads, 12).map(parseThread);
     const allowed = new Set([...ids, ...known, input.rootId]);
     const refs = ops.flatMap(op =>
@@ -409,15 +389,15 @@ export async function planBook(
         "after" in op && op.after ? [op.after] : []
       )
     );
-    const strayRef = refs.find(ref => !allowed.has(ref));
-    if (strayRef !== undefined) bad(`an op refers to "${strayRef}", which is not a card id, an add ref or the root id`);
-    const strayThread = threads.flatMap(thread => [thread.plantIn, ...thread.payoffIn]).find(id => !ids.includes(id));
-    if (strayThread !== undefined)
-      bad(`a thread plantIn or payoffIn names "${strayThread}", which is not a chapter id`);
-    const strayChild = chapters.flatMap(chapter => chapter.children ?? []).find(id => !ids.includes(id));
-    if (strayChild !== undefined) bad(`children names "${strayChild}", which is not a chapter id`);
-    const childless = chapters.find(chapter => chapter.overview && !chapter.children?.length);
-    if (childless) bad(`overview chapter "${childless.id}" lists no children`);
+    if (
+      refs.some(ref => !allowed.has(ref)) ||
+      threads.some(thread => !ids.includes(thread.plantIn) || thread.payoffIn.some(id => !ids.includes(id))) ||
+      chapters.some(
+        chapter =>
+          (chapter.children ?? []).some(id => !ids.includes(id)) || (chapter.overview && !chapter.children?.length)
+      )
+    )
+      bad();
     const bible: Bible = {
       v: 1,
       title: word(rec.title),
@@ -428,32 +408,12 @@ export async function planBook(
       threads,
       voice: parseVoice(rec.voice),
       style: parseStyle(rec.style),
-      terms: withoutOwnSpellings(parseTerms(rec.terms)),
+      terms: parseTerms(rec.terms),
       chapters,
       factSummaries: {}
     };
     return { bible, ops };
   });
-  if (result.ok || result.code !== "bad_json" || result.reason) return result;
-  return {
-    ...result,
-    reason:
-      "it was not one JSON object of exactly the requested JSON shape (a field missing, extra, empty or of the wrong type)"
-  };
-}
-
-/** Why a parsed plan's bible is refused (`checkBible`), in words the next plan attempt can act on. */
-export function planRejection(problems: BibleProblem[]): string {
-  return problems
-    .slice(0, 3)
-    .map(({ code, chapterId, name }) =>
-      code === "term_conflict"
-        ? `terms: variant "${name}" is another term's canonical spelling; never list a right spelling as a variant`
-        : code === "example_shared"
-          ? `example "${name}" is listed under more than one chapter (again under "${chapterId}")`
-          : [code, chapterId, name].filter(Boolean).join(" ")
-    )
-    .join("; ");
 }
 
 // ── research ──
@@ -468,14 +428,7 @@ export async function researchChapter(
   if (!chapter) return { ok: false, code: "empty" };
   return ask(
     env,
-    {
-      role: "plan",
-      prompt: prompts.research(env, bible, chapter),
-      web: true,
-      requireWeb: true,
-      label: chapterId,
-      timeoutMs: WRITE_TIMEOUT_MS
-    },
+    { role: "plan", prompt: prompts.research(env, bible, chapter), web: true, timeoutMs: WRITE_TIMEOUT_MS },
     text => {
       const rec = shape(json(text), ["facts", "details", "figures", "summary"]);
       const facts: Fact[] = list(rec.facts, MAX_FACTS).map(item => {

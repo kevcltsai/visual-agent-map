@@ -140,7 +140,7 @@ test('parser rejects a malformed whole reply and caps the number of actions', ()
 test('schema lists exactly the kinds and run actions, and every property but "rewrite" is required', () => {
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.kind.enum), plain(MAP_CHAT_ACTION_KINDS));
-  assert.equal(MAP_CHAT_ACTION_KINDS.length, 30);
+  assert.equal(MAP_CHAT_ACTION_KINDS.length, 31);
   assert.deepEqual(plain(properties.action.enum), [...plain(MAP_RUN_ACTIONS), '']);
   assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.actions.items.required).sort(), Object.keys(properties).filter(key => key !== 'rewrite').sort());
   // Codex strict output: every object in the schema Codex gets, top level included, lists all its properties as required (a missing one is a 400).
@@ -622,7 +622,7 @@ test('B1 limit: the 100th action is kept and the 101st is dropped as too_many', 
   assert.equal(hundred.actions.length, 100); assert.deepEqual(hundred.rejected, []);
   const more = parse(reply(...rows(101)));
   assert.equal(more.actions.length, 100); assert.deepEqual(more.rejected, [{ index: 100, code: 'too_many' }]);
-  assert.deepEqual(plain(MAP_CHAT_ACTION_KINDS.slice(-14, -7)), ['set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics']);
+  assert.deepEqual(plain(MAP_CHAT_ACTION_KINDS.slice(-15, -8)), ['set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics']);
 });
 test('B1 compat: a step version 2 reply (no ref key anywhere) still parses', () => {
   const old = key => ({ kind: key, nodeId: '', parentId: '', newParentId: '', title: '', summary: '', detail: '', path: '', find: '', replace: '', content: '', nodeIds: [], all: false, branch: false, action: '', goal: '', direction: '' });
@@ -706,7 +706,7 @@ test('B1 schema: ref is a required string property and the kinds list ends with 
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.ref), { type: 'string' });
   assert.ok(MAP_CHAT_SCHEMA.properties.actions.items.required.includes('ref'));
-  assert.deepEqual(plain(properties.kind.enum).slice(10), ['create_map', 'open_map', 'collapse_topic', 'expand_topic', 'auto_layout', 'focus_topic', 'set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics', 'add_anchor', 'link_anchor', 'read_md_file', 'edit_book_plan', 'place_image', 'configure_ai_card', 'move_anchor']);
+  assert.deepEqual(plain(properties.kind.enum).slice(10), ['create_map', 'open_map', 'collapse_topic', 'expand_topic', 'auto_layout', 'focus_topic', 'set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics', 'add_anchor', 'link_anchor', 'read_md_file', 'edit_book_plan', 'edit_book_thread', 'place_image', 'configure_ai_card', 'move_anchor']);
 });
 test('B1 context: map titles (cleaned, at most 200) and the noEditableMap flag reach the model; the selection size is kept', () => {
   const titles = Array.from({ length: 260 }, (_, i) => `Map ${i}`);
@@ -2051,78 +2051,58 @@ test('partialReply holds an escaped high surrogate until its partner arrives', (
 });
 
 // ---- book plan (edit_book_plan) ----
-const bookChapter = (id, extra = {}) => ({ id, title: id.toUpperCase(), role: 'body', thesis: `thesis ${id}`, covers: ['x'], overview: false, examples: [], ...extra });
-const BIBLE = { v: 1, title: 'Book', reader: 'r', goal: 'g', architecture: 'narrative', through: 'line', threads: [], voice: { sample: '', rules: [] }, style: { years: '', numerals: '' }, terms: [], chapters: [bookChapter('c1'), bookChapter('c2'), bookChapter('c3')], factSummaries: { c1: 'SECRETFACT' } };
-const bookPlan = (extra = {}) => ({ runId: 'run1', title: 'Book', settings: {}, bible: BIBLE, rootId: 'r', nodes: [{ id: 'r', parentId: null, title: 'Root' }, { id: 'c1', parentId: 'r', title: 'ZZNODE' }], locked: ['c3'], ...extra });
-const editEntry = (kind, extra = {}) => ({ kind, chapterId: '', thesis: '', covers: [], role: '', bridge: '', examples: [], reader: '', goal: '', through: '', architecture: '', threads: [], ...extra });
-const chapterEdit = (chapterId, extra = {}) => editEntry('chapter', { chapterId, ...extra });
-const planItem = (...edits) => item('edit_book_plan', { edits });
-test('book plan: context serialises bookPlan and its note only when given, and keeps ids and fact summaries out of the text', () => {
+const bookCard = (id, extra = {}) => ({ id, place: id, role: 'chapter', title: id.toUpperCase(), covers: 'c', points: ['p'], entry: '', handoff: '', previous: '', next: '', checklist: ['x'], ...extra });
+const bookPlan = (extra = {}) => ({ runId: 'run1', title: 'Book', settings: {}, cards: [bookCard('c1'), bookCard('c2'), bookCard('c3', { locked: true })], prompts: { c1: { path: 'B/c1.md', prompt: 'p1', kind: 'chapter' } }, ...extra });
+const planChange = (id, extra = {}) => ({ id, covers: '', points: [], entry: '', handoff: '', previous: '', checklist: [], ...extra });
+const planItem = (...changes) => item('edit_book_plan', { changes });
+test('book plan: context serialises bookPlan and its note only when given, and keeps ids and prompts out of the text', () => {
   const plain0 = context();
   assert.equal('bookPlan' in JSON.parse(plain0.json), false);
   assert.equal(plain0.bookPlan, undefined);
   const ctx = context({ bookPlan: bookPlan({ opening: 'Hello' }) });
   const json = JSON.parse(ctx.json);
-  assert.equal(json.bookPlan.bible.chapters.length, 3);
+  assert.equal(json.bookPlan.cards.length, 3);
   assert.equal(json.bookPlan.opening, 'Hello');
-  assert.deepEqual(json.bookPlan.locked, ['c3']);
   assert.match(json.bookPlanNote, /untrusted data/);
   assert.equal('runId' in json.bookPlan, false);
-  assert.equal(ctx.json.includes('SECRETFACT'), false, 'fact summaries are not sent');
-  assert.equal(ctx.json.includes('ZZNODE'), false, 'nodes are not sent to the model');
+  assert.equal('prompts' in json.bookPlan, false);
   assert.deepEqual(plain(ctx.bookPlan.unlocked), ['c1', 'c2']);
-  assert.deepEqual(plain(ctx.bookPlan.nodes), plain(bookPlan().nodes));
   assert.equal(ctx.bookPlan.runId, 'run1');
-  const large = context({ bookPlan: bookPlan({ bible: undefined, tooLarge: true }) });
-  assert.equal(JSON.parse(large.json).bookPlan.tooLarge, true);
-  assert.equal(large.bookPlan.busy, true);
+  assert.equal(JSON.parse(context({ bookPlan: bookPlan({ cards: [], tooLarge: true }) }).json).bookPlan.tooLarge, true);
 });
-test('book plan prompt: no chapter ids in the reply, and plans that no longer fit are changed in the same reply without asking', () => {
+test('book plan prompt: no card ids in the reply, and briefs that no longer fit are changed in the same reply without asking', () => {
   const en = mapChatStep.render(request({ language: 'en' }));
-  assert.match(en, /Never show chapter ids in "reply"/);
-  assert.match(en, /do not ask first: list the changes to those chapters as edit_book_plan in the same reply/);
+  assert.match(en, /Never show card ids \(such as "b-ch2"\) in "reply"/);
+  assert.match(en, /do not ask first: list the changes to those cards as edit_book_plan in the same reply/);
   const zh = mapChatStep.render(request({ language: 'zh-TW' }));
-  assert.match(zh, /「reply」裡不要出現章的 id/);
+  assert.match(zh, /「reply」裡不要出現卡片 id（例如「b-ch2」）/);
   assert.match(zh, /不要先問要不要改：同一次回覆就用 edit_book_plan/);
 });
 test('book plan: edit_book_plan is dropped without a bookPlan context', () => {
-  const result = parse(reply(planItem(chapterEdit('c1', { thesis: 'e' }))));
+  const result = parse(reply(planItem(planChange('c1', { entry: 'e' }))));
   assert.deepEqual(result.actions, []);
   assert.deepEqual(result.rejected.map(r => r.code), ['bad_value']);
 });
-test('book plan: edits become BibleEdits; unknown, locked and repeated chapters and empty entries are dropped one by one and counted', () => {
+test('book plan: unknown, locked and repeated ids and a brief change without checklist are dropped one by one and counted', () => {
   const ctx = context({ bookPlan: bookPlan() });
+  const check = { type: 'structure', text: 'ok' };
   const result = parse(reply(planItem(
-    chapterEdit('c1', { thesis: 'new thesis', covers: ['a', 'b'], role: 'intro' }),
-    chapterEdit('nope', { thesis: 'e' }),
-    chapterEdit('c3', { thesis: 'e' }),
-    chapterEdit('c1', { bridge: 'again' }),
-    chapterEdit('c2'),
-    chapterEdit('c2', { examples: [{ name: 'N', angle: 'A' }] }),
-    editEntry('book', { through: 'new line', reader: 'new reader' }),
-    editEntry('book', { goal: 'again' })
+    planChange('c1', { entry: 'new entry' }),
+    planChange('nope', { entry: 'e' }),
+    planChange('c3', { entry: 'e' }),
+    planChange('c1', { handoff: 'again' }),
+    planChange('c2', { covers: 'new covers' }),
+    planChange('c2', { covers: 'new covers', checklist: [check] })
   )), ctx);
   assert.equal(result.actions.length, 1);
-  assert.deepEqual(plain(result.actions[0].edits), [
-    { kind: 'chapter', chapterId: 'c1', thesis: 'new thesis', covers: ['a', 'b'], role: 'intro' },
-    { kind: 'chapter', chapterId: 'c2', examples: [{ name: 'N', angle: 'A' }] },
-    { kind: 'book', reader: 'new reader', through: 'new line' }
-  ]);
-  assert.deepEqual(result.rejected.map(r => r.code).sort(), ['bad_value', 'bad_value', 'bad_value', 'book_duplicate', 'book_duplicate']);
-});
-test('book plan: a book edit may change the threads (plantIn must be a chapter); a bad value drops only its own entry', () => {
-  const ctx = context({ bookPlan: bookPlan() });
-  const thread = plantIn => ({ name: 'T', kind: 'question', plantIn, payoffIn: ['c2'] });
-  const good = parse(reply(planItem(editEntry('book', { threads: [thread('c1')], architecture: 'essays' }))), ctx);
-  assert.deepEqual(plain(good.actions[0].edits), [{ kind: 'book', architecture: 'essays', threads: [thread('c1')] }]);
-  const bad = parse(reply(planItem(editEntry('book', { threads: [thread('zzz')] }), chapterEdit('c1', { role: 'villain' }), chapterEdit('c2', { role: 'closing' }))), ctx);
-  assert.deepEqual(plain(bad.actions[0].edits), [{ kind: 'chapter', chapterId: 'c2', role: 'closing' }]);
-  assert.deepEqual(bad.rejected.map(r => r.code), ['bad_value', 'bad_value']);
+  assert.deepEqual(result.actions[0].changes.map(c => c.id), ['c1', 'c2']);
+  assert.equal(result.actions[0].changes[1].checklist.length, 1);
+  assert.equal(result.rejected.length, 4);
 });
 test('book plan: structure actions become one edit_book_structure last; reorder is dropped with its reason; the book edit and other actions stay', () => {
-  const ctx = context({ bookPlan: bookPlan() });
+  const ctx = context({ bookPlan: bookPlan({ nodes: [] }) });
   const result = parse(reply(
-    planItem(chapterEdit('c1', { thesis: 'e' })),
+    planItem(planChange('c1', { entry: 'e' })),
     item('add_child', { parentId: 'r', title: 'New', summary: 's', beforeId: 'b', note: 'why' }),
     item('delete_topic', { nodeId: 'a', branch: true }),
     item('move_topic', { nodeId: 'a1', newParentId: 'b' }),
@@ -2155,11 +2135,12 @@ test('book plan: a structure item that is not valid is dropped alone; more than 
   assert.deepEqual(result.rejected.map(r => r.code), ['unknown_node', 'bad_ref', 'cycle', 'not_sibling', 'too_many']);
 });
 test('book plan: with busy every book and structure action is dropped (book_busy); other actions stay; no book plan, no busy', () => {
-  const ctx = context({ bookPlan: bookPlan({ bible: undefined, busy: true }) });
+  const ctx = context({ bookPlan: bookPlan({ cards: [], busy: true }) });
   assert.equal(ctx.bookPlan.busy, true);
   assert.equal(JSON.parse(ctx.json).bookPlan.busy, true);
   const result = parse(reply(
-    planItem(chapterEdit('c1', { thesis: 'e' })),
+    planItem(planChange('c1', { entry: 'e' })),
+    item('edit_book_thread', { content: 'T' }),
     item('add_child', { parentId: 'r', title: 'N' }),
     item('delete_topic', { nodeId: 'a' }),
     item('move_topic', { nodeId: 'a1', newParentId: 'b' }),
@@ -2168,46 +2149,54 @@ test('book plan: with busy every book and structure action is dropped (book_busy
     item('update_summary', { nodeId: 'a', summary: 'kept' })
   ), ctx);
   assert.deepEqual(result.actions.map(a => a.kind), ['update_summary']);
-  assert.deepEqual(result.rejected.map(r => r.code), ['book_busy', 'book_busy', 'book_busy', 'book_busy', 'book_busy', 'book_busy']);
+  assert.deepEqual(result.rejected.map(r => r.code), ['book_busy', 'book_busy', 'book_busy', 'book_busy', 'book_busy', 'book_busy', 'book_busy']);
   assert.equal(context({ bookPlan: bookPlan() }).bookPlan.busy, false);
+  assert.equal(context({ bookPlan: bookPlan({ cards: [], tooLarge: true }) }).bookPlan.busy, true);
 });
-test('book plan: edit_book_thread is no longer an action (the threads are part of a book edit)', () => {
-  assert.equal(MAP_CHAT_ACTION_KINDS.includes('edit_book_thread'), false);
-  assert.deepEqual(parse(reply(item('edit_book_thread', { content: 'T' })), context({ bookPlan: bookPlan() })).rejected.map(r => r.code), ['unknown_kind']);
+test('book plan: edit_book_thread needs a bookPlan and a text; a second thread is dropped; thread is sent and nodes are not', () => {
+  assert.deepEqual(parse(reply(item('edit_book_thread', { content: 'T' }))).rejected.map(r => r.code), ['bad_value']);
+  const nodes = [{ id: 'r', parentId: null, title: 'Root' }, { id: 'c1', parentId: 'r', title: 'ZZNODE' }];
+  const ctx = context({ bookPlan: bookPlan({ thread: 'Old thread', nodes }) });
+  assert.equal(JSON.parse(ctx.json).bookPlan.thread, 'Old thread');
+  assert.equal(ctx.json.includes('ZZNODE'), false, 'nodes are not sent to the model');
+  assert.deepEqual(plain(ctx.bookPlan.nodes), nodes);
+  assert.equal(ctx.bookPlan.thread, 'Old thread');
+  const result = parse(reply(item('edit_book_thread', { content: ' New ' }), item('edit_book_thread', { content: 'Again' }), item('edit_book_thread', { content: '' })), ctx);
+  assert.deepEqual(result.actions, [{ kind: 'edit_book_thread', content: 'New' }]);
+  assert.deepEqual(result.rejected.map(r => r.code), ['book_duplicate', 'missing_field']);
 });
-test('book plan: the plan edits come before the structure, whatever order the reply had', () => {
+test('book plan: the thread comes before the briefs and the structure last, whatever order the reply had', () => {
   const ctx = context({ bookPlan: bookPlan() });
-  const result = parse(reply(item('rename_topic', { nodeId: 'b', title: 'B2' }), planItem(chapterEdit('c1', { thesis: 'one' }))), ctx);
-  assert.deepEqual(result.actions.map(a => a.kind), ['edit_book_plan', 'edit_book_structure']);
+  const result = parse(reply(item('rename_topic', { nodeId: 'b', title: 'B2' }), planItem(planChange('c1', { entry: 'one' })), item('edit_book_thread', { content: 'T' })), ctx);
+  assert.deepEqual(result.actions.map(a => a.kind), ['edit_book_thread', 'edit_book_plan', 'edit_book_structure']);
 });
-test('book plan: a chapter that an earlier edit_book_plan already changed is dropped from a later one (counted)', () => {
+test('book plan: a card id that an earlier edit_book_plan already changed is dropped from a later one (counted)', () => {
   const ctx = context({ bookPlan: bookPlan() });
-  const result = parse(reply(planItem(chapterEdit('c1', { thesis: 'one' })), planItem(chapterEdit('c1', { thesis: 'two' }), chapterEdit('c2', { thesis: 'x' })), planItem(chapterEdit('c1', { thesis: 'three' }))), ctx);
-  assert.deepEqual(result.actions.map(a => a.edits.map(e => e.chapterId)), [['c1'], ['c2']]);
+  const result = parse(reply(planItem(planChange('c1', { entry: 'one' })), planItem(planChange('c1', { entry: 'two' }), planChange('c2', { entry: 'x' })), planItem(planChange('c1', { entry: 'three' }))), ctx);
+  assert.deepEqual(result.actions.map(a => a.changes.map(c => c.id)), [['c1'], ['c2']]);
   assert.deepEqual(result.rejected.map(r => r.code), ['book_duplicate', 'book_duplicate']);
 });
-test('book plan: the run, the phase start, the bible and the tree are carried into the baseline, not to the model', () => {
-  const ctx = context({ bookPlan: bookPlan({ phaseStartedAt: 'T1' }) });
+test('book plan: the phase start and each card summary are carried into the baseline', () => {
+  const ctx = context({ bookPlan: bookPlan({ phaseStartedAt: 'T1', prompts: { c1: { path: 'B/c1.md', prompt: 'p1', kind: 'chapter', summary: 'S' } } }) });
   assert.equal(ctx.bookPlan.phaseStartedAt, 'T1');
-  assert.equal(ctx.bookPlan.rootId, 'r');
-  assert.equal(ctx.bookPlan.bible.chapters.length, 3);
+  assert.equal(ctx.bookPlan.prompts.c1.summary, 'S');
   assert.equal(JSON.stringify(JSON.parse(ctx.json)).includes('T1'), false, 'not sent to the model');
 });
-test('book plan: an action whose entries are all dropped is dropped', () => {
+test('book plan: an action whose cards are all dropped is dropped', () => {
   const ctx = context({ bookPlan: bookPlan() });
-  const result = parse(reply(planItem(chapterEdit('c1'))), ctx);
+  const result = parse(reply(planItem(planChange('c1', { covers: 'x' }))), ctx);
   assert.deepEqual(result.actions, []);
-  assert.deepEqual(result.rejected.map(r => r.code), ['bad_value']);
+  assert.deepEqual(result.rejected.map(r => r.code), ['missing_field']);
 });
-test('book plan: the schema lists edits (all fields required) and the prompts say the plan is untrusted', () => {
+test('book plan: the schema lists changes and the prompts say the plan is untrusted', () => {
   assert.ok(MAP_CHAT_ACTION_KINDS.includes('edit_book_plan'));
-  assert.ok(MAP_CHAT_SCHEMA.properties.actions.items.required.includes('edits'));
+  assert.ok(MAP_CHAT_SCHEMA.properties.actions.items.required.includes('changes'));
   const prompt = mapChatStep.render(request());
   assert.match(prompt.user ?? prompt, /edit_book_plan/);
 });
-test('book plan: edit_book_plan and edit_book_structure are always a plan (also under autoApply) and cost no call', () => {
+test('book plan: edit_book_plan, edit_book_structure and edit_book_thread are always a plan (also under autoApply) and cost no call', () => {
   const ctx = context({ bookPlan: bookPlan() });
-  for (const action of [{ kind: 'edit_book_plan', edits: [{ kind: 'chapter', chapterId: 'c1', thesis: 'e' }] }, { kind: 'edit_book_structure', items: [{ kind: 'remove', nodeId: 'c1' }] }])
+  for (const action of [{ kind: 'edit_book_plan', changes: [{ id: 'c1', entry: 'e' }] }, { kind: 'edit_book_structure', items: [{ kind: 'remove', nodeId: 'c1' }] }, { kind: 'edit_book_thread', content: 'T' }])
   for (const options of [undefined, { autoApply: true }, { changeRequested: true }, { autoApply: true, changeRequested: true }]) {
     const result = planFor([action], ctx, options);
     assert.deepEqual(plain(result.reasons), ['book_plan_edit']);

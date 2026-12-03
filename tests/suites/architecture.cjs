@@ -74,7 +74,7 @@ test('evidence extraction has no dependency on chart insertion or task merge', (
   for (const name of ['core/steps/task/carry-sources.ts', 'core/steps/argument-map/shared.ts']) {
     assert.doesNotMatch(read(name), /from ["'][^"']*merge-check["']/);
   }
-  for (const name of ['core/steps/task/merge-check.ts', 'core/steps/argument-map/shared.ts', 'experiences/book-figures/figure-spec.ts']) {
+  for (const name of ['core/steps/task/merge-check.ts', 'core/steps/argument-map/shared.ts', 'core/book-pipeline/figure-spec.ts', 'core/steps/book-pipeline/draw-diagrams.ts']) {
     assert.doesNotMatch(read(name), /from ["'][^"']*chart\/insert["']/);
   }
 });

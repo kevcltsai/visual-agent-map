@@ -339,39 +339,6 @@ test('a sidecar that can never be written pauses the run with a neutral failure 
   assert.deepEqual([d.status, d.pauseReason, d.failureCode], ['stopped', 'failed', 'sidecar_conflict']);
 });
 
-test('plan retry: the next attempt is told why the last plan was refused (a missing card; a term conflict); a timeout in between keeps the reason', async () => {
-  const lacking = () => { const p = JSON.parse(bibleJson(ids(3))); p.bible.chapters.pop(); return JSON.stringify(p); };
-  const clash = () => { const p = JSON.parse(bibleJson(ids(3))); p.bible.terms = [{ canonical: '豆', variants: ['杯'] }, { canonical: '杯', variants: [] }]; return JSON.stringify(p); };
-  for (const [bad, why] of [[lacking, /card \\"c3\\" is neither a chapter/], [clash, /variant \\"杯\\" is another term's canonical/]]) {
-    const t = setup({ over: { plan: (_r, _id, n) => n === 1 ? bad() : n === 2 ? { ok: false, code: 'timeout' } : bibleJson(ids(3)) } });
-    const v = await toGate(t);
-    assert.equal(v.data.phase, 'gate');
-    const prompts = t.ai.of('plan').map(c => c.prompt);
-    assert.equal(prompts.length, 3);
-    assert.doesNotMatch(prompts[0], /previous reply was rejected/);
-    assert.match(prompts[1], why);
-    assert.match(prompts[2], why);
-  }
-});
-
-test('plan: a term listing its own spelling as a variant reaches the gate on the first call', async () => {
-  const own = () => { const p = JSON.parse(bibleJson(ids(3))); p.bible.terms = [{ canonical: 'sunflower', variants: ['sun flower', 'Sunflower'] }]; return JSON.stringify(p); };
-  const t = setup({ over: { plan: own } });
-  const v = await toGate(t);
-  assert.equal(v.data.phase, 'gate');
-  assert.equal(t.ai.of('plan').length, 1);
-});
-
-test('start: a map with only a root topic and no chapter cards is refused with "empty"; no model call, nothing saved', async () => {
-  const t = setup({ n: 0 });
-  await t.run.load();
-  assert.deepEqual(plain(await t.run.start()), { ok: false, code: 'empty' });
-  await t.run.whenIdle();
-  assert.equal(t.ai.calls.length, 0);
-  assert.equal(t.saves.length, 0);
-  assert.equal(t.run.state().kind, 'absent');
-});
-
 test('attempt limits: a chapter whose research keeps failing gives up after three tries and needs review; the book still finishes', async () => {
   const t = setup({ over: { research: (_r, id, n) => id === 'c3' ? 'not json' : sheetJson(id, n) } });
   const v = await toDone(t);
@@ -380,36 +347,6 @@ test('attempt limits: a chapter whose research keeps failing gives up after thre
   assert.ok(t.fields.some(([p, patch]) => p === 'B/c3.md' && patch.pipelineStage === 'needs-review' && patch.pipelineIssue === 'research_bad_json'));
   assert.equal(t.ai.count['draft:c3'], undefined);
   assert.equal(v.data.phase, 'done');
-});
-
-test('no chapter note has a body section (Detail markers gone): no draft is asked for, the book stops failed with no_body instead of finishing, and a rerun names no_body', async () => {
-  const bare = title => `---\ntitle: ${title}\n---\n# ${title}\n\nonly text, no section\n`;
-  const t = setup({ files: { c1: bare('章c1'), c2: bare('章c2'), c3: bare('章c3') } });
-  const v = await toDone(t);
-  assert.equal(v.data.phase, 'drafting');
-  assert.equal(v.data.status, 'stopped');
-  assert.equal(v.data.pauseReason, 'failed');
-  assert.equal(v.data.failureCode, 'no_body');
-  assert.equal(t.ai.of('draft').length, 0, 'no call is spent on a chapter that cannot be written');
-  for (const id of t.list) assert.ok(t.fields.some(([p, patch]) => p === `B/${id}.md` && patch.pipelineIssue === 'write_no_body'), id);
-  assert.deepEqual(plain(await t.run.rerunChapter('c1')), { ok: false, code: 'no_body' });
-});
-
-test('every draft call fails (AI down): the book stops failed with nothing_written instead of finishing (reviewer B5 fixes)', async () => {
-  const t = setup({ over: { draft: () => ({ ok: false, code: 'timeout' }) } });
-  const v = await toDone(t);
-  assert.equal(v.data.status, 'stopped');
-  assert.equal(v.data.pauseReason, 'failed');
-  assert.equal(v.data.failureCode, 'nothing_written');
-});
-
-test('one chapter note without a body section: the others are written and the book finishes with that chapter needing review', async () => {
-  const t = setup({ files: { c2: '---\ntitle: 章c2\n---\n# 章c2\n' } });
-  const v = await toDone(t);
-  assert.equal(v.data.phase, 'done');
-  assert.equal(v.data.chapters.c2.state, 'needs-review');
-  assert.ok(t.fields.some(([p, patch]) => p === 'B/c2.md' && patch.pipelineIssue === 'write_no_body'));
-  assert.match(chapterText(t.vault, 'c1'), /c1的/);
 });
 
 test('attempt limits: the editor failing three times pauses the run; retry gives it fresh attempts and finishes', async () => {
@@ -453,28 +390,6 @@ test('budget: the call that does not fit pauses the run (budget); resume with mo
   await again.whenIdle();
   d = again.state().data;
   assert.deepEqual([d.phase, d.budget.limit], ['done', 106]);
-});
-
-test('budget limit: a new book starts at the setting (default 300, clamped 50-2000); a stored book keeps its own limit', async () => {
-  const limitOf = async budgetLimit => {
-    const t = setup();
-    if (budgetLimit) t.host.budgetLimit = budgetLimit;
-    const v = await toGate(t);
-    return v.data.budget.limit;
-  };
-  assert.equal(types.DEFAULT_BUDGET_LIMIT, 300);
-  assert.equal(await limitOf(undefined), 300);
-  assert.equal(await limitOf(() => 80), 80);
-  assert.equal(await limitOf(() => 5), 50);
-  assert.equal(await limitOf(() => 99999), 2000);
-  assert.equal(await limitOf(() => NaN), 300);
-  const t = setup();
-  await toGate(t);
-  await t.run.stop();
-  t.host.budgetLimit = () => 700;
-  const again = new BookRun(t.host);
-  await again.load();
-  assert.equal(again.state().data.budget.limit, 300);
 });
 
 test('reopening: a run that was running comes back stopped, and continues from there', async () => {

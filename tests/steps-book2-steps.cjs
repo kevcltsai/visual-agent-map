@@ -46,40 +46,9 @@ test('plan: new chapter needs an add op; dropped card needs a remove op; bad enu
   const added = planJson({ bible: { chapters: [chapter('c1'), chapter('c2'), chapter('n1')] }, top: { ops: [{ kind: 'add', reason: 'r', title: 'N', summary: 's', parent: 'root', ref: 'n1' }] } });
   assert.equal((await steps.planBook(fake([added]).env, planInput)).ok, true);
   const cases = [planJson({ bible: { chapters: [chapter('c1'), chapter('c2'), chapter('n1')] } }), planJson({ bible: { chapters: [chapter('c1')] } }), planJson({ bible: { architecture: 'chaos' } }), planJson({ bible: { extra: 1 } }), planJson({ top: { extra: 1 } }), 'not json', '[]', planJson({ bible: { chapters: [chapter('c1'), chapter('c1')] } })];
-  // A refused plan also says why (the next attempt is told).
-  for (const text of cases) {
-    const { reason, ...out } = await steps.planBook(fake([text]).env, planInput);
-    same(out, { ok: false, code: 'bad_json' });
-    assert.equal(typeof reason, 'string', text);
-  }
+  for (const text of cases) same(await steps.planBook(fake([text]).env, planInput), { ok: false, code: 'bad_json' });
   const removed = planJson({ bible: { chapters: [chapter('c1')], threads: [] }, top: { ops: [{ kind: 'remove', reason: 'r', card: 'c2' }] } });
   assert.equal((await steps.planBook(fake([removed]).env, planInput)).ok, true);
-});
-
-test('plan: a variant that only re-spells its own right spelling (case, spacing) is dropped, not a conflict; another term\'s spelling still is (release 0.37.0 replay)', async () => {
-  const bibleMod = support.load('core/book/bible.ts', { obsidian: support.obsidian });
-  const out = await planWith(planJson({ bible: { terms: [{ canonical: 'sunflower', variants: ['sun flower', 'Sunflower', 'sunflour'] }, { canonical: 'seed', variants: ['Sun Flower'] }] } }));
-  assert.equal(out.ok, true);
-  same(out.value.bible.terms, [{ canonical: 'sunflower', variants: ['sunflour'] }, { canonical: 'seed', variants: ['Sun Flower'] }]);
-  same(bibleMod.checkBible(out.value.bible), [{ code: 'term_conflict', name: 'Sun Flower' }]);
-  // The owner's own edits keep the full rule.
-  same(bibleMod.checkBible({ ...bible, terms: [{ canonical: 'sunflower', variants: ['Sunflower'] }] }), [{ code: 'term_conflict', name: 'Sunflower' }]);
-});
-
-test('plan: a rejected reply says why (the card left out, the unknown id, the shape); the reason reaches the next prompt and no first prompt', async () => {
-  const reason = async text => (await steps.planBook(fake([text]).env, planInput)).reason;
-  assert.match(await reason(planJson({ bible: { chapters: [chapter('c1')], threads: [] } })), /card "c2" is neither a chapter nor removed or merged/);
-  assert.match(await reason(planJson({ bible: { chapters: [chapter('c1'), chapter('c2'), chapter('n1')] } })), /chapter id "n1" is not a given card id or an add op ref/);
-  assert.match(await reason(planJson({ bible: { threads: [{ name: 'T', kind: 'question', plantIn: 'c1', payoffIn: ['seeds'] }] } })), /thread .*"seeds".* not a chapter id/);
-  assert.match(await reason(planJson({ top: { ops: [{ kind: 'remove', reason: 'r', card: 'zz' }] } })), /op .*"zz"/);
-  assert.match(await reason(planJson({ bible: { chapters: [chapter('c1', { overview: true }), chapter('c2')] } })), /overview chapter "c1"/);
-  assert.match(await reason(planJson({ bible: { chapters: [chapter('c1'), chapter('c1')] } })), /chapter ids repeat/);
-  assert.match(await reason('not json'), /requested JSON shape/);
-  const first = steps.prompts.plan(fake([]).env, planInput);
-  assert.doesNotMatch(first, /previous reply was rejected/);
-  const again = steps.prompts.plan(fake([]).env, { ...planInput, rejected: 'card "c2" is missing' });
-  assert.ok(again.startsWith(first), 'the retry prompt is the first one plus the note');
-  assert.match(again, /previous reply was rejected[\s\S]*"card \\"c2\\" is missing"/);
 });
 
 test('plan: clamps thesis, voice sample and rules; accepts a fenced JSON reply', async () => {
@@ -94,15 +63,11 @@ test('research: fact sheet carries the caller fence; web on; empty and malformed
   const out = await steps.researchChapter(env, bible, 'c1', { bibleRev: 7, planKey: 'pk' });
   assert.equal(out.value.bibleRev, 7); assert.equal(out.value.planKey, 'pk'); assert.equal(out.value.chapterId, 'c1'); assert.equal(out.value.summary.length, 300);
   assert.equal(calls[0].web, true);
-  assert.equal(calls[0].requireWeb, true, 'the fact sheet must come from a search'); assert.equal(calls[0].label, 'c1');
-  assert.match(calls[0].prompt, /^You gather facts[^\n]*WebSearch/);
   for (const text of [JSON.stringify({ facts: [], details: '', figures: [], summary: '' }), JSON.stringify({ facts: [{ claim: 'c', source: 's', sure: 'yes' }], details: '', figures: [], summary: '' }), JSON.stringify({ facts: [], details: 'd', figures: [{ need: 'video', subject: 'x' }], summary: '' }), 'oops'])
     same(await steps.researchChapter(fake([text]).env, bible, 'c1', { bibleRev: 1, planKey: 'k' }), { ok: false, code: 'bad_json' });
   same(await steps.researchChapter(fake([]).env, bible, 'nope', { bibleRev: 1, planKey: 'k' }), { ok: false, code: 'empty' });
   const trailed = '```json\n' + good + '\n```\n\n資料來源：\n- [A](https://a.example)';
   assert.equal((await steps.researchChapter(fake([trailed]).env, bible, 'c1', { bibleRev: 1, planKey: 'k' })).ok, true, 'a fenced sheet followed by a source list (live sonnet did this) still parses');
-  const twoBlocks = '```json\n' + good + '\n```\n\nand an example:\n```json\n{"other":1}\n```';
-  same(await steps.researchChapter(fake([twoBlocks]).env, bible, 'c1', { bibleRev: 1, planKey: 'k' }), { ok: false, code: 'bad_json' }, 'two fenced blocks that both parse are ambiguous: bad_json, not the last one');
 });
 
 test('draft prompt: whole bible, every fact summary, own sheet, thesis and examples, bans, no source-safety text', async () => {
@@ -206,11 +171,7 @@ test('plan: referential integrity (threads, children, overview, op references) a
     withOps([{ kind: 'move', reason: 'r', card: 'c2', parent: 'root', after: 'zz' }]),
     withOps([{ kind: 'rename', reason: 'r', card: 'zz', title: 'x' }])
   ];
-  for (const text of cases) {
-    const { reason, ...out } = await steps.planBook(fake([text]).env, planInput);
-    same(out, { ok: false, code: 'bad_json' });
-    assert.equal(typeof reason, 'string', text);
-  }
+  for (const text of cases) same(await steps.planBook(fake([text]).env, planInput), { ok: false, code: 'bad_json' });
   const fine = planJson({ bible: { chapters: [chapter('c1', { overview: true, children: ['c2'] }), chapter('c2')] }, top: { ops: [{ kind: 'move', reason: 'r', card: 'c2', parent: 'c1', after: 'c1' }] } });
   assert.equal((await steps.planBook(fake([fine]).env, planInput)).ok, true);
   const merged = planJson({ bible: { chapters: [chapter('c1')], threads: [] }, top: { ops: [{ kind: 'merge', reason: 'r', card: 'c2', into: 'c1' }] } });

@@ -106,30 +106,6 @@ test('ai: web asks for web search only; a picture is shrunk for the model and at
   assert.equal('imageDataUrl' in none.s.calls[0].options.task, false);
 });
 
-test('ai: a fact-sheet call (requireWeb) demands a search; no search is asked once more (bounded), the second reply is taken and the defect is logged with the chapter', async () => {
-  const notDone = () => Object.assign(new Error('no search'), { name: 'SearchNotPerformedError' });
-  const first = make();
-  await first.h.ai.call(call({ role: 'plan', web: true, requireWeb: true, label: 'c1' }));
-  assert.equal(first.s.calls[0].options.task.optionalWebSearch, false, 'the fact sheet requires retrieval');
-  assert.equal(first.s.logs.length, 0);
-  let n = 0;
-  const lazy = make({ run: async (p, o, f) => { if (++n === 1) throw notDone(); return f('sheet'); } });
-  eq({ ...(await lazy.h.ai.call(call({ role: 'plan', web: true, requireWeb: true, label: 'c7' }))) }, { ok: true, text: 'sheet' });
-  assert.equal(lazy.s.calls.length, 2, 'one retry, no more');
-  assert.equal(lazy.s.calls[1].options.task.optionalWebSearch, true, 'the retry reply is accepted even without a search');
-  assert.match(lazy.s.calls[1].prepared.prompt, /WebSearch/);
-  assert.ok(lazy.s.logs.includes('book-research-no-search chapter=c7'));
-  const never = make({ run: async () => { throw notDone(); } });
-  eq({ ...(await never.h.ai.call(call({ role: 'plan', web: true, requireWeb: true, label: 'c2' }))) }, { ok: false, code: 'provider' });
-  assert.equal(never.s.calls.length, 2, 'still one retry only, then a provider failure');
-});
-
-test('ai: a provider failure names its real error in the log', async () => {
-  const { s, h } = make({ run: async () => { throw new Error('boom detail'); } });
-  eq({ ...(await h.ai.call(call({ role: 'plan', web: true }))) }, { ok: false, code: 'provider' });
-  assert.ok(s.logs.some(line => /^book-ai-failed role=plan .*boom detail/.test(line)));
-});
-
 test('ai: failures are codes: cancelled, timeout, provider, empty', async () => {
   const stop = ctl();
   const cancelled = make({ run: async (p, o) => new Promise((_, reject) => o.signal.addEventListener('abort', () => reject(new Error('x')))) });
@@ -218,22 +194,6 @@ test('download: GET keeps the body, HEAD has none; the User-Agent names the plug
 });
 
 // ── Map.md ──
-test('readMap: a legacy note\'s hand-set role (pipeline-role present and different from book-role) is an owner role; an equal one and a v1 chapter without it are not', async () => {
-  const { s, h } = make();
-  s.files.set('T/c1.md', '---\nbook-role: gallery\npipeline-role: body\n---\n# 一\n');
-  s.files.set('T/c3.md', '---\nbook-role: body\npipeline-role: body\n---\n# 三\n');
-  eq((await h.readMap()).ownerRoles, ['c1', 'c2']);
-});
-
-// A chapter note written by the v1 engine (no book-role-by, no pipeline-role, v1 proof leftovers) reads without throwing and is not an owner role.
-test('readMap: a real v1 chapter note (fixture) reads as a chapter with no owner role and no error', async () => {
-  const { s, h } = make();
-  s.files.set('T/c3.md', require('node:fs').readFileSync(require('node:path').join(__dirname, 'fixtures', 'book-sleep-cycle-after-rerun1.md'), 'utf8'));
-  const view = await h.readMap();
-  eq(view.cards.map(c => c.id), ['c1', 'c2', 'c3']);
-  eq(view.ownerRoles, ['c2']);
-});
-
 test('readMap: root, cards, paths, owner roles, settings, language, sidecar next to the root note, cover key', async () => {
   const { s, h } = make();
   s.files.set('T/R.md', `---\nbook-cover: ${JSON.stringify(JSON.stringify({ file: 'T/x.png', key: 'k1' }))}\n---\n# 書\n`);

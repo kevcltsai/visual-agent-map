@@ -310,24 +310,415 @@ test('chat action writer: a card locked for the AI is refused at apply time, rea
   assert.deepEqual(w.only('removeToUnassignedEntry'), []);
 });
 
+// ---- edit_book_plan (the chief editor's apply path, book-plan-chat.ts) ----
+
+const { applyBookPlanEdit, applyBookThreadEdit, applyBookStructureEdit, bookPlanChatInput } = load('experiences/visual-map/book-plan-chat.ts', { obsidian: {} });
+const machine = load('core/book-pipeline/machine.ts');
+const planText = load('core/book-pipeline/plan-text.ts');
+
+function planWorld(options = {}) {
+  const writes = [];
+  const calls = [];
+  const brief = (covers, extra = {}) => planText.composeCardPrompt({
+    role: 'body', kind: 'chapter', covers, points: ['p1'], entry: 'e', handoff: 'h',
+    checklist: [{ id: 'C1', type: 'structure', text: 'c1' }], ...extra
+  }, 'en');
+  const prompts = {
+    r: brief('root covers'),
+    a: brief('old a', { next: { position: 2, title: 'B', summary: 'old b' } }),
+    b: brief('old b', { previous: { position: 1, title: 'A', summary: 'old a' }, next: { position: 3, title: 'C', summary: 'old c' } }),
+    c: brief('old c', { previous: { position: 2, title: 'B', summary: 'old b' } })
+  };
+  const cards = new Map(Object.entries(prompts).map(([id, prompt]) => [`${id}.md`, {
+    path: `${id}.md`, title: id.toUpperCase(), summary: '', prompt, detail: '', raw: id === 'r' && options.rootRaw ? options.rootRaw : `raw-${id}`, fields: { bookRole: 'body' }, settings: {}
+  }]));
+  const data = machine.newBookPipeline({ runId: 'run-1', order: ['r', 'a', 'b', 'c'], now: '2026-11-16T00:00:00.000Z' });
+  delete data.trial; data.phase = 'gate1'; data.planReview = true;
+  const doc = {
+    id: 'map', title: 'Book', version: 1, topicRelations: [], canvasItems: [], viewport: { x: 0, y: 0, zoom: 1 },
+    nodes: ['r', 'a', 'b', 'c'].map(id => node(id, id === 'r' ? null : 'r')), bookPipeline: JSON.parse(JSON.stringify(data))
+  };
+  const state = { memory: doc, locked: new Set(options.locked ?? []) };
+  const deps = {
+    map: () => state.memory,
+    readMap: async () => doc,
+    readCard: async path => ({ ...cards.get(path) }),
+    updateNoteGuarded: async (path, patch, guard) => {
+      const card = cards.get(path);
+      if (!guard.authorize() || guard.expectedContent !== card.raw) return 'discarded';
+      writes.push(path); card.prompt = patch.prompt; if (patch.summary !== undefined) card.summary = patch.summary;
+      return 'written';
+    },
+    language: () => 'en',
+    updateNoteRawGuarded: async (path, transform, guard) => {
+      const card = cards.get(path);
+      if (!guard.authorize() || guard.expectedContent !== card.raw) return 'discarded';
+      writes.push(path); card.raw = transform(card.raw);
+      return 'written';
+    },
+    editStructure: async (ops, expect, opening) => {
+      calls.push({ ops, expect, opening });
+      if (options.structureThrows) throw Object.assign(new Error('x'), { name: 'BookPipelineRunError', code: options.structureThrows });
+      return options.structureResult ?? { applied: ops.map(op => op.id), refused: [], affected: 1 };
+    }
+  };
+  const nodes = ['r', 'a', 'b', 'c'].map(id => ({ id, parentId: id === 'r' ? null : 'r', title: id.toUpperCase() }));
+  const baselineOf = (ids, extra = {}) => ({
+    runId: 'run-1', phaseStartedAt: doc.bookPipeline.phaseStartedAt, unlocked: ids, thread: options.thread ?? '', nodes, busy: false, ...extra, prompts: Object.fromEntries(ids.map(id => [id, { path: `${id}.md`, prompt: prompts[id], kind: 'chapter' }]))
+  });
+  return { deps, doc, cards, writes, calls, state, baselineOf, prompts };
+}
+const bookAction = changes => ({ kind: 'edit_book_plan', changes });
+
+test('edit_book_plan: writes the composed Prompt, follows covers into the summary and refreshes the previous card next line', async () => {
+  const w = planWorld();
+  const outcome = plain(await applyBookPlanEdit(w.deps, bookAction([{ id: 'b', covers: 'new b', checklist: [{ type: 'fact', text: 'who pays' }] }]), { bookPlan: w.baselineOf(['b']) }));
+  assert.equal(outcome.status, 'done');
+  assert.deepEqual(w.writes, ['b.md', 'a.md']);
+  assert.match(w.cards.get('b.md').prompt, /new b/);
+  assert.match(w.cards.get('b.md').prompt, /who pays/);
+  assert.equal(w.cards.get('b.md').summary, 'new b');
+  assert.match(w.cards.get('a.md').prompt, /new b/, 'the card before still says what comes next');
+  assert.doesNotMatch(w.cards.get('a.md').prompt, /old b/);
+});
+
+test('edit_book_plan: a Prompt changed after the proposal is skipped and said so; the others are still written', async () => {
+  const w = planWorld();
+  w.cards.get('b.md').prompt += '\nthe reader added a line';
+  const outcome = plain(await applyBookPlanEdit(w.deps, bookAction([
+    { id: 'b', entry: 'new entry' }, { id: 'c', entry: 'other entry' }
+  ]), { bookPlan: w.baselineOf(['b', 'c']) }));
+  assert.equal(outcome.status, 'done');
+  assert.match(outcome.note, /tell the chief editor/);
+  assert.match(outcome.note, /1 cards left/);
+  assert.equal(outcome.label, t('ui.map_chat_do_edit_book_plan_0', 1), 'the line counts the cards written, not the 2 proposed');
+  assert.deepEqual(w.writes, ['c.md']);
+  const all = plain(await applyBookPlanEdit(w.deps, bookAction([{ id: 'b', entry: 'x' }]), { bookPlan: w.baselineOf(['b']) }));
+  assert.deepEqual(all, skippedOutcome('ui.map_chat_skip_book_cards'));
+});
+
+test('edit_book_plan: a change that would not change the Prompt is skipped; nothing is written', async () => {
+  const w = planWorld();
+  const same = plain(await applyBookPlanEdit(w.deps, bookAction([{ id: 'b', entry: 'e' }]), { bookPlan: w.baselineOf(['b']) }));
+  assert.deepEqual(same, skippedOutcome('ui.map_chat_skip_book_cards'));
+  assert.deepEqual(w.writes, []);
+});
+
+test('edit_book_plan: a locked card is refused (not in the proposal, or hand-edited by now)', async () => {
+  const w = planWorld();
+  const notProposed = plain(await applyBookPlanEdit(w.deps, bookAction([{ id: 'b', entry: 'x' }]), { bookPlan: w.baselineOf([]) }));
+  assert.equal(notProposed.status, 'skipped');
+  w.cards.get('b.md').raw = '---\ntitle: B\n---\n\n<!-- visual-agent-map:detail:start -->\nhand text here\n<!-- visual-agent-map:detail:end -->\n';
+  const handEdited = plain(await applyBookPlanEdit(w.deps, bookAction([{ id: 'b', entry: 'x' }]), { bookPlan: w.baselineOf(['b']) }));
+  assert.equal(handEdited.status, 'skipped');
+  assert.deepEqual(w.writes, []);
+});
+
+test('edit_book_plan: nothing is written once the run has left the plan review, or is another run', async () => {
+  for (const change of [
+    w => { w.doc.bookPipeline.phase = 'writing'; },
+    w => { w.doc.bookPipeline.planReview = false; },
+    w => { w.doc.bookPipeline.status = 'stopped'; },
+    w => { w.doc.bookPipeline.runId = 'run-2'; },
+    // The same run back at gate 1 a second time: a proposal made at the earlier gate is not applied to it.
+    w => { w.doc.bookPipeline.phaseStartedAt = '2026-11-18T00:00:00.000Z'; }
+  ]) {
+    const w = planWorld();
+    const baseline = w.baselineOf(['b']);
+    change(w);
+    const outcome = plain(await applyBookPlanEdit(w.deps, bookAction([{ id: 'b', entry: 'x' }]), { bookPlan: baseline }));
+    assert.deepEqual(outcome, skippedOutcome('ui.map_chat_skip_book_started'));
+    assert.deepEqual(w.writes, []);
+  }
+  const w = planWorld();
+  assert.deepEqual(plain(await applyBookPlanEdit(w.deps, bookAction([{ id: 'b', entry: 'x' }]), {})), skippedOutcome('ui.map_chat_skip_book_started'), 'no bookPlan in the baseline: not worded as a switched or closed map');
+});
+
+test('edit_book_plan: a Summary the reader changed since the proposal stays, while the Prompt is still written; an unchanged one follows the covers', async () => {
+  const w = planWorld();
+  w.cards.get('b.md').summary = 'my own words';
+  const baseline = w.baselineOf(['b', 'c']);
+  baseline.prompts.b.summary = 'old b'; baseline.prompts.c.summary = '';
+  const outcome = plain(await applyBookPlanEdit(w.deps, bookAction([{ id: 'b', covers: 'new b', checklist: [{ id: 'C1', type: 'structure', text: 'n' }] }, { id: 'c', covers: 'new c', checklist: [{ id: 'C1', type: 'structure', text: 'n' }] }]), { bookPlan: baseline }));
+  assert.equal(outcome.status, 'done');
+  assert.match(w.cards.get('b.md').prompt, /new b/, 'the Prompt is written');
+  assert.equal(w.cards.get('b.md').summary, 'my own words', 'the reader\'s Summary is not overwritten');
+  assert.equal(w.cards.get('c.md').summary, 'new c', 'an untouched Summary follows the covers');
+});
+
+test('edit_book_plan: the view memory leaving the review mid-write stops the write (authorize)', async () => {
+  const w = planWorld();
+  const guarded = w.deps.updateNoteGuarded;
+  w.deps.updateNoteGuarded = async (...args) => { w.state.memory = { ...w.doc, bookPipeline: { ...w.doc.bookPipeline, phase: 'writing' } }; return guarded(...args); };
+  const outcome = plain(await applyBookPlanEdit(w.deps, bookAction([{ id: 'b', entry: 'x' }, { id: 'c', entry: 'y' }]), { bookPlan: w.baselineOf(['b', 'c']) }));
+  assert.equal(outcome.status, 'skipped');
+  assert.deepEqual(w.writes, []);
+});
+
+test('chat action writer: edit_book_plan goes to the port with the baseline', async () => {
+  const w = world();
+  const seen = [];
+  const writer = new ChatActionWriter({ ...w.ports, applyBookPlanEdit: async (action, baseline) => { seen.push([action.kind, baseline.bookPlan.runId]); return { status: 'done' }; } });
+  const outcome = plain(await writer.write(bookAction([{ id: 'x', entry: 'y' }]), w.baseline({ bookPlan: { runId: 'run-1', unlocked: [], prompts: {} } }), () => true, w.run()));
+  assert.deepEqual(outcome, { status: 'done' });
+  assert.deepEqual(seen, [['edit_book_plan', 'run-1']]);
+});
+
+test('bookPlanChatInput: only in the plan review; cards in reading order with the proposal baseline; locked marked', async () => {
+  const w = planWorld();
+  const input = plain(await bookPlanChatInput(w.deps));
+  assert.equal(input.runId, 'run-1');
+  assert.deepEqual(input.cards.map(card => card.id), ['r', 'a', 'b', 'c']);
+  assert.equal(input.prompts.b.prompt, w.prompts.b);
+  assert.equal(input.prompts.b.kind, 'chapter');
+  assert.equal(input.prompts.b.title, 'B');
+  w.doc.bookPipeline.phase = 'writing';
+  assert.equal(await bookPlanChatInput(w.deps), undefined);
+  const none = planWorld();
+  none.state.memory = null;
+  assert.equal(await bookPlanChatInput(none.deps), undefined);
+});
+
+test('edit_book_plan: skipped cards are named with the reason (locked / changed since the proposal); a no-change card is only counted', async () => {
+  const w = planWorld();
+  w.cards.get('b.md').prompt += '\nthe reader added a line';
+  const changed = plain(await applyBookPlanEdit(w.deps, bookAction([
+    { id: 'b', entry: 'new entry' }, { id: 'c', entry: 'other entry' }
+  ]), { bookPlan: w.baselineOf(['b', 'c']) }));
+  assert.match(changed.note, /\(1 cards left as they are\): B \(changed since the proposal\)$/);
+  const lockedWorld = planWorld();
+  const locked = plain(await applyBookPlanEdit(lockedWorld.deps, bookAction([
+    { id: 'b', entry: 'x' }, { id: 'c', entry: 'other entry' }
+  ]), { bookPlan: lockedWorld.baselineOf(['c']) }));
+  assert.match(locked.note, /\(1 cards left as they are\): b \(locked\)$/, 'a card outside the proposal falls back to its id');
+  const same = planWorld();
+  const noChange = plain(await applyBookPlanEdit(same.deps, bookAction([
+    { id: 'b', entry: 'e' }, { id: 'c', entry: 'other entry' }
+  ]), { bookPlan: same.baselineOf(['b', 'c']) }));
+  assert.match(noChange.note, /\(1 cards left as they are\)$/);
+  assert.doesNotMatch(noChange.note, /B/);
+});
+
+// ---- bookPlanDiff (the plan card's before / after) ----
+
+const { bookPlanDiff, bookThreadDiff, bookStructureCard } = load('experiences/visual-map/book-plan-diff.ts', { obsidian: {} });
+
+test('bookPlanDiff: only the changed fields are shown, with the card title; points and checklist are joined', () => {
+  const w = planWorld();
+  const baseline = { bookPlan: { ...w.baselineOf(['b']), prompts: { b: { path: 'b.md', prompt: w.prompts.b, kind: 'chapter', title: 'B' } } } };
+  const cards = plain(bookPlanDiff(bookAction([
+    { id: 'b', entry: 'new entry', handoff: 'h', points: ['p1', 'p2'], checklist: [{ type: 'fact', text: 'who pays' }] }
+  ]), baseline));
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].title, 'B');
+  assert.deepEqual(cards[0].fields.map(f => f.label), [t('ui.map_chat_book_field_entry'), t('ui.map_chat_book_field_points'), t('ui.map_chat_book_field_checklist')]);
+  assert.deepEqual(cards[0].fields.map(f => [f.before, f.after]), [['e', 'new entry'], ['p1', 'p1, p2'], ['c1', 'who pays']]);
+});
+
+test('bookPlanDiff: an unknown id is skipped, a card with no real change is dropped, nothing left returns undefined', () => {
+  const w = planWorld();
+  const baseline = { bookPlan: w.baselineOf(['b', 'c']) };
+  const cards = plain(bookPlanDiff(bookAction([{ id: 'zzz', entry: 'x' }, { id: 'b', entry: 'e' }, { id: 'c', entry: 'new' }]), baseline));
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].title, 'c', 'a card without a title falls back to its id');
+  assert.equal(bookPlanDiff(bookAction([{ id: 'zzz', entry: 'x' }, { id: 'b', entry: 'e' }]), baseline), undefined);
+  assert.equal(bookPlanDiff(bookAction([{ id: 'b', entry: 'x' }]), undefined), undefined);
+  assert.equal(bookPlanDiff(bookAction([{ id: 'b', entry: 'x' }]), {}), undefined);
+});
+
+test('bookPlanDiff: a field that is empty before shows an empty before', () => {
+  const empty = planText.composeCardPrompt({ role: 'body', kind: 'chapter', covers: 'c', points: [], entry: '', handoff: 'h', checklist: [] }, 'en');
+  const baseline = { bookPlan: { runId: 'run-1', unlocked: ['b'], prompts: { b: { path: 'b.md', prompt: empty, kind: 'chapter', title: 'B' } } } };
+  const cards = plain(bookPlanDiff(bookAction([{ id: 'b', entry: 'fresh', points: ['p1', 'p2'] }]), baseline));
+  assert.deepEqual(cards[0].fields.map(f => [f.before, f.after]), [['', 'fresh'], ['', 'p1, p2']]);
+});
+
 test('diffParts: a long list that only gains an item at the front keeps the rest; a full rewrite has no kept part', () => {
-  const { diffParts } = load('experiences/visual-map/book-ui-chat.ts');
+  const { diffParts } = load('experiences/visual-map/book-plan-diff.ts', { obsidian: {} });
   const before = '選一個決定、列出選項、估機率、算期望值';
   assert.deepEqual(plain(diffParts(before, '先接受不完美、' + before)), [{ kind: 'ins', text: '先接受不完美、' }, { kind: 'same', text: before }]);
   assert.deepEqual(plain(diffParts('甲。乙。丙。', '甲。改。丙。')), [{ kind: 'same', text: '甲。' }, { kind: 'del', text: '乙。' }, { kind: 'ins', text: '改。' }, { kind: 'same', text: '丙。' }]);
   assert.equal(diffParts('', 'x'), undefined);
+  const w = planWorld();
+  const baseline = { bookPlan: { ...w.baselineOf(['b']), prompts: { b: { path: 'b.md', prompt: w.prompts.b, kind: 'chapter', title: 'B' } } } };
+  const fields = plain(bookPlanDiff(bookAction([{ id: 'b', entry: 'new entry', points: ['p1', 'p2'] }]), baseline))[0].fields;
+  assert.equal(fields[0].parts, undefined, 'nothing kept: shown whole');
+  assert.deepEqual(fields[1].parts.map(p => p.kind), ['same', 'ins']);
 });
 
-test('chat action writer: edit_book_plan and edit_book_structure go to their ports with the baseline', async () => {
+// ---- edit_book_thread / edit_book_structure (P4: the apply paths) ----
+
+const sections = load('core/book-pipeline/note-sections.ts');
+const threadRoot = thread => sections.replaceBookPlanSection('# Root\n\nintro\n', planText.composeBookPlan({ thread, decisions: {}, materials: [] }, 'en').replace(/^## .*\n\n?/, ''));
+const threadAction = content => ({ kind: 'edit_book_thread', content });
+const structAction = items => ({ kind: 'edit_book_structure', items });
+
+test('edit_book_thread: writes only the thread lines of the root note; 0 pipeline calls', async () => {
+  const raw = threadRoot('old thread');
+  const w = planWorld({ rootRaw: raw, thread: 'old thread' });
+  const outcome = plain(await applyBookThreadEdit(w.deps, threadAction('a new thread'), { bookPlan: w.baselineOf(['a']) }));
+  assert.equal(outcome.status, 'done', JSON.stringify(outcome));
+  const now = w.cards.get('r.md').raw;
+  assert.equal(planText.parseBookPlanBody(now).thread, 'a new thread');
+  assert.equal(now, planText.replaceBookPlanThread(raw, 'a new thread'), 'nothing but the thread lines changed');
+  assert.deepEqual(w.writes, ['r.md']);
+  assert.deepEqual(w.calls, []);
+});
+
+test('edit_book_thread: a thread changed since the proposal, a run that left the review, a busy baseline, a note with no thread: skipped, nothing written', async () => {
+  const changed = planWorld({ rootRaw: threadRoot('typed by the author'), thread: 'old thread' });
+  assert.deepEqual(plain(await applyBookThreadEdit(changed.deps, threadAction('x'), { bookPlan: changed.baselineOf([]) })), skippedOutcome('ui.map_chat_skip_book_thread_changed'));
+  const left = planWorld({ rootRaw: threadRoot('old thread'), thread: 'old thread' });
+  left.doc.bookPipeline.phase = 'writing';
+  assert.deepEqual(plain(await applyBookThreadEdit(left.deps, threadAction('x'), { bookPlan: left.baselineOf([]) })), skippedOutcome('ui.map_chat_skip_book_started'));
+  const busy = planWorld({ rootRaw: threadRoot('old thread'), thread: 'old thread' });
+  assert.deepEqual(plain(await applyBookThreadEdit(busy.deps, threadAction('x'), { bookPlan: busy.baselineOf([], { busy: true }) })), skippedOutcome('ui.map_chat_skip_book_started'));
+  assert.deepEqual(plain(await applyBookThreadEdit(busy.deps, threadAction('x'), {})), skippedOutcome('ui.map_chat_skip_book_started'));
+  const none = planWorld({ rootRaw: '# Root\n\nno callout', thread: '' });
+  assert.deepEqual(plain(await applyBookThreadEdit(none.deps, threadAction('x'), { bookPlan: none.baselineOf([]) })), skippedOutcome('ui.map_chat_skip_book_thread_none'));
+  for (const w of [changed, left, busy, none]) assert.deepEqual(w.writes, []);
+});
+
+test('edit_book_thread: the run leaves the review between the read and the write: the write is discarded', async () => {
+  const w = planWorld({ rootRaw: threadRoot('old thread'), thread: 'old thread' });
+  const raw = w.deps.updateNoteRawGuarded;
+  w.deps.updateNoteRawGuarded = async (...args) => { w.doc.bookPipeline.phase = 'writing'; return raw(...args); };
+  assert.deepEqual(plain(await applyBookThreadEdit(w.deps, threadAction('x'), { bookPlan: w.baselineOf([]) })), skippedOutcome('ui.map_chat_skip_book_started'));
+  assert.deepEqual(w.writes, []);
+});
+
+test('edit_book_structure: the runner is called once with the proposal-time run, tree and the ops; the result line names the cards and calls', async () => {
+  const w = planWorld({ structureResult: { applied: ['x'], refused: [], affected: 2 } });
+  const baseline = { bookPlan: w.baselineOf(['a', 'b', 'c']) };
+  const outcome = plain(await applyBookStructureEdit(w.deps, structAction([
+    { kind: 'move', nodeId: 'c', newParentId: 'r', beforeId: 'a' },
+    { kind: 'rename', nodeId: 'b', title: 'B2' }
+  ]), baseline));
+  assert.equal(w.calls.length, 1);
+  assert.deepEqual(plain(w.calls[0].expect), plain({ runId: 'run-1', phaseStartedAt: w.doc.bookPipeline.phaseStartedAt, nodes: baseline.bookPlan.nodes }));
+  assert.deepEqual(plain(w.calls[0].ops).map(op => op.kind), ['move', 'rename']);
+  assert.equal('after' in w.calls[0].ops[0], false, 'before a, the first child: no previous sibling');
+  assert.equal(w.calls[0].opening(1), t('ui.map_chat_opening_book_struct_0', 1), 'the opening line is built from the count the runner gives it');
+  assert.equal(w.calls[0].opening(0), t('ui.map_chat_opening_book_struct_none'));
+  assert.deepEqual(outcome, { status: 'done', loud: true, label: t('ui.map_chat_do_edit_book_structure_0', 1), note: t('ui.map_chat_line_book_struct_0_1', 2, 2) });
+  assert.deepEqual(w.writes, [], 'no card is written by the generic path');
+});
+
+test('edit_book_structure: 0 re-planned cards gets the no-AI line', async () => {
+  const w = planWorld({ structureResult: { applied: ['x'], refused: [], affected: 0 } });
+  const outcome = plain(await applyBookStructureEdit(w.deps, structAction([{ kind: 'rename', nodeId: 'b', title: 'B2' }]), { bookPlan: w.baselineOf(['b']) }));
+  assert.deepEqual(outcome, { status: 'done', loud: true, label: t('ui.map_chat_do_edit_book_structure_0', 1), note: t('ui.map_chat_line_book_struct_none') });
+  assert.equal(w.calls[0].opening(0), t('ui.map_chat_opening_book_struct_none'));
+});
+
+test('edit_book_structure: refusals map to the owner-readable lines (stale, not_gate1, busy, locked, has children, over the cap)', async () => {
+  const items = [{ kind: 'remove', nodeId: 'b' }];
+  const run = async options => {
+    const w = planWorld(options);
+    return plain(await applyBookStructureEdit(w.deps, structAction(items), { bookPlan: w.baselineOf(['b']) }));
+  };
+  assert.deepEqual(await run({ structureThrows: 'stale' }), skippedOutcome('ui.map_chat_skip_book_stale'));
+  assert.deepEqual(await run({ structureThrows: 'not_gate1' }), skippedOutcome('ui.map_chat_skip_book_started'));
+  assert.deepEqual(await run({ structureThrows: 'busy' }), skippedOutcome('ui.map_chat_skip_book_busy'));
+  const refused = code => ({ structureResult: { applied: [], refused: [{ id: 'will-not-match', code }], affected: 0 } });
+  const w = planWorld(refused('x'));
+  w.deps.editStructure = async ops => ({ applied: [], refused: [{ id: ops[0].id, code: 'locked' }], affected: 0 });
+  assert.deepEqual(plain(await applyBookStructureEdit(w.deps, structAction(items), { bookPlan: w.baselineOf(['b']) })), { status: 'skipped', reason: t('ui.map_chat_skip_book_struct_locked_0', 'B') });
+  w.deps.editStructure = async ops => ({ applied: [], refused: [{ id: ops[0].id, code: 'has_children' }], affected: 0 });
+  assert.deepEqual(plain(await applyBookStructureEdit(w.deps, structAction(items), { bookPlan: w.baselineOf(['b']) })), { status: 'skipped', reason: t('ui.map_chat_skip_book_struct_children_0', 'B') });
+  w.deps.editStructure = async () => ({ applied: [], refused: [], affected: 0 });
+  assert.deepEqual(plain(await applyBookStructureEdit(w.deps, structAction(items), { bookPlan: w.baselineOf(['b']) })), { status: 'skipped', reason: t('ui.book_struct_over_cap') });
+  w.deps.editStructure = async ops => ({ applied: [ops[0].id], refused: [{ id: ops[1].id, code: 'locked' }], affected: 0 });
+  const part = plain(await applyBookStructureEdit(w.deps, structAction([{ kind: 'rename', nodeId: 'a', title: 'A2' }, { kind: 'remove', nodeId: 'c' }]), { bookPlan: w.baselineOf(['a', 'c']) }));
+  assert.equal(part.status, 'done'); assert.match(part.note, /C/);
+  assert.equal(part.label, t('ui.map_chat_do_edit_book_structure_0', 1), 'the line counts what was applied, not the 2 proposed');
+  // A card the card's own rule shows as the author's: the refusal is said, and the runner is not asked for it.
+  const mine = planWorld();
+  assert.deepEqual(plain(await applyBookStructureEdit(mine.deps, structAction(items), { bookPlan: mine.baselineOf([]) })), { status: 'skipped', reason: t('ui.map_chat_skip_book_struct_locked_0', 'B') });
+  assert.equal(mine.calls.length, 0);
+  const other = planWorld({ structureThrows: 'missing' });
+  await assert.rejects(applyBookStructureEdit(other.deps, structAction(items), { bookPlan: other.baselineOf(['b']) }), /x/);
+});
+
+test('edit_book_structure: no plan, a busy plan or a run that left the review: the runner is not called', async () => {
+  const w = planWorld();
+  const items = [{ kind: 'remove', nodeId: 'b' }];
+  assert.deepEqual(plain(await applyBookStructureEdit(w.deps, structAction(items), {})), skippedOutcome('ui.map_chat_skip_book_started'));
+  assert.deepEqual(plain(await applyBookStructureEdit(w.deps, structAction(items), { bookPlan: w.baselineOf([], { busy: true }) })), skippedOutcome('ui.map_chat_skip_book_started'));
+  w.doc.bookPipeline.phase = 'writing';
+  assert.deepEqual(plain(await applyBookStructureEdit(w.deps, structAction(items), { bookPlan: w.baselineOf([]) })), skippedOutcome('ui.map_chat_skip_book_started'));
+  assert.deepEqual(w.calls, []);
+});
+
+test('chat action writer: edit_book_thread and edit_book_structure go to their ports with the baseline (thread, then plan, then structure is the reply order)', async () => {
   const w = world();
   const seen = [];
-  const writer = new ChatActionWriter({ ...w.ports,
-    applyBookPlanEdit: async (action, baseline) => { seen.push(['plan', action.edits.length, baseline.bookPlan.runId]); return { status: 'done' }; },
-    applyBookStructureEdit: async (action, baseline) => { seen.push(['structure', action.items.length, baseline.bookPlan.runId]); return { status: 'done' }; } });
-  const baseline = w.baseline({ bookPlan: { runId: 'run-1', rootId: 'r', nodes: [], locked: [], unlocked: [], busy: false } });
-  for (const action of [{ kind: 'edit_book_plan', edits: [{ kind: 'book', through: 'x' }] }, { kind: 'edit_book_structure', items: [{ kind: 'remove', nodeId: 'b' }] }])
+  const ports = { ...w.ports,
+    applyBookThreadEdit: async (action, baseline) => { seen.push(['thread', baseline.bookPlan.thread]); return { status: 'done' }; },
+    applyBookPlanEdit: async () => { seen.push(['plan']); return { status: 'done' }; },
+    applyBookStructureEdit: async (action, baseline) => { seen.push(['structure', baseline.bookPlan.nodes.length]); return { status: 'done' }; } };
+  const writer = new ChatActionWriter(ports);
+  const baseline = w.baseline({ bookPlan: { runId: 'run-1', unlocked: [], thread: 'T', nodes: [{ id: 'r', parentId: null, title: 'R' }], busy: false, prompts: {} } });
+  for (const action of [threadAction('x'), bookAction([{ id: 'x', entry: 'y' }]), structAction([{ kind: 'remove', nodeId: 'b' }])])
     assert.deepEqual(plain(await writer.write(action, baseline, () => true, w.run())), { status: 'done' });
-  assert.deepEqual(seen, [['plan', 1, 'run-1'], ['structure', 1, 'run-1']]);
+  assert.deepEqual(seen, [['thread', 'T'], ['plan'], ['structure', 1]]);
+});
+
+test('bookPlanChatInput: thread, nodes in reading order (the shape the runner compares) and busy while the plan is planned again', async () => {
+  const w = planWorld({ rootRaw: threadRoot('old thread') });
+  const input = plain(await bookPlanChatInput(w.deps));
+  assert.equal(input.thread, 'old thread');
+  assert.equal(input.busy, false);
+  assert.deepEqual(input.nodes, [{ id: 'r', parentId: null, title: 'R' }, { id: 'a', parentId: 'r', title: 'A' }, { id: 'b', parentId: 'r', title: 'B' }, { id: 'c', parentId: 'r', title: 'C' }]);
+  w.doc.bookPipeline.phase = 'planning'; w.doc.bookPipeline.planEdited = true;
+  const busy = plain(await bookPlanChatInput(w.deps));
+  assert.equal(busy.busy, true); assert.deepEqual(busy.cards, []); assert.equal(busy.thread, 'old thread');
+  delete w.doc.bookPipeline.planEdited;
+  assert.equal(await bookPlanChatInput(w.deps), undefined, 'planning without an edit is not a chat state');
+});
+
+// ---- bookThreadDiff / bookStructureCard (the plan card's thread and structure parts) ----
+
+const tree = (unlocked = ['ch1', 'ch2', 'sec']) => ({ bookPlan: { runId: 'r', unlocked, thread: 'old', prompts: {}, nodes: [
+  { id: 'root', parentId: null, title: 'Book' }, { id: 'ch1', parentId: 'root', title: 'One' },
+  { id: 'sec', parentId: 'ch1', title: 'Sec' }, { id: 'ch2', parentId: 'root', title: 'Two' }] } });
+const structure = items => ({ kind: 'edit_book_structure', items });
+const lineTexts = card => card.lines.map(l => l.text);
+
+test('bookThreadDiff: old and new thread, the note; nothing when unchanged or no baseline', () => {
+  const card = plain(bookThreadDiff({ kind: 'edit_book_thread', content: 'new' }, tree()));
+  assert.equal(card.title, t('ui.map_chat_book_thread_title')); assert.equal(card.place, 'first');
+  assert.deepEqual(card.fields, [{ label: '', before: 'old', after: 'new' }]); assert.equal(card.note, t('ui.map_chat_book_thread_note'));
+  assert.equal(bookThreadDiff({ kind: 'edit_book_thread', content: 'old' }, tree()), undefined);
+  assert.equal(bookThreadDiff({ kind: 'edit_book_thread', content: 'x' }, undefined), undefined);
+});
+
+test('bookStructureCard: add, move, rename, remove lines; the cost equals the runner rule (reviewAffected on the simulation)', () => {
+  const add = plain(bookStructureCard(structure([{ kind: 'add', parentId: 'root', title: 'New', summary: 's' }]), tree()));
+  assert.equal(add.title, t('ui.map_chat_book_struct_title')); assert.equal(add.place, 'last');
+  assert.deepEqual(lineTexts(add), [t('ui.book_struct_add_chapter_0_1', t('ui.book_struct_place_chapter_0', 3), 'New')]);
+  assert.equal(add.note, t('ui.map_chat_book_struct_cost_0_1', 1, 1));
+  const move = plain(bookStructureCard(structure([{ kind: 'move', nodeId: 'ch2', newParentId: 'root', beforeId: 'ch1' }]), tree()));
+  assert.deepEqual(lineTexts(move), [t('ui.book_struct_move_0_1_2', 'Two', t('ui.book_struct_place_chapter_0', 2), t('ui.book_struct_place_chapter_0', 1))]);
+  assert.equal(move.note, t('ui.map_chat_book_struct_cost_0_1', 1, 1));
+  const rename = plain(bookStructureCard(structure([{ kind: 'rename', nodeId: 'ch2', title: 'Deux' }]), tree()));
+  assert.deepEqual(lineTexts(rename), [t('ui.book_struct_rename_0_1', 'Two', 'Deux')]); assert.equal(rename.note, t('ui.map_chat_book_struct_cost_none'));
+  const remove = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch2' }]), tree()));
+  assert.deepEqual(lineTexts(remove), [t('ui.book_struct_remove_0_1', 'Two', t('ui.book_struct_place_chapter_0', 2)), t('ui.map_chat_book_struct_archive_note')]);
+  assert.equal(remove.lines[1].small, true); assert.equal(remove.note, t('ui.map_chat_book_struct_cost_none'));
+});
+
+test('bookStructureCard: refusals the rules already predict (locked, has children, over the cap) and no cost when nothing applies', () => {
+  const locked = plain(bookStructureCard(structure([{ kind: 'rename', nodeId: 'ch2', title: 'X' }]), tree(['ch1', 'sec'])));
+  assert.deepEqual(lineTexts(locked), [t('ui.map_chat_skip_book_struct_locked_0', 'Two')]); assert.equal(locked.note, undefined);
+  const kids = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch1' }]), tree()));
+  assert.deepEqual(lineTexts(kids), [t('ui.map_chat_skip_book_struct_children_0', 'One')]);
+  const branch = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch1', branch: true }]), tree()));
+  assert.equal(branch.lines.length, 3, JSON.stringify(branch));
+  const many = plain(bookStructureCard(structure(Array.from({ length: 7 }, () => ({ kind: 'rename', nodeId: 'ch2', title: 'Z' }))), tree()));
+  assert.deepEqual(lineTexts(many), [t('ui.map_chat_book_struct_over_cap_0', 7)]); assert.equal(many.note, undefined);
+  assert.equal(bookStructureCard(structure([]), { bookPlan: { ...tree().bookPlan, nodes: [] } }), undefined);
+  assert.equal(bookStructureCard(structure([]), undefined), undefined);
 });
 
 test('Living Node chat: configured creation never falls back to ordinary addNode on a refusal', async () => {
@@ -401,6 +792,21 @@ test('AI write gate (chat): an injected or invalid action cannot change a topic 
   assert.equal(w.history.length, 0);
 });
 
+// ai-flows §AI 鎖定: the book plan chat leaves a note with `ai-locked: true` as it is and says why (the locked reason, not "changed").
+test('book plan chat, AI lock: a locked card is left as it is and named locked; a locked book card refuses the thread edit; nothing written there', async () => {
+  const w = planWorld();
+  w.cards.get('b.md').aiLocked = true;
+  const outcome = plain(await applyBookPlanEdit(w.deps, bookAction([{ id: 'b', entry: 'new entry' }, { id: 'c', entry: 'other entry' }]), { bookPlan: w.baselineOf(['b', 'c']) }));
+  assert.equal(outcome.status, 'done', JSON.stringify(outcome));
+  assert.match(outcome.note, /\(1 cards left as they are\): B \(locked\)$/);
+  assert.ok(!w.writes.includes('b.md'));
+  const root = planWorld({ rootRaw: threadRoot('old thread'), thread: 'old thread' });
+  root.cards.get('r.md').aiLocked = true;
+  assert.deepEqual(plain(await applyBookThreadEdit(root.deps, threadAction('x'), { bookPlan: root.baselineOf([]) })), skippedOutcome('ui.ai_locked_notice'));
+  assert.deepEqual(root.writes, []);
+});
+
+// The result line of a failed chat action must not show an internal code (e.g. "changed-target"); the code stays in the exchange log only.
 test('a failed chat action line shows plain words, never an internal code, in all three languages', () => {
   const codes = ['changed-target', 'changed-target-identity', 'changed-configuration', 'changed-source-identity', 'changed-source-resolution',
     'missing-target', 'stale-base', 'base-mismatch', 'stale-or-cancelled-write', 'stale-generation', 'locked-target', 'missing-or-locked-target',

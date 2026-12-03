@@ -7,6 +7,7 @@
 //   gate buttons    the ONLY owner gate is gate 1 (plan review): .vam-book-confirm
 //                   the trial and gate 2 pass by themselves (the bar reads writing, then done): wait for barMode("done"), never for gate2
 //   done            .vam-book-open-issues (what is still open), .vam-book-abandon then .vam-book-abandon-confirm (remove the book state)
+//   live run        scripts/scenarios/book-live-gates.json (seed with --small; verified: 26 AI calls on claude:haiku)
 //   cover           has no DOM class: it is a note block, check it with coverBlockExpression(path)
 export const BOOK_SELECTORS = {
   startButton: ".vam-book-button",

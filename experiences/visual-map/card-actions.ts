@@ -78,7 +78,6 @@ export const CARD_ACTION_REASONS = {
   merging: "ui.card_action_off_merging",
   aiLock: "ui.card_action_off_ai_lock",
   bookLock: "ui.card_action_off_book_lock",
-  bookStopped: "ui.card_action_off_book_stopped",
   presentation: "ui.card_action_off_presentation",
   multiSelect: "ui.card_action_off_multi_select"
 } as const satisfies Record<string, TranslationKey>;
@@ -160,7 +159,7 @@ export interface CardActionContext {
   readOnly: boolean;
   /** Topic selection mode. */
   multiSelect: boolean;
-  bookLock: { ai: boolean; structure: boolean; stopped?: true };
+  bookLock: { ai: boolean; structure: boolean };
   hasViewport: boolean;
   /** The map is a managed map (isManagedMapPath): the edge entries are drawn only there. */
   managedMap: boolean;
@@ -229,12 +228,6 @@ export interface CardAction {
 }
 
 const OK: CardAvailability = { ok: true };
-/** The picture-book lock's reason: a stopped book says to continue or give it up, a running one to wait for it. */
-export const bookLockReason = (lock: { stopped?: true }): TranslationKey =>
-  lock.stopped ? CARD_ACTION_REASONS.bookStopped : CARD_ACTION_REASONS.bookLock;
-/** The action is off because a picture-book run owns the map (running or stopped). */
-export const isBookLockReason = (key: TranslationKey): boolean =>
-  key === CARD_ACTION_REASONS.bookLock || key === CARD_ACTION_REASONS.bookStopped;
 const off = (reasonKey: TranslationKey): CardAvailability => ({ ok: false, reasonKey });
 type Gate = "presentation" | "readOnly" | "multiSelect" | "bookAi" | "bookStructure";
 /** The gates in the order their reason is given. */
@@ -242,8 +235,8 @@ function gate(ctx: CardActionContext, gates: readonly Gate[]): CardAvailability 
   if (gates.includes("presentation") && ctx.presentation) return off(CARD_ACTION_REASONS.presentation);
   if (gates.includes("readOnly") && ctx.readOnly) return off(CARD_ACTION_REASONS.readOnly);
   if (gates.includes("multiSelect") && ctx.multiSelect) return off(CARD_ACTION_REASONS.multiSelect);
-  if (gates.includes("bookAi") && ctx.bookLock.ai) return off(bookLockReason(ctx.bookLock));
-  if (gates.includes("bookStructure") && ctx.bookLock.structure) return off(bookLockReason(ctx.bookLock));
+  if (gates.includes("bookAi") && ctx.bookLock.ai) return off(CARD_ACTION_REASONS.bookLock);
+  if (gates.includes("bookStructure") && ctx.bookLock.structure) return off(CARD_ACTION_REASONS.bookLock);
   return OK;
 }
 /**

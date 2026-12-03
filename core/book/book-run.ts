@@ -50,7 +50,6 @@ import {
 import { checkNoteReplacements, markSkipped, undoNotes, undoRecord } from "./notes";
 import {
   planBook,
-  planRejection,
   researchChapter,
   draftChapter,
   reviseChapter,
@@ -68,7 +67,7 @@ import { effectiveOrder, fenceHolds, mapDifference, readBookRun, reserveBudget, 
 import { inverseOps, planRestore, undoClosure, type InverseOp } from "./structure";
 import {
   BUDGET_STEP,
-  clampBudgetLimit,
+  DEFAULT_BUDGET_LIMIT,
   MAX_STEP_ATTEMPTS,
   MAX_WRITERS,
   OPEN_QUOTE_MAX,
@@ -150,8 +149,6 @@ export interface BookHost {
   setCover(path: string, record: Omit<CoverRecord, "block">): Promise<void>;
   /** The run state or the set of chapters being worked on changed (the UI redraws from `state()`). Never called after `dispose()`. */
   changed?(): void;
-  /** The AI call limit a NEW book starts with (the owner's setting); absent = the default. Books already started keep their stored limit. */
-  budgetLimit?(): number;
   now(): string;
   newId(): string;
   /** One line, codes and numbers only. */
@@ -407,22 +404,13 @@ export class BookRun {
   /** Reads Map.md and the sidecar. A run that was "running" when the app closed comes back stopped. */
   async load(): Promise<BookView> {
     const read = readBookRun({ bookPipeline: await this.host.loadRun() });
-    // Read again in the same session (Map.md changed under the waiting plan): the gate is still waiting, nothing "was running" before.
-    const stayAtGate =
-      this.data?.phase === "gate" &&
-      this.data.status === "running" &&
-      read.kind === "usable" &&
-      read.data.runId === this.data.runId;
     this.kind = read.kind;
     this.data = undefined;
     this.side = undefined;
     this.map = await this.host.readMap();
     if (read.kind === "usable") {
-      this.data = stayAtGate ? read.data : stoppedOnLoad(read.data);
-      if (this.data !== read.data) {
-        this.host.log(`book-stopped-on-load phase=${this.data.phase}`);
-        this.commit(d => d);
-      }
+      this.data = stoppedOnLoad(read.data);
+      if (this.data !== read.data) this.commit(d => d);
       if (this.data.phase !== "planning") {
         this.side = readSidecar(await this.vault.read(this.map.sidecarPath)) ?? undefined;
         if (!this.side)
@@ -440,8 +428,6 @@ export class BookRun {
     if (this.kind === "legacy" || this.kind === "unusable") return { ok: false, code: this.kind };
     if (this.kind === "usable" && this.data?.phase !== "done") return { ok: false, code: "exists" };
     this.map = await this.host.readMap();
-    // A root alone has no chapter to write: refused before any call.
-    if (!this.map.cards.length) return { ok: false, code: "empty" };
     const now = this.host.now();
     this.side = undefined;
     this.timing = {};
@@ -453,7 +439,7 @@ export class BookRun {
       status: "running",
       stopEpoch: 0,
       revision: 0,
-      budget: { used: 0, limit: clampBudgetLimit(this.host.budgetLimit?.()) },
+      budget: { used: 0, limit: DEFAULT_BUDGET_LIMIT },
       order: [],
       chapters: {},
       bibleRev: 0,
@@ -485,8 +471,7 @@ export class BookRun {
     return { ok: true };
   }
   /** Stops everything at once: results still in flight are dropped (stop epoch), calls are aborted. */
-  async stop(by = "unknown"): Promise<void> {
-    this.host.log(`book-stop by=${by} phase=${this.data?.phase ?? "-"} status=${this.data?.status ?? "-"}`);
+  async stop(): Promise<void> {
     this.halt();
     await this.driving?.catch(() => undefined);
     await this.saves;
@@ -899,8 +884,7 @@ export class BookRun {
       return await this.withSide(async cx => {
         const first = await this.readChapter(chapterId);
         const sheet = this.side!.facts[chapterId];
-        if (!first || !sheet)
-          return { ok: false, code: !first && (await this.bodyless(chapterId)) ? "no_body" : "no_facts" };
+        if (!first || !sheet) return { ok: false, code: "no_facts" };
         const permit = integrityFpRaw(first.raw);
         const target = chapterTarget(this.map!.settings, this.map!.language);
         const tries = async <T>(call: () => Promise<StepResult<T>>): Promise<StepResult<T>> => {
@@ -1052,8 +1036,6 @@ export class BookRun {
     if (!d) return;
     const active = d.status === "running" || this.sideCtls.size > 0;
     if (!active) return;
-    if (pause)
-      this.host.log(`book-halt reason=${pause.reason}${pause.code ? ` code=${pause.code}` : ""} phase=${d.phase}`);
     this.commit(x => {
       const { pauseReason: _p, failureCode: _f, ...rest } = x;
       return {
@@ -1147,12 +1129,6 @@ export class BookRun {
     const raw = path === undefined ? null : await this.vault.read(path);
     const detail = raw === null ? undefined : detailBlockOf(raw);
     return raw === null || detail === undefined || path === undefined ? undefined : { raw, detail, path };
-  }
-  /** The chapter note is there but has no Detail block (its markers were removed): nothing the program could write into. */
-  private async bodyless(id: string): Promise<boolean> {
-    const path = this.data?.chapters[id]?.path;
-    const raw = path === undefined ? null : await this.vault.read(path);
-    return raw !== null && detailBlockOf(raw) === undefined;
   }
   /** Changes one chapter's Detail in its queue (backup first, `writeIf`, a lost race re-reads, 3 tries). */
   private rewriteDetail(cx: Cx, id: string, change: (detail: string) => string): Promise<string> {
@@ -1249,12 +1225,12 @@ export class BookRun {
     text: string,
     state: ChapterState,
     allow: { rerun?: boolean; permit?: string } = {}
-  ): Promise<"ok" | "stale" | "locked" | "failed" | "no_body"> {
+  ): Promise<"ok" | "stale" | "locked" | "failed"> {
     return this.enqueue(`c:${id}`, async () => {
       for (let n = 0; n < 3; n++) {
         if (!this.holds(cx, id, rev)) return "stale";
         const file = await this.readChapter(id);
-        if (!file) return (await this.bodyless(id)) ? "no_body" : "failed";
+        if (!file) return "failed";
         if (!mayRewriteRaw(file.raw, allow)) {
           this.patch(id, { state: isKeptRaw(file.raw) ? "kept" : "hand-edited" });
           return "locked";
@@ -1351,10 +1327,8 @@ export class BookRun {
     const t0 = Date.now();
     const map = this.map!;
     let last: StepFailure = "provider";
-    let rejected: string | undefined;
     for (let n = 0; n < MAX_STEP_ATTEMPTS && this.alive(cx); n++) {
       const r = await planBook(this.env(cx), {
-        rejected,
         title: map.title,
         summary: map.summary,
         rootId: map.rootId,
@@ -1365,13 +1339,10 @@ export class BookRun {
       if (!r.ok) {
         if (r.code === "cancelled") return;
         last = r.code;
-        rejected = r.reason ?? rejected;
         continue;
       }
-      const problems = checkBible(r.value.bible);
-      if (problems.length) {
+      if (checkBible(r.value.bible).length) {
         last = "bad_json";
-        rejected = planRejection(problems);
         continue;
       }
       const applied = await this.structured(() => this.host.applyStructure(r.value.ops));
@@ -1475,16 +1446,7 @@ export class BookRun {
     );
     if (!this.alive(cx)) return;
     this.mark("draft_ms", Date.now() - t0);
-    if (await this.nothingWritten()) return;
     this.advance(cx, "revising");
-  }
-  /** After the drafts every chapter needs review (none has text to go on): the book stops failed instead of finishing empty; `no_body` when a note has no body section. */
-  private async nothingWritten(): Promise<boolean> {
-    const order = effectiveOrder(this.data!);
-    if (!order.length || order.some(id => this.data!.chapters[id].state !== "needs-review")) return false;
-    const bodyless = await Promise.all(order.map(id => this.bodyless(id)));
-    this.halt({ reason: "failed", code: bodyless.some(Boolean) ? "no_body" : "nothing_written" });
-    return true;
   }
   /** Draft or revise of one chapter: the call, then the write; out of attempts or an unwritable chapter ends in "needs-review" (a locked one in its own state). */
   private write(cx: Cx, id: string, state: ChapterState, call: () => Promise<StepResult<string>>): Promise<void> {
@@ -1497,13 +1459,12 @@ export class BookRun {
     call: () => Promise<StepResult<string>>
   ): Promise<void> {
     if (!this.alive(cx)) return;
-    if (await this.bodyless(id)) return this.needsReview(id, "write_no_body");
     const rev = this.data!.chapters[id].rev;
     const r = await this.chapterStep(cx, id, call);
     if (!r) return;
     if (!r.ok) return this.needsReview(id, `${state === "drafted" ? "draft" : "revise"}_${r.code}`);
     const done = await this.writeText(cx, id, rev, r.value, state);
-    if (done === "failed" || done === "no_body") this.needsReview(id, `write_${done}`);
+    if (done === "failed") this.needsReview(id, "write_failed");
     else if (done === "ok" && state === "revised") this.kickImages(cx);
   }
   private async revising(cx: Cx): Promise<void> {

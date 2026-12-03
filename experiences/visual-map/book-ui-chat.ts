@@ -1,11 +1,9 @@
 /** The planning chat's plan edits for a picture book on the new engine: the edit list as before/after cards, and the apply that goes through `BookRun.editPlan`. */
 import { t } from "../../i18n";
-import type { BookRun, BookView } from "../../core/book/book-run";
-import { affectedCards, chatStructureOps, simulateStructure, type ChatStructureItem } from "../../core/book/structure";
+import type { BookRun } from "../../core/book/book-run";
+import { affectedCards, simulateStructure } from "../../core/book/structure";
 import type { Bible, BibleEdit, StructureNode, StructureOp } from "../../core/book/types";
-import type { MapChatContext, MapChatContextInput } from "../../core/map-chat-context";
 import { itemText, placer, bookOutcomeText } from "./book-ui";
-import type { ChatOutcome } from "./chat-action-writer";
 import type { MapChatPlanDiffCard } from "./map-chat";
 
 /** What the edits are compared with: the bible and the tree as the proposal saw them (`locked` = cards the owner edited by hand). */
@@ -21,50 +19,6 @@ export function bibleBaseline(
   tree: { rootId: string; nodes: readonly StructureNode[]; locked: ReadonlySet<string> }
 ): BibleBaseline | undefined {
   return view.bible ? { bible: view.bible, ...tree } : undefined;
-}
-
-/** The baseline the context of a chat turn carries (undefined when that turn was not made at the plan gate or sent no bible). */
-export function baselineOfContext(plan: MapChatContext["bookPlan"] | undefined): BibleBaseline | undefined {
-  return plan?.bible && !plan.busy
-    ? { bible: plan.bible, rootId: plan.rootId, nodes: plan.nodes, locked: new Set(plan.locked) }
-    : undefined;
-}
-/** The chat's structure changes as engine edits (one structure op each); ids are fresh per call. */
-export function structureEdits(
-  items: readonly ChatStructureItem[],
-  baseline: BibleBaseline,
-  stamp = Date.now().toString(36)
-): BibleEdit[] {
-  return chatStructureOps(items, baseline, stamp).map(op => ({ kind: "structure" as const, op }));
-}
-
-/** Above this many characters the bible is not sent whole (the chat says so and changes nothing). */
-const BIBLE_CHAT_MAX = 60_000;
-/**
- * The `bookPlan` a chat turn is sent: only while the plan waits at the gate. While the engine works (a drive, a plan edit) the plan is
- * `busy` and nothing is taken; a bible too long to send whole is `tooLarge`. Undefined at any other phase: the chat then runs as always.
- */
-export function bookPlanChatInput(
-  view: Pick<BookView, "data" | "bible" | "busy">,
-  card: { title: string; settings: unknown },
-  tree: { rootId: string; nodes: readonly StructureNode[]; locked: readonly string[] },
-  opening?: string
-): MapChatContextInput["bookPlan"] | undefined {
-  const data = view.data;
-  if (!data || data.phase !== "gate" || !view.bible) return undefined;
-  const base = {
-    runId: data.runId,
-    phaseStartedAt: data.phaseStartedAt,
-    title: card.title,
-    settings: card.settings,
-    rootId: tree.rootId,
-    nodes: [...tree.nodes],
-    locked: [...tree.locked],
-    ...(opening ? { opening } : {})
-  };
-  if (view.busy) return { ...base, busy: true };
-  if (JSON.stringify(view.bible).length > BIBLE_CHAT_MAX) return { ...base, tooLarge: true };
-  return { ...base, bible: view.bible };
 }
 
 /** The card labels follow the UI language (the cards are chat UI, not note text). */
@@ -208,15 +162,7 @@ function structureCard(ops: StructureOp[], baseline: BibleBaseline): MapChatPlan
   };
 }
 
-/** Why the engine turned the edits down, in the owner's words (`wrong_phase` = the book has started, `busy`). */
-function refusalText(code: string): string {
-  return code === "wrong_phase"
-    ? t("ui.map_chat_skip_book_started")
-    : code === "busy"
-      ? t("ui.map_chat_skip_book_busy")
-      : bookOutcomeText(code);
-}
-/** Applies the edits through the engine; a refusal is told in the old sentences. Resolves to whether they went through. */
+/** Applies the edits through the engine; a refusal is told in the old sentences (`wrong_phase` = the book has started, `busy`). Resolves to whether they went through. */
 export async function applyBibleEdits(
   run: Pick<BookRun, "editPlan">,
   edits: BibleEdit[],
@@ -225,7 +171,13 @@ export async function applyBibleEdits(
   try {
     const out = await run.editPlan(edits);
     if (!out.ok) {
-      notify(refusalText(out.code));
+      notify(
+        out.code === "wrong_phase"
+          ? t("ui.map_chat_skip_book_started")
+          : out.code === "busy"
+            ? t("ui.map_chat_skip_book_busy")
+            : bookOutcomeText(out.code)
+      );
       return false;
     }
     if (out.skipped) notify(t("ui.map_chat_skip_book_cards"));
@@ -233,42 +185,6 @@ export async function applyBibleEdits(
   } catch {
     notify(bookOutcomeText("failed"));
     return false;
-  }
-}
-
-/**
- * One `edit_book_plan` or `edit_book_structure` reply applied as a chat outcome. Nothing is written when the run is not the one (or no
- * longer at the gate of the one) the proposal was made for; what the engine skips (locked or no longer fitting) is told on the line.
- */
-export async function applyBookChat(
-  run: Pick<BookRun, "state" | "editPlan">,
-  edits: BibleEdit[],
-  plan: MapChatContext["bookPlan"] | undefined,
-  label: (applied: number) => string
-): Promise<ChatOutcome> {
-  const skipped = (reason: string): ChatOutcome => ({ status: "skipped", reason });
-  const data = run.state().data;
-  if (
-    !plan ||
-    plan.busy ||
-    !data ||
-    data.phase !== "gate" ||
-    data.runId !== plan.runId ||
-    data.phaseStartedAt !== plan.phaseStartedAt
-  )
-    return skipped(t("ui.map_chat_skip_book_started"));
-  try {
-    const out = await run.editPlan(edits);
-    if (!out.ok) return skipped(refusalText(out.code));
-    if (!out.applied) return skipped(t("ui.map_chat_skip_book_cards"));
-    return {
-      status: "done",
-      loud: true,
-      label: label(out.applied),
-      ...(out.skipped ? { note: t("ui.map_chat_skip_book_cards") } : {})
-    };
-  } catch {
-    return { status: "failed", reason: bookOutcomeText("failed") };
   }
 }
 

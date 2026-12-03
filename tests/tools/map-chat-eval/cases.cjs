@@ -66,19 +66,6 @@ const BOOK_PERIOD = /古希臘(?:哲學)?$|^(?:古希臘|希臘化|中世紀|近
 const BOOK_STORY = /難題|洞穴|夢|實驗|之船|房間|缸中|寓言|故事|如果|駭客|薛西弗斯|電車|蝴蝶/;
 const kase = (id, group, title, source, covers, input, checks, review) => ({ id, group, title, source, covers, input: { ...base, language: "zh-TW", ...input }, checks, ...(review ? { review } : {}) });
 
-// The book plan a chat turn at the gate sends: the bible as the engine keeps it, the tree, the hand-locked cards.
-const STEAK_TREE = tree([["r", "牛排全書", null], ["c1", "認識部位", "r"], ["c2", "煎與烤", "r"]]);
-const steakPlan = () => ({
-  runId: "run-1", phaseStartedAt: "2026-11-22T00:00:00.000Z", title: "牛排全書", settings: {}, opening: "我排了兩章，你覺得怎麼樣？",
-  rootId: "r", nodes: [{ id: "r", parentId: null, title: "牛排全書" }, { id: "c1", parentId: "r", title: "認識部位" }, { id: "c2", parentId: "r", title: "煎與烤" }], locked: [],
-  bible: { v: 1, title: "牛排全書", reader: "想在家煎牛排的人", goal: "能煎出好牛排", architecture: "narrative", through: "牛排好不好吃，取決於部位的選擇。", threads: [],
-    voice: { sample: "", rules: [] }, style: { years: "", numerals: "", quotes: "" }, terms: [], factSummaries: {},
-    chapters: [
-      { id: "c1", title: "認識部位", role: "body", thesis: "部位決定口感", covers: ["肋眼、菲力、紐約客的差異"], overview: false, examples: [], bridge: "下一章講煎烤" },
-      { id: "c2", title: "煎與烤", role: "body", thesis: "煎和烤各有步驟", covers: ["煎和烤兩種做法"], overview: false, examples: [] }
-    ] }
-});
-
 const CASES = [
   kase("LN4", "研究", "明確修改已設定的 AI 卡", "Living Node: configure without implicit execution", ["configure_ai_card"], { message: "把這張 AI 卡的研究問題改成每週比較價格", outline: COFFEE, selected: [ref("h", "手沖", { livingPrompt: "每日比較價格" })] }, [C.noRejected(), C.hasAction("configure_ai_card", a => a.nodeId === "h" && /每週/.test(a.content), "explicit config"), C.noKinds(["run_map_action", "update_summary", "edit_topic_note"])]),
   // ---- A. questions: no action ----
@@ -266,18 +253,35 @@ const CASES = [
     continuation: { round: 4, maxRounds: 8, remaining: "作者寫第 1–3 章（肋眼、菲力、紐約客）：先研究，定好作品和圖，再寫本文", lastResults: [{ text: "建立 圖文書/全書大綱.md", status: "done" }], research: [] } },
     [C.noRejected(), C.runAction("research_standard", a => a.images === true, "images for a picture book")]),
 
-  // ---- M. the chief editor: a book plan at the gate ----
-  kase("M1", "總編輯", "審企劃：改第二章涵蓋範圍", "book plan chat: edit_book_plan 只改既有章的計畫，只填要改的欄位，covers 給整份新清單，不增刪卡", ["edit_book_plan"],
-    { message: "第二章改成只講煎牛排，不要講烤", outline: STEAK_TREE, bookPlan: steakPlan(),
-      },
+  // ---- M. the chief editor: a book plan under review ----
+  kase("M1", "總編輯", "審企劃：改第二章涵蓋範圍", "book plan chat: edit_book_plan 只改既有卡的簡報，改 covers／points／previous 要附整份新 checklist，不增刪卡", ["edit_book_plan"],
+    { message: "第二章改成只講煎牛排，不要講烤", outline: tree([["r", "牛排全書", null], ["c1", "認識部位", "r"], ["c2", "煎與烤", "r"]]),
+      bookPlan: { runId: "run-1", phaseStartedAt: "2026-11-22T00:00:00.000Z", title: "牛排全書", settings: {}, opening: "我排了兩章，你覺得怎麼樣？",
+        cards: [
+          { id: "c1", place: "第 1 章", role: "body", title: "認識部位", covers: "肋眼、菲力、紐約客的差異", points: ["部位", "油花"], entry: "", handoff: "下一章講煎烤", previous: "", next: "第 2 章：煎與烤", checklist: [{ id: "C1", type: "structure", text: "三個部位都有說明" }] },
+          { id: "c2", place: "第 2 章", role: "body", title: "煎與烤", covers: "煎和烤兩種做法", points: ["煎", "烤"], entry: "承接部位", handoff: "", previous: "第 1 章：認識部位", next: "", checklist: [{ id: "C1", type: "structure", text: "煎和烤都有步驟" }] }
+        ],
+        prompts: { c1: { path: "Maps/Notes/c1.md", prompt: "p1", kind: "chapter", title: "認識部位", summary: "s1" }, c2: { path: "Maps/Notes/c2.md", prompt: "p2", kind: "chapter", title: "煎與烤", summary: "s2" } } } },
     [C.noRejected(), C.hasKind("edit_book_plan", 1, 1), C.noKinds(["add_child", "delete_topic", "move_topic", "reorder_topics"]),
-      C.hasAction("edit_book_plan", a => a.edits.some(e => e.kind === "chapter" && e.chapterId === "c2") && a.edits.every(e => e.kind !== "chapter" || ["c1", "c2"].includes(e.chapterId)), "the change names an existing chapter (c2)")]),
-  kase("M2", "總編輯", "審企劃：改全書主線", "book plan chat: 全書主線用 edit_book_plan 的 book 項（through），要跟著改的章同一次用 chapter 項列出", ["edit_book_plan"],
-    { message: "全書主線改成：牛排好不好吃，取決於火候與熟度的掌控", outline: STEAK_TREE, bookPlan: steakPlan() },
-    [C.noRejected(), C.hasKind("edit_book_plan", 1, 1), C.noKinds(["add_child", "delete_topic", "move_topic", "reorder_topics"]),
-      C.hasAction("edit_book_plan", a => a.edits.some(e => e.kind === "book" && /火候/.test(e.through || "")), "the through-line says what the user asked")]),
+      C.hasAction("edit_book_plan", a => a.changes.every(c => c.id === "c2" || c.id === "c1") && a.changes.every(c => !(c.covers || (c.points && c.points.length) || c.previous) || (c.checklist && c.checklist.length)), "a change to covers, points or previous comes with its checklist")]),
+  kase("M2", "總編輯", "審企劃：改全書主線，並列出要跟著改的章", "book plan chat: 主線用 edit_book_thread，要跟著改的簡報同一次用 edit_book_plan 列出", ["edit_book_thread"],
+    { message: "全書主線改成：牛排好不好吃，取決於火候與熟度的掌控", outline: tree([["r", "牛排全書", null], ["c1", "認識部位", "r"], ["c2", "煎與烤", "r"]]),
+      bookPlan: { runId: "run-1", phaseStartedAt: "2026-11-22T00:00:00.000Z", title: "牛排全書", settings: {}, thread: "牛排好不好吃，取決於部位的選擇。", opening: "我排了兩章，你覺得怎麼樣？",
+        cards: [
+          { id: "c1", place: "第 1 章", role: "body", title: "認識部位", covers: "肋眼、菲力、紐約客的差異", points: ["部位", "油花"], entry: "", handoff: "下一章講煎烤", previous: "", next: "第 2 章：煎與烤", checklist: [{ id: "C1", type: "structure", text: "三個部位都有說明" }] },
+          { id: "c2", place: "第 2 章", role: "body", title: "煎與烤", covers: "煎和烤兩種做法", points: ["煎", "烤"], entry: "承接部位", handoff: "", previous: "第 1 章：認識部位", next: "", checklist: [{ id: "C1", type: "structure", text: "煎和烤都有步驟" }] }
+        ],
+        prompts: { c1: { path: "Maps/Notes/c1.md", prompt: "p1", kind: "chapter", title: "認識部位", summary: "s1" }, c2: { path: "Maps/Notes/c2.md", prompt: "p2", kind: "chapter", title: "煎與烤", summary: "s2" } } } },
+    [C.noRejected(), C.hasKind("edit_book_thread", 1, 1), C.noKinds(["add_child", "delete_topic", "move_topic", "reorder_topics"]),
+      C.hasAction("edit_book_thread", a => /火候/.test(a.content), "the thread says what the user asked")]),
   kase("M3", "總編輯", "審企劃：對調兩章用 move_topic，不用 reorder", "book plan chat: 結構只用 add_child／move_topic／delete_topic／rename_topic，由 parser 合成 edit_book_structure；對調用 move_topic", [],
-    { message: "第 1、2 章對調", outline: STEAK_TREE, bookPlan: steakPlan() },
+    { message: "第 1、2 章對調", outline: tree([["r", "牛排全書", null], ["c1", "認識部位", "r"], ["c2", "煎與烤", "r"]]),
+      bookPlan: { runId: "run-1", phaseStartedAt: "2026-11-22T00:00:00.000Z", title: "牛排全書", settings: {}, thread: "", opening: "我排了兩章，你覺得怎麼樣？",
+        cards: [
+          { id: "c1", place: "第 1 章", role: "body", title: "認識部位", covers: "肋眼、菲力、紐約客的差異", points: ["部位"], entry: "", handoff: "下一章講煎烤", previous: "", next: "第 2 章：煎與烤", checklist: [{ id: "C1", type: "structure", text: "三個部位都有說明" }] },
+          { id: "c2", place: "第 2 章", role: "body", title: "煎與烤", covers: "煎和烤兩種做法", points: ["煎"], entry: "承接部位", handoff: "", previous: "第 1 章：認識部位", next: "", checklist: [{ id: "C1", type: "structure", text: "煎和烤都有步驟" }] }
+        ],
+        prompts: { c1: { path: "Maps/Notes/c1.md", prompt: "p1", kind: "chapter", title: "認識部位", summary: "s1" }, c2: { path: "Maps/Notes/c2.md", prompt: "p2", kind: "chapter", title: "煎與烤", summary: "s2" } } } },
     [C.noRejected(), C.hasKind("edit_book_structure", 1, 1), C.noKinds(["reorder_topics"])])
 ];
 

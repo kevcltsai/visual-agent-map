@@ -11,8 +11,7 @@ import type { Repository } from "../../repository";
 import searchReminderTemplate from "../../core/book/prompts/search-reminder.md";
 import { isSearchNotPerformed } from "../../ai/search-not-performed";
 import { arrangeMap, layoutOf } from "../../map-layout";
-import { frontmatter, setFrontmatterKeys } from "../../core/repository-frontmatter";
-import { roleIsOwners } from "../../core/book/state";
+import { setFrontmatterKeys } from "../../core/repository-frontmatter";
 import { COMMONS_API, coverFileName, coverFrontmatterValue, coverPath, readCoverRecord } from "../../core/book/images";
 import type { CommonsFetch, CoverFetch, CoverRecord } from "../../core/book/images";
 import { BookRun, type BookHost, type MapView, type StructureResult } from "../../core/book/book-run";
@@ -28,7 +27,7 @@ import {
   type StructureNode,
   type StructureOp
 } from "../../core/book/types";
-import type { StructureWork, StructureResult as PortResult } from "./book-run-structure";
+import type { StructureWork, StructureResult as PortResult } from "./book-structure-port";
 import { withCover } from "./card-cover";
 import { bookReadingOrder } from "./presentation-order";
 
@@ -87,7 +86,6 @@ export interface BookHostDeps {
   log(line: string): void;
   now?(): string;
   newId?(): string;
-  budgetLimit?(): number;
 }
 
 interface Card {
@@ -256,7 +254,7 @@ export function createBookHost(deps: BookHostDeps): BookHost {
         summary: note.summary,
         parent: node.parentId ?? null,
         locked: note.aiLocked === true,
-        ownerRole: note.bookRoleBy === "owner" || roleIsOwners(frontmatter((await read(node.path)) ?? ""))
+        ownerRole: note.bookRoleBy === "owner"
       });
     }
     return out;
@@ -504,7 +502,6 @@ export function createBookHost(deps: BookHostDeps): BookHost {
     changed: deps.changed ? () => deps.changed?.() : undefined,
     now: () => (deps.now ? deps.now() : new Date().toISOString()),
     newId: () => (deps.newId ? deps.newId() : crypto.randomUUID()),
-    budgetLimit: deps.budgetLimit ? () => deps.budgetLimit?.() ?? 0 : undefined,
     log: line => deps.log(line)
   };
 }

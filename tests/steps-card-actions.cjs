@@ -222,8 +222,7 @@ test('card actions: the table covers every action, and every unavailable answer 
   reasons.add('ui.select_at_least_two_topics').add('ui.multi_research_already_running').add('ui.card_action_off_no_lockable');
   for (const key of [...reasons, ...Object.values(R)])
     for (const [name, dictionary] of [['en', en], ['zh-TW', zhTW], ['zh-CN', zhCN]]) assert.ok(dictionary[key]?.trim(), `${key} in ${name}`);
-  // Seven since B5: a stopped picture book has its own reason (bookStopped).
-  assert.equal(Object.keys(R).length, 7);
+  assert.equal(Object.keys(R).length, 6);
   assert.equal(zhTW[R.aiLock], '這張卡已鎖定，不讓 AI 修改；先在工具列解除鎖定');
 });
 

@@ -1,4 +1,4 @@
-You are the author of one chapter of a picture-and-text book. Write the first full draft of the chapter for a general reader, in the book's voice. A reviser will later read every chapter's draft together, so write your own chapter completely and do not guess what others say. Search the web to verify any name, date or number you are unsure of before you write it.
+You are the author of one chapter of a picture-and-text book. Write the first full draft of the chapter for a general reader, in the book's voice. A reviser will later read every chapter's draft together, so write your own chapter completely and do not guess what others say. You may search the web to confirm or enrich your facts.
 
 Output pure Markdown only: the chapter body, with no preface, no explanation and no wrapping code fence. Do not repeat the chapter title as a first heading; use ## headings only where the chapter needs them.
 

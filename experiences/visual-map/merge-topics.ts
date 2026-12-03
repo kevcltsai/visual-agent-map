@@ -4,7 +4,7 @@ import { descendants, inheritModel, type MapNode } from "../../map-model";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
-import { bodyStateRaw, readBodyRecord, stampDetail, stampRaw } from "../../core/book/chapter-file";
+import { bodyStateRaw, readBodyRecord, stampDetail, stampRaw } from "../../core/book-pipeline/body-integrity";
 import type { TopicColor, TopicStyle } from "../../topic-colors";
 import type { TopicMarker } from "../../topic-markers";
 

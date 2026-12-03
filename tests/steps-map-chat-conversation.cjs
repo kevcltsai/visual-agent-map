@@ -1074,9 +1074,10 @@ test('the plan apply ends through the instance flushSteers (a replaced one is ca
 });
 
 test('offer: a book plan diff next to a delete_topic still lists the delete group (with its danger mark) on the card', () => {
-  const bible = { v: 1, title: 'B', reader: '', goal: '', architecture: 'narrative', through: '', threads: [], voice: { sample: '', rules: [] }, style: { years: '', numerals: '', quotes: '' }, terms: [], factSummaries: {}, chapters: [{ id: 'b', title: 'B', role: 'body', thesis: 'old thesis', covers: [], overview: false, examples: [] }] };
-  const baseline = { selectedCount: 0, bookPlan: { runId: 'run-1', bible, rootId: 'r', nodes: [{ id: 'r', parentId: null, title: 'Book' }, { id: 'b', parentId: 'r', title: 'B' }], locked: [], unlocked: ['b'], busy: false } };
-  const edit = { kind: 'edit_book_plan', edits: [{ kind: 'chapter', chapterId: 'b', thesis: 'new thesis' }] };
+  const planText = load('core/book-pipeline/plan-text.ts');
+  const prompt = planText.composeCardPrompt({ role: 'body', kind: 'chapter', covers: 'c', points: ['p'], entry: 'e', handoff: 'h', checklist: [{ id: 'C1', type: 'structure', text: 'c1' }] }, 'en');
+  const baseline = { selectedCount: 0, bookPlan: { runId: 'run-1', unlocked: ['b'], prompts: { b: { path: 'b.md', prompt, kind: 'chapter', title: 'B' } } } };
+  const edit = { kind: 'edit_book_plan', changes: [{ id: 'b', entry: 'new entry' }] };
   const r = rig();
   r.conv.offerChatPlan(resultOf([edit, act.del]), planOf({ reasons: ['book_plan_edit'] }), baseline, { ...ANCHOR }, 'm');
   const card = r.panel.pending;
@@ -1093,7 +1094,7 @@ test('offer: a structure card where every item is refused offers no apply; one w
     { id: 'root', parentId: null, title: 'Book' }, { id: 'ch1', parentId: 'root', title: 'One' },
     { id: 'sec', parentId: 'ch1', title: 'Sec' }, { id: 'ch2', parentId: 'root', title: 'Two' }
   ];
-  const baseline = { selectedCount: 0, bookPlan: { runId: 'r', bible: { v: 1, title: 'B', reader: '', goal: '', architecture: 'narrative', through: '', threads: [], voice: { sample: '', rules: [] }, style: { years: '', numerals: '', quotes: '' }, terms: [], factSummaries: {}, chapters: [] }, rootId: 'root', locked: [], unlocked: ['ch1', 'ch2', 'sec'], busy: false, nodes } };
+  const baseline = { selectedCount: 0, bookPlan: { runId: 'r', unlocked: ['ch1', 'ch2', 'sec'], thread: '', prompts: {}, nodes } };
   const refused = { kind: 'edit_book_structure', items: [{ kind: 'remove', nodeId: 'ch1' }] };
   const fine = { kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: 'ch2', title: 'Deux' }] };
   const shown = actions => {
@@ -1129,7 +1130,7 @@ test('E3-y targets: a card named inside edit_book_structure items or edit_book_p
   const cases = [
     ['structure move', [{ kind: 'edit_book_structure', items: [{ kind: 'move', nodeId: 'x1', newParentId: 'y1', beforeId: 'z1' }] }], ['x1', 'y1', 'z1']],
     ['structure remove', [{ kind: 'edit_book_structure', items: [{ kind: 'remove', nodeId: 'x1' }, { kind: 'add', parentId: 'p1', title: 't', summary: 's' }] }], ['x1', 'p1']],
-    ['book plan changes', [{ kind: 'edit_book_plan', edits: [{ kind: 'chapter', chapterId: 'c1' }, { kind: 'chapter', chapterId: 'c2' }] }], ['c1', 'c2']],
+    ['book plan changes', [{ kind: 'edit_book_plan', changes: [{ id: 'c1' }, { id: 'c2' }] }], ['c1', 'c2']],
     ['branch delete', [{ kind: 'delete_topic', nodeId: 'a', branch: true }], ['a', 'a1', 'a11']]
   ];
   const nodes = [{ id: 'a', parentId: null }, { id: 'a1', parentId: 'a' }, { id: 'a11', parentId: 'a1' }, { id: 'o', parentId: null }];

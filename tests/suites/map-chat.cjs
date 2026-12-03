@@ -705,9 +705,7 @@ async function harness({ aim = false, document = false, empty = false, realRende
     await app.vault.create(file, text);
   }
   const notices = [], opened = [];
-  const control = { reply: async () => ({ reply: 'ok', actions: [], rejected: [] }), requests: [], models: [], claudeReady: true, listeners: [], refreshes: [], usageAsks: 0, decline: false, nested: 0, mutates: 0, depth: 0, calls: [], markdown: [], searches: [], writers: [], search: async () => [], probe: null,
-    // The picture-book engine stand-in: what `plugin.bookRun(path)` shows, and what its plan edits do.
-    book: { view: { kind: 'absent', running: false, busy: false, working: {}, timing: {} }, edits: [], result: { ok: true, applied: 1, skipped: 0 } } };
+  const control = { reply: async () => ({ reply: 'ok', actions: [], rejected: [] }), requests: [], models: [], claudeReady: true, listeners: [], refreshes: [], usageAsks: 0, decline: false, nested: 0, mutates: 0, depth: 0, calls: [], markdown: [], searches: [], writers: [], search: async () => [], probe: null };
   let queue = Promise.resolve();
   const ctx = {};
   const plugin = withExpansionCoordinator({
@@ -731,9 +729,6 @@ async function harness({ aim = false, document = false, empty = false, realRende
       return result;
     },
     saveSettings: async () => { control.saves = (control.saves ?? 0) + 1; },
-    stopBookPipeline: async () => {},
-    bookRun: () => ({ state: () => control.book.view, editPlan: async edits => { control.book.edits.push(edits); return typeof control.book.result === 'function' ? control.book.result(edits) : control.book.result; } }),
-    loadedBookRun: async () => plugin.bookRun(),
     // The real plugin's methods (main.ts) on this stand-in, so the view is tested against the shipped current-model logic.
     currentModelListeners: new Set(),
     mapChatRecordWriters: new Set(),
@@ -11189,41 +11184,32 @@ test('book plan chat: an opening is an assistant row labelled by the chief edito
   eq(findAll(h.parts.log(), i => hasClass(i, 'vam-map-chat-msg')), [], 'a new conversation has no opening');
 });
 
-// The picture-book plan chat: the engine's gate state (`control.book`) and the bible the chief editor is shown.
-const bibleOf = h => ({
-  v: 1, title: 'Sleep', reader: 'reader', goal: 'goal', architecture: 'narrative', through: 'old through', threads: [],
-  voice: { sample: '', rules: [] }, style: { years: '', numerals: '', quotes: '' }, terms: [], factSummaries: {},
-  chapters: ['a', 'b', 'c'].map(key => ({ id: h.ids[key], title: key.toUpperCase(), role: 'body', thesis: `thesis ${key}`, covers: [`covers ${key}`], overview: false, examples: [] }))
-});
-/** The book of this map waits at the plan gate (or, with `phase`, somewhere else): Map.md carries it and the engine stand-in shows it. */
-const setGate = (h, extra = {}) => {
-  const order = ['a', 'b', 'c'].map(key => h.ids[key]);
-  const data = { v: 2, runId: 'run-1', phase: 'gate', status: 'stopped', stopEpoch: 0, revision: 1, budget: { used: 0, limit: 300 }, order,
-    chapters: Object.fromEntries(['a', 'b', 'c'].map(key => [h.ids[key], { title: key.toUpperCase(), path: h.node(key).path, rev: 0, attempts: 0, state: 'planned' }])),
-    bibleRev: 1, factsKey: '', startedAt: '2026-11-16T00:00:00.000Z', phaseStartedAt: '2026-11-16T00:00:00.000Z', ...extra };
-  h.view.map.bookPipeline = JSON.parse(JSON.stringify(data));
-  h.view.bookPipelineSeen = null;
-  h.control.book.view = { kind: 'usable', data, bible: bibleOf(h), running: false, busy: false, working: {}, timing: {} };
+const { newBookPipeline } = load('core/book-pipeline/machine.ts');
+const reviewData = (view, extra = {}) => {
+  const data = newBookPipeline({ runId: 'run-1', order: view.map.nodes.map(node => node.id), now: '2026-11-16T00:00:00.000Z' });
+  delete data.trial; data.phase = 'gate1'; data.planReview = true;
+  return JSON.parse(JSON.stringify({ ...data, ...extra }));
 };
 const openingRows = chat => findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-msg')).map(row => visibleText(row)).filter(text => text.startsWith('Chief editor'));
 const FALLBACK = 'Chief editorThe plan is ready. Tell me anything you\'d like to change.';
 
-integrationTest('book plan chat: the opening comes once per conversation and plan (the fixed line); a new conversation says it again; leaving the gate says nothing', async () => {
+integrationTest('book plan chat: the opening comes once per conversation and plan (planOpening, else the fixed line); a new conversation says it again; leaving review says nothing', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
-  h.view.syncChiefEditor(); eq(openingRows(chat), [], 'no plan at the gate, no opening');
-  setGate(h);
+  h.view.syncChiefEditor(); eq(openingRows(chat), [], 'no plan review, no opening');
+  h.view.map.bookPipeline = reviewData(h.view);
   h.view.syncChiefEditor(); h.view.syncChiefEditor();
-  eq(openingRows(chat), [FALLBACK], 'once');
+  eq(openingRows(chat), [FALLBACK], 'once, with the fixed line when the plan has no opening');
   assert.equal(chat.inputEl.attrs.placeholder, 'Tell the chief editor how you want to change this book...');
-  // A new conversation (the panel is empty again) says it again.
+  // A new conversation (the panel is empty again) says it again; this plan's own opening text is used.
+  h.view.map.bookPipeline = reviewData(h.view, { planOpening: 'I arranged 8 chapters. What do you think?' });
   chat.reset(); h.view.newChatConversation(); h.view.syncChiefEditor();
-  eq(openingRows(chat), [FALLBACK]);
+  eq(openingRows(chat), ['Chief editorI arranged 8 chapters. What do you think?']);
   // The same book at its next gate (a new gate entry time) is a new plan: another opening, after the first one.
-  setGate(h, { phaseStartedAt: '2026-11-17T00:00:00.000Z' });
+  h.view.map.bookPipeline = reviewData(h.view, { phaseStartedAt: '2026-11-17T00:00:00.000Z' });
   h.view.syncChiefEditor();
   eq(openingRows(chat).length, 2);
-  // Leaving the gate: no more openings, and the field is the usual one again.
-  setGate(h, { phase: 'drafting', status: 'running', phaseStartedAt: '2026-11-18T00:00:00.000Z' });
+  // Leaving the review: no more openings, and the field is the usual one again.
+  h.view.map.bookPipeline = { ...reviewData(h.view), phase: 'writing', phaseStartedAt: '2026-11-18T00:00:00.000Z' };
   h.view.syncChiefEditor();
   eq(openingRows(chat).length, 2); assert.match(chat.inputEl.attrs.placeholder, /^What do you want to do/);
 });
@@ -11231,7 +11217,7 @@ integrationTest('book plan chat: the opening comes once per conversation and pla
 integrationTest('book plan chat: with records on the opening is written as an editor_opening event, and after a reload it is put back and not said twice', async () => {
   const h = await harness({ records: true }); await h.view.hydrate(); const chat = h.open();
   await until(() => h.view.chatRestoring === false);
-  setGate(h);
+  h.view.map.bookPipeline = reviewData(h.view);
   h.view.syncChiefEditor(); await recordIdle(h);
   eq(openingRows(chat), [FALLBACK]);
   const [file] = recordFiles(h); const lines = recordLines(h, file);
@@ -11239,7 +11225,7 @@ integrationTest('book plan chat: with records on the opening is written as an ed
   assert.ok(event, lineKinds(lines).join());
   assert.equal(event.key, 'run-1:2026-11-16T00:00:00.000Z'); assert.equal(event.turn, 0); assert.equal(event.text, FALLBACK.replace('Chief editor', ''));
   const again = await harness({ records: true }); await again.view.hydrate();
-  setGate(again);
+  again.view.map.bookPipeline = reviewData(again.view);
   await seedRecord(again, lines.map(line => ({ ...line })), file.split('/').at(-1).replace('.jsonl', ''));
   const back = again.open(); await until(() => again.view.chatRestoring === false);
   again.view.syncChiefEditor(); await recordIdle(again);
@@ -11252,7 +11238,7 @@ integrationTest('book plan chat: a view that just switched to a plan-review map 
   await until(() => h.view.chatRestoring === false);
   const before = recordFiles(h).length;
   // The map is now another one; the chat still belongs to the old map until mountMapChat runs.
-  h.view.map.id = 'other-map'; setGate(h);
+  h.view.map.id = 'other-map'; h.view.map.bookPipeline = reviewData(h.view);
   h.view.syncChiefEditor(); await recordIdle(h);
   eq(openingRows(chat), [], 'no opening in the old conversation');
   eq(recordFiles(h).length, before, 'no record file is made for the new map by the old conversation');
@@ -11263,121 +11249,160 @@ integrationTest('book plan chat: a view that just switched to a plan-review map 
 
 integrationTest('book plan chat: while the chief editor writes the plan the book run is blocked, and free again after (also when the write fails)', async () => {
   const h = await harness(); await h.view.hydrate(); h.open();
-  setGate(h);
   const seen = [];
   // The harness plugin has no argument-map runs or batches; the other two reasons to block are off.
   h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
-  h.control.book.result = () => { seen.push(h.view.bookPipelineBlocked()); throw new Error('boom'); };
+  h.view.bookPlanChatDeps = () => ({ readMap: async () => { seen.push(h.view.bookPipelineBlocked()); throw new Error('boom'); } });
   assert.equal(h.view.bookPipelineBlocked(), false);
-  const plan = { runId: 'run-1', phaseStartedAt: '2026-11-16T00:00:00.000Z', bible: bibleOf(h), rootId: h.ids.root, nodes: [], locked: [], unlocked: [], busy: false };
-  const outcome = await h.view.chatWriter.ports.applyBookPlanEdit({ kind: 'edit_book_plan', edits: [{ kind: 'book', through: 'x' }] }, { bookPlan: plan });
-  assert.equal(outcome.status, 'failed');
+  await assert.rejects(h.view.chatWriter.ports.applyBookPlanEdit({ kind: 'edit_book_plan', changes: [] }, { bookPlan: { runId: 'run-1', unlocked: [], prompts: {} } }), /boom/);
   eq(seen, [true], 'blocked during the write');
   assert.equal(h.view.bookPipelineBlocked(), false, 'free again after');
 });
 
-// The real path: a chat turn at the plan gate captures the bible (bookPlan) in its context, the reply's card holds it, Apply goes to the engine with it.
+// The real path: a chat turn on a plan-review map captures the plan (bookPlan) in its context, the reply's card holds it, Apply writes with it.
+const planText = load('core/book-pipeline/plan-text.ts');
 async function planReviewHarness() {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
   h.plugin.readBookCardForChat = async path => {
     const note = await h.repo.readNote(path); const file = h.app.vault.getAbstractFileByPath(path);
     return { path, title: note.title, summary: note.summary, prompt: note.prompt, detail: note.detail, raw: await h.app.vault.read(file), settings: note.bookSettings ?? {}, fields: {} };
   };
-  h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
-  setGate(h);
+  for (const key of ['a', 'b']) await h.repo.updateNote(h.node(key).path, { prompt: planText.composeCardPrompt({ role: 'body', kind: 'chapter', covers: `covers ${key}`, points: ['p'], entry: `entry ${key}`, handoff: 'h', checklist: [{ id: 'C1', type: 'structure', text: 'c1' }] }, 'en') });
+  await h.view.hydrate();
+  h.view.map.bookPipeline = reviewData(h.view);
+  // The run is in the map file too: the write reads the file, not the view's copy.
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(MAP), () => core.serializeMap(h.view.map));
   return { h, chat };
 }
-const applyCard = async (h, chat) => { planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); };
+const promptOf = async (h, key) => (await h.note(key)).prompt;
 
-integrationTest('book plan chat: a real turn at the gate sends the bible, and Apply of its plan card hands the proposed chapter edit to the engine', async () => {
+integrationTest('book plan chat: Apply on the plan card of a real turn writes the proposed Prompt (the baseline carries the plan from the turn to the write)', async () => {
   const { h, chat } = await planReviewHarness();
-  h.control.reply = async () => ({ reply: 'I will change chapter A.', actions: [{ kind: 'edit_book_plan', edits: [{ kind: 'chapter', chapterId: h.ids.a, thesis: 'brand new thesis' }] }], rejected: [] });
+  const before = await promptOf(h, 'a');
+  h.control.reply = async () => ({ reply: 'I will change chapter A.', actions: [{ kind: 'edit_book_plan', changes: [{ id: h.ids.a, entry: 'brand new entry' }] }], rejected: [] });
   h.type('change a'); await h.view.sendMapChat();
-  assert.match(JSON.stringify(h.control.requests.at(-1)), /thesis a/, 'the bible went to the model');
-  assert.ok(chat.pendingPlan(), 'a plan card waits'); eq(h.control.book.edits, [], 'nothing is written before Apply');
-  await applyCard(h, chat);
-  eq(plain(h.control.book.edits), [[{ kind: 'chapter', chapterId: h.ids.a, thesis: 'brand new thesis' }]]);
+  const card = chat.pendingPlan(); assert.ok(card, 'a plan card waits'); assert.equal(await promptOf(h, 'a'), before, 'nothing is written before Apply');
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  const after = await promptOf(h, 'a');
+  assert.notEqual(after, before, 'the Prompt changed'); assert.match(after, /brand new entry/);
   const lines = chat.transcript().at(-1).lines;
-  assert.equal(lines.some(line => line.status === 'done'), true, JSON.stringify(lines)); assert.equal(lines.some(line => /started being written/.test(line.text)), false);
+  assert.equal(lines.some(line => line.status === 'done'), true, JSON.stringify(lines)); assert.equal(lines.some(line => /switched or closed/.test(line.text)), false);
 });
 
-integrationTest('book plan chat: Apply of a plan edit and a structure change hands the engine the plan edit first, then the structure as engine ops (the engine itself skips what the rules refuse)', async () => {
+const noteSections = load('core/book-pipeline/note-sections.ts');
+integrationTest('book plan chat: Apply of a thread change and a structure change on a real turn writes the thread and calls the runner with the proposal-time run and tree (thread first)', async () => {
   const { h, chat } = await planReviewHarness();
-  h.control.reply = async () => ({ reply: 'New through-line and an order change.', actions: [
-    { kind: 'edit_book_plan', edits: [{ kind: 'book', through: 'a better through-line' }] },
-    { kind: 'edit_book_structure', items: [{ kind: 'move', nodeId: h.ids.b, newParentId: h.ids.root, beforeId: h.ids.a }, { kind: 'remove', nodeId: h.ids.a }] }
+  const rootPath = h.node('root').path; const rootFile = h.app.vault.getAbstractFileByPath(rootPath);
+  const compose = thread => planText.composeBookPlan({ thread, decisions: {}, materials: [] }, 'en').replace(/^## .*\n\n?/, '');
+  await h.app.vault.process(rootFile, raw => noteSections.replaceBookPlanSection(raw, compose('old thread')));
+  const order = [];
+  h.plugin.editBookStructureAtReview = async (path, ops, expect, opening) => {
+    order.push({ path, ops, expect, opening, thread: planText.parseBookPlanBody(await h.app.vault.read(rootFile)).thread });
+    return { applied: ops.map(op => op.id), refused: [], affected: 1 };
+  };
+  h.control.reply = async () => ({ reply: 'New main line and an order change.', actions: [
+    { kind: 'edit_book_thread', content: 'a better thread' },
+    { kind: 'edit_book_structure', items: [{ kind: 'move', nodeId: h.ids.b, newParentId: h.ids.root, beforeId: h.ids.a }, { kind: 'remove', nodeId: h.ids.c }] }
   ], rejected: [] });
   h.type('rework'); await h.view.sendMapChat();
-  assert.ok(chat.pendingPlan(), 'a plan card waits'); assert.equal(h.control.book.edits.length, 0, 'nothing runs before Apply');
-  await applyCard(h, chat);
-  const calls = plain(h.control.book.edits);
-  assert.equal(calls.length, 2, JSON.stringify(calls));
-  eq(calls[0], [{ kind: 'book', through: 'a better through-line' }]);
-  assert.deepEqual(calls[1].map(edit => [edit.kind, edit.op.kind]), [['structure', 'move'], ['structure', 'remove']], 'one engine op per structure item');
+  assert.ok(chat.pendingPlan(), 'a plan card waits'); assert.equal(order.length, 0, 'nothing runs before Apply');
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  assert.equal(planText.parseBookPlanBody(await h.app.vault.read(rootFile)).thread, 'a better thread');
+  assert.equal(order.length, 1, 'the runner is called once'); assert.equal(order[0].path, MAP);
+  assert.equal(order[0].thread, 'a better thread', 'the thread was written before the structure');
+  assert.equal(order[0].expect.runId, 'run-1');
+  assert.deepEqual(plain(order[0].expect.nodes.map(n => n.id)), [h.ids.root, h.ids.a, h.ids.b, h.ids.c], 'the tree of the proposal, root first');
+  assert.deepEqual(plain(order[0].ops.map(op => op.kind)), ['move'], 'c has no covers: the card showed its removal as refused, so the runner is not asked for it');
   const lines = chat.transcript().at(-1).lines;
-  assert.equal(lines.filter(line => line.status === 'done').length >= 2, true, JSON.stringify(lines));
+  assert.equal(lines.filter(line => line.status === 'done').length, 2, JSON.stringify(lines));
   assert.equal(lines.some(line => /switched or closed|started being written/.test(line.text)), false, JSON.stringify(lines));
 });
 
-integrationTest('book plan chat: the engine call sees the map blocked for other entries (a chain still blocks them too), and the line counts what was applied, not proposed', async () => {
+integrationTest('book plan chat: a structure apply is not blocked by its own chat turn (the runner asks bookPipelineBlocked at call time), and another entry still is', async () => {
   const { h, chat } = await planReviewHarness();
+  h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
   const seen = [];
-  h.control.book.result = () => { seen.push(h.view.bookPipelineBlocked()); return { ok: true, applied: 1, skipped: 1 }; };
-  h.control.reply = async () => ({ reply: 'Two.', actions: [{ kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }, { kind: 'remove', nodeId: h.ids.a }] }], rejected: [] });
-  h.type('two'); await h.view.sendMapChat();
-  await applyCard(h, chat);
-  eq(seen, [true]); assert.equal(h.view.bookPlanApplying, false);
-  const lines = chat.transcript().at(-1).lines;
-  assert.equal(lines.some(line => line.status === 'done' && /Change the structure of the book plan: 1 changes/.test(line.text)), true, JSON.stringify(lines));
+  h.plugin.editBookStructureAtReview = async (path, ops) => { seen.push(h.view.bookPipelineBlocked()); return { applied: ops.map(op => op.id), refused: [], affected: 1 }; };
+  h.control.reply = async () => ({ reply: 'Rename b.', actions: [{ kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }] }], rejected: [] });
+  h.type('rename b'); await h.view.sendMapChat();
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  eq(seen, [false], 'the runner finds the map free for its own apply');
+  assert.equal(h.view.bookPlanApplying, false);
+  // A chain still holds the map for every other entry (the start button).
   h.view.chatChainRunner.current = { id: 'chain' };
   assert.equal(h.view.bookPipelineBlocked(), true);
   h.view.chatChainRunner.current = null;
 });
 
-integrationTest('book plan chat: an engine refusal of the structure part (busy) is told, and the plan edit of the same reply is still written', async () => {
+integrationTest('book plan chat: the runner gets only the ops the card showed as applicable, the opening line is the runner\'s own count, and the card\'s refusal is still said', async () => {
   const { h, chat } = await planReviewHarness();
-  h.control.book.result = edits => edits.some(edit => edit.kind === 'structure') ? { ok: false, code: 'busy' } : { ok: true, applied: 1, skipped: 0 };
-  h.control.reply = async () => ({ reply: 'Both.', actions: [{ kind: 'edit_book_plan', edits: [{ kind: 'book', through: 'newer' }] }, { kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }] }], rejected: [] });
+  h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
+  const sent = [];
+  h.plugin.editBookStructureAtReview = async (path, ops, expect, opening) => { sent.push({ ops, line: typeof opening === 'function' ? opening(3) : opening }); return { applied: ops.map(op => op.id), refused: [], affected: 3 }; };
+  // b has a plan with covers and no hand edit; c has no covers at all (the card treats it as locked, the runner alone would not).
+  h.control.reply = async () => ({ reply: 'Two.', actions: [{ kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }, { kind: 'remove', nodeId: h.ids.c }] }], rejected: [] });
+  h.type('two'); await h.view.sendMapChat();
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  assert.equal(sent.length, 1); assert.deepEqual(plain(sent[0].ops.map(op => op.kind)), ['rename']);
+  assert.match(sent[0].line, /3/, 'the opening carries the runner\'s count');
+  const lines = chat.transcript().at(-1).lines;
+  assert.equal(lines.some(line => line.status === 'done' && /edited by you|rules|children/.test(line.text)), true, JSON.stringify(lines));
+  // The line counts what was applied (1), not what was proposed (2), and it is shown without opening "View details" (it tells the owner to wait).
+  const book = lines.find(line => /re-planning|Change the structure/.test(line.text));
+  assert.match(book.text, /Change the structure of the book plan: 1 changes/, book.text);
+  const visible = findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line')).map(l => l.text);
+  assert.equal(visible.some(text => /Change the structure of the book plan: 1 changes/.test(text)), true, JSON.stringify(visible));
+});
+
+integrationTest('book plan chat: while the chat-started re-plan runs the bar shows planning, not the plan review with 方向對 (the apply returns early; the bar reads the saved run)', async () => {
+  const { h, chat } = await planReviewHarness();
+  h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
+  h.plugin.getBookPipelineProgress = () => undefined;
+  // What the runner does at its setup: the run goes to planning in Map.md, then the call returns while the cards are planned in the background.
+  h.plugin.editBookStructureAtReview = async (path, ops) => {
+    await h.plugin.mutate(async () => { await h.repo.updateMap(MAP, doc => { doc.bookPipeline.phase = 'planning'; }); });
+    return { applied: ops.map(op => op.id), refused: [], affected: 1 };
+  };
+  h.control.reply = async () => ({ reply: 'Rename b.', actions: [{ kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }] }], rejected: [] });
+  h.type('rename b'); await h.view.sendMapChat();
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  await until(() => h.view.map.bookPipeline.phase === 'planning');
+  assert.equal(findAll(h.view.contentEl, i => hasClass(i, 'vam-book-confirm')).length, 0, 'no 方向對，開始寫 while planning');
+});
+
+integrationTest('book plan chat: a refused structure apply (stale) says so and the thread change of the same reply is still written', async () => {
+  const { h, chat } = await planReviewHarness();
+  const rootFile = h.app.vault.getAbstractFileByPath(h.node('root').path);
+  const compose = thread => planText.composeBookPlan({ thread, decisions: {}, materials: [] }, 'en').replace(/^## .*\n\n?/, '');
+  await h.app.vault.process(rootFile, raw => noteSections.replaceBookPlanSection(raw, compose('old thread')));
+  h.plugin.editBookStructureAtReview = async () => { throw Object.assign(new Error('stale'), { name: 'BookPipelineRunError', code: 'stale' }); };
+  h.control.reply = async () => ({ reply: 'Both.', actions: [{ kind: 'edit_book_thread', content: 'newer thread' }, { kind: 'edit_book_structure', items: [{ kind: 'remove', nodeId: h.ids.b }] }], rejected: [] });
   h.type('rework'); await h.view.sendMapChat();
-  await applyCard(h, chat);
-  assert.equal(h.control.book.edits.length, 2);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  assert.equal(planText.parseBookPlanBody(await h.app.vault.read(rootFile)).thread, 'newer thread');
   const lines = chat.transcript().at(-1).lines;
-  assert.equal(lines.some(line => line.status === 'done'), true, JSON.stringify(lines));
-  assert.equal(lines.some(line => line.status === 'skipped' && /busy with other work/.test(line.text)), true, JSON.stringify(lines));
+  assert.equal(lines.some(line => line.status === 'skipped' && /out of date/.test(line.text)), true, JSON.stringify(lines));
 });
 
-integrationTest('book plan chat: the run left the gate between proposal and Apply: nothing goes to the engine and the book-started line is shown', async () => {
+integrationTest('book plan chat: the plan card shows a mixed reply whole: thread before/after, plan diffs, structure lines, cost, buttons; a book code is worded', async () => {
   const { h, chat } = await planReviewHarness();
-  h.control.reply = async () => ({ reply: 'Change.', actions: [{ kind: 'edit_book_plan', edits: [{ kind: 'book', through: 'x' }] }], rejected: [] });
-  h.type('change'); await h.view.sendMapChat(); assert.ok(chat.pendingPlan());
-  setGate(h, { phase: 'drafting', status: 'running' });
-  await applyCard(h, chat);
-  eq(h.control.book.edits, []);
-  const lines = chat.transcript().at(-1).lines;
-  assert.equal(lines.some(line => line.status === 'skipped' && /started being written/.test(line.text)), true, JSON.stringify(lines));
-});
-
-integrationTest('book plan chat: while the engine is busy the turn is sent busy (no bible), so nothing is proposed from it', async () => {
-  const { h } = await planReviewHarness();
-  h.control.book.view = { ...h.control.book.view, busy: true };
-  h.type('change'); await h.view.sendMapChat();
-  const text = JSON.stringify(h.control.requests.at(-1));
-  assert.match(text, /"busy":true/); assert.doesNotMatch(text, /thesis a/);
-});
-
-integrationTest('book plan chat: the plan card shows a mixed reply whole: book and chapter field changes, structure lines, cost, buttons', async () => {
-  const { h } = await planReviewHarness();
-  h.control.reply = async () => ({ reply: 'All.', actions: [
-    { kind: 'edit_book_plan', edits: [{ kind: 'book', through: 'a better through-line' }, { kind: 'chapter', chapterId: h.ids.a, thesis: 'thesis A2' }] },
+  const rootFile = h.app.vault.getAbstractFileByPath(h.node('root').path);
+  const compose = thread => planText.composeBookPlan({ thread, decisions: {}, materials: [] }, 'en').replace(/^## .*\n\n?/, '');
+  await h.app.vault.process(rootFile, raw => noteSections.replaceBookPlanSection(raw, compose('old thread')));
+  h.control.reply = async () => ({ reply: 'All three.', actions: [
+    { kind: 'edit_book_thread', content: 'a better thread' },
+    { kind: 'edit_book_plan', changes: [{ id: h.ids.a, entry: 'entry A2' }] },
     { kind: 'edit_book_structure', items: [{ kind: 'add', parentId: h.ids.root, title: 'Photography arrives', summary: 's' }, { kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }] }
   ], rejected: [] });
   h.type('rework'); await h.view.sendMapChat();
   openDetails(h.view.chat.logEl);
   const card = planCard(h)[0]; const text = visibleText(card);
   const at = needle => { const i = text.indexOf(needle); assert.ok(i >= 0, needle + ' in ' + text); return i; };
-  assert.ok(at('a better through-line') < at('thesis A2') && at('thesis A2') < at('Structure changes'), 'book, chapter, structure in that order');
-  assert.equal(findAll(card, i => i.tag === 'del' && hasClass(i, 'vam-map-chat-diff-old')).some(i => /old through/.test(i.text)), true, 'the before is struck through');
-  at('Photography arrives'); at('Renamed B');
+  assert.ok(at('Main thread of the book') < at('entry A2') && at('entry A2') < at('Structure changes'), 'thread, plan diffs, structure in that order');
+  assert.equal(findAll(card, i => i.tag === 'del' && hasClass(i, 'vam-map-chat-diff-old')).some(i => i.text === 'old thread'), true, 'thread before is struck through');
+  assert.equal(findAll(card, i => i.tag === 'ins' && hasClass(i, 'vam-map-chat-diff-new')).some(i => i.text === 'a better thread'), true);
+  at('The chapter plans do not follow automatically'); at('Photography arrives'); at('Renamed B');
+  assert.match(text, /planned again, about \d+ AI calls|no AI planning is needed/);
   assert.ok(findAll(card, i => i.tag === 'button').length >= 2, 'the two buttons');
 });
 
@@ -11392,6 +11417,10 @@ integrationTest('map chat: dropped book codes are said in words once each, other
 
 integrationTest('book plan chat: a structure card lists remove with the archive note, and a refusal the rules already predict', async () => {
   const { h } = await planReviewHarness();
+  // c gets a plan too (a card with no covers counts as the author's); a still has a section.
+  await h.repo.updateNote(h.node('c').path, { prompt: planText.composeCardPrompt({ role: 'body', kind: 'chapter', covers: 'covers c', points: ['p'], entry: 'entry c', handoff: 'h', checklist: [{ id: 'C1', type: 'structure', text: 'c1' }] }, 'en') });
+  await h.view.hydrate(); h.view.map.bookPipeline = reviewData(h.view);
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(MAP), () => core.serializeMap(h.view.map));
   h.control.reply = async () => ({ reply: 'Remove.', actions: [{ kind: 'edit_book_structure', items: [{ kind: 'remove', nodeId: h.ids.a }, { kind: 'remove', nodeId: h.ids.c }] }], rejected: [] });
   h.type('drop a and c'); await h.view.sendMapChat();
   openDetails(h.view.chat.logEl);
@@ -11401,25 +11430,26 @@ integrationTest('book plan chat: a structure card lists remove with the archive 
   assert.ok(text.includes('still has sections'), text);
 });
 
-integrationTest('book plan chat: a chapter card changed after the proposal is not written on Apply (the baseline is the proposal turn\'s, not rebuilt at apply time)', async () => {
+integrationTest('book plan chat: a Prompt changed after the proposal is not overwritten on Apply (the baseline is the proposal turn\'s, not rebuilt at apply time)', async () => {
   const { h, chat } = await planReviewHarness();
-  h.control.reply = async () => ({ reply: 'I will change chapter A.', actions: [{ kind: 'edit_book_plan', edits: [{ kind: 'chapter', chapterId: h.ids.a, thesis: 'brand new thesis' }] }], rejected: [] });
+  h.control.reply = async () => ({ reply: 'I will change chapter A.', actions: [{ kind: 'edit_book_plan', changes: [{ id: h.ids.a, entry: 'brand new entry' }] }], rejected: [] });
   h.type('change a'); await h.view.sendMapChat(); assert.ok(chat.pendingPlan());
-  await h.repo.updateNote(h.node('a').path, { summary: 'the author typed this' }); await h.view.hydrate();
+  const own = planText.composeCardPrompt({ role: 'body', kind: 'chapter', covers: 'covers a', points: ['p'], entry: 'the author typed this', handoff: 'h', checklist: [{ id: 'C1', type: 'structure', text: 'c1' }] }, 'en');
+  await h.repo.updateNote(h.node('a').path, { prompt: own }); await h.view.hydrate();
   planButton(h, 'apply').click(); await new Promise(r => setTimeout(r, 30));
   assert.equal(h.view.chatApplying, false);
-  eq(h.control.book.edits, [], 'nothing reached the engine');
+  assert.equal(await promptOf(h, 'a'), own, 'the author\'s own text stays');
   assert.notEqual(chat.pendingPlan(), null, 'E3-y: the target changed after the proposal, so the plan is not applied');
   assert.equal(planButton(h, 'apply').disabled, true, 'Apply is greyed');
 });
 
 integrationTest('book plan chat: a reply with two edit_book_plan actions shows both before and after on the plan card', async () => {
-  const { h } = await planReviewHarness();
-  h.control.reply = async () => ({ reply: 'Two changes.', actions: [{ kind: 'edit_book_plan', edits: [{ kind: 'chapter', chapterId: h.ids.a, thesis: 'thesis A2' }] }, { kind: 'edit_book_plan', edits: [{ kind: 'chapter', chapterId: h.ids.b, thesis: 'thesis B2' }] }], rejected: [] });
+  const { h, chat } = await planReviewHarness();
+  h.control.reply = async () => ({ reply: 'Two changes.', actions: [{ kind: 'edit_book_plan', changes: [{ id: h.ids.a, entry: 'entry A2' }] }, { kind: 'edit_book_plan', changes: [{ id: h.ids.b, entry: 'entry B2' }] }], rejected: [] });
   h.type('change both'); await h.view.sendMapChat();
   openDetails(h.view.chat.logEl);
   const text = visibleText(planCard(h)[0]);
-  assert.match(text, /thesis A2/); assert.match(text, /thesis B2/);
+  assert.match(text, /entry A2/); assert.match(text, /entry B2/);
 });
 
 // Living Node A02: configure_ai_card on an EXISTING AI card (saved prompt, living region, diagnostics), baseline stamped like the view does.

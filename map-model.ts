@@ -72,7 +72,7 @@ export interface MapDocument {
   argumentMap?: unknown;
   /**
    * Picture-book pipeline state, written only by that flow. Carried through parse and serialize untouched, like `argumentMap`:
-   * a key this version cannot read is saved back exactly as it was; core/book/state.ts `readBookRun` decides
+   * a key this version cannot read is saved back exactly as it was; core/book-pipeline/model.ts `readBookPipeline` decides
    * whether it is usable. Absent on every other map.
    */
   bookPipeline?: unknown;

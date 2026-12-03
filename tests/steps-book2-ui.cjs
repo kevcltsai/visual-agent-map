@@ -11,7 +11,6 @@ const bundle = loadSource(`
 export { BookStartModal, BookSettingsViewModal, bookSettingsPatch, renderBookSettingsFields } from "./experiences/visual-map/book-ui-start";
 export { bookBarState, renderBookBar, bookTitleText, bookProgressText, bookFailureText, bookOutcomeText, runBookEntry, bookCardView, renderBookCardLabels, bookIssueText, bookRerunMenuReason, isBookGateWaiting } from "./experiences/visual-map/book-ui";
 export { setUiLanguage, t } from "./i18n";
-export { bookChapterOrder } from "./experiences/visual-map/presentation-order";
 export { mentionedDeletedChapters, deletedChapterTitles } from "./experiences/visual-map/book-ui-start";
 `, { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, Option: OptionStub, window: { setTimeout, clearTimeout, setInterval, clearInterval } });
 bundle.setUiLanguage('zh-TW');
@@ -30,14 +29,13 @@ const say = async (modal, text) => {
   await dom.tick(); await dom.tick();
 };
 const type = (modal, label, text) => { const f = field(modal, label); f.value = text; f.fire('input'); };
-const card = ({ edit, settings = {}, onStart = () => {}, requestSuggestions } = {}) => {
+const card = ({ edit, settings = {}, onStart = () => {} } = {}) => {
   const modal = new bundle.BookStartModal({}, {
     cards: 3,
     models: { plan: 'a', write: 'b', images: 'c', proof: 'd' },
     modelChoice: { options: () => ['a', 'b', 'c', 'd', 'e'], label: x => x, onChange() {} },
     settings,
     ...(edit ? { editSettings: edit } : {}),
-    ...(requestSuggestions ? { requestSuggestions } : {}),
     onStart
   });
   modal.open();
@@ -155,21 +153,12 @@ test('start nl: three languages carry the new lines (the kept list uses each lan
   assert.match(css, /\.vam-book-start-ask \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
 });
 
-test('start nl: while the suggestions load, the line under the request box says Send waits; the card without the box keeps the old line (B5: asked when Advanced settings opens, not on open)', () => {
-  let asked = 0;
-  const ask = card({ edit: async () => ({ reply: 'ok', changes: [] }), requestSuggestions: () => { asked++; } });
+test('start nl: while the suggestions load, the line under the request box says Send waits; the card without the box keeps the old line', () => {
+  const ask = card({ edit: async () => ({ reply: 'ok', changes: [] }) });
   const box = dom.find(ask.modalEl, i => i.cls.includes('vam-book-start-ask'));
-  assert.equal(asked, 0, 'nothing is asked when the card opens');
-  assert.ok(!dom.texts(box).includes('AI 正在想建議，好了就能送出'), 'no loading line before it is asked');
-  const details = dom.findAll(ask.modalEl, i => i.tag === 'details')[0];
-  details.open = true; details.fire('toggle');
-  assert.equal(asked, 1, 'opening Advanced settings asks once');
   assert.ok(dom.texts(box).includes('AI 正在想建議，好了就能送出'));
-  details.open = false; details.fire('toggle'); details.open = true; details.fire('toggle');
-  assert.equal(asked, 1, 'folding and opening again asks nothing more');
   ask.close();
-  const plain = card({ requestSuggestions: () => { asked++; } });
-  assert.equal(asked, 2, 'without the fold the fields show at once, so it asks at once');
+  const plain = card();
   assert.ok(dom.texts(plain.modalEl).includes('AI 正在依主題想建議，好了會自動填進下面的框'));
   plain.close();
 });
@@ -292,14 +281,6 @@ test('bar modes: each state shows its own buttons and the existing CSS classes',
   assert.ok(hasCls(failed.bar, 'vam-book-restart') && hasCls(failed.bar, 'vam-book-abandon'));
   assert.equal(bundle.bookFailureText('draft_bad_json'), bundle.bookFailureText('invalid_reply'));
   assert.equal(bundle.bookFailureText('weird_code'), bundle.bookFailureText('other'));
-  const noBody = bundle.bookFailureText('no_body');
-  assert.notEqual(noBody, bundle.bookFailureText('other'), 'a chapter note without a body section has its own reason');
-  assert.match(noBody, /正文區/);
-  assert.doesNotMatch(noBody, /重試/, 'the same text shows on a rerun refusal, where no Retry button is on screen');
-  assert.equal(bundle.bookOutcomeText('no_body'), noBody, 'the rerun refusal reads the same reason');
-  assert.notEqual(bundle.bookFailureText('nothing_written'), bundle.bookFailureText('other'), 'a book where every chapter failed says so, not an unexpected error');
-  assert.match(bundle.bookFailureText('nothing_written'), /重試/);
-  assert.match(bundle.bookIssueText('write_no_body'), /正文區/);
 });
 
 test('bar legacy: an unfinished v1 book shows only the notice and "give up"', () => {
@@ -382,16 +363,4 @@ test('bar done: a finished book (engine commits status stopped, phase done) read
   assert.equal(done.mode, 'done');
   assert.equal(bundle.bookBarState(VIEW(DAT({ phase: 'done', status: 'stopped' }), { running: false }), ids).mode, 'done');
   assert.equal(bundle.bookBarState(VIEW(DAT({ phase: 'drafting', status: 'stopped' })), ids).mode, 'stopped', 'a stop before the end is still stopped');
-});
-
-test('bar done: the map line counts chapters the way the engine does (root children only); the root and sections are not "1 more chapter" (B5 tester)', () => {
-  const node = (id, parentId, y) => ({ id, path: `${id}.md`, parentId, x: parentId ? 300 : 0, y, collapsed: false });
-  const map = { version: 1, id: 'm', title: 'M', nodes: [node('r', null, 0), node('a', 'r', 0), node('b', 'r', 100), node('a1', 'a', 0)], viewport: { x: 0, y: 0, zoom: 1 } };
-  const ids = bundle.bookChapterOrder(map);
-  assert.deepEqual([...ids], ['a', 'b']);
-  const data = DAT({ phase: 'done', status: 'stopped', order: ['a', 'b'], chapters: { a: { state: 'proofed' }, b: { state: 'proofed' } } });
-  const { state, bar } = draw(VIEW(data), ids);
-  assert.equal(state.mode, 'done');
-  assert.ok(!texts(bar).some(x => x.includes('心智圖變了')), texts(bar).join(' | '));
-  assert.equal(bundle.bookChapterOrder({ ...map, nodes: [] }).length, 0, 'no root: no chapters');
 });

@@ -1,7 +1,6 @@
 import type { NoteLanguage } from "../i18n";
 import type { ReasoningLevel, ResearchMode, VisualMode } from "../ai/types";
-import type { PipelineFields } from "./book/types";
-import type { BookSettings } from "./book/types";
+import type { BookSettings, PipelineFields } from "./book-pipeline/model";
 import type { HypothesisStrength, HypothesisLeaning, TopicKind } from "../note-values";
 import type { TopicColor, TopicStyle } from "../topic-colors";
 import type { TopicMarker } from "../topic-markers";

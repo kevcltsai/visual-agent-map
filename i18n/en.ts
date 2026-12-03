@@ -1179,8 +1179,6 @@ export const en = {
   "ui.card_action_off_merging": "This card is being merged; try again when it finishes",
   "ui.card_action_off_ai_lock": "This card is locked from AI; unlock it in the toolbar first",
   "ui.card_action_off_book_lock": "The picture book is running on this mind map; try again when it stops",
-  "ui.card_action_off_book_stopped":
-    "The picture book has stopped: continue it or give up this book from the progress bar first",
   "ui.card_action_off_presentation": "Not available during a presentation",
   "ui.card_action_off_multi_select": "Not available while selecting several topics",
   "ui.card_action_off_no_lockable": "None of the selected cards can be locked",
@@ -1774,8 +1772,15 @@ export const en = {
   "ui.map_chat_do_delete_0": "Move “{0}” to Unassigned",
   "ui.map_chat_do_edit_book_plan_0": "Change the plan of {0} cards",
   "ui.map_chat_do_edit_book_structure_0": "Change the structure of the book plan: {0} changes",
+  "ui.map_chat_do_edit_book_thread": "Change the thread of the book plan",
   "ui.map_chat_skip_book_started": "the book has started being written, so the plan is not changed here any more",
   "ui.map_chat_skip_book_cards": "the cards were locked, changed since the proposal, or would not change",
+  "ui.map_chat_line_book_plan_undo": "; to change it back, tell the chief editor",
+  "ui.map_chat_line_book_plan_left_0": " ({0} cards left as they are)",
+  "ui.map_chat_skip_book_locked": " (locked)",
+  "ui.map_chat_skip_book_changed": " (changed since the proposal)",
+  "ui.map_chat_line_book_plan_named_0": ": {0}",
+  "ui.map_chat_skip_book_stale": "the plan was just changed, so this proposal is out of date; please say it again",
   "ui.map_chat_skip_book_busy": "the plan is busy with other work; please try again when it is done",
   "ui.map_chat_book_struct_title": "Structure changes",
   "ui.map_chat_book_struct_archive_note": "The notes stay in the archive and can be restored",
@@ -1783,6 +1788,9 @@ export const en = {
   "ui.map_chat_book_struct_cost_0_1": "After applying, {0} cards are planned again, about {1} AI calls.",
   "ui.map_chat_book_struct_cost_none":
     "After applying, no AI planning is needed; only the lines linking the neighbouring chapters are updated.",
+  "ui.map_chat_book_thread_title": "Main thread of the book",
+  "ui.map_chat_book_thread_note":
+    "The chapter plans do not follow automatically; the chapters that need to follow are listed with it.",
   "ui.map_chat_rejected_book_busy": "The plan is being planned again, so this change is not applied for now.",
   "ui.map_chat_rejected_book_reorder": "Reordering everything at once is not done; say which chapter goes where.",
   "ui.map_chat_rejected_book_duplicate": "The same card was changed twice; only the first change is kept.",
@@ -1790,6 +1798,19 @@ export const en = {
   "ui.map_chat_skip_book_struct_children_0":
     'cannot change: "{0}" still has sections; to delete them together say "with its sections"',
   "ui.map_chat_skip_book_struct_rules": "this structure change breaks the structure rules",
+  "ui.map_chat_skip_book_thread_changed":
+    "the book's main line was changed since the proposal, so it is not overwritten; please say it again",
+  "ui.map_chat_skip_book_thread_none": "the book's main line was not found in the plan, so nothing was changed",
+  "ui.map_chat_line_book_thread": "; the book's main line is updated (the chapters' plans do not follow by themselves)",
+  "ui.map_chat_line_book_struct_0_1":
+    "; structure changed, planning {0} cards again (about {1} AI calls), I will tell you when it is done. To change it back, undo items in the structure list above",
+  "ui.map_chat_line_book_struct_none":
+    "; structure changed, no AI planning needed, only the links between chapters are updated. To change it back, undo items in the structure list above",
+  "ui.map_chat_line_book_struct_left_0": " (left as they are: {0})",
+  "ui.map_chat_opening_book_struct_0":
+    "Done: {0} cards are planned again to the new structure, and the links between chapters are updated too. What else would you like to change?",
+  "ui.map_chat_opening_book_struct_none":
+    "Done, and the links between chapters are updated too. What else would you like to change?",
   "ui.book_chief_editor": "Chief editor",
   "ui.map_chat_book_placeholder": "Tell the chief editor how you want to change this book...",
   "ui.map_chat_book_apply": "Apply to the plan",
@@ -1801,6 +1822,11 @@ export const en = {
   "ui.map_chat_diff_places_0_1": "{0} ({1} places)",
   "ui.map_chat_diff_rest_same": "(the rest stays)",
   "ui.map_chat_diff_full": "Full before and after",
+  "ui.map_chat_book_field_points": "Points",
+  "ui.map_chat_book_field_entry": "Opening",
+  "ui.map_chat_book_field_handoff": "Ending",
+  "ui.map_chat_book_field_previous": "Carried over",
+  "ui.map_chat_book_field_checklist": "Checklist",
   "ui.map_chat_book_label_through": "Through-line",
   "ui.map_chat_book_label_reader": "Reader",
   "ui.map_chat_book_label_goal": "Goal",
@@ -2903,9 +2929,6 @@ export const en = {
   "ui.settings_book_proof_name": "AI proofread (different from the author)",
   "ui.settings_book_proof_desc":
     "Checks each chapter's facts, numbers, consistency and citations and fixes what it finds. Best a different model from the author; Opus is suggested when the author is Sonnet.",
-  "ui.settings_book_calls_name": "AI calls per book",
-  "ui.settings_book_calls_desc":
-    "A book pauses when it has used this many AI calls (50 to 2000, default 300). Only new books use a changed number; after a pause, Add 100 calls continues it.",
   "ui.settings_book_note": "Changes apply from the next pipeline run; a run in progress is not affected.",
   "ui.settings_group_ai": "AI",
   "ui.settings_group_notes": "Notes",
@@ -3509,7 +3532,7 @@ export const en = {
     "The AI plans, writes, finds pictures for and proofreads every chapter; after planning it stops so you can check the direction.",
   "ui.book_start_intro_ask":
     "The AI fills in the whole-book settings from what you say here; after planning it stops so you can check the direction.",
-  "ui.book_start_advanced": "Advanced settings (models, reader, tone… seven in all)",
+  "ui.book_start_advanced": "Advanced settings (models, reader, tone… six in all)",
   "ui.book_start_estimate_0_1_2": "{0} cards · about {1} · about {2} AI calls",
   "ui.book_start_tip_plan":
     "Reads the whole map and decides the book's structure, what each chapter covers and how chapters connect. It needs deep thinking: the strongest model is best.",
@@ -3582,10 +3605,7 @@ export const en = {
   "ui.book_fail_backup": "Backing up the original note failed, so it stopped to protect your content",
   "ui.book_fail_discarded": "The content changed during the run, so the result was dropped",
   "ui.book_fail_card_removed": "A card is not on the map or cannot be read",
-  "ui.book_fail_no_body":
-    "The chapter note has no body section the program can write into (its section markers are gone). Restore the note to a version with the section using Obsidian's File recovery, then try again",
   "ui.book_fail_other": "An unexpected error happened",
-  "ui.book_fail_nothing_written": "No chapter was written this time (every AI call failed); press Retry later",
   "ui.book_resume": "Continue from where it stopped",
   "ui.book_restart": "Change settings and start over",
   "ui.book_map_changed_0_1": "The map changed: {0} chapters added, {1} removed",
@@ -3594,8 +3614,6 @@ export const en = {
   "ui.book_map_keep": "Carry on as before (without the new cards)",
   "ui.book_refused_empty":
     "This mind map has only a root topic and no chapter cards, so there is nothing to write. Add chapter cards first.",
-  "ui.book_refused_no_root":
-    "This mind map has no topics yet, so there is nothing to write. Add a root topic and some chapter cards first.",
   "ui.book_refused_not_stopped": "The picture book is waiting at a check point. Stop it first, then give it up.",
   "ui.book_refused_notes_busy": "The notes of a chapter are already being applied.",
   "ui.book_refused_drive_running": "The picture book is running. Apply the notes when it stops or finishes.",
@@ -3759,6 +3777,7 @@ export const en = {
   "ui.book_reason_backup_failed": "the backup failed, so the original was not rewritten",
   "ui.book_reason_discarded": "the note changed while writing, so the result was discarded",
   "ui.book_reason_empty_list": "there is no checklist",
+  "ui.book_reason_no_body": "the card has no body to proofread",
   "ui.book_reason_invalid_reply": "the AI reply had the wrong format",
   "ui.book_reason_failed": "the call failed",
   "ui.book_reason_author_failed": "the writing call failed",
@@ -3767,7 +3786,6 @@ export const en = {
   "ui.book_reason_no_open_page": "no source page was opened while proofreading",
   "ui.book_reason_chapters_too_long": "the chapter list is too long for one planning request",
   "ui.book_reason_all_facts_unverified": "none of the factual items could be verified",
-  "ui.book_reason_no_body": "the note has no body section to write into",
   "ui.book_reason_unsafe_body":
     "the written text did not pass the safety check; nothing was written and the card was left as it was",
   "ui.book_reason_fix_no_edits": "the automatic fix gave no usable edit, so the chapter was left as it was",

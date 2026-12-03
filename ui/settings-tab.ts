@@ -1,4 +1,3 @@
-import { clampBudgetLimit, MAX_BUDGET_LIMIT, MIN_BUDGET_LIMIT } from "../core/book/types";
 import type VisualAgentMapPlugin from "../main";
 import { SUPPORTED_LANGUAGES, t, type TranslationKey } from "../i18n";
 import { normalizeReasoningLevel } from "../repository";
@@ -611,22 +610,6 @@ export function renderBookModelSetting(
     });
   });
 }
-/** The per-book AI call limit: a number box that saves a whole number from 50 to 2000 (anything else snaps back to the nearest allowed value or 300). */
-export function renderBookCallLimitSetting(setting: Setting, plugin: VisualAgentMapPlugin): void {
-  setting.setName(t("ui.settings_book_calls_name")).setDesc(t("ui.settings_book_calls_desc"));
-  setting.addText(text => {
-    text.setValue(String(plugin.settings.bookCallLimit));
-    text.inputEl.type = "number";
-    text.inputEl.min = String(MIN_BUDGET_LIMIT);
-    text.inputEl.max = String(MAX_BUDGET_LIMIT);
-    text.inputEl.setAttribute("aria-label", t("ui.settings_book_calls_name"));
-    text.inputEl.addEventListener("change", () => {
-      plugin.settings.bookCallLimit = clampBudgetLimit(text.getValue());
-      text.setValue(String(plugin.settings.bookCallLimit));
-      void plugin.saveSettings();
-    });
-  });
-}
 export class VisualAgentMapSettingTab extends PluginSettingTab {
   private readonly modelSelects = new Set<HTMLSelectElement>();
   private readonly bookModelSelects = new Set<HTMLSelectElement>();
@@ -984,10 +967,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
             render: (setting: Setting) =>
               renderBookModelSetting(setting, this.plugin, spec, select => this.bookModelSelects.add(select))
           })),
-          {
-            name: t("ui.settings_book_calls_name"),
-            render: (setting: Setting) => renderBookCallLimitSetting(setting, this.plugin)
-          },
           {
             name: t("ui.settings_book_note"),
             render: (setting: Setting) => setting.setName(t("ui.settings_book_note"))

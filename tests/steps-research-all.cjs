@@ -165,17 +165,12 @@ test('menu: sources give local first then web; no sources shows only web; a runn
   assert.deepEqual(plain(M.researchAllMenu(true, true)), [{ kind: 'stop' }]);
 });
 
-test('wiring: the toolbar button follows Run all (owner 2026-12-03), a narrow header lists its choices in ⋯, ⋯ no longer has it, and startMultiResearch takes explicit ids last', () => {
+test('wiring: the menu item sits under Build Analysis Tree and startMultiResearch takes explicit ids last', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(view, /this\.renderRunAllButton\(headerActions\);\s*headerActions\.querySelector\("\.vam-run-all"\)\?\.addClass\("vam-header-wide"\);\s*this\.renderResearchAllButton\(headerActions\);/);
-  const button = view.slice(view.indexOf('private renderResearchAllButton('), view.indexOf('private whenEditing('));
-  assert.match(button, /researchAllMenu\(/, 'the button looks at the menu entries on the press');
-  const narrow = view.slice(view.indexOf('private narrowHeaderItems('), view.indexOf('private renderHiddenAimMapTools('));
-  assert.match(narrow, /researchAllMenu\(/, 'a narrow header lists the choices in ⋯');
-  const actions = view.slice(view.indexOf('private openMapActions('), view.indexOf('private showMenuUnder('));
-  assert.ok(actions.length > 0 && !actions.includes('researchAllMenu('), '⋯ itself no longer has it');
+  const build = view.indexOf('add(t("ui.analysis_build_title")');
+  assert.ok(build > 0 && view.indexOf('researchAllMenu(', build) > build && view.indexOf('researchAllMenu(', build) - build < 200);
   assert.match(view, /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
-  assert.match(view, /stopBookRunOfMap\("[^"]*"\);\s*\/\/[^\n]*\n\s*this\.stopResearchAll\(\);/, 'switching maps stops it');
+  assert.match(view, /bookPipelineRuns\?\.stop\(this\.path\);\s*\/\/[^\n]*\n\s*this\.stopResearchAll\(\);/, 'switching maps stops it');
   assert.match(view, /async onClose\(\)[^]*?this\.exitPresentation\(false\);\s*this\.stopResearchAll\(\);/, 'closing the view stops it');
 });
 
@@ -229,24 +224,4 @@ test('coordinator: after launch the external signal no longer reaches the batch;
   assert.equal(seen.multi.aborted, false, 'the user multi-research batch survives');
   assert.equal(coordinator.isRunning('multi-research:m.md'), true);
   coordinator.stop('multi-research:m.md');
-});
-
-test('(b) wiring: a multi-research run started with a batch key (research all) posts no notice of its own; onSettled still runs', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const at = view.indexOf('ui.multi_research_stopped');
-  assert.ok(at > 0);
-  const before = view.slice(Math.max(0, at - 700), at);
-  assert.match(before, /if \(!batchKey\)\s*new Notice\(/, 'the notice is skipped when a batch key is given');
-  assert.match(view.slice(at, at + 900), /onSettled\?\.\(web\);/, 'the outcome callback is not skipped');
-});
-
-test('research all keeps its one notice and puts the leaf batches\' web lines in it', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const at = view.indexOf('const result = await runResearchAll(');
-  assert.ok(at > 0);
-  const after = view.slice(at, at + 900);
-  assert.equal((after.match(/new Notice\(/g) || []).length, 2, 'one not-started notice and one outcome notice');
-  assert.match(after, /ui\.research_all_finished_0_1_2[\s\S]*\.\.\.researchWebLines\(web\)/, 'the outcome notice carries the web lines');
-  const start = view.slice(view.lastIndexOf('const run = async', at), at);
-  assert.match(start, /settledWeb => \{[\s\S]*web\.searches \+= settledWeb\.searches/, 'each leaf batch adds its tally');
 });

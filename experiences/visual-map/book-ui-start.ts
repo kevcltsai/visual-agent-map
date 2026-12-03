@@ -192,11 +192,6 @@ export interface BookStartInput {
   onStart: (patch: BookSettingsPatch, models: BookStartModels) => void;
   /** Called when the card closes for any reason: a suggestion still being made is dropped. */
   onClose?: () => void;
-  /**
-   * Asks the host for the grey suggestions (an AI call): once, when the fields are first shown (Advanced settings opened; at
-   * once on a card without the fold), never when the card opens. The answer comes back through {@link BookStartModal.setSuggestions}.
-   */
-  requestSuggestions?: () => void;
 }
 
 const FIELD_LABEL: Record<BookSettingField, TranslationKey> = {
@@ -392,7 +387,6 @@ export class BookStartModal extends Modal {
   private fields: BookSettingsFields | null = null;
   private suggested: BookSettings = {};
   private suggestingEl: HTMLElement | null = null;
-  private suggestionsAsked = false;
   private settingsEl: HTMLElement | null = null;
   private estimateEl: HTMLElement | null = null;
   /** The chat with the chief editor (only with `editSettings`): the turn in flight, the finished turns, and what each field was set to by the editor. */
@@ -460,30 +454,20 @@ export class BookStartModal extends Modal {
     settings.setAttr("role", "group");
     settings.setAttr("aria-label", t("ui.book_start_settings"));
     settings.createEl("strong", { text: t("ui.book_start_settings") });
+    // While the suggestions are being made: a spinner beside the line and a shimmer in each empty field (CSS, .is-loading). With the
+    // chief editor the line sits under the request box, where it says why Send waits.
+    this.suggestingEl = (ask ?? settings).createEl("p", { cls: "vam-book-start-suggesting" });
+    this.suggestingEl.createSpan({ cls: "vam-book-start-spinner", attr: { "aria-hidden": "true" } });
+    this.suggestingEl.createSpan({ text: t(ask ? "ui.book_start_suggesting_ask" : "ui.book_start_suggesting") });
+    this.suggestingEl.setAttr("role", "status");
+    settings.addClass("is-loading");
     this.settingsEl = settings;
-    // The grey suggestions cost an AI call: asked when the fields are first shown, never on open (B5: every open spent one).
-    const askSuggestions = (): void => {
-      if (this.suggestionsAsked || !this.input.requestSuggestions || this.started) return;
-      this.suggestionsAsked = true;
-      // While the suggestions are being made: a spinner beside the line and a shimmer in each empty field (CSS, .is-loading). With the
-      // chief editor the line sits under the request box, where it says why Send waits.
-      this.suggestingEl = (ask ?? settings).createEl("p", { cls: "vam-book-start-suggesting" });
-      this.suggestingEl.createSpan({ cls: "vam-book-start-spinner", attr: { "aria-hidden": "true" } });
-      this.suggestingEl.createSpan({ text: t(ask ? "ui.book_start_suggesting_ask" : "ui.book_start_suggesting") });
-      this.suggestingEl.setAttr("role", "status");
-      settings.addClass("is-loading");
-      this.refreshSend();
-      this.input.requestSuggestions();
-    };
     this.fields = renderBookSettingsFields(
       settings,
       this.input.settings,
       this.input.deletedChapterTitles,
       this.input.chapterTitles
     );
-    // After the fields exist: a suggestion that comes back at once still shows in them.
-    if (advanced) advanced.addEventListener("toggle", () => advanced.open && askSuggestions());
-    else askSuggestions();
     for (const [field, area] of this.fields.areas) area.addEventListener("input", () => this.refreshMark(field));
     this.refreshEstimate();
     const actions = modalActions(this);

@@ -85,13 +85,8 @@ test('merge into a parent: a new name changes only the title; the parent keeps i
 // text; the program's fingerprint is taken from the text as committed, so the merged chapter is not "hand-edited" afterwards.
 async function bookHarness(titles) {
   const h = await harness(titles);
-  h.view.map.bookPipeline = {
-    v: 2, runId: 'r1', phase: 'drafting', status: 'stopped', stopEpoch: 0, revision: 1, budget: { used: 0, limit: 300 },
-    order: h.nodes.map(n => n.id),
-    chapters: Object.fromEntries(h.nodes.map(n => [n.id, { title: titles[h.nodes.indexOf(n)], path: n.path, rev: 1, state: 'planned', attempts: 0 }])),
-    bibleRev: 1, factsKey: 'k', startedAt: '2026-12-02T00:00:00Z', phaseStartedAt: '2026-12-02T00:00:00Z'
-  };
-  h.view.bookPipelineSeen = null; // the view memoizes per map object; this test changes the map in place
+  const { newBookPipeline } = S.load('core/book-pipeline/machine.ts');
+  h.view.map.bookPipeline = newBookPipeline({ runId: 'r1', order: h.nodes.map(n => n.id), now: 'a' });
   await h.repo.saveMap(MAP, h.view.map);
   // Like Obsidian's FileManager.renameFile: the links to a moved note follow it.
   const rename = h.app.fileManager.renameFile;
@@ -102,7 +97,7 @@ async function bookHarness(titles) {
   };
   return h;
 }
-const { bodyStateRaw } = S.load('core/book/chapter-file.ts');
+const { bodyStateRaw } = S.load('core/book-pipeline/body-integrity.ts');
 
 test('book map, merge into a parent: links rewritten at commit leave the merged chapter clean, and undo still works', async () => {
   const h = await bookHarness(['Users', 'Kid1', 'Kid2']);

@@ -8,6 +8,10 @@ Start with a question, a topic or a picture. VAM's AI lays it out as a visual ma
 
 [**Get started**](#get-started) · [See the 0.36.0 release](https://github.com/kevcltsai/visual-agent-map/releases/tag/0.36.0) · [Installation guide](INSTALL.md)
 
+https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
+
+*Illustrative animation, not a screen recording; on-screen text is in Chinese. It includes features arriving in the next version, such as Research all.*
+
 ## Mind map: from one question to topics
 
 ![A Visual Agent Map mind map in Obsidian with one question split into connected topic cards](assets/screenshots/map-overview.png)

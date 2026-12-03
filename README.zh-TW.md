@@ -8,6 +8,10 @@
 
 [**開始使用**](#開始使用) · [查看 0.36.0 正式版](https://github.com/kevcltsai/visual-agent-map/releases/tag/0.36.0) · [安裝指南](INSTALL.md)
 
+https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
+
+*示意動畫，非實際操作錄影。包含下一版才有的功能，例如「全部研究」。*
+
 ## 心智圖：從一個問題拆成議題
 
 ![Obsidian 中的 Visual Agent Map 心智圖，一個問題拆成相連的議題卡片](assets/screenshots/map-overview.png)

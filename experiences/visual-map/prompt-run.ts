@@ -24,6 +24,13 @@ export interface PromptNoteRef {
 }
 export type PromptNoteOf = (id: string) => PromptNoteRef | undefined;
 
+declare const __VAM_HIDE_AI_CARDS__: boolean | undefined;
+/**
+ * The AI card feature is hidden in the shipped build (owner 2026-12-03): no entry to make, set up or run one, and a saved
+ * AI card draws as an ordinary card. Its note data is read and protected as before.
+ */
+export const aiCardsHidden = (): boolean => typeof __VAM_HIDE_AI_CARDS__ !== "undefined" && __VAM_HIDE_AI_CARDS__;
+
 export const isAiCard = (note: PromptNoteRef | undefined): boolean =>
   !!note && note.aiCard === true && (note.prompt ?? "").trim() !== "";
 
@@ -33,7 +40,8 @@ export function hasAiCard(nodes: readonly PromptNodeRef[], noteOf: PromptNoteOf)
 }
 
 /** An edge is drawn with an arrow at the parent's end when the parent is an AI card (it reads its children's summaries). */
-export const isPromptEdge = (noteOf: PromptNoteOf, parentId: string): boolean => isAiCard(noteOf(parentId));
+export const isPromptEdge = (noteOf: PromptNoteOf, parentId: string): boolean =>
+  !aiCardsHidden() && isAiCard(noteOf(parentId));
 
 const SOURCE_LINE = /^[\s>]*(?:資料來源|资料来源|数据来源|sources?)\s*[:：]\s*(.*)$/i;
 /**

@@ -2,7 +2,7 @@ import type { Menu } from "obsidian";
 import type { TranslationKey } from "../../i18n";
 import type { MapNode } from "../../map-model";
 import { MAP_KEYBOARD_SHORTCUTS } from "../../ui/modals/keyboard-shortcuts-modal";
-import { isAiCard, type PromptNoteRef } from "./prompt-run";
+import { aiCardsHidden, isAiCard, type PromptNoteRef } from "./prompt-run";
 import type { MapCommandAction } from "./view";
 
 /**
@@ -981,10 +981,13 @@ export const CARD_COMMANDS: readonly { commandId: string; mapAction: MapCommandA
   { commandId: "map-keyboard-shortcuts", mapAction: "shortcuts", action: "shortcuts" }
 ];
 
+/** The actions that make or set up an AI card from an ordinary card or the empty canvas. */
+const AI_CARD_ENTRIES: readonly CardActionId[] = ["ai-root", "edge-ai-card", "ai-card"];
+
 /** What the context is about: one canvas image, one card (ordinary or AI), a selection, or the map. */
 export function cardActionKind(ctx: CardActionContext): CardScope {
   if (ctx.image) return "image";
-  if (ctx.node) return isAiCard(ctx.note(ctx.node.id)) ? "ai-card" : "card";
+  if (ctx.node) return !aiCardsHidden() && isAiCard(ctx.note(ctx.node.id)) ? "ai-card" : "card";
   return ctx.ids.length ? "multi" : "map";
 }
 
@@ -1015,7 +1018,7 @@ export function actionsFor(
             (action.scope.includes(kind) || (kind !== "image" && action.scope.includes("map"))) &&
             (!toolbar || toolbar.includes(action.id))
         )
-  ).filter(action => action.applies?.(ctx) ?? true);
+  ).filter(action => !(aiCardsHidden() && AI_CARD_ENTRIES.includes(action.id)) && (action.applies?.(ctx) ?? true));
   if (toolbar) offered.sort((a, b) => toolbar.indexOf(a.id) - toolbar.indexOf(b.id));
   return offered.map(action => ({ action, availability: action.available(ctx) }));
 }

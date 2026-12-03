@@ -685,6 +685,7 @@ import {
   aiCardTitle,
   hasAiCard,
   isPromptEdge,
+  aiCardsHidden,
   isAiCard,
   joinPrompt,
   splitPrompt,
@@ -6057,7 +6058,7 @@ export class VisualAgentMapView extends ItemView {
           )
       );
     menu.addSeparator();
-    if (!this.bookLock().ai)
+    if (!aiCardsHidden() && !this.bookLock().ai)
       menu.addItem(item => {
         item
           .setTitle(t("ui.ai_card"))
@@ -7406,6 +7407,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The toolbar's ghost 「▶ 全部執行」: disabled without an AI card; while it runs a progress ring and "n / N", a press stops it. */
   private renderRunAllButton(parent: HTMLElement): void {
+    if (aiCardsHidden()) return;
     const state = this.shownPromptBatch();
     const button = parent.createEl("button", { cls: "vam-run-all", attr: { type: "button" } });
     if (state) {
@@ -12088,7 +12090,7 @@ export class VisualAgentMapView extends ItemView {
       }
     ];
     // The AI card entry opens the usual setup popover; the card is made only when it is saved (V3.3 A7).
-    if (!this.bookLock().ai)
+    if (!aiCardsHidden() && !this.bookLock().ai)
       entries.push({
         kind: "ai",
         label: t("ui.card_edge_ai"),
@@ -15222,7 +15224,12 @@ export class VisualAgentMapView extends ItemView {
     // placed in the middle of the canvas must stay uncovered.
     const add = box.createEl("button", { cls: "mod-cta vam-empty-add", text: t("ui.add_first_topic") });
     // The AI root opens the AI card setup with no parent; the card is made only when it is saved (V3.3 A7).
-    if (this.cardTextEditable() && !this.bookLock().ai && isManagedMapPath(this.plugin.settings, this.path)) {
+    if (
+      !aiCardsHidden() &&
+      this.cardTextEditable() &&
+      !this.bookLock().ai &&
+      isManagedMapPath(this.plugin.settings, this.path)
+    ) {
       const ai = box.createEl("button", { cls: "vam-empty-add-ai", text: t("ui.empty_add_ai_root") });
       ai.setAttr("aria-label", t("ui.empty_add_ai_root_label"));
       ai.addEventListener("click", event => {
@@ -17875,7 +17882,8 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Keep editing in the center; the right-hand leaf is for reading only. */
   private openAiCardPopover(node: MapNode | null, parent: MapNode | null = null, afterTextId?: string): void {
-    if (this.closed || !this.map || this.notesLoading() || this.presentation || this.bookLock().ai) return;
+    if (aiCardsHidden() || this.closed || !this.map || this.notesLoading() || this.presentation || this.bookLock().ai)
+      return;
     if (node ? this.aiLockReason("write", [node.id]) : false) {
       new Notice(t("ui.ai_locked_notice"));
       return;
@@ -23424,7 +23432,7 @@ export class VisualAgentMapView extends ItemView {
     promptChips.get(header)?.forEach(chip => chip.remove());
     promptChips.delete(header);
     delete card.dataset.aiCard;
-    if (!note || !isAiCard(note)) return;
+    if (aiCardsHidden() || !note || !isAiCard(note)) return;
     card.dataset.aiCard = "true";
     const title = card.querySelector<HTMLElement>(".vam-card-title");
     const parts: HTMLElement[] = [];

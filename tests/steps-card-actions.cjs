@@ -652,8 +652,8 @@ test('card actions: the A7 AI entries, edge "✦ AI card" and empty-canvas "✦ 
   eq(run('ai-root', null, 'canvas', { emptyCanvas: true }), [['setupAiCard', null]]);
   // The source gates the registry mirrors.
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /if \(!this\.bookLock\(\)\.ai\)\s*entries\.push\(\{\s*kind: "ai",[\s\S]{0,160}onClick: \(\) => this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, node\)\)/);
-  assert.match(view, /if \(this\.cardTextEditable\(\) && !this\.bookLock\(\)\.ai && isManagedMapPath\(this\.plugin\.settings, this\.path\)\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
+  assert.match(view, /if \(!aiCardsHidden\(\) && !this\.bookLock\(\)\.ai\)\s*entries\.push\(\{\s*kind: "ai",[\s\S]{0,160}onClick: \(\) => this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, node\)\)/);
+  assert.match(view, /if \(\s*!aiCardsHidden\(\) &&\s*this\.cardTextEditable\(\) &&\s*!this\.bookLock\(\)\.ai &&\s*isManagedMapPath\(this\.plugin\.settings, this\.path\)\s*\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
 });
 
 // Analysis trees (v3 M1-M4): the conclusion and its evidence leave out five entries; Top-down cards keep every one.
@@ -686,4 +686,16 @@ test('analysis tree menus: M4 a Top-down card (null or no role) keeps every entr
   // Snapshot of the lists before analysis trees existed.
   eq(before.more.a, ['card-settings', 'focus-branch', 'add-summary-field', 'select-subtopics', 'summary-add', 'tidy-branch', 'note-style', 'ai-card', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'toggle-collapse', 'remove']);
   eq(before.context.b, ['research', 'style', 'open-note', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'ai-card', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'remove']);
+});
+
+test('hidden AI cards (the shipped build): no entry to make, set up or run one, and a saved AI card is offered as an ordinary card', () => {
+  const hidden = S.load('experiences/visual-map/card-actions.ts', { obsidian }, {}, { define: { __VAM_HIDE_AI_CARDS__: 'true' } });
+  const entries = ['ai-root', 'edge-ai-card', 'ai-card', 'run-card', 'run-stop', 'ai-lock', 'ai-settings', 'stop-run-all'];
+  assert.equal(hidden.cardActionKind(ctxFor('ai', 'normal')), 'card');
+  for (const target of ['a', 'ai', null])
+    for (const surface of ['toolbar', 'more', 'context', 'edge', 'canvas', 'command']) {
+      const ids = hidden.actionsFor(surface, ctxFor(target, 'normal', { emptyCanvas: target === null })).map(entry => entry.action.id);
+      assert.deepEqual(entries.filter(id => ids.includes(id)), [], `${surface} ${target}`);
+    }
+  assert.equal(S.load('experiences/visual-map/prompt-run.ts', {}, {}, { define: { __VAM_HIDE_AI_CARDS__: 'true' } }).isPromptEdge(() => ({ prompt: 'p', aiCard: true }), 'a'), false);
 });

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-03
+
 ### A rebuilt picture book
 
 Ask for a book in plain words and confirm the plan; the AI then drafts, revises, edits and proofreads it.
@@ -33,7 +35,7 @@ Select several cards to merge them or change their colour and size, or search al
 
 - "Use AI on selection" is replaced by annotations. Map goals, relevance tiers and priority, progress, flag and face markers are no longer shown.
 - An unfinished picture book from 0.36.0 cannot be continued; giving it up keeps the chapters already written.
-- The next release is licensed under `AGPL-3.0-only`. Published versions 0.22.0–0.36.0 remain under Apache-2.0; 0.21.0 and earlier remain under AGPL-3.0-only.
+- From 0.37.0, VAM is licensed under `AGPL-3.0-only`. Published versions 0.22.0–0.36.0 remain under Apache-2.0; 0.21.0 and earlier remain under AGPL-3.0-only.
 
 ### Fixes
 

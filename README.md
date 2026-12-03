@@ -6,11 +6,11 @@
 
 Start with a question, a topic or a picture. VAM's AI lays it out as a visual map, researches it with you, and keeps everything as editable Markdown in your vault.
 
-[**Get started**](#get-started) · [See the 0.36.0 release](https://github.com/kevcltsai/visual-agent-map/releases/tag/0.36.0) · [Installation guide](INSTALL.md)
+[**Get started**](#get-started) · [Latest release](https://github.com/kevcltsai/visual-agent-map/releases/latest) · [Installation guide](INSTALL.md)
 
 https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
 
-*Illustrative animation, not a screen recording; on-screen text is in Chinese. It includes features arriving in the next version, such as Research all.*
+*Illustrative animation, not a screen recording; on-screen text is in Chinese. It includes features new in 0.37.0, such as Research all.*
 
 ## Mind map: from one question to topics
 
@@ -45,7 +45,7 @@ VAM has no telemetry and stores no API keys. AI features start the Codex or Clau
 
 ## Credits and license
 
-The unreleased 0.36.1 candidate is licensed under AGPL-3.0-only. Published versions 0.22.0–0.36.0 remain under Apache-2.0, while 0.21.0 and earlier remain under AGPL-3.0-only. The Visual Agent Map name and logo are not licensed; see [NOTICE](NOTICE).
+Version 0.37.0 (requires Obsidian 1.13.7+) is licensed under AGPL-3.0-only. Published versions 0.22.0–0.36.0 remain under Apache-2.0, while 0.21.0 and earlier remain under AGPL-3.0-only. The Visual Agent Map name and logo are not licensed; see [NOTICE](NOTICE).
 
 [Report an issue](https://github.com/kevcltsai/visual-agent-map/issues) · [Changelog](CHANGELOG.md) · [AGPL-3.0-only](LICENSE) · [Retained Apache-2.0](LICENSES/Apache-2.0.txt)
 

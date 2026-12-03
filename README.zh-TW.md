@@ -6,11 +6,11 @@
 
 從一個問題、一個議題或一張圖片開始。VAM 的 AI 把它排成視覺化地圖、陪你研究，所有內容都是 Vault 裡可編輯的 Markdown。
 
-[**開始使用**](#開始使用) · [查看 0.36.0 正式版](https://github.com/kevcltsai/visual-agent-map/releases/tag/0.36.0) · [安裝指南](INSTALL.md)
+[**開始使用**](#開始使用) · [查看最新正式版](https://github.com/kevcltsai/visual-agent-map/releases/latest) · [安裝指南](INSTALL.md)
 
 https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
 
-*示意動畫，非實際操作錄影。包含下一版才有的功能，例如「全部研究」。*
+*示意動畫，非實際操作錄影。包含 0.37.0 新增的功能，例如「全部研究」。*
 
 ## 心智圖：從一個問題拆成議題
 
@@ -45,7 +45,7 @@ VAM 不含遙測，也不儲存 API key。AI 功能會在你的電腦上另外�
 
 ## 致謝與授權
 
-尚未發佈的 0.36.1 候選版採用 AGPL-3.0-only。已發佈的 0.22.0–0.36.0 仍採 Apache-2.0，0.21.0 及更早版本仍採 AGPL-3.0-only。Visual Agent Map 名稱與標誌不在授權範圍內，詳見 [NOTICE](NOTICE)。
+0.37.0 版（需要 Obsidian 1.13.7+）採用 AGPL-3.0-only。已發佈的 0.22.0–0.36.0 仍採 Apache-2.0，0.21.0 及更早版本仍採 AGPL-3.0-only。Visual Agent Map 名稱與標誌不在授權範圍內，詳見 [NOTICE](NOTICE)。
 
 [回報問題](https://github.com/kevcltsai/visual-agent-map/issues) · [版本紀錄](CHANGELOG.md) · [AGPL-3.0-only](LICENSE) · [保留的 Apache-2.0](LICENSES/Apache-2.0.txt)
 

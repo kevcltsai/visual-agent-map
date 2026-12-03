@@ -562,11 +562,20 @@ test('P8c bar: while running the bar says how many chapters the AI is fixing and
   assert.equal(one(bar, 'vam-book-now').children.some(child => child.cls?.includes('vam-book-ai-counts')), true);
   const words = texts(bar).join('|');
   assert.ok(!/要你看|需人看|驗收|仍要完成/.test(words), words);
-  // gate 2 and a gate 1 without a plan review are the writing state; nothing drives them after a reload, so they read as stopped
+  // gate 2 is the writing state; nothing drives it after a reload, so it reads as stopped
   const gate2 = bundle.bookBarState(aiData({ phase: 'gate2' }), { ...writingProgress, phase: 'gate2' }, () => undefined);
   assert.equal(gate2.mode, 'writing');
   assert.equal(bundle.bookBarState(aiData({ phase: 'gate2' }), undefined, () => undefined).mode, 'stopped');
-  assert.equal(bundle.bookBarState(aiData({ phase: 'gate1', trial: ['a'] }), { ...writingProgress, phase: 'gate1' }, () => undefined).mode, 'writing');
+});
+
+test('decision 6: a reload at either gate 1 stop (plan review or trial review) returns to the same gate, never "stopped"', () => {
+  for (const planReview of [true, false]) {
+    const data = aiData({ phase: 'gate1', trial: ['a'], ...(planReview ? { planReview: true } : {}) });
+    const state = bundle.bookBarState(data, undefined, () => undefined);
+    assert.equal(state.mode, 'gate1', `planReview ${planReview}`);
+    assert.equal(state.planReview === true, planReview);
+    assert.equal(bundle.bookBarState(data, { ...writingProgress, phase: 'gate1', active: false }, () => undefined).mode, 'gate1');
+  }
 });
 
 test('P8c bar: the plan review has two buttons (go and stop) and one hint line; no summary or back-to-plan button, no counts sentence, no progress track', () => {

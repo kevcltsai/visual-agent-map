@@ -160,8 +160,9 @@ export function bookBarState(
   const total = progress?.total ?? order.length;
   const budget = progress?.budget ?? data.budget;
   const failure = progress ? progress.failureCode : data.failureCode;
-  // The trial and the final gate pass by themselves now: a run in one of them reads as writing (and as stopped when nothing drives it).
-  const writingLike = phase === "writing" || phase === "gate2" || (phase === "gate1" && !data.planReview);
+  // The final gate passes by itself: a run in it reads as writing (and as stopped when nothing drives it). Both gate 1 stops (the plan
+  // review and the trial's review) wait for the owner, so after a reload they read as the same gate, never as stopped.
+  const writingLike = phase === "writing" || phase === "gate2";
   const interrupted = (phase === "planning" || writingLike) && !active;
   const mapChange =
     status === "stopped" && pauseReason === "map" && !active

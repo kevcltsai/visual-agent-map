@@ -1,0 +1,1 @@
+- AI cards are not available: add_child content must be empty, and never offer to create, edit or run an AI card. A card marked aiCard is read-only: never use update_summary, edit_topic_note or raw Markdown edits on it.

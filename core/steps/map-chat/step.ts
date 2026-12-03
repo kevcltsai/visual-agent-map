@@ -14,7 +14,7 @@ import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { ANCHOR_LIMIT, ANCHOR_RELATION_LIMIT, NOTE_LIMIT } from "../../../experiences/visual-map/canvas-items";
 import type { MapChatContext, MapChatImageScope, MapChatRelation } from "../../map-chat-context";
 import { parseEdit } from "../../book/steps";
-import { aiCardsHidden } from "../../../experiences/visual-map/prompt-run";
+import { aiCardsHidden } from "../../ai-cards-hidden";
 import type { ChatStructureItem } from "../../book/structure";
 import { BOOK_ARCHITECTURES, BOOK_ROLES, type BibleEdit } from "../../book/types";
 import {
@@ -39,6 +39,8 @@ import languageZh from "./language.zh.md";
 import steerTemplate from "./steer.en.md";
 import templateEn from "./prompt.en.md";
 import templateZh from "./prompt.zh.md";
+import hiddenAiCardsEn from "./ai-cards-hidden.en.md";
+import hiddenAiCardsZh from "./ai-cards-hidden.zh.md";
 import conciseEn from "./style.concise.en.md";
 import conciseZh from "./style.concise.zh.md";
 
@@ -110,10 +112,6 @@ export const MAP_CHAT_ANCHOR_PREFIX = "anchor:";
 /** Actions that make, set up or run an AI card: not offered while the feature is hidden. */
 const isAiCardKind = (kind: string): boolean => kind === "configure_ai_card";
 const isAiCardRun = (action: string): boolean => action === "run_living_card" || action === "run_living_all";
-const AI_CARDS_HIDDEN_LINE = {
-  en: "- AI cards are not available: add_child content must be empty, and never offer to create, edit or run an AI card. A card marked aiCard is read-only: never use update_summary, edit_topic_note or raw Markdown edits on it.",
-  zh: "- AI 卡功能目前不提供：add_child 的 content 必須留空，不可提議建立、編輯或執行 AI 卡。標記 aiCard 的卡片唯讀：不可用 update_summary、edit_topic_note 或任意 Markdown 編輯改它。"
-};
 /** Prefix of a temporary id a reply gives to a card it creates itself; `ref: "n1"` is named `new:n1` by later actions. */
 export const MAP_CHAT_NEW_PREFIX = "new:";
 const REF_FORMAT = /^[A-Za-z0-9_-]{1,40}$/;
@@ -1438,7 +1436,7 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
     const zh = instructionLanguageOf(language) === "zh";
     const template = zh ? templateZh : templateEn;
     const offered = aiCardsHidden()
-      ? template.replace(/^- configure_ai_card.*$/m, AI_CARDS_HIDDEN_LINE[zh ? "zh" : "en"])
+      ? template.replace(/^- configure_ai_card.*$/m, (zh ? hiddenAiCardsZh : hiddenAiCardsEn).trim())
       : template;
     return renderTemplate(offered, {
       styleInstruction: zh ? conciseZh : conciseEn,

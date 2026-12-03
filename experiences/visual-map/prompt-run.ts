@@ -8,6 +8,7 @@
  * through it, and their failure does not block its parent).
  */
 import type { LivingSettlement } from "./living-node-execution";
+import { aiCardsHidden } from "../../core/ai-cards-hidden";
 
 /** "waiting": queued in this round, not reached yet. */
 export type PromptRunStatus = "idle" | "waiting" | "running" | "done" | "blocked";
@@ -24,13 +25,7 @@ export interface PromptNoteRef {
 }
 export type PromptNoteOf = (id: string) => PromptNoteRef | undefined;
 
-declare const __VAM_HIDE_AI_CARDS__: boolean | undefined;
-/**
- * The AI card feature is hidden in the shipped build (owner 2026-12-03): no entry to make, set up or run one, and a saved
- * AI card draws as an ordinary card. Its note data is read and protected as before.
- * A build with VAM_SHOW_AI_CARDS=1 shows it again (the scripts/scenarios/kf-* runs need that).
- */
-export const aiCardsHidden = (): boolean => typeof __VAM_HIDE_AI_CARDS__ !== "undefined" && __VAM_HIDE_AI_CARDS__;
+export { aiCardsHidden };
 
 export const isAiCard = (note: PromptNoteRef | undefined): boolean =>
   !!note && note.aiCard === true && (note.prompt ?? "").trim() !== "";

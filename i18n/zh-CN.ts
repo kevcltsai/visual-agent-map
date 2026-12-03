@@ -3723,7 +3723,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_say_done_review_0": "完成，但 {0} 张需要你看。",
   "ui.book_say_done_review_sub_0": "橙灯的卡打开就看得到问题在哪；其他 {0} 张都写完、校对完了。",
   "ui.book_say_stopped": "已停止。",
-  "ui.book_say_stopped_sub": "在图文书进度栏按「从停处继续」就会接着做。",
+  "ui.book_say_stopped_sub": "在图文书进度栏按“从停处继续”就会接着做。",
   "ui.book_foot_0_1_2": "完成 {0}%（{1} / {2} 盏灯）",
   "ui.book_bar_trial_go_0": "先试写 {0} 张",
   "ui.book_bar_plan_go_all": "方向对，全部开始写",

@@ -2,9 +2,42 @@
 
 ## [Unreleased]
 
+### A rebuilt picture book
+
+Ask for a book in plain words and confirm the plan; the AI then drafts, revises, edits and proofreads it.
+
+- Chapters are compared for conflicting facts before the final edit, and you can ask for a different picture for any picture slot.
+- Set how many AI calls a new book may use, and add more when they run out.
+
+### A map chat that shows its work
+
+Type a rough idea and press "Complete my prompt"; after building a tree the chat offers up to three next steps you can send with one click.
+
+- Changes you did not ask for wait as a plan, and answers say whether they come from your notes, research sources or inference.
+- Compare cards in a table, review suggested relations, and bring in cards found in your other maps.
+
+### Bottom-up analysis trees
+
+Build an issue tree from a goal, edit its outline, then press "Research all" to work through it from the bottom up.
+
+- While a card is researched, you can see the searches it ran and the sites it read.
+
+### Work faster on the map
+
+Select several cards to merge them or change their colour and size, or search all your maps at once.
+
+- Focus on one branch, move topics around in the outline, and run most card actions from the command palette.
+- Add several AI annotations in a note and run them in one go; topic chat now groups its tasks into tabs.
+
 ### Changed
 
-- The next release candidate is licensed under `AGPL-3.0-only`. Published versions 0.22.0–0.36.0 remain under Apache-2.0; 0.21.0 and earlier remain under AGPL-3.0-only. The candidate is not published.
+- "Use AI on selection" is replaced by annotations. Map goals, relevance tiers and priority, progress, flag and face markers are no longer shown.
+- An unfinished picture book from 0.36.0 cannot be continued; giving it up keeps the chapters already written.
+- The next release is licensed under `AGPL-3.0-only`. Published versions 0.22.0–0.36.0 remain under Apache-2.0; 0.21.0 and earlier remain under AGPL-3.0-only.
+
+### Fixes
+
+- Edits you make while the map chat is replying are no longer overwritten, cards that grow late no longer stay overlapping, and a crash during a chat batch no longer leaves card notes outside their map.
 
 ## [0.36.0] - 2026-11-26
 

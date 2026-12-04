@@ -218,6 +218,8 @@ export interface BookPipelineData {
   autoRoles?: string[];
   /** Per card, how many automatic redos it has used (at most {@link MAX_AUTO_FIXES}). Absent = none (older data); an owner stop or reopen never resets it. */
   autoFixes?: Record<string, number>;
+  /** Steps begun and not yet ended (`write:<card>`, `global:global`, `ai:<card>`, `ai:book`): saved with the attempt that was counted for them, cleared when they end. One still here when a run is opened was cut off by an unload, so its attempt is given back (not a failure). Absent = none. */
+  inflight?: string[];
   /** Per card, the extra expand passes used in this run across all its fix rounds (at most {@link BOOK_EXPAND_PASSES}). Absent = none; a reopen keeps it. */
   expandPasses?: Record<string, number>;
   /** The trial cards (the preface, chapter 1 and its sections, see `bookStructure().trialOf`): only they run before gate 1, which shows their finished result. Absent = an older run: every card is planned before gate 1 as before. */
@@ -511,6 +513,8 @@ function problem(raw: unknown): string | undefined {
     (!Array.isArray(raw.autoRoles) || raw.autoRoles.some(id => typeof id !== "string"))
   )
     return "autoRoles";
+  if (raw.inflight !== undefined && (!Array.isArray(raw.inflight) || raw.inflight.some(key => typeof key !== "string")))
+    return "inflight";
   if (
     raw.autoFixes !== undefined &&
     (!isObject(raw.autoFixes) || Object.values(raw.autoFixes).some(value => !isCount(value)))

@@ -453,6 +453,7 @@ export function beginAiStep(
   slot.attempts++;
   const next = clone(data);
   setAiSlot(next, nodeId, slot);
+  markInflight(next, `ai:${nodeId ?? "book"}`);
   next.revision++;
   return {
     state: next,
@@ -1117,6 +1118,51 @@ export function isCurrent(data: BookPipelineData, token: StepToken): boolean {
   return cardRevision(data, token.nodeId) === token.revision;
 }
 
+/** Marks a step as begun (saved with its counted attempt). */
+function markInflight(data: BookPipelineData, key: string): void {
+  data.inflight = [...(data.inflight ?? []).filter(item => item !== key), key];
+}
+/** A step ended by itself (done, failed, cancelled): its mark goes. A dispose never gets here, which is how an unload shows. */
+export function endInflight(data: BookPipelineData, key: string): BookPipelineData {
+  if (!data.inflight?.includes(key)) return data;
+  const next = clone(data);
+  next.inflight = next.inflight?.filter(item => item !== key);
+  if (!next.inflight?.length) delete next.inflight;
+  next.revision++;
+  return next;
+}
+/**
+ * A run is opened with steps still marked: the plugin unloaded under them. Each one's attempt is given back (it was neither a success nor
+ * a failure) so it is dispatched again like a fresh one; finished work is not touched, and a step that failed on its own was already unmarked.
+ */
+export function recoverInflight(data: BookPipelineData): BookPipelineData {
+  if (!data.inflight?.length) return data;
+  const next = clone(data);
+  for (const key of data.inflight) {
+    const [kind, id = ""] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+    if (kind === "ai") {
+      const slot = id === "book" ? next.bookProof : next.aiProof?.[id];
+      if (slot && !slot.done) slot.attempts = Math.max(0, slot.attempts - 1);
+    } else if (kind === "global") next.attempts.global = Math.max(0, next.attempts.global - 1);
+    else if (kind === "plan" || kind === "write" || kind === "proof") {
+      const attempts = attemptsOf(next, id);
+      attempts[kind] = Math.max(0, attempts[kind] - 1);
+      next.attempts[id] = attempts;
+    }
+  }
+  delete next.inflight;
+  next.revision++;
+  return next;
+}
+/** A card's one automatic redo was cut off by an unload before it finished: the use is given back, so its proof is read again and the redo queued again. */
+export function giveBackAutoFix(data: BookPipelineData, nodeId: string): BookPipelineData {
+  if (autoFixesOf(data, nodeId) < 1) return data;
+  const next = clone(data);
+  next.autoFixes = { ...(next.autoFixes ?? {}), [nodeId]: autoFixesOf(data, nodeId) - 1 };
+  next.revision++;
+  return next;
+}
+
 export interface Dispatched {
   state: BookPipelineData;
   token: StepToken;
@@ -1131,6 +1177,7 @@ export function beginStep(data: BookPipelineData, kind: PipelineStepKind, nodeId
   if (kind === "global") {
     if (next.globalPlanned || next.attempts.global >= MAX_STEP_ATTEMPTS) return null;
     next.attempts.global++;
+    markInflight(next, "global:global");
     next.revision++;
     return { state: next, token: { runId: next.runId, kind, revision: 0, stopEpoch: next.stopEpoch ?? 0 } };
   }
@@ -1139,6 +1186,7 @@ export function beginStep(data: BookPipelineData, kind: PipelineStepKind, nodeId
   if (attempts[kind] >= MAX_STEP_ATTEMPTS) return null;
   attempts[kind]++;
   next.attempts[nodeId] = attempts;
+  markInflight(next, `${kind}:${nodeId}`);
   next.revision++;
   return {
     state: next,

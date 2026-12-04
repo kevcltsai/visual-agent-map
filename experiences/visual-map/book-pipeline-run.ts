@@ -120,7 +120,10 @@ import {
   newBookPipeline,
   nextActions,
   pauseForMap,
+  recoverInflight,
   recoverInterrupted,
+  endInflight,
+  giveBackAutoFix,
   requestAutoFix,
   resetCard,
   resumeRun,
@@ -1506,9 +1509,15 @@ export class BookPipelineRuns {
         return { state: resumed ?? next, accepted: true };
       });
       if (refused) throw new BookPipelineRunError("budget");
-      // The fix instruction lived only in memory: a card still waiting for its one rewrite goes back to needs-review (its fix is spent).
       for (const id of effectiveOrder(drive.store.state))
         if (drive.stages.get(id) === "planned" && autoFixesOf(drive.store.state, id) > 0 && !drive.extra.has(id)) {
+          if (data.inflight?.includes(`write:${id}`)) {
+            // The plugin unloaded under this card's redo: the use is given back and the card is proofread again, which queues the redo anew.
+            await drive.store.commit(state => ({ state: giveBackAutoFix(state, id), accepted: true }));
+            await this.setStage(drive, id, "written", null);
+            continue;
+          }
+          // Stopped by the owner: the fix instruction lived only in memory, so the card goes back to needs-review (its fix is spent).
           drive.stages.set(id, "needs-review");
           await this.writeFields(drive, id, {
             pipelineStage: "needs-review",
@@ -3415,7 +3424,8 @@ export class BookPipelineRuns {
       throw new BookPipelineRunError("finished");
     await this.load(drive, map, effectiveOrder(read.data), new Set(read.data.autoRoles));
     if (this.dead(drive)) throw new BookPipelineRunError("disposed");
-    this.attachStore(drive, read.data);
+    // Steps still marked were cut off by an unload: their attempts are given back (saved with the next commit).
+    this.attachStore(drive, recoverInflight(read.data));
     if (read.structureUnreadable) this.log(drive, "structure_unreadable", "-", "plan", "left_out");
     return read.data;
   }
@@ -3855,6 +3865,8 @@ export class BookPipelineRuns {
     } finally {
       // The in-memory sub-step ends with the step, whatever way it ended.
       drive.sub.delete(action.type === "global_plan" ? "global" : action.nodeId);
+      const mark = action.type === "global_plan" ? "global:global" : `${STEP_OF[action.type]}:${action.nodeId}`;
+      if (!this.dead(drive)) await drive.store.commit(state => ({ state: endInflight(state, mark), accepted: true }));
     }
   }
   private async stepOnce(
@@ -3972,7 +3984,11 @@ export class BookPipelineRuns {
     rerun = false,
     again = false
   ): Promise<void> {
-    return this.liveJob(drive, nodeId, "proof", () => this.aiChapterWork(drive, nodeId, want, rerun, again));
+    try {
+      return await this.liveJob(drive, nodeId, "proof", () => this.aiChapterWork(drive, nodeId, want, rerun, again));
+    } finally {
+      if (!this.dead(drive)) await drive.store.commit(state => ({ state: endInflight(state, `ai:${nodeId}`), accepted: true }));
+    }
   }
   private async aiChapterWork(
     drive: Drive,
@@ -4227,7 +4243,11 @@ export class BookPipelineRuns {
    */
   /** The whole-book AI proofread or fix, shown as a live whole-book job (BOOK_PROOF_BUSY) while it works. */
   private async aiBook(drive: Drive, want: "proof" | "fix", again = false): Promise<void> {
-    return this.liveJob(drive, BOOK_PROOF_BUSY, "proof", () => this.aiBookWork(drive, want, again));
+    try {
+      return await this.liveJob(drive, BOOK_PROOF_BUSY, "proof", () => this.aiBookWork(drive, want, again));
+    } finally {
+      if (!this.dead(drive)) await drive.store.commit(state => ({ state: endInflight(state, "ai:book"), accepted: true }));
+    }
   }
   /** Records a job in the drive's live list (the progress model's running lights and clocks) for as long as `work` runs. */
   private async liveJob(drive: Drive, key: string, step: BookSubStep, work: () => Promise<void>): Promise<void> {

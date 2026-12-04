@@ -7116,3 +7116,77 @@ test('T5 rewriteChapterPages: a stop lets no further page start; the pages not r
   same(seen, [1], 'the second page never started');
   same([2, 3, 4].map(i => r.raw(i)), before.slice(1), 'sections and the page not reached are unchanged');
 });
+
+// A step cut off by a restart is redone on resume; it is neither a failed attempt nor a reason for needs-review.
+const finishResumed = async (r, how) => {
+  const again = new BookPipelineRuns(r.ports);
+  if (how === 'auto') await again.autoResumeAll(); else await again.resume(r.mapPath);
+  while (again.isRunning(r.mapPath)) await tick();
+  await settle();
+  return again;
+};
+
+for (const how of ['auto', 'manual']) {
+  test(`unload resume (${how}): a write cut off on its third attempt is written again, not marked write failed`, async () => {
+    const hold = defer();
+    const dv = drivingPort();
+    const r = await rig({ ports: { driving: dv.port }, script: { author: async (input, n) => {
+      const id = r.nodes[2].id;
+      if (input.nodeId === id && n <= 2) throw new Error('network down');
+      if (input.nodeId === id && n === 3) { await hold.promise; return { outcome: 'cancelled' }; }
+      await input.admission.reserve(); const note = await r.repo.readNote(input.path); await r.repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' };
+    } } });
+    await r.runs.start(r.mapPath);
+    const running = r.runs.confirmGate1(r.mapPath);
+    await settle();
+    r.runs.dispose();
+    hold.resolve(); await running.catch(() => undefined); await settle();
+    const saved = await r.state();
+    assert.equal(saved.status, 'running');
+    assert.equal(saved.attempts[r.nodes[2].id].write, 3, 'two failures and the cut-off one are counted when saved');
+    await finishResumed(r, how);
+    const s = await r.state();
+    assert.equal(s.phase, 'done');
+    assert.equal(s.inflight, undefined);
+    assert.notEqual((await r.note(2)).pipelineIssue, 'write failed: failed');
+    assert.equal(stageOf(r.raw(2)), 'checked');
+    assert.equal(r.stat.author.filter(id => id === r.nodes[2].id).length, 4, 'the cut-off write ran again');
+  });
+
+  test(`unload resume (${how}): the automatic redo cut off by a restart runs again and the chapter ends checked, not "fix interrupted"`, async () => {
+    const hold = defer();
+    const dv = drivingPort();
+    const seen = [];
+    let redo = 0; let proofs = 0;
+    const r = await rig({ ports: { driving: dv.port }, script: { ...factCard,
+      proof: async request => verdictOf(request, request.body.includes(TITLES[1]) && ++proofs <= 2 ? 'unmet' : 'met', 'bad'),
+      author: async input => {
+        if (input.nodeId === r.nodes[1].id && input.requirements !== undefined && redo === 0) { redo = 1; seen.push('held'); await hold.promise; return { outcome: 'cancelled' }; }
+        return writeAs(r, seen)(input);
+      } } });
+    await r.runs.start(r.mapPath);
+    const running = r.runs.confirmGate1(r.mapPath);
+    await settle();
+    assert.deepEqual(seen.filter(x => x === 'held'), ['held'], 'the redo is in flight');
+    r.runs.dispose();
+    hold.resolve(); await running.catch(() => undefined); await settle();
+    assert.equal(stageOf(r.raw(1)), 'planned');
+    await finishResumed(r, how);
+    const s = await r.state();
+    assert.equal(s.phase, 'done');
+    assert.equal(stageOf(r.raw(1)), 'checked');
+    assert.notEqual((await r.note(1)).pipelineIssue, 'proof unmet: fix interrupted');
+    assert.equal(s.autoFixes[r.nodes[1].id], 1, 'one use: the cut-off redo did not use up the card\'s one redo');
+    assert.equal(s.inflight, undefined);
+  });
+}
+
+test('unload resume: a step that failed on its own keeps the old rules (three attempts, needs-review, no inflight mark left)', async () => {
+  const r = await rig({ script: { author: async () => { throw new Error('network down'); } } });
+  await finish(r);
+  const s = await r.state();
+  assert.equal(s.attempts[r.nodes[1].id].write, 3);
+  assert.equal(s.inflight, undefined, 'a failed step is unmarked, so a later open never refunds it');
+  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  assert.equal((await r.note(1)).pipelineIssue, 'write failed: failed');
+});

@@ -617,13 +617,17 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Repair: removes the repeated pictures (one address stays once) from every chapter of the book the active chapter belongs to. */
   private async dedupeBookPictures(path: string): Promise<void> {
     // A book whose pipeline record was archived (back on the old engine) is found by the map that holds the card.
+    // A map whose live pipeline holds the card comes first, so the busy check below sees a running book.
     let mapPath = this.bookChapterMaps.get(path);
-    if (!mapPath)
-      for (const { file, map } of await this.repo.readableMaps())
-        if (map.nodes.some(node => node.path === path)) {
-          mapPath = file.path;
-          break;
-        }
+    if (!mapPath) {
+      const holders = (await this.repo.readableMaps()).filter(({ map }) => map.nodes.some(node => node.path === path));
+      const live = holders.find(({ map }) => {
+        const read = readBookPipeline(map);
+        const node = map.nodes.find(item => item.path === path);
+        return read.kind === "usable" && !!node && effectiveOrder(read.data).includes(node.id);
+      });
+      mapPath = (live ?? holders[0])?.file.path;
+    }
     if (!mapPath) return;
     if (this.bookPipelineRuns.isRunning(mapPath) || this.bookPipelineRuns.isApplyingNotes(mapPath)) {
       new Notice(t("ui.book_refused_drive_running"));

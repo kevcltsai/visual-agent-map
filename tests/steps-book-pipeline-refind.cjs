@@ -648,4 +648,5 @@ test('repairChapterPaths: a usable pipeline gives its reading order; a book whos
   assert.deepEqual(repairChapterPaths({ nodes, bookPipeline: data }, p => written.has(p)), ['N/a.md', 'N/b.md']);
   assert.deepEqual(repairChapterPaths({ nodes }, p => written.has(p)), ['N/a.md', 'N/c.md']);
   assert.deepEqual(repairChapterPaths({ nodes }, () => false), []);
+  assert.deepEqual(repairChapterPaths({ nodes, bookPipeline: { v: 999, broken: true } }, p => written.has(p)), ['N/a.md', 'N/c.md'], 'an unusable record falls back too');
 });

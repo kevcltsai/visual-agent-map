@@ -1220,6 +1220,17 @@ test('ebook text: all six languages carry every EbookUi field, with the same pla
   assert.equal(ebookViewerUiFor('en').nextChapter, 'Next chapter');
 });
 
+test('ebook punctuation: a closing bracket before a mark, or a mark before an opening bracket, is squeezed', () => {
+  const { squeezeOffsets } = load('experiences/sharing/ebook/punctuation.ts');
+  assert.deepEqual(plain(squeezeOffsets('叫做「責任空隙」。')), [7]);
+  assert.deepEqual(plain(squeezeOffsets('他說：「好。」然後')), [2], 'a centred mark before a closing bracket stays apart');
+  assert.deepEqual(plain(squeezeOffsets('真的嗎？」她問。「對，「是」。')), [7, 10, 13]);
+  assert.deepEqual(plain(squeezeOffsets('一句話。沒有相鄰標點')), []);
+  assert.deepEqual(plain(squeezeOffsets('English, "quotes." stay.')), []);
+  assert.deepEqual(plain(squeezeOffsets('」」」')), [0, 1]);
+  assert.deepEqual(plain(squeezeOffsets('「」')), [], 'an empty quote stays apart (its ink would overlap)');
+});
+
 test('ebook build: the ebook bundle imports no map code; its stylesheet takes only the note-body rules; the cache covers ebook.css and both entries', async () => {
   const { pathToFileURL } = require('node:url');
   const { build } = require('esbuild');

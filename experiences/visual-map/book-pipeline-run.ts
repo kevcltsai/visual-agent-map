@@ -54,6 +54,7 @@ import {
 } from "../../core/book-pipeline/commons-search";
 import { askWords, wordHits } from "../../core/book-pipeline/file-fit";
 import {
+  dedupeFigures,
   figureLines,
   readFigure,
   retagRecordLine,
@@ -5547,6 +5548,8 @@ export class BookPipelineRuns {
     for (const record of extractProofRecords(earlier).slice(-1)) carried = appendResearchNote(carried, record).text;
     // #12: an old Prompt (no picture plan) keeps the card's picture section; a card with a plan gets its pictures from the slots.
     if (slots === undefined) carried = carryImageSection(card.detail, carried);
+    // The author's rewrites and the fix/expand passes can leave one picture more than once; each address stays once.
+    carried = dedupeFigures(carried).detail;
     if (carried !== written.detail) {
       const outcome = await this.ports.updateNoteGuarded(
         path,

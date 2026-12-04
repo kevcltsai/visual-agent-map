@@ -22280,6 +22280,7 @@ export class VisualAgentMapView extends ItemView {
             admission: input.admission,
             noContentLog: true,
             sourceCheck: input.sourceCheck ?? "summary",
+            bookPictures: true,
             ...(input.inPlace ? { searchOptional: true } : {})
           },
           template: "book-chapter"

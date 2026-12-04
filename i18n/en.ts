@@ -3667,6 +3667,8 @@ export const en = {
   "ui.book_refused_not_stopped": "The picture book is waiting at a check point. Stop it first, then give it up.",
   "ui.book_refused_notes_busy": "The notes of a chapter are already being applied.",
   "ui.book_refused_drive_running": "The picture book is running. Apply the notes when it stops or finishes.",
+  "ui.book_dedupe_done_0_1": "Removed {0} repeated pictures in {1} chapters",
+  "ui.book_dedupe_none": "No repeated pictures in this book",
   "ui.book_refused_cancelled": "Cancelled. The chapter was not changed and your notes are still there.",
   "ui.book_refused_stale":
     "The chapter or the run changed meanwhile, so nothing was changed. Your notes are still there.",
@@ -3678,6 +3680,7 @@ export const en = {
   "ui.book_refind_menu": "Find another picture",
   "ui.book_refind_cancel": "Stop finding another picture",
   "ui.command_book_refind_image": "Picture book: re-find this picture",
+  "ui.command_book_dedupe_pictures": "Picture book: remove repeated pictures",
   "ui.book_refind_started": "Looking for another picture. Choose the menu item again to stop.",
   "ui.book_refind_done": "The picture was replaced",
   "ui.book_refind_none": "No other fitting picture was found. The chapter was not changed.",

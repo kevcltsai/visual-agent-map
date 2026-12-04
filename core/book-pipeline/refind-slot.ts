@@ -224,3 +224,65 @@ export function swapFigureStamped(raw: string, swap: FigureSwap, language: strin
   const stamped = programStampRaw(raw, next);
   return isKeptRaw(raw) ? keepRaw(stamped) : stamped;
 }
+
+/**
+ * The Detail with each picture address kept once: the first full figure (image, caption and source lines), else the first image with a
+ * line under it, else the first one; every other occurrence of that address goes (a full figure with its caption and source lines, any
+ * other only its image line, so no text of the author is lost). An image + caption pair of a `### 圖像` section counts as a whole figure. A removed block's blank line after it goes
+ * too when a blank line (or the start) stands before it, so no runs of blank lines are left. Code and quotes are not touched; nothing else changes.
+ */
+export function dedupeFigures(detail: string): { detail: string; removed: number } {
+  const lines = detail.split("\n");
+  const guarded = protectedLines(lines);
+  const plain = (i: number): boolean =>
+    i < lines.length && !isBlank(lines[i]) && !guarded[i] && !/^\s*#/.test(lines[i]);
+  // An old Prompt's "### 圖像" section is image + caption pairs: an entry there is a whole figure of its own (both lines go together).
+  const inImages: boolean[] = [];
+  let images = false;
+  for (let i = 0; i < lines.length; i++) {
+    const heading = guarded[i] ? null : /^ {0,3}(#{1,6})\s+(.*?)\s*$/.exec(bare(lines[i]));
+    if (heading) images = heading[1].length === 3 && /^(圖像|图像|images)$/i.test(heading[2]);
+    inImages.push(images && !heading);
+  }
+  const blocks: { url: string; at: number; size: number; whole: boolean }[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = guarded[i] ? null : IMAGE_LINE.exec(bare(lines[i]));
+    if (!m) continue;
+    let size = 1;
+    if (plain(i + 1) && !IMAGE_LINE.test(bare(lines[i + 1]))) {
+      size = 2;
+      if (plain(i + 2) && SOURCE_LINE.test(bare(lines[i + 2]))) size = 3;
+    }
+    blocks.push({ url: m[2], at: i, size, whole: size === 3 || (size === 2 && inImages[i]) });
+    i += size - 1;
+  }
+  const drop = new Set<number>();
+  let removed = 0;
+  for (const url of new Set(blocks.map(b => b.url))) {
+    const same = blocks.filter(b => b.url === url);
+    if (same.length < 2) continue;
+    const keep = same.find(b => b.size === 3) ?? same.find(b => b.whole) ?? same.find(b => b.size === 2) ?? same[0];
+    for (const b of same) {
+      if (b === keep) continue;
+      removed++;
+      // Only a whole program figure (image, caption, source) goes with its lines; the plain line under a lone image may be the author's text.
+      const size = b.whole ? b.size : 1;
+      for (let k = 0; k < size; k++) drop.add(b.at + k);
+      const end = b.at + size;
+      if ((b.at === 0 || isBlank(lines[b.at - 1])) && end < lines.length && isBlank(lines[end])) drop.add(end);
+    }
+  }
+  if (removed === 0) return { detail, removed: 0 };
+  return { detail: lines.filter((_, i) => !drop.has(i)).join("\n"), removed };
+}
+
+/** {@link dedupeFigures} on a whole note text, stamped as the program's write like {@link swapFigureStamped}; undefined without a Detail or a repeat. */
+export function dedupeFiguresStamped(raw: string): { raw: string; removed: number } | undefined {
+  const found = detailOf(raw);
+  if (!found) return undefined;
+  const out = dedupeFigures(found.detail);
+  if (out.removed === 0) return undefined;
+  const next = `${raw.slice(0, found.at)}${out.detail}${raw.slice(found.at + found.detail.length)}`;
+  const stamped = programStampRaw(raw, next);
+  return { raw: isKeptRaw(raw) ? keepRaw(stamped) : stamped, removed: out.removed };
+}

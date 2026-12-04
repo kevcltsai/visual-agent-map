@@ -82,8 +82,9 @@ const writeAuthor = (r, text) => async input => { await input.admission.reserve(
 const cand = (n, over = {}) => ({ title: `Work ${n}`, caption: `Caption ${n}`, url: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/W${n}.jpg/1280px-W${n}.jpg`, source: `https://commons.wikimedia.org/wiki/File:W${n}.jpg`, ...over });
 /** The finder's answer: `{ 1: [cand...], 2: [...] }` by slot index. */
 const found = bySlotObj => { const bySlot = new Map(Object.entries(bySlotObj).map(([k, v]) => [Number(k), v])); return { bySlot, found: [...bySlot.values()].reduce((n, v) => n + v.length, 0), offTopic: 0 }; };
-/** The stage of a chapter whose placed pictures the fixture text names nothing of: every picture off its text is a reason to look (Primary decision after the v5 run). */
-const MISMATCH_STAGE = 'needs-review';
+/** The stage of a chapter whose placed pictures the fixture text names nothing of: a picture off its text is an advisory notice (image_N_mismatch), never a reason to hold the chapter (owner decision 2026-12-04). */
+const MISMATCH_STAGE = 'checked';
+const NOTICE = /image_\d+_mismatch/;
 const slotsOf = n => Array.from({ length: n }, (_, i) => ({ index: i + 1, kind: 'diagram', explains: `explains ${i + 1} perspective`, anchor: `after paragraph ${i + 1}` }));
 const mk = (n, text = `explains ${n} perspective`) => `〔圖位 ${n}：${text}〕`;
 /** Two paragraphs, each followed by its marker line, then a Sources section. */
@@ -121,6 +122,7 @@ test('slots: two markers become two standard images with one plain caption line 
   assert.equal(detail.split('book-slots:v1').length - 1, 1, 'one record');
   assert.deepEqual(plain(recordOf(detail).slots.map(s => [s.index, s.state])), [[1, 'placed'], [2, 'placed']]);
   assert.equal(stageOf(r.raw(0)), MISMATCH_STAGE);
+  assert.match((await r.note(0)).pipelineIssue, NOTICE);
   const log = r.stat.logs.filter(l => l.includes(' slots ')).join('\n');
   assert.match(log, /book-pipeline slots .* placed=2 missing=0 r1_found=2 r1_offTopic=0$/m);
   assert.ok(!/SecretRootTitle|wikimedia|蒙娜麗莎/.test(r.stat.logs.join('\n')), 'the log has counts and codes only');
@@ -160,12 +162,12 @@ test('slots: addresses to an inner network, with credentials or an odd port are 
   assert.deepEqual(r.stat.probes.filter(u => /127\.0|\.local|8443/.test(u)), []);
 });
 
-test('U zh-TW captions: common Simplified characters are written in Traditional; a lowercase English word left in a Chinese caption makes the chapter need a look', async () => {
+test('U zh-TW captions: common Simplified characters are written in Traditional; a lowercase English word left in a Chinese caption is an advisory notice (the chapter stays checked)', async () => {
   const r = await picRig({ slots: 1, text: () => `${BODY}\n\n${mk(1)}\n\n尾。\n`, finder: () => found({ 1: [cand(1, { caption: '樱桃番茄的果實long在藤上' })] }) });
   await run(r);
   const detail = (await r.note(0)).detail;
   assert.ok(detail.includes('櫻桃番茄的果實long在藤上') && !detail.includes('樱'), 'caption in Traditional characters');
-  assert.equal(stageOf(r.raw(0)), 'needs-review');
+  assert.equal(stageOf(r.raw(0)), 'checked');
   assert.match((await r.note(0)).pipelineIssue, /captions:latin/);
   const IS = S.load('core/book-pipeline/image-slots.ts');
   const caption = (text, language) => IS.figureOf({ imageUrl: 'https://a.example/x.jpg', sourceUrl: 'https://b.example', title: 'T', caption: text }, 'https://a.example/x.jpg', language).caption;
@@ -207,6 +209,7 @@ test('slots: a marker inside a quote or a code fence stays word for word and doe
   assert.ok(detail.includes(`> ${mk(1, '引用')}\n`) && detail.includes(`\`\`\`\n${mk(2, '程式')}\n\`\`\``), 'quote and fence verbatim');
   assert.equal(figures(detail).length, 2);
   assert.equal(stageOf(r.raw(0)), MISMATCH_STAGE);
+  assert.match((await r.note(0)).pipelineIssue, NOTICE);
   assert.deepEqual(recordOf(detail).slots.map(s => s.state), ['placed', 'placed']);
 });
 
@@ -223,6 +226,7 @@ test('slots: a repeated marker keeps the first, an out-of-range or reworded mark
   assert.equal(rec.bad, 2);
   assert.equal(r.calls[0].slots.length, 1, 'only the slot that has a valid marker is searched');
   assert.equal(stageOf(r.raw(0)), MISMATCH_STAGE);
+  assert.match((await r.note(0)).pipelineIssue, NOTICE);
 });
 
 test('slots: markers on the same line (adjacent or inside a sentence) are removed without leaving a blank line, the rest of the line stays; no search when no slot has a marker', async () => {
@@ -482,6 +486,7 @@ test('slots: another chapter whose note cannot be read does not fail this chapte
   await run(r);
   assert.equal(figures((await r.note(0)).detail).length, 1);
   assert.equal(stageOf(r.raw(0)), MISMATCH_STAGE);
+  assert.match((await r.note(0)).pipelineIssue, NOTICE);
 });
 
 test('slots load: 5 chapters x 8 slots whose candidates all fail probe at most 36 addresses a chapter and 4 at a time, one search call each, and every card still ends checked', async () => {
@@ -550,7 +555,8 @@ test('T9 fingerprint: filling the slots (pictures placed, or missing and their m
   ]) {
     const r = await picRig(over);
     await run(r);
-    assert.equal(stageOf(r.raw(0)), name === 'placed' || name.startsWith('a body picture') ? MISMATCH_STAGE : 'checked', name);
+    assert.equal(stageOf(r.raw(0)), 'checked', name);
+    if (name === 'placed' || name.startsWith('a body picture')) assert.match((await r.note(0)).pipelineIssue, NOTICE, name);
     assert.equal(bodyStateRaw(r.raw(0)), 'clean', name);
   }
 });
@@ -627,6 +633,7 @@ for (const [kind, template] of Object.entries(TEMPLATES)) {
     assert.equal(figures(again).length, 2);
     assert.equal(again.split('book-slots:v1').length - 1, 1);
     assert.equal(stageOf(r.raw(0)), MISMATCH_STAGE);
+    assert.match((await r.note(0)).pipelineIssue, NOTICE);
     // written, pictures and record in the text: the search is not repeated and the record is kept
     const authors = r.stat.author.length;
     await reopen(r, 'written', again);
@@ -634,6 +641,7 @@ for (const [kind, template] of Object.entries(TEMPLATES)) {
     assert.equal(r.stat.author.length, authors, 'no author again');
     assert.equal((await r.note(0)).detail, again);
     assert.equal(stageOf(r.raw(0)), MISMATCH_STAGE);
+    assert.match((await r.note(0)).pipelineIssue, NOTICE);
   });
 }
 
@@ -880,6 +888,7 @@ test('T4 images: a slot the first search left empty is searched once more (anoth
   assert.match(detail, /!\[Work 2\]/);
   assert.deepEqual(plain(recordOf(detail).slots.map(s => [s.index, s.state])), [[1, 'placed'], [2, 'placed']]);
   assert.equal(stageOf(r.raw(0)), MISMATCH_STAGE);
+  assert.match((await r.note(0)).pipelineIssue, NOTICE);
 });
 
 test('T4 images: when every slot has its picture there is no second search; a search that failed is not asked again', async () => {
@@ -1136,6 +1145,7 @@ test('commons fallback: a picture another chapter shows is not taken again; a fa
   const detail = (await r.note(0)).detail;
   assert.deepEqual(plain(recordOf(detail).slots.map(s => [s.index, s.state, s.reasonCode ?? ''])), [[1, 'placed', ''], [2, 'missing', 'not_found']]);
   assert.equal(stageOf(r.raw(0)), MISMATCH_STAGE, 'the placed picture is off the fixture text');
+  assert.match((await r.note(0)).pipelineIssue, NOTICE);
   assert.ok(!/images:under/.test((await r.note(0)).pipelineIssue), 'no picture setting: a missing picture stays a notice, no shortfall');
   assert.match(r.stat.logs.join('\n'), /slots .* commons_nohint=1/, 'a slot without English search words is counted');
   // The finder's English words let the file keep its slot line as caption (a file it could caption only by its name is not placed).
@@ -1145,14 +1155,14 @@ test('commons fallback: a picture another chapter shows is not taken again; a fa
   assert.equal(all.length, 1, 'one Commons file is placed once in the book');
 });
 
-test('shortfall: under the owner\'s minimum the chapter ends needs-review with a plain reason, counts for review and gets no rewrite; enough pictures stay checked', async () => {
+test('shortfall: under the owner\'s minimum the chapter stays checked with an advisory notice, counts for the share-check list and gets no rewrite; enough pictures stay checked', async () => {
   // The text and the captions name what each picture shows, so a placed picture is no mismatch here.
   const fit = n => cand(n, { caption: `explains ${n} perspective` });
   const named = title => `正文一 explains 1 perspective。${title}\n\n${mk(1)}\n\n正文二 explains 2 perspective。\n\n${mk(2)}\n\n正文三 explains 2 perspective。\n\n### 來源\n- https://example.com/a\n`;
   const r = await picRig({ text: named, finder: () => found({ 1: [fit(1)] }) });
   await r.repo.writeBookSettings(r.nodes[0].path, { style: '每章圖片 2 張' });
   await run(r);
-  assert.equal(stageOf(r.raw(0)), 'needs-review');
+  assert.equal(stageOf(r.raw(0)), 'checked');
   const issue = (await r.note(0)).pipelineIssue;
   assert.equal(issue, 'images unmet: images:under:1:2 image_2');
   assert.equal(r.stat.author.filter(id => id === r.nodes[0].id).length, 1, 'no automatic rewrite for too few pictures');
@@ -1232,7 +1242,7 @@ test('repro v3 G: a chapter whose Commons answers are all document pages places 
   const detail = (await r.note(0)).detail;
   assert.equal(figures(detail).filter(f => /\.(pdf|djvu)|page1-/.test(f)).length, 0, 'zero document pages');
   assert.deepEqual(plain(recordOf(detail).slots.map(s => [s.index, s.state, s.reasonCode ?? ''])), [[1, 'missing', 'not_found'], [2, 'missing', 'not_found']]);
-  assert.equal(stageOf(r.raw(0)), 'needs-review');
+  assert.equal(stageOf(r.raw(0)), 'checked');
   assert.match((await r.note(0)).pipelineIssue, /images:under:0:2/);
 });
 
@@ -1260,10 +1270,10 @@ test('repro v3 I: a finder picture whose title and caption name nothing its slot
   await run(r);
   const detail = (await r.note(0)).detail;
   assert.deepEqual(plain(recordOf(detail).slots), [{ index: 1, state: 'placed', hash: recordOf(detail).slots[0].hash, off: true }]);
-  // Primary decision after the v5 run: every picture off its text is a reason to look (it was a notice before), never a rewrite.
+  // A picture off its text is an advisory notice (owner decision 2026-12-04), never a rewrite and never needs-review.
   const issue = (await r.note(0)).pipelineIssue;
   assert.equal(issue, 'images unmet: images:off:1 image_1_mismatch');
-  assert.equal(stageOf(r.raw(0)), 'needs-review');
+  assert.equal(stageOf(r.raw(0)), 'checked');
   assert.equal(r.stat.author.filter(id => id === r.nodes[0].id).length, 1, 'no automatic rewrite for a picture off its text');
   const review = S.load('experiences/visual-map/book-pipeline-review.ts');
   assert.equal(review.reasonOf(issue, undefined), 'Pictures 1 do not match the text around them');
@@ -1320,7 +1330,7 @@ test('repro v4 K: a slot asks up to 3 queries (search words, subject, its line) 
   assert.equal(C.retryAfterMs({ 'Retry-After': 'soon' }, 0), undefined);
 });
 
-test('commons limit in a run: a slot Commons kept answering 429 for is rate_limited, and the chapter is needs-review with images:limited', async () => {
+test('commons limit in a run: a slot Commons kept answering 429 for is rate_limited, and the chapter is checked with the advisory images:limited', async () => {
   const text = () => `開頭。\n\nexplains 1 perspective 的 explains perspective。\n\n${mk(1)}\n\n尾。\n\n### 來源\n- https://example.com/a\n`;
   const r = await picRig({ text, slots: 1,
     finder: (req, run, n) => n === 1 ? { ...found({ 1: [] }), hints: new Map([[1, { search: 'perspective drawing grid' }]]) } : found({}),
@@ -1328,7 +1338,7 @@ test('commons limit in a run: a slot Commons kept answering 429 for is rate_limi
   await run(r);
   const note = await r.note(0);
   assert.deepEqual(plain(recordOf(note.detail).slots.map(s => [s.index, s.state, s.reasonCode ?? ''])), [[1, 'missing', 'rate_limited']]);
-  assert.equal(stageOf(r.raw(0)), 'needs-review');
+  assert.equal(stageOf(r.raw(0)), 'checked');
   assert.match(note.pipelineIssue, /(?:^|\s)images:limited(?:\s|$)/);
   assert.match(r.stat.logs.join('\n'), /commons=4 commons_limited=1/);
 });

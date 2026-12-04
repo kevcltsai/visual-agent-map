@@ -345,13 +345,13 @@ test('cover run: the body slots, the proof stage and the picture count are the s
   assert.equal(withCover.calls, without.calls);
 });
 
-test('cover run: a cover that may not fit puts the card in needs-review with cover:off, a record flag in book-cover, and one cover item on the closing page; a fitting cover does neither', async () => {
+test('cover run: a cover that may not fit keeps the card checked with an advisory cover:off notice, a record flag in book-cover, and one cover item on the closing page; a fitting cover does neither', async () => {
   const pages = [];
   const offFinder = request => found(coverSlotOf(request) ? { 0: [coverCand(1, { caption: zhCaption(1), title: 'Mountain lake', description: 'A lake in the Alps' })] } : {});
   const fitFinder = request => found(coverSlotOf(request) ? { 0: [coverCand(1, { caption: zhCaption(1) })] } : {});
   const place = async finder => { const r = await coverRig({ slots: 0, text: title => `只有正文。${title}`, finder, ports: { writeOpenIssues: async (folder, language, content) => { pages.push(content); return { ok: true, path: 'x.md' }; } } }); await run(r); return r; };
   const off = await place(offFinder);
-  assert.equal(stageOf(off.raw(0)), 'needs-review');
+  assert.equal(stageOf(off.raw(0)), 'checked');
   assert.match(/^pipeline-issue: .*$/m.exec(off.raw(0))[0], /cover:off/);
   assert.equal(recordOf2(off.raw(0)).off, true); assert.equal(blockLib.coverIsOff(off.raw(0)), true);
   assert.ok(noBlock(off.raw(0)));

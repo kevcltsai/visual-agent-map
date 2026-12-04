@@ -1242,6 +1242,12 @@ test('ebook build: the ebook bundle imports no map code; its stylesheet takes on
   assert.match(fs.readFileSync(path.join(root, 'scripts/build-viewer.mjs'), 'utf8'), /\.\.\.bundle\.metafile\.inputs, \.\.\.ebook\.metafile\.inputs/);
 });
 
+test('ebook language switch: on the cover the rebuilt start button gets its text again (it was blank until the next scroll)', () => {
+  const main = fs.readFileSync(path.join(root, 'experiences/sharing/ebook/main.ts'), 'utf8');
+  const body = main.slice(main.indexOf('function switchLanguage('), main.indexOf('// ---- picture opened full screen'));
+  assert.match(body, /build\(\);\s*if \(keep\) goTo\(keep, false\);\s*else \{\s*update\(\);\s*markCurrent\(\);\s*\}/);
+});
+
 test('ebook golden: the mind-map share of the fixture is byte-identical to the one built before the ebook layout (sha-256, with and without a translation)', () => {
   const crypto = require('node:crypto');
   const { execFileSync } = require('node:child_process');

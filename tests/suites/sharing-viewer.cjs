@@ -3682,3 +3682,318 @@ test('sharing viewer reading page: an address naming a node that is not on the c
   if (!report) return;
   assert.equal(report.id, 'root', `a hash outside the chapter list opens the cover: ${JSON.stringify(report)}`);
 });
+
+// ---- the ebook reader (`--ebook`): headless Chrome, 375x640 / 320x640 / 1280x800 (plan Validation 3-8)
+const ebookPage = (t, name, width, height, drive, payloadFile) => bookPage(t, name, ['--ebook'], width, height, drive, payloadFile);
+const EB_PAUSE = ms => new Promise(resolve => setTimeout(resolve, ms));
+/** The fixture book: a prologue (the root's note), three chapters, subsections, covers, a figure, sources, two card links. */
+function ebookBook() {
+  return variantFile('ebook', data => {
+    const set = (id, patch) => Object.assign(data.nodes.find(node => node.id === id), patch);
+    data.assets.pic = pngDataUri(40, 30, [180, 60, 60]);
+    for (const id of ['root', 'heat', 'water', 'salt']) set(id, { cover: { asset: 'image-1' } });
+    set('root', { detailHtml: '<p>Prologue text.</p>' });
+    set('heat', { detailHtml: '<p><strong>Heat and food</strong></p><p>First paragraph of heat.</p><p><img src="vam-asset:pic" alt="pic one"></p><p>Second paragraph with <a class="vam-node-link" href="#vam-node-maillard">Maillard link</a> and <a class="vam-node-link" href="#vam-node-ghost">Ghost link</a>.</p><h2>Sources</h2><ul><li>A</li><li>B</li></ul><h2>References</h2><p>Prose without a list.</p>' });
+    set('maillard', { detailHtml: '<p>Maillard text.</p><h3>Sources:</h3><ul><li>C</li></ul>' });
+    set('water', { detailHtml: '<p>Water text.</p>' });
+  });
+}
+const EB_TOP = ['root', 'heat', 'water', 'salt'];
+const EB_STATE = `(() => {
+  const q = s => Array.from(document.querySelectorAll(s));
+  const vis = el => { const r = el.getBoundingClientRect(); const c = getComputedStyle(el); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none'; };
+  const eb = document.querySelector('.eb');
+  const run = document.querySelector('.eb-run');
+  const top = document.querySelector('.eb-top');
+  return { cover: eb.classList.contains('is-cover'), tools: eb.classList.contains('tools-on'), run: run.textContent, runVisible: vis(run), runHeight: run.getBoundingClientRect().height,
+    topOpacity: getComputedStyle(top).opacity, topChapter: document.querySelector('.eb-top-chapter').textContent, start: document.querySelector('.eb-start').textContent,
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, active: document.activeElement?.className ?? null };
+})()`;
+const EB_STRUCTURE = `(() => {
+  const q = s => Array.from(document.querySelectorAll(s));
+  const scripts = q('script').filter(s => !/json/.test(s.type)).map(s => s.textContent).join('\\n');
+  const styles = q('style').map(s => s.textContent).join('\\n');
+  const section = id => document.querySelector('.eb-chapter[data-eb-id="' + id + '"]');
+  const lines = el => el.innerText.split('\\n').map(s => s.trim());
+  const heat = section('heat');
+  const para = heat.querySelector('.eb-prose p:not(.eb-dup)');
+  const pc = getComputedStyle(para);
+  const data = JSON.parse(document.getElementById('vam-ebook').textContent);
+  const invite = document.querySelector('.eb-invite');
+  const colophon = document.querySelector('.eb-colophon');
+  const lastChapter = section('salt');
+  const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const imprint = document.querySelector('.eb-imprint');
+  const ic = getComputedStyle(imprint);
+  const group = document.querySelector('.eb-notes-group[data-eb-notes-group]');
+  const notesLink = heat.querySelector('.eb-notes-link');
+  const groupOf = n => q('.eb-notes-group').find(g => g.dataset.ebNotesGroup === n);
+  return {
+    chapters: q('.eb-chapter').map(s => s.dataset.ebId), subsInside: q('.eb-sub').every(s => !!s.closest('.eb-chapter')) && q('.eb-sub').length > 0,
+    subIds: q('.eb-sub').map(s => s.dataset.ebId), subsAreTop: q('.eb-sub').some(s => EB_TOP_IDS.includes(s.dataset.ebId)),
+    toc: q('.eb-toc:not(.eb-drawer-toc) .eb-toc-item').map(a => a.dataset.ebGoto), drawerToc: q('.eb-drawer-toc .eb-toc-item').map(a => a.dataset.ebGoto),
+    nexts: q('.eb-chapter').map(s => [s.dataset.ebId, s.querySelector('.eb-next')?.dataset.ebGoto ?? null]),
+    mapDom: q('.vam-workspace, .vam-node, .vam-toolbar, .vam-stage, .vam-outline, [class*="vam-map"], [class*="vam-edge"], [data-outline-id]').length,
+    mapButtons: q('button').filter(b => /map|心智圖/i.test(b.textContent + ' ' + (b.getAttribute('aria-label') ?? '') + ' ' + b.className)).length,
+    installVisible: /install vam|安裝 ?vam/i.test(document.body.innerText),
+    installCode: /install vam|安裝 ?vam/i.test(scripts + styles), mapCode: /vam-workspace|vam-toolbar|vam-stage|vam-outline|vam-node\\b/.test(scripts + styles),
+    mapData: ['edges', 'viewport'].filter(k => k in data), nodeXY: data.nodes.some(n => 'x' in n || 'y' in n),
+    titleCount: lines(heat).filter(l => l === 'Heat and food').length, dupHidden: heat.querySelectorAll('.eb-dup').length,
+    para: { marginTop: pc.marginTop, marginBottom: pc.marginBottom, indent: pc.textIndent, fontSize: pc.fontSize, align: pc.textAlign },
+    fignums: q('.eb-chapter[data-eb-id="heat"] .eb-fignum').map(e => e.textContent), fignumsWater: q('.eb-chapter[data-eb-id="water"] .eb-fignum').map(e => e.textContent),
+    countLine: notesLink?.textContent ?? null, groupCount: groupOf('Chapter 1')?.dataset.ebCount ?? null, groupItems: groupOf('Chapter 1')?.querySelectorAll('li').length ?? null, groupCountWater: groupOf('Chapter 2')?.dataset.ebCount ?? null,
+    stayed: heat.querySelector('.eb-prose')?.textContent.includes('Prose without a list.'), sourcesGone: !heat.querySelector('.eb-prose')?.textContent.includes('Sources'),
+    imprint: { count: q('.eb-imprint').length, inTitlePage: !!imprint.closest('.eb-titlepage'), inCover: !!imprint.closest('.eb-cover, .eb-cover-text'), position: ic.position, text: imprint.textContent },
+    invite: { count: q('.eb-invite').length, afterLast: follows(lastChapter, invite), beforeColophon: follows(invite, colophon), link: invite.querySelector('a')?.href ?? null },
+    colophon: { title: colophon.querySelector('.eb-col-title').textContent, made: colophon.querySelector('.eb-col-made').textContent, url: colophon.querySelector('.eb-col-url')?.href ?? null, date: colophon.querySelector('.eb-col-date').textContent, license: !!colophon.querySelector('#vam-license-notice'), licenseText: colophon.querySelector('#vam-license-notice')?.textContent.trim().length > 0 },
+    bookTitle: document.querySelector('.eb-title').textContent, links: { goto: heat.querySelector('a[data-eb-goto="maillard"]')?.textContent ?? null, ghostLink: !!heat.querySelector('a')?.textContent.includes('Ghost'), ghostText: heat.querySelector('.eb-prose').textContent.includes('Ghost link'), stale: q('a.vam-node-link').length },
+    groups: q('.eb-notes-group').map(g => g.dataset.ebNotesGroup), scale: q('.vam-read-scale-item').length
+  };
+})()`.replace('EB_TOP_IDS', JSON.stringify(EB_TOP));
+
+for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
+  const phone = width < 700;
+  test(`sharing ebook reader: structure, no map, chapter content, imprint, invite and colophon (headless Chrome, ${width}x${height})`, async t => {
+    const report = await ebookPage(t, 'ebook-structure', width, height, async ({ evaluate, click, send, shot }) => {
+      const result = { cover: await evaluate(EB_STATE) };
+      await shot('1-cover');
+      result.s = await evaluate(EB_STRUCTURE);
+      // The imprint sits on the title page (phone: below the cover; desktop: the right page).
+      result.imprintBox = await evaluate(`(() => { const r = document.querySelector('.eb-imprint').getBoundingClientRect(); return { left: r.left, top: r.top + document.scrollingElement.scrollTop, width: r.width }; })()`);
+      result.coverBottom = await evaluate(`document.querySelector('.eb-cover-text').getBoundingClientRect().bottom + document.scrollingElement.scrollTop`);
+      // A card link of this book jumps in the book.
+      await evaluate(`document.querySelector('.eb-chapter[data-eb-id="heat"] a[data-eb-goto="maillard"]').scrollIntoView({ block: 'center' })`);
+      await EB_PAUSE(200);
+      const linkPoint = await evaluate(`(() => { const r = document.querySelector('.eb-chapter[data-eb-id="heat"] a[data-eb-goto="maillard"]').getClientRects()[0]; return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...linkPoint, button: 'left', clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...linkPoint, button: 'left', clickCount: 1 });
+      await EB_PAUSE(300);
+      result.afterLink = await evaluate(EB_STATE);
+      result.hash = await evaluate('location.hash');
+      await shot('2-after-link');
+      result.maillardTop = await evaluate(`Math.round(document.querySelector('.eb-sub[data-eb-id="maillard"]').getBoundingClientRect().top)`);
+      // A jump from the contents lands on the chapter opener, with number, label, title and summary visible.
+      await evaluate(`document.scrollingElement.scrollTop = 0`);
+      await EB_PAUSE(200);
+      if (phone) { await click('.eb-menu'); await EB_PAUSE(300); await click('.eb-drawer-toc .eb-toc-item[data-eb-goto="water"]'); }
+      else await click('.eb-toc:not(.eb-drawer-toc) .eb-toc-item[data-eb-goto="water"]');
+      await EB_PAUSE(400);
+      result.opener = await evaluate(`(() => { const o = document.querySelector('.eb-chapter[data-eb-id="water"] .eb-opener'); const run = document.querySelector('.eb-run').getBoundingClientRect(); const top = document.querySelector('.eb-top').getBoundingClientRect();
+        const box = sel => { const el = o.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; };
+        const h = o.querySelector('.eb-chtitle'); return { rects: ['.eb-chno', '.eb-chsummary'].map(sel => { const r = o.querySelector(sel).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }), inner: innerHeight, st: document.scrollingElement.scrollTop, no: box('.eb-chno'), label: box('.eb-chlabel'), title: box('.eb-chtitle'), summary: box('.eb-chsummary'), titleOutline: getComputedStyle(h).outlineStyle + ' ' + getComputedStyle(h).outlineWidth, focused: document.activeElement === h, below: h.getBoundingClientRect().top >= (phone => phone ? run.bottom : 0)(${phone}), text: o.innerText.replace(/\\s+/g, ' ') }; })()`);
+      await shot('3-opener');
+      result.afterToc = await evaluate(EB_STATE);
+      return result;
+    }, ebookBook());
+    if (!report) return;
+    const s = report.s;
+    assert.deepEqual(report.cover.overflow <= 0 && report.cover.cover, true, `cover open, no sideways scroll: ${JSON.stringify(report.cover)}`);
+    assert.deepEqual(s.chapters, EB_TOP, 'one section per top-level chapter (prologue first)');
+    assert.equal(s.subsInside, true, 'subsections sit inside their chapter section');
+    assert.equal(s.subsAreTop, false, 'a top-level chapter is never a subsection');
+    assert.ok(s.subIds.includes('maillard') && s.subIds.includes('amino'), JSON.stringify(s.subIds));
+    assert.deepEqual(s.toc, [...EB_TOP, 'eb-end'], 'the contents list top level only (plus the end matter)');
+    assert.deepEqual(s.drawerToc, s.toc);
+    assert.deepEqual(s.nexts, [['root', 'heat'], ['heat', 'water'], ['water', 'salt'], ['salt', null]], 'next chapter is the next top-level chapter; the last has none');
+    assert.equal(s.mapDom + s.mapButtons, 0, 'no map DOM and no map button');
+    assert.deepEqual([s.installVisible, s.installCode, s.mapCode], [false, false, false], 'no Install VAM text or code, no map code');
+    assert.deepEqual([s.mapData, s.nodeXY], [[], false], 'no map data in the payload');
+    assert.equal(s.titleCount, 1, 'the chapter title shows once');
+    assert.ok(s.dupHidden >= 1, 'the repeated bold title line is hidden, not removed');
+    assert.deepEqual([s.para.marginTop, s.para.marginBottom, s.para.align], ['0px', '0px', 'justify'], JSON.stringify(s.para));
+    assert.equal(parseFloat(s.para.indent), 2 * parseFloat(s.para.fontSize), 'indent is 2em');
+    assert.deepEqual(s.fignums.map(text => text.replace(/^\D+/, '')), ['1-1', '1-2'], `figures are numbered chapter-sequence: ${JSON.stringify(s.fignums)}`);
+    assert.deepEqual(s.fignumsWater.map(text => text.replace(/^\D+/, '')), ['2-1']);
+    assert.equal(s.groupCount, '3', JSON.stringify(s.groups));
+    assert.equal(s.groupItems, 3, 'the end-matter group holds the sources of the chapter and of its subsections');
+    assert.ok(s.countLine.includes(` ${s.groupCount} `) || s.countLine.includes(s.groupCount), `the count in the chapter end equals the group: ${s.countLine}`);
+    assert.equal(s.groupCountWater, null, 'a chapter without sources has no group');
+    assert.equal(s.stayed, true, 'an unrecognised source heading (no list) stays in place');
+    assert.equal(s.sourcesGone, true, 'the recognised Sources section moved out');
+    assert.deepEqual([s.imprint.count, s.imprint.inTitlePage, s.imprint.inCover], [1, true, false]);
+    assert.ok(!['fixed', 'sticky'].includes(s.imprint.position), s.imprint.position);
+    assert.ok(report.imprintBox.top >= report.coverBottom - 1 || !phone, 'phone: the imprint is below the cover');
+    if (!phone) assert.ok(report.imprintBox.left >= width / 2 - 1, 'desktop: the imprint is on the right page');
+    assert.deepEqual([s.invite.count, s.invite.afterLast, s.invite.beforeColophon], [1, true, true], 'one invite card, after the last chapter and before the colophon');
+    assert.ok(s.invite.link?.startsWith('https://'), s.invite.link);
+    assert.equal(s.colophon.title, s.bookTitle);
+    assert.ok(s.colophon.made.trim().length > 0 && s.colophon.url?.startsWith('https://') && s.colophon.date.trim().length > 0, JSON.stringify(s.colophon));
+    assert.deepEqual([s.colophon.license, s.colophon.licenseText], [true, true], 'the licence notice is in the colophon');
+    assert.equal(s.links.goto, 'Maillard link', 'a card link of this book becomes an in-book link');
+    assert.equal(s.links.stale, 0, 'no vam-node-link is left');
+    assert.equal(s.links.ghostText, true, 'a card link outside the book keeps its text');
+    assert.equal(s.links.ghostLink, false, 'and is not an <a>');
+    assert.equal(report.afterLink.cover, false);
+    assert.equal(report.hash, '#maillard');
+    assert.ok(report.maillardTop >= 0 && report.maillardTop < height / 2, `the in-book link lands on the subsection: ${report.maillardTop}`);
+    assert.ok(report.afterLink.run.includes('Chapter 1'), `the head names the chapter of the subsection: ${report.afterLink.run}`);
+    const o = report.opener;
+    assert.deepEqual([o.no, o.label, o.title, o.summary], [true, true, true, true], `the opener is fully visible after a contents jump: ${JSON.stringify(o)}`);
+    assert.ok(o.below, 'and sits below the running head');
+    assert.ok(/^none|^0px/.test(o.titleOutline) || o.titleOutline.startsWith('none'), `no focus ring on the chapter title: ${o.titleOutline}`);
+    assert.ok(report.afterToc.overflow <= 0, JSON.stringify(report.afterToc));
+  });
+}
+
+for (const [width, height] of [[375, 640], [320, 640]]) {
+  test(`sharing ebook reader: phone chrome, taps, Tab and Esc, Aa and the picture box (headless Chrome, ${width}x${height})`, async t => {
+    const report = await ebookPage(t, 'ebook-chrome', width, height, async ({ evaluate, click, send, shot }) => {
+      const result = {};
+      const tab = async () => {
+        await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+      };
+      const esc = async () => {
+        await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      };
+      result.cover = await evaluate(EB_STATE);
+      // Reading: tap the first paragraph of chapter 1 (not a link or a picture).
+      await evaluate(`document.querySelector('.eb-toc:not(.eb-drawer-toc) .eb-toc-item[data-eb-goto="heat"]').scrollIntoView({ block: 'center' })`);
+      await EB_PAUSE(200);
+      await click('.eb-toc:not(.eb-drawer-toc) .eb-toc-item[data-eb-goto="heat"]');
+      await EB_PAUSE(400);
+      result.reading = await evaluate(EB_STATE);
+      const tap = async () => {
+        await evaluate(`(() => { const p = document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-prose p:not(.eb-dup)'); p.scrollIntoView({ block: 'center' }); })()`);
+        await EB_PAUSE(200);
+        await click('.eb-chapter[data-eb-id="heat"] .eb-prose p:not(.eb-dup)');
+        await EB_PAUSE(350);
+        return evaluate(EB_STATE);
+      };
+      result.shown = await tap();
+      await shot('1-bars');
+      result.boxes = await evaluate(`Array.from(document.querySelectorAll('.eb-top > button, .eb-top select, .eb-bottom button')).map(el => { const r = el.getBoundingClientRect(); return [el.className, Math.round(r.width), Math.round(r.height)]; })`);
+      result.hidden = await tap();
+      // A picture opens the box, and the bars stay as they were.
+      await evaluate(`document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-prose img').scrollIntoView({ block: 'center' })`);
+      await EB_PAUSE(200);
+      await click('.eb-chapter[data-eb-id="heat"] .eb-prose img');
+      await EB_PAUSE(300);
+      result.box = await evaluate(`(() => { const b = document.querySelector('.eb-lightbox'); const c = b.querySelector('.eb-lightbox-close').getBoundingClientRect(); return { open: !b.hidden, closeSize: [Math.round(c.width), Math.round(c.height)], tools: document.querySelector('.eb').classList.contains('tools-on'), focusClose: document.activeElement === b.querySelector('.eb-lightbox-close') }; })()`);
+      await shot('2-box');
+      await esc();
+      await EB_PAUSE(200);
+      result.boxClosed = await evaluate(`({ open: !document.querySelector('.eb-lightbox').hidden, focusImg: document.activeElement?.tagName === 'IMG', tools: document.querySelector('.eb').classList.contains('tools-on') })`);
+      // Tab reaches the bars: from the last control of the page, one Tab lands on the menu button of the top bar.
+      await evaluate(`(() => { const last = Array.from(document.querySelectorAll('.eb-book a, .eb-book button, .eb-book summary, .eb-book [tabindex="0"]')).pop(); last.focus({ preventScroll: true }); })()`);
+      await tab();
+      await EB_PAUSE(350);
+      result.tabbed = await evaluate(EB_STATE);
+      result.tabBox = await evaluate(`Math.round(document.querySelector('.eb-top').getBoundingClientRect().top)`);
+      await esc();
+      await EB_PAUSE(350);
+      result.escaped = await evaluate(EB_STATE);
+      // Esc also closes the bars a tap opened.
+      result.tapped = await tap();
+      await esc();
+      await EB_PAUSE(350);
+      result.tapEsc = await evaluate(EB_STATE);
+      // Aa has four steps.
+      await tap();
+      await click('.vam-read-scale');
+      await EB_PAUSE(200);
+      result.aa = await evaluate(`({ items: Array.from(document.querySelectorAll('.vam-read-scale-item')).map(b => [b.textContent, Math.round(b.getBoundingClientRect().height)]), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
+      await click('.vam-read-scale-item:last-child');
+      await EB_PAUSE(250);
+      result.largest = await evaluate(`({ scale: document.documentElement.dataset.ebScale, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, widest: Math.max(...Array.from(document.querySelectorAll('.eb *')).filter(e => !e.closest('.eb-top, .eb-bottom, .eb-drawer, .eb-scrim')).map(e => e.getBoundingClientRect().right)) })`);
+      await shot('3-aa-largest');
+      return result;
+    }, ebookBook());
+    if (!report) return;
+    assert.deepEqual([report.cover.cover, report.cover.runVisible], [true, false], 'the running head is hidden on the cover');
+    assert.equal(report.cover.topOpacity, '0');
+    assert.deepEqual([report.reading.cover, report.reading.runVisible], [false, true], `reading shows the running head: ${JSON.stringify(report.reading)}`);
+    assert.ok(report.reading.runHeight <= 44, `one thin running head: ${report.reading.runHeight}`);
+    assert.equal(report.reading.tools, false, 'no bars until a tap');
+    assert.equal(report.shown.tools, true, `a tap on the text shows the bars: ${JSON.stringify(report.shown)}`);
+    assert.equal(report.hidden.tools, false, 'and a second tap hides them');
+    assert.ok(report.boxes.length >= 4 && report.boxes.every(([, w, h]) => w >= 44 && h >= 44), `every bar button is at least 44px: ${JSON.stringify(report.boxes)}`);
+    assert.deepEqual([report.box.open, report.box.tools, report.box.focusClose], [true, false, true], `a tap on a picture opens the box and does not toggle the bars: ${JSON.stringify(report.box)}`);
+    assert.ok(report.box.closeSize[0] >= 44 && report.box.closeSize[1] >= 44, JSON.stringify(report.box));
+    assert.deepEqual([report.boxClosed.open, report.boxClosed.focusImg], [false, true], 'Esc closes the box and the focus goes back to the picture');
+    assert.equal(report.tabbed.active, 'eb-menu', `Tab reaches the bar: ${JSON.stringify(report.tabbed)}`);
+    assert.equal(report.tabbed.topOpacity, '1', 'and shows it');
+    assert.equal(report.tabBox, 0);
+    assert.equal(report.escaped.topOpacity, '0', `Esc hides the bar the focus showed: ${JSON.stringify(report.escaped)}`);
+    assert.equal(report.tapped.tools, true);
+    assert.deepEqual([report.tapEsc.tools, report.tapEsc.topOpacity], [false, '0'], 'Esc closes the bars a tap showed');
+    assert.equal(report.aa.items.length, 4, 'Aa has four steps');
+    assert.ok(report.aa.items.every(([, h]) => h >= 44), JSON.stringify(report.aa.items));
+    assert.ok(report.aa.overflow <= 0 && report.largest.overflow <= 0, `no sideways scroll, also at the largest size: ${JSON.stringify([report.aa, report.largest])}`);
+    assert.ok(report.largest.widest <= width + 1, `nothing wider than the screen at the largest size: ${report.largest.widest}`);
+    assert.notEqual(report.largest.scale, '1');
+  });
+}
+
+for (const [width, height] of [[375, 640], [1280, 800]]) {
+  test(`sharing ebook reader: the picture box on a ${width}px screen opens, closes and gives the focus back (headless Chrome)`, async t => {
+    const report = await ebookPage(t, 'ebook-box', width, height, async ({ evaluate, click, send }) => {
+      await evaluate(`document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-prose img').scrollIntoView({ block: 'center' })`);
+      await EB_PAUSE(200);
+      await click('.eb-chapter[data-eb-id="heat"] .eb-prose img');
+      await EB_PAUSE(300);
+      const open = await evaluate(`(() => { const b = document.querySelector('.eb-lightbox'); const i = b.querySelector('img'); return { open: !b.hidden, src: i.src.slice(0, 20), caption: b.querySelector('.eb-lightbox-caption').textContent, scrollLocked: document.documentElement.classList.contains('eb-lightbox-open') }; })()`);
+      await click('.eb-lightbox-close');
+      await EB_PAUSE(200);
+      const closed = await evaluate(`({ open: !document.querySelector('.eb-lightbox').hidden, focusImg: document.activeElement?.tagName === 'IMG', locked: document.documentElement.classList.contains('eb-lightbox-open') })`);
+      return { open, closed };
+    }, ebookBook());
+    if (!report) return;
+    assert.deepEqual([report.open.open, report.open.scrollLocked], [true, true]);
+    assert.ok(report.open.src.startsWith('data:image/'), report.open.src);
+    assert.deepEqual([report.closed.open, report.closed.focusImg, report.closed.locked], [false, true, false]);
+  });
+}
+
+test('sharing ebook reader: resume returns to a subsection with its chapter in the head, an unknown address opens the cover, a throwing localStorage does not break the page (headless Chrome, 375x640)', async t => {
+  const chrome = findChrome();
+  if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
+  const report = await ebookPage(t, 'ebook-resume', 375, 640, async ({ evaluate, send, click }) => {
+    const url = (await evaluate('location.href')).split('#')[0];
+    const go = async target => {
+      const loaded = send.waitEvent('Page.loadEventFired');
+      await send('Page.navigate', { url: target });
+      await Promise.race([loaded, EB_PAUSE(2500)]);
+      await settled(send, 1800);
+    };
+    const result = {};
+    await evaluate('localStorage.clear()');
+    await go(url + '#amino');
+    result.stored = await evaluate(`Object.entries(localStorage).filter(([k]) => k.startsWith('vam-read-pos:')).map(([, v]) => v)`);
+    await go('about:blank');
+    await go(url);
+    result.resumeHash = await evaluate('location.hash');
+    result.cover = await evaluate(EB_STATE);
+      await evaluate(`document.querySelector('.eb-start').scrollIntoView({ block: 'center' })`);
+    await EB_PAUSE(200);
+    await click('.eb-start');
+    await EB_PAUSE(500);
+    result.resumed = await evaluate(EB_STATE);
+    result.aminoTop = await evaluate(`Math.round(document.querySelector('.eb-sub[data-eb-id="amino"]').getBoundingClientRect().top)`);
+    await go('about:blank');
+    await go(url + '#bogus');
+    result.bogus = await evaluate(EB_STATE);
+    result.bogusTop = await evaluate('Math.round(document.scrollingElement.scrollTop)');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__errors = []; window.addEventListener('error', e => window.__errors.push(String(e.message))); ${BROKEN_STORAGE}` });
+    await go('about:blank');
+    await go(url);
+    result.broken = await evaluate(`({ rendered: !!document.querySelector('.eb .eb-chapter'), errors: window.__errors })`);
+      await evaluate(`document.querySelector('.eb-start').scrollIntoView({ block: 'center' })`);
+    await EB_PAUSE(200);
+    await click('.eb-start');
+    await EB_PAUSE(400);
+    result.brokenRead = await evaluate(EB_STATE);
+    return result;
+  }, ebookBook());
+  if (!report) return;
+  assert.deepEqual(report.stored, ['amino'], 'the place is stored by node id');
+  assert.equal(report.cover.cover, true, 'a later visit opens on the cover');
+  assert.ok(/Continue/.test(report.cover.start), `with a continue button: ${report.cover.start}`);
+  assert.equal(report.resumed.cover, false);
+  assert.ok(report.resumed.run.includes('Chapter 1'), `the head shows the chapter of the subsection: ${report.resumed.run}`);
+  assert.ok(report.aminoTop >= 0 && report.aminoTop < 320, `back at the subsection: ${report.aminoTop}`);
+  assert.deepEqual([report.bogus.cover, report.bogusTop], [true, 0], '#bogus opens the cover');
+  assert.deepEqual([report.broken.rendered, report.broken.errors], [true, []], 'a throwing localStorage does not break the page');
+  assert.equal(report.brokenRead.cover, false, 'and reading still works');
+});

@@ -310,7 +310,7 @@ export function startEbook(doc: Document): void {
       break;
     }
   }
-  function wrapFigures(prose: HTMLElement): HTMLElement[] {
+  function wrapFigures(prose: HTMLElement, fallback: string): HTMLElement[] {
     const figures: HTMLElement[] = [];
     for (const img of Array.from(prose.querySelectorAll("img"))) {
       img.setAttribute("role", "button");
@@ -343,7 +343,7 @@ export function startEbook(doc: Document): void {
       figure.classList.add("eb-fig");
       figure.querySelector("figcaption")?.remove();
       const caption = make("figcaption");
-      caption.append(make("b", "eb-fignum"), make("span", "eb-captext", captionText || img.alt.trim()));
+      caption.append(make("b", "eb-fignum"), make("span", "eb-captext", captionText || img.alt.trim() || fallback));
       if (credits.length) {
         const credit = make("span", "eb-credit");
         credit.append(...credits);
@@ -364,7 +364,7 @@ export function startEbook(doc: Document): void {
     fixNodeLinks(el);
     hideDuplicates(el, node, title, chapter, isChapter);
     const folds = foldSources(el);
-    const figures = wrapFigures(el);
+    const figures = wrapFigures(el, chapter !== null ? stripChapterPrefix(title, chapter) : title);
     return { el, folds, figures };
   }
 
@@ -429,7 +429,7 @@ export function startEbook(doc: Document): void {
         img.setAttribute("role", "button");
         img.tabIndex = 0;
         const caption = make("figcaption");
-        caption.append(make("b", "eb-fignum"), make("span", "eb-captext", ""));
+        caption.append(make("b", "eb-fignum"), make("span", "eb-captext", chapterTitle(node)));
         figure.append(img, caption);
         header.append(figure);
         figures.push(figure);
@@ -469,7 +469,7 @@ export function startEbook(doc: Document): void {
             img.setAttribute("role", "button");
             img.tabIndex = 0;
             const caption = make("figcaption");
-            caption.append(make("b", "eb-fignum"), make("span", "eb-captext", ""));
+            caption.append(make("b", "eb-fignum"), make("span", "eb-captext", childShown.title));
             figure.append(img, caption);
             sub.append(figure);
             figures.push(figure);
@@ -758,6 +758,7 @@ export function startEbook(doc: Document): void {
   function compute(): string {
     const cover = (narrow() ? coverTextEl : open).getBoundingClientRect().bottom;
     root.classList.toggle("is-cover", cover > 44);
+    root.classList.toggle("is-front", open.getBoundingClientRect().bottom > 44);
     if (cover > 44) return "";
     const maxTop = page().scrollTop;
     if (jump && (Math.abs(maxTop - jump.top) < 2 || (jump.bottom && atBottom()))) return jump.id;
@@ -786,6 +787,7 @@ export function startEbook(doc: Document): void {
     page().scrollTop = Math.floor(anchor.el.getBoundingClientRect().top + page().scrollTop - offset);
     jump = { id, top: page().scrollTop, bottom: atBottom() };
     root.classList.remove("is-cover");
+    root.classList.remove("is-front");
     current = id;
     markCurrent();
     if (drawer.classList.contains("is-open")) setDrawer(false, false);

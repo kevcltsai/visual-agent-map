@@ -37,6 +37,7 @@ html { -webkit-text-size-adjust: 100%; }
 html.eb-lightbox-open, html.eb-lightbox-open body { overflow: hidden; }
 body { overflow-wrap: anywhere; }
 button, select { font: inherit; color: inherit; }
+.eb :focus:not(:focus-visible), .eb-lightbox :focus:not(:focus-visible) { outline: none; }
 .eb :focus-visible, .eb-lightbox :focus-visible { outline: 2px solid var(--eb-accent); outline-offset: 2px; }
 .eb [tabindex="-1"]:focus-visible { outline: none; }
 .eb a { color: inherit; }
@@ -44,7 +45,7 @@ button, select { font: inherit; color: inherit; }
 
 /* ---- cover and title page */
 .eb-open { display: block; }
-.eb-cover-img { display: block; width: 100%; height: 58vh; min-height: 220px; object-fit: cover; }
+.eb .eb-cover-img { display: block; width: 100%; height: 58vh; min-height: 220px; object-fit: cover; }
 .eb-cover-text { padding: 26px 26px 12px; }
 .eb-title { margin: 0; font-size: clamp(32px, 11vw, 44px); font-weight: 900; line-height: 1.12; letter-spacing: 0.02em; }
 .eb-summary { margin: 12px 0 0; font-size: 17px; line-height: 1.7; color: var(--text-muted); }
@@ -75,6 +76,7 @@ button, select { font: inherit; color: inherit; }
 .eb-prose h1 { font-size: 1.35em; } .eb-prose h2 { font-size: 1.22em; } .eb-prose h3 { font-size: 1.1em; } .eb-prose h4, .eb-prose h5, .eb-prose h6 { font-size: 1em; }
 .eb-prose pre { overflow-x: auto; font-size: 0.85em; }
 .eb-prose img { max-width: 100%; height: auto; }
+.eb img, .eb video, .eb canvas { max-width: 100%; height: auto; }
 .eb svg { max-width: 100% !important; height: auto; }
 .eb svg.pele-flowchart { overflow: hidden; margin-right: 0 !important; }
 .vam-table-scroll { max-width: 100%; margin: 1em 0; overflow-x: auto; }
@@ -133,7 +135,7 @@ h4.eb-subtitle { font-size: calc(18px * var(--eb-scale)); }
 .eb-top { position: fixed; top: 0; left: 0; right: 0; z-index: 6; height: 56px; display: flex; align-items: center; gap: 2px; padding: 0 6px; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); font: 15px var(--font-ui); transform: translateY(-100%); opacity: 0; pointer-events: none; transition: transform 0.18s, opacity 0.18s; }
 .eb-bottom { position: fixed; bottom: 0; left: 0; right: 0; z-index: 6; display: flex; gap: 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--background-modifier-border); background: var(--background-primary); transform: translateY(100%); opacity: 0; pointer-events: none; transition: transform 0.18s, opacity 0.18s; }
 .eb.tools-on .eb-top, .eb-top:focus-within, .eb.tools-on .eb-bottom, .eb-bottom:focus-within { transform: none; opacity: 1; pointer-events: auto; }
-.eb.is-cover .eb-run, .eb.is-cover .eb-top, .eb.is-cover .eb-bottom { visibility: hidden; }
+.eb.is-front .eb-run, .eb.is-cover .eb-run, .eb.is-cover .eb-top, .eb.is-cover .eb-bottom { visibility: hidden; }
 .eb-top button, .eb-top select, .eb-bottom button { min-height: 44px; border: 0; background: transparent; cursor: pointer; }
 .eb-menu { width: 44px; font-size: 20px; padding: 0; }
 .eb-top-book { display: none; }
@@ -166,11 +168,11 @@ h4.eb-subtitle { font-size: calc(18px * var(--eb-scale)); }
 @media (min-width: 601px) {
   .eb-open { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; min-height: 100vh; }
   .eb-cover { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 0; height: 100vh; background: var(--background-secondary); }
-  .eb-cover-img { height: 100vh; min-height: 0; }
+  .eb .eb-cover-img { height: 100vh; min-height: 0; object-fit: cover; }
   .eb-cover-text { grid-column: 2; grid-row: 1; padding: 12vh 56px 0; }
   .eb-titlepage { grid-column: 2; grid-row: 2; padding: 24px 56px 56px; }
   .eb-booktitle { display: none; }
-  .eb-start, .eb-start.is-fresh { display: flex; max-width: 360px; background: var(--eb-accent); color: #fff; }
+  .eb-start, .eb-start.is-fresh { display: flex; max-width: 360px; }
   .eb-book { font-size: calc(18px * var(--eb-scale)); line-height: 1.8; padding: 64px 24px 0; }
   .eb-open + .eb-book { padding-top: 64px; }
   .eb-opener { padding-top: 40px; }

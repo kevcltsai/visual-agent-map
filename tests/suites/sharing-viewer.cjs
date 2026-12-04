@@ -3775,8 +3775,9 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       // A jump from the contents lands on the chapter opener, with number, label, title and summary visible.
       await evaluate(`document.scrollingElement.scrollTop = 0`);
       await EB_PAUSE(200);
-      if (phone) { await click('.eb-menu'); await EB_PAUSE(300); await click('.eb-drawer-toc .eb-toc-item[data-eb-goto="water"]'); }
-      else await click('.eb-toc:not(.eb-drawer-toc) .eb-toc-item[data-eb-goto="water"]');
+      await evaluate(`document.querySelector('.eb-toc:not(.eb-drawer-toc) .eb-toc-item[data-eb-goto="water"]').scrollIntoView({ block: 'center' })`);
+      await EB_PAUSE(200);
+      await click('.eb-toc:not(.eb-drawer-toc) .eb-toc-item[data-eb-goto="water"]');
       await EB_PAUSE(400);
       result.opener = await evaluate(`(() => { const o = document.querySelector('.eb-chapter[data-eb-id="water"] .eb-opener'); const run = document.querySelector('.eb-run').getBoundingClientRect(); const top = document.querySelector('.eb-top').getBoundingClientRect();
         const box = sel => { const el = o.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; };
@@ -3806,7 +3807,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.deepEqual(s.fignumsWater.map(text => text.replace(/^\D+/, '')), ['2-1']);
     assert.equal(s.groupCount, '3', JSON.stringify(s.groups));
     assert.equal(s.groupItems, 3, 'the end-matter group holds the sources of the chapter and of its subsections');
-    assert.ok(s.countLine.includes(` ${s.groupCount} `) || s.countLine.includes(s.groupCount), `the count in the chapter end equals the group: ${s.countLine}`);
+    assert.deepEqual((s.countLine.match(/\d+/g) ?? []), [s.groupCount], `the only number in the chapter-end notes link is the group size: ${s.countLine}`);
     assert.equal(s.groupCountWater, null, 'a chapter without sources has no group');
     assert.equal(s.stayed, true, 'an unrecognised source heading (no list) stays in place');
     assert.equal(s.sourcesGone, true, 'the recognised Sources section moved out');
@@ -3898,10 +3899,18 @@ for (const [width, height] of [[375, 640], [320, 640]]) {
       await EB_PAUSE(250);
       result.largest = await evaluate(`({ scale: document.documentElement.dataset.ebScale, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, widest: Math.max(...Array.from(document.querySelectorAll('.eb *')).filter(e => !e.closest('.eb-top, .eb-bottom, .eb-drawer, .eb-scrim')).map(e => e.getBoundingClientRect().right)) })`);
       await shot('3-aa-largest');
+      // The drawer works once the book is entered: bars on, menu, jump to a chapter.
+      if (!(await evaluate(EB_STATE)).tools) await tap();
+      await click('.eb-menu');
+      await EB_PAUSE(300);
+      await click('.eb-drawer-toc .eb-toc-item[data-eb-goto="salt"]');
+      await EB_PAUSE(500);
+      result.drawer = await evaluate(`({ hash: location.hash, top: Math.round(document.querySelector('.eb-chapter[data-eb-id="salt"] .eb-opener').getBoundingClientRect().top), run: document.querySelector('.eb-run').textContent, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
       return result;
     }, ebookBook());
     if (!report) return;
     assert.deepEqual([report.cover.cover, report.cover.runVisible], [true, false], 'the running head is hidden on the cover');
+    assert.ok(report.drawer.hash === '#salt' && report.drawer.top >= 0 && report.drawer.top < height / 2 && report.drawer.overflow <= 0, `the drawer jumps to the chapter once the book is entered: ${JSON.stringify(report.drawer)}`);
     assert.equal(report.cover.topOpacity, '0');
     assert.deepEqual([report.reading.cover, report.reading.runVisible], [false, true], `reading shows the running head: ${JSON.stringify(report.reading)}`);
     assert.ok(report.reading.runHeight <= 44, `one thin running head: ${report.reading.runHeight}`);
@@ -3979,9 +3988,10 @@ test('sharing ebook reader: resume returns to a subsection with its chapter in t
     await go('about:blank');
     await go(url);
     result.broken = await evaluate(`({ rendered: !!document.querySelector('.eb .eb-chapter'), errors: window.__errors })`);
-      await evaluate(`document.querySelector('.eb-start').scrollIntoView({ block: 'center' })`);
+    // Nothing is stored, so the phone shows no start button: enter through the contents on the title page.
+    await evaluate(`document.querySelector('.eb-toc:not(.eb-drawer-toc) .eb-toc-item').scrollIntoView({ block: 'center' })`);
     await EB_PAUSE(200);
-    await click('.eb-start');
+    await click('.eb-toc:not(.eb-drawer-toc) .eb-toc-item');
     await EB_PAUSE(400);
     result.brokenRead = await evaluate(EB_STATE);
     return result;

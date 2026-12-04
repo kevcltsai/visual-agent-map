@@ -1192,3 +1192,91 @@ test('leftover 01: an inline embed in a plain paragraph keeps its old block shap
   const out = clean.cleanShareMarkdown('before ![[Other]] after', { titleOf: () => undefined, embedOf: t => (t === 'Other' ? 'Body' : undefined), assets: clean.createAssetRegistry() }).markdown;
   assert.ok(out.includes('\n\n> [!vam-embed] Other\n> Body\n\n'), out);
 });
+
+test('ebook text: all six languages carry every EbookUi field, with the same placeholders; the owner-set texts are exact', () => {
+  const { ebookUiFor, ebookViewerUiExtras, ebookViewerUiFor } = load('experiences/sharing/share-ebook-text.ts');
+  const { SHARE_EBOOK_UI_EXTRA } = load('experiences/sharing/share-ebook-dictionaries.ts');
+  const all = { en: ebookUiFor('en'), 'zh-TW': ebookUiFor('zh-TW'), 'zh-CN': ebookUiFor('zh-CN'), ...SHARE_EBOOK_UI_EXTRA };
+  assert.deepEqual(Object.keys(all).sort(), ['en', 'es', 'ja', 'ko', 'zh-CN', 'zh-TW']);
+  const keys = Object.keys(all.en).sort();
+  assert.equal(keys.length, 20);
+  const holes = text => (text.match(/\{\d\}/g) ?? []).join();
+  for (const [lang, ui] of Object.entries(all)) {
+    assert.deepEqual(Object.keys(ui).sort(), keys, lang);
+    for (const key of keys) {
+      assert.ok(typeof ui[key] === 'string' && ui[key].trim(), `${lang}.${key}`);
+      assert.equal(holes(ui[key]), holes(all.en[key]), `${lang}.${key} placeholders`);
+    }
+  }
+  assert.deepEqual(['zh-TW', 'zh-CN', 'en', 'ja', 'ko', 'es'].map(lang => all[lang].imprint), ['VAM 出版', 'VAM 出版', 'A VAM Book', 'VAM 出版', 'VAM 출판', 'Un libro VAM']);
+  assert.equal(all['zh-TW'].invite, '這本書是用 VAM 做的，你也可以做一本');
+  assert.equal(all['zh-TW'].aboutVam, '認識 VAM');
+  assert.equal(all['zh-TW'].madeWith, '本書以 VAM 製作');
+  const extras = plain(ebookViewerUiExtras(['en', 'ja', 'fr']));
+  assert.equal(extras.uiByLanguage.ja.imprint, 'VAM 出版');
+  assert.equal(extras.uiByLanguage.ja.layout, 'レイアウト', 'the viewer text is in the same block');
+  assert.equal(extras.uiByLanguage.fr.imprint, 'A VAM Book', 'an unknown language shows English');
+  assert.equal(extras.languageNames.ja, '日本語');
+  assert.equal(ebookViewerUiFor('en').nextChapter, 'Next chapter');
+});
+
+test('ebook build: the ebook bundle imports no map code; its stylesheet takes only the note-body rules; the cache covers ebook.css and both entries', async () => {
+  const { pathToFileURL } = require('node:url');
+  const { build } = require('esbuild');
+  const tools = await import(pathToFileURL(path.join(root, 'scripts', 'viewer-css.mjs')).href);
+  const result = await build({ absWorkingDir: root, metafile: true, entryPoints: ['experiences/sharing/ebook/index.ts'], bundle: true, write: false, format: 'iife', logLevel: 'silent' });
+  const inputs = Object.keys(result.metafile.inputs);
+  assert.ok(inputs.includes('experiences/sharing/ebook/index.ts'));
+  for (const input of inputs) assert.doesNotMatch(input, /sharing\/viewer\/(main|reading|index)\.ts$|layouts\/|(^|\/)map-[^/]*\.ts$|viewer\/layouts/, input);
+  const bundle = load('experiences/sharing/viewer-bundle.generated.ts');
+  for (const text of [bundle.SHARE_EBOOK_JS, bundle.SHARE_EBOOK_CSS]) assert.doesNotMatch(text, /(?<!#)vam-node\b|vam-workspace|vam-canvas|vam-edge|vam-read-map|<\/script|<!--/);
+  const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  const ebookCss = fs.readFileSync(path.join(root, 'experiences/sharing/ebook/ebook.css'), 'utf8');
+  assert.equal(bundle.SHARE_EBOOK_CSS, tools.composeViewerCss(ebookCss, styles, ['vam-sample-summary', 'vam-sample-detail']), 'run npm run build: viewer-bundle.generated.ts is stale');
+  const picked = tools.extractViewerRules(styles, ['vam-sample-summary', 'vam-sample-detail']).map(item => item.text).join('\n');
+  assert.ok(picked.includes('.vam-sample-detail'));
+  assert.doesNotMatch(picked, /\.vam-(node|toolbar|edge|inspector|card-)/);
+  assert.equal(tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles), tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles, undefined), 'the default allow list is the map viewer');
+  const cache = fs.readFileSync(path.join(root, 'scripts/viewer-cache.mjs'), 'utf8');
+  assert.match(cache, /"experiences\/sharing\/ebook\/ebook\.css"/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/build-viewer.mjs'), 'utf8'), /\.\.\.bundle\.metafile\.inputs, \.\.\.ebook\.metafile\.inputs/);
+});
+
+test('ebook language switch: on the cover the rebuilt start button gets its text again (it was blank until the next scroll)', () => {
+  const main = fs.readFileSync(path.join(root, 'experiences/sharing/ebook/main.ts'), 'utf8');
+  const body = main.slice(main.indexOf('function switchLanguage('), main.indexOf('// ---- picture opened full screen'));
+  assert.match(body, /build\(\);\s*if \(keep\) goTo\(keep, false\);\s*else \{\s*update\(\);\s*markCurrent\(\);\s*\}/);
+});
+
+test('ebook golden: the mind-map share of the fixture is byte-identical to the one built before the ebook layout (sha-256, with and without a translation)', () => {
+  const crypto = require('node:crypto');
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-golden-'));
+  try {
+    const hashOf = args => {
+      const out = path.join(directory, `${args.length}.html`);
+      execFileSync(process.execPath, [path.join(root, 'scripts/make-share-demo.mjs'), '--out', out, ...args], { cwd: root, stdio: 'pipe' });
+      // The one line that follows the plugin's version (the license page's source label) is fixed before hashing.
+      const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for release |UNRELEASED CANDIDATE )[^\n]*<\/p>/, '<p>SOURCE</p>');
+      return crypto.createHash('sha256').update(text).digest('hex');
+    };
+    // Golden values taken from origin/main 2efdaa64. Change them only when the map viewer itself is meant to change.
+    assert.equal(hashOf([]), '9c1b90561efbce6a4c245b1fe610797804dd9415871b44990389983cf6cdbb28');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '697700f16d565ec3d8f73df8f2018896fae9e8e7af8809e57d334388e6ff9c36');
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('ebook demo: make-share-demo --ebook writes the ebook file from the same fixture', () => {
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-ebook-demo-'));
+  try {
+    const out = path.join(directory, 'book.html');
+    execFileSync(process.execPath, [path.join(root, 'scripts/make-share-demo.mjs'), '--ebook', '--out', out, '--lang', 'zh-TW'], { cwd: root, stdio: 'pipe' });
+    const text = fs.readFileSync(out, 'utf8');
+    assert.match(text, /id="vam-ebook"/);
+    assert.equal(text.includes('id="vam-map"'), false);
+    assert.equal(JSON.parse(/id="vam-ui">([\s\S]*?)<\/script>/.exec(text)[1]).imprint, 'VAM 出版');
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});

@@ -848,7 +848,7 @@ test('viewer cache uses actual local graph and config, detects added resolution 
   const { folder } = environment(t);
   const output = 'experiences/sharing/viewer-bundle.generated.ts';
   const fixed = ['scripts/build-viewer.mjs', 'scripts/viewer-css.mjs', 'scripts/viewer-cache.mjs', 'styles.css',
-    'experiences/sharing/viewer/viewer.css', 'package.json', 'package-lock.json', 'tsconfig.json', '.prettierrc.json',
+    'experiences/sharing/viewer/viewer.css', 'experiences/sharing/ebook/ebook.css', 'package.json', 'package-lock.json', 'tsconfig.json', '.prettierrc.json',
     'experiences/sharing/viewer/index.ts', 'core/used.ts', 'core/other.ts', output,
     'node_modules/esbuild/index.js', 'node_modules/@esbuild/platform/bin', 'node_modules/prettier/index.js'];
   for (const path of fixed) {

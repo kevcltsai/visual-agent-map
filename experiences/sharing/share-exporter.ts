@@ -53,7 +53,9 @@ import {
   type ShareNoteInput,
   type ShareOptions
 } from "./share-format";
-import { renderShareHtml, renderShareShell } from "./share-html";
+import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
+import { toEbookPayload } from "./share-ebook-format";
+import { ebookViewerUiFor } from "./share-ebook-text";
 import {
   forbiddenStringsFor,
   scanForLeaks,
@@ -89,11 +91,25 @@ export interface ShareSource {
   /** Vault path of the map file (only used to build the leak scan's forbidden strings; never written out). */
   mapPath: string;
 }
+/** The two layouts of an illustrated book's share: the mind-map file or the ebook file. */
+export type ShareLayout = "map" | "ebook";
 export interface ShareOptionsInput {
   includeDetail: boolean;
   includeImages: boolean;
   /** Passed on only when the map is an illustrated book; ignored for any other map. */
   bookOpen?: "read" | "map";
+  /** Illustrated book only: "map" writes the mind-map share (opens on the map), "ebook" the ebook file. Takes the place of `bookOpen` when given. */
+  layout?: ShareLayout;
+}
+
+/**
+ * An illustrated book: the map carries a book pipeline, or any card has a book role. The pipeline is the state of the
+ * writing run (an abandoned or restarted book loses it); the roles stay on the notes.
+ */
+export function isIllustratedBook(source: Pick<ShareSource, "map" | "notes">): boolean {
+  if (source.map.bookPipeline !== undefined) return true;
+  for (const note of source.notes?.values() ?? []) if (note.bookRole) return true;
+  return false;
 }
 export type ShareProgress =
   | { phase: "render"; done: number; total: number }
@@ -437,6 +453,7 @@ export class ShareExporter {
   private disposed = false;
   private forbidden: ForbiddenString[] | null = null;
   private shellText: { key: string; text: string } | null = null;
+  private ebookShellText: { key: string; text: string } | null = null;
   /** topic id -> indexes of the note's pictures the user chose to leave out of the file (the note itself is never changed). */
   private dropped = new Map<string, ReadonlySet<number>>();
 
@@ -1125,7 +1142,9 @@ export class ShareExporter {
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),
       plainText: plainWikilinks,
-      ...(this.source.map.bookPipeline !== undefined && options.bookOpen ? { bookOpen: options.bookOpen } : {})
+      ...(isIllustratedBook(this.source) && (options.layout || options.bookOpen)
+        ? { bookOpen: options.layout ? (options.layout === "map" ? "map" : "read") : options.bookOpen }
+        : {})
     });
     return { payload, failed, notesWithContent, undrawn, blocked };
   }
@@ -1157,6 +1176,20 @@ export class ShareExporter {
     if (!this.shellText || this.shellText.key !== shellKey)
       this.shellText = { key: shellKey, text: renderShareShell(ui, payload.languages) };
     const hits = [...scanPayloadForLeaks(payload, forbidden), ...scanForLeaks(this.shellText.text, forbidden)];
+    // The ebook layout scans what the book file carries as well: its shell and its whole JSON (the projection holds less than `payload`, so nothing the base scan blocks gets through).
+    const ebook =
+      options.layout === "ebook" && isIllustratedBook(this.source)
+        ? { ui: ebookViewerUiFor(language), payload: toEbookPayload(payload) }
+        : null;
+    if (ebook) {
+      const ebookKey = `${language}|${(payload.languages ?? []).join(",")}`;
+      if (!this.ebookShellText || this.ebookShellText.key !== ebookKey)
+        this.ebookShellText = { key: ebookKey, text: renderEbookShell(ebook.ui, payload.languages) };
+      hits.push(
+        ...scanForLeaks(this.ebookShellText.text, forbidden),
+        ...scanForLeaks(serializeEbookJson(ebook.payload), forbidden)
+      );
+    }
     const renderedLeaks = renderedLeakCategories(this.rendered.values(), options);
     const rebuiltLeaks: LeakCategory[] = [];
     if (rebuiltTranslations) {
@@ -1173,10 +1206,12 @@ export class ShareExporter {
           .map(node => ({ title: node.title, excerpt: leakExcerpt(node, forbidden) }))
       : [];
     const scoped = scopeCountsToMode(options, { notesWithContent, failedImages: failed.size });
+    // The dialog counts what the file carries: the ebook payload when the ebook branch runs.
+    const carried = ebook ? ebook.payload : payload;
     const counts = {
-      topics: payload.nodes.length,
+      topics: carried.nodes.length,
       notesWithContent: scoped.notesWithContent,
-      images: Object.values(payload.assets).filter(data => data.startsWith("data:image/")).length
+      images: Object.values(carried.assets).filter(data => data.startsWith("data:image/")).length
     };
     const shared = {
       payload,
@@ -1188,7 +1223,7 @@ export class ShareExporter {
       mermaidBlocked: blocked
     };
     if (leakCategories.length) return { ...shared, bytes: 0 };
-    const html = renderShareHtml(payload, ui);
+    const html = ebook ? renderEbookHtml(ebook.payload, ebook.ui) : renderShareHtml(payload, ui);
     return { ...shared, html, bytes: new TextEncoder().encode(html).length };
   }
 }

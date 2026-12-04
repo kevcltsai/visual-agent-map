@@ -1,6 +1,7 @@
 // Writes a demo share file from a fixture payload, with no Obsidian: the same renderShareHtml the plugin uses.
 // Usage: node scripts/make-share-demo.mjs --out <file.html> [--lang en|zh-TW|zh-CN] [--payload <payload.json>]
 //        [--book read|map]   (marks the payload as an illustrated book that opens on the reading page or the mind map)
+//        [--ebook]   (writes the ebook file instead: the payload projected by toEbookPayload, rendered by renderEbookHtml)
 //        [--translate en,ja,zh-TW --content-language fr [--default-language ja]]
 // With --translate the demo adds fake translations (each text prefixed "[<language>] ") through attachTranslations, to try
 // the viewer's language menu without any AI; --content-language says which language the original text is in.
@@ -28,7 +29,10 @@ const bundled = await build({
     contents: [
       'export { renderShareHtml } from "./experiences/sharing/share-html";',
       'export { shareViewerUiFor } from "./experiences/sharing/share-viewer-text";',
-      'export { attachTranslations } from "./experiences/sharing/share-build";'
+      'export { attachTranslations } from "./experiences/sharing/share-build";',
+      'export { renderEbookHtml } from "./experiences/sharing/share-html";',
+      'export { toEbookPayload } from "./experiences/sharing/share-ebook-format";',
+      'export { ebookViewerUiFor } from "./experiences/sharing/share-ebook-text";'
     ].join("\n"),
     resolveDir: root,
     loader: "ts"
@@ -47,7 +51,8 @@ const forbidRequire = () => {
   throw new Error("The share renderer must not require anything.");
 };
 vm.runInNewContext(bundled.outputFiles[0].text, { module, exports: module.exports, require: forbidRequire, TextDecoder });
-const { renderShareHtml, shareViewerUiFor, attachTranslations } = module.exports;
+const { renderShareHtml, shareViewerUiFor, attachTranslations, renderEbookHtml, toEbookPayload, ebookViewerUiFor } =
+  module.exports;
 
 const payload = JSON.parse(readFileSync(payloadPath, "utf8"));
 payload.language = lang;
@@ -83,7 +88,10 @@ if (translate.length) {
   }));
   shared = attachTranslations(payload, { contentLanguage, pieces, defaultLanguage });
 }
-const html = renderShareHtml(shared, shareViewerUiFor(lang));
+const ebook = args.includes("--ebook");
+const html = ebook
+  ? renderEbookHtml(toEbookPayload(shared), ebookViewerUiFor(lang))
+  : renderShareHtml(shared, shareViewerUiFor(lang));
 mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 writeFileSync(out, html);
-process.stdout.write(`${path.resolve(out)} (${html.length} bytes, ${lang})\n`);
+process.stdout.write(`${path.resolve(out)} (${html.length} bytes, ${lang}${ebook ? ", ebook" : ""})\n`);

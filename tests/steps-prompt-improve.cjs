@@ -52,3 +52,15 @@ test('prompt improve service: one text-only call on the given model, no web, no 
   await assert.rejects(runPromptImprove(aiCalls, request({ draft: ' ' }), signal), /No draft/, 'a blank draft never reaches the call');
   assert.equal(seen.length, 1);
 });
+
+test('prompt improve render: a picture-book draft gets the book shape (reader, tone, chapters, a picture per chapter), never research or sources, which the book pipeline does when it writes (owner 2026-12-04)', () => {
+  const zh = promptImproveStep.render(request({ language: 'zh-TW', draft: '做一本圖文書' }));
+  assert.match(zh, /草稿是要做圖文書/);
+  assert.match(zh, /不要加研究、查資料或附來源的要求/);
+  assert.match(zh, /圖文書寫各章時會自己查資料並附來源/);
+  assert.match(zh, /每章適合畫成圖的情境點子/);
+  const en = promptImproveStep.render(request({ draft: 'Make a picture book' }));
+  assert.match(en, /When the draft is about making a picture book/);
+  assert.match(en, /do not ask for research, fact-finding or sources/);
+  assert.match(en, /looks up and cites its sources itself when it writes each chapter/);
+});

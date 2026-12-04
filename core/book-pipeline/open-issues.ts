@@ -18,6 +18,34 @@ export interface BookOpenIssue {
   problem: string;
   /** A reason code of the source (why it is not solved), neutral; the sentence comes from the registry. */
   reason: string;
+  /** `must` blocks "done" (a fact wrong, a chapter unfinished); `advisory` is a notice worth a look before sharing. Absent: {@link severityOf} decides. */
+  severity?: "must" | "advisory";
+}
+
+/** Reason codes that are a notice, never a blocker: a citation, a source that could not be opened, pictures, an unverified source. */
+const ADVISORY_REASONS: ReadonlySet<string> = new Set([
+  "citation",
+  "source_unreachable",
+  "few_images",
+  "image_mismatch",
+  "facts_unverified",
+  "diagram_fallback"
+]);
+/** The severity of an item: the cover and the reasons above are advisory, everything else must be fixed. */
+export const severityOf = (issue: Pick<BookOpenIssue, "source" | "reason" | "severity">): "must" | "advisory" =>
+  issue.severity ?? (issue.source === "cover" || ADVISORY_REASONS.has(issue.reason) ? "advisory" : "must");
+
+/**
+ * The advisory reasons a finished chapter's issue field carries (`images unmet: images:under:1:3 images:off:2`, `source notice: facts_unverified`):
+ * one entry per cause, in this order. The cover token is not listed (the cover is its own item). The bar and the page both count with this.
+ */
+export function advisoryReasonsOf(issue: string): string[] {
+  const out: string[] = [];
+  if (/(?:^|\s)images:(?:under:\d+:\d+|limited)(?=\s|$)/.test(issue)) out.push("few_images");
+  if (/(?:^|\s)images:off:\d/.test(issue) || /image_\d+_mismatch/.test(issue)) out.push("image_mismatch");
+  if (/(?:^|\s)images:drawn(?=\s|$)/.test(issue)) out.push("diagram_fallback");
+  if (/^source notice:.*\bfacts_unverified\b/.test(issue)) out.push("facts_unverified");
+  return out;
 }
 
 interface IssueSource {
@@ -53,7 +81,9 @@ const CHAPTER_REASONS = [
   "fix_interrupted",
   "image_mismatch",
   "proof_unmet",
-  "structure_unmet"
+  "structure_unmet",
+  "facts_unverified",
+  "diagram_fallback"
 ] as const;
 const keysOf = <C extends string>(
   codes: readonly C[],
@@ -184,12 +214,30 @@ export function composeOpenIssuesNote(input: OpenIssuesInput): string {
     "",
     summary
   ];
-  if (issues.length) out.push("");
-  for (const issue of issues) {
+  const bullet = (issue: BookOpenIssue): string => {
     const where = issue.chapterTitle ? `${line(issue.chapterTitle, 120)}${colon}` : "";
     const problem = issue.problem ? `${line(issue.problem, 300)}${colon}` : "";
     // The reason is the program's own sentence (the dictionary), not model text: written as is, never escaped (B33-v).
-    out.push(`- ${where}${problem}${reasonText(issue, language)}`);
+    return `- ${where}${problem}${reasonText(issue, language)}`;
+  };
+  // Two sections: what must be fixed first (zero is what "done" means), then the notices that do not block reading.
+  const must = issues.filter(issue => severityOf(issue) === "must");
+  const advisory = issues.filter(issue => severityOf(issue) === "advisory");
+  if (issues.length) {
+    out.push(
+      "",
+      `### ${translate(language, "ui.book_open_must_0", must.length)}`,
+      "",
+      translate(language, "ui.book_open_must_note")
+    );
+    if (must.length) out.push("", ...must.map(bullet));
+    if (advisory.length)
+      out.push(
+        "",
+        `### ${translate(language, "ui.book_open_advisory_0", advisory.length)}`,
+        "",
+        ...advisory.map(bullet)
+      );
   }
   return `${out.join("\n")}\n`;
 }

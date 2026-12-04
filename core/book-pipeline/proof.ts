@@ -28,11 +28,11 @@ export interface ProofItemResult {
 }
 export interface ProofResult {
   items: ProofItemResult[];
-  /** `needs-review` when any item is unmet (a fact contradicted by a source, a structure point the chapter misses); otherwise `checked`. Unverified items are recorded, not blocking. */
+  /** `needs-review` when any item is unmet (a fact contradicted by a source, a structure point the chapter misses); otherwise `checked`. Unverified items (even every fact) are recorded as an advisory notice, not blocking. */
   aggregate: "checked" | "needs-review";
   /**
-   * True when pages were opened but every fact item stayed "unverified": retrying the proofread cannot help (the one automatic rewrite of the text still runs), so the judged items are kept,
-   * the card is `needs-review` and its note says "facts unverified" (a call that opened no page is still a failure, `no_open_page`).
+   * True when pages were opened but every fact item stayed "unverified": retrying the proofread cannot help, so the judged items are kept,
+   * the card is `checked` with an advisory "facts unverified" notice, not needs-review (a call that opened no page is still a failure, `no_open_page`).
    */
   factsUnverified?: boolean;
   /** What the call did, as numbers only (no query or address): successful page opens and completed searches. */
@@ -247,7 +247,7 @@ export function evaluateProof(
   const partial: ProofResult = { items, aggregate: "needs-review" };
   if (noPage) throw new ProofFailure("no_open_page", partial);
   if (facts.length && facts.every(item => item.status === "unverified"))
-    return { items, aggregate: "needs-review", factsUnverified: true };
+    return { items, aggregate: "checked", factsUnverified: true };
   return result;
 }
 
@@ -258,7 +258,7 @@ export const isBookCheckId = (id: string): boolean => BOOK_IDS.has(id);
 
 /**
  * The one verdict reducer, for a new proof and a stored one alike (a cache hit is judged again): needs-review when any point is unmet
- * (a fact, a plan's structure point or a whole-book item {@link BOOK_CHECK_IDS}), when the facts are all unverified, when the proof
+ * (a fact, a plan's structure point or a whole-book item {@link BOOK_CHECK_IDS}), when the proof
  * already said needs-review for a whole-card reason or when the chapter text is empty; else checked. Nothing found unmet ends checked.
  */
 export function proofVerdict(
@@ -269,10 +269,8 @@ export function proofVerdict(
   },
   bodyEmpty = false
 ): "checked" | "needs-review" {
-  const facts = result.items.filter(item => item.type === "fact");
-  if (bodyEmpty || result.aggregate === "needs-review" || result.factsUnverified) return "needs-review";
+  if (bodyEmpty || result.aggregate === "needs-review") return "needs-review";
   if (result.items.some(item => item.status === "unmet")) return "needs-review";
-  if (facts.length && facts.every(item => item.status === "unverified")) return "needs-review";
   return "checked";
 }
 

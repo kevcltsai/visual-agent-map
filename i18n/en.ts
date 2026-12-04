@@ -1882,6 +1882,13 @@ export const en = {
   "ui.book_open_skipped_one": "1 more chapter skipped (locked).",
   "ui.book_open_skipped_0": "{0} more chapters skipped (locked).",
   "ui.book_open_nothing": "Nothing to list.",
+  "ui.book_open_must_0": "To fix: {0}",
+  "ui.book_open_must_note": "Only wrong facts and unfinished chapters are listed here. At 0 the book is truly done.",
+  "ui.book_open_advisory_0": "Worth a look before sharing: {0} notices",
+  "ui.book_open_ch_facts_unverified": "A source was only seen in search summaries",
+  "ui.book_open_ch_diagram_fallback": "No suitable photo was found; an AI-drawn diagram is used instead",
+  "ui.book_bar_done_hints_0_1": "{0} done · {1} notices to look at before sharing",
+  "ui.book_bar_open_hints": "See notices",
   "ui.book_open_picture_0": "Picture {0}",
   "ui.book_open_pictures_0": "Pictures {0}",
   "ui.book_seam_unchecked":

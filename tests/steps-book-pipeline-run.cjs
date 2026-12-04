@@ -752,16 +752,16 @@ test('start is refused while a conversation holds the map, and a busy map refuse
   await q.runs.stop(q.mapPath); hold.resolve(); await running;
 });
 
-test('a proof that opened pages but verified no fact keeps the judged structure items in the research notes and still needs a person (not a failure)', async () => {
+test('a proof that opened pages but verified no fact keeps the judged structure items in the research notes and is checked with an advisory notice (not needs-review, not a failure)', async () => {
   const facts = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'a date' }];
   const r = await rig({ script: {
     card: request => ({ covers: 'c', entry: 'e', handoff: 'h', previous: 'p', next: 'n', checklist: facts }),
     proof: async request => evaluateProof(request.checklist.map(c => ({ id: c.id, status: 'met', note: 'judged ' + c.id, sources: [] })), request.checklist, ['https://example.org/p']) } });
   await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
   const raw = r.raw(1);
-  assert.equal(stageOf(raw), 'needs-review');
-  assert.equal(r.stat.proof.length, r.nodes.length * 2, 'no proofread retry for unverified facts; the one automatic redo adds one proofread per card (T4)');
-  assert.equal((await r.note(1)).pipelineIssue, 'proof unmet: facts_unverified');
+  assert.equal(stageOf(raw), 'checked');
+  assert.equal(r.stat.proof.length, r.nodes.length, 'no proofread retry and no automatic redo for unverified facts');
+  assert.equal((await r.note(1)).pipelineIssue, 'source notice: facts_unverified');
   assert.ok(!/校對失敗/.test(raw));
   assert.match(raw, /C1 達成：judged C1/);
   assert.equal((raw.match(/book-proof:v1/g) ?? []).length, 1, 'the result is recorded once');
@@ -5979,7 +5979,7 @@ test('P1 chapter reasons: English map language says "Picture 2" / "Pictures 2, 3
 // ---- AI-drawn Mermaid for diagram-kind slots that found no picture (plan 2026-11-23-book-ai-diagrams, P2) ----
 const { diagramHash: dHash, diagramHashesOf: dHashes } = S.load('core/book-pipeline/image-slots.ts');
 const GOOD_CHART = 'flowchart LR\n  A[開場] --> B[土壤] --> C[小結]';
-async function diagRig({ kinds = ['圖表'], draw, ports = {}, manual, limitExtra, holder = {}, base = DRAFT }) {
+async function diagRig({ kinds = ['圖表'], draw, ports = {}, manual, limitExtra, holder = {}, base = DRAFT, settings }) {
   const slots = kinds.map((kind, i) => ({ index: i + 1, kind, explains: `說明${i + 1}`, anchor: 'end' }));
   const MARKED = `${base}\n\n${slots.map(s => `〔圖位 ${s.index}：${s.explains}〕`).join('\n\n')}\n`;
   const calls = [];
@@ -6000,6 +6000,7 @@ async function diagRig({ kinds = ['圖表'], draw, ports = {}, manual, limitExtr
     }
   });
   holder.r = r;
+  if (settings) await r.repo.writeBookSettings(r.nodes[0].path, settings);
   await r.runs.start(r.mapPath);
   if (limitExtra !== undefined) await setLimit(r, (await r.state()).budget.used + limitExtra);
   const running = r.runs.confirmGate1(r.mapPath);
@@ -6010,6 +6011,33 @@ async function diagRig({ kinds = ['圖表'], draw, ports = {}, manual, limitExtr
   return { r, calls, slots };
 }
 const draft = (slot, mermaid, title = '開場到小結') => ({ slot, title, mermaid });
+
+test('picture fallback: photo slots with no picture go to the diagram path once; the chart lands at the marker and the chapter is checked, not needs-review', async () => {
+  const { r, calls } = await diagRig({ kinds: ['照片', '地圖'], draw: request => request.slots.map(s => draft(s.index, GOOD_CHART)) });
+  assert.equal(calls.length, 1, 'one diagram call for both slots');
+  const detail = (await r.note(0)).detail;
+  assert.equal(detail.split('```mermaid').length - 1, 2);
+  assert.doesNotMatch(detail, /〔圖位/);
+  assert.equal(stageOf(r.raw(0)), 'checked');
+  assert.match((await r.note(0)).pipelineIssue ?? '', /images:drawn/, 'one advisory notice for the chapter: the photos were drawn as diagrams');
+});
+
+test('picture fallback: when the diagram path gives nothing too, the slot marker is removed (no empty frame, no image token) and the chapter ends checked with no needs-review', async () => {
+  const { r, calls } = await diagRig({ kinds: ['照片', '地圖'], draw: () => [] });
+  assert.equal(calls.length, 1, 'the diagram path is tried once');
+  const detail = (await r.note(0)).detail;
+  assert.doesNotMatch(detail, /〔圖位|```mermaid|!\[/);
+  assert.equal(stageOf(r.raw(0)), 'checked');
+  assert.notEqual(stageOf(r.raw(1)), 'needs-review');
+  assert.equal((await r.state()).phase, 'done');
+});
+
+test('picture fallback: a chapter whose only problem is fewer pictures than the minimum is checked, keeps an images notice and is not needs-review', async () => {
+  const { r } = await diagRig({ kinds: ['照片'], draw: () => [], settings: { style: '每章 3 張圖' } });
+  assert.equal(stageOf(r.raw(0)), 'checked');
+  assert.match((await r.note(0)).pipelineIssue ?? '', /^images unmet: .*images:under:/);
+  assert.equal((await r.state()).phase, 'done');
+});
 
 test('diagram slots: a missing diagram-kind slot costs exactly one admitted call and the chart lands at the marker with its caption and a diagram record', async () => {
   const { r, calls } = await diagRig({ kinds: ['圖表', '流程'], draw: request => request.slots.map(s => draft(s.index, GOOD_CHART)) });
@@ -6031,9 +6059,7 @@ test('diagram slots: a missing diagram-kind slot costs exactly one admitted call
   assert.equal((await r.state()).phase, 'done');
 });
 
-test('diagram slots: no diagram-kind slot, or a setting turned off, means no call', async () => {
-  const none = await diagRig({ kinds: ['照片', '地圖'], draw: () => [] });
-  assert.equal(none.calls.length, 0);
+test('diagram slots: a setting turned off, or no diagram port, means no call', async () => {
   const off = await diagRig({ draw: () => [], ports: { diagramsOn: () => false } });
   assert.equal(off.calls.length, 0);
   const absent = await diagRig({ draw: () => [], ports: { drawDiagrams: undefined } });

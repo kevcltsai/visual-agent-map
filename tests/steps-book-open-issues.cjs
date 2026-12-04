@@ -167,3 +167,46 @@ test('B33-v: the "which pictures" problem line follows the page language: zh-CN 
   assert.equal(oi.openIssuePictures('en', [2]), 'Picture 2');
   assert.equal(oi.openIssuePictures('en', [1, 3]), 'Pictures 1, 3');
 });
+
+test('severity: citation, source_unreachable, pictures, an unverified source and the cover are advisory; everything else is must-fix', () => {
+  const sev = (source, reason) => oi.severityOf({ source, reason });
+  for (const reason of ['citation', 'source_unreachable', 'few_images', 'image_mismatch', 'facts_unverified']) assert.equal(sev('ai-proof', reason), 'advisory', reason);
+  assert.equal(sev('cover', 'mismatch'), 'advisory'); assert.equal(sev('chapter', 'image_mismatch'), 'advisory');
+  for (const reason of ['still_present', 'sources_conflict', 'too_short', 'no_text', 'proof_unmet', 'step_failed', 'proof_incomplete', 'unknown']) assert.equal(sev('chapter', reason), 'must', reason);
+  assert.equal(oi.severityOf({ source: 'chapter', reason: 'image_mismatch', severity: 'must' }), 'must', 'a stored severity wins (an older needs-review chapter)');
+});
+
+test('advisoryReasonsOf reads the finished chapter issue field: pictures and the unverified source, not the cover or a missing slot', () => {
+  assert.deepEqual(plain(oi.advisoryReasonsOf('images unmet: images:under:1:3 images:off:2,3 cover:off')), ['few_images', 'image_mismatch']);
+  assert.deepEqual(plain(oi.advisoryReasonsOf('source notice: facts_unverified images:limited')), ['few_images', 'facts_unverified']);
+  assert.deepEqual(plain(oi.advisoryReasonsOf('images unmet: cover:off')), []);
+  assert.deepEqual(plain(oi.advisoryReasonsOf('image notice: images:drawn')), ['diagram_fallback']);
+  const drawn = note([issue({ source: 'chapter', chapterTitle: '採收', problem: '', reason: 'diagram_fallback' })]);
+  assert.match(drawn, /### 分享前可看：1 項提示[\s\S]*採收：沒找到合適的照片，已改用 AI 畫的圖表/);
+  assert.match(oi.composeOpenIssuesNote({ bookTitle: 'A', language: 'en', checked: 0, issues: [issue({ source: 'chapter', reason: 'diagram_fallback' })] }), /AI-drawn diagram/);
+  assert.match(oi.composeOpenIssuesNote({ bookTitle: 'A', language: 'zh-CN', checked: 0, issues: [issue({ source: 'chapter', reason: 'diagram_fallback' })] }), /已改用 AI 画的图表/);
+  assert.deepEqual(plain(oi.advisoryReasonsOf('image notice: image_1')), []);
+});
+
+test('the page has two sections: 要修的 (with its one-line explanation) first, then 分享前可看; nothing open has neither', () => {
+  const text = note([
+    issue({ source: 'ai-proof', problem: '來源打不開', reason: 'source_unreachable', chapterTitle: '土壤' }),
+    issue({ chapterTitle: '蒙娜麗莎' }),
+    issue({ source: 'chapter', chapterTitle: '採收', problem: '第 2 張圖', reason: 'image_mismatch' })
+  ]);
+  const must = text.indexOf('### 要修的：1 項'), soft = text.indexOf('### 分享前可看：2 項提示');
+  assert.ok(must > 0 && soft > must, text);
+  assert.match(text, /事實錯誤、章沒寫完才會列在這裡/);
+  const [top, bottom] = [text.slice(must, soft), text.slice(soft)];
+  assert.match(top, /蒙娜麗莎：年份與來源不符/); assert.doesNotMatch(top, /土壤|採收/);
+  assert.match(bottom, /土壤：來源打不開/); assert.match(bottom, /採收：第 2 張圖/);
+  assert.equal(text.split('\n').filter(l => /^#{1,2}\s/.test(l)).length, 1, 'sections are not top headings');
+  // only notices: the must section stays, at 0, so 0 reads as truly done
+  const onlySoft = note([issue({ source: 'chapter', chapterTitle: '採收', problem: '', reason: 'few_images' })]);
+  assert.match(onlySoft, /### 要修的：0 項/); assert.match(onlySoft, /### 分享前可看：1 項提示/);
+  const none = note([]);
+  assert.doesNotMatch(none, /要修的|分享前可看/);
+  // english and zh-CN have the same sections
+  assert.match(oi.composeOpenIssuesNote({ bookTitle: 'Art', language: 'en', checked: 0, issues: [issue({ reason: 'few_images', source: 'chapter' })] }), /### To fix: 0\n[\s\S]*### Worth a look before sharing: 1 notices/);
+  assert.match(oi.composeOpenIssuesNote({ bookTitle: '艺术', language: 'zh-CN', checked: 0, issues: [issue()] }), /### 要修的：1 项/);
+});

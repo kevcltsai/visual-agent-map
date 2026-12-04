@@ -549,8 +549,8 @@ test('P8c bar: the AI numbers count chapters in a fix round and the same open it
   });
   const state = bundle.bookBarState(data, writingProgress, () => undefined);
   // fixing: only a; open: 2 (b) + 1 (c incomplete) + 1 (book) + 1 (needs-review chapter); fixed: 1 + 2 + 4
-  assert.equal(JSON.stringify(state.ai), JSON.stringify({ fixing: 1, open: 5, fixed: 7 }));
-  assert.equal(JSON.stringify(bundle.bookBarState(aiData({}), writingProgress, () => undefined).ai), JSON.stringify({ fixing: 0, open: 1, fixed: 0 }), 'no slots: only the chapter needing a look');
+  assert.equal(JSON.stringify(state.ai), JSON.stringify({ fixing: 1, open: 5, advisory: 0, fixed: 7 }));
+  assert.equal(JSON.stringify(bundle.bookBarState(aiData({}), writingProgress, () => undefined).ai), JSON.stringify({ fixing: 0, open: 1, advisory: 0, fixed: 0 }), 'no slots: only the chapter needing a look');
 });
 
 test('P8c bar: while running the bar says how many chapters the AI is fixing and how many issues are open; nothing asks the owner to review', () => {
@@ -625,6 +625,33 @@ test('P8c bar: a finished book shows the chapters, what the AI fixed and the ope
   const clean = dom.element('div');
   bundle.renderBookBar(clean, bundle.bookBarState(aiData({ phase: 'done' }), undefined, () => undefined), { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {} });
   assert.equal(one(clean, 'vam-book-done-counts').text, '4 章・AI 修了 0 處・仍有問題 0 項');
+});
+
+test('severity: the done line counts only must-fix items; advisory-only reads "N 章完成・分享前可看 M 項提示", links to 看提示 and offers no 再修一輪', () => {
+  setUiLanguage('zh-TW');
+  const draw = (data, issueOf = () => undefined) => {
+    const state = bundle.bookBarState(data, undefined, () => 'checked', undefined, undefined, undefined, issueOf);
+    const bar = dom.element('div');
+    bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {}, fixAgain: { asking: false, ask() {}, cancel() {}, confirm() {} } });
+    return { state, bar };
+  };
+  const issues = { a: 'images unmet: images:under:1:3 images:off:2 cover:off', b: 'source notice: facts_unverified', c: 'image notice: image_1' };
+  // advisory only: 2 picture causes + cover (chapter a), the unverified source (b) and an AI source_unreachable item = 5 notices
+  const data = aiData({ phase: 'done', aiProof: { a: slot({ done: true, fixed: 3, open: [{ problem: 'p', reason: 'source_unreachable' }] }) } });
+  const soft = draw(data, id => issues[id]);
+  assert.equal(soft.state.ai.open, 0); assert.equal(soft.state.ai.advisory, 5);
+  assert.equal(one(soft.bar, 'vam-book-done-counts').text, '4 章完成・分享前可看 5 項提示');
+  assert.equal(one(soft.bar, 'vam-book-open-issues').text, '看提示');
+  assert.equal(dom.findAll(soft.bar, i => i.cls?.includes('vam-book-fix-again')).length, 0, 'no fix-again without a must-fix item');
+  // a must-fix item (a needs-review chapter, an AI item still present) brings the old line, the old link and 再修一輪 back
+  const hard = draw(aiData({ phase: 'done', aiProof: { a: slot({ done: true, open: [{ problem: 'p', reason: 'still_present' }, { problem: 'q', reason: 'source_unreachable' }] }) } }));
+  assert.equal(hard.state.ai.open, 1); assert.equal(hard.state.ai.advisory, 1);
+  assert.equal(one(hard.bar, 'vam-book-done-counts').text, '4 章・AI 修了 0 處・仍有問題 1 項');
+  assert.equal(one(hard.bar, 'vam-book-open-issues').text, '看仍有問題');
+  assert.equal(dom.findAll(hard.bar, i => i.cls?.includes('vam-book-fix-again')).length, 1);
+  // a chapter stored as needs-review (an older run) is must-fix and its picture notice is not counted again as advisory
+  const old = bundle.bookBarState(aiData({ phase: 'done' }), undefined, id => (id === 'a' ? 'needs-review' : 'checked'), undefined, undefined, undefined, id => (id === 'a' ? 'images unmet: images:off:2' : undefined));
+  assert.equal(old.ai.open, 1); assert.equal(old.ai.advisory, 0);
 });
 
 test('P8c bar: a finished book whose every chapter was locked and nothing checked has no closing page, so no button to it; one chapter open keeps it', () => {

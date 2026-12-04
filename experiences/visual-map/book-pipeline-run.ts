@@ -61,7 +61,13 @@ import {
   swapFigureStamped,
   type FigureSwap
 } from "../../core/book-pipeline/refind-slot";
-import { composeOpenIssuesNote, openIssuePictures, type BookOpenIssue } from "../../core/book-pipeline/open-issues";
+import {
+  advisoryReasonsOf,
+  composeOpenIssuesNote,
+  openIssuePictures,
+  severityOf,
+  type BookOpenIssue
+} from "../../core/book-pipeline/open-issues";
 import {
   PipelineStore,
   addTokenBudget,
@@ -1520,7 +1526,15 @@ export class BookPipelineRuns {
     if (data.status !== "running" || (data.phase !== "planning" && data.phase !== "writing")) return false;
     if (data.pauseReason !== undefined || data.failureCode !== undefined) return false;
     this.ports.log(
-      formatPipelineLog({ event: "resume", runId: data.runId, card: "-", step: "plan", attempt: 0, result: "auto", ms: 0 })
+      formatPipelineLog({
+        event: "resume",
+        runId: data.runId,
+        card: "-",
+        step: "plan",
+        attempt: 0,
+        result: "auto",
+        ms: 0
+      })
     );
     try {
       await this.resume(mapPath);
@@ -4407,7 +4421,26 @@ export class BookPipelineRuns {
       // A placed cover that the program's own check found off its ask: one item of its own, whatever the chapter's stage.
       if (card && coverIsOff(card.raw))
         issues.push({ source: "cover", chapterId: id, chapterTitle: title(id), problem: "", reason: "mismatch" });
-      if (drive.stages.get(id) !== "needs-review") continue;
+      // A finished chapter's picture and source notices are advisory items (a needs-review chapter keeps its own single item below).
+      if (drive.stages.get(id) !== "needs-review") {
+        const notice = String(card?.fields.pipelineIssue ?? "");
+        for (const reason of advisoryReasonsOf(notice))
+          issues.push({
+            source: "chapter",
+            chapterId: id,
+            chapterTitle: title(id),
+            problem:
+              reason === "image_mismatch"
+                ? openIssuePictures(
+                    drive.config.language,
+                    splitPictureIssue(notice).off ??
+                      [...notice.matchAll(/image_(\d+)_mismatch/g)].map(m => Number(m[1]))
+                  )
+                : "",
+            reason
+          });
+        continue;
+      }
       const issue = String(card?.fields.pipelineIssue ?? "");
       // Only the cover is the reason to look: the cover item above says it, a chapter-status line would be empty.
       if (issue.trim() === `images unmet: ${coverOffToken}`) continue;
@@ -4443,10 +4476,12 @@ export class BookPipelineRuns {
         chapterId: id,
         chapterTitle: title(id),
         problem: found === "image_mismatch" ? pictures : "",
-        reason: found
+        reason: found,
+        // A chapter stored as needs-review (an older run) stays a must-fix item, as the bar counts it.
+        severity: "must"
       });
     }
-    return { checked, issues };
+    return { checked, issues: issues.map(item => ({ ...item, severity: severityOf(item) })) };
   }
   /** Writes the closing page (one retry). False when it could not be written: the book must not show as done. */
   private async writeClosingPage(drive: Drive): Promise<boolean> {
@@ -5772,6 +5807,29 @@ export class BookPipelineRuns {
       },
       language
     );
+    // A slot still without a picture gets the diagram path once (skipped when the search already made its one diagram call: a fill
+    // never asks twice, so the estimate holds); a slot
+    // that gets nothing either way is dropped with its marker by the fill (no empty frame). Neither outcome is an issue.
+    try {
+      const lacking = diagramStats.asked
+        ? []
+        : slots.filter(slot => {
+            const outcome = outcomes.get(slot.index);
+            return (
+              marked.has(slot.index) &&
+              !commonsCut.has(slot.index) &&
+              !drawnDiagrams.has(slot.index) &&
+              !!outcome &&
+              "reasonCode" in outcome &&
+              outcome.reasonCode === "not_found"
+            );
+          });
+      for (const [index, diagram] of await this.drawFallbackDiagrams(drive, first, lacking))
+        drawnDiagrams.set(index, diagram);
+    } catch (error) {
+      if (isBudgetExhausted(error)) return { kind: "budget" };
+      throw error;
+    }
     // A slot still not found whose chart passed the checks is filled by the chart (the guarded write refuses a card edited meanwhile).
     for (const [index, diagram] of drawnDiagrams) {
       const outcome = outcomes.get(index);
@@ -5930,6 +5988,56 @@ export class BookPipelineRuns {
       release();
       throw error;
     }
+  }
+
+  /**
+   * The fill's picture fallback: one diagram call for the slots that found no picture (the same call, checks and limits as the diagram
+   * step of {@link searchPictures}, which only asks for diagram-kind slots). A failed or declined call draws nothing; a budget or Stop
+   * error is thrown.
+   */
+  private async drawFallbackDiagrams(
+    drive: PictureJob,
+    first: PipelineCard,
+    want: readonly ImageSlot[]
+  ): Promise<Map<number, SlotDiagram>> {
+    const drawn = new Map<number, SlotDiagram>();
+    if (!want.length || !this.ports.drawDiagrams || !(this.ports.diagramsOn?.() ?? true)) return drawn;
+    const signal = drive.controller.signal;
+    const language = drive.config.language;
+    const text = stripImageLines(chapterBody(first.detail));
+    const checkText = stripFigureFences(text);
+    let drafts: DiagramDraft[] = [];
+    try {
+      drafts = await untilAborted(
+        signal,
+        this.ports.drawDiagrams(
+          {
+            ...this.base(drive, drive.config.authorModel),
+            chapter: text,
+            slots: want.map(({ index, kind, explains }) => ({ index, kind, explains }))
+          },
+          { signal, admission: drive.admission }
+        )
+      );
+    } catch (error) {
+      if (isBudgetExhausted(error) || signal.aborted) throw error;
+    }
+    for (const draft of drafts) {
+      const slot = want.find(item => item.index === draft.slot);
+      if (!slot || draft.mermaid === undefined) continue;
+      const checked = checkDiagram(draft, checkText);
+      if (!checked.ok) continue;
+      const title = diagramTitle(draft.title, slot.explains, language);
+      const lines = ["```mermaid", checked.mermaid, "```", "", diagramCaption(title, language)].join("\n");
+      if (this.exitCheck(lines, new Set())) continue;
+      if (
+        this.ports.mermaidSyntax &&
+        (await untilAborted(signal, this.ports.mermaidSyntax(checked.mermaid))) === "invalid"
+      )
+        continue;
+      drawn.set(slot.index, { title, mermaid: checked.mermaid });
+    }
+    return drawn;
   }
 
   /**
@@ -6713,7 +6821,8 @@ export class BookPipelineRuns {
       kind: "ok",
       after: async () => {
         const rewrite = verdict.aggregate === "needs-review" || !!length;
-        const stage = rewrite || pictureIssue ? "needs-review" : "checked";
+        // A picture problem is an advisory notice, never needs-review: the chapter is checked and keeps the notice in its issue field.
+        const stage = rewrite ? "needs-review" : "checked";
         if (rewrite && !drive.job && autoFixesOf(drive.store.state, nodeId) === 0) {
           drive.fixable.set(
             nodeId,
@@ -6725,21 +6834,27 @@ export class BookPipelineRuns {
           drive.avoid.delete(nodeId);
           drive.expand.delete(nodeId);
         }
-        await this.setStage(
-          drive,
-          nodeId,
-          stage,
+        const issueText =
           verdict.aggregate === "needs-review"
             ? `${verdict.factsUnverified ? "proof unmet: facts_unverified" : `proof unmet: ${unmetIds(verdict.items)}`}${lengthIssue ? ` ${lengthIssue}` : ""}${pictureIssue ? ` ${pictureIssue}` : ""}`
             : lengthIssue
               ? `length unmet: ${[lengthIssue, ...(pictureIssue ? [pictureIssue] : []), ...noticed].join(" ")}`
-              : pictureIssue
-                ? `images unmet: ${[pictureIssue, ...noticed].join(" ")}`
-                : structureUnmet.length
-                  ? `structure unmet: ${noticed.join(" ")}`
-                  : noticed.length
-                    ? `image notice: ${noticed.join(" ")}`
-                    : null
+              : verdict.factsUnverified
+                ? `source notice: facts_unverified${pictureIssue ? ` ${pictureIssue}` : ""}`
+                : pictureIssue
+                  ? `images unmet: ${[pictureIssue, ...noticed].join(" ")}`
+                  : structureUnmet.length
+                    ? `structure unmet: ${noticed.join(" ")}`
+                    : noticed.length
+                      ? `image notice: ${noticed.join(" ")}`
+                      : null;
+        // One advisory notice per chapter whose missing photos were drawn as diagrams.
+        const drawn = stage === "checked" && imageCheck.diagrams > 0 ? "images:drawn" : "";
+        await this.setStage(
+          drive,
+          nodeId,
+          stage,
+          drawn ? (issueText ? `${issueText} ${drawn}` : `image notice: ${drawn}`) : issueText
         );
       }
     };

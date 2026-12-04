@@ -4299,6 +4299,8 @@ ${r}`}l(RWe,"embedBox");function PWe(i,t){let e=i.slice(i.lastIndexOf(`
     --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.25);
     --shadow-l: 0 8px 28px rgba(0, 0, 0, 0.5);
   }
+  /* A light plate behind pictures, so a black drawing on a transparent background (a chapter icon) stays visible. Opaque photos cover it. */
+  .vam-sample-detail img, .vam-read-lightbox-figure img, .vam-view .vam-canvas-image img { background: #f2f2f2; border-radius: 4px; }
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -4513,6 +4515,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-node.is-readonly, .vam-node.is-readonly:active { cursor: pointer; }
 .vam-sample-summary { color: var(--text-muted); line-height: 1.6; }
 .vam-sample-detail { line-height: 1.6; }
+.theme-dark .visual-agent-map-node img, .theme-dark .vam-canvas-image img { background: #f2f2f2; border-radius: 4px; }
 @media (max-width: 900px) {
   .vam-inspector { width: 260px; }
 }

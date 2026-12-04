@@ -5227,3 +5227,32 @@ test('B12-y: holdDetailHeights(false) holds from the last normal heights, then m
   assert.equal(phases(), 'wrw', 'writes, then one measuring read, then the classes on');
   assert.ok(cards.every(card => card.heightValue === '70px' && card.dataset.detailHold === '1' && card.classes.has('is-clipped')));
 });
+
+integrationTest('Aa reading size: styleNodeLeaf adds one header action to a VAM note, removes it for another note and on unload; a choice sets the body variable and saves', () => {
+  class MarkdownView {}
+  const menus = [];
+  class Menu { constructor() { this.items = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } showAtMouseEvent() { return this; } }
+  const body = {};
+  const { default: Plugin } = load('main.ts', { obsidian: { ...obsidian, MarkdownView, Menu } }, { document: { documentElement: { style: {} }, body: { setCssProps: props => Object.assign(body, props) } } });
+  const plugin = Object.create(Plugin.prototype), saves = [];
+  const file = { path: `${DEFAULT_SETTINGS.notesFolder}/A.md`, extension: 'md' };
+  const view = Object.assign(new MarkdownView(), { file, containerEl: { toggleClass() {} }, actions: [] });
+  view.addAction = (icon, title, run) => { const el = { icon, title, run, removed: 0, remove() { this.removed++; } }; view.actions.push(el); return el; };
+  const leaf = { view, getRoot: () => ({}) };
+  Object.assign(plugin, { settings: { ...DEFAULT_SETTINGS, readingScale: 1 }, readingActions: new WeakMap(), app: { metadataCache: { getFileCache: () => null }, workspace: { getLeavesOfType: () => [leaf] } }, saveSettings: async () => { saves.push(plugin.settings.readingScale); } });
+  plugin.styleNodeLeaf(leaf); plugin.styleNodeLeaf(leaf);
+  assert.equal(view.actions.length, 1, 'restyling twice adds one button');
+  view.actions[0].run({});
+  assert.deepEqual(menus[0].items.map(i => [i.title, i.checked]), [['Small', false], ['Standard', true], ['Large', false], ['Extra large', false]]);
+  menus[0].items[3].click();
+  assert.equal(body['--vam-read-scale'], '1.3');
+  assert.deepEqual(saves, [1.3]);
+  view.file = { path: 'Elsewhere/B.md', extension: 'md' };
+  plugin.styleNodeLeaf(leaf);
+  assert.equal(view.actions[0].removed, 1, 'a normal note loses the button');
+  view.file = file; plugin.styleNodeLeaf(leaf);
+  assert.equal(view.actions.length, 2, 'back on a VAM note it returns once');
+  plugin.releaseReadingSize();
+  assert.equal(view.actions[1].removed, 1, 'unload removes it');
+  assert.equal(body['--vam-read-scale'], '', 'unload clears the body variable');
+});

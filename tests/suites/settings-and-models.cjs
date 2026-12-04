@@ -731,6 +731,14 @@ test('AI task time limit: a saved choice is kept, anything else falls back to 3 
   for (const bad of [7, 0, -5, 'ten', 600]) assert.equal(settingsFromSaved({ aiTaskTimeoutMinutes: bad }, 'en').aiTaskTimeoutMinutes, 3);
 });
 
+test('reading size: a saved step is kept, anything else falls back to 1', () => {
+  const { settingsFromSaved } = load('settings-from-saved.ts');
+  assert.equal(settingsFromSaved(null, 'en').readingScale, 1);
+  assert.equal(settingsFromSaved({}, 'en').readingScale, 1);
+  assert.equal(settingsFromSaved({ readingScale: 1.15 }, 'en').readingScale, 1.15);
+  for (const bad of ['x', 2, null, 0, '1.15']) assert.equal(settingsFromSaved({ readingScale: bad }, 'en').readingScale, 1);
+});
+
 test('saved settings normalization is available without the plugin shell and preserves its public facade', () => {
   const direct = load('settings-from-saved.ts');
   const shell = load('main.ts', { obsidian });

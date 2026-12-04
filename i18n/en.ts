@@ -3077,6 +3077,11 @@ export const en = {
   "ui.settings_ai_task_timeout_desc":
     "A task running longer than this is interrupted and its incomplete result is not applied. Raise it for long tasks.",
   "ui.settings_ai_task_timeout_minutes_0": "{0} minutes",
+  "ui.reading_size": "Reading size",
+  "ui.reading_size_small": "Small",
+  "ui.reading_size_standard": "Standard",
+  "ui.reading_size_large": "Large",
+  "ui.reading_size_xlarge": "Extra large",
   "ui.settings_ai_connection_name": "AI connection",
   "ui.settings_ai_connection_desc": "Where Codex and Claude Code are installed, and their status.",
   "ui.settings_connected_count_0": "{0} connected",

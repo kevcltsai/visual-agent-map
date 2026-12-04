@@ -4,6 +4,7 @@ import { normalizePresets } from "./ai/prompt-presets";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import {
   AI_TASK_TIMEOUT_CHOICES,
+  READING_SCALES,
   DEFAULT_SETTINGS,
   defaultProofModel,
   normalizeMapChatWidth,
@@ -147,6 +148,9 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     aiTaskTimeoutMinutes: (AI_TASK_TIMEOUT_CHOICES as readonly number[]).includes(Number(saved?.aiTaskTimeoutMinutes))
       ? Number(saved?.aiTaskTimeoutMinutes)
       : DEFAULT_SETTINGS.aiTaskTimeoutMinutes,
+    readingScale: (READING_SCALES as readonly number[]).includes(saved?.readingScale as number)
+      ? (saved?.readingScale as number)
+      : DEFAULT_SETTINGS.readingScale,
     previewScale:
       saved?.previewScale !== undefined
         ? clampPreviewScale(saved.previewScale)

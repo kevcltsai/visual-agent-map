@@ -178,6 +178,20 @@ test("book styles: body pictures are not stretched, and the [!vam-book] hide rul
   assert.ok(hideRules > 0, "the [!vam-book] hide rule is still there");
 });
 
+test("node-note rules: the picture height cap does not scale with the text (no em), and the picture-paragraph selector keeps its start", () => {
+  const css = readFileSync(resolve(root, "styles.css"), "utf8");
+  let caps = 0, paragraphCap = false;
+  postcss.parse(css).walkRules((rule) => {
+    if (!rule.selector.includes("visual-agent-map-node") || !/img/.test(rule.selector)) return;
+    rule.walkDecls("max-height", (decl) => {
+      caps++;
+      assert.ok(!/em\b/.test(decl.value), `${rule.selector}: max-height ${decl.value}`);
+      if (rule.selector.startsWith(".markdown-preview-view.visual-agent-map-node p.vam-picture-paragraph > img")) paragraphCap = true;
+    });
+  });
+  assert.ok(caps >= 2 && paragraphCap, "both picture caps are present");
+});
+
 // B08: while notes load the toolbar (notes + the more button) stays reachable; only the resize handles are hidden.
 test("is-notes-loading rules do not hide the card toolbar", () => {
   const css = readFileSync(resolve(root, "styles.css"), "utf8");

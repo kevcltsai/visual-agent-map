@@ -10,6 +10,9 @@ import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 /** Minutes offered for the AI task time limit; 3 is the default. */
 export const AI_TASK_TIMEOUT_CHOICES = [3, 5, 10, 20, 30] as const;
 
+/** Reading sizes of a VAM note (the "Aa" view action): a factor on the note text size; 1 is the default. */
+export const READING_SCALES = [0.9, 1, 1.15, 1.3] as const;
+
 export interface Settings {
   /** Hidden developer switch (edit data.json only, no settings UI): off hides every way to start or resume hypothesis research. Old argument maps still open. */
   experimentalArgumentMap: boolean;
@@ -69,6 +72,8 @@ export interface Settings {
   cliReasoning: ReasoningLevel;
   /** Wall-clock limit for one AI task that sets no limit of its own (map chat, topic chat, …): one of AI_TASK_TIMEOUT_CHOICES minutes. */
   aiTaskTimeoutMinutes: number;
+  /** One of READING_SCALES: the factor the "Aa" view action puts on VAM note text. */
+  readingScale: number;
   previewSize?: "small" | "medium" | "large";
   previewScale: number;
   models: string;
@@ -124,6 +129,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bookProofModel: BOOK_PROOF_MODEL,
   cliReasoning: "low",
   aiTaskTimeoutMinutes: 3,
+  readingScale: 1,
   previewScale: 120,
   models: "",
   migrated: false,

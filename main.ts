@@ -89,6 +89,7 @@ import {
   getLanguage,
   loadMermaid,
   MarkdownView,
+  Menu,
   type Editor,
   normalizePath,
   requestUrl,
@@ -1347,6 +1348,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // The removed chat-model key is migrated into cliModel above; write the data back at once so it runs only once.
     if (hasLegacyChatModel(saved)) await this.saveSettings();
     setUiLanguage(this.settings.language);
+    this.applyReadingScale();
     registerInternalMarkerPresentation(this);
     // Facebook and Instagram videos in notes and card previews play in a card (Obsidian itself embeds only YouTube).
     this.registerMarkdownPostProcessor(element => {
@@ -2414,6 +2416,46 @@ export default class VisualAgentMapPlugin extends Plugin {
     leaf.view.containerEl.toggleClass("vam-book-page", isBook);
     // vam-tokens: the reader sits outside the map view, so it carries the VAM token root itself (V3.3 G01).
     leaf.view.containerEl.toggleClass("vam-tokens", isBook);
+    this.syncReadingAction(leaf.view);
+  }
+  /** Only a VAM note gets the "Aa" reading-size action in its header; called on every restyle, so it adds at most one and removes it when the tab shows another note. */
+  private syncReadingAction(view: MarkdownView): void {
+    const isNode = !!view.file && this.isNode(view.file);
+    const existing = this.readingActions.get(view);
+    if (!isNode) {
+      existing?.remove();
+      this.readingActions.delete(view);
+      return;
+    }
+    if (existing) return;
+    const button = view.addAction("a-large-small", t("ui.reading_size"), evt => {
+      const menu = new Menu();
+      const choices: [number, TranslationKey][] = [
+        [0.9, "ui.reading_size_small"],
+        [1, "ui.reading_size_standard"],
+        [1.15, "ui.reading_size_large"],
+        [1.3, "ui.reading_size_xlarge"]
+      ];
+      for (const [scale, key] of choices) {
+        menu.addItem(item =>
+          item
+            .setTitle(t(key))
+            .setChecked(this.settings.readingScale === scale)
+            .onClick(() => {
+              this.settings.readingScale = scale;
+              this.applyReadingScale();
+              void this.saveSettings();
+            })
+        );
+      }
+      menu.showAtMouseEvent(evt);
+    });
+    this.readingActions.set(view, button);
+  }
+  private readingActions = new WeakMap<MarkdownView, HTMLElement>();
+  /** The note text size factor lives on the body so every open VAM note (and the styles.css rules) follows it. */
+  private applyReadingScale(): void {
+    document.body.setCssProps({ "--vam-read-scale": String(this.settings.readingScale) });
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
   startBookPipeline(mapPath: string, options: { restart?: boolean } = {}): Promise<void> {
@@ -2535,7 +2577,17 @@ export default class VisualAgentMapPlugin extends Plugin {
   getBookPipelineProgress(mapPath: string): BookPipelineProgress | undefined {
     return this.bookPipelineRuns.getProgress(mapPath);
   }
+  /** Unload: no "Aa" action stays in a header and the body variable is gone. */
+  private releaseReadingSize(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      if (!(leaf.view instanceof MarkdownView)) continue;
+      this.readingActions.get(leaf.view)?.remove();
+      this.readingActions.delete(leaf.view);
+    }
+    document.body.setCssProps({ "--vam-read-scale": "" });
+  }
   onunload(): void {
+    this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.
     // Shared Living Node runs and trials stop with the plugin.
     livingCoordinator(this).unload();

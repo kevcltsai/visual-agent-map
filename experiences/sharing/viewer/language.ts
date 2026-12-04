@@ -57,3 +57,16 @@ export function pickShareLanguage(input: PickLanguageInput): string {
 export function shareLanguageKey(mapId: unknown): string | undefined {
   return typeof mapId === "string" && mapId.trim() !== "" ? `vam-share-language:${mapId}` : undefined;
 }
+
+/**
+ * Where the chapter a reader got to is remembered: one key per shared file, made from a hash of its map id and export time,
+ * so the key carries no name or path. A file without a map id remembers nothing (undefined).
+ */
+export function shareReadKey(mapId: unknown, exportedAt: unknown): string | undefined {
+  if (typeof mapId !== "string" || mapId.trim() === "") return undefined;
+  let hash = 0x811c9dc5; // FNV-1a over the two strings
+  for (const char of `${mapId}\u0000${typeof exportedAt === "string" ? exportedAt : ""}`) {
+    hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0;
+  }
+  return `vam-read-pos:${hash.toString(16).padStart(8, "0")}`;
+}

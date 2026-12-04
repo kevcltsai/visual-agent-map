@@ -43,7 +43,7 @@ import { createViewerElement } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, TOPIC_COLORS, type TopicColor } from "../../../topic-colors";
 import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic-markers";
-import { pickShareLanguage, shareLanguageKey } from "./language";
+import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
 import { arrowPolygons, readFrames, readRelations, type ViewerRelationKind } from "./relation-data";
@@ -62,6 +62,7 @@ export const INSTALL_URL = "https://github.com/kevcltsai/visual-agent-map?ref=sh
 const UNKNOWN_ORIGINAL = "und";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const PANEL_WIDTH_KEY = "vam-share-panel-width";
+const READ_SCALE_KEY = "vam-read-scale";
 const OUTLINE_OPEN_KEY = "vam-share-outline-open";
 const NARROW_QUERY = "(max-width: 600px)";
 const PANEL_DEFAULT = 300;
@@ -373,6 +374,7 @@ export function startViewer(doc: Document): void {
   const extras = readUiExtras(doc);
   const languages = Array.isArray(data.languages) ? Array.from(new Set(data.languages.filter(isText))) : [];
   const languageStorageKey = shareLanguageKey(data.source?.mapId);
+  const readPlaceKey = shareReadKey(data.source?.mapId, data.exportedAt);
   const multilingual = languages.length >= 2;
   const original = multilingual ? languages[0] : "";
   let language = original;
@@ -1977,6 +1979,15 @@ export function startViewer(doc: Document): void {
       return { id: node.id, title, summary, number, parent, depth: depthOf(node) };
     });
   }
+  /** The chapter the address hash names; only an id that is a topic of this book counts, anything else is ignored. */
+  function chapterFromHash(): string | null {
+    try {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      return id && byId.has(id) ? id : null;
+    } catch {
+      return null;
+    }
+  }
   function ensureReading(): Reading {
     if (reading) return reading;
     reading = createReading({
@@ -1999,7 +2010,13 @@ export function startViewer(doc: Document): void {
         switchLanguage(code);
       },
       onMap: () => enterMap(),
-      isNarrow
+      isNarrow,
+      savedPlace: () => (readPlaceKey ? storageGet(readPlaceKey) : null),
+      savePlace: id => {
+        if (readPlaceKey) storageSet(readPlaceKey, id);
+      },
+      savedScale: () => storageGet(READ_SCALE_KEY),
+      saveScale: value => storageSet(READ_SCALE_KEY, value)
     });
     app!.after(reading.root); // outside the map's box: the page itself scrolls while the map keeps its size underneath
     return reading;
@@ -2302,7 +2319,11 @@ export function startViewer(doc: Document): void {
   drawEdges();
   fit();
   applyPhoneChrome();
-  if (bookOpen === "read") enterReading(undefined, false);
+  // The address names a chapter: a "read" book opens on it, and so does a "map" book (the link asked for that chapter, and the
+  // map stays one tap away). With no usable hash a "read" book opens on its cover (the stored place is offered there) and a
+  // "map" book on the map.
+  const hashChapter = bookOpen ? chapterFromHash() : null;
+  if (bookOpen === "read" || (bookOpen && hashChapter)) enterReading(hashChapter ?? undefined, false);
   else updateReadButton();
   const fonts = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts;
   if (fonts)

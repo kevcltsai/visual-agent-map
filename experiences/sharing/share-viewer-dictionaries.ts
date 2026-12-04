@@ -84,7 +84,13 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     backToReading: "読書に戻る",
     nextChapter: "次の章",
     chapterLabel: "第 {0} 章",
-    chapterCount: "{0} 章"
+    chapterCount: "{0} 章",
+    continueReading: "続きを読む：{0}",
+    fontSize: "文字サイズ",
+    sizeSmall: "小",
+    sizeStandard: "標準",
+    sizeLarge: "大",
+    sizeXLarge: "特大"
   },
   ko: {
     lang: "ko",
@@ -162,7 +168,13 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     backToReading: "읽기로 돌아가기",
     nextChapter: "다음 장",
     chapterLabel: "제 {0} 장",
-    chapterCount: "{0}장"
+    chapterCount: "{0}장",
+    continueReading: "이어 읽기: {0}",
+    fontSize: "글자 크기",
+    sizeSmall: "작게",
+    sizeStandard: "표준",
+    sizeLarge: "크게",
+    sizeXLarge: "아주 크게"
   },
   es: {
     lang: "es",
@@ -246,6 +258,12 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     backToReading: "Volver a la lectura",
     nextChapter: "Siguiente capítulo",
     chapterLabel: "Capítulo {0}",
-    chapterCount: "{0} capítulos"
+    chapterCount: "{0} capítulos",
+    continueReading: "Seguir leyendo: {0}",
+    fontSize: "Tamaño del texto",
+    sizeSmall: "Pequeño",
+    sizeStandard: "Estándar",
+    sizeLarge: "Grande",
+    sizeXLarge: "Muy grande"
   }
 };

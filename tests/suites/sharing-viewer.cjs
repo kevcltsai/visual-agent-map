@@ -3120,3 +3120,226 @@ test('sharing viewer narrow bar: a multi-language book switched from reading to 
   });
   if (plain) assertNarrowBar(plain, 'map with note open (es)');
 });
+
+// ---- Reading page round 2: remembering the place (item 2) and the Aa text size (item 6). Headless Chrome at 375x640, 320x640, 1280x800.
+const READ_POSITION = `(() => ({
+  hash: location.hash, history: history.length,
+  keys: Object.keys(localStorage).filter(key => key.startsWith('vam-read-pos')),
+  stored: Object.fromEntries(Object.keys(localStorage).filter(key => key.startsWith('vam-read-pos')).map(key => [key, localStorage.getItem(key)])),
+  resume: (() => { const el = document.querySelector('.vam-read-resume'); return el && !el.hidden && el.getClientRects().length ? { text: el.textContent, h: Math.round(el.getBoundingClientRect().height) } : null; })()
+}))()`;
+/** Makes localStorage throw on every call, in every document the tab loads from now on. */
+const BROKEN_STORAGE = `(() => { const boom = () => { throw new DOMException('blocked', 'SecurityError'); }; Storage.prototype.getItem = boom; Storage.prototype.setItem = boom; Storage.prototype.removeItem = boom; })()`;
+
+for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
+  const phone = width < 700;
+  test(`sharing viewer reading page: the chapter goes into the address, a reopened page returns to it, a bad address or blocked storage changes nothing (headless Chrome, ${width}x${height})`, async t => {
+    const report = await bookPage(t, 'book-place', ['--book', 'read'], width, height, async ({ evaluate, click, reload, send, shot }) => {
+      const result = {};
+      const jump = async id => {
+        if (phone) { await click('.vam-read-menu'); await click(`.vam-read-toc.is-open [data-read-id="${id}"]`); } else await click(`.vam-read-toc [data-read-id="${id}"]`);
+        await new Promise(resolve => setTimeout(resolve, 250));
+      };
+      result.fresh = await evaluate(READ_POSITION);
+      result.freshState = await evaluate(READING_STATE);
+      await jump('maillard');
+      result.afterJump = await evaluate(READ_POSITION);
+      await evaluate(`document.scrollingElement.scrollTop += 40`); // scrolling within the chapter keeps it
+      await jump('water');
+      result.water = await evaluate(READ_POSITION);
+      await reload();
+      result.reloaded = { state: await evaluate(READING_STATE), position: await evaluate(READ_POSITION) };
+      await shot('1-reloaded');
+      // A hash for a chapter that does not exist is ignored; the stored place then offers itself on the cover.
+      const reopenFromTop = async hash => { // a new visit (no scroll position to put back) to the same file with this hash
+        const url = (await evaluate(`location.href`)).split('#')[0];
+        let loaded = send.waitEvent('Page.loadEventFired');
+        await send('Page.navigate', { url: 'about:blank' });
+        await loaded;
+        loaded = send.waitEvent('Page.loadEventFired');
+        await send('Page.navigate', { url: url + hash });
+        await Promise.race([loaded, new Promise(resolve => setTimeout(resolve, 1800))]);
+        await settled(send, 1800);
+      };
+      await reopenFromTop('#not-a-chapter');
+      result.bad = { state: await evaluate(READING_STATE), position: await evaluate(READ_POSITION) };
+      await shot('2-resume-cover');
+      await click('.vam-read-resume');
+      await new Promise(resolve => setTimeout(resolve, 250));
+      result.resumed = { state: await evaluate(READING_STATE), position: await evaluate(READ_POSITION) };
+      // The hash wins over the stored place.
+      await reopenFromTop('#caramel');
+      result.hashFirst = await evaluate(READING_STATE);
+      // The cover is a place too, but it is not "read part of it": the hash goes and the stored chapter stays.
+      await evaluate(`document.scrollingElement.scrollTop = 0`);
+      await new Promise(resolve => setTimeout(resolve, 250));
+      result.toCover = await evaluate(READ_POSITION);
+      // Blocked storage: the page still opens, jumps and writes the hash.
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: BROKEN_STORAGE });
+      await reopenFromTop('#heat');
+      result.broken = { state: await evaluate(READING_STATE), error: await evaluate(`(() => { try { localStorage.getItem('x'); return null; } catch (error) { return error.name; } })()`) };
+      await jump('water');
+      result.brokenJump = { state: await evaluate(READING_STATE), hash: await evaluate(`location.hash`) };
+      return result;
+    });
+    if (!report) return;
+    assert.equal(report.fresh.hash, '', 'a first visit has no hash');
+    assert.equal(report.fresh.resume, null, 'a first visit has no "continue" line');
+    assert.equal(report.freshState.id, 'root');
+    assert.equal(report.afterJump.hash, '#maillard', 'a jump writes the chapter into the address');
+    assert.equal(report.water.hash, '#water');
+    assert.equal(report.water.history, report.fresh.history, 'the address is replaced, not added to the history');
+    assert.equal(report.water.keys.length, 1, 'one storage key');
+    assert.match(report.water.keys[0], /^vam-read-pos:[0-9a-f]{6,}$/, `the key holds only a hash: ${report.water.keys[0]}`);
+    assert.ok(!/viewer-demo|\.json|\/Users|vault/i.test(report.water.keys[0] + JSON.stringify(report.water.stored)), 'no map id, name or path in the stored data');
+    assert.equal(Object.values(report.water.stored)[0], 'water');
+    assert.equal(report.reloaded.state.id, 'water', 'after a reload the page is back on that chapter');
+    assert.ok(report.reloaded.state.sectionTop >= 0 && report.reloaded.state.sectionTop <= 4, `at the top of the chapter: ${report.reloaded.state.sectionTop}`);
+    assert.equal(report.bad.state.id, 'root', 'a bad hash opens the cover');
+    assert.ok(report.bad.position.resume, 'the cover offers to continue');
+    assert.ok(report.bad.position.resume.text.includes(BOOK_TITLES.water), `the line names the chapter: ${report.bad.position.resume.text}`);
+    assert.ok(report.bad.position.resume.h >= 44, 'and is a 44px target');
+    assert.equal(report.resumed.state.id, 'water', 'continue goes to the stored chapter');
+    assert.equal(report.resumed.position.hash, '#water');
+    assert.equal(report.hashFirst.id, 'caramel', 'the hash is read before the stored place');
+    assert.equal(report.toCover.hash, '', 'the cover has no hash');
+    assert.equal(Object.values(report.toCover.stored)[0], 'caramel', 'the last chapter read is kept when the reader goes back to the cover');
+    assert.equal(report.broken.error, 'SecurityError', 'the test really blocked storage');
+    assert.equal(report.broken.state.id, 'heat', 'blocked storage: the page opens on the hash chapter');
+    assert.equal(report.brokenJump.state.id, 'water', 'and a jump still works');
+    assert.equal(report.brokenJump.hash, '#water');
+  });
+}
+
+const SCALE_STATE = `(() => {
+  const button = document.querySelector('.vam-read-scale');
+  const menu = document.querySelector('.vam-read-scale-menu');
+  const bar = document.querySelector('.vam-read-bar').getBoundingClientRect();
+  const column = document.querySelector('.vam-read-column').getBoundingClientRect();
+  const para = document.querySelector('.vam-read-note p') || document.querySelector('.vam-read-summary');
+  const style = getComputedStyle(para);
+  const b = button ? button.getBoundingClientRect() : null;
+  return {
+    button: b ? { w: Math.round(b.width), h: Math.round(b.height), right: Math.round(b.right), inBar: b.top >= bar.top - 0.5 && b.bottom <= bar.bottom + 0.5 && b.left >= 0 && b.right <= innerWidth + 0.5, expanded: button.getAttribute('aria-expanded'), label: button.getAttribute('aria-label'), text: button.textContent } : null,
+    menuOpen: !!menu && !menu.hidden && menu.getClientRects().length > 0,
+    items: menu ? Array.from(menu.querySelectorAll('[role="menuitemradio"]')).map(el => ({ scale: el.dataset.scale, checked: el.getAttribute('aria-checked'), text: el.textContent, h: Math.round(el.getBoundingClientRect().height), w: Math.round(el.getBoundingClientRect().width) })) : [],
+    focus: document.activeElement === button ? 'button' : (document.activeElement?.dataset?.scale ?? document.activeElement?.tagName),
+    barHeight: Math.round(bar.height), pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    font: parseFloat(style.fontSize), lineRatio: Math.round(parseFloat(style.lineHeight) / parseFloat(style.fontSize) * 100) / 100,
+    chapterTitle: parseFloat(getComputedStyle(document.querySelector('.vam-read-chapter-title')).fontSize),
+    noteHeading: (() => { const h = document.querySelector('.vam-read-note h1, .vam-read-note h2, .vam-read-note h3'); return h ? parseFloat(getComputedStyle(h).fontSize) : null; })(),
+    columnWidth: Math.round(column.width * 10) / 10, stored: (() => { try { return localStorage.getItem('vam-read-scale'); } catch { return 'blocked'; } })(),
+    wide: matchMedia('(min-width: 601px)').matches
+  };
+})()`;
+
+for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
+  const phone = width < 700;
+  test(`sharing viewer reading page: the Aa menu sets four text sizes from the keyboard or the mouse, keeps the bar on one row and the page free of sideways scroll, and remembers the choice (headless Chrome, ${width}x${height})`, async t => {
+    const report = await bookPage(t, 'book-scale', ['--book', 'read'], width, height, async ({ evaluate, click, key, reload, send, shot }) => {
+      const result = { sizes: {} };
+      result.start = await evaluate(SCALE_STATE);
+      await click('.vam-read-scale');
+      result.open = await evaluate(SCALE_STATE);
+      await shot('1-menu');
+      await key('Escape');
+      result.escaped = await evaluate(SCALE_STATE);
+      // Keyboard: open, move down to 1.15x, Enter.
+      await evaluate(`document.querySelector('.vam-read-scale').focus()`);
+      await key('Enter');
+      result.keyOpen = await evaluate(SCALE_STATE);
+      await key('ArrowDown');
+      await key('Enter');
+      result.keyChosen = await evaluate(SCALE_STATE);
+      // Mouse: every size in turn.
+      for (const scale of ['0.9', '1', '1.15', '1.3']) {
+        await click('.vam-read-scale');
+        await click(`.vam-read-scale-menu [data-scale="${scale}"]`);
+        result.sizes[scale] = await evaluate(SCALE_STATE);
+        if (scale === '1.3') await shot('2-xlarge');
+      }
+      // Outside click closes.
+      await click('.vam-read-scale');
+      await click('.vam-read-current');
+      result.outside = await evaluate(SCALE_STATE);
+      await reload();
+      result.reloaded = await evaluate(SCALE_STATE);
+      await evaluate(`localStorage.setItem('vam-read-scale', 'huge')`);
+      await reload();
+      result.garbage = await evaluate(SCALE_STATE);
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: BROKEN_STORAGE });
+      await reload();
+      result.blocked = await evaluate(SCALE_STATE);
+      await click('.vam-read-scale');
+      await click('.vam-read-scale-menu [data-scale="1.3"]');
+      result.blockedChosen = await evaluate(SCALE_STATE);
+      return result;
+    });
+    if (!report) return;
+    const base = report.sizes['1'];
+    assert.ok(report.start.button, 'the bar has an Aa button');
+    assert.ok(report.start.button.w >= 44 && report.start.button.h >= 44, `44px target: ${JSON.stringify(report.start.button)}`);
+    assert.ok(report.start.button.inBar, `inside the bar and the screen: ${JSON.stringify(report.start.button)}`);
+    assert.equal(report.start.button.expanded, 'false');
+    assert.ok(report.start.button.label && report.start.button.label !== 'Aa', 'an accessible name');
+    assert.equal(report.start.items.length, 4);
+    assert.equal(report.open.menuOpen, true);
+    assert.equal(report.open.button.expanded, 'true');
+    assert.deepEqual(report.open.items.map(item => item.scale), ['0.9', '1', '1.15', '1.3']);
+    assert.deepEqual(report.open.items.map(item => item.checked), ['false', 'true', 'false', 'false'], 'standard is the default');
+    assert.ok(report.open.items.every(item => item.h >= 44 && item.w >= 44), `44px items: ${JSON.stringify(report.open.items)}`);
+    assert.equal(report.open.focus, '1', 'focus goes to the current size');
+    assert.equal(report.escaped.menuOpen, false, 'Esc closes');
+    assert.equal(report.escaped.focus, 'button', 'and the focus goes back to Aa');
+    assert.equal(report.escaped.button.expanded, 'false');
+    assert.equal(report.keyOpen.menuOpen, true);
+    assert.equal(report.keyOpen.focus, '1');
+    assert.equal(report.keyChosen.menuOpen, false, 'a choice closes the menu');
+    assert.equal(report.keyChosen.focus, 'button');
+    assert.equal(report.keyChosen.stored, '1.15', 'ArrowDown then Enter picks 1.15');
+    assert.ok(Math.abs(report.keyChosen.font - (phone ? 17 : 18) * 1.15) < 0.2, `the keyboard choice applies: ${report.keyChosen.font}`);
+    const baseFont = phone ? 17 : 18;
+    assert.equal(base.font, baseFont, 'standard is 17px on a phone and 18px wide');
+    for (const [scale, state] of Object.entries(report.sizes)) {
+      assert.ok(Math.abs(state.font - baseFont * Number(scale)) < 0.2, `body ${scale}x: ${state.font}`);
+      assert.equal(state.lineRatio, base.lineRatio, `the line height ratio does not change at ${scale}x`);
+      assert.ok(Math.abs(state.chapterTitle - base.chapterTitle * Number(scale)) < 0.4, `chapter title ${scale}x: ${state.chapterTitle}`);
+      if (base.noteHeading !== null) assert.ok(Math.abs(state.noteHeading - base.noteHeading * Number(scale)) < 0.4, `heading in the chapter ${scale}x`);
+      assert.equal(state.stored, scale);
+      assert.ok(state.barHeight <= 56, `the bar stays one row at ${scale}x: ${state.barHeight}`);
+      assert.ok(state.pageOverflow <= 0, `no sideways scroll at ${scale}x: ${state.pageOverflow}`);
+      assert.ok(state.button.inBar, `Aa stays whole at ${scale}x`);
+      assert.deepEqual(state.items.map(item => item.checked), ['0.9', '1', '1.15', '1.3'].map(item => String(item === scale)));
+      assert.equal(state.menuOpen, false);
+    }
+    if (!phone) {
+      for (const scale of ['0.9', '1.15', '1.3']) assert.ok(Math.abs(report.sizes[scale].columnWidth / base.columnWidth - Number(scale)) < 0.02, `the column follows the size at ${scale}x: ${report.sizes[scale].columnWidth} vs ${base.columnWidth}`);
+      assert.ok(report.sizes['1.3'].columnWidth <= 34 * 18 * 1.3 + 1, 'at most 34em');
+    } else assert.ok(report.sizes['1.3'].columnWidth <= width, 'on a phone the column is never wider than the screen');
+    assert.equal(report.outside.menuOpen, false, 'a click elsewhere closes');
+    assert.equal(report.reloaded.stored, '1.3');
+    assert.ok(Math.abs(report.reloaded.font - baseFont * 1.3) < 0.2, 'the choice comes back after a reload');
+    assert.equal(report.garbage.font, baseFont, 'an unknown stored value means standard');
+    assert.equal(report.blocked.stored, 'blocked');
+    assert.equal(report.blocked.font, baseFont, 'blocked storage: standard');
+    assert.ok(Math.abs(report.blockedChosen.font - baseFont * 1.3) < 0.2, 'blocked storage: a choice still applies for this visit');
+  });
+}
+
+test('sharing viewer reading page: the longest bar (es, Aa, map button) stays on one row at 320px with the largest text and no sideways scroll (headless Chrome)', async t => {
+  const report = await bookPage(t, 'book-scale-es', ['--book', 'read', '--translate', 'en,ja,es', '--content-language', 'en'], 320, 640, async ({ evaluate, click, shot }) => {
+    await evaluate(`(() => { const s = document.querySelector('.vam-read-lang'); s.value = 'es'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await click('.vam-read-scale');
+    await click('.vam-read-scale-menu [data-scale="1.3"]');
+    const state = await evaluate(SCALE_STATE);
+    state.controls = await evaluate(`Array.from(document.querySelectorAll('.vam-read-bar > *')).filter(el => el.getClientRects().length).map(el => { const r = el.getBoundingClientRect(); return { cls: el.className, l: Math.round(r.left), r: Math.round(r.right), h: Math.round(r.height) }; })`);
+    state.items = await evaluate(`document.querySelector('.vam-read-scale').getAttribute('aria-label')`);
+    await shot('es-xlarge');
+    return state;
+  });
+  if (!report) return;
+  assert.ok(report.barHeight <= 56 && report.pageOverflow <= 0, JSON.stringify(report));
+  assert.ok(report.controls.every(c => c.l >= 0 && c.r <= 320), `every bar control stays on screen: ${JSON.stringify(report.controls)}`);
+  assert.ok(report.controls.some(c => /vam-read-scale/.test(c.cls)));
+});

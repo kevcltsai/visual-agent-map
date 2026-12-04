@@ -96,7 +96,13 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
     backToReading: text("share.viewer_back_to_reading"),
     nextChapter: text("share.viewer_next_chapter"),
     chapterLabel: text("share.viewer_chapter_0"),
-    chapterCount: text("share.viewer_chapters_0")
+    chapterCount: text("share.viewer_chapters_0"),
+    continueReading: text("share.viewer_continue_0"),
+    fontSize: text("share.viewer_font_size"),
+    sizeSmall: text("share.viewer_size_small"),
+    sizeStandard: text("share.viewer_size_standard"),
+    sizeLarge: text("share.viewer_size_large"),
+    sizeXLarge: text("share.viewer_size_xlarge")
   };
 }
 

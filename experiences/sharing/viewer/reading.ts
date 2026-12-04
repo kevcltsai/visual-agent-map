@@ -29,6 +29,11 @@ export interface ReadingHost {
   onLanguage: (code: string) => void;
   onMap: () => void;
   isNarrow: () => boolean;
+  /** The last chapter the reader was on, and the text size they chose (raw stored strings, null when nothing is stored or storage is blocked). */
+  savedPlace: () => string | null;
+  savePlace: (id: string) => void;
+  savedScale: () => string | null;
+  saveScale: (value: string) => void;
 }
 
 export interface Reading {
@@ -41,7 +46,7 @@ export interface Reading {
   setVisible: (visible: boolean) => void;
   /** Puts the page back where the reader left it before the map; false when there is no place saved. */
   restore: (focus?: boolean) => boolean;
-  /** Shuts the contents drawer (phone width); true when it was open. */
+  /** Shuts the Aa menu or the contents drawer (phone width); true when one was open. */
   closeDrawer: (restoreFocus?: boolean) => boolean;
   /** Where the viewer puts the license while the book is on screen. */
   licenseSlot: HTMLElement;
@@ -51,6 +56,13 @@ export interface Reading {
 const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
 /** A section counts as the current one once its top is within this many pixels of the bottom of the sticky bar. */
 const TOP_SLACK = 24;
+/** The four text sizes of the Aa menu: the multiplier and the interface text that names it. */
+const SCALES = [
+  { value: "0.9", key: "sizeSmall" },
+  { value: "1", key: "sizeStandard" },
+  { value: "1.15", key: "sizeLarge" },
+  { value: "1.3", key: "sizeXLarge" }
+] as const;
 
 export function createReading(host: ReadingHost): Reading {
   const { doc, make } = host;
@@ -70,7 +82,16 @@ export function createReading(host: ReadingHost): Reading {
   barInstall.href = host.installUrl;
   barInstall.target = "_blank";
   barInstall.rel = "noopener noreferrer";
-  bar.append(menuButton, barTitle, languageSelect, mapButton, barInstall);
+  const scaleButton = make("button", "vam-read-scale", "Aa");
+  scaleButton.type = "button";
+  scaleButton.setAttribute("aria-haspopup", "menu");
+  scaleButton.setAttribute("aria-controls", "vam-read-scale-menu");
+  scaleButton.setAttribute("aria-expanded", "false");
+  const scaleMenu = make("div", "vam-read-scale-menu");
+  scaleMenu.id = "vam-read-scale-menu";
+  scaleMenu.setAttribute("role", "menu");
+  scaleMenu.hidden = true;
+  bar.append(menuButton, barTitle, languageSelect, mapButton, scaleButton, scaleMenu, barInstall);
   const body = make("div", "vam-read-body");
   const toc = make("nav", "vam-read-toc");
   toc.id = "vam-read-toc";
@@ -92,6 +113,11 @@ export function createReading(host: ReadingHost): Reading {
   const page = (): Element => doc.scrollingElement ?? doc.documentElement;
   /** Document y that puts a section right under the sticky bar. */
   const sectionY = (el: HTMLElement): number => el.getBoundingClientRect().top + page().scrollTop - bar.offsetHeight;
+  /** The chapter to offer on the cover as "continue reading". */
+  let resume: string | null = null;
+  let resumeButton: HTMLButtonElement | null = null;
+  let scale = "1";
+  let scaleItems: HTMLElement[] = [];
   let frame = 0;
   let sections: Array<{ id: string; el: HTMLElement; heading: HTMLElement }> = [];
   let tocItems: Array<{ id: string; item: HTMLElement }> = [];
@@ -105,7 +131,34 @@ export function createReading(host: ReadingHost): Reading {
 
   const titleOf = (id: string): string => entryList.find(entry => entry.id === id)?.title ?? "";
 
+  const validId = (id: string | null | undefined): string | null =>
+    id && host.entries().some(entry => entry.id === id) ? id : null;
+  /** The chapter goes into the address (replaced, not added to the history) and into storage; the cover only clears the hash. */
+  function remember(): void {
+    const cover = entryList[0]?.id;
+    const next = current && current !== cover ? `#${encodeURIComponent(current)}` : "";
+    if (view.location.hash !== next) {
+      try {
+        view.history.replaceState(view.history.state, "", view.location.pathname + view.location.search + next);
+      } catch {
+        /* a frame that may not touch its address: the reader just keeps the stored place */
+      }
+    }
+    if (next) {
+      resume = current;
+      host.savePlace(current);
+    }
+  }
+  function updateResume(): void {
+    if (!resumeButton) return;
+    const show = resume !== null && resume !== current && resume !== entryList[0]?.id;
+    resumeButton.hidden = !show;
+    if (show && resume) resumeButton.textContent = fill(host.ui().continueReading, titleOf(resume));
+  }
+
   function markCurrent(): void {
+    if (!root.hidden) remember();
+    updateResume();
     barTitle.textContent = current === entryList[0]?.id ? host.bookTitle() : titleOf(current);
     for (const { id, item } of tocItems) {
       if (id === current) item.setAttribute("aria-current", "true");
@@ -145,7 +198,9 @@ export function createReading(host: ReadingHost): Reading {
   function scrollToSection(id: string): HTMLElement | null {
     const section = sections.find(item => item.id === id);
     if (!section) return null;
-    page().scrollTop = sectionY(section.el);
+    page().scrollTop = Math.floor(sectionY(section.el)); // never past the section's top: the heading stays clear of the bar
+    const tucked = section.el.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+    if (tucked < 0) page().scrollTop -= Math.ceil(-tucked); // a touch browser may settle a pixel further down
     jump = { id, top: page().scrollTop };
     current = id;
     markCurrent();
@@ -191,6 +246,21 @@ export function createReading(host: ReadingHost): Reading {
     menuButton.setAttribute("aria-label", ui.outline);
     menuButton.title = ui.outline;
     barInstall.textContent = ui.install;
+    scaleButton.setAttribute("aria-label", ui.fontSize);
+    scaleButton.title = ui.fontSize;
+    scaleMenu.setAttribute("aria-label", ui.fontSize);
+    scaleMenu.replaceChildren();
+    scaleItems = SCALES.map(({ value, key }) => {
+      const item = make("button", "vam-read-scale-item", ui[key]);
+      item.type = "button";
+      item.setAttribute("role", "menuitemradio");
+      item.dataset.scale = value;
+      item.tabIndex = -1;
+      item.addEventListener("click", () => chooseScale(value));
+      scaleMenu.append(item);
+      return item;
+    });
+    markScale();
     toc.setAttribute("aria-label", ui.outline);
     const languages = host.languages();
     languageSelect.replaceChildren();
@@ -214,6 +284,14 @@ export function createReading(host: ReadingHost): Reading {
     coverEl.append(heading);
     if (cover.summary.trim()) coverEl.append(make("p", "vam-read-summary", cover.summary));
     if (chapters) coverEl.append(make("p", "vam-read-count", fill(ui.chapterCount, chapters)));
+    resume = validId(resume ?? host.savedPlace());
+    resumeButton = make("button", "vam-read-resume");
+    resumeButton.type = "button";
+    resumeButton.hidden = true;
+    resumeButton.addEventListener("click", () => {
+      if (resume) show(resume);
+    });
+    coverEl.append(resumeButton);
     const note = host.translation();
     if (note) coverEl.append(make("p", "vam-read-translation", note));
     const prologue = make("div", "vam-read-note vam-sample-detail");
@@ -280,16 +358,78 @@ export function createReading(host: ReadingHost): Reading {
     setDrawer(wasOpen && host.isNarrow());
   }
 
+  function markScale(): void {
+    for (const item of scaleItems) item.setAttribute("aria-checked", String(item.dataset.scale === scale));
+  }
+  const menuOpen = (): boolean => !scaleMenu.hidden;
+  function setScaleMenu(open: boolean, focusBack = false): void {
+    scaleMenu.hidden = !open;
+    scaleButton.setAttribute("aria-expanded", String(open));
+    if (open) scaleItems.find(item => item.dataset.scale === scale)?.focus();
+    else if (focusBack) scaleButton.focus();
+  }
+  /** Rescales the text and keeps the reader where they were: the same chapter, the same distance below the bar. */
+  function chooseScale(value: string): void {
+    host.saveScale(value);
+    setScaleMenu(false, true);
+    if (value === scale) return;
+    const section = sections.find(item => item.id === current);
+    const jumped = jump !== null && Math.abs(page().scrollTop - jump.top) < 2;
+    const before = section?.el.getBoundingClientRect().top ?? 0;
+    scale = value;
+    root.style.setProperty("--vam-read-scale", value);
+    markScale();
+    if (!section) return;
+    if (jumped) scrollToSection(current);
+    else page().scrollTop += section.el.getBoundingClientRect().top - before;
+  }
+  scale = SCALES.some(item => item.value === host.savedScale()) ? (host.savedScale() as string) : "1";
+  root.style.setProperty("--vam-read-scale", scale);
+  scaleButton.addEventListener("click", () => setScaleMenu(!menuOpen()));
+  scaleButton.addEventListener("keydown", event => {
+    if (event.key === "ArrowDown" && !menuOpen()) {
+      event.preventDefault();
+      setScaleMenu(true);
+    } else if (event.key === "Escape" && menuOpen()) {
+      event.preventDefault();
+      event.stopPropagation();
+      setScaleMenu(false, true);
+    }
+  });
+  scaleMenu.addEventListener("keydown", event => {
+    const at = scaleItems.indexOf(doc.activeElement as HTMLElement);
+    const move = (to: number): void => {
+      event.preventDefault();
+      scaleItems[(to + scaleItems.length) % scaleItems.length]?.focus();
+    };
+    if (event.key === "ArrowDown") move(at + 1);
+    else if (event.key === "ArrowUp") move(at - 1);
+    else if (event.key === "Home") move(0);
+    else if (event.key === "End") move(scaleItems.length - 1);
+    else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setScaleMenu(false, true);
+    }
+  });
+  scaleMenu.addEventListener("focusout", event => {
+    const next = event.relatedTarget as Node | null;
+    if (menuOpen() && next && !scaleMenu.contains(next) && next !== scaleButton) setScaleMenu(false);
+  });
+
   menuButton.addEventListener("click", event => {
+    event.stopPropagation();
+    if (menuOpen()) setScaleMenu(false);
     event.stopPropagation();
     setDrawer(!drawerOpen());
   });
   languageSelect.addEventListener("change", () => host.onLanguage(languageSelect.value));
   mapButton.addEventListener("click", () => host.onMap());
   doc.addEventListener("pointerdown", event => {
-    if (root.hidden || !drawerOpen()) return;
+    if (root.hidden) return;
     const target = event.target as Node;
-    if (!toc.contains(target) && !menuButton.contains(target)) setDrawer(false);
+    if (menuOpen() && !scaleMenu.contains(target) && !scaleButton.contains(target)) setScaleMenu(false);
+    if (drawerOpen() && !toc.contains(target) && !menuButton.contains(target)) setDrawer(false);
   });
 
   return {
@@ -319,6 +459,10 @@ export function createReading(host: ReadingHost): Reading {
       return true;
     },
     closeDrawer(restoreFocus = false) {
+      if (menuOpen()) {
+        setScaleMenu(false, restoreFocus);
+        return true;
+      }
       if (!drawerOpen()) return false;
       setDrawer(false);
       if (restoreFocus) menuButton.focus();

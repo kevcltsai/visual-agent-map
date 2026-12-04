@@ -107,6 +107,13 @@ export interface ShareViewerUi {
   nextChapter: string;
   chapterLabel: string;
   chapterCount: string;
+  /** The resume line on the cover (`{0}` is the chapter title) and the text-size menu. */
+  continueReading: string;
+  fontSize: string;
+  sizeSmall: string;
+  sizeStandard: string;
+  sizeLarge: string;
+  sizeXLarge: string;
 }
 
 /**
@@ -201,5 +208,11 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   backToReading: "Back to reading",
   nextChapter: "Next chapter",
   chapterLabel: "Chapter {0}",
-  chapterCount: "{0} chapters"
+  chapterCount: "{0} chapters",
+  continueReading: "Continue reading: {0}",
+  fontSize: "Text size",
+  sizeSmall: "Small",
+  sizeStandard: "Standard",
+  sizeLarge: "Large",
+  sizeXLarge: "Extra large"
 };

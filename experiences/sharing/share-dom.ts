@@ -200,8 +200,10 @@ export function scrubMermaidSvg(root: Element): boolean {
 /**
  * Removes what the plugin's stylesheet hides in Obsidian, so the file shows only what the author sees: the picture-book
  * pipeline's work records (`[!vam-book]` callouts, except the plan blocks the plan view marks `vam-book-plan`), the
- * parts of a plan the plan view hides, and paragraphs that held only VAM's internal markers. Run on the renderer's
- * output before anything else looks at it. Returns how many elements were removed.
+ * parts of a plan the plan view hides, and paragraphs that held only VAM's internal markers. The AI proofread boxes
+ * (`[!vam-review]`) show in Obsidian for the author to handle, but they are notes about the writing, never for readers:
+ * they are removed too. Run on the renderer's output before anything else looks at it. Returns how many elements were
+ * removed.
  */
 export function dropHiddenContent(root: Element): number {
   let count = 0;
@@ -209,10 +211,8 @@ export function dropHiddenContent(root: Element): number {
   const visit = (parent: Element, inPlan: boolean): void => {
     for (const child of Array.from(parent.children)) {
       const classes = classesOf(child);
-      const workRecord =
-        classes.includes("callout") &&
-        child.getAttribute("data-callout")?.toLowerCase() === "vam-book" &&
-        !classes.includes("vam-book-plan");
+      const callout = classes.includes("callout") ? child.getAttribute("data-callout")?.toLowerCase() : undefined;
+      const workRecord = (callout === "vam-book" && !classes.includes("vam-book-plan")) || callout === "vam-review";
       if (
         workRecord ||
         (inPlan && classes.includes("vam-book-plan-hidden")) ||

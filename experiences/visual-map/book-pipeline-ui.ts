@@ -15,9 +15,8 @@ import {
   type AppliedOp,
   type StructureNode
 } from "../../core/book-pipeline/structure-edit";
-import { splitPictureIssue } from "../../core/book-pipeline/image-slots";
-import { bookFinishTokens } from "../../core/book-pipeline/estimate";
-import { fixAgainPlan } from "../../core/book-pipeline/machine";
+import { isPictureNoticeToken, splitPictureIssue } from "../../core/book-pipeline/image-slots";
+import { addTokensToPass, fixAgainPlan, wrapUpCalls } from "../../core/book-pipeline/machine";
 import { advisoryReasonsOf, severityOf } from "../../core/book-pipeline/open-issues";
 import {
   bookProgress,
@@ -265,7 +264,7 @@ export function bookBarState(
     total,
     counts,
     budget,
-    ...(mode === "budget" ? { budgetWrap: budgetWrapOf(data, budget, counts, total) } : {}),
+    ...(mode === "budget" ? { budgetWrap: budgetWrapOf(data, budget, counts, total, order) } : {}),
     globalDone: data.globalPlanned === true,
     ai,
     model: bookProgressOf(data, progress, stageOf, issueOf, resolved),
@@ -579,13 +578,18 @@ function budgetWrapOf(
   data: BookPipelineData,
   budget: PipelineBudget,
   counts: BookBarState["counts"],
-  total: number
+  total: number,
+  order: string[]
 ): NonNullable<BookBarState["budgetWrap"]> {
   const done = counts.checked + counts["needs-review"];
   const left = Math.max(0, total - done);
-  const room = Math.max(0, budget.tokenLimit === undefined ? 0 : budget.tokenLimit - (budget.tokensUsed ?? 0));
-  const need = bookFinishTokens(Math.max(1, left), !data.bookProof?.done) - room;
-  return { done, left, addTokens: Math.max(1, Math.ceil(need / TOKENS_PER_WAN)) * TOKENS_PER_WAN };
+  // The same sum the machine's wrap-up gate reads: started chapters (written, or done and still to be AI-proofread) finish first, the
+  // rest are written after them, then the whole book; the add is what lets one press pass the gate.
+  const proofed = data.bookProof ? done : order.filter(id => data.aiProof?.[id]?.done).length;
+  const started = counts.written + Math.max(0, done - proofed);
+  const remaining = counts.pending + counts.planned;
+  const need = wrapUpCalls(started, remaining, !data.bookProof?.done);
+  return { done, left, addTokens: addTokensToPass(budget as BookPipelineData["budget"], need) };
 }
 
 export function bookTitleText(state: BookBarState): string {
@@ -1292,7 +1296,7 @@ function structureNote(issue: string): { issueText?: string } {
   const found = /^(?:structure unmet|image notice): (\S+(?: \S+)*)$/.exec(issue.trim());
   if (!found) return {};
   const tokens = found[1].split(" ");
-  const notices = tokens.filter(token => token.startsWith("image_")).length;
+  const notices = tokens.filter(isPictureNoticeToken).length;
   const structure = tokens.length - notices;
   if (!notices) return { issueText: t("ui.book_structure_unmet_0", String(structure)) };
   if (!structure) return { issueText: t("ui.book_checked_notice_0", String(notices)) };

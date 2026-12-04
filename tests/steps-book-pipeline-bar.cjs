@@ -1117,26 +1117,26 @@ test('T6 budget bar: one mod-cta "加額度繼續（約 X 萬 token）" with X c
   const got = [];
   const stages = { a: 'checked', b: 'needs-review' };
   const state = bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget', budget: { used: 100, limit: 400, tokensUsed: 9_900_000, tokenLimit: 10_000_000 } }), undefined, id => stages[id]);
-  assert.equal(JSON.stringify(state.budgetWrap), JSON.stringify({ done: 2, left: 1, addTokens: 920_000 }), 'one chapter left: 19 calls + the whole-book 5, x1.2 = 29 calls = 1,015,000 tokens, less the 100,000 left, in whole 10-thousands');
+  assert.equal(JSON.stringify(state.budgetWrap), JSON.stringify({ done: 2, left: 1, addTokens: 1_230_000 }), 'two started chapters x 7 + one chapter left x 19 + the whole-book 5 = 38 calls = 1,330,000 tokens, less the 100,000 left, in whole 10-thousands');
   const bar = drawSettings(state, { addBudget: n => got.push(n), stop: () => got.push('stop'), abandon: { asking: false, ask: () => got.push('abandon'), cancel() {}, confirm() {} } });
   assert.equal(bundle.bookTitleText(state), '額度快用完：寫好的 2 章已收尾，還差 1 章');
   assert.equal(dom.findAll(bar, i => i.tag === 'input').length, 0, 'the number box is gone');
   const buttons = dom.findAll(bar, i => i.tag === 'button');
   const ctas = buttons.filter(b => (b.cls ?? '').split(/\s+/).includes('mod-cta'));
-  assert.equal(ctas.length, 1, 'one primary button'); assert.equal(ctas[0].text, '加額度繼續（約 92 萬 token）');
+  assert.equal(ctas.length, 1, 'one primary button'); assert.equal(ctas[0].text, '加額度繼續（約 123 萬 token）');
   const link = text => buttons.find(b => b.text === text && (b.cls ?? '').split(/\s+/).includes('vam-book-link'));
   assert.ok(link('停止')); assert.ok(link('放棄這本'), 'no menu in the bar: give-up stays a plain link');
   assert.equal(buttons.some(b => /再加/.test(b.text)), false);
   ctas[0].click(); link('停止').click(); link('放棄這本').click();
-  assert.deepEqual(got, [920_000, 'stop', 'abandon'], 'one click hands X over');
-  for (const [lang, text] of [['en', 'Add budget and continue (about 0.9M tokens)'], ['zh-CN', '加额度继续（约 92 万 token）']]) {
+  assert.deepEqual(got, [1_230_000, 'stop', 'abandon'], 'one click hands X over');
+  for (const [lang, text] of [['en', 'Add budget and continue (about 1.2M tokens)'], ['zh-CN', '加额度继续（约 123 万 token）']]) {
     setUiLanguage(lang);
     assert.equal(dom.findAll(drawSettings(state, {}), i => i.tag === 'button' && (i.cls ?? '').includes('mod-cta'))[0].text, text, lang);
   }
   setUiLanguage('zh-TW');
   // nothing wrapped up yet (all three chapters left), room left counts against X
   const none = bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget', budget: { used: 1, limit: 400, tokensUsed: 0, tokenLimit: 10_000_000 } }), undefined, () => undefined);
-  assert.equal(none.budgetWrap.left, 3); assert.equal(none.budgetWrap.addTokens, 0 + Math.max(1, Math.ceil((Math.ceil((3 * 19 + 5) * 1.2) * 35_000 - 10_000_000) / 10_000)) * 10_000, 'the room still left is taken off, never below one 10-thousand');
+  assert.equal(none.budgetWrap.left, 3); assert.equal(none.budgetWrap.addTokens, 10_000, '3 x 19 + 5 = 62 calls fit the 10,000,000 left: never below one 10-thousand');
 });
 
 test('T6 old runs: a stored budget pause (call-line only, no token limit, no wrap-up) still shows a working continue button that adds tokens', () => {
@@ -1157,4 +1157,36 @@ test('book settings modal: with a token limit the last row shows "N 萬" (stored
   const auto = rows(null), set = rows(30_000_000);
   assert.equal(auto[0][7], 'token 上限'); assert.equal(auto[1][7], '跟著預估');
   assert.equal(set[1][7], '3,000 萬');
+});
+
+test('T6 budget deadlock: from a budget pause with 6 chapters waiting for an AI fix and no room, one press of the bar\'s addTokens passes the wrap-up gate and every fix starts', () => {
+  const machine = S.load('core/book-pipeline/machine.ts');
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+  let data = machine.newBookPipeline({ runId: 'r', order: ids, now: '2026-11-16T00:00:00.000Z', budgetLimit: 1000, tokenLimit: 10_000_000 });
+  delete data.trial; data.phase = 'writing'; data.globalPlanned = true; data.planEdited = true;
+  data.aiProof = Object.fromEntries(ids.map(id => [id, { key: 'k', attempts: 1, round: 0, step: 'fix', checked: 1, fixed: 0, open: [{ reason: 'x' }] }]));
+  const stages = Object.fromEntries(ids.map(id => [id, 'checked']));
+  data.budget.tokensUsed = 10_000_000; // left = 0
+  const hold = d => JSON.parse(JSON.stringify(machine.nextActions(d, stages, new Set(), { aiProof: true })));
+  assert.equal(hold(data).hold, 'budget', 'at the limit: wrap-up hold');
+  data = machine.pauseForBudget(data);
+  const state = bundle.bookBarState(data, undefined, id => stages[id]);
+  assert.equal(state.mode, 'budget');
+  data = machine.addTokenBudget(data, state.budgetWrap.addTokens);
+  const plan = hold(data);
+  assert.equal(plan.hold, undefined, 'one press is enough: no re-pause');
+  assert.equal(plan.actions.length, 6); assert.ok(plan.actions.every(a => a.type === 'ai_fix'));
+});
+
+test('picture notices (images:*, image_*, cover:off) are never counted as unmet structure, on the card and on the closing review', () => {
+  setUiLanguage('zh-TW');
+  const review = S.load('experiences/visual-map/book-pipeline-review.ts');
+  for (const issue of ['image notice: images:drawn', 'structure unmet: images:drawn', 'structure unmet: image_1 images:drawn cover:off']) {
+    const view = bundle.bookCardView({ pipelineStage: 'checked', pipelineIssue: issue });
+    assert.ok(!/結構未達成/.test(view.issueText ?? ''), `${issue}: ${view.issueText}`);
+    const card = review.gate2Cards({ order: ['n1'], titleOf: () => 'T', noteOf: () => ({ prompt: '', detail: '', pipelineStage: 'checked', pipelineIssue: issue }) })[0];
+    assert.equal(card.structureUnmet, 0, issue);
+  }
+  const mixed = bundle.bookCardView({ pipelineStage: 'checked', pipelineIssue: 'structure unmet: C2 images:drawn' });
+  assert.match(mixed.issueText, /1/);
 });

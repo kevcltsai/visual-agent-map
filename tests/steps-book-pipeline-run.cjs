@@ -9,7 +9,8 @@ const { BudgetExhaustedError } = S.load('core/admission.ts');
 const { readBookPipeline, closingPageSkipped } = S.load('core/book-pipeline/model.ts');
 const { setCoverRecord } = S.load('core/book-pipeline/cover-block.ts');
 const { OPEN_ISSUES_MARKER } = S.load('core/book-pipeline/open-issues.ts');
-const { cardRevision, fixAgainPlan } = S.load('core/book-pipeline/machine.ts');
+const { cardRevision, fixAgainPlan, addTokensToPass, wrapUpCalls } = S.load('core/book-pipeline/machine.ts');
+const { bookEstimatedCalls } = S.load('core/book-pipeline/estimate.ts');
 const review = S.load('experiences/visual-map/book-pipeline-review.ts');
 /** The sentences the review box of chapter `i` lists after the run (gate 2's own rules): the box must say what really happened. */
 const boxReasons = async (r, i) => {
@@ -376,10 +377,14 @@ test('T6 wrap-up: near the token limit the chapters already running finish, no n
   assert.ok((s.budget.tokensUsed ?? 0) <= s.budget.tokenLimit, 'the limit was not passed');
   const startedAtPause = r.stat.author.length;
   assert.equal(startedAtPause, stages.filter(x => x === 'checked').length, 'every chapter that was started was finished');
-  await r.runs.resume(r.mapPath, { addTokens: 30_000_000 });
+  // One press of the bar's amount (the shared wrap-up sum) is enough to pass the gate and finish the book.
+  const left = stages.filter(x => x === 'planned').length;
+  const add = addTokensToPass(s.budget, wrapUpCalls(0, left, true));
+  await r.runs.resume(r.mapPath, { addTokens: add });
   s = await r.state();
   assert.equal(s.phase, 'done');
   for (let i = 0; i < titles.length; i++) assert.equal(stageOf(r.raw(i)), 'checked');
+  assert.ok(s.budget.used <= 1.5 * bookEstimatedCalls(titles.length - 1), `total calls ${s.budget.used} stay within 1.5 x the start estimate`);
 });
 
 test('stop, then resume: finished steps are not redone, and a late result of the old drive is dropped', async () => {

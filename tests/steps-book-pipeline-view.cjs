@@ -142,7 +142,7 @@ test('bar: budget pause shows the wrap-up title, one "加額度繼續" with the 
   lang('zh-TW');
   const d = draw(bookData({ status: 'stopped', pauseReason: 'budget' }), progress({ status: 'stopped', active: false, pauseReason: 'budget', budget: { used: 300, limit: 300 } }));
   assert.ok(texts(d.bar).includes('額度快用完：寫好的 2 章已收尾，還差 2 章'));
-  assert.deepEqual(buttonsOf(d.bar).map(b => b.text), ['加額度繼續（約 182 萬 token）', '停止']);
+  assert.deepEqual(buttonsOf(d.bar).map(b => b.text), ['加額度繼續（約 158 萬 token）', '停止']);
   buttonsOf(d.bar)[0].click(); buttonsOf(d.bar)[1].click();
   assert.deepEqual(d.log, ['add', 'stop']);
 });
@@ -499,7 +499,7 @@ test('view: the bar draws for a book map from getBookPipelineProgress and its bu
   h.view.renderBookPipelineBar(second);
   buttonsOf(second.children[0]).find(b => /^加額度繼續/.test(b.text)).click();
   await dom.tick();
-  assert.equal(JSON.stringify(h.entries[1]), JSON.stringify(['resume', MAP, { addTokens: 1820000 }]));
+  assert.equal(JSON.stringify(h.entries[1]), JSON.stringify(['resume', MAP, { addTokens: 1580000 }]));
 });
 
 test('view: an unreadable bookPipeline key draws no bar and no labels (the entries refuse it with a message)', async () => {

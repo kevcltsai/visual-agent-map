@@ -995,6 +995,11 @@ export function imageIssueTokens(check: ImageTextCheck): string[] {
   return check.bad ? [...tokens, "image_marker"] : tokens;
 }
 
+/** Whether an issue token is a picture notice (`image_*`, `images:*`, `cover:off`): worth a look, never an unmet structure item. */
+export function isPictureNoticeToken(token: string): boolean {
+  return /^(?:image_|images:|cover:)/.test(token);
+}
+
 /**
  * The issue token of a chapter that ended with fewer placed pictures than the owner's minimum pictures per chapter (no spaces):
  * `images:under:<placed>:<minimum>`. It makes the chapter needs-review without asking for a rewrite of its text.

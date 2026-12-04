@@ -3444,8 +3444,10 @@ export class BookPipelineRuns {
       });
       if (plan.hold === "global_failed") drive.failure = drive.reasons.get("global") ?? "failed";
       // The wrap-up before the limit: nothing is running and the room cannot start another chapter; the pause is saved as the budget's.
-      if (plan.hold === "budget" && drive.store.state.status === "running" && !inflight.size)
+      if (plan.hold === "budget" && drive.store.state.status === "running" && !inflight.size) {
         await drive.store.commit(state => ({ state: pauseForBudget(state), accepted: true }));
+        this.log(drive, "budget", "-", "write", "paused");
+      }
       if (plan.hold) break;
       let started = 0;
       let changed = false;
@@ -6844,7 +6846,7 @@ export class BookPipelineRuns {
             : lengthIssue
               ? `length unmet: ${[lengthIssue, ...(pictureIssue ? [pictureIssue] : []), ...noticed].join(" ")}`
               : verdict.factsUnverified
-                ? `source notice: facts_unverified${pictureIssue ? ` ${pictureIssue}` : ""}`
+                ? `source notice: facts_unverified${[...(pictureIssue ? [pictureIssue] : []), ...noticed].map(token => ` ${token}`).join("")}`
                 : pictureIssue
                   ? `images unmet: ${[pictureIssue, ...noticed].join(" ")}`
                   : structureUnmet.length

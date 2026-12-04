@@ -154,6 +154,36 @@ export function budgetRoomCalls(budget: BookPipelineData["budget"]): number {
 }
 
 /**
+ * The calls the wrap-up gate wants in the room: every started chapter's finish, every chapter still to write (`remaining`), and the
+ * whole-book proofread when it is still to run. The machine's gates and the budget bar's "add" both read this one sum.
+ */
+export function wrapUpCalls(started: number, remaining: number, wholeBook = false): number {
+  return (
+    Math.max(0, started) * BOOK_FINISH_CALLS +
+    Math.max(0, remaining) * BOOK_NEW_CHAPTER_CALLS +
+    (wholeBook ? 1 + 2 * MAX_AI_FIX_ROUNDS : 0)
+  );
+}
+
+/** The tokens to add (whole 10-thousands, rounded up) so that {@link addTokenBudget} leaves room for `needCalls`: one press is always enough. */
+export function addTokensToPass(budget: BookPipelineData["budget"], needCalls: number): number {
+  const STEP = 10_000;
+  const roomTokens = budget.tokenLimit === undefined ? 0 : budget.tokenLimit - (budget.tokensUsed ?? 0);
+  const shortTokens = needCalls * BOOK_TOKENS_PER_CALL - roomTokens;
+  let add = Math.max(1, Math.ceil(shortTokens / STEP)) * STEP;
+  for (let i = 0; i < 1000; i++) {
+    const room = budgetRoomCalls({
+      ...budget,
+      limit: budget.limit + Math.max(100, Math.ceil((1.5 * add) / BOOK_TOKENS_PER_CALL)),
+      ...(budget.tokenLimit === undefined ? {} : { tokenLimit: budget.tokenLimit + add })
+    });
+    if (room >= needCalls) break;
+    add += STEP;
+  }
+  return add;
+}
+
+/**
  * What may start now, from the saved state and the cards' stages (a card that is already in flight is the caller's business:
  * pass its node id in `busy` and it is skipped). Idempotent: running it twice without a reducer in between gives the same plan.
  */
@@ -234,7 +264,7 @@ export function nextActions(
       aiChapterDue(data, nodeId)
     ) {
       const fix = data.aiProof?.[nodeId]?.step === "fix";
-      if (fix && room < startedChapters * BOOK_FINISH_CALLS) {
+      if (fix && room < wrapUpCalls(startedChapters, 0)) {
         wrapUp = true;
         continue;
       }
@@ -256,7 +286,7 @@ export function nextActions(
             : "proof";
     if (!step) continue;
     if (attempts[step] >= MAX_STEP_ATTEMPTS) actions.push({ type: "mark_needs_review", nodeId, step });
-    else if (step === "write" && room < startedChapters * BOOK_FINISH_CALLS + BOOK_NEW_CHAPTER_CALLS) wrapUp = true;
+    else if (step === "write" && room < wrapUpCalls(startedChapters, 1)) wrapUp = true;
     else {
       if (step === "write") startedChapters++;
       actions.push({ type: step === "plan" ? "card_plan" : step === "write" ? "card_write" : "card_proof", nodeId });

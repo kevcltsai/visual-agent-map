@@ -517,6 +517,16 @@ test('refindSlot with a direction: the finder is asked for the annotation\'s exp
   assert.ok(s.raw().includes(`![Work 3](${URL3})`));
 });
 
+test('refindSlot with a direction: the annotation\'s search words are alternatives, so Commons is asked for the first one alone (live: four joined found 0 files)', async () => {
+  const r = await rig({ again: () => found({}) });
+  const asked = [];
+  r.ports.fetchCommons = async url => { asked.push(decodeURIComponent(String(url))); throw new Error('offline'); };
+  await r.refind(URL1, { direction: { explains: 'a person asleep', search: ['person sleeping in bed', 'sleeping person bedroom', 'man asleep in bed', 'woman sleeping peacefully bed'] } });
+  assert.ok(asked.length, 'Commons was asked');
+  assert.ok(/gsrsearch=person sleeping in bed filetype:bitmap&/.test(asked[0]), asked[0]);
+  assert.ok(!asked.some(line => /bedroom|peacefully/.test(line)), 'no other alternative is joined into a query');
+});
+
 test('nearestFigureUrl: beside the picture is exact; elsewhere in the Detail the closest picture is a guess; no picture is undefined', async () => {
   const r = await rig();
   const lines = r.raw().split('\n');

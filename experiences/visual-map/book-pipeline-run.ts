@@ -2928,8 +2928,12 @@ export class BookPipelineRuns {
     );
     const planned = item ? parseImageSlots(card.prompt)?.find(entry => entry.index === item.index) : undefined;
     // An annotation steers the search: its own explains and terms stand in for the planned slot's (nothing else of the slot changes).
+    // Its terms are alternatives (the planner's go together), and Commons joins a slot's terms into one query: only the first is kept,
+    // since four joined found no file at all (live 2026-12-05).
     const slot =
-      planned && direction ? { ...planned, explains: direction.explains, search: direction.search } : planned;
+      planned && direction
+        ? { ...planned, explains: direction.explains, search: direction.search.slice(0, 1) }
+        : planned;
     const block = readFigure(raw, url, language);
     const recordLine = slotsRecordLine(raw);
     if (!item || !slot || !block || !recordLine) throw new BookPipelineRunError("not_slot");

@@ -53,7 +53,9 @@ import {
   type ShareNoteInput,
   type ShareOptions
 } from "./share-format";
-import { renderShareHtml, renderShareShell } from "./share-html";
+import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
+import { toEbookPayload } from "./share-ebook-format";
+import { ebookViewerUiFor } from "./share-ebook-text";
 import {
   forbiddenStringsFor,
   scanForLeaks,
@@ -451,6 +453,7 @@ export class ShareExporter {
   private disposed = false;
   private forbidden: ForbiddenString[] | null = null;
   private shellText: { key: string; text: string } | null = null;
+  private ebookShellText: { key: string; text: string } | null = null;
   /** topic id -> indexes of the note's pictures the user chose to leave out of the file (the note itself is never changed). */
   private dropped = new Map<string, ReadonlySet<number>>();
 
@@ -1173,6 +1176,20 @@ export class ShareExporter {
     if (!this.shellText || this.shellText.key !== shellKey)
       this.shellText = { key: shellKey, text: renderShareShell(ui, payload.languages) };
     const hits = [...scanPayloadForLeaks(payload, forbidden), ...scanForLeaks(this.shellText.text, forbidden)];
+    // The ebook layout scans what the book file carries as well: its shell and its whole JSON (the projection holds less than `payload`, so nothing the base scan blocks gets through).
+    const ebook =
+      options.layout === "ebook" && isIllustratedBook(this.source)
+        ? { ui: ebookViewerUiFor(language), payload: toEbookPayload(payload) }
+        : null;
+    if (ebook) {
+      const ebookKey = `${language}|${(payload.languages ?? []).join(",")}`;
+      if (!this.ebookShellText || this.ebookShellText.key !== ebookKey)
+        this.ebookShellText = { key: ebookKey, text: renderEbookShell(ebook.ui, payload.languages) };
+      hits.push(
+        ...scanForLeaks(this.ebookShellText.text, forbidden),
+        ...scanForLeaks(serializeEbookJson(ebook.payload), forbidden)
+      );
+    }
     const renderedLeaks = renderedLeakCategories(this.rendered.values(), options);
     const rebuiltLeaks: LeakCategory[] = [];
     if (rebuiltTranslations) {
@@ -1204,7 +1221,7 @@ export class ShareExporter {
       mermaidBlocked: blocked
     };
     if (leakCategories.length) return { ...shared, bytes: 0 };
-    const html = renderShareHtml(payload, ui);
+    const html = ebook ? renderEbookHtml(ebook.payload, ebook.ui) : renderShareHtml(payload, ui);
     return { ...shared, html, bytes: new TextEncoder().encode(html).length };
   }
 }

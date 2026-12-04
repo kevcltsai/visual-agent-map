@@ -1319,3 +1319,70 @@ test('share exporter assemble: layout map on a book writes book.open map; a book
   assert.equal('book' in run(note({}), { layout: 'map' }).payload, false);
   assert.deepEqual(plain(run(note({}), { layout: 'map' }, { ...map, bookPipeline: {} }).payload.book), { open: 'map' });
 });
+
+function ebookFixture() {
+  const node = (id, parentId, title, extra = {}) => ({ id, parentId, x: 0, y: 0, collapsed: false, status: 'idea', title, summary: `S ${title}`, ...extra });
+  return {
+    format: 'vam-share', version: 1, title: 'Book', language: 'en', exportedAt: '2026-12-04T00:00:00.000Z', source: { vamVersion: '1', mapId: 'm1' }, viewport: { x: 0, y: 0, zoom: 1 },
+    nodes: [node('root', null, 'Book', { detailHtml: '<p>Prologue</p>' }), node('c1', 'root', 'Ch 1', { detailHtml: '<p>One</p>' })], assets: {}
+  };
+}
+
+test('ebook html: renderEbookHtml is a self-contained book file with its own block, no map program and parseShareHtml does not read it', () => {
+  const { renderEbookHtml, renderEbookShell, parseShareHtml, renderShareHtml } = load('experiences/sharing/share-html.ts');
+  const { toEbookPayload } = load('experiences/sharing/share-ebook-format.ts');
+  const { ebookViewerUiFor } = load('experiences/sharing/share-ebook-text.ts');
+  const { shareViewerUiFor } = load('experiences/sharing/share-viewer-text.ts');
+  const ui = ebookViewerUiFor('en');
+  const ebook = toEbookPayload(ebookFixture());
+  const html = renderEbookHtml(ebook, ui);
+  assert.match(html, /<script type="application\/json" id="vam-ebook">/);
+  assert.match(html, /<script type="application\/json" id="vam-ui">/);
+  assert.match(html, /Content-Security-Policy/);
+  assert.match(html, /<footer id="vam-license-notice">/);
+  assert.match(html, /<title>Book<\/title>/);
+  assert.match(html, /<html lang="en">/);
+  assert.equal(html.includes('id="vam-map"'), false);
+  assert.equal(parseShareHtml(html), undefined, 'an ebook is not a mind-map share');
+  assert.deepEqual(JSON.parse(/id="vam-ebook">([\s\S]*?)<\/script>/.exec(html)[1]), plain(ebook));
+  assert.equal(JSON.parse(/id="vam-ui">([\s\S]*?)<\/script>/.exec(html)[1]).imprint, 'A VAM Book');
+  for (const word of ['vam-node', 'vam-workspace', 'vam-canvas', 'vam-edge', 'vam-read-map']) assert.equal(html.includes(word), false, word);
+  const mapHtml = renderShareHtml(ebookFixture(), shareViewerUiFor('en'));
+  assert.notEqual(html.length, mapHtml.length);
+  assert.equal(renderEbookShell(ui).includes('"vam-ebook"'), true);
+  assert.equal(renderEbookShell(ui).includes('Ch 1'), false, 'the shell carries no book text');
+  assert.equal(html.includes('</script><script>'), false);
+});
+
+test('ebook html: a translated ebook carries the interface text of every language in the same block; a plain one does not', () => {
+  const { renderEbookHtml } = load('experiences/sharing/share-html.ts');
+  const { toEbookPayload } = load('experiences/sharing/share-ebook-format.ts');
+  const { ebookViewerUiFor } = load('experiences/sharing/share-ebook-text.ts');
+  const block = html => JSON.parse(/id="vam-ui">([\s\S]*?)<\/script>/.exec(html)[1]);
+  const plainBlock = block(renderEbookHtml(toEbookPayload(ebookFixture()), ebookViewerUiFor('en')));
+  assert.equal('uiByLanguage' in plainBlock, false);
+  const translated = block(renderEbookHtml(toEbookPayload({ ...ebookFixture(), contentLanguage: 'en', languages: ['en', 'ko'] }), ebookViewerUiFor('en')));
+  assert.equal(translated.uiByLanguage.ko.imprint, 'VAM 출판');
+  assert.equal(translated.uiByLanguage.en.imprint, 'A VAM Book');
+  assert.equal(translated.languageNames.ko, '한국어');
+});
+
+test('ebook export: the ebook layout assembles an ebook file, blocks a private path like the map file, and keeps the map file unchanged', () => {
+  class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
+  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
+  const map = { id: 'map-1', title: 'Map', outputLanguage: 'en', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', path: 'Folder/A.md', parentId: null, x: 5, y: 6, collapsed: false }] };
+  const run = (title, extra) => new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, { map, notes: new Map([['a', { title, summary: 'S', status: 'idea', model: '', bookRole: 'book' }]]), mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en' }).assemble({ includeDetail: true, includeImages: false, ...extra });
+  const ebook = run('Title', { layout: 'ebook' });
+  assert.deepEqual(plain(ebook.leakCategories), []);
+  assert.match(ebook.html, /id="vam-ebook"/);
+  assert.equal(ebook.html.includes('id="vam-map"'), false);
+  assert.equal(JSON.parse(/id="vam-ebook">([\s\S]*?)<\/script>/.exec(ebook.html)[1]).nodes[0].x, undefined);
+  assert.ok(ebook.bytes > 0);
+  const mapFile = run('Title', { layout: 'map' });
+  assert.match(mapFile.html, /id="vam-map"/);
+  assert.equal(mapFile.html.includes('id="vam-ebook"'), false);
+  const blocked = run('see /Users/me/Vault/Folder/A.md', { layout: 'ebook' });
+  assert.ok(blocked.leakCategories.length > 0, 'the ebook is gated like the map file');
+  assert.equal(blocked.html, undefined);
+  assert.equal(blocked.bytes, 0);
+});

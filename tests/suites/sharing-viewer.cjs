@@ -287,13 +287,10 @@ test('sharing viewer: at phone width the side panel covers the whole workspace a
   assert.ok(css.indexOf('.vam-workspace.has-inspector > .vam-canvas-overlay { right: 0; }') > css.indexOf('.vam-workspace.has-inspector > .vam-canvas-overlay { right: 300px; }'), 'the narrow rule comes later and wins');
 });
 
-test('sharing viewer O-4: at phone width the panel heading (with Close) is sticky so it stays reachable', () => {
+test('sharing viewer O-4: at phone width the panel heading scrolls away with the text (owner feedback on a phone: a stuck "topic details" row ate the screen); Close lives in the one-line bar instead', () => {
   const css = bundle.SHARE_VIEWER_CSS;
-  const rule = css.match(/@media \(max-width: 600px\) \{ \.vam-inspector-heading \{([^}]*)\}/);
-  assert.ok(rule, 'narrow sticky heading rule exists');
-  assert.match(rule[1], /position: sticky/);
-  assert.match(rule[1], /top: 0/);
-  assert.match(rule[1], /background: var\(--background-primary\)/);
+  assert.doesNotMatch(css, /\.vam-inspector-heading \{[^}]*position: sticky/, 'no sticky heading any more');
+  assert.match(css, /@media \(max-width: 600px\) \{[^@]*\.vam-inspector-heading button \{ display: none; \}/, 'the heading Close button is hidden on a phone; the bar has the Close');
 });
 
 // ---- Sharing translation T1 (W-B): the viewer's language choice, menu text and the unchanged P1 page.
@@ -2567,6 +2564,138 @@ test('sharing video: Facebook and Instagram play in the card both from a file an
   assert.equal(text.shareViewerUiFor('zh-TW').videoOpenSite, '在 {0} 開啟');
 });
 
+// ---- Map share page at phone width (P3): one-line bar, no sticky heading, install and license in the outline foot.
+const PHONE_BAR = `(() => {
+  const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility === 'visible'; };
+  const toolbar = document.querySelector('.vam-toolbar');
+  const box = toolbar.getBoundingClientRect();
+  const items = Array.from(toolbar.querySelectorAll(':scope > *, .vam-toolbar-actions > *')).filter(vis);
+  const small = Array.from(document.querySelectorAll('.vam-toolbar button, .vam-toolbar select, .vam-toolbar a, .vam-outline-footer a, #vam-license-notice summary')).filter(vis)
+    .filter(el => { const r = el.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map(el => el.className + ' ' + Math.round(el.getBoundingClientRect().width) + 'x' + Math.round(el.getBoundingClientRect().height));
+  const license = document.getElementById('vam-license-notice');
+  const footer = document.querySelector('.vam-outline-footer');
+  return {
+    barHeight: Math.round(box.height), oneRow: items.every(el => el.getBoundingClientRect().top >= box.top - 1 && el.getBoundingClientRect().bottom <= box.bottom + 1),
+    items: items.map(el => el.className || el.tagName), small,
+    pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    sticky: Array.from(document.querySelectorAll('*')).filter(el => getComputedStyle(el).position === 'sticky').map(el => el.className || el.tagName),
+    footer: footer ? Array.from(footer.children).map(el => el.id || el.className) : null, licenseIn: license ? (license.closest('.vam-outline-footer') ? 'footer' : (license.parentElement.tagName)) : null,
+    licensePosition: license ? getComputedStyle(license).position : null,
+    barClose: document.querySelector('.vam-bar-close') ? { hidden: document.querySelector('.vam-bar-close').hidden, display: getComputedStyle(document.querySelector('.vam-bar-close')).display } : null,
+    sharedInToolbar: !!toolbar.querySelector(':scope > .vam-shared'), installInActions: !!toolbar.querySelector(':scope > .vam-toolbar-actions > .vam-install'),
+    installVisible: vis(document.querySelector('.vam-install'))
+  };
+})()`;
+const PHONE_NOTE = `(() => {
+  const panel = document.querySelector('.vam-inspector');
+  const pr = panel.getBoundingClientRect();
+  const heading = panel.querySelector('.vam-inspector-heading');
+  const covered = [];
+  for (const el of Array.from(panel.querySelectorAll('p, li, img, h3, table'))) {
+    const r = el.getBoundingClientRect();
+    const top = Math.max(r.top, pr.top), bottom = Math.min(r.bottom, pr.bottom);
+    if (bottom - top < 6 || r.width < 4) continue;
+    const hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 40), (top + bottom) / 2);
+    if (!hit || !(el.contains(hit) || hit.contains(el))) covered.push((hit && (hit.className || hit.tagName)) + ' over ' + el.tagName + ' ' + el.textContent.slice(0, 20));
+  }
+  const toolbar = document.querySelector('.vam-toolbar').getBoundingClientRect();
+  return {
+    scrollTop: Math.round(panel.scrollTop), panelTop: Math.round(pr.top), toolbarBottom: Math.round(toolbar.bottom), panelWidth: Math.round(pr.width),
+    headingPosition: getComputedStyle(heading).position, headingButton: getComputedStyle(heading.querySelector('button')).display, headingBottom: Math.round(heading.getBoundingClientRect().bottom),
+    covered, imgs: panel.querySelectorAll('img').length,
+    pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, panelOverflow: panel.scrollWidth - panel.clientWidth,
+    hidden: panel.hidden, barClose: document.querySelector('.vam-bar-close')?.hidden ?? null,
+    focusIsCard: document.activeElement === document.querySelector('[data-node-id="heat"]'),
+    bar: Math.round(toolbar.height)
+  };
+})()`;
+for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
+  const phone = width < 700;
+  test(`sharing viewer map page (not a book) at ${width}x${height}: ${phone ? 'one-line bar, heading scrolls with the text, install and license in the outline foot, Close in the bar' : 'wide DOM and behaviour unchanged'} (headless Chrome)`, async t => {
+    const report = await bookPage(t, 'map-phone', ['--translate', 'ja', '--content-language', 'en', '--default-language', 'en'], width, height, async ({ evaluate, click, key, shot, send }) => {
+      const result = { bar: await evaluate(PHONE_BAR) };
+      await shot('1-bar');
+      if (phone) {
+        await click(TOGGLE);
+        result.drawer = await evaluate(PHONE_BAR);
+        result.drawerState = await evaluate(`(() => { const o = document.querySelector('.vam-outline'); const f = document.querySelector('.vam-outline-footer').getBoundingClientRect(); const r = o.getBoundingClientRect(); return { hidden: o.hidden, footerInside: f.top >= r.top - 1 && f.bottom <= r.bottom + 1, install: document.querySelector('.vam-outline-footer .vam-install').getAttribute('href') }; })()`);
+        await shot('2-drawer');
+        await key('Escape');
+      }
+      await click('[data-node-id="heat"]');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      result.open = await evaluate(PHONE_NOTE);
+      await shot('3-note-top');
+      result.scrolled = [];
+      for (const y of [260, 700]) {
+        await evaluate(`document.querySelector('.vam-inspector').scrollTop = ${y}`);
+        result.scrolled.push(await evaluate(PHONE_NOTE));
+        if (y === 700) await shot('4-note-scrolled');
+      }
+      if (phone) {
+        await evaluate(`document.querySelector('.vam-inspector').scrollTop = 0`);
+        await click('.vam-bar-close');
+        result.closed = await evaluate(`({ hidden: document.querySelector('.vam-inspector').hidden, barClose: document.querySelector('.vam-bar-close').hidden, focusIsCard: document.activeElement === document.querySelector('[data-node-id="heat"]') })`);
+        // The wide DOM comes back when the window grows (rotation): no leftovers of the phone bar.
+        await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+        await new Promise(resolve => setTimeout(resolve, 400));
+        result.grown = await evaluate(PHONE_BAR);
+      }
+      return result;
+    });
+    if (!report) return;
+    const check = (bar, where) => {
+      assert.ok(bar.pageOverflow <= 0, `no sideways scroll ${where}: ${bar.pageOverflow}`);
+      if (phone) {
+        assert.ok(bar.barHeight <= 56, `the fixed top area is one row of at most 56px ${where}: ${bar.barHeight}`);
+        assert.equal(bar.oneRow, true, `every bar item sits inside the one row ${where}: ${bar.items}`);
+        assert.deepEqual(bar.small, [], `controls are at least 44x44 ${where}`);
+        assert.deepEqual(bar.sticky, [], `nothing is sticky ${where}`);
+        assert.equal(bar.sharedInToolbar, false);
+        assert.equal(bar.installInActions, false);
+        assert.deepEqual(bar.footer, ['vam-shared', 'vam-made-with', 'vam-install', 'vam-license-notice'], `the foot holds read-only, install and license ${where}`);
+        assert.equal(bar.licenseIn, 'footer');
+        assert.equal(bar.licensePosition, 'static', 'the license no longer floats over the page');
+      }
+    };
+    if (phone) {
+      check(report.bar, 'at first');
+      assert.deepEqual(report.bar.barClose, { hidden: true, display: 'none' }, 'Close is only in the bar while a topic is open');
+      assert.ok(report.bar.items.includes('vam-language'), 'the language select stays in the bar');
+      assert.equal(report.bar.installVisible, false, 'install is not in the shut drawer');
+      assert.equal(report.drawerState.hidden, false);
+      assert.equal(report.drawerState.footerInside, true, 'the foot is inside the drawer');
+      assert.match(report.drawerState.install, /^https:/);
+      assert.equal(report.drawer.installVisible, true);
+      assert.deepEqual(report.drawer.small, [], 'drawer controls are at least 44x44');
+      assert.equal(report.drawer.pageOverflow <= 0, true);
+      assert.equal(report.open.hidden, false);
+      assert.equal(report.open.barClose, false, 'Close shows in the bar');
+      assert.equal(report.open.headingButton, 'none', 'the panel heading has no Close of its own on a phone');
+      assert.equal(report.open.headingPosition, 'static', 'the heading is not sticky');
+      assert.ok(report.open.imgs > 0, 'the heat note has a picture to cover');
+      for (const state of [report.open, ...report.scrolled]) {
+        assert.ok(state.bar <= 56);
+        assert.ok(state.panelTop >= state.toolbarBottom - 1, `the panel starts below the bar: ${state.panelTop} / ${state.toolbarBottom}`);
+        assert.deepEqual(state.covered, [], `no text or picture is covered at scroll ${state.scrollTop}`);
+        assert.ok(state.pageOverflow <= 0 && state.panelOverflow <= 0, `no sideways scroll at scroll ${state.scrollTop}: ${state.pageOverflow}/${state.panelOverflow}`);
+      }
+      assert.ok(report.scrolled[1].scrollTop > 0 && report.scrolled[1].headingBottom < report.scrolled[1].panelTop, 'the heading scrolled away with the text');
+      assert.equal(report.closed.hidden, true, 'Close shuts the panel');
+      assert.equal(report.closed.barClose, true, 'Close hides itself again');
+      assert.equal(report.closed.focusIsCard, true, 'focus goes back to the card');
+      assert.deepEqual([report.grown.footer, report.grown.barClose, report.grown.sharedInToolbar, report.grown.installInActions, report.grown.licensePosition], [null, null, true, true, 'fixed'], 'growing past the breakpoint puts everything back where the wide page has it');
+    } else {
+      assert.equal(report.bar.sharedInToolbar, true);
+      assert.equal(report.bar.installInActions, true);
+      assert.equal(report.bar.footer, null);
+      assert.equal(report.bar.barClose, null, 'no phone Close on a wide page');
+      assert.equal(report.bar.licensePosition, 'fixed', 'the license stays in its corner');
+      assert.equal(report.open.headingButton, 'flex', 'the heading Close stays (a flex item of the heading row)');
+    }
+  });
+}
+
 // ---- Illustrated book reading page (P2): headless Chrome at 375x640, 320x640 and 1280x800. Real mouse and key events; no Obsidian, no AI.
 const BOOK_ORDER = ['root', 'heat', 'maillard', 'amino', 'deep', 'sugars', 'caramel', 'water', 'a1', 'a2', 'salt', 's1'];
 const BOOK_TITLES = Object.fromEntries(payload().nodes.map(node => [node.id, node.title]));
@@ -2782,7 +2911,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.ok(report.map.buttonSize[0] >= 44 && report.map.buttonSize[1] >= 44, `the way back is at least 44x44: ${report.map.buttonSize}`);
     assert.equal(report.map.readingHidden, true);
     assert.equal(report.licenseInMap.inSlot, false);
-    assert.equal(report.licenseInMap.position, 'fixed', 'on the map the license is back in its corner');
+    assert.equal(report.licenseInMap.position, phone ? 'static' : 'fixed', phone ? 'on a phone the map keeps the license in the outline foot' : 'on the map the license is back in its corner');
     assert.equal(report.afterCardClick.readingShown, true, 'a card leads back to its chapter');
     assert.equal(report.afterCardClick.id, 'salt');
     assert.equal(report.afterEnter.id, 'water', 'Enter on a card leads back to its chapter too');

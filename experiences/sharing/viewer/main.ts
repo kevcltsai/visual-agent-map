@@ -1600,6 +1600,7 @@ export function startViewer(doc: Document): void {
     if (isNarrow() !== wasNarrow) {
       wasNarrow = isNarrow();
       setOutlineOpen(wasNarrow ? false : outlineWanted(), false);
+      applyPhoneChrome();
     }
   });
 
@@ -1610,6 +1611,7 @@ export function startViewer(doc: Document): void {
       card.setAttribute("aria-selected", "false");
     }
     inspector.hidden = true;
+    syncBarClose();
     workspace.classList.remove("has-inspector");
     inspector.replaceChildren();
     applyPanelWidth();
@@ -1743,6 +1745,7 @@ export function startViewer(doc: Document): void {
       inspector.append(list);
     }
     inspector.hidden = false;
+    syncBarClose();
     workspace.classList.add("has-inspector");
     applyPanelWidth();
     inspector.scrollTop = 0;
@@ -1854,6 +1857,7 @@ export function startViewer(doc: Document): void {
     sharedLabel.textContent = ui.readOnly;
     madeWith.textContent = ui.madeWithVam;
     install.textContent = ui.install;
+    if (barClose) barClose.textContent = ui.close;
     languageSelect.setAttribute("aria-label", ui.language);
     languageSelect.title = ui.language;
     if (originalUnknown)
@@ -1906,9 +1910,40 @@ export function startViewer(doc: Document): void {
   /** The license notice sits in its corner; the reading page carries it at the end of the book instead. */
   function placeLicense(target: HTMLElement | null): void {
     if (!license) return;
-    if (target) target.append(license);
+    const home = target ?? phoneFooter;
+    if (home) home.append(license);
     else app!.after(license);
-    license.classList.toggle("is-static", target !== null);
+    license.classList.toggle("is-static", home !== null);
+  }
+  // Phone width: one bar row only. The read-only line, the install link and the license move to the foot of the outline drawer,
+  // and a Close button joins the bar while a topic is open. Wide screens keep the original places (nothing of this exists there).
+  let phoneFooter: HTMLElement | null = null;
+  let barClose: HTMLButtonElement | null = null;
+  function syncBarClose(): void {
+    if (barClose) barClose.hidden = inspector.hidden;
+  }
+  function applyPhoneChrome(): void {
+    const narrow = isNarrow();
+    if (narrow === (phoneFooter !== null)) return;
+    if (narrow) {
+      phoneFooter = make("div", "vam-outline-footer");
+      phoneFooter.append(sharedLabel, madeWith, install);
+      outline.append(phoneFooter);
+      barClose = button(toolbar, ui.close, "vam-bar-close", () => {
+        const card = selected ? cards.get(selected) : undefined;
+        closeInspector();
+        card?.focus({ preventScroll: true });
+      });
+      syncBarClose();
+    } else {
+      mapHeading.after(sharedLabel);
+      actions.append(madeWith, install);
+      (phoneFooter as HTMLElement).remove();
+      phoneFooter = null;
+      barClose?.remove();
+      barClose = null;
+    }
+    if (mode === "map") placeLicense(null);
   }
   /** Hidden but laid out (not display:none): the cards keep their measured sizes while the reader is on the reading page. */
   function setMapHidden(hidden: boolean): void {
@@ -2265,6 +2300,7 @@ export function startViewer(doc: Document): void {
   renderCards();
   drawEdges();
   fit();
+  applyPhoneChrome();
   if (bookOpen === "read") enterReading(undefined, false);
   else updateReadButton();
   const fonts = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts;

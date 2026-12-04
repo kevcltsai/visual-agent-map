@@ -199,7 +199,24 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-resizing.vam-resizing.vam-resizing.vam-resizing, .vam-resizing.vam-resizing.vam-resizing.vam-resizing * { cursor: col-resize; user-select: none; }
 @media (max-width: 700px) { .vam-canvas-overlay > .vam-canvas-hint { display: none; } }
 @media (max-width: 600px) { .vam-workspace.has-inspector > .vam-canvas-overlay { right: 0; } .vam-inspector { width: 100%; box-shadow: none; } }
-@media (max-width: 600px) { .vam-inspector-heading { position: sticky; top: 0; z-index: 3; background: var(--background-primary); padding: 8px 0; margin-bottom: 6px; } }
+/* Phone: one bar row (menu, title, language, Close). The topic heading scrolls away with the text; the install link, the read-only line and the license live at the foot of the outline drawer. */
+@media (max-width: 600px) {
+  .vam-toolbar { flex-wrap: nowrap; gap: 6px; padding-top: 4px; padding-bottom: 4px; min-height: 0; }
+  .vam-toolbar > button { flex: none; min-width: 44px; min-height: 44px; }
+  .vam-toolbar .vam-map-switcher { flex: 1 1 0; min-width: 0; }
+  .vam-toolbar-actions { flex: none; flex-wrap: nowrap; }
+  .vam-toolbar .vam-language { height: 44px; max-width: 8em; }
+  .vam-bar-close { padding: 0 12px; }
+  .vam-bar-close[hidden] { display: none; }
+  .vam-inspector-heading button { display: none; }
+  .vam-outline { display: flex; flex-direction: column; }
+  .vam-outline[hidden] { display: none; }
+  .vam-outline-tree { flex: none; }
+  .vam-outline-footer { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--background-modifier-border); }
+  .vam-outline-footer .vam-made-with { display: inline; }
+  .vam-outline-footer .vam-install { min-height: 44px; }
+  .vam-outline-footer #vam-license-notice { align-self: stretch; }
+}
 @media (max-width: 600px) { .vam-inspector-resizer { display: none; } .vam-toolbar .vam-map-switcher { max-width: 100%; } .vam-made-with { display: none; } }
 /* Four :root pseudo-classes (0,4,0) outrank every extracted transition rule without !important. */
 @media (prefers-reduced-motion: reduce) { :root:root:root:root * { transition: none; } }

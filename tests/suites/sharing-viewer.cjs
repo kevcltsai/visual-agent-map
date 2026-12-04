@@ -3747,7 +3747,7 @@ const EB_STRUCTURE = `(() => {
     invite: { count: q('.eb-invite').length, afterLast: follows(lastChapter, invite), beforeColophon: follows(invite, colophon), link: invite.querySelector('a')?.href ?? null },
     colophon: { title: colophon.querySelector('.eb-col-title').textContent, made: colophon.querySelector('.eb-col-made').textContent, url: colophon.querySelector('.eb-col-url')?.href ?? null, date: colophon.querySelector('.eb-col-date').textContent, license: !!colophon.querySelector('#vam-license-notice'), licenseText: colophon.querySelector('#vam-license-notice')?.textContent.trim().length > 0 },
     bookTitle: document.querySelector('.eb-title').textContent, links: { goto: heat.querySelector('a[data-eb-goto="maillard"]')?.textContent ?? null, ghostLink: !!heat.querySelector('a')?.textContent.includes('Ghost'), ghostText: heat.querySelector('.eb-prose').textContent.includes('Ghost link'), stale: q('a.vam-node-link').length },
-    groups: q('.eb-notes-group').map(g => g.dataset.ebNotesGroup), scale: q('.vam-read-scale-item').length
+    captions: q('.eb-fig .eb-captext').map(e => e.textContent), groups: q('.eb-notes-group').map(g => g.dataset.ebNotesGroup), scale: q('.vam-read-scale-item').length
   };
 })()`.replace('EB_TOP_IDS', JSON.stringify(EB_TOP));
 
@@ -3777,6 +3777,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       await EB_PAUSE(200);
       await evaluate(`document.querySelector('.eb-toc:not(.eb-drawer-toc) .eb-toc-item[data-eb-goto="water"]').scrollIntoView({ block: 'center' })`);
       await EB_PAUSE(200);
+      result.titlePage = await evaluate(EB_STATE);
       await click('.eb-toc:not(.eb-drawer-toc) .eb-toc-item[data-eb-goto="water"]');
       await EB_PAUSE(400);
       result.opener = await evaluate(`(() => { const o = document.querySelector('.eb-chapter[data-eb-id="water"] .eb-opener'); const run = document.querySelector('.eb-run').getBoundingClientRect(); const top = document.querySelector('.eb-top').getBoundingClientRect();
@@ -3805,6 +3806,8 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.equal(parseFloat(s.para.indent), 2 * parseFloat(s.para.fontSize), 'indent is 2em');
     assert.deepEqual(s.fignums.map(text => text.replace(/^\D+/, '')), ['1-1', '1-2'], `figures are numbered chapter-sequence: ${JSON.stringify(s.fignums)}`);
     assert.deepEqual(s.fignumsWater.map(text => text.replace(/^\D+/, '')), ['2-1']);
+    assert.ok(s.captions.includes('pic one') && s.captions.every(text => text.trim()), `every figure caption has text: ${JSON.stringify(s.captions)}`);
+    if (phone) assert.equal(report.titlePage.runVisible, false, 'phone: no running head over the title page and contents');
     assert.equal(s.groupCount, '3', JSON.stringify(s.groups));
     assert.equal(s.groupItems, 3, 'the end-matter group holds the sources of the chapter and of its subsections');
     assert.deepEqual((s.countLine.match(/\d+/g) ?? []), [s.groupCount], `the only number in the chapter-end notes link is the group size: ${s.countLine}`);
@@ -3833,6 +3836,24 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.ok(o.below, 'and sits below the running head');
     assert.ok(/^none|^0px/.test(o.titleOutline) || o.titleOutline.startsWith('none'), `no focus ring on the chapter title: ${o.titleOutline}`);
     assert.ok(report.afterToc.overflow <= 0, JSON.stringify(report.afterToc));
+    if (phone) assert.equal(report.afterToc.runVisible, true, 'phone: the running head shows once reading');
+  });
+}
+
+for (const [width, height] of [[375, 640], [1280, 800]]) {
+  test(`sharing ebook reader: a wide picture in a folded sources section does not widen the page (headless Chrome, ${width}x${height})`, async t => {
+    const book = variantFile('ebook-wide', data => {
+      data.assets.wide = pngDataUri(1600, 200, [60, 60, 180]);
+      Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: '<p>Heat text.</p><h2>Sources</h2><ul><li>A</li></ul><p class="vam-picture-paragraph"><img src="vam-asset:wide"></p>' });
+    });
+    const report = await ebookPage(t, 'ebook-wide', width, height, async ({ evaluate }) => {
+      await EB_PAUSE(300);
+      for (let i = 0; i < 20 && !(await evaluate(`Array.from(document.images).every(img => img.complete)`)); i++) await EB_PAUSE(100);
+      return evaluate(`(() => { const img = document.querySelector('.eb-notes-fold img'); const e = document.documentElement; return { inFold: !!img, wide: img ? img.naturalWidth : 0, imgWidth: img ? img.getBoundingClientRect().width : 0, scroll: e.scrollWidth, client: e.clientWidth }; })()`);
+    }, book);
+    if (!report) return;
+    assert.ok(report.inFold && report.wide === 1600, JSON.stringify(report));
+    assert.equal(report.scroll, report.client, `no horizontal scroll: ${JSON.stringify(report)}`);
   });
 }
 

@@ -64,14 +64,16 @@ export { BOOK_EXPAND_PASSES, BOOK_IMAGE_SEARCHES, BOOK_IMAGE_CALLS_PER_SEARCH, b
 
 export interface BookStartEstimate {
   cards: number;
-  /** An upper bound of a run with no failed step: the whole-book plan, then {@link bookChapterCalls} for each card. */
+  /** The whole-book plan, then {@link bookChapterCalls} for each card, failed-step retries included. */
   calls: number;
   /** `calls` in tokens ({@link bookEstimatedTokens}): the number the card shows. */
   tokens: number;
-  /** The run's token limit: it pauses there whatever happens (failed-step retries included). The owner's number, else {@link bookAutoTokenLimit}. */
+  /** The run's one token limit: the owner's number, else {@link bookAutoTokenLimit} (the estimate, retries included). */
   limit: number;
   /** True when the limit is the owner's number and is below `tokens` (the run may stop early). */
   mayExceed: boolean;
+  /** True when the limit is the owner's number (the card shows it); else the card shows `tokens`, not the 10 million floor. */
+  ownerLimit: boolean;
   /** The plan, then the trial cards and the rest {@link BOOK_POOL} at a time, each card with its redo and both searches (no language retry). */
   seconds: number;
 }
@@ -114,19 +116,19 @@ export function bookStartEstimate(
     tokens: bookEstimatedTokens(n),
     limit: tokenLimit ?? bookAutoTokenLimit(n),
     mayExceed: tokenLimit !== undefined && tokenLimit < bookEstimatedTokens(n),
+    ownerLimit: tokenLimit !== undefined,
     seconds: time("global") + (n >= PLAN_EDIT_MIN_CARDS ? time("plan") : 0) + rounds * perCard + (n >= 2 ? aiProof : 0)
   };
 }
-/** The one cost line: cards, about how long, about how many tokens and the limit (no call count, no breakdown). */
+/** The one cost line: cards, about how long and the one token number (the limit, retries included; no call count, no breakdown). */
 export function bookStartEstimateText(estimate: BookStartEstimate): string {
   const minutes = Math.round(estimate.seconds / 60);
   const time = minutes < 1 ? t("ui.book_start_under_minute") : t("ui.book_start_minutes_0", minutes);
   return t(
-    "ui.book_start_estimate_0_1_2_3",
+    "ui.book_start_estimate_0_1_2",
     estimate.cards,
     time,
-    bookTokensNumber(estimate.tokens),
-    bookTokensNumber(estimate.limit)
+    bookTokensNumber(estimate.ownerLimit ? estimate.limit : estimate.tokens)
   );
 }
 

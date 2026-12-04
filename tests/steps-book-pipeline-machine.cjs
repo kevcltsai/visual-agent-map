@@ -1345,3 +1345,62 @@ test('AiCalls: the call tells the admission context what it spent, with no usage
   await assert.rejects(r.send({ reserve: async () => {}, spend: n => spent.push(n) }, (() => { const c = new AbortController(); c.abort(); return c.signal; })()));
   assert.equal(spent.length, 1, 'a call stopped before it was sent spends nothing');
 });
+
+// ---- T6: wrap-up before the limit ----
+const writingRun = (budget, ids = ['a', 'b', 'c', 'd']) => {
+  const state = machine.newBookPipeline({ runId: 'run-w', order: ids, now: NOW, ...budget });
+  delete state.trial; state.phase = 'writing'; state.globalPlanned = true; state.planEdited = true;
+  return state;
+};
+const stagesOf = (map, ids = ['a', 'b', 'c', 'd']) => Object.fromEntries(ids.map(id => [id, map[id] ?? 'planned']));
+const types = plan => plan.actions.map(a => a.type + (a.nodeId ? `:${a.nodeId}` : ''));
+
+test('T6 wrap-up: enough room starts every new chapter; too little room starts no new chapter but still proofs the started one; no room left for even that: nothing starts, nothing is busy, so the run holds for the budget', () => {
+  const stages = stagesOf({ a: 'written' });
+  const roomy = writingRun({ budgetLimit: 300 });
+  assert.deepEqual(types(plain(machine.nextActions(roomy, stages))), ['card_proof:a', 'card_write:b', 'card_write:c', 'card_write:d']);
+  // 1 started chapter keeps 7 calls; one more chapter needs 19 on top: 26 calls of room are the least that starts a new chapter.
+  const edge = writingRun({ budgetLimit: 26 });
+  assert.deepEqual(types(plain(machine.nextActions(edge, stages))), ['card_proof:a', 'card_write:b'], 'room for one more chapter only: the second new chapter finds 26 < 14 + 19');
+  const tight = writingRun({ budgetLimit: 25 });
+  assert.deepEqual(types(plain(machine.nextActions(tight, stages))), ['card_proof:a'], 'no new chapter, the started one still finishes');
+  // the proof runs (busy): nothing else starts and the run keeps waiting
+  assert.deepEqual(plain(machine.nextActions(tight, stages, new Set(['a']))), { actions: [] });
+  // the started chapter is checked and its AI proofread is done: nothing is started any more, the run pauses for the budget
+  const finished = { ...writingRun({ budgetLimit: 18 }), aiProof: { a: { key: 'k', attempts: 1, round: 0, step: 'proof', checked: 1, fixed: 0, open: [], done: true } } };
+  assert.deepEqual(plain(machine.nextActions(finished, stagesOf({ a: 'checked' }), new Set(), { aiProof: true })), { actions: [], hold: 'budget' });
+  const paused = machine.pauseForBudget(finished);
+  assert.deepEqual([paused.status, paused.pauseReason], ['stopped', 'budget']);
+  assert.equal(machine.pauseForBudget(paused), paused, 'idempotent');
+});
+
+test('T6 wrap-up: the room counts tokens too (the token limit in calls at 35,000), whichever is less; a token limit with room starts chapters as before', () => {
+  const stages = stagesOf({ a: 'written' });
+  assert.equal(machine.budgetRoomCalls(writingRun({ budgetLimit: 300, tokenLimit: 1_000_000 }).budget), 28);
+  assert.deepEqual(types(plain(machine.nextActions(writingRun({ budgetLimit: 300, tokenLimit: 20 * 35_000 }), stages))), ['card_proof:a'], '20 calls of tokens: calls are plenty, tokens are not');
+  assert.deepEqual(types(plain(machine.nextActions(writingRun({ budgetLimit: 300, tokenLimit: 10_000_000 }), stages))), ['card_proof:a', 'card_write:b', 'card_write:c', 'card_write:d']);
+});
+
+test('T6 wrap-up: a chapter in the middle of its AI proofread is not abandoned for lack of room to start a new chapter; a new fix round only starts when every started chapter can still finish', () => {
+  const slot = step => ({ key: 'k', attempts: 1, round: 0, step, checked: 1, fixed: 0, open: [] });
+  const base = { budgetLimit: 14 };
+  const state = writingRun(base);
+  state.aiProof = { a: slot('fix') };
+  const stages = stagesOf({ a: 'checked', b: 'written' });
+  // two started chapters (a unfinished, b written) keep 14 calls; room is 14: the fix of a starts, b's proof starts, no new chapter
+  assert.deepEqual(types(plain(machine.nextActions(state, stages, new Set(), { aiProof: true }))), ['ai_fix:a', 'card_proof:b']);
+  const short = writingRun({ budgetLimit: 13 });
+  short.aiProof = { a: slot('fix') };
+  assert.deepEqual(types(plain(machine.nextActions(short, stages, new Set(), { aiProof: true }))), ['card_proof:b'], 'no new fix round while the started chapters cannot all finish');
+});
+
+test('T6 wrap-up: an old run (no token limit, planning phase, a spent budget) is untouched: planning and the trial steps do not wrap up, and a stored budget pause still resumes after the owner adds tokens', () => {
+  const plan = machine.newBookPipeline({ runId: 'r', order: ['a', 'b', 'c'], now: NOW });
+  plan.budget.limit = 1;
+  assert.deepEqual(types(plain(machine.nextActions({ ...plan, globalPlanned: true }, Object.fromEntries(['a', 'b', 'c'].map(id => [id, undefined]))))), ['card_plan:a', 'card_plan:b', 'card_plan:c'], 'planning is not held back by the wrap-up');
+  const old = { ...plain(machine.newBookPipeline({ runId: 'r', order: ['a'], now: NOW, budgetLimit: 300 })), status: 'stopped', pauseReason: 'budget' };
+  old.budget.used = 300;
+  assert.equal(machine.resumeRun(old), null, 'a plain resume is refused while the cap is spent');
+  const back = machine.addTokenBudget(old, 5_000_000);
+  assert.deepEqual([back.status, back.pauseReason, back.budget.limit > 300], ['running', undefined, true]);
+});

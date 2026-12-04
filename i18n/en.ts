@@ -3572,7 +3572,6 @@ export const en = {
   "ui.book_start_intro_ask":
     "The AI fills in the whole-book settings from what you say here; after planning it stops so you can check the direction.",
   "ui.book_start_advanced": "Advanced settings (models, reader, tone… eight in all)",
-  "ui.book_start_estimate_0_1_2_3": "{0} cards · about {1} · about {2}M tokens (limit {3}M)",
   "ui.book_start_tip_plan":
     "Reads the whole map and decides the book's structure, what each chapter covers and how chapters connect. It needs deep thinking: the strongest model is best.",
   "ui.book_start_tip_write":
@@ -3605,7 +3604,7 @@ export const en = {
     "The picture-book data in this map cannot be read (it may come from a newer version); it is left untouched.",
   "ui.book_refused_missing": "The cards or root topic the pipeline needs were not found.",
   "ui.book_refused_finished": "This picture-book run has finished.",
-  "ui.book_refused_budget": "The call budget is used up. Press Add 100 calls.",
+  "ui.book_refused_budget": "The token budget is used up. Press Add budget and continue.",
   "ui.book_refused_disposed": "The plugin is shutting down.",
   "ui.book_refused_unreadable": "This map's data could not be read. Try again shortly.",
   "ui.book_chat_gate1_confirmed": "Plan confirmed. Starting to write.",
@@ -3621,7 +3620,7 @@ export const en = {
   "ui.book_phase_gate2": "Done, waiting for review",
   "ui.book_phase_done": "Finished",
   "ui.book_phase_stopped": "Stopped",
-  "ui.book_phase_budget": "Budget used up",
+  "ui.book_phase_budget": "Budget almost used up",
   "ui.book_counts_0_1_2_3_4": "Proofread {0}/{1} · Written {2} · Planned {3} · Needs a look {4}",
   "ui.book_progress_text_0_1_2_3": "Proofread {0}, written {1}, planned {2}, needs a look {3}",
   "ui.book_stop": "Stop",
@@ -3637,12 +3636,11 @@ export const en = {
   "ui.book_token_limit": "Token limit",
   "ui.book_token_limit_unit": "× 10,000 tokens",
   "ui.book_token_limit_hint":
-    "Empty = follow the estimate (the estimate plus a fifth, at least 10M tokens). A number is used as given (1M–500M); when it runs out the book stops and asks you.",
+    "Empty = follow the estimate (the estimate, retries included, at least 10M tokens). A number is used as given (1M–500M); when it runs out the book stops and asks you.",
   "ui.book_token_limit_auto": "Follows the estimate",
   "ui.book_tokens_scale": "1000000",
   "ui.book_tokens_decimals": "1",
   "ui.book_token_limit_value_0": "{0}M tokens",
-  "ui.book_budget_tokens_used_up_0_1": "Token budget used up: {0}M / {1}M tokens used",
   "ui.book_source_check": "Source check",
   "ui.book_source_check_summary": "Read the summaries",
   "ui.book_source_check_open": "Open the pages",
@@ -3707,10 +3705,9 @@ export const en = {
     "This book is finished, and all its chapter text and pictures are kept. Only the picture-book hint boxes in the notes and this progress bar are removed; the mind map works as usual. You can press Picture book later to start again.",
   "ui.book_abandoned":
     "This is a normal mind map again. The chapter text was not changed; only the picture-book hint boxes were removed.",
-  "ui.book_add_budget": "Add and continue",
-  "ui.book_add_budget_label": "Add",
-  "ui.book_add_budget_unit": "× 10,000 tokens",
-  "ui.book_budget_used_up_0_1": "Call budget used up: {0}/{1} used",
+  "ui.book_add_budget_0": "Add budget and continue (about {0}M tokens)",
+  "ui.book_budget_title_0_1": "Budget almost used up: {0} chapters wrapped up, {1} to go",
+  "ui.book_start_estimate_0_1_2": "{0} cards · about {1} · about {2}M tokens (retries included)",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",

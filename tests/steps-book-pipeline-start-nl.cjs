@@ -236,11 +236,11 @@ test('start nl: the token limit field sits in Advanced settings (8th item), empt
   assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '1,000', 'the automatic limit in 萬'); assert.equal(box.attrs.step, '100');
   assert.ok(!shown(box), 'folded with the other advanced settings');
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'summary')[0].text, '進階設定（模型、讀者、語氣…八項）');
-  assert.match(estimateText(modal), /約 235 萬 token（上限 1,000 萬）$/, 'automatic: max(10M, 1.2 x 67 x 35k)');
+  assert.match(estimateText(modal), /約 284 萬 token（已含重試）$/, 'automatic: the book own estimate with retries (81 x 35k), not the 10M floor');
   assert.ok(!/次/.test(estimateText(modal)), 'no call count');
   assert.equal(warnText(modal), '');
   assert.ok(dom.texts(modal.modalEl).includes('萬 token'));
-  assert.ok(dom.texts(modal.modalEl).includes('空白＝跟著預估（預估再多留兩成，至少 1,000 萬）。填數字就用你的（100–50,000 萬）；用完會先停下來問你。'));
+  assert.ok(dom.texts(modal.modalEl).includes('空白＝跟著預估（預估已含重試，至少 1,000 萬）。填數字就用你的（100–50,000 萬）；用完會先停下來問你。'));
   modal.close();
 });
 
@@ -249,13 +249,14 @@ test('start nl: typing a limit updates the cost line at once; the warning shows 
   const modal = card({ onStart: (patch, models, sourceCheck, tokenLimit) => got.push(tokenLimit) });
   const box = limitBox(modal);
   const set = text => { box.value = text; box.fire('input'); };
-  set('500'); assert.match(estimateText(modal), /（上限 500 萬）$/); assert.equal(warnText(modal), '');
-  set('200'); assert.match(estimateText(modal), /（上限 200 萬）$/); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
-  set('235'); assert.equal(warnText(modal), '', '2,350,000 is not below the estimate 2,345,000: no warning');
-  set('5'); assert.match(estimateText(modal), /（上限 100 萬）$/, 'held to the minimum 1M'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
-  set('99999999'); assert.match(estimateText(modal), /（上限 50,000 萬）$/);
-  set('abc'); assert.match(estimateText(modal), /（上限 1,000 萬）$/, 'not a number reads as automatic');
-  set(''); assert.match(estimateText(modal), /（上限 1,000 萬）$/); assert.equal(warnText(modal), '');
+  set('500'); assert.match(estimateText(modal), /約 500 萬 token（已含重試）$/); assert.equal(warnText(modal), '');
+  set('200'); assert.match(estimateText(modal), /約 200 萬 token（已含重試）$/); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
+  set('283'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。', '2,830,000 is below the estimate 2,835,000 (81 calls with retries)');
+  set('284'); assert.equal(warnText(modal), '', '2,840,000 is not below the estimate: no warning');
+  set('5'); assert.match(estimateText(modal), /約 100 萬 token（已含重試）$/, 'held to the minimum 1M'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
+  set('99999999'); assert.match(estimateText(modal), /約 50,000 萬 token（已含重試）$/);
+  set('abc'); assert.match(estimateText(modal), /約 284 萬 token（已含重試）$/, 'not a number reads as automatic');
+  set(''); assert.match(estimateText(modal), /約 284 萬 token（已含重試）$/); assert.equal(warnText(modal), '');
   set('3000'); startBtn(modal).click();
   assert.deepEqual(got, [30_000_000]);
   const bare = card({ onStart: (patch, models, sourceCheck, tokenLimit) => got.push(tokenLimit) });
@@ -275,7 +276,7 @@ test('start nl: the chief editor sets the limit ("這本上限改 3000 萬") and
   modal.setSuggestions({});
   await say(modal, '這本上限改 3000 萬');
   assert.equal(asks[0], undefined, 'automatic: no number sent');
-  assert.equal(limitBox(modal).value, '3000'); assert.match(estimateText(modal), /（上限 3,000 萬）$/);
+  assert.equal(limitBox(modal).value, '3000'); assert.match(estimateText(modal), /約 3,000 萬 token（已含重試）$/);
   assert.equal(byCls(modal, 'vam-book-start-edited').length, 1, 'the chip');
   assert.equal(byCls(modal, 'vam-book-chat-undo').length, 1);
   byCls(modal, 'vam-book-chat-undo')[0].click();

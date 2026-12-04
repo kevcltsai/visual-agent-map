@@ -9,6 +9,8 @@
  * of what is done, so after any crash `nextActions` re-derives the next step from the stages and the saved counters.
  */
 import {
+  BOOK_FINISH_CALLS,
+  BOOK_NEW_CHAPTER_CALLS,
   BOOK_TOKENS_PER_CALL,
   DEFAULT_BUDGET_LIMIT,
   budgetSpent,
@@ -144,6 +146,13 @@ export function gateWaitsForPerson(data: BookPipelineData, gate: PipelineGate): 
   return gate === "plan" || (gate === "trial" && !!data.trial?.length);
 }
 
+/** The calls the budget still allows: the call cap's rest, and (with a token limit) the tokens' rest in calls, whichever is less. */
+export function budgetRoomCalls(budget: BookPipelineData["budget"]): number {
+  const calls = budget.limit - budget.used;
+  if (budget.tokenLimit === undefined) return calls;
+  return Math.min(calls, Math.floor((budget.tokenLimit - (budget.tokensUsed ?? 0)) / BOOK_TOKENS_PER_CALL));
+}
+
 /**
  * What may start now, from the saved state and the cards' stages (a card that is already in flight is the caller's business:
  * pass its node id in `busy` and it is skipped). Idempotent: running it twice without a reducer in between gives the same plan.
@@ -201,6 +210,19 @@ export function nextActions(
     order.every(id => ranked(stages[id]) === 1)
   )
     return { actions: busy.size ? [] : [{ type: "plan_edit" }] };
+  // Wrap-up before the limit: a chapter already started (written, or being written, with its proofs still to run) must be able to finish. While the
+  // room left cannot cover those proofs and one more chapter, no new chapter and no new fix round starts; what runs finishes, then the run pauses
+  // for the budget (`hold: "budget"`), never in the middle of a chapter.
+  const room = budgetRoomCalls(data.budget);
+  let startedChapters = order.filter(id => {
+    const stage = stages[id];
+    return (
+      stage === "written" ||
+      (stage === "planned" && busy.has(id)) ||
+      ((stage === "checked" || stage === "needs-review") && !!options.aiProof && aiChapterDue(data, id))
+    );
+  }).length;
+  let wrapUp = false;
   for (const nodeId of order) {
     if (busy.has(nodeId)) continue;
     const stage = stages[nodeId];
@@ -211,7 +233,12 @@ export function nextActions(
       !options.authorPending?.has(nodeId) &&
       aiChapterDue(data, nodeId)
     ) {
-      actions.push({ type: data.aiProof?.[nodeId]?.step === "fix" ? "ai_fix" : "ai_proof", nodeId });
+      const fix = data.aiProof?.[nodeId]?.step === "fix";
+      if (fix && room < startedChapters * BOOK_FINISH_CALLS) {
+        wrapUp = true;
+        continue;
+      }
+      actions.push({ type: fix ? "ai_fix" : "ai_proof", nodeId });
       continue;
     }
     if (stage === "needs-review" || stage === "checked") continue;
@@ -229,9 +256,14 @@ export function nextActions(
             : "proof";
     if (!step) continue;
     if (attempts[step] >= MAX_STEP_ATTEMPTS) actions.push({ type: "mark_needs_review", nodeId, step });
-    else actions.push({ type: step === "plan" ? "card_plan" : step === "write" ? "card_write" : "card_proof", nodeId });
+    else if (step === "write" && room < startedChapters * BOOK_FINISH_CALLS + BOOK_NEW_CHAPTER_CALLS) wrapUp = true;
+    else {
+      if (step === "write") startedChapters++;
+      actions.push({ type: step === "plan" ? "card_plan" : step === "write" ? "card_write" : "card_proof", nodeId });
+    }
   }
   if (actions.length) return { actions };
+  if (wrapUp) return busy.size ? { actions: [] } : { actions: [], hold: "budget" };
   // Nothing left to start. Busy cards are still working; otherwise the phase is complete.
   if (busy.size) return { actions: [] };
   if (data.phase === "writing" && options.aiProof && bookProofDue(data)) return { actions: [bookProofAction(data)] };
@@ -1072,6 +1104,20 @@ export function applyBudgetExhausted(data: BookPipelineData, token: StepToken): 
   return { state: next, accepted: true };
 }
 
+/**
+ * The wrap-up before the limit is over: every started chapter has finished and the room left cannot start another. The run pauses for the budget
+ * (the same pause as a spent budget, so the bar and "add and continue" work the same). Idempotent on a run already paused.
+ */
+export function pauseForBudget(data: BookPipelineData): BookPipelineData {
+  if (data.status === "stopped") return data;
+  const next = clone(data);
+  next.status = "stopped";
+  next.pauseReason = "budget";
+  delete next.failureCode;
+  next.revision++;
+  return next;
+}
+
 /** The owner stopped the run. Calls in flight are aborted by the runner and come back as cancelled. */
 export function stopRun(data: BookPipelineData): BookPipelineData {
   if (data.status === "stopped" && data.pauseReason === undefined) return data;
@@ -1183,15 +1229,15 @@ export function addBudget(data: BookPipelineData, extra: number): BookPipelineDa
 }
 
 /**
- * The owner added tokens (the "add" box of the budget bar): the token limit grows by them and the call cap by what they pay for at
- * {@link BOOK_TOKENS_PER_CALL} twice over (at least 100), so the safety cap never stops a run the tokens still allow. A run saved
+ * The owner added tokens (the budget bar's one "add and continue"): the token limit grows by them and the call cap by what they pay for at
+ * {@link BOOK_TOKENS_PER_CALL} at the call cap's 1.5 times (at least 100), so the safety cap never stops a run the tokens still allow. A run saved
  * before the token limit has none to raise: only the call cap grows. A budget pause ends at once.
  */
 export function addTokenBudget(data: BookPipelineData, extraTokens: number): BookPipelineData {
   if (!Number.isInteger(extraTokens) || extraTokens < 1) return data;
   const next = clone(data);
   if (next.budget.tokenLimit !== undefined) next.budget.tokenLimit += extraTokens;
-  next.budget.limit += Math.max(100, Math.ceil((2 * extraTokens) / BOOK_TOKENS_PER_CALL));
+  next.budget.limit += Math.max(100, Math.ceil((1.5 * extraTokens) / BOOK_TOKENS_PER_CALL));
   if (next.pauseReason === "budget") {
     next.status = "running";
     delete next.pauseReason;

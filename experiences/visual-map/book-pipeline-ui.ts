@@ -16,6 +16,7 @@ import {
   type StructureNode
 } from "../../core/book-pipeline/structure-edit";
 import { splitPictureIssue } from "../../core/book-pipeline/image-slots";
+import { bookFinishTokens } from "../../core/book-pipeline/estimate";
 import { fixAgainPlan } from "../../core/book-pipeline/machine";
 import { advisoryReasonsOf, severityOf } from "../../core/book-pipeline/open-issues";
 import {
@@ -60,6 +61,8 @@ export interface BookBarState {
   total: number;
   counts: Record<PipelineStage | "pending", number>;
   budget: PipelineBudget;
+  /** A budget pause: the chapters wrapped up, the chapters left, and the tokens "add and continue" adds (enough to finish the chapters left, in whole 10-thousands). */
+  budgetWrap?: { done: number; left: number; addTokens: number };
   /** The run paused because the map's cards changed: how many chapters were added and removed (counts only, never ids). */
   /** `reordered`: a finished book whose map has the same chapters in another order (no count to show). */
   mapChange?: { added: number; missing: number; reordered?: true };
@@ -262,6 +265,7 @@ export function bookBarState(
     total,
     counts,
     budget,
+    ...(mode === "budget" ? { budgetWrap: budgetWrapOf(data, budget, counts, total) } : {}),
     globalDone: data.globalPlanned === true,
     ai,
     model: bookProgressOf(data, progress, stageOf, issueOf, resolved),
@@ -543,7 +547,7 @@ export interface BookBarActions {
   mapChanged?: { replan: () => void; keep: () => void };
   /** "Give up this book" (stopped) and "remove the picture book" (done): the in-bar confirmation card; a bar drawn without it shows no such button. */
   abandon?: { asking: boolean; ask: () => void; cancel: () => void; confirm: () => void };
-  /** The extra tokens typed in the budget bar (typed in 10-thousands, default 5 million); the run continues with them added. */
+  /** The budget bar's one button: the run continues with these tokens added (the amount the bar computed). */
   addBudget: (extra: number) => void;
   confirmGate1: () => void;
   /** The plan review: "try N cards first" (the trial); a bar drawn without it offers only "start writing". */
@@ -570,7 +574,23 @@ export interface BookBarActions {
   structureUndo?: "busy" | "failed";
 }
 
+/** What a budget pause shows: the chapters wrapped up, the chapters left, and the tokens to add to finish them (what they cost, less the room the budget still has). */
+function budgetWrapOf(
+  data: BookPipelineData,
+  budget: PipelineBudget,
+  counts: BookBarState["counts"],
+  total: number
+): NonNullable<BookBarState["budgetWrap"]> {
+  const done = counts.checked + counts["needs-review"];
+  const left = Math.max(0, total - done);
+  const room = Math.max(0, budget.tokenLimit === undefined ? 0 : budget.tokenLimit - (budget.tokensUsed ?? 0));
+  const need = bookFinishTokens(Math.max(1, left), !data.bookProof?.done) - room;
+  return { done, left, addTokens: Math.max(1, Math.ceil(need / TOKENS_PER_WAN)) * TOKENS_PER_WAN };
+}
+
 export function bookTitleText(state: BookBarState): string {
+  if (state.mode === "budget" && state.budgetWrap)
+    return t("ui.book_budget_title_0_1", state.budgetWrap.done, state.budgetWrap.left);
   const word =
     state.mode === "stopped" || state.mode === "changed"
       ? t("ui.book_phase_stopped")
@@ -599,26 +619,13 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   bar.setAttr("aria-label", t("ui.book_bar_label"));
   const top = bar.createDiv("vam-book-bar-top");
   top.createEl("b", { cls: "vam-book-bar-title", text: bookTitleText(state) });
-  // Stopped and budget runs keep their one sentence; every other state is told by the stage list below.
-  if (state.mode === "budget" || state.mode === "stopped")
+  // A stopped run keeps its one sentence (the budget pause says all of it in the title); every other state is told by the stage list below.
+  if (state.mode === "stopped")
     top.createSpan({
       cls: "vam-book-bar-counts",
-      text:
-        state.mode === "budget"
-          ? state.budget.tokenLimit === undefined
-            ? t("ui.book_budget_used_up_0_1", state.budget.used, state.budget.limit)
-            : t(
-                "ui.book_budget_tokens_used_up_0_1",
-                bookTokensNumber(state.budget.tokensUsed ?? 0),
-                bookTokensNumber(state.budget.tokenLimit)
-              )
-          : state.failure
-            ? t("ui.book_failed_at_0_1", t(PHASE_KEY[state.phase]), bookFailureText(state.failure))
-            : t(
-                state.structure ? "ui.book_stopped_done_cards_0_1" : "ui.book_stopped_done_0_1",
-                settledCount(state),
-                total
-              )
+      text: state.failure
+        ? t("ui.book_failed_at_0_1", t(PHASE_KEY[state.phase]), bookFailureText(state.failure))
+        : t(state.structure ? "ui.book_stopped_done_cards_0_1" : "ui.book_stopped_done_0_1", settledCount(state), total)
     });
   const buttons = top.createDiv("vam-book-bar-actions");
   if (state.mode === "changed" && state.mapChange) {
@@ -687,18 +694,12 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     }
   }
   if (state.mode === "budget") {
-    const add = buttons.createSpan({ cls: "vam-book-add-budget-box" });
-    add.createSpan({ text: t("ui.book_add_budget_label") });
-    const extra = add.createEl("input", {
-      cls: "vam-book-add-budget-input",
-      attr: { type: "number", min: "1", step: "100", value: "500", "aria-label": t("ui.book_add_budget_label") }
-    });
-    add.createSpan({ text: t("ui.book_add_budget_unit") });
-    makeButton(buttons, t("ui.book_add_budget"), "mod-cta vam-book-add-budget", () => {
-      const n = Math.floor(Number(extra.value));
-      actions.addBudget((Number.isFinite(n) && n > 0 ? n : 500) * TOKENS_PER_WAN);
-    });
-    makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
+    // One way on: the amount that finishes the chapters left, added and resumed in one click; stop is a small link.
+    const add = state.budgetWrap?.addTokens ?? 5 * TOKENS_PER_WAN;
+    makeButton(buttons, t("ui.book_add_budget_0", bookTokensNumber(add)), "mod-cta vam-book-add-budget", () =>
+      actions.addBudget(add)
+    );
+    makeButton(buttons, t("ui.book_stop"), "vam-book-link vam-book-stop", actions.stop);
   } else if (state.mode === "stopped") {
     makeButton(
       buttons,
@@ -730,7 +731,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     const ask = makeButton(
       buttons,
       t(state.mode === "done" ? "ui.book_remove" : "ui.book_abandon"),
-      "vam-book-abandon",
+      state.mode === "budget" ? "vam-book-link vam-book-abandon" : "vam-book-abandon",
       abandon.ask
     );
     ask.setAttr("aria-expanded", String(abandon.asking));

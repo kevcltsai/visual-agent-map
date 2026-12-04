@@ -75,6 +75,7 @@ import {
   acceptMapChange,
   advancePhase,
   applyBudgetExhausted,
+  pauseForBudget,
   applyCancelled,
   applyPlanEditFailure,
   applyPlanEditStopped,
@@ -3442,6 +3443,9 @@ export class BookPipelineRuns {
         authorPending: new Set(drive.fixable.keys())
       });
       if (plan.hold === "global_failed") drive.failure = drive.reasons.get("global") ?? "failed";
+      // The wrap-up before the limit: nothing is running and the room cannot start another chapter; the pause is saved as the budget's.
+      if (plan.hold === "budget" && drive.store.state.status === "running" && !inflight.size)
+        await drive.store.commit(state => ({ state: pauseForBudget(state), accepted: true }));
       if (plan.hold) break;
       let started = 0;
       let changed = false;

@@ -7,8 +7,8 @@ const path = require('node:path');
 const S = require('./support.cjs');
 const { until, plain } = S;
 const { BookPipelineRuns } = S.load('experiences/visual-map/book-pipeline-run.ts');
-const { BOOK_SETTING_FIELDS, readBookSourceCheck, bookSourceCheckFrontmatter, readBookTokenLimit, bookTokenLimitFrontmatter, clampBookTokenLimit, BOOK_TOKEN_LIMIT_MIN, BOOK_TOKEN_LIMIT_MAX } = S.load('core/book-pipeline/model.ts');
-const { bookEstimatedCalls, bookEstimatedTokens, bookAutoTokenLimit, bookCallCap } = S.load('core/book-pipeline/estimate.ts');
+const { BOOK_SETTING_FIELDS, readBookSourceCheck, bookSourceCheckFrontmatter, readBookTokenLimit, bookTokenLimitFrontmatter, clampBookTokenLimit, BOOK_TOKEN_LIMIT_MIN, BOOK_TOKEN_LIMIT_MAX, BOOK_FINISH_CALLS, BOOK_NEW_CHAPTER_CALLS } = S.load('core/book-pipeline/model.ts');
+const { bookBaseCalls, bookEstimatedCalls, bookEstimatedTokens, bookAutoTokenLimit, bookCallCap, bookChapterCalls } = S.load('core/book-pipeline/estimate.ts');
 const { cleanBookSettingsInput, BOOK_SETTING_INPUT_MAX } = S.load('core/book-pipeline/settings.ts');
 
 test('cleanBookSettingsInput drops empty, non-string and over-long input', () => {
@@ -145,12 +145,17 @@ test('book-token-limit: reads a number or numeric string held to 1M..500M; anyth
   assert.deepEqual(plain(bookTokenLimitFrontmatter(1)), { 'book-token-limit': 1_000_000 });
 });
 
-test('estimate: the call formulas live in core and are unchanged; tokens = calls x 35,000; the automatic token limit is max(10M, 1.2 x estimate); the internal call cap is max(300, 2 x calls)', () => {
-  assert.equal(bookEstimatedCalls(10), 207); assert.equal(bookEstimatedCalls(15), 307); assert.equal(bookEstimatedCalls(1), 21); assert.equal(bookEstimatedCalls(2), 46);
-  assert.equal(bookEstimatedTokens(20), 407 * 35_000);
-  assert.equal(bookAutoTokenLimit(2), 10_000_000, 'a small book: the floor'); assert.equal(bookAutoTokenLimit(10), 10_000_000, '207 x 35k x 1.2 = 8.7M: still the floor');
-  assert.equal(bookAutoTokenLimit(15), Math.ceil(307 * 35_000 * 1.2)); assert.equal(bookAutoTokenLimit(20), Math.ceil(407 * 35_000 * 1.2));
-  assert.equal(bookCallCap(2), 300); assert.equal(bookCallCap(10), 414); assert.equal(bookCallCap(20), 814);
+test('estimate: the no-failure calls are unchanged (bookBaseCalls); the estimate adds a fifth for failed-step retries; tokens = calls x 35,000; the automatic token limit is max(10M, the estimate); the internal call cap is max(300, 1.5 x the estimate)', () => {
+  assert.equal(bookBaseCalls(10), 207); assert.equal(bookBaseCalls(15), 307); assert.equal(bookBaseCalls(1), 21); assert.equal(bookBaseCalls(2), 46);
+  assert.equal(bookEstimatedCalls(10), 249, 'retries included: ceil(207 x 1.2)'); assert.equal(bookEstimatedCalls(15), 369); assert.equal(bookEstimatedCalls(1), 26); assert.equal(bookEstimatedCalls(2), 56);
+  for (const n of [1, 2, 10, 15, 20]) assert.ok(bookEstimatedCalls(n) > bookBaseCalls(n), `${n} cards: the retries are in the estimate`);
+  assert.equal(bookEstimatedTokens(20), 489 * 35_000);
+  assert.equal(bookAutoTokenLimit(2), 10_000_000, 'a small book: the floor'); assert.equal(bookAutoTokenLimit(10), 10_000_000, '249 x 35k = 8.7M: still the floor');
+  assert.equal(bookAutoTokenLimit(15), 369 * 35_000); assert.equal(bookAutoTokenLimit(20), 489 * 35_000);
+  assert.equal(bookAutoTokenLimit(20), bookEstimatedTokens(20), 'the one number the start card shows is the limit');
+  assert.equal(bookCallCap(2), 300); assert.equal(bookCallCap(10), 374); assert.equal(bookCallCap(20), Math.ceil(1.5 * 489));
+  assert.equal(BOOK_FINISH_CALLS, bookChapterCalls().proof + bookChapterCalls().aiProof, 'the scheduler keeps a started chapter its proofs');
+  const per = bookChapterCalls(); assert.equal(BOOK_NEW_CHAPTER_CALLS, per.write + per.images + per.look + per.diagram + per.proof + per.aiProof, 'a new chapter after its plan');
 });
 
 test('book-token-limit: the root note round-trips it without touching the six settings or the source check; automatic removes the key', async () => {

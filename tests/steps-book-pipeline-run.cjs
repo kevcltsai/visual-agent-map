@@ -344,11 +344,42 @@ test('the budget running out pauses without marking a card; adding tokens resume
   await other.runs.start(other.mapPath); await confirmDone(other.runs, other.mapPath);
   assert.equal((await other.state()).phase, 'done');
   assert.equal((await other.state()).budget.used, 11);
-  await assert.rejects(() => r.runs.resume(r.mapPath), e => e instanceof BookPipelineRunError && e.code === 'budget');
+  // the wrap-up pause leaves calls in the cap (2 of 7): a plain resume is taken but the room cannot start a chapter, so it pauses for the budget again at once
+  await r.runs.resume(r.mapPath);
+  s = await r.state();
+  assert.equal(s.status, 'stopped'); assert.equal(s.pauseReason, 'budget'); assert.equal(s.phase, 'writing');
   await r.runs.resume(r.mapPath, { addTokens: 5_000_000 });
   s = await r.state();
   assert.equal(s.phase, 'done'); assert.equal(s.status, 'running');
   for (let i = 0; i < 3; i++) assert.equal(stageOf(r.raw(i)), 'checked');
+});
+
+test('T6 wrap-up: near the token limit the chapters already running finish, no new chapter starts, the run pauses for the budget, and added tokens finish the book (never stopped mid-chapter)', async () => {
+  const titles = ['Root', ...Array.from({ length: 11 }, (_, i) => `Ch${i}`)];
+  const r = await rig({ titles });
+  // Every call spends one call's tokens (35,000), as the real ports report them.
+  const { author, runProofread, runPlan } = r.ports;
+  r.ports.author = input => { input.admission.spend(35_000); return author(input); };
+  r.ports.runProofread = (request, run) => { run.admission.spend(35_000); return runProofread(request, run); };
+  r.ports.runPlan = (step, request, run) => { run.admission.spend(35_000); return runPlan(step, request, run); };
+  await r.runs.start(r.mapPath);
+  // Room for only a few chapters: 7 calls is more than one chapter's write + proof and less than all twelve.
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.tokenLimit = (d.bookPipeline.budget.tokensUsed ?? 0) + 40 * 35_000; });
+  await confirmDone(r.runs, r.mapPath);
+  let s = await r.state();
+  assert.equal(s.status, 'stopped'); assert.equal(s.pauseReason, 'budget'); assert.equal(s.phase, 'writing');
+  const stages = r.nodes.map((_, i) => stageOf(r.raw(i)));
+  assert.ok(stages.includes('checked'), `some chapters finished: ${stages}`);
+  assert.ok(stages.includes('planned'), `some chapters never started: ${stages}`);
+  assert.ok(!stages.includes('written'), `no chapter stopped mid-way (written, proof still to run): ${stages}`);
+  assert.ok(!stages.includes('needs-review'), `nothing was marked: ${stages}`);
+  assert.ok((s.budget.tokensUsed ?? 0) <= s.budget.tokenLimit, 'the limit was not passed');
+  const startedAtPause = r.stat.author.length;
+  assert.equal(startedAtPause, stages.filter(x => x === 'checked').length, 'every chapter that was started was finished');
+  await r.runs.resume(r.mapPath, { addTokens: 30_000_000 });
+  s = await r.state();
+  assert.equal(s.phase, 'done');
+  for (let i = 0; i < titles.length; i++) assert.equal(stageOf(r.raw(i)), 'checked');
 });
 
 test('stop, then resume: finished steps are not redone, and a late result of the old drive is dropped', async () => {
@@ -4252,19 +4283,20 @@ test('worst-case calls with picture search: every step uses its whole allowance 
     const calls = r.stat.plan.length + r.stat.planEdit.length + r.stat.author.length + r.stat.proof.length + r.stat.ai.length + imageCalls;
     assert.equal(s.phase, 'done');
     assert.equal(s.budget.used, calls, 'the budget counts exactly the calls made');
+    const base = (titles.length >= 3 ? 7 : 6) + 20 * titles.length;
     const estimate = bookStartEstimate(titles.length, titles.length).calls;
-    assert.equal(estimate, (titles.length >= 3 ? 7 : 6) + 20 * titles.length, 'the estimate is the whole-book calls (the plan edit with three cards or more) and 20 per card (3 of them picture looks, 1 the diagram call); the covers add nothing');
+    assert.equal(estimate, Math.ceil(base * 1.2), 'the estimate is the whole-book calls (the plan edit with three cards or more) and 20 per card (3 of them picture looks, 1 the diagram call), a fifth more for retries; the covers add nothing');
     counted.set(`${variant}:${titles.length}`, calls);
     if (variant === 'cover-bare-root') {
       assert.ok(coverAsked >= 1, 'the bare root searched for its cover alone');
       assert.ok(calls <= estimate, `${titles.length} cards, bare root: ${calls} calls within the estimate ${estimate}`);
       assert.equal(calls, counted.get(`plain:${titles.length}`) - 4 - 3 - 1 + 2, 'the bare root swaps its own picture searches, looks and diagram call (none: no slots) for the one cover search with its language retry');
     } else {
-      assert.equal(calls, estimate, `${titles.length} cards: every card with picture slots spends its whole allowance, and the cover adds none: the real maximum is the estimate`);
+      assert.equal(calls, base, `${titles.length} cards: every card with picture slots spends its whole allowance, and the cover adds none: the real maximum is the estimate before retries`);
       assert.equal(calls, counted.get(`plain:${titles.length}`), 'with and without a cover the same number of calls');
     }
     assert.ok(calls <= estimate && calls <= 300);
-    if (titles.length === 10 && variant === 'plain') assert.equal(estimate, 207);
+    if (titles.length === 10 && variant === 'plain') assert.equal(estimate, 249, '207 calls and a fifth for retries');
   }
   }
 });
@@ -6732,8 +6764,8 @@ test('token limit: a new run takes the root card\'s tokenLimit, else the automat
   assert.equal((await startWith({}, 1_000_000)).state.budget.tokenLimit, 1_000_000, 'even below the estimate: the owner decides');
   const titles = Array.from({ length: 20 }, (_, i) => `T${i}`);
   const big = (await startWith({ titles }, undefined)).state.budget;
-  assert.equal(big.limit, 814, '20 cards: the call cap is twice the estimate (2 x 407)');
-  assert.equal(big.tokenLimit, Math.ceil(407 * 35_000 * 1.2), '20 cards: the automatic token limit follows the estimate plus a fifth');
+  assert.equal(big.limit, Math.ceil(1.5 * 489), '20 cards: the call cap is 1.5 times the estimate (407 calls plus a fifth for retries = 489)');
+  assert.equal(big.tokenLimit, 489 * 35_000, '20 cards: the automatic token limit is the estimate itself (retries are already in it)');
   assert.equal((await startWith({ titles }, 100_000_000)).state.budget.tokenLimit, 100_000_000);
   // The limit is stored in the run: changing the setting later is not re-read.
   typed.r.ports.readCard = async path => ({ ...(await typed.base(path)), tokenLimit: 999_000_000 });

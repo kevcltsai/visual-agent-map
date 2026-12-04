@@ -421,7 +421,7 @@ test('token budget: addTokenBudget raises token limit and call cap, ends a budge
   const run = (extra = {}) => ({ ...plain(machine.newBookPipeline({ runId: 'r', order: ['a'], now: 'n', budgetLimit: 300, tokenLimit: 10_000_000 })), ...extra });
   const paused = run({ status: 'stopped', pauseReason: 'budget' });
   const more = machine.addTokenBudget(paused, 10_000_000);
-  assert.deepEqual([more.budget.tokenLimit, more.budget.limit, more.status, more.pauseReason], [20_000_000, 300 + Math.ceil(20_000_000 / 35_000), 'running', undefined]);
+  assert.deepEqual([more.budget.tokenLimit, more.budget.limit, more.status, more.pauseReason], [20_000_000, 300 + Math.ceil(1.5 * 10_000_000 / 35_000), 'running', undefined]);
   const small = machine.addTokenBudget(run(), 1000);
   assert.deepEqual([small.budget.tokenLimit, small.budget.limit], [10_001_000, 400], 'at least 100 more calls');
   assert.equal(machine.addTokenBudget(run(), 0).budget.limit, 300);
@@ -429,7 +429,7 @@ test('token budget: addTokenBudget raises token limit and call cap, ends a budge
   const old = { ...plain(machine.newBookPipeline({ runId: 'r', order: ['a'], now: 'n', budgetLimit: 300 })), status: 'stopped', pauseReason: 'budget' };
   const grown = machine.addTokenBudget(old, 5_000_000);
   assert.equal(grown.budget.tokenLimit, undefined);
-  assert.equal(grown.budget.limit, 300 + Math.ceil(10_000_000 / 35_000));
+  assert.equal(grown.budget.limit, 300 + Math.ceil(1.5 * 5_000_000 / 35_000));
   assert.equal(grown.status, 'running');
   // topUp: nothing short = unchanged; short tokens raise only the token limit; short calls raise the cap
   const fine = run();

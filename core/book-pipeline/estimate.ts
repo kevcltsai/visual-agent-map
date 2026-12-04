@@ -29,7 +29,7 @@ export const BOOK_IMAGE_CALLS_PER_SEARCH = 2;
  * write searches for pictures (the redo and the expand passes edit the chapter in place and keep its pictures): the searches, each
  * with its caption-language retry. Then the AI proofread: one check and up to {@link MAX_AI_FIX_ROUNDS}
  * rounds of one fix and one more check. The picture looks ({@link LOOKS_PER_CHAPTER} a chapter at most, over both searches) are one call each, and a chapter
- * whose diagram-kind slots stay empty asks for diagrams once (counted even with diagrams off: still an upper bound). Failed-step retries are not in it.
+ * whose diagram-kind slots stay empty asks for diagrams once (counted even with diagrams off: still an upper bound). Failed-step retries are not in it (see {@link bookEstimatedCalls}).
  */
 export function bookChapterCalls(): {
   plan: number;
@@ -60,24 +60,45 @@ export function bookWholeCalls(cards: number): number {
   return 1 + (cards >= PLAN_EDIT_MIN_CARDS ? 1 : 0) + (cards >= 2 ? 1 + 2 * MAX_AI_FIX_ROUNDS : 0);
 }
 
-/** An upper bound of a run with no failed step: the whole-book layer, then every card's own calls. */
-export function bookEstimatedCalls(cards: number): number {
+/** An upper bound of a run with no failed step: the whole-book layer, then every card's own calls. Retries are added by {@link bookEstimatedCalls}. */
+export function bookBaseCalls(cards: number): number {
   const n = Math.max(0, Math.floor(cards));
   const per = bookChapterCalls();
   return bookWholeCalls(n) + n * (per.plan + per.write + per.images + per.look + per.diagram + per.proof + per.aiProof);
 }
 
-/** The estimate in tokens: the estimated calls at {@link BOOK_TOKENS_PER_CALL} each. */
+/** The share of the no-failure calls kept for failed-step retries: the one estimate (and the one token limit) already includes them. */
+export const BOOK_RETRY_ALLOWANCE = 1.2;
+/** The call cap is this many times the estimate (it only stops a runaway loop; the token limit is what the owner meets). */
+export const BOOK_CALL_CAP_FACTOR = 1.5;
+
+/** The estimate of a run in calls, failed-step retries included. */
+export function bookEstimatedCalls(cards: number): number {
+  return Math.ceil(bookBaseCalls(cards) * BOOK_RETRY_ALLOWANCE);
+}
+
+/** The estimate in tokens: the estimated calls (retries included) at {@link BOOK_TOKENS_PER_CALL} each. */
 export function bookEstimatedTokens(cards: number): number {
   return bookEstimatedCalls(cards) * BOOK_TOKENS_PER_CALL;
 }
 
-/** The automatic token limit: the estimate with a fifth to spare, but never below 10 million (a small book is not stopped early). */
+/** The automatic token limit: the estimate itself (it already has the retries), but never below 10 million (a small book is not stopped early). */
 export function bookAutoTokenLimit(cards: number): number {
-  return Math.max(10_000_000, Math.ceil(bookEstimatedTokens(cards) * 1.2));
+  return Math.max(10_000_000, bookEstimatedTokens(cards));
 }
 
-/** The call cap of a run, internal only (it stops a runaway loop, the owner never sees or sets it): twice the estimate, at least {@link DEFAULT_BUDGET_LIMIT}. */
+/** The call cap of a run, internal only (the owner never sees or sets it): {@link BOOK_CALL_CAP_FACTOR} times the estimate, at least {@link DEFAULT_BUDGET_LIMIT}. */
 export function bookCallCap(cards: number): number {
-  return Math.max(DEFAULT_BUDGET_LIMIT, 2 * bookEstimatedCalls(cards));
+  return Math.max(DEFAULT_BUDGET_LIMIT, Math.ceil(BOOK_CALL_CAP_FACTOR * bookEstimatedCalls(cards)));
+}
+
+/**
+ * The tokens it takes to write `chapters` more chapters (retries included) and, with `wholeBook`, the whole-book proofread after them: what the
+ * budget bar offers to add. A chapter's own plan is already spent (every chapter is planned first), so it is left out.
+ */
+export function bookFinishTokens(chapters: number, wholeBook: boolean): number {
+  const n = Math.max(0, Math.floor(chapters));
+  const per = bookChapterCalls();
+  const calls = n * (per.write + per.images + per.look + per.diagram + per.proof + per.aiProof) + (wholeBook ? 1 + 2 * MAX_AI_FIX_ROUNDS : 0);
+  return Math.ceil(calls * BOOK_RETRY_ALLOWANCE) * BOOK_TOKENS_PER_CALL;
 }

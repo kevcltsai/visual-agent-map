@@ -28,6 +28,13 @@ export const MAX_AUTO_FIXES = 1;
 export const BOOK_EXPAND_PASSES = 2;
 /** The most fix rounds (one fix call, then one re-check) the AI proofread may spend on one chapter, and on the whole book. */
 export const MAX_AI_FIX_ROUNDS = 2;
+/**
+ * The calls it takes to finish a chapter that is already started: its proofreads (the author's check on the first write and the automatic redo,
+ * then the AI proofread's check and fix rounds). The scheduler keeps this much for every started chapter before it opens a new one.
+ */
+export const BOOK_FINISH_CALLS = 1 + MAX_AUTO_FIXES + (1 + 2 * MAX_AI_FIX_ROUNDS);
+/** The calls a new chapter may take at most after its plan (writes, pictures, looks, one diagram, then {@link BOOK_FINISH_CALLS}); the same sum as the estimate's chapter calls minus the plan. */
+export const BOOK_NEW_CHAPTER_CALLS = 1 + MAX_AUTO_FIXES + BOOK_EXPAND_PASSES + 2 * 2 + 3 + 1 + BOOK_FINISH_CALLS;
 export const STEPS = ["plan", "write", "proof"] as const;
 export type PipelineStep = (typeof STEPS)[number];
 

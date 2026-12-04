@@ -1112,34 +1112,42 @@ test('book settings: the view reads the root card and opens the modal with the e
   assert.equal(notices.length - before, 2);
 });
 
-test('budget bar: "add" has a number box in 10-thousands of tokens (default 500) and "add and continue"; the box value reaches addBudget as tokens; an empty, zero or non-number box falls back to 500', () => {
-  settingsBundle.setUiLanguage('zh-TW');
+test('T6 budget bar: one mod-cta "加額度繼續（約 X 萬 token）" with X computed to finish the chapters left; one click passes X to addBudget; stop and give-up are plain links; no number box; the title counts wrapped-up and remaining chapters', () => {
+  setUiLanguage('zh-TW');
   const got = [];
-  const bar = drawSettings(bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget' }), undefined, () => undefined), { addBudget: n => got.push(n) });
-  const box = dom.find(bar, i => i.tag === 'input' && (i.cls ?? '').includes('vam-book-add-budget-input'));
-  assert.ok(box); assert.equal(box.attrs.type, 'number'); assert.equal(box.attrs.value, '500'); assert.equal(box.attrs.step, '100');
-  assert.ok(dom.texts(bar).includes('再加')); assert.ok(dom.texts(bar).includes('萬 token'));
-  const go = dom.find(bar, i => i.tag === 'button' && i.text === '加上去並繼續');
-  assert.ok(go, 'the button');
-  assert.equal(dom.findAll(bar, i => i.tag === 'button').some(b => b.text === '再加 100 次'), false, 'the old fixed button is gone');
-  go.click();
-  box.value = '250'; go.click();
-  box.value = '0'; go.click();
-  box.value = ''; go.click();
-  box.value = 'abc'; go.click();
-  box.value = '75.9'; go.click();
-  assert.deepEqual(got, [5_000_000, 2_500_000, 5_000_000, 5_000_000, 5_000_000, 750_000]);
+  const stages = { a: 'checked', b: 'needs-review' };
+  const state = bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget', budget: { used: 100, limit: 400, tokensUsed: 9_900_000, tokenLimit: 10_000_000 } }), undefined, id => stages[id]);
+  assert.equal(JSON.stringify(state.budgetWrap), JSON.stringify({ done: 2, left: 1, addTokens: 920_000 }), 'one chapter left: 19 calls + the whole-book 5, x1.2 = 29 calls = 1,015,000 tokens, less the 100,000 left, in whole 10-thousands');
+  const bar = drawSettings(state, { addBudget: n => got.push(n), stop: () => got.push('stop'), abandon: { asking: false, ask: () => got.push('abandon'), cancel() {}, confirm() {} } });
+  assert.equal(bundle.bookTitleText(state), '額度快用完：寫好的 2 章已收尾，還差 1 章');
+  assert.equal(dom.findAll(bar, i => i.tag === 'input').length, 0, 'the number box is gone');
+  const buttons = dom.findAll(bar, i => i.tag === 'button');
+  const ctas = buttons.filter(b => (b.cls ?? '').split(/\s+/).includes('mod-cta'));
+  assert.equal(ctas.length, 1, 'one primary button'); assert.equal(ctas[0].text, '加額度繼續（約 92 萬 token）');
+  const link = text => buttons.find(b => b.text === text && (b.cls ?? '').split(/\s+/).includes('vam-book-link'));
+  assert.ok(link('停止')); assert.ok(link('放棄這本'), 'no menu in the bar: give-up stays a plain link');
+  assert.equal(buttons.some(b => /再加/.test(b.text)), false);
+  ctas[0].click(); link('停止').click(); link('放棄這本').click();
+  assert.deepEqual(got, [920_000, 'stop', 'abandon'], 'one click hands X over');
+  for (const [lang, text] of [['en', 'Add budget and continue (about 0.9M tokens)'], ['zh-CN', '加额度继续（约 92 万 token）']]) {
+    setUiLanguage(lang);
+    assert.equal(dom.findAll(drawSettings(state, {}), i => i.tag === 'button' && (i.cls ?? '').includes('mod-cta'))[0].text, text, lang);
+  }
+  setUiLanguage('zh-TW');
+  // nothing wrapped up yet (all three chapters left), room left counts against X
+  const none = bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget', budget: { used: 1, limit: 400, tokensUsed: 0, tokenLimit: 10_000_000 } }), undefined, () => undefined);
+  assert.equal(none.budgetWrap.left, 3); assert.equal(none.budgetWrap.addTokens, 0 + Math.max(1, Math.ceil((Math.ceil((3 * 19 + 5) * 1.2) * 35_000 - 10_000_000) / 10_000)) * 10_000, 'the room still left is taken off, never below one 10-thousand');
 });
 
-test('budget bar: the used-up line counts tokens (1,712 萬／1,710 萬 token; en in M) when the run has a token limit, and the old call line for a run saved before it', () => {
-  const line = data => dom.texts(drawSettings(bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget', ...data }), undefined, () => undefined), {})).find(x => /已用|\bused$/.test(x));
+test('T6 old runs: a stored budget pause (call-line only, no token limit, no wrap-up) still shows a working continue button that adds tokens', () => {
   setUiLanguage('zh-TW');
-  assert.equal(line({ budget: { used: 400, limit: 400, tokensUsed: 17_120_000, tokenLimit: 17_100_000 } }), '額度用完：已用 1,712／1,710 萬 token');
-  assert.equal(line({ budget: { used: 400, limit: 400 } }), '額度用完：已用 400／400 次');
-  setUiLanguage('en');
-  assert.equal(line({ budget: { used: 400, limit: 400, tokensUsed: 17_120_000, tokenLimit: 17_100_000 } }), 'Token budget used up: 17.1M / 17.1M tokens used');
-  assert.equal(line({ budget: { used: 400, limit: 400 } }), 'Call budget used up: 400/400 used');
-  setUiLanguage('zh-TW');
+  const got = [];
+  const state = bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget', budget: { used: 400, limit: 400 } }), undefined, () => undefined);
+  assert.equal(state.mode, 'budget'); assert.equal(state.budgetWrap.left, 3);
+  const bar = drawSettings(state, { addBudget: n => got.push(n) });
+  const go = dom.findAll(bar, i => i.tag === 'button' && (i.cls ?? '').includes('mod-cta'));
+  assert.equal(go.length, 1); go[0].click();
+  assert.equal(got.length, 1); assert.ok(got[0] > 0 && got[0] % 10_000 === 0, 'a positive whole-10-thousand amount the run accepts');
 });
 
 test('book settings modal: with a token limit the last row shows "N 萬" (stored) or "跟著預估" (automatic); not passed = no row', () => {

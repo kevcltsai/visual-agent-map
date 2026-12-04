@@ -8,6 +8,7 @@ import { mayRewriteRaw } from "./body-integrity";
 import {
   composeCardPrompt,
   parseCardCover,
+  parseCardScope,
   parseCardPoints,
   parseCardPrompt,
   parseChecklist,
@@ -114,6 +115,8 @@ export function editedPrompt(
   const parent = lines.parent === undefined ? undefined : neighbourOf(lines.parent);
   const cover = parseCardCover(prompt);
   const images = parseImageSlots(prompt);
+  // The owns / leaves lines are not the editor's to change: they are kept as they are.
+  const scope = parseCardScope(prompt);
   const language = promptLanguage(prompt, fallback);
   const composed = composeCardPrompt(
     {
@@ -121,6 +124,7 @@ export function editedPrompt(
       kind,
       covers: change.covers || brief.covers,
       ...(points.length ? { points } : {}),
+      ...(scope ? scope : {}),
       entry: change.entry || brief.entry,
       handoff: change.handoff || brief.handoff,
       ...(parent && typeof parent.position === "number"

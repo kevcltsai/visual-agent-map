@@ -12,6 +12,8 @@ import {
 import type { CoverPlan } from "../../book-pipeline/cover";
 import { imageCountRange } from "../../book-pipeline/settings";
 import { singleLine } from "../../book-pipeline/text";
+import { bigramDice } from "../../book-pipeline/chapter-overlap";
+import { titleKey } from "../../book-pipeline/prose-checks";
 import { estimateTokens } from "../../../ai/context-builder";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import {
@@ -91,10 +93,21 @@ export interface CardPlanRequest extends BookStepBase {
   /** The owner's one-line extra request for this card (single-card replan); absent on a normal plan. */
   instruction?: string;
 }
+/** A topic the card leaves to another card; `to` is a card title that is in the book. */
+export interface CardLeaveResult {
+  topic: string;
+  to: string;
+}
 export interface CardPlanResult {
   covers: string;
   /** 3 to 6 content headings, one line each. */
   points: string[];
+  /** 1 to 4 short items: the material this card alone is responsible for (absent in an answer that has none: a plan from before scopes). */
+  owns?: string[];
+  /** Topics this card leaves to another card of the book (an item whose `to` is not a card of the book is dropped). */
+  leaves?: CardLeaveResult[];
+  /** How many points / checklist items of a chapter page the program dropped for retelling one of its sections (absent when none). */
+  droppedChild?: number;
   entry: string;
   handoff: string;
   previous: string;
@@ -115,12 +128,28 @@ export const MAX_CHECKLIST = 8;
 export const MIN_POINTS = 3;
 export const MAX_POINTS = 6;
 export const POINT_MAX = 40;
+export const MAX_OWNS = 4;
+export const MAX_LEAVES = 6;
+/** A point this close (bigram Dice) to a section title is that section's title. */
+export const CHILD_POINT_DICE = 0.6;
 export const CARD_PLAN_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
     covers: { type: "string", minLength: 1 },
     points: { type: "array", minItems: MIN_POINTS, items: { type: "string", minLength: 1 } },
+    owns: { type: "array", minItems: 1, maxItems: MAX_OWNS, items: { type: "string", minLength: 1 } },
+    leaves: {
+      type: "array",
+      minItems: 0,
+      maxItems: MAX_LEAVES,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { topic: { type: "string", minLength: 1 }, to: { type: "string", minLength: 1 } },
+        required: ["topic", "to"]
+      }
+    },
     entry: { type: "string", minLength: 1 },
     handoff: { type: "string", minLength: 1 },
     previous: { type: "string" },
@@ -167,7 +196,19 @@ export const CARD_PLAN_SCHEMA = {
       required: ["explains", "search"]
     }
   },
-  required: ["covers", "points", "entry", "handoff", "previous", "next", "checklist", "images", "cover"]
+  required: [
+    "covers",
+    "points",
+    "owns",
+    "leaves",
+    "entry",
+    "handoff",
+    "previous",
+    "next",
+    "checklist",
+    "images",
+    "cover"
+  ]
 };
 
 /** Picture words that are a requirement by themselves, and picture nouns that count only beside a requirement verb (so "圖像學" is not a picture item). */
@@ -188,11 +229,41 @@ export const SUBJECTIVE =
 export function parseCardPlan(raw: string, request: CardPlanRequest): CardPlanResult {
   const item = parseJson(raw);
   // `cover` is required like the rest: an answer without it is a failure (retried), so a card never silently goes without its cover ask.
-  exactKeys(item, ["covers", "points", "entry", "handoff", "previous", "next", "checklist", "images", "cover"]);
+  // `owns` and `leaves` are required by the schema but read loosely: an answer without them (older replies, test doubles) parses as "none".
+  exactKeys(item, [
+    "covers",
+    "points",
+    "entry",
+    "handoff",
+    "previous",
+    "next",
+    "checklist",
+    "images",
+    "cover",
+    ...("owns" in item ? ["owns"] : []),
+    ...("leaves" in item ? ["leaves"] : [])
+  ]);
   // Content headings: one line each, at most 40 characters, `·` (the Prompt line's separator) written as `・`; fewer than three is a failure (retried), more than six are cut.
-  const points = arrayOf(item.points, "points")
+  const allPoints = arrayOf(item.points, "points")
     .map(value => singleLine(textOf(value, "points item"), POINT_MAX).replace(/·/g, "・"))
     .filter(Boolean);
+  // A chapter page (a chapter with sections) only guides: a point that is one of its sections' titles retells that section, so the program drops it.
+  const childKeys =
+    request.card.kind === "chapter"
+      ? (request.children ?? []).map(child => titleKey(child.title)).filter(key => key.length >= 2)
+      : [];
+  const isChildPoint = (point: string): boolean => {
+    const key = titleKey(point);
+    return (
+      key.length >= 2 &&
+      childKeys.some(
+        child =>
+          key === child || key.includes(child) || child.includes(key) || bigramDice(key, child) >= CHILD_POINT_DICE
+      )
+    );
+  };
+  const points = allPoints.filter(point => !isChildPoint(point));
+  let droppedChild = allPoints.length - points.length;
   if (points.length < MIN_POINTS) fail(`points must have ${MIN_POINTS} to ${MAX_POINTS} items`);
   const entries = arrayOf(item.checklist, "checklist");
   if (entries.length < 1 || entries.length > MAX_CHECKLIST) fail(`checklist must have 1 to ${MAX_CHECKLIST} items`);
@@ -206,8 +277,14 @@ export function parseCardPlan(raw: string, request: CardPlanRequest): CardPlanRe
   // Subjective items are dropped the same way and counted; the plan fails (and is retried) only when none is left.
   const objective = parsed.filter(item => !SUBJECTIVE.test(item.text));
   const dropped = parsed.length - objective.length;
-  const kept = objective.filter(item => !unconditionalPicture(item.text));
-  const droppedPicture = objective.length - kept.length;
+  const unpictured = objective.filter(item => !unconditionalPicture(item.text));
+  const droppedPicture = objective.length - unpictured.length;
+  // A chapter page's checklist never asks for a section's own subject: an item that holds a section's title is dropped too.
+  const kept = unpictured.filter(entry => {
+    const key = titleKey(entry.text);
+    return !childKeys.some(child => key.includes(child));
+  });
+  droppedChild += unpictured.length - kept.length;
   if (!kept.length) fail("checklist has no usable item");
   const checklist = kept.map((item, index): ChecklistItem => ({ id: `C${index + 1}`, ...item }));
   const all = arrayOf(item.images, "images");
@@ -239,9 +316,29 @@ export function parseCardPlan(raw: string, request: CardPlanRequest): CardPlanRe
   const cover: CoverPlan = { explains, search: Array.isArray(one.search) ? cleanSearchTerms(one.search) : [] };
   const side = (value: unknown, present: boolean, what: string): string =>
     present ? singleLine(textOf(value, what), 240) : "";
+  const owns = (Array.isArray(item.owns) ? item.owns : [])
+    .flatMap(value => (typeof value === "string" ? [singleLine(value, POINT_MAX).replace(/·/g, "・")] : []))
+    .filter(Boolean)
+    .slice(0, MAX_OWNS);
+  // A leave whose target is not a card of the book (or is this very card) is dropped, one item at a time.
+  const titles = new Set(request.chapters.map(c => titleKey(c.title)).filter(Boolean));
+  titles.delete(titleKey(request.card.title));
+  const leaves = (Array.isArray(item.leaves) ? item.leaves : [])
+    .flatMap((value): CardLeaveResult[] => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+      const one = value as Record<string, unknown>;
+      if (typeof one.topic !== "string" || typeof one.to !== "string") return [];
+      const topic = singleLine(one.topic, 60).replace(/·/g, "・");
+      const to = request.chapters.find(
+        c => titles.has(titleKey(c.title)) && titleKey(c.title) === titleKey(one.to as string)
+      );
+      return topic && to ? [{ topic, to: to.title }] : [];
+    })
+    .slice(0, MAX_LEAVES);
   return {
     covers: singleLine(textOf(item.covers, "covers")),
     points: points.slice(0, MAX_POINTS),
+    ...(owns.length ? { owns, leaves } : {}),
     entry: singleLine(textOf(item.entry, "entry")),
     handoff: singleLine(textOf(item.handoff, "handoff")),
     previous: side(item.previous, !!request.previous, "previous"),
@@ -249,6 +346,7 @@ export function parseCardPlan(raw: string, request: CardPlanRequest): CardPlanRe
     checklist,
     images,
     cover,
+    ...(droppedChild ? { droppedChild } : {}),
     ...(dropped ? { droppedSubjective: dropped } : {}),
     ...(droppedPicture ? { droppedPicture } : {})
   };
@@ -430,7 +528,7 @@ export const cardPlanFits = (request: CardPlanRequest): boolean => !!fitCardPlan
 /** One card's brief and acceptance checklist. Text-only. */
 export const cardPlanStep: StepDefinition<CardPlanRequest, CardPlanResult> = {
   id: "book-pipeline.card-plan",
-  version: 4,
+  version: 5,
   render: request => {
     const fitted = fitCardPlan(request);
     // A request that does not fit is refused by `policy` before it is sent; this only keeps `render` total.

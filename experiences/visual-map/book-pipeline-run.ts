@@ -5138,7 +5138,9 @@ export class BookPipelineRuns {
         counts: {
           subjective: result.droppedSubjective ?? 0,
           picture: result.droppedPicture ?? 0,
-          kept: result.checklist.length
+          kept: result.checklist.length,
+          // Only when a chapter page lost points or items for retelling a section (every other plan's line stays as it was).
+          ...(result.droppedChild ? { child: result.droppedChild } : {})
         }
       })
     );
@@ -5148,6 +5150,7 @@ export class BookPipelineRuns {
         kind,
         covers: result.covers,
         ...(result.points ? { points: result.points } : {}),
+        ...(result.owns ? { owns: result.owns, leaves: result.leaves ?? [] } : {}),
         entry: result.entry,
         handoff: result.handoff,
         ...(request.parent ? { parent: request.parent } : {}),

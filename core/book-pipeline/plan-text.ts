@@ -77,6 +77,8 @@ const L = {
   entry: { zh: "接入點", en: "Entry point" },
   handoff: { zh: "留給下一張的問題", en: "Question left for the next card" },
   points: { zh: "內容標題", en: "Content headings" },
+  owns: { zh: "負責", en: "Owns" },
+  leaves: { zh: "不寫", en: "Leaves to" },
   checklist: { zh: "驗收清單", en: "Acceptance checklist" },
   images: { zh: "圖安排", en: "Image plan" },
   imageSlot: { zh: "圖位", en: "Image slot" },
@@ -108,6 +110,11 @@ export interface NeighbourCard {
   title: string;
   summary: string;
 }
+/** One topic this card does not write, and the title of the card that does. */
+export interface CardLeave {
+  topic: string;
+  to: string;
+}
 export interface CardPlanText {
   role: BookRole;
   /** What the card is: decides the neighbour labels. Absent = a chapter. */
@@ -115,6 +122,10 @@ export interface CardPlanText {
   covers: string;
   /** The card's 3 to 6 content headings. Absent (a card planned before they existed) = no line is written. */
   points?: readonly string[];
+  /** What the card alone is responsible for (1 to 4 short items). Absent (a card planned before scopes existed) = no owns / leaves line is written. */
+  owns?: readonly string[];
+  /** What the card leaves to another card of the book (only written together with `owns`). */
+  leaves?: readonly CardLeave[];
   entry: string;
   handoff: string;
   /** One sentence about the neighbour (empty when there is none). */
@@ -185,6 +196,59 @@ const pointsText = (points: readonly string[]): string =>
     .map(point => safe(point, 40).replace(/·/g, "・"))
     .filter(Boolean)
     .join(POINT_SEPARATOR);
+const LEAVE_ARROW = " → ";
+const TITLE_OPEN = "〈";
+const TITLE_CLOSE = "〉";
+const ownsText = (owns: readonly string[]): string =>
+  owns
+    .map(item => safe(item, 40).replace(/·/g, "・"))
+    .filter(Boolean)
+    .join(POINT_SEPARATOR);
+const leavesText = (leaves: readonly CardLeave[], language: ContentLanguage): string => {
+  const items = leaves
+    .map(leave => {
+      const topic = safe(leave.topic, 60).replace(/·/g, "・").replace(/→/g, "-");
+      const to = safe(leave.to, 120).replace(/[〈〉]/g, "");
+      return topic && to ? `${topic}${LEAVE_ARROW}${TITLE_OPEN}${to}${TITLE_CLOSE}` : "";
+    })
+    .filter(Boolean);
+  return items.length ? items.join(POINT_SEPARATOR) : pick(L.none, language);
+};
+/**
+ * The card's scope lines (`負責：a · b`, `不寫：x → 〈卡名〉 · …`, English `Owns` / `Leaves to`). `undefined` = the Prompt has no owns line
+ * (a card planned before scopes existed): nothing is held to a scope then. An owns line with no items, or a leaves item without a
+ * `→ 〈title〉` tail, reads as none / is skipped.
+ */
+export function parseCardScope(prompt: string): { owns: string[]; leaves: CardLeave[] } | undefined {
+  let owns: string[] | undefined;
+  let leaves: CardLeave[] = [];
+  for (const line of prompt.split(/\r?\n/)) {
+    const m = /^([^:：]+)[:：]\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const label = m[1].trim();
+    if (owns === undefined && matches(L.owns, label)) {
+      owns = unescapeMarkdownText(m[2].trim())
+        .split(/\s·\s/)
+        .map(item => item.trim())
+        .filter(item => item && !matches(L.none, item));
+    } else if (matches(L.leaves, label)) {
+      leaves = unescapeMarkdownText(m[2].trim())
+        .split(/\s·\s/)
+        .flatMap((part): CardLeave[] => {
+          const at = part.lastIndexOf(`${LEAVE_ARROW}${TITLE_OPEN}`);
+          if (at < 0 || !part.trimEnd().endsWith(TITLE_CLOSE)) return [];
+          const topic = part.slice(0, at).trim();
+          const to = part
+            .slice(at + LEAVE_ARROW.length + TITLE_OPEN.length)
+            .trimEnd()
+            .slice(0, -TITLE_CLOSE.length)
+            .trim();
+          return topic && to ? [{ topic, to }] : [];
+        });
+    }
+  }
+  return owns === undefined ? undefined : { owns, leaves };
+}
 /** The text after a neighbour label: `(3) Title — sentence` for a chapter, `(前言) Title — sentence` for the preface, `Title — sentence` for a section. */
 function neighbourText(n: NeighbourCard, language: "zh" | "en"): string {
   const where = n.position === undefined ? "" : `(${n.position === "preface" ? PREFACE_WORDS[language] : n.position}) `;
@@ -201,6 +265,12 @@ export function composeCardPrompt(plan: CardPlanText, language: ContentLanguage)
     `${pick(L.role, language)}${c}${pick(ROLE_WORDS[plan.role], language)}`,
     `${pick(L.covers, language)}${c}${safe(plan.covers)}`,
     ...(plan.points?.length ? [`${pick(L.points, language)}${c}${pointsText(plan.points)}`] : []),
+    ...(plan.owns
+      ? [
+          `${pick(L.owns, language)}${c}${ownsText(plan.owns) || pick(L.none, language)}`,
+          `${pick(L.leaves, language)}${c}${leavesText(plan.leaves ?? [], language)}`
+        ]
+      : []),
     `${pick(L.entry, language)}${c}${safe(plan.entry)}`,
     `${pick(L.handoff, language)}${c}${safe(plan.handoff)}`,
     ...(plan.kind === "section"

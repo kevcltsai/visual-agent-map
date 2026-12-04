@@ -17087,7 +17087,7 @@ export class VisualAgentMapView extends ItemView {
     // The real shape arrives with the picture: size the frame once, then lay the card out and redraw the lines once.
     img.addEventListener("load", () => {
       if (!current()) return;
-      const loadedCovers = (this.loadedCovers ??= new Map());
+      const loadedCovers = (this.loadedCovers ??= new Map<string, Set<HTMLImageElement>>());
       loadedCovers.set(source, (loadedCovers.get(source) ?? new Set()).add(img));
       const shape = coverFrameRatio(img.naturalWidth, img.naturalHeight) && img.naturalWidth / img.naturalHeight;
       if (!shape || frame.hasClass("is-sized")) return;

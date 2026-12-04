@@ -299,6 +299,15 @@ test('old Prompt (no image plan): no search, no record, a stray marker line is d
   assert.ok(!r.stat.logs.some(l => l.includes(' slots ')), 'no slots event without a plan');
 });
 
+test('execWrite guard: a chapter the author wrote with a bare repeat of a figure ends with one copy of that picture', async () => {
+  const U = 'https://example.com/rep.jpg';
+  const r = await picRig({ slots: null, text: () => `新文。\n\n![Rep](${U})\nCap\n\n中。\n\n![Rep](${U})\n\n尾。\n\n### 來源\n- https://example.com/a\n`, finder: () => found({}) });
+  await run(r);
+  const detail = (await r.note(0)).detail;
+  assert.equal(detail.split(`](${U})`).length - 1, 1);
+  assert.match(detail, /!\[Rep\]\([^)]+\)\nCap\n\n中。\n\n尾。/);
+});
+
 test('image plan with 0 slots: no search, no record, the old picture section is not carried over (the card has a plan)', async () => {
   const r = await picRig({ slots: 0, text: () => `新文。\n\n${mk(1)}\n\n尾。\n`, finder: () => found({}) });
   await r.repo.updateNote(r.nodes[0].path, { detail: stampDetail(OLD_DETAIL) });

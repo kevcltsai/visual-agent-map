@@ -168,6 +168,8 @@ export interface TaskContext {
   searchOptional?: boolean;
   /** Trusted: a picture-book research call's source-check mode ("summary": urls a web search returned are vouched; "open": urls the call did not open are dropped); absent = the unchanged marking; never serialized. */
   sourceCheck?: "summary" | "open";
+  /** Trusted: the picture-book pipeline places a chapter's pictures itself, so a rewrite's "dropped" pictures and videos are not put back by the generic restore; never serialized. */
+  bookPictures?: boolean;
 }
 /** Provider-neutral web activity event; Claude events are translated into the Codex App Server shape. */
 export interface WebSearchEvent {

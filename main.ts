@@ -1298,8 +1298,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       vamVersion: this.manifest.version || "0.0.0",
       language: this.settings.language,
       internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
-      bookOpen: this.settings.shareOpenMapIds?.includes(snapshot.map.id) ? "map" : "read",
-      onBookOpenChange: value => void this.rememberShareBookOpen(snapshot.map.id, value),
+      layout: this.settings.shareOpenMapIds?.includes(snapshot.map.id) ? "map" : "ebook",
+      onLayoutChange: value => void this.rememberShareLayout(snapshot.map.id, value),
       translation: {
         service: this.shareTranslate,
         cache: this.shareTranslationCache,
@@ -1312,8 +1312,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
     }).open();
   }
-  /** Remembers per book which page its share file opens on; only the mind-map choice is stored. */
-  private async rememberShareBookOpen(mapId: string, value: "read" | "map"): Promise<void> {
+  /** Remembers per book which layout its share uses; only the mind-map choice is stored (a name in the list means mind map, otherwise ebook). */
+  private async rememberShareLayout(mapId: string, value: "map" | "ebook"): Promise<void> {
     const rest = (this.settings.shareOpenMapIds ?? []).filter(id => id !== mapId);
     const next = value === "map" ? [...rest, mapId] : rest;
     if (next.length) this.settings.shareOpenMapIds = next;

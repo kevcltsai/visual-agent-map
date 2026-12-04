@@ -9,7 +9,7 @@ const hash = value => createHash("sha256").update(value).digest("hex");
 const generated = "experiences/sharing/viewer-bundle.generated.ts";
 const safePath = path => typeof path === "string" && path.length > 0 && !isAbsolute(path) &&
   path.split(/[\\/]/).every(part => part && part !== ".." && part !== "." && part !== ".git" && part !== "node_modules");
-const fixed = ["scripts/build-viewer.mjs", "scripts/viewer-css.mjs", "scripts/viewer-cache.mjs", "styles.css", "experiences/sharing/viewer/viewer.css", "package.json", "package-lock.json", "tsconfig.json"];
+const fixed = ["scripts/build-viewer.mjs", "scripts/viewer-css.mjs", "scripts/viewer-cache.mjs", "styles.css", "experiences/sharing/viewer/viewer.css", "experiences/sharing/ebook/ebook.css", "package.json", "package-lock.json", "tsconfig.json"];
 const tools = ["esbuild", "@esbuild", "prettier"];
 export const viewerCacheEnabled = (env = process.env) => env.CI !== "true" && env.VAM_CLEAN_BUILD !== "1" &&
   !env.ESBUILD_BINARY_PATH && !env.NODE_OPTIONS && !env.NODE_PATH;

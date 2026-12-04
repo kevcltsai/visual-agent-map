@@ -362,8 +362,14 @@ const PAGE_RANGE: Record<LengthUnit, string> = { 字: "600–1000 字", words: "
  * range above the page range becomes the page range, a range already within it (or no readable range) is kept as it is. Every other card
  * gets the owner's setting back unchanged. The one place that decides it: authoring, expansion, the length check and the fixes all call it.
  */
-export function cardLengthSetting(length: string | undefined, chapterPage: boolean): string | undefined {
+export function cardLengthSetting(
+  length: string | undefined,
+  chapterPage: boolean,
+  language?: string
+): string | undefined {
   if (!chapterPage) return length;
+  // No length asked for: a caller that knows the book language still holds a chapter page to its range.
+  if (!length?.trim() && language) return /^en/i.test(language) ? PAGE_RANGE.words : PAGE_RANGE.字;
   const range = lengthRange(length);
   return range && range.max > PAGE_MAX[range.unit] ? PAGE_RANGE[range.unit] : length;
 }

@@ -1386,6 +1386,12 @@ test('read-through: a stopped run, another run, a changed chapter or a begun boo
   assert.equal(mark(state, { runId: 'other', stopEpoch: 0 }).accepted, false);
   assert.equal(mark(state, readFence(state), 'a:9.9').accepted, false, 'the cards changed meanwhile');
   assert.equal(mark({ ...state, bookProof: proofDone }).accepted, false);
+  const finished = { ...state, bookProof: proofDone };
+  const pageOnly = machine.markReadThrough(finished, readFence(finished), RT.readThrough, chapter, expected, { b: 'cut' }, true, true);
+  assert.equal(pageOnly.accepted, true, 'a page-only rewrite of a finished book commits its cuts');
+  assert.equal(machine.cardRevision(pageOnly.state, 'b'), machine.cardRevision(finished, 'b') + 1);
+  assert.equal(pageOnly.state.aiProof.b.key.split(':')[0], String(machine.cardRevision(pageOnly.state, 'b')));
+  assert.equal(machine.markReadThrough({ ...finished, stopEpoch: 1 }, readFence(finished), RT.readThrough, chapter, expected, {}, true, true).accepted, false, 'a stop still refuses it');
   const paused = machine.pauseReadThroughBudget(state, readFence(state));
   assert.deepEqual([paused.state.status, paused.state.pauseReason], ['stopped', 'budget']);
   assert.equal(paused.state.readThrough, undefined);

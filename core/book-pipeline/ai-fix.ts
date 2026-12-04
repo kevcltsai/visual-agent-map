@@ -69,7 +69,7 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
   if (at < 0 || text.indexOf(quote, at + 1) >= 0) return { reason: "fix_quote_missing" };
   const end = at + quote.length;
   if (findNotes(text).some(note => at < note.to && end > note.from)) return { reason: "hand_edited" };
-  if (guard.cutOnly && edit.replacement.length > quote.length) return { reason: "fix_refused_length" };
+  if (guard.cutOnly && edit.replacement && edit.replacement.length >= quote.length) return { reason: "fix_refused_length" };
   if ((!edit.replacement.trim() && !guard.cutOnly) || /[\r\n]/.test(edit.replacement))
     return { reason: "fix_forbidden_syntax" };
   if (forbiddenSyntax(edit.replacement)) return { reason: "fix_forbidden_syntax" };

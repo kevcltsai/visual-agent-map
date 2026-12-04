@@ -236,7 +236,7 @@ test('start nl: the token limit field sits in Advanced settings (8th item), empt
   assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '1,000', 'the automatic limit in 萬'); assert.equal(box.attrs.step, '100');
   assert.ok(!shown(box), 'folded with the other advanced settings');
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'summary')[0].text, '進階設定（模型、讀者、語氣…八項）');
-  assert.match(estimateText(modal), /約 235 萬 token（上限 1,000 萬）$/, 'automatic: max(10M, 1.2 x 67 x 35k)');
+  assert.match(estimateText(modal), /約 238 萬 token（上限 1,000 萬）$/, 'automatic: max(10M, 1.2 x 68 x 35k); 68 = 67 + the chapter read-through call of the one chapter page');
   assert.ok(!/次/.test(estimateText(modal)), 'no call count');
   assert.equal(warnText(modal), '');
   assert.ok(dom.texts(modal.modalEl).includes('萬 token'));
@@ -251,7 +251,7 @@ test('start nl: typing a limit updates the cost line at once; the warning shows 
   const set = text => { box.value = text; box.fire('input'); };
   set('500'); assert.match(estimateText(modal), /（上限 500 萬）$/); assert.equal(warnText(modal), '');
   set('200'); assert.match(estimateText(modal), /（上限 200 萬）$/); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
-  set('235'); assert.equal(warnText(modal), '', '2,350,000 is not below the estimate 2,345,000: no warning');
+  set('238'); assert.equal(warnText(modal), '', '2,380,000 is not below the estimate 2,380,000: no warning');
   set('5'); assert.match(estimateText(modal), /（上限 100 萬）$/, 'held to the minimum 1M'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
   set('99999999'); assert.match(estimateText(modal), /（上限 50,000 萬）$/);
   set('abc'); assert.match(estimateText(modal), /（上限 1,000 萬）$/, 'not a number reads as automatic');

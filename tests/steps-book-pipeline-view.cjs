@@ -2533,7 +2533,7 @@ test('T5 pages wiring: the menu item is on the root card only, at gate 2 or done
   assert.match(view_ts, /\.setTitle\(t\("ui\.book_pages_menu"\)\)[^;]*\.setDisabled\(why !== ""\)/);
   assert.match(view_ts, /ui\.book_pages_why_running/);
   assert.match(view_ts, /this\.addBookPagesMenuItem\(target, node\)/);
-  assert.match(view_ts, /integrityFpRaw\(raw\) !== page\.fp\) return/);
+  assert.match(view_ts, /integrityFpRaw\(raw\) !== page\.fp\) \{\s*new Notice\(t\("ui.book_pages_changed"\)\);\s*return;/, "a changed page expires the question and says so");
   assert.match(view_ts, /chapterPagesPlan\(readable, raw => mayRewriteRaw\(raw, \{ rerun: true \}\)\)/);
   assert.match(view_ts, /active: !!progress\?\.active \|\| !!this\.bookPagesRun/);
   assert.match(view_ts, /rewriteBookChapterPages\(path, ids/);

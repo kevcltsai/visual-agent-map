@@ -19,6 +19,16 @@
       "file": "core/steps/book-pipeline/card-plan.ts",
       "text": "The chapter list is too long for one request",
       "reason": "internal refusal message of the step policy (logged by code, never sent to a model or shown as owner text)"
+    },
+    {
+      "file": "core/steps/book-pipeline/chapter-read.ts",
+      "text": "A read-through needs a chapter page and a section",
+      "reason": "policy error message thrown to the developer when the request has fewer than two cards; never sent to the model"
+    },
+    {
+      "file": "core/steps/book-pipeline/proofread.ts",
+      "text": "Repetition also covers this chapter's own sections and sibli",
+      "reason": "model-facing constant sentence of the chapter-group block of the proofread prompt; the only variable part is the plan's scope data, JSON-encoded and labelled as data, not instructions"
     }
   ]
 }

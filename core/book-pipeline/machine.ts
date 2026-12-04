@@ -638,7 +638,8 @@ export function applyAiFailure(data: BookPipelineData, token: AiToken): Committe
  * A chapter read-through finished (its cards' text as written is in `changed`: card id -> its proofread text after the cut): the cards
  * that changed take a new revision and keep their chapter proofread (`aiProof` key follows); with `complete` the chapter is marked read.
  * Not accepted (nothing changes) when the run was stopped or replaced since the call began, or the chapter's cards changed meanwhile
- * (`expected` is the mark the chapter had when the call began).
+ * (`expected` is the mark the chapter had when the call began). A begun book proofread refuses it too, except for a page-only rewrite of a
+ * finished book (`pageOnly`): the cuts are already in the page file, so they are committed whatever the book proofread says.
  */
 export function markReadThrough(
   data: BookPipelineData,
@@ -647,11 +648,12 @@ export function markReadThrough(
   chapter: ReadThroughChapter,
   expected: string,
   changed: Readonly<Record<string, string>>,
-  complete: boolean
+  complete: boolean,
+  pageOnly = false
 ): Committed {
   if (data.runId !== fence.runId || data.status !== "running" || (data.stopEpoch ?? 0) !== fence.stopEpoch)
     return { state: data, accepted: false };
-  if (data.bookProof || readThroughEntry(data, chapter) !== expected) return { state: data, accepted: false };
+  if ((data.bookProof && !pageOnly) || readThroughEntry(data, chapter) !== expected) return { state: data, accepted: false };
   const next = clone(data);
   for (const [id, body] of Object.entries(changed)) {
     if (!effectiveOrder(next).includes(id)) continue;

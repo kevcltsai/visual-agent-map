@@ -39,14 +39,17 @@ const TEXT = `${S1}${S2}\n\n${IMG}\n圖說：實驗\n\n後面還有一段很長�
 const cut = (edits, guard = {}, text = TEXT) => fix.applyAiEdits(text, edits.map(e => ({ id: e.id })), edits, { cutOnly: true, ...guard });
 const e = (id, quote, replacement) => ({ id, quote, replacement });
 
-test('cutOnly: a sentence can be deleted or shortened; a longer or equal-plus replacement is refused; no change otherwise', () => {
+test('cutOnly: a sentence can be deleted or shortened; a longer or equal-length replacement is refused; no change otherwise', () => {
   const deleted = cut([e('E1', S1, '')]);
   assert.equal(deleted.applied, 1); assert.equal(deleted.text, TEXT.replace(S1, ''));
   const shorter = cut([e('E1', S1, '前一節談過這個實驗。')]);
   assert.equal(shorter.applied, 1); assert.equal(shorter.text, TEXT.replace(S1, '前一節談過這個實驗。'));
   const longer = cut([e('E1', S2, `${S2}而且還有更多。`)]);
   assert.deepEqual(plain(longer.outcomes), [{ id: 'E1', applied: false, reason: 'fix_refused_length' }]); assert.equal(longer.text, TEXT);
-  assert.equal(cut([e('E1', S2, S2)]).applied, 1, 'equal length is not longer');
+  const same = cut([e('E1', S1, '布魯內萊斯基在 1451 年用鏡子做了實驗。')]);
+  assert.equal(S1.length, '布魯內萊斯基在 1451 年用鏡子做了實驗。'.length);
+  assert.deepEqual(plain(same.outcomes), [{ id: 'E1', applied: false, reason: 'fix_refused_length' }], 'an equal-length replacement (a changed number) is refused'); assert.equal(same.text, TEXT);
+  assert.equal(cut([e('E1', S2, S2)]).applied, 0, 'identical text is not a cut either');
 });
 
 test('cutOnly: a deleted line leaves no empty line; pictures, links and reader notes are never touched; the length floor holds', () => {

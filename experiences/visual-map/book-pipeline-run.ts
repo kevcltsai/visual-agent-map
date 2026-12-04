@@ -4439,7 +4439,7 @@ export class BookPipelineRuns {
     // Nothing to ask or write: the chapter is marked read (no call), so the proofread is not held up.
     const finish = async (result: string, counts: Record<string, number> = {}): Promise<void> => {
       const done = await drive.store.commit(current =>
-        markReadThrough(current, fence, chapters, chapter, expected, {}, true)
+        markReadThrough(current, fence, chapters, chapter, expected, {}, true, drive.pageOnly === true)
       );
       report(done?.accepted ? result : "dropped", counts);
     };
@@ -4508,7 +4508,9 @@ export class BookPipelineRuns {
           continue;
         }
         const range = root
-          ? lengthRange(cardLengthSetting(ownerLength, each.id === pageId && !!parseCardScope(each.prompt)))
+          ? lengthRange(
+              cardLengthSetting(ownerLength, each.id === pageId && !!parseCardScope(each.prompt), drive.config.language)
+            )
           : undefined;
         const result = applyAiEdits(detailBlockOf(each.raw) ?? "", mine, mine, {
           shown: each.card.text,
@@ -4536,7 +4538,7 @@ export class BookPipelineRuns {
       const afterTexts = cards.map(each => changedBodies[each.id] ?? each.card.text);
       const overlapAfter = chapterOverlap(afterTexts[0], afterTexts.slice(1));
       const done = await drive.store.commit(current =>
-        markReadThrough(current, fence, chapters, chapter, expected, changedBodies, !discarded)
+        markReadThrough(current, fence, chapters, chapter, expected, changedBodies, !discarded, drive.pageOnly === true)
       );
       report(discarded || !done?.accepted ? "dropped" : "ok", {
         edits: edits.length,

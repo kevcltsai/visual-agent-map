@@ -3743,6 +3743,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_pages_why_running": "圖文書正在執行，等它結束後再重寫",
   "ui.book_pages_ask": "只重寫 {0} 個導讀頁（{1}），最多約 {2} 次 AI 呼叫。",
   "ui.book_pages_ask_skip": "{0}你改過，會跳過。",
+  "ui.book_pages_changed": "確認後有導讀頁被改動，所以沒有重寫。請再試一次。",
   "ui.book_pages_go": "開始重寫",
   "ui.book_pages_none": "每個導讀頁你都改過，沒有可重寫的；要重寫請用那一章的「重寫這一章」。",
   "ui.book_pages_none_ok": "知道了",

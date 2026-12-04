@@ -12395,7 +12395,10 @@ export class VisualAgentMapView extends ItemView {
         const file = node ? this.app.vault.getAbstractFileByPath(node.path) : null;
         const raw = file instanceof TFile ? await this.app.vault.read(file).catch(() => null) : null;
         // The text changed since the question: it expires, nothing is rewritten.
-        if (raw === null || integrityFpRaw(raw) !== page.fp) return;
+        if (raw === null || integrityFpRaw(raw) !== page.fp) {
+          new Notice(t("ui.book_pages_changed"));
+          return;
+        }
         ids.push(page.id);
       }
       const current = this.bookReviewSession();

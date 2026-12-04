@@ -209,6 +209,10 @@ test('T2 cardLengthSetting: only a chapter page changes; an owner range above th
   assert.equal(L.cardLengthSetting('每章 3000–5000 字', false), '每章 3000–5000 字');
   assert.equal(L.cardLengthSetting('每章 3000–5000 字', true), '600–1000 字');
   assert.equal(L.cardLengthSetting('2000-3000 words', true), '350–600 words');
+  assert.equal(L.cardLengthSetting(undefined, true, 'zh-TW'), '600–1000 字', 'no length asked: a chapter page still gets the page range, by the book language');
+  assert.equal(L.cardLengthSetting(undefined, true, 'en'), '350–600 words');
+  assert.equal(L.cardLengthSetting(undefined, false, 'en'), undefined, 'a section is not held to it');
+  assert.equal(L.cardLengthSetting(undefined, true), undefined, 'without a language nothing is guessed');
   assert.equal(L.cardLengthSetting('每章 300–800 字', true), '每章 300–800 字', 'a range already within 1,000 is the owner\'s');
   assert.equal(L.cardLengthSetting('不超過 800 字', true), '不超過 800 字');
   assert.equal(L.cardLengthSetting('不超過 8000 字', true), '600–1000 字', 'a maximum above the page range is capped');

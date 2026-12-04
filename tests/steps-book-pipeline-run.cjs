@@ -6873,6 +6873,49 @@ test('T4b read-through: an AI-locked group (nothing may be written) is not calle
   assert.equal((await locked.state()).readThrough.done, true);
 });
 
+test('T4b read-through: a section the reader edited by hand is never written (its edit is refused, the file is byte for byte); the page is still cut', async () => {
+  let sectionBefore;
+  const r = await rtRig(async (request, n, run) => { sectionBefore = r.raw(2); return [{ id: 'E1', chapter: 1, quote: RT_DUP, replacement: '' }, { id: 'E2', chapter: 2, quote: RT_DUP, replacement: '' }]; }, {
+    script: {}
+  });
+  const author = r.script.author;
+  r.script.author = async input => {
+    const out = await author(input);
+    if (input.nodeId === r.nodes[2].id) await r.repo.updateNoteRawGuarded(input.path, c => c.replace(RT_DUP, `${RT_DUP} HAND-EDIT`), {});
+    return out;
+  };
+  await runToEnd(r);
+  assert.equal(r.calls.length, 1);
+  assert.equal(r.raw(2), sectionBefore, 'the hand-edited section is byte for byte what the read-through saw');
+  assert.match((await r.note(2)).detail, /HAND-EDIT/);
+  assert.doesNotMatch((await r.note(1)).detail, new RegExp(RT_DUP), 'the page is cut');
+  const log = readLogs(r);
+  assert.match(log[0], /edits=2/); assert.match(log[0], /applied=1/); assert.match(log[0], /refused=1/);
+});
+
+test('T4b read-through: a page the reader edits while the call runs is not overwritten (the write is discarded); the chapter is read again afterwards', async () => {
+  let handled = false;
+  const r = await rtRig(async (request, n) => {
+    if (n === 1 && !handled) { handled = true; await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(RT_DUP, `${RT_DUP} MID-EDIT`), {}); return cutDup(request); }
+    return [];
+  });
+  await runToEnd(r);
+  assert.equal(r.calls.length, 2, 'the chapter is read again after the discarded write');
+  assert.match((await r.note(1)).detail, /MID-EDIT/, 'the reader\'s edit is kept');
+  assert.match(readLogs(r)[0], /result=dropped/);
+  assert.equal((await r.state()).readThrough.done, true);
+});
+
+test('T4b read-through: with no length set by the owner, a chapter page is still held to the 600-1000 字 floor (a cut that ends below it is refused)', async () => {
+  const r = await rtRig(async () => [{ id: 'E1', chapter: 1, quote: `${'甲'.repeat(400)}${RT_DUP}`, replacement: '' }], { script: {} });
+  await r.repo.writeBookSettings(r.nodes[0].path, {});
+  const page = r.raw(1);
+  await runToEnd(r);
+  assert.equal(r.calls.length, 1);
+  assert.match((await r.note(1)).detail, new RegExp(RT_DUP), 'the cut would leave the page under 600 字: refused');
+  assert.match(readLogs(r)[0], /applied=0/); assert.match(readLogs(r)[0], /refused=1/);
+});
+
 // ---- T5 (book-chapter-scope): rewrite the chapter pages only ----
 const pagesRig = async () => {
   const r = await rtRig(async request => cutDup(request), { chapters: 2 });
@@ -6896,6 +6939,13 @@ test('T5 rewriteChapterPages: only the chapter pages are authored and read throu
   assert.equal(r.calls.length - callsBefore, 2, 'one read-through call per page');
   same([r.raw(2), r.raw(4)], sections, 'the section cards are not touched');
   assert.equal((await r.state()).phase, 'done');
+  for (const at of [1, 3]) assert.doesNotMatch((await r.note(at)).detail, new RegExp(RT_DUP), 'the page was really cut again');
+  const logs = readLogs(r).slice(-2);
+  assert.equal(logs.length, 2);
+  for (const line of logs) { assert.match(line, /result=ok/); assert.doesNotMatch(line, /result=dropped/); assert.match(line, /applied=1/); }
+  const s = await r.state();
+  assert.ok(s.bookProof, 'the book was finished: it has a book proofread');
+  assert.equal(s.readThrough.done, true);
 });
 
 test('T5 rewriteChapterPages: a stop lets no further page start; the pages not reached and every section stay as they were', async () => {

@@ -2532,7 +2532,7 @@ test('T5 pages wiring: the menu item is on the root card only, at gate 2 or done
   assert.match(view_ts, /phase !== "gate2" && phase !== "done"/);
   assert.match(view_ts, /\.setTitle\(t\("ui\.book_pages_menu"\)\)[^;]*\.setDisabled\(why !== ""\)/);
   assert.match(view_ts, /ui\.book_pages_why_running/);
-  assert.match(view_ts, /this\.addBookPagesMenuItem\(target, node\)/);
+  assert.match(view_ts, /this\.addBookPagesMenuItem\(target, node, menu\)/);
   assert.match(view_ts, /integrityFpRaw\(raw\) !== page\.fp\) \{\s*new Notice\(t\("ui.book_pages_changed"\)\);\s*return;/, "a changed page expires the question and says so");
   assert.match(view_ts, /chapterPagesPlan\(readable, raw => mayRewriteRaw\(raw, \{ rerun: true \}\)\)/);
   assert.match(view_ts, /active: !!progress\?\.active \|\| !!this\.bookPagesRun/);
@@ -2544,5 +2544,38 @@ test('T5 pages i18n: the keys exist in zh-TW, zh-CN and en with the same placeho
     const src = fs.readFileSync(path.join(root, `i18n/${lang}.ts`), 'utf8');
     for (const key of ['menu', 'menu_sub', 'why_running', 'ask', 'ask_skip', 'go', 'none', 'none_ok', 'progress', 'done', 'done_skip', 'stopped'])
       assert.match(src, new RegExp(`"ui\\.book_pages_${key}":`), `${lang} ${key}`);
+  }
+});
+
+// T5 focus: the keyboard must land on the bar's button, so the menu is closed before the action runs (an open menu hands focus back to the card).
+test('T5 pages and rerun menu rows: Enter closes the whole menu first, then the action runs (so the bar keeps the keyboard)', async () => {
+  lang('zh-TW');
+  const g = await gateRig({ phase: 'done' });
+  g.view.rereadBookCard = async () => {};
+  const root = g.view.map.nodes.find(n => n.id === g.ids.root);
+  const log = [];
+  const fakeMenu = name => {
+    const m = { name, rows: [], hide: () => { log.push(`hide:${name}`); return m; }, addSeparator: () => m };
+    m.addItem = cb => {
+      const row = { title: '', click: null, dom: { addClass() {}, setAttr() {} } };
+      const item = { setTitle: x => { row.title = x; return item; }, setIcon: () => item, setDisabled: () => item, onClick: f => { row.click = f; return item; }, setSubmenu: () => (row.sub = fakeMenu('sub')), dom: row.dom };
+      cb(item); m.rows.push(row); return m;
+    };
+    return m;
+  };
+  const menu = fakeMenu('root');
+  g.view.bookPagesOf = () => [{ id: g.ids.a, number: 1, path: g.view.map.nodes.find(n => n.id === g.ids.a).path }];
+  g.view.askBookPages = () => log.push('pages');
+  g.view.runBookCardRerun = () => log.push('rerun');
+  g.view.addBookMenu(menu, root);
+  const sub = menu.rows.find(r => r.sub).sub;
+  for (const [title, action] of [['重寫各章導讀頁', 'pages'], ['重寫這一章', 'rerun']]) {
+    const row = sub.rows.find(r => r.title.includes(title));
+    assert.ok(row?.click, title);
+    log.length = 0;
+    row.click();
+    assert.deepEqual(log, ['hide:root'], `${title}: the root menu closes first, the action is not run inside the click`);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.deepEqual(log, ['hide:root', action], `${title}: then the action runs`);
   }
 });

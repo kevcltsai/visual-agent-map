@@ -2526,3 +2526,23 @@ test('book flicker: a runner write that only changes the book bookkeeping (trace
   await h.view.synchronize();
   assert.equal(h.view.rendered, 1, 'while stopped the budget is on screen ("used X of Y"): drawn');
 });
+
+test('T5 pages wiring: the menu item is on the root card only, at gate 2 or done, greyed with a reason while busy; the bar asks first and a changed page voids the question', () => {
+  assert.match(view_ts, /node\.id !== root\.id/);
+  assert.match(view_ts, /phase !== "gate2" && phase !== "done"/);
+  assert.match(view_ts, /\.setTitle\(t\("ui\.book_pages_menu"\)\)[^;]*\.setDisabled\(why !== ""\)/);
+  assert.match(view_ts, /ui\.book_pages_why_running/);
+  assert.match(view_ts, /this\.addBookPagesMenuItem\(target, node\)/);
+  assert.match(view_ts, /integrityFpRaw\(raw\) !== page\.fp\) return/);
+  assert.match(view_ts, /chapterPagesPlan\(readable, raw => mayRewriteRaw\(raw, \{ rerun: true \}\)\)/);
+  assert.match(view_ts, /active: !!progress\?\.active \|\| !!this\.bookPagesRun/);
+  assert.match(view_ts, /rewriteBookChapterPages\(path, ids/);
+});
+
+test('T5 pages i18n: the keys exist in zh-TW, zh-CN and en with the same placeholders', () => {
+  for (const lang of ['zh-TW', 'zh-CN', 'en']) {
+    const src = fs.readFileSync(path.join(root, `i18n/${lang}.ts`), 'utf8');
+    for (const key of ['menu', 'menu_sub', 'why_running', 'ask', 'ask_skip', 'go', 'none', 'none_ok', 'progress', 'done', 'done_skip', 'stopped'])
+      assert.match(src, new RegExp(`"ui\\.book_pages_${key}":`), `${lang} ${key}`);
+  }
+});

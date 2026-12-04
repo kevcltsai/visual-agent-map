@@ -6872,3 +6872,46 @@ test('T4b read-through: an AI-locked group (nothing may be written) is not calle
   assert.equal(locked.calls.length, 0, 'nothing in the group may be written: no call');
   assert.equal((await locked.state()).readThrough.done, true);
 });
+
+// ---- T5 (book-chapter-scope): rewrite the chapter pages only ----
+const pagesRig = async () => {
+  const r = await rtRig(async request => cutDup(request), { chapters: 2 });
+  await runToEnd(r);
+  const authored = [];
+  const inner = r.script.author;
+  r.script.author = async input => { authored.push(input.nodeId); return inner(input); };
+  return { ...r, authored };
+};
+
+test('T5 rewriteChapterPages: only the chapter pages are authored and read through; the section cards stay byte for byte', async () => {
+  const r = await pagesRig();
+  const sections = [r.raw(2), r.raw(4)];
+  const callsBefore = r.calls.length;
+  const seen = [];
+  const out = await r.runs.rewriteChapterPages(r.mapPath, [r.nodes[1].id, r.nodes[3].id], (index, id) => seen.push([index, id]));
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  same(out, { done: 2, stopped: false });
+  same(seen, [[1, r.nodes[1].id], [2, r.nodes[3].id]]);
+  same(r.authored, [r.nodes[1].id, r.nodes[3].id], 'the author wrote the two pages and nothing else');
+  assert.equal(r.calls.length - callsBefore, 2, 'one read-through call per page');
+  same([r.raw(2), r.raw(4)], sections, 'the section cards are not touched');
+  assert.equal((await r.state()).phase, 'done');
+});
+
+test('T5 rewriteChapterPages: a stop lets no further page start; the pages not reached and every section stay as they were', async () => {
+  const r = await pagesRig();
+  const hold = defer(); let reached = false;
+  const inner = r.script.author;
+  r.script.author = async input => { reached = true; await hold.promise; return inner(input); };
+  const before = [1, 2, 3, 4].map(i => r.raw(i));
+  const seen = [];
+  const job = r.runs.rewriteChapterPages(r.mapPath, [r.nodes[1].id, r.nodes[3].id], index => seen.push(index));
+  while (!reached) await tick();
+  await r.runs.stop(r.mapPath);
+  hold.resolve();
+  const out = await job;
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  assert.equal(out.stopped, true); assert.equal(out.done, 0);
+  same(seen, [1], 'the second page never started');
+  same([2, 3, 4].map(i => r.raw(i)), before.slice(1), 'sections and the page not reached are unchanged');
+});

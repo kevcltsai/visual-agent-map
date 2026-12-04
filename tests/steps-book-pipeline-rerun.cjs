@@ -606,3 +606,25 @@ test('proofFixInstruction (live v5): with V1 unmet the chapter\'s research-voice
   const noVoice = R.proofFixInstruction(items, [{ id: 'C1', text: 'date' }, ...BOOK_CHECKS]);
   assert.ok(noVoice.includes('Remove: '), 'no sentences given: the note stays');
 });
+
+// ---- T5 (book-chapter-scope): rewrite the chapter pages only ----
+const { bookChapterCalls: callsPerChapter } = S.load('core/book-pipeline/estimate.ts');
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('T5 pages: the chapter pages are the chapters that have sections, numbered by their place among all chapters', () => {
+  const sections = { c1: ['s1'], c2: [], c3: ['s3', 's4'] };
+  assert.deepEqual(plain(rerunMod.chapterPagesOf({ chapters: ['c1', 'c2', 'c3'], sectionsOf: id => sections[id] ?? [] })), [{ id: 'c1', number: 1 }, { id: 'c3', number: 3 }]);
+  assert.deepEqual(plain(rerunMod.chapterPagesOf({ chapters: ['c1'], sectionsOf: () => [] })), []);
+});
+
+test('T5 pages estimate: each page costs one chapter\'s calls plus one read-through; a hand-edited page is skipped and not counted', () => {
+  const per = Object.values(callsPerChapter()).reduce((a, b) => a + b, 0) + 1;
+  assert.equal(per, 21, 'today\'s estimate: 21 calls per page');
+  const pages = [{ id: 'a', number: 1, raw: 'ok' }, { id: 'b', number: 2, raw: 'edited' }, { id: 'c', number: 4, raw: 'ok' }];
+  const plan = rerunMod.chapterPagesPlan(pages, raw => raw === 'ok');
+  assert.deepEqual(plain(plan.rewrite.map(p => p.id)), ['a', 'c']);
+  assert.deepEqual(plain(plan.skipped.map(p => p.number)), [2]);
+  assert.equal(plan.calls, 2 * per);
+  const none = rerunMod.chapterPagesPlan(pages.slice(1, 2), raw => raw === 'ok');
+  assert.equal(none.rewrite.length, 0); assert.equal(none.calls, 0);
+});

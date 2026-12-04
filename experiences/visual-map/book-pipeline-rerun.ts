@@ -2,6 +2,8 @@ import { latestStoredProof, neutralizeText } from "../../core/book-pipeline/note
 import type { PipelineStage } from "../../core/book-pipeline/model";
 import { lengthNeeded, lengthTarget, type LengthReason } from "../../core/book-pipeline/settings";
 import { BOOK_CHECK_IDS, isBookCheckId } from "../../core/book-pipeline/proof";
+import { bookChapterCalls } from "../../core/book-pipeline/estimate";
+import type { BookStructure } from "../../core/book-pipeline/structure";
 
 /**
  * Pure helpers of a single-card rerun at gate 2 (T5): the unverified sources a card names, the one-line instruction "use other
@@ -189,4 +191,25 @@ export function sameReviewResult(
     before.items.length === after.items.length &&
     before.items.every((item, at) => item === after.items[at])
   );
+}
+
+/** The chapter pages of a book: the chapters that have sections, with their chapter number, in reading order. */
+export function chapterPagesOf(
+  structure: Pick<BookStructure, "chapters" | "sectionsOf">
+): { id: string; number: number }[] {
+  return structure.chapters.flatMap((id, at) => (structure.sectionsOf(id).length ? [{ id, number: at + 1 }] : []));
+}
+
+/**
+ * "Rewrite chapter pages only": the pages that will be rewritten and the ones the reader edited by hand (skipped), and the most AI calls
+ * of the run: for each page one chapter's calls ({@link bookChapterCalls}, every step) plus the one chapter read-through call.
+ */
+export function chapterPagesPlan(
+  pages: readonly { id: string; number: number; raw: string }[],
+  mayRewrite: (raw: string) => boolean
+) {
+  const rewrite = pages.filter(page => mayRewrite(page.raw));
+  const skipped = pages.filter(page => !mayRewrite(page.raw));
+  const per = Object.values(bookChapterCalls()).reduce((sum, calls) => sum + calls, 0) + 1;
+  return { rewrite, skipped, calls: rewrite.length * per };
 }

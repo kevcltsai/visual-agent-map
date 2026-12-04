@@ -2664,6 +2664,13 @@ export default class VisualAgentMapPlugin extends Plugin {
   ): Promise<BookRerunResult> {
     return this.bookPipelineRuns.rerunCard(mapPath, nodeId, options);
   }
+  rewriteBookChapterPages(
+    mapPath: string,
+    pageIds: readonly string[],
+    onPage?: (index: number, id: string) => void
+  ): Promise<{ done: number; stopped: boolean }> {
+    return this.bookPipelineRuns.rewriteChapterPages(mapPath, pageIds, onPage);
+  }
   finishBookRun(mapPath: string): Promise<void> {
     return this.bookPipelineRuns.finishRun(mapPath);
   }

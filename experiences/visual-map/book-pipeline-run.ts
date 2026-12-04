@@ -640,7 +640,10 @@ export interface BookPipelinePorts {
   /** Production: `runAiFix(aiCalls, request, run)`: the author model's edits for the problems the proofread found. */
   aiFix?(request: AiFixRequest, run: { signal: AbortSignal; admission?: AdmissionContext }): Promise<RawAiEdit[]>;
   /** Production: `runChapterRead(aiCalls, request, run)`: the author model's cut-only edits for one chapter page and its sections. Absent: no read-through. */
-  chapterRead?(request: ChapterReadRequest, run: { signal: AbortSignal; admission?: AdmissionContext }): Promise<RawAiEdit[]>;
+  chapterRead?(
+    request: ChapterReadRequest,
+    run: { signal: AbortSignal; admission?: AdmissionContext }
+  ): Promise<RawAiEdit[]>;
   /** The whole-book proofread (its request and runner come with the book step). */
   aiBookProof?(request: AiBookProofRequest, run: AiProofRun): Promise<AiProofReview>;
   /** A drive of the map has ended (any way); queued work waits for this. Optional: fire and forget. */
@@ -847,6 +850,8 @@ interface Drive {
   overwrite: Map<string, { runId: string; operation: string; fingerprint: string }>;
   /** In memory only: the single-card rerun in progress. */
   rerun?: { nodeId: string; startedAt: number };
+  /** In memory only: a chapter-pages-only rewrite: no other card is written (no neighbour line, no seam mark, no section edit). */
+  pageOnly?: true;
   /** In memory only: the "fix again" round in progress (slots finished / slots to work on). */
   again?: { done: number; total: number };
   /** The plan a card's plan step wrote in this drive. */
@@ -1902,6 +1907,8 @@ export class BookPipelineRuns {
       avoidSources?: readonly string[];
       /** The reader's one-time permission to rewrite a hand-edited chapter: bound to this operation and the text (its integrity fingerprint) it was given for. */
       overwrite?: { operation: string; fingerprint: string };
+      /** Chapter-pages-only rewrite: the page is read through afterwards; every other card stays byte for byte. */
+      pageOnly?: true;
     } = {}
   ): Promise<BookRerunResult> {
     const swap = options.avoidSources !== undefined;
@@ -1920,9 +1927,41 @@ export class BookPipelineRuns {
       },
       true,
       swap,
-      options.overwrite
+      options.overwrite,
+      options.pageOnly
     );
     return result;
+  }
+
+  /** Chapter pages being rewritten one after the other (`rewriteChapterPages`); Stop sets `stop` so no further page starts. */
+  private readonly chapterRewrites = new Map<string, { stop: boolean }>();
+
+  /**
+   * "Rewrite chapter pages only": each given chapter page again (plan, write, chapter read-through, proofread; the usual backup), one after
+   * the other. Section cards and neighbours are never written. A stop lets no further page start; the page in hand is stopped as a
+   * rerun is. Returns the pages that finished. The caller names the pages (and leaves out the hand-edited ones).
+   */
+  async rewriteChapterPages(
+    mapPath: string,
+    pageIds: readonly string[],
+    onPage?: (index: number, id: string) => void
+  ): Promise<{ done: number; stopped: boolean }> {
+    if (this.chapterRewrites.has(mapPath)) throw new BookPipelineRunError("busy");
+    const control = { stop: false };
+    this.chapterRewrites.set(mapPath, control);
+    let done = 0;
+    try {
+      for (const [index, id] of pageIds.entries()) {
+        if (control.stop || this.disposed) break;
+        onPage?.(index + 1, id);
+        await this.rerunCard(mapPath, id, { pageOnly: true });
+        if (control.stop) break;
+        done++;
+      }
+    } finally {
+      this.chapterRewrites.delete(mapPath);
+    }
+    return { done, stopped: control.stop };
   }
 
   /** The owner's "seam checked" clears `pipeline-seam` (a proofread never does; a whole-book rewrite does, see `clearSeams`). */
@@ -1966,7 +2005,8 @@ export class BookPipelineRuns {
     /** The extra line is the program's source swap: the author gets it too. */
     swap = false,
     /** A rewrite the reader allowed over a hand-edited chapter (see {@link BookPipelineRuns.rerunCard}). */
-    overwrite?: { operation: string; fingerprint: string }
+    overwrite?: { operation: string; fingerprint: string },
+    pageOnly = false
   ): Promise<void> {
     return this.enter(mapPath, async drive => {
       const data = await this.openSaved(drive, mapPath, { allowDone: true });
@@ -2001,14 +2041,19 @@ export class BookPipelineRuns {
           const before = track ? await this.cardSnapshot(drive, nodeId) : undefined;
           const planBefore = drive.plans.get(nodeId);
           if (track) drive.rerun = { nodeId, startedAt: Date.parse(this.ports.now()) };
+          if (pageOnly) drive.pageOnly = true;
           try {
             await this.runCardJob(drive, nodeId, kinds);
           } finally {
             drive.rerun = undefined;
           }
+          // The chapter page is read against its sections (cut-only, the page alone is written) before its proofread.
+          if (pageOnly && !drive.controller.signal.aborted && drive.fatal === undefined)
+            await this.readThroughChapter(drive, nodeId);
           if (track) await this.proofAfterRerun(drive, nodeId);
           // A rerun that made a new plan: the neighbours' plans still describe the old one (no AI call, only their previous/next line).
-          if (track && drive.plans.get(nodeId) !== planBefore) await this.refreshNeighbourPlans(drive, nodeId);
+          if (track && !drive.pageOnly && drive.plans.get(nodeId) !== planBefore)
+            await this.refreshNeighbourPlans(drive, nodeId);
           finish?.(drive, track ? { before, after: await this.cardSnapshot(drive, nodeId) } : undefined);
           this.syncReviewNotes(drive);
         } finally {
@@ -2340,7 +2385,7 @@ export class BookPipelineRuns {
       drive.busy.delete(nodeId);
       // Whatever changed this card's plan or text (even a rerun that stopped half way) makes its neighbours' joins worth a look.
       const revision = cardRevision(drive.store.state, nodeId);
-      if (!this.dead(drive) && revision > base) await this.markSeams(drive, nodeId, revision);
+      if (!this.dead(drive) && !drive.pageOnly && revision > base) await this.markSeams(drive, nodeId, revision);
     }
   }
 
@@ -2539,6 +2584,8 @@ export class BookPipelineRuns {
    * (no run, finished, unreadable) leave the file as it is.
    */
   async stop(mapPath: string, options: { saved?: boolean } = {}): Promise<void> {
+    const rewrite = this.chapterRewrites.get(mapPath);
+    if (rewrite) rewrite.stop = true;
     const drive = this.drives.get(mapPath);
     if (!drive) {
       if (!options.saved) return;
@@ -4391,7 +4438,9 @@ export class BookPipelineRuns {
       );
     // Nothing to ask or write: the chapter is marked read (no call), so the proofread is not held up.
     const finish = async (result: string, counts: Record<string, number> = {}): Promise<void> => {
-      const done = await drive.store.commit(current => markReadThrough(current, fence, chapters, chapter, expected, {}, true));
+      const done = await drive.store.commit(current =>
+        markReadThrough(current, fence, chapters, chapter, expected, {}, true)
+      );
       report(done?.accepted ? result : "dropped", counts);
     };
     try {
@@ -4405,7 +4454,7 @@ export class BookPipelineRuns {
           id,
           raw: card.raw,
           prompt: card.prompt,
-          writable: !card.aiLocked && mayRewriteRaw(card.raw),
+          writable: !card.aiLocked && mayRewriteRaw(card.raw) && (!drive.pageOnly || id === pageId),
           card: {
             number: cards.length + 1,
             title: card.title,
@@ -4438,7 +4487,13 @@ export class BookPipelineRuns {
       if (this.dead(drive)) return;
       const alive = (): boolean => {
         const now = drive.store.state;
-        return !this.dead(drive) && !signal.aborted && now.runId === fence.runId && now.status === "running" && (now.stopEpoch ?? 0) === fence.stopEpoch;
+        return (
+          !this.dead(drive) &&
+          !signal.aborted &&
+          now.runId === fence.runId &&
+          now.status === "running" &&
+          (now.stopEpoch ?? 0) === fence.stopEpoch
+        );
       };
       if (!alive()) return report("dropped");
       let applied = 0;
@@ -4452,7 +4507,9 @@ export class BookPipelineRuns {
           refused += mine.length;
           continue;
         }
-        const range = root ? lengthRange(cardLengthSetting(ownerLength, each.id === pageId && !!parseCardScope(each.prompt))) : undefined;
+        const range = root
+          ? lengthRange(cardLengthSetting(ownerLength, each.id === pageId && !!parseCardScope(each.prompt)))
+          : undefined;
         const result = applyAiEdits(detailBlockOf(each.raw) ?? "", mine, mine, {
           shown: each.card.text,
           cutOnly: true,

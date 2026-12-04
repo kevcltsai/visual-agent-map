@@ -940,6 +940,17 @@ test('share dom: what the stylesheet hides in Obsidian (work-record callouts, hi
   assert.deepEqual(texts(root), ['shown plan', 'kept', 'outside a plan: kept', 'body']);
 });
 
+test('share dom: the AI proofread boxes (vam-review, folded, attention) never reach readers; other callouts stay', () => {
+  const proof = el('div', { class: 'callout', 'data-callout': 'vam-review' }, [el('div', { class: 'callout-title' }, [], 'AI 校對：查了 7 項，修了 1 處，0 處沒修好')]);
+  const folded = el('div', { class: 'callout is-collapsed', 'data-callout': 'VAM-REVIEW' }, [el('p', {}, [], 'handled')]);
+  const attention = el('div', { class: 'callout', 'data-callout': 'vam-review', 'data-callout-metadata': 'vam-attention' }, [el('p', {}, [], 'needs a look')]);
+  const info = el('div', { class: 'callout', 'data-callout': 'info' }, [el('p', {}, [], 'kept')]);
+  const root = el('div', {}, [proof, el('p', {}, [], 'body'), el('section', {}, [folded]), attention, info]);
+  assert.equal(dom.dropHiddenContent(root), 3);
+  const texts = node => [node.textContent, ...node.children.flatMap(texts)].filter(Boolean);
+  assert.deepEqual(texts(root), ['body', 'kept']);
+});
+
 test('share exporter complete: type and shape come from the note; an argument-map card is always rect; a free picture joins the pictures without its path', async () => {
   const harness = matchMapHarness({ canvasItems: [{ id: 'free1', kind: 'image', path: 'Pics/other.png', x: 3, y: 4, w: 50, h: 60 }, { id: 'bd', kind: 'boundary', members: ['a', 'b', 'free1'], label: 'Frame' }] });
   harness.exporter.source.notes.get('a').topicKind = 'hypothesis';

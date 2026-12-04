@@ -609,10 +609,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     throw new BookPipelineRunError("missing");
   }
-  /** A card the picture-book engine wrote (its `pipeline-role` front matter), also after the book's pipeline record was archived. */
+  /** A card the picture-book engine wrote (any of its front-matter fields), also after the book's pipeline record was archived. */
   private engineWrittenNote(path: string): boolean {
     const file = this.app.vault.getAbstractFileByPath(path);
-    return file instanceof TFile && !!this.app.metadataCache.getFileCache(file)?.frontmatter?.["pipeline-role"];
+    const fm = file instanceof TFile ? this.app.metadataCache.getFileCache(file)?.frontmatter : undefined;
+    return !!fm && ["pipeline-role", "pipeline-stage", "book-role"].some(key => !!fm[key]);
   }
   /** Repair: removes the repeated pictures (one address stays once) from every chapter of the book the active chapter belongs to. */
   private async dedupeBookPictures(path: string): Promise<void> {

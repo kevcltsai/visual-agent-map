@@ -1192,3 +1192,30 @@ test('leftover 01: an inline embed in a plain paragraph keeps its old block shap
   const out = clean.cleanShareMarkdown('before ![[Other]] after', { titleOf: () => undefined, embedOf: t => (t === 'Other' ? 'Body' : undefined), assets: clean.createAssetRegistry() }).markdown;
   assert.ok(out.includes('\n\n> [!vam-embed] Other\n> Body\n\n'), out);
 });
+
+test('ebook text: all six languages carry every EbookUi field, with the same placeholders; the owner-set texts are exact', () => {
+  const { ebookUiFor, ebookViewerUiExtras, ebookViewerUiFor } = load('experiences/sharing/share-ebook-text.ts');
+  const { SHARE_EBOOK_UI_EXTRA } = load('experiences/sharing/share-ebook-dictionaries.ts');
+  const all = { en: ebookUiFor('en'), 'zh-TW': ebookUiFor('zh-TW'), 'zh-CN': ebookUiFor('zh-CN'), ...SHARE_EBOOK_UI_EXTRA };
+  assert.deepEqual(Object.keys(all).sort(), ['en', 'es', 'ja', 'ko', 'zh-CN', 'zh-TW']);
+  const keys = Object.keys(all.en).sort();
+  assert.equal(keys.length, 20);
+  const holes = text => (text.match(/\{\d\}/g) ?? []).join();
+  for (const [lang, ui] of Object.entries(all)) {
+    assert.deepEqual(Object.keys(ui).sort(), keys, lang);
+    for (const key of keys) {
+      assert.ok(typeof ui[key] === 'string' && ui[key].trim(), `${lang}.${key}`);
+      assert.equal(holes(ui[key]), holes(all.en[key]), `${lang}.${key} placeholders`);
+    }
+  }
+  assert.deepEqual(['zh-TW', 'zh-CN', 'en', 'ja', 'ko', 'es'].map(lang => all[lang].imprint), ['VAM 出版', 'VAM 出版', 'A VAM Book', 'VAM 出版', 'VAM 출판', 'Un libro VAM']);
+  assert.equal(all['zh-TW'].invite, '這本書是用 VAM 做的，你也可以做一本');
+  assert.equal(all['zh-TW'].aboutVam, '認識 VAM');
+  assert.equal(all['zh-TW'].madeWith, '本書以 VAM 製作');
+  const extras = plain(ebookViewerUiExtras(['en', 'ja', 'fr']));
+  assert.equal(extras.uiByLanguage.ja.imprint, 'VAM 出版');
+  assert.equal(extras.uiByLanguage.ja.layout, 'レイアウト', 'the viewer text is in the same block');
+  assert.equal(extras.uiByLanguage.fr.imprint, 'A VAM Book', 'an unknown language shows English');
+  assert.equal(extras.languageNames.ja, '日本語');
+  assert.equal(ebookViewerUiFor('en').nextChapter, 'Next chapter');
+});

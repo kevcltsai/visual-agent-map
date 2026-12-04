@@ -406,6 +406,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "book-chapter-read.en": {
+      "builder": "core/steps/book-pipeline/chapter-read.ts chapterReadStep",
+      "language": "en",
+      "schema": true
+    },
+    "book-chapter-read.zh": {
+      "builder": "core/steps/book-pipeline/chapter-read.ts chapterReadStep",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "book-chapter-read.zh-CN": {
+      "builder": "core/steps/book-pipeline/chapter-read.ts chapterReadStep",
+      "language": "zh-CN",
+      "schema": true
+    },
     "book-consistency.en": {
       "builder": "core/steps/book-pipeline/consistency.ts consistencyStep",
       "language": "en",

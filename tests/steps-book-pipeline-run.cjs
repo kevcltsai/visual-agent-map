@@ -4253,18 +4253,19 @@ test('worst-case calls with picture search: every step uses its whole allowance 
     assert.equal(s.phase, 'done');
     assert.equal(s.budget.used, calls, 'the budget counts exactly the calls made');
     const estimate = bookStartEstimate(titles.length, titles.length).calls;
-    assert.equal(estimate, (titles.length >= 3 ? 7 : 6) + 20 * titles.length, 'the estimate is the whole-book calls (the plan edit with three cards or more) and 20 per card (3 of them picture looks, 1 the diagram call); the covers add nothing');
+    assert.equal(estimate, (titles.length >= 3 ? 7 : 6) + Math.floor(Math.max(0, titles.length - 1) / 2) + 20 * titles.length, 'the estimate is the whole-book calls (the plan edit with three cards or more, one possible chapter read-through per two further cards) and 20 per card (3 of them picture looks, 1 the diagram call); the covers add nothing');
     counted.set(`${variant}:${titles.length}`, calls);
     if (variant === 'cover-bare-root') {
       assert.ok(coverAsked >= 1, 'the bare root searched for its cover alone');
       assert.ok(calls <= estimate, `${titles.length} cards, bare root: ${calls} calls within the estimate ${estimate}`);
       assert.equal(calls, counted.get(`plain:${titles.length}`) - 4 - 3 - 1 + 2, 'the bare root swaps its own picture searches, looks and diagram call (none: no slots) for the one cover search with its language retry');
     } else {
-      assert.equal(calls, estimate, `${titles.length} cards: every card with picture slots spends its whole allowance, and the cover adds none: the real maximum is the estimate`);
+      // This flat book has no chapter page, so none of the estimate's possible read-through calls (one per two further cards) is made.
+      assert.equal(calls + Math.floor(Math.max(0, titles.length - 1) / 2), estimate, `${titles.length} cards: every card with picture slots spends its whole allowance, and the cover adds none: the real maximum is the estimate (less the read-throughs a flat book never makes)`);
       assert.equal(calls, counted.get(`plain:${titles.length}`), 'with and without a cover the same number of calls');
     }
     assert.ok(calls <= estimate && calls <= 300);
-    if (titles.length === 10 && variant === 'plain') assert.equal(estimate, 207);
+    if (titles.length === 10 && variant === 'plain') assert.equal(estimate, 211);
   }
   }
 });
@@ -6706,8 +6707,8 @@ test('token limit: a new run takes the root card\'s tokenLimit, else the automat
   assert.equal((await startWith({}, 1_000_000)).state.budget.tokenLimit, 1_000_000, 'even below the estimate: the owner decides');
   const titles = Array.from({ length: 20 }, (_, i) => `T${i}`);
   const big = (await startWith({ titles }, undefined)).state.budget;
-  assert.equal(big.limit, 814, '20 cards: the call cap is twice the estimate (2 x 407)');
-  assert.equal(big.tokenLimit, Math.ceil(407 * 35_000 * 1.2), '20 cards: the automatic token limit follows the estimate plus a fifth');
+  assert.equal(big.limit, 832, '20 cards: the call cap is twice the estimate (2 x 416)');
+  assert.equal(big.tokenLimit, Math.ceil(416 * 35_000 * 1.2), '20 cards: the automatic token limit follows the estimate plus a fifth');
   assert.equal((await startWith({ titles }, 100_000_000)).state.budget.tokenLimit, 100_000_000);
   // The limit is stored in the run: changing the setting later is not re-read.
   typed.r.ports.readCard = async path => ({ ...(await typed.base(path)), tokenLimit: 999_000_000 });

@@ -620,7 +620,7 @@ test('start card without editSettings (the fallback; the folded card with the re
   assert.ok(modal.isOpen);
   assert.equal(h.entries.length, 0, 'nothing starts before the owner presses Start');
   const all = texts(modal.modalEl);
-  assert.ok(all.includes('3 張卡 · 約 40 分鐘 · 約 235 萬 token（上限 1,000 萬）'), all.join('|'));
+  assert.ok(all.includes('3 張卡 · 約 40 分鐘 · 約 238 萬 token（上限 1,000 萬）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
   assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined, 'no collapsed block without editSettings: the settings are always open');
@@ -660,7 +660,7 @@ test('start card: the four dropdowns (plan, author, pictures, proofread) carry t
   assert.notEqual(h.plugin.settings.bookWriteModel, 'claude:sonnet', 'a pick is not saved while the card is open');
   assert.equal(h.ctl.saves.length, 0);
   const after = texts(modal.modalEl).find(x => x.startsWith('3 張卡 · '));
-  assert.match(before, /約 235 萬 token（上限 1,000 萬）/); assert.match(after, /約 235 萬 token（上限 1,000 萬）/);
+  assert.match(before, /約 238 萬 token（上限 1,000 萬）/); assert.match(after, /約 238 萬 token（上限 1,000 萬）/);
   assert.notEqual(before, after, 'the time follows the model');
   cardButton(modal, '開始').click(); await dom.tick();
   assert.equal(h.plugin.settings.bookWriteModel, 'claude:sonnet', 'Start saves the pick');
@@ -823,21 +823,21 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   assert.equal(JSON.stringify(start.bookChapterCalls()), JSON.stringify({ plan: 1, write: 4, images: 4, look: 3, diagram: 1, proof: 2, aiProof: 5 }));
   const per = start.bookChapterCalls();
   assert.equal(per.plan + per.write + per.images + per.look + per.diagram + per.proof + per.aiProof, 20, 'at most 20 calls a chapter (only the first write searches for pictures; at most 3 looks; one diagram call)');
-  assert.equal(start.bookWholeCalls(3), 7, 'three cards: one more call, the chief editor\'s pass over the plans');
+  assert.equal(start.bookWholeCalls(3), 8, 'three cards: one more call, the chief editor\'s pass over the plans, and one chapter read-through at most');
   assert.equal(start.bookWholeCalls(2), 6, 'the whole-book plan, the whole-book AI proofread and 2 x (fix + re-check)');
   assert.equal(start.bookWholeCalls(1), 1, 'one chapter: nothing to compare across chapters');
-  assert.equal(start.bookStartEstimate(10, 4).calls, 207, '7 + 20 x 10 (the covers add nothing: the real maximum)');
-  assert.equal(start.bookStartEstimate(10, 10).calls, 207, 'the trial size does not change the calls (no second trial fix round)');
+  assert.equal(start.bookStartEstimate(10, 4).calls, 211, '11 + 20 x 10 (the covers add nothing: the real maximum; 11 = 7 + 4 chapter read-throughs at most)');
+  assert.equal(start.bookStartEstimate(10, 10).calls, 211, 'the trial size does not change the calls (no second trial fix round)');
   assert.equal(start.bookStartEstimate(2, 2).calls, 46);
   assert.equal(start.bookStartEstimate(1, 1).calls, 21, 'one card: 1 + 20, no whole-book proofread');
-  assert.equal(start.bookStartEstimate(15, 3).calls, 307, 'the worst case of 15 cards is above the 300 limit: the run pauses there, and the card says so');
-  assert.equal(start.bookStartEstimate(15, 3).tokens, 307 * 35_000, 'tokens = calls x 35,000');
-  assert.equal(start.bookStartEstimate(15, 3).limit, Math.ceil(307 * 35_000 * 1.2), 'automatic limit = the estimate plus a fifth');
+  assert.equal(start.bookStartEstimate(15, 3).calls, 314, 'the worst case of 15 cards is above the 300 limit: the run pauses there, and the card says so');
+  assert.equal(start.bookStartEstimate(15, 3).tokens, 314 * 35_000, 'tokens = calls x 35,000');
+  assert.equal(start.bookStartEstimate(15, 3).limit, Math.ceil(314 * 35_000 * 1.2), 'automatic limit = the estimate plus a fifth');
   assert.equal(start.bookStartEstimate(10, 4).limit, 10_000_000, 'a small book: the 10 million floor');
   assert.equal(start.bookStartEstimate(15, 3).mayExceed, false, 'automatic never warns');
   assert.equal(start.bookStartEstimate(15, 3, undefined, 5_000_000).limit, 5_000_000);
   assert.equal(start.bookStartEstimate(15, 3, undefined, 5_000_000).mayExceed, true, 'a typed limit below the estimate warns');
-  assert.equal(start.bookStartEstimate(15, 3, undefined, 10_745_000).mayExceed, false);
+  assert.equal(start.bookStartEstimate(15, 3, undefined, 10_990_000).mayExceed, false);
   assert.equal(start.bookStartEstimate(20, 99).calls, start.bookStartEstimate(20, 20).calls, 'a trial cannot be larger than the book');
   // Time: the 20 s plan, the trial round and three rounds of five, each card plan + 2 x (write + author check) + 2 searches + 2 expand writes + the AI
   // proofread (1 check + 2 x (fix as a write + check); an assumption, not measured), then the whole-book AI proofread the same way.
@@ -855,9 +855,9 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   assert.equal(start.bookStartEstimate(10, 4, owner).seconds, 20 + 20 + (1 + 2) * perCard + aiProof, '4 trial cards: 1 round; 6 more: 2 rounds');
   assert.equal(start.bookStartEstimate(10, 10, owner).seconds, 20 + 20 + 2 * perCard + aiProof, '10 trial cards: 2 rounds');
   lang('zh-TW');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 55 分鐘 · 約 1,075 萬 token（上限 1,289 萬）');
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 55 分鐘 · 約 1,099 萬 token（上限 1,319 萬）');
   lang('en');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 55 minutes · about 10.7M tokens (limit 12.9M)");
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 55 minutes · about 11M tokens (limit 13.2M)");
   lang('zh-TW');
 });
 
@@ -1960,11 +1960,11 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
 test('P4 words in en and zh-CN; the start dialog line is the card count, time and calls only (no preface/chapter/section breakdown, 2026-11-23); card menu line', () => {
   const est = () => bundle.bookStartEstimateText(bundle.bookStartEstimate(10, 4));
   lang('zh-TW');
-  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 725 萬 token（上限 1,000 萬）$/);
+  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 739 萬 token（上限 1,000 萬）$/);
   lang('en');
-  assert.match(est(), /^10 cards · about \d+ minutes · about 7.2M tokens \(limit 10M\)$/);
+  assert.match(est(), /^10 cards · about \d+ minutes · about 7.4M tokens \(limit 10M\)$/);
   lang('zh-CN');
-  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 725 万 token（上限 1,000 万）$/);
+  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 739 万 token（上限 1,000 万）$/);
   lang('en');
   assert.equal(tr('ui.book_progress_writing_cards_0_1', 3, 6), 'Writing · 3/6 cards done');
   assert.equal(tr('ui.book_stopped_done_cards_0_1', 3, 6), 'Stopped · 3/6 cards done');

@@ -145,12 +145,12 @@ test('book-token-limit: reads a number or numeric string held to 1M..500M; anyth
   assert.deepEqual(plain(bookTokenLimitFrontmatter(1)), { 'book-token-limit': 1_000_000 });
 });
 
-test('estimate: the call formulas live in core and are unchanged; tokens = calls x 35,000; the automatic token limit is max(10M, 1.2 x estimate); the internal call cap is max(300, 2 x calls)', () => {
-  assert.equal(bookEstimatedCalls(10), 207); assert.equal(bookEstimatedCalls(15), 307); assert.equal(bookEstimatedCalls(1), 21); assert.equal(bookEstimatedCalls(2), 46);
-  assert.equal(bookEstimatedTokens(20), 407 * 35_000);
-  assert.equal(bookAutoTokenLimit(2), 10_000_000, 'a small book: the floor'); assert.equal(bookAutoTokenLimit(10), 10_000_000, '207 x 35k x 1.2 = 8.7M: still the floor');
-  assert.equal(bookAutoTokenLimit(15), Math.ceil(307 * 35_000 * 1.2)); assert.equal(bookAutoTokenLimit(20), Math.ceil(407 * 35_000 * 1.2));
-  assert.equal(bookCallCap(2), 300); assert.equal(bookCallCap(10), 414); assert.equal(bookCallCap(20), 814);
+test('estimate: the call formulas live in core (the whole-book layer adds one chapter read-through per possible chapter page); tokens = calls x 35,000; the automatic token limit is max(10M, 1.2 x estimate); the internal call cap is max(300, 2 x calls)', () => {
+  assert.equal(bookEstimatedCalls(10), 211); assert.equal(bookEstimatedCalls(15), 314); assert.equal(bookEstimatedCalls(1), 21); assert.equal(bookEstimatedCalls(2), 46);
+  assert.equal(bookEstimatedTokens(20), 416 * 35_000);
+  assert.equal(bookAutoTokenLimit(2), 10_000_000, 'a small book: the floor'); assert.equal(bookAutoTokenLimit(10), 10_000_000, '211 x 35k x 1.2 = 8.9M: still the floor');
+  assert.equal(bookAutoTokenLimit(15), Math.ceil(314 * 35_000 * 1.2)); assert.equal(bookAutoTokenLimit(20), Math.ceil(416 * 35_000 * 1.2));
+  assert.equal(bookCallCap(2), 300); assert.equal(bookCallCap(10), 422); assert.equal(bookCallCap(20), 832);
 });
 
 test('book-token-limit: the root note round-trips it without touching the six settings or the source check; automatic removes the key', async () => {

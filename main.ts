@@ -7,7 +7,7 @@ import { registerBookPlanView } from "./experiences/visual-map/book-plan-view";
 import { registerBookFigures } from "./experiences/book-figures/register";
 import { registerMermaidZoom, type MermaidZoomHandle } from "./experiences/mermaid-zoom/register";
 import { KnowledgeIndex } from "./experiences/visual-map/knowledge-retrieval";
-import { VisualAgentMapView, VIEW_TYPE } from "./experiences/visual-map/view";
+import { probeBookImage, VisualAgentMapView, VIEW_TYPE } from "./experiences/visual-map/view";
 import { CARD_COMMANDS, commandTitleKey } from "./experiences/visual-map/card-actions";
 import { NodeDetailsSidebar, type PaneIntent } from "./experiences/visual-map/node-details-sidebar";
 import type { SidePanelRoom } from "./experiences/visual-map/living-editor-room";
@@ -1060,10 +1060,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       void this.bookPipelineRuns.stop(input.mapPath).catch(() => undefined);
       return { outcome: "cancelled" };
     },
-    probeImage: async (url, signal) => {
-      const view = this.views()[0];
-      return view ? view.probeBookImage(url, signal) : { ok: false, reason: "no_view" };
-    },
+    probeImage: (url, signal) => probeBookImage(url, signal),
     backupNote: (path, raw) => this.backupBookNote(path, raw),
     writeOpenIssues: (folder, language, content, existingOnly) =>
       writeOpenIssuesFile(

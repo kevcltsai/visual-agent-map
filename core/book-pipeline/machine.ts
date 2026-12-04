@@ -653,7 +653,8 @@ export function markReadThrough(
 ): Committed {
   if (data.runId !== fence.runId || data.status !== "running" || (data.stopEpoch ?? 0) !== fence.stopEpoch)
     return { state: data, accepted: false };
-  if ((data.bookProof && !pageOnly) || readThroughEntry(data, chapter) !== expected) return { state: data, accepted: false };
+  if ((data.bookProof && !pageOnly) || readThroughEntry(data, chapter) !== expected)
+    return { state: data, accepted: false };
   const next = clone(data);
   for (const [id, body] of Object.entries(changed)) {
     if (!effectiveOrder(next).includes(id)) continue;

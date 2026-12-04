@@ -323,7 +323,11 @@ export function applyProseChecks(
       return {
         ...item,
         status: "unmet" as const,
-        note: translateNote(language, "detail.book_check_section_heading_0", headings.map(title => `〈${title}〉`).join(""))
+        note: translateNote(
+          language,
+          "detail.book_check_section_heading_0",
+          headings.map(title => `〈${title}〉`).join("")
+        )
       };
     if (item.id === BOOK_CHECK_IDS.repeat && previews.length)
       return {

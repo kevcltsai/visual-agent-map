@@ -44,7 +44,10 @@ export interface ProofreadRequest extends BookStepBase {
 /** The repetition item's extra sentence for a card of a chapter with sections: who owns what in the group (the plan's data, not instructions). */
 export function groupScopeText(group: AuthorGroup | undefined): string {
   if (!group) return "";
-  const cards = [{ ...group.page, current: group.self === "page" }, ...group.sections.map(card => ({ ...card, current: !!card.current }))];
+  const cards = [
+    { ...group.page, current: group.self === "page" },
+    ...group.sections.map(card => ({ ...card, current: !!card.current }))
+  ];
   const lines = cards.map(card => ({
     title: card.title,
     owns: card.owns,

@@ -80,7 +80,7 @@ function dialog({ exporter = fakeExporter(), runner = fakeRunner(), host = {}, c
   class Modal { constructor(app) { this.app = app; this.titleEl = element('title'); this.contentEl = element('content'); this.modalEl = element('modal'); this.modalEl.children.push(this.contentEl); }
     open() { this.onOpen(); } close() { this.onClose(); } }
   class Setting {
-    constructor(parent) { this.row = parent.createDiv('setting'); this.disabled = false; Setting.all.push(this); }
+    constructor(parent) { this.row = parent.createDiv('setting'); this.settingEl = this.row; this.disabled = false; Setting.all.push(this); }
     setName(v) { this.name = v; this.row.createDiv({ text: v }); return this; }
     setDesc(v) { this.desc = v; this.row.createDiv({ text: v }); return this; }
     setHeading() { return this; }
@@ -669,4 +669,13 @@ test('share dialog persona-35: a toggle description follows the toggle state', a
   assert.equal(images.desc.startsWith(img ? 'On:' : 'Off:'), true, images.desc);
   images.toggle.fn(!img);
   assert.equal(images.desc.startsWith(img ? 'Off:' : 'On:'), true, images.desc);
+});
+
+test('share dialog: changing "Opens on" after saving clears the Saved line, because the file on disk keeps the old value', async () => {
+  const d = dialog({ map: { ...baseMap, bookPipeline: {} } });
+  await open(d);
+  d.button('Save…').listeners.click();
+  await until(() => /Saved 我的地圖\.html/.test(d.text()), 'saved line');
+  d.setting('Opens on').dropdown.fn('map');
+  assert.doesNotMatch(d.text(), /Saved 我的地圖\.html/);
 });

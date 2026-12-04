@@ -412,6 +412,7 @@ export class ShareModal extends Modal {
   /** Only the opening page changed: assemble again from what is cached; the translation and the build stay. */
   private reassemble(): void {
     if (this.busy || this.closed) return;
+    this.savedText = "";
     if (this.phase === "done") this.applyTranslation();
     else this.refreshOriginal();
     this.render();

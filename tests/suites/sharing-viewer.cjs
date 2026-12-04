@@ -3031,3 +3031,40 @@ test('sharing viewer reading page: edge books (only a root, very long titles, an
     for (const file of [rootOnly, edgeCase]) fs.rmSync(file, { force: true });
   }
 });
+
+const NARROW_BAR = `(() => {
+  const bar = document.querySelector('.vam-toolbar').getBoundingClientRect();
+  const controls = Array.from(document.querySelectorAll('.vam-toolbar button, .vam-toolbar select')).filter(el => getComputedStyle(el).display !== 'none' && el.getClientRects().length);
+  return {
+    barHeight: Math.round(bar.height), overflow: document.documentElement.scrollWidth - window.innerWidth,
+    controls: controls.map(el => { const r = el.getBoundingClientRect(); return { cls: el.className, w: Math.round(r.width), h: Math.round(r.height), inView: r.left >= -0.5 && r.right <= window.innerWidth + 0.5 }; })
+  };
+})()`;
+function assertNarrowBar(bar, where) {
+  assert.ok(bar.barHeight <= 56, `bar is one row ${where}: ${bar.barHeight}`);
+  assert.ok(bar.overflow <= 0, `no horizontal overflow ${where}: ${bar.overflow}`);
+  assert.ok(bar.controls.some(c => /vam-language/.test(c.cls)), `language select is in the bar ${where}`);
+  for (const c of bar.controls) assert.ok(c.inView && c.w >= 44 && c.h >= 44, `control ${c.cls} whole and at least 44px ${where}: ${JSON.stringify(c)}`);
+}
+test('sharing viewer narrow bar: a multi-language book switched from reading to the map, and a map page with notes open, stay one row without overflow at 320px in es', async t => {
+  const book = await bookPage(t, 'book-narrow-es', ['--book', 'read', '--translate', 'en,ja,es', '--content-language', 'en'], 320, 640, async ({ evaluate, click, shot }) => {
+    await evaluate(`(() => { const s = document.querySelector('.vam-read-lang'); s.value = 'es'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await click('.vam-read-map');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const bar = await evaluate(NARROW_BAR);
+    await shot('map-from-reading-es');
+    return bar;
+  });
+  if (book) assertNarrowBar(book, 'book map from reading (es)');
+  const plain = await bookPage(t, 'map-narrow-es', ['--translate', 'en,ja,es', '--content-language', 'en'], 320, 640, async ({ evaluate, click, shot }) => {
+    await evaluate(`(() => { const s = document.querySelector('.vam-language'); s.value = 'es'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await click('[data-node-id="heat"]');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const bar = await evaluate(NARROW_BAR);
+    await shot('note-open-es');
+    return bar;
+  });
+  if (plain) assertNarrowBar(plain, 'map with note open (es)');
+});

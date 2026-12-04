@@ -23,7 +23,8 @@ export { bookStructure } from "./core/book-pipeline/structure";
 const { setUiLanguage } = bundle;
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
+// The book menu rows close the menu and then run their action in a timer (setTimeout 0), so settle lets timers fire first.
+const settle = async () => { await new Promise(resolve => setTimeout(resolve, 5)); for (let i = 0; i < 20; i++) await tick(); };
 const defer = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const all = (el, cls) => dom.findAll(el, i => (i.cls ?? '').split(/\s+/).includes(cls));
 const one = (el, cls) => all(el, cls)[0];

@@ -210,3 +210,13 @@ test('the page has two sections: 要修的 (with its one-line explanation) first
   assert.match(oi.composeOpenIssuesNote({ bookTitle: 'Art', language: 'en', checked: 0, issues: [issue({ reason: 'few_images', source: 'chapter' })] }), /### To fix: 0\n[\s\S]*### Worth a look before sharing: 1 notices/);
   assert.match(oi.composeOpenIssuesNote({ bookTitle: '艺术', language: 'zh-CN', checked: 0, issues: [issue()] }), /### 要修的：1 项/);
 });
+
+test('too long is an advisory hint (owner decision 2026-12-04), too short stays must-fix', () => {
+  assert.deepEqual([...oi.advisoryReasonsOf('length unmet: length:over:241:100-200:字:v2')], ['too_long']);
+  assert.equal(oi.advisoryReasonsOf('length unmet: length:under:79:100-200:字:v2').length, 0);
+  assert.equal(oi.severityOf({ source: 'chapter', reason: 'too_long' }), 'advisory');
+  assert.equal(oi.severityOf({ source: 'chapter', reason: 'too_short' }), 'must');
+  const text = oi.composeOpenIssuesNote({ bookTitle: 'Art', language: 'zh-TW', checked: 0, issues: [{ source: 'chapter', chapterTitle: 'Sleeping Well', problem: '', reason: 'too_long' }] });
+  assert.match(text, /### .*分享前/);
+  assert.match(text, /- Sleeping Well：字數高於設定的上限/);
+});

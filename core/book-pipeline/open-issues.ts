@@ -29,7 +29,8 @@ const ADVISORY_REASONS: ReadonlySet<string> = new Set([
   "few_images",
   "image_mismatch",
   "facts_unverified",
-  "diagram_fallback"
+  "diagram_fallback",
+  "too_long"
 ]);
 /** The severity of an item: the cover and the reasons above are advisory, everything else must be fixed. */
 export const severityOf = (issue: Pick<BookOpenIssue, "source" | "reason" | "severity">): "must" | "advisory" =>
@@ -44,6 +45,7 @@ export function advisoryReasonsOf(issue: string): string[] {
   if (/(?:^|\s)images:(?:under:\d+:\d+|limited)(?=\s|$)/.test(issue)) out.push("few_images");
   if (/(?:^|\s)images:off:\d/.test(issue) || /image_\d+_mismatch/.test(issue)) out.push("image_mismatch");
   if (/(?:^|\s)images:drawn(?=\s|$)/.test(issue)) out.push("diagram_fallback");
+  if (/(?:^|\s)length:over:\d+:/.test(issue)) out.push("too_long");
   if (/^source notice:.*\bfacts_unverified\b/.test(issue)) out.push("facts_unverified");
   return out;
 }

@@ -2825,29 +2825,15 @@ const lengthAuthor = (r, seen, first, later) => async input => {
   return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
 };
 
-test('T10c length: a chapter over the range gets the one auto-fix whose author instruction says to shorten; when the redo fits it ends checked with no length issue', async () => {
-  const seen = [];
-  const r = await lenRig();
-  // chapter 1 first too long, then right; the others are right
-  r.script.author = async input => lengthAuthor(r, seen, input.nodeId === r.nodes[1].id ? 400 : 150, 150)(input);
-  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const redo = seen.filter(([id, instruction]) => id === r.nodes[1].id && instruction !== undefined);
-  assert.equal(redo.length, 1);
-  assert.match(redo[0][1], /shorten/); assert.match(redo[0][1], /100 to 200/);
-  assert.equal((await r.state()).autoFixes[r.nodes[1].id], 1);
-  assert.equal(stageOf(r.raw(1)), 'checked');
-  assert.equal((await r.note(1)).pipelineIssue ?? '', '');
-});
-
-test('T10c length: with the one auto-fix spent and the chapter still outside the range the card stays needs-review with the `length unmet:` token (not checked)', async () => {
+test('T10c length: a chapter over the range is only a hint (owner decision 2026-12-04): no auto-fix, it ends checked and keeps the `length unmet:` notice token, whatever its size', async () => {
   const seen = [];
   const r = await lenRig();
   r.script.author = lengthAuthor(r, seen, 500, 500);
   await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  assert.equal(stageOf(r.raw(1)), 'checked', 'over the limit does not hurt reading: not needs-review');
   assert.match((await r.note(1)).pipelineIssue, /^length unmet: length:over:\d+:100-200:字:v\d+$/);
-  assert.equal((await r.state()).autoFixes[r.nodes[1].id], 1, 'only one automatic redo');
-  assert.equal(seen.filter(([id, instruction]) => id === r.nodes[1].id && instruction !== undefined).length, 1);
+  assert.equal(((await r.state()).autoFixes ?? {})[r.nodes[1].id] ?? 0, 0, 'no automatic redo');
+  assert.equal(seen.filter(([id, instruction]) => id === r.nodes[1].id && instruction !== undefined).length, 0);
 });
 
 test('T10c length: a chapter that is too short is asked for new text in change blocks; a failed fact and the length together keep both in the issue and in the one instruction', async () => {
@@ -3122,7 +3108,7 @@ test('fix in place (live v4): a process note the expansion leaves in is deleted 
   assert.ok(!detail.includes('現有資料不足') && !detail.includes('沒有查到') && detail.includes(kept) && detail.includes('### 採收時間'), detail);
 });
 
-test('T10c length v2 (200-300): captions never count; 319 prose with a caption (366 in all) is checked with no fix, and a fix that lands at 320 prose stays needs-review (strict maximum)', async () => {
+test('T10c length v2 (200-300): captions never count; 319 prose with a caption (366 in all) is checked with no fix, and a 400 prose chapter is checked too with an over-length notice (a hint, not needs-review)', async () => {
   const seen = [];
   const r = await lenRig({}, '每章 200–300 字');
   const figure = `![P1](https://upload.wikimedia.org/wikipedia/commons/a/ab/P1.jpg)\n${'圖'.repeat(47)}`;
@@ -3139,10 +3125,9 @@ test('T10c length v2 (200-300): captions never count; 319 prose with a caption (
   assert.equal(seen.filter(([id, req]) => id === r.nodes[2].id && req !== undefined).length, 0, '319 prose: no fix round');
   assert.equal(stageOf(r.raw(2)), 'checked');
   assert.equal((await r.note(2)).pipelineIssue ?? '', '');
-  assert.equal(seen.filter(([id, req]) => id === r.nodes[1].id && req !== undefined).length, 1, 'one fix round for the long chapter');
-  assert.ok((await r.note(1)).detail.includes('圖'.repeat(47)), 'the picture stayed through the fix');
-  assert.equal(stageOf(r.raw(1)), 'needs-review');
-  assert.equal((await r.note(1)).pipelineIssue, 'length unmet: length:over:320:200-300:字:v2');
+  assert.equal(seen.filter(([id, req]) => id === r.nodes[1].id && req !== undefined).length, 0, 'an over-length chapter is not rewritten');
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  assert.equal((await r.note(1)).pipelineIssue, 'length unmet: length:over:400:200-300:字:v2');
 });
 
 test('T10c length (strict after the fix round): an expansion that lands between 0.8x and the minimum is not silently accepted: needs-review with the length reason; the redo asked for the minimum at least', async () => {
@@ -3281,7 +3266,7 @@ test('T10c length expand: the redo keeps the card\'s Summary (keepSummary reache
   assert.equal(calls[1].keepSummary, true, 'the expansion keeps it');
 });
 
-test('T10c length: a single-card rerun (job) has no automatic redo; an over-length chapter stays needs-review with the length issue', async () => {
+test('T10c length: a single-card rerun (job) has no automatic redo; an over-length chapter ends checked with the length notice', async () => {
   const r = await lenRig();
   await finish(r);
   assert.equal(stageOf(r.raw(1)), 'needs-review', 'the first run wrote a 25 character chapter, below the range');
@@ -3292,7 +3277,7 @@ test('T10c length: a single-card rerun (job) has no automatic redo; an over-leng
   assert.equal(seen.filter(([id]) => id === r.nodes[1].id).length, 1, 'one write, no redo');
   assert.ok(seen.every(([, instruction]) => instruction === undefined || typeof instruction === 'string'));
   assert.equal((await r.state()).autoFixes[r.nodes[1].id], fixes, 'the job did not spend an automatic redo');
-  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  assert.equal(stageOf(r.raw(1)), 'checked');
   assert.match((await r.note(1)).pipelineIssue, /length:over:/);
 });
 

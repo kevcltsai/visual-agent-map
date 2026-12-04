@@ -4735,15 +4735,13 @@ export class BookPipelineRuns {
       if (issue.trim() === `images unmet: ${coverOffToken}`) continue;
       const reason = /length:under/.test(issue)
         ? "too_short"
-        : /length:over/.test(issue)
-          ? "too_long"
-          : /no_body|no_text/.test(issue)
-            ? "no_text"
-            : /hand_edited/.test(issue)
-              ? "hand_edited"
-              : /^(plan|write|proof) failed/.test(issue)
-                ? "step_failed"
-                : "";
+        : /no_body|no_text/.test(issue)
+          ? "no_text"
+          : /hand_edited/.test(issue)
+            ? "hand_edited"
+            : /^(plan|write|proof) failed/.test(issue)
+              ? "step_failed"
+              : "";
       // What the status line itself says, once none of the older causes is: the reason a person can act on. Picture tokens are never that reason.
       const found =
         reason ||
@@ -7173,7 +7171,8 @@ export class BookPipelineRuns {
     return {
       kind: "ok",
       after: async () => {
-        const rewrite = verdict.aggregate === "needs-review" || !!length;
+        // Too short needs a look (expand or rewrite); too long does not hurt reading, so it is only a hint on a checked chapter.
+        const rewrite = verdict.aggregate === "needs-review" || length?.kind === "under";
         // A picture problem is an advisory notice, never needs-review: the chapter is checked and keeps the notice in its issue field.
         const stage = rewrite ? "needs-review" : "checked";
         if (rewrite && !drive.job && autoFixesOf(drive.store.state, nodeId) === 0) {

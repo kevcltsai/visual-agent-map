@@ -357,6 +357,6 @@ a.vam-node-link { cursor: pointer; }
   .vam-read-menu, .vam-read-intoc { display: none; }
   .vam-read-bar-install { display: inline-flex; }
   .vam-read-toc { display: block; flex: none; width: 260px; }
-  .vam-read-toc-item { min-height: 36px; padding-top: 4px; padding-bottom: 4px; font-size: var(--font-ui-small); }
+  .vam-read-toc-item { font-size: var(--font-ui-small); }
   .vam-read-column { padding-top: 16px; }
 }

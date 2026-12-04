@@ -437,7 +437,7 @@ async function dumpDomLight(chrome, directory, url, timeoutMs = 60000, drive = u
     socket.onmessage = event => { const message = JSON.parse(event.data); pending.get(message.id)?.(message); if (message.method) { for (const resolve of eventWaiters.get(message.method) ?? []) resolve(); eventWaiters.delete(message.method); } };
     const send = (method, params = {}) => new Promise((resolve, reject) => {
       const mine = ++id;
-      pending.set(mine, message => (message.error ? reject(new Error(message.error.message)) : resolve(message.result)));
+      pending.set(mine, message => (message.error ? reject(new Error(`${message.error.message} [${method} ${JSON.stringify(params).slice(0, 200)}]`)) : resolve(message.result)));
       socket.send(JSON.stringify({ id: mine, method, params }));
     });
     // A promise for the next time Chrome sends this event; ask for it before the call that causes the event, so it cannot be missed.
@@ -793,6 +793,7 @@ function pageTools(send) {
   const centerOf = selector => evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   const click = async selector => {
     const point = await centerOf(selector);
+    assert.ok(point, `click target exists: ${selector}`);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
@@ -2595,7 +2596,7 @@ const READING_AUDIT = `(() => {
     pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, scrollOverflow: scroller.scrollWidth - scroller.clientWidth,
     minFont: Math.min(...text.map(el => parseFloat(getComputedStyle(el).fontSize))),
     imgs: Array.from(document.querySelectorAll('.vam-read-note img')).map(img => ({ w: img.getBoundingClientRect().width, col: colBox.width })),
-    covered, small, columnWidth: colBox.width, columnLeft: colBox.left - scroller.getBoundingClientRect().left, columnRight: scroller.getBoundingClientRect().right - colBox.right
+    covered, small, columnWidth: colBox.width, columnLeft: colBox.left - scroller.getBoundingClientRect().left, columnRight: scroller.getBoundingClientRect().left + scroller.clientWidth - colBox.right, scrollbar: scroller.offsetWidth - scroller.clientWidth
   };
 })()`;
 const READING_STATE = `(() => {
@@ -2626,13 +2627,13 @@ const MAP_STATE = `(() => {
   };
 })()`;
 
-async function bookPage(t, name, args, width, height, drive) {
+async function bookPage(t, name, args, width, height, drive, payloadFile = path.join(root, 'tests/fixtures/sharing/viewer-payload.json')) {
   const chrome = findChrome();
   if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), `vam-share-${name}-`));
   try {
     const out = path.join(directory, `${name}.html`);
-    execFileSync(process.execPath, [path.join(root, 'scripts', 'make-share-demo.mjs'), '--out', out, '--lang', 'en', '--payload', path.join(root, 'tests/fixtures/sharing/viewer-payload.json'), ...args], { cwd: root });
+    execFileSync(process.execPath, [path.join(root, 'scripts', 'make-share-demo.mjs'), '--out', out, '--lang', 'en', '--payload', payloadFile, ...args], { cwd: root });
     return await dumpDomLight(chrome, directory, pathToFileURL(out).href, 120000, async send => {
       const tools = pageTools(send);
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 });
@@ -2661,7 +2662,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       result.numbers = await evaluate(`Array.from(document.querySelectorAll('.vam-read-toc .vam-read-toc-n')).map(el => el.textContent)`);
       result.kickers = await evaluate(`Object.fromEntries(Array.from(document.querySelectorAll('.vam-read-section[data-read-id]')).map(el => [el.dataset.readId, el.querySelector('.vam-read-kicker')?.textContent ?? null]))`);
       result.sectionIds = await evaluate(`Array.from(document.querySelectorAll('.vam-read-section')).map(el => el.dataset.readId)`);
-      result.cover = await evaluate(`({ title: document.querySelector('.vam-read-title').textContent, count: document.querySelector('.vam-read-count').textContent, hasSummary: !!document.querySelector('.vam-read-cover .vam-read-summary'), inlineToc: getComputedStyle(document.querySelector('.vam-read-intoc')).display, inlineTocAtTop: document.querySelector('.vam-read-intoc').getBoundingClientRect().top < window.innerHeight, mapHidden: getComputedStyle(document.querySelector('.vam-workspace')).visibility, mapInert: document.querySelector('.vam-workspace').hasAttribute('inert'), cards: document.querySelectorAll('.vam-node').length })`);
+      result.cover = await evaluate(`({ title: document.querySelector('.vam-read-title').textContent, count: document.querySelector('.vam-read-count').textContent, summary: document.querySelector('.vam-read-cover .vam-read-summary')?.textContent ?? null, inlineToc: getComputedStyle(document.querySelector('.vam-read-intoc')).display, inlineTocAtTop: document.querySelector('.vam-read-intoc').getBoundingClientRect().top < window.innerHeight, mapHidden: getComputedStyle(document.querySelector('.vam-workspace')).visibility, mapInert: document.querySelector('.vam-workspace').hasAttribute('inert'), cards: document.querySelectorAll('.vam-node').length })`);
       await shot('1-cover');
       result.audits = [];
       for (const id of ['root', 'heat', 'maillard', 'water', 's1']) {
@@ -2683,6 +2684,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       result.afterJump = await evaluate(READING_STATE);
       await shot('4-chapter');
       await evaluate(`document.querySelector('.vam-read-scroll').scrollTop = 0`);
+      await evaluate(`document.querySelector('.vam-read-section[data-read-id="heat"] .vam-read-next').scrollIntoView({ block: 'center' })`); // a real click only lands on what is on screen
       await click('.vam-read-section[data-read-id="heat"] .vam-read-next');
       result.afterNext = await evaluate(READING_STATE);
       result.lastNext = await evaluate(`document.querySelectorAll('.vam-read-section[data-read-id="s1"] .vam-read-next').length`);
@@ -2697,7 +2699,8 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
         result.afterEscape = await evaluate(READING_STATE);
       }
       // Reading -> map: the chapter being read is marked and in view.
-      await click('.vam-read-toc [data-read-id="heat"]'.replace('.vam-read-toc', phone ? '.vam-read-section' : '.vam-read-toc'));
+      if (phone) await click('.vam-read-menu');
+      await click(phone ? '.vam-read-toc.is-open [data-read-id="heat"]' : '.vam-read-toc [data-read-id="heat"]');
       result.beforeMap = await evaluate(READING_STATE);
       await click('.vam-read-map');
       result.map = await evaluate(MAP_STATE);
@@ -2724,9 +2727,9 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.equal(report.kickers.deep, 'Chapter 1 · Heat and food');
     assert.equal(report.kickers.a1, 'Chapter 2 · Water in food');
     assert.equal(report.kickers.water, 'Chapter 2');
-    assert.equal(report.cover.title, 'Cooking science');
+    assert.equal(report.cover.title, payload().title, 'the cover shows the book (map) title');
     assert.equal(report.cover.count, '3 chapters');
-    assert.equal(report.cover.hasSummary, false, 'this root has no summary');
+    assert.equal(report.cover.summary, 'The big picture of why food changes when we cook it.', 'the cover carries the root summary');
     assert.equal(report.cover.mapHidden, 'hidden');
     assert.equal(report.cover.mapInert, true);
     assert.ok(report.cover.cards > 0, 'the map keeps its cards (laid out, not removed)');
@@ -2745,15 +2748,15 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.ok(report.audits.some(audit => audit.imgs.length), 'the heat chapter has an image to measure');
     assert.deepEqual(report.license, { inSlot: true, position: 'static', staticClass: true }, 'the license sits at the end of the book, not floating');
     if (phone) {
-      assert.equal(report.first.menuDisplay, 'inline-flex');
+      assert.equal(report.first.menuDisplay, 'flex', 'shown (a flex item of the bar, so inline-flex computes to flex)');
       assert.equal(report.drawerOpen.drawer, true);
       assert.equal(report.drawerOpen.expanded, 'true');
     } else {
       assert.equal(report.first.menuDisplay, 'none');
-      assert.equal(report.first.installDisplay, 'inline-flex', 'the wide bar carries a small install button');
+      assert.equal(report.first.installDisplay, 'flex', 'the wide bar carries a small install button');
       assert.equal(report.first.tocWidth, 260);
       assert.ok(report.audits[1].columnWidth <= 720, `the reading column is at most 720px: ${report.audits[1].columnWidth}`);
-      assert.ok(Math.abs(report.audits[1].columnLeft - report.audits[1].columnRight) <= 2, 'the column is centred');
+      assert.ok(Math.abs(report.audits[1].columnLeft - report.audits[1].columnRight) <= 2, `the column is centred: ${report.audits[1].columnLeft} / ${report.audits[1].columnRight}`);
     }
     assert.equal(report.afterJump.id, 'water');
     assert.equal(report.afterJump.title, 'Water in food');
@@ -2812,7 +2815,7 @@ test('sharing viewer reading page: a file that opens on the map keeps its first 
 });
 
 test('sharing viewer reading page: switching the language rewrites the titles, notes and interface text and stays on the same chapter (headless Chrome, 375x640)', async t => {
-  const ja = text.shareViewerUiFor('ja');
+  const ja = dictionaries.SHARE_VIEWER_UI_EXTRA.ja; // ja is an extra-dictionary language, not a plugin language
   const report = await bookPage(t, 'book-lang', ['--book', 'read', '--translate', 'en,ja', '--content-language', 'zh-TW'], 375, 640, async ({ evaluate, click, shot }) => {
     const result = {};
     await click('.vam-read-menu');
@@ -2844,4 +2847,58 @@ test('sharing viewer reading page: switching the language rewrites the titles, n
   assert.equal(report.texts.count, ja.chapterCount.replace('{0}', '3'));
   assert.ok(report.texts.translation.length > 0, 'the translation notice stays under the cover');
   assert.equal(report.texts.lang, 'ja');
+});
+
+/** A book payload variant written to a temp file: `change(data)` edits the fixture. */
+function variantFile(name, change) {
+  const data = payload();
+  change(data);
+  const file = path.join(os.tmpdir(), `vam-variant-${name}-${process.pid}.json`);
+  fs.writeFileSync(file, JSON.stringify(data));
+  return file;
+}
+
+test('sharing viewer reading page: edge books (only a root, very long titles, an empty chapter, an image that loads late) stay readable at 320px (headless Chrome)', async t => {
+  const rootOnly = variantFile('root', data => { data.nodes = data.nodes.filter(node => node.id === 'root'); data.edges = []; });
+  const longTitle = 'A very long chapter title that keeps going and going '.repeat(4) + 'Supercalifragilisticexpialidocious'.repeat(3);
+  const edgeCase = variantFile('edge', data => {
+    data.title = longTitle;
+    const heat = data.nodes.find(node => node.id === 'heat');
+    heat.title = longTitle; heat.summary = ''; heat.detailHtml = '';
+  });
+  try {
+    const state = `(() => { const s = document.querySelector('.vam-read-scroll'); const bar = document.querySelector('.vam-read-bar').getBoundingClientRect(); return { shown: !document.querySelector('.vam-read').hidden, barHeight: Math.round(bar.height), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, scrollOverflow: s.scrollWidth - s.clientWidth, sections: document.querySelectorAll('.vam-read-section').length, nexts: document.querySelectorAll('.vam-read-next').length, count: document.querySelector('.vam-read-count')?.textContent ?? null, tocItems: document.querySelectorAll('.vam-read-toc-item').length, bodyChars: s.textContent.length }; })()`;
+    const rootReport = await bookPage(t, 'book-root', ['--book', 'read'], 320, 640, async ({ evaluate, shot }) => { const r = await evaluate(state); await shot('1-root-only'); return r; }, rootOnly);
+    if (!rootReport) return;
+    assert.equal(rootReport.shown, true);
+    assert.equal(rootReport.sections, 1, 'a book with only a root is just the cover');
+    assert.equal(rootReport.nexts, 0, 'no next-chapter link without a next chapter');
+    assert.ok(rootReport.barHeight <= 56 && rootReport.overflow <= 0 && rootReport.scrollOverflow <= 0, JSON.stringify(rootReport));
+    const edgeReport = await bookPage(t, 'book-edge', ['--book', 'read'], 320, 640, async ({ evaluate, click, shot }) => {
+      const result = { start: await evaluate(state) };
+      await shot('1-long-title');
+      await click('.vam-read-menu');
+      await click('.vam-read-toc.is-open [data-read-id="heat"]');
+      result.heat = await evaluate(`Object.assign(${state}, { top: Math.round(document.querySelector('.vam-read-section[data-read-id="heat"]').getBoundingClientRect().top - document.querySelector('.vam-read-scroll').getBoundingClientRect().top), titleBox: (() => { const r = document.querySelector('.vam-read-section[data-read-id="heat"] h2').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })() })`);
+      await shot('2-empty-chapter');
+      // A late image above the current chapter must not push it out of place.
+      await click('.vam-read-menu');
+      await evaluate(`document.querySelector('.vam-read-toc.is-open [data-read-id="water"]').scrollIntoView({ block: 'center' })`); // the long title pushes it below the drawer's fold
+      await click('.vam-read-toc.is-open [data-read-id="water"]');
+      await new Promise(resolve => setTimeout(resolve, 800)); // the jump may scroll smoothly
+      const before = await evaluate(`Math.round(document.querySelector('.vam-read-section[data-read-id="water"]').getBoundingClientRect().top)`);
+      await evaluate(`(() => { const i = document.createElement('img'); i.width = 200; i.height = 900; i.style.display = 'block'; i.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="900"/>'); document.querySelector('.vam-read-section[data-read-id="maillard"] .vam-read-note').append(i); })()`);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      result.lateImage = { before, after: await evaluate(`Math.round(document.querySelector('.vam-read-section[data-read-id="water"]').getBoundingClientRect().top)`) };
+      return result;
+    }, edgeCase);
+    assert.ok(edgeReport.start.barHeight <= 56, `a very long book title stays on one bar row: ${edgeReport.start.barHeight}`);
+    assert.ok(edgeReport.start.overflow <= 0 && edgeReport.start.scrollOverflow <= 0, `no sideways scroll with a long title: ${JSON.stringify(edgeReport.start)}`);
+    assert.ok(edgeReport.heat.barHeight <= 56 && edgeReport.heat.overflow <= 0 && edgeReport.heat.scrollOverflow <= 0, JSON.stringify(edgeReport.heat));
+    assert.ok(edgeReport.heat.titleBox[0] >= 0 && edgeReport.heat.titleBox[1] <= 320, `the long heading fits the screen: ${edgeReport.heat.titleBox}`);
+    assert.ok(edgeReport.heat.top >= 0 && edgeReport.heat.top <= 4, 'an empty chapter can still be jumped to');
+    assert.ok(Math.abs(edgeReport.lateImage.after - edgeReport.lateImage.before) <= 4, `a late image above does not move the chapter being read: ${JSON.stringify(edgeReport.lateImage)}`);
+  } finally {
+    for (const file of [rootOnly, edgeCase]) fs.rmSync(file, { force: true });
+  }
 });

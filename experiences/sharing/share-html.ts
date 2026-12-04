@@ -1,7 +1,9 @@
 import { serializeShareJson, type SharePayload } from "./share-format";
 import type { ShareViewerUi } from "./share-viewer-ui";
 import { shareViewerUiExtras } from "./share-viewer-text";
-import { SHARE_VIEWER_CSS, SHARE_VIEWER_JS } from "./viewer-bundle.generated";
+import type { EbookPayload } from "./share-ebook-format";
+import { ebookViewerUiExtras, type EbookViewerUi } from "./share-ebook-text";
+import { SHARE_EBOOK_CSS, SHARE_EBOOK_JS, SHARE_VIEWER_CSS, SHARE_VIEWER_JS } from "./viewer-bundle.generated";
 import AGPL_LICENSE_TEXT from "../../LICENSES/AGPL-3.0-only.txt";
 import APACHE_LICENSE_TEXT from "../../LICENSES/Apache-2.0.txt";
 import { DISTRIBUTION_IS_RELEASE, DISTRIBUTION_VERSION } from "../../core/distribution";
@@ -25,6 +27,20 @@ const jsonForScript = (value: unknown): string =>
     .replace(/</g, "\\u003c")
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
+
+const LICENSE_NOTICE_STYLE =
+  "<style>#vam-license-notice{position:fixed;inset-inline-start:8px;inset-block-end:8px;z-index:2147483647;box-sizing:border-box;max-width:calc(100vw - 16px);color:CanvasText;font:10px/1.25 system-ui,sans-serif;overflow-wrap:anywhere}#vam-license-notice summary{width:fit-content;padding:2px 8px;border:1px solid GrayText;border-radius:999px;background:Canvas;cursor:pointer;list-style:none;opacity:.7}#vam-license-notice summary::-webkit-details-marker{display:none}#vam-license-notice details[open]{box-sizing:border-box;width:min(560px,calc(100vw - 16px));max-height:60vh;overflow:auto;padding:8px;border:1px solid GrayText;border-radius:8px;background:Canvas}#vam-license-notice details[open] summary{margin-block-end:6px;opacity:1}#vam-license-notice p{margin:0 0 4px}#vam-license-notice pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>";
+const LICENSE_FOOTER = [
+  '<footer id="vam-license-notice">',
+  "<details><summary>License</summary>",
+  "<p>Viewer program: AGPL-3.0-only. Copyright © 2026 Kevin Tsai. Your map and media remain your content and are not relicensed by this viewer.</p>",
+  `<p>${SOURCE_LABEL}: ${CORRESPONDING_SOURCE_URL}</p>`,
+  "<p>This viewer comes with no warranty. You may share it under AGPL-3.0-only; the full license text is below.</p>",
+  `<h2>GNU AGPL-3.0-only</h2><pre>${escapeText(AGPL_LICENSE_TEXT)}</pre>`,
+  `<h2>Retained Apache License 2.0</h2><pre>${escapeText(APACHE_LICENSE_TEXT)}</pre>`,
+  "</details>",
+  "</footer>"
+];
 
 /**
  * A file with translations carries the interface text of each of its languages inside the same `vam-ui` block (a file
@@ -52,19 +68,11 @@ function buildHtml(
     `<meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}">`,
     `<title>${escapeText(title)}</title>`,
     `<style>${SHARE_VIEWER_CSS}</style>`,
-    "<style>#vam-license-notice{position:fixed;inset-inline-start:8px;inset-block-end:8px;z-index:2147483647;box-sizing:border-box;max-width:calc(100vw - 16px);color:CanvasText;font:10px/1.25 system-ui,sans-serif;overflow-wrap:anywhere}#vam-license-notice summary{width:fit-content;padding:2px 8px;border:1px solid GrayText;border-radius:999px;background:Canvas;cursor:pointer;list-style:none;opacity:.7}#vam-license-notice summary::-webkit-details-marker{display:none}#vam-license-notice details[open]{box-sizing:border-box;width:min(560px,calc(100vw - 16px));max-height:60vh;overflow:auto;padding:8px;border:1px solid GrayText;border-radius:8px;background:Canvas}#vam-license-notice details[open] summary{margin-block-end:6px;opacity:1}#vam-license-notice p{margin:0 0 4px}#vam-license-notice pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>",
+    LICENSE_NOTICE_STYLE,
     "</head>",
     "<body>",
     '<div id="vam-app"></div>',
-    '<footer id="vam-license-notice">',
-    "<details><summary>License</summary>",
-    "<p>Viewer program: AGPL-3.0-only. Copyright © 2026 Kevin Tsai. Your map and media remain your content and are not relicensed by this viewer.</p>",
-    `<p>${SOURCE_LABEL}: ${CORRESPONDING_SOURCE_URL}</p>`,
-    "<p>This viewer comes with no warranty. You may share it under AGPL-3.0-only; the full license text is below.</p>",
-    `<h2>GNU AGPL-3.0-only</h2><pre>${escapeText(AGPL_LICENSE_TEXT)}</pre>`,
-    `<h2>Retained Apache License 2.0</h2><pre>${escapeText(APACHE_LICENSE_TEXT)}</pre>`,
-    "</details>",
-    "</footer>",
+    ...LICENSE_FOOTER,
     `<script type="application/json" id="vam-ui">${jsonForScript(uiBlockFor(ui, languages))}</script>`,
     `<script type="application/json" id="vam-map">${mapJson}</script>`,
     `<script>${SHARE_VIEWER_JS}</script>`,
@@ -95,4 +103,57 @@ export function renderShareShell(ui: ShareViewerUi, languages?: readonly string[
 export function parseShareHtml(html: string): unknown {
   const match = /<script type="application\/json" id="vam-map">([\s\S]*?)<\/script>/.exec(html);
   return match ? (JSON.parse(match[1]) as unknown) : undefined;
+}
+
+/** The ebook's `vam-ui` block: the viewer and ebook text, and (with two or more languages) every language's own text. */
+function ebookUiBlockFor(ui: EbookViewerUi, languages: readonly string[] | undefined): Record<string, unknown> {
+  return languages && languages.length >= 2 ? { ...ui, ...ebookViewerUiExtras(languages) } : { ...ui };
+}
+
+function buildEbookHtml(
+  title: string,
+  ui: EbookViewerUi,
+  ebookJson: string,
+  languages?: readonly string[],
+  contentLanguage?: string
+): string {
+  return [
+    "<!doctype html>",
+    `<html lang="${escapeText(contentLanguage || ui.lang)}">`,
+    "<head>",
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
+    '<meta name="color-scheme" content="light dark">',
+    `<meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}">`,
+    `<title>${escapeText(title)}</title>`,
+    `<style>${SHARE_EBOOK_CSS}</style>`,
+    LICENSE_NOTICE_STYLE,
+    "</head>",
+    "<body>",
+    '<div id="vam-app"></div>',
+    ...LICENSE_FOOTER,
+    `<script type="application/json" id="vam-ui">${jsonForScript(ebookUiBlockFor(ui, languages))}</script>`,
+    `<script type="application/json" id="vam-ebook">${ebookJson}</script>`,
+    `<script>${SHARE_EBOOK_JS}</script>`,
+    "</body>",
+    "</html>",
+    ""
+  ].join("\n");
+}
+
+/** The JSON of an ebook payload for its `<script type="application/json">` block (every `<` escaped). */
+export const serializeEbookJson = (payload: EbookPayload): string => jsonForScript(payload);
+
+/**
+ * The whole ebook file as text: the reader page with `payload` in `<script type="application/json" id="vam-ebook">`.
+ * Pure like {@link renderShareHtml}. The file holds no map program, style or data.
+ */
+export function renderEbookHtml(payload: EbookPayload, ui: EbookViewerUi): string {
+  const languages = Array.isArray(payload.languages) ? payload.languages : undefined;
+  return buildEbookHtml(payload.title, ui, serializeEbookJson(payload), languages, payload.contentLanguage);
+}
+
+/** Everything in the ebook file except the book itself (page, reader script and style, interface text); the leak gate scans it whole. */
+export function renderEbookShell(ui: EbookViewerUi, languages?: readonly string[]): string {
+  return buildEbookHtml("", ui, "null", languages, languages?.[0]);
 }

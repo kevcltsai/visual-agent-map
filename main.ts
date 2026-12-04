@@ -2431,7 +2431,12 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (existing) return;
     const button = view.addAction("a-large-small", t("ui.reading_size"), evt => {
       const menu = new Menu();
-      const labels: TranslationKey[] = ["ui.reading_size_small", "ui.reading_size_standard", "ui.reading_size_large", "ui.reading_size_xlarge"];
+      const labels: TranslationKey[] = [
+        "ui.reading_size_small",
+        "ui.reading_size_standard",
+        "ui.reading_size_large",
+        "ui.reading_size_xlarge"
+      ];
       for (const [index, scale] of READING_SCALES.entries()) {
         const key = labels[index];
         menu.addItem(item =>

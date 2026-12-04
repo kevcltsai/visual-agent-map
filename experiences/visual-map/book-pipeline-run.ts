@@ -184,8 +184,10 @@ import {
 import {
   composeBookPlan,
   composeCardPrompt,
+  parseCardScope,
   parseBookPlanBody,
   parseBookPlanDecisions,
+  parseCardPoints,
   parseCardPrompt,
   parseChecklist,
   parseCardCover,
@@ -213,6 +215,8 @@ import {
 } from "../../core/book-pipeline/proof";
 import {
   bookExpandRequirements,
+  cardLengthSetting,
+  type AuthorGroup,
   BOOK_EXPAND_RETRY_INSTRUCTION,
   fixInstructionText,
   effectiveSettings,
@@ -531,6 +535,8 @@ export interface AuthorInput {
   slots: readonly ImageSlot[];
   /** The whole book's chapters with each brief's covers line (`current` marks this one); absent for an expansion. */
   chapters?: readonly { title: string; covers: string; current?: boolean }[];
+  /** The card's chapter group (a chapter page or one of its sections, whose plans have scope lines); absent for every other card and for an expansion. */
+  group?: AuthorGroup;
   language: ContentLanguage;
   model: string;
   reasoning: ReasoningLevel;
@@ -3943,7 +3949,12 @@ export class BookPipelineRuns {
       const rootInfo = drive.cards.get(drive.rootId);
       const root = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
       const range = root
-        ? lengthRange(effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length)
+        ? lengthRange(
+            cardLengthSetting(
+              effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length,
+              this.chapterPageOf(drive, nodeId, card.prompt)
+            )
+          )
         : undefined;
       const edits = await untilAborted(
         signal,
@@ -4209,9 +4220,7 @@ export class BookPipelineRuns {
       const targets = (same?.pending ?? []).filter(target => !isLocked(target.chapter));
       const rootInfo = drive.cards.get(drive.rootId);
       const root = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
-      const range = root
-        ? lengthRange(effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length)
-        : undefined;
+      const ownerLength = root ? effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length : undefined;
       const edits = targets.length
         ? await untilAborted(
             signal,
@@ -4244,6 +4253,16 @@ export class BookPipelineRuns {
           continue;
         }
         const own = edits.filter(edit => owner.get(edit.id) === at + 1);
+        // Each chapter is held to its own range: a chapter page's is the page range.
+        const chapterInfo = drive.cards.get(chapter.id);
+        const chapterCard = chapterInfo
+          ? await this.ports.readCard(chapterInfo.path).catch(() => undefined)
+          : undefined;
+        const range = root
+          ? lengthRange(
+              cardLengthSetting(ownerLength, this.chapterPageOf(drive, chapter.id, chapterCard?.prompt ?? ""))
+            )
+          : undefined;
         const result = applyAiEdits(detailBlockOf(chapter.raw) ?? "", mine, own, {
           shown: chapter.text,
           ...(range ? { length: { unit: range.unit, min: range.min } } : {})
@@ -4992,6 +5011,53 @@ export class BookPipelineRuns {
     return { work, next: state => (made as (s: BookPipelineData) => BookPipelineData)(state), archived };
   }
 
+  /** Whether the card is a chapter page: a chapter with sections whose plan has scope lines (an older plan keeps the owner's length). */
+  private chapterPageOf(drive: Drive, nodeId: string, prompt: string): boolean {
+    const structure = this.structureOf(drive, effectiveOrder(drive.store.state));
+    return (
+      structure.placeOf(nodeId)?.kind === "chapter" &&
+      structure.sectionsOf(nodeId).length > 0 &&
+      parseCardScope(prompt) !== undefined
+    );
+  }
+
+  /**
+   * The chapter group of a chapter page or one of its sections for the author: the page's covers and points, and every card's owns and
+   * leaves. Undefined for any other card, or when the card's own plan has no scope lines (an older plan: the prompt stays as it was).
+   */
+  private async authorGroupOf(drive: Drive, nodeId: string, prompt: string): Promise<AuthorGroup | undefined> {
+    if (!parseCardScope(prompt)) return undefined;
+    const structure = this.structureOf(drive, effectiveOrder(drive.store.state));
+    const place = structure.placeOf(nodeId);
+    const pageId = place?.kind === "chapter" ? nodeId : place?.kind === "section" ? place.chapterId : undefined;
+    if (!pageId || !structure.sectionsOf(pageId).length) return undefined;
+    const read = async (id: string, own?: string): Promise<{ title: string; prompt: string } | undefined> => {
+      if (own !== undefined) return { title: drive.cards.get(id)?.title ?? "", prompt: own };
+      const info = drive.cards.get(id);
+      const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
+      return card ? { title: card.title, prompt: card.prompt } : undefined;
+    };
+    const page = await read(pageId, pageId === nodeId ? prompt : undefined);
+    if (!page) return undefined;
+    const scopeOf = (text: string): { owns: string[]; leaves: { topic: string; to: string }[] } =>
+      parseCardScope(text) ?? { owns: [], leaves: [] };
+    const sections = [];
+    for (const id of structure.sectionsOf(pageId)) {
+      const one = await read(id, id === nodeId ? prompt : undefined);
+      if (one) sections.push({ title: one.title, ...scopeOf(one.prompt), ...(id === nodeId ? { current: true } : {}) });
+    }
+    return {
+      self: pageId === nodeId ? "page" : "section",
+      page: {
+        title: page.title,
+        covers: parseCardPrompt(page.prompt).covers ?? "",
+        points: parseCardPoints(page.prompt) ?? [],
+        ...scopeOf(page.prompt)
+      },
+      sections
+    };
+  }
+
   /** A card's children: a chapter's are its sections (every level below it), the preface's the chapters, a section has none. */
   private childCardsOf(drive: Drive, nodeId: string): { title: string; summary: string }[] {
     const structure = this.structureOf(drive, effectiveOrder(drive.store.state));
@@ -5233,7 +5299,13 @@ export class BookPipelineRuns {
       return false;
     };
     const slots = parseImageSlots(card.prompt);
-    const settings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
+    const ownerSettings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
+    // A chapter page (a chapter with sections, planned with scope lines) is held to the page length; every other card keeps the owner's.
+    const page = this.chapterPageOf(drive, nodeId, card.prompt);
+    const settings = {
+      ...ownerSettings,
+      ...(ownerSettings.length ? { length: cardLengthSetting(ownerSettings.length, page) } : {})
+    } as BookSettings;
     // The automatic redo (any reason; the length measured again now, so a changed setting counts) edits the chapter in place: the
     // author sees the chapter and returns only change blocks, which the program puts into the chapter as it is (one call; its pictures
     // and records stay). It never rewrites the chapter: an answer with no usable block leaves the chapter as it was, needs-review.
@@ -5244,12 +5316,15 @@ export class BookPipelineRuns {
     // The fix round asks for the setting's minimum itself (the 0.8x tolerance is only the first verdict's).
     let now = expanding ? lengthReason(settings.length, lengthBody(oldBody), undefined, true) : undefined;
     // The chapter's role and the other chapters (what it must not cover): told to the author, enforced in the merge.
+    const ownScope = parseCardScope(card.prompt);
     const scope = {
       role: info.role,
       others: effectiveOrder(drive.store.state).flatMap(id =>
         id === nodeId || id === drive.rootId ? [] : [drive.cards.get(id)?.title ?? ""].filter(Boolean)
-      )
+      ),
+      ...(ownScope ? { owns: ownScope.owns, leaves: ownScope.leaves, ...(page ? { page } : {}) } : {})
     };
+    const group = expanding ? undefined : await this.authorGroupOf(drive, nodeId, card.prompt);
     let requirements = expanding
       ? bookExpandRequirements(settings, oldBody, now, drive.extra.get(nodeId), scope)
       : undefined;
@@ -5419,6 +5494,7 @@ export class BookPipelineRuns {
           sourceCheck: root.sourceCheck ?? "summary",
           slots: expanding ? [] : (slots ?? []),
           ...(chapters ? { chapters } : {}),
+          ...(group ? { group } : {}),
           language: drive.config.language,
           model: drive.config.authorModel,
           reasoning: drive.config.reasoning,
@@ -6751,9 +6827,12 @@ export class BookPipelineRuns {
     if (!rootInfo) return undefined;
     const root = await this.ports.readCard(rootInfo.path);
     const settings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
+    const info = drive.cards.get(nodeId);
+    const own = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
+    const length = cardLengthSetting(settings.length, this.chapterPageOf(drive, nodeId, own?.prompt ?? ""));
     const ignored = (reason: LengthIgnored): void => this.log(drive, "length_rule_ignored", nodeId, "proof", reason);
     // After the automatic fix round the asked minimum itself holds: a chapter still below it needs a person.
-    return lengthReason(settings.length, body, ignored, autoFixesOf(drive.store.state, nodeId) > 0);
+    return lengthReason(length, body, ignored, autoFixesOf(drive.store.state, nodeId) > 0);
   }
 
   /** The owner's minimum pictures per chapter (whole-book settings, see imageCountRange), or undefined without a picture setting. */

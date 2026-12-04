@@ -204,3 +204,41 @@ test('T10c splitLengthIssue: notice tokens beside a pure length issue are part o
   assert.equal(s.length.measured, 241);
   assert.equal(L.splitLengthIssue('proof unmet: C2 length:over:241:100-200:字:v1').rest, 'proof unmet: C2');
 });
+
+test('T2 cardLengthSetting: only a chapter page changes; an owner range above the page range becomes it, one within it stays', () => {
+  assert.equal(L.cardLengthSetting('每章 3000–5000 字', false), '每章 3000–5000 字');
+  assert.equal(L.cardLengthSetting('每章 3000–5000 字', true), '600–1000 字');
+  assert.equal(L.cardLengthSetting('2000-3000 words', true), '350–600 words');
+  assert.equal(L.cardLengthSetting('每章 300–800 字', true), '每章 300–800 字', 'a range already within 1,000 is the owner\'s');
+  assert.equal(L.cardLengthSetting('不超過 800 字', true), '不超過 800 字');
+  assert.equal(L.cardLengthSetting('不超過 8000 字', true), '600–1000 字', 'a maximum above the page range is capped');
+  assert.equal(L.cardLengthSetting('長一點', true), '長一點', 'no readable range: kept');
+  assert.equal(L.cardLengthSetting(undefined, true), undefined);
+});
+
+test('T2 chapter page: its length rule asks for no ### sections; the group block differs for the page and a section', () => {
+  const page = L.cardLengthSetting('每章 3000–5000 字', true);
+  assert.doesNotMatch(L.bookAuthorRequirements({ length: page }), /### sections/);
+  const group = { self: 'page', page: { title: 'Ch', covers: 'c', points: ['p'], owns: ['o'], leaves: [{ topic: 't', to: 'Sec' }] }, sections: [{ title: 'Sec', owns: ['s'], leaves: [] }] };
+  const asPage = L.bookAuthorRequirements({ length: page }, [], [], group);
+  assert.match(asPage, /Chapter page/);
+  assert.match(asPage, /never give a ### heading a section's title/);
+  assert.match(asPage, /600–1000 字|600 to 1000/);
+  const asSection = L.bookAuthorRequirements({}, [], [], { ...group, self: 'section', sections: [{ ...group.sections[0], current: true }] });
+  assert.match(asSection, /Section of a chapter/);
+  assert.match(asSection, /\(this section\) "Sec"/);
+  assert.equal(L.bookAuthorRequirements({ reader: 'x' }), L.bookAuthorRequirements({ reader: 'x' }, [], [], undefined), 'no group: no extra block');
+});
+
+test('T2 expand: a card with scope lines is told to deepen only what it owns, one case at a time; a chapter page also gets the page sentence; no scope = old wording', () => {
+  const under = { kind: 'under', measured: 10, min: 100, max: 200, unit: '字', version: 1 };
+  const old = L.bookExpandRequirements({}, '## A\nB.', under, undefined, {});
+  const scoped = L.bookExpandRequirements({}, '## A\nB.', under, undefined, { owns: ['the eye'], leaves: [{ topic: 'the brain', to: 'Brain' }] });
+  assert.match(scoped, /Deepen only what this card owns: \["the eye"\]/);
+  assert.match(scoped, /the brain -> Brain/);
+  assert.match(scoped, /one case, one counter-example or one reader question/);
+  assert.doesNotMatch(old, /Deepen only what this card owns/);
+  assert.match(L.bookExpandRequirements({ length: '每章 3000–5000 字' }, '## A\nB.', L.lengthReason(L.cardLengthSetting('每章 3000–5000 字', true), 'x'.repeat(300), undefined), undefined, { owns: ['o'], page: true }), /chapter page: a guide over its own sections/);
+  assert.match(L.bookExpandRequirements({}, '## A\nB.', L.lengthReason('每章 3000–5000 字', 'x'.repeat(300)), undefined, { owns: ['o'] }), /3000/, 'a section keeps the owner target');
+  assert.match(L.bookExpandRequirements({}, '## A\nB.', L.lengthReason(L.cardLengthSetting('每章 3000–5000 字', true), 'x'.repeat(300)), undefined, { page: true }), /1000/, 'a chapter page target stays within 1,000');
+});

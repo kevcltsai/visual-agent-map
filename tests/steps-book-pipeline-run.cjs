@@ -6715,3 +6715,40 @@ test('token limit: a new run takes the root card\'s tokenLimit, else the automat
   while (typed.r.runs.isRunning(typed.r.mapPath)) await new Promise(resolve => setImmediate(resolve));
   assert.equal((await typed.r.state()).budget.tokenLimit, 50_000_000);
 });
+
+// ---- T2 (book-chapter-scope): a chapter page's own length range, and the author's chapter group ----
+const SCOPED = { card: request => ({ covers: `covers of ${request.card.title}`, points: [`${request.card.title} a`, `${request.card.title} b`, `${request.card.title} c`], owns: [`${request.card.title} own material`], leaves: [], entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }] }) };
+const pageRig = async (script, seen) => {
+  const r = await lenRig({ nested: true, titles: ['PageRoot', 'PageChap', 'PageSec'], script });
+  r.script.author = async input => { seen.push(input); return lengthAuthor(r, [], 800, 800)(input); };
+  return r;
+};
+
+test('T2 chapter page: a chapter with sections and a plan with scope lines is held to 600-1000 字, and its author gets the page group', async () => {
+  const seen = [];
+  const r = await pageRig(SCOPED, seen);
+  await r.repo.writeBookSettings(r.nodes[0].path, { length: '每章 3000–5000 字' });
+  await r.runs.start(r.mapPath);
+  await confirmDone(r.runs, r.mapPath);
+  const page = seen.find(input => input.nodeId === r.nodes[1].id);
+  const section = seen.find(input => input.nodeId === r.nodes[2].id);
+  assert.equal(page.group.self, 'page');
+  assert.equal(section.group.self, 'section');
+  same(page.group.sections.map(s => s.title), ['PageSec']);
+  assert.equal(section.group.sections[0].current, true);
+  assert.equal(section.group.page.title, 'PageChap');
+  assert.equal((await r.note(1)).pipelineIssue ?? '', '', 'an 800-character chapter page is inside the page range');
+  assert.match((await r.note(2)).pipelineIssue ?? '', /length unmet/, 'a section keeps the owner range (3000-5000): 800 is too short');
+  assert.equal(seen.find(input => input.nodeId === r.nodes[0].id).group, undefined, 'the root is no chapter group');
+});
+
+test('T2 old plan: a chapter with sections whose plan has no 負責 line keeps the owner length and the old prompt (no group)', async () => {
+  const seen = [];
+  const r = await pageRig({}, seen);
+  await r.repo.writeBookSettings(r.nodes[0].path, { length: '每章 3000–5000 字' });
+  await r.runs.start(r.mapPath);
+  await confirmDone(r.runs, r.mapPath);
+  const page = seen.find(input => input.nodeId === r.nodes[1].id);
+  assert.equal(page.group, undefined);
+  assert.match((await r.note(1)).pipelineIssue ?? '', /length unmet/, 'the old chapter page is still held to the owner 3000-5000');
+});

@@ -304,6 +304,7 @@ test('sharing viewer O-4: at phone width the panel heading scrolls away with the
     assert.match(panel, /p\.vam-picture-paragraph br \{ display: none; \}/);
     assert.doesNotMatch(panel, /#[0-9a-fA-F]{3,8}\b/, 'theme variables only');
   }
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{[^@]*\.vam-sample-detail img, \.vam-read-lightbox-figure img, \.vam-view \.vam-canvas-image img \{ background: #f2f2f2;/, 'dark theme: pictures get a light plate so a black transparent icon stays visible');
 });
 
 // ---- Sharing translation T1 (W-B): the viewer's language choice, menu text and the unchanged P1 page.

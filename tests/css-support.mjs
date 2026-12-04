@@ -192,6 +192,16 @@ test("node-note rules: the picture height cap does not scale with the text (no e
   assert.ok(caps >= 2 && paragraphCap, "both picture caps are present");
 });
 
+test("dark theme: note and canvas pictures get a light plate, so a black drawing on a transparent background stays visible", () => {
+  const css = readFileSync(resolve(root, "styles.css"), "utf8");
+  let plate = null;
+  postcss.parse(css).walkRules((rule) => {
+    if (rule.selectors.includes(".theme-dark .visual-agent-map-node img") && rule.selectors.includes(".theme-dark .vam-canvas-image img")) plate = rule;
+  });
+  assert.ok(plate, "the dark-theme picture plate rule is present");
+  assert.ok(plate.some((d) => d.prop === "background" && d.value === "#f2f2f2"));
+});
+
 // B08: while notes load the toolbar (notes + the more button) stays reachable; only the resize handles are hidden.
 test("is-notes-loading rules do not hide the card toolbar", () => {
   const css = readFileSync(resolve(root, "styles.css"), "utf8");

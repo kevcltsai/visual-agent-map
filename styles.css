@@ -1099,6 +1099,8 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 .markdown-preview-view.visual-agent-map-node p.vam-picture-paragraph { margin-block: 1.6em 2em; color: var(--text-muted); font-size: 0.85em; line-height: 1.55; text-align: center; text-wrap: balance; }
 .markdown-preview-view.visual-agent-map-node p.vam-picture-paragraph > img + br { display: none; }
 .markdown-preview-view.visual-agent-map-node p.vam-picture-paragraph > img { max-height: min(60vh, 440px); margin-bottom: 0.5em; }
+/* Dark theme: a light plate behind pictures, so a black drawing on a transparent background (a chapter icon) stays visible. Opaque photos cover it. */
+.theme-dark .visual-agent-map-node img, .theme-dark .vam-canvas-image img { background: #f2f2f2; border-radius: 4px; }
 /* Picture-book page (a card with a book role, marked on the leaf by styleNodeLeaf): set like a printed page. A serif face (Latin first, then Chinese), a narrower page, paragraphs told apart by a first-line indent instead of a gap, a paper-toned ground. Reading view only. */
 .vam-book-page .markdown-preview-view.visual-agent-map-node { --font-text: "Iowan Old Style", "Palatino Linotype", Georgia, "Songti TC", "Noto Serif TC", "PMingLiU", serif; --file-line-width: 34em; --line-height-normal: 1.8; --h3-size: 1.35em; background-color: color-mix(in srgb, var(--vam-surface, var(--background-primary)) 93%, var(--color-yellow)); }
 .vam-book-page .markdown-preview-view.visual-agent-map-node h1 { margin-block: 1.2em 1.6em; letter-spacing: 0.12em; text-align: center; }

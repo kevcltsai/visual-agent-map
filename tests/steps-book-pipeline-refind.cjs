@@ -620,6 +620,15 @@ test('dedupeFigures: a repeat with the author\'s text right under it loses only 
   assert.equal(out.detail, `作者的一段話。\n\n${FIG(UA)}\n`);
 });
 
+test('dedupeFigures: an old Prompt\'s ### 圖像 entry is a whole figure: kept over a body copy with author text under it, or removed with its caption', () => {
+  const a = R.dedupeFigures(`正文\n\n![a](${UA})\n作者在圖下寫的一段。\n\n尾。\n\n### 圖像\n\n![a](${UA})\n說明 a\n\n### 來源\n- s`);
+  assert.equal(a.removed, 1);
+  assert.equal(a.detail, `正文\n\n作者在圖下寫的一段。\n\n尾。\n\n### 圖像\n\n![a](${UA})\n說明 a\n\n### 來源\n- s`);
+  const b = R.dedupeFigures(`${FIG(UA)}\n\n### 圖像\n\n![a](${UA})\n說明 a\n\n![b](${UB})\n說明 b\n`);
+  assert.equal(b.removed, 1);
+  assert.equal(b.detail, `${FIG(UA)}\n\n### 圖像\n\n![b](${UB})\n說明 b\n`);
+});
+
 test('dedupeFiguresStamped: the Detail of a whole note is deduped and counted; undefined when nothing repeats or no Detail', () => {
   const raw = wrapRaw(`\n${FIG(UA)}\n\n![a](${UA})\n\n末\n`);
   const out = R.dedupeFiguresStamped(raw);

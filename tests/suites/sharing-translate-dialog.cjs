@@ -65,7 +65,7 @@ function fakeExporter({ nodes = manyNodes(6), diagramResult = null } = {}) {
   };
 }
 
-function dialog({ exporter = fakeExporter(), runner = fakeRunner(), host = {}, cache = new planModule.ShareTranslationCache(), map = baseMap, picker = true, notes = [] } = {}) {
+function dialog({ exporter = fakeExporter(), runner = fakeRunner(), host = {}, cache = new planModule.ShareTranslationCache(), map = baseMap, picker = true, notes = [], modalOptions = {} } = {}) {
   const element = (tag, options = {}) => ({
     tag, text: options.text ?? '', cls: options.cls ?? '', disabled: false, children: [], listeners: {}, focused: 0,
     createDiv(value) { const c = element('div', typeof value === 'string' ? { cls: value } : value); this.children.push(c); return c; },
@@ -103,7 +103,7 @@ function dialog({ exporter = fakeExporter(), runner = fakeRunner(), host = {}, c
     confirmAiUsage: async (model, run) => { confirmLog.push(model); await run(); return true; },
     ...host
   };
-  const modal = new mod.ShareModal({}, { source: { map, notes: new Map(notes.map((note, i) => [`n${i}`, { summary: '', ...note }])), mapPath: 'Folder/Map.md' }, vamVersion: '0.25.0', language: 'en', saveEnvironment: env, createExporter: () => exporter, translation });
+  const modal = new mod.ShareModal({}, { source: { map, notes: new Map(notes.map((note, i) => [`n${i}`, { summary: '', ...note }])), mapPath: 'Folder/Map.md' }, vamVersion: '0.25.0', language: 'en', saveEnvironment: env, createExporter: () => exporter, translation, ...modalOptions });
   const button = text => find(modal.modalEl, i => i.tag === 'button' && i.text === text);
   const text = () => all(modal.modalEl, i => i.text).map(i => i.text).join(' | ');
   const setting = name => [...Setting.all].reverse().find(item => item.name === name || item.name?.startsWith(`${name}: `));
@@ -671,11 +671,48 @@ test('share dialog persona-35: a toggle description follows the toggle state', a
   assert.equal(images.desc.startsWith(img ? 'Off:' : 'On:'), true, images.desc);
 });
 
-test('share dialog: changing "Opens on" after saving clears the Saved line, because the file on disk keeps the old value', async () => {
+test('share dialog: changing "Layout" after saving clears the Saved line, because the file on disk keeps the old value', async () => {
   const d = dialog({ map: { ...baseMap, bookPipeline: {} } });
   await open(d);
   d.button('Save…').listeners.click();
   await until(() => /Saved 我的地圖\.html/.test(d.text()), 'saved line');
-  d.setting('Opens on').dropdown.fn('map');
+  d.setting('Layout').dropdown.fn('map');
   assert.doesNotMatch(d.text(), /Saved 我的地圖\.html/);
+});
+
+test('share dialog layout: an ordinary map has no Layout row and sends no layout', async () => {
+  const d = dialog();
+  await open(d);
+  assert.equal(d.setting('Layout'), undefined);
+  assert.equal(d.setting('Opens on'), undefined);
+  assert.equal('layout' in d.exporter.calls.assemble.at(-1).options, false);
+});
+
+test('share dialog layout: a book (card with a book role, no bookPipeline) offers Mind map or Ebook, defaults to Ebook, sends layout and no bookOpen, and reports the choice', async () => {
+  const changes = [];
+  const d = dialog({ notes: [{ bookRole: 'chapter' }], modalOptions: { onLayoutChange: value => changes.push(value) } });
+  await open(d);
+  const row = d.setting('Layout');
+  assert.deepEqual(plain(row.dropdown.options.map(item => item[0])), ['map', 'ebook']);
+  assert.deepEqual(plain(row.dropdown.options.map(item => item[1])), ['Mind map', 'Ebook']);
+  assert.equal(row.dropdown.value, 'ebook');
+  assert.equal(d.setting('Opens on'), undefined, 'the old row is gone');
+  const first = d.exporter.calls.assemble.at(-1).options;
+  assert.equal(first.layout, 'ebook');
+  assert.equal('bookOpen' in first, false);
+  row.dropdown.fn('map');
+  assert.deepEqual(changes, ['map']);
+  assert.equal(d.exporter.calls.assemble.at(-1).options.layout, 'map');
+});
+
+test('share dialog layout: the remembered mind-map choice opens as Mind map; the row is hidden and unsent without full notes', async () => {
+  const d = dialog({ map: { ...baseMap, bookPipeline: {} }, modalOptions: { layout: 'map' } });
+  await open(d);
+  const row = d.setting('Layout');
+  assert.equal(row.dropdown.value, 'map');
+  assert.equal(row.settingEl.hidden, false);
+  d.setting('Include full notes').toggle.fn(false);
+  assert.equal(row.settingEl.hidden, true);
+  await until(() => !d.button('Save…').disabled, 'rebuild');
+  assert.equal('layout' in d.exporter.calls.assemble.at(-1).options, false);
 });

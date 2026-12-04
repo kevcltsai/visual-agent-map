@@ -89,11 +89,25 @@ export interface ShareSource {
   /** Vault path of the map file (only used to build the leak scan's forbidden strings; never written out). */
   mapPath: string;
 }
+/** The two layouts of an illustrated book's share: the mind-map file or the ebook file. */
+export type ShareLayout = "map" | "ebook";
 export interface ShareOptionsInput {
   includeDetail: boolean;
   includeImages: boolean;
   /** Passed on only when the map is an illustrated book; ignored for any other map. */
   bookOpen?: "read" | "map";
+  /** Illustrated book only: "map" writes the mind-map share (opens on the map), "ebook" the ebook file. Takes the place of `bookOpen` when given. */
+  layout?: ShareLayout;
+}
+
+/**
+ * An illustrated book: the map carries a book pipeline, or any card has a book role. The pipeline is the state of the
+ * writing run (an abandoned or restarted book loses it); the roles stay on the notes.
+ */
+export function isIllustratedBook(source: Pick<ShareSource, "map" | "notes">): boolean {
+  if (source.map.bookPipeline !== undefined) return true;
+  for (const note of source.notes?.values() ?? []) if (note.bookRole) return true;
+  return false;
 }
 export type ShareProgress =
   | { phase: "render"; done: number; total: number }
@@ -1125,7 +1139,9 @@ export class ShareExporter {
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),
       plainText: plainWikilinks,
-      ...(this.source.map.bookPipeline !== undefined && options.bookOpen ? { bookOpen: options.bookOpen } : {})
+      ...(isIllustratedBook(this.source) && (options.layout || options.bookOpen)
+        ? { bookOpen: options.layout ? (options.layout === "map" ? "map" : "read") : options.bookOpen }
+        : {})
     });
     return { payload, failed, notesWithContent, undrawn, blocked };
   }

@@ -346,3 +346,46 @@ test('draw-diagrams figures: parse keeps a figure item (null chart ok), drops on
   assert.deepEqual(plain(filled.diagrams), [{ index: 1, mermaid: body }]);
   assert.deepEqual(plain(slots.diagramHashesOf(filled.text)), [slots.diagramHash(body)]);
 });
+
+test('a marker line closed with a look-alike bracket (〉, ）, 】…) is still its slot: the picture goes in and no explanation text is left behind', () => {
+  // Live 2026-12-05 (問 AI 之前，先問自己, 蘇格拉底會怎麼用 AI？): the author closed both markers with 〉; the slots were refused as
+  // bad markers, no picture was searched, and the slot text stayed in the chapter as an orphan caption line.
+  const plan = [slot(1, '大衛畫的《蘇格拉底之死》'), slot(2, '詰問法的循環')];
+  const marked = '前文。\n\n〔圖位 1：大衛畫的《蘇格拉底之死》〉\n\n中文。\n\n〔圖位 2：詰問法的循環）\n\n後文。';
+  const scan = slots.scanSlotMarkers(marked, plan);
+  assert.deepEqual([...scan.found.keys()], [1, 2]);
+  assert.deepEqual(plain(scan.badLines), []);
+  const outcome = new Map([[1, { figure: { href: url(1), alt: 'P1', caption: 'Cap' } }], [2, { reasonCode: 'not_found' }]]);
+  const result = slots.fillSlotMarkers(marked, plan, outcome, 'zh-TW');
+  assert.equal(result.text, `前文。\n\n${fig(1, 'Cap')}\n\n中文。\n\n後文。`);
+  assert.deepEqual(plain(result.missing), [{ index: 2, reasonCode: 'not_found' }]);
+  assert.equal(slots.verifyFill(marked, result, plan), undefined);
+  assert.deepEqual(plain(slots.residualMarkerLines(result.text)), []);
+});
+
+test('a look-alike closer counts only when it closes the marker: with search terms it is still the slot; with text after the marker the text stays', () => {
+  const plan = [slot(1, '大衛的畫')];
+  const fill = text => slots.fillSlotMarkers(text, plan, new Map([[1, { figure: { href: url(1), alt: 'P1', caption: 'Cap' } }]]), 'zh-TW');
+  // The plan's search part copied into the marker: the closer is past it.
+  const terms = 'A。\n\n〔圖位 1：大衛的畫｜英文搜尋詞：death of socrates〉\n\nB。';
+  assert.deepEqual([...slots.scanSlotMarkers(terms, plan).found.keys()], [1]);
+  assert.equal(fill(terms).text, `A。\n\n${fig(1, 'Cap')}\n\nB。`);
+  // Chapter text after a look-alike closer is not swallowed: the line stays inline, only the marker prefix goes.
+  const prose = 'A。\n\n〔圖位 1：說明〉這行還有正文（註）\n\nB。';
+  const scan = slots.scanSlotMarkers(prose, plan);
+  assert.deepEqual([...scan.found.keys()], []);
+  assert.deepEqual(plain(scan.inlineLines), [2]);
+  const kept = fill(prose);
+  assert.ok(kept.text.includes('這行還有正文（註）'));
+  assert.equal(slots.verifyFill(prose, kept, plan), undefined);
+  // Brackets are paired in order: a closer before its opener does not make the line a marker.
+  for (const line of ['〔圖位 1：說明）這行還有正文（註）', '〔圖位 1：說明」他說「對」']) {
+    const text = `A。\n\n${line}\n\nB。`;
+    assert.deepEqual([...slots.scanSlotMarkers(text, plan).found.keys()], [], line);
+    assert.ok(fill(text).text.includes(line.slice('〔圖位 1：'.length)), line);
+  }
+  // A planned text that itself ends in a paired bracket, closed properly, is unchanged.
+  assert.deepEqual([...slots.scanSlotMarkers('〔圖位 1：睡眠（REM）〕', plan).found.keys()], [1]);
+  // Emphasis and a list symbol around a look-alike-closed marker.
+  assert.deepEqual([...slots.scanSlotMarkers('- **〔圖位 1：大衛的畫〉**', plan).found.keys()], [1]);
+});

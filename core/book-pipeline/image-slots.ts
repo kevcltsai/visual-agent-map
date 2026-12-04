@@ -141,9 +141,33 @@ export interface SlotScan {
  * Classifies every `〔圖位` marker of a chapter body against the planned slots. Markers in code fences and quotes are not counted
  * and not listed (they stay as written). Pure; line numbers are 0-based over `content.split(/\r?\n/)`.
  */
+const BRACKET_PAIRS = ["〈〉", "《》", "「」", "『』", "【】", "（）", "()", "[]"];
+const LOOK_ALIKE_CLOSED =
+  /^(\s*(?:(?:[-+*]|\d+[.)])\s+)?[*_~]*〔圖位 [1-9]\d*：)([^〔〕\n]*?)([〉》」』】）)\]])([*_~]*\s*)$/;
+/**
+ * A marker line closed with a look-alike bracket (live 2026-12-05: a model wrote `〔圖位 1：…〉`) gets its `〕` back, so it is still
+ * that slot's marker. Only when the closer has no opener of its own and every bracket before it is paired: `〔圖位 1：說明〉正文（註）`
+ * keeps its text (it stays an inline marker).
+ */
+function withMarkerCloser(line: string): string {
+  const m = LOOK_ALIKE_CLOSED.exec(line);
+  if (!m) return line;
+  const inner = stripSearchTerms(m[2]);
+  // In order: a closer before its opener (`說明）正文（註`) is not a pair, so the line keeps its text.
+  const paired = ([open, close]: string): boolean => {
+    let depth = 0;
+    for (const char of inner) {
+      if (char === open) depth++;
+      else if (char === close && --depth < 0) return false;
+    }
+    return depth === 0;
+  };
+  if (!BRACKET_PAIRS.every(paired)) return line;
+  return `${m[1]}${m[2]}〕${m[4]}`;
+}
 /** A marker line's text without its list symbol and the emphasis symbols around it (`- **〔圖位 1：x〕**` -> `〔圖位 1：x〕`). */
 function markerCore(line: string): string {
-  return stripSearchTerms(line)
+  return stripSearchTerms(withMarkerCloser(line))
     .trim()
     .replace(/^(?:[-+*]|\d+[.)])\s+/, "")
     .replace(/^[*_~]+/, "")

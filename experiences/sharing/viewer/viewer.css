@@ -296,3 +296,67 @@ a.vam-node-link { cursor: pointer; }
 .vam-figure .fig-box { fill: var(--interactive-accent, #8a5cf5); fill-opacity: 0.25; stroke: var(--interactive-accent, #8a5cf5); stroke-width: 1.5; }
 .vam-figure .fig-arc { stroke: var(--interactive-accent, #8a5cf5); stroke-width: 1.5; fill: none; }
 .vam-figure .vam-figure-note { color: var(--text-muted, #5c5c5c); font-size: var(--font-ui-smaller, 12px); }
+/* Reading page of an illustrated book: one scrolling column, contents in a drawer (phone) or a side column (wide). */
+.vam-node.is-reading { outline: 3px solid var(--interactive-accent); outline-offset: 3px; }
+.vam-read-button { min-height: 44px; }
+.vam-read { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; background: var(--background-primary); color: var(--text-normal); }
+.vam-read[hidden] { display: none; }
+.vam-read-bar { flex: none; display: flex; align-items: center; gap: 6px; height: 52px; padding: 4px max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); }
+.vam-read-bar button, .vam-read-bar select { height: 44px; min-width: 44px; }
+.vam-read-menu { justify-content: center; padding: 0; flex: none; }
+.vam-read-menu .svg-icon { width: 20px; height: 20px; }
+.vam-read-current { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-medium); font-weight: 600; }
+.vam-read-lang { flex: none; max-width: 7.5em; padding: 0 6px; font: inherit; font-size: var(--font-ui-small); color: var(--text-normal); background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); }
+.vam-read-lang[hidden] { display: none; }
+.vam-read-map { flex: none; padding: 0 12px; }
+.vam-read-bar-install { display: none; align-items: center; height: 34px; padding: 0 12px; border-radius: var(--radius-s); background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-small); text-decoration: none; white-space: nowrap; }
+.vam-read-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.vam-read-toc { display: none; overflow-y: auto; overscroll-behavior: contain; background: var(--background-secondary); border-right: 1px solid var(--background-modifier-border); padding: 6px 0; }
+.vam-read-toc.is-open { display: block; position: absolute; left: 0; top: 0; bottom: 0; z-index: 3; width: min(85vw, 320px); box-shadow: var(--shadow-l); }
+.vam-read-toc-list { list-style: none; margin: 0; padding: 0; }
+.vam-read-toc-item { --depth: 0; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; height: auto; padding: 6px 12px 6px calc(12px + var(--depth, 0) * 16px); border: 0; border-radius: 0; background: transparent; text-align: left; white-space: normal; font-size: var(--font-ui-medium); line-height: 1.4; }
+.vam-read-toc-item.is-sub { color: var(--text-muted); }
+.vam-read-toc-item[aria-current="true"] { background: var(--background-modifier-active-hover); color: var(--text-normal); font-weight: 600; box-shadow: inset 3px 0 0 var(--interactive-accent); }
+.vam-read-toc-n { flex: none; min-width: 1.6em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.vam-read-toc-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vam-read-scroll { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+.vam-read-scroll:focus { outline: none; }
+.vam-read-column { box-sizing: border-box; max-width: 40em; margin: 0 auto; padding: 8px 18px 56px; font-family: "Noto Serif TC", "Songti TC", "Source Han Serif TC", Georgia, serif; font-size: 17px; line-height: 1.7; overflow-wrap: anywhere; }
+.vam-read-section { padding-top: 24px; }
+.vam-read-chapter { margin-top: 28px; border-top: 1px solid var(--background-modifier-border); }
+.vam-read-cover { padding: 28px 0 18px; text-align: center; }
+.vam-read-title, .vam-read-chapter-title { font-family: var(--font-interface); line-height: 1.3; margin: 0 0 8px; }
+.vam-read-title { font-size: 26px; }
+.vam-read-chapter-title { font-size: 24px; }
+.vam-read-title:focus, .vam-read-chapter-title:focus { outline: none; }
+.vam-read-summary { margin: 0 0 10px; color: var(--text-muted); }
+.vam-read-count, .vam-read-translation, .vam-read-kicker { margin: 0 0 6px; font-family: var(--font-interface); font-size: 14px; line-height: 1.5; color: var(--text-muted); }
+.vam-read-cover .vam-read-note { text-align: left; margin-top: 18px; }
+.vam-read-intoc { padding: 10px 0 0; font-family: var(--font-interface); }
+.vam-read .vam-read-note { font-size: 17px; line-height: 1.7; }
+.vam-read .vam-sample-detail h1 { font-size: 24px; }
+.vam-read .vam-sample-detail h2 { font-size: 21px; }
+.vam-read .vam-sample-detail h3 { font-size: 19px; }
+.vam-read .vam-sample-detail h4, .vam-read .vam-sample-detail h5, .vam-read .vam-sample-detail h6 { font-size: 17.5px; }
+.vam-read .vam-sample-detail img, .vam-read .vam-sample-detail svg, .vam-read .vam-sample-detail video { max-width: 100%; height: auto; }
+.vam-read .vam-sample-detail pre { max-width: 100%; overflow-x: auto; }
+.vam-read .vam-sample-detail table { font-size: 14px; }
+.vam-read .vam-sample-detail code { font-size: 14px; }
+.vam-read-next { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; height: auto; margin-top: 18px; padding: 10px 14px; border-radius: 10px; white-space: normal; text-align: left; font-family: var(--font-interface); font-size: var(--font-ui-medium); }
+.vam-read-next-label { flex: none; color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-read-next-title { flex: 1; min-width: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.vam-read-end { margin-top: 36px; padding-top: 22px; border-top: 1px solid var(--background-modifier-border); text-align: center; font-family: var(--font-interface); font-size: var(--font-ui-small); color: var(--text-muted); }
+.vam-read-end p { margin: 0 0 10px; }
+.vam-read-install { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: var(--radius-s); background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-medium); text-decoration: none; }
+.vam-read-readonly { margin-top: 14px; }
+.vam-read-license { margin-top: 6px; text-align: left; }
+#vam-license-notice.is-static { position: static; max-width: none; font-size: 12px; }
+#vam-license-notice.is-static summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; opacity: 1; }
+#vam-license-notice.is-static details[open] { width: auto; }
+@media (min-width: 601px) {
+  .vam-read-menu, .vam-read-intoc { display: none; }
+  .vam-read-bar-install { display: inline-flex; }
+  .vam-read-toc { display: block; flex: none; width: 260px; }
+  .vam-read-toc-item { min-height: 36px; padding-top: 4px; padding-bottom: 4px; font-size: var(--font-ui-small); }
+  .vam-read-column { padding-top: 16px; }
+}

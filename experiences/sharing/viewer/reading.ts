@@ -1,0 +1,313 @@
+import type { ShareViewerUi } from "../share-viewer-ui";
+
+/** One row of the book's outline: the cover (first), then every topic in outline order. `number` is set only on a direct child of the root. */
+export interface ReadingEntry {
+  id: string;
+  title: string;
+  summary: string;
+  number: number | null;
+  /** The chapter a deeper topic belongs to (for the small line above its title). */
+  parent: { number: number; title: string } | null;
+  depth: number;
+}
+
+/** What the reading page needs from the viewer; it never reads the payload itself. */
+export interface ReadingHost {
+  doc: Document;
+  make: <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => HTMLElementTagNameMap[K];
+  icon: (name: string) => SVGElement;
+  ui: () => ShareViewerUi;
+  bookTitle: () => string;
+  entries: () => ReadingEntry[];
+  /** Fills the note through the viewer's one note renderer; false when the topic has no note. */
+  fillNote: (container: HTMLElement, id: string) => boolean;
+  languages: () => Array<{ code: string; label: string }>;
+  language: () => string;
+  /** The "translated by AI" line, or "" when the original is on screen. */
+  translation: () => string;
+  installUrl: string;
+  onLanguage: (code: string) => void;
+  onMap: () => void;
+  isNarrow: () => boolean;
+}
+
+export interface Reading {
+  root: HTMLElement;
+  /** Rebuilds the text, keeping the chapter the reader is on. */
+  render: () => void;
+  /** Jumps to a topic's section and moves focus to its heading. */
+  show: (id: string, focus?: boolean) => void;
+  currentId: () => string;
+  setVisible: (visible: boolean) => void;
+  /** Shuts the contents drawer (phone width); true when it was open. */
+  closeDrawer: (restoreFocus?: boolean) => boolean;
+  /** Where the viewer puts the license while the book is on screen. */
+  licenseSlot: HTMLElement;
+  onResize: () => void;
+}
+
+const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
+/** A section counts as the current one once its top is within this many pixels of the top of the scrolling area. */
+const TOP_SLACK = 24;
+
+export function createReading(host: ReadingHost): Reading {
+  const { doc, make } = host;
+  const root = make("div", "vam-read");
+  root.hidden = true;
+  const bar = make("header", "vam-read-bar");
+  const menuButton = make("button", "vam-read-menu");
+  menuButton.type = "button";
+  menuButton.append(host.icon("list"));
+  menuButton.setAttribute("aria-controls", "vam-read-toc");
+  menuButton.setAttribute("aria-expanded", "false");
+  const barTitle = make("span", "vam-read-current");
+  const languageSelect = make("select", "vam-read-lang");
+  const mapButton = make("button", "vam-read-map");
+  mapButton.type = "button";
+  const barInstall = make("a", "vam-read-bar-install");
+  barInstall.href = host.installUrl;
+  barInstall.target = "_blank";
+  barInstall.rel = "noopener noreferrer";
+  bar.append(menuButton, barTitle, languageSelect, mapButton, barInstall);
+  const body = make("div", "vam-read-body");
+  const toc = make("nav", "vam-read-toc");
+  toc.id = "vam-read-toc";
+  const scroll = make("div", "vam-read-scroll");
+  scroll.tabIndex = -1;
+  const column = make("div", "vam-read-column");
+  scroll.append(column);
+  body.append(toc, scroll);
+  root.append(bar, body);
+  const licenseSlot = make("div", "vam-read-license");
+
+  let current = "";
+  /** Set by a jump: while the scroll position is still where the jump put it, that section stays the current one (the last section may be too short to reach the top). */
+  let jump: { id: string; top: number } | null = null;
+  let dirty = true;
+  let frame = 0;
+  let sections: Array<{ id: string; el: HTMLElement; heading: HTMLElement }> = [];
+  let tocItems: Array<{ id: string; item: HTMLElement }> = [];
+  let entryList: ReadingEntry[] = [];
+
+  const setDrawer = (open: boolean): void => {
+    toc.classList.toggle("is-open", open);
+    menuButton.setAttribute("aria-expanded", String(open));
+  };
+  const drawerOpen = (): boolean => toc.classList.contains("is-open");
+
+  const titleOf = (id: string): string => entryList.find(entry => entry.id === id)?.title ?? "";
+
+  function markCurrent(): void {
+    barTitle.textContent = current === entryList[0]?.id ? host.bookTitle() : titleOf(current);
+    for (const { id, item } of tocItems) {
+      if (id === current) item.setAttribute("aria-current", "true");
+      else item.removeAttribute("aria-current");
+    }
+    const active = toc.querySelector<HTMLElement>('[aria-current="true"]');
+    if (active && toc.clientHeight) {
+      if (active.offsetTop < toc.scrollTop) toc.scrollTop = active.offsetTop;
+      else if (active.offsetTop + active.offsetHeight > toc.scrollTop + toc.clientHeight)
+        toc.scrollTop = active.offsetTop + active.offsetHeight - toc.clientHeight;
+    }
+  }
+
+  function computeCurrent(): string {
+    if (jump && Math.abs(scroll.scrollTop - jump.top) < 2) return jump.id;
+    jump = null;
+    const limit = scroll.getBoundingClientRect().top + TOP_SLACK;
+    let found = sections[0]?.id ?? "";
+    for (const section of sections) {
+      if (section.el.getBoundingClientRect().top <= limit) found = section.id;
+      else break;
+    }
+    return found;
+  }
+  function update(): void {
+    frame = 0;
+    if (root.hidden) return;
+    const id = computeCurrent();
+    if (id === current) return;
+    current = id;
+    markCurrent();
+  }
+  scroll.addEventListener("scroll", () => {
+    if (!frame) frame = window.requestAnimationFrame(update);
+  });
+
+  function scrollToSection(id: string): HTMLElement | null {
+    const section = sections.find(item => item.id === id);
+    if (!section) return null;
+    const top = section.el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
+    scroll.scrollTop = top;
+    jump = { id, top: scroll.scrollTop };
+    current = id;
+    markCurrent();
+    return section.heading;
+  }
+
+  function show(id: string, focus = true): void {
+    if (root.hidden) return;
+    if (dirty) build();
+    const heading = scrollToSection(id);
+    if (host.isNarrow()) setDrawer(false);
+    if (focus) heading?.focus({ preventScroll: true });
+  }
+
+  function tocList(entries: ReadingEntry[], cls: string, withCover: boolean): HTMLElement {
+    const list = make("ul", cls);
+    for (const entry of entries.slice(withCover ? 0 : 1)) {
+      const row = make("li");
+      const item = make("button", `vam-read-toc-item${entry.number === null ? " is-sub" : ""}`);
+      item.type = "button";
+      item.style.setProperty("--depth", String(Math.max(0, entry.depth - 1)));
+      if (entry.number !== null) item.append(make("span", "vam-read-toc-n", String(entry.number)));
+      item.append(make("span", "vam-read-toc-t", entry === entries[0] ? host.bookTitle() : entry.title));
+      item.dataset.readId = entry.id;
+      item.addEventListener("click", () => show(entry.id));
+      row.append(item);
+      list.append(row);
+      tocItems.push({ id: entry.id, item });
+    }
+    return list;
+  }
+
+  function build(): void {
+    dirty = false;
+    const ui = host.ui();
+    const entries = host.entries();
+    entryList = entries;
+    const cover = entries[0];
+    sections = [];
+    tocItems = [];
+    // Interface text of the bar.
+    mapButton.textContent = ui.mindMap;
+    menuButton.setAttribute("aria-label", ui.outline);
+    menuButton.title = ui.outline;
+    barInstall.textContent = ui.install;
+    toc.setAttribute("aria-label", ui.outline);
+    const languages = host.languages();
+    languageSelect.replaceChildren();
+    languageSelect.hidden = languages.length < 2;
+    for (const language of languages) {
+      const option = make("option", undefined, language.label);
+      option.value = language.code;
+      languageSelect.append(option);
+    }
+    languageSelect.value = host.language();
+    languageSelect.setAttribute("aria-label", ui.language);
+    languageSelect.title = ui.language;
+    // Contents: the drawer or side column (cover first), and on a phone the same list again under the cover.
+    toc.replaceChildren(tocList(entries, "vam-read-toc-list", true));
+    const chapters = entries.filter(entry => entry.number !== null).length;
+    column.replaceChildren();
+    if (!cover) return;
+    const coverEl = make("section", "vam-read-section vam-read-cover");
+    const heading = make("h1", "vam-read-title", host.bookTitle());
+    heading.tabIndex = -1;
+    coverEl.append(heading);
+    if (cover.summary.trim()) coverEl.append(make("p", "vam-read-summary", cover.summary));
+    if (chapters) coverEl.append(make("p", "vam-read-count", fill(ui.chapterCount, chapters)));
+    const note = host.translation();
+    if (note) coverEl.append(make("p", "vam-read-translation", note));
+    const prologue = make("div", "vam-read-note vam-sample-detail");
+    if (host.fillNote(prologue, cover.id)) coverEl.append(prologue);
+    column.append(coverEl);
+    coverEl.dataset.readId = cover.id;
+    sections.push({ id: cover.id, el: coverEl, heading });
+    const inline = make("nav", "vam-read-intoc");
+    inline.setAttribute("aria-label", ui.outline);
+    inline.append(tocList(entries, "vam-read-toc-list", false));
+    column.append(inline);
+    entries.slice(1).forEach((entry, index) => {
+      const next = entries[index + 2];
+      const section = make("section", "vam-read-section vam-read-chapter");
+      if (entry.parent)
+        section.append(
+          make("p", "vam-read-kicker", `${fill(ui.chapterLabel, entry.parent.number)} · ${entry.parent.title}`)
+        );
+      else if (entry.number !== null) section.append(make("p", "vam-read-kicker", fill(ui.chapterLabel, entry.number)));
+      const title = make("h2", "vam-read-chapter-title", entry.title);
+      title.tabIndex = -1;
+      section.append(title);
+      if (entry.summary.trim()) section.append(make("p", "vam-read-summary", entry.summary));
+      const content = make("div", "vam-read-note vam-sample-detail");
+      if (host.fillNote(content, entry.id)) section.append(content);
+      if (next) {
+        const link = make("button", "vam-read-next");
+        link.type = "button";
+        link.append(
+          make("span", "vam-read-next-label", ui.nextChapter),
+          make("span", "vam-read-next-title", `${next.title} →`)
+        );
+        link.addEventListener("click", () => show(next.id));
+        section.append(link);
+      }
+      column.append(section);
+      section.dataset.readId = entry.id;
+      sections.push({ id: entry.id, el: section, heading: title });
+    });
+    const end = make("footer", "vam-read-end");
+    const install = make("a", "vam-read-install", ui.install);
+    install.href = host.installUrl;
+    install.target = "_blank";
+    install.rel = "noopener noreferrer";
+    end.append(
+      make("p", "vam-read-made", ui.madeWithVam),
+      install,
+      make("p", "vam-read-readonly", ui.readOnly),
+      licenseSlot
+    );
+    column.append(end);
+    if (!sections.some(section => section.id === current)) current = cover.id;
+  }
+
+  function render(): void {
+    if (root.hidden) {
+      dirty = true;
+      return;
+    }
+    const keep = current;
+    const wasOpen = drawerOpen();
+    build();
+    scrollToSection(keep || sections[0]?.id || "");
+    setDrawer(wasOpen && host.isNarrow());
+  }
+
+  menuButton.addEventListener("click", event => {
+    event.stopPropagation();
+    setDrawer(!drawerOpen());
+  });
+  languageSelect.addEventListener("change", () => host.onLanguage(languageSelect.value));
+  mapButton.addEventListener("click", () => host.onMap());
+  doc.addEventListener("pointerdown", event => {
+    if (root.hidden || !drawerOpen()) return;
+    const target = event.target as Node;
+    if (!toc.contains(target) && !menuButton.contains(target)) setDrawer(false);
+  });
+
+  return {
+    root,
+    render,
+    show,
+    currentId: () => current,
+    setVisible(visible) {
+      root.hidden = !visible;
+      if (visible) {
+        if (dirty) build();
+        else if (current) scrollToSection(current);
+        if (!current) current = sections[0]?.id ?? "";
+        markCurrent();
+      }
+    },
+    closeDrawer(restoreFocus = false) {
+      if (!drawerOpen()) return false;
+      setDrawer(false);
+      if (restoreFocus) menuButton.focus();
+      return true;
+    },
+    licenseSlot,
+    onResize() {
+      if (!host.isNarrow()) setDrawer(false);
+    }
+  };
+}

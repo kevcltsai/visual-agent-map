@@ -84,7 +84,7 @@ test('sharing viewer: the edge curve is the plugin\'s edgePathData', () => {
 test('sharing viewer: the bundle is built from the plugin\'s own layout and nothing from Obsidian', () => {
   const result = buildSync({ entryPoints: [path.join(root, 'experiences/sharing/viewer/index.ts')], platform: 'browser', format: 'iife', metafile: true, external: [] });
   const inputs = Object.keys(result.metafile.inputs).map(file => path.relative(root, path.resolve(process.cwd(), file)).split(path.sep).join('/')).sort();
-  assert.deepEqual(inputs, ['core/social-video.ts', 'experiences/sharing/share-translate-compact.ts', 'experiences/sharing/share-translate-plan.ts', 'experiences/sharing/share-translate-segments.ts', 'experiences/sharing/share-viewer-ui.ts', 'experiences/sharing/viewer/cover-dom.ts', 'experiences/sharing/viewer/detail.ts', 'experiences/sharing/viewer/dom.ts', 'experiences/sharing/viewer/edge-path.ts', 'experiences/sharing/viewer/image-data.ts', 'experiences/sharing/viewer/index.ts', 'experiences/sharing/viewer/language.ts', 'experiences/sharing/viewer/main.ts', 'experiences/sharing/viewer/math.ts', 'experiences/sharing/viewer/relation-data.ts', 'experiences/sharing/viewer/topic-shapes.ts', 'experiences/sharing/viewer/video.ts', 'experiences/visual-map/canvas-items.ts', 'experiences/visual-map/cover-layout.ts', 'experiences/visual-map/image-ring.ts', 'experiences/visual-map/relation-geometry.ts', 'experiences/visual-map/tree-edge-rules.ts', 'experiences/visual-map/viewport-inset.ts', 'layouts/balanced.ts', 'layouts/compose.ts', 'layouts/fishbone.ts', 'layouts/push.ts', 'layouts/radial.ts', 'layouts/timeline.ts', 'layouts/vertical.ts', 'map-graph.ts', 'map-layout-text.ts', 'map-layout.ts', 'topic-colors.ts', 'topic-markers.ts']);
+  assert.deepEqual(inputs, ['core/social-video.ts', 'experiences/sharing/share-translate-compact.ts', 'experiences/sharing/share-translate-plan.ts', 'experiences/sharing/share-translate-segments.ts', 'experiences/sharing/share-viewer-ui.ts', 'experiences/sharing/viewer/cover-dom.ts', 'experiences/sharing/viewer/detail.ts', 'experiences/sharing/viewer/dom.ts', 'experiences/sharing/viewer/edge-path.ts', 'experiences/sharing/viewer/image-data.ts', 'experiences/sharing/viewer/index.ts', 'experiences/sharing/viewer/language.ts', 'experiences/sharing/viewer/main.ts', 'experiences/sharing/viewer/math.ts', 'experiences/sharing/viewer/reading.ts', 'experiences/sharing/viewer/relation-data.ts', 'experiences/sharing/viewer/topic-shapes.ts', 'experiences/sharing/viewer/video.ts', 'experiences/visual-map/canvas-items.ts', 'experiences/visual-map/cover-layout.ts', 'experiences/visual-map/image-ring.ts', 'experiences/visual-map/relation-geometry.ts', 'experiences/visual-map/tree-edge-rules.ts', 'experiences/visual-map/viewport-inset.ts', 'layouts/balanced.ts', 'layouts/compose.ts', 'layouts/fishbone.ts', 'layouts/push.ts', 'layouts/radial.ts', 'layouts/timeline.ts', 'layouts/vertical.ts', 'map-graph.ts', 'map-layout-text.ts', 'map-layout.ts', 'topic-colors.ts', 'topic-markers.ts']);
   // share-match-map: the map's own pure layout, ring, line and cover geometry joined the bundle; the view itself (which binds to Obsidian) never does.
   assert.ok(!inputs.some(file => /obsidian|visual-map\/view\.ts|share-exporter|share-format\.ts/.test(file)), 'no Obsidian-bound module is in the viewer bundle');
   const graph = load('map-graph.ts');
@@ -156,7 +156,7 @@ test('AGPL distribution: plugin and share HTML carry both license texts and the 
 });
 
 test('sharing viewer: the viewer program has no eval and writes titles and summaries with textContent only', () => {
-  const sources = ['main.ts', 'detail.ts', 'edge-path.ts', 'index.ts', 'cover-dom.ts', 'image-data.ts', 'video.ts'].map(name => read(`experiences/sharing/viewer/${name}`));
+  const sources = ['main.ts', 'detail.ts', 'edge-path.ts', 'index.ts', 'cover-dom.ts', 'image-data.ts', 'video.ts', 'reading.ts'].map(name => read(`experiences/sharing/viewer/${name}`));
   const js = bundle.SHARE_VIEWER_JS;
   for (const source of [...sources, js]) {
     assert.doesNotMatch(source, /\beval\s*\(/);
@@ -1030,7 +1030,8 @@ test('sharing viewer outline: a hostile title stays literal text, a throwing loc
 test('sharing viewer language: switching goes through the same text and detail paths as the original', () => {
   const main = read('experiences/sharing/viewer/main.ts');
   // A translated note's detailHtml reaches fillDetail (DOMParser clean-up) exactly like the original's, and every text is set with textContent.
-  assert.match(main, /fillDetail\(doc, detail, item\.detailHtml, assets, ui\)/);
+  // The note renderer is shared by the side panel and the reading page (fillNote); a translated detailHtml still goes through fillDetail like the original's.
+  assert.match(main, /fillDetail\(doc, container, item\.detailHtml, assets, ui\)/);
   assert.match(main, /detailHtml: isText\(translation\.detailHtml\) \? translation\.detailHtml : item\.detailHtml/);
   assert.doesNotMatch(main, /innerHTML|insertAdjacentHTML/);
   assert.match(main, /doc\.documentElement\.lang = code/);
@@ -2563,4 +2564,284 @@ test('sharing video: Facebook and Instagram play in the card both from a file an
   assert.ok(shell.includes('frame-src https://www.youtube-nocookie.com https://www.facebook.com https://www.instagram.com"'), 'the policy allows exactly the three player hosts');
   for (const lang of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'es']) for (const key of ['videoPlaySite', 'videoNoteSite', 'videoOpenSite']) assert.match(text.shareViewerUiFor(lang)[key], /\{0\}/, `${lang}.${key}`);
   assert.equal(text.shareViewerUiFor('zh-TW').videoOpenSite, '在 {0} 開啟');
+});
+
+// ---- Illustrated book reading page (P2): headless Chrome at 375x640, 320x640 and 1280x800. Real mouse and key events; no Obsidian, no AI.
+const BOOK_ORDER = ['root', 'heat', 'maillard', 'amino', 'deep', 'sugars', 'caramel', 'water', 'a1', 'a2', 'salt', 's1'];
+const BOOK_TITLES = Object.fromEntries(payload().nodes.map(node => [node.id, node.title]));
+/** Geometry and style facts of the reading page right now, all measured in the page. */
+const READING_AUDIT = `(() => {
+  const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility === 'visible'; };
+  const root = document.querySelector('.vam-read');
+  const fixedOrSticky = Array.from(document.querySelectorAll('*')).filter(el => el !== root && ['fixed', 'sticky'].includes(getComputedStyle(el).position) && vis(el)).map(el => el.className || el.tagName);
+  const bar = document.querySelector('.vam-read-bar').getBoundingClientRect();
+  const scroller = document.querySelector('.vam-read-scroll');
+  const column = document.querySelector('.vam-read-column');
+  const colBox = column.getBoundingClientRect();
+  const text = Array.from(document.querySelectorAll('.vam-read-note p, .vam-read-note li, .vam-read-summary')).filter(vis);
+  const covered = [];
+  for (const el of text) {
+    const r = el.getBoundingClientRect(), s = scroller.getBoundingClientRect();
+    const top = Math.max(r.top, s.top), bottom = Math.min(r.bottom, s.bottom);
+    if (bottom - top < 4) continue;
+    const hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 40), (top + bottom) / 2);
+    if (!hit || !el.contains(hit)) covered.push((hit && (hit.className || hit.tagName)) + ' over ' + el.textContent.slice(0, 20));
+  }
+  const small = Array.from(document.querySelectorAll('.vam-read-bar button, .vam-read-bar select, .vam-read-toc-item, .vam-read-next, .vam-read-install, #vam-license-notice summary')).filter(vis)
+    .filter(el => { const r = el.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map(el => el.className + ' ' + Math.round(el.getBoundingClientRect().width) + 'x' + Math.round(el.getBoundingClientRect().height));
+  return {
+    fixedOrSticky, barHeight: bar.height, barTop: bar.top,
+    stickyHeadings: Array.from(document.querySelectorAll('.vam-inspector-heading')).filter(el => getComputedStyle(el).position === 'sticky').length,
+    pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, scrollOverflow: scroller.scrollWidth - scroller.clientWidth,
+    minFont: Math.min(...text.map(el => parseFloat(getComputedStyle(el).fontSize))),
+    imgs: Array.from(document.querySelectorAll('.vam-read-note img')).map(img => ({ w: img.getBoundingClientRect().width, col: colBox.width })),
+    covered, small, columnWidth: colBox.width, columnLeft: colBox.left - scroller.getBoundingClientRect().left, columnRight: scroller.getBoundingClientRect().right - colBox.right
+  };
+})()`;
+const READING_STATE = `(() => {
+  const scroller = document.querySelector('.vam-read-scroll');
+  const id = document.querySelector('.vam-read-toc [aria-current="true"]')?.dataset.readId ?? null;
+  const section = id ? document.querySelector('.vam-read-section[data-read-id="' + id + '"]') : null;
+  const toc = document.querySelector('.vam-read-toc');
+  return {
+    id, title: document.querySelector('.vam-read-current').textContent,
+    sectionTop: section ? Math.round(section.getBoundingClientRect().top - scroller.getBoundingClientRect().top) : null,
+    drawer: document.querySelector('.vam-read-toc').classList.contains('is-open'), expanded: document.querySelector('.vam-read-menu').getAttribute('aria-expanded'),
+    focusIsHeading: document.activeElement?.closest('.vam-read-section')?.dataset.readId ?? null, focusTag: document.activeElement?.tagName,
+    focusMenu: document.activeElement === document.querySelector('.vam-read-menu'),
+    readingShown: !document.querySelector('.vam-read').hidden, tocWidth: toc.getBoundingClientRect().width, tocDisplay: getComputedStyle(toc).display,
+    menuDisplay: getComputedStyle(document.querySelector('.vam-read-menu')).display, installDisplay: getComputedStyle(document.querySelector('.vam-read-bar-install')).display
+  };
+})()`;
+const MAP_STATE = `(() => {
+  const reading = document.querySelector('.vam-node.is-reading');
+  const view = document.querySelector('.vam-viewport').getBoundingClientRect();
+  const r = reading?.getBoundingClientRect();
+  const button = document.querySelector('.vam-read-button');
+  const b = button.getBoundingClientRect();
+  return {
+    readingId: reading?.dataset.nodeId ?? null, inView: !!r && r.left >= view.left - 1 && r.right <= view.right + 1 && r.top >= view.top - 1 && r.bottom <= view.bottom + 1,
+    toolbarVisible: getComputedStyle(document.querySelector('.vam-toolbar')).visibility === 'visible', toolbarInert: document.querySelector('.vam-toolbar').hasAttribute('inert'),
+    buttonText: button.textContent, buttonHidden: button.hidden, buttonSize: [Math.round(b.width), Math.round(b.height)], readingHidden: document.querySelector('.vam-read')?.hidden ?? null
+  };
+})()`;
+
+async function bookPage(t, name, args, width, height, drive) {
+  const chrome = findChrome();
+  if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), `vam-share-${name}-`));
+  try {
+    const out = path.join(directory, `${name}.html`);
+    execFileSync(process.execPath, [path.join(root, 'scripts', 'make-share-demo.mjs'), '--out', out, '--lang', 'en', '--payload', path.join(root, 'tests/fixtures/sharing/viewer-payload.json'), ...args], { cwd: root });
+    return await dumpDomLight(chrome, directory, pathToFileURL(out).href, 120000, async send => {
+      const tools = pageTools(send);
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 });
+      await tools.reload();
+      const shots = process.env.VAM_SHARE_SHOTS;
+      const shot = async label => {
+        if (!shots) return;
+        fs.mkdirSync(shots, { recursive: true });
+        fs.writeFileSync(path.join(shots, `${name}-${width}-${label}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+      };
+      return await drive({ ...tools, send, shot });
+    });
+  } finally {
+    try { fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.warn(`could not remove temp directory: ${error.message}`); }
+  }
+}
+
+for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
+  const phone = width < 700;
+  test(`sharing viewer reading page: book.open "read" opens one scrolling page that is clear of fixed layers, jumps by contents, goes to the map and back (headless Chrome, ${width}x${height})`, async t => {
+    const report = await bookPage(t, 'book-read', ['--book', 'read'], width, height, async ({ evaluate, click, key, shot }) => {
+      const result = { steps: [] };
+      const sectionTop = id => evaluate(`Math.round(document.querySelector('.vam-read-section[data-read-id="${id}"]').getBoundingClientRect().top - document.querySelector('.vam-read-scroll').getBoundingClientRect().top)`);
+      result.first = await evaluate(READING_STATE);
+      result.order = await evaluate(`Array.from(document.querySelectorAll('.vam-read-toc [data-read-id]')).map(el => el.dataset.readId)`);
+      result.numbers = await evaluate(`Array.from(document.querySelectorAll('.vam-read-toc .vam-read-toc-n')).map(el => el.textContent)`);
+      result.kickers = await evaluate(`Object.fromEntries(Array.from(document.querySelectorAll('.vam-read-section[data-read-id]')).map(el => [el.dataset.readId, el.querySelector('.vam-read-kicker')?.textContent ?? null]))`);
+      result.sectionIds = await evaluate(`Array.from(document.querySelectorAll('.vam-read-section')).map(el => el.dataset.readId)`);
+      result.cover = await evaluate(`({ title: document.querySelector('.vam-read-title').textContent, count: document.querySelector('.vam-read-count').textContent, hasSummary: !!document.querySelector('.vam-read-cover .vam-read-summary'), inlineToc: getComputedStyle(document.querySelector('.vam-read-intoc')).display, inlineTocAtTop: document.querySelector('.vam-read-intoc').getBoundingClientRect().top < window.innerHeight, mapHidden: getComputedStyle(document.querySelector('.vam-workspace')).visibility, mapInert: document.querySelector('.vam-workspace').hasAttribute('inert'), cards: document.querySelectorAll('.vam-node').length })`);
+      await shot('1-cover');
+      result.audits = [];
+      for (const id of ['root', 'heat', 'maillard', 'water', 's1']) {
+        await evaluate(`(() => { const s = document.querySelector('.vam-read-scroll'); const el = document.querySelector('.vam-read-section[data-read-id="${id}"]'); s.scrollTop = el.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop; })()`);
+        result.audits.push({ id, ...(await evaluate(READING_AUDIT)) });
+      }
+      await evaluate(`document.querySelector('.vam-read-scroll').scrollTop = 1e6`);
+      result.bottom = await evaluate(READING_AUDIT);
+      result.license = await evaluate(`(() => { const l = document.getElementById('vam-license-notice'); return { inSlot: !!l.closest('.vam-read-license'), position: getComputedStyle(l).position, staticClass: l.classList.contains('is-static') }; })()`);
+      await shot('2-end');
+      await evaluate(`document.querySelector('.vam-read-scroll').scrollTop = 0`);
+      // Contents: a jump lands the chapter under the bar and updates the bar.
+      if (phone) {
+        await click('.vam-read-menu');
+        result.drawerOpen = await evaluate(READING_STATE);
+        await shot('3-drawer');
+        await click('.vam-read-toc.is-open [data-read-id="water"]');
+      } else await click('.vam-read-toc [data-read-id="water"]');
+      result.afterJump = await evaluate(READING_STATE);
+      await shot('4-chapter');
+      await evaluate(`document.querySelector('.vam-read-scroll').scrollTop = 0`);
+      await click('.vam-read-section[data-read-id="heat"] .vam-read-next');
+      result.afterNext = await evaluate(READING_STATE);
+      result.lastNext = await evaluate(`document.querySelectorAll('.vam-read-section[data-read-id="s1"] .vam-read-next').length`);
+      // The last chapter is too short to reach the top: it still becomes the current one.
+      if (phone) { await click('.vam-read-menu'); await click('.vam-read-toc.is-open [data-read-id="s1"]'); } else await click('.vam-read-toc [data-read-id="s1"]');
+      await new Promise(resolve => setTimeout(resolve, 200));
+      result.afterLast = await evaluate(READING_STATE);
+      // Escape shuts the drawer and gives focus back to the menu button.
+      if (phone) {
+        await click('.vam-read-menu');
+        await key('Escape');
+        result.afterEscape = await evaluate(READING_STATE);
+      }
+      // Reading -> map: the chapter being read is marked and in view.
+      await click('.vam-read-toc [data-read-id="heat"]'.replace('.vam-read-toc', phone ? '.vam-read-section' : '.vam-read-toc'));
+      result.beforeMap = await evaluate(READING_STATE);
+      await click('.vam-read-map');
+      result.map = await evaluate(MAP_STATE);
+      await shot('5-map');
+      result.licenseInMap = await evaluate(`(() => { const l = document.getElementById('vam-license-notice'); return { position: getComputedStyle(l).position, inSlot: !!l.closest('.vam-read-license') }; })()`);
+      await click('[data-node-id="salt"]');
+      result.afterCardClick = await evaluate(READING_STATE);
+      await click('.vam-read-map');
+      await evaluate(`document.querySelector('[data-node-id="water"]').focus()`);
+      await key('Enter');
+      result.afterEnter = await evaluate(READING_STATE);
+      await click('.vam-read-map');
+      await click('.vam-read-button');
+      result.afterBack = await evaluate(READING_STATE);
+      return result;
+    });
+    if (!report) return;
+    assert.equal(report.first.readingShown, true);
+    assert.equal(report.first.id, 'root');
+    assert.deepEqual(report.order, BOOK_ORDER, 'the contents follow the outline order');
+    assert.deepEqual(report.numbers, ['1', '2', '3'], 'only the direct children of the root are numbered');
+    assert.deepEqual(report.sectionIds, BOOK_ORDER);
+    assert.equal(report.kickers.maillard, 'Chapter 1 · Heat and food');
+    assert.equal(report.kickers.deep, 'Chapter 1 · Heat and food');
+    assert.equal(report.kickers.a1, 'Chapter 2 · Water in food');
+    assert.equal(report.kickers.water, 'Chapter 2');
+    assert.equal(report.cover.title, 'Cooking science');
+    assert.equal(report.cover.count, '3 chapters');
+    assert.equal(report.cover.hasSummary, false, 'this root has no summary');
+    assert.equal(report.cover.mapHidden, 'hidden');
+    assert.equal(report.cover.mapInert, true);
+    assert.ok(report.cover.cards > 0, 'the map keeps its cards (laid out, not removed)');
+    if (phone) { assert.equal(report.cover.inlineToc, 'block'); assert.equal(report.cover.inlineTocAtTop, true, 'the phone shows the contents right under the cover'); } else assert.equal(report.cover.inlineToc, 'none');
+    for (const audit of [...report.audits, report.bottom]) {
+      const where = `at ${audit.id ?? 'bottom'}`;
+      assert.deepEqual(audit.fixedOrSticky, [], `no fixed or sticky layer but the page itself ${where}`);
+      assert.ok(audit.barHeight <= 56 && audit.barTop === 0, `one bar row of at most 56px ${where}: ${audit.barHeight}`);
+      assert.equal(audit.stickyHeadings, 0);
+      assert.ok(audit.pageOverflow <= 0 && audit.scrollOverflow <= 0, `no sideways scroll ${where}: ${audit.pageOverflow}/${audit.scrollOverflow}`);
+      assert.ok(audit.minFont >= 17, `body text is at least 17px ${where}: ${audit.minFont}`);
+      assert.deepEqual(audit.covered, [], `no text is covered ${where}`);
+      assert.deepEqual(audit.small, [], `every control is at least 44x44 ${where}`);
+      for (const img of audit.imgs) assert.ok(img.w <= img.col + 0.5, `image fits the column ${where}`);
+    }
+    assert.ok(report.audits.some(audit => audit.imgs.length), 'the heat chapter has an image to measure');
+    assert.deepEqual(report.license, { inSlot: true, position: 'static', staticClass: true }, 'the license sits at the end of the book, not floating');
+    if (phone) {
+      assert.equal(report.first.menuDisplay, 'inline-flex');
+      assert.equal(report.drawerOpen.drawer, true);
+      assert.equal(report.drawerOpen.expanded, 'true');
+    } else {
+      assert.equal(report.first.menuDisplay, 'none');
+      assert.equal(report.first.installDisplay, 'inline-flex', 'the wide bar carries a small install button');
+      assert.equal(report.first.tocWidth, 260);
+      assert.ok(report.audits[1].columnWidth <= 720, `the reading column is at most 720px: ${report.audits[1].columnWidth}`);
+      assert.ok(Math.abs(report.audits[1].columnLeft - report.audits[1].columnRight) <= 2, 'the column is centred');
+    }
+    assert.equal(report.afterJump.id, 'water');
+    assert.equal(report.afterJump.title, 'Water in food');
+    assert.ok(report.afterJump.sectionTop >= 0 && report.afterJump.sectionTop <= 4, `the chapter is right under the bar: ${report.afterJump.sectionTop}`);
+    assert.equal(report.afterJump.drawer, false, 'a jump shuts the drawer');
+    assert.equal(report.afterJump.focusIsHeading, 'water', 'focus goes to the chapter heading');
+    assert.equal(report.afterJump.focusTag, 'H2');
+    assert.equal(report.afterNext.id, 'maillard');
+    assert.equal(report.afterNext.title, 'Maillard reaction');
+    assert.ok(report.afterNext.sectionTop >= 0 && report.afterNext.sectionTop <= 4);
+    assert.equal(report.lastNext, 0, 'the last section has no next-chapter link');
+    assert.equal(report.afterLast.id, 's1', 'a last section too short to reach the top is still the current one');
+    assert.equal(report.afterLast.title, 'Brining');
+    if (phone) {
+      assert.equal(report.afterEscape.drawer, false);
+      assert.equal(report.afterEscape.focusMenu, true, 'Escape returns focus to the menu button');
+    }
+    assert.equal(report.map.readingId, report.beforeMap.id, 'the card of the chapter being read is marked');
+    assert.equal(report.map.inView, true, 'and it is in the visible part of the map');
+    assert.equal(report.map.toolbarVisible, true);
+    assert.equal(report.map.toolbarInert, false);
+    assert.match(report.map.buttonText, /Back to reading/);
+    assert.ok(report.map.buttonSize[0] >= 44 && report.map.buttonSize[1] >= 44, `the way back is at least 44x44: ${report.map.buttonSize}`);
+    assert.equal(report.map.readingHidden, true);
+    assert.equal(report.licenseInMap.inSlot, false);
+    assert.equal(report.licenseInMap.position, 'fixed', 'on the map the license is back in its corner');
+    assert.equal(report.afterCardClick.readingShown, true, 'a card leads back to its chapter');
+    assert.equal(report.afterCardClick.id, 'salt');
+    assert.equal(report.afterEnter.id, 'water', 'Enter on a card leads back to its chapter too');
+    assert.equal(report.afterBack.readingShown, true);
+    assert.equal(report.afterBack.id, 'water', 'the way back returns to the chapter that was being read');
+  });
+}
+
+test('sharing viewer reading page: a file that opens on the map keeps its first screen and gains a Read button; a plain file has no reading page (headless Chrome, 375x640)', async t => {
+  const report = await bookPage(t, 'book-map', ['--book', 'map'], 375, 640, async ({ evaluate, click, shot }) => {
+    const result = {};
+    result.start = await evaluate(`(() => { const b = document.querySelector('.vam-read-button'); const r = b.getBoundingClientRect(); return { text: b.textContent, hidden: b.hidden, size: [Math.round(r.width), Math.round(r.height)], reading: document.querySelector('.vam-read'), cards: document.querySelectorAll('.vam-node').length, mapVisible: getComputedStyle(document.querySelector('.vam-workspace')).visibility }; })()`);
+    await shot('1-map');
+    await click('.vam-read-button');
+    result.read = await evaluate(READING_STATE);
+    result.buttonHidden = await evaluate(`document.querySelector('.vam-read-button').hidden`);
+    return result;
+  });
+  if (!report) return;
+  assert.equal(report.start.text, 'Read');
+  assert.equal(report.start.hidden, false);
+  assert.ok(report.start.size[0] >= 44 && report.start.size[1] >= 44, `the Read button is at least 44x44: ${report.start.size}`);
+  assert.equal(report.start.reading, null, 'the reading page is built only when asked for');
+  assert.ok(report.start.cards > 0);
+  assert.equal(report.start.mapVisible, 'visible');
+  assert.equal(report.read.readingShown, true);
+  assert.equal(report.buttonHidden, true);
+  const plain = await bookPage(t, 'book-none', [], 375, 640, async ({ evaluate }) => evaluate(`({ reading: !!document.querySelector('.vam-read'), button: !!document.querySelector('.vam-read-button') })`));
+  assert.deepEqual(plain, { reading: false, button: false });
+});
+
+test('sharing viewer reading page: switching the language rewrites the titles, notes and interface text and stays on the same chapter (headless Chrome, 375x640)', async t => {
+  const ja = text.shareViewerUiFor('ja');
+  const report = await bookPage(t, 'book-lang', ['--book', 'read', '--translate', 'en,ja', '--content-language', 'zh-TW'], 375, 640, async ({ evaluate, click, shot }) => {
+    const result = {};
+    await click('.vam-read-menu');
+    await click('.vam-read-toc.is-open [data-read-id="water"]');
+    result.before = await evaluate(READING_STATE);
+    result.select = await evaluate(`(() => { const s = document.querySelector('.vam-read-lang'); const r = s.getBoundingClientRect(); return { hidden: s.hidden, values: Array.from(s.options).map(o => o.value), size: [Math.round(r.width), Math.round(r.height)] }; })()`);
+    await evaluate(`(() => { const s = document.querySelector('.vam-read-lang'); s.value = 'ja'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    result.after = await evaluate(READING_STATE);
+    result.texts = await evaluate(`({ map: document.querySelector('.vam-read-map').textContent, select: document.querySelector('.vam-read-lang').value, chapter: document.querySelector('.vam-read-section[data-read-id="water"] h2').textContent, toc: document.querySelector('.vam-read-toc [data-read-id="heat"]').textContent, note: document.querySelector('.vam-read-section[data-read-id="heat"] .vam-read-note').textContent.slice(0, 40), kicker: document.querySelector('.vam-read-section[data-read-id="a1"] .vam-read-kicker').textContent, next: document.querySelector('.vam-read-next-label').textContent, count: document.querySelector('.vam-read-count').textContent, translation: document.querySelector('.vam-read-translation')?.textContent ?? '', lang: document.documentElement.lang })`);
+    await shot('1-ja');
+    return result;
+  });
+  if (!report) return;
+  assert.deepEqual(report.select.values.slice().sort(), ['en', 'ja', 'zh-TW']);
+  assert.equal(report.select.hidden, false);
+  assert.ok(report.select.size[1] >= 44, 'the language menu is at least 44px tall');
+  assert.equal(report.before.id, 'water');
+  assert.equal(report.after.id, 'water', 'the same chapter stays current');
+  assert.ok(report.after.sectionTop >= 0 && report.after.sectionTop <= 4, `and stays at the top: ${report.after.sectionTop}`);
+  assert.equal(report.after.title, `[ja] ${BOOK_TITLES.water}`);
+  assert.equal(report.texts.map, ja.mindMap);
+  assert.equal(report.texts.select, 'ja');
+  assert.equal(report.texts.chapter, `[ja] ${BOOK_TITLES.water}`);
+  assert.equal(report.texts.toc, `1[ja] ${BOOK_TITLES.heat}`);
+  assert.match(report.texts.note, /^\[ja\] translated note/);
+  assert.equal(report.texts.kicker, `${ja.chapterLabel.replace('{0}', '2')} · [ja] ${BOOK_TITLES.water}`);
+  assert.equal(report.texts.next, ja.nextChapter);
+  assert.equal(report.texts.count, ja.chapterCount.replace('{0}', '3'));
+  assert.ok(report.texts.translation.length > 0, 'the translation notice stays under the cover');
+  assert.equal(report.texts.lang, 'ja');
 });

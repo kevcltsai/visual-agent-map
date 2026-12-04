@@ -40,6 +40,7 @@ import { isCompactEntry } from "../share-translate-compact";
 import { fillDetail, fillTranslatedDetail, linkRow } from "./detail";
 import { edgePathData } from "./edge-path";
 import { createViewerElement } from "./dom";
+import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, TOPIC_COLORS, type TopicColor } from "../../../topic-colors";
 import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic-markers";
 import { pickShareLanguage, shareLanguageKey } from "./language";
@@ -232,6 +233,9 @@ export function startViewer(doc: Document): void {
     app.replaceChildren(doc.createTextNode("This is not a Visual Agent Map share file."));
     return;
   }
+  // An illustrated book opens on its reading page ("read") or on the map ("map"); any other value is the same as no field.
+  const bookOpen: "read" | "map" | null =
+    data.book && (data.book.open === "read" || data.book.open === "map") ? data.book.open : null;
   const assets: Record<string, string> = data.assets && typeof data.assets === "object" ? data.assets : {};
   const info = new Map<string, ShareNodePayload>();
   const nodes: MapNode[] = [];
@@ -538,6 +542,11 @@ export function startViewer(doc: Document): void {
     languageSelect.value = language;
     actions.append(languageSelect);
   }
+  // Only an illustrated book has the way over to its reading page; the page of any other file is unchanged.
+  const readButton = make("button", "vam-read-button");
+  readButton.type = "button";
+  readButton.hidden = true;
+  if (bookOpen) actions.prepend(readButton);
   const madeWith = make("span", "vam-made-with");
   const install = make("a", "vam-install");
   install.href = INSTALL_URL;
@@ -603,6 +612,13 @@ export function startViewer(doc: Document): void {
   let view: MapViewport = { x: 0, y: 0, zoom: 1 };
   let selected: string | null = null;
   let suppressClick = false;
+  type Mode = "map" | "reading";
+  let mode: Mode = "map";
+  /** True once the map was opened from the reading page: a card then leads back to its chapter. */
+  let mapFromReading = false;
+  /** The card of the chapter the reader came from, marked on the map. */
+  let readingId: string | null = null;
+  let reading: Reading | null = null;
   let panelWidth = Number(storageGet(PANEL_WIDTH_KEY)) || PANEL_DEFAULT;
   const cards = new Map<string, HTMLElement>();
   const FRAME_PADDING = 16;
@@ -1104,7 +1120,10 @@ export function startViewer(doc: Document): void {
       const item = info.get(node.id)!;
       const shown = textOf(item);
       const count = branchCount(node.id);
-      const card = make("div", `vam-node${node.id === selected ? " is-selected" : ""}`);
+      const card = make(
+        "div",
+        `vam-node${node.id === selected ? " is-selected" : ""}${node.id === readingId ? " is-reading" : ""}`
+      );
       card.dataset.nodeId = node.id;
       card.dataset.status = item.status === "completed" ? "completed" : "idea";
       card.tabIndex = 0;
@@ -1181,13 +1200,16 @@ export function startViewer(doc: Document): void {
         card.append(fade, more);
       }
       card.addEventListener("click", () => {
-        if (!suppressClick) select(node.id);
+        if (suppressClick) return;
+        if (mapFromReading) enterReading(node.id);
+        else select(node.id);
       });
       card.addEventListener("keydown", event => {
         if (event.target !== card) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          select(node.id);
+          if (mapFromReading) enterReading(node.id);
+          else select(node.id);
         } else if (count && event.key === (node.collapsed ? "ArrowRight" : "ArrowLeft")) {
           event.preventDefault();
           node.collapsed = !node.collapsed;
@@ -1574,6 +1596,7 @@ export function startViewer(doc: Document): void {
     applyPanelWidth();
     transform();
     // Crossing the phone breakpoint (rotating a phone, resizing a window) switches between the remembered state and the drawer default.
+    reading?.onResize();
     if (isNarrow() !== wasNarrow) {
       wasNarrow = isNarrow();
       setOutlineOpen(wasNarrow ? false : outlineWanted(), false);
@@ -1643,6 +1666,16 @@ export function startViewer(doc: Document): void {
     select(targetId);
     center(targetId);
   });
+  /** A topic's note in the language on screen, through the one renderer the side panel and the reading page share; false when it has none. */
+  function fillNote(container: HTMLElement, id: string): boolean {
+    const source = info.get(id);
+    if (!source) return false;
+    const item = { ...source, ...textOf(source) };
+    if (typeof item.detailHtml !== "string" || !item.detailHtml.trim()) return false;
+    if (item.compact) fillTranslatedDetail(doc, container, item.detailHtml, item.compact, assets, ui);
+    else fillDetail(doc, container, item.detailHtml, assets, ui);
+    return true;
+  }
   function select(id: string): void {
     const node = byId.get(id);
     const source = info.get(id);
@@ -1663,10 +1696,7 @@ export function startViewer(doc: Document): void {
     const linksRow = linkRow(doc, item.links, ui);
     if (linksRow) inspector.append(linksRow);
     const detail = make("div", "vam-sample-detail");
-    if (typeof item.detailHtml === "string" && item.detailHtml.trim()) {
-      if (item.compact) fillTranslatedDetail(doc, detail, item.detailHtml, item.compact, assets, ui);
-      else fillDetail(doc, detail, item.detailHtml, assets, ui);
-    } else detail.append(make("p", "vam-inspector-empty", ui.noContent));
+    if (!fillNote(detail, id)) detail.append(make("p", "vam-inspector-empty", ui.noContent));
     inspector.append(detail);
     const related = relationRows(id);
     if (related.length) {
@@ -1793,6 +1823,10 @@ export function startViewer(doc: Document): void {
   });
   doc.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
+    if (mode === "reading") {
+      reading?.closeDrawer(true);
+      return;
+    }
     if (!menu.hidden) closeMenu(true);
     else if (isNarrow() && !outline.hidden) {
       setOutlineOpen(false, false);
@@ -1805,6 +1839,12 @@ export function startViewer(doc: Document): void {
   });
 
   // ---- text in the language on screen
+  /** Who translated the page and that pictures keep their text; empty while the original is on screen. */
+  const translationLine = (): string => {
+    if (!isTranslated()) return "";
+    const notice = originalUnknown ? ui.aiTranslatedUnknown : fill(ui.aiTranslated, nameOf(original, language));
+    return `${notice} ${ui.imageTextUntranslated}`;
+  };
   /** Sets every piece of text the reader sees from `ui` and the language on screen; run at start and on each switch. */
   function applyText(): void {
     const mapText = mapTextNow();
@@ -1835,11 +1875,9 @@ export function startViewer(doc: Document): void {
     labelImages();
     resizer.setAttribute("aria-label", ui.resizePanel);
     buildMenu();
-    if (isTranslated()) {
-      const notice = originalUnknown ? ui.aiTranslatedUnknown : fill(ui.aiTranslated, nameOf(original, language));
-      translateNote.textContent = `${notice} ${ui.imageTextUntranslated}`;
-      translateNote.hidden = false;
-    } else translateNote.hidden = true;
+    translateNote.textContent = translationLine();
+    translateNote.hidden = !isTranslated();
+    updateReadButton();
     transform();
   }
   /** Switches the whole page to `code`: cards, side panel, title, interface text and `<html lang>`. */
@@ -1851,6 +1889,7 @@ export function startViewer(doc: Document): void {
     doc.documentElement.lang = code;
     const scroll = inspector.scrollTop;
     applyText();
+    reading?.render();
     renderCards();
     drawEdges();
     buildOutline();
@@ -1861,6 +1900,122 @@ export function startViewer(doc: Document): void {
     scheduleEdges();
   }
   languageSelect.addEventListener("change", () => switchLanguage(languageSelect.value));
+
+  // ---- illustrated book: the reading page and the way between it and the map
+  const license = doc.getElementById("vam-license-notice");
+  /** The license notice sits in its corner; the reading page carries it at the end of the book instead. */
+  function placeLicense(target: HTMLElement | null): void {
+    if (!license) return;
+    if (target) target.append(license);
+    else app!.after(license);
+    license.classList.toggle("is-static", target !== null);
+  }
+  /** Hidden but laid out (not display:none): the cards keep their measured sizes while the reader is on the reading page. */
+  function setMapHidden(hidden: boolean): void {
+    for (const el of [toolbar, translateNote, workspace]) {
+      el.style.visibility = hidden ? "hidden" : "";
+      if (hidden) el.setAttribute("inert", "");
+      else el.removeAttribute("inert");
+    }
+  }
+  function updateReadButton(): void {
+    readButton.hidden = !bookOpen || mode !== "map";
+    readButton.textContent = mapFromReading ? `\u2190 ${ui.backToReading}` : ui.reading;
+  }
+  /** The outline as the reading page lists it: the cover first, then every topic; only a direct child of the root is numbered. */
+  function readingEntries(): ReadingEntry[] {
+    const chapterOf = new Map<string, { number: number; title: string }>();
+    let count = 0;
+    return outlineOrder.map((node, index) => {
+      const shown = textOf(info.get(node.id)!);
+      const title = String(shown.title ?? "");
+      const summary = typeof shown.summary === "string" ? shown.summary : "";
+      let number: number | null = null;
+      let parent: ReadingEntry["parent"] = null;
+      if (index > 0 && node.parentId === outlineOrder[0].id) {
+        number = ++count;
+        chapterOf.set(node.id, { number, title });
+      } else if (index > 0 && node.parentId) {
+        parent = chapterOf.get(node.parentId) ?? null;
+        if (parent) chapterOf.set(node.id, parent);
+      }
+      return { id: node.id, title, summary, number, parent, depth: depthOf(node) };
+    });
+  }
+  function ensureReading(): Reading {
+    if (reading) return reading;
+    reading = createReading({
+      doc,
+      make,
+      icon,
+      ui: () => ui,
+      bookTitle: () => mapTextNow().title,
+      entries: readingEntries,
+      fillNote,
+      languages: () =>
+        multilingual
+          ? Array.from(languageSelect.options).map(o => ({ code: o.value, label: o.textContent ?? o.value }))
+          : [],
+      language: () => language,
+      translation: translationLine,
+      installUrl: INSTALL_URL,
+      onLanguage: code => {
+        languageSelect.value = code;
+        switchLanguage(code);
+      },
+      onMap: () => enterMap(),
+      isNarrow
+    });
+    app!.append(reading.root);
+    return reading;
+  }
+  function markReading(): void {
+    for (const [key, card] of cards) card.classList.toggle("is-reading", key === readingId);
+  }
+  function enterReading(id?: string, focus = true): void {
+    if (!bookOpen || !outlineOrder.length) return;
+    const page = ensureReading();
+    mode = "reading";
+    mapFromReading = false;
+    readingId = null;
+    markReading();
+    setMapHidden(true);
+    page.setVisible(true);
+    placeLicense(page.licenseSlot);
+    page.show(id ?? (page.currentId() || outlineOrder[0].id), focus);
+    updateReadButton();
+  }
+  function enterMap(): void {
+    const id = reading?.currentId() ?? "";
+    mode = "map";
+    mapFromReading = reading !== null;
+    reading?.setVisible(false);
+    placeLicense(null);
+    setMapHidden(false);
+    const node = byId.get(id);
+    if (node) {
+      let reopened = false;
+      for (
+        let parent = node.parentId, guard = 0;
+        parent && guard++ <= nodes.length;
+        parent = byId.get(parent)?.parentId ?? null
+      ) {
+        const ancestor = byId.get(parent);
+        if (ancestor?.collapsed) {
+          ancestor.collapsed = false;
+          reopened = true;
+        }
+      }
+      if (reopened) relayout();
+      readingId = id;
+      markReading();
+      center(id);
+      viewTouched = true;
+    }
+    updateReadButton();
+    (readingId ? cards.get(readingId) : undefined)?.focus({ preventScroll: true });
+  }
+  readButton.addEventListener("click", () => enterReading(mapFromReading ? undefined : (selected ?? undefined)));
 
   // ---- outline: the topic tree on the left. Folding it changes only the outline; a jump opens the map's folded ancestors.
   const outlineOrder: MapNode[] = [];
@@ -2110,6 +2265,8 @@ export function startViewer(doc: Document): void {
   renderCards();
   drawEdges();
   fit();
+  if (bookOpen === "read") enterReading(undefined, false);
+  else updateReadButton();
   const fonts = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts;
   if (fonts)
     void fonts.ready.then(() => {

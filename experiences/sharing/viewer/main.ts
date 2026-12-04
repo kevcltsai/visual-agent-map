@@ -1979,11 +1979,11 @@ export function startViewer(doc: Document): void {
       return { id: node.id, title, summary, number, parent, depth: depthOf(node) };
     });
   }
-  /** The chapter the address hash names; only an id that is a topic of this book counts, anything else is ignored. */
+  /** The chapter the address hash names; only an id on the reading page's chapter list counts, anything else is ignored. */
   function chapterFromHash(): string | null {
     try {
       const id = decodeURIComponent(window.location.hash.slice(1));
-      return id && byId.has(id) ? id : null;
+      return id && outlineOrder.some(node => node.id === id) ? id : null;
     } catch {
       return null;
     }

@@ -261,9 +261,9 @@ export function createReading(host: ReadingHost): Reading {
     for (const head of Array.from(note.children)) {
       if (!level(head) || !SOURCES_HEADING.test((head.textContent ?? "").trim())) continue;
       const body: Element[] = [];
-      for (let el = head.nextElementSibling; el && !(level(el) && level(el) <= level(head)); el = el.nextElementSibling)
-        body.push(el);
-      const count = body.reduce((sum, el) => sum + (/^[OU]L$/.test(el.tagName) ? el.children.length : 0), 0);
+      for (let el = head.nextElementSibling; el && /^[OU]L$/.test(el.tagName); el = el.nextElementSibling)
+        body.push(el); // only the lists right after the heading; the first other element ends the section
+      const count = body.reduce((sum, el) => sum + el.children.length, 0);
       if (!count) continue; // nothing recognisable as entries: leave the section as it is
       const details = make("details", "vam-read-sources");
       details.append(make("summary", "vam-read-sources-summary", fill(host.ui().sourcesCount, count)), ...body);
@@ -277,11 +277,13 @@ export function createReading(host: ReadingHost): Reading {
   let boxCaption: HTMLElement;
   let boxClose: HTMLButtonElement;
   let boxOpener: HTMLElement | null = null;
+  let boxScroll = 0;
   const boxOpen = (): boolean => box !== null && !box.hidden;
   function closePicture(): void {
     if (!box || box.hidden) return;
     box.hidden = true;
     doc.documentElement.classList.remove("vam-lightbox-open");
+    page().scrollTop = boxScroll; // a touch browser may ignore the scroll lock; the page stays where it was
     boxPicture.removeAttribute("src");
     const back = boxOpener;
     boxOpener = null;
@@ -331,6 +333,7 @@ export function createReading(host: ReadingHost): Reading {
     boxCaption.hidden = !caption;
     box.setAttribute("aria-label", caption || host.ui().enlargeImage);
     boxOpener = image;
+    boxScroll = page().scrollTop;
     box.hidden = false;
     doc.documentElement.classList.add("vam-lightbox-open");
     boxClose.focus({ preventScroll: true });
@@ -529,7 +532,6 @@ export function createReading(host: ReadingHost): Reading {
   menuButton.addEventListener("click", event => {
     event.stopPropagation();
     if (menuOpen()) setScaleMenu(false);
-    event.stopPropagation();
     setDrawer(!drawerOpen());
   });
   languageSelect.addEventListener("change", () => host.onLanguage(languageSelect.value));

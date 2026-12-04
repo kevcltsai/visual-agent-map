@@ -3349,7 +3349,7 @@ const svgData = (w, h) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns
 function round2Book() {
   return variantFile('round2', data => {
     const set = (id, html) => { data.nodes.find(node => node.id === id).detailHtml = html; };
-    set('amino', `<p>Lysine reacts fastest.</p><figure><img src="${svgData(400, 1600)}" alt="Tall alt" width="400" height="1600"><figcaption>Figure caption text</figcaption></figure><p><img src="${svgData(2000, 300)}" alt="Wide alt" width="2000" height="300"></p><p>Lead paragraph.</p><h3>Sources</h3><ul><li>One</li><li>Two</li></ul><ol><li>Three</li></ol>`);
+    set('amino', `<p>Lysine reacts fastest.</p><figure><img src="${svgData(400, 1600)}" alt="Tall alt" width="400" height="1600"><figcaption>Figure caption text</figcaption></figure><p><img src="${svgData(2000, 300)}" alt="Wide alt" width="2000" height="300"></p><p>Lead paragraph.</p><h3>Sources</h3><ul><li>One</li><li>Two</li></ul><ol><li>Three</li></ol><p>Trailing note after sources.</p>`);
     set('caramel', '<p>Sugar browns.</p><h2>References</h2><p>Just prose without a list.</p>');
     set('a2', '<p>Wider pans.</p><h3>來源：</h3><ul><li>A</li></ul><h3>After sources</h3><p>tail text</p>');
   });
@@ -3468,7 +3468,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     const report = await bookPage(t, 'book-sources', ['--book', 'read'], width, height, async ({ evaluate, click, shot }) => {
       const result = {};
       const look = id => evaluate(`(() => { const note = document.querySelector('${NOTE(id)}'); const d = note.querySelector('details'); const s = d?.querySelector('summary'); if (!d) return { details: 0, text: note.textContent }; const r = s.getBoundingClientRect(); const noteFont = parseFloat(getComputedStyle(note.querySelector('p')).fontSize);
-        return { details: note.querySelectorAll('details').length, open: d.open, summary: s.textContent, h: Math.round(r.height), w: Math.round(r.width), size: parseFloat(getComputedStyle(s).fontSize), noteFont, items: d.querySelectorAll('li').length, listShown: Array.from(d.querySelectorAll('li')).some(li => li.checkVisibility()), text: note.textContent, outside: Array.from(note.children).filter(el => el.tagName !== 'DETAILS').map(el => el.textContent), pageOverflow: document.documentElement.scrollWidth - innerWidth, boxSize: parseFloat(getComputedStyle(d).fontSize) }; })()`);
+        return { details: note.querySelectorAll('details').length, open: d.open, summary: s.textContent, h: Math.round(r.height), w: Math.round(r.width), size: parseFloat(getComputedStyle(s).fontSize), noteFont, items: d.querySelectorAll('li').length, tailShown: Array.from(note.children).some(el => el.tagName === 'P' && /Trailing note/.test(el.textContent) && el.checkVisibility()), listShown: Array.from(d.querySelectorAll('li')).some(li => li.checkVisibility()), text: note.textContent, outside: Array.from(note.children).filter(el => el.tagName !== 'DETAILS').map(el => el.textContent), pageOverflow: document.documentElement.scrollWidth - innerWidth, boxSize: parseFloat(getComputedStyle(d).fontSize) }; })()`);
       result.aminoClosed = await look('amino');
       await evaluate(`document.querySelector('${NOTE('amino')} details').scrollIntoView({ block: 'center' })`);
       await shot('1-folded');
@@ -3491,6 +3491,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.equal(closed.items, 3);
     assert.deepEqual(closed.outside.some(text => /One|Two|Three/.test(text)), false, 'nothing of the section is left outside');
     assert.ok(/One/.test(closed.text) && /Two/.test(closed.text) && /Three/.test(closed.text), 'no entry is lost');
+    assert.ok(closed.outside.some(text => /Trailing note after sources/.test(text)) && closed.tailShown, 'a paragraph after the lists stays outside the disclosure and visible');
     assert.equal(report.aminoOpen.open, true, 'a click opens it');
     assert.equal(report.aminoOpen.listShown, true);
     assert.ok(report.aminoOpen.pageOverflow <= 0, 'no sideways scroll when open');
@@ -3549,3 +3550,20 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.equal(report.sugars.current, 'sugars');
   });
 }
+
+test('sharing viewer reading page: an address naming a node that is not on the chapter list is ignored (headless Chrome)', async t => {
+  const orphanBook = variantFile('loop', data => { const water = data.nodes.find(node => node.id === 'water'); data.nodes.push({ ...water, id: 'loop-a', parentId: 'loop-b' }, { ...water, id: 'loop-b', parentId: 'loop-a' }); }); // a parent cycle: known nodes, but no path from the cover
+  const report = await bookPage(t, 'book-loop-hash', ['--book', 'read'], 375, 640, async ({ evaluate, send }) => {
+    const url = (await evaluate(`location.href`)).split('#')[0];
+    let loaded = send.waitEvent('Page.loadEventFired');
+    await send('Page.navigate', { url: 'about:blank' });
+    await loaded;
+    loaded = send.waitEvent('Page.loadEventFired');
+    await send('Page.navigate', { url: url + '#loop-a' });
+    await Promise.race([loaded, new Promise(resolve => setTimeout(resolve, 1800))]);
+    await settled(send, 1800);
+    return await evaluate(READING_STATE);
+  }, orphanBook);
+  if (!report) return;
+  assert.equal(report.id, 'root', `a hash outside the chapter list opens the cover: ${JSON.stringify(report)}`);
+});

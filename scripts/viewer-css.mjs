@@ -20,7 +20,8 @@ export const ALLOW_PREFIXES = [
   "vam-sample-summary",
   "vam-sample-detail"
 ];
-const ALLOW = new RegExp(`^(?:\\.theme-dark\\s+)?\\.(?:${ALLOW_PREFIXES.join("|")})`);
+const allowPattern = prefixes => new RegExp(`^(?:\\.theme-dark\\s+)?\\.(?:${prefixes.join("|")})`);
+const ALLOW = allowPattern(ALLOW_PREFIXES);
 /**
  * The map's view root is `.vam-view`; the rules for the annotated picture, its title bar and its anchors are written under it.
  * Only these three families are taken (the viewer's stage carries the class); no other `.vam-view` rule is.
@@ -104,27 +105,31 @@ function splitSelectors(prelude) {
   return out;
 }
 
-export function wantsRule(rule) {
+/** `allow` is the rule-picking pattern; the default is the map viewer's (an ebook passes its own, see allowPattern). */
+export function wantsRule(rule, allow = ALLOW, viewAllow = VIEW_ALLOW) {
   const selectors = splitSelectors(rule.prelude);
-  if (!selectors.some(selector => ALLOW.test(selector) || VIEW_ALLOW.test(selector))) return false;
+  if (!selectors.some(selector => allow.test(selector) || (viewAllow && viewAllow.test(selector)))) return false;
   return !DENY.test(rule.text.split(ORDINARY_TOPIC).join(""));
 }
 
 /** Style rules (verbatim), @media wrappers around the style rules they keep, and the @keyframes those rules use. */
-export function extractViewerRules(stylesCss) {
+export function extractViewerRules(stylesCss, allowPrefixes) {
+  const allow = allowPrefixes ? allowPattern(allowPrefixes) : ALLOW;
+  const viewAllow = allowPrefixes ? null : VIEW_ALLOW;
+  const wanted = rule => wantsRule(rule, allow, viewAllow);
   const kept = [];
   const keyframes = new Map();
   for (const chunk of parseCss(stylesCss)) {
     if (chunk.prelude.startsWith("@keyframes")) keyframes.set(chunk.prelude.replace("@keyframes", "").trim(), chunk.text);
     else if (chunk.prelude.startsWith("@media")) {
       if (/prefers-reduced-motion/.test(chunk.prelude)) continue;
-      const inner = parseCss(chunk.body).filter(wantsRule);
+      const inner = parseCss(chunk.body).filter(wanted);
       if (inner.length)
         kept.push({
           text: `${chunk.prelude} {\n${inner.map(rule => `  ${rule.text}`).join("\n")}\n}`,
           rules: inner.map(rule => rule.text)
         });
-    } else if (!chunk.prelude.startsWith("@") && wantsRule(chunk)) kept.push({ text: chunk.text, rules: [chunk.text] });
+    } else if (!chunk.prelude.startsWith("@") && wanted(chunk)) kept.push({ text: chunk.text, rules: [chunk.text] });
   }
   const used = kept.map(item => item.text).join("\n");
   for (const [name, text] of keyframes)
@@ -144,10 +149,10 @@ export function allRuleTexts(stylesCss) {
 }
 
 /** The viewer stylesheet: tokens and base, the extracted rules, then the viewer-only rules (at the marker). */
-export function composeViewerCss(viewerCss, stylesCss) {
+export function composeViewerCss(viewerCss, stylesCss, allowPrefixes) {
   const marker = "/* @@vam-extracted-rules@@ */";
   if (!viewerCss.includes(marker)) throw new Error("viewer.css is missing the extracted-rules marker.");
-  const extracted = extractViewerRules(stylesCss)
+  const extracted = extractViewerRules(stylesCss, allowPrefixes)
     .map(item => item.text)
     .join("\n");
   return viewerCss.replace(marker, () => `/* From styles.css, unchanged. */\n${extracted}`);

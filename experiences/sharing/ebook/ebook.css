@@ -1,0 +1,36 @@
+/* The ebook reader stylesheet. The marker below takes the card rules it needs from styles.css (see build-viewer.mjs). */
+:root {
+  color-scheme: light dark;
+  --background-primary: #fff;
+  --background-secondary: #f4f4f5;
+  --background-modifier-border: #d4d4d8;
+  --text-normal: #1c1c1e;
+  --text-muted: #5c5c63;
+  --text-faint: #8a8a92;
+  --interactive-accent: #5b4bb8;
+  --font-text: Georgia, "Noto Serif TC", "Songti TC", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background-primary: #17171a;
+    --background-secondary: #212126;
+    --background-modifier-border: #3a3a42;
+    --text-normal: #e8e8ea;
+    --text-muted: #a8a8b0;
+    --text-faint: #7c7c85;
+  }
+}
+html,
+body {
+  margin: 0;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-text);
+}
+/* @@vam-extracted-rules@@ */
+.eb-title {
+  margin: 0;
+  padding: 24px;
+  font-size: 28px;
+  line-height: 1.3;
+}

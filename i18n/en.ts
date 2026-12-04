@@ -2754,6 +2754,8 @@ export const en = {
   "share.viewer_size_standard": "Standard",
   "share.viewer_size_large": "Large",
   "share.viewer_size_xlarge": "Extra large",
+  "share.viewer_sources_0": "Sources ({0})",
+  "share.viewer_enlarge_image": "Enlarge image",
   "share.media_video_0": "Video: {0}",
   "share.media_audio_0": "Audio: {0}",
   "share.media_embed_0": "Embedded content: {0}",

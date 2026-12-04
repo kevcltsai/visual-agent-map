@@ -114,6 +114,9 @@ export interface ShareViewerUi {
   sizeStandard: string;
   sizeLarge: string;
   sizeXLarge: string;
+  /** The folded Sources section (`{0}` is the number of entries) and the name of a picture that opens full screen. */
+  sourcesCount: string;
+  enlargeImage: string;
 }
 
 /**
@@ -214,5 +217,7 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   sizeSmall: "Small",
   sizeStandard: "Standard",
   sizeLarge: "Large",
-  sizeXLarge: "Extra large"
+  sizeXLarge: "Extra large",
+  sourcesCount: "Sources ({0})",
+  enlargeImage: "Enlarge image"
 };

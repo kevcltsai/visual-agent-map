@@ -2592,6 +2592,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.viewer_size_standard": "标准",
   "share.viewer_size_large": "大",
   "share.viewer_size_xlarge": "特大",
+  "share.viewer_sources_0": "来源（{0}）",
+  "share.viewer_enlarge_image": "放大图片",
   "share.media_video_0": "视频：{0}",
   "share.media_audio_0": "音频：{0}",
   "share.media_embed_0": "嵌入内容：{0}",

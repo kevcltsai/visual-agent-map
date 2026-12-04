@@ -3343,3 +3343,209 @@ test('sharing viewer reading page: the longest bar (es, Aa, map button) stays on
   assert.ok(report.controls.every(c => c.l >= 0 && c.r <= 320), `every bar control stays on screen: ${JSON.stringify(report.controls)}`);
   assert.ok(report.controls.some(c => /vam-read-scale/.test(c.cls)));
 });
+
+// ---- Reading page round 2: pictures open full screen, sources fold, a short chapter named by the address stays the current one.
+const svgData = (w, h) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#c33"/></svg>`);
+function round2Book() {
+  return variantFile('round2', data => {
+    const set = (id, html) => { data.nodes.find(node => node.id === id).detailHtml = html; };
+    set('amino', `<p>Lysine reacts fastest.</p><figure><img src="${svgData(400, 1600)}" alt="Tall alt" width="400" height="1600"><figcaption>Figure caption text</figcaption></figure><p><img src="${svgData(2000, 300)}" alt="Wide alt" width="2000" height="300"></p><p>Lead paragraph.</p><h3>Sources</h3><ul><li>One</li><li>Two</li></ul><ol><li>Three</li></ol>`);
+    set('caramel', '<p>Sugar browns.</p><h2>References</h2><p>Just prose without a list.</p>');
+    set('a2', '<p>Wider pans.</p><h3>來源：</h3><ul><li>A</li></ul><h3>After sources</h3><p>tail text</p>');
+  });
+}
+const NOTE = id => `.vam-read-section[data-read-id="${id}"] .vam-read-note`;
+const LIGHTBOX = `(() => {
+  const box = document.querySelector('.vam-read-lightbox');
+  const open = !!box && !box.hidden && box.getClientRects().length > 0;
+  const img = box?.querySelector('img');
+  const close = box?.querySelector('button');
+  const r = el => { if (!el) return null; const b = el.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+  const active = document.activeElement;
+  return {
+    open, box: r(box), img: r(img), close: r(close), natural: img ? [img.naturalWidth, img.naturalHeight] : null,
+    bg: box ? getComputedStyle(box).backgroundColor : null, position: box ? getComputedStyle(box).position : null,
+    caption: box?.querySelector('.vam-read-lightbox-caption')?.textContent ?? null,
+    touch: box ? [box, ...box.querySelectorAll('*')].map(el => getComputedStyle(el).touchAction).filter(value => value === 'none') : [],
+    viewportMeta: document.querySelector('meta[name="viewport"]').content,
+    boxOverflow: box ? box.scrollWidth - box.clientWidth : 0, pageOverflow: document.documentElement.scrollWidth - innerWidth,
+    top: Math.round(document.scrollingElement.scrollTop),
+    focus: active?.closest('.vam-read-lightbox') ? 'lightbox' : (active?.getAttribute?.('data-lb') ?? active?.tagName),
+    focusAlt: active?.getAttribute?.('alt') ?? null
+  };
+})()`;
+
+for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
+  const phone = width < 700;
+  test(`sharing viewer reading page: a chapter picture opens full screen (black, whole picture, caption, 44px Close, Esc or backdrop closes, focus and scroll come back, pinch not blocked) and sits at most 70vh tall on a wide screen (headless Chrome, ${width}x${height})`, async t => {
+    const report = await bookPage(t, 'book-images', ['--book', 'read'], width, height, async ({ evaluate, click, key, send, shot }) => {
+      const result = {};
+      await evaluate(`(() => { const note = document.querySelector('${NOTE('amino')}'); note.scrollIntoView(); })()`);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      result.imgs = await evaluate(`Array.from(document.querySelectorAll('${NOTE('amino')} img')).map(img => { const r = img.getBoundingClientRect(); return { role: img.getAttribute('role'), tab: img.tabIndex, label: img.getAttribute('aria-label'), w: r.width, h: r.height, alt: img.alt }; })`);
+      result.column = await evaluate(`document.querySelector('.vam-read-column').getBoundingClientRect().width`);
+      result.caption = await evaluate(`(() => { const c = document.querySelector('${NOTE('amino')} figcaption'); const s = getComputedStyle(c); const p = getComputedStyle(document.querySelector('${NOTE('amino')} p')); return c ? { size: parseFloat(s.fontSize), base: parseFloat(p.fontSize), align: s.textAlign, color: s.color, normal: p.color } : null; })()`);
+      result.heatClickable = await evaluate(`Array.from(document.querySelectorAll('${NOTE('heat')} img')).map(img => img.getAttribute('role'))`);
+      result.mapImages = await evaluate(`document.querySelectorAll('.vam-app [role="button"][data-lb], .vam-inspector img[role="button"]').length`);
+      const marks = await evaluate(`(() => { document.querySelectorAll('${NOTE('amino')} img').forEach((img, i) => img.setAttribute('data-lb', 'img' + i)); return 1; })()`);
+      await evaluate(`document.querySelector('${NOTE('amino')} img').scrollIntoView({ block: 'center' })`);
+      const before = await evaluate(`Math.round(document.scrollingElement.scrollTop)`);
+      result.before = before;
+      await click(`${NOTE('amino')} img[data-lb="img0"]`);
+      await new Promise(resolve => setTimeout(resolve, 250));
+      result.opened = await evaluate(LIGHTBOX);
+      await shot('1-open');
+      // Wheel over the open overlay does not move the page behind it.
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: width / 2, y: height / 2, deltaX: 0, deltaY: 300 });
+      await new Promise(resolve => setTimeout(resolve, 200));
+      result.afterWheel = await evaluate(LIGHTBOX);
+      await key('Escape');
+      await new Promise(resolve => setTimeout(resolve, 150));
+      result.escaped = await evaluate(LIGHTBOX);
+      result.stillReading = await evaluate(`!document.querySelector('.vam-read').hidden`);
+      // Keyboard: focus the wide picture (alt only), Enter opens, the Close button closes.
+      await evaluate(`document.querySelector('${NOTE('amino')} img[data-lb="img1"]').focus({ preventScroll: true })`);
+      await key('Enter');
+      await new Promise(resolve => setTimeout(resolve, 200));
+      result.keyOpened = await evaluate(LIGHTBOX);
+      await shot('2-wide');
+      await click('.vam-read-lightbox button');
+      await new Promise(resolve => setTimeout(resolve, 150));
+      result.closedByButton = await evaluate(LIGHTBOX);
+      // Backdrop click closes.
+      await click(`${NOTE('amino')} img[data-lb="img0"]`);
+      await new Promise(resolve => setTimeout(resolve, 200));
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 3, y: height - 3 });
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 3, y: height - 3, button: 'left', clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 3, y: height - 3, button: 'left', clickCount: 1 });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      result.closedByBackdrop = await evaluate(LIGHTBOX);
+      return result;
+    }, round2Book());
+    if (!report) return;
+    const [tall, wide] = report.imgs;
+    for (const img of report.imgs) {
+      assert.equal(img.role, 'button', 'a chapter picture is a button');
+      assert.equal(img.tab, 0, 'and can take focus');
+      assert.ok(img.label && img.label.includes(img.alt), `with a name that carries the alt text: ${img.label}`);
+      assert.ok(img.w <= report.column + 0.5, 'never wider than the column');
+    }
+    assert.ok(report.heatClickable.every(role => role === 'button'), 'pictures of other chapters too');
+    if (!phone) assert.ok(tall.h <= height * 0.7 + 0.5, `a wide screen limits the picture to 70vh: ${tall.h} of ${height}`);
+    assert.ok(report.caption.size <= report.caption.base * 0.85 + 0.2 && report.caption.size >= report.caption.base * 0.85 - 0.2, `caption is 0.85em: ${JSON.stringify(report.caption)}`);
+    assert.equal(report.caption.align, 'center');
+    assert.notEqual(report.caption.color, report.caption.normal, 'caption is muted');
+    const o = report.opened;
+    assert.equal(o.open, true, 'a click opens the overlay');
+    assert.equal(o.position, 'fixed');
+    assert.deepEqual([Math.round(o.box.l), Math.round(o.box.t), Math.round(o.box.r), Math.round(o.box.b)], [0, 0, width, height], 'it covers the whole screen');
+    assert.equal(o.bg, 'rgb(0, 0, 0)', 'on black');
+    assert.ok(o.img.l >= -0.5 && o.img.r <= width + 0.5 && o.img.t >= -0.5 && o.img.b <= height + 0.5, `the whole picture is on screen: ${JSON.stringify(o.img)}`);
+    assert.ok(Math.abs(o.img.w / o.img.h - o.natural[0] / o.natural[1]) < 0.02, `ratio kept: ${JSON.stringify([o.img, o.natural])}`);
+    assert.ok(Math.abs((o.img.l + o.img.r) / 2 - width / 2) <= 1.5, 'centred');
+    assert.equal(o.caption, 'Figure caption text', 'the figure caption is shown');
+    assert.ok(o.close.w >= 44 && o.close.h >= 44, `Close is at least 44px: ${JSON.stringify(o.close)}`);
+    assert.ok(o.close.l >= 0 && o.close.r <= width && o.close.t >= 0, 'and on screen');
+    assert.deepEqual(o.touch, [], 'nothing in the overlay sets touch-action none');
+    assert.ok(!/user-scalable|maximum-scale/i.test(o.viewportMeta), `pinch zoom stays on: ${o.viewportMeta}`);
+    assert.ok(o.boxOverflow <= 0 && o.pageOverflow <= 0, `no sideways scroll: ${o.boxOverflow}/${o.pageOverflow}`);
+    assert.equal(o.focus, 'lightbox', 'focus moves into the overlay');
+    assert.equal(report.afterWheel.top, o.top, 'the page behind does not scroll');
+    assert.equal(report.escaped.open, false, 'Esc closes');
+    assert.equal(report.stillReading, true, 'and stays on the reading page');
+    assert.equal(report.escaped.focusAlt, 'Tall alt', 'focus goes back to the picture');
+    assert.equal(report.escaped.top, report.before, 'the scroll position is unchanged');
+    assert.equal(report.keyOpened.open, true, 'Enter opens');
+    assert.equal(report.keyOpened.caption, 'Wide alt', 'with no figure the alt text is the caption');
+    assert.equal(report.closedByButton.open, false);
+    assert.equal(report.closedByButton.focusAlt, 'Wide alt');
+    assert.equal(report.closedByBackdrop.open, false, 'a click on the backdrop closes');
+    assert.equal(report.closedByBackdrop.focusAlt, 'Tall alt');
+    assert.equal(report.closedByBackdrop.top, report.before);
+  });
+
+  test(`sharing viewer reading page: a chapter's Sources section folds into a "Sources (N)" disclosure; a section it cannot recognise is left whole (headless Chrome, ${width}x${height})`, async t => {
+    const report = await bookPage(t, 'book-sources', ['--book', 'read'], width, height, async ({ evaluate, click, shot }) => {
+      const result = {};
+      const look = id => evaluate(`(() => { const note = document.querySelector('${NOTE(id)}'); const d = note.querySelector('details'); const s = d?.querySelector('summary'); if (!d) return { details: 0, text: note.textContent }; const r = s.getBoundingClientRect(); const noteFont = parseFloat(getComputedStyle(note.querySelector('p')).fontSize);
+        return { details: note.querySelectorAll('details').length, open: d.open, summary: s.textContent, h: Math.round(r.height), w: Math.round(r.width), size: parseFloat(getComputedStyle(s).fontSize), noteFont, items: d.querySelectorAll('li').length, listShown: Array.from(d.querySelectorAll('li')).some(li => li.checkVisibility()), text: note.textContent, outside: Array.from(note.children).filter(el => el.tagName !== 'DETAILS').map(el => el.textContent), pageOverflow: document.documentElement.scrollWidth - innerWidth, boxSize: parseFloat(getComputedStyle(d).fontSize) }; })()`);
+      result.aminoClosed = await look('amino');
+      await evaluate(`document.querySelector('${NOTE('amino')} details').scrollIntoView({ block: 'center' })`);
+      await shot('1-folded');
+      await click(`${NOTE('amino')} summary`);
+      result.aminoOpen = await look('amino');
+      await shot('2-opened');
+      result.a2 = await look('a2');
+      result.caramel = await evaluate(`(() => { const note = document.querySelector('${NOTE('caramel')}'); return { details: note.querySelectorAll('details').length, heading: note.querySelector('h2')?.textContent, text: note.textContent }; })()`);
+      result.heat = await evaluate(`document.querySelectorAll('${NOTE('heat')} details').length`);
+      return result;
+    }, round2Book());
+    if (!report) return;
+    const closed = report.aminoClosed;
+    assert.equal(closed.details, 1, 'one disclosure around the whole Sources section');
+    assert.equal(closed.open, false, 'folded by default');
+    assert.equal(closed.summary, 'Sources (3)', 'N counts every entry, also in the list after the first one');
+    assert.ok(closed.h >= 44, `the summary is a 44px target: ${closed.h}`);
+    assert.ok(Math.abs(closed.size - closed.noteFont * 0.85) <= 0.3, `the summary text is 0.85em: ${closed.size} vs ${closed.noteFont}`);
+    assert.equal(closed.listShown, false, 'the entries are hidden');
+    assert.equal(closed.items, 3);
+    assert.deepEqual(closed.outside.some(text => /One|Two|Three/.test(text)), false, 'nothing of the section is left outside');
+    assert.ok(/One/.test(closed.text) && /Two/.test(closed.text) && /Three/.test(closed.text), 'no entry is lost');
+    assert.equal(report.aminoOpen.open, true, 'a click opens it');
+    assert.equal(report.aminoOpen.listShown, true);
+    assert.ok(report.aminoOpen.pageOverflow <= 0, 'no sideways scroll when open');
+    assert.equal(report.a2.summary, 'Sources (1)', 'a colon in the heading and another language name are recognised');
+    assert.ok(report.a2.outside.some(text => /After sources/.test(text)) && report.a2.outside.some(text => /tail text/.test(text)), 'a later heading ends the section and stays outside');
+    assert.equal(report.caramel.details, 0, 'a heading with no list is not touched');
+    assert.equal(report.caramel.heading, 'References');
+    assert.ok(report.caramel.text.includes('Just prose without a list.'));
+    assert.equal(report.heat, 0, 'a chapter with no sources has none');
+  });
+}
+
+for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
+  test(`sharing viewer reading page: an address naming the short second-to-last chapter keeps it as the current one until the reader scrolls (headless Chrome, ${width}x${height})`, async t => {
+    const report = await bookPage(t, 'book-salt', ['--book', 'read'], width, height, async ({ evaluate, send, shot, reload, click }) => {
+      const result = {};
+      const open = async hash => {
+        const url = (await evaluate(`location.href`)).split('#')[0];
+        let loaded = send.waitEvent('Page.loadEventFired');
+        await send('Page.navigate', { url: 'about:blank' });
+        await loaded;
+        loaded = send.waitEvent('Page.loadEventFired');
+        await send('Page.navigate', { url: url + hash });
+        await Promise.race([loaded, new Promise(resolve => setTimeout(resolve, 1800))]);
+        await settled(send, 1800);
+        await new Promise(resolve => setTimeout(resolve, 700));
+      };
+      const state = () => evaluate(`({ current: document.querySelector('.vam-read-toc [aria-current="true"]')?.dataset.readId ?? null, hash: location.hash, title: document.querySelector('.vam-read-current').textContent, stored: Object.values(Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('vam-read-pos')).map(k => [k, localStorage.getItem(k)]))), scroll: [document.scrollingElement.scrollTop, document.scrollingElement.scrollHeight, innerHeight], tops: ['a2', 'salt', 's1'].map(id => Math.round(document.querySelector('.vam-read-section[data-read-id="' + id + '"]').getBoundingClientRect().top)) })`);
+      await open('#salt');
+      result.salt = await state();
+      await shot('1-salt');
+      // The same through the contents and a plain reload (the browser restores its own scroll position).
+      await open('');
+      if (width < 700) { await click('.vam-read-menu'); await click('.vam-read-toc.is-open [data-read-id="salt"]'); } else await click('.vam-read-toc [data-read-id="salt"]');
+      await new Promise(resolve => setTimeout(resolve, 400));
+      result.jumped = await state();
+      await reload();
+      await new Promise(resolve => setTimeout(resolve, 700));
+      result.reloaded = await state();
+      await open('#salt');
+      // A real scroll up leaves it.
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: width / 2, y: height / 2, deltaX: 0, deltaY: -400 });
+      await new Promise(resolve => setTimeout(resolve, 400));
+      result.scrolled = await state();
+      await open('#sugars');
+      result.sugars = await state();
+      return result;
+    });
+    if (!report) return;
+    assert.equal(report.salt.current, 'salt', `the chapter in the address is the current one: ${JSON.stringify(report.salt)}`);
+    assert.equal(report.salt.hash, '#salt', 'and the address is not rewritten');
+    assert.equal(report.jumped.current, 'salt', `a jump from the contents lands on it: ${JSON.stringify(report.jumped)}`);
+    assert.deepEqual([report.reloaded.current, report.reloaded.hash], ['salt', '#salt'], `a reload keeps it: ${JSON.stringify(report.reloaded)}`);
+    assert.equal(report.salt.title, BOOK_TITLES.salt);
+    assert.notEqual(report.scrolled.current, 'salt', 'a real scroll moves on');
+    assert.equal(report.sugars.current, 'sugars');
+  });
+}

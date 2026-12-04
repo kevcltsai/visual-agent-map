@@ -390,3 +390,22 @@ html.vam-reading-page .vam-app { position: fixed; inset: 0; visibility: hidden; 
   .vam-read-toc-item { font-size: var(--font-ui-small); }
   .vam-read-column { padding-top: 16px; }
 }
+.vam-read .vam-sample-detail figure { margin: 1em 0; }
+.vam-read .vam-sample-detail figcaption { margin-top: 0.4em; font-size: 0.85em; line-height: 1.5; color: var(--text-muted); text-align: center; }
+.vam-read .vam-sample-detail img[role="button"] { cursor: zoom-in; }
+.vam-read .vam-sample-detail img[role="button"]:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.vam-read .vam-read-sources { margin: 1em 0; font-size: 0.85em; }
+.vam-read .vam-read-sources-summary { box-sizing: border-box; min-height: 44px; padding: 10px 0; cursor: pointer; font-family: var(--font-interface); font-weight: 600; }
+.vam-read .vam-read-sources-summary:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.vam-read .vam-read-sources > :not(summary) { margin-top: 0; }
+html.vam-reading-page.vam-lightbox-open, html.vam-reading-page.vam-lightbox-open body { overflow: hidden; }
+.vam-read-lightbox { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 56px 8px 8px; background: #000; color: #fff; overscroll-behavior: contain; }
+.vam-read-lightbox[hidden] { display: none; }
+.vam-read-lightbox-figure { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+.vam-read-lightbox-figure img { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; }
+.vam-read-lightbox-caption { flex: none; max-width: 40em; margin: 8px 0 0; font-family: var(--font-interface); font-size: 0.85em; line-height: 1.5; text-align: center; color: #ddd; }
+.vam-read-lightbox-caption[hidden] { display: none; }
+.vam-read-lightbox-close { position: absolute; top: max(6px, env(safe-area-inset-top, 0px)); right: max(6px, env(safe-area-inset-right, 0px)); min-width: 44px; height: 48px; padding: 0 16px; border: 1px solid #888; border-radius: 10px; background: #222; color: #fff; font-size: var(--font-ui-medium); }
+@media (min-width: 601px) {
+  .vam-read .vam-sample-detail img { width: auto; max-height: 70vh; }
+}

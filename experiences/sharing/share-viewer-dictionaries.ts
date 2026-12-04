@@ -90,7 +90,9 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     sizeSmall: "小",
     sizeStandard: "標準",
     sizeLarge: "大",
-    sizeXLarge: "特大"
+    sizeXLarge: "特大",
+    sourcesCount: "出典（{0}）",
+    enlargeImage: "画像を拡大"
   },
   ko: {
     lang: "ko",
@@ -174,7 +176,9 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     sizeSmall: "작게",
     sizeStandard: "표준",
     sizeLarge: "크게",
-    sizeXLarge: "아주 크게"
+    sizeXLarge: "아주 크게",
+    sourcesCount: "출처({0})",
+    enlargeImage: "이미지 확대"
   },
   es: {
     lang: "es",
@@ -264,6 +268,8 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     sizeSmall: "Pequeño",
     sizeStandard: "Estándar",
     sizeLarge: "Grande",
-    sizeXLarge: "Muy grande"
+    sizeXLarge: "Muy grande",
+    sourcesCount: "Fuentes ({0})",
+    enlargeImage: "Ampliar imagen"
   }
 };

@@ -56,6 +56,8 @@ export interface Reading {
 const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
 /** A section counts as the current one once its top is within this many pixels of the bottom of the sticky bar. */
 const TOP_SLACK = 24;
+/** Heading texts that name a Sources section: the sources names the book pipeline writes (zh-TW, zh-CN, en), with or without a closing colon. */
+const SOURCES_HEADING = /^(?:來源|来源|出處|出处|參考資料|参考资料|sources?|references?)\s*[：:]?$/i;
 /** The four text sizes of the Aa menu: the multiplier and the interface text that names it. */
 const SCALES = [
   { value: "0.9", key: "sizeSmall" },
@@ -105,13 +107,15 @@ export function createReading(host: ReadingHost): Reading {
 
   let current = "";
   /** Set by a jump: while the scroll position is still where the jump put it, that section stays the current one (the last section may be too short to reach the top). */
-  let jump: { id: string; top: number } | null = null;
+  let jump: { id: string; top: number; bottom: boolean } | null = null;
   let dirty = true;
   /** Where the page was when the map covered it. */
   let savedTop: number | null = null;
   const view = doc.defaultView ?? window;
   const page = (): Element => doc.scrollingElement ?? doc.documentElement;
   /** Document y that puts a section right under the sticky bar. */
+  /** The page is scrolled as far as it goes. */
+  const atBottom = (): boolean => page().scrollTop + page().clientHeight >= page().scrollHeight - 2;
   const sectionY = (el: HTMLElement): number => el.getBoundingClientRect().top + page().scrollTop - bar.offsetHeight;
   /** The chapter to offer on the cover as "continue reading". */
   let resume: string | null = null;
@@ -173,7 +177,8 @@ export function createReading(host: ReadingHost): Reading {
   }
 
   function computeCurrent(): string {
-    if (jump && Math.abs(page().scrollTop - jump.top) < 2) return jump.id;
+    // A section too short to reach the bar (the end of the book) stays the current one while the page is still at its end.
+    if (jump && (Math.abs(page().scrollTop - jump.top) < 2 || (jump.bottom && atBottom()))) return jump.id;
     jump = null;
     const limit = bar.getBoundingClientRect().bottom + TOP_SLACK;
     let found = sections[0]?.id ?? "";
@@ -201,7 +206,7 @@ export function createReading(host: ReadingHost): Reading {
     page().scrollTop = Math.floor(sectionY(section.el)); // never past the section's top: the heading stays clear of the bar
     const tucked = section.el.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
     if (tucked < 0) page().scrollTop -= Math.ceil(-tucked); // a touch browser may settle a pixel further down
-    jump = { id, top: page().scrollTop };
+    jump = { id, top: page().scrollTop, bottom: atBottom() };
     current = id;
     markCurrent();
     return section.heading;
@@ -231,6 +236,104 @@ export function createReading(host: ReadingHost): Reading {
       tocItems.push({ id: entry.id, item });
     }
     return list;
+  }
+
+  /** What the reading page adds to a rendered note: folded Sources sections and pictures that open full screen. */
+  function decorate(note: HTMLElement): void {
+    foldSources(note);
+    for (const image of Array.from(note.querySelectorAll("img"))) {
+      if (image.closest("a")) continue; // a picture that is a link keeps its link
+      const ui = host.ui();
+      image.setAttribute("role", "button");
+      image.tabIndex = 0;
+      image.setAttribute("aria-label", image.alt ? `${ui.enlargeImage}: ${image.alt}` : ui.enlargeImage);
+      image.addEventListener("click", () => openPicture(image));
+      image.addEventListener("keydown", event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        openPicture(image);
+      });
+    }
+  }
+  /** A heading that names a Sources section (the names the book pipeline writes, in any of its languages) is folded with its entries into a details element. */
+  function foldSources(note: HTMLElement): void {
+    const level = (el: Element): number => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : 0);
+    for (const head of Array.from(note.children)) {
+      if (!level(head) || !SOURCES_HEADING.test((head.textContent ?? "").trim())) continue;
+      const body: Element[] = [];
+      for (let el = head.nextElementSibling; el && !(level(el) && level(el) <= level(head)); el = el.nextElementSibling)
+        body.push(el);
+      const count = body.reduce((sum, el) => sum + (/^[OU]L$/.test(el.tagName) ? el.children.length : 0), 0);
+      if (!count) continue; // nothing recognisable as entries: leave the section as it is
+      const details = make("details", "vam-read-sources");
+      details.append(make("summary", "vam-read-sources-summary", fill(host.ui().sourcesCount, count)), ...body);
+      head.replaceWith(details);
+    }
+  }
+
+  // ---- a picture opened full screen
+  let box: HTMLElement | null = null;
+  let boxPicture: HTMLImageElement;
+  let boxCaption: HTMLElement;
+  let boxClose: HTMLButtonElement;
+  let boxOpener: HTMLElement | null = null;
+  const boxOpen = (): boolean => box !== null && !box.hidden;
+  function closePicture(): void {
+    if (!box || box.hidden) return;
+    box.hidden = true;
+    doc.documentElement.classList.remove("vam-lightbox-open");
+    boxPicture.removeAttribute("src");
+    const back = boxOpener;
+    boxOpener = null;
+    if (back?.isConnected) back.focus({ preventScroll: true });
+  }
+  function openPicture(image: HTMLImageElement): void {
+    if (!box) {
+      const frame = make("div", "vam-read-lightbox");
+      frame.hidden = true;
+      frame.setAttribute("role", "dialog");
+      frame.setAttribute("aria-modal", "true");
+      boxClose = make("button", "vam-read-lightbox-close");
+      boxClose.type = "button";
+      boxPicture = make("img");
+      boxPicture.setAttribute("referrerpolicy", "no-referrer");
+      const figure = make("div", "vam-read-lightbox-figure");
+      figure.append(boxPicture);
+      boxCaption = make("p", "vam-read-lightbox-caption");
+      frame.append(figure, boxCaption, boxClose);
+      frame.addEventListener("click", event => {
+        if (event.target !== boxPicture && event.target !== boxCaption) closePicture();
+      });
+      frame.addEventListener("keydown", event => {
+        if (event.key === "Tab") {
+          event.preventDefault();
+          boxClose.focus({ preventScroll: true });
+        }
+      });
+      doc.addEventListener(
+        "keydown",
+        event => {
+          if (event.key !== "Escape" || !boxOpen()) return;
+          event.preventDefault();
+          event.stopPropagation();
+          closePicture();
+        },
+        true
+      );
+      root.append(frame);
+      box = frame;
+    }
+    const caption = image.closest("figure")?.querySelector("figcaption")?.textContent?.trim() || image.alt.trim();
+    boxClose.textContent = host.ui().close;
+    boxPicture.alt = image.alt;
+    boxPicture.src = image.currentSrc || image.src;
+    boxCaption.textContent = caption;
+    boxCaption.hidden = !caption;
+    box.setAttribute("aria-label", caption || host.ui().enlargeImage);
+    boxOpener = image;
+    box.hidden = false;
+    doc.documentElement.classList.add("vam-lightbox-open");
+    boxClose.focus({ preventScroll: true });
   }
 
   function build(): void {
@@ -295,7 +398,10 @@ export function createReading(host: ReadingHost): Reading {
     const note = host.translation();
     if (note) coverEl.append(make("p", "vam-read-translation", note));
     const prologue = make("div", "vam-read-note vam-sample-detail");
-    if (host.fillNote(prologue, cover.id)) coverEl.append(prologue);
+    if (host.fillNote(prologue, cover.id)) {
+      decorate(prologue);
+      coverEl.append(prologue);
+    }
     column.append(coverEl);
     coverEl.dataset.readId = cover.id;
     sections.push({ id: cover.id, el: coverEl, heading });
@@ -316,7 +422,10 @@ export function createReading(host: ReadingHost): Reading {
       section.append(title);
       if (entry.summary.trim()) section.append(make("p", "vam-read-summary", entry.summary));
       const content = make("div", "vam-read-note vam-sample-detail");
-      if (host.fillNote(content, entry.id)) section.append(content);
+      if (host.fillNote(content, entry.id)) {
+        decorate(content);
+        section.append(content);
+      }
       if (next) {
         const link = make("button", "vam-read-next");
         link.type = "button";
@@ -374,7 +483,7 @@ export function createReading(host: ReadingHost): Reading {
     setScaleMenu(false, true);
     if (value === scale) return;
     const section = sections.find(item => item.id === current);
-    const jumped = jump !== null && Math.abs(page().scrollTop - jump.top) < 2;
+    const jumped = jump !== null && (Math.abs(page().scrollTop - jump.top) < 2 || (jump.bottom && atBottom()));
     const before = section?.el.getBoundingClientRect().top ?? 0;
     scale = value;
     root.style.setProperty("--vam-read-scale", value);
@@ -438,6 +547,7 @@ export function createReading(host: ReadingHost): Reading {
     show,
     currentId: () => current,
     setVisible(visible) {
+      if (!visible) closePicture();
       if (!visible && !root.hidden) savedTop = page().scrollTop;
       root.hidden = !visible;
       doc.documentElement.classList.toggle("vam-reading-page", visible);

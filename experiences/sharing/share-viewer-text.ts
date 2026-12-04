@@ -102,7 +102,9 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
     sizeSmall: text("share.viewer_size_small"),
     sizeStandard: text("share.viewer_size_standard"),
     sizeLarge: text("share.viewer_size_large"),
-    sizeXLarge: text("share.viewer_size_xlarge")
+    sizeXLarge: text("share.viewer_size_xlarge"),
+    sourcesCount: text("share.viewer_sources_0"),
+    enlargeImage: text("share.viewer_enlarge_image")
   };
 }
 

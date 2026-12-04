@@ -12252,8 +12252,8 @@ export class VisualAgentMapView extends ItemView {
       if (sub) keepSubmenuBeside(sub, menu);
     });
     const target = sub ?? menu;
-    this.addBookRerunMenuItem(target, node, why);
-    this.addBookPagesMenuItem(target, node);
+    this.addBookRerunMenuItem(target, node, why, menu);
+    this.addBookPagesMenuItem(target, node, menu);
     this.addBookRoleMenuItem(target, node, choices);
   }
   /** The book root's chapter pages (chapters that have sections), or undefined when this card is not the root of a usable book at gate 2 or done. */
@@ -12274,8 +12274,13 @@ export class VisualAgentMapView extends ItemView {
     });
     return found.length ? found : undefined;
   }
+  /** Closes the whole menu, then runs the action: a bar that takes the keyboard while the menu is still open loses it back to the card when the menu hides. */
+  private afterBookMenuClosed(root: Menu | undefined, action: () => void): void {
+    root?.hide();
+    window.setTimeout(action, 0);
+  }
   /** "Rewrite chapter pages (keep sections)": only on the root card; greyed with the reason while the book or another rerun is busy. */
-  private addBookPagesMenuItem(menu: Menu, node: MapNode): void {
+  private addBookPagesMenuItem(menu: Menu, node: MapNode, root?: Menu): void {
     const pages = this.bookPagesOf(node);
     const path = this.path;
     if (!pages || !path) return;
@@ -12301,7 +12306,7 @@ export class VisualAgentMapView extends ItemView {
         .setTitle(t("ui.book_pages_menu"))
         .setIcon("refresh-cw")
         .setDisabled(why !== "")
-        .onClick(() => this.askBookPages(node))
+        .onClick(() => this.afterBookMenuClosed(root, () => this.askBookPages(node)))
     );
     menu.addItem(item => {
       item.setTitle(why || t("ui.book_pages_menu_sub", pages.length));
@@ -12534,14 +12539,14 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   /** "Rewrite this chapter" (plan, write, proof): only on a map with `bookPipeline` at gate 1, gate 2 or done. */
-  private addBookRerunMenuItem(menu: Menu, node: MapNode, why = this.bookRerunWhy(node)): void {
+  private addBookRerunMenuItem(menu: Menu, node: MapNode, why = this.bookRerunWhy(node), root?: Menu): void {
     if (why === undefined) return;
     menu.addItem(item =>
       item
         .setTitle(t("ui.book_card_menu_rerun"))
         .setIcon("refresh-cw")
         .setDisabled(why !== "")
-        .onClick(() => this.runBookCardRerun(node))
+        .onClick(() => this.afterBookMenuClosed(root, () => this.runBookCardRerun(node)))
     );
     // The second line is a note, not a command: the reason when the item is unavailable, else what the rerun does.
     menu.addItem(item => {
@@ -15280,7 +15285,7 @@ export class VisualAgentMapView extends ItemView {
     if (tools.childElementCount) overlay.appendChild(tools);
     else tools.remove();
     this.mountMapChat(workspace, overlay);
-    this.applyBookBarFocus();
+    const bookBarHasFocus = this.applyBookBarFocus();
     // The gesture hint goes away once the user has panned or zoomed; select mode keeps its gesture hint inside the selection bar, never over the canvas.
     // In select mode the selection bar (bottom-left) owns that space, so no hint is drawn there.
     // An empty map shows no gesture hint either: there is nothing to pan to or open yet.
@@ -15379,6 +15384,8 @@ export class VisualAgentMapView extends ItemView {
     this.renderCanvasItems();
     this.paintKnowledgeRefs();
     this.paintPlanGhosts();
+    // A book bar that just took the keyboard keeps it: the card that held it before this repaint must not take it back.
+    if (bookBarHasFocus) this.focusNodeId = null;
     if (this.focusNodeId) {
       this.restoringFocus = true;
       try {
@@ -21847,10 +21854,10 @@ export class VisualAgentMapView extends ItemView {
   private bookStructureFocusAt = -1;
   /** The run whose map-changed choice already took the keyboard. */
   private bookMapFocusedRun: string | null = null;
-  private applyBookBarFocus(): void {
+  private applyBookBarFocus(): boolean {
     const focus = this.bookBarFocus;
     this.bookBarFocus = null;
-    if (!focus || this.closed) return;
+    if (!focus || this.closed) return false;
     if (focus === "structure-undo") {
       const undos = Array.from(this.contentEl.querySelectorAll<HTMLElement>(".vam-book-structure-undo"));
       const next = undos[Math.min(this.bookStructureFocusAt, undos.length - 1)];
@@ -21858,7 +21865,7 @@ export class VisualAgentMapView extends ItemView {
         ? next
         : this.contentEl.querySelector<HTMLElement>(".vam-book-confirm")
       )?.focus();
-      return;
+      return true;
     }
     const selector = {
       "rerun-go": ".vam-book-rerun-ask .vam-book-ask-go",
@@ -21870,7 +21877,9 @@ export class VisualAgentMapView extends ItemView {
       "again-cancel": ".vam-book-fix-again-cancel",
       "again-opener": ".vam-book-fix-again"
     }[focus];
-    this.contentEl.querySelector<HTMLElement>(selector)?.focus();
+    const target = this.contentEl.querySelector<HTMLElement>(selector);
+    target?.focus();
+    return !!target;
   }
   /**
    * The chapters that still need a look at gate 2, in reading order: the count in the bar and the cycle of "next chapter to check".

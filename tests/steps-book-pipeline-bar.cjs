@@ -23,7 +23,8 @@ export { bookStructure } from "./core/book-pipeline/structure";
 const { setUiLanguage } = bundle;
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
+// The book menu rows close the menu and then run their action in a timer (setTimeout 0), so settle lets timers fire first.
+const settle = async () => { await new Promise(resolve => setTimeout(resolve, 5)); for (let i = 0; i < 20; i++) await tick(); };
 const defer = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const all = (el, cls) => dom.findAll(el, i => (i.cls ?? '').split(/\s+/).includes(cls));
 const one = (el, cls) => all(el, cls)[0];
@@ -350,7 +351,7 @@ async function viewRig({ book = true, phase = 'gate2' } = {}) {
   const log = [];
   view.chat = { isHero: false, isOpen: true, setOpen: (open, focus) => { log.push(['chat', open, !!focus]); } };
   const progress = over => { plugin.getBookPipelineProgress = () => over; };
-  const menu = node => { const items = []; const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.title = v; return chain; }, setIcon(v) { it.icon = v; return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); items.push(it); return m; }, addSeparator() { items.push({ separator: true }); return m; } }; view.addCardMenuActions(m, node); return items; };
+  const menu = node => { const items = []; const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.title = v; return chain; }, setIcon(v) { it.icon = v; return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); items.push(it); return m; }, addSeparator() { items.push({ separator: true }); return m; }, hide() {} }; view.addCardMenuActions(m, node); return items; };
   const prog = (phase2, extra = {}) => ({ runId: 'r1', phase: phase2, status: 'running', active: false, total: 2, counts: { pending: 0, planned: 0, written: 0, checked: 2, 'needs-review': 0 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', busyCards: [], ...extra });
   return { view, plugin, log, calls, progress, menu, prog };
 }

@@ -1,0 +1,102 @@
+import type {
+  ShareAttachmentPayload,
+  ShareMapTranslation,
+  ShareNodePayload,
+  ShareNodeTranslation,
+  SharePayload
+} from "./share-format";
+
+/** The `vam-ebook` v1 file format: the reading projection of a share payload, with no map geometry at all. */
+export const EBOOK_FORMAT = "vam-ebook";
+export const EBOOK_VERSION = 1;
+
+/** One card of the book. Reading order is the array order (parent first, children in order). */
+export interface EbookNode {
+  id: string;
+  parentId: string | null;
+  title: string;
+  summary: string;
+  detailHtml?: string;
+  cover?: { asset: string };
+  translations?: Record<string, ShareNodeTranslation>;
+  links?: string[];
+}
+
+export interface EbookPayload {
+  format: typeof EBOOK_FORMAT;
+  version: typeof EBOOK_VERSION;
+  title: string;
+  exportedAt: string;
+  source: { vamVersion: string; mapId: string };
+  contentLanguage?: string;
+  languages?: string[];
+  translations?: Record<string, ShareMapTranslation>;
+  nodes: EbookNode[];
+  assets: Record<string, string>;
+  attachments?: ShareAttachmentPayload[];
+}
+
+const ASSET_REF = /\ssrc="vam-asset:([^"]*)"/g;
+
+/** Depth-first pre-order, children in array order (the viewer's `childIndex` order). Cards whose parent is missing come last, in array order. */
+function readingOrder(nodes: readonly ShareNodePayload[]): ShareNodePayload[] {
+  const ids = new Set(nodes.map(node => node.id));
+  const children = new Map<string | null, ShareNodePayload[]>();
+  for (const node of nodes) {
+    const key = node.parentId !== null && ids.has(node.parentId) ? node.parentId : null;
+    const list = children.get(key);
+    if (list) list.push(node);
+    else children.set(key, [node]);
+  }
+  const out: ShareNodePayload[] = [];
+  const seen = new Set<string>();
+  const visit = (node: ShareNodePayload): void => {
+    if (seen.has(node.id)) return;
+    seen.add(node.id);
+    out.push(node);
+    for (const child of children.get(node.id) ?? []) visit(child);
+  };
+  for (const root of children.get(null) ?? []) visit(root);
+  for (const node of nodes) visit(node);
+  return out;
+}
+
+/** Projects a share payload to the book: reading order, text and pictures only, and only the assets the book uses. */
+export function toEbookPayload(payload: SharePayload): EbookPayload {
+  const used = new Set<string>();
+  const useHtml = (html: string | undefined): void => {
+    if (html) for (const match of html.matchAll(ASSET_REF)) used.add(match[1]);
+  };
+  const nodes: EbookNode[] = readingOrder(payload.nodes).map(node => {
+    useHtml(node.detailHtml);
+    if (node.cover) used.add(node.cover.asset);
+    if (node.translations) for (const item of Object.values(node.translations)) useHtml(item.detailHtml);
+    return {
+      id: node.id,
+      parentId: node.parentId,
+      title: node.title,
+      summary: node.summary,
+      ...(node.detailHtml !== undefined ? { detailHtml: node.detailHtml } : {}),
+      ...(node.cover ? { cover: { asset: node.cover.asset } } : {}),
+      ...(node.translations ? { translations: node.translations } : {}),
+      ...(node.links ? { links: node.links } : {})
+    };
+  });
+  const attachments = payload.attachments ?? [];
+  for (const item of attachments) if (item.asset) used.add(item.asset);
+  const assets: Record<string, string> = {};
+  for (const name of Object.keys(payload.assets)) if (used.has(name)) assets[name] = payload.assets[name];
+  return {
+    format: EBOOK_FORMAT,
+    version: EBOOK_VERSION,
+    title: payload.title,
+    exportedAt: payload.exportedAt,
+    source: payload.source,
+    ...(payload.contentLanguage !== undefined ? { contentLanguage: payload.contentLanguage } : {}),
+    ...(payload.languages ? { languages: payload.languages } : {}),
+    ...(payload.translations ? { translations: payload.translations } : {}),
+    nodes,
+    assets,
+    ...(attachments.length ? { attachments: [...attachments] } : {})
+  };
+}

@@ -391,6 +391,9 @@ export function startEbook(doc: Document): void {
     if (shown.compact) fillTranslatedDetail(doc, el, shown.detailHtml, shown.compact, assets, uiAny);
     else fillDetail(doc, el, shown.detailHtml, assets, uiAny);
     fixNodeLinks(el);
+    // The shared note renderer loads pictures lazily; in a paged book a picture that arrives when its page comes near
+    // re-flows every page after it, so the page number jumps while the reader turns pages. Load them all at once.
+    for (const img of Array.from(el.querySelectorAll("img[loading]"))) img.removeAttribute("loading");
     hideDuplicates(el, node, title, chapter, isChapter);
     const folds = foldSources(el);
     const figures = wrapFigures(el, chapter !== null ? stripChapterPrefix(title, chapter) : title);

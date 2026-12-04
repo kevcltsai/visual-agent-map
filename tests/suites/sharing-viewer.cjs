@@ -4320,7 +4320,7 @@ test('sharing ebook reader: closing the picture box on a page that starts mid-pa
     if (!img) return false; img.dataset.testPick = '1'; return true; })()`;
   const report = await ebookPage(t, 'ebook-box-mid', 375, 640, async ({ evaluate, key }) => {
     let found = false;
-    for (let i = 0; i < 60 && !found; i++) { await key('ArrowRight'); await EB_PAUSE(100); found = await evaluate(MID); }
+    for (let i = 0; i < 200 && !found; i++) { await key('ArrowRight'); await EB_PAUSE(100); found = await evaluate(MID); }
     const before = await evaluate(EB_FOLIO);
     await evaluate(`document.querySelector('img[data-test-pick]').click()`);
     await EB_PAUSE(250);
@@ -4329,13 +4329,22 @@ test('sharing ebook reader: closing the picture box on a page that starts mid-pa
     await EB_PAUSE(250);
     return { found, before, open, after: await evaluate(EB_FOLIO) };
   }, variantFile('ebook-box-mid', data => {
-    // One paragraph longer than a page, then a small picture: the page after the paragraph's first starts mid-paragraph
-    // and shows the picture.
+    // Long paragraphs of many lengths, each followed by a small picture: whatever the fonts, some page starts in the
+    // middle of a paragraph and also shows a picture.
     data.assets.pic = pngDataUri(40, 30, [180, 60, 60]);
-    const long = Array.from({ length: 30 }, (_, i) => `Sentence ${i + 1} of a long paragraph that runs on to the next page.`).join(' ');
-    Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: `<p>${long}</p><p><img src="vam-asset:pic" alt="pic mid"></p><p>After the picture.</p>` });
+    const long = n => Array.from({ length: n }, (_, i) => `Sentence ${i + 1} of a long paragraph that runs on to the next page.`).join(' ');
+    const parts = Array.from({ length: 14 }, (_, k) => `<p>${long(18 + 3 * k)}</p><p><img src="vam-asset:pic" alt="pic ${k}"></p>`).join('');
+    Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: `${parts}<p>After the pictures.</p>` });
   }));
   if (!report) return;
   assert.deepEqual([report.found, report.open], [true, true], JSON.stringify(report));
   assert.deepEqual(report.after, report.before, `closing the picture box shows the page it was opened on: ${JSON.stringify(report)}`);
+});
+
+test('sharing ebook reader: pictures are not lazy, so a picture arriving late never re-flows the pages being read (headless Chrome, 375x640)', async t => {
+  const report = await ebookPage(t, 'ebook-eager', 375, 640, async ({ evaluate }) => evaluate(`({ lazy: document.querySelectorAll('.eb-flow img[loading="lazy"]').length, all: document.querySelectorAll('.eb-flow .eb-prose img[src^="https:"]').length })`),
+    variantFile('ebook-eager', data => { Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: '<p>Text.</p><p><img src="https://example.invalid/a.png" alt="web picture"></p><p>More.</p>' }); }));
+  if (!report) return;
+  assert.ok(report.all > 0, JSON.stringify(report));
+  assert.equal(report.lazy, 0, `no picture in the book loads lazily: ${JSON.stringify(report)}`);
 });

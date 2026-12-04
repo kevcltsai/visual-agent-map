@@ -867,7 +867,17 @@ export class MarkdownAnnotations extends Component {
       if (signal.aborted) break;
       const snap = await this.snapshot(path);
       const item = snap?.annotations.find(entry => entry.id === picture.id);
-      if (!snap || !item || signal.aborted) continue;
+      if (!snap || signal.aborted) continue;
+      if (!item) {
+        // Its text is gone from the note: kept with the reason, like a text annotation whose original changed.
+        this.update(
+          path,
+          this.list(path).map(entry =>
+            entry.id === picture.id ? { ...entry, failure: "changed", failureNote: undefined } : entry
+          )
+        );
+        continue;
+      }
       const line = snap.doc.slice(0, item.from).split("\n").length - 1;
       const result: PictureOutcome = this.options.refindPicture
         ? await this.options.refindPicture(path, line, picture, signal)

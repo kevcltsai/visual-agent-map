@@ -140,6 +140,8 @@ export class BookRefindSlot {
     const code = this.ports.codeOf(error);
     if (code === "cancelled" && job.timedOut && !job.cancelled) return t("ui.book_refind_timeout");
     if (code === "cancelled") return t("ui.book_refind_cancelled");
+    // A picture the reader put in is not searched again: the annotation says where another picture can come from instead.
+    if (code === "not_slot") return t("ui.annotation_picture_not_book");
     if (code) return this.ports.refusalText(error);
     return t("ui.book_refind_failed_0", this.ports.reasonText(error));
   }

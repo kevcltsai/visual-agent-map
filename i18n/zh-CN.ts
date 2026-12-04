@@ -403,7 +403,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.annotation_reason_picture": "没有应用：",
   "ui.annotation_picture_none_0": "没有找到符合“{0}”的图，原图保留。",
   "ui.annotation_picture_not_book":
-    "注解只能换图画书章节里由书放上去的图。这里要换图，请在思维导图对话用“找图”处理这张卡片。",
+    "注解只能换图文书章节里由书放上去的图。这里要换图，请在思维导图对话用“找图”处理这张卡片。",
   "ui.annotation_picture_done": "已照注解换成另一张图",
   "ui.annotation_picture_done_nearest_0": "已照注解换掉离注解最近的图（{0}）",
   "ui.annotation_reply_unreadable": "看不懂 AI 的回复，笔记没有改；注解都保留了，可以再执行一次。",

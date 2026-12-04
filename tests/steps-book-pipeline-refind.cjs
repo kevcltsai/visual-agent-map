@@ -558,7 +558,7 @@ test('controller find: a swap shows the annotation wording with undo; none, fail
   const d = await down.ctl.find('p', URL1, direction, new AbortController().signal, 'x');
   assert.equal(d.replaced, false); assert.equal(d.none, false); assert.equal(d.reason, t('ui.book_refind_service_down'));
   const refused = ctlRig(async () => { throw Object.assign(new Error('x'), { code: 'not_slot' }); });
-  assert.equal((await refused.ctl.find('p', URL1, direction, new AbortController().signal, 'x')).reason, 'refused:not_slot');
+  assert.equal((await refused.ctl.find('p', URL1, direction, new AbortController().signal, 'x')).reason, t('ui.annotation_picture_not_book'), 'a reader picture points to the map chat, not the bare refusal');
   // cancel by the annotation's Stop: the same cancel as a second press, the chapter is not written
   const stop = new AbortController();
   const hung = ctlRig((path, url, signal) => aborted(signal));

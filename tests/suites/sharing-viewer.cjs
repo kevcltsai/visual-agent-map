@@ -84,7 +84,7 @@ test('sharing viewer: the edge curve is the plugin\'s edgePathData', () => {
 test('sharing viewer: the bundle is built from the plugin\'s own layout and nothing from Obsidian', () => {
   const result = buildSync({ entryPoints: [path.join(root, 'experiences/sharing/viewer/index.ts')], platform: 'browser', format: 'iife', metafile: true, external: [] });
   const inputs = Object.keys(result.metafile.inputs).map(file => path.relative(root, path.resolve(process.cwd(), file)).split(path.sep).join('/')).sort();
-  assert.deepEqual(inputs, ['core/social-video.ts', 'experiences/sharing/share-translate-compact.ts', 'experiences/sharing/share-translate-plan.ts', 'experiences/sharing/share-translate-segments.ts', 'experiences/sharing/share-viewer-ui.ts', 'experiences/sharing/viewer/cover-dom.ts', 'experiences/sharing/viewer/detail.ts', 'experiences/sharing/viewer/dom.ts', 'experiences/sharing/viewer/edge-path.ts', 'experiences/sharing/viewer/image-data.ts', 'experiences/sharing/viewer/index.ts', 'experiences/sharing/viewer/language.ts', 'experiences/sharing/viewer/main.ts', 'experiences/sharing/viewer/math.ts', 'experiences/sharing/viewer/reading.ts', 'experiences/sharing/viewer/relation-data.ts', 'experiences/sharing/viewer/topic-shapes.ts', 'experiences/sharing/viewer/video.ts', 'experiences/visual-map/canvas-items.ts', 'experiences/visual-map/cover-layout.ts', 'experiences/visual-map/image-ring.ts', 'experiences/visual-map/relation-geometry.ts', 'experiences/visual-map/tree-edge-rules.ts', 'experiences/visual-map/viewport-inset.ts', 'layouts/balanced.ts', 'layouts/compose.ts', 'layouts/fishbone.ts', 'layouts/push.ts', 'layouts/radial.ts', 'layouts/timeline.ts', 'layouts/vertical.ts', 'map-graph.ts', 'map-layout-text.ts', 'map-layout.ts', 'topic-colors.ts', 'topic-markers.ts']);
+  assert.deepEqual(inputs, ['core/social-video.ts', 'experiences/sharing/share-translate-compact.ts', 'experiences/sharing/share-translate-plan.ts', 'experiences/sharing/share-translate-segments.ts', 'experiences/sharing/share-viewer-ui.ts', 'experiences/sharing/viewer/cover-dom.ts', 'experiences/sharing/viewer/detail.ts', 'experiences/sharing/viewer/dom.ts', 'experiences/sharing/viewer/edge-path.ts', 'experiences/sharing/viewer/image-data.ts', 'experiences/sharing/viewer/index.ts', 'experiences/sharing/viewer/language.ts', 'experiences/sharing/viewer/main.ts', 'experiences/sharing/viewer/math.ts', 'experiences/sharing/viewer/reading.ts', 'experiences/sharing/viewer/relation-data.ts', 'experiences/sharing/viewer/scale-control.ts', 'experiences/sharing/viewer/topic-shapes.ts', 'experiences/sharing/viewer/video.ts', 'experiences/visual-map/canvas-items.ts', 'experiences/visual-map/cover-layout.ts', 'experiences/visual-map/image-ring.ts', 'experiences/visual-map/relation-geometry.ts', 'experiences/visual-map/tree-edge-rules.ts', 'experiences/visual-map/viewport-inset.ts', 'layouts/balanced.ts', 'layouts/compose.ts', 'layouts/fishbone.ts', 'layouts/push.ts', 'layouts/radial.ts', 'layouts/timeline.ts', 'layouts/vertical.ts', 'map-graph.ts', 'map-layout-text.ts', 'map-layout.ts', 'topic-colors.ts', 'topic-markers.ts']);
   // share-match-map: the map's own pure layout, ring, line and cover geometry joined the bundle; the view itself (which binds to Obsidian) never does.
   assert.ok(!inputs.some(file => /obsidian|visual-map\/view\.ts|share-exporter|share-format\.ts/.test(file)), 'no Obsidian-bound module is in the viewer bundle');
   const graph = load('map-graph.ts');
@@ -291,6 +291,19 @@ test('sharing viewer O-4: at phone width the panel heading scrolls away with the
   const css = bundle.SHARE_VIEWER_CSS;
   assert.doesNotMatch(css, /\.vam-inspector-heading \{[^}]*position: sticky/, 'no sticky heading any more');
   assert.match(css, /@media \(max-width: 600px\) \{[^@]*\.vam-inspector-heading button \{ display: none; \}/, 'the heading Close button is hidden on a phone; the bar has the Close');
+  {
+    const panel = css.slice(css.indexOf('.vam-inspector { --vam-read-scale: 1; }'), css.indexOf('.vam-inspector-why {'));
+    assert.ok(panel, 'the note panel has its reading rules');
+    assert.match(panel, /\.vam-inspector > \.vam-sample-detail \{[^}]*font-size: calc\(17px \* var\(--vam-read-scale\)\); line-height: 1\.75;/);
+    assert.match(panel, /\.vam-inspector > h3 \{[^}]*calc\(22px \* var\(--vam-read-scale\)\)/);
+    assert.match(panel, /\.vam-inspector > \.vam-sample-summary \{[^}]*calc\(15px \* var\(--vam-read-scale\)\)/);
+    assert.match(panel, /max-width: min\(34em, 100%\); margin-inline: auto;/);
+    assert.match(panel, /img \{[^}]*display: block;[^}]*max-height: min\(60vh, 440px\);[^}]*object-fit: contain;/);
+    assert.match(panel, /p\.vam-picture-paragraph:first-child img \{ max-height: min\(30vh, 220px\); \}/);
+    assert.doesNotMatch(panel, /max-height: [^;]*em/, 'picture caps are not in em: they would grow with the text size');
+    assert.match(panel, /p\.vam-picture-paragraph br \{ display: none; \}/);
+    assert.doesNotMatch(panel, /#[0-9a-fA-F]{3,8}\b/, 'theme variables only');
+  }
 });
 
 // ---- Sharing translation T1 (W-B): the viewer's language choice, menu text and the unchanged P1 page.
@@ -3323,6 +3336,80 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.equal(report.blocked.stored, 'blocked');
     assert.equal(report.blocked.font, baseFont, 'blocked storage: standard');
     assert.ok(Math.abs(report.blockedChosen.font - baseFont * 1.3) < 0.2, 'blocked storage: a choice still applies for this visit');
+  });
+}
+
+const PANEL_SCALE = `(() => {
+  const panel = document.querySelector('.vam-inspector');
+  const button = panel.querySelector('.vam-read-scale') || document.querySelector('.vam-toolbar .vam-read-scale');
+  const menu = document.querySelector('.vam-inspector-heading .vam-read-scale-menu, .vam-toolbar .vam-read-scale-menu');
+  const close = document.querySelector('.vam-bar-close');
+  const r = button ? button.getBoundingClientRect() : null;
+  const px = (sel, root = panel) => { const el = root.querySelector(sel); return el ? parseFloat(getComputedStyle(el).fontSize) : null; };
+  const img = panel.querySelector('.vam-sample-detail img');
+  return {
+    has: !!button, inToolbar: !!button && !!button.closest('.vam-toolbar'), inHeading: !!button && !!button.closest('.vam-inspector-heading'),
+    w: r && Math.round(r.width), h: r && Math.round(r.height), label: button && button.getAttribute('aria-label'), expanded: button && button.getAttribute('aria-expanded'),
+    menuOpen: !!menu && !menu.hidden, items: menu ? Array.from(menu.querySelectorAll('[role="menuitemradio"]')).map(el => el.getAttribute('aria-checked')) : [],
+    nextIsClose: !!button && (() => { const c = close && !close.hidden ? close : button.closest('.vam-inspector-heading')?.lastElementChild; return !!c && (button.nextElementSibling === c || button.nextElementSibling?.nextElementSibling === c); })(),
+    closeButtons: Array.from(document.querySelectorAll('button')).filter(el => el.textContent.trim() === '\u95dc\u9589' || el.classList.contains('vam-bar-close') || el.parentElement?.classList.contains('vam-inspector-heading')).filter(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible' && !el.classList.contains('vam-read-scale')).length,
+    scale: getComputedStyle(panel).getPropertyValue('--vam-read-scale').trim(),
+    title: px('h3'), detail: px('.vam-sample-detail'), summary: px('.vam-sample-summary'),
+    imgMax: img ? getComputedStyle(img).maxHeight : null, imgW: img ? Math.round(img.getBoundingClientRect().width) : null, panelW: Math.round(panel.getBoundingClientRect().width),
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, panelOverflow: panel.scrollWidth - panel.clientWidth,
+    stored: (() => { try { return localStorage.getItem('vam-read-scale'); } catch { return 'blocked'; } })()
+  };
+})()`;
+
+for (const [width, height] of [[1280, 800], [375, 640], [320, 640]]) {
+  const phone = width < 700;
+  test(`sharing viewer map page: the note panel reads like the book (centred column, 17px text, capped pictures) and has the Aa size menu ${phone ? 'beside the bar Close' : 'before the panel Close'}, shared with the reading page's stored key (headless Chrome, ${width}x${height})`, async t => {
+    const report = await bookPage(t, 'panel-scale', ['--book', 'map'], width, height, async ({ evaluate, click, key, reload, shot }) => {
+      const result = {};
+      const open = async () => { await click('[data-node-id="heat"]'); await new Promise(resolve => setTimeout(resolve, 300)); };
+      await open();
+      result.start = await evaluate(PANEL_SCALE);
+      await click('.vam-read-scale');
+      result.menu = await evaluate(PANEL_SCALE);
+      await key('Escape');
+      result.escaped = await evaluate(PANEL_SCALE);
+      await click('.vam-read-scale');
+      await click('.vam-read-scale-menu [data-scale="1.3"]');
+      result.big = await evaluate(PANEL_SCALE);
+      await shot('xlarge');
+      await reload();
+      await open();
+      result.reloaded = await evaluate(PANEL_SCALE);
+      await evaluate(`localStorage.setItem('vam-read-scale', 'huge')`);
+      await reload();
+      await open();
+      result.garbage = await evaluate(PANEL_SCALE);
+      return result;
+    });
+    if (!report) return;
+    const { start, menu, escaped, big, reloaded, garbage } = report;
+    assert.equal(start.has, true, 'the note panel has an Aa button');
+    assert.equal(start.inToolbar, phone, 'on a phone it sits in the toolbar, otherwise in the panel heading');
+    assert.equal(start.inHeading, !phone);
+    assert.equal(start.nextIsClose, true, 'right before Close');
+    assert.equal(start.closeButtons, 1, 'exactly one visible Close: the bar one on a phone, the panel one on a wide screen');
+    assert.ok(start.label && start.label !== 'Aa', 'an accessible name');
+    if (phone) assert.ok(start.w >= 44 && start.h >= 44, `44px target: ${start.w}x${start.h}`);
+    assert.equal(menu.menuOpen, true);
+    assert.deepEqual(menu.items, ['false', 'true', 'false', 'false']);
+    assert.equal(escaped.menuOpen, false, 'Esc closes the menu but not the panel');
+    assert.equal(escaped.has, true);
+    assert.equal(start.scale, '1');
+    assert.equal(start.detail, 17);
+    assert.equal(start.title, 22);
+    assert.ok(start.imgMax.endsWith('px'), `the picture cap is in px: ${start.imgMax}`);
+    assert.equal(big.scale, '1.3');
+    assert.ok(Math.abs(big.detail - 17 * 1.3) < 0.2 && Math.abs(big.title - 22 * 1.3) < 0.2, JSON.stringify(big));
+    assert.equal(big.stored, '1.3');
+    assert.ok(big.overflow <= 0 && big.panelOverflow <= 0, `no sideways scroll at 1.3x: ${big.overflow}/${big.panelOverflow}`);
+    assert.equal(reloaded.scale, '1.3', 'the saved size is restored');
+    assert.equal(garbage.scale, '1', 'an unknown stored value means 1');
+    assert.equal(garbage.detail, 17);
   });
 }
 

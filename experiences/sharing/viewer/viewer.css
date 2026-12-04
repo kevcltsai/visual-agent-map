@@ -112,6 +112,20 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-inspector[hidden] { display: none; }
 .vam-inspector-heading button { height: 26px; }
 .vam-inspector h3 { font-size: 18px; line-height: 1.35; margin: 0 0 8px; overflow-wrap: anywhere; }
+/* The note panel reads like the book page: one centred column, a reading size from the Aa menu (--vam-read-scale, shared with the reading page). */
+.vam-inspector { --vam-read-scale: 1; }
+.vam-inspector > h3, .vam-inspector > .vam-sample-summary, .vam-inspector > .vam-sample-detail { box-sizing: border-box; max-width: min(34em, 100%); margin-inline: auto; }
+.vam-inspector > h3 { font-size: calc(22px * var(--vam-read-scale)); line-height: 1.35; }
+.vam-inspector > .vam-sample-summary { font-size: calc(15px * var(--vam-read-scale)); line-height: 1.7; }
+.vam-inspector > .vam-sample-detail { font-size: calc(17px * var(--vam-read-scale)); line-height: 1.75; }
+.vam-inspector > .vam-sample-detail p { margin-block: 0 0.9em; }
+.vam-inspector .vam-sample-detail img { display: block; width: auto; max-width: 100%; max-height: min(60vh, 440px); margin: 0 auto 0.4em; object-fit: contain; }
+.vam-inspector .vam-sample-detail > p.vam-picture-paragraph:first-child img { max-height: min(30vh, 220px); }
+.vam-inspector .vam-sample-detail p.vam-picture-paragraph { margin-block: 1.4em 1.6em; text-align: center; font-size: 0.85em; line-height: 1.55; color: var(--text-muted); }
+.vam-inspector .vam-sample-detail p.vam-picture-paragraph br { display: none; }
+.vam-inspector .vam-sample-detail h3 { font-size: 1.25em; margin: 1.8em 0 0.6em; }
+@media (min-width: 601px) { .vam-inspector-heading { position: relative; } }
+.vam-inspector-heading .vam-read-scale { height: 32px; margin-left: auto; margin-right: 8px; }
 .vam-inspector-why { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; margin: 0 0 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); color: var(--text-muted); font-size: var(--font-ui-small); }
 .vam-inspector-resizer { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; z-index: 2; }
 .vam-inspector-resizer:hover, .vam-inspector-resizer.is-resizing { background: var(--background-modifier-active-hover); }
@@ -209,6 +223,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   .vam-bar-close { padding: 0 12px; }
   .vam-bar-close[hidden] { display: none; }
   .vam-inspector-heading button { display: none; }
+  .vam-toolbar { position: relative; }
   .vam-outline { display: flex; flex-direction: column; }
   .vam-outline[hidden] { display: none; }
   .vam-outline-tree { flex: none; }

@@ -46,6 +46,7 @@ import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
+import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, type ViewerRelationKind } from "./relation-data";
 import {
   fitShapePadding,
@@ -1606,6 +1607,26 @@ export function startViewer(doc: Document): void {
     }
   });
 
+  /** The note panel's Aa button: its text size is the reading page's, through the same stored key. */
+  const inspectorScale = createScaleControl({
+    doc,
+    make,
+    menuId: "vam-inspector-scale-menu",
+    saved: () => storageGet(READ_SCALE_KEY),
+    save: value => storageSet(READ_SCALE_KEY, value),
+    apply: value =>
+      value === "1"
+        ? inspector.style.removeProperty("--vam-read-scale")
+        : inspector.style.setProperty("--vam-read-scale", value)
+  });
+  /** On a phone the button sits beside the toolbar's Close; otherwise beside the panel's own Close. */
+  function placeScale(
+    panelClose: Element | null = inspector.querySelector(".vam-inspector-heading > button:last-child")
+  ): void {
+    if (inspector.hidden) return;
+    const before = isNarrow() && barClose ? barClose : panelClose;
+    before?.before(inspectorScale.button, inspectorScale.menu);
+  }
   function closeInspector(): void {
     selected = null;
     for (const card of cards.values()) {
@@ -1613,6 +1634,8 @@ export function startViewer(doc: Document): void {
       card.setAttribute("aria-selected", "false");
     }
     inspector.hidden = true;
+    inspectorScale.button.remove();
+    inspectorScale.menu.remove();
     syncBarClose();
     workspace.classList.remove("has-inspector");
     inspector.replaceChildren();
@@ -1694,6 +1717,7 @@ export function startViewer(doc: Document): void {
     const heading = make("div", "vam-inspector-heading");
     heading.append(make("strong", undefined, ui.topicDetails));
     button(heading, ui.close, undefined, closeInspector);
+    inspectorScale.relabel(ui);
     inspector.append(heading, make("h3", undefined, String(item.title ?? "")));
     if (typeof item.summary === "string" && item.summary.trim())
       inspector.append(make("p", "vam-sample-summary", item.summary));
@@ -1748,6 +1772,7 @@ export function startViewer(doc: Document): void {
     }
     inspector.hidden = false;
     syncBarClose();
+    placeScale();
     workspace.classList.add("has-inspector");
     applyPanelWidth();
     inspector.scrollTop = 0;
@@ -1860,6 +1885,7 @@ export function startViewer(doc: Document): void {
     madeWith.textContent = ui.madeWithVam;
     install.textContent = ui.install;
     if (barClose) barClose.textContent = ui.close;
+    inspectorScale.relabel(ui);
     languageSelect.setAttribute("aria-label", ui.language);
     languageSelect.title = ui.language;
     if (originalUnknown)
@@ -1937,6 +1963,7 @@ export function startViewer(doc: Document): void {
         card?.focus({ preventScroll: true });
       });
       syncBarClose();
+      placeScale();
     } else {
       mapHeading.after(sharedLabel);
       actions.append(madeWith, install);
@@ -1944,6 +1971,7 @@ export function startViewer(doc: Document): void {
       phoneFooter = null;
       barClose?.remove();
       barClose = null;
+      placeScale();
     }
     if (mode === "map") placeLicense(null);
   }

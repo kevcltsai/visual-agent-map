@@ -1,4 +1,5 @@
 import type { ShareViewerUi } from "../share-viewer-ui";
+import { createScaleControl } from "./scale-control";
 
 /** One row of the book's outline: the cover (first), then every topic in outline order. `number` is set only on a direct child of the root. */
 export interface ReadingEntry {
@@ -58,13 +59,6 @@ const fill = (template: string, value: string | number): string => template.repl
 const TOP_SLACK = 24;
 /** Heading texts that name a Sources section: the sources names the book pipeline writes (zh-TW, zh-CN, en), with or without a closing colon. */
 const SOURCES_HEADING = /^(?:來源|来源|出處|出处|參考資料|参考资料|sources?|references?)\s*[：:]?$/i;
-/** The four text sizes of the Aa menu: the multiplier and the interface text that names it. */
-const SCALES = [
-  { value: "0.9", key: "sizeSmall" },
-  { value: "1", key: "sizeStandard" },
-  { value: "1.15", key: "sizeLarge" },
-  { value: "1.3", key: "sizeXLarge" }
-] as const;
 
 export function createReading(host: ReadingHost): Reading {
   const { doc, make } = host;
@@ -84,16 +78,6 @@ export function createReading(host: ReadingHost): Reading {
   barInstall.href = host.installUrl;
   barInstall.target = "_blank";
   barInstall.rel = "noopener noreferrer";
-  const scaleButton = make("button", "vam-read-scale", "Aa");
-  scaleButton.type = "button";
-  scaleButton.setAttribute("aria-haspopup", "menu");
-  scaleButton.setAttribute("aria-controls", "vam-read-scale-menu");
-  scaleButton.setAttribute("aria-expanded", "false");
-  const scaleMenu = make("div", "vam-read-scale-menu");
-  scaleMenu.id = "vam-read-scale-menu";
-  scaleMenu.setAttribute("role", "menu");
-  scaleMenu.hidden = true;
-  bar.append(menuButton, barTitle, languageSelect, mapButton, scaleButton, scaleMenu, barInstall);
   const body = make("div", "vam-read-body");
   const toc = make("nav", "vam-read-toc");
   toc.id = "vam-read-toc";
@@ -120,12 +104,20 @@ export function createReading(host: ReadingHost): Reading {
   /** The chapter to offer on the cover as "continue reading". */
   let resume: string | null = null;
   let resumeButton: HTMLButtonElement | null = null;
-  let scale = "1";
-  let scaleItems: HTMLElement[] = [];
   let frame = 0;
   let sections: Array<{ id: string; el: HTMLElement; heading: HTMLElement }> = [];
   let tocItems: Array<{ id: string; item: HTMLElement }> = [];
   let entryList: ReadingEntry[] = [];
+
+  const scaleControl = createScaleControl({
+    doc,
+    make,
+    menuId: "vam-read-scale-menu",
+    saved: host.savedScale,
+    save: host.saveScale,
+    apply: applyScale
+  });
+  bar.append(menuButton, barTitle, languageSelect, mapButton, scaleControl.button, scaleControl.menu, barInstall);
 
   const setDrawer = (open: boolean): void => {
     toc.classList.toggle("is-open", open);
@@ -352,21 +344,7 @@ export function createReading(host: ReadingHost): Reading {
     menuButton.setAttribute("aria-label", ui.outline);
     menuButton.title = ui.outline;
     barInstall.textContent = ui.install;
-    scaleButton.setAttribute("aria-label", ui.fontSize);
-    scaleButton.title = ui.fontSize;
-    scaleMenu.setAttribute("aria-label", ui.fontSize);
-    scaleMenu.replaceChildren();
-    scaleItems = SCALES.map(({ value, key }) => {
-      const item = make("button", "vam-read-scale-item", ui[key]);
-      item.type = "button";
-      item.setAttribute("role", "menuitemradio");
-      item.dataset.scale = value;
-      item.tabIndex = -1;
-      item.addEventListener("click", () => chooseScale(value));
-      scaleMenu.append(item);
-      return item;
-    });
-    markScale();
+    scaleControl.relabel(ui);
     toc.setAttribute("aria-label", ui.outline);
     const languages = host.languages();
     languageSelect.replaceChildren();
@@ -470,68 +448,20 @@ export function createReading(host: ReadingHost): Reading {
     setDrawer(wasOpen && host.isNarrow());
   }
 
-  function markScale(): void {
-    for (const item of scaleItems) item.setAttribute("aria-checked", String(item.dataset.scale === scale));
-  }
-  const menuOpen = (): boolean => !scaleMenu.hidden;
-  function setScaleMenu(open: boolean, focusBack = false): void {
-    scaleMenu.hidden = !open;
-    scaleButton.setAttribute("aria-expanded", String(open));
-    if (open) scaleItems.find(item => item.dataset.scale === scale)?.focus();
-    else if (focusBack) scaleButton.focus();
-  }
   /** Rescales the text and keeps the reader where they were: the same chapter, the same distance below the bar. */
-  function chooseScale(value: string): void {
-    host.saveScale(value);
-    setScaleMenu(false, true);
-    if (value === scale) return;
+  function applyScale(value: string): void {
     const section = sections.find(item => item.id === current);
     const jumped = jump !== null && (Math.abs(page().scrollTop - jump.top) < 2 || (jump.bottom && atBottom()));
     const before = section?.el.getBoundingClientRect().top ?? 0;
-    scale = value;
     root.style.setProperty("--vam-read-scale", value);
-    markScale();
     if (!section) return;
     if (jumped) scrollToSection(current);
     else page().scrollTop += section.el.getBoundingClientRect().top - before;
   }
-  scale = SCALES.some(item => item.value === host.savedScale()) ? (host.savedScale() as string) : "1";
-  root.style.setProperty("--vam-read-scale", scale);
-  scaleButton.addEventListener("click", () => setScaleMenu(!menuOpen()));
-  scaleButton.addEventListener("keydown", event => {
-    if (event.key === "ArrowDown" && !menuOpen()) {
-      event.preventDefault();
-      setScaleMenu(true);
-    } else if (event.key === "Escape" && menuOpen()) {
-      event.preventDefault();
-      event.stopPropagation();
-      setScaleMenu(false, true);
-    }
-  });
-  scaleMenu.addEventListener("keydown", event => {
-    const at = scaleItems.indexOf(doc.activeElement as HTMLElement);
-    const move = (to: number): void => {
-      event.preventDefault();
-      scaleItems[(to + scaleItems.length) % scaleItems.length]?.focus();
-    };
-    if (event.key === "ArrowDown") move(at + 1);
-    else if (event.key === "ArrowUp") move(at - 1);
-    else if (event.key === "Home") move(0);
-    else if (event.key === "End") move(scaleItems.length - 1);
-    else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      setScaleMenu(false, true);
-    }
-  });
-  scaleMenu.addEventListener("focusout", event => {
-    const next = event.relatedTarget as Node | null;
-    if (menuOpen() && next && !scaleMenu.contains(next) && next !== scaleButton) setScaleMenu(false);
-  });
 
   menuButton.addEventListener("click", event => {
     event.stopPropagation();
-    if (menuOpen()) setScaleMenu(false);
+    scaleControl.close();
     setDrawer(!drawerOpen());
   });
   languageSelect.addEventListener("change", () => host.onLanguage(languageSelect.value));
@@ -539,7 +469,6 @@ export function createReading(host: ReadingHost): Reading {
   doc.addEventListener("pointerdown", event => {
     if (root.hidden) return;
     const target = event.target as Node;
-    if (menuOpen() && !scaleMenu.contains(target) && !scaleButton.contains(target)) setScaleMenu(false);
     if (drawerOpen() && !toc.contains(target) && !menuButton.contains(target)) setDrawer(false);
   });
 
@@ -571,8 +500,8 @@ export function createReading(host: ReadingHost): Reading {
       return true;
     },
     closeDrawer(restoreFocus = false) {
-      if (menuOpen()) {
-        setScaleMenu(false, restoreFocus);
+      if (scaleControl.isOpen()) {
+        scaleControl.close(restoreFocus);
         return true;
       }
       if (!drawerOpen()) return false;

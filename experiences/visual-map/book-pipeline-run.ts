@@ -1498,8 +1498,14 @@ export class BookPipelineRuns {
 
   /** Continues a stopped (or interrupted) run from the cards' stages; `addTokens` first raises the token limit (the budget bar's "add and continue"). */
   async resume(mapPath: string, options: { addTokens?: number } = {}): Promise<void> {
-    return this.enter(mapPath, async drive => {
-      const data = await this.openSaved(drive, mapPath);
+    let again = false;
+    await this.enter(mapPath, async drive => {
+      // A finished book still marked running: a chapter re-run (or fix-again round) cut off by an unload is continued instead of refused as finished.
+      const data = await this.openSaved(drive, mapPath, { allowDone: true });
+      if (data.phase === "done" && !(data.status === "stopped" && data.pauseReason === "budget")) {
+        again = await this.setUpCutRerun(drive, data);
+        return;
+      }
       const extra = options.addTokens ?? 0;
       let refused = false;
       await drive.store.commit(state => {
@@ -1527,6 +1533,7 @@ export class BookPipelineRuns {
         }
       this.log(drive, "resume", "-", "plan", data.status === "running" ? "recovered" : "ok");
     });
+    if (again) await this.fixAgain(mapPath);
   }
 
   /**
@@ -1554,8 +1561,10 @@ export class BookPipelineRuns {
     } catch {
       return false;
     }
-    if (data.status !== "running" || (data.phase !== "planning" && data.phase !== "writing")) return false;
-    if (data.pauseReason !== undefined || data.failureCode !== undefined) return false;
+    if (data.status !== "running" || data.pauseReason !== undefined || data.failureCode !== undefined) return false;
+    // A finished book still marked running: a chapter re-run (or fix-again round) that an unload cut off (an owner Stop leaves no mark behind).
+    const cutFinished = data.phase === "done";
+    if (!cutFinished && data.phase !== "planning" && data.phase !== "writing") return false;
     this.ports.log(
       formatPipelineLog({
         event: "resume",
@@ -1573,6 +1582,70 @@ export class BookPipelineRuns {
     } catch {
       return false;
     }
+  }
+
+  /** The chapter whose re-run an unload cut off: the one with a step still marked, else one whose AI proofread was cleared and never closed. */
+  private cutChapter(data: BookPipelineData): { id: string; kind: string } | undefined {
+    const order = effectiveOrder(data);
+    for (const key of data.inflight ?? []) {
+      const at = key.indexOf(":");
+      const id = key.slice(at + 1);
+      if (order.includes(id)) return { id, kind: key.slice(0, at) };
+    }
+    return undefined;
+  }
+  /** A fix-again round an unload cut off: a slot opened for it and never closed. */
+  private roundCut(data: BookPipelineData): boolean {
+    return (
+      effectiveOrder(data).some(id => data.aiProof?.[id]?.again && !data.aiProof[id].done) ||
+      !!(data.bookProof?.again && !data.bookProof.done)
+    );
+  }
+
+  /**
+   * A finished book whose chapter re-run was cut off by an unload (see {@link BookPipelineRuns.rerunCard}): the chapter is redone from
+   * the step that was cut (the attempt came back with the open), the book stays done. A fix-again round that was cut off is closed with
+   * the problems its slots had and run again (returns true: the caller runs it once this drive is over). Refused ("finished") when nothing was cut.
+   */
+  private async setUpCutRerun(drive: Drive, data: BookPipelineData): Promise<boolean> {
+    const cut =
+      data.status === "running" && data.pauseReason === undefined && data.failureCode === undefined
+        ? this.cutChapter(data)
+        : undefined;
+    if (!cut) {
+      if (data.status !== "running" || !this.roundCut(data)) throw new BookPipelineRunError("finished");
+      await drive.store.commit(state => {
+        let next = effectiveOrder(state).reduce((current, id) => closeAiRound(current, id), state);
+        next = closeAiRound(next);
+        return { state: next, accepted: true };
+      });
+      drive.job = async () => undefined;
+      return true;
+    }
+    const id = cut.id;
+    let refused = false;
+    await drive.store.commit(state => {
+      const next = resumeRun(state);
+      refused = next === null;
+      return { state: next ?? state, accepted: true };
+    });
+    if (refused) throw new BookPipelineRunError("budget");
+    const redo: PipelineStep[] =
+      cut.kind === "plan" || cut.kind === "write" || cut.kind === "proof" ? ["plan", "write", "proof"] : [];
+    drive.job = async () => {
+      if (redo.length) {
+        drive.rerun = { nodeId: id, startedAt: Date.parse(this.ports.now()) };
+        try {
+          await this.runCardJob(drive, id, redo);
+        } finally {
+          drive.rerun = undefined;
+        }
+      }
+      await this.proofAfterRerun(drive, id);
+      this.syncReviewNotes(drive);
+    };
+    this.log(drive, "resume", id, redo[0] ?? "proof", "rerun");
+    return false;
   }
 
   /** The owner confirmed gate 1: writing starts (or a stopped run at gate 1 continues into it). */
@@ -2328,6 +2401,13 @@ export class BookPipelineRuns {
     if (this.disposed || !this.ports.aiProof || !this.ports.aiFix || !this.ports.aiBookProof) return;
     const read = readBookPipeline(await this.ports.readMap(mapPath));
     if (read.kind !== "usable" || read.data.phase !== "done") return;
+    // A cut re-run or round of a book this device was driving is redone on restart (autoResume), not closed as incomplete here.
+    if (
+      read.data.status === "running" &&
+      this.ports.driving?.list().includes(mapPath) &&
+      (this.cutChapter(read.data) !== undefined || this.roundCut(read.data))
+    )
+      return;
     if (effectiveOrder(read.data).every(id => read.data.aiProof?.[id]?.done) && !read.data.bookProof?.again) return;
     return this.enter(mapPath, async drive => {
       const data = await this.openSaved(drive, mapPath, { allowDone: true });

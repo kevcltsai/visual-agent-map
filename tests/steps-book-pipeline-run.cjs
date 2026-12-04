@@ -7189,3 +7189,99 @@ test('unload resume: a step that failed on its own keeps the old rules (three at
   assert.equal(stageOf(r.raw(1)), 'needs-review');
   assert.equal((await r.note(1)).pipelineIssue, 'write failed: failed');
 });
+
+// A chapter re-run on a finished book, cut off by a restart (its fix call in flight): the book is redone on reopen, the chapter ends checked.
+const cutRerunRig = async (at = 'fix') => {
+  const dv = drivingPort(); const hold = defer(); let armed = false, reached = false, fixed = false, fixes = 0, proofs = 0;
+  const r = await aiRig({
+    aiProof: async request => {
+      const here = armed && request.title === 'SecretTitleA';
+      if (here && at === 'proof' && ++proofs === 1) { reached = true; await hold.promise; }
+      return { checks: [here && !fixed ? probOf(request) : okCheck(request)], prior: [], dropped: {} };
+    },
+    aiFix: async request => { fixes++; if (at === 'fix' && fixes === 1) { reached = true; await hold.promise; } fixed = true; return [{ id: 'P1', quote: request.chapters[0].text.slice(0, 11), replacement: 'Corrected b' }]; }
+  }, { ports: { driving: dv.port } });
+  await finishAi(r);
+  assert.equal((await r.state()).phase, 'done');
+  dv.set.clear(); dv.set.add(r.mapPath);
+  armed = true;
+  const running = r.runs.rerunCard(r.mapPath, idA(r)).catch(() => undefined);
+  while (!reached && r.runs.isRunning(r.mapPath)) await tick();
+  r.runs.dispose(); hold.resolve(); await running;
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  return { ...r, dv };
+};
+for (const how of ['auto', 'manual']) for (const at of ['fix', 'proof']) {
+  test(`unload resume (${how}): a finished book's chapter re-run cut off in its AI ${at} is redone on reopen; the chapter ends checked`, async () => {
+    const r = await cutRerunRig(at);
+    const s0 = await r.state();
+    assert.equal(s0.status, 'running'); assert.equal(s0.phase, 'done');
+    assert.deepEqual([...r.dv.set], [r.mapPath], 'the device still lists the book');
+    const again = new BookPipelineRuns(r.ports);
+    const before = r.stat.ai.length;
+    if (how === 'auto') await again.autoResumeAll(); else await again.resume(r.mapPath);
+    while (again.isRunning(r.mapPath)) await tick(); await settle();
+    const s = await r.state();
+    assert.ok(r.stat.ai.length > before, 'AI calls were made again');
+    const slot = s.aiProof[idA(r)];
+    assert.ok(slot?.done && !slot.incomplete, `slot ${JSON.stringify(slot)}`);
+    assert.equal(slot.open.length, 0);
+    assert.match((await r.note(1)).detail, /Corrected b/);
+    assert.notEqual(stageOf(r.raw(1)), 'needs-review');
+    assert.equal(s.phase, 'done'); assert.equal(s.inflight, undefined);
+    assert.equal(r.dv.set.size, 0, 'the entry is dropped once finished');
+    if (how === 'auto') assert.ok(r.stat.logs.some(line => /resume/.test(line) && /auto/.test(line)));
+    const calls = r.stat.ai.length;
+    assert.equal(await again.autoResume(r.mapPath), false, 'no double run');
+    assert.equal(r.stat.ai.length, calls);
+    again.dispose();
+  });
+}
+
+test('unload resume: a chapter re-run on a finished book that the owner stopped is not resumed', async () => {
+  const dv = drivingPort(); const hold = defer(); let armed = false, reached = false;
+  const r = await aiRig({
+    aiProof: async request => ({ checks: [armed && request.title === 'SecretTitleA' ? probOf(request) : okCheck(request)], prior: [], dropped: {} }),
+    aiFix: async request => { reached = true; await hold.promise; return []; }
+  }, { ports: { driving: dv.port } });
+  await finishAi(r);
+  armed = true;
+  const running = r.runs.rerunCard(r.mapPath, idA(r)).catch(() => undefined);
+  while (!reached && r.runs.isRunning(r.mapPath)) await tick();
+  await r.runs.stop(r.mapPath); hold.resolve(); await running;
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  assert.equal((await r.state()).inflight, undefined, 'a stop ends the steps by themselves: no mark is left');
+  dv.set.add(r.mapPath);
+  const again = new BookPipelineRuns(r.ports);
+  const before = r.stat.ai.length;
+  await again.autoResumeAll(); await settle();
+  assert.equal(r.stat.ai.length, before, 'nothing runs again');
+  again.dispose();
+});
+
+test('unload resume: a "fix again" round cut off by a restart is redone on reopen (auto), and the slots end closed with the fix applied', async () => {
+  const dv = drivingPort(); const hold = defer(); let armed = false, reached = false, fixed = false;
+  const r = await aiRig({
+    aiProof: async request => ({ checks: [request.title === 'SecretTitleA' && !fixed ? probOf(request) : okCheck(request)], prior: [], dropped: {} }),
+    aiFix: async request => { if (!armed) return []; if (!reached) { reached = true; await hold.promise; } fixed = true; return [{ id: 'P1', quote: request.chapters[0].text.slice(0, 11), replacement: 'Corrected b' }]; }
+  }, { ports: { driving: dv.port } });
+  // before the extra round every fix comes back empty, so the finished book keeps a fixable problem
+  await finishAi(r);
+  assert.equal((await r.state()).phase, 'done');
+  armed = true;
+  const running = r.runs.fixAgain(r.mapPath).catch(() => undefined);
+  while (!reached && r.runs.isRunning(r.mapPath)) await tick();
+  r.runs.dispose(); hold.resolve(); await running;
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  dv.set.clear(); dv.set.add(r.mapPath);
+  const cut = (await r.state()).aiProof[idA(r)];
+  assert.ok(cut.again && !cut.done, 'the round was cut open: ' + JSON.stringify(cut));
+  const again = new BookPipelineRuns(r.ports);
+  await again.autoResumeAll();
+  while (again.isRunning(r.mapPath)) await tick(); await settle();
+  const s = await r.state();
+  assert.equal(s.phase, 'done');
+  assert.ok(s.aiProof[idA(r)].done && !s.aiProof[idA(r)].again, JSON.stringify(s.aiProof[idA(r)]));
+  assert.match((await r.note(1)).detail, /Corrected b/);
+  again.dispose();
+});

@@ -176,3 +176,16 @@ test('AiTaskService source check: undefined keeps today\'s marking; summary vouc
   assert.equal(await run('summary'), `[o](${OPENED})\n[s](${SEARCHED})\n- [f](${FAKE}) ${M}\nend`);
   assert.equal(await run('open'), `[o](${OPENED})\ns\nend`, 'a searched-only link is not opened: its text stays, the list line of the unknown one goes, nothing is marked');
 });
+
+test('AiTaskService source check: a picture-book write (summary, searchOptional, zh note) keeps a url its web search returned unmarked and marks an invented one; the card default (summary) is the same as stating it', async () => {
+  const SEARCHED = 'https://searched.example/hit';
+  const searchEvent = { method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'q', urls: [SEARCHED] } } } };
+  const runtime = { runTask: async (_p, _m, _e, _s, controls) => {
+    controls.onWebSearchEvent?.(searchEvent);
+    return JSON.stringify({ summary: 'S', detail: `[s](${SEARCHED})\n- [f](${FAKE})\nend`, suggestions: [], visualReferences: [] });
+  } };
+  const service = new AiTaskService({ pluginDirectory: () => '/plugin', language: () => 'zh-TW', defaultReasoning: () => 'low', exchangeLoggingEnabled: () => false, exchanges: () => null, codexRuntime: () => runtime, claudeRuntime: () => runtime });
+  const zh = translateNote('zh-TW', 'note.source_unverified');
+  const detail = (await service.askModel(standard({ outputLanguage: 'zh-TW', noContentLog: true, searchOptional: true, sourceCheck: 'summary' }), 'gpt-6-luna', 'low')).detail;
+  assert.equal(detail, `[s](${SEARCHED})\n- [f](${FAKE}) ${zh}\nend`);
+});

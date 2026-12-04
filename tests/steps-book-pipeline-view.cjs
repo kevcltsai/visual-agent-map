@@ -2495,3 +2495,28 @@ test('toolbar (live 12-04): the "researched x / y" meter stays hidden whenever t
   assert.deepEqual(await look({ book: true, phase: 'writing' }, { phase: 'done', status: 'done' }), { hidesMeter: true, bar: true }, 'the runner says done');
   assert.deepEqual(await look({ book: false }), { hidesMeter: false, bar: false }, 'a map without a book keeps the meter');
 });
+
+test('book flicker: a runner write that only changes the book bookkeeping (trace, attempts, revisions, budget while running) reads back without redrawing the map; a visible change still redraws', async () => {
+  // No in-memory stage overrides: the read-back reads the notes as saved, so only the map write can make a difference.
+  const h = await harness({ book: true });
+  const { repo } = h.view.plugin;
+  h.view.rendered = 0;
+  await repo.updateMap(MAP, doc => {
+    const d = doc.bookPipeline;
+    d.gateTrace = [...(d.gateTrace ?? []), 'write a 1'];
+    d.attempts = { ...d.attempts, [h.ids.a]: 1 };
+    d.revisions = { ...d.revisions, [h.ids.a]: 2 };
+    d.budget = { ...d.budget, used: d.budget.used + 3 };
+  });
+  await h.view.synchronize();
+  assert.equal(h.view.rendered, 0, 'nothing on screen changed: no redraw');
+  assert.equal(JSON.stringify(h.view.map.bookPipeline.gateTrace), '["write a 1"]', 'the view still holds the saved data');
+  assert.equal(h.view.map.bookPipeline.budget.used, 15);
+  await repo.updateMap(MAP, doc => { doc.bookPipeline.status = 'stopped'; doc.bookPipeline.pauseReason = 'budget'; });
+  await h.view.synchronize();
+  assert.equal(h.view.rendered, 1, 'a status change is drawn');
+  h.view.rendered = 0;
+  await repo.updateMap(MAP, doc => { doc.bookPipeline.budget = { used: 300, limit: 300 }; });
+  await h.view.synchronize();
+  assert.equal(h.view.rendered, 1, 'while stopped the budget is on screen ("used X of Y"): drawn');
+});

@@ -608,3 +608,29 @@ test('share snapshot: a picture that never arrives times out and writes no ring 
   await pending;
   assert.equal(JSON.stringify([...failed.view.shareSnapshot().ringHeights]), JSON.stringify([['a', 96], ['b', 200]]), 'the error branch removes the frame, its height is final');
 });
+
+test('book flicker: a redraw moves the already loaded picture into the new card (no blank lazy reload); a picture not loaded yet is still lazy', () => {
+  before();
+  files.add('img/flicker.png'); // a picture no other test has measured
+  const view = make({ embeds: [{ link: 'img/flicker.png' }] });
+  Object.assign(view, { map: { nodes: [] }, topicKindOf: () => 'topic', fitKindShape() {}, drawEdges() {} });
+  const first = card();
+  view.paintCover(first, 'Topics/n.md');
+  const img = imgs(first)[0];
+  // Not loaded yet: the next card gets its own lazy picture.
+  const early = card();
+  view.paintCover(early, 'Topics/n.md');
+  assert.notEqual(imgs(early)[0], img);
+  assert.equal(imgs(early)[0].attrs.src, undefined);
+  observers.at(-1).callback([{ target: imgs(early)[0], isIntersecting: true }]);
+  const shown = imgs(early)[0];
+  Object.assign(shown, { naturalWidth: 300, naturalHeight: 200, complete: true });
+  shown.fire('load');
+  first.children.length = 0; early.children.length = 0; // the old cards left the page with the redraw
+  const again = card();
+  view.paintCover(again, 'Topics/n.md');
+  assert.equal(imgs(again)[0], shown, 'the same, already decoded picture element is reused');
+  assert.equal(shown.attrs.src, 'app://res/img/flicker.png', 'it keeps its source: nothing to load again');
+  assert.equal(frames(again)[0].style['aspect-ratio'], String(3 / 2), 'sized at once');
+  assert.ok(!observers.some(o => o.observed.has(shown)), 'not waiting for the lazy observer');
+});

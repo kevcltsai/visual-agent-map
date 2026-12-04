@@ -473,7 +473,8 @@ import {
   isBookGate1Waiting,
   renderBookBar,
   renderBookCardLabels,
-  runBookEntry
+  runBookEntry,
+  drawnMapKey
 } from "./book-pipeline-ui";
 import { hasProgramCallouts } from "./book-pipeline-callouts";
 import {
@@ -14295,12 +14296,16 @@ export class VisualAgentMapView extends ItemView {
     // Map.md is read once here; its goal and sources go to hydrate instead of being read again.
     const { map: disk, ...meta } = await this.plugin.repo.readMapMeta(path);
     if (!current() || this.map !== map) return;
-    const structureChanged = JSON.stringify({ ...disk, viewport: null }) !== JSON.stringify({ ...map, viewport: null });
+    const structureChanged = drawnMapKey(disk) !== drawnMapKey(map);
     if (structureChanged) {
       disk.viewport = map.viewport;
       this.map = disk;
       this.history.clear();
       this.restoreCrossProxies();
+    } else if (JSON.stringify(disk.bookPipeline) !== JSON.stringify(map.bookPipeline)) {
+      // A runner write of only the book's bookkeeping: the data is taken in place, with no redraw (the cards would flicker).
+      map.bookPipeline = disk.bookPipeline;
+      this.history.clear();
     }
     const before = JSON.stringify(Array.from(this.notes));
     const hydrationMap = this.map;
@@ -16986,6 +16991,8 @@ export class VisualAgentMapView extends ItemView {
     this.coverObserver = null;
     this.coverPending = new WeakSet();
   }
+  /** Cover pictures that finished loading, by source: a redraw moves them into the new cards instead of loading them again. */
+  private loadedCovers?: Map<string, HTMLImageElement>;
   private releaseCardCover(card: HTMLElement): void {
     const cover = cardCovers.get(card);
     if (!cover) return;
@@ -17046,12 +17053,21 @@ export class VisualAgentMapView extends ItemView {
     if (mask) frame.addClass("is-framed");
     // The picture size (k) makes the whole box narrower; the mask is the same region of the picture at any size.
     sizeCoverBox(frame, size, position === "left" || position === "right");
+    const known = coverShapes.get(imagePath);
+    // A redraw (a runner write, a progress step) would rebuild a picture already on screen and blank it while it loads lazily
+    // again: the decoded picture of the card that just left the page moves into the new frame instead.
+    const loaded = this.loadedCovers?.get(source);
+    if (loaded && !loaded.isConnected) {
+      (windowEl ?? frame).appendChild(loaded);
+      if (known) placeCoverFrame({ frame, window: windowEl, img: loaded }, known, mask);
+      cardCovers.set(card, { frame, img: loaded, position });
+      return { frame, position };
+    }
     const img = (windowEl ?? frame).createEl("img", {
       attr: { alt: "", "data-src": source, loading: "lazy", decoding: "async", draggable: "false" }
     });
     const parts = { frame, window: windowEl, img };
     // Until the picture's shape is known the frame keeps its 96 px placeholder (CSS); a known shape sizes it at once.
-    const known = coverShapes.get(imagePath);
     if (known) placeCoverFrame(parts, known, mask);
     const generation = this.coverGeneration;
     const current = (): boolean =>
@@ -17068,6 +17084,7 @@ export class VisualAgentMapView extends ItemView {
     // The real shape arrives with the picture: size the frame once, then lay the card out and redraw the lines once.
     img.addEventListener("load", () => {
       if (!current()) return;
+      (this.loadedCovers ??= new Map()).set(source, img);
       const shape = coverFrameRatio(img.naturalWidth, img.naturalHeight) && img.naturalWidth / img.naturalHeight;
       if (!shape || frame.hasClass("is-sized")) return;
       coverShapes.set(imagePath, shape);

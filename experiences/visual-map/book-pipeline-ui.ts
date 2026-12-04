@@ -150,6 +150,18 @@ const PHASE_KEY: Record<BookPipelineData["phase"], TranslationKey> = {
  * `mapIds` (the map's cards in reading order, as the runner reads them): a run paused for a map change counts what differs now, so a
  * card added or removed after the pause is counted at once (the runner's numbers are from the moment it paused).
  */
+/**
+ * The map as the screen draws it: the book's bookkeeping that no card, light or bar shows (the trace, the attempt and revision
+ * counts, the stop epoch, and the budget while the run is not stopped) is left out, so a runner write of only those reads back
+ * without redrawing every card.
+ */
+export function drawnMapKey(map: { viewport?: unknown; bookPipeline?: unknown }): string {
+  const book = map.bookPipeline as { status?: unknown; budget?: unknown } | undefined;
+  if (!book || typeof book !== "object") return JSON.stringify({ ...map, viewport: null });
+  const { gateTrace: _trace, attempts: _attempts, revisions: _revisions, stopEpoch: _epoch, ...shown } = book as Record<string, unknown>;
+  if (book.status !== "stopped") delete shown.budget;
+  return JSON.stringify({ ...map, viewport: null, bookPipeline: shown });
+}
 export function bookBarState(
   data: BookPipelineData,
   progress: BookPipelineProgress | undefined,

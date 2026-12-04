@@ -346,3 +346,19 @@ test('draw-diagrams figures: parse keeps a figure item (null chart ok), drops on
   assert.deepEqual(plain(filled.diagrams), [{ index: 1, mermaid: body }]);
   assert.deepEqual(plain(slots.diagramHashesOf(filled.text)), [slots.diagramHash(body)]);
 });
+
+test('a marker line closed with a look-alike bracket (〉, ）, 】…) is still its slot: the picture goes in and no explanation text is left behind', () => {
+  // Live 2026-12-05 (問 AI 之前，先問自己, 蘇格拉底會怎麼用 AI？): the author closed both markers with 〉; the slots were refused as
+  // bad markers, no picture was searched, and the slot text stayed in the chapter as an orphan caption line.
+  const plan = [slot(1, '大衛畫的《蘇格拉底之死》'), slot(2, '詰問法的循環')];
+  const marked = '前文。\n\n〔圖位 1：大衛畫的《蘇格拉底之死》〉\n\n中文。\n\n〔圖位 2：詰問法的循環）\n\n後文。';
+  const scan = slots.scanSlotMarkers(marked, plan);
+  assert.deepEqual([...scan.found.keys()], [1, 2]);
+  assert.deepEqual(plain(scan.badLines), []);
+  const outcome = new Map([[1, { figure: { href: url(1), alt: 'P1', caption: 'Cap' } }], [2, { reasonCode: 'not_found' }]]);
+  const result = slots.fillSlotMarkers(marked, plan, outcome, 'zh-TW');
+  assert.equal(result.text, `前文。\n\n${fig(1, 'Cap')}\n\n中文。\n\n後文。`);
+  assert.deepEqual(plain(result.missing), [{ index: 2, reasonCode: 'not_found' }]);
+  assert.equal(slots.verifyFill(marked, result, plan), undefined);
+  assert.deepEqual(plain(slots.residualMarkerLines(result.text)), []);
+});

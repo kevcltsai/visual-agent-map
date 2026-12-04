@@ -71,7 +71,8 @@ export function composeSlotMarker(slot: Pick<ImageSlot, "index" | "explains">): 
   return `〔圖位 ${slot.index}：${slot.explains}〕`;
 }
 
-const STANDALONE_MARKER = /^\s*〔圖位 ([1-9]\d*)：([^〔〕]+?)〕\s*$/;
+/** The closer may be a look-alike bracket (live 2026-12-05: a model closed `〔圖位 1：…〉`): the line is still that slot's marker. */
+const STANDALONE_MARKER = /^\s*〔圖位 ([1-9]\d*)：([^〔〕]+?)[〕〉》」』】）)\]]\s*$/;
 const MARKER_OPEN = "〔圖位";
 const OPEN_FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
 const QUOTE_LINE = /^ {0,3}>/;

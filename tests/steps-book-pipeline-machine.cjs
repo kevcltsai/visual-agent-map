@@ -1333,3 +1333,15 @@ test('a book step that fails at the provider logs the provider message (one line
   assert.equal(planFailMessage(new Error('the model said: secret chapter text')), 'failed');
   assert.equal(planFailMessage(new ProviderError('')), 'failed');
 });
+
+test('AiCalls: the call tells the admission context what it spent, with no usage store; a throwing spend changes nothing', async () => {
+  const spent = [];
+  const r = callsRig(() => 'ok');
+  assert.equal(await r.send({ reserve: async () => {}, spend: n => spent.push(n) }), 'ok');
+  assert.equal(spent.length, 1);
+  assert.ok(spent[0] > 0, 'a Codex call without reported usage is estimated from its text');
+  assert.equal(await r.send({ reserve: async () => {}, spend: () => { throw new Error('boom'); } }), 'ok');
+  assert.equal(await r.send({ reserve: async () => {} }), 'ok', 'an admission context without spend');
+  await assert.rejects(r.send({ reserve: async () => {}, spend: n => spent.push(n) }, (() => { const c = new AbortController(); c.abort(); return c.signal; })()));
+  assert.equal(spent.length, 1, 'a call stopped before it was sent spends nothing');
+});

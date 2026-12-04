@@ -9,7 +9,9 @@
  * of what is done, so after any crash `nextActions` re-derives the next step from the stages and the saved counters.
  */
 import {
+  BOOK_TOKENS_PER_CALL,
   DEFAULT_BUDGET_LIMIT,
+  budgetSpent,
   FAILURE_CODE,
   BOOK_EXPAND_PASSES,
   MAX_AI_FIX_ROUNDS,
@@ -87,6 +89,8 @@ export function newBookPipeline(input: {
   order: readonly string[];
   now: string;
   budgetLimit?: number;
+  /** The most tokens the run may spend (input + output of every call); absent = no token limit. */
+  tokenLimit?: number;
   /** Cards that carry a stage from before this run: it is stale (never trusted across runs) and gets cleared first. */
   staleStages?: readonly string[];
   /** Cards whose role the pipeline wrote itself (see `BookPipelineData.autoRoles`). */
@@ -113,7 +117,11 @@ export function newBookPipeline(input: {
     ...(input.autoRoles?.length ? { autoRoles: [...input.autoRoles] } : {}),
     trial: input.trial ? input.trial.slice() : input.order.slice(0, FLAT_TRIAL),
     planReview: true,
-    budget: { used: 0, limit: input.budgetLimit ?? DEFAULT_BUDGET_LIMIT },
+    budget: {
+      used: 0,
+      limit: input.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
+      ...(input.tokenLimit !== undefined ? { tokensUsed: 0, tokenLimit: input.tokenLimit } : {})
+    },
     revision: 0,
     startedAt: input.now,
     phaseStartedAt: input.now
@@ -1126,7 +1134,7 @@ export function acceptMapChange(
   delete next.pauseReason;
   delete next.changed;
   delete next.failureCode;
-  if (next.budget.used >= next.budget.limit) {
+  if (budgetSpent(next.budget)) {
     next.status = "stopped";
     next.pauseReason = "budget";
   }
@@ -1151,7 +1159,7 @@ export function failRun(data: BookPipelineData, code: string): BookPipelineData 
  */
 export function resumeRun(data: BookPipelineData): BookPipelineData | null {
   if (data.status === "running") return data;
-  if (data.budget.used >= data.budget.limit) return null;
+  if (budgetSpent(data.budget)) return null;
   const next = clone(data);
   next.status = "running";
   delete next.pauseReason;
@@ -1161,7 +1169,7 @@ export function resumeRun(data: BookPipelineData): BookPipelineData | null {
   return next;
 }
 
-/** The owner raised the limit (the "add 100" button); a budget pause ends at once. */
+/** The owner raised the call limit; a budget pause ends at once. */
 export function addBudget(data: BookPipelineData, extra: number): BookPipelineData {
   if (!Number.isInteger(extra) || extra < 1) return data;
   const next = clone(data);
@@ -1171,6 +1179,42 @@ export function addBudget(data: BookPipelineData, extra: number): BookPipelineDa
     delete next.pauseReason;
   }
   next.revision++;
+  return next;
+}
+
+/**
+ * The owner added tokens (the "add" box of the budget bar): the token limit grows by them and the call cap by what they pay for at
+ * {@link BOOK_TOKENS_PER_CALL} twice over (at least 100), so the safety cap never stops a run the tokens still allow. A run saved
+ * before the token limit has none to raise: only the call cap grows. A budget pause ends at once.
+ */
+export function addTokenBudget(data: BookPipelineData, extraTokens: number): BookPipelineData {
+  if (!Number.isInteger(extraTokens) || extraTokens < 1) return data;
+  const next = clone(data);
+  if (next.budget.tokenLimit !== undefined) next.budget.tokenLimit += extraTokens;
+  next.budget.limit += Math.max(100, Math.ceil((2 * extraTokens) / BOOK_TOKENS_PER_CALL));
+  if (next.pauseReason === "budget") {
+    next.status = "running";
+    delete next.pauseReason;
+  }
+  next.revision++;
+  return next;
+}
+
+/**
+ * A one-off round that needs `calls` more calls (the "again" fix): the call cap is raised to hold them, and a token limit that cannot
+ * pay for them at {@link BOOK_TOKENS_PER_CALL} each is raised to what it takes. Nothing is lowered; a pause for the budget ends.
+ */
+export function topUpBudget(data: BookPipelineData, calls: number): BookPipelineData {
+  const shortCalls = data.budget.used + calls - data.budget.limit;
+  const tokenNeed = (data.budget.tokensUsed ?? 0) + calls * BOOK_TOKENS_PER_CALL;
+  const shortTokens = data.budget.tokenLimit !== undefined && tokenNeed > data.budget.tokenLimit;
+  if (shortCalls <= 0 && !shortTokens) return data;
+  const next = shortCalls > 0 ? addBudget(data, shortCalls) : { ...clone(data), revision: data.revision + 1 };
+  if (shortTokens) next.budget.tokenLimit = tokenNeed;
+  if (next.pauseReason === "budget") {
+    next.status = "running";
+    delete next.pauseReason;
+  }
   return next;
 }
 

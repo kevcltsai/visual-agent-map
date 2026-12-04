@@ -252,7 +252,7 @@ test('the budget running out during a rerun pauses with its own reason (no needs
   assert.notEqual(stageOf(r.raw(2)), 'needs-review'); assert.equal(s.attempts[r.nodes[2].id].write, 0);
   assert.equal(r.runs.getProgress(r.mapPath).pauseReason, 'budget');
   await assert.rejects(() => r.runs.rerunCard(r.mapPath, r.nodes[2].id), e => e.code === 'budget');
-  await r.runs.resume(r.mapPath, { addBudget: 100 });
+  await r.runs.resume(r.mapPath, { addTokens: 1_000_000 });
   s = await r.state(); assert.equal(s.status, 'running'); assert.equal(s.phase, 'done', 'the resumed run finishes by itself');
   await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.phase = 'gate2'; });
   await r.runs.rerunCard(r.mapPath, r.nodes[2].id);

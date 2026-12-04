@@ -1020,6 +1020,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       ...(readAiLocked(frontmatter(raw)) ? { aiLocked: true } : {}),
       settings: note.bookSettings ?? {},
       sourceCheck: note.bookSourceCheck ?? "summary",
+      ...(note.bookTokenLimit !== undefined ? { tokenLimit: note.bookTokenLimit } : {}),
       fields: {
         ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}),
         ...(note.bookRole ? { bookRole: note.bookRole } : {}),
@@ -2452,6 +2453,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       message: string;
       settings: BookSettings;
       sourceCheck?: BookSourceCheck;
+      tokenLimit?: number;
       turns: { owner: string; editor: string }[];
     },
     signal: AbortSignal
@@ -2466,6 +2468,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         message: input.message,
         settings: input.settings,
         ...(input.sourceCheck ? { sourceCheck: input.sourceCheck } : {}),
+        ...(input.tokenLimit !== undefined ? { tokenLimit: input.tokenLimit } : {}),
         turns: input.turns
       },
       { signal }
@@ -2480,7 +2483,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   fixBookAgain(mapPath: string): Promise<void> {
     return this.bookPipelineRuns.fixAgain(mapPath);
   }
-  resumeBookPipeline(mapPath: string, options: { addBudget?: number } = {}): Promise<void> {
+  resumeBookPipeline(mapPath: string, options: { addTokens?: number } = {}): Promise<void> {
     return this.bookPipelineRuns.resume(mapPath, options);
   }
   keepBookMap(mapPath: string): Promise<void> {

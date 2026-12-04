@@ -370,3 +370,75 @@ test('all six pipeline fields can be read, patched and removed without changing 
     Object.fromEntries(Object.keys(raw).map(key => [key, null])));
   assert.deepEqual(plain(model.pipelineFrontmatter({})), {});
 });
+
+// --- Token limit ----------------------------------------------------------------------------------------------------------
+test('token budget: reserveBudget stops at used == limit, one short still reserves, token fields are kept', () => {
+  assert.equal(model.reserveBudget({ used: 1, limit: 9, tokensUsed: 100, tokenLimit: 100 }), null);
+  assert.equal(model.reserveBudget({ used: 1, limit: 9, tokensUsed: 101, tokenLimit: 100 }), null);
+  assert.deepEqual(plain(model.reserveBudget({ used: 1, limit: 9, tokensUsed: 99, tokenLimit: 100 })), { used: 2, limit: 9, tokensUsed: 99, tokenLimit: 100 });
+  assert.equal(model.reserveBudget({ used: 9, limit: 9, tokensUsed: 0, tokenLimit: 100 }), null, 'the call cap still holds');
+  assert.deepEqual(plain(model.reserveBudget({ used: 1, limit: 9 })), { used: 2, limit: 9 }, 'an old run has no token fields added');
+});
+
+test('token budget: validate accepts an old run without token fields and refuses negative or fractional ones', () => {
+  const base = machine.newBookPipeline({ runId: 'r', order: ['a'], now: 'n', budgetLimit: 5 });
+  const withBudget = budgetValue => model.readBookPipeline({ bookPipeline: plain({ ...base, budget: budgetValue }) }).kind;
+  assert.equal(withBudget({ used: 0, limit: 5 }), 'usable', 'old run');
+  assert.equal(withBudget({ used: 0, limit: 5, tokensUsed: 3, tokenLimit: 10 }), 'usable');
+  for (const bad of [{ tokensUsed: -1 }, { tokensUsed: 1.5 }, { tokenLimit: -1 }, { tokenLimit: 2.5 }])
+    assert.equal(withBudget({ used: 0, limit: 5, ...bad }), 'unusable', JSON.stringify(bad));
+});
+
+test('token budget: spend adds up until the next reserve is refused; a closed run drops the count', async () => {
+  const store = new machine.PipelineStore(machine.newBookPipeline({ runId: 'r', order: ['a'], now: 'n', budgetLimit: 50, tokenLimit: 100 }), async () => {});
+  const gate = budget.createBudgetAdmission(budget.createStoreBudgetPort(store));
+  await gate.reserve();
+  gate.spend(60);
+  await gate.reserve();
+  gate.spend(30);
+  gate.spend(0); gate.spend(-5); gate.spend(NaN);
+  await gate.reserve();
+  assert.deepEqual(plain(store.state.budget), { used: 3, limit: 50, tokensUsed: 90, tokenLimit: 100 });
+  gate.spend(10);
+  await assert.rejects(gate.reserve(), e => admission.isBudgetExhausted(e));
+  assert.equal(store.state.budget.used, 3, 'the refused call took nothing');
+  store.dispose();
+  gate.spend(500);
+  await assert.rejects(gate.reserve());
+  assert.equal(store.state.budget.tokensUsed, 100);
+});
+
+test('token budget: a run without a token limit keeps no token count', async () => {
+  const store = new machine.PipelineStore(machine.newBookPipeline({ runId: 'r', order: ['a'], now: 'n', budgetLimit: 5 }), async () => {});
+  const gate = budget.createBudgetAdmission(budget.createStoreBudgetPort(store));
+  await gate.reserve();
+  gate.spend(1000);
+  await gate.reserve();
+  assert.deepEqual(plain(store.state.budget), { used: 2, limit: 5 });
+});
+
+test('token budget: addTokenBudget raises token limit and call cap, ends a budget pause, an old run only gets the call cap; topUpBudget raises what is short', () => {
+  const run = (extra = {}) => ({ ...plain(machine.newBookPipeline({ runId: 'r', order: ['a'], now: 'n', budgetLimit: 300, tokenLimit: 10_000_000 })), ...extra });
+  const paused = run({ status: 'stopped', pauseReason: 'budget' });
+  const more = machine.addTokenBudget(paused, 10_000_000);
+  assert.deepEqual([more.budget.tokenLimit, more.budget.limit, more.status, more.pauseReason], [20_000_000, 300 + Math.ceil(20_000_000 / 35_000), 'running', undefined]);
+  const small = machine.addTokenBudget(run(), 1000);
+  assert.deepEqual([small.budget.tokenLimit, small.budget.limit], [10_001_000, 400], 'at least 100 more calls');
+  assert.equal(machine.addTokenBudget(run(), 0).budget.limit, 300);
+  assert.equal(machine.addTokenBudget(run(), 1.5).budget.tokenLimit, 10_000_000);
+  const old = { ...plain(machine.newBookPipeline({ runId: 'r', order: ['a'], now: 'n', budgetLimit: 300 })), status: 'stopped', pauseReason: 'budget' };
+  const grown = machine.addTokenBudget(old, 5_000_000);
+  assert.equal(grown.budget.tokenLimit, undefined);
+  assert.equal(grown.budget.limit, 300 + Math.ceil(10_000_000 / 35_000));
+  assert.equal(grown.status, 'running');
+  // topUp: nothing short = unchanged; short tokens raise only the token limit; short calls raise the cap
+  const fine = run();
+  assert.equal(machine.topUpBudget(fine, 2), fine);
+  const tight = run({ budget: { used: 0, limit: 300, tokensUsed: 9_990_000, tokenLimit: 10_000_000 }, status: 'stopped', pauseReason: 'budget' });
+  const up = machine.topUpBudget(tight, 2);
+  assert.deepEqual(plain(up.budget), { used: 0, limit: 300, tokensUsed: 9_990_000, tokenLimit: 9_990_000 + 70_000 });
+  assert.deepEqual([up.status, up.pauseReason], ['running', undefined]);
+  const full = machine.topUpBudget(run({ budget: { used: 299, limit: 300, tokensUsed: 0, tokenLimit: 10_000_000 } }), 3);
+  assert.equal(full.budget.limit, 302);
+  assert.equal(full.budget.tokenLimit, 10_000_000);
+});

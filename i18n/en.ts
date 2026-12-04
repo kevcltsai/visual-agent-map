@@ -3514,8 +3514,8 @@ export const en = {
     "The AI plans, writes, finds pictures for and proofreads every chapter; after planning it stops so you can check the direction.",
   "ui.book_start_intro_ask":
     "The AI fills in the whole-book settings from what you say here; after planning it stops so you can check the direction.",
-  "ui.book_start_advanced": "Advanced settings (models, reader, tone… seven in all)",
-  "ui.book_start_estimate_0_1_2": "{0} cards · about {1} · about {2} AI calls",
+  "ui.book_start_advanced": "Advanced settings (models, reader, tone… eight in all)",
+  "ui.book_start_estimate_0_1_2_3": "{0} cards · about {1} · about {2}M tokens (limit {3}M)",
   "ui.book_start_tip_plan":
     "Reads the whole map and decides the book's structure, what each chapter covers and how chapters connect. It needs deep thinking: the strongest model is best.",
   "ui.book_start_tip_write":
@@ -3576,6 +3576,17 @@ export const en = {
   "ui.book_chat_undo": "Undo this turn",
   "ui.book_chat_failed": "The chief editor did not answer, so nothing changed.",
   "ui.book_chat_edited": "Chief editor changed this",
+  "ui.book_token_limit_over": "May go over the limit: it will stop and let you add more.",
+  "ui.book_token_limit": "Token limit",
+  "ui.book_token_limit_unit": "× 10,000 tokens",
+  "ui.book_token_limit_placeholder": "Automatic limit (× 10,000)",
+  "ui.book_token_limit_hint":
+    "Empty = follow the estimate (the estimate plus a fifth, at least 10M tokens). A number is used as given (1M–500M); when it runs out the book stops and asks you.",
+  "ui.book_token_limit_auto": "Follows the estimate",
+  "ui.book_tokens_scale": "1000000",
+  "ui.book_tokens_decimals": "1",
+  "ui.book_token_limit_value_0": "{0}M tokens",
+  "ui.book_budget_tokens_used_up_0_1": "Token budget used up: {0}M / {1}M tokens used",
   "ui.book_source_check": "Source check",
   "ui.book_source_check_summary": "Read the summaries",
   "ui.book_source_check_open": "Open the pages",
@@ -3640,7 +3651,9 @@ export const en = {
     "This book is finished, and all its chapter text and pictures are kept. Only the picture-book hint boxes in the notes and this progress bar are removed; the mind map works as usual. You can press Picture book later to start again.",
   "ui.book_abandoned":
     "This is a normal mind map again. The chapter text was not changed; only the picture-book hint boxes were removed.",
-  "ui.book_add_budget": "Add 100 calls",
+  "ui.book_add_budget": "Add and continue",
+  "ui.book_add_budget_label": "Add",
+  "ui.book_add_budget_unit": "× 10,000 tokens",
   "ui.book_budget_used_up_0_1": "Call budget used up: {0}/{1} used",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",

@@ -329,7 +329,7 @@ test('book roles: data without autoRoles behaves as before (every existing role 
   assert.deepEqual(await Promise.all([0, 1, 2].map(async i => (await r.note(i)).bookRole)), ['intro', 'intro', 'body']);
 });
 
-test('the budget running out pauses without marking a card; addBudget resumes and finishes; another map is not touched', async () => {
+test('the budget running out pauses without marking a card; adding tokens resumes and finishes; another map is not touched', async () => {
   const r = await rig();
   const other = await rig();
   await r.runs.start(r.mapPath);
@@ -345,7 +345,7 @@ test('the budget running out pauses without marking a card; addBudget resumes an
   assert.equal((await other.state()).phase, 'done');
   assert.equal((await other.state()).budget.used, 11);
   await assert.rejects(() => r.runs.resume(r.mapPath), e => e instanceof BookPipelineRunError && e.code === 'budget');
-  await r.runs.resume(r.mapPath, { addBudget: 100 });
+  await r.runs.resume(r.mapPath, { addTokens: 5_000_000 });
   s = await r.state();
   assert.equal(s.phase, 'done'); assert.equal(s.status, 'running');
   for (let i = 0; i < 3; i++) assert.equal(stageOf(r.raw(i)), 'checked');
@@ -4067,7 +4067,7 @@ test('ai chapter: without the three ports the AI proofread is off (an older host
   assert.equal(s.phase, 'done'); assert.equal(s.aiProof, undefined);
 });
 
-test('ai chapter: the budget running out during the fix pauses the run; addBudget resumes and the chapter is fixed once', async () => {
+test('ai chapter: the budget running out during the fix pauses the run; adding tokens resumes and the chapter is fixed once', async () => {
   let fixCalls = 0, applied = false;
   const r = await aiRig({
     aiProof: async request => ({ checks: request.title === 'SecretTitleA' && !applied ? [problem(request)] : [], prior: [], dropped: {} }),
@@ -4083,7 +4083,7 @@ test('ai chapter: the budget running out during the fix pauses the run; addBudge
   const id = r.nodes[1].id;
   assert.equal(s.status, 'stopped'); assert.equal(s.pauseReason, 'budget');
   assert.ok(!(await r.note(1)).detail.includes('Corrected b'));
-  await r.runs.resume(r.mapPath, { addBudget: 100 }); while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  await r.runs.resume(r.mapPath, { addTokens: 5_000_000 }); while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
   s = await r.state();
   assert.equal(s.phase, 'done');
   assert.equal(fixCalls, 2, 'the fix is asked again once, not repeated after it was applied');
@@ -4450,7 +4450,7 @@ for (const [how, at] of [['stop', 'proof'], ['stop', 'fix'], ['budget', 'fix']])
     if (how === 'stop') { await r.runs.stop(r.mapPath); hold.resolve(); }
     while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
     same(await invariantsOf(r, v), [], 'stopped');
-    await r.runs.resume(r.mapPath, how === 'budget' ? { addBudget: 100 } : undefined); while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+    await r.runs.resume(r.mapPath, how === 'budget' ? { addTokens: 5_000_000 } : undefined); while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
     const s = await r.state();
     assert.equal(s.phase, 'done');
     same(await invariantsOf(r, v, { applied: { [idA(r)]: ['Corrected b'] } }), [], 'finished');
@@ -6686,4 +6686,32 @@ test('source check: the runner reads the root card for each write and hands its 
   await bare.runs.confirmGate1(bare.mapPath);
   while (bare.runs.isRunning(bare.mapPath)) await new Promise(resolve => setImmediate(resolve));
   assert.ok(seen.some(x => x === 'bare:summary'), 'a root card with no sourceCheck is summary');
+});
+
+test('token limit: a new run takes the root card\'s tokenLimit, else the automatic one for this card count; the call cap is internal (max(300, 2 x estimate)); a change after the start does not touch the run', async () => {
+  const startWith = async (over, limit) => {
+    const r = await rig(over);
+    const base = r.ports.readCard;
+    if (limit !== undefined) r.ports.readCard = async path => { const card = await base(path); return path === r.nodes[0].path ? { ...card, tokenLimit: limit } : card; };
+    await r.runs.start(r.mapPath);
+    while (r.runs.isRunning(r.mapPath)) await new Promise(resolve => setImmediate(resolve));
+    return { r, base, state: await r.state() };
+  };
+  const small = await startWith({}, undefined);
+  assert.equal(small.state.budget.limit, 300, 'small book: the call cap is still 300');
+  assert.equal(small.state.budget.tokenLimit, 10_000_000, 'small book, no setting: the 10 million floor');
+  assert.equal(small.state.budget.tokensUsed, 0);
+  const typed = await startWith({}, 50_000_000);
+  assert.equal(typed.state.budget.tokenLimit, 50_000_000, 'the owner\'s number');
+  assert.equal((await startWith({}, 1_000_000)).state.budget.tokenLimit, 1_000_000, 'even below the estimate: the owner decides');
+  const titles = Array.from({ length: 20 }, (_, i) => `T${i}`);
+  const big = (await startWith({ titles }, undefined)).state.budget;
+  assert.equal(big.limit, 814, '20 cards: the call cap is twice the estimate (2 x 407)');
+  assert.equal(big.tokenLimit, Math.ceil(407 * 35_000 * 1.2), '20 cards: the automatic token limit follows the estimate plus a fifth');
+  assert.equal((await startWith({ titles }, 100_000_000)).state.budget.tokenLimit, 100_000_000);
+  // The limit is stored in the run: changing the setting later is not re-read.
+  typed.r.ports.readCard = async path => ({ ...(await typed.base(path)), tokenLimit: 999_000_000 });
+  await typed.r.runs.resume(typed.r.mapPath);
+  while (typed.r.runs.isRunning(typed.r.mapPath)) await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await typed.r.state()).budget.tokenLimit, 50_000_000);
 });

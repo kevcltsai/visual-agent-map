@@ -4,18 +4,31 @@ import { modalActions } from "../../ui/modals/action-bar";
 import {
   BOOK_EXPAND_PASSES,
   BOOK_SETTING_FIELDS,
-  DEFAULT_BUDGET_LIMIT,
   MAX_AI_FIX_ROUNDS,
   MAX_AUTO_FIXES,
   type BookSettingField,
   type BookSettings,
   type BookSettingsPatch,
+  BOOK_TOKEN_LIMIT_MAX,
+  BOOK_TOKEN_LIMIT_MIN,
+  clampBookTokenLimit,
   type BookSourceCheck
 } from "../../core/book-pipeline/model";
 import { BOOK_SETTING_INPUT_MAX, cleanBookSettingsInput } from "../../core/book-pipeline/settings";
 import { PLAN_EDIT_MIN_CARDS } from "../../core/book-pipeline/machine";
+import {
+  BOOK_IMAGE_CALLS_PER_SEARCH,
+  BOOK_IMAGE_SEARCHES,
+  LOOKS_PER_CHAPTER,
+  bookChapterCalls,
+  bookAutoTokenLimit,
+  bookEstimatedCalls,
+  bookEstimatedTokens,
+  bookWholeCalls
+} from "../../core/book-pipeline/estimate";
 import { syncModelSelect } from "../../core/model-discovery";
-import { BOOK_POOL, LOOKS_PER_CHAPTER } from "./book-pipeline-run";
+import { BOOK_POOL } from "./book-pipeline-run";
+import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
 import {
   EDIT_MESSAGE_CHARS,
   EDIT_REPLY_CHARS,
@@ -47,63 +60,18 @@ export const BOOK_STEP_SECONDS: Record<"global" | keyof BookStartModels, { secon
   images: { seconds: 55, model: "haiku" },
   proof: { seconds: 19, model: "sonnet" }
 };
-/** The first write of a chapter is followed by up to two picture searches (the second only when the first finds too little). */
-export const BOOK_IMAGE_SEARCHES = 2;
-/** Each picture search may be asked once more when its captions come back in another language. */
-export const BOOK_IMAGE_CALLS_PER_SEARCH = 2;
-
-/*
- * The cover adds nothing to the estimate: a chapter's or section's cover rides in the first picture search the card already makes, and the
- * book's own cover (a root with no picture slots) is one search plus its caption-language retry, 2 calls, inside the 4 picture calls
- * bookChapterCalls() already reserves for every card. So the estimate stays the real maximum, 7 + 20 n (6 + 20 n below three cards, where there is no plan edit);
- * the 20 is the 16 plus the {@link LOOKS_PER_CHAPTER} picture looks plus the one diagram call.
- */
-
-export { BOOK_EXPAND_PASSES };
-
-/**
- * The AI calls of one chapter at most, step by step: one plan, then each write (the first and the {@link MAX_AUTO_FIXES} automatic
- * redo) runs the author and the author's own check; the {@link BOOK_EXPAND_PASSES} expand passes add writing calls. Only the first
- * write searches for pictures (the redo and the expand passes edit the chapter in place and keep its pictures): the searches, each
- * with its caption-language retry. Then the AI proofread: one check and up to {@link MAX_AI_FIX_ROUNDS}
- * rounds of one fix and one more check. The picture looks ({@link LOOKS_PER_CHAPTER} a chapter at most, over both searches) are one call each, and a chapter
- * whose diagram-kind slots stay empty asks for diagrams once (counted even with diagrams off: still an upper bound). Failed-step retries are not in it.
- */
-export function bookChapterCalls(): {
-  plan: number;
-  write: number;
-  images: number;
-  look: number;
-  diagram: number;
-  proof: number;
-  aiProof: number;
-} {
-  const writes = 1 + MAX_AUTO_FIXES;
-  return {
-    plan: 1,
-    write: writes + BOOK_EXPAND_PASSES,
-    images: BOOK_IMAGE_SEARCHES * BOOK_IMAGE_CALLS_PER_SEARCH,
-    look: LOOKS_PER_CHAPTER,
-    diagram: 1,
-    proof: writes,
-    aiProof: 1 + 2 * MAX_AI_FIX_ROUNDS
-  };
-}
-
-/**
- * The whole-book layer at most: the whole-book plan, the chief editor's one pass over the plans (with {@link PLAN_EDIT_MIN_CARDS} cards or
- * more), and (with two chapters to compare) the whole-book AI proofread with its fix rounds.
- */
-export function bookWholeCalls(cards: number): number {
-  return 1 + (cards >= PLAN_EDIT_MIN_CARDS ? 1 : 0) + (cards >= 2 ? 1 + 2 * MAX_AI_FIX_ROUNDS : 0);
-}
+export { BOOK_EXPAND_PASSES, BOOK_IMAGE_SEARCHES, BOOK_IMAGE_CALLS_PER_SEARCH, bookChapterCalls, bookWholeCalls };
 
 export interface BookStartEstimate {
   cards: number;
   /** An upper bound of a run with no failed step: the whole-book plan, then {@link bookChapterCalls} for each card. */
   calls: number;
-  /** The run's call budget: it pauses there whatever happens (failed-step retries included). */
+  /** `calls` in tokens ({@link bookEstimatedTokens}): the number the card shows. */
+  tokens: number;
+  /** The run's token limit: it pauses there whatever happens (failed-step retries included). The owner's number, else {@link bookAutoTokenLimit}. */
   limit: number;
+  /** True when the limit is the owner's number and is below `tokens` (the run may stop early). */
+  mayExceed: boolean;
   /** The plan, then the trial cards and the rest {@link BOOK_POOL} at a time, each card with its redo and both searches (no language retry). */
   seconds: number;
 }
@@ -113,14 +81,18 @@ export function bookModelSpeed(model: string): number {
   return id.includes("haiku") ? 0.5 : id.includes("opus") ? 1.8 : 1;
 }
 /** `trialCards`: how many of the cards the trial covers (the preface, chapter 1 and its sections). */
-export function bookStartEstimate(cards: number, trialCards: number, models?: BookStartModels): BookStartEstimate {
+export function bookStartEstimate(
+  cards: number,
+  trialCards: number,
+  models?: BookStartModels,
+  tokenLimit?: number
+): BookStartEstimate {
   const n = Math.max(0, Math.floor(cards));
   const time = (step: keyof typeof BOOK_STEP_SECONDS): number => {
     const measured = BOOK_STEP_SECONDS[step];
     const model = step === "global" ? models?.plan : models?.[step];
     return measured.seconds * (model ? bookModelSpeed(model) / bookModelSpeed(measured.model) : 1);
   };
-  const per = bookChapterCalls();
   const writes = 1 + MAX_AUTO_FIXES;
   // The AI proofread of a chapter (and of the whole book): one check, then per fix round one fix (the author) and one more check.
   // Not measured: each check is timed like one author's check and each fix like one write (an assumption).
@@ -138,17 +110,24 @@ export function bookStartEstimate(cards: number, trialCards: number, models?: Bo
   return {
     cards: n,
     // The whole-book plan and proofread, and every chapter's calls: an upper bound.
-    calls:
-      bookWholeCalls(n) + n * (per.plan + per.write + per.images + per.look + per.diagram + per.proof + per.aiProof),
-    limit: DEFAULT_BUDGET_LIMIT,
+    calls: bookEstimatedCalls(n),
+    tokens: bookEstimatedTokens(n),
+    limit: tokenLimit ?? bookAutoTokenLimit(n),
+    mayExceed: tokenLimit !== undefined && tokenLimit < bookEstimatedTokens(n),
     seconds: time("global") + (n >= PLAN_EDIT_MIN_CARDS ? time("plan") : 0) + rounds * perCard + (n >= 2 ? aiProof : 0)
   };
 }
-/** The one cost line: cards, about how long, about how many AI calls (the breakdown, the retry note and the pause limit are not shown). */
+/** The one cost line: cards, about how long, about how many tokens and the limit (no call count, no breakdown). */
 export function bookStartEstimateText(estimate: BookStartEstimate): string {
   const minutes = Math.round(estimate.seconds / 60);
   const time = minutes < 1 ? t("ui.book_start_under_minute") : t("ui.book_start_minutes_0", minutes);
-  return t("ui.book_start_estimate_0_1_2", estimate.cards, time, estimate.calls);
+  return t(
+    "ui.book_start_estimate_0_1_2_3",
+    estimate.cards,
+    time,
+    bookTokensNumber(estimate.tokens),
+    bookTokensNumber(estimate.limit)
+  );
 }
 
 /**
@@ -215,6 +194,8 @@ export interface BookStartInput {
   settings: BookSettings;
   /** The book's source check as stored (absent = summary). */
   sourceCheck?: BookSourceCheck;
+  /** The book's own token limit as stored, in tokens (absent = automatic). */
+  tokenLimit?: number;
   /** Titles of chapters that were in the book and are no longer on the map: a field that names one gets a warning line (never blocks). */
   deletedChapterTitles?: readonly string[];
   /** Titles of the chapters still on the map (a mention of one is not a mention of a deleted chapter inside it). */
@@ -228,13 +209,21 @@ export interface BookStartInput {
       message: string;
       settings: BookSettings;
       sourceCheck: BookSourceCheck;
+      /** The limit the card holds now, in tokens; absent = automatic. */
+      tokenLimit?: number;
       turns: EditSettingsTurn[];
       model: string;
     },
     signal: AbortSignal
   ) => Promise<EditSettingsResult>;
   /** Called once, after the card closed, with what the owner changed and the suggestions to take (possibly nothing), and the four models picked in the card (saved only now, never by a Cancel). */
-  onStart: (patch: BookSettingsPatch, models: BookStartModels, sourceCheck: BookSourceCheck) => void;
+  /** `tokenLimit`: the tokens the owner left in the field (typed in 10-thousands, held to 1 million..500 million), undefined when it is empty (automatic). */
+  onStart: (
+    patch: BookSettingsPatch,
+    models: BookStartModels,
+    sourceCheck: BookSourceCheck,
+    tokenLimit: number | undefined
+  ) => void;
   /** Called when the card closes for any reason: a suggestion still being made is dropped. */
   onClose?: () => void;
 }
@@ -253,7 +242,9 @@ export class BookSettingsViewModal extends Modal {
   constructor(
     app: App,
     private values: BookSettings,
-    private sourceCheck?: BookSourceCheck
+    private sourceCheck?: BookSourceCheck,
+    /** The stored token limit; null = automatic; undefined = not shown. */
+    private tokenLimit?: number | null
   ) {
     super(app);
   }
@@ -271,6 +262,15 @@ export class BookSettingsViewModal extends Modal {
       list.createEl("dt", { text: t("ui.book_source_check") });
       list.createEl("dd", {
         text: t(this.sourceCheck === "open" ? "ui.book_source_check_open" : "ui.book_source_check_summary")
+      });
+    }
+    if (this.tokenLimit !== undefined) {
+      list.createEl("dt", { text: t("ui.book_token_limit") });
+      list.createEl("dd", {
+        text:
+          this.tokenLimit === null
+            ? t("ui.book_token_limit_auto")
+            : t("ui.book_token_limit_value_0", bookTokensNumber(this.tokenLimit))
       });
     }
     contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_settings_view_hint") });
@@ -446,6 +446,13 @@ export class BookStartModal extends Modal {
   private sourceLabel: HTMLElement | null = null;
   private sourceWritten: BookSourceCheck | null = null;
   private sourceChip: HTMLElement | null = null;
+  /** The token-limit field (empty = automatic), its label and the editor's chip (shown while the field holds what the editor set). */
+  private limitInput: HTMLInputElement | null = null;
+  private limitLabel: HTMLElement | null = null;
+  private limitHint: HTMLElement | null = null;
+  private limitWarn: HTMLElement | null = null;
+  private limitWritten: string | null = null;
+  private limitChip: HTMLElement | null = null;
   constructor(
     app: App,
     private input: BookStartInput
@@ -488,6 +495,7 @@ export class BookStartModal extends Modal {
     });
     this.estimateEl = contentEl.createEl("p", { cls: "vam-book-start-estimate" });
     this.estimateEl.setAttr("role", "status");
+    this.limitWarn = contentEl.createEl("p", { cls: "vam-book-start-limit-over is-empty" });
     const advanced = ask ? contentEl.createEl("details", { cls: "vam-book-start-advanced" }) : null;
     advanced?.createEl("summary", { text: t("ui.book_start_advanced") });
     const body = advanced ?? contentEl;
@@ -500,6 +508,7 @@ export class BookStartModal extends Modal {
     });
     this.sourceCheck = this.input.sourceCheck === "open" ? "open" : "summary";
     this.renderSourceCheck(body);
+    this.renderTokenLimit(body);
     const settings = body.createDiv({ cls: "vam-book-start-settings" });
     settings.setAttr("role", "group");
     settings.setAttr("aria-label", t("ui.book_start_settings"));
@@ -556,6 +565,49 @@ export class BookStartModal extends Modal {
         text: t(mode === "open" ? "ui.book_source_check_open_hint" : "ui.book_source_check_summary_hint")
       });
       this.sourceRadios.set(mode, radio);
+    }
+  }
+  private renderTokenLimit(parent: HTMLElement): void {
+    const group = parent.createDiv({ cls: "vam-book-start-call-limit" });
+    this.limitLabel = group.createEl("strong", { text: t("ui.book_token_limit") });
+    const row = group.createDiv({ cls: "vam-book-start-call-limit-row" });
+    const input = row.createEl("input", {
+      attr: {
+        type: "number",
+        step: "100",
+        min: String(BOOK_TOKEN_LIMIT_MIN / TOKENS_PER_WAN),
+        max: String(BOOK_TOKEN_LIMIT_MAX / TOKENS_PER_WAN),
+        "aria-label": t("ui.book_token_limit")
+      }
+    });
+    input.value = this.input.tokenLimit === undefined ? "" : String(Math.round(this.input.tokenLimit / TOKENS_PER_WAN));
+    row.createSpan({ text: t("ui.book_token_limit_unit") });
+    this.limitHint = group.createEl("small", { cls: "vam-book-start-call-limit-hint" });
+    input.addEventListener("input", () => {
+      this.refreshLimitMark();
+      this.refreshEstimate();
+    });
+    this.limitInput = input;
+  }
+  /** The field's number (10-thousands) as tokens held to 1 million..500 million; undefined when empty or not a number (automatic). */
+  private currentTokenLimit(): number | undefined {
+    const text = this.limitInput?.value.trim() ?? "";
+    if (!text) return undefined;
+    const value = Number(text);
+    return Number.isFinite(value) ? clampBookTokenLimit(value * TOKENS_PER_WAN) : undefined;
+  }
+  private setTokenLimitText(text: string): void {
+    if (this.limitInput) this.limitInput.value = text;
+    this.refreshLimitMark();
+    this.refreshEstimate();
+  }
+  private refreshLimitMark(): void {
+    const on = this.limitWritten !== null && this.limitWritten === this.limitInput?.value;
+    if (on && !this.limitChip && this.limitLabel)
+      this.limitChip = this.limitLabel.createSpan({ cls: "vam-book-start-edited", text: t("ui.book_chat_edited") });
+    if (!on && this.limitChip) {
+      this.limitChip.remove();
+      this.limitChip = null;
     }
   }
   private setSourceCheck(mode: BookSourceCheck): void {
@@ -645,6 +697,7 @@ export class BookStartModal extends Modal {
       message,
       settings: this.visibleSettings(),
       sourceCheck: this.sourceCheck,
+      ...(this.currentTokenLimit() !== undefined ? { tokenLimit: this.currentTokenLimit() } : {}),
       turns: this.turns.slice(),
       model: this.input.models.plan
     };
@@ -717,6 +770,19 @@ export class BookStartModal extends Modal {
       this.sourceWritten = sourceUndo.written;
       this.setSourceCheck(sourceUndo.written);
     }
+    // The token limit is a number field like the radio: applied at once, one undo hands the old text back. The field counts 10-thousands.
+    const limitNow = this.currentTokenLimit();
+    const wan = (tokens: number): string => String(Math.round(tokens / TOKENS_PER_WAN));
+    const limitText =
+      result.tokenLimit === undefined ? undefined : result.tokenLimit === "auto" ? "" : wan(result.tokenLimit);
+    const limitUndo =
+      limitText !== undefined && limitText !== (limitNow === undefined ? "" : wan(limitNow))
+        ? { before: this.limitInput?.value ?? "", beforeWritten: this.limitWritten, written: limitText }
+        : null;
+    if (limitUndo) {
+      this.limitWritten = limitUndo.written;
+      this.setTokenLimitText(limitUndo.written);
+    }
     const bubble = this.chatLog?.createDiv({ cls: "vam-book-chat-ed" });
     bubble?.createEl("b", { text: t("ui.book_chat_editor") });
     bubble?.createSpan({ cls: "vam-book-chat-reply", text: result.reply });
@@ -725,7 +791,7 @@ export class BookStartModal extends Modal {
         cls: "vam-book-chat-kept",
         text: t("ui.book_chat_kept_0", kept.join(t("ui.list_separator")))
       });
-    if (bubble && (undo.length || sourceUndo)) {
+    if (bubble && (undo.length || sourceUndo || limitUndo)) {
       const button = bubble.createEl("button", { cls: "vam-book-chat-undo", text: t("ui.book_chat_undo") });
       button.addEventListener("click", () => {
         // Only a field still holding what this turn wrote goes back; a field edited by hand since keeps the hand edit.
@@ -742,6 +808,10 @@ export class BookStartModal extends Modal {
           this.sourceWritten = sourceUndo.beforeWritten;
           this.setSourceCheck(sourceUndo.before);
         }
+        if (limitUndo && this.limitInput?.value === limitUndo.written) {
+          this.limitWritten = limitUndo.beforeWritten;
+          this.setTokenLimitText(limitUndo.before);
+        }
         button.remove();
       });
     }
@@ -754,9 +824,17 @@ export class BookStartModal extends Modal {
   }
   /** The estimate follows the models in the dropdowns. */
   private refreshEstimate(): void {
-    this.estimateEl?.setText(
-      bookStartEstimateText(bookStartEstimate(this.input.cards, this.input.trialCards, this.input.models))
+    const estimate = bookStartEstimate(
+      this.input.cards,
+      this.input.trialCards,
+      this.input.models,
+      this.currentTokenLimit()
     );
+    this.estimateEl?.setText(bookStartEstimateText(estimate));
+    this.limitInput?.setAttr("placeholder", t("ui.book_token_limit_placeholder"));
+    this.limitHint?.setText(t("ui.book_token_limit_hint"));
+    this.limitWarn?.setText(estimate.mayExceed ? t("ui.book_token_limit_over") : "");
+    this.limitWarn?.toggleClass("is-empty", !estimate.mayExceed);
   }
   onClose(): void {
     this.opened = false;
@@ -774,6 +852,6 @@ export class BookStartModal extends Modal {
     for (const [field, area] of this.fields?.areas ?? []) typed[field] = area.value;
     const patch = bookSettingsPatch(this.input.settings, typed, this.suggested);
     this.close();
-    this.input.onStart(patch, { ...this.input.models }, this.sourceCheck);
+    this.input.onStart(patch, { ...this.input.models }, this.sourceCheck, this.currentTokenLimit());
   }
 }

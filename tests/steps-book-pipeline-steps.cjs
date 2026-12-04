@@ -1362,3 +1362,25 @@ test('edit-settings: sourceCheck is in the schema (required enum), parsed only w
   assert.match(edit.editSettingsStep.render({ ...base, message: 'x', settings: {}, sourceCheck: 'open', turns: [] }), /Source check as it stands:\nopen/);
   assert.match(edit.editSettingsStep.render({ ...base, message: 'x', settings: {}, turns: [] }), /Source check as it stands:\nsummary/);
 });
+
+test('edit-settings: tokenLimit is in the schema (required); "" leaves it, "auto" returns auto only when a number is set, digits are 10-thousands of tokens held to 1M..500M and an equal value is no change; bad text and old replies; the prompt shows the current value in 10-thousands', () => {
+  const props = edit.EDIT_SETTINGS_SCHEMA.properties.changes;
+  assert.ok(props.required.includes('tokenLimit')); assert.equal(props.properties.tokenLimit.type, 'string');
+  const reply = value => JSON.stringify({ reply: 'ok', changes: { ...EDIT_NONE, sourceCheck: '', tokenLimit: value } });
+  const parse = (value, current) => edit.parseEditSettings(reply(value), { settings: {}, ...(current === undefined ? {} : { tokenLimit: current }) });
+  assert.equal('tokenLimit' in parse(''), false, 'empty leaves it');
+  assert.equal(parse('3000').tokenLimit, 30_000_000, 'told in 10-thousands, kept in tokens');
+  assert.equal(parse('3000', 30_000_000).tokenLimit, undefined, 'equal to the current value is no change');
+  assert.equal(parse('3000', 10_000_000).tokenLimit, 30_000_000);
+  assert.equal(parse('99999999').tokenLimit, 500_000_000, 'held to the maximum');
+  assert.equal(parse('5').tokenLimit, 1_000_000, 'held to the minimum');
+  assert.equal(parse('auto', 30_000_000).tokenLimit, 'auto');
+  assert.equal(parse('auto').tokenLimit, undefined, 'already automatic');
+  assert.equal(parse('3000', 500_000_000).tokenLimit, 30_000_000);
+  assert.equal('tokenLimit' in edit.parseEditSettings(JSON.stringify({ reply: 'ok', changes: { ...EDIT_NONE } }), { settings: {} }), false, 'an old reply without the key leaves it alone');
+  assert.equal('tokenLimit' in edit.parseEditSettings(editReply({}), { settings: {} }), false);
+  for (const bad of ['abc', '-5', '5.5', '1e3', ' 500', '500萬']) assert.throws(() => parse(bad), /tokenLimit/, bad);
+  assert.throws(() => edit.parseEditSettings(JSON.stringify({ reply: 'ok', changes: { ...EDIT_NONE, tokenLimit: 500 } }), { settings: {} }), /tokenLimit/);
+  assert.match(edit.editSettingsStep.render({ ...base, message: 'x', settings: {}, tokenLimit: 30_000_000, turns: [] }), /Token limit as it stands \("auto" or a number of units of 10,000 tokens\):\n3000/);
+  assert.match(edit.editSettingsStep.render({ ...base, message: 'x', settings: {}, turns: [] }), /Token limit as it stands \("auto" or a number of units of 10,000 tokens\):\nauto/);
+});

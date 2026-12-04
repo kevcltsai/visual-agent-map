@@ -83,6 +83,8 @@ export interface Note extends PipelineFields {
   bookSettings?: BookSettings;
   /** From root `book-source-check`; set only when "open" (absent = summary). */
   bookSourceCheck?: BookSourceCheck;
+  /** From root `book-token-limit` (tokens); absent = automatic (follows the estimate). */
+  bookTokenLimit?: number;
   /** From `topic-kind` frontmatter; set only for a hypothesis (absent = ordinary topic). */
   topicKind?: Exclude<TopicKind, "topic">;
   /** From `hypothesis-leaning`; set only for a hypothesis (missing or invalid reads as undecided). */

@@ -1,5 +1,6 @@
-// The ebook reader: one book, one scrolling page. Phone: cover, title page with contents, chapters, a thin running head and
-// bars that a tap on the text shows. Desktop: the same page as a spread and one reading column. No map code anywhere.
+// The ebook reader: one book laid out in pages, one page per screen (phone and desktop alike), turned by keys, edge taps and
+// swipes. Cover, title page with nested contents, chapters (each opens a page), a thin running head, a page number, and bars
+// that a tap in the middle shows on a phone. Print stays one continuous text. No map code anywhere.
 import type { EbookNode, EbookPayload } from "../share-ebook-format";
 import type { EbookViewerUi } from "../share-ebook-text";
 import type { ShareViewerUi } from "../share-viewer-ui";
@@ -22,10 +23,12 @@ import {
 const BOOK_URL = "https://github.com/kevcltsai/visual-agent-map";
 const READ_SCALE_KEY = "vam-read-scale";
 const UNKNOWN_ORIGINAL = "und";
-/** A heading counts as the current one once its top is within this many pixels of the top of the page. */
-const TOP_LIMIT = 72;
-const SUB_OFFSET = 60;
 const END_ID = "eb-end";
+/** A horizontal swipe longer than this many pixels turns the page. */
+const SWIPE = 40;
+/** The elements whose position marks a reading spot (the first one on a page is kept across a new layout). */
+const SPOT =
+  "p, li, h1, h2, h3, h4, h5, h6, figure, blockquote, pre, table, .eb-chno, .eb-chlabel, .eb-toc-item, .eb-next";
 
 /** English fallbacks for a hand-edited file that lacks a string (a real file carries them all). */
 const FALLBACK: Record<string, string> = {
@@ -117,11 +120,17 @@ interface Anchor {
   unit: string;
   focus: HTMLElement;
 }
+interface TocSub {
+  id: string;
+  title: string;
+  kids: TocSub[];
+}
 interface Unit {
   id: string;
   label: string;
   title: string;
   el: HTMLElement;
+  subs: TocSub[];
 }
 
 export function startEbook(doc: Document): void {
@@ -140,7 +149,6 @@ export function startEbook(doc: Document): void {
     if (text !== undefined) el.textContent = text;
     return el;
   };
-  const page = (): Element => doc.scrollingElement ?? doc.documentElement;
 
   // ---- text and language
   const rawUi = readJson(doc, "vam-ui") as
@@ -157,6 +165,8 @@ export function startEbook(doc: Document): void {
   const original = multilingual ? languages[0] : "";
   const languageKey = shareLanguageKey(book.source?.mapId);
   const placeKey = shareReadKey(book.source?.mapId, book.exportedAt);
+  /** How many pages past the start of the stored place the reader was (kept apart so the place itself stays a node id). */
+  const pageKey = placeKey?.replace("vam-read-pos:", "vam-read-page:");
   let language = original;
   if (multilingual) {
     let browser: string[] = [];
@@ -212,11 +222,24 @@ export function startEbook(doc: Document): void {
   let anchors: Anchor[] = [];
   let current = "";
   let resume: string | null = null;
-  let jump: { id: string; top: number; bottom: boolean } | null = null;
+  /** A jump keeps its target as the current place while the reader stays on the page it showed. */
+  let jump: { id: string; page: number } | null = null;
+  /** The element (and pages past it) a new layout must keep on screen; null once the reader turns a page. */
+  let hold: { el: HTMLElement; offset: number } | null = null;
   let frame = 0;
+  let pageIndex = 0;
+  let pageCount = 1;
+  let pageWidth = 1;
+  let anchorPages: number[] = [];
+  let lastUnit: string | null = null;
   let root: HTMLElement;
   let open: HTMLElement;
-  let coverTextEl: HTMLElement;
+  let titlePageEl: HTMLElement;
+  let mainEl: HTMLElement;
+  let flow: HTMLElement | undefined;
+  let flowEnd: HTMLElement;
+  let folioNow: HTMLElement;
+  let folioAll: Text;
   let drawer: HTMLElement;
   let menuButton: HTMLButtonElement;
   let prevButton: HTMLButtonElement;
@@ -225,7 +248,11 @@ export function startEbook(doc: Document): void {
   let runHead: HTMLElement;
   let topChapter: HTMLElement;
   let tocLinks: HTMLAnchorElement[] = [];
+  let tocSecs: HTMLAnchorElement[] = [];
+  let tocChapters: HTMLElement[] = [];
   let toolsOn = false;
+  // Whether the last input was a key: opening the contents by tap/click moves focus into it quietly (no outline).
+  let keyed = false;
   const license = doc.getElementById("vam-license-notice");
   const narrow = (): boolean => view.matchMedia("(max-width: 600px)").matches;
   const unitOfNode = new Map<string, string>();
@@ -249,11 +276,10 @@ export function startEbook(doc: Document): void {
     apply: applyScale
   });
   function applyScale(value: string): void {
-    const anchor = anchors.find(item => item.id === current);
-    const before = anchor?.el.getBoundingClientRect().top ?? 0;
+    const keep = flow ? spotToKeep() : null;
     doc.documentElement.style.setProperty("--eb-scale", value);
     doc.documentElement.dataset.ebScale = value;
-    if (anchor) page().scrollTop += anchor.el.getBoundingClientRect().top - before;
+    if (flow) relayout(keep);
   }
 
   // ---- node links: a link to a card of this book goes to its place in the book; any other card link is plain text
@@ -370,23 +396,67 @@ export function startEbook(doc: Document): void {
   }
 
   // ---- the page
-  function tocList(cls: string): HTMLElement {
+  /** Contents: a row per chapter, its sections (all levels) nested below and folded by a chevron. */
+  function tocList(cls: string, before?: HTMLElement): HTMLElement {
     const nav = make("nav", cls);
     nav.setAttribute("aria-label", ui.contents);
+    nav.append(make("p", "eb-toc-hd", ui.contents));
+    if (before) nav.append(before);
     const list = make("ol", "eb-toc-list");
+    const subList = (subs: TocSub[]): HTMLOListElement => {
+      const ol = make("ol", "eb-toc-secs");
+      for (const sub of subs) {
+        const li = make("li");
+        const link = make("a", "eb-toc-sec", sub.title);
+        link.href = `#${encodeURIComponent(sub.id)}`;
+        link.dataset.ebGoto = sub.id;
+        tocSecs.push(link);
+        li.append(link);
+        if (sub.kids.length) li.append(subList(sub.kids));
+        ol.append(li);
+      }
+      return ol;
+    };
     for (const unit of units) {
-      const item = make("li");
+      const item = make("li", "eb-toc-ch");
+      item.dataset.ebUnit = unit.id;
+      const row = make("div", "eb-toc-row");
       const link = make("a", "eb-toc-item");
       link.href = `#${encodeURIComponent(unit.id)}`;
       link.dataset.ebGoto = unit.id;
       link.append(make("span", "eb-toc-n", unit.label));
       link.append(make("span", "eb-toc-t", unit.title));
       tocLinks.push(link);
-      item.append(link);
+      if (unit.subs.length) {
+        const secs = subList(unit.subs);
+        secs.id = `eb-toc-${tocChapters.length}`;
+        secs.hidden = true;
+        const chevron = make("button", "eb-toc-chev");
+        chevron.type = "button";
+        chevron.setAttribute("aria-expanded", "false");
+        chevron.setAttribute("aria-controls", secs.id);
+        chevron.setAttribute("aria-label", `${unit.label} ${unit.title}`);
+        chevron.addEventListener("click", () => fold(item, chevron.getAttribute("aria-expanded") !== "true"));
+        row.append(chevron, link);
+        item.append(row, secs);
+      } else {
+        const spacer = make("span", "eb-toc-gap");
+        spacer.setAttribute("aria-hidden", "true");
+        row.append(spacer, link);
+        item.append(row);
+      }
+      tocChapters.push(item);
       list.append(item);
     }
     nav.append(list);
     return nav;
+  }
+  function fold(item: HTMLElement, unfold: boolean): void {
+    const chevron = item.querySelector(":scope > .eb-toc-row > button.eb-toc-chev");
+    const secs = item.querySelector<HTMLElement>(":scope > .eb-toc-secs");
+    if (!chevron || !secs) return;
+    chevron.setAttribute("aria-expanded", String(unfold));
+    secs.hidden = !unfold;
   }
 
   function build(): void {
@@ -394,10 +464,14 @@ export function startEbook(doc: Document): void {
     doc.title = title;
     doc.documentElement.lang = langTag() || doc.documentElement.lang;
     tocLinks = [];
+    tocSecs = [];
+    tocChapters = [];
+    lastUnit = null;
     units = [];
     anchors = [];
     unitOfNode.clear();
     const main = make("main", "eb-book");
+    mainEl = main;
     const endNotes: Array<{ label: string; title: string; folds: Array<{ fold: Fold; from: string }> }> = [];
     const chapterSections: Array<{ node: EbookNode | null; label: string; title: string; section: HTMLElement }> = [];
 
@@ -446,8 +520,9 @@ export function startEbook(doc: Document): void {
         if (row) section.append(Object.assign(row, { className: "eb-links" }));
       }
       addAnchor(node.id, section, node.id, heading);
+      const subs: TocSub[] = [];
       // Subsections stay inside this chapter's section.
-      const walk = (parent: EbookNode, depth: number): void => {
+      const walk = (parent: EbookNode, depth: number, into: TocSub[]): void => {
         for (const child of tree.childrenOf.get(parent.id) ?? []) {
           const sub = make("section", "eb-sub");
           sub.dataset.ebId = child.id;
@@ -479,11 +554,13 @@ export function startEbook(doc: Document): void {
           if (subLinks) sub.append(Object.assign(subLinks, { className: "eb-links" }));
           section.append(sub);
           addAnchor(child.id, sub, node.id, heading3);
-          walk(child, depth + 1);
+          const entry: TocSub = { id: child.id, title: childShown.title, kids: [] };
+          into.push(entry);
+          walk(child, depth + 1, entry.kids);
         }
       };
       // The prologue is the root card: its children are the chapters, which have their own sections.
-      if (!isPrologue) walk(node, 2);
+      if (!isPrologue) walk(node, 2, subs);
       // Figure numbers: chapter-sequence; the prologue's pictures carry no number.
       figures.forEach((figure, at) => {
         const num = figure.querySelector(".eb-fignum");
@@ -493,7 +570,7 @@ export function startEbook(doc: Document): void {
       });
       chapterSections.push({ node, label, title: isPrologue ? shown.title : chapterTitle(node), section });
       endNotes.push({ label, title: isPrologue ? shown.title : chapterTitle(node), folds });
-      units.push({ id: node.id, label, title: isPrologue ? shown.title : chapterTitle(node), el: section });
+      units.push({ id: node.id, label, title: isPrologue ? shown.title : chapterTitle(node), el: section, subs });
       main.append(section);
     };
     if (prologue) sectionOf(prologue, ui.prologue, true);
@@ -551,7 +628,9 @@ export function startEbook(doc: Document): void {
     inviteLink.target = "_blank";
     inviteLink.rel = "noopener noreferrer";
     invite.append(inviteLink);
-    endSection.append(endHeading, invite);
+    const colophon = make("section", "eb-colophon");
+    // The end matter opens with the colophon on a page of its own, then the invite, then the notes.
+    endSection.append(endHeading, colophon, invite);
     if (endNotes.some(entry => entry.folds.length)) {
       const notes = make("section", "eb-notes");
       notes.append(make("h3", "eb-notes-title", ui.notesAndSources));
@@ -575,7 +654,6 @@ export function startEbook(doc: Document): void {
       });
       endSection.append(notes);
     }
-    const colophon = make("section", "eb-colophon");
     colophon.append(make("p", "eb-col-title", bookTitle()));
     const made = make("p", "eb-col-made", `${ui.madeWith} `);
     const madeLink = make("a", "eb-col-url", BOOK_URL.replace(/^https?:\/\//, ""));
@@ -594,12 +672,11 @@ export function startEbook(doc: Document): void {
       license.classList.add("is-static");
       colophon.append(license);
     }
-    endSection.append(colophon);
     main.append(endSection);
-    units.push({ id: END_ID, label: ui.endMatter, title: ui.endMatterDesc, el: endSection });
+    units.push({ id: END_ID, label: ui.endMatter, title: ui.endMatterDesc, el: endSection, subs: [] });
     addAnchor(END_ID, endSection, END_ID, endHeading);
 
-    // Cover and title page (one spread on a wide screen).
+    // The front matter: the cover page (title, summary, chapter count, imprint), then the contents page(s).
     open = make("section", "eb-open");
     const coverImage = imageOf(tree.root);
     const cover = make("div", "eb-cover");
@@ -617,17 +694,22 @@ export function startEbook(doc: Document): void {
       coverText.append(
         make("p", "eb-count", fill(ui.chapterCount, formatChapterNumber(tree.chapters.length, langTag())))
       );
-    coverTextEl = coverText;
+    coverText.append(make("p", "eb-imprint", ui.imprint));
     const titlePage = make("div", "eb-titlepage");
-    titlePage.append(make("p", "eb-booktitle", title), make("p", "eb-imprint", ui.imprint));
+    titlePageEl = titlePage;
     startButton = make("button", "eb-start");
     startButton.type = "button";
-    titlePage.append(startButton, tocList("eb-toc"));
-    open.append(cover, coverText, titlePage);
+    titlePage.append(tocList("eb-toc", startButton));
+    cover.append(coverText);
+    open.append(cover, titlePage);
 
-    // Chrome: running head, top bar, bottom bar, drawer.
+    // Chrome: running head, top bar, bottom bar, page number, drawer.
     runHead = make("div", "eb-run");
     runHead.setAttribute("aria-hidden", "true");
+    const folio = make("div", "eb-folio");
+    folioNow = make("b");
+    folioAll = doc.createTextNode("");
+    folio.append(folioNow, folioAll);
     const top = make("header", "eb-top");
     menuButton = make("button", "eb-menu", "☰");
     menuButton.type = "button";
@@ -671,8 +753,13 @@ export function startEbook(doc: Document): void {
       colophon.append(Object.assign(note, { className: "eb-col-translated" }));
     }
 
+    flowEnd = make("div", "eb-flow-end");
+    const pages = make("div", "eb-pages");
+    flow = make("div", "eb-flow");
+    flow.append(open, main, flowEnd);
+    pages.append(flow);
     root = make("div", "eb");
-    root.append(open, main, runHead, top, bottom, scrim, drawer);
+    root.append(pages, runHead, top, bottom, folio, scrim, drawer);
     app.replaceChildren(root);
     const firstProse = main.querySelector<HTMLElement>(".eb-prose");
     if (/^(zh|ja)\b/i.test(doc.documentElement.lang) && firstProse && needsSqueeze(doc, firstProse))
@@ -689,8 +776,8 @@ export function startEbook(doc: Document): void {
     prevButton.addEventListener("click", () => step(-1));
     nextButton.addEventListener("click", () => step(1));
     startButton.addEventListener("click", () => {
-      const target = resume ?? units[0]?.id;
-      if (target) goTo(target);
+      if (resume) openAt(resume);
+      else if (units[0]) goTo(units[0].id);
     });
   }
 
@@ -700,6 +787,7 @@ export function startEbook(doc: Document): void {
     menuButton.setAttribute("aria-expanded", String(openIt));
     if (openIt) {
       setTools(true);
+      drawer.toggleAttribute("data-quiet", !keyed);
       drawer.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true });
       if (!doc.activeElement || !drawer.contains(doc.activeElement))
         drawer.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
@@ -708,6 +796,76 @@ export function startEbook(doc: Document): void {
   function setTools(on: boolean): void {
     toolsOn = on;
     root.classList.toggle("tools-on", on);
+  }
+
+  // ---- pages: the book flows into columns one screen wide; a page is shown by shifting the flow
+  /** The page an element starts on (its first box). */
+  function pageOf(el: Element): number {
+    if (!flow) return 0;
+    const boxes = Array.from(el.getClientRects());
+    const box = boxes.find(rect => rect.width > 0 || rect.height > 0) ?? boxes[0] ?? el.getBoundingClientRect();
+    const at = Math.floor((box.left - flow.getBoundingClientRect().left + 2) / pageWidth);
+    return Math.min(Math.max(at, 0), pageCount - 1);
+  }
+  const anchorPage = (id: string): number => {
+    const at = anchors.findIndex(item => item.id === id);
+    return at < 0 ? -1 : anchorPages[at];
+  };
+  function measure(): void {
+    if (!flow) return;
+    const style = view.getComputedStyle(flow);
+    const height = flow.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    flow.style.setProperty("--eb-page-h", `${Math.max(height, 120)}px`);
+    pageWidth = Math.max(flow.getBoundingClientRect().width, 1);
+    pageCount = Number.MAX_SAFE_INTEGER;
+    pageCount = pageOf(flowEnd) + 1;
+    anchorPages = anchors.map(anchor => pageOf(anchor.el.classList.contains("eb-sub") ? anchor.focus : anchor.el));
+    folioAll.textContent = ` / ${pageCount}`;
+  }
+  /** The first element shown on the current page: the spot a new layout keeps on screen. */
+  function firstOnPage(): HTMLElement | null {
+    if (!flow) return null;
+    const left = flow.getBoundingClientRect().left + pageIndex * pageWidth - 2;
+    for (const el of Array.from(flow.querySelectorAll<HTMLElement>(SPOT)))
+      for (const rect of Array.from(el.getClientRects()))
+        if ((rect.width > 0 || rect.height > 0) && rect.left >= left && rect.left < left + pageWidth) return el;
+    return null;
+  }
+  const spotToKeep = (): { el: HTMLElement; offset: number } | null => {
+    if (hold) return hold;
+    const el = pageIndex > 0 ? firstOnPage() : null;
+    return el ? { el, offset: 0 } : null;
+  };
+  function relayout(keep = spotToKeep()): void {
+    frame = 0;
+    if (!flow) return;
+    measure();
+    const target = keep?.el.isConnected ? pageOf(keep.el) + keep.offset : Math.min(pageIndex, pageCount - 1);
+    hold = keep?.el.isConnected ? keep : null;
+    if (jump) jump = { id: jump.id, page: Math.min(target, pageCount - 1) };
+    showPage(target, true);
+  }
+  const schedule = (): void => {
+    if (!frame) frame = view.requestAnimationFrame(() => relayout());
+  };
+  /** Shows page n (clamped). A turn by the reader (keep false) drops the kept spot and the jump. */
+  function showPage(n: number, keep = false): void {
+    if (!flow) return;
+    pageIndex = Math.min(Math.max(Math.round(n), 0), pageCount - 1);
+    flow.style.setProperty("--eb-shift", `${-pageIndex * pageWidth}px`);
+    folioNow.textContent = String(pageIndex + 1);
+    if (!keep) {
+      hold = null;
+      jump = null;
+    }
+    update();
+    savePage();
+  }
+  function turn(delta: number): void {
+    const before = pageIndex;
+    showPage(pageIndex + delta);
+    if (pageIndex !== before && root.contains(doc.activeElement) && flow?.contains(doc.activeElement))
+      (doc.activeElement as HTMLElement).blur();
   }
 
   // ---- position
@@ -733,6 +891,17 @@ export function startEbook(doc: Document): void {
       if (placeKey) storageSet(placeKey, id);
     }
   }
+  function savePage(): void {
+    const id = validId(current);
+    const start = id ? anchorPage(id) : -1;
+    if (id && pageKey && start >= 0 && pageIndex >= start) storageSet(pageKey, String(pageIndex - start));
+  }
+  /** Pages past the start of a stored place, when the stored place is this one. */
+  function storedOffset(id: string): number {
+    if (!placeKey || !pageKey || storageGet(placeKey) !== id) return 0;
+    const offset = Number(storageGet(pageKey));
+    return Number.isInteger(offset) && offset > 0 ? offset : 0;
+  }
 
   function placeLabel(id: string): string {
     const unit = units.find(item => item.id === (unitOfNode.get(id) ?? id));
@@ -742,13 +911,23 @@ export function startEbook(doc: Document): void {
     const unitId = unitOfNode.get(current) ?? "";
     const unit = units.find(item => item.id === unitId);
     const inCover = current === "";
-    runHead.textContent = !unit
-      ? bookTitle()
-      : `${bookTitle()} · ${unit.label}${unit.id === END_ID ? "" : ` ${unit.title}`}`;
+    runHead.textContent = !unit ? "" : unit.id === END_ID ? unit.label : `${unit.label} ${unit.title}`;
     topChapter.textContent = unit ? (unit.id === END_ID ? unit.label : `${unit.label} ${unit.title}`) : "";
+    const section = current !== unitId ? current : "";
     for (const link of tocLinks) {
-      if (link.dataset.ebGoto === unitId && !inCover) link.setAttribute("aria-current", "true");
+      const isUnit = link.dataset.ebGoto === unitId && !inCover;
+      link.classList.toggle("is-cur", isUnit);
+      if (isUnit && !section) link.setAttribute("aria-current", "true");
       else link.removeAttribute("aria-current");
+    }
+    for (const link of tocSecs) {
+      if (section && link.dataset.ebGoto === section) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    // Only the current chapter is unfolded; a fold the reader changed stays until the chapter changes.
+    if (unitId !== lastUnit) {
+      lastUnit = unitId;
+      for (const item of tocChapters) fold(item, item.dataset.ebUnit === unitId && !inCover);
     }
     const at = unitIndex(unitId);
     prevButton.disabled = inCover || at <= 0;
@@ -760,23 +939,18 @@ export function startEbook(doc: Document): void {
   }
 
   function compute(): string {
-    const cover = (narrow() ? coverTextEl : open).getBoundingClientRect().bottom;
-    root.classList.toggle("is-cover", cover > 44);
-    root.classList.toggle("is-front", open.getBoundingClientRect().bottom > 44);
-    if (cover > 44) return "";
-    const maxTop = page().scrollTop;
-    if (jump && (Math.abs(maxTop - jump.top) < 2 || (jump.bottom && atBottom()))) return jump.id;
-    jump = null;
+    const front = pageIndex < pageOf(mainEl.firstElementChild ?? mainEl);
+    root.classList.toggle("is-cover", pageIndex < pageOf(titlePageEl));
+    root.classList.toggle("is-front", front);
+    if (front) return "";
+    if (jump && jump.page === pageIndex) return jump.id;
     let found = "";
-    for (const anchor of anchors) {
-      if (anchor.el.getBoundingClientRect().top <= TOP_LIMIT) found = anchor.id;
-      else break;
-    }
+    anchors.forEach((anchor, at) => {
+      if (anchorPages[at] <= pageIndex) found = anchor.id;
+    });
     return found;
   }
-  const atBottom = (): boolean => page().scrollTop + page().clientHeight >= page().scrollHeight - 2;
   function update(): void {
-    frame = 0;
     const id = compute();
     if (id === current) return;
     current = id;
@@ -784,42 +958,55 @@ export function startEbook(doc: Document): void {
   }
 
   function goTo(id: string, focus = true): void {
-    const anchor = anchors.find(item => item.id === id);
-    if (!anchor) return;
-    const offset =
-      anchor.el === anchor.focus || anchor.el.classList.contains("eb-chapter") || anchor.id === END_ID ? 0 : SUB_OFFSET;
-    page().scrollTop = Math.floor(anchor.el.getBoundingClientRect().top + page().scrollTop - offset);
-    jump = { id, top: page().scrollTop, bottom: atBottom() };
-    root.classList.remove("is-cover");
-    root.classList.remove("is-front");
-    current = id;
-    markCurrent();
+    const at = anchors.findIndex(item => item.id === id);
+    if (at < 0) return;
+    const anchor = anchors[at];
+    jump = { id, page: anchorPages[at] };
+    hold = { el: anchor.el.classList.contains("eb-sub") ? anchor.focus : anchor.el, offset: 0 };
+    showPage(anchorPages[at], true);
     if (drawer.classList.contains("is-open")) setDrawer(false, false);
     if (focus) anchor.focus.focus({ preventScroll: true });
+  }
+  /** Opens a place at the page the reader last saw inside it. */
+  function openAt(id: string): void {
+    const offset = storedOffset(id);
+    goTo(id, false);
+    if (offset) keepOffset(id, offset);
+  }
+  /** Moves `offset` pages past the start of place `id`, keeping that spot across later layouts. */
+  function keepOffset(id: string, offset: number): void {
+    const anchor = anchors.find(item => item.id === id);
+    if (!anchor || !jump) return;
+    hold = { el: anchor.el.classList.contains("eb-sub") ? anchor.focus : anchor.el, offset };
+    jump = { id, page: Math.min(jump.page + offset, pageCount - 1) };
+    showPage(jump.page, true);
   }
   function goNotes(id: string): void {
     const group = doc.getElementById(id);
     if (!group) return;
-    page().scrollTop = Math.floor(group.getBoundingClientRect().top + page().scrollTop - SUB_OFFSET);
-    jump = null;
+    hold = { el: group, offset: 0 };
+    showPage(pageOf(group), true);
     group.focus({ preventScroll: true });
-    update();
   }
 
   function switchLanguage(code: string): void {
     if (!languages.includes(code) || code === language) return;
     const keep = current;
+    const offset = keep ? Math.max(pageIndex - anchorPage(keep), 0) : 0;
     language = code;
     ui = uiSets.get(code) ?? baseUi;
     const key = languageKey;
     if (key) storageSet(key, code);
     build();
-    if (keep) goTo(keep, false);
-    else {
-      update();
+    measure();
+    current = "";
+    if (keep) {
+      goTo(keep, false);
+      if (offset) keepOffset(keep, offset);
+    } else {
+      showPage(0);
       markCurrent();
     }
-    page().scrollTop = keep ? page().scrollTop : 0;
   }
 
   // ---- picture opened full screen
@@ -828,13 +1015,13 @@ export function startEbook(doc: Document): void {
   let boxCaption: HTMLElement;
   let boxClose: HTMLButtonElement;
   let boxOpener: HTMLElement | null = null;
-  let boxScroll = 0;
+  let boxPage = 0;
   const boxOpen = (): boolean => box !== null && !box.hidden;
   function closePicture(): void {
     if (!box || box.hidden) return;
     box.hidden = true;
     doc.documentElement.classList.remove("eb-lightbox-open");
-    page().scrollTop = boxScroll;
+    if (pageIndex !== boxPage) showPage(boxPage, true);
     boxPicture.removeAttribute("src");
     const back = boxOpener;
     boxOpener = null;
@@ -874,7 +1061,7 @@ export function startEbook(doc: Document): void {
     boxCaption.hidden = !caption;
     box.setAttribute("aria-label", caption || ui.enlargeImage);
     boxOpener = image;
-    boxScroll = page().scrollTop;
+    boxPage = pageIndex;
     box.hidden = false;
     doc.documentElement.classList.add("eb-lightbox-open");
     boxClose.focus({ preventScroll: true });
@@ -931,17 +1118,85 @@ export function startEbook(doc: Document): void {
       goNotes(notes.dataset.ebNotes);
       return;
     }
-    // A tap on the text (not on a control, a picture, or a selection) shows or hides the bars on a phone.
-    if (!narrow() || boxOpen() || root.classList.contains("is-cover")) return;
+    // A tap on the page (not on a control, a picture, or a selection): the sides turn the page; on a phone the middle
+    // shows or hides the bars.
+    if (boxOpen() || drawer.classList.contains("is-open") || !root.contains(target)) return;
     if (
       target.closest(
-        "a, button, img, summary, select, input, [role='button'], .eb-top, .eb-bottom, .eb-drawer, .eb-lightbox"
+        "a, button, summary, select, input, details, [role='button'], .eb-top, .eb-bottom, .eb-drawer, .eb-scrim, .eb-lightbox"
       )
     )
       return;
-    if (!target.closest(".eb-book, .eb-end")) return;
     if (view.getSelection()?.toString()) return;
-    setTools(!toolsOn);
+    const width = view.innerWidth;
+    const x = event.clientX;
+    if (narrow()) {
+      if (x < width / 3) turn(-1);
+      else if (x > (width * 2) / 3) turn(1);
+      else if (!root.classList.contains("is-cover")) setTools(!toolsOn);
+      return;
+    }
+    const style = flow ? view.getComputedStyle(flow) : null;
+    const left = style ? parseFloat(style.paddingLeft) : 0;
+    const right = width - (style ? parseFloat(style.paddingRight) : 0);
+    const edge = (right - left) * 0.18;
+    if (x < left + edge) turn(-1);
+    else if (x > right - edge) turn(1);
+  });
+  doc.addEventListener("pointerdown", () => (keyed = false), true);
+  doc.addEventListener(
+    "keydown",
+    () => {
+      keyed = true;
+      drawer.removeAttribute("data-quiet");
+    },
+    true
+  );
+  // Keys turn the page: → PageDown Space forward, ← PageUp Shift+Space back.
+  doc.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (boxOpen() || drawer.classList.contains("is-open") || scaleControl.isOpen()) return;
+    const target = event.target as Element | null;
+    if (target?.closest?.("input, select, textarea, [contenteditable]")) return;
+    const space = event.key === " ";
+    if (space && target?.closest?.("a, button, summary, [role='button']")) return;
+    let delta = 0;
+    if (event.key === "ArrowRight" || event.key === "PageDown" || (space && !event.shiftKey)) delta = 1;
+    else if (event.key === "ArrowLeft" || event.key === "PageUp" || (space && event.shiftKey)) delta = -1;
+    if (!delta) return;
+    event.preventDefault();
+    turn(delta);
+  });
+  // A phone swipe sideways turns the page.
+  let touch: { x: number; y: number } | null = null;
+  doc.addEventListener(
+    "touchstart",
+    event => {
+      touch = event.touches.length === 1 ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
+    },
+    { passive: true }
+  );
+  doc.addEventListener("touchend", event => {
+    const from = touch;
+    touch = null;
+    const end = event.changedTouches[0];
+    if (!from || !end || boxOpen() || drawer.classList.contains("is-open")) return;
+    const dx = end.clientX - from.x;
+    if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(end.clientY - from.y) * 1.5) turn(dx < 0 ? 1 : -1);
+  });
+  // Desktop: the light top bar shows while the pointer is near the top of the screen.
+  doc.addEventListener("mousemove", event => {
+    if (narrow() || drawer.classList.contains("is-open") || scaleControl.isOpen()) return;
+    if (event.clientY < 56) {
+      if (!toolsOn) setTools(true);
+    } else if (event.clientY > 120 && toolsOn) setTools(false);
+  });
+  // The focus moving into the book (Tab, a link) shows the page it is on.
+  doc.addEventListener("focusin", event => {
+    const target = event.target as Element | null;
+    if (!flow || !target || !flow.contains(target)) return;
+    const page = pageOf(target);
+    if (page !== pageIndex) showPage(page);
   });
   doc.addEventListener("keydown", event => {
     if (
@@ -953,16 +1208,11 @@ export function startEbook(doc: Document): void {
       openPicture(event.target);
     }
   });
-  view.addEventListener("scroll", () => {
-    if (!frame) frame = view.requestAnimationFrame(update);
-  });
   view.addEventListener("hashchange", () => {
     const id = hashId();
     if (id && id !== current) goTo(id);
   });
-  view.addEventListener("resize", () => {
-    if (!frame) frame = view.requestAnimationFrame(update);
-  });
+  view.addEventListener("resize", schedule);
   try {
     const dark = view.matchMedia("(prefers-color-scheme: dark)");
     const apply = (): void => {
@@ -975,13 +1225,18 @@ export function startEbook(doc: Document): void {
   }
 
   build();
-  const start = hashId();
+  measure();
+  // An address names the place; with no address the reader opens where they stopped (an unknown address opens the cover).
+  const start = hashId() ?? (view.location.hash.length > 1 ? null : resume);
   if (start) {
     resume = start;
-    goTo(start, false);
+    openAt(start);
   } else {
-    update();
+    showPage(0);
     markCurrent();
   }
   scaleControl.sync();
+  // Pictures and fonts that arrive later change the layout: lay out again, keeping the spot.
+  app.addEventListener("load", schedule, true);
+  void doc.fonts?.ready.then(schedule);
 }

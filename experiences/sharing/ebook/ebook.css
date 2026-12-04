@@ -42,6 +42,8 @@ body {
 /* @@vam-extracted-rules@@ */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* One page per screen: nothing scrolls; pages turn (see .eb-pages). */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 html.eb-lightbox-open, html.eb-lightbox-open body { overflow: hidden; }
 body { overflow-wrap: break-word; }
 .eb-notes-group, .eb-links, .eb-credit, .eb-colophon, .eb-prose td, .eb-prose th { overflow-wrap: anywhere; }
@@ -49,36 +51,66 @@ button, select { font: inherit; color: inherit; }
 .eb :focus:not(:focus-visible), .eb-lightbox :focus:not(:focus-visible) { outline: none; }
 .eb :focus-visible, .eb-lightbox :focus-visible { outline: 2px solid var(--eb-accent); outline-offset: 2px; }
 .eb [tabindex="-1"]:focus-visible { outline: none; }
+.eb-drawer[data-quiet] :focus-visible { outline: none; }
 .eb a { color: inherit; }
 .eb-dup { display: none !important; }
 
-/* ---- cover and title page */
+/* ---- the pages: the book flows into columns one screen wide; main.ts shifts the flow by whole pages (--eb-shift) and sets
+   the page height (--eb-page-h). The gap equals the side margins, so one page step is exactly one screen width. */
+.eb-pages { position: fixed; top: 40px; left: 0; right: 0; bottom: calc(36px + env(safe-area-inset-bottom, 0px)); overflow: hidden; overflow: clip; font-size: calc(17px * var(--eb-scale)); --eb-pad-l: max(22px, env(safe-area-inset-left, 0px)); --eb-pad-r: max(22px, env(safe-area-inset-right, 0px)); }
+.eb-flow { height: 100%; padding: 16px var(--eb-pad-r) 4px var(--eb-pad-l); column-count: 1; column-gap: calc(var(--eb-pad-l) + var(--eb-pad-r)); column-fill: auto; transform: translateX(var(--eb-shift, 0px)); }
+.eb-flow-end { height: 0; }
+.eb-folio { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; align-items: center; justify-content: center; height: calc(36px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--background-primary); font: 12px var(--font-ui); color: var(--text-faint); font-variant-numeric: tabular-nums; pointer-events: none; }
+.eb-folio b { margin-right: 0.15em; color: var(--eb-accent); font-weight: 600; }
+
+/* ---- cover page, then the contents page(s) */
 .eb-open { display: block; }
-.eb .eb-cover-img { display: block; width: 100%; height: 58vh; min-height: 220px; object-fit: cover; }
-.eb-cover-text { padding: 26px 26px 12px; }
+/* The cover fills page 1: the picture takes what the text leaves (at most 55% of the page). */
+.eb-cover { display: flex; flex-direction: column; height: var(--eb-page-h, 80vh); break-inside: avoid; break-after: column; }
+/* Phone: the cover picture touches the top edge — the cover rises over the running-head strip and the flow's top padding
+   (40px + 16px); only on the cover, which hides the bars, does the page frame let it show there. */
+@media screen and (max-width: 600px) {
+  .eb-cover:has(.eb-cover-img) { margin-top: -56px; height: calc(var(--eb-page-h, 80vh) + 56px); }
+  .eb.is-cover .eb-pages { overflow: visible; clip-path: inset(-56px 0 0 0); }
+}
+.eb .eb-cover-img { display: block; flex: 0 1 calc(var(--eb-page-h, 60vh) * 0.55); min-height: 0; width: calc(100% + var(--eb-pad-l) + var(--eb-pad-r)); max-width: none; height: auto; margin: 0 calc(-1 * var(--eb-pad-r)) 0 calc(-1 * var(--eb-pad-l)); object-fit: cover; }
+.eb-cover-text { flex: none; padding: 14vh 4px 0; }
+.eb-cover-img + .eb-cover-text { padding-top: 22px; }
 .eb-title { margin: 0; font-size: clamp(32px, 11vw, 44px); font-weight: 900; line-height: 1.12; letter-spacing: 0.02em; }
 .eb-summary { margin: 12px 0 0; font-size: 17px; line-height: 1.7; color: var(--text-muted); }
 .eb-count { margin: 18px 0 0; font: 13px var(--font-ui); color: var(--text-faint); }
-.eb-titlepage { padding: 18svh 26px 24px; }
-.eb-booktitle { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.3; text-align: center; text-wrap: balance; }
-.eb-imprint { margin: 14px 0 0; font: 12px var(--font-ui); letter-spacing: 0.2em; text-align: center; color: var(--text-faint); }
-.eb-imprint::before { content: ""; display: block; width: 24px; margin: 0 auto 12px; border-top: 1px solid var(--text-faint); }
-.eb-titlepage .eb-toc { margin-top: 15svh; }
-.eb-start { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin: 16px 0 8px; padding: 10px 14px; border: 1px solid var(--eb-accent); border-radius: 10px; background: transparent; color: var(--eb-accent); font: 15px var(--font-ui); cursor: pointer; }
-.eb-start.is-fresh { display: none; }
-.eb-toc-list { list-style: none; margin: 0; padding: 0; }
-.eb-toc-item { display: grid; grid-template-columns: 6em 1fr; gap: 6px; align-items: baseline; min-height: 44px; padding: 10px 0; color: inherit; text-decoration: none; font-size: 16px; line-height: 1.45; }
-.eb-toc-n { color: var(--eb-accent); font: 13px var(--font-ui); letter-spacing: 0.08em; }
-.eb-toc-item[aria-current="true"] { box-shadow: inset 3px 0 0 var(--eb-accent); padding-left: 10px; }
+.eb-imprint { margin: 36px 0 0; font: 12px var(--font-ui); letter-spacing: 0.2em; color: var(--text-faint); }
+.eb-imprint::before { content: ""; display: block; width: 24px; margin: 0 0 12px; border-top: 1px solid var(--text-faint); }
+.eb-titlepage { padding: 0; }
+.eb-toc-hd { margin: 0 0 10px; font: 600 14px var(--font-ui); color: var(--text-muted); }
+.eb-start { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: 2px 0 14px; padding: 8px 18px; border: 1px solid var(--eb-accent); border-radius: 10px; background: transparent; color: var(--eb-accent); font: 15px var(--font-ui); cursor: pointer; }
+.eb-toc-list, .eb-toc-secs { list-style: none; margin: 0; padding: 0; }
+.eb-toc-ch + .eb-toc-ch { border-top: 1px solid var(--background-modifier-border); }
+.eb-toc-secs { padding-bottom: 6px; }
+.eb-toc-secs[hidden] { display: none; }
+.eb-toc-secs .eb-toc-secs { margin-left: 1.1em; padding-bottom: 0; }
+.eb-toc-row { display: flex; align-items: stretch; }
+.eb-toc-chev, .eb-toc-gap { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; padding: 0; border: 0; background: transparent; color: var(--text-muted); font-size: 11px; }
+button.eb-toc-chev { cursor: pointer; }
+button.eb-toc-chev::before { content: "▸"; }
+button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
+.eb-toc-item { flex: 1; min-width: 0; display: grid; grid-template-columns: 3.5em 1fr; gap: 4px; align-items: baseline; min-height: 44px; padding: 10px 6px 10px 2px; border-radius: 4px; color: inherit; text-decoration: none; font: 14px/1.45 var(--font-ui); }
+.eb-toc-n { color: var(--text-faint); font: 12px var(--font-ui); letter-spacing: 0.04em; }
+.eb-toc-t { font-weight: 700; }
+.eb-toc-item.is-cur .eb-toc-t { color: var(--eb-accent); }
+.eb-toc-sec { display: flex; align-items: center; min-height: 36px; margin-left: 40px; padding: 5px 8px; border-radius: 4px; color: var(--text-normal); text-decoration: none; font: 400 13px/1.5 var(--font-ui); }
+.eb-toc-item[aria-current="true"], .eb-toc-sec[aria-current="true"] { background: color-mix(in srgb, var(--eb-accent) 8%, transparent); }
+.eb .eb-toc-sec[aria-current="true"] { color: var(--eb-accent); font-weight: 600; }
 
 /* ---- the book column */
-.eb-book { max-width: calc(32em + 44px); margin: 0 auto; padding: 0 max(22px, env(safe-area-inset-right, 0px)) 0 max(22px, env(safe-area-inset-left, 0px)); font-size: calc(17px * var(--eb-scale)); line-height: 1.8; text-autospace: normal; }
+.eb-book { line-height: 1.8; text-autospace: normal; }
+.eb-book > .eb-chapter, .eb-book > .eb-end { break-before: column; }
 .eb .vam-sample-detail, .eb-prose { line-height: inherit; }
-.eb-opener { padding-top: max(88px, 20svh); }
-.eb-chno { font-size: calc(44px * var(--eb-scale)); font-weight: 400; line-height: 1; color: var(--eb-accent); font-variant-numeric: lining-nums; }
+.eb-opener { padding-top: max(40px, 10svh); }
+.eb-chno { font-size: calc(64px * var(--eb-scale)); font-weight: 700; line-height: 1; color: var(--eb-accent); font-variant-numeric: lining-nums; }
 .eb-chlabel { margin-top: 14px; font: 13px var(--font-ui); letter-spacing: 0.15em; color: var(--text-faint); }
 .eb-chtitle { margin: 8px 0 0; font-size: 1.6em; font-weight: 700; line-height: 1.35; text-wrap: balance; outline: none; }
-.eb-chsummary { margin: 1.4em 0 0; font-size: 0.94em; line-height: 1.75; color: var(--text-muted); }
+.eb-chsummary { margin: 1.1em 0 0; padding-top: 1.1em; border-top: 1px solid var(--background-modifier-border); font-size: 0.94em; line-height: 1.75; color: var(--text-muted); }
 .eb-prose { margin-top: 2.4em; }
 .eb-prose p { margin: 0; text-indent: 2em; text-align: justify; line-break: strict; hanging-punctuation: none; }
 .eb-prose :is(h1, h2, h3, h4, h5, h6) { text-wrap: balance; }
@@ -91,7 +123,7 @@ button, select { font: inherit; color: inherit; }
 .eb-prose p.vam-picture-paragraph, .eb-prose p:has(> img:only-child), .eb-prose li p, .eb-prose blockquote p, .eb-prose td p, .eb-prose th p, .eb-prose figcaption p, .eb-prose .eb-credit p { text-indent: 0; }
 .eb-prose ul, .eb-prose ol { margin: 1em 0; padding-left: 2em; }
 .eb-prose blockquote { margin: 1em 0; padding-left: 2em; font-size: 0.94em; color: var(--text-muted); }
-.eb-prose h1, .eb-prose h2, .eb-prose h3, .eb-prose h4, .eb-prose h5, .eb-prose h6 { margin: 1.8em 0 0.45em; line-height: 1.4; text-indent: 0; }
+.eb-prose h1, .eb-prose h2, .eb-prose h3, .eb-prose h4, .eb-prose h5, .eb-prose h6 { margin: 1.8em 0 0.45em; line-height: 1.4; text-indent: 0; break-after: avoid; }
 .eb-prose h1 { font-size: 1.35em; } .eb-prose h2 { font-size: 1.22em; } .eb-prose h3 { font-size: 1.1em; } .eb-prose h4, .eb-prose h5, .eb-prose h6 { font-size: 1em; }
 .eb-prose pre { overflow-x: auto; font-size: 0.85em; }
 .eb-prose img, .eb-end img { max-width: 100%; height: auto; }
@@ -102,15 +134,16 @@ button, select { font: inherit; color: inherit; }
 .vam-table-scroll table { border-collapse: collapse; font-size: 0.9em; }
 .vam-table-scroll th, .vam-table-scroll td { padding: 4px 8px; border: 1px solid var(--background-modifier-border); }
 .eb-sub { margin-top: 0.4em; }
-.eb-subtitle { margin: 2.6em 0 0.6em; font-size: 1.25em; font-weight: 700; line-height: 1.4; text-wrap: balance; outline: none; }
-h4.eb-subtitle { font-size: 1.12em; }
+.eb-subtitle { margin: 2.2em 0 0.7em; font-size: calc(19px * var(--eb-scale)); font-weight: 700; line-height: 1.4; text-wrap: balance; outline: none; break-after: avoid; }
+h4.eb-subtitle { font-size: calc(17px * var(--eb-scale)); }
 .eb-sub > .eb-prose { margin-top: 0; }
 .eb-subsummary { margin: 0; text-indent: 2em; text-align: justify; color: var(--text-muted); }
 .eb-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0.8em 0; font: 13px var(--font-ui); }
 
 /* ---- figures */
-.eb-fig { position: relative; margin: 1.8em -22px; break-inside: avoid; }
-.eb-fig img { display: block; width: 100%; height: auto; max-height: 75svh; object-fit: contain; margin: 0 auto; cursor: zoom-in; }
+/* A figure never splits, and its picture leaves room on the page for the caption. */
+.eb-fig { position: relative; margin: 1.8em -22px 1.2em; break-inside: avoid; }
+.eb-fig img { display: block; width: 100%; height: auto; max-height: calc(var(--eb-page-h, 75svh) - 8em); object-fit: contain; margin: 0 auto; cursor: zoom-in; }
 .eb-fig figcaption { padding: 0.6em 22px 0; font: 14px/1.6 var(--font-ui); color: var(--text-muted); text-align: left; text-indent: 0; }
 .eb-fignum { margin-right: 6px; color: var(--text-normal); font-weight: 700; }
 .eb-credit { display: block; font-size: 12px; color: var(--text-faint); }
@@ -120,13 +153,13 @@ h4.eb-subtitle { font-size: 1.12em; }
 /* ---- chapter end */
 .eb-chapter-end { padding-bottom: 8px; }
 .eb-ornament { margin: 3em 0 1.4em; padding-left: 0.6em; text-align: center; letter-spacing: 0.6em; font-size: 14px; color: var(--eb-accent); }
-.eb-notes-link { display: flex; align-items: center; min-height: 44px; font: 14px var(--font-ui); color: var(--eb-accent) !important; text-decoration: none; }
-.eb-next { display: flex; align-items: stretch; margin: 2em 0 5em; min-height: 96px; overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: 12px; text-decoration: none; color: inherit; }
+.eb-notes-link { display: flex; align-items: center; min-height: 44px; border-top: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border); font: 14px var(--font-ui); color: var(--text-muted) !important; text-decoration: none; }
+.eb-next { display: flex; flex-direction: column; margin: 2em 0 1em; min-height: 96px; overflow: hidden; border: 0; border-radius: 12px; background: var(--background-secondary); text-decoration: none; color: inherit; break-inside: avoid; }
 .eb-next-text { flex: 1; min-width: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .eb-next-label { font: 12px var(--font-ui); color: var(--text-faint); }
 .eb-next-n { font: 600 13px var(--font-ui); color: var(--eb-accent); }
 .eb-next-t { font-size: 18px; font-weight: 700; line-height: 1.35; }
-.eb-next-img { flex: none; width: 112px; object-fit: cover; }
+.eb .eb-next-img { order: -1; display: block; flex: none; width: 100%; height: calc(var(--eb-page-h, 60vh) * 0.28); object-fit: cover; }
 
 /* ---- end matter */
 .eb-end { padding-top: 40px; }
@@ -134,12 +167,13 @@ h4.eb-subtitle { font-size: 1.12em; }
 .eb-invite { margin: 24px 0; padding: 10px 8px; border-top: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border); font: 15px/1.6 var(--font-ui); color: var(--text-muted); text-align: center; }
 .eb-invite-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--eb-accent) !important; }
 .eb-notes-title { margin: 32px 0 8px; font-size: 18px; }
-.eb-notes-group { outline: none; margin-top: 18px; font-size: 14px; line-height: 1.6; }
+.eb-notes-group { outline: none; margin-top: 18px; font-size: 13px; line-height: 1.6; }
+.eb-notes-group a { text-decoration: none; }
 .eb-notes-chapter { margin: 0 0 6px; font: 600 15px var(--font-ui); }
 .eb-notes-from { margin: 8px 0 0; font: 600 12px var(--font-ui); color: var(--text-muted); }
 .eb-notes-fold h1, .eb-notes-fold h2, .eb-notes-fold h3, .eb-notes-fold h4, .eb-notes-fold h5, .eb-notes-fold h6 { margin: 4px 0; font: 600 13px var(--font-ui); color: var(--text-muted); }
 .eb-notes-fold ul, .eb-notes-fold ol { margin: 4px 0 8px; padding-left: 1.4em; }
-.eb-colophon { margin: 40px 0 64px; padding-top: 20px; border-top: 1px solid var(--background-modifier-border); text-align: center; font: 13px/1.7 var(--font-ui); color: var(--text-muted); }
+.eb-colophon { margin: 40px 0 24px; break-after: column; padding-top: 20px; border-top: 1px solid var(--background-modifier-border); text-align: center; font: 13px/1.7 var(--font-ui); color: var(--text-muted); }
 .eb-colophon p { margin: 0 0 6px; }
 .eb-col-title { font: 700 16px var(--font-text); color: var(--text-normal); }
 .eb-col-url { display: inline-flex; align-items: center; min-height: 44px; }
@@ -150,7 +184,7 @@ h4.eb-subtitle { font-size: 1.12em; }
 #vam-license-notice.is-static details[open] { text-align: left; }
 
 /* ---- chrome */
-.eb-run { position: fixed; top: 0; left: 0; right: 0; z-index: 5; height: 40px; display: flex; align-items: center; padding: 0 20px; overflow: hidden; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); font: 12px var(--font-ui); color: var(--text-faint); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.eb-run { position: fixed; top: 0; left: 0; right: 0; z-index: 5; height: 40px; padding: 0 20px; line-height: 40px; text-align: center; overflow: hidden; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); font: 12px var(--font-ui); color: var(--text-faint); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .eb-top { position: fixed; top: 0; left: 0; right: 0; z-index: 6; height: 56px; display: flex; align-items: center; gap: 2px; padding: 0 6px; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); font: 15px var(--font-ui); transform: translateY(-100%); opacity: 0; pointer-events: none; transition: transform 0.18s, opacity 0.18s; }
 .eb-bottom { position: fixed; bottom: 0; left: 0; right: 0; z-index: 6; display: flex; gap: 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--background-modifier-border); background: var(--background-primary); transform: translateY(100%); opacity: 0; pointer-events: none; transition: transform 0.18s, opacity 0.18s; }
 .eb.tools-on .eb-top, .eb-top:focus-within, .eb.tools-on .eb-bottom, .eb-bottom:focus-within { transform: none; opacity: 1; pointer-events: auto; }
@@ -162,8 +196,6 @@ h4.eb-subtitle { font-size: 1.12em; }
 .eb-lang { max-width: 112px; min-width: 44px; padding: 0 4px; }
 .eb-bottom button { flex: 1; min-height: 50px; border-radius: 8px; font: 15px var(--font-ui); }
 .eb-bottom button:disabled { opacity: 0.35; cursor: default; }
-.eb-book { padding-top: 56px; }
-.eb-open + .eb-book { padding-top: 0; }
 .eb-scrim { position: fixed; inset: 0; z-index: 8; display: none; background: rgba(0, 0, 0, 0.35); }
 .eb.drawer-open .eb-scrim { display: block; }
 .eb-drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 9; width: min(86vw, 340px); padding: 12px 16px 24px; overflow-y: auto; background: var(--background-primary); box-shadow: 2px 0 12px rgba(0, 0, 0, 0.18); transform: translateX(-100%); visibility: hidden; transition: transform 0.18s, visibility 0s 0.18s; }
@@ -183,50 +215,45 @@ h4.eb-subtitle { font-size: 1.12em; }
 .eb-lightbox-caption[hidden] { display: none; }
 .eb-lightbox-close { position: absolute; top: max(6px, env(safe-area-inset-top, 0px)); right: max(6px, env(safe-area-inset-right, 0px)); min-width: 44px; height: 48px; padding: 0 16px; border: 1px solid #888; border-radius: 10px; background: #222; color: #fff; font-size: 15px; }
 
-/* ---- wide screens: a spread to open, one column to read */
+/* ---- wide screens: the same single page, centred at the reading-column width; a light top bar that the pointer shows */
 @media (min-width: 601px) {
-  .eb-open { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; min-height: 100vh; }
-  .eb-cover { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 0; height: 100vh; background: var(--background-secondary); }
-  .eb .eb-cover-img { height: 100vh; min-height: 0; object-fit: cover; }
-  .eb-cover-text { grid-column: 2; grid-row: 1; padding: 12vh 56px 0; }
-  .eb-titlepage { grid-column: 2; grid-row: 2; padding: 24px 56px 56px; }
-  .eb-booktitle { display: none; }
-  .eb-start, .eb-start.is-fresh { display: flex; max-width: 360px; }
-  .eb-book { font-size: calc(18px * var(--eb-scale)); padding: 64px 24px 0; }
-  .eb-open + .eb-book { padding-top: 64px; }
-  .eb-opener { padding-top: 96px; }
-  .eb-run, .eb-bottom { display: none; }
-  .eb-top { height: 52px; padding: 0 16px; transform: none; opacity: 1; pointer-events: auto; }
-  .eb-top-book { display: block; flex: 0 1 30%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; padding: 0 8px; }
-  .eb-top-chapter { color: var(--text-muted); }
-  .eb-fig { margin: 1.4em 0; }
-  .eb-fig img { width: auto; max-width: 100%; max-height: 70vh; object-fit: initial; }
+  .eb-pages { font-size: calc(18px * var(--eb-scale)); --eb-pad-l: max(24px, calc((100vw - 32em) / 2)); --eb-pad-r: max(24px, calc((100vw - 32em) / 2)); }
+  .eb .eb-cover-img { width: 100%; margin: 0; }
+  .eb-opener { padding-top: max(48px, 12svh); }
+  .eb-bottom { display: none; }
+  .eb-top { height: 44px; padding: 0 16px; }
+  .eb-top-book { display: block; flex: 0 1 30%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 8px; font-size: 14px; color: var(--text-muted); }
+  .eb-top-chapter { font-size: 14px; color: var(--text-faint); }
+  .eb-fig { margin: 1.4em 0 1em; }
+  .eb-fig img { width: auto; max-width: 100%; object-fit: initial; }
   .eb-fig figcaption { padding: 8px 0 0; }
 }
 @media (min-width: 1024px) {
-  .eb-book { font-size: calc(19px * var(--eb-scale)); }
+  .eb-pages { font-size: calc(19px * var(--eb-scale)); }
 }
 @media (min-width: 900px) {
   .eb-fig { margin-inline: -32px; }
   .eb-fig figcaption { padding-inline: 32px; }
 }
 @media (min-width: 1180px) {
-  html:is([data-eb-scale="0.9"], [data-eb-scale="1"]) .eb-fig figcaption { position: absolute; left: 100%; top: 0; width: 230px; margin-left: 16px; padding: 0; }
+  html:is([data-eb-scale="0.9"], [data-eb-scale="1"]) .eb-fig figcaption { position: absolute; left: 100%; bottom: 0; width: 230px; margin-left: 16px; padding: 0; }
 }
 @media (min-width: 1260px) {
-  html[data-eb-scale="1.15"] .eb-fig figcaption { position: absolute; left: 100%; top: 0; width: 230px; margin-left: 16px; padding: 0; }
+  html[data-eb-scale="1.15"] .eb-fig figcaption { position: absolute; left: 100%; bottom: 0; width: 230px; margin-left: 16px; padding: 0; }
 }
 @media (min-width: 1360px) {
-  html[data-eb-scale="1.3"] .eb-fig figcaption { position: absolute; left: 100%; top: 0; width: 230px; margin-left: 16px; padding: 0; }
+  html[data-eb-scale="1.3"] .eb-fig figcaption { position: absolute; left: 100%; bottom: 0; width: 230px; margin-left: 16px; padding: 0; }
 }
 @media (max-width: 360px) {
-  .eb-book { padding-left: max(18px, env(safe-area-inset-left, 0px)); padding-right: max(18px, env(safe-area-inset-right, 0px)); }
+  .eb-pages { --eb-pad-l: max(18px, env(safe-area-inset-left, 0px)); --eb-pad-r: max(18px, env(safe-area-inset-right, 0px)); }
   .eb-fig { margin-inline: -18px; }
   .eb-fig figcaption { padding-inline: 18px; }
 }
 
 /* ---- Latin-script books (English and the like): Bringhurst / Standard Ebooks paragraph rules */
-html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-book { max-width: calc(33em + 44px); font-size: calc(18px * var(--eb-scale)); line-height: 1.55; }
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-pages { font-size: calc(18px * var(--eb-scale)); }
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-book { line-height: 1.55; }
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-toc-item { grid-template-columns: 5.5em 1fr; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose p { text-indent: 1.5em; text-align: left; hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 6 2 3; text-wrap: pretty; hanging-punctuation: first allow-end last; font-variant-numeric: oldstyle-nums proportional-nums; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose :is(h1, h2, h3, h4, h5, h6, hr, figure, blockquote, ul, ol, pre, table, .vam-table-scroll, p.vam-picture-paragraph) + p,
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose > p:first-child,
@@ -240,21 +267,25 @@ html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose blockquote { margin:
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose hr::after { content: "*\2003*\2003*"; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose td { font-variant-numeric: lining-nums tabular-nums; }
 @media (min-width: 601px) {
-  html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-book { font-size: calc(19px * var(--eb-scale)); line-height: 1.6; }
+  html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-pages { font-size: calc(19px * var(--eb-scale)); --eb-pad-l: max(24px, calc((100vw - 33em) / 2)); --eb-pad-r: max(24px, calc((100vw - 33em) / 2)); }
+  html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-book { line-height: 1.6; }
   html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose p { text-align: justify; }
 }
 @media (min-width: 1024px) {
-  html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-book { font-size: calc(20px * var(--eb-scale)); }
+  html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-pages { font-size: calc(20px * var(--eb-scale)); }
 }
 html:lang(ja) .eb-prose p { text-indent: 1em; }
 html:lang(ko) .eb-prose p { text-indent: 1em; word-break: keep-all; }
 
-/* ---- print: only the book */
+/* ---- print: only the book, as one continuous text (no pages of the screen) */
 @media print {
   :root { --background-primary: #fff; --text-normal: #000; --text-muted: #333; }
-  .eb-run, .eb-top, .eb-bottom, .eb-drawer, .eb-scrim, .eb-lightbox, .eb-invite, .eb-next, .eb-start, .eb-notes-link { display: none !important; }
-  .eb-book { max-width: none !important; padding: 0 !important; font-size: 11pt !important; line-height: 1.7 !important; }
-  .eb-cover { break-after: page; }
+  html, body { height: auto; overflow: visible; }
+  .eb-pages { position: static; overflow: visible; }
+  .eb-flow { height: auto; padding: 0; column-count: auto; columns: auto; transform: none; }
+  .eb-run, .eb-top, .eb-bottom, .eb-folio, .eb-drawer, .eb-scrim, .eb-lightbox, .eb-invite, .eb-next, .eb-start, .eb-notes-link { display: none !important; }
+  .eb-pages, .eb-book { max-width: none !important; padding: 0 !important; font-size: 11pt !important; line-height: 1.7 !important; }
+  .eb-cover { height: auto; break-after: page; }
   .eb-book > .eb-chapter { break-before: page; }
   .eb-opener { padding-top: 0; }
   .eb-fig, .eb-fig img { break-inside: avoid; }

@@ -5239,7 +5239,7 @@ integrationTest('Aa reading size: styleNodeLeaf adds one header action to a VAM 
   const view = Object.assign(new MarkdownView(), { file, containerEl: { toggleClass() {} }, actions: [] });
   view.addAction = (icon, title, run) => { const el = { icon, title, run, removed: 0, remove() { this.removed++; } }; view.actions.push(el); return el; };
   const leaf = { view, getRoot: () => ({}) };
-  Object.assign(plugin, { settings: { ...DEFAULT_SETTINGS, readingScale: 1 }, readingActions: new WeakMap(), app: { metadataCache: { getFileCache: () => null }, workspace: { getLeavesOfType: () => [leaf] } }, saveSettings: async () => { saves.push(plugin.settings.readingScale); } });
+  Object.assign(plugin, { settings: { ...DEFAULT_SETTINGS, readingScale: 1 }, app: { metadataCache: { getFileCache: () => null }, workspace: { getLeavesOfType: () => [leaf] } }, saveSettings: async () => { saves.push(plugin.settings.readingScale); } });
   plugin.styleNodeLeaf(leaf); plugin.styleNodeLeaf(leaf);
   assert.equal(view.actions.length, 1, 'restyling twice adds one button');
   view.actions[0].run({});

@@ -2422,10 +2422,10 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Only a VAM note gets the "Aa" reading-size action in its header; called on every restyle, so it adds at most one and removes it when the tab shows another note. */
   private syncReadingAction(view: MarkdownView): void {
     const isNode = !!view.file && this.isNode(view.file);
-    const existing = this.readingActions.get(view);
+    const existing = this.readingActions?.get(view);
     if (!isNode) {
       existing?.remove();
-      this.readingActions.delete(view);
+      this.readingActions?.delete(view);
       return;
     }
     if (existing) return;
@@ -2452,12 +2452,17 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
       menu.showAtMouseEvent(evt);
     });
-    this.readingActions.set(view, button);
+    (this.readingActions ??= new Map()).set(view, button);
   }
-  private readingActions = new WeakMap<MarkdownView, HTMLElement>();
+  /** The "Aa" button of each VAM note view, kept here so unload can remove them without asking the workspace. */
+  private readingActions?: Map<MarkdownView, HTMLElement>;
+  private readingScaleApplied = false;
   /** The note text size factor lives on the body so every open VAM note (and the styles.css rules) follows it. */
   private applyReadingScale(): void {
+    // No document means no UI (the unit-test sandbox); a real Obsidian window always has one.
+    if (typeof document === "undefined") return;
     document.body.setCssProps({ "--vam-read-scale": String(this.settings.readingScale) });
+    this.readingScaleApplied = true;
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
   startBookPipeline(mapPath: string, options: { restart?: boolean } = {}): Promise<void> {
@@ -2581,12 +2586,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Unload: no "Aa" action stays in a header and the body variable is gone. */
   private releaseReadingSize(): void {
-    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
-      if (!(leaf.view instanceof MarkdownView)) continue;
-      this.readingActions.get(leaf.view)?.remove();
-      this.readingActions.delete(leaf.view);
-    }
-    document.body.setCssProps({ "--vam-read-scale": "" });
+    for (const button of this.readingActions?.values() ?? []) button.remove();
+    this.readingActions?.clear();
+    if (this.readingScaleApplied) document.body.setCssProps({ "--vam-read-scale": "" });
   }
   onunload(): void {
     this.releaseReadingSize();

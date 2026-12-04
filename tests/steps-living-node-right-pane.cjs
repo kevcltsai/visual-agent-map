@@ -28,6 +28,7 @@ class ItemView {
 }
 class MarkdownView {
   constructor(leaf) { this.leaf = leaf; this.app = leaf.app; this.file = null; this.containerEl = { isShown: () => leaf.shown(), toggleClass() {}, getBoundingClientRect: () => ({ top: 0 }) }; }
+  addAction() { return { remove() {} }; }
   getViewType() { return 'markdown'; }
   getState() { return this.file ? { file: this.file.path } : {}; }
   async setState(state) { this.file = (state?.file && this.app.vault.getAbstractFileByPath(state.file)) || null; }

@@ -85,11 +85,13 @@ test('closing the view stops that map\'s run: wiring in onClose (source-level, l
 
 const probe = (url, signal = new AbortController().signal) => {
   const before = images.length;
-  const result = proto.probeBookImage.call({}, url, signal);
+  const plugin = new Plugin({}, { id: 'vam', version: '0.0.0' });
+  plugin.views = () => [];
+  const result = plugin.bookPipelineRuns.ports.probeImage(url, signal);
   return { img: images[before], result };
 };
 
-test('probeBookImage: a loaded https image is ok with no referrer; error, empty image, timeout and abort are not', async () => {
+test('probeImage port: a loaded https image is ok with no referrer; error, empty image, timeout and abort are not', async () => {
   let p = probe('https://example.com/a.png');
   assert.equal(p.img.referrerPolicy, 'no-referrer');
   assert.equal(p.img.src, 'https://example.com/a.png');
@@ -107,6 +109,18 @@ test('probeBookImage: a loaded https image is ok with no referrer; error, empty 
   const controller = new AbortController();
   p = probe('https://example.com/e.png', controller.signal); controller.abort();
   same(await p.result, { ok: false, reason: 'aborted' });
+});
+
+test('probeImage port: loads the picture with no map view open (an annotation or the editor menu runs from a chapter note alone)', async () => {
+  const plugin = new Plugin({}, { id: 'vam', version: '0.0.0' });
+  plugin.views = () => [];
+  const before = images.length;
+  const result = plugin.bookPipelineRuns.ports.probeImage('https://example.com/f.png', new AbortController().signal);
+  const img = images[before];
+  assert.ok(img, 'an image load was started');
+  assert.equal(img.src, 'https://example.com/f.png');
+  img.naturalWidth = 10; img.onload();
+  same(await result, { ok: true });
 });
 
 function authorView(behaviour) {

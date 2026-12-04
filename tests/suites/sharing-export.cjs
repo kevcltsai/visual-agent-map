@@ -1255,3 +1255,46 @@ test('share viewer acceptance fix: buttons with click handlers are built after t
   assert.ok(body.indexOf('target.querySelectorAll("a.vam-attachment-card")') > imported, 'attachment cards are built on the live page');
   assert.equal(body.slice(0, imported).includes('upgradeVideoLinks('), false);
 });
+
+test('ebook format: toEbookPayload projects a share payload to reading order and drops every map field', () => {
+  const { toEbookPayload, EBOOK_FORMAT } = load('experiences/sharing/share-ebook-format.ts');
+  const node = (id, parentId, extra = {}) => ({ id, parentId, x: 10, y: 20, collapsed: false, width: 300, height: 90, ringHeight: 5, status: 'idea', title: `T-${id}`, summary: `S-${id}`, kind: 'action', shape: 'rect', color: 'red', style: ['bold'], markers: ['done'], ...extra });
+  const base = {
+    format: 'vam-share', version: 1, title: 'Book', language: 'zh-TW', exportedAt: '2026-12-04T00:00:00.000Z', source: { vamVersion: '1', mapId: 'm1' },
+    viewport: { x: 1, y: 2, zoom: 1 },
+    nodes: [
+      node('root', null, { detailHtml: '<p><img src="vam-asset:image-1"></p>', cover: { asset: 'cover-r', frame: [0, 0, 1, 1] } }),
+      node('c1', 'root', { detailHtml: '<p>x</p>', links: ['https://example.org'], translations: { en: { title: 'E', summary: 'ES' } } }),
+      node('c2', 'root'),
+      node('s1', 'c1', { cover: { asset: 'cover-s' } })
+    ],
+    textNodes: [{ id: 't', parentId: 'root', text: 'x', x: 0, y: 0 }], refs: [{ id: 'r', parentId: 'root', x: 0, y: 0 }], images: [], relations: [{ kind: 'related', from: 'c1', to: 'c2' }], boundaries: [{ id: 'b', members: ['c1'] }], summaries: [], layout: { direction: 'down' },
+    attachments: [{ name: 'att-1', file: 'a.pdf', size: 3, asset: 'att-1' }, { name: 'att-2', file: 'b.pdf', size: 3 }],
+    assets: { 'image-1': 'data:image/png;base64,AA', 'cover-r': 'data:image/png;base64,BB', 'cover-s': 'data:image/png;base64,CC', 'unused': 'data:image/png;base64,DD', 'att-1': 'data:application/octet-stream;base64,EE' },
+    contentLanguage: 'zh-TW', languages: ['zh-TW', 'en'], translations: { en: { title: 'Book EN' } }, book: { open: 'read' }, defaultLanguage: 'en'
+  };
+  const out = plain(toEbookPayload(base));
+  assert.equal(out.format, EBOOK_FORMAT);
+  assert.equal(out.format, 'vam-ebook');
+  assert.equal(out.version, 1);
+  assert.deepEqual(out.nodes.map(n => n.id), ['root', 'c1', 's1', 'c2'], 'depth-first reading order, children in array order');
+  assert.deepEqual(Object.keys(out.nodes[0]).sort(), ['cover', 'detailHtml', 'id', 'parentId', 'summary', 'title']);
+  assert.deepEqual(out.nodes[0].cover, { asset: 'cover-r' }, 'cover keeps only the asset');
+  assert.deepEqual(out.nodes[1].links, ['https://example.org']);
+  assert.deepEqual(out.nodes[1].translations, { en: { title: 'E', summary: 'ES' } });
+  assert.deepEqual(Object.keys(out.assets).sort(), ['att-1', 'cover-r', 'cover-s', 'image-1'], 'only used assets');
+  assert.deepEqual(out.attachments, base.attachments);
+  assert.deepEqual(out.source, base.source);
+  assert.deepEqual(out.languages, ['zh-TW', 'en']);
+  assert.deepEqual(out.translations, { en: { title: 'Book EN' } });
+  assert.equal(out.contentLanguage, 'zh-TW');
+  const text = JSON.stringify(out);
+  for (const key of ['"x"', '"y"', 'collapsed', 'viewport', 'edges', 'relations', 'boundaries', 'textNodes', 'refs', 'images', 'ringHeight', '"width"', '"height"', '"kind"', '"shape"', '"style"', '"layout"', '"book"', 'summaries']) assert.equal(text.includes(key), false, key);
+});
+
+test('ebook format: toEbookPayload keeps only what exists; no translations, no attachments, no contentLanguage means none', () => {
+  const { toEbookPayload } = load('experiences/sharing/share-ebook-format.ts');
+  const out = plain(toEbookPayload({ format: 'vam-share', version: 1, title: 'B', language: 'en', exportedAt: 'x', source: { vamVersion: '1', mapId: 'm' }, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', parentId: null, x: 0, y: 0, collapsed: false, status: 'idea', title: 'A', summary: '' }], assets: {} }));
+  assert.deepEqual(Object.keys(out).sort(), ['assets', 'exportedAt', 'format', 'nodes', 'source', 'title', 'version']);
+  assert.deepEqual(out.nodes, [{ id: 'a', parentId: null, title: 'A', summary: '' }]);
+});

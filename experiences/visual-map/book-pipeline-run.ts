@@ -4707,9 +4707,9 @@ export class BookPipelineRuns {
       // A placed cover that the program's own check found off its ask: one item of its own, whatever the chapter's stage.
       if (card && coverIsOff(card.raw))
         issues.push({ source: "cover", chapterId: id, chapterTitle: title(id), problem: "", reason: "mismatch" });
-      // A finished chapter's picture and source notices are advisory items (a needs-review chapter keeps its own single item below).
-      if (drive.stages.get(id) !== "needs-review") {
-        const notice = String(card?.fields.pipelineIssue ?? "");
+      // Picture and source notices are advisory items, for a finished chapter and for a needs-review one alike (a picture token is never a must-fix item).
+      const notice = String(card?.fields.pipelineIssue ?? "");
+      const pushAdvisory = (): void => {
         for (const reason of advisoryReasonsOf(notice))
           issues.push({
             source: "chapter",
@@ -4725,6 +4725,9 @@ export class BookPipelineRuns {
                 : "",
             reason
           });
+      };
+      if (drive.stages.get(id) !== "needs-review") {
+        pushAdvisory();
         continue;
       }
       const issue = String(card?.fields.pipelineIssue ?? "");
@@ -4734,38 +4737,38 @@ export class BookPipelineRuns {
         ? "too_short"
         : /length:over/.test(issue)
           ? "too_long"
-          : /images:under/.test(issue)
-            ? "few_images"
-            : /no_body|no_text/.test(issue)
-              ? "no_text"
-              : /hand_edited/.test(issue)
-                ? "hand_edited"
-                : /^(plan|write|proof) failed/.test(issue)
-                  ? "step_failed"
-                  : "";
-      // What the status line itself says, once none of the six older causes is: the reason a person can act on (the old fallback was one vague sentence).
-      const off = splitPictureIssue(issue).off ?? [...issue.matchAll(/image_(\d+)_mismatch/g)].map(m => Number(m[1]));
-      const pictures = openIssuePictures(drive.config.language, off);
+          : /no_body|no_text/.test(issue)
+            ? "no_text"
+            : /hand_edited/.test(issue)
+              ? "hand_edited"
+              : /^(plan|write|proof) failed/.test(issue)
+                ? "step_failed"
+                : "";
+      // What the status line itself says, once none of the older causes is: the reason a person can act on. Picture tokens are never that reason.
       const found =
         reason ||
         (/fix interrupted/.test(issue)
           ? "fix_interrupted"
-          : off.length
-            ? "image_mismatch"
-            : /^proof unmet/.test(issue)
-              ? "proof_unmet"
-              : /^structure unmet/.test(issue)
-                ? "structure_unmet"
-                : "");
+          : /^proof unmet/.test(issue)
+            ? "proof_unmet"
+            : /^structure unmet/.test(issue)
+              ? "structure_unmet"
+              : "");
+      // Only picture notices on the line: they are the advisory items, there is no must-fix item.
+      if (!found && advisoryReasonsOf(issue).length) {
+        pushAdvisory();
+        continue;
+      }
       issues.push({
         source: "chapter",
         chapterId: id,
         chapterTitle: title(id),
-        problem: found === "image_mismatch" ? pictures : "",
+        problem: "",
         reason: found,
         // A chapter stored as needs-review (an older run) stays a must-fix item, as the bar counts it.
         severity: "must"
       });
+      pushAdvisory();
     }
     return { checked, issues: issues.map(item => ({ ...item, severity: severityOf(item) })) };
   }

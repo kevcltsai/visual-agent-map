@@ -6003,6 +6003,20 @@ test('P1 chapter reasons: fix interrupted, off pictures (numbers in the problem)
   assert.doesNotMatch(pageText(v), /張圖：/);
 });
 
+test('a needs-review chapter with `proof unmet: V1 images:off:1`: one must item for the unmet proof, the picture is a separate advisory item, never a must one', async () => {
+  const v = pageVault();
+  const r = await aiRig({}, { ports: { writeOpenIssues: v.port } });
+  await finishAi(r);
+  await r.repo.writePipelineFields(r.nodes[1].path, { pipelineStage: 'needs-review', pipelineIssue: 'proof unmet: V1 images:off:1' });
+  await rerun(r, 0);
+  const text = pageText(v);
+  const must = text.slice(text.indexOf('要修的'), text.indexOf('分享前可看'));
+  assert.match(must, /SecretTitleA：寫完後的校對有幾處沒過/);
+  assert.doesNotMatch(must, /張圖/);
+  assert.match(text.slice(text.indexOf('分享前可看')), /SecretTitleA：第 1 張圖/);
+  assert.equal((text.match(/SecretTitleA/g) || []).length, 2);
+});
+
 test('P1 chapter reasons: English map language says "Picture 2" / "Pictures 2, 3" and English sentences', async () => {
   const v = pageVault();
   const r = await aiRig({}, { ports: { writeOpenIssues: v.port, config: () => ({ planModel: 'm1', authorModel: 'm2', imageModel: 'm4', proofModel: 'm3', reasoning: 'low', language: 'en' }) } });

@@ -3762,6 +3762,8 @@ export const en = {
   "ui.book_bar_done_0_1_2": "{0} · AI fixed {1} · {2} still open",
   "ui.book_phase_fix_again": "AI fixing",
   "ui.book_bar_fix_again_0_1_2": "AI fixing {0} / {1} · still open {2}",
+  "ui.book_bar_read": "Read this book",
+  "ui.book_bar_share": "Share",
   "ui.book_fix_again": "Fix another round",
   "ui.book_fix_again_title": "Let the AI fix another round?",
   "ui.book_fix_again_body_0_1_2":

@@ -21620,6 +21620,8 @@ export class VisualAgentMapView extends ItemView {
         element.setText(this.researchElapsedText(startedAt));
         this.trackResearchElapsed(element, startedAt);
       },
+      openRoot: () => void this.openBookRoot(),
+      share: () => void this.plugin.openShare(this),
       openIssues: () => void this.openBookOpenIssues(),
       undoStructure: ids => void this.undoBookStructure(path, ids),
       ...(state.structureEdit ? { structureAccept: this.bookStructureAccept(map.id, state.structureEdit.key) } : {}),
@@ -21925,6 +21927,20 @@ export class VisualAgentMapView extends ItemView {
         void this.plugin.saveSettings();
       }
     };
+  }
+  /** "Read this book": opens the root note (the preface) in a tab. */
+  private async openBookRoot(): Promise<void> {
+    const root = this.map?.nodes.find(node => !node.parentId);
+    const file = root ? this.app.vault.getAbstractFileByPath(root.path) : null;
+    if (!(file instanceof TFile)) {
+      new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
+      return;
+    }
+    try {
+      await this.app.workspace.getLeaf("tab").openFile(file);
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : String(error));
+    }
   }
   /** "See what is still open": opens the book's closing page (the marked file named "Still open" in the book's folder). */
   private async openBookOpenIssues(): Promise<void> {

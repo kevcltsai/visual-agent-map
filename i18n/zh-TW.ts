@@ -3531,6 +3531,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_bar_done_0_1_2": "{0}・AI 修了 {1}・仍有問題 {2} 項",
   "ui.book_phase_fix_again": "AI 修正中",
   "ui.book_bar_fix_again_0_1_2": "AI 修正中 {0} / {1}・仍有問題 {2}",
+  "ui.book_bar_read": "讀這本書",
+  "ui.book_bar_share": "分享",
   "ui.book_fix_again": "再修一輪",
   "ui.book_fix_again_title": "讓 AI 再修一輪？",
   "ui.book_fix_again_body_0_1_2":

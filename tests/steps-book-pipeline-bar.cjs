@@ -654,6 +654,27 @@ test('severity: the done line counts only must-fix items; advisory-only reads "N
   assert.equal(old.ai.open, 1); assert.equal(old.ai.advisory, 0);
 });
 
+test('T4 done bar: 讀這本書 (mod-cta) and 分享 show only in the done state; read opens the root, share calls the callback; three languages', () => {
+  const draw = (data, actions) => {
+    const bar = dom.element('div');
+    bundle.renderBookBar(bar, bundle.bookBarState(data, undefined, () => 'checked'), { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {}, ...actions });
+    return bar;
+  };
+  const calls = [];
+  setUiLanguage('zh-TW');
+  const zh = draw(aiData({ phase: 'done' }), { openRoot: () => calls.push('read'), share: () => calls.push('share') });
+  assert.equal(one(zh, 'vam-book-read').text, '讀這本書');
+  assert.ok(one(zh, 'vam-book-read').cls.includes('mod-cta'));
+  assert.equal(one(zh, 'vam-book-share').text, '分享');
+  assert.ok(!one(zh, 'vam-book-share').cls.includes('mod-cta'));
+  one(zh, 'vam-book-read').click(); one(zh, 'vam-book-share').click();
+  assert.deepEqual(calls, ['read', 'share']);
+  for (const lang of ['en', 'zh-CN']) { setUiLanguage(lang); const b = draw(aiData({ phase: 'done' }), { openRoot() {}, share() {} }); assert.ok(one(b, 'vam-book-read').text && !/^ui\./.test(one(b, 'vam-book-read').text)); assert.ok(one(b, 'vam-book-share').text && !/^ui\./.test(one(b, 'vam-book-share').text)); }
+  setUiLanguage('zh-TW');
+  for (const phase of ['writing', 'gate2']) assert.equal(all(draw(aiData({ phase }), { openRoot() {}, share() {} }), 'vam-book-read').length, 0, phase);
+  assert.equal(all(draw(aiData({ phase: 'done' }), {}), 'vam-book-read').length, 0, 'no callback, no button');
+});
+
 test('P8c bar: a finished book whose every chapter was locked and nothing checked has no closing page, so no button to it; one chapter open keeps it', () => {
   setUiLanguage('zh-TW');
   const done = { done: true };

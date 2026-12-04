@@ -552,6 +552,9 @@ export interface BookBarActions {
   backToPlan?: () => void;
   /** Keeps a live clock (m:ss from `startedAt`) in `element`: the explanation line's whole-book job and the cards' running lights. */
   trackClock?: (element: HTMLElement, startedAt: number) => void;
+  /** A finished book: "Read this book" (opens the root note, the preface) and "Share" (the share dialog); a bar drawn without one shows no such button. */
+  openRoot?: () => void;
+  share?: () => void;
   /** A finished book: "see what is still open" (opens the closing page). */
   openIssues?: () => void;
   /** A finished book with fixable AI proofread problems: "fix again" and its in-bar confirmation card; a bar drawn without it shows no such button. */
@@ -668,6 +671,8 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     });
     if (state.again) makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
     else {
+      if (actions.openRoot) makeButton(buttons, t("ui.book_bar_read"), "mod-cta vam-book-read", actions.openRoot);
+      if (actions.share) makeButton(buttons, t("ui.book_bar_share"), "vam-book-share", actions.share);
       if (actions.openIssues && !state.noClosingPage)
         makeButton(
           buttons,

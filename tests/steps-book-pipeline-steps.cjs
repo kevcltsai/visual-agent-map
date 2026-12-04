@@ -50,8 +50,8 @@ function harness({ answer = '{}', fail, events = [], logging = true } = {}) {
 const signal = () => new AbortController().signal;
 const proofRequest = (extra = {}) => ({ ...base, body: BODY, checklist, ...extra });
 const failure = code => error => error.name === 'ProofFailure' && error.code === code;
-// Primary decision: pages were opened but no fact item could be verified -> not a failure, an aggregate needs-review result flagged factsUnverified (no retry).
-const factsUnverified = (result, message) => { assert.equal(result.factsUnverified, true, message); assert.equal(result.aggregate, 'needs-review', message); return result; };
+// Owner decision 2026-12-04: pages were opened but no fact item could be verified -> not a failure and not blocking: a result flagged factsUnverified, aggregate checked (an advisory notice; no retry). Another unmet item still makes it needs-review.
+const factsUnverified = (result, message) => { assert.equal(result.factsUnverified, true, message); assert.equal(result.aggregate, result.items.some(i => i.status === 'unmet') ? 'needs-review' : 'checked', message); return result; };
 
 // ---- text written into notes ----
 
@@ -621,6 +621,7 @@ test('proofread: a whole-card failure carries the judged items as a partial resu
   const opened = ['https://example.org/a'];
   let error;
   const unverified = factsUnverified(proof.evaluateProof([item('C1', 'unmet'), item('C2', 'met', ['https://spoofed.example/z'])], checklist, opened));
+  assert.equal(unverified.aggregate, 'needs-review', 'an unmet structure point still holds the chapter although every fact is unverified');
   assert.deepEqual(plain(unverified.items).map(i => `${i.id}:${i.status}`), ['C1:unmet', 'C2:unverified']);
   try { proof.evaluateProof([item('C1'), item('C2', 'met', ['https://example.org/a'])], checklist, []); } catch (e) { error = e; }
   assert.equal(error.code, 'no_open_page'); assert.equal(error.partial.aggregate, 'needs-review');

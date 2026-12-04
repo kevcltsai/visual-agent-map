@@ -247,7 +247,7 @@ export function evaluateProof(
   const partial: ProofResult = { items, aggregate: "needs-review" };
   if (noPage) throw new ProofFailure("no_open_page", partial);
   if (facts.length && facts.every(item => item.status === "unverified"))
-    return { items, aggregate: "checked", factsUnverified: true };
+    return { items, aggregate: result.aggregate, factsUnverified: true };
   return result;
 }
 
@@ -352,7 +352,7 @@ export function composeProofRecord(
   const lines = [
     (failure
       ? `校對失敗（原因：${failure}；以下是已判斷的結果，仍需人看）`
-      : `校對（${clean.aggregate === "checked" ? (unresolved ? PROOF_LABEL_OPEN : PROOF_LABEL_CHECKED) : clean.factsUnverified ? "需人看；事實項目皆待查" : "需人看"}）`) +
+      : `校對（${clean.aggregate === "checked" ? (clean.factsUnverified ? "事實項目皆待查" : unresolved ? PROOF_LABEL_OPEN : PROOF_LABEL_CHECKED) : clean.factsUnverified ? "需人看；事實項目皆待查" : "需人看"}）`) +
       (clean.counts ? ` 開頁 ${clean.counts.openedPages} 次、搜尋 ${clean.counts.searches} 次` : "")
   ];
   for (const item of clean.items)

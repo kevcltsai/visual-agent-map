@@ -3339,6 +3339,33 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
   });
 }
 
+test('sharing viewer: the reading page and the note panel share one text size within a visit (headless Chrome, 1280x800)', async t => {
+  const scaleOf = sel => `getComputedStyle(document.querySelector('${sel}')).getPropertyValue('--vam-read-scale').trim() || '1'`;
+  const checked = id => `document.querySelector('#${id} [aria-checked="true"]')?.dataset.scale ?? null`;
+  const report = await bookPage(t, 'book-scale-shared', ['--book', 'map'], 1280, 800, async ({ evaluate, click }) => {
+    const result = {};
+    await evaluate(`document.querySelector('.vam-node[data-node-id="water"]').click()`);
+    await click('.vam-inspector .vam-read-scale');
+    await click('#vam-inspector-scale-menu [data-scale="1.3"]');
+    await click('.vam-read-button');
+    result.reading = await evaluate(scaleOf('.vam-read'));
+    result.readingChecked = await evaluate(checked('vam-read-scale-menu'));
+    await click('.vam-read .vam-read-scale');
+    await click('#vam-read-scale-menu [data-scale="0.9"]');
+    await click('.vam-read-map');
+    result.panelOpen = await evaluate(`!document.querySelector('.vam-inspector').hidden`);
+    result.panel = await evaluate(scaleOf('.vam-inspector'));
+    result.panelChecked = await evaluate(checked('vam-inspector-scale-menu'));
+    return result;
+  });
+  if (!report) return;
+  assert.equal(report.reading, '1.3', 'a size picked in the panel is the reading size after switching to the book');
+  assert.equal(report.readingChecked, '1.3', 'and the reading menu marks it');
+  assert.equal(report.panelOpen, true, 'the panel is still open on the map');
+  assert.equal(report.panel, '0.9', 'a size picked on the reading page is the panel size after switching back');
+  assert.equal(report.panelChecked, '0.9');
+});
+
 const PANEL_SCALE = `(() => {
   const panel = document.querySelector('.vam-inspector');
   const button = panel.querySelector('.vam-read-scale') || document.querySelector('.vam-toolbar .vam-read-scale');

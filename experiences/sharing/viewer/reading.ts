@@ -52,6 +52,8 @@ export interface Reading {
   /** Where the viewer puts the license while the book is on screen. */
   licenseSlot: HTMLElement;
   onResize: () => void;
+  /** Takes up a text size the note panel stored while the map was on screen. */
+  syncScale: () => void;
 }
 
 const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
@@ -477,6 +479,7 @@ export function createReading(host: ReadingHost): Reading {
     render,
     show,
     currentId: () => current,
+    syncScale: () => scaleControl.sync(),
     setVisible(visible) {
       if (!visible) closePicture();
       if (!visible && !root.hidden) savedTop = page().scrollTop;

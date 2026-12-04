@@ -1624,6 +1624,7 @@ export function startViewer(doc: Document): void {
     panelClose: Element | null = inspector.querySelector(".vam-inspector-heading > button:last-child")
   ): void {
     if (inspector.hidden) return;
+    inspectorScale.sync();
     const before = isNarrow() && barClose ? barClose : panelClose;
     before?.before(inspectorScale.button, inspectorScale.menu);
   }
@@ -2055,6 +2056,7 @@ export function startViewer(doc: Document): void {
   function enterReading(id?: string, focus = true): void {
     if (!bookOpen || !outlineOrder.length) return;
     const page = ensureReading();
+    page.syncScale();
     const back = id === undefined && mapFromReading;
     mode = "reading";
     mapFromReading = false;
@@ -2071,6 +2073,7 @@ export function startViewer(doc: Document): void {
     mode = "map";
     mapFromReading = reading !== null;
     reading?.setVisible(false);
+    inspectorScale.sync();
     placeLicense(null);
     setMapHidden(false);
     const node = byId.get(id);

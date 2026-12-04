@@ -27,6 +27,8 @@ export interface ScaleControl {
   close: (focusBack?: boolean) => void;
   /** Interface text of the button and the menu items (call again when the language changes). */
   relabel: (ui: ShareViewerUi) => void;
+  /** Takes up the stored size when the other surface changed it (the reading page and the note panel share one choice). */
+  sync: () => void;
 }
 
 /** The "Aa" text size button and its menu, shared by the book reading page and the note panel. */
@@ -42,7 +44,11 @@ export function createScaleControl(options: ScaleControlOptions): ScaleControl {
   menu.setAttribute("role", "menu");
   menu.hidden = true;
   let items: HTMLElement[] = [];
-  let scale = SCALES.some(item => item.value === options.saved()) ? (options.saved() as string) : "1";
+  const stored = (): string => {
+    const value = options.saved();
+    return SCALES.some(item => item.value === value) ? (value as string) : "1";
+  };
+  let scale = stored();
 
   const mark = (): void => {
     for (const item of items) item.setAttribute("aria-checked", String(item.dataset.scale === scale));
@@ -105,6 +111,13 @@ export function createScaleControl(options: ScaleControlOptions): ScaleControl {
     menu,
     isOpen,
     close: (focusBack = false) => setOpen(false, focusBack),
+    sync() {
+      const value = stored();
+      if (value === scale) return;
+      scale = value;
+      options.apply(value);
+      mark();
+    },
     relabel(ui) {
       button.setAttribute("aria-label", ui.fontSize);
       button.title = ui.fontSize;

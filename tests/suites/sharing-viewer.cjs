@@ -4291,3 +4291,22 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
     assert.deepEqual(report.newVisit, report.beforeReload, 'a new visit opens on the page read last');
   });
 }
+
+test('sharing ebook reader: turning a phone sideways keeps the paragraph the reader was on (headless Chrome, 375x640 -> 640x375)', async t => {
+  // The paragraph that starts the shown page; after the resize the page shown must still contain it.
+  const FIRST = `(() => { const box = document.querySelector('.eb-flow').parentElement.getBoundingClientRect();
+    const el = Array.from(document.querySelectorAll('.eb-flow p, .eb-flow h2, .eb-flow h3')).find(e => Array.from(e.getClientRects()).some(r => r.width > 0 && r.left >= box.left - 2 && r.left < box.left + box.width - 2));
+    return el ? el.textContent.trim().slice(0, 40) : null; })()`;
+  const SHOWN = text => `(() => { const box = document.querySelector('.eb-flow').parentElement.getBoundingClientRect();
+    return Array.from(document.querySelectorAll('.eb-flow p, .eb-flow h2, .eb-flow h3')).some(e => e.textContent.trim().startsWith(${JSON.stringify(text)}) && Array.from(e.getClientRects()).some(r => r.width > 0 && r.right > box.left + 2 && r.left < box.left + box.width - 2)); })()`;
+  const report = await ebookPage(t, 'ebook-resize', 375, 640, async ({ evaluate, key, send }) => {
+    for (let i = 0; i < 6; i++) { await key('ArrowRight'); await EB_PAUSE(120); }
+    const before = { folio: await evaluate(EB_FOLIO), first: await evaluate(FIRST) };
+    await send('Emulation.setDeviceMetricsOverride', { width: 640, height: 375, deviceScaleFactor: 1, mobile: true });
+    await EB_PAUSE(700);
+    return { before, after: await evaluate(EB_FOLIO), shown: before.first ? await evaluate(SHOWN(before.first)) : null };
+  }, ebookPagesBook());
+  if (!report) return;
+  assert.ok(report.before.first && report.before.folio[0] === 7, `six turns from the cover: ${JSON.stringify(report)}`);
+  assert.equal(report.shown, true, `after turning the phone sideways the same paragraph is on the shown page: ${JSON.stringify(report)}`);
+});

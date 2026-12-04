@@ -226,6 +226,8 @@ export function startEbook(doc: Document): void {
   let jump: { id: string; page: number } | null = null;
   /** The element (and pages past it) a new layout must keep on screen; null once the reader turns a page. */
   let hold: { el: HTMLElement; offset: number } | null = null;
+  /** The first element of the page the reader turned to, taken in that layout: what a resize keeps on screen. */
+  let spot: HTMLElement | null = null;
   let frame = 0;
   let pageIndex = 0;
   let pageCount = 1;
@@ -833,7 +835,7 @@ export function startEbook(doc: Document): void {
   }
   const spotToKeep = (): { el: HTMLElement; offset: number } | null => {
     if (hold) return hold;
-    const el = pageIndex > 0 ? firstOnPage() : null;
+    const el = pageIndex > 0 ? (spot?.isConnected ? spot : firstOnPage()) : null;
     return el ? { el, offset: 0 } : null;
   };
   function relayout(keep = spotToKeep()): void {
@@ -857,6 +859,7 @@ export function startEbook(doc: Document): void {
     if (!keep) {
       hold = null;
       jump = null;
+      spot = pageIndex > 0 ? firstOnPage() : null;
     }
     update();
     savePage();
@@ -1016,12 +1019,15 @@ export function startEbook(doc: Document): void {
   let boxClose: HTMLButtonElement;
   let boxOpener: HTMLElement | null = null;
   let boxPage = 0;
+  let boxSpot: HTMLElement | null = null;
   const boxOpen = (): boolean => box !== null && !box.hidden;
   function closePicture(): void {
     if (!box || box.hidden) return;
     box.hidden = true;
     doc.documentElement.classList.remove("eb-lightbox-open");
-    if (pageIndex !== boxPage) showPage(boxPage, true);
+    // A resize while the picture was open re-laid the book out: return to the page that now holds where the reader was.
+    const returnTo = boxSpot?.isConnected ? pageOf(boxSpot) : boxPage;
+    if (pageIndex !== returnTo) showPage(returnTo, true);
     boxPicture.removeAttribute("src");
     const back = boxOpener;
     boxOpener = null;
@@ -1062,6 +1068,7 @@ export function startEbook(doc: Document): void {
     box.setAttribute("aria-label", caption || ui.enlargeImage);
     boxOpener = image;
     boxPage = pageIndex;
+    boxSpot = firstOnPage();
     box.hidden = false;
     doc.documentElement.classList.add("eb-lightbox-open");
     boxClose.focus({ preventScroll: true });
@@ -1120,7 +1127,7 @@ export function startEbook(doc: Document): void {
     }
     // A tap on the page (not on a control, a picture, or a selection): the sides turn the page; on a phone the middle
     // shows or hides the bars.
-    if (boxOpen() || drawer.classList.contains("is-open") || !root.contains(target)) return;
+    if (boxOpen() || drawer.classList.contains("is-open") || scaleControl.isOpen() || !root.contains(target)) return;
     if (
       target.closest(
         "a, button, summary, select, input, details, [role='button'], .eb-top, .eb-bottom, .eb-drawer, .eb-scrim, .eb-lightbox"

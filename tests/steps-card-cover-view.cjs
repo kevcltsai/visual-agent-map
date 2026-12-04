@@ -634,3 +634,18 @@ test('book flicker: a redraw moves the already loaded picture into the new card 
   assert.equal(frames(again)[0].style['aspect-ratio'], String(3 / 2), 'sized at once');
   assert.ok(!observers.some(o => o.observed.has(shown)), 'not waiting for the lazy observer');
 });
+
+test('book flicker: two cards showing the same picture each get one of the loaded pictures back on a redraw', () => {
+  before();
+  files.add('img/shared.png');
+  const view = make({ embeds: [{ link: 'img/shared.png' }] });
+  Object.assign(view, { map: { nodes: [] }, topicKindOf: () => 'topic', fitKindShape() {}, drawEdges() {} });
+  const loadedIn = () => { const c = card(); view.paintCover(c, 'Topics/n.md'); const img = imgs(c)[0]; observers.at(-1).callback([{ target: img, isIntersecting: true }]); Object.assign(img, { naturalWidth: 10, naturalHeight: 10, complete: true, isConnected: true }); img.fire('load'); return img; };
+  const one = loadedIn(), two = loadedIn();
+  one.isConnected = false; two.isConnected = false; // the redraw took both old cards off the page
+  const a = card(), b = card();
+  view.paintCover(a, 'Topics/n.md');
+  imgs(a)[0].isConnected = true;
+  view.paintCover(b, 'Topics/n.md');
+  assert.deepEqual(new Set([imgs(a)[0], imgs(b)[0]]), new Set([one, two]), 'both cards reuse a loaded picture, none loads again');
+});

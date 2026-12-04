@@ -1,3 +1,4 @@
+import { cleanSearchTerms } from "../../../core/book-pipeline/image-slots";
 import { extractJsonObject } from "../../../core/steps/task/parse";
 
 /**
@@ -6,7 +7,7 @@ import { extractJsonObject } from "../../../core/steps/task/parse";
  */
 
 /** Why an annotation was not applied by the last run (it stays highlighted and its card says why). */
-export type AnnotationFailure = "changed" | "unsupported" | "no_result" | "locked" | "closed";
+export type AnnotationFailure = "changed" | "unsupported" | "no_result" | "locked" | "closed" | "picture";
 
 export interface Annotation {
   id: string;
@@ -239,7 +240,10 @@ export function batchContext(
 }
 
 export type BatchResult =
-  { target: string; status: "ok"; replacement: string } | { target: string; status: "skipped"; reason: string };
+  | { target: string; status: "ok"; replacement: string }
+  | { target: string; status: "skipped"; reason: string }
+  /** The instruction asks to replace or find a picture: not a text edit; the controller runs the book's re-find for it. */
+  | { target: string; status: "picture"; explains: string; search: string[] };
 
 /** Reads the AI's JSON answer: one result per target id it knows; unknown ids and malformed entries are dropped. */
 export function parseBatchResults(raw: string, targetIds: readonly string[]): BatchResult[] {
@@ -265,7 +269,7 @@ export function parseBatchResults(raw: string, targetIds: readonly string[]): Ba
   const out: BatchResult[] = [];
   for (const entry of list) {
     if (!entry || typeof entry !== "object") continue;
-    const { target, status, replacement, reason } = entry as Record<string, unknown>;
+    const { target, status, replacement, reason, explains, search } = entry as Record<string, unknown>;
     if (typeof target !== "string" || !known.has(target) || seen.has(target)) continue;
     if (status === "ok" && typeof replacement === "string") {
       seen.add(target);
@@ -273,6 +277,13 @@ export function parseBatchResults(raw: string, targetIds: readonly string[]): Ba
     } else if (status === "skipped") {
       seen.add(target);
       out.push({ target, status: "skipped", reason: typeof reason === "string" ? reason.slice(0, 200) : "" });
+    } else if (status === "picture") {
+      // A picture result needs what the picture must show and English search terms; without both it is dropped (no_result).
+      const what = typeof explains === "string" ? explains.trim().slice(0, 200) : "";
+      const terms = cleanSearchTerms(Array.isArray(search) ? search : []);
+      if (!what || !terms.length) continue;
+      seen.add(target);
+      out.push({ target, status: "picture", explains: what, search: terms });
     }
   }
   return out;
@@ -283,6 +294,8 @@ export interface BatchOutcome {
   changes: { from: number; to: number; insert: string }[];
   applied: string[];
   failed: { id: string; failure: AnnotationFailure; note?: string }[];
+  /** Text targets whose instruction asks for another picture: neither applied nor failed; the picture re-find decides. */
+  pictures: { id: string; explains: string; search: string[] }[];
 }
 
 /**
@@ -297,7 +310,7 @@ export function planBatch(
   clean: (target: BatchTarget, replacement: string) => string = (_target, replacement) => replacement
 ): BatchOutcome {
   const byTarget = new Map(results.map(result => [result.target, result]));
-  const outcome: BatchOutcome = { changes: [], applied: [], failed: [] };
+  const outcome: BatchOutcome = { changes: [], applied: [], failed: [], pictures: [] };
   const fail = (target: BatchTarget, failure: AnnotationFailure, note?: string): void => {
     for (const item of target.annotations) outcome.failed.push({ id: item.id, failure, ...(note ? { note } : {}) });
   };
@@ -309,6 +322,11 @@ export function planBatch(
     }
     if (result.status === "skipped") {
       fail(target, "unsupported", result.reason || undefined);
+      continue;
+    }
+    if (result.status === "picture") {
+      if (target.kind === "table") fail(target, "unsupported");
+      else outcome.pictures.push({ id: target.annotations[0].id, explains: result.explains, search: result.search });
       continue;
     }
     const at = current(target);

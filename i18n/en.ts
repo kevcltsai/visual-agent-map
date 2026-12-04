@@ -434,6 +434,12 @@ export const en = {
   "ui.annotation_reason_no_result": "Not applied: AI returned nothing for this annotation.",
   "ui.annotation_reason_locked": "Not applied: this note is locked for AI edits.",
   "ui.annotation_reason_closed": "Not applied: the note was closed before the results arrived.",
+  "ui.annotation_reason_picture": "Not applied:",
+  "ui.annotation_picture_none_0": "No picture matching “{0}” was found. The original picture is kept.",
+  "ui.annotation_picture_not_book":
+    "Annotations can only swap pictures the picture book placed in its own chapters. For another picture here, use find images in the map chat for this card.",
+  "ui.annotation_picture_done": "Replaced the picture as the annotation asked",
+  "ui.annotation_picture_done_nearest_0": "Replaced the picture nearest the annotation as it asked ({0})",
   "ui.annotation_reply_unreadable":
     "Could not read the AI's reply, so the note is unchanged; your annotations are kept and you can run them again.",
   "ui.context_ai_image_unavailable": "Cannot read this image. Use a loaded PNG, JPEG, WebP or GIF image.",

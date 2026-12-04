@@ -40,6 +40,9 @@ import {
 } from "./model";
 import type { AnnotationStore } from "./store";
 
+/** What a picture re-find did for an annotation: swapped, or why not (`none`: the search found no other fitting picture). */
+export type PictureOutcome = { replaced: true } | { replaced: false; none?: boolean; reason: string };
+
 export interface AnnotationOptions {
   store: AnnotationStore;
   model: () => string;
@@ -49,6 +52,16 @@ export interface AnnotationOptions {
   run: <Input, Output>(prepared: PreparedStep<Input, Output>, model: string, signal: AbortSignal) => Promise<string>;
   /** True when `notePath` is a card an argument map owns (such a note is AI-locked whatever its frontmatter says). */
   isManagedNote?: (notePath: string) => Promise<boolean>;
+  /**
+   * Swaps the book picture at or near `line` (0-based) of the note for another one found with `direction`, as the book's own "find another
+   * picture" does; `signal` stops it. Absent (or a note that is no book chapter) answers with why not.
+   */
+  refindPicture?: (
+    notePath: string,
+    line: number,
+    direction: { explains: string; search: string[] },
+    signal: AbortSignal
+  ) => Promise<PictureOutcome>;
 }
 
 interface Header {
@@ -85,6 +98,8 @@ export class MarkdownAnnotations extends Component {
   private readonly runs = new Map<string, Run>();
   /** The last run's outcome per note, shown in the header until the annotations change. */
   private readonly outcomes = new Map<string, { applied: number }>();
+  /** Picture annotations the last apply left for the picture re-find, per note (read and cleared by the run that made them). */
+  private readonly pictureWork = new Map<string, PictureWork[]>();
   /** Which note each editor's marks were loaded for. */
   private readonly loaded = new WeakMap<EditorView, string>();
   private readonly editors = new Set<EditorView>();
@@ -736,6 +751,7 @@ export class MarkdownAnnotations extends Component {
       });
       run.count = annotations.length;
       this.outcomes.delete(path);
+      this.pictureWork.delete(path);
       this.syncHeaders();
       const raw = await this.options.run(prepared, this.options.model(), run.controller.signal);
       if (run.controller.signal.aborted) return;
@@ -756,6 +772,10 @@ export class MarkdownAnnotations extends Component {
           );
       if (run.controller.signal.aborted) return;
       await this.apply(path, targets, results, cleaned, run.controller.signal);
+      const pictures = this.pictureWork.get(path) ?? [];
+      this.pictureWork.delete(path);
+      if (pictures.length && !run.controller.signal.aborted)
+        await this.runPictures(path, pictures, run.controller.signal);
     } catch (error) {
       if (!run.controller.signal.aborted) new Notice(error instanceof Error ? error.message : String(error));
     } finally {
@@ -801,6 +821,7 @@ export class MarkdownAnnotations extends Component {
         userEvent: "vam.annotations"
       });
       this.finish(path, settled.remaining, settled.applied);
+      this.pictureWork.set(path, settled.pictures);
       return;
     }
     // No editing view (reading view only, or the note was closed): edit the file itself, checked against its text now.
@@ -828,13 +849,59 @@ export class MarkdownAnnotations extends Component {
       return settled.newDoc;
     });
     if (refused) markAll("locked");
-    else if (settled) this.finish(path, (settled as Settled).remaining, (settled as Settled).applied);
+    else if (settled) {
+      this.finish(path, (settled as Settled).remaining, (settled as Settled).applied);
+      this.pictureWork.set(path, (settled as Settled).pictures);
+    }
+  }
+
+  /**
+   * The picture annotations, one after another and after the text edits (the run stays "running" meanwhile; Stop ends the one in
+   * progress and leaves the rest). Each picture line is read from the annotation's place in the note as it is now. A swap removes the
+   * annotation and counts as applied; anything else keeps it with the reason.
+   */
+  private async runPictures(path: string, pictures: readonly PictureWork[], signal: AbortSignal): Promise<void> {
+    let swapped = 0;
+    const base = this.outcomes.get(path)?.applied ?? 0;
+    for (const picture of pictures) {
+      if (signal.aborted) break;
+      const snap = await this.snapshot(path);
+      const item = snap?.annotations.find(entry => entry.id === picture.id);
+      if (!snap || !item || signal.aborted) continue;
+      const line = snap.doc.slice(0, item.from).split("\n").length - 1;
+      const result: PictureOutcome = this.options.refindPicture
+        ? await this.options.refindPicture(path, line, picture, signal)
+        : { replaced: false, reason: t("ui.annotation_picture_not_book") };
+      if (signal.aborted) break;
+      if (result.replaced) {
+        swapped++;
+        this.update(
+          path,
+          this.list(path).filter(entry => entry.id !== picture.id)
+        );
+        continue;
+      }
+      const failureNote = result.none ? t("ui.annotation_picture_none_0", picture.explains) : result.reason;
+      this.update(
+        path,
+        this.list(path).map(entry => (entry.id === picture.id ? { ...entry, failure: "picture", failureNote } : entry))
+      );
+    }
+    // update() clears the shown count at each change; put back the text edits' count plus the swaps.
+    if (base + swapped) this.outcomes.set(path, { applied: base + swapped });
   }
 
   private finish(path: string, remaining: Annotation[], applied: number): void {
     this.update(path, remaining);
     if (applied) this.outcomes.set(path, { applied });
   }
+}
+
+/** A text annotation whose instruction asks for another picture, waiting for the picture re-find. */
+interface PictureWork {
+  id: string;
+  explains: string;
+  search: string[];
 }
 
 interface Settled {
@@ -844,6 +911,7 @@ interface Settled {
   /** The remaining annotations that still have text to mark. */
   shown: Set<string>;
   applied: number;
+  pictures: PictureWork[];
 }
 
 /**
@@ -890,7 +958,7 @@ function settle(
     if (from < to) shown.add(item.id);
     remaining.push(from < to ? withRange(newDoc, base, from, to) : base);
   }
-  return { changes, newDoc, remaining, shown, applied: applied.size };
+  return { changes, newDoc, remaining, shown, applied: applied.size, pictures: outcome.pictures };
 }
 
 /** The CSS Custom Highlight registry (a Map; the bundled DOM types predate its methods). */
@@ -937,6 +1005,8 @@ function failureText(failure: AnnotationFailure): string {
       return t("ui.annotation_reason_locked");
     case "closed":
       return t("ui.annotation_reason_closed");
+    case "picture":
+      return t("ui.annotation_reason_picture");
   }
 }
 

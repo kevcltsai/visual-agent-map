@@ -1302,6 +1302,11 @@ export interface NotesApplyResult {
  * What one refind job did: nothing found, every search call failed (the picture service did not answer; not the same as "none"), both
  * writing nothing, or the swap it wrote with the chapter's text before and after (the undo's input).
  */
+export interface RefindDirection {
+  explains: string;
+  search: string[];
+}
+
 export type RefindResult =
   | { kind: "none" }
   | { kind: "failed"; reason: "search_failed" }
@@ -2719,7 +2724,7 @@ export class BookPipelineRuns {
     mapPath: string,
     nodeId: string,
     url: string,
-    options: { signal?: AbortSignal } = {}
+    options: { signal?: AbortSignal; direction?: RefindDirection } = {}
   ): Promise<RefindResult> {
     if (this.disposed) throw new BookPipelineRunError("disposed");
     if (this.drives.has(mapPath)) throw new BookPipelineRunError("drive_running");
@@ -2744,7 +2749,7 @@ export class BookPipelineRuns {
         })
       );
     try {
-      const result = await this.runRefind(mapPath, nodeId, url, job, runId);
+      const result = await this.runRefind(mapPath, nodeId, url, job, runId, options.direction);
       line(result.kind === "replaced" ? "ok" : result.kind === "failed" ? result.reason : "none");
       return result;
     } catch (error) {
@@ -2761,7 +2766,8 @@ export class BookPipelineRuns {
     nodeId: string,
     url: string,
     job: AbortController,
-    runIdOut: { value: string }
+    runIdOut: { value: string },
+    direction?: RefindDirection
   ): Promise<RefindResult> {
     const signal = job.signal;
     const gone = (): boolean => signal.aborted || this.disposed;
@@ -2800,7 +2806,10 @@ export class BookPipelineRuns {
     const item = latestSlotsRecord(detail)?.slots.find(
       entry => entry.state === "placed" && entry.hash === shortHash(url)
     );
-    const slot = item ? parseImageSlots(card.prompt)?.find(entry => entry.index === item.index) : undefined;
+    const planned = item ? parseImageSlots(card.prompt)?.find(entry => entry.index === item.index) : undefined;
+    // An annotation steers the search: its own explains and terms stand in for the planned slot's (nothing else of the slot changes).
+    const slot =
+      planned && direction ? { ...planned, explains: direction.explains, search: direction.search } : planned;
     const block = readFigure(raw, url, language);
     const recordLine = slotsRecordLine(raw);
     if (!item || !slot || !block || !recordLine) throw new BookPipelineRunError("not_slot");

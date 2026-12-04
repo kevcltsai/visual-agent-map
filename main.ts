@@ -29,6 +29,7 @@ import {
   type PipelineCard,
   type BookRerunResult,
   type NotesApplyResult,
+  type RefindDirection,
   type RefindResult
 } from "./experiences/visual-map/book-pipeline-run";
 import type { StructureNode, StructureOp } from "./core/book-pipeline/structure-edit";
@@ -52,7 +53,7 @@ import {
 } from "./experiences/visual-map/book-pipeline-notes-ui";
 import { BookNotesApply } from "./experiences/visual-map/book-pipeline-notes-apply";
 import { BookRefindSlot } from "./experiences/visual-map/book-pipeline-refind-slot";
-import { figureUrlAt } from "./core/book-pipeline/refind-slot";
+import { figureUrlAt, nearestFigureUrl, readFigure } from "./core/book-pipeline/refind-slot";
 import { locateAppliedShown } from "./core/book-pipeline/notes-apply";
 import { showAppliedNotice } from "./experiences/visual-map/book-applied-notice";
 import {
@@ -190,7 +191,7 @@ import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analys
 import { StructureReviewService, providerStructureReviewRunner } from "./core/structure-review-service";
 import { MapChatService, providerMapChatRunner } from "./core/map-chat-service";
 import { MarkdownImageAction } from "./experiences/markdown-context/image-action";
-import { MarkdownAnnotations } from "./experiences/markdown-context/annotations/controller";
+import { MarkdownAnnotations, type PictureOutcome } from "./experiences/markdown-context/annotations/controller";
 import { AnnotationStore } from "./experiences/markdown-context/annotations/store";
 import { noticeInWindowOf } from "./ui/modals/notice-in-window";
 import { openInWindowOf } from "./ui/modals/open-in-window";
@@ -502,7 +503,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   });
   /** "Find another picture" for one picture of a chapter (V3.3 P5.1b): the job, cancel, messages and the undo of the last swap. */
   private readonly bookRefindSlot = new BookRefindSlot({
-    run: (path, url, signal) => this.runBookRefind(path, url, signal),
+    run: (path, url, signal, direction) => this.runBookRefind(path, url, signal, direction),
     cancel: path => {
       const map = this.bookChapterMaps.get(path);
       if (map) this.bookPipelineRuns.cancelNotes(map);
@@ -608,12 +609,20 @@ export default class VisualAgentMapPlugin extends Plugin {
     throw new BookPipelineRunError("missing");
   }
   /** Finds the chapter's map and card, then runs the runner's picture job (a refusal or failure is thrown to the controller). */
-  private async runBookRefind(path: string, url: string, signal: AbortSignal): Promise<RefindResult> {
+  private async runBookRefind(
+    path: string,
+    url: string,
+    signal: AbortSignal,
+    direction?: RefindDirection
+  ): Promise<RefindResult> {
     for (const { file, map } of await this.repo.readableMaps()) {
       const node = map.nodes.find(item => item.path === path);
       const read = readBookPipeline(map);
       if (node && read.kind === "usable" && effectiveOrder(read.data).includes(node.id))
-        return await this.bookPipelineRuns.refindSlot(file.path, node.id, url, { signal });
+        return await this.bookPipelineRuns.refindSlot(file.path, node.id, url, {
+          signal,
+          ...(direction ? { direction } : {})
+        });
     }
     throw new BookPipelineRunError("missing");
   }
@@ -715,6 +724,27 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (!path || !this.bookNotes.isChapter(path)) return undefined;
     const url = figureUrlAt(editor.getValue(), editor.getCursor().line);
     return url ? { path, url } : undefined;
+  }
+  /**
+   * An annotation that asks for another picture (see the annotation controller): the picture at or nearest `line` of a book chapter is
+   * searched again with the annotation's direction. Anything that is no book chapter, or has no picture, answers why not (no search).
+   */
+  private async refindPictureForAnnotation(
+    path: string,
+    line: number,
+    direction: RefindDirection,
+    signal: AbortSignal
+  ): Promise<PictureOutcome> {
+    const notBook = { replaced: false as const, reason: t("ui.annotation_picture_not_book") };
+    if (!this.bookNotes.isChapter(path)) return notBook;
+    const file = this.app.vault.getAbstractFileByPath(path);
+    const text =
+      this.openMarkdownViews(path)[0]?.text() ?? (file instanceof TFile ? await this.app.vault.read(file) : "");
+    const near = nearestFigureUrl(text, line);
+    if (!near) return notBook;
+    const caption = near.exact ? "" : (readFigure(text, near.url, this.settings.language)?.lines[1] ?? "").trim();
+    const done = caption ? t("ui.annotation_picture_done_nearest_0", caption) : t("ui.annotation_picture_done");
+    return await this.bookRefindSlot.find(path, near.url, direction, signal, done);
   }
   /** The editor menu item and the command of "find another picture" (no public API for a picture's menu in reading mode). */
   private registerBookRefind(): void {
@@ -1387,7 +1417,9 @@ export default class VisualAgentMapPlugin extends Plugin {
           text: selected
         }),
       run: (prepared, model, signal) => this.runConfirmedMarkdownContextAi(prepared, model, signal),
-      isManagedNote: notePath => this.repo.isArgumentManagedNote(notePath)
+      isManagedNote: notePath => this.repo.isArgumentManagedNote(notePath),
+      refindPicture: (notePath, line, direction, signal) =>
+        this.refindPictureForAnnotation(notePath, line, direction, signal)
     }));
     this.addChild(markdownAnnotations);
     this.registerEditorExtension(markdownAnnotations.extension);

@@ -400,7 +400,7 @@ function ctlRig(run) {
   const r = { notices: [], actions: [], cancels: [], changed: 0, writes: [] };
   r.text = 'T0';
   r.ports = {
-    run: (path, url, signal) => run(path, url, signal, r),
+    run: (path, url, signal, direction) => run(path, url, signal, r, direction),
     cancel: path => r.cancels.push(path),
     mapBusy: () => r.busy ?? null,
     codeOf: e => e && e.code,
@@ -494,4 +494,95 @@ test('controller undo: an untouched chapter gets its earlier text back byte for 
   d.ctl.dispose();
   assert.equal(d.actions[0].hidden, true);
   assert.equal(d.ctl.canUndo(), false);
+});
+
+// ---- annotation-steered re-find (2026-12-04) ----
+
+test('refindSlot with a direction: the finder is asked for the annotation\'s explains, Commons for its terms; the swap is the same one', async () => {
+  const plain = await rig();
+  await plain.refind();
+  assert.equal(plain.stat.searches[0].slots[0].explains, 'explains 1 perspective', 'no direction: the planned slot');
+  const r = await rig({ again: () => found({}) });
+  const asked = [];
+  r.ports.fetchCommons = async (...args) => { asked.push(JSON.stringify(args)); throw new Error('offline'); };
+  const before = r.raw();
+  const none = JSON.parse(JSON.stringify(await r.refind(URL1, { direction: { explains: 'a quiet harbour at dawn', search: ['Sfumato harbour'] } })));
+  assert.equal(none.kind, 'none');
+  assert.equal(r.stat.searches[0].slots[0].explains, 'a quiet harbour at dawn');
+  assert.ok(asked.some(line => /Sfumato/i.test(line)), 'Commons got the annotation\'s terms');
+  assert.equal(r.raw(), before, 'nothing found writes nothing');
+  const s = await rig({ again: request => found({ 1: [cand(3)] }) });
+  const done = await s.refind(URL1, { direction: { explains: 'a quiet harbour at dawn', search: ['harbour'] } });
+  assert.equal(done.kind, 'replaced');
+  assert.ok(s.raw().includes(`![Work 3](${URL3})`));
+});
+
+test('nearestFigureUrl: beside the picture is exact; elsewhere in the Detail the closest picture is a guess; no picture is undefined', async () => {
+  const r = await rig();
+  const lines = r.raw().split('\n');
+  const at = lines.findIndex(l => l.startsWith('![Work 1]'));
+  assert.deepEqual(JSON.parse(JSON.stringify(R.nearestFigureUrl(r.raw(), at))), { url: URL1, exact: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(R.nearestFigureUrl(r.raw(), at - 1))), { url: URL1, exact: true }, 'the line above');
+  assert.deepEqual(JSON.parse(JSON.stringify(R.nearestFigureUrl(r.raw(), at + 3))), { url: URL1, exact: true }, 'the line under the source line');
+  const second = lines.findIndex(l => l.startsWith('![Work 2]'));
+  const guess = R.nearestFigureUrl(r.raw(), at + 4);
+  assert.ok(guess && guess.exact === false && [URL1, cand(2).url].includes(guess.url));
+  const nearSecond = R.nearestFigureUrl(r.raw(), second + 5);
+  assert.ok(nearSecond && nearSecond.url === cand(2).url);
+  const nothing = r.raw().replace(/!\[Work \d\]\([^)]*\)/g, 'x');
+  assert.equal(R.nearestFigureUrl(nothing, at), undefined);
+  assert.equal(R.nearestFigureUrl('no detail block here\n![a](https://x.y/z.png)', 1), undefined);
+});
+
+test('controller find: a swap shows the annotation wording with undo; none, failure, cancel by signal and timeout return a reason and keep the chapter', async () => {
+  const real = await rig();
+  const result = await real.refind();
+  const direction = { explains: 'e', search: ['harbour'] };
+  const seen = [];
+  const ok = ctlRig(async (path, url, signal, ctl, given) => { seen.push(given); return result; });
+  ok.text = result.after;
+  const out = await ok.ctl.find(result.path, URL1, direction, new AbortController().signal, '已照註解換成另一張圖');
+  assert.deepEqual(JSON.parse(JSON.stringify(out)), { replaced: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(seen)), [direction], 'the direction reaches the run port');
+  assert.equal(ok.notices.length, 0, 'no started notice');
+  assert.equal(ok.actions.length, 1);
+  assert.equal(ok.actions[0].message, '已照註解換成另一張圖 · ');
+  assert.equal(ok.ctl.canUndo(), true);
+  ok.actions[0].onClick(); await settle();
+  assert.equal(ok.text, result.before, 'undo works after find');
+  const none = ctlRig(async () => ({ kind: 'none' }));
+  const n = await none.ctl.find('p', URL1, direction, new AbortController().signal, 'x');
+  assert.deepEqual(JSON.parse(JSON.stringify(n)), { replaced: false, none: true, reason: t('ui.book_refind_none') });
+  assert.equal(none.notices.length, 0); assert.equal(none.actions.length, 0);
+  const down = ctlRig(async () => ({ kind: 'failed', reason: 'search_failed' }));
+  const d = await down.ctl.find('p', URL1, direction, new AbortController().signal, 'x');
+  assert.equal(d.replaced, false); assert.equal(d.none, false); assert.equal(d.reason, t('ui.book_refind_service_down'));
+  const refused = ctlRig(async () => { throw Object.assign(new Error('x'), { code: 'not_slot' }); });
+  assert.equal((await refused.ctl.find('p', URL1, direction, new AbortController().signal, 'x')).reason, 'refused:not_slot');
+  // cancel by the annotation's Stop: the same cancel as a second press, the chapter is not written
+  const stop = new AbortController();
+  const hung = ctlRig((path, url, signal) => aborted(signal));
+  const pending = hung.ctl.find('p', URL1, direction, stop.signal, 'x');
+  await tick();
+  assert.equal(hung.ctl.isRunning('p'), true);
+  stop.abort();
+  const c = await pending;
+  assert.deepEqual(hung.cancels, ['p']);
+  assert.deepEqual(JSON.parse(JSON.stringify(c)), { replaced: false, none: false, reason: t('ui.book_refind_cancelled') });
+  assert.equal(hung.ctl.isRunning('p'), false); assert.deepEqual(hung.writes, []); assert.equal(hung.c.timers.length, 0);
+  // already stopped: nothing starts
+  const early = ctlRig(async () => assert.fail('must not run'));
+  const gone = new AbortController(); gone.abort();
+  assert.equal((await early.ctl.find('p', URL1, direction, gone.signal, 'x')).replaced, false);
+  // the 3-minute limit
+  const slow = ctlRig((path, url, signal) => aborted(signal));
+  const waiting = slow.ctl.find('p', URL1, direction, new AbortController().signal, 'x');
+  await tick();
+  slow.fire();
+  const t3 = await waiting;
+  assert.equal(t3.reason, t('ui.book_refind_timeout')); assert.deepEqual(slow.writes, []);
+  // a busy map is a reason, not a job
+  const busy = ctlRig(async () => assert.fail('must not run'));
+  busy.busy = 'notes';
+  assert.equal((await busy.ctl.find('p', URL1, direction, new AbortController().signal, 'x')).reason, t('ui.book_refused_notes_busy'));
 });

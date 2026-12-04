@@ -49,6 +49,29 @@ export function figureUrlAt(raw: string, line: number): string | undefined {
   return undefined;
 }
 
+/**
+ * The picture an annotation on `line` (0-based) most likely means: the picture at the line or the lines beside it (`exact`), else the
+ * closest picture line inside the Detail block (`exact: false`, a guess the caller should say out loud). Undefined without any picture.
+ */
+export function nearestFigureUrl(raw: string, line: number): { url: string; exact: boolean } | undefined {
+  for (const at of [line, line - 1, line + 1]) {
+    const url = figureUrlAt(raw, at);
+    if (url) return { url, exact: true };
+  }
+  const found = detailOf(raw);
+  if (!found) return undefined;
+  const first = raw.slice(0, found.at).split("\n").length - 1;
+  const count = found.detail.split("\n").length;
+  let best: { url: string; gap: number } | undefined;
+  for (let i = 0; i < count; i++) {
+    const url = figureUrlAt(raw, first + i);
+    if (!url) continue;
+    const gap = Math.abs(first + i - line);
+    if (!best || gap < best.gap) best = { url, gap };
+  }
+  return best ? { url: best.url, exact: false } : undefined;
+}
+
 /** A picture as it stands in the note: its exact lines (line ends kept) and the exact text of its Sources entry, when there is one. */
 export interface FigureBlock {
   lines: string[];

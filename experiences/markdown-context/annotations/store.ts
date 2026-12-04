@@ -7,7 +7,7 @@ import type { Annotation, AnnotationFailure } from "./model";
  * (the store then works in memory only and reports the error). With no adapter (not desktop) it is memory only.
  */
 export const ANNOTATION_STORE_VERSION = 1;
-const FAILURES: readonly AnnotationFailure[] = ["changed", "unsupported", "no_result", "locked", "closed"];
+const FAILURES: readonly AnnotationFailure[] = ["changed", "unsupported", "no_result", "locked", "closed", "picture"];
 
 export class AnnotationStore {
   private readonly notes = new Map<string, Annotation[]>();

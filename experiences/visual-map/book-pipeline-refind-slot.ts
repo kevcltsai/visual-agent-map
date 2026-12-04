@@ -1,6 +1,6 @@
 import { t } from "../../i18n";
 import { reverseSwap, swapFigureStamped } from "../../core/book-pipeline/refind-slot";
-import type { RefindResult } from "./book-pipeline-run";
+import type { RefindDirection, RefindResult } from "./book-pipeline-run";
 import type { NoteWriteResult } from "./book-pipeline-callouts";
 
 /**
@@ -14,7 +14,7 @@ export const REFIND_UNDO_MS = 10_000;
 
 export interface RefindSlotPorts {
   /** Runs the runner's job for the picture at `url` (throws a refusal or a failure). */
-  run(path: string, url: string, signal: AbortSignal): Promise<RefindResult>;
+  run(path: string, url: string, signal: AbortSignal, direction?: RefindDirection): Promise<RefindResult>;
   /** The runner's cancel of this chapter's map. */
   cancel(path: string): void;
   /** Why the chapter's map cannot take a job now: a drive is running, or another notes or picture job holds it. */
@@ -39,6 +39,8 @@ interface Job {
   cancelled: boolean;
   timedOut: boolean;
 }
+/** What `find` did for the annotation run: the picture was swapped, or why not (`none`: the search found no other fitting picture). */
+export type FindOutcome = { replaced: true } | { replaced: false; none: boolean; reason: string };
 type Replaced = Extract<RefindResult, { kind: "replaced" }>;
 
 export class BookRefindSlot {
@@ -72,47 +74,92 @@ export class BookRefindSlot {
     void this.start(path, url);
   }
 
-  private async start(path: string, url: string): Promise<void> {
+  /**
+   * The annotation run's entry: the same job as the menu item, steered by `direction`, ended by `signal` exactly as a second press ends it.
+   * No "started" or failure notices (the annotation header and card say that); a swap shows the same undo notice with `doneMessage`.
+   */
+  async find(
+    path: string,
+    url: string,
+    direction: RefindDirection,
+    signal: AbortSignal,
+    doneMessage: string
+  ): Promise<FindOutcome> {
+    const cancelled = { replaced: false as const, none: false, reason: t("ui.book_refind_cancelled") };
+    if (this.disposed || signal.aborted) return cancelled;
+    if (this.jobs.has(path)) return { replaced: false, none: false, reason: t("ui.book_refused_notes_busy") };
+    const busy = this.ports.mapBusy(path);
+    if (busy)
+      return {
+        replaced: false,
+        none: false,
+        reason: t(busy === "drive" ? "ui.book_refused_drive_running" : "ui.book_refused_notes_busy")
+      };
+    return this.start(path, url, { direction, signal, doneMessage });
+  }
+
+  private async start(
+    path: string,
+    url: string,
+    link?: { direction: RefindDirection; signal: AbortSignal; doneMessage: string }
+  ): Promise<FindOutcome> {
     const abort = new AbortController();
     const job: Job = { abort, cancelled: false, timedOut: false };
     const timer = this.ports.setTimer(() => {
       job.timedOut = true;
       abort.abort();
     }, REFIND_TIMEOUT_MS);
+    const cancel = (): void => {
+      job.cancelled = true;
+      this.ports.cancel(path);
+      abort.abort();
+    };
+    if (link?.signal.aborted) cancel();
+    else link?.signal.addEventListener("abort", cancel, { once: true });
     this.jobs.set(path, job);
     this.ports.changed();
-    this.ports.notice(t("ui.book_refind_started"));
+    if (!link) this.ports.notice(t("ui.book_refind_started"));
     try {
-      const result = await this.ports.run(path, url, abort.signal);
-      if (!this.disposed) this.done(result);
+      const result = await this.ports.run(path, url, abort.signal, link?.direction);
+      if (this.disposed) return { replaced: false, none: false, reason: t("ui.book_refind_cancelled") };
+      return this.done(result, link?.doneMessage, !link);
     } catch (error) {
-      if (!this.disposed) this.failed(job, error);
+      const reason = this.failed(job, error);
+      if (!this.disposed && !link) this.ports.notice(reason);
+      return { replaced: false, none: false, reason };
     } finally {
+      link?.signal.removeEventListener("abort", cancel);
       this.ports.clearTimer(timer);
       this.jobs.delete(path);
       if (!this.disposed) this.ports.changed();
     }
   }
 
-  private failed(job: Job, error: unknown): void {
+  /** The message of a job that ended without a result. */
+  private failed(job: Job, error: unknown): string {
     const code = this.ports.codeOf(error);
-    if (code === "cancelled" && job.timedOut && !job.cancelled) return this.ports.notice(t("ui.book_refind_timeout"));
-    if (code === "cancelled") return this.ports.notice(t("ui.book_refind_cancelled"));
-    if (code) return this.ports.notice(this.ports.refusalText(error));
-    this.ports.notice(t("ui.book_refind_failed_0", this.ports.reasonText(error)));
+    if (code === "cancelled" && job.timedOut && !job.cancelled) return t("ui.book_refind_timeout");
+    if (code === "cancelled") return t("ui.book_refind_cancelled");
+    if (code) return this.ports.refusalText(error);
+    return t("ui.book_refind_failed_0", this.ports.reasonText(error));
   }
 
-  private done(result: RefindResult): void {
-    if (result.kind === "none") return this.ports.notice(t("ui.book_refind_none"));
-    if (result.kind === "failed") return this.ports.notice(t("ui.book_refind_service_down"));
+  private done(result: RefindResult, doneMessage: string | undefined, say: boolean): FindOutcome {
+    if (result.kind !== "replaced") {
+      const none = result.kind === "none";
+      const reason = t(none ? "ui.book_refind_none" : "ui.book_refind_service_down");
+      if (say) this.ports.notice(reason);
+      return { replaced: false, none, reason };
+    }
     this.lastUndo = result;
     this.undoNotice?.hide();
     this.undoNotice = this.ports.noticeAction(
-      `${t("ui.book_refind_done")} · `,
+      `${doneMessage ?? t("ui.book_refind_done")} · `,
       t("ui.book_note_undo_label"),
       () => void this.undo(),
       REFIND_UNDO_MS
     );
+    return { replaced: true };
   }
 
   /**

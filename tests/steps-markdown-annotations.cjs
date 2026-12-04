@@ -203,6 +203,30 @@ test('parseBatchResults reads fenced JSON, a bare array and {results}; drops unk
   assert.throws(() => parseBatchResults('42', ids), /Invalid AI annotation results/);
 });
 
+test('parseBatchResults reads a picture result only with an explains line and usable English terms; planBatch leaves a text picture to the re-find and refuses a table', () => {
+  const ids = ['t1', 't2', 't3', 't4'];
+  const raw = JSON.stringify([
+    { target: 't1', status: 'picture', explains: '  a quiet harbour  ', search: ['harbour dawn', '港口', 'harbour dawn', 'x;y'] },
+    { target: 't2', status: 'picture', explains: '   ', search: ['harbour'] },
+    { target: 't3', status: 'picture', explains: 'harbour', search: ['港口'] },
+    { target: 't4', status: 'picture', explains: 'e'.repeat(500), search: 'harbour' }
+  ]);
+  const parsed = j(parseBatchResults(raw, ids));
+  assert.deepEqual(parsed, [{ target: 't1', status: 'picture', explains: 'a quiet harbour', search: ['harbour dawn', 'x y'] }]);
+  const long = j(parseBatchResults(JSON.stringify([{ target: 't1', status: 'picture', explains: 'e'.repeat(500), search: ['harbour'] }]), ids));
+  assert.equal(long[0].explains.length, 200);
+  const doc = 'Alpha one.\n\n' + TABLE;
+  const text = { id: 't1', kind: 'text', from: 0, to: 10, original: 'Alpha one.', annotations: [{ id: 'a1', quote: 'Alpha one.', instruction: 'x' }] };
+  const table = { id: 't2', kind: 'table', from: 12, to: doc.length, original: TABLE, annotations: [{ id: 'a2', quote: 'Ann', instruction: 'x' }] };
+  const results = [{ target: 't1', status: 'picture', explains: 'harbour', search: ['harbour'] }, { target: 't2', status: 'picture', explains: 'harbour', search: ['harbour'] }];
+  const outcome = j(planBatch(doc, [text, table], results, target => ({ from: target.from, to: target.to })));
+  assert.deepEqual(outcome.pictures, [{ id: 'a1', explains: 'harbour', search: ['harbour'] }]);
+  assert.deepEqual(outcome.applied, []); assert.deepEqual(outcome.changes, []);
+  assert.deepEqual(outcome.failed, [{ id: 'a2', failure: 'unsupported' }], 'a table cannot take a picture');
+  const missing = j(planBatch(doc, [text], [], () => ({ from: 0, to: 10 })));
+  assert.deepEqual(missing.pictures, []); assert.deepEqual(missing.failed, [{ id: 'a1', failure: 'no_result' }]);
+});
+
 test('planBatch: ok edits, skipped is unsupported with the AI note, missing is no_result, a changed target is not written', () => {
   const doc = 'Alpha one. Beta two. Gamma three. Delta four.';
   const at = word => ({ from: doc.indexOf(word), to: doc.indexOf(word) + word.length });
@@ -332,6 +356,8 @@ test('store: a store without an adapter is memory only, and decodeAnnotations re
   for (const bad of ['[]', 'null', '{"version":1}', '{"version":1,"notes":[]}', '{"version":1,"notes":{"A.md":5}}', '{"version":1,"notes":{"A.md":[{"id":"x"}]}}', JSON.stringify({ version: 1, notes: { 'A.md': [{ ...sample('x'), failure: 'exploded' }] } })])
     assert.throws(() => decodeAnnotations(bad), /markdown-annotations\.json/, bad);
   assert.throws(() => decodeAnnotations('{'), { name: 'SyntaxError' });
+  const picture = { version: 1, notes: { 'A.md': [{ ...sample('p'), failure: 'picture', failureNote: 'x' }] } };
+  assert.equal(decodeAnnotations(JSON.stringify(picture))[0][1][0].failure, 'picture');
 });
 
 // ---- the annotate step -------------------------------------------------------------------------------------------------------

@@ -400,6 +400,12 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.annotation_reason_no_result": "没有应用：AI 没有回复这条注解。",
   "ui.annotation_reason_locked": "没有应用：这份笔记锁定了 AI 修改。",
   "ui.annotation_reason_closed": "没有应用：结果回来前笔记已关闭。",
+  "ui.annotation_reason_picture": "没有应用：",
+  "ui.annotation_picture_none_0": "没有找到符合“{0}”的图，原图保留。",
+  "ui.annotation_picture_not_book":
+    "注解只能换图画书章节里由书放上去的图。这里要换图，请在思维导图对话用“找图”处理这张卡片。",
+  "ui.annotation_picture_done": "已照注解换成另一张图",
+  "ui.annotation_picture_done_nearest_0": "已照注解换掉离注解最近的图（{0}）",
   "ui.annotation_reply_unreadable": "看不懂 AI 的回复，笔记没有改；注解都保留了，可以再执行一次。",
   "ui.context_ai_image_unavailable": "无法读取此图片。请使用已加载的 PNG、JPEG、WebP 或 GIF 图片。",
   "ui.context_ai_note_changed": "AI 处理期间笔记已变更，没有写入任何内容。请重新打开快捷功能再试一次。",

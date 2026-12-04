@@ -17,7 +17,7 @@ import {
 } from "../../core/book-pipeline/structure-edit";
 import { isPictureNoticeToken, splitPictureIssue } from "../../core/book-pipeline/image-slots";
 import { addTokensToPass, fixAgainPlan, wrapUpCalls } from "../../core/book-pipeline/machine";
-import { advisoryReasonsOf, severityOf } from "../../core/book-pipeline/open-issues";
+import { advisoryReasonsOf, needsReviewMustReasonOf, severityOf } from "../../core/book-pipeline/open-issues";
 import {
   bookProgress,
   type BookProgressModel,
@@ -460,7 +460,9 @@ function aiNumbers(
   for (const id of order) {
     const notice = issueOf?.(id) ?? "";
     if (/(?:^|\s)cover:off(?=\s|$)/.test(notice)) advisory++;
-    if (stageOf(id) !== "needs-review") advisory += advisoryReasonsOf(notice).length;
+    // The same rule as the page: a needs-review chapter is must-fix only with a must cause; its picture hints are advisory.
+    advisory += advisoryReasonsOf(notice).length;
+    if (stageOf(id) === "needs-review" && needsReviewMustReasonOf(notice) === undefined) open--;
     const slot = data.aiProof?.[id];
     if (!slot) continue;
     if (!slot.done && slot.step === "fix") fixing++;

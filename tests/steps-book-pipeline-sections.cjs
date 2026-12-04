@@ -534,6 +534,16 @@ test('bookExpandRequirements: the chapter goes in as data, the amount is the tar
   assert.match(closing, /This chapter's role: closing\. Deepen its own covers only/);
 });
 
+test('lengthReason: the exact under-limit boundary: one character below the minimum is under (must-fix, too short), exactly the minimum is not; the first verdict flips at 0.8x the same way', () => {
+  const { lengthReason, lengthToken } = load('core/book-pipeline/settings.ts');
+  const strict = n => lengthReason('100-200 字', '好'.repeat(n), undefined, true);
+  assert.equal(strict(99)?.kind, 'under'); assert.equal(strict(99)?.measured, 99);
+  assert.match(lengthToken(strict(99)), /^length:under:99:100-200:字:v\d+$/);
+  assert.equal(strict(100), undefined);
+  assert.equal(lengthReason('100-200 字', '好'.repeat(79))?.kind, 'under');
+  assert.equal(lengthReason('100-200 字', '好'.repeat(80)), undefined);
+});
+
 test('lengthReason: the first verdict keeps the 0.8x / 1.2x tolerance; after the fix round (strict) a chapter below the minimum is under and one above the maximum is over', () => {
   const { lengthReason } = load('core/book-pipeline/settings.ts');
   const body = '好'.repeat(90);

@@ -649,9 +649,15 @@ test('severity: the done line counts only must-fix items; advisory-only reads "N
   assert.equal(one(hard.bar, 'vam-book-done-counts').text, '4 章・AI 修了 0 處・仍有問題 1 項');
   assert.equal(one(hard.bar, 'vam-book-open-issues').text, '看仍有問題');
   assert.equal(dom.findAll(hard.bar, i => i.cls?.includes('vam-book-fix-again')).length, 1);
-  // a chapter stored as needs-review (an older run) is must-fix and its picture notice is not counted again as advisory
+  // a needs-review chapter stored by an older run with only picture tokens has no must cause: no open item, its pictures are the hint (as on the page)
   const old = bundle.bookBarState(aiData({ phase: 'done' }), undefined, id => (id === 'a' ? 'needs-review' : 'checked'), undefined, undefined, undefined, id => (id === 'a' ? 'images unmet: images:off:2' : undefined));
-  assert.equal(old.ai.open, 1); assert.equal(old.ai.advisory, 0);
+  assert.equal(old.ai.open, 0); assert.equal(old.ai.advisory, 1);
+  // "proof unmet" + a picture token: one must-fix item (the proof) and one hint (the pictures), as on the page
+  const unmet = bundle.bookBarState(aiData({ phase: 'done' }), undefined, id => (id === 'a' ? 'needs-review' : 'checked'), undefined, undefined, undefined, id => (id === 'a' ? 'proof unmet: V1 images:off:2' : undefined));
+  assert.equal(unmet.ai.open, 1); assert.equal(unmet.ai.advisory, 1);
+  // over-length only (an older run): no must item either
+  const over = bundle.bookBarState(aiData({ phase: 'done' }), undefined, id => (id === 'a' ? 'needs-review' : 'checked'), undefined, undefined, undefined, id => (id === 'a' ? 'length unmet: length:over:400:200-300:字:v2' : undefined));
+  assert.equal(over.ai.open, 0); assert.equal(over.ai.advisory, 1);
 });
 
 test('T4 done bar: 讀這本書 (mod-cta) and 分享 show only in the done state; read opens the root, share calls the callback; three languages', () => {

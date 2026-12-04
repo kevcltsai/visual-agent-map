@@ -7,6 +7,7 @@
  * wrote is escaped text (`escapeMarkdownText`) before it reaches the note.
  */
 import { instructionLanguageOf, translate, translateNote, type ContentLanguage, type TranslationKey } from "../../i18n";
+import { coverOffToken } from "./cover";
 import { escapeMarkdownText } from "./text";
 
 export interface BookOpenIssue {
@@ -48,6 +49,33 @@ export function advisoryReasonsOf(issue: string): string[] {
   if (/(?:^|\s)length:over:\d+:/.test(issue)) out.push("too_long");
   if (/^source notice:.*\bfacts_unverified\b/.test(issue)) out.push("facts_unverified");
   return out;
+}
+
+/**
+ * The must-fix reason of a needs-review chapter's status line, `""` when it is must-fix with no cause the line names, `undefined` when it
+ * is not must-fix at all (only the cover, or only picture/length notices: those are advisory items). The page and the bar both use this.
+ */
+export function needsReviewMustReasonOf(issue: string): string | undefined {
+  if (issue.trim() === `images unmet: ${coverOffToken}`) return undefined;
+  const reason = /length:under/.test(issue)
+    ? "too_short"
+    : /no_body|no_text/.test(issue)
+      ? "no_text"
+      : /hand_edited/.test(issue)
+        ? "hand_edited"
+        : /^(plan|write|proof) failed/.test(issue)
+          ? "step_failed"
+          : "";
+  const found =
+    reason ||
+    (/fix interrupted/.test(issue)
+      ? "fix_interrupted"
+      : /^proof unmet/.test(issue)
+        ? "proof_unmet"
+        : /^structure unmet/.test(issue)
+          ? "structure_unmet"
+          : "");
+  return !found && advisoryReasonsOf(issue).length ? undefined : found;
 }
 
 interface IssueSource {

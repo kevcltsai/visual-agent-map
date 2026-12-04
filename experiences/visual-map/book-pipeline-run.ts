@@ -66,6 +66,7 @@ import {
 } from "../../core/book-pipeline/refind-slot";
 import {
   advisoryReasonsOf,
+  needsReviewMustReasonOf,
   composeOpenIssuesNote,
   openIssuePictures,
   severityOf,
@@ -4730,31 +4731,10 @@ export class BookPipelineRuns {
         pushAdvisory();
         continue;
       }
-      const issue = String(card?.fields.pipelineIssue ?? "");
-      // Only the cover is the reason to look: the cover item above says it, a chapter-status line would be empty.
-      if (issue.trim() === `images unmet: ${coverOffToken}`) continue;
-      const reason = /length:under/.test(issue)
-        ? "too_short"
-        : /no_body|no_text/.test(issue)
-          ? "no_text"
-          : /hand_edited/.test(issue)
-            ? "hand_edited"
-            : /^(plan|write|proof) failed/.test(issue)
-              ? "step_failed"
-              : "";
-      // What the status line itself says, once none of the older causes is: the reason a person can act on. Picture tokens are never that reason.
-      const found =
-        reason ||
-        (/fix interrupted/.test(issue)
-          ? "fix_interrupted"
-          : /^proof unmet/.test(issue)
-            ? "proof_unmet"
-            : /^structure unmet/.test(issue)
-              ? "structure_unmet"
-              : "");
-      // Only picture notices on the line: they are the advisory items, there is no must-fix item.
-      if (!found && advisoryReasonsOf(issue).length) {
-        pushAdvisory();
+      // Only the cover, or only picture notices, on the line: the cover item / the advisory items say it, there is no must-fix item.
+      const found = needsReviewMustReasonOf(notice);
+      if (found === undefined) {
+        if (advisoryReasonsOf(notice).length) pushAdvisory();
         continue;
       }
       issues.push({

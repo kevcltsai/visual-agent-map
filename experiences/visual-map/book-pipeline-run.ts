@@ -6669,6 +6669,7 @@ export class BookPipelineRuns {
     let result: ProofResult | undefined = findStoredProof(card.detail, key);
     if (!result) {
       // A whole-card failure keeps the judgments already made (the structure items) in the research notes; the card still needs a human.
+      const group = await this.authorGroupOf(drive, nodeId, card.prompt);
       const call = this.ports
         .runProofread(
           {
@@ -6678,7 +6679,8 @@ export class BookPipelineRuns {
             title: card.title,
             role: drive.cards.get(nodeId)?.role,
             chapters: await this.proofChapters(drive, nodeId, card),
-            readerNotes: readerCallouts(card.detail)
+            readerNotes: readerCallouts(card.detail),
+            ...(group ? { group } : {})
           },
           { signal, admission: drive.admission }
         )

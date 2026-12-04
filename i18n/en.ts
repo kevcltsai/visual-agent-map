@@ -2511,6 +2511,8 @@ export const en = {
   "detail.book_check_names_0": "Write the names as the chapter titles do: {0}",
   "detail.book_check_preview_0":
     "The intro is a guide only, with at most one or two sentences of preview for each later chapter; it previews too much of: {0}",
+  "detail.book_check_section_heading_0":
+    "The chapter page is a guide only: do not open a heading for a section; remove the headings that name these sections and mention each in one sentence at most: {0}",
   "detail.book_proof_unverified": "to check",
   "detail.book_proof_failed_0": "Failed: {0}",
   "detail.book_proof_author_model_0": "Author model: {0}",

@@ -2358,6 +2358,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "detail.book_check_voice_0": "删除或改写这些研究、处理过程口吻的句子（直接写事实，来源放在“来源”）：{0}",
   "detail.book_check_names_0": "人名请按章名的写法：{0}",
   "detail.book_check_preview_0": "导读章只做导览，每个后续章节最多预告一两句；这些章节预告过多：{0}",
+  "detail.book_check_section_heading_0": "章页只做导读，不为小节另开标题；请移除这些以小节名开的标题，每个小节最多一句带过：{0}",
   "detail.book_proof_unverified": "待查",
   "detail.book_proof_failed_0": "失败：{0}",
   "detail.book_proof_author_model_0": "作者模型：{0}",

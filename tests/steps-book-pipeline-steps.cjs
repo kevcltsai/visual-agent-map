@@ -1444,3 +1444,35 @@ test('regression (ch3 shape from 12-04): points that are the four section titles
   // without the sections the same reply is accepted as it always was (the old reading)
   assert.equal(cardPlan.cardPlanStep.parse(raw, scopeRequest(undefined)).points.length, 4);
 });
+
+test('T3 R1: a chapter page with a ### heading that names one of its own sections is unmet with a note in every language; a section and a page without such a heading are not', () => {
+  const items = ['N1', 'V1', 'R1'].map(id => ({ id, type: 'structure', status: 'met', note: '', sources: [] }));
+  const result = { aggregate: 'checked', items };
+  const sections = ['光的來源', '眼睛的構造'];
+  const titles = ['感知', ...sections];
+  const page = '本章談感知。\n\n### 光的來源\n\n光很重要。\n\n### 結語\n\n完。';
+  const r1 = (body, context) => prose.applyProseChecks(result, body, titles, context).items.find(item => item.id === 'R1');
+  assert.equal(r1(page, { language: 'zh-TW', sections }).status, 'unmet');
+  assert.equal(r1(page, { language: 'zh-TW', sections }).note, '章頁只做導讀，不為小節另開標題；請移除這些以小節名開的標題，每個小節最多一句帶過：〈光的來源〉');
+  assert.equal(r1(page, { language: 'zh-CN', sections }).note, r1(page, { language: 'zh-TW', sections }).note, 'zh-CN interface writes notes in the note language');
+  assert.match(r1(page, { language: 'en', sections }).note, /^The chapter page is a guide only/);
+  assert.equal(prose.applyProseChecks(result, page, titles, { language: 'zh-TW', sections }).aggregate, 'needs-review');
+  assert.equal(prose.applyProseChecks(result, page, titles, { language: 'zh-TW' }), result, 'a section (no sections given) is not affected');
+  assert.equal(prose.applyProseChecks(result, '本章談感知，光的來源與眼睛的構造各有一節。\n\n### 結語\n\n完。', titles, { language: 'zh-TW', sections }), result, 'a sentence naming a section and an unrelated heading are fine');
+  assert.deepEqual(plain(prose.sectionHeadingHits(page, sections)), ['光的來源']);
+});
+
+test('T3 runProofread: a card of a chapter group sends the group scope to the proofread and a page heading naming a section makes R1 unmet; with no group the prompt has no scope sentence', async () => {
+  const list = [...checklist, ...prose.BOOK_CHECKS];
+  const group = { self: 'page', page: { title: '感知', covers: 'c', points: ['a'], owns: ['導讀'], leaves: [] }, sections: [{ title: '光的來源', owns: ['光的故事'], leaves: [{ topic: '眼睛', to: '眼睛的構造' }] }] };
+  const allMet = [item('C1'), item('C2', 'met', ['https://example.org/a']), item('N1'), item('V1'), item('R1')];
+  const body = `${BODY}\n\n### 光的來源\n\n光。`;
+  const h = harness({ answer: reply(allMet), events: [search('q'), page('https://example.org/a')] });
+  const result = await proofMod.runProofread(h.proofCalls, proofRequest({ body, checklist: list, title: '感知', group, chapters: [{ title: '感知', covers: 'c' }, { title: '光的來源', covers: 'd' }] }), { signal: signal() });
+  const [prompt] = h.runs[0];
+  assert.ok(prompt.includes('光的故事') && prompt.includes('眼睛 -> 眼睛的構造') && prompt.includes('"thisCard":true'));
+  assert.equal(result.items.find(entry => entry.id === 'R1').status, 'unmet');
+  const bare = harness({ answer: reply(allMet), events: [search('q'), page('https://example.org/a')] });
+  await proofMod.runProofread(bare.proofCalls, proofRequest({ body: BODY, checklist: list, title: '感知' }), { signal: signal() });
+  assert.ok(!bare.runs[0][0].includes('Repetition also covers'));
+});

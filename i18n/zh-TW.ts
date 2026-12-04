@@ -2358,6 +2358,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "detail.book_check_voice_0": "刪除或改寫這些研究、處理過程口吻的句子（直接寫事實，來源放在「來源」）：{0}",
   "detail.book_check_names_0": "人名請照章名的寫法：{0}",
   "detail.book_check_preview_0": "導讀章只做導覽，每個後續章節最多預告一兩句；這些章節預告過多：{0}",
+  "detail.book_check_section_heading_0": "章頁只做導讀，不為小節另開標題；請移除這些以小節名開的標題，每個小節最多一句帶過：{0}",
   "detail.book_proof_unverified": "待查",
   "detail.book_proof_failed_0": "失敗：{0}",
   "detail.book_proof_author_model_0": "作者模型：{0}",

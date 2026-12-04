@@ -20,6 +20,8 @@ import type {
   AiProofRun
 } from "../../core/steps/book-pipeline/ai-proof";
 import type { AiFixRequest } from "../../core/steps/book-pipeline/ai-fix";
+import type { ChapterReadCard, ChapterReadRequest } from "../../core/steps/book-pipeline/chapter-read";
+import { chapterOverlap } from "../../core/book-pipeline/chapter-overlap";
 import {
   aiProofBody,
   aiProofKey,
@@ -89,6 +91,10 @@ import {
   applyAiFix,
   applyAiProof,
   applyAiStopped,
+  markReadThrough,
+  pauseReadThroughBudget,
+  readThroughEntry,
+  type ReadThroughChapter,
   beginAiStep,
   isAiCurrent,
   BOOK_PROOF_BUSY,
@@ -633,6 +639,8 @@ export interface BookPipelinePorts {
   aiProof?(request: AiProofRequest, run: AiProofRun): Promise<AiProofReview>;
   /** Production: `runAiFix(aiCalls, request, run)`: the author model's edits for the problems the proofread found. */
   aiFix?(request: AiFixRequest, run: { signal: AbortSignal; admission?: AdmissionContext }): Promise<RawAiEdit[]>;
+  /** Production: `runChapterRead(aiCalls, request, run)`: the author model's cut-only edits for one chapter page and its sections. Absent: no read-through. */
+  chapterRead?(request: ChapterReadRequest, run: { signal: AbortSignal; admission?: AdmissionContext }): Promise<RawAiEdit[]>;
   /** The whole-book proofread (its request and runner come with the book step). */
   aiBookProof?(request: AiBookProofRequest, run: AiProofRun): Promise<AiProofReview>;
   /** A drive of the map has ended (any way); queued work waits for this. Optional: fire and forget. */
@@ -3386,7 +3394,8 @@ export class BookPipelineRuns {
       await drive.store.commit(state => invalidateStaleAiChapters(state));
       const plan = nextActions(drive.store.state, this.stagesOf(drive), drive.busy, {
         aiProof: !!this.ports.aiProof && !!this.ports.aiFix && !!this.ports.aiBookProof && !drive.job,
-        authorPending: new Set(drive.fixable.keys())
+        authorPending: new Set(drive.fixable.keys()),
+        ...(this.ports.chapterRead ? { readThrough: this.readThroughChapters(drive) } : {})
       });
       if (plan.hold === "global_failed") drive.failure = drive.reasons.get("global") ?? "failed";
       if (plan.hold) break;
@@ -3427,6 +3436,25 @@ export class BookPipelineRuns {
           inflight.set(
             key,
             this.aiChapter(drive, key, action.type === "ai_fix" ? "fix" : "proof").finally(() => {
+              drive.busy.delete(key);
+              inflight.delete(key);
+              postDone(key);
+            })
+          );
+        } else if (action.type === "book_read_through") {
+          if (drive.post.size >= BOOK_POST_POOL) continue;
+          // The automatic redos go first: the read-through reads the chapters as they end up.
+          if (await this.startFixes(drive)) {
+            changed = true;
+            continue;
+          }
+          const key = `#read:${action.nodeId}`;
+          drive.busy.add(key);
+          drive.post.add(key);
+          started++;
+          inflight.set(
+            key,
+            this.readThroughChapter(drive, action.nodeId).finally(() => {
               drive.busy.delete(key);
               inflight.delete(key);
               postDone(key);
@@ -4325,6 +4353,155 @@ export class BookPipelineRuns {
       report(`failed:${code(outcome.kind === "failed" ? outcome.reason : "failed")}`);
     }
   }
+  /** The chapter pages that have sections, each with its cards (the page, then its sections). */
+  private readThroughChapters(drive: Drive): ReadThroughChapter[] {
+    const structure = this.structureOf(drive, effectiveOrder(drive.store.state));
+    return structure.chapters.flatMap(id => {
+      const sections = structure.sectionsOf(id);
+      return sections.length ? [{ id, group: [id, ...sections] }] : [];
+    });
+  }
+
+  /**
+   * The read-through of one chapter page with its sections (one author call, cut-only edits): repetition is cut from the card that does not
+   * own the material, or cut down to a pointer. Never a gate: the overlap before and after goes into the log. A stop, a late reply, a
+   * changed card or a budget pause writes nothing and leaves the chapter unread, so a resume reads it again.
+   */
+  private async readThroughChapter(drive: Drive, pageId: string): Promise<void> {
+    const chapter = this.readThroughChapters(drive).find(each => each.id === pageId);
+    const signal = drive.controller.signal;
+    if (!chapter || !this.ports.chapterRead) return;
+    const state = drive.store.state;
+    const fence = { runId: state.runId, stopEpoch: state.stopEpoch ?? 0 };
+    const expected = readThroughEntry(state, chapter);
+    const chapters = this.readThroughChapters(drive);
+    const startedAt = Date.parse(this.ports.now());
+    const report = (result: string, counts: Record<string, number> = {}): void =>
+      this.ports.log(
+        formatPipelineLog({
+          event: "chapter_read",
+          runId: fence.runId,
+          card: pageId,
+          step: "proof",
+          attempt: 0,
+          result,
+          ms: Math.max(0, Date.parse(this.ports.now()) - startedAt || 0),
+          counts
+        })
+      );
+    // Nothing to ask or write: the chapter is marked read (no call), so the proofread is not held up.
+    const finish = async (result: string, counts: Record<string, number> = {}): Promise<void> => {
+      const done = await drive.store.commit(current => markReadThrough(current, fence, chapters, chapter, expected, {}, true));
+      report(done?.accepted ? result : "dropped", counts);
+    };
+    try {
+      const cards: { id: string; raw: string; card: ChapterReadCard; writable: boolean; prompt: string }[] = [];
+      for (const id of chapter.group) {
+        const info = drive.cards.get(id);
+        const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
+        if (!card) return finish("skipped:unreadable");
+        const scope = parseCardScope(card.prompt) ?? { owns: [], leaves: [] };
+        cards.push({
+          id,
+          raw: card.raw,
+          prompt: card.prompt,
+          writable: !card.aiLocked && mayRewriteRaw(card.raw),
+          card: {
+            number: cards.length + 1,
+            title: card.title,
+            role: id === pageId ? "page" : "section",
+            ...scope,
+            text: aiProofBody(chapterBody(card.detail))
+          }
+        });
+      }
+      if (this.dead(drive)) return;
+      // An older plan (no scope lines on the page) has nothing to read by; a group nothing of which may be written needs no call.
+      if (!parseCardScope(cards[0].prompt)) return finish("skipped:no_scope");
+      if (!cards.some(each => each.writable)) return finish("skipped:locked");
+      const shown = cards.filter(each => each.card.text);
+      if (shown.length < 2 || !cards[0].card.text) return finish("skipped:no_text");
+      const rootInfo = drive.cards.get(drive.rootId);
+      const root = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
+      const ownerLength = root ? effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length : undefined;
+      const sectionTexts = cards.slice(1).map(each => each.card.text);
+      const before = chapterOverlap(cards[0].card.text, sectionTexts);
+      const edits = (
+        await untilAborted(
+          signal,
+          this.ports.chapterRead(
+            { ...this.base(drive, drive.config.authorModel), cards: shown.map(each => each.card) },
+            { signal, admission: drive.admission }
+          )
+        )
+      ).map((edit, at) => ({ ...edit, id: `R${at + 1}` }));
+      if (this.dead(drive)) return;
+      const alive = (): boolean => {
+        const now = drive.store.state;
+        return !this.dead(drive) && !signal.aborted && now.runId === fence.runId && now.status === "running" && (now.stopEpoch ?? 0) === fence.stopEpoch;
+      };
+      if (!alive()) return report("dropped");
+      let applied = 0;
+      let refused = 0;
+      const changedBodies: Record<string, string> = {};
+      let discarded = false;
+      for (const each of shown) {
+        const mine = edits.filter(edit => edit.chapter === each.card.number);
+        if (!mine.length) continue;
+        if (!each.writable) {
+          refused += mine.length;
+          continue;
+        }
+        const range = root ? lengthRange(cardLengthSetting(ownerLength, each.id === pageId && !!parseCardScope(each.prompt))) : undefined;
+        const result = applyAiEdits(detailBlockOf(each.raw) ?? "", mine, mine, {
+          shown: each.card.text,
+          cutOnly: true,
+          ...(range ? { length: { unit: range.unit, min: range.min } } : {})
+        });
+        refused += result.outcomes.filter(outcome => !outcome.applied).length;
+        if (result.applied === 0) continue;
+        const path = await this.stillOnMap(drive, each.id);
+        if (!path) throw new Error("card_removed");
+        if (!(await this.ensureBackup(drive, each.id, path, each.raw))) throw new Error("backup_failed");
+        const next = programStampRaw(each.raw, replaceDetailBlock(each.raw, result.text));
+        const written = await this.ports.updateNoteRawGuarded(path, () => next, {
+          expectedContent: each.raw,
+          authorize: alive
+        });
+        if (written === "discarded") {
+          discarded = true;
+          break;
+        }
+        applied += result.applied;
+        const after = await this.ports.readCard(path).catch(() => undefined);
+        changedBodies[each.id] = aiProofBody(chapterBody(after?.detail ?? result.text));
+      }
+      const afterTexts = cards.map(each => changedBodies[each.id] ?? each.card.text);
+      const overlapAfter = chapterOverlap(afterTexts[0], afterTexts.slice(1));
+      const done = await drive.store.commit(current =>
+        markReadThrough(current, fence, chapters, chapter, expected, changedBodies, !discarded)
+      );
+      report(discarded || !done?.accepted ? "dropped" : "ok", {
+        edits: edits.length,
+        applied,
+        refused,
+        overlapBefore: Math.round(before.traceRate * 100),
+        overlapAfter: Math.round(overlapAfter.traceRate * 100)
+      });
+    } catch (error) {
+      if (this.dead(drive)) return;
+      const outcome = this.classify(drive, error);
+      if (outcome.kind === "budget") {
+        await drive.store.commit(current => pauseReadThroughBudget(current, fence));
+        drive.controller.abort();
+        return report("budget");
+      }
+      if (outcome.kind === "cancelled") return report("cancelled");
+      // The read-through is polish: a failed call marks the chapter read (logged) so the proofread goes on.
+      await finish(`failed:${code(outcome.kind === "failed" ? outcome.reason : "failed")}`);
+    }
+  }
+
   /** The issues of the closing page, as items: open AI findings, an unfinished proofread, chapters still needing a look. */
   private async openIssuesOf(drive: Drive): Promise<{ checked: number; issues: BookOpenIssue[] }> {
     const state = drive.store.state;

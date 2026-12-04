@@ -46,6 +46,8 @@ export type PipelineAction =
   /** Every chapter is done: the whole-book AI proofread, or the fix across chapters it asked for. */
   | { type: "book_ai_proof" }
   | { type: "book_ai_fix" }
+  /** Every chapter is done: the author reads one chapter page with its sections once (cut-only), before the whole-book proofread. */
+  | { type: "book_read_through"; nodeId: string }
   | { type: "advance_phase" };
 
 /** The busy key of the whole-book AI proofread and its fix (never a card id). */
@@ -156,6 +158,8 @@ export function nextActions(
     /** The runner can run the AI proofread (chapter and book). */ aiProof?: boolean;
     /** Chapters whose author side is not settled: an automatic redo (and its expansion) is queued, so their text will still change. */
     authorPending?: ReadonlySet<string>;
+    /** The runner can run the chapter read-through: the chapter pages that have sections, each with its cards (page first). */
+    readThrough?: readonly ReadThroughChapter[];
   } = {}
 ): PipelinePlan {
   if (data.status === "stopped") return { actions: [], hold: data.pauseReason === "budget" ? "budget" : "stopped" };
@@ -176,8 +180,11 @@ export function nextActions(
   if (data.phase === "gate2") {
     if (gateWaitsForPerson(data, "final")) return { actions: [], hold: "gate2" };
     // An older run parked at gate 2: the whole-book AI proofread still runs, then the run is done.
-    if (options.aiProof && bookProofDue(data))
-      return busy.size ? { actions: [] } : { actions: [bookProofAction(data)] };
+    if (options.aiProof && bookProofDue(data)) {
+      if (busy.size) return { actions: [] };
+      const reads = readThroughActions(data, options.readThrough);
+      return { actions: reads.length ? reads : [bookProofAction(data)] };
+    }
     return busy.size ? { actions: [] } : { actions: [{ type: "advance_phase" }] };
   }
   const actions: PipelineAction[] = [];
@@ -234,8 +241,30 @@ export function nextActions(
   if (actions.length) return { actions };
   // Nothing left to start. Busy cards are still working; otherwise the phase is complete.
   if (busy.size) return { actions: [] };
-  if (data.phase === "writing" && options.aiProof && bookProofDue(data)) return { actions: [bookProofAction(data)] };
+  if (data.phase === "writing" && options.aiProof && bookProofDue(data)) {
+    const reads = readThroughActions(data, options.readThrough);
+    return { actions: reads.length ? reads : [bookProofAction(data)] };
+  }
   return { actions: [{ type: "advance_phase" }] };
+}
+
+/* ---- The chapter read-through: one call per chapter page with sections, before the whole-book proofread ---- */
+
+/** A chapter page with sections and its cards (the page first, then each section). */
+export interface ReadThroughChapter {
+  id: string;
+  group: readonly string[];
+}
+/** The read-through's mark of a chapter: its page and the revisions of its cards. A rewrite of any of them changes it, so the chapter is read again. */
+export const readThroughEntry = (data: BookPipelineData, chapter: ReadThroughChapter): string =>
+  `${chapter.id}:${chapter.group.map(id => cardRevision(data, id)).join(".")}`;
+/** The chapters still to read. None once the whole-book proofread has begun (an older run), or for the chapters already marked. */
+function readThroughActions(data: BookPipelineData, chapters: readonly ReadThroughChapter[] = []): PipelineAction[] {
+  if (data.bookProof) return [];
+  const read = new Set(data.readThrough?.chapters ?? []);
+  return chapters
+    .filter(chapter => !read.has(readThroughEntry(data, chapter)))
+    .map(chapter => ({ type: "book_read_through", nodeId: chapter.id }));
 }
 
 /* ---- The independent AI proofread (a chapter's, then the book's) and its in-place fixes ---- */
@@ -605,6 +634,49 @@ export function applyAiFailure(data: BookPipelineData, token: AiToken): Committe
   next.revision++;
   return { state: next, accepted: true, ...(slot.done ? { finished: true } : {}) };
 }
+/**
+ * A chapter read-through finished (its cards' text as written is in `changed`: card id -> its proofread text after the cut): the cards
+ * that changed take a new revision and keep their chapter proofread (`aiProof` key follows); with `complete` the chapter is marked read.
+ * Not accepted (nothing changes) when the run was stopped or replaced since the call began, or the chapter's cards changed meanwhile
+ * (`expected` is the mark the chapter had when the call began).
+ */
+export function markReadThrough(
+  data: BookPipelineData,
+  fence: { runId: string; stopEpoch: number },
+  chapters: readonly ReadThroughChapter[],
+  chapter: ReadThroughChapter,
+  expected: string,
+  changed: Readonly<Record<string, string>>,
+  complete: boolean
+): Committed {
+  if (data.runId !== fence.runId || data.status !== "running" || (data.stopEpoch ?? 0) !== fence.stopEpoch)
+    return { state: data, accepted: false };
+  if (data.bookProof || readThroughEntry(data, chapter) !== expected) return { state: data, accepted: false };
+  const next = clone(data);
+  for (const [id, body] of Object.entries(changed)) {
+    if (!effectiveOrder(next).includes(id)) continue;
+    next.revisions[id] = cardRevision(next, id) + 1;
+    const own = next.aiProof?.[id];
+    if (own) next.aiProof = { ...next.aiProof, [id]: { ...own, key: aiProofKey(cardRevision(next, id), body) } };
+  }
+  const read = (next.readThrough?.chapters ?? []).filter(entry => !entry.startsWith(`${chapter.id}:`));
+  if (complete) read.push(readThroughEntry(next, chapter));
+  next.readThrough = { done: chapters.every(each => read.includes(readThroughEntry(next, each))), chapters: read };
+  next.revision++;
+  return { state: next, accepted: true };
+}
+/** The budget ran out during a read-through call: the run pauses for it; nothing was written, the chapter stays unread. */
+export function pauseReadThroughBudget(data: BookPipelineData, fence: { runId: string; stopEpoch: number }): Committed {
+  if (data.runId !== fence.runId || data.status !== "running" || (data.stopEpoch ?? 0) !== fence.stopEpoch)
+    return { state: data, accepted: false };
+  const next = clone(data);
+  next.status = "stopped";
+  next.pauseReason = "budget";
+  delete next.failureCode;
+  next.revision++;
+  return { state: next, accepted: true };
+}
+
 /** An AI call was stopped (or the budget ran out): the attempt is given back, nothing is written; with `budget` the run pauses for it. */
 export function applyAiStopped(data: BookPipelineData, token: AiToken, budget: boolean): Committed {
   if (data.runId !== token.runId) return { state: data, accepted: false };

@@ -6753,3 +6753,122 @@ test('T2 old plan: a chapter with sections whose plan has no 負責 line keeps t
   assert.equal(page.group, undefined);
   assert.match((await r.note(1)).pipelineIssue ?? '', /length unmet/, 'the old chapter page is still held to the owner 3000-5000');
 });
+
+// ---- T4b (book-chapter-scope): the chapter read-through in the run ----
+const RT_DUP = '這一句話其實屬於小節，章頁不該再講一次。';
+const RT_SECTION_OF = { 2: 1, 4: 3 };
+/** A book of one root and chapter pages (nodes 1, 3) with a section each (nodes 2, 4); `read` answers the read-through call. */
+const rtRig = async (read, { chapters = 1, ports = {}, script = {} } = {}) => {
+  const calls = []; const order = [];
+  const titles = ['RtRoot', 'RtChap1', 'RtSec1', 'RtChap2', 'RtSec2'].slice(0, 1 + chapters * 2);
+  const r = await rig({
+    ai: true, nested: true, titles,
+    script: { ...SCOPED, aiBookProof: async () => { order.push('book'); return { checks: [], prior: [], dropped: {} }; }, ...script },
+    ports: { chapterRead: async (request, run) => { calls.push(request); order.push('read'); await run.admission.reserve(); return read(request, calls.length, run); }, ...ports }
+  });
+  if (chapters > 1) await r.repo.updateMap(r.mapPath, d => { d.nodes[4].parentId = d.nodes[3].id; });
+  await r.repo.writeBookSettings(r.nodes[0].path, { length: '每章 3000–5000 字' });
+  r.script.author = async input => {
+    await input.admission.reserve();
+    const at = r.nodes.findIndex(n => n.id === input.nodeId);
+    const body = at === 0 ? 'SecretBody root' : RT_SECTION_OF[at] ? `${'乙'.repeat(3200)}${RT_DUP}` : `${'甲'.repeat(400)}${RT_DUP}${'甲'.repeat(400)}`;
+    const out = await r.repo.updateNoteGuarded(input.path, { detail: input.requirements !== undefined ? fixOf(body) : body }, { authorize: input.authorize, finalize: input.finalize });
+    return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
+  };
+  return { ...r, calls, order };
+};
+const cutDup = request => [{ id: 'E1', chapter: 1, quote: RT_DUP, replacement: '' }];
+const readLogs = r => r.stat.logs.filter(line => /chapter_read/.test(line));
+
+test('T4b read-through: a chapter with sections is read once, after the chapter proofread and before the book proofread; the cut lands on the page only, its proofread is not reopened', async () => {
+  const r = await rtRig(async request => cutDup(request));
+  await runToEnd(r);
+  assert.equal(r.calls.length, 1, 'one call for the one chapter page');
+  same(r.calls[0].cards.map(c => [c.role, c.title]), [['page', 'PageChap'.replace('Page', 'Rt')], ['section', 'RtSec1']].map(([a, b]) => [a, a === 'page' ? 'RtChap1' : b]));
+  assert.equal(r.calls[0].model, 'm2', 'the author model');
+  assert.doesNotMatch((await r.note(1)).detail, new RegExp(RT_DUP), 'repetition cut from the page');
+  assert.match((await r.note(2)).detail, new RegExp(RT_DUP), 'the section that owns it keeps its text');
+  const s = await r.state();
+  assert.equal(s.readThrough.done, true); assert.equal(s.readThrough.chapters.length, 1);
+  assert.deepEqual(r.order, ['read', 'book'], 'the read-through comes before the book proofread');
+  assert.equal(aiRuns(r, 'proof', 'RtChap1').length, 1, 'the chapter proofread is not asked again after the cut');
+  assert.equal(s.phase, 'done');
+  const log = readLogs(r);
+  assert.equal(log.length, 1);
+  assert.match(log[0], /edits=1/); assert.match(log[0], /applied=1/); assert.match(log[0], /refused=0/); assert.match(log[0], /overlapBefore=\d+/); assert.match(log[0], /overlapAfter=\d+/);
+});
+
+test('T4b read-through: a flat book (no sections) never calls it and keeps no state for it', async () => {
+  const calls = [];
+  const r = await rig({ ai: true, ports: { chapterRead: async request => { calls.push(request); return []; } } });
+  await runToEnd(r);
+  assert.equal(calls.length, 0);
+  const s = await r.state();
+  assert.equal(s.readThrough, undefined); assert.equal(s.phase, 'done');
+});
+
+test('T4b read-through: an answer that adds text, or is longer than its quote, is refused; the chapter is marked read and the text is as written', async () => {
+  const r = await rtRig(async () => [{ id: 'E1', chapter: 1, quote: RT_DUP, replacement: `${RT_DUP}還多了一句新寫的話。` }, { id: 'E2', chapter: 2, quote: RT_DUP, replacement: '新' }]);
+  await runToEnd(r);
+  assert.match((await r.note(1)).detail, new RegExp(RT_DUP));
+  assert.doesNotMatch((await r.note(1)).detail, /新寫的話/);
+  assert.doesNotMatch((await r.note(2)).detail, new RegExp(RT_DUP), 'the section\'s own edit is a cut (shorter than its quote) and is applied');
+  const s = await r.state();
+  assert.equal(s.readThrough.done, true);
+  assert.match(readLogs(r)[0], /applied=1/, 'the shorter replacement of the section is a cut and is applied');
+  assert.match(readLogs(r)[0], /refused=1/);
+});
+
+test('T4b read-through: a stop during the call writes nothing; the late reply is dropped; the resume reads the chapter again', async () => {
+  const hold = defer(); let reached = false;
+  const r = await rtRig(async (request, n) => { if (n === 1) { reached = true; await hold.promise; } return cutDup(request); });
+  const raw = () => r.raw(1);
+  await r.runs.start(r.mapPath);
+  const first = r.runs.confirmGate1(r.mapPath).catch(() => undefined);
+  while (!reached) await tick();
+  const before = raw();
+  await r.runs.stop(r.mapPath);
+  hold.resolve();
+  await first; while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  assert.equal(raw(), before, 'the chapter is as it was');
+  const stopped = await r.state();
+  assert.equal(stopped.status, 'stopped'); assert.equal(stopped.readThrough, undefined);
+  assert.equal(r.order.includes('book'), false);
+  await r.runs.resume(r.mapPath);
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  assert.equal(r.calls.length, 2, 'read again');
+  assert.doesNotMatch((await r.note(1)).detail, new RegExp(RT_DUP));
+  assert.equal((await r.state()).phase, 'done');
+});
+
+test('T4b read-through: a budget pause in one chapter keeps the chapter that was read; the resume reads only the one that is not done', async () => {
+  const firstDone = defer(); let broke = false;
+  const r = await rtRig(async (request, n, run) => {
+    if (request.cards[0].title === 'RtChap2' && !broke) { broke = true; await firstDone.promise; await settle(); for (;;) await run.admission.reserve(); }
+    if (request.cards[0].title === 'RtChap1') { setImmediate(firstDone.resolve); }
+    return cutDup(request);
+  }, { chapters: 2 });
+  await runToEnd(r);
+  let s = await r.state();
+  assert.equal(s.status, 'stopped'); assert.equal(s.pauseReason, 'budget');
+  assert.equal(s.readThrough.done, false); assert.equal(s.readThrough.chapters.length, 1);
+  assert.doesNotMatch((await r.note(1)).detail, new RegExp(RT_DUP), 'chapter 1 was cut');
+  assert.match((await r.note(3)).detail, new RegExp(RT_DUP), 'chapter 2 is as it was');
+  assert.equal(r.order.includes('book'), false);
+  const before = r.calls.length;
+  await r.runs.resume(r.mapPath, { addTokens: 5_000_000 });
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  const again = r.calls.slice(before);
+  assert.equal(again.length, 1); assert.equal(again[0].cards[0].title, 'RtChap2');
+  assert.doesNotMatch((await r.note(3)).detail, new RegExp(RT_DUP));
+  s = await r.state();
+  assert.equal(s.readThrough.done, true); assert.equal(s.phase, 'done');
+});
+
+test('T4b read-through: an AI-locked group (nothing may be written) is not called, and the chapter is marked read', async () => {
+  const locked = await rtRig(async request => cutDup(request));
+  await locked.repo.writeAiLocked(locked.nodes[1].path, true); await locked.repo.writeAiLocked(locked.nodes[2].path, true);
+  await runToEnd(locked);
+  assert.equal(locked.calls.length, 0, 'nothing in the group may be written: no call');
+  assert.equal((await locked.state()).readThrough.done, true);
+});

@@ -78,6 +78,7 @@ import { createPictureFetch } from "./experiences/visual-map/picture-transport";
 import { runDrawDiagrams } from "./core/steps/book-pipeline/draw-diagrams";
 import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
 import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
+import { runChapterRead } from "./core/steps/book-pipeline/chapter-read";
 import { COMMONS_API } from "./core/book-pipeline/commons-search";
 import { downloadCover, saveCover } from "./core/book-pipeline/cover-download";
 import { withCover } from "./experiences/visual-map/card-cover";
@@ -942,6 +943,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     runProofread: (request, run) => runProofread(this.aiCalls, request, run),
     aiProof: (request, run) => runAiProof(this.aiCalls, request, run),
     aiFix: (request, run) => runAiFix(this.aiCalls, request, run),
+    chapterRead: (request, run) => runChapterRead(this.aiCalls, request, run),
     aiBookProof: (request, run) => runAiBookProof(this.aiCalls, request, run),
     findImages: (request, run) => runFindImages(this.aiCalls, request, run),
     lookAtImage: (request, run) => runImageFitCheck(this.aiCalls, request, run),

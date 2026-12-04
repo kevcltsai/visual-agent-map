@@ -1345,3 +1345,58 @@ test('AiCalls: the call tells the admission context what it spent, with no usage
   await assert.rejects(r.send({ reserve: async () => {}, spend: n => spent.push(n) }, (() => { const c = new AbortController(); c.abort(); return c.signal; })()));
   assert.equal(spent.length, 1, 'a call stopped before it was sent spends nothing');
 });
+
+// ---- T4b (book-chapter-scope): the chapter read-through, before the whole-book proofread -------------------------------------------
+const RT = { aiProof: true, readThrough: [{ id: 'a', group: ['a', 'b'] }] };
+const proofDone = { key: '0:x', step: 'proof', round: 0, attempts: 1, done: true, checked: 0, open: [] };
+const readyRun = () => { const { state, stages } = checkedRun(); return { state: { ...state, aiProof: { a: proofDone, b: proofDone } }, stages }; };
+const readFence = state => ({ runId: state.runId, stopEpoch: state.stopEpoch ?? 0 });
+
+test('read-through: after every chapter is proofread and before the book proofread; one action per unread chapter; without the option nothing changes', () => {
+  const { state, stages } = readyRun();
+  assert.deepEqual(plain(machine.nextActions(state, stages, new Set(), RT).actions), [{ type: 'book_read_through', nodeId: 'a' }]);
+  assert.deepEqual(plain(machine.nextActions(state, stages, new Set(), { aiProof: true }).actions), [{ type: 'book_ai_proof' }], 'a flat book (no chapter page with sections): straight to the book proofread');
+  assert.deepEqual(plain(machine.nextActions(state, stages, new Set(['a']), RT).actions), [], 'in flight: nothing else starts');
+});
+
+test('read-through: marking a chapter read (with a cut) raises the revisions of the cut cards, keeps their chapter proofread current, and the book proofread follows', () => {
+  const { state, stages } = readyRun();
+  const chapter = RT.readThrough[0];
+  const expected = machine.readThroughEntry(state, chapter);
+  const res = machine.markReadThrough(state, readFence(state), RT.readThrough, chapter, expected, { b: 'cut text' }, true);
+  assert.equal(res.accepted, true);
+  assert.equal(machine.cardRevision(res.state, 'b'), machine.cardRevision(state, 'b') + 1);
+  assert.equal(machine.cardRevision(res.state, 'a'), machine.cardRevision(state, 'a'));
+  assert.match(res.state.aiProof.b.key, /^\d+:/);
+  assert.equal(res.state.aiProof.b.key.split(':')[0], String(machine.cardRevision(res.state, 'b')), 'the chapter proofread is not reopened by the read-through');
+  assert.deepEqual(plain(res.state.readThrough), { done: true, chapters: [machine.readThroughEntry(res.state, chapter)] });
+  assert.deepEqual(plain(machine.nextActions(res.state, stages, new Set(), RT).actions), [{ type: 'book_ai_proof' }]);
+  // a rerun of a card of the chapter changes the mark: it is read again
+  const rerun = { ...res.state, revisions: { ...res.state.revisions, a: machine.cardRevision(res.state, 'a') + 1 } };
+  assert.deepEqual(plain(machine.nextActions(rerun, stages, new Set(), RT).actions), [{ type: 'book_read_through', nodeId: 'a' }]);
+});
+
+test('read-through: a stopped run, another run, a changed chapter or a begun book proofread refuses the result; a budget pause leaves the chapter unread', () => {
+  const { state } = readyRun();
+  const chapter = RT.readThrough[0];
+  const expected = machine.readThroughEntry(state, chapter);
+  const mark = (data, fence = readFence(data), at = expected) => machine.markReadThrough(data, fence, RT.readThrough, chapter, at, { a: 'x' }, true);
+  assert.equal(mark({ ...state, stopEpoch: 1 }, readFence(state)).accepted, false, 'a stop since the call began');
+  assert.equal(mark({ ...state, status: 'stopped' }).accepted, false);
+  assert.equal(mark(state, { runId: 'other', stopEpoch: 0 }).accepted, false);
+  assert.equal(mark(state, readFence(state), 'a:9.9').accepted, false, 'the cards changed meanwhile');
+  assert.equal(mark({ ...state, bookProof: proofDone }).accepted, false);
+  const paused = machine.pauseReadThroughBudget(state, readFence(state));
+  assert.deepEqual([paused.state.status, paused.state.pauseReason], ['stopped', 'budget']);
+  assert.equal(paused.state.readThrough, undefined);
+});
+
+test('read-through: an older save without the field is read (and runs the read-through when the book proofread has not begun; never after it began); a malformed field is refused', () => {
+  const { state, stages } = readyRun();
+  assert.equal(state.readThrough, undefined);
+  const saved = fresh();
+  assert.equal(model.readBookPipeline({ bookPipeline: plain(saved) }).kind, 'usable', 'no readThrough field: read as before');
+  assert.deepEqual(plain(machine.nextActions({ ...state, bookProof: proofDone }, stages, new Set(), RT).actions), [{ type: 'advance_phase' }], 'the book proofread is done: no read-through after it');
+  assert.equal(model.readBookPipeline({ bookPipeline: plain({ ...saved, readThrough: { done: 'yes', chapters: [] } }) }).kind !== 'usable', true);
+  assert.equal(model.readBookPipeline({ bookPipeline: plain({ ...saved, readThrough: { done: false, chapters: ['a:1'] } }) }).kind, 'usable');
+});

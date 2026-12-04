@@ -378,6 +378,12 @@ test('a look-alike closer counts only when it closes the marker: with search ter
   const kept = fill(prose);
   assert.ok(kept.text.includes('這行還有正文（註）'));
   assert.equal(slots.verifyFill(prose, kept, plan), undefined);
+  // Brackets are paired in order: a closer before its opener does not make the line a marker.
+  for (const line of ['〔圖位 1：說明）這行還有正文（註）', '〔圖位 1：說明」他說「對」']) {
+    const text = `A。\n\n${line}\n\nB。`;
+    assert.deepEqual([...slots.scanSlotMarkers(text, plan).found.keys()], [], line);
+    assert.ok(fill(text).text.includes(line.slice('〔圖位 1：'.length)), line);
+  }
   // A planned text that itself ends in a paired bracket, closed properly, is unchanged.
   assert.deepEqual([...slots.scanSlotMarkers('〔圖位 1：睡眠（REM）〕', plan).found.keys()], [1]);
   // Emphasis and a list symbol around a look-alike-closed marker.

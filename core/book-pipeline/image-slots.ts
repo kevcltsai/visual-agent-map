@@ -153,8 +153,16 @@ function withMarkerCloser(line: string): string {
   const m = LOOK_ALIKE_CLOSED.exec(line);
   if (!m) return line;
   const inner = stripSearchTerms(m[2]);
-  const count = (char: string): number => inner.split(char).length - 1;
-  if (BRACKET_PAIRS.some(([open, close]) => count(open) !== count(close))) return line;
+  // In order: a closer before its opener (`說明）正文（註`) is not a pair, so the line keeps its text.
+  const paired = ([open, close]: string): boolean => {
+    let depth = 0;
+    for (const char of inner) {
+      if (char === open) depth++;
+      else if (char === close && --depth < 0) return false;
+    }
+    return depth === 0;
+  };
+  if (!BRACKET_PAIRS.every(paired)) return line;
   return `${m[1]}${m[2]}〕${m[4]}`;
 }
 /** A marker line's text without its list symbol and the emphasis symbols around it (`- **〔圖位 1：x〕**` -> `〔圖位 1：x〕`). */

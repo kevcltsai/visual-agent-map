@@ -509,7 +509,7 @@ export interface MapChatHost {
   /** The book start card (the toolbar's "Picture book"), opened from the button under a reply that built a book outline. */
   startBook?(): void;
   /** The map now has the shape a book starts from (one root topic and chapter cards under it). */
-  bookReady?(): boolean;
+  bookReady?(): { ok: true } | { ok: false; reason: "root" | "empty" | "exists" };
   /** A picked upgrade offer: `text` is sent as the user's next message. Absent: no offer is shown. */
   sendUpgrade?(text: string): void;
   /** The opening screen's "Hypothesis research" tab: sending a non-blank claim there starts the research directly. Absent: no tabs. */
@@ -712,6 +712,13 @@ export function pickArgumentSuggestions<T>(pool: readonly T[], random: () => num
   return picked;
 }
 
+/** Words in a sent message that ask for a picture book (zh-TW, zh-CN, en). */
+const BOOK_WORDS = /圖文書|图文书|繪本|绘本|一本書|一本书|picture\s*book/i;
+const BOOK_REFUSAL_KEY = {
+  root: "ui.book_refused_root",
+  empty: "ui.book_refused_empty",
+  exists: "ui.book_refused_exists"
+} as const;
 /**
  * The map's AI chat window: messages, draft, reference chips and the open or collapsed state. It lives on the view, builds
  * its elements once, and is put back into each repaint of the map (see {@link mount}); nothing here talks to the AI.
@@ -1278,6 +1285,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       ...(autoRetry ? { autoRetry: true as const } : {})
     };
     if (!auto) {
+      this.noteSent(userText);
       this.chainRound = 1;
       this.chainMax = MAP_CHAT_CHAIN_MAX_ROUNDS;
     }
@@ -2959,12 +2967,22 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       picked: false
     };
   }
-  /** A reply that ended with the map in a book's shape, after the book example was used, offers the book start card (once). */
+  /** A sent (not typed) message that names a picture book is the owner asking for one: the same intent as the book example. */
+  private noteSent(text: string): void {
+    if (BOOK_WORDS.test(text)) this.bookIntent = true;
+  }
+  /** While the book intent stands the chat builds the outline only and does no research (the sources are looked up when the book is written). */
+  get bookOutline(): boolean {
+    return this.bookIntent;
+  }
+  /** A reply that ended with the map in a book's shape, after a book was asked for, offers the book start card (once); a map that cannot be one gets the reason and the fix in one line. */
   private offerBook(message: MapChatMessage): void {
     if (!this.bookIntent || message.role !== "assistant" || message.error || !this.host.startBook) return;
-    if (!this.host.bookReady?.()) return;
-    message.bookOffer = true;
+    const ready = this.host.bookReady?.();
+    if (!ready) return;
     this.bookIntent = false;
+    if (ready.ok) message.bookOffer = true;
+    else message.text = `${message.text}\n\n${t(BOOK_REFUSAL_KEY[ready.reason])}`;
   }
 
   private onKey(event: KeyboardEvent): void {

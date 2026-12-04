@@ -304,6 +304,8 @@ export interface MapChatContextInput {
   mapTitles?: string[];
   /** There is no map the reply could edit (a map that cannot be changed): it has to start with `create_map`. */
   noEditableMap?: boolean;
+  /** A picture book was asked for: build the outline only and never start research (the sources are looked up when the book is written). */
+  bookOutline?: boolean;
   /** The map still has its placeholder name (nobody named it): the first reply may name it with `rename_map`. */
   mapNeedsName?: boolean;
   /** The canvas image the user selected; omitted leaves the context exactly as it was. */
@@ -903,6 +905,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     // An empty map the reply can edit is where the tree goes: it is not a reason to make another map.
     ...(!input.noEditableMap && !input.outline.length ? { emptyMap: true } : {}),
     ...(!input.noEditableMap && input.mapNeedsName ? { mapNeedsName: true } : {}),
+    ...(input.bookOutline ? { bookOutline: true } : {}),
     mapTitles,
     outline: outline.map(node => ({
       id: node.id,

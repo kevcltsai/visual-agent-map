@@ -25518,12 +25518,11 @@ export class VisualAgentMapView extends ItemView {
       bookReady: () => {
         const map = this.map;
         const roots = map?.nodes.filter(node => !node.parentId) ?? [];
-        // One root topic with chapter cards under it, and no book run on the map yet.
-        return (
-          roots.length === 1 &&
-          !!map?.nodes.some(node => node.parentId === roots[0].id) &&
-          readBookPipeline(map).kind === "absent"
-        );
+        // One root topic with chapter cards under it, and no book run on the map yet; otherwise the first thing in the way.
+        if (roots.length !== 1) return { ok: false, reason: "root" };
+        if (!map?.nodes.some(node => node.parentId === roots[0].id)) return { ok: false, reason: "empty" };
+        if (readBookPipeline(map).kind !== "absent") return { ok: false, reason: "exists" };
+        return { ok: true };
       },
       ...(argumentEnabled(this.plugin)
         ? { startArgumentResearch: (claim: string) => this.startArgumentFromTab(claim) }
@@ -26073,6 +26072,7 @@ export class VisualAgentMapView extends ItemView {
       activeFile: activeSource ? { path: activeSource.file.path, content: activeSource.text } : null,
       history: chat.turns(),
       ...(picture ? { selectedImage: picture.selected } : {}),
+      ...(chat.bookOutline ? { bookOutline: true } : {}),
       ...(researchNotes.length ? { researchNotes } : {}),
       ...(mapSources ? { mapSources } : {}),
       ...(otherMapCards.length ? { otherMapCards } : {}),
@@ -28478,6 +28478,8 @@ export class VisualAgentMapView extends ItemView {
         return skipped(outcome.reused ? "ui.map_chat_skip_living_current" : "ui.prompt_run_nothing");
       }
       case "research_standard": {
+        // A picture book was asked for: this turn builds the outline only; the sources are looked up when the book is written.
+        if (this.chat?.bookOutline) return skipped("ui.map_chat_skip_book_outline");
         const researchTargets = targets.length ? targets : this.chatTargetIds(selection.ids);
         if (!researchTargets.length) return skipped("ui.map_chat_skip_unavailable");
         this.chatSelect(researchTargets);

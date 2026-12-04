@@ -1912,6 +1912,7 @@ export const en = {
   "ui.map_chat_skip_parent_missing": "the parent topic was not created",
   "ui.map_chat_skip_no_children": "the topic has no subtopics",
   "ui.map_chat_skip_research_running": "research is already running on this map",
+  "ui.map_chat_skip_book_outline": "for a picture book only the outline is built now; sources are looked up when the book is written",
   "ui.map_chat_skip_synthesis_busy": "an integration is already running or waiting for this topic",
   "ui.map_chat_skip_not_started": "the AI task did not start",
   "ui.map_chat_skip_map_not_found": "no map has that name",
@@ -3591,9 +3592,9 @@ export const en = {
   "ui.book_refused_busy": "This map's picture-book pipeline is already running. Use the bar at the top.",
   "ui.book_refused_blocked": "A chat or multi-select research is using this map. Try again when it ends.",
   "ui.book_refused_root":
-    "A picture book needs exactly one root topic; this map has none or several, so it cannot start.",
+    "Not ready to make a picture book yet: this map does not have exactly one root topic. Put all topics under one root topic and it will work.",
   "ui.book_refused_exists":
-    "This map already has an unfinished picture-book run. Continue or stop it from the bar at the top.",
+    "Not ready to make a picture book yet: this map already has one. Continue or stop it from the bar at the top and it will work.",
   "ui.book_refused_unusable":
     "The picture-book data in this map cannot be read (it may come from a newer version); it is left untouched.",
   "ui.book_refused_missing": "The cards or root topic the pipeline needs were not found.",
@@ -3662,7 +3663,7 @@ export const en = {
   "ui.book_map_replan": "Plan again",
   "ui.book_map_keep": "Carry on as before (without the new cards)",
   "ui.book_refused_empty":
-    "This mind map has only a root topic and no chapter cards, so there is nothing to write. Add chapter cards first.",
+    "Not ready to make a picture book yet: the root topic has no chapter cards under it. Add chapter cards under the root topic and it will work.",
   "ui.book_refused_not_stopped": "The picture book is waiting at a check point. Stop it first, then give it up.",
   "ui.book_refused_notes_busy": "The notes of a chapter are already being applied.",
   "ui.book_refused_drive_running": "The picture book is running. Apply the notes when it stops or finishes.",

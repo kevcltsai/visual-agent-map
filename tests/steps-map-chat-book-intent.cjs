@@ -1,0 +1,99 @@
+'use strict';
+// One entry for picture books: a sent message that names a book sets the book intent (typing alone does not); under it the chat
+// builds the outline only and runs no research; a map that cannot become a book gets one line with the reason and the fix.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const S = require('./support.cjs');
+const { load } = require('./support-replay.cjs');
+
+const { buildMapChatContext } = load('core/map-chat-context.ts');
+const { MapChatPanel } = S.load('experiences/visual-map/map-chat.ts', { obsidian: { ...S.obsidian, Keymap: {}, setIcon() {} } });
+const { t } = load('i18n.ts');
+const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+
+const outline = [{ id: 'r', title: 'Root', summary: '', parentId: null, depth: 0 }];
+const input = (extra = {}) => ({ mapTitle: 'M', outline, selected: [], references: [], snippets: [], files: [], activeFile: null, history: [], ...extra });
+
+function panel(ready) {
+  const p = Object.create(MapChatPanel.prototype);
+  Object.assign(p, { messages: [], bookIntent: false, chips: [], host: { startBook() {}, bookReady: () => (ready === 'ok' ? { ok: true } : { ok: false, reason: ready }) } });
+  return p;
+}
+const reply = text => ({ role: 'assistant', text, lines: [{ status: 'done' }] });
+
+test('typed intent: a sent message naming a book sets the intent and the offer appears', () => {
+  for (const text of ['幫我做一本圖文書', '做繪本', '写一本书', '我要一本书', '做图文书', '做绘本', 'Make a Picture Book about tea']) {
+    const p = panel('ok');
+    p.noteSent(text);
+    assert.equal(p.bookIntent, true, text);
+    const answer = reply('done');
+    p.offerBook(answer);
+    assert.equal(answer.bookOffer, true, text);
+  }
+});
+
+test('typed intent: other text, or no send at all, leaves the intent off', () => {
+  const p = panel('ok');
+  p.noteSent('幫我整理這張圖');
+  assert.equal(p.bookIntent, false);
+  const answer = reply('done');
+  p.offerBook(answer);
+  assert.equal(answer.bookOffer, undefined);
+  assert.equal(panel('ok').bookIntent, false, 'typing alone sets nothing');
+});
+
+test('typed intent: begin() of a user turn notes the text; an automatic round does not', () => {
+  const src = read('experiences/visual-map/map-chat.ts');
+  assert.match(src, /if \(!auto\) \{\s*this\.noteSent\(userText\);/);
+});
+
+test('bookOutline: the flag reaches the context json, absent otherwise', () => {
+  assert.equal(JSON.parse(buildMapChatContext(input({ bookOutline: true })).json).bookOutline, true);
+  assert.equal('bookOutline' in JSON.parse(buildMapChatContext(input()).json), false);
+});
+
+test('bookOutline: every prompt tells the model to build the outline only and never research_standard', () => {
+  for (const [file, re] of [['zh', /bookOutline[^\n]*(不要|絕不)[^\n]*research_standard/], ['en', /bookOutline[^\n]*never[^\n]*research_standard/i]]) {
+    assert.match(read(`core/steps/map-chat/prompt.${file}.md`), re, file);
+  }
+});
+
+test('bookOutline: the view skips research_standard under it with a reason line, and sends the flag', () => {
+  const view = read('experiences/visual-map/view.ts');
+  assert.match(view, /case "research_standard": \{\s*(\/\/[^\n]*\s*)?if \(this\.chat\?\.bookOutline\) return skipped\("ui\.map_chat_skip_book_outline"\);/);
+  assert.match(view, /chat\.bookOutline \? \{ bookOutline: true \}/);
+  for (const lang of ['zh-TW', 'zh-CN', 'en']) assert.match(read(`i18n/${lang}.ts`), /"ui\.map_chat_skip_book_outline":/);
+});
+
+test('refusal reason: not ready adds one line with the reason and the fix, per code', () => {
+  const cases = { root: 'ui.book_refused_root', empty: 'ui.book_refused_empty', exists: 'ui.book_refused_exists' };
+  for (const [code, key] of Object.entries(cases)) {
+    const p = panel(code);
+    p.bookIntent = true;
+    const answer = reply('已建立大綱');
+    p.offerBook(answer);
+    assert.equal(answer.bookOffer, undefined, code);
+    assert.ok(answer.text.startsWith('已建立大綱'), code);
+    assert.ok(answer.text.endsWith(t(key)), code);
+    assert.equal(p.bookIntent, false, code);
+  }
+});
+
+test('refusal reason: the three texts say how to fix it in every language', () => {
+  for (const lang of ['zh-TW', 'zh-CN', 'en']) {
+    const src = read(`i18n/${lang}.ts`);
+    const text = key => src.match(new RegExp(`"${key}":\\s*"([^"]+)"`))[1];
+    assert.match(text('ui.book_refused_root'), /同一個根議題|同一个根议题|under one root/, lang);
+    assert.match(text('ui.book_refused_empty'), /章|chapter/i, lang);
+    assert.match(text('ui.book_refused_exists'), /進度條|进度条|bar at the top/, lang);
+  }
+});
+
+test('refusal reason: the host returns a reason code', () => {
+  const view = read('experiences/visual-map/view.ts');
+  const at = view.indexOf('bookReady: () => {');
+  const body = view.slice(at, at + 900);
+  for (const code of ['reason: "root"', 'reason: "empty"', 'reason: "exists"', 'ok: true']) assert.ok(body.includes(code), code);
+});

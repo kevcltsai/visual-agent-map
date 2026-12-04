@@ -157,7 +157,7 @@ function fakeChat() {
     markTurn() {}, attached: [], attachComparison(table, anchor) { chat.attached.push(table); (chat.anchors ??= []).push(anchor); }, refreshReplyUndo() {}, setReplyBasis() {}, completedTurns: () => [], conversationId: undefined,
     takeQueued: () => [], takeSteerTexts: () => [], addSteer: () => ({}), setSteerState() {}, restoreDraft() {},
     setApplying() {}, focusInput() {}, reset() {},
-    hasQueuedSteers: () => false, setChainWaiting() {}, endChain() {}, beginAutoRound(_r, _m, _rem, origin) { return chat.begin('auto', origin); }
+    hasQueuedSteers: () => false, setChainWaiting() {}, endChain() {}, settleBookOffer() {}, beginAutoRound(_r, _m, _rem, origin) { return chat.begin('auto', origin); }
   };
   return chat;
 }

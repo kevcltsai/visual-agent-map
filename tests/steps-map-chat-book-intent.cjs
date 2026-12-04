@@ -101,3 +101,14 @@ test('refusal reason: the host returns a reason code', () => {
   const body = view.slice(at, at + 900);
   for (const code of ['reason: "root"', 'reason: "empty"', 'reason: "exists"', 'ok: true']) assert.ok(body.includes(code), code);
 });
+
+test('typed intent: the next manual send re-decides it from its own text', () => {
+  const p = panel('ok');
+  p.noteSent('推薦一本書');
+  assert.equal(p.bookOutline, true);
+  p.noteSent('幫我研究 X');
+  assert.equal(p.bookOutline, false, 'research is no longer blocked');
+  p.bookIntent = true; // an example click sets it; the send then re-decides from the text it carries
+  p.noteSent('幫我研究 Y');
+  assert.equal(p.bookOutline, false);
+});

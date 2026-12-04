@@ -785,6 +785,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private examplesEl!: HTMLDivElement;
   /** The book example filled the field in this conversation: the reply that builds a book outline offers the book start card once. */
   private bookIntent = false;
+  /** The reply whose book offer waits for the end of its chain (see {@link settleBookOffer}). */
+  private bookOfferPending: MapChatMessage | null = null;
   private suggestionKeys: (typeof ARGUMENT_SUGGESTION_KEYS)[number][] = [];
   private resizerEl!: HTMLElement;
   private liveEl!: HTMLElement;
@@ -1827,7 +1829,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       last.lines = shown;
       last.streaming = false;
       // Only a reply that wrote something can have built the outline; one waiting on its plan card is offered when the plan is applied.
-      if (shown.some(line => line.status === "done")) this.offerBook(last);
+      // A chained turn may build more in its next rounds: the offer is decided when the chain ends.
+      if (shown.some(line => line.status === "done")) this.bookOfferPending = last;
     }
     this.busy = false;
     this.clearStage();
@@ -2967,9 +2970,19 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       picked: false
     };
   }
-  /** A sent (not typed) message that names a picture book is the owner asking for one: the same intent as the book example. */
+  /** A sent (not typed) message that names a picture book is the owner asking for one: the same intent as the book example; any other sent message ends it. */
   private noteSent(text: string): void {
-    if (BOOK_WORDS.test(text)) this.bookIntent = true;
+    // Each manual send decides the intent again from its own text: it lasts until the next manual send.
+    this.bookIntent = BOOK_WORDS.test(text);
+    this.bookOfferPending = null;
+  }
+  /** The chain of the turn ended: the last reply that built something gets the book offer, or the refusal line. */
+  settleBookOffer(): void {
+    const message = this.bookOfferPending;
+    this.bookOfferPending = null;
+    if (!message) return;
+    this.offerBook(message);
+    this.renderLog();
   }
   /** While the book intent stands the chat builds the outline only and does no research (the sources are looked up when the book is written). */
   get bookOutline(): boolean {

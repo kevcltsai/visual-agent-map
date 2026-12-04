@@ -592,7 +592,7 @@ function budgetWrapOf(
   const started = counts.written + Math.max(0, done - proofed);
   const remaining = counts.pending + counts.planned;
   const need = wrapUpCalls(started, remaining, !data.bookProof?.done);
-  return { done, left, addTokens: addTokensToPass(budget as BookPipelineData["budget"], need) };
+  return { done, left, addTokens: addTokensToPass(budget, need) };
 }
 
 export function bookTitleText(state: BookBarState): string {

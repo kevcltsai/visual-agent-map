@@ -210,12 +210,9 @@ export function webSearchResultUrls(content: unknown): string[] {
             )
             .join("\n")
         : "";
-  const at = text.indexOf("Links:");
-  if (at < 0) return [];
-  const line = text
-    .slice(at + "Links:".length)
-    .split("\n", 1)[0]
-    .trim();
+  // Only a line that starts with "Links:" (a query that contains the word is not the list).
+  const line = /^Links:(.*)$/m.exec(text)?.[1]?.trim();
+  if (line === undefined) return [];
   const urls: string[] = [];
   try {
     const parsed: unknown = JSON.parse(line);

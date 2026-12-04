@@ -916,3 +916,9 @@ test('Claude stdout keeps a multi-byte character split across chunks (stream and
     assert.equal(out, text);
   }
 });
+test('webSearchResultUrls reads only a line that starts with "Links:" (a query holding the word is not the list)', () => {
+  const { webSearchResultUrls } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn: () => { throw new Error('unused'); } } });
+  const text = 'Web search results for query: "Links: https://q.example/no"\n\nLinks: [{"title":"A","url":"https://a.example/x"}]';
+  assert.deepEqual([...webSearchResultUrls(text)], ['https://a.example/x']);
+  assert.equal(webSearchResultUrls('query mentions Links: https://q.example/no only').length, 0);
+});

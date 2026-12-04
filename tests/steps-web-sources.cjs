@@ -148,7 +148,9 @@ test('dropUnverifiedUrls: an unopened link goes (list line, inline text kept, ba
   const drop = (detail, known = [], verified = []) => dropUnverifiedUrls(detail, known, MARKERS, verified);
   assert.equal(drop('Intro\n- [Title](https://x.example/a)\n- https://x.example/b\n- keep https://k.example/c\nEnd'), 'Intro\n- keep\nEnd', 'list lines holding only a link are removed; other text stays');
   assert.equal(drop('See [the report](https://x.example/a) now.'), 'See the report now.');
-  assert.equal(drop('Read https://x.example/a, then <https://x.example/b> done'), 'Read , then  done');
+  assert.equal(drop('Read https://x.example/a, then <https://x.example/b> done'), 'Read, then  done');
+  assert.equal(drop('Text (https://x.example/a) and f() stays.'), 'Text and f() stays.', 'a dropped bare url takes its own brackets, not others');
+  assert.equal(drop('See （https://x.example/a）。'), 'See。');
   assert.equal(drop('See <a href="https://x.example/a">the page</a> here'), 'See the page here');
   assert.equal(drop(`Mark [t](https://x.example/a) ${M} end`), 'Mark t end', 'a marker goes with its link');
   assert.equal(drop(`Raw https://x.example/a ${M}`).trim(), 'Raw', 'a marked bare url goes with its marker');

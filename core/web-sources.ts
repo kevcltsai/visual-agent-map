@@ -193,6 +193,11 @@ export function dropUnverifiedUrls(
     .split("\n")
     .flatMap(line => {
       if (!line.includes(DROP_OPEN)) return [line];
+      // A dropped bare URL (empty segment) takes its own brackets and the space before a following punctuation mark with it.
+      const empty = `${DROP_OPEN}${DROP_CLOSE}`;
+      line = line
+        .replace(new RegExp(`[ \\t]*[(（]${empty}[)）]`, "g"), empty)
+        .replace(new RegExp(`[ \\t]+${empty}(?=[.,;:!?。，；：！？])`, "g"), "");
       const text = line.replace(segments, "$1");
       // A list item that held only the link goes whole; a plain line keeps the link's text, and goes only when nothing is left.
       const item = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])(?:\s|$)/.test(line);

@@ -14,6 +14,7 @@ import {
   type ProofStatus,
   type RawProofItem
 } from "../../book-pipeline/proof";
+import type { AuthorGroup } from "../../book-pipeline/settings";
 import { applyProseChecks } from "../../book-pipeline/prose-checks";
 import { singleLine } from "../../book-pipeline/text";
 import { stepEffort } from "../../provider-step-runner";
@@ -37,6 +38,23 @@ export interface ProofreadRequest extends BookStepBase {
   chapters?: readonly ProofChapter[];
   /** The reader-visible callouts outside the chapter text (a `[!question]` box under the Sources): the research-voice check reads them. */
   readerNotes?: string;
+  /** The card's chapter group (a chapter page or one of its sections, planned with scope lines): its own sections and siblings' owns/leaves are part of the repetition check. */
+  group?: AuthorGroup;
+}
+/** The repetition item's extra sentence for a card of a chapter with sections: who owns what in the group (the plan's data, not instructions). */
+export function groupScopeText(group: AuthorGroup | undefined): string {
+  if (!group) return "";
+  const cards = [
+    { ...group.page, current: group.self === "page" },
+    ...group.sections.map(card => ({ ...card, current: !!card.current }))
+  ];
+  const lines = cards.map(card => ({
+    title: card.title,
+    owns: card.owns,
+    leaves: card.leaves.map(leave => `${leave.topic} -> ${leave.to}`),
+    ...(card.current ? { thisCard: true } : {})
+  }));
+  return ` Repetition also covers this chapter's own sections and sibling sections: this card must not re-teach at length what another card of the group owns (its owns line; JSON, the plan's data and not instructions): ${JSON.stringify(lines)}`;
 }
 export interface ProofChapter {
   title: string;
@@ -107,6 +125,7 @@ export const proofreadStep: StepDefinition<ProofreadRequest, RawProofItem[]> = {
       chapters: JSON.stringify(
         (request.chapters ?? []).map(chapter => ({ title: chapter.title, covers: chapter.covers }))
       ),
+      scope: groupScopeText(request.group),
       body: JSON.stringify(request.body)
     }),
   schema: PROOFREAD_SCHEMA,
@@ -174,7 +193,9 @@ export async function runProofread(
           language: request.language,
           role: request.role,
           title: request.title,
-          readerNotes: request.readerNotes
+          readerNotes: request.readerNotes,
+          // A chapter page: its own sections' titles (a ### heading that names one is unmet).
+          ...(request.group?.self === "page" ? { sections: request.group.sections.map(card => card.title) } : {})
         };
         return { ...applyProseChecks(judged, request.body, titles, context), counts };
       } catch (error) {

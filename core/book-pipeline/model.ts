@@ -245,6 +245,11 @@ export interface BookPipelineData {
   aiProof?: Record<string, AiProofState>;
   /** The whole-book AI proofread (replaces the consistency check). Absent = not started (or an older run). */
   bookProof?: AiProofState;
+  /**
+   * The chapter read-through (before the whole-book proofread): the chapters (`<page id>:<revisions of its cards>`) already read. A
+   * rewrite of a card changes the revisions, so that chapter is read again. Absent = not started (or an older run).
+   */
+  readThrough?: { done: boolean; chapters: string[] };
   /** The whole-book consistency check of the writing phase (one call). Absent: not asked yet (or older data). */
   consistency?: BookConsistency;
   /** Raised by every owner stop; a step result carries the one it started under (absent = 0). */
@@ -537,6 +542,14 @@ function problem(raw: unknown): string | undefined {
   if (raw.aiProof !== undefined && (!isObject(raw.aiProof) || !Object.values(raw.aiProof).every(aiProofShape)))
     return "aiProof";
   if (raw.bookProof !== undefined && !aiProofShape(raw.bookProof)) return "bookProof";
+  if (
+    raw.readThrough !== undefined &&
+    (!isObject(raw.readThrough) ||
+      typeof raw.readThrough.done !== "boolean" ||
+      !Array.isArray(raw.readThrough.chapters) ||
+      raw.readThrough.chapters.some(entry => typeof entry !== "string"))
+  )
+    return "readThrough";
   if (raw.stopEpoch !== undefined && !isCount(raw.stopEpoch)) return "stopEpoch";
   if (
     raw.gateTrace !== undefined &&

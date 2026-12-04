@@ -4,6 +4,7 @@ import type { EbookNode, EbookPayload } from "../share-ebook-format";
 import type { EbookViewerUi } from "../share-ebook-text";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { isCompactEntry } from "../share-translate-compact";
+import { needsSqueeze, squeezePunctuation } from "./punctuation";
 import { fillDetail, fillTranslatedDetail, linkRow } from "../viewer/detail";
 import { createViewerElement } from "../viewer/dom";
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "../viewer/language";
@@ -673,6 +674,9 @@ export function startEbook(doc: Document): void {
     root = make("div", "eb");
     root.append(open, main, runHead, top, bottom, scrim, drawer);
     app.replaceChildren(root);
+    const firstProse = main.querySelector<HTMLElement>(".eb-prose");
+    if (/^(zh|ja)\b/i.test(doc.documentElement.lang) && firstProse && needsSqueeze(doc, firstProse))
+      for (const prose of Array.from(main.querySelectorAll<HTMLElement>(".eb-prose"))) squeezePunctuation(doc, prose);
     bindButtons();
     if (toolsOn) root.classList.add("tools-on");
   }

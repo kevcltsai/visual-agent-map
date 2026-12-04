@@ -586,3 +586,67 @@ test('controller find: a swap shows the annotation wording with undo; none, fail
   busy.busy = 'notes';
   assert.equal((await busy.ctl.find('p', URL1, direction, new AbortController().signal, 'x')).reason, t('ui.book_refused_notes_busy'));
 });
+
+// ---- repeated pictures (the author's rewrite put bare copies back) ----
+const UA = 'https://example.com/a.jpg';
+const UB = 'https://example.com/b.jpg';
+const FIG = (u, n = 'a') => `![${n}](${u})\nCaption ${n}\n來源：[X](https://example.com/s)`;
+const wrapRaw = d => `---\nt: 1\n---\n<!-- visual-agent-map:detail:start -->${d}<!-- visual-agent-map:detail:end -->\n`;
+
+test('dedupeFigures: bare repeats of a figure go with their blank lines; the figure stays (exact result)', () => {
+  const input = `正文\n\n${FIG(UA)}\n\n後文\n\n![a](${UA})\n\n更多\n\n![a](${UA})\n\n### 來源\n- s\n`;
+  const out = R.dedupeFigures(input);
+  assert.equal(out.removed, 2);
+  assert.equal(out.detail, `正文\n\n${FIG(UA)}\n\n後文\n\n更多\n\n### 來源\n- s\n`);
+});
+
+test('dedupeFigures: a bare copy before the real figure goes, the figure stays in place; two full figures keep the first block', () => {
+  const a = R.dedupeFigures(`一\n\n![a](${UA})\n\n二\n\n${FIG(UA)}\n\n三\n`);
+  assert.equal(a.removed, 1); assert.equal(a.detail, `一\n\n二\n\n${FIG(UA)}\n\n三\n`);
+  const second = `![a](${UA})\nCaption two\n來源：[Y](https://example.com/y)`;
+  const b = R.dedupeFigures(`${FIG(UA)}\n\n中\n\n${second}\n\n末\n`);
+  assert.equal(b.removed, 1); assert.equal(b.detail, `${FIG(UA)}\n\n中\n\n末\n`);
+});
+
+test('dedupeFigures: quoted and fenced copies are left alone; no repeat returns the same string', () => {
+  const input = `${FIG(UA)}\n\n> ![x](${UA})\n\n\`\`\`\n![x](${UA})\n\`\`\`\n\n${FIG(UB, 'b')}\n`;
+  const out = R.dedupeFigures(input);
+  assert.equal(out.removed, 0); assert.equal(out.detail, input);
+});
+
+test('dedupeFigures: a repeat with the author\'s text right under it loses only its image line; the full figure is kept over it', () => {
+  const out = R.dedupeFigures(`![a](${UA})\n作者的一段話。\n\n${FIG(UA)}\n`);
+  assert.equal(out.removed, 1);
+  assert.equal(out.detail, `作者的一段話。\n\n${FIG(UA)}\n`);
+});
+
+test('dedupeFigures: an old Prompt\'s ### 圖像 entry is a whole figure: kept over a body copy with author text under it, or removed with its caption', () => {
+  const a = R.dedupeFigures(`正文\n\n![a](${UA})\n作者在圖下寫的一段。\n\n尾。\n\n### 圖像\n\n![a](${UA})\n說明 a\n\n### 來源\n- s`);
+  assert.equal(a.removed, 1);
+  assert.equal(a.detail, `正文\n\n作者在圖下寫的一段。\n\n尾。\n\n### 圖像\n\n![a](${UA})\n說明 a\n\n### 來源\n- s`);
+  const b = R.dedupeFigures(`${FIG(UA)}\n\n### 圖像\n\n![a](${UA})\n說明 a\n\n![b](${UB})\n說明 b\n`);
+  assert.equal(b.removed, 1);
+  assert.equal(b.detail, `${FIG(UA)}\n\n### 圖像\n\n![b](${UB})\n說明 b\n`);
+});
+
+test('dedupeFiguresStamped: the Detail of a whole note is deduped and counted; undefined when nothing repeats or no Detail', () => {
+  const raw = wrapRaw(`\n${FIG(UA)}\n\n![a](${UA})\n\n末\n`);
+  const out = R.dedupeFiguresStamped(raw);
+  assert.equal(out.removed, 1);
+  assert.equal(detailBlockOf(out.raw), `\n${FIG(UA)}\n\n末\n`);
+  assert.equal(R.dedupeFiguresStamped(wrapRaw(`\n${FIG(UA)}\n`)), undefined);
+  assert.equal(R.dedupeFiguresStamped('no detail here'), undefined);
+});
+
+// ---- which notes the repeated-pictures repair walks ----
+test('repairChapterPaths: a usable pipeline gives its reading order; a book whose pipeline record was archived falls back to the cards the engine wrote', () => {
+  const { repairChapterPaths } = S.load('core/book-pipeline/repair-chapters.ts');
+  const { newBookPipeline } = S.load('core/book-pipeline/machine.ts');
+  const nodes = [{ id: 'a', path: 'N/a.md' }, { id: 'b', path: 'N/b.md' }, { id: 'c', path: 'N/c.md' }];
+  const written = new Set(['N/a.md', 'N/c.md']);
+  const data = JSON.parse(JSON.stringify(newBookPipeline({ runId: 'r', order: ['a', 'b'], now: '2026-12-05T00:00:00.000Z' })));
+  assert.deepEqual(repairChapterPaths({ nodes, bookPipeline: data }, p => written.has(p)), ['N/a.md', 'N/b.md']);
+  assert.deepEqual(repairChapterPaths({ nodes }, p => written.has(p)), ['N/a.md', 'N/c.md']);
+  assert.deepEqual(repairChapterPaths({ nodes }, () => false), []);
+  assert.deepEqual(repairChapterPaths({ nodes, bookPipeline: { v: 999, broken: true } }, p => written.has(p)), ['N/a.md', 'N/c.md'], 'an unusable record falls back too');
+});

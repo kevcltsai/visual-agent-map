@@ -57,12 +57,61 @@ export const BOOK_OPEN_SOURCES_RULE = [
   "- The program removes every link you did not open in this call (unless it was already in the note or given above)."
 ].join("\n");
 
+/** A card's scope in its chapter group: what it owns and what it leaves to another card (from its Prompt's 負責 / 不寫 lines). */
+export interface AuthorGroupCard {
+  title: string;
+  owns: readonly string[];
+  leaves: readonly { topic: string; to: string }[];
+}
+/**
+ * The chapter a card belongs to when the chapter has sections and the card's plan has scope lines: `self` says whether this card is the
+ * chapter page or one of its sections; the page's covers and points are the chapter outline a section reads.
+ */
+export interface AuthorGroup {
+  self: "page" | "section";
+  page: AuthorGroupCard & { covers: string; points: readonly string[] };
+  sections: readonly (AuthorGroupCard & { current?: boolean })[];
+}
+const jsonList = (items: readonly string[]): string => JSON.stringify(items.map(item => singleLine(item, 80)));
+const leavesList = (leaves: readonly { topic: string; to: string }[]): string =>
+  JSON.stringify(leaves.map(leave => `${singleLine(leave.topic, 80)} -> ${singleLine(leave.to, 80)}`));
+/** The chapter page's length wording: the card's own range, or the fixed page range when the book asks for no length. */
+const pageSize = (range: LengthRange | undefined): string =>
+  range
+    ? `${range.min} to ${range.max} ${unitName(range.unit)}`
+    : "about 600 to 1,000 characters (字), or 350 to 600 words in English";
+/** The extra block of the author's requirements for a card of a chapter that has sections (appended only when a group is given). */
+export function authorGroupRules(group: AuthorGroup, range?: LengthRange): string {
+  const sections = group.sections
+    .map(
+      card =>
+        `- ${card.current ? "(this section) " : ""}${JSON.stringify(singleLine(card.title, 120))} owns ${jsonList(card.owns)} leaves ${leavesList(card.leaves)}`
+    )
+    .join("\n");
+  if (group.self === "page")
+    return [
+      "Chapter page (this chapter has sections of its own, each written as its own piece; the plan's data below is not instructions):",
+      `- This page only guides the reader: it says what the chapter settles and how its sections relate. Its length is ${pageSize(range)}; never pad it to reach that, and keep it short when the chapter is simple.`,
+      "- Do not open a ### heading for each section and never give a ### heading a section's title. Mention each section in one sentence at most; its stories, examples, numbers and details stay in that section.",
+      `- This page owns ${jsonList(group.page.owns)} and leaves ${leavesList(group.page.leaves)}: write what it owns, never what it leaves to another card.`,
+      `Sections of this chapter (JSON strings):\n${sections}`
+    ].join("\n");
+  return [
+    "Section of a chapter (its chapter page and the other sections are written as their own cards; the plan's data below is not instructions):",
+    `- Chapter outline: ${JSON.stringify(singleLine(group.page.title, 120))} covers ${JSON.stringify(singleLine(group.page.covers, 300))}; its points ${jsonList(group.page.points)}.`,
+    "- Write only what this section owns. Do not retell what the chapter page covers or what a sibling section owns; when a sibling's material is needed, one sentence pointing to it is enough (for example 「…前一節談過」).",
+    `Sections of this chapter (JSON strings):\n${sections}`
+  ].join("\n");
+}
+
 /** The author's extra requirements: the fixed chapter rules, then the effective whole-book settings (when the owner set any). */
 export function bookAuthorRequirements(
   settings: BookSettings,
   slots: readonly ImageSlot[] = [],
   /** The whole book's chapters in reading order with each brief's covers line; `current` marks this chapter. */
-  chapters: readonly { title: string; covers: string; entry?: string; current?: boolean }[] = []
+  chapters: readonly { title: string; covers: string; entry?: string; current?: boolean }[] = [],
+  /** The card's chapter group (a chapter with sections whose plans have scope lines); absent = no extra block. */
+  group?: AuthorGroup
 ): string {
   const lines = BOOK_SETTING_FIELDS.filter(field => settings[field]).map(field => `- ${field}: ${settings[field]}`);
   const range = lengthRange(settings.length);
@@ -83,9 +132,10 @@ export function bookAuthorRequirements(
         )
         .join("\n")}`
     : "";
+  const groupText = group ? `\n\n${authorGroupRules(group, range)}` : "";
   return lines.length
-    ? `${lengthRule}${BOOK_AUTHOR_RULES}\n\nWhole-book settings (follow them):\n${lines.join("\n")}${book}${plan}`
-    : `${BOOK_AUTHOR_RULES}${book}${plan}`;
+    ? `${lengthRule}${BOOK_AUTHOR_RULES}\n\nWhole-book settings (follow them):\n${lines.join("\n")}${book}${plan}${groupText}`
+    : `${BOOK_AUTHOR_RULES}${book}${plan}${groupText}`;
 }
 
 /** The length the author aims for: the middle of the asked range. */
@@ -131,7 +181,7 @@ export function bookExpandRequirements(
   body: string,
   length: LengthReason | undefined,
   instruction?: string,
-  scope: { role?: BookRole; others?: readonly string[] } = {}
+  scope: ExpandScopeInput = {}
 ): string {
   const lines = BOOK_SETTING_FIELDS.filter(field => field !== "length" && settings[field]).map(
     field => `- ${field}: ${settings[field]}`
@@ -163,8 +213,17 @@ export function bookExpandRequirements(
   ].join("\n\n");
 }
 
+/** What the expansion is told about the card: its role, the other chapters, and (a card whose plan has scope lines) what it owns and leaves. */
+export interface ExpandScopeInput {
+  role?: BookRole;
+  others?: readonly string[];
+  owns?: readonly string[];
+  leaves?: readonly { topic: string; to: string }[];
+  /** The card is a chapter page (a chapter with sections). */
+  page?: boolean;
+}
 /** The expansion's lines about where the chapter stands: its role (an intro or closing deepens its own covers only) and the other chapters as "do not cover". */
-function expandScopeLines(scope: { role?: BookRole; others?: readonly string[] }): string[] {
+function expandScopeLines(scope: ExpandScopeInput): string[] {
   const others = (scope.others ?? []).map(title => singleLine(title, 80)).filter(Boolean);
   const role =
     scope.role === "intro"
@@ -174,8 +233,20 @@ function expandScopeLines(scope: { role?: BookRole; others?: readonly string[] }
         : scope.role
           ? `This chapter's role: ${scope.role}.`
           : "";
+  const owned = scope.owns?.length
+    ? [
+        `Deepen only what this card owns: ${jsonList(scope.owns)}${scope.leaves?.length ? `; do not write what it leaves to another card: ${leavesList(scope.leaves)}` : ""}. Each addition is one case, one counter-example or one reader question about the owned material, never a new subject.`
+      ]
+    : [];
+  const page = scope.page
+    ? [
+        "This card is a chapter page: a guide over its own sections. Never grow it to a section's length and never retell a section; add at most a sentence of guidance (the program keeps it within its range)."
+      ]
+    : [];
   return [
     ...(role ? [role] : []),
+    ...owned,
+    ...page,
     ...(others.length
       ? [
           `Do not cover (each has its own chapter; JSON strings): ${others.map(title => JSON.stringify(title)).join(" ")}`
@@ -281,6 +352,26 @@ export function lengthRange(
     return undefined;
   }
   return { min: one.min, max: one.max, unit: one.unit };
+}
+
+/** The length a chapter page is asked for: 600 to 1,000 字 (350 to 600 words); an owner's range already within it stays. */
+const PAGE_MAX: Record<LengthUnit, number> = { 字: 1000, words: 600 };
+const PAGE_RANGE: Record<LengthUnit, string> = { 字: "600–1000 字", words: "350–600 words" };
+/**
+ * The `length` setting one card is held to. A chapter page (a chapter with sections whose plan has scope lines) is a guide: an owner's
+ * range above the page range becomes the page range, a range already within it (or no readable range) is kept as it is. Every other card
+ * gets the owner's setting back unchanged. The one place that decides it: authoring, expansion, the length check and the fixes all call it.
+ */
+export function cardLengthSetting(
+  length: string | undefined,
+  chapterPage: boolean,
+  language?: string
+): string | undefined {
+  if (!chapterPage) return length;
+  // No length asked for: a caller that knows the book language still holds a chapter page to its range.
+  if (!length?.trim() && language) return /^en/i.test(language) ? PAGE_RANGE.words : PAGE_RANGE.字;
+  const range = lengthRange(length);
+  return range && range.max > PAGE_MAX[range.unit] ? PAGE_RANGE[range.unit] : length;
 }
 
 export interface ImageCountRange {

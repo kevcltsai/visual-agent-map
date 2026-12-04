@@ -53,7 +53,7 @@ import {
 } from "./experiences/visual-map/book-pipeline-notes-ui";
 import { BookNotesApply } from "./experiences/visual-map/book-pipeline-notes-apply";
 import { BookRefindSlot } from "./experiences/visual-map/book-pipeline-refind-slot";
-import { figureUrlAt, nearestFigureUrl, readFigure } from "./core/book-pipeline/refind-slot";
+import { dedupeFiguresStamped, figureUrlAt, nearestFigureUrl, readFigure } from "./core/book-pipeline/refind-slot";
 import { locateAppliedShown } from "./core/book-pipeline/notes-apply";
 import { showAppliedNotice } from "./experiences/visual-map/book-applied-notice";
 import {
@@ -68,6 +68,7 @@ import {
 import type { EditorView } from "@codemirror/view";
 import { countNotes } from "./core/book-pipeline/book-notes";
 import { effectiveOrder, readBookPipeline } from "./core/book-pipeline/model";
+import { repairChapterPaths } from "./core/book-pipeline/repair-chapters";
 import { giveUpV2Book } from "./experiences/visual-map/book-v2";
 import { runPlanStep } from "./core/steps/book-pipeline/run";
 import { runProofread } from "./core/steps/book-pipeline/proofread";
@@ -77,6 +78,7 @@ import { createPictureFetch } from "./experiences/visual-map/picture-transport";
 import { runDrawDiagrams } from "./core/steps/book-pipeline/draw-diagrams";
 import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
 import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
+import { runChapterRead } from "./core/steps/book-pipeline/chapter-read";
 import { COMMONS_API } from "./core/book-pipeline/commons-search";
 import { downloadCover, saveCover } from "./core/book-pipeline/cover-download";
 import { withCover } from "./experiences/visual-map/card-cover";
@@ -608,6 +610,47 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     throw new BookPipelineRunError("missing");
   }
+  /** A card the picture-book engine wrote (its `pipeline-role` front matter), also after the book's pipeline record was archived. */
+  private engineWrittenNote(path: string): boolean {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    return file instanceof TFile && !!this.app.metadataCache.getFileCache(file)?.frontmatter?.["pipeline-role"];
+  }
+  /** Repair: removes the repeated pictures (one address stays once) from every chapter of the book the active chapter belongs to. */
+  private async dedupeBookPictures(path: string): Promise<void> {
+    // A book whose pipeline record was archived (back on the old engine) is found by the map that holds the card.
+    // A map whose live pipeline holds the card comes first, so the busy check below sees a running book.
+    let mapPath = this.bookChapterMaps.get(path);
+    if (!mapPath) {
+      const holders = (await this.repo.readableMaps()).filter(({ map }) => map.nodes.some(node => node.path === path));
+      const live = holders.find(({ map }) => {
+        const read = readBookPipeline(map);
+        const node = map.nodes.find(item => item.path === path);
+        return read.kind === "usable" && !!node && effectiveOrder(read.data).includes(node.id);
+      });
+      mapPath = (live ?? holders[0])?.file.path;
+    }
+    if (!mapPath) return;
+    if (this.bookPipelineRuns.isRunning(mapPath) || this.bookPipelineRuns.isApplyingNotes(mapPath)) {
+      new Notice(t("ui.book_refused_drive_running"));
+      return;
+    }
+    const map = await this.repo.readMap(mapPath);
+    let removed = 0;
+    let chapters = 0;
+    for (const chapter of repairChapterPaths(map, note => this.engineWrittenNote(note))) {
+      let count = 0;
+      const result = await this.bookNoteWriter(chapter, raw => {
+        const out = dedupeFiguresStamped(raw);
+        count = out?.removed ?? 0;
+        return out?.raw ?? raw;
+      });
+      if (result === "written" && count) {
+        removed += count;
+        chapters++;
+      }
+    }
+    new Notice(removed ? t("ui.book_dedupe_done_0_1", removed, chapters) : t("ui.book_dedupe_none"));
+  }
   /** Finds the chapter's map and card, then runs the runner's picture job (a refusal or failure is thrown to the controller). */
   private async runBookRefind(
     path: string,
@@ -775,6 +818,19 @@ export default class VisualAgentMapPlugin extends Plugin {
       }),
       key: "ui.command_book_refind_image"
     });
+    this.localizedCommands.push({
+      command: this.addCommand({
+        id: "book-dedupe-pictures",
+        name: t("ui.command_book_dedupe_pictures"),
+        checkCallback: checking => {
+          const path = this.app.workspace.getActiveViewOfType(MarkdownView)?.file?.path;
+          if (!path || !(this.bookNotes.isChapter(path) || this.engineWrittenNote(path))) return false;
+          if (!checking) void this.dedupeBookPictures(path);
+          return true;
+        }
+      }),
+      key: "ui.command_book_dedupe_pictures"
+    });
   }
   private registerBookNotes(): void {
     const notes = this.bookNotes;
@@ -922,6 +978,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     runProofread: (request, run) => runProofread(this.aiCalls, request, run),
     aiProof: (request, run) => runAiProof(this.aiCalls, request, run),
     aiFix: (request, run) => runAiFix(this.aiCalls, request, run),
+    chapterRead: (request, run) => runChapterRead(this.aiCalls, request, run),
     aiBookProof: (request, run) => runAiBookProof(this.aiCalls, request, run),
     findImages: (request, run) => runFindImages(this.aiCalls, request, run),
     lookAtImage: (request, run) => runImageFitCheck(this.aiCalls, request, run),
@@ -2641,6 +2698,13 @@ export default class VisualAgentMapPlugin extends Plugin {
     options: { avoidSources?: readonly string[]; overwrite?: { operation: string; fingerprint: string } } = {}
   ): Promise<BookRerunResult> {
     return this.bookPipelineRuns.rerunCard(mapPath, nodeId, options);
+  }
+  rewriteBookChapterPages(
+    mapPath: string,
+    pageIds: readonly string[],
+    onPage?: (index: number, id: string) => void
+  ): Promise<{ done: number; stopped: boolean }> {
+    return this.bookPipelineRuns.rewriteChapterPages(mapPath, pageIds, onPage);
   }
   finishBookRun(mapPath: string): Promise<void> {
     return this.bookPipelineRuns.finishRun(mapPath);

@@ -20,6 +20,8 @@ import type {
   AiProofRun
 } from "../../core/steps/book-pipeline/ai-proof";
 import type { AiFixRequest } from "../../core/steps/book-pipeline/ai-fix";
+import type { ChapterReadCard, ChapterReadRequest } from "../../core/steps/book-pipeline/chapter-read";
+import { chapterOverlap } from "../../core/book-pipeline/chapter-overlap";
 import {
   aiProofBody,
   aiProofKey,
@@ -54,6 +56,7 @@ import {
 } from "../../core/book-pipeline/commons-search";
 import { askWords, wordHits } from "../../core/book-pipeline/file-fit";
 import {
+  dedupeFigures,
   figureLines,
   readFigure,
   retagRecordLine,
@@ -95,6 +98,10 @@ import {
   applyAiFix,
   applyAiProof,
   applyAiStopped,
+  markReadThrough,
+  pauseReadThroughBudget,
+  readThroughEntry,
+  type ReadThroughChapter,
   beginAiStep,
   isAiCurrent,
   BOOK_PROOF_BUSY,
@@ -190,8 +197,10 @@ import {
 import {
   composeBookPlan,
   composeCardPrompt,
+  parseCardScope,
   parseBookPlanBody,
   parseBookPlanDecisions,
+  parseCardPoints,
   parseCardPrompt,
   parseChecklist,
   parseCardCover,
@@ -219,6 +228,8 @@ import {
 } from "../../core/book-pipeline/proof";
 import {
   bookExpandRequirements,
+  cardLengthSetting,
+  type AuthorGroup,
   BOOK_EXPAND_RETRY_INSTRUCTION,
   fixInstructionText,
   effectiveSettings,
@@ -537,6 +548,8 @@ export interface AuthorInput {
   slots: readonly ImageSlot[];
   /** The whole book's chapters with each brief's covers line (`current` marks this one); absent for an expansion. */
   chapters?: readonly { title: string; covers: string; current?: boolean }[];
+  /** The card's chapter group (a chapter page or one of its sections, whose plans have scope lines); absent for every other card and for an expansion. */
+  group?: AuthorGroup;
   language: ContentLanguage;
   model: string;
   reasoning: ReasoningLevel;
@@ -633,6 +646,11 @@ export interface BookPipelinePorts {
   aiProof?(request: AiProofRequest, run: AiProofRun): Promise<AiProofReview>;
   /** Production: `runAiFix(aiCalls, request, run)`: the author model's edits for the problems the proofread found. */
   aiFix?(request: AiFixRequest, run: { signal: AbortSignal; admission?: AdmissionContext }): Promise<RawAiEdit[]>;
+  /** Production: `runChapterRead(aiCalls, request, run)`: the author model's cut-only edits for one chapter page and its sections. Absent: no read-through. */
+  chapterRead?(
+    request: ChapterReadRequest,
+    run: { signal: AbortSignal; admission?: AdmissionContext }
+  ): Promise<RawAiEdit[]>;
   /** The whole-book proofread (its request and runner come with the book step). */
   aiBookProof?(request: AiBookProofRequest, run: AiProofRun): Promise<AiProofReview>;
   /** A drive of the map has ended (any way); queued work waits for this. Optional: fire and forget. */
@@ -844,6 +862,8 @@ interface Drive {
   overwrite: Map<string, { runId: string; operation: string; fingerprint: string }>;
   /** In memory only: the single-card rerun in progress. */
   rerun?: { nodeId: string; startedAt: number };
+  /** In memory only: a chapter-pages-only rewrite: no other card is written (no neighbour line, no seam mark, no section edit). */
+  pageOnly?: true;
   /** In memory only: the "fix again" round in progress (slots finished / slots to work on). */
   again?: { done: number; total: number };
   /** The plan a card's plan step wrote in this drive. */
@@ -1945,6 +1965,8 @@ export class BookPipelineRuns {
       avoidSources?: readonly string[];
       /** The reader's one-time permission to rewrite a hand-edited chapter: bound to this operation and the text (its integrity fingerprint) it was given for. */
       overwrite?: { operation: string; fingerprint: string };
+      /** Chapter-pages-only rewrite: the page is read through afterwards; every other card stays byte for byte. */
+      pageOnly?: true;
     } = {}
   ): Promise<BookRerunResult> {
     const swap = options.avoidSources !== undefined;
@@ -1963,9 +1985,41 @@ export class BookPipelineRuns {
       },
       true,
       swap,
-      options.overwrite
+      options.overwrite,
+      options.pageOnly
     );
     return result;
+  }
+
+  /** Chapter pages being rewritten one after the other (`rewriteChapterPages`); Stop sets `stop` so no further page starts. */
+  private readonly chapterRewrites = new Map<string, { stop: boolean }>();
+
+  /**
+   * "Rewrite chapter pages only": each given chapter page again (plan, write, chapter read-through, proofread; the usual backup), one after
+   * the other. Section cards and neighbours are never written. A stop lets no further page start; the page in hand is stopped as a
+   * rerun is. Returns the pages that finished. The caller names the pages (and leaves out the hand-edited ones).
+   */
+  async rewriteChapterPages(
+    mapPath: string,
+    pageIds: readonly string[],
+    onPage?: (index: number, id: string) => void
+  ): Promise<{ done: number; stopped: boolean }> {
+    if (this.chapterRewrites.has(mapPath)) throw new BookPipelineRunError("busy");
+    const control = { stop: false };
+    this.chapterRewrites.set(mapPath, control);
+    let done = 0;
+    try {
+      for (const [index, id] of pageIds.entries()) {
+        if (control.stop || this.disposed) break;
+        onPage?.(index + 1, id);
+        await this.rerunCard(mapPath, id, { pageOnly: true });
+        if (control.stop) break;
+        done++;
+      }
+    } finally {
+      this.chapterRewrites.delete(mapPath);
+    }
+    return { done, stopped: control.stop };
   }
 
   /** The owner's "seam checked" clears `pipeline-seam` (a proofread never does; a whole-book rewrite does, see `clearSeams`). */
@@ -2009,7 +2063,8 @@ export class BookPipelineRuns {
     /** The extra line is the program's source swap: the author gets it too. */
     swap = false,
     /** A rewrite the reader allowed over a hand-edited chapter (see {@link BookPipelineRuns.rerunCard}). */
-    overwrite?: { operation: string; fingerprint: string }
+    overwrite?: { operation: string; fingerprint: string },
+    pageOnly = false
   ): Promise<void> {
     return this.enter(mapPath, async drive => {
       const data = await this.openSaved(drive, mapPath, { allowDone: true });
@@ -2044,14 +2099,19 @@ export class BookPipelineRuns {
           const before = track ? await this.cardSnapshot(drive, nodeId) : undefined;
           const planBefore = drive.plans.get(nodeId);
           if (track) drive.rerun = { nodeId, startedAt: Date.parse(this.ports.now()) };
+          if (pageOnly) drive.pageOnly = true;
           try {
             await this.runCardJob(drive, nodeId, kinds);
           } finally {
             drive.rerun = undefined;
           }
+          // The chapter page is read against its sections (cut-only, the page alone is written) before its proofread.
+          if (pageOnly && !drive.controller.signal.aborted && drive.fatal === undefined)
+            await this.readThroughChapter(drive, nodeId);
           if (track) await this.proofAfterRerun(drive, nodeId);
           // A rerun that made a new plan: the neighbours' plans still describe the old one (no AI call, only their previous/next line).
-          if (track && drive.plans.get(nodeId) !== planBefore) await this.refreshNeighbourPlans(drive, nodeId);
+          if (track && !drive.pageOnly && drive.plans.get(nodeId) !== planBefore)
+            await this.refreshNeighbourPlans(drive, nodeId);
           finish?.(drive, track ? { before, after: await this.cardSnapshot(drive, nodeId) } : undefined);
           this.syncReviewNotes(drive);
         } finally {
@@ -2383,7 +2443,7 @@ export class BookPipelineRuns {
       drive.busy.delete(nodeId);
       // Whatever changed this card's plan or text (even a rerun that stopped half way) makes its neighbours' joins worth a look.
       const revision = cardRevision(drive.store.state, nodeId);
-      if (!this.dead(drive) && revision > base) await this.markSeams(drive, nodeId, revision);
+      if (!this.dead(drive) && !drive.pageOnly && revision > base) await this.markSeams(drive, nodeId, revision);
     }
   }
 
@@ -2582,6 +2642,8 @@ export class BookPipelineRuns {
    * (no run, finished, unreadable) leave the file as it is.
    */
   async stop(mapPath: string, options: { saved?: boolean } = {}): Promise<void> {
+    const rewrite = this.chapterRewrites.get(mapPath);
+    if (rewrite) rewrite.stop = true;
     const drive = this.drives.get(mapPath);
     if (!drive) {
       if (!options.saved) return;
@@ -3440,7 +3502,8 @@ export class BookPipelineRuns {
       await drive.store.commit(state => invalidateStaleAiChapters(state));
       const plan = nextActions(drive.store.state, this.stagesOf(drive), drive.busy, {
         aiProof: !!this.ports.aiProof && !!this.ports.aiFix && !!this.ports.aiBookProof && !drive.job,
-        authorPending: new Set(drive.fixable.keys())
+        authorPending: new Set(drive.fixable.keys()),
+        ...(this.ports.chapterRead ? { readThrough: this.readThroughChapters(drive) } : {})
       });
       if (plan.hold === "global_failed") drive.failure = drive.reasons.get("global") ?? "failed";
       // The wrap-up before the limit: nothing is running and the room cannot start another chapter; the pause is saved as the budget's.
@@ -3486,6 +3549,25 @@ export class BookPipelineRuns {
           inflight.set(
             key,
             this.aiChapter(drive, key, action.type === "ai_fix" ? "fix" : "proof").finally(() => {
+              drive.busy.delete(key);
+              inflight.delete(key);
+              postDone(key);
+            })
+          );
+        } else if (action.type === "book_read_through") {
+          if (drive.post.size >= BOOK_POST_POOL) continue;
+          // The automatic redos go first: the read-through reads the chapters as they end up.
+          if (await this.startFixes(drive)) {
+            changed = true;
+            continue;
+          }
+          const key = `#read:${action.nodeId}`;
+          drive.busy.add(key);
+          drive.post.add(key);
+          started++;
+          inflight.set(
+            key,
+            this.readThroughChapter(drive, action.nodeId).finally(() => {
               drive.busy.delete(key);
               inflight.delete(key);
               postDone(key);
@@ -4008,7 +4090,12 @@ export class BookPipelineRuns {
       const rootInfo = drive.cards.get(drive.rootId);
       const root = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
       const range = root
-        ? lengthRange(effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length)
+        ? lengthRange(
+            cardLengthSetting(
+              effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length,
+              this.chapterPageOf(drive, nodeId, card.prompt)
+            )
+          )
         : undefined;
       const edits = await untilAborted(
         signal,
@@ -4274,9 +4361,7 @@ export class BookPipelineRuns {
       const targets = (same?.pending ?? []).filter(target => !isLocked(target.chapter));
       const rootInfo = drive.cards.get(drive.rootId);
       const root = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
-      const range = root
-        ? lengthRange(effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length)
-        : undefined;
+      const ownerLength = root ? effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length : undefined;
       const edits = targets.length
         ? await untilAborted(
             signal,
@@ -4309,6 +4394,16 @@ export class BookPipelineRuns {
           continue;
         }
         const own = edits.filter(edit => owner.get(edit.id) === at + 1);
+        // Each chapter is held to its own range: a chapter page's is the page range.
+        const chapterInfo = drive.cards.get(chapter.id);
+        const chapterCard = chapterInfo
+          ? await this.ports.readCard(chapterInfo.path).catch(() => undefined)
+          : undefined;
+        const range = root
+          ? lengthRange(
+              cardLengthSetting(ownerLength, this.chapterPageOf(drive, chapter.id, chapterCard?.prompt ?? ""))
+            )
+          : undefined;
         const result = applyAiEdits(detailBlockOf(chapter.raw) ?? "", mine, own, {
           shown: chapter.text,
           ...(range ? { length: { unit: range.unit, min: range.min } } : {})
@@ -4371,6 +4466,167 @@ export class BookPipelineRuns {
       report(`failed:${code(outcome.kind === "failed" ? outcome.reason : "failed")}`);
     }
   }
+  /** The chapter pages that have sections, each with its cards (the page, then its sections). */
+  private readThroughChapters(drive: Drive): ReadThroughChapter[] {
+    const structure = this.structureOf(drive, effectiveOrder(drive.store.state));
+    return structure.chapters.flatMap(id => {
+      const sections = structure.sectionsOf(id);
+      return sections.length ? [{ id, group: [id, ...sections] }] : [];
+    });
+  }
+
+  /**
+   * The read-through of one chapter page with its sections (one author call, cut-only edits): repetition is cut from the card that does not
+   * own the material, or cut down to a pointer. Never a gate: the overlap before and after goes into the log. A stop, a late reply, a
+   * changed card or a budget pause writes nothing and leaves the chapter unread, so a resume reads it again.
+   */
+  private async readThroughChapter(drive: Drive, pageId: string): Promise<void> {
+    const chapter = this.readThroughChapters(drive).find(each => each.id === pageId);
+    const signal = drive.controller.signal;
+    if (!chapter || !this.ports.chapterRead) return;
+    const state = drive.store.state;
+    const fence = { runId: state.runId, stopEpoch: state.stopEpoch ?? 0 };
+    const expected = readThroughEntry(state, chapter);
+    const chapters = this.readThroughChapters(drive);
+    const startedAt = Date.parse(this.ports.now());
+    const report = (result: string, counts: Record<string, number> = {}): void =>
+      this.ports.log(
+        formatPipelineLog({
+          event: "chapter_read",
+          runId: fence.runId,
+          card: pageId,
+          step: "proof",
+          attempt: 0,
+          result,
+          ms: Math.max(0, Date.parse(this.ports.now()) - startedAt || 0),
+          counts
+        })
+      );
+    // Nothing to ask or write: the chapter is marked read (no call), so the proofread is not held up.
+    const finish = async (result: string, counts: Record<string, number> = {}): Promise<void> => {
+      const done = await drive.store.commit(current =>
+        markReadThrough(current, fence, chapters, chapter, expected, {}, true, drive.pageOnly === true)
+      );
+      report(done?.accepted ? result : "dropped", counts);
+    };
+    try {
+      const cards: { id: string; raw: string; card: ChapterReadCard; writable: boolean; prompt: string }[] = [];
+      for (const id of chapter.group) {
+        const info = drive.cards.get(id);
+        const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
+        if (!card) return finish("skipped:unreadable");
+        const scope = parseCardScope(card.prompt) ?? { owns: [], leaves: [] };
+        cards.push({
+          id,
+          raw: card.raw,
+          prompt: card.prompt,
+          writable: !card.aiLocked && mayRewriteRaw(card.raw) && (!drive.pageOnly || id === pageId),
+          card: {
+            number: cards.length + 1,
+            title: card.title,
+            role: id === pageId ? "page" : "section",
+            ...scope,
+            text: aiProofBody(chapterBody(card.detail))
+          }
+        });
+      }
+      if (this.dead(drive)) return;
+      // An older plan (no scope lines on the page) has nothing to read by; a group nothing of which may be written needs no call.
+      if (!parseCardScope(cards[0].prompt)) return finish("skipped:no_scope");
+      if (!cards.some(each => each.writable)) return finish("skipped:locked");
+      const shown = cards.filter(each => each.card.text);
+      if (shown.length < 2 || !cards[0].card.text) return finish("skipped:no_text");
+      const rootInfo = drive.cards.get(drive.rootId);
+      const root = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
+      const ownerLength = root ? effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length : undefined;
+      const sectionTexts = cards.slice(1).map(each => each.card.text);
+      const before = chapterOverlap(cards[0].card.text, sectionTexts);
+      const edits = (
+        await untilAborted(
+          signal,
+          this.ports.chapterRead(
+            { ...this.base(drive, drive.config.authorModel), cards: shown.map(each => each.card) },
+            { signal, admission: drive.admission }
+          )
+        )
+      ).map((edit, at) => ({ ...edit, id: `R${at + 1}` }));
+      if (this.dead(drive)) return;
+      const alive = (): boolean => {
+        const now = drive.store.state;
+        return (
+          !this.dead(drive) &&
+          !signal.aborted &&
+          now.runId === fence.runId &&
+          now.status === "running" &&
+          (now.stopEpoch ?? 0) === fence.stopEpoch
+        );
+      };
+      if (!alive()) return report("dropped");
+      let applied = 0;
+      let refused = 0;
+      const changedBodies: Record<string, string> = {};
+      let discarded = false;
+      for (const each of shown) {
+        const mine = edits.filter(edit => edit.chapter === each.card.number);
+        if (!mine.length) continue;
+        if (!each.writable) {
+          refused += mine.length;
+          continue;
+        }
+        const range = root
+          ? lengthRange(
+              cardLengthSetting(ownerLength, each.id === pageId && !!parseCardScope(each.prompt), drive.config.language)
+            )
+          : undefined;
+        const result = applyAiEdits(detailBlockOf(each.raw) ?? "", mine, mine, {
+          shown: each.card.text,
+          cutOnly: true,
+          ...(range ? { length: { unit: range.unit, min: range.min } } : {})
+        });
+        refused += result.outcomes.filter(outcome => !outcome.applied).length;
+        if (result.applied === 0) continue;
+        const path = await this.stillOnMap(drive, each.id);
+        if (!path) throw new Error("card_removed");
+        if (!(await this.ensureBackup(drive, each.id, path, each.raw))) throw new Error("backup_failed");
+        const next = programStampRaw(each.raw, replaceDetailBlock(each.raw, result.text));
+        const written = await this.ports.updateNoteRawGuarded(path, () => next, {
+          expectedContent: each.raw,
+          authorize: alive
+        });
+        if (written === "discarded") {
+          discarded = true;
+          break;
+        }
+        applied += result.applied;
+        const after = await this.ports.readCard(path).catch(() => undefined);
+        changedBodies[each.id] = aiProofBody(chapterBody(after?.detail ?? result.text));
+      }
+      const afterTexts = cards.map(each => changedBodies[each.id] ?? each.card.text);
+      const overlapAfter = chapterOverlap(afterTexts[0], afterTexts.slice(1));
+      const done = await drive.store.commit(current =>
+        markReadThrough(current, fence, chapters, chapter, expected, changedBodies, !discarded, drive.pageOnly === true)
+      );
+      report(discarded || !done?.accepted ? "dropped" : "ok", {
+        edits: edits.length,
+        applied,
+        refused,
+        overlapBefore: Math.round(before.traceRate * 100),
+        overlapAfter: Math.round(overlapAfter.traceRate * 100)
+      });
+    } catch (error) {
+      if (this.dead(drive)) return;
+      const outcome = this.classify(drive, error);
+      if (outcome.kind === "budget") {
+        await drive.store.commit(current => pauseReadThroughBudget(current, fence));
+        drive.controller.abort();
+        return report("budget");
+      }
+      if (outcome.kind === "cancelled") return report("cancelled");
+      // The read-through is polish: a failed call marks the chapter read (logged) so the proofread goes on.
+      await finish(`failed:${code(outcome.kind === "failed" ? outcome.reason : "failed")}`);
+    }
+  }
+
   /** The issues of the closing page, as items: open AI findings, an unfinished proofread, chapters still needing a look. */
   private async openIssuesOf(drive: Drive): Promise<{ checked: number; issues: BookOpenIssue[] }> {
     const state = drive.store.state;
@@ -5078,6 +5334,53 @@ export class BookPipelineRuns {
     return { work, next: state => (made as (s: BookPipelineData) => BookPipelineData)(state), archived };
   }
 
+  /** Whether the card is a chapter page: a chapter with sections whose plan has scope lines (an older plan keeps the owner's length). */
+  private chapterPageOf(drive: Drive, nodeId: string, prompt: string): boolean {
+    const structure = this.structureOf(drive, effectiveOrder(drive.store.state));
+    return (
+      structure.placeOf(nodeId)?.kind === "chapter" &&
+      structure.sectionsOf(nodeId).length > 0 &&
+      parseCardScope(prompt) !== undefined
+    );
+  }
+
+  /**
+   * The chapter group of a chapter page or one of its sections for the author: the page's covers and points, and every card's owns and
+   * leaves. Undefined for any other card, or when the card's own plan has no scope lines (an older plan: the prompt stays as it was).
+   */
+  private async authorGroupOf(drive: Drive, nodeId: string, prompt: string): Promise<AuthorGroup | undefined> {
+    if (!parseCardScope(prompt)) return undefined;
+    const structure = this.structureOf(drive, effectiveOrder(drive.store.state));
+    const place = structure.placeOf(nodeId);
+    const pageId = place?.kind === "chapter" ? nodeId : place?.kind === "section" ? place.chapterId : undefined;
+    if (!pageId || !structure.sectionsOf(pageId).length) return undefined;
+    const read = async (id: string, own?: string): Promise<{ title: string; prompt: string } | undefined> => {
+      if (own !== undefined) return { title: drive.cards.get(id)?.title ?? "", prompt: own };
+      const info = drive.cards.get(id);
+      const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
+      return card ? { title: card.title, prompt: card.prompt } : undefined;
+    };
+    const page = await read(pageId, pageId === nodeId ? prompt : undefined);
+    if (!page) return undefined;
+    const scopeOf = (text: string): { owns: string[]; leaves: { topic: string; to: string }[] } =>
+      parseCardScope(text) ?? { owns: [], leaves: [] };
+    const sections = [];
+    for (const id of structure.sectionsOf(pageId)) {
+      const one = await read(id, id === nodeId ? prompt : undefined);
+      if (one) sections.push({ title: one.title, ...scopeOf(one.prompt), ...(id === nodeId ? { current: true } : {}) });
+    }
+    return {
+      self: pageId === nodeId ? "page" : "section",
+      page: {
+        title: page.title,
+        covers: parseCardPrompt(page.prompt).covers ?? "",
+        points: parseCardPoints(page.prompt) ?? [],
+        ...scopeOf(page.prompt)
+      },
+      sections
+    };
+  }
+
   /** A card's children: a chapter's are its sections (every level below it), the preface's the chapters, a section has none. */
   private childCardsOf(drive: Drive, nodeId: string): { title: string; summary: string }[] {
     const structure = this.structureOf(drive, effectiveOrder(drive.store.state));
@@ -5224,7 +5527,9 @@ export class BookPipelineRuns {
         counts: {
           subjective: result.droppedSubjective ?? 0,
           picture: result.droppedPicture ?? 0,
-          kept: result.checklist.length
+          kept: result.checklist.length,
+          // Only when a chapter page lost points or items for retelling a section (every other plan's line stays as it was).
+          ...(result.droppedChild ? { child: result.droppedChild } : {})
         }
       })
     );
@@ -5234,6 +5539,7 @@ export class BookPipelineRuns {
         kind,
         covers: result.covers,
         ...(result.points ? { points: result.points } : {}),
+        ...(result.owns ? { owns: result.owns, leaves: result.leaves ?? [] } : {}),
         entry: result.entry,
         handoff: result.handoff,
         ...(request.parent ? { parent: request.parent } : {}),
@@ -5316,7 +5622,13 @@ export class BookPipelineRuns {
       return false;
     };
     const slots = parseImageSlots(card.prompt);
-    const settings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
+    const ownerSettings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
+    // A chapter page (a chapter with sections, planned with scope lines) is held to the page length; every other card keeps the owner's.
+    const page = this.chapterPageOf(drive, nodeId, card.prompt);
+    const settings = {
+      ...ownerSettings,
+      ...(ownerSettings.length ? { length: cardLengthSetting(ownerSettings.length, page) } : {})
+    } as BookSettings;
     // The automatic redo (any reason; the length measured again now, so a changed setting counts) edits the chapter in place: the
     // author sees the chapter and returns only change blocks, which the program puts into the chapter as it is (one call; its pictures
     // and records stay). It never rewrites the chapter: an answer with no usable block leaves the chapter as it was, needs-review.
@@ -5327,12 +5639,15 @@ export class BookPipelineRuns {
     // The fix round asks for the setting's minimum itself (the 0.8x tolerance is only the first verdict's).
     let now = expanding ? lengthReason(settings.length, lengthBody(oldBody), undefined, true) : undefined;
     // The chapter's role and the other chapters (what it must not cover): told to the author, enforced in the merge.
+    const ownScope = parseCardScope(card.prompt);
     const scope = {
       role: info.role,
       others: effectiveOrder(drive.store.state).flatMap(id =>
         id === nodeId || id === drive.rootId ? [] : [drive.cards.get(id)?.title ?? ""].filter(Boolean)
-      )
+      ),
+      ...(ownScope ? { owns: ownScope.owns, leaves: ownScope.leaves, ...(page ? { page } : {}) } : {})
     };
+    const group = expanding ? undefined : await this.authorGroupOf(drive, nodeId, card.prompt);
     let requirements = expanding
       ? bookExpandRequirements(settings, oldBody, now, drive.extra.get(nodeId), scope)
       : undefined;
@@ -5502,6 +5817,7 @@ export class BookPipelineRuns {
           sourceCheck: root.sourceCheck ?? "summary",
           slots: expanding ? [] : (slots ?? []),
           ...(chapters ? { chapters } : {}),
+          ...(group ? { group } : {}),
           language: drive.config.language,
           model: drive.config.authorModel,
           reasoning: drive.config.reasoning,
@@ -5634,6 +5950,8 @@ export class BookPipelineRuns {
     for (const record of extractProofRecords(earlier).slice(-1)) carried = appendResearchNote(carried, record).text;
     // #12: an old Prompt (no picture plan) keeps the card's picture section; a card with a plan gets its pictures from the slots.
     if (slots === undefined) carried = carryImageSection(card.detail, carried);
+    // The author's rewrites and the fix/expand passes can leave one picture more than once; each address stays once.
+    carried = dedupeFigures(carried).detail;
     if (carried !== written.detail) {
       const outcome = await this.ports.updateNoteGuarded(
         path,
@@ -6747,6 +7065,7 @@ export class BookPipelineRuns {
     let result: ProofResult | undefined = findStoredProof(card.detail, key);
     if (!result) {
       // A whole-card failure keeps the judgments already made (the structure items) in the research notes; the card still needs a human.
+      const group = await this.authorGroupOf(drive, nodeId, card.prompt);
       const call = this.ports
         .runProofread(
           {
@@ -6756,7 +7075,8 @@ export class BookPipelineRuns {
             title: card.title,
             role: drive.cards.get(nodeId)?.role,
             chapters: await this.proofChapters(drive, nodeId, card),
-            readerNotes: readerCallouts(card.detail)
+            readerNotes: readerCallouts(card.detail),
+            ...(group ? { group } : {})
           },
           { signal, admission: drive.admission }
         )
@@ -6912,9 +7232,12 @@ export class BookPipelineRuns {
     if (!rootInfo) return undefined;
     const root = await this.ports.readCard(rootInfo.path);
     const settings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
+    const info = drive.cards.get(nodeId);
+    const own = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
+    const length = cardLengthSetting(settings.length, this.chapterPageOf(drive, nodeId, own?.prompt ?? ""));
     const ignored = (reason: LengthIgnored): void => this.log(drive, "length_rule_ignored", nodeId, "proof", reason);
     // After the automatic fix round the asked minimum itself holds: a chapter still below it needs a person.
-    return lengthReason(settings.length, body, ignored, autoFixesOf(drive.store.state, nodeId) > 0);
+    return lengthReason(length, body, ignored, autoFixesOf(drive.store.state, nodeId) > 0);
   }
 
   /** The owner's minimum pictures per chapter (whole-book settings, see imageCountRange), or undefined without a picture setting. */

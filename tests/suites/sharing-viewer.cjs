@@ -3747,7 +3747,17 @@ const EB_STRUCTURE = `(() => {
     invite: { count: q('.eb-invite').length, afterLast: follows(lastChapter, invite), beforeColophon: follows(invite, colophon), link: invite.querySelector('a')?.href ?? null },
     colophon: { title: colophon.querySelector('.eb-col-title').textContent, made: colophon.querySelector('.eb-col-made').textContent, url: colophon.querySelector('.eb-col-url')?.href ?? null, date: colophon.querySelector('.eb-col-date').textContent, license: !!colophon.querySelector('#vam-license-notice'), licenseText: colophon.querySelector('#vam-license-notice')?.textContent.trim().length > 0 },
     bookTitle: document.querySelector('.eb-title').textContent, links: { goto: heat.querySelector('a[data-eb-goto="maillard"]')?.textContent ?? null, ghostLink: !!heat.querySelector('a')?.textContent.includes('Ghost'), ghostText: heat.querySelector('.eb-prose').textContent.includes('Ghost link'), stale: q('a.vam-node-link').length },
-    captions: q('.eb-fig .eb-captext').map(e => e.textContent), groups: q('.eb-notes-group').map(g => g.dataset.ebNotesGroup), scale: q('.vam-read-scale-item').length
+    captions: q('.eb-fig .eb-captext').map(e => e.textContent), groups: q('.eb-notes-group').map(g => g.dataset.ebNotesGroup), scale: q('.vam-read-scale-item').length,
+    // Paragraph rules per content language: two probe paragraphs (a paragraph that follows a paragraph, with an <em>),
+    // measured as English, then with the page language switched to Traditional Chinese; both removed afterwards.
+    langRules: (() => {
+      const prose = heat.querySelector('.eb-prose'); const lang = document.documentElement.lang;
+      const a = document.createElement('p'); a.textContent = 'Probe one.'; const b = document.createElement('p'); b.innerHTML = 'Probe two <em>stress</em>.';
+      prose.append(a, b);
+      const m = () => { const c = getComputedStyle(b); const f = getComputedStyle(para); return { indent: parseFloat(c.textIndent) / parseFloat(c.fontSize), align: c.textAlign, emphasis: getComputedStyle(b.querySelector('em')).textEmphasisStyle, firstIndent: parseFloat(f.textIndent) }; };
+      const en = m(); document.documentElement.lang = 'zh-TW'; const zh = m(); document.documentElement.lang = lang; a.remove(); b.remove();
+      return { en, zh };
+    })()
   };
 })()`.replace('EB_TOP_IDS', JSON.stringify(EB_TOP));
 
@@ -3802,8 +3812,13 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.deepEqual([s.mapData, s.nodeXY], [[], false], 'no map data in the payload');
     assert.equal(s.titleCount, 1, 'the chapter title shows once');
     assert.ok(s.dupHidden >= 1, 'the repeated bold title line is hidden, not removed');
-    assert.deepEqual([s.para.marginTop, s.para.marginBottom, s.para.align], ['0px', '0px', 'justify'], JSON.stringify(s.para));
-    assert.equal(parseFloat(s.para.indent), 2 * parseFloat(s.para.fontSize), 'indent is 2em');
+    // An English book follows the Latin-script book rules: the first paragraph of a chapter is not indented, later ones
+    // 1.5em; ragged right on a phone, justified (with hyphenation) from 601px. Chinese books indent every paragraph 2em,
+    // justify everywhere and mark <em> with emphasis dots instead of italics.
+    assert.deepEqual([s.para.marginTop, s.para.marginBottom, s.para.align], ['0px', '0px', phone ? 'left' : 'justify'], JSON.stringify(s.para));
+    assert.equal(parseFloat(s.para.indent), 0, 'English: the first paragraph after the (hidden) title line is not indented');
+    assert.deepEqual([s.langRules.en.indent, s.langRules.en.align, s.langRules.en.emphasis], [1.5, phone ? 'left' : 'justify', 'none'], JSON.stringify(s.langRules));
+    assert.deepEqual([s.langRules.zh.indent, s.langRules.zh.align, s.langRules.zh.emphasis !== 'none', s.langRules.zh.firstIndent > 0], [2, 'justify', true, true], JSON.stringify(s.langRules));
     assert.deepEqual(s.fignums.map(text => text.replace(/^\D+/, '')), ['1-1', '1-2'], `figures are numbered chapter-sequence: ${JSON.stringify(s.fignums)}`);
     assert.deepEqual(s.fignumsWater.map(text => text.replace(/^\D+/, '')), ['2-1']);
     assert.ok(s.captions.includes('pic one') && s.captions.every(text => text.trim()), `every figure caption has text: ${JSON.stringify(s.captions)}`);

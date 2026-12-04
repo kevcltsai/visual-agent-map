@@ -145,15 +145,15 @@ test('book-token-limit: reads a number or numeric string held to 1M..500M; anyth
   assert.deepEqual(plain(bookTokenLimitFrontmatter(1)), { 'book-token-limit': 1_000_000 });
 });
 
-test('estimate: the no-failure calls are unchanged (bookBaseCalls); the estimate adds a fifth for failed-step retries; tokens = calls x 35,000; the automatic token limit is max(10M, the estimate); the internal call cap is max(300, 1.5 x the estimate)', () => {
-  assert.equal(bookBaseCalls(10), 207); assert.equal(bookBaseCalls(15), 307); assert.equal(bookBaseCalls(1), 21); assert.equal(bookBaseCalls(2), 46);
-  assert.equal(bookEstimatedCalls(10), 249, 'retries included: ceil(207 x 1.2)'); assert.equal(bookEstimatedCalls(15), 369); assert.equal(bookEstimatedCalls(1), 26); assert.equal(bookEstimatedCalls(2), 56);
+test('estimate: the no-failure calls are bookBaseCalls (the whole-book layer includes one chapter read-through per possible chapter page); the estimate adds a fifth for failed-step retries; tokens = calls x 35,000; the automatic token limit is max(10M, the estimate); the internal call cap is max(300, 1.5 x the estimate)', () => {
+  assert.equal(bookBaseCalls(10), 211); assert.equal(bookBaseCalls(15), 314); assert.equal(bookBaseCalls(1), 21); assert.equal(bookBaseCalls(2), 46);
+  assert.equal(bookEstimatedCalls(10), 254, 'retries included: ceil(211 x 1.2)'); assert.equal(bookEstimatedCalls(15), 377); assert.equal(bookEstimatedCalls(1), 26); assert.equal(bookEstimatedCalls(2), 56);
   for (const n of [1, 2, 10, 15, 20]) assert.ok(bookEstimatedCalls(n) > bookBaseCalls(n), `${n} cards: the retries are in the estimate`);
-  assert.equal(bookEstimatedTokens(20), 489 * 35_000);
-  assert.equal(bookAutoTokenLimit(2), 10_000_000, 'a small book: the floor'); assert.equal(bookAutoTokenLimit(10), 10_000_000, '249 x 35k = 8.7M: still the floor');
-  assert.equal(bookAutoTokenLimit(15), 369 * 35_000); assert.equal(bookAutoTokenLimit(20), 489 * 35_000);
+  assert.equal(bookEstimatedTokens(20), 500 * 35_000);
+  assert.equal(bookAutoTokenLimit(2), 10_000_000, 'a small book: the floor'); assert.equal(bookAutoTokenLimit(10), 10_000_000, '254 x 35k = 8.9M: still the floor');
+  assert.equal(bookAutoTokenLimit(15), 377 * 35_000); assert.equal(bookAutoTokenLimit(20), 500 * 35_000);
   assert.equal(bookAutoTokenLimit(20), bookEstimatedTokens(20), 'the one number the start card shows is the limit');
-  assert.equal(bookCallCap(2), 300); assert.equal(bookCallCap(10), 374); assert.equal(bookCallCap(20), Math.ceil(1.5 * 489));
+  assert.equal(bookCallCap(2), 300); assert.equal(bookCallCap(10), 381); assert.equal(bookCallCap(20), Math.ceil(1.5 * 500));
   assert.equal(BOOK_FINISH_CALLS, bookChapterCalls().proof + bookChapterCalls().aiProof, 'the scheduler keeps a started chapter its proofs');
   const per = bookChapterCalls(); assert.equal(BOOK_NEW_CHAPTER_CALLS, per.write + per.images + per.look + per.diagram + per.proof + per.aiProof, 'a new chapter after its plan');
 });

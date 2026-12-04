@@ -41,6 +41,11 @@ export interface AiFixGuard {
   length?: { unit: LengthUnit; min: number };
   /** The text the model was shown: a quote that is not in it exactly once is refused, so no hidden callout, system section or picture line is ever edited. */
   shown?: string;
+  /**
+   * The read-through's cut-only edits: a replacement may be empty (a sentence deleted) but never longer than its quote, so the round
+   * only removes or shortens text and adds none. Absent: every rule above as it was.
+   */
+  cutOnly?: boolean;
 }
 
 const ACTIVE_SYNTAX = "#[]()<>!%=|\\*_~$^`";
@@ -64,12 +69,19 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
   if (at < 0 || text.indexOf(quote, at + 1) >= 0) return { reason: "fix_quote_missing" };
   const end = at + quote.length;
   if (findNotes(text).some(note => at < note.to && end > note.from)) return { reason: "hand_edited" };
-  if (!edit.replacement.trim() || /[\r\n]/.test(edit.replacement)) return { reason: "fix_forbidden_syntax" };
+  if (guard.cutOnly && edit.replacement && edit.replacement.length >= quote.length)
+    return { reason: "fix_refused_length" };
+  if ((!edit.replacement.trim() && !guard.cutOnly) || /[\r\n]/.test(edit.replacement))
+    return { reason: "fix_forbidden_syntax" };
   if (forbiddenSyntax(edit.replacement)) return { reason: "fix_forbidden_syntax" };
   // allow-list on top of the black-list: a character with Markdown or Obsidian meaning must already be in the quote
   for (const char of Array.from(edit.replacement))
     if (ACTIVE_SYNTAX.includes(char) && !quote.includes(char)) return { reason: "fix_forbidden_syntax" };
-  const next = text.slice(0, at) + edit.replacement + text.slice(end);
+  const head = text.slice(0, at);
+  // A deleted sentence that was a line of its own leaves no empty line behind.
+  const tail =
+    guard.cutOnly && !edit.replacement && /(^|\n)$/.test(head) ? text.slice(end).replace(/^\n+/, "") : text.slice(end);
+  const next = head + edit.replacement + tail;
   if (tokens(next, PICTURE) !== tokens(text, PICTURE)) return { reason: "fix_refused_picture" };
   if (tokens(withoutPictures(next), LINKS) !== tokens(withoutPictures(text), LINKS))
     return { reason: "fix_forbidden_syntax" };

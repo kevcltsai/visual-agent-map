@@ -1,0 +1,1 @@
+context 有 "bookOutline" 時只建大綱，絕不加 research_standard，並在 "reply" 說明資料等寫書時再查。其他情況：

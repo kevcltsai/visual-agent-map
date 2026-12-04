@@ -33,7 +33,7 @@ function fakeChat(control) {
     takeQueued: () => [], takeSteerTexts: () => [], addSteer: () => ({}), setSteerState() {}, restoreDraft(texts) { chat.calls.push(['restore', texts]); },
     setApplying() {}, focusInput() {}, reset() {},
     // The continuation hooks of the panel (P3): this fake only has to take the calls.
-    hasQueuedSteers: () => false, setChainWaiting() {}, endChain() {}, beginAutoRound(_round, _max, _remaining, origin) { return chat.begin('auto', origin, false, 'preparing'); }
+    hasQueuedSteers: () => false, setChainWaiting() {}, endChain() {}, settleBookOffer() {}, beginAutoRound(_round, _max, _remaining, origin) { return chat.begin('auto', origin, false, 'preparing'); }
   };
   return chat;
 }

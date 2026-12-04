@@ -24,7 +24,7 @@ export const BOOK_CHECKS: readonly ChecklistItem[] = [
   {
     id: BOOK_CHECK_IDS.repeat,
     type: "structure",
-    text: "The chapter does not re-teach at length an explanation, exercise or diagram that another chapter's covers line says that chapter covers; a short reference is fine."
+    text: "The chapter does not re-teach at length an explanation, exercise or diagram that another chapter's covers line says that chapter covers, nor what one of its own sections or a sibling section owns; a short reference is fine."
   }
 ];
 
@@ -262,6 +262,18 @@ export interface ProseCheckContext {
   title?: string;
   /** The reader-visible callouts outside the chapter text (`readerCallouts`): the research-voice check reads them too. */
   readerNotes?: string;
+  /** A chapter page's own sections' titles: a heading of the page that names one is unmet (the page guides, each section has its own card). */
+  sections?: readonly string[];
+}
+/** The sections a chapter page opens a heading for (each once): the page guides; a section's own title as a heading retells it. */
+export function sectionHeadingHits(body: string, sections: readonly string[]): string[] {
+  const hit = new Set<string>();
+  for (const line of body.replace(/\r\n?/g, "\n").split("\n")) {
+    if (!/^[ \t]*#{1,6}[ \t]+/.test(line)) continue;
+    const named = headingNamesChapter(line, sections);
+    if (named) hit.add(named);
+  }
+  return sections.filter(title => hit.has(title));
 }
 /**
  * The proof result with the program's own findings applied: a research-voice sentence makes V1 unmet, a name variant makes N1 unmet,
@@ -288,7 +300,8 @@ export function applyProseChecks(
           titles.filter(title => titleKey(title) !== own)
         )
       : [];
-  if (!voice.length && !names.length && !previews.length) return result;
+  const headings = context.sections?.length ? sectionHeadingHits(body, context.sections) : [];
+  if (!voice.length && !names.length && !previews.length && !headings.length) return result;
   const items = result.items.map(item => {
     if (item.id === BOOK_CHECK_IDS.voice && voice.length)
       return {
@@ -304,6 +317,16 @@ export function applyProseChecks(
           language,
           "detail.book_check_names_0",
           names.map(hit => `「${hit.variant}」→「${hit.title}」`).join(" ")
+        )
+      };
+    if (item.id === BOOK_CHECK_IDS.repeat && headings.length)
+      return {
+        ...item,
+        status: "unmet" as const,
+        note: translateNote(
+          language,
+          "detail.book_check_section_heading_0",
+          headings.map(title => `〈${title}〉`).join("")
         )
       };
     if (item.id === BOOK_CHECK_IDS.repeat && previews.length)

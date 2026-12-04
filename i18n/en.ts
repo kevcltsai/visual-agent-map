@@ -1919,6 +1919,8 @@ export const en = {
   "ui.map_chat_skip_parent_missing": "the parent topic was not created",
   "ui.map_chat_skip_no_children": "the topic has no subtopics",
   "ui.map_chat_skip_research_running": "research is already running on this map",
+  "ui.map_chat_skip_book_outline":
+    "for a picture book only the outline is built now; sources are looked up when the book is written",
   "ui.map_chat_skip_synthesis_busy": "an integration is already running or waiting for this topic",
   "ui.map_chat_skip_not_started": "the AI task did not start",
   "ui.map_chat_skip_map_not_found": "no map has that name",
@@ -2516,6 +2518,8 @@ export const en = {
   "detail.book_check_names_0": "Write the names as the chapter titles do: {0}",
   "detail.book_check_preview_0":
     "The intro is a guide only, with at most one or two sentences of preview for each later chapter; it previews too much of: {0}",
+  "detail.book_check_section_heading_0":
+    "The chapter page is a guide only: do not open a heading for a section; remove the headings that name these sections and mention each in one sentence at most: {0}",
   "detail.book_proof_unverified": "to check",
   "detail.book_proof_failed_0": "Failed: {0}",
   "detail.book_proof_author_model_0": "Author model: {0}",
@@ -3597,9 +3601,9 @@ export const en = {
   "ui.book_refused_busy": "This map's picture-book pipeline is already running. Use the bar at the top.",
   "ui.book_refused_blocked": "A chat or multi-select research is using this map. Try again when it ends.",
   "ui.book_refused_root":
-    "A picture book needs exactly one root topic; this map has none or several, so it cannot start.",
+    "Not ready to make a picture book yet: this map does not have exactly one root topic. Put all topics under one root topic and it will work.",
   "ui.book_refused_exists":
-    "This map already has an unfinished picture-book run. Continue or stop it from the bar at the top.",
+    "Not ready to make a picture book yet: this map already has one. Continue or stop it from the bar at the top and it will work.",
   "ui.book_refused_unusable":
     "The picture-book data in this map cannot be read (it may come from a newer version); it is left untouched.",
   "ui.book_refused_missing": "The cards or root topic the pipeline needs were not found.",
@@ -3667,10 +3671,12 @@ export const en = {
   "ui.book_map_replan": "Plan again",
   "ui.book_map_keep": "Carry on as before (without the new cards)",
   "ui.book_refused_empty":
-    "This mind map has only a root topic and no chapter cards, so there is nothing to write. Add chapter cards first.",
+    "Not ready to make a picture book yet: the root topic has no chapter cards under it. Add chapter cards under the root topic and it will work.",
   "ui.book_refused_not_stopped": "The picture book is waiting at a check point. Stop it first, then give it up.",
   "ui.book_refused_notes_busy": "The notes of a chapter are already being applied.",
   "ui.book_refused_drive_running": "The picture book is running. Apply the notes when it stops or finishes.",
+  "ui.book_dedupe_done_0_1": "Removed {0} repeated pictures in {1} chapters",
+  "ui.book_dedupe_none": "No repeated pictures in this book",
   "ui.book_refused_cancelled": "Cancelled. The chapter was not changed and your notes are still there.",
   "ui.book_refused_stale":
     "The chapter or the run changed meanwhile, so nothing was changed. Your notes are still there.",
@@ -3682,6 +3688,7 @@ export const en = {
   "ui.book_refind_menu": "Find another picture",
   "ui.book_refind_cancel": "Stop finding another picture",
   "ui.command_book_refind_image": "Picture book: re-find this picture",
+  "ui.command_book_dedupe_pictures": "Picture book: remove repeated pictures",
   "ui.book_refind_started": "Looking for another picture. Choose the menu item again to stop.",
   "ui.book_refind_done": "The picture was replaced",
   "ui.book_refind_none": "No other fitting picture was found. The chapter was not changed.",
@@ -3987,6 +3994,22 @@ export const en = {
   "ui.book_card_menu_rerun": "Rewrite this chapter",
   "ui.book_card_menu_rerun_sub":
     "About 2 minutes; the chapters before and after only get their linking sentences changed",
+  "ui.book_pages_menu": "Rewrite chapter pages (keep sections)",
+  "ui.book_pages_menu_sub": "Chapters with sections: {0}; only their chapter pages are rewritten, sections stay",
+  "ui.book_pages_why_running": "The book is running; rewrite the chapter pages after it ends",
+  "ui.book_pages_ask": "Chapter pages to rewrite: {0} ({1}); up to about {2} AI calls.",
+  "ui.book_pages_ask_skip": "You edited {0}; it will be skipped.",
+  "ui.book_pages_changed": "A chapter page changed after you confirmed, so nothing was rewritten. Try again.",
+  "ui.book_pages_go": "Start rewriting",
+  "ui.book_pages_none":
+    'You edited every chapter page, so none can be rewritten. To rewrite one, use "Rewrite this chapter" on that chapter.',
+  "ui.book_pages_none_ok": "Got it",
+  "ui.book_pages_progress": "Rewriting chapter pages {0} / {1}",
+  "ui.book_pages_done": "Chapter pages rewritten: {0}",
+  "ui.book_pages_done_skip": "; skipped the ones you edited: {0}",
+  "ui.book_pages_stopped": "Stopped: chapter pages rewritten: {0}; the rest stay as they were",
+  "ui.book_pages_sep": ", ",
+  "ui.book_pages_label": "chapter {0}",
   "ui.book_rerun_tag": "Working",
   "ui.book_panel_lead_sep": ", ",
   "ui.book_panel_reason_unchecked_0": "{0} items could not be checked against a source.",

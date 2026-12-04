@@ -193,6 +193,13 @@ test('searchOptional (live v6 Y, the book\'s in-place fix): no web-search-only f
   assert.equal(h.names().includes('failed'), false);
 });
 
+test('bookPictures: a research rewrite does not get its old pictures put back; without it the generic restore stays', async () => {
+  const old = '![pic](https://example.com/a.jpg)';
+  const ask = extra => rig({ handler: call => answer(call) }).service.askModel(context({ researchMode: 'research', researchDepth: 'normal', searchOptional: true, detail: old, ...extra }), 'gpt-6-luna', 'low');
+  assert.match((await ask({})).detail, /!\[pic\]\(https:\/\/example\.com\/a\.jpg\)/);
+  assert.doesNotMatch((await ask({ bookPictures: true })).detail, /!\[/);
+});
+
 test('an aborted signal is not re-asked: one runtime call, one failed entry', async () => {
   const controller = new AbortController();
   const h = rig({ handler: call => { call.controls.onRequest({}); controller.abort(); throw searchNotPerformedError(); } });

@@ -3750,22 +3750,38 @@ test('Book entry 12: the examples are in Traditional Chinese: both with the new 
 });
 test('Book entry 13: after the book example, a reply that leaves a book outline offers "Make it a picture book" once; it opens the book start card', () => {
   let ready = false; const started = [];
-  const f = heroFixture({ bookReady: () => ready, startBook: () => started.push('book') }); const c = f.panel;
+  const f = heroFixture({ bookReady: () => (ready ? { ok: true } : undefined), startBook: () => started.push('book') }); const c = f.panel;
   const offers = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-book-offer'));
   c.begin('plain question'); c.finish('answer', []); assert.equal(offers().length, 0, 'no book example used: no button');
   exampleButtons(c)[1].click();
-  c.begin('book about art'); ready = false; c.finish('not yet a book', [{ status: 'done', text: 'Done: y' }]); assert.equal(offers().length, 0, 'map not in a book shape: no button');
-  c.begin('answer only'); ready = true; c.finish('Just an answer.', []); assert.equal(offers().length, 0, 'a reply that wrote nothing: no button');
-  c.begin('again'); c.finish('I built the outline: 1 title, 3 chapters.', [{ status: 'done', text: 'Done: x' }]);
+  c.begin('picture book about art'); ready = false; c.finish('not yet a book', [{ status: 'done', text: 'Done: y' }]); c.settleBookOffer(); assert.equal(offers().length, 0, 'map not in a book shape: no button');
+  c.begin('answer only, picture book'); ready = true; c.finish('Just an answer.', []); c.settleBookOffer(); assert.equal(offers().length, 0, 'a reply that wrote nothing: no button');
+  c.begin('again, picture book'); c.finish('I built the outline: 1 title, 3 chapters.', [{ status: 'done', text: 'Done: x' }]); c.settleBookOffer();
   assert.equal(offers().length, 1); assert.equal(offers()[0].text, 'Make it a picture book →');
   offers()[0].click(); assert.deepEqual(started, ['book']);
   c.begin('more'); c.finish('more', []); assert.equal(offers().length, 1, 'offered once per conversation');
   c.reset(); exampleButtons(c)[0].click(); c.begin('picture'); c.finish('done', [{ status: 'done', text: 'Done: z' }]); assert.equal(offers().length, 0, 'other examples offer nothing');
 });
-test('Book entry 13: a reply that waits on its plan card offers the book only once the plan is applied', () => {
-  const f = heroFixture({ bookReady: () => true, startBook: () => {} }); const c = f.panel;
+test('Book entry 13b: a chained turn keeps the book intent after a root-only round; the offer comes when the chain ends, with no refusal line before', () => {
+  let ready = { ok: false, reason: 'empty' }; const started = [];
+  const f = heroFixture({ bookReady: () => ready, startBook: () => started.push('book') }); const c = f.panel;
   const offers = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-book-offer'));
-  exampleButtons(c)[1].click(); c.begin('book');
+  c.begin('幫我做一本圖文書'); assert.equal(c.bookOutline, true);
+  c.finish('Built the root.', [{ status: 'done', text: 'Done: root' }]);
+  assert.equal(c.bookOutline, true, 'round 2 still carries bookOutline');
+  assert.equal(offers().length, 0, 'no offer after round 1');
+  assert.doesNotMatch(c.messages.at(-1).text, /\n\n/, 'no refusal line after round 1');
+  ready = { ok: true };
+  c.beginAutoRound(2, 8, 'chapters', 'auto'); c.finish('Built the chapters.', [{ status: 'done', text: 'Done: chapters' }]);
+  assert.equal(offers().length, 0, 'still waiting for the end of the chain');
+  c.settleBookOffer();
+  assert.equal(offers().length, 1, 'the offer appears at the end');
+  assert.equal(c.bookOutline, false);
+});
+test('Book entry 13: a reply that waits on its plan card offers the book only once the plan is applied', () => {
+  const f = heroFixture({ bookReady: () => ({ ok: true }), startBook: () => {} }); const c = f.panel;
+  const offers = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-book-offer'));
+  exampleButtons(c)[1].click(); c.begin('picture book');
   c.finish('Here is the plan.', []);
   const plan = { reasons: ['r'], items: ['i'], estimate: 'e', state: 'pending', apply() {}, cancel() {} }; c.showPlan(plan);
   assert.equal(offers().length, 0, 'nothing written yet');

@@ -564,6 +564,9 @@ export interface BookBarActions {
   fixAgain?: { asking: boolean; ask: () => void; cancel: () => void; confirm: () => void };
   /** Gate 2 or done: a card rerun found a hand-edited chapter; the bar asks once before it overwrites it (decision G). */
   rerunAsk?: { cancel: () => void; confirm: () => void; focus?: "go" | "opener" };
+  /** "Rewrite chapter pages only": the confirmation before it starts (`none`: nothing can be rewritten, only "got it"), or the running line with Stop. */
+  pagesAsk?: { text: string; none: boolean; cancel: () => void; confirm: () => void; focus?: boolean };
+  pagesRun?: { text: string; stop: () => void };
   /** The plan review's structure list: undo some changes (by id); open a parked note by its path. */
   undoStructure?: (ids: string[]) => void;
   openArchived?: (path: string) => void;
@@ -773,6 +776,36 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       t("ui.book_rerun_overwrite_go"),
       actions.rerunAsk
     );
+  if (actions.pagesAsk) {
+    const ask = actions.pagesAsk;
+    const card = bar.createDiv("vam-book-abandon-card vam-book-pages-ask");
+    card.setAttr("role", "group");
+    card.setAttr("aria-label", ask.text);
+    card.createEl("p", { text: ask.text });
+    const row = card.createDiv("vam-book-abandon-actions");
+    if (ask.none) makeButton(row, t("ui.book_pages_none_ok"), "mod-cta vam-book-ask-go", ask.cancel);
+    else {
+      makeButton(row, t("ui.cancel"), "vam-book-ask-cancel", ask.cancel);
+      makeButton(row, t("ui.book_pages_go"), "mod-cta vam-book-ask-go", ask.confirm);
+    }
+    card.addEventListener("keydown", event => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.preventDefault();
+      ask.cancel();
+    });
+  }
+  if (actions.pagesRun) {
+    const run = bar.createDiv("vam-book-abandon-card vam-book-pages-run");
+    run.setAttr("role", "status");
+    run.createEl("p", { text: actions.pagesRun.text });
+    makeButton(
+      run.createDiv("vam-book-abandon-actions"),
+      t("ui.book_stop"),
+      "vam-book-pages-stop",
+      actions.pagesRun.stop
+    );
+  }
   renderStages(bar, state);
   renderSay(bar, state, actions);
   if (state.gateWaiting)

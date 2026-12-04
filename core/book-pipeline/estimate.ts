@@ -57,7 +57,13 @@ export function bookChapterCalls(): {
  * more), and (with two chapters to compare) the whole-book AI proofread with its fix rounds.
  */
 export function bookWholeCalls(cards: number): number {
-  return 1 + (cards >= PLAN_EDIT_MIN_CARDS ? 1 : 0) + (cards >= 2 ? 1 + 2 * MAX_AI_FIX_ROUNDS : 0);
+  // + the chapter read-through: one call per chapter page, at most ⌊(cards − 1) / 2⌋ pages (each has at least one section).
+  return (
+    1 +
+    (cards >= PLAN_EDIT_MIN_CARDS ? 1 : 0) +
+    (cards >= 2 ? 1 + 2 * MAX_AI_FIX_ROUNDS : 0) +
+    Math.floor(Math.max(0, cards - 1) / 2)
+  );
 }
 
 /** An upper bound of a run with no failed step: the whole-book layer, then every card's own calls. Retries are added by {@link bookEstimatedCalls}. */

@@ -34,7 +34,8 @@ function rig(options = {}) {
     offerResume(point) { log.push(['offerResume', point]); },
     hasTurn(turn) { return panel.turns.has(turn); },
     hasQueuedSteers() { return state.queued; },
-    setFlowProgress(flow) { log.push(['setFlowProgress', flow]); }
+    setFlowProgress(flow) { log.push(['setFlowProgress', flow]); },
+    settleBookOffer() { log.push(['settleBookOffer']); }
   };
   const state = {
     panel, closed: false, applying: false, notesLoading: false, path: ANCHOR.path,
@@ -434,7 +435,7 @@ test('finishChatRound: queued follow-ups end the chain as user_took_over, then f
   const { run } = waiting(r, 1);
   r.log.length = 0;
   r.runner.finishChatRound(run, roundOf(newWork()));
-  assert.deepEqual(r.log.map(e => e[0]).filter(k => k !== 'event' && k !== 'offerResume' && k !== 'setChainWaiting'), ['endChain', 'flushSteers']);
+  assert.deepEqual(r.log.map(e => e[0]).filter(k => k !== 'event' && k !== 'offerResume' && k !== 'setChainWaiting'), ['settleBookOffer', 'endChain', 'flushSteers']);
   assert.equal(ends(r.log)[0][1], 'user_took_over');
   assert.deepEqual(r.log.find(e => e[0] === 'flushSteers'), ['flushSteers', true]);
   assert.equal(r.state.sends.length, 0);
@@ -614,4 +615,13 @@ test('failed single round after a successful message: the panel is told, the rec
   r.runner.interruptChain(second, 'failed');
   assert.equal(ends(r.log).filter(e => e[1] === 'failed').length, 1, 'the panel tells the failure and its calls');
   assert.equal(events(r.log).filter(e => e[1] === 'chain_end').length, 0, 'no chain_end in the record');
+});
+
+test('book offer: it is settled when the chain ends, not after a round that goes on', async () => {
+  const r = rig();
+  const { run } = waiting(r, 1);
+  assert.equal(r.log.filter(e => e[0] === 'settleBookOffer').length, 0, 'a waiting chain has not ended');
+  fire(0);
+  assert.equal(run.state.phase, 'ended');
+  assert.equal(r.log.filter(e => e[0] === 'settleBookOffer').length, 1);
 });

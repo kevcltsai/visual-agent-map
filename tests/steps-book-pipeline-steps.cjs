@@ -172,7 +172,7 @@ test('card plan: the request carries the previous card\'s opening and ending whe
   assert.match(prompt, /one of 數據 \/ 史料 \/ 反問 \/ 場景/); assert.match(prompt, /one of 結論句 \/ 畫面 \/ 問句/);
   assert.match(prompt, /When a material's home is another card than this one, this card brings it in with one sentence at most/);
   assert.match(prompt, /no 「這一章要回答的就是…」/);
-  assert.equal(cardPlan.cardPlanStep.version, 4);
+  assert.equal(cardPlan.cardPlanStep.version, 5);
 });
 
 test('card plan: ids and types assigned, neighbours only when they exist, an empty checklist is refused', () => {
@@ -552,7 +552,7 @@ test('exchange log: success, parse error and provider error keep titles, chapter
     const ok = harness({ answer: goodPlan });
     const parsed = await runMod.runPlanStep(ok.planCalls, cardPlan.cardPlanStep, request, { signal: signal() });
     assert.equal(parsed.checklist.length, 1); noContent(ok.log, spy, 'plan success');
-    assert.equal(ok.log.getEntries()[0].status, 'completed'); assert.equal(ok.log.getEntries()[0].step, 'book-pipeline.card-plan@4');
+    assert.equal(ok.log.getEntries()[0].status, 'completed'); assert.equal(ok.log.getEntries()[0].step, 'book-pipeline.card-plan@5');
     assert.equal(ok.runs[0][0].includes(TITLE), true, 'the provider itself still gets the prompt');
     const bad = harness({ answer: 'SECRET-REPLY not json' });
     await assert.rejects(runMod.runPlanStep(bad.planCalls, cardPlan.cardPlanStep, request, { signal: signal() }));
@@ -1181,7 +1181,7 @@ test('cover plan: schema and prompt ask for cover{explains, 2-4 search terms}; s
   const answer = extra => JSON.stringify({ cover: { explains: 'x', search: ['a b', 'c d'] }, points: ['p1', 'p2', 'p3'], covers: 'c', entry: 'e', handoff: 'h', previous: '', next: '', checklist: [{ type: 'structure', text: 'Shape' }], images: [], ...extra });
   const cover = cardPlan.CARD_PLAN_SCHEMA.properties.cover;
   assert.equal(cover.properties.search.minItems, 2); assert.equal(cover.properties.search.maxItems, 4);
-  assert.ok(cardPlan.CARD_PLAN_SCHEMA.required.includes('cover')); assert.equal(cardPlan.cardPlanStep.version, 4);
+  assert.ok(cardPlan.CARD_PLAN_SCHEMA.required.includes('cover')); assert.equal(cardPlan.cardPlanStep.version, 5);
   assert.match(cardPlan.cardPlanStep.render(request), /"cover":\{"explains":"","search":\["",""\]\}/);
   assert.match(cardPlan.cardPlanStep.render(request), /does not count toward them and is asked for even when images is empty/);
   assert.throws(() => cardPlan.cardPlanStep.parse(answer({ cover: undefined }), request), /unexpected fields/, 'an answer without a cover is refused (retried), never a card silently without its cover line');
@@ -1384,4 +1384,96 @@ test('edit-settings: tokenLimit is in the schema (required); "" leaves it, "auto
   assert.throws(() => edit.parseEditSettings(JSON.stringify({ reply: 'ok', changes: { ...EDIT_NONE, tokenLimit: 500 } }), { settings: {} }), /tokenLimit/);
   assert.match(edit.editSettingsStep.render({ ...base, message: 'x', settings: {}, tokenLimit: 30_000_000, turns: [] }), /Token limit as it stands \("auto" or a number of units of 10,000 tokens\):\n3000/);
   assert.match(edit.editSettingsStep.render({ ...base, message: 'x', settings: {}, turns: [] }), /Token limit as it stands \("auto" or a number of units of 10,000 tokens\):\nauto/);
+});
+
+// ---- chapter page scope (owns / leaves, sections retold) ----
+
+const scopeRequest = (children, over = {}) => ({ ...base, language: 'zh', thread: 't', settings: {}, materials: [], chapters: [{ place: 'preface', title: '導論' }, { place: 'chapter 3', title: '機器能思考嗎' }, { place: 'section 1 of 4 in chapter 3', title: '圖靈測試' }, { place: 'section 2 of 4 in chapter 3', title: '中文房間論證' }, { place: 'chapter 4', title: '意識問題' }], card: { id: 'n3', kind: 'chapter', chapter: 3, role: 'body', title: '機器能思考嗎', summary: 's' }, ...(children ? { children } : {}), ...over });
+const scopeKids = [{ title: '圖靈測試', summary: 'a' }, { title: '中文房間論證', summary: 'b' }, { title: '功能主義', summary: 'c' }, { title: '強人工智慧', summary: 'd' }];
+const scopeReply = over => JSON.stringify({ covers: 'c', points: ['一個鉤子', '本章解決什麼', '小節路線'], owns: ['本章主張'], leaves: [{ topic: '測試的設計', to: '圖靈測試' }], entry: 'e', handoff: 'h', previous: 'p', next: 'n', checklist: [{ type: 'structure', text: '章頁說明小節如何互相呼應' }], images: [], cover: { explains: 'x', search: ['a b', 'c d'] }, ...over });
+
+test('chapter page plan: a point equal to, containing or close to a section title is dropped and counted; fewer than 3 left is a failure', () => {
+  const request = scopeRequest(scopeKids);
+  const r = plain(cardPlan.cardPlanStep.parse(scopeReply({ points: ['一個鉤子', '圖靈測試', '中文房間', '功能主義的主張', '小節路線', '橋接'] }), request));
+  assert.deepEqual(r.points, ['一個鉤子', '小節路線', '橋接']);
+  assert.equal(r.droppedChild, 3);
+  assert.throws(() => cardPlan.cardPlanStep.parse(scopeReply({ points: ['一個鉤子', '圖靈測試', '中文房間論證', '功能主義', '強人工智慧'] }), request), /points must have/);
+});
+
+test('chapter page plan: a checklist item that names a section title is dropped; a section or a chapter without sections keeps both', () => {
+  const request = scopeRequest(scopeKids);
+  const reply = scopeReply({ points: ['a1', 'a2', 'a3'], checklist: [{ type: 'structure', text: '章頁說明圖靈測試的設計' }, { type: 'structure', text: '章頁說明小節的關係' }] });
+  const r = plain(cardPlan.cardPlanStep.parse(reply, request));
+  assert.deepEqual(r.checklist.map(c => c.text), ['章頁說明小節的關係']); assert.equal(r.droppedChild, 1);
+  assert.throws(() => cardPlan.cardPlanStep.parse(scopeReply({ points: ['a1', 'a2', 'a3'], checklist: [{ type: 'structure', text: '圖靈測試' }] }), request), /no usable item/);
+  const noKids = plain(cardPlan.cardPlanStep.parse(scopeReply({ points: ['圖靈測試', '中文房間論證', 'a3'], checklist: [{ type: 'structure', text: '圖靈測試' }] }), scopeRequest(undefined)));
+  assert.equal(noKids.points.length, 3); assert.equal(noKids.droppedChild, undefined);
+  const section = plain(cardPlan.cardPlanStep.parse(scopeReply({ points: ['圖靈測試', '中文房間論證', 'a3'] }), scopeRequest(scopeKids, { card: { id: 's', kind: 'section', chapter: 3, sectionIndex: 1, sectionCount: 4, role: 'body', title: '圖靈測試', summary: 's' } })));
+  assert.equal(section.points.length, 3);
+});
+
+test('card plan: owns / leaves are read loosely (absent = none, a leave to a card that is not in the book or to itself is dropped); the schema still requires both', () => {
+  const request = scopeRequest(scopeKids);
+  const { owns, leaves, ...old } = JSON.parse(scopeReply());
+  const bare = plain(cardPlan.cardPlanStep.parse(JSON.stringify(old), request));
+  assert.equal(bare.owns, undefined); assert.equal(bare.leaves, undefined);
+  const r = plain(cardPlan.cardPlanStep.parse(scopeReply({ owns: ['甲 · 乙', ' '], leaves: [{ topic: 't1', to: '中文房間論證' }, { topic: 't2', to: '不存在的卡' }, { topic: 't3', to: '機器能思考嗎' }, { topic: '', to: '意識問題' }, 'x'] }), request));
+  assert.deepEqual(r.owns, ['甲 ・ 乙']); assert.deepEqual(r.leaves, [{ topic: 't1', to: '中文房間論證' }]);
+  assert.ok(cardPlan.CARD_PLAN_SCHEMA.required.includes('owns') && cardPlan.CARD_PLAN_SCHEMA.required.includes('leaves'));
+});
+
+test('Prompt scope lines: composeCardPrompt writes owns / leaves and parseCardScope reads them back (zh-TW, zh-CN, en); an old Prompt has none', () => {
+  for (const language of ['zh-TW', 'zh-CN', 'en']) {
+    const owns = ['本章主張', '三者的共同點'];
+    const leaves = [{ topic: '測試的設計', to: '圖靈測試' }, { topic: 'a → b', to: '中文房間論證' }];
+    const prompt = planText.composeCardPrompt({ role: 'body', covers: 'c', owns, leaves, entry: 'e', handoff: 'h', checklist: [{ id: 'C1', type: 'structure', text: 'x' }] }, language);
+    assert.deepEqual(plain(planText.parseCardScope(prompt)), { owns, leaves: [leaves[0], { topic: 'a - b', to: '中文房間論證' }] }, language);
+    assert.match(prompt, language !== 'en' ? /^負責：/m : /^Owns: /m);
+    assert.match(prompt, language !== 'en' ? /^不寫：.+ → 〈圖靈測試〉/m : /^Leaves to: .+ → 〈圖靈測試〉/m);
+    assert.deepEqual(plain(planText.parseChecklist(prompt)).map(c => c.id), ['C1']);
+    const none = planText.composeCardPrompt({ role: 'body', covers: 'c', owns, entry: 'e', handoff: 'h', checklist: [{ id: 'C1', type: 'structure', text: 'x' }] }, language);
+    assert.deepEqual(plain(planText.parseCardScope(none)), { owns, leaves: [] });
+  }
+  const old = planText.composeCardPrompt({ role: 'body', covers: 'c', entry: 'e', handoff: 'h', checklist: [{ id: 'C1', type: 'structure', text: 'x' }] }, 'zh-TW');
+  assert.equal(planText.parseCardScope(old), undefined); assert.ok(!/負責|不寫/.test(old));
+});
+
+test('regression (ch3 shape from 12-04): points that are the four section titles are kept by the old reading and dropped now', () => {
+  const request = scopeRequest(scopeKids);
+  const raw = scopeReply({ points: scopeKids.map(k => k.title), checklist: [{ type: 'structure', text: '四個子題依序出現：圖靈測試、中文房間論證、功能主義、強人工智慧' }] });
+  assert.throws(() => cardPlan.cardPlanStep.parse(raw, request), /points must have/);
+  // without the sections the same reply is accepted as it always was (the old reading)
+  assert.equal(cardPlan.cardPlanStep.parse(raw, scopeRequest(undefined)).points.length, 4);
+});
+
+test('T3 R1: a chapter page with a ### heading that names one of its own sections is unmet with a note in every language; a section and a page without such a heading are not', () => {
+  const items = ['N1', 'V1', 'R1'].map(id => ({ id, type: 'structure', status: 'met', note: '', sources: [] }));
+  const result = { aggregate: 'checked', items };
+  const sections = ['光的來源', '眼睛的構造'];
+  const titles = ['感知', ...sections];
+  const page = '本章談感知。\n\n### 光的來源\n\n光很重要。\n\n### 結語\n\n完。';
+  const r1 = (body, context) => prose.applyProseChecks(result, body, titles, context).items.find(item => item.id === 'R1');
+  assert.equal(r1(page, { language: 'zh-TW', sections }).status, 'unmet');
+  assert.equal(r1(page, { language: 'zh-TW', sections }).note, '章頁只做導讀，不為小節另開標題；請移除這些以小節名開的標題，每個小節最多一句帶過：〈光的來源〉');
+  assert.equal(r1(page, { language: 'zh-CN', sections }).note, r1(page, { language: 'zh-TW', sections }).note, 'zh-CN interface writes notes in the note language');
+  assert.match(r1(page, { language: 'en', sections }).note, /^The chapter page is a guide only/);
+  assert.equal(prose.applyProseChecks(result, page, titles, { language: 'zh-TW', sections }).aggregate, 'needs-review');
+  assert.equal(prose.applyProseChecks(result, page, titles, { language: 'zh-TW' }), result, 'a section (no sections given) is not affected');
+  assert.equal(prose.applyProseChecks(result, '本章談感知，光的來源與眼睛的構造各有一節。\n\n### 結語\n\n完。', titles, { language: 'zh-TW', sections }), result, 'a sentence naming a section and an unrelated heading are fine');
+  assert.deepEqual(plain(prose.sectionHeadingHits(page, sections)), ['光的來源']);
+});
+
+test('T3 runProofread: a card of a chapter group sends the group scope to the proofread and a page heading naming a section makes R1 unmet; with no group the prompt has no scope sentence', async () => {
+  const list = [...checklist, ...prose.BOOK_CHECKS];
+  const group = { self: 'page', page: { title: '感知', covers: 'c', points: ['a'], owns: ['導讀'], leaves: [] }, sections: [{ title: '光的來源', owns: ['光的故事'], leaves: [{ topic: '眼睛', to: '眼睛的構造' }] }] };
+  const allMet = [item('C1'), item('C2', 'met', ['https://example.org/a']), item('N1'), item('V1'), item('R1')];
+  const body = `${BODY}\n\n### 光的來源\n\n光。`;
+  const h = harness({ answer: reply(allMet), events: [search('q'), page('https://example.org/a')] });
+  const result = await proofMod.runProofread(h.proofCalls, proofRequest({ body, checklist: list, title: '感知', group, chapters: [{ title: '感知', covers: 'c' }, { title: '光的來源', covers: 'd' }] }), { signal: signal() });
+  const [prompt] = h.runs[0];
+  assert.ok(prompt.includes('光的故事') && prompt.includes('眼睛 -> 眼睛的構造') && prompt.includes('"thisCard":true'));
+  assert.equal(result.items.find(entry => entry.id === 'R1').status, 'unmet');
+  const bare = harness({ answer: reply(allMet), events: [search('q'), page('https://example.org/a')] });
+  await proofMod.runProofread(bare.proofCalls, proofRequest({ body: BODY, checklist: list, title: '感知' }), { signal: signal() });
+  assert.ok(!bare.runs[0][0].includes('Repetition also covers'));
 });

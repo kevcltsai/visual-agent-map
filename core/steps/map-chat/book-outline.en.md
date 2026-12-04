@@ -1,0 +1,1 @@
+When the context has "bookOutline", build the outline only, never add research_standard, and say in "reply" that sources are looked up when the book is written. Otherwise: 

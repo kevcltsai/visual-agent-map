@@ -162,6 +162,7 @@ export type ChatChainPanel = Pick<
   | "hasTurn"
   | "hasQueuedSteers"
   | "setFlowProgress"
+  | "settleBookOffer"
 >;
 /** What the chain needs from the view; it never reaches for the plugin, the vault or the view's other state itself. */
 export interface MapChatChainPorts {
@@ -359,6 +360,8 @@ export class MapChatChainRunner {
     run.state = { ...run.state, phase: "ended" };
     if (this.ports.closed()) return;
     const chat = this.ports.panel();
+    // The book offer (or its refusal) waits for the end of the chain: a round that only built the root is not the end of the outline.
+    chat?.settleBookOffer();
     if (run.waitShown) chat?.setChainWaiting(null);
     run.waitShown = false;
     // A failed auto-apply round is told even when it is the only round: its note carries the AI calls the failure used.

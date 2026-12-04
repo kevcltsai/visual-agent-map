@@ -304,6 +304,8 @@ export interface MapChatContextInput {
   mapTitles?: string[];
   /** There is no map the reply could edit (a map that cannot be changed): it has to start with `create_map`. */
   noEditableMap?: boolean;
+  /** A picture book was asked for: build the outline only and never start research (the sources are looked up when the book is written). */
+  bookOutline?: boolean;
   /** The map still has its placeholder name (nobody named it): the first reply may name it with `rename_map`. */
   mapNeedsName?: boolean;
   /** The canvas image the user selected; omitted leaves the context exactly as it was. */
@@ -369,6 +371,8 @@ export interface MapChatContext {
   noEditableMap: boolean;
   /** An AIM map: a reply's topic types are skipped (see {@link MapChatContextInput.aim}). */
   aim: boolean;
+  /** Present only under book intent (see {@link MapChatContextInput.bookOutline}): the prompt then adds the outline-only research rule. Not serialized. */
+  bookOutline?: true;
   /** Vault paths of the notes the user showed the chat (open note, attached files): a new card's plain-text mention of one becomes a wikilink. */
   sourcePaths?: string[];
   /** The map's source files (normalised), never writable by a reply. Not serialized. Present only when `mapSources` was sent. */
@@ -903,6 +907,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     // An empty map the reply can edit is where the tree goes: it is not a reason to make another map.
     ...(!input.noEditableMap && !input.outline.length ? { emptyMap: true } : {}),
     ...(!input.noEditableMap && input.mapNeedsName ? { mapNeedsName: true } : {}),
+    ...(input.bookOutline ? { bookOutline: true } : {}),
     mapTitles,
     outline: outline.map(node => ({
       id: node.id,
@@ -1016,6 +1021,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     selectedIds: input.selected.map(ref => ref.id),
     noEditableMap: !!input.noEditableMap,
     aim: !!input.aim,
+    ...(input.bookOutline ? { bookOutline: true as const } : {}),
     sourcePaths: [...input.files.map(file => file.path), ...(input.activeFile ? [input.activeFile.path] : [])],
     parents: Object.fromEntries(input.outline.map(node => [node.id, node.parentId])),
     relations: relations.map(link => ({ kind: link.kind, from: link.from, to: link.to })),

@@ -53,7 +53,7 @@ import {
 } from "./experiences/visual-map/book-pipeline-notes-ui";
 import { BookNotesApply } from "./experiences/visual-map/book-pipeline-notes-apply";
 import { BookRefindSlot } from "./experiences/visual-map/book-pipeline-refind-slot";
-import { figureUrlAt, nearestFigureUrl, readFigure } from "./core/book-pipeline/refind-slot";
+import { dedupeFiguresStamped, figureUrlAt, nearestFigureUrl, readFigure } from "./core/book-pipeline/refind-slot";
 import { locateAppliedShown } from "./core/book-pipeline/notes-apply";
 import { showAppliedNotice } from "./experiences/visual-map/book-applied-notice";
 import {
@@ -608,6 +608,35 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     throw new BookPipelineRunError("missing");
   }
+  /** Repair: removes the repeated pictures (one address stays once) from every chapter of the book the active chapter belongs to. */
+  private async dedupeBookPictures(path: string): Promise<void> {
+    const mapPath = this.bookChapterMaps.get(path);
+    if (!mapPath) return;
+    if (this.bookPipelineRuns.isRunning(mapPath)) {
+      new Notice(t("ui.book_refused_drive_running"));
+      return;
+    }
+    const map = await this.repo.readMap(mapPath);
+    const read = readBookPipeline(map);
+    if (read.kind !== "usable") return;
+    const order = new Set(effectiveOrder(read.data));
+    let removed = 0;
+    let chapters = 0;
+    for (const node of map.nodes) {
+      if (!order.has(node.id)) continue;
+      let count = 0;
+      await this.bookNoteWriter(node.path, raw => {
+        const out = dedupeFiguresStamped(raw);
+        count = out?.removed ?? 0;
+        return out?.raw ?? raw;
+      });
+      if (count) {
+        removed += count;
+        chapters++;
+      }
+    }
+    new Notice(removed ? t("ui.book_dedupe_done_0_1", removed, chapters) : t("ui.book_dedupe_none"));
+  }
   /** Finds the chapter's map and card, then runs the runner's picture job (a refusal or failure is thrown to the controller). */
   private async runBookRefind(
     path: string,
@@ -774,6 +803,19 @@ export default class VisualAgentMapPlugin extends Plugin {
         }
       }),
       key: "ui.command_book_refind_image"
+    });
+    this.localizedCommands.push({
+      command: this.addCommand({
+        id: "book-dedupe-pictures",
+        name: t("ui.command_book_dedupe_pictures"),
+        checkCallback: checking => {
+          const path = this.app.workspace.getActiveViewOfType(MarkdownView)?.file?.path;
+          if (!path || !this.bookNotes.isChapter(path)) return false;
+          if (!checking) void this.dedupeBookPictures(path);
+          return true;
+        }
+      }),
+      key: "ui.command_book_dedupe_pictures"
     });
   }
   private registerBookNotes(): void {

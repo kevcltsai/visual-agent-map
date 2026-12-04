@@ -151,6 +151,13 @@ test('runBookAuthor: inPlace (a fix or expansion of a chapter that has its text,
   assert.equal('searchOptional' in h.calls[1][8].request, false); assert.equal('keepStatusOnFailure' in h.calls[1][8].pipeline, false);
 });
 
+test('runBookAuthor: every author call (first draft and inPlace) carries bookPictures so the generic picture restore does not run', async () => {
+  const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
+  await proto.runBookAuthor.call(h.view, h.input({ inPlace: true }));
+  await proto.runBookAuthor.call(h.view, h.input());
+  assert.equal(h.calls[0][8].request.bookPictures, true); assert.equal(h.calls[1][8].request.bookPictures, true);
+});
+
 test('runBookAuthor: the card\'s image slots reach the author requirements; no slots (or an input without the field) gives the rules and no plan block', async () => {
   const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
   await proto.runBookAuthor.call(h.view, h.input({ slots: [{ index: 1, kind: 'map', explains: 'the route', anchor: 'after paragraph 1' }] }));

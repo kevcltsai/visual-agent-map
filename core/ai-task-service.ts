@@ -440,7 +440,7 @@ export class AiTaskService {
         let kept = keepOpenedVideoEmbeds(detail, urls, input.detail);
         // Research rewrites the note and may drop its videos and pictures; an edit task may delete them on purpose.
         let restored = new Set<string>();
-        if (countsWeb && input.detail?.trim()) {
+        if (countsWeb && input.detail?.trim() && !context.bookPictures) {
           const back = restoreDroppedMedia(kept, input.detail);
           kept = back.detail;
           restored = back.restoredVideoIds;

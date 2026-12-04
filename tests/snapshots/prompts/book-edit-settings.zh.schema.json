@@ -36,8 +36,7 @@
           ]
         },
         "tokenLimit": {
-          "type": "string",
-          "pattern": "^(|auto|[0-9]{1,9})$"
+          "type": "string"
         }
       },
       "required": [

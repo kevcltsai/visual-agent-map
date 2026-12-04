@@ -57,7 +57,7 @@ export const EDIT_SETTINGS_SCHEMA = {
       properties: {
         ...Object.fromEntries(BOOK_SETTING_FIELDS.map(field => [field, { type: "string" }])),
         sourceCheck: { type: "string", enum: ["", "summary", "open"] },
-        tokenLimit: { type: "string", pattern: "^(|auto|[0-9]{1,9})$" }
+        tokenLimit: { type: "string" }
       },
       required: [...BOOK_SETTING_FIELDS, "sourceCheck", "tokenLimit"]
     }

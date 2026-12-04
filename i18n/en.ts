@@ -3564,7 +3564,7 @@ export const en = {
   "ui.book_phase_gate2": "Done, waiting for review",
   "ui.book_phase_done": "Finished",
   "ui.book_phase_stopped": "Stopped",
-  "ui.book_phase_budget": "Call budget used up",
+  "ui.book_phase_budget": "Budget used up",
   "ui.book_counts_0_1_2_3_4": "Proofread {0}/{1} · Written {2} · Planned {3} · Needs a look {4}",
   "ui.book_progress_text_0_1_2_3": "Proofread {0}, written {1}, planned {2}, needs a look {3}",
   "ui.book_stop": "Stop",

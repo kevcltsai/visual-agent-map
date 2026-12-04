@@ -77,7 +77,7 @@ export function foldSources(prose: HTMLElement): Fold[] {
   const level = (el: Element): number => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : 0);
   for (const heading of Array.from(prose.children)) {
     const rank = level(heading);
-    if (!rank || !heading.isConnected || !SOURCES_HEADING.test((heading.textContent ?? "").trim())) continue;
+    if (!rank || heading.parentElement !== prose || !SOURCES_HEADING.test((heading.textContent ?? "").trim())) continue;
     const nodes: Element[] = [heading];
     for (let next = heading.nextElementSibling; next; next = next.nextElementSibling) {
       const nextRank = level(next);

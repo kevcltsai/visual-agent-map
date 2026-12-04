@@ -173,6 +173,7 @@ import { imageSearchStep } from "./core/steps/image-search/step";
 import { AiCalls } from "./core/ai-calls";
 import type { AiRuntimeId } from "./core/ai-runtime";
 import { AiRuntimeService } from "./core/ai-runtime-service";
+import { READING_SCALES } from "./core/repository-settings";
 import { ModelDiscovery, type ModelDiscoveryState } from "./core/model-discovery";
 import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experiences/visual-map/expansion-batch";
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
@@ -2430,13 +2431,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (existing) return;
     const button = view.addAction("a-large-small", t("ui.reading_size"), evt => {
       const menu = new Menu();
-      const choices: [number, TranslationKey][] = [
-        [0.9, "ui.reading_size_small"],
-        [1, "ui.reading_size_standard"],
-        [1.15, "ui.reading_size_large"],
-        [1.3, "ui.reading_size_xlarge"]
-      ];
-      for (const [scale, key] of choices) {
+      const labels: TranslationKey[] = ["ui.reading_size_small", "ui.reading_size_standard", "ui.reading_size_large", "ui.reading_size_xlarge"];
+      for (const [index, scale] of READING_SCALES.entries()) {
+        const key = labels[index];
         menu.addItem(item =>
           item
             .setTitle(t(key))

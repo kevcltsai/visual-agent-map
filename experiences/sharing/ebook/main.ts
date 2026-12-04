@@ -314,7 +314,7 @@ export function startEbook(doc: Document): void {
     for (const img of Array.from(prose.querySelectorAll("img"))) {
       img.setAttribute("role", "button");
       img.tabIndex = 0;
-      if (img.closest("figure")?.classList.contains("eb-fig")) continue;
+      if (img.closest("figure")?.classList.contains("eb-fig") || img.closest(".eb-dup")) continue;
       const holder = img.closest("a") ?? img;
       const parent = holder.parentElement;
       let figure = img.closest("figure");
@@ -480,7 +480,8 @@ export function startEbook(doc: Document): void {
           walk(child, depth + 1);
         }
       };
-      walk(node, 2);
+      // The prologue is the root card: its children are the chapters, which have their own sections.
+      if (!isPrologue) walk(node, 2);
       // Figure numbers: chapter-sequence; the prologue's pictures carry no number.
       figures.forEach((figure, at) => {
         const num = figure.querySelector(".eb-fignum");

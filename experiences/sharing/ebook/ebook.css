@@ -38,6 +38,7 @@ html.eb-lightbox-open, html.eb-lightbox-open body { overflow: hidden; }
 body { overflow-wrap: anywhere; }
 button, select { font: inherit; color: inherit; }
 .eb :focus-visible, .eb-lightbox :focus-visible { outline: 2px solid var(--eb-accent); outline-offset: 2px; }
+.eb [tabindex="-1"]:focus-visible { outline: none; }
 .eb a { color: inherit; }
 .eb-dup { display: none !important; }
 
@@ -67,7 +68,7 @@ button, select { font: inherit; color: inherit; }
 .eb-chsummary { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--background-modifier-border); font-size: 0.94em; line-height: 1.75; color: var(--text-muted); }
 .eb-prose { margin-top: 1.2em; }
 .eb-prose p { margin: 0; text-indent: 2em; text-align: justify; }
-.eb-prose li p, .eb-prose blockquote p, .eb-prose td p, .eb-prose th p, .eb-prose figcaption p, .eb-prose .eb-credit p { text-indent: 0; }
+.eb-prose p.vam-picture-paragraph, .eb-prose p:has(> img:only-child), .eb-prose li p, .eb-prose blockquote p, .eb-prose td p, .eb-prose th p, .eb-prose figcaption p, .eb-prose .eb-credit p { text-indent: 0; }
 .eb-prose ul, .eb-prose ol { margin: 1em 0; padding-left: 1.6em; }
 .eb-prose blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--background-modifier-border); color: var(--text-muted); }
 .eb-prose h1, .eb-prose h2, .eb-prose h3, .eb-prose h4, .eb-prose h5, .eb-prose h6 { margin: 1.5em 0 0.5em; line-height: 1.4; text-indent: 0; }
@@ -75,7 +76,7 @@ button, select { font: inherit; color: inherit; }
 .eb-prose pre { overflow-x: auto; font-size: 0.85em; }
 .eb-prose img { max-width: 100%; height: auto; }
 .eb svg { max-width: 100% !important; height: auto; }
-.eb .pele-flowchart { max-width: 100%; overflow-x: auto; }
+.eb svg.pele-flowchart { overflow: hidden; margin-right: 0 !important; }
 .vam-table-scroll { max-width: 100%; margin: 1em 0; overflow-x: auto; }
 .vam-table-scroll table { border-collapse: collapse; font-size: 0.9em; }
 .vam-table-scroll th, .vam-table-scroll td { padding: 4px 8px; border: 1px solid var(--background-modifier-border); }

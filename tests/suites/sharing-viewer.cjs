@@ -297,7 +297,7 @@ test('sharing viewer O-4: at phone width the panel heading scrolls away with the
     assert.match(panel, /\.vam-inspector > \.vam-sample-detail \{[^}]*font-size: calc\(17px \* var\(--vam-read-scale\)\); line-height: 1\.75;/);
     assert.match(panel, /\.vam-inspector > h3 \{[^}]*calc\(22px \* var\(--vam-read-scale\)\)/);
     assert.match(panel, /\.vam-inspector > \.vam-sample-summary \{[^}]*calc\(15px \* var\(--vam-read-scale\)\)/);
-    assert.match(panel, /max-width: min\(34em, 100%\); margin-inline: auto;/);
+    assert.match(panel, /max-width: min\(calc\(578px \* var\(--vam-read-scale, 1\)\), 100%\); margin-inline: auto;/);
     assert.match(panel, /img \{[^}]*display: block;[^}]*max-height: min\(60vh, 440px\);[^}]*object-fit: contain;/);
     assert.match(panel, /p\.vam-picture-paragraph:first-child img \{ max-height: min\(30vh, 220px\); \}/);
     assert.doesNotMatch(panel, /max-height: [^;]*em/, 'picture caps are not in em: they would grow with the text size');

@@ -114,7 +114,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-inspector h3 { font-size: 18px; line-height: 1.35; margin: 0 0 8px; overflow-wrap: anywhere; }
 /* The note panel reads like the book page: one centred column, a reading size from the Aa menu (--vam-read-scale, shared with the reading page). */
 .vam-inspector { --vam-read-scale: 1; }
-.vam-inspector > h3, .vam-inspector > .vam-sample-summary, .vam-inspector > .vam-sample-detail { box-sizing: border-box; max-width: min(34em, 100%); margin-inline: auto; }
+.vam-inspector > h3, .vam-inspector > .vam-sample-summary, .vam-inspector > .vam-sample-detail { box-sizing: border-box; max-width: min(calc(578px * var(--vam-read-scale, 1)), 100%); margin-inline: auto; }
 .vam-inspector > h3 { font-size: calc(22px * var(--vam-read-scale)); line-height: 1.35; }
 .vam-inspector > .vam-sample-summary { font-size: calc(15px * var(--vam-read-scale)); line-height: 1.7; }
 .vam-inspector > .vam-sample-detail { font-size: calc(17px * var(--vam-read-scale)); line-height: 1.75; }

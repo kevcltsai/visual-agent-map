@@ -142,7 +142,8 @@ export interface SlotScan {
  * and not listed (they stay as written). Pure; line numbers are 0-based over `content.split(/\r?\n/)`.
  */
 const BRACKET_PAIRS = ["〈〉", "《》", "「」", "『』", "【】", "（）", "()", "[]"];
-const LOOK_ALIKE_CLOSED = /^(\s*(?:(?:[-+*]|\d+[.)])\s+)?[*_~]*〔圖位 [1-9]\d*：)([^〔〕\n]*?)([〉》」』】）)\]])([*_~]*\s*)$/;
+const LOOK_ALIKE_CLOSED =
+  /^(\s*(?:(?:[-+*]|\d+[.)])\s+)?[*_~]*〔圖位 [1-9]\d*：)([^〔〕\n]*?)([〉》」』】）)\]])([*_~]*\s*)$/;
 /**
  * A marker line closed with a look-alike bracket (live 2026-12-05: a model wrote `〔圖位 1：…〉`) gets its `〕` back, so it is still
  * that slot's marker. Only when the closer has no opener of its own and every bracket before it is paired: `〔圖位 1：說明〉正文（註）`

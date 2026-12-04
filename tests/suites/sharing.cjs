@@ -1219,3 +1219,58 @@ test('ebook text: all six languages carry every EbookUi field, with the same pla
   assert.equal(extras.languageNames.ja, '日本語');
   assert.equal(ebookViewerUiFor('en').nextChapter, 'Next chapter');
 });
+
+test('ebook build: the ebook bundle imports no map code; its stylesheet takes only the note-body rules; the cache covers ebook.css and both entries', async () => {
+  const { pathToFileURL } = require('node:url');
+  const { build } = require('esbuild');
+  const tools = await import(pathToFileURL(path.join(root, 'scripts', 'viewer-css.mjs')).href);
+  const result = await build({ absWorkingDir: root, metafile: true, entryPoints: ['experiences/sharing/ebook/index.ts'], bundle: true, write: false, format: 'iife', logLevel: 'silent' });
+  const inputs = Object.keys(result.metafile.inputs);
+  assert.ok(inputs.includes('experiences/sharing/ebook/index.ts'));
+  for (const input of inputs) assert.doesNotMatch(input, /sharing\/viewer\/(main|reading|index)\.ts$|layouts\/|(^|\/)map-[^/]*\.ts$|viewer\/layouts/, input);
+  const bundle = load('experiences/sharing/viewer-bundle.generated.ts');
+  for (const text of [bundle.SHARE_EBOOK_JS, bundle.SHARE_EBOOK_CSS]) assert.doesNotMatch(text, /vam-node|vam-workspace|vam-canvas|vam-edge|vam-read-map|<\/script|<!--/);
+  const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  const ebookCss = fs.readFileSync(path.join(root, 'experiences/sharing/ebook/ebook.css'), 'utf8');
+  assert.equal(bundle.SHARE_EBOOK_CSS, tools.composeViewerCss(ebookCss, styles, ['vam-sample-summary', 'vam-sample-detail']), 'run npm run build: viewer-bundle.generated.ts is stale');
+  const picked = tools.extractViewerRules(styles, ['vam-sample-summary', 'vam-sample-detail']).map(item => item.text).join('\n');
+  assert.ok(picked.includes('.vam-sample-detail'));
+  assert.doesNotMatch(picked, /\.vam-(node|toolbar|edge|inspector|card-)/);
+  assert.equal(tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles), tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles, undefined), 'the default allow list is the map viewer');
+  const cache = fs.readFileSync(path.join(root, 'scripts/viewer-cache.mjs'), 'utf8');
+  assert.match(cache, /"experiences\/sharing\/ebook\/ebook\.css"/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/build-viewer.mjs'), 'utf8'), /\.\.\.bundle\.metafile\.inputs, \.\.\.ebook\.metafile\.inputs/);
+});
+
+test('ebook golden: the mind-map share of the fixture is byte-identical to the one built before the ebook layout (sha-256, with and without a translation)', () => {
+  const crypto = require('node:crypto');
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-golden-'));
+  try {
+    const hashOf = args => {
+      const out = path.join(directory, `${args.length}.html`);
+      execFileSync(process.execPath, [path.join(root, 'scripts/make-share-demo.mjs'), '--out', out, ...args], { cwd: root, stdio: 'pipe' });
+      // The one line that follows the plugin's version (the license page's source label) is fixed before hashing.
+      const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for release |UNRELEASED CANDIDATE )[^\n]*<\/p>/, '<p>SOURCE</p>');
+      return crypto.createHash('sha256').update(text).digest('hex');
+    };
+    // Golden values taken from origin/main 2efdaa64. Change them only when the map viewer itself is meant to change.
+    assert.equal(hashOf([]), '9c1b90561efbce6a4c245b1fe610797804dd9415871b44990389983cf6cdbb28');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '697700f16d565ec3d8f73df8f2018896fae9e8e7af8809e57d334388e6ff9c36');
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('ebook demo: make-share-demo --ebook writes the ebook file from the same fixture', () => {
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-ebook-demo-'));
+  try {
+    const out = path.join(directory, 'book.html');
+    execFileSync(process.execPath, [path.join(root, 'scripts/make-share-demo.mjs'), '--ebook', '--out', out, '--lang', 'zh-TW'], { cwd: root, stdio: 'pipe' });
+    const text = fs.readFileSync(out, 'utf8');
+    assert.match(text, /id="vam-ebook"/);
+    assert.equal(text.includes('id="vam-map"'), false);
+    assert.equal(JSON.parse(/id="vam-ui">([\s\S]*?)<\/script>/.exec(text)[1]).imprint, 'VAM 出版');
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});

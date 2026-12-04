@@ -230,10 +230,10 @@ const estimateText = modal => byCls(modal, 'vam-book-start-estimate')[0].text;
 const warnText = modal => byCls(modal, 'vam-book-start-limit-over')[0].text;
 const startBtn = modal => dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '開始');
 
-test('start nl: the token limit field sits in Advanced settings (8th item), empty with the automatic-limit placeholder; the cost line shows tokens and limit in 10-thousands, no call count; no warning while empty', () => {
+test('start nl: the token limit field sits in Advanced settings (8th item), empty with the automatic limit as its placeholder; the cost line shows tokens and limit in 10-thousands, no call count; no warning while empty', () => {
   const modal = card({ edit: async () => ({ reply: 'ok', changes: {} }) });
   const box = limitBox(modal);
-  assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '自動上限（萬）'); assert.equal(box.attrs.step, '100');
+  assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '1,000', 'the automatic limit in 萬'); assert.equal(box.attrs.step, '100');
   assert.ok(!shown(box), 'folded with the other advanced settings');
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'summary')[0].text, '進階設定（模型、讀者、語氣…八項）');
   assert.match(estimateText(modal), /約 235 萬 token（上限 1,000 萬）$/, 'automatic: max(10M, 1.2 x 67 x 35k)');

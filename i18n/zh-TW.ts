@@ -3356,7 +3356,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_token_limit_over": "可能超過上限：到時會先停下來，你可以再加。",
   "ui.book_token_limit": "token 上限",
   "ui.book_token_limit_unit": "萬 token",
-  "ui.book_token_limit_placeholder": "自動上限（萬）",
   "ui.book_token_limit_hint":
     "空白＝跟著預估（預估再多留兩成，至少 1,000 萬）。填數字就用你的（100–50,000 萬）；用完會先停下來問你。",
   "ui.book_token_limit_auto": "跟著預估",

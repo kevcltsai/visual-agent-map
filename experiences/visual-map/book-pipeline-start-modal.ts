@@ -831,7 +831,8 @@ export class BookStartModal extends Modal {
       this.currentTokenLimit()
     );
     this.estimateEl?.setText(bookStartEstimateText(estimate));
-    this.limitInput?.setAttr("placeholder", t("ui.book_token_limit_placeholder"));
+    // The empty field shows the automatic limit it stands for (the approved mockup: "1,710" beside 萬 token).
+    this.limitInput?.setAttr("placeholder", bookTokensNumber(bookAutoTokenLimit(this.input.cards)));
     this.limitHint?.setText(t("ui.book_token_limit_hint"));
     this.limitWarn?.setText(estimate.mayExceed ? t("ui.book_token_limit_over") : "");
     this.limitWarn?.toggleClass("is-empty", !estimate.mayExceed);

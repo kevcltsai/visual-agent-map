@@ -3355,7 +3355,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_token_limit_over": "可能超过上限：到时会先停下来，你可以再加。",
   "ui.book_token_limit": "token 上限",
   "ui.book_token_limit_unit": "万 token",
-  "ui.book_token_limit_placeholder": "自动上限（万）",
   "ui.book_token_limit_hint":
     "留空＝跟着预估（预估再多留两成，至少 1,000 万）。填数字就用你的（100–50,000 万）；用完会先停下来问你。",
   "ui.book_token_limit_auto": "跟着预估",

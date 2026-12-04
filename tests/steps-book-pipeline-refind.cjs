@@ -614,6 +614,12 @@ test('dedupeFigures: quoted and fenced copies are left alone; no repeat returns 
   assert.equal(out.removed, 0); assert.equal(out.detail, input);
 });
 
+test('dedupeFigures: a repeat with the author\'s text right under it loses only its image line; the full figure is kept over it', () => {
+  const out = R.dedupeFigures(`![a](${UA})\n作者的一段話。\n\n${FIG(UA)}\n`);
+  assert.equal(out.removed, 1);
+  assert.equal(out.detail, `作者的一段話。\n\n${FIG(UA)}\n`);
+});
+
 test('dedupeFiguresStamped: the Detail of a whole note is deduped and counted; undefined when nothing repeats or no Detail', () => {
   const raw = wrapRaw(`\n${FIG(UA)}\n\n![a](${UA})\n\n末\n`);
   const out = R.dedupeFiguresStamped(raw);

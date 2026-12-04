@@ -226,14 +226,16 @@ export function swapFigureStamped(raw: string, swap: FigureSwap, language: strin
 }
 
 /**
- * The Detail with each picture address kept once: the first occurrence that is a full figure (image line plus its caption line), else the
- * first one; every other occurrence of that address goes with its caption and source lines. A removed block's blank line after it goes
+ * The Detail with each picture address kept once: the first full figure (image, caption and source lines), else the first image with a
+ * line under it, else the first one; every other occurrence of that address goes (a full figure with its caption and source lines, any
+ * other only its image line, so no text of the author is lost). A removed block's blank line after it goes
  * too when a blank line (or the start) stands before it, so no runs of blank lines are left. Code and quotes are not touched; nothing else changes.
  */
 export function dedupeFigures(detail: string): { detail: string; removed: number } {
   const lines = detail.split("\n");
   const guarded = protectedLines(lines);
-  const plain = (i: number): boolean => i < lines.length && !isBlank(lines[i]) && !guarded[i] && !/^\s*#/.test(lines[i]);
+  const plain = (i: number): boolean =>
+    i < lines.length && !isBlank(lines[i]) && !guarded[i] && !/^\s*#/.test(lines[i]);
   const blocks: { url: string; at: number; size: number }[] = [];
   for (let i = 0; i < lines.length; i++) {
     const m = guarded[i] ? null : IMAGE_LINE.exec(bare(lines[i]));
@@ -251,12 +253,14 @@ export function dedupeFigures(detail: string): { detail: string; removed: number
   for (const url of new Set(blocks.map(b => b.url))) {
     const same = blocks.filter(b => b.url === url);
     if (same.length < 2) continue;
-    const keep = same.find(b => b.size >= 2) ?? same[0];
+    const keep = same.find(b => b.size === 3) ?? same.find(b => b.size === 2) ?? same[0];
     for (const b of same) {
       if (b === keep) continue;
       removed++;
-      for (let k = 0; k < b.size; k++) drop.add(b.at + k);
-      const end = b.at + b.size;
+      // Only a whole program figure (image, caption, source) goes with its lines; the plain line under a lone image may be the author's text.
+      const size = b.size === 3 ? 3 : 1;
+      for (let k = 0; k < size; k++) drop.add(b.at + k);
+      const end = b.at + size;
       if ((b.at === 0 || isBlank(lines[b.at - 1])) && end < lines.length && isBlank(lines[end])) drop.add(end);
     }
   }

@@ -12252,8 +12252,8 @@ export class VisualAgentMapView extends ItemView {
       if (sub) keepSubmenuBeside(sub, menu);
     });
     const target = sub ?? menu;
-    this.addBookRerunMenuItem(target, node, why);
-    this.addBookPagesMenuItem(target, node);
+    this.addBookRerunMenuItem(target, node, why, menu);
+    this.addBookPagesMenuItem(target, node, menu);
     this.addBookRoleMenuItem(target, node, choices);
   }
   /** The book root's chapter pages (chapters that have sections), or undefined when this card is not the root of a usable book at gate 2 or done. */
@@ -12274,8 +12274,13 @@ export class VisualAgentMapView extends ItemView {
     });
     return found.length ? found : undefined;
   }
+  /** Closes the whole menu, then runs the action: a bar that takes the keyboard while the menu is still open loses it back to the card when the menu hides. */
+  private afterBookMenuClosed(root: Menu | undefined, action: () => void): void {
+    root?.hide();
+    window.setTimeout(action, 0);
+  }
   /** "Rewrite chapter pages (keep sections)": only on the root card; greyed with the reason while the book or another rerun is busy. */
-  private addBookPagesMenuItem(menu: Menu, node: MapNode): void {
+  private addBookPagesMenuItem(menu: Menu, node: MapNode, root?: Menu): void {
     const pages = this.bookPagesOf(node);
     const path = this.path;
     if (!pages || !path) return;
@@ -12301,7 +12306,7 @@ export class VisualAgentMapView extends ItemView {
         .setTitle(t("ui.book_pages_menu"))
         .setIcon("refresh-cw")
         .setDisabled(why !== "")
-        .onClick(() => this.askBookPages(node))
+        .onClick(() => this.afterBookMenuClosed(root, () => this.askBookPages(node)))
     );
     menu.addItem(item => {
       item.setTitle(why || t("ui.book_pages_menu_sub", pages.length));
@@ -12534,14 +12539,14 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   /** "Rewrite this chapter" (plan, write, proof): only on a map with `bookPipeline` at gate 1, gate 2 or done. */
-  private addBookRerunMenuItem(menu: Menu, node: MapNode, why = this.bookRerunWhy(node)): void {
+  private addBookRerunMenuItem(menu: Menu, node: MapNode, why = this.bookRerunWhy(node), root?: Menu): void {
     if (why === undefined) return;
     menu.addItem(item =>
       item
         .setTitle(t("ui.book_card_menu_rerun"))
         .setIcon("refresh-cw")
         .setDisabled(why !== "")
-        .onClick(() => this.runBookCardRerun(node))
+        .onClick(() => this.afterBookMenuClosed(root, () => this.runBookCardRerun(node)))
     );
     // The second line is a note, not a command: the reason when the item is unavailable, else what the rerun does.
     menu.addItem(item => {

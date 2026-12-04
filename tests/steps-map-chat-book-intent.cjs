@@ -54,9 +54,13 @@ test('bookOutline: the flag reaches the context json, absent otherwise', () => {
   assert.equal('bookOutline' in JSON.parse(buildMapChatContext(input()).json), false);
 });
 
-test('bookOutline: every prompt tells the model to build the outline only and never research_standard', () => {
-  for (const [file, re] of [['zh', /bookOutline[^\n]*(不要|絕不)[^\n]*research_standard/], ['en', /bookOutline[^\n]*never[^\n]*research_standard/i]]) {
-    assert.match(read(`core/steps/map-chat/prompt.${file}.md`), re, file);
+test('bookOutline: the outline-only research rule is in the prompt only under book intent', () => {
+  const { mapChatStep } = load('core/steps/map-chat/step.ts');
+  for (const [language, re] of [['zh-TW', /bookOutline[^\n]*(不要|絕不)[^\n]*research_standard/], ['en', /bookOutline[^\n]*never[^\n]*research_standard/i]]) {
+    const render = extra => mapChatStep.render({ message: 'x', language, context: buildMapChatContext(input(extra)) });
+    assert.match(render({ bookOutline: true }), re, language);
+    assert.doesNotMatch(render(), /bookOutline/, language);
+    assert.doesNotMatch(render({ bookOutline: false }), /bookOutline/, language);
   }
 });
 

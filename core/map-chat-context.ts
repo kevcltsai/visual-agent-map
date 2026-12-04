@@ -371,6 +371,8 @@ export interface MapChatContext {
   noEditableMap: boolean;
   /** An AIM map: a reply's topic types are skipped (see {@link MapChatContextInput.aim}). */
   aim: boolean;
+  /** Present only under book intent (see {@link MapChatContextInput.bookOutline}): the prompt then adds the outline-only research rule. Not serialized. */
+  bookOutline?: true;
   /** Vault paths of the notes the user showed the chat (open note, attached files): a new card's plain-text mention of one becomes a wikilink. */
   sourcePaths?: string[];
   /** The map's source files (normalised), never writable by a reply. Not serialized. Present only when `mapSources` was sent. */
@@ -1019,6 +1021,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     selectedIds: input.selected.map(ref => ref.id),
     noEditableMap: !!input.noEditableMap,
     aim: !!input.aim,
+    ...(input.bookOutline ? { bookOutline: true as const } : {}),
     sourcePaths: [...input.files.map(file => file.path), ...(input.activeFile ? [input.activeFile.path] : [])],
     parents: Object.fromEntries(input.outline.map(node => [node.id, node.parentId])),
     relations: relations.map(link => ({ kind: link.kind, from: link.from, to: link.to })),

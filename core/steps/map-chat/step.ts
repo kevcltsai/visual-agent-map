@@ -42,6 +42,8 @@ import hiddenAiCardsEn from "./ai-cards-hidden.en.md";
 import hiddenAiCardsZh from "./ai-cards-hidden.zh.md";
 import conciseEn from "./style.concise.en.md";
 import conciseZh from "./style.concise.zh.md";
+import bookOutlineEn from "./book-outline.en.md";
+import bookOutlineZh from "./book-outline.zh.md";
 
 export const MAP_CHAT_ACTION_KINDS = [
   "add_child",
@@ -1400,6 +1402,7 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
       : template;
     return renderTemplate(offered, {
       styleInstruction: zh ? conciseZh : conciseEn,
+      bookOutlineRule: request.context.bookOutline ? (zh ? bookOutlineZh : bookOutlineEn) : "",
       languageInstruction: renderTemplate(
         zh ? languageZh : languageEn,
         languageVariables(language, { language: "region" }, language, undefined, {

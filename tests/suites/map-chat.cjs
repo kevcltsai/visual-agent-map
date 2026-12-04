@@ -3750,7 +3750,7 @@ test('Book entry 12: the examples are in Traditional Chinese: both with the new 
 });
 test('Book entry 13: after the book example, a reply that leaves a book outline offers "Make it a picture book" once; it opens the book start card', () => {
   let ready = false; const started = [];
-  const f = heroFixture({ bookReady: () => ready, startBook: () => started.push('book') }); const c = f.panel;
+  const f = heroFixture({ bookReady: () => (ready ? { ok: true } : undefined), startBook: () => started.push('book') }); const c = f.panel;
   const offers = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-book-offer'));
   c.begin('plain question'); c.finish('answer', []); assert.equal(offers().length, 0, 'no book example used: no button');
   exampleButtons(c)[1].click();
@@ -3763,7 +3763,7 @@ test('Book entry 13: after the book example, a reply that leaves a book outline 
   c.reset(); exampleButtons(c)[0].click(); c.begin('picture'); c.finish('done', [{ status: 'done', text: 'Done: z' }]); assert.equal(offers().length, 0, 'other examples offer nothing');
 });
 test('Book entry 13: a reply that waits on its plan card offers the book only once the plan is applied', () => {
-  const f = heroFixture({ bookReady: () => true, startBook: () => {} }); const c = f.panel;
+  const f = heroFixture({ bookReady: () => ({ ok: true }), startBook: () => {} }); const c = f.panel;
   const offers = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-book-offer'));
   exampleButtons(c)[1].click(); c.begin('book');
   c.finish('Here is the plan.', []);

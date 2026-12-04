@@ -39,6 +39,8 @@ export interface Reading {
   show: (id: string, focus?: boolean) => void;
   currentId: () => string;
   setVisible: (visible: boolean) => void;
+  /** Puts the page back where the reader left it before the map; false when there is no place saved. */
+  restore: (focus?: boolean) => boolean;
   /** Shuts the contents drawer (phone width); true when it was open. */
   closeDrawer: (restoreFocus?: boolean) => boolean;
   /** Where the viewer puts the license while the book is on screen. */
@@ -47,7 +49,7 @@ export interface Reading {
 }
 
 const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
-/** A section counts as the current one once its top is within this many pixels of the top of the scrolling area. */
+/** A section counts as the current one once its top is within this many pixels of the bottom of the sticky bar. */
 const TOP_SLACK = 24;
 
 export function createReading(host: ReadingHost): Reading {
@@ -72,8 +74,8 @@ export function createReading(host: ReadingHost): Reading {
   const body = make("div", "vam-read-body");
   const toc = make("nav", "vam-read-toc");
   toc.id = "vam-read-toc";
+  // The page itself scrolls (the document); this box only lays the column out beside the contents.
   const scroll = make("div", "vam-read-scroll");
-  scroll.tabIndex = -1;
   const column = make("div", "vam-read-column");
   scroll.append(column);
   body.append(toc, scroll);
@@ -84,6 +86,12 @@ export function createReading(host: ReadingHost): Reading {
   /** Set by a jump: while the scroll position is still where the jump put it, that section stays the current one (the last section may be too short to reach the top). */
   let jump: { id: string; top: number } | null = null;
   let dirty = true;
+  /** Where the page was when the map covered it. */
+  let savedTop: number | null = null;
+  const view = doc.defaultView ?? window;
+  const page = (): Element => doc.scrollingElement ?? doc.documentElement;
+  /** Document y that puts a section right under the sticky bar. */
+  const sectionY = (el: HTMLElement): number => el.getBoundingClientRect().top + page().scrollTop - bar.offsetHeight;
   let frame = 0;
   let sections: Array<{ id: string; el: HTMLElement; heading: HTMLElement }> = [];
   let tocItems: Array<{ id: string; item: HTMLElement }> = [];
@@ -112,9 +120,9 @@ export function createReading(host: ReadingHost): Reading {
   }
 
   function computeCurrent(): string {
-    if (jump && Math.abs(scroll.scrollTop - jump.top) < 2) return jump.id;
+    if (jump && Math.abs(page().scrollTop - jump.top) < 2) return jump.id;
     jump = null;
-    const limit = scroll.getBoundingClientRect().top + TOP_SLACK;
+    const limit = bar.getBoundingClientRect().bottom + TOP_SLACK;
     let found = sections[0]?.id ?? "";
     for (const section of sections) {
       if (section.el.getBoundingClientRect().top <= limit) found = section.id;
@@ -130,16 +138,15 @@ export function createReading(host: ReadingHost): Reading {
     current = id;
     markCurrent();
   }
-  scroll.addEventListener("scroll", () => {
-    if (!frame) frame = window.requestAnimationFrame(update);
+  view.addEventListener("scroll", () => {
+    if (!frame && !root.hidden) frame = view.requestAnimationFrame(update);
   });
 
   function scrollToSection(id: string): HTMLElement | null {
     const section = sections.find(item => item.id === id);
     if (!section) return null;
-    const top = section.el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
-    scroll.scrollTop = top;
-    jump = { id, top: scroll.scrollTop };
+    page().scrollTop = sectionY(section.el);
+    jump = { id, top: page().scrollTop };
     current = id;
     markCurrent();
     return section.heading;
@@ -291,13 +298,25 @@ export function createReading(host: ReadingHost): Reading {
     show,
     currentId: () => current,
     setVisible(visible) {
+      if (!visible && !root.hidden) savedTop = page().scrollTop;
       root.hidden = !visible;
+      doc.documentElement.classList.toggle("vam-reading-page", visible);
       if (visible) {
         if (dirty) build();
         else if (current) scrollToSection(current);
         if (!current) current = sections[0]?.id ?? "";
         markCurrent();
       }
+    },
+    restore(focus = true) {
+      if (root.hidden || savedTop === null) return false;
+      page().scrollTop = savedTop;
+      jump = null;
+      savedTop = null;
+      current = computeCurrent();
+      markCurrent();
+      if (focus) sections.find(item => item.id === current)?.heading.focus({ preventScroll: true });
+      return true;
     },
     closeDrawer(restoreFocus = false) {
       if (!drawerOpen()) return false;

@@ -2703,7 +2703,8 @@ const BOOK_TITLES = Object.fromEntries(payload().nodes.map(node => [node.id, nod
 const READING_AUDIT = `(() => {
   const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility === 'visible'; };
   const root = document.querySelector('.vam-read');
-  const fixedOrSticky = Array.from(document.querySelectorAll('*')).filter(el => el !== root && ['fixed', 'sticky'].includes(getComputedStyle(el).position) && vis(el)).map(el => el.className || el.tagName);
+  // Whole-page scrolling: the sticky bar (and, wide, the sticky contents column) are the only pinned layers.
+  const fixedOrSticky = Array.from(document.querySelectorAll('*')).filter(el => el !== root && !el.matches('.vam-read-bar, .vam-read-toc') && ['fixed', 'sticky'].includes(getComputedStyle(el).position) && vis(el)).map(el => el.className || el.tagName);
   const bar = document.querySelector('.vam-read-bar').getBoundingClientRect();
   const scroller = document.querySelector('.vam-read-scroll');
   const column = document.querySelector('.vam-read-column');
@@ -2711,8 +2712,8 @@ const READING_AUDIT = `(() => {
   const text = Array.from(document.querySelectorAll('.vam-read-note p, .vam-read-note li, .vam-read-summary')).filter(vis);
   const covered = [];
   for (const el of text) {
-    const r = el.getBoundingClientRect(), s = scroller.getBoundingClientRect();
-    const top = Math.max(r.top, s.top), bottom = Math.min(r.bottom, s.bottom);
+    const r = el.getBoundingClientRect();
+    const top = Math.max(r.top, bar.bottom), bottom = Math.min(r.bottom, window.innerHeight);
     if (bottom - top < 4) continue;
     const hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 40), (top + bottom) / 2);
     if (!hit || !el.contains(hit)) covered.push((hit && (hit.className || hit.tagName)) + ' over ' + el.textContent.slice(0, 20));
@@ -2725,7 +2726,7 @@ const READING_AUDIT = `(() => {
     pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, scrollOverflow: scroller.scrollWidth - scroller.clientWidth,
     minFont: Math.min(...text.map(el => parseFloat(getComputedStyle(el).fontSize))),
     imgs: Array.from(document.querySelectorAll('.vam-read-note img')).map(img => ({ w: img.getBoundingClientRect().width, col: colBox.width })),
-    covered, small, columnWidth: colBox.width, columnLeft: colBox.left - scroller.getBoundingClientRect().left, columnRight: scroller.getBoundingClientRect().left + scroller.clientWidth - colBox.right, scrollbar: scroller.offsetWidth - scroller.clientWidth
+    covered, small, noteLine: parseFloat(getComputedStyle(document.querySelector('.vam-read-note p') || document.querySelector('.vam-read-summary')).lineHeight), noteGap: parseFloat(getComputedStyle(document.querySelector('.vam-read-note p') || document.querySelector('.vam-read-summary')).marginTop), noteFont: parseFloat(getComputedStyle(document.querySelector('.vam-read-note p') || document.querySelector('.vam-read-summary')).fontSize), columnWidth: colBox.width, columnLeft: colBox.left - scroller.getBoundingClientRect().left, columnRight: scroller.getBoundingClientRect().left + scroller.clientWidth - colBox.right, scrollbar: scroller.offsetWidth - scroller.clientWidth
   };
 })()`;
 const READING_STATE = `(() => {
@@ -2735,7 +2736,7 @@ const READING_STATE = `(() => {
   const toc = document.querySelector('.vam-read-toc');
   return {
     id, title: document.querySelector('.vam-read-current').textContent,
-    sectionTop: section ? Math.round(section.getBoundingClientRect().top - scroller.getBoundingClientRect().top) : null,
+    sectionTop: section ? Math.round(section.getBoundingClientRect().top - document.querySelector('.vam-read-bar').getBoundingClientRect().bottom) : null,
     drawer: document.querySelector('.vam-read-toc').classList.contains('is-open'), expanded: document.querySelector('.vam-read-menu').getAttribute('aria-expanded'),
     focusIsHeading: document.activeElement?.closest('.vam-read-section')?.dataset.readId ?? null, focusTag: document.activeElement?.tagName,
     focusMenu: document.activeElement === document.querySelector('.vam-read-menu'),
@@ -2785,7 +2786,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
   test(`sharing viewer reading page: book.open "read" opens one scrolling page that is clear of fixed layers, jumps by contents, goes to the map and back (headless Chrome, ${width}x${height})`, async t => {
     const report = await bookPage(t, 'book-read', ['--book', 'read'], width, height, async ({ evaluate, click, key, shot }) => {
       const result = { steps: [] };
-      const sectionTop = id => evaluate(`Math.round(document.querySelector('.vam-read-section[data-read-id="${id}"]').getBoundingClientRect().top - document.querySelector('.vam-read-scroll').getBoundingClientRect().top)`);
+      const sectionTop = id => evaluate(`Math.round(document.querySelector('.vam-read-section[data-read-id="${id}"]').getBoundingClientRect().top - document.querySelector('.vam-read-bar').getBoundingClientRect().bottom)`);
       result.first = await evaluate(READING_STATE);
       result.order = await evaluate(`Array.from(document.querySelectorAll('.vam-read-toc [data-read-id]')).map(el => el.dataset.readId)`);
       result.numbers = await evaluate(`Array.from(document.querySelectorAll('.vam-read-toc .vam-read-toc-n')).map(el => el.textContent)`);
@@ -2795,14 +2796,14 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       await shot('1-cover');
       result.audits = [];
       for (const id of ['root', 'heat', 'maillard', 'water', 's1']) {
-        await evaluate(`(() => { const s = document.querySelector('.vam-read-scroll'); const el = document.querySelector('.vam-read-section[data-read-id="${id}"]'); s.scrollTop = el.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop; })()`);
+        await evaluate(`(() => { const el = document.querySelector('.vam-read-section[data-read-id="${id}"]'); document.scrollingElement.scrollTop = el.getBoundingClientRect().top - document.querySelector('.vam-read-bar').getBoundingClientRect().bottom + document.scrollingElement.scrollTop; })()`);
         result.audits.push({ id, ...(await evaluate(READING_AUDIT)) });
       }
-      await evaluate(`document.querySelector('.vam-read-scroll').scrollTop = 1e6`);
+      await evaluate(`document.scrollingElement.scrollTop = 1e6`);
       result.bottom = await evaluate(READING_AUDIT);
       result.license = await evaluate(`(() => { const l = document.getElementById('vam-license-notice'); return { inSlot: !!l.closest('.vam-read-license'), position: getComputedStyle(l).position, staticClass: l.classList.contains('is-static') }; })()`);
       await shot('2-end');
-      await evaluate(`document.querySelector('.vam-read-scroll').scrollTop = 0`);
+      await evaluate(`document.scrollingElement.scrollTop = 0`);
       // Contents: a jump lands the chapter under the bar and updates the bar.
       if (phone) {
         await click('.vam-read-menu');
@@ -2812,7 +2813,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       } else await click('.vam-read-toc [data-read-id="water"]');
       result.afterJump = await evaluate(READING_STATE);
       await shot('4-chapter');
-      await evaluate(`document.querySelector('.vam-read-scroll').scrollTop = 0`);
+      await evaluate(`document.scrollingElement.scrollTop = 0`);
       await evaluate(`document.querySelector('.vam-read-section[data-read-id="heat"] .vam-read-next').scrollIntoView({ block: 'center' })`); // a real click only lands on what is on screen
       await click('.vam-read-section[data-read-id="heat"] .vam-read-next');
       result.afterNext = await evaluate(READING_STATE);
@@ -2865,7 +2866,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     if (phone) { assert.equal(report.cover.inlineToc, 'block'); assert.equal(report.cover.inlineTocAtTop, true, 'the phone shows the contents right under the cover'); } else assert.equal(report.cover.inlineToc, 'none');
     for (const audit of [...report.audits, report.bottom]) {
       const where = `at ${audit.id ?? 'bottom'}`;
-      assert.deepEqual(audit.fixedOrSticky, [], `no fixed or sticky layer but the page itself ${where}`);
+      assert.deepEqual(audit.fixedOrSticky, [], `no fixed or sticky layer but the bar and the wide contents column ${where}`);
       assert.ok(audit.barHeight <= 56 && audit.barTop === 0, `one bar row of at most 56px ${where}: ${audit.barHeight}`);
       assert.equal(audit.stickyHeadings, 0);
       assert.ok(audit.pageOverflow <= 0 && audit.scrollOverflow <= 0, `no sideways scroll ${where}: ${audit.pageOverflow}/${audit.scrollOverflow}`);
@@ -2877,6 +2878,9 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.ok(report.audits.some(audit => audit.imgs.length), 'the heat chapter has an image to measure');
     assert.deepEqual(report.license, { inSlot: true, position: 'static', staticClass: true }, 'the license sits at the end of the book, not floating');
     if (phone) {
+      assert.equal(report.audits[1].noteFont, 17, 'phone body text stays 17px');
+      assert.equal(report.audits[1].noteLine, 1.75 * 17, 'phone line height is 1.75');
+      assert.equal(report.audits[1].noteGap, 17, 'phone paragraph gap is 1em');
       assert.equal(report.first.menuDisplay, 'flex', 'shown (a flex item of the bar, so inline-flex computes to flex)');
       assert.equal(report.drawerOpen.drawer, true);
       assert.equal(report.drawerOpen.expanded, 'true');
@@ -2884,7 +2888,9 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       assert.equal(report.first.menuDisplay, 'none');
       assert.equal(report.first.installDisplay, 'flex', 'the wide bar carries a small install button');
       assert.equal(report.first.tocWidth, 260);
-      assert.ok(report.audits[1].columnWidth <= 720, `the reading column is at most 720px: ${report.audits[1].columnWidth}`);
+      assert.ok(report.audits[1].columnWidth <= 612.5, `the reading column is at most 34em (612px at 18px): ${report.audits[1].columnWidth}`);
+      assert.equal(report.audits[1].noteLine, 1.8 * 18, 'wide line height is 1.8');
+      assert.equal(report.audits[1].noteFont, 18, 'wide body text is 18px');
       assert.ok(Math.abs(report.audits[1].columnLeft - report.audits[1].columnRight) <= 2, `the column is centred: ${report.audits[1].columnLeft} / ${report.audits[1].columnRight}`);
     }
     assert.equal(report.afterJump.id, 'water');
@@ -2917,6 +2923,52 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     assert.equal(report.afterEnter.id, 'water', 'Enter on a card leads back to its chapter too');
     assert.equal(report.afterBack.readingShown, true);
     assert.equal(report.afterBack.id, 'water', 'the way back returns to the chapter that was being read');
+  });
+}
+
+// Whole-page scrolling (owner decided from the research report): the document scrolls, the bar is sticky, the map overlay keeps the reader's place.
+for (const [width, height] of [[375, 640], [1280, 800]]) {
+  const phone = width < 700;
+  test(`sharing viewer reading page: the whole page scrolls under a sticky one-row bar and the place survives a trip to the map (headless Chrome, ${width}x${height})`, async t => {
+    const report = await bookPage(t, 'book-page-scroll', ['--book', 'read'], width, height, async ({ evaluate, click, shot }) => {
+      const result = {};
+      const facts = `(() => { const bar = document.querySelector('.vam-read-bar'); const b = bar.getBoundingClientRect(); const toc = document.querySelector('.vam-read-toc'); return {
+        top: Math.round(document.scrollingElement.scrollTop), innerScroll: document.querySelector('.vam-read-scroll').scrollTop, innerOverflow: getComputedStyle(document.querySelector('.vam-read-scroll')).overflowY,
+        docScrollable: document.scrollingElement.scrollHeight > window.innerHeight, barPosition: getComputedStyle(bar).position, barTop: Math.round(b.top), barHeight: Math.round(b.height),
+        bodyOverflow: getComputedStyle(document.body).overflowY, tocPosition: getComputedStyle(toc).position, tocTop: Math.round(toc.getBoundingClientRect().top), tocDisplay: getComputedStyle(toc).display,
+        pageOverflow: document.documentElement.scrollWidth - window.innerWidth, current: document.querySelector('.vam-read-toc [aria-current="true"]')?.dataset.readId ?? null
+      }; })()`;
+      result.start = await evaluate(facts);
+      if (phone) { await click('.vam-read-menu'); await click('.vam-read-toc.is-open [data-read-id="water"]'); } else await click('.vam-read-toc [data-read-id="water"]');
+      await evaluate(`document.scrollingElement.scrollTop += 90`);
+      await new Promise(resolve => setTimeout(resolve, 150));
+      result.scrolled = await evaluate(facts);
+      await shot('1-scrolled');
+      await click('.vam-read-map');
+      result.map = await evaluate(`({ top: Math.round(document.scrollingElement.scrollTop), bodyOverflow: getComputedStyle(document.body).overflowY, scrollable: document.scrollingElement.scrollHeight > window.innerHeight, viewportH: Math.round(document.querySelector('.vam-viewport').getBoundingClientRect().height), cards: document.querySelectorAll('.vam-node').length })`);
+      await evaluate(`window.scrollTo(0, 300)`);
+      result.mapAfterWheel = await evaluate(`Math.round(document.scrollingElement.scrollTop)`);
+      await click('.vam-read-button');
+      await new Promise(resolve => setTimeout(resolve, 150));
+      result.back = await evaluate(facts);
+      return result;
+    });
+    if (!report) return;
+    assert.equal(report.start.innerOverflow, 'visible', 'the old inner scroll box is gone');
+    assert.equal(report.start.barPosition, 'sticky');
+    assert.ok(report.start.barHeight <= 56, `one bar row: ${report.start.barHeight}`);
+    assert.ok(report.scrolled.top > 0 && report.scrolled.docScrollable, `the document itself scrolls: ${report.scrolled.top}`);
+    assert.equal(report.scrolled.innerScroll, 0);
+    assert.equal(report.scrolled.barTop, 0, 'the bar stays at the top while the page scrolls');
+    assert.equal(report.scrolled.current, 'water');
+    assert.ok(report.scrolled.pageOverflow <= 0);
+    if (!phone) { assert.equal(report.scrolled.tocPosition, 'sticky'); assert.ok(report.scrolled.tocTop <= report.scrolled.barHeight + 1, 'the wide contents column stays in view'); }
+    assert.equal(report.map.bodyOverflow, 'hidden', 'the page does not scroll under the map');
+    assert.equal(report.map.scrollable, false);
+    assert.equal(report.mapAfterWheel, 0);
+    assert.ok(report.map.cards > 0 && report.map.viewportH > 100, `the map still measures: ${JSON.stringify(report.map)}`);
+    assert.ok(Math.abs(report.back.top - report.scrolled.top) <= 1, `the scroll place survives the map: ${report.scrolled.top} -> ${report.back.top}`);
+    assert.equal(report.back.current, 'water');
   });
 }
 
@@ -3008,7 +3060,7 @@ test('sharing viewer reading page: edge books (only a root, very long titles, an
       await shot('1-long-title');
       await click('.vam-read-menu');
       await click('.vam-read-toc.is-open [data-read-id="heat"]');
-      result.heat = await evaluate(`Object.assign(${state}, { top: Math.round(document.querySelector('.vam-read-section[data-read-id="heat"]').getBoundingClientRect().top - document.querySelector('.vam-read-scroll').getBoundingClientRect().top), titleBox: (() => { const r = document.querySelector('.vam-read-section[data-read-id="heat"] h2').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })() })`);
+      result.heat = await evaluate(`Object.assign(${state}, { top: Math.round(document.querySelector('.vam-read-section[data-read-id="heat"]').getBoundingClientRect().top - document.querySelector('.vam-read-bar').getBoundingClientRect().bottom), titleBox: (() => { const r = document.querySelector('.vam-read-section[data-read-id="heat"] h2').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })() })`);
       await shot('2-empty-chapter');
       // A late image above the current chapter must not push it out of place.
       await click('.vam-read-menu');

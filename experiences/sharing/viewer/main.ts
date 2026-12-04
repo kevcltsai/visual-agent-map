@@ -2001,7 +2001,7 @@ export function startViewer(doc: Document): void {
       onMap: () => enterMap(),
       isNarrow
     });
-    app!.append(reading.root);
+    app!.after(reading.root); // outside the map's box: the page itself scrolls while the map keeps its size underneath
     return reading;
   }
   function markReading(): void {
@@ -2010,6 +2010,7 @@ export function startViewer(doc: Document): void {
   function enterReading(id?: string, focus = true): void {
     if (!bookOpen || !outlineOrder.length) return;
     const page = ensureReading();
+    const back = id === undefined && mapFromReading;
     mode = "reading";
     mapFromReading = false;
     readingId = null;
@@ -2017,7 +2018,7 @@ export function startViewer(doc: Document): void {
     setMapHidden(true);
     page.setVisible(true);
     placeLicense(page.licenseSlot);
-    page.show(id ?? (page.currentId() || outlineOrder[0].id), focus);
+    if (!(back && page.restore(focus))) page.show(id ?? (page.currentId() || outlineOrder[0].id), focus);
     updateReadButton();
   }
   function enterMap(): void {

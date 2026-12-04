@@ -316,9 +316,12 @@ a.vam-node-link { cursor: pointer; }
 /* Reading page of an illustrated book: one scrolling column, contents in a drawer (phone) or a side column (wide). */
 .vam-node.is-reading { outline: 3px solid var(--interactive-accent); outline-offset: 3px; }
 .vam-read-button { min-height: 44px; }
-.vam-read { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; background: var(--background-primary); color: var(--text-normal); }
+/* The page itself scrolls (not an inner box): while the book is on screen the map keeps its size in a fixed, untouchable layer underneath. */
+html.vam-reading-page, html.vam-reading-page body { height: auto; overflow: visible; }
+html.vam-reading-page .vam-app { position: fixed; inset: 0; visibility: hidden; pointer-events: none; }
+.vam-read { position: relative; z-index: 8; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--background-primary); color: var(--text-normal); }
 .vam-read[hidden] { display: none; }
-.vam-read-bar { flex: none; display: flex; align-items: center; gap: 6px; height: 52px; padding: 4px max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); }
+.vam-read-bar { position: sticky; top: 0; z-index: 5; flex: none; display: flex; align-items: center; gap: 6px; height: 52px; padding: 4px max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); }
 .vam-read-bar button, .vam-read-bar select { height: 44px; min-width: 44px; }
 .vam-read-menu { justify-content: center; padding: 0; flex: none; }
 .vam-read-menu .svg-icon { width: 20px; height: 20px; }
@@ -327,18 +330,17 @@ a.vam-node-link { cursor: pointer; }
 .vam-read-lang[hidden] { display: none; }
 .vam-read-map { flex: none; padding: 0 12px; }
 .vam-read-bar-install { display: none; align-items: center; height: 34px; padding: 0 12px; border-radius: var(--radius-s); background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-small); text-decoration: none; white-space: nowrap; }
-.vam-read-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.vam-read-body { position: relative; flex: 1; min-height: 0; display: flex; align-items: flex-start; }
 .vam-read-toc { display: none; overflow-y: auto; overscroll-behavior: contain; background: var(--background-secondary); border-right: 1px solid var(--background-modifier-border); padding: 6px 0; }
-.vam-read-toc.is-open { display: block; position: absolute; left: 0; top: 0; bottom: 0; z-index: 3; width: min(85vw, 320px); box-shadow: var(--shadow-l); }
+.vam-read-toc.is-open { display: block; position: fixed; left: 0; top: 52px; bottom: 0; z-index: 6; width: min(85vw, 320px); box-shadow: var(--shadow-l); }
 .vam-read-toc-list { list-style: none; margin: 0; padding: 0; }
 .vam-read-toc-item { --depth: 0; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; height: auto; padding: 6px 12px 6px calc(12px + var(--depth, 0) * 16px); border: 0; border-radius: 0; background: transparent; text-align: left; white-space: normal; font-size: var(--font-ui-medium); line-height: 1.4; }
 .vam-read-toc-item.is-sub { color: var(--text-muted); }
 .vam-read-toc-item[aria-current="true"] { background: var(--background-modifier-active-hover); color: var(--text-normal); font-weight: 600; box-shadow: inset 3px 0 0 var(--interactive-accent); }
 .vam-read-toc-n { flex: none; min-width: 1.6em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .vam-read-toc-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.vam-read-scroll { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
-.vam-read-scroll:focus { outline: none; }
-.vam-read-column { box-sizing: border-box; max-width: 40em; margin: 0 auto; padding: 8px 18px 56px; font-family: "Noto Serif TC", "Songti TC", "Source Han Serif TC", Georgia, serif; font-size: 17px; line-height: 1.7; overflow-wrap: anywhere; }
+.vam-read-scroll { flex: 1; min-width: 0; }
+.vam-read-column { box-sizing: border-box; max-width: 40em; margin: 0 auto; padding: 8px 18px 56px; font-family: "Noto Serif TC", "Songti TC", "Source Han Serif TC", Georgia, serif; font-size: 17px; line-height: 1.75; overflow-wrap: anywhere; }
 .vam-read-section { padding-top: 24px; }
 .vam-read-chapter { margin-top: 28px; border-top: 1px solid var(--background-modifier-border); }
 .vam-read-cover { padding: 28px 0 18px; text-align: center; }
@@ -350,7 +352,8 @@ a.vam-node-link { cursor: pointer; }
 .vam-read-count, .vam-read-translation, .vam-read-kicker { margin: 0 0 6px; font-family: var(--font-interface); font-size: 14px; line-height: 1.5; color: var(--text-muted); }
 .vam-read-cover .vam-read-note { text-align: left; margin-top: 18px; }
 .vam-read-intoc { padding: 10px 0 0; font-family: var(--font-interface); }
-.vam-read .vam-read-note { font-size: 17px; line-height: 1.7; }
+.vam-read .vam-read-note { font-size: 17px; line-height: 1.75; }
+.vam-read .vam-sample-detail p { margin: 1em 0; }
 .vam-read .vam-sample-detail h1 { font-size: 24px; }
 .vam-read .vam-sample-detail h2 { font-size: 21px; }
 .vam-read .vam-sample-detail h3 { font-size: 19px; }
@@ -373,7 +376,9 @@ a.vam-node-link { cursor: pointer; }
 @media (min-width: 601px) {
   .vam-read-menu, .vam-read-intoc { display: none; }
   .vam-read-bar-install { display: inline-flex; }
-  .vam-read-toc { display: block; flex: none; width: 260px; }
+  .vam-read-toc { display: block; flex: none; width: 260px; position: sticky; top: 52px; height: calc(100vh - 52px); box-sizing: border-box; }
+  .vam-read-column { max-width: 34em; font-size: 18px; line-height: 1.8; }
+  .vam-read .vam-read-note { font-size: 18px; line-height: 1.8; }
   .vam-read-toc-item { font-size: var(--font-ui-small); }
   .vam-read-column { padding-top: 16px; }
 }

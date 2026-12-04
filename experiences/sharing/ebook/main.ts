@@ -228,7 +228,8 @@ export function startEbook(doc: Document): void {
   const license = doc.getElementById("vam-license-notice");
   const narrow = (): boolean => view.matchMedia("(max-width: 600px)").matches;
   const unitOfNode = new Map<string, string>();
-  const validId = (id: string | null | undefined): string | null => (id && tree.byId.has(id) ? id : null);
+  const validId = (id: string | null | undefined): string | null =>
+    id && (id === END_ID || tree.byId.has(id)) ? id : null;
   const hashId = (): string | null => {
     try {
       return validId(decodeURIComponent(view.location.hash.slice(1)));
@@ -255,7 +256,7 @@ export function startEbook(doc: Document): void {
   }
 
   // ---- node links: a link to a card of this book goes to its place in the book; any other card link is plain text
-  const NODE_LINK = /^#vam-no(?:de)-(.+)$/;
+  const NODE_LINK = /^#vam-node-(.+)$/;
   function fixNodeLinks(prose: HTMLElement): void {
     for (const link of Array.from(prose.querySelectorAll("a"))) {
       const match = NODE_LINK.exec(link.getAttribute("href") ?? "");
@@ -266,7 +267,7 @@ export function startEbook(doc: Document): void {
       } catch {
         /* keep the raw id */
       }
-      if (tree.byId.has(id)) {
+      if (tree.byId.has(id) && (id !== tree.root?.id || rootHasDetail())) {
         link.setAttribute("href", `#${encodeURIComponent(id)}`);
         link.removeAttribute("class");
         link.removeAttribute("target");
@@ -648,7 +649,7 @@ export function startEbook(doc: Document): void {
       select.addEventListener("change", () => switchLanguage(select.value));
       top.append(select);
     }
-    scaleControl.relabel(ui);
+    scaleControl.relabel(ui as unknown as ShareViewerUi);
     top.append(scaleControl.button, scaleControl.menu);
     const bottom = make("footer", "eb-bottom");
     prevButton = make("button", "eb-prev", `‹ ${ui.previousChapter}`);

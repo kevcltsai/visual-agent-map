@@ -637,3 +637,15 @@ test('dedupeFiguresStamped: the Detail of a whole note is deduped and counted; u
   assert.equal(R.dedupeFiguresStamped(wrapRaw(`\n${FIG(UA)}\n`)), undefined);
   assert.equal(R.dedupeFiguresStamped('no detail here'), undefined);
 });
+
+// ---- which notes the repeated-pictures repair walks ----
+test('repairChapterPaths: a usable pipeline gives its reading order; a book whose pipeline record was archived falls back to the cards the engine wrote', () => {
+  const { repairChapterPaths } = S.load('core/book-pipeline/repair-chapters.ts');
+  const { newBookPipeline } = S.load('core/book-pipeline/machine.ts');
+  const nodes = [{ id: 'a', path: 'N/a.md' }, { id: 'b', path: 'N/b.md' }, { id: 'c', path: 'N/c.md' }];
+  const written = new Set(['N/a.md', 'N/c.md']);
+  const data = JSON.parse(JSON.stringify(newBookPipeline({ runId: 'r', order: ['a', 'b'], now: '2026-12-05T00:00:00.000Z' })));
+  assert.deepEqual(repairChapterPaths({ nodes, bookPipeline: data }, p => written.has(p)), ['N/a.md', 'N/b.md']);
+  assert.deepEqual(repairChapterPaths({ nodes }, p => written.has(p)), ['N/a.md', 'N/c.md']);
+  assert.deepEqual(repairChapterPaths({ nodes }, () => false), []);
+});

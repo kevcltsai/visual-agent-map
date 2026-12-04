@@ -68,6 +68,7 @@ import {
 import type { EditorView } from "@codemirror/view";
 import { countNotes } from "./core/book-pipeline/book-notes";
 import { effectiveOrder, readBookPipeline } from "./core/book-pipeline/model";
+import { repairChapterPaths } from "./core/book-pipeline/repair-chapters";
 import { giveUpV2Book } from "./experiences/visual-map/book-v2";
 import { runPlanStep } from "./core/steps/book-pipeline/run";
 import { runProofread } from "./core/steps/book-pipeline/proofread";
@@ -608,24 +609,32 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     throw new BookPipelineRunError("missing");
   }
+  /** A card the picture-book engine wrote (its `pipeline-role` front matter), also after the book's pipeline record was archived. */
+  private engineWrittenNote(path: string): boolean {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    return file instanceof TFile && !!this.app.metadataCache.getFileCache(file)?.frontmatter?.["pipeline-role"];
+  }
   /** Repair: removes the repeated pictures (one address stays once) from every chapter of the book the active chapter belongs to. */
   private async dedupeBookPictures(path: string): Promise<void> {
-    const mapPath = this.bookChapterMaps.get(path);
+    // A book whose pipeline record was archived (back on the old engine) is found by the map that holds the card.
+    let mapPath = this.bookChapterMaps.get(path);
+    if (!mapPath)
+      for (const { file, map } of await this.repo.readableMaps())
+        if (map.nodes.some(node => node.path === path)) {
+          mapPath = file.path;
+          break;
+        }
     if (!mapPath) return;
     if (this.bookPipelineRuns.isRunning(mapPath) || this.bookPipelineRuns.isApplyingNotes(mapPath)) {
       new Notice(t("ui.book_refused_drive_running"));
       return;
     }
     const map = await this.repo.readMap(mapPath);
-    const read = readBookPipeline(map);
-    if (read.kind !== "usable") return;
-    const order = new Set(effectiveOrder(read.data));
     let removed = 0;
     let chapters = 0;
-    for (const node of map.nodes) {
-      if (!order.has(node.id)) continue;
+    for (const chapter of repairChapterPaths(map, note => this.engineWrittenNote(note))) {
       let count = 0;
-      const result = await this.bookNoteWriter(node.path, raw => {
+      const result = await this.bookNoteWriter(chapter, raw => {
         const out = dedupeFiguresStamped(raw);
         count = out?.removed ?? 0;
         return out?.raw ?? raw;
@@ -810,7 +819,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         name: t("ui.command_book_dedupe_pictures"),
         checkCallback: checking => {
           const path = this.app.workspace.getActiveViewOfType(MarkdownView)?.file?.path;
-          if (!path || !this.bookNotes.isChapter(path)) return false;
+          if (!path || !(this.bookNotes.isChapter(path) || this.engineWrittenNote(path))) return false;
           if (!checking) void this.dedupeBookPictures(path);
           return true;
         }

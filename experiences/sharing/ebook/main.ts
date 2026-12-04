@@ -811,7 +811,10 @@ export function startEbook(doc: Document): void {
     if (key) storageSet(key, code);
     build();
     if (keep) goTo(keep, false);
-    else update();
+    else {
+      update();
+      markCurrent();
+    }
     page().scrollTop = keep ? page().scrollTop : 0;
   }
 

@@ -5,7 +5,7 @@
  */
 import { BudgetExhaustedError, type AdmissionContext } from "../admission";
 import type { PipelineStore } from "./machine";
-import { reserveBudget, type PipelineBudget } from "./model";
+import { mergeBudget, reserveBudget, type PipelineBudget } from "./model";
 
 export interface BudgetPort {
   /** The current budget, read inside the critical section (an owner's raise is seen at once). */
@@ -15,6 +15,8 @@ export interface BudgetPort {
    * {@link createStoreBudgetPort}: the write goes through `PipelineStore.commit`, never around its queue with an old budget.
    */
   persist(next: PipelineBudget): Promise<void>;
+  /** Adds spent tokens to the saved budget (only a run with a token limit keeps them); a run already closed drops them quietly. */
+  addTokens(tokens: number): Promise<void>;
 }
 
 export function createBudgetAdmission(port: BudgetPort): AdmissionContext {
@@ -28,6 +30,11 @@ export function createBudgetAdmission(port: BudgetPort): AdmissionContext {
       });
       queue = step.catch(() => undefined);
       return step;
+    },
+    spend(tokens: number): void {
+      if (!Number.isFinite(tokens) || tokens <= 0) return;
+      // The same queue as the reservations, so a count is never lost to an interleaved save; a failed save is only a lost count.
+      queue = queue.then(() => port.addTokens(Math.round(tokens))).catch(() => undefined);
     }
   };
 }
@@ -44,12 +51,26 @@ export function createStoreBudgetPort(store: PipelineStore): BudgetPort {
       const done = await store.commit(data => ({
         state: {
           ...data,
-          budget: { used: Math.max(data.budget.used, next.used), limit: data.budget.limit },
+          budget: mergeBudget(data.budget, next),
           revision: data.revision + 1
         },
         accepted: true
       }));
       if (!done) throw new Error("budget not saved: the run was closed");
+    },
+    async addTokens(tokens) {
+      await store.commit(data =>
+        data.budget.tokenLimit === undefined
+          ? { state: data, accepted: false }
+          : {
+              state: {
+                ...data,
+                budget: { ...data.budget, tokensUsed: (data.budget.tokensUsed ?? 0) + tokens },
+                revision: data.revision + 1
+              },
+              accepted: true
+            }
+      );
     }
   };
 }

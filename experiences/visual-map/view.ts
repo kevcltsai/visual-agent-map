@@ -21591,7 +21591,7 @@ export class VisualAgentMapView extends ItemView {
           if (!this.closed) this.render();
         }
       },
-      addBudget: () => void this.bookEntry(() => this.plugin.resumeBookPipeline(path, { addBudget: 100 })),
+      addBudget: extra => void this.bookEntry(() => this.plugin.resumeBookPipeline(path, { addTokens: extra })),
       confirmGate1: () => void this.bookEntry(() => this.plugin.confirmBookGate1(path)),
       startTrial: () => void this.bookEntry(() => this.plugin.startBookTrial(path)),
       backToPlan: () => void this.bookEntry(() => this.plugin.backBookToPlan(path)),
@@ -21617,7 +21617,8 @@ export class VisualAgentMapView extends ItemView {
         new BookSettingsViewModal(
           this.app,
           effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)),
-          card.sourceCheck ?? "summary"
+          card.sourceCheck ?? "summary",
+          card.tokenLimit ?? null
         )
       );
     } catch {
@@ -22105,6 +22106,7 @@ export class VisualAgentMapView extends ItemView {
       modelChoice: { ...this.bookModelChoice(), onChange: () => undefined },
       settings: rootNote?.bookSettings ?? {},
       sourceCheck: rootNote?.bookSourceCheck ?? "summary",
+      tokenLimit: rootNote?.bookTokenLimit,
       deletedChapterTitles: deletedChapterTitles(
         existing.kind === "usable" ? existing.data.chapters : undefined,
         chapterTitles
@@ -22121,6 +22123,7 @@ export class VisualAgentMapView extends ItemView {
                   message: request.message,
                   settings: request.settings,
                   sourceCheck: request.sourceCheck,
+                  tokenLimit: request.tokenLimit,
                   turns: request.turns
                 },
                 signal
@@ -22131,7 +22134,7 @@ export class VisualAgentMapView extends ItemView {
         window.clearTimeout(suggestTimer);
         suggesting.abort();
       },
-      onStart: (patch, picked, sourceCheck) => {
+      onStart: (patch, picked, sourceCheck, tokenLimit) => {
         void this.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
           if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
@@ -22154,6 +22157,9 @@ export class VisualAgentMapView extends ItemView {
           // The source check is stored on the root only when it changed (summary removes the key).
           if (root && sourceCheck !== (rootNote?.bookSourceCheck ?? "summary"))
             await this.plugin.repo.writeBookSourceCheck(root.path, sourceCheck);
+          // The token limit is stored on the root only when it changed (automatic removes the key).
+          if (root && tokenLimit !== rootNote?.bookTokenLimit)
+            await this.plugin.repo.writeBookTokenLimit(root.path, tokenLimit);
           await this.plugin.startBookPipeline(path, restart ? { restart: true } : undefined);
         });
       }

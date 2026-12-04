@@ -7,7 +7,8 @@ const path = require('node:path');
 const S = require('./support.cjs');
 const { until, plain } = S;
 const { BookPipelineRuns } = S.load('experiences/visual-map/book-pipeline-run.ts');
-const { BOOK_SETTING_FIELDS, readBookSourceCheck, bookSourceCheckFrontmatter } = S.load('core/book-pipeline/model.ts');
+const { BOOK_SETTING_FIELDS, readBookSourceCheck, bookSourceCheckFrontmatter, readBookTokenLimit, bookTokenLimitFrontmatter, clampBookTokenLimit, BOOK_TOKEN_LIMIT_MIN, BOOK_TOKEN_LIMIT_MAX } = S.load('core/book-pipeline/model.ts');
+const { bookEstimatedCalls, bookEstimatedTokens, bookAutoTokenLimit, bookCallCap } = S.load('core/book-pipeline/estimate.ts');
 const { cleanBookSettingsInput, BOOK_SETTING_INPUT_MAX } = S.load('core/book-pipeline/settings.ts');
 
 test('cleanBookSettingsInput drops empty, non-string and over-long input', () => {
@@ -126,5 +127,48 @@ test('book-source-check: only "open" reads as open; summary writes no key; the r
   await repo.writeBookSourceCheck(rootPath, 'summary');
   assert.equal(/book-source-check/.test(contents.get(rootPath)), false, 'summary removes the key');
   assert.equal((await repo.readNote(rootPath)).bookSourceCheck, undefined);
+  assert.deepEqual(plain((await repo.readNote(rootPath)).bookSettings), { reader: 'kids' });
+});
+
+test('book-token-limit: reads a number or numeric string held to 1M..500M; anything else is automatic; automatic writes no key', () => {
+  assert.equal(BOOK_TOKEN_LIMIT_MIN, 1_000_000); assert.equal(BOOK_TOKEN_LIMIT_MAX, 500_000_000);
+  assert.equal(readBookTokenLimit({}), undefined);
+  assert.equal(readBookTokenLimit({ 'book-token-limit': 30_000_000 }), 30_000_000);
+  assert.equal(readBookTokenLimit({ 'book-token-limit': '30000000' }), 30_000_000);
+  assert.equal(readBookTokenLimit({ 'book-token-limit': 10 }), 1_000_000, 'below the minimum');
+  assert.equal(readBookTokenLimit({ 'book-token-limit': 9_999_999_999 }), 500_000_000, 'above the maximum');
+  assert.equal(readBookTokenLimit({ 'book-token-limit': 1_000_000 }), 1_000_000); assert.equal(readBookTokenLimit({ 'book-token-limit': 500_000_000 }), 500_000_000);
+  for (const bad of ['auto', '', 'abc', null, true, NaN, '12x', [], {}]) assert.equal(readBookTokenLimit({ 'book-token-limit': bad }), undefined, String(bad));
+  assert.equal(clampBookTokenLimit(999_999.4), 1_000_000); assert.equal(clampBookTokenLimit(5_000_000.6), 5_000_001);
+  assert.deepEqual(plain(bookTokenLimitFrontmatter(30_000_000)), { 'book-token-limit': 30_000_000 });
+  assert.deepEqual(plain(bookTokenLimitFrontmatter(undefined)), { 'book-token-limit': null });
+  assert.deepEqual(plain(bookTokenLimitFrontmatter(1)), { 'book-token-limit': 1_000_000 });
+});
+
+test('estimate: the call formulas live in core and are unchanged; tokens = calls x 35,000; the automatic token limit is max(10M, 1.2 x estimate); the internal call cap is max(300, 2 x calls)', () => {
+  assert.equal(bookEstimatedCalls(10), 207); assert.equal(bookEstimatedCalls(15), 307); assert.equal(bookEstimatedCalls(1), 21); assert.equal(bookEstimatedCalls(2), 46);
+  assert.equal(bookEstimatedTokens(20), 407 * 35_000);
+  assert.equal(bookAutoTokenLimit(2), 10_000_000, 'a small book: the floor'); assert.equal(bookAutoTokenLimit(10), 10_000_000, '207 x 35k x 1.2 = 8.7M: still the floor');
+  assert.equal(bookAutoTokenLimit(15), Math.ceil(307 * 35_000 * 1.2)); assert.equal(bookAutoTokenLimit(20), Math.ceil(407 * 35_000 * 1.2));
+  assert.equal(bookCallCap(2), 300); assert.equal(bookCallCap(10), 414); assert.equal(bookCallCap(20), 814);
+});
+
+test('book-token-limit: the root note round-trips it without touching the six settings or the source check; automatic removes the key', async () => {
+  const { repo, contents } = S.fixture('zh-TW');
+  const mapPath = await repo.createMap('Book');
+  const doc = await repo.readMap(mapPath);
+  const root = await repo.createNote('Root', 'm', doc, mapPath, 'workspace', { summary: 's' });
+  const rootPath = root.path;
+  await repo.writeBookSettings(rootPath, { reader: 'kids' });
+  assert.equal((await repo.readNote(rootPath)).bookTokenLimit, undefined, 'no key = automatic');
+  await repo.writeBookTokenLimit(rootPath, 30_000_000);
+  assert.match(contents.get(rootPath), /^book-token-limit: 30000000$/m);
+  const note = await repo.readNote(rootPath);
+  assert.equal(note.bookTokenLimit, 30_000_000); assert.deepEqual(plain(note.bookSettings), { reader: 'kids' });
+  await repo.writeBookTokenLimit(rootPath, 9_999_999_999);
+  assert.match(contents.get(rootPath), /^book-token-limit: 500000000$/m, 'written held to the range');
+  await repo.writeBookTokenLimit(rootPath, undefined);
+  assert.equal(/book-token-limit/.test(contents.get(rootPath)), false, 'automatic removes the key');
+  assert.equal((await repo.readNote(rootPath)).bookTokenLimit, undefined);
   assert.deepEqual(plain((await repo.readNote(rootPath)).bookSettings), { reader: 'kids' });
 });

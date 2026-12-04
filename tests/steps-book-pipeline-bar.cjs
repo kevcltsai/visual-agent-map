@@ -1063,3 +1063,42 @@ test('book settings: the view reads the root card and opens the modal with the e
   assert.equal(opened.length, 1, 'no modal for a failed read or a map without a root');
   assert.equal(notices.length - before, 2);
 });
+
+test('budget bar: "add" has a number box in 10-thousands of tokens (default 500) and "add and continue"; the box value reaches addBudget as tokens; an empty, zero or non-number box falls back to 500', () => {
+  settingsBundle.setUiLanguage('zh-TW');
+  const got = [];
+  const bar = drawSettings(bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget' }), undefined, () => undefined), { addBudget: n => got.push(n) });
+  const box = dom.find(bar, i => i.tag === 'input' && (i.cls ?? '').includes('vam-book-add-budget-input'));
+  assert.ok(box); assert.equal(box.attrs.type, 'number'); assert.equal(box.attrs.value, '500'); assert.equal(box.attrs.step, '100');
+  assert.ok(dom.texts(bar).includes('再加')); assert.ok(dom.texts(bar).includes('萬 token'));
+  const go = dom.find(bar, i => i.tag === 'button' && i.text === '加上去並繼續');
+  assert.ok(go, 'the button');
+  assert.equal(dom.findAll(bar, i => i.tag === 'button').some(b => b.text === '再加 100 次'), false, 'the old fixed button is gone');
+  go.click();
+  box.value = '250'; go.click();
+  box.value = '0'; go.click();
+  box.value = ''; go.click();
+  box.value = 'abc'; go.click();
+  box.value = '75.9'; go.click();
+  assert.deepEqual(got, [5_000_000, 2_500_000, 5_000_000, 5_000_000, 5_000_000, 750_000]);
+});
+
+test('budget bar: the used-up line counts tokens (1,712 萬／1,710 萬 token; en in M) when the run has a token limit, and the old call line for a run saved before it', () => {
+  const line = data => dom.texts(drawSettings(bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget', ...data }), undefined, () => undefined), {})).find(x => /已用|\bused$/.test(x));
+  setUiLanguage('zh-TW');
+  assert.equal(line({ budget: { used: 400, limit: 400, tokensUsed: 17_120_000, tokenLimit: 17_100_000 } }), '額度用完：已用 1,712／1,710 萬 token');
+  assert.equal(line({ budget: { used: 400, limit: 400 } }), '額度用完：已用 400／400 次');
+  setUiLanguage('en');
+  assert.equal(line({ budget: { used: 400, limit: 400, tokensUsed: 17_120_000, tokenLimit: 17_100_000 } }), 'Token budget used up: 17.1M / 17.1M tokens used');
+  assert.equal(line({ budget: { used: 400, limit: 400 } }), 'Call budget used up: 400/400 used');
+  setUiLanguage('zh-TW');
+});
+
+test('book settings modal: with a token limit the last row shows "N 萬" (stored) or "跟著預估" (automatic); not passed = no row', () => {
+  settingsBundle.setUiLanguage('zh-TW');
+  const rows = limit => { const modal = new settingsBundle.BookSettingsViewModal({}, { reader: 'r' }, 'summary', limit); modal.open(); return [dom.findAll(modal.contentEl, i => i.tag === 'dt').map(i => i.text), dom.findAll(modal.contentEl, i => i.tag === 'dd').map(i => i.text)]; };
+  assert.equal(rows(undefined)[0].length, 7, 'no token limit passed: unchanged');
+  const auto = rows(null), set = rows(30_000_000);
+  assert.equal(auto[0][7], 'token 上限'); assert.equal(auto[1][7], '跟著預估');
+  assert.equal(set[1][7], '3,000 萬');
+});

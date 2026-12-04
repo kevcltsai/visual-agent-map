@@ -19,6 +19,8 @@ export type PipelinePhase = (typeof PIPELINE_PHASES)[number];
 export const PIPELINE_STATUSES = ["running", "stopped"] as const;
 export type PipelineStatus = (typeof PIPELINE_STATUSES)[number];
 export const DEFAULT_BUDGET_LIMIT = 300;
+/** The tokens one AI call of a book costs on average (input + output; measured 30-40 thousand over six books, to be recalibrated). */
+export const BOOK_TOKENS_PER_CALL = 35_000;
 export const MAX_STEP_ATTEMPTS = 3;
 /** The automatic redo one card may get (the program's own retry of the author step after a proofread named unmet points). */
 export const MAX_AUTO_FIXES = 1;
@@ -139,10 +141,32 @@ export function bookSourceCheckFrontmatter(mode: BookSourceCheck): Record<string
   return { "book-source-check": mode === "open" ? "open" : null };
 }
 
+/** The per-book token limit the owner may set (root `book-token-limit`, a whole number of tokens); absent = automatic (follows the estimate). */
+export const BOOK_TOKEN_LIMIT_MIN = 1_000_000;
+export const BOOK_TOKEN_LIMIT_MAX = 500_000_000;
+/** A typed or told value, rounded and held to {@link BOOK_TOKEN_LIMIT_MIN}..{@link BOOK_TOKEN_LIMIT_MAX}. */
+export function clampBookTokenLimit(value: number): number {
+  return Math.min(BOOK_TOKEN_LIMIT_MAX, Math.max(BOOK_TOKEN_LIMIT_MIN, Math.round(value)));
+}
+/** The stored limit (a number or a numeric string, clamped), or undefined for automatic (no key, or anything unreadable). */
+export function readBookTokenLimit(fm: Record<string, unknown>): number | undefined {
+  const raw = fm["book-token-limit"];
+  const value = typeof raw === "number" ? raw : typeof raw === "string" && /^\s*\d+\s*$/.test(raw) ? Number(raw) : NaN;
+  return Number.isFinite(value) ? clampBookTokenLimit(value) : undefined;
+}
+/** Automatic (undefined) removes the key. */
+export function bookTokenLimitFrontmatter(limit: number | undefined): Record<string, number | null> {
+  return { "book-token-limit": limit === undefined ? null : clampBookTokenLimit(limit) };
+}
+
 export type StepAttempts = Record<PipelineStep, number>;
 export interface PipelineBudget {
+  /** AI calls started (an internal safety cap, never shown while a token limit exists). */
   used: number;
   limit: number;
+  /** Tokens spent (input + output of the calls) and the most the run may spend; both absent in a run saved before the token limit (then only the call cap applies). */
+  tokensUsed?: number;
+  tokenLimit?: number;
 }
 /** What the editor changed in the book's structure: the ops that were applied, the ones refused (codes only), and the tree before, so the gate can name "chapter A, section B" and an undo can restore it. */
 export interface StructureEditState {
@@ -493,7 +517,14 @@ function problem(raw: unknown): string | undefined {
   if (raw.planReview !== undefined && raw.planReview !== true) return "planReview";
   if (raw.planEdited !== undefined && raw.planEdited !== true) return "planEdited";
   if (raw.planEditAttempts !== undefined && !isCount(raw.planEditAttempts)) return "planEditAttempts";
-  if (!isObject(raw.budget) || !isCount(raw.budget.used) || !isCount(raw.budget.limit) || raw.budget.limit < 1)
+  if (
+    !isObject(raw.budget) ||
+    !isCount(raw.budget.used) ||
+    !isCount(raw.budget.limit) ||
+    raw.budget.limit < 1 ||
+    (raw.budget.tokensUsed !== undefined && !isCount(raw.budget.tokensUsed)) ||
+    (raw.budget.tokenLimit !== undefined && !isCount(raw.budget.tokenLimit))
+  )
     return "budget";
   if (raw.consistency !== undefined && !consistencyShape(raw.consistency)) return "consistency";
   if (raw.aiProof !== undefined && (!isObject(raw.aiProof) || !Object.values(raw.aiProof).every(aiProofShape)))
@@ -600,7 +631,25 @@ export function attemptsOf(data: BookPipelineData, nodeId: string): StepAttempts
   return isObject(entry) ? { ...emptyAttempts(), ...entry } : emptyAttempts();
 }
 
-/** Takes one call from the budget, or null when none is left. */
+/** True when the call cap is reached or (with a token limit) the tokens are all spent. */
+export function budgetSpent(budget: PipelineBudget): boolean {
+  return (
+    budget.used >= budget.limit || (budget.tokenLimit !== undefined && (budget.tokensUsed ?? 0) >= budget.tokenLimit)
+  );
+}
+
+/** Takes one call from the budget, or null when none is left (calls or tokens). The token fields are kept as they are. */
 export function reserveBudget(budget: PipelineBudget): PipelineBudget | null {
-  return budget.used >= budget.limit ? null : { used: budget.used + 1, limit: budget.limit };
+  return budgetSpent(budget) ? null : { ...budget, used: budget.used + 1 };
+}
+
+/** The saved budget `latest` with a reservation or spend `next` applied: counts never go down; the limits are the latest ones (an owner's raise is kept). */
+export function mergeBudget(latest: PipelineBudget, next: PipelineBudget): PipelineBudget {
+  return {
+    used: Math.max(latest.used, next.used),
+    limit: latest.limit,
+    ...(latest.tokenLimit !== undefined
+      ? { tokensUsed: Math.max(latest.tokensUsed ?? 0, next.tokensUsed ?? 0), tokenLimit: latest.tokenLimit }
+      : {})
+  };
 }

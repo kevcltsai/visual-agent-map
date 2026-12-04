@@ -24,13 +24,14 @@ const say = async (modal, text) => {
   await dom.tick(); await dom.tick();
 };
 const type = (modal, label, text) => { const f = field(modal, label); f.value = text; f.fire('input'); };
-const card = ({ edit, settings = {}, sourceCheck, onStart = () => {} } = {}) => {
+const card = ({ edit, settings = {}, sourceCheck, tokenLimit, onStart = () => {} } = {}) => {
   const modal = new bundle.BookStartModal({}, {
     cards: 3, trialCards: 2,
     models: { plan: 'a', write: 'b', images: 'c', proof: 'd' },
     modelChoice: { options: () => ['a', 'b', 'c', 'd', 'e'], label: x => x, onChange() {} },
     settings,
     ...(sourceCheck ? { sourceCheck } : {}),
+    ...(tokenLimit !== undefined ? { tokenLimit } : {}),
     ...(edit ? { editSettings: edit } : {}),
     onStart
   });
@@ -52,7 +53,7 @@ test('start nl: with the chief editor the request box is on top, then the new in
   assert.equal(details.length, 1);
   assert.equal(details[0].open, false, 'closed by default');
   assert.equal(details[0].children[0].tag, 'summary');
-  assert.equal(details[0].children[0].text, '進階設定（模型、讀者、語氣…七項）');
+  assert.equal(details[0].children[0].text, '進階設定（模型、讀者、語氣…八項）');
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   const selects = dom.findAll(modal.modalEl, i => i.tag === 'select');
   assert.equal(areas.length, 6); assert.equal(selects.length, 4);
@@ -222,4 +223,71 @@ test('start nl: a stored "open" shows checked; the chief editor sets the radio, 
   assert.deepEqual(dom.findAll(stored.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio').map(r => !!r.checked), [false, true], 'a stored open shows checked');
   dom.findAll(stored.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
   assert.deepEqual(got, ['summary', 'open']);
+});
+
+const limitBox = modal => dom.find(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'number');
+const estimateText = modal => byCls(modal, 'vam-book-start-estimate')[0].text;
+const warnText = modal => byCls(modal, 'vam-book-start-limit-over')[0].text;
+const startBtn = modal => dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '開始');
+
+test('start nl: the token limit field sits in Advanced settings (8th item), empty with the automatic-limit placeholder; the cost line shows tokens and limit in 10-thousands, no call count; no warning while empty', () => {
+  const modal = card({ edit: async () => ({ reply: 'ok', changes: {} }) });
+  const box = limitBox(modal);
+  assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '自動上限（萬）'); assert.equal(box.attrs.step, '100');
+  assert.ok(!shown(box), 'folded with the other advanced settings');
+  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'summary')[0].text, '進階設定（模型、讀者、語氣…八項）');
+  assert.match(estimateText(modal), /約 235 萬 token（上限 1,000 萬）$/, 'automatic: max(10M, 1.2 x 67 x 35k)');
+  assert.ok(!/次/.test(estimateText(modal)), 'no call count');
+  assert.equal(warnText(modal), '');
+  assert.ok(dom.texts(modal.modalEl).includes('萬 token'));
+  assert.ok(dom.texts(modal.modalEl).includes('空白＝跟著預估（預估再多留兩成，至少 1,000 萬）。填數字就用你的（100–50,000 萬）；用完會先停下來問你。'));
+  modal.close();
+});
+
+test('start nl: typing a limit updates the cost line at once; the warning shows only when the typed limit is below the estimate; empty again is automatic; Start hands tokens (typed 10-thousands, held to 1M..500M) or undefined', () => {
+  const got = [];
+  const modal = card({ onStart: (patch, models, sourceCheck, tokenLimit) => got.push(tokenLimit) });
+  const box = limitBox(modal);
+  const set = text => { box.value = text; box.fire('input'); };
+  set('500'); assert.match(estimateText(modal), /（上限 500 萬）$/); assert.equal(warnText(modal), '');
+  set('200'); assert.match(estimateText(modal), /（上限 200 萬）$/); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
+  set('235'); assert.equal(warnText(modal), '', '2,350,000 is not below the estimate 2,345,000: no warning');
+  set('5'); assert.match(estimateText(modal), /（上限 100 萬）$/, 'held to the minimum 1M'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
+  set('99999999'); assert.match(estimateText(modal), /（上限 50,000 萬）$/);
+  set('abc'); assert.match(estimateText(modal), /（上限 1,000 萬）$/, 'not a number reads as automatic');
+  set(''); assert.match(estimateText(modal), /（上限 1,000 萬）$/); assert.equal(warnText(modal), '');
+  set('3000'); startBtn(modal).click();
+  assert.deepEqual(got, [30_000_000]);
+  const bare = card({ onStart: (patch, models, sourceCheck, tokenLimit) => got.push(tokenLimit) });
+  startBtn(bare).click();
+  assert.deepEqual(got, [30_000_000, undefined], 'empty field: automatic, no number');
+  const stored = card({ tokenLimit: 80_000_000, onStart: (patch, models, sourceCheck, tokenLimit) => got.push(tokenLimit) });
+  assert.equal(limitBox(stored).value, '8000', 'a stored limit fills the field in 10-thousands');
+  startBtn(stored).click();
+  assert.equal(got[2], 80_000_000);
+});
+
+test('start nl: the chief editor sets the limit ("這本上限改 3000 萬") and back to automatic; both are marked and undone; undo keeps a later hand edit; the editor is told the current tokens', async () => {
+  const asks = [];
+  const edit = async request => { asks.push(request.tokenLimit); return request.message === 'auto' ? { reply: 'auto', changes: {}, tokenLimit: 'auto' } : { reply: 'ok', changes: {}, tokenLimit: 30_000_000 }; };
+  const got = [];
+  const modal = card({ edit, onStart: (patch, models, sourceCheck, tokenLimit) => got.push(tokenLimit) });
+  modal.setSuggestions({});
+  await say(modal, '這本上限改 3000 萬');
+  assert.equal(asks[0], undefined, 'automatic: no number sent');
+  assert.equal(limitBox(modal).value, '3000'); assert.match(estimateText(modal), /（上限 3,000 萬）$/);
+  assert.equal(byCls(modal, 'vam-book-start-edited').length, 1, 'the chip');
+  assert.equal(byCls(modal, 'vam-book-chat-undo').length, 1);
+  byCls(modal, 'vam-book-chat-undo')[0].click();
+  assert.equal(limitBox(modal).value, ''); assert.equal(byCls(modal, 'vam-book-start-edited').length, 0);
+  await say(modal, '這本上限改 3000 萬');
+  limitBox(modal).value = '700'; limitBox(modal).fire('input');
+  assert.equal(byCls(modal, 'vam-book-start-edited').length, 0, 'a hand edit takes the chip away');
+  byCls(modal, 'vam-book-chat-undo')[0].click();
+  assert.equal(limitBox(modal).value, '700', 'undo keeps the hand edit');
+  await say(modal, 'auto');
+  assert.equal(asks[asks.length - 1], 7_000_000, 'the editor is told the current tokens');
+  assert.equal(limitBox(modal).value, ''); assert.equal(byCls(modal, 'vam-book-start-edited').length, 1);
+  startBtn(modal).click();
+  assert.deepEqual(got, [undefined]);
 });

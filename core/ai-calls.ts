@@ -340,8 +340,6 @@ export class AiCalls {
     startedMs: number
   ): void {
     try {
-      const store = this.options.usage?.();
-      if (!store || !provider) return;
       // Real numbers when the provider reported them; otherwise a Codex call is counted from its text (estimated).
       // A generated image comes back as a data: URL, which says nothing about output tokens: only the input is estimated.
       const imageReply = !!options.task?.generateImage || (reply ?? "").startsWith("data:");
@@ -354,6 +352,16 @@ export class AiCalls {
               outputTokens: imageReply ? 0 : estimateUsageTokens(reply ?? "")
             }
           : undefined);
+      // The admission context (a run's token limit) is told what the call spent, with or without a usage store.
+      if (tokens && options.admission?.spend) {
+        try {
+          options.admission.spend(tokens.inputTokens + tokens.outputTokens);
+        } catch (error) {
+          console.warn("Visual Agent Map token limit", error);
+        }
+      }
+      const store = this.options.usage?.();
+      if (!store || !provider) return;
       if (!tokens || (!subtotal?.incomplete && tokens.inputTokens === 0 && tokens.outputTokens === 0)) return;
       store.record({
         action: options.usage?.action ?? "other",

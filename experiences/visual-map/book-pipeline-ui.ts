@@ -1,5 +1,6 @@
 import type { TranslationKey } from "../../i18n";
 import { t } from "../../i18n";
+import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
 import { isBookStepError } from "../../core/steps/book-pipeline/base";
 import { splitLengthIssue, type LengthReason } from "../../core/book-pipeline/settings";
 import { parseCardPoints } from "../../core/book-pipeline/plan-text";
@@ -33,6 +34,7 @@ import {
   readPipelineStage,
   type BookPipelineData,
   type BookRole,
+  type PipelineBudget,
   type PipelineStage
 } from "../../core/book-pipeline/model";
 import {
@@ -56,7 +58,7 @@ export interface BookBarState {
   phase: BookPipelineData["phase"];
   total: number;
   counts: Record<PipelineStage | "pending", number>;
-  budget: { used: number; limit: number };
+  budget: PipelineBudget;
   /** The run paused because the map's cards changed: how many chapters were added and removed (counts only, never ids). */
   /** `reordered`: a finished book whose map has the same chapters in another order (no count to show). */
   mapChange?: { added: number; missing: number; reordered?: true };
@@ -501,7 +503,8 @@ export interface BookBarActions {
   mapChanged?: { replan: () => void; keep: () => void };
   /** "Give up this book" (stopped) and "remove the picture book" (done): the in-bar confirmation card; a bar drawn without it shows no such button. */
   abandon?: { asking: boolean; ask: () => void; cancel: () => void; confirm: () => void };
-  addBudget: () => void;
+  /** The extra tokens typed in the budget bar (typed in 10-thousands, default 5 million); the run continues with them added. */
+  addBudget: (extra: number) => void;
   confirmGate1: () => void;
   /** The plan review: "try N cards first" (the trial); a bar drawn without it offers only "start writing". */
   startTrial?: () => void;
@@ -559,7 +562,13 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       cls: "vam-book-bar-counts",
       text:
         state.mode === "budget"
-          ? t("ui.book_budget_used_up_0_1", state.budget.used, state.budget.limit)
+          ? state.budget.tokenLimit === undefined
+            ? t("ui.book_budget_used_up_0_1", state.budget.used, state.budget.limit)
+            : t(
+                "ui.book_budget_tokens_used_up_0_1",
+                bookTokensNumber(state.budget.tokensUsed ?? 0),
+                bookTokensNumber(state.budget.tokenLimit)
+              )
           : state.failure
             ? t("ui.book_failed_at_0_1", t(PHASE_KEY[state.phase]), bookFailureText(state.failure))
             : t(
@@ -622,7 +631,17 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     }
   }
   if (state.mode === "budget") {
-    makeButton(buttons, t("ui.book_add_budget"), "mod-cta vam-book-add-budget", actions.addBudget);
+    const add = buttons.createSpan({ cls: "vam-book-add-budget-box" });
+    add.createSpan({ text: t("ui.book_add_budget_label") });
+    const extra = add.createEl("input", {
+      cls: "vam-book-add-budget-input",
+      attr: { type: "number", min: "1", step: "100", value: "500", "aria-label": t("ui.book_add_budget_label") }
+    });
+    add.createSpan({ text: t("ui.book_add_budget_unit") });
+    makeButton(buttons, t("ui.book_add_budget"), "mod-cta vam-book-add-budget", () => {
+      const n = Math.floor(Number(extra.value));
+      actions.addBudget((Number.isFinite(n) && n > 0 ? n : 500) * TOKENS_PER_WAN);
+    });
     makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
   } else if (state.mode === "stopped") {
     makeButton(

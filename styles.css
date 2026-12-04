@@ -2480,3 +2480,11 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-start-source-option { display: flex; gap: 6px; align-items: flex-start; font-size: var(--font-ui-small); }
 .vam-book-start-source-option input { margin-top: 3px; }
 .vam-book-start-source-hint { display: block; color: var(--vam-muted, var(--text-muted)); }
+.vam-book-add-budget-box { display: inline-flex; gap: 4px; align-items: center; }
+.vam-book-add-budget-input { width: 5em; }
+.vam-book-start-call-limit { display: grid; gap: 4px; margin-bottom: 10px; }
+.vam-book-start-call-limit input { width: 7em; }
+.vam-book-start-call-limit-row { display: flex; gap: 4px; align-items: center; }
+.vam-book-start-call-limit-hint { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }
+.vam-book-start-limit-over { color: var(--text-warning, var(--text-muted)); margin: 0; }
+.vam-book-start-limit-over.is-empty { display: none; }

@@ -1,4 +1,9 @@
-import { BOOK_SETTING_FIELDS, type BookSettings, type BookSourceCheck } from "../../book-pipeline/model";
+import {
+  BOOK_SETTING_FIELDS,
+  clampBookTokenLimit,
+  type BookSettings,
+  type BookSourceCheck
+} from "../../book-pipeline/model";
 import { singleLine } from "../../book-pipeline/text";
 import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
@@ -19,6 +24,8 @@ export interface EditSettingsRequest extends BookStepBase {
   settings: BookSettings;
   /** The book's source check as the card shows it now; absent = summary. */
   sourceCheck?: BookSourceCheck;
+  /** The book's token limit (in tokens) as the card shows it now; absent = automatic. */
+  tokenLimit?: number;
   turns: readonly EditSettingsTurn[];
 }
 export interface EditSettingsResult {
@@ -28,8 +35,12 @@ export interface EditSettingsResult {
   changes: BookSettings;
   /** Set only when the owner's message changes the source check to a value other than the current one. */
   sourceCheck?: BookSourceCheck;
+  /** Set only when the message changes the token limit: "auto" (back to automatic) or a number of tokens (the told 10-thousands, held to the allowed range), other than the current one. */
+  tokenLimit?: "auto" | number;
 }
 
+/** The owner counts tokens in 10-thousands (wan); the model is told and answers in that unit. */
+export const TOKENS_PER_WAN = 10_000;
 export const EDIT_MESSAGE_CHARS = 500;
 export const EDIT_MAX_TURNS = 6;
 export const EDIT_VALUE_CHARS = 200;
@@ -45,9 +56,10 @@ export const EDIT_SETTINGS_SCHEMA = {
       additionalProperties: false,
       properties: {
         ...Object.fromEntries(BOOK_SETTING_FIELDS.map(field => [field, { type: "string" }])),
-        sourceCheck: { type: "string", enum: ["", "summary", "open"] }
+        sourceCheck: { type: "string", enum: ["", "summary", "open"] },
+        tokenLimit: { type: "string", pattern: "^(|auto|[0-9]{1,9})$" }
       },
-      required: [...BOOK_SETTING_FIELDS, "sourceCheck"]
+      required: [...BOOK_SETTING_FIELDS, "sourceCheck", "tokenLimit"]
     }
   },
   required: ["reply", "changes"]
@@ -56,7 +68,7 @@ export const EDIT_SETTINGS_SCHEMA = {
 /** The reply as one plain line (at most 300 characters) and the changes that differ from the current values; any other shape is refused. */
 export function parseEditSettings(
   raw: string,
-  request?: { settings: BookSettings; sourceCheck?: BookSourceCheck }
+  request?: { settings: BookSettings; sourceCheck?: BookSourceCheck; tokenLimit?: number }
 ): EditSettingsResult {
   const item = parseJson(raw);
   exactKeys(item, ["reply", "changes"]);
@@ -66,8 +78,8 @@ export function parseEditSettings(
   const raws = item.changes;
   if (!raws || typeof raws !== "object" || Array.isArray(raws)) return fail("changes must be an object");
   const record = raws as Record<string, unknown>;
-  // The schema requires sourceCheck; a reply without it (an older reply shape) still parses and leaves the source check alone.
-  exactKeys(record, "sourceCheck" in record ? [...BOOK_SETTING_FIELDS, "sourceCheck"] : [...BOOK_SETTING_FIELDS]);
+  // Older reply shapes lack sourceCheck and/or tokenLimit; they still parse and leave those alone.
+  exactKeys(record, [...BOOK_SETTING_FIELDS, ...(["sourceCheck", "tokenLimit"] as const).filter(key => key in record)]);
   const changes: BookSettings = {};
   for (const field of BOOK_SETTING_FIELDS) {
     const value = record[field];
@@ -77,10 +89,22 @@ export function parseEditSettings(
   }
   const check = "sourceCheck" in record ? record.sourceCheck : "";
   if (check !== "" && check !== "summary" && check !== "open") return fail("sourceCheck must be a known mode");
+  const limit = "tokenLimit" in record ? record.tokenLimit : "";
+  if (typeof limit !== "string" || !/^(|auto|\d{1,9})$/.test(limit)) return fail("tokenLimit must be auto or a number");
+  // The model works in 10-thousands of tokens (the owner's unit); the number held here is tokens.
+  const tokenLimit =
+    limit === "auto"
+      ? request?.tokenLimit === undefined
+        ? undefined
+        : "auto"
+      : limit === ""
+        ? undefined
+        : clampBookTokenLimit(Number(limit) * TOKENS_PER_WAN);
   return {
     reply,
     changes,
-    ...(check !== "" && check !== (request?.sourceCheck ?? "summary") ? { sourceCheck: check } : {})
+    ...(check !== "" && check !== (request?.sourceCheck ?? "summary") ? { sourceCheck: check } : {}),
+    ...(tokenLimit !== undefined && tokenLimit !== request?.tokenLimit ? { tokenLimit } : {})
   };
 }
 
@@ -99,6 +123,7 @@ export const editSettingsStep: StepDefinition<EditSettingsRequest, EditSettingsR
         )
       ),
       sourceCheck: request.sourceCheck ?? "summary",
+      tokenLimit: request.tokenLimit === undefined ? "auto" : String(Math.round(request.tokenLimit / TOKENS_PER_WAN)),
       turns: JSON.stringify(
         request.turns.slice(-EDIT_MAX_TURNS).map(turn => ({
           owner: cap(turn.owner, EDIT_MESSAGE_CHARS),

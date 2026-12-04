@@ -25,4 +25,9 @@ export interface AdmissionContext {
    * a crash after it still counts the call.
    */
   reserve(): Promise<void>;
+  /**
+   * Optional: reports the tokens (input + output, estimated when the provider reports none) a call that was reserved actually used.
+   * Best effort, never throws into the call and never changes its result.
+   */
+  spend?(tokens: number): void;
 }

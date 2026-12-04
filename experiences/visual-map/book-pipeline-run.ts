@@ -64,7 +64,8 @@ import {
 import { composeOpenIssuesNote, openIssuePictures, type BookOpenIssue } from "../../core/book-pipeline/open-issues";
 import {
   PipelineStore,
-  addBudget,
+  addTokenBudget,
+  topUpBudget,
   acceptMapChange,
   advancePhase,
   applyBudgetExhausted,
@@ -131,7 +132,9 @@ import {
   mapDifference,
   readBookPipeline,
   reserveBudget,
+  mergeBudget,
   type BookPipelineData,
+  type PipelineBudget,
   type StructureEditState,
   type BookRole,
   type BookSettings,
@@ -250,6 +253,7 @@ import {
 import { isBadRequest } from "../../ai/bad-request";
 import type { ReasoningLevel } from "../../ai/types";
 import { translate, type ContentLanguage } from "../../i18n";
+import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder } from "../../core/note-placeholder";
 import type { NotePatch } from "../../repository";
@@ -501,6 +505,8 @@ export interface PipelineCard {
   settings: BookSettings;
   /** The root's source-check mode (absent in older fakes = summary). */
   sourceCheck?: BookSourceCheck;
+  /** The root's own `book-token-limit`, in tokens (absent = automatic: the estimate with a fifth to spare, at least 10 million). */
+  tokenLimit?: number;
 }
 export interface BookRunConfig {
   planModel: string;
@@ -717,7 +723,7 @@ export interface BookPipelineProgress {
   total: number;
   /** Exact counts by stage; `pending` has none yet. */
   counts: Record<PipelineStage | "pending", number>;
-  budget: { used: number; limit: number };
+  budget: PipelineBudget;
   startedAt: string;
   phaseStartedAt: string;
   /** Cards a step (or a single-card rerun) is working on right now. */
@@ -1048,8 +1054,7 @@ function safeHref(raw: string): string | undefined {
   return depth === 0 ? href : undefined;
 }
 
-/** Pictures of at most this many non-Wikimedia candidates are looked at per chapter (one AI call each). */
-export const LOOKS_PER_CHAPTER = 3;
+export { LOOKS_PER_CHAPTER };
 /** A candidate on Wikimedia Commons (its file or its page): it keeps the file-page fit test and is never sent to be looked at. */
 function isCommonsCandidate(candidate: { imageUrl: string; sourceUrl: string }): boolean {
   return [candidate.imageUrl, candidate.sourceUrl].some(raw => {
@@ -1358,11 +1363,17 @@ export class BookPipelineRuns {
         const prior = read.kind === "usable" ? (read.data.autoRoles ?? []) : [];
         await this.load(drive, map, order, new Set(prior));
         const stale = order.filter(id => drive.stages.get(id) !== undefined);
+        // The root topic's `book-token-limit` as it is now (no key: automatic). A run does not re-read it later.
+        const rootInfo = drive.cards.get(drive.rootId);
+        const rootCard = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
         const state = newBookPipeline({
           runId,
           order,
           trial: this.structureOf(drive, order).trialOf(),
           now: this.ports.now(),
+          // The call cap is internal only (a runaway guard); the owner's token limit, else the automatic one for this many cards (the same count the start card's estimate used).
+          budgetLimit: bookCallCap(order.length),
+          tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(order.length),
           staleStages: stale,
           chapters: Object.fromEntries(
             order.flatMap(id => {
@@ -1444,15 +1455,15 @@ export class BookPipelineRuns {
     }
   }
 
-  /** Continues a stopped (or interrupted) run from the cards' stages; `addBudget` first raises the call limit (the "add 100" button). */
-  async resume(mapPath: string, options: { addBudget?: number } = {}): Promise<void> {
+  /** Continues a stopped (or interrupted) run from the cards' stages; `addTokens` first raises the token limit (the budget bar's "add and continue"). */
+  async resume(mapPath: string, options: { addTokens?: number } = {}): Promise<void> {
     return this.enter(mapPath, async drive => {
       const data = await this.openSaved(drive, mapPath);
-      const extra = options.addBudget ?? 0;
+      const extra = options.addTokens ?? 0;
       let refused = false;
       await drive.store.commit(state => {
         let next = retryGlobalPlan(recoverInterrupted(state));
-        if (extra) next = addBudget(next, extra);
+        if (extra) next = addTokenBudget(next, extra);
         const resumed = resumeRun(next);
         refused = resumed === null;
         return { state: resumed ?? next, accepted: true };
@@ -2085,8 +2096,7 @@ export class BookPipelineRuns {
       // those retries (it is a cap, not a spend) and one failed call does not pause the round on "budget used up".
       const calls = (2 * chapterIds.length + (withBook ? 2 : 0)) * MAX_STEP_ATTEMPTS;
       await drive.store.commit(state => {
-        const short = state.budget.used + calls - state.budget.limit;
-        const next = resumeRun(short > 0 ? addBudget(state, short) : state);
+        const next = resumeRun(topUpBudget(state, calls));
         return { state: next ?? state, accepted: true };
       });
       if (drive.store.state.status !== "running") throw new BookPipelineRunError("budget");
@@ -2638,7 +2648,7 @@ export class BookPipelineRuns {
           if (found.kind !== "usable" || found.data.runId !== state.runId) throw new BookPipelineRunError("stale");
           doc.bookPipeline = {
             ...found.data,
-            budget: { used: Math.max(found.data.budget.used, next.budget.used), limit: found.data.budget.limit },
+            budget: mergeBudget(found.data.budget, next.budget),
             revision: found.data.revision + 1
           };
         });
@@ -2822,7 +2832,7 @@ export class BookPipelineRuns {
           if (found.kind !== "usable" || found.data.runId !== state.runId) throw new BookPipelineRunError("stale");
           doc.bookPipeline = {
             ...found.data,
-            budget: { used: Math.max(found.data.budget.used, next.budget.used), limit: found.data.budget.limit },
+            budget: mergeBudget(found.data.budget, next.budget),
             revision: found.data.revision + 1
           };
         });

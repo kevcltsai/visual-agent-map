@@ -148,6 +148,8 @@ import { isNoteBackupPath } from "./core/blocks/block-files";
 import {
   bookSettingsFrontmatter,
   bookSourceCheckFrontmatter,
+  bookTokenLimitFrontmatter,
+  readBookTokenLimit,
   readBookSourceCheck,
   pipelineFrontmatter,
   readBookSettings,
@@ -950,6 +952,7 @@ export class Repository {
       ...readPipelineFields(fm),
       ...(Object.keys(bookSettings).length ? { bookSettings } : {}),
       ...(readBookSourceCheck(fm) === "open" ? { bookSourceCheck: "open" as const } : {}),
+      ...(readBookTokenLimit(fm) !== undefined ? { bookTokenLimit: readBookTokenLimit(fm) } : {}),
       ...(topicKind !== "topic" ? { topicKind } : {}),
       ...(topicKind === "hypothesis"
         ? { hypothesisLeaning: readHypothesisLeaning(fm), hypothesisStrength: readHypothesisStrength(fm) }
@@ -1632,6 +1635,13 @@ export class Repository {
   async writeBookSourceCheck(path: string, mode: BookSourceCheck): Promise<void> {
     await this.app.vault.process(this.file(path), content =>
       setFrontmatterKeys(content, bookSourceCheckFrontmatter(mode))
+    );
+  }
+
+  /** Sets or removes the root topic's `book-token-limit` only (undefined = automatic removes the key). */
+  async writeBookTokenLimit(path: string, limit: number | undefined): Promise<void> {
+    await this.app.vault.process(this.file(path), content =>
+      setFrontmatterKeys(content, bookTokenLimitFrontmatter(limit))
     );
   }
 

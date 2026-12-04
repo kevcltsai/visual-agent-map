@@ -865,7 +865,25 @@ export default class VisualAgentMapPlugin extends Plugin {
         } else notes.paint();
       })
     );
-    this.app.workspace.onLayoutReady(() => this.refreshBookNotesSoon());
+    this.app.workspace.onLayoutReady(() => {
+      this.refreshBookNotesSoon();
+      void this.autoResumeBooks();
+    });
+  }
+  /**
+   * A book whose run was cut off by a restart continues by itself. Its state lives in the map file's agent-map block (not in
+   * frontmatter), so only maps whose text names `bookPipeline` are asked; the runner decides which are resumable and swallows a busy refusal.
+   */
+  private async autoResumeBooks(): Promise<void> {
+    try {
+      for (const file of await this.repo.mapFiles()) {
+        if (!(await this.app.vault.cachedRead(file)).includes('"bookPipeline"')) continue;
+        // Each book runs on its own; the call lasts as long as the run, so it is never awaited here.
+        void this.bookPipelineRuns.autoResume(file.path).catch(() => undefined);
+      }
+    } catch {
+      // The interrupted bar stays; the owner can still press Resume.
+    }
   }
   readonly bookPipelineRuns = new BookPipelineRuns({
     mutate: work => this.mutate(work),

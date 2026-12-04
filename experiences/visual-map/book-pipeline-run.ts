@@ -1487,6 +1487,34 @@ export class BookPipelineRuns {
     });
   }
 
+  /**
+   * After a reload: continues a book whose saved run still says running in planning or writing, with no pause reason and no failure code
+   * (a run nobody stopped, paused or failed was cut off by the restart). A stopped, paused, failed, gate-waiting or finished book is left
+   * alone. A busy or any other refusal is silent (the bar then shows the interrupted state). Resolves true when a resume ran.
+   */
+  async autoResume(mapPath: string): Promise<boolean> {
+    if (this.disposed || this.drives.has(mapPath) || this.notesJobs.has(mapPath)) return false;
+    let data: BookPipelineData;
+    try {
+      const read = readBookPipeline(await this.ports.readMap(mapPath));
+      if (read.kind !== "usable") return false;
+      data = read.data;
+    } catch {
+      return false;
+    }
+    if (data.status !== "running" || (data.phase !== "planning" && data.phase !== "writing")) return false;
+    if (data.pauseReason !== undefined || data.failureCode !== undefined) return false;
+    this.ports.log(
+      formatPipelineLog({ event: "resume", runId: data.runId, card: "-", step: "plan", attempt: 0, result: "auto", ms: 0 })
+    );
+    try {
+      await this.resume(mapPath);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** The owner confirmed gate 1: writing starts (or a stopped run at gate 1 continues into it). */
   async confirmGate1(mapPath: string): Promise<void> {
     return this.gateEnter(

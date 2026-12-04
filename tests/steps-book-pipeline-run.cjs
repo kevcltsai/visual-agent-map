@@ -6715,3 +6715,68 @@ test('token limit: a new run takes the root card\'s tokenLimit, else the automat
   while (typed.r.runs.isRunning(typed.r.mapPath)) await new Promise(resolve => setImmediate(resolve));
   assert.equal((await typed.r.state()).budget.tokenLimit, 50_000_000);
 });
+
+// A running book resumes by itself after a reload (T5): only a saved running run in planning/writing with no pause reason or failure.
+const interruptedWrite = async () => {
+  const hold = defer();
+  const r = await rig({ script: { author: async (input, n) => {
+    if (input.nodeId === r.nodes[2].id && n === 1) { await hold.promise; return { outcome: 'cancelled' }; }
+    await input.admission.reserve(); const note = await r.repo.readNote(input.path); await r.repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' };
+  } } });
+  await r.runs.start(r.mapPath);
+  const running = r.runs.confirmGate1(r.mapPath);
+  await settle();
+  r.runs.dispose();
+  hold.resolve(); await running.catch(() => undefined); await settle();
+  return r;
+};
+
+test('auto resume: a saved running run continues once after a reload, logs "resume ... auto", and a second call does nothing', async () => {
+  const r = await interruptedWrite();
+  assert.equal((await r.state()).status, 'running');
+  const again = new BookPipelineRuns(r.ports);
+  const before = r.stat.author.length;
+  assert.equal(await again.autoResume(r.mapPath), true);
+  assert.equal((await r.state()).phase, 'done');
+  const after = r.stat.author.length;
+  assert.ok(after > before);
+  assert.ok(r.stat.logs.some(line => /resume/.test(line) && /auto/.test(line)), JSON.stringify(r.stat.logs.slice(-5)));
+  assert.equal(await again.autoResume(r.mapPath), false, 'the book is done: nothing to resume');
+  assert.equal(r.stat.author.length, after);
+});
+
+test('auto resume: two calls at once resume the book once; a busy refusal is silent', async () => {
+  const r = await interruptedWrite();
+  const again = new BookPipelineRuns(r.ports);
+  const before = r.stat.author.length;
+  const results = await Promise.all([again.autoResume(r.mapPath), again.autoResume(r.mapPath)]);
+  assert.deepEqual(results.slice().sort(), [false, true]);
+  assert.equal(r.stat.author.slice(before).filter(id => id === r.nodes[2].id).length, 1, 'the unfinished card is written once');
+});
+
+test('auto resume: a book the owner stopped, one paused for budget or failure, and one waiting at a gate are never resumed', async () => {
+  const stopped = await rig({ script: { author: async input => { await input.admission.reserve(); await tick(); await tick(); return { outcome: 'cancelled' }; } } });
+  await stopped.runs.start(stopped.mapPath);
+  const running = stopped.runs.confirmGate1(stopped.mapPath);
+  await settle();
+  await stopped.runs.stop(stopped.mapPath);
+  await running.catch(() => undefined); await settle();
+  assert.equal((await stopped.state()).status, 'stopped');
+  for (const [name, patch] of [['stop', {}], ['budget', { pauseReason: 'budget' }], ['failed', { pauseReason: 'failed', failureCode: 'x' }]]) {
+    await stopped.repo.updateMap(stopped.mapPath, d => { Object.assign(d.bookPipeline, patch); });
+    const again = new BookPipelineRuns(stopped.ports);
+    const authors = stopped.stat.author.length;
+    assert.equal(await again.autoResume(stopped.mapPath), false, name);
+    assert.equal(stopped.stat.author.length, authors, name);
+  }
+  // a saved "running" with a pause reason or failure code is also left alone
+  await stopped.repo.updateMap(stopped.mapPath, d => { d.bookPipeline.status = 'running'; d.bookPipeline.pauseReason = 'budget'; });
+  assert.equal(await new BookPipelineRuns(stopped.ports).autoResume(stopped.mapPath), false, 'running + pauseReason');
+  const gate = await rig();
+  await gate.runs.start(gate.mapPath);
+  const saved = await gate.state();
+  assert.equal(saved.phase, 'gate1');
+  assert.equal(await new BookPipelineRuns(gate.ports).autoResume(gate.mapPath), false, 'waiting at gate 1');
+  assert.equal(gate.stat.author.length, 0);
+  assert.equal((await gate.state()).phase, 'gate1');
+});

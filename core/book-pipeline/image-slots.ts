@@ -71,8 +71,7 @@ export function composeSlotMarker(slot: Pick<ImageSlot, "index" | "explains">): 
   return `〔圖位 ${slot.index}：${slot.explains}〕`;
 }
 
-/** The closer may be a look-alike bracket (live 2026-12-05: a model closed `〔圖位 1：…〉`): the line is still that slot's marker. */
-const STANDALONE_MARKER = /^\s*〔圖位 ([1-9]\d*)：([^〔〕]+?)[〕〉》」』】）)\]]\s*$/;
+const STANDALONE_MARKER = /^\s*〔圖位 ([1-9]\d*)：([^〔〕]+?)〕\s*$/;
 const MARKER_OPEN = "〔圖位";
 const OPEN_FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
 const QUOTE_LINE = /^ {0,3}>/;
@@ -142,9 +141,24 @@ export interface SlotScan {
  * Classifies every `〔圖位` marker of a chapter body against the planned slots. Markers in code fences and quotes are not counted
  * and not listed (they stay as written). Pure; line numbers are 0-based over `content.split(/\r?\n/)`.
  */
+const BRACKET_PAIRS = ["〈〉", "《》", "「」", "『』", "【】", "（）", "()", "[]"];
+const LOOK_ALIKE_CLOSED = /^(\s*(?:(?:[-+*]|\d+[.)])\s+)?[*_~]*〔圖位 [1-9]\d*：)([^〔〕\n]*?)([〉》」』】）)\]])([*_~]*\s*)$/;
+/**
+ * A marker line closed with a look-alike bracket (live 2026-12-05: a model wrote `〔圖位 1：…〉`) gets its `〕` back, so it is still
+ * that slot's marker. Only when the closer has no opener of its own and every bracket before it is paired: `〔圖位 1：說明〉正文（註）`
+ * keeps its text (it stays an inline marker).
+ */
+function withMarkerCloser(line: string): string {
+  const m = LOOK_ALIKE_CLOSED.exec(line);
+  if (!m) return line;
+  const inner = stripSearchTerms(m[2]);
+  const count = (char: string): number => inner.split(char).length - 1;
+  if (BRACKET_PAIRS.some(([open, close]) => count(open) !== count(close))) return line;
+  return `${m[1]}${m[2]}〕${m[4]}`;
+}
 /** A marker line's text without its list symbol and the emphasis symbols around it (`- **〔圖位 1：x〕**` -> `〔圖位 1：x〕`). */
 function markerCore(line: string): string {
-  return stripSearchTerms(line)
+  return stripSearchTerms(withMarkerCloser(line))
     .trim()
     .replace(/^(?:[-+*]|\d+[.)])\s+/, "")
     .replace(/^[*_~]+/, "")

@@ -90,7 +90,13 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
     videoOpen: text("share.viewer_video_open"),
     videoPlaySite: text("share.viewer_video_play_site"),
     videoNoteSite: text("share.viewer_video_note_site"),
-    videoOpenSite: text("share.viewer_video_open_site")
+    videoOpenSite: text("share.viewer_video_open_site"),
+    reading: text("share.viewer_reading"),
+    mindMap: text("share.viewer_mind_map"),
+    backToReading: text("share.viewer_back_to_reading"),
+    nextChapter: text("share.viewer_next_chapter"),
+    chapterLabel: text("share.viewer_chapter_0"),
+    chapterCount: text("share.viewer_chapters_0")
   };
 }
 

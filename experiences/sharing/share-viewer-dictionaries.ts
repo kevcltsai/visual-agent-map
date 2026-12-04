@@ -78,7 +78,13 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     videoOpen: "YouTube で開く",
     videoPlaySite: "クリックして {0} の動画を再生",
     videoNoteSite: "再生したときだけ {0} に接続します",
-    videoOpenSite: "{0} で開く"
+    videoOpenSite: "{0} で開く",
+    reading: "読む",
+    mindMap: "マインドマップ",
+    backToReading: "読書に戻る",
+    nextChapter: "次の章",
+    chapterLabel: "第 {0} 章",
+    chapterCount: "{0} 章"
   },
   ko: {
     lang: "ko",
@@ -150,7 +156,13 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     videoOpen: "YouTube에서 열기",
     videoPlaySite: "클릭하여 {0} 동영상 재생",
     videoNoteSite: "재생할 때만 {0}에 연결됩니다",
-    videoOpenSite: "{0}에서 열기"
+    videoOpenSite: "{0}에서 열기",
+    reading: "읽기",
+    mindMap: "마인드맵",
+    backToReading: "읽기로 돌아가기",
+    nextChapter: "다음 장",
+    chapterLabel: "제 {0} 장",
+    chapterCount: "{0}장"
   },
   es: {
     lang: "es",
@@ -228,6 +240,12 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     videoOpen: "Abrir en YouTube",
     videoPlaySite: "Haz clic para reproducir el vídeo de {0}",
     videoNoteSite: "El vídeo solo se conecta a {0} al reproducirlo",
-    videoOpenSite: "Abrir en {0}"
+    videoOpenSite: "Abrir en {0}",
+    reading: "Leer",
+    mindMap: "Mapa mental",
+    backToReading: "Volver a la lectura",
+    nextChapter: "Siguiente capítulo",
+    chapterLabel: "Capítulo {0}",
+    chapterCount: "{0} capítulos"
   }
 };

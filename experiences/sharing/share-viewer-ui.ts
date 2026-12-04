@@ -100,6 +100,13 @@ export interface ShareViewerUi {
   videoPlaySite: string;
   videoNoteSite: string;
   videoOpenSite: string;
+  /** Illustrated book reading page: the two modes, the way back, the end-of-chapter link, and the chapter labels (`{0}` is the number). */
+  reading: string;
+  mindMap: string;
+  backToReading: string;
+  nextChapter: string;
+  chapterLabel: string;
+  chapterCount: string;
 }
 
 /**
@@ -188,5 +195,11 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   videoOpen: "Open on YouTube",
   videoPlaySite: "Click to play the {0} video",
   videoNoteSite: "The video only connects to {0} when you play it",
-  videoOpenSite: "Open on {0}"
+  videoOpenSite: "Open on {0}",
+  reading: "Read",
+  mindMap: "Mind map",
+  backToReading: "Back to reading",
+  nextChapter: "Next chapter",
+  chapterLabel: "Chapter {0}",
+  chapterCount: "{0} chapters"
 };

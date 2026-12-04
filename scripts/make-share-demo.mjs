@@ -1,5 +1,6 @@
 // Writes a demo share file from a fixture payload, with no Obsidian: the same renderShareHtml the plugin uses.
 // Usage: node scripts/make-share-demo.mjs --out <file.html> [--lang en|zh-TW|zh-CN] [--payload <payload.json>]
+//        [--book read|map]   (marks the payload as an illustrated book that opens on the reading page or the mind map)
 //        [--translate en,ja,zh-TW --content-language fr [--default-language ja]]
 // With --translate the demo adds fake translations (each text prefixed "[<language>] ") through attachTranslations, to try
 // the viewer's language menu without any AI; --content-language says which language the original text is in.
@@ -50,6 +51,11 @@ const { renderShareHtml, shareViewerUiFor, attachTranslations } = module.exports
 
 const payload = JSON.parse(readFileSync(payloadPath, "utf8"));
 payload.language = lang;
+const book = option("book", "");
+if (book) {
+  if (!["read", "map"].includes(book)) throw new Error(`Unsupported --book ${book}`);
+  payload.book = { open: book };
+}
 let shared = payload;
 const translate = option("translate", "")
   .split(",")

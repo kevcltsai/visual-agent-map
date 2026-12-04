@@ -2769,9 +2769,10 @@ export const en = {
   "share.option_images_name": "Include images",
   "share.option_images_desc": "Off: pictures in notes are left out and marked in the text.",
   "share.option_images_desc_on": "On: pictures in notes are included in the file.",
-  "share.option_book_open_name": "Opens on",
-  "share.option_book_open_desc": "Reading shows the notes as one page to scroll; the mind map is one tap away.",
-  "share.option_book_open_read": "Reading",
+  "share.option_book_open_name": "Layout",
+  "share.option_book_open_desc":
+    "Ebook reads like a published book with no mind map; Mind map opens the map with a Reading button.",
+  "share.option_book_layout_ebook": "Ebook",
   "share.option_book_open_map": "Mind map",
   "share.preview_topics_0": "{0} topics",
   "share.preview_counts_0_1_2": "{0} topics · {1} with note content · {2} images",

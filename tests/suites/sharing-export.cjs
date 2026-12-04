@@ -1298,3 +1298,24 @@ test('ebook format: toEbookPayload keeps only what exists; no translations, no a
   assert.deepEqual(Object.keys(out).sort(), ['assets', 'exportedAt', 'format', 'nodes', 'source', 'title', 'version']);
   assert.deepEqual(out.nodes, [{ id: 'a', parentId: null, title: 'A', summary: '' }]);
 });
+
+test('share exporter: isIllustratedBook is true for a bookPipeline, or for any card with a book role, and false for neither', () => {
+  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
+  const map = { id: 'm', nodes: [] };
+  const plainNotes = new Map([['a', { title: 'A' }]]);
+  assert.equal(module.isIllustratedBook({ map, notes: plainNotes, mapPath: 'x' }), false);
+  assert.equal(module.isIllustratedBook({ map: { ...map, bookPipeline: {} }, notes: plainNotes, mapPath: 'x' }), true);
+  assert.equal(module.isIllustratedBook({ map, notes: new Map([['a', { title: 'A' }], ['b', { title: 'B', bookRole: 'chapter' }]]), mapPath: 'x' }), true);
+  assert.equal(module.isIllustratedBook({ map, notes: new Map([['a', { title: 'A', bookRole: '' }]]), mapPath: 'x' }), false, 'an empty role is no role');
+});
+
+test('share exporter assemble: layout map on a book writes book.open map; a book role alone is enough; an ordinary map never carries book', () => {
+  class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
+  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
+  const map = { id: 'map-1', title: 'Map', outputLanguage: 'en', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', path: 'Folder/A.md', parentId: null, x: 0, y: 0, collapsed: false }] };
+  const note = extra => new Map([['a', { title: 'A', summary: 'S', status: 'idea', model: '', ...extra }]]);
+  const run = (notes, extra, m = map) => new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, { map: m, notes, mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en' }).assemble({ includeDetail: true, includeImages: false, ...extra });
+  assert.deepEqual(plain(run(note({ bookRole: 'chapter' }), { layout: 'map' }).payload.book), { open: 'map' });
+  assert.equal('book' in run(note({}), { layout: 'map' }).payload, false);
+  assert.deepEqual(plain(run(note({}), { layout: 'map' }, { ...map, bookPipeline: {} }).payload.book), { open: 'map' });
+});

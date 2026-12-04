@@ -46,7 +46,7 @@ export interface EbookUi {
  * The `vam-ui` block of an ebook: the viewer text plus the ebook text. Where both have a field of one name
  * (`nextChapter`, `chapterCount`, `continueReading`) the ebook text wins.
  */
-export type EbookViewerUi = Omit<ShareViewerUi, keyof EbookUi> & EbookUi;
+export type EbookViewerUi = Omit<ShareViewerUi, keyof EbookUi | "install"> & EbookUi;
 
 export interface EbookViewerUiExtras {
   uiByLanguage?: Record<string, EbookViewerUi>;
@@ -83,7 +83,11 @@ export function ebookUiFor(language: ShareLanguage): EbookUi {
 const EXTRA_IDS: readonly string[] = Object.keys(SHARE_EBOOK_UI_EXTRA);
 const PLUGIN_IDS: readonly string[] = ["en", "zh-TW", "zh-CN"];
 
-const merge = (view: ShareViewerUi, book: EbookUi): EbookViewerUi => ({ ...view, ...book });
+/** The ebook has no install button, so the viewer's `install` text stays out of its file. */
+const merge = (view: ShareViewerUi, book: EbookUi): EbookViewerUi => {
+  const { install: _install, ...rest } = view;
+  return { ...rest, ...book };
+};
 
 /** The ebook's whole interface text in the exporter's language: the viewer text plus the ebook text. */
 export function ebookViewerUiFor(language: ShareLanguage): EbookViewerUi {

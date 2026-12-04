@@ -1346,7 +1346,7 @@ test('ebook html: renderEbookHtml is a self-contained book file with its own blo
   assert.equal(parseShareHtml(html), undefined, 'an ebook is not a mind-map share');
   assert.deepEqual(JSON.parse(/id="vam-ebook">([\s\S]*?)<\/script>/.exec(html)[1]), plain(ebook));
   assert.equal(JSON.parse(/id="vam-ui">([\s\S]*?)<\/script>/.exec(html)[1]).imprint, 'A VAM Book');
-  for (const word of ['vam-node', 'vam-workspace', 'vam-canvas', 'vam-edge', 'vam-read-map']) assert.equal(html.includes(word), false, word);
+  for (const word of [/(?<!#)vam-node\b/, /vam-workspace/, /vam-canvas/, /vam-edge/, /vam-read-map/]) assert.equal(word.test(html), false, String(word));
   const mapHtml = renderShareHtml(ebookFixture(), shareViewerUiFor('en'));
   assert.notEqual(html.length, mapHtml.length);
   assert.equal(renderEbookShell(ui).includes('"vam-ebook"'), true);
@@ -1378,6 +1378,9 @@ test('ebook export: the ebook layout assembles an ebook file, blocks a private p
   assert.equal(ebook.html.includes('id="vam-map"'), false);
   assert.equal(JSON.parse(/id="vam-ebook">([\s\S]*?)<\/script>/.exec(ebook.html)[1]).nodes[0].x, undefined);
   assert.ok(ebook.bytes > 0);
+  const carried = JSON.parse(/id="vam-ebook">([\s\S]*?)<\/script>/.exec(ebook.html)[1]);
+  assert.deepEqual([ebook.counts.topics, ebook.counts.images], [carried.nodes.length, Object.values(carried.assets).filter(d => d.startsWith('data:image/')).length], 'the dialog counts come from the ebook file');
+  assert.equal(ebook.html.includes('Install VAM'), false, 'the ebook file carries no Install VAM text');
   const mapFile = run('Title', { layout: 'map' });
   assert.match(mapFile.html, /id="vam-map"/);
   assert.equal(mapFile.html.includes('id="vam-ebook"'), false);

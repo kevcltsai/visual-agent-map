@@ -1206,10 +1206,12 @@ export class ShareExporter {
           .map(node => ({ title: node.title, excerpt: leakExcerpt(node, forbidden) }))
       : [];
     const scoped = scopeCountsToMode(options, { notesWithContent, failedImages: failed.size });
+    // The dialog counts what the file carries: the ebook payload when the ebook branch runs.
+    const carried = ebook ? ebook.payload : payload;
     const counts = {
-      topics: payload.nodes.length,
+      topics: carried.nodes.length,
       notesWithContent: scoped.notesWithContent,
-      images: Object.values(payload.assets).filter(data => data.startsWith("data:image/")).length
+      images: Object.values(carried.assets).filter(data => data.startsWith("data:image/")).length
     };
     const shared = {
       payload,

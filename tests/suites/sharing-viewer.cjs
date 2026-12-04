@@ -3736,7 +3736,7 @@ const EB_STRUCTURE = `(() => {
     mapDom: q('.vam-workspace, .vam-node, .vam-toolbar, .vam-stage, .vam-outline, [class*="vam-map"], [class*="vam-edge"], [data-outline-id]').length,
     mapButtons: q('button').filter(b => /map|心智圖/i.test(b.textContent + ' ' + (b.getAttribute('aria-label') ?? '') + ' ' + b.className)).length,
     installVisible: /install vam|安裝 ?vam/i.test(document.body.innerText),
-    installCode: /install vam|安裝 ?vam/i.test(scripts + styles), mapCode: /vam-workspace|vam-toolbar|vam-stage|vam-outline|vam-node\\b/.test(scripts + styles),
+    installCode: /install vam|安裝 ?vam/i.test(scripts + styles), mapCode: /vam-workspace|vam-toolbar|vam-stage|vam-outline|vam-canvas|vam-edge|vam-read-map|(?<!#)vam-node\\b/.test(scripts + styles),
     mapData: ['edges', 'viewport'].filter(k => k in data), nodeXY: data.nodes.some(n => 'x' in n || 'y' in n),
     titleCount: lines(heat).filter(l => l === 'Heat and food').length, dupHidden: heat.querySelectorAll('.eb-dup').length,
     para: { marginTop: pc.marginTop, marginBottom: pc.marginBottom, indent: pc.textIndent, fontSize: pc.fontSize, align: pc.textAlign },
@@ -3955,6 +3955,36 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
   });
 }
 
+test('sharing ebook reader: a card link to a root with no note is plain text, and a reader who stops in the end matter resumes there (headless Chrome, 375x640)', async t => {
+  const chrome = findChrome();
+  if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
+  const book = variantFile('ebook-noroot', data => {
+    data.nodes.find(node => node.id === 'root').detailHtml = '';
+    data.nodes.find(node => node.id === 'heat').detailHtml = '<p>Heat text with <a class="vam-node-link" href="#vam-node-root">Root link</a>.</p>';
+  });
+  const report = await ebookPage(t, 'ebook-noroot', 375, 640, async ({ evaluate, send }) => {
+    const url = (await evaluate('location.href')).split('#')[0];
+    const go = async target => {
+      const loaded = send.waitEvent('Page.loadEventFired');
+      await send('Page.navigate', { url: target });
+      await Promise.race([loaded, EB_PAUSE(2500)]);
+      await settled(send, 1800);
+    };
+    const result = {};
+    result.link = await evaluate(`(() => { const heat = document.querySelector('.eb-chapter[data-eb-id="heat"]'); return { anchors: heat.querySelectorAll('.eb-prose a').length, gotoRoot: document.querySelectorAll('.eb-prose a[data-eb-goto="root"]').length, text: heat.querySelector('.eb-prose').textContent.includes('Root link') }; })()`);
+    await evaluate('localStorage.clear()');
+    await go(url + '#eb-end');
+    result.stored = await evaluate(`Object.entries(localStorage).filter(([k]) => k.startsWith('vam-read-pos:')).map(([, v]) => v)`);
+    await go('about:blank');
+    await go(url);
+    result.start = await evaluate(`document.querySelector('.eb-start').textContent`);
+    return result;
+  }, book);
+  if (!report) return;
+  assert.deepEqual([report.link.anchors, report.link.gotoRoot, report.link.text], [0, 0, true], 'a link to a root without a note keeps its text and is not an <a>');
+  assert.deepEqual(report.stored, ['eb-end'], 'the end matter is stored as the place');
+  assert.ok(/Continue/.test(report.start), `and the cover offers to continue: ${report.start}`);
+});
 test('sharing ebook reader: resume returns to a subsection with its chapter in the head, an unknown address opens the cover, a throwing localStorage does not break the page (headless Chrome, 375x640)', async t => {
   const chrome = findChrome();
   if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');

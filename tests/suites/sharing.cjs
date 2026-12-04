@@ -1229,7 +1229,7 @@ test('ebook build: the ebook bundle imports no map code; its stylesheet takes on
   assert.ok(inputs.includes('experiences/sharing/ebook/index.ts'));
   for (const input of inputs) assert.doesNotMatch(input, /sharing\/viewer\/(main|reading|index)\.ts$|layouts\/|(^|\/)map-[^/]*\.ts$|viewer\/layouts/, input);
   const bundle = load('experiences/sharing/viewer-bundle.generated.ts');
-  for (const text of [bundle.SHARE_EBOOK_JS, bundle.SHARE_EBOOK_CSS]) assert.doesNotMatch(text, /vam-node|vam-workspace|vam-canvas|vam-edge|vam-read-map|<\/script|<!--/);
+  for (const text of [bundle.SHARE_EBOOK_JS, bundle.SHARE_EBOOK_CSS]) assert.doesNotMatch(text, /(?<!#)vam-node\b|vam-workspace|vam-canvas|vam-edge|vam-read-map|<\/script|<!--/);
   const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   const ebookCss = fs.readFileSync(path.join(root, 'experiences/sharing/ebook/ebook.css'), 'utf8');
   assert.equal(bundle.SHARE_EBOOK_CSS, tools.composeViewerCss(ebookCss, styles, ['vam-sample-summary', 'vam-sample-detail']), 'run npm run build: viewer-bundle.generated.ts is stale');

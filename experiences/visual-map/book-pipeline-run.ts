@@ -698,6 +698,11 @@ export interface BookPipelinePorts {
   log(line: string): void;
   /** Called when the sub-step changes without a saved state change (the card is now finding pictures), so the screen can repaint. */
   progressed?(mapPath: string): void;
+  /**
+   * Device-local (never synced) list of the book maps this device is driving: a map joins when a drive starts and leaves when the drive
+   * ends on its own (stop, finish, failure, pause). Only a listed book is auto-resumed after a restart.
+   */
+  driving?: { list(): readonly string[]; add(mapPath: string): void; remove(mapPath: string): void };
   /** The program's callouts in the chapter notes (trial hint, review box). Absent: the notes are not touched. */
   callouts?: BookCalloutPort;
 }
@@ -1492,8 +1497,18 @@ export class BookPipelineRuns {
    * (a run nobody stopped, paused or failed was cut off by the restart). A stopped, paused, failed, gate-waiting or finished book is left
    * alone. A busy or any other refusal is silent (the bar then shows the interrupted state). Resolves true when a resume ran.
    */
+  /** At start: every book on this device's list (stale entries drop silently); no other map file is read. */
+  async autoResumeAll(): Promise<void> {
+    await Promise.all(
+      [...(this.ports.driving?.list() ?? [])].map(async path => {
+        if (!(await this.autoResume(path)) && !this.drives.has(path)) this.ports.driving?.remove(path);
+      })
+    );
+  }
   async autoResume(mapPath: string): Promise<boolean> {
     if (this.disposed || this.drives.has(mapPath) || this.notesJobs.has(mapPath)) return false;
+    // The file alone is not trusted (a synced or received map may say running): only a book this device was driving.
+    if (!this.ports.driving?.list().includes(mapPath)) return false;
     let data: BookPipelineData;
     try {
       const read = readBookPipeline(await this.ports.readMap(mapPath));
@@ -3141,6 +3156,7 @@ export class BookPipelineRuns {
       done: Promise.resolve()
     } as unknown as Drive;
     this.drives.set(mapPath, drive);
+    this.ports.driving?.add(mapPath);
     let ready: () => void = () => undefined;
     drive.done = this.go(drive, setup, () => ready());
     if (!early) return drive.done;
@@ -3192,6 +3208,8 @@ export class BookPipelineRuns {
         this.pendingTrace.delete(drive.mapPath);
         if (left) await this.writeTrace(drive.mapPath, left.runId, left.lines);
         this.drives.delete(drive.mapPath);
+        // A restart (dispose) keeps the entry: that is the run to continue. Any end by itself drops it.
+        if (!this.dead(drive)) this.ports.driving?.remove(drive.mapPath);
         // The toolbar shows the run's state (gate 1's question, a finished round): redraw it now the drive is no longer running.
         if (!this.disposed)
           try {

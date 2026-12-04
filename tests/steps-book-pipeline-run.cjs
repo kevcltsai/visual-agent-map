@@ -6716,10 +6716,13 @@ test('token limit: a new run takes the root card\'s tokenLimit, else the automat
   assert.equal((await typed.r.state()).budget.tokenLimit, 50_000_000);
 });
 
-// A running book resumes by itself after a reload (T5): only a saved running run in planning/writing with no pause reason or failure.
+// A running book resumes by itself after a reload (T5): only a book this device was driving (a device-local list, never the file alone),
+// saved running in planning/writing with no pause reason or failure code.
+const drivingPort = (initial = []) => { const set = new Set(initial); return { set, port: { list: () => [...set], add: p => set.add(p), remove: p => set.delete(p) } }; };
 const interruptedWrite = async () => {
   const hold = defer();
-  const r = await rig({ script: { author: async (input, n) => {
+  const dv = drivingPort();
+  const r = await rig({ ports: { driving: dv.port }, script: { author: async (input, n) => {
     if (input.nodeId === r.nodes[2].id && n === 1) { await hold.promise; return { outcome: 'cancelled' }; }
     await input.admission.reserve(); const note = await r.repo.readNote(input.path); await r.repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' };
   } } });
@@ -6728,21 +6731,36 @@ const interruptedWrite = async () => {
   await settle();
   r.runs.dispose();
   hold.resolve(); await running.catch(() => undefined); await settle();
-  return r;
+  return { ...r, dv };
 };
 
-test('auto resume: a saved running run continues once after a reload, logs "resume ... auto", and a second call does nothing', async () => {
+test('auto resume: a listed running book continues once after a reload, logs "resume ... auto", and a second call does nothing', async () => {
   const r = await interruptedWrite();
   assert.equal((await r.state()).status, 'running');
+  assert.deepEqual([...r.dv.set], [r.mapPath], 'a dispose keeps the device entry');
   const again = new BookPipelineRuns(r.ports);
   const before = r.stat.author.length;
-  assert.equal(await again.autoResume(r.mapPath), true);
+  await again.autoResumeAll();
   assert.equal((await r.state()).phase, 'done');
   const after = r.stat.author.length;
   assert.ok(after > before);
   assert.ok(r.stat.logs.some(line => /resume/.test(line) && /auto/.test(line)), JSON.stringify(r.stat.logs.slice(-5)));
-  assert.equal(await again.autoResume(r.mapPath), false, 'the book is done: nothing to resume');
+  assert.equal(r.dv.set.size, 0, 'finish removes the entry');
+  assert.equal(await again.autoResume(r.mapPath), false);
   assert.equal(r.stat.author.length, after);
+});
+
+test('auto resume: a book saved as running but not on this device\'s list (a synced vault) is not resumed and its file is not read', async () => {
+  const r = await interruptedWrite();
+  r.dv.set.clear();
+  let reads = 0;
+  const again = new BookPipelineRuns({ ...r.ports, readMap: path => { reads++; return r.ports.readMap(path); } });
+  const before = r.stat.author.length;
+  await again.autoResumeAll();
+  assert.equal(await again.autoResume(r.mapPath), false);
+  assert.equal(r.stat.author.length, before);
+  assert.equal(reads, 0, 'no map file is read for a map outside the list');
+  assert.equal((await r.state()).status, 'running', 'the file is untouched');
 });
 
 test('auto resume: two calls at once resume the book once; a busy refusal is silent', async () => {
@@ -6754,29 +6772,33 @@ test('auto resume: two calls at once resume the book once; a busy refusal is sil
   assert.equal(r.stat.author.slice(before).filter(id => id === r.nodes[2].id).length, 1, 'the unfinished card is written once');
 });
 
-test('auto resume: a book the owner stopped, one paused for budget or failure, and one waiting at a gate are never resumed', async () => {
-  const stopped = await rig({ script: { author: async input => { await input.admission.reserve(); await tick(); await tick(); return { outcome: 'cancelled' }; } } });
+test('auto resume: a stop removes the entry; a stopped, budget- or failure-paused or gate-waiting book is never resumed (even if listed)', async () => {
+  const dv = drivingPort();
+  const stopped = await rig({ ports: { driving: dv.port }, script: { author: async input => { await input.admission.reserve(); await tick(); await tick(); return { outcome: 'cancelled' }; } } });
   await stopped.runs.start(stopped.mapPath);
   const running = stopped.runs.confirmGate1(stopped.mapPath);
   await settle();
+  assert.ok(dv.set.has(stopped.mapPath), 'a started drive is listed');
   await stopped.runs.stop(stopped.mapPath);
   await running.catch(() => undefined); await settle();
   assert.equal((await stopped.state()).status, 'stopped');
-  for (const [name, patch] of [['stop', {}], ['budget', { pauseReason: 'budget' }], ['failed', { pauseReason: 'failed', failureCode: 'x' }]]) {
+  assert.equal(dv.set.size, 0, 'stop removes the entry');
+  for (const [name, patch] of [['stop', {}], ['budget', { pauseReason: 'budget' }], ['failed', { pauseReason: 'failed', failureCode: 'x' }], ['running+budget', { status: 'running', pauseReason: 'budget' }]]) {
     await stopped.repo.updateMap(stopped.mapPath, d => { Object.assign(d.bookPipeline, patch); });
+    dv.set.add(stopped.mapPath);
     const again = new BookPipelineRuns(stopped.ports);
     const authors = stopped.stat.author.length;
     assert.equal(await again.autoResume(stopped.mapPath), false, name);
     assert.equal(stopped.stat.author.length, authors, name);
   }
-  // a saved "running" with a pause reason or failure code is also left alone
-  await stopped.repo.updateMap(stopped.mapPath, d => { d.bookPipeline.status = 'running'; d.bookPipeline.pauseReason = 'budget'; });
-  assert.equal(await new BookPipelineRuns(stopped.ports).autoResume(stopped.mapPath), false, 'running + pauseReason');
-  const gate = await rig();
+  const gdv = drivingPort();
+  const gate = await rig({ ports: { driving: gdv.port } });
   await gate.runs.start(gate.mapPath);
-  const saved = await gate.state();
-  assert.equal(saved.phase, 'gate1');
-  assert.equal(await new BookPipelineRuns(gate.ports).autoResume(gate.mapPath), false, 'waiting at gate 1');
+  assert.equal((await gate.state()).phase, 'gate1');
+  assert.equal(gdv.set.size, 0, 'a gate pause removes the entry');
+  gdv.set.add(gate.mapPath);
+  await new BookPipelineRuns(gate.ports).autoResumeAll();
   assert.equal(gate.stat.author.length, 0);
   assert.equal((await gate.state()).phase, 'gate1');
+  assert.equal(gdv.set.size, 0, 'a stale entry is dropped silently');
 });

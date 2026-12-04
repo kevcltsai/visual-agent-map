@@ -870,22 +870,39 @@ export default class VisualAgentMapPlugin extends Plugin {
       void this.autoResumeBooks();
     });
   }
-  /**
-   * A book whose run was cut off by a restart continues by itself. Its state lives in the map file's agent-map block (not in
-   * frontmatter), so only maps whose text names `bookPipeline` are asked; the runner decides which are resumable and swallows a busy refusal.
-   */
+  /** Books this device is driving: per-device storage (never the synced plugin data), so a map file from elsewhere cannot start paid calls. */
+  private bookDriving(): string[] {
+    try {
+      const raw: unknown = JSON.parse(String(this.app.loadLocalStorage("vam-book-driving") ?? "[]"));
+      return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+  private setBookDriving(paths: string[]): void {
+    try {
+      this.app.saveLocalStorage("vam-book-driving", paths.length ? JSON.stringify(paths) : null);
+    } catch {
+      // Best effort: a run never fails because its resume entry could not be saved.
+    }
+  }
+  /** A book whose run was cut off by a restart continues by itself, only if this device was driving it (the runner re-checks its saved state). */
   private async autoResumeBooks(): Promise<void> {
     try {
-      for (const file of await this.repo.mapFiles()) {
-        if (!(await this.app.vault.cachedRead(file)).includes('"bookPipeline"')) continue;
-        // Each book runs on its own; the call lasts as long as the run, so it is never awaited here.
-        void this.bookPipelineRuns.autoResume(file.path).catch(() => undefined);
-      }
+      await this.bookPipelineRuns.autoResumeAll();
     } catch {
       // The interrupted bar stays; the owner can still press Resume.
     }
   }
   readonly bookPipelineRuns = new BookPipelineRuns({
+    driving: {
+      list: () => this.bookDriving(),
+      add: path => {
+        const now = this.bookDriving();
+        if (!now.includes(path)) this.setBookDriving([...now, path]);
+      },
+      remove: path => this.setBookDriving(this.bookDriving().filter(item => item !== path))
+    },
     mutate: work => this.mutate(work),
     readMap: path => this.repo.readMap(path),
     updateMap: (path, change) => this.repo.updateMap(path, change),

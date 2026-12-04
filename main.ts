@@ -612,7 +612,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   private async dedupeBookPictures(path: string): Promise<void> {
     const mapPath = this.bookChapterMaps.get(path);
     if (!mapPath) return;
-    if (this.bookPipelineRuns.isRunning(mapPath)) {
+    if (this.bookPipelineRuns.isRunning(mapPath) || this.bookPipelineRuns.isApplyingNotes(mapPath)) {
       new Notice(t("ui.book_refused_drive_running"));
       return;
     }
@@ -625,12 +625,12 @@ export default class VisualAgentMapPlugin extends Plugin {
     for (const node of map.nodes) {
       if (!order.has(node.id)) continue;
       let count = 0;
-      await this.bookNoteWriter(node.path, raw => {
+      const result = await this.bookNoteWriter(node.path, raw => {
         const out = dedupeFiguresStamped(raw);
         count = out?.removed ?? 0;
         return out?.raw ?? raw;
       });
-      if (count) {
+      if (result === "written" && count) {
         removed += count;
         chapters++;
       }

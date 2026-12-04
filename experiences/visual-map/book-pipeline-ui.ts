@@ -158,7 +158,13 @@ const PHASE_KEY: Record<BookPipelineData["phase"], TranslationKey> = {
 export function drawnMapKey(map: { viewport?: unknown; bookPipeline?: unknown }): string {
   const book = map.bookPipeline as { status?: unknown; budget?: unknown } | undefined;
   if (!book || typeof book !== "object") return JSON.stringify({ ...map, viewport: null });
-  const { gateTrace: _trace, attempts: _attempts, revisions: _revisions, stopEpoch: _epoch, ...shown } = book as Record<string, unknown>;
+  const {
+    gateTrace: _trace,
+    attempts: _attempts,
+    revisions: _revisions,
+    stopEpoch: _epoch,
+    ...shown
+  } = book as Record<string, unknown>;
   if (book.status !== "stopped") delete shown.budget;
   return JSON.stringify({ ...map, viewport: null, bookPipeline: shown });
 }

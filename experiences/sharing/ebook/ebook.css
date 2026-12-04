@@ -85,6 +85,7 @@ button, select { font: inherit; color: inherit; }
 .eb-prose em:lang(zh) { font-style: normal; text-emphasis: filled dot; text-emphasis-position: under right; }
 /* adjacent full-width punctuation, squeezed by punctuation.ts where the browser does not: half a character closer */
 .eb-pc { letter-spacing: -0.5em; }
+.eb-pc-probe { position: absolute; visibility: hidden; white-space: nowrap; }
 .eb-prose hr { height: auto; margin: 1.8em 0; border: 0; text-align: center; color: var(--text-faint); }
 .eb-prose hr::after { content: "＊　＊　＊"; }
 .eb-prose p.vam-picture-paragraph, .eb-prose p:has(> img:only-child), .eb-prose li p, .eb-prose blockquote p, .eb-prose td p, .eb-prose th p, .eb-prose figcaption p, .eb-prose .eb-credit p { text-indent: 0; }

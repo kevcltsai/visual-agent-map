@@ -3,6 +3,8 @@
 // features; Safari and the Apple Song/Ming faces have neither, so the ebook wraps the first mark of each pair in a span
 // that the stylesheet pulls half a character closer (`.eb-pc`). Only the DOM changes, never the text.
 
+import { createViewerElement } from "../viewer/dom";
+
 const OPEN = "「『（〈《【〔";
 const CLOSE = "」』）〉》】〕";
 const MARKS = OPEN + CLOSE + "，。、；：？！";
@@ -25,8 +27,7 @@ export function squeezeOffsets(text: string): number[] {
 
 /** True when the page's prose font still sets 」。 two characters wide, i.e. the browser did not squeeze it. */
 export function needsSqueeze(doc: Document, probeParent: HTMLElement): boolean {
-  const probe = doc.createElement("span");
-  probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
+  const probe = createViewerElement(doc, "span", "eb-pc-probe");
   probe.textContent = "」。";
   probeParent.append(probe);
   const ratio = probe.getBoundingClientRect().width / parseFloat(getComputedStyle(probe).fontSize || "16");
@@ -51,8 +52,7 @@ export function squeezePunctuation(doc: Document, root: HTMLElement): void {
       const mark = at > consumed ? rest.splitText(at - consumed) : rest;
       rest = mark.splitText(1);
       consumed = at + 1;
-      const span = doc.createElement("span");
-      span.className = "eb-pc";
+      const span = createViewerElement(doc, "span", "eb-pc");
       mark.replaceWith(span);
       span.append(mark);
     }

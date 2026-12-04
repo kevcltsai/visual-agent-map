@@ -2585,3 +2585,19 @@ test('T5 pages and rerun menu rows: Enter closes the whole menu first, then the 
     assert.deepEqual(log, ['hide:root', action], `${title}: then the action runs`);
   }
 });
+
+// T5 focus: paint hands focus back to the card that held it, after the bar took the keyboard; the bar must win.
+test('T5 bar focus survives the repaint: paint drops the card focus target when a book bar just took the keyboard', async () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  assert.match(src, /const bookBarHasFocus = this\.applyBookBarFocus\(\);/);
+  assert.match(src, /if \(bookBarHasFocus\) this\.focusNodeId = null;\s*\n\s*if \(this\.focusNodeId\) \{/, 'the card focus restore runs after, and skips when the bar has the keyboard');
+  const h = await harness({ book: true, phase: 'done', stages: {} });
+  const go = { focused: 0, focus() { this.focused++; } };
+  h.view.contentEl.querySelector = () => go;
+  h.view.bookBarFocus = 'pages-go';
+  assert.equal(h.view.applyBookBarFocus(), true);
+  assert.equal(go.focused, 1);
+  h.view.contentEl.querySelector = () => null;
+  h.view.bookBarFocus = 'pages-go';
+  assert.equal(h.view.applyBookBarFocus(), false, 'no button, no claim on the keyboard');
+});

@@ -15285,7 +15285,7 @@ export class VisualAgentMapView extends ItemView {
     if (tools.childElementCount) overlay.appendChild(tools);
     else tools.remove();
     this.mountMapChat(workspace, overlay);
-    this.applyBookBarFocus();
+    const bookBarHasFocus = this.applyBookBarFocus();
     // The gesture hint goes away once the user has panned or zoomed; select mode keeps its gesture hint inside the selection bar, never over the canvas.
     // In select mode the selection bar (bottom-left) owns that space, so no hint is drawn there.
     // An empty map shows no gesture hint either: there is nothing to pan to or open yet.
@@ -15384,6 +15384,8 @@ export class VisualAgentMapView extends ItemView {
     this.renderCanvasItems();
     this.paintKnowledgeRefs();
     this.paintPlanGhosts();
+    // A book bar that just took the keyboard keeps it: the card that held it before this repaint must not take it back.
+    if (bookBarHasFocus) this.focusNodeId = null;
     if (this.focusNodeId) {
       this.restoringFocus = true;
       try {
@@ -21852,10 +21854,10 @@ export class VisualAgentMapView extends ItemView {
   private bookStructureFocusAt = -1;
   /** The run whose map-changed choice already took the keyboard. */
   private bookMapFocusedRun: string | null = null;
-  private applyBookBarFocus(): void {
+  private applyBookBarFocus(): boolean {
     const focus = this.bookBarFocus;
     this.bookBarFocus = null;
-    if (!focus || this.closed) return;
+    if (!focus || this.closed) return false;
     if (focus === "structure-undo") {
       const undos = Array.from(this.contentEl.querySelectorAll<HTMLElement>(".vam-book-structure-undo"));
       const next = undos[Math.min(this.bookStructureFocusAt, undos.length - 1)];
@@ -21863,7 +21865,7 @@ export class VisualAgentMapView extends ItemView {
         ? next
         : this.contentEl.querySelector<HTMLElement>(".vam-book-confirm")
       )?.focus();
-      return;
+      return true;
     }
     const selector = {
       "rerun-go": ".vam-book-rerun-ask .vam-book-ask-go",
@@ -21875,7 +21877,9 @@ export class VisualAgentMapView extends ItemView {
       "again-cancel": ".vam-book-fix-again-cancel",
       "again-opener": ".vam-book-fix-again"
     }[focus];
-    this.contentEl.querySelector<HTMLElement>(selector)?.focus();
+    const target = this.contentEl.querySelector<HTMLElement>(selector);
+    target?.focus();
+    return !!target;
   }
   /**
    * The chapters that still need a look at gate 2, in reading order: the count in the bar and the cycle of "next chapter to check".

@@ -105,6 +105,24 @@ const base = { language: 'zh-TW', model: 'claude-sonnet-4-6', reasoning: 'low' }
 const target = { id: 'P1', quote: S1, problem: '年份與來源不符', suggestion: '改為 1503 至 1519 年' };
 const request = (extra = {}) => ({ ...base, chapters: [{ number: 1, title: '蒙娜麗莎', text: `${S1}${S2}` }], targets: [target], ...extra });
 
+test('the prompt carries the unnamed-source rule: name a source already given, else own the idea or ask it, never invent one', () => {
+  const prompt = stepMod.aiFixStep.render(request());
+  assert.match(prompt, /credited to unnamed others/);
+  assert.match(prompt, /already names a real source, name it/);
+  assert.match(prompt, /own point or as an open question, keeping the idea itself/);
+  assert.match(prompt, /Never invent a name, a study or a date/);
+});
+
+test('fix then re-proof: a sentence that no longer credits unnamed others is applied and the re-proof stub passes', () => {
+  const claim = '有人認為這幅畫是後人仿作。';
+  const text = `${claim}\n\n後面還有一段說明文字。`;
+  const fixed = fix.applyAiEdits(text, [{ id: 'P1' }], [edit('P1', claim, '這幅畫是否為後人仿作，仍是一個開放的問題。')], {});
+  assert.equal(fixed.applied, 1);
+  const reproof = body => (/有人認為|研究指出|後續研究/.test(body) ? 'still_present' : 'ok');
+  assert.equal(reproof(text), 'still_present');
+  assert.equal(reproof(fixed.text), 'ok');
+});
+
 test('the prompt carries the chapter text and the problems; no picture, no model name', () => {
   const prompt = stepMod.aiFixStep.render(request());
   assert.ok(prompt.includes(JSON.stringify(`${S1}${S2}`))); assert.ok(prompt.includes('年份與來源不符')); assert.ok(!prompt.includes(base.model));

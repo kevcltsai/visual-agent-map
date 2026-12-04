@@ -166,6 +166,8 @@ export interface TaskContext {
   noContentLog?: boolean;
   /** Trusted: a research call that may search but is not failed when it made no web retrieval (the picture-book's in-place fix of a chapter it already researched); never serialized. */
   searchOptional?: boolean;
+  /** Trusted: a picture-book research call's source-check mode ("summary": urls a web search returned are vouched; "open": urls the call did not open are dropped); absent = the unchanged marking; never serialized. */
+  sourceCheck?: "summary" | "open";
 }
 /** Provider-neutral web activity event; Claude events are translated into the Codex App Server shape. */
 export interface WebSearchEvent {

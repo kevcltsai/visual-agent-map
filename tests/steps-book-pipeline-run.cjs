@@ -6669,3 +6669,21 @@ test('progress: the chief editor, each chapter AI proofread and the whole-book p
   assert.ok(seen.book.length && seen.book.every(list => list.includes('#book-proof:proof')), JSON.stringify(seen.book));
   assert.equal(r.runs.getProgress(r.mapPath).current, undefined, 'nothing is left live after the run');
 });
+
+test('source check: the runner reads the root card for each write and hands its sourceCheck to the author (absent = summary)', async () => {
+  const seen = [];
+  const r = await rig({ script: { author: async (input, n) => { seen.push(input.sourceCheck); return { outcome: 'written' }; } } });
+  const base = r.ports.readCard;
+  let mode = 'open';
+  r.ports.readCard = async path => { const card = await base(path); return path === r.nodes[0].path ? { ...card, sourceCheck: mode } : card; };
+  await r.runs.start(r.mapPath);
+  await r.runs.confirmGate1(r.mapPath);
+  while (r.runs.isRunning(r.mapPath)) await new Promise(resolve => setImmediate(resolve));
+  assert.ok(seen.length > 0);
+  assert.deepEqual([...new Set(seen)], ['open'], 'every write got the root card\'s current mode');
+  const bare = await rig({ script: { author: async input => { seen.push(`bare:${input.sourceCheck}`); return { outcome: 'written' }; } } });
+  await bare.runs.start(bare.mapPath);
+  await bare.runs.confirmGate1(bare.mapPath);
+  while (bare.runs.isRunning(bare.mapPath)) await new Promise(resolve => setImmediate(resolve));
+  assert.ok(seen.some(x => x === 'bare:summary'), 'a root card with no sourceCheck is summary');
+});

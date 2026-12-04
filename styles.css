@@ -2476,3 +2476,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-foot { display: flex; justify-content: space-between; gap: 8px; font-size: var(--font-ui-smaller); color: var(--text-muted); margin-top: 4px; }
 @keyframes vam-book-blink { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .vam-book-stage[data-state="run"] .vam-book-stage-dot, .vam-book-light.is-run .vam-book-light-dot { animation: none; } }
+.vam-book-start-source-check { display: grid; gap: 4px; margin-bottom: 10px; }
+.vam-book-start-source-option { display: flex; gap: 6px; align-items: flex-start; font-size: var(--font-ui-small); }
+.vam-book-start-source-option input { margin-top: 3px; }
+.vam-book-start-source-hint { display: block; color: var(--vam-muted, var(--text-muted)); }

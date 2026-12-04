@@ -42,8 +42,8 @@ import {
 } from "./source-gateway";
 import { referenceTask } from "./steps/reference/step";
 import { taskResponseShape } from "./steps/task/schemas";
-import { openedUrlsFromEvents, searchQueriesFromEvents } from "./argument-map/source-proof";
-import { markedUrlsIn, markUnverifiedUrls, webUrlKey, webUrlsIn } from "./web-sources";
+import { openedUrlsFromEvents, searchedUrlsFromEvents, searchQueriesFromEvents } from "./argument-map/source-proof";
+import { dropUnverifiedUrls, markedUrlsIn, markUnverifiedUrls, webUrlKey, webUrlsIn } from "./web-sources";
 import { attachFullText, fetchFullTexts, splitFullText, wantsFullText, type FetchFile } from "./full-text";
 import {
   dropUnplayableVideos,
@@ -544,13 +544,34 @@ export class AiTaskService {
         const known = webUrlsIn([input.detail, input.sourceContext].filter(Boolean).join("\n")).filter(
           url => !unvouched.has(webUrlKey(url))
         );
-        result.detail = markUnverifiedUrls(
-          result.detail,
-          known,
-          translateNote(outputLanguage, "note.source_unverified"),
-          markers,
-          [...openedUrls, ...webUrlsIn(given.filter(Boolean).join("\n"))]
-        );
+        const givenUrls = webUrlsIn(given.filter(Boolean).join("\n"));
+        const sourceCheck = context.sourceCheck;
+        const searchedUrls = countsWeb && sourceCheck === "summary" ? searchedUrlsFromEvents(webEvents) : [];
+        const before = webUrlsIn(result.detail).length;
+        if (sourceCheck === "open")
+          // The book's "open the pages" check: a link this call did not open (and no input held) is removed, never marked.
+          result.detail = dropUnverifiedUrls(result.detail, known, markers, [...openedUrls, ...givenUrls]);
+        else
+          result.detail = markUnverifiedUrls(
+            result.detail,
+            known,
+            translateNote(outputLanguage, "note.source_unverified"),
+            markers,
+            // "summary": a url this call's web search returned is vouched for too.
+            [...openedUrls, ...searchedUrls, ...givenUrls]
+          );
+        if (sourceCheck !== undefined) {
+          const after = webUrlsIn(result.detail).length;
+          const marked = markedUrlsIn(result.detail, markers).length;
+          // Counts only, never a url or text.
+          console.debug("VAM source check", {
+            mode: sourceCheck,
+            searched: searchedUrls.length,
+            opened: openedUrls.length,
+            marked,
+            dropped: Math.max(0, before - after)
+          });
+        }
       }
       // After the count repair, so the repair never sees (or rewrites) the fetched text.
       // Every reader-facing reply passes here: a block the model wrote under the VAM label is never kept as the program's.

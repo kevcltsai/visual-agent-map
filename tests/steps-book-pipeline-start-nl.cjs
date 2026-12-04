@@ -24,12 +24,13 @@ const say = async (modal, text) => {
   await dom.tick(); await dom.tick();
 };
 const type = (modal, label, text) => { const f = field(modal, label); f.value = text; f.fire('input'); };
-const card = ({ edit, settings = {}, onStart = () => {} } = {}) => {
+const card = ({ edit, settings = {}, sourceCheck, onStart = () => {} } = {}) => {
   const modal = new bundle.BookStartModal({}, {
     cards: 3, trialCards: 2,
     models: { plan: 'a', write: 'b', images: 'c', proof: 'd' },
     modelChoice: { options: () => ['a', 'b', 'c', 'd', 'e'], label: x => x, onChange() {} },
     settings,
+    ...(sourceCheck ? { sourceCheck } : {}),
     ...(edit ? { editSettings: edit } : {}),
     onStart
   });
@@ -51,7 +52,7 @@ test('start nl: with the chief editor the request box is on top, then the new in
   assert.equal(details.length, 1);
   assert.equal(details[0].open, false, 'closed by default');
   assert.equal(details[0].children[0].tag, 'summary');
-  assert.equal(details[0].children[0].text, '進階設定（模型、讀者、語氣…六項）');
+  assert.equal(details[0].children[0].text, '進階設定（模型、讀者、語氣…七項）');
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   const selects = dom.findAll(modal.modalEl, i => i.tag === 'select');
   assert.equal(areas.length, 6); assert.equal(selects.length, 4);
@@ -171,4 +172,54 @@ test('start nl: undo of a later turn puts back the earlier turn\'s editor value 
   assert.equal(field(modal, '學習目標').value, 'C');
   assert.equal(byCls(modal, 'vam-book-chat-kept').length, 0);
   modal.close();
+});
+
+test('start nl: the source check radio group sits in Advanced settings after the models (summary by default, hints, keyboard-reachable radios); a hand pick and Start hand it to onStart', () => {
+  const got = [];
+  const modal = card({ edit: async () => ({ reply: 'ok', changes: {} }), onStart: (patch, models, sourceCheck) => got.push(sourceCheck) });
+  const group = dom.find(modal.modalEl, i => i.attrs.role === 'radiogroup');
+  assert.ok(group, 'a radiogroup');
+  assert.equal(group.attrs['aria-labelledby'], 'vam-book-source-check-label');
+  assert.ok(!shown(group), 'folded with the other advanced settings');
+  const order = dom.findAll(modal.modalEl, () => true);
+  assert.ok(order.indexOf(dom.find(modal.modalEl, i => i.tag === 'select')) < order.indexOf(group) && order.indexOf(group) < order.indexOf(dom.find(modal.modalEl, i => i.tag === 'textarea')), 'after the models, before the six fields');
+  const radios = dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio');
+  assert.deepEqual(radios.map(r => r.attrs.value), ['summary', 'open']);
+  assert.deepEqual(radios.map(r => !!r.checked), [true, false], 'summary by default');
+  assert.ok(dom.texts(modal.modalEl).includes('較快。用搜尋結果的摘要寫，搜尋看過的網址不另外標記。'));
+  assert.ok(dom.texts(modal.modalEl).includes('較慢。引用的來源都先打開讀過，結論依原文寫。'));
+  radios[1].checked = true; radios[1].fire('change');
+  assert.equal(byCls(modal, 'vam-book-start-edited').length, 0, 'a hand pick is not "chief editor changed this"');
+  dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
+  assert.deepEqual(got, ['open']);
+});
+
+test('start nl: a stored "open" shows checked; the chief editor sets the radio, marks it and joins the same undo; undo and a hand change after it behave', async () => {
+  let ask;
+  const edit = async request => { ask = request; return ask.message === 'back' ? { reply: 'back', changes: {}, sourceCheck: 'summary' } : { reply: 'ok', changes: { tone: '輕鬆' }, sourceCheck: 'open' }; };
+  const got = [];
+  const modal = card({ edit, onStart: (patch, models, sourceCheck) => got.push(sourceCheck) });
+  const radios = () => dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio');
+  modal.setSuggestions({});
+  await say(modal, '這本用原文核對');
+  assert.equal(ask.sourceCheck, 'summary', 'the editor is told the current value');
+  assert.deepEqual(radios().map(r => !!r.checked), [false, true]);
+  assert.equal(byCls(modal, 'vam-book-start-edited').length, 2, 'tone and the source check are marked');
+  assert.equal(byCls(modal, 'vam-book-chat-undo').length, 1, 'one undo for the turn');
+  byCls(modal, 'vam-book-chat-undo')[0].click();
+  assert.deepEqual(radios().map(r => !!r.checked), [true, false]);
+  assert.equal(byCls(modal, 'vam-book-start-edited').length, 0);
+  // A source-check-only turn still gets an undo; a hand pick after it is kept by undo.
+  await say(modal, '這本用原文核對');
+  radios()[1].checked = false; radios()[0].checked = true; radios()[0].fire('change');
+  byCls(modal, 'vam-book-chat-undo')[0].click();
+  assert.deepEqual(radios().map(r => !!r.checked), [true, false], 'the hand pick stays');
+  await say(modal, 'back');
+  assert.equal(ask.sourceCheck, 'summary');
+  dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
+  assert.deepEqual(got, ['summary']);
+  const stored = card({ sourceCheck: 'open', onStart: (patch, models, sourceCheck) => got.push(sourceCheck) });
+  assert.deepEqual(dom.findAll(stored.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio').map(r => !!r.checked), [false, true], 'a stored open shows checked');
+  dom.findAll(stored.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
+  assert.deepEqual(got, ['summary', 'open']);
 });

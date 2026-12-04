@@ -273,3 +273,16 @@ test('P1-2: a figure whose number is not in the quote or the page is dropped; on
   assert.equal(r.proof.figure, undefined);
   assert.equal(r.proof.claim, QUOTE);
 });
+
+test('searchedUrlsFromEvents: Claude action.urls and Codex turnNsearchM results count; opened pages (view refs, openPage) and non-search events do not', () => {
+  const done = item => ({ method: 'item/completed', params: { item: { type: 'webSearch', ...item } } });
+  const events = [
+    done({ action: { type: 'search', urls: ['https://a.example/1', 7, ''] } }),
+    done({ action: { type: 'search', query: 'q', queries: null }, results: [{ ref_id: 'turn0search0', url: 'https://b.example/2' }, { ref_id: 'turn1view0', url: 'https://c.example/opened' }, { ref_id: 'turn0search1' }] }),
+    done({ action: { type: 'openPage', url: 'https://d.example/open' } }),
+    { method: 'item/started', params: { item: { type: 'webSearch', action: { type: 'search', urls: ['https://e.example'] } } } },
+    null
+  ];
+  assert.deepEqual(plain(sp.searchedUrlsFromEvents(events)), ['https://a.example/1', 'https://b.example/2']);
+  assert.deepEqual(plain(sp.searchedUrlsFromEvents([])), []);
+});

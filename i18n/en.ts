@@ -3514,7 +3514,7 @@ export const en = {
     "The AI plans, writes, finds pictures for and proofreads every chapter; after planning it stops so you can check the direction.",
   "ui.book_start_intro_ask":
     "The AI fills in the whole-book settings from what you say here; after planning it stops so you can check the direction.",
-  "ui.book_start_advanced": "Advanced settings (models, reader, tone… six in all)",
+  "ui.book_start_advanced": "Advanced settings (models, reader, tone… seven in all)",
   "ui.book_start_estimate_0_1_2": "{0} cards · about {1} · about {2} AI calls",
   "ui.book_start_tip_plan":
     "Reads the whole map and decides the book's structure, what each chapter covers and how chapters connect. It needs deep thinking: the strongest model is best.",
@@ -3576,6 +3576,13 @@ export const en = {
   "ui.book_chat_undo": "Undo this turn",
   "ui.book_chat_failed": "The chief editor did not answer, so nothing changed.",
   "ui.book_chat_edited": "Chief editor changed this",
+  "ui.book_source_check": "Source check",
+  "ui.book_source_check_summary": "Read the summaries",
+  "ui.book_source_check_open": "Open the pages",
+  "ui.book_source_check_summary_hint":
+    "Faster. Written from the search summaries; a link the search saw is not marked.",
+  "ui.book_source_check_open_hint":
+    "Slower. Every cited source is opened and read first; conclusions follow the original page.",
   "ui.book_chat_kept_0": "Kept what you filled in: {0}. To change them, open Advanced settings",
   "ui.book_chat_kept_turn_0": "(filled in by the owner, not changed: {0})",
   "ui.book_settings_view": "Book settings",

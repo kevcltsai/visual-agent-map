@@ -198,3 +198,17 @@ test('bookBackupNote: wraps writebackHooks().backupNote; a missing hook is not o
   same(seen, [['N1.md', 'text']]);
   same(await proto.bookBackupNote.call({ writebackHooks: () => ({}) }, 'N1.md', 'x'), { ok: false });
 });
+
+test('runBookAuthor: open source check appends the open-pages rule to the requirements (also a whole-requirements expansion) and every call asks with sourceCheck; summary keeps today\'s requirements', async () => {
+  const { BOOK_OPEN_SOURCES_RULE, bookAuthorRequirements } = require('./support.cjs').load('core/book-pipeline/settings.ts');
+  const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
+  await proto.runBookAuthor.call(h.view, h.input());
+  await proto.runBookAuthor.call(h.view, h.input({ sourceCheck: 'summary' }));
+  await proto.runBookAuthor.call(h.view, h.input({ sourceCheck: 'open' }));
+  await proto.runBookAuthor.call(h.view, h.input({ sourceCheck: 'open', requirements: 'EXPAND' }));
+  const plain = bookAuthorRequirements({ reader: 'kids' }, undefined, undefined);
+  assert.equal(h.calls[0][3].requirements, plain); assert.equal(h.calls[1][3].requirements, plain);
+  assert.equal(h.calls[2][3].requirements, `${plain}\n\n${BOOK_OPEN_SOURCES_RULE}`);
+  assert.equal(h.calls[3][3].requirements, `EXPAND\n\n${BOOK_OPEN_SOURCES_RULE}`);
+  assert.deepEqual(h.calls.map(call => call[8].request.sourceCheck), ['summary', 'summary', 'open', 'open']);
+});

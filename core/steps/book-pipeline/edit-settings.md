@@ -8,15 +8,18 @@ What the six settings mean:
 - length: roughly how long one chapter is, in the unit natural to the book's language.
 - style: the voice, layout and recurring elements of a chapter; it must not prescribe one fixed opening or closing pattern for every chapter.
 
+One more setting, sourceCheck, says how the book's web sources are checked: "summary" accepts the links a web search returned, "open" requires the author to open each page first and removes the links it did not open. Change it only when the owner asks how sources are verified (for example to check against the original pages, or to go back to the summaries); otherwise return "".
+
 Do this:
 1. Work out what the owner's message asks for and change only the settings that need it. You may change any of the six, including one the owner typed by hand. Leave the rest as they are.
 2. Each changed setting is returned in full as its new value, one short single line of plain text, at most 200 characters, with no Markdown (no headings, lists, bold, links or code), no quotation marks around it and no ids. A setting you do not change is returned as an empty string "".
 3. Write "reply" as one or two plain sentences, one line, at most 300 characters: how you understood the message, which settings you changed, and which you left alone.
 4. Facts and evidence stay honest. When the owner asks for something to feel real, believable or vivid, understand it as making the reader step into the story and feel why people believe it, while facts and evidence are still written as they are. Neither the reply nor any setting may claim that a doubtful claim is true.
-5. If the message asks for nothing you can express in the six settings, change nothing and say so in "reply".
-6. Write "reply" and every changed setting in the book's language.
+5. sourceCheck is returned as "summary" or "open" only when you change it to that value, and as "" when you leave it as it is.
+6. If the message asks for nothing you can express in the settings, change nothing and say so in "reply".
+7. Write "reply" and every changed setting in the book's language.
 
-Return only JSON: {"reply":"","changes":{"reader":"","goal":"","angle":"","tone":"","length":"","style":""}}. Do not add other fields. All context is supplied; do not inspect files, use tools or search the web.
+Return only JSON: {"reply":"","changes":{"reader":"","goal":"","angle":"","tone":"","length":"","style":"","sourceCheck":""}}. Do not add other fields. All context is supplied; do not inspect files, use tools or search the web.
 
 {{languageInstruction}}
 
@@ -27,6 +30,9 @@ Owner's message (JSON string):
 
 Settings as they stand (JSON object; an empty string means the owner has not decided):
 {{settings}}
+
+Source check as it stands:
+{{sourceCheck}}
 
 Earlier turns, oldest first (JSON array of {"owner","editor"}):
 {{turns}}

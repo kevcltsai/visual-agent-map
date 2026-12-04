@@ -9,7 +9,8 @@ import {
   MAX_AUTO_FIXES,
   type BookSettingField,
   type BookSettings,
-  type BookSettingsPatch
+  type BookSettingsPatch,
+  type BookSourceCheck
 } from "../../core/book-pipeline/model";
 import { BOOK_SETTING_INPUT_MAX, cleanBookSettingsInput } from "../../core/book-pipeline/settings";
 import { PLAN_EDIT_MIN_CARDS } from "../../core/book-pipeline/machine";
@@ -212,6 +213,8 @@ export interface BookStartInput {
   modelChoice: Omit<BookModelChoiceInput, "models">;
   /** The root topic's current whole-book settings, shown in the fields. */
   settings: BookSettings;
+  /** The book's source check as stored (absent = summary). */
+  sourceCheck?: BookSourceCheck;
   /** Titles of chapters that were in the book and are no longer on the map: a field that names one gets a warning line (never blocks). */
   deletedChapterTitles?: readonly string[];
   /** Titles of the chapters still on the map (a mention of one is not a mention of a deleted chapter inside it). */
@@ -221,11 +224,17 @@ export interface BookStartInput {
    * suggestion). The call is dropped by `signal` when the card closes, Start is pressed or {@link BOOK_EDIT_TIMEOUT_MS} passes.
    */
   editSettings?: (
-    request: { message: string; settings: BookSettings; turns: EditSettingsTurn[]; model: string },
+    request: {
+      message: string;
+      settings: BookSettings;
+      sourceCheck: BookSourceCheck;
+      turns: EditSettingsTurn[];
+      model: string;
+    },
     signal: AbortSignal
   ) => Promise<EditSettingsResult>;
   /** Called once, after the card closed, with what the owner changed and the suggestions to take (possibly nothing), and the four models picked in the card (saved only now, never by a Cancel). */
-  onStart: (patch: BookSettingsPatch, models: BookStartModels) => void;
+  onStart: (patch: BookSettingsPatch, models: BookStartModels, sourceCheck: BookSourceCheck) => void;
   /** Called when the card closes for any reason: a suggestion still being made is dropped. */
   onClose?: () => void;
 }
@@ -243,7 +252,8 @@ const FIELD_LABEL: Record<BookSettingField, TranslationKey> = {
 export class BookSettingsViewModal extends Modal {
   constructor(
     app: App,
-    private values: BookSettings
+    private values: BookSettings,
+    private sourceCheck?: BookSourceCheck
   ) {
     super(app);
   }
@@ -256,6 +266,12 @@ export class BookSettingsViewModal extends Modal {
       list.createEl("dt", { text: t(FIELD_LABEL[field]) });
       const value = this.values[field]?.trim();
       list.createEl("dd", { text: value || t("ui.book_setting_empty"), cls: value ? "" : "is-empty" });
+    }
+    if (this.sourceCheck !== undefined) {
+      list.createEl("dt", { text: t("ui.book_source_check") });
+      list.createEl("dd", {
+        text: t(this.sourceCheck === "open" ? "ui.book_source_check_open" : "ui.book_source_check_summary")
+      });
     }
     contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_settings_view_hint") });
     const actions = modalActions(this);
@@ -424,6 +440,12 @@ export class BookStartModal extends Modal {
   private chatInput: HTMLInputElement | null = null;
   private chatSend: HTMLButtonElement | null = null;
   private chatBusy: HTMLElement | null = null;
+  /** The source check the card shows now, its radios, and the "chief editor changed this" chip (shown while the value is what the editor set). */
+  private sourceCheck: BookSourceCheck = "summary";
+  private sourceRadios = new Map<BookSourceCheck, HTMLInputElement>();
+  private sourceLabel: HTMLElement | null = null;
+  private sourceWritten: BookSourceCheck | null = null;
+  private sourceChip: HTMLElement | null = null;
   constructor(
     app: App,
     private input: BookStartInput
@@ -476,6 +498,8 @@ export class BookStartModal extends Modal {
       // A pick only changes this card's copy; it is saved when Start is pressed.
       onChange: () => this.refreshEstimate()
     });
+    this.sourceCheck = this.input.sourceCheck === "open" ? "open" : "summary";
+    this.renderSourceCheck(body);
     const settings = body.createDiv({ cls: "vam-book-start-settings" });
     settings.setAttr("role", "group");
     settings.setAttr("aria-label", t("ui.book_start_settings"));
@@ -507,6 +531,46 @@ export class BookStartModal extends Modal {
       this.focusTimer = null;
       cancel.focus();
     }, 0);
+  }
+  private renderSourceCheck(parent: HTMLElement): void {
+    const group = parent.createDiv({ cls: "vam-book-start-source-check", attr: { role: "radiogroup" } });
+    const label = group.createEl("strong", {
+      text: t("ui.book_source_check"),
+      attr: { id: "vam-book-source-check-label" }
+    });
+    group.setAttr("aria-labelledby", "vam-book-source-check-label");
+    this.sourceLabel = label;
+    for (const mode of ["summary", "open"] as const) {
+      const row = group.createEl("label", { cls: "vam-book-start-source-option" });
+      const radio = row.createEl("input", { attr: { type: "radio", name: "vam-book-source-check", value: mode } });
+      radio.checked = this.sourceCheck === mode;
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        this.sourceCheck = mode;
+        this.refreshSourceMark();
+      });
+      const text = row.createSpan();
+      text.createSpan({ text: t(mode === "open" ? "ui.book_source_check_open" : "ui.book_source_check_summary") });
+      text.createEl("small", {
+        cls: "vam-book-start-source-hint",
+        text: t(mode === "open" ? "ui.book_source_check_open_hint" : "ui.book_source_check_summary_hint")
+      });
+      this.sourceRadios.set(mode, radio);
+    }
+  }
+  private setSourceCheck(mode: BookSourceCheck): void {
+    this.sourceCheck = mode;
+    for (const [value, radio] of this.sourceRadios) radio.checked = value === mode;
+    this.refreshSourceMark();
+  }
+  private refreshSourceMark(): void {
+    const on = this.sourceWritten !== null && this.sourceWritten === this.sourceCheck;
+    if (on && !this.sourceChip && this.sourceLabel)
+      this.sourceChip = this.sourceLabel.createSpan({ cls: "vam-book-start-edited", text: t("ui.book_chat_edited") });
+    if (!on && this.sourceChip) {
+      this.sourceChip.remove();
+      this.sourceChip = null;
+    }
   }
   /** What the fields show now: typed text, else the grey suggestion, else nothing. This is what the chief editor is told. */
   private visibleSettings(): BookSettings {
@@ -580,6 +644,7 @@ export class BookStartModal extends Modal {
     const asked = {
       message,
       settings: this.visibleSettings(),
+      sourceCheck: this.sourceCheck,
       turns: this.turns.slice(),
       model: this.input.models.plan
     };
@@ -643,6 +708,15 @@ export class BookStartModal extends Modal {
       this.marks.set(field, { written: text, chip: this.marks.get(field)?.chip ?? null });
       this.refreshMark(field);
     }
+    // The source check is a radio, not typed text: the editor's value is applied at once and one undo hands it back.
+    const sourceUndo =
+      result.sourceCheck && result.sourceCheck !== this.sourceCheck
+        ? { before: this.sourceCheck, beforeWritten: this.sourceWritten, written: result.sourceCheck }
+        : null;
+    if (sourceUndo) {
+      this.sourceWritten = sourceUndo.written;
+      this.setSourceCheck(sourceUndo.written);
+    }
     const bubble = this.chatLog?.createDiv({ cls: "vam-book-chat-ed" });
     bubble?.createEl("b", { text: t("ui.book_chat_editor") });
     bubble?.createSpan({ cls: "vam-book-chat-reply", text: result.reply });
@@ -651,7 +725,7 @@ export class BookStartModal extends Modal {
         cls: "vam-book-chat-kept",
         text: t("ui.book_chat_kept_0", kept.join(t("ui.list_separator")))
       });
-    if (bubble && undo.length) {
+    if (bubble && (undo.length || sourceUndo)) {
       const button = bubble.createEl("button", { cls: "vam-book-chat-undo", text: t("ui.book_chat_undo") });
       button.addEventListener("click", () => {
         // Only a field still holding what this turn wrote goes back; a field edited by hand since keeps the hand edit.
@@ -663,6 +737,10 @@ export class BookStartModal extends Modal {
           if (mark) mark.written = item.beforeWritten;
           if (!item.before.trim() && this.suggested[item.field]) area.addClass("vam-book-start-suggested");
           this.refreshMark(item.field);
+        }
+        if (sourceUndo && this.sourceCheck === sourceUndo.written) {
+          this.sourceWritten = sourceUndo.beforeWritten;
+          this.setSourceCheck(sourceUndo.before);
         }
         button.remove();
       });
@@ -696,6 +774,6 @@ export class BookStartModal extends Modal {
     for (const [field, area] of this.fields?.areas ?? []) typed[field] = area.value;
     const patch = bookSettingsPatch(this.input.settings, typed, this.suggested);
     this.close();
-    this.input.onStart(patch, { ...this.input.models });
+    this.input.onStart(patch, { ...this.input.models }, this.sourceCheck);
   }
 }

@@ -147,11 +147,14 @@ import { managedNodeIds } from "./core/argument-map/model";
 import { isNoteBackupPath } from "./core/blocks/block-files";
 import {
   bookSettingsFrontmatter,
+  bookSourceCheckFrontmatter,
+  readBookSourceCheck,
   pipelineFrontmatter,
   readBookSettings,
   readPipelineFields,
   type BookRole,
   type BookSettingsPatch,
+  type BookSourceCheck,
   type PipelineFieldsPatch
 } from "./core/book-pipeline/model";
 export type { ReasoningLevel, ResearchDepth, ResearchMode, VisualMode, VisualReference } from "./ai/types";
@@ -946,6 +949,7 @@ export class Repository {
       ...(readAiUpdateMode(fm) ? { aiUpdateMode: readAiUpdateMode(fm) } : {}),
       ...readPipelineFields(fm),
       ...(Object.keys(bookSettings).length ? { bookSettings } : {}),
+      ...(readBookSourceCheck(fm) === "open" ? { bookSourceCheck: "open" as const } : {}),
       ...(topicKind !== "topic" ? { topicKind } : {}),
       ...(topicKind === "hypothesis"
         ? { hypothesisLeaning: readHypothesisLeaning(fm), hypothesisStrength: readHypothesisStrength(fm) }
@@ -1622,6 +1626,13 @@ export class Repository {
     const values = bookSettingsFrontmatter(patch);
     if (!Object.keys(values).length) return;
     await this.app.vault.process(this.file(path), content => setFrontmatterKeys(content, values));
+  }
+
+  /** Sets or removes the root topic's `book-source-check` only (summary removes the key). */
+  async writeBookSourceCheck(path: string, mode: BookSourceCheck): Promise<void> {
+    await this.app.vault.process(this.file(path), content =>
+      setFrontmatterKeys(content, bookSourceCheckFrontmatter(mode))
+    );
   }
 
   /**

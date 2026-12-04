@@ -216,6 +216,38 @@ export function openedUrlsFromEvents(events: readonly unknown[]): string[] {
   return urls;
 }
 
+/** A Codex search hit (`turn0search0`), as opposed to an opened page. */
+const SEARCH_REF = /^turn\d+search\d+$/;
+
+/**
+ * URLs a web search returned (not pages the provider opened): a Claude search event's `action.urls`, and the `turnNsearchM` results
+ * of a Codex search event. A snippet or a hit is not an opened page; `openedUrlsFromEvents` is the other list.
+ */
+export function searchedUrlsFromEvents(events: readonly unknown[]): string[] {
+  const urls: string[] = [];
+  for (const event of events) {
+    const e = event as {
+      method?: unknown;
+      params?: { item?: { type?: unknown; action?: { type?: unknown; urls?: unknown } | null; results?: unknown } };
+    } | null;
+    if (!e || typeof e !== "object" || e.method !== "item/completed") continue;
+    const item = e.params?.item;
+    if (item?.type !== "webSearch") continue;
+    if (item.action?.type === "search" && Array.isArray(item.action.urls))
+      for (const url of item.action.urls as unknown[]) if (typeof url === "string" && url) urls.push(url);
+    if (!Array.isArray(item.results)) continue;
+    for (const result of item.results as { ref_id?: unknown; url?: unknown }[])
+      if (
+        typeof result?.ref_id === "string" &&
+        SEARCH_REF.test(result.ref_id) &&
+        typeof result.url === "string" &&
+        result.url
+      )
+        urls.push(result.url);
+  }
+  return urls;
+}
+
 /** How many search events the provider completed during a call (each counts once, whatever its queries). */
 export function searchEventCount(events: readonly unknown[]): number {
   let count = 0;

@@ -445,7 +445,7 @@ import {
   reviewRun,
   type BookPlanChatDeps
 } from "./book-plan-chat";
-import { bookAuthorRequirements, effectiveSettings } from "../../core/book-pipeline/settings";
+import { BOOK_OPEN_SOURCES_RULE, bookAuthorRequirements, effectiveSettings } from "../../core/book-pipeline/settings";
 import { parseBookPlanDecisions } from "../../core/book-pipeline/plan-text";
 import {
   BOOK_SETTING_FIELDS,
@@ -21614,7 +21614,11 @@ export class VisualAgentMapView extends ItemView {
       if (!root) throw new Error("missing");
       const card = await this.plugin.readBookCardForChat(root.path);
       this.openMapModal(
-        new BookSettingsViewModal(this.app, effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)))
+        new BookSettingsViewModal(
+          this.app,
+          effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)),
+          card.sourceCheck ?? "summary"
+        )
       );
     } catch {
       new Notice(t("ui.book_settings_view_failed"));
@@ -22100,6 +22104,7 @@ export class VisualAgentMapView extends ItemView {
       // Nothing is saved while the card is open: Start saves the picks (see onStart).
       modelChoice: { ...this.bookModelChoice(), onChange: () => undefined },
       settings: rootNote?.bookSettings ?? {},
+      sourceCheck: rootNote?.bookSourceCheck ?? "summary",
       deletedChapterTitles: deletedChapterTitles(
         existing.kind === "usable" ? existing.data.chapters : undefined,
         chapterTitles
@@ -22115,6 +22120,7 @@ export class VisualAgentMapView extends ItemView {
                   model: request.model,
                   message: request.message,
                   settings: request.settings,
+                  sourceCheck: request.sourceCheck,
                   turns: request.turns
                 },
                 signal
@@ -22125,7 +22131,7 @@ export class VisualAgentMapView extends ItemView {
         window.clearTimeout(suggestTimer);
         suggesting.abort();
       },
-      onStart: (patch, picked) => {
+      onStart: (patch, picked, sourceCheck) => {
         void this.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
           if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
@@ -22145,6 +22151,9 @@ export class VisualAgentMapView extends ItemView {
           if (modelsChanged) await this.plugin.saveSettings();
           // Only the fields the owner changed (or left empty with a suggestion) are written, and only to the root topic.
           if (root && Object.keys(patch).length) await this.plugin.repo.writeBookSettings(root.path, patch);
+          // The source check is stored on the root only when it changed (summary removes the key).
+          if (root && sourceCheck !== (rootNote?.bookSourceCheck ?? "summary"))
+            await this.plugin.repo.writeBookSourceCheck(root.path, sourceCheck);
           await this.plugin.startBookPipeline(path, restart ? { restart: true } : undefined);
         });
       }
@@ -22206,10 +22215,11 @@ export class VisualAgentMapView extends ItemView {
       researchDepth: "normal",
       visualMode: "off",
       requirements:
-        input.requirements ??
-        (input.instruction
-          ? `${bookAuthorRequirements(input.settings, input.slots, input.chapters)}\n\n${input.instruction}`
-          : bookAuthorRequirements(input.settings, input.slots, input.chapters)),
+        (input.requirements ??
+          (input.instruction
+            ? `${bookAuthorRequirements(input.settings, input.slots, input.chapters)}\n\n${input.instruction}`
+            : bookAuthorRequirements(input.settings, input.slots, input.chapters))) +
+        (input.sourceCheck === "open" ? `\n\n${BOOK_OPEN_SOURCES_RULE}` : ""),
       outputLanguage: input.language
     };
     this.bookAuthoring.set(node.path, Date.now());
@@ -22242,6 +22252,7 @@ export class VisualAgentMapView extends ItemView {
           request: {
             admission: input.admission,
             noContentLog: true,
+            sourceCheck: input.sourceCheck ?? "summary",
             ...(input.inPlace ? { searchOptional: true } : {})
           },
           template: "book-chapter"

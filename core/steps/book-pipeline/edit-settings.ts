@@ -1,4 +1,4 @@
-import { BOOK_SETTING_FIELDS, type BookSettings } from "../../book-pipeline/model";
+import { BOOK_SETTING_FIELDS, type BookSettings, type BookSourceCheck } from "../../book-pipeline/model";
 import { singleLine } from "../../book-pipeline/text";
 import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
@@ -17,6 +17,8 @@ export interface EditSettingsTurn {
 export interface EditSettingsRequest extends BookStepBase {
   message: string;
   settings: BookSettings;
+  /** The book's source check as the card shows it now; absent = summary. */
+  sourceCheck?: BookSourceCheck;
   turns: readonly EditSettingsTurn[];
 }
 export interface EditSettingsResult {
@@ -24,6 +26,8 @@ export interface EditSettingsResult {
   reply: string;
   /** Only the settings that really change: an unchanged or empty one is absent. */
   changes: BookSettings;
+  /** Set only when the owner's message changes the source check to a value other than the current one. */
+  sourceCheck?: BookSourceCheck;
 }
 
 export const EDIT_MESSAGE_CHARS = 500;
@@ -39,15 +43,21 @@ export const EDIT_SETTINGS_SCHEMA = {
     changes: {
       type: "object",
       additionalProperties: false,
-      properties: Object.fromEntries(BOOK_SETTING_FIELDS.map(field => [field, { type: "string" }])),
-      required: [...BOOK_SETTING_FIELDS]
+      properties: {
+        ...Object.fromEntries(BOOK_SETTING_FIELDS.map(field => [field, { type: "string" }])),
+        sourceCheck: { type: "string", enum: ["", "summary", "open"] }
+      },
+      required: [...BOOK_SETTING_FIELDS, "sourceCheck"]
     }
   },
   required: ["reply", "changes"]
 };
 
 /** The reply as one plain line (at most 300 characters) and the changes that differ from the current values; any other shape is refused. */
-export function parseEditSettings(raw: string, request?: { settings: BookSettings }): EditSettingsResult {
+export function parseEditSettings(
+  raw: string,
+  request?: { settings: BookSettings; sourceCheck?: BookSourceCheck }
+): EditSettingsResult {
   const item = parseJson(raw);
   exactKeys(item, ["reply", "changes"]);
   if (typeof item.reply !== "string") return fail("reply must be a string");
@@ -56,7 +66,8 @@ export function parseEditSettings(raw: string, request?: { settings: BookSetting
   const raws = item.changes;
   if (!raws || typeof raws !== "object" || Array.isArray(raws)) return fail("changes must be an object");
   const record = raws as Record<string, unknown>;
-  exactKeys(record, [...BOOK_SETTING_FIELDS]);
+  // The schema requires sourceCheck; a reply without it (an older reply shape) still parses and leaves the source check alone.
+  exactKeys(record, "sourceCheck" in record ? [...BOOK_SETTING_FIELDS, "sourceCheck"] : [...BOOK_SETTING_FIELDS]);
   const changes: BookSettings = {};
   for (const field of BOOK_SETTING_FIELDS) {
     const value = record[field];
@@ -64,7 +75,13 @@ export function parseEditSettings(raw: string, request?: { settings: BookSetting
     const line = plainSuggestion(value);
     if (line && line !== singleLine(request?.settings[field] ?? "", EDIT_VALUE_CHARS)) changes[field] = line;
   }
-  return { reply, changes };
+  const check = "sourceCheck" in record ? record.sourceCheck : "";
+  if (check !== "" && check !== "summary" && check !== "open") return fail("sourceCheck must be a known mode");
+  return {
+    reply,
+    changes,
+    ...(check !== "" && check !== (request?.sourceCheck ?? "summary") ? { sourceCheck: check } : {})
+  };
 }
 
 const cap = (value: string, max: number): string => singleLine(value, max);
@@ -81,6 +98,7 @@ export const editSettingsStep: StepDefinition<EditSettingsRequest, EditSettingsR
           BOOK_SETTING_FIELDS.map(field => [field, cap(request.settings[field] ?? "", EDIT_VALUE_CHARS)])
         )
       ),
+      sourceCheck: request.sourceCheck ?? "summary",
       turns: JSON.stringify(
         request.turns.slice(-EDIT_MAX_TURNS).map(turn => ({
           owner: cap(turn.owner, EDIT_MESSAGE_CHARS),

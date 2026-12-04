@@ -9,6 +9,7 @@ import type { AiMilestones } from "../../ai-exchange-log";
 import type { PartialFields } from "../partial-structured";
 import type { ResearchStageName } from "../research-observer";
 import type { WebSearchEvent } from "../types";
+import { webUrlsIn } from "../../core/web-sources";
 import { ClaudeStreamObserver, ClaudeTranscriptFacts } from "./claude-stream";
 import type { ClaudeWarmPool } from "./claude-warm-pool";
 
@@ -187,9 +188,47 @@ type ClaudeRecord = {
       text?: unknown;
       tool_use_id?: unknown;
       is_error?: unknown;
+      content?: unknown;
     }>;
   };
 };
+
+/**
+ * The urls of a WebSearch tool_result. The text has a `Links: [{"title":"…","url":"…"}, …]` line (undocumented format): parse the JSON,
+ * or fall back to the urls on that line. No such line (or an unknown shape) = none, which leaves the marking as it was.
+ */
+export function webSearchResultUrls(content: unknown): string[] {
+  const text =
+    typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content
+            .map(part =>
+              part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string"
+                ? (part as { text: string }).text
+                : ""
+            )
+            .join("\n")
+        : "";
+  const at = text.indexOf("Links:");
+  if (at < 0) return [];
+  const line = text
+    .slice(at + "Links:".length)
+    .split("\n", 1)[0]
+    .trim();
+  const urls: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(line);
+    if (Array.isArray(parsed))
+      for (const entry of parsed) {
+        const url = entry && typeof entry === "object" ? (entry as { url?: unknown }).url : undefined;
+        if (typeof url === "string" && /^https?:\/\//i.test(url)) urls.push(url);
+      }
+  } catch {
+    urls.push(...webUrlsIn(line));
+  }
+  return [...new Set(urls)];
+}
 
 /** Translates the main agent's WebSearch/WebFetch calls into provider-neutral web events and counts successful retrievals. */
 export class ClaudeWebActivity {
@@ -228,6 +267,7 @@ export class ClaudeWebActivity {
         this.pending.delete(item.tool_use_id);
         if (item.is_error === true) continue;
         this.retrievals++;
+        const urls = opened.action === "search" ? webSearchResultUrls(item.content) : [];
         this.send({
           method: "item/completed",
           params: {
@@ -237,7 +277,8 @@ export class ClaudeWebActivity {
               action: {
                 type: opened.action,
                 ...(opened.url ? { url: opened.url } : {}),
-                ...(opened.query ? { query: opened.query } : {})
+                ...(opened.query ? { query: opened.query } : {}),
+                ...(urls.length ? { urls } : {})
               }
             }
           }

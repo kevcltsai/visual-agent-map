@@ -135,6 +135,7 @@ import {
   type StructureEditState,
   type BookRole,
   type BookSettings,
+  type BookSourceCheck,
   type PipelineFields,
   type PipelineFieldsPatch,
   type PipelinePhase,
@@ -498,6 +499,8 @@ export interface PipelineCard {
   fields: PipelineFields;
   /** The six `book-*` values the note holds (the root's are the owner's current values). */
   settings: BookSettings;
+  /** The root's source-check mode (absent in older fakes = summary). */
+  sourceCheck?: BookSourceCheck;
 }
 export interface BookRunConfig {
   planModel: string;
@@ -515,6 +518,8 @@ export interface AuthorInput {
   path: string;
   /** The effective whole-book settings; the port turns them into the research requirements. */
   settings: BookSettings;
+  /** The root's source-check mode: "open" asks the author to open pages first; absent = summary. */
+  sourceCheck?: BookSourceCheck;
   /** The card's planned picture slots (from its `## Prompt`); empty when the plan has none or the Prompt has no image plan: the author then leaves no marker. */
   slots: readonly ImageSlot[];
   /** The whole book's chapters with each brief's covers line (`current` marks this one); absent for an expansion. */
@@ -5388,6 +5393,7 @@ export class BookPipelineRuns {
           nodeId,
           path: info.path,
           settings,
+          sourceCheck: root.sourceCheck ?? "summary",
           slots: expanding ? [] : (slots ?? []),
           ...(chapters ? { chapters } : {}),
           language: drive.config.language,

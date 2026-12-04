@@ -142,3 +142,35 @@ test('AiTaskService: an intermediate (not reader-facing) reply is not marked', a
   const result = await rig([], `[f](${FAKE})`).askModel(ctx({ intermediateDetail: true }), 'gpt-6-luna', 'low');
   assert.equal(result.detail, `[f](${FAKE})`);
 });
+
+test('dropUnverifiedUrls: an unopened link goes (list line, inline text kept, bare, autolink, <a> text kept, marked ones too); known and verified links, code and images stay', () => {
+  const { dropUnverifiedUrls } = S.load('core/web-sources.ts');
+  const drop = (detail, known = [], verified = []) => dropUnverifiedUrls(detail, known, MARKERS, verified);
+  assert.equal(drop('Intro\n- [Title](https://x.example/a)\n- https://x.example/b\n- keep https://k.example/c\nEnd'), 'Intro\n- keep\nEnd', 'list lines holding only a link are removed; other text stays');
+  assert.equal(drop('See [the report](https://x.example/a) now.'), 'See the report now.');
+  assert.equal(drop('Read https://x.example/a, then <https://x.example/b> done'), 'Read , then  done');
+  assert.equal(drop('See <a href="https://x.example/a">the page</a> here'), 'See the page here');
+  assert.equal(drop(`Mark [t](https://x.example/a) ${M} end`), 'Mark t end', 'a marker goes with its link');
+  assert.equal(drop(`Raw https://x.example/a ${M}`).trim(), 'Raw', 'a marked bare url goes with its marker');
+  const kept = 'A [t](https://k.example/1) and https://v.example/2 and `https://c.example/3` and ![i](https://i.example/4).';
+  assert.equal(drop(kept, ['https://k.example/1'], ['https://v.example/2']), kept, 'known, verified, code and images are untouched');
+  assert.equal(drop(`[t](https://v.example/2) ${M}`, [], ['https://v.example/2']), '[t](https://v.example/2)', 'a verified link loses a copied marker');
+  assert.equal(drop('No links here'), 'No links here');
+});
+
+test('AiTaskService source check: undefined keeps today\'s marking; summary vouches searched urls; open drops unopened urls (same events and detail)', async () => {
+  const SEARCHED = 'https://searched.example/hit';
+  const searchEvent = { method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'q', urls: [SEARCHED] } } } };
+  const run = async sourceCheck => {
+    const runtime = { runTask: async (_p, _m, _e, _s, controls) => {
+      controls.onWebSearchEvent?.(searchEvent);
+      controls.onWebSearchEvent?.(openPage(OPENED));
+      return JSON.stringify({ summary: 'S', detail: `[o](${OPENED})\n[s](${SEARCHED})\n- [f](${FAKE})\nend`, suggestions: [], visualReferences: [] });
+    } };
+    const service = new AiTaskService({ pluginDirectory: () => '/plugin', language: () => 'en', defaultReasoning: () => 'low', exchangeLoggingEnabled: () => false, exchanges: () => null, codexRuntime: () => runtime, claudeRuntime: () => runtime });
+    return (await service.askModel(standard(sourceCheck ? { sourceCheck } : {}), 'gpt-6-luna', 'low')).detail;
+  };
+  assert.equal(await run(undefined), `[o](${OPENED})\n[s](${SEARCHED}) ${M}\n- [f](${FAKE}) ${M}\nend`);
+  assert.equal(await run('summary'), `[o](${OPENED})\n[s](${SEARCHED})\n- [f](${FAKE}) ${M}\nend`);
+  assert.equal(await run('open'), `[o](${OPENED})\ns\nend`, 'a searched-only link is not opened: its text stays, the list line of the unknown one goes, nothing is marked');
+});

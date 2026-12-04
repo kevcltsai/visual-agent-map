@@ -1,6 +1,6 @@
 import type { NoteLanguage } from "../i18n";
 import type { ReasoningLevel, ResearchMode, VisualMode } from "../ai/types";
-import type { BookSettings, PipelineFields } from "./book-pipeline/model";
+import type { BookSettings, BookSourceCheck, PipelineFields } from "./book-pipeline/model";
 import type { HypothesisStrength, HypothesisLeaning, TopicKind } from "../note-values";
 import type { TopicColor, TopicStyle } from "../topic-colors";
 import type { TopicMarker } from "../topic-markers";
@@ -81,6 +81,8 @@ export interface Note extends PipelineFields {
   aiUpdateMode?: "fresh";
   /** The root topic's `book-*` settings; absent when none is set. */
   bookSettings?: BookSettings;
+  /** From root `book-source-check`; set only when "open" (absent = summary). */
+  bookSourceCheck?: BookSourceCheck;
   /** From `topic-kind` frontmatter; set only for a hypothesis (absent = ordinary topic). */
   topicKind?: Exclude<TopicKind, "topic">;
   /** From `hypothesis-leaning`; set only for a hypothesis (missing or invalid reads as undecided). */

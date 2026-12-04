@@ -49,6 +49,14 @@ export const BOOK_AUTHOR_RULES = [
   '- Do not end the chapter with an update log, a change note or a "this version" remark; those are added by the system.'
 ].join("\n");
 
+/** Appended to the author's requirements when the book's source check is "open" (the owner's per-book choice); absent otherwise, so the default prompts stay as they were. */
+export const BOOK_OPEN_SOURCES_RULE = [
+  "Source check (open the pages):",
+  "- Before you cite a source, open its page with the fetch tool yourself and base the claim on what the page says, not on the search summary or on memory.",
+  "- Cite only pages you opened. Never invent a page, a url or a quote.",
+  "- The program removes every link you did not open in this call (unless it was already in the note or given above)."
+].join("\n");
+
 /** The author's extra requirements: the fixed chapter rules, then the effective whole-book settings (when the owner set any). */
 export function bookAuthorRequirements(
   settings: BookSettings,

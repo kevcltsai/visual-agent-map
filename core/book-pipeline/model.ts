@@ -130,6 +130,15 @@ export function bookSettingsFrontmatter(patch: BookSettingsPatch): Record<string
   return values;
 }
 
+/** How the book's sources are checked: "summary" (default, the key is absent) vouches the urls a web search returned; "open" requires the page be opened first. Stored as root `book-source-check: open`. */
+export type BookSourceCheck = "summary" | "open";
+export function readBookSourceCheck(fm: Record<string, unknown>): BookSourceCheck {
+  return fm["book-source-check"] === "open" ? "open" : "summary";
+}
+export function bookSourceCheckFrontmatter(mode: BookSourceCheck): Record<string, string | null> {
+  return { "book-source-check": mode === "open" ? "open" : null };
+}
+
 export type StepAttempts = Record<PipelineStep, number>;
 export interface PipelineBudget {
   used: number;

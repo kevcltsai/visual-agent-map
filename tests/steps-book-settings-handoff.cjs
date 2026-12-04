@@ -7,7 +7,7 @@ const path = require('node:path');
 const S = require('./support.cjs');
 const { until, plain } = S;
 const { BookPipelineRuns } = S.load('experiences/visual-map/book-pipeline-run.ts');
-const { BOOK_SETTING_FIELDS } = S.load('core/book-pipeline/model.ts');
+const { BOOK_SETTING_FIELDS, readBookSourceCheck, bookSourceCheckFrontmatter } = S.load('core/book-pipeline/model.ts');
 const { cleanBookSettingsInput, BOOK_SETTING_INPUT_MAX } = S.load('core/book-pipeline/settings.ts');
 
 test('cleanBookSettingsInput drops empty, non-string and over-long input', () => {
@@ -104,4 +104,27 @@ test('i18n: all three languages carry the picture-book field labels and empty-fi
     assert.ok(!text.includes('"coffee.book_'), `${lang}: retired namespace`);
   }
   assert.equal(BOOK_SETTING_FIELDS.length, 6);
+});
+
+test('book-source-check: only "open" reads as open; summary writes no key; the root note round-trips it without touching the six settings', async () => {
+  assert.equal(readBookSourceCheck({}), 'summary'); assert.equal(readBookSourceCheck({ 'book-source-check': 'summary' }), 'summary');
+  assert.equal(readBookSourceCheck({ 'book-source-check': 'OPEN' }), 'summary'); assert.equal(readBookSourceCheck({ 'book-source-check': 'open' }), 'open');
+  assert.deepEqual(plain(bookSourceCheckFrontmatter('open')), { 'book-source-check': 'open' });
+  assert.deepEqual(plain(bookSourceCheckFrontmatter('summary')), { 'book-source-check': null });
+  const { repo, contents } = S.fixture('zh-TW');
+  const mapPath = await repo.createMap('Book');
+  const doc = await repo.readMap(mapPath);
+  const root = await repo.createNote('Root', 'm', doc, mapPath, 'workspace', { summary: 's' });
+  const rootPath = root.path;
+  await repo.writeBookSettings(rootPath, { reader: 'kids' });
+  assert.equal((await repo.readNote(rootPath)).bookSourceCheck, undefined);
+  await repo.writeBookSourceCheck(rootPath, 'open');
+  assert.match(contents.get(rootPath), /^book-source-check: "?open"?$/m);
+  const note = await repo.readNote(rootPath);
+  assert.equal(note.bookSourceCheck, 'open'); assert.deepEqual(plain(note.bookSettings), { reader: 'kids' });
+  assert.equal(/settingsVersion|settings-version/.test(contents.get(rootPath)), false);
+  await repo.writeBookSourceCheck(rootPath, 'summary');
+  assert.equal(/book-source-check/.test(contents.get(rootPath)), false, 'summary removes the key');
+  assert.equal((await repo.readNote(rootPath)).bookSourceCheck, undefined);
+  assert.deepEqual(plain((await repo.readNote(rootPath)).bookSettings), { reader: 'kids' });
 });

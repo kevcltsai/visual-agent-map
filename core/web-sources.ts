@@ -149,3 +149,55 @@ export function markUnverifiedUrls(
     marked || keysOf(url).some(key => seen.has(key)) ? match + tail : `${match} ${marker}${tail}`
   );
 }
+
+const DROP_OPEN = "\u0001";
+const DROP_CLOSE = "\u0002";
+
+/**
+ * The "open the pages" source check: `detail` without the URLs whose {@link webUrlKey} is neither among `known` nor `verified`
+ * (the opened URLs and the ones the user, the task or a reference gave). Nothing is marked. A list line that held only such a link
+ * is removed; an inline `[text](url)` keeps its text, a bare URL or autolink goes, an `<a>` keeps its inner text. A dropped URL's
+ * unverified marker goes with it, and a kept (verified) URL loses a copied marker as in {@link markUnverifiedUrls}.
+ * Code, images, embeds and reference definitions stay as they are.
+ */
+export function dropUnverifiedUrls(
+  detail: string,
+  known: readonly string[],
+  markers: readonly string[],
+  verified: readonly string[] = []
+): string {
+  const good = new Set(verified.map(webUrlKey));
+  const keep = new Set([...known, ...verified].map(webUrlKey));
+  const stale: number[] = [];
+  eachUrl(detail, markers, (url, marked, match, tail, at) => {
+    if (marked && (!keysOf(url).some(key => keep.has(key)) || keysOf(url).some(key => good.has(key)))) stale.push(at);
+    return match + tail;
+  });
+  let text = detail;
+  for (const at of stale.reverse()) {
+    const space = /^[ \t]*/.exec(text.slice(at))?.[0] ?? "";
+    const found = markers.find(item => text.startsWith(item, at + space.length));
+    if (found) text = text.slice(0, at) + text.slice(at + space.length + found.length);
+  }
+  const wrapped = eachUrl(text, markers, (url, _marked, match, tail) => {
+    if (keysOf(url).some(key => keep.has(key))) return match + tail;
+    let kept = "";
+    if (match.startsWith("[")) kept = /^\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(/.exec(match)?.[1] ?? "";
+    else if (/^<a[\s>]/i.test(match)) kept = match.replace(/^<a\b[^>]*>/i, "").replace(/<\/a\s*>$/i, "");
+    return `${DROP_OPEN}${kept}${DROP_CLOSE}${tail}`;
+  });
+  if (!wrapped.includes(DROP_OPEN)) return wrapped;
+  const emptied = /^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s*)?[\s.,;:!?*_~]*$/;
+  const segments = new RegExp(`${DROP_OPEN}([^${DROP_CLOSE}]*)${DROP_CLOSE}`, "g");
+  return wrapped
+    .split("\n")
+    .flatMap(line => {
+      if (!line.includes(DROP_OPEN)) return [line];
+      const text = line.replace(segments, "$1");
+      // A list item that held only the link goes whole; a plain line keeps the link's text, and goes only when nothing is left.
+      const item = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])(?:\s|$)/.test(line);
+      if (emptied.test(line.replace(segments, "")) && (item || emptied.test(text))) return [];
+      return [text.replace(/[ \t]+$/, "")];
+    })
+    .join("\n");
+}

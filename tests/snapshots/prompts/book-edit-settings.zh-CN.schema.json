@@ -26,6 +26,14 @@
         },
         "style": {
           "type": "string"
+        },
+        "sourceCheck": {
+          "type": "string",
+          "enum": [
+            "",
+            "summary",
+            "open"
+          ]
         }
       },
       "required": [
@@ -34,7 +42,8 @@
         "angle",
         "tone",
         "length",
-        "style"
+        "style",
+        "sourceCheck"
       ]
     }
   },

@@ -1032,6 +1032,15 @@ test('book settings modal: six labels with their values, the empty-field line fo
   assert.equal(modal.closeCount, 1);
 });
 
+test('book settings modal: with a source check there is a seventh row showing the mode (default summary, open when stored); without one the six rows are unchanged', () => {
+  settingsBundle.setUiLanguage('zh-TW');
+  const rows = mode => { const modal = new settingsBundle.BookSettingsViewModal({}, { reader: 'r' }, mode); modal.open(); return [dom.findAll(modal.contentEl, i => i.tag === 'dt').map(i => i.text), dom.findAll(modal.contentEl, i => i.tag === 'dd').map(i => i.text)]; };
+  assert.equal(rows(undefined)[0].length, 6);
+  const summary = rows('summary'), open = rows('open');
+  assert.equal(summary[0].length, 7); assert.equal(summary[0][6], '來源核對'); assert.equal(summary[1][6], '看摘要');
+  assert.equal(open[1][6], '打開原文');
+});
+
 test('book settings: the shown values are the root frontmatter first, then the plan decisions', () => {
   const raw = '## 全書企劃\n\n### 編輯決定\n- 語氣：plan tone\n- 讀者：plan reader\n';
   const decided = settingsBundle.parseBookPlanDecisions(raw);

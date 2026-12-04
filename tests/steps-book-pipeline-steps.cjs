@@ -1346,3 +1346,19 @@ test('edit-settings: wrong shapes are refused (extra or missing key, non-string,
   for (const raw of bad) assert.throws(() => edit.parseEditSettings(raw, { settings: {} }), /reply|string|object|fields|JSON|must/i, raw);
   assert.throws(() => edit.parseEditSettings('not json', { settings: {} }), /JSON/);
 });
+
+test('edit-settings: sourceCheck is in the schema (required enum), parsed only when valid and different from the current value; the prompt shows the current value', () => {
+  const props = edit.EDIT_SETTINGS_SCHEMA.properties.changes;
+  assert.ok(props.required.includes('sourceCheck')); assert.deepEqual(JSON.parse(JSON.stringify(props.properties.sourceCheck.enum)), ['', 'summary', 'open']);
+  const reply = value => JSON.stringify({ reply: 'ok', changes: { ...EDIT_NONE, sourceCheck: value } });
+  assert.equal(edit.parseEditSettings(reply('open'), { settings: {} }).sourceCheck, 'open', 'summary now, open asked');
+  assert.equal(edit.parseEditSettings(reply('open'), { settings: {}, sourceCheck: 'open' }).sourceCheck, undefined, 'same as the current value');
+  assert.equal(edit.parseEditSettings(reply('summary'), { settings: {}, sourceCheck: 'open' }).sourceCheck, 'summary');
+  assert.equal(edit.parseEditSettings(reply('summary'), { settings: {} }).sourceCheck, undefined, 'summary is the default');
+  assert.equal('sourceCheck' in edit.parseEditSettings(reply(''), { settings: {} }), false);
+  assert.equal('sourceCheck' in edit.parseEditSettings(editReply({}), { settings: {} }), false, 'a reply without the key leaves it alone');
+  assert.throws(() => edit.parseEditSettings(reply('maybe'), { settings: {} }), /sourceCheck/);
+  assert.throws(() => edit.parseEditSettings(JSON.stringify({ reply: 'ok', changes: { ...EDIT_NONE, sourceCheck: 5 } }), { settings: {} }), /sourceCheck/);
+  assert.match(edit.editSettingsStep.render({ ...base, message: 'x', settings: {}, sourceCheck: 'open', turns: [] }), /Source check as it stands:\nopen/);
+  assert.match(edit.editSettingsStep.render({ ...base, message: 'x', settings: {}, turns: [] }), /Source check as it stands:\nsummary/);
+});

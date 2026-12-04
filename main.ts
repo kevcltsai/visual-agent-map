@@ -81,7 +81,7 @@ import { downloadCover, saveCover } from "./core/book-pipeline/cover-download";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings } from "./core/steps/book-pipeline/suggest-settings";
 import { runEditSettings, type EditSettingsResult } from "./core/steps/book-pipeline/edit-settings";
-import type { BookSettings } from "./core/book-pipeline/model";
+import type { BookSettings, BookSourceCheck } from "./core/book-pipeline/model";
 import { t, setUiLanguage, translate, languagePromptName, uiLocale, type TranslationKey } from "./i18n";
 import {
   addIcon,
@@ -1019,6 +1019,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       // The write fence's own read (the file's bytes): the runner calls no AI for a locked note.
       ...(readAiLocked(frontmatter(raw)) ? { aiLocked: true } : {}),
       settings: note.bookSettings ?? {},
+      sourceCheck: note.bookSourceCheck ?? "summary",
       fields: {
         ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}),
         ...(note.bookRole ? { bookRole: note.bookRole } : {}),
@@ -2450,6 +2451,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       model: string;
       message: string;
       settings: BookSettings;
+      sourceCheck?: BookSourceCheck;
       turns: { owner: string; editor: string }[];
     },
     signal: AbortSignal
@@ -2463,6 +2465,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         reasoning: this.currentModelChoice().reasoning,
         message: input.message,
         settings: input.settings,
+        ...(input.sourceCheck ? { sourceCheck: input.sourceCheck } : {}),
         turns: input.turns
       },
       { signal }

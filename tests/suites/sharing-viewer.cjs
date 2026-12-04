@@ -3829,7 +3829,9 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     // An English book follows the Latin-script book rules: the first paragraph of a chapter is not indented, later ones
     // 1.5em; ragged right on a phone, justified (with hyphenation) from 601px. Chinese books indent every paragraph 2em,
     // justify everywhere and mark <em> with emphasis dots instead of italics.
-    assert.deepEqual([s.para.marginTop, s.para.marginBottom, s.para.align], ['0px', '0px', phone ? 'left' : 'justify'], JSON.stringify(s.para));
+    // Paragraphs keep their indent and are also set apart by about 0.7em (owner 2026-12-05: they ran together).
+    assert.deepEqual([s.para.marginTop, s.para.align], ['0px', phone ? 'left' : 'justify'], JSON.stringify(s.para));
+    assert.ok(Math.abs(parseFloat(s.para.marginBottom) / parseFloat(s.para.fontSize) - 0.7) < 0.05, `space between paragraphs: ${JSON.stringify(s.para)}`);
     assert.equal(parseFloat(s.para.indent), 0, 'English: the first paragraph after the (hidden) title line is not indented');
     assert.deepEqual([s.langRules.en.indent, s.langRules.en.align, s.langRules.en.emphasis], [1.5, phone ? 'left' : 'justify', 'none'], JSON.stringify(s.langRules));
     assert.deepEqual([s.langRules.zh.indent, s.langRules.zh.align, s.langRules.zh.emphasis !== 'none', s.langRules.zh.firstIndent > 0], [2, 'justify', true, true], JSON.stringify(s.langRules));
@@ -4347,4 +4349,30 @@ test('sharing ebook reader: pictures are not lazy, so a picture arriving late ne
   if (!report) return;
   assert.ok(report.all > 0, JSON.stringify(report));
   assert.equal(report.lazy, 0, `no picture in the book loads lazily: ${JSON.stringify(report)}`);
+});
+
+for (const lang of ['zh-TW', 'en']) test(`sharing ebook reader: headings stand out from the text (a bold-only line is a heading; every level clearly larger than the body), paragraphs are spaced (${lang}, headless Chrome, 375x812)`, async t => {
+  const report = await ebookPage(t, 'ebook-heads-' + lang, 375, 812, async ({ evaluate }) => evaluate(`(() => {
+    const px = (el, prop) => parseFloat(getComputedStyle(el)[prop]);
+    const body = document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-prose p:not(.eb-dup):not(.eb-bold-head)');
+    const head = document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-prose p.eb-bold-head');
+    const size = el => el ? Math.round(px(el, 'fontSize') / px(body, 'fontSize') * 100) / 100 : null;
+    return { lang: document.documentElement.lang, head: head && { text: head.textContent, role: head.getAttribute('role'), indent: px(head, 'textIndent'), size: size(head), above: px(head, 'marginTop') / px(head, 'fontSize'), below: px(head, 'marginBottom') / px(head, 'fontSize'), weight: getComputedStyle(head).fontWeight, after: getComputedStyle(head).breakAfter },
+      chapter: size(document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-chtitle')), section: size(document.querySelector('.eb-sub .eb-subtitle')), end: size(document.querySelector('.eb-end-title')),
+      gap: px(body, 'marginBottom') / px(body, 'fontSize'), notHead: Array.from(document.querySelectorAll('.eb-prose p.eb-bold-head')).map(p => p.textContent) };
+  })()`), variantFile('ebook-heads-' + lang, data => {
+    data.contentLanguage = lang;
+    const set = (id, patch) => Object.assign(data.nodes.find(node => node.id === id), patch);
+    set('heat', { detailHtml: '<p>Opening paragraph of the chapter, long enough to wrap.</p><p><strong>A heading inside the section</strong></p><p>The paragraph after the heading.</p><p>Body with <strong>a bold phrase</strong> inside.</p><p><strong>This bold paragraph is far too long to be a heading because it goes on and on past forty characters</strong></p>' });
+  }));
+  if (!report) return;
+  const h = report.head;
+  assert.ok(h, JSON.stringify(report));
+  assert.deepEqual([h.text, h.role, h.indent, h.weight, h.after], ['A heading inside the section', 'heading', 0, '700', 'avoid'], JSON.stringify(report));
+  assert.ok(h.size >= 1.3 && h.above > h.below && h.above >= 1.2, `a heading inside a section is larger, unindented, with more room above than below: ${JSON.stringify(report)}`);
+  assert.deepEqual(report.notHead, ['A heading inside the section'], 'a bold phrase in a paragraph or a long bold paragraph is not a heading');
+  assert.ok(report.section >= 1.45 && report.section > h.size, `section titles are a step larger: ${JSON.stringify(report)}`);
+  assert.ok(report.chapter >= 1.9 && report.chapter > report.section, `chapter titles are a step larger again: ${JSON.stringify(report)}`);
+  assert.ok(report.end >= 1.9, `the end-matter title is as large as a chapter title: ${JSON.stringify(report)}`);
+  assert.ok(Math.abs(report.gap - 0.7) < 0.05, `space between paragraphs: ${JSON.stringify(report)}`);
 });

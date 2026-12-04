@@ -109,10 +109,10 @@ button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
 .eb-opener { padding-top: max(40px, 10svh); }
 .eb-chno { font-size: calc(64px * var(--eb-scale)); font-weight: 700; line-height: 1; color: var(--eb-accent); font-variant-numeric: lining-nums; }
 .eb-chlabel { margin-top: 14px; font: 13px var(--font-ui); letter-spacing: 0.15em; color: var(--text-faint); }
-.eb-chtitle { margin: 8px 0 0; font-size: 1.6em; font-weight: 700; line-height: 1.35; text-wrap: balance; outline: none; }
+.eb-chtitle { margin: 8px 0 0; font-size: 2em; font-weight: 700; line-height: 1.35; text-wrap: balance; outline: none; }
 .eb-chsummary { margin: 1.1em 0 0; padding-top: 1.1em; border-top: 1px solid var(--background-modifier-border); font-size: 0.94em; line-height: 1.75; color: var(--text-muted); }
 .eb-prose { margin-top: 2.4em; }
-.eb-prose p { margin: 0; text-indent: 2em; text-align: justify; line-break: strict; hanging-punctuation: none; }
+.eb-prose p { margin: 0 0 0.7em; text-indent: 2em; text-align: justify; line-break: strict; hanging-punctuation: none; }
 .eb-prose :is(h1, h2, h3, h4, h5, h6) { text-wrap: balance; }
 .eb-prose em:lang(zh) { font-style: normal; text-emphasis: filled dot; text-emphasis-position: under right; }
 /* adjacent full-width punctuation, squeezed by punctuation.ts where the browser does not: half a character closer */
@@ -123,8 +123,8 @@ button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
 .eb-prose p.vam-picture-paragraph, .eb-prose p:has(> img:only-child), .eb-prose li p, .eb-prose blockquote p, .eb-prose td p, .eb-prose th p, .eb-prose figcaption p, .eb-prose .eb-credit p { text-indent: 0; }
 .eb-prose ul, .eb-prose ol { margin: 1em 0; padding-left: 2em; }
 .eb-prose blockquote { margin: 1em 0; padding-left: 2em; font-size: 0.94em; color: var(--text-muted); }
-.eb-prose h1, .eb-prose h2, .eb-prose h3, .eb-prose h4, .eb-prose h5, .eb-prose h6 { margin: 1.8em 0 0.45em; line-height: 1.4; text-indent: 0; break-after: avoid; }
-.eb-prose h1 { font-size: 1.35em; } .eb-prose h2 { font-size: 1.22em; } .eb-prose h3 { font-size: 1.1em; } .eb-prose h4, .eb-prose h5, .eb-prose h6 { font-size: 1em; }
+.eb-prose h1, .eb-prose h2, .eb-prose h3, .eb-prose h4, .eb-prose h5, .eb-prose h6, .eb-prose p.eb-bold-head { margin: 1.4em 0 0.4em; font-weight: 700; line-height: 1.4; text-indent: 0; text-align: left; break-after: avoid; break-inside: avoid; }
+.eb-prose h1 { font-size: 1.55em; } .eb-prose h2 { font-size: 1.45em; } .eb-prose h3, .eb-prose p.eb-bold-head { font-size: 1.35em; } .eb-prose h4, .eb-prose h5, .eb-prose h6 { font-size: 1.25em; }
 .eb-prose pre { overflow-x: auto; font-size: 0.85em; }
 .eb-prose img, .eb-end img { max-width: 100%; height: auto; }
 .eb img, .eb video, .eb canvas { max-width: 100%; height: auto; }
@@ -134,8 +134,8 @@ button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
 .vam-table-scroll table { border-collapse: collapse; font-size: 0.9em; }
 .vam-table-scroll th, .vam-table-scroll td { padding: 4px 8px; border: 1px solid var(--background-modifier-border); }
 .eb-sub { margin-top: 0.4em; }
-.eb-subtitle { margin: 2.2em 0 0.7em; font-size: calc(19px * var(--eb-scale)); font-weight: 700; line-height: 1.4; text-wrap: balance; outline: none; break-after: avoid; }
-h4.eb-subtitle { font-size: calc(17px * var(--eb-scale)); }
+.eb-subtitle { margin: 2em 0 0.6em; font-size: 1.5em; font-weight: 700; line-height: 1.4; text-wrap: balance; outline: none; break-after: avoid; }
+h4.eb-subtitle { font-size: 1.4em; }
 .eb-sub > .eb-prose { margin-top: 0; }
 .eb-subsummary { margin: 0; text-indent: 2em; text-align: justify; color: var(--text-muted); }
 .eb-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0.8em 0; font: 13px var(--font-ui); }
@@ -163,7 +163,7 @@ h4.eb-subtitle { font-size: calc(17px * var(--eb-scale)); }
 
 /* ---- end matter */
 .eb-end { padding-top: 40px; }
-.eb-end-title { margin: 0; font-size: 24px; line-height: 1.3; outline: none; }
+.eb-end-title { margin: 0; font-size: 2em; line-height: 1.3; outline: none; }
 .eb-invite { margin: 24px 0; padding: 10px 8px; border-top: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border); font: 15px/1.6 var(--font-ui); color: var(--text-muted); text-align: center; }
 .eb-invite-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--eb-accent) !important; }
 .eb-notes-title { margin: 32px 0 8px; font-size: 18px; }
@@ -255,11 +255,11 @@ html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-pages { font-size: calc(18
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-book { line-height: 1.55; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-toc-item { grid-template-columns: 5.5em 1fr; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose p { text-indent: 1.5em; text-align: left; hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 6 2 3; text-wrap: pretty; hanging-punctuation: first allow-end last; font-variant-numeric: oldstyle-nums proportional-nums; }
-html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose :is(h1, h2, h3, h4, h5, h6, hr, figure, blockquote, ul, ol, pre, table, .vam-table-scroll, p.vam-picture-paragraph) + p,
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose :is(h1, h2, h3, h4, h5, h6, hr, figure, blockquote, ul, ol, pre, table, .vam-table-scroll, p.vam-picture-paragraph, p.eb-bold-head) + p,
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose > p:first-child,
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose > :is(p.eb-dup, p.vam-picture-paragraph.eb-dup) + p,
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-subsummary,
-html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose :is(p.vam-picture-paragraph, p:has(> img:only-child), li p, blockquote p, td p, th p, figcaption p, .eb-credit p) { text-indent: 0; }
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose :is(p.vam-picture-paragraph, p:has(> img:only-child), li p, blockquote p, td p, th p, figcaption p, .eb-credit p, p.eb-bold-head) { text-indent: 0; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-chapter > .eb-prose > :is(p.eb-dup, p.vam-picture-paragraph:first-child) + p::first-line,
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-chapter > .eb-prose > p:first-child:not(.eb-dup, .vam-picture-paragraph)::first-line { font-variant-caps: small-caps; letter-spacing: 0.03em; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-chlabel { font-variant-caps: all-small-caps; letter-spacing: 0.08em; font-size: 15px; }

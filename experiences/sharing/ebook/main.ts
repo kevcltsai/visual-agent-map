@@ -395,6 +395,17 @@ export function startEbook(doc: Document): void {
     // re-flows every page after it, so the page number jumps while the reader turns pages. Load them all at once.
     for (const img of Array.from(el.querySelectorAll("img[loading]"))) img.removeAttribute("loading");
     hideDuplicates(el, node, title, chapter, isChapter);
+    // A short paragraph that is bold from end to end is how the notes write a heading inside a section: show it as one.
+    for (const para of Array.from(el.children)) {
+      const only = para.children[0];
+      const text = (para.textContent ?? "").trim();
+      if (para.tagName !== "P" || para.classList.contains("eb-dup") || para.children.length !== 1) continue;
+      if (!/^(STRONG|B)$/.test(only.tagName) || (only.textContent ?? "").trim() !== text || !text || text.length > 40)
+        continue;
+      para.classList.add("eb-bold-head");
+      para.setAttribute("role", "heading");
+      para.setAttribute("aria-level", "4");
+    }
     const folds = foldSources(el);
     const figures = wrapFigures(el, chapter !== null ? stripChapterPrefix(title, chapter) : title);
     return { el, folds, figures };

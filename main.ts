@@ -1296,6 +1296,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       vamVersion: this.manifest.version || "0.0.0",
       language: this.settings.language,
       internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
+      bookOpen: this.settings.shareOpenMapIds?.includes(snapshot.map.id) ? "map" : "read",
+      onBookOpenChange: value => void this.rememberShareBookOpen(snapshot.map.id, value),
       translation: {
         service: this.shareTranslate,
         cache: this.shareTranslationCache,
@@ -1307,6 +1309,14 @@ export default class VisualAgentMapPlugin extends Plugin {
         confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
       }
     }).open();
+  }
+  /** Remembers per book which page its share file opens on; only the mind-map choice is stored. */
+  private async rememberShareBookOpen(mapId: string, value: "read" | "map"): Promise<void> {
+    const rest = (this.settings.shareOpenMapIds ?? []).filter(id => id !== mapId);
+    const next = value === "map" ? [...rest, mapId] : rest;
+    if (next.length) this.settings.shareOpenMapIds = next;
+    else delete this.settings.shareOpenMapIds;
+    await this.saveSettings();
   }
   async activateOutline(source?: VisualAgentMapView): Promise<void> {
     let leaf: WorkspaceLeaf | null = this.app.workspace.getLeavesOfType(OUTLINE_VIEW_TYPE)[0] ?? null;

@@ -356,6 +356,14 @@ test('N1: a data.json that still carries sampleTourVersionSeen loads without err
   assert.equal(result.language, 'en');
 });
 
+test('share book open: shareOpenMapIds keeps only strings and is absent when empty or not an array', () => {
+  const { settingsFromSaved } = load('main.ts', { obsidian });
+  assert.deepEqual(Array.from(settingsFromSaved({ shareOpenMapIds: ['a', 3, null, 'b'] }).shareOpenMapIds), ['a', 'b']);
+  assert.ok(!('shareOpenMapIds' in settingsFromSaved({ shareOpenMapIds: [] })));
+  assert.ok(!('shareOpenMapIds' in settingsFromSaved({ shareOpenMapIds: 'a' })));
+  assert.ok(!('shareOpenMapIds' in settingsFromSaved(null)));
+});
+
 // ---- Settings page groups and pages (Obsidian 1.13 type: group / page) ----
 function groupedTab(overrides = {}) {
   const { VisualAgentMapSettingTab } = load('ui/settings-tab.ts', { obsidian: { ...obsidian, PluginSettingTab: class { hide() {} }, Setting: class {}, Modal: class {} } });

@@ -78,6 +78,8 @@ export interface Settings {
   codexUsageNoticeSeen: boolean;
   claudeUsageNoticeSeen: boolean;
   aiExchangeLoggingEnabled: boolean;
+  /** Illustrated books whose share file opens on the mind map; a book not listed opens on the reading page. */
+  shareOpenMapIds?: string[];
   markdownSelectionAiAutoOpen: boolean;
   /** Add diagrams after research (default on): the chart step after a note or an AIM conclusion is written. */
   addDiagramsAfterResearch: boolean;

@@ -92,6 +92,8 @@ export interface ShareSource {
 export interface ShareOptionsInput {
   includeDetail: boolean;
   includeImages: boolean;
+  /** Passed on only when the map is an illustrated book; ignored for any other map. */
+  bookOpen?: "read" | "map";
 }
 export type ShareProgress =
   | { phase: "render"; done: number; total: number }
@@ -1122,7 +1124,8 @@ export class ShareExporter {
       imageAssets: Object.fromEntries(this.imageNames),
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),
-      plainText: plainWikilinks
+      plainText: plainWikilinks,
+      ...(this.source.map.bookPipeline !== undefined && options.bookOpen ? { bookOpen: options.bookOpen } : {})
     });
     return { payload, failed, notesWithContent, undrawn, blocked };
   }

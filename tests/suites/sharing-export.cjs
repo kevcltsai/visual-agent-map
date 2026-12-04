@@ -617,6 +617,17 @@ test('share exporter assemble: a note\'s markers reach the payload node, a note 
   assert.equal(result.payload.version, 1);
 });
 
+test('share exporter assemble: bookOpen reaches the payload only for an illustrated book', () => {
+  class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
+  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
+  const map = { id: 'map-1', title: 'Map', outputLanguage: 'en', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', path: 'Folder/A.md', parentId: null, x: 0, y: 0, collapsed: false }] };
+  const notes = new Map([['a', { title: 'A', summary: 'S', status: 'idea', model: '' }]]);
+  const run = (m, extra) => new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, { map: m, notes, mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en' }).assemble({ includeDetail: true, includeImages: false, ...extra });
+  assert.equal('book' in run(map, { bookOpen: 'read' }).payload, false, 'an ordinary map never carries book');
+  assert.deepEqual(plain(run({ ...map, bookPipeline: {} }, { bookOpen: 'map' }).payload.book), { open: 'map' });
+  assert.equal('book' in run({ ...map, bookPipeline: {} }, {}).payload, false);
+});
+
 test('share exporter: a blocked file names the topics whose text set off the leak gate, a clean file names none', () => {
   class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
   const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });

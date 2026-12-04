@@ -158,6 +158,9 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     codexUsageNoticeSeen: saved?.codexUsageNoticeSeen === true,
     claudeUsageNoticeSeen: saved?.claudeUsageNoticeSeen === true,
     aiExchangeLoggingEnabled: saved?.aiExchangeLoggingEnabled === true,
+    ...(Array.isArray(saved?.shareOpenMapIds) && saved.shareOpenMapIds.some(id => typeof id === "string")
+      ? { shareOpenMapIds: saved.shareOpenMapIds.filter((id): id is string => typeof id === "string") }
+      : {}),
     markdownSelectionAiAutoOpen: saved?.markdownSelectionAiAutoOpen !== false,
     addDiagramsAfterResearch: saved?.addDiagramsAfterResearch !== false,
     workspaceInitialized: saved ? saved.workspaceInitialized !== false : false,

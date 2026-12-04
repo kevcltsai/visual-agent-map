@@ -276,6 +276,8 @@ export interface SharePayload {
   defaultLanguage?: string;
   /** Optional. Map-level text per translated language. */
   translations?: Record<string, ShareMapTranslation>;
+  /** Optional (book-share-reading-mode): present only for an illustrated book shared with full notes; the page the file opens on. `version` stays 1. */
+  book?: { open: "read" | "map" };
 }
 
 /** What the exporter hands over per note. Only these fields can reach the file. */
@@ -324,6 +326,8 @@ export interface ShareOptions {
   refTitles?: Readonly<Record<string, string | null>>;
   /** Turns free text into plain text (the exporter passes `plainWikilinks`); identity when absent. */
   plainText?: (text: string) => string;
+  /** Illustrated book only (the exporter decides): the page the file opens on. Written only together with includeDetail. */
+  bookOpen?: "read" | "map";
 }
 
 export class ShareError extends Error {
@@ -694,6 +698,7 @@ export function buildSharePayload(
     ...(relations.length ? { relations } : {}),
     ...(boundaries.length ? { boundaries } : {}),
     ...(attachments.length ? { attachments } : {}),
+    ...(options.includeDetail && options.bookOpen ? { book: { open: options.bookOpen } } : {}),
     assets
   };
 }

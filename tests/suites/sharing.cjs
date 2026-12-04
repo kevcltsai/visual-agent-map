@@ -60,6 +60,16 @@ test('sharing: an analysis root carries treeKind in the payload, other maps stay
   assert.equal(branchDirectionResolver(viewerNodes, 'right')(child.id), 'down');
 });
 
+test('sharing: payload.book appears only with bookOpen and full notes, and serializes round-trip', () => {
+  const { notesById } = cleanedNotes();
+  const plainPayload = format.buildSharePayload(fixtureMap(), notesById, options());
+  assert.equal('book' in plainPayload, false, 'no bookOpen: no key');
+  assert.deepEqual(plain(format.buildSharePayload(fixtureMap(), notesById, { ...options(), bookOpen: 'read' }).book), { open: 'read' });
+  assert.deepEqual(plain(format.buildSharePayload(fixtureMap(), notesById, { ...options(), bookOpen: 'map' }).book), { open: 'map' });
+  const structureOnly = format.buildSharePayload(fixtureMap(), notesById, { ...options(), includeDetail: false, includeImages: false, bookOpen: 'read' });
+  assert.equal('book' in structureOnly, false, 'without full notes there is no reading page');
+});
+
 test('sharing: payload has only the Spec fields and the 7 content kinds survive cleaning', () => {
   const { notesById } = cleanedNotes();
   const payload = format.buildSharePayload(fixtureMap(), notesById, options());

@@ -46,7 +46,7 @@ export interface ShareExporterLike {
   ensureRendered(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void>;
   ensureImages(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void>;
   assemble(
-    options: { includeDetail: boolean; includeImages: boolean },
+    options: { includeDetail: boolean; includeImages: boolean; bookOpen?: "read" | "map" },
     translation?: AttachTranslationsOptions
   ): ShareBuildResult;
   dispose(): void;
@@ -133,6 +133,10 @@ export interface ShareModalOptions {
   createExporter?: (app: App, source: ShareSource) => ShareExporterLike;
   /** Absent: the dialog offers no translated versions. */
   translation?: ShareTranslationHost;
+  /** Illustrated book only: the page the file opens on last time (absent: reading). */
+  bookOpen?: "read" | "map";
+  /** Called when the reader picks the page the file opens on; the plugin remembers it per book. */
+  onBookOpenChange?: (value: "read" | "map") => void;
 }
 
 /**
@@ -144,6 +148,8 @@ export class ShareModal extends Modal {
   private readonly exporter: ShareExporterLike;
   private includeDetail = SHARE_DEFAULT_INCLUDE_DETAIL;
   private includeImages = true;
+  private bookOpen: "read" | "map" = "read";
+  private bookOpenSetting: Setting | null = null;
   private fullToggle!: ToggleComponent;
   private readonly sourceLanguage: ShareOriginalLanguage;
   private picked = new Set<ShareTranslationLanguage>();
@@ -190,6 +196,7 @@ export class ShareModal extends Modal {
     private readonly options: ShareModalOptions
   ) {
     super(app);
+    this.bookOpen = options.bookOpen === "map" ? "map" : "read";
     this.sourceLanguage = options.translation ? originalLanguage(options.source, options.language) : options.language;
     this.exporter =
       options.createExporter?.(app, options.source) ??
@@ -226,6 +233,22 @@ export class ShareModal extends Modal {
           this.restart();
         });
       });
+    if (this.options.source.map.bookPipeline !== undefined) {
+      this.bookOpenSetting = new Setting(this.contentEl)
+        .setName(t("share.option_book_open_name"))
+        .setDesc(t("share.option_book_open_desc"))
+        .addDropdown(dropdown => {
+          dropdown
+            .addOption("read", t("share.option_book_open_read"))
+            .addOption("map", t("share.option_book_open_map"))
+            .setValue(this.bookOpen)
+            .onChange(value => {
+              this.bookOpen = value === "map" ? "map" : "read";
+              this.options.onBookOpenChange?.(this.bookOpen);
+              this.reassemble();
+            });
+        });
+    }
     if (this.options.translation && this.exporter.translationSource) this.openTranslationSection();
     this.detailsEl = this.contentEl.createDiv({ cls: "vam-share-preview", attr: { "aria-live": "polite" } });
     this.warningsEl = this.contentEl.createDiv({ cls: "vam-share-warnings" });
@@ -378,9 +401,25 @@ export class ShareModal extends Modal {
     }
     this.render();
   }
+  private exportOptions(): { includeDetail: boolean; includeImages: boolean; bookOpen?: "read" | "map" } {
+    return {
+      includeDetail: this.includeDetail,
+      includeImages: this.includeImages,
+      ...(this.bookOpenSetting && this.includeDetail ? { bookOpen: this.bookOpen } : {})
+    };
+  }
+
+  /** Only the opening page changed: assemble again from what is cached; the translation and the build stay. */
+  private reassemble(): void {
+    if (this.busy || this.closed) return;
+    if (this.phase === "done") this.applyTranslation();
+    else this.refreshOriginal();
+    this.render();
+  }
+
   private refreshOriginal(): void {
     try {
-      this.result = this.exporter.assemble({ includeDetail: this.includeDetail, includeImages: this.includeImages });
+      this.result = this.exporter.assemble(this.exportOptions());
     } catch {
       this.result = null;
       this.failed = true;
@@ -537,10 +576,7 @@ export class ShareModal extends Modal {
   /** Builds the file with the chosen translated languages and scans all of it again (fail closed). */
   private applyTranslation(): void {
     try {
-      this.result = this.exporter.assemble(
-        { includeDetail: this.includeDetail, includeImages: this.includeImages },
-        this.translationArg()
-      );
+      this.result = this.exporter.assemble(this.exportOptions(), this.translationArg());
       this.failed = false;
     } catch {
       this.result = null;
@@ -689,7 +725,7 @@ export class ShareModal extends Modal {
       }
       // Let the dialog paint the last progress line before the synchronous assembly and scans.
       await pause(ticket, 0);
-      const result = this.exporter.assemble({ includeDetail: this.includeDetail, includeImages: this.includeImages });
+      const result = this.exporter.assemble(this.exportOptions());
       if (!ticket.isCurrent()) return;
       this.result = result;
       this.busy = false;
@@ -726,6 +762,10 @@ export class ShareModal extends Modal {
     if (!this.busy) this.restoreDropFocus = false;
     const locked = this.saving || this.translating;
     this.lockToggle(this.fullSetting, this.fullToggle, locked);
+    if (this.bookOpenSetting) {
+      this.bookOpenSetting.settingEl.hidden = !this.includeDetail;
+      this.bookOpenSetting.setDisabled(locked);
+    }
     this.lockToggle(this.imagesSetting, this.imagesToggle, locked || !this.includeDetail);
     for (const [language, { setting, toggle }] of this.languageToggles)
       this.lockToggle(setting, toggle, locked || language === this.sourceLanguage);

@@ -306,7 +306,9 @@ export function gate2Cards(input: {
         ? { failureText: reasonOf(issue, proof), failureLines: reasonLinesOf(issue, proof) }
         : {}),
       structureUnmet:
-        checked && structure && !kept ? structure[1].split(" ").filter(token => !isPictureNoticeToken(token)).length : 0,
+        checked && structure && !kept
+          ? structure[1].split(" ").filter(token => !isPictureNoticeToken(token)).length
+          : 0,
       factsOpen:
         checked && !kept
           ? (proof?.items ?? []).filter(item => item.type === "fact" && item.status !== "met").length

@@ -105,6 +105,8 @@ export function bookCallCap(cards: number): number {
 export function bookFinishTokens(chapters: number, wholeBook: boolean): number {
   const n = Math.max(0, Math.floor(chapters));
   const per = bookChapterCalls();
-  const calls = n * (per.write + per.images + per.look + per.diagram + per.proof + per.aiProof) + (wholeBook ? 1 + 2 * MAX_AI_FIX_ROUNDS : 0);
+  const calls =
+    n * (per.write + per.images + per.look + per.diagram + per.proof + per.aiProof) +
+    (wholeBook ? 1 + 2 * MAX_AI_FIX_ROUNDS : 0);
   return Math.ceil(calls * BOOK_RETRY_ALLOWANCE) * BOOK_TOKENS_PER_CALL;
 }

@@ -124,7 +124,9 @@ export class BookRefindSlot {
       if (this.disposed) return { replaced: false, none: false, reason: t("ui.book_refind_cancelled") };
       return this.done(result, link?.doneMessage, !link);
     } catch (error) {
-      const reason = this.failed(job, error);
+      // An annotation on a picture the reader put in says where another picture can come from (the menu keeps its refusal).
+      const reason =
+        link && this.ports.codeOf(error) === "not_slot" ? t("ui.annotation_picture_not_book") : this.failed(job, error);
       if (!this.disposed && !link) this.ports.notice(reason);
       return { replaced: false, none: false, reason };
     } finally {
@@ -140,8 +142,6 @@ export class BookRefindSlot {
     const code = this.ports.codeOf(error);
     if (code === "cancelled" && job.timedOut && !job.cancelled) return t("ui.book_refind_timeout");
     if (code === "cancelled") return t("ui.book_refind_cancelled");
-    // A picture the reader put in is not searched again: the annotation says where another picture can come from instead.
-    if (code === "not_slot") return t("ui.annotation_picture_not_book");
     if (code) return this.ports.refusalText(error);
     return t("ui.book_refind_failed_0", this.ports.reasonText(error));
   }

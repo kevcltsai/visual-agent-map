@@ -3988,7 +3988,8 @@ export class BookPipelineRuns {
     try {
       return await this.liveJob(drive, nodeId, "proof", () => this.aiChapterWork(drive, nodeId, want, rerun, again));
     } finally {
-      if (!this.dead(drive)) await drive.store.commit(state => ({ state: endInflight(state, `ai:${nodeId}`), accepted: true }));
+      if (!this.dead(drive))
+        await drive.store.commit(state => ({ state: endInflight(state, `ai:${nodeId}`), accepted: true }));
     }
   }
   private async aiChapterWork(
@@ -4247,7 +4248,8 @@ export class BookPipelineRuns {
     try {
       return await this.liveJob(drive, BOOK_PROOF_BUSY, "proof", () => this.aiBookWork(drive, want, again));
     } finally {
-      if (!this.dead(drive)) await drive.store.commit(state => ({ state: endInflight(state, "ai:book"), accepted: true }));
+      if (!this.dead(drive))
+        await drive.store.commit(state => ({ state: endInflight(state, "ai:book"), accepted: true }));
     }
   }
   /** Records a job in the drive's live list (the progress model's running lights and clocks) for as long as `work` runs. */

@@ -1561,6 +1561,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Share dialog (Sharing P1) */
+.modal .setting-item[hidden] { display: none; }
 .vam-share-render-host { position: fixed; left: -10000px; top: 0; width: 800px; visibility: hidden; pointer-events: none; }
 .vam-share-preview { margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
 .vam-share-size { font-weight: var(--font-semibold); }

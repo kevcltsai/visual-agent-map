@@ -16991,8 +16991,11 @@ export class VisualAgentMapView extends ItemView {
     this.coverObserver = null;
     this.coverPending = new WeakSet();
   }
-  /** Cover pictures that finished loading, by source: a redraw moves them into the new cards instead of loading them again. */
-  private loadedCovers?: Map<string, HTMLImageElement>;
+  /**
+   * Cover pictures that finished loading, by source (one per card that shows it): a redraw moves them into the new cards
+   * instead of loading them again.
+   */
+  private loadedCovers?: Map<string, Set<HTMLImageElement>>;
   private releaseCardCover(card: HTMLElement): void {
     const cover = cardCovers.get(card);
     if (!cover) return;
@@ -17056,8 +17059,8 @@ export class VisualAgentMapView extends ItemView {
     const known = coverShapes.get(imagePath);
     // A redraw (a runner write, a progress step) would rebuild a picture already on screen and blank it while it loads lazily
     // again: the decoded picture of the card that just left the page moves into the new frame instead.
-    const loaded = this.loadedCovers?.get(source);
-    if (loaded && !loaded.isConnected) {
+    const loaded = [...(this.loadedCovers?.get(source) ?? [])].find(item => !item.isConnected);
+    if (loaded) {
       (windowEl ?? frame).appendChild(loaded);
       if (known) placeCoverFrame({ frame, window: windowEl, img: loaded }, known, mask);
       cardCovers.set(card, { frame, img: loaded, position });
@@ -17084,7 +17087,8 @@ export class VisualAgentMapView extends ItemView {
     // The real shape arrives with the picture: size the frame once, then lay the card out and redraw the lines once.
     img.addEventListener("load", () => {
       if (!current()) return;
-      (this.loadedCovers ??= new Map()).set(source, img);
+      const loadedCovers = (this.loadedCovers ??= new Map());
+      loadedCovers.set(source, (loadedCovers.get(source) ?? new Set()).add(img));
       const shape = coverFrameRatio(img.naturalWidth, img.naturalHeight) && img.naturalWidth / img.naturalHeight;
       if (!shape || frame.hasClass("is-sized")) return;
       coverShapes.set(imagePath, shape);

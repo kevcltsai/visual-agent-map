@@ -1020,13 +1020,14 @@ export function startEbook(doc: Document): void {
   let boxOpener: HTMLElement | null = null;
   let boxPage = 0;
   let boxSpot: HTMLElement | null = null;
+  let boxWidth = 0;
   const boxOpen = (): boolean => box !== null && !box.hidden;
   function closePicture(): void {
     if (!box || box.hidden) return;
     box.hidden = true;
     doc.documentElement.classList.remove("eb-lightbox-open");
     // A resize while the picture was open re-laid the book out: return to the page that now holds where the reader was.
-    const returnTo = boxSpot?.isConnected ? pageOf(boxSpot) : boxPage;
+    const returnTo = boxWidth !== pageWidth && boxSpot?.isConnected ? pageOf(boxSpot) : boxPage;
     if (pageIndex !== returnTo) showPage(returnTo, true);
     boxPicture.removeAttribute("src");
     const back = boxOpener;
@@ -1069,6 +1070,7 @@ export function startEbook(doc: Document): void {
     boxOpener = image;
     boxPage = pageIndex;
     boxSpot = firstOnPage();
+    boxWidth = pageWidth;
     box.hidden = false;
     doc.documentElement.classList.add("eb-lightbox-open");
     boxClose.focus({ preventScroll: true });

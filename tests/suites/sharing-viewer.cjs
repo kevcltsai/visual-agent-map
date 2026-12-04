@@ -4310,3 +4310,32 @@ test('sharing ebook reader: turning a phone sideways keeps the paragraph the rea
   assert.ok(report.before.first && report.before.folio[0] === 7, `six turns from the cover: ${JSON.stringify(report)}`);
   assert.equal(report.shown, true, `after turning the phone sideways the same paragraph is on the shown page: ${JSON.stringify(report)}`);
 });
+
+test('sharing ebook reader: closing the picture box on a page that starts mid-paragraph stays on that page (headless Chrome, 375x640)', async t => {
+  // True when the shown page begins inside a paragraph that started on the page before.
+  const MID = `(() => { const box = document.querySelector('.eb-flow').parentElement.getBoundingClientRect();
+    for (const e of document.querySelectorAll('.eb-flow p, .eb-flow h2, .eb-flow h3, .eb-flow figure')) { const rs = Array.from(e.getClientRects()).filter(r => r.width > 0);
+      if (rs.some(r => r.left >= box.left - 2 && r.left < box.left + box.width - 2)) { if (!(rs[0].left < box.left - 2)) return false; break; } }
+    const img = Array.from(document.querySelectorAll('.eb-flow .eb-prose img')).find(i => { const r = i.getBoundingClientRect(); const mid = r.left + r.width / 2; return r.width > 0 && mid > box.left && mid < box.left + box.width; });
+    if (!img) return false; img.dataset.testPick = '1'; return true; })()`;
+  const report = await ebookPage(t, 'ebook-box-mid', 375, 640, async ({ evaluate, key }) => {
+    let found = false;
+    for (let i = 0; i < 60 && !found; i++) { await key('ArrowRight'); await EB_PAUSE(100); found = await evaluate(MID); }
+    const before = await evaluate(EB_FOLIO);
+    await evaluate(`document.querySelector('img[data-test-pick]').click()`);
+    await EB_PAUSE(250);
+    const open = await evaluate(`!document.querySelector('.eb-lightbox').hidden`);
+    await key('Escape');
+    await EB_PAUSE(250);
+    return { found, before, open, after: await evaluate(EB_FOLIO) };
+  }, variantFile('ebook-box-mid', data => {
+    // One paragraph longer than a page, then a small picture: the page after the paragraph's first starts mid-paragraph
+    // and shows the picture.
+    data.assets.pic = pngDataUri(40, 30, [180, 60, 60]);
+    const long = Array.from({ length: 30 }, (_, i) => `Sentence ${i + 1} of a long paragraph that runs on to the next page.`).join(' ');
+    Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: `<p>${long}</p><p><img src="vam-asset:pic" alt="pic mid"></p><p>After the picture.</p>` });
+  }));
+  if (!report) return;
+  assert.deepEqual([report.found, report.open], [true, true], JSON.stringify(report));
+  assert.deepEqual(report.after, report.before, `closing the picture box shows the page it was opened on: ${JSON.stringify(report)}`);
+});

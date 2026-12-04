@@ -34,6 +34,10 @@ export const bookFixtureCards = [
 // small: root + 2 chapters only (3 cards), cheap enough for a live run that reaches gate 1 and gate 2 in a few dozen AI calls.
 export const bookSmallCards = bookFixtureCards.filter(card => ["book-root", "book-ch1", "book-ch2"].includes(card.id));
 
+// small with sections: root + chapter 3 and its 2 sections (4 cards), the cheapest live run that has a chapter page and a read-through.
+export const BOOK_SMALL_SECTIONS_TOPIC = "Book Fixture Small Sections";
+export const bookSmallSectionsCards = bookFixtureCards.filter(card => ["book-root", "book-ch3", "book-ch3-s1", "book-ch3-s2"].includes(card.id));
+
 export const BOOK_STRUCTURE_TOPIC = "Book Fixture Structure";
 export const BOOK_LOCKED_DETAIL = "這是我自己寫的存錢筆記：每個月先存三成，再花剩下的。";
 
@@ -48,10 +52,10 @@ export const bookStructureCards = [
   { id: "book-mine", title: "我的存錢筆記", parent: "book-root", x: 360, y: 240, detail: BOOK_LOCKED_DETAIL }
 ];
 
-export function bookFixtureFiles(workspaceRoot = "Agent Workspace", { small = false, structure = false } = {}) {
-  const topic = structure ? BOOK_STRUCTURE_TOPIC : small ? BOOK_SMALL_TOPIC : BOOK_FIXTURE_TOPIC;
-  const cards = structure ? bookStructureCards : small ? bookSmallCards : bookFixtureCards;
-  const topicId = structure ? "book-fixture-structure" : small ? "book-fixture-small" : "book-fixture";
+export function bookFixtureFiles(workspaceRoot = "Agent Workspace", { small = false, structure = false, smallSections = false } = {}) {
+  const topic = structure ? BOOK_STRUCTURE_TOPIC : smallSections ? BOOK_SMALL_SECTIONS_TOPIC : small ? BOOK_SMALL_TOPIC : BOOK_FIXTURE_TOPIC;
+  const cards = structure ? bookStructureCards : smallSections ? bookSmallSectionsCards : small ? bookSmallCards : bookFixtureCards;
+  const topicId = structure ? "book-fixture-structure" : smallSections ? "book-fixture-small-sections" : small ? "book-fixture-small" : "book-fixture";
   const folder = `${workspaceRoot}/Topics/${topic}`;
   const nodes = cards.map(card => ({ id: card.id, path: `${folder}/Notes/${card.id}.md`, parentId: card.parent, x: card.x, y: card.y, collapsed: false }));
   const mapJson = { version: 1, id: topicId, title: topic, viewport: { x: 0, y: 0, zoom: 1 }, nodes };
@@ -63,11 +67,11 @@ export function bookFixtureFiles(workspaceRoot = "Agent Workspace", { small = fa
   return { mapPath: `${folder}/Map.md`, map, notes };
 }
 
-export function seedBookMap({ vault, workspaceRoot = "Agent Workspace", owner = canonicalVault, small = false, structure = false } = {}) {
+export function seedBookMap({ vault, workspaceRoot = "Agent Workspace", owner = canonicalVault, small = false, structure = false, smallSections = false } = {}) {
   if (!vault) throw new Error("seedBookMap needs a vault.");
   if (resolve(vault) === resolve(owner)) throw new Error(`Refusing to seed ${vault}: it is the owner's testing vault.`);
   if (!existsSync(join(vault, marker))) throw new Error(`${vault} is not a harness-owned test vault (no ${marker}); create it with test-harness --session=<name> first.`);
-  const files = bookFixtureFiles(workspaceRoot, { small, structure });
+  const files = bookFixtureFiles(workspaceRoot, { small, structure, smallSections });
   const targets = [{ path: files.mapPath, text: files.map }, ...files.notes];
   const present = targets.filter(target => existsSync(join(vault, target.path)));
   if (present.length === targets.length && present.every(target => readFileSync(join(vault, target.path), "utf8") === target.text)) return { vault, mapPath: files.mapPath, created: false, openExpression: openExpression(files.mapPath) };
@@ -78,14 +82,14 @@ export function seedBookMap({ vault, workspaceRoot = "Agent Workspace", owner = 
 
 export const openExpression = mapPath => `app.plugins.plugins['visual-agent-map'].openMapInNewTab(${JSON.stringify(mapPath)}).then(view=>!!view)`;
 
-export const usage = "Usage: node scripts/book-fixture.mjs --session=<name> | --vault=<path>  [--small | --structure]   (--small: root + 2 chapters, for cheap live runs; --structure: the structure-edit fixture)";
+export const usage = "Usage: node scripts/book-fixture.mjs --session=<name> | --vault=<path>  [--small | --small-sections | --structure]   (--small: root + 2 chapters, for cheap live runs; --small-sections: root + 1 chapter with 2 sections, for the chapter-page live run; --structure: the structure-edit fixture)";
 
 export function cli(args) {
   if (args.includes("--help") || args.includes("-h")) return { code: 0, text: `${usage}\n` };
   const option = name => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
   const vault = option("vault") ?? (option("session") ? sessionVault(option("session")) : null);
   if (!vault) return { code: 2, text: `${usage}\n` };
-  try { return { code: 0, text: `${JSON.stringify(seedBookMap({ vault, small: args.includes("--small"), structure: args.includes("--structure") }), null, 2)}\n` }; }
+  try { return { code: 0, text: `${JSON.stringify(seedBookMap({ vault, small: args.includes("--small"), smallSections: args.includes("--small-sections"), structure: args.includes("--structure") }), null, 2)}\n` }; }
   catch (error) { return { code: 2, text: `${error.message}\n` }; }
 }
 

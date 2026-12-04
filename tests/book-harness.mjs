@@ -128,6 +128,22 @@ test("book seeder --small: root + 2 chapters in its own topic folder, every card
   assert.match(seedCli([`--vault=${vault}`, "--small"]).text, /"created": false/);
 });
 
+test("book seeder --small-sections: root + 1 chapter with 2 sections in its own topic folder", () => {
+  const vault = tempVault();
+  const { mapPath, created } = seedBookMap({ vault, smallSections: true });
+  assert.equal(created, true);
+  assert.match(mapPath, /Book Fixture Small Sections\/Map\.md$/);
+  const map = JSON.parse(/```agent-map\n([\s\S]*?)\n```/.exec(readFileSync(join(vault, mapPath), "utf8"))[1]);
+  assert.equal(map.nodes.length, 4);
+  const root = map.nodes.find(node => !node.parentId);
+  const chapters = map.nodes.filter(node => node.parentId === root.id);
+  assert.equal(chapters.length, 1);
+  assert.equal(map.nodes.filter(node => node.parentId === chapters[0].id).length, 2, "the chapter has two sections");
+  assert.equal(readdirSync(join(vault, mapPath, "../Notes")).length, 4);
+  assert.equal(seedBookMap({ vault, small: true }).created, true, "the --small fixture sits beside it without colliding");
+  assert.match(seedCli([`--vault=${vault}`, "--small-sections"]).text, /"created": false/);
+});
+
 test("book seeder --structure: root + 5 chapters (one section), only the hand-written card has a Detail", () => {
   const vault = tempVault();
   const { mapPath, created } = seedBookMap({ vault, structure: true });

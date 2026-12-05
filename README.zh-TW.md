@@ -8,7 +8,11 @@
 
 [**開始使用**](#開始使用) · [查看最新正式版](https://github.com/kevcltsai/visual-agent-map/releases/latest) · [安裝指南](INSTALL.md)
 
-<video src="https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889" width="0" height="0" preload="none" style="display:none"></video>
+<div hidden style="display:none">
+
+https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
+
+</div>
 
 <video src="https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/vam-intro.mp4" controls preload="metadata" width="100%"></video>
 

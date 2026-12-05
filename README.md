@@ -8,7 +8,11 @@ Start with a question, a topic or a picture. VAM's AI lays it out as a visual ma
 
 [**Get started**](#get-started) · [Latest release](https://github.com/kevcltsai/visual-agent-map/releases/latest) · [Installation guide](INSTALL.md)
 
-<video src="https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889" width="0" height="0" preload="none" style="display:none"></video>
+<div hidden style="display:none">
+
+https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
+
+</div>
 
 <video src="https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/vam-intro.mp4" controls preload="metadata" width="100%"></video>
 

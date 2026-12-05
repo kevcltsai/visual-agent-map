@@ -10,6 +10,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 
+// Same decision as esbuild.config.mjs (scripts/release-channel.mjs is ESM, so the CJS tests read the same two files).
+function releaseBuild() {
+  const env = process.env.VAM_RELEASE_BUILD;
+  if (env === '0') return false;
+  if (env === '1') return true;
+  try {
+    const dir = path.resolve(__dirname, '..');
+    const release = JSON.parse(fs.readFileSync(path.join(dir, 'release-channel.json'), 'utf8')).release;
+    return release === JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).version;
+  } catch { return false; }
+}
+
 const cache = new Map();
 const cacheEnabled = process.env.VAM_TEST_BUILD_CACHE !== '0';
 
@@ -87,7 +99,7 @@ if (depsDir) process.on('exit', () => {
 function buildSync(options) {
   const resolved = { bundle: true, write: false, platform: 'node', format: 'cjs', loader: { '.md': 'text', '.txt': 'text' }, ...(depsDir ? { metafile: true } : {}), ...options };
   resolved.define = {
-    __VAM_RELEASE_BUILD__: process.env.VAM_RELEASE_BUILD === '1' ? 'true' : 'false',
+    __VAM_RELEASE_BUILD__: releaseBuild() ? 'true' : 'false',
     ...(options.define ?? {})
   };
   const key = `${process.cwd()}\0${JSON.stringify(resolved)}`;
@@ -98,4 +110,4 @@ function buildSync(options) {
   return result;
 }
 
-module.exports = { buildSync, recordCachedEntry };
+module.exports = { buildSync, recordCachedEntry, releaseBuild };

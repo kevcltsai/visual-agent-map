@@ -10,6 +10,7 @@ import { build } from "esbuild";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
+import { isReleaseBuild } from "./release-channel.mjs";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -42,7 +43,7 @@ const bundled = await build({
   platform: "node",
   format: "cjs",
   loader: { ".md": "text", ".txt": "text" },
-  define: { __VAM_RELEASE_BUILD__: process.env.VAM_RELEASE_BUILD === "1" ? "true" : "false" },
+  define: { __VAM_RELEASE_BUILD__: isReleaseBuild() ? "true" : "false" },
   external: ["obsidian"],
   logLevel: "warning"
 });

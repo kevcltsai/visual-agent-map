@@ -1272,9 +1272,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for release |UNRELEASED CANDIDATE )[^\n]*<\/p>/, '<p>SOURCE</p>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
-    // Golden values taken from origin/main 2efdaa64. Change them only when the map viewer itself is meant to change.
-    assert.equal(hashOf([]), '9c1b90561efbce6a4c245b1fe610797804dd9415871b44990389983cf6cdbb28');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '697700f16d565ec3d8f73df8f2018896fae9e8e7af8809e57d334388e6ff9c36');
+    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering).
+    assert.equal(hashOf([]), '275489b5da9a6dfe0b465dc8e0d9af27ae6721cb5fb411418ac24c436fcb73cf');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'cdafaf05d3f5180e619722f993a285e23014cea93fe066e00255acf9feae65ca');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

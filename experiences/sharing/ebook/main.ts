@@ -411,10 +411,10 @@ export function startEbook(doc: Document): void {
     // A paragraph whose only element child is a picture takes no first-line indent (a class, since the stylesheet avoids :has).
     for (const para of Array.from(el.querySelectorAll("p")))
       if (para.children.length === 1 && para.children[0].tagName === "IMG") para.classList.add("eb-pic-p");
-    // An svg may carry its own inline width limit or margin; the page frame wins over it.
+    // An svg may carry its own inline width limit or margin; drop them so the stylesheet's page-frame rule applies.
     for (const svg of Array.from(el.querySelectorAll("svg"))) {
-      svg.style.setProperty("max-width", "100%", "important");
-      if (svg.classList.contains("pele-flowchart")) svg.style.setProperty("margin-right", "0", "important");
+      svg.style.removeProperty("max-width");
+      if (svg.classList.contains("pele-flowchart")) svg.style.removeProperty("margin-right");
     }
     return { el, folds, figures };
   }

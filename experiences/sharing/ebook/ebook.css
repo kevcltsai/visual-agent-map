@@ -128,7 +128,7 @@ button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
 .eb-prose pre { overflow-x: auto; font-size: 0.85em; }
 .eb-prose img, .eb-end img { max-width: 100%; height: auto; }
 .eb img, .eb video, .eb canvas { max-width: 100%; height: auto; }
-/* An svg that carries its own inline width limit or margin is overridden from main.ts (setProperty ... "important"). */
+/* An svg that carries its own inline width limit or margin is cleared by main.ts so these rules apply. */
 .eb svg { max-width: 100%; height: auto; }
 .eb svg.pele-flowchart { overflow: hidden; margin-right: 0; }
 .vam-table-scroll { max-width: 100%; margin: 1em 0; overflow-x: auto; }

@@ -51,6 +51,9 @@ jobs:
       - name: Prepare Corresponding Source archive and checksum
         run: npm run release:source -- "$GITHUB_REF_NAME"
 
+      - name: Uploaded files are the committed files
+        run: git diff --exit-code -- main.js styles.css
+
       - name: Generate artifact attestations
         uses: actions/attest@v4
         with:

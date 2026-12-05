@@ -57,7 +57,8 @@ button, select { font: inherit; color: inherit; }
 
 /* ---- the pages: the book flows into columns one screen wide; main.ts shifts the flow by whole pages (--eb-shift) and sets
    the page height (--eb-page-h). The gap equals the side margins, so one page step is exactly one screen width. */
-.eb-pages { position: fixed; top: 40px; left: 0; right: 0; bottom: calc(36px + env(safe-area-inset-bottom, 0px)); overflow: clip; font-size: calc(17px * var(--eb-scale)); --eb-pad-l: max(22px, env(safe-area-inset-left, 0px)); --eb-pad-r: max(22px, env(safe-area-inset-right, 0px)); }
+.eb-pages { position: fixed; top: 40px; left: 0; right: 0; bottom: calc(36px + env(safe-area-inset-bottom, 0px)); overflow: hidden; font-size: calc(17px * var(--eb-scale)); --eb-pad-l: max(22px, env(safe-area-inset-left, 0px)); --eb-pad-r: max(22px, env(safe-area-inset-right, 0px)); }
+@supports (overflow: clip) { .eb-pages { overflow: clip; } }
 .eb-flow { height: 100%; padding: 16px var(--eb-pad-r) 4px var(--eb-pad-l); column-count: 1; column-gap: calc(var(--eb-pad-l) + var(--eb-pad-r)); column-fill: auto; transform: translateX(var(--eb-shift, 0px)); }
 .eb-flow-end { height: 0; }
 .eb-folio { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; align-items: center; justify-content: center; height: calc(36px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--background-primary); font: 12px var(--font-ui); color: var(--text-faint); font-variant-numeric: tabular-nums; pointer-events: none; }
@@ -259,7 +260,7 @@ h4.eb-subtitle { font-size: 1.4em; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-pages { font-size: calc(18px * var(--eb-scale)); }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-book { line-height: 1.55; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-toc-item { grid-template-columns: 5.5em 1fr; }
-html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose p { text-indent: 1.5em; text-align: left; hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 6 2 3; text-wrap: pretty; font-variant-numeric: oldstyle-nums proportional-nums; }
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose p { text-indent: 1.5em; text-align: left; hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 6 2 3; text-wrap: pretty; hanging-punctuation: first allow-end last; font-variant-numeric: oldstyle-nums proportional-nums; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose :is(h1, h2, h3, h4, h5, h6, hr, figure, blockquote, ul, ol, pre, table, .vam-table-scroll, p.vam-picture-paragraph, p.eb-bold-head) + p,
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose > p:first-child,
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose > :is(p.eb-dup, p.vam-picture-paragraph.eb-dup) + p,

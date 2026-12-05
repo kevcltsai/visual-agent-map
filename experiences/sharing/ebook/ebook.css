@@ -300,7 +300,8 @@ html:lang(ko) .eb-prose p { word-break: keep-all; }
   .eb-cover { height: auto; page-break-after: always; }
   .eb-book > .eb-chapter { page-break-before: always; }
   .eb-opener { padding-top: 0; }
-  .eb-fig, .eb-fig img { page-break-inside: avoid; }
+  .eb-fig, .eb-fig img, .eb-prose p.vam-picture-paragraph, .eb-prose :is(h1, h2, h3, h4, h5, h6, p.eb-bold-head), .eb-subtitle { page-break-inside: avoid; }
+  .eb-prose :is(h1, h2, h3, h4, h5, h6, p.eb-bold-head), .eb-subtitle { page-break-after: avoid; }
   .eb-fig img, .eb-prose p.vam-picture-paragraph > img { max-height: 60vh; }
 }
 @media (prefers-reduced-motion: reduce) {

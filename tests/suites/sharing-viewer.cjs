@@ -4435,6 +4435,54 @@ test('sharing ebook reader: closing the picture box on a page that starts mid-pa
   assert.deepEqual(report.after, report.before, `closing the picture box shows the page it was opened on: ${JSON.stringify(report)}`);
 });
 
+test('sharing ebook reader: every turn moves exactly one page, and a page that opens mid-paragraph stays when the flow above it grows (headless Chrome, 375x640)', async t => {
+  const long = n => Array.from({ length: n }, (_, i) => `<p>${'Long paragraph text that runs over several lines of the page. '.repeat(9)}(${i})</p>`).join('');
+  const report = await ebookPage(t, 'ebook-turns', 375, 640, async ({ evaluate }) => {
+    await evaluate(`(async () => {
+    const folio = () => Number(document.querySelector('.eb-folio b').textContent);
+    const all = Number(document.querySelector('.eb-folio').textContent.split('/')[1]);
+    const key = k => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const bad = [];
+    for (let i = 1; i < all; i++) { const before = folio(); key('ArrowRight'); await frame(); if (folio() !== before + 1) bad.push(['next', before, folio()]); }
+    for (let i = all; i > 1; i--) { const before = folio(); key('ArrowLeft'); await frame(); if (folio() !== before - 1) bad.push(['back', before, folio()]); }
+    // A page that opens mid-paragraph stays put when the flow above it grows (the contents fold does that on a turn).
+    key('Home');
+    while (folio() > 1) { key('ArrowLeft'); await frame(); }
+    let mid = null;
+    for (let i = 1; i < all && !mid; i++) {
+      key('ArrowRight'); await frame();
+      const w = document.querySelector('.eb-page').getBoundingClientRect();
+      const p = Array.from(document.querySelectorAll('.eb-book .eb-prose p')).find(e => { const r = e.getBoundingClientRect(); return r.top < w.top - 1 && r.bottom > w.top + 1; });
+      if (p) mid = { page: folio(), p };
+    }
+    let grown = null;
+    if (mid) {
+      const pad = document.createElement('div'); pad.style.height = '3px';
+      document.querySelector('.eb-titlepage').append(pad);
+      await frame(); await frame();
+      const w = document.querySelector('.eb-page').getBoundingClientRect(); const r = mid.p.getBoundingClientRect();
+      grown = { before: mid.page, after: folio(), stillMid: r.top < w.top - 1 && r.bottom > w.top + 1 };
+      pad.remove(); await frame();
+    }
+    window.__ebTurns = { all, bad, grown };
+  })(), 0`);
+    for (let i = 0; i < 300; i++) { const done = await evaluate('window.__ebTurns || null'); if (done) return done; await EB_PAUSE(100); }
+    return { all: 0, bad: ['no result'] };
+  }, variantFile('ebook-turns', data => {
+    const set = (id, patch) => Object.assign(data.nodes.find(node => node.id === id), patch);
+    set('heat', { detailHtml: long(6) });
+    set('maillard', { detailHtml: long(4) });
+    set('water', { detailHtml: long(5) });
+    set('salt', { detailHtml: long(3) });
+  }));
+  if (!report) return;
+  assert.ok(report.all > 8, JSON.stringify(report));
+  assert.deepEqual(report.bad, [], `a turn that is not exactly one page: ${JSON.stringify(report.bad)}`);
+  assert.ok(report.grown, `the book has a page that opens mid-paragraph: ${JSON.stringify(report)}`);
+  assert.deepEqual([report.grown.after, report.grown.stillMid], [report.grown.before, true], `the flow above growing keeps the page that opens mid-paragraph: ${JSON.stringify(report.grown)}`);
+});
+
 test('sharing ebook reader: pictures are not lazy, so a picture arriving late never re-flows the pages being read (headless Chrome, 375x640)', async t => {
   const report = await ebookPage(t, 'ebook-eager', 375, 640, async ({ evaluate }) => evaluate(`({ lazy: document.querySelectorAll('.eb-flow img[loading="lazy"]').length, all: document.querySelectorAll('.eb-flow .eb-prose img[src^="https:"]').length })`),
     variantFile('ebook-eager', data => { Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: '<p>Text.</p><p><img src="https://example.invalid/a.png" alt="web picture"></p><p>More.</p>' }); }));

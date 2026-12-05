@@ -28,6 +28,12 @@ const END_ID = "eb-end";
 /** A horizontal swipe longer than this many pixels turns the page. */
 const SWIPE = 40;
 /** The elements whose position marks a reading spot (the first one on a page is kept across a new layout). */
+/** What a new layout keeps on screen: an element and pages past its first page (`inside`: only while still in it). */
+interface Keep {
+  el: HTMLElement;
+  offset: number;
+  inside?: boolean;
+}
 const SPOT =
   "p, li, h1, h2, h3, h4, h5, h6, figure, blockquote, pre, table, .eb-chno, .eb-chlabel, .eb-toc-item, .eb-next";
 
@@ -226,9 +232,11 @@ export function startEbook(doc: Document): void {
   /** A jump keeps its target as the current place while the reader stays on the page it showed. */
   let jump: { id: string; page: number } | null = null;
   /** The element (and pages past it) a new layout must keep on screen; null once the reader turns a page. */
-  let hold: { el: HTMLElement; offset: number } | null = null;
+  let hold: Keep | null = null;
   /** The first element of the page the reader turned to, taken in that layout: what a resize keeps on screen. */
   let spot: HTMLElement | null = null;
+  /** Pages from the spot's first page to the page the reader is on (a paragraph that began on an earlier page). */
+  let spotOffset = 0;
   let frame = 0;
   let pageIndex = 0;
   let pageCount = 1;
@@ -418,7 +426,11 @@ export function startEbook(doc: Document): void {
     // nor does one with nothing in it (it has no line, so the indent would fall on the next paragraph).
     for (const para of Array.from(el.querySelectorAll("p"))) {
       if (para.children.length === 1 && para.children[0].tagName === "IMG") para.classList.add("eb-pic-p");
-      else if (!para.children.length && !(para.textContent ?? "").trim()) para.classList.add("eb-blank");
+      else if (
+        !(para.textContent ?? "").trim() &&
+        !para.querySelector("img, svg, video, audio, canvas, iframe, picture, br")
+      )
+        para.classList.add("eb-blank");
     }
     // An svg may carry its own inline width limit or margin; drop them so the stylesheet's page-frame rule applies.
     for (const svg of Array.from(el.querySelectorAll("svg"))) {
@@ -874,16 +886,29 @@ export function startEbook(doc: Document): void {
         if ((rect.width > 0 || rect.height > 0) && rect.top - origin < to && rect.bottom - origin > from) return el;
     return null;
   }
-  const spotToKeep = (): { el: HTMLElement; offset: number } | null => {
+  const spotToKeep = (): Keep | null => {
     if (hold) return hold;
-    const el = pageIndex > 0 ? (spot?.isConnected ? spot : firstOnPage()) : null;
+    if (pageIndex > 0 && spot?.isConnected) return { el: spot, offset: spotOffset, inside: true };
+    const el = pageIndex > 0 ? firstOnPage() : null;
     return el ? { el, offset: 0 } : null;
   };
+  /** The page an element ends on (its last box). */
+  function lastPageOf(el: Element): number {
+    if (!flow) return 0;
+    const boxes = Array.from(el.getClientRects()).filter(rect => rect.width > 0 || rect.height > 0);
+    const box = boxes[boxes.length - 1];
+    return box ? pageAt(pages, box.bottom - flow.getBoundingClientRect().top - 2) : pageOf(el);
+  }
   function relayout(keep = spotToKeep()): void {
     frame = 0;
     if (!flow) return;
     measure();
-    const target = keep?.el.isConnected ? pageOf(keep.el) + keep.offset : Math.min(pageIndex, pageCount - 1);
+    // A spot inside a paragraph that began on an earlier page keeps that many pages past its start, within the paragraph.
+    const target = keep?.el.isConnected
+      ? keep.inside
+        ? Math.min(pageOf(keep.el) + keep.offset, lastPageOf(keep.el))
+        : pageOf(keep.el) + keep.offset
+      : Math.min(pageIndex, pageCount - 1);
     hold = keep?.el.isConnected ? keep : null;
     if (jump) jump = { id: jump.id, page: Math.min(target, pageCount - 1) };
     showPage(target, true);
@@ -905,6 +930,7 @@ export function startEbook(doc: Document): void {
       hold = null;
       jump = null;
       spot = pageIndex > 0 ? firstOnPage() : null;
+      spotOffset = spot ? Math.max(pageIndex - pageOf(spot), 0) : 0;
     }
     update();
     savePage();

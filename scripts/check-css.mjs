@@ -25,6 +25,12 @@ export const FILES = lintedFiles(execFileSync("git", ["ls-files", "-z", "--", "*
 // Findings we accept, each with a reason: scripts/scan-baseline.json = [{ file, rule, reason }]. `rule` is the doiuse feature id,
 // "important", "has", "all", "duplicate-property" or "token". Matching is by file and rule, never by line number.
 export const BASELINE_FILE = "scripts/scan-baseline.json";
+// Each entry also needs `owner_approved`: "<YYYY-MM-DD> owner：<the owner's words>". An entry without it still passes `npm run lint`
+// (with a warning) but fails `npm run check:scan`, so no release ships an exception the owner has not approved (owner 2026-12-05).
+export const OWNER_APPROVED = /^\d{4}-\d{2}-\d{2} owner：\S.{3,}/;
+export function unapprovedBaseline(entries) {
+  return entries.filter((entry) => !OWNER_APPROVED.test(entry.owner_approved ?? ""));
+}
 export function loadBaseline() {
   return JSON.parse(readFileSync(path.join(root, BASELINE_FILE), "utf8"));
 }
@@ -142,6 +148,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       failures++;
     }
   });
+  for (const entry of unapprovedBaseline(baseline)) process.stderr.write(`warning: ${BASELINE_FILE}: "${entry.rule}" in ${entry.file} has no owner_approved; npm run check:scan refuses it.\n`);
   if (failures) process.exit(1);
   process.stdout.write(`CSS lint: no !important, :has, all, or partially supported browser feature (${BROWSERS.join(", ")}) in ${FILES.join(", ")} (accepted: ${baseline.length} baseline entries in ${BASELINE_FILE}).\n`);
 }

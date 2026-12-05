@@ -27,13 +27,13 @@ const UNKNOWN_ORIGINAL = "und";
 const END_ID = "eb-end";
 /** A horizontal swipe longer than this many pixels turns the page. */
 const SWIPE = 40;
-/** The elements whose position marks a reading spot (the first one on a page is kept across a new layout). */
 /** What a new layout keeps on screen: an element and pages past its first page (`inside`: only while still in it). */
 interface Keep {
   el: HTMLElement;
   offset: number;
   inside?: boolean;
 }
+/** The elements whose position marks a reading spot (the first one on a page is kept across a new layout). */
 const SPOT =
   "p, li, h1, h2, h3, h4, h5, h6, figure, blockquote, pre, table, .eb-chno, .eb-chlabel, .eb-toc-item, .eb-next";
 

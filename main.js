@@ -5138,6 +5138,10 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb-credit { display: block; font-size: 12px; color: var(--text-faint); }
 .eb-credit .vam-image-source { display: block; }
 .eb-prose img[role="button"] { cursor: zoom-in; }
+/* A picture set inside a paragraph with its caption lines: same rule as a figure, it never splits and leaves room for the caption. */
+.eb-prose p.vam-picture-paragraph { break-inside: avoid; }
+.eb-prose p.vam-picture-paragraph > img + br { display: none; }
+.eb-prose p.vam-picture-paragraph > img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(var(--eb-page-h, 75svh) - 8em); margin: 0 auto 0.5em; }
 
 /* ---- chapter end */
 .eb-chapter-end { padding-bottom: 8px; }
@@ -5278,7 +5282,7 @@ html:lang(ko) .eb-prose p { text-indent: 1em; word-break: keep-all; }
   .eb-book > .eb-chapter { break-before: page; }
   .eb-opener { padding-top: 0; }
   .eb-fig, .eb-fig img { break-inside: avoid; }
-  .eb-fig img { max-height: 60vh; }
+  .eb-fig img, .eb-prose p.vam-picture-paragraph > img { max-height: 60vh; }
 }
 @media (prefers-reduced-motion: reduce) {
   .eb-top, .eb-bottom, .eb-drawer { transition: none; }

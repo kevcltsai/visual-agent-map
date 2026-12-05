@@ -4351,6 +4351,23 @@ test('sharing ebook reader: pictures are not lazy, so a picture arriving late ne
   assert.equal(report.lazy, 0, `no picture in the book loads lazily: ${JSON.stringify(report)}`);
 });
 
+test('sharing ebook reader: a tall picture set inside a paragraph with its caption fits whole on one page (headless Chrome, 1280x800)', async t => {
+  const tall = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1713"><rect width="1280" height="1713" fill="#888"/></svg>')}`;
+  const report = await ebookPage(t, 'ebook-tall-pic', 1280, 800, async ({ evaluate }) => evaluate(`(() => {
+    const img = document.querySelector('.eb-chapter[data-eb-id="heat"] p.vam-picture-paragraph img');
+    if (!img) return { missing: document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-prose')?.innerHTML.slice(0, 300) };
+    const frame = document.querySelector('.eb-flow').parentElement.getBoundingClientRect();
+    const r = img.getBoundingClientRect(), page = Math.floor((r.left - frame.left + 2) / frame.width);
+    return { loaded: img.complete && img.naturalHeight, frameH: frame.height, h: r.height, top: r.top - frame.top, bottom: r.bottom - frame.top, rects: img.getClientRects().length, offset: (r.left - frame.left) - page * frame.width, w: r.width, frameW: frame.width };
+  })()`), variantFile('ebook-tall-pic', data => {
+    Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: '<p>Text before the picture.</p><p class="vam-picture-paragraph"><img src="' + tall + '" alt="a tall statue"><br>A tall statue<br><span class="vam-image-source">Source: somewhere</span></p><p>Text after.</p>' });
+  }));
+  if (!report) return;
+  assert.ok(report.loaded && report.h > 0, JSON.stringify(report));
+  assert.ok(report.top >= -1 && report.bottom <= report.frameH + 1, `the picture lies whole inside the page: ${JSON.stringify(report)}`);
+  assert.ok(report.h <= report.frameH - 60, `room is left on the page for the caption: ${JSON.stringify(report)}`);
+});
+
 for (const lang of ['zh-TW', 'en']) test(`sharing ebook reader: headings stand out from the text (a bold-only line is a heading; every level clearly larger than the body), paragraphs are spaced (${lang}, headless Chrome, 375x812)`, async t => {
   const report = await ebookPage(t, 'ebook-heads-' + lang, 375, 812, async ({ evaluate }) => evaluate(`(() => {
     const px = (el, prop) => parseFloat(getComputedStyle(el)[prop]);

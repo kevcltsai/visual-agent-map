@@ -51,7 +51,7 @@ VAM has no telemetry and stores no API keys. AI features start the Codex or Clau
 
 ## Credits and license
 
-Version 0.37.1 (requires Obsidian 1.13.7+) is licensed under AGPL-3.0-only. Published versions 0.22.0–0.36.0 remain under Apache-2.0, while 0.21.0 and earlier remain under AGPL-3.0-only. The Visual Agent Map name and logo are not licensed; see [NOTICE](NOTICE).
+Version 0.37.2 (requires Obsidian 1.13.7+) is licensed under AGPL-3.0-only. Published versions 0.22.0–0.36.0 remain under Apache-2.0, while 0.21.0 and earlier remain under AGPL-3.0-only. The Visual Agent Map name and logo are not licensed; see [NOTICE](NOTICE).
 
 [Report an issue](https://github.com/kevcltsai/visual-agent-map/issues) · [Changelog](CHANGELOG.md) · [AGPL-3.0-only](LICENSE) · [Retained Apache-2.0](LICENSES/Apache-2.0.txt)
 

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.37.2] - 2026-12-05
+
+### Fixes
+
+- The plugin file now matches its published source exactly, and the shared ebook's stylesheet no longer uses features Obsidian's review flags; nothing looks different.
+
 ## [0.37.1] - 2026-12-05
 
 ### A map chat that shows its work

@@ -51,7 +51,7 @@ VAM 不含遙測，也不儲存 API key。AI 功能會在你的電腦上另外�
 
 ## 致謝與授權
 
-0.37.1 版（需要 Obsidian 1.13.7+）採用 AGPL-3.0-only。已發佈的 0.22.0–0.36.0 仍採 Apache-2.0，0.21.0 及更早版本仍採 AGPL-3.0-only。Visual Agent Map 名稱與標誌不在授權範圍內，詳見 [NOTICE](NOTICE)。
+0.37.2 版（需要 Obsidian 1.13.7+）採用 AGPL-3.0-only。已發佈的 0.22.0–0.36.0 仍採 Apache-2.0，0.21.0 及更早版本仍採 AGPL-3.0-only。Visual Agent Map 名稱與標誌不在授權範圍內，詳見 [NOTICE](NOTICE)。
 
 [回報問題](https://github.com/kevcltsai/visual-agent-map/issues) · [版本紀錄](CHANGELOG.md) · [AGPL-3.0-only](LICENSE) · [保留的 Apache-2.0](LICENSES/Apache-2.0.txt)
 

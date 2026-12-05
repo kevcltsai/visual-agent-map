@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import postcss from "postcss";
-import { checkCss, findUnscopedTokens, FILES, TOKENS } from "../scripts/check-css.mjs";
+import { checkCss, findUnscopedTokens, findDuplicateProperties, FILES, TOKENS, loadBaseline } from "../scripts/check-css.mjs";
+import { decideReleaseBuild } from "../scripts/release-channel.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const fixture = (name) => readFileSync(resolve(root, "tests/fixtures/css-support", name), "utf8");
@@ -30,8 +31,12 @@ test("0.35.1 :has selectors and the all property are flagged", async () => {
   assert.deepEqual((await checkCss(css, "fixture.css")).map((f) => f.line), [1, 2, 3]);
 });
 
-test("shipped stylesheets pass", async () => {
-  for (const file of FILES) assert.deepEqual(await checkCss(readFileSync(resolve(root, file), "utf8"), file), [], file);
+test("shipped stylesheets pass, apart from the findings accepted in scripts/scan-baseline.json", async () => {
+  const baseline = loadBaseline();
+  for (const file of FILES) {
+    const found = (await checkCss(readFileSync(resolve(root, file), "utf8"), file)).filter((f) => !baseline.some((b) => b.file === file && b.rule === f.rule));
+    assert.deepEqual(found, [], file);
+  }
 });
 
 test("design tokens may only be declared on the VAM roots", () => {
@@ -235,4 +240,23 @@ test("Living Node editor Save button: white text on the accent mixed with black 
       assert.ok(ratio(1, luminance(mixed)) >= 4.5, `${selector} ${theme}: ${ratio(1, luminance(mixed)).toFixed(2)}`);
     }
   }
+});
+
+test("a rule that declares the same property twice is flagged; custom properties and separate rules are not", () => {
+  const found = findDuplicateProperties(".a { min-height: 1px; min-height: 2px; } .b { --x: 1; --x: 2; color: red; } .c { color: red; }");
+  assert.deepEqual(found.map((f) => f.rule), ["duplicate-property"]);
+});
+
+test("every stylesheet under experiences/ is linted, and each baseline entry names a file, a rule and a reason", () => {
+  assert.ok(FILES.includes("experiences/sharing/ebook/ebook.css") && FILES.includes("experiences/sharing/viewer/viewer.css"), FILES.join());
+  for (const entry of loadBaseline()) assert.ok(FILES.includes(entry.file) && entry.rule && entry.reason, JSON.stringify(entry));
+});
+
+test("release channel: the committed file matching the manifest version, or env 1, makes a release build; env 0 forces a candidate", () => {
+  const base = { channelRelease: "0.37.2", manifestVersion: "0.37.2" };
+  assert.equal(decideReleaseBuild({ ...base, env: {} }), true);
+  assert.equal(decideReleaseBuild({ ...base, channelRelease: "0.37.1", env: {} }), false);
+  assert.equal(decideReleaseBuild({ ...base, channelRelease: undefined, env: {} }), false);
+  assert.equal(decideReleaseBuild({ ...base, channelRelease: "0.37.1", env: { VAM_RELEASE_BUILD: "1" } }), true);
+  assert.equal(decideReleaseBuild({ ...base, env: { VAM_RELEASE_BUILD: "0" } }), false);
 });

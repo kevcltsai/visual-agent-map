@@ -408,6 +408,14 @@ export function startEbook(doc: Document): void {
     }
     const folds = foldSources(el);
     const figures = wrapFigures(el, chapter !== null ? stripChapterPrefix(title, chapter) : title);
+    // A paragraph whose only element child is a picture takes no first-line indent (a class, since the stylesheet avoids :has).
+    for (const para of Array.from(el.querySelectorAll("p")))
+      if (para.children.length === 1 && para.children[0].tagName === "IMG") para.classList.add("eb-pic-p");
+    // An svg may carry its own inline width limit or margin; the page frame wins over it.
+    for (const svg of Array.from(el.querySelectorAll("svg"))) {
+      svg.style.setProperty("max-width", "100%", "important");
+      if (svg.classList.contains("pele-flowchart")) svg.style.setProperty("margin-right", "0", "important");
+    }
     return { el, folds, figures };
   }
 
@@ -701,6 +709,7 @@ export function startEbook(doc: Document): void {
       img.src = coverImage;
       img.alt = "";
       cover.append(img);
+      cover.classList.add("eb-has-img");
     }
     const coverText = make("div", "eb-cover-text");
     coverText.append(make("h1", "eb-title", title));

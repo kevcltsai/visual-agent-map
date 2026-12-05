@@ -4,12 +4,13 @@ import process from "process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { isReleaseBuild as isReleaseBuildFor } from "./scripts/release-channel.mjs";
 
 const production = process.argv[2] === "production";
 const root = path.dirname(fileURLToPath(import.meta.url));
 const version = JSON.parse(readFileSync(path.join(root, "manifest.json"), "utf8")).version;
 const sourceUrl = `https://github.com/kevcltsai/visual-agent-map/releases/download/${version}/visual-agent-map-${version}-source.tar.gz`;
-const isReleaseBuild = process.env.VAM_RELEASE_BUILD === "1";
+const isReleaseBuild = isReleaseBuildFor();
 const licenseBanner = [
   `${isReleaseBuild ? `Visual Agent Map release ${version}` : `UNRELEASED CANDIDATE ${version}`} — AGPL-3.0-only. Corresponding Source: ${sourceUrl}`,
   "Copyright © 2026 Kevin Tsai",

@@ -6,7 +6,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { test, load, root, plain, reapIfOrphaned } = require('../support.cjs');
-const { buildSync } = require('../build.cjs');
+const { buildSync, releaseBuild } = require('../build.cjs');
 
 const html = load('experiences/sharing/share-html.ts');
 const bundle = load('experiences/sharing/viewer-bundle.generated.ts');
@@ -127,7 +127,7 @@ test('sharing viewer: the shell loads nothing from the network and links only fr
 
 test('AGPL distribution: plugin and share HTML carry both license texts and the candidate source offer', () => {
   const version = JSON.parse(read('manifest.json')).version;
-  const isRelease = process.env.VAM_RELEASE_BUILD === '1';
+  const isRelease = releaseBuild();
   const shell = html.renderShareShell(text.shareViewerUiFor('en'));
   for (const [index, output] of [read('main.js'), shell].entries()) {
     assert.match(output, /GNU AFFERO GENERAL PUBLIC LICENSE/);

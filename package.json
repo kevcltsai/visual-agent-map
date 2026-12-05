@@ -1,6 +1,6 @@
 {
   "name": "visual-agent-map",
-  "version": "0.37.1",
+  "version": "0.37.2",
   "private": true,
   "license": "AGPL-3.0-only",
   "scripts": {
@@ -27,6 +27,7 @@
     "test:ui:update": "node scripts/test-harness.mjs --update-current",
     "format": "prettier --write \"**/*.ts\"",
     "format:check": "prettier --check --cache --cache-strategy content \"**/*.ts\"",
+    "check:scan": "node scripts/check-scan.mjs",
     "verify": "npm run lint && npm run format:check && npm run check:i18n && npm test && git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts",
     "verify:push": "npm run lint && node scripts/check-workflows.mjs && npm run format:check && npm run check:i18n && npm run build && git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts",
     "verify:fast": "npm run lint && npm run format:check && npm run check:i18n && npm run test:unit && git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts"

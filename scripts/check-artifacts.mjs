@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { isReleaseBuild } from "./release-channel.mjs";
 
 const required = ["main.js", "manifest.json", "styles.css"];
 for (const path of ["README.md", "LICENSE"]) if (!existsSync(path)) throw new Error(`Missing distribution document: ${path}`);
@@ -40,7 +41,7 @@ for (const [label, contents] of [["AGPL", agpl], ["Apache", apache]]) {
   if (!productionBundle.includes(bannerText)) throw new Error(`main.js is missing the complete ${label} license text.`);
 }
 if (!productionBundle.includes("// Copyright © 2026 Kevin Tsai")) throw new Error("main.js is missing the copyright notice.");
-const expectedChannelMarker = process.env.VAM_RELEASE_BUILD === "1" ? `Visual Agent Map release ${manifest.version}` : `UNRELEASED CANDIDATE ${manifest.version}`;
+const expectedChannelMarker = isReleaseBuild() ? `Visual Agent Map release ${manifest.version}` : `UNRELEASED CANDIDATE ${manifest.version}`;
 if (!productionBundle.includes(`${expectedChannelMarker} — AGPL-3.0-only. Corresponding Source: https://github.com/kevcltsai/visual-agent-map/releases/download/${manifest.version}/visual-agent-map-${manifest.version}-source.tar.gz`)) {
   throw new Error("main.js must contain the exact Corresponding Source offer for its build channel.");
 }

@@ -11,6 +11,7 @@ const shards = Math.max(1, Number(process.env.VAM_TEST_SHARDS) || 4);
 export const nodeTestFiles = [
   "tests/compliance-gates.mjs",
   "tests/css-support.mjs",
+  "tests/commit-msg.mjs",
   "tests/changelog-section.mjs",
   "tests/run-scenario.mjs",
   "tests/provider-replay.mjs",

@@ -7285,3 +7285,56 @@ test('unload resume: a "fix again" round cut off by a restart is redone on reope
   assert.match((await r.note(1)).detail, /Corrected b/);
   again.dispose();
 });
+
+// A finished book, one chapter re-run cut between two steps (nothing marked in flight): reopened by a new session.
+const cutBetween = async (clear) => {
+  const dv = drivingPort(); let fixed = false;
+  const r = await aiRig({
+    aiProof: async request => ({ checks: [request.title === 'SecretTitleA' && !fixed && clear === 'pending' ? probOf(request) : okCheck(request)], prior: [], dropped: {} }),
+    aiFix: async request => { fixed = true; return [{ id: 'P1', quote: request.chapters[0].text.slice(0, 11), replacement: 'Corrected b' }]; }
+  }, { ports: { driving: dv.port } });
+  await finishAi(r);
+  // the re-run cleared the chapter's AI slot (resetCard) and the plugin unloaded before the proofread began: no step is marked
+  const doc = await r.repo.readMap(r.mapPath);
+  const bp = doc.bookPipeline;
+  if (clear === 'pending') delete bp.aiProof[idA(r)];
+  delete bp.inflight;
+  bp.status = 'running';
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline = bp; });
+  dv.set.clear(); dv.set.add(r.mapPath);
+  return { ...r, dv };
+};
+for (const how of ['auto', 'manual']) test(`unload resume (${how}): a re-run cut between two steps (nothing marked) continues with the chapter's proofread and ends checked`, async () => {
+  const r = await cutBetween('pending');
+  const before = r.stat.ai.length;
+  const again = new BookPipelineRuns(r.ports);
+  if (how === 'auto') await again.autoResumeAll(); else await again.resume(r.mapPath);
+  while (again.isRunning(r.mapPath)) await tick(); await settle();
+  assert.ok(r.stat.ai.length > before);
+  const s = await r.state();
+  assert.ok(s.aiProof[idA(r)].done && !s.aiProof[idA(r)].incomplete, JSON.stringify(s.aiProof[idA(r)]));
+  assert.match((await r.note(1)).detail, /Corrected b/);
+  assert.equal(r.dv.set.size, 0);
+  again.dispose();
+});
+test('unload resume: a finished book with nothing pending that is still on the device list settles with no AI call and leaves the list', async () => {
+  const r = await cutBetween('none');
+  const before = r.stat.ai.length;
+  const again = new BookPipelineRuns(r.ports);
+  await again.autoResumeAll(); await settle();
+  assert.equal(r.stat.ai.length, before);
+  assert.equal((await r.state()).phase, 'done');
+  assert.equal(r.dv.set.size, 0);
+  assert.equal(await again.autoResume(r.mapPath), false);
+  again.dispose();
+});
+test('manual resume of a finished book still marked running that this device was not driving (a synced file) does not assume a cut between steps: no AI call', async () => {
+  const r = await cutBetween('pending');
+  r.dv.set.clear();
+  const before = r.stat.ai.length;
+  const again = new BookPipelineRuns(r.ports);
+  await again.resume(r.mapPath).catch(() => {});
+  while (again.isRunning(r.mapPath)) await tick(); await settle();
+  assert.equal(r.stat.ai.length, before);
+  again.dispose();
+});

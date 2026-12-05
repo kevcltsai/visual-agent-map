@@ -1,5 +1,1 @@
-[
-  {"file": "experiences/sharing/ebook/ebook.css", "rule": "multicolumn", "reason": "The ebook's page-flip pagination is built on CSS columns (one column per screen, shifted by whole pages); no drop-in equivalent exists."},
-  {"file": "experiences/sharing/ebook/ebook.css", "rule": "css-text-indent", "reason": "doiuse flags any text-indent (Chrome lacks the each-line/hanging keywords). The first-line paragraph indent has no pixel-identical replacement: a ::before spacer would change empty paragraphs, break opportunities and copied text."},
-  {"file": "experiences/sharing/ebook/ebook.css", "rule": "css-hanging-punctuation", "reason": "English ebook paragraphs hang edge punctuation in Safari/iOS (Chrome ignores it); removing it would change how English books look on iPhone. The ebook runs in browsers, not in Obsidian."}
-]
+[]

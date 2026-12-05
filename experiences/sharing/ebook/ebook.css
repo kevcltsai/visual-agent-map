@@ -55,24 +55,26 @@ button, select { font: inherit; color: inherit; }
 .eb a { color: inherit; }
 .eb .eb-dup { display: none; }
 
-/* ---- the pages: the book flows into columns one screen wide; main.ts shifts the flow by whole pages (--eb-shift) and sets
-   the page height (--eb-page-h). The gap equals the side margins, so one page step is exactly one screen width. */
-.eb-pages { position: fixed; top: 40px; left: 0; right: 0; bottom: calc(36px + env(safe-area-inset-bottom, 0px)); overflow: hidden; font-size: calc(17px * var(--eb-scale)); --eb-pad-l: max(22px, env(safe-area-inset-left, 0px)); --eb-pad-r: max(22px, env(safe-area-inset-right, 0px)); }
+/* ---- the pages: the book is one continuous flow; main.ts (paginate.ts) cuts it into pages of --eb-page-h. A page is shown
+   through the window .eb-page: the flow moves up by --eb-y (a position offset, not a transform, so letters land on the same
+   pixels as in a fresh layout) and the window ends where the page ends (--eb-win-h). */
+.eb-pages { position: fixed; top: 40px; left: 0; right: 0; bottom: calc(36px + env(safe-area-inset-bottom, 0px)); overflow: hidden; font-size: calc(17px * var(--eb-scale)); --eb-pad-t: 16px; --eb-pad-b: 4px; --eb-pad-l: max(22px, env(safe-area-inset-left, 0px)); --eb-pad-r: max(22px, env(safe-area-inset-right, 0px)); }
 @supports (overflow: clip) { .eb-pages { overflow: clip; } }
-.eb-flow { height: 100%; padding: 16px var(--eb-pad-r) 4px var(--eb-pad-l); column-count: 1; column-gap: calc(var(--eb-pad-l) + var(--eb-pad-r)); column-fill: auto; transform: translateX(var(--eb-shift, 0px)); }
-.eb-flow-end { height: 0; }
+.eb-page { position: absolute; left: 0; right: 0; top: calc(var(--eb-pad-t) + var(--eb-win-top, 0px)); height: var(--eb-win-h, calc(100% - var(--eb-pad-t) - var(--eb-pad-b))); overflow: hidden; }
+@supports (overflow: clip) { .eb-page { overflow: clip; } }
+.eb-flow { position: relative; top: calc(-1 * var(--eb-y, 0px)); display: flow-root; padding: 0 var(--eb-pad-r) 0 var(--eb-pad-l); }
 .eb-folio { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; align-items: center; justify-content: center; height: calc(36px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--background-primary); font: 12px var(--font-ui); color: var(--text-faint); font-variant-numeric: tabular-nums; pointer-events: none; }
 .eb-folio b { margin-right: 0.15em; color: var(--eb-accent); font-weight: 600; }
 
 /* ---- cover page, then the contents page(s) */
 .eb-open { display: block; }
 /* The cover fills page 1: the picture takes what the text leaves (at most 55% of the page). */
-.eb-cover { display: flex; flex-direction: column; height: var(--eb-page-h, 80vh); break-inside: avoid; break-after: column; }
-/* Phone: the cover picture touches the top edge — the cover rises over the running-head strip and the flow's top padding
-   (40px + 16px); only on the cover, which hides the bars, does the page frame let it show there. */
+.eb-cover { display: flex; flex-direction: column; height: var(--eb-page-h, 80vh); }
+/* Phone: the cover picture touches the top edge — the cover rises over the running-head strip and the page's top padding
+   (40px + 16px); only on the cover, which hides the bars, does the window (raised by main.ts) show it there. */
 @media screen and (max-width: 600px) {
   .eb-cover.eb-has-img { margin-top: -56px; height: calc(var(--eb-page-h, 80vh) + 56px); }
-  .eb.is-cover .eb-pages { overflow: visible; clip: rect(-56px, auto, auto, auto); }
+  .eb.is-cover .eb-pages { overflow: visible; }
 }
 .eb .eb-cover-img { display: block; flex: 0 1 calc(var(--eb-page-h, 60vh) * 0.55); min-height: 0; width: calc(100% + var(--eb-pad-l) + var(--eb-pad-r)); max-width: none; height: auto; margin: 0 calc(-1 * var(--eb-pad-r)) 0 calc(-1 * var(--eb-pad-l)); object-fit: cover; }
 .eb-cover-text { flex: none; padding: 14vh 4px 0; }
@@ -105,7 +107,6 @@ button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
 
 /* ---- the book column */
 .eb-book { line-height: 1.8; text-autospace: normal; }
-.eb-book > .eb-chapter, .eb-book > .eb-end { break-before: column; }
 .eb .vam-sample-detail, .eb-prose { line-height: inherit; }
 .eb-opener { padding-top: max(40px, 10svh); }
 .eb-chno { font-size: calc(64px * var(--eb-scale)); font-weight: 700; line-height: 1; color: var(--eb-accent); font-variant-numeric: lining-nums; }
@@ -113,7 +114,11 @@ button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
 .eb-chtitle { margin: 8px 0 0; font-size: 2em; font-weight: 700; line-height: 1.35; text-wrap: balance; outline: none; }
 .eb-chsummary { margin: 1.1em 0 0; padding-top: 1.1em; border-top: 1px solid var(--background-modifier-border); font-size: 0.94em; line-height: 1.75; color: var(--text-muted); }
 .eb-prose { margin-top: 2.4em; }
-.eb-prose p { margin: 0 0 0.7em; text-indent: 2em; text-align: justify; line-break: strict; }
+.eb-prose p { margin: 0 0 0.7em; text-align: justify; line-break: strict; }
+/* The first-line indent: a float one line-start wide and 1px tall pushes only the first line in (text-indent is flagged
+   by Obsidian's scan). It is not text, so copying a paragraph copies no spaces. A paragraph with nothing in it (eb-blank,
+   marked by main.ts) has no line for it to sit in, so it takes none. */
+.eb-prose p::before, .eb-subsummary::before { content: ""; float: left; width: 2em; height: 1px; }
 .eb-prose :is(h1, h2, h3, h4, h5, h6) { text-wrap: balance; }
 .eb-prose em:lang(zh) { font-style: normal; text-emphasis: filled dot; text-emphasis-position: under right; }
 /* adjacent full-width punctuation, squeezed by punctuation.ts where the browser does not: half a character closer */
@@ -121,10 +126,10 @@ button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
 .eb-pc-probe { position: absolute; visibility: hidden; white-space: nowrap; }
 .eb-prose hr { height: auto; margin: 1.8em 0; border: 0; text-align: center; color: var(--text-faint); }
 .eb-prose hr::after { content: "＊　＊　＊"; }
-.eb-prose p.vam-picture-paragraph, .eb-prose p.eb-pic-p, .eb-prose li p, .eb-prose blockquote p, .eb-prose td p, .eb-prose th p, .eb-prose figcaption p, .eb-prose .eb-credit p { text-indent: 0; }
+.eb-prose :is(p.vam-picture-paragraph, p.eb-pic-p, p.eb-blank, p.eb-bold-head, li p, blockquote p, td p, th p, figcaption p, .eb-credit p)::before { content: none; }
 .eb-prose ul, .eb-prose ol { margin: 1em 0; padding-left: 2em; }
 .eb-prose blockquote { margin: 1em 0; padding-left: 2em; font-size: 0.94em; color: var(--text-muted); }
-.eb-prose h1, .eb-prose h2, .eb-prose h3, .eb-prose h4, .eb-prose h5, .eb-prose h6, .eb-prose p.eb-bold-head { margin: 1.4em 0 0.4em; font-weight: 700; line-height: 1.4; text-indent: 0; text-align: left; break-after: avoid; break-inside: avoid; }
+.eb-prose h1, .eb-prose h2, .eb-prose h3, .eb-prose h4, .eb-prose h5, .eb-prose h6, .eb-prose p.eb-bold-head { margin: 1.4em 0 0.4em; font-weight: 700; line-height: 1.4; text-align: left; }
 .eb-prose h1 { font-size: 1.55em; } .eb-prose h2 { font-size: 1.45em; } .eb-prose h3, .eb-prose p.eb-bold-head { font-size: 1.35em; } .eb-prose h4, .eb-prose h5, .eb-prose h6 { font-size: 1.25em; }
 .eb-prose pre { overflow-x: auto; font-size: 0.85em; }
 .eb-prose img, .eb-end img { max-width: 100%; height: auto; }
@@ -136,23 +141,22 @@ button.eb-toc-chev[aria-expanded="true"]::before { content: "▾"; }
 .vam-table-scroll table { border-collapse: collapse; font-size: 0.9em; }
 .vam-table-scroll th, .vam-table-scroll td { padding: 4px 8px; border: 1px solid var(--background-modifier-border); }
 .eb-sub { margin-top: 0.4em; }
-.eb-subtitle { margin: 2em 0 0.6em; font-size: 1.5em; font-weight: 700; line-height: 1.4; text-wrap: balance; outline: none; break-after: avoid; }
+.eb-subtitle { margin: 2em 0 0.6em; font-size: 1.5em; font-weight: 700; line-height: 1.4; text-wrap: balance; outline: none; }
 h4.eb-subtitle { font-size: 1.4em; }
 .eb-sub > .eb-prose { margin-top: 0; }
-.eb-subsummary { margin: 0; text-indent: 2em; text-align: justify; color: var(--text-muted); }
+.eb-subsummary { margin: 0; text-align: justify; color: var(--text-muted); }
 .eb-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0.8em 0; font: 13px var(--font-ui); }
 
 /* ---- figures */
-/* A figure never splits, and its picture leaves room on the page for the caption. */
-.eb-fig { position: relative; margin: 1.8em -22px 1.2em; break-inside: avoid; }
+/* A figure never splits (paginate.ts), and its picture leaves room on the page for the caption. */
+.eb-fig { position: relative; margin: 1.8em -22px 1.2em; }
 .eb-fig img { display: block; width: 100%; height: auto; max-height: calc(var(--eb-page-h, 75svh) - 8em); object-fit: contain; margin: 0 auto; cursor: zoom-in; }
-.eb-fig figcaption { padding: 0.6em 22px 0; font: 14px/1.6 var(--font-ui); color: var(--text-muted); text-align: left; text-indent: 0; }
+.eb-fig figcaption { padding: 0.6em 22px 0; font: 14px/1.6 var(--font-ui); color: var(--text-muted); text-align: left; }
 .eb-fignum { margin-right: 6px; color: var(--text-normal); font-weight: 700; }
 .eb-credit { display: block; font-size: 12px; color: var(--text-faint); }
 .eb-credit .vam-image-source { display: block; }
 .eb-prose img[role="button"] { cursor: zoom-in; }
-/* A picture set inside a paragraph with its caption lines: same rule as a figure, it never splits and leaves room for the caption. */
-.eb-prose p.vam-picture-paragraph { break-inside: avoid; }
+/* A picture set inside a paragraph with its caption lines: same rule as a figure, it never splits (paginate.ts) and leaves room for the caption. */
 .eb-prose p.vam-picture-paragraph > img + br { display: none; }
 .eb-prose p.vam-picture-paragraph > img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(var(--eb-page-h, 75svh) - 8em); margin: 0 auto 0.5em; }
 
@@ -160,7 +164,7 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb-chapter-end { padding-bottom: 8px; }
 .eb-ornament { margin: 3em 0 1.4em; padding-left: 0.6em; text-align: center; letter-spacing: 0.6em; font-size: 14px; color: var(--eb-accent); }
 .eb a.eb-notes-link { display: flex; align-items: center; min-height: 44px; border-top: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border); font: 14px var(--font-ui); color: var(--text-muted); text-decoration: none; }
-.eb-next { display: flex; flex-direction: column; margin: 2em 0 1em; min-height: 96px; overflow: hidden; border: 0; border-radius: 12px; background: var(--background-secondary); text-decoration: none; color: inherit; break-inside: avoid; }
+.eb-next { display: flex; flex-direction: column; margin: 2em 0 1em; min-height: 96px; overflow: hidden; border: 0; border-radius: 12px; background: var(--background-secondary); text-decoration: none; color: inherit; }
 .eb-next-text { flex: 1; min-width: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .eb-next-label { font: 12px var(--font-ui); color: var(--text-faint); }
 .eb-next-n { font: 600 13px var(--font-ui); color: var(--eb-accent); }
@@ -179,7 +183,7 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb-notes-from { margin: 8px 0 0; font: 600 12px var(--font-ui); color: var(--text-muted); }
 .eb-notes-fold h1, .eb-notes-fold h2, .eb-notes-fold h3, .eb-notes-fold h4, .eb-notes-fold h5, .eb-notes-fold h6 { margin: 4px 0; font: 600 13px var(--font-ui); color: var(--text-muted); }
 .eb-notes-fold ul, .eb-notes-fold ol { margin: 4px 0 8px; padding-left: 1.4em; }
-.eb-colophon { margin: 40px 0 24px; break-after: column; padding-top: 20px; border-top: 1px solid var(--background-modifier-border); text-align: center; font: 13px/1.7 var(--font-ui); color: var(--text-muted); }
+.eb-colophon { margin: 40px 0 24px; padding-top: 20px; border-top: 1px solid var(--background-modifier-border); text-align: center; font: 13px/1.7 var(--font-ui); color: var(--text-muted); }
 .eb-colophon p { margin: 0 0 6px; }
 .eb-col-title { font: 700 16px var(--font-text); color: var(--text-normal); }
 .eb-col-url { display: inline-flex; align-items: center; min-height: 44px; }
@@ -260,12 +264,13 @@ h4.eb-subtitle { font-size: 1.4em; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-pages { font-size: calc(18px * var(--eb-scale)); }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-book { line-height: 1.55; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-toc-item { grid-template-columns: 5.5em 1fr; }
-html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose p { text-indent: 1.5em; text-align: left; hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 6 2 3; text-wrap: pretty; hanging-punctuation: first allow-end last; font-variant-numeric: oldstyle-nums proportional-nums; }
-html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose :is(h1, h2, h3, h4, h5, h6, hr, figure, blockquote, ul, ol, pre, table, .vam-table-scroll, p.vam-picture-paragraph, p.eb-bold-head) + p,
-html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose > p:first-child,
-html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose > :is(p.eb-dup, p.vam-picture-paragraph.eb-dup) + p,
-html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-subsummary,
-html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose :is(p.vam-picture-paragraph, p.eb-pic-p, li p, blockquote p, td p, th p, figcaption p, .eb-credit p, p.eb-bold-head) { text-indent: 0; }
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose p { text-align: left; hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 6 2 3; text-wrap: pretty; font-variant-numeric: oldstyle-nums proportional-nums; }
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose p::before { width: 1.5em; }
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose :is(h1, h2, h3, h4, h5, h6, hr, figure, blockquote, ul, ol, pre, table, .vam-table-scroll, p.vam-picture-paragraph, p.eb-bold-head) + p::before,
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose > p:first-child::before,
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose > :is(p.eb-dup, p.vam-picture-paragraph.eb-dup) + p::before,
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-subsummary::before,
+html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose :is(p.vam-picture-paragraph, p.eb-pic-p, li p, blockquote p, td p, th p, figcaption p, .eb-credit p, p.eb-bold-head)::before { content: none; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-chapter > .eb-prose > :is(p.eb-dup, p.vam-picture-paragraph:first-child) + p::first-line,
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-chapter > .eb-prose > p:first-child:not(.eb-dup, .vam-picture-paragraph)::first-line { font-variant-caps: small-caps; letter-spacing: 0.03em; }
 html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-chlabel { font-variant-caps: all-small-caps; letter-spacing: 0.08em; font-size: 15px; }
@@ -280,22 +285,22 @@ html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-prose td { font-variant-nu
 @media (min-width: 1024px) {
   html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .eb-pages { font-size: calc(20px * var(--eb-scale)); }
 }
-html:lang(ja) .eb-prose p { text-indent: 1em; }
-html:lang(ko) .eb-prose p { text-indent: 1em; word-break: keep-all; }
+html:lang(ja) .eb-prose p::before, html:lang(ko) .eb-prose p::before { width: 1em; }
+html:lang(ko) .eb-prose p { word-break: keep-all; }
 
 /* ---- print: only the book, as one continuous text (no pages of the screen) */
 @media print {
   :root { --background-primary: #fff; --text-normal: #000; --text-muted: #333; }
   html, body { height: auto; overflow: visible; }
-  .eb-pages { position: static; overflow: visible; }
-  .eb-flow { height: auto; padding: 0; column-count: auto; columns: auto; transform: none; }
+  .eb-pages, .eb-page { position: static; height: auto; overflow: visible; }
+  .eb-flow { top: 0; padding: 0; }
   /* html:not(#eb-print) adds an id's worth of specificity, so these win over every screen rule without !important. */
   html:not(#eb-print) .eb-run, html:not(#eb-print) .eb-top, html:not(#eb-print) .eb-bottom, html:not(#eb-print) .eb-folio, html:not(#eb-print) .eb-drawer, html:not(#eb-print) .eb-scrim, html:not(#eb-print) .eb-lightbox, html:not(#eb-print) .eb-invite, html:not(#eb-print) .eb-next, html:not(#eb-print) .eb-start, html:not(#eb-print) .eb-notes-link { display: none; }
   html:not(#eb-print) .eb-pages, html:not(#eb-print) .eb-book { max-width: none; padding: 0; font-size: 11pt; line-height: 1.7; }
-  .eb-cover { height: auto; break-after: page; }
-  .eb-book > .eb-chapter { break-before: page; }
+  .eb-cover { height: auto; page-break-after: always; }
+  .eb-book > .eb-chapter { page-break-before: always; }
   .eb-opener { padding-top: 0; }
-  .eb-fig, .eb-fig img { break-inside: avoid; }
+  .eb-fig, .eb-fig img { page-break-inside: avoid; }
   .eb-fig img, .eb-prose p.vam-picture-paragraph > img { max-height: 60vh; }
 }
 @media (prefers-reduced-motion: reduce) {

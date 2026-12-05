@@ -39,6 +39,13 @@ test("shipped stylesheets pass, apart from the findings accepted in scripts/scan
   }
 });
 
+test("the ebook stylesheet has no findings and needs no baseline entry", async () => {
+  const file = "experiences/sharing/ebook/ebook.css";
+  assert.ok(FILES.includes(file), `${file} is linted`);
+  assert.deepEqual(loadBaseline().filter((b) => b.file === file), [], "no accepted findings for the ebook stylesheet");
+  assert.deepEqual(await checkCss(readFileSync(resolve(root, file), "utf8"), file), []);
+});
+
 test("design tokens may only be declared on the VAM roots", () => {
   assert.equal(findUnscopedTokens(".vam-node { --vam-space-1: 4px; }").length, 1);
   assert.equal(findUnscopedTokens(":root { --vam-surface: red; }").length, 1);

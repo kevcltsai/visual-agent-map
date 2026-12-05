@@ -6,6 +6,7 @@ import type { EbookViewerUi } from "../share-ebook-text";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { isCompactEntry } from "../share-translate-compact";
 import { needsSqueeze, squeezePunctuation } from "./punctuation";
+import { pageAt, paginate, type EbookPage } from "./paginate";
 import { fillDetail, fillTranslatedDetail, linkRow } from "../viewer/detail";
 import { createViewerElement } from "../viewer/dom";
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "../viewer/language";
@@ -232,6 +233,7 @@ export function startEbook(doc: Document): void {
   let pageIndex = 0;
   let pageCount = 1;
   let pageWidth = 1;
+  let pages: EbookPage[] = [{ start: 0, top: 0, bottom: 0 }];
   let anchorPages: number[] = [];
   let lastUnit: string | null = null;
   let root: HTMLElement;
@@ -239,7 +241,8 @@ export function startEbook(doc: Document): void {
   let titlePageEl: HTMLElement;
   let mainEl: HTMLElement;
   let flow: HTMLElement | undefined;
-  let flowEnd: HTMLElement;
+  let pagesEl: HTMLElement;
+  let pageEl: HTMLElement;
   let folioNow: HTMLElement;
   let folioAll: Text;
   let drawer: HTMLElement;
@@ -256,6 +259,9 @@ export function startEbook(doc: Document): void {
   // Whether the last input was a key: opening the contents by tap/click moves focus into it quietly (no outline).
   let keyed = false;
   const license = doc.getElementById("vam-license-notice");
+  // The flow changes height when the contents page folds a chapter open, a notes fold opens or a picture arrives, which
+  // moves every page after it: cut the pages again before the screen is painted, keeping the reader's spot.
+  const sizeWatch = typeof view.ResizeObserver === "function" ? new view.ResizeObserver(() => relayout()) : null;
   const narrow = (): boolean => view.matchMedia("(max-width: 600px)").matches;
   const unitOfNode = new Map<string, string>();
   const validId = (id: string | null | undefined): string | null =>
@@ -408,9 +414,12 @@ export function startEbook(doc: Document): void {
     }
     const folds = foldSources(el);
     const figures = wrapFigures(el, chapter !== null ? stripChapterPrefix(title, chapter) : title);
-    // A paragraph whose only element child is a picture takes no first-line indent (a class, since the stylesheet avoids :has).
-    for (const para of Array.from(el.querySelectorAll("p")))
+    // A paragraph whose only element child is a picture takes no first-line indent (a class, since the stylesheet avoids :has);
+    // nor does one with nothing in it (it has no line, so the indent would fall on the next paragraph).
+    for (const para of Array.from(el.querySelectorAll("p"))) {
       if (para.children.length === 1 && para.children[0].tagName === "IMG") para.classList.add("eb-pic-p");
+      else if (!para.children.length && !(para.textContent ?? "").trim()) para.classList.add("eb-blank");
+    }
     // An svg may carry its own inline width limit or margin; drop them so the stylesheet's page-frame rule applies.
     for (const svg of Array.from(el.querySelectorAll("svg"))) {
       svg.style.removeProperty("max-width");
@@ -778,13 +787,16 @@ export function startEbook(doc: Document): void {
       colophon.append(Object.assign(note, { className: "eb-col-translated" }));
     }
 
-    flowEnd = make("div", "eb-flow-end");
-    const pages = make("div", "eb-pages");
+    pagesEl = make("div", "eb-pages");
+    pageEl = make("div", "eb-page");
     flow = make("div", "eb-flow");
-    flow.append(open, main, flowEnd);
-    pages.append(flow);
+    flow.append(open, main);
+    pageEl.append(flow);
+    sizeWatch?.disconnect();
+    sizeWatch?.observe(flow);
+    pagesEl.append(pageEl);
     root = make("div", "eb");
-    root.append(pages, runHead, top, bottom, folio, scrim, drawer);
+    root.append(pagesEl, runHead, top, bottom, folio, scrim, drawer);
     app.replaceChildren(root);
     const firstProse = main.querySelector<HTMLElement>(".eb-prose");
     if (/^(zh|ja)\b/i.test(doc.documentElement.lang) && firstProse && needsSqueeze(doc, firstProse))
@@ -823,37 +835,43 @@ export function startEbook(doc: Document): void {
     root.classList.toggle("tools-on", on);
   }
 
-  // ---- pages: the book flows into columns one screen wide; a page is shown by shifting the flow
-  /** The page an element starts on (its first box). */
-  function pageOf(el: Element): number {
+  // ---- pages: the book is one continuous flow; paginate.ts cuts it into screen pages and a page is shown by shifting the
+  // flow up inside a window (.eb-page) that ends where the page ends
+  /** The flow position of an element's first box. */
+  function flowY(el: Element): number {
     if (!flow) return 0;
     const boxes = Array.from(el.getClientRects());
     const box = boxes.find(rect => rect.width > 0 || rect.height > 0) ?? boxes[0] ?? el.getBoundingClientRect();
-    const at = Math.floor((box.left - flow.getBoundingClientRect().left + 2) / pageWidth);
-    return Math.min(Math.max(at, 0), pageCount - 1);
+    return box.top - flow.getBoundingClientRect().top;
   }
+  /** The page an element starts on (its first box). */
+  const pageOf = (el: Element): number => pageAt(pages, flowY(el));
   const anchorPage = (id: string): number => {
     const at = anchors.findIndex(item => item.id === id);
     return at < 0 ? -1 : anchorPages[at];
   };
   function measure(): void {
     if (!flow) return;
-    const style = view.getComputedStyle(flow);
-    const height = flow.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-    flow.style.setProperty("--eb-page-h", `${Math.max(height, 120)}px`);
+    const style = view.getComputedStyle(pagesEl);
+    const padTop = parseFloat(style.getPropertyValue("--eb-pad-t")) || 0;
+    const padBottom = parseFloat(style.getPropertyValue("--eb-pad-b")) || 0;
+    const height = Math.max(pagesEl.clientHeight - padTop - padBottom, 120);
+    flow.style.setProperty("--eb-page-h", `${height}px`);
     pageWidth = Math.max(flow.getBoundingClientRect().width, 1);
-    pageCount = Number.MAX_SAFE_INTEGER;
-    pageCount = pageOf(flowEnd) + 1;
+    pages = paginate(flow, height, padBottom);
+    pageCount = pages.length;
     anchorPages = anchors.map(anchor => pageOf(anchor.el.classList.contains("eb-sub") ? anchor.focus : anchor.el));
     folioAll.textContent = ` / ${pageCount}`;
   }
   /** The first element shown on the current page: the spot a new layout keeps on screen. */
   function firstOnPage(): HTMLElement | null {
     if (!flow) return null;
-    const left = flow.getBoundingClientRect().left + pageIndex * pageWidth - 2;
+    const origin = flow.getBoundingClientRect().top;
+    const from = pages[pageIndex].start + 1;
+    const to = pageIndex + 1 < pages.length ? pages[pageIndex + 1].start - 1 : Infinity;
     for (const el of Array.from(flow.querySelectorAll<HTMLElement>(SPOT)))
       for (const rect of Array.from(el.getClientRects()))
-        if ((rect.width > 0 || rect.height > 0) && rect.left >= left && rect.left < left + pageWidth) return el;
+        if ((rect.width > 0 || rect.height > 0) && rect.top - origin < to && rect.bottom - origin > from) return el;
     return null;
   }
   const spotToKeep = (): { el: HTMLElement; offset: number } | null => {
@@ -877,7 +895,11 @@ export function startEbook(doc: Document): void {
   function showPage(n: number, keep = false): void {
     if (!flow) return;
     pageIndex = Math.min(Math.max(Math.round(n), 0), pageCount - 1);
-    flow.style.setProperty("--eb-shift", `${-pageIndex * pageWidth}px`);
+    const page = pages[pageIndex];
+    pageEl.style.setProperty("--eb-win-top", `${page.top - page.start}px`);
+    pageEl.style.setProperty("--eb-win-h", `${Math.max(page.bottom - page.top, 0)}px`);
+    flow.style.setProperty("--eb-y", `${page.top}px`);
+    pageEl.scrollTop = 0;
     folioNow.textContent = String(pageIndex + 1);
     if (!keep) {
       hold = null;

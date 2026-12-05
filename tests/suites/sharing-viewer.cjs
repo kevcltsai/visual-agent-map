@@ -3688,10 +3688,14 @@ const ebookPage = (t, name, width, height, drive, payloadFile) => bookPage(t, na
 const EB_PAUSE = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** The page number at the bottom as [page, pages]. */
 const EB_FOLIO = `(() => { const m = /^(\\d+)\\s*\\/\\s*(\\d+)$/.exec((document.querySelector('.eb-folio')?.textContent ?? '').trim()); return m ? [Number(m[1]), Number(m[2])] : null; })()`;
-/** Pages, not scrolling: turns pages with the arrow keys until the element's first box is on the shown page. */
+/** The shown page is the window `.eb-page`; other pages sit above or below it, hidden by its clip. In-page code: `const W = EB_WIN;` then `onWin(r)`. */
+const EB_WIN_JS = `const W = document.querySelector('.eb-page').getBoundingClientRect(); const onWin = r => r.width > 0 && r.height > 0 && r.top >= W.top - 1 && r.bottom <= W.bottom + 1 && r.left >= -1 && r.right <= innerWidth + 1;`;
+/** In-page: `indentOf(p)` is the visible first-line indent in em: the x of the first character minus the content-box left (no text-indent: a floated ::before makes it). */
+const EB_INDENT_JS = `const indentOf = p => { const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { const k = t.data.length - t.data.trimStart().length; if (k < t.data.length) { const rg = document.createRange(); rg.setStart(t, k); rg.setEnd(t, k + 1); const c = getComputedStyle(p); const left = p.getBoundingClientRect().left + parseFloat(c.paddingLeft) + parseFloat(c.borderLeftWidth); return Math.round((rg.getClientRects()[0].left - left) / parseFloat(c.fontSize) * 10) / 10 + 0; } } return null; };`;
+/** Pages, not scrolling: turns pages with the arrow keys until the element's first box is on the shown page (inside the window). */
 async function ebShow(evaluate, key, selector) {
   for (let i = 0; i < 80; i++) {
-    const away = await evaluate(`(() => { const r = Array.from(document.querySelector(${JSON.stringify(selector)}).getClientRects()).find(r => r.width > 0 || r.height > 0); return r ? Math.floor((r.left + 1) / innerWidth) : null; })()`);
+    const away = await evaluate(`(() => { const W = document.querySelector('.eb-page').getBoundingClientRect(); const r = Array.from(document.querySelector(${JSON.stringify(selector)}).getClientRects()).find(r => r.width > 0 || r.height > 0); if (!r) return null; return r.top < W.top - 1 ? -1 : r.top >= W.bottom - 1 ? 1 : 0; })()`);
     if (away === 0) return true;
     if (away === null || away === undefined) return false;
     await key(away > 0 ? 'ArrowRight' : 'ArrowLeft');
@@ -3699,8 +3703,45 @@ async function ebShow(evaluate, key, selector) {
   }
   return false;
 }
-/** True when an element has a box on the shown page, between the top and the page number. */
-const EB_ON_PAGE = selector => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); const f = document.querySelector('.eb-folio').getBoundingClientRect(); return Array.from(el.getClientRects()).some(r => r.width > 0 && r.height > 0 && r.left >= -1 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= f.top + 1); })()`;
+/** True when an element has a box on the shown page: inside the window, which lies between the top bar and the page number. */
+const EB_ON_PAGE = selector => `(() => { ${EB_WIN_JS} const el = document.querySelector(${JSON.stringify(selector)}); return Array.from(el.getClientRects()).some(onWin); })()`;
+/** Walks the book from page 1 to the last page with the arrow keys; `expr` is evaluated on every page and the results are returned in order. */
+async function ebWalk(evaluate, key, expr) {
+  for (let i = 0; i < 400; i++) {
+    const f = await evaluate(EB_FOLIO);
+    if (!f || f[0] <= 1) break;
+    await key('ArrowLeft');
+    await EB_PAUSE(40);
+  }
+  const out = [];
+  for (let i = 0; i < 400; i++) {
+    out.push(await evaluate(expr));
+    const f = await evaluate(EB_FOLIO);
+    if (!f || f[0] >= f[1]) break;
+    await key('ArrowRight');
+    await EB_PAUSE(60);
+  }
+  return out;
+}
+/** In-page: `textLines(all)` lists "textNodeIndex:rectIndex" for every line box of the book's text (all, or only those whole inside the window); license notice and closed details (but not their summary) are skipped. */
+const EB_LINES_JS = `${EB_WIN_JS}
+  const textLines = all => { const out = []; let i = 0; const w = document.createTreeWalker(document.querySelector('.eb-book'), NodeFilter.SHOW_TEXT); let n;
+    while ((n = w.nextNode())) { const idx = i++; const el = n.parentElement; if (!n.data.trim() || el.closest('#vam-license-notice') || (el.closest('details:not([open])') && !el.closest('summary'))) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n); Array.from(rg.getClientRects()).forEach((r, j) => { if (r.width > 0 && r.height > 0 && (all || onWin(r))) out.push(idx + ':' + j); }); }
+    return out; };
+  const imgBoxes = all => Array.from(document.querySelectorAll('.eb-book img')).map((img, i) => [i, img.getBoundingClientRect()]).filter(([, r]) => r.width > 0 && r.height > 0 && (all || onWin(r))).map(([i]) => i);`;
+/** In-page: the paragraphs split by the shown page, as { text, shown, lines } (a paragraph with some lines in the window and some outside it). */
+const EB_SPLITS = `(() => { ${EB_WIN_JS}
+  const out = [];
+  for (const p of document.querySelectorAll('.eb-book p:not(.eb-dup)')) {
+    if (p.closest('#vam-license-notice, details:not([open])')) continue;
+    const rg = document.createRange(); rg.selectNodeContents(p);
+    const rects = Array.from(rg.getClientRects()).filter(r => r.width > 0 && r.height > 0).sort((a, b) => a.top - b.top);
+    const lines = []; for (const r of rects) { const last = lines[lines.length - 1]; if (last && r.top < last.bottom - 2) { last.top = Math.min(last.top, r.top); last.bottom = Math.max(last.bottom, r.bottom); } else lines.push({ top: r.top, bottom: r.bottom }); }
+    const shown = lines.filter(l => l.top >= W.top - 1 && l.bottom <= W.bottom + 1).length;
+    if (shown > 0 && shown < lines.length) out.push({ text: p.textContent.slice(0, 30), shown, lines: lines.length});
+  }
+  return out; })()`;
 /** The fixture book: a prologue (the root's note), three chapters, subsections, covers, a figure, sources, two card links. */
 function ebookBook() {
   return variantFile('ebook', data => {
@@ -3725,6 +3766,7 @@ const EB_STATE = `(() => {
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, active: document.activeElement?.className ?? null };
 })()`;
 const EB_STRUCTURE = `(() => {
+  ${EB_INDENT_JS}
   const q = s => Array.from(document.querySelectorAll(s));
   const scripts = q('script').filter(s => !/json/.test(s.type)).map(s => s.textContent).join('\\n');
   const styles = q('style').map(s => s.textContent).join('\\n');
@@ -3754,7 +3796,7 @@ const EB_STRUCTURE = `(() => {
     installCode: /install vam|安裝 ?vam/i.test(scripts + styles), mapCode: /vam-workspace|vam-toolbar|vam-stage|vam-outline|vam-canvas|vam-edge|vam-read-map|(?<!#)vam-node\\b/.test(scripts + styles),
     mapData: ['edges', 'viewport'].filter(k => k in data), nodeXY: data.nodes.some(n => 'x' in n || 'y' in n),
     titleCount: lines(heat).filter(l => l === 'Heat and food').length, dupHidden: heat.querySelectorAll('.eb-dup').length,
-    para: { marginTop: pc.marginTop, marginBottom: pc.marginBottom, indent: pc.textIndent, fontSize: pc.fontSize, align: pc.textAlign },
+    para: { marginTop: pc.marginTop, marginBottom: pc.marginBottom, indent: indentOf(para), fontSize: pc.fontSize, align: pc.textAlign },
     fignums: q('.eb-chapter[data-eb-id="heat"] .eb-fignum').map(e => e.textContent), fignumsWater: q('.eb-chapter[data-eb-id="water"] .eb-fignum').map(e => e.textContent),
     countLine: notesLink?.textContent ?? null, groupCount: groupOf('Chapter 1')?.dataset.ebCount ?? null, groupItems: groupOf('Chapter 1')?.querySelectorAll('li').length ?? null, groupCountWater: groupOf('Chapter 2')?.dataset.ebCount ?? null,
     stayed: heat.querySelector('.eb-prose')?.textContent.includes('Prose without a list.'), sourcesGone: !heat.querySelector('.eb-prose')?.textContent.includes('Sources'),
@@ -3769,7 +3811,7 @@ const EB_STRUCTURE = `(() => {
       const prose = heat.querySelector('.eb-prose'); const lang = document.documentElement.lang;
       const a = document.createElement('p'); a.textContent = 'Probe one.'; const b = document.createElement('p'); b.innerHTML = 'Probe two <em>stress</em>.';
       prose.append(a, b);
-      const m = () => { const c = getComputedStyle(b); const f = getComputedStyle(para); return { indent: parseFloat(c.textIndent) / parseFloat(c.fontSize), align: c.textAlign, emphasis: getComputedStyle(b.querySelector('em')).textEmphasisStyle, firstIndent: parseFloat(f.textIndent) }; };
+      const m = () => { const c = getComputedStyle(b); return { indent: indentOf(b), align: c.textAlign, emphasis: getComputedStyle(b.querySelector('em')).textEmphasisStyle, firstIndent: indentOf(para) }; };
       const en = m(); document.documentElement.lang = 'zh-TW'; const zh = m(); document.documentElement.lang = lang; a.remove(); b.remove();
       return { en, zh };
     })()
@@ -3804,8 +3846,8 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       result.titlePage = await evaluate(EB_STATE);
       await click('.eb-toc:not(.eb-drawer-toc) .eb-toc-item[data-eb-goto="water"]');
       await EB_PAUSE(400);
-      result.opener = await evaluate(`(() => { const o = document.querySelector('.eb-chapter[data-eb-id="water"] .eb-opener'); const run = document.querySelector('.eb-run').getBoundingClientRect(); const top = document.querySelector('.eb-top').getBoundingClientRect();
-        const box = sel => { const el = o.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; };
+      result.opener = await evaluate(`(() => { ${EB_WIN_JS} const o = document.querySelector('.eb-chapter[data-eb-id="water"] .eb-opener'); const run = document.querySelector('.eb-run').getBoundingClientRect(); const top = document.querySelector('.eb-top').getBoundingClientRect();
+        const box = sel => { const el = o.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return onWin(r); };
         const h = o.querySelector('.eb-chtitle'); return { rects: ['.eb-chno', '.eb-chsummary'].map(sel => { const r = o.querySelector(sel).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }), inner: innerHeight, st: document.scrollingElement.scrollTop, no: box('.eb-chno'), label: box('.eb-chlabel'), title: box('.eb-chtitle'), summary: box('.eb-chsummary'), titleOutline: getComputedStyle(h).outlineStyle + ' ' + getComputedStyle(h).outlineWidth, focused: document.activeElement === h, below: h.getBoundingClientRect().top >= (phone => phone ? run.bottom : 0)(${phone}), text: o.innerText.replace(/\\s+/g, ' ') }; })()`);
       await shot('3-opener');
       result.afterToc = await evaluate(EB_STATE);
@@ -3832,7 +3874,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     // Paragraphs keep their indent and are also set apart by about 0.7em (owner 2026-12-05: they ran together).
     assert.deepEqual([s.para.marginTop, s.para.align], ['0px', phone ? 'left' : 'justify'], JSON.stringify(s.para));
     assert.ok(Math.abs(parseFloat(s.para.marginBottom) / parseFloat(s.para.fontSize) - 0.7) < 0.05, `space between paragraphs: ${JSON.stringify(s.para)}`);
-    assert.equal(parseFloat(s.para.indent), 0, 'English: the first paragraph after the (hidden) title line is not indented');
+    assert.equal(s.para.indent, 0, 'English: the first paragraph after the (hidden) title line is not indented');
     assert.deepEqual([s.langRules.en.indent, s.langRules.en.align, s.langRules.en.emphasis], [1.5, phone ? 'left' : 'justify', 'none'], JSON.stringify(s.langRules));
     assert.deepEqual([s.langRules.zh.indent, s.langRules.zh.align, s.langRules.zh.emphasis !== 'none', s.langRules.zh.firstIndent > 0], [2, 'justify', true, true], JSON.stringify(s.langRules));
     assert.deepEqual(s.fignums.map(text => text.replace(/^\D+/, '')), ['1-1', '1-2'], `figures are numbered chapter-sequence: ${JSON.stringify(s.fignums)}`);
@@ -3911,7 +3953,7 @@ for (const [width, height] of [[375, 640], [320, 640]]) {
       const para = '.eb-chapter[data-eb-id="heat"] .eb-prose p:not(.eb-dup):not(:has(img))';
       const tap = async () => {
         await ebShow(evaluate, key, para);
-        const y = await evaluate(`(() => { const r = Array.from(document.querySelector(${JSON.stringify(para)}).getClientRects()).find(r => r.left >= 0 && r.left < innerWidth); return r.top + r.height / 2; })()`);
+        const y = await evaluate(`(() => { ${EB_WIN_JS} const r = Array.from(document.querySelector(${JSON.stringify(para)}).getClientRects()).find(onWin); return r.top + r.height / 2; })()`);
         const point = { x: Math.round(width / 2), y: Math.round(y) };
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
         await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
@@ -3953,7 +3995,7 @@ for (const [width, height] of [[375, 640], [320, 640]]) {
       await click('.vam-read-scale-item:last-child');
       await EB_PAUSE(250);
       // Pages: what lies on the shown page (boxes that start on it) must end inside the screen.
-      result.largest = await evaluate(`({ scale: document.documentElement.dataset.ebScale, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, widest: Math.max(...Array.from(document.querySelectorAll('.eb *')).filter(e => !e.closest('.eb-top, .eb-bottom, .eb-drawer, .eb-scrim')).flatMap(e => Array.from(e.getClientRects())).filter(r => r.width > 0 && r.left >= 0 && r.left < innerWidth).map(r => r.right)) })`);
+      result.largest = await evaluate(`(() => { ${EB_WIN_JS} return { scale: document.documentElement.dataset.ebScale, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, widest: Math.max(...Array.from(document.querySelectorAll('.eb *')).filter(e => !e.closest('.eb-top, .eb-bottom, .eb-drawer, .eb-scrim')).flatMap(e => Array.from(e.getClientRects())).filter(r => r.width > 0 && r.top >= W.top - 1 && r.top < W.bottom).map(r => r.right)) }; })()`);
       await shot('3-aa-largest');
       // The drawer works once the book is entered: bars on, menu, jump to a chapter.
       if (!(await evaluate(EB_STATE)).tools) await tap();
@@ -4113,24 +4155,26 @@ function ebookPagesBook() {
 }
 /** What the current page shows: the page box between the visible top chrome and the page number, and per kind of element what lies on it. */
 const EB_PAGE_AUDIT = `(() => {
+  ${EB_LINES_JS}
   const q = s => Array.from(document.querySelectorAll(s));
   const shown = el => { const c = getComputedStyle(el); return c.display !== 'none' && c.visibility !== 'hidden' && Number(c.opacity) > 0; };
-  const onPage = el => Array.from(el.getClientRects()).filter(r => r.width > 0 && r.height > 0 && r.left >= -1 && r.right <= innerWidth + 1);
+  const onPage = el => Array.from(el.getClientRects()).filter(onWin);
   const heads = ['.eb-run', '.eb-top'].map(s => document.querySelector(s)).filter(el => el && shown(el)).map(el => el.getBoundingClientRect().bottom);
   const folio = document.querySelector('.eb-folio').getBoundingClientRect();
   const box = { top: Math.max(0, ...heads), bottom: folio.top };
   const leaves = q('.eb-pages :is(p, h1, h2, h3, h4, li, figure, .eb-chno, .eb-chlabel, .eb-ornament, .eb-next)').filter(el => !el.closest('.eb-dup') && shown(el) && onPage(el).length);
   const tops = leaves.map(el => Math.min(...onPage(el).map(r => r.top)));
-  const openers = q('.eb-opener').filter(el => onPage(el).length).map(el => { const first = el.firstElementChild; return { id: el.closest('.eb-chapter').dataset.ebId, first: Math.round(Math.min(...onPage(first).map(r => r.top))), minTop: Math.round(Math.min(...tops)) }; });
-  const figures = q('.eb-pages figure').filter(el => !el.closest('.eb-dup') && Array.from(el.getClientRects()).some(r => r.right > 0 && r.left < innerWidth)).map(el => { const r = el.getBoundingClientRect(); const img = el.querySelector('img').getBoundingClientRect(); return { alt: el.querySelector('.eb-captext')?.textContent ?? '', inside: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && img.height > 0, rect: [r.left, r.top, r.right, r.bottom].map(Math.round), box }; });
+  const openers = q('.eb-opener').filter(el => Array.from(el.getClientRects()).some(r => r.width > 0 && r.bottom > W.top + 1 && r.top < W.bottom - 1)).map(el => { const first = el.firstElementChild; return { id: el.closest('.eb-chapter').dataset.ebId, first: Math.round(Math.min(...onPage(first).map(r => r.top))), minTop: Math.round(Math.min(...tops)) }; });
+  const figures = q('.eb-pages figure').filter(el => !el.closest('.eb-dup') && Array.from(el.getClientRects()).some(r => r.bottom > W.top && r.top < W.bottom)).map(el => { const r = el.getBoundingClientRect(); const img = el.querySelector('img').getBoundingClientRect(); return { alt: el.querySelector('.eb-captext')?.textContent ?? '', inside: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && img.height > 0, rect: [r.left, r.top, r.right, r.bottom].map(Math.round), box }; });
   const textBelow = leaves.filter(el => el.tagName === 'P').flatMap(onPage).filter(r => r.bottom > box.bottom + 1 || r.top < box.top - 1).length;
   const doc = document.scrollingElement;
-  return { folio: ${EB_FOLIO}, openers, figures, textBelow, box, scroll: [doc.scrollHeight, doc.clientHeight, doc.scrollWidth, doc.clientWidth] };
+  return { folio: ${EB_FOLIO}, lines: textLines(false), imgs: imgBoxes(false), openers, figures, textBelow, box, scroll: [doc.scrollHeight, doc.clientHeight, doc.scrollWidth, doc.clientWidth] };
 })()`;
 
 /** Front and end matter on the current page: which parts show, the order of the contents page, and the running head. */
 const EB_MATTER = `(() => {
-  const onPage = el => Array.from(el.getClientRects()).some(r => r.width > 0 && r.height > 0 && r.left >= -1 && r.right <= innerWidth + 1);
+  ${EB_WIN_JS}
+  const onPage = el => Array.from(el.getClientRects()).some(onWin);
   const has = s => Array.from(document.querySelectorAll(s)).some(onPage);
   const top = s => { const el = document.querySelector(s); return el && onPage(el) ? Math.round(el.getBoundingClientRect().top) : null; };
   return { title: has('.eb-title'), imprint: has('.eb-imprint'), bookTitles: document.querySelectorAll('.eb-booktitle').length,
@@ -4172,6 +4216,7 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
         await EB_PAUSE(60);
       }
       result.figureCount = await evaluate(`document.querySelectorAll('.eb-pages figure:not(.eb-dup)').length`);
+      result.allLines = await evaluate(`(() => { ${EB_LINES_JS} return { lines: textLines(true), imgs: imgBoxes(true) }; })()`);
       return result;
     }, ebookPagesBook());
     if (!report) return;
@@ -4188,6 +4233,15 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
       for (const opener of page.openers) assert.ok(opener.first <= opener.minTop + 1, `chapter ${opener.id} starts its page: ${JSON.stringify(opener)}`);
       for (const figure of page.figures) assert.ok(figure.inside, `figure "${figure.alt}" lies whole inside page ${at + 1}: ${JSON.stringify(figure)}`);
     });
+    // Every line of text and every picture shows whole on exactly one page (lines) / some page (pictures): nothing lost, nothing twice.
+    const lineCount = new Map();
+    for (const page of report.pages) for (const k of page.lines) lineCount.set(k, (lineCount.get(k) ?? 0) + 1);
+    const lostLines = report.allLines.lines.filter(k => !lineCount.has(k));
+    const twiceLines = [...lineCount].filter(([, n]) => n > 1).map(([k]) => k);
+    assert.ok(report.allLines.lines.length > 50, `the book has lines to check: ${report.allLines.lines.length}`);
+    assert.deepEqual([lostLines.length, twiceLines.length], [0, 0], `every line of text shows whole on exactly one page: lost ${JSON.stringify(lostLines.slice(0, 10))}, twice ${JSON.stringify(twiceLines.slice(0, 10))}`);
+    const imgSeen = new Set(report.pages.flatMap(page => page.imgs));
+    assert.ok(report.allLines.imgs.length > 0 && report.allLines.imgs.every(i => imgSeen.has(i)), `every picture shows whole on some page: ${JSON.stringify([report.allLines.imgs, [...imgSeen]])}`);
     const openersSeen = new Set(report.pages.flatMap(page => page.openers.map(o => o.id)));
     assert.deepEqual([...openersSeen].sort(), [...EB_TOP].sort(), 'every chapter opener is seen on some page');
     const figuresSeen = new Set(report.pages.flatMap(page => page.figures.map(f => f.alt)));
@@ -4241,14 +4295,14 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
       result.unfolded = await evaluate(openState);
       await click('.eb-drawer-toc .eb-toc-sec[data-eb-goto="amino"]');
       await EB_PAUSE(400);
-      result.jump = await evaluate(`(() => { const h = document.querySelector('.eb-sub[data-eb-id="amino"] > .eb-subtitle'); const r = h.getBoundingClientRect(); const f = document.querySelector('.eb-folio').getBoundingClientRect();
-        return { drawer: document.querySelector('.eb-drawer').classList.contains('is-open'), hash: location.hash, onPage: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= f.top, current: Array.from(document.querySelectorAll('.eb-toc-sec[aria-current="true"]')).map(a => a.dataset.ebGoto), folio: ${EB_FOLIO}, red: getComputedStyle(document.querySelector('.eb-drawer-toc .eb-toc-sec[aria-current="true"]')).color }; })()`);
+      result.jump = await evaluate(`(() => { ${EB_WIN_JS} const h = document.querySelector('.eb-sub[data-eb-id="amino"] > .eb-subtitle'); const r = h.getBoundingClientRect(); const f = document.querySelector('.eb-folio').getBoundingClientRect();
+        return { drawer: document.querySelector('.eb-drawer').classList.contains('is-open'), hash: location.hash, onPage: onWin(r), current: Array.from(document.querySelectorAll('.eb-toc-sec[aria-current="true"]')).map(a => a.dataset.ebGoto), folio: ${EB_FOLIO}, red: getComputedStyle(document.querySelector('.eb-drawer-toc .eb-toc-sec[aria-current="true"]')).color }; })()`);
       // Aa: the first paragraph on a page in the middle of chapter 2 stays on screen at the largest size.
       await evaluate(`document.querySelector('.eb-toc:not(.eb-drawer-toc) .eb-toc-item[data-eb-goto="water"]').click()`);
       await EB_PAUSE(300);
       for (let i = 0; i < 3; i++) { await key('ArrowRight'); await EB_PAUSE(80); }
-      const firstPara = `(() => { const ps = Array.from(document.querySelectorAll('.eb-pages p')).filter(p => Array.from(p.getClientRects()).some(r => r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1)); return ps[0]?.textContent.slice(0, 40) ?? null; })()`;
-      const isShown = text => `Array.from(document.querySelectorAll('.eb-pages p')).filter(p => p.textContent.startsWith(${JSON.stringify(text ?? '')})).some(p => Array.from(p.getClientRects()).some(r => r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1))`;
+      const firstPara = `(() => { ${EB_WIN_JS} const ps = Array.from(document.querySelectorAll('.eb-pages p')).filter(p => Array.from(p.getClientRects()).some(onWin)); return ps[0]?.textContent.slice(0, 40) ?? null; })()`;
+      const isShown = text => `(() => { ${EB_WIN_JS} return Array.from(document.querySelectorAll('.eb-pages p')).filter(p => p.textContent.startsWith(${JSON.stringify(text ?? '')})).some(p => Array.from(p.getClientRects()).some(onWin)); })()`;
       result.aaText = await evaluate(firstPara);
       result.aaBefore = await evaluate(EB_FOLIO);
       await evaluate(`document.querySelector('.vam-read-scale').click()`);
@@ -4294,13 +4348,51 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
   });
 }
 
+for (const [width, height] of [[375, 640], [1280, 800]]) {
+  test(`sharing ebook reader: a paragraph that splits across pages leaves at least two lines on each page (headless Chrome, ${width}x${height})`, async t => {
+    const report = await ebookPage(t, 'ebook-split', width, height, async ({ evaluate, key }) => {
+      const pages = await ebWalk(evaluate, key, EB_SPLITS);
+      return { pages };
+    }, variantFile('ebook-split', data => {
+      const long = n => Array.from({ length: n }, (_, i) => `Sentence ${i + 1} of a long paragraph that runs on over more than one page.`).join(' ');
+      const paras = Array.from({ length: 8 }, (_, k) => `<p>${long(70 + 11 * k)}</p><p>Short paragraph ${k}.</p>`).join('');
+      Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: paras });
+    }));
+    if (!report) return;
+    const splits = report.pages.flat();
+    assert.ok(splits.length >= 2, `the long paragraphs split across pages: ${JSON.stringify(report.pages.length)} pages, ${splits.length} fragments`);
+    for (const f of splits) assert.ok(f.shown >= 2, `a split paragraph leaves at least two lines on a page: ${JSON.stringify(f)}`);
+    for (const f of splits) assert.ok(f.lines - f.shown >= 2, `and at least two lines on the other page(s): ${JSON.stringify(f)}`);
+  });
+}
+
+test('sharing ebook reader: a blank paragraph is marked eb-blank and the paragraph after it keeps the 2em indent; copying a paragraph gives its own text (headless Chrome, 375x640)', async t => {
+  const report = await ebookPage(t, 'ebook-blank', 375, 640, async ({ evaluate }) => evaluate(`(() => {
+    ${EB_INDENT_JS}
+    const ps = Array.from(document.querySelectorAll('.eb-chapter[data-eb-id="heat"] .eb-prose p:not(.eb-dup)'));
+    const blank = ps.find(p => p.classList.contains('eb-blank'));
+    const after = blank?.nextElementSibling;
+    const copy = p => { const sel = getSelection(); sel.removeAllRanges(); sel.selectAllChildren(p); const out = sel.toString(); sel.removeAllRanges(); return [out.slice(0, 3), p.textContent.slice(0, 3)]; };
+    return { lang: document.documentElement.lang, blankCount: ps.filter(p => !p.children.length && !p.textContent.trim()).length, blankMarked: ps.filter(p => p.classList.contains('eb-blank')).length, afterText: after?.textContent.slice(0, 20) ?? null, afterIndent: after ? indentOf(after) : null, beforeIndent: indentOf(ps[0]), copies: ps.filter(p => p.textContent.trim()).map(copy) };
+  })()`), variantFile('ebook-blank', data => {
+    data.contentLanguage = 'zh-TW';
+    Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: '<p>第一段文字，用來當作前一段。</p><p>   </p><p>空白段之後的這一段，應該只縮排兩個字。</p><p>Copy me: a paragraph with <em>inline</em> parts.</p>' });
+  }));
+  if (!report) return;
+  assert.equal(report.lang, 'zh-TW', JSON.stringify(report));
+  assert.deepEqual([report.blankCount, report.blankMarked], [1, 1], `a paragraph with only whitespace gets eb-blank: ${JSON.stringify(report)}`);
+  assert.equal(report.afterIndent, 2, `the paragraph after a blank one starts at exactly the 2em indent: ${JSON.stringify(report)}`);
+  assert.equal(report.beforeIndent, 2, `an ordinary paragraph keeps the 2em indent: ${JSON.stringify(report)}`);
+  assert.ok(report.copies.length >= 3 && report.copies.every(([copied, own]) => copied === own), `copying a paragraph starts with the paragraph's own first characters (no inserted spaces): ${JSON.stringify(report.copies)}`);
+});
+
 test('sharing ebook reader: turning a phone sideways keeps the paragraph the reader was on (headless Chrome, 375x640 -> 640x375)', async t => {
   // The paragraph that starts the shown page; after the resize the page shown must still contain it.
-  const FIRST = `(() => { const box = document.querySelector('.eb-flow').parentElement.getBoundingClientRect();
-    const el = Array.from(document.querySelectorAll('.eb-flow p, .eb-flow h2, .eb-flow h3')).find(e => Array.from(e.getClientRects()).some(r => r.width > 0 && r.left >= box.left - 2 && r.left < box.left + box.width - 2));
+  const FIRST = `(() => { const box = document.querySelector('.eb-page').getBoundingClientRect();
+    const el = Array.from(document.querySelectorAll('.eb-flow p, .eb-flow h2, .eb-flow h3')).find(e => Array.from(e.getClientRects()).some(r => r.width > 0 && r.bottom > box.top + 2 && r.top < box.bottom - 2));
     return el ? el.textContent.trim().slice(0, 40) : null; })()`;
-  const SHOWN = text => `(() => { const box = document.querySelector('.eb-flow').parentElement.getBoundingClientRect();
-    return Array.from(document.querySelectorAll('.eb-flow p, .eb-flow h2, .eb-flow h3')).some(e => e.textContent.trim().startsWith(${JSON.stringify(text)}) && Array.from(e.getClientRects()).some(r => r.width > 0 && r.right > box.left + 2 && r.left < box.left + box.width - 2)); })()`;
+  const SHOWN = text => `(() => { const box = document.querySelector('.eb-page').getBoundingClientRect();
+    return Array.from(document.querySelectorAll('.eb-flow p, .eb-flow h2, .eb-flow h3')).some(e => e.textContent.trim().startsWith(${JSON.stringify(text)}) && Array.from(e.getClientRects()).some(r => r.width > 0 && r.bottom > box.top + 2 && r.top < box.bottom - 2)); })()`;
   const report = await ebookPage(t, 'ebook-resize', 375, 640, async ({ evaluate, key, send }) => {
     for (let i = 0; i < 6; i++) { await key('ArrowRight'); await EB_PAUSE(120); }
     const before = { folio: await evaluate(EB_FOLIO), first: await evaluate(FIRST) };
@@ -4315,10 +4407,10 @@ test('sharing ebook reader: turning a phone sideways keeps the paragraph the rea
 
 test('sharing ebook reader: closing the picture box on a page that starts mid-paragraph stays on that page (headless Chrome, 375x640)', async t => {
   // True when the shown page begins inside a paragraph that started on the page before.
-  const MID = `(() => { const box = document.querySelector('.eb-flow').parentElement.getBoundingClientRect();
+  const MID = `(() => { const box = document.querySelector('.eb-page').getBoundingClientRect();
     for (const e of document.querySelectorAll('.eb-flow p, .eb-flow h2, .eb-flow h3, .eb-flow figure')) { const rs = Array.from(e.getClientRects()).filter(r => r.width > 0);
-      if (rs.some(r => r.left >= box.left - 2 && r.left < box.left + box.width - 2)) { if (!(rs[0].left < box.left - 2)) return false; break; } }
-    const img = Array.from(document.querySelectorAll('.eb-flow .eb-prose img')).find(i => { const r = i.getBoundingClientRect(); const mid = r.left + r.width / 2; return r.width > 0 && mid > box.left && mid < box.left + box.width; });
+      if (rs.some(r => r.bottom > box.top + 2 && r.top < box.bottom - 2)) { if (!(rs[0].top < box.top - 2)) return false; break; } }
+    const img = Array.from(document.querySelectorAll('.eb-flow .eb-prose img')).find(i => { const r = i.getBoundingClientRect(); const mid = r.top + r.height / 2; return r.width > 0 && mid > box.top && mid < box.bottom; });
     if (!img) return false; img.dataset.testPick = '1'; return true; })()`;
   const report = await ebookPage(t, 'ebook-box-mid', 375, 640, async ({ evaluate, key }) => {
     let found = false;
@@ -4353,13 +4445,17 @@ test('sharing ebook reader: pictures are not lazy, so a picture arriving late ne
 
 test('sharing ebook reader: a tall picture set inside a paragraph with its caption fits whole on one page (headless Chrome, 1280x800)', async t => {
   const tall = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1713"><rect width="1280" height="1713" fill="#888"/></svg>')}`;
-  const report = await ebookPage(t, 'ebook-tall-pic', 1280, 800, async ({ evaluate }) => evaluate(`(() => {
+  const report = await ebookPage(t, 'ebook-tall-pic', 1280, 800, async ({ evaluate, key }) => {
+    await ebShow(evaluate, key, '.eb-chapter[data-eb-id="heat"] p.vam-picture-paragraph img');
+    await EB_PAUSE(200);
+    return evaluate(`(() => {
     const img = document.querySelector('.eb-chapter[data-eb-id="heat"] p.vam-picture-paragraph img');
     if (!img) return { missing: document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-prose')?.innerHTML.slice(0, 300) };
-    const frame = document.querySelector('.eb-flow').parentElement.getBoundingClientRect();
-    const r = img.getBoundingClientRect(), page = Math.floor((r.left - frame.left + 2) / frame.width);
-    return { loaded: img.complete && img.naturalHeight, frameH: frame.height, h: r.height, top: r.top - frame.top, bottom: r.bottom - frame.top, rects: img.getClientRects().length, offset: (r.left - frame.left) - page * frame.width, w: r.width, frameW: frame.width };
-  })()`), variantFile('ebook-tall-pic', data => {
+    const frame = document.querySelector('.eb-page').getBoundingClientRect();
+    const r = img.getBoundingClientRect();
+    return { loaded: img.complete && img.naturalHeight, frameH: frame.height, h: r.height, top: r.top - frame.top, bottom: r.bottom - frame.top, rects: img.getClientRects().length, w: r.width, frameW: frame.width };
+  })()`);
+  }, variantFile('ebook-tall-pic', data => {
     Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: '<p>Text before the picture.</p><p class="vam-picture-paragraph"><img src="' + tall + '" alt="a tall statue"><br>A tall statue<br><span class="vam-image-source">Source: somewhere</span></p><p>Text after.</p>' });
   }));
   if (!report) return;
@@ -4369,23 +4465,36 @@ test('sharing ebook reader: a tall picture set inside a paragraph with its capti
 });
 
 for (const lang of ['zh-TW', 'en']) test(`sharing ebook reader: headings stand out from the text (a bold-only line is a heading; every level clearly larger than the body), paragraphs are spaced (${lang}, headless Chrome, 375x812)`, async t => {
-  const report = await ebookPage(t, 'ebook-heads-' + lang, 375, 812, async ({ evaluate }) => evaluate(`(() => {
+  const report = await ebookPage(t, 'ebook-heads-' + lang, 375, 812, async ({ evaluate, key }) => {
+   const result = await evaluate(`(() => {
+    ${EB_INDENT_JS}
     const px = (el, prop) => parseFloat(getComputedStyle(el)[prop]);
     const body = document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-prose p:not(.eb-dup):not(.eb-bold-head)');
     const head = document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-prose p.eb-bold-head');
     const size = el => el ? Math.round(px(el, 'fontSize') / px(body, 'fontSize') * 100) / 100 : null;
-    return { lang: document.documentElement.lang, head: head && { text: head.textContent, role: head.getAttribute('role'), indent: px(head, 'textIndent'), size: size(head), above: px(head, 'marginTop') / px(head, 'fontSize'), below: px(head, 'marginBottom') / px(head, 'fontSize'), weight: getComputedStyle(head).fontWeight, after: getComputedStyle(head).breakAfter },
+    return { lang: document.documentElement.lang, head: head && { text: head.textContent, role: head.getAttribute('role'), indent: indentOf(head), size: size(head), above: px(head, 'marginTop') / px(head, 'fontSize'), below: px(head, 'marginBottom') / px(head, 'fontSize'), weight: getComputedStyle(head).fontWeight },
       chapter: size(document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-chtitle')), section: size(document.querySelector('.eb-sub .eb-subtitle')), end: size(document.querySelector('.eb-end-title')),
       gap: px(body, 'marginBottom') / px(body, 'fontSize'), notHead: Array.from(document.querySelectorAll('.eb-prose p.eb-bold-head')).map(p => p.textContent) };
-  })()`), variantFile('ebook-heads-' + lang, data => {
+  })()`);
+   // A heading stays with what follows: on no shown page is the last line of text a heading (the water chapter has headings after runs of lines of every length).
+   result.lastBlocks = await ebWalk(evaluate, key, `(() => { ${EB_LINES_JS}
+     let best = null; const w = document.createTreeWalker(document.querySelector('.eb-book'), NodeFilter.SHOW_TEXT); let n;
+     while ((n = w.nextNode())) { if (!n.data.trim() || n.parentElement.closest('.eb-dup')) continue; const rg = document.createRange(); rg.selectNodeContents(n);
+       for (const r of rg.getClientRects()) if (onWin(r) && (!best || r.bottom >= best.bottom - 1)) best = { bottom: r.bottom, el: n.parentElement }; }
+     return best && { text: best.el.textContent.trim().slice(0, 40), head: !!best.el.closest('h1, h2, h3, h4, h5, h6, p.eb-bold-head, .eb-subtitle, .eb-chtitle, .eb-end-title') }; })()`);
+   return result;
+  }, variantFile('ebook-heads-' + lang, data => {
     data.contentLanguage = lang;
     const set = (id, patch) => Object.assign(data.nodes.find(node => node.id === id), patch);
     set('heat', { detailHtml: '<p>Opening paragraph of the chapter, long enough to wrap.</p><p><strong>A heading inside the section</strong></p><p>The paragraph after the heading.</p><p>Body with <strong>a bold phrase</strong> inside.</p><p><strong>This bold paragraph is far too long to be a heading because it goes on and on past forty characters</strong></p>' });
+    const filler = n => Array.from({ length: n }, (_, i) => `<p>Filler line ${i + 1}.</p>`).join('');
+    set('water', { detailHtml: Array.from({ length: 16 }, (_, k) => `${filler(2 + k)}<h4>Stress heading ${k + 1}</h4><p>Text after stress heading ${k + 1} that is long enough to wrap over a couple of lines on a phone screen.</p>`).join('') });
   }));
   if (!report) return;
   const h = report.head;
   assert.ok(h, JSON.stringify(report));
-  assert.deepEqual([h.text, h.role, h.indent, h.weight, h.after], ['A heading inside the section', 'heading', 0, '700', 'avoid'], JSON.stringify(report));
+  assert.deepEqual([h.text, h.role, h.indent, h.weight], ['A heading inside the section', 'heading', 0, '700'], JSON.stringify(report));
+  assert.ok(report.lastBlocks.filter(Boolean).length > 5 && report.lastBlocks.every(b => !b || !b.head), `no shown page ends with a heading: ${JSON.stringify(report.lastBlocks.filter(b => b && b.head))}`);
   assert.ok(h.size >= 1.3 && h.above > h.below && h.above >= 1.2, `a heading inside a section is larger, unindented, with more room above than below: ${JSON.stringify(report)}`);
   assert.deepEqual(report.notHead, ['A heading inside the section'], 'a bold phrase in a paragraph or a long bold paragraph is not a heading');
   assert.ok(report.section >= 1.45 && report.section > h.size, `section titles are a step larger: ${JSON.stringify(report)}`);

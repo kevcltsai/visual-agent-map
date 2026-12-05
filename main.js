@@ -5177,10 +5177,16 @@ h4.eb-subtitle { font-size: 1.4em; }
 #vam-license-notice.is-static details[open] { text-align: left; }
 
 /* ---- chrome */
-.eb-run { position: fixed; top: 0; left: 0; right: 0; z-index: 5; height: 40px; padding: 0 20px; line-height: 40px; text-align: center; overflow: hidden; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); font: 12px var(--font-ui); color: var(--text-faint); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
-.eb-top { position: fixed; top: 0; left: 0; right: 0; z-index: 6; height: 56px; display: flex; align-items: center; gap: 2px; padding: 0 6px; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); font: 15px var(--font-ui); transform: translateY(-100%); opacity: 0; pointer-events: none; transition: transform 0.18s, opacity 0.18s; }
+.eb-run { position: fixed; top: 0; left: 0; right: 0; z-index: 5; height: 40px; padding: 0 56px; line-height: 40px; text-align: center; overflow: hidden; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); font: 12px var(--font-ui); color: var(--text-faint); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.eb-top { position: fixed; top: 0; left: 0; right: 0; z-index: 6; height: 40px; display: flex; align-items: center; gap: 2px; padding: 0 max(6px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid transparent; background: transparent; font: 15px var(--font-ui); pointer-events: none; transition: background-color 0.18s, border-color 0.18s; }
 .eb-bottom { position: fixed; bottom: 0; left: 0; right: 0; z-index: 6; display: flex; gap: 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--background-modifier-border); background: var(--background-primary); transform: translateY(100%); opacity: 0; pointer-events: none; transition: transform 0.18s, opacity 0.18s; }
-.eb.tools-on .eb-top, .eb-top:focus-within, .eb.tools-on .eb-bottom, .eb-bottom:focus-within { transform: none; opacity: 1; pointer-events: auto; }
+/* The contents button and Aa stay on every page, at the two ends of the running head; the rest of the bar (book, chapter,
+   language) shows with a tap, the pointer or the keyboard. */
+.eb-top > .eb-menu, .eb-top > .vam-read-scale, .eb-top > .vam-read-scale-menu { pointer-events: auto; }
+.eb-top > :not(.eb-menu, .vam-read-scale, .vam-read-scale-menu) { opacity: 0; pointer-events: none; transition: opacity 0.18s; }
+.eb.tools-on .eb-top, .eb-top:focus-within { height: 56px; border-bottom-color: var(--background-modifier-border); background: var(--background-primary); }
+.eb.tools-on .eb-top > *, .eb-top:focus-within > * { opacity: 1; pointer-events: auto; }
+.eb.tools-on .eb-bottom, .eb-bottom:focus-within { transform: none; opacity: 1; pointer-events: auto; }
 .eb.is-front .eb-run, .eb.is-cover .eb-run, .eb.is-cover .eb-top, .eb.is-cover .eb-bottom { visibility: hidden; }
 .eb-top button, .eb-top select, .eb-bottom button { min-height: 44px; border: 0; background: transparent; cursor: pointer; }
 .eb-menu { width: 44px; font-size: 20px; padding: 0; }
@@ -5214,7 +5220,7 @@ h4.eb-subtitle { font-size: 1.4em; }
   .eb .eb-cover-img { width: 100%; margin: 0; }
   .eb-opener { padding-top: max(48px, 12svh); }
   .eb-bottom { display: none; }
-  .eb-top { height: 44px; padding: 0 16px; }
+  .eb-top, .eb.tools-on .eb-top, .eb-top:focus-within { height: 44px; padding: 0 16px; }
   .eb-top-book { display: block; flex: 0 1 30%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 8px; font-size: 14px; color: var(--text-muted); }
   .eb-top-chapter { font-size: 14px; color: var(--text-faint); }
   .eb-fig { margin: 1.4em 0 1em; }

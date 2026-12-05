@@ -3721,7 +3721,8 @@ const EB_STATE = `(() => {
   const run = document.querySelector('.eb-run');
   const top = document.querySelector('.eb-top');
   return { cover: eb.classList.contains('is-cover'), tools: eb.classList.contains('tools-on'), run: run.textContent, runVisible: vis(run), runHeight: run.getBoundingClientRect().height,
-    topOpacity: getComputedStyle(top).opacity, topChapter: document.querySelector('.eb-top-chapter').textContent, start: document.querySelector('.eb-start').textContent,
+    // The contents button and Aa are always there; the rest of the bar (book, chapter, language) is what a tap, the pointer or the keyboard shows.
+    topOpacity: getComputedStyle(top.querySelector('.eb-top-chapter')).opacity, topChapter: document.querySelector('.eb-top-chapter').textContent, start: document.querySelector('.eb-start').textContent,
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, active: document.activeElement?.className ?? null };
 })()`;
 const EB_STRUCTURE = `(() => {
@@ -4349,6 +4350,37 @@ test('sharing ebook reader: pictures are not lazy, so a picture arriving late ne
   if (!report) return;
   assert.ok(report.all > 0, JSON.stringify(report));
   assert.equal(report.lazy, 0, `no picture in the book loads lazily: ${JSON.stringify(report)}`);
+});
+
+for (const [width, height] of [[375, 812], [1280, 800]]) test(`sharing ebook reader: the contents button and Aa are on every page without a tap, and the contents button opens the contents (headless Chrome, ${width}x${height})`, async t => {
+  const report = await ebookPage(t, `ebook-menu-${width}`, width, height, async ({ evaluate, key, click }) => {
+    const reachable = sel => `(() => { const el = document.querySelector(${JSON.stringify(sel)}); const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; let o = 1; for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return { box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], opacity: o, hit: el.contains(document.elementFromPoint(x, y)), visible: getComputedStyle(el).visibility }; })()`;
+    const state = async () => ({ tools: await evaluate(`document.querySelector('.eb').classList.contains('tools-on')`), menu: await evaluate(reachable('.eb-menu')), aa: await evaluate(reachable('.vam-read-scale')), run: await evaluate(`(() => { const r = document.querySelector('.eb-run'); return getComputedStyle(r).visibility === 'visible' ? r.textContent : null; })()`) });
+    const result = {};
+    await key('ArrowRight');
+    await EB_PAUSE(250);
+    result.contents = await state();
+    await ebShow(evaluate, key, '.eb-chapter[data-eb-id="heat"] .eb-prose p:not(.eb-dup):not(:has(img))');
+    await EB_PAUSE(250);
+    result.reading = await state();
+    await click('.eb-menu');
+    await EB_PAUSE(300);
+    result.drawer = await evaluate(`document.querySelector('.eb-drawer').classList.contains('is-open')`);
+    return result;
+  }, ebookBook());
+  if (!report) return;
+  for (const page of ['contents', 'reading']) {
+    const s = report[page];
+    assert.equal(s.tools, false, `no tap was made: ${JSON.stringify(s)}`);
+    for (const control of ['menu', 'aa']) {
+      const c = s[control];
+      assert.ok(c.opacity === 1 && c.visible === 'visible' && c.hit, `${page}: ${control} shows and takes a tap without first tapping the page: ${JSON.stringify(s)}`);
+      assert.ok(c.box[1] >= -4 && c.box[1] + c.box[3] <= 64 && c.box[2] >= 44 && c.box[3] >= 40, `${page}: ${control} sits in the top strip and is large enough to tap: ${JSON.stringify(c)}`);
+    }
+    assert.ok(s.menu.box[0] < width / 4 && s.aa.box[0] > (width * 3) / 4, `contents button on the left, Aa on the right: ${JSON.stringify(s)}`);
+  }
+  assert.ok(report.reading.run, `the running head still names the chapter: ${JSON.stringify(report.reading)}`);
+  assert.equal(report.drawer, true, 'the contents button opens the contents');
 });
 
 test('sharing ebook reader: a tall picture set inside a paragraph with its caption fits whole on one page (headless Chrome, 1280x800)', async t => {

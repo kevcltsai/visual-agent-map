@@ -8,7 +8,9 @@ Start with a question, a topic or a picture. VAM's AI lays it out as a visual ma
 
 [**Get started**](#get-started) · [Latest release](https://github.com/kevcltsai/visual-agent-map/releases/latest) · [Installation guide](INSTALL.md)
 
-https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
+<video src="https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889" width="0" height="0" preload="none" style="display:none"></video>
+
+<video src="https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/vam-intro.mp4" controls preload="metadata" width="100%"></video>
 
 *Illustrative animation, not a screen recording; on-screen text is in Chinese. It includes features new in 0.37.0, such as Research all.*
 

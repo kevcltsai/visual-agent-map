@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.37.0] - 2026-12-03
+## [0.37.0] - 2026-12-05
 
 ### A map chat that shows its work
 
@@ -24,6 +24,14 @@ Select several cards to merge them or change their colour and size, or search al
 - Focus on one branch, move topics around in the outline, and run most card actions from the command palette.
 - Add several AI annotations in a note and run them in one go; topic chat now groups its tasks into tabs.
 
+### Make and share a picture book
+
+Type "a picture book about how bees make honey" in the map chat and press "Make it a picture book": you get an outline to confirm, then the book is written with pictures.
+
+- Share a finished book as an ebook that reads like a printed one: turn one page at a time, open a nested contents list, and pick up where you stopped.
+- Problems are split into what must be fixed and hints you can check before sharing; a book stopped by a restart carries on when Obsidian opens again, except a fixing step, which you start again.
+- Chapter pages introduce their sections instead of repeating them, and an annotation on a picture finds a better one.
+
 ### Changed
 
 - "Use AI on selection" is replaced by annotations. Map goals, relevance tiers and priority, progress, flag and face markers are no longer shown.
@@ -31,7 +39,7 @@ Select several cards to merge them or change their colour and size, or search al
 
 ### Fixes
 
-- Edits you make while the map chat is replying are no longer overwritten, cards that grow late no longer stay overlapping, and a crash during a chat batch no longer leaves card notes outside their map.
+- Edits made while the map chat replies are kept, late-growing cards no longer overlap, a book no longer shows the same picture twice, and shared books no longer include proofreading notes.
 
 ## [0.36.0] - 2026-11-26
 

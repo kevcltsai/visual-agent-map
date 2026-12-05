@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import postcss from "postcss";
-import { checkCss, findUnscopedTokens, findDuplicateProperties, FILES, TOKENS, loadBaseline } from "../scripts/check-css.mjs";
+import { checkCss, findUnscopedTokens, findDuplicateProperties, FILES, TOKENS, loadBaseline, lintedFiles } from "../scripts/check-css.mjs";
 import { decideReleaseBuild } from "../scripts/release-channel.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -245,6 +245,11 @@ test("Living Node editor Save button: white text on the accent mixed with black 
 test("a rule that declares the same property twice is flagged; custom properties and separate rules are not", () => {
   const found = findDuplicateProperties(".a { min-height: 1px; min-height: 2px; } .b { --x: 1; --x: 2; color: red; } .c { color: red; }");
   assert.deepEqual(found.map((f) => f.rule), ["duplicate-property"]);
+});
+
+test("every committed stylesheet is linted wherever it lives, except the deliberately bad fixtures", () => {
+  assert.deepEqual(lintedFiles(["ui/new/panel.css", "tests/fixtures/css-support/0.23.0-clip-path.css", "styles.css", "a.scss", "docs/x.css"]), ["docs/x.css", "styles.css", "ui/new/panel.css"]);
+  assert.ok(FILES.includes("styles.css") && !FILES.some((f) => f.startsWith("tests/fixtures/")), FILES.join());
 });
 
 test("every stylesheet under experiences/ is linted, and each baseline entry names a file, a rule and a reason", () => {

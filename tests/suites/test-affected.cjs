@@ -255,7 +255,7 @@ test('find-green-ci-run: a green affected run is never returned; a full run is, 
   assert.equal(green([['100', SHA, 'CI affected: x', 'success']]).status, 1);
   assert.equal(green([['100', 'e'.repeat(40), 'CI full: x', 'success']]).status, 1);
 });
-test('pre-push: a push to main with only an affected green run still runs the full verify; a full green run skips it; a feature branch runs verify:push', () => {
+test('pre-push: a push to main with only an affected green run still runs the full verify; a full green run skips it; a feature branch runs verify:push then test:affected', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-hook-'));
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
   fs.writeFileSync(path.join(dir, 'npm'), '#!/bin/sh\necho "npm $*"\n', { mode: 0o755 });
@@ -269,6 +269,12 @@ test('pre-push: a push to main with only an affected green run still runs the fu
     const reused = hook([['7', head, 'CI full: x']], 'refs/heads/main');
     assert.match(reused.stdout, /green CI run 7/);
     assert.doesNotMatch(reused.stdout, /npm run verify/);
-    assert.match(hook([], 'refs/heads/feature').stdout, /npm run verify:push/);
+    assert.match(hook([], 'refs/heads/feature').stdout, /^npm run verify:push$(?:\n.*)*\n^npm run test:affected$/m);
+    fs.writeFileSync(path.join(dir, 'npm'), '#!/bin/sh\necho "npm $*"\n[ "$2" != verify:push ]\n', { mode: 0o755 });
+    const lintRed = hook([], 'refs/heads/feature');
+    assert.equal(lintRed.status, 1);
+    assert.doesNotMatch(lintRed.stdout, /^npm run test:affected$/m);
+    fs.writeFileSync(path.join(dir, 'npm'), '#!/bin/sh\necho "npm $*"\n[ "$2" != test:affected ]\n', { mode: 0o755 });
+    assert.equal(hook([], 'refs/heads/feature').status, 1, 'a red affected test blocks the push');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

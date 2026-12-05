@@ -1,0 +1,19 @@
+#!/bin/sh
+# Reproduce-first gate at commit time: a fix commit needs a changed test or a `No-test: <repro>` line (scripts/check-commit-msg.mjs;
+# the same rule land.py merge enforces). GIT_INDEX_FILE is kept: `git commit -- <paths>` stages into a temporary index.
+# hooksPath points every worktree here; a checkout that predates the script has nothing to run.
+[ -f scripts/check-commit-msg.mjs ] || exit 0
+marker="$(git rev-parse --git-path vam-commit-amend)"
+flag=""
+if [ -f "$marker" ]; then rm -f "$marker"; flag=--amend; fi
+# `git commit --amend -m x` reaches prepare-commit-msg as "message", not "commit HEAD": read the parent git's arguments too.
+# When ps cannot read it (a sandbox), the commit may or may not be an amend: --maybe-amend accepts a test against HEAD or HEAD^
+# (leans to pass; land.py merge stays the last gate).
+if [ -z "$flag" ]; then
+  parent=$(ps -o args= -p "$PPID" 2>/dev/null)
+  case " $parent " in
+    *" --amend "*) flag=--amend ;;
+    "  ") flag=--maybe-amend ;;
+  esac
+fi
+exec node scripts/check-commit-msg.mjs "$1" $flag

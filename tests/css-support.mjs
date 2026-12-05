@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import postcss from "postcss";
-import { checkCss, findUnscopedTokens, findDuplicateProperties, FILES, TOKENS, loadBaseline } from "../scripts/check-css.mjs";
+import { checkCss, findUnscopedTokens, findDuplicateProperties, FILES, TOKENS, loadBaseline, lintedFiles, unapprovedBaseline } from "../scripts/check-css.mjs";
 import { decideReleaseBuild } from "../scripts/release-channel.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -254,6 +254,11 @@ test("a rule that declares the same property twice is flagged; custom properties
   assert.deepEqual(found.map((f) => f.rule), ["duplicate-property"]);
 });
 
+test("every committed stylesheet is linted wherever it lives, except the deliberately bad fixtures", () => {
+  assert.deepEqual(lintedFiles(["ui/new/panel.css", "tests/fixtures/css-support/0.23.0-clip-path.css", "styles.css", "a.scss", "docs/x.css"]), ["docs/x.css", "styles.css", "ui/new/panel.css"]);
+  assert.ok(FILES.includes("styles.css") && !FILES.some((f) => f.startsWith("tests/fixtures/")), FILES.join());
+});
+
 test("every stylesheet under experiences/ is linted, and each baseline entry names a file, a rule and a reason", () => {
   assert.ok(FILES.includes("experiences/sharing/ebook/ebook.css") && FILES.includes("experiences/sharing/viewer/viewer.css"), FILES.join());
   for (const entry of loadBaseline()) assert.ok(FILES.includes(entry.file) && entry.rule && entry.reason, JSON.stringify(entry));
@@ -266,4 +271,9 @@ test("release channel: the committed file matching the manifest version, or env 
   assert.equal(decideReleaseBuild({ ...base, channelRelease: undefined, env: {} }), false);
   assert.equal(decideReleaseBuild({ ...base, channelRelease: "0.37.1", env: { VAM_RELEASE_BUILD: "1" } }), true);
   assert.equal(decideReleaseBuild({ ...base, env: { VAM_RELEASE_BUILD: "0" } }), false);
+});
+
+test("a scan-baseline entry counts as approved only with a dated owner quote", () => {
+  const entry = (owner_approved) => ({ file: "a.css", rule: "multicolumn", reason: "r", owner_approved });
+  assert.deepEqual(unapprovedBaseline([entry("2026-12-05 owner：保留翻頁分欄"), entry(undefined), entry(""), entry("agent decided"), entry("2026-12-05 owner：")]).length, 4);
 });

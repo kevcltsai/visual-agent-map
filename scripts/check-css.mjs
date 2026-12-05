@@ -8,21 +8,29 @@
 //  3. no `:has()` selector and no `all` property: the review's CSS LINT warns 'Avoid :has — it can cause significant
 //     performance issues due to broad selector invalidation.' and 'Unexpected property "all"' (0.32.0–0.35.1 scans).
 // Usage: node scripts/check-css.mjs   (run from `npm run lint`)
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 import doiuse from "doiuse";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// styles.css plus every .css under experiences/ (the share viewer and the ebook reader ship inside the plugin).
-function cssUnder(dir) {
-  return readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? cssUnder(`${dir}/${e.name}`) : e.name.endsWith(".css") ? [`${dir}/${e.name}`] : []));
+// Every committed .css file: Obsidian's scan lints all of the repo's stylesheets (0.37.1 flagged ebook.css, which no list here named).
+// The deliberately bad samples under tests/fixtures/css-support/ are left out (the 0.37.1 scan did not report them).
+export function lintedFiles(tracked) {
+  return tracked.filter((f) => f.endsWith(".css") && !f.startsWith("tests/fixtures/css-support/")).sort();
 }
-export const FILES = ["styles.css", ...cssUnder("experiences").sort()];
+export const FILES = lintedFiles(execFileSync("git", ["ls-files", "-z", "--", "*.css"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean));
 // Findings we accept, each with a reason: scripts/scan-baseline.json = [{ file, rule, reason }]. `rule` is the doiuse feature id,
 // "important", "has", "all", "duplicate-property" or "token". Matching is by file and rule, never by line number.
 export const BASELINE_FILE = "scripts/scan-baseline.json";
+// Each entry also needs `owner_approved`: "<YYYY-MM-DD> owner：<the owner's words>". An entry without it still passes `npm run lint`
+// (with a warning) but fails `npm run check:scan`, so no release ships an exception the owner has not approved (owner 2026-12-05).
+export const OWNER_APPROVED = /^\d{4}-\d{2}-\d{2} owner：\S.{3,}/;
+export function unapprovedBaseline(entries) {
+  return entries.filter((entry) => !OWNER_APPROVED.test(entry.owner_approved ?? ""));
+}
 export function loadBaseline() {
   return JSON.parse(readFileSync(path.join(root, BASELINE_FILE), "utf8"));
 }
@@ -140,6 +148,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       failures++;
     }
   });
+  for (const entry of unapprovedBaseline(baseline)) process.stderr.write(`warning: ${BASELINE_FILE}: "${entry.rule}" in ${entry.file} has no owner_approved; npm run check:scan refuses it.\n`);
   if (failures) process.exit(1);
   process.stdout.write(`CSS lint: no !important, :has, all, or partially supported browser feature (${BROWSERS.join(", ")}) in ${FILES.join(", ")} (accepted: ${baseline.length} baseline entries in ${BASELINE_FILE}).\n`);
 }

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Tells .githooks/commit-msg whether this commit replaces HEAD (`git commit --amend` without -m/-F passes "commit HEAD"), so the
+# reproduce-first check compares the staged tree with HEAD^. Cleared on every commit, so an aborted amend leaves no marker.
+# `git commit -c HEAD` / `-C HEAD` also passes "commit HEAD" and is treated as an amend (rare; land.py merge still checks).
+marker="$(git rev-parse --git-path vam-commit-amend)"
+rm -f "$marker"
+if [ "$2" = commit ] && [ "$3" = HEAD ]; then : > "$marker"; fi
+exit 0

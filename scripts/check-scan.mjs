@@ -20,6 +20,9 @@ const channel = JSON.parse(readFileSync("release-channel.json", "utf8"));
 const dirty = git("status", "--porcelain", "--", "main.js", "styles.css", "release-channel.json", "manifest.json").stdout.trim();
 if (dirty) throw new Error(`Commit main.js, styles.css, manifest.json and release-channel.json before running the scan check:\n${dirty}`);
 
+const { loadBaseline, unapprovedBaseline } = await import("./check-css.mjs");
+const unapproved = unapprovedBaseline(loadBaseline());
+if (unapproved.length) throw new Error(`scripts/scan-baseline.json entries without an owner_approved "<date> owner：<words>" line (owner approval is required before a release):\n${unapproved.map((e) => `  ${e.file} ${e.rule}`).join("\n")}`);
 run("npm", ["run", "lint"]);
 run("npm", ["run", "build"]);
 

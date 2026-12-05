@@ -2,7 +2,8 @@
 // FIX_SUBJECT / TEST_PATH / NO_TEST) enforces at merge time: a `fix:` / `fix(scope):` / `fix!:` commit must change a test file
 // (under tests/ or *.test.* / *.spec.*) or carry a body line `No-test: <the live/UI repro that was red before the fix>` of 3+ words.
 // Before this hook the rule was found only at land time and a landing branch had to be rebuilt (11-26, 11-27, 11-30, 12-05).
-// Usage: node scripts/check-commit-msg.mjs <message file> [--amend]   (--amend: the commit replaces HEAD, so compare with HEAD^)
+// Usage: node scripts/check-commit-msg.mjs <message file> [--amend | --maybe-amend]
+//   --amend: the commit replaces HEAD, so compare with HEAD^; --maybe-amend (amend unknown): a test changed against either counts.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -33,17 +34,20 @@ export function refusal(message, files) {
 }
 
 function stagedFiles(amend) {
-  const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
-  let base = amend ? "HEAD^" : "HEAD";
-  try { git("rev-parse", "--verify", "-q", `${base}^{commit}`); } catch { base = null; } // first commit (or amending it)
-  return git("diff", "--cached", "--name-only", base ?? "4b825dc642cb6eb9a060e54bf8d69288fbee4904" /* empty tree */).split("\n").filter(Boolean);
+  const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const against = (rev) => {
+    let base = rev;
+    try { git("rev-parse", "--verify", "-q", `${base}^{commit}`); } catch { base = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"; } // first commit: empty tree
+    return git("diff", "--cached", "--name-only", base).split("\n").filter(Boolean);
+  };
+  return [...new Set(amend === "maybe" ? [...against("HEAD"), ...against("HEAD^")] : against(amend ? "HEAD^" : "HEAD"))];
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [file, flag] = process.argv.slice(2);
   const gitDir = execFileSync("git", ["rev-parse", "--git-dir"], { encoding: "utf8" }).trim();
   if (existsSync(path.join(gitDir, "MERGE_HEAD"))) process.exit(0); // merge commits are not fix commits (land.py uses --no-merges)
-  const reason = refusal(readFileSync(file, "utf8"), stagedFiles(flag === "--amend"));
+  const reason = refusal(readFileSync(file, "utf8"), stagedFiles(flag === "--amend" ? true : flag === "--maybe-amend" ? "maybe" : false));
   if (reason) {
     process.stderr.write(`${reason}\n`);
     process.exit(1);

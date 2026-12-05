@@ -75,8 +75,31 @@ test("the real hook: amend compares with HEAD^, a normal commit never borrows th
     assert.equal(r.git("commit", "-q", "--amend", "--no-edit").status, 0, "amend without -m (prepare-commit-msg says commit HEAD)");
     assert.equal(r.git("commit", "-q", "--allow-empty", "-m", "fix: d").status, 1, "after the amend the marker is gone");
     r.write("core/a.ts", "2\n");
-    assert.equal(r.git("commit", "-q", "-m", "fix: e", "--", "core/a.ts").status, 1, "partial commit (temporary index)");
+    r.write("tests/c.cjs", "t\n");
+    assert.equal(r.git("commit", "-q", "-m", "fix: e", "--", "core/a.ts").status, 1, "partial commit: the test staged in the main index is not in this commit");
   } finally {
     r.cleanup();
+  }
+});
+
+test("the real hook without ps (sandbox): an amend reword still passes, a fresh fix commit with no test is still refused", () => {
+  const r = repo();
+  const bin = mkdtempSync(join(tmpdir(), "vam-no-ps-"));
+  writeFileSync(join(bin, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const env = { PATH: `${bin}:${process.env.PATH}` };
+  const git = (...args) => spawnSync("git", args, { cwd: r.dir, env: { ...process.env, ...env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" }, encoding: "utf8" });
+  try {
+    r.write("core/a.ts", "1\n");
+    r.write("tests/a.cjs", "t\n");
+    assert.equal(git("commit", "-q", "-m", "fix: a").status, 0);
+    assert.equal(git("commit", "-q", "--amend", "-m", "fix: a, reworded").status, 0);
+    r.write("docs.md", "x\n");
+    assert.equal(git("commit", "-q", "-m", "docs: x").status, 0);
+    r.write("core/a.ts", "2\n");
+    assert.equal(git("commit", "-q", "-m", "fix: b").status, 1, "no test against HEAD or HEAD^");
+    // Known lean without ps: right after a commit that added a test, HEAD^ shows that test, so a new fix commit passes here; land.py catches it.
+  } finally {
+    r.cleanup();
+    rmSync(bin, { recursive: true, force: true });
   }
 });

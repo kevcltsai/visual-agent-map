@@ -7,5 +7,13 @@ marker="$(git rev-parse --git-path vam-commit-amend)"
 flag=""
 if [ -f "$marker" ]; then rm -f "$marker"; flag=--amend; fi
 # `git commit --amend -m x` reaches prepare-commit-msg as "message", not "commit HEAD": read the parent git's arguments too.
-case " $(ps -o args= -p "$PPID" 2>/dev/null) " in *" --amend "*) flag=--amend ;; esac
+# When ps cannot read it (a sandbox), the commit may or may not be an amend: --maybe-amend accepts a test against HEAD or HEAD^
+# (leans to pass; land.py merge stays the last gate).
+if [ -z "$flag" ]; then
+  parent=$(ps -o args= -p "$PPID" 2>/dev/null)
+  case " $parent " in
+    *" --amend "*) flag=--amend ;;
+    "  ") flag=--maybe-amend ;;
+  esac
+fi
 exec node scripts/check-commit-msg.mjs "$1" $flag

@@ -42,7 +42,7 @@ const bundled = await build({
   platform: "node",
   format: "cjs",
   loader: { ".md": "text", ".txt": "text" },
-  define: { __VAM_RELEASE_BUILD__: "false" },
+  define: { __VAM_RELEASE_BUILD__: process.env.VAM_RELEASE_BUILD === "1" ? "true" : "false" },
   external: ["obsidian"],
   logLevel: "warning"
 });

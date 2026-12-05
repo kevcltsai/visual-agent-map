@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.37.0] - 2026-12-05
+## [0.37.1] - 2026-12-05
 
 ### A map chat that shows its work
 

@@ -4895,7 +4895,8 @@ a.vam-node-link { cursor: pointer; }
 /* The page itself scrolls (not an inner box): while the book is on screen the map keeps its size in a fixed, untouchable layer underneath. */
 html.vam-reading-page, html.vam-reading-page body { height: auto; overflow: visible; }
 html.vam-reading-page .vam-app { position: fixed; inset: 0; visibility: hidden; pointer-events: none; }
-.vam-read { position: relative; z-index: 8; min-height: 100dvh; display: flex; flex-direction: column; background: var(--background-primary); color: var(--text-normal); }
+.vam-read { position: relative; z-index: 8; min-height: 100vh; display: flex; flex-direction: column; background: var(--background-primary); color: var(--text-normal); }
+@supports (min-height: 100dvh) { .vam-read { min-height: 100dvh; } }
 .vam-read[hidden] { display: none; }
 .vam-read-bar { position: sticky; top: 0; z-index: 5; flex: none; display: flex; align-items: center; gap: 6px; height: 52px; padding: 4px max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); }
 .vam-read-bar button, .vam-read-bar select { height: 44px; min-width: 44px; }

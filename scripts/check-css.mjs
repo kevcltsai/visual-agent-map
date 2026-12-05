@@ -8,14 +8,24 @@
 //  3. no `:has()` selector and no `all` property: the review's CSS LINT warns 'Avoid :has — it can cause significant
 //     performance issues due to broad selector invalidation.' and 'Unexpected property "all"' (0.32.0–0.35.1 scans).
 // Usage: node scripts/check-css.mjs   (run from `npm run lint`)
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 import doiuse from "doiuse";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const FILES = ["styles.css", "experiences/sharing/viewer/viewer.css"];
+// styles.css plus every .css under experiences/ (the share viewer and the ebook reader ship inside the plugin).
+function cssUnder(dir) {
+  return readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? cssUnder(`${dir}/${e.name}`) : e.name.endsWith(".css") ? [`${dir}/${e.name}`] : []));
+}
+export const FILES = ["styles.css", ...cssUnder("experiences").sort()];
+// Findings we accept, each with a reason: scripts/scan-baseline.json = [{ file, rule, reason }]. `rule` is the doiuse feature id,
+// "important", "has", "all", "duplicate-property" or "token". Matching is by file and rule, never by line number.
+export const BASELINE_FILE = "scripts/scan-baseline.json";
+export function loadBaseline() {
+  return JSON.parse(readFileSync(path.join(root, BASELINE_FILE), "utf8"));
+}
 export const BROWSERS = ["chrome 142"];
 
 export function findImportant(css) {
@@ -34,7 +44,7 @@ export function findImportant(css) {
         i++;
       } else code += line[i];
     }
-    if (/!\s*important/i.test(code)) found.push({ line: index + 1, message: "!important is not allowed (raise specificity or change order instead)." });
+    if (/!\s*important/i.test(code)) found.push({ rule: "important", line: index + 1, message: "!important is not allowed (raise specificity or change order instead)." });
   });
   return found;
 }
@@ -46,6 +56,7 @@ export async function findUnsupported(css, file = "input.css") {
       browsers: BROWSERS,
       onFeatureUsage(usage) {
         found.push({
+          rule: usage.feature,
           line: usage.usage.source.start.line,
           message: `Unexpected browser feature "${usage.feature}" is not fully supported by Obsidian's scan target (${BROWSERS.join(", ")}): ${usage.featureData.title}.`,
         });
@@ -59,10 +70,10 @@ export function findScanFlags(css, file = "input.css") {
   const found = [];
   const root = postcss.parse(css, { from: file });
   root.walkRules((rule) => {
-    if (/:has\(/i.test(rule.selector)) found.push({ line: rule.source.start.line, message: "Avoid :has (Obsidian's scan warns about selector invalidation); mark the element with a class instead." });
+    if (/:has\(/i.test(rule.selector)) found.push({ rule: "has", line: rule.source.start.line, message: "Avoid :has (Obsidian's scan warns about selector invalidation); mark the element with a class instead." });
   });
   root.walkDecls((decl) => {
-    if (decl.prop.toLowerCase() === "all") found.push({ line: decl.source.start.line, message: 'Unexpected property "all" (Obsidian\'s scan warns); reset the properties one by one.' });
+    if (decl.prop.toLowerCase() === "all") found.push({ rule: "all", line: decl.source.start.line, message: 'Unexpected property "all" (Obsidian\'s scan warns); reset the properties one by one.' });
   });
   return found;
 }
@@ -83,23 +94,52 @@ export function findUnscopedTokens(css, file = "input.css") {
     const rule = decl.parent;
     const selectors = rule.type === "rule" ? rule.selectors.map((s) => s.trim().replace(/^\.theme-dark\s+/, "")) : [];
     if (!selectors.length || !selectors.every((s) => TOKEN_ROOTS.has(s)))
-      found.push({ line: decl.source.start.line, message: `${decl.prop} may only be declared on .vam-view, .vam-stage or .vam-tokens (got "${selectors.join(", ") || rule.type}").` });
+      found.push({ rule: "token", line: decl.source.start.line, message: `${decl.prop} may only be declared on .vam-view, .vam-stage or .vam-tokens (got "${selectors.join(", ") || rule.type}").` });
+  });
+  return found;
+}
+
+// The scan warns when a rule declares the same property twice (a fallback pair such as `overflow: hidden; overflow: clip`).
+export function findDuplicateProperties(css, file = "input.css") {
+  const found = [];
+  postcss.parse(css, { from: file }).walkRules((rule) => {
+    const seen = new Set();
+    rule.each((node) => {
+      if (node.type !== "decl" || node.prop.startsWith("--")) return;
+      const prop = node.prop.toLowerCase();
+      if (seen.has(prop)) found.push({ rule: "duplicate-property", line: node.source.start.line, message: `Duplicate property "${prop}" in one rule (keep the effective declaration only).` });
+      seen.add(prop);
+    });
   });
   return found;
 }
 
 export async function checkCss(css, file) {
-  return [...findImportant(css), ...findScanFlags(css, file), ...findUnscopedTokens(css, file), ...(await findUnsupported(css, file))].sort((a, b) => a.line - b.line);
+  return [...findImportant(css), ...findScanFlags(css, file), ...findUnscopedTokens(css, file), ...findDuplicateProperties(css, file), ...(await findUnsupported(css, file))].sort((a, b) => a.line - b.line);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let failures = 0;
+  const baseline = loadBaseline();
+  for (const entry of baseline) if (!entry.file || !entry.rule || !entry.reason) throw new Error(`${BASELINE_FILE}: every entry needs file, rule and reason.`);
+  const used = new Set();
   for (const file of FILES) {
     for (const f of await checkCss(readFileSync(path.join(root, file), "utf8"), file)) {
-      process.stderr.write(`${file}:${f.line}: ${f.message}\n`);
+      const accepted = baseline.findIndex((entry) => entry.file === file && entry.rule === f.rule);
+      if (accepted >= 0) {
+        used.add(accepted);
+        continue;
+      }
+      process.stderr.write(`${file}:${f.line}: [${f.rule}] ${f.message}\n`);
       failures++;
     }
   }
+  baseline.forEach((entry, i) => {
+    if (!used.has(i)) {
+      process.stderr.write(`${BASELINE_FILE}: "${entry.rule}" in ${entry.file} no longer occurs; remove the entry.\n`);
+      failures++;
+    }
+  });
   if (failures) process.exit(1);
-  process.stdout.write(`CSS lint: no !important, :has, all, or partially supported browser feature (${BROWSERS.join(", ")}) in ${FILES.join(", ")}.\n`);
+  process.stdout.write(`CSS lint: no !important, :has, all, or partially supported browser feature (${BROWSERS.join(", ")}) in ${FILES.join(", ")} (accepted: ${baseline.length} baseline entries in ${BASELINE_FILE}).\n`);
 }

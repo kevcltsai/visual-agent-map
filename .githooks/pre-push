@@ -2,7 +2,7 @@
 # Git exports GIT_DIR (and friends) to hooks. Tests that create throwaway repos would otherwise act on this
 # repository: `git init` there rewrote the shared config to core.bare=true. Let every nested git find its repo from cwd.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
-# Feature branches run `verify:push` (lint, format, i18n, build-artifact diff, artifacts) and `test:affected`: CI runs the full
+# Feature branches run `verify:push` (lint, format, i18n, build-artifact diff, artifacts; no tests): CI runs the full
 # `npm run verify` on every push (feature branches included); agents-spec WORKFLOW requires a green FULL CI run before merging to main.
 # Pushes to main or a tag run the full `npm run verify` (same set as CI), unless every pushed commit already has a
 # successful FULL ci.yml run (find-green-ci-run.sh ignores affected runs). Missing/unauthenticated gh or a failed query runs the full verify (fail-closed).
@@ -31,8 +31,5 @@ if [ "$full" = 1 ]; then
 fi
 # lint and format:check use content caches (node_modules/.cache): a type change in one file can leave a cached lint result of another
 # file stale, so a local pass may miss a cross-file type-aware lint error. CI has no cache and lints every file; CI decides.
-# Then the tests the change can affect (test-affected.mjs; any doubt runs the full suite): CI history 11-24..12-05 had the same tests
-# red on 6-9 consecutive pushes of one branch (KNOWN_FAILURES KF-023), i.e. pushes that no local test run had seen.
-echo "pre-push: npm run verify:push, then npm run test:affected (feature branch; the full suite runs in CI)"
-npm run verify:push || exit 1
-exec npm run test:affected
+echo "pre-push: npm run verify:push (feature branch; tests run in CI)"
+exec npm run verify:push

@@ -1117,6 +1117,7 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 .vam-hover-markdown img { display: block; max-width: 100%; max-height: var(--vam-hover-image-max, 150px); object-fit: contain; margin: 10px auto; }
 /* Full paragraphs: the card's own max height and scrolling bound it, not the 3-line clamp of `.vam-hover-card p`. */
 .vam-hover-markdown p { display: block; overflow: visible; margin: 10px 0; -webkit-line-clamp: unset; }
+.vam-hover-markdown strong { display: inline; margin: 0; font-size: inherit; line-height: inherit; }
 .vam-hover-markdown table { width: 100%; font-size: var(--vam-hover-table-size, 12px); }
 
 .vam-task-cancel { margin: 6px 0; }

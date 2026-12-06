@@ -291,6 +291,11 @@ test("hover card: a paragraph of the markdown preview shows in full (no 3-line c
   assert.equal(markdown.display, "block", "the paragraph is not the clamping -webkit-box");
   assert.equal(markdown.overflow, "visible");
   assert.ok(markdown["-webkit-line-clamp"] === "unset" || markdown["-webkit-line-clamp"] === "none", "the line clamp is lifted");
+  const bold = decls(".vam-hover-markdown strong");
+  assert.equal(bold.display, "inline", "bold text in the preview stays in its sentence, unlike the card title");
+  assert.equal(bold.margin, "0");
+  assert.equal(bold["font-size"], "inherit");
+  assert.equal(bold["line-height"], "inherit");
   assert.match(decls(".vam-hover-card")["max-height"] ?? "", /^420px$/);
   assert.equal(decls(".vam-hover-card").overflow, "auto");
   assert.match(decls(".vam-hover-card p")["-webkit-line-clamp"], /^3$/, "other hover paragraphs keep the clamp");

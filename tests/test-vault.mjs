@@ -536,27 +536,38 @@ test('owner install --wait-idle: re-checks while AI work runs, returns once it e
 
 test('owner install guard: only running work in the open Obsidian refuses; a waiting plan, finished batches or no Obsidian pass', async () => {
   const plugin = (extra = {}) => ({ activeTasks: new Map(), running: new Set(), writing: 0, expansionBatches: new Map([['a', { status: 'done' }]]), pendingSuggestions: new Map([['a', []]]), ...extra });
-  const connect = p => async () => ({ evaluate: expression => vm.runInNewContext(expression, { app: { plugins: { plugins: p ? { 'visual-agent-map': p } : {} } } }), close() {} });
-  const busy = async p => [...(await probeRunningWork('/v', connect(p)))];
+  const connect = (p, view = {}) => async () => ({ evaluate: expression => vm.runInNewContext(expression, { app: { plugins: { plugins: p ? { 'visual-agent-map': p } : {} }, workspace: { getLeavesOfType: () => [{ view: {} }, { view }] } } }), close() {} });
+  const busy = async (p, view) => [...(await probeRunningWork('/v', connect(p, view)))];
   const one = new Map([['a', {}]]);
   assert.deepEqual(await busy(plugin()), []);
   assert.deepEqual(await busy(null), [], 'the plugin is switched off');
   assert.deepEqual(await busy({}), ['unknown']);
   for (const [extra, name] of [[{ activeTasks: one }, 'activeTasks'], [{ running: one }, 'running'], [{ chartJobs: one }, 'chartJobs'], [{ quickExpandPending: one }, 'quickExpandPending'],
     [{ bookPipelineRuns: { drives: one } }, 'bookPipelineDrives'], [{ bookPipelineRuns: { notesJobs: one } }, 'bookPipelineNotes'], [{ bookNotesApply: { jobs: one } }, 'bookNotesApply'],
-    [{ bookRefindSlot: { jobs: one } }, 'bookRefind'], [{ argumentRuns: { drives: one } }, 'argumentDrives'], [{ expansionBatches: new Map([['a', { status: 'running' }]]) }, 'expansionBatches'], [{ writing: 1 }, 'writing']])
+    [{ bookRefindSlot: { jobs: one } }, 'bookRefind'], [{ argumentRuns: { drives: one } }, 'argumentDrives'], [{ livingNodes: { runs: one } }, 'livingRuns'], [{ livingNodes: { background: one } }, 'livingBackground'], [{ markdownAnnotations: { runs: one } }, 'annotations'], [{ expansionBatches: new Map([['a', { status: 'running' }]]) }, 'expansionBatches'], [{ writing: 1 }, 'writing']])
     assert.deepEqual(await busy(plugin(extra)), [name]);
-  for (const message of ['No DevTools port for /v.', 'Obsidian for /v is not answering on DevTools port 1; it may have quit.', 'No Obsidian main window on DevTools port 1.'])
-    assert.deepEqual(await probeRunningWork('/v', async () => { throw new Error(message); }), []);
-  await assert.rejects(probeRunningWork('/v', async () => { throw new Error('No Obsidian window for /v on DevTools port 1'); }), /No Obsidian window/);
+  // A chat continuation runs between its rounds and while it waits for research; one that waits on a plan does not refuse.
+  const chain = phase => ({ chatChainRunner: { current: { state: { phase } } } });
+  for (const phase of ['round', 'waiting']) assert.deepEqual(await busy(plugin(), chain(phase)), ['chatChain']);
+  for (const phase of ['plan', 'ended']) assert.deepEqual(await busy(plugin(), chain(phase)), []);
+  assert.deepEqual(await busy(plugin(), { mapChatConversation: { applying: true } }), ['chatApplying']);
+  assert.deepEqual(await busy(plugin(), { researchAllRuns: { runs: one } }), ['researchAll']);
+  // Not reachable: idle only when no Obsidian runs on the vault's profile.
+  const failing = message => async () => { throw new Error(message); };
+  for (const message of ['No DevTools port for /v.', 'Obsidian for /v is not answering on DevTools port 1; it may have quit.']) {
+    assert.deepEqual(await probeRunningWork('/v', failing(message), () => false), []);
+    await assert.rejects(probeRunningWork('/v', failing(message), () => true), /DevTools port/);
+  }
+  assert.deepEqual(await probeRunningWork('/v', failing('No Obsidian main window on DevTools port 1.'), () => true), []);
   // The names the probe reads exist in the plugin source: a rename must not silently turn the guard off.
   const source = name => readFileSync(join(root, name), 'utf8');
-  for (const name of ['activeTasks', 'running', 'chartJobs', 'quickExpandPending', 'expansionBatches', 'writing', 'bookPipelineRuns', 'bookNotesApply', 'bookRefindSlot', 'argumentRuns']) {
+  for (const name of ['activeTasks', 'running', 'chartJobs', 'quickExpandPending', 'expansionBatches', 'writing', 'bookPipelineRuns', 'bookNotesApply', 'bookRefindSlot', 'argumentRuns', 'livingNodes', 'markdownAnnotations']) {
     assert.ok(runningWorkExpression.includes(`p.${name}`));
     assert.match(source('main.ts'), new RegExp(`^  (private |readonly |get )*${name}\\b`, 'm'), name);
   }
-  for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-pipeline-run', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['argument-run', 'drives']])
-    assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new Map`), `${file}.${name}`);
+  for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-pipeline-run', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['argument-run', 'drives'], ['living-node-coordinator', 'runs'], ['living-node-coordinator', 'background'], ['research-all', 'runs'], ['../markdown-context/annotations/controller', 'runs']])
+    assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
+  for (const name of ['chatChainRunner', 'mapChatConversation', 'researchAllRuns']) assert.match(source('experiences/visual-map/view.ts'), new RegExp(`private readonly ${name} = new `), name);
 });
 
 test('owner install guard: the child process probe reports busy, idle and unknown', t => {

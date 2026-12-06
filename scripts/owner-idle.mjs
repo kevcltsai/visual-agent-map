@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { harnessConfigDir } from "./create-onboarding-test-vault.mjs";
+import { instancePattern } from "./keep-background.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 
 // A turn or call that started but has not ended counts as running this long (a chain waits up to 30 minutes for research);
@@ -92,19 +93,26 @@ export function recordBusyReasons(vault, { now = Date.now() } = {}) {
 
 // Runs inside Obsidian: the names of the plugin's job lists that hold running work. Each list empties itself when its job ends, except
 // expansionBatches, which keeps finished batches for their result. `activeTasks` holds every AI call; the others also cover the gaps between
-// the calls of one job (a book, an argument map, a batch). A list an older installed build does not have counts as empty.
+// the calls of one job (a book, a batch, a chat continuation: its phase `plan` waits for the owner and is not running work). A list an older
+// installed build does not have counts as empty.
 export const runningWorkExpression = `(()=>{const p=app.plugins.plugins["visual-agent-map"];if(!p)return [];if(!p.activeTasks)return ["unknown"];
-const lists={activeTasks:p.activeTasks,running:p.running,chartJobs:p.chartJobs,quickExpandPending:p.quickExpandPending,bookPipelineDrives:p.bookPipelineRuns?.drives,bookPipelineNotes:p.bookPipelineRuns?.notesJobs,bookNotesApply:p.bookNotesApply?.jobs,bookRefind:p.bookRefindSlot?.jobs,argumentDrives:p.argumentRuns?.drives};
+const lists={activeTasks:p.activeTasks,running:p.running,chartJobs:p.chartJobs,quickExpandPending:p.quickExpandPending,bookPipelineDrives:p.bookPipelineRuns?.drives,bookPipelineNotes:p.bookPipelineRuns?.notesJobs,bookNotesApply:p.bookNotesApply?.jobs,bookRefind:p.bookRefindSlot?.jobs,argumentDrives:p.argumentRuns?.drives,livingRuns:p.livingNodes?.runs,livingBackground:p.livingNodes?.background,annotations:p.markdownAnnotations?.runs};
 const busy=Object.keys(lists).filter(name=>lists[name]?.size>0);
 if([...(p.expansionBatches?.values()??[])].some(batch=>batch.status==="running"))busy.push("expansionBatches");
+const views=app.workspace.getLeavesOfType("visual-agent-map-view").map(leaf=>leaf.view);
+if(views.some(view=>["round","waiting"].includes(view.chatChainRunner?.current?.state.phase)))busy.push("chatChain");
+if(views.some(view=>view.mapChatConversation?.applying))busy.push("chatApplying");
+if(views.some(view=>view.researchAllRuns?.runs.size>0))busy.push("researchAll");
 if(p.writing>0)busy.push("writing");return busy})()`;
 
-// No Obsidian or no window open: nothing can be running. Any other failure is an unknown state and refuses.
-export async function probeRunningWork(vault, connect = connectCdp) {
+const profileRunning = vault => spawnSync("pgrep", ["-f", "--", instancePattern(join(vault, ".vam-app"))]).status === 0;
+
+// No Obsidian on this vault's profile or no window open: nothing can be running. Any other failure is an unknown state and refuses.
+export async function probeRunningWork(vault, connect = connectCdp, alive = profileRunning) {
   let cdp;
   try { cdp = await connect(vault); }
   catch (error) {
-    if (/No DevTools port|is not answering on DevTools port|No Obsidian main window/.test(error.message)) return [];
+    if (/No Obsidian main window/.test(error.message) || !alive(vault)) return [];
     throw error;
   }
   try { return await cdp.evaluate(runningWorkExpression); } finally { cdp.close(); }
@@ -122,7 +130,7 @@ export function ownerRunningWork(vault, { command = [fileURLToPath(import.meta.u
 // Throws while the owner's Obsidian is running AI work.
 export function assertOwnerIdle(vault, { probe = ownerRunningWork } = {}) {
   const reasons = probe(vault);
-  if (reasons.length) throw new Error(`Refusing to install into the owner's vault ${vault}: AI work is running.\n${reasons.map(reason => `- ${reason}`).join("\n")}\nRerun with --update-current --wait-idle (run in background) to install as soon as it ends, or ask the session that opened you to get the owner's 「可以裝」 and rerun with --owner-idle-confirmed.`);
+  if (reasons.length) throw new Error(`Refusing to install into the owner's vault ${vault}: AI work is running or its state is unknown.\n${reasons.map(reason => `- ${reason}`).join("\n")}\nRerun with --update-current --wait-idle (run in background) to install as soon as it ends, or ask the session that opened you to get the owner's 「可以裝」 and rerun with --owner-idle-confirmed.`);
 }
 
 export const WAIT_IDLE_TIMEOUT_MS = 60 * 60 * 1000;

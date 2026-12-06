@@ -291,6 +291,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly viewportsPending = new Set<{ flushViewportOnUnload(): void }>();
   readonly researchProgress = new ResearchProgressStore();
   /** Owns the background chart queue. Every port is read on use: tests and onload replace these objects after construction. */
+  /** Living Node rounds; read by the install guard (scripts/owner-idle.mjs) so a reload never cuts one off. */
+  readonly livingNodes = livingCoordinator(this);
   readonly topicRuns = new TopicRuns({
     aiTasks: () => this.aiTasks,
     mutate: () => work => this.mutate(work),

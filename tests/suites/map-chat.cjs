@@ -4340,7 +4340,7 @@ integrationTest('UX B1: while the usage notice is open the empty canvas waits fo
     const shown = () => visibleText(box); const skeleton = () => findAll(box, i => hasClass(i, 'vam-chat-skeleton-card')).length;
     let seen = false; h.plugin.usageNoticePending = () => !seen;
     const answer = deferred(); const opened = deferred(); const gate = deferred();
-    h.plugin.confirmAiUsage = async (model, run, hooks) => { h.control.usageAsks++; hooks?.noticeOpening?.(); opened.resolve(); if (!(await answer.promise)) return false; seen = true; await run(); return true; };
+    h.plugin.confirmAiUsage = async (model, run, hooks) => { if (!seen) { h.control.usageAsks++; hooks?.noticeOpening?.(); opened.resolve(); if (!(await answer.promise)) return false; seen = true; } await run(); return true; };
     h.control.reply = async () => { await gate.promise; return { reply: 'just text', actions: [], rejected: [] }; };
     h.type('Coffee'); const sent = h.view.sendMapChat();
     assert.match(shown(), /Waiting for you to confirm AI usage/, 'preparing with the notice still to come: no "building" yet'); assert.equal(skeleton(), 0);
@@ -4349,7 +4349,7 @@ integrationTest('UX B1: while the usage notice is open the empty canvas waits fo
     assert.doesNotMatch(shown(), /Building the map/); assert.equal(chat.stopEl.hidden, true, 'no Stop while the notice is open');
     answer.resolve(agree);
     if (agree) {
-      await requestOut(chat); assert.match(shown(), /Building the map…/, 'agreed: now the map is being built'); assert.equal(skeleton(), 3); assert.equal(chat.stopEl.hidden, false);
+      await until(() => chat.stage?.kind === 'waiting'); assert.match(shown(), /Building the map…/, 'agreed: now the map is being built'); assert.equal(skeleton(), 3); assert.equal(chat.stopEl.hidden, false);
       gate.resolve(); await sent; assert.match(shown(), /no topics/);
     } else {
       await sent; assert.equal(chat.isBusy, false); assert.equal(chat.draft, 'Coffee', 'declined: the draft is back in the box'); assert.match(shown(), /no topics/); assert.equal(h.control.requests.length, 0);

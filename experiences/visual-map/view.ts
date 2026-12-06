@@ -3377,7 +3377,7 @@ export class VisualAgentMapView extends ItemView {
             cards: usable.map(item => ({ id: item.id, title: item.card.title, excerpt: item.excerpt })),
             language: settings.language,
             ...(contentLanguage ? { contentLanguage } : {}),
-            ...this.plugin.treeModelChoice()
+            ...(this.chatTurnChoice ?? this.plugin.treeModelChoice())
           },
           { signal, admission: turnAdmission(this.chatTurnCalls) }
         )
@@ -3386,6 +3386,8 @@ export class VisualAgentMapView extends ItemView {
     this.foundByWords = picked.byWords;
     return picked.cards.map(item => item.card);
   }
+  /** The model choice of the map chat turn being built (set by `buildChatRequest`): the past-card ranking uses it. */
+  private chatTurnChoice: ModelChoice | undefined;
   /** Set by the last `findPastCards`: there were more candidates than the chat takes and they stayed in the order of their words. */
   private foundByWords = false;
   /** Requests this turn already spent from the call budget (the source condensing, at its worst case); reset by `chatMapSources`. */
@@ -19489,7 +19491,16 @@ export class VisualAgentMapView extends ItemView {
           },
           { role: "assistant", text: turns[i + 1].text }
         );
-    const mapSources = await this.chatMapSources(signal, this.plugin.currentModelChoice());
+    // The condensing is an AI call on this model: it waits for this model's usage notice (the question's own notice may be the
+    // topic's model, another provider).
+    const choice = this.plugin.currentModelChoice();
+    if (
+      this.plugin.usageNoticePending?.(choice.model) &&
+      !(await this.plugin.confirmAiUsage(choice.model, async () => {}))
+    )
+      throw new Error(t("ui.ai_task_cancelled"));
+    if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
+    const mapSources = await this.chatMapSources(signal, choice);
     const context = buildMapChatContext({
       mapTitle: map.title,
       mapFolder: this.plugin.repo.topicRoot(this.path),
@@ -26108,8 +26119,11 @@ export class VisualAgentMapView extends ItemView {
     message: string,
     chat: MapChatPanel,
     origin: MapChatOrigin,
-    signal: AbortSignal = new AbortController().signal
+    signal: AbortSignal = new AbortController().signal,
+    /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */
+    choice: ModelChoice = this.plugin.treeModelChoice()
   ): Promise<MapChatRequest> {
+    this.chatTurnChoice = choice;
     const continuation = origin.chain?.continuation;
     const map = this.map!;
     const settings = this.plugin.settings;
@@ -26243,10 +26257,10 @@ export class VisualAgentMapView extends ItemView {
     const picture = this.chatSelectedImage(origin.imageId);
     let imageDataUrl: string | undefined;
     if (picture?.selected.kind === "annotated") {
-      imageDataUrl = await this.readChatImage(picture.path, this.plugin.treeModelChoice().model, signal);
+      imageDataUrl = await this.readChatImage(picture.path, choice.model, signal);
       picture.selected.imageAttached = true;
     }
-    const mapSources = await this.chatMapSources(signal, this.plugin.treeModelChoice());
+    const mapSources = await this.chatMapSources(signal, choice);
     // The chat's own language, worked out once: the past-card ranking and the request below use the same value.
     const chatLanguage = outputLanguageForMap(map, settings.language, ...mapChatLanguageSources(message));
     const otherMapCards = await this.takeOtherMapCards(
@@ -26317,7 +26331,7 @@ export class VisualAgentMapView extends ItemView {
       ...(imageDataUrl ? { imageDataUrl } : {}),
       language: settings.language,
       contentLanguage: chatLanguage,
-      ...this.plugin.treeModelChoice()
+      ...choice
     };
   }
   /** The text of a failed turn; `wrapped` when it already says that the chat failed (so a reader is not told twice). */
@@ -26447,8 +26461,10 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.notesLoading(),
       selectionIds: () => this.chatSelectionIds(),
       imageId: () => this.chatImageId,
-      buildRequest: async (message, origin, signal) => ({
-        ...(await this.buildChatRequest(message, this.chat!, origin, signal)),
+      modelChoice: () => this.plugin.treeModelChoice(),
+      usageNoticePending: model => this.plugin.usageNoticePending?.(model) ?? false,
+      buildRequest: async (message, origin, signal, choice) => ({
+        ...(await this.buildChatRequest(message, this.chat!, origin, signal, choice)),
         ...this.usageMapField()
       }),
       confirmAiUsage: (model, run, hooks) => this.plugin.confirmAiUsage(model, run, hooks),

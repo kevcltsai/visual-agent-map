@@ -457,9 +457,12 @@ function turnRig(options = {}) {
     chain: () => chain, plans: () => plans,
     showPreview: () => {}, clearPreview: () => log.push(['clearPreview']), applyBlock: () => null, mergeBlock: () => null, targetStamps: async () => ({}), refTitles: () => new Map(), actionLabel: a => a.kind,
     applyActions: (...args) => { log.push(['apply']); return Promise.resolve(state.applyLines); },
-    buildRequest: (message, origin, signal) => { log.push(['build', message]); state.buildSignal = signal; return state.build(message, origin, signal); },
+    modelChoice: () => { state.resolved = (state.resolved ?? 0) + 1; return state.choices ? state.choices.shift() : { model: 'm1', reasoning: 'low' }; },
+    usageNoticePending: () => state.pending === true,
+    buildRequest: (message, origin, signal, choice) => { log.push(['build', message]); (state.builtWith ??= []).push(choice.model); state.buildSignal = signal; return state.build(message, origin, signal); },
     confirmAiUsage: async (model, run, hooks) => {
-      log.push(['confirm']);
+      log.push(['confirm']); (state.confirmedFor ??= []).push(model);
+      if (state.pending && !state.confirmAs.startsWith('hold')) { if (state.confirmAs === 'declined') { hooks.noticeOpening?.(); return false; } state.pending = false; }
       if (state.confirmAs === 'throw') throw new Error('confirm boom');
       if (state.confirmAs === 'declined') { hooks.noticeOpening?.(); return false; }
       if (state.confirmAs === 'notReady') return false;
@@ -1245,3 +1248,41 @@ test('chain end note of a failed auto round tells the AI calls used; a non-auto 
     });
   }
 }
+
+test('turn: a notice still pending for the model is asked before anything is built; declined builds nothing and keeps the draft', async () => {
+  const r = turnRig({ pending: true, confirmAs: 'declined' });
+  await start(r);
+  assert.equal(all(r, 'build').length, 0, 'no AI call can happen while the request is built');
+  assert.equal(all(r, 'confirm').length, 1);
+  assert.equal(r.state.requests.length, 0);
+  assert.deepEqual(all(r, 'retract')[0], ['retract', 'hello']);
+  assert.equal(all(r, 'interrupt').at(-1)[1], 'not_ready');
+  assert.equal(all(r, 'notice').length, 1);
+});
+
+test('turn: a pending notice is accepted once, before the build; the build and the send use the one model resolved for the turn', async () => {
+  const r = turnRig({ pending: true, choices: [{ model: 'claude:sonnet', reasoning: 'low' }, { model: 'gpt-other', reasoning: 'low' }] });
+  await start(r);
+  const kinds = r.log.map(entry => entry[0]);
+  assert.ok(kinds.indexOf('confirm') < kinds.indexOf('build'), 'consent before the build');
+  assert.equal(r.state.confirmedFor[0], 'claude:sonnet', 'the notice is for the turn\'s model');
+  assert.equal(r.state.resolved, 1, 'the model is resolved once per turn');
+  assert.deepEqual(r.state.builtWith, ['claude:sonnet']);
+});
+
+test('turn: a notice already accepted behaves as before: the build comes first, one confirm after it', async () => {
+  const r = turnRig({});
+  await start(r);
+  const kinds = r.log.map(entry => entry[0]);
+  assert.ok(kinds.indexOf('build') < kinds.indexOf('confirm'));
+  assert.equal(all(r, 'confirm').length, 1);
+});
+
+test('topic chat: the usage notice of the content model is asked before the sources are condensed', () => {
+  const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const body = view.slice(view.indexOf('private async buildTopicChatRequest('), view.indexOf('private async runTopicChatAction('));
+  const choice = body.indexOf('const choice = this.plugin.currentModelChoice()');
+  assert.ok(choice > 0);
+  assert.ok(body.indexOf('usageNoticePending?.(choice.model)') > choice);
+  assert.ok(body.indexOf('confirmAiUsage(choice.model') < body.indexOf('chatMapSources(signal, choice)'), 'consent before the first AI call');
+});

@@ -1606,12 +1606,18 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return this.host.now?.() ?? Date.now();
   }
   /**
-   * The turn moved on to a later stage (a model event, or its actions are being applied). A stage never goes back, an event
+   * The turn moved on to a later stage (a model event, or its actions are being applied). A stage never goes back (but the notice
+   * agreed before the build returns to "preparing"), an event
    * that arrives with no turn running changes nothing, and the new name is said once through the live region.
    */
   setStage(kind: MapChatStage): void {
     const current = this.stage;
-    if (!current || STAGE_ORDER[kind] <= STAGE_ORDER[current.kind]) return;
+    // The one way back: the usage notice was agreed before the request was built, so the build follows it.
+    if (
+      !current ||
+      (STAGE_ORDER[kind] <= STAGE_ORDER[current.kind] && !(current.kind === "consent" && kind === "preparing"))
+    )
+      return;
     // A later stage is a model event (or the actions): the slow notice has nothing left to say.
     this.slow = null;
     // The seconds of waiting and writing run together from the question; applying counts its own, and so does the model's work

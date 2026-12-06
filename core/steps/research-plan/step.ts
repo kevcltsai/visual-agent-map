@@ -58,6 +58,8 @@ export interface PlanAssumption {
   name: string;
   value: string;
   from: "user" | "editor";
+  /** Only in a reply to a request with a stored plan: the user's own words from this request that set the new value. */
+  quote?: string;
 }
 /** A number or calculation and the one card that reports it. There is deliberately no value: the editor cannot pre-fill answers. */
 export interface PlanFigure {
@@ -139,6 +141,23 @@ export const RESEARCH_PLAN_SCHEMA = {
     }
   },
   required: ["assumptions", "figures", "common", "cards"]
+};
+
+/** The schema of a request with a stored plan: the same, and an assumption carries a `quote` ("" when it is not a new value). */
+export const RESEARCH_PLAN_EXISTING_SCHEMA = {
+  ...RESEARCH_PLAN_SCHEMA,
+  properties: {
+    ...RESEARCH_PLAN_SCHEMA.properties,
+    assumptions: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { ...RESEARCH_PLAN_SCHEMA.properties.assumptions.items.properties, quote: text() },
+        required: ["name", "value", "from", "quote"]
+      }
+    }
+  }
 };
 
 /**
@@ -286,13 +305,23 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
     });
 
   const assumptions: PlanAssumption[] = [];
-  entries(value.assumptions, "assumption", ["name", "value", "from"]).forEach((item, index) => {
+  entries(
+    value.assumptions,
+    "assumption",
+    request.existing ? ["name", "value", "from", "quote"] : ["name", "value", "from"]
+  ).forEach((item, index) => {
     const name = str(item, "name", `assumption #${index + 1}`, NAME_LIMIT);
     const assumed = str(item, "value", `assumption #${index + 1}`);
     if (item.from !== "user" && item.from !== "editor") fail(`assumption #${index + 1} from`);
     if (!name || !assumed) fail(`assumption #${index + 1}`);
+    if (item.quote !== undefined && typeof item.quote !== "string") fail(`assumption #${index + 1} quote`);
     if (!assumptions.some(existing => existing.name === name))
-      assumptions.push({ name, value: assumed, from: item.from as "user" | "editor" });
+      assumptions.push({
+        name,
+        value: assumed,
+        from: item.from as "user" | "editor",
+        ...(typeof item.quote === "string" ? { quote: item.quote } : {})
+      });
   });
 
   const figures: PlanFigure[] = [];
@@ -426,4 +455,10 @@ export const researchPlanStep: StepDefinition<ResearchPlanRequest, ResearchPlan>
       throw new ResearchPlanError("over_budget", "The tree is too large to plan in one call.");
   },
   parse: (raw, request) => parseResearchPlan(raw, request)
+};
+
+/** The same step for a request with a stored plan: only its schema differs (the assumptions carry a quote). */
+export const researchPlanExistingStep: StepDefinition<ResearchPlanRequest, ResearchPlan> = {
+  ...researchPlanStep,
+  schema: RESEARCH_PLAN_EXISTING_SCHEMA
 };

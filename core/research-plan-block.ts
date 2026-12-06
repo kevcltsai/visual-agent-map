@@ -251,38 +251,27 @@ export interface BlockOptions {
   /** The language new labels are written in; existing lines are never rewritten into it. */
   language: NoteLanguage;
   usable: (id: string) => boolean;
-  /** The text of this run's requirements: only a value written there can replace an assumption of the block. */
+  /** The text of this run's requirements: only a quote found in it lets a new value replace an assumption of the block. */
   requirements?: string;
   /** The lines as they were when the plan was sent: an assumption is replaced only if its line is still as it was then. */
   before?: readonly string[];
 }
 
-const squash = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
+/** Whitespace and full-width versus half-width forms are the only differences a quote may have from the request. */
+const compact = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "");
 
-const WORD = /[0-9a-z\u00c0-\u024f_]/;
-const DIGIT = /[0-9]/;
+/** A quote shorter than this proves nothing: it could sit inside any number or phrase. */
+const MIN_QUOTE = 6;
 
-/** Whether the requirements state the value as a value: it is not a part of a longer number or word (Chinese text beside it is fine). */
-function stated(requirements: string, value: string): boolean {
-  const text = requirements.normalize("NFKC");
-  const wanted = value.normalize("NFKC");
-  if (!wanted) return false;
-  for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + 1)) {
-    const before = text[at - 1] ?? "";
-    const after = text[at + wanted.length] ?? "";
-    const first = wanted[0];
-    const last = wanted[wanted.length - 1];
-    const joinedBefore =
-      WORD.test(before) ||
-      (DIGIT.test(first) && /[-\u2212+]/.test(before)) ||
-      (/[.,]/.test(before) && DIGIT.test(text[at - 2] ?? "") && DIGIT.test(first));
-    const joinedAfter =
-      WORD.test(after) ||
-      (DIGIT.test(last) && after === "%") ||
-      (/[.,]/.test(after) && DIGIT.test(text[at + wanted.length + 1] ?? "") && DIGIT.test(last));
-    if (!(WORD.test(first) && joinedBefore) && !(WORD.test(last) && joinedAfter)) return true;
-  }
-  return false;
+/**
+ * Whether `quote` is the user's own words from this request: at least {@link MIN_QUOTE} characters without whitespace, not one
+ * unspaced ASCII token (a number or a single word), and literally part of the requirements apart from whitespace and width.
+ * Nothing else is compared: not the value, not the conversation, not the block.
+ */
+export function quotedIn(requirements: string, quote: string | undefined): boolean {
+  const wanted = compact(quote ?? "");
+  if ([...wanted].length < MIN_QUOTE || /^[\x21-\x7e]+$/.test((quote ?? "").normalize("NFKC").trim())) return false;
+  return compact(requirements).includes(wanted);
 }
 /** Text for one written line: cleaned, one line, and never the bare text of a label. */
 const lineText = (text: string): string => {
@@ -299,8 +288,9 @@ const figureName = (text: string): string => {
 /**
  * Adds to `current` what the plan has and the block lacks, never changing or removing a line: a missing label with its lines,
  * an assumption or figure the block does not have, a question, points or needs section that is empty. Only when this run's own
- * requirements state a new value for an assumption (the plan marks it from "user") and the assumption's line is still what it was
- * when the plan was sent, that value is replaced in its line (the line is then the user's own, with no "assumption" mark).
+ * requirements hold the user's words that set a new value for an assumption (the plan marks it from "user" and quotes them, see
+ * {@link quotedIn}) and the assumption's line is still what it was when the plan was sent, that value is replaced in its line
+ * (the line is then the user's own, with no "assumption" mark).
  * With no block (`current` empty) it is the first writing of the block.
  */
 export function mergePlanBlock(
@@ -325,7 +315,7 @@ export function mergePlanBlock(
 
   if (options.isRoot) {
     const before = options.before ? parsePlanBlock(options.before, resolve) : undefined;
-    const requirements = squash(options.requirements ?? "");
+    const requirements = options.requirements ?? "";
     for (const wanted of plan.assumptions) {
       const now = parsed().assumptions.find(item => item.name === wanted.name);
       const was = before?.assumptions.find(item => item.name === wanted.name);
@@ -336,7 +326,7 @@ export function mergePlanBlock(
         now.value === wanted.value ||
         now.value !== was.value ||
         now.from !== was.from ||
-        !stated(requirements, squash(wanted.value))
+        !quotedIn(requirements, wanted.quote)
       )
         continue;
       const at = scan(out).find(item => {

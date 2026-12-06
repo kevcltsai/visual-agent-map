@@ -186,7 +186,7 @@ test('rule 3 / F10: a free-text line is followed (root: common requirement, card
 
 test('F11 / rule 3: a new value replaces an assumption only when the requirements state it and the line is as when sent', async () => {
   const files = () => ({ r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') });
-  const newValue = goodPlan({ assumptions: [{ name: 'Staff count', value: '5', from: 'user' }] });
+  const newValue = goodPlan({ assumptions: [{ name: 'Staff count', value: '5', from: 'user', quote: 'We will have 5 staff' }] });
   // stated in the requirements: only the value changes
   let env = setup(files());
   await run(fakeService(newValue), env.ports, { requirements: 'We will have 5 staff' });
@@ -375,23 +375,73 @@ test('0d: a figure name with an arrow reads back as the name written, in this ru
   }
 });
 
-// ---- review round 7, B2: the value must be stated as a value, not as a part of a longer number or word ------------------------------
-test('B2: a new assumption value replaces the user\'s one only when the requirements state it with boundaries', () => {
-  const cur = ['> [!note]- Research plan', '> **Shared assumptions**', '> - Seats: 20 (my own measure)', '> **Who owns each figure**'];
-  const replaced = (value, requirements) => {
-    const plan = { assumptions: [{ name: 'Seats', value, from: 'user' }], figures: [], common: '', cards: [] };
-    const out = S.mergePlanBlock(cur, plan, 'r', { isRoot: true, names, language: 'en', usable: () => true, requirements, before: cur });
-    return out.some(line => line === `> - Seats: ${value}`);
+// ---- review round 8, R8-2: a new value replaces the user's one only on the user's own words from THIS request ----------------------
+const ZH = { name: '坪數', stored: '20坪' };
+const zhFiles = () => { const plan = goodPlan({ assumptions: [{ name: ZH.name, value: ZH.stored, from: 'user' }] }); return { r: blockOf(plan, 'r'), a: blockOf(plan, 'a'), b: blockOf(plan, 'b') }; };
+const zhPlan = (extra = {}) => goodPlan({ assumptions: [{ name: ZH.name, value: '30 坪', from: 'user', ...extra }] });
+
+test('R8-2: 「坪數改成30坪」 with the planner value `30 坪` and the user\'s words as quote replaces the line, and the new value reaches every card brief', async () => {
+  const env = setup(zhFiles());
+  const session = await run(fakeService(zhPlan({ quote: '坪數改成30坪' })), env.ports, { requirements: '坪數改成30坪' });
+  assert.ok(env.store.get('r').includes('> - 坪數: 30 坪'));
+  assert.ok(!env.store.get('r').some(line => line.includes('20坪')));
+  for (const id of ['a', 'b']) { assert.match(briefOf(session, id), /30 坪/, id); assert.doesNotMatch(briefOf(session, id), /20坪/, id); }
+});
+
+test('R8-2: the quote may differ from the requirements only in whitespace and full-width characters', async () => {
+  for (const [requirements, quote] of [['請把 坪數 改成 30坪 。', '坪數改成30坪'], ['坪數改成３０坪', '坪數 改成 30 坪'], ['Set the\nseat count to 30 now', 'Set the seat count']]) {
+    const english = requirements.startsWith('Set');
+    const files = english ? { r: blockOf(goodPlan({ assumptions: [{ name: 'Seats', value: '20', from: 'user' }] }), 'r') } : zhFiles();
+    const plan = english ? goodPlan({ assumptions: [{ name: 'Seats', value: '30', from: 'user', quote }] }) : zhPlan({ quote });
+    const env = setup(files);
+    await run(fakeService(plan), env.ports, { requirements });
+    assert.ok(env.store.get('r').includes(english ? '> - Seats: 30' : '> - 坪數: 30 坪'), requirements);
+  }
+});
+
+test('R8-2: no quote, a quote from old chat words, a quote from the block, an invented quote or a quote that is too short never replaces the line', async () => {
+  const cases = {
+    'no quote': { extra: {}, requirements: '坪數改成30坪' },
+    'empty quote': { extra: { quote: '' }, requirements: '坪數改成30坪' },
+    'quote from old chat words': { extra: { quote: '坪數改成30坪' }, requirements: '也要停車位', userWords: ['坪數改成30坪'] },
+    'quote from the block text': { extra: { quote: '坪數: 20坪' }, requirements: '也要停車位' },
+    'invented quote': { extra: { quote: '店面改成三十坪就好' }, requirements: '坪數改成30坪' },
+    'a number only': { extra: { quote: '30' }, requirements: '坪數改成30坪' },
+    'value and unit only': { extra: { quote: '30坪' }, requirements: '坪數改成30坪' },
+    'a single word': { extra: { quote: 'parking' }, requirements: 'we need parking' },
+    'from editor': { extra: { quote: '坪數改成30坪', from: 'editor' }, requirements: '坪數改成30坪' }
   };
-  // the reviewer's two examples
-  assert.equal(replaced('2', 'Open in 2027'), false, 'a 2 inside 2027');
-  assert.equal(replaced('5%', 'Margin is 15% now'), false, '5% inside 15%');
-  // longer numbers and words around the value: unclear, so the user's line stays
-  for (const [value, text] of [['5', 'we have 1.5 staff'], ['5', 'we have 5.5 staff'], ['500', 'we have 1,500 units'], ['5', 'we have -5 units'], ['5', 'take 5k'], ['5', 'about 5%'], ['5', 'ver5'], ['20坪', '房子120坪'], ['20', '房子120坪'], ['5', '共１５人']])
-    assert.equal(replaced(value, text), false, `${value} in ${text}`);
-  // stated as a value: replaced
-  for (const [value, text] of [['5', 'We will have 5 staff'], ['5', 'Seats: 5.'], ['5', '5'], ['1.5', 'use 1.5 staff'], ['1,500', 'we have 1,500 units'], ['20坪', '改成20坪'], ['20', '改成20坪'], ['20', '改成２０坪'], ['5%', 'Margin is 5%, not more'], ['5', 'we have 1.5 and 5 staff'], ['5', 'we have 15 and 5 staff'], ['5', '(5)']])
-    assert.equal(replaced(value, text), true, `${value} in ${text}`);
+  for (const [name, { extra, requirements, userWords = [] }] of Object.entries(cases)) {
+    const env = setup(zhFiles());
+    const session = await run(fakeService(zhPlan(extra)), env.ports, { requirements, userWords });
+    deepEqual(env.store.get('r'), zhFiles().r, name);
+    assert.match(briefOf(session, 'a'), /20坪/, name);
+    assert.doesNotMatch(briefOf(session, 'a'), /30 坪/, name);
+  }
+});
+
+test('R8-2: a line the user changed while the plan was being made is not replaced, even with a good quote', async () => {
+  const env = setup(zhFiles());
+  const service = fakeService(() => { env.store.set('r', zhFiles().r.map(line => line.replace('20坪', '25坪'))); return zhPlan({ quote: '坪數改成30坪' }); });
+  const session = await run(service, env.ports, { requirements: '坪數改成30坪' });
+  assert.ok(env.store.get('r').includes('> - 坪數: 25坪'));
+  assert.match(briefOf(session, 'a'), /25坪/);
+});
+
+test('R8-2: only a request with a stored plan carries quotes: the first plan\'s schema and parse are as before', () => {
+  const nodes = S.buildResearchPlanNodes(tree, describe, modesOf('a', 'b'), 'r');
+  const { codeOf } = S.planCodes(nodes);
+  const request = (extra = {}) => ({ rootQuestion: 'Cafe', nodes, requirements: '坪數改成30坪', userWords: [], language: 'en', model: 'm', reasoning: 'low', ...extra });
+  const reply = quote => JSON.stringify({ assumptions: [{ name: '坪數', value: '30 坪', from: 'user', ...(quote === undefined ? {} : { quote }) }], figures: [], common: '', cards: ['a', 'b'].map(id => ({ ...card(id), id: codeOf.get(id) })) });
+  assert.equal('quote' in S.RESEARCH_PLAN_SCHEMA.properties.assumptions.items.properties, false);
+  assert.throws(() => S.researchPlanStep.parse(reply('坪數改成30坪'), request()), error => error.code === 'invalid');
+  assert.equal(S.researchPlanStep.parse(reply(), request()).assumptions[0].quote, undefined);
+  const existing = { assumptions: [{ name: '坪數', value: '20坪', from: 'user' }], figures: [], userCommon: [], cards: [] };
+  assert.deepEqual(plain(S.RESEARCH_PLAN_EXISTING_SCHEMA.properties.assumptions.items.required), ['name', 'value', 'from', 'quote']);
+  assert.equal(S.researchPlanStep.parse(reply('坪數改成30坪'), request({ existing })).assumptions[0].quote, '坪數改成30坪');
+  assert.equal(S.researchPlanStep.parse(reply(''), request({ existing })).assumptions[0].quote, '');
+  assert.match(S.researchPlanStep.render(request({ existing })), /has a "quote"/);
+  assert.doesNotMatch(S.researchPlanStep.render(request()), /has a "quote"/);
 });
 
 // ---- review round 7, M3: an edit made while the plan is made counts even when the merge adds nothing to that card -----------------

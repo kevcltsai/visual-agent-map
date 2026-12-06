@@ -6,6 +6,7 @@ import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { buildStructureReviewNodes } from "../structure-review/step";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
+import retryTemplate from "./retry-reason.md";
 import template from "./prompt.md";
 
 export const RESEARCH_PLAN_MIN_POINTS = 2;
@@ -37,6 +38,8 @@ export interface ResearchPlanRequest {
   contentLanguage?: ContentLanguage;
   model: string;
   reasoning: ReasoningLevel;
+  /** Set by the service on the second try: why the first reply was refused (fixed words and card codes only, never model text). */
+  retryReason?: string;
 }
 export interface PlanAssumption {
   name: string;
@@ -64,7 +67,9 @@ export interface ResearchPlan {
 export class ResearchPlanError extends Error {
   constructor(
     readonly code: "empty" | "over_budget" | "stopped" | "invalid" | "failed",
-    message: string
+    message: string,
+    /** For `invalid`: the short program-written reason, safe to show the model again. */
+    readonly detail?: string
   ) {
     super(message);
     this.name = "ResearchPlanError";
@@ -163,7 +168,16 @@ export function buildResearchPlanNodes(
 }
 
 const invalid = (detail: string): ResearchPlanError =>
-  new ResearchPlanError("invalid", `The research plan could not be used: ${detail}`);
+  new ResearchPlanError("invalid", `The research plan could not be used: ${detail}`, detail);
+
+/** The short code each card of the request goes by in the plan prompt (c1, c2... in tree order): the model never copies a real id. */
+export function planCodes(nodes: ReadonlyArray<{ id: string }>): {
+  codeOf: Map<string, string>;
+  idOf: Map<string, string>;
+} {
+  const codeOf = new Map(nodes.map((node, index) => [node.id, `c${index + 1}`]));
+  return { codeOf, idOf: new Map([...codeOf].map(([id, code]) => [code, id])) };
+}
 
 /** Characters that end a link in prose: space, quotes, brackets, full-width punctuation. A balanced `(…)` group is part of a link (`Foo_(bar)`). */
 const URL_STOP = "\\s<>\"'`，。、；：！？（）「」『』《》【】〔〕“”‘’()\\]\\u3000-\\u303f\\uff00-\\uffef";
@@ -237,6 +251,9 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
   )
     return fail("keys");
   const roles = new Map(request.nodes.map(node => [node.id, node.role]));
+  const { codeOf, idOf } = planCodes(request.nodes);
+  const codeText = (id: string): string => codeOf.get(id) ?? id;
+  const realId = (code: unknown): string => (typeof code === "string" ? (idOf.get(code.trim()) ?? "") : "");
   const batch = request.nodes.filter(node => node.role !== "outside").map(node => node.id);
   const str = (item: Record<string, unknown>, key: string, where: string, limit = FIELD_LIMIT): string => {
     if (typeof item[key] !== "string") return fail(`${where} ${key}`);
@@ -245,7 +262,7 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
   const entries = (list: unknown[], where: string, allowed: string[]): Record<string, unknown>[] =>
     list.map((entry, index) => {
       if (!isRecord(entry)) return fail(`${where} #${index + 1}`);
-      for (const key of Object.keys(entry)) if (!allowed.includes(key)) return fail(`${where} #${index + 1} ${key}`);
+      if (Object.keys(entry).some(key => !allowed.includes(key))) return fail(`${where} #${index + 1} extra field`);
       return entry;
     });
 
@@ -262,7 +279,7 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
   const figures: PlanFigure[] = [];
   entries(value.figures, "figure", ["name", "owner"]).forEach((item, index) => {
     const name = str(item, "name", `figure #${index + 1}`, NAME_LIMIT);
-    const owner = typeof item.owner === "string" ? item.owner.trim() : "";
+    const owner = realId(item.owner);
     if (!name) fail(`figure #${index + 1} name`);
     if (figures.some(existing => existing.name === name)) fail(`figure #${index + 1} duplicate`);
     if (roles.get(owner) !== "research") fail(`figure #${index + 1} owner`);
@@ -273,7 +290,7 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
   const cards: PlanCard[] = entries(value.cards, "card", ["id", "question", "points", "needs", "ask"]).map(
     (item, index) => {
       const where = `card #${index + 1}`;
-      const id = typeof item.id === "string" ? item.id.trim() : "";
+      const id = realId(item.id);
       if (!roles.has(id) || roles.get(id) === "outside") fail(`${where} id`);
       if (seen.has(id)) fail(`${where} duplicate`);
       seen.add(id);
@@ -285,7 +302,7 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
       if (!Array.isArray(item.needs) || item.needs.some(need => typeof need !== "string")) fail(`${where} needs`);
       const needs: string[] = [];
       for (const rawNeed of item.needs as string[]) {
-        const need = rawNeed.trim();
+        const need = realId(rawNeed);
         if (!roles.has(need)) fail(`${where} needs`);
         if (need === id || roles.get(need) !== "research" || needs.includes(need)) continue;
         needs.push(need);
@@ -294,12 +311,12 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
     }
   );
   const missing = batch.find(id => !seen.has(id));
-  if (missing !== undefined) fail(`missing card ${missing}`);
+  if (missing !== undefined) fail(`missing card ${codeText(missing)}`);
   // A link must reach a card that is researched (an integrating card reads no page); a tree with no such card takes any card.
   const readers = cards.filter(card => roles.get(card.id) === "research");
   const carriers = readers.length ? readers : cards;
   const lost = urlRefsOf(request.requirements).find(ref => !carriers.some(card => askCarriesUrl(card.ask, ref)));
-  if (lost !== undefined) fail(`url ${lost.short}`);
+  if (lost !== undefined) fail("link missing from every ask");
   return { assumptions, figures, common: cleanPlanField(value.common), cards };
 }
 
@@ -307,8 +324,9 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
 export const researchPlanStep: StepDefinition<ResearchPlanRequest, ResearchPlan> = {
   id: "research-plan",
   version: 1,
-  render: request =>
-    renderTemplate(template, {
+  render: request => {
+    const { codeOf } = planCodes(request.nodes);
+    const prompt = renderTemplate(template, {
       languageInstruction: inLanguageNaming(
         { zh: languageZh, en: languageEn },
         request.contentLanguage ?? request.language,
@@ -321,17 +339,21 @@ export const researchPlanStep: StepDefinition<ResearchPlanRequest, ResearchPlan>
       question: JSON.stringify(request.rootQuestion),
       tree: JSON.stringify(
         request.nodes.map(({ id, title, summary, parentId, depth, role }) => ({
-          id,
+          id: codeOf.get(id),
           title,
           summary,
-          parentId,
+          parentId: parentId === null ? null : (codeOf.get(parentId) ?? null),
           depth,
           role
         }))
       ),
       requirements: JSON.stringify(request.requirements),
       userWords: JSON.stringify(request.userWords)
-    }),
+    });
+    return request.retryReason
+      ? `${prompt}\n\n${renderTemplate(retryTemplate.trim(), { reason: request.retryReason })}`
+      : prompt;
+  },
   schema: RESEARCH_PLAN_SCHEMA,
   policy: (prompt, request) => {
     if (!request.nodes.some(node => node.role !== "outside"))

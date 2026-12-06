@@ -28,16 +28,24 @@ export class ResearchPlanService {
   async plan(request: ResearchPlanRequest, signal: AbortSignal): Promise<ResearchPlan> {
     const stopped = (): ResearchPlanError => new ResearchPlanError("stopped", "Research plan stopped");
     if (signal.aborted) throw stopped();
-    const prepared = prepareStep(researchPlanStep, request);
+    let prepared = prepareStep(researchPlanStep, request);
     let reason = "";
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const raw = await this.run(request, signal, prepared);
+        const raw = await this.run(prepared.input, signal, prepared);
         if (signal.aborted) throw stopped();
         return prepared.parse(raw);
       } catch (error) {
         if (signal.aborted || (error instanceof ResearchPlanError && error.code === "stopped")) throw stopped();
         reason = error instanceof Error ? error.message : String(error);
+        // The second try says why a reply was refused: the program's own short reason, never the model's words.
+        if (error instanceof ResearchPlanError && error.code === "invalid" && error.detail) {
+          try {
+            prepared = prepareStep(researchPlanStep, { ...request, retryReason: error.detail });
+          } catch {
+            // The longer prompt is over budget: try the same one again.
+          }
+        }
       }
     }
     throw new ResearchPlanError("failed", `The research plan failed twice: ${reason}`);

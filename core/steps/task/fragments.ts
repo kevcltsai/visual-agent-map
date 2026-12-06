@@ -66,8 +66,10 @@ import JsonPreviewTopZH from "./json-preview-top.zh.md";
 import JsonPreviewTopEN from "./json-preview-top.en.md";
 import PreviewDescriptionZH from "./schema-preview-description.zh.md";
 import PreviewDescriptionEN from "./schema-preview-description.en.md";
-import PreviewTopDescriptionZH from "./schema-preview-top-description.zh.md";
-import PreviewTopDescriptionEN from "./schema-preview-top-description.en.md";
+import PreviewKnownDescriptionZH from "./schema-preview-known-description.zh.md";
+import PreviewKnownDescriptionEN from "./schema-preview-known-description.en.md";
+import PreviewFindingsDescriptionZH from "./schema-preview-findings-description.zh.md";
+import PreviewFindingsDescriptionEN from "./schema-preview-findings-description.en.md";
 import ArgumentEvidenceZH from "./argument-evidence.zh.md";
 import ArgumentEvidenceEN from "./argument-evidence.en.md";
 import ArgumentEvidenceContextZH from "./argument-evidence-context.zh.md";
@@ -147,7 +149,12 @@ export const JSON_PREVIEW: FragmentPair = pair(JsonPreviewZH, JsonPreviewEN);
 export const JSON_PREVIEW_TOP: FragmentPair = pair(JsonPreviewTopZH, JsonPreviewTopEN);
 /** The schema's description of the preview field; the model follows it more reliably than the prompt rule alone. */
 export const PREVIEW_DESCRIPTION: FragmentPair = pair(PreviewDescriptionZH, PreviewDescriptionEN);
-export const PREVIEW_TOP_DESCRIPTION: FragmentPair = pair(PreviewTopDescriptionZH, PreviewTopDescriptionEN);
+/** The two parts of the preview of a new-findings update (see previewCoversExistingNote). */
+export const PREVIEW_KNOWN_DESCRIPTION: FragmentPair = pair(PreviewKnownDescriptionZH, PreviewKnownDescriptionEN);
+export const PREVIEW_FINDINGS_DESCRIPTION: FragmentPair = pair(
+  PreviewFindingsDescriptionZH,
+  PreviewFindingsDescriptionEN
+);
 /** The argument-map evidence research reply contract; a template with a `<<needs>>` placeholder (see assemble.ts). */
 export const ARGUMENT_EVIDENCE_CONTRACT: FragmentPair = pair(ArgumentEvidenceZH, ArgumentEvidenceEN);
 /** One sentence appended after the needs, only when a need carries a context (period and definitions). */

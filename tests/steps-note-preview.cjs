@@ -30,8 +30,7 @@ test('preview: a new-findings update asks for the existing note too, in the prom
   for (const language of ['en', 'zh-TW']) {
     const of = async extra => (await promptsFor({ ...base, outputLanguage: language, notePreview: true, ...extra }, { language }))[0];
     const only = language === 'en' ? /from detail alone/ : /只從 detail 濃縮/;
-    const whole = language === 'en' ? /not only the new findings/ : /不是只有新發現/;
-    const governs = language === 'en' ? /governs detail, not preview/ : /只管 detail，不管 preview/;
+    const governs = language === 'en' ? /governs detail and findings, not known/ : /只管 detail 與 findings，不管 known/;
     for (const extra of [{}, { updateMode: 'fresh' }, { mode: 'synthesize' }, { mode: 'merge' }, { mode: 'merge', updateMode: 'top' }]) {
       const call = await of(extra);
       assert.match(call.prompt, only, JSON.stringify(extra)); assert.match(call.schema.properties.preview.description, only);
@@ -39,8 +38,12 @@ test('preview: a new-findings update asks for the existing note too, in the prom
     }
     for (const extra of [{ updateMode: 'top' }, { mode: 'synthesize', updateMode: 'top' }]) {
       const call = await of(extra);
-      assert.match(call.prompt, governs, JSON.stringify(extra)); assert.match(call.schema.properties.preview.description, whole);
-      assert.doesNotMatch(call.prompt, only);
+      assert.match(call.prompt, governs, JSON.stringify(extra)); 
+      const { preview } = call.schema.properties;
+      assert.equal(preview.type, 'object'); assert.equal(preview.additionalProperties, false);
+      assert.deepEqual([...preview.required], ['known', 'findings']);
+      assert.ok(call.schema.required.includes('preview'));
+      assert.deepEqual([...outputSchemaFor(call.schema, false).properties.preview.required], ['known', 'findings'], 'Codex strict output keeps the parts');
     }
   }
 });
@@ -78,6 +81,18 @@ test('preview: a usable string is kept trimmed; missing, null, empty, number, ob
     const { result } = await ask({ notePreview: true }, reply(bad === undefined ? {} : { preview: bad }));
     assert.equal(result.preview, undefined, String(JSON.stringify(bad)));
     assert.equal(result.summary, 'S'); assert.equal(result.detail, 'D');
+  }
+});
+
+test('preview: the two parts of a new-findings update are joined, known first; a missing or bad part is left out and never throws', async () => {
+  const of = async preview => (await ask({ notePreview: true, updateMode: 'top' }, reply({ preview }))).result;
+  assert.equal((await of({ known: ' 原有結論。 ', findings: '新發現。\n\n| a | b |\n|---|---|\n| 1 | 2 |' })).preview, '原有結論。\n\n新發現。\n\n| a | b |\n|---|---|\n| 1 | 2 |');
+  assert.equal((await of({ known: '原有結論。', findings: '' })).preview, '原有結論。', 'nothing new keeps the existing conclusions');
+  assert.equal((await of({ known: 5, findings: '新發現。' })).preview, '新發現。');
+  assert.equal((await of('一段文字。')).preview, '一段文字。', 'a plain string is still read');
+  for (const bad of [{}, { known: '', findings: ' ' }, null, ['x'], 5]) {
+    const result = await of(bad);
+    assert.equal(result.preview, undefined, JSON.stringify(bad)); assert.equal(result.detail, 'D');
   }
 });
 

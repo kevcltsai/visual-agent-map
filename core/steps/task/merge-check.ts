@@ -81,6 +81,20 @@ function numbersOf(texts: string[], logHeadings: string[]): Set<string> {
   return out;
 }
 
+/**
+ * The merge preview is more detailed than the summary, so it counts things ("3 個重點", "第 1 步", a 1/2 index column). For the
+ * preview check only, a bare whole number from 0 to 10 is not compared. A decimal, a percentage, an amount (a currency sign
+ * before it or a unit such as 元, 萬, 倍, 成 after it), a multiple or a number joined to letters is still compared.
+ */
+export function withoutPlainCounts(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(
+      /(?<![\d.,])(?<![$€£¥]\s*)\b(?:10|[0-9])(?!\d|[.,]\d|[A-Za-z]|\s*(?:%|百|千|萬|万|億|亿|元|倍|成)|\s+(?:percent|dollars?|usd|million|billion|thousand|times|x)\b)/g,
+      " "
+    );
+}
+
 export function checkMergePreservation(input: MergeCheckInput): MergeCheckResult {
   const logs = input.logHeadings ?? [];
   const missing: string[] = [],

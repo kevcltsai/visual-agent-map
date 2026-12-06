@@ -493,7 +493,8 @@ const canonicalImage = (alt: string, url: string): string => `![${alt.replace(/[
  * fences, footnotes and link syntax out, headings to bold, a first paragraph equal to the summary out, cut at a paragraph
  * boundary over 3000 characters); (2) only images the final Detail already has stay, each re-emitted in one canonical form;
  * (3) over the whole remaining text every active opener (backtick, `[`, `]`, a `<` that can open a tag or comment, a run of
- * three or more `~`) becomes an HTML entity; (4) neutralizeAiMarkdown on the whole result; (5) a fail-closed check: "" when
+ * three or more `~`) becomes an HTML entity, and "://" is written "&#58;//" so an address stays readable but cannot link (real
+ * math holding one of those characters makes the whole preview fall back instead of being rewritten); (4) neutralizeAiMarkdown on the whole result; (5) a fail-closed check: "" when
  * anything active is left (the note then falls back to the summary).
  */
 export function cleanAutoPreview(raw: string, detail: string, summary: string): string {
@@ -542,12 +543,13 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
     .replace(/\[\^[^\]\n]+\]/g, "")
     .replace(/<img\b[^>]*>/gi, "")
     .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<\/?(?:sub|sup|b|i|em|strong|u|s|mark|small|kbd)>/gi, "")
+    // Only a conversion that keeps the meaning: a paired sup is "^", a paired sub keeps its text, a paired s or del is "~~".
+    // An unpaired tag stays and the escaping step below shows it as text.
+    .replace(/<sup>([^\s<>]+)<\/sup>/gi, "^$1")
+    .replace(/<sub>([^<>\n]+)<\/sub>/gi, "$1")
+    .replace(/<(s|del)>([^\s<>~](?:[^<>\n~]*[^\s<>~])?)<\/\1>/gi, "~~$2~~")
+    .replace(/<\/?(?:b|i|em|strong|u|mark|small|kbd)>/gi, "")
     .replace(/`([^`\n]+)`/g, "$1")
-    .replace(
-      /(?<![\\$])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?!\$)/g,
-      (_m, math: string) => `$${math.replace(/</g, "\\lt ").replace(/\[/g, "\\lbrack ").replace(/\]/g, "\\rbrack ")}$`
-    )
     .replace(/<\/?a(?:\s[^>]*)?>/gi, "")
     .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) => alias || target)
     .replace(/(?<!!)\[([^\]\n]*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g, "$1");
@@ -581,14 +583,21 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
     }
   );
 
-  // A bare address is plain text with no use here (the kept images are slots by now).
-  text = text.replace(/https?:\/\/[^\s<>]*/gi, "");
+  // An address is kept as readable text that no parser links: "://" is written with an entity (kept images are slots by now).
+  text = text.replace(/:\/\//g, "&#58;//");
 
   // Every removal is done: only now do line starts mean anything. A heading line becomes bold (the last line-start step).
   text = text
     .split("\n")
     .map(line => line.replace(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/, "**$1**"))
     .join("\n");
+
+  // Real math is not rewritten: when it holds a character the step below would change, the whole preview falls back.
+  const mathSpans = [
+    ...text.matchAll(/\$\$[\s\S]*?\$\$/g),
+    ...text.matchAll(/(?<![\\$])\$(?![\s$])[^$\n]*?[^\s$\\]\$(?![\d$])/g)
+  ];
+  if (mathSpans.some(match => /[`[\]]|<(?=[A-Za-z/!?%])/.test(match[0]))) return "";
 
   // 3. Every active opener in the rest, over the whole string, becomes an entity.
   text = text
@@ -607,13 +616,14 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
   const rest = text.replace(
     STRICT_ANY,
     (match, alt: string | undefined, url: string | undefined, target: string | undefined) => {
-      if (url !== undefined) return allowedUrls.has(url) && match === canonicalImage(alt ?? "", url) ? "" : "\uFFFF";
-      return embeds.has((target ?? "").trim()) && match === `![[${(target ?? "").trim()}]]` ? "" : "\uFFFF";
+      if (url !== undefined)
+        return allowedUrls.has(url) && match === canonicalImage(alt ?? "", url) ? "\uFFFE" : "\uFFFF";
+      return embeds.has((target ?? "").trim()) && match === `![[${(target ?? "").trim()}]]` ? "\uFFFE" : "\uFFFF";
     }
   );
   // No line may read as a heading (a managed section start) or a managed callout title once stored.
   if (/^ {0,3}#{1,6}(?:[ \t]|$)/m.test(text) || decodeCalloutSections(text) !== text) return "";
-  if (/[`[\]\uFFFF\uE000]|<[A-Za-z/!?%]|<!--|`{3}|~{3}|!\[|https?:\/\//i.test(rest)) return "";
+  if (/[`[\]\uFFFF\uE000]|<[A-Za-z/!?%]|<!--|`{3}|~{3}|!\[|:\/\//.test(rest)) return "";
   return text;
 }
 
@@ -628,13 +638,14 @@ export function detailedPreviewKept(current: string, hash: string, oldSummary: s
   const text = normalizePreviewText(current);
   const paragraphs = text.split("\n\n");
   const old = normalizePreviewText(isPlaceholder(oldSummary) ? "" : oldSummary);
-  let auto = false;
-  for (let k = 1; k <= paragraphs.length && !auto; k++)
-    auto = previewHash(paragraphs.slice(0, k).join("\n\n")) === hash;
-  if (!auto) return false;
+  let matched = 0;
+  for (let k = 1; k <= paragraphs.length && !matched; k++)
+    if (previewHash(paragraphs.slice(0, k).join("\n\n")) === hash) matched = k;
+  if (!matched) return false;
   if (old) return text !== old && !text.startsWith(`${old}\n\n`);
+  // Only the paragraphs the hash covers are the auto preview; text the user added after them does not make it detailed.
   const imageOnly = /^(?:!\[[^\]\n]*\]\([^)\n]*\)|!\[\[[^\]\n]*\]\])$/;
-  return paragraphs.filter(paragraph => !imageOnly.test(paragraph.trim())).length >= 2;
+  return paragraphs.slice(0, matched).filter(paragraph => !imageOnly.test(paragraph.trim())).length >= 2;
 }
 
 /** What a new summary does to the preview: the new preview text (null = leave it) and the hash to store. */

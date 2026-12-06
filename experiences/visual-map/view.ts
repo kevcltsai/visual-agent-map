@@ -392,6 +392,7 @@ import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds, anchorTopicIds } from "./anchor-hide";
 import {
   checkMergePreservation,
+  withoutPlainCounts,
   findingList,
   withSourceSupplement,
   type MergeCheckResult
@@ -8218,9 +8219,15 @@ export class VisualAgentMapView extends ItemView {
       .template.sections.filter(section => section.role === "log")
       .flatMap(section => [section.name, ...section.aliases]);
     // The preview is not part of the preserved text: a number in it that no source has drops the preview, never the merge.
+    // Ordinary counts (a bare 0 to 10) are not compared here; percentages, amounts and multiples are.
     if (
       result.preview &&
-      checkMergePreservation({ sourceTexts, allowedTexts, logHeadings, mergedTexts: [result.preview] }).added.length
+      checkMergePreservation({
+        sourceTexts,
+        allowedTexts,
+        logHeadings,
+        mergedTexts: [withoutPlainCounts(result.preview)]
+      }).added.length
     )
       result.preview = undefined;
     return checkMergePreservation({

@@ -259,3 +259,12 @@ for (const mode of ['merge', 'fresh']) test(`planned ${mode}: an empty section g
     assert.equal(write(true, clean), write(false, clean), 'nothing to leave out: byte for byte the same');
   }
 });
+
+for (const mode of ['merge', 'fresh']) test(`planned ${mode}: a left-out line never joins a backtick and an inline script`, () => {
+  for (const script of ['$= dv.container.innerHTML = 1`', '= this.file.name`']) {
+    const aiDetail = neutralizeAiMarkdown(`### ${N[0]}\n\nText \`\nNo new content this time\n${script}`, { topicCard: true });
+    const { detail } = W.composeWriteback({ mode, oldDetail: '', aiDetail, planned: true, summary: 'S', template: T, language: 'en', now: new Date(2026, 11, 7), backupPath: 'b.md' });
+    assert.ok(detail.includes('Text `') && !detail.includes('No new content'));
+    assert.doesNotMatch(detail, /`[\s>]*\$?=/, script);
+  }
+});

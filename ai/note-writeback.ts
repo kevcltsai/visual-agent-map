@@ -711,9 +711,11 @@ function withoutNothingNew(detail: string, classify: Classifier): string {
     }
   });
   if (!gone.size) return detail;
-  return view.lines
+  const kept = view.lines
     .filter((line, index) => !gone.has(index) && (line.trim() || view.code[index] || !gone.has(index - 1)))
     .join("\n");
+  // Lines that were apart now follow each other: made safe again as they are written.
+  return neutralizeAiMarkdown(kept, { topicCard: true });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

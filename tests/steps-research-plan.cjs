@@ -145,6 +145,7 @@ test('M1 prompt: the planner gets the link codes with their addresses and is tol
 test('B2 trustedPlanText: the card\'s links decide: its addresses, the lines that hold them (other addresses out); a model-written address brings nothing', () => {
   const requirements = '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去\nwatch https://youtu.be/abcdefghijk and https://other.example/x';
   assert.equal(S.trustedPlanText(requirements, { ask: '全文放進去', links: ['u1'] }), '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去');
+  assert.equal(S.trustedPlanText(requirements, { ask: 'read it', links: ['u1'] }), '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去', 'the ask need not say full text: the user\'s line is given as written');
   assert.equal(S.trustedPlanText(requirements, { ask: 'see', links: ['u2'] }), 'watch https://youtu.be/abcdefghijk and');
   assert.equal(S.trustedPlanText(requirements, { ask: 'invented https://evil.example/z', links: [] }), '', 'a url the model made up is not trusted');
   assert.equal(S.trustedPlanText(requirements, { ask: 'copy https://youtu.be/abcdefghijk', links: [] }), '', 'copying a real address into the ask is not a link');
@@ -157,6 +158,11 @@ test('B2 trustedPlanText: the card\'s links decide: its addresses, the lines tha
 test('F1a trustedPlanText: a card with a link of its own keeps the lines without any link; a card with none stays empty', () => {
   const requirements = 'https://github.com/o/r/blob/main/SKILL.md\n請讀完\n\nsee https://other.example/x only';
   assert.equal(S.trustedPlanText(requirements, { ask: 'x', links: ['u1'] }), 'https://github.com/o/r/blob/main/SKILL.md\n請讀完');
+  const next = 'https://github.com/o/r/blob/main/SKILL.md\n請全文放進去';
+  const D = loadSource('export * from "./core/full-text";');
+  const trusted = S.trustedPlanText(next, { ask: 'read it', links: ['u1'] });
+  assert.equal(trusted, next, 'the full-text line beside the link goes with it');
+  assert.equal(D.wantsFullText({ title: 't', summary: '', task: 'x', planUserText: trusted }), true, 'full text although the ask does not say so');
   assert.equal(S.trustedPlanText(requirements, { ask: 'x', links: ['u2'] }), '請讀完\nsee https://other.example/x only');
   assert.equal(S.trustedPlanText(requirements, { ask: 'no link at all', links: [] }), '');
 });
@@ -239,7 +245,9 @@ test('M-e trustedPlanText: a full-text request without a link reaches only the c
   const requirements = '把 SKILL.md 全文放進去\n語氣要簡短';
   assert.equal(S.trustedPlanText(requirements, { ask: '把 SKILL.md 全文放進去', links: [] }), '把 SKILL.md 全文放進去');
   assert.equal(S.trustedPlanText(requirements, { ask: '整理成表', links: [] }), '', 'another card is not triggered');
-  assert.equal(S.trustedPlanText('https://github.com/o/r/blob/main/SKILL.md\n把它全文放進去', { ask: '讀它', links: ['u1'] }), 'https://github.com/o/r/blob/main/SKILL.md', 'the link alone, when the ask does not ask');
+  assert.equal(S.trustedPlanText('https://github.com/o/r/blob/main/SKILL.md\n把它全文放進去', { ask: '讀它', links: ['u1'] }), 'https://github.com/o/r/blob/main/SKILL.md\n把它全文放進去', 'a card with a link gets the full-text line beside it whatever its ask says');
+  assert.equal(S.trustedPlanText('https://github.com/o/r/blob/main/SKILL.md\n把它全文放進去', { ask: '全文', links: [] }), '把它全文放進去', 'no link: only the full-text line, and only for a card whose ask asks');
+  assert.equal(S.trustedPlanText('https://a.example/x\nhttps://github.com/o/r/blob/main/SKILL.md 全文', { ask: 'read', links: ['u1'] }), 'https://a.example/x', 'a line with a link the card was not given stays out');
   const D = loadSource('export * from "./core/full-text";');
   const trusted = S.trustedPlanText(requirements, { ask: '把 SKILL.md 全文放進去', links: [] });
   assert.equal(D.wantsFullText({ title: 't', summary: '', task: 'x', planUserText: trusted }), true);

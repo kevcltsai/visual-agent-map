@@ -152,8 +152,9 @@ export function planParentMode(
  * out), never by what the card's ask says: the addresses it was given, each line that holds one (other addresses taken out), the
  * lines with no address that sit beside them, and the other reading of an address whose cut is ambiguous. An address the model wrote
  * in a text field is nowhere in the requirements, so it vouches for nothing; a card with no link gets "" unless its own ask and
- * the requirements are both a full-text request (then that line alone is its share). A line asking for full text goes only to a
- * card whose ask asks for it too. Sent beside the brief, never into the prompt: it only vouches for a pasted video, a known
+ * the requirements are both a full-text request (then that line alone is its share). A card that is given a link gets the user's
+ * lines as written (a full-text request on or beside its link included), whatever its ask says; only a full-text request in a
+ * requirements text with no address at all needs the card's own ask to ask for it too. Sent beside the brief, never into the prompt: it only vouches for a pasted video, a known
  * source and a full-text request.
  */
 export function trustedPlanText(requirements: string, card: { ask: string; links?: readonly string[] }): string {
@@ -165,15 +166,11 @@ export function trustedPlanText(requirements: string, card: { ask: string; links
     const found = findUrls(line);
     const fullLine = mentionsFullText(line);
     if (!found.length) {
-      if (fullLine ? askFull : assigned.size) out.push(line.trim());
+      if (assigned.size || (fullLine && askFull)) out.push(line.trim());
       continue;
     }
     const mine = found.filter(match => assigned.has(match.readings[0]));
     if (!mine.length) continue;
-    if (fullLine && !askFull) {
-      out.push(mine.map(match => match.readings[0]).join(" "));
-      continue;
-    }
     let kept = line;
     for (const match of [...found].reverse())
       if (!assigned.has(match.readings[0]))

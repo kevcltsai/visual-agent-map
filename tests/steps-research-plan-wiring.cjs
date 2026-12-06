@@ -106,7 +106,7 @@ test('B2: a planned card carries only the requirement lines of the links its pla
   const REQ = `${RAW}\n把 https://example.com/SKILL.md 全文放進去\nwatch https://youtu.be/abcdefghijk and https://example.com/other`;
   const plan = request => ({ ...goodPlan(request), cards: goodPlan(request).cards.map(c => {
     const title = request.nodes.find(n => n.id === c.id).title;
-    return { ...c, ask: title === 'Kid1' ? '全文放進去' : title === 'Kid2' ? 'read https://youtu.be/abcdefghijk and https://invented.example/x' : '', links: title === 'Kid1' ? ['u1'] : [] };
+    return { ...c, ask: title === 'Kid1' ? 'read the file' : title === 'Kid2' ? 'read https://youtu.be/abcdefghijk and https://invented.example/x' : '', links: title === 'Kid1' ? ['u1'] : [] };
   }) });
   const h = await harness({ plan, ask: reportFig1 });
   h.select(allIds(h));

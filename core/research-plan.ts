@@ -591,9 +591,12 @@ export async function planBatchTrees(
               requirements: input.requirements,
               before
             });
-          let lines = merge(before);
+          // The lines as they are in the note now: the user may have edited the block while the plan was being made.
+          const now = await ports.read(id);
+          const current = now.kind === "one" ? now.lines : now.kind === "none" ? [] : before;
+          let lines = merge(current);
           finals.set(id, lines);
-          if (sameLines(lines, before)) continue;
+          if (sameLines(lines, current)) continue;
           if (signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
           let saved = false;
           try {

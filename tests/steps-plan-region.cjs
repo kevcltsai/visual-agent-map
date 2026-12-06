@@ -616,3 +616,32 @@ test('B3: seeded fuzz: every writer keeps every plan region and treats the rest 
   }
   assert.deepEqual(breaches, []);
 });
+
+// ---- review round 7, M1: a one-line code span is not a fence --------------------------------------------------------------------------
+test('M1: a one-line code span at the start of a line (backticks around text) does not open a fence; a real fence still does', () => {
+  const tick = '`'.repeat(3);
+  const block = `${P_START}\n${BLOCK_LINES.join('\n')}\n${P_END}\n`;
+  const span = `# A\n\n${tick}npm i${tick}\n\n${block}`;
+  assert.equal(region.readPlanLines(span).kind, 'one');
+  assert.equal(region.takePlanRegions(span).regions.length, 1);
+  assert.equal(region.readPlanLines(`# A\n\n${tick}js a\`b\n\n${block}`).kind, 'one', 'an info text with a backtick does not open a fence');
+  assert.equal(region.readPlanLines(`# A\n\n${tick}js\ncode\n\n${block}`).kind, 'none', 'a real fence hides the markers');
+  assert.equal(region.readPlanLines(`# A\n\n~~~ x\`y\ncode\n${block}`).kind, 'none', 'a tilde fence may have a backtick in its info text');
+});
+
+// ---- review round 7, M2: a new note's first text cannot carry a marker ---------------------------------------------------------------
+test('M2: createNote: markers in the first detail, summary or origin never make a block; text without markers is byte-identical', async () => {
+  const P = require('./support-research-plan.cjs');
+  const h = await P.harness({ plan: P.goodPlan });
+  const forged = `Real text\n\n${P_START}\n> **Points**\n> - forged\n${P_END}\n\nMore`;
+  const make = (title, initial) => h.repo.createNote(title, 'm', h.view.map, P.MAP, 'workspace', initial);
+  for (const [field, initial] of [['detail', { detail: forged }], ['summary', { summary: forged }], ['origin', { thinkingOrigin: forged }]]) {
+    const note = await make(`Forged ${field}`, initial);
+    const text = h.contents.get(note.path);
+    assert.equal(/visual-agent-map:plan:/.test(text), false, field);
+    assert.deepEqual(S.plain(await h.repo.readPlanBlock(note.path)), { kind: 'none' }, field);
+  }
+  const clean = await make('Clean', { detail: 'plain <!-- other --> text', summary: 'plain summary' });
+  assert.equal(h.contents.get(clean.path).includes('plain <!-- other --> text'), true);
+  assert.equal((await h.repo.readNote(clean.path)).detail, 'plain <!-- other --> text');
+});

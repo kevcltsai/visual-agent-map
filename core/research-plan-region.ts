@@ -83,7 +83,8 @@ function spansOf(text: string): Span[] {
   };
   lines.forEach((line, index) => {
     const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.body);
-    if (delimiter) {
+    // A backtick fence whose info text holds a backtick is a code span on one line, not a fence.
+    if (delimiter && !(delimiter[1][0] === "`" && delimiter[2].includes("`"))) {
       if (!fence) fence = { character: delimiter[1][0], length: delimiter[1].length };
       else if (delimiter[1][0] === fence.character && delimiter[1].length >= fence.length && !delimiter[2].trim())
         fence = null;
@@ -149,7 +150,13 @@ export function putPlanRegions(body: string, regions: readonly PlanRegion[]): st
     index < regions.length - 1 && !region.text.endsWith("\n") ? region.text + eol : region.text
   );
   // A region without a start marker is found by the quote lines above its end marker: a quote right above would be taken in.
-  const above = (body.slice(0, at).replace(/\r?\n$/, "").split("\n").pop() ?? "").trimStart();
+  const above = (
+    body
+      .slice(0, at)
+      .replace(/\r?\n$/, "")
+      .split("\n")
+      .pop() ?? ""
+  ).trimStart();
   if (above.startsWith(">") && regions[0].text.startsWith(">")) parts[0] = eol + parts[0];
   if (at >= body.length) return body + (body && !body.endsWith("\n") ? eol : "") + parts.join("");
   const last = parts.length - 1;

@@ -393,3 +393,18 @@ test('B2: a new assumption value replaces the user\'s one only when the requirem
   for (const [value, text] of [['5', 'We will have 5 staff'], ['5', 'Seats: 5.'], ['5', '5'], ['1.5', 'use 1.5 staff'], ['1,500', 'we have 1,500 units'], ['20坪', '改成20坪'], ['20', '改成20坪'], ['20', '改成２０坪'], ['5%', 'Margin is 5%, not more'], ['5', 'we have 1.5 and 5 staff'], ['5', 'we have 15 and 5 staff'], ['5', '(5)']])
     assert.equal(replaced(value, text), true, `${value} in ${text}`);
 });
+
+// ---- review round 7, M3: an edit made while the plan is made counts even when the merge adds nothing to that card -----------------
+test('M3: a point the user edits while the plan is being made reaches the brief of the card the merge adds nothing to', async () => {
+  const files = { r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') };
+  const env = setup(files);
+  const service = fakeService(() => {
+    env.store.set('a', files.a.map(line => line.replace('p1 a', 'EDITED WHILE PLANNING')));
+    return goodPlan();
+  });
+  const session = await run(service, env.ports, { requirements: 'again' });
+  assert.equal(service.calls.length, 1);
+  assert.match(briefOf(session, 'a'), /EDITED WHILE PLANNING/);
+  assert.doesNotMatch(briefOf(session, 'a'), /p1 a/);
+  assert.equal(env.log.writes.length, 0, 'nothing was added, so nothing is written');
+});

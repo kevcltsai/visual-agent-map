@@ -1113,20 +1113,27 @@ export class Repository {
     change: (lines: string[]) => string[],
     options: { authorize?: () => boolean } = {}
   ): Promise<"written" | "discarded"> {
-    let ambiguous = false;
+    let refused = false;
     const outcome = await this.updateNoteRawGuarded(
       path,
       content => {
         const current = readPlanLines(content);
         if (current.kind === "ambiguous") {
-          ambiguous = true;
+          refused = true;
           return content;
         }
-        return writePlanLines(content, change(current.kind === "one" ? current.lines : [])) ?? content;
+        const next = writePlanLines(content, change(current.kind === "one" ? current.lines : [])) ?? content;
+        // A block that would not read back from the new text (an open code block above it) is not written: it would be added again
+        // on every run.
+        if (next !== content && readPlanLines(next).kind !== "one") {
+          refused = true;
+          return content;
+        }
+        return next;
       },
       { ...options, rejectAiCard: true }
     );
-    return ambiguous ? "discarded" : outcome;
+    return refused ? "discarded" : outcome;
   }
 
   /**
@@ -1485,8 +1492,11 @@ export class Repository {
       status: "idea",
       cssclasses: [NOTE_CSS_CLASS]
     };
-    const origin = initial.thinkingOrigin ? `## Thinking Origin\n\n${originMarkdown(initial.thinkingOrigin)}` : "";
-    const shell = `---\n${stringifyYaml(metadata)}---\n${localizeHeadings(noteBody(title, initial.summary ?? placeholder(this.noteLanguage), this.noteLanguage, "", "", placeholder(this.noteLanguage), initial.detail ?? "", "", "", origin), this.headingsFor(this.noteLanguage))}`;
+    // A plan marker typed into the first text must not make a plan block.
+    const origin = initial.thinkingOrigin
+      ? `## Thinking Origin\n\n${originMarkdown(withoutPlanMarkers(initial.thinkingOrigin))}`
+      : "";
+    const shell = `---\n${stringifyYaml(metadata)}---\n${localizeHeadings(noteBody(title, withoutPlanMarkers(initial.summary ?? placeholder(this.noteLanguage)), this.noteLanguage, "", "", placeholder(this.noteLanguage), withoutPlanMarkers(initial.detail ?? ""), "", "", origin), this.headingsFor(this.noteLanguage))}`;
     return { id, shell };
   }
 

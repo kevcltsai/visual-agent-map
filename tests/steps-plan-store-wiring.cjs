@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
-const { MAP, notices, harness, raHarness, goodPlan, reportFig1, allIds, startRaw } = require('./support-research-plan.cjs');
+const { MAP, KEY, notices, harness, raHarness, goodPlan, reportFig1, allIds, startRaw } = require('./support-research-plan.cjs');
 
 const plain = value => JSON.parse(JSON.stringify(value));
 const hash = load('core/detail-ai-hash.ts');
@@ -444,4 +444,46 @@ test('B1 (guard): research all: a tree with one card left follows its stored pla
   assert.equal(stopped.planCalls.length, 0);
   assert.equal(stopped.asks.length, 0);
   assert.ok(notices.some(message => message.includes('OtherKid')), JSON.stringify(notices));
+});
+
+// ---- review round 7, M1: a block that would not read back is not written ----------------------------------------------------------------
+const TICKS = '`'.repeat(3);
+async function threeRuns(tail) {
+  const h = await harness({ plan: goodPlan, ask: reportFig1 });
+  const path = h.kids[0].path;
+  h.contents.set(path, h.contents.get(path).trimEnd() + tail);
+  const out = [];
+  for (let i = 0; i < 3; i++) {
+    h.host.expansionBatches.delete(KEY);
+    h.view.notes.forEach(note => { note.status = 'idea'; });
+    notices.length = 0;
+    h.select(allIds(h));
+    await startPlain(h);
+    await h.finished();
+    out.push({ blocks: (h.contents.get(path).match(/visual-agent-map:plan:start/g) || []).length, read: (await h.repo.readPlanBlock(path)).kind, asked: h.asks.length, notice: notices.find(message => /Kid1/.test(message)) });
+  }
+  return { h, out };
+}
+
+test('M1: three planned runs on a note with a one-line code span give one block, and it is the one that is reused', async () => {
+  const { out } = await threeRuns(`\n\n${TICKS}npm i${TICKS}\n`);
+  assert.deepEqual(out.map(item => item.blocks), [1, 1, 1]);
+  assert.deepEqual(out.map(item => item.read), ['one', 'one', 'one']);
+});
+
+test('M1: a block that would not read back (an unclosed code block above it) is not written: the card is reported as not saved and the run goes on', async () => {
+  const { h, out } = await threeRuns(`\n\n${TICKS}js\nopen code\n`);
+  assert.deepEqual(out.map(item => item.blocks), [0, 0, 0], 'nothing was written');
+  assert.ok(out[0].notice, 'the notice names the card');
+  assert.equal(h.contents.get(h.kids[0].path).includes('open code'), true);
+  assert.ok(out.every(item => item.asked >= 3), 'the cards still ran');
+});
+
+test('M4: the "not saved" notice does not name a reason that may not be the real one, in every language', () => {
+  const dictionaries = ['en', 'zh-TW', 'zh-CN'].map(name => require('fs').readFileSync(require('path').join(__dirname, '..', 'i18n', `${name}.ts`), 'utf8'));
+  for (const source of dictionaries) {
+    const line = /"ui\.research_plan_not_saved_0":\s*"([^"]*)"/.exec(source)[1];
+    assert.ok(line.includes('{0}'), line);
+    assert.doesNotMatch(line, /locked|busy|AI card|鎖定|锁定|忙|AI 卡/i, line);
+  }
 });

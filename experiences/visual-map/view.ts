@@ -23123,10 +23123,12 @@ export class VisualAgentMapView extends ItemView {
           [...groupByRoot(this.subtreePlanNodes(), batchIds).values()]
             .filter(group => group.length === 1)
             .map(group => group[0]);
+        // Research all planned before this batch: the cards it left out follow what is stored.
+        const unplanned = (): string[] => batchIds.filter(id => !session!.has(id));
         const planExtras = nodes.length
           ? {
               prepare: async (planSignal: AbortSignal): Promise<void> => {
-                if (session) return fillSingles(batchIds.filter(id => !session!.has(id)), planSignal);
+                if (session) return fillSingles(unplanned(), planSignal);
                 if (nodes.length < 2) return fillSingles(batchIds, planSignal);
                 // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
                 if (this.closed || this.path !== batchMap.path || this.map?.id !== batchMap.id)

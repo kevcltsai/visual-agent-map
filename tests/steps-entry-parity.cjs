@@ -76,7 +76,7 @@ const ENTRIES = (findImages = true, findVideos = true) => ({
       NODE,
       new AbortController().signal,
       () => {},
-      { referenceGroups: MAP_GROUPS, ...aiModeOptions('standard', 'research', findImages, findVideos) },
+      { referenceGroups: MAP_GROUPS, ...aiModeOptions('standard', findImages, findVideos) },
       true
     );
     return calls[0];
@@ -175,13 +175,13 @@ test('chat research_standard builds the same mode settings as the dialog, and re
   const { chatResearchRequest } = S.load('core/map-chat-plan.ts');
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: 'extra' };
   for (const mode of ['quick', 'standard']) {
-    const dialog = aiModeOptions(mode, 'research');
-    const chat = chatResearchRequest({ ...action, mode }, undefined, m => aiModeOptions(m, 'research'));
+    const dialog = aiModeOptions(mode);
+    const chat = chatResearchRequest({ ...action, mode }, undefined, m => aiModeOptions(m));
     for (const key of ['researchMode', 'researchDepth', 'mapAiMode']) assert.equal(chat[key], dialog[key], `${mode}: ${key}`);
   }
   // Nothing named: the map's mode, then Quick (as the dialog preselects).
-  assert.equal(chatResearchRequest(action, 'standard', m => aiModeOptions(m, 'research')).mapAiMode, 'standard');
-  assert.equal(chatResearchRequest(action, undefined, m => aiModeOptions(m, 'research')).mapAiMode, 'quick');
+  assert.equal(chatResearchRequest(action, 'standard', m => aiModeOptions(m)).mapAiMode, 'standard');
+  assert.equal(chatResearchRequest(action, undefined, m => aiModeOptions(m)).mapAiMode, 'quick');
 });
 
 test('research all sends the same mode settings as the dialog and remembers the mode on the map', async () => {
@@ -205,7 +205,7 @@ test('research all sends the same mode settings as the dialog and remembers the 
   });
   for (const [mode, dialogMode] of [['local', 'quick'], ['research', 'standard']]) {
     await view.startResearchAll(mode);
-    const dialog = aiModeOptions(dialogMode, 'research');
+    const dialog = aiModeOptions(dialogMode);
     const request = sent.at(-1);
     assert.equal(request.researchMode, dialog.researchMode, `${mode}: researchMode`);
     assert.equal(request.researchDepth, dialog.researchDepth, `${mode}: researchDepth`);
@@ -217,12 +217,12 @@ test('research all sends the same mode settings as the dialog and remembers the 
 test('Quick never asks for videos or images, whatever the settings say; the default of the setting is on', () => {
   for (const kind of ['research', 'subtopic'])
     for (const on of [true, false]) {
-      const quick = aiModeOptions('quick', kind, on, on);
+      const quick = aiModeOptions('quick', on, on);
       assert.equal(quick.videoMode, 'off', `quick ${kind} ${on}`);
       assert.equal(quick.visualMode, 'off');
-      assert.equal(aiModeOptions('standard', kind, true, on).videoMode, on ? 'on' : 'off');
+      assert.equal(aiModeOptions('standard', true, on).videoMode, on ? 'on' : 'off');
     }
-  assert.equal(aiModeOptions('standard', 'research').videoMode, 'on', 'findVideos defaults to on');
+  assert.equal(aiModeOptions('standard').videoMode, 'on', 'findVideos defaults to on');
 });
 
 test('every aiModeOptions call in the view that sets a run passes the find-videos setting (outline import new map and into a map, re-run, topic chat, batch)', () => {
@@ -241,7 +241,7 @@ test('every aiModeOptions call in the view that sets a run passes the find-video
 test('chat one-time words: imagesOff, videos and videosOff become imagesOff, videosRequired and videosOff on a Standard request only; images and videos asked for mean Standard; nothing is saved', () => {
   const { chatResearchRequest, withChatImages } = S.load('core/map-chat-plan.ts');
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: 'x', images: false };
-  const build = (fields, map) => chatResearchRequest({ ...action, ...fields }, map, m => aiModeOptions(m, 'research'));
+  const build = (fields, map) => chatResearchRequest({ ...action, ...fields }, map, m => aiModeOptions(m));
   const plain = value => JSON.parse(JSON.stringify(value));
   const off = build({ mode: 'standard', imagesOff: true, videosOff: true });
   assert.equal(off.imagesOff, true); assert.equal(off.videosOff, true); assert.equal('videosRequired' in off, false);

@@ -4,7 +4,7 @@ import type { ImageCandidate } from "../../core/image-candidates";
 import { summarizeBasis, type BasisSummaryEntry, type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
 import { MAP_CHAT_TURN_CHAR_LIMIT, type MapChatContinuationInput, type MapChatTurn } from "../../core/map-chat-context";
 import {
-  MAP_CHAT_AUTO_MAX_CALLS,
+  mapChatAutoMaxCalls,
   MAP_CHAT_CHAIN_MAX_ROUNDS,
   MAP_CHAT_CHAIN_WAIT_MS,
   type MapChatChainEndReason,
@@ -1468,7 +1468,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         );
       case "call_limit":
         return this.joinSentences(
-          say("ui.map_chat_chain_end_call_limit_0", calls ?? MAP_CHAT_AUTO_MAX_CALLS),
+          say("ui.map_chat_chain_end_call_limit_0", calls ?? mapChatAutoMaxCalls()),
           remaining.trim() ? say("ui.map_chat_chain_left_call_limit_0", bare(remaining)) : "",
           say("ui.map_chat_chain_end_max_rounds_more")
         );
@@ -3521,7 +3521,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private autoRoundLabel(info: { round: number; maxRounds: number; calls?: number }): string {
     return info.calls === undefined
       ? t("ui.map_chat_auto_round_0_1", info.round, info.maxRounds)
-      : t("ui.map_chat_auto_round_calls_0_1_2", info.round, info.calls, MAP_CHAT_AUTO_MAX_CALLS);
+      : t("ui.map_chat_auto_round_calls_0_1_2", info.round, info.calls, mapChatAutoMaxCalls());
   }
 
   /** "Before AI edits the picture" [Show me first | Apply directly]: only while a picture is chosen. */

@@ -2275,7 +2275,7 @@ integrationTest('S7: expansion subtopic research follows the AI mode: Quick = lo
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
   researchSeam(view).run = async (_child, _done, _failed, overrides, accepted) => { runs.push({ researchMode: overrides.researchMode, researchDepth: overrides.researchDepth, visualMode: overrides.visualMode, mapAiMode: overrides.mapAiMode, addCharts: overrides.addCharts }); accepted?.(); return { finished: Promise.resolve() }; };
   const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
-  const dialog = mode => ({ ...aiModeOptions(mode, 'subtopic'), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' });
+  const dialog = mode => ({ ...aiModeOptions(mode), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' });
   const quick = dialog('quick');
   const children = await view.createChildBatch(parent, [{ title: 'One', task: 'Why one?', contribution: '' }], quick);
   const stored = await repo.readNote(children[0].path);
@@ -2458,7 +2458,7 @@ integrationTest('L4: startShallowResearch wires the chart decision: a Quick shal
     const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace', h.topic.id);
     await h.repo.updateNote(child.path, { prompt: 'Research the child' });
     h.doc.nodes.push(child);
-    const dialog = { ...load('experiences/visual-map/ai-mode.ts').aiModeOptions(mode, 'subtopic'), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' };
+    const dialog = { ...load('experiences/visual-map/ai-mode.ts').aiModeOptions(mode), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' };
     await h.view.startShallowResearch(h.topic, [child], dialog);
     await until(() => h.plugin.expansionBatches.get(h.topic.path).status !== 'running');
     assert.equal(h.contexts.at(-1).researchMode, expected ? 'research' : 'local'); assert.equal(h.contexts.at(-1).mapAiMode, mode, 'the context carries the mode');
@@ -2907,7 +2907,7 @@ integrationTest('AI mode: a research stores the mode it ran in on the topic (Qui
   const h = await templateHarness({ language: 'en', reply: (_context, call) => ({ summary: `Summary ${call}`, detail: `Detail ${call}`, visualReferences: [], suggestions: [] }) });
   await h.repo.updateNote(h.topic.path, { researchMode: 'local', summary: 'Old summary', detail: 'Old detail', status: 'completed' });
   const before = await h.repo.readNote(h.topic.path);
-  const handle = await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('standard', 'research'), referenceGroups: [], rules: '' });
+  const handle = await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('standard'), referenceGroups: [], rules: '' });
   await handle.finished; await until(() => !h.plugin.running.size);
   let note = await h.repo.readNote(h.topic.path);
   assert.equal(note.researchMode, 'research'); assert.equal(note.summary, 'Summary 1'); assert.equal('researchDepth' in note, false);
@@ -2917,7 +2917,7 @@ integrationTest('AI mode: a research stores the mode it ran in on the topic (Qui
   note = await h.repo.readNote(h.topic.path);
   assert.deepEqual(plain([note.researchMode, note.summary]), ['local', 'Old summary'], 'undo brings back the Quick mode with the old result');
   assert.equal(note.detail, before.detail);
-  await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('quick', 'research'), referenceGroups: [], rules: '', addCharts: false }).then(x => x.finished); await until(() => !h.plugin.running.size);
+  await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('quick'), referenceGroups: [], rules: '', addCharts: false }).then(x => x.finished); await until(() => !h.plugin.running.size);
   assert.equal((await h.repo.readNote(h.topic.path)).researchMode, 'local');
   assert.equal(h.contexts.at(-1).mapAiMode, 'quick');
   assert.equal(h.chartJobs.filter(job => job.context.mapAiMode === 'quick').every(job => job.context.addCharts === false), true, 'a Quick research asks for no charts');
@@ -2948,7 +2948,7 @@ integrationTest('web sources: a Standard research marks the URL it never opened 
     assert.doesNotMatch(h.contents.get(h.topic.path), /research-retrieved-at/);
     assert.equal((await h.repo.readNote(h.topic.path)).status, 'idea', 'an old note without the key reads as before');
     const marker = translateNote(language, 'note.source_unverified');
-    const standard = async () => { await (await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('standard', 'research'), referenceGroups: [], rules: '' })).finished; await until(() => !h.plugin.running.size); };
+    const standard = async () => { await (await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('standard'), referenceGroups: [], rules: '' })).finished; await until(() => !h.plugin.running.size); };
     await standard();
     let text = h.contents.get(h.topic.path);
     assert.ok(text.includes(`[f](${fake}) ${marker}`), `${language}: ${text}`);

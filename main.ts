@@ -151,6 +151,7 @@ import {
 import { effectiveReasoningLevel } from "./ai/task-policy";
 import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, AiTaskKind, Suggestion, TaskContext } from "./ai/types";
+import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
 import { debugLog, LogManager } from "./log-manager";
 import { AiExchangeLog } from "./ai-exchange-log";
@@ -1102,7 +1103,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       imageModel: this.settings.bookImageModel,
       proofModel: this.settings.bookProofModel,
       reasoning: this.currentModelChoice().reasoning,
-      language: selectionOutputLanguage(this.settings.language, "")
+      language: selectionOutputLanguage(this.settings.language, ""),
+      maxAutoCalls: this.settings.maxAutoCalls
     }),
     modelLabel: model => this.modelLabel(model),
     now: () => new Date().toISOString(),
@@ -1467,6 +1469,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   async onload(): Promise<void> {
     const saved = (await this.loadData()) as Partial<Settings> | null;
     this.settings = settingsFromSaved(saved, obsidianAppLanguage());
+    setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
     // The removed chat-model key is migrated into cliModel above; write the data back at once so it runs only once.
     if (hasLegacyChatModel(saved)) await this.saveSettings();
     setUiLanguage(this.settings.language);
@@ -2938,6 +2941,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     return result;
   }
   async saveSettings(): Promise<void> {
+    setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
     await this.saveData(this.settings);
   }
   /**

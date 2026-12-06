@@ -538,6 +538,8 @@ export interface BookRunConfig {
   proofModel: string;
   reasoning: ReasoningLevel;
   language: ContentLanguage;
+  /** The "most AI calls in one automatic run" setting: the floor of the run's call cap; absent: 300. */
+  maxAutoCalls?: number;
 }
 export interface AuthorInput {
   /** The map the run belongs to (the plugin finds the open view by it). */
@@ -1415,7 +1417,7 @@ export class BookPipelineRuns {
           trial: this.structureOf(drive, order).trialOf(),
           now: this.ports.now(),
           // The call cap is internal only (a runaway guard); the owner's token limit, else the automatic one for this many cards (the same count the start card's estimate used).
-          budgetLimit: bookCallCap(order.length),
+          budgetLimit: bookCallCap(order.length, this.ports.config(mapPath).maxAutoCalls),
           tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(order.length),
           staleStages: stale,
           chapters: Object.fromEntries(

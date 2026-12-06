@@ -153,7 +153,9 @@ export class OutlineImportModal extends Modal {
      * The text of the model menu's default entry for a position: "Follow current model (X)" or, under a topic that
      * has a manual upper topic, "Follow upper topic (X)". `parentId` is the topic the outline goes under, else null.
      */
-    private defaultModelLabel?: (parentId: string | null) => string | Promise<string>
+    private defaultModelLabel?: (parentId: string | null) => string | Promise<string>,
+    /** Whether the "short research" box starts checked: the "short research for new subtopics" setting. This window never remembers it. */
+    private shallowDefault = false
   ) {
     super(app);
     // The outline always joins the open map (a new map starts from + New mind map); without a selection it becomes a new tree.
@@ -189,6 +191,7 @@ export class OutlineImportModal extends Modal {
     const research = this.contentEl.createDiv("vam-outline-section");
     const shallowLabel = research.createEl("label", { cls: "vam-outline-check" });
     this.shallow = shallowLabel.createEl("input", { type: "checkbox" });
+    this.shallow.checked = this.shallowDefault;
     shallowLabel.createSpan({ text: t("ui.outline_import_shallow") });
     const researchOptions = research.createDiv("vam-outline-research-options");
     // The mode is a per-import choice (Quick first); unlike the research dialogs it is not remembered on the map.

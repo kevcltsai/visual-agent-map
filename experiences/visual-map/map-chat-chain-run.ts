@@ -1,5 +1,5 @@
 import {
-  MAP_CHAT_AUTO_MAX_CALLS,
+  mapChatAutoMaxCalls,
   MAP_CHAT_AUTO_MAX_ROUNDS,
   MAP_CHAT_CHAIN_MAX_ROUNDS,
   MAP_CHAT_CHAIN_WAIT_MS,
@@ -481,7 +481,7 @@ export class MapChatChainRunner {
       steps: progress.steps.map(step => ({ ...step, ...(finished ? { status: "done" as const } : {}) })),
       round: run.state.round,
       calls: run.state.calls,
-      maxCalls: MAP_CHAT_AUTO_MAX_CALLS
+      maxCalls: mapChatAutoMaxCalls()
     });
   }
   /** "research 12, rewritten summaries 12, updated notes 3": what an auto-apply round did without asking (empty: nothing of these). */

@@ -2975,13 +2975,31 @@ export const en = {
     "In Standard research, also find pictures on the web and put them in the notes. Every research entry follows this setting; Quick research does not use the web, so it finds none.",
   "ui.settings_find_images_cost": "More searches, takes longer",
   "ui.settings_quality_note":
-    "All on / All off only switch images, videos, diagrams and reasoning. Model and time limit stay as you set them.",
+    "All on / All off switch images, videos, diagrams, short research of new subtopics, reasoning and research depth. Model, time limit and call limit stay as you set them.",
   "ui.settings_model_cost": "A stronger model gives better quality and uses more",
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
   "ui.settings_find_videos_desc":
     "In Standard research, also find helpful YouTube videos on the web and put them in the notes; only videos that were really opened and can play stay. Every research entry follows this setting; Quick research does not use the web, so it finds none.",
   "ui.settings_find_videos_cost": "More searches, takes longer",
+  "ui.settings_research_depth_name": "Research depth",
+  "ui.settings_research_depth_desc":
+    "Every research entry uses this depth, including the follow-up research of new subtopics.",
+  "ui.settings_research_depth_cost": "Deeper is more complete, slower and uses more",
+  "ui.settings_research_depth_fast": "Brief",
+  "ui.settings_research_depth_normal": "Standard",
+  "ui.settings_research_depth_deep": "In-depth",
+  "ui.settings_auto_short_research_name": "Short research for new subtopics",
+  "ui.settings_auto_short_research_desc":
+    "After you expand a topic or import an outline, research each new topic once, briefly. This is the starting choice of the box in those windows; you can still change it for one run.",
+  "ui.settings_auto_short_research_cost": "One extra AI call per new topic",
+  "ui.settings_max_auto_calls_name": "Most AI calls in one automatic run",
+  "ui.settings_max_auto_calls_desc": "Map chat auto-apply and picture books stop at this many AI calls and ask you.",
+  "ui.settings_max_auto_calls_cost": "A higher limit finishes more in one go and can use more",
+  "ui.settings_max_auto_calls_0": "{0} calls",
+  "ui.settings_quality_note_style_desc":
+    "How a note is structured, its tone and how it is updated also change its length and quality. Opens the note style settings.",
+  "ui.settings_quality_note_style_cost": "Longer notes use more.",
   "ui.settings_book_plan_cost": "Few calls, short output",
   "ui.settings_book_write_cost": "Biggest share of usage: writes every chapter",
   "ui.settings_book_image_cost": "Searches the web per chapter; skipped when Find images is off",
@@ -3143,7 +3161,7 @@ export const en = {
   "ui.settings_reasoning_desc": "Auto: Low for simple tasks, Medium for complex synthesis.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
   "ui.settings_ai_task_timeout_desc":
-    "A task running longer than this is interrupted and its incomplete result is not applied. Raise it for long tasks.",
+    "A research or chat task running longer than this is interrupted and its incomplete result is not applied. Small internal steps (diagrams, picture checks, card ranking) keep their own shorter limits, and an automatic map chat run waits at most 30 minutes in total. Raise it for long tasks.",
   "ui.settings_ai_task_timeout_minutes_0": "{0} minutes",
   "ui.reading_size": "Reading size",
   "ui.reading_size_small": "Small",

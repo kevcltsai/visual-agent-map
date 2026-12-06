@@ -2,7 +2,8 @@ import type VisualAgentMapPlugin from "../main";
 import { SUPPORTED_LANGUAGES, t, type TranslationKey } from "../i18n";
 import { normalizeReasoningLevel } from "../repository";
 import { modelDiscoverySummary, syncModelSelect } from "../core/model-discovery";
-import { AI_TASK_TIMEOUT_CHOICES } from "../core/repository-settings";
+import { AI_TASK_TIMEOUT_CHOICES, MAX_AUTO_CALLS_CHOICES } from "../core/repository-settings";
+import type { ResearchDepth } from "../ai/types";
 import { clampPreviewScale } from "./preview-utils";
 import { App, Modal, normalizePath, PluginSettingTab, Setting } from "obsidian";
 import type { SettingDefinition, SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionPage } from "obsidian";
@@ -770,10 +771,11 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         )
       ]
     };
-    const noteStylePage: SettingDefinitionPage = {
+    // Built twice: the Notes group holds the page, the quality group links to the same page content (no settings moved).
+    const noteStylePage = (desc: string): SettingDefinitionPage => ({
       type: "page",
       name: t("ui.note_style"),
-      desc: t("ui.settings_note_style_page_desc"),
+      desc,
       displayValue: () => this.noteStyleValue(),
       status: () => this.noteStyleStatus(),
       items: [
@@ -812,7 +814,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           ]
         }
       ]
-    };
+    });
     const advancedPage: SettingDefinitionPage = {
       type: "page",
       name: t("ui.settings_advanced_name"),
@@ -1015,6 +1017,60 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
             }
           },
           {
+            name: t("ui.settings_research_depth_name"),
+            render: setting => {
+              setting
+                .setName(t("ui.settings_research_depth_name"))
+                .setDesc(t("ui.settings_research_depth_desc"))
+                .addDropdown(dropdown => {
+                  dropdown
+                    .addOptions({
+                      fast: t("ui.settings_research_depth_fast"),
+                      normal: t("ui.settings_research_depth_normal"),
+                      deep: t("ui.settings_research_depth_deep")
+                    })
+                    .setValue(this.plugin.settings.researchDepth)
+                    .onChange(async value => {
+                      this.plugin.settings.researchDepth = value as ResearchDepth;
+                      await this.plugin.saveSettings();
+                    });
+                });
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_research_depth_cost") });
+            }
+          },
+          {
+            name: t("ui.settings_auto_short_research_name"),
+            render: setting => {
+              setting
+                .setName(t("ui.settings_auto_short_research_name"))
+                .setDesc(t("ui.settings_auto_short_research_desc"))
+                .addToggle(toggle =>
+                  toggle.setValue(this.plugin.settings.autoShortResearch).onChange(async value => {
+                    this.plugin.settings.autoShortResearch = value;
+                    await this.plugin.saveSettings();
+                  })
+                );
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_auto_short_research_cost") });
+            }
+          },
+          {
+            name: t("ui.settings_max_auto_calls_name"),
+            render: setting => {
+              setting
+                .setName(t("ui.settings_max_auto_calls_name"))
+                .setDesc(t("ui.settings_max_auto_calls_desc"))
+                .addDropdown(dropdown => {
+                  for (const calls of MAX_AUTO_CALLS_CHOICES)
+                    dropdown.addOption(String(calls), t("ui.settings_max_auto_calls_0", calls));
+                  dropdown.setValue(String(this.plugin.settings.maxAutoCalls)).onChange(async value => {
+                    this.plugin.settings.maxAutoCalls = Number(value);
+                    await this.plugin.saveSettings();
+                  });
+                });
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_max_auto_calls_cost") });
+            }
+          },
+          {
             name: t("ui.map_chat_find_images_label"),
             render: setting => {
               setting
@@ -1059,6 +1115,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
               setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_diagrams_cost") });
             }
           },
+          noteStylePage(`${t("ui.settings_quality_note_style_desc")} ${t("ui.settings_quality_note_style_cost")}`),
           {
             name: t("ui.settings_group_book"),
             render: (setting: Setting) => setting.setName(t("ui.settings_group_book")).setHeading()
@@ -1080,7 +1137,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         type: "group",
         heading: t("ui.settings_group_notes"),
         items: [
-          noteStylePage,
+          noteStylePage(t("ui.settings_note_style_page_desc")),
           {
             name: t("ui.settings_selection_ai_name"),
             render: setting => {
@@ -1217,12 +1274,14 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       }
     };
   }
-  /** "All on" / "All off" of the quality, time and usage group: find images, find videos, diagrams, reasoning level together; model and time limit stay. */
+  /** "All on" / "All off" of the quality, time and usage group: find images, find videos, diagrams, short research of new subtopics, reasoning level and research depth together; model, time limit and call limit stay. */
   async setQualityPreset(on: boolean): Promise<void> {
     this.plugin.settings.mapChatFindImages = on;
     this.plugin.settings.findVideos = on;
     this.plugin.settings.addDiagramsAfterResearch = on;
     this.plugin.settings.cliReasoning = on ? "high" : "low";
+    this.plugin.settings.researchDepth = on ? "deep" : "fast";
+    this.plugin.settings.autoShortResearch = on;
     this.plugin.rereadAllViews();
     await this.plugin.saveSettings();
     this.updateKeepingFocus();

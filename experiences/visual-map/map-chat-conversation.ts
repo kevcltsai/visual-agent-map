@@ -3,7 +3,7 @@ import { errorMessage } from "../../core/error-message";
 import { runAttempts } from "../../core/attempt-runner";
 import {
   isResumeKeyword,
-  MAP_CHAT_AUTO_MAX_CALLS,
+  mapChatAutoMaxCalls,
   pauseForPlan,
   syncAutoApply,
   type MapChatChainInterrupt
@@ -297,7 +297,7 @@ export class MapChatConversation {
       case "source_text_other_actions":
         return t("ui.map_chat_plan_reason_source_text_other_actions");
       case "call_budget":
-        return t("ui.map_chat_plan_reason_call_budget_0", MAP_CHAT_AUTO_MAX_CALLS);
+        return t("ui.map_chat_plan_reason_call_budget_0", mapChatAutoMaxCalls());
       case "auto_apply_confirm":
         return t("ui.map_chat_plan_reason_auto_apply_confirm");
       case "book_plan_edit":

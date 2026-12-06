@@ -898,7 +898,7 @@ test('P1 research mode order: named mode > needsWeb (Standard) > map mode > Quic
   assert.equal(chatResearchMode(act(), 'standard'), 'standard', 'only "research" and no web signal: the remembered mode');
   assert.equal(chatResearchMode(act(), 'quick'), 'quick'); assert.equal(chatResearchMode(act(), undefined), 'quick');
   assert.equal(chatResearchMode(act({ needsWeb: 'true' }), 'quick'), 'quick', 'the string "true" is not a web signal');
-  const ask = chatResearchRequest(act(web), 'quick', mode => aiModeOptions(mode, 'research'));
+  const ask = chatResearchRequest(act(web), 'quick', mode => aiModeOptions(mode));
   assert.equal(ask.mapAiMode, 'standard'); assert.equal(ask.researchMode, 'research');
 });
 test('find images (owner 2026-12-03): on, a research looks for pictures and so runs Standard; Quick stays Quick without pictures; off, other actions and an already-true research are unchanged', () => {
@@ -926,7 +926,7 @@ test('rewrite: optional schema field (one action without it does not send the re
   for (const value of ['true', 1, 'yes', null, false, undefined]) assert.equal(parse(reply(researchItem({ rewrite: value }))).actions[0].rewrite, undefined, String(value));
   assert.equal(parse(reply(researchItem())).actions[0].rewrite, undefined, 'an older reply has no rewrite: parses, false');
   assert.equal(parse(reply(item('run_map_action', { action: 'expand', nodeIds: ['a'], rewrite: true }))).actions[0].rewrite, undefined, 'only a research reads it');
-  const ask = fields => chatResearchRequest(parse(reply(researchItem(fields))).actions[0], 'quick', mode => aiModeOptions(mode, 'research'));
+  const ask = fields => chatResearchRequest(parse(reply(researchItem(fields))).actions[0], 'quick', mode => aiModeOptions(mode));
   assert.equal(ask({ rewrite: true }).rewrite, true);
   assert.equal('rewrite' in ask({ rewrite: false }), false, 'false: the request is exactly as before');
 });
@@ -937,7 +937,7 @@ test('rewrite prompt (zh and en): rewrite is only for an explicit whole-note rew
 });
 test('D-231 mode resolution: a named mode > the map mode > Quick; the all-new-cards rule is gone', () => {
   const action = (fields = {}) => parse(reply(researchItem(fields))).actions[0];
-  const ask = (fields, mapMode) => chatResearchRequest(action(fields), mapMode, mode => aiModeOptions(mode, 'research'));
+  const ask = (fields, mapMode) => chatResearchRequest(action(fields), mapMode, mode => aiModeOptions(mode));
   assert.equal(ask({ mode: 'quick' }, 'standard').mapAiMode, 'quick', 'named Quick + map Standard = Quick');
   assert.equal(ask({}, 'standard').mapAiMode, 'standard', 'only "research" + map Standard = Standard');
   assert.equal(ask({}, undefined).mapAiMode, 'quick', 'only "research" + map without a mode = Quick');

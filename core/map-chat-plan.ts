@@ -1,7 +1,7 @@
 import { toSimplifiedFold } from "../i18n/han-fold";
 import type { MapAiMode, ResearchDepth, ResearchMode } from "../ai/types";
 import type { MapChatContext } from "./map-chat-context";
-import { MAP_CHAT_AUTO_MAX_CALLS } from "./map-chat-chain";
+import { mapChatAutoMaxCalls } from "./map-chat-chain";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
 import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
 
@@ -424,7 +424,7 @@ export function planFor(
           ? "research_text_other_actions"
           : "source_text_other_actions"
     );
-  if (auto && calls + (options.callsSoFar ?? 0) > MAP_CHAT_AUTO_MAX_CALLS) reasons.push("call_budget");
+  if (auto && calls + (options.callsSoFar ?? 0) > mapChatAutoMaxCalls()) reasons.push("call_budget");
   // Nothing above caught an action that auto-apply does not allow (e.g. a delete with no research read): it is still a plan.
   if (auto && !allAllowed && !reasons.length) reasons.push("auto_apply_confirm");
   return reasons.length ? { reasons, estimatedCalls: calls } : null;

@@ -263,12 +263,12 @@ test('chat one-time words: imagesOff, videosRequired and videosOff win over the 
 test('find images setting: aiModeOptions (topic chat, re-run, subtopic follow-up) gives on/off for Standard and off for Quick, never auto', () => {
   const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
   for (const kind of ['research', 'subtopic']) {
-    assert.equal(aiModeOptions('standard', kind, true).visualMode, 'on');
-    assert.equal(aiModeOptions('standard', kind, false).visualMode, 'off');
-    assert.equal(aiModeOptions('quick', kind, true).visualMode, 'off');
-    assert.equal(aiModeOptions('quick', kind, false).visualMode, 'off');
+    assert.equal(aiModeOptions('standard', true).visualMode, 'on');
+    assert.equal(aiModeOptions('standard', false).visualMode, 'off');
+    assert.equal(aiModeOptions('quick', true).visualMode, 'off');
+    assert.equal(aiModeOptions('quick', false).visualMode, 'off');
   }
-  assert.equal(aiModeOptions('standard', 'research').visualMode, 'on', 'the setting defaults to on');
+  assert.equal(aiModeOptions('standard').visualMode, 'on', 'the setting defaults to on');
 });
 test('quality group: All on / All off set find images, find videos, diagrams and reasoning together; model, time limit and the book models stay', async () => {
   const { VisualAgentMapSettingTab } = load('main.ts', { obsidian });

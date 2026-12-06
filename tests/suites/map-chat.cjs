@@ -4871,7 +4871,7 @@ integrationTest('D-231: the real startMultiResearch override path runs the batch
   h.view.researchChild = async (child, _signal, accepted, choices, charts, done) => { runs.push({ id: child.id, mode: choices.researchMode, depth: choices.researchDepth, visual: choices.visualMode, mapAiMode: choices.mapAiMode, charts }); accepted(); done?.({ retrievals: 2 }); };
   for (const [mode, expected] of [['quick', { mode: 'local', depth: 'normal', visual: 'off', mapAiMode: 'quick', charts: false }], ['standard', { mode: 'research', depth: 'normal', visual: 'on', mapAiMode: 'standard', charts: true }]]) {
     runs.length = 0; h.view.chatSelect([h.ids.a]);
-    const request = chatResearchRequest({ ...researchAct({ nodeIds: [h.ids.a] }), mode }, undefined, m => aiModeOptions(m, 'research'));
+    const request = chatResearchRequest({ ...researchAct({ nodeIds: [h.ids.a] }), mode }, undefined, m => aiModeOptions(m));
     await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === 1), 3000);
     eq(runs, [{ id: h.ids.a, ...expected }]);
   }
@@ -10215,7 +10215,7 @@ integrationTest('rewrite: the real startMultiResearch hands rewrite to every sta
   h.view.researchChild = async (child, _signal, accepted, choices, charts, done) => { runs.push({ id: child.id, rewrite: choices.rewrite }); accepted(); done?.({ retrievals: 0 }); };
   for (const [fields, expected] of [[{ rewrite: true }, true], [{}, undefined]]) {
     runs.length = 0; h.view.chatSelect([h.ids.a, h.ids.b]);
-    const request = chatResearchRequest(researchAct({ nodeIds: [h.ids.a, h.ids.b], mode: 'quick', ...fields }), undefined, m => aiModeOptions(m, 'research'));
+    const request = chatResearchRequest(researchAct({ nodeIds: [h.ids.a, h.ids.b], mode: 'quick', ...fields }), undefined, m => aiModeOptions(m));
     await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === 2), 3000);
     eq(runs.map(run => run.rewrite), [expected, expected]);
   }

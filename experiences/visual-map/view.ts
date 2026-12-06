@@ -767,6 +767,7 @@ import {
   hasKnowledgeGapMarker,
   noteAiMode,
   researchModeOf,
+  type AiModeOptions,
   type MapAiMode
 } from "./ai-mode";
 import { AiCardPopover, type AiCardPopoverValues } from "./ai-card-popover";
@@ -4584,12 +4585,7 @@ export class VisualAgentMapView extends ItemView {
           referenceDelivery: "direct",
           outputLanguage,
           rules: "",
-          ...aiModeOptions(
-            "standard",
-            "research",
-            this.plugin.settings.mapChatFindImages,
-            this.plugin.settings.findVideos
-          )
+          ...this.modeOptions("standard")
         });
       });
     })().catch(error => errorNotice(error));
@@ -5127,7 +5123,8 @@ export class VisualAgentMapView extends ItemView {
         placement,
         this.outlineGenerator(prefill ? prefill.inputs.topic : target.selected?.title, prefill),
         this.fieldLinks(),
-        parentId => this.outlineModelLabel(parentId)
+        parentId => this.outlineModelLabel(parentId),
+        this.plugin.settings.autoShortResearch === true
       )
     );
   }
@@ -6642,12 +6639,7 @@ export class VisualAgentMapView extends ItemView {
           root,
           children,
           {
-            ...aiModeOptions(
-              request.aiMode ?? "quick",
-              "subtopic",
-              this.plugin.settings.mapChatFindImages,
-              this.plugin.settings.findVideos
-            ),
+            ...this.modeOptions(request.aiMode ?? "quick"),
             referenceGroups: [],
             // The style no longer becomes the new map's default (#44), so the research carries it.
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -6866,12 +6858,7 @@ export class VisualAgentMapView extends ItemView {
           top,
           children,
           {
-            ...aiModeOptions(
-              request.aiMode ?? "quick",
-              "subtopic",
-              this.plugin.settings.mapChatFindImages,
-              this.plugin.settings.findVideos
-            ),
+            ...this.modeOptions(request.aiMode ?? "quick"),
             referenceGroups: [],
             ...request.researchOptions,
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -19461,7 +19448,7 @@ export class VisualAgentMapView extends ItemView {
         signal,
         outputLanguage: language,
         rules: "",
-        ...aiModeOptions(mode, "research", this.plugin.settings.mapChatFindImages, this.plugin.settings.findVideos),
+        ...this.modeOptions(mode),
         addCharts: charts
       },
       accepted,
@@ -19883,7 +19870,7 @@ export class VisualAgentMapView extends ItemView {
     const list = renderProposalList(section, suggestions, count => showCount(count), { rootTitle: note.title });
     const researchLabel = section.createEl("label", { cls: "vam-field vam-next-toggle" });
     const shallow = researchLabel.createEl("input", { type: "checkbox" });
-    shallow.checked = !!this.plugin.pendingResearchOptions.get(node.path)?.shallowResearch;
+    shallow.checked = this.plugin.settings.autoShortResearch === true;
     researchLabel.createSpan({ text: t("ui.run_shallow_research_on_each_created_subtopic") });
     const actions = (host ?? section).createDiv("vam-next-actions");
     const discard = actions.createEl("button", { text: t("ui.discard_these_suggestions"), cls: "vam-discard" });
@@ -19924,7 +19911,7 @@ export class VisualAgentMapView extends ItemView {
           const researchOptions: TaskOptions | undefined = shallow.checked
             ? {
                 ...(this.plugin.pendingResearchOptions.get(node.path) ?? {
-                  ...aiModeOptions("quick", "subtopic"),
+                  ...this.modeOptions("quick"),
                   referenceGroups: []
                 }),
                 shallowResearch: true
@@ -21604,6 +21591,11 @@ export class VisualAgentMapView extends ItemView {
   private batchLanguageSource(): Pick<MapDocument, "title" | "outputLanguage"> | undefined {
     return this.map ? { title: this.map.title, outputLanguage: this.map.outputLanguage } : undefined;
   }
+  /** What every research entry sends for a mode: the find-images, find-videos and research-depth settings (the only place they are read). */
+  private modeOptions(mode: MapAiMode): AiModeOptions {
+    const { mapChatFindImages, findVideos, researchDepth } = this.plugin.settings;
+    return aiModeOptions(mode, mapChatFindImages, findVideos, researchDepth);
+  }
   private async researchChild(
     child: MapNode,
     batchSignal: AbortSignal,
@@ -22590,7 +22582,6 @@ export class VisualAgentMapView extends ItemView {
               {
                 requirements: "",
                 researchMode: mode === "local" ? "local" : "research",
-                researchDepth: "normal",
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
               undefined,
@@ -22879,16 +22870,14 @@ export class VisualAgentMapView extends ItemView {
         });
         // The dialog and the map chat set the research choices for the whole batch; only "retry with another provider" does
         // not, so each topic then runs in the mode its own note stores: Quick without the web and without charts, Standard with both.
-        const findImages = this.plugin.settings.mapChatFindImages;
-        const findVideos = this.plugin.settings.findVideos;
         const choicesFor = (note: Note): TaskOptions =>
           request.researchMode !== undefined
             ? {
                 // The mode follows the override (local = Quick), so a Quick run gets the Quick prompt and no charts.
                 // visualMode follows the "find images" setting for Standard (on/off) and is off for Quick, for every entry.
-                ...aiModeOptions(noteAiMode(request.researchMode), "research", findImages, findVideos),
+                ...this.modeOptions(noteAiMode(request.researchMode)),
                 researchMode: request.researchMode,
-                researchDepth: request.researchDepth ?? "normal",
+                researchDepth: request.researchDepth ?? this.plugin.settings.researchDepth ?? "normal",
                 // Only the map chat sets these (the user said "this time" in words): they win over the settings for this batch
                 // and are never saved. Quick has no web, so they change nothing there.
                 ...(noteAiMode(request.researchMode) === "standard"
@@ -22901,7 +22890,7 @@ export class VisualAgentMapView extends ItemView {
                   : {}),
                 ...shared
               }
-            : { ...aiModeOptions(noteAiMode(note.researchMode), "research", findImages, findVideos), ...shared };
+            : { ...this.modeOptions(noteAiMode(note.researchMode)), ...shared };
         // A retry replaces the failure state of the batch it came from (a running batch is never touched).
         if (retryBatchKey && this.plugin.expansionBatches.get(retryBatchKey)?.status !== "running")
           this.plugin.expansionBatches.delete(retryBatchKey);
@@ -27439,7 +27428,7 @@ export class VisualAgentMapView extends ItemView {
         action.kind === "run_map_action" && action.action === "research_standard"
     );
     const rememberedMode = researchAction
-      ? chatResearchRequest(researchAction, this.map?.aiMode, mode => aiModeOptions(mode, "research")).mapAiMode
+      ? chatResearchRequest(researchAction, this.map?.aiMode, mode => this.modeOptions(mode)).mapAiMode
       : undefined;
     let wrote = false;
     if (rememberedMode && rememberedMode !== this.map?.aiMode) {
@@ -28791,7 +28780,7 @@ export class VisualAgentMapView extends ItemView {
         // it researched, and the continuation (if any) waits on the same promise.
         // The cards without their own model run on the model the chat menu shows now, in every rerun too (kept in the record).
         const request: ChatBatchRequest = {
-          ...chatResearchRequest(action, this.map?.aiMode, mode => aiModeOptions(mode, "research")),
+          ...chatResearchRequest(action, this.map?.aiMode, mode => this.modeOptions(mode)),
           ...(retryModel ? { model: retryModel } : {}),
           batchModel: this.currentModelId()
         };

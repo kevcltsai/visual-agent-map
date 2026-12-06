@@ -107,10 +107,9 @@ export class MultiResearchModal extends Modal {
     start.addEventListener("click", () => {
       if (this.submitted) return;
       this.submitted = true;
-      const options = aiModeOptions(mode, "research");
+      const options = aiModeOptions(mode);
       const request: MultiResearchRequest = {
         researchMode: options.researchMode,
-        researchDepth: options.researchDepth,
         imageSearch: mode === "standard",
         requirements: requirements.value.trim(),
         ...(model.value() ? { model: model.value() } : {}),

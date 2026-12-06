@@ -4,7 +4,7 @@ import { inLanguageNaming } from "../_shared/fragments";
 import type { ReasoningLevel } from "../../../ai/types";
 import { findUrls } from "../../find-urls";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
-import { buildStructureReviewNodes } from "../structure-review/step";
+import { buildStructureReviewNodes, type StructureNode } from "../structure-review/step";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
 import retryTemplate from "./retry-reason.md";
@@ -154,14 +154,19 @@ export function buildResearchPlanNodes(
   modes: ReadonlyMap<string, "research" | "integrate">,
   scopeRootId?: string | null
 ): PlanTreeNode[] {
-  return buildStructureReviewNodes(
-    nodes,
-    id => {
-      const info = describe(id);
-      return info ? { title: info.title, summary: info.summary, status: "" } : undefined;
-    },
-    scopeRootId
-  ).map(node => ({
+  const build = (limit?: number): StructureNode[] =>
+    buildStructureReviewNodes(
+      nodes,
+      id => {
+        const info = describe(id);
+        return info ? { title: info.title, summary: info.summary, status: "" } : undefined;
+      },
+      scopeRootId,
+      limit
+    );
+  // The figures of a card often sit late in its summary: a small tree shows more of it, a big one keeps to the token budget.
+  const count = build().length;
+  return build(Math.max(240, Math.min(600, Math.floor(16_000 / Math.max(1, count))))).map(node => ({
     id: node.id,
     title: node.title,
     summary: node.summary,

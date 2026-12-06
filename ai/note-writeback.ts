@@ -289,6 +289,8 @@ function mergeLogLines(existing: string[], oldLines: string[], summary: string, 
   const marker = logMarker(oldLines);
   const old = new Set(oldLines.map(line => line.trim()));
   const added = existing.filter(line => !old.has(line.trim()));
+  // The AI text was made safe on its own; next to an old line that ends in a backtick its start needs it again.
+  if (added.length && /`\s*$/.test(oldLines.at(-1) ?? "")) added[0] = added[0].replace(/^([\s>]*)(?=\$?=)/, "$1\u200b");
   // Every old log line stays, in its order, whether or not the AI copied it back.
   const kept = oldLines;
   if (added.length === 1) return [...kept, added[0]];

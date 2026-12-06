@@ -65,11 +65,11 @@ function lineLinks(line: string): { index: number; text: string; keys: string[] 
     return " ".repeat(token.length);
   });
   // A bare address before Chinese text: the shorter reading, so the sentence (and its old figure) is not carried as address.
-  // Chinese right after a slash is a path (`/wiki/咖啡`) and stays. With a digit in it, it may be a path (`/2024年`) or a
+  // Chinese right after a slash or "=" is address (`/wiki/咖啡`, `?q=咖啡`) and stays. With a digit in it, it may be a path (`/2024年`) or a
   // sentence with an old figure (`/租金50000元`): not carried.
   for (const { index, readings } of findUrls(rest)) {
     const [full, short = full] = readings;
-    const path = short.endsWith("/") ? full.slice(short.length) : "";
+    const path = /[/=]$/.test(short) ? full.slice(short.length) : "";
     const text = /\d/.test(path) ? "" : `<${short}${path}>`;
     found.push({ index, text, keys: readings.flatMap(keysOf) });
   }

@@ -225,3 +225,12 @@ test('the border between old and inserted text never joins a backtick and an inl
     assert.doesNotMatch(after, /`[\s>]*\$?=/, `inserted text first, planned ${planned}`);
   }
 });
+
+test('a merged log never joins an old backtick and an added inline script', () => {
+  const log = T.sections.find(section => section.role === 'log')?.name ?? 'Update log';
+  const oldDetail = `### ${log}\n\n2026-01-01 old \``;
+  const aiDetail = neutralizeAiMarkdown(`### ${N[0]}\n\nNew\n\n### ${log}\n\n$= dv.container.innerHTML = 1\``, { topicCard: true });
+  const { detail } = W.composeWriteback({ mode: 'merge', oldDetail, aiDetail, summary: 'S', template: T, language: 'en', now: new Date(2026, 11, 7) });
+  assert.ok(detail.includes('2026-01-01 old `') && detail.includes('dv.container'));
+  assert.doesNotMatch(detail, /`[\s>]*\$?=/);
+});

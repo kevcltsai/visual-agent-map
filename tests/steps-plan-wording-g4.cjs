@@ -13,7 +13,8 @@ const ctxFor = language => {
   const understanding = language === 'en' ? 'Current understanding' : '目前理解';
   return {
     title: 'Topic T', today: '2026-01-15', summary: OLD, rules: 'R0', detail: 'DETAILMARK existing text', task: 'Do task X',
-    ancestors: `- Ancestor Title One\n  ${understanding}: ${ANC1}\n- Ancestor Title Two\n  ${understanding}: ${ANC2}`,
+    ancestors: `- Ancestor Title One\n  ${understanding}: first line\n- ${ANC1}\n- Ancestor Title Two\n  ${understanding}: ${ANC2}`,
+    ancestorPath: '- Ancestor Title One\n- Ancestor Title Two',
     workingFindings: 'FINDINGMARK', sourceContext: 'Source [S1]: fact', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off'
   };
 };

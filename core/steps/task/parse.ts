@@ -179,10 +179,17 @@ export function parseArgumentEvidence(value: unknown, needIds: readonly string[]
   });
 }
 
-const PLAN_FIGURE_VALUE_MAX = 120;
+const PLAN_FIGURE_VALUE_MAX = 300;
 const PLAN_FIGURE_NOTE_MAX = 200;
-const oneLine = (value: string, max: number): string =>
-  Array.from(value.replace(/\s+/g, " ").trim()).slice(0, max).join("");
+/** One line of at most `max` characters; a longer one ends after a whole clause, or at least never inside a number. */
+const oneLine = (value: string, max: number): string => {
+  const chars = Array.from(value.replace(/\s+/g, " ").trim());
+  const cut = chars.slice(0, max).join("");
+  if (chars.length <= max) return cut;
+  const clause = Math.max(cut.lastIndexOf("；"), cut.lastIndexOf(";"), cut.lastIndexOf("。"));
+  if (clause > 0) return cut.slice(0, clause);
+  return /[\d.,]/.test(chars[max]) ? cut.replace(/\d[\d.,]*$/, "") : cut;
+};
 
 /**
  * The plan figures a research reply reported: only names the card owns, each once (the first wins), value and note on one clipped

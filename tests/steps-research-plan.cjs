@@ -610,7 +610,13 @@ test('P2 figures parse: only owned names, one clean clipped line each; a bad fig
   const ok = parse({ figures: [{ name: 'Total cost', value: '$40k\nline two', note: 'quote\n2026-01' }, { name: 'Stranger', value: '1', note: '' }, { name: 'Unit price', value: ' $5 ', note: '' }] });
   assert.deepEqual(plain(ok.figures), [{ name: 'Total cost', value: '$40k line two', note: 'quote 2026-01' }, { name: 'Unit price', value: '$5', note: '' }]);
   const long = parse({ figures: [{ name: 'Total cost', value: 'v'.repeat(500), note: 'n'.repeat(500) }] });
-  assert.ok(long.figures[0].value.length <= 120 && long.figures[0].note.length <= 200);
+  assert.ok(long.figures[0].value.length <= 300 && long.figures[0].note.length <= 200);
+  const value = text => parse({ figures: [{ name: 'Total cost', value: text, note: '' }] }).figures[0].value;
+  const clause = `If the margin is 60%, about 1234567 cups a day (assumption)`;
+  assert.equal(value([clause, clause, clause].join('; ')), [clause, clause, clause].join('; '), 'three conditional results fit');
+  assert.equal(value(Array(9).fill(clause).join('; ')), Array(4).fill(clause).join('; '), 'a longer value ends after a whole clause');
+  assert.equal(value('a'.repeat(297) + '1234567'), 'a'.repeat(297), 'never half a number');
+  assert.equal(value('a'.repeat(295) + '1,234,567'), 'a'.repeat(295), 'never half a number with separators');
   for (const bad of [undefined, null, 'x', 7, {}, [null, 3, 'a', { name: 5 }, { name: 'Total cost' }, { name: 'Total cost', value: '', note: 'n' }, { name: 'Total cost', value: 9, note: 'n' }]]) {
     const result = parse(bad === undefined ? {} : { figures: bad });
     assert.equal(result.summary, 'S');
@@ -711,4 +717,12 @@ test('session: figures are recorded only for their owner, a card sees its prereq
   assert.equal(a.brief('l1', titleOf, 'en'), '');
   assert.deepEqual(plain(a.prerequisitesOf('p')), []);
   assert.equal(b.has('l1'), true, 'ending one session leaves the other');
+});
+
+test('the planner reads longer summaries than the structure review, shorter again on a big tree', () => {
+  const build = count => S.buildResearchPlanNodes(Array.from({ length: count }, (_, i) => ({ id: `n${i}`, parentId: i ? 'n0' : null })), () => ({ title: 'T', summary: 's'.repeat(2000) }), new Map());
+  const size = count => [...build(count)[0].summary].length;
+  assert.ok(size(11) >= 600 && size(11) <= 601);
+  assert.ok(size(45) > 300 && size(45) < 400);
+  assert.ok(size(300) >= 240 && size(300) <= 241);
 });

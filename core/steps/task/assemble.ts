@@ -569,14 +569,10 @@ export function assembleTaskPrompt(
     add(input(`${inLanguage(LABEL_SUMMARY_DIRECTION, language)}:\n${context.summaryDirections}`, "summary-directions"));
   if (context.anchorContext)
     add(input(`${inLanguage(LABEL_ANCHOR_CONTEXT, language)}:\n${context.anchorContext}`, "anchor-context"));
-  const ancestorTitles = context.ancestors
-    .split("\n")
-    .filter(line => line.startsWith("- "))
-    .join("\n");
   add(
     input(
       planned
-        ? `${inLanguage(LABEL_ANCESTORS_PLAN, language)}:\n${ancestorTitles || none}`
+        ? `${inLanguage(LABEL_ANCESTORS_PLAN, language)}:\n${context.ancestorPath || none}`
         : `${inLanguage(LABEL_ANCESTORS, language)}:\n${context.ancestors || none}`,
       "ancestors"
     )

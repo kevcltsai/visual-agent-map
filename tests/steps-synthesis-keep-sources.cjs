@@ -163,6 +163,7 @@ test('R4-5: Chinese right after a slash is a path and stays in the address, with
   assert.deepEqual(linkOnly('見 https://zh.example/wiki/咖啡'), ['- <https://zh.example/wiki/咖啡>']);
   assert.deepEqual(linkOnly('https://a.example/r，月營收為42萬元。'), ['- <https://a.example/r>']);
   assert.deepEqual(linkOnly('https://a.example/r的舊租金是每月50000元'), ['- <https://a.example/r>']);
+  assert.deepEqual(linkOnly('見 https://a.example/?q=咖啡 說明'), ['- <https://a.example/?q=咖啡>']);
   assert.deepEqual(linkOnly('https://a.example/r的舊租金是每月八萬元'), ['- <https://a.example/r>']);
   assert.deepEqual(linkOnly('https://a.example/租金50000元'), []);
   assert.deepEqual(linkOnly('https://a.example/租金，每月八萬'), ['- <https://a.example/租金>']);

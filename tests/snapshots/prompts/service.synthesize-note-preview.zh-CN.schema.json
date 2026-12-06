@@ -83,7 +83,8 @@
     "summary",
     "detail",
     "suggestions",
-    "visualReferences"
+    "visualReferences",
+    "preview"
   ],
   "additionalProperties": false
 }

@@ -107,10 +107,14 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
-  // Optional and last: not in `required`, so a reply without it stays valid (Codex strict output turns it into a nullable field).
+  // Required, because models skip an optional field; the parser still accepts a reply without it and the note falls back to the summary.
   if (wantsNotePreview(context))
     return {
-      schema: { ...responseSchema, properties: { ...responseSchema.properties, preview: { type: "string" } } }
+      schema: {
+        ...responseSchema,
+        properties: { ...responseSchema.properties, preview: { type: "string" } },
+        required: [...responseSchema.required, "preview"]
+      }
     };
   return { schema: responseSchema };
 }

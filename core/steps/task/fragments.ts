@@ -135,7 +135,7 @@ export const SYNTHESIZE_TOP: FragmentPair = pair(SynthesizeTopZH, SynthesizeTopE
 export const SYNTHESIZE_FRESH: FragmentPair = pair(SynthesizeFreshZH, SynthesizeFreshEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
 export const JSON_CONTRACT: FragmentPair = pair(JsonZH, JsonEN);
-/** Added after the JSON contract only for a request that asks for the optional preview (see wantsNotePreview). */
+/** Added after the JSON contract only for a request that asks for the preview (see wantsNotePreview). */
 export const JSON_PREVIEW: FragmentPair = pair(JsonPreviewZH, JsonPreviewEN);
 /** The argument-map evidence research reply contract; a template with a `<<needs>>` placeholder (see assemble.ts). */
 export const ARGUMENT_EVIDENCE_CONTRACT: FragmentPair = pair(ArgumentEvidenceZH, ArgumentEvidenceEN);

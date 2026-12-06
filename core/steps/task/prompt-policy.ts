@@ -7,7 +7,7 @@ export function readerFacingDetail(context: TaskContext): boolean {
   return context.mode !== "decompose" && !context.intermediateDetail;
 }
 
-/** Whether this request asks for the optional `preview` field: the opt-in flag, a reader-facing detail, no count repair, no argument-evidence contract. */
+/** Whether this request asks for the `preview` field: the opt-in flag, a reader-facing detail, no count repair, no argument-evidence contract. */
 export function wantsNotePreview(context: TaskContext): boolean {
   return (
     context.notePreview === true &&

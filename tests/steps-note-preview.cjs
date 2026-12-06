@@ -1,4 +1,4 @@
-// Four-level preview (plan 2026-12-07-preview-four-levels, packet 2): the optional `preview` field of the task reply. Only a request
+// Four-level preview (plan 2026-12-07-preview-four-levels, packet 2): the `preview` field of the task reply. Only a request
 // that sets the trusted `notePreview` flag (and is reader-facing, not a count repair, not argument-evidence) asks for it.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,14 +13,13 @@ const ask = async (context, response, language = 'en') => {
   return { result, calls: runtime.calls };
 };
 
-test('preview: the schema carries an optional preview last, only when the request opts in', async () => {
+test('preview: the schema requires a preview, last, only when the request opts in', async () => {
   for (const mode of ['task', 'synthesize', 'merge']) {
     const [flagged] = await promptsFor({ ...base, mode, outputLanguage: 'en', notePreview: true }, { language: 'en' });
     const [plain] = await promptsFor({ ...base, mode, outputLanguage: 'en' }, { language: 'en' });
     assert.deepEqual([...Object.keys(flagged.schema.properties)], [...Object.keys(plain.schema.properties), 'preview'], mode);
     assert.equal(flagged.schema.properties.preview.type, 'string');
-    assert.ok(!flagged.schema.required.includes('preview'), 'preview is optional');
-    assert.deepEqual([...flagged.schema.required], [...plain.schema.required]);
+    assert.deepEqual([...flagged.schema.required], [...plain.schema.required, 'preview'], 'a model skips an optional field, so it is required');
     assert.equal(plain.schema.properties.preview, undefined);
     assert.match(flagged.prompt, /preview/);
     assert.doesNotMatch(plain.prompt, /\bpreview\b/i, 'an unflagged prompt is unchanged');
@@ -33,24 +32,24 @@ test('preview: the prompt rule is added in both instruction languages and only w
   assert.match(zh.prompt, /preview（排在最後）/);
   assert.doesNotMatch(zhPlain.prompt, /preview/);
   const [en] = await promptsFor({ ...base, outputLanguage: 'en', notePreview: true }, { language: 'en' });
-  assert.match(en.prompt, /optional field, preview/);
+  assert.match(en.prompt, /must also have the field preview/);
 });
 
 test('preview: count repair, decompose, intermediate detail and the argument-evidence contract never ask for it', async () => {
   for (const extra of [{ countRepair: true }, { mode: 'decompose' }, { intermediateDetail: true }, { responseContract: 'argument-evidence', argumentEvidenceNeeds: [{ id: 'n1', text: 'x' }] }]) {
     const [call] = await promptsFor({ ...base, outputLanguage: 'en', notePreview: true, ...extra }, { language: 'en' });
     assert.equal(call.schema.properties.preview, undefined, JSON.stringify(extra));
-    assert.doesNotMatch(call.prompt, /optional field, preview/, JSON.stringify(extra));
+    assert.doesNotMatch(call.prompt, /the field preview/, JSON.stringify(extra));
   }
 });
 
-test('preview: Codex strict output makes it required and nullable, Claude output leaves it optional', async () => {
+test('preview: Codex and Claude output both require a string', async () => {
   const [call] = await promptsFor({ ...base, outputLanguage: 'en', notePreview: true }, { language: 'en' });
   const codex = outputSchemaFor(call.schema, false);
-  assert.deepEqual([...codex.properties.preview.type], ['string', 'null']);
+  assert.equal(codex.properties.preview.type, 'string');
   assert.ok(codex.required.includes('preview'));
   const claude = outputSchemaFor(call.schema, true);
-  assert.ok(!claude.required.includes('preview'));
+  assert.ok(claude.required.includes('preview'));
 });
 
 test('preview: a usable string is kept trimmed; missing, null, empty, number, object and array are no preview and never throw', async () => {

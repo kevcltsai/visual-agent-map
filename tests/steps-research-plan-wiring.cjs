@@ -102,11 +102,11 @@ test('the plan is made before any research call; the raw direction never reaches
   assert.match(h.asks.find(e => e.title === 'Kid1').planBrief, /https:\/\/example\.com\/page/);
 });
 
-test('B2: a planned card carries only the requirement lines whose link its own ask copied, as planUserText; the model\'s own links bring nothing', async () => {
+test('B2: a planned card carries only the requirement lines of the links its plan entry lists, as planUserText; the model\'s own links bring nothing', async () => {
   const REQ = `${RAW}\n把 https://example.com/SKILL.md 全文放進去\nwatch https://youtu.be/abcdefghijk and https://example.com/other`;
   const plan = request => ({ ...goodPlan(request), cards: goodPlan(request).cards.map(c => {
     const title = request.nodes.find(n => n.id === c.id).title;
-    return { ...c, ask: title === 'Kid1' ? 'read https://example.com/SKILL.md' : title === 'Kid2' ? 'read https://invented.example/x' : '' };
+    return { ...c, ask: title === 'Kid1' ? '全文放進去' : title === 'Kid2' ? 'read https://youtu.be/abcdefghijk and https://invented.example/x' : '', links: title === 'Kid1' ? ['u1'] : [] };
   }) });
   const h = await harness({ plan, ask: reportFig1 });
   h.select(allIds(h));
@@ -115,8 +115,23 @@ test('B2: a planned card carries only the requirement lines whose link its own a
   const kid1 = h.asks.find(e => e.title === 'Kid1').context;
   assert.equal(kid1.planUserText, `${RAW}\n把 https://example.com/SKILL.md 全文放進去`, 'the lines without a link stay with a card that has one (F1a)');
   assert.ok(!/youtu\.be|other/.test(kid1.planUserText), 'only the card\'s own share');
-  assert.ok(!(h.asks.find(e => e.title === 'Kid2').context.planUserText), 'a link the model invented is not trusted');
-  assert.ok(!h.asks.find(e => e.title === 'Root').context.planUserText, 'a card whose ask has no link gets nothing');
+  assert.ok(!(h.asks.find(e => e.title === 'Kid2').context.planUserText), 'an address the model wrote, even a real one, is not a link of the card');
+  assert.ok(!h.asks.find(e => e.title === 'Root').context.planUserText, 'a card with no link gets nothing');
+});
+
+test('M-e: a full-text request with no link triggers only the card whose own ask asks for the full text', async () => {
+  const REQ = '把 SKILL.md 全文放進去';
+  const plan = request => ({ ...goodPlan(request), cards: goodPlan(request).cards.map(c => {
+    const title = request.nodes.find(n => n.id === c.id).title;
+    return { ...c, ask: title === 'Kid1' ? '把 SKILL.md 全文放進去' : title === 'Kid2' ? 'compare prices' : '', links: [] };
+  }) });
+  const h = await harness({ plan, ask: reportFig1 });
+  h.select(allIds(h));
+  await h.view.startMultiResearch({ requirements: REQ, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.finished();
+  assert.equal(h.asks.find(e => e.title === 'Kid1').context.planUserText, REQ);
+  assert.ok(!h.asks.find(e => e.title === 'Kid2').context.planUserText, 'another card is not triggered');
+  assert.ok(!h.asks.find(e => e.title === 'Root').context.planUserText);
 });
 
 test('a dependant waits for its owner and gets the reported value; the parent integrates last with the brief', async () => {

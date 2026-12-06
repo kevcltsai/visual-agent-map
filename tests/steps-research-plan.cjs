@@ -25,7 +25,7 @@ const modes = new Map([['p', 'integrate'], ['l1', 'research'], ['l2', 'research'
 const describe = id => tree.find(item => item.id === id);
 const nodes = () => S.buildResearchPlanNodes(tree, describe, modes, 'r');
 const request = (overrides = {}) => ({ rootQuestion: 'Root question', nodes: nodes(), requirements: '', userWords: [], language: 'en', model: 'm', reasoning: 'low', ...overrides });
-const card = (id, extra = {}) => ({ id, question: `Q ${id}`, points: ['a point', 'b point'], needs: [], ask: 'do it', ...extra });
+const card = (id, extra = {}) => ({ id, question: `Q ${id}`, points: ['a point', 'b point'], needs: [], ask: 'do it', links: [], ...extra });
 const goodPlan = (overrides = {}) => ({
   assumptions: [{ name: 'Headcount', value: '12 people', from: 'editor' }],
   figures: [{ name: 'Total cost', owner: 'l1' }, { name: 'Unit price', owner: 'l2' }],
@@ -77,90 +77,208 @@ test('parse rejects: points outside 2..6, empty question, bad from, not JSON, ex
   rejects({ ...goodPlan(), extra: 1 });
 });
 
-test('parse: a URL in the requirements must reach some card ask', () => {
+// ---- Links by code (review r2 G1): the program cuts the links out of the user's text, the plan only says which card reads which code ----
+const giveLinks = (id, links, extra = {}) => goodPlan({ cards: goodPlan().cards.map(c => (c.id === id ? { ...c, links, ...extra } : c)) });
+const detailOf = fn => { try { fn(); } catch (error) { return error.detail; } return undefined; };
+const codes = requirements => plain(S.planLinks(requirements));
+
+test('parse: every link of the requirements (u1, u2...) must be listed by some card; the ask text does not matter', () => {
   const req = request({ requirements: 'Use https://example.com/data.csv, and be brief' });
+  assert.deepEqual(codes(req.requirements), [{ code: 'u1', readings: ['https://example.com/data.csv'] }]);
   rejects(goodPlan(), req);
-  const withUrl = goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'l2' ? { ...c, ask: 'read https://example.com/data.csv first' } : c)) });
-  assert.equal(parse(withUrl, req).cards.length, 6);
-  const noUrls = request({ requirements: 'no links here' });
-  assert.equal(parse(goodPlan(), noUrls).cards.length, 6);
+  assert.equal(parse(giveLinks('l2', ['u1']), req).cards.length, 6);
+  assert.deepEqual(plain(parse(giveLinks('l2', ['u1', 'u1']), req).cards[2].links), ['u1'], 'a repeated code is one');
+  rejects(giveLinks('l2', [], { ask: 'read https://example.com/data.csv first' }), req);
+  assert.equal(parse(goodPlan(), request({ requirements: 'no links here' })).cards.length, 6);
+});
+test('parse: a link code the requirements do not have is refused, even with no link at all; a missing links field is refused', () => {
+  rejects(giveLinks('l2', ['u1']), request({ requirements: 'no links here' }));
+  rejects(giveLinks('l2', ['u2']), request({ requirements: 'https://example.com/a' }));
+  rejects(giveLinks('l2', ['https://example.com/a']), request({ requirements: 'https://example.com/a' }));
+  rejects(giveLinks('l2', [7]), request({ requirements: 'https://example.com/a' }));
+  const noField = goodPlan({ cards: goodPlan().cards.map(({ links, ...rest }) => rest) });
+  rejects(noField);
 });
 
-// ---- Review r1 F1: B3 url cut, M1 research card gets the url, B2 trusted text, L1 userWords ----
-const askUrl = (id, text) => goodPlan({ cards: goodPlan().cards.map(c => (c.id === id ? { ...c, ask: text } : c)) });
-test('B3 parse: a url cut at fullwidth punctuation, quotes and following Chinese is accepted when the ask copies it, rejected when it does not', () => {
+// B3: the cut of a link in prose. The cut is the only place that reads the user's text; a wrong cut costs at most a second candidate.
+test('B3 links: a link cut at fullwidth punctuation, quotes and brackets is one link; Chinese right after it is a second reading of the same link', () => {
   const cases = [
-    ['https://example.com/a；https://example.com/b', ['https://example.com/a', 'https://example.com/b']],
-    ['「https://example.com/a」再寫', ['https://example.com/a']],
-    ['請讀https://example.com/a的成本', ['https://example.com/a']],
-    ['（https://example.com/a），或 (https://example.com/b).', ['https://example.com/a', 'https://example.com/b']],
-    ['看“https://example.com/a”，還有https://example.com/b：結論', ['https://example.com/a', 'https://example.com/b']],
-    ['read https://example.com/a, then https://example.com/b!', ['https://example.com/a', 'https://example.com/b']]
+    ['https://example.com/a；https://example.com/b', [['https://example.com/a'], ['https://example.com/b']]],
+    ['「https://example.com/a」再寫', [['https://example.com/a']]],
+    ['請讀https://example.com/a的成本', [['https://example.com/a的成本', 'https://example.com/a']]],
+    ['（https://example.com/a），或 (https://example.com/b).', [['https://example.com/a'], ['https://example.com/b']]],
+    ['看“https://example.com/a”，還有https://example.com/b：結論', [['https://example.com/a'], ['https://example.com/b']]],
+    ['read https://example.com/a, then https://example.com/b!', [['https://example.com/a'], ['https://example.com/b']]]
   ];
-  for (const [requirements, urls] of cases) {
-    assert.deepEqual(plain(S.urlsOf(requirements)), urls, requirements);
+  for (const [requirements, readings] of cases) {
+    assert.deepEqual(codes(requirements).map(l => l.readings), readings, requirements);
+    assert.deepEqual(codes(requirements).map(l => l.code), readings.map((_, i) => `u${i + 1}`));
     const req = request({ requirements });
-    assert.equal(parse(askUrl('l2', `read ${urls.join(' and ')} first`), req).cards.length, 6, requirements);
-    rejects(askUrl('l2', urls.length > 1 ? `read ${urls[0]} only` : 'read https://other.example'), req);
+    const all = readings.map((_, i) => `u${i + 1}`);
+    assert.equal(parse(giveLinks('l2', all), req).cards.length, 6, requirements);
+    rejects(giveLinks('l2', all.slice(0, -1)), req);
   }
-  rejects(askUrl('l2', 'read https://example.com/a only'), request({ requirements: '「https://example.com/a」和「https://example.com/b」' }));
+  rejects(giveLinks('l2', ['u1']), request({ requirements: '「https://example.com/a」和「https://example.com/b」' }));
 });
 
-test('M1 parse: with a researched card in the tree, a url only on an integrating card is rejected', () => {
+test('M1 parse: with a researched card in the tree, a link given only to an integrating card is refused; one researched card among them is enough', () => {
   const req = request({ requirements: 'Use https://example.com/data.csv' });
-  rejects(askUrl('p', 'read https://example.com/data.csv'), req);
-  assert.equal(parse(askUrl('l1', 'read https://example.com/data.csv'), req).cards.length, 6);
-  assert.equal(parse(goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'p' || c.id === 'm1' ? { ...c, ask: 'read https://example.com/data.csv' } : c)) }), req).cards.length, 6, 'one researched card among them is enough');
+  rejects(giveLinks('p', ['u1']), req);
+  assert.equal(parse(giveLinks('l1', ['u1']), req).cards.length, 6);
+  assert.equal(parse(goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'p' || c.id === 'm1' ? { ...c, links: ['u1'] } : c)) }), req).cards.length, 6);
 });
-test('M1 prompt: the planner is told a link must go to a card that is researched', () => {
-  const prompt = S.researchPlanStep.render(request({ requirements: 'x' }));
-  assert.ok(prompt.includes('"ask" of at least one card with role "research"'), prompt);
+test('M1 parse: a tree whose cards are all integrating may give the link to an integrating card', () => {
+  const lone = [{ id: 'r', parentId: null, title: 'R', summary: '' }, { id: 'p', parentId: 'r', title: 'P', summary: '' }];
+  const req = request({ requirements: 'See https://example.com/a', nodes: S.buildResearchPlanNodes(lone, id => lone.find(n => n.id === id), new Map([['p', 'integrate']]), 'r') });
+  assert.equal(parse({ assumptions: [], figures: [], common: '', cards: [card('p', { links: ['u1'] })] }, req).cards.length, 1);
+});
+test('M1 prompt: the planner gets the link codes with their addresses and is told to give each to a researched card by code, never to write an address', () => {
+  const prompt = S.researchPlanStep.render(request({ requirements: 'x https://example.com/a的成本 y https://example.com/b' }));
+  assert.ok(prompt.includes('Put the code in "links" of at least one card with role "research"'), prompt);
+  assert.ok(prompt.includes('never write an address (URL) in any field'), prompt);
+  assert.ok(prompt.includes('{"id":"u1","url":"https://example.com/a的成本","orCutAt":"https://example.com/a"}'), 'both readings of one link');
+  assert.ok(prompt.includes('{"id":"u2","url":"https://example.com/b"}'));
+  assert.ok(!/copied exactly into the "ask"/.test(prompt), 'the old copy-the-url rule is gone');
+  assert.ok(/"links":\[""\]/.test(prompt));
 });
 
-test('B2 trustedPlanText: only requirement lines with a url this card ask copied, other urls removed; invented urls give nothing', () => {
+test('B2 trustedPlanText: the card\'s links decide: its addresses, the lines that hold them (other addresses out); a model-written address brings nothing', () => {
   const requirements = '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去\nwatch https://youtu.be/abcdefghijk and https://other.example/x';
-  assert.equal(S.trustedPlanText(requirements, 'read https://github.com/o/r/blob/main/SKILL.md'), '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去');
-  assert.equal(S.trustedPlanText(requirements, 'see https://youtu.be/abcdefghijk'), 'watch https://youtu.be/abcdefghijk and');
-  assert.equal(S.trustedPlanText(requirements, 'invented https://evil.example/z'), '', 'a url the model made up is not trusted');
-  assert.equal(S.trustedPlanText(requirements, ''), '');
-  assert.equal(S.trustedPlanText('', 'https://a.example'), '');
-  assert.equal(S.trustedPlanText(requirements, 'https://github.com/o/r/blob/main/SKILL.md.evil'), '', 'a longer address is another address');
+  assert.equal(S.trustedPlanText(requirements, { ask: '全文放進去', links: ['u1'] }), '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去');
+  assert.equal(S.trustedPlanText(requirements, { ask: 'see', links: ['u2'] }), 'watch https://youtu.be/abcdefghijk and');
+  assert.equal(S.trustedPlanText(requirements, { ask: 'invented https://evil.example/z', links: [] }), '', 'a url the model made up is not trusted');
+  assert.equal(S.trustedPlanText(requirements, { ask: 'copy https://youtu.be/abcdefghijk', links: [] }), '', 'copying a real address into the ask is not a link');
+  assert.equal(S.trustedPlanText(requirements, { ask: '', links: [] }), '');
+  assert.equal(S.trustedPlanText('', { ask: 'https://a.example', links: ['u1'] }), '');
+  const longer = 'https://github.com/o/r/blob/main/SKILL.md\nhttps://github.com/o/r/blob/main/SKILL.md.evil';
+  assert.equal(S.trustedPlanText(longer, { ask: 'x', links: ['u1'] }), 'https://github.com/o/r/blob/main/SKILL.md', 'a longer address is another link');
 });
 
-test('F1a trustedPlanText: a card with a link of its own also keeps the lines without any link; a card with none stays empty', () => {
-  const requirements = 'https://github.com/o/r/blob/main/SKILL.md\n請全文放進去\n\nsee https://other.example/x only';
-  assert.equal(S.trustedPlanText(requirements, 'read https://github.com/o/r/blob/main/SKILL.md'), 'https://github.com/o/r/blob/main/SKILL.md\n請全文放進去');
-  assert.equal(S.trustedPlanText(requirements, 'read https://other.example/x'), '請全文放進去\nsee https://other.example/x only');
-  assert.equal(S.trustedPlanText(requirements, 'no link at all'), '');
-  assert.equal(S.trustedPlanText(requirements, 'invented https://evil.example/z'), '');
+test('F1a trustedPlanText: a card with a link of its own keeps the lines without any link; a card with none stays empty', () => {
+  const requirements = 'https://github.com/o/r/blob/main/SKILL.md\n請讀完\n\nsee https://other.example/x only';
+  assert.equal(S.trustedPlanText(requirements, { ask: 'x', links: ['u1'] }), 'https://github.com/o/r/blob/main/SKILL.md\n請讀完');
+  assert.equal(S.trustedPlanText(requirements, { ask: 'x', links: ['u2'] }), '請讀完\nsee https://other.example/x only');
+  assert.equal(S.trustedPlanText(requirements, { ask: 'no link at all', links: [] }), '');
 });
 
-test('F1c url with a Chinese path or parentheses: accepted when copied, never taken for another path', () => {
+test('F1c links with a Chinese path or parentheses: one link, accepted by code, never mixed with another path', () => {
   const coffee = 'https://example.com/wiki/咖啡';
   const tea = 'https://example.com/wiki/茶';
   const drink = 'https://en.wikipedia.org/wiki/Coffee_(drink)';
-  for (const [requirements, ask] of [
-    [`看 ${coffee}`, `read ${coffee} first`],
-    [`看 ${coffee}。再寫`, `read ${coffee}`],
-    [`看 ${coffee}`, `read ${coffee}，then write`],
-    [`see ${drink} now`, `read ${drink} first`],
-    [`請讀（${drink}）`, `read ${drink}`],
-    ['請讀https://example.com/a的成本', 'read https://example.com/a 的成本'],
-    ['請讀https://example.com/a的成本', 'read https://example.com/a的成本']
-  ])
-    assert.equal(parse(askUrl('l2', ask), request({ requirements })).cards.length, 6, `${requirements} / ${ask}`);
-  assert.deepEqual(plain(S.urlRefsOf(`看 ${coffee}。`)), [{ full: coffee, short: 'https://example.com/wiki/' }]);
-  assert.deepEqual(plain(S.urlsOf(`see ${drink}.`)), [drink]);
-  // another Chinese path, the bare prefix glued to Chinese, a shorter paren address, an invented address: all turned down
-  rejects(askUrl('l2', `read ${tea}`), request({ requirements: `看 ${coffee}` }));
-  rejects(askUrl('l2', 'read https://example.com/wiki/茶葉'), request({ requirements: `看 ${coffee}` }));
-  rejects(askUrl('l2', 'read https://en.wikipedia.org/wiki/Coffee_(dri'), request({ requirements: drink }));
-  rejects(askUrl('l2', 'read https://en.wikipedia.org/wiki/Coffee'), request({ requirements: drink }));
-  // the text that vouches follows the same reading
+  for (const requirements of [`看 ${coffee}`, `看 ${coffee}。再寫`, `see ${drink} now`, `請讀（${drink}）`, '請讀https://example.com/a的成本', `[頁面](${drink})`])
+    assert.equal(parse(giveLinks('l2', ['u1']), request({ requirements })).cards.length, 6, requirements);
+  assert.deepEqual(codes(`看 ${coffee}。`), [{ code: 'u1', readings: [coffee, 'https://example.com/wiki/'] }]);
+  assert.deepEqual(codes(`see ${drink}.`), [{ code: 'u1', readings: [drink] }]);
+  // another Chinese path is another link: it needs its own code
+  assert.deepEqual(codes(`${coffee} ${tea}`).map(l => l.readings[0]), [coffee, tea]);
+  rejects(giveLinks('l2', ['u1']), request({ requirements: `${coffee} ${tea}` }));
+  // the text that vouches follows the codes, and carries the second reading of the ambiguous cut beside the first
   const requirements = `${coffee}\n全文放進去\n${tea}`;
-  assert.equal(S.trustedPlanText(requirements, `read ${coffee}`), `${coffee}\n全文放進去`);
-  assert.equal(S.trustedPlanText(requirements, `read ${tea}`), `全文放進去\n${tea}`);
-  assert.equal(S.trustedPlanText(`${drink} 全文`, `read ${drink}`), `${drink} 全文`);
+  assert.equal(S.trustedPlanText(requirements, { ask: '全文放進去', links: ['u1'] }), `${coffee}\n全文放進去\nhttps://example.com/wiki/`);
+  assert.equal(S.trustedPlanText(requirements, { ask: '全文放進去', links: ['u2'] }), `全文放進去\n${tea}\nhttps://example.com/wiki/`);
+  assert.equal(S.trustedPlanText(`${drink} 全文`, { ask: '全文', links: ['u1'] }), `${drink} 全文`);
+});
+
+test('R2-1 a link written glued to Chinese in the ask changes nothing: the card is trusted with the address the user wrote', () => {
+  const video = 'https://www.youtube.com/watch?v=abcdefghijk';
+  const file = 'https://github.com/x/y/blob/main/SKILL.md';
+  const plan = parse(giveLinks('l2', ['u1'], { ask: `嵌入${video}這支影片` }), request({ requirements: `請嵌入 ${video}` }));
+  assert.equal(S.trustedPlanText(`請嵌入 ${video}`, plan.cards[2]), `請嵌入 ${video}`, 'the video is vouched for');
+  const filePlan = parse(giveLinks('l2', ['u1'], { ask: `把${file}全文放進去` }), request({ requirements: `把 ${file} 全文放進去` }));
+  assert.equal(S.trustedPlanText(`把 ${file} 全文放進去`, filePlan.cards[2]), `把 ${file} 全文放進去`, 'the full-text request is kept');
+});
+
+test('R2-1 a link glued to Chinese in the user\'s own text: both readings reach the downstream checks (video, known source, full text)', () => {
+  const D = loadSource('export * from "./core/full-text"; export * from "./core/video-embeds";');
+  const requirements = '看https://youtu.be/abcdefghijk這支影片，和 https://github.com/o/r/blob/main/SKILL.md請全文放進去';
+  const text = S.trustedPlanText(requirements, { ask: '全文', links: ['u1', 'u2'] });
+  assert.ok(D.videoUrlsInText(text).some(url => /youtu\.be\/abcdefghijk$/.test(url)), `the real video id is found: ${text}`);
+  assert.equal(D.wantsFullText({ title: 't', summary: '', task: 'x', planUserText: text }), true);
+  assert.ok(text.split('\n').includes('https://youtu.be/abcdefghijk') && text.split('\n').includes('https://github.com/o/r/blob/main/SKILL.md'), 'the cut readings are lines of their own');
+});
+
+test('M-b links: a link and a longer link sharing its start are two links; each must be listed; the reason names the missing code', () => {
+  const req = request({ requirements: '看 https://example.com/a 和 https://example.com/ab' });
+  assert.deepEqual(codes(req.requirements).map(l => l.code), ['u1', 'u2']);
+  assert.equal(detailOf(() => parse(giveLinks('l2', ['u2']), req)), 'link u1 is not in the links of any card that is researched');
+  assert.equal(detailOf(() => parse(giveLinks('l2', ['u1']), req)), 'link u2 is not in the links of any card that is researched');
+  assert.equal(parse(giveLinks('l2', ['u1', 'u2']), req).cards.length, 6);
+  assert.equal(parse(goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'l1' ? { ...c, links: ['u1'] } : c.id === 'l2' ? { ...c, links: ['u2'] } : c)) }), req).cards.length, 6, 'two cards may share them out');
+  // a link glued to Chinese: the ask never has to repeat it, so no wording of the ask can reject the plan
+  const glued = request({ requirements: '請讀https://example.com/a的成本' });
+  assert.equal(parse(giveLinks('l2', ['u1'], { ask: '讀https://example.com/a並整理成本' }), glued).cards.length, 6);
+  assert.equal(detailOf(() => parse(goodPlan(), glued)), 'link u1 is not in the links of any card that is researched');
+});
+
+test('M-a parse: a known card code in a text field becomes the card title; longer words, unknown codes, the user\'s own look-alikes and capitals stay', () => {
+  const plan = parse(goodPlan({
+    common: '比較c3與c4的金額，不要c33',
+    assumptions: [{ name: 'c3 size', value: 'abc3 and c3x and c9', from: 'editor' }],
+    figures: [{ name: 'c3 total', owner: 'l1' }],
+    cards: goodPlan().cards.map(c => (c.id === 'p' ? { ...c, question: 'c3 vs c4?', points: ['compare c3 and c4', 'C3 stays'], ask: 'compare c3, c4.' } : c))
+  }));
+  const top = plan.cards[0];
+  assert.equal(top.question, 'Leaf One vs Leaf Two?');
+  assert.deepEqual(plain(top.points), ['compare Leaf One and Leaf Two', 'C3 stays']);
+  assert.equal(top.ask, 'compare Leaf One, Leaf Two.');
+  assert.equal(plan.common, '比較Leaf One與Leaf Two的金額，不要c33');
+  assert.deepEqual(plain(plan.assumptions[0]), { name: 'Leaf One size', value: 'abc3 and c3x and c9', from: 'editor' });
+  assert.equal(plan.figures[0].name, 'Leaf One total');
+  // the user's own text holds the same token (a model number, a street): it is left alone
+  const owned = parse(goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'p' ? { ...c, ask: 'compare c3 with the c4 street' } : c)) }), request({ requirements: 'Our model C3 sits on c4 street' }));
+  assert.equal(owned.cards[0].ask, 'compare c3 with the c4 street');
+  const said = parse(goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'p' ? { ...c, ask: 'use c3' } : c)) }), request({ userWords: ['型號C3很貴'] }));
+  assert.equal(said.cards[0].ask, 'use c3', 'a code the user also wrote stays');
+});
+test('M-a prompt: the text fields are told to name cards by title, never by code', () => {
+  const prompt = S.researchPlanStep.render(request());
+  assert.ok(prompt.includes('refer to a card by its title and never by its code'), prompt);
+});
+
+test('M-e trustedPlanText: a full-text request without a link reaches only the card whose own ask also asks for the full text', () => {
+  const requirements = '把 SKILL.md 全文放進去\n語氣要簡短';
+  assert.equal(S.trustedPlanText(requirements, { ask: '把 SKILL.md 全文放進去', links: [] }), '把 SKILL.md 全文放進去');
+  assert.equal(S.trustedPlanText(requirements, { ask: '整理成表', links: [] }), '', 'another card is not triggered');
+  assert.equal(S.trustedPlanText('https://github.com/o/r/blob/main/SKILL.md\n把它全文放進去', { ask: '讀它', links: ['u1'] }), 'https://github.com/o/r/blob/main/SKILL.md', 'the link alone, when the ask does not ask');
+  const D = loadSource('export * from "./core/full-text";');
+  const trusted = S.trustedPlanText(requirements, { ask: '把 SKILL.md 全文放進去', links: [] });
+  assert.equal(D.wantsFullText({ title: 't', summary: '', task: 'x', planUserText: trusted }), true);
+  assert.equal(D.wantsFullText({ title: 't', summary: '', task: 'x', planUserText: S.trustedPlanText(requirements, { ask: '整理成表', links: [] }) }), false);
+});
+
+test('R2-1 retry: the second request names which link code was not given to a card', async () => {
+  const req = request({ requirements: 'see https://example.com/a and https://example.com/b' });
+  const prompts = [];
+  const run = async (r, signal, prepared) => { prompts.push(prepared.prompt); return JSON.stringify(encode(prompts.length === 1 ? giveLinks('l2', ['u1']) : giveLinks('l2', ['u1', 'u2']), r)); };
+  const plan = await new S.ResearchPlanService(run).plan(req, new AbortController().signal);
+  assert.equal(plan.cards.length, 6);
+  assert.ok(!/refused because/.test(prompts[0]));
+  assert.match(prompts[1], /refused because: link u2 is not in the links of any card that is researched/);
+});
+
+test('brief: the card\'s links section lists the real addresses; an ambiguous cut shows both readings; a card without links has no such section', () => {
+  const requirements = '請讀https://example.com/a的成本 和 https://example.com/b';
+  const plan = parse(giveLinks('l2', ['u1', 'u2'], { ask: 'read https://model.example/made' }), request({ requirements }));
+  const links = S.planLinks(requirements);
+  const en = S.buildCardBrief({ plan, cardId: 'l2', titleOf: id => titles[id] ?? id, prerequisites: [], reported: new Map(), language: 'en', links });
+  assert.ok(en.includes('Links to read (open and read these addresses):\n- https://example.com/a的成本 (if the Chinese text after the address is really a sentence, the address is https://example.com/a)\n- https://example.com/b'), en);
+  const zh = S.buildCardBrief({ plan, cardId: 'l2', titleOf: id => titles[id] ?? id, prerequisites: [], reported: new Map(), language: 'zh-TW', links });
+  assert.ok(zh.includes('要讀的連結（請打開並閱讀這些網址）：\n- https://example.com/a的成本（若網址後面的中文其實是句子，網址是 https://example.com/a）\n- https://example.com/b'), zh);
+  assert.ok(!/Links to read/.test(S.buildCardBrief({ plan, cardId: 'l1', titleOf: id => titles[id] ?? id, prerequisites: [], reported: new Map(), language: 'en', links })));
+  assert.ok(!/model\.example[^\n]*\n[^\n]*Links to read/.test(en) && en.indexOf('Links to read') > en.indexOf('model.example'), 'a model-written address stays plain ask text; only the links section is a link to read');
+});
+test('session: the trusted text of a card comes from its links and the requirements the plan was made from; ended or unplanned gives nothing', () => {
+  const requirements = 'read https://example.com/a and https://example.com/b';
+  const plan = parse(goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'l1' ? { ...c, links: ['u1'] } : c.id === 'l2' ? { ...c, links: ['u2'] } : c)) }), request({ requirements }));
+  const session = new S.ResearchPlanSession();
+  session.add({ rootId: 'r', plan, modes, prerequisites: {}, requirements });
+  assert.equal(session.userTextOf('l2'), 'read  and https://example.com/b'.replace('  ', ' '));
+  assert.equal(session.userTextOf('l1'), 'read https://example.com/a and');
+  assert.equal(session.userTextOf('l3'), '', 'a card with no link');
+  assert.equal(session.userTextOf('r'), '', 'a card that is not planned');
+  assert.match(session.brief('l2', id => titles[id] ?? id, 'en'), /Links to read[^\n]*\n- https:\/\/example\.com\/b\n/);
+  session.end();
+  assert.equal(session.userTextOf('l2'), '');
 });
 
 test('L1 limitUserWords: repeats go (the latest copy stays), the most recent words are kept within the limit', () => {

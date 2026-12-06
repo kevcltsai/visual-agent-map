@@ -1,4 +1,4 @@
-import { providerForModel, type AiProviderId } from "./providers/provider";
+import type { AiProviderId } from "./providers/provider";
 import type { ReasoningLevel } from "./types";
 
 /** The only hard-coded model id. Every other place reads the current model from settings or resolves it here. */
@@ -37,6 +37,8 @@ export const FAST_TREE_MODELS: Record<AiProviderId, string> = { claude: "claude:
 interface TreeModelInput {
   /** The content model and reasoning (`cliModel`, `cliReasoning`). */
   content: ModelChoice;
+  /** The provider that serves the content model (the caller asks the AI runtime). */
+  provider: AiProviderId;
   /** The tree setting: "" is fast (automatic). */
   model: string;
   reasoning: ReasoningLevel;
@@ -52,7 +54,7 @@ interface TreeModelInput {
 export function resolveTreeModel(input: TreeModelInput): ModelChoice {
   const chosen = input.model.trim();
   if (chosen) return { model: chosen, reasoning: input.reasoning };
-  const fast = FAST_TREE_MODELS[providerForModel(input.content.model)];
+  const fast = FAST_TREE_MODELS[input.provider];
   return input.fastAvailable(fast)
     ? { model: fast, reasoning: input.reasoning }
     : { model: input.content.model, reasoning: "low" };

@@ -766,7 +766,7 @@ test('saved settings normalization is available without the plugin shell and pre
 });
 
 // ---- Tree model and reasoning (drawing the tree and the map chat) vs content model and reasoning ----
-const treeInput = (extra = {}) => ({ content: { model: 'claude:sonnet', reasoning: 'high' }, model: '', reasoning: 'medium', fastAvailable: () => true, ...extra });
+const treeInput = (extra = {}) => { const input = { content: { model: 'claude:sonnet', reasoning: 'high' }, model: '', reasoning: 'medium', fastAvailable: () => true, ...extra }; return { provider: load('ai/providers/provider.ts').providerForModel(input.content.model), ...input }; };
 test('resolveTreeModel: automatic on Claude is the Claude fast model with the tree reasoning, never the content reasoning', () => {
   assert.deepEqual(plain(modelResolution.resolveTreeModel(treeInput())), { model: 'claude:haiku', reasoning: 'medium' });
   assert.deepEqual(plain(modelResolution.resolveTreeModel(treeInput({ model: '   ' }))), { model: 'claude:haiku', reasoning: 'medium' }, 'blank counts as automatic');

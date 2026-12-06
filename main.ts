@@ -171,7 +171,7 @@ import { providerShareTranslateRunner, ShareTranslateService } from "./experienc
 import { groupRibbonIcons } from "./ui/ribbon-group";
 import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
-import { CLAUDE_MODEL_CHOICES, providerForModel } from "./ai/providers/provider";
+import { CLAUDE_MODEL_CHOICES } from "./ai/providers/provider";
 import { prepareStep, type PreparedStep } from "./core/step-runner";
 import type { ImageCandidate } from "./core/image-candidates";
 import { imageSearchStep } from "./core/steps/image-search/step";
@@ -2457,12 +2457,14 @@ export default class VisualAgentMapPlugin extends Plugin {
    * model's provider; a Codex fast model missing from a ready model list is not used.
    */
   treeModelChoice(): ModelChoice {
+    const content = this.currentModelChoice();
     return resolveTreeModel({
-      content: this.currentModelChoice(),
+      content,
+      provider: this.runtimeIdFor(content.model),
       model: this.settings.treeModel,
       reasoning: normalizeReasoningLevel(this.settings.treeReasoning),
       fastAvailable: model =>
-        providerForModel(model) === "claude" ||
+        this.runtimeIdFor(model) === "claude" ||
         this.modelDiscovery.state("codex").status !== "ready" ||
         this.availableModels().includes(model)
     });

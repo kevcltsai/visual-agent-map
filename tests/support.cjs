@@ -85,7 +85,7 @@ function withExpansionCoordinator(plugin) {
   // The real plugin resolves the current model one way (ADR-021); a double over settings answers the same.
   plugin.currentModelChoice ??= () => ({ model: plugin.settings.cliModel, reasoning: repositoryModule().normalizeReasoningLevel(plugin.settings.cliReasoning) });
   // The tree model (drawing the tree and chatting) resolves one way too: a double answers with the real resolver over its settings; the fast model is always available.
-  plugin.treeModelChoice ??= () => load('ai/model-resolution.ts').resolveTreeModel({ content: plugin.currentModelChoice(), model: plugin.settings.treeModel ?? '', reasoning: repositoryModule().normalizeReasoningLevel(plugin.settings.treeReasoning), fastAvailable: () => true });
+  plugin.treeModelChoice ??= () => load('ai/model-resolution.ts').resolveTreeModel({ content: plugin.currentModelChoice(), provider: load('ai/providers/provider.ts').providerForModel(plugin.currentModelChoice().model), model: plugin.settings.treeModel ?? '', reasoning: repositoryModule().normalizeReasoningLevel(plugin.settings.treeReasoning), fastAvailable: () => true });
   plugin.treeModelListeners ??= new Set();
   plugin.subscribeTreeModel ??= listener => { plugin.treeModelListeners.add(listener); return () => plugin.treeModelListeners.delete(listener); };
   plugin.setTreeModel ??= async model => { plugin.settings.treeModel = model.trim(); for (const listener of [...plugin.treeModelListeners]) listener(plugin.settings.treeModel); };

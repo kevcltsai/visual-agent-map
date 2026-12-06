@@ -757,6 +757,7 @@ import {
 import { bookRerunMenuReason, chapterPagesOf, chapterPagesPlan } from "./book-pipeline-rerun";
 import { chatResearchReferenceGroups, type ResearchRequestWithReferences } from "./chat-research-sources";
 import { StructureReviewModal } from "./structure-review-modal";
+import { TreeProposalsModal } from "./tree-proposals-modal";
 import {
   buildStructureReviewNodes,
   isSuggestionStale,
@@ -1486,6 +1487,24 @@ function pushHintsFor(
   return { boxOf, decorations };
 }
 
+/** Why a suggestion no longer fits the cards (`isSuggestionStale`), as the suffix of its message keys; null when it still does. */
+function structureStaleKind(
+  suggestion: StructureSuggestion,
+  current: ReturnType<typeof buildStructureReviewNodes>
+): "missing" | "changed" | "structure" | null {
+  if (!isSuggestionStale(suggestion, current)) return null;
+  const byId = new Map(current.map(item => [item.id, item]));
+  const target = byId.get(suggestion.targetId);
+  const destination = suggestion.newParentId ?? suggestion.mergeIntoId;
+  if (!target || (destination && !byId.has(destination))) return "missing";
+  if (target.title !== suggestion.basis.targetTitle || target.parentId !== suggestion.basis.targetParentId)
+    return "changed";
+  return "structure";
+}
+
+/** Tree proposals being applied now, across windows on any view: one proposal is applied once. */
+const applyingTreeProposals = new Set<TreeProposal>();
+
 export class VisualAgentMapView extends ItemView {
   private map: MapDocument | null = null;
   /** Prerequisite links the last merge or merge-style removal dropped because they would have closed a cycle (read by the notice that reports it). */
@@ -1907,6 +1926,7 @@ export class VisualAgentMapView extends ItemView {
   private disclosureSeq = 0;
   private backgroundEpoch = 0;
   private structureReviewWindow: StructureReviewModal | null = null;
+  private treeProposalsWindow: TreeProposalsModal | null = null;
   private outlineStarting: AbortController | null = null;
   /** The AI structure review that hid its window. The view owns it: Stop, the result and the highlights. */
   private structureReviewTask: {
@@ -4668,11 +4688,13 @@ export class VisualAgentMapView extends ItemView {
     const review = this.structureReviewTask;
     const draft = this.outlineDraftTask;
     const reviewWindow = this.structureReviewWindow;
+    const proposalsWindow = this.treeProposalsWindow;
     const preparing = this.outlineStarting;
     const starting = [...this.startingTasks.values()];
     this.structureReviewTask = null;
     this.outlineDraftTask = null;
     this.structureReviewWindow = null;
+    this.treeProposalsWindow = null;
     this.outlineStarting = null;
     this.startingTasks.clear();
     this.startingExpand.clear();
@@ -4681,6 +4703,7 @@ export class VisualAgentMapView extends ItemView {
     review?.controller.abort();
     draft?.controller.abort();
     reviewWindow?.close();
+    proposalsWindow?.close();
     this.highlightStructure([]);
   }
   async openMap(path: string): Promise<void> {
@@ -5372,6 +5395,14 @@ export class VisualAgentMapView extends ItemView {
         }
       });
     }
+    const proposals = this.treeProposalsOfMap().length;
+    if (proposals)
+      renderBackgroundStatus(parent, {
+        title: t("ui.tree_proposals_bar_0", proposals),
+        value: "",
+        running: false,
+        review: { label: t("ui.tree_proposals_view"), open: () => this.openTreeProposals() }
+      });
     const draft = this.outlineDraftTask;
     if (draft && draft.mapPath === this.path) {
       const running = draft.state === "running";
@@ -5520,15 +5551,8 @@ export class VisualAgentMapView extends ItemView {
     const rootQuestion = scopeId ? (this.describeForReview(scopeId)?.title ?? "") : this.map.title;
     const staleReason = (suggestion: StructureSuggestion): string | null => {
       if (!session()) return t("ui.structure_review_stale_missing");
-      const current = tree();
-      if (!isSuggestionStale(suggestion, current)) return null;
-      const byId = new Map(current.map(item => [item.id, item]));
-      const target = byId.get(suggestion.targetId);
-      const destination = suggestion.newParentId ?? suggestion.mergeIntoId;
-      if (!target || (destination && !byId.has(destination))) return t("ui.structure_review_stale_missing");
-      if (target.title !== suggestion.basis.targetTitle || target.parentId !== suggestion.basis.targetParentId)
-        return t("ui.structure_review_stale_changed");
-      return t("ui.structure_review_stale_structure");
+      const why = structureStaleKind(suggestion, tree());
+      return why && t(`ui.structure_review_stale_${why}`);
     };
     const showWindow = (
       extra: Partial<ConstructorParameters<typeof StructureReviewModal>[1]> & {
@@ -5684,7 +5708,9 @@ export class VisualAgentMapView extends ItemView {
     title: string,
     staleReason: (suggestion: StructureSuggestion) => string | null,
     /** The content version of a card as the review sent it; absent: no content check (the structure checks still run). */
-    reviewed?: (id: string) => string | undefined
+    reviewed?: (id: string) => string | undefined,
+    /** A new card opens its name field (the structure review window); false: it is only added. */
+    focus = true
   ): Promise<boolean> {
     const guard = (): void => {
       const reason = staleReason(suggestion);
@@ -5726,7 +5752,7 @@ export class VisualAgentMapView extends ItemView {
         await work();
       });
     if (suggestion.kind === "strengthen")
-      return write(() => this.addNode(nodeOf(suggestion.targetId), title)).then(() => true);
+      return write(() => this.addNode(nodeOf(suggestion.targetId), title, true, focus)).then(() => true);
     if (suggestion.kind === "move")
       return write(() => this.moveTopic(nodeOf(suggestion.targetId), nodeOf(suggestion.newParentId ?? ""))).then(
         () => true
@@ -5792,6 +5818,168 @@ export class VisualAgentMapView extends ItemView {
       default:
         return !!this.aiLockReason("addChild", [targetId]);
     }
+  }
+  /** This map's undecided tree proposals; the store is keyed by map id, so another map's never show here. */
+  private treeProposalsOfMap(): TreeProposal[] {
+    return this.map ? (this.plugin.pendingTreeProposals?.get(this.map.id) ?? []) : [];
+  }
+  private dropTreeProposals(gone: readonly TreeProposal[]): void {
+    const store = this.plugin.pendingTreeProposals;
+    if (!this.map || !gone.length || !store) return;
+    const rest = this.treeProposalsOfMap().filter(proposal => !gone.includes(proposal));
+    if (rest.length) store.set(this.map.id, rest);
+    else store.delete(this.map.id);
+  }
+  /** Why a proposal no longer fits the cards (card gone, renamed, under another parent, a loop), or null. */
+  private treeProposalStale(proposal: TreeProposal): string | null {
+    if (!this.map) return t("ui.tree_proposal_stale_missing");
+    const why = structureStaleKind(
+      proposal as StructureSuggestion,
+      buildStructureReviewNodes(this.map.nodes, id => this.describeForReview(id), null)
+    );
+    return why && t(`ui.tree_proposal_stale_${why}`);
+  }
+  /** Why a proposal may not be applied now (book structure lock, a running card, AI lock), or null; asked again at the write. */
+  private treeProposalLock(proposal: TreeProposal, fresh?: ReadonlyMap<string, Note>): string | null {
+    if (this.bookLock().structure) return t("ui.tree_proposal_book_locked");
+    const ids = [proposal.targetId, proposal.newParentId, proposal.mergeIntoId].filter((id): id is string => !!id);
+    if (ids.some(id => this.map?.nodes.some(node => node.id === id && this.mergeBusy(node))))
+      return t("ui.tree_proposal_busy");
+    // A split adds children under its card, which is what the structure review's add checks.
+    const locked = this.structureLockReason(
+      { ...proposal, kind: proposal.kind === "split" ? "strengthen" : proposal.kind },
+      fresh
+    );
+    return locked ? t("ui.ai_locked_notice") : null;
+  }
+  /** Taken before a many-card research: the returned function tells once how many proposals it added (none: says nothing). */
+  private treeProposalsReporter(): () => void {
+    const session = this.captureBackgroundSession();
+    const before = new Set(this.treeProposalsOfMap());
+    return () => {
+      if (!session()) return;
+      const added = this.treeProposalsOfMap().filter(proposal => !before.has(proposal)).length;
+      if (added)
+        backgroundResultNotice(t("ui.tree_proposals_found_0", added), {
+          label: t("ui.tree_proposals_view"),
+          open: () => this.openTreeProposals()
+        });
+    };
+  }
+  /** Opens the list of tree proposals (a second call while it is open does nothing). */
+  openTreeProposals(): void {
+    if (this.closed || !this.map || this.treeProposalsWindow || !this.treeProposalsOfMap().length) return;
+    const session = this.captureBackgroundSession();
+    const title = (id: string | undefined): string => (id ? (this.describeForReview(id)?.title ?? "") : "");
+    const reason = (proposal: TreeProposal, extra: string): string =>
+      [proposal.reason, extra].filter(Boolean).join(" ");
+    const stale = (proposal: TreeProposal): string | null => {
+      if (!session()) return t("ui.tree_proposal_stale_missing");
+      return this.treeProposalStale(proposal);
+    };
+    const modal: TreeProposalsModal = new TreeProposalsModal(this.app, {
+      proposals: () => (session() ? this.treeProposalsOfMap() : []),
+      describe: proposal => {
+        switch (proposal.kind) {
+          case "merge":
+            return {
+              title: t("ui.tree_proposal_merge_0_1", title(proposal.targetId), title(proposal.mergeIntoId)),
+              note: reason(proposal, t("ui.tree_proposal_merge_note"))
+            };
+          case "split":
+            return {
+              title: t("ui.tree_proposal_split_0", title(proposal.targetId)),
+              note: reason(
+                proposal,
+                t("ui.tree_proposal_split_note_0", (proposal.titles ?? []).join(t("ui.list_separator")))
+              )
+            };
+          case "move":
+            return {
+              title: t("ui.tree_proposal_move_0_1", title(proposal.targetId), title(proposal.newParentId)),
+              note: reason(proposal, "")
+            };
+          default:
+            return {
+              title: t("ui.tree_proposal_add_0_1", title(proposal.targetId), proposal.title ?? ""),
+              note: reason(proposal, "")
+            };
+        }
+      },
+      staleReason: stale,
+      apply: proposal => this.applyTreeProposal(proposal, session),
+      dismiss: proposal => {
+        if (!session() || !this.treeProposalsOfMap().includes(proposal)) return;
+        this.dropTreeProposals([proposal]);
+        this.render();
+      },
+      closed: gone => {
+        if (this.treeProposalsWindow === modal) this.treeProposalsWindow = null;
+        if (!session()) return;
+        this.dropTreeProposals(gone);
+        this.render();
+      }
+    });
+    this.treeProposalsWindow = modal;
+    modal.open();
+  }
+  /**
+   * Applies one tree proposal after checking staleness and the locks again, as one undo step; false when the user cancelled
+   * the merge window. The proposal is dropped only once it has been written. Rejects with the reason; nothing is changed then.
+   */
+  private async applyTreeProposal(proposal: TreeProposal, session: () => boolean): Promise<boolean> {
+    if (!session() || !this.map || !this.treeProposalsOfMap().includes(proposal) || applyingTreeProposals.has(proposal))
+      throw new Error(t("ui.tree_proposal_gone"));
+    const mapId = this.map.id;
+    const blocked = (item: TreeProposal, fresh?: ReadonlyMap<string, Note>): string | null => {
+      if (!session() || this.map?.id !== mapId) return t("ui.tree_proposal_gone");
+      const stale = this.treeProposalStale(item);
+      return stale ? t("ui.tree_proposal_stale_0", stale) : this.treeProposalLock(item, fresh);
+    };
+    const first = blocked(proposal);
+    if (first) throw new Error(first);
+    applyingTreeProposals.add(proposal);
+    try {
+      if (proposal.kind === "merge") {
+        const merged = await new Promise<boolean>(resolve =>
+          this.openMerge(new Set([proposal.targetId, proposal.mergeIntoId ?? ""]), resolve)
+        );
+        if (!merged) return false;
+      } else if (proposal.kind === "split") {
+        await this.importOutline({
+          nodes: (proposal.titles ?? []).map((name, index) => ({
+            index,
+            title: name,
+            level: 1,
+            parent: null,
+            line: index + 1
+          })),
+          placement: { kind: "under", parentId: proposal.targetId },
+          source: null,
+          aiGenerated: true,
+          shallowResearch: false,
+          guard: () => {
+            const reason = blocked(proposal);
+            if (reason) throw new Error(reason);
+          }
+        });
+      } else {
+        await this.applyStructureSuggestion(
+          proposal as StructureSuggestion,
+          proposal.title ?? "",
+          item => blocked(item as TreeProposal),
+          undefined,
+          false
+        );
+      }
+    } finally {
+      applyingTreeProposals.delete(proposal);
+    }
+    if (session()) {
+      this.dropTreeProposals([proposal]);
+      this.render();
+    }
+    return true;
   }
   /** Why a structure suggestion may not be applied (AI lock), or null: what it adds, moves or removes, and where. */
   private structureLockReason(suggestion: StructureSuggestion, fresh?: ReadonlyMap<string, Note>): AiLockReason | null {
@@ -6689,6 +6877,7 @@ export class VisualAgentMapView extends ItemView {
         let current;
         try {
           current = target();
+          request.guard?.();
         } catch (error) {
           state.rejection = error instanceof Error ? error : new Error(String(error));
           return;
@@ -7883,16 +8072,25 @@ export class VisualAgentMapView extends ItemView {
     });
   }
   /** Asks for the merged topic's name, then merges in the write queue (which checks everything again). */
-  private openMerge(): void {
-    if (!this.map || this.mergeOpen || !this.selection.state.multiSelected.size) return;
+  private openMerge(
+    ids: ReadonlySet<string> = this.selection.state.multiSelected,
+    /** The tree proposal's merge: told once, true only when the merge really happened (not cancelled, not handed to the AI). */
+    settled?: (merged: boolean) => void
+  ): void {
+    if (!this.map || this.mergeOpen || !ids.size) {
+      settled?.(false);
+      return;
+    }
     // One AI merge per map: a running one is only reported.
     if (this.mergeDrafts.has(this.path)) {
       new Notice(t("ui.merge_locked"));
+      settled?.(false);
       return;
     }
-    const check = this.mergeCheck();
+    const check = this.mergeCheck(ids);
     if (!check.ok) {
       new Notice(t(check.reason));
+      settled?.(false);
       return;
     }
     const snapshot = {
@@ -7922,17 +8120,34 @@ export class VisualAgentMapView extends ItemView {
         ?.title ?? "",
       title =>
         this.enqueue(async () => {
+          let merged = false;
           try {
             await this.mergeSelected(title, snapshot);
+            merged = snapshot.sources.every(
+              source => source.id === check.targetId || !this.map?.nodes.some(node => node.id === source.id)
+            );
           } finally {
             this.mergeOpen = false;
+            settled?.(merged);
           }
         }),
       () => {
         this.mergeOpen = false;
+        settled?.(false);
       },
       withContent
-        ? { start: (title, started, signal) => this.startMergeDraft(title, snapshot, started, signal) }
+        ? {
+            start: (title, started, signal) =>
+              this.startMergeDraft(
+                title,
+                snapshot,
+                () => {
+                  started();
+                  settled?.(false);
+                },
+                signal
+              )
+          }
         : undefined,
       check.targetId ? (this.notes.get(check.targetId)?.title ?? "") : undefined
     ).open();
@@ -22600,6 +22815,7 @@ export class VisualAgentMapView extends ItemView {
     const live = (): boolean => !this.closed && this.path === mapPath && this.map?.id === mapId;
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
+      const reportProposals = this.treeProposalsReporter();
       // The leaf batches' web tally, added up: research all posts the one notice, so the web lines belong in it.
       const web: ResearchWebTally = { searches: 0 };
       let referenceGroups: ReferenceGroup[] = [];
@@ -22700,6 +22916,7 @@ export class VisualAgentMapView extends ItemView {
             ...researchWebLines(web).map(line => line.text)
           ].join(" ")
         );
+      reportProposals();
       if (live()) {
         await this.hydrate();
         this.render();
@@ -22853,6 +23070,7 @@ export class VisualAgentMapView extends ItemView {
               await confirmEach(index + 1, run);
             });
       await confirmEach(0, async () => {
+        const reportProposals = this.treeProposalsReporter();
         if (this.plugin.expansionCoordinator.isRunning(key)) {
           new Notice(t("ui.multi_research_already_running"));
           return;
@@ -22997,6 +23215,7 @@ export class VisualAgentMapView extends ItemView {
                       ...researchWebLines(web).map(line => line.text)
                     ].join(" ")
                   );
+                if (!batchKey) reportProposals();
                 onSettled?.(web);
                 const stopped = state.status === "stopped";
                 for (const node of nodes)

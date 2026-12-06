@@ -298,7 +298,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_media_off": "关",
   "ui.research_media_settings": "设置",
   "ui.research_media_chat": "这次对话要求",
-  "ui.research_media_quick": "快速研究",
   "ui.research_media_line_0_1_2_3": "找图：{0}（{1}）・找视频：{2}（{3}）",
   "ui.multi_research_stopped": "研究已停止：成功 {0}／{1}，{2} 个失败，{3} 个跳过。",
   "ui.outline_import_partial": "创建了 {0}／{1} 个议题：{2}",

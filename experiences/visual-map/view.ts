@@ -1223,18 +1223,17 @@ export function integrationUpdateMode(run: Pick<RunStyle, "updateMode" | "recipe
 /** Web activity of the topics a research batch finished: the searches made. */
 interface ResearchWebTally {
   searches: number;
-  /** The one line that says whether the run looked for images and videos, and why (settings, this chat request, quick research). */
+  /** The one line that says whether the run looked for images and videos, and why (settings or this chat request). */
   media?: string;
 }
-/** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did; quick research does not look. */
+/** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
 function researchMediaLine(
-  choices: Pick<TaskOptions, "visualMode" | "videoMode" | "researchDepth">,
+  choices: Pick<TaskOptions, "visualMode" | "videoMode">,
   byChat: { images: boolean; videos: boolean }
 ): string {
-  const quick = choices.researchDepth === "fast";
   const part = (mode: string | undefined, chat: boolean): string[] => [
-    t(mode === "on" && !quick ? "ui.research_media_on" : "ui.research_media_off"),
-    t(quick ? "ui.research_media_quick" : chat ? "ui.research_media_chat" : "ui.research_media_settings")
+    t(mode === "on" ? "ui.research_media_on" : "ui.research_media_off"),
+    t(chat ? "ui.research_media_chat" : "ui.research_media_settings")
   ];
   return t(
     "ui.research_media_line_0_1_2_3",
@@ -19019,7 +19018,13 @@ export class VisualAgentMapView extends ItemView {
         if (result) {
           // The window is closed: the usual Notice tells it.
           if (!this.topicChatOpenFor(entry)) hooks.completed?.("research");
-          this.settleTopicChat(entry, t("ui.topic_chat_research_done"), live, false, "done");
+          this.settleTopicChat(
+            entry,
+            `${t("ui.topic_chat_research_done")} ${researchMediaLine(this.modeOptions(), { images: false, videos: false })}`,
+            live,
+            false,
+            "done"
+          );
         } else if (stopped) this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
         else if (failure) this.settleTopicChat(entry, t("ui.topic_chat_failed_0", failure), live, true, "failed");
         else this.settleTopicChat(entry, t("ui.topic_chat_result_unknown"), live, true, "failed");

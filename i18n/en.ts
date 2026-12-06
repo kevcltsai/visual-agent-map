@@ -317,7 +317,6 @@ export const en = {
   "ui.research_media_off": "off",
   "ui.research_media_settings": "settings",
   "ui.research_media_chat": "this chat request",
-  "ui.research_media_quick": "quick research",
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.multi_research_stopped": "Research stopped: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.outline_import_partial": "Created {0} of {1} topics: {2}",

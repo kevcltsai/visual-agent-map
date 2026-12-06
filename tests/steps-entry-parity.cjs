@@ -219,6 +219,12 @@ test('images and videos follow the find-images / find-videos settings on every r
   assert.equal(aiModeOptions().videoMode, 'on', 'findVideos defaults to on'); assert.equal(aiModeOptions().visualMode, 'on');
 });
 
+test('research depth fast turns charts off only: images and videos still follow the settings', () => {
+  const fast = aiModeOptions(true, true, 'fast');
+  assert.equal(fast.researchDepth, 'fast'); assert.equal(fast.visualMode, 'on'); assert.equal(fast.videoMode, 'on');
+  assert.equal(aiModeOptions(false, true, 'fast').visualMode, 'off'); assert.equal(aiModeOptions(true, false, 'fast').videoMode, 'off');
+});
+
 test('every research entry in the view builds its mode settings through modeOptions; aiModeOptions is called only inside it', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const calls = [...src.matchAll(/aiModeOptions\(/g)].map(m => m.index);

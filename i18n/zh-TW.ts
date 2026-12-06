@@ -298,7 +298,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_media_off": "關",
   "ui.research_media_settings": "設定",
   "ui.research_media_chat": "這次對話要求",
-  "ui.research_media_quick": "快速研究",
   "ui.research_media_line_0_1_2_3": "找圖：{0}（{1}）・找影片：{2}（{3}）",
   "ui.multi_research_stopped": "研究已停止：成功 {0}／{1}，{2} 個失敗，{3} 個跳過。",
   "ui.outline_import_partial": "建立了 {0}／{1} 個議題：{2}",

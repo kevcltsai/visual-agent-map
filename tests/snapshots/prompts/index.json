@@ -926,6 +926,21 @@
       "language": "zh-CN",
       "schema": false
     },
+    "research-plan.en": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
+      "language": "en",
+      "schema": true
+    },
+    "research-plan.zh": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-plan.zh-CN": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.argument-evidence-context.en": {
       "builder": "AiTaskService instructions: argument-evidence contract, one need carries a scope context (period and definitions)",
       "language": "en",

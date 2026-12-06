@@ -399,4 +399,16 @@ test('collect snapshots: preset instruction strings composed directly from i18n'
   }
 });
 
+test('collect snapshots: research plan step (no existing plan)', () => {
+  // Stored research plan packet B: with no plan in the note the planner prompt stays what it was.
+  const planStep = support.load('core/steps/research-plan/step.ts', { obsidian: support.obsidian });
+  const nodes = [
+    { id: 'r', title: 'Pilot cost', summary: 'Root', parentId: null, depth: 0, role: 'outside' },
+    { id: 'a', title: 'Staff', summary: '', parentId: 'r', depth: 1, role: 'research' },
+    { id: 'b', title: 'Rent', summary: '', parentId: 'r', depth: 1, role: 'research' }
+  ];
+  for (const [language, tag] of LANGUAGES)
+    record(`research-plan.${tag}`, 'core/steps/research-plan/step.ts researchPlanStep (no existing plan)', language, planStep.researchPlanStep.render({ rootQuestion: 'Pilot cost', nodes, requirements: 'Keep it short', userWords: ['Two staff'], language, model: 'm', reasoning: 'low' }), planStep.RESEARCH_PLAN_SCHEMA);
+});
+
 compareTest('prompt snapshots match the checked-in files byte for byte');

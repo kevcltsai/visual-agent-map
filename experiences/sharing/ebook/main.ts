@@ -13,6 +13,7 @@ import { pickShareLanguage, shareLanguageKey, shareReadKey } from "../viewer/lan
 import { createScaleControl } from "../viewer/scale-control";
 import {
   CREDIT_LINE,
+  DIAGRAM_LINE,
   buildTree,
   foldSources,
   formatChapterNumber,
@@ -431,6 +432,16 @@ export function startEbook(doc: Document): void {
         !para.querySelector("img, svg, video, audio, canvas, iframe, picture, br")
       )
         para.classList.add("eb-blank");
+    }
+    // The caption and source lines right under a chart, figure or table belong to it, not to the running text.
+    for (const drawn of Array.from(el.querySelectorAll("svg.pele, .vam-figure, .vam-table-scroll"))) {
+      let next = drawn.nextElementSibling;
+      while (next && next.tagName === "P") {
+        const line = (next.textContent ?? "").trim();
+        if (!CREDIT_LINE.test(line) && !DIAGRAM_LINE.test(line)) break;
+        next.classList.add("eb-note-line");
+        next = next.nextElementSibling;
+      }
     }
     // An svg may carry its own inline width limit or margin; drop them so the stylesheet's page-frame rule applies.
     for (const svg of Array.from(el.querySelectorAll("svg"))) {

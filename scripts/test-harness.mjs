@@ -9,7 +9,7 @@ import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive } from "./provider-guard.mjs";
-import { assertOwnerIdle, ownerBusyReasons, waitOwnerIdle } from "./owner-idle.mjs";
+import { assertOwnerIdle, recordBusyReasons, waitOwnerIdle } from "./owner-idle.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
 import { recordDevEvent, timedSync, timedAsync } from "./dev-metrics.mjs";
@@ -134,10 +134,10 @@ export function restorePreviousInstall({ staging, plugin, replaced, recordPath }
 }
 
 // Refresh only installed code in an owned Vault. Preserve every fixture, note, and attachment.
-// The owner's vault is refused while the owner may be using it (scripts/owner-idle.mjs) unless the session that has the owner's
+// The owner's vault is refused while AI work is running in its Obsidian (scripts/owner-idle.mjs) unless the session that has the owner's
 // own 「可以裝」 passes ownerIdleConfirmed (--owner-idle-confirmed).
-export function updateCurrentTestVault({ vault = canonicalVault, artifact = root, source = {}, owner = canonicalVault, ownerIdleConfirmed = false, now } = {}) {
-  if (isOwnerVault(vault, owner) && !ownerIdleConfirmed) assertOwnerIdle(vault, { now });
+export function updateCurrentTestVault({ vault = canonicalVault, artifact = root, source = {}, owner = canonicalVault, ownerIdleConfirmed = false, probe } = {}) {
+  if (isOwnerVault(vault, owner) && !ownerIdleConfirmed) assertOwnerIdle(vault, { probe });
   if (!existsSync(vault) || lstatSync(vault).isSymbolicLink() || !lstatSync(vault).isDirectory() || !existsSync(join(vault, marker))) throw new Error("Refusing to update a missing or unowned test vault.");
   const recordPath = join(vault, marker), record = json(recordPath);
   if (record.kind !== "vam-disposable-test-vault") throw new Error("Refusing to update a missing or unowned test vault.");
@@ -356,7 +356,7 @@ export function withSessionLock(vault, work) {
   return result;
 }
 function assertSessionIdle(vault) {
-  const reasons = ownerBusyReasons(vault, { requireQuietWindow: false });
+  const reasons = recordBusyReasons(vault);
   if (reasons.length) throw new Error("Session reload refused: possible pending work or unknown state; finish work or stop the session. " + reasons.join("; "));
 }
 // Missing/unknown runtime state is not permission to unload. Deliberately

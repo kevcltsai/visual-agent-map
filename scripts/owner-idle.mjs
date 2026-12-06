@@ -1,17 +1,20 @@
-// Read-only check that the owner is not using their testing vault, run before anything installs into it.
-// Any one of these refuses: the newest conversation of a map ends, within the last 24 hours, on a plan nobody applied or cancelled; an automatic
-// continuation is running (the newest turn is an automatic round, `auto`, with no `chain_end` after it); a `turn_start` in the last 15 minutes;
-// an AI call in ai-exchanges.json in the last 15 minutes. A file that cannot be read or parsed refuses too.
+// Read-only checks before a plugin reload. Installing only replaces the plugin files and reloads the plugin, so the one thing the owner
+// can lose is work that is running: the owner's vault refuses only while the plugin in the running Obsidian has AI work or a write in
+// progress (owner 2026-11-27 「只要我的 obsidian 不是正在執行 AI任務的話 隨時可以裝」). A waiting plan or a recent chat does not refuse.
 // waitOwnerIdle (--wait-idle) re-checks every minute for up to an hour instead of refusing at once.
+// recordBusyReasons reads the chat records instead and guards only the reload of test sessions.
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { harnessConfigDir } from "./create-onboarding-test-vault.mjs";
+import { instancePattern } from "./keep-background.mjs";
+import { connectCdp } from "./obsidian-cdp.mjs";
 
-export const OWNER_IDLE_WINDOW_MS = 15 * 60 * 1000;
 // A turn or call that started but has not ended counts as running this long (a chain waits up to 30 minutes for research);
-// older unfinished ones are left behind by a crash and must not block installing for ever.
+// older unfinished ones are left behind by a crash and must not block for ever.
 export const OWNER_RUNNING_WINDOW_MS = 60 * 60 * 1000;
-// A plan left unapplied for longer than this was abandoned (the owner closed the map); it must not block installing for ever.
+// A plan left unapplied for longer than this was abandoned (the map was closed).
 export const OWNER_PENDING_PLAN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const SKIP = new Set([harnessConfigDir, ".vam-app", ".trash", ".git", "node_modules"]);
 
@@ -35,10 +38,10 @@ function parseLines(path) {
 
 const time = value => { const ms = typeof value === "string" ? Date.parse(value) : NaN; return Number.isFinite(ms) ? ms : null; };
 
-// Returns the reasons the owner may be using the vault; an empty list means installing is allowed.
-export function ownerBusyReasons(vault, { now = Date.now(), requireQuietWindow = true } = {}) {
+// Returns the reasons the records of a test session show unfinished work; an empty list means it may be reloaded.
+export function recordBusyReasons(vault, { now = Date.now() } = {}) {
   const reasons = [];
-  const since = now - OWNER_IDLE_WINDOW_MS, running = now - OWNER_RUNNING_WINDOW_MS;
+  const running = now - OWNER_RUNNING_WINDOW_MS;
   let directories;
   try { directories = recordDirectories(vault); } catch (error) { return [`無法讀取 vault（${error.message}），判斷不出狀態`]; }
   for (const directory of directories) {
@@ -47,17 +50,15 @@ export function ownerBusyReasons(vault, { now = Date.now(), requireQuietWindow =
     try { files = readdirSync(directory).filter(name => name.endsWith(".jsonl")).sort(); } catch (error) { reasons.push(`${map}：讀不到對話紀錄資料夾（${error.message}）`); continue; }
     if (!files.length) continue;
     const newest = files[files.length - 1];
-    // The newest conversation decides plan and chain state; any conversation written in the window can hold a recent turn.
-    const recent = files.filter(name => { try { return name === newest || statSync(join(directory, name)).mtimeMs >= (requireQuietWindow ? since : running); } catch { return true; } });
+    // The newest conversation decides plan and chain state; any conversation written in the window can hold a running turn.
+    const recent = files.filter(name => { try { return name === newest || statSync(join(directory, name)).mtimeMs >= running; } catch { return true; } });
     for (const name of recent) {
       let lines;
       try { lines = parseLines(join(directory, name)); } catch (error) { reasons.push(`${map}：對話紀錄 ${name} 格式不對（${error.message}），判斷不出狀態`); continue; }
       for (const line of lines) if (line?.type === "turn_start") {
         const at = time(line.at);
         if (at === null) reasons.push(`${map}：對話紀錄 ${name} 有一輪 turn_start 沒有可讀的時間，判斷不出狀態`);
-        else if (requireQuietWindow && at >= since) reasons.push(`${map}：${taiwanTime(at)} 剛開始一輪對話（15 分鐘內）`);
       }
-      if (name !== newest && requireQuietWindow) continue;
       const lastIndex = predicate => { for (let i = lines.length - 1; i >= 0; i--) if (predicate(lines[i])) return i; return -1; };
       const chainEnd = lastIndex(line => line?.type === "event" && line.kind === "chain_end");
       const turnEnd = lastIndex(line => line?.type === "turn_end");
@@ -79,40 +80,75 @@ export function ownerBusyReasons(vault, { now = Date.now(), requireQuietWindow =
   try {
     const list = JSON.parse(readFileSync(exchanges, "utf8"));
     if (!Array.isArray(list)) throw new Error("not a list");
-    let latest = null;
     for (const entry of list) {
       const at = Math.max(...[entry?.startedAt, entry?.sentAt, entry?.completedAt].map(time).filter(value => value !== null));
       if (!Number.isFinite(at)) throw new Error("an entry has no readable time");
       if (time(entry.completedAt) === null && at >= running) reasons.push(`ai-exchanges.json：${taiwanTime(at)} 開始的 AI 呼叫還沒結束`);
-      if (latest === null || at > latest) latest = at;
     }
-    if (requireQuietWindow && latest !== null && latest >= since) reasons.push(`ai-exchanges.json：${taiwanTime(latest)} 有 AI 呼叫（15 分鐘內）`);
   } catch (error) {
     reasons.push(`讀不到或看不懂 ${existsSync(exchanges) ? "ai-exchanges.json" : "ai-exchanges.json（檔案不存在）"}（${error.message}），判斷不出狀態`);
   }
   return reasons;
 }
 
-// Throws with every reason when the owner may be using the vault.
-export function assertOwnerIdle(vault, options) {
-  const reasons = ownerBusyReasons(vault, options);
-  if (reasons.length) throw new Error(`Refusing to install into the owner's vault ${vault}: the owner may be using it.\n${reasons.map(reason => `- ${reason}`).join("\n")}\nRerun with --update-current --wait-idle (run in background) to install as soon as the owner is idle, or ask the session that opened you to get the owner's 「可以裝」 and rerun with --owner-idle-confirmed.`);
+// Runs inside Obsidian: the names of the plugin's job lists that hold running work. Each list empties itself when its job ends, except
+// expansionBatches, which keeps finished batches for their result. `activeTasks` holds every AI call; the others also cover the gaps between
+// the calls of one job (a book, a batch, a chat continuation: its phase `plan` waits for the owner and is not running work). A list an older
+// installed build does not have counts as empty.
+export const runningWorkExpression = `(()=>{const p=app.plugins.plugins["visual-agent-map"];if(!p)return [];if(!p.activeTasks)return ["unknown"];
+const lists={activeTasks:p.activeTasks,running:p.running,chartJobs:p.chartJobs,quickExpandPending:p.quickExpandPending,bookPipelineDrives:p.bookPipelineRuns?.drives,bookPipelineNotes:p.bookPipelineRuns?.notesJobs,bookNotesApply:p.bookNotesApply?.jobs,bookRefind:p.bookRefindSlot?.jobs,argumentDrives:p.argumentRuns?.drives,livingRuns:p.livingNodes?.runs,livingBackground:p.livingNodes?.background,annotations:p.markdownAnnotations?.runs};
+const busy=Object.keys(lists).filter(name=>lists[name]?.size>0);
+if([...(p.expansionBatches?.values()??[])].some(batch=>batch.status==="running"))busy.push("expansionBatches");
+const views=app.workspace.getLeavesOfType("visual-agent-map-view").map(leaf=>leaf.view);
+if(views.some(view=>["round","waiting"].includes(view.chatChainRunner?.current?.state.phase)))busy.push("chatChain");
+if(views.some(view=>view.mapChatConversation?.applying))busy.push("chatApplying");
+if(views.some(view=>view.researchAllRuns?.runs.size>0))busy.push("researchAll");
+if(p.writing>0)busy.push("writing");return busy})()`;
+
+export const profileRunning = (vault, run = spawnSync) => run("pgrep", ["-f", "--", instancePattern(join(vault, ".vam-app"))]).status !== 1; // 1 = no match; a failed pgrep is unknown
+
+// No Obsidian on this vault's profile or no window open: nothing can be running. Any other failure is an unknown state and refuses.
+export async function probeRunningWork(vault, connect = connectCdp, alive = profileRunning) {
+  let cdp;
+  try { cdp = await connect(vault); }
+  catch (error) {
+    if (/No Obsidian main window/.test(error.message) || !alive(vault)) return [];
+    throw error;
+  }
+  try { return await cdp.evaluate(runningWorkExpression); } finally { cdp.close(); }
+}
+
+// The install path is synchronous, so the probe runs in a child process (this file, see the end).
+export function ownerRunningWork(vault, { command = [fileURLToPath(import.meta.url), vault] } = {}) {
+  const result = spawnSync(process.execPath, command, { encoding: "utf8", timeout: 30_000 });
+  let busy;
+  try { busy = JSON.parse(result.stdout); } catch { /* reported below */ }
+  if (result.status !== 0 || !Array.isArray(busy)) return [`問不到 Obsidian 裡的外掛有沒有在跑 AI（${(result.stderr || result.error?.message || "沒有回應").trim().split("\n")[0]}）`];
+  return busy.length ? [`Obsidian 正在執行 AI 工作或寫入（${busy.join("、")}）`] : [];
+}
+
+// Throws while the owner's Obsidian is running AI work.
+export function assertOwnerIdle(vault, { probe = ownerRunningWork } = {}) {
+  const reasons = probe(vault);
+  if (reasons.length) throw new Error(`Refusing to install into the owner's vault ${vault}: AI work is running or its state is unknown.\n${reasons.map(reason => `- ${reason}`).join("\n")}\nRerun with --update-current --wait-idle (run in background) to install as soon as it ends, or ask the session that opened you to get the owner's 「可以裝」 and rerun with --owner-idle-confirmed.`);
 }
 
 export const WAIT_IDLE_TIMEOUT_MS = 60 * 60 * 1000;
 export const WAIT_IDLE_INTERVAL_MS = 60 * 1000;
 
-// --wait-idle: re-checks until the owner is idle, then returns; after the timeout it refuses with the current reasons.
-export function waitOwnerIdle(vault, { timeoutMs = WAIT_IDLE_TIMEOUT_MS, intervalMs = WAIT_IDLE_INTERVAL_MS, clock = Date.now, sleep, out = text => process.stdout.write(text) } = {}) {
+// --wait-idle: re-checks until no AI work is running, then returns; after the timeout it refuses with the current reasons.
+export function waitOwnerIdle(vault, { timeoutMs = WAIT_IDLE_TIMEOUT_MS, intervalMs = WAIT_IDLE_INTERVAL_MS, clock = Date.now, sleep, probe = ownerRunningWork, out = text => process.stdout.write(text) } = {}) {
   const startedAt = clock();
   let shown = "";
   for (;;) {
-    const reasons = ownerBusyReasons(vault, { now: clock() });
+    const reasons = probe(vault);
     if (!reasons.length) return;
-    if (clock() - startedAt >= timeoutMs) return assertOwnerIdle(vault, { now: clock() });
+    if (clock() - startedAt >= timeoutMs) return assertOwnerIdle(vault, { probe });
     const text = reasons.join("\n");
-    if (text !== shown) out(`--wait-idle: owner may be using the vault; re-checking every ${Math.round(intervalMs / 1000)}s for up to ${Math.round(timeoutMs / 60000)} minutes.\n${reasons.map(reason => `- ${reason}`).join("\n")}\n`);
+    if (text !== shown) out(`--wait-idle: AI work is running in the owner's Obsidian; re-checking every ${Math.round(intervalMs / 1000)}s for up to ${Math.round(timeoutMs / 60000)} minutes.\n${reasons.map(reason => `- ${reason}`).join("\n")}\n`);
     shown = text;
     sleep(intervalMs);
   }
 }
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.stdout.write(JSON.stringify(await probeRunningWork(process.argv[2])));

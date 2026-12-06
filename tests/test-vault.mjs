@@ -12,7 +12,7 @@ import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
 import { generatedConflictPlan } from '../scripts/resolve-generated-conflicts.mjs';
 import { matchingEvidence, recordDevEvent } from '../scripts/dev-metrics.mjs';
-import { ownerBusyReasons, waitOwnerIdle } from '../scripts/owner-idle.mjs';
+import { ownerRunningWork, probeRunningWork, profileRunning, recordBusyReasons, runningWorkExpression, waitOwnerIdle } from '../scripts/owner-idle.mjs';
 import { policyAction, applyPolicy, policyExpression, parseFrontApp } from '../scripts/keep-background.mjs';
 
 function environment(t) {
@@ -470,7 +470,7 @@ test('in-place refresh turns native menus off for session vaults only when unset
   assert.equal(existsSync(ownerAppearance), false);
 });
 
-// Owner-idle install guard (scripts/owner-idle.mjs): every refusal condition and the matching allowed case, on fixture vaults.
+// Session reload guard (recordBusyReasons in scripts/owner-idle.mjs): every refusal condition and the matching allowed case, on fixture vaults.
 const NOW = Date.parse('2026-11-15T02:00:00.000Z');
 const ago = minutes => new Date(NOW - minutes * 60000).toISOString();
 function busyVault(t, { records = { 'Mind Maps/甲': { '20261115-010000-aaaaaa': [] } }, exchanges = [{ startedAt: ago(120), completedAt: ago(119) }] } = {}) {
@@ -486,14 +486,14 @@ function busyVault(t, { records = { 'Mind Maps/甲': { '20261115-010000-aaaaaa':
 const start = (turn, minutes, extra = {}) => ({ v: 1, type: 'turn_start', turn, message: 'x', at: ago(minutes), ...extra });
 const end = (turn, status, minutes) => ({ v: 1, type: 'turn_end', turn, status, at: ago(minutes) });
 const one = lines => ({ records: { 'Mind Maps/甲': { '20261115-010000-aaaaaa': lines } } });
-const reasons = (t, setup) => ownerBusyReasons(busyVault(t, setup), { now: NOW });
+const reasons = (t, setup) => recordBusyReasons(busyVault(t, setup), { now: NOW });
 
-test('owner-idle guard: idle vault passes; a finished chain and an applied plan pass', t => {
+test('session record guard: idle vault passes; a finished chain and an applied plan pass', t => {
   assert.deepEqual(reasons(t, one([start(1, 60), end(1, 'done', 59), start(2, 59, { auto: true, round: 2 }), end(2, 'plan', 58), { v: 1, type: 'plan', turn: 2, state: 'applied', at: ago(57) }, { v: 1, type: 'event', turn: 2, kind: 'chain_end', reason: 'done', at: ago(57) }])), []);
   assert.deepEqual(reasons(t, { records: {} }), []);
 });
 
-test('owner-idle guard: a plan nobody applied or cancelled refuses; applied, cancelled or chain_end after it passes', t => {
+test('session record guard: a plan nobody applied or cancelled refuses; applied, cancelled or chain_end after it passes', t => {
   const pending = [start(1, 60), end(1, 'plan', 59)];
   assert.match(reasons(t, one(pending)).join('\n'), /甲：最後一輪（第 1 輪）有待套用的計畫/);
   for (const state of ['applied', 'cancelled', 'stopped']) assert.deepEqual(reasons(t, one([...pending, { v: 1, type: 'plan', turn: 1, state, at: ago(58) }])), []);
@@ -508,7 +508,7 @@ test('owner-idle guard: a plan nobody applied or cancelled refuses; applied, can
   assert.match(reasons(t, { records: { 'Mind Maps/甲': { '20261115-010000-aaaaaa': [] }, 'Topics/乙': { '20261115-010000-bbbbbb': pending } } }).join('\n'), /乙：最後一輪/);
 });
 
-test('owner-idle guard: an automatic continuation with no chain_end refuses; chain_end or a later user turn passes', t => {
+test('session record guard: an automatic continuation with no chain_end refuses; chain_end or a later user turn passes', t => {
   const running = [start(1, 60), end(1, 'done', 59), start(2, 59, { auto: true, round: 2 })];
   assert.match(reasons(t, one(running)).join('\n'), /自動接續還在跑（第 2 輪/);
   assert.match(reasons(t, one([...running, end(2, 'done', 40)])).join('\n'), /自動接續還在跑/);
@@ -516,70 +516,99 @@ test('owner-idle guard: an automatic continuation with no chain_end refuses; cha
   assert.deepEqual(reasons(t, one([...running, end(2, 'done', 40), start(3, 30), end(3, 'done', 29)])), []);
 });
 
-test('owner-idle guard: a turn_start or an AI call in the last 15 minutes refuses; 16 minutes ago passes', t => {
-  assert.match(reasons(t, one([start(1, 10), end(1, 'done', 9)])).join('\n'), /剛開始一輪對話（15 分鐘內）/);
-  assert.deepEqual(reasons(t, one([start(1, 16), end(1, 'done', 15.5)])), []);
-  // An older conversation written in the window still counts.
-  assert.match(reasons(t, { records: { 'Mind Maps/甲': { '20261114-000000-old000': [start(1, 5)], '20261115-010000-new000': [] } } }).join('\n'), /15 分鐘內/);
-  assert.match(reasons(t, { exchanges: [{ startedAt: ago(200) }, { startedAt: ago(14), completedAt: ago(13) }] }).join('\n'), /ai-exchanges\.json：.*有 AI 呼叫/);
-  assert.match(reasons(t, { exchanges: [{ startedAt: ago(20) }, { startedAt: ago(16), sentAt: ago(16) }, { startedAt: ago(30), completedAt: ago(5) }] }).join('\n'), /有 AI 呼叫/);
-  assert.deepEqual(reasons(t, { exchanges: [{ startedAt: ago(20), completedAt: ago(16) }] }), []);
-  assert.deepEqual(reasons(t, { exchanges: [] }), []);
-});
-
-test('owner-idle guard: a turn or an AI call still running (no end, under 60 minutes) refuses; an older leftover passes', t => {
+test('session record guard: a turn or an AI call still running (no end, under 60 minutes) refuses; an older leftover passes', t => {
   assert.match(reasons(t, one([start(1, 20)])).join('\n'), /第 1 輪（.*開始）還沒結束/);
   assert.deepEqual(reasons(t, one([start(1, 61)])), []);
   assert.match(reasons(t, { exchanges: [{ startedAt: ago(20), sentAt: ago(20) }] }).join('\n'), /開始的 AI 呼叫還沒結束/);
   assert.deepEqual(reasons(t, { exchanges: [{ startedAt: ago(61), sentAt: ago(61) }] }), []);
 });
 
-test('owner-idle --wait-idle: re-checks while busy, returns once idle, refuses after the timeout', t => {
-  // A turn that started 10 minutes before NOW stops counting 15 minutes after it started, i.e. 5 minutes later.
-  const vault = busyVault(t, one([start(1, 10), end(1, 'done', 9)]));
+test('owner install --wait-idle: re-checks while AI work runs, returns once it ends, refuses after the timeout', () => {
   let clock = NOW; const slept = []; const out = [];
-  waitOwnerIdle(vault, { clock: () => clock, sleep: ms => { slept.push(ms); clock += ms; }, out: text => out.push(text) });
+  const options = { clock: () => clock, sleep: ms => { slept.push(ms); clock += ms; }, out: text => out.push(text) };
+  waitOwnerIdle('/v', { ...options, probe: () => slept.length < 6 ? ['AI 在跑'] : [] });
   assert.equal(slept.length, 6);
   assert.equal(out.length, 1, 'the same reasons are printed once');
   clock = NOW; slept.length = 0;
-  assert.throws(() => waitOwnerIdle(busyVault(t, one([start(1, 60), end(1, 'plan', 59)])), { clock: () => clock, sleep: ms => { slept.push(ms); clock += ms; }, out: () => {}, timeoutMs: 3 * 60000 }), /Refusing to install[\s\S]*待套用的計畫/);
+  assert.throws(() => waitOwnerIdle('/v', { ...options, probe: () => ['AI 在跑'], timeoutMs: 3 * 60000 }), /Refusing to install[\s\S]*AI 在跑/);
   assert.equal(slept.length, 3);
 });
 
-test('owner-idle guard: anything it cannot read refuses', t => {
+test('owner install guard: only running work in the open Obsidian refuses; a waiting plan, finished batches or no Obsidian pass', async () => {
+  const plugin = (extra = {}) => ({ activeTasks: new Map(), running: new Set(), writing: 0, expansionBatches: new Map([['a', { status: 'done' }]]), pendingSuggestions: new Map([['a', []]]), ...extra });
+  const connect = (p, view = {}) => async () => ({ evaluate: expression => vm.runInNewContext(expression, { app: { plugins: { plugins: p ? { 'visual-agent-map': p } : {} }, workspace: { getLeavesOfType: () => [{ view: {} }, { view }] } } }), close() {} });
+  const busy = async (p, view) => [...(await probeRunningWork('/v', connect(p, view)))];
+  const one = new Map([['a', {}]]);
+  assert.deepEqual(await busy(plugin()), []);
+  assert.deepEqual(await busy(null), [], 'the plugin is switched off');
+  assert.deepEqual(await busy({}), ['unknown']);
+  for (const [extra, name] of [[{ activeTasks: one }, 'activeTasks'], [{ running: one }, 'running'], [{ chartJobs: one }, 'chartJobs'], [{ quickExpandPending: one }, 'quickExpandPending'],
+    [{ bookPipelineRuns: { drives: one } }, 'bookPipelineDrives'], [{ bookPipelineRuns: { notesJobs: one } }, 'bookPipelineNotes'], [{ bookNotesApply: { jobs: one } }, 'bookNotesApply'],
+    [{ bookRefindSlot: { jobs: one } }, 'bookRefind'], [{ argumentRuns: { drives: one } }, 'argumentDrives'], [{ livingNodes: { runs: one } }, 'livingRuns'], [{ livingNodes: { background: one } }, 'livingBackground'], [{ markdownAnnotations: { runs: one } }, 'annotations'], [{ expansionBatches: new Map([['a', { status: 'running' }]]) }, 'expansionBatches'], [{ writing: 1 }, 'writing']])
+    assert.deepEqual(await busy(plugin(extra)), [name]);
+  // A chat continuation runs between its rounds and while it waits for research; one that waits on a plan does not refuse.
+  const chain = phase => ({ chatChainRunner: { current: { state: { phase } } } });
+  for (const phase of ['round', 'waiting']) assert.deepEqual(await busy(plugin(), chain(phase)), ['chatChain']);
+  for (const phase of ['plan', 'ended']) assert.deepEqual(await busy(plugin(), chain(phase)), []);
+  assert.deepEqual(await busy(plugin(), { mapChatConversation: { applying: true } }), ['chatApplying']);
+  assert.deepEqual(await busy(plugin(), { researchAllRuns: { runs: one } }), ['researchAll']);
+  // Not reachable: idle only when no Obsidian runs on the vault's profile.
+  const failing = message => async () => { throw new Error(message); };
+  for (const message of ['No DevTools port for /v.', 'Obsidian for /v is not answering on DevTools port 1; it may have quit.']) {
+    assert.deepEqual(await probeRunningWork('/v', failing(message), () => false), []);
+    await assert.rejects(probeRunningWork('/v', failing(message), () => true), /DevTools port/);
+  }
+  // pgrep: 0 = found, 1 = no match; a failed lookup (2, 3, null) is unknown and must not count as no process.
+  for (const [status, alive] of [[0, true], [1, false], [2, true], [3, true], [null, true]]) assert.equal(profileRunning('/v', () => ({ status })), alive);
+  assert.deepEqual(await probeRunningWork('/v', failing('No Obsidian main window on DevTools port 1.'), () => true), []);
+  // The names the probe reads exist in the plugin source: a rename must not silently turn the guard off.
+  const source = name => readFileSync(join(root, name), 'utf8');
+  for (const name of ['activeTasks', 'running', 'chartJobs', 'quickExpandPending', 'expansionBatches', 'writing', 'bookPipelineRuns', 'bookNotesApply', 'bookRefindSlot', 'argumentRuns', 'livingNodes', 'markdownAnnotations']) {
+    assert.ok(runningWorkExpression.includes(`p.${name}`));
+    assert.match(source('main.ts'), new RegExp(`^  (private |readonly |get )*${name}\\b`, 'm'), name);
+  }
+  for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-pipeline-run', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['argument-run', 'drives'], ['living-node-coordinator', 'runs'], ['living-node-coordinator', 'background'], ['research-all', 'runs'], ['../markdown-context/annotations/controller', 'runs']])
+    assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
+  for (const name of ['chatChainRunner', 'mapChatConversation', 'researchAllRuns']) assert.match(source('experiences/visual-map/view.ts'), new RegExp(`private readonly ${name} = new `), name);
+});
+
+test('owner install guard: the child process probe reports busy, idle and unknown', t => {
+  const { vault } = environment(t);
+  assert.deepEqual(ownerRunningWork(vault), [], 'no Obsidian on this vault');
+  assert.match(ownerRunningWork(vault, { command: ['-e', 'process.stdout.write(JSON.stringify(["activeTasks"]))'] }).join(), /正在執行 AI 工作.*activeTasks/);
+  assert.match(ownerRunningWork(vault, { command: ['-e', 'throw new Error("boom")'] }).join(), /問不到/);
+});
+
+test('session record guard: anything it cannot read refuses', t => {
   assert.match(reasons(t, one(['{not json'])).join('\n'), /格式不對/);
   assert.match(reasons(t, one([{ v: 1, type: 'turn_start', turn: 1 }])).join('\n'), /沒有可讀的時間/);
   assert.match(reasons(t, { exchanges: 'missing' }).join('\n'), /檔案不存在/);
   assert.match(reasons(t, { exchanges: '{"a":1}' }).join('\n'), /not a list/);
   assert.match(reasons(t, { exchanges: '[{"startedAt":' }).join('\n'), /判斷不出狀態/);
   assert.match(reasons(t, { exchanges: [{ id: 'no time' }] }).join('\n'), /no readable time/);
-  assert.match(ownerBusyReasons(join(tmpdir(), 'vam-no-such-vault-owner-idle'), { now: NOW }).join('\n'), /無法讀取 vault/);
+  assert.match(recordBusyReasons(join(tmpdir(), 'vam-no-such-vault-owner-idle'), { now: NOW }).join('\n'), /無法讀取 vault/);
 });
 
-test('owner-idle guard: updating the owner vault refuses while busy and leaves main.js; --owner-idle-confirmed installs', t => {
+test('owner install guard: updating the owner vault refuses while AI work runs and leaves main.js; a waiting plan installs; --owner-idle-confirmed installs', t => {
   const { folder } = environment(t);
   const owner = join(folder, 'owner', 'current'); prepareTestVault({ vault: owner });
-  const plugin = join(owner, '.obsidian/plugins/visual-agent-map');
+  const main = join(owner, '.obsidian/plugins/visual-agent-map/main.js'), built = readFileSync(join(root, 'main.js'), 'utf8');
+  // A plan nobody applied and a chat that just ended do not refuse.
   const dir = join(owner, 'Agent Workspace/Mind Maps/甲/Chats/records'); mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, '20261115-010000-aaaaaa.jsonl'), [start(1, 60), end(1, 'plan', 59)].map(l => JSON.stringify(l)).join('\n'));
-  writeFileSync(join(plugin, 'ai-exchanges.json'), JSON.stringify([{ startedAt: ago(120) }]));
-  writeFileSync(join(plugin, 'main.js'), 'stale plugin build');
-  assert.throws(() => updateCurrentTestVault({ vault: owner, owner, now: NOW }), /Refusing to install into the owner's vault[\s\S]*待套用的計畫[\s\S]*--owner-idle-confirmed/);
-  assert.equal(readFileSync(join(plugin, 'main.js'), 'utf8'), 'stale plugin build');
-  // The owner applied the plan: the same update goes through.
-  writeFileSync(join(dir, '20261115-010000-aaaaaa.jsonl'), [start(1, 60), end(1, 'plan', 59), { v: 1, type: 'plan', turn: 1, state: 'applied', at: ago(58) }].map(l => JSON.stringify(l)).join('\n'));
-  updateCurrentTestVault({ vault: owner, owner, now: NOW });
-  assert.equal(readFileSync(join(plugin, 'main.js'), 'utf8'), readFileSync(join(root, 'main.js'), 'utf8'));
-  // Busy again, but the owner said 「可以裝」.
-  writeFileSync(join(plugin, 'ai-exchanges.json'), JSON.stringify([{ startedAt: ago(1) }]));
-  writeFileSync(join(plugin, 'main.js'), 'stale plugin build');
-  assert.throws(() => updateCurrentTestVault({ vault: owner, owner, now: NOW }), /有 AI 呼叫/);
-  updateCurrentTestVault({ vault: owner, owner, now: NOW, ownerIdleConfirmed: true });
-  assert.equal(readFileSync(join(plugin, 'main.js'), 'utf8'), readFileSync(join(root, 'main.js'), 'utf8'));
+  const now = new Date().toISOString();
+  writeFileSync(join(dir, '20261115-010000-aaaaaa.jsonl'), [{ ...start(1, 0), at: now }, { ...end(1, 'plan', 0), at: now }].map(l => JSON.stringify(l)).join('\n'));
+  writeFileSync(main, 'stale plugin build');
+  updateCurrentTestVault({ vault: owner, owner });
+  assert.equal(readFileSync(main, 'utf8'), built);
+  const probe = () => ['AI 在跑'];
+  writeFileSync(main, 'stale plugin build');
+  assert.throws(() => updateCurrentTestVault({ vault: owner, owner, probe }), /Refusing to install into the owner's vault[\s\S]*AI 在跑[\s\S]*--owner-idle-confirmed/);
+  assert.equal(readFileSync(main, 'utf8'), 'stale plugin build');
+  updateCurrentTestVault({ vault: owner, owner, probe, ownerIdleConfirmed: true });
+  assert.equal(readFileSync(main, 'utf8'), built);
   // A session vault is never checked.
   const { vault } = environment(t); prepareTestVault({ vault });
-  writeFileSync(join(vault, '.obsidian/plugins/visual-agent-map/ai-exchanges.json'), JSON.stringify([{ startedAt: ago(1) }]));
-  updateCurrentTestVault({ vault, now: NOW });
+  updateCurrentTestVault({ vault, probe });
 });
 
 test('--owner-idle-confirmed only goes with --update-current; --which-installed stands alone and names the installed commit', t => {
@@ -954,12 +983,11 @@ test('hot reload refuses busy/unknown instances, restores files and record on fa
   assert.throws(() => main(['--session=a', '--stop', '--reload']), /Conflicting session options/);
 });
 
-test('an explicit owned session can reload after completed work without the owner quiet-time wait', t => {
+test('an explicit owned session can reload after completed work', t => {
   const vault = busyVault(t, { ...one([start(1, 4), end(1, 'done', 3)]), exchanges: [{ startedAt: ago(4), completedAt: ago(3) }] });
-  assert.ok(ownerBusyReasons(vault, { now: NOW }).length > 0);
-  assert.deepEqual(ownerBusyReasons(vault, { now: NOW, requireQuietWindow: false }), []);
+  assert.deepEqual(recordBusyReasons(vault, { now: NOW }), []);
   const active = busyVault(t, one([start(1, 3)]));
-  assert.match(ownerBusyReasons(active, { now: NOW, requireQuietWindow: false }).join('\n'), /還沒結束/);
+  assert.match(recordBusyReasons(active, { now: NOW }).join('\n'), /還沒結束/);
 });
 test('session runtime profile reuses matching bytes, refuses running mismatch and repairs only stopped runtime', t => {
   const { folder, vault } = environment(t);

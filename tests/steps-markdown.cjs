@@ -49,6 +49,19 @@ test('imageMarkdown removes angle brackets as well as square ones from the title
   assert.ok(md.startsWith('![ img src=x onerror=alert(1)   a ]('));
 });
 
+test('imageMarkdown encodes a backtick and a backslash of the url and the source (query and fragment), cleans the title, and leaves parentheses alone', () => {
+  const { imageMarkdown, noteImageLink } = load('core/image-candidates.ts');
+  for (const tail of ['?a=`$=code`', '#`x`', '?q=a\\b', '#a\\b']) {
+    const md = imageMarkdown({ title: 'T', url: `https://i.example/a.png${tail}`, source: `https://p.example/a${tail}` });
+    assert.doesNotMatch(md, /[`\\]/, `no backtick or backslash survives in ${tail}`);
+    assert.equal((md.match(/%60|%5C/g) ?? []).length, 2 * (tail.match(/[`\\]/g) ?? []).length);
+  }
+  assert.doesNotMatch(imageMarkdown({ title: 'a `b` c', url: 'https://i.example/a.png', source: 'https://p.example/a' }), /`/);
+  const wiki = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Foo_(bar).jpg/1280px-Foo_(bar).jpg';
+  assert.ok(imageMarkdown({ title: 'T', url: wiki, source: 'https://en.wikipedia.org/wiki/Foo_(bar)' }).includes(`(<${wiki}>)`));
+  assert.equal(noteImageLink('https://en.wikipedia.org/wiki/Foo_(bar)'), 'https://en.wikipedia.org/wiki/Foo_(bar)');
+});
+
 test('Wikimedia original image links become 1280px thumbnails (a 226 MB original renders blank in Obsidian)', () => {
   const { wikimediaThumbnail, wikimediaThumbnails } = load('core/image-candidates.ts');
   const file = 'Hans_Holbein_the_Younger_-_The_Ambassadors_-_Google_Art_Project.jpg';

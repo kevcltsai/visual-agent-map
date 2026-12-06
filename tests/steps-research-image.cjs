@@ -97,6 +97,21 @@ test('the search is not made when the setting is off, when this run said no imag
   assert.deepEqual(bare.log.order, ['write']);
 });
 
+test('a candidate address with a backtick or backslash writes none of them into the saved note, and the encoded address counts as already there', async () => {
+  const evil = { title: 'Tower `x`', url: 'https://img.example.org/t.jpg?`$=code`#a\\b', source: 'https://example.org/p?`$=code`' };
+  const h = await harness({ search: async () => [evil] });
+  await h.run();
+  const note = await h.note();
+  assert.equal(outcome(h).added, true);
+  const added = note.detail.slice(note.detail.indexOf('!['));
+  assert.doesNotMatch(added, /[`\\]/, 'nothing of the candidate is a backtick or backslash');
+  assert.ok(added.includes('%60$=code%60') && added.includes('%5C'));
+  const again = await harness({ detail: `${SENTENCE}\n\n`, search: async () => [evil, PICTURE] });
+  await again.repo.updateNote(again.node.path, { detail: 'Old.\n\n![t](<https://img.example.org/t.jpg?%60$=code%60#a%5Cb>)' });
+  await again.run({ request: { updateMode: 'top' } });
+  assert.equal(again.log.search.length, 0, 'a note with a picture is not searched');
+});
+
 test('a note that already has a picture is not searched for; a picture the user had before a top write counts too', async () => {
   const withPicture = await harness({ detail: `${SENTENCE}\n\n![x](<https://img.example.org/own.jpg>)` });
   await withPicture.run();

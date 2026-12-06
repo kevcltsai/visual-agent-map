@@ -9,7 +9,7 @@ import type { AiCalls } from "../../core/ai-calls";
 import type { FetchPage } from "../../core/argument-map/source-proof";
 import type { ProofSkipReason, ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
-import { imageMarkdown, type ImageCandidate } from "../../core/image-candidates";
+import { imageMarkdown, noteImageLink, type ImageCandidate } from "../../core/image-candidates";
 import { cleanImageTitle, researchImageQuery } from "./chat-image-finder";
 import { fetchProofSources } from "../../core/steps/research-proof/sources";
 import { applyNoteProof, proofBody, runNoteFix, runNoteProof } from "../../core/steps/research-proof/step";
@@ -1586,7 +1586,7 @@ export class TopicRuns {
       );
       const loadable = (await watch(ports.probe(found, own.signal))).filter(item => item.url.startsWith("https://"));
       const seen = imageKeysIn(saved.detail);
-      const picked = loadable.find(item => !seen.has(imageKey(item.url)));
+      const picked = loadable.find(item => !seen.has(imageKey(noteImageLink(item.url))));
       if (!picked) {
         outcome.skipped = "none";
         return outcome;

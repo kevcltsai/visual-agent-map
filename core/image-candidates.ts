@@ -5,10 +5,15 @@ export interface ImageCandidate {
   source: string;
 }
 
+/** An address as it is written into a note: a backtick or backslash (which `new URL` leaves in a query or fragment) is percent-encoded, nothing else, so it cannot open an inline code span. */
+export function noteImageLink(url: string): string {
+  return url.replace(/`/g, "%60").replace(/\\/g, "%5C");
+}
+
 /** Markdown for a chosen image and a link to the page it came from. */
 export function imageMarkdown(candidate: ImageCandidate): string {
-  const title = candidate.title.replace(/[\]\\\r\n[<>]/g, " ");
-  return `![${title}](<${candidate.url}>)\n\n[${title}](<${candidate.source}>)`;
+  const title = candidate.title.replace(/[`\]\\\r\n[<>]/g, " ");
+  return `![${title}](<${noteImageLink(candidate.url)}>)\n\n[${title}](<${noteImageLink(candidate.source)}>)`;
 }
 
 const WIKIMEDIA_ORIGINAL =

@@ -6,8 +6,9 @@ import {
   type PlanCard,
   type ResearchPlan,
   type ResearchPlanRequest,
-  URL_PATTERN,
-  urlsOf
+  askCarriesUrl,
+  URL_FULL,
+  urlRefsOf
 } from "./steps/research-plan/step";
 
 /** A figure as its owner card reported it. */
@@ -112,22 +113,26 @@ export function planParentMode(
 }
 
 /**
- * The part of the original requirements that belongs to one planned card: the lines holding a link this card's ask copied,
- * with every other link taken out. A link the model invented (not in the requirements) or gave to another card brings nothing.
+ * The part of the original requirements that belongs to one planned card: the lines holding a link this card's ask copied (other
+ * links taken out) and the lines with no link at all (a request beside the link, such as "put the whole text in"). A link the
+ * model invented (not in the requirements) or gave to another card brings nothing, and a card with no link of its own gets "".
  * Sent beside the brief, never into the prompt: it only vouches for a pasted video, a known source and a full-text request.
  */
 export function trustedPlanText(requirements: string, ask: string): string {
-  const assigned = new Set(urlsOf(requirements).filter(url => urlsOf(ask).includes(url)));
+  const assigned = new Set(urlRefsOf(requirements).filter(ref => askCarriesUrl(ask, ref, true)).map(ref => ref.full));
   if (!assigned.size) return "";
+  const own = (match: string): boolean => assigned.has(urlRefsOf(match)[0]?.full ?? "");
   return requirements
     .split(/\r?\n/)
-    .filter(line => urlsOf(line).some(url => assigned.has(url)))
-    .map(line =>
+    .map(line => ({ line, refs: urlRefsOf(line) }))
+    .filter(({ refs }) => !refs.length || refs.some(ref => assigned.has(ref.full)))
+    .map(({ line }) =>
       line
-        .replace(URL_PATTERN, match => (assigned.has(urlsOf(match)[0] ?? "") ? match : ""))
+        .replace(URL_FULL, match => (own(match) ? match : ""))
         .replace(/[ \t]{2,}/g, " ")
         .trim()
     )
+    .filter(Boolean)
     .join("\n");
 }
 

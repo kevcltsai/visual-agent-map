@@ -111,8 +111,8 @@ test('B2: a planned card carries only the requirement lines whose link its own a
   await h.view.startMultiResearch({ requirements: REQ, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
   await h.finished();
   const kid1 = h.asks.find(e => e.title === 'Kid1').context;
-  assert.equal(kid1.planUserText, '把 https://example.com/SKILL.md 全文放進去');
-  assert.ok(!/RAW-DIRECTION|youtu\.be|other/.test(kid1.planUserText), 'only the card\'s own share');
+  assert.equal(kid1.planUserText, `${RAW}\n把 https://example.com/SKILL.md 全文放進去`, 'the lines without a link stay with a card that has one (F1a)');
+  assert.ok(!/youtu\.be|other/.test(kid1.planUserText), 'only the card\'s own share');
   assert.ok(!(h.asks.find(e => e.title === 'Kid2').context.planUserText), 'a link the model invented is not trusted');
   assert.ok(!h.asks.find(e => e.title === 'Root').context.planUserText, 'a card whose ask has no link gets nothing');
 });

@@ -165,14 +165,46 @@ export function buildResearchPlanNodes(
 const invalid = (detail: string): ResearchPlanError =>
   new ResearchPlanError("invalid", `The research plan could not be used: ${detail}`);
 
-/** Characters that end a link in prose: space, quotes, brackets, full-width punctuation and any CJK text right after it. */
-const URL_END =
-  "\\s<>\"'`，。、；：！？（）「」『』《》【】〔〕“”‘’)\\]\\u3000-\\u303f\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uff00-\\uffef";
-export const URL_PATTERN = new RegExp(`https?://[^${URL_END}]+`, "g");
+/** Characters that end a link in prose: space, quotes, brackets, full-width punctuation. A balanced `(…)` group is part of a link (`Foo_(bar)`). */
+const URL_STOP = "\\s<>\"'`，。、；：！？（）「」『』《》【】〔〕“”‘’()\\]\\u3000-\\u303f\\uff00-\\uffef";
+const CJK_TEXT = "\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff";
+const URL_GROUP = "\\([^\\s()]*\\)";
+/** The link as written, Chinese path included. */
+export const URL_FULL = new RegExp(`https?://(?:[^${URL_STOP}]|${URL_GROUP})+`, "g");
+/** The link cut where Chinese text starts: what a link followed by a Chinese sentence is when the Chinese is prose. */
+export const URL_PATTERN = new RegExp(`https?://(?:[^${URL_STOP}${CJK_TEXT}]|${URL_GROUP})+`, "g");
+const URL_SHORT_AT_START = new RegExp(`^${URL_PATTERN.source}`);
+const trimUrl = (url: string): string => url.replace(/[.,;:!?]+$/, "");
+
+/** One link of a text: as written (`full`) and cut before the Chinese that follows its ASCII part (`short`; the same when none follows). */
+export interface UrlRef {
+  full: string;
+  short: string;
+}
+
+/** The links of a text with both readings. `https://x/wiki/咖啡` is a path; `https://x/a的成本` is a link and prose: the text alone cannot tell. */
+export const urlRefsOf = (text: string): UrlRef[] =>
+  (text.match(URL_FULL) ?? []).map(raw => {
+    const full = trimUrl(raw);
+    return { full, short: trimUrl(full.match(URL_SHORT_AT_START)?.[0] ?? full) };
+  });
 
 /** The links of a text, each cut where prose resumes (full-width punctuation, quotes, brackets, the Chinese right after it) and without trailing punctuation. */
-export const urlsOf = (text: string): string[] =>
-  (text.match(URL_PATTERN) ?? []).map(url => url.replace(/[.,;:!?]+$/, ""));
+export const urlsOf = (text: string): string[] => urlRefsOf(text).map(ref => ref.short);
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Whether an ask carries a link of the requirements: it holds the link as written, or its cut form not followed by more Chinese.
+ * The second reading keeps a correct copy of `請讀https://x/a的成本` (ask: `…/a 的成本`) while `…/wiki/茶` can never stand for `…/wiki/咖啡`.
+ * A link the model made up is carried by nothing; `exact` asks for the whole link instead of a prefix of it. The cost: an ask that glues other Chinese right behind the cut form is turned down (the plan is retried).
+ */
+export function askCarriesUrl(ask: string, ref: UrlRef, exact = false): boolean {
+  // Exact (what a card is trusted with): the ask holds the very link, as written or in its cut form; a longer address is another address.
+  if (exact) return urlRefsOf(ask).some(item => item.full === ref.full || item.full === ref.short);
+  if (ref.full === ref.short) return ask.includes(ref.short);
+  return ask.includes(ref.full) || new RegExp(`${escapeRegExp(ref.short)}(?![${CJK_TEXT}])`).test(ask);
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -266,8 +298,8 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
   // A link must reach a card that is researched (an integrating card reads no page); a tree with no such card takes any card.
   const readers = cards.filter(card => roles.get(card.id) === "research");
   const carriers = readers.length ? readers : cards;
-  const lost = urlsOf(request.requirements).find(url => !carriers.some(card => card.ask.includes(url)));
-  if (lost !== undefined) fail(`url ${lost}`);
+  const lost = urlRefsOf(request.requirements).find(ref => !carriers.some(card => askCarriesUrl(card.ask, ref)));
+  if (lost !== undefined) fail(`url ${lost.short}`);
   return { assumptions, figures, common: cleanPlanField(value.common), cards };
 }
 

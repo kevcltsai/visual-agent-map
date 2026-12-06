@@ -112,13 +112,49 @@ test('M1 prompt: the planner is told a link must go to a card that is researched
 });
 
 test('B2 trustedPlanText: only requirement lines with a url this card ask copied, other urls removed; invented urls give nothing', () => {
-  const requirements = '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去\nwatch https://youtu.be/abcdefghijk and https://other.example/x\nno link here 全文';
+  const requirements = '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去\nwatch https://youtu.be/abcdefghijk and https://other.example/x';
   assert.equal(S.trustedPlanText(requirements, 'read https://github.com/o/r/blob/main/SKILL.md'), '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去');
   assert.equal(S.trustedPlanText(requirements, 'see https://youtu.be/abcdefghijk'), 'watch https://youtu.be/abcdefghijk and');
   assert.equal(S.trustedPlanText(requirements, 'invented https://evil.example/z'), '', 'a url the model made up is not trusted');
   assert.equal(S.trustedPlanText(requirements, ''), '');
   assert.equal(S.trustedPlanText('', 'https://a.example'), '');
   assert.equal(S.trustedPlanText(requirements, 'https://github.com/o/r/blob/main/SKILL.md.evil'), '', 'a longer address is another address');
+});
+
+test('F1a trustedPlanText: a card with a link of its own also keeps the lines without any link; a card with none stays empty', () => {
+  const requirements = 'https://github.com/o/r/blob/main/SKILL.md\n請全文放進去\n\nsee https://other.example/x only';
+  assert.equal(S.trustedPlanText(requirements, 'read https://github.com/o/r/blob/main/SKILL.md'), 'https://github.com/o/r/blob/main/SKILL.md\n請全文放進去');
+  assert.equal(S.trustedPlanText(requirements, 'read https://other.example/x'), '請全文放進去\nsee https://other.example/x only');
+  assert.equal(S.trustedPlanText(requirements, 'no link at all'), '');
+  assert.equal(S.trustedPlanText(requirements, 'invented https://evil.example/z'), '');
+});
+
+test('F1c url with a Chinese path or parentheses: accepted when copied, never taken for another path', () => {
+  const coffee = 'https://example.com/wiki/咖啡';
+  const tea = 'https://example.com/wiki/茶';
+  const drink = 'https://en.wikipedia.org/wiki/Coffee_(drink)';
+  for (const [requirements, ask] of [
+    [`看 ${coffee}`, `read ${coffee} first`],
+    [`看 ${coffee}。再寫`, `read ${coffee}`],
+    [`看 ${coffee}`, `read ${coffee}，then write`],
+    [`see ${drink} now`, `read ${drink} first`],
+    [`請讀（${drink}）`, `read ${drink}`],
+    ['請讀https://example.com/a的成本', 'read https://example.com/a 的成本'],
+    ['請讀https://example.com/a的成本', 'read https://example.com/a的成本']
+  ])
+    assert.equal(parse(askUrl('l2', ask), request({ requirements })).cards.length, 6, `${requirements} / ${ask}`);
+  assert.deepEqual(plain(S.urlRefsOf(`看 ${coffee}。`)), [{ full: coffee, short: 'https://example.com/wiki/' }]);
+  assert.deepEqual(plain(S.urlsOf(`see ${drink}.`)), [drink]);
+  // another Chinese path, the bare prefix glued to Chinese, a shorter paren address, an invented address: all turned down
+  rejects(askUrl('l2', `read ${tea}`), request({ requirements: `看 ${coffee}` }));
+  rejects(askUrl('l2', 'read https://example.com/wiki/茶葉'), request({ requirements: `看 ${coffee}` }));
+  rejects(askUrl('l2', 'read https://en.wikipedia.org/wiki/Coffee_(dri'), request({ requirements: drink }));
+  rejects(askUrl('l2', 'read https://en.wikipedia.org/wiki/Coffee'), request({ requirements: drink }));
+  // the text that vouches follows the same reading
+  const requirements = `${coffee}\n全文放進去\n${tea}`;
+  assert.equal(S.trustedPlanText(requirements, `read ${coffee}`), `${coffee}\n全文放進去`);
+  assert.equal(S.trustedPlanText(requirements, `read ${tea}`), `全文放進去\n${tea}`);
+  assert.equal(S.trustedPlanText(`${drink} 全文`, `read ${drink}`), `${drink} 全文`);
 });
 
 test('L1 limitUserWords: repeats go (the latest copy stays), the most recent words are kept within the limit', () => {

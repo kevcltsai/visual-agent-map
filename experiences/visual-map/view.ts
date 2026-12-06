@@ -755,8 +755,10 @@ import { chatResearchReferenceGroups, type ResearchRequestWithReferences } from 
 import type { ResearchPlanRequest } from "../../core/steps/research-plan/step";
 import {
   batchPlanModes,
+  groupByRoot,
   planBatchTrees,
   plannedCardCount,
+  singleCardBrief,
   staleSourceNote,
   type CardOutcome,
   type PlanBlockPorts,
@@ -19372,6 +19374,9 @@ export class VisualAgentMapView extends ItemView {
       { images: once.visualMode !== undefined, videos: once.videoMode !== undefined }
     );
     const referenceGroups = await this.readMapSourceGroups(signal);
+    // A card researched alone follows the plan stored in its notes; two plan blocks stop it before any AI call.
+    const stored = await this.storedBriefOf(node, language, signal);
+    if (stored === "ambiguous") return { failure: t("ui.research_plan_two_blocks_0", note.title), media };
     const runStyle = await this.detailTemplateFor(node, undefined, undefined, language);
     const handle = await this.runAgent(
       node,
@@ -19393,7 +19398,9 @@ export class VisualAgentMapView extends ItemView {
         ...this.modeOptions(),
         ...once,
         // Depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
-        addCharts: charts && this.modeOptions().researchDepth !== "fast"
+        addCharts: charts && this.modeOptions().researchDepth !== "fast",
+        ...(stored ? { planBrief: stored.text } : {}),
+        ...(stored?.figureNames.length ? { planFigureNames: [...stored.figureNames] } : {})
       },
       accepted,
       undefined,
@@ -22623,6 +22630,43 @@ export class VisualAgentMapView extends ItemView {
       code === "over_budget" ? t("ui.research_plan_too_large") : t("ui.research_plan_failed_0", errorMessage(error))
     );
   }
+  /**
+   * A card researched alone follows the plan stored in the notes (its own outline, the root's shared part): no planning call, no
+   * block written. `undefined` when nothing is stored; "ambiguous" has already told the user (the run must not start).
+   */
+  private async storedBriefOf(
+    node: MapNode,
+    language: ContentLanguage,
+    signal: AbortSignal
+  ): Promise<{ text: string; figureNames: readonly string[] } | "ambiguous" | undefined> {
+    const tree = this.subtreePlanNodes();
+    const rootId = [...groupByRoot(tree, [node.id]).keys()][0] ?? node.id;
+    const inTree = new Set(
+      groupByRoot(
+        tree,
+        tree.map(item => item.id)
+      ).get(rootId) ?? [node.id]
+    );
+    inTree.add(rootId);
+    const ports = this.planBlockPorts(signal);
+    const own = await ports.read(node.id);
+    const root = rootId === node.id ? own : await ports.read(rootId);
+    const found = singleCardBrief({
+      cardId: node.id,
+      rootId,
+      own,
+      root,
+      names: ports.names,
+      titleOf: id => this.describeForReview(id)?.title ?? this.map?.nodes.find(item => item.id === id)?.path ?? id,
+      language,
+      inTree: id => inTree.has(id)
+    });
+    if (found.kind === "ambiguous") {
+      this.noticePlanFailure({ code: "ambiguous", detail: found.id }, signal);
+      return "ambiguous";
+    }
+    return found.kind === "brief" ? { text: found.text, figureNames: found.figureNames } : undefined;
+  }
   /** A research plan still being made stops with the view: no card starts after it. */
   private stopPlanning(): void {
     for (const planning of this.planningBatches) this.plugin.expansionCoordinator?.stop(planning);
@@ -23039,6 +23083,7 @@ export class VisualAgentMapView extends ItemView {
           if (ownsSession) session?.end();
         };
         const batchIds = nodes.map(node => node.id);
+        let single: { text: string; figureNames: readonly string[] } | undefined;
         const planExtras =
           session || nodes.length >= 2
             ? {
@@ -23087,7 +23132,24 @@ export class VisualAgentMapView extends ItemView {
                     return path ? [path] : [];
                   })
               }
-            : undefined;
+            : nodes.length === 1
+              ? {
+                  // One card alone (a single pick, or a retry of one): it follows the plan stored in the notes, with no planning
+                  // call and nothing written. Two plan blocks stop it before any AI call.
+                  prepare: async (planSignal: AbortSignal): Promise<void> => {
+                    const only = nodes[0];
+                    const language =
+                      choicesFor().outputLanguage ??
+                      this.batchCardLanguage(
+                        languageSource,
+                        await this.plugin.repo.readNote(only.path, this.map ?? undefined)
+                      );
+                    const found = await this.storedBriefOf(only, language, planSignal);
+                    if (found === "ambiguous") throw Object.assign(new Error("ambiguous"), { code: "ambiguous" });
+                    single = found;
+                  }
+                }
+              : undefined;
         try {
           const gate = { shown: false };
           markStarted();
@@ -23152,7 +23214,9 @@ export class VisualAgentMapView extends ItemView {
                     undefined,
                     planned
                       ? { brief, figureNames: session!.figureNamesOf(child.id), userText: planUserText }
-                      : undefined
+                      : single
+                        ? { brief: single.text, figureNames: single.figureNames }
+                        : undefined
                   );
               } catch (error) {
                 session?.settle(child.id, batchSignal.aborted ? "stopped" : "failed");

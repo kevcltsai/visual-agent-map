@@ -168,3 +168,189 @@ test('the link of a card is path|title and finds the card again, also after a ti
   assert.match(names.link(h.kids[0].id), /\|Renamed x card$/, 'the alias holds no bracket or pipe');
   assert.equal(names.resolve('Agent Workspace/Topics/map-a/Notes/Nothing|x'), undefined);
 });
+
+// ---- Packet D: a card researched alone follows the stored plan ----
+const START = '<!-- visual-agent-map:detail:start -->', END = '<!-- visual-agent-map:detail:end -->';
+const reply = name => `### Core conclusions\n\n${name} conclusion.\n\n- ${name} item\n\n### Knowledge and evidence\n\n${name} knowledge.`;
+const detailOf = async (h, node) => (await h.repo.readNote(node.path)).detail;
+const hashOf = (h, node) => /^detail-ai-hash: "?([^"\n]*)"?$/m.exec(h.contents.get(node.path))?.[1];
+const typeIn = (h, node, change) => {
+  const now = h.contents.get(node.path), at = now.indexOf(START) + START.length, to = now.indexOf(END);
+  assert.ok(now.includes(START), now);
+  h.contents.set(node.path, `${now.slice(0, at)}\n${change(now.slice(at, to).trim())}\n${now.slice(to)}`);
+};
+const keepsAll = (now, old, step) => {
+  const lines = now.split('\n');
+  let at = 0;
+  for (const line of old.split('\n').filter(item => item.trim())) {
+    const found = lines.indexOf(line, at);
+    assert.ok(found >= 0, `${step}: lost "${line}"\n--- old\n${old}\n--- now\n${now}`);
+    at = found + 1;
+  }
+};
+/** A stored plan with the user's edits, made by a first planned run over all three cards. */
+async function stored(options = {}) {
+  const h = await harness({ plan: goodPlan, ask: entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: reply(entry.title) }), ...options });
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  await edit(h, h.root, line => (line === '> - Rate: 5%' ? '> - Rate: 7%' : line));
+  await edit(h, h.kids[0], line => (line === '> - p' ? '> - my own point' : line));
+  h.asks.length = 0;
+  return h;
+}
+const blocksOf = async h => plain(await Promise.all([h.root, ...h.kids].map(node => linesOf(h, node))));
+
+test('D1: one card alone follows its stored outline and the root plan: no planning call, no block written, raw requirements kept, figure names passed', async () => {
+  const h = await stored();
+  const before = await blocksOf(h);
+  const calls = h.planCalls.length;
+  h.select([h.kids[0].id]);
+  await startRaw(h);
+  await h.finished();
+  assert.equal(h.planCalls.length, calls, 'no planning call');
+  assert.equal(h.asks.length, 1);
+  const ask = h.asks[0];
+  assert.match(ask.planBrief, /my own point/);
+  assert.match(ask.planBrief, /7%/);
+  assert.deepEqual(plain(ask.names), ['Fig1']);
+  assert.ok(ask.task.includes('RAW-DIRECTION-TEXT'), 'the raw requirements are still sent');
+  assert.deepEqual(await blocksOf(h), before, 'no block changed');
+});
+
+test('D1: a retry of one failed card follows the stored plan the same way', async () => {
+  const h = await stored();
+  let failOnce = true;
+  const first = h.host.askModel;
+  h.host.askModel = async (...args) => { if (failOnce) { failOnce = false; throw new Error('boom'); } return first(...args); };
+  h.select([h.kids[0].id]);
+  await startRaw(h);
+  await h.finished();
+  h.asks.length = 0;
+  assert.equal(h.state().failures.length, 1, 'the first run failed');
+  // What the retry button does: the failed card alone, again.
+  h.select([h.kids[0].id]);
+  await startPlain(h);
+  await h.finished();
+  const ask = h.asks.at(-1);
+  assert.ok(ask, 'the card ran again');
+  assert.match(ask.planBrief, /my own point/);
+});
+
+test('D1: two plan blocks in the card or its root: 0 AI calls, no note changed, the notice names the card', async () => {
+  for (const where of ['own', 'root']) {
+    const h = await stored();
+    const start = '<!-- visual-agent-map:plan:start -->', end = '<!-- visual-agent-map:plan:end -->';
+    const one = `\n${start}\n> [!note]- Plan\n> **This card answers**\n> Mine\n${end}\n`;
+    const target = where === 'own' ? h.kids[0] : h.root;
+    h.contents.set(target.path, h.contents.get(target.path) + one);
+    const before = snapshot(h);
+    const calls = h.planCalls.length;
+    notices.length = 0;
+    h.select([h.kids[0].id]);
+    await startRaw(h);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(h.asks.length, 0, where);
+    assert.equal(h.planCalls.length, calls, where);
+    for (const [path, text] of before) assert.equal(h.contents.get(path), text, `${where}: ${path} unchanged`);
+    assert.ok(notices.some(message => message.includes(target.title ?? (where === 'own' ? 'Kid1' : 'Root'))), `${where}: ${JSON.stringify(notices)}`);
+  }
+});
+
+test('D1: a single card with nothing stored sends the request it sent before the feature', async () => {
+  const run = async off => {
+    const h = await harness({ plan: goodPlan, ask: reportFig1 });
+    if (off) h.view.storedBriefOf = async () => undefined;
+    h.select([h.kids[0].id]);
+    await startRaw(h);
+    await h.finished();
+    assert.equal(h.planCalls.length, 0);
+    assert.equal(h.asks.length, 1);
+    return JSON.stringify(h.asks[0].context, (key, value) => (key === 'signal' || typeof value === 'function' ? undefined : value));
+  };
+  const [withFeature, without] = [await run(false), await run(true)];
+  assert.equal(withFeature, without);
+  assert.equal(JSON.parse(withFeature).planBrief, undefined);
+});
+
+test('D2: the map chat researching one card follows the stored plan; two blocks stop it; nothing stored sends the old request', async () => {
+  const h = await stored();
+  const node = h.view.map.nodes.find(item => item.id === h.kids[0].id);
+  const note = await h.repo.readNote(node.path);
+  const calls = h.planCalls.length;
+  const before = await blocksOf(h);
+  await h.view.runTopicChatResearch(node, note, 'en', 'do it', new AbortController().signal);
+  assert.equal(h.planCalls.length, calls);
+  assert.match(h.asks.at(-1).planBrief, /my own point/);
+  assert.deepEqual(plain(h.asks.at(-1).names), ['Fig1']);
+  assert.deepEqual(await blocksOf(h), before);
+  // Nothing stored: no plan fields in the request.
+  const bare = await harness({ plan: goodPlan, ask: reportFig1 });
+  const bareNode = bare.view.map.nodes.find(item => item.id === bare.kids[0].id);
+  await bare.view.runTopicChatResearch(bareNode, await bare.repo.readNote(bareNode.path), 'en', 'do it', new AbortController().signal);
+  assert.equal(bare.asks.at(-1).planBrief, undefined);
+  assert.equal(bare.asks.at(-1).names, undefined);
+  // Two blocks.
+  const start = '<!-- visual-agent-map:plan:start -->', end = '<!-- visual-agent-map:plan:end -->';
+  const one = `\n${start}\n> [!note]- Plan\n> **This card answers**\n> Mine\n${end}\n`;
+  h.contents.set(h.kids[0].path, h.contents.get(h.kids[0].path) + one + one);
+  h.asks.length = 0;
+  notices.length = 0;
+  const run = await h.view.runTopicChatResearch(node, await h.repo.readNote(node.path), 'en', 'do it', new AbortController().signal);
+  assert.equal(h.asks.length, 0);
+  assert.ok(run.failure);
+  assert.ok(notices.some(message => /Kid1/.test(message)));
+});
+
+test('D3: a single stored-outline card whose Detail the user edited keeps every line in order (the findings are added above them, under dated headings)', async () => {
+  const h = await stored();
+  typeIn(h, h.kids[0], old => `${old}\n\nUSER line, revenue 42M.`);
+  const old = await detailOf(h, h.kids[0]);
+  h.select([h.kids[0].id]);
+  h.view.notes.get(h.kids[0].id).status = 'idea';
+  await startRaw(h);
+  await h.finished();
+  assert.equal(h.asks[0].updateMode, 'top');
+  const now = await detailOf(h, h.kids[0]);
+  keepsAll(now, old, 'edited');
+  assert.ok(now.includes('Kid1 conclusion.'), now);
+  assert.ok(now.includes('USER line, revenue 42M.'), 'the user line is there as typed');
+});
+
+test('D3: a single stored-outline card with a pure AI Detail is merged and its detail-ai-hash matches afterwards', async () => {
+  const h = await stored();
+  assert.ok(hashOf(h, h.kids[0]), 'the first run left a hash');
+  h.select([h.kids[0].id]);
+  h.view.notes.get(h.kids[0].id).status = 'idea';
+  await startRaw(h);
+  await h.finished();
+  assert.equal(h.asks[0].updateMode, 'merge');
+  const note = await h.repo.readNote(h.kids[0].path);
+  assert.equal(note.detailAiHash, hash.detailAiHash(note.detail));
+  assert.ok(hashOf(h, h.kids[0]));
+});
+
+test('F16 (guard): a stop or a closed view after the plan came back and before a block is written writes no block', async () => {
+  // 'closed': the view closes (nothing aborts the plan's signal) right after the plan returned: the port's own check refuses.
+  // 'stop-in-write' / 'close-in-write': the stop comes while the write is already under way: the repository's authorize refuses.
+  for (const how of ['closed', 'stop-in-write', 'close-in-write']) {
+    const h = await harness({ plan: goodPlan, ask: reportFig1 });
+    const KEY = `multi-research:${MAP}`;
+    if (how === 'closed') {
+      const planOnce = h.researchPlan.plan;
+      h.researchPlan.plan = async (...args) => { const made = await planOnce(...args); h.view.closed = true; return made; };
+    } else {
+      const guarded = h.repo.updateNoteRawGuarded.bind(h.repo);
+      h.repo.updateNoteRawGuarded = async (...args) => {
+        if (how === 'stop-in-write') h.host.expansionCoordinator.stop(KEY);
+        else h.view.closed = true;
+        return guarded(...args);
+      };
+    }
+    h.select(allIds(h));
+    await startRaw(h);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    // The view closing alone does not stop the cards here; what must hold is that no plan block was written.
+    for (const node of [h.root, ...h.kids]) assert.equal(blockText(h, node), undefined, `${how}: ${node.path} has no block`);
+  }
+});

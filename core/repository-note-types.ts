@@ -27,6 +27,10 @@ export interface Note extends PipelineFields {
   previewInitialized?: boolean;
   /** `""` = no `preview-auto-hash` key; `"manual"` = the user owns the preview; `"v1:<hex>"` = hash of the last auto-written text. */
   previewAutoHash: string;
+  /** Frontmatter `detail-ai-blocks`: hashes of the Detail blocks the app wrote (see ai/detail-ledger.ts). `""` = none stored. */
+  detailAiBlocks?: string;
+  /** The `## ` section outside the Detail markers that holds user text a planned run dropped from the Detail; `""` = none. */
+  keptDetail?: string;
   model: string;
   modelSource: ModelSource;
   /** True when the topic runs on its own model: a manual choice, or one inherited from a manual ancestor (the card shows a tag). */
@@ -102,4 +106,10 @@ export interface Note extends PipelineFields {
   /** Written only: `research-retrieved-at`, when a Standard research last retrieved from the web (ISO, replaced each time). readNote leaves it unset. */
   researchRetrievedAt?: string;
 }
-export type NotePatch = Partial<Note>;
+export type NotePatch = Partial<Note> & {
+  /**
+   * Written only: this Detail was written by the app (an AI result, or a program step such as a chart). The ledger of its blocks is
+   * stored in the same write; `keepDropped` (a planned merge) also moves the user's old blocks the new Detail dropped to the kept section.
+   */
+  aiDetail?: { keepDropped: boolean };
+};

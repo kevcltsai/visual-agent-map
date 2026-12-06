@@ -14300,7 +14300,9 @@ export class VisualAgentMapView extends ItemView {
           {
             detail: top
               ? charted
-              : canonicalDetail(guardInlineHtmlLinks(charted), noteLanguageOf(job.language), job.template)
+              : canonicalDetail(guardInlineHtmlLinks(charted), noteLanguageOf(job.language), job.template),
+            // The diagrams are program-written: they join the ledger, or they would count as handwriting.
+            aiDetail: { keepDropped: false }
           },
           { detailTemplate: job.template, expectedContent, rejectAiCard: true }
         );
@@ -14312,18 +14314,21 @@ export class VisualAgentMapView extends ItemView {
       }
     });
   }
-  private recordNoteWrite(path: string, before: Note, after: Note, fields: (keyof NotePatch)[], label: string): void {
+  private recordNoteWrite(path: string, before: Note, after: Note, fields: (keyof Note)[], label: string): void {
     const oldValues: NotePatch = {},
       newValues: NotePatch = {};
+    // A note without the kept section or the ledger has no such field; undo and redo must still be able to put "none" back.
+    const valueOf = (note: Note, field: keyof Note): unknown =>
+      note[field] ?? (field === "keptDetail" || field === "detailAiBlocks" ? "" : undefined);
     for (const field of fields) {
-      (oldValues as Record<string, unknown>)[field] = before[field];
-      (newValues as Record<string, unknown>)[field] = after[field];
+      (oldValues as Record<string, unknown>)[field] = valueOf(before, field);
+      (newValues as Record<string, unknown>)[field] = valueOf(after, field);
     }
     const restore = async (expected: NotePatch, replacement: NotePatch, scope?: Repository): Promise<void> => {
       const repo = scope ?? this.plugin.repo;
       const latest = await repo.readNote(path);
       for (const field of fields)
-        if (JSON.stringify(latest[field]) !== JSON.stringify(expected[field]))
+        if (JSON.stringify(valueOf(latest, field)) !== JSON.stringify(expected[field]))
           throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
       await repo.updateNote(path, replacement);
     };
@@ -22694,7 +22699,8 @@ export class VisualAgentMapView extends ItemView {
                   outputLanguage,
                   scope: this.integrationScopeOf(session!, node, { path: mapPath, id: mapId }, count => {
                     summaryOnly += count;
-                  })
+                  }),
+                  keepUpdateMode: true
                 }
               : {}
           );
@@ -23949,6 +23955,8 @@ export class VisualAgentMapView extends ItemView {
             "previewSection",
             "previewInitialized",
             "previewAutoHash",
+            "keptDetail",
+            "detailAiBlocks",
             "status",
             "lastError",
             "detailFormatIssues"
@@ -31806,6 +31814,8 @@ export class VisualAgentMapView extends ItemView {
             "previewSection",
             "previewInitialized",
             "previewAutoHash",
+            "keptDetail",
+            "detailAiBlocks",
             "status",
             "lastError",
             "researchMode"

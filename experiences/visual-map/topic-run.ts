@@ -1094,6 +1094,8 @@ export class TopicRuns {
           const patch: NotePatch = {
             summary: neutralizeText(summary),
             detail: neutralizeText(written),
+            // A planned merge keeps the user's blocks the reply dropped (top keeps them already; fresh has its backup).
+            aiDetail: { keepDropped: !!context.planBrief && mode === "merge" },
             visualReferences: neutralizeText(references),
             // The findings are cleared only when the model saw them (the rewrite folds them in); unsent ones stay.
             ...(options.findingsSent() ? { newFindings: "" } : {}),
@@ -1629,6 +1631,7 @@ export class TopicRuns {
           const patch: NotePatch = {
             ...(options.pipeline?.keepSummary ? {} : { summary: neutralizeText(result.summary) }),
             detail: neutralizeText(composed.detail),
+            aiDetail: { keepDropped: !!writeContext.planBrief && mode === "merge" },
             visualReferences: neutralizeText(
               visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))
             ),

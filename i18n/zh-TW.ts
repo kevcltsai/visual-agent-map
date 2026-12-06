@@ -2470,6 +2470,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "note.source_unverified": "（來源未驗證）",
   "note.external_source_0": "外部來源：{0}",
   "note.earlier_research_sources": "先前研究的來源",
+  "note.kept_section_title": "保留自先前版本（本次未更新）",
   "note.no_new_information": "本次無新增內容。",
   "note.writeback_fresh_replaced_0": "已重新寫入，舊版備份在 {0}",
   "note.callout_titles_1": "摘要:summary,abstract,tldr|筆記:note|資訊:info|待辦:todo|提示:tip,hint",

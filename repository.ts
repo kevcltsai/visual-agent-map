@@ -96,6 +96,7 @@ import { addTopicLink, readTopicLinks, removeTopicLink, type AddTopicLinkResult 
 import { changeTopicMarkers, readTopicMarkers, toggleTopicMarker, type TopicMarker } from "./topic-markers";
 import {
   contentLocale,
+  NOTE_LANGUAGES,
   noteHeadingsOf,
   noteLanguageOf,
   translate,
@@ -113,6 +114,17 @@ import type { ReasoningLevel } from "./ai/types";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import { resolveTaskModel } from "./ai/model-resolution";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
+import {
+  DETAIL_LEDGER_KEY,
+  droppedUserBlocks,
+  addKeptBlocks,
+  formatDetailLedger,
+  ledgerAfterWrite,
+  readDetailLedger,
+  splitKeptSection,
+  withKeptSection,
+  type LedgerFilter
+} from "./ai/detail-ledger";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiWriteGate } from "./core/ai-write-gate";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
@@ -931,6 +943,8 @@ export class Repository {
       previewSection: preview,
       previewInitialized: fm["preview-initialized"] === true,
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
+      ...(text(fm[DETAIL_LEDGER_KEY]) ? { detailAiBlocks: text(fm[DETAIL_LEDGER_KEY]) } : {}),
+      ...(splitKeptSection(content).kept ? { keptDetail: splitKeptSection(content).kept } : {}),
       model,
       modelSource,
       ...(effective.overridden ? { modelOverride: true } : {}),
@@ -1139,6 +1153,18 @@ export class Repository {
     return setFrontmatterKeys(content, values);
   }
 
+  /** What the ledger leaves out of a Detail: the update log (program text) and placeholder lines. */
+  private ledgerFilter(template: DetailTemplate, language: NoteLanguage): LedgerFilter {
+    const logs = new Set(
+      [
+        ...NOTE_LANGUAGES.map(locale => translate(locale, "detail.update_log")),
+        translate(language, "detail.update_log"),
+        ...template.sections.filter(item => item.role === "log").map(item => item.name)
+      ].map(name => name.toLocaleLowerCase())
+    );
+    return { skipHeading: heading => logs.has(heading.toLocaleLowerCase()), skipText: value => isPlaceholder(value) };
+  }
+
   private patchedNote(
     path: string,
     content: string,
@@ -1210,6 +1236,7 @@ export class Repository {
     if (patch.summary !== undefined) body = replaceSummarySection(body, patch.summary);
     if (patch.prompt !== undefined) body = replaceSection(body, "Prompt", patch.prompt);
     if (patch.rules !== undefined) body = replaceSection(body, "Rules", patch.rules);
+    const oldDetail = patch.aiDetail && patch.detail !== undefined ? section(body, "Detail") : "";
     // A new detail carries its own open items, if any; the marker of the old one goes with it.
     if (patch.detail !== undefined) body = replaceSection(splitOpenItems(body).text, "Detail", patch.detail);
     if (patch.thinkingOrigin !== undefined)
@@ -1228,6 +1255,27 @@ export class Repository {
           )
         );
     }
+    if (patch.aiDetail && patch.detail !== undefined) {
+      const filter = this.ledgerFilter(options.detailTemplate ?? standardTemplate(language), language);
+      const finalDetail = section(body, "Detail");
+      const ledger = readDetailLedger(fm[DETAIL_LEDGER_KEY]);
+      if (patch.aiDetail.keepDropped) {
+        const { kept } = splitKeptSection(body);
+        const dropped = droppedUserBlocks({ oldDetail, newDetail: finalDetail, ledger, alreadyKept: kept, filter });
+        if (dropped.length)
+          body = withKeptSection(
+            body,
+            addKeptBlocks(kept, dropped),
+            translate(textLanguage, "note.kept_section_title")
+          );
+      }
+      fm[DETAIL_LEDGER_KEY] = formatDetailLedger(ledgerAfterWrite(oldDetail, ledger, finalDetail, filter));
+    }
+    // Undo and redo put the two fields back as they were ("" = none).
+    if (patch.keptDetail !== undefined)
+      body = withKeptSection(body, patch.keptDetail, translate(textLanguage, "note.kept_section_title"));
+    if (patch.detailAiBlocks !== undefined)
+      patch.detailAiBlocks ? (fm[DETAIL_LEDGER_KEY] = patch.detailAiBlocks) : delete fm[DETAIL_LEDGER_KEY];
     if (patch.newFindings !== undefined) {
       if (patch.newFindings.trim()) body = replaceSection(body, "Working Findings", patch.newFindings);
       else {

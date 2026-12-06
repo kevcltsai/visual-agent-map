@@ -19000,7 +19000,7 @@ export class VisualAgentMapView extends ItemView {
       began = true;
       hooks.begin(controller, kind === "research" ? "research" : undefined);
       if (kind === "research") {
-        const { result, failure } = await this.runTopicChatResearch(
+        const { result, failure, media } = await this.runTopicChatResearch(
           node,
           note,
           language,
@@ -19020,7 +19020,7 @@ export class VisualAgentMapView extends ItemView {
           if (!this.topicChatOpenFor(entry)) hooks.completed?.("research");
           this.settleTopicChat(
             entry,
-            `${t("ui.topic_chat_research_done")} ${researchMediaLine(this.modeOptions(), { images: false, videos: false })}`,
+            `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.modeOptions(), { images: false, videos: false })}`,
             live,
             false,
             "done"
@@ -19307,9 +19307,13 @@ export class VisualAgentMapView extends ItemView {
     charts = true,
     /** The chat's "this time" words for images and videos: they win over the settings for this run only and are never saved. */
     once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {}
-  ): Promise<{ result?: AiResult; failure?: string }> {
+  ): Promise<{ result?: AiResult; failure?: string; media: string }> {
     let result: AiResult | undefined;
     let failure: string | undefined;
+    const media = researchMediaLine(
+      { ...this.modeOptions(), ...once },
+      { images: once.visualMode !== undefined, videos: once.videoMode !== undefined }
+    );
     const referenceGroups = await this.readMapSourceGroups(signal);
     const runStyle = await this.detailTemplateFor(node, undefined, undefined, language);
     const handle = await this.runAgent(
@@ -19340,7 +19344,7 @@ export class VisualAgentMapView extends ItemView {
     );
     launched?.();
     if (handle) await handle.finished;
-    return { result, failure };
+    return { result, failure, media };
   }
   /** The request of a free question: the context holds this topic and what is under it, nothing else of the map. */
   private async buildTopicChatRequest(

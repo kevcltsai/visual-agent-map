@@ -48,7 +48,7 @@ CLI detection alone does not verify authentication, organization access or struc
 
 ## Talk to your map
 
-A map has an AI chat window on its left side (open or close it from the map view, or run **Toggle the map AI chat**; assign a shortcut in Obsidian's hotkey settings if you want one). Use it to ask about the map or to change it in plain language: build a map from one sentence, edit and move topics, run Quick or Standard research, expand, integrate, find pictures for a topic, or edit notes you point it to. Some replies appear as a plan that does nothing until you choose **Apply**: for example changes you did not ask for, more than 15 actions, research on 10 or more topics, a new map, a change to a book plan under review, or some changes after the chat has read web research or data sources. **Undo this reply** takes back a reply's changes, but not the AI work it started (such as research, expand, integrate, merge or picture search); that work records its own undo step. If other changes came after the reply, undo them in order with Cmd/Ctrl+Z. **Save the chat as a note** writes the conversation to `Chats/` in the map's folder.
+A map has an AI chat window on its left side (open or close it from the map view, or run **Toggle the map AI chat**; assign a shortcut in Obsidian's hotkey settings if you want one). Use it to ask about the map or to change it in plain language: build a map from one sentence, edit and move topics, run research, expand, integrate, find pictures for a topic, or edit notes you point it to. Some replies appear as a plan that does nothing until you choose **Apply**: for example changes you did not ask for, more than 15 actions, research on 10 or more topics, a new map, a change to a book plan under review, or some changes after the chat has read web research or data sources. **Undo this reply** takes back a reply's changes, but not the AI work it started (such as research, expand, integrate, merge or picture search); that work records its own undo step. If other changes came after the reply, undo them in order with Cmd/Ctrl+Z. **Save the chat as a note** writes the conversation to `Chats/` in the map's folder.
 
 To start from a goal, run **Build Bottom-up analysis tree**. The AI proposes a tree from this map's topics or from a topic you give; nothing is written until you review and create it. **Research all** then works through it using existing data only, or searching the web to fill gaps.
 
@@ -71,7 +71,7 @@ In a Markdown note you can add AI annotations (**Add AI annotation to selection*
 
 VAM has no telemetry and does not store API keys. AI tasks send relevant content, including research context and selected background files, through your local CLI to OpenAI or Anthropic. The map AI chat also sends the map outline, the titles of your other maps, the cards you select or reference, the note open beside the map in full (shown as a chip you can remove), notes and text you drop in, and the last few messages; the chat can edit those notes and create new Markdown notes in your vault, but not inside the Obsidian settings folder. It can also send up to 5 cards from your other maps, read-only: cards you add, or cards VAM finds by matching words of your message (the chat names those it found). When many cards match, an extra AI call first sends titles and short excerpts of up to 20 of them to rank them. **Build Bottom-up analysis tree**, when it uses this map's topics as material, sends the titles and summaries of the topics in the chosen scope. Your provider allowance or charges may apply. AI request/reply logging is off by default; when enabled, the local exchange log can include full prompts, requests, replies, search queries, and provider error text, including private note content. Treat it as private data before copying, sharing, or syncing the plugin folder.
 
-The CLI inherits Obsidian's OS permissions; read-only or tool restrictions are not an OS sandbox. VAM runs the CLI program you installed, and when you use Standard research or picture search that program searches the web for you (Quick mode does not). Thumbnails of picture candidates are loaded from their websites. VAM may read vault Markdown paths to find its workspace and probe CLI paths outside the vault. Share files are written only where you choose in the save window; VAM never uploads them. Optional AI exchange logs and temporary files are stored in plugin data. Copy actions write requested text to the clipboard; VAM does not read clipboard contents or install/update your CLI.
+The CLI inherits Obsidian's OS permissions; read-only or tool restrictions are not an OS sandbox. VAM runs the CLI program you installed, and when the AI decides to search the web during research, or when you use picture search, that program searches the web for you. Thumbnails of picture candidates are loaded from their websites. VAM may read vault Markdown paths to find its workspace and probe CLI paths outside the vault. Share files are written only where you choose in the save window; VAM never uploads them. Optional AI exchange logs and temporary files are stored in plugin data. Copy actions write requested text to the clipboard; VAM does not read clipboard contents or install/update your CLI.
 
 The map AI chat also sends an annotated image you select (the picture itself). Research, expansion and synthesis read the items in the map's data sources. A data source can be a folder outside the vault that you add; VAM reads it only as reference for that map, and the folder list stays on this device. Saving map AI conversations is off by default; when turned on, they are stored in your vault. When a research request asks for the full or original text of a file, VAM itself downloads the raw file from GitHub addresses the AI opened during that request (up to 3 files). When the picture-book writer's picture search leaves a picture position empty, VAM itself searches Wikimedia Commons (commons.wikimedia.org), sending only a short search line for that position. When research writes a YouTube video into a note, VAM asks YouTube's oEmbed service (www.youtube.com) whether that video is public and playable, sending only the video address, and removes the video if it is private or deleted. A picture book may take a body picture from any website (the cover uses only Wikimedia Commons); VAM sends at most 3 non-Wikimedia candidate pictures per chapter to the AI to look at, downloading each once in memory (shrunk before it is sent) and never saving it, and skips a picture it cannot read. Images in a share file that link to the web are loaded by the reader's browser from the original site; whether to publish a share file is up to you. When you share, VAM lists the pictures whose licence is unknown or restricted so you can decide whether to leave them out.
 
@@ -85,7 +85,7 @@ If VAM reports remaining recovery files, make a separate copy of them (especiall
 
 Desktop only. Windows and Linux remain unverified.
 
-Standard research searches the web and provides source links, but finding a source does not prove its claims are true. AI judgments, unavailable sources, and account limits can leave research incomplete. Check important claims against the original sources.
+Research can search the web and provide source links, but finding a source does not prove its claims are true. AI judgments, unavailable sources, and account limits can leave research incomplete. Check important claims against the original sources.
 
 Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
 
@@ -155,7 +155,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 ## 對地圖說話
 
-地圖左側有 AI 對話視窗（可在地圖視圖開關，或執行「開關心智圖 AI 對話」指令；想用快捷鍵請到 Obsidian 的快捷鍵設定自行指定）。可以用一般的話提問或修改地圖：一句話建出整張地圖、編輯與移動議題、執行快速或標準研究、展開、整合、為議題找圖，或修改你指定的筆記。有些回覆會先列成計畫，按「套用」前不會有任何改變：例如你沒有要求的修改、超過 15 個動作、對 10 個以上議題研究、新建地圖、修改審閱中的圖文書企劃，或對話讀過網路研究或資料來源後的部分修改。「復原這則回覆」會收回該回覆的變更，但不包括它啟動的 AI 工作（例如研究、展開、整合、合併、找圖）；那些工作各自記錄自己的復原步驟。若之後還有其他變更，請用 Cmd/Ctrl+Z 依序復原。「把對話存成筆記」會把對話寫到地圖資料夾下的 `Chats/`。
+地圖左側有 AI 對話視窗（可在地圖視圖開關，或執行「開關心智圖 AI 對話」指令；想用快捷鍵請到 Obsidian 的快捷鍵設定自行指定）。可以用一般的話提問或修改地圖：一句話建出整張地圖、編輯與移動議題、執行研究、展開、整合、為議題找圖，或修改你指定的筆記。有些回覆會先列成計畫，按「套用」前不會有任何改變：例如你沒有要求的修改、超過 15 個動作、對 10 個以上議題研究、新建地圖、修改審閱中的圖文書企劃，或對話讀過網路研究或資料來源後的部分修改。「復原這則回覆」會收回該回覆的變更，但不包括它啟動的 AI 工作（例如研究、展開、整合、合併、找圖）；那些工作各自記錄自己的復原步驟。若之後還有其他變更，請用 Cmd/Ctrl+Z 依序復原。「把對話存成筆記」會把對話寫到地圖資料夾下的 `Chats/`。
 
 想從一個目標出發，可執行「建立 Bottom-up 分析樹」。AI 會用這張圖的議題或你給的題目提出分析樹；在你審核並建立之前不會寫入任何東西。接著「全部研究」會逐步處理整棵樹，可只用已有資料，或上網補足。
 
@@ -178,7 +178,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 VAM 不含遙測，也不儲存 API key。AI 任務會透過本機 CLI 將相關內容，包括研究脈絡與選取的背景檔，傳送至 OpenAI 或 Anthropic，可能使用帳號額度或產生費用。地圖 AI 對話另外會送出地圖大綱、你其他地圖的標題、你選取或加入參考的議題、地圖旁開著的整篇筆記（以可移除的標籤顯示）、你拖入的筆記與文字，以及最近幾則訊息；對話可以修改這些筆記，也能在 vault 新增 Markdown 筆記，但不會寫進 Obsidian 設定資料夾。對話也可能以唯讀方式送出最多 5 張其他地圖的議題卡：你自己加入的，或 VAM 比對你訊息中的字詞找到的（對話會列出它找到的卡）。符合的卡很多時，會先多一次 AI 呼叫，送出最多 20 張的標題與短節錄來排序。「建立 Bottom-up 分析樹」以這張圖的議題為素材時，會送出所選範圍內議題的標題與摘要。AI 請求／回覆紀錄預設關閉；啟用後，本機交換紀錄可能包含完整提示詞、請求、回覆、搜尋文字、提供者錯誤文字及私人筆記。複製、分享或同步外掛資料夾前，請將紀錄視為私人資料。
 
-CLI 繼承 Obsidian 的作業系統權限；唯讀或工具限制不等於 OS sandbox。VAM 會執行你安裝的 CLI 程式；使用標準研究或找圖時，該程式會代你上網搜尋（快速模式不會）。找圖候選的縮圖會直接從各網站載入。分享檔只會寫到你在存檔視窗選的位置，VAM 不會上傳。VAM 可能讀取 Vault 的 Markdown 路徑來尋找工作區，也會探測 Vault 外的 CLI 路徑。選用的 AI 往返紀錄與暫存檔會保存在外掛資料中。複製操作只將指定文字寫入剪貼簿；VAM 不讀取剪貼簿內容，也不會自行安裝或更新 CLI。
+CLI 繼承 Obsidian 的作業系統權限；唯讀或工具限制不等於 OS sandbox。VAM 會執行你安裝的 CLI 程式；AI 在研究中決定上網搜尋，或你使用找圖時，該程式會代你上網搜尋。找圖候選的縮圖會直接從各網站載入。分享檔只會寫到你在存檔視窗選的位置，VAM 不會上傳。VAM 可能讀取 Vault 的 Markdown 路徑來尋找工作區，也會探測 Vault 外的 CLI 路徑。選用的 AI 往返紀錄與暫存檔會保存在外掛資料中。複製操作只將指定文字寫入剪貼簿；VAM 不讀取剪貼簿內容，也不會自行安裝或更新 CLI。
 
 地圖 AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開與收斂會讀取地圖資料來源裡的項目。資料來源也可以是你加入的 Vault 外資料夾；VAM 只把它當成該地圖的參考讀取，資料夾清單只存在這台裝置。保存地圖 AI 對話預設關閉；開啟後對話會存在你的 vault。研究要求某個檔案的全文或原文時，VAM 會自己從 AI 在該次要求中開啟過的 GitHub 位址下載原始檔（最多 3 個）。圖文書找圖後仍有空著的圖位時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）搜尋，只送出該圖位的一行簡短搜尋文字。研究把 YouTube 影片寫進筆記時，VAM 會向 YouTube 的 oEmbed 服務（www.youtube.com）確認該影片是公開且可播放的，只送出影片網址；私人或已刪除的影片會被移除。圖文書的內文圖片可能來自任何網站（封面只用 Wikimedia Commons）；VAM 每章最多把 3 張非 Wikimedia 的候選圖片交給 AI 檢視，每張只在記憶體下載一次（送出前先縮小）、不存檔，讀不了的圖片會略過。分享檔裡連到網路的圖片，會由讀者的瀏覽器向原網站載入；要不要發佈分享檔由你決定。分享時，VAM 會列出授權不明或受限的圖片，讓你決定是否拿掉。
 
@@ -192,7 +192,7 @@ VAM 透過 Repository 修改既有 Markdown 檔之前，會先在外掛資料夾
 
 僅支援桌面版。Windows 與 Linux 尚未驗證。
 
-標準研究會搜尋網路並提供來源連結，但找到來源不代表內容已證實。AI 判斷、無法存取的來源與帳號額度，都可能讓研究未能完成。重要主張請回到原始來源核對。
+研究可以搜尋網路並提供來源連結，但找到來源不代表內容已證實。AI 判斷、無法存取的來源與帳號額度，都可能讓研究未能完成。重要主張請回到原始來源核對。
 
 同時研究多個議題會用掉較多額度，模型忙碌時部分議題可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
 

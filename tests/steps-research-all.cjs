@@ -159,13 +159,13 @@ test('duplicate start: the second begin on the same key is refused; another map 
   assert.ok(runs.begin('research-all:A.md'), 'a finished run frees the key');
 });
 
-test('menu: sources give local first then web; no sources shows only web; a running run shows only stop', () => {
-  assert.deepEqual(plain(M.researchAllMenu(false, true)), [{ kind: 'local' }, { kind: 'web' }]);
-  assert.deepEqual(plain(M.researchAllMenu(false, false)), [{ kind: 'web' }]);
-  assert.deepEqual(plain(M.researchAllMenu(true, true)), [{ kind: 'stop' }]);
+test('menu (D-2026-12-02): no local/web choice: one start entry, or only stop while a run is on', () => {
+  assert.deepEqual(plain(M.researchAllMenu(false)), [{ kind: 'start' }]);
+  assert.deepEqual(plain(M.researchAllMenu(true)), [{ kind: 'stop' }]);
+  assert.equal('researchAllHasSources' in M, false); assert.equal(M.researchAllMenu.length, 1, 'the menu no longer depends on map sources');
 });
 
-test('wiring: the toolbar button follows Run all (owner 2026-12-03), a narrow header lists its choices in ⋯, ⋯ no longer has it, and startMultiResearch takes explicit ids last', () => {
+test('wiring: the toolbar button follows Run all (owner 2026-12-03), a narrow header lists it in ⋯, ⋯ no longer has it, and startMultiResearch takes explicit ids last', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(view, /this\.renderRunAllButton\(headerActions\);\s*headerActions\.querySelector\("\.vam-run-all"\)\?\.addClass\("vam-header-wide"\);\s*this\.renderResearchAllButton\(headerActions\);/);
   const button = view.slice(view.indexOf('private renderResearchAllButton('), view.indexOf('private whenEditing('));

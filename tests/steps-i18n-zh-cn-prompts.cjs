@@ -149,7 +149,7 @@ test('zh-CN prompt snapshots: exactly 107 lines carry a research.* text that dif
   // note-style-recipe T4 P1, one line each = 95; + the four zh-CN snapshots service.reference-groups-{top,fresh}.{1,2}
   // of note-style-recipe T4 F1, one line each = 99; + the two zh-CN snapshots service.{research,decompose}-anchor-context
   // of annotated-image P5a, one line each = 101; + the two zh-CN snapshots service.task-ai-{decided,followed} of
-  // ai-proposed-note-style P2, one line each = 103; + the zh-CN snapshot service.synthesize-standard (topic chat P1b), one line = 104; + the zh-CN snapshot service.argument-evidence (argument map P4), one line = 105; + the zh-CN snapshot service.argument-evidence-context (V1 boost P3), one line = 106; + the zh-CN snapshot service.synthesize-prompt-default (Prompt run-all integration), one line = 107.
+  // ai-proposed-note-style P2, one line each = 103; + the zh-CN snapshot service.synthesize-standard (topic chat P1b), one line = 104; + the zh-CN snapshot service.argument-evidence (argument map P4), one line = 105; + the zh-CN snapshot service.argument-evidence-context (V1 boost P3), one line = 106; + the zh-CN snapshot service.synthesize-prompt-default (Prompt run-all integration), one line = 107; + the four zh-CN outline-generate snapshots (D-2026-12-02 judgement rule in the outline prompt) = 111; the outline prompt then got its own short search line (no research.* text) = 107.
   assert.equal(lines.length, 107);
 });
 

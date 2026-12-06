@@ -207,25 +207,19 @@ async function visualModesOf(findImages, request, topics = [['A', 'gpt-6-luna', 
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   return seen;
 }
-const STANDARD = { researchMode: 'research', researchDepth: 'normal' };
-const QUICK = { researchMode: 'local', researchDepth: 'normal' };
-test('find images setting: the multi-select dialog, research-all and the chat (no images asked) follow the setting for Standard, whatever imageSearch says', async () => {
+test('find images setting: the multi-select dialog, research-all, the provider retry and the chat (no images asked) follow the setting, whatever the request says about mode or imageSearch', async () => {
   for (const [findImages, expected] of [[true, 'on'], [false, 'off']]) {
-    assert.deepEqual(await visualModesOf(findImages, { ...STANDARD, imageSearch: true }), [expected, expected], `dialog, setting ${findImages}`);
-    assert.deepEqual(await visualModesOf(findImages, { ...STANDARD }), [expected, expected], `research-all sends no imageSearch, setting ${findImages}`);
-    assert.deepEqual(await visualModesOf(findImages, { ...STANDARD, imageSearch: false }), [expected, expected], `chat without images, setting ${findImages}`);
+    assert.deepEqual(await visualModesOf(findImages, {}), [expected, expected], `no mode in the request, setting ${findImages}`);
+    assert.deepEqual(await visualModesOf(findImages, { researchMode: 'research', researchDepth: 'normal', imageSearch: true }), [expected, expected], `dialog-like, setting ${findImages}`);
+    assert.deepEqual(await visualModesOf(findImages, { researchMode: 'research', researchDepth: 'normal', imageSearch: false }), [expected, expected], `chat without images, setting ${findImages}`);
   }
 });
-test('find images setting: Quick never searches images, with the setting on', async () => {
-  assert.deepEqual(await visualModesOf(true, { ...QUICK, imageSearch: true }), ['off', 'off']);
-  assert.deepEqual(await visualModesOf(true, { ...QUICK, imageSearch: true, imagesRequired: true }), ['off', 'off']);
+test('find images setting: a chat reply that asked for images forces them on even with the setting off', async () => {
+  assert.deepEqual(await visualModesOf(false, { researchMode: 'research', imageSearch: true, imagesRequired: true }), ['on', 'on']);
 });
-test('find images setting: a chat reply that asked for images forces Standard on even with the setting off', async () => {
-  assert.deepEqual(await visualModesOf(false, { ...STANDARD, imageSearch: true, imagesRequired: true }), ['on', 'on']);
-});
-test('find images setting: a provider retry (no mode in the request) follows each note mode and the setting', async () => {
+test('find images setting: a provider retry follows the setting for every note, whatever mode the note stored', async () => {
   const topics = [['A', 'gpt-6-luna', 'workspace', undefined, 'research'], ['B', 'gpt-6-luna', 'workspace']];
-  assert.deepEqual(await visualModesOf(true, {}, topics), ['on', 'off'], 'a Standard note follows the setting; a Quick note never searches');
+  assert.deepEqual(await visualModesOf(true, {}, topics), ['on', 'on']);
   assert.deepEqual(await visualModesOf(false, {}, topics), ['off', 'off']);
 });
 // Find videos is one setting (findVideos) the same way, and the map chat's one-time words ("this time") win for one batch and are never saved.
@@ -243,32 +237,43 @@ async function modesOf(settings, request, topics = [['A', 'gpt-6-luna', 'workspa
   assert.equal(JSON.stringify(h.view.plugin.settings), before, 'a one-time word never changes a setting');
   return seen;
 }
-test('find videos setting: Standard follows it from the batch entries, Quick never asks for videos', async () => {
+test('find videos setting: every batch entry follows it, whatever mode the note stored or the request names', async () => {
   for (const [findVideos, expected] of [[true, 'on'], [false, 'off']]) {
-    assert.deepEqual((await modesOf({ findVideos }, STANDARD)).map(m => m[1]), [expected, expected], `Standard, setting ${findVideos}`);
-    assert.deepEqual((await modesOf({ findVideos }, QUICK)).map(m => m[1]), ['off', 'off'], `Quick, setting ${findVideos}`);
+    assert.deepEqual((await modesOf({ findVideos }, {})).map(m => m[1]), [expected, expected], `no mode in the request, setting ${findVideos}`);
+    assert.deepEqual((await modesOf({ findVideos }, { researchMode: 'research', researchDepth: 'normal' })).map(m => m[1]), [expected, expected], `dialog-like, setting ${findVideos}`);
   }
   const topics = [['A', 'gpt-6-luna', 'workspace', undefined, 'research'], ['B', 'gpt-6-luna', 'workspace']];
-  assert.deepEqual((await modesOf({ findVideos: true }, {}, topics)).map(m => m[1]), ['on', 'off'], 'provider retry: a Standard note follows the setting, a Quick note is off');
+  assert.deepEqual((await modesOf({ findVideos: true }, {}, topics)).map(m => m[1]), ['on', 'on'], 'provider retry: every note follows the setting');
   assert.deepEqual((await modesOf({ findVideos: false }, {}, topics)).map(m => m[1]), ['off', 'off']);
 });
-test('chat one-time words: imagesOff, videosRequired and videosOff win over the settings for one Standard batch, Quick ignores them', async () => {
-  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { ...STANDARD, imagesOff: true, videosOff: true }), [['off', 'off'], ['off', 'off']]);
-  assert.deepEqual(await modesOf({ mapChatFindImages: false, findVideos: false }, { ...STANDARD, imageSearch: true, imagesRequired: true, videosRequired: true }), [['on', 'on'], ['on', 'on']]);
-  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { ...STANDARD, imagesOff: true }), [['off', 'on'], ['off', 'on']], 'videos stay on the setting');
-  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: false }, { ...STANDARD, videosRequired: true }), [['on', 'on'], ['on', 'on']], 'images stay on the setting');
-  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { ...QUICK, imagesOff: true, videosOff: true, videosRequired: true }), [['off', 'off'], ['off', 'off']]);
-  assert.deepEqual(await modesOf({ mapChatFindImages: false, findVideos: false }, { ...QUICK, videosRequired: true }), [['off', 'off'], ['off', 'off']]);
+test('chat one-time words: imagesOff, videosRequired and videosOff win over the settings for one batch and are never saved', async () => {
+  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { imagesOff: true, videosOff: true }), [['off', 'off'], ['off', 'off']]);
+  assert.deepEqual(await modesOf({ mapChatFindImages: false, findVideos: false }, { imageSearch: true, imagesRequired: true, videosRequired: true }), [['on', 'on'], ['on', 'on']]);
+  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { imagesOff: true }), [['off', 'on'], ['off', 'on']], 'videos stay on the setting');
+  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: false }, { videosRequired: true }), [['on', 'on'], ['on', 'on']], 'images stay on the setting');
 });
-test('find images setting: aiModeOptions (topic chat, re-run, subtopic follow-up) gives on/off for Standard and off for Quick, never auto', () => {
+test('research depth setting: every batch entry takes it; fast adds no charts, normal and deep follow the diagrams setting; a chat request depth wins for that batch', async () => {
+  const seen = [];
+  const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };
+  const run = async (settings, request) => {
+    seen.length = 0;
+    const h = await harness([['A', 'gpt-6-luna', 'workspace']], { askModel: async (context, _m, _r, _s, _e, accepted) => { seen.push([context.researchDepth, context.addCharts === true]); accepted?.(); return reply; } });
+    Object.assign(h.view.plugin.settings, settings);
+    h.view.selection.replaceMulti(h.nodes.map(node => node.id));
+    await h.view.startMultiResearch({ requirements: '', ...request });
+    await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
+    return seen.slice();
+  };
+  assert.deepEqual(await run({ researchDepth: 'fast' }, {}), [['fast', false]]);
+  assert.deepEqual(await run({ researchDepth: 'normal' }, {}), [['normal', true]]);
+  assert.deepEqual(await run({ researchDepth: 'deep' }, {}), [['deep', true]]);
+  assert.deepEqual(await run({ researchDepth: 'fast' }, { researchDepth: 'deep' }), [['deep', true]]);
+});
+test('find images setting: aiModeOptions (topic chat, subtopic follow-up) gives on/off from the setting, never auto, for every research', () => {
   const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
-  for (const kind of ['research', 'subtopic']) {
-    assert.equal(aiModeOptions('standard', true).visualMode, 'on');
-    assert.equal(aiModeOptions('standard', false).visualMode, 'off');
-    assert.equal(aiModeOptions('quick', true).visualMode, 'off');
-    assert.equal(aiModeOptions('quick', false).visualMode, 'off');
-  }
-  assert.equal(aiModeOptions('standard').visualMode, 'on', 'the setting defaults to on');
+  assert.equal(aiModeOptions(true).visualMode, 'on');
+  assert.equal(aiModeOptions(false).visualMode, 'off');
+  assert.equal(aiModeOptions().visualMode, 'on', 'the setting defaults to on');
 });
 test('quality group: All on / All off set find images, find videos, diagrams, reasoning, research depth and short research together; model, time limit, call limit and the book models stay', async () => {
   const { VisualAgentMapSettingTab } = load('main.ts', { obsidian });

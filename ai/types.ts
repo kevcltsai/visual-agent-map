@@ -169,6 +169,8 @@ export interface TaskContext {
   noContentLog?: boolean;
   /** Trusted: a research call that may search but is not failed when it made no web retrieval (the picture-book's in-place fix of a chapter it already researched); never serialized. */
   searchOptional?: boolean;
+  /** Trusted: the local date (YYYY-MM-DD) the prompt states; the service fills it from the machine's clock when absent; never serialized. */
+  today?: string;
   /** Trusted: a picture-book research call's source-check mode ("summary": urls a web search returned are vouched; "open": urls the call did not open are dropped); absent = the unchanged marking; never serialized. */
   sourceCheck?: "summary" | "open";
   /** Trusted: the picture-book pipeline places a chapter's pictures itself, so a rewrite's "dropped" pictures and videos are not put back by the generic restore; never serialized. */

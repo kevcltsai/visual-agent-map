@@ -1,16 +1,15 @@
 import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
 import type { ResearchDepth, ResearchMode } from "../../ai/types";
-import { aiModeOptions, DEFAULT_MAP_AI_MODE, type MapAiMode } from "./ai-mode";
-import { aiModeField, modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
+import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
 import { modalActions } from "../../ui/modals/action-bar";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 
 export interface MultiResearchRequest {
   /**
-   * Overrides for every started topic; the dialog (its Quick/Standard switch) and the map AI chat set them. Only the
-   * "retry with another provider" start leaves them out, so each topic then runs in the mode its own note stores (Quick or
-   * Standard) with the matching depth and image setting.
+   * Overrides for every started topic. Only the map AI chat sets them (its reply carries the user's "this time" words); the
+   * dialog, 全部研究 and "retry with another provider" leave them out, so every topic runs on the quality settings
+   * (depth, images, videos, charts) with the web available.
    */
   researchMode?: ResearchMode;
   researchDepth?: ResearchDepth;
@@ -50,11 +49,7 @@ export class MultiResearchModal extends Modal {
     private names: string[],
     private models: ModelChoices,
     private submit: (request: MultiResearchRequest) => void,
-    private links: FieldLinks = {},
-    /** The mode each listed topic last used (parallel to `names`); only counted for the "will use Quick" reminder. */
-    private modes: MapAiMode[] = [],
-    /** The mode the switch opens on (the map's remembered mode). */
-    private initialMode: MapAiMode = DEFAULT_MAP_AI_MODE
+    private links: FieldLinks = {}
   ) {
     super(app);
   }
@@ -65,23 +60,6 @@ export class MultiResearchModal extends Modal {
       text: t("ui.multi_research_intro", this.names.length, MAX_BATCH_CONCURRENCY),
       cls: "vam-modal-intro"
     });
-    let mode: MapAiMode = this.initialMode;
-    const standardTopics = this.modes.filter(item => item === "standard").length;
-    let paintNote = (): void => {};
-    aiModeField(this.contentEl, {
-      initial: mode,
-      onChange: next => {
-        mode = next;
-        paintNote();
-      }
-    });
-    // The reminder sits right under the switch, before the topic list.
-    const note = this.contentEl.createEl("p", { cls: "vam-multi-research-mode-note" });
-    paintNote = (): void => {
-      note.setText(t("ui.multi_research_mode_downgrade_0", standardTopics));
-      note.hidden = !(mode === "quick" && standardTopics > 0);
-    };
-    paintNote();
     const topics = this.contentEl.createDiv("vam-integration-sources");
     topics.createEl("strong", { text: t("ui.multi_research_topics") });
     for (const name of this.names) topics.createDiv({ cls: "vam-multi-research-topic" }).createSpan({ text: name });
@@ -107,10 +85,7 @@ export class MultiResearchModal extends Modal {
     start.addEventListener("click", () => {
       if (this.submitted) return;
       this.submitted = true;
-      const options = aiModeOptions(mode);
       const request: MultiResearchRequest = {
-        researchMode: options.researchMode,
-        imageSearch: mode === "standard",
         requirements: requirements.value.trim(),
         ...(model.value() ? { model: model.value() } : {}),
         ...(style.style() ? { noteStyle: style.style() } : {})

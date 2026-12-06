@@ -75,7 +75,6 @@ export interface TopicChatHost {
   session(): TopicChatSession;
   /** Calls `changed` whenever the session changes; returns the unsubscribe function. */
   subscribe(changed: () => void): () => void;
-  setMode(mode: TopicChatMode): void;
   /** Remembers the unsent button and text so a repaint keeps them. */
   setDraft(kind: TopicChatButtonKind | null, text: string): void;
   /** Resolves true when a run started (the input then clears), false when it was declined (the input stays). */
@@ -156,13 +155,10 @@ export class TopicChatWindow {
   private readonly settingsEl: HTMLButtonElement;
   private readonly settingsMenuEl: HTMLElement;
   private settingsOpen = false;
-  private readonly webLabelEl: HTMLElement;
   private readonly sourcesEl: HTMLElement;
-  private readonly webEl: HTMLInputElement;
   private stopEl: HTMLButtonElement | null = null;
   private progressOpen = false;
   private wasRunning = false;
-  private readonly webNoteEl: HTMLElement;
   private stopOutside: (() => void) | null = null;
   private readonly cleanups: Array<() => void> = [];
   private parentEl: HTMLElement | null = null;
@@ -223,8 +219,6 @@ export class TopicChatWindow {
       }
     });
     setIcon(this.settingsEl, "settings");
-    // Compact sign of the web search setting (it lives in the ⚙ popover).
-    this.webLabelEl = foot.createSpan({ cls: "vam-topic-chat-web-label" });
     foot.createSpan({ cls: "vam-topic-chat-spacer" });
     this.sendEl = foot.createEl("button", {
       cls: "vam-topic-chat-send",
@@ -232,8 +226,7 @@ export class TopicChatWindow {
     });
     setIcon(this.sendEl, "arrow-up");
     this.on(this.sendEl, "click", () => void this.send());
-    // ⚙: web search standard/quick is the one difference between the two AI modes (ticked is the standard mode, unticked the quick one).
-    // The map remembers the mode once a research or expand is confirmed. Then the real writable scope, and what a request reads.
+    // ⚙: the real writable scope, and what a request reads.
     this.settingsMenuEl = composer.createDiv({
       cls: "vam-topic-chat-settings-menu",
       attr: { id: settingsId, role: "dialog", "aria-label": t("ui.map_chat_settings_label"), tabindex: "-1" }
@@ -241,16 +234,6 @@ export class TopicChatWindow {
     this.settingsMenuEl.hidden = true;
     const menu = this.settingsMenuEl;
     menu.createDiv({ cls: "vam-topic-chat-menu-label", text: t("ui.map_chat_settings_label") });
-    const web = menu.createEl("label", { cls: "vam-topic-chat-web" });
-    this.webEl = web.createEl("input", { type: "checkbox", cls: "vam-topic-chat-web-box" });
-    this.on(this.webEl, "change", () => {
-      if (this.host.session().running) return;
-      this.host.setMode(this.webEl.checked ? "standard" : "quick");
-    });
-    web.createSpan({ text: t("ui.topic_chat_web_search") });
-    this.webNoteEl = menu.createDiv({ cls: "vam-topic-chat-web-note", text: t("ui.topic_chat_web_locked") });
-    this.webNoteEl.hidden = true;
-    menu.createEl("hr", { attr: { role: "separator" } });
     menu.createDiv({ cls: "vam-topic-chat-menu-label", text: t("ui.map_chat_scope_label") });
     menu.createDiv({ cls: "vam-topic-chat-scope", text: t("ui.topic_chat_scope_text") });
     this.sourcesEl = menu.createDiv({ cls: "vam-topic-chat-sources" });
@@ -528,10 +511,10 @@ export class TopicChatWindow {
     this.stopOutside = () => doc.removeEventListener("pointerdown", outside, true);
   }
 
-  // ---- ⚙ settings: web search and the real writable scope ------------------------------------------------------------
+  // ---- ⚙ settings: the real writable scope ------------------------------------------------------------
 
   private settingsKeys(): HTMLElement[] {
-    return this.webEl.disabled ? [] : [this.webEl];
+    return [];
   }
 
   private openSettings(): void {
@@ -621,10 +604,6 @@ export class TopicChatWindow {
     if (session.running && !this.wasRunning) this.progressOpen = false;
     this.wasRunning = session.running;
     this.renderActions(session);
-    this.webEl.checked = session.mode === "standard";
-    this.webEl.disabled = session.running;
-    this.webNoteEl.hidden = !session.running;
-    this.webLabelEl.setText(t(session.mode === "standard" ? "ui.topic_chat_web_short" : "ui.topic_chat_quick_short"));
     this.sourcesEl.setText(this.sourcesText());
     this.modeHintEl.setText(session.running && !empty ? t("ui.map_chat_steer_hint") : "");
     this.inputEl.setAttr(

@@ -52,6 +52,8 @@ export function providerStepRunner<
     stream?: boolean;
     /** Codex only: the result is the last message item even while `onText` streams, for a reply that is parsed strictly. */
     lastMessageOnly?: boolean;
+    /** The web is available but never required: web-only tool sandbox for Claude and Codex, no retrieval needed, not text-only. */
+    web?: boolean;
   }
 ): ProviderStepRunner<Request, Output> {
   return (request, signal, prepared, onStructuredJson, hooks) =>
@@ -63,7 +65,7 @@ export function providerStepRunner<
         topic: config.topic(request),
         taskName: config.name,
         signal,
-        localCodex: true,
+        localCodex: !config.web,
         usage: { mapPath: request.usageMapPath },
         stopped: config.stopped,
         validate: runtime => {
@@ -71,7 +73,9 @@ export function providerStepRunner<
             throw new Error("Unsupported Claude model");
         },
         task: {
-          textOnly: true,
+          ...(config.web
+            ? { webSearch: true, webSearchOnly: true, optionalWebSearch: true, webFetch: false }
+            : { textOnly: true }),
           searchBudget: 0,
           ...(request.imageDataUrl ? { imageDataUrl: request.imageDataUrl } : {}),
           ...(config.stream ? { stream: true } : {}),

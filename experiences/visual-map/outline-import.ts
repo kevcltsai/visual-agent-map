@@ -429,13 +429,13 @@ async function createOutlineNotes(
         mapPath,
         // A manual model marks only the top-level topic; its children inherit it and resolve to the same model.
         top && manualModel ? "manual" : top && parentId === null ? "workspace" : "inherited",
-        // A topic created from an outline starts in Quick mode (its first research, if any, is the short one).
+        // A topic created from an outline starts in web mode, the default (its first research, if any, is the short one).
         // A node's own note text, when the file had one, is its Detail as written; otherwise a root gets the import log.
         node.body
-          ? { detail: node.body, researchMode: "local" }
+          ? { detail: node.body, researchMode: "research" }
           : top
-            ? { detail: rootDetail, researchMode: "local" }
-            : { researchMode: "local" }
+            ? { detail: rootDetail, researchMode: "research" }
+            : { researchMode: "research" }
       );
       // The summary goes through the same write as a chat card's (frontmatter, Current Summary and the preview together).
       note.parentId = top ? parentId : created[node.parent!].id;

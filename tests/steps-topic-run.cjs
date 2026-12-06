@@ -621,6 +621,14 @@ test('proposal: a normal run stores pending suggestions with the origin baseline
   assert.equal(h.running.has('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false); assert.equal(h.runs.isRunning('A.md'), false);
 });
 
+test('proposal: offered suggestions never carry a no-web label (D-2026-12-02), whatever web count a result holds', async () => {
+  const offered = async webRetrievals => {
+    const h = proposalRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); return { summary: '', detail: '', visualReferences: [], suggestions: [sugg('c1'), sugg('c2')], ...(webRetrievals === undefined ? {} : { webRetrievals }) }; } });
+    await h.runs.start('A.md', 'proposeChildren', h.opts()); assert.deepEqual(h.log.failed, []); return { items: h.offered[0], stored: h.pending.get('A.md') };
+  };
+  for (const count of [0, 1, undefined]) { const got = await offered(count); assert.deepEqual(got.items.map(i => 'noWebChecked' in i), [false, false], String(count)); assert.deepEqual(got.stored.map(i => 'noWebChecked' in i), [false, false], String(count)); }
+});
+
 test('proposal: running clears after the offer and before the entry settles (307bcd7 order: register, ask, store, offer, release)', async () => {
   const h = proposalRuns();
   await h.runs.start('A.md', 'proposeChildren', h.opts());

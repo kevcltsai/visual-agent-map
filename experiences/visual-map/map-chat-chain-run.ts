@@ -176,7 +176,7 @@ export interface MapChatChainPorts {
   notesLoading(): boolean;
   /** The path of the map the view shows. */
   path(): string;
-  map(): Pick<MapDocument, "id" | "aiMode" | "nodes"> | null;
+  map(): Pick<MapDocument, "id" | "nodes"> | null;
   /** The cards selected on the canvas of the moment. */
   selectionIds(): string[];
   /** The canvas picture `id` is still an annotated image of the map (a deleted or replaced one is not sent). Absent = the next round's own check decides. */
@@ -437,12 +437,7 @@ export class MapChatChainRunner {
     run.appliedText = run.state.autoApply ? this.appliedDirectlyText(appliedActions, round.context.selectedCount) : "";
     const step = finishRound(run.state, {
       // The round's own request plus the AI calls its applied actions started (counted for the auto-apply limit).
-      calls:
-        1 +
-        estimateChatCalls(appliedActions, round.context, {
-          diagrams: this.ports.diagrams(),
-          mapAiMode: this.ports.map()?.aiMode
-        }),
+      calls: 1 + estimateChatCalls(appliedActions, round.context, { diagrams: this.ports.diagrams() }),
       progress: round.result.progress ?? null,
       ...(round.result.droppedOnRetry ? { droppedOnRetry: true } : {}),
       remaining: round.result.remaining,

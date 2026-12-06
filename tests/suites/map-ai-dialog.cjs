@@ -234,25 +234,19 @@ const assertNoSourceSection = (root, where) => {
   assert.equal(findAll(root, i => /Data sources|資料來源/.test(i.text ?? '')).length, 0, `${where}: no data-source text`);
   assert.equal(findAll(root, i => /選擇其他筆記|choose other notes|其他筆記來源|note source/i.test(i.text ?? '')).length, 0, `${where}: no hint to pick other notes or a note source`);
 };
-integrationTest('one AI-mode widget with one default: the Next Step dialog and the outline import window share it', () => {
+integrationTest('no mode switch in the Next Step dialog or outline import (requirement change D-2026-12-02: the AI decides about the web)', () => {
   const Modal = dom.makeModal();
   const fields = load('experiences/visual-map/research-fields.ts', { obsidian });
-  assert.equal('researchDepthField' in fields, false); assert.equal('DEFAULT_RESEARCH_DEPTH' in fields, false);
-  const parent = element('div'); const seen = [];
-  const widget = fields.aiModeField(parent, { onChange: mode => seen.push(mode) });
-  const radios = findAll(parent, i => i.tag === 'button' && i.attrs.role === 'radio');
-  assert.deepEqual(radios.map(r => [r.text, r.attrs['aria-checked']]), [['Quick', 'true'], ['Standard', 'false']]);
-  assert.equal(widget.value(), 'quick');
-  radios[1].click(); assert.equal(widget.value(), 'standard'); assert.deepEqual(seen, ['standard']);
-  radios[1].click(); assert.deepEqual(seen, ['standard'], 'choosing the same mode again is no change');
-  assert.ok(hasCls(radios[1], 'is-active') && !hasCls(radios[0], 'is-active'), 'the checked state is a JS-toggled class');
-  widget.set('quick'); assert.equal(radios[0].attrs['aria-checked'], 'true'); assert.deepEqual(seen, ['standard'], 'set() is silent');
+  assert.equal('researchDepthField' in fields, false); assert.equal('DEFAULT_RESEARCH_DEPTH' in fields, false); assert.equal('aiModeField' in fields, false);
+  const radios = root => findAll(root, i => i.tag === 'button' && i.attrs.role === 'radio');
   const outline = load('experiences/visual-map/outline-import-modal.ts', { obsidian: { ...obsidian, Modal } });
   const modal = new outline.OutlineImportModal({}, async () => {}); modal.open();
-  assert.deepEqual(findAll(modal.contentEl, i => i.tag === 'button' && i.attrs.role === 'radio').map(r => [r.text, r.attrs['aria-checked']]), [['Quick', 'true'], ['Standard', 'false']], 'the outline window starts on Quick');
+  assert.equal(radios(modal.contentEl).length, 0, 'the outline window has no mode switch');
   const multi = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
   const dialog = new multi.MultiResearchModal({}, ['A'], { list: () => [], watch: () => () => {} }, () => {}); dialog.open();
-  assert.deepEqual(findAll(dialog.contentEl, i => i.tag === 'button' && i.attrs.role === 'radio').map(r => [r.text, r.attrs['aria-checked']]), [['Quick', 'true'], ['Standard', 'false']], 'multi-research shares the same widget (was: no mode choice of its own) and starts on Quick');
+  assert.equal(radios(dialog.contentEl).length, 0, 'multi-research has no mode switch');
+  const d = nextStepHarness();
+  assert.equal(radios(d.modal.contentEl).length, 0, 'the Next Step dialog has no mode switch');
 });
 integrationTest('map stylesheet: the AI-mode choice uses JS-toggled classes, so no :has() is left on the map or the AI dialog', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'styles.css'), 'utf8');
@@ -363,40 +357,17 @@ integrationTest('synthesis: a research or expansion result reported by the view 
   assert.equal(actionNotices(h).length, 2); pressNotice(h, 'View 2 expansion suggestions');
   assert.deepEqual(opened, [['details', h.parent.id], ['proposals', h.parent.id]]);
 });
-integrationTest('research Notice: a Quick answer with the knowledge-gap marker offers View and Re-run with Standard; any other result keeps the single View button', async () => {
+integrationTest('research Notice (requirement change D-2026-12-02): every research result, also one with the knowledge-gap text, keeps the single View button (no Re-run)', async () => {
   const h = await synthesisHarness();
-  const opened = [], reruns = [];
-  h.view.openDetails = node => opened.push(node.id); h.view.rerunStandard = node => reruns.push(node.id);
+  const opened = [];
+  h.view.openDetails = node => opened.push(node.id);
   const hooks = h.view.backgroundHooks(h.parent.path, h.parent);
   hooks.completed('research', { summary: 'S', detail: 'A complete answer.', suggestions: [], visualReferences: [] });
   hooks.completed('research');
-  assert.deepEqual(plain(actionNotices(h).map(n => n.actions.map(b => b.text))), [['View'], ['View']], 'no marker, or no result handed over: one button');
   hooks.completed('research', { summary: 'S', detail: 'Model knowledge is insufficient.', suggestions: [], visualReferences: [] });
-  const notice = actionNotices(h).at(-1);
-  assert.deepEqual(plain(notice.actions.map(b => b.text)), ['View', 'Re-run with Standard']);
-  assert.match(h.notices.at(-1), /Research finished, but the model's knowledge was not enough: Parent/);
-  notice.actions[1].click();
-  assert.deepEqual(reruns, [h.parent.id]); assert.equal(notice.hidden, true, 'pressing a button closes the Notice');
-  assert.deepEqual(opened, [], 'only the pressed action ran');
-  const second = h.Notice.all.at(-1); second.actions[0].click(); assert.deepEqual(opened, [h.parent.id], 'View opens the details');
-});
-integrationTest('research Notice: Re-run with Standard pressed after the view moved to another map does not run and asks to go back', async () => {
-  const h = await synthesisHarness();
-  const reruns = [];
-  h.view.openDetails = () => {}; h.view.rerunStandard = node => reruns.push(node.id);
-  const hooks = h.view.backgroundHooks(h.parent.path, h.parent);
-  hooks.completed('research', { summary: 'S', detail: 'Model knowledge is insufficient.', suggestions: [], visualReferences: [] });
-  const notice = actionNotices(h).at(-1);
-  const before = h.notices.length, original = h.view.path, originalMap = h.view.map;
-  // Another map, not a rename: a different map id (a rename keeps the id and its work).
-  h.view.path = 'Maps/Other/Other.vam.json'; h.view.map = { ...originalMap, id: 'other-map' };
-  notice.actions[1].click();
-  assert.deepEqual(reruns, [], 'no run on the other map');
-  assert.equal(h.notices.length, before + 1); assert.match(h.notices.at(-1), /Go back to the map this research ran on/);
-  h.view.path = original; h.view.map = originalMap;
-  hooks.completed('research', { summary: 'S', detail: 'Model knowledge is insufficient.', suggestions: [], visualReferences: [] });
-  actionNotices(h).at(-1).actions[1].click();
-  assert.deepEqual(reruns, [h.parent.id], 'back on the original map the button runs');
+  assert.deepEqual(plain(actionNotices(h).map(n => n.actions.map(b => b.text))), [['View'], ['View'], ['View']]);
+  actionNotices(h).at(-1).actions[0].click();
+  assert.deepEqual(opened, [h.parent.id], 'View opens the details');
 });
 test('background notice: a single action, several actions, or none', () => {
   const dom = require('../support-dom.cjs');

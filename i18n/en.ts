@@ -49,8 +49,6 @@ export const en = {
   "ui.command_annotations_run": "Run AI annotations in this note",
   "ui.command_build_analysis_tree": "Build Bottom-up analysis tree",
   "ui.analysis_build_title": "Build Bottom-up analysis tree",
-  "ui.research_all_local": "Research all: use existing data only",
-  "ui.research_all_web": "Research all: search the web to fill gaps",
   "ui.research_all_stop": "Stop research all",
   "ui.research_all": "Research all",
   "ui.research_all_already_running": "Research all is already running on this map.",
@@ -315,7 +313,6 @@ export const en = {
   "ui.multi_research_not_started": "The research did not start because the map could not be saved.",
   "ui.multi_research_finished": "Research finished: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.multi_research_searches_0": "Web searches made: {0}.",
-  "ui.multi_research_no_search_0": "Warning: topics that finished without any web search: {0}.",
   "ui.multi_research_stopped": "Research stopped: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.outline_import_partial": "Created {0} of {1} topics: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
@@ -338,17 +335,7 @@ export const en = {
   "ui.outline_ai_running": "AI is writing the outline…",
   "ui.outline_ai_stopped": "Outline generation stopped.",
   "ui.outline_ai_filled": "{0} headings filled in below. Edit them before adding.",
-  "ui.ai_mode": "AI mode",
-  "ui.ai_mode_hint":
-    "Quick answers from the model's own knowledge without the web. Use Standard once the structure is settled, or when the topic is new or obscure.",
-  "ui.ai_mode_hint_standard":
-    "Standard searches the web and may add images, so it takes longer. Use it once the structure is settled, or when the topic is new or obscure.",
-  "ui.ai_mode_quick_desc": "a short overview from the model's knowledge and your sources, without the web",
-  "ui.synthesis_standard_first_hint": "If information is thin, run a Standard research on the topic first.",
-  "ui.rerun_standard_other_map": "Go back to the map this research ran on, then re-run with Standard.",
-  "ui.rerun_standard": "Re-run with Standard",
-  "ui.rerun_standard_0": "Re-run with Standard: {0}",
-  "ui.background_research_gap_0": "Research finished, but the model's knowledge was not enough: {0}",
+  "ui.synthesis_standard_first_hint": "If the topics lack material, research them first.",
   "research.knowledge_gap_marker": "Model knowledge is insufficient",
   "ui.outline_ai_not_started": "Outline generation did not start.",
   "ui.aim_removed_notice":
@@ -1129,8 +1116,6 @@ export const en = {
   "ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt":
     "The map or parent topic changed while AI was running. No subtopics were created.",
   "ui.creating_subtopics": "Creating subtopics…",
-  "ui.quick": "Quick",
-  "ui.standard": "Standard",
   "ui.this_mind_map_has_no_topics_click_topic_to_create_the_first": "This mind map has no topics yet.",
   "ui.add_first_topic": "+ Add first topic",
   "ui.note_missing": "Note missing",
@@ -1221,8 +1206,6 @@ export const en = {
   "ui.card_settings_locked": "Locked, AI won't change it",
   "ui.card_settings_unlock": "Unlock",
   "ui.card_settings_locked_managed": "Locked by the research flow",
-  "ui.topic_chat_web_search": "Search the web",
-  "ui.topic_chat_web_locked": "Cannot be changed while a task is running",
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",
@@ -1484,7 +1467,6 @@ export const en = {
   "ui.prompt_run_already": "Run all is already running.",
   "ui.prompt_run_not_written": "This topic did not write a result.",
   "ui.prompt_run_sources_group": "Prompt data sources",
-  "ui.multi_research_mode_downgrade_0": "{0} of these topics last used Standard and will use Quick this time.",
   "ui.topic_0": "Topic: {0}",
   "ui.moved_under_0": "Moved under “{0}”.",
   "ui.became_root_topic": "Now a root topic.",
@@ -1895,8 +1877,7 @@ export const en = {
   "ui.map_chat_do_edit_md_0": "Edit {0}",
   "ui.map_chat_do_create_md_0": "Create {0}",
   "ui.map_chat_do_select_0": "Select {0} topics",
-  "ui.map_chat_do_research_quick": "Start quick research on the selected topics",
-  "ui.map_chat_do_research_standard": "Start standard research on the selected topics",
+  "ui.map_chat_do_research": "Start research on the selected topics",
   "ui.map_chat_do_expand_0": "Expand subtopics for {0} topics",
   "ui.map_chat_do_synthesize": "Integrate the selected topics (your message is the direction; no dialog opens)",
   "ui.map_chat_model_suffix_0": " ({0})",
@@ -2295,7 +2276,6 @@ export const en = {
   "ui.block_academic_note":
     "<!-- Professional is the default voice: the AI follows the plugin's fixed neutral, evidence-first rules and gets no extra voice instruction.\n     To change the voice, write it below this comment, for example 'use more metaphors and shorter sentences'. -->",
   "ui.preview_step_research": "Research a topic",
-  "ui.preview_step_quick": "Quick research",
   "ui.preview_step_decompose": "Break into subtopics",
   "ui.preview_step_synthesize": "Synthesize subtopics",
   "ui.preview_step_merge": "Merge topics",
@@ -2497,6 +2477,8 @@ export const en = {
     "Search when external facts are needed. There is no fixed query or source count. Continue while a likely useful search can resolve a decision-relevant uncertainty; stop when the answer is sufficiently supported or further searches have low expected value. Identify unresolved gaps.",
   "research.web_required":
     'This research must use the web. If the topic\'s current Detail cites no source, or says it is not verified yet, search before you stop and cite what you found. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
+  "research.web_judgement":
+    'Decide yourself whether to search the web. Search when the answer depends on facts that change or are specific (numbers, dates, prices, names, products, recent events, or the user says latest, this year or today). Skip the search only for timeless concepts or for pure rewriting or reorganising of the given text. When unsure, search. Do not finish with a note such as "no external search was done" for a topic that needs current facts: search, or say plainly that the web could not be reached.',
   "ui.essential_context_exceeds_budget":
     "The root and path of this topic are too long for one request. Narrow the scope (shorter titles or a shallower topic); nothing was cut and nothing was sent.",
   "ui.source_context_exceeds_budget":
@@ -3262,8 +3244,6 @@ export const en = {
   "ui.topic_chat_label_0": "Topic chat: {0}",
   "ui.topic_chat_title": "Topic exploration",
   "ui.topic_chat_scope_text": "This topic and its subtree",
-  "ui.topic_chat_web_short": "Web",
-  "ui.topic_chat_quick_short": "Quick",
   "ui.topic_chat_placeholder": "Ask about this card, or have AI change the cards under it…",
   "ui.topic_chat_send": "Send",
   "ui.topic_chat_close": "Close topic chat",

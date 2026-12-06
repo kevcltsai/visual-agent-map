@@ -118,6 +118,24 @@ test('markdown call: web search uses the Codex runtime with search and a budget 
   assert.equal('timeoutMs' in controls, false);
 });
 
+test('markdown call: the annotations run offers the web optionally (optionalWebSearch, not text-only, not local) and reports each web event', async () => {
+  const h = setup();
+  const seen = [];
+  h.script.run = async ({ controls }) => { controls.onWebSearchEvent({ method: 'item/completed' }); return 'reply'; };
+  await h.plugin.runMarkdownContextAi(h.prepared(), 'gpt-6-luna', new AbortController().signal, undefined, false, false, event => seen.push(event.method));
+  const { controls } = h.state.runs[0];
+  assert.deepEqual(h.state.codexLocal, [false]);
+  assert.deepEqual([controls.textOnly, controls.webSearchOnly, controls.optionalWebSearch, controls.searchBudget], [false, true, true, 4]);
+  assert.equal(controls.webFetch, false, 'annotation runs search only: no page fetching, so a URL cannot carry note text out');
+  assert.deepEqual(seen, ['item/completed']);
+});
+
+test("markdown call: the annotate prompt states today's date (an explicit one wins)", () => {
+  const h = setup();
+  assert.match(h.prepared().prompt, /Today's date: \d{4}-\d{2}-\d{2}\./);
+  assert.ok(h.mod.prepareStep(h.mod.annotateStep, { ...ANNOTATE_INPUT, today: '2030-02-03' }).prompt.includes("Today's date: 2030-02-03."));
+});
+
 test('markdown call: Codex image generation sets generateImage, drops textOnly and allows six minutes', async () => {
   const h = setup();
   await h.plugin.runMarkdownContextAi(h.prepared(), 'gpt-6-luna', new AbortController().signal, undefined, false, true);
@@ -243,4 +261,15 @@ test('markdown call: resetCodexRuntime during a call aborts it, and the reply th
   assert.deepEqual(h.names(), ['begin', 'sent', 'failed']);
   assert.equal(h.plugin.activeTasks.size, 0);
   assert.equal(counter.live(), 0);
+});
+
+test('annotations wiring: the run reaches the optional-web call and the header shows no search count or label (requirement change D-2026-12-02)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const main = read('main.ts');
+  assert.match(main, /run: \(prepared, model, signal\) =>\s*this\.runConfirmedMarkdownContextAi\(prepared, model, signal, undefined, false, false, \(\) => undefined\)/);
+  const controller = read('experiences/markdown-context/annotations/controller.ts');
+  assert.match(controller, /const raw = await this\.options\.run\(prepared, this\.options\.model\(\), run\.controller\.signal\);/);
+  assert.doesNotMatch(controller, /searches|no_web_checked|annotation_searched_0/);
 });

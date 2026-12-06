@@ -103,10 +103,10 @@ integrationTest('Codex App Server uses model/list, selected reasoning and fresh 
   await plugin.refreshModelDiscovery('codex');
   plugin.settings.cliReasoning = 'low';
   const [result, second] = await Promise.all([
-    plugin.askModel({ title: 'Current topic', summary: 'current summary', rules: 'Use official sources', task: 'task', ancestors: 'context', mode: 'task' }, 'visible-model', 'medium'),
-    plugin.askModel({ title: 'Current topic', summary: 'current summary', rules: 'Use official sources', task: 'task', ancestors: 'context', mode: 'synthesize' }, 'visible-model', 'medium')
+    plugin.askModel({ title: 'Current topic', summary: 'current summary', rules: 'Use official sources', task: 'task', ancestors: 'context', mode: 'task', researchMode: 'local' }, 'visible-model', 'medium'),
+    plugin.askModel({ title: 'Current topic', summary: 'current summary', rules: 'Use official sources', task: 'task', ancestors: 'context', mode: 'synthesize', researchMode: 'local' }, 'visible-model', 'medium')
   ]);
-  assert.equal(command, DEFAULT_SETTINGS.codexPath); assert.deepEqual(Array.from(args), ['app-server']);
+  assert.equal(command, DEFAULT_SETTINGS.codexPath); assert.deepEqual(Array.from(args), ['--config', 'web_search="disabled"', 'app-server']);
   assert.equal(turnCount, 2); assert.equal(threadCount, 2);
   assert.equal(unsubscribeCount, 2);
   assert.deepEqual(efforts, ['medium', 'medium']);
@@ -672,6 +672,7 @@ integrationTest('B2 W1 Codex: a web-search-only turn starts its thread with web_
     return { thread: sent.find(m => m.method === 'thread/start').params, spawnArgs, configReads: sent.filter(m => m.method === 'config/read').length };
   };
   const web = await run({ webSearchOnly: true });
+  assert.equal((await run({ webSearchOnly: true, webFetch: false })).thread.config.web_search, 'cached', 'webFetch false (annotation): cached search, no live page fetch');
   assert.equal(web.thread.config.web_search, 'live'); assert.match(web.thread.baseInstructions, /web search only/);
   // Standard research and AIM share this isolated thread: features off, user MCP servers disabled, web-only instructions, config read once.
   assert.equal(web.thread.config['features.shell_tool'], false, 'features are off'); assert.equal(web.thread.config['features.apps'], false);

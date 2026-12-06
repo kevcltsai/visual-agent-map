@@ -221,12 +221,12 @@ test('outline modal: preview, errors block creation, shallow option and single s
   assert.equal(requests.length, 1); assert.equal(create.disabled, true);
   assert.deepEqual(plain(requests[0].nodes.map(node => node.title)), ['Trip', 'Food', 'Breakfast']);
   assert.equal(requests[0].source, null); assert.equal(requests[0].shallowResearch, true);
-  assert.equal(requests[0].aiMode, 'quick', 'the shallow research starts on Quick'); assert.equal('researchDepth' in requests[0], false); assert.equal(requests[0].model, undefined);
+  assert.equal('aiMode' in requests[0], false, 'the request carries no AI mode (requirement change D-2026-12-02)'); assert.equal('researchDepth' in requests[0], false); assert.equal(requests[0].model, undefined);
   release(); await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(modal.closed, true);
 });
 
-test('outline modal: AI mode and model show only with shallow research and are sent with the request', async () => {
+test('outline modal: model shows only with shallow research and is sent with the request; no mode switch (requirement change D-2026-12-02)', async () => {
   const h = modalHarness(); const requests = []; let changed = null, unwatched = 0; let models = [];
   const choices = { list: () => models, watch: fn => { changed = fn; return () => { unwatched++; }; } };
   const modal = new h.mod.OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, async request => { requests.push(request); }, choices);
@@ -235,19 +235,19 @@ test('outline modal: AI mode and model show only with shallow research and are s
   const shallow = h.find(modal.contentEl, item => item.tag === 'input' && item.type === 'checkbox');
   assert.equal(options.toggled['is-hidden'], true);
   shallow.checked = true; shallow.listeners.change(); assert.equal(options.toggled['is-hidden'], false);
-  // The shared mode switch: Quick / Standard, Quick checked here (a first look at many topics); it is not remembered on the map.
-  const modeRadios = h.all(modal.contentEl, item => item.tag === 'button' && item.role === 'radio');
-  assert.deepEqual(modeRadios.map(radio => [radio.text, radio['aria-checked']]), [['Quick', 'true'], ['Standard', 'false']]);
+  // No mode switch of any kind: no radio-role buttons, no Web / No web.
+  assert.equal(h.all(modal.contentEl, item => item.role === 'radio').length, 0, 'no mode switch');
+  assert.equal(h.all(modal.contentEl, item => item.tag === 'button' && (item.text === 'Web' || item.text === 'No web')).length, 0, 'no Web / No web buttons');
   assert.equal(h.all(modal.contentEl, item => item.tag === 'fieldset').length, 0, 'the research-depth fieldset is gone');
   const model = () => h.find(modal.contentEl, item => item.tag === 'select' && item['aria-label'] === 'Model');
   assert.deepEqual(plain(model().children.map(c => c.value)), ['']);
   models = [{ id: 'm1', label: 'Model One' }]; changed();
   assert.deepEqual(plain(model().children.map(c => c.value)), ['', 'm1']);
-  modeRadios[1].listeners.click(); model().value = 'm1';
+  model().value = 'm1';
   const textarea = h.find(modal.contentEl, item => item.tag === 'textarea'); textarea.value = '# R\n## A'; textarea.listeners.input();
   h.find(modal.modalEl, item => item.tag === 'button' && item.text === 'Add to mind map').listeners.click();
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.equal(requests[0].aiMode, 'standard'); assert.equal(requests[0].model, 'm1');
+  assert.equal('aiMode' in requests[0], false); assert.equal(requests[0].model, 'm1');
   modal.onClose(); assert.equal(unwatched, 1);
 });
 
@@ -325,9 +325,9 @@ integrationTest('importOutline creates the map, opens it, and starts shallow res
   await view.importOutline({ nodes, source: null, shallowResearch: true });
   assert.equal(opened.length, 2); assert.equal(researched.length, 1);
   assert.equal(researched[0].children, 2);
-  assert.deepEqual(plain([researched[0].options.researchMode, researched[0].options.researchDepth, researched[0].options.visualMode, researched[0].options.mapAiMode]), ['local', 'normal', 'off', 'quick'], 'the default import research is Quick, at the depth of the setting (default normal)');
+  assert.deepEqual(plain([researched[0].options.researchMode, researched[0].options.researchDepth, researched[0].options.visualMode, researched[0].options.mapAiMode]), ['research', 'normal', 'on', 'standard'], 'the default import research follows the quality settings (depth normal, find images on) with the web available');
   const confirms = []; plugin.confirmAiUsage = async (model, run) => { confirms.push(model); await run(); return true; };
-  await view.importOutline({ nodes, source: null, shallowResearch: true, aiMode: 'standard', model: 'model-x' });
+  await view.importOutline({ nodes, source: null, shallowResearch: true, model: 'model-x' });
   assert.deepEqual(confirms, ['model-x']); assert.deepEqual(plain([researched[1].options.researchMode, researched[1].options.researchDepth, researched[1].options.visualMode, researched[1].options.mapAiMode]), ['research', 'normal', 'on', 'standard']);
   const map = await repo.readMap(opened[2]);
   for (const node of map.nodes) assert.equal((await repo.readNote(node.path)).model, 'model-x');
@@ -698,7 +698,7 @@ integrationTest('importOutline under the selected topic: the outline root become
 
 integrationTest('importOutline under the selected topic with shallow research: researches only the outline root descendants with the chosen model', async () => {
   const h = await placementHarness();
-  await h.view.importOutline({ nodes: api.parseOutline('# Sub\n## S1\n## S2').nodes, source: null, shallowResearch: true, aiMode: 'standard', model: 'model-x', placement: { kind: 'under', parentId: h.oldRoot.id } });
+  await h.view.importOutline({ nodes: api.parseOutline('# Sub\n## S1\n## S2').nodes, source: null, shallowResearch: true, model: 'model-x', placement: { kind: 'under', parentId: h.oldRoot.id } });
   const saved = await h.repo.readMap(h.mapPath);
   const sub = saved.nodes.find(item => item.parentId === h.oldRoot.id && item.id !== h.oldChild.id);
   assert.equal(h.researched.length, 1);
@@ -710,14 +710,14 @@ integrationTest('importOutline under the selected topic with shallow research: r
   for (const item of [sub, ...saved.nodes.filter(node => node.parentId === sub.id)]) assert.equal((await h.repo.readNote(item.path)).model, 'model-x');
 });
 
-integrationTest('quick explore: the real create path researches every created subtopic with the dialog\'s AI mode, as the short overview, and records no style on a subtopic (was: the template was recorded on each; Q18, #44)', async () => {
+integrationTest('quick explore (requirement change D-2026-12-02): the real create path researches every created subtopic as the short overview with the web optional (no mode in the request), and records no style on a subtopic (was: the template was recorded on each; Q18, #44)', async () => {
   const h = await placementHarness();
   // The reviewed outline as the Next Step dialog hands it over: the topic's own root is already dropped.
   const nodes = [{ index: 0, title: 'Food', level: 1, parent: null }, { index: 1, title: 'Breakfast', level: 2, parent: 0 }];
   const group = { id: 'group-1', label: 'Sources', documents: [{ path: 'Inbox/source.md', content: 'x' }] };
   const signal = new AbortController().signal;
   await h.view.quickOutline(h.oldRoot).create(nodes, {
-    researchMode: 'local', researchDepth: 'fast', visualMode: 'off', mapAiMode: 'quick', referenceGroups: [group], outputLanguage: 'zh-TW',
+    referenceGroups: [group], outputLanguage: 'zh-TW',
     noteStyle: 'builtin:textbook', requirements: 'Keep it short', shallowResearch: true, signal, onProgress: () => {}
   });
   const saved = await h.repo.readMap(h.mapPath);
@@ -728,21 +728,13 @@ integrationTest('quick explore: the real create path researches every created su
   assert.equal(h.researched[0].parent, h.oldRoot.id, 'researched under the topic quick explore ran on');
   assert.deepEqual(plain(h.researched[0].children.slice().sort()), plain([food.id, breakfast.id].sort()), 'the single top heading is researched too');
   const options = h.researched[0].options;
-  // Quick: local context and model knowledge only, the short overview, no images, and the Quick prompt.
-  assert.equal(options.researchMode, 'local'); assert.equal(options.researchDepth, 'normal', 'subtopic research follows the depth setting (default normal)');
-  assert.equal(options.mapAiMode, 'quick'); assert.equal(options.visualMode, 'off'); assert.equal(options.outputLanguage, 'zh-TW'); assert.equal(options.noteStyle, 'builtin:textbook'); assert.equal('toneId' in options, false);
+  // The AI decides about the web: research mode with the search optional, the depth and find-images settings, the standard prompt.
+  assert.equal(options.researchMode, 'research'); assert.equal(options.researchDepth, 'normal', 'subtopic research follows the depth setting (default normal)'); assert.equal(options.searchOptional, true);
+  assert.equal(options.mapAiMode, 'standard'); assert.equal(options.visualMode, 'on'); assert.equal(options.outputLanguage, 'zh-TW'); assert.equal(options.noteStyle, 'builtin:textbook'); assert.equal('toneId' in options, false);
   assert.equal(options.requirements, 'Keep it short'); assert.equal(JSON.stringify(options.referenceGroups), JSON.stringify([group]));
   assert.equal(options.signal, undefined); assert.equal(options.onProgress, undefined);
   assert.equal('detailTemplateId' in options, false);
   for (const item of [food, breakfast]) { const note = await h.repo.readNote(item.path); assert.equal(note.detailTemplateId, undefined, 'the chosen style is not recorded on a subtopic'); assert.equal(note.noteStyle, undefined); }
-  // Standard: the web and images, still the short overview.
-  const web = await placementHarness();
-  await web.view.quickOutline(web.oldRoot).create(nodes, { researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', referenceGroups: [], shallowResearch: true });
-  assert.deepEqual(plain([web.researched[0].options.researchMode, web.researched[0].options.researchDepth, web.researched[0].options.visualMode, web.researched[0].options.mapAiMode]), ['research', 'normal', 'on', 'standard']);
-  // No mode given (an older stored outline): Quick.
-  const bare = await placementHarness();
-  await bare.view.quickOutline(bare.oldRoot).create(nodes, { researchMode: 'research', researchDepth: 'normal', visualMode: 'auto', referenceGroups: [], shallowResearch: true });
-  assert.deepEqual(plain([bare.researched[0].options.researchMode, bare.researched[0].options.mapAiMode]), ['local', 'quick']);
   // Without shallow research nothing is researched.
   const g = await placementHarness();
   await g.view.quickOutline(g.oldRoot).create(nodes, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', shallowResearch: false });
@@ -882,7 +874,7 @@ integrationTest('quick explore from the view: the generator gets the topic, pres
   assert.equal(h.view.history.canUndo, true);
 });
 
-const draftInputs = (over = {}) => ({ topic: 'T', presetId: 'knowledge-tree', presetText: 'p', placement: 'tree', target: { map: 'editable' }, shallow: false, mode: 'quick', ...over });
+const draftInputs = (over = {}) => ({ topic: 'T', presetId: 'knowledge-tree', presetText: 'p', placement: 'tree', target: { map: 'editable' }, shallow: false, ...over });
 integrationTest('the import window generator asks about AI usage first, hides the window only once AI starts, and says so when it does not start', async () => {
   const h = await placementHarness();
   const calls = [], order = [];
@@ -988,7 +980,7 @@ integrationTest('outline AI in the background: completion is one Notice with a R
 });
 integrationTest('outline AI in the background: Review reopens the window with every earlier input and the AI result in the outline box (e)', async () => {
   const h = await draftHarness();
-  const inputs = draftInputs({ topic: 'Balcony herbs', presetId: 'knowledge-tree', presetText: 'Unsaved preset edit', placement: 'under', target: { map: 'editable', selected: { id: h.oldRoot.id, title: 'Old root' } }, shallow: true, mode: 'standard' });
+  const inputs = draftInputs({ topic: 'Balcony herbs', presetId: 'knowledge-tree', presetText: 'Unsaved preset edit', placement: 'under', target: { map: 'editable', selected: { id: h.oldRoot.id, title: 'Old root' } }, shallow: true });
   const { run } = await h.start(inputs);
   h.gates[0].resolve('# T\n## A\n### A1\n'); await run;
   h.press('Review');
@@ -1001,7 +993,8 @@ integrationTest('outline AI in the background: Review reopens the window with ev
   const radios = dom.findAll(modal.contentEl, i => i.type === 'radio');
   assert.equal(radios.find(r => r.checked && r.value === 'under') !== undefined, true, 'placement under the topic is back');
   assert.equal(dom.find(modal.contentEl, i => i.type === 'checkbox' && dom.hasCls(i.parent ?? {}, 'vam-outline-check')).checked, true, 'shallow research is back');
-  assert.deepEqual(plain(dom.findAll(modal.contentEl, i => i.tag === 'button' && i.attrs?.role === 'radio').map(r => [r.text, r.attrs['aria-checked']])), [['Quick', 'false'], ['Standard', 'true']], 'the AI mode is back');
+  // requirement change D-2026-12-02: the AI mode is gone from the window.
+  assert.equal(dom.findAll(modal.contentEl, i => i.tag === 'button' && i.attrs?.role === 'radio').length, 0, 'no AI-mode switch in the window');
   assert.ok(dom.find(modal.contentEl, i => i.text === '3 topics, 3 levels'), 'previewed like pasted text');
 });
 integrationTest('outline AI in the background: a failure is a Notice plus a failed status entry; Review reopens with the inputs and the reason', async () => {
@@ -1071,7 +1064,7 @@ test('the outline prompt states the chosen levels and size after the preset only
 
 integrationTest('importOutline under a manual parent: a shallow-research model equal to the workspace model but different from the parent is kept as a manual choice on the top-level topic only', async () => {
   const h = await placementHarness({ cliModel: 'claude:sonnet' });
-  await h.view.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, aiMode: 'quick', model: 'claude:sonnet', placement: { kind: 'under', parentId: h.oldRoot.id } });
+  await h.view.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, model: 'claude:sonnet', placement: { kind: 'under', parentId: h.oldRoot.id } });
   const saved = await h.repo.readMap(h.mapPath);
   const fresh = saved.nodes.filter(item => item.parentId !== null && item.id !== h.oldChild.id);
   assert.equal(fresh.length, 2);
@@ -1081,7 +1074,7 @@ integrationTest('importOutline under a manual parent: a shallow-research model e
 });
 integrationTest('importOutline under a manual parent: no chosen model, or the parent model itself, stays inherited', async () => {
   const h = await placementHarness({ cliModel: 'claude:sonnet' });
-  await h.view.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, aiMode: 'quick', model: 'parent-model', placement: { kind: 'under', parentId: h.oldRoot.id } });
+  await h.view.importOutline({ nodes: api.parseOutline('# Sub\n## S1').nodes, source: null, shallowResearch: true, model: 'parent-model', placement: { kind: 'under', parentId: h.oldRoot.id } });
   const saved = await h.repo.readMap(h.mapPath);
   for (const item of saved.nodes.filter(item => item.parentId !== null && item.id !== h.oldChild.id)) { const note = await h.repo.readNote(item.path, saved); assert.equal(note.modelSource, 'inherited'); assert.equal(note.model, 'parent-model'); }
 });
@@ -1134,10 +1127,10 @@ integrationTest('topics created by an outline import start in Quick mode, the ro
   const saved = await h.repo.readMap(h.mapPath);
   const created = saved.nodes.filter(item => item.id !== h.oldRoot.id && item.id !== h.oldChild.id);
   assert.equal(created.length, 3);
-  for (const item of created) assert.equal((await h.repo.readNote(item.path, saved)).researchMode, 'local', 'created as Quick');
+  for (const item of created) assert.equal((await h.repo.readNote(item.path, saved)).researchMode, 'research', 'created in web mode');
   assert.equal((await h.repo.readNote(h.oldChild.path, saved)).researchMode, 'local', 'an older topic (no research-mode) reads as Quick and is not touched');
   const text = await h.app.vault.cachedRead(h.app.vault.getAbstractFileByPath(created[0].path));
-  assert.match(text, /research-mode: local/); assert.doesNotMatch(text, /research-depth/);
+  assert.match(text, /research-mode: research/); assert.doesNotMatch(text, /research-depth/);
 });
 
 // MS-07 P7b (plan D6): when the model is a manual override only the top-level topic is written manual; its children inherit it.

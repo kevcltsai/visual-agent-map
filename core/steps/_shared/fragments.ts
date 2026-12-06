@@ -173,10 +173,10 @@ export const ROLE: FragmentPair = pair(RoleZH, RoleEN);
 /** The Quick AI mode's role text: same as ROLE except the sources half, which allows the model's own knowledge and no web search. */
 export const ROLE_QUICK: FragmentPair = pair(RoleQuickZH, RoleQuickEN);
 export const SOURCE_SAFETY: FragmentPair = pair(SourceSafetyZH, SourceSafetyEN);
-/** The Quick AI mode's source-safety text: only the "insufficient evidence" sentence differs, so the model may use its own knowledge. */
+/** The no-web (local-only, `mapAiMode: quick`; no longer offered in the UI) source-safety text: only the "insufficient evidence" sentence differs, so the model may use its own knowledge. */
 export const SOURCE_SAFETY_QUICK: FragmentPair = pair(SourceSafetyQuickZH, SourceSafetyQuickEN);
 
-/** The fixed sentence a Quick answer writes in its Detail when sources and model knowledge are both insufficient (matched by `hasKnowledgeGapMarker`). */
+/** The fixed sentence a no-web (local-only) answer writes in its Detail when sources and model knowledge are both insufficient (matched by `hasKnowledgeGapMarker`). */
 export function knowledgeGapMarker(language: ContentLanguage): string {
   return translate(language, "research.knowledge_gap_marker");
 }

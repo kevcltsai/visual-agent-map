@@ -21,7 +21,7 @@ const ALLOWED = {
   runStyle: 'the style of the card, resolved per card',
   rules: 'empty on every entry',
   referenceDelivery: 'always "direct" on every entry',
-  addCharts: 'the chat passes its own chart choice; the same Standard-only rule (V:19413)',
+  addCharts: 'the chat passes its own chart choice; the same depth rule ("fast" adds none) on every entry',
   mode: 'run-kind marker added by the agent, not by the entry'
 };
 
@@ -61,13 +61,7 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal')
 const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
   'topic chat / AI 探索': async () => {
     const { view, calls } = fixture(findImages, findVideos, depth);
-    await view.runTopicChatResearch(NODE, NOTE, 'standard', 'en', '', new AbortController().signal);
-    return calls[0];
-  },
-  're-run with Standard': async () => {
-    const { view, calls } = fixture(findImages, findVideos, depth);
-    view.rerunStandard(NODE);
-    await new Promise(resolve => setImmediate(resolve));
+    await view.runTopicChatResearch(NODE, NOTE, 'en', '', new AbortController().signal);
     return calls[0];
   },
   'batch card (research all / multi-select / chat / retry)': async () => {
@@ -76,7 +70,7 @@ const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
       NODE,
       new AbortController().signal,
       () => {},
-      { referenceGroups: MAP_GROUPS, ...view.modeOptions('standard') },
+      { referenceGroups: MAP_GROUPS, ...view.modeOptions() },
       true
     );
     return calls[0];
@@ -84,22 +78,18 @@ const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
 });
 
 for (const depth of ['fast', 'normal', 'deep'])
-test(`every research entry follows the research-depth setting (${depth}); Standard charts are on, Quick runs are off for charts, images and videos`, async () => {
+test(`every research entry follows the research-depth setting (${depth}) for depth and charts: fast adds no charts, normal and deep leave them to the diagrams setting`, async () => {
   for (const [name, build] of Object.entries(ENTRIES(true, true, depth))) {
     const options = await build();
     assert.equal(options.researchDepth, depth, `${name}: researchDepth follows the setting`);
-    assert.notEqual(options.addCharts, false, `${name}: Standard charts on (the default or explicit)`);
+    assert.equal(options.addCharts, depth !== 'fast', `${name}: charts follow the depth`);
+    assert.equal(options.researchMode, 'research', `${name}: the web is always available`);
   }
-  const { view, calls } = fixture(true, true, depth);
-  await view.runTopicChatResearch(NODE, NOTE, 'quick', 'en', '', new AbortController().signal);
-  assert.equal(calls[0].researchDepth, depth, 'quick topic chat: depth follows the setting');
-  assert.equal(calls[0].addCharts, false, 'quick: charts off');
-  assert.equal(calls[0].visualMode, 'off'); assert.equal(calls[0].videoMode, 'off');
-  for (const mode of ['quick', 'standard']) assert.equal(view.modeOptions(mode).researchDepth, depth, `modeOptions ${mode}`);
+  assert.equal(fixture(true, true, depth).view.modeOptions().researchDepth, depth, 'modeOptions');
 });
 
 for (const [findImages, findVideos] of [[true, true], [false, false], [true, false], [false, true]])
-test(`every research entry sends the card note prompt, the map sources, the same mode and the same output language (find images ${findImages ? 'on' : 'off'}, find videos ${findVideos ? 'on' : 'off'})`, async () => {
+test(`every research entry sends the card note prompt, the map sources, the same research settings and the same output language (find images ${findImages ? 'on' : 'off'}, find videos ${findVideos ? 'on' : 'off'})`, async () => {
   const results = {};
   for (const [name, build] of Object.entries(ENTRIES(findImages, findVideos))) results[name] = await build();
   const names = Object.keys(results);
@@ -129,14 +119,13 @@ test('request level: the multi-select dialog and "retry with another provider" c
     batchRequests: new Map(),
     multiResearchKey: () => 'multi',
     startMultiResearch: async request => { sent.push(request); },
-    aiModeMemory: () => ({}),
     modelChoices: () => [],
     fieldLinks: () => ({}),
     openMapModal: dialog => { view.dialog = dialog; }
   });
   view.selection.replaceMulti(['a']);
   view.openMultiResearch();
-  view.dialog.submit({ requirements: 'x', researchMode: 'research', researchDepth: 'normal', imageSearch: true });
+  view.dialog.submit({ requirements: 'x' });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(JSON.parse(JSON.stringify(sent[0].referenceGroups)), MAP_GROUPS, 'dialog: map sources');
   // The batch the dialog started is what "retry with another provider" repeats: sources and requirements stay, the model changes.
@@ -186,23 +175,20 @@ test('chat edit_topic_note write-back runs the research canonical Detail step be
   assert.equal(await intakeAiMarkdownChecked('body', { kind: 'chat-topic-detail' }, undefined), 'body');
 });
 
-test('chat research_standard builds the same mode settings as the dialog, and remembers by the same rule', () => {
+test('chat research_standard builds the same research settings as the dialog, whatever mode the reply names', () => {
   const { chatResearchRequest } = S.load('core/map-chat-plan.ts');
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: 'extra' };
-  for (const mode of ['quick', 'standard']) {
-    const dialog = aiModeOptions(mode);
-    const chat = chatResearchRequest({ ...action, mode }, undefined, m => aiModeOptions(m));
+  const dialog = aiModeOptions();
+  for (const mode of ['', 'quick', 'standard']) {
+    const chat = chatResearchRequest({ ...action, mode, needsWeb: mode === 'quick' }, () => aiModeOptions());
     for (const key of ['researchMode', 'researchDepth', 'mapAiMode']) assert.equal(chat[key], dialog[key], `${mode}: ${key}`);
   }
-  // Nothing named: the map's mode, then Quick (as the dialog preselects).
-  assert.equal(chatResearchRequest(action, 'standard', m => aiModeOptions(m)).mapAiMode, 'standard');
-  assert.equal(chatResearchRequest(action, undefined, m => aiModeOptions(m)).mapAiMode, 'quick');
+  assert.equal(chatResearchRequest(action, () => aiModeOptions(true, true, 'deep')).researchDepth, 'deep', 'the chat follows the depth setting');
 });
 
-test('research all sends the same mode settings as the dialog and remembers the mode on the map', async () => {
+test('research all sends no mode of its own: every leaf takes the quality settings, and carries the map sources', async () => {
   const { view } = fixture(true, true, 'deep');
   const sent = [];
-  const remembered = [];
   Object.assign(view, {
     researchAllRuns: { begin: () => new AbortController(), end: () => {}, isRunning: () => false },
     researchAllKey: () => 'all',
@@ -215,67 +201,59 @@ test('research all sends the same mode settings as the dialog and remembers the 
       { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },
       { id: 'a', parentId: 'r', title: 'Topic', summary: '', researched: false }
     ],
-    aiModeMemory: () => ({ rememberAiMode: async mode => { remembered.push(mode); } }),
     startMultiResearch: async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); }
   });
-  for (const [mode, dialogMode] of [['local', 'quick'], ['research', 'standard']]) {
-    await view.startResearchAll(mode);
-    const dialog = view.modeOptions(dialogMode);
-    const request = sent.at(-1);
-    assert.equal(request.researchMode, dialog.researchMode, `${mode}: researchMode`);
-    // The batch states no depth of its own; choicesFor then takes the setting, which is what the dialog preselects too.
-    assert.equal(request.researchDepth ?? view.plugin.settings.researchDepth, 'deep', `${mode}: researchDepth follows the setting`);
-    assert.deepEqual(JSON.parse(JSON.stringify(request.referenceGroups)), MAP_GROUPS, `${mode}: map sources`);
-    assert.equal(remembered.at(-1), dialogMode, `${mode}: remembered on the map`);
-  }
+  await view.startResearchAll();
+  const request = sent.at(-1);
+  for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in request, false, `no ${key}: the batch reads the settings`);
+  assert.deepEqual(JSON.parse(JSON.stringify(request.referenceGroups)), MAP_GROUPS, 'map sources');
+  assert.equal(view.modeOptions().researchDepth, 'deep');
 });
 
-test('Quick never asks for videos or images, whatever the settings say; the default of the setting is on', () => {
-  for (const kind of ['research', 'subtopic'])
-    for (const on of [true, false]) {
-      const quick = aiModeOptions('quick', on, on);
-      assert.equal(quick.videoMode, 'off', `quick ${kind} ${on}`);
-      assert.equal(quick.visualMode, 'off');
-      assert.equal(aiModeOptions('standard', true, on).videoMode, on ? 'on' : 'off');
-    }
-  assert.equal(aiModeOptions('standard').videoMode, 'on', 'findVideos defaults to on');
+test('images and videos follow the find-images / find-videos settings on every research (no Quick exception); both default to on', () => {
+  for (const on of [true, false]) {
+    const options = aiModeOptions(on, on);
+    assert.equal(options.visualMode, on ? 'on' : 'off'); assert.equal(options.videoMode, on ? 'on' : 'off');
+    assert.equal(options.researchMode, 'research'); assert.equal(options.searchOptional, true);
+  }
+  assert.equal(aiModeOptions().videoMode, 'on', 'findVideos defaults to on'); assert.equal(aiModeOptions().visualMode, 'on');
 });
 
 test('every research entry in the view builds its mode settings through modeOptions; aiModeOptions is called only inside it', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const calls = [...src.matchAll(/aiModeOptions\(/g)].map(m => m.index);
-  const inside = calls.filter(at => /private modeOptions\(mode: MapAiMode\)/.test(src.slice(Math.max(0, at - 260), at)));
+  const inside = calls.filter(at => /private modeOptions\(\): AiModeOptions/.test(src.slice(Math.max(0, at - 260), at)));
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');
   assert.equal(inside.length, 1);
   const uses = [...src.matchAll(/this\.modeOptions\(/g)].length;
-  // topic chat, re-run Standard, outline import (new map, into a map), expand new subtopics, batch choices, chat builders (2).
-  assert.ok(uses >= 8, `modeOptions is used by every research entry (found ${uses})`);
+  // topic chat, outline import (new map, into a map), expand new subtopics, batch choices, chat builder.
+  assert.ok(uses >= 6, `modeOptions is used by every research entry (found ${uses})`);
   // The setting is read in one place only.
-  assert.equal([...src.matchAll(/settings\.researchDepth/g)].length, 1, 'only choicesFor falls back to it; modeOptions destructures it');
+  assert.equal([...src.matchAll(/settings\.researchDepth|researchDepth \} = this\.plugin\.settings/g)].length, 1, 'only modeOptions reads it');
+  // The brief research of new subtopics asks for charts like every research; the depth rule in researchChild turns them off for "fast".
+  assert.match(src, /\{ \.\.\.pendingOptions, sharedReferenceCondense: sources\.sharedCondense \},\s*true,/, 'brief research passes charts true');
+  assert.equal([...src.matchAll(/researchDepth !== "fast"/g)].length, 2, 'researchChild and the topic chat apply the depth rule');
 });
 
-test('chat one-time words: imagesOff, videos and videosOff become imagesOff, videosRequired and videosOff on a Standard request only; images and videos asked for mean Standard; nothing is saved', () => {
+test('chat one-time words: imagesOff, videos and videosOff become imagesOff, videosRequired and videosOff on every request; nothing is saved', () => {
   const { chatResearchRequest, withChatImages } = S.load('core/map-chat-plan.ts');
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: 'x', images: false };
-  const build = (fields, map) => chatResearchRequest({ ...action, ...fields }, map, m => aiModeOptions(m));
-  const plain = value => JSON.parse(JSON.stringify(value));
-  const off = build({ mode: 'standard', imagesOff: true, videosOff: true });
+  const build = fields => chatResearchRequest({ ...action, ...fields }, () => aiModeOptions());
+  const off = build({ imagesOff: true, videosOff: true });
   assert.equal(off.imagesOff, true); assert.equal(off.videosOff, true); assert.equal('videosRequired' in off, false);
-  const on = build({ mode: 'standard', videos: true });
+  const on = build({ videos: true });
   assert.equal(on.videosRequired, true); assert.equal('imagesOff' in on, false); assert.equal('videosOff' in on, false);
+  // Whatever mode the reply names, the words count (the mode is ignored).
+  const quick = build({ mode: 'quick', imagesOff: true, videos: true });
+  assert.equal(quick.imagesOff, true); assert.equal(quick.videosRequired, true);
   // Nothing said: the request is exactly as before.
-  const none = build({ mode: 'standard' });
+  const none = build({});
   for (const key of ['imagesOff', 'videosRequired', 'videosOff']) assert.equal(key in none, false, key);
-  // Quick keeps none of them.
-  const quick = plain(build({ mode: 'quick', imagesOff: true, videos: true, videosOff: true }));
-  for (const key of ['imagesOff', 'videosRequired', 'videosOff']) assert.equal(key in quick, false, `quick ${key}`);
-  // Asking for videos is a web signal like needsWeb: with no mode named, the research is Standard.
-  assert.equal(build({ videos: true }, 'quick').mapAiMode, 'standard');
-  assert.equal(build({}, 'quick').mapAiMode, 'quick');
   // "No pictures this time" is not turned back on by the chat's find-images default.
-  const withFlag = withChatImages([{ ...action, mode: 'standard', imagesOff: true }, { ...action, mode: 'standard' }], true);
+  const withFlag = withChatImages([{ ...action, imagesOff: true }, { ...action }, { ...action, mode: 'quick' }], true);
   assert.equal(withFlag[0].images, false);
   assert.equal(withFlag[1].images, true);
+  assert.equal(withFlag[2].images, true, 'a Quick-named reply is still researched with images');
 });
 
 test('settings: findVideos defaults to on, an old saved file without it loads as on, an old mapChatFindImages false stays false', () => {

@@ -510,6 +510,7 @@ export function assembleTaskPrompt(
   }
   add(fixed(quick ? quickGuidance(context, language) : researchGuidance(context, language), "research-guidance"));
   for (const guidance of visualGuidance(context, language)) add(fixed(guidance, "visual-guidance"));
+  if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));
   add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
   const detailLabel = updateMode === "top" && (isGeneral || step === "synthesize") ? LABEL_DETAIL_TOP : LABEL_DETAIL;

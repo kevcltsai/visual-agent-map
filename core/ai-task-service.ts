@@ -56,6 +56,7 @@ import { repairCounts } from "./steps/task/fragments";
 import { createTaskStep, taskStepId, type TaskStepRole } from "./steps/task/step";
 import { chartStep, ChartRejected } from "./steps/chart/step";
 import { applyCharts, existingDiagrams, type ChartCode } from "./steps/chart/insert";
+import { localDate } from "./map-chat-transcript";
 import { readerFacingDetail } from "./steps/task/render";
 import { chartsWanted, selectionFromContext } from "./steps/task/assemble";
 import { renderTaskSteer } from "./steps/task-steer/steer";
@@ -104,6 +105,8 @@ interface AttemptSetup {
 export interface AiTaskServiceOptions {
   /** Clock of the first-event watchdog. Absent: the real one. */
   clock?: AttemptClock;
+  /** The local date (YYYY-MM-DD) a prompt states when the request names none. Absent: the machine's local date. */
+  today?: () => string;
   pluginDirectory: () => string;
   language: () => UiLanguage;
   defaultReasoning: () => ReasoningLevel;
@@ -205,7 +208,7 @@ export class AiTaskService {
     const referencePass = role === "reference-extract" || role === "reference-reduce";
     if (!referencePass && sourceBudgetTokens(input.sourceContext) > SOURCE_CONTEXT_TOKEN_BUDGET)
       throw new Error(t("ui.source_context_exceeds_budget"));
-    let context = input;
+    let context = input.today ? input : { ...input, today: this.options.today?.() ?? localDate(new Date()) };
     // Full-text blocks are program-owned: the model sees a placeholder, never the fetched text, and the blocks go back after the reply.
     const ownsFullText = readerFacingDetail(input) && !input.countRepair;
     const priorFullText = ownsFullText
@@ -290,8 +293,8 @@ export class AiTaskService {
 
     console.debug("Visual Agent Map AI metrics", prepared.metrics);
     // A standard research (Research mode of a plain task, not a helper request): its web retrievals are counted for
-    // the result, and it must make at least one, whatever its answer length (the short overview of a Standard subtopic research
-    // included). A Quick run is not in Research mode, so it neither searches nor is checked.
+    // the result. It must make at least one only where the caller does not set `searchOptional` (argument-map evidence,
+    // picture-book author); every other run lets the AI decide. A local run is not in Research mode, so it is not checked.
     const countsWeb =
       (context.mode ?? "task") === "task" &&
       context.researchMode === "research" &&
@@ -299,12 +302,14 @@ export class AiTaskService {
       !input.countRepair;
     // The picture-book's in-place fix edits a chapter that was researched when it was written: no retrieval is not a failure there (live v6).
     const requiresWeb = countsWeb && !context.searchOptional;
+    // Any run that may search the web (a research, an expansion, a brief research; not a helper request).
+    const webEnabled = context.researchMode !== "local" && role === undefined && !input.countRepair;
     let retrievals = 0;
     // Research web events support source proof, video validation and full-text retrieval.
     const webEvents: CodexWebSearchEvent[] = [];
     // A standard research that asks for a file's full text: the raw files the provider opened are fetched after the reply.
     const fullText = countsWeb && readerFacingDetail(input) && wantsFullText(context);
-    const webHook: ((event: CodexWebSearchEvent) => void) | undefined = countsWeb
+    const webHook: ((event: CodexWebSearchEvent) => void) | undefined = webEnabled
       ? event => {
           if (event.method === "item/completed") retrievals++;
           // Kept for the argument proof and for the video check below (only the pages this call opened may be embedded).
@@ -336,7 +341,12 @@ export class AiTaskService {
               )
             }
           : {}),
-        ...(requiresWeb ? { webSearchOnly: true } : {}),
+        // The web is offered but not required (searchOptional, expansion): keep the web-only tool sandbox, accept 0 retrievals.
+        ...(requiresWeb
+          ? { webSearchOnly: true }
+          : webEnabled && (context.mode === undefined || context.mode === "task" || context.mode === "decompose")
+            ? { webSearchOnly: true, optionalWebSearch: true }
+            : {}),
         onAccepted: accepted,
         // Search depth guides investigation; it does not impose a per-task query cap.
         // Codex uses 0 as no steering budget; Claude receives webSearch separately.

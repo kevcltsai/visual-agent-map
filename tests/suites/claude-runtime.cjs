@@ -103,6 +103,11 @@ test('Claude CLI uses the local structured-output interface with tools restricte
   assert.equal(webArgs[webArgs.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.equal(webArgs[webArgs.indexOf('--allowedTools') + 1], 'WebSearch,WebFetch');
   assert.doesNotMatch(webArgs.join(' '), /\b(Bash|Read|Write|Edit|Agent)\b/);
+  const searchOnlyArgs = claudeTaskArgs('opus', 'high', schema, true, false);
+  assert.equal(searchOnlyArgs[searchOnlyArgs.indexOf('--tools') + 1], 'WebSearch', 'webFetch false: search only (annotation runs carry note text)');
+  assert.equal(searchOnlyArgs[searchOnlyArgs.indexOf('--allowedTools') + 1], 'WebSearch');
+  assert.doesNotMatch(searchOnlyArgs.join(' '), /WebFetch/);
+  assert.equal(claudeTaskArgs('opus', 'high', schema, false, false)[claudeTaskArgs('opus', 'high', schema, false, false).indexOf('--tools') + 1], '', 'no web at all stays no tools');
   const runtime = new ClaudeCodeCliRuntime({ executable: '/usr/local/bin/claude', cwd: '/plugin', env: {}, spawn });
   const raw = await runtime.runTask('VAM prompt', 'sonnet', 'medium', schema, { searchBudget: 0 });
   assert.equal(cwd, '/plugin'); assert.equal(prompt, 'VAM prompt');

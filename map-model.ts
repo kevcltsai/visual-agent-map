@@ -53,7 +53,7 @@ export interface MapDocument {
    * language. Any content language, including the follow-the-input row. Unknown values are ignored (dropped on read).
    */
   outputLanguage?: ContentLanguage;
-  /** The AI mode (Quick or Standard) last used to run a research or expansion in this map; the dialogs' default. Unknown values are ignored (dropped on read). */
+  /** Legacy: the AI mode an older version remembered for this map. No longer read or written (the web is always available, D-2026-12-02); an existing value stays in the file. Unknown values are dropped on read. */
   aiMode?: MapAiMode;
   /** How the map is laid out; absent means "right". Unknown values are ignored (dropped on read). */
   layout?: MapLayout;

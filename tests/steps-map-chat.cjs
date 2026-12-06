@@ -7,7 +7,7 @@ const { estimateTokens } = load('ai/context-builder.ts');
 const { MAP_CHAT_TOKEN_BUDGET, renderMapChatSteer, mapChatStep, parseMapChat, MAP_CHAT_SCHEMA, MAP_CHAT_ACTION_KINDS, MAP_RUN_ACTIONS, MapChatError } = load('core/steps/map-chat/step.ts');
 const { buildMapChatContext, contentHash, isMdStale, MAP_CHAT_MAP_TITLE_LIMIT } = load('core/map-chat-context.ts');
 const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
-const { estimateChatCalls, isInsideMapFolder, planFor, matchMapTitle, chatResearchRequest, chatResearchMode, withChatImages, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
+const { estimateChatCalls, isInsideMapFolder, planFor, matchMapTitle, chatResearchRequest, withChatImages, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
 const { guardMapChatWrite, normalizeVaultPath, applyMdEdit } = load('core/map-chat-guard.ts');
 const { mapChatSourceMaterial, mapSourcePaths, MAP_CHAT_SOURCE_CHAR_LIMIT } = load('core/map-chat-sources.ts');
 const { scrubReferenceGroups } = load('core/source-gateway.ts');
@@ -784,7 +784,8 @@ test('B1 plan: 10 research targets need a plan, 9 do not; no targets means the s
   assert.equal(MAP_CHAT_PLAN_RESEARCH_LIMIT, 10);
   assert.equal(plan([researchOn(ids(9))]), null);
   assert.deepEqual(plain(plan([researchOn(ids(10))], {}, { mapAiMode: 'standard' })), { reasons: ['many_research'], estimatedCalls: 20 }, 'Standard: each research is its main call plus the diagram call');
-  assert.deepEqual(plain(plan([researchOn(ids(10))])), { reasons: ['many_research'], estimatedCalls: 10 }, 'no map mode = Quick: one call each, no diagram');
+  assert.deepEqual(plain(plan([researchOn(ids(10))])), { reasons: ['many_research'], estimatedCalls: 20 }, 'no map mode = Standard (web default): main call plus diagram call each');
+  assert.deepEqual(plain(plan([researchOn(ids(10))], {}, { mapAiMode: 'quick' })), { reasons: ['many_research'], estimatedCalls: 20 }, 'a remembered Quick map no longer changes the count (D-2026-12-02): main call plus diagram call each');
   assert.deepEqual(plain(plan([researchOn([])], { selectedCount: 10 }).reasons), ['many_research']);
   assert.equal(plan([researchOn([])], { selectedCount: 9 }), null);
   assert.deepEqual(plain(plan([{ kind: 'select_topics', nodeIds: ids(12), all: false }, researchOn([])]).reasons), ['many_research'], 'a select_topics before it sets the selection');
@@ -802,12 +803,13 @@ test('B1/B2 plan: the estimate counts research and synthesis (main call plus dia
   const standard = { mapAiMode: 'standard' };
   assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, standard), 6, 'Standard, three topics: three research calls and three diagram calls');
   assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { ...standard, diagrams: false }), 3, 'with "Add diagrams after research" off there is no diagram call');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })]), 3, 'no map mode = Quick: one call each, no diagram call');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'quick' })], 0, standard), 1, 'a named Quick beats the map Standard');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'standard' })], 0, { mapAiMode: 'quick' }), 2, 'a named Standard beats the map Quick');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })]), 2, 'needsWeb with no map mode: Standard, research plus diagram call');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true, mode: 'quick' })], 0, standard), 1, 'a named Quick beats needsWeb');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })], 0, { mapAiMode: 'quick', diagrams: false }), 1, 'needsWeb with diagrams off: no diagram call');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })]), 6, 'no map mode = Standard (web default): research plus diagram call each');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { mapAiMode: 'quick' }), 6, 'a remembered Quick map no longer changes the count: research plus diagram call each');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'quick' })], 0, standard), 2, 'a named Quick is ignored (D-2026-12-02): research plus diagram call');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'standard' })], 0, { mapAiMode: 'quick' }), 2, 'a remembered Quick map is ignored');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })]), 2, 'research plus diagram call');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true, mode: 'quick' })], 0, standard), 2, 'a named Quick is ignored');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })], 0, { mapAiMode: 'quick', diagrams: false }), 1, 'diagrams off: no diagram call');
   assert.equal(estimate([run('expand', { nodeIds: ['x', 'y'] })]), 4, 'expand: two outline calls per card (the ask-again when a summary is missing is counted, R1 L3)');
   assert.equal(estimate([run('expand')], 4), 8, 'no targets = the selection');
   assert.equal(estimate([run('merge')]), 1);
@@ -840,12 +842,12 @@ test('B2 schema: mode (quick|standard|"") and images (boolean) are in the strict
   // "rewrite" and the one-time image/video overrides are optional (a missing one is false); strict output makes them required and nullable (see the rewrite test).
   for (const key of Object.keys(entry.properties).filter(key => !MAP_CHAT_OPTIONAL.includes(key))) assert.ok(entry.required.includes(key), `${key} is required (strict schema)`);
 });
-test('B2 parser: a research keeps mode, images and the extra requirement (direction); Quick never keeps images', () => {
+test('B2 parser: a research keeps mode, images and the extra requirement (direction); images are kept whatever mode was named (D-2026-12-02)', () => {
   const [kept] = parse(reply(researchItem({ mode: 'standard', images: true, direction: ' only after 2020 ' }))).actions;
   assert.equal(kept.mode, 'standard'); assert.equal(kept.images, true); assert.equal(kept.direction, 'only after 2020'); assert.equal('depth' in kept, false);
   for (const mode of ['quick', 'standard', '']) assert.equal(parse(reply(researchItem({ mode }))).actions[0].mode, mode);
   const quick = parse(reply(researchItem({ mode: 'quick', images: true }))).actions[0];
-  assert.equal(quick.images, false, 'a Quick research never looks for images');
+  assert.equal(quick.images, true, 'the named mode is ignored: images asked are kept');
 });
 test('B2 parser counterexample: mode "ultra" drops the research as bad_value', () => {
   const result = parse(reply(researchItem({ mode: 'ultra' }), researchItem({ mode: 'quick' })));
@@ -889,28 +891,23 @@ test('P1 needsWeb: strict schema field; only a boolean true counts; a missing fi
   assert.equal(parse(reply(researchItem())).actions[0].needsWeb, undefined, 'an older reply has no needsWeb: parses, false');
   assert.equal(parse(reply(item('run_map_action', { action: 'expand', nodeIds: ['a'], needsWeb: true }))).actions[0].needsWeb, undefined, 'only a research reads it');
 });
-test('P1 research mode order: named mode > needsWeb (Standard) > map mode > Quick; the user saying quick stays quick', () => {
+test('requirement change D-2026-12-02: a research request ignores the reply\'s mode and needsWeb (the web is always available, the AI decides)', () => {
   const act = (fields = {}) => parse(reply(researchItem(fields))).actions[0];
-  const web = { needsWeb: true };
-  assert.equal(chatResearchMode(act(web), undefined), 'standard');
-  assert.equal(chatResearchMode(act(web), 'quick'), 'standard', 'needsWeb beats the remembered Quick');
-  assert.equal(chatResearchMode(act({ ...web, mode: 'quick' }), 'standard'), 'quick', 'the user said quick: still quick');
-  assert.equal(chatResearchMode(act(), 'standard'), 'standard', 'only "research" and no web signal: the remembered mode');
-  assert.equal(chatResearchMode(act(), 'quick'), 'quick'); assert.equal(chatResearchMode(act(), undefined), 'quick');
-  assert.equal(chatResearchMode(act({ needsWeb: 'true' }), 'quick'), 'quick', 'the string "true" is not a web signal');
-  const ask = chatResearchRequest(act(web), 'quick', mode => aiModeOptions(mode));
-  assert.equal(ask.mapAiMode, 'standard'); assert.equal(ask.researchMode, 'research');
+  for (const fields of [{ needsWeb: true }, { mode: 'quick' }, { mode: 'standard' }, { needsWeb: true, mode: 'quick' }, {}]) {
+    const ask = chatResearchRequest(act(fields), () => aiModeOptions());
+    assert.equal(ask.mapAiMode, 'standard', JSON.stringify(fields)); assert.equal(ask.researchMode, 'research', JSON.stringify(fields));
+  }
 });
-test('find images (owner 2026-12-03): on, a research looks for pictures and so runs Standard; Quick stays Quick without pictures; off, other actions and an already-true research are unchanged', () => {
+test('find images (owner 2026-12-03): on, a research looks for pictures; off, other actions and an already-true research are unchanged', () => {
   const act = (fields = {}) => parse(reply(researchItem(fields))).actions[0];
   const expand = parse(reply(item('run_map_action', { action: 'expand', nodeIds: ['a'] }))).actions[0];
   const plainAct = act(), quick = act({ mode: 'quick' }), already = act({ images: true });
   const list = [plainAct, quick, expand, already];
   assert.equal(withChatImages(list, false), list, 'off: the same list');
   const on = withChatImages(list, true);
-  assert.equal(on[0].images, true); assert.equal(chatResearchMode(on[0], 'quick'), 'standard', 'pictures need the web search');
+  assert.equal(on[0].images, true);
   assert.equal(plainAct.images === true, false, 'the parsed action is not changed in place');
-  assert.equal(on[1], quick, 'the user said quick: no pictures'); assert.equal(chatResearchMode(on[1], 'standard'), 'quick');
+  assert.equal(on[1].images, true, 'the reply\'s mode is ignored: the switch applies to every research');
   assert.equal(on[2], expand, 'not a research'); assert.equal(on[3], already, 'already asks for pictures: the same object');
 });
 test('P1 prompt (zh and en): complete is defined, later steps are not promised, the old "building a tree needs no research" is gone, needsWeb is described', () => {
@@ -926,7 +923,7 @@ test('rewrite: optional schema field (one action without it does not send the re
   for (const value of ['true', 1, 'yes', null, false, undefined]) assert.equal(parse(reply(researchItem({ rewrite: value }))).actions[0].rewrite, undefined, String(value));
   assert.equal(parse(reply(researchItem())).actions[0].rewrite, undefined, 'an older reply has no rewrite: parses, false');
   assert.equal(parse(reply(item('run_map_action', { action: 'expand', nodeIds: ['a'], rewrite: true }))).actions[0].rewrite, undefined, 'only a research reads it');
-  const ask = fields => chatResearchRequest(parse(reply(researchItem(fields))).actions[0], 'quick', mode => aiModeOptions(mode));
+  const ask = fields => chatResearchRequest(parse(reply(researchItem(fields))).actions[0], () => aiModeOptions());
   assert.equal(ask({ rewrite: true }).rewrite, true);
   assert.equal('rewrite' in ask({ rewrite: false }), false, 'false: the request is exactly as before');
 });
@@ -935,21 +932,16 @@ test('rewrite prompt (zh and en): rewrite is only for an explicit whole-note rew
   for (const pattern of [/rewrite \(research_standard only: true only when the user explicitly asks for the whole note to be rewritten/, /"otherProvider":false,"rewrite":false/, /with rewrite=true and let the research write the new note; do not write the new note yourself or delete or edit the old text with edit_topic_note or edit_md_file/]) assert.match(en, pattern, String(pattern));
   for (const pattern of [/rewrite（只用於 research_standard：只有使用者明確要求整篇重寫/, /"otherProvider":false,"rewrite":false/, /設 rewrite=true，由研究寫出新筆記；不要自己用 edit_topic_note 或 edit_md_file 寫新筆記/]) assert.match(zh, pattern, String(pattern));
 });
-test('D-231 mode resolution: a named mode > the map mode > Quick; the all-new-cards rule is gone', () => {
+test('D-2026-12-02 research request: mode and map mode no longer matter; images only when asked; requirements carry the direction', () => {
   const action = (fields = {}) => parse(reply(researchItem(fields))).actions[0];
-  const ask = (fields, mapMode) => chatResearchRequest(action(fields), mapMode, mode => aiModeOptions(mode));
-  assert.equal(ask({ mode: 'quick' }, 'standard').mapAiMode, 'quick', 'named Quick + map Standard = Quick');
-  assert.equal(ask({}, 'standard').mapAiMode, 'standard', 'only "research" + map Standard = Standard');
-  assert.equal(ask({}, undefined).mapAiMode, 'quick', 'only "research" + map without a mode = Quick');
-  assert.equal(ask({ mode: 'standard' }, 'quick').mapAiMode, 'standard', 'named Standard + map Quick = Standard');
-  assert.deepEqual(plain(ask({}, undefined)), { mapAiMode: 'quick', researchMode: 'local', researchDepth: 'normal', requirements: '', imageSearch: false });
-  assert.deepEqual(plain(ask({ mode: 'standard' }, undefined)), { mapAiMode: 'standard', researchMode: 'research', researchDepth: 'normal', requirements: '', imageSearch: false });
-  assert.equal(ask({ mode: 'standard', images: true, direction: 'recent only' }).imageSearch, true, 'Standard: images when asked');
+  const ask = fields => chatResearchRequest(action(fields), () => aiModeOptions());
+  assert.deepEqual(plain(ask({})), { mapAiMode: 'standard', researchMode: 'research', researchDepth: 'normal', requirements: '', imageSearch: false });
+  assert.deepEqual(plain(ask({ mode: 'standard' })), { mapAiMode: 'standard', researchMode: 'research', researchDepth: 'normal', requirements: '', imageSearch: false });
+  assert.equal(ask({ mode: 'quick' }).mapAiMode, 'standard', 'the user said quick: the mode field is ignored');
+  assert.equal(ask({ mode: 'standard', images: true, direction: 'recent only' }).imageSearch, true, 'images when asked');
   assert.equal(ask({ mode: 'standard', images: true, direction: 'recent only' }).requirements, 'recent only');
-  assert.equal(ask({ mode: 'quick', images: true }, 'standard').imageSearch, false, 'the user said quick: never images');
-  assert.equal(ask({ images: true }, 'quick').mapAiMode, 'standard', 'images asked, no mode named: Standard even on a Quick map');
-  assert.equal(ask({ images: true }, 'quick').imageSearch, true, 'images asked on a Quick map: images are searched');
-  assert.equal(ask({ images: true }, undefined).imageSearch, true, 'images asked, map without a mode: images are searched');
+  assert.equal(ask({ mode: 'quick', images: true }).imageSearch, true, 'images asked: images are searched whatever mode was named');
+  assert.equal(ask({ images: true }).imageSearch, true);
 });
 test('B2 plan counterexample: researching 9 cards the reply created needs no plan, 10 do (the research limit counts new: targets too)', () => {
   const news = count => researchOn(Array.from({ length: count }, (_, i) => `new:n${i}`));
@@ -959,10 +951,11 @@ test('B2 plan counterexample: researching 9 cards the reply created needs no pla
 });
 test('B2 prompt: research options, "research only when asked", headless integration and the structure-tidy rules are in both languages', () => {
   const en = mapChatStep.render(request({ language: 'en' }));
-  for (const pattern of [/mode \(research_standard only/, /images \(research_standard only/, /extra requirements for the research/, /add research_standard when the user asked for research/, /"new:<ref>" in the nodeIds of research_standard/, /no dialog opens/, /multi-level outline expansion/, /quick research/, /standard research/, /use only move_topic, run_map_action with merge, rename_topic and delete_topic/, /Prefer merging and moving/, /"mode":"","images":false/]) assert.match(en, pattern, String(pattern));
+  for (const pattern of [/mode \(always an empty string/, /images \(research_standard only/, /extra requirements for the research/, /add research_standard when the user asked for research/, /"new:<ref>" in the nodeIds of research_standard/, /no dialog opens/, /multi-level outline expansion/, /use only move_topic, run_map_action with merge, rename_topic and delete_topic/, /Prefer merging and moving/, /"mode":"","images":false/]) assert.match(en, pattern, String(pattern));
   const zh = mapChatStep.render(request({ language: 'zh-TW' }));
-  for (const pattern of [/mode（只用於 research_standard/, /images（只用於 research_standard/, /使用者要求研究或查資料時加 research_standard/, /不會開對話框/, /多層大綱展開/, /快速研究/, /標準研究/, /只用 move_topic、run_map_action 的 merge、rename_topic 與 delete_topic/, /優先用合併與移動/, /"mode":"","images":false/]) assert.match(zh, pattern, String(pattern));
+  for (const pattern of [/mode（一律留空字串/, /images（只用於 research_standard/, /使用者要求研究或查資料時加 research_standard/, /不會開對話框/, /多層大綱展開/, /只用 move_topic、run_map_action 的 merge、rename_topic 與 delete_topic/, /優先用合併與移動/, /"mode":"","images":false/]) assert.match(zh, pattern, String(pattern));
   for (const text of [en, zh]) assert.doesNotMatch(text, /open the synthesis dialog|開啟選取議題的整合|開啟整合對話框/i);
+  assert.doesNotMatch(en, /quick research|standard research/i, 'no web choice is offered (D-2026-12-02)'); assert.doesNotMatch(zh, /快速研究|標準研究/);
 });
 test('B2 structure tidy: no action kind or run action opens the structure-review window', () => {
   for (const name of [...MAP_CHAT_ACTION_KINDS, ...MAP_RUN_ACTIONS]) assert.doesNotMatch(name, /structure|review|suggest/i, name);
@@ -1049,7 +1042,7 @@ test('B3 web flags: the chat request is text only with no search budget; the pic
   assert.ok(/this\.runMarkdownContextAi\(prepared, model, signal, undefined, true\)/.test(body), 'web search on; the usage notice was asked by the caller, so not twice');
   assert.ok(!/runConfirmedMarkdownContextAi/.test(body));
   const markdownStart = main.indexOf('private async runMarkdownContextAi'); const markdown = main.slice(markdownStart, markdownStart + 4000);
-  assert.ok(/textOnly: !webSearch && !generateImage/.test(markdown) && /webSearchOnly: webSearch/.test(markdown), 'webSearch=true turns web search on for that call only');
+  assert.ok(/textOnly: !searching && !generateImage/.test(markdown) && /webSearchOnly: searching/.test(markdown) && /searching = webSearch \|\| optionalWeb !== undefined/.test(markdown), 'webSearch=true (or the optional web of annotation runs) turns web search on for that call only');
 });
 test('B3 loadableImages: timers and listeners are cleared when a probe finishes and when the search is aborted', async () => {
   const timers = new Map(); let nextTimer = 1;
@@ -2033,7 +2026,7 @@ test('auto-apply plan (d): estimateChatCalls is what planFor counts; call_budget
   assert.equal(estimateChatCalls(acts, autoCtx, {}), 4 + 2 + 1 + 2 + 3);
   assert.equal(estimateChatCalls(acts, autoCtx, { diagrams: false }), 2 + 2 + 1 + 1 + 3);
   assert.equal(estimateChatCalls([{ kind: 'select_topics', nodeIds: ['a', 'b'], all: false }, autoRun('expand', [])], autoCtx), 4, 'selection');
-  assert.equal(estimateChatCalls([autoRun('research_standard', [])], { selectedCount: 3 }, { mapAiMode: 'quick' }), 3);
+  assert.equal(estimateChatCalls([autoRun('research_standard', [])], { selectedCount: 3 }, { mapAiMode: 'quick' }), 6, 'the remembered mode no longer changes the count');
   assert.equal(estimateChatCalls([], autoCtx), 0);
   const exp = n => [autoRun('expand', Array.from({ length: n }, (_, i) => 'n' + i))];
   assert.equal(autoPlan(exp(150)), null, '300 exactly is allowed');
@@ -2319,4 +2312,13 @@ test('add_child with summary plus stray content stays an ordinary card and its n
   assert.equal(result.actions.length, 2);
   assert.equal(result.actions[0].livingPrompt, undefined);
   assert.equal(result.actions[1].parentId, 'new:p');
+});
+
+test("map chat prompt states today's date in both languages (an explicit date wins, the clock fills the rest)", () => {
+  const context = buildMapChatContext({ mapTitle: 'M', outline, selected: [], references: [], snippets: [], files: [], history: [] });
+  for (const language of ['en', 'zh-TW']) {
+    const request = { language, message: 'hi', context, model: 'm', reasoning: 'low' };
+    assert.match(buildMapChatPrompt(request), /Today's date: \d{4}-\d{2}-\d{2}\.\n\nContext/);
+    assert.ok(buildMapChatPrompt({ ...request, today: '2030-02-03' }).includes("Today's date: 2030-02-03.\n\nContext"), language);
+  }
 });

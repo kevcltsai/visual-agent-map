@@ -180,14 +180,11 @@ test('locking from the view while the AI runs stops the task through Stop: no wr
   assert.equal((await h.repo.readNote(a.path)).aiLocked, true, 'redo locks again');
 });
 
-test('the view entries refuse a locked topic before the AI: re-run Standard, the topic chat and multi research', async () => {
+test('the view entries refuse a locked topic before the AI: the topic chat and multi research', async () => {
   const h = await harness(['A', 'B']);
   const [a, b] = h.nodes;
   await h.view.setAiLock([a], true);
-  h.view.rerunStandard(a);
-  await until(() => h.notices.length >= 1);
-  assert.match(h.notices.at(-1), LOCKED_NOTICE);
-  h.notices.length = 0;
+  assert.equal(h.view.rerunStandard, undefined, 'the re-run with Standard entry is gone');
   let pending;
   h.view.enqueue = fn => { pending = fn(); };
   h.view.openTopicChat(a);

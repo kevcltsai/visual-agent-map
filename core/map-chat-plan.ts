@@ -175,10 +175,8 @@ export interface MapChatPlan {
   /** Every condition that holds, in a fixed order. */
   reasons: MapChatPlanReason[];
   /**
-   * AI calls the actions start, counted at least (B2): each Standard research target is its main call plus the diagram call that
-   * follows the write (`options.diagrams`, on by default); a Quick research target is one call (it adds no diagram). The mode is the
-   * one the action names, then `options.mapAiMode`, then Quick (a standard research that found nothing on the web is sent once
-   * more, which is a retry and is not counted). Each synthesize is one integration call plus the
+   * AI calls the actions start, counted at least (B2): each research target is its main call plus the diagram call that
+   * follows the write (`options.diagrams`, on by default). Each synthesize is one integration call plus the
    * same diagram call: B2 starts it without a dialog and without the directions step. An expand is {@link MAP_CHAT_EXPAND_CALLS_PER_CARD} outline calls per
    * card it is asked for (the second is the ask-again when a summary is missing; its subtopics are added without further AI calls), one for a merge, one for each card a find_images targets and one for a place_image (the loadable-image check is not an AI call). Writes to cards and notes, create_map, open_map and the view operations are 0.
    * The chat reply itself is not counted.
@@ -224,12 +222,12 @@ const isPlaceImage = (action: MapChatAction): boolean => action.kind === "place_
 
 /**
  * AI calls the actions start, counted at least (see {@link MapChatPlan.estimatedCalls}). `diagrams` is the "Add diagrams after
- * research" setting (on unless false); `mapAiMode` is the mode a research action falls back to.
+ * research" setting (on unless false).
  */
 export function estimateChatCalls(
   actions: readonly MapChatAction[],
   context: Pick<PlanContext, "selectedCount"> & Partial<Pick<PlanContext, "parents">>,
-  options: { diagrams?: boolean; mapAiMode?: MapAiMode } = {}
+  options: { diagrams?: boolean } = {}
 ): number {
   const perTask = mapChatCallsPerTask(options.diagrams !== false);
   let calls = 0;
@@ -250,10 +248,8 @@ export function estimateChatCalls(
           );
           break;
         case "research_standard":
-          // Quick: the research call alone (no images or charts). Standard: the research call plus the diagram call.
-          calls +=
-            targetCount(action.nodeIds, selection) *
-            (chatResearchMode(action, options.mapAiMode) === "quick" ? 1 : perTask);
+          // The research call plus the diagram call.
+          calls += targetCount(action.nodeIds, selection) * perTask;
           break;
         case "expand":
           calls += targetCount(action.nodeIds, selection) * MAP_CHAT_EXPAND_CALLS_PER_CARD;
@@ -320,7 +316,6 @@ export function planFor(
   context: PlanContext,
   options: {
     diagrams?: boolean;
-    mapAiMode?: MapAiMode;
     imageMode?: MapChatImageMode;
     imageAttached?: boolean;
     chain?: MapChatPlanChain;
@@ -477,7 +472,7 @@ export function mapChoiceParts(maps: readonly { title: string; mapPath: string }
 
 /** What the chat hands to the multi-research for a research_standard action (the shape `startMultiResearch` takes). */
 export interface ChatResearchRequest {
-  /** The mode this research runs in (Quick or Standard); it also tells the task which prompt to use. */
+  /** The mode this research runs in: always Standard (the web is available, the AI decides; the model's `mode` is ignored). */
   mapAiMode: MapAiMode;
   researchMode: ResearchMode;
   researchDepth: ResearchDepth;
@@ -492,37 +487,18 @@ export interface ChatResearchRequest {
 }
 /**
  * The chat's "Find images while researching" switch: while it is on, every research the reply asks for looks for pictures too
- * (which makes it Standard, the mode that searches the web), unless the reply named Quick.
+ * (the model's `mode` field is ignored: every research may use the web).
  */
 export function withChatImages(actions: MapChatAction[], findImages: boolean): MapChatAction[] {
   if (!findImages) return actions;
   return actions.map(action =>
-    action.kind === "run_map_action" &&
-    action.action === "research_standard" &&
-    action.mode !== "quick" &&
-    !action.images &&
-    !action.imagesOff
+    action.kind === "run_map_action" && action.action === "research_standard" && !action.images && !action.imagesOff
       ? { ...action, images: true }
       : action
   );
 }
-/**
- * The mode a research runs in: the mode the user named, then Standard when the model says the research needs the web
- * (`needsWeb`) or the user asked for images (`images`; the reply text is not scanned), then the mode the map remembers,
- * then Quick (D-2026-10-228, 231; the web rule replaces 228's "no guess at how unfamiliar the topic is", map chat only).
- * Whether the targets are all new cards no longer matters. Decided here, not by the model: it only states the fact.
- */
-export function chatResearchMode(
-  action: Extract<MapChatAction, { kind: "run_map_action" }>,
-  mapAiMode: MapAiMode | undefined
-): MapAiMode {
-  if (action.mode) return action.mode;
-  // Images need a web image search, which only Standard runs: asking for them is a web signal like needsWeb.
-  if (action.needsWeb === true || action.images === true || action.videos === true) return "standard";
-  return mapAiMode || "quick";
-}
-/** The research options of a mode (the view hands in `aiModeOptions(mode, "research")`; core does not import an experience). */
-export type ChatModeOptions = (mode: MapAiMode) => { researchMode: ResearchMode; researchDepth: ResearchDepth };
+/** The research options of a research (the view hands in `aiModeOptions("research")`; core does not import an experience). */
+export type ChatModeOptions = () => { researchMode: ResearchMode; researchDepth: ResearchDepth };
 /**
  * A YouTube url the chat model wrote into a research direction is passed on only when the user wrote it (`userWords`: their
  * messages of this conversation): the research keeps a pasted video, so a url the chat model made up must not reach it.
@@ -540,26 +516,23 @@ export function keepPastedVideoUrls(actions: readonly MapChatAction[], userWords
 }
 
 /**
- * The research a reply asks for: the options of its mode (`optionsOf`). Quick never looks for images; Standard does only when
- * the user asked for them. `direction` is the extra requirement. A reply of the earlier step version reads as "not named" (no
- * depth) or Standard (a named depth) and "images off".
+ * The research a reply asks for: the web mode's options (`optionsOf`), whatever `mode` or `needsWeb` the reply carries (D-2026-12-02).
+ * It looks for images only when the user asked for them. `direction` is the extra requirement.
  */
 export function chatResearchRequest(
   action: Extract<MapChatAction, { kind: "run_map_action" }>,
-  mapAiMode: MapAiMode | undefined,
   optionsOf: ChatModeOptions
 ): ChatResearchRequest {
-  const mode = chatResearchMode(action, mapAiMode);
-  const options = optionsOf(mode);
+  const options = optionsOf();
   return {
-    mapAiMode: mode,
+    mapAiMode: "standard",
     researchMode: options.researchMode,
     researchDepth: options.researchDepth,
     requirements: action.direction,
-    imageSearch: mode === "standard" && action.images === true,
-    ...(mode === "standard" && action.imagesOff ? { imagesOff: true as const } : {}),
-    ...(mode === "standard" && action.videos ? { videosRequired: true as const } : {}),
-    ...(mode === "standard" && action.videosOff ? { videosOff: true as const } : {}),
+    imageSearch: action.images === true,
+    ...(action.imagesOff ? { imagesOff: true as const } : {}),
+    ...(action.videos ? { videosRequired: true as const } : {}),
+    ...(action.videosOff ? { videosOff: true as const } : {}),
     ...(action.rewrite ? { rewrite: true as const } : {})
   };
 }

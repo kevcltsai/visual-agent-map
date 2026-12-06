@@ -578,10 +578,7 @@ test('q (B1): a card rebuilt in place is locked again, and no card action starts
   h.release(0);
   await flush();
   assert.ok(locks > 0, 'the rebuild re-applies the lock');
-  const readsBefore = h.reads.length;
-  view.rerunStandard(h.nodes[0]);
-  await tick();
-  assert.equal(h.reads.length, readsBefore, 'rerun reads and runs nothing');
+  assert.equal(view.rerunStandard, undefined, 'the re-run with Standard entry is gone');
   let multi = 0;
   view.startMultiResearch = async () => { multi++; };
   await view.retryWithOtherProvider([h.nodes[0]], 'gpt-6-luna');

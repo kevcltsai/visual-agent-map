@@ -7,9 +7,8 @@ import {
   type OutlineNode,
   type OutlineSource
 } from "./outline-import";
-import type { MapAiMode } from "./ai-mode";
 import type { TaskOptions } from "./modals";
-import { aiModeField, modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
+import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
 import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";
 import type { PromptPresetsHost } from "../../ui/modals/prompt-presets-modal";
 import {
@@ -44,8 +43,6 @@ export interface OutlineImportRequest {
   /** The outline came straight from the AI (quick explore, the chat's expand): the AI lock applies to its parent. */
   aiGenerated?: boolean;
   shallowResearch: boolean;
-  /** AI mode of the shallow research (Quick when omitted). */
-  aiMode?: MapAiMode;
   /**
    * The research choices for the shallow research (quick explore passes its dialog's); without them it searches the
    * web with no reference groups, no images, the workspace language and tone, and no extra requirements.
@@ -74,7 +71,6 @@ export interface OutlineDraftInputs {
   placement: OutlinePlacement["kind"];
   target: OutlineImportTarget;
   shallow: boolean;
-  mode: MapAiMode;
   model?: string;
   noteStyle?: string;
 }
@@ -122,12 +118,10 @@ export class OutlineImportModal extends Modal {
   private shallow!: HTMLInputElement;
   private nodes: OutlineNode[] = [];
   private submitting = false;
-  private mode: () => MapAiMode = () => "quick";
   private model: () => string | undefined = () => undefined;
   private noteStyle: () => string | undefined = () => undefined;
   private setModel: (id: string | undefined) => void = () => {};
   private setStyle: (style: string | undefined) => void = () => {};
-  private setMode: (mode: MapAiMode) => void = () => {};
   private syncResearchOptions: () => void = () => {};
   /** Asks the host what the model menu's default entry means for the current position and shows it. */
   private syncModelLabel: () => void = () => {};
@@ -194,10 +188,6 @@ export class OutlineImportModal extends Modal {
     this.shallow.checked = this.shallowDefault;
     shallowLabel.createSpan({ text: t("ui.outline_import_shallow") });
     const researchOptions = research.createDiv("vam-outline-research-options");
-    // The mode is a per-import choice (Quick first); unlike the research dialogs it is not remembered on the map.
-    const mode = aiModeField(researchOptions, { initial: "quick" });
-    this.mode = mode.value;
-    this.setMode = mode.set;
     const model = modelField(
       researchOptions,
       this.models,
@@ -249,7 +239,6 @@ export class OutlineImportModal extends Modal {
   private restoreChoices(inputs: OutlineDraftInputs): void {
     this.shallow.checked = inputs.shallow;
     this.syncResearchOptions();
-    this.setMode(inputs.mode);
     this.setModel(inputs.model);
     this.setStyle(inputs.noteStyle);
   }
@@ -430,7 +419,6 @@ export class OutlineImportModal extends Modal {
           placement: this.placement,
           target: this.target,
           shallow: this.shallow.checked,
-          mode: this.mode(),
           ...(model ? { model } : {}),
           ...(noteStyle ? { noteStyle } : {})
         };
@@ -543,7 +531,6 @@ export class OutlineImportModal extends Modal {
         source: null,
         ...(this.aiText ? { aiGenerated: true } : {}),
         shallowResearch,
-        ...(shallowResearch ? { aiMode: this.mode() } : {}),
         ...(model ? { model } : {}),
         ...(noteStyle ? { noteStyle } : {})
       });

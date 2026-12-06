@@ -1510,7 +1510,9 @@ export default class VisualAgentMapPlugin extends Plugin {
           kind: "selection",
           text: selected
         }),
-      run: (prepared, model, signal) => this.runConfirmedMarkdownContextAi(prepared, model, signal),
+      // The annotation call may search the web, never required: the AI decides.
+      run: (prepared, model, signal) =>
+        this.runConfirmedMarkdownContextAi(prepared, model, signal, undefined, false, false, () => undefined),
       isManagedNote: notePath => this.repo.isArgumentManagedNote(notePath),
       refindPicture: (notePath, line, direction, signal) =>
         this.refindPictureForAnnotation(notePath, line, direction, signal)
@@ -3283,11 +3285,12 @@ export default class VisualAgentMapPlugin extends Plugin {
     signal: AbortSignal,
     image?: HTMLImageElement,
     webSearch = false,
-    generateImage = false
+    generateImage = false,
+    optionalWeb?: (event: CodexWebSearchEvent) => void
   ): Promise<string> {
     let result: string | undefined;
     const confirmed = await this.confirmAiUsage(model, async () => {
-      result = await this.runMarkdownContextAi(prepared, model, signal, image, webSearch, generateImage);
+      result = await this.runMarkdownContextAi(prepared, model, signal, image, webSearch, generateImage, optionalWeb);
     });
     if (!confirmed || result === undefined) throw new Error(t("ui.ai_task_cancelled"));
     return result;
@@ -3298,8 +3301,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     signal: AbortSignal,
     image?: HTMLImageElement,
     webSearch = false,
-    generateImage = false
+    generateImage = false,
+    /** The web is offered but not required (the annotations run): a reply with no retrieval is accepted; each web event is reported. */
+    optionalWeb?: (event: CodexWebSearchEvent) => void
   ): Promise<string> {
+    const searching = webSearch || optionalWeb !== undefined;
     const capabilities = this.aiCalls.capabilitiesFor(model, { imageGeneration: generateImage });
     const loaded = image ? await this.markdownContextImage(image, signal) : undefined;
     const imageDataUrl = loaded ? await fitImageForInput(loaded, capabilities.imageInput, signal) : undefined;
@@ -3319,14 +3325,16 @@ export default class VisualAgentMapPlugin extends Plugin {
         topic: "Markdown selection",
         taskName: "markdown-context",
         signal,
-        localCodex: !webSearch,
+        localCodex: !searching,
         usage: { action: "writeback" },
         task: {
-          textOnly: !webSearch && !generateImage,
-          webSearchOnly: webSearch,
+          textOnly: !searching && !generateImage,
+          webSearchOnly: searching,
+          // Annotation runs carry the note: search only, no page fetching, so a URL cannot carry note text out (Codex: see codex-app-server).
+          ...(optionalWeb ? { optionalWebSearch: true, webFetch: false, onWebSearchEvent: optionalWeb } : {}),
           generateImage,
           imageDataUrl,
-          searchBudget: webSearch ? 4 : 0,
+          searchBudget: searching ? 4 : 0,
           // Drawing takes longer than a text reply.
           ...(generateImage ? { timeoutMs: 6 * 60 * 1000 } : {})
         }

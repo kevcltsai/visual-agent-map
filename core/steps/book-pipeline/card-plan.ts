@@ -423,7 +423,7 @@ const extraRequest = (instruction: string | undefined): string => {
 /** Appended only when the editor folded cards into this one (so every other plan's prompt stays exactly as it was). */
 const mergedRequest = (request: CardPlanRequest): string =>
   request.mergedFrom?.length
-    ? `\n\n${renderTemplate(mergedTemplate, { merged: JSON.stringify(request.mergedFrom.slice(0, 6).map(m => ({ title: cap(m.title, 200), summary: cap(m.summary, 500) }))) })}`
+    ? `\n\n${renderTemplate(mergedTemplate, { merged: JSON.stringify(request.mergedFrom.slice(0, 12).map(m => ({ title: cap(m.title, 200), summary: cap(m.summary, 500) }))) })}`
     : "";
 
 /** The longest a child card's title and summary are in the request. */

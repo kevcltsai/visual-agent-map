@@ -5123,9 +5123,11 @@ test('a structure change rebuilds only its own map: a book card of another map k
   assert.match(r.contents.get(renamed), /agent-map-references/, 'the own map\'s derived data is still rebuilt');
 });
 
-test('P2a apply: add, merge (archive) and rename in one transaction; the map and the run agree and the run never pauses for the map change', async () => {
+test('P2a apply: add, merge (left out, not archived) and rename in one transaction; the map and the run agree and the run never pauses for the map change', async () => {
   const { r, requests } = await structureRig(SOP);
-  const bRaw = r.raw(2);
+  const works = []; const port = r.ports.editBookStructure;
+  r.ports.editBookStructure = (mapPath, work) => { if (!works.length) works.push(r.raw(2)); return port(mapPath, work); };
+  r.runs.ports = r.ports;
   const bPath = r.nodes[2].path;
   await r.runs.start(r.mapPath);
   const s = await r.state();
@@ -5135,7 +5137,8 @@ test('P2a apply: add, merge (archive) and rename in one transaction; the map and
   const map = await mapNow(r);
   same(mapDifference(s, bookReadingOrder(map)), { added: [], missing: [] });
   assert.equal(s.order.length, 3);
-  same(s.order, bookReadingOrder(map));
+  assert.equal(map.nodes.length, 4, 'the merged card is still on the map');
+  same(s.order, bookReadingOrder(map).filter(id => id !== r.nodes[2].id));
   assert.equal(s.order[0], r.nodes[0].id); assert.equal(s.order[1], r.nodes[1].id);
   const created = s.order[2];
   assert.ok(![r.nodes[1].id, r.nodes[0].id, r.nodes[2].id].includes(created));
@@ -5146,19 +5149,16 @@ test('P2a apply: add, merge (archive) and rename in one transaction; the map and
   assert.equal(s.structureEdit.applied.length, 3);
   assert.equal(s.structureEdit.applied.find(a => a.id === 'o2').op.ref, created, 'the ref became the real id');
   assert.equal(s.structureEdit.applied.find(a => a.id === 'o1').before.summary, 'summary of SecretTitleB');
-  const archivePath = s.structureEdit.archived[r.nodes[2].id];
-  assert.match(archivePath, /\/Archive\//);
-  const bodyOf2 = raw => raw.slice(raw.indexOf('\n---\n') + 5);
-  assert.equal(bodyOf2(r.contents.get(archivePath)), bodyOf2(bRaw), 'the archived note keeps its text (only the lifecycle fields change)');
-  assert.match(r.contents.get(archivePath), /title: SecretTitleB/);
-  assert.ok(!r.contents.has(bPath), 'and no longer in Notes');
+  same(s.leftOut, { [r.nodes[2].id]: { into: r.nodes[1].id } }, 'the merged card is only marked as left out, into its target');
+  assert.equal(s.structureEdit.archived[r.nodes[2].id], undefined, 'it is not archived');
+  assert.equal(r.contents.get(bPath), works[0], 'the merged note is byte for byte as the edit found it, still in Notes');
   assert.ok(r.stat.logs.some(l => /structure_edit/.test(l) && /add:1_remove:0_merge:1_move:0_rename:1_rejected:0/.test(l)), 'the log has counts only');
   assert.ok(!r.stat.logs.some(l => /NewChapter|RenamedA|fresh summary/.test(l)));
   // The merge target's plan carries the folded card; the new card is planned.
   const target = requests.card.find(q => q.card.id === r.nodes[1].id);
   same(target.mergedFrom, [{ title: 'SecretTitleB', summary: 'summary of SecretTitleB' }]);
   assert.ok(requests.card.some(q => q.card.id === created), 'the new card is planned');
-  assert.ok(!requests.card.some(q => q.card.id === r.nodes[2].id), 'the archived card is not');
+  assert.ok(!requests.card.some(q => q.card.id === r.nodes[2].id), 'the left-out card is not');
   assert.ok(!requests.card.find(q => q.card.id === created).mergedFrom);
 });
 
@@ -5291,7 +5291,7 @@ test('P2b undo one op (the added card): it is parked, the others stay, the run g
   const s = await r.state();
   same(s.structureEdit.undone, ['o2']);
   same(s.order, [r.nodes[0].id, r.nodes[1].id]);
-  same(await idsNow(r), s.order);
+  same(await idsNow(r), [...s.order, r.nodes[2].id], 'the merged card is still on the map, after the cards of the book');
   assert.match(s.structureEdit.archived[created], /\/Archive\//);
   assert.ok(!r.contents.has(createdPath), 'the new card left Notes');
   assert.match(r.contents.get(s.structureEdit.archived[created]), /title: NewChapter/);
@@ -5301,12 +5301,11 @@ test('P2b undo one op (the added card): it is parked, the others stay, the run g
   assert.equal(requests.card.length, plansBefore, 'the dropped card is not planned; nothing else was affected');
 });
 
-test('P2b undo all: the merged card is back in Notes with its text, titles and places as before, the new card parked, nothing lost', async () => {
+test('P2b undo all: the merged card is back in the book (it never left Notes) with its text, titles and places as before, the new card parked, nothing lost', async () => {
   const { r, requests } = await undoRig();
   const s1 = await r.state();
   const created = s1.order[2];
-  const archivePath = s1.structureEdit.archived[r.nodes[2].id];
-  const archivedDetail = (await r.repo.readNote(archivePath)).detail;
+  const archivedDetail = (await r.repo.readNote(r.nodes[2].path)).detail;
   requests.card.length = 0;
   let hold = defer();
   await r.runs.undoStructureEdit(r.mapPath, 'all');
@@ -5318,7 +5317,7 @@ test('P2b undo all: the merged card is back in Notes with its text, titles and p
   const map = await mapNow(r);
   const bNode = map.nodes.find(n => n.id === r.nodes[2].id);
   assert.match(bNode.path, /\/Notes\//);
-  assert.ok(!r.contents.has(archivePath), 'the archived note moved out of Archive');
+  assert.equal(bNode.path, r.nodes[2].path, 'the merged card never left its note');
   assert.equal((await r.repo.readNote(bNode.path)).detail, archivedDetail, 'the text did not change');
   assert.equal((await r.repo.readNote(bNode.path)).title, 'SecretTitleB');
   assert.equal((await r.repo.readNote(map.nodes.find(n => n.id === r.nodes[1].id).path)).title, 'SecretTitleA', 'the rename was undone');
@@ -5389,10 +5388,9 @@ test('P2b undo is refused while a drive of the map runs', async () => {
   gate.resolve(); await started.catch(() => undefined); await settle();
 });
 
-test('P2b a parked note that is gone: the whole undo is refused and nothing moves', async () => {
+test('P2b a left-out card that is gone from the map: the whole undo is refused and nothing moves', async () => {
   const { r } = await undoRig();
-  const s1 = await r.state();
-  r.contents.delete(s1.structureEdit.archived[r.nodes[2].id]);
+  await r.repo.updateMap(r.mapPath, d => { d.nodes = d.nodes.filter(n => n.id !== r.nodes[2].id); });
   const mapBefore = r.mapRaw();
   const notesBefore = [...r.contents.keys()].sort();
   assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, 'all')), 'missing');
@@ -5493,7 +5491,8 @@ test('P2b undo closure: moving the only section out of a chapter, then removing 
   ]);
   await r.runs.start(r.mapPath);
   assert.equal((await r.state()).structureEdit.applied.length, 2);
-  assert.ok(!(await idsNow(r)).includes(r.nodes[1].id));
+  assert.ok(!(await r.state()).order.includes(r.nodes[1].id), 'the emptied chapter is out of the book');
+  assert.ok((await idsNow(r)).includes(r.nodes[1].id), 'but still on the map');
   await r.runs.undoStructureEdit(r.mapPath, ['o1']); await settle();
   const s = await r.state();
   same(s.structureEdit.undone.slice().sort(), ['o1', 'o2']);
@@ -5592,7 +5591,7 @@ const CHAT_OPS = r => [
   { id: 'c2', kind: 'remove', card: r.nodes[2].id, reason: 'not needed' }
 ];
 
-test('chat structure edit: ops appended, deleted note archived, new card planned, neighbours rewritten, back at gate1 without the editor pass; undo all restores', async () => {
+test('chat structure edit: ops appended, deleted card left out (not archived), new card planned, neighbours rewritten, back at gate1 without the editor pass; undo all restores', async () => {
   const { r, requests } = await chatRig();
   const original = (await treeOf(r)).nodes;
   const bPath = r.nodes[2].path;
@@ -5611,10 +5610,9 @@ test('chat structure edit: ops appended, deleted note archived, new card planned
   const created = s.order[2];
   assert.equal(nodes[2].title, 'ChatChapter');
   same(requests.card.map(q => q.card.id), [created], 'only the new card is planned');
-  const archived = s.structureEdit.archived[r.nodes[2].id];
-  assert.match(archived, /\/Archive\//);
-  assert.ok(!r.contents.has(bPath)); assert.match(r.contents.get(archived), /title: SecretTitleB/);
-  assert.ok(r.contents.get(archived).includes(bRaw.slice(bRaw.indexOf('\n---\n') + 5)), 'its text is kept');
+  assert.equal(s.structureEdit.archived[r.nodes[2].id], undefined, 'the removed card is not archived');
+  same(Object.keys(s.leftOut), [r.nodes[2].id]);
+  assert.equal(r.contents.get(bPath), bRaw, 'its note is untouched, still in Notes');
   await r.runs.undoStructureEdit(r.mapPath, 'all');
   await settle();
   const back = await treeOf(r);
@@ -7188,4 +7186,185 @@ test('unload resume: a step that failed on its own keeps the old rules (three at
   assert.equal(s.inflight, undefined, 'a failed step is unmarked, so a later open never refunds it');
   assert.equal(stageOf(r.raw(1)), 'needs-review');
   assert.equal((await r.note(1)).pipelineIssue, 'write failed: failed');
+});
+
+// ---- leaving cards out of the book never moves them (packet 2b): the structure change is written to the map and undone without loss ----
+/** A rig of `parents.length` cards (`parents[i]` = index of card i's parent, null for the root); the global plan carries `structure(r)`. */
+const leftRig = async (parents, structure, over = {}) => {
+  const holder = {};
+  const out = await structureRig(structure, {
+    ...over,
+    titles: parents.map((_, i) => (i ? `Card${i}` : 'SecretRootTitle')),
+    script: { global: () => ({ ...planRoles(holder.r, parents.map((_, i) => (i ? 'body' : 'intro'))), structure: structure(holder.r) }) }
+  });
+  holder.r = out.r;
+  await out.r.repo.updateMap(out.r.mapPath, d => parents.forEach((p, i) => {
+    const node = d.nodes.find(x => x.id === out.r.nodes[i].id);
+    node.parentId = p === null ? null : out.r.nodes[p].id; node.x = 0; node.y = i * 100;
+  }));
+  return out;
+};
+const TREE = [null, 0, 1, 1, 0, 0]; // root; ch1 with sections s1, s2; ch2; ch3
+const shapeOf = async r => { const m = await mapNow(r); return { ids: m.nodes.map(n => n.id).sort(), parents: Object.fromEntries(m.nodes.map(n => [n.id, n.parentId ?? null])), reading: bookReadingOrder(m) }; };
+const rawsOf = (r, idx) => idx.map(i => r.contents.get(r.nodes[i].path));
+const REMOVE_CH1 = r => [{ id: 'o1', kind: 'remove', card: r.nodes[1].id, reason: 'x' }];
+const MERGE_CH1 = r => [{ id: 'o1', kind: 'merge', card: r.nodes[1].id, into: r.nodes[4].id, reason: 'x' }];
+/** The works the structure port is given; `works.raws` is the notes of cards 1-3 as the first call found them. */
+const spyPort = r => {
+  const works = [];
+  const port = r.ports.editBookStructure;
+  r.ports.editBookStructure = (mapPath, work) => { if (!works.length) works.raws = rawsOf(r, [1, 2, 3]); works.push(work); return port(mapPath, work); };
+  r.runs.ports = r.ports;
+  return works;
+};
+
+for (const [name, mk, into] of [['remove', REMOVE_CH1, false], ['merge', MERGE_CH1, true]]) {
+  test(`P2b ${name} a chapter with sections: nothing moves, the run records it in leftOut; a reload and undo give back ids, parents, sibling order and notes`, async () => {
+    const { r } = await leftRig(TREE, mk);
+    const works = spyPort(r);
+    const original = await shapeOf(r);
+    const gone = [1, 2, 3];
+    await r.runs.start(r.mapPath); await settle();
+    let s = await r.state();
+    assert.equal(s.phase, 'gate1'); assert.equal(s.status, 'running');
+    same(Object.keys(s.leftOut).sort(), gone.map(i => r.nodes[i].id).sort());
+    for (const i of gone) same(s.leftOut[r.nodes[i].id], into ? { into: r.nodes[4].id } : {});
+    same(s.order, [r.nodes[0].id, r.nodes[4].id, r.nodes[5].id]);
+    same(await shapeOf(r), original, 'the map has the same cards, parents and order');
+    assert.equal(s.accepted.length, 6, 'the run accepts every card of the map');
+    same(rawsOf(r, gone), works.raws, 'the notes of the left-out cards are byte for byte as they were');
+    assert.ok(works.length && works.every(w => w.archive.length === 0 && w.restore.length === 0), 'no card was sent to the archive');
+    assert.ok(![...r.contents.keys()].some(k => /\/Archive\//.test(k)), 'nothing is in Archive');
+    assert.equal(s.structureEdit.archived && Object.keys(s.structureEdit.archived).length, 0);
+    // A reload: another runner reads the saved run and undoes it.
+    const again = newRunner(r);
+    await again.undoStructureEdit(r.mapPath, 'all');
+    await settle();
+    s = await r.state();
+    same(await shapeOf(r), original, 'ids, parents and sibling order are as before the edit');
+    same(s.order, original.reading);
+    assert.equal(s.leftOut, undefined, 'nothing is left out any more');
+    for (const i of gone) assert.equal((await r.repo.readNote(r.nodes[i].path)).title, `Card${i}`);
+    same(await shapeOf(r), original);
+    assert.ok(![...r.contents.keys()].some(k => /\/Archive\//.test(k)));
+    for (const w of works) assert.equal(w.archive.length, 0, 'the undo parked nothing either');
+    same(mapDifference(s, bookReadingOrder(await mapNow(r))), { added: [], missing: [] });
+  });
+}
+
+test('P2b after a removal the run does not pause as "map changed", and a card really added to the map still does', async () => {
+  const { r } = await leftRig(TREE, REMOVE_CH1);
+  await r.runs.start(r.mapPath); await settle();
+  assert.ok(!r.stat.logs.some(l => /map_changed/.test(l)));
+  await r.runs.confirmGate1(r.mapPath); await finished(r);
+  let s = await r.state();
+  assert.equal(s.phase, 'done'); assert.equal(s.status, 'running'); assert.notEqual(s.pauseReason, 'map');
+  assert.equal(r.stat.author.length, 3, 'only the three cards in the book are written');
+  assert.ok(![1, 2, 3].some(i => r.stat.author.includes(r.nodes[i].id)), 'a left-out card is not written');
+  // Another run: a card added by hand after the removal is still seen.
+  const second = await leftRig(TREE, REMOVE_CH1);
+  await second.r.runs.start(second.r.mapPath); await settle();
+  const fresh = await addCard(second.r, 'SecretTitleNew');
+  await second.r.runs.confirmGate1(second.r.mapPath); await finished(second.r);
+  s = await second.r.state();
+  assert.equal(s.status, 'stopped'); assert.equal(s.pauseReason, 'map');
+  same(s.changed.added, [fresh.id]); same(s.changed.missing, []);
+});
+
+test('P2b a failed transaction, or a map that changes meanwhile: zero writes', async () => {
+  // The transaction fails.
+  let throws = 1;
+  const wrap = repo => new Proxy(repo, { get: (t, k, rcv) => k === 'saveMap' ? (...a) => { if (throws-- > 0) throw new Error('disk'); return t.saveMap(...a); } : typeof t[k] === 'function' ? t[k].bind(t) : Reflect.get(t, k, rcv) });
+  const failing = await leftRig(TREE, REMOVE_CH1, { wrap });
+  const failingShape = await shapeOf(failing.r);
+  await failing.r.runs.start(failing.r.mapPath); await settle();
+  let s = await failing.r.state();
+  assert.equal(s.leftOut, undefined); assert.equal(s.structureEdit, undefined);
+  assert.ok(failing.r.stat.logs.some(l => /structure_failed/.test(l)));
+  assert.equal(s.order.length, 6, 'the run goes on with the old structure');
+  same(await shapeOf(failing.r), failingShape, 'the map is as before');
+  assert.ok(![...failing.r.contents.keys()].some(k => /\/Archive\//.test(k)));
+  // The map changes while the transaction starts: a card the run does not know.
+  const holder = {};
+  const meanwhile = await leftRig(TREE, REMOVE_CH1);
+  const meanwhileParents = (await mapNow(meanwhile.r)).nodes.map(n => n.parentId ?? null).sort();
+  const real = meanwhile.r.ports.editBookStructure;
+  meanwhile.r.ports.editBookStructure = async (mapPath, work) => { holder.card = await addCard(meanwhile.r, 'SecretTitleLate'); return real(mapPath, work); };
+  meanwhile.r.runs.ports = meanwhile.r.ports;
+  await meanwhile.r.runs.start(meanwhile.r.mapPath); await settle();
+  s = await meanwhile.r.state();
+  assert.equal(s.leftOut, undefined, 'nothing was recorded');
+  assert.equal((await mapNow(meanwhile.r)).nodes.length, 7, 'the map has exactly the original cards and the late one');
+  same((await mapNow(meanwhile.r)).nodes.filter(n => n.id !== holder.card.id).map(n => n.parentId ?? null).sort(), meanwhileParents);
+  assert.ok(![...meanwhile.r.contents.keys()].some(k => /\/Archive\//.test(k)));
+  assert.ok(meanwhile.r.stat.logs.some(l => /structure_failed/.test(l)));
+  for (const i of [1, 2, 3]) assert.ok(meanwhile.r.contents.has(meanwhile.r.nodes[i].path));
+});
+
+test('P2b more than six removals in one go work', async () => {
+  const parents = [null, ...Array.from({ length: 9 }, () => 0)];
+  const ops = r => Array.from({ length: 8 }, (_, k) => ({ id: `o${k + 1}`, kind: 'remove', card: r.nodes[k + 2].id, reason: 'x' }));
+  const { r } = await leftRig(parents, ops);
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.equal(s.structureEdit.applied.length, 8);
+  assert.equal(Object.keys(s.leftOut).length, 8);
+  same(s.order, [r.nodes[0].id, r.nodes[1].id]);
+  assert.equal((await mapNow(r)).nodes.length, 10);
+  assert.notEqual(s.status, 'paused');
+});
+
+test('P2b a card the owner moved under a left-out card keeps its own parent on the map through the next edit', async () => {
+  const { r } = await leftRig([null, 0, 0, 0], REMOVE_CH1);
+  await r.runs.start(r.mapPath); await settle();
+  // The owner drags card 2 under the left-out card 1 (the map still holds every card).
+  await r.repo.updateMap(r.mapPath, d => { d.nodes.find(n => n.id === r.nodes[2].id).parentId = r.nodes[1].id; });
+  const s = await r.state();
+  const root = r.nodes[0].id;
+  const nodes = [];
+  for (const id of s.order) nodes.push({ id, parentId: id === root ? null : root, title: (await r.repo.readNote((await mapNow(r)).nodes.find(n => n.id === id).path)).title });
+  const out = await r.runs.editStructureAtReview(r.mapPath, [{ id: 'c1', kind: 'rename', card: r.nodes[3].id, title: 'Renamed3', reason: 'x' }], { runId: s.runId, phaseStartedAt: s.phaseStartedAt, nodes }, 'line');
+  await settle();
+  same(out.applied, ['c1']);
+  const map = await mapNow(r);
+  assert.equal(map.nodes.find(n => n.id === r.nodes[2].id).parentId, r.nodes[1].id, 'it still hangs under the left-out card');
+  assert.equal(map.nodes.find(n => n.id === r.nodes[1].id).parentId, root);
+  assert.ok((await r.state()).leftOut[r.nodes[1].id]);
+  same(mapDifference(await r.state(), bookReadingOrder(map)), { added: [], missing: [] });
+});
+
+test('P2b old runs: one without `accepted` and one with cards already in structureEdit.archived open, continue and undo as before', async () => {
+  // Without `accepted`.
+  const { r } = await undoRig();
+  await r.repo.updateMap(r.mapPath, d => { delete d.bookPipeline.accepted; });
+  await newRunner(r).undoStructureEdit(r.mapPath, ['o2']); await settle();
+  let s = await r.state();
+  same(s.structureEdit.undone, ['o2']);
+  same((await idsNow(r)).sort(), [...s.order, r.nodes[2].id].sort());
+  // With a card parked in Archive by the older rule.
+  const old = await structureRig(() => []);
+  await old.r.runs.start(old.r.mapPath); await settle();
+  const b = old.r.nodes[2];
+  const bRawBefore = old.r.contents.get(b.path);
+  const doc = await mapNow(old.r);
+  const parked = {};
+  const work = { create: [], archive: [{ id: b.id, path: b.path }], restore: [], rename: [], edit: (map, tools) => { parked[b.id] = tools.pathOf(b.path); map.nodes = map.nodes.filter(n => n.id !== b.id); } };
+  const result = await old.r.ports.editBookStructure(old.r.mapPath, work);
+  assert.equal(result.ok, true);
+  const nodesBefore = doc.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null, title: TITLES[old.r.nodes.findIndex(x => x.id === n.id)] }));
+  await old.r.repo.updateMap(old.r.mapPath, d => {
+    const bp = d.bookPipeline;
+    bp.order = bp.order.filter(id => id !== b.id); bp.accepted = [...bp.order]; delete bp.chapters[b.id];
+    bp.structureEdit = { runId: bp.runId, rejected: [], before: { rootId: old.r.nodes[0].id, nodes: nodesBefore }, applied: [{ id: 'o1', op: { id: 'o1', kind: 'remove', card: b.id, reason: 'x' }, before: { parent: old.r.nodes[0].id, after: old.r.nodes[1].id, title: 'SecretTitleB' } }], archived: { [b.id]: parked[b.id] } };
+  });
+  s = await old.r.state();
+  assert.equal(s.leftOut, undefined);
+  await newRunner(old.r).undoStructureEdit(old.r.mapPath, 'all'); await settle();
+  s = await old.r.state();
+  same(s.structureEdit.undone, ['o1']);
+  assert.equal(s.structureEdit.archived[b.id], undefined);
+  same(s.order, old.r.nodes.map(n => n.id));
+  assert.ok(old.r.contents.has(b.path) || (await mapNow(old.r)).nodes.some(n => n.id === b.id));
+  assert.equal(s.leftOut, undefined);
+  void bRawBefore;
 });

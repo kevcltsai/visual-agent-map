@@ -2768,7 +2768,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.clipboard_text_outline_line": "第 {0} 行：粘贴的大纲不合法，没有粘贴任何内容。",
   "ui.clipboard_text_outline": "粘贴的大纲不合法，没有粘贴任何内容。",
   "ui.settings_group_general": "常规",
-  "ui.settings_group_book": "图文书",
+  "ui.settings_group_book": "图文书用的模型",
   "ui.settings_book_plan_name": "企划",
   "ui.settings_book_plan_desc": "全局与逐卡企划。调用少、输出短。",
   "ui.settings_book_write_name": "作者",

@@ -1120,7 +1120,8 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           },
           {
             name: t("ui.settings_group_book"),
-            render: (setting: Setting) => setting.setName(t("ui.settings_group_book")).setHeading()
+            render: (setting: Setting) =>
+              setting.setName(t("ui.settings_group_book")).nameEl.addClass("vam-setting-subheading")
           },
           ...BOOK_MODEL_SETTINGS.map(spec => ({
             name: t(spec.name),

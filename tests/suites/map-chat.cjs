@@ -444,6 +444,12 @@ test('find images: the status line says Off when the setting is off; the opening
   const [link] = findAll(row, i => i.tag === 'button'); const keys = f.panel.settingsKeys(); assert.ok(keys.length === 1 && keys[0] === link, 'only its link');
   link.click(); assert.equal(s.opens, 1);
 });
+test('find images: the status line reads the current setting each time ⚙ opens', () => {
+  const { s, hooks } = findImagesHost(true); const f = autoHost(hooks);
+  setBtn(f).click(); assert.match(visibleText(findRow(f)), /Find images: On/);
+  setBtn(f).click(); s.on = false; setBtn(f).click(); assert.match(visibleText(findRow(f)), /Find images: Off/, 'changed in settings while the panel stayed open');
+  setBtn(f).click(); s.on = true; setBtn(f).click(); assert.match(visibleText(findRow(f)), /Find images: On/);
+});
 const improveHost = () => {
   const asks = [];
   const improvePrompt = (draft, signal) => new Promise((resolve, reject) => { const call = { draft, signal, resolve, reject }; asks.push(call); signal.addEventListener('abort', () => { call.aborted = true; }); });

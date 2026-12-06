@@ -2769,7 +2769,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.clipboard_text_outline_line": "第 {0} 行：貼上的大綱不合法，沒有貼上任何內容。",
   "ui.clipboard_text_outline": "貼上的大綱不合法，沒有貼上任何內容。",
   "ui.settings_group_general": "一般",
-  "ui.settings_group_book": "圖文書",
+  "ui.settings_group_book": "圖文書用的模型",
   "ui.settings_book_plan_name": "企劃",
   "ui.settings_book_plan_desc": "全域與逐卡企劃。呼叫少、輸出短。",
   "ui.settings_book_write_name": "作者",

@@ -2942,7 +2942,7 @@ export const en = {
   "ui.clipboard_text_outline_line": "Line {0}: the pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_text_outline": "The pasted outline is not valid, so nothing was pasted.",
   "ui.settings_group_general": "General",
-  "ui.settings_group_book": "Picture book",
+  "ui.settings_group_book": "Models for picture books",
   "ui.settings_book_plan_name": "Plan",
   "ui.settings_book_plan_desc": "Writes the global plan and each card's plan. Few calls, short output.",
   "ui.settings_book_write_name": "Author",

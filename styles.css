@@ -2493,4 +2493,5 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-start-call-limit-hint { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }
 .vam-book-start-limit-over { color: var(--text-warning, var(--text-muted)); margin: 0; }
 .vam-book-start-limit-over.is-empty { display: none; }
+.vam-setting-subheading { font-weight: var(--font-semibold); }
 .vam-setting-cost { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: var(--radius-s); background: var(--background-modifier-hover); color: var(--text-accent); font-size: var(--font-ui-smaller); }

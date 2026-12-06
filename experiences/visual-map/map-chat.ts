@@ -5184,6 +5184,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.settingsOpen = true;
     this.settingsMenuEl.hidden = false;
     this.settingsEl.setAttr("aria-expanded", "true");
+    this.renderFindImages(); // the setting can change in the settings tab while the panel stays open
     const doc = this.el.ownerDocument;
     const outside = (event: Event): void => {
       const target = event.target as Node | null;

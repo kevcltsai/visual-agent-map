@@ -72,10 +72,10 @@ test('a value missing from the list stays shown, is marked unavailable and is no
   assert.equal(r.saved.length, 0);
 });
 
-test('the page has a Picture book heading inside the quality, time and usage group with the three rows and the next-run note; cliModel wiring and the config port stay as they were', () => {
+test('the page has a Models for picture books sub-heading row (not a setHeading, which would lift out as its own group) inside the quality, time and usage group with the three rows and the next-run note; cliModel wiring and the config port stay as they were', () => {
   const root = path.join(__dirname, '..');
   const src = fs.readFileSync(path.join(root, 'ui/settings-tab.ts'), 'utf8');
-  assert.match(src, /setName\(t\("ui\.settings_group_book"\)\)\.setHeading\(\)[\s\S]*BOOK_MODEL_SETTINGS\.map[\s\S]*ui\.settings_book_note/);
+  assert.match(src, /setName\(t\("ui\.settings_group_book"\)\)\.nameEl\.addClass\("vam-setting-subheading"\)[\s\S]*BOOK_MODEL_SETTINGS\.map[\s\S]*ui\.settings_book_note/);
   assert.match(src, /key === "cliModel"\) \{\s*if \(typeof value === "string"\) await this\.plugin\.setCurrentModel\(value\)/);
   const main = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
   assert.match(main, /config: \(\) => \(\{\s*planModel: this\.settings\.bookPlanModel/);
@@ -84,8 +84,9 @@ test('the page has a Picture book heading inside the quality, time and usage gro
 test('every new string exists in en, zh-TW and zh-CN; Chinese uses mind map wording only where it mentions the map', () => {
   const keys = ['group_book', 'book_plan_name', 'book_plan_desc', 'book_write_name', 'book_write_desc', 'book_proof_name', 'book_proof_desc', 'book_note'].map(k => `ui.settings_${k}`);
   for (const lang of ['en', 'zh-TW', 'zh-CN']) for (const k of keys) { const v = M.translate(lang, k); assert.ok(v && v !== k, `${lang} ${k}`); assert.doesNotMatch(v, /地圖|地图/); }
-  assert.equal(M.translate('zh-TW', 'ui.settings_group_book'), '圖文書');
-  assert.equal(M.translate('zh-CN', 'ui.settings_group_book'), '图文书');
+  assert.equal(M.translate('en', 'ui.settings_group_book'), 'Models for picture books');
+  assert.equal(M.translate('zh-TW', 'ui.settings_group_book'), '圖文書用的模型');
+  assert.equal(M.translate('zh-CN', 'ui.settings_group_book'), '图文书用的模型');
 });
 
 test('the author rules say the chapter text is required and comes first; a sources-and-notes-only result is invalid', () => {

@@ -845,21 +845,21 @@ test('research stopped during async Mermaid validation does not return a parsed 
 });
 
 // ---- 5. web-default (2026-12-06): optional web counts, today's date, helper runs stay off the web ----
-test('web-enabled expansion that made no search reports webRetrievals 0 (retrievals stays absent); one search reports 1', async () => {
+test('web-enabled expansion: web-only sandbox, search optional; no web count is reported either way (D-2026-12-02: no no-web label); retrievals stays absent', async () => {
   const none = rig({ handler: call => answer(call) });
   const quiet = await none.service.askModel(context({ mode: 'decompose', researchMode: 'research', researchDepth: 'normal' }), 'gpt-6-luna', 'low');
   assert.equal(none.state.calls[0].controls.webSearch, true);
   assert.equal(none.state.calls[0].controls.webSearchOnly, true, 'an expansion keeps the web-only sandbox'); assert.equal(none.state.calls[0].controls.optionalWebSearch, true, 'but is not forced to search');
-  assert.equal(quiet.webRetrievals, 0); assert.equal(quiet.retrievals, undefined);
+  assert.equal('webRetrievals' in quiet, false); assert.equal(quiet.retrievals, undefined);
   const one = rig({ handler: call => { call.controls.onWebSearchEvent?.(webEvent); return answer(call); } });
   const searched = await one.service.askModel(context({ mode: 'decompose', researchMode: 'research', researchDepth: 'normal' }), 'gpt-6-luna', 'low');
-  assert.equal(searched.webRetrievals, 1); assert.equal(searched.retrievals, undefined);
+  assert.equal('webRetrievals' in searched, false); assert.equal(searched.retrievals, undefined);
 });
 
-test('searchOptional research (brief research): reports webRetrievals 0 without failing; retrievals still 0', async () => {
+test('searchOptional research (brief research): no search is not a failure; retrievals still 0, no web count', async () => {
   const h = rig({ handler: call => answer(call) });
   const result = await h.service.askModel(context({ researchMode: 'research', researchDepth: 'fast', searchOptional: true }), 'gpt-6-luna', 'low');
-  assert.equal(result.webRetrievals, 0); assert.equal(result.retrievals, 0);
+  assert.equal('webRetrievals' in result, false); assert.equal(result.retrievals, 0);
 });
 
 test('integration and merge (local mode) never get the web and report no web count; Quick research likewise', async () => {

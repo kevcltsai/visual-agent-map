@@ -4838,9 +4838,8 @@ const startedResearch = h => { const started = []; h.view.startMultiResearch = a
 const newCard = ref => ({ kind: 'add_child', parentId: '', title: `Card ${ref}`, summary: '', ref });
 
 // A chat batch also carries the model of the chat menu when it starts and whether the user asked for images (map-chat-hard-rules).
-const quickRequest = { mapAiMode: 'quick', researchMode: 'local', researchDepth: 'normal', requirements: '', imageSearch: false, batchModel: 'claude:sonnet', imagesRequired: false };
 const standardRequest = { mapAiMode: 'standard', researchMode: 'research', researchDepth: 'normal', requirements: '', imageSearch: false, batchModel: 'claude:sonnet', imagesRequired: false };
-integrationTest('B2/D-231 research: a named mode, images and the extra requirement reach startMultiResearch; unnamed uses the map mode (none = Quick); Quick never gets images', async () => {
+integrationTest('B2/D-231 research: a named mode, images and the extra requirement reach startMultiResearch; the named mode is ignored: every research runs with the web available (D-2026-12-02)', async () => {
   const h = await harness(); await h.view.hydrate(); const started = startedResearch(h);
   const lines = await apply(h, [
     researchAct({ nodeIds: [h.ids.a] }),
@@ -4848,43 +4847,38 @@ integrationTest('B2/D-231 research: a named mode, images and the extra requireme
     researchAct({ nodeIds: [h.ids.c], mode: 'quick', images: true })
   ]);
   eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines)); await tick();
-  eq(started.map(s => s.request), [standardRequest, { ...standardRequest, requirements: 'only peer-reviewed', imageSearch: true, imagesRequired: true }, quickRequest]);
+  eq(started.map(s => s.request), [standardRequest, { ...standardRequest, requirements: 'only peer-reviewed', imageSearch: true, imagesRequired: true }, { ...standardRequest, imageSearch: true, imagesRequired: true }]);
   eq(started.map(s => s.selected), [[h.ids.a], [h.ids.b], [h.ids.c]]); assert.ok(started.every(s => s.depth === 0), 'outside any mutate');
 });
-integrationTest('D-231 counterexample (mode resolution): named Quick + map Standard = Quick; only "research" + map Standard = Standard; only "research" + no map mode = web; a chat research never changes the map mode', async () => {
+integrationTest('D-2026-12-02 counterexample (mode resolution): a named mode and a remembered map mode change nothing; every chat research is the web research; nothing is written for a mode', async () => {
   const h = await harness(); await h.view.hydrate(); const started = startedResearch(h);
-  h.view.map.aiWebMode = 'standard';
-  await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'quick' }), researchAct({ nodeIds: [h.ids.b] })]); await tick();
-  eq(started.map(s => s.request.mapAiMode), ['quick', 'standard']); eq(started.map(s => s.request.researchMode), ['local', 'research']);
-  delete h.view.map.aiWebMode;
-  await apply(h, [researchAct({ nodeIds: [h.ids.a] })]); await tick();
-  assert.equal(started[2].request.mapAiMode, 'standard');
-  h.view.map.aiWebMode = 'quick'; await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'standard' })]); await tick();
-  assert.equal(started[3].request.mapAiMode, 'standard'); assert.equal(h.view.map.aiWebMode, 'quick', 'the map mode is remembered only by the dialog');
-  assert.equal((await h.repo.readMap(MAP)).aiWebMode, undefined, 'nothing was written for it');
+  h.view.map.aiWebMode = 'quick';
+  await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'quick' }), researchAct({ nodeIds: [h.ids.b] }), researchAct({ nodeIds: [h.ids.c], mode: 'standard' })]); await tick();
+  eq(started.map(s => s.request.mapAiMode), ['standard', 'standard', 'standard']); eq(started.map(s => s.request.researchMode), ['research', 'research', 'research']);
+  assert.equal(h.view.map.aiWebMode, 'quick', 'a stored value is left as it is'); assert.equal((await h.repo.readMap(MAP)).aiWebMode, undefined, 'nothing was written for it');
 });
-integrationTest('D-231: the real startMultiResearch override path runs the batch in the mode the chat asked for (Quick: local, no charts, Quick prompt context; Standard: research)', async () => {
+integrationTest('D-2026-12-02: the real startMultiResearch override path runs the batch as the web research whatever mode the chat named (research, charts on)', async () => {
   const h = await harness(); await h.view.hydrate();
   const runs = [];
   h.view.researchChild = async (child, _signal, accepted, choices, charts, done) => { runs.push({ id: child.id, mode: choices.researchMode, depth: choices.researchDepth, visual: choices.visualMode, mapAiMode: choices.mapAiMode, charts }); accepted(); done?.({ retrievals: 2 }); };
-  for (const [mode, expected] of [['quick', { mode: 'local', depth: 'normal', visual: 'off', mapAiMode: 'quick', charts: false }], ['standard', { mode: 'research', depth: 'normal', visual: 'off', mapAiMode: 'standard', charts: true }]]) {
+  for (const [mode, expected] of [['quick', { mode: 'research', depth: 'normal', visual: 'off', mapAiMode: 'standard', charts: true }], ['standard', { mode: 'research', depth: 'normal', visual: 'off', mapAiMode: 'standard', charts: true }]]) {
     runs.length = 0; h.view.chatSelect([h.ids.a]);
-    const request = chatResearchRequest({ ...researchAct({ nodeIds: [h.ids.a] }), mode }, undefined, m => aiModeOptions(m, 'research'));
+    const request = chatResearchRequest({ ...researchAct({ nodeIds: [h.ids.a] }), mode }, () => aiModeOptions('research'));
     await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === 1), 3000);
     eq(runs, [{ id: h.ids.a, ...expected }]);
   }
 });
-integrationTest('D-231: researching cards the reply created no longer means a fast first look: the mode comes from the user\'s words, the map mode, then Quick', async () => {
+integrationTest('D-231: researching cards the reply created no longer means a fast first look: the web research runs whatever the user\'s words or the map mode say', async () => {
   const h = await harness(); await h.view.hydrate(); const started = startedResearch(h);
   await apply(h, [newCard('n1'), newCard('n2'), researchAct({ nodeIds: ['new:n1', 'new:n2'] })]); await tick();
   assert.equal(started.length, 1); eq(started[0].request, standardRequest); assert.equal(started[0].selected.length, 2);
   h.view.map.aiWebMode = 'quick';
   await apply(h, [newCard('n3'), researchAct({ nodeIds: ['new:n3'] })]); await tick();
-  eq(started[1].request, quickRequest, 'new cards only + map no web: no web, not fast');
+  eq(started[1].request, standardRequest, 'new cards only: the remembered map mode no longer matters');
   await apply(h, [newCard('n4'), researchAct({ nodeIds: ['new:n4', h.ids.a], mode: 'standard' })]); await tick();
   eq(started[2].request, standardRequest); assert.equal(started[2].selected.length, 2);
   await apply(h, [newCard('n5'), researchAct({ nodeIds: [] })]); await tick();
-  eq(started[3].request, quickRequest, 'an empty target list (the current selection) follows the map mode');
+  eq(started[3].request, standardRequest, 'an empty target list (the current selection) runs the same');
 });
 integrationTest('B2 shallow research: researching 12 new cards waits as a plan; after Apply all 12 are in one Quick research batch', async () => {
   const h = await harness(); await h.view.hydrate(); h.view.plugin.settings.mapChatFindImages = false; const chat = h.open(); const started = startedResearch(h);
@@ -10213,7 +10207,7 @@ integrationTest('rewrite: the real startMultiResearch hands rewrite to every sta
   h.view.researchChild = async (child, _signal, accepted, choices, charts, done) => { runs.push({ id: child.id, rewrite: choices.rewrite }); accepted(); done?.({ retrievals: 0 }); };
   for (const [fields, expected] of [[{ rewrite: true }, true], [{}, undefined]]) {
     runs.length = 0; h.view.chatSelect([h.ids.a, h.ids.b]);
-    const request = chatResearchRequest(researchAct({ nodeIds: [h.ids.a, h.ids.b], mode: 'quick', ...fields }), undefined, m => aiModeOptions(m, 'research'));
+    const request = chatResearchRequest(researchAct({ nodeIds: [h.ids.a, h.ids.b], mode: 'quick', ...fields }), () => aiModeOptions('research'));
     await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === 2), 3000);
     eq(runs.map(run => run.rewrite), [expected, expected]);
   }

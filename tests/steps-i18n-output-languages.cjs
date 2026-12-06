@@ -397,7 +397,7 @@ test('output languages: no existing prompt snapshot changed (the new languages a
 test('output languages: the single-card task line and the selection AI use the resolved output language and the selected text (D-2026-10-94)', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   // Single card (B2): the dialog's language, else the map's, never the interface language (the batch path reads the same way).
-  assert.match(view, /const outputLanguage = cardOutputLanguage\(this\.map, this\.plugin\.settings\.language, note\.title\);\s+await this\.runAgent\(node, undefined, message => new Notice\(message\), \{\s+task: researchTopicTask\(outputLanguage, note\.title\),/);
+  assert.equal(view.includes('rerunStandard'), false, 'the re-run with Standard path (the single-card research task line) is gone');
   assert.equal(view.includes('researchTopicTask(this.plugin.settings.language'), false);
   // The "no conclusion yet" summary placeholder of the synthesis prompts is written in the output language's note language.
   // The selection synthesis's two steps (directions and draft) both build their context from the run options (04b).
@@ -593,7 +593,7 @@ test('card output language follows the map title when the card title is Latin (d
 
 test('card output language call sites use cardOutputLanguage with the map title', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.equal((view.match(/cardOutputLanguage\(this\.map, this\.plugin\.settings\.language, (?:note|latest)\.title\)/g) ?? []).length, 1, 'rerunStandard; the old dialog call site is gone');
+  assert.equal((view.match(/cardOutputLanguage\(this\.map, this\.plugin\.settings\.language, (?:note|latest)\.title\)/g) ?? []).length, 0, 'rerunStandard and the old dialog call site are gone');
   assert.equal((view.match(/cardOutputLanguage\(\s*languageSource \?\? (?:this\.)?map,\s*this\.plugin\.settings\.language,\s*note\.title\s*\)/g) ?? []).length, 1, 'researchChild uses the batch snapshot; Living Node now resolves language from its live map');
   assert.equal((view.match(/language: \((?:live|map), note\) => cardOutputLanguage\((?:live|map), this\.plugin\.settings\.language, note\.title\)/g) ?? []).length, 3, 'formal, trial and validity consumers resolve the card language from the map');
   assert.equal((view.match(/outputLanguageForMap\(/g) ?? []).length, 5, 'the topic chat request adds one map-level use, KF-T9a the analysis tree draft another; P1.10a removed the goal-grading port\'s use');

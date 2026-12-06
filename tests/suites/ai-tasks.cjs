@@ -59,7 +59,7 @@ integrationTest('Claude Code uses the shared task prompt and structured result p
   assert.ok(call[3] && typeof call[3] === 'object');
   assert.equal(call[4].searchBudget, 0);
   assert.equal(call[4].webSearch, true);
-  assert.deepEqual(plain(result), { summary: 'Claude result', detail: 'Claude detail', suggestions: [], visualReferences: [], webRetrievals: 0 });
+  assert.deepEqual(plain(result), { summary: 'Claude result', detail: 'Claude detail', suggestions: [], visualReferences: [] });
 });
 integrationTest('Claude Haiku is accepted by the AI task service and runs as the haiku alias', async () => {
   const { default: Plugin } = load('main.ts', { obsidian });
@@ -963,7 +963,7 @@ export { setUiLanguage, instructionLanguageOf } from "./i18n";
   }
   m.setUiLanguage('en');
 });
-integrationTest('Quick research reaches the providers without any web tool; a Standard research from the dialog still hits the forced-web gate', async () => {
+integrationTest('A local (no web) task reaches the providers without any web tool; a research, expansion or brief research has the web available but never forced (D-2026-12-02)', async () => {
   const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
   const make = () => {
     const { default: Plugin } = load('main.ts', { obsidian });
@@ -974,27 +974,26 @@ integrationTest('Quick research reaches the providers without any web tool; a St
     plugin.runtime = (_directory, local) => ({ runTask: async (prompt, _model, _effort, _schema, options) => { calls.push({ provider: 'codex', local, prompt, options }); return reply; } });
     return { plugin, calls };
   };
-  const research = (mode, kind = 'research') => ({ ...quickBase, sourceContext: undefined, ...aiModeOptions(mode, kind) });
+  const research = (kind = 'research') => ({ ...quickBase, sourceContext: undefined, ...aiModeOptions(kind) });
+  const local = { ...quickBase, sourceContext: undefined, researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick' };
   for (const model of ['claude:sonnet', 'gpt-test']) {
-    const q = make(); await q.plugin.askModel(research('quick'), model, 'low');
+    const q = make(); await q.plugin.askModel(local, model, 'low');
     assert.equal(q.calls.length, 1, `${model}: one request`);
-    assert.equal(q.calls[0].options.webSearch, false, `${model}: Quick has no web tools`);
-    assert.equal('webSearchOnly' in q.calls[0].options, false, `${model}: Quick never takes the web-only thread`);
+    assert.equal(q.calls[0].options.webSearch, false, `${model}: a local task has no web tools`);
+    assert.equal('webSearchOnly' in q.calls[0].options, false, `${model}: a local task never takes the web-only thread`);
     if (model.startsWith('gpt')) assert.equal(q.calls[0].local, true, 'Codex runs the local (no network) runtime');
     assert.equal(q.calls[0].prompt.includes('Model knowledge is insufficient'), true);
     assert.equal(q.calls[0].prompt.includes('Use only the provided topic and source context'), false);
-    const s = make(); await s.plugin.askModel(research('standard'), model, 'low');
-    assert.equal(s.calls[0].options.webSearch, true, `${model}: Standard keeps the web`);
-    assert.equal(s.calls[0].options.webSearchOnly, true, `${model}: Standard research of normal depth must search (B2 gate)`);
-    assert.ok(s.calls[0].prompt.includes(load('i18n.ts').translate('en', 'research.web_required')) || s.calls[0].prompt.includes(load('i18n.ts').translate('zh-TW', 'research.web_required')));
+    const s = make(); await s.plugin.askModel(research(), model, 'low');
+    assert.equal(s.calls[0].options.webSearch, true, `${model}: research keeps the web`);
+    assert.equal(s.calls[0].options.webSearchOnly, true, `${model}: research keeps the web-only sandbox`); assert.equal(s.calls[0].options.optionalWebSearch, true, `${model}: research is not forced to search`);
+    assert.ok(s.calls[0].prompt.includes(load('i18n.ts').translate('en', 'research.web_judgement')) || s.calls[0].prompt.includes(load('i18n.ts').translate('zh-TW', 'research.web_judgement')));
   }
-  // D-2026-10-248, replaced 2026-12-06: a Standard subtopic research (the short overview) may use the web but is not forced to; its Quick counterpart has none.
+  // D-2026-12-02: a subtopic research (the short overview) may use the web but is not forced to.
   for (const model of ['claude:sonnet', 'gpt-test']) {
-    const sub = make(); await sub.plugin.askModel(research('standard', 'subtopic'), model, 'low');
+    const sub = make(); await sub.plugin.askModel(research('subtopic'), model, 'low');
     // Web-default (2026-12-06, requirement change): the brief research may search but is not failed when it did not.
     assert.equal(sub.calls[0].options.webSearch, true, `${model}: Standard subtopic keeps the web`); assert.equal(sub.calls[0].options.webSearchOnly, true, `${model}: Standard subtopic research keeps the web-only sandbox`); assert.equal(sub.calls[0].options.optionalWebSearch, true, `${model}: Standard subtopic research accepts 0 retrievals`);
-    const quickSub = make(); await quickSub.plugin.askModel(research('quick', 'subtopic'), model, 'low');
-    assert.equal(quickSub.calls[0].options.webSearch, false, `${model}: Quick subtopic has no web`); assert.equal('webSearchOnly' in quickSub.calls[0].options, false, `${model}: Quick subtopic is not forced to search`);
   }
 });
 // Ticket 03: research write-back is new AI text, so an angle-bracket link inside an inline tag is rewritten; the old Detail is not touched.

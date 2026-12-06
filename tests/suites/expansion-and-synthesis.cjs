@@ -2267,7 +2267,7 @@ integrationTest('S2: child synthesis and multi-topic synthesis queue the chart s
 });
 
 // ---- S7: the research of AI-expanded subtopics follows the dialog's AI mode (Quick: local, no images; Standard: web, images).
-integrationTest('S7: expansion subtopic research follows the AI mode: Quick = local, no images, no charts; Standard = web, images, charts; the new child notes start as Quick', async () => {
+integrationTest('D-2026-12-02: expansion subtopic research always has the web available (optional), images auto, and no diagram call per child; the new child notes start in research mode', async () => {
   const { repo, app } = fixture('en'), parent = await topicNote(repo, 'Parent', 'model-a');
   const mapPath = 'Agent Workspace/Topics/map-s7/Map.md', mapDoc = map([parent]); mapDoc.id = 'map-s7';
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
@@ -2277,21 +2277,14 @@ integrationTest('S7: expansion subtopic research follows the AI mode: Quick = lo
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
   researchSeam(view).run = async (_child, _done, _failed, overrides, accepted) => { runs.push({ researchMode: overrides.researchMode, researchDepth: overrides.researchDepth, visualMode: overrides.visualMode, mapAiMode: overrides.mapAiMode, addCharts: overrides.addCharts }); accepted?.(); return { finished: Promise.resolve() }; };
   const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
-  const dialog = mode => ({ ...aiModeOptions(mode, 'subtopic'), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' });
-  const quick = dialog('quick');
-  const children = await view.createChildBatch(parent, [{ title: 'One', task: 'Why one?', contribution: '' }], quick);
+  const dialog = { ...aiModeOptions('subtopic'), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' };
+  assert.equal(dialog.searchOptional, true, 'the web is offered, never required');
+  const children = await view.createChildBatch(parent, [{ title: 'One', task: 'Why one?', contribution: '' }], dialog);
   const stored = await repo.readNote(children[0].path);
   assert.equal(stored.researchMode, 'research', 'the child note starts in web mode'); assert.equal('researchDepth' in stored, false);
-  await view.startShallowResearch(parent, children, quick);
+  await view.startShallowResearch(parent, children, dialog);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
-  assert.deepEqual(plain(runs), [{ researchMode: 'local', researchDepth: 'fast', visualMode: 'off', mapAiMode: 'quick', addCharts: false }]);
-  runs.length = 0;
-  const standard = dialog('standard');
-  const second = await view.createChildBatch(parent, [{ title: 'Two', task: 'Why two?', contribution: '' }], standard);
-  assert.equal((await repo.readNote(second[0].path)).researchMode, 'research', 'a new child note starts in web mode (the research, once it writes, stores the mode it ran in)');
-  await view.startShallowResearch(parent, second, standard);
-  await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
-  assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', addCharts: true }]);
+  assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', addCharts: false }], 'a first look: no diagram call per child');
   assert.equal(view.shallowChildOptions, undefined, 'the web checkbox helper for subtopic research is gone');
 });
 
@@ -2454,23 +2447,20 @@ test('S5: the card preview is not a live region and the throttle keeps updates t
   assert.equal(walk(card).some(e => e.live || e.role), false, 'the preview adds no aria-live or role attributes');
 });
 
-integrationTest('L4: startShallowResearch wires the chart decision: a Quick shallow child gets no chart job, a Standard one does', async () => {
-  for (const [mode, expected] of [['quick', false], ['standard', true]]) {
-    const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Sum', detail: 'Body paragraph.', visualReferences: [], suggestions: [] }) });
-    const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace', h.topic.id);
-    await h.repo.updateNote(child.path, { prompt: 'Research the child' });
-    h.doc.nodes.push(child);
-    const dialog = { ...load('experiences/visual-map/ai-mode.ts').aiModeOptions(mode, 'subtopic'), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' };
-    await h.view.startShallowResearch(h.topic, [child], dialog);
-    await until(() => h.plugin.expansionBatches.get(h.topic.path).status !== 'running');
-    assert.equal(h.contexts.at(-1).researchMode, expected ? 'research' : 'local'); assert.equal(h.contexts.at(-1).mapAiMode, mode, 'the context carries the mode');
-    assert.equal(h.contexts.at(-1).addCharts === true, expected, `mode ${mode}`);
-    // The plugin starts a chart step only for a context that asked for charts (chartEligible), so the job's context decides.
-    assert.ok(h.chartJobs.length >= 1 && h.chartJobs.every(job => (job.context.addCharts === true) === expected), `chart request carries addCharts=${expected}`);
-    const { AiTaskService } = load('core/ai-task-service.ts');
-    const service = new AiTaskService({ pluginDirectory: () => '', language: () => 'en', defaultReasoning: () => 'low', exchangeLoggingEnabled: () => false, exchanges: () => null, codexRuntime: () => null, claudeRuntime: () => null });
-    assert.equal(service.chartEligible(h.contexts.at(-1)), expected, 'chartEligible follows the context');
-  }
+integrationTest('L4 (D-2026-12-02): startShallowResearch is a first look: web research, the web optional, no chart job and not chart eligible', async () => {
+  const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Sum', detail: 'Body paragraph.', visualReferences: [], suggestions: [] }) });
+  const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace', h.topic.id);
+  await h.repo.updateNote(child.path, { prompt: 'Research the child' });
+  h.doc.nodes.push(child);
+  const dialog = { ...load('experiences/visual-map/ai-mode.ts').aiModeOptions('subtopic'), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' };
+  await h.view.startShallowResearch(h.topic, [child], dialog);
+  await until(() => h.plugin.expansionBatches.get(h.topic.path).status !== 'running');
+  assert.equal(h.contexts.at(-1).researchMode, 'research'); assert.equal(h.contexts.at(-1).mapAiMode, 'standard'); assert.equal(h.contexts.at(-1).searchOptional, true);
+  assert.equal(h.contexts.at(-1).addCharts === true, false, 'no diagram call per child');
+  assert.equal(h.chartJobs.length, 0, 'no chart job');
+  const { AiTaskService } = load('core/ai-task-service.ts');
+  const service = new AiTaskService({ pluginDirectory: () => '', language: () => 'en', defaultReasoning: () => 'low', exchangeLoggingEnabled: () => false, exchanges: () => null, codexRuntime: () => null, claudeRuntime: () => null });
+  assert.equal(service.chartEligible(h.contexts.at(-1)), false, 'chartEligible follows the context');
 });
 // ---- Plan E W2: stage, seconds and unsaved preview for child synthesis, multi-select synthesis and AI merge ----
 async function synthesisProgressHarness(askModel) {
@@ -2909,7 +2899,7 @@ integrationTest('AI mode: a research stores the mode it ran in on the topic (Qui
   const h = await templateHarness({ language: 'en', reply: (_context, call) => ({ summary: `Summary ${call}`, detail: `Detail ${call}`, visualReferences: [], suggestions: [] }) });
   await h.repo.updateNote(h.topic.path, { researchMode: 'local', summary: 'Old summary', detail: 'Old detail', status: 'completed' });
   const before = await h.repo.readNote(h.topic.path);
-  const handle = await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('standard', 'research'), referenceGroups: [], rules: '' });
+  const handle = await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('research'), referenceGroups: [], rules: '' });
   await handle.finished; await until(() => !h.plugin.running.size);
   let note = await h.repo.readNote(h.topic.path);
   assert.equal(note.researchMode, 'research'); assert.equal(note.summary, 'Summary 1'); assert.equal('researchDepth' in note, false);
@@ -2919,7 +2909,7 @@ integrationTest('AI mode: a research stores the mode it ran in on the topic (Qui
   note = await h.repo.readNote(h.topic.path);
   assert.deepEqual(plain([note.researchMode, note.summary]), ['local', 'Old summary'], 'undo brings back the Quick mode with the old result');
   assert.equal(note.detail, before.detail);
-  await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('quick', 'research'), referenceGroups: [], rules: '', addCharts: false }).then(x => x.finished); await until(() => !h.plugin.running.size);
+  await h.view.runAgent(h.topic, undefined, undefined, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick', referenceGroups: [], rules: '', addCharts: false }).then(x => x.finished); await until(() => !h.plugin.running.size);
   assert.equal((await h.repo.readNote(h.topic.path)).researchMode, 'local');
   assert.equal(h.contexts.at(-1).mapAiMode, 'quick');
   assert.equal(h.chartJobs.filter(job => job.context.mapAiMode === 'quick').every(job => job.context.addCharts === false), true, 'a Quick research asks for no charts');
@@ -2950,7 +2940,7 @@ integrationTest('web sources: a Standard research marks the URL it never opened 
     assert.doesNotMatch(h.contents.get(h.topic.path), /research-retrieved-at/);
     assert.equal((await h.repo.readNote(h.topic.path)).status, 'idea', 'an old note without the key reads as before');
     const marker = translateNote(language, 'note.source_unverified');
-    const standard = async () => { await (await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('standard', 'research'), referenceGroups: [], rules: '' })).finished; await until(() => !h.plugin.running.size); };
+    const standard = async () => { await (await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions('research'), referenceGroups: [], rules: '' })).finished; await until(() => !h.plugin.running.size); };
     await standard();
     let text = h.contents.get(h.topic.path);
     assert.ok(text.includes(`[f](${fake}) ${marker}`), `${language}: ${text}`);

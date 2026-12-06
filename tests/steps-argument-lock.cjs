@@ -158,13 +158,10 @@ test('entry research: a managed topic is refused before any provider call and wr
   assert.notEqual(ok, null);
 });
 
-test('entry re-run Standard and topic chat: refused on a managed topic', async () => {
+test('entry topic chat: refused on a managed topic (the re-run with Standard entry is gone, D-2026-12-02)', async () => {
   const h = await harness();
   const a = h.nodes[H];
-  h.view.rerunStandard(a);
-  await until(() => h.notices.length >= 1);
-  assert.match(h.notices.at(-1), LOCKED_NOTICE);
-  h.notices.length = 0;
+  assert.equal(h.view.rerunStandard, undefined);
   let pending;
   h.view.enqueue = fn => { pending = fn(); };
   h.view.openTopicChat(a);

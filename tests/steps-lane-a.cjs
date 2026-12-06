@@ -142,12 +142,14 @@ test('B2 W1: a research whose provider counted no retrieval reports 0 searches (
   assert.equal(counted.retrievals, 1, 'only completed retrievals count'); assert.equal(seen.length, 2, 'the caller\'s own listener still hears every event');
 });
 
-test('B2 W2 / D-2026-10-248: the research prompt says to search when Detail has no source (every depth in research mode, all languages); local keeps the old text', () => {
+test('D-2026-12-02: the research prompt carries the search judgement rule (every depth in research mode, all languages); local keeps the old text', () => {
   for (const language of ['en', 'zh-TW', 'zh-CN']) {
-    const required = translate(language, 'research.web_required');
+    const required = translate(language, 'research.web_judgement');
     for (const depth of ['normal', 'deep']) assert.ok(taskPrompt(researchContext({ researchDepth: depth }), language).includes(required), `${language} ${depth}`);
     assert.ok(taskPrompt(researchContext({ researchDepth: 'fast' }), language).includes(required), `${language} fast (a standard subtopic research)`);
     assert.ok(!taskPrompt(context({ researchMode: 'local', researchDepth: 'normal' }), language).includes(required), `${language} local`);
   }
-  assert.match(translate('en', 'research.web_required'), /search before you stop/); assert.match(translate('zh-TW', 'research.web_required'), /尚未查證/);
+  assert.match(translate('en', 'research.web_judgement'), /Search when the answer depends on facts that change or are specific \(numbers, dates, prices, names, products, recent events/); assert.match(translate('en', 'research.web_judgement'), /When unsure, search/); assert.match(translate('en', 'research.web_judgement'), /timeless concepts or for pure rewriting or reorganising/);
+  assert.match(translate('zh-TW', 'research.web_judgement'), /數字、日期、價格、人名、產品、近期事件/); assert.match(translate('zh-TW', 'research.web_judgement'), /不確定就查/); assert.match(translate('zh-CN', 'research.web_judgement'), /不确定就查/);
+  assert.equal(translate('en', 'research.web_required'), 'research.web_required', 'the forced-search text is gone');
 });

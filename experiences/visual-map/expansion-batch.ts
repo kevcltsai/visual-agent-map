@@ -41,7 +41,10 @@ function runOrder(
 ): { order: MapNode[]; waits: Map<string, string[]> } {
   const paths = new Set(children.map(child => child.path));
   const wanted = new Map(
-    children.map(child => [child.path, [...new Set(after(child))].filter(path => paths.has(path) && path !== child.path)])
+    children.map(child => [
+      child.path,
+      [...new Set(after(child))].filter(path => paths.has(path) && path !== child.path)
+    ])
   );
   const placed = new Set<string>();
   const order: MapNode[] = [];
@@ -111,7 +114,9 @@ export class ShallowExpansionCoordinator {
       for (const child of children)
         endedPromise.set(child.path, new Promise<void>(resolve => ended.set(child.path, resolve)));
       const aborted = new Promise<void>(resolve =>
-        controller.signal.aborted ? resolve() : controller.signal.addEventListener("abort", () => resolve(), { once: true })
+        controller.signal.aborted
+          ? resolve()
+          : controller.signal.addEventListener("abort", () => resolve(), { once: true })
       );
       const runningPaths = new Set<string>();
       const updateCurrent = (): void => {
@@ -171,7 +176,8 @@ export class ShallowExpansionCoordinator {
           } catch (error) {
             prepared = false;
             if (!controller.signal.aborted) {
-              const message = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
+              const message =
+                error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
               for (const child of children) {
                 state.failures.push(`${child.path}: ${message}`);
                 state.failedPaths.push(child.path);

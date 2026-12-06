@@ -105,6 +105,7 @@ test('kept blocks: a run of blocks under one heading comes under one heading lin
 
 test('kept part: carried by every app write, byte for byte where it already is, in front of a section the user added below it', () => {
   const part = `### ${TITLE}\n\n- K1\n  - K2\n\n    K3`;
+  assert.equal(write(`old\r\n\r\nMine\r\n\r\n### ${TITLE}\r\n\r\nK1\r\n`, 'new', { ledger: ledgerOf('old') }).detail, `new\n\n### ${TITLE}\r\n\r\nK1\n\nMine`, 'a CRLF note');
   for (const keepDropped of [true, false]) assert.equal(write(`old\n\n${part}`, 'new', { keepDropped, ledger: ledgerOf('old') }).detail, `new\n\n${part}`);
   const moved = `new\n\n\n${part}\n\n\n### Mine below\n\ntext`;
   assert.equal(write(`old\n\n${part}\n\n### Mine below\n\ntext`, moved, { ledger: ledgerOf('old') }).detail, moved);

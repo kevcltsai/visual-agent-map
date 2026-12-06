@@ -149,6 +149,18 @@ test('R3-2: text, a table and a footnote definition typed below the update log a
   await h.ai(`### ${h.first}\n\nAI 重寫。`);
   for (const part of ['我的備註第一段。', '| a | b |\n|---|---|\n| 1 | 2 |', '[^9]: 我的註腳說明，沒有連結']) assert.equal(count(h.detail(), part), 1, part);
 });
+test('text typed below a folded update log (the log quotes it) is in the file once after every run', async () => {
+  const h = await card();
+  h.template.sections.find(section => section.role === 'log').name = 'Research notes';
+  await h.ai(reply(h, 'AI-ZERO'));
+  h.type(old => `${old}\n\nUSER-ONE below.\n\n- USER-TWO`);
+  for (const [name, options] of [['AI-ONE'], ['AI-TWO'], ['AI-THREE', { planned: false }], ['AI-FOUR']]) {
+    await h.ai(reply(h, name), options);
+    for (const part of ['USER-ONE below.', '- USER-TWO']) assert.equal(count(h.raw(), part), 1, `${part} after ${name}\n${h.raw()}`);
+  }
+  await h.repo.updateNote(h.node.path, { detail: 'No log any more.', aiDetail: { keepDropped: true } });
+  for (const part of ['USER-ONE below.', '- USER-TWO']) assert.equal(count(h.raw(), part), 1, `${part} without the log\n${h.raw()}`);
+});
 test('R3-3: a list item of the user stays the user\'s after the app added an item to the same list', async () => {
   const h = await card('zh-TW');
   h.type(() => `### ${h.first}\n\n舊結論。\n\n### ${h.sources}\n\n- 朋友口頭說明：可談到三年`);

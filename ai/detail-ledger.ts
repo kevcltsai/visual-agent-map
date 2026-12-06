@@ -152,6 +152,18 @@ export function detailBlocks(detail: string): DetailBlock[] {
 
 const keysOf = (...parts: string[]): string[] => parts.flatMap(part => detailBlocks(part).flatMap(block => block.keys));
 
+/**
+ * Keys of the quoted lines, each with the key the line has without its `> `: the folded update log quotes the lines the user
+ * typed below it, and such a line is still the user's.
+ */
+const quotedKeys = (...parts: string[]): Map<string, string> =>
+  new Map(
+    parts
+      .flatMap(toLines)
+      .filter(line => line.startsWith(">"))
+      .map(line => [lineKey(line), lineKey(line.replace(/^>[ \t]?/, ""))])
+  );
+
 export function readDetailLedger(value: unknown): Set<string> | undefined {
   if (typeof value !== "string" || !value.startsWith(LEDGER_PREFIX)) return undefined;
   return new Set(value.slice(LEDGER_PREFIX.length).split(",").filter(Boolean));
@@ -184,10 +196,11 @@ export function detailAfterAiWrite(input: {
   const carried = trimBlankLines(old.kept || now.kept);
   const oldBlocks = [old.before, old.after].flatMap(detailBlocks);
   const newKeys = new Set(keysOf(now.before, now.after));
+  const quoted = quotedKeys(now.before, now.after);
   const pieces = carried ? [closedFence(carried)] : [];
 
   if (input.keepDropped) {
-    const present = new Set([...(input.ledger ?? []), ...newKeys, ...keysOf(carried)]);
+    const present = new Set([...(input.ledger ?? []), ...newKeys, ...quoted.values(), ...keysOf(carried)]);
     const headingLine = (line: string): string => line.replace(/^#{1,3}(?=[ \t])/, "####");
     let last = headingText(detailBlocks(carried).at(-1)?.heading ?? "") ?? "";
     for (const block of oldBlocks) {
@@ -209,6 +222,8 @@ export function detailAfterAiWrite(input: {
   const unformatted = input.beforeFormat === undefined ? undefined : new Set(keysOf(input.beforeFormat));
   return {
     detail: kept === trimBlankLines(now.kept) ? input.newDetail : joinParts(before, kept, now.after),
-    ledger: [...newKeys].filter(key => !user.has(key) && (!unformatted || unformatted.has(key)))
+    ledger: [...newKeys].filter(
+      key => !user.has(key) && !user.has(quoted.get(key) ?? "") && (!unformatted || unformatted.has(key))
+    )
   };
 }

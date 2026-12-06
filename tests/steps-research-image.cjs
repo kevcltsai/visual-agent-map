@@ -342,6 +342,7 @@ test('B2: a web picture that loads, or any local picture, means no search; a loc
   assert.equal(alive.log.done[0].image, undefined, 'no line for a note that has its picture');
   for (const local of ['![[tower.png]]', '![x](assets/tower.png)']) {
     const h = await harness({ detail: `${SENTENCE}\n\n${local}`, probe: async () => [] });
+    for (const path of ['assets/tower.png', 'tower.png']) await h.app.vault.createBinary(path, new Uint8Array([1]));
     await h.run();
     assert.deepEqual([h.log.search.length, h.log.probe.length], [0, 0], local);
   }
@@ -438,4 +439,48 @@ test('L1: a long parent title is shortened, the card own title is kept whole', a
   await h.run();
   const query = h.log.search[0].query;
   assert.ok(query.endsWith(' Leaning Tower') && query.startsWith('Medieval') && query.length <= 80, query);
+});
+
+// A local picture counts only when it has a picture extension and the file is in the vault.
+const searches = async (detail, { files = [], probe } = {}) => {
+  const h = await harness({ detail: `${SENTENCE}\n\n${detail}`, probe });
+  for (const path of files) await h.app.vault.createBinary(path, new Uint8Array([1]));
+  await h.run();
+  return h;
+};
+test('B2: a local picture that is not in the vault, or is no picture file, does not stop the search', async () => {
+  for (const missing of ['![x](images/invented.png)', '![[invented.png]]', '![x](paper.pdf)', '![[clip.mp4]]', '![x](Other%20note.md)']) {
+    const h = await searches(missing, { files: ['paper.pdf', 'clip.mp4', 'Other note.md'] });
+    assert.equal(h.log.search.length, 1, missing);
+  }
+  for (const [link, file] of [['![x](images/real%20one.png)', 'images/real one.png'], ['![[real.JPG|300]]', 'real.JPG'], ['![x](<images/a b.webp>)', 'images/a b.webp']]) {
+    const h = await searches(link, { files: [file] });
+    assert.equal(h.log.search.length, 0, link);
+  }
+});
+
+test('B2: a picture link in inline code or in a fenced block inside a quote is text, not a picture', async () => {
+  const quoted = '> ```md\n> ![x](<https://img.example.org/q.png>)\n> ```';
+  for (const text of ['`![x](images/real.png)`', quoted]) {
+    const h = await searches(text, { files: ['images/real.png'], probe: async () => [PICTURE] });
+    assert.equal(h.log.search.length, 1, text);
+    assert.deepEqual(h.log.probe.map(list => list.length), [1], 'only the search result is probed');
+  }
+});
+
+test('B2: a data:image link is probed like a web one, with no request to a host', async () => {
+  const data = 'data:image/png;base64,AAAA';
+  const live = await searches(`![x](${data})`, { probe: async found => found });
+  assert.deepEqual(JSON.parse(JSON.stringify(live.log.probe[0].map(item => item.url))), [data]);
+  assert.equal(live.log.search.length, 0);
+  const dead = await searches(`![x](${data})`, { probe: async () => [] });
+  assert.equal(dead.log.search.length, 0, 'every picture of the note was probed and none loads: probe_failed, as for a web link');
+  assert.deepEqual(outcome(dead), { added: false, skipped: 'probe_failed' });
+});
+
+test('B2: an address with parentheses, or with a single-quoted title, is read whole', async () => {
+  for (const [link, url] of [['![x](https://u.org/F_(a).jpg)', 'https://u.org/F_(a).jpg'], ["![x](https://u.org/a.jpg 'Tower')", 'https://u.org/a.jpg']]) {
+    const h = await searches(link, { probe: async () => [] });
+    assert.deepEqual(JSON.parse(JSON.stringify(h.log.probe[0].map(item => item.url))), [url], link);
+  }
 });

@@ -4,6 +4,7 @@ import { fencedLines } from "../../../ai/markdown-blocks";
 import { instructionLanguageOf, NOTE_LANGUAGES, translate, translateNote, type ContentLanguage } from "../../../i18n";
 import type { AiCalls } from "../../ai-calls";
 import { numbersIn } from "../../argument-map/source-proof";
+import { webUrlKey } from "../../web-sources";
 import { applyAiEdits, type RawAiEdit } from "../../book-pipeline/ai-fix";
 import {
   AI_NOTE_CHECK_KINDS,
@@ -23,7 +24,8 @@ import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
 import { parseAiFix } from "../book-pipeline/ai-fix";
 import { fail, languageInstruction, overBudget, type BookStepBase } from "../book-pipeline/base";
 import { planFailMessage } from "../book-pipeline/run";
-import { citesSource, type ProofSource } from "./sources";
+import { sourcesOf, type NoteCitations } from "./citations";
+import type { ProofSource } from "./sources";
 import fixEn from "./fix.en.md";
 import fixZh from "./fix.zh.md";
 import proofEn from "./proof.en.md";
@@ -42,14 +44,13 @@ type Parts = readonly [string, string];
 const ONLY_PICTURE = /^\s*(?:!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\))\s*$/;
 const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
 const LOG_NAMES = new Set(NOTE_LANGUAGES.map(locale => translate(locale, "detail.update_log").toLocaleLowerCase()));
-const isSystemHeading = (name: string): boolean =>
-  LOG_NAMES.has(name.trim().toLocaleLowerCase()) || isResearchNotesHeading(name) || isNewSourcesHeading(name);
+const isSystemHeading = (name: string, sources: boolean): boolean =>
+  LOG_NAMES.has(name.trim().toLocaleLowerCase()) ||
+  isResearchNotesHeading(name) ||
+  (!sources && isNewSourcesHeading(name));
 
-/**
- * What the proofreader reads of a note's Summary or Detail: prose only. Code and mermaid blocks, picture lines, the VAM full-text
- * blocks and the update log, research notes and sources sections are left out; they are not claims and are never quoted or edited.
- */
-export function proofBody(text: string): string {
+/** The prose of `text`: no code, picture lines, full-text blocks, update log or research notes; `sources` keeps the sources sections too. */
+function prose(text: string, sources: boolean): string {
   const lines = withoutFullText(text).replace(/\r\n?/g, "\n").split("\n");
   const code = fencedLines(lines);
   const kept: string[] = [];
@@ -59,12 +60,21 @@ export function proofBody(text: string): string {
     const heading = HEADING.exec(line);
     if (heading) {
       if (skip && heading[1].length <= skip) skip = 0;
-      if (!skip && isSystemHeading(heading[2])) skip = heading[1].length;
+      if (!skip && isSystemHeading(heading[2], sources)) skip = heading[1].length;
     }
     if (!skip && !ONLY_PICTURE.test(line)) kept.push(line);
   });
   return stripImageLines(kept.join("\n")).trim();
 }
+
+/**
+ * What the proofreader reads of a note's Summary or Detail: prose only. Code and mermaid blocks, picture lines, the VAM full-text
+ * blocks and the update log, research notes and sources sections are left out; they are not claims and are never quoted or edited.
+ */
+export const proofBody = (text: string): string => prose(text, false);
+
+/** What a note cites: `proofBody` with its sources sections kept (footnote definitions, the source list), read only to find addresses. */
+export const noteSourceText = (text: string): string => prose(text, true);
 
 const zh = (language: ContentLanguage): boolean => instructionLanguageOf(language) === "zh";
 const partsJson = (parts: Parts): string =>
@@ -74,6 +84,8 @@ export interface NoteProofRequest extends BookStepBase {
   /** `proofBody` of the Summary and of the Detail. */
   parts: Parts;
   sources: readonly ProofSource[];
+  /** What the sentences cite, from the whole note (the proofreader's reply only names what it relied on). */
+  citations: NoteCitations;
 }
 
 const checkItem = AI_BOOK_PROOF_SCHEMA.properties.checks.items;
@@ -122,41 +134,45 @@ export const noteProofStep: StepDefinition<NoteProofRequest, RawAiProof> = {
   parse: raw => parseAiProof(raw)
 };
 
-/** ok, problem and unverifiable are the proofreader's; not_checked is the program's: a source the sentence may rest on was unreadable or cut. */
+/** ok, problem and unverifiable are the proofreader's; not_checked is the program's: the evidence a verdict needs is not there. */
 type NoteVerdict = AiVerdict | "not_checked";
 export interface NoteProof {
   /** Fixable problems (never a not-checked one, never a quote holding a link). */
   targets: AiFixTarget[];
-  /** Sentences the program may mark: unverifiable facts, numbers and citations, only when some source was available. */
+  /** Sentences the program may mark: unverifiable facts, numbers and citations, only on positive evidence. */
   unverifiable: AiCheck[];
-  /** Sources that were unreadable or only partly included. */
+  /** Sources that were unreadable (not fetched, not allowed, failed, over the limit or not text). */
   unreadable: number;
 }
 
 const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
-const FOOTNOTE_USE = /\[\^([^\]\s]+)\](?!:)/g;
 
-/** The line of the note holding `quote`, with the definition line of every footnote that line uses (a footnote cites for its sentence). */
-function citingText(parts: Parts, chapter: number, quote: string): string {
-  const line = (parts[chapter - 1] ?? "").split("\n").find(item => item.includes(quote)) ?? "";
-  const lines = parts.flatMap(part => part.split("\n"));
-  const defined = [...line.matchAll(FOOTNOTE_USE)].flatMap(use => {
-    const head = `[^${use[1]}]:`;
-    return lines.filter(item => item.trimStart().startsWith(head));
-  });
-  return [line, ...defined].join("\n");
+/**
+ * A cut source backs a problem only when the program can see the proofreader's part in it: the numbers the correction brings (those of
+ * the problem and the suggestion that the quote does not hold) are all in the text that was included, and there is at least one.
+ */
+function coversCut(check: AiCheck, source: ProofSource): boolean {
+  const own = new Set(numbersIn(check.quote));
+  const needed = numbersIn(`${check.problem}\n${check.suggestion}`).filter(number => !own.has(number));
+  const held = new Set(numbersIn(source.text));
+  return needed.length > 0 && needed.every(number => held.has(number));
 }
 
 /**
  * The program's reading of a reply: the checks that survive the quote rule (`reviewAiProof`), at most 12 facts/numbers/citations and 5
- * fluency problems. A fact, number or citation judged problem or unverifiable on a sentence that cites an unreadable or cut source (on its
- * line or through a footnote) is not_checked: never marked or changed. An unverifiable sentence that cites no source is not_checked too
- * while any source is unreadable or cut. An ok on a fact or number with no readable source counts as unverifiable.
+ * fluency problems. Evidence decides what a fact, number or citation check may do; contradictions and fluency need none.
+ * - unverifiable is kept (the sentence may be marked) only when its citations are all resolved and every one is a source read completely
+ *   (at least one), or it cites nothing and the note has sources and all of them were read completely. Else it is not_checked.
+ * - problem is kept (the sentence may be changed) only when the reply names at least one source and every source it names was read (or is
+ *   cut and `coversCut`), and every citation of the sentence is resolved and read (or cut and `coversCut`). Else it is not_checked.
  */
-export function reviewNoteProof(raw: RawAiProof, parts: Parts, sources: readonly ProofSource[]): NoteProof {
+export function reviewNoteProof(
+  raw: RawAiProof,
+  parts: Parts,
+  sources: readonly ProofSource[],
+  citations: NoteCitations
+): NoteProof {
   const review = reviewAiProof(raw, { body: [...parts], kinds: AI_NOTE_CHECK_KINDS });
-  const readable = sources.some(source => source.status !== "unreadable");
-  const short = sources.filter(source => source.status !== "read");
   const kept: { check: AiCheck; verdict: NoteVerdict }[] = [];
   let facts = 0;
   let fluency = 0;
@@ -167,12 +183,19 @@ export function reviewNoteProof(raw: RawAiProof, parts: Parts, sources: readonly
     }
     if (++facts > NOTE_PROOF_MAX_FACTS) continue;
     let verdict: NoteVerdict = check.verdict;
-    if (verdict === "ok" && !readable && (check.kind === "fact" || check.kind === "number")) verdict = "unverifiable";
     if (verdict !== "ok" && check.kind !== "consistency") {
-      const cited = citingText(parts, check.chapter ?? 1, check.quote);
-      const uncited = !sources.some(source => citesSource(cited, source));
-      if (short.some(source => citesSource(cited, source)) || (uncited && verdict === "unverifiable" && short.length))
-        verdict = "not_checked";
+      const cited = citations.of(check.chapter ?? 1, check.quote);
+      const resolved = sourcesOf(cited, sources);
+      const backs = (source: ProofSource | undefined): boolean =>
+        !!source && (source.status === "read" || (verdict === "problem" && source.status === "cut" && coversCut(check, source)));
+      const named = check.sources.map(address => sources.find(source => !!source.url && webUrlKey(source.url) === webUrlKey(address)));
+      const evidence =
+        !cited.unresolved &&
+        resolved.every(backs) &&
+        (verdict === "problem"
+          ? named.length > 0 && named.every(backs)
+          : resolved.length > 0 || (sources.length > 0 && sources.every(source => source.status === "read")));
+      if (!evidence) verdict = "not_checked";
     }
     kept.push({ check, verdict });
   }
@@ -180,11 +203,9 @@ export function reviewNoteProof(raw: RawAiProof, parts: Parts, sources: readonly
     targets: fixTargetsOf(kept.filter(item => item.verdict === "problem").map(item => item.check)).filter(
       target => !LINK_IN_QUOTE.test(target.quote)
     ),
-    unverifiable: readable
-      ? kept
-          .filter(item => item.verdict === "unverifiable" && item.check.kind !== "consistency")
-          .map(item => item.check)
-      : [],
+    unverifiable: kept
+      .filter(item => item.verdict === "unverifiable" && item.check.kind !== "consistency")
+      .map(item => item.check),
     unreadable: sources.filter(source => source.status === "unreadable").length
   };
 }
@@ -214,7 +235,7 @@ export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, 
       ...(run.admission ? { admission: run.admission } : {}),
       task: { textOnly: true, searchBudget: 0, ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
     },
-    raw => reviewNoteProof(prepared.parse(raw), request.parts, request.sources)
+    raw => reviewNoteProof(prepared.parse(raw), request.parts, request.sources, request.citations)
   );
 }
 

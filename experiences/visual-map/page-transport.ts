@@ -15,7 +15,7 @@ const REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
 
 /**
  * The page's text in its own charset: the Content-Type header's, else the HTML meta tag's (read in the first 2 KB), else UTF-8.
- * "" (nothing readable) for a charset the runtime does not know or for text that is mostly replacement characters.
+ * "" (nothing readable) for a charset the runtime does not know or for text whose non-ASCII characters are mostly replacement characters.
  */
 function pageText(bytes: Uint8Array, headers: Record<string, string>): string {
   const named = (value: string): string | undefined => /charset\s*=\s*["']?([\w.:-]+)/i.exec(value)?.[1];
@@ -27,8 +27,10 @@ function pageText(bytes: Uint8Array, headers: Record<string, string>): string {
   } catch {
     return "";
   }
+  // Measured against the non-ASCII characters (the ones a wrong charset breaks), so a large script of plain ASCII cannot hide garbled text.
   const broken = text.split("\uFFFD").length - 1;
-  return broken > text.length * 0.05 ? "" : text;
+  const nonAscii = text.match(/[^\x00-\x7f]/g)?.length ?? 0;
+  return broken > nonAscii * 0.05 ? "" : text;
 }
 
 type Request = typeof httpsRequest;

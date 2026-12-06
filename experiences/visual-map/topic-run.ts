@@ -12,8 +12,15 @@ import type { ResearchImageOutcome } from "../../core/steps/research-image/outco
 import { imageMarkdown, noteImageLink, type ImageCandidate } from "../../core/image-candidates";
 import { cleanImageTitle, researchImageQuery } from "./chat-image-finder";
 import { allowedUrl } from "../../core/argument-map/source-proof";
+import { noteCitations } from "../../core/steps/research-proof/citations";
 import { fetchProofSources } from "../../core/steps/research-proof/sources";
-import { applyNoteProof, proofBody, runNoteFix, runNoteProof } from "../../core/steps/research-proof/step";
+import {
+  applyNoteProof,
+  noteSourceText,
+  proofBody,
+  runNoteFix,
+  runNoteProof
+} from "../../core/steps/research-proof/step";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import { isAiCard } from "./prompt-run";
@@ -152,6 +159,8 @@ export interface RunProgress extends ChartProgress {
 export interface RunRepository {
   isDisposed?(): boolean;
   readNote(path: string, map?: MapDocument): Promise<Note>;
+  /** Whether a link target written in the note at `fromPath` is a file of the vault; without it no local picture can be confirmed. */
+  linkedFileExists?(target: string, fromPath: string): boolean;
   /** The exact file text used to parse the note, for an atomic result commit. */
   readNoteSnapshot?(path: string, map?: MapDocument): Promise<{ note: Note; content: string }>;
   settleRunningNote?(path: string, patch: Pick<NotePatch, "status" | "lastError">): Promise<void>;
@@ -1415,18 +1424,27 @@ export class TopicRuns {
       const parts = [proofBody(saved.summary), proofBody(detailText)] as const;
       if (!parts[0] && !parts[1]) return outcome;
       const aiCalls = ports.aiCalls();
+      const documents = (context.referenceGroups ?? []).flatMap(group => group.documents);
+      // What is cited comes from the whole saved note (footnote definitions and the source list included); the new text of top plus the
+      // definitions it refers to, wherever they are. Only the body is quoted and edited.
+      const citations = noteCitations({
+        parts,
+        notes: [noteSourceText(saved.summary), noteSourceText(detailText)],
+        lookup: [noteSourceText(saved.summary), noteSourceText(saved.detail)],
+        documents: documents.map(document => document.path)
+      });
       const sources = await watch(
         fetchProofSources({
-          texts: parts,
+          citations,
           allowed: result.sourceUrls ?? [],
           fetch: ports.pageFetch(own.signal),
           parseHtml: html => ports.parseHtml(html),
-          documents: (context.referenceGroups ?? []).flatMap(group => group.documents),
+          documents,
           signal: own.signal,
           timeoutMs: limit
         })
       );
-      const proof = await watch(runNoteProof(aiCalls, { ...request, parts, sources }, run()));
+      const proof = await watch(runNoteProof(aiCalls, { ...request, parts, sources, citations }, run()));
       outcome.unreadable = proof.unreadable;
       outcome.noSources = !sources.some(source => source.status !== "unreadable");
       if (!proof.targets.length && !proof.unverifiable.length) return outcome;
@@ -1530,6 +1548,12 @@ export class TopicRuns {
     return outcome;
   }
 
+  /** The pictures of a note's Detail; a local one counts only when the vault has the file. */
+  private picturesIn(detail: string, path: string): ReturnType<typeof pictureLinksIn> {
+    const repo = this.ports.repository();
+    return pictureLinksIn(detail, target => repo?.linkedFileExists?.(target, path) ?? false);
+  }
+
   /**
    * The one picture search of a researched card that ended without a picture, callable on its own for any card (`saved` is the note as
    * it is on disk now): the query is the parent card's title and this card's title, nothing else; one search through the existing image
@@ -1557,12 +1581,12 @@ export class TopicRuns {
     try {
       if (own.signal.aborted) throw new Error("aborted");
       // A note with a picture that loads (a local one needs no check) gets no search and no line. A dead picture stays as it is.
-      const pictures = pictureLinksIn(saved.detail);
+      const pictures = this.picturesIn(saved.detail, path);
       if (pictures.local) return undefined;
       if (pictures.web.length) {
         let alive: ImageCandidate[] | undefined;
         // An address the model or a page wrote is requested only when it is https and passes the page fetch's check; at most six.
-        const safe = pictures.web.filter(url => url.startsWith("https://") && allowedUrl(url));
+        const safe = pictures.web.filter(url => /^data:image\//i.test(url) || (url.startsWith("https://") && allowedUrl(url)));
         const probed = safe.slice(0, 6);
         try {
           alive = await watch(
@@ -2142,7 +2166,7 @@ export class TopicRuns {
               !options.pipeline &&
               imagePorts &&
               context.visualMode === "on" &&
-              !pictureLinksIn(written.detail).local
+              !this.picturesIn(written.detail, path).local
             ) {
               const imageId = `image-${++this.proofProgressSeq}`;
               const shown = this.ports.progress();

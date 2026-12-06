@@ -30,9 +30,11 @@ function wikimediaKey(project: string, file: string): string {
   return `wikimedia:${project.toLowerCase()}:${name.replace(/ /g, "_")}`;
 }
 
-const EMBED = /!\[[^\]\n]*\]\((<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g;
+// The destination: in angle brackets, or a run with one level of balanced parentheses (`F_(a).jpg`); an optional "title" or 'title'.
+const DESTINATION = String.raw`(<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?`;
+const EMBED = new RegExp(String.raw`!\[[^\]\n]*\]\(${DESTINATION}\)`, "g");
 /** A line that is one image embed and nothing else (a callout's `>` prefix allowed). */
-const EMBED_LINE = /^\s*(?:>\s*)*!\[[^\]\n]*\]\((<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\)\s*$/;
+const EMBED_LINE = new RegExp(String.raw`^\s*(?:>\s*)*!\[[^\]\n]*\]\(${DESTINATION}\)\s*$`);
 /** A note's Preview section (its callout does not count as an image the note already has). */
 const PREVIEW_SECTION = /^##\s+(?:Preview|預覽|预览)\s*$/;
 
@@ -73,25 +75,46 @@ export function imageKeysIn(markdown: string, options: ScanOptions = {}): Set<st
   return keys;
 }
 
-const WIKI_PICTURE = /!\[\[[^\]\n|]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp)(?:\|[^\]\n]*)?\]\]/i;
+const PICTURE_EXTENSION = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i;
+const WIKI_EMBED = /!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]/g;
+const INLINE_CODE = /`[^`\n]*`/g;
+
+/** The picture file a local link names (decoded, no `#heading`, no `?query`), or undefined when it is not a picture file. */
+function pictureTarget(link: string): string | undefined {
+  let target = link.split(/[#?]/)[0].trim();
+  try {
+    target = decodeURIComponent(target);
+  } catch {
+    /* Written as it is. */
+  }
+  return PICTURE_EXTENSION.test(target) ? target : undefined;
+}
 
 /**
- * The pictures of a note's Detail by where they load from: `local` (a vault file, a relative path or a data link, so it needs no
- * network) and `web` (the http(s) addresses). A video embed (YouTube, Facebook, Instagram) is no picture; code fences are skipped.
+ * The pictures of a note's Detail by where they load from: `local` (a picture file of the vault: it has a picture extension and
+ * `exists` finds it, so it needs no network) and `web` (the http(s) addresses and `data:image/` links, which load without a request to a
+ * host). A video embed (YouTube, Facebook, Instagram) is no picture; text in a code fence (also inside a quote) or inline code is skipped.
  */
-export function pictureLinksIn(markdown: string): { local: boolean; web: string[] } {
+export function pictureLinksIn(markdown: string, exists: (target: string) => boolean): { local: boolean; web: string[] } {
   const lines = markdown.split("\n");
-  const code = fencedLines(lines);
+  const code = fencedLines(lines.map(line => line.replace(/^\s*(?:>\s?)*/, "")));
   const web = new Set<string>();
   let local = false;
-  lines.forEach((line, index) => {
+  lines.forEach((raw, index) => {
     if (code[index]) return;
-    if (WIKI_PICTURE.test(line)) local = true;
+    const line = raw.replace(INLINE_CODE, " ");
+    for (const match of line.matchAll(WIKI_EMBED)) {
+      const target = pictureTarget(match[1]);
+      if (target && exists(target)) local = true;
+    }
     for (const match of line.matchAll(EMBED)) {
       const link = match[1].trim().replace(/^<(.*)>$/, "$1");
       if (youtubeVideoId(link) || socialVideoOf(link)) continue;
-      if (/^https?:\/\//i.test(link)) web.add(link);
-      else local = true;
+      if (/^https?:\/\//i.test(link) || /^data:image\//i.test(link)) web.add(link);
+      else {
+        const target = pictureTarget(link);
+        if (target && exists(target)) local = true;
+      }
     }
   });
   return { local, web: [...web] };

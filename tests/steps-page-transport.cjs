@@ -7,6 +7,8 @@ const { load } = require('./support.cjs');
 const { createPageFetch, PAGE_MAX_REDIRECTS } = load('experiences/visual-map/page-transport.ts');
 const { createSafeLookup } = load('experiences/visual-map/picture-transport.ts');
 const sourcesMod = load('core/steps/research-proof/sources.ts');
+const { noteCitations } = load('core/steps/research-proof/citations.ts');
+const citing = text => noteCitations({ parts: ['', text], notes: [text], lookup: [text], documents: [] });
 
 // A fake https.request: `script(asked, res, onResponse, req)` says what the server does once the request is sent (end()).
 const rig = (script, lookup = () => {}, extra = {}) => {
@@ -39,7 +41,7 @@ test('a normal page after one public redirect: the final address is reported, no
   assert.equal(r.seen[0].req.destroyed, true, 'the redirect connection is ended');
   assert.equal(typeof r.seen[0].options.lookup, 'function');
   assert.deepEqual(Object.keys(r.seen[1].options.headers).map(k => k.toLowerCase()).sort(), ['accept', 'accept-encoding', 'user-agent']);
-  const [source] = await sourcesMod.fetchProofSources({ texts: ['[p](https://a.example.org/p)'], allowed: ['https://a.example.org/p'], fetch: r.fetch, parseHtml: x => x });
+  const [source] = await sourcesMod.fetchProofSources({ citations: citing('[p](https://a.example.org/p)'), allowed: ['https://a.example.org/p'], fetch: r.fetch, parseHtml: x => x });
   assert.equal(source.status, 'read');
 });
 
@@ -102,7 +104,7 @@ test('cancel closes the connection, also before the first byte and between hops'
 
 test('through fetchProofSources a refused page is unreadable and never thrown', async () => {
   const r = rig(sends(302, { location: 'https://10.0.0.1/secret' }));
-  const [source] = await sourcesMod.fetchProofSources({ texts: ['[p](https://a.example.org/p)'], allowed: ['https://a.example.org/p'], fetch: r.fetch, parseHtml: x => x });
+  const [source] = await sourcesMod.fetchProofSources({ citations: citing('[p](https://a.example.org/p)'), allowed: ['https://a.example.org/p'], fetch: r.fetch, parseHtml: x => x });
   assert.equal(source.status, 'unreadable');
   assert.equal(source.text, '');
 });
@@ -111,7 +113,7 @@ test('through fetchProofSources a refused page is unreadable and never thrown', 
 const BIG5 = [0xa4, 0xa4, 0xa4, 0xe5, 0xa4, 0xa4, 0xa4, 0xe5];
 const readsAs = async (headers, bytes) => {
   const r = rig(sends(200, headers, [Buffer.from(bytes)]));
-  const [source] = await sourcesMod.fetchProofSources({ texts: ['x https://gov.example.org/p'], allowed: ['https://gov.example.org/p'], fetch: r.fetch, parseHtml: x => x });
+  const [source] = await sourcesMod.fetchProofSources({ citations: citing('x https://gov.example.org/p'), allowed: ['https://gov.example.org/p'], fetch: r.fetch, parseHtml: x => x });
   return source;
 };
 test('M4: a Big5 page named in the header, or only in the meta tag, is read as Chinese', async () => {
@@ -125,4 +127,10 @@ test('M4: a Big5 page named in the header, or only in the meta tag, is read as C
 test('M4: an unknown charset, or Big5 bytes read as UTF-8, is unreadable and never "read"', async () => {
   assert.equal((await readsAs({ 'content-type': 'text/html; charset=x-nonsense-9' }, BIG5)).status, 'unreadable');
   assert.equal((await readsAs({ 'content-type': 'text/html' }, BIG5)).status, 'unreadable');
+});
+
+test('M4: a large ASCII script cannot hide garbled text: the broken share is of the non-ASCII characters', async () => {
+  const script = Buffer.from(`<script>${'var a = 1;'.repeat(4000)}</script><meta charset="utf-8">`);
+  assert.equal((await readsAs({ 'content-type': 'text/html' }, [...script, ...BIG5])).status, 'unreadable');
+  assert.equal((await readsAs({ 'content-type': 'text/html' }, [...script, ...Buffer.from('中文'.repeat(40))])).status, 'read');
 });

@@ -8,7 +8,8 @@ import {
   TIMED_OUT,
   type FetchPage
 } from "../../argument-map/source-proof";
-import { webUrlKey, webUrlsIn } from "../../web-sources";
+import { webUrlKey } from "../../web-sources";
+import type { NoteCitations } from "./citations";
 
 /** At most this many pages are fetched for one proofread, and their text together is cut to this many characters. */
 export const PROOF_MAX_PAGES = 8;
@@ -28,13 +29,13 @@ export interface ProofSource {
 }
 
 export interface ProofSourceInput {
-  /** The note text the proofreader reads (`proofBody` of each part): what is cited is found in it. */
-  texts: readonly string[];
+  /** What the note cites (`noteCitations`): its addresses and documents, the body's first. */
+  citations: NoteCitations;
   /** The web addresses the writing run opened, got from search or was given (`AiResult.sourceUrls`); only a cited one among them is fetched. */
   allowed: readonly string[];
   fetch: FetchPage;
   parseHtml: (html: string) => string;
-  /** Local reference documents the writing run was given; only a cited one is passed, as text. */
+  /** Local reference documents the writing run was given; only one the note links to is passed, as text. */
   documents?: readonly { path: string; content: string }[];
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -75,22 +76,6 @@ function shares(lengths: readonly number[], budget: number): number[] {
   return out;
 }
 
-/** The document's name as a note cites it (no folder, no extension). */
-const nameOf = (path: string): string => path.replace(/\.md$/i, "").split("/").pop() ?? path;
-
-/** The lines of the texts that cite `needle` (an address or a document name), as one string. */
-const citingLines = (texts: readonly string[], match: (line: string) => boolean): string =>
-  texts
-    .flatMap(text => text.split("\n"))
-    .filter(match)
-    .join("\n");
-
-const sameUrl = (line: string, key: string): boolean => webUrlsIn(line).some(url => webUrlKey(url) === key);
-
-/** Whether a line of the note cites this source. */
-export const citesSource = (line: string, source: ProofSource): boolean =>
-  source.url ? sameUrl(line, webUrlKey(source.url)) : !!source.path && line.includes(nameOf(source.path));
-
 /** The page text of one https address through `fetch` (a transport that reports the final address, such as `createPageFetch`), or why not. */
 async function readPage(url: string, input: ProofSourceInput): Promise<string | undefined> {
   const requested = new URL(url);
@@ -122,10 +107,10 @@ async function readPage(url: string, input: ProofSourceInput): Promise<string | 
 
 /**
  * The sources a proofread may read, fetched by the program (the proofreader never holds a web tool). A web page is fetched only when
- * the note cites it AND the writing run opened it, got it from its search or was given it, and it is https with an allowed host
- * (`allowedUrl`: no credentials, local or private address literal); at most {@link PROOF_MAX_PAGES}, in the order the note cites them.
- * Every other cited address is listed `unreadable` (never fetched). Page text is cut to {@link PROOF_PAGE_CHARS} together; a page over its
- * share keeps the paragraphs that share a number or a name with the sentences citing it and is `cut`. A cited local document is passed
+ * the note lists it (anywhere: body, footnote definitions, source list) AND the writing run opened it, got it from its search or was given it, and it is https with an allowed host
+ * (`allowedUrl`: no credentials, local or private address literal); at most {@link PROOF_MAX_PAGES}, the ones the body cites first.
+ * Every other listed address is listed `unreadable` (never fetched). Page text is cut to {@link PROOF_PAGE_CHARS} together; a page over its
+ * share keeps the paragraphs that share a number or a name with the sentences citing it and is `cut`. A local document the note links to is passed
  * as text within {@link PROOF_REFERENCE_CHARS}. Never throws.
  *
  * `fetch` must be a transport that refuses private addresses at connect time, checks every redirect hop and reports the final address
@@ -135,15 +120,13 @@ async function readPage(url: string, input: ProofSourceInput): Promise<string | 
  */
 export async function fetchProofSources(input: ProofSourceInput): Promise<ProofSource[]> {
   const allowed = new Set(input.allowed.map(webUrlKey));
-  const cited = new Map<string, string>();
-  for (const url of webUrlsIn(input.texts.join("\n"))) if (!cited.has(webUrlKey(url))) cited.set(webUrlKey(url), url);
   const sources: ProofSource[] = [];
   const pages: { source: ProofSource; text: string; cites: string }[] = [];
   const fetchable: ProofSource[] = [];
-  for (const [key, url] of cited) {
+  for (const url of input.citations.urls) {
     const source: ProofSource = { id: `S${sources.length + 1}`, url, status: "unreadable", text: "" };
     sources.push(source);
-    if (allowed.has(key) && url.startsWith("https://") && allowedUrl(url) && fetchable.length < PROOF_MAX_PAGES)
+    if (allowed.has(webUrlKey(url)) && url.startsWith("https://") && allowedUrl(url) && fetchable.length < PROOF_MAX_PAGES)
       fetchable.push(source);
   }
   await Promise.all(
@@ -154,7 +137,7 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
         pages.push({
           source,
           text,
-          cites: citingLines(input.texts, line => citesSource(line, source))
+          cites: input.citations.citingText(source)
         });
     })
   );
@@ -167,10 +150,7 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
     page.source.status = whole ? "read" : "cut";
     page.source.text = whole ? page.text : relevantPart(page.text, page.cites, given[at]);
   });
-  const joined = input.texts.join("\n");
-  const documents = (input.documents ?? []).filter(
-    document => joined.includes(document.path.replace(/\.md$/i, "")) || joined.includes(nameOf(document.path))
-  );
+  const documents = (input.documents ?? []).filter(document => input.citations.docs.includes(document.path));
   const kept = shares(
     documents.map(document => document.content.length),
     PROOF_REFERENCE_CHARS
@@ -185,7 +165,7 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
         ? document.content
         : relevantPart(
             document.content,
-            citingLines(input.texts, line => line.includes(nameOf(document.path))),
+            input.citations.citingText(document),
             kept[at]
           )
     });

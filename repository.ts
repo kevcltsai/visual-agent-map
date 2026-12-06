@@ -564,6 +564,17 @@ export class Repository {
     return this.app.vault.getAbstractFileByPath(path) instanceof TFile;
   }
 
+  /** Whether a link target written in the note at `fromPath` (a vault path, a path from the note's folder, or a bare name) is a file of the vault. */
+  linkedFileExists(target: string, fromPath: string): boolean {
+    const folder = parentPath(fromPath);
+    const at = (path: string): boolean => this.app.vault.getAbstractFileByPath(normalizePath(path)) instanceof TFile;
+    return (
+      at(target) ||
+      (!!folder && at(`${folder}/${target}`)) ||
+      this.app.metadataCache.getFirstLinkpathDest(target, fromPath) instanceof TFile
+    );
+  }
+
   async folder(path: string): Promise<void> {
     let current = "";
     for (const part of normalizePath(path).split("/").filter(Boolean)) {

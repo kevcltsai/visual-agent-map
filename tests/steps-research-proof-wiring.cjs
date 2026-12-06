@@ -333,3 +333,139 @@ test('researchChild returns "written" once the note was written, also when Stop 
   assert.equal(await running, 'written');
   assert.equal((await h.note()).status, 'completed');
 });
+
+// ---- Sources come from the whole saved note: footnote definitions under the Sources heading, the source list, reference links ------
+const SA = 'https://a.example.org/tower';
+const SB = 'https://b.example.org/guild';
+const unverifiable = (quote, over = {}) => check({ id: 'C2', quote, verdict: 'unverifiable', problem: '', fixable: false, suggestion: '', sources: [], ...over });
+/** The writing call answers `detail` (and `summary`) and reports `allowed` as the addresses the run saw; the page fetch answers every address but `down`. */
+async function sourced({ detail, summary = 'AI summary', allowed = [SA, SB], down = [], script }) {
+  const h = await harness({ detail, script });
+  h.asked = [];
+  h.host.proofPorts.pageFetch = () => async request => {
+    h.asked.push(request.url);
+    if (down.includes(request.url)) throw new Error('down');
+    return { status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' };
+  };
+  h.host.askModel = async (_c, _m, _r, _s, _e, accepted) => { h.log.writing++; h.log.order.push('write'); accepted?.(); return { summary, detail, visualReferences: [], suggestions: [], sourceUrls: allowed }; };
+  return h;
+}
+const proofOf = h => JSON.parse(JSON.stringify(h.log.done[0].proof));
+const standard = `### Background\n\n${SENTENCE}[^1]\n\n${OTHER}[^2]\n\n### 來源\n\n[^1]: Tower survey：${SA}（來源未驗證）\n[^2]: Guild book：${SB}`;
+const MARK = `${OTHER} (could not be verified)`;
+const two = { proof: () => proofReply(check({ sources: [SA] }), unverifiable(OTHER)), fix: () => fixReply() };
+
+test('sources: the standard layout, footnote definitions under the Sources heading, all read: the proofreader gets them and the checks take effect', async () => {
+  const h = await sourced({ detail: standard, script: two });
+  await h.run();
+  assert.deepEqual([...h.asked].sort(), [SA, SB]);
+  assert.deepEqual(h.log.proof[0].input.sources.map(s => s.status), ['read', 'read']);
+  const note = await h.note();
+  assert.ok(note.detail.includes('built in 1503') && note.detail.includes(MARK));
+  assert.ok(note.detail.includes(`[^1]: Tower survey：${SA}（來源未驗證）\n[^2]: Guild book：${SB}`), 'the sources section stays as written');
+  assert.deepEqual(proofOf(h), { fixed: 1, marked: 1, unreadable: 0, noSources: false });
+});
+
+test('sources: the same with one source unreadable: its sentence is not marked, the other still is checked, and the line counts it', async () => {
+  const h = await sourced({ detail: standard, down: [SB], script: two });
+  await h.run();
+  const note = await h.note();
+  assert.ok(note.detail.includes('built in 1503'), 'the sentence on the readable source was fixed');
+  assert.ok(!note.detail.includes('could not be verified'), 'the sentence on the unreadable source is not marked');
+  assert.deepEqual(proofOf(h), { fixed: 1, marked: 0, unreadable: 1, noSources: false });
+});
+
+test('sources: a source only in the list at the end checks a sentence that cites nothing; unreadable, it does not', async () => {
+  const detail = `### Background\n\n${OTHER}\n\n### Sources\n\n- [Tower survey](${SA})`;
+  const script = { proof: () => proofReply(unverifiable(OTHER)) };
+  const read = await sourced({ detail, script });
+  await read.run();
+  assert.equal(proofOf(read).marked, 1);
+  assert.ok((await read.note()).detail.includes(MARK));
+  const down = await sourced({ detail, script, down: [SA] });
+  await down.run();
+  assert.deepEqual(proofOf(down), { fixed: 0, marked: 0, unreadable: 1, noSources: true });
+  assert.equal(down.raw(), down.log.rawAtProof);
+});
+
+test('sources: a summary sentence is not changed on the strength of an unreadable source', async () => {
+  const summary = 'The tower was built in 1530 by the guild.';
+  const h = await sourced({ detail: standard, summary, down: [SA, SB], script: { proof: () => proofReply(check({ chapter: 1, quote: summary, sources: [SA] })), fix: () => fixReply() } });
+  await h.run();
+  assert.equal(h.log.fix.length, 0);
+  assert.equal(h.raw(), h.log.rawAtProof);
+  assert.equal((await h.note()).summary, summary);
+});
+
+test('sources: a fact problem that names no source changes nothing; a contradiction and a fluency problem need none', async () => {
+  const none = await sourced({ detail: standard, script: { proof: () => proofReply(check({ sources: [] })), fix: () => fixReply() } });
+  await none.run();
+  assert.equal(none.log.fix.length, 0);
+  assert.equal(none.raw(), none.log.rawAtProof);
+  const free = await sourced({ detail: standard, script: { proof: () => proofReply(check({ kind: 'consistency', sources: [] })), fix: () => fixReply() } });
+  await free.run();
+  assert.ok((await free.note()).detail.includes('built in 1503'));
+});
+
+test('sources: a problem that names an address the program never read changes nothing', async () => {
+  const h = await sourced({ detail: standard, script: { proof: () => proofReply(check({ sources: ['https://c.example.org/other'] })), fix: () => fixReply() } });
+  await h.run();
+  assert.equal(h.log.fix.length, 0);
+});
+
+test('sources: reference-style links and their definitions are followed; a label with no definition is not checked', async () => {
+  const defs = `\n\n### Sources\n\n[guild]: ${SB}`;
+  const script = { proof: () => proofReply(unverifiable(OTHER)) };
+  const read = await sourced({ detail: `${OTHER} [the guild][guild]${defs}`, script });
+  await read.run();
+  assert.equal(proofOf(read).marked, 1);
+  const down = await sourced({ detail: `${OTHER} [the guild][guild]${defs}`, script, down: [SB] });
+  await down.run();
+  assert.equal(proofOf(down).marked, 0);
+  const lost = await sourced({ detail: `${OTHER} [the guild][nowhere]${defs}`, script });
+  await lost.run();
+  assert.equal(proofOf(lost).marked, 0, 'an unresolved citation means not checked');
+});
+
+test('sources: footnote labels that differ only in case are the same label', async () => {
+  const detail = `${OTHER}[^Guild]\n\n### Sources\n\n[^guild]: ${SB}`;
+  const script = { proof: () => proofReply(unverifiable(OTHER)) };
+  const read = await sourced({ detail, script });
+  await read.run();
+  assert.equal(proofOf(read).marked, 1);
+  const down = await sourced({ detail, script, down: [SB] });
+  await down.run();
+  assert.equal(proofOf(down).marked, 0);
+});
+
+test('sources: a footnote with two addresses is checked only when both were read', async () => {
+  const detail = `${OTHER}[^1]\n\n### 來源\n\n[^1]: Tower survey：${SA}\n    Guild book：${SB}（來源未驗證）`;
+  const script = { proof: () => proofReply(unverifiable(OTHER)) };
+  const both = await sourced({ detail, script });
+  await both.run();
+  assert.deepEqual([...both.asked].sort(), [SA, SB]);
+  assert.equal(proofOf(both).marked, 1);
+  const one = await sourced({ detail, script, down: [SB] });
+  await one.run();
+  assert.equal(proofOf(one).marked, 0);
+  const unseen = await sourced({ detail, script, allowed: [SA] });
+  await unseen.run();
+  assert.deepEqual([...unseen.asked], [SA], 'an address the writing run never saw is not fetched');
+  assert.deepEqual(proofOf(unseen), { fixed: 0, marked: 0, unreadable: 1, noSources: false });
+});
+
+test('sources: a sentence that cites a source only by its bare name is not checked on it', async () => {
+  const h = await sourced({ detail: `${OTHER} (see the Guild book)\n\n### Sources\n\n- [Guild book](${SB})`, down: [SB], script: { proof: () => proofReply(unverifiable(OTHER)) } });
+  await h.run();
+  assert.equal(proofOf(h).marked, 0);
+});
+
+test('sources top: the new text cites a footnote whose definition is in the old text; the old text stays byte-identical', async () => {
+  const h = await sourced({ detail: `### Core conclusions\n\n${OTHER}[^1]`, script: { proof: () => proofReply(unverifiable(OTHER)) } });
+  const old = `${OLD}\n\n### Sources\n\n[^1]: Guild book：${SB}`;
+  await h.repo.updateNote(h.node.path, { detail: old });
+  await h.run({ request: { updateMode: 'top' } });
+  assert.deepEqual([...h.asked], [SB]);
+  assert.equal(proofOf(h).marked, 1);
+  assert.ok((await h.note()).detail.endsWith(old));
+});

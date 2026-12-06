@@ -1122,14 +1122,7 @@ export class Repository {
           refused = true;
           return content;
         }
-        const next = writePlanLines(content, change(current.kind === "one" ? current.lines : [])) ?? content;
-        // A block that would not read back from the new text (an open code block above it) is not written: it would be added again
-        // on every run.
-        if (next !== content && readPlanLines(next).kind !== "one") {
-          refused = true;
-          return content;
-        }
-        return next;
+        return writePlanLines(content, change(current.kind === "one" ? current.lines : [])) ?? content;
       },
       { ...options, rejectAiCard: true }
     );
@@ -1214,24 +1207,14 @@ export class Repository {
   /**
    * `finalize` sees the text without the plan regions that the file already had (a book cleanup would turn their markers into
    * text); they are put back after. A region that first appears in the patched text is no exception: it goes through `finalize`.
+   * A region counts as already there when it is the same apart from the blank lines at its edges.
    */
   private finalizedWithPlan(before: string, text: string, finalize: (content: string) => string | null): string | null {
-    const { body, regions } = takePlanRegions(text);
+    const known = new Set(takePlanRegions(before).regions.map(region => region.text.trim()));
+    const { body, regions } = takePlanRegions(text, region => known.has(region.text.trim()));
     if (!regions.length) return finalize(text);
-    const known = takePlanRegions(before).regions.map(region => region.text);
-    if (regions.every(region => known.includes(region.text))) {
-      const done = finalize(body);
-      return done === null ? null : putPlanRegions(done, regions);
-    }
-    let rest = text;
-    const kept = takePlanRegions(before).regions.filter(region => {
-      const at = rest.indexOf(region.text);
-      if (at < 0) return false;
-      rest = rest.slice(0, at) + rest.slice(at + region.text.length);
-      return true;
-    });
-    const done = finalize(rest);
-    return done === null ? null : putPlanRegions(done, kept);
+    const done = finalize(body);
+    return done === null ? null : putPlanRegions(done, regions);
   }
 
   private patchedNote(

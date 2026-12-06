@@ -578,7 +578,7 @@ test('B3: seeded fuzz: every writer keeps every plan region and treats the rest 
   const head = FM.replace(/model-source: workspace\n|cssclasses:\n {2}- visual-agent-map-node\n|updated: .*\n|preview-auto-hash: .*\n/g, '');
   const blockOf = kind => {
     const quote = ['> [!note]- Research plan', '> **Points**', `> - ${user()}`, `> ${user()}`];
-    return { ok: [P_START, ...quote, P_END], nostart: [...quote, P_END], noend: [P_START, ...quote], two: [P_START, ...quote, P_END, '', P_START, `> ${user()}`, P_END], free: [P_START, ...quote, user(), '', user(), P_END] }[kind];
+    return { ok: [P_START, ...quote, P_END], nostart: [...quote, P_END], noend: [P_START, ...quote], two: [P_START, ...quote, P_END, '', P_START, `> ${user()}`, P_END], free: [P_START, ...quote, user(), '', user(), P_END], endonly: [P_END], endq: [`> ${user()}`, P_END], startonly: [P_START] }[kind];
   };
   const ops = {
     title: { title: 'Beta' }, summary: { summary: 'NS' }, prompt: { prompt: 'NP' }, clear: { prompt: '' }, detail: { detail: 'ND', aiDetail: 'rewrite' },
@@ -597,8 +597,8 @@ test('B3: seeded fuzz: every writer keeps every plan region and treats the rest 
     const legacy = rnd() < 0.3;
     const code = rnd() < 0.25 ? [fence + 'js', P_START, `x ${user()}`, P_END, ...(rnd() < 0.5 && !legacy ? [] : [fence])] : [];
     const detail = [user(), '', ...code, user()];
-    const base = ['# Alpha', '', '## Current Summary', '', 'Sum', '', ...(legacy ? ['## Prompt', '', user(), ''] : []), '## Detail', '', ...(legacy ? detail : ['<!-- visual-agent-map:detail:start -->', ...detail, '<!-- visual-agent-map:detail:end -->']), '', ...(legacy ? [] : ['> [!info]- Prompt', `> ${user()}`, '']), '## Rules', '', user(), '', '## Working Findings', '', user(), '', ...(rnd() < 0.5 ? ['## My own', '', user(), `> ${user()}`, ''] : []), ...(rnd() < 0.5 ? [REFS.trim()] : [])];
-    const kind = pick(['ok', 'nostart', 'noend', 'two', 'free', 'nostart', 'nostart']);
+    const base = ['# Alpha', '', '## Current Summary', '', 'Sum', '', ...(legacy ? ['## Prompt', '', user(), ''] : []), '## Detail', '', ...(legacy ? detail : ['<!-- visual-agent-map:detail:start -->', ...detail, '<!-- visual-agent-map:detail:end -->']), '', ...(legacy ? [] : ['> [!info]- Prompt', `> ${user()}`, '']), '## Rules', '', user(), '', '## Working Findings', '', user(), '', ...(rnd() < 0.5 ? ['## My own', '', user(), `> ${user()}`, ''] : []), ...(rnd() < 0.5 ? [REFS.trim()] : []), ...(rnd() < 0.3 ? ['', fence, user()] : [])];
+    const kind = pick(['ok', 'nostart', 'noend', 'two', 'free', 'nostart', 'nostart', 'endonly', 'endq', 'startonly', 'endonly']);
     const at = Math.floor(rnd() * (base.length + 1));
     const pad = pick([0, 1, 2, 3]);
     const lines = [...base.slice(0, at), ...(pad & 1 ? [''] : []), ...blockOf(kind), ...(pad & 2 ? [''] : []), ...base.slice(at)];
@@ -615,6 +615,27 @@ test('B3: seeded fuzz: every writer keeps every plan region and treats the rest 
     }
   }
   assert.deepEqual(breaches, []);
+});
+
+// ---- review round 8, R8-3: putPlanRegions checks its own result ------------------------------------------------------------------------
+test('R8-3: regions put back always read back as the same regions and the same body (end marker only, open code block after)', () => {
+  const tick = '`'.repeat(3);
+  const cases = {
+    'end marker only, open code block at the end': { body: `# A\n\ntext\n\n${tick}\ncode\n`, text: `${P_END}\n` },
+    'end marker only under a quote': { body: `# A\n\n> quote\n`, text: `${P_END}\n` },
+    'start marker only before a quote': { body: `# A\n\n> quote\n`, text: `${P_START}\n` },
+    'quote and end marker, body ends in an open code block': { body: `# A\n\ntext\n${tick}js\n${REFS}`, text: `> q\n${P_END}\n` },
+    'no newline at the end': { body: '# A\n> quote', text: `${P_END}\n` },
+    'two damaged regions in a row': { body: `# A\n\ntext\n${tick}\ncode\n`, text: `> a\n${P_END}\n`, second: `\n> b\n${P_END}\n` }
+  };
+  for (const [name, one] of Object.entries(cases)) {
+    const regions = [{ text: one.text, complete: false }, ...(one.second ? [{ text: one.second, complete: false }] : [])];
+    const back = region.putPlanRegions(one.body, regions);
+    const again = region.takePlanRegions(back);
+    assert.deepEqual(S.plain(again.regions.map(item => item.text.trim())), regions.map(item => item.text.trim()), name);
+    const lines = text => text.split(/\r?\n/).filter(line => line.trim());
+    assert.deepEqual(S.plain(lines(again.body)), lines(one.body), name);
+  }
 });
 
 // ---- review round 7, M1: a one-line code span is not a fence --------------------------------------------------------------------------

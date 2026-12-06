@@ -471,11 +471,13 @@ test('M1: three planned runs on a note with a one-line code span give one block,
   assert.deepEqual(out.map(item => item.read), ['one', 'one', 'one']);
 });
 
-test('M1: a block that would not read back (an unclosed code block above it) is not written: the card is reported as not saved and the run goes on', async () => {
+test('M1 / R8-3: under an unclosed code block the block is put above the code, read back as the same block, and the next runs reuse it', async () => {
   const { h, out } = await threeRuns(`\n\n${TICKS}js\nopen code\n`);
-  assert.deepEqual(out.map(item => item.blocks), [0, 0, 0], 'nothing was written');
-  assert.ok(out[0].notice, 'the notice names the card');
-  assert.equal(h.contents.get(h.kids[0].path).includes('open code'), true);
+  assert.deepEqual(out.map(item => item.blocks), [1, 1, 1], 'written once, never added again');
+  assert.deepEqual(out.map(item => item.read), ['one', 'one', 'one']);
+  const text = h.contents.get(h.kids[0].path);
+  assert.ok(text.indexOf('visual-agent-map:plan:start') < text.indexOf('open code'), 'above the code, not inside it');
+  assert.equal(text.endsWith(`${TICKS}js\nopen code\n`), true, 'the code block is untouched');
   assert.ok(out.every(item => item.asked >= 3), 'the cards still ran');
 });
 

@@ -1,0 +1,302 @@
+import { estimateTokens } from "../../../ai/context-builder";
+import type { ContentLanguage } from "../../../i18n";
+import { inLanguageNaming } from "../_shared/fragments";
+import type { ReasoningLevel } from "../../../ai/types";
+import { renderTemplate, type StepDefinition } from "../../step-runner";
+import { buildStructureReviewNodes } from "../structure-review/step";
+import languageEn from "./language.en.md";
+import languageZh from "./language.zh.md";
+import template from "./prompt.md";
+
+export const RESEARCH_PLAN_MIN_POINTS = 2;
+export const RESEARCH_PLAN_MAX_POINTS = 6;
+export const RESEARCH_PLAN_TOKEN_BUDGET = 32_000;
+const FIELD_LIMIT = 1200;
+const NAME_LIMIT = 80;
+
+/** How a card takes part in this batch: researched alone, written by integrating the cards below it, or context only. */
+export type PlanRole = "research" | "integrate" | "outside";
+export interface PlanTreeNode {
+  id: string;
+  title: string;
+  summary: string;
+  parentId: string | null;
+  depth: number;
+  role: PlanRole;
+}
+export interface ResearchPlanRequest {
+  /** Trusted: the map file for token-usage accounting only; never serialized into a prompt. */
+  usageMapPath?: string;
+  rootQuestion: string;
+  nodes: PlanTreeNode[];
+  /** The batch requirements; the original text goes only into this request. */
+  requirements: string;
+  /** What the user said in the conversation so far. */
+  userWords: string[];
+  language: ContentLanguage;
+  contentLanguage?: ContentLanguage;
+  model: string;
+  reasoning: ReasoningLevel;
+}
+export interface PlanAssumption {
+  name: string;
+  value: string;
+  from: "user" | "editor";
+}
+/** A number or calculation and the one card that reports it. There is deliberately no value: the editor cannot pre-fill answers. */
+export interface PlanFigure {
+  name: string;
+  owner: string;
+}
+export interface PlanCard {
+  id: string;
+  question: string;
+  points: string[];
+  needs: string[];
+  ask: string;
+}
+export interface ResearchPlan {
+  assumptions: PlanAssumption[];
+  figures: PlanFigure[];
+  common: string;
+  cards: PlanCard[];
+}
+export class ResearchPlanError extends Error {
+  constructor(
+    readonly code: "empty" | "over_budget" | "stopped" | "invalid" | "failed",
+    message: string
+  ) {
+    super(message);
+    this.name = "ResearchPlanError";
+  }
+}
+
+const text = (extra: Record<string, unknown> = {}) => ({ type: "string", ...extra });
+export const RESEARCH_PLAN_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    assumptions: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          name: text({ minLength: 1 }),
+          value: text({ minLength: 1 }),
+          from: text({ enum: ["user", "editor"] })
+        },
+        required: ["name", "value", "from"]
+      }
+    },
+    figures: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { name: text({ minLength: 1 }), owner: text({ minLength: 1 }) },
+        required: ["name", "owner"]
+      }
+    },
+    common: text(),
+    cards: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          id: text({ minLength: 1 }),
+          question: text({ minLength: 1 }),
+          points: { type: "array", items: text({ minLength: 1 }) },
+          needs: { type: "array", items: text() },
+          ask: text()
+        },
+        required: ["id", "question", "points", "needs", "ask"]
+      }
+    }
+  },
+  required: ["assumptions", "figures", "common", "cards"]
+};
+
+/**
+ * One clean line for a model-written field: whitespace collapsed, comment and link markers removed, no leading heading or
+ * quote mark, clipped. Whatever the field says, it cannot open a heading, a quote, a comment or a new managed block.
+ */
+export function cleanPlanField(value: string, limit: number = FIELD_LIMIT): string {
+  let result = String(value).replace(/\s+/g, " ");
+  for (let previous = ""; previous !== result;) {
+    previous = result;
+    result = result.replace(/<!--|-->|%%|\[\[|\]\]/g, "");
+  }
+  result = result.replace(/^[\s#>]+/, "").trim();
+  const characters = [...result];
+  return characters.length > limit
+    ? `${characters
+        .slice(0, limit - 1)
+        .join("")
+        .trimEnd()}…`
+    : result;
+}
+
+/** The planner's view of the tree: ids, titles, short summaries, and each card's role in this batch. */
+export function buildResearchPlanNodes(
+  nodes: ReadonlyArray<{ id: string; parentId: string | null }>,
+  describe: (id: string) => { title: string; summary: string } | undefined,
+  modes: ReadonlyMap<string, "research" | "integrate">,
+  scopeRootId?: string | null
+): PlanTreeNode[] {
+  return buildStructureReviewNodes(
+    nodes,
+    id => {
+      const info = describe(id);
+      return info ? { title: info.title, summary: info.summary, status: "" } : undefined;
+    },
+    scopeRootId
+  ).map(node => ({
+    id: node.id,
+    title: node.title,
+    summary: node.summary,
+    parentId: node.parentId,
+    depth: node.depth,
+    role: modes.get(node.id) ?? "outside"
+  }));
+}
+
+const invalid = (detail: string): ResearchPlanError =>
+  new ResearchPlanError("invalid", `The research plan could not be used: ${detail}`);
+
+const urlsOf = (requirements: string): string[] =>
+  (requirements.match(/https?:\/\/[^\s<>"'`，。、）)\]]+/g) ?? []).map(url => url.replace(/[.,;:!?]+$/, ""));
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Strict parser. A reply that breaks the shape or the division of labour rejects the whole plan (the service retries once):
+ * not JSON, extra or missing keys, a figure with a value, a card missing, repeated, unknown or outside the batch, a figure name
+ * repeated, a figure whose owner is not a card in mode research, points outside 2..6, a needs entry that names no batch card, or
+ * a URL of the requirements that no card's ask carries. A needs entry on the card itself or on an integrating card is dropped.
+ * Every text field is cleaned with {@link cleanPlanField}.
+ */
+export function parseResearchPlan(raw: string, request: ResearchPlanRequest): ResearchPlan {
+  const fail = (detail: string): never => {
+    throw invalid(detail);
+  };
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return fail("JSON");
+  }
+  if (!isRecord(value)) return fail("object");
+  const keys = Object.keys(value).sort().join(",");
+  if (
+    keys !== "assumptions,cards,common,figures" ||
+    !Array.isArray(value.assumptions) ||
+    !Array.isArray(value.figures) ||
+    !Array.isArray(value.cards) ||
+    typeof value.common !== "string"
+  )
+    return fail("keys");
+  const roles = new Map(request.nodes.map(node => [node.id, node.role]));
+  const batch = request.nodes.filter(node => node.role !== "outside").map(node => node.id);
+  const str = (item: Record<string, unknown>, key: string, where: string, limit = FIELD_LIMIT): string => {
+    if (typeof item[key] !== "string") return fail(`${where} ${key}`);
+    return cleanPlanField(item[key], limit);
+  };
+  const entries = (list: unknown[], where: string, allowed: string[]): Record<string, unknown>[] =>
+    list.map((entry, index) => {
+      if (!isRecord(entry)) return fail(`${where} #${index + 1}`);
+      for (const key of Object.keys(entry)) if (!allowed.includes(key)) return fail(`${where} #${index + 1} ${key}`);
+      return entry;
+    });
+
+  const assumptions: PlanAssumption[] = [];
+  entries(value.assumptions, "assumption", ["name", "value", "from"]).forEach((item, index) => {
+    const name = str(item, "name", `assumption #${index + 1}`, NAME_LIMIT);
+    const assumed = str(item, "value", `assumption #${index + 1}`);
+    if (item.from !== "user" && item.from !== "editor") fail(`assumption #${index + 1} from`);
+    if (!name || !assumed) fail(`assumption #${index + 1}`);
+    if (!assumptions.some(existing => existing.name === name))
+      assumptions.push({ name, value: assumed, from: item.from as "user" | "editor" });
+  });
+
+  const figures: PlanFigure[] = [];
+  entries(value.figures, "figure", ["name", "owner"]).forEach((item, index) => {
+    const name = str(item, "name", `figure #${index + 1}`, NAME_LIMIT);
+    const owner = typeof item.owner === "string" ? item.owner.trim() : "";
+    if (!name) fail(`figure #${index + 1} name`);
+    if (figures.some(existing => existing.name === name)) fail(`figure #${index + 1} duplicate`);
+    if (roles.get(owner) !== "research") fail(`figure #${index + 1} owner`);
+    figures.push({ name, owner });
+  });
+
+  const seen = new Set<string>();
+  const cards: PlanCard[] = entries(value.cards, "card", ["id", "question", "points", "needs", "ask"]).map(
+    (item, index) => {
+      const where = `card #${index + 1}`;
+      const id = typeof item.id === "string" ? item.id.trim() : "";
+      if (!roles.has(id) || roles.get(id) === "outside") fail(`${where} id`);
+      if (seen.has(id)) fail(`${where} duplicate`);
+      seen.add(id);
+      const question = str(item, "question", where);
+      if (!question) fail(`${where} question`);
+      if (!Array.isArray(item.points) || item.points.some(point => typeof point !== "string")) fail(`${where} points`);
+      const points = (item.points as string[]).map(point => cleanPlanField(point)).filter(Boolean);
+      if (points.length < RESEARCH_PLAN_MIN_POINTS || points.length > RESEARCH_PLAN_MAX_POINTS) fail(`${where} points`);
+      if (!Array.isArray(item.needs) || item.needs.some(need => typeof need !== "string")) fail(`${where} needs`);
+      const needs: string[] = [];
+      for (const rawNeed of item.needs as string[]) {
+        const need = rawNeed.trim();
+        if (!roles.has(need)) fail(`${where} needs`);
+        if (need === id || roles.get(need) !== "research" || needs.includes(need)) continue;
+        needs.push(need);
+      }
+      return { id, question, points, needs, ask: str(item, "ask", where) };
+    }
+  );
+  const missing = batch.find(id => !seen.has(id));
+  if (missing !== undefined) fail(`missing card ${missing}`);
+  const lost = urlsOf(request.requirements).find(url => !cards.some(card => card.ask.includes(url)));
+  if (lost !== undefined) fail(`url ${lost}`);
+  return { assumptions, figures, common: cleanPlanField(value.common), cards };
+}
+
+/** Plan the division of labour for one tree. Input is titles, summaries and roles only; the reply is strict JSON. */
+export const researchPlanStep: StepDefinition<ResearchPlanRequest, ResearchPlan> = {
+  id: "research-plan",
+  version: 1,
+  render: request =>
+    renderTemplate(template, {
+      languageInstruction: inLanguageNaming(
+        { zh: languageZh, en: languageEn },
+        request.contentLanguage ?? request.language,
+        { language: "region" },
+        "en",
+        { kind: "question", text: request.rootQuestion }
+      ),
+      minPoints: String(RESEARCH_PLAN_MIN_POINTS),
+      maxPoints: String(RESEARCH_PLAN_MAX_POINTS),
+      question: JSON.stringify(request.rootQuestion),
+      tree: JSON.stringify(
+        request.nodes.map(({ id, title, summary, parentId, depth, role }) => ({
+          id,
+          title,
+          summary,
+          parentId,
+          depth,
+          role
+        }))
+      ),
+      requirements: JSON.stringify(request.requirements),
+      userWords: JSON.stringify(request.userWords)
+    }),
+  schema: RESEARCH_PLAN_SCHEMA,
+  policy: (prompt, request) => {
+    if (!request.nodes.some(node => node.role !== "outside"))
+      throw new ResearchPlanError("empty", "There is no card to plan.");
+    if (estimateTokens(prompt + JSON.stringify(RESEARCH_PLAN_SCHEMA)) > RESEARCH_PLAN_TOKEN_BUDGET)
+      throw new ResearchPlanError("over_budget", "The tree is too large to plan in one call.");
+  },
+  parse: (raw, request) => parseResearchPlan(raw, request)
+};

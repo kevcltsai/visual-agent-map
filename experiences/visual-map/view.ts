@@ -757,7 +757,6 @@ import {
   planBatchTrees,
   plannedCardCount,
   staleSourceNote,
-  trustedPlanText,
   type CardOutcome,
   type ResearchPlanSession
 } from "../../core/research-plan";
@@ -23046,10 +23045,8 @@ export class VisualAgentMapView extends ItemView {
                 const brief = planned
                   ? session!.brief(child.id, id => batchTitles.get(id) ?? batchPaths.get(id) ?? id, outputLanguage)
                   : "";
-                // Only the original requirement lines whose link this card's own ask copied vouch for a pasted video, a source and a full-text request.
-                const planUserText = planned
-                  ? trustedPlanText(request.requirements ?? "", session!.askOf(child.id))
-                  : "";
+                // Only the links the plan gave this card (and the lines beside them) vouch for a pasted video, a source and a full-text request.
+                const planUserText = planned ? session!.userTextOf(child.id) : "";
                 if (planned && session!.modeOf(child.id) === "integrate") {
                   accepted();
                   const integrated = await this.integrateSubtree(child, batchSignal, sources.groups, {

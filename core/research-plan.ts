@@ -1,4 +1,5 @@
 import { instructionLanguageOf, type ContentLanguage } from "../i18n";
+import { mentionsFullText } from "./full-text";
 import {
   buildResearchPlanNodes,
   cleanPlanField,
@@ -6,9 +7,9 @@ import {
   type PlanCard,
   type ResearchPlan,
   type ResearchPlanRequest,
-  askCarriesUrl,
-  URL_FULL,
-  urlRefsOf
+  findUrls,
+  planLinks,
+  type PlanLink
 } from "./steps/research-plan/step";
 
 /** A figure as its owner card reported it. */
@@ -23,6 +24,8 @@ const LABELS = {
     assumed: "（假設）",
     common: "共同要求：",
     card: "這張卡：",
+    links: "要讀的連結（請打開並閱讀這些網址）：",
+    orCut: (url: string) => `（若網址後面的中文其實是句子，網址是 ${url}）`,
     question: "要回答的問題：",
     point: "要點：",
     ask: "額外要求：",
@@ -48,6 +51,8 @@ const LABELS = {
     assumed: " (assumption)",
     common: "Common requirements:",
     card: "This card:",
+    links: "Links to read (open and read these addresses):",
+    orCut: (url: string) => ` (if the Chinese text after the address is really a sentence, the address is ${url})`,
     question: "Question to answer:",
     point: "Point to cover:",
     ask: "Extra request:",
@@ -143,31 +148,37 @@ export function planParentMode(
 }
 
 /**
- * The part of the original requirements that belongs to one planned card: the lines holding a link this card's ask copied (other
- * links taken out) and the lines with no link at all (a request beside the link, such as "put the whole text in"). A link the
- * model invented (not in the requirements) or gave to another card brings nothing, and a card with no link of its own gets "".
- * Sent beside the brief, never into the prompt: it only vouches for a pasted video, a known source and a full-text request.
+ * The part of the original requirements that belongs to one planned card, decided by the card's `links` (codes the program gave
+ * out), never by what the card's ask says: the addresses it was given, each line that holds one (other addresses taken out), the
+ * lines with no address that sit beside them, and the other reading of an address whose cut is ambiguous. An address the model wrote
+ * in a text field is nowhere in the requirements, so it vouches for nothing; a card with no link gets "" unless its own ask and
+ * the requirements are both a full-text request (then that line alone is its share). A card that is given a link gets the user's
+ * lines as written (a full-text request on or beside its link included), whatever its ask says; only a full-text request in a
+ * requirements text with no address at all needs the card's own ask to ask for it too. Sent beside the brief, never into the prompt: it only vouches for a pasted video, a known
+ * source and a full-text request.
  */
-export function trustedPlanText(requirements: string, ask: string): string {
-  const assigned = new Set(
-    urlRefsOf(requirements)
-      .filter(ref => askCarriesUrl(ask, ref, true))
-      .map(ref => ref.full)
-  );
-  if (!assigned.size) return "";
-  const own = (match: string): boolean => assigned.has(urlRefsOf(match)[0]?.full ?? "");
-  return requirements
-    .split(/\r?\n/)
-    .map(line => ({ line, refs: urlRefsOf(line) }))
-    .filter(({ refs }) => !refs.length || refs.some(ref => assigned.has(ref.full)))
-    .map(({ line }) =>
-      line
-        .replace(URL_FULL, match => (own(match) ? match : ""))
-        .replace(/[ \t]{2,}/g, " ")
-        .trim()
-    )
-    .filter(Boolean)
-    .join("\n");
+export function trustedPlanText(requirements: string, card: { ask: string; links?: readonly string[] }): string {
+  const links = planLinks(requirements);
+  const assigned = new Set(links.filter(link => card.links?.includes(link.code)).map(link => link.readings[0]));
+  const askFull = mentionsFullText(card.ask);
+  const out: string[] = [];
+  for (const line of requirements.split(/\r?\n/)) {
+    const found = findUrls(line);
+    const fullLine = mentionsFullText(line);
+    if (!found.length) {
+      if (assigned.size || (fullLine && askFull)) out.push(line.trim());
+      continue;
+    }
+    const mine = found.filter(match => assigned.has(match.readings[0]));
+    if (!mine.length) continue;
+    let kept = line;
+    for (const match of [...found].reverse())
+      if (!assigned.has(match.readings[0]))
+        kept = `${kept.slice(0, match.index)}${kept.slice(match.index + match.raw.length)}`;
+    out.push(kept.replace(/[ \t]{2,}/g, " ").trim());
+  }
+  for (const link of links) if (assigned.has(link.readings[0]) && link.readings[1]) out.push(link.readings[1]);
+  return out.filter(Boolean).join("\n");
 }
 
 /** About 8 000 characters of the user's own words go to the planner: enough for a long conversation, far below the budget. */
@@ -207,6 +218,8 @@ export interface CardBriefInput {
   /** How each card of the run came out; a prerequisite that failed, was skipped or stopped is named in the brief whatever it owns. */
   outcomes?: ReadonlyMap<string, CardOutcome>;
   language: ContentLanguage;
+  /** The requirement links by code; a card lists the ones it reads by code and the brief names the real address. */
+  links?: readonly PlanLink[];
 }
 
 /**
@@ -239,6 +252,13 @@ export function buildCardBrief(input: CardBriefInput): string {
     ...card.points.map(point => `${label.point}${cleanPlanField(point)}`),
     ...(card.ask ? [`${label.ask}${cleanPlanField(card.ask)}`] : [])
   ]);
+  section(
+    label.links,
+    (card.links ?? []).flatMap(code => {
+      const link = input.links?.find(item => item.code === code);
+      return link ? [`${link.readings[0]}${link.readings[1] ? label.orCut(link.readings[1]) : ""}`] : [];
+    })
+  );
   section(
     label.own,
     input.plan.figures.filter(figure => figure.owner === card.id).map(figure => cleanPlanField(figure.name))
@@ -300,6 +320,8 @@ interface SessionTree {
   modes: ReadonlyMap<string, PlanMode>;
   prerequisites: Record<string, string[]>;
   reported: Map<string, PlanReport>;
+  /** The batch requirements the plan was made from: the links and the card's trusted text come from them. */
+  requirements?: string;
 }
 
 /**
@@ -332,10 +354,11 @@ export class ResearchPlanSession {
   prerequisitesOf(id: string): string[] {
     return this.ended ? [] : [...(this.cards.get(id)?.prerequisites[id] ?? [])];
   }
-  /** What this card's own ask says (the plan's text, not the model's trusted words); empty when it is not planned. */
-  askOf(id: string): string {
+  /** The card's own share of the requirements (see {@link trustedPlanText}); empty when it is not planned. */
+  userTextOf(id: string): string {
     const tree = this.ended ? undefined : this.cards.get(id);
-    return tree?.plan.cards.find(card => card.id === id)?.ask ?? "";
+    const card = tree?.plan.cards.find(item => item.id === id);
+    return tree && card ? trustedPlanText(tree.requirements ?? "", card) : "";
   }
   /** The figure names this card owns. */
   figureNamesOf(id: string): string[] {
@@ -353,7 +376,8 @@ export class ResearchPlanSession {
       prerequisites: tree.prerequisites[id] ?? [],
       reported: tree.reported,
       outcomes: this.outcomes,
-      language
+      language,
+      links: planLinks(tree.requirements ?? "")
     });
   }
   /** Records what a card reported after its note was written; names the card does not own are dropped. */
@@ -446,7 +470,13 @@ export async function planBatchTrees(
         signal
       );
       if (signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
-      session.add({ rootId, plan, modes, prerequisites: planPrerequisites(plan, planNodes, ids, modes) });
+      session.add({
+        rootId,
+        plan,
+        modes,
+        prerequisites: planPrerequisites(plan, planNodes, ids, modes),
+        requirements: input.requirements
+      });
     }
   } catch (error) {
     session.end();

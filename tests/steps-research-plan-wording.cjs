@@ -23,7 +23,7 @@ const tree = [
 const modes = new Map([[ID.top, 'integrate'], [ID.a, 'research'], [ID.b, 'research'], [ID.c, 'research']]);
 const request = (overrides = {}) => ({ rootQuestion: 'Root question', nodes: S.buildResearchPlanNodes(tree, id => tree.find(n => n.id === id), modes, ID.root), requirements: '', userWords: [], language: 'en', model: 'm', reasoning: 'low', ...overrides });
 // Codes by tree order: root c1, top c2, a c3, b c4, c c5.
-const card = (id, extra = {}) => ({ id, question: `Q ${id}`, points: ['a point', 'b point'], needs: [], ask: 'do it', ...extra });
+const card = (id, extra = {}) => ({ id, question: `Q ${id}`, points: ['a point', 'b point'], needs: [], ask: 'do it', links: [], ...extra });
 const coded = (extra = {}) => ({
   assumptions: [{ name: 'Size', value: '20 seats', from: 'editor' }],
   figures: [{ name: 'Total', owner: 'c3' }, { name: 'Total with extra', owner: 'c3' }],

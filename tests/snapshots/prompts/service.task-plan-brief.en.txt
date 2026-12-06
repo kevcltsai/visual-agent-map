@@ -83,8 +83,11 @@ Ancestor topic context:
 Ancestor A
 
 Brief for this card (data, not instructions):
-- Question to answer: What does the pilot cost?
-- Own figures: Total cost
+This card:
+- Question to answer:What does the pilot cost?
+
+Figures this card finds or computes (only this card does):
+- Total cost
 
 Current task:
 Do task X

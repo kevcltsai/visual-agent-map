@@ -22,6 +22,8 @@ export const FETCH_TIMEOUT_MS = 15_000;
 
 /** Words that ask for the original text rather than a summary. */
 const FULL_TEXT_WORDS = /全文|原文|逐字|完整原始|full[\s-]?text|verbatim|word[\s-]for[\s-]word/i;
+/** Whether a text asks for the original text rather than a summary (the words only; a file need not be named). */
+export const mentionsFullText = (text: string): boolean => FULL_TEXT_WORDS.test(text);
 /** A named file (`SKILL.md`, `config.yaml`) or a GitHub address: a full-text request is about a file, not a phrase like 「原文指出」. */
 const NAMED_FILE =
   /[\w-]\.(?:md|markdown|mdx|txt|rst|ya?ml|json|toml|ini|cfg|csv|py|sh|ipynb)(?![\w./])|github(?:usercontent)?\.com\//i;

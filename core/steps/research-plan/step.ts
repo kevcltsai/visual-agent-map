@@ -57,6 +57,8 @@ export interface PlanCard {
   points: string[];
   needs: string[];
   ask: string;
+  /** Codes (u1, u2...) of the requirement links this card reads; the program, not the model, supplies the addresses. */
+  links: string[];
 }
 export interface ResearchPlan {
   assumptions: PlanAssumption[];
@@ -114,9 +116,10 @@ export const RESEARCH_PLAN_SCHEMA = {
           question: text({ minLength: 1 }),
           points: { type: "array", items: text({ minLength: 1 }) },
           needs: { type: "array", items: text() },
-          ask: text()
+          ask: text(),
+          links: { type: "array", items: text() }
         },
-        required: ["id", "question", "points", "needs", "ask"]
+        required: ["id", "question", "points", "needs", "ask", "links"]
       }
     }
   },
@@ -183,41 +186,47 @@ export function planCodes(nodes: ReadonlyArray<{ id: string }>): {
 const URL_STOP = "\\s<>\"'`，。、；：！？（）「」『』《》【】〔〕“”‘’()\\]\\u3000-\\u303f\\uff00-\\uffef";
 const CJK_TEXT = "\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff";
 const URL_GROUP = "\\([^\\s()]*\\)";
-/** The link as written, Chinese path included. */
-export const URL_FULL = new RegExp(`https?://(?:[^${URL_STOP}]|${URL_GROUP})+`, "g");
-/** The link cut where Chinese text starts: what a link followed by a Chinese sentence is when the Chinese is prose. */
-export const URL_PATTERN = new RegExp(`https?://(?:[^${URL_STOP}${CJK_TEXT}]|${URL_GROUP})+`, "g");
-const URL_SHORT_AT_START = new RegExp(`^${URL_PATTERN.source}`);
+const URL_FULL = new RegExp(`https?://(?:[^${URL_STOP}]|${URL_GROUP})+`, "g");
+const URL_SHORT_AT_START = new RegExp(`^https?://(?:[^${URL_STOP}${CJK_TEXT}]|${URL_GROUP})+`);
 const trimUrl = (url: string): string => url.replace(/[.,;:!?]+$/, "");
 
-/** One link of a text: as written (`full`) and cut before the Chinese that follows its ASCII part (`short`; the same when none follows). */
-export interface UrlRef {
-  full: string;
-  short: string;
+/**
+ * A link found in the user's own text, where it stands. `readings[0]` is the link as written (a Chinese path included);
+ * `readings[1]` is the same link cut before the Chinese that follows its ASCII part, present only when the two differ.
+ * `https://x/wiki/咖啡` is a path and `https://x/a的成本` is a link and prose: the text alone cannot tell, so both readings
+ * go on, as candidates of ONE link, to whatever reads it (video, known source and full-text checks each recognise the right one).
+ */
+export interface UrlMatch {
+  raw: string;
+  index: number;
+  readings: string[];
 }
 
-/** The links of a text with both readings. `https://x/wiki/咖啡` is a path; `https://x/a的成本` is a link and prose: the text alone cannot tell. */
-export const urlRefsOf = (text: string): UrlRef[] =>
-  (text.match(URL_FULL) ?? []).map(raw => {
+/** The ONE place that cuts links out of the user's text. */
+export function findUrls(text: string): UrlMatch[] {
+  return [...text.matchAll(URL_FULL)].map(match => {
+    const raw = match[0];
     const full = trimUrl(raw);
-    return { full, short: trimUrl(full.match(URL_SHORT_AT_START)?.[0] ?? full) };
+    const short = trimUrl(full.match(URL_SHORT_AT_START)?.[0] ?? full);
+    return { raw, index: match.index ?? 0, readings: short === full ? [full] : [full, short] };
   });
+}
 
-/** The links of a text, each cut where prose resumes (full-width punctuation, quotes, brackets, the Chinese right after it) and without trailing punctuation. */
-export const urlsOf = (text: string): string[] => urlRefsOf(text).map(ref => ref.short);
+/** A distinct link of the requirements and the code (u1, u2... in order of appearance) the plan refers to it by. */
+export interface PlanLink {
+  code: string;
+  readings: string[];
+}
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * Whether an ask carries a link of the requirements: it holds the link as written, or its cut form not followed by more Chinese.
- * The second reading keeps a correct copy of `請讀https://x/a的成本` (ask: `…/a 的成本`) while `…/wiki/茶` can never stand for `…/wiki/咖啡`.
- * A link the model made up is carried by nothing; `exact` asks for the whole link instead of a prefix of it. The cost: an ask that glues other Chinese right behind the cut form is turned down (the plan is retried).
- */
-export function askCarriesUrl(ask: string, ref: UrlRef, exact = false): boolean {
-  // Exact (what a card is trusted with): the ask holds the very link, as written or in its cut form; a longer address is another address.
-  if (exact) return urlRefsOf(ask).some(item => item.full === ref.full || item.full === ref.short);
-  if (ref.full === ref.short) return ask.includes(ref.short);
-  return ask.includes(ref.full) || new RegExp(`${escapeRegExp(ref.short)}(?![${CJK_TEXT}])`).test(ask);
+export function planLinks(requirements: string): PlanLink[] {
+  const seen = new Set<string>();
+  const links: PlanLink[] = [];
+  for (const match of findUrls(requirements)) {
+    if (seen.has(match.readings[0])) continue;
+    seen.add(match.readings[0]);
+    links.push({ code: `u${links.length + 1}`, readings: match.readings });
+  }
+  return links;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -226,9 +235,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /**
  * Strict parser. A reply that breaks the shape or the division of labour rejects the whole plan (the service retries once):
  * not JSON, extra or missing keys, a figure with a value, a card missing, repeated, unknown or outside the batch, a figure name
- * repeated, a figure whose owner is not a card in mode research, points outside 2..6, a needs entry that names no batch card, or
- * a URL of the requirements that no card's ask carries. A needs entry on the card itself or on an integrating card is dropped.
- * Every text field is cleaned with {@link cleanPlanField}.
+ * repeated, a figure whose owner is not a card in mode research, points outside 2..6, a needs entry that names no batch card, a
+ * link code that the requirements do not have, or a link of the requirements (u1, u2...) that no researched card lists in "links". A needs entry on the card itself or on an integrating card is dropped.
+ * Every text field is cleaned with {@link cleanPlanField}; a known card code in it is replaced by the card title.
  */
 export function parseResearchPlan(raw: string, request: ResearchPlanRequest): ResearchPlan {
   const fail = (detail: string): never => {
@@ -252,12 +261,27 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
     return fail("keys");
   const roles = new Map(request.nodes.map(node => [node.id, node.role]));
   const { codeOf, idOf } = planCodes(request.nodes);
+  const linkCodes = new Set(planLinks(request.requirements).map(link => link.code));
+  // A card code in a text field is written as the card title (the reader has no table of codes). A token the user's own text also holds (a model number, a street) stays.
+  const userText = [
+    request.requirements,
+    ...request.userWords,
+    ...request.nodes.flatMap(n => [n.title, n.summary])
+  ].join("\n");
+  const titleOfCode = new Map(
+    request.nodes.map(node => [codeOf.get(node.id) as string, cleanPlanField(node.title, 120)])
+  );
+  const named = (field: string): string =>
+    field.replace(/(?<![A-Za-z0-9_])c\d+(?![A-Za-z0-9_])/g, token => {
+      const title = titleOfCode.get(token);
+      return !title || new RegExp(`(?<![A-Za-z0-9_])${token}(?![A-Za-z0-9_])`, "i").test(userText) ? token : title;
+    });
   const codeText = (id: string): string => codeOf.get(id) ?? id;
   const realId = (code: unknown): string => (typeof code === "string" ? (idOf.get(code.trim()) ?? "") : "");
   const batch = request.nodes.filter(node => node.role !== "outside").map(node => node.id);
   const str = (item: Record<string, unknown>, key: string, where: string, limit = FIELD_LIMIT): string => {
     if (typeof item[key] !== "string") return fail(`${where} ${key}`);
-    return cleanPlanField(item[key], limit);
+    return cleanPlanField(named(item[key]), limit);
   };
   const entries = (list: unknown[], where: string, allowed: string[]): Record<string, unknown>[] =>
     list.map((entry, index) => {
@@ -287,7 +311,7 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
   });
 
   const seen = new Set<string>();
-  const cards: PlanCard[] = entries(value.cards, "card", ["id", "question", "points", "needs", "ask"]).map(
+  const cards: PlanCard[] = entries(value.cards, "card", ["id", "question", "points", "needs", "ask", "links"]).map(
     (item, index) => {
       const where = `card #${index + 1}`;
       const id = realId(item.id);
@@ -297,7 +321,7 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
       const question = str(item, "question", where);
       if (!question) fail(`${where} question`);
       if (!Array.isArray(item.points) || item.points.some(point => typeof point !== "string")) fail(`${where} points`);
-      const points = (item.points as string[]).map(point => cleanPlanField(point)).filter(Boolean);
+      const points = (item.points as string[]).map(point => cleanPlanField(named(point))).filter(Boolean);
       if (points.length < RESEARCH_PLAN_MIN_POINTS || points.length > RESEARCH_PLAN_MAX_POINTS) fail(`${where} points`);
       if (!Array.isArray(item.needs) || item.needs.some(need => typeof need !== "string")) fail(`${where} needs`);
       const needs: string[] = [];
@@ -307,7 +331,14 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
         if (need === id || roles.get(need) !== "research" || needs.includes(need)) continue;
         needs.push(need);
       }
-      return { id, question, points, needs, ask: str(item, "ask", where) };
+      if (!Array.isArray(item.links) || item.links.some(code => typeof code !== "string")) fail(`${where} links`);
+      const links: string[] = [];
+      for (const rawLink of item.links as string[]) {
+        const code = rawLink.trim();
+        if (!linkCodes.has(code)) fail(`${where} links`);
+        if (!links.includes(code)) links.push(code);
+      }
+      return { id, question, points, needs, ask: str(item, "ask", where), links };
     }
   );
   const missing = batch.find(id => !seen.has(id));
@@ -315,9 +346,10 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
   // A link must reach a card that is researched (an integrating card reads no page); a tree with no such card takes any card.
   const readers = cards.filter(card => roles.get(card.id) === "research");
   const carriers = readers.length ? readers : cards;
-  const lost = urlRefsOf(request.requirements).find(ref => !carriers.some(card => askCarriesUrl(card.ask, ref)));
-  if (lost !== undefined) fail("link missing from every ask");
-  return { assumptions, figures, common: cleanPlanField(value.common), cards };
+  const lost = [...linkCodes].find(code => !carriers.some(card => card.links.includes(code)));
+  if (lost !== undefined)
+    fail(`link ${lost} is not in the links of any card${readers.length ? " that is researched" : ""}`);
+  return { assumptions, figures, common: cleanPlanField(named(value.common)), cards };
 }
 
 /** Plan the division of labour for one tree. Input is titles, summaries and roles only; the reply is strict JSON. */
@@ -348,6 +380,13 @@ export const researchPlanStep: StepDefinition<ResearchPlanRequest, ResearchPlan>
         }))
       ),
       requirements: JSON.stringify(request.requirements),
+      links: JSON.stringify(
+        planLinks(request.requirements).map(link => ({
+          id: link.code,
+          url: link.readings[0],
+          ...(link.readings[1] ? { orCutAt: link.readings[1] } : {})
+        }))
+      ),
       userWords: JSON.stringify(request.userWords)
     });
     return request.retryReason

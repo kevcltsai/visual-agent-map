@@ -48,6 +48,8 @@ export interface TaskOptions {
    * Quick prompt. Absent for a run that has no mode (a synthesis, the map chat).
    */
   mapAiMode?: MapAiMode;
+  /** A brief research of a new subtopic: it may search the web but is not failed when it made no search. */
+  searchOptional?: boolean;
   /**
    * This run's note style (`builtin:<id>` or `file:<name>`), chosen in the dialog for this run only. It is never written to
    * a topic or a map; absent: each topic resolves its own style.
@@ -1089,6 +1091,8 @@ export class ChildProposalModal extends Modal {
   onOpen(): void {
     this.titleEl.setText(t("ui.ai_subtopic_proposals"));
     this.contentEl.createEl("p", { text: t("ui.select_subtopics_to_create_you_can_edit_their_names_and_task") });
+    if (this.suggestions.some(item => item.noWebChecked))
+      this.contentEl.createEl("p", { cls: "vam-hint", text: t("ui.no_web_checked") });
     const actions = reviewActions(this);
     const status = actions.createSpan({
       cls: "vam-next-actions-note vam-next-status",

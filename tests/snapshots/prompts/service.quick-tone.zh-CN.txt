@@ -57,6 +57,8 @@ detail 會在 Obsidian 中渲染，請依內容的形態選用下列語法，不
 
 不要搜尋新圖片；visualReferences 回傳空陣列。
 
+Today's date: 2026-01-15.
+
 目前議題:
 Topic T
 

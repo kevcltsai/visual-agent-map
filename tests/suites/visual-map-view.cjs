@@ -1841,7 +1841,7 @@ test('ai-mode helpers: modes map to note values and task options; the knowledge-
   assert.deepEqual(plain(mode.aiModeOptions('quick', 'research')), { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick' });
   assert.deepEqual(plain(mode.aiModeOptions('quick', 'subtopic')), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', mapAiMode: 'quick' });
   assert.deepEqual(plain(mode.aiModeOptions('standard', 'research')), { researchMode: 'research', researchDepth: 'normal', visualMode: 'auto', mapAiMode: 'standard' });
-  assert.deepEqual(plain(mode.aiModeOptions('standard', 'subtopic')), { researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard' });
+  assert.deepEqual(plain(mode.aiModeOptions('standard', 'subtopic')), { researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', searchOptional: true });
   assert.equal(mode.DEFAULT_MAP_AI_MODE, 'standard');
   for (const text of ['模型知識不足', '模型知识不足', 'Model knowledge is insufficient', 'model KNOWLEDGE is insufficient', '### Core\n\n模型知識不足。需要更多資料。']) assert.equal(mode.hasKnowledgeGapMarker(text), true, text);
   for (const text of ['', '現有資料不足', 'Insufficient information', '模型知識很充足', 'knowledge is insufficient']) assert.equal(mode.hasKnowledgeGapMarker(text), false, text);

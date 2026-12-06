@@ -24,6 +24,8 @@ export interface AiModeOptions {
   researchDepth: ResearchDepth;
   visualMode: VisualMode;
   mapAiMode: MapAiMode;
+  /** The follow-up research of a new subtopic may search the web but is not failed when it made no search. */
+  searchOptional?: boolean;
 }
 
 /**
@@ -35,7 +37,8 @@ export function aiModeOptions(mode: MapAiMode, kind: "research" | "subtopic"): A
     researchMode: researchModeOf(mode),
     researchDepth: kind === "research" ? "normal" : "fast",
     visualMode: mode === "standard" ? "auto" : "off",
-    mapAiMode: mode
+    mapAiMode: mode,
+    ...(mode === "standard" && kind === "subtopic" ? { searchOptional: true } : {})
   };
 }
 

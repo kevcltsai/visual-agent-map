@@ -27,6 +27,8 @@ detail 必須且只能依序使用以下六個三級標題：### 核心結論, #
 
 不要搜尋新圖片；visualReferences 回傳空陣列。
 
+Today's date: 2026-01-15.
+
 目前議題:
 Topic T
 

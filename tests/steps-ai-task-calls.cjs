@@ -843,3 +843,45 @@ test('research stopped during async Mermaid validation does not return a parsed 
   await assert.rejects(done, error => error.name === 'AbortError');
   assert.equal(h.names().includes('parsed'), false);
 });
+
+// ---- 5. web-default (2026-12-06): optional web counts, today's date, helper runs stay off the web ----
+test('web-enabled expansion that made no search reports webRetrievals 0 (retrievals stays absent); one search reports 1', async () => {
+  const none = rig({ handler: call => answer(call) });
+  const quiet = await none.service.askModel(context({ mode: 'decompose', researchMode: 'research', researchDepth: 'normal' }), 'gpt-6-luna', 'low');
+  assert.equal(none.state.calls[0].controls.webSearch, true);
+  assert.equal('webSearchOnly' in none.state.calls[0].controls, false, 'an expansion is not forced to search');
+  assert.equal(quiet.webRetrievals, 0); assert.equal(quiet.retrievals, undefined);
+  const one = rig({ handler: call => { call.controls.onWebSearchEvent?.(webEvent); return answer(call); } });
+  const searched = await one.service.askModel(context({ mode: 'decompose', researchMode: 'research', researchDepth: 'normal' }), 'gpt-6-luna', 'low');
+  assert.equal(searched.webRetrievals, 1); assert.equal(searched.retrievals, undefined);
+});
+
+test('searchOptional research (brief research): reports webRetrievals 0 without failing; retrievals still 0', async () => {
+  const h = rig({ handler: call => answer(call) });
+  const result = await h.service.askModel(context({ researchMode: 'research', researchDepth: 'fast', searchOptional: true }), 'gpt-6-luna', 'low');
+  assert.equal(result.webRetrievals, 0); assert.equal(result.retrievals, 0);
+});
+
+test('integration and merge (local mode) never get the web and report no web count; Quick research likewise', async () => {
+  for (const mode of ['synthesize', 'merge', 'task']) {
+    const h = rig({ handler: call => answer(call) });
+    const result = await h.service.askModel(context({ mode, researchMode: 'local' }), 'gpt-6-luna', 'low');
+    assert.equal(h.state.calls[0].controls.webSearch, false, mode);
+    assert.equal('webSearchOnly' in h.state.calls[0].controls, false, mode);
+    assert.equal(result.webRetrievals, undefined, mode);
+  }
+});
+
+test("every task prompt states today's date: the service fills the local date, an explicit one wins", async () => {
+  const pad = value => String(value).padStart(2, '0');
+  const now = new Date();
+  const local = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  for (const mode of ['task', 'decompose', 'synthesize', 'merge']) {
+    const h = rig({ handler: call => answer(call) });
+    await h.service.askModel(context({ mode }), 'gpt-6-luna', 'low');
+    assert.ok(h.state.calls[0].prompt.includes(`Today's date: ${local}.`), mode);
+    const fixed = rig({ handler: call => answer(call) });
+    await fixed.service.askModel(context({ mode, today: '2030-02-03' }), 'gpt-6-luna', 'low');
+    assert.ok(fixed.state.calls[0].prompt.includes("Today's date: 2030-02-03."), mode);
+  }
+});

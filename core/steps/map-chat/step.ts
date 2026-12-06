@@ -1,4 +1,5 @@
 import { escapeRegExp } from "../../escape-regexp";
+import { localDate } from "../../map-chat-transcript";
 import { normalizeProgress, type MapChatProgress } from "../../map-chat-progress";
 import {
   MAP_CHAT_COMPARISON_LIMIT,
@@ -375,6 +376,8 @@ export interface MapChatRequest {
   reasoning: ReasoningLevel;
   /** Trusted: the selected image as a data URL, for the runtime's image input only; never serialized into a prompt, never stored. */
   imageDataUrl?: string;
+  /** The local date (YYYY-MM-DD) the prompt states; absent: today's date from the machine's clock. */
+  today?: string;
 }
 
 /** Characters of `remaining` kept: it is read by the next round, it is not knowledge content. */
@@ -1410,6 +1413,7 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
           text: request.message
         })
       ),
+      today: `Today's date: ${request.today ?? localDate(new Date())}.\n\n`,
       context: request.context.json,
       message: JSON.stringify(request.message)
     });

@@ -2313,3 +2313,12 @@ test('add_child with summary plus stray content stays an ordinary card and its n
   assert.equal(result.actions[0].livingPrompt, undefined);
   assert.equal(result.actions[1].parentId, 'new:p');
 });
+
+test("map chat prompt states today's date in both languages (an explicit date wins, the clock fills the rest)", () => {
+  const context = buildMapChatContext({ mapTitle: 'M', outline, selected: [], references: [], snippets: [], files: [], history: [] });
+  for (const language of ['en', 'zh-TW']) {
+    const request = { language, message: 'hi', context, model: 'm', reasoning: 'low' };
+    assert.match(buildMapChatPrompt(request), /Today's date: \d{4}-\d{2}-\d{2}\.\n\nContext/);
+    assert.ok(buildMapChatPrompt({ ...request, today: '2030-02-03' }).includes("Today's date: 2030-02-03.\n\nContext"), language);
+  }
+});

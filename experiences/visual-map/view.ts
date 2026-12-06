@@ -16049,6 +16049,9 @@ export class VisualAgentMapView extends ItemView {
           if (failure.technical) technicalDetails.push(failure.technical);
         }
       }
+      // A finished brief research whose children were allowed to search and made no search says so.
+      if (batch.status !== "running" && batch.noWeb)
+        header.createSpan({ cls: "vam-status", text: t("ui.no_web_checked") }).setAttr("title", String(batch.noWeb));
       this.renderRetryFailedButton(tools, node.path, batch);
     }
     // One Stop for every AI run on this card: a dialog's run still starting, guided expand, and research. A batch and
@@ -21556,7 +21559,10 @@ export class VisualAgentMapView extends ItemView {
           accepted,
           { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
           pendingOptions.researchMode !== "local",
-          undefined,
+          result => {
+            const state = this.plugin.expansionBatches.get(parent.path);
+            if (state && result.webRetrievals === 0) state.noWeb = (state.noWeb ?? 0) + 1;
+          },
           gate,
           languageSource
         ),
@@ -21621,6 +21627,7 @@ export class VisualAgentMapView extends ItemView {
         researchDepth: choices.researchDepth,
         visualMode: choices.visualMode,
         mapAiMode: choices.mapAiMode,
+        ...(choices.searchOptional ? { searchOptional: true } : {}),
         addCharts: charts,
         // A whole rewrite the user asked for: this run replaces the note (backup first) instead of the style's update mode.
         ...(choices.updateMode

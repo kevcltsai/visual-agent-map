@@ -31,7 +31,9 @@ export class PendingSuggestions extends Map<string, Suggestion[]> {
               typeof suggestion.task === "string" &&
               typeof suggestion.contribution === "string" &&
               (suggestion.parentTitle === undefined || typeof suggestion.parentTitle === "string") &&
-              (suggestion.thinkingOriginBaseline === undefined || typeof suggestion.thinkingOriginBaseline === "string")
+              (suggestion.thinkingOriginBaseline === undefined ||
+                typeof suggestion.thinkingOriginBaseline === "string") &&
+              (suggestion.noWebChecked === undefined || suggestion.noWebChecked === true)
             );
           });
           if (suggestions.length !== item[1].length) throw new Error(t("error.pending_suggestions_fields_invalid"));

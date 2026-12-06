@@ -57,7 +57,7 @@ function makeService(runtime, { language = 'en', logging = false, exchanges = nu
     AiTaskService = serviceClasses.get(language);
   } else ({ AiTaskService } = load('core/ai-task-service.ts'));
   return new AiTaskService({
-    pluginDirectory: () => '/plugin', language: () => language, defaultReasoning: () => 'low',
+    today: () => '2026-01-15', pluginDirectory: () => '/plugin', language: () => language, defaultReasoning: () => 'low',
     exchangeLoggingEnabled: () => logging, exchanges: () => exchanges,
     codexRuntime: () => runtime, claudeRuntime: () => runtime
   });

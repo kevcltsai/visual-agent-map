@@ -1351,11 +1351,11 @@ integrationTest('map chat: the result rows name the mode the research really run
   delete h.view.map.aiWebMode;
   // MS-03: the result rows end with the model the task runs on (the harness labels a model as label(<id>)).
   const sfx = ' (label(claude:sonnet))';
-  assert.equal(h.view.chatActionLabel(research('')), 'Start standard research on the selected topics' + sfx, 'no mode named, none remembered: web');
-  assert.equal(h.view.chatActionLabel(research('standard')), 'Start standard research on the selected topics' + sfx);
+  assert.equal(h.view.chatActionLabel(research('')), 'Start research with the web on the selected topics' + sfx, 'no mode named, none remembered: web');
+  assert.equal(h.view.chatActionLabel(research('standard')), 'Start research with the web on the selected topics' + sfx);
   h.view.map.aiWebMode = 'quick';
-  assert.equal(h.view.chatActionLabel(research('')), 'Start quick research on the selected topics' + sfx, 'the remembered mode');
-  assert.equal(h.view.chatActionLabel(research('standard')), 'Start standard research on the selected topics' + sfx, 'the named mode wins');
+  assert.equal(h.view.chatActionLabel(research('')), 'Start research without the web on the selected topics' + sfx, 'the remembered mode');
+  assert.equal(h.view.chatActionLabel(research('standard')), 'Start research with the web on the selected topics' + sfx, 'the named mode wins');
   const expand = h.view.chatActionLabel({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a, h.ids.b], title: '', goal: '', direction: '' });
   assert.equal(expand, 'Expand subtopics for 2 topics' + sfx); assert.equal(/suggest/i.test(expand), false);
 });
@@ -6231,7 +6231,7 @@ integrationTest('MS-03: result rows end with the model label(s) of the task; sev
 integrationTest('MS-03: the result line a chat research shows carries the model label', async () => {
   const h = await harness(); await h.view.hydrate(); h.view.startMultiResearch = async () => {};
   const lines = await apply(h, [ms03Act('research_standard', [h.ids.a])]);
-  assert.equal(lines[0].text, 'Done: Start standard research on the selected topics (label(claude:sonnet))');
+  assert.equal(lines[0].text, 'Done: Start research with the web on the selected topics (label(claude:sonnet))');
 });
 
 integrationTest('MS-03: every picture-search line (looking, placed, none, failed) ends with the model label of the card it runs on, also with an override', async () => {

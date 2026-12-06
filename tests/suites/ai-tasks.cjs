@@ -988,10 +988,11 @@ integrationTest('Quick research reaches the providers without any web tool; a St
     assert.equal(s.calls[0].options.webSearchOnly, true, `${model}: Standard research of normal depth must search (B2 gate)`);
     assert.ok(s.calls[0].prompt.includes(load('i18n.ts').translate('en', 'research.web_required')) || s.calls[0].prompt.includes(load('i18n.ts').translate('zh-TW', 'research.web_required')));
   }
-  // D-2026-10-248: a Standard subtopic research (the short overview) is forced to use the web too; its Quick counterpart is not.
+  // D-2026-10-248, replaced 2026-12-06: a Standard subtopic research (the short overview) may use the web but is not forced to; its Quick counterpart has none.
   for (const model of ['claude:sonnet', 'gpt-test']) {
     const sub = make(); await sub.plugin.askModel(research('standard', 'subtopic'), model, 'low');
-    assert.equal(sub.calls[0].options.webSearch, true, `${model}: Standard subtopic keeps the web`); assert.equal(sub.calls[0].options.webSearchOnly, true, `${model}: Standard subtopic research must search`);
+    // Web-default (2026-12-06, requirement change): the brief research may search but is not failed when it did not.
+    assert.equal(sub.calls[0].options.webSearch, true, `${model}: Standard subtopic keeps the web`); assert.equal('webSearchOnly' in sub.calls[0].options, false, `${model}: Standard subtopic research is optional-web`);
     const quickSub = make(); await quickSub.plugin.askModel(research('quick', 'subtopic'), model, 'low');
     assert.equal(quickSub.calls[0].options.webSearch, false, `${model}: Quick subtopic has no web`); assert.equal('webSearchOnly' in quickSub.calls[0].options, false, `${model}: Quick subtopic is not forced to search`);
   }

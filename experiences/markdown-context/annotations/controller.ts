@@ -49,7 +49,13 @@ export interface AnnotationOptions {
   /** The language the AI writes in for this text (see `selectionOutputLanguage`). */
   language: (text: string) => string;
   /** One AI call behind the usage confirmation; rejects when the person declines or the call is stopped. */
-  run: <Input, Output>(prepared: PreparedStep<Input, Output>, model: string, signal: AbortSignal) => Promise<string>;
+  run: <Input, Output>(
+    prepared: PreparedStep<Input, Output>,
+    model: string,
+    signal: AbortSignal,
+    /** The call may search the web (not required); each web event is reported here so the header can show how many searches ran. */
+    onWebSearchEvent?: (event: { method: string }) => void
+  ) => Promise<string>;
   /** True when `notePath` is a card an argument map owns (such a note is AI-locked whatever its frontmatter says). */
   isManagedNote?: (notePath: string) => Promise<boolean>;
   /**
@@ -76,6 +82,8 @@ interface Header {
 interface Run {
   controller: AbortController;
   count: number;
+  /** Web retrievals the run's call completed. */
+  searches: number;
 }
 
 const mermaidSyntax = mermaidSyntaxCheck(loadMermaid);
@@ -98,6 +106,8 @@ export class MarkdownAnnotations extends Component {
   private readonly runs = new Map<string, Run>();
   /** The last run's outcome per note, shown in the header until the annotations change. */
   private readonly outcomes = new Map<string, { applied: number }>();
+  /** Web searches the last run of a note made; shown with its outcome. */
+  private readonly searchCounts = new Map<string, number>();
   /** Picture annotations the last apply left for the picture re-find, per note (read and cleared by the run that made them). */
   private readonly pictureWork = new Map<string, PictureWork[]>();
   /** Which note each editor's marks were loaded for. */
@@ -614,7 +624,12 @@ export class MarkdownAnnotations extends Component {
       return;
     }
     const parts: string[] = [];
-    if (outcome) parts.push(t("ui.annotation_applied_0_1", outcome.applied, Platform.isMacOS ? "⌘" : "Ctrl+"));
+    if (outcome) {
+      parts.push(t("ui.annotation_applied_0_1", outcome.applied, Platform.isMacOS ? "⌘" : "Ctrl+"));
+      const searches = this.searchCounts.get(path);
+      if (searches !== undefined)
+        parts.push(searches ? t("ui.annotation_searched_0", searches) : t("ui.no_web_checked"));
+    }
     if (failed) parts.push(t("ui.annotation_unapplied_0", failed));
     if (!parts.length && mode) parts.push(t("ui.annotation_mode_hint"));
     header.status.setText(parts.join(" · "));
@@ -727,7 +742,7 @@ export class MarkdownAnnotations extends Component {
   private async runNote(path: string): Promise<void> {
     if (this.runs.has(path)) return;
     // Taken before any await: a second click while this one checks is ignored, and stop/unload reach it.
-    const run: Run = { controller: new AbortController(), count: 0 };
+    const run: Run = { controller: new AbortController(), count: 0, searches: 0 };
     this.runs.set(path, run);
     this.box?.close();
     this.card?.close();
@@ -753,8 +768,11 @@ export class MarkdownAnnotations extends Component {
       this.outcomes.delete(path);
       this.pictureWork.delete(path);
       this.syncHeaders();
-      const raw = await this.options.run(prepared, this.options.model(), run.controller.signal);
+      const raw = await this.options.run(prepared, this.options.model(), run.controller.signal, event => {
+        if (event.method === "item/completed") run.searches++;
+      });
       if (run.controller.signal.aborted) return;
+      this.searchCounts.set(path, run.searches);
       let results: BatchResult[];
       try {
         results = prepared.parse(raw);

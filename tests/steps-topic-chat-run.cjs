@@ -69,8 +69,8 @@ function rig(options = {}) {
   const steers = new TopicChatSteers();
   entry.steers = steers;
   const controller = new AbortController();
-  const ask = (text = 'hello', mode = 'standard') =>
-    run.ask(entry, NODES[0], {}, mode, text, controller, 'en', live, hooks, steers);
+  const ask = (text = 'hello') =>
+    run.ask(entry, NODES[0], {}, text, controller, 'en', live, hooks, steers);
   return { run, state, log, entry, steers, controller, hooks, ask, live };
 }
 const names = log => log.map(item => item[0]);
@@ -262,21 +262,20 @@ test('14 abort while applying: stopped; alive turns false after the abort', asyn
   assert.equal(lines(r)[0].status, 'stopped');
 });
 
-test('15 topicScope.run calls runAction with action.mode || mode, language and the signal', async () => {
+test('15 topicScope.run calls runAction with the targets, language and the signal (no mode: requirement change D-2026-12-02)', async () => {
   const r = rig();
   r.state.apply = async (res, base, alive, anchor, options) => {
     assert.equal(options.topicScope.rootId, 'root');
     assert.equal(options.context, base);
-    await options.topicScope.run({ kind: 'run_map_action', action: 'expand', nodeIds: ['c1'], mode: 'quick' }, ['c1']);
     await options.topicScope.run({ kind: 'run_map_action', action: 'expand', nodeIds: ['c1'] }, ['c1']);
     return [{ status: 'done', text: 'ok' }];
   };
-  await r.ask('hello', 'standard');
+  await r.ask('hello');
   const calls = r.log.filter(item => item[0] === 'runAction');
-  assert.equal(calls[0][3], 'quick');
-  assert.equal(calls[1][3], 'standard');
-  assert.equal(calls[0][4], 'en');
-  assert.equal(calls[0][5], r.controller.signal);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].length, 5);
+  assert.equal(calls[0][3], 'en');
+  assert.equal(calls[0][4], r.controller.signal);
   assert.deepEqual(plain(calls[0][2]), ['c1']);
 });
 

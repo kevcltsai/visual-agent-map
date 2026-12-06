@@ -263,13 +263,13 @@ test('markdown call: resetCodexRuntime during a call aborts it, and the reply th
   assert.equal(counter.live(), 0);
 });
 
-test('annotations wiring: the run hands its web-event counter to the optional-web call, and the header says "no web check" when none ran', () => {
+test('annotations wiring: the run reaches the optional-web call and the header shows no search count or label (requirement change D-2026-12-02)', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const main = read('main.ts');
-  assert.match(main, /run: \(prepared, model, signal, onWebSearchEvent\) =>\s*this\.runConfirmedMarkdownContextAi\([\s\S]*?onWebSearchEvent \?\? \(\(\) => undefined\)/);
+  assert.match(main, /run: \(prepared, model, signal\) =>\s*this\.runConfirmedMarkdownContextAi\(prepared, model, signal, undefined, false, false, \(\) => undefined\)/);
   const controller = read('experiences/markdown-context/annotations/controller.ts');
-  assert.match(controller, /this\.options\.run\(prepared, this\.options\.model\(\), run\.controller\.signal, event => \{\s*if \(event\.method === "item\/completed"\) run\.searches\+\+;/);
-  assert.match(controller, /searches \? t\("ui\.annotation_searched_0", searches\) : t\("ui\.no_web_checked"\)/);
+  assert.match(controller, /const raw = await this\.options\.run\(prepared, this\.options\.model\(\), run\.controller\.signal\);/);
+  assert.doesNotMatch(controller, /searches|no_web_checked|annotation_searched_0/);
 });

@@ -236,7 +236,7 @@ test('preview renderer receives Markdown in original order with no extra Preview
   view.showHoverCard({...element(),dataset:{nodeId:'a'},querySelector(){return null}},{title:'Topic',preview:markdown});
   assert.equal(rendered.markdown,markdown);assert.equal(rendered.path,'a.md');assert.deepEqual(created,[['strong','Topic']]);
 });
-test('multi research modal: no per-topic depth radios (the mode is one switch with two radio-role buttons); the list shows names only; the request carries no mode and no style key until one is chosen (was: detailTemplateId; D2); immediate close on start', () => {
+test('multi research modal: no per-topic depth radios (no web/no-web switch, requirement change D-2026-12-02); the list shows names only; the request carries no mode and no style key until one is chosen (was: detailTemplateId; D2); immediate close on start', () => {
   const element = (tag, options = {}) => ({
     tag, text: options.text ?? '', cls: options.cls ?? '', type: options.type, value: options.value ?? '', checked: false, disabled: false, children: [], listeners: {},
     createDiv(value) { const c = element('div', typeof value === 'string' ? { cls: value } : value); this.children.push(c); return c; },
@@ -252,29 +252,20 @@ test('multi research modal: no per-topic depth radios (the mode is one switch wi
   const styles = { refresh: async () => {}, recipes: () => [alphaStyle], openRecipe: async () => {} };
   let models = [], changed = null, unwatched = 0;
   const live = { list: () => models, watch: fn => { changed = fn; return () => { unwatched++; }; } };
-  const modal = new mod.MultiResearchModal({}, ['Alpha', 'Beta'], live, request => requests.push(request), { styles }, ['quick', 'standard']); modal.open();
+  const modal = new mod.MultiResearchModal({}, ['Alpha', 'Beta'], live, request => requests.push(request), { styles }); modal.open();
   assert.ok(find(modal.contentEl, i => i.text === 'Alpha')); assert.ok(find(modal.contentEl, i => i.text === 'Beta'));
-  // D-2026-10-233 / D-2026-10-247: no web, image or depth choice; the mode is the single switch at the top.
+  // D-2026-10-233 / D-2026-12-02: no web, image, depth or mode choice at all.
   assert.equal(find(modal.contentEl, i => i.tag === 'input' && i.type === 'checkbox'), undefined);
   assert.equal(find(modal.contentEl, i => i.text === 'Search for image references' || i.text === 'Allow web search'), undefined);
   const radios = (root, pick) => { const out = []; const visit = n => { if (pick(n)) out.push(n); n.children.forEach(visit); }; visit(root); return out; };
   assert.equal(radios(modal.contentEl, n => n.type === 'radio').length, 0, 'no radio inputs');
-  assert.equal(radios(modal.contentEl, n => n.role === 'radio').length, 2, 'the mode switch has two radio-role buttons');
+  assert.equal(radios(modal.contentEl, n => n.role === 'radio').length, 0, 'no mode switch: no radio-role buttons');
+  assert.equal(find(modal.contentEl, i => /vam-ai-mode-set/.test(i.cls ?? '')), undefined, 'no mode switch component');
+  assert.equal(find(modal.contentEl, i => i.tag === 'button' && (i.text === 'No web' || i.text === 'Web')), undefined, 'no Web / No web buttons');
+  assert.equal(find(modal.contentEl, i => /vam-multi-research-mode-note/.test(i.cls ?? '')), undefined, 'no downgrade reminder');
   const rows = dom.findAll(modal.contentEl, i => i.cls === 'vam-multi-research-topic').map(row => row.children.map(c => c.text));
-  assert.deepEqual(rows, [['Alpha'], ['Beta']], 'the list shows names only; the mode is one switch at the top');
+  assert.deepEqual(rows, [['Alpha'], ['Beta']], 'the list shows names only');
   assert.equal(find(modal.contentEl, i => /vam-multi-research-mode\b(?!-note)/.test(i.cls ?? '') && !/-note/.test(i.cls)), undefined, 'no per-row mode label');
-  // The switch sits above the topic list and is the same component as the single-topic dialog.
-  const kids = modal.contentEl.children;
-  const modeSet = kids.findIndex(c => /vam-ai-mode-set/.test(c.cls)), topicList = kids.findIndex(c => /vam-integration-sources/.test(c.cls));
-  assert.ok(modeSet >= 0 && modeSet < topicList, 'mode switch comes before the topic list');
-  const modeButton = text => find(modal.contentEl, i => i.tag === 'button' && i.text === text);
-  const note = () => find(modal.contentEl, i => /vam-multi-research-mode-note/.test(i.cls ?? ''));
-  // Opened on web with one web topic: no reminder; No web shows it; back to web hides it again.
-  assert.ok(modeButton('No web') && modeButton('Web'));
-  assert.equal(note().hidden, true);
-  modeButton('No web').listeners.click(); assert.equal(note().hidden, false); assert.match(note().text, /1 of these topics last used Web and will use No web this time\./);
-  modeButton('Web').listeners.click(); assert.equal(note().hidden, true);
-  modeButton('Web').listeners.click();
   const model = () => find(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model'); assert.equal(model().value, '');
   assert.deepEqual(plain(model().children.map(c => c.value)), ['']);
   models = [{ id: 'm1', label: 'Model One' }, { id: 'm2', label: 'Model Two' }]; changed();
@@ -289,7 +280,7 @@ test('multi research modal: no per-topic depth radios (the mode is one switch wi
   const start = find(modal.modalEl, i => i.tag === 'button' && i.text === 'Start research (2)');
   start.listeners.click(); start.listeners.click();
   assert.equal(modal.closed, 1); assert.equal(requests.length, 1); modal.onClose(); assert.equal(unwatched, 1);
-  assert.deepEqual(plain(requests[0]), { requirements: '', researchMode: 'research', researchDepth: 'normal', imageSearch: true }, 'Standard: the request overrides every topic with web search and images');
+  assert.deepEqual(plain(requests[0]), { requirements: '', researchMode: 'research', researchDepth: 'normal', imageSearch: true }, 'the request overrides every topic with research mode, normal depth and images (the web is always available)');
   const second = []; const m2 = new mod.MultiResearchModal({}, ['A'], { list: () => [{ id: 'm1', label: 'Model One' }], watch: () => () => {} }, r => second.push(r), { styles }); m2.open();
   find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model').value = 'm1';
   // A style file is picked in the one-line choice itself.
@@ -297,15 +288,13 @@ test('multi research modal: no per-topic depth radios (the mode is one switch wi
   const style2 = find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run'); style2.value = 'file:Alpha style'; style2.listeners.change();
   find(m2.contentEl, i => i.tag === 'textarea').value = '  only 2025  ';
   find(m2.modalEl, i => i.tag === 'button' && i.text === 'Start research (1)').listeners.click();
-  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', researchMode: 'research', researchDepth: 'normal', imageSearch: true, model: 'm1', noteStyle: 'file:Alpha style' }, 'default is web');
-  assert.equal(find(m2.contentEl, i => /vam-multi-research-mode-note/.test(i.cls ?? '')).hidden, true, 'no modes given: no reminder');
-  // The remembered mode of the map is what the dialog opens on; all topics Quick or Standard chosen: no reminder.
-  const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], { list: () => [], watch: () => () => {} }, r => third.push(r), { styles }, ['quick', 'standard'], 'standard'); m3.open();
-  assert.equal(find(m3.contentEl, i => /vam-multi-research-mode-note/.test(i.cls ?? '')).hidden, true, 'opened on Standard: no reminder');
+  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', researchMode: 'research', researchDepth: 'normal', imageSearch: true, model: 'm1', noteStyle: 'file:Alpha style' }, 'no mode choice: always the research request');
+  // Two topics: the same single start entry, no mode of any kind (requirement change D-2026-12-02: the downgrade reminder is gone with the switch).
+  const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], { list: () => [], watch: () => () => {} }, r => third.push(r), { styles }); m3.open();
+  assert.equal(find(m3.contentEl, i => /vam-multi-research-mode/.test(i.cls ?? '')), undefined, 'no mode switch or reminder');
+  assert.equal(find(m3.modalEl, i => i.tag === 'button' && (i.text === 'Web' || i.text === 'No web')), undefined, 'no Web / No web buttons');
   find(m3.modalEl, i => i.tag === 'button' && i.text === 'Start research (2)').listeners.click();
   assert.equal(third[0].researchMode, 'research'); assert.equal(third[0].imageSearch, true);
-  const m4 = new mod.MultiResearchModal({}, ['A', 'B'], { list: () => [], watch: () => () => {} }, () => {}, { styles }, ['quick', 'quick']); m4.open();
-  assert.equal(find(m4.contentEl, i => /vam-multi-research-mode-note/.test(i.cls ?? '')).hidden, true, 'no Standard topic: no reminder');
   // Cancel: nothing submitted.
   const m5 = []; const cancelled = new mod.MultiResearchModal({}, ['A'], { list: () => [], watch: () => () => {} }, r => m5.push(r), { styles }); cancelled.open();
   find(cancelled.modalEl, i => i.tag === 'button' && i.text === 'Cancel').listeners.click();
@@ -1858,23 +1847,13 @@ integrationTest('merge dialog offers AI only when a selected card has Detail, an
 });
 
 // ---- AI mode Quick / Standard ----------------------------------------------------------------------------------------
-test('ai-mode helpers: modes map to note values and task options; the knowledge-gap marker is found in three languages only', () => {
+test('ai-mode helpers: the stored map value is still sanitized; the options are always research with the web available and optional (requirement change D-2026-12-02)', () => {
   const mode = load('experiences/visual-map/ai-mode.ts');
   assert.equal(mode.isMapAiMode('quick'), true); assert.equal(mode.isMapAiMode('standard'), true);
   for (const bad of ['deep', 'Quick', '', 123, null, undefined, {}]) assert.equal(mode.isMapAiMode(bad), false, String(bad));
-  assert.equal(mode.noteAiMode('local'), 'quick'); assert.equal(mode.noteAiMode('research'), 'standard');
-  assert.equal(mode.researchModeOf('quick'), 'local'); assert.equal(mode.researchModeOf('standard'), 'research');
-  assert.deepEqual(plain(mode.aiModeOptions('quick', 'research')), { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick' });
-  assert.deepEqual(plain(mode.aiModeOptions('quick', 'subtopic')), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', mapAiMode: 'quick' });
-  assert.deepEqual(plain(mode.aiModeOptions('standard', 'research')), { researchMode: 'research', researchDepth: 'normal', visualMode: 'auto', mapAiMode: 'standard' });
-  assert.deepEqual(plain(mode.aiModeOptions('standard', 'subtopic')), { researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', searchOptional: true });
-  assert.equal(mode.DEFAULT_MAP_AI_MODE, 'standard');
-  for (const text of ['模型知識不足', '模型知识不足', 'Model knowledge is insufficient', 'model KNOWLEDGE is insufficient', '### Core\n\n模型知識不足。需要更多資料。']) assert.equal(mode.hasKnowledgeGapMarker(text), true, text);
-  for (const text of ['', '現有資料不足', 'Insufficient information', '模型知識很充足', 'knowledge is insufficient']) assert.equal(mode.hasKnowledgeGapMarker(text), false, text);
-  // The sentence the Quick prompt asks for is the one the detector looks for, in each dictionary.
-  const { translate } = load('i18n.ts');
-  for (const language of ['en', 'zh-TW', 'zh-CN']) assert.equal(mode.hasKnowledgeGapMarker(translate(language, 'research.knowledge_gap_marker')), true, language);
-  assert.equal(translate('en', 'research.knowledge_gap_marker'), 'Model knowledge is insufficient');
+  assert.deepEqual(plain(mode.aiModeOptions('research')), { researchMode: 'research', researchDepth: 'normal', visualMode: 'auto', mapAiMode: 'standard', searchOptional: true });
+  assert.deepEqual(plain(mode.aiModeOptions('subtopic')), { researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', searchOptional: true });
+  for (const removed of ['noteAiMode', 'researchModeOf', 'hasKnowledgeGapMarker', 'DEFAULT_MAP_AI_MODE']) assert.equal(mode[removed], undefined, `${removed} is gone`);
 });
 integrationTest('Re-run with Standard on the card: only for an idle Quick topic whose Detail carries the marker, on an ordinary map; named for screen readers', () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });

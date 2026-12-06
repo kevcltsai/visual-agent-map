@@ -221,12 +221,12 @@ test('outline modal: preview, errors block creation, shallow option and single s
   assert.equal(requests.length, 1); assert.equal(create.disabled, true);
   assert.deepEqual(plain(requests[0].nodes.map(node => node.title)), ['Trip', 'Food', 'Breakfast']);
   assert.equal(requests[0].source, null); assert.equal(requests[0].shallowResearch, true);
-  assert.equal(requests[0].aiMode, 'standard', 'the shallow research starts on web'); assert.equal('researchDepth' in requests[0], false); assert.equal(requests[0].model, undefined);
+  assert.equal('aiMode' in requests[0], false, 'the request carries no AI mode (requirement change D-2026-12-02)'); assert.equal('researchDepth' in requests[0], false); assert.equal(requests[0].model, undefined);
   release(); await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(modal.closed, true);
 });
 
-test('outline modal: AI mode and model show only with shallow research and are sent with the request', async () => {
+test('outline modal: model shows only with shallow research and is sent with the request; no mode switch (requirement change D-2026-12-02)', async () => {
   const h = modalHarness(); const requests = []; let changed = null, unwatched = 0; let models = [];
   const choices = { list: () => models, watch: fn => { changed = fn; return () => { unwatched++; }; } };
   const modal = new h.mod.OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, async request => { requests.push(request); }, choices);
@@ -235,19 +235,19 @@ test('outline modal: AI mode and model show only with shallow research and are s
   const shallow = h.find(modal.contentEl, item => item.tag === 'input' && item.type === 'checkbox');
   assert.equal(options.toggled['is-hidden'], true);
   shallow.checked = true; shallow.listeners.change(); assert.equal(options.toggled['is-hidden'], false);
-  // The shared mode switch: Quick / Standard, Quick checked here (a first look at many topics); it is not remembered on the map.
-  const modeRadios = h.all(modal.contentEl, item => item.tag === 'button' && item.role === 'radio');
-  assert.deepEqual(modeRadios.map(radio => [radio.text, radio['aria-checked']]), [['Web', 'true'], ['No web', 'false']]);
+  // No mode switch of any kind: no radio-role buttons, no Web / No web.
+  assert.equal(h.all(modal.contentEl, item => item.role === 'radio').length, 0, 'no mode switch');
+  assert.equal(h.all(modal.contentEl, item => item.tag === 'button' && (item.text === 'Web' || item.text === 'No web')).length, 0, 'no Web / No web buttons');
   assert.equal(h.all(modal.contentEl, item => item.tag === 'fieldset').length, 0, 'the research-depth fieldset is gone');
   const model = () => h.find(modal.contentEl, item => item.tag === 'select' && item['aria-label'] === 'Model');
   assert.deepEqual(plain(model().children.map(c => c.value)), ['']);
   models = [{ id: 'm1', label: 'Model One' }]; changed();
   assert.deepEqual(plain(model().children.map(c => c.value)), ['', 'm1']);
-  modeRadios[1].listeners.click(); model().value = 'm1';
+  model().value = 'm1';
   const textarea = h.find(modal.contentEl, item => item.tag === 'textarea'); textarea.value = '# R\n## A'; textarea.listeners.input();
   h.find(modal.modalEl, item => item.tag === 'button' && item.text === 'Add to mind map').listeners.click();
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.equal(requests[0].aiMode, 'quick'); assert.equal(requests[0].model, 'm1');
+  assert.equal('aiMode' in requests[0], false); assert.equal(requests[0].model, 'm1');
   modal.onClose(); assert.equal(unwatched, 1);
 });
 

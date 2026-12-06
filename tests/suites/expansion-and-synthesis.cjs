@@ -1256,68 +1256,51 @@ integrationTest('multi research runs selected topics in the background with the 
   const [a, b] = h.runs;
   assert.match(a.options.task, /A/); assert.match(a.options.task, /Focus on 2025$/);
   assert.match(b.options.task, /^Custom prompt for B\n\nFocus on 2025$/);
-  for (const run of h.runs) { assert.equal(run.options.researchMode, 'local'); assert.equal(run.options.researchDepth, 'deep'); assert.equal(run.options.visualMode, 'off'); assert.deepEqual(plain(run.options.referenceGroups), []); }
+  for (const run of h.runs) { assert.equal(run.options.researchMode, 'research', 'no local run any more (requirement change D-2026-12-02)'); assert.equal(run.options.searchOptional, true); assert.equal(run.options.researchDepth, 'deep'); assert.equal(run.options.visualMode, 'off'); assert.deepEqual(plain(run.options.referenceGroups), []); }
   assert.equal(h.plugin.expansionBatches.get(h.key).total, 2);
   assert.ok(!h.nodes.some(n => h.plugin.expansionBatches.has(n.path)), 'no per-node batch badge');
   h.finish.get('A')(); h.finish.get('B')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
   assert.equal(h.plugin.activeTasks.has(h.key), false);
 });
-integrationTest('multi research dialog: Standard runs every topic as research with images even when its note stored local; Quick runs standard notes as local', async () => {
-  for (const [picked, stored, expected, mode, charts] of [['research', 'local', 'auto', 'standard', true], ['local', 'research', 'off', 'quick', false]]) {
+integrationTest('multi research (requirement change D-2026-12-02): every topic runs as research with the web optional, even when its note stored local; images follow the request only', async () => {
+  for (const [imageSearch, expected] of [[true, 'auto'], [false, 'off']]) {
     const h = await multiResearchHarness(['A', 'B']);
-    for (const n of h.nodes) await h.repo.updateNote(n.path, { researchMode: stored });
+    for (const n of h.nodes) await h.repo.updateNote(n.path, { researchMode: 'local' });
     h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-    await h.view.startMultiResearch({ researchMode: picked, researchDepth: 'normal', requirements: '', imageSearch: picked === 'research' });
+    await h.view.startMultiResearch({ researchMode: 'research', researchDepth: 'normal', requirements: '', imageSearch });
     await until(() => h.runs.length === 2);
-    for (const run of h.runs) { assert.equal(run.options.researchMode, picked); assert.equal(run.options.visualMode, expected); assert.equal(run.options.mapAiMode, mode); assert.equal(run.options.addCharts, charts); }
+    for (const run of h.runs) { assert.equal(run.options.researchMode, 'research'); assert.equal(run.options.searchOptional, true); assert.equal(run.options.visualMode, expected); assert.equal(run.options.mapAiMode, 'standard'); assert.equal(run.options.addCharts, true); }
     h.finish.get('A')(); h.finish.get('B')();
   }
 });
-integrationTest('multi research without a mode override (retry with another provider) keeps each topic on its own stored mode', async () => {
+integrationTest('multi research without a mode override (retry with another provider): every topic runs as research with the web optional and images auto, whatever its note stored', async () => {
   const h = await multiResearchHarness(['A', 'B']);
   await h.repo.updateNote(h.nodes[0].path, { researchMode: 'research' }); await h.repo.updateNote(h.nodes[1].path, { researchMode: 'local' });
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.retryWithOtherProvider(h.nodes, 'model-b');
   await until(() => h.runs.length === 2);
-  assert.equal(h.runs.find(r => r.title === 'A').options.researchMode, 'research'); assert.equal(h.runs.find(r => r.title === 'A').options.visualMode, 'auto');
-  assert.equal(h.runs.find(r => r.title === 'B').options.researchMode, 'local');
+  for (const title of ['A', 'B']) {
+    const run = h.runs.find(r => r.title === title);
+    assert.equal(run.options.researchMode, 'research', title); assert.equal(run.options.visualMode, 'auto', title); assert.equal(run.options.searchOptional, true, title);
+  }
   h.finish.get('A')(); h.finish.get('B')();
 });
-integrationTest('multi research dialog opens on the map\'s remembered mode, remembers the pick on start without clearing the selection, and remembers nothing on cancel', async () => {
+integrationTest('multi research dialog (requirement change D-2026-12-02): opens without any mode, starts both topics without writing a mode on the map or clearing the selection, and starts nothing on cancel', async () => {
   const h = await multiResearchHarness(['A', 'B']);
   h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id, researchMode: 'local' }]));
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   h.view.openMultiResearch();
-  assert.equal(h.opened[0].initialMode, 'standard', 'no remembered mode: web');
-  h.view.map.aiMode = 'quick'; h.view.openMultiResearch();
-  assert.equal(h.opened[1].initialMode, 'standard', 'an old aiMode (the former Quick default) is ignored'); delete h.view.map.aiMode; h.opened.pop();
-  h.view.map.aiWebMode = 'standard'; h.view.openMultiResearch();
-  assert.equal(h.opened[1].initialMode, 'standard');
-  // Cancel (nothing submitted): the map keeps its mode and nothing starts.
-  assert.equal(h.view.map.aiWebMode, 'standard'); assert.equal(h.runs.length, 0);
-  // Quick picked from the dialog: remembered, selection survives the map write, and both topics really start.
-  // As the existing aiModeMemory test: the map write is a stub that applies the change and must not clear the selection.
-  h.view.mapChange = async change => { change(h.view.map); };
-  h.opened[1].submit({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+  assert.equal(h.opened[0].initialMode, undefined, 'the dialog has no mode'); assert.equal(h.opened[0].modes, undefined);
+  h.view.map.aiWebMode = 'quick'; h.view.openMultiResearch();
+  assert.equal(h.opened[1].initialMode, undefined, 'an old stored map value changes nothing'); h.opened.pop();
+  delete h.view.map.aiWebMode;
+  // Cancel (nothing submitted): nothing starts.
+  assert.equal(h.runs.length, 0);
+  h.opened[0].submit({ requirements: '', researchMode: 'research', researchDepth: 'normal', imageSearch: true });
   await until(() => h.runs.length === 2);
-  assert.equal(h.view.map.aiWebMode, 'quick'); assert.equal(h.runs.length, h.nodes.length);
+  assert.equal(h.view.map.aiWebMode, undefined, 'starting writes no mode on the map'); assert.equal(h.runs.length, h.nodes.length);
   h.finish.get('A')(); h.finish.get('B')();
-});
-integrationTest('multi research dialog: a map write that fails starts nothing, shows a Notice and leaves no unhandled rejection', async () => {
-  const h = await multiResearchHarness(['A', 'B']);
-  h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id, researchMode: 'local' }]));
-  h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  h.view.openMultiResearch();
-  const unhandled = []; const onUnhandled = e => unhandled.push(e); process.on('unhandledRejection', onUnhandled);
-  h.view.mapChange = async () => { throw new Error('disk full'); };
-  try {
-    h.opened[0].submit({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
-    await until(() => h.notices.length > 0);
-    await new Promise(resolve => setTimeout(resolve, 20));
-  } finally { process.off('unhandledRejection', onUnhandled); }
-  assert.deepEqual(unhandled, []); assert.equal(h.runs.length, 0);
-  assert.ok(h.notices.includes('The research did not start because the map could not be saved.'));
 });
 integrationTest('multi research dialog: the batch the dialog listed runs even if the selection is cleared or changed while the map is written', async () => {
   for (const change of [view => view.selection.replaceMulti([]), view => view.selection.replaceMulti([view.map.nodes[0].id])]) {

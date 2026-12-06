@@ -101,7 +101,8 @@ test('renderNode and refreshCard: managed cards skip the summary, the add-summar
   // Living Node replaces runPromptItem with the guarded formal/trial runtime. Retain the editor guard and assert the new write boundary separately.
   // P1.10a removed goal-suggest with its two lockedParent ports in view.ts: 24 - 2.
   // 全部研究 (analysis-tree v2 T4): its parent step checks the lock before integrating (one more call site, same guard, the leaf batch keeps its own): 22 + 1.
-  assert.equal(view.split('\n').filter(line => line.includes('aiLockReason(')).length, 23);
+  assert.equal(view.split('\n').filter(line => line.includes('aiLockReason(')).length, 22);
+  // requirement change D-2026-12-02: the "Re-run with Standard" card action (one aiLockReason call site) was removed with the web/no-web choice: 23 - 1.
   const runtime = fs.readFileSync(path.join(root, 'experiences/visual-map/living-node-markdown.ts'), 'utf8');
   assert.match(runtime, /!readAiCard\(fm\)\s*\|\|\s*readAiLocked\(fm\)/);
 });

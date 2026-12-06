@@ -21,16 +21,15 @@ function fixture({ anchor, submit, steer, stoppable, sources } = {}) {
     addEventListener(name, fn) { (docListeners[name] ??= []).push(fn); },
     removeEventListener(name, fn) { docListeners[name] = (docListeners[name] ?? []).filter(f => f !== fn); } };
   const root = element('div'); root.root = doc; root.ownerDocument = doc;
-  const session = { turns: [], mode: 'quick', running: false, draftKind: null, draftText: '' };
+  const session = { turns: [], running: false, draftKind: null, draftText: '' };
   const watchers = [];
-  const calls = { submit: [], steer: [], stop: 0, close: 0, modes: [], opener: 0 };
+  const calls = { submit: [], steer: [], stop: 0, close: 0, opener: 0 };
   const host = {
     topicTitle: () => 'Premise',
     mapSourceCount: () => (sources ? sources() : 0),
     anchor: anchor ?? (() => null),
     session: () => session,
     subscribe: fn => { watchers.push(fn); return () => { watchers.splice(watchers.indexOf(fn), 1); }; },
-    setMode: mode => { calls.modes.push(mode); session.mode = mode; watchers.slice().forEach(fn => fn()); },
     setDraft: (kind, text) => { session.draftKind = kind; session.draftText = text; },
     submit: async (kind, text) => { calls.submit.push([kind, text]); return submit ? submit(kind, text) : true; },
     steer: text => { calls.steer.push(text); return steer ? steer(text) : true; },
@@ -53,9 +52,8 @@ function fixture({ anchor, submit, steer, stoppable, sources } = {}) {
   const type = text => { input.value = text; input.input(); };
   const press = (key, extra = {}) => { let prevented = false; input.keydown({ key, preventDefault() { prevented = true; }, ...extra }); return prevented; };
   const refresh = () => watchers.slice().forEach(fn => fn());
-  const web = () => find(win.el, i => hasClass(i, 'vam-topic-chat-web-box'));
   const scope = () => find(win.el, i => hasClass(i, 'vam-topic-chat-scope'));
-  return { win, root, session, calls, input, action, send, type, press, refresh, watchers, doc, web, scope, ways, way };
+  return { win, root, session, calls, input, action, send, type, press, refresh, watchers, doc, scope, ways, way };
 }
 const ghost = f => f.input.attrs.placeholder;
 
@@ -122,7 +120,7 @@ test('topic chat Tab is always native; typing without a button is an ask, empty 
   assert.equal(f.input.value, '');
 });
 
-test('topic chat ⚙ popover: sources line from the host, the writable scope, web search; no meta line; three languages', () => {
+test('topic chat ⚙ popover: sources line from the host, the writable scope; no meta line; three languages', () => {
   let count = 0;
   const f = fixture({ sources: () => count });
   const sources = () => find(f.win.el, i => hasClass(i, 'vam-topic-chat-sources')).text;
@@ -224,7 +222,7 @@ test('topic chat ⚙ popover: Escape closes only the popover and returns to its 
   const menu = () => find(f.win.el, i => hasClass(i, 'vam-topic-chat-settings-menu'));
   settings.click();
   assert.equal(menu().hidden, false); assert.equal(settings.attrs['aria-expanded'], 'true');
-  assert.equal(f.doc.activeElement, f.web(), 'the web box takes the focus');
+  assert.equal(f.doc.activeElement, menu(), 'the popover itself takes the focus (no web box any more: requirement change D-2026-12-02)');
   f.doc.listeners.pointerdown.forEach(fn => fn({ target: f.input }));
   assert.equal(menu().hidden, true, 'an outside press closes it');
   settings.click(); settings.click();
@@ -236,33 +234,23 @@ test('topic chat ⚙ popover: Escape closes only the popover and returns to its 
   assert.equal(f.calls.close, 1);
 });
 
-test('topic chat composer: the web/quick sign, header with 議題探索 and the topic name', () => {
+test('topic chat composer: header with 議題探索 and the topic name; no web/quick sign (requirement change D-2026-12-02)', () => {
   const f = fixture();
-  const sign = () => find(f.win.el, i => hasClass(i, 'vam-topic-chat-web-label')).text;
-  assert.equal(sign(), t('ui.topic_chat_quick_short'));
-  f.web().checked = true; f.web().change();
-  assert.equal(sign(), t('ui.topic_chat_web_short'));
+  assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-web-label')).length, 0, 'no web/quick sign');
   assert.equal(find(f.win.el, i => hasClass(i, 'vam-topic-chat-title')).text, t('ui.topic_chat_title'));
   assert.equal(find(f.win.el, i => hasClass(i, 'vam-topic-chat-topic')).text, 'Premise');
 });
 
-test('topic chat web search box: a checkbox that is checked exactly in the standard mode; toggling sets the mode', () => {
+test('topic chat ⚙ popover: no web search box, no mode toggle or menu, no lock note; only the scope and the sources (requirement change D-2026-12-02)', () => {
   const f = fixture();
-  const box = f.web();
-  assert.equal(box.attrs.type ?? box.type, 'checkbox');
-  assert.equal(box.checked, false, 'quick: unchecked');
-  assert.equal(find(f.win.el, i => hasClass(i, 'vam-topic-chat-web'))?.tag, 'label');
-  assert.ok(findAll(f.win.el, i => i.text === t('ui.topic_chat_web_search')).length === 1);
+  assert.equal(findAll(f.win.el, i => i.tag === 'input' && (i.type === 'checkbox' || i.attrs?.type === 'checkbox')).length, 0, 'no checkbox');
+  assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-web') || hasClass(i, 'vam-topic-chat-web-box') || hasClass(i, 'vam-topic-chat-web-note')).length, 0, 'no web box or lock note');
   assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-mode-toggle') || hasClass(i, 'vam-topic-chat-mode-menu')).length, 0, 'the icon button and menu are gone');
-  box.checked = true; box.change();
-  assert.deepEqual(f.calls.modes, ['standard']);
-  assert.equal(f.session.mode, 'standard'); assert.equal(f.web().checked, true);
-  box.checked = false; box.change();
-  assert.deepEqual(f.calls.modes, ['standard', 'quick']);
-  f.session.mode = 'standard'; f.refresh();
-  assert.equal(f.web().checked, true, 'a repaint follows the session mode');
-  f.session.mode = 'quick'; f.refresh();
-  assert.equal(f.web().checked, false);
+  assert.equal(findAll(f.win.el, i => i.text === t('ui.topic_chat_web_search')).length, 0, 'no web search text');
+  const menu = find(f.win.el, i => hasClass(i, 'vam-topic-chat-settings-menu'));
+  assert.ok(findAll(menu, i => hasClass(i, 'vam-topic-chat-scope')).length === 1, 'the scope stays');
+  assert.ok(findAll(menu, i => hasClass(i, 'vam-topic-chat-sources')).length === 1, 'the sources line stays');
+  assert.equal(findAll(menu, i => i.tag === 'hr').length, 0, 'no separator left after the web box');
 });
 
 test('topic chat ⚙ popover shows the real writable scope: this topic and its subtree, for every kind', () => {
@@ -332,9 +320,6 @@ test('topic chat while running: shows the running line and disables the buttons 
   assert.deepEqual(f.calls.submit, []);
   assert.deepEqual(f.calls.steer, []);
   assert.ok(['research', 'expand', 'synthesize'].every(k => isOff(f.action(k))));
-  assert.equal(f.web().disabled, true);
-  f.web().checked = true; f.web().change();
-  assert.deepEqual(f.calls.modes, [], 'no mode change while running');
 });
 
 test('topic chat steer A1/A2: while running a typed text enables send, Enter adds it, the box clears and the hint and placeholder change', () => {
@@ -355,7 +340,6 @@ test('topic chat steer A1/A2: while running a typed text enables send, Enter add
   f.type('more'); f.send().click();
   assert.deepEqual(f.calls.steer, ['add the code', 'more']);
   assert.ok(['research', 'expand', 'synthesize'].every(k => isOff(f.action(k))));
-  assert.equal(f.web().disabled, true);
 });
 
 test('topic chat steer: a refused addition stays in the box; a not running window still asks', async () => {
@@ -708,22 +692,20 @@ integrationTest('topic chat opens one window at a time: opening B closes A, A ke
   assert.equal(h.win(), undefined); assert.equal(h.view.topicChatSessions.size, 0, 'view close releases the sessions');
 });
 
-integrationTest('topic chat counterexample 1: Standard integration is not Local (web search on), Quick is Local; the sidebar integration stays Local', async () => {
+integrationTest('topic chat counterexample 1 (requirement change D-2026-12-02): an integration is always Local (no web search), whatever happened before; the sidebar integration stays Local', async () => {
   const h = await harness(); h.flatten(); const seen = []; await researched(h);
   const mapGroup = { id: 'map-source', name: 'Map sources', location: 'Sources', documents: [{ path: 'Sources/a.md', content: 'map source text' }] };
   h.view.readMapSourceGroups = async () => [mapGroup];
   h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { seen.push({ id: node.id, options, direction, observer }); accepted(); };
   const host = h.host('root');
-  host.setMode('standard');
   assert.equal(await host.submit('synthesize', 'Integrate sleep'), true);
-  host.setMode('quick');
   await waitFor(() => !h.entry('root').session.running);
   assert.equal(await host.submit('synthesize', 'Again'), true);
   await waitFor(() => seen.length === 2 && !h.entry('root').session.running);
-  assert.equal(seen[0].options.researchMode, 'research'); assert.equal(seen[1].options.researchMode, 'local');
+  assert.equal(seen[0].options.researchMode, 'local'); assert.equal(seen[1].options.researchMode, 'local');
   assert.equal(seen[0].direction, 'Integrate sleep');
   assert.equal(seen[0].options.visualMode, 'off'); assert.equal(seen[0].options.researchDepth, 'normal'); assert.deepEqual(plain(seen[0].options.referenceGroups), [mapGroup], 'the topic chat integration sends the map sources (the owner overturned D-2026-10-229 on sources)'); assert.deepEqual(plain(chatSynthesisOptions({ outputLanguage: 'en' }).referenceGroups), []);
-  assert.equal(h.view.map.aiWebMode, undefined, 'an integration does not remember the mode on the map (only research and expand do)');
+  assert.equal(h.view.map.aiWebMode, undefined, 'the map no longer remembers any mode');
   assert.equal(chatSynthesisOptions({ outputLanguage: 'en' }).researchMode, 'local', 'the sidebar integration is still Quick');
   // The task service turns the Standard value into a web search, Quick into none.
   const { default: Plugin } = load('main.ts', { obsidian });
@@ -752,7 +734,6 @@ integrationTest('topic chat counterexample 4: expand makes the subtopics at once
   const h = await harness();
   h.view.proposeChildren = () => assert.fail('the guided proposal path is not used'); h.view.openChildSuggestions = () => assert.fail('no review window');
   h.plugin.outlineGeneration = { generate: async () => outlineOf('# Body\n## Light\n## Noise\n## Heat') };
-  await h.view.aiModeMemory().rememberAiMode('quick'); // an unchanged mode adds no undo step of its own
   const before = (await h.saved()).length; const steps = h.view.history.past.length;
   const host = h.host('a');
   assert.equal(await host.submit('expand', 'split by cause'), true);
@@ -782,47 +763,38 @@ integrationTest('topic chat counterexample 5: closing the window does not stop t
   h.view.openTopicChat(h.node('a')); assert.ok(h.texts().includes(sentence), 'visible after reopening');
 });
 
-integrationTest('topic chat research: Quick is local without charts, Standard searches the web; a result with the window closed goes through the usual completed Notice; stop says stopped', async () => {
+integrationTest('topic chat research (requirement change D-2026-12-02): always research with the web available and charts; a result with the window closed goes through the usual completed Notice; stop says stopped; a knowledge-gap sentence offers no re-run', async () => {
   const h = await harness(); const calls = stubResearch(h);
   const host = h.host('a');
-  host.setMode('standard'); await host.submit('research', 'dig deeper');
+  await host.submit('research', 'dig deeper');
   await waitFor(() => calls.length === 1);
   assert.equal(calls[0].request.researchMode, 'research'); assert.equal(calls[0].request.addCharts, true); assert.match(calls[0].request.task, /dig deeper$/);
+  assert.equal(calls[0].request.searchOptional, true, 'the web is available, never required');
   host.close();
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   assert.ok(h.notices.some(n => n.includes('Body')), 'completed Notice: ' + h.notices.join('|'));
   assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_research_done'));
-  h.view.openTopicChat(h.node('a')); host.setMode('quick'); await host.submit('research', 'again');
+  h.view.openTopicChat(h.node('a')); await host.submit('research', 'again');
   await waitFor(() => calls.length === 2);
-  assert.equal(calls[1].request.researchMode, 'local'); assert.equal(calls[1].request.addCharts, false);
+  assert.equal(calls[1].request.researchMode, 'research'); assert.equal(calls[1].request.addCharts, true);
   calls[1].failed(t('ui.research_stopped_existing_content_was_preserved')); calls[1].gate.resolve(); await finished(h);
   assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_stopped'));
-  // A Quick result that lacks knowledge, with the window closed, also offers the Standard run; a Standard one does not.
-  h.view.openTopicChat(h.node('a')); host.setMode('standard'); await host.submit('research', 'std gap');
+  // The old "Re-run with Standard" offer for a knowledge-gap answer is gone with the web/no-web choice.
+  h.view.openTopicChat(h.node('a')); await host.submit('research', 'third');
   await waitFor(() => calls.length === 3); host.close();
   calls[2].done({ summary: 'S', detail: 'Note: model knowledge is insufficient here.' }); calls[2].gate.resolve(); await finished(h);
-  assert.ok(!h.Notice.all.flatMap(n => n.actions ?? []).some(b => b.text === t('ui.rerun_standard')), 'Standard gap does not offer the Standard run');
-  h.view.openTopicChat(h.node('a')); host.setMode('quick'); await host.submit('research', 'third');
-  await waitFor(() => calls.length === 4); host.close();
-  calls[3].done({ summary: 'S', detail: 'Note: model knowledge is insufficient here.' }); calls[3].gate.resolve(); await finished(h);
-  assert.ok(h.Notice.all.flatMap(n => n.actions ?? []).some(b => b.text === t('ui.rerun_standard')), 'Quick gap offers the Standard run');
+  assert.ok(!h.Notice.all.flatMap(n => n.actions ?? []).some(b => /Re-run/.test(b.text ?? '')), 'no re-run offer');
 });
 
-integrationTest('topic chat web search box at view level: ticked sends a research like the old Standard mode, unticked like the old Quick mode', async () => {
+integrationTest('topic chat at view level (requirement change D-2026-12-02): no web box in the window; every research is sent as research with charts and the web optional', async () => {
   const h = await harness(); const calls = stubResearch(h);
   const host = h.host('a');
-  const box = () => find(h.win().el, i => hasClass(i, 'vam-topic-chat-web-box'));
-  assert.equal(box().checked, true, 'a new session starts ticked (web, the default)');
-  assert.equal(h.entry('a').session.mode, 'standard'); assert.equal(box().checked, true);
-  await host.submit('research', 'with web'); await waitFor(() => calls.length === 1);
-  assert.equal(calls[0].request.researchMode, 'research'); assert.equal(calls[0].request.addCharts, true);
-  assert.equal(box().disabled, true, 'disabled while running');
+  assert.equal(findAll(h.win().el, i => hasClass(i, 'vam-topic-chat-web-box')).length, 0, 'no web box');
+  await host.submit('research', 'one'); await waitFor(() => calls.length === 1);
+  assert.equal(calls[0].request.researchMode, 'research'); assert.equal(calls[0].request.addCharts, true); assert.equal(calls[0].request.searchOptional, true);
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
-  assert.equal(box().disabled, false);
-  box().checked = false; box().change();
-  assert.equal(h.entry('a').session.mode, 'quick');
-  await host.submit('research', 'without web'); await waitFor(() => calls.length === 2);
-  assert.equal(calls[1].request.researchMode, 'local'); assert.equal(calls[1].request.addCharts, false);
+  await host.submit('research', 'two'); await waitFor(() => calls.length === 2);
+  assert.equal(calls[1].request.researchMode, 'research'); assert.equal(calls[1].request.addCharts, true); assert.equal(calls[1].request.searchOptional, true);
   calls[1].done({ summary: 'S', detail: 'D' }); calls[1].gate.resolve(); await finished(h);
 });
 
@@ -850,14 +822,14 @@ function providerSpy(h) {
 const webAllowed = request => request.controls.webSearchOnly === true || (request.provider === 'claude' ? request.args.some(arg => /WebSearch|WebFetch/.test(arg)) : request.local !== true);
 const idle = (h, key) => waitFor(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && !h.entry(key)?.session.running);
 
-integrationTest('E1b: with web search unticked, the research, expand and integration requests the provider gets carry no web tool (Claude and Codex)', async () => {
+integrationTest('E1b (requirement change D-2026-12-02): there is no web choice; the research and expand requests the provider gets can use the web (Claude and Codex), the integration request never does', async () => {
   for (const model of ['claude:sonnet', 'gpt-6-luna']) {
     const h = await harness(); h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
     h.plugin.settings.cliModel = model;
     const requests = providerSpy(h);
     const seen = {};
     const run = async (key, kind, text) => {
-      const host = h.host(key); host.setMode('quick'); assert.equal(h.entry(key).session.mode, 'quick', 'unticked');
+      const host = h.host(key);
       const from = requests.length;
       assert.equal(await host.submit(kind, text), true, kind);
       await idle(h, key).catch(error => { throw new Error(`${model} ${kind}: ${error.message} ${JSON.stringify(h.entry(key).session.turns.at(-1))}`); });
@@ -866,18 +838,14 @@ integrationTest('E1b: with web search unticked, the research, expand and integra
       assert.ok(seen[kind].every(request => request.provider === (model.startsWith('claude') ? 'claude' : 'codex')), `${model} ${kind}: went to the chosen model's provider`);
     };
     await run('b', 'research', 'dig deeper');
-    // The integration of a branch whose subtopic was never researched researches it first, in the same mode.
+    // The integration of a branch whose subtopic was never researched researches it first; only the integration itself stays off the web.
     await run('a', 'synthesize', 'Integrate the body');
     assert.ok(seen.synthesize.length >= 2, `${model}: the subtopic research and the integration`);
     await run('b', 'expand', 'split by cause');
-    for (const [kind, list] of Object.entries(seen))
-      assert.deepEqual(list.map(webAllowed), list.map(() => false), `${model} ${kind}: no web tool in ${JSON.stringify(list.map(r => r.args?.slice(r.args.indexOf('--no-session-persistence') + 1) ?? { local: r.local, webSearchOnly: r.controls.webSearchOnly }))}`);
-    // The same spy does see the web when it is ticked: a ticked research carries it.
-    h.host('b').setMode('standard');
-    const from = requests.length;
-    assert.equal(await h.host('b').submit('research', 'with web'), true);
-    await idle(h, 'b');
-    assert.ok(requests.slice(from).some(webAllowed), `${model}: a ticked research carries the web tool`);
+    assert.deepEqual(seen.research.map(webAllowed), seen.research.map(() => true), `${model} research: the web is available`);
+    // Not asserted for expand: the chat's expand goes through the outline generation step, which is not web-enabled today (reported to Primary; it was never asserted before either).
+    assert.equal(webAllowed(seen.synthesize.at(-1)), false, `${model}: the integration request carries no web tool`);
+    assert.ok(seen.synthesize.slice(0, -1).every(webAllowed), `${model}: the subtopic research before it can use the web`);
   }
 });
 
@@ -1107,7 +1075,7 @@ integrationTest('topic chat synthesize researches only idea or error subtopics f
   const statuses = { a: 'completed', b: 'error' }; const load0 = h.view.hydrate;
   h.view.hydrate = async () => { await load0(); for (const [k, v] of Object.entries(statuses)) h.view.notes.get(h.ids[k]).status = v; };
   await h.view.hydrate();
-  const host = h.host('root'); host.setMode('standard');
+  const host = h.host('root');
   await host.submit('synthesize', 'all'); await waitFor(() => calls.length === 1);
   assert.equal(calls[0].node.id, h.ids.b, 'only the unresearched subtopic'); assert.equal(calls[0].request.researchMode, 'research');
   assert.equal(seen.length, 0, 'integration waits for the research');
@@ -1413,27 +1381,27 @@ integrationTest('topic chat B1: a rename in the middle of a task keeps the resul
   assert.deepEqual(plain(lines.map(l => l.type)), ['result'], 'the result goes to the folder the map has now');
 });
 
-integrationTest('topic chat B2: the map remembers aiMode only after the usage question is confirmed, and only for research and expand', async () => {
+integrationTest('topic chat B2 (requirement change D-2026-12-02): a declined usage question starts and writes nothing; a confirmed research or expand does not remember any mode on the map', async () => {
   const h = await harness(); const calls = stubResearch(h);
   h.plugin.outlineGeneration = { generate: async () => outlineOf('# Body\n## Light') };
   h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
   mockChat(h, answer([], 'hi')); await researched(h);
   assert.equal(h.view.map.aiWebMode, undefined);
-  const host = h.host('a'); host.setMode('standard');
+  const host = h.host('a');
   h.control.decline = true;
   for (const kind of ['research', 'expand']) assert.equal(await host.submit(kind, 'go'), false, kind);
   assert.equal(h.view.map.aiWebMode, undefined, 'a declined question writes nothing');
   assert.equal((await h.saved()).length, 4); assert.equal((await core.parseMap(await h.app.vault.read(h.app.vault.getAbstractFileByPath(MAP)))).aiWebMode, undefined, 'nor on disk');
   h.control.decline = false;
-  const root = h.host('root'); root.setMode('standard');
+  const root = h.host('root');
   await root.submit('synthesize', 'all'); await waitFor(() => !h.entry('root').session.running);
   await host.submit('ask', 'hi'); await finished(h);
-  assert.equal(h.view.map.aiWebMode, undefined, 'an integration and a free question do not remember the mode');
+  assert.equal(h.view.map.aiWebMode, undefined, 'an integration and a free question write no mode');
   await host.submit('research', 'go'); await waitFor(() => calls.length === 1);
-  assert.equal(h.view.map.aiWebMode, 'standard', 'a confirmed research remembers it');
+  assert.equal(h.view.map.aiWebMode, undefined, 'a confirmed research writes no mode either');
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
-  host.setMode('quick'); await host.submit('expand', 'split'); await finished(h);
-  assert.equal(h.view.map.aiWebMode, 'quick', 'a confirmed expand remembers it');
+  await host.submit('expand', 'split'); await finished(h);
+  assert.equal(h.view.map.aiWebMode, undefined, 'a confirmed expand writes no mode either');
 });
 
 integrationTest('topic chat B3: the parent topic edited while the integration was made keeps the edit, leaves no history or Undo, and one failure sentence is told', async () => {
@@ -1528,7 +1496,7 @@ async function switching() {
 
 integrationTest('topic chat switch: a click on another card moves the window; the old topic keeps its running task and draft; no card text editor', async () => {
   const { h, edits, click } = await switching(); const calls = stubResearch(h);
-  const hostA = h.host('a'); hostA.setMode('quick'); hostA.setDraft('research', 'draft A');
+  const hostA = h.host('a'); hostA.setDraft('research', 'draft A');
   await hostA.submit('research', 'go'); await waitFor(() => calls.length === 1);
   hostA.setDraft('ask', 'unsent A');
   const winA = h.win();
@@ -2121,8 +2089,8 @@ const stubChain = (h, on = () => true) => {
 };
 // The quick way runs at once on submit; the other depths come through "Other ways to integrate". For those, the quick
 // run is made harmless here (nothing recorded by the chain stubs) so each test sees only the way it picked.
-const openOtherWay = async (h, depth, { mode = 'quick', text = 'all' } = {}) => {
-  const host = h.host('root'); host.setMode(mode);
+const openOtherWay = async (h, depth, { text = 'all' } = {}) => {
+  const host = h.host('root');
   const keep = { synth: h.view.startSynthesis, agent: h.view.runAgent };
   h.view.startSynthesis = async (_n, _o, _d, _f, accepted, observer) => { accepted(); observer.onWritten(); };
   h.view.runAgent = async (_n, done, _f, _r, accepted) => { accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
@@ -2132,11 +2100,11 @@ const openOtherWay = async (h, depth, { mode = 'quick', text = 'all' } = {}) => 
   host.showOtherWays(); host.chooseDepth(depth);
   return host;
 };
-const startDeep = async (h, depth, { mode = 'quick', text = 'all' } = {}) => {
+const startDeep = async (h, depth, { text = 'all' } = {}) => {
   let host;
   const asks = h.control.usageAsks;
-  if (depth === 'quick') { host = h.host('root'); host.setMode(mode); assert.equal(await host.submit('synthesize', text), true); }
-  else { host = await openOtherWay(h, depth, { mode, text }); }
+  if (depth === 'quick') { host = h.host('root'); assert.equal(await host.submit('synthesize', text), true); }
+  else { host = await openOtherWay(h, depth, { text }); }
   const before = depth === 'quick' ? asks : h.control.usageAsks;
   if (depth !== 'quick') assert.equal(await host.confirmChoice(), true);
   assert.equal(h.control.usageAsks, before + 1, 'one usage question for the whole chain');
@@ -2218,9 +2186,9 @@ integrationTest('topic chat depth card keyboard: arrows switch (wrapping), Enter
 
 integrationTest('topic chat quick: the direct subtopic with subtopics integrates its own subtopics locally first, then the root; no research', async () => {
   const h = await harness(); await deepen(h); await researched(h); const { steps, research } = stubChain(h);
-  const text = await startDeep(h, 'quick', { mode: 'standard' });
+  const text = await startDeep(h, 'quick');
   assert.deepEqual(steps.map(s => s.key), ['a', 'root']); assert.equal(research.length, 0, 'no web research');
-  assert.equal(steps[0].options.researchMode, 'local', 'the middle step never goes to the web'); assert.equal(steps[1].options.researchMode, 'research', 'the root runs in the chat mode as before');
+  assert.equal(steps[0].options.researchMode, 'local', 'the middle step never goes to the web'); assert.equal(steps[1].options.researchMode, 'local', 'the root integration is local too (requirement change D-2026-12-02: no chat mode)');
   assert.equal(steps[1].direction, 'all');
   assert.equal(text, t('ui.topic_chat_subtree_done_0_1_2', 4, 0, 2));
 });
@@ -2241,7 +2209,7 @@ integrationTest('topic chat bottom-up: deepest parent first, the root last, no r
 
 integrationTest('topic chat research-first: the unresearched leaves are researched in the chat mode (deepest first), then bottom-up', async () => {
   const h = await harness(); await deepen(h); const { steps, research } = stubChain(h);
-  await startDeep(h, 'research-first', { mode: 'standard' });
+  await startDeep(h, 'research-first');
   assert.deepEqual(research.map(r => r.key), ['deep', 'b']); assert.ok(research.every(r => r.mode === 'research'));
   assert.deepEqual(steps.map(s => s.key), ['c', 'a', 'root']);
 });
@@ -2293,7 +2261,7 @@ integrationTest('topic chat chain: intermediate integrations queue no chart step
 
 integrationTest('topic chat chain: the research-first leaf researches ask for no charts even in standard mode', async () => {
   const h = await harness(); await deepen(h); const { research } = stubChain(h);
-  await startDeep(h, 'research-first', { mode: 'standard' });
+  await startDeep(h, 'research-first');
   assert.deepEqual(research.map(r => [r.key, r.addCharts]), [['deep', false], ['b', false]]);
 });
 
@@ -2497,10 +2465,10 @@ integrationTest('P5.8b: AI explore / research when the provider refuses: one Not
   }
 });
 
-test('pass-2: the task tabs repaint on any state change and keep the focus on the same key; the stop button hands its focus to the input; a new run starts collapsed; the web box says why it is locked', () => {
+test('pass-2: the task tabs repaint on any state change and keep the focus on the same key; the stop button hands its focus to the input; a new run starts collapsed; no web box or lock note (requirement change D-2026-12-02)', () => {
   const f = fixture({ sources: () => 2 });
-  const notes = () => find(f.win.el, i => hasClass(i, 'vam-topic-chat-web-note'));
-  assert.equal(notes().hidden, true, 'idle: no reason line'); assert.equal(notes().text, t('ui.topic_chat_web_locked'));
+  const notes = () => findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-web-note'));
+  assert.equal(notes().length, 0, 'idle: no reason line');
   const tabs = () => findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-action'));
   const first = tabs(); first[1].focus();
   f.session.draftKind = 'research'; f.refresh(); // a state change while NOT busy
@@ -2508,12 +2476,12 @@ test('pass-2: the task tabs repaint on any state change and keep the focus on th
   assert.notEqual(second[0], first[0], 'the tabs were drawn again'); assert.equal(f.doc.activeElement, second[1], 'the focus stays on the same key');
   assert.equal(second[0].attrs['aria-pressed'], 'true', 'and shows the new state');
   f.session.turns = [{ role: 'user', kind: 'synthesize', text: 'x' }]; f.session.running = true; f.session.progress = 'Step 1'; f.refresh();
-  assert.equal(notes().hidden, false, 'running: the reason line shows');
+  assert.equal(notes().length, 0, 'running: still no reason line');
   const line = () => find(f.win.el, i => hasClass(i, 'vam-progress-disclosure')); const button = () => find(line(), i => i.tag === 'button');
   button().focus(); button().click(); assert.equal(button().attrs['aria-expanded'], 'true');
   const stop = find(f.win.el, i => hasClass(i, 'vam-topic-chat-stop')); stop.focus(); assert.equal(f.doc.activeElement, stop);
   f.session.running = false; f.refresh();
-  assert.equal(f.doc.activeElement, f.input, 'the focused stop button gives the focus to the input'); assert.equal(notes().hidden, true);
+  assert.equal(f.doc.activeElement, f.input, 'the focused stop button gives the focus to the input'); assert.equal(notes().length, 0);
   f.session.running = true; f.refresh();
   assert.equal(button().attrs['aria-expanded'], 'false', 'the next run starts collapsed');
 });

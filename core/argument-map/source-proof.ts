@@ -61,7 +61,7 @@ export interface VerifySourceInput {
   timeoutMs?: number;
 }
 
-const TIMED_OUT = Symbol("timed out");
+export const TIMED_OUT = Symbol("timed out");
 
 function ipv4Blocked(a: number, b: number): boolean {
   return (
@@ -165,7 +165,7 @@ export function numbersIn(text: string): string[] {
   return (text.normalize("NFKC").match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(n => n.replace(/,/g, "").replace(/\.0+$/, ""));
 }
 
-function header(headers: Record<string, string>, name: string): string {
+export function header(headers: Record<string, string>, name: string): string {
   for (const key of Object.keys(headers ?? {})) if (key.toLowerCase() === name) return String(headers[key]);
   return "";
 }
@@ -285,7 +285,7 @@ export function searchQueriesFromEvents(events: readonly unknown[]): string[] {
   return queries;
 }
 
-async function fetchWithTimeout(
+export async function fetchWithTimeout(
   fetch: FetchPage,
   url: string,
   timeoutMs: number

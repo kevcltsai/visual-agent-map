@@ -17,6 +17,8 @@ export const AI_QUOTE_MAX = 300;
 export const AI_TEXT_MAX = 300;
 export const AI_CHECK_KINDS = ["fact", "number", "consistency", "citation"] as const;
 export type AiCheckKind = (typeof AI_CHECK_KINDS)[number];
+/** The kinds a note proofread allows: the book's, plus a fluency problem (awkward or unclear wording, not a claim). */
+export const AI_NOTE_CHECK_KINDS = [...AI_CHECK_KINDS, "fluency"] as const;
 export const AI_VERDICTS = ["ok", "problem", "unverifiable"] as const;
 export type AiVerdict = (typeof AI_VERDICTS)[number];
 /** Why the proofreader says a problem cannot be fixed by editing the text. */
@@ -63,7 +65,7 @@ export interface RawAiProof {
 
 export interface AiCheck {
   id: string;
-  kind: AiCheckKind;
+  kind: AiCheckKind | "fluency";
   /** Word for word from the text (never escaped: it is what an edit is matched against). Escape it before it goes into a note. */
   quote: string;
   verdict: AiVerdict;
@@ -101,6 +103,8 @@ export interface AiReviewInput {
   /** When given, a cited source must also be one this call opened. */
   openedUrls?: readonly string[];
   maxItems?: number;
+  /** The kinds a check may have; the book's four when absent. */
+  kinds?: readonly string[];
 }
 
 const oneOf = <T extends string>(list: readonly T[], value: string): value is T =>
@@ -133,7 +137,7 @@ export function reviewAiProof(raw: RawAiProof, input: AiReviewInput): AiProofRev
       dropped.duplicate++;
       continue;
     }
-    if (!oneOf(AI_CHECK_KINDS, entry.kind)) {
+    if (!oneOf(input.kinds ?? AI_CHECK_KINDS, entry.kind)) {
       dropped.kind++;
       continue;
     }
@@ -182,7 +186,7 @@ export function reviewAiProof(raw: RawAiProof, input: AiReviewInput): AiProofRev
         : undefined;
     kept.push({
       id,
-      kind: entry.kind,
+      kind: entry.kind as AiCheck["kind"],
       quote,
       verdict,
       problem,

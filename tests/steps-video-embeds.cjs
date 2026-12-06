@@ -99,7 +99,11 @@ test('a list item whose whole content was a removed embed goes with its marker; 
 });
 test('hook: ai-task-service filters task-mode details with the opened urls of countsWeb runs and none otherwise', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'core', 'ai-task-service.ts'), 'utf8');
-  assert.match(source, /const openedUrls = countsWeb \? openedUrlsFromEvents\(webEvents\) : \[\]/);
+  assert.match(source, /const pagesOpened = countsWeb \? openedUrlsFromEvents\(webEvents\) : \[\]/);
+  assert.match(
+    source,
+    /const openedUrls =\s+countsWeb && context\.searchOnly \? \[\.\.\.pagesOpened, \.\.\.searchedUrlsFromEvents\(webEvents\)\] : pagesOpened/
+  );
   assert.match(source, /\.\.\.\(context\.videoMode === "off" \? \[\] : openedUrls\),\s+\.\.\.videoUrlsInText/);
   assert.match(source, /\.\.\.videoUrlsInText\(`\$\{input\.task\}\\n\$\{input\.userTexts \?\? ""\}`\)/);
   assert.match(source, /keepOpenedVideoEmbeds\(detail, urls, input\.detail\)/);
@@ -191,6 +195,19 @@ test('count repair: an un-opened id added by the repair is removed; the opened i
   assert.equal(h.calls.length, 2, 'the count repair ran');
   assert.ok(result.detail.includes(`watch?v=${A}`), 'the opened id stays');
   assert.ok(!result.detail.includes(B), 'the repair cannot add a video the provider never opened');
+});
+
+test('the result lists the web addresses the run opened, searched or was given, for the proofread', async () => {
+  const search = urls => ({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', urls } } } });
+  const h = rigService(call => {
+    call.controls.onWebSearchEvent?.(openPage('https://example.org/opened'));
+    call.controls.onWebSearchEvent?.(search(['https://example.org/hit']));
+    return reply('x');
+  });
+  const normal = await h.service.askModel(ctx({ researchMode: 'research', researchDepth: 'normal', task: 'see https://example.org/given' }), 'gpt-6-luna', 'low');
+  assert.deepEqual(JSON.parse(JSON.stringify([...normal.sourceUrls].sort())), ['https://example.org/given', 'https://example.org/hit', 'https://example.org/opened']);
+  const quick = await h.service.askModel(ctx({ task: 'see https://example.org/given' }), 'gpt-6-luna', 'low');
+  assert.deepEqual(JSON.parse(JSON.stringify(quick.sourceUrls)), ['https://example.org/given'], 'a run that opens no page lists only what it was given');
 });
 
 // ---- playable check (oEmbed port) ----

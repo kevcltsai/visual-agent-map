@@ -2618,6 +2618,7 @@ export const en = {
   "note.untitled_topic": "Untitled topic",
   "note.source_unconfirmed_0": "Source to confirm: {0}",
   "note.source_unverified": "(source not verified)",
+  "note.proof_unverifiable": "(could not be verified)",
   "note.external_source_0": "External source: {0}",
   "note.earlier_research_sources": "Sources from earlier research",
   "note.no_new_information": "No new information in this task.",

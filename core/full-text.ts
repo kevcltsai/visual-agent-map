@@ -176,6 +176,10 @@ export function splitFullText(
   return { detail: blocks.length || notices ? tidy(stripped) : detail, blocks, notices };
 }
 
+/** The Detail without any VAM full-text block, notice or placeholder (the program's own text, never a claim of the note). */
+export const withoutFullText = (detail: string): string =>
+  tidy(detail.replace(blockPattern(), "").replace(noticePattern(), "").replace(placeholderPattern(), ""));
+
 function fence(text: string): string {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map(run => run.length));
   return "`".repeat(Math.max(4, longest + 1));

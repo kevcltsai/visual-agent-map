@@ -206,6 +206,8 @@ export interface AiResult {
     openedUrls: string[];
     /** Queries the provider's search events show (recorded by the program, not self-reported). */ searchQueries: string[];
   };
+  /** Reader-facing task results: the web addresses this run opened, got from its search or was given (the proofread fetches only cited ones among them). */
+  sourceUrls?: string[];
   /** Argument-evidence contract only: the reply's per-need entries (ids already checked against the request). Absent otherwise. */
   argumentEvidence?: ArgumentEvidenceItem[];
   /** Sections still off their template count after the repair request; present only when the context had counts. */

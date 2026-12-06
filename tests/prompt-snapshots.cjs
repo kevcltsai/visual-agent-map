@@ -409,6 +409,10 @@ test('collect snapshots: research plan step (no existing plan)', () => {
   ];
   for (const [language, tag] of LANGUAGES)
     record(`research-plan.${tag}`, 'core/steps/research-plan/step.ts researchPlanStep (no existing plan)', language, planStep.researchPlanStep.render({ rootQuestion: 'Pilot cost', nodes, requirements: 'Keep it short', userWords: ['Two staff'], language, model: 'm', reasoning: 'low' }), planStep.RESEARCH_PLAN_SCHEMA);
+  // With a stored plan: the same prompt plus the existing-plan section (the user's lines, one figure without an owner, a free line).
+  const existing = { assumptions: [{ name: 'Headcount', value: '2', from: 'user' }], figures: [{ name: 'Total cost', owner: 'a' }, { name: 'Deposit', owner: null }], userCommon: ['Metric units'], cards: [{ id: 'a', question: 'What is the staff cost?', points: ['Wage', 'Insurance'], needs: [] }] };
+  for (const [language, tag] of LANGUAGES)
+    record(`research-plan-existing.${tag}`, 'core/steps/research-plan/step.ts researchPlanStep (with a stored plan)', language, planStep.researchPlanStep.render({ rootQuestion: 'Pilot cost', nodes, requirements: 'Keep it short', userWords: ['Two staff'], language, model: 'm', reasoning: 'low', existing }), planStep.RESEARCH_PLAN_SCHEMA);
 });
 
 compareTest('prompt snapshots match the checked-in files byte for byte');

@@ -7,6 +7,7 @@ import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { buildStructureReviewNodes, type StructureNode } from "../structure-review/step";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
+import existingTemplate from "./existing-plan.md";
 import retryTemplate from "./retry-reason.md";
 import template from "./prompt.md";
 
@@ -26,6 +27,15 @@ export interface PlanTreeNode {
   depth: number;
   role: PlanRole;
 }
+/** What a note already holds of the plan (read from the stored block, the user's edits included); ids are real card ids. */
+export interface ExistingPlan {
+  assumptions: PlanAssumption[];
+  /** `owner` is null when the line's link no longer reaches a card of this tree. */
+  figures: Array<{ name: string; owner: string | null }>;
+  /** Root lines the program did not understand; they are common requirements. */
+  userCommon: string[];
+  cards: Array<{ id: string; question: string; points: string[]; needs: string[] }>;
+}
 export interface ResearchPlanRequest {
   /** Trusted: the map file for token-usage accounting only; never serialized into a prompt. */
   usageMapPath?: string;
@@ -39,6 +49,8 @@ export interface ResearchPlanRequest {
   contentLanguage?: ContentLanguage;
   model: string;
   reasoning: ReasoningLevel;
+  /** The plan the notes already hold; it is fixed input and only what is missing is planned. */
+  existing?: ExistingPlan;
   /** Set by the service on the second try: why the first reply was refused (fixed words and card codes only, never model text). */
   retryReason?: string;
 }
@@ -65,13 +77,15 @@ export interface ResearchPlan {
   assumptions: PlanAssumption[];
   figures: PlanFigure[];
   common: string;
+  /** User lines of the root block that no label owns; each goes into the brief as a common requirement of its own. */
+  userCommon?: string[];
   cards: PlanCard[];
 }
 export class ResearchPlanError extends Error {
   constructor(
-    readonly code: "empty" | "over_budget" | "stopped" | "invalid" | "failed",
+    readonly code: "empty" | "over_budget" | "stopped" | "invalid" | "failed" | "ambiguous",
     message: string,
-    /** For `invalid`: the short program-written reason, safe to show the model again. */
+    /** For `invalid`: the short program-written reason, safe to show the model again. For `ambiguous`: the id of the card with two plan blocks. */
     readonly detail?: string
   ) {
     super(message);
@@ -334,6 +348,34 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
   return { assumptions, figures, common: cleanPlanField(named(value.common)), cards };
 }
 
+/** The stored plan as the planner sees it: card codes for ids, every text cleaned, nothing from the note outside a JSON string. */
+function renderExisting(request: ResearchPlanRequest, codeOf: ReadonlyMap<string, string>): string {
+  const existing = request.existing as ExistingPlan;
+  const code = (id: string | null): string | null => (id === null ? null : (codeOf.get(id) ?? null));
+  return renderTemplate(existingTemplate, {
+    minPoints: String(RESEARCH_PLAN_MIN_POINTS),
+    maxPoints: String(RESEARCH_PLAN_MAX_POINTS),
+    existing: JSON.stringify({
+      assumptions: existing.assumptions.map(({ name, value, from }) => ({
+        name: cleanPlanField(name, NAME_LIMIT),
+        value: cleanPlanField(value),
+        from
+      })),
+      figures: existing.figures.map(figure => ({
+        name: cleanPlanField(figure.name, NAME_LIMIT),
+        owner: code(figure.owner)
+      })),
+      common: existing.userCommon.map(line => cleanPlanField(line)),
+      cards: existing.cards.map(card => ({
+        id: code(card.id),
+        question: cleanPlanField(card.question),
+        points: card.points.map(point => cleanPlanField(point)),
+        needs: card.needs.map(code).filter(Boolean)
+      }))
+    })
+  });
+}
+
 /** Plan the division of labour for one tree. Input is titles, summaries and roles only; the reply is strict JSON. */
 export const researchPlanStep: StepDefinition<ResearchPlanRequest, ResearchPlan> = {
   id: "research-plan",
@@ -371,9 +413,10 @@ export const researchPlanStep: StepDefinition<ResearchPlanRequest, ResearchPlan>
       ),
       userWords: JSON.stringify(request.userWords)
     });
+    const planned = request.existing ? `${prompt}\n\n${renderExisting(request, codeOf)}` : prompt;
     return request.retryReason
-      ? `${prompt}\n\n${renderTemplate(retryTemplate.trim(), { reason: request.retryReason })}`
-      : prompt;
+      ? `${planned}\n\n${renderTemplate(retryTemplate.trim(), { reason: request.retryReason })}`
+      : planned;
   },
   schema: RESEARCH_PLAN_SCHEMA,
   policy: (prompt, request) => {

@@ -1,6 +1,18 @@
-import { instructionLanguageOf, type ContentLanguage } from "../i18n";
+import { instructionLanguageOf, noteLanguageOf, type ContentLanguage } from "../i18n";
 import { findUrls } from "./find-urls";
 import { mentionsFullText } from "./full-text";
+import {
+  existingPlanOf,
+  mergePlanBlock,
+  parsePlanBlock,
+  planFromBlocks,
+  planIsComplete,
+  usableFigures,
+  type BlockTreeInput,
+  type ParsedPlanBlock,
+  type PlanBlockNames,
+  type PlanBlockRead
+} from "./research-plan-block";
 import {
   buildResearchPlanNodes,
   cleanPlanField,
@@ -257,9 +269,12 @@ export function buildCardBrief(input: CardBriefInput): string {
       (item.from === "editor" ? label.premise : label.given)(cleanPlanField(item.name), cleanPlanField(item.value))
     )
   );
-  section(label.common, input.plan.common ? [cleanPlanField(input.plan.common)] : []);
+  section(label.common, [
+    ...(input.plan.common ? [cleanPlanField(input.plan.common)] : []),
+    ...(input.plan.userCommon ?? []).map(line => cleanPlanField(line)).filter(Boolean)
+  ]);
   section(label.card, [
-    `${label.question}${cleanPlanField(card.question)}`,
+    ...(card.question ? [`${label.question}${cleanPlanField(card.question)}`] : []),
     ...card.points.map(point => `${label.point}${cleanPlanField(point)}`),
     ...(card.ask ? [`${label.ask}${cleanPlanField(card.ask)}`] : [])
   ]);
@@ -350,6 +365,10 @@ export class ResearchPlanSession {
   private readonly cards = new Map<string, SessionTree>();
   private readonly outcomes = new Map<string, CardOutcome>();
   private ended = false;
+  /** The cards whose plan block could not be saved this run (the plan still holds for the run). */
+  readonly unsaved: string[] = [];
+  /** How many planning calls this run made (0 when every stored plan was reused). */
+  planCalls = 0;
 
   add(tree: Omit<SessionTree, "reported">): void {
     if (this.ended) return;
@@ -448,6 +467,14 @@ export function plannedCardCount(nodes: readonly TreeNode[], ids: readonly strin
   return count;
 }
 
+/** The note blocks of the cards, read and written by the caller; the lines are the raw lines between the plan markers. */
+export interface PlanBlockPorts {
+  read(id: string): PlanBlockRead | Promise<PlanBlockRead>;
+  /** Gets the lines as they are in the note now and returns the lines to keep; false (or a throw) means the block was not saved. */
+  write(id: string, edit: (lines: string[]) => string[]): boolean | void | Promise<boolean | void>;
+  names: PlanBlockNames;
+}
+
 export interface PlanTreesInput {
   /** Every card of the map. */
   nodes: readonly TreeNode[];
@@ -457,12 +484,22 @@ export interface PlanTreesInput {
   requirements: string;
   userWords: readonly string[];
   base: Pick<ResearchPlanRequest, "usageMapPath" | "language" | "contentLanguage" | "model" | "reasoning">;
+  /** With ports a stored plan is read, reused or completed, and a new plan is added to the blocks; without, nothing is stored. */
+  blocks?: PlanBlockPorts;
 }
+
+const sameLines = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((line, index) => line === b[index]);
 
 /**
  * One plan per tree that has two or more batch cards, one after another (the first failure ends it: the batch must not start
  * half planned). A tree with one batch card is not planned. The original requirements go only into these requests. A stop
  * throws a `stopped` error; the service already retried a failed plan once.
+ *
+ * With `blocks`, every block of the planned trees is read first: two blocks in one note throw an `ambiguous` error (detail =
+ * the card) before any call. A tree whose stored plan is complete and with no new requirements is used as stored, with no call;
+ * otherwise one call is made with the stored plan as fixed input and the new plan is added to the blocks (the user's lines
+ * win) after every tree is planned and before this returns.
  */
 export async function planBatchTrees(
   service: { plan(request: ResearchPlanRequest, signal: AbortSignal): Promise<ResearchPlan> },
@@ -471,28 +508,122 @@ export async function planBatchTrees(
 ): Promise<ResearchPlanSession> {
   const groups = groupByRoot(input.nodes, [...input.modes.keys()]);
   const session = new ResearchPlanSession();
+  const ports = input.blocks;
+  const language = noteLanguageOf(input.base.contentLanguage ?? input.base.language);
   try {
+    const jobs: Array<{
+      rootId: string;
+      ids: string[];
+      modes: Map<string, PlanMode>;
+      planNodes: ReturnType<typeof buildResearchPlanNodes>;
+      reads: Map<string, PlanBlockRead>;
+    }> = [];
     for (const [rootId, ids] of groups) {
       if (ids.length < 2) continue;
-      if (signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
       const modes = new Map(ids.map(id => [id, input.modes.get(id) as PlanMode]));
       const planNodes = buildResearchPlanNodes(input.nodes, input.describe, modes, rootId);
+      const reads = new Map<string, PlanBlockRead>();
+      for (const id of new Set([rootId, ...ids])) {
+        if (!ports) break;
+        const read = await ports.read(id);
+        if (read.kind === "ambiguous")
+          throw new ResearchPlanError(
+            "ambiguous",
+            `Two research plans in one note: ${input.describe(id)?.title ?? id}`,
+            id
+          );
+        reads.set(id, read);
+      }
+      jobs.push({ rootId, ids, modes, planNodes, reads });
+    }
+    const planned: Array<{ job: (typeof jobs)[number]; plan: ResearchPlan; tree: BlockTreeInput | undefined }> = [];
+    for (const job of jobs) {
+      const { rootId, ids, modes, planNodes, reads } = job;
+      if (signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
+      const inTree = new Set(planNodes.map(node => node.id));
+      const names = ports?.names;
+      const parse = (id: string): ParsedPlanBlock | undefined => {
+        const read = reads.get(id);
+        return read?.kind === "one" && names ? parsePlanBlock(read.lines, names.resolve) : undefined;
+      };
+      const stored: BlockTreeInput = {
+        root: parse(rootId),
+        cards: new Map(ids.flatMap(id => (parse(id) ? [[id, parse(id) as ParsedPlanBlock] as const] : []))),
+        rootId,
+        modes,
+        usable: id => inTree.has(id)
+      };
+      if (ports && !input.requirements.trim() && planIsComplete(stored)) {
+        planned.push({ job, plan: planFromBlocks(stored), tree: undefined });
+        continue;
+      }
+      const existing = ports ? existingPlanOf(stored) : undefined;
+      session.planCalls++;
       const plan = await service.plan(
         {
           ...input.base,
           rootQuestion: input.describe(rootId)?.title ?? "",
           nodes: planNodes,
           requirements: input.requirements,
-          userWords: limitUserWords(input.userWords)
+          userWords: limitUserWords(input.userWords),
+          ...(existing ? { existing } : {})
         },
         signal
       );
       if (signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
+      planned.push({ job, plan, tree: ports ? stored : undefined });
+    }
+    for (const { job, plan, tree } of planned) {
+      const { rootId, ids, modes, planNodes, reads } = job;
+      let final = plan;
+      if (ports && tree) {
+        const inTree = new Set(planNodes.map(node => node.id));
+        const finals = new Map<string, string[]>();
+        for (const id of new Set([rootId, ...ids])) {
+          const read = reads.get(id);
+          const before = read?.kind === "one" ? read.lines : [];
+          const merge = (lines: readonly string[]): string[] =>
+            mergePlanBlock(lines, plan, id, {
+              isRoot: id === rootId,
+              names: ports.names,
+              language,
+              usable: card => inTree.has(card),
+              requirements: input.requirements,
+              before
+            });
+          let lines = merge(before);
+          finals.set(id, lines);
+          if (sameLines(lines, before)) continue;
+          if (signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
+          let saved = false;
+          try {
+            saved = (await ports.write(id, current => (lines = merge(current)))) !== false;
+          } catch {
+            saved = false;
+          }
+          if (!saved) {
+            lines = merge(before);
+            session.unsaved.push(id);
+          }
+          finals.set(id, lines);
+        }
+        const parse = (id: string): ParsedPlanBlock => parsePlanBlock(finals.get(id) ?? [], ports.names.resolve);
+        final = planFromBlocks(
+          {
+            root: parse(rootId),
+            cards: new Map(ids.map(id => [id, parse(id)])),
+            rootId,
+            modes,
+            usable: id => inTree.has(id)
+          },
+          plan
+        );
+      }
       session.add({
         rootId,
-        plan,
+        plan: final,
         modes,
-        prerequisites: planPrerequisites(plan, planNodes, ids, modes),
+        prerequisites: planPrerequisites(final, planNodes, ids, modes),
         requirements: input.requirements,
         outsideSummaries: new Map(
           planNodes.filter(node => node.role === "outside").map(node => [node.id, node.summary])
@@ -504,4 +635,68 @@ export async function planBatchTrees(
     throw error;
   }
   return session;
+}
+
+export type SingleCardBrief =
+  { kind: "none" } | { kind: "ambiguous"; id: string } | { kind: "brief"; text: string; figureNames: string[] };
+
+/**
+ * The brief of one card researched alone (rule 4): never planned; its own outline plus the root's shared part (assumptions,
+ * the figures and who owns them, the root's own lines). The caller still sends the raw requirements. `none` when the card
+ * has no outline and the root no shared part: the request then goes as it is today.
+ */
+export function singleCardBrief(input: {
+  cardId: string;
+  rootId: string;
+  own: PlanBlockRead;
+  /** The root's block; ignored when the card is the root. */
+  root: PlanBlockRead;
+  names: PlanBlockNames;
+  titleOf: (id: string) => string;
+  language: ContentLanguage;
+  /** Whether a card is in the card's tree; a figure whose owner is not is left out. Defaults to every card. */
+  inTree?: (id: string) => boolean;
+}): SingleCardBrief {
+  const isRoot = input.cardId === input.rootId;
+  const rootRead = isRoot ? input.own : input.root;
+  if (input.own.kind === "ambiguous") return { kind: "ambiguous", id: input.cardId };
+  if (rootRead.kind === "ambiguous") return { kind: "ambiguous", id: input.rootId };
+  const read = (value: PlanBlockRead): ParsedPlanBlock | undefined =>
+    value.kind === "one" ? parsePlanBlock(value.lines, input.names.resolve) : undefined;
+  const own = read(input.own);
+  const root = isRoot ? own : read(input.root);
+  const outline = !!own && !!(own.question || own.points.length || (!isRoot && own.extra.length));
+  if (!outline && !root?.shared) return { kind: "none" };
+  const figures = root?.shared ? usableFigures(root, id => input.inTree?.(id) ?? true) : [];
+  const plan: ResearchPlan = {
+    assumptions: root?.shared ? root.assumptions : [],
+    figures,
+    common: "",
+    ...(root?.shared && root.extra.length ? { userCommon: root.extra } : {}),
+    cards: [
+      {
+        id: input.cardId,
+        question: own?.question ?? "",
+        points: own ? (isRoot ? own.points : [...own.points, ...own.extra]) : [],
+        needs: [],
+        ask: "",
+        links: []
+      }
+    ]
+  };
+  const text = buildCardBrief({
+    plan,
+    cardId: input.cardId,
+    titleOf: input.titleOf,
+    prerequisites: [],
+    reported: new Map(),
+    language: input.language
+  });
+  return text
+    ? {
+        kind: "brief",
+        text,
+        figureNames: figures.filter(figure => figure.owner === input.cardId).map(figure => figure.name)
+      }
+    : { kind: "none" };
 }

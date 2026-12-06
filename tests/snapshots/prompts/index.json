@@ -926,6 +926,21 @@
       "language": "zh-CN",
       "schema": false
     },
+    "research-plan-existing.en": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
+      "language": "en",
+      "schema": true
+    },
+    "research-plan-existing.zh": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-plan-existing.zh-CN": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "research-plan.en": {
       "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
       "language": "en",

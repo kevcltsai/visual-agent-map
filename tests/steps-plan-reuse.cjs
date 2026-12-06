@@ -1,0 +1,359 @@
+// Stored research plan (packet B): the lines of a plan block, reading them back with the user's edits, reusing a complete plan,
+// merging a new plan so the user's lines win, and the brief of a card researched alone. Pure logic, in-memory ports, no vault.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { loadSource } = require('./support-replay.cjs');
+
+const S = loadSource(`
+export * from "./core/steps/research-plan/step";
+export * from "./core/research-plan";
+export * from "./core/research-plan-block";
+`);
+const plain = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+// Arrays built inside the loaded source are from another realm: compare as plain data.
+const deepEqual = (actual, expected, message) => assert.deepEqual(plain(actual), plain(expected), message);
+
+// Tree: root r; leaves a, b (and c, a new card in some tests); i integrates a and b? No: keep it small, r -> a, b, c.
+const tree = [
+  { id: 'r', parentId: null, title: 'Cafe cost', summary: 'root' },
+  { id: 'a', parentId: 'r', title: 'Rent', summary: '' },
+  { id: 'b', parentId: 'r', title: 'Staff', summary: '' },
+  { id: 'c', parentId: 'r', title: 'Beans', summary: '' }
+];
+const describe = id => tree.find(item => item.id === id);
+const names = {
+  link: id => `Notes/${id}|${describe(id).title}`,
+  resolve: target => tree.find(item => `Notes/${item.id}|${item.title}` === target)?.id
+};
+const modesOf = (...ids) => new Map(ids.map(id => [id, 'research']));
+const base = { language: 'en', model: 'm', reasoning: 'low' };
+const card = (id, extra = {}) => ({ id, question: `Q ${id}`, points: [`p1 ${id}`, `p2 ${id}`], needs: [], ask: 'do it', links: [], ...extra });
+const goodPlan = (extra = {}) => ({
+  assumptions: [{ name: 'Area', value: '20 ping', from: 'editor' }, { name: 'Staff count', value: '3', from: 'user' }],
+  figures: [{ name: 'Break-even cups', owner: 'a' }],
+  common: 'Plain tone',
+  cards: [card('a'), card('b', { needs: ['a'] })],
+  ...extra
+});
+const opts = (extra = {}) => ({ isRoot: false, names, language: 'en', usable: () => true, ...extra });
+const blockOf = (plan, id, extra = {}) => S.planBlockLines(plan, id, opts({ isRoot: id === 'r', ...extra }));
+
+// In-memory notes: id -> lines. write gets the lines now and keeps what edit returns.
+function setup(files = {}, { failWrite = [] } = {}) {
+  const store = new Map(Object.entries(files));
+  const log = { reads: 0, writes: [] };
+  const ports = {
+    names,
+    read: id => { log.reads++; const lines = store.get(id); return lines === 'AMBIGUOUS' ? { kind: 'ambiguous' } : lines ? { kind: 'one', lines } : { kind: 'none' }; },
+    write: (id, edit) => { if (failWrite.includes(id)) return false; log.writes.push(id); store.set(id, edit(store.get(id) ?? [])); }
+  };
+  return { store, log, ports };
+}
+function fakeService(plan) {
+  const calls = [];
+  return { calls, plan: async request => { calls.push(request); return typeof plan === 'function' ? plan(request) : plan; } };
+}
+const run = (service, ports, extra = {}) => S.planBatchTrees(service, { nodes: tree, describe, modes: modesOf('a', 'b'), requirements: '', userWords: [], base, blocks: ports, ...extra }, new AbortController().signal);
+const briefOf = (session, id, language = 'en') => session.brief(id, x => describe(x).title, language);
+const first = async (files = {}) => {
+  const env = setup(files);
+  const service = fakeService(goodPlan({ cards: [card('a'), card('b', { needs: ['a'] })] }));
+  const session = await run(service, env.ports);
+  return { env, service, session };
+};
+
+test('block text: a root block and a card block', () => {
+  deepEqual(blockOf(goodPlan(), 'r'), [
+    '> [!note]- Research plan',
+    '> **Shared assumptions**',
+    '> - Area: 20 ping (assumption)',
+    '> - Staff count: 3',
+    '> **Who owns each figure**',
+    '> - Break-even cups → [[Notes/a|Rent]]'
+  ]);
+  deepEqual(blockOf(goodPlan(), 'b', { language: 'zh-TW' }), [
+    '> [!note]- 研究企劃', '> **這張卡要回答**', '> Q b', '> **要點**', '> - p1 b', '> - p2 b', '> **先看這些卡**', '> - [[Notes/a|Rent]]'
+  ]);
+});
+
+test('read back: writing then reading gives the same assumptions, figures, question, points and needs in every note language', () => {
+  for (const language of ['en', 'zh-TW']) {
+    const root = S.parsePlanBlock(blockOf(goodPlan(), 'r', { language }), names.resolve);
+    deepEqual(plain(root.assumptions), plain(goodPlan().assumptions));
+    deepEqual(plain(root.figures), [{ name: 'Break-even cups', owner: 'a' }]);
+    assert.equal(root.shared, true);
+    const own = S.parsePlanBlock(blockOf(goodPlan(), 'b', { language }), names.resolve);
+    assert.equal(own.question, 'Q b');
+    deepEqual(plain(own.points), ['p1 b', 'p2 b']);
+    deepEqual(plain(own.needs), ['a']);
+    deepEqual(plain(own.extra), []);
+  }
+  // A block written in one language reads when the labels are in the other one (a note kept across a language switch).
+  const mixed = [...blockOf(goodPlan(), 'b', { language: 'zh-TW' }).slice(0, 3), '> **Points**', '> - another'];
+  deepEqual(plain(S.parsePlanBlock(mixed, names.resolve).points), ['another']);
+});
+
+test('rule 1: a complete stored plan with no new requirements is used as stored: no call, no write, the user\'s edited values in the brief', async () => {
+  const files = {
+    r: blockOf(goodPlan(), 'r').map(line => line.replace('20 ping', '35 ping')),
+    a: blockOf(goodPlan(), 'a'),
+    b: blockOf(goodPlan(), 'b').map(line => line.replace('p2 b', 'my own point'))
+  };
+  const env = setup(files);
+  const service = fakeService(goodPlan());
+  const session = await run(service, env.ports);
+  assert.equal(service.calls.length, 0);
+  assert.equal(session.planCalls, 0);
+  deepEqual(env.log.writes, []);
+  const brief = briefOf(session, 'b');
+  assert.match(brief, /Area: based on 35 ping \(assumption\)/);
+  assert.match(brief, /my own point/);
+  assert.match(brief, /Break-even cups — .*\[\[Staff|Rent\]\]|Break-even cups — \(see \[\[Rent\]\]\)/);
+  deepEqual(session.prerequisitesOf('b'), ['a']);
+});
+
+test('rule 1 needs all four: shared section, outline on every batch card, usable figure owners, no new requirement text', async () => {
+  const full = () => ({ r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') });
+  const calls = async (files, extra) => { const service = fakeService(goodPlan()); await run(service, setup(files).ports, extra); return service.calls.length; };
+  assert.equal(await calls(full()), 0);
+  assert.equal(await calls(full(), { requirements: 'also add parking' }), 1);
+  assert.equal(await calls({ ...full(), r: undefined }), 1);
+  assert.equal(await calls({ ...full(), b: undefined }), 1);
+  assert.equal(await calls({ ...full(), b: ['> [!note]- Research plan', '> **This card answers**'] }), 1);
+  assert.equal(await calls({ ...full(), r: full().r.map(line => line.replace('Rent', 'Gone').replace('Notes/a', 'Notes/zzz')) }), 1);
+});
+
+test('rule 2: one call with the stored plan as fixed input, reuse the registered figure names; the merge adds only what is missing', async () => {
+  const files = { r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a') };
+  const env = setup(files);
+  const service = fakeService(goodPlan({ assumptions: [{ name: 'Area', value: '99 ping', from: 'editor' }, { name: 'Rent per month', value: '60k', from: 'editor' }] }));
+  const session = await run(service, env.ports);
+  assert.equal(service.calls.length, 1);
+  const request = service.calls[0];
+  deepEqual(plain(request.existing.figures), [{ name: 'Break-even cups', owner: 'a' }]);
+  deepEqual(plain(request.existing.cards.map(item => item.id)), ['a']);
+  const prompt = S.researchPlanStep.render(request);
+  assert.match(prompt, /Reuse every figure name it already registers/);
+  const root = env.store.get('r');
+  assert.ok(root.includes('> - Area: 20 ping (assumption)'));
+  assert.ok(!root.some(line => line.includes('99 ping')));
+  assert.ok(root.includes('> - Rent per month: 60k (assumption)'));
+  deepEqual(env.store.get('a'), files.a);
+  assert.ok(env.store.get('b').length > 0);
+  assert.equal(session.has('b'), true);
+});
+
+test('rule 2: ask, links and common are this run\'s own and are not stored', async () => {
+  const env = setup({});
+  const session = await run(fakeService(goodPlan()), env.ports);
+  assert.match(briefOf(session, 'a'), /Extra request:do it/);
+  assert.match(briefOf(session, 'a'), /Plain tone/);
+  assert.ok(![...env.store.values()].flat().some(line => line.includes('do it') || line.includes('Plain tone')));
+});
+
+test('F9: a plan that returns another value, owner or points does not win over the user\'s lines', async () => {
+  const files = { r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') };
+  files.r = files.r.map(line => line.replace('→ [[Notes/a|Rent]]', '→ [[Notes/b|Staff]]'));
+  const env = setup(files);
+  const different = goodPlan({ assumptions: [{ name: 'Area', value: '1 ping', from: 'user' }], figures: [{ name: 'Break-even cups', owner: 'a' }], cards: [card('a', { points: ['x1', 'x2'], question: 'Other?' }), card('b', { points: ['y1', 'y2'], question: 'Other?' }), card('c')] });
+  const session = await run(fakeService(different), env.ports, { modes: modesOf('a', 'b', 'c'), requirements: 'new text' });
+  deepEqual(env.store.get('a'), files.a);
+  deepEqual(env.store.get('b'), files.b);
+  deepEqual(session.figureNamesOf('b'), ['Break-even cups']);
+  deepEqual(session.figureNamesOf('a'), []);
+  assert.match(briefOf(session, 'a'), /Q a/);
+  assert.doesNotMatch(briefOf(session, 'a'), /Other\?|x1/);
+  assert.match(briefOf(session, 'a'), /Area: based on 20 ping/);
+});
+
+test('rule 3 / F10: a free-text line is followed (root: common requirement, card: point) and more than 6 points all reach the prompts', async () => {
+  const eight = Array.from({ length: 8 }, (_, index) => `point ${index + 1}`);
+  const files = {
+    r: [...blockOf(goodPlan(), 'r'), '> Always answer in metric units', '> **Notes**', '> - keep it cheap'],
+    a: [...blockOf(goodPlan(), 'a').slice(0, 3), '> **Points**', ...eight.map(point => `> - ${point}`), '> a loose line of mine'],
+    b: blockOf(goodPlan(), 'b')
+  };
+  const env = setup(files);
+  const service = fakeService(goodPlan());
+  const session = await run(service, env.ports, { requirements: 'again' });
+  assert.equal(service.calls.length, 1);
+  const prompt = S.researchPlanStep.render(service.calls[0]);
+  for (const text of [...eight, 'a loose line of mine', 'Always answer in metric units', 'keep it cheap']) assert.ok(prompt.includes(text), text);
+  const brief = briefOf(session, 'a');
+  for (const text of [...eight, 'a loose line of mine', 'Always answer in metric units', 'keep it cheap']) assert.ok(brief.includes(text), text);
+  deepEqual(env.store.get('r').slice(0, files.r.length), files.r);
+});
+
+test('F11 / rule 3: a new value replaces an assumption only when the requirements state it and the line is as when sent', async () => {
+  const files = () => ({ r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') });
+  const newValue = goodPlan({ assumptions: [{ name: 'Staff count', value: '5', from: 'user' }] });
+  // stated in the requirements: only the value changes
+  let env = setup(files());
+  await run(fakeService(newValue), env.ports, { requirements: 'We will have 5 staff' });
+  deepEqual(env.store.get('r'), files().r.map(line => line.replace('Staff count: 3', 'Staff count: 5')));
+  // only said earlier in the conversation: not replaced
+  env = setup(files());
+  await run(fakeService(newValue), env.ports, { requirements: 'also parking', userWords: ['5 staff'] });
+  deepEqual(env.store.get('r'), files().r);
+  // the line was edited by the user after the plan was sent: the user's line stays
+  env = setup(files());
+  const original = env.store.get('r');
+  const write = env.ports.write;
+  env.ports.write = (id, edit) => { if (id === 'r') env.store.set('r', original.map(line => line.replace('Staff count: 3', 'Staff count: 4'))); return write(id, edit); };
+  await run(fakeService(newValue), env.ports, { requirements: 'We will have 5 staff' });
+  assert.ok(env.store.get('r').includes('> - Staff count: 4'));
+  // an assumption of the editor changed by the model is never replaced
+  env = setup(files());
+  await run(fakeService(goodPlan({ assumptions: [{ name: 'Area', value: '40 ping', from: 'editor' }] })), env.ports, { requirements: '40 ping please' });
+  deepEqual(env.store.get('r'), files().r);
+});
+
+test('F12 / rule 6: an owner card that was deleted or moved to another tree triggers a new owner line and keeps the old one; an owner that integrates is kept', async () => {
+  const gone = blockOf(goodPlan(), 'r').map(line => line.replace('Notes/a|Rent', 'Notes/zzz|Deleted'));
+  const files = { r: gone, a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') };
+  const env = setup(files);
+  const service = fakeService(goodPlan({ figures: [{ name: 'Break-even cups', owner: 'b' }] }));
+  const session = await run(service, env.ports);
+  assert.equal(service.calls.length, 1);
+  assert.equal(service.calls[0].existing.figures[0].owner, null);
+  deepEqual(env.store.get('r'), [...gone, '> - Break-even cups → [[Notes/b|Staff]]']);
+  deepEqual(session.figureNamesOf('b'), ['Break-even cups']);
+  // a card of another tree: not in this tree's nodes
+  const moved = setup({ r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') });
+  const serviceMoved = fakeService(goodPlan({ figures: [{ name: 'Break-even cups', owner: 'b' }] }));
+  await run(serviceMoved, moved.ports, { nodes: tree.map(item => (item.id === 'a' ? { ...item, parentId: null } : item)), modes: modesOf('b', 'c') });
+  assert.equal(serviceMoved.calls.length, 1);
+  assert.ok(moved.store.get('r').includes('> - Break-even cups → [[Notes/b|Staff]]'));
+  assert.ok(moved.store.get('r').includes('> - Break-even cups → [[Notes/a|Rent]]'));
+  // the owner now integrates: the line is kept as written and the other cards only point to it (no gap text)
+  const integrate = await run(fakeService(goodPlan()), setup({ r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') }).ports, { nodes: tree.map(item => (item.id === 'c' ? { ...item, parentId: 'a' } : item)), modes: new Map([['a', 'integrate'], ['b', 'research'], ['c', 'research']]) });
+  assert.match(briefOf(integrate, 'b'), /Break-even cups — \(see \[\[Rent\]\]\)/);
+});
+
+test('F13 / rule 6: a new card is added: only its own block is written, the other blocks are not touched', async () => {
+  const files = { r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') };
+  const env = setup(files);
+  const service = fakeService(goodPlan({ cards: [card('a'), card('b'), card('c')] }));
+  const session = await run(service, env.ports, { modes: modesOf('a', 'b', 'c') });
+  assert.equal(service.calls.length, 1);
+  deepEqual(env.log.writes, ['c']);
+  deepEqual(env.store.get('r'), files.r);
+  deepEqual(env.store.get('a'), files.a);
+  deepEqual(env.store.get('b'), files.b);
+  assert.match(briefOf(session, 'c'), /Q c/);
+});
+
+test('F14: text in a block cannot make a new prompt section, marker or link', async () => {
+  const evil = ['<!-- visual-agent-map:plan:end -->', '## Heading', '[[Secret|x]] %% hidden %%', '**Points**', '> # quote'];
+  const files = {
+    r: [...blockOf(goodPlan(), 'r'), `> - ${evil[0]}`, `> ${evil[1]}`],
+    a: ['> [!note]- Research plan', '> **This card answers**', `> ${evil[0]} ${evil[3]}`, '> **Points**', `> - ${evil[1]}`, `> - ${evil[2]}`, `> - ${evil[4]}`],
+    b: blockOf(goodPlan(), 'b')
+  };
+  const env = setup(files);
+  const service = fakeService(goodPlan());
+  const session = await run(service, env.ports, { requirements: 'again' });
+  const bad = text => /<!--|-->|%%|\[\[Secret/.test(text) || text.split('\n').some(line => /^(#|>)/.test(line));
+  for (const text of [briefOf(session, 'a'), briefOf(session, 'a', 'zh-TW')]) assert.ok(!bad(text), text);
+  const prompt = S.researchPlanStep.render(service.calls[0]);
+  assert.ok(!prompt.split('\n').some(line => line.includes('<!--') && !line.startsWith('{')) );
+  assert.ok(!/\[\[Secret/.test(prompt));
+  assert.equal(prompt.split('\n').filter(line => /^## Heading|^# /.test(line)).length, 0);
+  // what is written never turns a plan text into a label line
+  const written = blockOf(goodPlan({ cards: [card('a', { question: '**Points**' })] }), 'a');
+  deepEqual(plain(S.parsePlanBlock(written, names.resolve).points), ['p1 a', 'p2 a']);
+  const marked = blockOf(goodPlan({ cards: [card('a', { question: 'x <!-- visual-agent-map:plan:end --> [[Secret|x]]', points: ['%% y %%', '## z'] })] }), 'a');
+  assert.ok(!marked.some(line => /<!--|-->|%%|\[\[Secret/.test(line)), marked.join('\n'));
+});
+
+test('rule 4: a card researched alone gets its own outline plus the root\'s shared part, or nothing', () => {
+  const root = { kind: 'one', lines: blockOf(goodPlan(), 'r') };
+  const own = { kind: 'one', lines: blockOf(goodPlan(), 'b') };
+  const call = (extra = {}) => S.singleCardBrief({ cardId: 'b', rootId: 'r', own, root, names, titleOf: id => describe(id).title, language: 'en', ...extra });
+  const result = call();
+  assert.equal(result.kind, 'brief');
+  assert.match(result.text, /Area: based on 20 ping/);
+  assert.match(result.text, /Q b/);
+  assert.match(result.text, /p1 b/);
+  assert.match(result.text, /Break-even cups — \(see \[\[Rent\]\]; only link it/);
+  deepEqual(result.figureNames, []);
+  deepEqual(plain(call({ cardId: 'a', own: { kind: 'one', lines: blockOf(goodPlan(), 'a') } }).figureNames), ['Break-even cups']);
+  // no outline but a shared root part: the shared part alone
+  const shared = call({ own: { kind: 'none' } });
+  assert.match(shared.text, /Area: based on 20 ping/);
+  assert.doesNotMatch(shared.text, /Question to answer/);
+  // an outline but no root block
+  assert.match(call({ root: { kind: 'none' } }).text, /Q b/);
+  deepEqual(call({ own: { kind: 'none' }, root: { kind: 'none' } }), { kind: 'none' });
+  deepEqual(call({ own: { kind: 'ambiguous' } }), { kind: 'ambiguous', id: 'b' });
+  deepEqual(call({ root: { kind: 'ambiguous' } }), { kind: 'ambiguous', id: 'r' });
+  // the root itself
+  const asRoot = S.singleCardBrief({ cardId: 'r', rootId: 'r', own: root, root, names, titleOf: id => describe(id).title, language: 'en' });
+  assert.equal(asRoot.kind, 'brief');
+});
+
+test('rule 5: two blocks in one note: 0 calls, 0 writes, the error names the card', async () => {
+  const env = setup({ r: blockOf(goodPlan(), 'r'), b: 'AMBIGUOUS' });
+  const service = fakeService(goodPlan());
+  await assert.rejects(run(service, env.ports), error => error.name === 'ResearchPlanError' && error.code === 'ambiguous' && error.detail === 'b' && /Staff/.test(error.message));
+  assert.equal(service.calls.length, 0);
+  deepEqual(env.log.writes, []);
+});
+
+test('rule 5: a missing marker leaves the lines of the block usable; both markers gone leaves no plan', () => {
+  // the caller (packet A) hands over the quoted lines next to a marker; here they are simply lines
+  const lines = blockOf(goodPlan(), 'b');
+  assert.equal(S.parsePlanBlock(lines.slice(1), names.resolve).question, 'Q b');
+  // plain text with no label at all is the user's text: a card reads it as points, and it has no shared part
+  const text = S.parsePlanBlock(['just a note'], names.resolve);
+  assert.equal(text.shared, false);
+  deepEqual(plain(text.extra), ['just a note']);
+});
+
+test('rule 6: a figure that points outside the tree is ignored, a need outside the batch is ignored', async () => {
+  const files = { r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan({ cards: [card('a'), card('b', { needs: ['c'] })] }), 'b') };
+  const session = await run(fakeService(goodPlan()), setup(files).ports);
+  deepEqual(session.prerequisitesOf('b'), []);
+});
+
+test('rule 7: the blocks are written after every tree is planned and before the run starts; a stop writes nothing; a failed write is reported and the run goes on', async () => {
+  const stopped = new AbortController();
+  const env = setup({});
+  const service = { calls: [], plan: async () => { stopped.abort(); return goodPlan(); } };
+  await assert.rejects(S.planBatchTrees(service, { nodes: tree, describe, modes: modesOf('a', 'b'), requirements: '', userWords: [], base, blocks: env.ports }, stopped.signal), error => error.code === 'stopped');
+  deepEqual(env.log.writes, []);
+  const failing = setup({}, { failWrite: ['r'] });
+  const session = await run(fakeService(goodPlan()), failing.ports);
+  deepEqual(session.unsaved, ['r']);
+  deepEqual(failing.log.writes.sort(), ['a', 'b']);
+  assert.equal(session.has('a'), true);
+  assert.match(briefOf(session, 'a'), /Area: based on 20 ping/);
+  // the plan failing writes nothing either
+  const broken = setup({});
+  await assert.rejects(run({ plan: async () => { throw new S.ResearchPlanError('failed', 'x'); } }, broken.ports));
+  deepEqual(broken.log.writes, []);
+});
+
+test('first run: the cards get their outline, the root the shared part; the run uses what was written', async () => {
+  const { env, service, session } = await first();
+  assert.equal(service.calls.length, 1);
+  assert.equal(service.calls[0].existing, undefined);
+  deepEqual([...env.store.keys()].sort(), ['a', 'b', 'r']);
+  assert.ok(env.store.get('r').includes('> **Shared assumptions**'));
+  assert.ok(env.store.get('b').includes('> - [[Notes/a|Rent]]'));
+  deepEqual(session.prerequisitesOf('b'), ['a']);
+  // the second run, nothing new: reused, no call
+  const again = fakeService(goodPlan());
+  const second = await run(again, env.ports);
+  assert.equal(again.calls.length, 0);
+  deepEqual(session.userTextOf('a'), second.userTextOf('a'));
+});
+
+test('without ports planBatchTrees plans as before and stores nothing', async () => {
+  const service = fakeService(goodPlan());
+  const session = await S.planBatchTrees(service, { nodes: tree, describe, modes: modesOf('a', 'b'), requirements: '', userWords: [], base }, new AbortController().signal);
+  assert.equal(service.calls.length, 1);
+  assert.equal(service.calls[0].existing, undefined);
+  assert.equal(session.has('a'), true);
+  deepEqual(session.unsaved, []);
+});

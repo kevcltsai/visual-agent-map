@@ -3325,7 +3325,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         task: {
           textOnly: !searching && !generateImage,
           webSearchOnly: searching,
-          ...(optionalWeb ? { optionalWebSearch: true, onWebSearchEvent: optionalWeb } : {}),
+          // Annotation runs carry the note: search only, no page fetching, so a URL cannot carry note text out (Codex: see codex-app-server).
+          ...(optionalWeb ? { optionalWebSearch: true, webFetch: false, onWebSearchEvent: optionalWeb } : {}),
           generateImage,
           imageDataUrl,
           searchBudget: searching ? 4 : 0,

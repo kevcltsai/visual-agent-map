@@ -126,6 +126,7 @@ test('markdown call: the annotations run offers the web optionally (optionalWebS
   const { controls } = h.state.runs[0];
   assert.deepEqual(h.state.codexLocal, [false]);
   assert.deepEqual([controls.textOnly, controls.webSearchOnly, controls.optionalWebSearch, controls.searchBudget], [false, true, true, 4]);
+  assert.equal(controls.webFetch, false, 'annotation runs search only: no page fetching, so a URL cannot carry note text out');
   assert.deepEqual(seen, ['item/completed']);
 });
 

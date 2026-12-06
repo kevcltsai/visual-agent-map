@@ -48,6 +48,8 @@ export interface ClaudeTaskControls {
   signal?: AbortSignal;
   searchBudget?: number;
   webSearch?: boolean;
+  /** False: Claude may search but not open pages (`WebSearch` without `WebFetch`). Default true. */
+  webFetch?: boolean;
   onRequest?: (request: unknown) => void;
   onAccepted?: () => void;
   onProgress?: (message: string) => void;
@@ -97,7 +99,15 @@ export function claudeOutputSchema(schema: unknown): unknown {
   return outputSchemaFor(body, true);
 }
 
-export function claudeTaskArgs(model: string, effort: string, schema: unknown, webSearch: boolean): string[] {
+export function claudeTaskArgs(
+  model: string,
+  effort: string,
+  schema: unknown,
+  webSearch: boolean,
+  webFetch = true
+): string[] {
+  // Search only (no page fetching) when a caller cannot trust the text it sends, so a page URL cannot carry that text out.
+  const webTools = webFetch ? "WebSearch,WebFetch" : "WebSearch";
   return [
     "--print",
     "--output-format",
@@ -118,9 +128,9 @@ export function claudeTaskArgs(model: string, effort: string, schema: unknown, w
     JSON.stringify({ mcpServers: {} }),
     "--no-session-persistence",
     // dontAsk denies every tool that is not pre-approved; --tools alone only makes them available.
-    ...(webSearch ? ["--allowedTools", "WebSearch,WebFetch"] : []),
+    ...(webSearch ? ["--allowedTools", webTools] : []),
     "--tools",
-    webSearch ? "WebSearch,WebFetch" : ""
+    webSearch ? webTools : ""
   ];
 }
 
@@ -129,8 +139,14 @@ export function claudeTaskArgs(model: string, effort: string, schema: unknown, w
  * started before the prompt exists. The pre-start and the call build it with this one function, so equal inputs give
  * an equal command.
  */
-export function claudeWarmArgs(model: string, effort: string, schema: unknown, webSearch: boolean): string[] {
-  const args = claudeTaskArgs(model, effort, schema, webSearch);
+export function claudeWarmArgs(
+  model: string,
+  effort: string,
+  schema: unknown,
+  webSearch: boolean,
+  webFetch = true
+): string[] {
+  const args = claudeTaskArgs(model, effort, schema, webSearch, webFetch);
   args[args.indexOf("json")] = "stream-json";
   args.push("--include-partial-messages", "--input-format", "stream-json");
   return args;
@@ -366,7 +382,8 @@ export class ClaudeCodeCliRuntime {
       throw abortError();
     }
     const webSearch = controls.webSearch ?? (controls.searchBudget ?? 0) > 0;
-    let args = claudeTaskArgs(model, effort, outputSchema, webSearch);
+    const webFetch = controls.webFetch !== false;
+    let args = claudeTaskArgs(model, effort, outputSchema, webSearch, webFetch);
     // An image travels as a content block, which only the stream-json input format can carry.
     const image = controls.imageDataUrl ? claudeImageSource(controls.imageDataUrl) : null;
     const observed = !!outputSchema && controls.stream === true && !image && !fallback && !this.streamUnsupported;
@@ -390,7 +407,8 @@ export class ClaudeCodeCliRuntime {
     }
     // A process pre-started for exactly this command only needs the prompt; a different pre-started process stays for its own run.
     const pool = this.options.warmPool;
-    const warmArgs = (pool || steerable) && observed ? claudeWarmArgs(model, effort, outputSchema, webSearch) : null;
+    const warmArgs =
+      (pool || steerable) && observed ? claudeWarmArgs(model, effort, outputSchema, webSearch, webFetch) : null;
     const prepare = (prespawned: boolean): void => {
       // The warm command is also used by a cold steerable observed call.
       if (warmArgs && (prespawned || steerable)) args = warmArgs;

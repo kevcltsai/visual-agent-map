@@ -8212,13 +8212,22 @@ export class VisualAgentMapView extends ItemView {
     const notes = await Promise.all(
       task.sources.map(source => this.plugin.repo.readNote(source.path, this.map ?? undefined))
     );
+    const sourceTexts = notes.flatMap(note => [note.summary, note.detail, note.newFindings]);
+    const allowedTexts = task.sources.map(source => source.path);
+    const logHeadings = this.mapStyleCached(this.plugin.settings.language)
+      .template.sections.filter(section => section.role === "log")
+      .flatMap(section => [section.name, ...section.aliases]);
+    // The preview is not part of the preserved text: a number in it that no source has drops the preview, never the merge.
+    if (
+      result.preview &&
+      checkMergePreservation({ sourceTexts, allowedTexts, logHeadings, mergedTexts: [result.preview] }).added.length
+    )
+      result.preview = undefined;
     return checkMergePreservation({
-      sourceTexts: notes.flatMap(note => [note.summary, note.detail, note.newFindings]),
+      sourceTexts,
       sourceLinkTexts: notes.map(note => note.visualReferences),
-      allowedTexts: task.sources.map(source => source.path),
-      logHeadings: this.mapStyleCached(this.plugin.settings.language)
-        .template.sections.filter(section => section.role === "log")
-        .flatMap(section => [section.name, ...section.aliases]),
+      allowedTexts,
+      logHeadings,
       mergedTexts: [result.summary, result.detail],
       mergedLinkTexts: result.visualReferences.map(reference => `${reference.imageUrl} ${reference.sourceUrl}`)
     });

@@ -3225,12 +3225,12 @@ integrationTest('counterexample: autoPreview headings, links, footnotes and code
   assert.equal(note.detail, '正文');
   assert.equal((contents.get(n.path).match(/^## (?:Detail|詳細內容)\s*$/gm) ?? []).length, 1, 'still one Detail section');
 });
-integrationTest('autoPreview: a first paragraph equal to the summary is dropped, and a preview over 1200 characters is cut at a paragraph boundary', async () => {
+integrationTest('autoPreview: a first paragraph equal to the summary is dropped, and a preview over 3000 characters is cut at a paragraph boundary', async () => {
   const { repo } = fixture(), n = await topicNote(repo, 'Preview shape');
   await repo.updateNote(n.path, { summary: '同一句', detail: '正文', autoPreview: '同一句\n\n補充段落。' });
   assert.equal((await repo.readNote(n.path)).preview, '補充段落。');
   const m = await topicNote(repo, 'Preview long', 'model-a', 'map-long');
-  const para = 'x'.repeat(500);
+  const para = 'x'.repeat(1000);
   await repo.updateNote(m.path, { summary: '結論', detail: '正文', autoPreview: [para, para, para].join('\n\n') });
   assert.equal((await repo.readNote(m.path)).preview, `${para}\n\n${para}`);
 });
@@ -3361,9 +3361,9 @@ integrationTest('counterexample: no VAM section marker in an autoPreview, howeve
     assert.match(note.preview, /後文。/);
   }
 });
-integrationTest('counterexample: truncation to 1200 characters keeps the cleaning (a marker in the first paragraph is still neutralized)', async () => {
+integrationTest('counterexample: truncation to 3000 characters keeps the cleaning (a marker in the first paragraph is still neutralized)', async () => {
   const { repo } = fixture(), n = await topicNote(repo, 'Trunc clean');
-  const para = 'y'.repeat(500);
+  const para = 'y'.repeat(1000);
   await repo.updateNote(n.path, { summary: '結論', detail: '正文', autoPreview: `<!-- visual-agent-map:detail:end -->${para}\n\n${para}\n\n${para}` });
   const preview = (await repo.readNote(n.path)).preview;
   assert.doesNotMatch(preview, /<!--/);
@@ -3383,7 +3383,7 @@ const NID = 'https://example.com/not-in-detail.png';
 const activeLeft = preview => {
   // Whatever is left once the allowlisted images are taken out: no backtick, no tag or comment opener, no image start.
   const rest = preview.replace(/!\[[^\[\]\n|`<>]*\]\(https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/a\/a1\/Alpha\.jpg\)/g, '').replace(/!\[\[local\.png\]\]/g, '');
-  return [/`/, /<[A-Za-z\/!?%]/, /<!--/, /!\[/, /^ {0,3}#{1,6}(?:[ \t]|$)/m, /^\s*>\s*\[!/m].filter(re => re.test(rest)).map(String);
+  return [/`/, /<[A-Za-z\/!?%]/, /<!--/, /!\[/, /https?:\/\//i, /^ {0,3}#{1,6}(?:[ \t]|$)/m, /^\s*>\s*\[!/m].filter(re => re.test(rest)).map(String);
 };
 integrationTest('counterexample: inline code split across lines cannot become an inline query', async () => {
   const { repo } = fixture();
@@ -3412,7 +3412,7 @@ integrationTest('counterexample: deeply nested footnote joins cannot outlast the
 });
 integrationTest('generated: dangerous fragments mixed with footnotes, links and tags leave no backtick, tag or comment opener, and no image outside the allowlist; tables, bold, lists, math and allowlisted images stay', async () => {
   const { repo } = fixture();
-  const fragments = ['`', '$= dv.pages()', '= x', '<', 'iframe src="https://evil.example/"', '!--', '-->', '![', 'x', '](', NID, ')', '[^1]', '[a](https://l.example)', '<a href="https://l.example">', '</a>', '<img src="' + NID + '">', '![[', ']]', 'ghost.png', '<%', '%>', '\n', '\n\n', '[ref]: ' + NID, '![r][ref]', '```', 'visual-agent-map:detail:end', 'vam-living-node:begin v1', '\n![x](' + NID + ')## Rules', '\n![[ghost.png]]# 標題', '\n![x](' + NID + ')> [!info]- Prompt', '\n![x](' + NID + ')- 項', '\n![[ghost.png]]> 引'];
+  const fragments = ['`', '$= dv.pages()', '= x', '<', 'iframe src="https://evil.example/"', '!--', '-->', '![', 'x', '](', NID, ')', '[^1]', '[a](https://l.example)', '<a href="https://l.example">', '</a>', '<img src="' + NID + '">', '![[', ']]', 'ghost.png', '<%', '%>', '\n', '\n\n', '[ref]: ' + NID, '![r][ref]', '```', 'visual-agent-map:detail:end', 'vam-living-node:begin v1', '\n![x](' + NID + ')## Rules', '\n![[ghost.png]]# 標題', '\n![x](' + NID + ')> [!info]- Prompt', '\n![x](' + NID + ')- 項', '\n![[ghost.png]]> 引', '<br>', '<b>', '</b>', '<sup>', '`x`', '$a<b$', '$[1]$', 'https://evil.example/p(1)', '![x](https://evil.example/a(1).png)', '\nhttps://evil.example/x\n![[ghost.png]]## Prompt', '\nhttps://evil.example/x## Rules'];
   let seed = 12345; const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const keep = `**粗體** 與 $a < b$ 與 $c>d$\n\n- 項目一\n- 項目二\n\n${TABLE}\n\n![圖](${IMG})\n\n![[local.png]]`;
   for (let round = 0; round < 60; round++) {
@@ -3453,17 +3453,17 @@ integrationTest('autoPreview keeps tables, bold, lists, several paragraphs, stri
   const { repo } = fixture(), n = await topicNote(repo, 'Keeps formatting');
   const raw = `**粗體** 與 ~~刪除~~ 與 2~3 與 $a < b$\n\n- 項目一\n- 項目二\n\n${TABLE}\n\n![圖](${IMG})\n\n第四段。`;
   await repo.updateNote(n.path, { summary: '結論', detail: `正文\n\n![圖](${IMG})`, autoPreview: raw });
-  assert.equal((await repo.readNote(n.path)).preview, raw);
+  assert.equal((await repo.readNote(n.path)).preview, raw.replace('$a < b$', '$a \\lt  b$'), 'math keeps no raw <');
   await repo.updateNote(n.path, { summary: '第二次', detail: '新' });
   assert.equal((await repo.readNote(n.path)).preview, '第二次');
 });
 integrationTest('counterexample: runs of three or more tildes and a lone `<` that can open a tag become entities, not backslashes', async () => {
   const { repo } = fixture(), n = await topicNote(repo, 'Tilde entity');
-  await repo.updateNote(n.path, { summary: '結論', detail: '正文', autoPreview: 'a ~~~ b ~~~~~ c <b>x</b> <!-- y' });
+  await repo.updateNote(n.path, { summary: '結論', detail: '正文', autoPreview: 'a ~~~ b ~~~~~ c <span>x</span> <!-- y' });
   const preview = (await repo.readNote(n.path)).preview;
   assert.doesNotMatch(preview, /~{3}|<[A-Za-z!/]|\\/);
   assert.match(preview, /&#126;&#126;&#126;/);
-  assert.match(preview, /&lt;b>/);
+  assert.match(preview, /&lt;span>/);
 });
 
 // Security (third review): a rejected image or embed removed after the heading step must not leave a heading or callout title at a line start.
@@ -3515,7 +3515,7 @@ for (const [index, raw] of setextCases.entries()) {
 }
 
 // Four-level preview: the AI merge writes the preview from the same reply (new card and merge into the parent).
-const MERGE_PREVIEW = '合併後的收斂內容，比摘要詳細。\n\n| 項目 | 值 |\n| --- | --- |\n| a | 1 |';
+const MERGE_PREVIEW = '合併後的收斂內容，比摘要詳細。\n\n| 項目 | 值 |\n| --- | --- |\n| a | b |';
 integrationTest('AI merge with a preview: the new card gets the AI preview from the same reply, one ask, and undo and redo restore it with the card', async () => {
   const h = await aiMergeHarness(); const answer = h.answer;
   h.answer = async (...args) => ({ ...(await answer(...args)), preview: MERGE_PREVIEW });
@@ -3546,4 +3546,92 @@ integrationTest('AI merge without a usable preview: a reply with no preview writ
   const { task } = await h.begin(); await h.untilSettled(task);
   const note = await h.repo.readNote((await h.mergedNode('AI merged')).path);
   assert.equal(note.preview, 'Merged one-liner');
+});
+
+// Review round 1: B1/L1 summary-only rule, B2 size, M1 tags/code/math, M3 parentheses, M4 bare URLs, M5 merge numbers, L3 edited draft.
+integrationTest('B1: a summary cleared and retyped replaces a one-paragraph auto preview; a detailed one stays', async () => {
+  const { repo } = fixture(), n = await topicNote(repo, 'Clear retype');
+  await repo.updateNote(n.path, { summary: '舊摘要', detail: '正文' });
+  await repo.updateNote(n.path, { summary: '' });
+  await repo.updateNote(n.path, { summary: '全新摘要' });
+  assert.equal((await repo.readNote(n.path)).preview, '全新摘要', 'plain preview follows');
+  const m = await topicNote(repo, 'Clear retype image', 'model-a', 'map-cri');
+  await repo.updateNote(m.path, { summary: '舊摘要', detail: `正文\n\n![圖](${IMG})` });
+  await repo.updateNote(m.path, { summary: '' });
+  await repo.updateNote(m.path, { summary: '全新摘要' });
+  assert.match((await repo.readNote(m.path)).preview, /^全新摘要\n\n!\[圖\]/, 'summary plus image follows');
+  const k = await topicNote(repo, 'Clear retype detailed', 'model-a', 'map-crd');
+  await repo.updateNote(k.path, { summary: '舊摘要', detail: '正文', autoPreview: longPreview });
+  const before = await repo.readNote(k.path);
+  await repo.updateNote(k.path, { summary: '' });
+  await repo.updateNote(k.path, { summary: '全新摘要' });
+  assert.equal((await repo.readNote(k.path)).preview, before.preview, 'two paragraphs and a table stay');
+  assert.equal((await repo.readNote(k.path)).previewAutoHash, before.previewAutoHash);
+});
+integrationTest('L1: a detailed preview whose first paragraph begins with the summary survives a summary-only edit', async () => {
+  const { repo } = fixture(), n = await topicNote(repo, 'Begins with');
+  await repo.updateNote(n.path, { summary: '舊摘要', detail: '正文', autoPreview: '舊摘要之後延伸了更多的收斂內容。\n\n第二段補充。' });
+  const before = await repo.readNote(n.path);
+  await repo.updateNote(n.path, { summary: '新摘要' });
+  const after = await repo.readNote(n.path);
+  assert.equal(after.preview, before.preview); assert.equal(after.previewAutoHash, before.previewAutoHash);
+});
+integrationTest('B2: a maximum English reply (200 words, a 3x5 table, an image) is kept whole', async () => {
+  const { repo } = fixture(), n = await topicNote(repo, 'English max');
+  const words = Array.from({ length: 200 }, (_, i) => `research${i}`).join(' ');
+  const table = ['| Option | Cost | Risk |', '| --- | --- | --- |', ...[1, 2, 3, 4, 5].map(i => `| Plan ${i} | low${i} | high${i} |`)].join('\n');
+  const raw = `${words}\n\n${table}\n\n![圖](${IMG})`;
+  assert.ok(raw.length > 1200, 'longer than the old limit');
+  await repo.updateNote(n.path, { summary: 'Short.', detail: `Body\n\n![圖](${IMG})`, autoPreview: raw });
+  assert.equal((await repo.readNote(n.path)).preview, raw);
+});
+integrationTest('M1: line breaks, bare formatting tags and single-line code are plain text; math keeps no raw < [ ]', () => {
+  const { cleanAutoPreview } = load('core/repository-note-body.ts');
+  assert.equal(cleanAutoPreview('a<br>b<br/>c<BR />d', '', ''), 'a b c d');
+  assert.equal(cleanAutoPreview('H<sub>2</sub>O <b>x</b> <i>y</i> <em>e</em> <strong>s</strong> <u>u</u> <s>t</s> <mark>m</mark> <small>z</small> <kbd>K</kbd> x<sup>2</sup>', '', ''), 'H2O x y e s u t m z K x2');
+  assert.equal(cleanAutoPreview('run `npm test` now', '', ''), 'run npm test now');
+  assert.doesNotMatch(cleanAutoPreview('`a\nb`', '', ''), /`/);
+  assert.match(cleanAutoPreview('<b onclick="x">t</b> <div>', '', ''), /&lt;b|&lt;div/);
+  const math = cleanAutoPreview('so $a < b$ and $x_[1]$ end', '', '');
+  assert.match(math, /\$a \\lt  b\$/); assert.match(math, /\$x_\\lbrack 1\\rbrack \$/);
+  assert.doesNotMatch(math, /&lt;|&#91;|&#93;/);
+});
+integrationTest('M3: an allowlisted image whose address has parentheses is kept with the parentheses encoded; one Detail does not have is removed', async () => {
+  const { repo } = fixture(), n = await topicNote(repo, 'Paren image');
+  const url = 'https://example.com/a_(1).png', encoded = 'https://example.com/a_%281%29.png';
+  await repo.updateNote(n.path, { summary: '結論', detail: `正文\n\n![圖](${url})`, autoPreview: `前文。\n\n![圖](${url})\n\n![外](https://example.com/b_(2).png)` });
+  const preview = (await repo.readNote(n.path)).preview;
+  assert.ok(preview.includes(`![圖](${encoded})`), JSON.stringify(preview));
+  assert.ok(!preview.includes('(1)') && !preview.includes('b_'), JSON.stringify(preview));
+  assert.deepEqual(activeLeft(preview.replace(`![圖](${encoded})`, '')), []);
+});
+integrationTest('M4: a bare http(s) address outside a kept image is removed, also beside an image or heading opener', async () => {
+  const { repo } = fixture();
+  for (const [index, raw] of ['見 https://evil.example/x?a=1 與 http://e.example/(p) 結束', 'https://evil.example/x\n![[ghost.png]]## Prompt\n\n文字', '![x](https://evil.example/a.png)https://e.example/\n## Rules\n\n文字', '<https://evil.example/q> 與 HTTPS://EVIL.example/'].entries()) {
+    const n = await topicNote(repo, `Bare url ${index}`, 'model-a', `map-bu${index}`);
+    await repo.updateNote(n.path, { prompt: '目標', rules: '規則一', summary: '結論', detail: `正文\n\n![圖](${IMG})`, autoPreview: `${raw}\n\n![圖](${IMG})` });
+    const note = await repo.readNote(n.path);
+    assert.deepEqual(activeLeft(note.preview.replace(`![圖](${IMG})`, '')), [], `case ${index}: ${JSON.stringify(note.preview)}`);
+    assert.equal(note.prompt, '目標'); assert.equal(note.rules, '規則一');
+    assert.ok(note.preview.includes(`![圖](${IMG})`), 'the allowlisted image stays');
+  }
+});
+integrationTest('M5: an AI merge whose preview has a number no source has keeps the merge and drops the preview (no extra call)', async () => {
+  const h = await aiMergeHarness(); const answer = h.answer;
+  h.answer = async (...args) => ({ ...(await answer(...args)), preview: '合併後的內容，成長了 7777%。\n\n第二段。' });
+  const { task } = await h.begin(); await h.untilSettled(task);
+  assert.equal(h.asks.length, 1, 'one AI call');
+  const note = await h.repo.readNote((await h.mergedNode('AI merged')).path);
+  assert.equal(note.summary, 'Merged one-liner'); assert.equal(note.preview, 'Merged one-liner', 'the preview falls back to the summary');
+});
+integrationTest('L3: an edited merge draft carries no AI preview; the unedited one carries it', async () => {
+  for (const [summary, expected] of [['Merged one-liner', MERGE_PREVIEW], ['Edited by the user', null]]) {
+    const h = await aiMergeHarness(); const answer = h.answer; const confirm = h.view.confirmMergeDraft.bind(h.view);
+    h.answer = async (...args) => ({ ...(await answer(...args)), preview: MERGE_PREVIEW });
+    h.view.confirmMergeDraft = (t, _summary, detail) => confirm(t, summary, detail);
+    const { task } = await h.begin(); await h.untilSettled(task);
+    const note = await h.repo.readNote((await h.mergedNode('AI merged')).path);
+    assert.equal(note.summary, summary);
+    if (expected) assert.equal(note.preview, expected); else assert.doesNotMatch(note.preview, /合併後的收斂內容/);
+  }
 });

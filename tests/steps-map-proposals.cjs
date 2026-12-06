@@ -142,7 +142,7 @@ test('outline service: provider path sends the prompt with no schema, logs the s
   assert.equal(prompt, outline.buildOutlineGeneratePrompt({ ...outlineRequest(), today })); assert.equal(model, 'gpt-6-luna'); assert.equal(effort, 'low');
   assert.match(prompt, /Search when the answer depends on facts that change/);
   // requirement change D-2026-12-02: the web is available but optional (web-only sandbox, not text-only, no retrieval required).
-  assert.equal(schema, undefined); assert.equal(controls.textOnly, undefined); assert.equal(controls.webSearch, true); assert.equal(controls.webSearchOnly, true); assert.equal(controls.optionalWebSearch, true); assert.equal(controls.searchBudget, 0);
+  assert.equal(schema, undefined); assert.equal(controls.textOnly, undefined); assert.equal(controls.webSearch, true); assert.equal(controls.webSearchOnly, true); assert.equal(controls.optionalWebSearch, true); assert.equal(controls.webFetch, false); assert.equal(controls.searchBudget, 0);
   const [entry] = fx.log.getEntries();
   assert.equal(entry.step, 'outline-generate@6'); assert.equal(entry.status, 'completed');
 });

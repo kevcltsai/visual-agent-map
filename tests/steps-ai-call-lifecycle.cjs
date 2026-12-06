@@ -129,7 +129,7 @@ for (const kind of Object.keys(KINDS)) {
     assert.equal(model, request.model.replace(/^claude:/, ''));
     assert.equal(effort, 'low');
     assert.equal(schema, spec.schema());
-    if (spec.web) { assert.equal(controls.textOnly, undefined); assert.deepEqual([controls.webSearch, controls.webSearchOnly, controls.optionalWebSearch], [true, true, true]); } else assert.equal(controls.textOnly, true);
+    if (spec.web) { assert.equal(controls.textOnly, undefined); assert.deepEqual([controls.webSearch, controls.webSearchOnly, controls.optionalWebSearch, controls.webFetch], [true, true, true, false]); } else assert.equal(controls.textOnly, true);
     assert.equal(controls.searchBudget, 0);
     assert.ok(controls.signal instanceof AbortSignal); assert.notEqual(controls.signal, external.signal);
     assert.equal(controls.stream, spec.stream ? true : undefined);

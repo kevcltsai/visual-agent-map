@@ -73,7 +73,9 @@ export function providerStepRunner<
             throw new Error("Unsupported Claude model");
         },
         task: {
-          ...(config.web ? { webSearch: true, webSearchOnly: true, optionalWebSearch: true } : { textOnly: true }),
+          ...(config.web
+            ? { webSearch: true, webSearchOnly: true, optionalWebSearch: true, webFetch: false }
+            : { textOnly: true }),
           searchBudget: 0,
           ...(request.imageDataUrl ? { imageDataUrl: request.imageDataUrl } : {}),
           ...(config.stream ? { stream: true } : {}),

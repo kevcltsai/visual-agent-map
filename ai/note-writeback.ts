@@ -11,6 +11,7 @@
 import { bareCalloutLines, titleBareCallouts } from "./callout-titles";
 import { NOTE_LANGUAGES, translate, type NoteLanguage } from "../i18n";
 import { fencedLines, normalizeDetailHeadings } from "./markdown-blocks";
+import { neutralizeAiMarkdown } from "./markdown-neutralize";
 import { withoutSourceIdentity } from "./result-utils";
 import { sectionLookup, standardTemplate, type DetailTemplate } from "./detail-templates";
 import { isResearchNotesHeading } from "./section-aliases";
@@ -615,9 +616,11 @@ function composeTop(input: WritebackInput): WritebackResult {
   let cursor = 0;
   const inserts: WritebackInsert[] = [];
   for (const item of plan) {
+    // Last, as in intakeAiMarkdown: a line left out above (log, placeholder, footnote, known source) can put a backtick next to `= …`.
+    const text = neutralizeAiMarkdown(item.text, { topicCard: true });
     detail += old.slice(cursor, item.at);
-    inserts.push({ offset: detail.length, text: item.text });
-    detail += item.text;
+    inserts.push({ offset: detail.length, text });
+    detail += text;
     cursor = item.at;
   }
   detail += old.slice(cursor);

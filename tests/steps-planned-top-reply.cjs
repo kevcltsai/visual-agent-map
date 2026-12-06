@@ -191,3 +191,22 @@ test('two footnotes of the reply with one label but different text are both kept
   assert.equal(new Set(labels).size, labels.length, detail);
   assert.ok(detail.includes(`Two [^${/^\[\^(\d+)\]: third/m.exec(detail)[1]}]`), detail);
 });
+
+// The AI text is made safe before it is arranged; leaving a line out afterwards must not put a backtick next to a Dataview `= …` / `$= …`.
+const { neutralizeAiMarkdown } = load('ai/markdown-neutralize.ts');
+for (const planned of [true, false])
+  test(`a line left out of a ${planned ? 'planned' : 'plain'} top write never joins a backtick and an inline script`, () => {
+    const oldDetail = `### ${N[0]}\n\nMine one.\n\n### ${N[4]}\n\n- https://old.example/a\n\n### ${N[5]}\n\n- 2026-01-01　mine`;
+    const query = '$= dv.container.innerHTML = 1`';
+    const replies = {
+      definition: `### ${N[0]}\n\nText \`\n[^1]: https://new.example/b\n${query}`,
+      source: `### ${N[4]}\n\n- new \`\n- https://old.example/a\n${query}`,
+      ...(planned ? { placeholder: `### ${N[0]}\n\nText \`\nNo new content this time\n${query}` } : {})
+    };
+    for (const [name, reply] of Object.entries(replies)) {
+      const result = W.composeWriteback({ mode: 'top', oldDetail, aiDetail: neutralizeAiMarkdown(reply, { topicCard: true }), planned, summary: 'S', template: T, language: 'en', now: new Date(2026, 11, 7) });
+      assert.equal(result.ok, true, name);
+      assert.ok(result.detail.includes('dv.container'), `${name}: the text itself is written`);
+      assert.doesNotMatch(result.detail, /`[\s>]*\$?=/, name);
+    }
+  });

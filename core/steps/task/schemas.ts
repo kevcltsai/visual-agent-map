@@ -107,7 +107,8 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
-  // Required, because models skip an optional field; the parser still accepts a reply without it and the note falls back to the summary.
+  // Required, because models skip an optional field; the parser still accepts a reply without it
+  // (the note falls back to the summary), though a CLI that checks the schema first makes the model send the reply again.
   if (wantsNotePreview(context))
     return {
       schema: {

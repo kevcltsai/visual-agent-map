@@ -3712,6 +3712,7 @@ integrationTest('R3-B2/R4-M1: a link or wikilink whose label is only a number sh
   assert.equal(clean(`營收 1200[1]${url}，成長 30%[2]${url}`), '營收 1200[1]，成長 30%[2]');
   for (const label of ['1', '12', '1,2', '1-3', '1;2', '**1**', '2024', '1,200', '123'])
     assert.equal(clean(`營收 1200[${label}]${url}。`), `營收 1200[${label}]。`, label);
+  assert.equal(cleanAutoPreview(`營收 1200[1]${url}。`, '', ''), '營收 1200&#91;1&#93;。', 'the brackets are written as entities');
   assert.equal(clean(`營收 1200[[1]]${url}。`), '營收 1200[1]。');
   assert.equal(clean(`營收 1200[^1]${url}。`), '營收 1200。', 'a footnote label is dropped like a footnote reference');
   assert.equal(clean(`營收 [12]${url} 億，排名第 [3]${url}`), '營收 [12] 億，排名第 [3]');

@@ -4584,7 +4584,7 @@ export class VisualAgentMapView extends ItemView {
           referenceDelivery: "direct",
           outputLanguage,
           rules: "",
-          ...aiModeOptions("standard", "research")
+          ...aiModeOptions("standard", "research", this.plugin.settings.mapChatFindImages)
         });
       });
     })().catch(error => errorNotice(error));
@@ -6637,7 +6637,7 @@ export class VisualAgentMapView extends ItemView {
           root,
           children,
           {
-            ...aiModeOptions(request.aiMode ?? "quick", "subtopic"),
+            ...aiModeOptions(request.aiMode ?? "quick", "subtopic", this.plugin.settings.mapChatFindImages),
             referenceGroups: [],
             // The style no longer becomes the new map's default (#44), so the research carries it.
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -6856,7 +6856,7 @@ export class VisualAgentMapView extends ItemView {
           top,
           children,
           {
-            ...aiModeOptions(request.aiMode ?? "quick", "subtopic"),
+            ...aiModeOptions(request.aiMode ?? "quick", "subtopic", this.plugin.settings.mapChatFindImages),
             referenceGroups: [],
             ...request.researchOptions,
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -19446,7 +19446,7 @@ export class VisualAgentMapView extends ItemView {
         signal,
         outputLanguage: language,
         rules: "",
-        ...aiModeOptions(mode, "research"),
+        ...aiModeOptions(mode, "research", this.plugin.settings.mapChatFindImages),
         addCharts: charts
       },
       accepted,
@@ -22863,18 +22863,22 @@ export class VisualAgentMapView extends ItemView {
         });
         // The dialog and the map chat set the research choices for the whole batch; only "retry with another provider" does
         // not, so each topic then runs in the mode its own note stores: Quick without the web and without charts, Standard with both.
+        const findImages = this.plugin.settings.mapChatFindImages;
         const choicesFor = (note: Note): TaskOptions =>
           request.researchMode !== undefined
             ? {
                 // The mode follows the override (local = Quick), so a Quick run gets the Quick prompt and no charts.
-                ...aiModeOptions(noteAiMode(request.researchMode), "research"),
+                // visualMode follows the "find images" setting for Standard (on/off) and is off for Quick, for every entry.
+                ...aiModeOptions(noteAiMode(request.researchMode), "research", findImages),
                 researchMode: request.researchMode,
                 researchDepth: request.researchDepth ?? "normal",
-                // Images the user asked for in the chat are a rule (VISUAL_ON); the dialog's Standard default lets the AI judge.
-                visualMode: request.imagesRequired ? "on" : request.imageSearch ? "auto" : "off",
+                // Only the map chat sets imagesRequired (the user asked for pictures in this reply): it forces them on for Standard.
+                ...(request.imagesRequired && noteAiMode(request.researchMode) === "standard"
+                  ? { visualMode: "on" as const }
+                  : {}),
                 ...shared
               }
-            : { ...aiModeOptions(noteAiMode(note.researchMode), "research"), ...shared };
+            : { ...aiModeOptions(noteAiMode(note.researchMode), "research", findImages), ...shared };
         // A retry replaces the failure state of the batch it came from (a running batch is never touched).
         if (retryBatchKey && this.plugin.expansionBatches.get(retryBatchKey)?.status !== "running")
           this.plugin.expansionBatches.delete(retryBatchKey);
@@ -25834,11 +25838,7 @@ export class VisualAgentMapView extends ItemView {
         void this.plugin.saveSettings();
       },
       findImages: () => this.plugin.settings.mapChatFindImages,
-      setFindImages: on => {
-        if (this.plugin.settings.mapChatFindImages === on) return;
-        this.plugin.settings.mapChatFindImages = on;
-        void this.plugin.saveSettings();
-      },
+      openFindImagesSettings: () => this.plugin.openSettingsTab(),
       improvePrompt: (draft, signal) => this.improveChatPrompt(draft, signal),
       replyUndoState: token => this.chatReplyUndoState(token as TransactionEntry),
       undoReply: token => this.undoChatReply(token as TransactionEntry),

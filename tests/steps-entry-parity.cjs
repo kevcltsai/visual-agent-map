@@ -14,10 +14,8 @@ const { VisualAgentMapView } = replay.load(
   { window: { setTimeout, clearTimeout }, CSS: { escape: s => s } }
 );
 
-// Fields an entry may leave different on purpose. Image finding (visualMode) is decided separately from this ticket.
+// Fields an entry may leave different on purpose. visualMode is not one of them: it follows the global find-images setting.
 const ALLOWED = {
-  // Image finding is a separate decision (own mockup); not compared here.
-  visualMode: 'image finding is handled separately from entry parity',
   // The single-card runs carry their own control objects, not research settings.
   signal: 'abort wiring, not a research setting',
   runStyle: 'the style of the card, resolved per card',
@@ -32,11 +30,11 @@ const NOTE = { title: 'Topic', prompt: 'MY PROMPT', detail: '## 概述\n內容',
 const NODE = { id: 'a', path: 'a.md', parentId: null, title: 'Topic' };
 const MAP = { id: 'map1', title: 'Topic map', nodes: [NODE], aiMode: 'standard', outputLanguage: 'en' };
 
-function fixture() {
+function fixture(findImages = true) {
   const calls = [];
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), {
     plugin: {
-      settings: { language: 'zh-TW', cliModel: 'm' },
+      settings: { language: 'zh-TW', cliModel: 'm', mapChatFindImages: findImages },
       repo: { readNote: async () => NOTE },
       topicRuns: { isBusy: () => false },
       confirmAiUsage: async (_model, run) => { await run(); return true; }
@@ -60,34 +58,35 @@ function fixture() {
 }
 
 // Every entry resolves to the settings its single-card run is started with.
-const ENTRIES = {
+const ENTRIES = (findImages = true) => ({
   'topic chat / AI 探索': async () => {
-    const { view, calls } = fixture();
+    const { view, calls } = fixture(findImages);
     await view.runTopicChatResearch(NODE, NOTE, 'standard', 'en', '', new AbortController().signal);
     return calls[0];
   },
   're-run with Standard': async () => {
-    const { view, calls } = fixture();
+    const { view, calls } = fixture(findImages);
     view.rerunStandard(NODE);
     await new Promise(resolve => setImmediate(resolve));
     return calls[0];
   },
   'batch card (research all / multi-select / chat / retry)': async () => {
-    const { view, calls } = fixture();
+    const { view, calls } = fixture(findImages);
     await view.researchChild(
       NODE,
       new AbortController().signal,
       () => {},
-      { referenceGroups: MAP_GROUPS, ...aiModeOptions('standard', 'research') },
+      { referenceGroups: MAP_GROUPS, ...aiModeOptions('standard', 'research', findImages) },
       true
     );
     return calls[0];
   }
-};
+});
 
-test('every research entry sends the card note prompt, the map sources, the same mode and the same output language', async () => {
+for (const findImages of [true, false])
+test(`every research entry sends the card note prompt, the map sources, the same mode and the same output language (find images ${findImages ? 'on' : 'off'})`, async () => {
   const results = {};
-  for (const [name, build] of Object.entries(ENTRIES)) results[name] = await build();
+  for (const [name, build] of Object.entries(ENTRIES(findImages))) results[name] = await build();
   const names = Object.keys(results);
   const keys = ['researchMode', 'researchDepth', 'mapAiMode', 'outputLanguage'];
   for (const name of names) {
@@ -95,6 +94,7 @@ test('every research entry sends the card note prompt, the map sources, the same
     assert.ok(options, `${name}: no research started`);
     assert.ok(String(options.task).startsWith('MY PROMPT'), `${name}: the note's own prompt is used (task: ${options.task})`);
     assert.deepEqual(JSON.parse(JSON.stringify(options.referenceGroups)), MAP_GROUPS, `${name}: map reference sources`);
+    assert.equal(options.visualMode, findImages ? 'on' : 'off', `${name}: visualMode follows the find-images setting`);
     for (const key of keys) assert.deepEqual(options[key], results[names[0]][key], `${name}: ${key} differs from ${names[0]}`);
   }
   // No other research field may differ unless it is listed with its reason.

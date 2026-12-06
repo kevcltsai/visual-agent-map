@@ -27,13 +27,14 @@ export interface AiModeOptions {
 
 /**
  * Everything the task context needs for a mode. A research uses the standard answer format ("normal"); the follow-up
- * research of a new subtopic always uses the short overview ("fast") for both modes. Only Standard may look for images.
+ * research of a new subtopic always uses the short overview ("fast") for both modes. Only Standard may look for images, and it
+ * does when the "find images when researching" setting (`findImages`) is on: "on" or "off", never the AI's own call.
  */
-export function aiModeOptions(mode: MapAiMode, kind: "research" | "subtopic"): AiModeOptions {
+export function aiModeOptions(mode: MapAiMode, kind: "research" | "subtopic", findImages = true): AiModeOptions {
   return {
     researchMode: researchModeOf(mode),
     researchDepth: kind === "research" ? "normal" : "fast",
-    visualMode: mode === "standard" ? "auto" : "off",
+    visualMode: mode === "standard" && findImages ? "on" : "off",
     mapAiMode: mode
   };
 }

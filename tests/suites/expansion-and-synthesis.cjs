@@ -316,12 +316,12 @@ integrationTest('structural two-level child creation stores shallow-research set
   await view.createChildBatch(parent, [
     { title: 'A', task: 'Research A', contribution: '' },
     { title: 'A1', task: 'Research A1', contribution: '', parentTitle: 'A' }
-  ], { researchMode: 'research', researchDepth: 'normal', visualMode: 'auto', referenceGroups: [] });
+  ], { researchMode: 'research', researchDepth: 'normal', visualMode: 'on', referenceGroups: [] });
   const saved = await repo.readMap(mapPath);
   assert.deepEqual(researched, []);
   for (const node of saved.nodes.slice(1)) {
     const note = await repo.readNote(node.path);
-    assert.equal('researchDepth' in note, false); assert.equal(note.researchMode, 'local', 'a new subtopic starts as Quick (D-2026-10-244)'); assert.equal(note.visualMode, 'auto');
+    assert.equal('researchDepth' in note, false); assert.equal(note.researchMode, 'local', 'a new subtopic starts as Quick (D-2026-10-244)'); assert.equal(note.visualMode, 'on');
   }
 });
 integrationTest('guided child creation stores shallow-research settings without dispatching', async () => {
@@ -1264,7 +1264,7 @@ integrationTest('multi research runs selected topics in the background with the 
   assert.equal(h.plugin.activeTasks.has(h.key), false);
 });
 integrationTest('multi research dialog: Standard runs every topic as research with images even when its note stored local; Quick runs standard notes as local', async () => {
-  for (const [picked, stored, expected, mode, charts] of [['research', 'local', 'auto', 'standard', true], ['local', 'research', 'off', 'quick', false]]) {
+  for (const [picked, stored, expected, mode, charts] of [['research', 'local', 'on', 'standard', true], ['local', 'research', 'off', 'quick', false]]) {
     const h = await multiResearchHarness(['A', 'B']);
     for (const n of h.nodes) await h.repo.updateNote(n.path, { researchMode: stored });
     h.view.selection.replaceMulti(h.nodes.map(n => n.id));
@@ -1280,7 +1280,7 @@ integrationTest('multi research without a mode override (retry with another prov
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.retryWithOtherProvider(h.nodes, 'model-b');
   await until(() => h.runs.length === 2);
-  assert.equal(h.runs.find(r => r.title === 'A').options.researchMode, 'research'); assert.equal(h.runs.find(r => r.title === 'A').options.visualMode, 'auto');
+  assert.equal(h.runs.find(r => r.title === 'A').options.researchMode, 'research'); assert.equal(h.runs.find(r => r.title === 'A').options.visualMode, 'on');
   assert.equal(h.runs.find(r => r.title === 'B').options.researchMode, 'local');
   h.finish.get('A')(); h.finish.get('B')();
 });
@@ -1368,12 +1368,12 @@ for (const [name, from, to, expected] of [
     h.finish.get('sharpen')(); await pending;
   });
 }
-integrationTest('multi research with image search runs each topic with auto visual mode', async () => {
+integrationTest('multi research with image search runs each topic with visual mode on (the find-images setting)', async () => {
   const h = await multiResearchHarness(['Img']);
   h.view.selection.replaceMulti([h.nodes[0].id]);
   await h.view.startMultiResearch({ ...h.request, imageSearch: true });
   await until(() => h.runs.length === 1);
-  assert.equal(h.runs[0].options.visualMode, 'auto');
+  assert.equal(h.runs[0].options.visualMode, 'on');
   h.finish.get('Img')(); await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
 });
 integrationTest('multi research without requirements uses the topic prompt alone and web search maps to research', async () => {
@@ -2289,7 +2289,7 @@ integrationTest('S7: expansion subtopic research follows the AI mode: Quick = lo
   assert.equal((await repo.readNote(second[0].path)).researchMode, 'local', 'the research, once it writes, stores the mode it ran in');
   await view.startShallowResearch(parent, second, standard);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
-  assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', addCharts: true }]);
+  assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'fast', visualMode: 'on', mapAiMode: 'standard', addCharts: true }]);
   assert.equal(view.shallowChildOptions, undefined, 'the web checkbox helper for subtopic research is gone');
 });
 
@@ -2912,7 +2912,7 @@ integrationTest('AI mode: a research stores the mode it ran in on the topic (Qui
   let note = await h.repo.readNote(h.topic.path);
   assert.equal(note.researchMode, 'research'); assert.equal(note.summary, 'Summary 1'); assert.equal('researchDepth' in note, false);
   const context = h.contexts.at(-1);
-  assert.deepEqual(plain([context.researchMode, context.researchDepth, context.visualMode, context.mapAiMode]), ['research', 'normal', 'auto', 'standard']);
+  assert.deepEqual(plain([context.researchMode, context.researchDepth, context.visualMode, context.mapAiMode]), ['research', 'normal', 'on', 'standard']);
   const action = h.view.history.undo(); await action.undo();
   note = await h.repo.readNote(h.topic.path);
   assert.deepEqual(plain([note.researchMode, note.summary]), ['local', 'Old summary'], 'undo brings back the Quick mode with the old result');
@@ -2978,7 +2978,7 @@ integrationTest('Re-run with Standard: one usage confirmation, Standard options,
   assert.deepEqual(plain(confirms), [(await h.repo.readNote(h.topic.path)).model], 'the usual usage confirmation, for the topic\'s model');
   const context = h.contexts[0];
   assert.equal(context.task, 'A stored custom prompt', "the card's own prompt (same as every other entry), no extra requirements");
-  assert.deepEqual(plain([context.researchMode, context.researchDepth, context.visualMode, context.mapAiMode, context.referenceGroups]), ['research', 'normal', 'auto', 'standard', []]);
+  assert.deepEqual(plain([context.researchMode, context.researchDepth, context.visualMode, context.mapAiMode, context.referenceGroups]), ['research', 'normal', 'on', 'standard', []]);
   let note = await h.repo.readNote(h.topic.path);
   assert.deepEqual(plain([note.researchMode, note.summary]), ['research', 'Standard summary']);
   const action = h.view.history.undo(); await action.undo();
@@ -3013,7 +3013,7 @@ integrationTest('multi research without overrides runs each topic in its own not
   const shape = options => plain([options.researchMode, options.researchDepth, options.visualMode, options.mapAiMode, options.addCharts]);
   assert.deepEqual(shape(byTitle['Quick note']), ['local', 'normal', 'off', 'quick', false]);
   assert.deepEqual(shape(byTitle['Old note']), ['local', 'normal', 'off', 'quick', false], 'an older note without research-mode is Quick');
-  assert.deepEqual(shape(byTitle['Standard note']), ['research', 'normal', 'auto', 'standard', true]);
+  assert.deepEqual(shape(byTitle['Standard note']), ['research', 'normal', 'on', 'standard', true]);
   for (const run of h.runs) assert.match(run.options.task, /Be brief$/);
   for (const name of h.finish.keys()) h.finish.get(name)();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
@@ -3022,7 +3022,7 @@ integrationTest('multi research without overrides runs each topic in its own not
   chat.view.selection.replaceMulti(chat.nodes.map(n => n.id));
   await chat.view.startMultiResearch({ researchMode: 'research', researchDepth: 'deep', requirements: '', imageSearch: true });
   await until(() => chat.runs.length === 1);
-  assert.deepEqual(plain([chat.runs[0].options.researchMode, chat.runs[0].options.researchDepth, chat.runs[0].options.visualMode, chat.runs[0].options.addCharts]), ['research', 'deep', 'auto', true]);
+  assert.deepEqual(plain([chat.runs[0].options.researchMode, chat.runs[0].options.researchDepth, chat.runs[0].options.visualMode, chat.runs[0].options.addCharts]), ['research', 'deep', 'on', true]);
   assert.equal(chat.runs[0].options.mapAiMode, 'standard', 'a chat research override carries its mode so the right prompt is used');
   const quick = await multiResearchHarness(['Chat quick topic']);
   quick.view.selection.replaceMulti(quick.nodes.map(n => n.id));

@@ -20,8 +20,8 @@ async function harness(topics, plugin = {}) {
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
   await app.vault.create(MAP, core.serializeMap(mapDoc));
   const nodes = [];
-  for (const [title, model, source, reasoning] of topics) {
-    const created = await repo.createNote(title, model, mapDoc, MAP, source, reasoning ? { reasoning } : {});
+  for (const [title, model, source, reasoning, researchMode] of topics) {
+    const created = await repo.createNote(title, model, mapDoc, MAP, source, { ...(reasoning ? { reasoning } : {}), ...(researchMode ? { researchMode } : {}) });
     mapDoc.nodes.push(created);
     nodes.push(created);
   }
@@ -193,22 +193,59 @@ test('merging with no upper topic uses the current model choice, not a direct re
   assert.deepEqual({ ...await h.view.mergeModel(null) }, { model: 'cur-x', reasoning: 'high' });
 });
 
-// map-chat-hard-rules 01: images the user asked for are a rule (VISUAL_ON); the dialog's Standard default stays "auto".
-test('a batch with imagesRequired runs every topic with visualMode on; the dialog Standard default stays auto', async () => {
+// Find images is one setting (mapChatFindImages): every research entry's Standard research runs with visualMode on when it is on and off when
+// it is off; Quick never searches images. Only a chat reply where the user asked for pictures (imagesRequired) may force Standard on.
+async function visualModesOf(findImages, request, topics = [['A', 'gpt-6-luna', 'workspace'], ['B', 'gpt-6-luna', 'workspace']]) {
   const seen = [];
   const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };
-  const h = await harness([['A', 'gpt-6-luna', 'workspace'], ['B', 'gpt-6-luna', 'workspace']], {
+  const h = await harness(topics, {
     askModel: async (context, _model, _reasoning, _signal, _exchange, accepted) => { seen.push(context.visualMode); accepted?.(); return reply; }
   });
+  h.view.plugin.settings.mapChatFindImages = findImages;
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
-  await h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: true, imagesRequired: true });
+  await h.view.startMultiResearch({ requirements: '', ...request });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
-  assert.deepEqual(seen, ['on', 'on']);
-  seen.length = 0;
-  h.view.selection.replaceMulti(h.nodes.map(node => node.id));
-  await h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: true });
-  await until(() => seen.length === 2 && h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
-  assert.deepEqual(seen, ['auto', 'auto']);
+  return seen;
+}
+const STANDARD = { researchMode: 'research', researchDepth: 'normal' };
+const QUICK = { researchMode: 'local', researchDepth: 'normal' };
+test('find images setting: the multi-select dialog, research-all and the chat (no images asked) follow the setting for Standard, whatever imageSearch says', async () => {
+  for (const [findImages, expected] of [[true, 'on'], [false, 'off']]) {
+    assert.deepEqual(await visualModesOf(findImages, { ...STANDARD, imageSearch: true }), [expected, expected], `dialog, setting ${findImages}`);
+    assert.deepEqual(await visualModesOf(findImages, { ...STANDARD }), [expected, expected], `research-all sends no imageSearch, setting ${findImages}`);
+    assert.deepEqual(await visualModesOf(findImages, { ...STANDARD, imageSearch: false }), [expected, expected], `chat without images, setting ${findImages}`);
+  }
+});
+test('find images setting: Quick never searches images, with the setting on', async () => {
+  assert.deepEqual(await visualModesOf(true, { ...QUICK, imageSearch: true }), ['off', 'off']);
+  assert.deepEqual(await visualModesOf(true, { ...QUICK, imageSearch: true, imagesRequired: true }), ['off', 'off']);
+});
+test('find images setting: a chat reply that asked for images forces Standard on even with the setting off', async () => {
+  assert.deepEqual(await visualModesOf(false, { ...STANDARD, imageSearch: true, imagesRequired: true }), ['on', 'on']);
+});
+test('find images setting: a provider retry (no mode in the request) follows each note mode and the setting', async () => {
+  const topics = [['A', 'gpt-6-luna', 'workspace', undefined, 'research'], ['B', 'gpt-6-luna', 'workspace']];
+  assert.deepEqual(await visualModesOf(true, {}, topics), ['on', 'off'], 'a Standard note follows the setting; a Quick note never searches');
+  assert.deepEqual(await visualModesOf(false, {}, topics), ['off', 'off']);
+});
+test('find images setting: aiModeOptions (topic chat, re-run, subtopic follow-up) gives on/off for Standard and off for Quick, never auto', () => {
+  const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
+  for (const kind of ['research', 'subtopic']) {
+    assert.equal(aiModeOptions('standard', kind, true).visualMode, 'on');
+    assert.equal(aiModeOptions('standard', kind, false).visualMode, 'off');
+    assert.equal(aiModeOptions('quick', kind, true).visualMode, 'off');
+    assert.equal(aiModeOptions('quick', kind, false).visualMode, 'off');
+  }
+  assert.equal(aiModeOptions('standard', 'research').visualMode, 'on', 'the setting defaults to on');
+});
+test('find images setting: the quality group All on / All off set find images, diagrams and reasoning together', async () => {
+  const { VisualAgentMapSettingTab } = load('main.ts', { obsidian });
+  const plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {}, rereadAllViews() {} };
+  const tab = { plugin, updateKeepingFocus() {} };
+  await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, false);
+  assert.deepEqual([plugin.settings.mapChatFindImages, plugin.settings.addDiagramsAfterResearch, plugin.settings.cliReasoning], [false, false, 'low']);
+  await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, true);
+  assert.deepEqual([plugin.settings.mapChatFindImages, plugin.settings.addDiagramsAfterResearch, plugin.settings.cliReasoning], [true, true, 'high']);
 });
 
 // map-chat-hard-rules 03: the model of a batch is taken once when it starts; a switch while it runs changes the next batch only.

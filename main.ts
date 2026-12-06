@@ -2973,6 +2973,13 @@ export default class VisualAgentMapPlugin extends Plugin {
       stillOff: () => !this.settings.mapChatRecords
     });
   }
+  /** Opens this plugin's page in the Obsidian settings window (used by the map chat's find-images status line). */
+  openSettingsTab(): void {
+    const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+    if (!setting) return;
+    setting.open();
+    setting.openTabById(this.manifest.id);
+  }
   async changeLanguage(value: unknown): Promise<boolean> {
     const next = uiLocale(value);
     if (this.languageSwitchPending || next === this.settings.language) return false;

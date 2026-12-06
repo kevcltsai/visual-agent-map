@@ -541,7 +541,13 @@ for (const mode of ['merge', 'top', 'fresh']) {
       if (mode === 'top') assert.ok(language === 'en' ? planned.includes('only what this synthesis newly found') && planned.includes('(###)') && planned.includes('Do not rewrite or repeat the existing note') : planned.includes('只回傳本次整合的新發現') && planned.includes('不要重寫或重複現有筆記'));
       if (mode === 'top' || mode === 'fresh') assert.ok(language === 'en' ? /do not write an update log section/i.test(planned) : planned.includes('不要寫更新紀錄段'));
       if (mode === 'fresh') assert.ok(language === 'en' ? planned.includes('complete knowledge page') : planned.includes('完整知識頁'));
-      if (mode === 'merge') assert.ok(planned.includes(language === 'en' ? 'When a new finding disagrees with the existing Detail, keep both statements' : '本次發現與現有 Detail 不一致時，兩種說法都保留'), 'the merge conflict rule stays');
+      if (mode === 'merge') {
+        // G4: a planned merge has no keep-both rule (it contradicted "keep only this run's value"); the unplanned one keeps it.
+        const keepBoth = language === 'en' ? 'When a new finding disagrees with the existing Detail, keep both statements' : '本次發現與現有 Detail 不一致時，兩種說法都保留';
+        assert.ok(!planned.includes(keepBoth), 'a planned merge has no keep-both rule');
+        assert.ok(plain.includes(keepBoth), 'the unplanned merge keeps the conflict rule');
+        assert.ok(planned.includes(language === 'en' ? 'Write the same figure once' : '同一個數字只寫一次'), 'the planned merge writes a figure once');
+      }
       assert.ok(language === 'en' ? planned.includes('If the UI offers draft review') : planned.includes('若介面提供確認草稿'));
     }
   });

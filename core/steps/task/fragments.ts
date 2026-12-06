@@ -52,6 +52,12 @@ import GeneralTaskFreshZH from "./general-task-fresh.zh.md";
 import GeneralTaskFreshEN from "./general-task-fresh.en.md";
 import ConflictRuleZH from "./conflict-rule.zh.md";
 import ConflictRuleEN from "./conflict-rule.en.md";
+import PlanConflictRuleZH from "./plan-conflict-rule.zh.md";
+import PlanConflictRuleEN from "./plan-conflict-rule.en.md";
+import PlanTopValuesZH from "./plan-top-values.zh.md";
+import PlanTopValuesEN from "./plan-top-values.en.md";
+import LabelAncestorsPlanZH from "./label-ancestors-plan.zh.md";
+import LabelAncestorsPlanEN from "./label-ancestors-plan.en.md";
 import SynthesizeTopZH from "./synthesize-top.zh.md";
 import SynthesizeTopEN from "./synthesize-top.en.md";
 import SynthesizeFreshZH from "./synthesize-fresh.zh.md";
@@ -124,6 +130,10 @@ const DETAIL_STRUCTURE_TEMPLATE: FragmentPair = { zh: DetailStructureZH, en: Det
 export const GENERAL_TASK: FragmentPair = pair(GeneralTaskZH, GeneralTaskEN);
 /** Update-mode fragments (note style recipe): merge keeps GENERAL_TASK/SYNTHESIZE plus the conflict rule; top and fresh replace them. */
 export const CONFLICT_RULE: FragmentPair = pair(ConflictRuleZH, ConflictRuleEN);
+/** A planned run states each figure once with this run's value, so it gets this rule in place of the keep-both one. */
+export const PLAN_CONFLICT_RULE: FragmentPair = pair(PlanConflictRuleZH, PlanConflictRuleEN);
+export const PLAN_TOP_VALUES: FragmentPair = pair(PlanTopValuesZH, PlanTopValuesEN);
+export const LABEL_ANCESTORS_PLAN: FragmentPair = pair(LabelAncestorsPlanZH, LabelAncestorsPlanEN);
 /** A template, not text: {@link voiceBaseline} fills its `{{terms}}` placeholder (the zh file only). */
 const VOICE_BASELINE_TEMPLATE: FragmentPair = { zh: VoiceBaselineZH, en: VoiceBaselineEN };
 const VOICE_BASELINE_TAIWAN: FragmentPair = pair(VoiceBaselineTaiwanZH, VoiceBaselineTaiwanEN);

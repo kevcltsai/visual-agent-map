@@ -261,6 +261,8 @@ export interface MapChatImageItem {
   /** Title of the card the picture was put into; set once it was. */
   inserted?: string;
 }
+/** Why a place_image that ran the picture suitability check ended without a picture: no picture fit, the check timed out, or the check failed (both retryable). */
+export type ChatImageCheckCode = "none-fits" | "check-timeout" | "check-failed";
 /**
  * The picture search of one card of a `find_images`: it ends with the first loadable picture put into the card, or with a reason.
  * The blocks of a reply are shown as one result under it; a later message does not drop them.
@@ -280,6 +282,8 @@ export interface MapChatImages {
   state: "searching" | "ready" | "empty" | "failed" | "stopped";
   /** Why the search failed. */
   reason?: string;
+  /** Set by a place_image with the suitability check when it ended without a picture (see {@link ChatImageCheckCode}); the caller words it. */
+  code?: ChatImageCheckCode;
   /** The search has started (a searching block that is not running waits for one of the free places). */
   running?: boolean;
   /** Empty, or the one picture that was put into the card. */

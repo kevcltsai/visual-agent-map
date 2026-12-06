@@ -340,3 +340,204 @@ test('findCanvas: parent abort listener is removed after completion and on stop'
     assert.ok(removed >= 1);
   }
 });
+
+// place_image with the optional picture suitability check (port lookAtCanvasImage): a model looks before the picture is written.
+const urls = n => Array.from({ length: n }, (_, i) => ({ url: `https://example.org/p${i + 1}.png`, title: `P${i + 1}`, source: '' }));
+const lookWorld = verdicts => {
+  const w = canvasWorld();
+  w.looks = [];
+  w.fetched = [];
+  w.ports.fetchBytes = async url => { w.fetched.push(url); return PNG.slice(0); };
+  w.ports.lookAtCanvasImage = look => new Promise((resolve, reject) => {
+    const entry = { look, resolve, reject };
+    w.looks.push(entry);
+    const next = verdicts && verdicts[w.looks.length - 1];
+    if (next !== undefined) setImmediate(() => (next instanceof Error ? reject(next) : resolve(next)));
+  });
+  return w;
+};
+const run = async (w, found = urls(6)) => {
+  const f = await w.canvas();
+  await flush();
+  w.searches[0].resolve(found);
+  return f;
+};
+
+test('look: the first picture that fits is written, after one look with the words and the checked bytes', async () => {
+  const w = lookWorld([{ fits: true }]);
+  const f = await run(w);
+  assert.equal(await f.placed, 'img-1');
+  assert.equal(w.looks.length, 1);
+  assert.equal(w.looks[0].look.query, 'a red barn');
+  assert.equal(w.looks[0].look.mime, 'image/png');
+  assert.equal(w.looks[0].look.data.byteLength, PNG.byteLength);
+  assert.equal(w.looks[0].look.signal.aborted, false);
+  assert.equal(canvasWrites(w)[0][2].url, 'https://example.org/p1.png');
+  assert.equal(w.settles.at(-1).patch.state, 'ready');
+  assert.equal(w.finder.running, 0);
+});
+
+test('look: a picture that does not fit, and an unreadable reply, go to the next one; the third that fits is written', async () => {
+  const w = lookWorld([{ fits: false }, { unreadable: true }, { fits: true }]);
+  const f = await run(w);
+  assert.equal(await f.placed, 'img-1');
+  assert.equal(w.looks.length, 3);
+  assert.equal(canvasWrites(w)[0][2].url, 'https://example.org/p3.png');
+});
+
+test('look: at most 3 pictures are looked at; none fits writes nothing and settles empty with the code none-fits', async () => {
+  const w = lookWorld([{ fits: false }, { fits: false }, { fits: false }, { fits: true }]);
+  const f = await run(w);
+  assert.equal(await f.placed, null);
+  assert.equal(w.looks.length, 3, 'the 4th is never looked at');
+  assert.equal(canvasWrites(w).length, 0);
+  assert.equal(w.fetched.length, 3, 'nothing beyond the third look is downloaded');
+  assert.equal(w.settles.at(-1).patch.state, 'empty');
+  assert.equal(w.settles.at(-1).patch.code, 'none-fits');
+  assert.equal(f.block.code, 'none-fits');
+});
+
+test('look: a failed download is not a look; up to 6 candidates are tried to find 3 to look at', async () => {
+  const w = lookWorld([{ fits: false }, { fits: false }, { fits: false }]);
+  w.ports.fetchBytes = async url => { w.fetched.push(url); if (/p[12]\.png$/.test(url)) throw new Error('down'); return PNG.slice(0); };
+  const f = await run(w);
+  assert.equal(await f.placed, null);
+  assert.deepEqual(w.fetched.map(u => u.slice(-6)), ['p1.png', 'p2.png', 'p3.png', 'p4.png', 'p5.png'], 'two failed downloads, then three looks');
+  assert.equal(w.looks.length, 3);
+  const v = lookWorld([{ fits: true }]);
+  v.ports.fetchBytes = async url => { v.fetched.push(url); if (!/p6\.png$/.test(url)) throw new Error('down'); return PNG.slice(0); };
+  const g = await run(v, urls(8));
+  assert.equal(await g.placed, 'img-1', 'the 6th candidate is still tried');
+  assert.equal(v.fetched.length, 6, 'the 7th and 8th candidates are never tried');
+  assert.equal(canvasWrites(v)[0][2].url, 'https://example.org/p6.png');
+  const x = lookWorld([]);
+  x.ports.fetchBytes = async () => { throw new Error('down'); };
+  const h = await run(x);
+  assert.equal(await h.placed, null);
+  assert.equal(x.looks.length, 0);
+  assert.equal(x.settles.at(-1).patch.code, undefined, 'no look happened, so it is plain empty, not none-fits');
+  assert.equal(x.settles.at(-1).patch.state, 'empty');
+});
+
+test('look: a bytes-refused picture is not a look either', async () => {
+  const w = lookWorld([{ fits: true }]);
+  w.ports.fetchBytes = async url => (/p1\.png$/.test(url) ? new Uint8Array([1, 2, 3, 4]).buffer : PNG.slice(0));
+  const f = await run(w);
+  assert.equal(await f.placed, 'img-1');
+  assert.equal(w.looks.length, 1);
+  assert.equal(canvasWrites(w)[0][2].url, 'https://example.org/p2.png');
+});
+
+test('look: a provider error stops the search at once (no next picture), writes nothing, code check-failed', async () => {
+  const w = lookWorld([new Error('provider down'), { fits: true }]);
+  const f = await run(w);
+  assert.equal(await f.placed, null);
+  assert.equal(w.looks.length, 1);
+  assert.equal(w.fetched.length, 1);
+  assert.equal(canvasWrites(w).length, 0);
+  assert.equal(w.settles.at(-1).patch.state, 'failed');
+  assert.equal(w.settles.at(-1).patch.code, 'check-failed');
+  assert.equal(f.block.code, 'check-failed');
+  assert.equal(w.finder.running, 0);
+});
+
+test('look: a look past 60 s stops the search, aborts the look, writes nothing, code check-timeout; a late reply is dropped', async () => {
+  const timers = [];
+  const timed = load('experiences/visual-map/chat-image-finder.ts', {}, { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; } });
+  const w = lookWorld();
+  w.finder = new timed.ChatImageFinder(w.ports);
+  w.canvas = (direction = 'a red barn') => w.finder.findCanvas({ id: 'm', nodes: [] }, w.state.chat, direction, timed.newChatImageBatch());
+  const f = await run(w);
+  await flush();
+  assert.equal(w.looks.length, 1);
+  const limit = timers.find(t => t.ms === 60000 && !t.cleared);
+  assert.ok(limit, 'the look has a 60 s limit');
+  limit.fn();
+  assert.equal(await f.placed, null);
+  assert.equal(w.looks[0].look.signal.aborted, true, 'the look is told to stop');
+  w.looks[0].resolve({ fits: true });
+  await flush();
+  assert.equal(canvasWrites(w).length, 0, 'the late reply writes nothing');
+  assert.equal(w.looks.length, 1, 'no further picture is looked at');
+  assert.equal(w.settles.at(-1).patch.state, 'failed');
+  assert.equal(w.settles.at(-1).patch.code, 'check-timeout');
+  assert.equal(w.finder.running, 0);
+});
+
+test('look: Stop, a map change or a closed view during a look writes nothing, looks at no further picture, and a late reply is dropped', async () => {
+  const cases = {
+    stop: (w, f) => f.block.stop(),
+    map: w => { w.state.mapId = 'other'; },
+    closed: w => { w.state.closed = true; },
+    chain: (w, f, c) => c.abort()
+  };
+  for (const [name, act] of Object.entries(cases)) {
+    const w = lookWorld();
+    const chain = new AbortController();
+    const f = await w.finder.findCanvas({ id: 'm', nodes: [] }, w.state.chat, 'a red barn', newChatImageBatch(), chain.signal);
+    await flush();
+    w.searches[0].resolve(urls(6));
+    await flush();
+    assert.equal(w.looks.length, 1, name);
+    act(w, f, chain);
+    w.looks[0].resolve({ fits: true });
+    assert.equal(await f.placed, null, name);
+    assert.equal(canvasWrites(w).length, 0, name);
+    assert.equal(w.looks.length, 1, `${name}: no next look`);
+    assert.equal(w.fetched.length, 1, `${name}: no next download`);
+    assert.equal(w.settles.some(s => s.patch.code), false, `${name}: no check code reported`);
+    assert.equal(w.finder.running, 0, name);
+  }
+});
+
+test('look: a Stop while the look is out ends the wait without the reply; a rejected late reply is swallowed', async () => {
+  const w = lookWorld();
+  const f = await run(w);
+  await flush();
+  f.block.stop();
+  assert.equal(await f.placed, null);
+  w.looks[0].reject(new Error('late'));
+  await flush();
+  assert.equal(canvasWrites(w).length, 0);
+});
+
+test('look: Stop or a map change between the look reply and the write also writes nothing (checked after each reply)', async () => {
+  const w = lookWorld();
+  const f = await run(w);
+  await flush();
+  w.state.mapId = 'other';
+  w.looks[0].resolve({ fits: true });
+  assert.equal(await f.placed, null);
+  assert.equal(canvasWrites(w).length, 0);
+});
+
+test('look: a Stop before the first look (during the download) writes nothing and makes no look', async () => {
+  const w = lookWorld([{ fits: true }]);
+  let release;
+  w.ports.fetchBytes = () => new Promise(resolve => { release = () => resolve(PNG.slice(0)); });
+  const f = await run(w);
+  await flush();
+  f.block.stop();
+  release();
+  assert.equal(await f.placed, null);
+  assert.equal(w.looks.length, 0);
+  assert.equal(canvasWrites(w).length, 0);
+});
+
+test('look: without the port the behaviour is today\'s: no look, the first downloaded picture is written, at most 3 candidates', async () => {
+  const w = canvasWorld();
+  const fetched = [];
+  w.ports.fetchBytes = async url => { fetched.push(url); return /p[123]\.png$/.test(url) ? new Uint8Array([1, 2, 3, 4]).buffer : PNG.slice(0); };
+  const f = await w.canvas();
+  await flush();
+  w.searches[0].resolve(urls(6));
+  assert.equal(await f.placed, null, 'the 4th candidate is never tried');
+  assert.equal(fetched.length, 3);
+  assert.equal(w.settles.at(-1).patch.code, undefined);
+  const v = canvasWorld();
+  const g = await v.canvas();
+  await flush();
+  v.searches[0].resolve(urls(6));
+  assert.equal(await g.placed, 'img-1');
+  assert.equal(canvasWrites(v)[0][2].url, 'https://example.org/p1.png');
+});

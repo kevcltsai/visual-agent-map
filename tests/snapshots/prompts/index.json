@@ -766,6 +766,21 @@
       "language": "zh-CN",
       "schema": false
     },
+    "image-suitability.en": {
+      "builder": "core/steps/image-suitability/step.ts imageSuitabilityStep",
+      "language": "en",
+      "schema": false
+    },
+    "image-suitability.zh": {
+      "builder": "core/steps/image-suitability/step.ts imageSuitabilityStep",
+      "language": "zh-TW",
+      "schema": false
+    },
+    "image-suitability.zh-CN": {
+      "builder": "core/steps/image-suitability/step.ts imageSuitabilityStep",
+      "language": "zh-CN",
+      "schema": false
+    },
     "map-chat-ai-found-cards.en": {
       "builder": "core/map-chat-service.ts buildMapChatPrompt (cards of another map that the AI found, with an injection attempt)",
       "language": "en",

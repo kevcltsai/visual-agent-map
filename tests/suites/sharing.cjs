@@ -1243,8 +1243,8 @@ test('ebook build: the ebook bundle imports no map code; its stylesheet takes on
   for (const text of [bundle.SHARE_EBOOK_JS, bundle.SHARE_EBOOK_CSS]) assert.doesNotMatch(text, /(?<!#)vam-node\b|vam-workspace|vam-canvas|vam-edge|vam-read-map|<\/script|<!--/);
   const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   const ebookCss = fs.readFileSync(path.join(root, 'experiences/sharing/ebook/ebook.css'), 'utf8');
-  assert.equal(bundle.SHARE_EBOOK_CSS, tools.composeViewerCss(ebookCss, styles, ['vam-sample-summary', 'vam-sample-detail']), 'run npm run build: viewer-bundle.generated.ts is stale');
-  const picked = tools.extractViewerRules(styles, ['vam-sample-summary', 'vam-sample-detail']).map(item => item.text).join('\n');
+  assert.equal(bundle.SHARE_EBOOK_CSS, tools.composeViewerCss(ebookCss, styles, ['vam-sample-summary', 'vam-sample-detail', 'vam-figure']), 'run npm run build: viewer-bundle.generated.ts is stale');
+  const picked = tools.extractViewerRules(styles, ['vam-sample-summary', 'vam-sample-detail', 'vam-figure']).map(item => item.text).join('\n');
   assert.ok(picked.includes('.vam-sample-detail'));
   assert.doesNotMatch(picked, /\.vam-(node|toolbar|edge|inspector|card-)/);
   assert.equal(tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles), tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles, undefined), 'the default allow list is the map viewer');

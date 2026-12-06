@@ -102,4 +102,5 @@ export interface Note extends PipelineFields {
   /** Written only: `research-retrieved-at`, when a Standard research last retrieved from the web (ISO, replaced each time). readNote leaves it unset. */
   researchRetrievedAt?: string;
 }
-export type NotePatch = Partial<Note>;
+/** `autoPreview` is write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
+export type NotePatch = Partial<Note> & { autoPreview?: string };

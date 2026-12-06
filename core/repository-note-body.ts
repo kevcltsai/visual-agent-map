@@ -472,6 +472,65 @@ export const readPreviewAutoHash = (value: unknown): string =>
 const LEGACY_PREVIEW_BLOCK_START = /^(?:#|>|-|\*|\+|\||<|!|```|\d+[.)])/;
 const LEGACY_PREVIEW_IMAGE = /^!\[[^\]]*\]\(https?:\/\/[^)\s]+\)$/;
 
+/** Longest AI preview that is written (characters); a longer one is cut at a paragraph boundary. */
+const AUTO_PREVIEW_MAX = 1200;
+const EMBED_WIKI = /!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]/g;
+const EMBED_IMAGE = /!\[[^\]\n]*\]\((<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g;
+
+/**
+ * The AI's longer preview, made safe to store: it keeps only images the final Detail already has (Markdown images by image
+ * key, `![[…]]` by target), turns links into plain text, drops footnotes and code blocks, turns heading lines into bold, drops a
+ * first paragraph equal to the summary and cuts at a paragraph boundary over 1200 characters. "" = nothing left to write.
+ * The caller has already run neutralizeAiMarkdown on the text.
+ */
+export function cleanAutoPreview(raw: string, detail: string, summary: string): string {
+  const lines = raw.replace(/\r\n?/g, "\n").split("\n");
+  const code = fencedLines(lines);
+  const images = imageKeysIn(detail);
+  const embeds = new Set([...detail.matchAll(EMBED_WIKI)].map(match => match[1].trim()));
+  const kept: string[] = [];
+  lines.forEach((line, index) => {
+    if (code[index] || /^\s*\[\^[^\]\n]+\]:/.test(line)) return;
+    const text = line
+      .replace(EMBED_WIKI, (match, target: string) => (embeds.has(target.trim()) ? match : ""))
+      .replace(EMBED_IMAGE, (match, url: string) => (images.has(imageKey(url)) ? match : ""))
+      .replace(/\[\^[^\]\n]+\]/g, "")
+      .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) => alias || target)
+      .replace(/(?<!!)\[([^\]\n]*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g, "$1")
+      .replace(/<\/?a(?:\s[^>]*)?>/gi, "")
+      .replace(/^\s{0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/, "**$1**");
+    if (line.trim() && !text.trim()) return;
+    kept.push(text);
+  });
+  let paragraphs = normalizePreviewText(kept.join("\n")).split("\n\n").filter(Boolean);
+  if (paragraphs[0] !== undefined && normalizePreviewText(paragraphs[0]) === normalizePreviewText(summary))
+    paragraphs = paragraphs.slice(1);
+  const out: string[] = [];
+  let size = 0;
+  for (const paragraph of paragraphs) {
+    size += paragraph.length + (out.length ? 2 : 0);
+    if (size > AUTO_PREVIEW_MAX) break;
+    out.push(paragraph);
+  }
+  return out.join("\n\n");
+}
+
+/**
+ * A summary-only write (no new Detail) leaves the preview alone when it is an auto-written one (its hash matches) that is
+ * more than the old summary: it does not start with the old summary. A preview that begins with the old summary follows the
+ * new summary as before.
+ */
+export function detailedPreviewKept(current: string, hash: string, oldSummary: string): boolean {
+  if (!/^v1:/.test(hash) || isPlaceholder(current)) return false;
+  const paragraphs = normalizePreviewText(current).split("\n\n");
+  const old = normalizePreviewText(isPlaceholder(oldSummary) ? "" : oldSummary);
+  for (let k = 1; k <= paragraphs.length; k++) {
+    const auto = paragraphs.slice(0, k).join("\n\n");
+    if (previewHash(auto) === hash) return !old || !auto.startsWith(old);
+  }
+  return false;
+}
+
 /** What a new summary does to the preview: the new preview text (null = leave it) and the hash to store. */
 export function followedPreview(
   current: string,

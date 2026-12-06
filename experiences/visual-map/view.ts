@@ -14286,7 +14286,7 @@ export class VisualAgentMapView extends ItemView {
       }
     });
   }
-  private recordNoteWrite(path: string, before: Note, after: Note, fields: (keyof NotePatch)[], label: string): void {
+  private recordNoteWrite(path: string, before: Note, after: Note, fields: (keyof Note)[], label: string): void {
     const oldValues: NotePatch = {},
       newValues: NotePatch = {};
     for (const field of fields) {

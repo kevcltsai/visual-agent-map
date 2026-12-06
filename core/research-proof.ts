@@ -23,7 +23,7 @@ const MAX_EDIT_CHARS = 6000;
 // Reading a note's text: which parts a replacement may never touch.
 // ---------------------------------------------------------------------------------------------------------------------
 
-const FENCE_PREFIX = "(?:[ \\t]*(?:>|[-*+]|\\d{1,9}[.)])[ \\t]*)*";
+const FENCE_PREFIX = "(?:[ \\t]*(?:>|[-*+]|\\d{1,9}[.)]))*[ \\t]*";
 const FENCE_OPEN = new RegExp(`^${FENCE_PREFIX}(\`{3,}|~{3,})`);
 const FENCE_CLOSE = new RegExp(`^${FENCE_PREFIX}(\`{3,}|~{3,})[ \\t]*$`);
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
@@ -270,7 +270,39 @@ const numberTokens = (value: string): Set<string> =>
       .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
       .match(/\d+(?:\.\d+)?/g) ?? []
   );
-const urlSet = (value: string): Set<string> => new Set(findUrls(value).map(match => match.readings[0]));
+const BARE_SCHEME_URL = /\b[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s<>"'`]+/g;
+const WWW_URL = /\bwww\.[^\s<>"'`]+/gi;
+const INLINE_DESTINATION = /\]\(\s*(<[^>\n]*>|[^\s)]*)/g;
+const REFERENCE_DEFINITION = /^[ \t]{0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(<[^>\n]*>|\S+)/gm;
+const ATTRIBUTE_DESTINATION =
+  /\b(?:href|src|srcset|data|poster|action|formaction|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/gi;
+const AUTOLINK = /<([A-Za-z][A-Za-z0-9+.-]*:[^\s<>]*|[^\s@<>]+@[^\s<>]+)>/g;
+const cleanDestination = (value: string): string =>
+  value
+    .replace(/^<|>$/g, "")
+    .trim()
+    .replace(/[.,;:!?)\]>"']+$/, "");
+/**
+ * Every place a text can send the reader or the renderer to: web addresses of any scheme and case, link and image
+ * destinations (inline, reference definitions, `<a href>`, `<img src>` and other attributes), autolinks and `www.` addresses.
+ * A replacement may add none that the text it replaces did not have.
+ */
+const destinationSet = (value: string): Set<string> => {
+  const found = new Set<string>();
+  const add = (raw: string | undefined): void => {
+    const destination = cleanDestination(raw ?? "");
+    if (destination) found.add(destination);
+  };
+  for (const match of findUrls(value)) match.readings.forEach(add);
+  for (const match of value.matchAll(BARE_SCHEME_URL)) add(match[0]);
+  for (const match of value.matchAll(WWW_URL)) add(match[0]);
+  for (const match of value.matchAll(INLINE_DESTINATION)) add(match[1]);
+  for (const match of value.matchAll(REFERENCE_DEFINITION)) add(match[1]);
+  for (const match of value.matchAll(ATTRIBUTE_DESTINATION)) add(match[1] ?? match[2] ?? match[3]);
+  for (const match of value.matchAll(AUTOLINK)) add(match[1]);
+  return found;
+};
+const markerCount = (value: string): number => value.match(new RegExp(MARKER.source, "gi"))?.length ?? 0;
 const footnoteSet = (value: string): Set<string> => new Set(value.match(FOOTNOTE_MARK) ?? []);
 const linkTarget = (inner: string): string =>
   (inner.split("|")[0].split("#")[0].split("^")[0].trim().split("/").pop() ?? "").trim();
@@ -389,7 +421,7 @@ export function checkProofReply(
     if (scan.guarded.some(([from, to]) => start < to && end > from)) return "protected";
     if (edit.field === "detail" && card.reduced && end > scan.coreEnd) return "not-shown";
     if (!isSubset(numberTokens(replace), sentNumbers)) return "new-number";
-    if (!isSubset(urlSet(replace), urlSet(find))) return "new-url";
+    if (!isSubset(destinationSet(replace), destinationSet(find))) return "new-url";
     if (!isSubset(footnoteSet(replace), footnoteSet(find))) return "new-footnote";
     const allowedLinks = new Set([...titles, ...linkSet(find)]);
     if (!isSubset(linkSet(replace), allowedLinks)) return "new-link";
@@ -417,8 +449,11 @@ export function checkProofReply(
     const was = `${texts.summary}\n${texts.detail}`;
     const now = `${after.summary}\n${after.detail}`;
     if (!isSubset(numberTokens(now), new Set([...numberTokens(was), ...sentNumbers]))) return "new-number";
-    if (!isSubset(urlSet(now), urlSet(was))) return "new-url";
+    if (!isSubset(destinationSet(now), destinationSet(was))) return "new-url";
     if (!isSubset(footnoteSet(now), footnoteSet(was))) return "new-footnote";
+    // Two touching edits can build together what neither holds alone: check the assembled texts for markers and links too.
+    if (markerCount(now) > markerCount(was)) return "marker";
+    if (!isSubset(linkSet(now), new Set([...titles, ...linkSet(was)]))) return "new-link";
     const reported = numberTokens(card.reported.map(entry => entry.value).join("\n"));
     const kept = [...numberTokens(was)].filter(token => reported.has(token));
     if (!isSubset(new Set(kept), numberTokens(now))) return "lost-reported";

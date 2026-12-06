@@ -210,7 +210,7 @@ test('seam: a replacement that puts a backtick next to = or $= gets a zero-width
 });
 
 test('neutralise last: the pass runs over the whole changed text, so a tag a replacement writes is neutralised', () => {
-  const result = one([edit('oven', 'detail', 'Install: 8,000.', 'Install: 8,000 <iframe src="x"></iframe>')]);
+  const result = one([edit('oven', 'detail', 'Install: 8,000.', 'Install: 8,000 <iframe></iframe>')]);
   assert.equal(result.applied.length, 1);
   assert.equal(/<iframe/.test(result.cards[0].detail), false);
   assert.ok(result.cards[0].detail.includes('<​iframe'));
@@ -431,4 +431,64 @@ test('check: owner cards come before citing cards in the result even when a citi
   cards.unshift(breakeven);
   const result = check([FIX.table, FIX.rent], { cards }, currentOf(cards));
   assert.deepEqual(plain(result.cards.map(card => card.id)), ['rent', 'breakeven']);
+});
+
+// ---- security review of 30f284913 ----
+const INSTALL = 'Install: 8,000.';
+test('rule: a replacement may not add any link, image or embed destination its find did not have (new-url)', () => {
+  const bad = [
+    'Install: see [a](HTTPS://evil.example/x).',
+    'Install: see [a](//evil.example/x).',
+    'Install: see [a](ftp://evil.example/x).',
+    'Install: see [a](javascript:alert(1)).',
+    'Install: see [a](<//evil.example/x y>).',
+    'Install: ![a](https://evil.example/p.png)',
+    'Install: ![a](//evil.example/p.png)',
+    'Install: see [a][r]\n\n[r]: //evil.example/x',
+    'Install: <a href="//evil.example/x">a</a>',
+    "Install: <img src='//evil.example/p.png'>",
+    'Install: <https://evil.example/x>',
+    'Install: <HTTP://evil.example/x>',
+    'Install: <mailto:a@evil.example>',
+    'Install: see HTTPS://evil.example/x'
+  ];
+  for (const replace of bad) assert.deepEqual(reasons(one([edit('oven', 'detail', INSTALL, replace)])), ['new-url'], replace);
+});
+
+test('rule: a destination the find already had may stay; a wikilink to a sent card stays', () => {
+  const cards = cardsData();
+  cards[1].detail = cards[1].detail.replace(INSTALL, 'Install: 8,000, see [shop](//shop.example/a) and ![p](https://shop.example/p.png).');
+  const result = check([issue('number', [edit('oven', 'detail', 'Install: 8,000, see [shop](//shop.example/a)', 'Install: 8,000, see [shop](//shop.example/a) [[Rent]]')])], { cards }, currentOf(cards));
+  assert.deepEqual(reasons(result), []);
+  assert.equal(result.applied.length, 1);
+});
+
+test('rule: two touching edits that together form a marker, a new link or a new destination are listed on the assembled text', () => {
+  const pairs = [
+    [edit('oven', 'detail', 'Install', 'Install <!-'), edit('oven', 'detail', ': 8,000', '- hi: 8,000'), 'marker'],
+    [edit('oven', 'detail', 'Install', 'Install ['), edit('oven', 'detail', ': 8,000', '[Secret]]: 8,000'), 'new-link'],
+    [edit('oven', 'detail', 'Install', 'Install [x]('), edit('oven', 'detail', ': 8,000', '//evil.example/p): 8,000'), 'new-url']
+  ];
+  for (const [a, b, reason] of pairs) {
+    const result = check([issue('number', [a, b])], undefined, undefined);
+    assert.deepEqual(reasons(result), [reason], reason);
+    assert.equal(result.cards.length, 0);
+  }
+  // Summary field too.
+  const result = check([issue('number', [edit('oven', 'summary', 'A deck', 'A [['), edit('oven', 'summary', ' oven costs', 'Secret]] oven costs')])]);
+  assert.deepEqual(reasons(result), ['new-link']);
+});
+
+test('regex: a long run of list or quote marks is scanned in linear time and fences are still seen after the same prefixes', () => {
+  for (const line of ['- '.repeat(40) + 'x', '> '.repeat(40) + 'x', '1. '.repeat(40) + 'x', '-\t'.repeat(40) + 'x']) {
+    const started = Date.now();
+    S.scanProofText(`${line}\n\ntext`);
+    S.proofShownDetail(`### Core\n\n${line}\n\n### Sources\n\n[^1]: a`);
+    assert.ok(Date.now() - started < 500, `slow: ${line.slice(0, 6)}`);
+  }
+  for (const prefix of ['', '> ', '- ', '  - ', '1. ', '> - ', '>> ', '- > ', '1) > - ']) {
+    const scan = S.scanProofText(`${prefix}\`\`\`\ncode 12\n${prefix}\`\`\`\nplain`);
+    assert.ok(scan.guarded.length > 0 || scan.structure.length > 0, `prefix ${JSON.stringify(prefix)}`);
+    assert.ok(scan.structure.includes('code 12'), `prefix ${JSON.stringify(prefix)}`);
+  }
 });

@@ -28,16 +28,13 @@ export function hasResearchedChild(nodes: readonly PlanNode[], id: string): bool
   return nodes.some(node => node.parentId === id && node.researched);
 }
 
-export type ResearchAllMode = "local" | "web";
-
 export interface ResearchAllMenuEntry {
-  kind: "local" | "web" | "stop";
+  kind: "start" | "stop";
 }
 
-/** The map menu's entries under 「建立分析樹」: while a run is on one stop entry; else local first (only when the map has sources), then web. */
-export function researchAllMenu(running: boolean, hasMapSources: boolean): ResearchAllMenuEntry[] {
-  if (running) return [{ kind: "stop" }];
-  return hasMapSources ? [{ kind: "local" }, { kind: "web" }] : [{ kind: "web" }];
+/** The toolbar key's entries: while a run is on one stop entry; else one start entry (no web choice: the AI decides). */
+export function researchAllMenu(running: boolean): ResearchAllMenuEntry[] {
+  return running ? [{ kind: "stop" }] : [{ kind: "start" }];
 }
 
 /** One run per key (research-all:<map path>), each with its own AbortController. */

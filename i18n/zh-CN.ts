@@ -47,8 +47,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.command_annotations_run": "执行这份笔记的 AI 注解",
   "ui.command_build_analysis_tree": "新建 Bottom-up 分析树",
   "ui.analysis_build_title": "新建 Bottom-up 分析树",
-  "ui.research_all_local": "全部研究：只用已有资料",
-  "ui.research_all_web": "全部研究：上网补足",
   "ui.research_all_stop": "停止全部研究",
   "ui.research_all": "全部研究",
   "ui.research_all_already_running": "这张地图已在执行全部研究。",
@@ -2331,8 +2329,8 @@ export const zhCN: Record<TranslationKey, string> = {
     "只使用本次提供的议题与来源背景，不要搜索网络或读取其他文件。若现有数据无法支持答案，明确写出“现有数据不足”及缺少什么，不得用模型记忆补成确定事实或编造来源。",
   "research.web":
     "需要外部事实时即可搜索，搜索次数与来源数没有固定上限。只要合理的新搜索仍可能解决会影响判断的不确定性，就继续查证；答案已有足够支撑或后续搜索的预期价值偏低时停止。明确列出仍未解的缺口。",
-  "research.web_required":
-    "这次研究必须联网。议题目前的 Detail 没有来源，或写着“尚未查证”时，要先搜索才能停止，并引用查到的来源。不得以“本次未进行外部搜索”之类的说明就结束；要么搜索，要么明确说明无法连上网络。",
+  "research.web_judgement":
+    "是否联网由你自己判断。答案取决于会变动或具体的事实（数字、日期、价格、人名、产品、近期事件，或用户说“最新”“今年”“今天”）时要搜索；只有不随时间变的概念，或纯改写、重新整理已给的文字，才可以不查。不确定就查。需要最新事实的议题，不得以“本次未进行外部搜索”之类的说明就结束：要么搜索，要么明确说明无法连上网络。",
   "ui.essential_context_exceeds_budget":
     "这个议题的根议题与路径太长，无法放进同一次请求。请缩小范围（缩短标题或选较浅的议题）；程序未省略任何内容，也未发出请求。",
   "ui.source_context_exceeds_budget": "来源脉络超过本次任务预算。请减少来源内容；程序未省略任何内容。",

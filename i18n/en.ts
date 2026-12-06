@@ -49,8 +49,6 @@ export const en = {
   "ui.command_annotations_run": "Run AI annotations in this note",
   "ui.command_build_analysis_tree": "Build Bottom-up analysis tree",
   "ui.analysis_build_title": "Build Bottom-up analysis tree",
-  "ui.research_all_local": "Research all: use existing data only",
-  "ui.research_all_web": "Research all: search the web to fill gaps",
   "ui.research_all_stop": "Stop research all",
   "ui.research_all": "Research all",
   "ui.research_all_already_running": "Research all is already running on this map.",
@@ -2479,8 +2477,8 @@ export const en = {
     'Use only the provided topic and source context. Do not search the web or read other files. If the available evidence cannot support an answer, explicitly write "Insufficient information" and identify what is missing; do not present model memory or invented sources as verified facts.',
   "research.web":
     "Search when external facts are needed. There is no fixed query or source count. Continue while a likely useful search can resolve a decision-relevant uncertainty; stop when the answer is sufficiently supported or further searches have low expected value. Identify unresolved gaps.",
-  "research.web_required":
-    'This research must use the web. If the topic\'s current Detail cites no source, or says it is not verified yet, search before you stop and cite what you found. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
+  "research.web_judgement":
+    "Decide yourself whether to search the web. Search when the answer depends on facts that change or are specific (numbers, dates, prices, names, products, recent events, or the user says latest, this year or today). Skip the search only for timeless concepts or for pure rewriting or reorganising of the given text. When unsure, search. Do not finish with a note such as \"no external search was done\" for a topic that needs current facts: search, or say plainly that the web could not be reached.",
   "ui.essential_context_exceeds_budget":
     "The root and path of this topic are too long for one request. Narrow the scope (shorter titles or a shallower topic); nothing was cut and nothing was sent.",
   "ui.source_context_exceeds_budget":

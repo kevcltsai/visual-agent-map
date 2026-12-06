@@ -26,10 +26,10 @@ export function researchGuidance(context: TaskContext, language: ContentLanguage
   );
   if (context.researchMode === "local") return `${depth} ${translate(language, "research.local")}`;
   const web = `${depth} ${translate(language, "research.web")}`;
-  // A standard research (Research mode, whatever its answer length) must search; the service also checks it did. Every helper request (synthesis, merge, decompose) keep the text above.
+  // A standard research or expansion decides by itself whether to search (the judgement rule); helper requests keep the text above.
   const standard = (context.mode ?? "task") === "task";
   if (!standard) return web;
-  const required = `${web} ${translate(language, "research.web_required")}`;
+  const judged = `${web} ${translate(language, "research.web_judgement")}`;
   // Asked for the original text: the service fetches the raw file the provider opens, so the model is told to open it, not copy it.
-  return wantsFullText(context) ? `${required} ${translate(language, "research.full_text")}` : required;
+  return wantsFullText(context) ? `${judged} ${translate(language, "research.full_text")}` : judged;
 }

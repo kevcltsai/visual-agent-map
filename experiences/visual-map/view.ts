@@ -280,7 +280,6 @@ import {
   researchAllMenu,
   runResearchAll,
   type ResearchAllLeafOutcome,
-  type ResearchAllMode,
   type ResearchAllPorts
 } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
@@ -7438,8 +7437,8 @@ export class VisualAgentMapView extends ItemView {
     button.addEventListener("click", () => this.whenEditing(() => this.startPromptRun()));
   }
   /**
-   * The toolbar's 「⚗ 全部研究」 beside 全部執行 (owner 2026-12-03, moved out of ⋯): with no map sources it starts the web run at
-   * once, with sources it asks which one; while it runs it is 「■ 停止全部研究」.
+   * The toolbar's 「⚗ 全部研究」 beside 全部執行 (owner 2026-12-03, moved out of ⋯): it starts the run at once (no web choice: the AI
+   * decides); while it runs it is 「■ 停止全部研究」.
    */
   private renderResearchAllButton(parent: HTMLElement): void {
     if (!this.map) return;
@@ -7452,32 +7451,13 @@ export class VisualAgentMapView extends ItemView {
     button.setAttr("aria-label", label);
     button.setAttr("title", label);
     if (running) button.addClass("is-running");
-    button.addEventListener("click", event => {
-      // Looked at again on the press: the run may have ended or the sources changed since the header was drawn.
-      const entries = researchAllMenu(
-        this.researchAllRuns.isRunning(this.researchAllKey()),
-        this.researchAllHasSources()
-      );
-      if (entries[0]?.kind === "stop") {
+    button.addEventListener("click", () => {
+      // Looked at again on the press: the run may have ended since the header was drawn.
+      if (researchAllMenu(this.researchAllRuns.isRunning(this.researchAllKey()))[0]?.kind === "stop") {
         this.stopResearchAll();
         return;
       }
-      if (entries.length === 1) {
-        void this.startResearchAll("web");
-        return;
-      }
-      const menu = this.newMenu();
-      for (const entry of entries) {
-        if (entry.kind === "stop") continue;
-        const mode = entry.kind;
-        menu.addItem(item =>
-          item
-            .setTitle(t(mode === "local" ? "ui.research_all_local" : "ui.research_all_web"))
-            .setIcon("flask-conical")
-            .onClick(() => void this.startResearchAll(mode))
-        );
-      }
-      this.showMenuUnder(menu, event);
+      void this.startResearchAll();
     });
   }
   /** Runs a card-tool action unless a presentation is on: a presentation is read-only, so these entries do nothing. */
@@ -15543,21 +15523,12 @@ export class VisualAgentMapView extends ItemView {
     }
     // 全部研究 hides with the header: its choices go straight into ⋯ (no second menu).
     if (header.querySelector(".vam-research-all"))
-      for (const entry of researchAllMenu(
-        this.researchAllRuns.isRunning(this.researchAllKey()),
-        this.researchAllHasSources()
-      )) {
-        if (entry.kind === "stop")
-          items.push({ title: t("ui.research_all_stop"), icon: "square", action: () => this.stopResearchAll() });
-        else {
-          const mode = entry.kind;
-          items.push({
-            title: t(mode === "local" ? "ui.research_all_local" : "ui.research_all_web"),
-            icon: "flask-conical",
-            action: () => void this.startResearchAll(mode)
-          });
-        }
-      }
+      for (const entry of researchAllMenu(this.researchAllRuns.isRunning(this.researchAllKey())))
+        items.push(
+          entry.kind === "stop"
+            ? { title: t("ui.research_all_stop"), icon: "square", action: () => this.stopResearchAll() }
+            : { title: t("ui.research_all"), icon: "flask-conical", action: () => void this.startResearchAll() }
+        );
     const reader = header.querySelector<HTMLButtonElement>(".vam-reader-toggle");
     if (reader)
       items.push({
@@ -21429,14 +21400,14 @@ export class VisualAgentMapView extends ItemView {
     return this.plugin.expansionCoordinator.start(
       parent.path,
       children,
-      // Quick research that reads local context only (the S7 default) is a first look: no diagram call per child.
+      // The brief research of new subtopics is a first look whatever the web does: no diagram call per child.
       async (child, batchSignal, accepted) =>
         this.researchChild(
           child,
           batchSignal,
           accepted,
           { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
-          pendingOptions.researchMode !== "local",
+          false,
           undefined,
           gate,
           languageSource
@@ -22394,16 +22365,13 @@ export class VisualAgentMapView extends ItemView {
   private researchAllLeafKey(): string {
     return `research-all-leaves:${this.path}`;
   }
-  private researchAllHasSources(): boolean {
-    return (this.mapSourcesControl?.sourceCount ?? 0) > 0;
-  }
   /** Stops 全部研究 on this map: the chain's controller, and its own leaf batch through the coordinator (processes killed, nothing written after). */
   private stopResearchAll(): void {
     this.researchAllRuns.stop(this.researchAllKey());
     this.plugin.expansionCoordinator?.stop(this.researchAllLeafKey());
   }
   /** 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last. */
-  private async startResearchAll(mode: ResearchAllMode): Promise<void> {
+  private async startResearchAll(): Promise<void> {
     if (!this.map || this.closed) return;
     const key = this.researchAllKey();
     const controller = this.researchAllRuns.begin(key);
@@ -22435,7 +22403,7 @@ export class VisualAgentMapView extends ItemView {
             void this.startMultiResearch(
               {
                 requirements: "",
-                researchMode: mode === "local" ? "local" : "research",
+                researchMode: "research",
                 researchDepth: "normal",
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
@@ -22692,13 +22660,12 @@ export class VisualAgentMapView extends ItemView {
           ...(request.rewrite ? { rewrite: true } : {})
         };
         // The dialog and the map chat set the research choices for the whole batch; "retry with another provider" does
-        // not and takes the web mode. Only 全部研究's "existing data only" entry runs local (the Quick prompt, no charts).
+        // not and takes the defaults. The web is always available (the AI decides), so no request runs local.
         const choicesFor = (): TaskOptions =>
           request.researchMode !== undefined
             ? {
                 ...aiModeOptions("research"),
-                ...(request.researchMode === "local" ? { mapAiMode: "quick" as const } : {}),
-                researchMode: request.researchMode,
+                researchMode: "research" as const,
                 researchDepth: request.researchDepth ?? "normal",
                 // Images the user asked for in the chat are a rule (VISUAL_ON); the dialog's Standard default lets the AI judge.
                 visualMode: request.imagesRequired ? "on" : request.imageSearch ? "auto" : "off",

@@ -47,8 +47,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.command_annotations_run": "執行這份筆記的 AI 註解",
   "ui.command_build_analysis_tree": "建立 Bottom-up 分析樹",
   "ui.analysis_build_title": "建立 Bottom-up 分析樹",
-  "ui.research_all_local": "全部研究：只用已有資料",
-  "ui.research_all_web": "全部研究：上網補足",
   "ui.research_all_stop": "停止全部研究",
   "ui.research_all": "全部研究",
   "ui.research_all_already_running": "這張心智圖已在執行全部研究。",
@@ -2331,8 +2329,8 @@ export const zhTW: Record<TranslationKey, string> = {
     "只使用本次提供的議題與來源背景，不要搜尋網路或讀取其他檔案。若現有資料無法支持答案，明確寫出「現有資料不足」及缺少什麼，不得用模型記憶補成確定事實或編造來源。",
   "research.web":
     "需要外部事實時即可搜尋，搜尋次數與來源數沒有固定上限。只要合理的新搜尋仍可能解決會影響判斷的不確定性，就繼續查證；答案已有足夠支撐或後續搜尋的預期價值偏低時停止。明確列出仍未解的缺口。",
-  "research.web_required":
-    "這次研究必須上網。議題目前的 Detail 沒有來源，或寫著「尚未查證」時，要先搜尋才能停止，並引用查到的來源。不得以「本次未進行外部搜尋」之類的說明就結束；要嘛搜尋，要嘛明確說明無法連上網路。",
+  "research.web_judgement":
+    "是否上網由你自己判斷。答案取決於會變動或具體的事實（數字、日期、價格、人名、產品、近期事件，或使用者說「最新」「今年」「今天」）時要搜尋；只有不隨時間變的概念，或純改寫、重新整理已給的文字，才可以不查。不確定就查。需要最新事實的議題，不得以「本次未進行外部搜尋」之類的說明就結束：要嘛搜尋，要嘛明確說明無法連上網路。",
   "ui.essential_context_exceeds_budget":
     "這個議題的根議題與路徑太長，無法放進同一次請求。請縮小範圍（縮短標題或選較淺的議題）；程式未省略任何內容，也未送出請求。",
   "ui.source_context_exceeds_budget": "來源脈絡超過本次任務預算。請減少來源內容；程式未省略任何內容。",

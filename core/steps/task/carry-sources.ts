@@ -8,6 +8,9 @@ import { linksOf } from "../../evidence-tokens";
  * notes and may drop the links the parent's earlier research had. Every link (same identity as the merge check) that the
  * earlier text had and the new text lacks is appended once, in the earlier order, to a "Sources from earlier research"
  * block at the end of the sources section. Nothing is carried when nothing is missing.
+ *
+ * `linkOnly` (a planned run, decision D14 b): only the link itself is carried, not the earlier sentence, table row or footnote
+ * text around it, so an earlier figure does not stand beside the new one.
  */
 const HEADING_KEY = "note.earlier_research_sources" as const;
 const ANY_HEADING = /^#{3,4}[ \t]+(?:先前研究的來源|Sources from earlier research)[ \t]*$/i;
@@ -41,13 +44,17 @@ function linkTokens(line: string, wanted: (keys: string[]) => boolean): string[]
   for (const match of line.matchAll(TOKEN)) {
     const token = match[0];
     if (!wanted(keysOf(token))) continue;
-    if (/^<?https?:/.test(token)) out.push(`<${token.replace(/^<|>$/g, "")}>`);
+    if (/^<?https?:/.test(token)) out.push(`<${token.replace(/^<|>$/g, "").replace(/[.,;:!?]+$/, "")}>`);
     else out.push(token.replace(/^!/, ""));
   }
   return out;
 }
 
-export function carriedSourceLines(previousTexts: string[], nextTexts: string[]): string[] {
+export function carriedSourceLines(
+  previousTexts: string[],
+  nextTexts: string[],
+  options: { linkOnly?: boolean } = {}
+): string[] {
   const have = new Set(linksOf(nextTexts.flatMap(outsideCode)).keys());
   const missing = new Set([...linksOf(previousTexts.flatMap(outsideCode)).keys()].filter(key => !have.has(key)));
   if (!missing.size) return [];
@@ -61,7 +68,8 @@ export function carriedSourceLines(previousTexts: string[], nextTexts: string[])
     const keys = keysOf(line);
     if (!open(keys)) continue;
     const definition = /^[ \t]*\[\^[^\]\s]+\]:[ \t]*(.*)$/.exec(line);
-    if (definition) add(`- ${definition[1].trim()}`);
+    if (options.linkOnly) for (const token of linkTokens(line, open)) add(`- ${token}`);
+    else if (definition) add(`- ${definition[1].trim()}`);
     else if (/^[ \t]*(?:\||#{1,6}[ \t])/.test(line)) for (const token of linkTokens(line, open)) add(`- ${token}`);
     else add(plainLine(line));
     for (const key of keys) covered.add(key);
@@ -74,9 +82,10 @@ export function carryForwardSources(
   previousTexts: string[],
   nextTexts: string[],
   language: ContentLanguage,
-  template: DetailTemplate
+  template: DetailTemplate,
+  options: { linkOnly?: boolean } = {}
 ): string {
-  const carried = carriedSourceLines(previousTexts, nextTexts);
+  const carried = carriedSourceLines(previousTexts, nextTexts, options);
   if (!carried.length) return detail;
   const heading = translateNote(language, HEADING_KEY);
   const lines = detail.split("\n");

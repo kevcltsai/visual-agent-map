@@ -118,3 +118,25 @@ test('removing the inserted span from the output gives back the input exactly', 
   const out = carry('Plain.', ['', '[A](https://a.example)', ''], ['x'], 'en', adaptive);
   assert.equal(out.replace(/\n*### Sources from earlier research\n\n(?:- .*\n?)+/, ''), 'Plain.');
 });
+
+test('linkOnly (a planned run): every line kind carries its missing links alone, never the sentence, row or footnote text around them', () => {
+  const previous = [
+    'Revenue was 42M [A](https://a.example)[^1] last year.',
+    '> Quote 7% [Q](https://q.example)',
+    '| Name | Link |',
+    '| a 9 | [T](https://table.example/t) and <https://angle.example> |',
+    '[^1]: Annual report, revenue 42M, https://def.example/page',
+    '1. Numbered 15 https://bare.example/n.',
+    'See [[Other Note|alias]] 3 times and ![[Embed]]'
+  ].join('\n');
+  const options = { linkOnly: true };
+  assert.deepEqual(carriedSourceLines([previous], ['nothing'], options), [
+    '- [A](https://a.example)', '- [Q](https://q.example)', '- [T](https://table.example/t)', '- <https://angle.example>',
+    '- <https://def.example/page>', '- <https://bare.example/n>', '- [[Other Note|alias]]', '- [[Embed]]'
+  ]);
+  assert.deepEqual(carriedSourceLines([previous], [previous], options), [], 'nothing missing, nothing carried');
+  assert.deepEqual(carriedSourceLines(['Only text 42M, no link.'], ['x'], options), []);
+  const out = carryForwardSources(canonicalDetail('Body.', 'en', en), ['', previous, ''], ['x'], 'en', en, options);
+  assert.equal(/42M|7%|Numbered|last year/.test(out), false, out);
+  assert.match(out, /#### Sources from earlier research\n\n- \[A\]\(https:\/\/a\.example\)/);
+});

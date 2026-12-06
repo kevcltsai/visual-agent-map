@@ -1124,3 +1124,20 @@ test('H2 edge: a Detail the format step re-formats (the chart write) keeps its u
   await aiWrite(h, 'AI two');
   assert.equal(countOf(keptAfter(rawOf(h, h.root)), 'Mine  with   odd spacing.'), 1, 'still protected after the re-format');
 });
+
+// D14 b: a planned run carries the old sources as links only, never the old sentence with its old figures.
+const OLD_WITH_FIGURES = 'Old sentence: revenue was 42M last year [Report A](https://old.example/a)[^1].\n\n[^1]: Annual report, revenue 42M, https://old.example/report';
+test('D14 b: a planned parent write carries the links of its old sources, not the old sentence or footnote text with its figures; an unplanned one is unchanged', async () => {
+  const planned = await keepHarness({ detail: OLD_WITH_FIGURES });
+  await planned.run();
+  const detail = (await planned.repo.readNote(planned.root.path)).detail;
+  assert.match(detail, /https:\/\/old\.example\/a/);
+  assert.match(detail, /https:\/\/old\.example\/report/);
+  assert.equal(detail.includes('revenue was 42M'), false, detail);
+  assert.equal(detail.includes('revenue 42M'), false, detail);
+  const unplanned = await keepHarness({ detail: OLD_WITH_FIGURES });
+  await unplanned.view.integrateSubtree(unplanned.root, new AbortController().signal, [], { keepUpdateMode: true });
+  const before = (await unplanned.repo.readNote(unplanned.root.path)).detail;
+  assert.match(before, /revenue was 42M last year \[Report A\]/, 'the unplanned write carries the sentence as before');
+  assert.match(before, /Annual report, revenue 42M/);
+});

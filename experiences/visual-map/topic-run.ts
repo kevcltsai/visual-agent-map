@@ -1066,7 +1066,9 @@ export class TopicRuns {
                       [latest.summary, latest.detail, latest.newFindings, latest.visualReferences],
                       [summary, canonicalOnly, references],
                       outputLanguage,
-                      detailTemplate
+                      detailTemplate,
+                      // A planned run: the link only; the old sentence would bring its old figure beside the new one.
+                      { linkOnly: !!context.planBrief }
                     );
               }
             });

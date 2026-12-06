@@ -541,10 +541,7 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
     .replace(/<img\b[^>]*>/gi, "")
     .replace(/<\/?a(?:\s[^>]*)?>/gi, "")
     .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) => alias || target)
-    .replace(/(?<!!)\[([^\]\n]*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g, "$1")
-    .split("\n")
-    .map(line => line.replace(/^\s{0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/, "**$1**"))
-    .join("\n");
+    .replace(/(?<!!)\[([^\]\n]*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g, "$1");
   let paragraphs = normalizePreviewText(text).split("\n\n").filter(Boolean);
   if (paragraphs[0] !== undefined && normalizePreviewText(paragraphs[0]) === normalizePreviewText(summary))
     paragraphs = paragraphs.slice(1);
@@ -576,6 +573,12 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
     }
   );
 
+  // Every removal is done: only now do line starts mean anything. A heading line becomes bold (the last line-start step).
+  text = text
+    .split("\n")
+    .map(line => line.replace(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/, "**$1**"))
+    .join("\n");
+
   // 3. Every active opener in the rest, over the whole string, becomes an entity.
   text = text
     .replace(/`/g, "&#96;")
@@ -597,6 +600,8 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
       return embeds.has((target ?? "").trim()) && match === `![[${(target ?? "").trim()}]]` ? "" : "\uFFFF";
     }
   );
+  // No line may read as a heading (a managed section start) or a managed callout title once stored.
+  if (/^ {0,3}#{1,6}(?:[ \t]|$)/m.test(text) || decodeCalloutSections(text) !== text) return "";
   if (/[`[\]\uFFFF\uE000]|<[A-Za-z/!?%]|<!--|`{3}|~{3}|!\[/.test(rest)) return "";
   return text;
 }

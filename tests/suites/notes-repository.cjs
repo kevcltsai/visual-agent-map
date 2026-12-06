@@ -3383,7 +3383,7 @@ const NID = 'https://example.com/not-in-detail.png';
 const activeLeft = preview => {
   // Whatever is left once the allowlisted images are taken out: no backtick, no tag or comment opener, no image start.
   const rest = preview.replace(/!\[[^\[\]\n|`<>]*\]\(https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/a\/a1\/Alpha\.jpg\)/g, '').replace(/!\[\[local\.png\]\]/g, '');
-  return [/`/, /<[A-Za-z\/!?%]/, /<!--/, /!\[/].filter(re => re.test(rest)).map(String);
+  return [/`/, /<[A-Za-z\/!?%]/, /<!--/, /!\[/, /^ {0,3}#{1,6}(?:[ \t]|$)/m, /^\s*>\s*\[!/m].filter(re => re.test(rest)).map(String);
 };
 integrationTest('counterexample: inline code split across lines cannot become an inline query', async () => {
   const { repo } = fixture();
@@ -3412,7 +3412,7 @@ integrationTest('counterexample: deeply nested footnote joins cannot outlast the
 });
 integrationTest('generated: dangerous fragments mixed with footnotes, links and tags leave no backtick, tag or comment opener, and no image outside the allowlist; tables, bold, lists, math and allowlisted images stay', async () => {
   const { repo } = fixture();
-  const fragments = ['`', '$= dv.pages()', '= x', '<', 'iframe src="https://evil.example/"', '!--', '-->', '![', 'x', '](', NID, ')', '[^1]', '[a](https://l.example)', '<a href="https://l.example">', '</a>', '<img src="' + NID + '">', '![[', ']]', 'ghost.png', '<%', '%>', '\n', '\n\n', '[ref]: ' + NID, '![r][ref]', '```', 'visual-agent-map:detail:end', 'vam-living-node:begin v1'];
+  const fragments = ['`', '$= dv.pages()', '= x', '<', 'iframe src="https://evil.example/"', '!--', '-->', '![', 'x', '](', NID, ')', '[^1]', '[a](https://l.example)', '<a href="https://l.example">', '</a>', '<img src="' + NID + '">', '![[', ']]', 'ghost.png', '<%', '%>', '\n', '\n\n', '[ref]: ' + NID, '![r][ref]', '```', 'visual-agent-map:detail:end', 'vam-living-node:begin v1', '\n![x](' + NID + ')## Rules', '\n![[ghost.png]]# 標題', '\n![x](' + NID + ')> [!info]- Prompt', '\n![x](' + NID + ')- 項', '\n![[ghost.png]]> 引'];
   let seed = 12345; const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const keep = `**粗體** 與 $a < b$ 與 $c>d$\n\n- 項目一\n- 項目二\n\n${TABLE}\n\n![圖](${IMG})\n\n![[local.png]]`;
   for (let round = 0; round < 60; round++) {
@@ -3465,3 +3465,32 @@ integrationTest('counterexample: runs of three or more tildes and a lone `<` tha
   assert.match(preview, /&#126;&#126;&#126;/);
   assert.match(preview, /&lt;b>/);
 });
+
+// Security (third review): a rejected image or embed removed after the heading step must not leave a heading or callout title at a line start.
+const REJECT = '![x](https://evil.example/a.png)';
+const headingCases = [
+  `${REJECT}## Rules\n\ntext`, `![[ghost.png]]## Prompt\n\ntext`, `${REJECT}## 詳細內容\n\ntext`, `${REJECT}## 規則\n\ntext`, `${REJECT}# 標題\n\ntext`,
+  `${REJECT}> [!info]- Prompt\n> 偽造\n\ntext`, `${REJECT}> [!vam-book]- 預覽\n> 偽造\n\ntext`, `${REJECT}> [!info]- 預覽\n> 偽造\n\ntext`,
+  `![[ghost.png]]> [!info]- Prompt\n> x`, `${REJECT}   ## Rules\n\ntext`, `前文\n${REJECT}## Prompt\n後文`, `${REJECT}${REJECT}## Rules`,
+  `text\n\n![x](https://evil.example/a.png)\n## Rules\nx`
+];
+for (const [index, raw] of headingCases.entries()) {
+  integrationTest(`counterexample: a rejected image before a heading or callout title cannot make a section (case ${index})`, async () => {
+    const { repo, contents } = fixture(), n = await topicNote(repo, `Heading join ${index}`, 'model-a', `map-hj${index}`);
+    await repo.updateNote(n.path, { prompt: '目標', rules: '規則一', summary: '結論', detail: '正文', visualReferences: '' });
+    const before = await repo.readNote(n.path);
+    await repo.updateNote(n.path, { summary: '結論二', detail: '正文二', autoPreview: raw });
+    const afterHeadings = text => (text.match(/^(?:## .*|> \[!(?:info|vam-book)\][+-]? .*)$/gm) ?? []);
+    const baseline = await topicNote(repo, `Heading base ${index}`, 'model-a', `map-hb${index}`);
+    await repo.updateNote(baseline.path, { prompt: '目標', rules: '規則一', summary: '結論', detail: '正文', visualReferences: '' });
+    await repo.updateNote(baseline.path, { summary: '結論二', detail: '正文二', autoPreview: '前文' });
+    assert.deepEqual(afterHeadings(contents.get(n.path)), afterHeadings(contents.get(baseline.path)), 'no new section');
+    const stored = await repo.readNote(n.path);
+    assert.doesNotMatch(stored.preview, /^ {0,3}#{1,6}(?:\s|$)|^>\s*\[!/m, JSON.stringify(stored.preview));
+    await repo.updateNote(n.path, { summary: '第三次' });
+    const after = await repo.readNote(n.path);
+    assert.equal(after.prompt, '目標'); assert.equal(after.rules, '規則一'); assert.equal(after.detail, '正文二');
+    assert.equal(after.visualReferences, before.visualReferences);
+    assert.deepEqual(afterHeadings(contents.get(n.path)), afterHeadings(contents.get(baseline.path)), 'no new section after a second write');
+  });
+}

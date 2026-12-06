@@ -302,8 +302,7 @@ export class AiTaskService {
       !input.countRepair;
     // The picture-book's in-place fix edits a chapter that was researched when it was written: no retrieval is not a failure there (live v6).
     const requiresWeb = countsWeb && !context.searchOptional;
-    // Any run that may search the web (a research, an expansion, a brief research; not a helper request): its retrievals are
-    // counted too, so a run that was allowed to search and made none can say so (`webRetrievals`).
+    // Any run that may search the web (a research, an expansion, a brief research; not a helper request).
     const webEnabled = context.researchMode !== "local" && role === undefined && !input.countRepair;
     let retrievals = 0;
     // Research web events support source proof, video validation and full-text retrieval.
@@ -435,7 +434,6 @@ export class AiTaskService {
       stage = t("log.stage_parsing_reply");
       let result = step.parse(raw);
       if (countsWeb) result.retrievals = retrievals;
-      if (webEnabled) result.webRetrievals = retrievals;
       const openedUrls = countsWeb ? openedUrlsFromEvents(webEvents) : [];
       if (shape.argumentEvidenceNeedIds !== undefined)
         result.evidence = {

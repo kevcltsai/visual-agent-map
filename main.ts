@@ -1506,16 +1506,9 @@ export default class VisualAgentMapPlugin extends Plugin {
           kind: "selection",
           text: selected
         }),
-      run: (prepared, model, signal, onWebSearchEvent) =>
-        this.runConfirmedMarkdownContextAi(
-          prepared,
-          model,
-          signal,
-          undefined,
-          false,
-          false,
-          onWebSearchEvent ?? (() => undefined)
-        ),
+      // The annotation call may search the web, never required: the AI decides.
+      run: (prepared, model, signal) =>
+        this.runConfirmedMarkdownContextAi(prepared, model, signal, undefined, false, false, () => undefined),
       isManagedNote: notePath => this.repo.isArgumentManagedNote(notePath),
       refindPicture: (notePath, line, direction, signal) =>
         this.refindPictureForAnnotation(notePath, line, direction, signal)

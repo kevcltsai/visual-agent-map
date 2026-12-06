@@ -726,8 +726,7 @@ export class TopicRuns {
         throw new Error(t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"));
       const pendingItems = suggestions.map(item => ({
         ...item,
-        thinkingOriginBaseline: originBaseline(note.thinkingOrigin),
-        ...(result.webRetrievals === 0 ? { noWebChecked: true as const } : {})
+        thinkingOriginBaseline: originBaseline(note.thinkingOrigin)
       }));
       const flush = async (): Promise<void> => {
         await (this.pendingSuggestions as { flush?: () => Promise<void> }).flush?.();

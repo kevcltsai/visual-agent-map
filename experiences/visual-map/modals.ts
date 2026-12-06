@@ -18,7 +18,7 @@ import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-b
 export { armDiscard };
 import { clone, type MapDocument, parseMap, serializeMap } from "../../map-model";
 import { type ResearchDepth, type ResearchMode, type TopicInfo, type VisualMode } from "../../repository";
-import type { AiResult, ReasoningLevel, Suggestion } from "../../ai/types";
+import type { ReasoningLevel, Suggestion } from "../../ai/types";
 import { type OutlineLimits, type OutlineNode } from "./outline-import";
 import { FOLLOW_DEFAULT_MODEL } from "../../core/model-discovery";
 import { styleChoiceField } from "./research-fields";
@@ -43,12 +43,9 @@ export interface TaskOptions {
   researchDepth: ResearchDepth;
   visualMode: VisualMode;
   shallowResearch?: boolean;
-  /**
-   * The AI mode the run was started in (Quick or Standard); the research task context carries it so a Quick run uses the
-   * Quick prompt. Absent for a run that has no mode (a synthesis, the map chat).
-   */
+  /** The run's AI mode; always the web mode for a research, expansion or brief research. Absent for a run that has no mode (a synthesis, the map chat). */
   mapAiMode?: MapAiMode;
-  /** A brief research of a new subtopic: it may search the web but is not failed when it made no search. */
+  /** The web is available but not required: the AI decides whether to search. */
   searchOptional?: boolean;
   /**
    * This run's note style (`builtin:<id>` or `file:<name>`), chosen in the dialog for this run only. It is never written to
@@ -103,11 +100,8 @@ export interface SynthesisObserver {
 export interface BackgroundHooks {
   begin: (controller: AbortController, kind?: "research" | "expand") => void;
   end: () => void;
-  /**
-   * A result finished while the dialog is closed and has no task state of its own to announce it. A Quick research passes
-   * its result so the notice can offer "Re-run with Standard" when the answer says the model's knowledge was not enough.
-   */
-  completed?: (kind: "research" | "expand", result?: AiResult) => void;
+  /** A result finished while the dialog is closed and has no task state of its own to announce it. */
+  completed?: (kind: "research" | "expand") => void;
 }
 /** The map's remembered output language and how to record a manual choice (D-2026-10-88). */
 export interface OutputLanguageMemory {
@@ -117,13 +111,6 @@ export interface OutputLanguageMemory {
   mapTitle?: string;
   /** Records the language picked by hand in this dialog; called once, when a run starts. */
   rememberOutputLanguage?: (language: ContentLanguage) => Promise<void>;
-}
-/** The map's remembered AI mode and how to record the one a research or expansion starts with. */
-export interface AiModeMemory {
-  /** What the map remembers today; unknown stored values are already dropped. Absent: Quick. */
-  aiMode?: MapAiMode;
-  /** Records the mode when a research or expansion starts (never when the dialog is cancelled). */
-  rememberAiMode?: (mode: MapAiMode) => Promise<void>;
 }
 export { FOLLOW_DEFAULT_MODEL };
 export interface QuickOutline {
@@ -1091,8 +1078,6 @@ export class ChildProposalModal extends Modal {
   onOpen(): void {
     this.titleEl.setText(t("ui.ai_subtopic_proposals"));
     this.contentEl.createEl("p", { text: t("ui.select_subtopics_to_create_you_can_edit_their_names_and_task") });
-    if (this.suggestions.some(item => item.noWebChecked))
-      this.contentEl.createEl("p", { cls: "vam-hint", text: t("ui.no_web_checked") });
     const actions = reviewActions(this);
     const status = actions.createSpan({
       cls: "vam-next-actions-note vam-next-status",

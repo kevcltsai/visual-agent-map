@@ -1,5 +1,4 @@
 import { t } from "../../i18n";
-import { DEFAULT_MAP_AI_MODE, type MapAiMode } from "./ai-mode";
 import {
   builtinRecipeItems,
   recipeTags,
@@ -13,63 +12,6 @@ export interface ModelChoices {
   list(): { id: string; label: string }[];
   /** Starts discovery and calls `changed` whenever it updates; returns the unsubscribe function. */
   watch(changed: () => void): () => void;
-}
-
-/** The two AI modes in the order shown (web first, the default). */
-const AI_MODES: readonly MapAiMode[] = ["standard", "quick"];
-
-/**
- * The one AI-mode choice (web / no web): a two-button radio group with arrow-key movement, and a one-line hint beside
- * it about the chosen mode. The checked state is `aria-checked` plus the `is-active` class.
- */
-export function aiModeField(
-  parent: HTMLElement,
-  options: { initial?: MapAiMode; onChange?: (mode: MapAiMode) => void } = {}
-): { element: HTMLElement; value: () => MapAiMode; set: (mode: MapAiMode) => void } {
-  const element = parent.createDiv("vam-ai-mode-set");
-  const group = element.createDiv("vam-ai-mode");
-  group.setAttr("role", "radiogroup");
-  group.setAttr("aria-label", t("ui.ai_mode"));
-  const hint = element.createEl("p", { cls: "vam-hint" });
-  const buttons = new Map<MapAiMode, HTMLButtonElement>();
-  let current: MapAiMode = options.initial ?? DEFAULT_MAP_AI_MODE;
-  const paint = (): void => {
-    hint.setText(t(current === "standard" ? "ui.ai_mode_hint_standard" : "ui.ai_mode_hint"));
-    for (const [mode, button] of buttons) {
-      button.setAttr("aria-checked", String(mode === current));
-      button.tabIndex = mode === current ? 0 : -1;
-      button.toggleClass("is-active", mode === current);
-    }
-  };
-  const set = (mode: MapAiMode): void => {
-    current = mode;
-    paint();
-  };
-  const choose = (mode: MapAiMode): void => {
-    if (mode === current) return;
-    set(mode);
-    options.onChange?.(mode);
-  };
-  for (const mode of AI_MODES) {
-    const button = group.createEl("button", { text: t(mode === "quick" ? "ui.quick" : "ui.standard") });
-    button.setAttr("role", "radio");
-    button.addEventListener("click", () => choose(mode));
-    button.addEventListener("keydown", event => {
-      const step = ["ArrowRight", "ArrowDown"].includes(event.key)
-        ? 1
-        : ["ArrowLeft", "ArrowUp"].includes(event.key)
-          ? -1
-          : 0;
-      if (!step) return;
-      event.preventDefault();
-      const next = AI_MODES[(AI_MODES.indexOf(mode) + step + AI_MODES.length) % AI_MODES.length];
-      choose(next);
-      buttons.get(next)?.focus();
-    });
-    buttons.set(mode, button);
-  }
-  paint();
-  return { element, value: () => current, set };
 }
 
 /**

@@ -19,8 +19,6 @@ export interface ExpansionBatchState {
   failures: string[];
   /** Note paths of children that threw while the batch was not aborted, parallel to `failures`. */
   failedPaths: string[];
-  /** Children whose research was allowed to search the web and made no search (shown as "no web check"). */
-  noWeb?: number;
   status: "running" | "stopped" | "completed";
 }
 

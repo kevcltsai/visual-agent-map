@@ -636,7 +636,6 @@ import {
 import { MapChatTurnRecord, type TurnEndFields } from "./map-chat-turn-record";
 import {
   MAP_CHAT_AUTO_LAYOUT_MIN_NEW,
-  chatResearchMode,
   chatResearchRequest,
   mapChoiceParts,
   matchMapTitle,
@@ -761,14 +760,7 @@ import {
 import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../../ui/card-search-field";
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import type { FieldLinks, ModelChoices } from "./research-fields";
-import {
-  aiModeOptions,
-  DEFAULT_MAP_AI_MODE,
-  hasKnowledgeGapMarker,
-  noteAiMode,
-  researchModeOf,
-  type MapAiMode
-} from "./ai-mode";
+import { aiModeOptions } from "./ai-mode";
 import { AiCardPopover, type AiCardPopoverValues } from "./ai-card-popover";
 import { openStylePopover, type StylePopover, type StylePopoverState } from "./style-popover";
 import {
@@ -783,7 +775,6 @@ import {
   type TopicChatChoice,
   type TopicChatHost,
   type TopicChatKind,
-  type TopicChatMode,
   type TopicChatTurn
 } from "./topic-chat";
 import type { ResearchObserver, ResearchSteer } from "../../ai/research-observer";
@@ -814,7 +805,6 @@ import {
   TaskSourceSettings,
   NextStepModal,
   type OutputLanguageMemory,
-  type AiModeMemory,
   type BackgroundHooks,
   outlineProposals,
   proposalOutline,
@@ -1231,11 +1221,9 @@ export function integrationUpdateMode(run: Pick<RunStyle, "updateMode" | "recipe
   const unset = run.recipe.implicit === true || (run.recipe.source === "kind" && run.recipe.ref.startsWith("builtin:"));
   return run.updateMode === "merge" && unset ? "fresh" : run.updateMode;
 }
-/** Web activity of the topics a research batch finished: searches made, topics that reported it, and those that made none. */
+/** Web activity of the topics a research batch finished: the searches made. */
 interface ResearchWebTally {
   searches: number;
-  counted: number;
-  withoutSearch: number;
 }
 /** How the steps below the root of a subtree integration ended: `halt` set means the root is not integrated. */
 interface SubtreeChainOutcome {
@@ -1267,12 +1255,10 @@ interface ChatApplyOptions {
     run?: (action: Extract<MapChatAction, { kind: "run_map_action" }>, targets: string[]) => Promise<ChatOutcome>;
   };
 }
-/** The lines that say how many web searches a research batch made; a topic with none is a warning of its own. */
+/** The line that says how many web searches a research batch made (none when the AI made no search). */
 function researchWebLines(web: ResearchWebTally): MapChatLine[] {
-  if (!web.counted) return [];
-  const lines: MapChatLine[] = [{ status: "done", text: t("ui.multi_research_searches_0", web.searches) }];
-  if (web.withoutSearch) lines.push({ status: "skipped", text: t("ui.multi_research_no_search_0", web.withoutSearch) });
-  return lines;
+  if (!web.searches) return [];
+  return [{ status: "done", text: t("ui.multi_research_searches_0", web.searches) }];
 }
 /** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
 const CHAT_RAIL_WIDTH = 28;
@@ -4538,51 +4524,6 @@ export class VisualAgentMapView extends ItemView {
         )
     };
   }
-  /** What the research and expansion dialog needs to preselect and record this map's AI mode (D-2026-10-228). */
-  private aiModeMemory(): AiModeMemory {
-    return {
-      ...(this.map?.aiWebMode ? { aiMode: this.map.aiWebMode } : {}),
-      rememberAiMode: (mode: MapAiMode) =>
-        this.plugin.mutate(async () => {
-          // Unchanged: nothing to write (and no history entry).
-          if (this.map?.aiWebMode === mode) return;
-          await this.mapChange(map => {
-            map.aiWebMode = mode;
-          }, false);
-        })
-    };
-  }
-  /**
-   * "Re-run with Standard": researches the topic again in Standard mode (web search, images), replacing the Quick result.
-   * It goes through the usual usage notice and writes with the usual undo step, so the Quick result can be restored.
-   */
-  private rerunStandard(node: MapNode): void {
-    if (this.notesLoading()) return;
-    void (async () => {
-      const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
-      if (this.plugin.topicRuns.isBusy(node.path)) {
-        new Notice(t("ui.ai_running_ai"));
-        return;
-      }
-      if (this.aiLockReason("write", [node.id], new Map([[node.id, note]]))) {
-        new Notice(t("ui.ai_locked_notice"));
-        return;
-      }
-      await this.plugin.confirmAiUsage(note.model, async () => {
-        const referenceGroups = await this.readMapSourceGroups(new AbortController().signal);
-        const outputLanguage = cardOutputLanguage(this.map, this.plugin.settings.language, note.title);
-        await this.runAgent(node, undefined, message => new Notice(message), {
-          task: researchTopicTask(outputLanguage, note.title),
-          referenceGroups,
-          // Within one request the map's sources go in as written; larger ones are still extracted first.
-          referenceDelivery: "direct",
-          outputLanguage,
-          rules: "",
-          ...aiModeOptions("standard", "research")
-        });
-      });
-    })().catch(error => errorNotice(error));
-  }
   private async persist(): Promise<void> {
     if (!this.map || !this.path) return;
     // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
@@ -5490,10 +5431,9 @@ export class VisualAgentMapView extends ItemView {
           aiGenerated: true,
           shallowResearch: !!options.shallowResearch,
           researchEveryTopic: true,
-          // The research of the new topics is the short overview in the dialog's AI mode (Quick when it has none).
+          // The research of the new topics is the short overview (the web is available, the AI decides).
           ...(options.shallowResearch
             ? {
-                aiMode: options.mapAiMode ?? DEFAULT_MAP_AI_MODE,
                 researchOptions: {
                   referenceGroups: options.referenceGroups ?? [],
                   ...(options.outputLanguage ? { outputLanguage: options.outputLanguage } : {}),
@@ -6631,7 +6571,7 @@ export class VisualAgentMapView extends ItemView {
           root,
           children,
           {
-            ...aiModeOptions(request.aiMode ?? DEFAULT_MAP_AI_MODE, "subtopic"),
+            ...aiModeOptions("subtopic"),
             referenceGroups: [],
             // The style no longer becomes the new map's default (#44), so the research carries it.
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -6850,7 +6790,7 @@ export class VisualAgentMapView extends ItemView {
           top,
           children,
           {
-            ...aiModeOptions(request.aiMode ?? DEFAULT_MAP_AI_MODE, "subtopic"),
+            ...aiModeOptions("subtopic"),
             referenceGroups: [],
             ...request.researchOptions,
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -16049,9 +15989,6 @@ export class VisualAgentMapView extends ItemView {
           if (failure.technical) technicalDetails.push(failure.technical);
         }
       }
-      // A finished brief research whose children were allowed to search and made no search says so.
-      if (batch.status !== "running" && batch.noWeb)
-        header.createSpan({ cls: "vam-status", text: t("ui.no_web_checked") }).setAttr("title", String(batch.noWeb));
       this.renderRetryFailedButton(tools, node.path, batch);
     }
     // One Stop for every AI run on this card: a dialog's run still starting, guided expand, and research. A batch and
@@ -16091,21 +16028,6 @@ export class VisualAgentMapView extends ItemView {
       this.button(tools, t("ui.view_0_expansion_suggestions", pendingCount), () =>
         this.openNodePanel(node, "proposals")
       ).addClass("vam-badge-new");
-    // A Quick answer that says the model's knowledge was not enough offers the Standard run (never while AI works on it).
-    if (
-      note &&
-      note.researchMode === "local" &&
-      !this.selection.state.multiSelectMode &&
-      !active &&
-      !queued &&
-      !research &&
-      !merging &&
-      hasKnowledgeGapMarker(note.detail)
-    )
-      this.button(tools, t("ui.rerun_standard"), () => this.rerunStandard(node)).setAttr(
-        "aria-label",
-        t("ui.rerun_standard_0", note.title)
-      );
     // A research that failed with a provider error (quota, login, unavailable model) offers one retry on the other provider.
     if (
       note?.status === "error" &&
@@ -18020,7 +17942,7 @@ export class VisualAgentMapView extends ItemView {
         own = undefined;
         if (owned && session()) this.render();
       },
-      completed: (kind, result) => {
+      completed: kind => {
         const current = currentNode();
         if (!current) return;
         const title = this.notes.get(current.id)?.title ?? current.path;
@@ -18032,21 +17954,7 @@ export class VisualAgentMapView extends ItemView {
               if (current) this.openDetails(current);
             }
           };
-          // A Quick answer that says the model's knowledge was not enough also offers the Standard run.
-          if (result && hasKnowledgeGapMarker(result.detail))
-            backgroundResultNotice(t("ui.background_research_gap_0", title), [
-              view,
-              {
-                label: t("ui.rerun_standard"),
-                open: () => {
-                  // The notice outlives a map switch: the re-run belongs to the map the research ran on.
-                  const current = currentNode();
-                  if (!current) new Notice(t("ui.rerun_standard_other_map"));
-                  else this.rerunStandard(current);
-                }
-              }
-            ]);
-          else backgroundResultNotice(t("ui.background_research_done_0", title), view);
+          backgroundResultNotice(t("ui.background_research_done_0", title), view);
         } else {
           const count = this.plugin.topicRuns.pending(current.path)?.length ?? 0;
           backgroundResultNotice(t("ui.background_expand_ready_0", title), {
@@ -18069,13 +17977,7 @@ export class VisualAgentMapView extends ItemView {
       nodeId: node.id,
       mapId: map?.id ?? "",
       mapPath: this.path,
-      session: {
-        turns: [],
-        mode: map?.aiWebMode ?? DEFAULT_MAP_AI_MODE,
-        running: false,
-        draftKind: null,
-        draftText: ""
-      },
+      session: { turns: [], mode: "standard", running: false, draftKind: null, draftText: "" },
       watchers: new Set(),
       runningTurnId: null
     };
@@ -18815,11 +18717,6 @@ export class VisualAgentMapView extends ItemView {
           entry.watchers.delete(changed);
         };
       },
-      setMode: mode => {
-        if (entry.session.running) return;
-        entry.session.mode = mode;
-        this.notifyTopicChat(entry);
-      },
       setDraft: (kind, text) => {
         entry.session.draftKind = kind;
         entry.session.draftText = text;
@@ -18977,19 +18874,9 @@ export class VisualAgentMapView extends ItemView {
         };
       }
     }
-    const mode = entry.session.mode;
     const controller = new AbortController();
     let started = false;
     const went = await this.plugin.confirmAiUsage(note.model, async () => {
-      // Only a confirmed research or expand remembers the mode on the map (an integration or a free question does not).
-      if (kind === "research" || kind === "expand") {
-        try {
-          await this.aiModeMemory().rememberAiMode?.(mode);
-        } catch (error) {
-          errorNotice(error);
-          return;
-        }
-      }
       if (followUp) {
         text = followUp.takeQueued().join("\n\n");
         if (!text) return;
@@ -19027,11 +18914,11 @@ export class VisualAgentMapView extends ItemView {
         id: entry.runningTurnId,
         at: new Date().toISOString(),
         kind,
-        mode,
+        mode: entry.session.mode,
         message: text
       });
       this.notifyTopicChat(entry);
-      void this.runTopicChatTask(entry, node, note, kind, mode, text, controller, steers, userTurn, depth);
+      void this.runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth);
     });
     return went !== false && started;
   }
@@ -19046,7 +18933,6 @@ export class VisualAgentMapView extends ItemView {
     node: MapNode,
     note: Note,
     kind: TopicChatKind,
-    mode: TopicChatMode,
     text: string,
     controller: AbortController,
     steers: TopicChatSteers,
@@ -19056,7 +18942,7 @@ export class VisualAgentMapView extends ItemView {
     const turnId = entry.runningTurnId;
     const live = (): boolean => !this.closed && this.map?.id === entry.mapId;
     try {
-      await this.runTopicChatBody(entry, node, note, kind, mode, text, controller, steers, userTurn, depth);
+      await this.runTopicChatBody(entry, node, note, kind, text, controller, steers, userTurn, depth);
     } finally {
       // No additions: `settleTopicChat` already freed the entry, exactly as before.
       if (entry.steers === steers && (steers.entries.length || entry.steerFolded?.length) && entry.session.running)
@@ -19068,7 +18954,6 @@ export class VisualAgentMapView extends ItemView {
     node: MapNode,
     note: Note,
     kind: TopicChatKind,
-    mode: TopicChatMode,
     text: string,
     controller: AbortController,
     steers: TopicChatSteers,
@@ -19094,7 +18979,7 @@ export class VisualAgentMapView extends ItemView {
         this.map?.title
       );
       if (kind === "ask") {
-        await this.topicChatRun.ask(entry, node, note, mode, text, controller, language, live, hooks, steers);
+        await this.topicChatRun.ask(entry, node, note, text, controller, language, live, hooks, steers);
         return;
       }
       if (kind === "expand") {
@@ -19119,7 +19004,6 @@ export class VisualAgentMapView extends ItemView {
         const { result, failure } = await this.runTopicChatResearch(
           node,
           note,
-          mode,
           language,
           text,
           controller.signal,
@@ -19133,8 +19017,8 @@ export class VisualAgentMapView extends ItemView {
           failure === t("ui.research_stopped_existing_content_was_preserved") ||
           failure === t("ui.ai_task_cancelled");
         if (result) {
-          // The window is closed: the usual Notice tells it (a Quick answer that lacked knowledge also offers Standard).
-          if (!this.topicChatOpenFor(entry)) hooks.completed?.("research", mode === "quick" ? result : undefined);
+          // The window is closed: the usual Notice tells it.
+          if (!this.topicChatOpenFor(entry)) hooks.completed?.("research");
           this.settleTopicChat(entry, t("ui.topic_chat_research_done"), live, false, "done");
         } else if (stopped) this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
         else if (failure) this.settleTopicChat(entry, t("ui.topic_chat_failed_0", failure), live, true, "failed");
@@ -19146,7 +19030,7 @@ export class VisualAgentMapView extends ItemView {
       // A chosen depth over a deeper subtree: the subtopics below are handled first, one step after the other, then the root.
       let chain: SubtreeChainOutcome | null = null;
       if (depth !== undefined && subtreeStats(this.subtreePlanNodes(), node.id).levels > 1) {
-        chain = await this.runSubtreeChain(entry, node, mode, language, controller, steers, depth, live);
+        chain = await this.runSubtreeChain(entry, node, language, controller, steers, depth, live);
         if (chain.halt) {
           endHooks();
           if (chain.halt === "failed")
@@ -19181,7 +19065,7 @@ export class VisualAgentMapView extends ItemView {
         for (const child of toResearch) {
           if (controller.signal.aborted || !live()) break;
           const childNote = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
-          const done = await this.runTopicChatResearch(child, childNote, mode, language, "", controller.signal);
+          const done = await this.runTopicChatResearch(child, childNote, language, "", controller.signal);
           if (done.result) researchedFirst++;
         }
         if (controller.signal.aborted) {
@@ -19222,7 +19106,6 @@ export class VisualAgentMapView extends ItemView {
             outputLanguage: language,
             referenceGroups: await this.readMapSourceGroups(controller.signal)
           }),
-          researchMode: researchModeOf(mode),
           // Only a chosen depth over a deeper subtree (the chain) sends the outline; a plain integration keeps its old form.
           ...(depth !== undefined ? { subtreeIntegration: true } : {}),
           signal: controller.signal,
@@ -19301,7 +19184,6 @@ export class VisualAgentMapView extends ItemView {
   private async runSubtreeChain(
     entry: TopicChatEntry,
     root: MapNode,
-    mode: TopicChatMode,
     language: ContentLanguage,
     controller: AbortController,
     steers: TopicChatSteers,
@@ -19353,7 +19235,6 @@ export class VisualAgentMapView extends ItemView {
           const done = await this.runTopicChatResearch(
             target,
             note,
-            mode,
             language,
             "",
             controller.signal,
@@ -19412,14 +19293,13 @@ export class VisualAgentMapView extends ItemView {
   private async runTopicChatResearch(
     node: MapNode,
     note: Note,
-    mode: TopicChatMode,
     language: ContentLanguage,
     text: string,
     signal: AbortSignal,
     accepted?: () => void,
     launched?: () => void,
     steer?: ResearchSteer,
-    charts = mode !== "quick"
+    charts = true
   ): Promise<{ result?: AiResult; failure?: string }> {
     let result: AiResult | undefined;
     let failure: string | undefined;
@@ -19442,7 +19322,7 @@ export class VisualAgentMapView extends ItemView {
         signal,
         outputLanguage: language,
         rules: "",
-        ...aiModeOptions(mode, "research"),
+        ...aiModeOptions("research"),
         addCharts: charts
       },
       accepted,
@@ -19557,7 +19437,6 @@ export class VisualAgentMapView extends ItemView {
   private async runTopicChatAction(
     action: Extract<MapChatAction, { kind: "run_map_action" }>,
     targets: string[],
-    mode: TopicChatMode,
     language: ContentLanguage,
     signal: AbortSignal
   ): Promise<ChatOutcome> {
@@ -19581,7 +19460,7 @@ export class VisualAgentMapView extends ItemView {
         continue;
       }
       if (action.action === "research_standard") {
-        const run = await this.runTopicChatResearch(target, note, mode, language, action.direction, signal);
+        const run = await this.runTopicChatResearch(target, note, language, action.direction, signal);
         if (run.result) done++;
         else if (run.failure) {
           reason = run.failure;
@@ -19603,7 +19482,6 @@ export class VisualAgentMapView extends ItemView {
               outputLanguage: language,
               referenceGroups: await this.readMapSourceGroups(signal)
             }),
-            researchMode: researchModeOf(mode),
             signal,
             onProgress: () => {}
           },
@@ -19905,7 +19783,7 @@ export class VisualAgentMapView extends ItemView {
           const researchOptions: TaskOptions | undefined = shallow.checked
             ? {
                 ...(this.plugin.pendingResearchOptions.get(node.path) ?? {
-                  ...aiModeOptions(DEFAULT_MAP_AI_MODE, "subtopic"),
+                  ...aiModeOptions("subtopic"),
                   referenceGroups: []
                 }),
                 shallowResearch: true
@@ -21559,10 +21437,7 @@ export class VisualAgentMapView extends ItemView {
           accepted,
           { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
           pendingOptions.researchMode !== "local",
-          result => {
-            const state = this.plugin.expansionBatches.get(parent.path);
-            if (state && result.webRetrievals === 0) state.noWeb = (state.noWeb ?? 0) + 1;
-          },
+          undefined,
           gate,
           languageSource
         ),
@@ -22544,7 +22419,7 @@ export class VisualAgentMapView extends ItemView {
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
       // The leaf batches' web tally, added up: research all posts the one notice, so the web lines belong in it.
-      const web: ResearchWebTally = { searches: 0, counted: 0, withoutSearch: 0 };
+      const web: ResearchWebTally = { searches: 0 };
       let referenceGroups: ReferenceGroup[] = [];
       try {
         referenceGroups = await this.readMapSourceGroups(controller.signal);
@@ -22567,8 +22442,6 @@ export class VisualAgentMapView extends ItemView {
               undefined,
               settledWeb => {
                 web.searches += settledWeb.searches;
-                web.counted += settledWeb.counted;
-                web.withoutSearch += settledWeb.withoutSearch;
               },
               outcome =>
                 resolve(
@@ -22665,12 +22538,10 @@ export class VisualAgentMapView extends ItemView {
   }
   private openMultiResearch(retryBatchKey?: string): void {
     if (!this.map || !this.selection.state.multiSelected.size) return;
-    const shown = [...this.selection.state.multiSelected].flatMap(id => {
+    const names = [...this.selection.state.multiSelected].flatMap(id => {
       const note = this.notes.get(id);
-      return note ? [{ name: note.title, mode: noteAiMode(note.researchMode) }] : [];
+      return note ? [note.title] : [];
     });
-    const initialMode = this.map.aiWebMode ?? DEFAULT_MAP_AI_MODE;
-    const names = shown.map(item => item.name);
     const dialog = new MultiResearchModal(
       this.app,
       names,
@@ -22679,21 +22550,10 @@ export class VisualAgentMapView extends ItemView {
         void (async () => {
           // The dialog is closed while the map is written: keep the batch the dialog listed.
           const ids = [...this.selection.state.multiSelected];
-          // Remember the picked mode on the map first (a map write keeps the multi-selection), then start the batch.
-          if (request.researchMode !== undefined) {
-            try {
-              await this.aiModeMemory().rememberAiMode?.(noteAiMode(request.researchMode));
-            } catch {
-              new Notice(t("ui.multi_research_not_started"));
-              return;
-            }
-          }
           this.selection.replaceMulti(ids);
           await this.startMultiResearch(request, retryBatchKey);
         })(),
-      this.fieldLinks(),
-      shown.map(item => item.mode),
-      initialMode
+      this.fieldLinks()
     );
     this.openMapModal(dialog);
   }
@@ -22831,20 +22691,20 @@ export class VisualAgentMapView extends ItemView {
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(request.rewrite ? { rewrite: true } : {})
         };
-        // The dialog and the map chat set the research choices for the whole batch; only "retry with another provider" does
-        // not, so each topic then runs in the mode its own note stores: Quick without the web and without charts, Standard with both.
-        const choicesFor = (note: Note): TaskOptions =>
+        // The dialog and the map chat set the research choices for the whole batch; "retry with another provider" does
+        // not and takes the web mode. Only 全部研究's "existing data only" entry runs local (the Quick prompt, no charts).
+        const choicesFor = (): TaskOptions =>
           request.researchMode !== undefined
             ? {
-                // The mode follows the override (local = Quick), so a Quick run gets the Quick prompt and no charts.
-                ...aiModeOptions(noteAiMode(request.researchMode), "research"),
+                ...aiModeOptions("research"),
+                ...(request.researchMode === "local" ? { mapAiMode: "quick" as const } : {}),
                 researchMode: request.researchMode,
                 researchDepth: request.researchDepth ?? "normal",
                 // Images the user asked for in the chat are a rule (VISUAL_ON); the dialog's Standard default lets the AI judge.
                 visualMode: request.imagesRequired ? "on" : request.imageSearch ? "auto" : "off",
                 ...shared
               }
-            : { ...aiModeOptions(noteAiMode(note.researchMode), "research"), ...shared };
+            : { ...aiModeOptions("research"), ...shared };
         // A retry replaces the failure state of the batch it came from (a running batch is never touched).
         if (retryBatchKey && this.plugin.expansionBatches.get(retryBatchKey)?.status !== "running")
           this.plugin.expansionBatches.delete(retryBatchKey);
@@ -22861,7 +22721,7 @@ export class VisualAgentMapView extends ItemView {
           }
         };
         // Web activity of the topics that finished: Research mode only (a local run searches nothing, so it has nothing to report).
-        const web: ResearchWebTally = { searches: 0, counted: 0, withoutSearch: 0 };
+        const web: ResearchWebTally = { searches: 0 };
         try {
           const gate = { shown: false };
           markStarted();
@@ -22877,7 +22737,7 @@ export class VisualAgentMapView extends ItemView {
               const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
               try {
                 const choices = {
-                  ...choicesFor(note),
+                  ...choicesFor(),
                   sharedReferenceCondense: sources.sharedCondense,
                   // The picked model, or the one current when the batch started (D4: never a topic's own model).
                   ...(request.model || !ownModel.has(child.path) ? { runOnce: current } : {})
@@ -22890,9 +22750,7 @@ export class VisualAgentMapView extends ItemView {
                   choices.mapAiMode !== "quick",
                   result => {
                     if (choices.researchMode !== "research" || result.retrievals === undefined) return;
-                    web.counted++;
                     web.searches += result.retrievals;
-                    if (!result.retrievals) web.withoutSearch++;
                   },
                   gate,
                   languageSource
@@ -26426,7 +26284,6 @@ export class VisualAgentMapView extends ItemView {
       findImages: () => this.plugin.settings.mapChatFindImages,
       planOptions: (run, request) => ({
         diagrams: this.plugin.settings.addDiagramsAfterResearch,
-        mapAiMode: this.map?.aiWebMode,
         imageMode: this.chatImageMode(),
         imageAttached: !!request.imageDataUrl,
         chain: planChainOf(run.state),
@@ -27083,11 +26940,7 @@ export class VisualAgentMapView extends ItemView {
             return t("ui.ai_run_all");
           case "research_standard":
             return (
-              t(
-                chatResearchMode(action, this.map?.aiWebMode) === "quick"
-                  ? "ui.map_chat_do_research_quick"
-                  : "ui.map_chat_do_research_standard"
-              ) + this.chatModelSuffix(this.chatTargetModels(action.nodeIds, selection))
+              t("ui.map_chat_do_research") + this.chatModelSuffix(this.chatTargetModels(action.nodeIds, selection))
             );
           case "expand":
             return (
@@ -28701,7 +28554,7 @@ export class VisualAgentMapView extends ItemView {
         // it researched, and the continuation (if any) waits on the same promise.
         // The cards without their own model run on the model the chat menu shows now, in every rerun too (kept in the record).
         const request: ChatBatchRequest = {
-          ...chatResearchRequest(action, this.map?.aiWebMode, mode => aiModeOptions(mode, "research")),
+          ...chatResearchRequest(action, () => aiModeOptions("research")),
           ...(retryModel ? { model: retryModel } : {}),
           batchModel: this.currentModelId()
         };

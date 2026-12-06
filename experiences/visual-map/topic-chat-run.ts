@@ -53,7 +53,7 @@ export type TopicChatRunPorts = Pick<
   MapChatConversationPorts,
   "closed" | "path" | "taskKey" | "registerTask" | "unregisterTask" | "requestChat" | "errorText" | "notice"
 > & {
-  map(): Pick<MapDocument, "id" | "nodes" | "aiWebMode"> | null;
+  map(): Pick<MapDocument, "id" | "nodes"> | null;
   addDiagrams(): boolean;
   buildRequest(
     entry: TopicChatEntry,
@@ -75,7 +75,6 @@ export type TopicChatRunPorts = Pick<
   runAction(
     action: RunMapAction,
     targets: string[],
-    mode: TopicChatMode,
     language: ContentLanguage,
     signal: AbortSignal
   ): Promise<ChatOutcome>;
@@ -92,7 +91,6 @@ export class TopicChatRun {
     entry: TopicChatEntry,
     node: MapNode,
     note: Note,
-    mode: TopicChatMode,
     text: string,
     controller: AbortController,
     language: ContentLanguage,
@@ -141,7 +139,6 @@ export class TopicChatRun {
       const plan = allowed.length
         ? planFor(allowed, request.context, {
             diagrams: this.ports.addDiagrams(),
-            mapAiMode: map.aiWebMode,
             chatReadSources: entry.readsSources === true,
             changeRequested: result.changeRequested === true
           })
@@ -173,8 +170,7 @@ export class TopicChatRun {
               context: request.context,
               topicScope: {
                 rootId: node.id,
-                run: (action, targets) =>
-                  this.ports.runAction(action, targets, action.mode || mode, language, controller.signal)
+                run: (action, targets) => this.ports.runAction(action, targets, language, controller.signal)
               }
             }
           )

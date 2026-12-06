@@ -26,8 +26,6 @@ export interface Suggestion {
   contribution: string;
   parentTitle?: string;
   thinkingOriginBaseline?: string;
-  /** Set by the program when the expansion was allowed to search the web and made no search (the proposal says so). */
-  noWebChecked?: true;
 }
 export type AiTaskKind = "task" | "decompose" | "synthesize" | "merge";
 export type AiResponseContract = "argument-evidence";
@@ -190,11 +188,6 @@ export interface AiResult {
    * 0 means it answered without the web. Absent on every other result.
    */
   retrievals?: number;
-  /**
-   * Web retrievals of any run that was allowed to search (a research, an expansion, a brief research); 0 means it did not
-   * use the web. Absent when the run could not search (Quick, helper requests).
-   */
-  webRetrievals?: number;
   /**
    * Source-proof input for the argument map: the URLs the provider's tool log shows it opened successfully during this call
    * (from the web events' `action.url`). Additive and optional; no existing consumer reads it. Absent when not collected.

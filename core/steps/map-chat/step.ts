@@ -1024,7 +1024,7 @@ export function parseMapChat(
             title,
             direction: text("direction", false),
             mode,
-            images: research && mode !== "quick" && flag("images"),
+            images: research && flag("images"),
             // Only a boolean `true` counts: a missing field (an older reply) or a string "true" is false.
             ...(research && flag("needsWeb") ? { needsWeb: true as const } : {}),
             ...(research && flag("otherProvider") ? { otherProvider: true as const } : {}),

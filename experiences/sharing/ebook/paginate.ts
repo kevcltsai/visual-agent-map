@@ -110,8 +110,9 @@ export function paginate(flow: HTMLElement, height: number, pad: number): EbookP
     const top = rect.top - origin;
     const bottom = rect.bottom - origin;
     const tall = rect.height > height + 0.5;
-    // A block kept whole that is taller than a page starts a new page, then splits where it must.
-    if (el.matches(FORCE_BEFORE) || (tall && el.matches(WHOLE))) force = true;
+    // A block kept whole that is taller than a page starts a new page, then splits where it must. A callout is text: too
+    // tall, it runs on from where it stands, so a heading before it is not left alone on a page.
+    if (el.matches(FORCE_BEFORE) || (tall && el.matches(WHOLE) && !el.matches(".callout"))) force = true;
     if (isWhole(el, style, tall)) {
       if (rect.height > 0) emit({ top, bottom, keep: el.matches(KEEP) });
     } else {

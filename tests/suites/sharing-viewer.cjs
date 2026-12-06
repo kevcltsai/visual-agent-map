@@ -4582,3 +4582,21 @@ test('sharing ebook reader: what is not the running text does not look like it: 
   assert.equal(report.chartText, report.body.color, `chart text takes the page's colour in dark: ${seen}`);
   assert.deepEqual(report.split, [], `a box that fits a page is never split: ${seen}`);
 });
+
+test('sharing ebook reader: a callout taller than a page follows its heading and no page ends with a heading or a box title (headless Chrome, 375x640)', async t => {
+  const body = 'Body text that fills a few lines on a phone so that boxes land at every height of a page. '.repeat(3);
+  const tall = n => `<h3>Heading ${n}</h3><div class="callout" data-callout="note"><div class="callout-title"><div class="callout-title-inner">Box ${n}</div></div><div class="callout-content">${`<p>${body}</p>`.repeat(6)}</div></div>`;
+  const report = await ebookPage(t, 'ebook-tall-box', 375, 640, async ({ evaluate, key }) => ({
+    tall: await evaluate(`Array.from(document.querySelectorAll('.callout')).map(e => e.getBoundingClientRect().height > document.querySelector('.eb-pages').clientHeight)`),
+    last: await ebWalk(evaluate, key, `(() => { ${EB_LINES_JS}
+      let best = null; const w = document.createTreeWalker(document.querySelector('.eb-book'), NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode())) { if (!n.data.trim() || n.parentElement.closest('.eb-dup')) continue; const rg = document.createRange(); rg.selectNodeContents(n);
+        for (const r of rg.getClientRects()) if (onWin(r) && (!best || r.bottom >= best.bottom - 1)) best = { bottom: r.bottom, el: n.parentElement }; }
+      return best && best.el.closest('.eb-prose h3, .callout-title') ? best.el.textContent : null; })()`)
+  }), variantFile('ebook-tall-box', data => {
+    Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: [1, 2, 3, 4].map(n => `<p>${body.repeat(n)}</p>${tall(n)}`).join('') });
+  }));
+  if (!report) return;
+  assert.deepEqual(report.tall, [true, true, true, true], JSON.stringify(report));
+  assert.deepEqual(report.last.filter(Boolean), [], `a page ends with a heading or a box title: ${JSON.stringify(report)}`);
+});

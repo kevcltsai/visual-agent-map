@@ -2904,6 +2904,8 @@ export class Repository {
           if (typeof next.parentId === "string") next.parentId = fresh(next.parentId);
           if (Array.isArray(next.members)) next.members = freshIds(next.members as string[]);
           if (Array.isArray(next.links)) next.links = freshIds(next.links as string[]);
+          // An annotated image's root topic is the copied topic.
+          if (next.kind === "annotated-image" && typeof next.topicId === "string") next.topicId = fresh(next.topicId);
           // An annotated image's anchor relations: the topic end is the copied topic, the anchor id stays.
           if (next.kind === "annotated-image" && Array.isArray(next.relations)) {
             const anchors = new Set(

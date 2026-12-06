@@ -20,6 +20,7 @@ import {
   type RingSide,
   type Segment
 } from "./experiences/visual-map/image-ring";
+import { dockImageRoots, imageOfRoot, imageRoots } from "./experiences/visual-map/image-root";
 import { allowsBranchLayout, branchDirectionOf, layoutDirectionFor } from "./layouts/compose";
 import {
   arrangeMap,
@@ -218,9 +219,14 @@ interface RingGroup {
   members: RingMember[];
 }
 
-/** The annotated images that have ring members, in item order. */
+/** The annotated images that have ring members, in item order, then the pictures that have a root but no parts yet. */
 function ringGroups(nodes: readonly MapNode[], items: readonly CanvasItem[]): RingGroup[] {
-  if (!items.some(item => isAnnotatedImage(item) && item.relations?.some(r => r.ring === true))) return [];
+  if (
+    !items.some(
+      item => isAnnotatedImage(item) && (item.topicId !== undefined || item.relations?.some(r => r.ring === true))
+    )
+  )
+    return [];
   const members = ringMembers(items, nodes);
   const groups = new Map<string, RingGroup>();
   for (const member of members) {
@@ -231,6 +237,12 @@ function ringGroups(nodes: readonly MapNode[], items: readonly CanvasItem[]): Ri
       groups.set(member.imageId, { image, members: [member] });
     }
   }
+  for (const imageId of imageRoots(items, nodes).keys())
+    if (!groups.has(imageId))
+      groups.set(imageId, {
+        image: items.find(item => isAnnotatedImage(item) && item.id === imageId) as AnnotatedImageItem,
+        members: []
+      });
   return [...groups.values()];
 }
 
@@ -242,14 +254,18 @@ const nodeRect = (node: MapNode, heightOf?: HeightOf): Rect => ({
 });
 const imageRectOf = (image: AnnotatedImageItem): Rect => ({ x: image.x, y: image.y, w: image.w, h: image.h });
 
-/** Ring members and every topic below them. */
+/** Ring members and every topic below them, and the root cards of pictures (they are docked to their picture, not laid out). */
 export function ringTreeIds(nodes: readonly MapNode[], items: readonly CanvasItem[]): Set<string> {
   const out = new Set<string>();
-  for (const group of ringGroups(nodes, items))
+  const roots = imageRoots(items, nodes);
+  for (const group of ringGroups(nodes, items)) {
+    const root = roots.get(group.image.id);
+    if (root !== undefined) out.add(root);
     for (const member of group.members) {
       out.add(member.topicId);
       for (const id of descendants(nodes as MapNode[], member.topicId)) out.add(id);
     }
+  }
   return out;
 }
 
@@ -574,16 +590,20 @@ export function solveRings(
       movedImages.set(group.image.id, { ...group.image, ...finalImage });
     placedRects.push(finalImage, ...result.footprint);
   }
-  return {
-    nodes: nodes.map(node => movedNodes.get(node.id) ?? node),
-    items: items.map(item => {
-      if (item.kind === "text") {
-        const spot = movedTexts.get((item as TextItem).id);
-        return spot ? { ...(item as TextItem), x: Math.round(spot.x), y: Math.round(spot.y) } : item;
-      }
-      return movedImages.get((item as { id: string }).id) ?? item;
-    })
-  };
+  const finalItems = items.map(item => {
+    if (item.kind === "text") {
+      const spot = movedTexts.get((item as TextItem).id);
+      return spot ? { ...(item as TextItem), x: Math.round(spot.x), y: Math.round(spot.y) } : item;
+    }
+    return movedImages.get((item as { id: string }).id) ?? item;
+  });
+  // The root card of each solved picture goes back onto its picture, wherever the picture ended up.
+  const finalNodes = dockImageRoots(
+    nodes.map(node => movedNodes.get(node.id) ?? node),
+    finalItems,
+    new Set(groups.map(group => group.image.id))
+  );
+  return { nodes: finalNodes, items: finalItems };
 }
 
 /** `arrangeMapWithText`, except that ring members and their branches stay out of the arrangement and the rings are solved after it. Without rings it is exactly `arrangeMapWithText`. */
@@ -626,8 +646,13 @@ export function arrangeNewBranchWithRings(
   if (!trees.size)
     return arrangeNewBranchWithText(nodes, items, parentId, newIds, heightOf, minTop, layout, widthOf, hints);
   if (trees.has(parentId)) {
+    // A card added directly under a picture's root is one more part: the picture's ring is solved again.
+    const rooted = imageOfRoot(items, nodes, parentId);
+    if (rooted) return solveRings(nodes, items, heightOf, widthOf, layout, { imageIds: new Set([rooted.id]) });
+    // Climb to the ring member the branch hangs from (not to the top of the tree: a root may have a parent of its own).
+    const members = ringMemberIds(nodes, items);
     let top = nodes.find(node => node.id === parentId);
-    while (top?.parentId) top = nodes.find(node => node.id === top!.parentId);
+    while (top?.parentId && !members.has(top.id)) top = nodes.find(node => node.id === top!.parentId);
     const direction = top && ringOutwardDirections(nodes, items, heightOf).get(top.id);
     const spacing = typeof layout === "string" ? undefined : layout.spacing;
     const own: MapLayout = { direction: direction ?? "right", ...(spacing ? { spacing } : {}) };

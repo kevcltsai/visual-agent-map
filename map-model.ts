@@ -307,7 +307,7 @@ export function removeRelationsForTopics(
   removeTopicRelationsFor(map, ids);
   if (!map.canvasItems) return { droppedAnchorRelations: 0 };
   const result = removeAnchorRelationsForTopics(map.canvasItems, ids);
-  if (result.dropped) map.canvasItems = result.items;
+  if (result.dropped || result.unlinked) map.canvasItems = result.items;
   return { droppedAnchorRelations: result.dropped };
 }
 /**

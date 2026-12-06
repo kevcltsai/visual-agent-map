@@ -48,7 +48,9 @@ export function anchorContextFor(
         );
       }
     }
-    if (lines.length) blocks.push([`${words.image}: ${quote(item.note)}`, ...lines].join("\n"));
+    // An image with a root is named by the root's title; without one (or with an empty title) by its own note.
+    const caption = (item.topicId !== undefined ? titleOf(item.topicId).trim() : "") || item.note;
+    if (lines.length) blocks.push([`${words.image}: ${quote(caption)}`, ...lines].join("\n"));
   }
   return blocks.join("\n\n");
 }

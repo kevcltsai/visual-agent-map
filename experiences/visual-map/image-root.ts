@@ -1,0 +1,180 @@
+/**
+ * The image root: one ordinary topic that stands for an annotated picture (`AnnotatedImageItem.topicId`). Its children are
+ * the picture's parts. Pure: no DOM, no view, no obsidian. A map without `topicId` is never touched by anything here.
+ */
+import { CARD_WIDTH, CARD_WIDTH_MAX, CARD_WIDTH_MIN } from "../../map-graph";
+import { isAnnotatedImage, type AnchorRelation, type AnnotatedImageItem, type CanvasItem } from "./canvas-items";
+
+/** The root card sits as a one-line title bar of this height (px) on the picture's top edge. The mockup may change it. */
+export const IMAGE_ROOT_BAR_HEIGHT = 44;
+/** Where the bar stands: directly above the picture's top edge, so it lies inside the ring margin and no slot needs to move. */
+export const IMAGE_ROOT_BAR_PLACEMENT = "above-top-edge" as const;
+/** The longest a bar can be: a card's stored width has this maximum (it is 560, a 720 picture is wider), so a wider picture gets a centred bar. */
+export const IMAGE_ROOT_BAR_MAX_WIDTH = CARD_WIDTH_MAX;
+
+type NodeRef = { id: string; parentId: string | null };
+
+/**
+ * Image id -> its root topic id, for the images whose `topicId` names an existing topic. A topic stands for one picture only
+ * (the first image in list order keeps it). Empty when no image has a `topicId`.
+ */
+export function imageRoots(items: readonly CanvasItem[], nodes: readonly { id: string }[]): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!items.some(item => isAnnotatedImage(item) && item.topicId !== undefined)) return out;
+  const known = new Set(nodes.map(node => node.id));
+  const taken = new Set<string>();
+  for (const item of items) {
+    if (!isAnnotatedImage(item) || item.topicId === undefined) continue;
+    if (!known.has(item.topicId) || taken.has(item.topicId)) continue;
+    taken.add(item.topicId);
+    out.set(item.id, item.topicId);
+  }
+  return out;
+}
+
+/** The picture this topic is the root of, or undefined. */
+export function imageOfRoot(
+  items: readonly CanvasItem[],
+  nodes: readonly { id: string }[],
+  topicId: string
+): AnnotatedImageItem | undefined {
+  for (const [imageId, rootId] of imageRoots(items, nodes))
+    if (rootId === topicId) return items.find((i): i is AnnotatedImageItem => isAnnotatedImage(i) && i.id === imageId);
+  return undefined;
+}
+
+/** The root card's rect for a picture: width of the picture (at most the card maximum, at least the minimum; narrower ones are centred), height {@link IMAGE_ROOT_BAR_HEIGHT}, above the top edge. */
+export function imageRootBar(image: { x: number; y: number; w: number }): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const width = Math.min(CARD_WIDTH_MAX, Math.max(CARD_WIDTH_MIN, Math.round(image.w)));
+  return {
+    x: Math.round(image.x + (image.w - width) / 2),
+    y: Math.round(image.y) - IMAGE_ROOT_BAR_HEIGHT,
+    width,
+    height: IMAGE_ROOT_BAR_HEIGHT
+  };
+}
+
+/**
+ * The nodes with every image root's card moved onto its picture (position and width; the width key is left out when it is the
+ * standard one, as the map stores it). `only` limits it to those pictures. Returns the same array when nothing moves, and
+ * never changes a node that is not a root, so a map without `topicId` comes back untouched.
+ */
+export function dockImageRoots<N extends { id: string; x: number; y: number; width?: number }>(
+  nodes: readonly N[],
+  items: readonly CanvasItem[],
+  only?: ReadonlySet<string>
+): N[] {
+  const roots = imageRoots(items, nodes);
+  if (!roots.size) return nodes as N[];
+  const docked = new Map<string, { x: number; y: number; width: number }>();
+  for (const item of items) {
+    if (!isAnnotatedImage(item) || (only && !only.has(item.id))) continue;
+    const rootId = roots.get(item.id);
+    if (rootId !== undefined) docked.set(rootId, imageRootBar(item));
+  }
+  let changed = false;
+  const out = nodes.map(node => {
+    const bar = docked.get(node.id);
+    if (!bar) return node;
+    const width = bar.width === CARD_WIDTH ? undefined : bar.width;
+    if (node.x === bar.x && node.y === bar.y && node.width === width) return node;
+    changed = true;
+    const { width: _old, ...rest } = node;
+    void _old;
+    return { ...rest, x: bar.x, y: bar.y, ...(width !== undefined ? { width } : {}) } as N;
+  });
+  return changed ? out : (nodes as N[]);
+}
+
+// --- converting an older picture ------------------------------------------------------------------------------------
+
+export type ImageRootPlan =
+  /** Nothing to convert: `already` it has a root, `no-parts` no topic is linked to it, `scattered` the linked topics hang under different parents, `taken` the common parent already stands for another picture, `missing` there is no such picture. */
+  | { kind: "none"; reason: "already" | "no-parts" | "scattered" | "taken" | "missing" }
+  /** The parts already share one parent: that parent becomes the root. */
+  | { kind: "adopt"; imageId: string; rootId: string }
+  /** The parts are separate ring roots: a new topic is made as the root and `children` move under it. */
+  | { kind: "create"; imageId: string; children: string[] };
+
+/** The topics linked to the picture by its anchor relations that exist in the map, in relation order, with the relation that links them. */
+function linkedTopics(
+  image: AnnotatedImageItem,
+  known: ReadonlySet<string>
+): { topicId: string; relation: AnchorRelation }[] {
+  const anchors = new Set(image.anchors.map(a => a.id));
+  const out: { topicId: string; relation: AnchorRelation }[] = [];
+  const seen = new Set<string>();
+  for (const relation of image.relations ?? []) {
+    const topicId = anchors.has(relation.from) ? relation.to : relation.from;
+    if (!known.has(topicId) || seen.has(topicId)) continue;
+    seen.add(topicId);
+    out.push({ topicId, relation });
+  }
+  return out;
+}
+
+/**
+ * What converting an older picture would do (a pure decision, nothing is written):
+ * - the linked parts all hang under one parent: that parent becomes the root ("adopt", their relations become ring relations);
+ * - the parts are ring roots (no parent): a new root topic takes them ("create");
+ * - nothing is linked, or the linked topics sit under different parents: no conversion.
+ */
+export function planImageRootConversion(
+  items: readonly CanvasItem[],
+  nodes: readonly NodeRef[],
+  imageId: string
+): ImageRootPlan {
+  const image = items.find((i): i is AnnotatedImageItem => isAnnotatedImage(i) && i.id === imageId);
+  if (!image) return { kind: "none", reason: "missing" };
+  const roots = imageRoots(items, nodes);
+  if (roots.has(imageId)) return { kind: "none", reason: "already" };
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const linked = linkedTopics(image, new Set(byId.keys()));
+  if (!linked.length) return { kind: "none", reason: "no-parts" };
+  const parents = new Set(linked.map(each => byId.get(each.topicId)!.parentId));
+  if (parents.size === 1 && !parents.has(null)) {
+    const rootId = [...parents][0] as string;
+    return [...roots.values()].includes(rootId)
+      ? { kind: "none", reason: "taken" }
+      : { kind: "adopt", imageId, rootId };
+  }
+  const children = linked
+    .filter(each => each.relation.ring === true && byId.get(each.topicId)!.parentId === null)
+    .map(each => each.topicId);
+  return children.length ? { kind: "create", imageId, children } : { kind: "none", reason: "scattered" };
+}
+
+/**
+ * The map after a plan: a new list of items and nodes, the inputs are not changed (so undo is just the old ones). `rootId` is
+ * the new root's id for "create" (the caller made the topic and has it in `nodes`); "adopt" uses its own. "none" returns the inputs.
+ */
+export function applyImageRootConversion<N extends NodeRef>(
+  items: readonly CanvasItem[],
+  nodes: readonly N[],
+  plan: ImageRootPlan,
+  rootId?: string
+): { items: CanvasItem[]; nodes: N[] } {
+  if (plan.kind === "none") return { items: [...items], nodes: [...nodes] };
+  const root = plan.kind === "adopt" ? plan.rootId : rootId;
+  if (root === undefined || !nodes.some(node => node.id === root)) return { items: [...items], nodes: [...nodes] };
+  const moved = new Set(plan.kind === "create" ? plan.children : []);
+  const adopt = plan.kind === "adopt";
+  return {
+    items: items.map(item => {
+      if (!isAnnotatedImage(item) || item.id !== plan.imageId) return item;
+      return {
+        ...item,
+        topicId: root,
+        ...(adopt && item.relations
+          ? { relations: item.relations.map(r => (r.ring === true ? r : { ...r, ring: true as const })) }
+          : {})
+      };
+    }),
+    nodes: nodes.map(node => (moved.has(node.id) ? { ...node, parentId: root } : node))
+  };
+}

@@ -621,6 +621,16 @@ test('proposal: a normal run stores pending suggestions with the origin baseline
   assert.equal(h.running.has('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false); assert.equal(h.runs.isRunning('A.md'), false);
 });
 
+test('proposal: a web-enabled run with no retrieval marks the offered suggestions noWebChecked; one retrieval, or no web count at all, does not', async () => {
+  const offered = async webRetrievals => {
+    const h = proposalRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); return { summary: '', detail: '', visualReferences: [], suggestions: [sugg('c1'), sugg('c2')], ...(webRetrievals === undefined ? {} : { webRetrievals }) }; } });
+    await h.runs.start('A.md', 'proposeChildren', h.opts()); assert.deepEqual(h.log.failed, []); return { items: h.offered[0], stored: h.pending.get('A.md') };
+  };
+  const none = await offered(0); assert.deepEqual(none.items.map(i => i.noWebChecked), [true, true]); assert.deepEqual(none.stored.map(i => i.noWebChecked), [true, true], 'the stored copy carries it too');
+  assert.deepEqual((await offered(1)).items.map(i => 'noWebChecked' in i), [false, false]);
+  assert.deepEqual((await offered(undefined)).items.map(i => 'noWebChecked' in i), [false, false], 'a run without a web count (local) carries no label');
+});
+
 test('proposal: running clears after the offer and before the entry settles (307bcd7 order: register, ask, store, offer, release)', async () => {
   const h = proposalRuns();
   await h.runs.start('A.md', 'proposeChildren', h.opts());

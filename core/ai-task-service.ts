@@ -342,7 +342,12 @@ export class AiTaskService {
               )
             }
           : {}),
-        ...(requiresWeb ? { webSearchOnly: true } : {}),
+        // The web is offered but not required (searchOptional, expansion): keep the web-only tool sandbox, accept 0 retrievals.
+        ...(requiresWeb
+          ? { webSearchOnly: true }
+          : webEnabled && (context.mode === undefined || context.mode === "task" || context.mode === "decompose")
+            ? { webSearchOnly: true, optionalWebSearch: true }
+            : {}),
         onAccepted: accepted,
         // Search depth guides investigation; it does not impose a per-task query cap.
         // Codex uses 0 as no steering budget; Claude receives webSearch separately.

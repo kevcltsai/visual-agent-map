@@ -977,7 +977,7 @@ integrationTest('outline AI in the background: completion is one Notice with a R
 });
 integrationTest('outline AI in the background: Review reopens the window with every earlier input and the AI result in the outline box (e)', async () => {
   const h = await draftHarness();
-  const inputs = draftInputs({ topic: 'Balcony herbs', presetId: 'knowledge-tree', presetText: 'Unsaved preset edit', placement: 'under', target: { map: 'editable', selected: { id: h.oldRoot.id, title: 'Old root' } }, shallow: true, mode: 'standard' });
+  const inputs = draftInputs({ topic: 'Balcony herbs', presetId: 'knowledge-tree', presetText: 'Unsaved preset edit', placement: 'under', target: { map: 'editable', selected: { id: h.oldRoot.id, title: 'Old root' } }, shallow: true, mode: 'quick' });
   const { run } = await h.start(inputs);
   h.gates[0].resolve('# T\n## A\n### A1\n'); await run;
   h.press('Review');
@@ -990,7 +990,7 @@ integrationTest('outline AI in the background: Review reopens the window with ev
   const radios = dom.findAll(modal.contentEl, i => i.type === 'radio');
   assert.equal(radios.find(r => r.checked && r.value === 'under') !== undefined, true, 'placement under the topic is back');
   assert.equal(dom.find(modal.contentEl, i => i.type === 'checkbox' && dom.hasCls(i.parent ?? {}, 'vam-outline-check')).checked, true, 'shallow research is back');
-  assert.deepEqual(plain(dom.findAll(modal.contentEl, i => i.tag === 'button' && i.attrs?.role === 'radio').map(r => [r.text, r.attrs['aria-checked']])), [['Web', 'true'], ['No web', 'false']], 'the AI mode is back');
+  assert.deepEqual(plain(dom.findAll(modal.contentEl, i => i.tag === 'button' && i.attrs?.role === 'radio').map(r => [r.text, r.attrs['aria-checked']])), [['Web', 'false'], ['No web', 'true']], 'the AI mode is back');
   assert.ok(dom.find(modal.contentEl, i => i.text === '3 topics, 3 levels'), 'previewed like pasted text');
 });
 integrationTest('outline AI in the background: a failure is a Notice plus a failed status entry; Review reopens with the inputs and the reason', async () => {

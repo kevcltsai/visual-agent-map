@@ -272,6 +272,8 @@ export class CodexAppServerRuntime {
       webSearchOnly?: boolean;
       /** Keep the web-only tool sandbox, but allow a local answer when research is not required. */
       optionalWebSearch?: boolean;
+      /** False with `webSearchOnly`: cached search results only, no live page fetching (callers that carry untrusted text). */
+      webFetch?: boolean;
       textOnly?: boolean;
       /** Only Codex's image generation tool is enabled; the turn resolves to the generated image as a data URL. */
       generateImage?: boolean;
@@ -327,7 +329,7 @@ export class CodexAppServerRuntime {
           "skill_mcp_dependency_install"
         ].map(feature => [`features.${feature}`, feature === "image_generation" && !!controls?.generateImage])
       );
-      textConfig.web_search = controls?.webSearchOnly ? "live" : "disabled";
+      textConfig.web_search = controls?.webSearchOnly ? (controls.webFetch === false ? "cached" : "live") : "disabled";
       const servers = effective.config.mcp_servers;
       if (servers && typeof servers === "object" && !Array.isArray(servers)) {
         // Overlay only availability: config/read can redact transport values.

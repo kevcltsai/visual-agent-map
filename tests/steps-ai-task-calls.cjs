@@ -183,11 +183,11 @@ test('re-ask that still finds no search: failed(original), second begin then fai
   assert.equal(h.order[7][1], h.ids[1]);
 });
 
-test('searchOptional (live v6 Y, the book\'s in-place fix): no web-search-only flag, an answer with no search is accepted, one runtime call', async () => {
-  const h = rig({ handler: call => { call.controls.onRequest({}); if (call.controls.webSearchOnly) throw searchNotPerformedError(); return answer(call); } });
+test('searchOptional (live v6 Y, the book\'s in-place fix): optional web-search-only sandbox, an answer with no search is accepted, one runtime call', async () => {
+  const h = rig({ handler: call => { call.controls.onRequest({}); if (call.controls.webSearchOnly && !call.controls.optionalWebSearch) throw searchNotPerformedError(); return answer(call); } });
   const result = await h.service.askModel(context({ researchMode: 'research', researchDepth: 'normal', searchOptional: true }), 'gpt-6-luna', 'low', undefined, h.mark);
   assert.equal(h.state.calls.length, 1);
-  assert.equal(h.state.calls[0].controls.webSearchOnly, undefined);
+  assert.equal(h.state.calls[0].controls.webSearchOnly, true, 'the web-only tool sandbox stays'); assert.equal(h.state.calls[0].controls.optionalWebSearch, true, 'but no retrieval is accepted');
   assert.equal(h.state.calls[0].controls.webSearch, true, 'searching is still allowed');
   assert.equal(result.retrievals, 0);
   assert.equal(h.names().includes('failed'), false);
@@ -849,7 +849,7 @@ test('web-enabled expansion that made no search reports webRetrievals 0 (retriev
   const none = rig({ handler: call => answer(call) });
   const quiet = await none.service.askModel(context({ mode: 'decompose', researchMode: 'research', researchDepth: 'normal' }), 'gpt-6-luna', 'low');
   assert.equal(none.state.calls[0].controls.webSearch, true);
-  assert.equal('webSearchOnly' in none.state.calls[0].controls, false, 'an expansion is not forced to search');
+  assert.equal(none.state.calls[0].controls.webSearchOnly, true, 'an expansion keeps the web-only sandbox'); assert.equal(none.state.calls[0].controls.optionalWebSearch, true, 'but is not forced to search');
   assert.equal(quiet.webRetrievals, 0); assert.equal(quiet.retrievals, undefined);
   const one = rig({ handler: call => { call.controls.onWebSearchEvent?.(webEvent); return answer(call); } });
   const searched = await one.service.askModel(context({ mode: 'decompose', researchMode: 'research', researchDepth: 'normal' }), 'gpt-6-luna', 'low');

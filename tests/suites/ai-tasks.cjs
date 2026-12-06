@@ -992,7 +992,7 @@ integrationTest('Quick research reaches the providers without any web tool; a St
   for (const model of ['claude:sonnet', 'gpt-test']) {
     const sub = make(); await sub.plugin.askModel(research('standard', 'subtopic'), model, 'low');
     // Web-default (2026-12-06, requirement change): the brief research may search but is not failed when it did not.
-    assert.equal(sub.calls[0].options.webSearch, true, `${model}: Standard subtopic keeps the web`); assert.equal('webSearchOnly' in sub.calls[0].options, false, `${model}: Standard subtopic research is optional-web`);
+    assert.equal(sub.calls[0].options.webSearch, true, `${model}: Standard subtopic keeps the web`); assert.equal(sub.calls[0].options.webSearchOnly, true, `${model}: Standard subtopic research keeps the web-only sandbox`); assert.equal(sub.calls[0].options.optionalWebSearch, true, `${model}: Standard subtopic research accepts 0 retrievals`);
     const quickSub = make(); await quickSub.plugin.askModel(research('quick', 'subtopic'), model, 'low');
     assert.equal(quickSub.calls[0].options.webSearch, false, `${model}: Quick subtopic has no web`); assert.equal('webSearchOnly' in quickSub.calls[0].options, false, `${model}: Quick subtopic is not forced to search`);
   }

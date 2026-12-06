@@ -759,8 +759,11 @@ import {
   plannedCardCount,
   staleSourceNote,
   type CardOutcome,
+  type PlanBlockPorts,
   type ResearchPlanSession
 } from "../../core/research-plan";
+import { noteLink } from "../../core/repository-note-references";
+import { linkAlias } from "../../core/repository-names";
 import { childContribution } from "../../core/integration-content";
 import { StructureReviewModal } from "./structure-review-modal";
 import {
@@ -22550,10 +22553,72 @@ export class VisualAgentMapView extends ItemView {
       reasoning: this.plugin.currentModelChoice().reasoning
     };
   }
+  /**
+   * Where the research plan of the cards is kept: the plan block of each note. Links are `path|title` (the form Obsidian keeps right
+   * when a note is renamed); a card whose note cannot take a write now (locked, an AI card, busy with AI, the run or the view gone)
+   * reads as it is and is not written, which the caller reports from the session.
+   */
+  private planBlockPorts(signal: AbortSignal): PlanBlockPorts {
+    const byId = new Map((this.map?.nodes ?? []).map(node => [node.id, node]));
+    const stem = (path: string): string => path.replace(/\.md$/i, "");
+    const baseOf = (path: string): string => stem(path).split("/").pop() ?? path;
+    const titleOf = (id: string): string => this.describeForReview(id)?.title ?? baseOf(byId.get(id)?.path ?? id);
+    return {
+      names: {
+        link: id => {
+          const path = byId.get(id)?.path ?? id;
+          return `${noteLink(path)}|${linkAlias(titleOf(id), baseOf(path))}`;
+        },
+        resolve: text => {
+          const target = stem((/^(.*?)(?<!\\)\|/.exec(text)?.[1] ?? text).replace(/\\\|/g, "|").trim());
+          const nodes = [...byId.values()];
+          const exact = nodes.find(node => stem(node.path) === target);
+          const folded = nodes.filter(node => stem(node.path).toLowerCase() === target.toLowerCase());
+          const named = nodes.filter(
+            node => !target.includes("/") && baseOf(node.path).toLowerCase() === target.toLowerCase()
+          );
+          return (exact ?? (folded.length === 1 ? folded[0] : named.length === 1 ? named[0] : undefined))?.id;
+        }
+      },
+      read: async id => {
+        const node = byId.get(id);
+        if (!node) return { kind: "none" };
+        return this.plugin.repo.readPlanBlock(node.path).catch(() => ({ kind: "none" as const }));
+      },
+      write: async (id, edit) => {
+        const node = byId.get(id);
+        if (!node || this.closed || signal.aborted || this.aiLockReason("write", [id])) return false;
+        if (
+          this.plugin.topicRuns.isBusy(node.path) ||
+          this.plugin.quickExpandPending.has(node.path) ||
+          this.plugin.topicRuns.hasTask(node.path)
+        )
+          return false;
+        try {
+          const outcome = await this.plugin.repo.updatePlanBlock(node.path, edit, {
+            authorize: () => !signal.aborted && !this.closed
+          });
+          return outcome === "written";
+        } catch {
+          return false;
+        }
+      }
+    };
+  }
+  /** One notice for the cards whose plan could not be saved this run (the run went on with the plan). */
+  private noticePlanUnsaved(session: ResearchPlanSession): void {
+    if (!session.unsaved.length) return;
+    const titles = [...new Set(session.unsaved)].map(id => this.describeForReview(id)?.title ?? id);
+    new Notice(t("ui.research_plan_not_saved_0", titles.join(", ")));
+  }
   /** Tells why a research plan could not be made (a stop says nothing). */
   private noticePlanFailure(error: unknown, signal: AbortSignal): void {
     const code = (error as { code?: unknown } | null)?.code;
     if (code === "stopped" || signal.aborted) return;
+    if (code === "ambiguous") {
+      const id = (error as { detail?: string }).detail ?? "";
+      return void new Notice(t("ui.research_plan_two_blocks_0", this.describeForReview(id)?.title ?? id));
+    }
     new Notice(
       code === "over_budget" ? t("ui.research_plan_too_large") : t("ui.research_plan_failed_0", errorMessage(error))
     );
@@ -22614,10 +22679,12 @@ export class VisualAgentMapView extends ItemView {
                   modes: batchPlanModes(tree, ids, new Set(tree.filter(item => item.researched).map(item => item.id))),
                   requirements: "",
                   userWords: [],
-                  base: this.planRequestBase(this.currentModelId(), this.batchLanguageSource())
+                  base: this.planRequestBase(this.currentModelId(), this.batchLanguageSource()),
+                  blocks: this.planBlockPorts(planSignal)
                 },
                 planSignal
               );
+              this.noticePlanUnsaved(session);
             } catch (error) {
               this.noticePlanFailure(error, planSignal);
               const code = (error as { code?: unknown } | null)?.code;
@@ -22999,10 +23066,12 @@ export class VisualAgentMapView extends ItemView {
                               ),
                               requirements: request.requirements,
                               userWords: plan?.userWords ?? [],
-                              base: this.planRequestBase(modelId, languageSource)
+                              base: this.planRequestBase(modelId, languageSource),
+                              blocks: this.planBlockPorts(planSignal)
                             },
                             planSignal
                           );
+                          this.noticePlanUnsaved(session);
                         } catch (error) {
                           this.noticePlanFailure(error, planSignal);
                           throw error;

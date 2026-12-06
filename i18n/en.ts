@@ -310,6 +310,10 @@ export const en = {
   "ui.multi_research_skipped": "Skipped {0} topics that are already running AI.",
   "ui.research_plan_running": "Making the research plan…",
   "ui.research_plan_failed_0": "Research plan failed, no card started: {0}",
+  "ui.research_plan_not_saved_0":
+    "The research plan was used for this run but not saved in these cards (locked, AI cards or busy): {0}. Nothing in them changed.",
+  "ui.research_plan_two_blocks_0":
+    'The card "{0}" has two research plans, so nothing ran and nothing changed. Delete one of them, then try again.',
   "ui.research_plan_too_large": "The research plan is too large for one request. Research fewer cards at once.",
   "ui.research_plan_parent_not_written": "The parent card was not written after its sub-cards: nothing was changed.",
   "ui.research_plan_map_changed":

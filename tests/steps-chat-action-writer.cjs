@@ -105,11 +105,20 @@ test('chat action writer: add_child passes the type, leaning and strength to add
   const w = world();
   const { outcome, run } = await apply(w, { kind: 'add_child', parentId: 'a', title: 'X1', ref: 'r1', summary: 'S1', topicKind: 'hypothesis', leaning: 'supported', strength: 'weak' });
   assert.deepEqual(outcome, { status: 'done' });
-  assert.deepEqual(w.only('addNode'), [['addNode', 'a', 'X1', true, false, 'hypothesis', false, { leaning: 'supported', strength: 'weak' }, 'S1']]);
+  assert.deepEqual(w.only('addNode'), [['addNode', 'a', 'X1', true, false, 'hypothesis', false, { leaning: 'supported', strength: 'weak' }, 'S1', null]]);
   assert.deepEqual(run.created, ['n1']);
   assert.equal(run.refs.get('r1'), 'n1');
   assert.deepEqual([...run.notes], ['n1']);
   assert.deepEqual(w.only('noteChange'), [], 'no second write of the note for the summary');
+});
+
+test('chat action writer: a final question creates its card with the brief handed to addNode in the same creation, no second write', async () => {
+  const w = world();
+  const { outcome } = await apply(w, { kind: 'add_child', parentId: '', title: 'Which district?', ref: 'q', summary: '', topicKind: 'conclusion', question: 'Budget 1M' });
+  assert.deepEqual(outcome, { status: 'done' });
+  const call = w.only('addNode')[0];
+  assert.equal(call[5], 'conclusion'); assert.equal(call[call.length - 1], 'Budget 1M');
+  assert.deepEqual(w.only('noteChange'), []);
 });
 
 test('chat action writer: rename_topic writes the title and moves the baseline; a card the user changed is skipped and not written', async () => {

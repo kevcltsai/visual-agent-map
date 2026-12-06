@@ -265,6 +265,19 @@ export interface MapChatContinuationInput {
   checkDone?: boolean;
 }
 
+/** A final-question card as the model sees it; see {@link MapChatContextInput.finalQuestions}. */
+export interface MapChatFinalQuestion {
+  id: string;
+  title: string;
+  brief: string;
+  uses: string[];
+  unresearched: { id: string; title: string }[];
+  open: boolean;
+}
+/** Characters of a final question's brief, and how many unresearched cards are listed (the rest only counted). */
+export const MAP_CHAT_BRIEF_LIMIT = 2_000;
+export const MAP_CHAT_UNRESEARCHED_LIMIT = 60;
+
 export interface MapChatContextInput {
   /**
    * How a file's text is shown to the model (the Living Node model view lives outside core). Absent: a note's managed Living Node
@@ -290,6 +303,12 @@ export interface MapChatContextInput {
   summaries?: MapChatSummary[];
   /** The map's relations between cards; a relation with an end not in the outline is left out. Omitted or empty sends none. */
   relations?: MapChatRelation[];
+  /**
+   * The map's final-question cards (a card holding the user's question in its prompt; see question-plan.ts). `uses` are the cards it
+   * rests on, `unresearched` the cards under it not yet researched, `open` that it still has no settled answer. Ids not in the
+   * outline are left out; omitted or empty leaves the context exactly as it was.
+   */
+  finalQuestions?: MapChatFinalQuestion[];
   /** The map's own knowledge references (V3.3 P4.4): id, and the title only when already resolved. A relation may end at one. Omitted or empty sends none. */
   knowledgeRefs?: { id: string; title?: string }[];
   /** An AIM map: it has no topic types, strengths or relations, so none of them is sent even when given. */
@@ -392,6 +411,8 @@ export interface MapChatContext {
   };
   /** Parent links of the outline, for the parser's cycle check. */
   parents: Record<string, string | null>;
+  /** True when `finalQuestions` was sent: the prompt then holds the rule for an existing final question. Not serialized. */
+  hasFinalQuestion?: true;
   /** The relations sent (none on an AIM map), for the parser's checks of a relation the reply adds or removes. */
   relations?: MapChatRelation[];
   /** Ids of the knowledge references sent (none on an AIM map): a relation may end at one of them. */
@@ -812,6 +833,24 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
           to: link.to,
           ...(link.description ? { description: link.description } : {})
         }));
+  const finalQuestions = input.aim
+    ? []
+    : (input.finalQuestions ?? [])
+        .filter(item => byId.has(item.id))
+        .map(item => {
+          const unresearched = item.unresearched.filter(card => byId.has(card.id));
+          return {
+            id: item.id,
+            title: clip(item.title, TITLE_LIMIT),
+            brief: clip(item.brief, MAP_CHAT_BRIEF_LIMIT),
+            uses: item.uses.filter(id => byId.has(id)),
+            unresearched: unresearched
+              .slice(0, MAP_CHAT_UNRESEARCHED_LIMIT)
+              .map(card => ({ id: card.id, title: clip(card.title, TITLE_LIMIT) })),
+            ...(unresearched.length > MAP_CHAT_UNRESEARCHED_LIMIT ? { unresearchedCount: unresearched.length } : {}),
+            open: item.open
+          };
+        });
   // Same order as before (selected, then references), so the Detail budget is spent the same way.
   const selectedOut = input.selected.map(ref => topic(ref, true));
   const referencesOut = input.references.map(ref => topic(ref, false));
@@ -933,6 +972,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
         }
       : {}),
     ...(relations.length ? { relations } : {}),
+    ...(finalQuestions.length ? { finalQuestions } : {}),
     ...(knowledgeRefs.length ? { knowledgeRefs } : {}),
     selected: selectedOut,
     references: referencesOut,
@@ -1046,6 +1086,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
           }
         }
       : {}),
+    ...(finalQuestions.length ? { hasFinalQuestion: true as const } : {}),
     ...(research.sent.length || research.deferred.length
       ? { research: { sent: research.sent.map(note => note.id), deferred: research.deferred } }
       : {})

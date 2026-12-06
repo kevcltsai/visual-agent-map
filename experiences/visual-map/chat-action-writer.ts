@@ -209,7 +209,9 @@ export interface ChatWriterPorts {
     keyboardFocus?: boolean,
     hypothesisStart?: { leaning?: HypothesisLeaning; strength?: HypothesisStrength },
     /** The card's summary, written with its note when the note is made. */
-    summary?: string
+    summary?: string,
+    /** A final question's brief, written with the note. */
+    prompt?: string
   ): Promise<void>;
   /** Same prepublication configuration and creation path as the central editor. */
   createLivingNode?(
@@ -373,7 +375,8 @@ export class ChatActionWriter {
           action.topicKind ?? "topic",
           false,
           { leaning: action.leaning, strength: action.strength },
-          action.summary
+          action.summary,
+          action.question
         );
         const created = this.map?.nodes.find(item => !before.has(item.id));
         if (!created) return skipped("ui.map_chat_skip_unavailable");
@@ -1046,11 +1049,14 @@ export class ChatActionWriter {
       const leaningWrite = hypothesis && !!action.leaning && (kindChanges || target.leaning !== current.leaning);
       const strengthWrite =
         hypothesis && !!action.strength && (kindChanges || leaningWrite || target.strength !== current.strength);
-      if (!kindChanges && !leaningWrite && !strengthWrite) continue;
+      // A final question's new brief is written even when the type is already conclusion.
+      const briefWrite = !!action.question && kind === "conclusion";
+      if (!kindChanges && !leaningWrite && !strengthWrite && !briefWrite) continue;
       changes++;
       run?.notes?.add(node.id);
       transaction.rewriteNote(node.path, async (path, _attachment, scoped) => {
         if (kindChanges) await scoped.writeTopicKind(path, kind);
+        if (briefWrite) await scoped.updateNote(path, { prompt: action.question });
         if (leaningWrite) await scoped.writeHypothesisLeaning(path, target.leaning);
         if (strengthWrite) await scoped.writeHypothesisStrength(path, target.strength);
       });

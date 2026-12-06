@@ -578,6 +578,7 @@ import {
   buildMapChatContext,
   contentHash,
   MAP_CHAT_OTHER_CARDS_LIMIT,
+  type MapChatFinalQuestion,
   type MapChatResearchNote,
   type MapChatSummary,
   type MapChatUserText,
@@ -1618,7 +1619,17 @@ export class VisualAgentMapView extends ItemView {
     freshNotes: () => this.freshNotes(),
     freshNotesOf: ids => this.freshNotesOf(ids),
     topicState: (id, fresh) => this.chatTopicState(id, fresh),
-    addNode: (parentNode, suggestedTitle, rebuildDerivedData, focus, kind, keyboardFocus, hypothesisStart, summary) => {
+    addNode: (
+      parentNode,
+      suggestedTitle,
+      rebuildDerivedData,
+      focus,
+      kind,
+      keyboardFocus,
+      hypothesisStart,
+      summary,
+      prompt
+    ) => {
       const batch = this.chatMapBatch;
       return this.addNode(
         parentNode,
@@ -1630,7 +1641,7 @@ export class VisualAgentMapView extends ItemView {
         hypothesisStart,
         undefined,
         undefined,
-        { summary, refused: () => !!batch?.abandoned }
+        { summary, ...(prompt ? { prompt } : {}), refused: () => !!batch?.abandoned }
       );
     },
     createLivingNode: (parent, action, rebuild, current, allowSource) =>
@@ -20878,6 +20889,8 @@ export class VisualAgentMapView extends ItemView {
     /** A titled card's finished summary: it is part of the note when the note is made (never a second write). */
     start: {
       summary?: string;
+      /** A final question's brief (the note's prompt), written in the same creation. */
+      prompt?: string;
       /** True once the reply this card belongs to gave up: the write goes no further. */ refused?: () => boolean;
     } = {}
   ): Promise<MapNode | undefined> {
@@ -20930,7 +20943,16 @@ export class VisualAgentMapView extends ItemView {
             ...(hypothesisStart.strength ? { hypothesisStrength: hypothesisStart.strength } : {})
           }
         : {}),
-      ...(deferred && start.summary ? { complete: { patch: { summary: start.summary } } } : {})
+      ...(deferred && (start.summary || start.prompt)
+        ? {
+            complete: {
+              patch: {
+                ...(start.summary ? { summary: start.summary } : {}),
+                ...(start.prompt ? { prompt: start.prompt } : {})
+              }
+            }
+          }
+        : {})
     };
     let node: MapNode;
     let preview: string | undefined;
@@ -23432,6 +23454,42 @@ export class VisualAgentMapView extends ItemView {
       if (node.parentId === null && this.isFinalQuestionId(node.id))
         relations = withRootFallback(nodes, relations, node.id);
     return relations;
+  }
+  /** The map's final-question cards as the map chat sees them (see MapChatContextInput.finalQuestions). */
+  private chatFinalQuestions(): MapChatFinalQuestion[] {
+    const nodes = this.subtreePlanNodes();
+    const relations = this.basisRelations();
+    const stillOpen = /^(待查|尚未確定|To check|Not settled)/;
+    return (this.map?.nodes ?? []).flatMap(node => {
+      if (node.parentId !== null || !this.isFinalQuestionId(node.id)) return [];
+      const note = this.notes.get(node.id);
+      if (!note) return [];
+      const support = new Set<string>();
+      const walk = (id: string): void => {
+        for (const other of basisIds(nodes, relations, id)) {
+          if (support.has(other) || other === node.id) continue;
+          support.add(other);
+          walk(other);
+        }
+      };
+      walk(node.id);
+      const unresearched = [...support].flatMap(id => {
+        const card = this.notes.get(id);
+        return card && (card.status === "idea" || card.status === "error") && !nodes.some(n => n.parentId === id)
+          ? [{ id, title: card.title }]
+          : [];
+      });
+      return [
+        {
+          id: node.id,
+          title: note.title,
+          brief: note.prompt,
+          uses: basisIds(nodes, relations, node.id),
+          unresearched,
+          open: note.status === "idea" || note.status === "error" || stillOpen.test(note.summary.trim())
+        }
+      ];
+    });
   }
   /** The cards an integration of this card reads: its subtopics and the cards it derives from or that support it. */
   private basisNodes(id: string): MapNode[] {
@@ -26250,6 +26308,7 @@ export class VisualAgentMapView extends ItemView {
       summaries: this.chatSummaries(),
       aim: !this.relationsEnabled(),
       relations: this.relationsEnabled() ? (map.topicRelations ?? []) : [],
+      ...(this.relationsEnabled() ? { finalQuestions: this.chatFinalQuestions() } : {}),
       // This map's own references (V3.3 P4.4): a relation may end at one; the title only when it is already resolved.
       knowledgeRefs: this.relationsEnabled()
         ? visibleKnowledgeRefs(map).map(ref => {

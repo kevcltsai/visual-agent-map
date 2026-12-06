@@ -1961,6 +1961,14 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_line_images_group_0_1": "已為 {0} 個議題放入圖片，{1} 個沒找到",
   "ui.map_chat_line_images_group_0": "已為 {0} 個議題放入圖片",
   "ui.map_chat_images_none": "沒有找到可載入的圖，沒有放入。",
+  "ui.map_chat_image_look_unsupported":
+    "這個模型不能讀圖片，沒辦法確認圖片看不看得清楚，所以沒有找圖。請換一個能讀圖片的模型。",
+  "ui.map_chat_images_looking": "正在確認圖片看不看得清楚各部位…",
+  "ui.map_chat_images_none_fit_0":
+    "看了 {0} 張圖，都看不清楚需要的部位，所以沒有放圖。可以換個說法再找，或貼上你自己的圖。",
+  "ui.map_chat_images_none_fit": "看過的圖都看不清楚需要的部位，所以沒有放圖。可以換個說法再找，或貼上你自己的圖。",
+  "ui.map_chat_images_check_timeout": "確認圖片時等太久，沒有放圖。",
+  "ui.map_chat_images_check_failed": "確認圖片時發生錯誤，沒有放圖。",
   "ui.map_chat_images_failed_0": "找圖失敗：{0}",
   "ui.map_chat_images_stopped": "已停止找圖，沒有放入。",
   "ui.map_chat_images_inserted_0": "已放入「{0}」",

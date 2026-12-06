@@ -417,6 +417,8 @@ export class ChatImageFinder {
         if (look && accepted.ok) {
           if (!current()) return dropped();
           looked += 1;
+          block.looking = true;
+          ports.running(chat, block);
           const verdict = await this.lookAt(block.query, accepted.mime, data, controller.signal);
           if (!current()) return dropped();
           if (verdict === "check-timeout" || verdict === "check-failed") {
@@ -441,6 +443,7 @@ export class ChatImageFinder {
       }
       if (looked > 0) {
         block.code = "none-fits";
+        block.looked = looked;
         ports.settle(chat, block, { state: "empty", code: "none-fits" });
       } else ports.settle(chat, block, { state: "empty" });
       return null;

@@ -1006,7 +1006,7 @@ const methodOf = (src, name) => {
 test('place_image: the dispatch goes to chatPlaceCanvasImage and hands the id promise to work.canvasImage; no placeholder is left', () => {
   const dispatch = VIEW_SRC.slice(VIEW_SRC.indexOf('if (action.kind === "place_image")'));
   const branch = dispatch.slice(0, dispatch.indexOf('continue;', dispatch.indexOf('chatPlaceCanvasImage')) + 10);
-  assert.match(branch, /await this\.chatPlaceCanvasImage\(action\.direction, options\.work\)/);
+  assert.match(branch, /await this\.chatPlaceCanvasImage\(\s*action\.direction,\s*options\.work,\s*result\.message\s*\)/);
   assert.doesNotMatch(branch, /skip_unavailable/, 'no placeholder for place_image');
   assert.match(methodOf(VIEW_SRC, 'chatPlaceCanvasImage'), /work\.canvasImage = found\.placed/);
   assert.match(methodOf(VIEW_SRC, 'chatPlaceCanvasImage'), /findCanvas\(/);
@@ -1055,7 +1055,7 @@ test('place_image: settledLine words a canvas block as the canvas picture, not a
 
 test('place_image: buildImageResult says the canvas wording in the head and shows the words, not a card title', () => {
   const build = methodOf(CHAT_SRC, 'buildImageResult');
-  assert.match(build, /blocks\.every\(block => block\.canvas\)\s*\?\s*t\(placed \? "ui\.map_chat_images_canvas_done" : canvasMissedKey\(blocks\)\)/);
+  assert.match(build, /blocks\.every\(block => block\.canvas\)\s*\?\s*placed\s*\?\s*t\("ui\.map_chat_images_canvas_done"\)\s*:\s*\(imageCheckWords\(blocks\[0\]\) \?\? t\(canvasMissedKey\(blocks\)\)\)/);
   assert.match(build, /block\.canvas \? block\.query : block\.nodeTitle/);
   assert.match(build, /current\.nodeTitle \|\| current\.query/, 'a searching canvas block names its words');
 });
@@ -1302,4 +1302,86 @@ test('G06b (counter-example): the picture file replaced while the preview is up:
   const again = dom.find(h.view.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 0); assert.equal(moveLinks(again).length, 0);
   assert.equal(again.attrs['aria-label'], 'Annotated image: Cow cuts');
+});
+
+// ---- A4 wiring: the picture check of a place_image (port, wording of the codes, retry, the estimate) ----
+test('A4 port: the view looks at a picture with the user message as the request, builds the data URL without Buffer, and a provider error rejects', async () => {
+  const h = await harness();
+  const asked = [];
+  h.plugin.checkImageSuitability = async (request, run) => { asked.push({ request, run }); return { fits: true }; };
+  h.view.chatImageFinder.findCanvas = async () => ({ skipped: 'ui.map_chat_skip_unavailable' });
+  await h.view.chatPlaceCanvasImage('back muscles anatomy', undefined, 'show the back muscles so I can name each one');
+  const signal = new AbortController().signal;
+  const verdict = await h.view.chatLookAtCanvasImage({ query: 'back muscles anatomy', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  assert.deepEqual(plain(verdict), { fits: true });
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].request.query, 'back muscles anatomy');
+  assert.equal(asked[0].request.request, 'show the back muscles so I can name each one', 'the purpose is the user message, not the search words');
+  assert.equal(asked[0].request.usageMapPath, MAP);
+  assert.match(asked[0].request.imageDataUrl, /^data:image\/png;base64,/);
+  assert.equal(asked[0].run.signal, signal);
+  h.plugin.checkImageSuitability = async () => { throw new Error('provider down'); };
+  await assert.rejects(() => h.view.chatLookAtCanvasImage({ query: 'q', mime: 'image/png', data: PNG.buffer.slice(0), signal }), /provider down/);
+  assert.doesNotMatch(methodOf(VIEW_SRC, 'chatLookAtCanvasImage'), /(?<!Array)Buffer/);
+});
+
+test('A4 port: a model that cannot read pictures is told so before the search, with zero calls', async () => {
+  const h = await harness({ caps: { imageInput: undefined } });
+  let calls = 0;
+  h.plugin.checkImageSuitability = async () => { calls++; return { fits: true }; };
+  const refusal = h.view.chatCanvasLookRefusal();
+  assert.equal(refusal, require('./support.cjs').load('i18n.ts').t('ui.map_chat_image_look_unsupported'));
+  assert.equal(h.view.chatImageFinder.ports.canvasPreflight({ mapPath: MAP, mapId: 'map-a' }), refusal, 'the finder preflight (before the search) carries it');
+  await assert.rejects(() => h.view.chatLookAtCanvasImage({ query: 'q', mime: 'image/png', data: PNG.buffer.slice(0), signal: new AbortController().signal }));
+  assert.equal(calls, 0);
+  const capable = await harness();
+  assert.equal(capable.view.chatCanvasLookRefusal(), null);
+});
+
+test('A4 wording: each code of a canvas search has its own sentence, in the line, the head, the row and the record', () => {
+  const { settledLine, imageCheckWords } = load('experiences/visual-map/map-chat.ts', { obsidian: { ...obsidian, Keymap: {}, setIcon() {} } });
+  const { t } = load('i18n.ts');
+  const block = over => ({ query: 'back', nodeId: '', nodeTitle: '', canvas: true, state: 'empty', items: [], ...over });
+  const line = blocks => ({ status: 'done', text: 'x', imageGroup: blocks });
+  const zh = require('node:fs').readFileSync('i18n/zh-TW.ts', 'utf8');
+  const zhText = key => JSON.parse(zh.match(new RegExp(`"${key}":\\s*(".*")`))[1]);
+  assert.equal(settledLine(line([block({ code: 'none-fits', looked: 3 })])).text, t('ui.map_chat_images_none_fit_0', 3));
+  assert.equal(zhText('ui.map_chat_images_none_fit_0'), '看了 {0} 張圖，都看不清楚需要的部位，所以沒有放圖。可以換個說法再找，或貼上你自己的圖。');
+  assert.equal(settledLine(line([block({ code: 'none-fits' })])).text, t('ui.map_chat_images_none_fit'), 'no count known: wording without a number');
+  assert.doesNotMatch(t('ui.map_chat_images_none_fit'), /\d/);
+  const timeout = settledLine(line([block({ state: 'failed', code: 'check-timeout' })]));
+  assert.equal(timeout.text, t('ui.map_chat_images_check_timeout'));
+  assert.equal(timeout.status, 'failed');
+  assert.equal(zhText('ui.map_chat_images_check_timeout'), '確認圖片時等太久，沒有放圖。');
+  assert.equal(settledLine(line([block({ state: 'failed', code: 'check-failed' })])).text, t('ui.map_chat_images_check_failed'));
+  assert.equal(zhText('ui.map_chat_images_check_failed'), '確認圖片時發生錯誤，沒有放圖。');
+  assert.equal(settledLine(line([block({ state: 'empty' })])).text, t('ui.map_chat_line_canvas_image_missed'), 'no code: as before');
+  assert.equal(imageCheckWords(block({})), undefined);
+  assert.equal(zhText('ui.map_chat_images_looking'), '正在確認圖片看不看得清楚各部位…');
+  for (const file of ['zh-TW', 'zh-CN', 'en'])
+    for (const key of ['image_look_unsupported', 'images_looking', 'images_none_fit_0', 'images_none_fit', 'images_check_timeout', 'images_check_failed'])
+      assert.match(require('node:fs').readFileSync(`i18n/${file}.ts`, 'utf8'), new RegExp(`"ui\\.map_chat_${key}"`), `${file} ${key}`);
+  // The failed row and the saved record use the same words; the code and the looking flag are kept by settle and drawn.
+  assert.match(methodOf(CHAT_SRC, 'buildImageResult'), /imageCheckWords\(block\)/);
+  assert.match(methodOf(CHAT_SRC, 'buildImageResult'), /current\.looking\s*\?\s*t\("ui\.map_chat_images_looking"\)/);
+  assert.match(methodOf(CHAT_SRC, 'settleImages'), /"code"/);
+  assert.match(fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-turn-record.ts'), 'utf8'), /imageCheckWords\(block\)/);
+  assert.match(methodOf(VIEW_SRC, 'settleChatImages'), /"code"/);
+});
+
+test('A4 retry: the two retryable codes give the message the existing retry button; none-fits and a restored (stale) message do not', () => {
+  const src = methodOf(CHAT_SRC, 'canRetry');
+  assert.match(src, /retryableCheck\(message\)/);
+  const check = CHAT_SRC.match(/const retryableCheck = [\s\S]*?;\n/)[0];
+  assert.match(check, /!message\.stale/);
+  assert.match(check, /check-timeout/);
+  assert.match(check, /check-failed/);
+  assert.doesNotMatch(check, /none-fits/);
+});
+
+test('A4 chain: a place_image that put no picture (null) carries no imageId into the next round, and the chain files are untouched', () => {
+  // The behaviour itself is pinned in steps-map-chat-chain-run.cjs ("a failed placement ... goes on without a picture").
+  const { execFileSync } = require('node:child_process');
+  const changed = execFileSync('git', ['diff', '--name-only', '16a2c4646', '--', 'experiences/visual-map/map-chat-chain-run.ts', 'core/map-chat-chain.ts', 'core/map-chat-context.ts'], { encoding: 'utf8' });
+  assert.equal(changed.trim(), '');
 });

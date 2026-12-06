@@ -564,6 +564,7 @@ import {
 } from "../../core/map-chat-transcript";
 import { loadableImages } from "../../ui/image-candidates";
 import { ChatImageFinder, newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
+import type { ImageLook } from "../../core/steps/image-suitability/step";
 import { planChainOf, type MapChatChainInterrupt } from "../../core/map-chat-chain";
 import {
   chatBasisFor,
@@ -1743,8 +1744,9 @@ export class VisualAgentMapView extends ItemView {
     fetchBytes: url => this.chatFetchImage(url),
     write: (block, candidate, alive, cover) => this.chatPlaceImageNow(block, candidate, alive, cover),
     canvasModel: () => this.currentModelId(),
-    canvasPreflight: block => this.chatCanvasImageRefusal(block),
+    canvasPreflight: block => this.chatCanvasImageRefusal(block) ?? this.chatCanvasLookRefusal(),
     writeCanvas: (block, _candidate, file, alive) => this.chatCanvasImageWrite(block, file, alive),
+    lookAtCanvasImage: look => this.chatLookAtCanvasImage(look),
     added: (chat, blocks) => {
       for (const block of blocks) {
         chat.addImages(block);
@@ -26758,7 +26760,7 @@ export class VisualAgentMapView extends ItemView {
   private settleChatImages(
     chat: MapChatPanel,
     block: MapChatImages,
-    patch: Partial<Pick<MapChatImages, "state" | "reason" | "items">>
+    patch: Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>
   ): void {
     chat.settleImages(block, patch);
     const record = this.chatRecordSession.images.get(block);
@@ -27447,7 +27449,10 @@ export class VisualAgentMapView extends ItemView {
             continue;
           }
           await settleStaged();
-          lines[index] = this.chatLine(label, await this.chatPlaceCanvasImage(action.direction, options.work));
+          lines[index] = this.chatLine(
+            label,
+            await this.chatPlaceCanvasImage(action.direction, options.work, result.message)
+          );
           continue;
         }
         if (
@@ -28891,10 +28896,15 @@ export class VisualAgentMapView extends ItemView {
    * place_image: searches like find_images, but the picture goes on the canvas as an annotated image. The outcome is "done" once the
    * search is set up; the image arrives later (see {@link chatCanvasImageWrite}), and `work.canvasImage` settles with its id.
    */
-  private async chatPlaceCanvasImage(direction: string, work?: ChatRoundWork): Promise<ChatOutcome> {
+  private async chatPlaceCanvasImage(
+    direction: string,
+    work?: ChatRoundWork,
+    request: string = direction
+  ): Promise<ChatOutcome> {
     const map = this.map;
     const chat = this.chat;
     if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
+    this.canvasLookRequest = request;
     const found = await this.chatImageFinder.findCanvas(
       map,
       chat,
@@ -28906,6 +28916,37 @@ export class VisualAgentMapView extends ItemView {
     if ("failed" in found) return { status: "failed", reason: found.failed };
     if (work) work.canvasImage = found.placed;
     return { status: "done", images: [found.block] };
+  }
+  /** What the user asked for in the message that started the picture search being run: the purpose a found picture must serve. */
+  private canvasLookRequest = "";
+  /** Why a canvas picture cannot be checked at all (the model cannot read pictures), or null. Told before the search: no call was made. */
+  private chatCanvasLookRefusal(): string | null {
+    return this.plugin.aiCalls.capabilitiesFor(this.currentModelId()).imageInput
+      ? null
+      : t("ui.map_chat_image_look_unsupported");
+  }
+  /** One look at a downloaded picture by the model of the chat (see {@link ChatImagePorts.lookAtCanvasImage}); the data URL is built without Buffer. A provider error rejects. */
+  private async chatLookAtCanvasImage(look: {
+    query: string;
+    mime: string;
+    data: ArrayBuffer;
+    signal: AbortSignal;
+  }): Promise<ImageLook> {
+    const model = this.currentModelId();
+    const limits = this.plugin.aiCalls.capabilitiesFor(model).imageInput;
+    if (!limits) throw new Error(t("ui.map_chat_image_look_unsupported"));
+    const imageDataUrl = await fitImageForInput(toDataUri(look.mime, look.data), limits, look.signal);
+    return this.plugin.checkImageSuitability(
+      {
+        ...this.usageMapField(),
+        query: look.query,
+        request: this.canvasLookRequest || look.query,
+        imageDataUrl,
+        model,
+        reasoning: normalizeReasoningLevel(this.plugin.settings.cliReasoning)
+      },
+      { signal: look.signal }
+    );
   }
   /** Why a canvas picture cannot be put on the map of `block` now, or null. */
   private chatCanvasImageRefusal(block: MapChatImages): string | null {

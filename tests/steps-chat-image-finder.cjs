@@ -395,6 +395,8 @@ test('look: at most 3 pictures are looked at; none fits writes nothing and settl
   assert.equal(w.settles.at(-1).patch.state, 'empty');
   assert.equal(w.settles.at(-1).patch.code, 'none-fits');
   assert.equal(f.block.code, 'none-fits');
+  assert.equal(f.block.looked, 3, 'the true number of pictures looked at rides on the block for the wording');
+  assert.equal(f.block.looking, true, 'the block says it is looking while a picture is checked (the panel clears it on settle)');
 });
 
 test('look: a failed download is not a look; up to 6 candidates are tried to find 3 to look at', async () => {

@@ -178,7 +178,7 @@ export interface MapChatPlan {
    * AI calls the actions start, counted at least (B2): each research target is its main call plus the diagram call that
    * follows the write (`options.diagrams`, on by default). Each synthesize is one integration call plus the
    * same diagram call: B2 starts it without a dialog and without the directions step. An expand is {@link MAP_CHAT_EXPAND_CALLS_PER_CARD} outline calls per
-   * card it is asked for (the second is the ask-again when a summary is missing; its subtopics are added without further AI calls), one for a merge, one for each card a find_images targets and one for a place_image (the loadable-image check is not an AI call). Writes to cards and notes, create_map, open_map and the view operations are 0.
+   * card it is asked for (the second is the ask-again when a summary is missing; its subtopics are added without further AI calls), one for a merge, one for each card a find_images targets and four for a place_image (the search and up to three looks at a found picture; the loadable-image check is not an AI call). Writes to cards and notes, create_map, open_map and the view operations are 0.
    * The chat reply itself is not counted.
    */
   estimatedCalls: number;
@@ -218,6 +218,8 @@ const isFindImages = (action: MapChatAction): boolean =>
  * A web picture put on the canvas. Kept apart from {@link isFindImages}: it must not inherit that action's exemptions (the search
  * words come from the model, so a turn that may read web text or sent a picture gets a plan).
  */
+/** A place_image: the search (1) and up to 3 looks at a found picture (the suitability check). */
+const PLACE_IMAGE_CALLS = 4;
 const isPlaceImage = (action: MapChatAction): boolean => action.kind === "place_image";
 
 /**
@@ -234,7 +236,7 @@ export function estimateChatCalls(
   let selection = context.selectedCount;
   for (const action of actions) {
     if (action.kind === "select_topics") selection = action.nodeIds.length;
-    else if (action.kind === "place_image") calls += 1;
+    else if (action.kind === "place_image") calls += PLACE_IMAGE_CALLS;
     else if (action.kind === "run_map_action") {
       if (action.nodeIds.length) selection = action.nodeIds.length;
       switch (action.action) {

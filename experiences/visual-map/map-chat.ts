@@ -106,6 +106,17 @@ const canvasMissedKey = (blocks: MapChatImages[]): TranslationKey =>
   blocks.every(block => block.state === "stopped")
     ? "ui.map_chat_note_images_stopped"
     : "ui.map_chat_line_canvas_image_missed";
+/** Why the picture check ended a canvas search without a picture: the words of its code (the number of pictures looked at when it is known). */
+export function imageCheckWords(block: MapChatImages): string | undefined {
+  if (block.code === "check-timeout") return t("ui.map_chat_images_check_timeout");
+  if (block.code === "check-failed") return t("ui.map_chat_images_check_failed");
+  if (block.code === "none-fits")
+    return block.looked ? t("ui.map_chat_images_none_fit_0", block.looked) : t("ui.map_chat_images_none_fit");
+  return undefined;
+}
+/** The picture check ended with an error that a new try may not have: the message gets the retry button. */
+const retryableCheck = (message: MapChatMessage): boolean =>
+  !message.stale && !!message.images?.some(block => block.code === "check-timeout" || block.code === "check-failed");
 /** The line as it reads now: a picture-search line follows the blocks of its action (one per card); any other line is itself. */
 export function settledLine(line: MapChatLine): MapChatLine {
   const blocks = line.imageGroup;
@@ -125,7 +136,10 @@ export function settledLine(line: MapChatLine): MapChatLine {
     return {
       ...line,
       status: placed ? "done" : blocks.some(block => block.state === "failed") ? "failed" : "skipped",
-      text: t(placed ? "ui.map_chat_line_canvas_image_done" : canvasMissedKey(blocks)) + model
+      text:
+        (placed
+          ? t("ui.map_chat_line_canvas_image_done")
+          : (imageCheckWords(blocks[0]) ?? t(canvasMissedKey(blocks)))) + model
     };
   return {
     ...line,
@@ -284,6 +298,10 @@ export interface MapChatImages {
   reason?: string;
   /** Set by a place_image with the suitability check when it ended without a picture (see {@link ChatImageCheckCode}); the caller words it. */
   code?: ChatImageCheckCode;
+  /** How many pictures the check looked at (set with `none-fits`); the wording says it when it is known. */
+  looked?: number;
+  /** The check is looking at a found picture now (the row says so instead of "searching"). */
+  looking?: true;
   /** The search has started (a searching block that is not running waits for one of the free places). */
   running?: boolean;
   /** Empty, or the one picture that was put into the card. */
@@ -2017,11 +2035,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
    * A picture search ended (or was stopped): the block takes `patch` and its row is laid out again. The keyboard stays where it
    * is, and the reader hears one sentence (after the reply that is streaming now, if one is).
    */
-  settleImages(block: MapChatImages, patch: Partial<Pick<MapChatImages, "state" | "reason" | "items">>): void {
+  settleImages(block: MapChatImages, patch: Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>): void {
     const message = this.messages.find(candidate => candidate.images?.includes(block));
     if (!message) return;
     Object.assign(block, patch);
-    if (block.state !== "searching") block.stop = undefined;
+    if (block.state !== "searching") {
+      block.stop = undefined;
+      block.looking = undefined;
+    }
     this.renderLog();
     // One sentence for the whole group, once its last search has ended (a sentence per card would flood the reader).
     if (block.state === "searching" || (message.images ?? []).some(other => other.state === "searching")) return;
@@ -3835,6 +3856,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       t("ui.map_chat_record_stale"),
       t("ui.map_chat_record_stale_short"),
       message.error ? "e" : "",
+      (message.images ?? []).map(block => `${block.state}:${block.looking ? 1 : 0}:${block.code ?? ""}`).join(","),
       message.technical ?? "",
       t("ui.technical_details"),
       t("ui.copy_technical_details"),
@@ -3987,7 +4009,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   private canRetry(message: MapChatMessage, asked: MapChatMessage | undefined): boolean {
     return (
-      message.role === "assistant" && !!message.error && !message.streaming && !!asked?.origin && !!this.host.retry
+      message.role === "assistant" &&
+      (!!message.error || retryableCheck(message)) &&
+      !message.streaming &&
+      !!asked?.origin &&
+      !!this.host.retry
     );
   }
   private renderLog(forceEnd = false): void {
@@ -4986,7 +5012,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const head = box.createDiv({ cls: "vam-map-chat-images-status" });
     if (pending.length) {
       const current = pending.find(block => block.running) ?? pending[0];
-      head.setText(t("ui.map_chat_images_searching_0", clip(current.nodeTitle || current.query, 80)));
+      head.setText(
+        current.looking
+          ? t("ui.map_chat_images_looking")
+          : t("ui.map_chat_images_searching_0", clip(current.nodeTitle || current.query, 80))
+      );
       box.createDiv({
         cls: "vam-map-chat-images-progress",
         text: t("ui.map_chat_images_progress_0_1", blocks.length - pending.length, blocks.length)
@@ -5003,7 +5033,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       const missed = blocks.length - placed;
       head.setText(
         blocks.every(block => block.canvas)
-          ? t(placed ? "ui.map_chat_images_canvas_done" : canvasMissedKey(blocks))
+          ? placed
+            ? t("ui.map_chat_images_canvas_done")
+            : (imageCheckWords(blocks[0]) ?? t(canvasMissedKey(blocks)))
           : missed
             ? t("ui.map_chat_images_summary_0_1", placed, missed)
             : t("ui.map_chat_images_summary_0", placed)
@@ -5042,14 +5074,16 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       text.createDiv({ cls: "vam-map-chat-images-topic", text: clip(block.nodeTitle || block.query, 80) });
       const why =
         block.state === "searching"
-          ? block.running
-            ? t("ui.map_chat_images_searching_0", clip(block.query, 80))
-            : t("ui.map_chat_images_queued")
+          ? block.looking
+            ? t("ui.map_chat_images_looking")
+            : block.running
+              ? t("ui.map_chat_images_searching_0", clip(block.query, 80))
+              : t("ui.map_chat_images_queued")
           : block.state === "stopped"
             ? t("ui.map_chat_images_stopped")
             : block.state === "failed"
-              ? t("ui.map_chat_images_failed_0", clip(block.reason ?? "", 160))
-              : (block.reason ?? t("ui.map_chat_images_none"));
+              ? (imageCheckWords(block) ?? t("ui.map_chat_images_failed_0", clip(block.reason ?? "", 160)))
+              : (block.reason ?? imageCheckWords(block) ?? t("ui.map_chat_images_none"));
       text.createDiv({ cls: "vam-map-chat-images-reason", text: why });
     }
   }

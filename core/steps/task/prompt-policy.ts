@@ -17,9 +17,9 @@ export function wantsNotePreview(context: TaskContext): boolean {
   );
 }
 
-/** Whether Detail returns only new findings (update mode `top`; a merge has no such mode), so the preview is also written from the existing note. */
+/** Whether Detail returns only new findings (update mode `top`; a merge has no such mode) and there is an existing note, so the preview is also written from that note. */
 export function previewCoversExistingNote(context: TaskContext): boolean {
-  return context.updateMode === "top" && context.mode !== "merge";
+  return context.updateMode === "top" && context.mode !== "merge" && Boolean(context.detail.trim());
 }
 
 /**

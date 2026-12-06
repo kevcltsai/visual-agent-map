@@ -26,17 +26,17 @@ test('preview: the schema requires a preview, last, only when the request opts i
   }
 });
 
-test('preview: a new-findings update asks for the existing note too, in the prompt and the field description; a merge never does', async () => {
+test('preview: a new-findings update of an existing note asks for that note too, in the prompt and the field; an empty note and a merge never do', async () => {
   for (const language of ['en', 'zh-TW']) {
     const of = async extra => (await promptsFor({ ...base, outputLanguage: language, notePreview: true, ...extra }, { language }))[0];
     const only = language === 'en' ? /from detail alone/ : /只從 detail 濃縮/;
     const governs = language === 'en' ? /governs detail and findings, not known/ : /只管 detail 與 findings，不管 known/;
-    for (const extra of [{}, { updateMode: 'fresh' }, { mode: 'synthesize' }, { mode: 'merge' }, { mode: 'merge', updateMode: 'top' }]) {
+    for (const extra of [{}, { updateMode: 'fresh' }, { mode: 'synthesize' }, { mode: 'merge' }, { mode: 'merge', updateMode: 'top', detail: 'Old.' }, { updateMode: 'top' }, { updateMode: 'top', detail: ' ' }]) {
       const call = await of(extra);
       assert.match(call.prompt, only, JSON.stringify(extra)); assert.match(call.schema.properties.preview.description, only);
       assert.doesNotMatch(call.prompt, governs);
     }
-    for (const extra of [{ updateMode: 'top' }, { mode: 'synthesize', updateMode: 'top' }]) {
+    for (const extra of [{ updateMode: 'top', detail: 'Old.' }, { mode: 'synthesize', updateMode: 'top', detail: 'Old.' }]) {
       const call = await of(extra);
       assert.match(call.prompt, governs, JSON.stringify(extra)); 
       const { preview } = call.schema.properties;
@@ -85,7 +85,7 @@ test('preview: a usable string is kept trimmed; missing, null, empty, number, ob
 });
 
 test('preview: the two parts of a new-findings update are joined, known first; a missing or bad part is left out and never throws', async () => {
-  const of = async preview => (await ask({ notePreview: true, updateMode: 'top' }, reply({ preview }))).result;
+  const of = async preview => (await ask({ notePreview: true, updateMode: 'top', detail: 'Old.' }, reply({ preview }))).result;
   assert.equal((await of({ known: ' 原有結論。 ', findings: '新發現。\n\n| a | b |\n|---|---|\n| 1 | 2 |' })).preview, '原有結論。\n\n新發現。\n\n| a | b |\n|---|---|\n| 1 | 2 |');
   assert.equal((await of({ known: '原有結論。', findings: '' })).preview, '原有結論。', 'nothing new keeps the existing conclusions');
   assert.equal((await of({ known: 5, findings: '新發現。' })).preview, '新發現。');

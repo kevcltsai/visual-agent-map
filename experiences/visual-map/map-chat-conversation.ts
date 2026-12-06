@@ -3,7 +3,7 @@ import { errorMessage } from "../../core/error-message";
 import { runAttempts } from "../../core/attempt-runner";
 import {
   isResumeKeyword,
-  MAP_CHAT_AUTO_MAX_CALLS,
+  mapChatAutoMaxCalls,
   pauseForPlan,
   syncAutoApply,
   type MapChatChainInterrupt
@@ -18,7 +18,6 @@ import {
   researchTargetsOf,
   keepPastedVideoUrls,
   resolveSelectionTargets,
-  withChatImages,
   type MapChatPlan,
   type MapChatPlanReason
 } from "../../core/map-chat-plan";
@@ -171,8 +170,6 @@ export interface MapChatConversationPorts {
   requestChat(...args: Parameters<MapChatService["chat"]>): ReturnType<MapChatService["chat"]>;
   researchSent(): Set<string>;
   autoApply(): boolean;
-  /** The "Find images while researching" switch; absent: off. */
-  findImages?(): boolean;
   planOptions(run: ChatChainRun, request: MapChatRequest): Parameters<typeof planFor>[2];
   replyEntry(): TransactionEntry | undefined;
   markTurn(
@@ -297,7 +294,7 @@ export class MapChatConversation {
       case "source_text_other_actions":
         return t("ui.map_chat_plan_reason_source_text_other_actions");
       case "call_budget":
-        return t("ui.map_chat_plan_reason_call_budget_0", MAP_CHAT_AUTO_MAX_CALLS);
+        return t("ui.map_chat_plan_reason_call_budget_0", mapChatAutoMaxCalls());
       case "auto_apply_confirm":
         return t("ui.map_chat_plan_reason_auto_apply_confirm");
       case "book_plan_edit":
@@ -882,10 +879,7 @@ export class MapChatConversation {
                 ? { ...outcome, reply: t("ui.map_chat_reply_format_rejected") }
                 : {
                     ...outcome,
-                    actions: withChatImages(
-                      keepPastedVideoUrls(resolveSelectionTargets(outcome.actions), userWords),
-                      this.ports.findImages?.() ?? false
-                    )
+                    actions: keepPastedVideoUrls(resolveSelectionTargets(outcome.actions), userWords)
                   };
             // The research notes this request carried are "sent before" for the next round (they go last when the budget is short).
             // Only a reply that came back counts: a request that failed read nothing, so a retry still owes them.

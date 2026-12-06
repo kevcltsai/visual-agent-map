@@ -10,6 +10,8 @@ const { TopicChatWindow } = load('experiences/visual-map/topic-chat.ts', { obsid
 const { t, translate } = load('i18n.ts');
 const hasClass = (item, name) => dom.hasCls(item, name);
 /** The task tabs sit above the input, always in sight. */
+// The result sentence of a topic research: the finished text, then the line saying whether images and videos were looked for (settings default: both on).
+const researchDone = (images = 'on', videos = 'on') => `${t('ui.topic_chat_research_done')} ${t('ui.research_media_line_0_1_2_3', t(`ui.research_media_${images}`), t('ui.research_media_settings'), t(`ui.research_media_${videos}`), t('ui.research_media_settings'))}`;
 const taskItem = (winEl, kind) => find(winEl, i => hasClass(i, 'vam-topic-chat-action') && i.text === t(`ui.topic_chat_${kind}`));
 /** The ways of the pressed task (none until one is pressed). */
 const wayKeys = winEl => findAll(winEl, i => hasClass(i, 'vam-topic-chat-method'));
@@ -773,7 +775,7 @@ integrationTest('topic chat research (requirement change D-2026-12-02): always r
   host.close();
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   assert.ok(h.notices.some(n => n.includes('Body')), 'completed Notice: ' + h.notices.join('|'));
-  assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_research_done'));
+  assert.equal(h.entry('a').session.turns.at(-1).text, researchDone());
   h.view.openTopicChat(h.node('a')); await host.submit('research', 'again');
   await waitFor(() => calls.length === 2);
   assert.equal(calls[1].request.researchMode, 'research'); assert.equal(calls[1].request.addCharts, true);
@@ -1364,7 +1366,7 @@ integrationTest('topic chat B1: after a map rename or Organize the next turn is 
   h.view.relocate(new Map([[RENAMED, MAP]]));
   h.view.relocate(new Map([[MAP, RENAMED]]));
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
-  assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_research_done'), 'the result sentence is not dropped');
+  assert.equal(h.entry('a').session.turns.at(-1).text, researchDone(), 'the result sentence is not dropped');
   const lines = await lineTexts(h, newRoot, h.ids.a);
   assert.deepEqual(plain(lines.map(l => l.type)), ['turn', 'result']);
   assert.equal(lines[0].message, 'after the rename');
@@ -1379,7 +1381,7 @@ integrationTest('topic chat B1: a rename in the middle of a task keeps the resul
   await h.app.vault.create(RENAMED, await h.app.vault.read(h.app.vault.getAbstractFileByPath(MAP)));
   h.view.relocate(new Map([[MAP, RENAMED]]));
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
-  assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_research_done'));
+  assert.equal(h.entry('a').session.turns.at(-1).text, researchDone());
   const lines = await lineTexts(h, h.repo.topicRoot(RENAMED), h.ids.a);
   assert.deepEqual(plain(lines.map(l => l.type)), ['result'], 'the result goes to the folder the map has now');
 });
@@ -1437,7 +1439,7 @@ integrationTest('topic chat M1: starting a presentation closes the small window 
   assert.equal(h.view.topicChatOpen, null, 'the window was closed');
   assert.equal(h.entry('a').session.running, true, 'the task goes on');
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
-  assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_research_done'));
+  assert.equal(h.entry('a').session.turns.at(-1).text, researchDone());
   const asks = h.control.usageAsks;
   assert.equal(await h.view.submitTopicChat(h.entry('a'), h.node('a'), 'research', 'again'), false, 'no send while presenting');
   assert.equal(h.control.usageAsks, asks); assert.equal(calls.length, 1);
@@ -1510,10 +1512,45 @@ integrationTest('topic chat switch: a click on another card moves the window; th
   // Task completes while the window shows B: Notice, B's window untouched.
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   assert.ok(h.notices.some(n => n.includes('Body')), 'Notice for A: ' + h.notices.join('|'));
-  assert.ok(!h.texts().includes(t('ui.topic_chat_research_done')), 'B shows nothing of A');
+  assert.ok(!h.texts().includes(researchDone()), 'B shows nothing of A');
   click('a');
   assert.equal(h.view.topicChatOpen.entry.nodeId, h.ids.a);
-  assert.equal(h.entry('a').session.draftText, 'unsent A'); assert.ok(h.texts().includes(t('ui.topic_chat_research_done')));
+  assert.equal(h.entry('a').session.draftText, 'unsent A'); assert.ok(h.texts().includes(researchDone()));
+});
+
+integrationTest('topic chat research: the result sentence says whether images and videos were looked for (settings), and depth fast turns off charts only', async () => {
+  const h = await harness(); const calls = stubResearch(h);
+  h.plugin.settings.researchDepth = 'fast'; h.plugin.settings.mapChatFindImages = true; h.plugin.settings.findVideos = false;
+  const host = h.host('a'); await host.submit('research', 'go');
+  await waitFor(() => calls.length === 1);
+  assert.equal(calls[0].request.addCharts, false, 'fast: no charts'); assert.equal(calls[0].request.visualMode, 'on', 'fast: images still follow the setting'); assert.equal(calls[0].request.videoMode, 'off');
+  calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
+  assert.equal(h.entry('a').session.turns.at(-1).text, researchDone('on', 'off'));
+});
+
+integrationTest('topic chat research: a one-time image/video override shows in the media line as this chat request', async () => {
+  const h = await harness(); const calls = stubResearch(h);
+  h.plugin.settings.mapChatFindImages = true; h.plugin.settings.findVideos = false;
+  const note = { title: 'A', prompt: '', summary: '', detail: '' };
+  const run = h.view.runTopicChatResearch(h.node('a'), note, 'en', 'go', new AbortController().signal, undefined, undefined, undefined, true, { visualMode: 'off', videoMode: 'on' });
+  await waitFor(() => calls.length === 1);
+  assert.equal(calls[0].request.visualMode, 'off'); assert.equal(calls[0].request.videoMode, 'on');
+  calls[0].gate.resolve();
+  const { media } = await run;
+  assert.equal(media, t('ui.research_media_line_0_1_2_3', t('ui.research_media_off'), t('ui.research_media_chat'), t('ui.research_media_on'), t('ui.research_media_chat')));
+  const plainRun = h.view.runTopicChatResearch(h.node('a'), note, 'en', 'go', new AbortController().signal);
+  await waitFor(() => calls.length === 2); calls[1].gate.resolve();
+  assert.equal((await plainRun).media, t('ui.research_media_line_0_1_2_3', t('ui.research_media_on'), t('ui.research_media_settings'), t('ui.research_media_off'), t('ui.research_media_settings')));
+});
+
+integrationTest('topic chat research button: "這次不要找圖" in the submitted text turns images off for this request and the result line says this chat request', async () => {
+  const h = await harness(); const calls = stubResearch(h);
+  h.plugin.settings.mapChatFindImages = true; h.plugin.settings.findVideos = false;
+  const host = h.host('a'); await host.submit('research', '這次不要找圖');
+  await waitFor(() => calls.length === 1);
+  assert.equal(calls[0].request.visualMode, 'off'); assert.equal(calls[0].request.videoMode, 'off', 'videos follow the setting (off)');
+  calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
+  assert.equal(h.entry('a').session.turns.at(-1).text, `${t('ui.topic_chat_research_done')} ${t('ui.research_media_line_0_1_2_3', t('ui.research_media_off'), t('ui.research_media_chat'), t('ui.research_media_off'), t('ui.research_media_settings'))}`);
 });
 
 integrationTest('topic chat switch: running A shows running again after switching back', async () => {
@@ -2208,6 +2245,20 @@ integrationTest('topic chat bottom-up: deepest parent first, the root last, no r
   assert.deepEqual(steps.map(s => s.key), ['c', 'a', 'root']); assert.equal(research.length, 0);
   assert.ok(steps.slice(0, 2).every(s => s.options.researchMode === 'local' && s.direction === ''));
   assert.equal(text, t('ui.topic_chat_subtree_done_0_1_2', 4, 4, 3));
+});
+
+integrationTest('topic chat synthesize: "這次不要找圖" also turns images off for the subtopic research done first; without it the setting applies', async () => {
+  for (const [text, expected] of [['整合，這次不要找圖', 'off'], ['整合', 'on']]) {
+    const h = await harness(); h.flatten(); const calls = stubResearch(h); h.plugin.settings.mapChatFindImages = true;
+    h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
+    const load0 = h.view.hydrate;
+    h.view.hydrate = async () => { await load0(); h.view.notes.get(h.ids.a).status = 'completed'; h.view.notes.get(h.ids.b).status = 'error'; };
+    await h.view.hydrate();
+    await h.host('root').submit('synthesize', text); await waitFor(() => calls.length === 1);
+    assert.equal(calls[0].node.id, h.ids.b); assert.equal(calls[0].request.visualMode, expected, text);
+    calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve();
+    await waitFor(() => !h.entry('root').session.running);
+  }
 });
 
 integrationTest('topic chat research-first: the unresearched leaves are researched in the chat mode (deepest first), then bottom-up', async () => {

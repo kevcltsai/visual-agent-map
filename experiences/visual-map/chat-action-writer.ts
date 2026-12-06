@@ -189,6 +189,11 @@ export interface ChatWriterPorts {
     fresh?: ReadonlyMap<string, Note>,
     options?: { to?: string | null }
   ): AiLockReason | null;
+  /**
+   * The canonical Detail step of a research write-back, for the card's own note style; text as it is when the style
+   * decides its own sections ("AI suggested"). Resolved before the write so no await sits between its checks and the write.
+   */
+  canonicalDetailOf(node: MapNode): Promise<(detail: string) => string>;
   freshNotes(): Promise<Map<string, Note>>;
   freshNotesOf(ids: readonly string[]): Promise<Map<string, Note>>;
   topicState(
@@ -508,7 +513,13 @@ export class ChatActionWriter {
         // Done before the merge and stale checks so no await sits between the stale check and the write.
         const detail =
           action.kind === "edit_topic_note"
-            ? await intakeAiMarkdownChecked(action.detail, { kind: "chat-topic-detail" }, this.plugin.mermaidSyntax)
+            ? await intakeAiMarkdownChecked(
+                action.detail,
+                // The same canonical Detail as a research write-back; the images are deduped inside the new text only,
+                // as a research that rewrites the note does (the old Detail is replaced, so its images are not "seen").
+                { kind: "chat-topic-detail", compose: await this.ports.canonicalDetailOf(node) },
+                this.plugin.mermaidSyntax
+              )
             : "";
         if (this.ports.isMerging(node.id)) return skipped("ui.map_chat_skip_merge_locked");
         const changed = await this.chatTopicStale(node.id, baseline.topicHashes, action.kind === "edit_topic_note");

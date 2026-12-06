@@ -1,15 +1,15 @@
 import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
 import type { ResearchDepth, ResearchMode } from "../../ai/types";
-import { aiModeOptions } from "./ai-mode";
 import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
 import { modalActions } from "../../ui/modals/action-bar";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 
 export interface MultiResearchRequest {
   /**
-   * Overrides for every started topic; the dialog, 全部研究 and the map AI chat set them. Only the "retry with another
-   * provider" start leaves them out, so each topic then runs in the web mode with the default depth and image setting.
+   * Overrides for every started topic. Only the map AI chat sets them (its reply carries the user's "this time" words); the
+   * dialog, 全部研究 and "retry with another provider" leave them out, so every topic runs on the quality settings
+   * (depth, images, videos, charts) with the web available.
    */
   researchMode?: ResearchMode;
   researchDepth?: ResearchDepth;
@@ -17,6 +17,12 @@ export interface MultiResearchRequest {
   imageSearch?: boolean;
   /** Map chat only: the user asked for images in words, so every topic must search and place them (visual mode "on", not "auto"). */
   imagesRequired?: boolean;
+  /** Map chat only: the user said "not this time" for images, so this batch finds none whatever the setting says (never saved). */
+  imagesOff?: boolean;
+  /** Map chat only: the user asked for videos in words, so every Standard topic asks for them whatever the setting says (never saved). */
+  videosRequired?: boolean;
+  /** Map chat only: the user said "not this time" for videos: this batch adds none whatever the setting says (never saved). */
+  videosOff?: boolean;
   requirements: string;
   /** Model for every started topic, for this batch only (never saved on a topic); undefined keeps each topic's model. */
   model?: string;
@@ -79,11 +85,7 @@ export class MultiResearchModal extends Modal {
     start.addEventListener("click", () => {
       if (this.submitted) return;
       this.submitted = true;
-      const options = aiModeOptions("research");
       const request: MultiResearchRequest = {
-        researchMode: options.researchMode,
-        researchDepth: options.researchDepth,
-        imageSearch: true,
         requirements: requirements.value.trim(),
         ...(model.value() ? { model: model.value() } : {}),
         ...(style.style() ? { noteStyle: style.style() } : {})

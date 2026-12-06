@@ -429,6 +429,9 @@ function restoredBatchRequest(raw: unknown): ChatBatchRequest {
     researchDepth: pick(value.researchDepth, ["fast", "normal", "deep"] as const, "normal"),
     requirements: typeof value.requirements === "string" ? value.requirements.slice(0, 4000) : "",
     imageSearch: value.imageSearch === true,
+    ...(value.imagesOff === true ? { imagesOff: true as const } : {}),
+    ...(value.videosRequired === true ? { videosRequired: true as const } : {}),
+    ...(value.videosOff === true ? { videosOff: true as const } : {}),
     ...(value.rewrite === true ? { rewrite: true as const } : {}),
     ...(typeof value.model === "string" && value.model.length <= 200 ? { model: value.model } : {}),
     ...(typeof value.batchModel === "string" && value.batchModel && value.batchModel.length <= 200

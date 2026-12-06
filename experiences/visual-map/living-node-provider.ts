@@ -379,7 +379,6 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
               textOnly: policy === "forbidden",
               optionalWebSearch: policy === "optional",
               searchBudget: policy === "forbidden" ? 0 : 8,
-              timeoutMs: 300_000,
               onWebSearchEvent: event => {
                 events.push(event);
                 const at = new Date().toISOString();

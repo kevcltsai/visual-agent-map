@@ -20,8 +20,8 @@ async function harness(topics, plugin = {}) {
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
   await app.vault.create(MAP, core.serializeMap(mapDoc));
   const nodes = [];
-  for (const [title, model, source, reasoning] of topics) {
-    const created = await repo.createNote(title, model, mapDoc, MAP, source, reasoning ? { reasoning } : {});
+  for (const [title, model, source, reasoning, researchMode] of topics) {
+    const created = await repo.createNote(title, model, mapDoc, MAP, source, { ...(reasoning ? { reasoning } : {}), ...(researchMode ? { researchMode } : {}) });
     mapDoc.nodes.push(created);
     nodes.push(created);
   }
@@ -193,22 +193,120 @@ test('merging with no upper topic uses the current model choice, not a direct re
   assert.deepEqual({ ...await h.view.mergeModel(null) }, { model: 'cur-x', reasoning: 'high' });
 });
 
-// map-chat-hard-rules 01: images the user asked for are a rule (VISUAL_ON); the dialog's Standard default stays "auto".
-test('a batch with imagesRequired runs every topic with visualMode on; the dialog Standard default stays auto', async () => {
+// Find images is one setting (mapChatFindImages): every research entry's Standard research runs with visualMode on when it is on and off when
+// it is off; Quick never searches images. Only a chat reply where the user asked for pictures (imagesRequired) may force Standard on.
+async function visualModesOf(findImages, request, topics = [['A', 'gpt-6-luna', 'workspace'], ['B', 'gpt-6-luna', 'workspace']]) {
   const seen = [];
   const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };
-  const h = await harness([['A', 'gpt-6-luna', 'workspace'], ['B', 'gpt-6-luna', 'workspace']], {
+  const h = await harness(topics, {
     askModel: async (context, _model, _reasoning, _signal, _exchange, accepted) => { seen.push(context.visualMode); accepted?.(); return reply; }
   });
+  h.view.plugin.settings.mapChatFindImages = findImages;
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
-  await h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: true, imagesRequired: true });
+  await h.view.startMultiResearch({ requirements: '', ...request });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
-  assert.deepEqual(seen, ['on', 'on']);
-  seen.length = 0;
+  return seen;
+}
+test('find images setting: the multi-select dialog, research-all, the provider retry and the chat (no images asked) follow the setting, whatever the request says about mode or imageSearch', async () => {
+  for (const [findImages, expected] of [[true, 'on'], [false, 'off']]) {
+    assert.deepEqual(await visualModesOf(findImages, {}), [expected, expected], `no mode in the request, setting ${findImages}`);
+    assert.deepEqual(await visualModesOf(findImages, { researchMode: 'research', researchDepth: 'normal', imageSearch: true }), [expected, expected], `dialog-like, setting ${findImages}`);
+    assert.deepEqual(await visualModesOf(findImages, { researchMode: 'research', researchDepth: 'normal', imageSearch: false }), [expected, expected], `chat without images, setting ${findImages}`);
+  }
+});
+test('find images setting: a chat reply that asked for images forces them on even with the setting off', async () => {
+  assert.deepEqual(await visualModesOf(false, { researchMode: 'research', imageSearch: true, imagesRequired: true }), ['on', 'on']);
+});
+test('find images setting: a provider retry follows the setting for every note, whatever mode the note stored', async () => {
+  const topics = [['A', 'gpt-6-luna', 'workspace', undefined, 'research'], ['B', 'gpt-6-luna', 'workspace']];
+  assert.deepEqual(await visualModesOf(true, {}, topics), ['on', 'on']);
+  assert.deepEqual(await visualModesOf(false, {}, topics), ['off', 'off']);
+});
+// Find videos is one setting (findVideos) the same way, and the map chat's one-time words ("this time") win for one batch and are never saved.
+async function modesOf(settings, request, topics = [['A', 'gpt-6-luna', 'workspace'], ['B', 'gpt-6-luna', 'workspace']]) {
+  const seen = [];
+  const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };
+  const h = await harness(topics, {
+    askModel: async (context, _model, _reasoning, _signal, _exchange, accepted) => { seen.push([context.visualMode, context.videoMode]); accepted?.(); return reply; }
+  });
+  Object.assign(h.view.plugin.settings, settings);
+  const before = JSON.stringify(h.view.plugin.settings);
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
-  await h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: true });
-  await until(() => seen.length === 2 && h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
-  assert.deepEqual(seen, ['auto', 'auto']);
+  await h.view.startMultiResearch({ requirements: '', ...request });
+  await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
+  assert.equal(JSON.stringify(h.view.plugin.settings), before, 'a one-time word never changes a setting');
+  return seen;
+}
+test('find videos setting: every batch entry follows it, whatever mode the note stored or the request names', async () => {
+  for (const [findVideos, expected] of [[true, 'on'], [false, 'off']]) {
+    assert.deepEqual((await modesOf({ findVideos }, {})).map(m => m[1]), [expected, expected], `no mode in the request, setting ${findVideos}`);
+    assert.deepEqual((await modesOf({ findVideos }, { researchMode: 'research', researchDepth: 'normal' })).map(m => m[1]), [expected, expected], `dialog-like, setting ${findVideos}`);
+  }
+  const topics = [['A', 'gpt-6-luna', 'workspace', undefined, 'research'], ['B', 'gpt-6-luna', 'workspace']];
+  assert.deepEqual((await modesOf({ findVideos: true }, {}, topics)).map(m => m[1]), ['on', 'on'], 'provider retry: every note follows the setting');
+  assert.deepEqual((await modesOf({ findVideos: false }, {}, topics)).map(m => m[1]), ['off', 'off']);
+});
+test('chat one-time words: imagesOff, videosRequired and videosOff win over the settings for one batch and are never saved', async () => {
+  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { imagesOff: true, videosOff: true }), [['off', 'off'], ['off', 'off']]);
+  assert.deepEqual(await modesOf({ mapChatFindImages: false, findVideos: false }, { imageSearch: true, imagesRequired: true, videosRequired: true }), [['on', 'on'], ['on', 'on']]);
+  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { imagesOff: true }), [['off', 'on'], ['off', 'on']], 'videos stay on the setting');
+  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: false }, { videosRequired: true }), [['on', 'on'], ['on', 'on']], 'images stay on the setting');
+});
+test('map chat research completion line: default settings say (settings); the user\'s own flags say (this chat request)', async () => {
+  const { t } = load('i18n.ts');
+  const { chatResearchRequest } = load('core/map-chat-plan.ts');
+  const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '', images: false };
+  const line = async (settings, fields) => {
+    const h = await harness([['A', 'gpt-6-luna', 'workspace']]);
+    Object.assign(h.view.plugin.settings, settings);
+    h.view.selection.replaceMulti(h.nodes.map(node => node.id));
+    let media;
+    const request = chatResearchRequest({ ...action, ...fields }, () => ({ researchMode: 'research', researchDepth: 'normal' }));
+    await h.view.startMultiResearch({ ...request, imagesRequired: request.imageSearch, requirements: '' }, undefined, settled => { media = settled.media; });
+    await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
+    return media;
+  };
+  const text = (images, imagesBy, videos, videosBy) => t('ui.research_media_line_0_1_2_3', t(`ui.research_media_${images}`), t(`ui.research_media_${imagesBy}`), t(`ui.research_media_${videos}`), t(`ui.research_media_${videosBy}`));
+  assert.equal(await line({ mapChatFindImages: true, findVideos: true }, {}), text('on', 'settings', 'on', 'settings'), 'default: settings, not this chat request');
+  assert.equal(await line({ mapChatFindImages: false, findVideos: true }, { images: true }), text('on', 'chat', 'on', 'settings'), 'the reply asked for images with the setting off');
+  assert.equal(await line({ mapChatFindImages: true, findVideos: true }, { imagesOff: true }), text('off', 'chat', 'on', 'settings'));
+  assert.doesNotMatch(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/map-chat-conversation.ts'), 'utf8'), /withChatImages/, 'the chat no longer marks every research as asking for images');
+});
+test('research depth setting: every batch entry takes it; fast adds no charts, normal and deep follow the diagrams setting; a chat request depth wins for that batch', async () => {
+  const seen = [];
+  const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };
+  const run = async (settings, request) => {
+    seen.length = 0;
+    const h = await harness([['A', 'gpt-6-luna', 'workspace']], { askModel: async (context, _m, _r, _s, _e, accepted) => { seen.push([context.researchDepth, context.addCharts === true]); accepted?.(); return reply; } });
+    Object.assign(h.view.plugin.settings, settings);
+    h.view.selection.replaceMulti(h.nodes.map(node => node.id));
+    await h.view.startMultiResearch({ requirements: '', ...request });
+    await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
+    return seen.slice();
+  };
+  assert.deepEqual(await run({ researchDepth: 'fast' }, {}), [['fast', false]]);
+  assert.deepEqual(await run({ researchDepth: 'normal' }, {}), [['normal', true]]);
+  assert.deepEqual(await run({ researchDepth: 'deep' }, {}), [['deep', true]]);
+  assert.deepEqual(await run({ researchDepth: 'fast' }, { researchDepth: 'deep' }), [['deep', true]]);
+});
+test('find images setting: aiModeOptions (topic chat, subtopic follow-up) gives on/off from the setting, never auto, for every research', () => {
+  const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
+  assert.equal(aiModeOptions(true).visualMode, 'on');
+  assert.equal(aiModeOptions(false).visualMode, 'off');
+  assert.equal(aiModeOptions().visualMode, 'on', 'the setting defaults to on');
+});
+test('quality group: All on / All off set find images, find videos, diagrams, reasoning, research depth and short research together; model, time limit, call limit and the book models stay', async () => {
+  const { VisualAgentMapSettingTab } = load('main.ts', { obsidian });
+  const kept = { cliModel: 'claude:sonnet', aiTaskTimeoutMinutes: 45, maxAutoCalls: 600, bookPlanModel: 'claude:p', bookWriteModel: 'claude:w', bookImageModel: 'claude:i', bookProofModel: 'claude:r' };
+  const plugin = { settings: { ...DEFAULT_SETTINGS, ...kept }, saveSettings: async () => {}, rereadAllViews() {} };
+  const tab = { plugin, updateKeepingFocus() {} };
+  const group = () => [plugin.settings.mapChatFindImages, plugin.settings.findVideos, plugin.settings.addDiagramsAfterResearch, plugin.settings.cliReasoning, plugin.settings.researchDepth, plugin.settings.autoShortResearch];
+  await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, false);
+  assert.deepEqual(group(), [false, false, false, 'low', 'fast', false]);
+  for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All off`);
+  await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, true);
+  assert.deepEqual(group(), [true, true, true, 'high', 'deep', true]);
+  for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All on`);
 });
 
 // map-chat-hard-rules 03: the model of a batch is taken once when it starts; a switch while it runs changes the next batch only.

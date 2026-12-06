@@ -389,7 +389,7 @@ test('AI-03 foot: the model, ⚙ and "Auto" share the foot beside the plus key; 
   assert.ok(hasClass(foot, 'vam-map-chat-foot')); assert.deepEqual(foot.children.map(c => c === f.panel.modelEl ? 'model' : c === setBtn(f) ? 'settings' : c === f.panel.autoLabelEl ? 'auto' : '?'), ['model', 'settings', 'auto']);
   assert.equal(setBtn(f).attrs['aria-label'], 'Execution settings'); assert.equal(setBtn(f).attrs['aria-expanded'], 'false'); assert.equal(setMenu(f).hidden, true);
   setBtn(f).click(); assert.equal(setMenu(f).hidden, false); assert.equal(setBtn(f).attrs['aria-expanded'], 'true');
-  const text = visibleText(setMenu(f)); assert.match(text, /Off: AI shows you its note changes first; nothing is written until you press Apply\./);
+  const text = visibleText(setMenu(f)); assert.match(text, /Off: Changes you explicitly ask for are applied directly; other changes AI suggests are shown to you first, and nothing of those is written until you press Apply\./);
   assert.match(text, /On: Writes directly without waiting; deleting and merging still ask first, and everything can be undone\./);
   assert.doesNotMatch(text, /Write scope/); assert.doesNotMatch(text, /Per your instruction and current permissions/);
 });
@@ -423,27 +423,32 @@ test('AI-03 keyboard: arrows/Home/End move over the reachable controls and wrap,
   f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
 });
 // ---- owner 2026-12-03: "Find images while researching" in ⚙, and "Complete my prompt" beside Send ----
-const findImagesHost = (start = true, extra = {}) => { const s = { on: start, sets: [] }; return { s, hooks: { findImages: () => s.on, setFindImages: v => { s.sets.push(v); s.on = v; }, ...extra } }; };
+const findImagesHost = (start = true, extra = {}) => { const s = { on: start, opens: 0 }; return { s, hooks: { findImages: () => s.on, openFindImagesSettings: () => { s.opens++; }, ...extra } }; };
 const findRow = f => find(setMenu(f), i => hasClass(i, 'vam-map-chat-find-images'));
-test('find images: the switch sits in ⚙ after the auto-apply switch with its one-line explanation; a press calls setFindImages once and repaints; its keys come last in settingsKeys', () => {
+test('find images: ⚙ shows a status line (not a switch) after the auto-apply switch; its link opens the settings once; its key comes last in settingsKeys', () => {
   const { s, hooks } = findImagesHost(true); const f = autoHost(hooks);
   setBtn(f).click(); const row = findRow(f);
-  assert.equal(row.hidden, false); assert.match(visibleText(row), /Find images while researching/); assert.match(visibleText(row), /While researching, also find pictures on the web and put them in the notes\./);
+  assert.equal(row.hidden, false); assert.match(visibleText(row), /Find images: On/); assert.match(visibleText(row), /Change in settings/);
   const kids = setMenu(f).children; const at = kids.indexOf(row); assert.equal(kids[at - 1].tag, 'hr', 'a separator above it'); assert.equal(kids[at - 1].hidden, false, 'shown: the auto-apply switch is above');
   assert.ok(at > kids.indexOf(find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply'))), 'after the auto-apply switch');
-  const [off, on] = findAll(row, i => i.tag === 'button'); assert.equal(on.attrs['aria-pressed'], 'true'); assert.equal(off.attrs['aria-pressed'], 'false');
-  on.click(); eq(s.sets, [], 'pressing the segment that is on does nothing');
-  off.click(); eq(s.sets, [false]); assert.equal(off.attrs['aria-pressed'], 'true'); assert.equal(on.attrs['aria-pressed'], 'false');
-  const keys = f.panel.settingsKeys(); assert.ok(keys.at(-2) === off && keys.at(-1) === on, 'after Off and On of auto-apply'); assert.equal(keys.length, 4);
+  const buttons = findAll(row, i => i.tag === 'button'); assert.equal(buttons.length, 1, 'one link, no On/Off switch');
+  buttons[0].click(); assert.equal(s.opens, 1);
+  const keys = f.panel.settingsKeys(); assert.ok(keys.at(-1) === buttons[0], 'after the keys of auto-apply'); assert.equal(keys.length, 3);
   const none = autoHost(); setBtn(none).click(); assert.equal(findRow(none).hidden, true, 'a host without the hooks has no row'); assert.equal(none.panel.settingsKeys().length, 2);
 });
-test('find images: the opening screen has no auto-apply switch (owner 2026-12-03) but has the find-images row, without the separator', () => {
+test('find images: the status line says Off when the setting is off; the opening screen has no auto-apply switch but has the row, without the separator', () => {
   const { s, hooks } = findImagesHost(false); const f = heroFixture({ autoApply: () => false, setAutoApply: () => {}, ...hooks });
   setBtn(f).click();
   assert.equal(find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply')).hidden, true, 'no auto-apply switch on the opening screen');
-  const row = findRow(f); assert.equal(row.hidden, false); const kids = setMenu(f).children; assert.equal(kids[kids.indexOf(row) - 1].hidden, true, 'no separator above the only row');
-  const [off, on] = findAll(row, i => i.tag === 'button'); const keys = f.panel.settingsKeys(); assert.ok(keys.length === 2 && keys[0] === off && keys[1] === on, 'only its Off and On');
-  on.click(); eq(s.sets, [true]);
+  const row = findRow(f); assert.equal(row.hidden, false); assert.match(visibleText(row), /Find images: Off/); const kids = setMenu(f).children; assert.equal(kids[kids.indexOf(row) - 1].hidden, true, 'no separator above the only row');
+  const [link] = findAll(row, i => i.tag === 'button'); const keys = f.panel.settingsKeys(); assert.ok(keys.length === 1 && keys[0] === link, 'only its link');
+  link.click(); assert.equal(s.opens, 1);
+});
+test('find images: the status line reads the current setting each time ⚙ opens', () => {
+  const { s, hooks } = findImagesHost(true); const f = autoHost(hooks);
+  setBtn(f).click(); assert.match(visibleText(findRow(f)), /Find images: On/);
+  setBtn(f).click(); s.on = false; setBtn(f).click(); assert.match(visibleText(findRow(f)), /Find images: Off/, 'changed in settings while the panel stayed open');
+  setBtn(f).click(); s.on = true; setBtn(f).click(); assert.match(visibleText(findRow(f)), /Find images: On/);
 });
 const improveHost = () => {
   const asks = [];
@@ -941,6 +946,7 @@ integrationTest('map chat: F1 (reviewer probe) / chat 04 - a card moved by the u
   assert.ok(!redone.some(n => n.id === h.ids.a)); assert.equal(redone.find(n => n.id === h.ids.c).parentId, h.ids.b); assert.equal(redone.length, 4);
 });
 
+const CANON_REPLACED = ['### Core conclusions\n\nReplaced by the AI', ...['Background and mechanism', 'Disagreements and limits', 'Open questions to check', 'Sources', 'Update log'].map(h => `### ${h}\n\nNo new information in this task.`)].join('\n\n');
 integrationTest('map chat: F2 - edit_topic_note needs the card\'s Detail baseline: a card seen only in the outline is never overwritten', async () => {
   const h = await harness(); await h.view.hydrate();
   await h.repo.updateNote(h.node('a').path, { detail: 'Original body' }); await h.view.hydrate();
@@ -949,7 +955,7 @@ integrationTest('map chat: F2 - edit_topic_note needs the card\'s Detail baselin
   eq(blind.map(l => l.status), ['skipped']); assert.match(blind[0].text, /was not shown/);
   assert.notEqual((await h.note('a')).detail.trim(), 'Replaced by the AI'); assert.equal(blind.notice, false);
   const seen = await apply(h, act);
-  eq(seen.map(l => l.status), ['done']); assert.equal((await h.note('a')).detail.trim(), 'Replaced by the AI');
+  eq(seen.map(l => l.status), ['done']); assert.equal((await h.note('a')).detail.trim(), CANON_REPLACED); // the canonical Detail step (as research) adds the empty template sections
 });
 
 integrationTest('map chat: F2 - the Detail changed after the message was sent, so edit_topic_note is skipped and the new text stays', async () => {
@@ -1334,7 +1340,7 @@ integrationTest('map chat: select_topics(all) then research_standard starts the 
   const h = await harness(); await h.view.hydrate();
   const started = [];
   h.view.startMultiResearch = async request => { started.push({ request, selected: [...h.view.selection.state.multiSelected], mutating: h.control.depth }); };
-  h.control.mutates = 0;
+  h.view.map.aiMode = 'quick'; h.control.mutates = 0;
   const lines = await apply(h, [
     { kind: 'select_topics', nodeIds: Object.values(h.ids), all: true },
     { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '' }
@@ -1342,7 +1348,7 @@ integrationTest('map chat: select_topics(all) then research_standard starts the 
   eq(lines.map(l => l.status), ['done', 'done']); await tick();
   assert.equal(started.length, 1); eq(started[0].request, standardRequest, 'no mode named and the map remembers none: web (the default)');
   eq(started[0].selected.sort(), Object.values(h.ids).sort()); assert.equal(started[0].mutating, 0, 'not inside a mutate');
-  assert.equal(h.view.selection.state.multiSelectMode, false, 'the AI highlight never takes the selection mode'); assert.equal(h.control.mutates, 0, 'selecting and starting research write nothing through the queue');
+  assert.equal(h.view.selection.state.multiSelectMode, false, 'the AI highlight never takes the selection mode'); assert.equal(h.control.mutates, 0, 'selecting and starting research write nothing through the queue (the map already remembers Quick, so D2 has nothing to write)');
 });
 
 integrationTest('map chat (requirement change D-2026-12-02): the research row names no mode, and the expand row says the subtopics are created directly', async () => {
@@ -4859,9 +4865,9 @@ integrationTest('D-2026-12-02: the real startMultiResearch override path runs th
   const h = await harness(); await h.view.hydrate();
   const runs = [];
   h.view.researchChild = async (child, _signal, accepted, choices, charts, done) => { runs.push({ id: child.id, mode: choices.researchMode, depth: choices.researchDepth, visual: choices.visualMode, mapAiMode: choices.mapAiMode, charts }); accepted(); done?.({ retrievals: 2 }); };
-  for (const [mode, expected] of [['quick', { mode: 'research', depth: 'normal', visual: 'off', mapAiMode: 'standard', charts: true }], ['standard', { mode: 'research', depth: 'normal', visual: 'off', mapAiMode: 'standard', charts: true }]]) {
+  for (const [mode, expected] of [['quick', { mode: 'research', depth: 'normal', visual: 'on', mapAiMode: 'standard', charts: true }], ['standard', { mode: 'research', depth: 'normal', visual: 'on', mapAiMode: 'standard', charts: true }]]) {
     runs.length = 0; h.view.chatSelect([h.ids.a]);
-    const request = chatResearchRequest({ ...researchAct({ nodeIds: [h.ids.a] }), mode }, () => aiModeOptions('research'));
+    const request = chatResearchRequest({ ...researchAct({ nodeIds: [h.ids.a] }), mode }, () => aiModeOptions());
     await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === 1), 3000);
     eq(runs, [{ id: h.ids.a, ...expected }]);
   }
@@ -4888,13 +4894,13 @@ integrationTest('B2 shallow research: researching 12 new cards waits as a plan; 
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); await tick();
   assert.equal(started.length, 1); assert.equal(started[0].selected.length, 12); eq(started[0].request, standardRequest); assert.equal(h.view.map.nodes.length, 16);
 });
-integrationTest('find images (owner 2026-12-03, on by default): a chat research that names no mode looks for pictures; switched off it runs web without pictures', async () => {
+integrationTest('find images (owner 2026-12-03, on by default): a chat research that names no mode follows the setting for pictures (not marked as this chat request); switched off it runs web without pictures', async () => {
   const run = async on => {
     const h = await harness(); await h.view.hydrate(); if (on !== undefined) h.view.plugin.settings.mapChatFindImages = on; h.open(); const started = startedResearch(h);
     h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a] })], rejected: [] });
     h.type('research it'); await h.view.sendMapChat(); await until(() => started.length === 1); return started[0].request;
   };
-  const byDefault = await run(); assert.equal(byDefault.mapAiMode, 'standard'); assert.equal(byDefault.imageSearch, true);
+  const byDefault = await run(); assert.equal(byDefault.mapAiMode, 'standard'); assert.equal(byDefault.imageSearch, false, 'the setting decides images (modeOptions); the chat does not claim the request asked for them'); assert.equal(byDefault.imagesRequired, false);
   eq(await run(false), standardRequest);
 });
 integrationTest('B2 shallow research: 9 new cards researched are applied at once with no plan card', async () => {
@@ -10089,7 +10095,7 @@ integrationTest('ticket 03: edit_topic_note detail rewrites an angle-bracket lin
   const lines = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail }]);
   eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
   const written = (await h.note('a')).detail;
-  assert.ok(written.startsWith(`${FIXED(1, 'Cited first.')}\n<details>\n`), written);
+  assert.ok(written.startsWith(`### Core conclusions\n\n${FIXED(1, 'Cited first.')}\n<details>\n`), written); // the chat write-back runs the canonical Detail step like research
   assert.ok(written.includes('```text\n<u>u</u> fenced\n```')); parses(written, 'edit_topic_note');
   const again = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: written }], {}, undefined, topicBaseline(h));
   eq(again.map(l => l.status), ['done'], JSON.stringify(again));
@@ -10207,7 +10213,7 @@ integrationTest('rewrite: the real startMultiResearch hands rewrite to every sta
   h.view.researchChild = async (child, _signal, accepted, choices, charts, done) => { runs.push({ id: child.id, rewrite: choices.rewrite }); accepted(); done?.({ retrievals: 0 }); };
   for (const [fields, expected] of [[{ rewrite: true }, true], [{}, undefined]]) {
     runs.length = 0; h.view.chatSelect([h.ids.a, h.ids.b]);
-    const request = chatResearchRequest(researchAct({ nodeIds: [h.ids.a, h.ids.b], mode: 'quick', ...fields }), () => aiModeOptions('research'));
+    const request = chatResearchRequest(researchAct({ nodeIds: [h.ids.a, h.ids.b], mode: 'quick', ...fields }), () => aiModeOptions());
     await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === 2), 3000);
     eq(runs.map(run => run.rewrite), [expected, expected]);
   }

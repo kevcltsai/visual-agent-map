@@ -14,6 +14,12 @@ export const MAP_CHAT_CHAIN_MAX_ROUNDS = 8;
 export const MAP_CHAT_AUTO_MAX_ROUNDS = 60;
 /** AI calls (research, expand, ...) in one segment of an auto-apply chain; `planFor` plans a reply that would pass it, and the chain ends as `call_limit` at it. */
 export const MAP_CHAT_AUTO_MAX_CALLS = 300;
+let autoMaxCalls = MAP_CHAT_AUTO_MAX_CALLS;
+/** The limit now in force: the "most AI calls in one automatic run" setting (the plugin sets it at load and on every save); 300 until then. The rounds limit stays {@link MAP_CHAT_AUTO_MAX_ROUNDS}. */
+export const mapChatAutoMaxCalls = (): number => autoMaxCalls;
+export const setMapChatAutoMaxCalls = (calls: number): void => {
+  autoMaxCalls = Number.isInteger(calls) && calls > 0 ? calls : MAP_CHAT_AUTO_MAX_CALLS;
+};
 /** How long a chain waits for the research and expands it started; on expiry only the chain ends, the work goes on. */
 export const MAP_CHAT_CHAIN_WAIT_MS = 30 * 60 * 1000;
 
@@ -236,7 +242,7 @@ export function finishRound(state: MapChatChainState, end: MapChatRoundEnd): Ste
   next.checkingDone = nothingLeft;
   if (end.started.otherBackground) return ended(next, "other_background_work");
   if (state.round >= state.maxRounds) return ended(next, "max_rounds");
-  if (state.autoApply && next.calls >= MAP_CHAT_AUTO_MAX_CALLS) return ended(next, "call_limit");
+  if (state.autoApply && next.calls >= autoMaxCalls) return ended(next, "call_limit");
   const waitFor: ("research" | "expand" | "image")[] = [];
   if (end.started.research > 0) waitFor.push("research");
   if (end.started.expand > 0) waitFor.push("expand");

@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
 
 ![Obsidian 中的 Visual Agent Map 心智圖，一個問題拆成相連的議題卡片](assets/screenshots/map-overview.png)
 
-輸入一個問題，VAM 會把它拆成地圖上的議題。任何分支都能研究（快速只用模型自身的知識，標準會上網搜尋）、再往下展開，或直接告訴地圖對話要改什麼。想從一個目標出發，可執行「建立 Bottom-up 分析樹」，審核並建立分析樹後按「全部研究」（只用已有資料，或上網補足）。不用 AI 也能手動畫地圖。
+輸入一個問題，VAM 會把它拆成地圖上的議題。任何分支都能研究（AI 會自行決定要不要上網搜尋；找圖與找影片依「設定 → 品質、時間與用量」）、再往下展開，或直接告訴地圖對話要改什麼。想從一個目標出發，可執行「建立 Bottom-up 分析樹」，審核並建立分析樹後按「全部研究」（只用已有資料，或上網補足）。不用 AI 也能手動畫地圖。
 
 ## 圖文書：從一個議題做成一本書
 
@@ -47,7 +47,7 @@ https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
 
 ## 隱私
 
-VAM 不含遙測，也不儲存 API key。AI 功能會在你的電腦上另外啟動你安裝的 Codex 或 Claude Code 程式，把相關筆記、地圖內容與你選的圖片傳送至 OpenAI 或 Anthropic（可能使用帳號額度或產生費用），並在標準模式與找圖時上網搜尋。圖文書也可能直接向 Wikimedia Commons 搜尋圖片，研究也會向 YouTube 的 oEmbed 服務確認影片，要求檔案全文時 VAM 也會從 AI 開啟過的 GitHub 位址下載原始檔。地圖的資料來源也可以是你加入的 vault 外資料夾：VAM 只讀取它，這些資料夾的清單存在本機 vault 外的一個檔案。分享檔不會被上傳。完整說明：[資料與權限](INSTALL.md#資料與權限)。
+VAM 不含遙測，也不儲存 API key。AI 功能會在你的電腦上另外啟動你安裝的 Codex 或 Claude Code 程式，把相關筆記、地圖內容與你選的圖片傳送至 OpenAI 或 Anthropic（可能使用帳號額度或產生費用），並在 AI 決定需要時與找圖時上網搜尋。圖文書也可能直接向 Wikimedia Commons 搜尋圖片，研究也會向 YouTube 的 oEmbed 服務確認影片，要求檔案全文時 VAM 也會從 AI 開啟過的 GitHub 位址下載原始檔。地圖的資料來源也可以是你加入的 vault 外資料夾：VAM 只讀取它，這些資料夾的清單存在本機 vault 外的一個檔案。分享檔不會被上傳。完整說明：[資料與權限](INSTALL.md#資料與權限)。
 
 ## 致謝與授權
 

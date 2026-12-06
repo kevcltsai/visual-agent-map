@@ -257,7 +257,7 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   const start = find(modal.modalEl, i => i.tag === 'button' && i.text === 'Start research (2)');
   start.listeners.click(); start.listeners.click();
   assert.equal(modal.closed, 1); assert.equal(requests.length, 1); modal.onClose(); assert.equal(unwatched, 1);
-  assert.deepEqual(plain(requests[0]), { requirements: '', researchMode: 'research', researchDepth: 'normal', imageSearch: true }, 'the request overrides every topic with research mode, normal depth and images (the web is always available)');
+  assert.deepEqual(plain(requests[0]), { requirements: '' }, 'the request sets no mode, depth or images: every topic takes the quality settings (the web is always available)');
   const second = []; const m2 = new mod.MultiResearchModal({}, ['A'], { list: () => [{ id: 'm1', label: 'Model One' }], watch: () => () => {} }, r => second.push(r), { styles }); m2.open();
   find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model').value = 'm1';
   // A style file is picked in the one-line choice itself.
@@ -265,13 +265,13 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   const style2 = find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run'); style2.value = 'file:Alpha style'; style2.listeners.change();
   find(m2.contentEl, i => i.tag === 'textarea').value = '  only 2025  ';
   find(m2.modalEl, i => i.tag === 'button' && i.text === 'Start research (1)').listeners.click();
-  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', researchMode: 'research', researchDepth: 'normal', imageSearch: true, model: 'm1', noteStyle: 'file:Alpha style' }, 'no mode choice: always the research request');
+  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', model: 'm1', noteStyle: 'file:Alpha style' }, 'no mode choice: the request carries only what the dialog asks');
   // Two topics: the same single start entry, no mode of any kind (requirement change D-2026-12-02: the downgrade reminder is gone with the switch).
   const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], { list: () => [], watch: () => () => {} }, r => third.push(r), { styles }); m3.open();
   assert.equal(find(m3.contentEl, i => /vam-multi-research-mode/.test(i.cls ?? '')), undefined, 'no mode switch or reminder');
   assert.equal(find(m3.modalEl, i => i.tag === 'button' && (i.text === 'Web' || i.text === 'No web')), undefined, 'no Web / No web buttons');
   find(m3.modalEl, i => i.tag === 'button' && i.text === 'Start research (2)').listeners.click();
-  assert.equal(third[0].researchMode, 'research'); assert.equal(third[0].imageSearch, true);
+  for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in third[0], false, `no ${key}: the batch takes the quality settings`);
   // Cancel: nothing submitted.
   const m5 = []; const cancelled = new mod.MultiResearchModal({}, ['A'], { list: () => [], watch: () => () => {} }, r => m5.push(r), { styles }); cancelled.open();
   find(cancelled.modalEl, i => i.tag === 'button' && i.text === 'Cancel').listeners.click();
@@ -568,7 +568,7 @@ integrationTest('expansion suggestions panel uses the shared list, treats the to
   let created, closed = 0, rendered = 0;
   const view = {
     map: { nodes: [node] }, render() { rendered++; },
-    plugin: attachTopicRuns({ pendingSuggestions, pendingResearchOptions: new Map(), expansionCoordinator: { isRunning: () => false }, mutate: async work => work() }),
+    plugin: attachTopicRuns({ settings: { autoShortResearch: false }, pendingSuggestions, pendingResearchOptions: new Map(), expansionCoordinator: { isRunning: () => false }, mutate: async work => work() }),
     assertSuggestionOrigin: async () => {}, createChildBatch: async (_parent, items) => { created = items; return []; }, startShallowResearch: async () => {},
     // The create button checks the addChild AI lock first (P2); this topic is unlocked, so the lock check returns no reason.
     freshNotesOf: async () => new Map(), aiLockReason: () => null
@@ -1827,8 +1827,11 @@ test('ai-mode helpers: the stored map value is still sanitized; the options are 
   const mode = load('experiences/visual-map/ai-mode.ts');
   assert.equal(mode.isMapAiMode('quick'), true); assert.equal(mode.isMapAiMode('standard'), true);
   for (const bad of ['deep', 'Quick', '', 123, null, undefined, {}]) assert.equal(mode.isMapAiMode(bad), false, String(bad));
-  assert.deepEqual(plain(mode.aiModeOptions('research')), { researchMode: 'research', researchDepth: 'normal', visualMode: 'auto', mapAiMode: 'standard', searchOptional: true });
-  assert.deepEqual(plain(mode.aiModeOptions('subtopic')), { researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', searchOptional: true });
+  const opts = (...args) => plain(mode.aiModeOptions(...args));
+  assert.deepEqual(opts(), { researchMode: 'research', researchDepth: 'normal', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard', searchOptional: true });
+  assert.equal(opts(false).visualMode, 'off', 'the find-images setting off'); assert.equal(opts(true, false).videoMode, 'off', 'the find-videos setting off');
+  assert.deepEqual(opts(true, true, 'fast'), { researchMode: 'research', researchDepth: 'fast', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard', searchOptional: true });
+  assert.equal(opts(true, true, 'deep').researchDepth, 'deep');
   for (const removed of ['noteAiMode', 'researchModeOf', 'hasKnowledgeGapMarker', 'DEFAULT_MAP_AI_MODE']) assert.equal(mode[removed], undefined, `${removed} is gone`);
 });
 // ---- hypothesis-evidence (P2): hypothesis cards, the evidence panel and the evidence line ----

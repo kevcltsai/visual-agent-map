@@ -1,6 +1,14 @@
 import type { ContentLanguage } from "../i18n";
 import { inLanguage } from "../core/steps/_shared/fragments";
-import { VISUAL_AUTO, VISUAL_EMBED, VISUAL_NONE, VISUAL_ON, VISUAL_PRESERVE } from "../core/steps/task/fragments";
+import {
+  VIDEO_OFF,
+  VIDEO_ON,
+  VISUAL_AUTO,
+  VISUAL_EMBED,
+  VISUAL_NONE,
+  VISUAL_ON,
+  VISUAL_PRESERVE
+} from "../core/steps/task/fragments";
 import type { TaskContext } from "./types";
 
 export function visualGuidance(context: TaskContext, language: ContentLanguage): string[] {
@@ -14,5 +22,8 @@ export function visualGuidance(context: TaskContext, language: ContentLanguage):
   } else if (context.visualMode === "on") instructions.push(inLanguage(VISUAL_ON, language));
   else instructions.push(inLanguage(VISUAL_AUTO, language));
   if (maySearch || mayReuse) instructions.push(inLanguage(VISUAL_EMBED, language));
+  // Videos need the web as images do; they are asked for (or refused) only in a research task, never in a synthesis or merge.
+  if (context.researchMode !== "local" && (context.mode ?? "task") === "task" && context.videoMode)
+    instructions.push(inLanguage(context.videoMode === "on" ? VIDEO_ON : VIDEO_OFF, language));
   return instructions;
 }

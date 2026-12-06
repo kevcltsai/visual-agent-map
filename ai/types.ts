@@ -9,6 +9,8 @@ export type ReasoningLevel = "auto" | "low" | "medium" | "high";
 export type ResearchMode = "local" | "research";
 export type ResearchDepth = "fast" | "normal" | "deep";
 export type VisualMode = "auto" | "on" | "off";
+/** Standard research only: "on" asks for 1–2 opened YouTube videos, "off" asks for none and drops new embeds; absent adds no instruction and keeps the existing filter. */
+export type VideoMode = "on" | "off";
 /** The map's two AI modes: Quick (no web, the model's own knowledge) and Standard (web, images). The helpers live next to the map view's dialogs. */
 export type MapAiMode = "quick" | "standard";
 export interface VisualReference {
@@ -158,6 +160,7 @@ export interface TaskContext {
   /** Trusted: the map's AI mode for a research or expansion request. Quick (with local research) swaps in the Quick prompt text; never serialized. */
   mapAiMode?: MapAiMode;
   visualMode?: VisualMode;
+  videoMode?: VideoMode;
   /** Trusted: the map file this request belongs to, for token-usage accounting only; never serialized into a prompt. */
   usageMapPath?: string;
   /** Trusted: reserves one call before each provider request of this task (including its repair and reference passes); never serialized. Absent: no admission. */

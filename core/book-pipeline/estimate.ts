@@ -93,9 +93,9 @@ export function bookAutoTokenLimit(cards: number): number {
   return Math.max(10_000_000, bookEstimatedTokens(cards));
 }
 
-/** The call cap of a run, internal only (the owner never sees or sets it): {@link BOOK_CALL_CAP_FACTOR} times the estimate, at least {@link DEFAULT_BUDGET_LIMIT}. */
-export function bookCallCap(cards: number): number {
-  return Math.max(DEFAULT_BUDGET_LIMIT, Math.ceil(BOOK_CALL_CAP_FACTOR * bookEstimatedCalls(cards)));
+/** The call cap of a run, internal only (the owner never sees or sets it): {@link BOOK_CALL_CAP_FACTOR} times the estimate, at least `minimum` (the "most AI calls in one automatic run" setting; {@link DEFAULT_BUDGET_LIMIT} without it). */
+export function bookCallCap(cards: number, minimum = DEFAULT_BUDGET_LIMIT): number {
+  return Math.max(minimum, Math.ceil(BOOK_CALL_CAP_FACTOR * bookEstimatedCalls(cards)));
 }
 
 /**

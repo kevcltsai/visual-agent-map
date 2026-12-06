@@ -67,6 +67,7 @@ function world(options = {}) {
     aiLockReason: (...args) => { log('aiLockReason', args[0], args[1]); return state.lock; },
     freshNotes: async () => { log('freshNotes'); return notes; },
     freshNotesOf: async ids => { log('freshNotesOf', ids); return notes; },
+    canonicalDetailOf: async () => detail => detail,
     topicState: (id, fresh) => {
       const found = map.nodes.find(item => item.id === id);
       return found ? { title: fresh?.title ?? found.path, summary: fresh?.summary ?? '', detail: fresh?.detail ?? '', parentId: found.parentId } : null;

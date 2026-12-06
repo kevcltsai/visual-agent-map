@@ -7,6 +7,10 @@ export interface ChatBatchRequest {
   researchDepth: ResearchDepth;
   requirements: string;
   imageSearch: boolean;
+  /** "This time" overrides from the user's words (never settings); kept so a rerun of the batch repeats them. Present only when true. */
+  imagesOff?: true;
+  videosRequired?: true;
+  videosOff?: true;
   rewrite?: true;
   model?: string;
   /** The current model when the batch first started: the cards without their own model run on it, a rerun too. */

@@ -538,6 +538,8 @@ export interface BookRunConfig {
   proofModel: string;
   reasoning: ReasoningLevel;
   language: ContentLanguage;
+  /** The "most AI calls in one automatic run" setting: the floor of the run's call cap; absent: 300. */
+  maxAutoCalls?: number;
 }
 export interface AuthorInput {
   /** The map the run belongs to (the plugin finds the open view by it). */
@@ -685,6 +687,8 @@ export interface BookPipelinePorts {
     request: DrawDiagramsRequest,
     run: { signal: AbortSignal; admission?: AdmissionContext }
   ): Promise<DiagramDraft[]>;
+  /** The "find images when researching" setting: false skips the whole picture step (no markers asked, no search, no cover), so the chapters stay text-only. Absent: on. */
+  findImagesOn?(): boolean;
   /** The "add diagrams" setting: false turns the drawing off. Absent: on. */
   diagramsOn?(): boolean;
   /** Production: the Mermaid parser check; a chart it calls invalid is dropped. Absent or "unavailable": the program checks alone. */
@@ -1413,7 +1417,7 @@ export class BookPipelineRuns {
           trial: this.structureOf(drive, order).trialOf(),
           now: this.ports.now(),
           // The call cap is internal only (a runaway guard); the owner's token limit, else the automatic one for this many cards (the same count the start card's estimate used).
-          budgetLimit: bookCallCap(order.length),
+          budgetLimit: bookCallCap(order.length, this.ports.config(mapPath).maxAutoCalls),
           tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(order.length),
           staleStages: stale,
           chapters: Object.fromEntries(
@@ -5628,7 +5632,7 @@ export class BookPipelineRuns {
       changedByHand = true;
       return false;
     };
-    const slots = parseImageSlots(card.prompt);
+    const slots = this.plannedSlots(card.prompt);
     const ownerSettings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
     // A chapter page (a chapter with sections, planned with scope lines) is held to the page length; every other card keeps the owner's.
     const page = this.chapterPageOf(drive, nodeId, card.prompt);
@@ -6029,6 +6033,14 @@ export class BookPipelineRuns {
       const card = await this.ports.readCard(info.path).catch(() => undefined);
       if (card?.fields.pipelineSeam !== undefined) await this.writeFields(drive, id, { pipelineSeam: null });
     }
+  }
+
+  /**
+   * The picture plan of a card's Prompt, or undefined when the "find images" setting is off: the chapter is then written and
+   * checked like one with no picture plan (no marker asked, no search or record, only a stray marker line goes).
+   */
+  private plannedSlots(prompt: string): ImageSlot[] | undefined {
+    return this.ports.findImagesOn?.() === false ? undefined : parseImageSlots(prompt);
   }
 
   /** A card's own pictures are free to be picked again: its body pictures and its cover (see {@link coverSourceKey}). */
@@ -7034,7 +7046,7 @@ export class BookPipelineRuns {
     const checklist = parseChecklist(card.prompt);
     const chapter = chapterBody(card.detail);
     const body = projectProofBody(stripImageLines(chapter));
-    const imageCheck = checkImageText(chapter, parseImageSlots(card.prompt), latestSlotsRecord(card.detail));
+    const imageCheck = checkImageText(chapter, this.plannedSlots(card.prompt), latestSlotsRecord(card.detail));
     const imageLine = composeImageTextLine(drive.config.language, imageCheck);
     if (!checklist.length) return { kind: "failed", reason: "empty_list" };
     if (!body.trim()) return { kind: "failed", reason: "no_body" };

@@ -4,7 +4,7 @@ import type { ImageCandidate } from "../../core/image-candidates";
 import { summarizeBasis, type BasisSummaryEntry, type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
 import { MAP_CHAT_TURN_CHAR_LIMIT, type MapChatContinuationInput, type MapChatTurn } from "../../core/map-chat-context";
 import {
-  MAP_CHAT_AUTO_MAX_CALLS,
+  mapChatAutoMaxCalls,
   MAP_CHAT_CHAIN_MAX_ROUNDS,
   MAP_CHAT_CHAIN_WAIT_MS,
   type MapChatChainEndReason,
@@ -568,10 +568,10 @@ export interface MapChatHost {
   imageMode?(): "preview" | "direct";
   /** The user switched it; the view remembers it at once. */
   setImageMode?(mode: "preview" | "direct"): void;
-  /** "Find images while researching" (remembered, on by default). Absent together with `setFindImages`: no switch. */
+  /** "Find images while researching" (a plugin setting, on by default). Absent together with `openFindImagesSettings`: no status line. */
   findImages?(): boolean;
-  /** The user switched it; the view remembers it at once. */
-  setFindImages?(on: boolean): void;
+  /** The user pressed "change it in settings": open the plugin settings page that holds the switch. */
+  openFindImagesSettings?(): void;
   /** "Complete my prompt": one AI call on the current model that rewrites `draft` into a fuller instruction. Absent: no key. */
   improvePrompt?(draft: string, signal: AbortSignal): Promise<{ prompt: string; added: string } | null>;
   /** "Apply this conversation automatically" is on (the view owns it; it is never saved). Absent together with `setAutoApply`: no switch. */
@@ -868,13 +868,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** "Find images while researching" [Off | On]: its row (after a separator from the switch above), built on first use. */
   private findImagesEl!: HTMLElement;
   private findImagesSepEl!: HTMLElement;
-  private findImagesParts: {
-    label: HTMLElement;
-    group: HTMLElement;
-    off: HTMLButtonElement;
-    on: HTMLButtonElement;
-    explain: HTMLElement;
-  } | null = null;
+  private findImagesParts: { status: HTMLElement; link: HTMLButtonElement } | null = null;
   /** "Complete my prompt": the key beside Send, the suggestion box above the composer, and the request in work. */
   private improveEl!: HTMLButtonElement;
   private improveBoxEl!: HTMLElement;
@@ -1474,7 +1468,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         );
       case "call_limit":
         return this.joinSentences(
-          say("ui.map_chat_chain_end_call_limit_0", calls ?? MAP_CHAT_AUTO_MAX_CALLS),
+          say("ui.map_chat_chain_end_call_limit_0", calls ?? mapChatAutoMaxCalls()),
           remaining.trim() ? say("ui.map_chat_chain_left_call_limit_0", bare(remaining)) : "",
           say("ui.map_chat_chain_end_max_rounds_more")
         );
@@ -3434,50 +3428,27 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderFlow();
     this.renderFindImages();
   }
-  /** "Find images while researching" [Off | On] with one line on what it does: on the opening screen and in a conversation. */
+  /** "Find images: On/Off" status line with a link to the plugin setting that decides it (on the opening screen and in a conversation). */
   private renderFindImages(): void {
     if (!this.built) return;
-    const shown = !!this.host.findImages && !!this.host.setFindImages;
+    const shown = !!this.host.findImages && !!this.host.openFindImagesSettings;
     this.findImagesEl.hidden = !shown;
     this.findImagesSepEl.hidden = !shown || this.autoApplyEl.hidden;
     if (!shown) return;
     if (!this.findImagesParts) {
-      const label = this.findImagesEl.createSpan({ cls: "vam-map-chat-find-images-label" });
-      const group = this.findImagesEl.createSpan({ cls: "vam-map-chat-find-images-group", attr: { role: "group" } });
-      const make = (wantOn: boolean): HTMLButtonElement => {
-        const button = group.createEl("button", {
-          cls: "vam-map-chat-image-mode-button",
-          attr: { type: "button", "aria-pressed": "false" }
-        });
-        button.addEventListener("click", () => {
-          if (!!this.host.findImages?.() === wantOn) return;
-          this.host.setFindImages?.(wantOn);
-          this.renderFindImages();
-        });
-        return button;
-      };
-      const [off, on] = [make(false), make(true)];
-      this.findImagesParts = {
-        label,
-        group,
-        off,
-        on,
-        explain: this.findImagesEl.createDiv({ cls: "vam-map-chat-settings-explain" })
-      };
+      const status = this.findImagesEl.createSpan({ cls: "vam-map-chat-find-images-label" });
+      const link = this.findImagesEl.createEl("button", {
+        cls: "vam-map-chat-find-images-link",
+        attr: { type: "button" }
+      });
+      link.addEventListener("click", () => this.host.openFindImagesSettings?.());
+      this.findImagesParts = { status, link };
     }
-    const { label, group, explain } = this.findImagesParts;
-    label.setText(t("ui.map_chat_find_images_label"));
-    group.setAttr("aria-label", t("ui.map_chat_find_images_label"));
-    explain.setText(t("ui.map_chat_find_images_explain"));
-    const on = !!this.host.findImages?.();
-    for (const [button, pressed, key] of [
-      [this.findImagesParts.off, !on, "ui.map_chat_auto_apply_off"],
-      [this.findImagesParts.on, on, "ui.map_chat_auto_apply_on"]
-    ] as const) {
-      button.setText(t(key));
-      button.setAttr("aria-pressed", String(pressed));
-      button.toggleClass("is-active", pressed);
-    }
+    const { status, link } = this.findImagesParts;
+    status.setText(
+      t(this.host.findImages?.() ? "ui.map_chat_find_images_status_on" : "ui.map_chat_find_images_status_off")
+    );
+    link.setText(t("ui.map_chat_find_images_open_settings"));
   }
   /**
    * The whole-flow block: one line (steps done or the step in work with its name, the round, a thin bar like the research bar)
@@ -3550,7 +3521,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private autoRoundLabel(info: { round: number; maxRounds: number; calls?: number }): string {
     return info.calls === undefined
       ? t("ui.map_chat_auto_round_0_1", info.round, info.maxRounds)
-      : t("ui.map_chat_auto_round_calls_0_1_2", info.round, info.calls, MAP_CHAT_AUTO_MAX_CALLS);
+      : t("ui.map_chat_auto_round_calls_0_1_2", info.round, info.calls, mapChatAutoMaxCalls());
   }
 
   /** "Before AI edits the picture" [Show me first | Apply directly]: only while a picture is chosen. */
@@ -5202,7 +5173,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (!this.imageModeEl.hidden && this.imageModeButtons)
       keys.push(this.imageModeButtons.preview, this.imageModeButtons.direct);
     if (!this.flowEl.hidden && this.flowHeadEl) keys.push(this.flowHeadEl);
-    if (!this.findImagesEl.hidden && this.findImagesParts) keys.push(this.findImagesParts.off, this.findImagesParts.on);
+    if (!this.findImagesEl.hidden && this.findImagesParts) keys.push(this.findImagesParts.link);
     return keys;
   }
 
@@ -5213,6 +5184,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.settingsOpen = true;
     this.settingsMenuEl.hidden = false;
     this.settingsEl.setAttr("aria-expanded", "true");
+    this.renderFindImages(); // the setting can change in the settings tab while the panel stays open
     const doc = this.el.ownerDocument;
     const outside = (event: Event): void => {
       const target = event.target as Node | null;

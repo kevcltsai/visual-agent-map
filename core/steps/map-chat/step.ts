@@ -184,6 +184,12 @@ export type MapChatAction =
       images: boolean;
       /** research_standard: the model says this research needs the web (unfamiliar or recent topic, or its reply says it will search). Present only when true; a missing or non-boolean-true field in the reply is false. */
       needsWeb?: true;
+      /** research_standard: the user said "not this time" for pictures: this one research finds none, whatever the setting says. Present only when true; never changes a setting. */
+      imagesOff?: true;
+      /** research_standard: the user asked for videos in words: this one research asks for them (Standard), whatever the setting says. Present only when true; never changes a setting. */
+      videos?: true;
+      /** research_standard: the user said "not this time" for videos: this one research adds none, whatever the setting says. Present only when true; never changes a setting. */
+      videosOff?: true;
       /** research_standard: true = retry the targets on the other provider (this run only); the view honours it only for targets that offer `retryWith`. Present only when true. */
       otherProvider?: true;
       /** research_standard: true = the user explicitly asked for the whole note to be rewritten; the write-back replaces it ("fresh", with a backup) for this run only. Present only when true. */
@@ -436,6 +442,9 @@ export const MAP_CHAT_SCHEMA = {
           needsWeb: { type: "boolean" },
           otherProvider: { type: "boolean" },
           rewrite: { type: "boolean" },
+          imagesOff: { type: "boolean" },
+          videos: { type: "boolean" },
+          videosOff: { type: "boolean" },
           topicKind: { type: "string", enum: [...TOPIC_KINDS, ""] },
           leaning: { type: "string", enum: [...HYPOTHESIS_LEANINGS, ""] },
           strength: { type: "string", enum: [...HYPOTHESIS_STRENGTHS, ""] },
@@ -503,7 +512,7 @@ export const MAP_CHAT_SCHEMA = {
           "images",
           "needsWeb",
           "otherProvider",
-          // Left out on purpose: a missing "rewrite" reads as false, so one action that forgets it does not send the whole reply back.
+          // Left out on purpose ("rewrite", "imagesOff", "videos", "videosOff"): a missing one reads as false, so one action that forgets it does not send the whole reply back.
           "topicKind",
           "leaning",
           "strength",
@@ -1024,11 +1033,15 @@ export function parseMapChat(
             title,
             direction: text("direction", false),
             mode,
-            images: research && flag("images"),
+            images: research && flag("images") && !flag("imagesOff"),
             // Only a boolean `true` counts: a missing field (an older reply) or a string "true" is false.
             ...(research && flag("needsWeb") ? { needsWeb: true as const } : {}),
             ...(research && flag("otherProvider") ? { otherProvider: true as const } : {}),
-            ...(research && flag("rewrite") ? { rewrite: true as const } : {})
+            ...(research && flag("rewrite") ? { rewrite: true as const } : {}),
+            // "Not this time" wins over "this time": an action that says both is read as the stricter, off.
+            ...(research && mode !== "quick" && flag("imagesOff") ? { imagesOff: true as const } : {}),
+            ...(research && mode !== "quick" && flag("videos") && !flag("videosOff") ? { videos: true as const } : {}),
+            ...(research && mode !== "quick" && flag("videosOff") ? { videosOff: true as const } : {})
           });
           break;
         }

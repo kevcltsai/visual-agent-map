@@ -17,7 +17,13 @@ import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-b
 
 export { armDiscard };
 import { clone, type MapDocument, parseMap, serializeMap } from "../../map-model";
-import { type ResearchDepth, type ResearchMode, type TopicInfo, type VisualMode } from "../../repository";
+import {
+  type ResearchDepth,
+  type ResearchMode,
+  type TopicInfo,
+  type VideoMode,
+  type VisualMode
+} from "../../repository";
 import type { ReasoningLevel, Suggestion } from "../../ai/types";
 import { type OutlineLimits, type OutlineNode } from "./outline-import";
 import { FOLLOW_DEFAULT_MODEL } from "../../core/model-discovery";
@@ -42,6 +48,8 @@ export interface TaskOptions {
   researchMode: ResearchMode;
   researchDepth: ResearchDepth;
   visualMode: VisualMode;
+  /** Standard research only: ask for (on) or refuse (off) new YouTube videos; absent adds no instruction. */
+  videoMode?: VideoMode;
   shallowResearch?: boolean;
   /** The run's AI mode; always the web mode for a research, expansion or brief research. Absent for a run that has no mode (a synthesis, the map chat). */
   mapAiMode?: MapAiMode;

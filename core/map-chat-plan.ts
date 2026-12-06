@@ -1,7 +1,7 @@
 import { toSimplifiedFold } from "../i18n/han-fold";
 import type { MapAiMode, ResearchDepth, ResearchMode } from "../ai/types";
 import type { MapChatContext } from "./map-chat-context";
-import { MAP_CHAT_AUTO_MAX_CALLS } from "./map-chat-chain";
+import { mapChatAutoMaxCalls } from "./map-chat-chain";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
 import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
 
@@ -419,7 +419,7 @@ export function planFor(
           ? "research_text_other_actions"
           : "source_text_other_actions"
     );
-  if (auto && calls + (options.callsSoFar ?? 0) > MAP_CHAT_AUTO_MAX_CALLS) reasons.push("call_budget");
+  if (auto && calls + (options.callsSoFar ?? 0) > mapChatAutoMaxCalls()) reasons.push("call_budget");
   // Nothing above caught an action that auto-apply does not allow (e.g. a delete with no research read): it is still a plan.
   if (auto && !allAllowed && !reasons.length) reasons.push("auto_apply_confirm");
   return reasons.length ? { reasons, estimatedCalls: calls } : null;
@@ -478,20 +478,12 @@ export interface ChatResearchRequest {
   researchDepth: ResearchDepth;
   requirements: string;
   imageSearch: boolean;
+  /** "This time" only, from the user's words in the chat; they win over the settings for this research and never write them. Present only when true. */
+  imagesOff?: true;
+  videosRequired?: true;
+  videosOff?: true;
   /** The user explicitly asked for the whole note to be rewritten: this research replaces it ("fresh"). Present only when true. */
   rewrite?: true;
-}
-/**
- * The chat's "Find images while researching" switch: while it is on, every research the reply asks for looks for pictures too
- * (the model's `mode` field is ignored: every research may use the web).
- */
-export function withChatImages(actions: MapChatAction[], findImages: boolean): MapChatAction[] {
-  if (!findImages) return actions;
-  return actions.map(action =>
-    action.kind === "run_map_action" && action.action === "research_standard" && !action.images
-      ? { ...action, images: true }
-      : action
-  );
 }
 /** The research options of a research (the view hands in `aiModeOptions("research")`; core does not import an experience). */
 export type ChatModeOptions = () => { researchMode: ResearchMode; researchDepth: ResearchDepth };
@@ -526,6 +518,9 @@ export function chatResearchRequest(
     researchDepth: options.researchDepth,
     requirements: action.direction,
     imageSearch: action.images === true,
+    ...(action.imagesOff ? { imagesOff: true as const } : {}),
+    ...(action.videos ? { videosRequired: true as const } : {}),
+    ...(action.videosOff ? { videosOff: true as const } : {}),
     ...(action.rewrite ? { rewrite: true as const } : {})
   };
 }

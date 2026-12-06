@@ -863,7 +863,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-view .vam-map-chat-auto-apply-group { display: inline-flex; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); overflow: hidden; }
 .vam-view .vam-map-chat-find-images { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-view .vam-map-chat-find-images[hidden], .vam-view .vam-map-chat-settings-menu hr[hidden] { display: none; }
-.vam-view .vam-map-chat-find-images-group { display: inline-flex; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); overflow: hidden; }
+.vam-view .vam-map-chat button.vam-map-chat-find-images-link { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: var(--font-ui-smaller); cursor: pointer; }
+.vam-view .vam-map-chat button.vam-map-chat-find-images-link:hover { text-decoration: underline; }
 .vam-view .vam-map-chat-settings-explain { flex-basis: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: var(--line-height-tight); }
 .vam-view .vam-map-chat-settings-explain b { color: var(--text-normal); font-weight: var(--font-semibold); }
 .vam-view .vam-map-chat-auto-apply-note { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--text-warning); }
@@ -2492,3 +2493,5 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-start-call-limit-hint { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }
 .vam-book-start-limit-over { color: var(--text-warning, var(--text-muted)); margin: 0; }
 .vam-book-start-limit-over.is-empty { display: none; }
+.vam-setting-subheading { font-weight: var(--font-semibold); }
+.vam-setting-cost { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: var(--radius-s); background: var(--background-modifier-hover); color: var(--text-accent); font-size: var(--font-ui-smaller); }

@@ -100,7 +100,7 @@ test('a list item whose whole content was a removed embed goes with its marker; 
 test('hook: ai-task-service filters task-mode details with the opened urls of countsWeb runs and none otherwise', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'core', 'ai-task-service.ts'), 'utf8');
   assert.match(source, /const openedUrls = countsWeb \? openedUrlsFromEvents\(webEvents\) : \[\]/);
-  assert.match(source, /\[\.\.\.openedUrls, \.\.\.videoUrlsInText/);
+  assert.match(source, /\.\.\.\(context\.videoMode === "off" \? \[\] : openedUrls\),\s+\.\.\.videoUrlsInText/);
   assert.match(source, /\.\.\.videoUrlsInText\(`\$\{input\.task\}\\n\$\{input\.userTexts \?\? ""\}`\)/);
   assert.match(source, /keepOpenedVideoEmbeds\(detail, urls, input\.detail\)/);
   assert.match(source, /filterVideos\(result\.detail, videoUrls\)/);
@@ -140,6 +140,24 @@ test('AiTaskService: a research run keeps the embed of an opened video and remov
   const result = await h.service.askModel(ctx({ researchMode: 'research', researchDepth: 'normal' }), 'gpt-6-luna', 'low');
   assert.ok(result.detail.includes(`![](https://www.youtube.com/watch?v=${A})`));
   assert.ok(!result.detail.includes(B));
+});
+test('video mode off: a newly opened video is dropped; a pasted one and one already in the Detail stay; on and undefined keep the opened one', async () => {
+  const C = 'mnopqrstuvw';
+  const run = async extra => {
+    const h = rigService(call => {
+      call.controls.onWebSearchEvent?.(openPage(`https://www.youtube.com/watch?v=${A}`));
+      return reply(`x\n\n![](https://youtu.be/${A})\n\n![](https://youtu.be/${B})\n\n![](https://youtu.be/${C})\n`);
+    });
+    return (await h.service.askModel(ctx({ researchMode: 'research', researchDepth: 'normal', detail: `old\n\n![](https://youtu.be/${C})`, task: `Do it, see https://youtu.be/${B}`, ...extra }), 'gpt-6-luna', 'low')).detail;
+  };
+  const off = await run({ videoMode: 'off' });
+  assert.ok(!off.includes(A), 'the newly opened video is dropped');
+  assert.ok(off.includes(B), 'the pasted video stays');
+  assert.ok(off.includes(C), 'the video already in the Detail stays');
+  for (const extra of [{ videoMode: 'on' }, {}]) {
+    const detail = await run(extra);
+    assert.ok(detail.includes(A) && detail.includes(B) && detail.includes(C), JSON.stringify(extra));
+  }
 });
 test('research retry: only the successful attempt can authorize new video embeds', async () => {
   const h = rigService(call => {
@@ -291,4 +309,22 @@ test('AiTaskService: a non-research task does not restore', async () => {
   const h = rigService(() => reply('new text\n'));
   const r = await h.service.askModel(ctx({ detail: `old\n\n![](${WU(A)})\n` }), 'gpt-6-luna', 'low');
   assert.ok(!r.detail.includes(A));
+});
+
+// ---- prompt fragments: the video instruction follows videoMode, in a research task only ----
+const { visualGuidance } = S.load('ai/visual-guidance.ts');
+test('video prompt: on asks for 1-2 opened YouTube videos, off refuses new ones, in zh and en; Quick and an undefined videoMode add nothing', () => {
+  const guide = (context, language) => visualGuidance({ researchMode: 'research', mode: 'task', visualMode: 'off', ...context }, language).join('\n');
+  assert.match(guide({ videoMode: 'on' }, 'en'), /Look for 1–2 YouTube videos/);
+  assert.match(guide({ videoMode: 'on' }, 'zh-TW'), /請尋找 1–2 部能明顯幫助理解議題的 YouTube 影片/);
+  assert.match(guide({ videoMode: 'off' }, 'en'), /Do not add new videos/);
+  assert.match(guide({ videoMode: 'off' }, 'zh-TW'), /不要新增影片/);
+  assert.doesNotMatch(guide({ videoMode: 'off' }, 'en'), /Look for 1–2 YouTube videos/);
+  assert.doesNotMatch(guide({ videoMode: 'on' }, 'en'), /Do not add new videos/);
+  for (const language of ['en', 'zh-TW']) {
+    assert.doesNotMatch(guide({ videoMode: 'on', researchMode: 'local' }, language), /YouTube|影片/, `Quick (${language})`);
+    assert.doesNotMatch(guide({ videoMode: 'off', researchMode: 'local' }, language), /Do not add new videos|不要新增影片/, `Quick off (${language})`);
+    assert.doesNotMatch(guide({}, language), /Do not add new videos|不要新增影片|YouTube 影片|YouTube videos/, `undefined (${language})`);
+    assert.doesNotMatch(guide({ videoMode: 'on', mode: 'merge' }, language), /Look for 1–2|請尋找 1–2/, `merge (${language})`);
+  }
 });

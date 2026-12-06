@@ -7,7 +7,7 @@ const { estimateTokens } = load('ai/context-builder.ts');
 const { MAP_CHAT_TOKEN_BUDGET, renderMapChatSteer, mapChatStep, parseMapChat, MAP_CHAT_SCHEMA, MAP_CHAT_ACTION_KINDS, MAP_RUN_ACTIONS, MapChatError } = load('core/steps/map-chat/step.ts');
 const { buildMapChatContext, contentHash, isMdStale, MAP_CHAT_MAP_TITLE_LIMIT } = load('core/map-chat-context.ts');
 const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
-const { estimateChatCalls, isInsideMapFolder, planFor, matchMapTitle, chatResearchRequest, withChatImages, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
+const { estimateChatCalls, isInsideMapFolder, planFor, matchMapTitle, chatResearchRequest, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
 const { guardMapChatWrite, normalizeVaultPath, applyMdEdit } = load('core/map-chat-guard.ts');
 const { mapChatSourceMaterial, mapSourcePaths, MAP_CHAT_SOURCE_CHAR_LIMIT } = load('core/map-chat-sources.ts');
 const { scrubReferenceGroups } = load('core/source-gateway.ts');
@@ -137,12 +137,14 @@ test('parser rejects a malformed whole reply and caps the number of actions', ()
   assert.equal(result.rejected.length, 5);
   assert.ok(result.rejected.every(entry => entry.code === 'too_many'));
 });
-test('schema lists exactly the kinds and run actions, and every property but "rewrite" is required', () => {
+// A missing one reads as false, so one action that forgets it does not send the whole reply back.
+const MAP_CHAT_OPTIONAL = ['rewrite', 'imagesOff', 'videos', 'videosOff'];
+test('schema lists exactly the kinds and run actions, and every property but the one-time optional ones is required', () => {
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.kind.enum), plain(MAP_CHAT_ACTION_KINDS));
   assert.equal(MAP_CHAT_ACTION_KINDS.length, 31);
   assert.deepEqual(plain(properties.action.enum), [...plain(MAP_RUN_ACTIONS), '']);
-  assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.actions.items.required).sort(), Object.keys(properties).filter(key => key !== 'rewrite').sort());
+  assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.actions.items.required).sort(), Object.keys(properties).filter(key => !MAP_CHAT_OPTIONAL.includes(key)).sort());
   // Codex strict output: every object in the schema Codex gets, top level included, lists all its properties as required (a missing one is a 400).
   const strict = (node, where) => {
     if (!node || typeof node !== 'object') return;
@@ -426,6 +428,11 @@ test('schema: "rewrite" is not required for Claude (a missing one reads as false
   const strict = itemOf(outputSchemaFor(MAP_CHAT_SCHEMA, false));
   assert.equal(strict.required.includes('rewrite'), true);
   assert.deepEqual(plain(strict.properties.rewrite.type), ['boolean', 'null']);
+  for (const key of ['imagesOff', 'videos', 'videosOff']) {
+    assert.equal(itemOf(claudeOutputSchema(MAP_CHAT_SCHEMA)).required.includes(key), false, key);
+    assert.equal(strict.required.includes(key), true, key);
+    assert.deepEqual(plain(strict.properties[key].type), ['boolean', 'null'], key);
+  }
   const ctx = context({ selected: [topic('a')] });
   const without = item('run_map_action', { nodeIds: ['a'], action: 'research_standard' });
   delete without.rewrite;
@@ -832,8 +839,8 @@ test('B2 schema: mode (quick|standard|"") and images (boolean) are in the strict
   assert.ok(entry.required.includes('mode') && entry.required.includes('images'));
   assert.equal('depth' in entry.properties, false); assert.equal(entry.required.includes('depth'), false);
   assert.equal(entry.additionalProperties, false);
-  // "rewrite" alone is optional (a missing one is false); strict output makes it required and nullable (see the rewrite test).
-  for (const key of Object.keys(entry.properties).filter(key => key !== 'rewrite')) assert.ok(entry.required.includes(key), `${key} is required (strict schema)`);
+  // "rewrite" and the one-time image/video overrides are optional (a missing one is false); strict output makes them required and nullable (see the rewrite test).
+  for (const key of Object.keys(entry.properties).filter(key => !MAP_CHAT_OPTIONAL.includes(key))) assert.ok(entry.required.includes(key), `${key} is required (strict schema)`);
 });
 test('B2 parser: a research keeps mode, images and the extra requirement (direction); images are kept whatever mode was named (D-2026-12-02)', () => {
   const [kept] = parse(reply(researchItem({ mode: 'standard', images: true, direction: ' only after 2020 ' }))).actions;
@@ -887,21 +894,9 @@ test('P1 needsWeb: strict schema field; only a boolean true counts; a missing fi
 test('requirement change D-2026-12-02: a research request ignores the reply\'s mode and needsWeb (the web is always available, the AI decides)', () => {
   const act = (fields = {}) => parse(reply(researchItem(fields))).actions[0];
   for (const fields of [{ needsWeb: true }, { mode: 'quick' }, { mode: 'standard' }, { needsWeb: true, mode: 'quick' }, {}]) {
-    const ask = chatResearchRequest(act(fields), () => aiModeOptions('research'));
+    const ask = chatResearchRequest(act(fields), () => aiModeOptions());
     assert.equal(ask.mapAiMode, 'standard', JSON.stringify(fields)); assert.equal(ask.researchMode, 'research', JSON.stringify(fields));
   }
-});
-test('find images (owner 2026-12-03): on, a research looks for pictures; off, other actions and an already-true research are unchanged', () => {
-  const act = (fields = {}) => parse(reply(researchItem(fields))).actions[0];
-  const expand = parse(reply(item('run_map_action', { action: 'expand', nodeIds: ['a'] }))).actions[0];
-  const plainAct = act(), quick = act({ mode: 'quick' }), already = act({ images: true });
-  const list = [plainAct, quick, expand, already];
-  assert.equal(withChatImages(list, false), list, 'off: the same list');
-  const on = withChatImages(list, true);
-  assert.equal(on[0].images, true);
-  assert.equal(plainAct.images === true, false, 'the parsed action is not changed in place');
-  assert.equal(on[1].images, true, 'the reply\'s mode is ignored: the switch applies to every research');
-  assert.equal(on[2], expand, 'not a research'); assert.equal(on[3], already, 'already asks for pictures: the same object');
 });
 test('P1 prompt (zh and en): complete is defined, later steps are not promised, the old "building a tree needs no research" is gone, needsWeb is described', () => {
   const en = mapChatStep.render(request({ language: 'en' })), zh = mapChatStep.render(request({ language: 'zh-TW' }));
@@ -916,7 +911,7 @@ test('rewrite: optional schema field (one action without it does not send the re
   for (const value of ['true', 1, 'yes', null, false, undefined]) assert.equal(parse(reply(researchItem({ rewrite: value }))).actions[0].rewrite, undefined, String(value));
   assert.equal(parse(reply(researchItem())).actions[0].rewrite, undefined, 'an older reply has no rewrite: parses, false');
   assert.equal(parse(reply(item('run_map_action', { action: 'expand', nodeIds: ['a'], rewrite: true }))).actions[0].rewrite, undefined, 'only a research reads it');
-  const ask = fields => chatResearchRequest(parse(reply(researchItem(fields))).actions[0], () => aiModeOptions('research'));
+  const ask = fields => chatResearchRequest(parse(reply(researchItem(fields))).actions[0], () => aiModeOptions());
   assert.equal(ask({ rewrite: true }).rewrite, true);
   assert.equal('rewrite' in ask({ rewrite: false }), false, 'false: the request is exactly as before');
 });
@@ -927,7 +922,7 @@ test('rewrite prompt (zh and en): rewrite is only for an explicit whole-note rew
 });
 test('D-2026-12-02 research request: mode and map mode no longer matter; images only when asked; requirements carry the direction', () => {
   const action = (fields = {}) => parse(reply(researchItem(fields))).actions[0];
-  const ask = fields => chatResearchRequest(action(fields), () => aiModeOptions('research'));
+  const ask = fields => chatResearchRequest(action(fields), () => aiModeOptions());
   assert.deepEqual(plain(ask({})), { mapAiMode: 'standard', researchMode: 'research', researchDepth: 'normal', requirements: '', imageSearch: false });
   assert.deepEqual(plain(ask({ mode: 'standard' })), { mapAiMode: 'standard', researchMode: 'research', researchDepth: 'normal', requirements: '', imageSearch: false });
   assert.equal(ask({ mode: 'quick' }).mapAiMode, 'standard', 'the user said quick: the mode field is ignored');

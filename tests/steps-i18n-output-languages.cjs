@@ -593,8 +593,8 @@ test('card output language follows the map title when the card title is Latin (d
 
 test('card output language call sites use cardOutputLanguage with the map title', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.equal((view.match(/cardOutputLanguage\(this\.map, this\.plugin\.settings\.language, (?:note|latest)\.title\)/g) ?? []).length, 0, 'rerunStandard and the old dialog call site are gone');
-  assert.equal((view.match(/cardOutputLanguage\(\s*languageSource \?\? (?:this\.)?map,\s*this\.plugin\.settings\.language,\s*note\.title\s*\)/g) ?? []).length, 1, 'researchChild uses the batch snapshot; Living Node now resolves language from its live map');
+  assert.equal((view.match(/cardOutputLanguage\(\s*this\.map,\s*this\.plugin\.settings\.language,\s*(?:note|latest)\.title,\s*existingNoteLanguage\(note\)\s*\)/g) ?? []).length, 1, 'only the chat edit write-back (chatCanonicalDetailOf); rerunStandard and the old dialog call site are gone');
+  assert.equal((view.match(/cardOutputLanguage\(\s*languageSource \?\? (?:this\.)?map,\s*this\.plugin\.settings\.language,\s*note\.title,\s*existingNoteLanguage\(note\)\s*\)/g) ?? []).length, 1, 'researchChild uses the batch snapshot; Living Node now resolves language from its live map');
   assert.equal((view.match(/language: \((?:live|map), note\) => cardOutputLanguage\((?:live|map), this\.plugin\.settings\.language, note\.title\)/g) ?? []).length, 3, 'formal, trial and validity consumers resolve the card language from the map');
   assert.equal((view.match(/outputLanguageForMap\(/g) ?? []).length, 5, 'the topic chat request adds one map-level use, KF-T9a the analysis tree draft another; P1.10a removed the goal-grading port\'s use');
   assert.equal((view.match(/defaultOutputLanguage\(\s*this\.plugin\.settings\.language,\s*note\.title,\s*existingNoteLanguage\(note\),\s*this\.outputLanguageMemory\(\)\.outputLanguage,\s*this\.map\?\.title\s*\)/g) ?? []).length, 3, 'both chat-expand calls and the topic chat turn pass the map title');

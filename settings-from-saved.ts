@@ -2,8 +2,11 @@ import { parseRecipeRef, STYLE_KINDS } from "./ai/note-style-recipe";
 import { normalizeTemplates } from "./ai/detail-templates";
 import { normalizePresets } from "./ai/prompt-presets";
 import { normalizeReasoningLevel } from "./ai/task-policy";
+import type { ResearchDepth } from "./ai/types";
 import {
   AI_TASK_TIMEOUT_CHOICES,
+  MAX_AUTO_CALLS_CHOICES,
+  RESEARCH_DEPTH_CHOICES,
   READING_SCALES,
   DEFAULT_SETTINGS,
   defaultProofModel,
@@ -136,6 +139,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapChatOpen: normalizeMapChatOpen(saved?.mapChatOpen),
     mapChatImageMode: normalizeMapChatImageMode(saved?.mapChatImageMode),
     mapChatFindImages: saved?.mapChatFindImages !== false,
+    findVideos: saved?.findVideos !== false,
     mapChatRecords: saved?.mapChatRecords === true,
     autoTidyOnFold: saved?.autoTidyOnFold === true,
     livingEditorDrafts: normalizeEditorDrafts(saved?.livingEditorDrafts),
@@ -148,6 +152,13 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     aiTaskTimeoutMinutes: (AI_TASK_TIMEOUT_CHOICES as readonly number[]).includes(Number(saved?.aiTaskTimeoutMinutes))
       ? Number(saved?.aiTaskTimeoutMinutes)
       : DEFAULT_SETTINGS.aiTaskTimeoutMinutes,
+    researchDepth: (RESEARCH_DEPTH_CHOICES as readonly unknown[]).includes(saved?.researchDepth)
+      ? (saved?.researchDepth as ResearchDepth)
+      : DEFAULT_SETTINGS.researchDepth,
+    autoShortResearch: saved?.autoShortResearch === true,
+    maxAutoCalls: (MAX_AUTO_CALLS_CHOICES as readonly number[]).includes(Number(saved?.maxAutoCalls))
+      ? Number(saved?.maxAutoCalls)
+      : DEFAULT_SETTINGS.maxAutoCalls,
     readingScale: (READING_SCALES as readonly number[]).includes(saved?.readingScale as number)
       ? (saved?.readingScale as number)
       : DEFAULT_SETTINGS.readingScale,

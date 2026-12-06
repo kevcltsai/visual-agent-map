@@ -151,6 +151,7 @@ import {
 import { effectiveReasoningLevel } from "./ai/task-policy";
 import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, AiTaskKind, Suggestion, TaskContext } from "./ai/types";
+import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
 import { debugLog, LogManager } from "./log-manager";
 import { AiExchangeLog } from "./ai-exchange-log";
@@ -998,6 +999,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
     },
     drawDiagrams: (request, run) => runDrawDiagrams(this.aiCalls, request, run),
+    findImagesOn: () => this.settings.mapChatFindImages,
     diagramsOn: () => this.settings.addDiagramsAfterResearch,
     mermaidSyntax: (code: string) => this.mermaidSyntax(code),
     // requestUrl has no abort: searchCommons races its own timeout. Only the Commons API is asked (the address is built by the program).
@@ -1101,7 +1103,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       imageModel: this.settings.bookImageModel,
       proofModel: this.settings.bookProofModel,
       reasoning: this.currentModelChoice().reasoning,
-      language: selectionOutputLanguage(this.settings.language, "")
+      language: selectionOutputLanguage(this.settings.language, ""),
+      maxAutoCalls: this.settings.maxAutoCalls
     }),
     modelLabel: model => this.modelLabel(model),
     now: () => new Date().toISOString(),
@@ -1466,6 +1469,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   async onload(): Promise<void> {
     const saved = (await this.loadData()) as Partial<Settings> | null;
     this.settings = settingsFromSaved(saved, obsidianAppLanguage());
+    setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
     // The removed chat-model key is migrated into cliModel above; write the data back at once so it runs only once.
     if (hasLegacyChatModel(saved)) await this.saveSettings();
     setUiLanguage(this.settings.language);
@@ -2939,6 +2943,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     return result;
   }
   async saveSettings(): Promise<void> {
+    setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
     await this.saveData(this.settings);
   }
   /**
@@ -2974,6 +2979,13 @@ export default class VisualAgentMapPlugin extends Plugin {
       writers: this.mapChatRecordWriters,
       stillOff: () => !this.settings.mapChatRecords
     });
+  }
+  /** Opens this plugin's page in the Obsidian settings window (used by the map chat's find-images status line). */
+  openSettingsTab(): void {
+    const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+    if (!setting) return;
+    setting.open();
+    setting.openTabById(this.manifest.id);
   }
   async changeLanguage(value: unknown): Promise<boolean> {
     const next = uiLocale(value);

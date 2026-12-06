@@ -1,3 +1,4 @@
+import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
 import { isLivingNodeNote, livingEditorRefusal } from "../../core/living-node-region";
 import { frontmatter } from "../../core/repository-frontmatter";
@@ -759,7 +760,7 @@ import {
 import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../../ui/card-search-field";
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import type { FieldLinks, ModelChoices } from "./research-fields";
-import { aiModeOptions } from "./ai-mode";
+import { aiModeOptions, type AiModeOptions } from "./ai-mode";
 import { AiCardPopover, type AiCardPopoverValues } from "./ai-card-popover";
 import { openStylePopover, type StylePopover, type StylePopoverState } from "./style-popover";
 import {
@@ -1223,6 +1224,23 @@ export function integrationUpdateMode(run: Pick<RunStyle, "updateMode" | "recipe
 /** Web activity of the topics a research batch finished: the searches made. */
 interface ResearchWebTally {
   searches: number;
+  /** The one line that says whether the run looked for images and videos, and why (settings or this chat request). */
+  media?: string;
+}
+/** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
+function researchMediaLine(
+  choices: Pick<TaskOptions, "visualMode" | "videoMode">,
+  byChat: { images: boolean; videos: boolean }
+): string {
+  const part = (mode: string | undefined, chat: boolean): string[] => [
+    t(mode === "on" ? "ui.research_media_on" : "ui.research_media_off"),
+    t(chat ? "ui.research_media_chat" : "ui.research_media_settings")
+  ];
+  return t(
+    "ui.research_media_line_0_1_2_3",
+    ...part(choices.visualMode, byChat.images),
+    ...part(choices.videoMode, byChat.videos)
+  );
 }
 /** How the steps below the root of a subtree integration ended: `halt` set means the root is not integrated. */
 interface SubtreeChainOutcome {
@@ -1256,8 +1274,10 @@ interface ChatApplyOptions {
 }
 /** The line that says how many web searches a research batch made (none when the AI made no search). */
 function researchWebLines(web: ResearchWebTally): MapChatLine[] {
-  if (!web.searches) return [];
-  return [{ status: "done", text: t("ui.multi_research_searches_0", web.searches) }];
+  return [
+    ...(web.searches ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }] : []),
+    ...(web.media ? [{ status: "done" as const, text: web.media }] : [])
+  ];
 }
 /** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
 const CHAT_RAIL_WIDTH = 28;
@@ -1592,6 +1612,7 @@ export class VisualAgentMapView extends ItemView {
     beginMapTransaction: () => this.beginMapTransaction(),
     app: () => this.app,
     aiLockReason: (op, ids, fresh, options) => this.aiLockReason(op, ids, fresh, options),
+    canonicalDetailOf: node => this.chatCanonicalDetailOf(node),
     freshNotes: () => this.freshNotes(),
     freshNotesOf: ids => this.freshNotesOf(ids),
     topicState: (id, fresh) => this.chatTopicState(id, fresh),
@@ -5056,7 +5077,8 @@ export class VisualAgentMapView extends ItemView {
         placement,
         this.outlineGenerator(prefill ? prefill.inputs.topic : target.selected?.title, prefill),
         this.fieldLinks(),
-        parentId => this.outlineModelLabel(parentId)
+        parentId => this.outlineModelLabel(parentId),
+        this.plugin.settings.autoShortResearch === true
       )
     );
   }
@@ -6570,7 +6592,7 @@ export class VisualAgentMapView extends ItemView {
           root,
           children,
           {
-            ...aiModeOptions("subtopic"),
+            ...this.modeOptions(),
             referenceGroups: [],
             // The style no longer becomes the new map's default (#44), so the research carries it.
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -6789,7 +6811,7 @@ export class VisualAgentMapView extends ItemView {
           top,
           children,
           {
-            ...aiModeOptions("subtopic"),
+            ...this.modeOptions(),
             referenceGroups: [],
             ...request.researchOptions,
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -7894,6 +7916,8 @@ export class VisualAgentMapView extends ItemView {
       appearance?: TopicAppearanceChange;
       failedLine?: (text: string) => void;
       referenceGroups?: ReferenceGroup[];
+      /** The chat's stop signal: aborting it also stops the merge once it runs (the dialog stops through its own Stop). */
+      stopWith?: AbortSignal;
     } = {}
   ): Promise<boolean> {
     const stillValid = (): boolean => {
@@ -7953,6 +7977,7 @@ export class VisualAgentMapView extends ItemView {
         controller: new AbortController(),
         state: "running"
       };
+      options.stopWith?.addEventListener("abort", () => task.controller.abort(), { once: true });
       this.mergeDrafts.start(task, () => {
         this.mergeOpen = false;
         started();
@@ -8075,7 +8100,11 @@ export class VisualAgentMapView extends ItemView {
       new AbortController().signal,
       {
         ...(task.keepTitle ? { keepTitle: true } : {}),
-        ...(task.appearance ? { appearance: task.appearance } : {})
+        ...(task.appearance ? { appearance: task.appearance } : {}),
+        // The chat's merge keeps what it was started with: the turn's sources, the reply step and the failure line.
+        ...(task.referenceGroups?.length ? { referenceGroups: task.referenceGroups } : {}),
+        ...(task.replyStep ? { replyStep: task.replyStep } : {}),
+        ...(task.failedLine ? { failedLine: task.failedLine } : {})
       }
     ).then(
       began => {
@@ -18972,7 +19001,7 @@ export class VisualAgentMapView extends ItemView {
       began = true;
       hooks.begin(controller, kind === "research" ? "research" : undefined);
       if (kind === "research") {
-        const { result, failure } = await this.runTopicChatResearch(
+        const { result, failure, media } = await this.runTopicChatResearch(
           node,
           note,
           language,
@@ -18980,7 +19009,9 @@ export class VisualAgentMapView extends ItemView {
           controller.signal,
           endHooks,
           endHooks,
-          steers
+          steers,
+          true,
+          oneTimeMediaFrom(text)
         );
         endHooks();
         const stopped =
@@ -18990,7 +19021,13 @@ export class VisualAgentMapView extends ItemView {
         if (result) {
           // The window is closed: the usual Notice tells it.
           if (!this.topicChatOpenFor(entry)) hooks.completed?.("research");
-          this.settleTopicChat(entry, t("ui.topic_chat_research_done"), live, false, "done");
+          this.settleTopicChat(
+            entry,
+            `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.modeOptions(), { images: false, videos: false })}`,
+            live,
+            false,
+            "done"
+          );
         } else if (stopped) this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
         else if (failure) this.settleTopicChat(entry, t("ui.topic_chat_failed_0", failure), live, true, "failed");
         else this.settleTopicChat(entry, t("ui.topic_chat_result_unknown"), live, true, "failed");
@@ -19001,7 +19038,16 @@ export class VisualAgentMapView extends ItemView {
       // A chosen depth over a deeper subtree: the subtopics below are handled first, one step after the other, then the root.
       let chain: SubtreeChainOutcome | null = null;
       if (depth !== undefined && subtreeStats(this.subtreePlanNodes(), node.id).levels > 1) {
-        chain = await this.runSubtreeChain(entry, node, language, controller, steers, depth, live);
+        chain = await this.runSubtreeChain(
+          entry,
+          node,
+          language,
+          controller,
+          steers,
+          depth,
+          live,
+          oneTimeMediaFrom(text)
+        );
         if (chain.halt) {
           endHooks();
           if (chain.halt === "failed")
@@ -19036,7 +19082,18 @@ export class VisualAgentMapView extends ItemView {
         for (const child of toResearch) {
           if (controller.signal.aborted || !live()) break;
           const childNote = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
-          const done = await this.runTopicChatResearch(child, childNote, language, "", controller.signal);
+          const done = await this.runTopicChatResearch(
+            child,
+            childNote,
+            language,
+            "",
+            controller.signal,
+            undefined,
+            undefined,
+            undefined,
+            true,
+            oneTimeMediaFrom(text)
+          );
           if (done.result) researchedFirst++;
         }
         if (controller.signal.aborted) {
@@ -19159,7 +19216,8 @@ export class VisualAgentMapView extends ItemView {
     controller: AbortController,
     steers: TopicChatSteers,
     depth: IntegrationDepth,
-    live: () => boolean
+    live: () => boolean,
+    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {}
   ): Promise<SubtreeChainOutcome> {
     const plan = this.subtreePlanNodes();
     const steps: Array<{ kind: "research" | "integrate"; id: string }> = [];
@@ -19212,7 +19270,8 @@ export class VisualAgentMapView extends ItemView {
             undefined,
             undefined,
             undefined,
-            false
+            false,
+            once
           );
           if (done.result) outcome.done++;
         } else {
@@ -19270,10 +19329,16 @@ export class VisualAgentMapView extends ItemView {
     accepted?: () => void,
     launched?: () => void,
     steer?: ResearchSteer,
-    charts = true
-  ): Promise<{ result?: AiResult; failure?: string }> {
+    charts = true,
+    /** The chat's "this time" words for images and videos: they win over the settings for this run only and are never saved. */
+    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {}
+  ): Promise<{ result?: AiResult; failure?: string; media: string }> {
     let result: AiResult | undefined;
     let failure: string | undefined;
+    const media = researchMediaLine(
+      { ...this.modeOptions(), ...once },
+      { images: once.visualMode !== undefined, videos: once.videoMode !== undefined }
+    );
     const referenceGroups = await this.readMapSourceGroups(signal);
     const runStyle = await this.detailTemplateFor(node, undefined, undefined, language);
     const handle = await this.runAgent(
@@ -19286,15 +19351,17 @@ export class VisualAgentMapView extends ItemView {
       },
       {
         runStyle,
-        task: [researchTopicTask(language, note.title), text].filter(Boolean).join("\n\n"),
+        task: [note.prompt || researchTopicTask(language, note.title), text].filter(Boolean).join("\n\n"),
         referenceGroups,
         // Within one request the map's sources go in as written; larger ones are still extracted first.
         referenceDelivery: "direct",
         signal,
         outputLanguage: language,
         rules: "",
-        ...aiModeOptions("research"),
-        addCharts: charts
+        ...this.modeOptions(),
+        ...once,
+        // Depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
+        addCharts: charts && this.modeOptions().researchDepth !== "fast"
       },
       accepted,
       undefined,
@@ -19302,7 +19369,7 @@ export class VisualAgentMapView extends ItemView {
     );
     launched?.();
     if (handle) await handle.finished;
-    return { result, failure };
+    return { result, failure, media };
   }
   /** The request of a free question: the context holds this topic and what is under it, nothing else of the map. */
   private async buildTopicChatRequest(
@@ -19431,7 +19498,21 @@ export class VisualAgentMapView extends ItemView {
         continue;
       }
       if (action.action === "research_standard") {
-        const run = await this.runTopicChatResearch(target, note, language, action.direction, signal);
+        const run = await this.runTopicChatResearch(
+          target,
+          note,
+          language,
+          action.direction,
+          signal,
+          undefined,
+          undefined,
+          undefined,
+          true,
+          {
+            ...(action.images ? { visualMode: "on" as const } : action.imagesOff ? { visualMode: "off" as const } : {}),
+            ...(action.videos ? { videoMode: "on" as const } : action.videosOff ? { videoMode: "off" as const } : {})
+          }
+        );
         if (run.result) done++;
         else if (run.failure) {
           reason = run.failure;
@@ -19713,7 +19794,7 @@ export class VisualAgentMapView extends ItemView {
     const list = renderProposalList(section, suggestions, count => showCount(count), { rootTitle: note.title });
     const researchLabel = section.createEl("label", { cls: "vam-field vam-next-toggle" });
     const shallow = researchLabel.createEl("input", { type: "checkbox" });
-    shallow.checked = !!this.plugin.pendingResearchOptions.get(node.path)?.shallowResearch;
+    shallow.checked = this.plugin.settings.autoShortResearch === true;
     researchLabel.createSpan({ text: t("ui.run_shallow_research_on_each_created_subtopic") });
     const actions = (host ?? section).createDiv("vam-next-actions");
     const discard = actions.createEl("button", { text: t("ui.discard_these_suggestions"), cls: "vam-discard" });
@@ -19754,7 +19835,7 @@ export class VisualAgentMapView extends ItemView {
           const researchOptions: TaskOptions | undefined = shallow.checked
             ? {
                 ...(this.plugin.pendingResearchOptions.get(node.path) ?? {
-                  ...aiModeOptions("subtopic"),
+                  ...this.modeOptions(),
                   referenceGroups: []
                 }),
                 shallowResearch: true
@@ -21400,14 +21481,14 @@ export class VisualAgentMapView extends ItemView {
     return this.plugin.expansionCoordinator.start(
       parent.path,
       children,
-      // The brief research of new subtopics is a first look whatever the web does: no diagram call per child.
+      // Charts follow the research depth like every research entry (see researchChild): "fast" adds none.
       async (child, batchSignal, accepted) =>
         this.researchChild(
           child,
           batchSignal,
           accepted,
           { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
-          false,
+          true,
           undefined,
           gate,
           languageSource
@@ -21434,6 +21515,11 @@ export class VisualAgentMapView extends ItemView {
   private batchLanguageSource(): Pick<MapDocument, "title" | "outputLanguage"> | undefined {
     return this.map ? { title: this.map.title, outputLanguage: this.map.outputLanguage } : undefined;
   }
+  /** What every research entry sends: the find-images, find-videos and research-depth settings (the only place they are read). */
+  private modeOptions(): AiModeOptions {
+    const { mapChatFindImages, findVideos, researchDepth } = this.plugin.settings;
+    return aiModeOptions(mapChatFindImages, findVideos, researchDepth);
+  }
   private async researchChild(
     child: MapNode,
     batchSignal: AbortSignal,
@@ -21448,7 +21534,12 @@ export class VisualAgentMapView extends ItemView {
     const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
     const outputLanguage =
       choices.outputLanguage ??
-      cardOutputLanguage(languageSource ?? this.map, this.plugin.settings.language, note.title);
+      cardOutputLanguage(
+        languageSource ?? this.map,
+        this.plugin.settings.language,
+        note.title,
+        existingNoteLanguage(note)
+      );
     const runStyle = await this.detailTemplateFor(child, choices.noteStyle, gate, outputLanguage, book?.template);
     let started = false;
     let failure: string | undefined;
@@ -21472,9 +21563,11 @@ export class VisualAgentMapView extends ItemView {
         researchMode: choices.researchMode,
         researchDepth: choices.researchDepth,
         visualMode: choices.visualMode,
+        ...(choices.videoMode ? { videoMode: choices.videoMode } : {}),
         mapAiMode: choices.mapAiMode,
         ...(choices.searchOptional ? { searchOptional: true } : {}),
-        addCharts: charts,
+        // Every research entry: depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
+        addCharts: charts && choices.researchDepth !== "fast",
         // A whole rewrite the user asked for: this run replaces the note (backup first) instead of the style's update mode.
         ...(choices.updateMode
           ? { updateMode: choices.updateMode }
@@ -22358,6 +22451,8 @@ export class VisualAgentMapView extends ItemView {
     return `multi-research:${this.path}`;
   }
   private readonly researchAllRuns = new ResearchAllRuns();
+  /** What each batch was started with (by coordinator key), so "retry with another provider" can repeat it with another model. */
+  private readonly batchRequests = new Map<string, ResearchRequestWithReferences>();
   private researchAllKey(): string {
     return `research-all:${this.path}`;
   }
@@ -22403,13 +22498,12 @@ export class VisualAgentMapView extends ItemView {
             void this.startMultiResearch(
               {
                 requirements: "",
-                researchMode: "research",
-                researchDepth: "normal",
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
               undefined,
               settledWeb => {
                 web.searches += settledWeb.searches;
+                if (settledWeb.media) web.media = settledWeb.media;
               },
               outcome =>
                 resolve(
@@ -22519,7 +22613,17 @@ export class VisualAgentMapView extends ItemView {
           // The dialog is closed while the map is written: keep the batch the dialog listed.
           const ids = [...this.selection.state.multiSelected];
           this.selection.replaceMulti(ids);
-          await this.startMultiResearch(request, retryBatchKey);
+          // The map's own source files go in as for research all and the chat; a stop or a read failure gives none.
+          let referenceGroups: ReferenceGroup[] = [];
+          try {
+            referenceGroups = await this.readMapSourceGroups(new AbortController().signal);
+          } catch {
+            // No sources: the batch runs on the topics alone.
+          }
+          await this.startMultiResearch(
+            { ...request, ...(referenceGroups.length ? { referenceGroups } : {}) },
+            retryBatchKey
+          );
         })(),
       this.fieldLinks()
     );
@@ -22659,19 +22763,24 @@ export class VisualAgentMapView extends ItemView {
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(request.rewrite ? { rewrite: true } : {})
         };
-        // The dialog and the map chat set the research choices for the whole batch; "retry with another provider" does
-        // not and takes the defaults. The web is always available (the AI decides), so no request runs local.
-        const choicesFor = (): TaskOptions =>
-          request.researchMode !== undefined
-            ? {
-                ...aiModeOptions("research"),
-                researchMode: "research" as const,
-                researchDepth: request.researchDepth ?? "normal",
-                // Images the user asked for in the chat are a rule (VISUAL_ON); the dialog's Standard default lets the AI judge.
-                visualMode: request.imagesRequired ? "on" : request.imageSearch ? "auto" : "off",
-                ...shared
-              }
-            : { ...aiModeOptions("research"), ...shared };
+        // Kept for "retry with another provider" (D4): the retry changes the model only.
+        this.batchRequests.set(key, {
+          requirements: request.requirements,
+          ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
+          ...(request.rewrite ? { rewrite: true } : {}),
+          ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {})
+        });
+        // The dialog, 全部研究 and "retry with another provider" take the quality settings; only the map chat adds its
+        // "this time" words (images, videos, depth), which win for this batch and are never saved.
+        const choicesFor = (): TaskOptions => ({
+          ...this.modeOptions(),
+          ...(request.researchDepth ? { researchDepth: request.researchDepth } : {}),
+          ...(request.imagesRequired ? { visualMode: "on" as const } : {}),
+          ...(request.imagesOff && !request.imagesRequired ? { visualMode: "off" as const } : {}),
+          ...(request.videosRequired ? { videoMode: "on" as const } : {}),
+          ...(request.videosOff && !request.videosRequired ? { videoMode: "off" as const } : {}),
+          ...shared
+        });
         // A retry replaces the failure state of the batch it came from (a running batch is never touched).
         if (retryBatchKey && this.plugin.expansionBatches.get(retryBatchKey)?.status !== "running")
           this.plugin.expansionBatches.delete(retryBatchKey);
@@ -22689,6 +22798,13 @@ export class VisualAgentMapView extends ItemView {
         };
         // Web searches of the topics that finished, counted for the summary line (the AI decides whether to search, so zero is normal).
         const web: ResearchWebTally = { searches: 0 };
+        {
+          const choices = choicesFor();
+          web.media = researchMediaLine(choices, {
+            images: !!(request.imagesRequired || request.imagesOff),
+            videos: !!(request.videosRequired || request.videosOff)
+          });
+        }
         try {
           const gate = { shown: false };
           markStarted();
@@ -22714,7 +22830,7 @@ export class VisualAgentMapView extends ItemView {
                   batchSignal,
                   accepted,
                   choices,
-                  choices.mapAiMode !== "quick",
+                  true,
                   result => {
                     if (choices.researchMode !== "research" || result.retrievals === undefined) return;
                     web.searches += result.retrievals;
@@ -22845,7 +22961,27 @@ export class VisualAgentMapView extends ItemView {
   private async retryWithOtherProvider(nodes: MapNode[], model: string, retryBatchKey?: string): Promise<void> {
     if (this.notesLoading()) return;
     this.selection.replaceMulti(nodes.map(node => node.id));
-    await this.startMultiResearch({ requirements: "", model }, retryBatchKey);
+    // D4: only the model changes; the batch's requirements, sources, note style and rewrite flag are kept (each topic still
+    // runs in the mode its own note stores). A batch from before this view has none kept: the map's sources are read afresh.
+    const kept = this.batchRequests.get(retryBatchKey ?? this.multiResearchKey());
+    let referenceGroups = kept?.referenceGroups;
+    if (!kept) {
+      try {
+        referenceGroups = await this.readMapSourceGroups(new AbortController().signal);
+      } catch {
+        referenceGroups = undefined;
+      }
+    }
+    await this.startMultiResearch(
+      {
+        requirements: kept?.requirements ?? "",
+        ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
+        ...(kept?.rewrite ? { rewrite: true } : {}),
+        ...(referenceGroups?.length ? { referenceGroups } : {}),
+        model
+      },
+      retryBatchKey
+    );
   }
   /** Selects the failed topics and opens the multi-research dialog so the owner can pick another model. */
   private retryFailed(batchKey: string): void {
@@ -25609,11 +25745,7 @@ export class VisualAgentMapView extends ItemView {
         void this.plugin.saveSettings();
       },
       findImages: () => this.plugin.settings.mapChatFindImages,
-      setFindImages: on => {
-        if (this.plugin.settings.mapChatFindImages === on) return;
-        this.plugin.settings.mapChatFindImages = on;
-        void this.plugin.saveSettings();
-      },
+      openFindImagesSettings: () => this.plugin.openSettingsTab(),
       improvePrompt: (draft, signal) => this.improveChatPrompt(draft, signal),
       replyUndoState: token => this.chatReplyUndoState(token as TransactionEntry),
       undoReply: token => this.undoChatReply(token as TransactionEntry),
@@ -26248,7 +26380,6 @@ export class VisualAgentMapView extends ItemView {
       requestChat: (...args) => this.plugin.mapChat.chat(...args),
       researchSent: () => this.chatResearchSent,
       autoApply: () => this.chatAutoApply,
-      findImages: () => this.plugin.settings.mapChatFindImages,
       planOptions: (run, request) => ({
         diagrams: this.plugin.settings.addDiagramsAfterResearch,
         imageMode: this.chatImageMode(),
@@ -27179,6 +27310,7 @@ export class VisualAgentMapView extends ItemView {
     // Every entry the writes push is held back, then pushed as the reply's one undo step (a create_map's map switch clears
     // the history, and so what was collected for the old map; the new map's writes are collected from there).
     this.history.openGroup();
+    let wrote = false;
     // The cards this reply has already started a picture search for (a card is searched once per reply).
     const laterBatch = newChatImageBatch();
     // How many cards existed when the last auto_layout of the reply ran: the ones made after it are only roughly placed.
@@ -27192,7 +27324,6 @@ export class VisualAgentMapView extends ItemView {
     // The cards selected when the message was sent: an action that names no card works on these (a select_topics of the reply
     // replaces them). Never the selection of now: the user may have clicked other cards while the reply or its plan waited.
     const selection = { ids: [...(baseline.selectedIds ?? [])] };
-    let wrote = false;
     // True once a create_map failed: the rest would land in the map the user is looking at, which is not what was asked.
     let noNewMap = false;
     // ... and why: the map was never made, or it was made but could not be opened here.
@@ -28521,7 +28652,7 @@ export class VisualAgentMapView extends ItemView {
         // it researched, and the continuation (if any) waits on the same promise.
         // The cards without their own model run on the model the chat menu shows now, in every rerun too (kept in the record).
         const request: ChatBatchRequest = {
-          ...chatResearchRequest(action, () => aiModeOptions("research")),
+          ...chatResearchRequest(action, () => this.modeOptions()),
           ...(retryModel ? { model: retryModel } : {}),
           batchModel: this.currentModelId()
         };
@@ -28704,7 +28835,9 @@ export class VisualAgentMapView extends ItemView {
           const mergeChat = this.chat;
           const mergeTurns = mergeChat?.transcript().length ?? 0;
           const mergeRecord = this.chatLastRecord;
-          const began = await this.startMergeDraft(title, snapshot, () => {}, new AbortController().signal, {
+          const stop = work?.controller.signal ?? new AbortController().signal;
+          const began = await this.startMergeDraft(title, snapshot, () => {}, stop, {
+            stopWith: stop,
             keepTitle: true,
             // The same sources as a research this turn starts: this turn's attachments join the map's in the supplement request.
             referenceGroups: this.chatTurnReferences,
@@ -29145,7 +29278,7 @@ export class VisualAgentMapView extends ItemView {
     return { ok: true, path: written.path };
   }
   /**
-   * Expand from the chat: the multi-level outline expansion of the Next Step dialog (the same generator and the same writer),
+   * Expand from the chat: the multi-level outline expansion (the same generator and the same writer as the expansion),
    * with the map's default size (2 levels, at most 15 topics), every topic accepted and no review window. The new topics are
    * written without a research (`research-mode: local`, no task text); only the outline generation may search the web (the AI decides). Like the dialog's run, the card shows running and Stop
    * while the outline is generated.
@@ -30999,6 +31132,20 @@ export class VisualAgentMapView extends ItemView {
       if (this.previewRelation === key) this.previewRelation = null;
       this.syncRelationClasses();
     });
+  }
+  /** The research's canonical Detail step for a card's own style (no Notice, nothing written); identity for "AI suggested". */
+  private async chatCanonicalDetailOf(node: MapNode): Promise<(detail: string) => string> {
+    const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+    await this.noteStyles.refresh();
+    const language = cardOutputLanguage(
+      this.map,
+      this.plugin.settings.language,
+      note.title,
+      existingNoteLanguage(note)
+    );
+    const style = this.topicStyle(note, undefined, language);
+    if (style.aiSections) return detail => detail;
+    return detail => canonicalDetail(detail, noteLanguageOf(language), style.template);
   }
   /**
    * Content template for an AI update of this topic: this run's choice, then the topic, then the topic type's style.

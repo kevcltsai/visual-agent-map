@@ -1,5 +1,5 @@
 import type { UiLanguage } from "../i18n";
-import type { ReasoningLevel } from "../ai/types";
+import type { ReasoningLevel, ResearchDepth } from "../ai/types";
 import { FALLBACK_MODEL } from "../ai/model-resolution";
 import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
@@ -9,6 +9,9 @@ import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 
 /** Minutes offered for the AI task time limit; 3 is the default. */
 export const AI_TASK_TIMEOUT_CHOICES = [3, 5, 10, 20, 30] as const;
+/** Choices of the "most AI calls in one automatic run" setting (map chat auto-apply, picture-book floor). */
+export const MAX_AUTO_CALLS_CHOICES = [100, 300, 600, 1000] as const;
+export const RESEARCH_DEPTH_CHOICES = ["fast", "normal", "deep"] as const;
 
 /** Reading sizes of a VAM note (the "Aa" view action): a factor on the note text size; 1 is the default. */
 export const READING_SCALES = [0.9, 1, 1.15, 1.3] as const;
@@ -67,11 +70,19 @@ export interface Settings {
   mapChatOpen: boolean;
   /** The chat's switch "AI changes to a picture": show a preview first, or apply at once. Remembered between sessions. */
   mapChatImageMode: "preview" | "direct";
-  /** The chat's switch "Find images while researching": a research the chat starts also looks for pictures. Remembered; on by default. */
+  /** The settings page switch "Find images while researching" (it began as the chat's switch; the key stays): every Standard research looks for pictures. On by default. */
   mapChatFindImages: boolean;
+  /** The settings page switch "Find videos while researching": a Standard research asks for 1–2 YouTube videos it opened; off drops new video embeds. On by default. */
+  findVideos: boolean;
   cliReasoning: ReasoningLevel;
   /** Wall-clock limit for one AI task that sets no limit of its own (map chat, topic chat, …): one of AI_TASK_TIMEOUT_CHOICES minutes. */
   aiTaskTimeoutMinutes: number;
+  /** How deep every research goes: fast (brief), normal (standard), deep (in-depth). Default normal. */
+  researchDepth: ResearchDepth;
+  /** Default of the "short research for new subtopics" box in the expand and outline-import windows (a run can still change it). Off by default. */
+  autoShortResearch: boolean;
+  /** The most AI calls one automatic run may use: one of MAX_AUTO_CALLS_CHOICES (map chat auto-apply segment, floor of a picture book's call cap). */
+  maxAutoCalls: number;
   /** One of READING_SCALES: the factor the "Aa" view action puts on VAM note text. */
   readingScale: number;
   previewSize?: "small" | "medium" | "large";
@@ -119,6 +130,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mapChatOpen: true,
   mapChatImageMode: "preview",
   mapChatFindImages: true,
+  findVideos: true,
   mapChatRecords: false,
   autoTidyOnFold: false,
   livingEditorDrafts: {},
@@ -129,6 +141,9 @@ export const DEFAULT_SETTINGS: Settings = {
   bookProofModel: BOOK_PROOF_MODEL,
   cliReasoning: "low",
   aiTaskTimeoutMinutes: 3,
+  researchDepth: "normal",
+  autoShortResearch: false,
+  maxAutoCalls: 300,
   readingScale: 1,
   previewScale: 120,
   models: "",

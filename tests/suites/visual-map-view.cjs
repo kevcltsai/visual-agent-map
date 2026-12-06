@@ -1838,11 +1838,12 @@ test('ai-mode helpers: modes map to note values and task options; the knowledge-
   for (const bad of ['deep', 'Quick', '', 123, null, undefined, {}]) assert.equal(mode.isMapAiMode(bad), false, String(bad));
   assert.equal(mode.noteAiMode('local'), 'quick'); assert.equal(mode.noteAiMode('research'), 'standard');
   assert.equal(mode.researchModeOf('quick'), 'local'); assert.equal(mode.researchModeOf('standard'), 'research');
-  assert.deepEqual(plain(mode.aiModeOptions('quick', 'research')), { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick' });
-  assert.deepEqual(plain(mode.aiModeOptions('quick', 'subtopic')), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', mapAiMode: 'quick' });
-  assert.deepEqual(plain(mode.aiModeOptions('standard', 'research')), { researchMode: 'research', researchDepth: 'normal', visualMode: 'on', mapAiMode: 'standard' });
+  assert.deepEqual(plain(mode.aiModeOptions('quick', 'research')), { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', videoMode: 'off', mapAiMode: 'quick' });
+  assert.deepEqual(plain(mode.aiModeOptions('quick', 'subtopic')), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', videoMode: 'off', mapAiMode: 'quick' });
+  assert.deepEqual(plain(mode.aiModeOptions('standard', 'research')), { researchMode: 'research', researchDepth: 'normal', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard' });
   assert.equal(mode.aiModeOptions('standard', 'research', false).visualMode, 'off', 'the find-images setting off');
-  assert.deepEqual(plain(mode.aiModeOptions('standard', 'subtopic')), { researchMode: 'research', researchDepth: 'fast', visualMode: 'on', mapAiMode: 'standard' });
+  assert.equal(mode.aiModeOptions('standard', 'research', true, false).videoMode, 'off', 'the find-videos setting off');
+  assert.deepEqual(plain(mode.aiModeOptions('standard', 'subtopic')), { researchMode: 'research', researchDepth: 'fast', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard' });
   assert.equal(mode.DEFAULT_MAP_AI_MODE, 'quick');
   for (const text of ['模型知識不足', '模型知识不足', 'Model knowledge is insufficient', 'model KNOWLEDGE is insufficient', '### Core\n\n模型知識不足。需要更多資料。']) assert.equal(mode.hasKnowledgeGapMarker(text), true, text);
   for (const text of ['', '現有資料不足', 'Insufficient information', '模型知識很充足', 'knowledge is insufficient']) assert.equal(mode.hasKnowledgeGapMarker(text), false, text);

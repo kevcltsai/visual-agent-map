@@ -72,7 +72,7 @@ test('a value missing from the list stays shown, is marked unavailable and is no
   assert.equal(r.saved.length, 0);
 });
 
-test('the page has a Picture book heading inside the AI group with the three rows and the next-run note; cliModel wiring and the config port stay as they were', () => {
+test('the page has a Picture book heading inside the quality, time and usage group with the three rows and the next-run note; cliModel wiring and the config port stay as they were', () => {
   const root = path.join(__dirname, '..');
   const src = fs.readFileSync(path.join(root, 'ui/settings-tab.ts'), 'utf8');
   assert.match(src, /setName\(t\("ui\.settings_group_book"\)\)\.setHeading\(\)[\s\S]*BOOK_MODEL_SETTINGS\.map[\s\S]*ui\.settings_book_note/);

@@ -4584,7 +4584,12 @@ export class VisualAgentMapView extends ItemView {
           referenceDelivery: "direct",
           outputLanguage,
           rules: "",
-          ...aiModeOptions("standard", "research", this.plugin.settings.mapChatFindImages, this.plugin.settings.findVideos)
+          ...aiModeOptions(
+            "standard",
+            "research",
+            this.plugin.settings.mapChatFindImages,
+            this.plugin.settings.findVideos
+          )
         });
       });
     })().catch(error => errorNotice(error));

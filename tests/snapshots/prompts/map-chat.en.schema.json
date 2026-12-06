@@ -132,6 +132,15 @@
           "rewrite": {
             "type": "boolean"
           },
+          "imagesOff": {
+            "type": "boolean"
+          },
+          "videos": {
+            "type": "boolean"
+          },
+          "videosOff": {
+            "type": "boolean"
+          },
           "topicKind": {
             "type": "string",
             "enum": [

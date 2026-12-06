@@ -17,7 +17,13 @@ import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-b
 
 export { armDiscard };
 import { clone, type MapDocument, parseMap, serializeMap } from "../../map-model";
-import { type ResearchDepth, type ResearchMode, type TopicInfo, type VideoMode, type VisualMode } from "../../repository";
+import {
+  type ResearchDepth,
+  type ResearchMode,
+  type TopicInfo,
+  type VideoMode,
+  type VisualMode
+} from "../../repository";
 import type { AiResult, ReasoningLevel, Suggestion } from "../../ai/types";
 import { type OutlineLimits, type OutlineNode } from "./outline-import";
 import { FOLLOW_DEFAULT_MODEL } from "../../core/model-discovery";

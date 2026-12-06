@@ -2797,11 +2797,13 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_quality_all_off": "全部關",
   "ui.settings_find_images_desc": "標準研究時上網找圖放進筆記。所有研究入口都照這個設定；快速研究不上網，所以不找。",
   "ui.settings_find_images_cost": "搜尋變多、時間較長",
-  "ui.settings_quality_note": "「全部開／全部關」只切換找圖、找影片、圖表和推理等級；模型和時間上限照你的選擇，不受影響。",
+  "ui.settings_quality_note":
+    "「全部開／全部關」只切換找圖、找影片、圖表和推理等級；模型和時間上限照你的選擇，不受影響。",
   "ui.settings_model_cost": "越強的模型品質越好、用量越多",
   "ui.settings_ai_task_timeout_cost": "調高讓長任務做完，但等得更久",
   "ui.settings_find_videos_name": "研究時找影片",
-  "ui.settings_find_videos_desc": "標準研究時上網找能幫助理解的 YouTube 影片放進筆記，只放真的打開過、能播放的影片。所有研究入口都照這個設定；快速研究不上網，所以不找。",
+  "ui.settings_find_videos_desc":
+    "標準研究時上網找能幫助理解的 YouTube 影片放進筆記，只放真的打開過、能播放的影片。所有研究入口都照這個設定；快速研究不上網，所以不找。",
   "ui.settings_find_videos_cost": "搜尋變多、時間較長",
   "ui.settings_book_plan_cost": "呼叫少、輸出短",
   "ui.settings_book_write_cost": "用量最大：每章都要寫",

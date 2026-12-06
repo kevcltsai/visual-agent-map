@@ -128,6 +128,21 @@ test('slots: two markers become two standard images with one plain caption line 
   assert.ok(!/SecretRootTitle|wikimedia|蒙娜麗莎/.test(r.stat.logs.join('\n')), 'the log has counts and codes only');
 });
 
+test('find images off (findImagesOn port false): the picture search is never called, a stray marker line goes, and the chapter reaches written; on or absent still searches', async () => {
+  const off = await picRig({ finder: () => found({ 1: [cand(1)], 2: [cand(2)] }), ports: { findImagesOn: () => false } });
+  await run(off);
+  assert.equal(off.calls.length, 0, 'no picture search with the setting off');
+  const note = await off.note(0);
+  assert.equal(figures(note.detail).length, 0);
+  assert.ok(!/〔圖位/.test(note.detail), 'no marker line left');
+  assert.ok(['written', 'checked'].includes(stageOf(off.raw(0))), `the chapter was written and moved on: ${stageOf(off.raw(0))}`);
+  for (const ports of [{ findImagesOn: () => true }, {}]) {
+    const on = await picRig({ finder: () => found({ 1: [cand(1)], 2: [cand(2)] }), ports });
+    await run(on);
+    assert.equal(on.calls.length, 1, 'the search runs');
+  }
+});
+
 test('slots: a slot with no loadable or no found picture loses its whole marker line (no "no picture" text, no double blank line) and records why', async () => {
   for (const [finder, reason] of [[() => found({ 1: [cand(1)], 2: [cand(2)] }), 'load_failed'], [() => found({}), 'not_found']]) {
     const r = await picRig({ finder, probe: async () => ({ ok: false, reason: 'load_failed' }) });

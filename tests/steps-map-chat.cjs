@@ -137,12 +137,14 @@ test('parser rejects a malformed whole reply and caps the number of actions', ()
   assert.equal(result.rejected.length, 5);
   assert.ok(result.rejected.every(entry => entry.code === 'too_many'));
 });
-test('schema lists exactly the kinds and run actions, and every property but "rewrite" is required', () => {
+// A missing one reads as false, so one action that forgets it does not send the whole reply back.
+const MAP_CHAT_OPTIONAL = ['rewrite', 'imagesOff', 'videos', 'videosOff'];
+test('schema lists exactly the kinds and run actions, and every property but the one-time optional ones is required', () => {
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.kind.enum), plain(MAP_CHAT_ACTION_KINDS));
   assert.equal(MAP_CHAT_ACTION_KINDS.length, 31);
   assert.deepEqual(plain(properties.action.enum), [...plain(MAP_RUN_ACTIONS), '']);
-  assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.actions.items.required).sort(), Object.keys(properties).filter(key => key !== 'rewrite').sort());
+  assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.actions.items.required).sort(), Object.keys(properties).filter(key => !MAP_CHAT_OPTIONAL.includes(key)).sort());
   // Codex strict output: every object in the schema Codex gets, top level included, lists all its properties as required (a missing one is a 400).
   const strict = (node, where) => {
     if (!node || typeof node !== 'object') return;
@@ -426,6 +428,11 @@ test('schema: "rewrite" is not required for Claude (a missing one reads as false
   const strict = itemOf(outputSchemaFor(MAP_CHAT_SCHEMA, false));
   assert.equal(strict.required.includes('rewrite'), true);
   assert.deepEqual(plain(strict.properties.rewrite.type), ['boolean', 'null']);
+  for (const key of ['imagesOff', 'videos', 'videosOff']) {
+    assert.equal(itemOf(claudeOutputSchema(MAP_CHAT_SCHEMA)).required.includes(key), false, key);
+    assert.equal(strict.required.includes(key), true, key);
+    assert.deepEqual(plain(strict.properties[key].type), ['boolean', 'null'], key);
+  }
   const ctx = context({ selected: [topic('a')] });
   const without = item('run_map_action', { nodeIds: ['a'], action: 'research_standard' });
   delete without.rewrite;
@@ -830,8 +837,8 @@ test('B2 schema: mode (quick|standard|"") and images (boolean) are in the strict
   assert.ok(entry.required.includes('mode') && entry.required.includes('images'));
   assert.equal('depth' in entry.properties, false); assert.equal(entry.required.includes('depth'), false);
   assert.equal(entry.additionalProperties, false);
-  // "rewrite" alone is optional (a missing one is false); strict output makes it required and nullable (see the rewrite test).
-  for (const key of Object.keys(entry.properties).filter(key => key !== 'rewrite')) assert.ok(entry.required.includes(key), `${key} is required (strict schema)`);
+  // "rewrite" and the one-time image/video overrides are optional (a missing one is false); strict output makes them required and nullable (see the rewrite test).
+  for (const key of Object.keys(entry.properties).filter(key => !MAP_CHAT_OPTIONAL.includes(key))) assert.ok(entry.required.includes(key), `${key} is required (strict schema)`);
 });
 test('B2 parser: a research keeps mode, images and the extra requirement (direction); Quick never keeps images', () => {
   const [kept] = parse(reply(researchItem({ mode: 'standard', images: true, direction: ' only after 2020 ' }))).actions;

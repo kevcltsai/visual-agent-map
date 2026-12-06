@@ -89,6 +89,13 @@ test('5 not_started drops the batch; a file with no batch events restores withou
   assert.equal(restore(lines).turns[0].batch, undefined);
   assert.equal('batch' in restore([startLine(1), endLine(1)]).turns[0], false, 'an older file restores as before');
 });
+test('5 the one-time words of a batch (imagesOff, videosRequired, videosOff) survive a restore only as boolean true', () => {
+  const batchOf = request => restore([startLine(1), endLine(1), ev(1, 'research_batch', { topics: ids(1), request: { ...REQUEST, ...request } })]).turns[0].batch.request;
+  const kept = batchOf({ imagesOff: true, videosRequired: true, videosOff: true });
+  assert.equal(kept.imagesOff, true); assert.equal(kept.videosRequired, true); assert.equal(kept.videosOff, true);
+  const dropped = batchOf({ imagesOff: 'yes', videosRequired: 1, videosOff: false });
+  for (const key of ['imagesOff', 'videosRequired', 'videosOff']) assert.equal(key in dropped, false, key);
+});
 test('5 a hand-edited batch cannot crash the restore: titles, statuses, topic count and request fields are checked', () => {
   const many = Array.from({ length: 1500 }, (_, i) => ({ id: `x${i}`, title: 'T' }));
   const lines = [

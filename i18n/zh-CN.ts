@@ -2796,11 +2796,13 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_quality_all_off": "全部关",
   "ui.settings_find_images_desc": "标准研究时上网找图放进笔记。所有研究入口都按这个设置；快速研究不上网，所以不找。",
   "ui.settings_find_images_cost": "搜索变多、时间较长",
-  "ui.settings_quality_note": "“全部开／全部关”只切换找图、找视频、图表和推理等级；模型和时间上限按你的选择，不受影响。",
+  "ui.settings_quality_note":
+    "“全部开／全部关”只切换找图、找视频、图表和推理等级；模型和时间上限按你的选择，不受影响。",
   "ui.settings_model_cost": "越强的模型质量越好、用量越多",
   "ui.settings_ai_task_timeout_cost": "调高让长任务做完，但等得更久",
   "ui.settings_find_videos_name": "研究时找视频",
-  "ui.settings_find_videos_desc": "标准研究时上网找能帮助理解的 YouTube 视频放进笔记，只放真的打开过、能播放的视频。所有研究入口都按这个设置；快速研究不上网，所以不找。",
+  "ui.settings_find_videos_desc":
+    "标准研究时上网找能帮助理解的 YouTube 视频放进笔记，只放真的打开过、能播放的视频。所有研究入口都按这个设置；快速研究不上网，所以不找。",
   "ui.settings_find_videos_cost": "搜索变多、时间较长",
   "ui.settings_book_plan_cost": "调用少、输出短",
   "ui.settings_book_write_cost": "用量最大：每章都要写",

@@ -228,6 +228,38 @@ test('find images setting: a provider retry (no mode in the request) follows eac
   assert.deepEqual(await visualModesOf(true, {}, topics), ['on', 'off'], 'a Standard note follows the setting; a Quick note never searches');
   assert.deepEqual(await visualModesOf(false, {}, topics), ['off', 'off']);
 });
+// Find videos is one setting (findVideos) the same way, and the map chat's one-time words ("this time") win for one batch and are never saved.
+async function modesOf(settings, request, topics = [['A', 'gpt-6-luna', 'workspace'], ['B', 'gpt-6-luna', 'workspace']]) {
+  const seen = [];
+  const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };
+  const h = await harness(topics, {
+    askModel: async (context, _model, _reasoning, _signal, _exchange, accepted) => { seen.push([context.visualMode, context.videoMode]); accepted?.(); return reply; }
+  });
+  Object.assign(h.view.plugin.settings, settings);
+  const before = JSON.stringify(h.view.plugin.settings);
+  h.view.selection.replaceMulti(h.nodes.map(node => node.id));
+  await h.view.startMultiResearch({ requirements: '', ...request });
+  await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
+  assert.equal(JSON.stringify(h.view.plugin.settings), before, 'a one-time word never changes a setting');
+  return seen;
+}
+test('find videos setting: Standard follows it from the batch entries, Quick never asks for videos', async () => {
+  for (const [findVideos, expected] of [[true, 'on'], [false, 'off']]) {
+    assert.deepEqual((await modesOf({ findVideos }, STANDARD)).map(m => m[1]), [expected, expected], `Standard, setting ${findVideos}`);
+    assert.deepEqual((await modesOf({ findVideos }, QUICK)).map(m => m[1]), ['off', 'off'], `Quick, setting ${findVideos}`);
+  }
+  const topics = [['A', 'gpt-6-luna', 'workspace', undefined, 'research'], ['B', 'gpt-6-luna', 'workspace']];
+  assert.deepEqual((await modesOf({ findVideos: true }, {}, topics)).map(m => m[1]), ['on', 'off'], 'provider retry: a Standard note follows the setting, a Quick note is off');
+  assert.deepEqual((await modesOf({ findVideos: false }, {}, topics)).map(m => m[1]), ['off', 'off']);
+});
+test('chat one-time words: imagesOff, videosRequired and videosOff win over the settings for one Standard batch, Quick ignores them', async () => {
+  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { ...STANDARD, imagesOff: true, videosOff: true }), [['off', 'off'], ['off', 'off']]);
+  assert.deepEqual(await modesOf({ mapChatFindImages: false, findVideos: false }, { ...STANDARD, imageSearch: true, imagesRequired: true, videosRequired: true }), [['on', 'on'], ['on', 'on']]);
+  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { ...STANDARD, imagesOff: true }), [['off', 'on'], ['off', 'on']], 'videos stay on the setting');
+  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: false }, { ...STANDARD, videosRequired: true }), [['on', 'on'], ['on', 'on']], 'images stay on the setting');
+  assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { ...QUICK, imagesOff: true, videosOff: true, videosRequired: true }), [['off', 'off'], ['off', 'off']]);
+  assert.deepEqual(await modesOf({ mapChatFindImages: false, findVideos: false }, { ...QUICK, videosRequired: true }), [['off', 'off'], ['off', 'off']]);
+});
 test('find images setting: aiModeOptions (topic chat, re-run, subtopic follow-up) gives on/off for Standard and off for Quick, never auto', () => {
   const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
   for (const kind of ['research', 'subtopic']) {
@@ -238,14 +270,18 @@ test('find images setting: aiModeOptions (topic chat, re-run, subtopic follow-up
   }
   assert.equal(aiModeOptions('standard', 'research').visualMode, 'on', 'the setting defaults to on');
 });
-test('find images setting: the quality group All on / All off set find images, diagrams and reasoning together', async () => {
+test('quality group: All on / All off set find images, find videos, diagrams and reasoning together; model, time limit and the book models stay', async () => {
   const { VisualAgentMapSettingTab } = load('main.ts', { obsidian });
-  const plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {}, rereadAllViews() {} };
+  const kept = { cliModel: 'claude:sonnet', aiTaskTimeoutMinutes: 45, bookPlanModel: 'claude:p', bookWriteModel: 'claude:w', bookImageModel: 'claude:i', bookProofModel: 'claude:r' };
+  const plugin = { settings: { ...DEFAULT_SETTINGS, ...kept }, saveSettings: async () => {}, rereadAllViews() {} };
   const tab = { plugin, updateKeepingFocus() {} };
+  const group = () => [plugin.settings.mapChatFindImages, plugin.settings.findVideos, plugin.settings.addDiagramsAfterResearch, plugin.settings.cliReasoning];
   await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, false);
-  assert.deepEqual([plugin.settings.mapChatFindImages, plugin.settings.addDiagramsAfterResearch, plugin.settings.cliReasoning], [false, false, 'low']);
+  assert.deepEqual(group(), [false, false, false, 'low']);
+  for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All off`);
   await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, true);
-  assert.deepEqual([plugin.settings.mapChatFindImages, plugin.settings.addDiagramsAfterResearch, plugin.settings.cliReasoning], [true, true, 'high']);
+  assert.deepEqual(group(), [true, true, true, 'high']);
+  for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All on`);
 });
 
 // map-chat-hard-rules 03: the model of a batch is taken once when it starts; a switch while it runs changes the next batch only.

@@ -1,6 +1,14 @@
 import type { ContentLanguage } from "../i18n";
 import { inLanguage } from "../core/steps/_shared/fragments";
-import { VIDEO_OFF, VIDEO_ON, VISUAL_AUTO, VISUAL_EMBED, VISUAL_NONE, VISUAL_ON, VISUAL_PRESERVE } from "../core/steps/task/fragments";
+import {
+  VIDEO_OFF,
+  VIDEO_ON,
+  VISUAL_AUTO,
+  VISUAL_EMBED,
+  VISUAL_NONE,
+  VISUAL_ON,
+  VISUAL_PRESERVE
+} from "../core/steps/task/fragments";
 import type { TaskContext } from "./types";
 
 export function visualGuidance(context: TaskContext, language: ContentLanguage): string[] {

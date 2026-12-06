@@ -2974,11 +2974,13 @@ export const en = {
   "ui.settings_find_images_desc":
     "In Standard research, also find pictures on the web and put them in the notes. Every research entry follows this setting; Quick research does not use the web, so it finds none.",
   "ui.settings_find_images_cost": "More searches, takes longer",
-  "ui.settings_quality_note": "All on / All off only switch images, videos, diagrams and reasoning. Model and time limit stay as you set them.",
+  "ui.settings_quality_note":
+    "All on / All off only switch images, videos, diagrams and reasoning. Model and time limit stay as you set them.",
   "ui.settings_model_cost": "A stronger model gives better quality and uses more",
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
-  "ui.settings_find_videos_desc": "In Standard research, also find helpful YouTube videos on the web and put them in the notes; only videos that were really opened and can play stay. Every research entry follows this setting; Quick research does not use the web, so it finds none.",
+  "ui.settings_find_videos_desc":
+    "In Standard research, also find helpful YouTube videos on the web and put them in the notes; only videos that were really opened and can play stay. Every research entry follows this setting; Quick research does not use the web, so it finds none.",
   "ui.settings_find_videos_cost": "More searches, takes longer",
   "ui.settings_book_plan_cost": "Few calls, short output",
   "ui.settings_book_write_cost": "Biggest share of usage: writes every chapter",

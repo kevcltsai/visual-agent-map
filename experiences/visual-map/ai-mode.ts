@@ -31,7 +31,12 @@ export interface AiModeOptions {
  * research of a new subtopic always uses the short overview ("fast") for both modes. Only Standard may look for images, and it
  * does when the "find images when researching" setting (`findImages`) is on, and for videos the "find videos" setting (`findVideos`): "on" or "off", never the AI's own call.
  */
-export function aiModeOptions(mode: MapAiMode, kind: "research" | "subtopic", findImages = true, findVideos = true): AiModeOptions {
+export function aiModeOptions(
+  mode: MapAiMode,
+  kind: "research" | "subtopic",
+  findImages = true,
+  findVideos = true
+): AiModeOptions {
   return {
     researchMode: researchModeOf(mode),
     researchDepth: kind === "research" ? "normal" : "fast",

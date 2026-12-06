@@ -576,11 +576,36 @@ export class ClaudeSetupModal extends Modal {
   }
 }
 type BookModelKey = "bookPlanModel" | "bookWriteModel" | "bookImageModel" | "bookProofModel";
-export const BOOK_MODEL_SETTINGS: { key: BookModelKey; name: TranslationKey; desc: TranslationKey; cost: TranslationKey }[] = [
-  { key: "bookPlanModel", name: "ui.settings_book_plan_name", desc: "ui.settings_book_plan_desc", cost: "ui.settings_book_plan_cost" },
-  { key: "bookWriteModel", name: "ui.settings_book_write_name", desc: "ui.settings_book_write_desc", cost: "ui.settings_book_write_cost" },
-  { key: "bookImageModel", name: "ui.settings_book_image_name", desc: "ui.settings_book_image_desc", cost: "ui.settings_book_image_cost" },
-  { key: "bookProofModel", name: "ui.settings_book_proof_name", desc: "ui.settings_book_proof_desc", cost: "ui.settings_book_proof_cost" }
+export const BOOK_MODEL_SETTINGS: {
+  key: BookModelKey;
+  name: TranslationKey;
+  desc: TranslationKey;
+  cost: TranslationKey;
+}[] = [
+  {
+    key: "bookPlanModel",
+    name: "ui.settings_book_plan_name",
+    desc: "ui.settings_book_plan_desc",
+    cost: "ui.settings_book_plan_cost"
+  },
+  {
+    key: "bookWriteModel",
+    name: "ui.settings_book_write_name",
+    desc: "ui.settings_book_write_desc",
+    cost: "ui.settings_book_write_cost"
+  },
+  {
+    key: "bookImageModel",
+    name: "ui.settings_book_image_name",
+    desc: "ui.settings_book_image_desc",
+    cost: "ui.settings_book_image_cost"
+  },
+  {
+    key: "bookProofModel",
+    name: "ui.settings_book_proof_name",
+    desc: "ui.settings_book_proof_desc",
+    cost: "ui.settings_book_proof_cost"
+  }
 ];
 /** One picture-book model dropdown: same model list, order and labels as the AI model dropdown; an unavailable value stays shown. */
 export function renderBookModelSetting(

@@ -62,6 +62,9 @@ function fixture({ notes, available = ['gpt-5.6-luna', 'claude:sonnet'], current
     map: { nodes },
     selection: new TopicSelection(),
     closed: true,
+    batchRequests: new Map(),
+    readMapSourceGroups: async () => [{ id: 'map-source' }],
+    multiResearchKey: () => 'multi',
     startMultiResearch: async (request, key) => { started.push({ request, key, selected: [...view.selection.state.multiSelected] }); },
     buttons: [],
     button(parent, text, onClick) { view.buttons.push({ text, onClick }); return { addClass() {}, setAttr() {} }; }
@@ -79,6 +82,8 @@ test('a quota failure on Codex offers claude:sonnet; pressing it runs this batch
   assert.equal(view.buttons.length, 1);
   assert.match(view.buttons[0].text, /L:claude:sonnet/);
   await view.buttons[0].onClick();
+  // The retry now reads the batch's kept request (and the map sources when none) before it starts.
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(started.length, 1);
   assert.equal(started[0].request.model, 'claude:sonnet');
   assert.deepEqual(started[0].selected, ['a']);
@@ -118,4 +123,22 @@ test('counterexample: a batch whose failures belong to two providers shows no bu
 test('counterexample: a topic that is not in error state gets no button', () => {
   const { view, nodes } = fixture({ notes: { a: { title: 'T', status: 'completed', model: 'gpt-5.6-luna', lastError: CODEX_QUOTA } } });
   assert.equal(view.otherProviderTarget(nodes), null);
+});
+
+test('D4: retry with another provider keeps the batch requirements, sources, note style and rewrite flag; only the model changes', async () => {
+  const { view, nodes, started } = fixture({ notes: { a: failed('gpt-5.6-luna', CODEX_QUOTA) } });
+  const groups = [{ id: 'kept-source' }];
+  view.batchRequests.set('key', { requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, referenceGroups: groups });
+  await view.retryWithOtherProvider(nodes, 'claude:sonnet', 'key');
+  assert.deepEqual(JSON.parse(JSON.stringify(started[0].request)), {
+    requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, referenceGroups: groups, model: 'claude:sonnet'
+  });
+});
+
+test('retry with another provider of a batch with no kept request reads the map sources afresh', async () => {
+  const { view, nodes, started } = fixture({ notes: { a: failed('gpt-5.6-luna', CODEX_QUOTA) } });
+  await view.retryWithOtherProvider(nodes, 'claude:sonnet', 'key');
+  assert.deepEqual(JSON.parse(JSON.stringify(started[0].request)), {
+    requirements: '', referenceGroups: [{ id: 'map-source' }], model: 'claude:sonnet'
+  });
 });

@@ -1607,6 +1607,7 @@ export class VisualAgentMapView extends ItemView {
     beginMapTransaction: () => this.beginMapTransaction(),
     app: () => this.app,
     aiLockReason: (op, ids, fresh, options) => this.aiLockReason(op, ids, fresh, options),
+    canonicalDetailOf: node => this.chatCanonicalDetailOf(node),
     freshNotes: () => this.freshNotes(),
     freshNotesOf: ids => this.freshNotesOf(ids),
     topicState: (id, fresh) => this.chatTopicState(id, fresh),
@@ -4570,9 +4571,14 @@ export class VisualAgentMapView extends ItemView {
       }
       await this.plugin.confirmAiUsage(note.model, async () => {
         const referenceGroups = await this.readMapSourceGroups(new AbortController().signal);
-        const outputLanguage = cardOutputLanguage(this.map, this.plugin.settings.language, note.title);
+        const outputLanguage = cardOutputLanguage(
+          this.map,
+          this.plugin.settings.language,
+          note.title,
+          existingNoteLanguage(note)
+        );
         await this.runAgent(node, undefined, message => new Notice(message), {
-          task: researchTopicTask(outputLanguage, note.title),
+          task: note.prompt || researchTopicTask(outputLanguage, note.title),
           referenceGroups,
           // Within one request the map's sources go in as written; larger ones are still extracted first.
           referenceDelivery: "direct",
@@ -7974,6 +7980,8 @@ export class VisualAgentMapView extends ItemView {
       appearance?: TopicAppearanceChange;
       failedLine?: (text: string) => void;
       referenceGroups?: ReferenceGroup[];
+      /** The chat's stop signal: aborting it also stops the merge once it runs (the dialog stops through its own Stop). */
+      stopWith?: AbortSignal;
     } = {}
   ): Promise<boolean> {
     const stillValid = (): boolean => {
@@ -8033,6 +8041,7 @@ export class VisualAgentMapView extends ItemView {
         controller: new AbortController(),
         state: "running"
       };
+      options.stopWith?.addEventListener("abort", () => task.controller.abort(), { once: true });
       this.mergeDrafts.start(task, () => {
         this.mergeOpen = false;
         started();
@@ -8155,7 +8164,11 @@ export class VisualAgentMapView extends ItemView {
       new AbortController().signal,
       {
         ...(task.keepTitle ? { keepTitle: true } : {}),
-        ...(task.appearance ? { appearance: task.appearance } : {})
+        ...(task.appearance ? { appearance: task.appearance } : {}),
+        // The chat's merge keeps what it was started with: the turn's sources, the reply step and the failure line.
+        ...(task.referenceGroups?.length ? { referenceGroups: task.referenceGroups } : {}),
+        ...(task.replyStep ? { replyStep: task.replyStep } : {}),
+        ...(task.failedLine ? { failedLine: task.failedLine } : {})
       }
     ).then(
       began => {
@@ -19426,7 +19439,7 @@ export class VisualAgentMapView extends ItemView {
       },
       {
         runStyle,
-        task: [researchTopicTask(language, note.title), text].filter(Boolean).join("\n\n"),
+        task: [note.prompt || researchTopicTask(language, note.title), text].filter(Boolean).join("\n\n"),
         referenceGroups,
         // Within one request the map's sources go in as written; larger ones are still extracted first.
         referenceDelivery: "direct",
@@ -21590,7 +21603,12 @@ export class VisualAgentMapView extends ItemView {
     const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
     const outputLanguage =
       choices.outputLanguage ??
-      cardOutputLanguage(languageSource ?? this.map, this.plugin.settings.language, note.title);
+      cardOutputLanguage(
+        languageSource ?? this.map,
+        this.plugin.settings.language,
+        note.title,
+        existingNoteLanguage(note)
+      );
     const runStyle = await this.detailTemplateFor(child, choices.noteStyle, gate, outputLanguage, book?.template);
     let started = false;
     let failure: string | undefined;
@@ -22499,6 +22517,8 @@ export class VisualAgentMapView extends ItemView {
     return `multi-research:${this.path}`;
   }
   private readonly researchAllRuns = new ResearchAllRuns();
+  /** What each batch was started with (by coordinator key), so "retry with another provider" can repeat it with another model. */
+  private readonly batchRequests = new Map<string, ResearchRequestWithReferences>();
   private researchAllKey(): string {
     return `research-all:${this.path}`;
   }
@@ -22539,6 +22559,12 @@ export class VisualAgentMapView extends ItemView {
         // A stop (or a read failure) while the sources are read: no sources; the chain halts on the signal below.
       }
       if (controller.signal.aborted) return void new Notice(t("ui.research_all_stopped_0_1_2", 0, 0, 0));
+      // The chosen mode is remembered on the map from every entry (D2), as the dialog and the topic chat do.
+      try {
+        await this.aiModeMemory().rememberAiMode?.(mode === "local" ? "quick" : "standard");
+      } catch {
+        // Not remembered: the batch still runs.
+      }
       const ports: ResearchAllPorts = {
         nodes: () => this.subtreePlanNodes(),
         live,
@@ -22676,7 +22702,17 @@ export class VisualAgentMapView extends ItemView {
             }
           }
           this.selection.replaceMulti(ids);
-          await this.startMultiResearch(request, retryBatchKey);
+          // The map's own source files go in as for research all and the chat; a stop or a read failure gives none.
+          let referenceGroups: ReferenceGroup[] = [];
+          try {
+            referenceGroups = await this.readMapSourceGroups(new AbortController().signal);
+          } catch {
+            // No sources: the batch runs on the topics alone.
+          }
+          await this.startMultiResearch(
+            { ...request, ...(referenceGroups.length ? { referenceGroups } : {}) },
+            retryBatchKey
+          );
         })(),
       this.fieldLinks(),
       shown.map(item => item.mode),
@@ -22818,6 +22854,13 @@ export class VisualAgentMapView extends ItemView {
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(request.rewrite ? { rewrite: true } : {})
         };
+        // Kept for "retry with another provider" (D4): the retry changes the model only.
+        this.batchRequests.set(key, {
+          requirements: request.requirements,
+          ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
+          ...(request.rewrite ? { rewrite: true } : {}),
+          ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {})
+        });
         // The dialog and the map chat set the research choices for the whole batch; only "retry with another provider" does
         // not, so each topic then runs in the mode its own note stores: Quick without the web and without charts, Standard with both.
         const choicesFor = (note: Note): TaskOptions =>
@@ -23007,7 +23050,27 @@ export class VisualAgentMapView extends ItemView {
   private async retryWithOtherProvider(nodes: MapNode[], model: string, retryBatchKey?: string): Promise<void> {
     if (this.notesLoading()) return;
     this.selection.replaceMulti(nodes.map(node => node.id));
-    await this.startMultiResearch({ requirements: "", model }, retryBatchKey);
+    // D4: only the model changes; the batch's requirements, sources, note style and rewrite flag are kept (each topic still
+    // runs in the mode its own note stores). A batch from before this view has none kept: the map's sources are read afresh.
+    const kept = this.batchRequests.get(retryBatchKey ?? this.multiResearchKey());
+    let referenceGroups = kept?.referenceGroups;
+    if (!kept) {
+      try {
+        referenceGroups = await this.readMapSourceGroups(new AbortController().signal);
+      } catch {
+        referenceGroups = undefined;
+      }
+    }
+    await this.startMultiResearch(
+      {
+        requirements: kept?.requirements ?? "",
+        ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
+        ...(kept?.rewrite ? { rewrite: true } : {}),
+        ...(referenceGroups?.length ? { referenceGroups } : {}),
+        model
+      },
+      retryBatchKey
+    );
   }
   /** Selects the failed topics and opens the multi-research dialog so the owner can pick another model. */
   private retryFailed(batchKey: string): void {
@@ -28692,6 +28755,14 @@ export class VisualAgentMapView extends ItemView {
           ...(retryModel ? { model: retryModel } : {}),
           batchModel: this.currentModelId()
         };
+        // The mode this research runs in is remembered on the map from every entry (D2), as the dialog and the topic chat do.
+        if (request.mapAiMode) {
+          try {
+            await this.aiModeMemory().rememberAiMode?.(request.mapAiMode);
+          } catch {
+            // Not remembered: the batch still runs.
+          }
+        }
         // The cards the chat asked for: a batch that stops is told in the chat.
         const watch = researchIds.length
           ? (() => {
@@ -28871,7 +28942,9 @@ export class VisualAgentMapView extends ItemView {
           const mergeChat = this.chat;
           const mergeTurns = mergeChat?.transcript().length ?? 0;
           const mergeRecord = this.chatLastRecord;
-          const began = await this.startMergeDraft(title, snapshot, () => {}, new AbortController().signal, {
+          const stop = work?.controller.signal ?? new AbortController().signal;
+          const began = await this.startMergeDraft(title, snapshot, () => {}, stop, {
+            stopWith: stop,
             keepTitle: true,
             // The same sources as a research this turn starts: this turn's attachments join the map's in the supplement request.
             referenceGroups: this.chatTurnReferences,
@@ -29312,7 +29385,7 @@ export class VisualAgentMapView extends ItemView {
     return { ok: true, path: written.path };
   }
   /**
-   * Expand from the chat: the multi-level outline expansion of the Next Step dialog (the same generator and the same writer),
+   * Expand from the chat: the multi-level outline expansion (the same generator and the same writer as the expansion),
    * with the map's default size (2 levels, at most 15 topics), every topic accepted and no review window. The new topics are
    * written without a research (`research-mode: local`, no task text). Like the dialog's run, the card shows running and Stop
    * while the outline is generated.
@@ -31172,6 +31245,20 @@ export class VisualAgentMapView extends ItemView {
    * Nothing is written to the topic: a dialog choice holds for this run only, and a topic template that no longer exists
    * is only reported.
    */
+  /** The research's canonical Detail step for a card's own style (no Notice, nothing written); identity for "AI suggested". */
+  private async chatCanonicalDetailOf(node: MapNode): Promise<(detail: string) => string> {
+    const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+    await this.noteStyles.refresh();
+    const language = cardOutputLanguage(
+      this.map,
+      this.plugin.settings.language,
+      note.title,
+      existingNoteLanguage(note)
+    );
+    const style = this.topicStyle(note, undefined, language);
+    if (style.aiSections) return detail => detail;
+    return detail => canonicalDetail(detail, noteLanguageOf(language), style.template);
+  }
   private async detailTemplateFor(
     node: MapNode,
     chosenStyle?: string,

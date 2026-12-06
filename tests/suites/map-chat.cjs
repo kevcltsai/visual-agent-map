@@ -389,7 +389,7 @@ test('AI-03 foot: the model, ⚙ and "Auto" share the foot beside the plus key; 
   assert.ok(hasClass(foot, 'vam-map-chat-foot')); assert.deepEqual(foot.children.map(c => c === f.panel.modelEl ? 'model' : c === setBtn(f) ? 'settings' : c === f.panel.autoLabelEl ? 'auto' : '?'), ['model', 'settings', 'auto']);
   assert.equal(setBtn(f).attrs['aria-label'], 'Execution settings'); assert.equal(setBtn(f).attrs['aria-expanded'], 'false'); assert.equal(setMenu(f).hidden, true);
   setBtn(f).click(); assert.equal(setMenu(f).hidden, false); assert.equal(setBtn(f).attrs['aria-expanded'], 'true');
-  const text = visibleText(setMenu(f)); assert.match(text, /Off: AI shows you its note changes first; nothing is written until you press Apply\./);
+  const text = visibleText(setMenu(f)); assert.match(text, /Off: Changes you explicitly ask for are applied directly; other changes AI suggests are shown to you first, and nothing of those is written until you press Apply\./);
   assert.match(text, /On: Writes directly without waiting; deleting and merging still ask first, and everything can be undone\./);
   assert.doesNotMatch(text, /Write scope/); assert.doesNotMatch(text, /Per your instruction and current permissions/);
 });

@@ -1505,7 +1505,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_auto_apply_off": "關",
   "ui.map_chat_auto_apply_on": "開",
   "ui.map_chat_auto_apply_off_lead": "關：",
-  "ui.map_chat_auto_apply_off_explain": "AI 改筆記前先給你看，按「套用」才寫入。",
+  "ui.map_chat_auto_apply_off_explain":
+    "你明確要求的修改會直接套用；AI 自己建議的其他修改會先給你看，按「套用」才寫入。",
   "ui.map_chat_auto_apply_on_lead": "開：",
   "ui.map_chat_auto_apply_on_explain": "直接寫入不等你；刪除、合併仍會先問，都能復原。",
   "ui.map_chat_find_images_label": "研究時找圖",

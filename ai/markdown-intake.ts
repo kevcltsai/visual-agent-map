@@ -21,8 +21,11 @@ type AiMarkdownTarget =
   | { kind: "argument-detail" };
 
 type CheckedAiMarkdownTarget =
-  /** line ends -> guard -> dedupe -> neutralize -> disarm (nothing runs; web images and plain links stay) -> parser demote. */
-  | { kind: "chat-topic-detail" }
+  /**
+   * line ends -> guard -> compose (sync business step of the caller: the research's canonical Detail) -> dedupe ->
+   * neutralize -> disarm (nothing runs; web images and plain links stay) -> parser demote.
+   */
+  | { kind: "chat-topic-detail"; compose?: (guarded: string) => string }
   /** guard (frontmatter) -> dedupe (file) -> neutralize -> parser demote. */
   | { kind: "chat-new-file" }
   /** Only when the text mentions mermaid: neutralize -> parser demote; any other text is returned as it is. */
@@ -60,9 +63,16 @@ export async function intakeAiMarkdownChecked(
     case "chat-topic-detail":
       // Disarm after the mermaid cleanup (its `<br>` -> space can put a backtick next to `= …`); both read the same lines.
       return demoteUnparsableMermaid(
-        neutralizeAiMarkdown(neutralizeUnsafeMermaid(dedupeImageEmbeds(guardInlineHtmlLinks(topicLineEnds(text)))), {
-          topicCard: true
-        }),
+        neutralizeAiMarkdown(
+          neutralizeUnsafeMermaid(
+            dedupeImageEmbeds(
+              target.compose
+                ? target.compose(guardInlineHtmlLinks(topicLineEnds(text)))
+                : guardInlineHtmlLinks(topicLineEnds(text))
+            )
+          ),
+          { topicCard: true }
+        ),
         check
       );
     case "chat-new-file":

@@ -220,13 +220,18 @@ function cardLanguageFromTitles(
   return signal;
 }
 
-/** The output language of a card run with no dialog: the map's remembered choice, else {@link cardLanguageFromTitles}. */
+/**
+ * The output language of a card run with no dialog: the map's remembered choice, else {@link cardLanguageFromTitles}.
+ * With `noteLanguage` (the language the note already uses) the L1/D-84 guard of {@link defaultOutputLanguage} applies,
+ * so every research entry (chat, batch, re-run) picks the same language for the same card.
+ */
 export function cardOutputLanguage(
   map: Pick<MapDocument, "outputLanguage" | "title"> | undefined | null,
   uiLanguage: UiLanguage,
-  title: string
+  title: string,
+  noteLanguage?: NoteLanguage
 ): ContentLanguage {
-  return rememberedOutputLanguage(map) ?? cardLanguageFromTitles(uiLanguage, title, map?.title);
+  return defaultOutputLanguage(uiLanguage, title, noteLanguage, rememberedOutputLanguage(map), map?.title);
 }
 
 /** A map's remembered output language (D-2026-10-88), or undefined when it has none or the stored value is unknown. */

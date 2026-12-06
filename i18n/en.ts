@@ -1596,7 +1596,7 @@ export const en = {
   "ui.map_chat_auto_apply_on": "On",
   "ui.map_chat_auto_apply_off_lead": "Off: ",
   "ui.map_chat_auto_apply_off_explain":
-    "AI shows you its note changes first; nothing is written until you press Apply.",
+    "Changes you explicitly ask for are applied directly; other changes AI suggests are shown to you first, and nothing of those is written until you press Apply.",
   "ui.map_chat_auto_apply_on_lead": "On: ",
   "ui.map_chat_auto_apply_on_explain":
     "Writes directly without waiting; deleting and merging still ask first, and everything can be undone.",

@@ -458,3 +458,20 @@ test('M3: a point the user edits while the plan is being made reaches the brief 
   assert.doesNotMatch(briefOf(session, 'a'), /p1 a/);
   assert.equal(env.log.writes.length, 0, 'nothing was added, so nothing is written');
 });
+
+test('R8-2: the service sends the schema with a quote only for a request with a stored plan, on the retry too', async () => {
+  const V = loadSource('export * from "./core/research-plan-service";\nexport * from "./core/steps/research-plan/step";');
+  const sent = [];
+  const runner = async (input, signal, prepared) => { sent.push(prepared.step.schema); return '{}'; };
+  const service = new V.ResearchPlanService(runner);
+  const planNodes = [{ id: 'r', title: 'Cafe', summary: '', parentId: null, depth: 0, role: 'outside' }, { id: 'a', title: 'Rent', summary: '', parentId: 'r', depth: 1, role: 'research' }];
+  const request = { rootQuestion: 'Cafe', nodes: planNodes, requirements: '', userWords: [], language: 'en', model: 'm', reasoning: 'low' };
+  const existing = { assumptions: [], figures: [], userCommon: [], cards: [] };
+  await service.plan(request, new AbortController().signal).catch(() => {});
+  await service.plan({ ...request, existing }, new AbortController().signal).catch(() => {});
+  assert.equal(sent.length, 4, 'two tries each');
+  assert.equal(sent[0], V.RESEARCH_PLAN_SCHEMA);
+  assert.equal(sent[1], V.RESEARCH_PLAN_SCHEMA);
+  assert.equal(sent[2], V.RESEARCH_PLAN_EXISTING_SCHEMA);
+  assert.equal(sent[3], V.RESEARCH_PLAN_EXISTING_SCHEMA);
+});

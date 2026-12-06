@@ -1,90 +1,156 @@
 /**
  * Handwriting protection for a planned research write (decision D5): the program, not the prompt, keeps what the user wrote.
  *
- * - Ledger: whenever the app writes a Detail (an AI result, or a chart the program adds), the short hashes of the blocks of
- *   that Detail which the app wrote are stored in the note's frontmatter (`detail-ai-blocks`). A block that was already in
+ * - Ledger: whenever the app writes a Detail (an AI result, or a chart the program adds), the short hashes of the lines of
+ *   that Detail which the app wrote are stored in the note's frontmatter (`detail-ai-blocks`). A line that was already in
  *   the old Detail and is not in the old ledger is the user's, and never enters the ledger, however often it survives.
- * - Kept section: on a planned merge write, an old block that is not in the ledger and is not verbatim in the new Detail is
- *   appended unchanged, with its nearest heading, to one `## ` section outside the Detail markers. A note with no ledger
- *   (written before this) counts every old block as the user's: when in doubt, keep.
+ * - Kept part: on a planned merge write, an old block with a line that is neither in the ledger nor in the new Detail goes
+ *   unchanged, under its nearest heading, to one section at the end of the Detail. Every later app write carries that section
+ *   as it is, and the AI does not see it. A note with no ledger (written before this) counts every old line as the user's:
+ *   when in doubt, keep.
  *
  * Pure functions, no obsidian import.
  */
 import { contentHash } from "../core/content-hash";
-import { DETAIL_END, DETAIL_START } from "../core/repository-note-body";
+import { isPlaceholder } from "../core/note-placeholder";
+import { splitOpenItems } from "../core/repository-note-body";
 import { NOTE_LANGUAGES, translate } from "../i18n";
 import { fencedLines } from "./markdown-blocks";
 
 export const DETAIL_LEDGER_KEY = "detail-ai-blocks";
 const LEDGER_PREFIX = "v1:";
 
-export interface DetailBlock {
-  /** The block as written (paragraph, list, table, callout, fenced code). */
-  text: string;
-  /** Its nearest heading text, without the `#` marks; empty before the first heading. */
-  heading: string;
-}
-
-export interface LedgerFilter {
-  /** Blocks under this heading belong to the program (the update log): never the user's text. */
-  skipHeading?: (heading: string) => boolean;
-  /** Blocks that are no content (a placeholder line). */
-  skipText?: (text: string) => boolean;
-}
-
-const normalize = (text: string): string =>
-  text
-    .normalize("NFC")
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .map(line => line.replace(/[ \t]+$/, ""))
-    .join("\n")
-    .trim();
-const COMMENT_ONLY = /^<!--[\s\S]*-->$/;
-const HEADING = /^#{1,6}[ \t]+(.*?)[ \t]*#*[ \t]*$/;
-// A footnote definition is a block of its own: the formatting step moves these lines to the end of the Detail, so a block that
-// held one would change (and look like new app text) after a re-format.
+const HEADING = /^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
 const FOOTNOTE_DEFINITION = /^\[\^[^\]\s]+\]:/;
+// Records and markers the app keeps as one-line comments; any other comment may be the user's.
+const APP_COMMENT = /^\s*<!--\s*(?:book-|vam-|visual-agent-map:|aim-)(?:(?!-->).)*-->\s*$/;
 
-/** Blocks of a Detail: runs of non-blank lines, a fenced block whole; headings and comment-only blocks (markers) are no block. */
+/** True for the text of the kept part's heading, in any note language. */
+export const isKeptTitle = (heading: string): boolean =>
+  NOTE_LANGUAGES.some(language => translate(language, "note.kept_section_title") === heading.trim());
+
+const toLines = (text: string): string[] => text.split("\n").map(line => line.replace(/\r$/, ""));
+const headingText = (line: string): string | undefined => HEADING.exec(line)?.[2];
+
+/** The fence that is still open at the end of the text: its line index and the line that closes it. */
+function openFence(lines: string[]): { line: number; close: string } | undefined {
+  let open: { line: number; close: string } | undefined;
+  lines.forEach((line, index) => {
+    const mark = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!mark) return;
+    if (!open) open = { line: index, close: mark[1] };
+    else if (mark[1].startsWith(open.close) && !mark[2].trim()) open = undefined;
+  });
+  return open;
+}
+
+/**
+ * Offsets of the kept part of a Detail, its heading included: from a heading of any level with its title to the next `#` to
+ * `###` heading (a section the user adds below is normal text) or the end. A title in fenced code does not count, unless the
+ * fence was never closed: then it would hide the kept part.
+ */
+export function keptRange(detail: string): { start: number; end: number } | undefined {
+  const lines = toLines(detail);
+  if (!lines.some(line => isKeptTitle(headingText(line) ?? ""))) return undefined;
+  const code = fencedLines(lines);
+  const title = (from: number, inCode: boolean): number =>
+    lines.findIndex((line, index) => index >= from && code[index] === inCode && isKeptTitle(headingText(line) ?? ""));
+  let first = title(0, false);
+  if (first < 0) {
+    const open = openFence(lines);
+    first = open ? title(open.line, true) : -1;
+  }
+  if (first < 0) return undefined;
+  const inside = fencedLines(lines.slice(first));
+  const next = lines.findIndex((line, index) => index > first && !inside[index - first] && /^#{1,3}[ \t]/.test(line));
+  const offset = (line: number): number =>
+    detail
+      .split("\n")
+      .slice(0, line)
+      .reduce((sum, text) => sum + text.length + 1, 0);
+  return { start: offset(first), end: next < 0 ? detail.length : offset(next) };
+}
+
+/** The parts before and after the kept part; without one, all text is `before`. */
+function splitKept(detail: string): { before: string; kept: string; after: string } {
+  const range = keptRange(detail);
+  return range
+    ? {
+        before: detail.slice(0, range.start),
+        kept: detail.slice(range.start, range.end),
+        after: detail.slice(range.end)
+      }
+    : { before: detail, kept: "", after: "" };
+}
+
+const trimBlankLines = (text: string): string => text.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
+const joinParts = (...parts: string[]): string => parts.map(trimBlankLines).filter(Boolean).join("\n\n");
+
+/** A Detail without its kept part: what an AI reads. The open-items marker `readNote` adds at the end stays. */
+export function detailWithoutKept(detail: string): string {
+  const { text, marker } = splitOpenItems(detail);
+  const { before, kept, after } = splitKept(text);
+  return kept ? joinParts(before, after, marker) : detail;
+}
+
+/** Changes the text in front of the kept part only. */
+export function mapDetailMain(detail: string, change: (main: string) => string): string {
+  const { before, kept, after } = splitKept(detail);
+  return kept ? joinParts(change(before.trimEnd()), kept + after) : change(detail);
+}
+
+interface DetailBlock {
+  /** The lines as written; a heading is a block of its own. */
+  text: string;
+  /** The line of its nearest heading; empty before the first one, and under the kept part's title. */
+  heading: string;
+  isHeading: boolean;
+  keys: string[];
+}
+
+const isEmptyNote = (text: string): boolean =>
+  isPlaceholder(text) || NOTE_LANGUAGES.some(language => translate(language, "note.no_new_information") === text);
+const hash = (text: string): string => contentHash(text.normalize("NFC")).slice(-10);
+
+/** 40-bit key of a line, 10 hex characters; empty for a line that is no content. A heading keeps its key when its level changes. */
+export function lineKey(line: string, code = false): string {
+  if (code) return hash(line);
+  const heading = headingText(line);
+  if (heading !== undefined) return heading && !isKeptTitle(heading) ? hash(`# ${heading}`) : "";
+  return !line.trim() || isEmptyNote(line.trim()) || APP_COMMENT.test(line) ? "" : hash(line.replace(/[ \t]+$/, ""));
+}
+
+/** Blocks of a Detail: a heading, a footnote definition, a fenced block, else a run of non-blank lines. */
 export function detailBlocks(detail: string): DetailBlock[] {
-  const lines = detail.replace(/\r\n/g, "\n").split("\n");
+  const lines = toLines(detail);
   const code = fencedLines(lines);
   const blocks: DetailBlock[] = [];
   let heading = "";
-  let current: string[] = [];
-  let currentCode = false;
-  const flush = (): void => {
-    const text = current.join("\n").trim();
-    if (text && !COMMENT_ONLY.test(text)) blocks.push({ text, heading });
-    current = [];
-  };
+  let current: DetailBlock | undefined;
   lines.forEach((line, index) => {
-    if (code[index] !== currentCode) {
-      flush();
-      currentCode = code[index];
-    }
-    if (code[index]) {
-      current.push(line);
+    const title = code[index] ? undefined : headingText(line);
+    if (title !== undefined) heading = isKeptTitle(title) ? "" : line;
+    if (!code[index] && !line.trim()) {
+      current = undefined;
       return;
     }
-    const match = HEADING.exec(line);
-    if (match) {
-      flush();
-      heading = match[1].trim();
-    } else if (!line.trim()) flush();
-    else if (FOOTNOTE_DEFINITION.test(line)) {
-      flush();
-      current.push(line);
-      flush();
-    } else current.push(line);
+    const starts =
+      !current ||
+      title !== undefined ||
+      current.isHeading ||
+      code[index] !== !!code[index - 1] ||
+      (!code[index] && FOOTNOTE_DEFINITION.test(line));
+    if (starts || !current) {
+      current = { text: line, heading, isHeading: title !== undefined, keys: [] };
+      blocks.push(current);
+    } else current.text += `\n${line}`;
+    const key = line.trim() ? lineKey(line, code[index]) : "";
+    if (key) current.keys.push(key);
   });
-  flush();
   return blocks;
 }
 
-/** 40-bit hash of a block's normalized text, 10 hex characters. */
-export const blockKey = (text: string): string => contentHash(normalize(text)).slice(-10);
+const keysOf = (...parts: string[]): string[] => parts.flatMap(part => detailBlocks(part).flatMap(block => block.keys));
 
 export function readDetailLedger(value: unknown): Set<string> | undefined {
   if (typeof value !== "string" || !value.startsWith(LEDGER_PREFIX)) return undefined;
@@ -93,100 +159,56 @@ export function readDetailLedger(value: unknown): Set<string> | undefined {
 
 export const formatDetailLedger = (keys: Iterable<string>): string => `${LEDGER_PREFIX}${[...keys].join(",")}`;
 
-const counted = (blocks: DetailBlock[], filter: LedgerFilter): DetailBlock[] =>
-  blocks.filter(block => !filter.skipHeading?.(block.heading) && !filter.skipText?.(block.text));
-
-/**
- * The ledger after the app wrote `newDetail` over `oldDetail`: the blocks of the new Detail, except those the user wrote
- * (old blocks that are not in the old ledger; with no ledger every old block). Blocks no longer there leave the ledger.
- */
-export function ledgerAfterWrite(
-  oldDetail: string,
-  oldLedger: Set<string> | undefined,
-  newDetail: string,
-  filter: LedgerFilter = {}
-): string[] {
-  const user = new Set(
-    counted(detailBlocks(oldDetail), filter)
-      .map(block => blockKey(block.text))
-      .filter(key => !oldLedger?.has(key))
-  );
-  return [...new Set(counted(detailBlocks(newDetail), filter).map(block => blockKey(block.text)))].filter(
-    key => !user.has(key)
-  );
+function closedFence(text: string): string {
+  const open = openFence(toLines(text));
+  return open ? `${text.trimEnd()}\n${open.close}` : text;
 }
 
-/** Old blocks the user wrote (not in the ledger) that the new Detail no longer holds verbatim and the kept section does not hold yet. */
-export function droppedUserBlocks(input: {
+/**
+ * The Detail and the ledger after the app wrote `newDetail` over `oldDetail`. The old kept part is always carried; with
+ * `keepDropped` the old blocks the user wrote (or changed) and the new Detail no longer holds are added to it.
+ * `beforeFormat`: the new text before a format step that may also have changed lines of the user; only a line that was in it
+ * can be the app's.
+ */
+export function detailAfterAiWrite(input: {
   oldDetail: string;
   newDetail: string;
   ledger: Set<string> | undefined;
-  alreadyKept: string;
-  filter?: LedgerFilter;
-}): DetailBlock[] {
-  const filter = input.filter ?? {};
-  const here = new Set(detailBlocks(input.newDetail).map(block => normalize(block.text)));
-  const kept = new Set(detailBlocks(input.alreadyKept).map(block => normalize(block.text)));
-  const seen = new Set<string>();
-  return counted(detailBlocks(input.oldDetail), filter).filter(block => {
-    const text = normalize(block.text);
-    if (input.ledger?.has(blockKey(block.text)) || here.has(text) || kept.has(text) || seen.has(text)) return false;
-    seen.add(text);
-    return true;
-  });
-}
+  keepDropped: boolean;
+  beforeFormat?: string;
+  /** Title of a new kept part; an existing one keeps its heading. */
+  title: string;
+}): { detail: string; ledger: string[] } {
+  const old = splitKept(input.oldDetail);
+  const now = splitKept(input.newDetail);
+  const carried = trimBlankLines(old.kept || now.kept);
+  const oldBlocks = [old.before, old.after].flatMap(detailBlocks);
+  const newKeys = new Set(keysOf(now.before, now.after));
+  const pieces = carried ? [closedFence(carried)] : [];
 
-/** The kept section's text after adding blocks: each new run of blocks of one heading comes under a `####` line of that heading. */
-export function addKeptBlocks(existing: string, blocks: DetailBlock[]): string {
-  const pieces = existing.trim() ? [existing.trim()] : [];
-  let last: string | undefined;
-  for (const block of blocks) {
-    if (block.heading && block.heading !== last) pieces.push(`#### ${block.heading}`);
-    last = block.heading;
-    pieces.push(block.text);
+  if (input.keepDropped) {
+    const present = new Set([...(input.ledger ?? []), ...newKeys, ...keysOf(carried)]);
+    const headingLine = (line: string): string => line.replace(/^#{1,3}(?=[ \t])/, "####");
+    let last = headingText(detailBlocks(carried).at(-1)?.heading ?? "") ?? "";
+    for (const block of oldBlocks) {
+      if (block.keys.every(key => present.has(key))) continue;
+      const heading = headingText(block.heading) ?? "";
+      if (!pieces.length) pieces.push(`### ${input.title}`);
+      if (heading && (heading !== last || block.isHeading)) pieces.push(headingLine(block.heading));
+      last = heading;
+      if (!block.isHeading) pieces.push(closedFence(block.text));
+      for (const key of [...block.keys, ...(block.heading ? [lineKey(block.heading)] : [])]) present.add(key);
+    }
   }
-  return pieces.join("\n\n");
-}
 
-const keptHeadings = (): string[] => NOTE_LANGUAGES.map(language => translate(language, "note.kept_section_title"));
-const keptHeadingLine = (): RegExp => new RegExp(`^## (?:${keptHeadings().map(escape).join("|")})[ \\t]*\\r?$`);
-const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * A note body split into the kept section's text and the rest (the rest keeps the text before and after the section).
- * Only a `## ` line outside the Detail markers and outside fenced code counts, for the heading and for the end of the section:
- * the user's text may hold a line like it.
- */
-export function splitKeptSection(body: string): { rest: string; kept: string } {
-  const detailStart = body.indexOf(DETAIL_START);
-  const detailEnd = detailStart >= 0 ? body.indexOf(DETAIL_END, detailStart) : -1;
-  const lines = body.split("\n");
-  const offsets: number[] = [];
-  let offset = 0;
-  for (const line of lines) {
-    offsets.push(offset);
-    offset += line.length + 1;
-  }
-  const inDetail = (index: number): boolean =>
-    detailEnd > detailStart && offsets[index] >= detailStart && offsets[index] < detailEnd + DETAIL_END.length;
-  // Fences are read without the Detail, so an unclosed fence the user left in it cannot hide the sections after it.
-  const code = fencedLines(lines.map((line, index) => (inDetail(index) ? "" : line)));
-  const heading = keptHeadingLine();
-  const first = lines.findIndex((line, index) => !code[index] && !inDetail(index) && heading.test(line));
-  if (first < 0) return { rest: body, kept: "" };
-  const next = lines.findIndex(
-    (line, index) => index > first && !code[index] && !inDetail(index) && /^## .+$/.test(line)
+  const kept = pieces.join("\n\n");
+  const before = kept && !now.kept ? closedFence(now.before) : now.before;
+  const user = new Set(
+    [...oldBlocks.flatMap(block => block.keys), ...keysOf(old.kept)].filter(key => !input.ledger?.has(key))
   );
-  const start = offsets[first] + lines[first].length;
-  const end = next >= 0 ? offsets[next] : body.length;
+  const unformatted = input.beforeFormat === undefined ? undefined : new Set(keysOf(input.beforeFormat));
   return {
-    rest: `${body.slice(0, offsets[first]).trimEnd()}${next >= 0 ? `\n\n${body.slice(end)}` : ""}`.trimEnd(),
-    kept: body.slice(start, end).trim()
+    detail: kept === trimBlankLines(now.kept) ? input.newDetail : joinParts(before, kept, now.after),
+    ledger: [...newKeys].filter(key => !user.has(key) && (!unformatted || unformatted.has(key)))
   };
-}
-
-/** The body with the kept section set to `kept` (empty removes it), at the end of the note. */
-export function withKeptSection(body: string, kept: string, label: string): string {
-  const { rest } = splitKeptSection(body);
-  return kept.trim() ? `${rest.trimEnd()}\n\n## ${label}\n\n${kept.trim()}\n` : `${rest.trimEnd()}\n`;
 }

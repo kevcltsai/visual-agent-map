@@ -20,7 +20,7 @@ import { LIVING_NODE_BEGIN, LIVING_NODE_END, splitLivingNodeRegion } from "./liv
 export const REFERENCE_START = "<!-- visual-agent-map:references:start -->";
 export const REFERENCE_END = "<!-- visual-agent-map:references:end -->";
 export const DETAIL_START = "<!-- visual-agent-map:detail:start -->";
-export const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
+const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
 /**
  * The AIM open-items marker of a conclusion note. It is saved right after the Detail block, so Detail holds only what
  * the reader reads; `readNote` hands it back at the end of `detail`, where the AIM code and older notes keep it.

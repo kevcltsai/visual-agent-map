@@ -1141,3 +1141,21 @@ test('D14 b: a planned parent write carries the links of its old sources, not th
   assert.match(before, /revenue was 42M last year \[Report A\]/, 'the unplanned write carries the sentence as before');
   assert.match(before, /Annual report, revenue 42M/);
 });
+test('D14 b: a planned "AI suggested" research puts back the links it dropped, never the old line with its figure; its old text is kept outside the Detail', async () => {
+  const detail = '### Findings\n\nOld sentence: revenue was 42M last year [Report A](https://old.example/a).\n\n### Sources\n\n- https://old.example/a';
+  const h = await keepHarness({ detail: HAND[0] });
+  await h.repo.updateNote(h.kids[0].path, { summary: 'OLD-K', detail });
+  const original = h.view.detailTemplateFor.bind(h.view);
+  h.view.detailTemplateFor = async (...args) => {
+    const style = await original(...args);
+    return { ...style, contextFields: { ...style.contextFields, aiSections: 'general' } };
+  };
+  await h.run();
+  const kid = h.asks.find(e => e.mode === 'task' && e.title === 'Kid1');
+  assert.equal(kid.context.aiSections, 'general', 'the run really is the AI suggested one');
+  const after = (await h.repo.readNote(h.kids[0].path)).detail;
+  assert.match(after, /NEW-Kid1/);
+  assert.match(after, /https:\/\/old\.example\/a/);
+  assert.equal(after.includes('42M'), false, after);
+  assert.ok(keptAfter(rawOf(h, h.kids[0])).includes('revenue was 42M last year'));
+});

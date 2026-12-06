@@ -1602,7 +1602,8 @@ export class TopicRuns {
                   summary: result.summary,
                   references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
                   template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
-                  language: writeLanguage
+                  language: writeLanguage,
+                  linkOnly: !!writeContext.planBrief
                 });
                 composed = kept.detail;
                 if (kept.restored > 0) options.notify?.(t("ui.note_style_restored_0", kept.restored));

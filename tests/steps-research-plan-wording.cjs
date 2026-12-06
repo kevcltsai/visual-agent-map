@@ -132,9 +132,30 @@ test('wording: a reported value is quoted with a "see [[X]]" reference and a mis
 test('wording: the fixed rules tell the card to keep the plan out of the note, cite as "(see [[X]])", write premises into sentences and gaps in plain words', async () => {
   const research = { title: 'T', today: '2026-01-15', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', sourceContext: 'src', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', planBrief: '- Question to answer: Q' };
   const zh = (await promptsFor(research, { language: 'zh-TW' })).at(-1).prompt;
-  for (const part of ['不提 AI 或卡片任務', '（見 [[X]]）', '以 20 坪、正職 1 人計算（假設）', '[[X]] 尚未有數字', '不寫出會得到別篇筆記數字的算式']) assert.ok(zh.includes(part), part);
+  for (const part of ['不提 AI 或卡片任務', '（見 [[X]]）', '以 20 坪、正職 1 人計算（假設）', '不寫出會得到別篇筆記數字的算式']) assert.ok(zh.includes(part), part);
   const en = (await promptsFor(research, { language: 'en' })).at(-1).prompt;
-  for (const part of ['do not mention AI or card tasks', '(see [[X]])', 'based on 20 seats and 1 full-time employee (assumption)', '[[X]] has no figure yet', 'do not write the working that produces another note\'s figure']) assert.ok(en.includes(part), part);
+  for (const part of ['do not mention AI or card tasks', '(see [[X]])', 'based on 20 seats and 1 full-time employee (assumption)', 'do not write the working that produces another note\'s figure']) assert.ok(en.includes(part), part);
+});
+
+test('wording: no prompt text tells the author to call a linked-only figure missing; the rule and the list header agree', async () => {
+  for (const language of ['zh-TW', 'en']) {
+    const text = brief(ID.top, language, { prerequisites: [ID.a], reported: new Map() });
+    const research = { title: 'T', today: '2026-01-15', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', sourceContext: 'src', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', planBrief: brief(ID.c, language) };
+    const prompt = (await promptsFor(research, { language })).at(-1).prompt;
+    assert.doesNotMatch(prompt, /has no figure yet|尚未有數字/, `${language}: nothing in the whole prompt calls it missing`);
+    assert.match(prompt, language === 'en' ? /do not say whether it has/ : /不說有沒有/, language);
+    assert.match(text, language === 'en' ? /has no figure yet/ : /尚未有數字/, `${language}: the gap line of a prerequisite stays`);
+  }
+});
+test('wording: the figure text says value is the basis the note uses, other market figures go in note, and a borrowed range keeps its ends; no contradictory sentence', async () => {
+  const zh = await figurePrompt('zh-TW');
+  assert.ok(zh.includes('採用的那一個值或範圍') && zh.includes('與筆記自己的結論相同') && zh.includes('不是採用值'), zh);
+  assert.doesNotMatch(zh, /value 含單位，note 寫成立/);
+  const en = await figurePrompt('en');
+  assert.ok(en.includes('the one value or range this note uses') && en.includes("the same as in the note's own conclusion") && en.includes('as not the basis'), en);
+  assert.doesNotMatch(en, /value with its unit, note with/);
+  assert.match(brief(ID.c, 'zh-TW'), /下限與上限，不縮小、不放寬/);
+  assert.match(brief(ID.c, 'en'), /lower and upper end as given, without narrowing, widening/);
 });
 
 // ---- 2 and 3: the planning prompt ----

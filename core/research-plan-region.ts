@@ -148,6 +148,9 @@ export function putPlanRegions(body: string, regions: readonly PlanRegion[]): st
   const parts = regions.map((region, index) =>
     index < regions.length - 1 && !region.text.endsWith("\n") ? region.text + eol : region.text
   );
+  // A region without a start marker is found by the quote lines above its end marker: a quote right above would be taken in.
+  const above = (body.slice(0, at).replace(/\r?\n$/, "").split("\n").pop() ?? "").trimStart();
+  if (above.startsWith(">") && regions[0].text.startsWith(">")) parts[0] = eol + parts[0];
   if (at >= body.length) return body + (body && !body.endsWith("\n") ? eol : "") + parts.join("");
   const last = parts.length - 1;
   if (!parts[last].endsWith("\n")) parts[last] += eol;

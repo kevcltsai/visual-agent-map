@@ -555,3 +555,64 @@ test('0b: the book read-through edit cannot touch or send a plan block that sits
   assert.equal(inBlock.applied, 0, 'a quote that is only in the block is refused: the model never saw it');
   assert.equal(notes.replaceDetailBlock(raw, ok.text).includes(BLOCK), true);
 });
+
+// ---- review round 7, B3: a block without a start marker must not be put back directly under a quote ---------------------------------
+test('B3: a region with no start marker is put back with a blank line above it, so the quote above is not read into it', () => {
+  const text = `# A\n\n## Detail\n> [!note]- Research plan\n> - x\n${P_END}\n\n> [!info]- Prompt\n> ask\n`;
+  const { body, regions } = region.takePlanRegions(text);
+  assert.equal(regions.length, 1);
+  const back = region.putPlanRegions(body, regions);
+  const again = region.takePlanRegions(back);
+  assert.deepEqual(again.regions.map(item => item.text.trim()), regions.map(item => item.text.trim()));
+  assert.equal(again.body, body);
+  assert.equal(back.includes('> ask\n> [!note]'), false);
+});
+
+test('B3: seeded fuzz: every writer keeps every plan region and treats the rest as if the regions were not there, and the regions read back the same', async () => {
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const pick = list => list[Math.floor(rnd() * list.length)];
+  let n = 0;
+  const user = () => `user line ${++n}.`;
+  const fence = '`'.repeat(3);
+  const head = FM.replace(/model-source: workspace\n|cssclasses:\n {2}- visual-agent-map-node\n|updated: .*\n|preview-auto-hash: .*\n/g, '');
+  const blockOf = kind => {
+    const quote = ['> [!note]- Research plan', '> **Points**', `> - ${user()}`, `> ${user()}`];
+    return { ok: [P_START, ...quote, P_END], nostart: [...quote, P_END], noend: [P_START, ...quote], two: [P_START, ...quote, P_END, '', P_START, `> ${user()}`, P_END], free: [P_START, ...quote, user(), '', user(), P_END] }[kind];
+  };
+  const ops = {
+    title: { title: 'Beta' }, summary: { summary: 'NS' }, prompt: { prompt: 'NP' }, clear: { prompt: '' }, detail: { detail: 'ND', aiDetail: 'rewrite' },
+    find: { newFindings: 'NF' }, status: { status: 'running' }, rules: { rules: 'NR' }
+  };
+  const blanks = text => text.replace(/updated: .*/, 'updated: X').replace(/\r\n/g, '\n').replace(/\n{2,}/g, '\n\n').trimEnd();
+  const apply = async (text, op) => {
+    const h = fresh(text);
+    if (op === 'clearPrompt') await h.repo.clearPrompt(PATH);
+    else if (op === 'derived') return h.repo.derivedNoteContent(h.files.get(PATH), text, new Map([[PATH, OWNER]]), new Map());
+    else await h.repo.updateNote(PATH, ops[op]);
+    return h.contents.get(PATH);
+  };
+  const breaches = [];
+  for (let i = 0; i < 240; i++) {
+    const legacy = rnd() < 0.3;
+    const code = rnd() < 0.25 ? [fence + 'js', P_START, `x ${user()}`, P_END, ...(rnd() < 0.5 && !legacy ? [] : [fence])] : [];
+    const detail = [user(), '', ...code, user()];
+    const base = ['# Alpha', '', '## Current Summary', '', 'Sum', '', ...(legacy ? ['## Prompt', '', user(), ''] : []), '## Detail', '', ...(legacy ? detail : ['<!-- visual-agent-map:detail:start -->', ...detail, '<!-- visual-agent-map:detail:end -->']), '', ...(legacy ? [] : ['> [!info]- Prompt', `> ${user()}`, '']), '## Rules', '', user(), '', '## Working Findings', '', user(), '', ...(rnd() < 0.5 ? ['## My own', '', user(), `> ${user()}`, ''] : []), ...(rnd() < 0.5 ? [REFS.trim()] : [])];
+    const kind = pick(['ok', 'nostart', 'noend', 'two', 'free', 'nostart', 'nostart']);
+    const at = Math.floor(rnd() * (base.length + 1));
+    const pad = pick([0, 1, 2, 3]);
+    const lines = [...base.slice(0, at), ...(pad & 1 ? [''] : []), ...blockOf(kind), ...(pad & 2 ? [''] : []), ...base.slice(at)];
+    const eol = rnd() < 0.25 ? '\r\n' : '\n';
+    const input = head + lines.join(eol) + (rnd() < 0.3 ? '' : eol);
+    const taken = region.takePlanRegions(input);
+    for (const op of [...Object.keys(ops), 'derived', 'clearPrompt']) {
+      const out = await apply(input, op);
+      if (out === null) continue;
+      const again = region.takePlanRegions(out);
+      const same = JSON.stringify(again.regions.map(item => item.text.trim())) === JSON.stringify(taken.regions.map(item => item.text.trim()));
+      const plain = blanks(region.withoutPlanRegions(out)) === blanks(await apply(taken.body, op));
+      if (!same || !plain) breaches.push({ op, kind, same, plain });
+    }
+  }
+  assert.deepEqual(breaches, []);
+});

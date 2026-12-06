@@ -339,7 +339,8 @@ export const en = {
   "ui.outline_ai_stopped": "Outline generation stopped.",
   "ui.outline_ai_filled": "{0} headings filled in below. Edit them before adding.",
   "ui.ai_mode": "AI mode",
-  "ui.ai_mode_hint": "No web: answers from the model's own knowledge and your sources, faster. Use web when the topic is new or obscure.",
+  "ui.ai_mode_hint":
+    "No web: answers from the model's own knowledge and your sources, faster. Use web when the topic is new or obscure.",
   "ui.ai_mode_hint_standard": "Web: searches the web and may add images, so it takes longer.",
   "ui.ai_mode_quick_desc": "a short overview from the model's knowledge and your sources, without the web",
   "ui.no_web_checked": "No web check",

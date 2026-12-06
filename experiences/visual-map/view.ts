@@ -18066,7 +18066,13 @@ export class VisualAgentMapView extends ItemView {
       nodeId: node.id,
       mapId: map?.id ?? "",
       mapPath: this.path,
-      session: { turns: [], mode: map?.aiWebMode ?? DEFAULT_MAP_AI_MODE, running: false, draftKind: null, draftText: "" },
+      session: {
+        turns: [],
+        mode: map?.aiWebMode ?? DEFAULT_MAP_AI_MODE,
+        running: false,
+        draftKind: null,
+        draftText: ""
+      },
       watchers: new Set(),
       runningTurnId: null
     };

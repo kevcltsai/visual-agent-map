@@ -11871,7 +11871,7 @@ integrationTest('M3: a chat research_standard on several cards makes the researc
   eq([...plans[0].request.nodes.filter(node => node.role !== 'outside').map(node => node.id)].sort(), [h.ids.a, h.ids.c].sort());
   sent.finishAll();
 });
-integrationTest('M3: "continue the unfinished" after a stop makes a new plan once, before its first card, with the user words', async () => {
+integrationTest('M3: "continue the unfinished" after a stop follows the stored plan without a new planning call', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
   const sent = researchRuns(h), plans = countPlans(h, sent);
   h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a, h.ids.c] })], rejected: [] });
@@ -11883,10 +11883,11 @@ integrationTest('M3: "continue the unfinished" after a stop makes a new plan onc
   await until(() => chat.messages.at(-1)?.batch?.ended === true);
   const message = chat.messages.at(-1), before = sent.runs.length;
   await h.view.rerunChatBatch(message);
-  await until(() => plans.length === 2 && sent.runs.length > before);
-  assert.equal(plans.length, 2, 'the second round plans once more, not more');
-  assert.equal(plans[1].runsBefore, before, 'before the first card of the second round');
-  assert.ok(JSON.stringify(plans[1].request.userWords).includes('research a and c with care'), 'the user\'s words reach the second plan');
+  await until(() => sent.runs.length > before);
+  assert.equal(plans.length, 1, 'the stored plan is complete and nothing new was asked: no second planning call');
+  const next = sent.runs[before], stored = await h.repo.readPlanBlock(h.view.map.nodes.find(node => node.id === next.id).path);
+  const question = stored.lines[stored.lines.indexOf('> **This card answers**') + 1].slice(2);
+  assert.ok(question && next.options.planBrief.includes(question), 'the second round follows the question stored in the note');
   h.view.stopMultiResearch(); sent.finishAll();
 });
 

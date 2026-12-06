@@ -234,7 +234,7 @@ test('two batches never share plans or reported values', async () => {
   assert.match(brief, /has no figure yet; do not estimate/);
 });
 
-test('one card left on a retry is not planned and runs on the original requirements', async () => {
+test('one card left on a retry is not planned again: it follows its stored plan and keeps the original requirements', async () => {
   const h = await harness({ plan: goodPlan });
   h.select(allIds(h));
   await startRaw(h);
@@ -247,7 +247,7 @@ test('one card left on a retry is not planned and runs on the original requireme
   assert.equal(h.planCalls.length, 0, 'a single card is not planned');
   assert.equal(h.asks.length, 1);
   assert.ok(h.asks[0].task.includes(RAW), 'the original requirements are used');
-  assert.equal(h.asks[0].planBrief, undefined);
+  assert.match(h.asks[0].planBrief, /Q Kid1/, 'the outline the first run stored in the note');
 });
 
 test('a retry of two cards plans again with the original requirements and the kept words', async () => {

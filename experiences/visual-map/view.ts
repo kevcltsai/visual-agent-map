@@ -19038,7 +19038,16 @@ export class VisualAgentMapView extends ItemView {
       // A chosen depth over a deeper subtree: the subtopics below are handled first, one step after the other, then the root.
       let chain: SubtreeChainOutcome | null = null;
       if (depth !== undefined && subtreeStats(this.subtreePlanNodes(), node.id).levels > 1) {
-        chain = await this.runSubtreeChain(entry, node, language, controller, steers, depth, live);
+        chain = await this.runSubtreeChain(
+          entry,
+          node,
+          language,
+          controller,
+          steers,
+          depth,
+          live,
+          oneTimeMediaFrom(text)
+        );
         if (chain.halt) {
           endHooks();
           if (chain.halt === "failed")
@@ -19073,7 +19082,18 @@ export class VisualAgentMapView extends ItemView {
         for (const child of toResearch) {
           if (controller.signal.aborted || !live()) break;
           const childNote = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
-          const done = await this.runTopicChatResearch(child, childNote, language, "", controller.signal);
+          const done = await this.runTopicChatResearch(
+            child,
+            childNote,
+            language,
+            "",
+            controller.signal,
+            undefined,
+            undefined,
+            undefined,
+            true,
+            oneTimeMediaFrom(text)
+          );
           if (done.result) researchedFirst++;
         }
         if (controller.signal.aborted) {
@@ -19196,7 +19216,8 @@ export class VisualAgentMapView extends ItemView {
     controller: AbortController,
     steers: TopicChatSteers,
     depth: IntegrationDepth,
-    live: () => boolean
+    live: () => boolean,
+    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {}
   ): Promise<SubtreeChainOutcome> {
     const plan = this.subtreePlanNodes();
     const steps: Array<{ kind: "research" | "integrate"; id: string }> = [];
@@ -19249,7 +19270,8 @@ export class VisualAgentMapView extends ItemView {
             undefined,
             undefined,
             undefined,
-            false
+            false,
+            once
           );
           if (done.result) outcome.done++;
         } else {

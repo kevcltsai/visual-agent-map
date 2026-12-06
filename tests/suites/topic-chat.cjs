@@ -2247,6 +2247,20 @@ integrationTest('topic chat bottom-up: deepest parent first, the root last, no r
   assert.equal(text, t('ui.topic_chat_subtree_done_0_1_2', 4, 4, 3));
 });
 
+integrationTest('topic chat synthesize: "這次不要找圖" also turns images off for the subtopic research done first; without it the setting applies', async () => {
+  for (const [text, expected] of [['整合，這次不要找圖', 'off'], ['整合', 'on']]) {
+    const h = await harness(); h.flatten(); const calls = stubResearch(h); h.plugin.settings.mapChatFindImages = true;
+    h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
+    const load0 = h.view.hydrate;
+    h.view.hydrate = async () => { await load0(); h.view.notes.get(h.ids.a).status = 'completed'; h.view.notes.get(h.ids.b).status = 'error'; };
+    await h.view.hydrate();
+    await h.host('root').submit('synthesize', text); await waitFor(() => calls.length === 1);
+    assert.equal(calls[0].node.id, h.ids.b); assert.equal(calls[0].request.visualMode, expected, text);
+    calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve();
+    await waitFor(() => !h.entry('root').session.running);
+  }
+});
+
 integrationTest('topic chat research-first: the unresearched leaves are researched in the chat mode (deepest first), then bottom-up', async () => {
   const h = await harness(); await deepen(h); const { steps, research } = stubChain(h);
   await startDeep(h, 'research-first');

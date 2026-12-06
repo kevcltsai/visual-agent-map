@@ -225,3 +225,21 @@ test('brief: hostile text in plan fields and reports cannot start a heading, a q
 test('brief: an unknown card id gives an empty brief instead of throwing', () => {
   assert.equal(briefFor('nope'), '');
 });
+
+// ---- P2 prompt gaps (A) ----
+test('brief: the other-cards figures section forbids computing, estimating or looking up a value, in both languages', () => {
+  const en = briefFor('l3');
+  const enHead = en.split('\n').find(line => line.startsWith('Figures owned by other cards'));
+  assert.ok(/do not compute, estimate or look up/i.test(enHead) && /only link the owner card and write no number/i.test(enHead), enHead);
+  const zh = briefFor('l3', { language: 'zh-TW' });
+  const zhHead = zh.split('\n').find(line => line.startsWith('別張卡負責的數字'));
+  assert.ok(zhHead.includes('不得在這張卡計算、估算或另查一個值') && zhHead.includes('沒有值就只連過去、不寫數字'), zhHead);
+});
+test('step: the planning prompt names the roles consistently and carries the calculation and integrate rules', () => {
+  const prompt = S.researchPlanStep.render(request());
+  assert.ok(!/in "batch"|mode "research"|mode "integrate"/.test(prompt), 'no stale batch/mode wording');
+  for (const text of ['role "research"', 'role "integrate"', 'role "outside"']) assert.ok(prompt.includes(text), text);
+  assert.ok(/calculates something must list, in "needs"/.test(prompt));
+  assert.ok(/calculated from other figures/.test(prompt) && /one owner/.test(prompt));
+  assert.ok(/never asked for a new number or a calculation/.test(prompt));
+});

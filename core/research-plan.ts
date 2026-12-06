@@ -17,7 +17,8 @@ const LABELS = {
     point: "要點：",
     ask: "額外要求：",
     own: "這張卡負責的數字（只有這張卡查或算）：",
-    others: "別張卡負責的數字：",
+    others:
+      "別張卡負責的數字（不得在這張卡計算、估算或另查一個值；有已回報的值就照引並連到負責卡，沒有值就只連過去、不寫數字）：",
     owner: "負責卡",
     gapHead: "缺這一塊，",
     gapTail: "不得自行估算，請寫明缺哪一張"
@@ -31,7 +32,8 @@ const LABELS = {
     point: "Point to cover:",
     ask: "Extra request:",
     own: "Own figures (only this card finds or computes them):",
-    others: "Figures owned by other cards:",
+    others:
+      "Figures owned by other cards (do not compute, estimate or look up a value for them in this card; when a reported value is given, quote it as given and link the owner card; when none is given, only link the owner card and write no number):",
     owner: "owner",
     gapHead: "Missing. ",
     gapTail: "Do not estimate; state which card is missing"

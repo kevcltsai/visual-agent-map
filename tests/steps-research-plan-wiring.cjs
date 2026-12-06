@@ -30,7 +30,14 @@ async function harness({ children = 2, extraTree = false, plan, ask } = {}) {
   await repo.saveMap(MAP, mapDoc);
   const asks = [], planCalls = [], order = [];
   let active = 0, peak = 0;
-  const researchPlan = { plan: async (request, signal) => { order.push('plan'); planCalls.push(request); return plan(request, signal, planCalls.length); } };
+  const researchPlan = { plan: async (request, signal) => {
+    order.push('plan'); planCalls.push(request);
+    const made = await plan(request, signal, planCalls.length);
+    // The plan takes a while: a research call that starts before 'plan-done' started without waiting for it.
+    await new Promise(resolve => setImmediate(resolve));
+    order.push('plan-done');
+    return made;
+  } };
   const host = withExpansionCoordinator({
     repo, settings: { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low' }, running: new Set(),
     pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {},
@@ -84,6 +91,7 @@ test('the plan is made before any research call; the raw direction never reaches
   await startRaw(h);
   await h.finished();
   assert.equal(h.order[0], 'plan');
+  assert.ok(h.order.indexOf('plan-done') < h.order.findIndex(entry => entry.startsWith('ask:')), 'the plan is finished before any research call');
   assert.equal(h.planCalls.length, 1, 'one plan for the one tree');
   assert.equal(h.planCalls[0].requirements, RAW, 'the plan request alone has the raw words');
   assert.deepEqual(plain(h.planCalls[0].userWords), ['user said https://example.com/page']);
@@ -133,7 +141,7 @@ test('the integration that writes nothing is a failed card, not a success', asyn
   assert.equal(h.view.planBriefs.size, 0, 'the brief is dropped when the run ends');
 });
 
-test('rewrite reaches the integration; without it the integration picks its own update mode; the brief is not kept in the task options', async () => {
+test('rewrite writes the parent whole; without it the parent keeps the update mode the user set (never turned into fresh); the brief is not kept in the task options', async () => {
   for (const rewrite of [true, false]) {
     const h = await harness({ plan: goodPlan });
     h.select(allIds(h));
@@ -141,8 +149,40 @@ test('rewrite reaches the integration; without it the integration picks its own 
     await h.finished();
     const synth = h.asks.find(e => e.mode === 'synthesize');
     assert.ok(synth, 'the parent integrated');
-    assert.equal(synth.updateMode, 'fresh', rewrite ? 'rewrite writes whole' : 'an unset style integrates whole');
+    assert.equal(synth.updateMode, rewrite ? 'fresh' : 'merge', rewrite ? 'rewrite writes whole' : 'no rewrite keeps the update mode the user has (merge when none is set)');
   }
+});
+
+test('a parent of a batch runs the update mode the user chose (top), and rewrite still writes it whole', async () => {
+  for (const rewrite of [false, true]) {
+    const h = await harness({ plan: goodPlan });
+    const original = h.view.detailTemplateFor.bind(h.view);
+    h.view.detailTemplateFor = async (...args) => ({ ...(await original(...args)), updateMode: 'top' });
+    h.select(allIds(h));
+    await startRaw(h, rewrite ? { rewrite: true } : {});
+    await h.finished();
+    assert.equal(h.asks.find(e => e.mode === 'synthesize').updateMode, rewrite ? 'fresh' : 'top');
+  }
+});
+
+test('a card locked for the AI while the batch runs is not written: the research card and the integrated parent both keep their notes', async () => {
+  const h = await harness({ plan: goodPlan, ask: async entry => {
+    // Locked straight in the note while the card is being asked (another device, a hand edit): only the write fence can stop it.
+    const target = [...h.kids, h.root].find(node => node.path.endsWith(`/${entry.title}.md`));
+    if (entry.title === 'Kid2' || entry.title === 'Root') await h.repo.writeAiLocked(target.path, true);
+    return { summary: 'WRITTEN-SUMMARY', detail: 'WRITTEN-DETAIL', visualReferences: [], suggestions: [] };
+  } });
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  for (const node of [h.kids[1], h.root]) {
+    const note = await h.repo.readNote(node.path);
+    assert.notEqual(note.summary, 'WRITTEN-SUMMARY', `${node.path} not written`);
+    assert.equal(note.detail.includes('WRITTEN-DETAIL'), false);
+    assert.notEqual(note.status, 'running');
+  }
+  assert.equal((await h.repo.readNote(h.kids[0].path)).summary, 'WRITTEN-SUMMARY', 'the unlocked card is written');
+  assert.equal(h.state().failures.length, 2, 'the two locked cards are failed, not succeeded');
 });
 
 test('the plan failing twice starts no research; every card is failed and the chat is told so', async () => {
@@ -283,4 +323,118 @@ test('the conversation words reach the plan: the chat helper reads user messages
   const h = await harness({ plan: goodPlan });
   h.view.chat = { transcript: () => [{ role: 'user', text: 'one' }, { role: 'assistant', text: 'no' }, { role: 'user', text: 'auto', auto: true }, { role: 'user', text: 'two', steers: [{ text: 'three' }] }] };
   assert.deepEqual(h.view.chatUserWords(), ['one', 'two', 'three']);
+});
+
+// ---- P3c: research all ----
+const RA_KEY = `research-all-leaves:${MAP}`;
+const raFinished = h => until(() => h.state2()?.status && h.state2().status !== 'running');
+async function raHarness(options) {
+  const h = await harness(options);
+  h.view.readMapSourceGroups = async () => [];
+  // The fake vault write does not move the view's notes: hydrate marks the cards that were researched or integrated as completed.
+  h.view.hydrate = async () => {
+    for (const entry of h.asks) for (const [id, note] of h.view.notes) if (note.title === entry.title) note.status = 'completed';
+  };
+  h.state2 = () => h.host.expansionBatches.get(RA_KEY);
+  h.restore = () => {};
+  return h;
+}
+const lastNotice = () => String(notices.at(-1));
+
+test('research all: one plan before any research, the leaf batch does not plan again, the parent integrates last with its brief, the session is ended', async () => {
+  const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
+  try {
+    notices.length = 0;
+    await h.view.startResearchAll();
+    assert.equal(h.planCalls.length, 1, 'the plan is made once for the whole run');
+    assert.equal(h.order[0], 'plan');
+    assert.ok(h.order.indexOf('plan-done') < h.order.findIndex(entry => entry.startsWith('ask:')), 'the plan is finished before any research call');
+    assert.equal(h.planCalls[0].requirements, '');
+    assert.deepEqual(h.asks.map(e => `${e.mode}:${e.title}`), ['task:Kid1', 'task:Kid2', 'synthesize:Root']);
+    assert.match(h.asks.find(e => e.title === 'Kid2').planBrief, /42/, 'the dependant gets the owner value');
+    assert.ok(h.asks.at(-1).planBrief.includes('Q Root'), 'the parent integration carries its brief');
+    assert.match(lastNotice(), /3 done, 0 skipped, 0 failed/);
+  } finally { h.restore(); }
+});
+
+test('research all keeps its own update mode for the integration (a style that sets none integrates whole)', async () => {
+  const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
+  try {
+    await h.view.startResearchAll();
+    assert.equal(h.asks.find(e => e.mode === 'synthesize').updateMode, 'fresh');
+  } finally { h.restore(); }
+});
+
+test('research all: the plan fails twice: no research, no integration, the covered cards are failed, the reason is told', async () => {
+  const rp = load('core/research-plan-service.ts');
+  const h = await raHarness({ plan: () => assert.fail('replaced') });
+  try {
+    h.host.researchPlan = new rp.ResearchPlanService(async () => { throw new Error('plan runner down'); });
+    notices.length = 0;
+    await h.view.startResearchAll();
+    assert.equal(h.asks.length, 0);
+    assert.ok(notices.some(text => String(text).includes('plan runner down')), 'the reason is shown');
+    assert.match(lastNotice(), /0 done, 0 skipped, 3 failed/);
+  } finally { h.restore(); }
+});
+
+test('research all: stopped while the plan is made: stopped, no research', async () => {
+  let seen;
+  const h = await raHarness({ plan: (_request, signal) => new Promise((_resolve, reject) => { seen = signal; signal.addEventListener('abort', () => reject(Object.assign(new Error('stopped'), { code: 'stopped' }))); }) });
+  try {
+    notices.length = 0;
+    const run = h.view.startResearchAll();
+    await until(() => seen);
+    h.view.stopResearchAll();
+    await run;
+    assert.equal(h.asks.length, 0);
+    assert.match(lastNotice(), /stopped: 0 done, 0 skipped, 0 failed/);
+  } finally { h.restore(); }
+});
+
+test('research all: closing the view while the plan is made: no research', async () => {
+  let seen;
+  const h = await raHarness({ plan: (_request, signal) => new Promise((_resolve, reject) => { seen = signal; signal.addEventListener('abort', () => reject(Object.assign(new Error('stopped'), { code: 'stopped' }))); }) });
+  try {
+    const run = h.view.startResearchAll();
+    await until(() => seen);
+    await h.view.onClose().catch(() => {});
+    await run;
+    assert.equal(seen.aborted, true);
+    assert.equal(h.asks.length, 0);
+  } finally { h.restore(); }
+});
+
+test('research all: a tree with one card is not planned and runs as before; a second tree with several is planned', async () => {
+  const h = await raHarness({ children: 2, extraTree: true, plan: goodPlan, ask: reportFig1 });
+  try {
+    // OtherKid is researched already: its parent is the only card of that tree (one integrating parent).
+    h.view.notes.get(h.otherKid.id).status = 'completed';
+    await h.view.startResearchAll();
+    assert.equal(h.planCalls.length, 1, 'only the tree with several cards is planned');
+    const lone = h.asks.find(e => e.title === 'Other');
+    assert.equal(lone.mode, 'synthesize');
+    assert.equal(lone.planBrief, undefined);
+  } finally { h.restore(); }
+});
+
+test('research all: the usage notice comes before the plan', async () => {
+  const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
+  try {
+    const original = h.host.confirmAiUsage;
+    h.host.confirmAiUsage = async (model, run) => { h.order.push('confirm'); return original(model, run); };
+    await h.view.startResearchAll();
+    assert.ok(h.order.indexOf('confirm') < h.order.indexOf('plan'), 'confirm first');
+  } finally { h.restore(); }
+});
+
+test('research all: a usage notice that is refused starts nothing and plans nothing', async () => {
+  const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
+  try {
+    h.host.confirmAiUsage = async () => false;
+    notices.length = 0;
+    await h.view.startResearchAll();
+    assert.equal(h.planCalls.length, 0);
+    assert.equal(h.asks.length, 0);
+  } finally { h.restore(); }
 });

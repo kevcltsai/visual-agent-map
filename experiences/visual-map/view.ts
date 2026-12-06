@@ -281,7 +281,9 @@ import {
   researchAllMenu,
   runResearchAll,
   type ResearchAllLeafOutcome,
-  type ResearchAllPorts
+  type ResearchAllPlanOutcome,
+  type ResearchAllPorts,
+  type ResearchAllResult
 } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
@@ -749,7 +751,8 @@ import {
 } from "./book-pipeline-start-modal";
 import { bookRerunMenuReason, chapterPagesOf, chapterPagesPlan } from "./book-pipeline-rerun";
 import { chatResearchReferenceGroups, type ResearchRequestWithReferences } from "./chat-research-sources";
-import { batchPlanModes, planBatchTrees, type ResearchPlanSession } from "../../core/research-plan";
+import type { ResearchPlanRequest } from "../../core/steps/research-plan/step";
+import { batchPlanModes, planBatchTrees, plannedCardCount, type ResearchPlanSession } from "../../core/research-plan";
 import { StructureReviewModal } from "./structure-review-modal";
 import {
   buildStructureReviewNodes,
@@ -22473,11 +22476,36 @@ export class VisualAgentMapView extends ItemView {
   private researchAllLeafKey(): string {
     return `research-all-leaves:${this.path}`;
   }
+  /** The fields every plan request of this map shares. */
+  private planRequestBase(
+    model: string,
+    languageSource: ReturnType<VisualAgentMapView["batchLanguageSource"]>
+  ): Pick<ResearchPlanRequest, "usageMapPath" | "language" | "contentLanguage" | "model" | "reasoning"> {
+    return {
+      ...this.usageMapField(),
+      language: this.plugin.settings.language,
+      contentLanguage: outputLanguageForMap(
+        languageSource ?? this.map,
+        this.plugin.settings.language,
+        this.map?.title ?? ""
+      ),
+      model,
+      reasoning: this.plugin.currentModelChoice().reasoning
+    };
+  }
+  /** Tells why a research plan could not be made (a stop says nothing). */
+  private noticePlanFailure(error: unknown, signal: AbortSignal): void {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code === "stopped" || signal.aborted) return;
+    new Notice(
+      code === "over_budget" ? t("ui.research_plan_too_large") : t("ui.research_plan_failed_0", errorMessage(error))
+    );
+  }
   /** A research plan still being made stops with the view: no card starts after it. */
   private stopPlanning(): void {
     for (const planning of this.planningBatches) this.plugin.expansionCoordinator?.stop(planning);
   }
-    /** Stops 全部研究 on this map: the chain's controller, and its own leaf batch through the coordinator (processes killed, nothing written after). */
+  /** Stops 全部研究 on this map: the chain's controller, and its own leaf batch through the coordinator (processes killed, nothing written after). */
   private stopResearchAll(): void {
     this.researchAllRuns.stop(this.researchAllKey());
     this.plugin.expansionCoordinator?.stop(this.researchAllLeafKey());
@@ -22507,7 +22535,40 @@ export class VisualAgentMapView extends ItemView {
         // A stop (or a read failure) while the sources are read: no sources; the chain halts on the signal below.
       }
       if (controller.signal.aborted) return void new Notice(t("ui.research_all_stopped_0_1_2", 0, 0, 0));
+      // The research plan of this run: made once by the plan port, shared by the leaf batches and the parents' integrations, and
+      // ended however the run ends.
+      let session: ResearchPlanSession | undefined;
       const ports: ResearchAllPorts = {
+        plan: async (cards, planSignal) => {
+          let outcome: ResearchAllPlanOutcome = { kind: "planned" };
+          // The usage notice comes first (once per model: the batches after it do not ask again).
+          const confirmed = await this.plugin.confirmAiUsage(this.currentModelId(), async () => {
+            const tree = this.subtreePlanNodes();
+            const ids = [...cards.research, ...cards.integrate];
+            try {
+              session = await planBatchTrees(
+                this.plugin.researchPlan,
+                {
+                  nodes: tree,
+                  describe: id => this.describeForReview(id),
+                  modes: batchPlanModes(tree, ids, new Set(tree.filter(item => item.researched).map(item => item.id))),
+                  requirements: "",
+                  userWords: [],
+                  base: this.planRequestBase(this.currentModelId(), this.batchLanguageSource())
+                },
+                planSignal
+              );
+            } catch (error) {
+              this.noticePlanFailure(error, planSignal);
+              const code = (error as { code?: unknown } | null)?.code;
+              outcome =
+                code === "stopped" || planSignal.aborted
+                  ? { kind: "stopped" }
+                  : { kind: "failed", cards: plannedCardCount(tree, ids) };
+            }
+          });
+          return confirmed ? outcome : { kind: "not_started" };
+        },
         nodes: () => this.subtreePlanNodes(),
         live,
         research: (ids, signal) =>
@@ -22536,7 +22597,8 @@ export class VisualAgentMapView extends ItemView {
               signal,
               undefined,
               ids,
-              this.researchAllLeafKey()
+              this.researchAllLeafKey(),
+              session ? { session } : undefined
             );
           }),
         refresh: async () => {
@@ -22551,12 +22613,28 @@ export class VisualAgentMapView extends ItemView {
         integrate: async (id, signal) => {
           const node = this.map?.nodes.find(item => item.id === id);
           if (!node) return "none";
-          const done = await this.integrateSubtree(node, signal, referenceGroups);
+          // A planned parent gets its brief now, when it starts: the cards under it have reported by this point.
+          let planBrief = "";
+          if (session?.modeOf(id) === "integrate") {
+            const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+            planBrief = session.brief(
+              id,
+              cardId =>
+                this.notes.get(cardId)?.title ?? this.map?.nodes.find(item => item.id === cardId)?.path ?? cardId,
+              cardOutputLanguage(this.map, this.plugin.settings.language, note.title, existingNoteLanguage(note))
+            );
+          }
+          const done = await this.integrateSubtree(node, signal, referenceGroups, planBrief ? { planBrief } : {});
           if (live()) await this.hydrate();
           return done.outcome;
         }
       };
-      const result = await runResearchAll(ports, controller.signal);
+      let result: ResearchAllResult;
+      try {
+        result = await runResearchAll(ports, controller.signal);
+      } finally {
+        session?.end();
+      }
       if (result.notStarted) new Notice(t("ui.research_all_not_started"));
       else
         new Notice(
@@ -22825,31 +22903,19 @@ export class VisualAgentMapView extends ItemView {
                             {
                               nodes: tree,
                               describe: id => this.describeForReview(id),
-                              modes: batchPlanModes(tree, batchIds, new Set(tree.filter(item => item.researched).map(item => item.id))),
+                              modes: batchPlanModes(
+                                tree,
+                                batchIds,
+                                new Set(tree.filter(item => item.researched).map(item => item.id))
+                              ),
                               requirements: request.requirements,
                               userWords: plan?.userWords ?? [],
-                              base: {
-                                ...this.usageMapField(),
-                                language: this.plugin.settings.language,
-                                contentLanguage: outputLanguageForMap(
-                                  languageSource ?? this.map,
-                                  this.plugin.settings.language,
-                                  this.map?.title ?? ""
-                                ),
-                                model: modelId,
-                                reasoning: this.plugin.currentModelChoice().reasoning
-                              }
+                              base: this.planRequestBase(modelId, languageSource)
                             },
                             planSignal
                           );
                         } catch (error) {
-                          const code = (error as { code?: unknown } | null)?.code;
-                          if (code !== "stopped" && !planSignal.aborted)
-                            new Notice(
-                              code === "over_budget"
-                                ? t("ui.research_plan_too_large")
-                                : t("ui.research_plan_failed_0", errorMessage(error))
-                            );
+                          this.noticePlanFailure(error, planSignal);
                           throw error;
                         } finally {
                           this.planningBatches.delete(key);
@@ -22905,6 +22971,7 @@ export class VisualAgentMapView extends ItemView {
                   accepted();
                   const integrated = await this.integrateSubtree(child, batchSignal, sources.groups, {
                     planBrief: brief,
+                    keepUpdateMode: true,
                     ...(request.rewrite ? { rewrite: true } : {}),
                     ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
                     ...(choices.runOnce ? { runOnce: choices.runOnce } : {})
@@ -22927,9 +22994,7 @@ export class VisualAgentMapView extends ItemView {
                     gate,
                     languageSource,
                     undefined,
-                    planned
-                      ? { brief, figureNames: session!.figureNamesOf(child.id) }
-                      : undefined
+                    planned ? { brief, figureNames: session!.figureNamesOf(child.id) } : undefined
                   );
               } catch (error) {
                 come({
@@ -23549,7 +23614,14 @@ export class VisualAgentMapView extends ItemView {
     node: MapNode,
     signal: AbortSignal,
     referenceGroups: ReferenceGroup[],
-    extra: { planBrief?: string; rewrite?: boolean; noteStyle?: TaskOptions["noteStyle"]; runOnce?: TaskOptions["runOnce"] } = {}
+    extra: {
+      planBrief?: string;
+      rewrite?: boolean;
+      /** A planned batch's parent: no rewrite means the user's own update mode, never the fresh that research all's integration picks. */
+      keepUpdateMode?: boolean;
+      noteStyle?: TaskOptions["noteStyle"];
+      runOnce?: TaskOptions["runOnce"];
+    } = {}
   ): Promise<{ outcome: "written" | "failed" | "none"; message?: string }> {
     let written = false;
     let failedRun = false;
@@ -23566,6 +23638,7 @@ export class VisualAgentMapView extends ItemView {
           signal,
           onProgress: () => {},
           ...(extra.rewrite ? { updateMode: "fresh" as const } : {}),
+          ...(extra.keepUpdateMode ? { keepUpdateMode: true } : {}),
           ...(extra.noteStyle ? { noteStyle: extra.noteStyle } : {}),
           ...(extra.runOnce ? { runOnce: extra.runOnce } : {})
         },
@@ -23589,7 +23662,11 @@ export class VisualAgentMapView extends ItemView {
     } finally {
       this.planBriefs.delete(node.path);
     }
-    return written ? { outcome: "written" } : failedRun ? { outcome: "failed", ...(message ? { message } : {}) } : { outcome: "none" };
+    return written
+      ? { outcome: "written" }
+      : failedRun
+        ? { outcome: "failed", ...(message ? { message } : {}) }
+        : { outcome: "none" };
   }
   private async integrateChildren(
     node: MapNode,
@@ -23656,7 +23733,9 @@ export class VisualAgentMapView extends ItemView {
         );
         const detailTemplate = run.template;
         synthesisRun = run;
-        updateMode = options?.updateMode ?? (options?.subtreeIntegration ? integrationUpdateMode(run) : run.updateMode);
+        updateMode =
+          options?.updateMode ??
+          (options?.subtreeIntegration && !options.keepUpdateMode ? integrationUpdateMode(run) : run.updateMode);
         return {
           detailTemplate,
           updateMode,

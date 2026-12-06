@@ -272,6 +272,32 @@ export class ResearchPlanSession {
   }
 }
 
+/** The cards grouped by the root of their tree, in the order given. */
+export function groupByRoot(nodes: readonly TreeNode[], ids: readonly string[]): Map<string, string[]> {
+  const parentOf = new Map(nodes.map(node => [node.id, node.parentId]));
+  const rootOf = (id: string): string => {
+    const seen = new Set<string>();
+    let current = id;
+    for (; !seen.has(current);) {
+      seen.add(current);
+      const parent = parentOf.get(current);
+      if (parent === null || parent === undefined || !parentOf.has(parent)) break;
+      current = parent;
+    }
+    return current;
+  };
+  const groups = new Map<string, string[]>();
+  for (const id of ids) groups.set(rootOf(id), [...(groups.get(rootOf(id)) ?? []), id]);
+  return groups;
+}
+
+/** How many of these cards a plan covers: those in a tree with two or more of them. */
+export function plannedCardCount(nodes: readonly TreeNode[], ids: readonly string[]): number {
+  let count = 0;
+  for (const group of groupByRoot(nodes, ids).values()) if (group.length >= 2) count += group.length;
+  return count;
+}
+
 export interface PlanTreesInput {
   /** Every card of the map. */
   nodes: readonly TreeNode[];
@@ -293,20 +319,7 @@ export async function planBatchTrees(
   input: PlanTreesInput,
   signal: AbortSignal
 ): Promise<ResearchPlanSession> {
-  const parentOf = new Map(input.nodes.map(node => [node.id, node.parentId]));
-  const rootOf = (id: string): string => {
-    const seen = new Set<string>();
-    let current = id;
-    for (; !seen.has(current); ) {
-      seen.add(current);
-      const parent = parentOf.get(current);
-      if (parent === null || parent === undefined || !parentOf.has(parent)) break;
-      current = parent;
-    }
-    return current;
-  };
-  const groups = new Map<string, string[]>();
-  for (const id of input.modes.keys()) groups.set(rootOf(id), [...(groups.get(rootOf(id)) ?? []), id]);
+  const groups = groupByRoot(input.nodes, [...input.modes.keys()]);
   const session = new ResearchPlanSession();
   try {
     for (const [rootId, ids] of groups) {

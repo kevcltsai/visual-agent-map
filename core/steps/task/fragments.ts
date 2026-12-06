@@ -60,6 +60,8 @@ import LabelDetailTopZH from "./label-detail-top.zh.md";
 import LabelDetailTopEN from "./label-detail-top.en.md";
 import JsonZH from "./json.zh.md";
 import JsonEN from "./json.en.md";
+import JsonPreviewZH from "./json-preview.zh.md";
+import JsonPreviewEN from "./json-preview.en.md";
 import ArgumentEvidenceZH from "./argument-evidence.zh.md";
 import ArgumentEvidenceEN from "./argument-evidence.en.md";
 import ArgumentEvidenceContextZH from "./argument-evidence-context.zh.md";
@@ -133,6 +135,8 @@ export const SYNTHESIZE_TOP: FragmentPair = pair(SynthesizeTopZH, SynthesizeTopE
 export const SYNTHESIZE_FRESH: FragmentPair = pair(SynthesizeFreshZH, SynthesizeFreshEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
 export const JSON_CONTRACT: FragmentPair = pair(JsonZH, JsonEN);
+/** Added after the JSON contract only for a request that asks for the optional preview (see wantsNotePreview). */
+export const JSON_PREVIEW: FragmentPair = pair(JsonPreviewZH, JsonPreviewEN);
 /** The argument-map evidence research reply contract; a template with a `<<needs>>` placeholder (see assemble.ts). */
 export const ARGUMENT_EVIDENCE_CONTRACT: FragmentPair = pair(ArgumentEvidenceZH, ArgumentEvidenceEN);
 /** One sentence appended after the needs, only when a need carries a context (period and definitions). */

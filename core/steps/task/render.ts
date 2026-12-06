@@ -3,7 +3,7 @@ import type { TaskContext } from "../../../ai/types";
 import type { ContentLanguage } from "../../../i18n";
 import type { AiProviderId } from "../../../ai/providers/provider";
 
-export { isQuickTask, quickGuidance, readerFacingDetail } from "./prompt-policy";
+export { isQuickTask, quickGuidance, readerFacingDetail, wantsNotePreview } from "./prompt-policy";
 
 /** The task prompt with its segments and issues: the style selection today's request fields stand for, assembled step by step. */
 export function assembledTaskPrompt(

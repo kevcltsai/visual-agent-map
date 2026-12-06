@@ -188,12 +188,14 @@ export function parseAiResult(
     detail?: unknown;
     suggestions?: unknown;
     visualReferences?: unknown;
+    preview?: unknown;
     argumentEvidence?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
     summary?: unknown;
     detail?: unknown;
     suggestions?: unknown;
     visualReferences?: unknown;
+    preview?: unknown;
     argumentEvidence?: unknown;
   };
   if (typeof parsed.summary !== "string" || typeof parsed.detail !== "string")
@@ -242,6 +244,10 @@ export function parseAiResult(
     detail: wikimediaThumbnails(neutralizeUnsafeMermaid(parsed.detail.trim())),
     suggestions,
     visualReferences,
+    // Optional: only non-empty text counts; absent, null, empty or any other type is no preview, never an error.
+    ...(typeof parsed.preview === "string" && parsed.preview.trim()
+      ? { preview: wikimediaThumbnails(parsed.preview.trim()) }
+      : {}),
     ...(argumentEvidenceNeedIds
       ? { argumentEvidence: parseArgumentEvidence(parsed.argumentEvidence, argumentEvidenceNeedIds) }
       : {})

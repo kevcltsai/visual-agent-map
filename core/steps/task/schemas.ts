@@ -2,6 +2,7 @@ import type { TaskContext } from "../../../ai/types";
 import SummaryDescription from "./schema-summary-description.md";
 import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
+import { wantsNotePreview } from "./prompt-policy";
 import baseResponseSchema from "../../../response-schema.json";
 import { instructionLanguageOf, languagePromptName, translate, type ContentLanguage } from "../../../i18n";
 
@@ -106,5 +107,10 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
+  // Optional and last: not in `required`, so a reply without it stays valid (Codex strict output turns it into a nullable field).
+  if (wantsNotePreview(context))
+    return {
+      schema: { ...responseSchema, properties: { ...responseSchema.properties, preview: { type: "string" } } }
+    };
   return { schema: responseSchema };
 }

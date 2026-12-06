@@ -140,3 +140,25 @@ test('linkOnly (a planned run): every line kind carries its missing links alone,
   assert.equal(/42M|7%|Numbered|last year/.test(out), false, out);
   assert.match(out, /#### Sources from earlier research\n\n- \[A\]\(https:\/\/a\.example\)/);
 });
+
+// R3-5 / R3-7: a planned run (linkOnly) cuts an address with findUrls and takes the shorter reading; an unplanned run is as it always was.
+const linkOnly = (previous, next = 'New text.') => JSON.parse(JSON.stringify(mod.carriedSourceLines([previous], [next], { linkOnly: true })));
+test('R3-5: a planned run carries a bare address without the Chinese text (and the old figure) that follows it', () => {
+  assert.deepEqual(linkOnly('參考 https://a.example/r的租金是8萬元'), ['- <https://a.example/r>']);
+  assert.deepEqual(linkOnly('參考 https://a.example/r，租金是8萬元。'), ['- <https://a.example/r>']);
+  assert.deepEqual(linkOnly('| 租金 | https://a.example/r（月租8萬） |'), ['- <https://a.example/r>']);
+  assert.deepEqual(linkOnly('[^1]: 年報8萬 https://a.example/r。'), ['- <https://a.example/r>']);
+});
+test('R3-5: the same address before other Chinese text, or already in the new text, is carried once or not at all', () => {
+  assert.deepEqual(linkOnly('https://a.example/r的租金8萬\n\nhttps://a.example/r的人力9萬'), ['- <https://a.example/r>']);
+  assert.deepEqual(linkOnly('https://a.example/r的租金8萬', '見 [報告](https://a.example/r)。'), []);
+  assert.deepEqual(linkOnly('https://a.example/r', '見 https://a.example/r的新資料'), []);
+});
+test('R3-5: a delimited address is whole, and every link of a line is carried in its order', () => {
+  assert.deepEqual(linkOnly('<https://a.example/咖啡> 與 [百科](https://b.example/Foo_(bar)) 與 ![圖](https://c.example/x.png)，另見 [[筆記 A]] https://d.example/p_(q).'),
+    ['- <https://a.example/咖啡>', '- [百科](https://b.example/Foo_(bar))', '- [圖](https://c.example/x.png)', '- [[筆記 A]]', '- <https://d.example/p_(q)>']);
+});
+test('R3-7: an unplanned run keeps the address of a table row as it was written, end punctuation included', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(mod.carriedSourceLines(['| A | https://a.example/r. |'], ['New text.']))), ['- <https://a.example/r.>']);
+  assert.deepEqual(JSON.parse(JSON.stringify(mod.carriedSourceLines(['參考 https://a.example/r的租金是8萬元'], ['New text.']))), ['- 參考 https://a.example/r的租金是8萬元']);
+});

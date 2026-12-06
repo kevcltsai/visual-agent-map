@@ -2,6 +2,7 @@ import { sourcesHeadingKeys, type DetailTemplate } from "../../../ai/detail-temp
 import { fencedLines } from "../../../ai/markdown-blocks";
 import { type ContentLanguage, translateNote } from "../../../i18n";
 import { linksOf } from "../../evidence-tokens";
+import { findUrls } from "../../find-urls";
 
 /**
  * Deterministic carry-forward for the child synthesis write. The model rewrites the parent's Detail from the child
@@ -44,10 +45,39 @@ function linkTokens(line: string, wanted: (keys: string[]) => boolean): string[]
   for (const match of line.matchAll(TOKEN)) {
     const token = match[0];
     if (!wanted(keysOf(token))) continue;
-    if (/^<?https?:/.test(token)) out.push(`<${token.replace(/^<|>$/g, "").replace(/[.,;:!?]+$/, "")}>`);
+    if (/^<?https?:/.test(token)) out.push(`<${token.replace(/^<|>$/g, "")}>`);
     else out.push(token.replace(/^!/, ""));
   }
   return out;
+}
+
+/** Links whose own brackets say where they end: they are carried whole, whatever is in them. */
+const DELIMITED = /!?\[\[[^\]]+\]\]|!?\[[^\]]*\]\((?:[^()]|\([^()]*\))+\)|<https?:\/\/[^\s<>]+>/g;
+
+/** The links of a line in order: the text to carry, and every address it may stand for (the two readings of a bare address). */
+function lineLinks(line: string): { index: number; text: string; keys: string[] }[] {
+  const found: { index: number; text: string; keys: string[] }[] = [];
+  const rest = line.replace(DELIMITED, (token, index: number) => {
+    found.push({ index, text: token.replace(/^!/, ""), keys: keysOf(token) });
+    return " ".repeat(token.length);
+  });
+  // A bare address before Chinese text: the shorter reading, so the sentence (and its old figure) is not carried as address.
+  for (const { index, readings } of findUrls(rest))
+    found.push({ index, text: `<${readings.at(-1)}>`, keys: readings.flatMap(keysOf) });
+  return found.sort((a, b) => a.index - b.index);
+}
+
+/** A planned run: each link the new text lacks, once, without the text around it. */
+function carriedLinks(previousTexts: string[], nextTexts: string[]): string[] {
+  const links = (texts: string[]): ReturnType<typeof lineLinks> => texts.flatMap(outsideCode).flatMap(lineLinks);
+  const have = new Set(links(nextTexts).flatMap(link => link.keys));
+  const lines: string[] = [];
+  for (const { text, keys } of links(previousTexts)) {
+    if (!keys.length || keys.some(key => have.has(key))) continue;
+    for (const key of keys) have.add(key);
+    lines.push(`- ${text}`);
+  }
+  return lines;
 }
 
 export function carriedSourceLines(
@@ -55,6 +85,7 @@ export function carriedSourceLines(
   nextTexts: string[],
   options: { linkOnly?: boolean } = {}
 ): string[] {
+  if (options.linkOnly) return carriedLinks(previousTexts, nextTexts);
   const have = new Set(linksOf(nextTexts.flatMap(outsideCode)).keys());
   const missing = new Set([...linksOf(previousTexts.flatMap(outsideCode)).keys()].filter(key => !have.has(key)));
   if (!missing.size) return [];
@@ -68,8 +99,7 @@ export function carriedSourceLines(
     const keys = keysOf(line);
     if (!open(keys)) continue;
     const definition = /^[ \t]*\[\^[^\]\s]+\]:[ \t]*(.*)$/.exec(line);
-    if (options.linkOnly) for (const token of linkTokens(line, open)) add(`- ${token}`);
-    else if (definition) add(`- ${definition[1].trim()}`);
+    if (definition) add(`- ${definition[1].trim()}`);
     else if (/^[ \t]*(?:\||#{1,6}[ \t])/.test(line)) for (const token of linkTokens(line, open)) add(`- ${token}`);
     else add(plainLine(line));
     for (const key of keys) covered.add(key);

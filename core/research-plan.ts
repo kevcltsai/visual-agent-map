@@ -1,4 +1,5 @@
 import { instructionLanguageOf, type ContentLanguage } from "../i18n";
+import { findUrls } from "./find-urls";
 import { mentionsFullText } from "./full-text";
 import {
   buildResearchPlanNodes,
@@ -7,7 +8,6 @@ import {
   type PlanCard,
   type ResearchPlan,
   type ResearchPlanRequest,
-  findUrls,
   planLinks,
   type PlanLink
 } from "./steps/research-plan/step";

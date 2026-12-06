@@ -4888,13 +4888,13 @@ integrationTest('B2 shallow research: researching 12 new cards waits as a plan; 
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); await tick();
   assert.equal(started.length, 1); assert.equal(started[0].selected.length, 12); eq(started[0].request, standardRequest); assert.equal(h.view.map.nodes.length, 16);
 });
-integrationTest('find images (owner 2026-12-03, on by default): a chat research that names no mode looks for pictures; switched off it runs web without pictures', async () => {
+integrationTest('find images (owner 2026-12-03, on by default): a chat research that names no mode follows the setting for pictures (not marked as this chat request); switched off it runs web without pictures', async () => {
   const run = async on => {
     const h = await harness(); await h.view.hydrate(); if (on !== undefined) h.view.plugin.settings.mapChatFindImages = on; h.open(); const started = startedResearch(h);
     h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a] })], rejected: [] });
     h.type('research it'); await h.view.sendMapChat(); await until(() => started.length === 1); return started[0].request;
   };
-  const byDefault = await run(); assert.equal(byDefault.mapAiMode, 'standard'); assert.equal(byDefault.imageSearch, true);
+  const byDefault = await run(); assert.equal(byDefault.mapAiMode, 'standard'); assert.equal(byDefault.imageSearch, false, 'the setting decides images (modeOptions); the chat does not claim the request asked for them'); assert.equal(byDefault.imagesRequired, false);
   eq(await run(false), standardRequest);
 });
 integrationTest('B2 shallow research: 9 new cards researched are applied at once with no plan card', async () => {

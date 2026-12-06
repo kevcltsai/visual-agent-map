@@ -2959,7 +2959,7 @@ export const en = {
   "ui.settings_quality_all_on": "All on",
   "ui.settings_quality_all_off": "All off",
   "ui.settings_find_images_desc":
-    "In Standard research, also find pictures on the web and put them in the notes. Every research entry follows this setting; Quick research does not use the web, so it finds none.",
+    "Every research looks for pictures on the web and puts them in the notes. Off means none. A chat request can change this for one run only.",
   "ui.settings_find_images_cost": "More searches, takes longer",
   "ui.settings_quality_note":
     "All on / All off switch images, videos, diagrams, short research of new subtopics, reasoning and research depth. Model, time limit and call limit stay as you set them.",
@@ -2967,7 +2967,7 @@ export const en = {
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
   "ui.settings_find_videos_desc":
-    "In Standard research, also find helpful YouTube videos on the web and put them in the notes; only videos that were really opened and can play stay. Every research entry follows this setting; Quick research does not use the web, so it finds none.",
+    "Every research looks for helpful YouTube videos on the web and puts them in the notes; only videos that were really opened and can play stay. Off means none. A chat request can change this for one run only.",
   "ui.settings_find_videos_cost": "More searches, takes longer",
   "ui.settings_research_depth_name": "Research depth",
   "ui.settings_research_depth_desc":
@@ -2981,7 +2981,8 @@ export const en = {
     "After you expand a topic or import an outline, research each new topic once, briefly. This is the starting choice of the box in those windows; you can still change it for one run.",
   "ui.settings_auto_short_research_cost": "One extra AI call per new topic",
   "ui.settings_max_auto_calls_name": "Most AI calls in one automatic run",
-  "ui.settings_max_auto_calls_desc": "Map chat auto-apply and picture books stop at this many AI calls and ask you.",
+  "ui.settings_max_auto_calls_desc":
+    "Map chat automatic runs stop at this many AI calls and ask you. A picture book gets at least this many (large books are given more, based on their estimate).",
   "ui.settings_max_auto_calls_cost": "A higher limit finishes more in one go and can use more",
   "ui.settings_max_auto_calls_0": "{0} calls",
   "ui.settings_quality_note_style_note":

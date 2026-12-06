@@ -485,18 +485,6 @@ export interface ChatResearchRequest {
   /** The user explicitly asked for the whole note to be rewritten: this research replaces it ("fresh"). Present only when true. */
   rewrite?: true;
 }
-/**
- * The chat's "Find images while researching" switch: while it is on, every research the reply asks for looks for pictures too
- * (the model's `mode` field is ignored: every research may use the web).
- */
-export function withChatImages(actions: MapChatAction[], findImages: boolean): MapChatAction[] {
-  if (!findImages) return actions;
-  return actions.map(action =>
-    action.kind === "run_map_action" && action.action === "research_standard" && !action.images && !action.imagesOff
-      ? { ...action, images: true }
-      : action
-  );
-}
 /** The research options of a research (the view hands in `aiModeOptions("research")`; core does not import an experience). */
 export type ChatModeOptions = () => { researchMode: ResearchMode; researchDepth: ResearchDepth };
 /**

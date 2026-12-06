@@ -7,7 +7,7 @@ const { estimateTokens } = load('ai/context-builder.ts');
 const { MAP_CHAT_TOKEN_BUDGET, renderMapChatSteer, mapChatStep, parseMapChat, MAP_CHAT_SCHEMA, MAP_CHAT_ACTION_KINDS, MAP_RUN_ACTIONS, MapChatError } = load('core/steps/map-chat/step.ts');
 const { buildMapChatContext, contentHash, isMdStale, MAP_CHAT_MAP_TITLE_LIMIT } = load('core/map-chat-context.ts');
 const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
-const { estimateChatCalls, isInsideMapFolder, planFor, matchMapTitle, chatResearchRequest, withChatImages, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
+const { estimateChatCalls, isInsideMapFolder, planFor, matchMapTitle, chatResearchRequest, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
 const { guardMapChatWrite, normalizeVaultPath, applyMdEdit } = load('core/map-chat-guard.ts');
 const { mapChatSourceMaterial, mapSourcePaths, MAP_CHAT_SOURCE_CHAR_LIMIT } = load('core/map-chat-sources.ts');
 const { scrubReferenceGroups } = load('core/source-gateway.ts');
@@ -897,18 +897,6 @@ test('requirement change D-2026-12-02: a research request ignores the reply\'s m
     const ask = chatResearchRequest(act(fields), () => aiModeOptions());
     assert.equal(ask.mapAiMode, 'standard', JSON.stringify(fields)); assert.equal(ask.researchMode, 'research', JSON.stringify(fields));
   }
-});
-test('find images (owner 2026-12-03): on, a research looks for pictures; off, other actions and an already-true research are unchanged', () => {
-  const act = (fields = {}) => parse(reply(researchItem(fields))).actions[0];
-  const expand = parse(reply(item('run_map_action', { action: 'expand', nodeIds: ['a'] }))).actions[0];
-  const plainAct = act(), quick = act({ mode: 'quick' }), already = act({ images: true });
-  const list = [plainAct, quick, expand, already];
-  assert.equal(withChatImages(list, false), list, 'off: the same list');
-  const on = withChatImages(list, true);
-  assert.equal(on[0].images, true);
-  assert.equal(plainAct.images === true, false, 'the parsed action is not changed in place');
-  assert.equal(on[1].images, true, 'the reply\'s mode is ignored: the switch applies to every research');
-  assert.equal(on[2], expand, 'not a research'); assert.equal(on[3], already, 'already asks for pictures: the same object');
 });
 test('P1 prompt (zh and en): complete is defined, later steps are not promised, the old "building a tree needs no research" is gone, needsWeb is described', () => {
   const en = mapChatStep.render(request({ language: 'en' })), zh = mapChatStep.render(request({ language: 'zh-TW' }));

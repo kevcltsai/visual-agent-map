@@ -1543,6 +1543,16 @@ integrationTest('topic chat research: a one-time image/video override shows in t
   assert.equal((await plainRun).media, t('ui.research_media_line_0_1_2_3', t('ui.research_media_on'), t('ui.research_media_settings'), t('ui.research_media_off'), t('ui.research_media_settings')));
 });
 
+integrationTest('topic chat research button: "這次不要找圖" in the submitted text turns images off for this request and the result line says this chat request', async () => {
+  const h = await harness(); const calls = stubResearch(h);
+  h.plugin.settings.mapChatFindImages = true; h.plugin.settings.findVideos = false;
+  const host = h.host('a'); await host.submit('research', '這次不要找圖');
+  await waitFor(() => calls.length === 1);
+  assert.equal(calls[0].request.visualMode, 'off'); assert.equal(calls[0].request.videoMode, 'off', 'videos follow the setting (off)');
+  calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
+  assert.equal(h.entry('a').session.turns.at(-1).text, `${t('ui.topic_chat_research_done')} ${t('ui.research_media_line_0_1_2_3', t('ui.research_media_off'), t('ui.research_media_chat'), t('ui.research_media_off'), t('ui.research_media_settings'))}`);
+});
+
 integrationTest('topic chat switch: running A shows running again after switching back', async () => {
   const { h, click } = await switching(); const calls = stubResearch(h);
   const hostA = h.host('a'); await hostA.submit('research', 'go'); await waitFor(() => calls.length === 1);

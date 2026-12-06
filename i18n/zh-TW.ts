@@ -2784,7 +2784,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_group_quality": "品質、時間與用量",
   "ui.settings_quality_all_on": "全部開",
   "ui.settings_quality_all_off": "全部關",
-  "ui.settings_find_images_desc": "標準研究時上網找圖放進筆記。所有研究入口都照這個設定；快速研究不上網，所以不找。",
+  "ui.settings_find_images_desc": "每次研究都會上網找圖放進筆記；關閉就不找。對話裡的要求可以只改變這一次。",
   "ui.settings_find_images_cost": "搜尋變多、時間較長",
   "ui.settings_quality_note":
     "「全部開／全部關」會一起切換找圖、找影片、圖表、新子議題簡要研究、推理等級和研究深度；模型、時間上限和呼叫次數上限照你的選擇，不受影響。",
@@ -2792,7 +2792,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_ai_task_timeout_cost": "調高讓長任務做完，但等得更久",
   "ui.settings_find_videos_name": "研究時找影片",
   "ui.settings_find_videos_desc":
-    "標準研究時上網找能幫助理解的 YouTube 影片放進筆記，只放真的打開過、能播放的影片。所有研究入口都照這個設定；快速研究不上網，所以不找。",
+    "每次研究都會上網找能幫助理解的 YouTube 影片放進筆記，只放真的打開過、能播放的影片；關閉就不找。對話裡的要求可以只改變這一次。",
   "ui.settings_find_videos_cost": "搜尋變多、時間較長",
   "ui.settings_research_depth_name": "研究深度",
   "ui.settings_research_depth_desc": "所有研究入口都用這個深度，包含新子議題的後續研究。",
@@ -2805,7 +2805,8 @@ export const zhTW: Record<TranslationKey, string> = {
     "展開議題或匯入大綱後，逐一替新議題做一次簡短研究。這是那些對話框裡勾選框的起始值，單次仍可更改。",
   "ui.settings_auto_short_research_cost": "每個新議題多一次 AI 呼叫",
   "ui.settings_max_auto_calls_name": "一次自動作業最多幾次 AI 呼叫",
-  "ui.settings_max_auto_calls_desc": "心智圖對話自動套用、圖文書都照這個上限，到了就停下來問你。",
+  "ui.settings_max_auto_calls_desc":
+    "心智圖對話自動執行到這個上限就會停下來問你；圖文書至少可用這麼多次（大型圖文書會依估算給更多）。",
   "ui.settings_max_auto_calls_cost": "上限越高越能一次做完，用量也可能越多",
   "ui.settings_max_auto_calls_0": "{0} 次",
   "ui.settings_quality_note_style_note":

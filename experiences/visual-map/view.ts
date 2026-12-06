@@ -1,3 +1,4 @@
+import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
 import { isLivingNodeNote, livingEditorRefusal } from "../../core/living-node-region";
 import { frontmatter } from "../../core/repository-frontmatter";
@@ -19008,7 +19009,9 @@ export class VisualAgentMapView extends ItemView {
           controller.signal,
           endHooks,
           endHooks,
-          steers
+          steers,
+          true,
+          oneTimeMediaFrom(text)
         );
         endHooks();
         const stopped =
@@ -26355,7 +26358,6 @@ export class VisualAgentMapView extends ItemView {
       requestChat: (...args) => this.plugin.mapChat.chat(...args),
       researchSent: () => this.chatResearchSent,
       autoApply: () => this.chatAutoApply,
-      findImages: () => this.plugin.settings.mapChatFindImages,
       planOptions: (run, request) => ({
         diagrams: this.plugin.settings.addDiagramsAfterResearch,
         imageMode: this.chatImageMode(),
@@ -31109,11 +31111,6 @@ export class VisualAgentMapView extends ItemView {
       this.syncRelationClasses();
     });
   }
-  /**
-   * Content template for an AI update of this topic: this run's choice, then the topic, then the topic type's style.
-   * Nothing is written to the topic: a dialog choice holds for this run only, and a topic template that no longer exists
-   * is only reported.
-   */
   /** The research's canonical Detail step for a card's own style (no Notice, nothing written); identity for "AI suggested". */
   private async chatCanonicalDetailOf(node: MapNode): Promise<(detail: string) => string> {
     const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
@@ -31128,6 +31125,11 @@ export class VisualAgentMapView extends ItemView {
     if (style.aiSections) return detail => detail;
     return detail => canonicalDetail(detail, noteLanguageOf(language), style.template);
   }
+  /**
+   * Content template for an AI update of this topic: this run's choice, then the topic, then the topic type's style.
+   * Nothing is written to the topic: a dialog choice holds for this run only, and a topic template that no longer exists
+   * is only reported.
+   */
   private async detailTemplateFor(
     node: MapNode,
     chosenStyle?: string,

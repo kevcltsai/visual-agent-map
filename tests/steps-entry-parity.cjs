@@ -242,7 +242,7 @@ test('every research entry in the view builds its mode settings through modeOpti
 });
 
 test('chat one-time words: imagesOff, videos and videosOff become imagesOff, videosRequired and videosOff on every request; nothing is saved', () => {
-  const { chatResearchRequest, withChatImages } = S.load('core/map-chat-plan.ts');
+  const { chatResearchRequest } = S.load('core/map-chat-plan.ts');
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: 'x', images: false };
   const build = fields => chatResearchRequest({ ...action, ...fields }, () => aiModeOptions());
   const off = build({ imagesOff: true, videosOff: true });
@@ -255,11 +255,6 @@ test('chat one-time words: imagesOff, videos and videosOff become imagesOff, vid
   // Nothing said: the request is exactly as before.
   const none = build({});
   for (const key of ['imagesOff', 'videosRequired', 'videosOff']) assert.equal(key in none, false, key);
-  // "No pictures this time" is not turned back on by the chat's find-images default.
-  const withFlag = withChatImages([{ ...action, imagesOff: true }, { ...action }, { ...action, mode: 'quick' }], true);
-  assert.equal(withFlag[0].images, false);
-  assert.equal(withFlag[1].images, true);
-  assert.equal(withFlag[2].images, true, 'a Quick-named reply is still researched with images');
 });
 
 test('settings: findVideos defaults to on, an old saved file without it loads as on, an old mapChatFindImages false stays false', () => {

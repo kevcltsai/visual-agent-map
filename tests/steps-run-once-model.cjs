@@ -252,6 +252,26 @@ test('chat one-time words: imagesOff, videosRequired and videosOff win over the 
   assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: true }, { imagesOff: true }), [['off', 'on'], ['off', 'on']], 'videos stay on the setting');
   assert.deepEqual(await modesOf({ mapChatFindImages: true, findVideos: false }, { videosRequired: true }), [['on', 'on'], ['on', 'on']], 'images stay on the setting');
 });
+test('map chat research completion line: default settings say (settings); the user\'s own flags say (this chat request)', async () => {
+  const { t } = load('i18n.ts');
+  const { chatResearchRequest } = load('core/map-chat-plan.ts');
+  const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '', images: false };
+  const line = async (settings, fields) => {
+    const h = await harness([['A', 'gpt-6-luna', 'workspace']]);
+    Object.assign(h.view.plugin.settings, settings);
+    h.view.selection.replaceMulti(h.nodes.map(node => node.id));
+    let media;
+    const request = chatResearchRequest({ ...action, ...fields }, () => ({ researchMode: 'research', researchDepth: 'normal' }));
+    await h.view.startMultiResearch({ ...request, imagesRequired: request.imageSearch, requirements: '' }, undefined, settled => { media = settled.media; });
+    await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
+    return media;
+  };
+  const text = (images, imagesBy, videos, videosBy) => t('ui.research_media_line_0_1_2_3', t(`ui.research_media_${images}`), t(`ui.research_media_${imagesBy}`), t(`ui.research_media_${videos}`), t(`ui.research_media_${videosBy}`));
+  assert.equal(await line({ mapChatFindImages: true, findVideos: true }, {}), text('on', 'settings', 'on', 'settings'), 'default: settings, not this chat request');
+  assert.equal(await line({ mapChatFindImages: false, findVideos: true }, { images: true }), text('on', 'chat', 'on', 'settings'), 'the reply asked for images with the setting off');
+  assert.equal(await line({ mapChatFindImages: true, findVideos: true }, { imagesOff: true }), text('off', 'chat', 'on', 'settings'));
+  assert.doesNotMatch(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/map-chat-conversation.ts'), 'utf8'), /withChatImages/, 'the chat no longer marks every research as asking for images');
+});
 test('research depth setting: every batch entry takes it; fast adds no charts, normal and deep follow the diagrams setting; a chat request depth wins for that batch', async () => {
   const seen = [];
   const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };

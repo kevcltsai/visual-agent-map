@@ -2783,7 +2783,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_group_quality": "质量、时间与用量",
   "ui.settings_quality_all_on": "全部开",
   "ui.settings_quality_all_off": "全部关",
-  "ui.settings_find_images_desc": "标准研究时上网找图放进笔记。所有研究入口都按这个设置；快速研究不上网，所以不找。",
+  "ui.settings_find_images_desc": "每次研究都会上网找图放进笔记；关闭就不找。对话里的要求可以只改变这一次。",
   "ui.settings_find_images_cost": "搜索变多、时间较长",
   "ui.settings_quality_note":
     "“全部开／全部关”会一起切换找图、找视频、图表、新子议题简要研究、推理等级和研究深度；模型、时间上限和调用次数上限按你的选择，不受影响。",
@@ -2791,7 +2791,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_ai_task_timeout_cost": "调高让长任务做完，但等得更久",
   "ui.settings_find_videos_name": "研究时找视频",
   "ui.settings_find_videos_desc":
-    "标准研究时上网找能帮助理解的 YouTube 视频放进笔记，只放真的打开过、能播放的视频。所有研究入口都按这个设置；快速研究不上网，所以不找。",
+    "每次研究都会上网找能帮助理解的 YouTube 视频放进笔记，只放真的打开过、能播放的视频；关闭就不找。对话里的要求可以只改变这一次。",
   "ui.settings_find_videos_cost": "搜索变多、时间较长",
   "ui.settings_research_depth_name": "研究深度",
   "ui.settings_research_depth_desc": "所有研究入口都用这个深度，包含新子议题的后续研究。",
@@ -2804,7 +2804,8 @@ export const zhCN: Record<TranslationKey, string> = {
     "展开议题或导入大纲后，逐一替新议题做一次简短研究。这是那些对话框里勾选框的起始值，单次仍可更改。",
   "ui.settings_auto_short_research_cost": "每个新议题多一次 AI 调用",
   "ui.settings_max_auto_calls_name": "一次自动作业最多几次 AI 调用",
-  "ui.settings_max_auto_calls_desc": "地图对话自动应用、图文书都按这个上限，到了就停下来问你。",
+  "ui.settings_max_auto_calls_desc":
+    "地图对话自动运行到这个上限就会停下来问你；图文书至少可用这么多次（大型图文书会按估算给更多）。",
   "ui.settings_max_auto_calls_cost": "上限越高越能一次做完，用量也可能越多",
   "ui.settings_max_auto_calls_0": "{0} 次",
   "ui.settings_quality_note_style_note": "笔记风格（段落结构、口吻、更新方式）也会影响长度与质量，在“笔记风格”页设置。",

@@ -3318,3 +3318,62 @@ integrationTest('autoPreview write: undo and redo restore summary, detail, previ
   const redone = await repo.readNote(n.path);
   assert.equal(redone.preview, longPreview); assert.equal(redone.previewAutoHash, written.previewAutoHash); assert.equal(redone.detail, '正文');
 });
+
+// Security (review of packet 1): what cleanAutoPreview deletes must not join the rest into syntax, and no VAM section marker survives.
+const ZW = '​';
+integrationTest('counterexample: deleting a footnote cannot join text into an inline query, a raw tag or an image that is not in the Detail', async () => {
+  const { repo } = fixture();
+  const cases = [
+    ['`[^1]$= dv.pages()`', /`\$=/],
+    ['<[^1]iframe src="https://evil.example/">', /<iframe/i],
+    ['![x[^1]](https://example.com/not-in-detail.png)', /not-in-detail/],
+    ['![x](https://example.com/not-in-detail.png[^1])', /not-in-detail/],
+    ['[[x](https://a.example)](https://b.example/y)', /\]\(/],
+    ['<a href="https://e.example">鏈</a><im[^1]g src="https://example.com/not-in-detail.png">', /<img|not-in-detail/i],
+    ['<img src="https://example.com/not-in-detail.png">', /<img|not-in-detail/i],
+    ['![a][ref]\n\n[ref]: https://example.com/not-in-detail.png', /not-in-detail|!\[a\]\[ref\]/],
+    ['![a][r[^1]ef]\n\n[ref]: https://example.com/not-in-detail.png', /not-in-detail|!\[a\]/]
+  ];
+  for (const [index, [raw, bad]] of cases.entries()) {
+    const n = await topicNote(repo, `Join ${index}`, 'model-a', `map-join${index}`);
+    await repo.updateNote(n.path, { summary: '結論', detail: '正文', autoPreview: `前文。\n\n${raw}\n\n後文。` });
+    const preview = (await repo.readNote(n.path)).preview;
+    assert.doesNotMatch(preview, bad, `case ${index}: ${preview}`);
+    assert.match(preview, /前文。/);
+    await repo.updateNote(n.path, { summary: '第二次', detail: '新' });
+    assert.equal((await repo.readNote(n.path)).preview, '第二次', `case ${index}: the hash still matches after a re-read`);
+  }
+});
+integrationTest('counterexample: no VAM section marker in an autoPreview, however it is joined, survives into the note (second write leaves Detail and references alone)', async () => {
+  const { repo, contents } = fixture();
+  const markers = ['<!-- visual-agent-map:detail:start -->', '<!-- visual-agent-map:detail:end -->', '<!-- visual-agent-map:references:start -->', '<!-- visual-agent-map:references:end -->', '<!-- vam-living-node:begin v1 -->', '<!-- vam-living-node:end v1 -->', '<!-- 其他註解 -->', '<[^1]!-- visual-agent-map:detail:end -->', '<!-[^1]- visual-agent-map:detail:start -->'];
+  for (const [index, marker] of markers.entries()) {
+    const n = await topicNote(repo, `Marker ${index}`, 'model-a', `map-marker${index}`);
+    await repo.updateNote(n.path, { summary: '結論', detail: '正文 A', autoPreview: `前文。\n\n${marker}\n\n後文。` });
+    const written = contents.get(n.path);
+    assert.equal((written.match(/<!-- visual-agent-map:detail:start -->/g) ?? []).length, 1, `case ${index}`);
+    assert.equal((written.match(/<!-- visual-agent-map:detail:end -->/g) ?? []).length, 1, `case ${index}`);
+    assert.doesNotMatch(written.slice(written.indexOf('預覽'), written.indexOf('## 詳細內容')), /<!--/, `case ${index}`);
+    await repo.updateNote(n.path, { status: 'completed' });
+    const note = await repo.readNote(n.path);
+    assert.equal(note.detail, '正文 A', `case ${index}`);
+    assert.match(note.preview, /前文。/);
+    assert.match(note.preview, /後文。/);
+  }
+});
+integrationTest('counterexample: truncation to 1200 characters keeps the cleaning (a marker in the first paragraph is still neutralized)', async () => {
+  const { repo } = fixture(), n = await topicNote(repo, 'Trunc clean');
+  const para = 'y'.repeat(500);
+  await repo.updateNote(n.path, { summary: '結論', detail: '正文', autoPreview: `<!-- visual-agent-map:detail:end -->${para}\n\n${para}\n\n${para}` });
+  const preview = (await repo.readNote(n.path)).preview;
+  assert.doesNotMatch(preview, /<!--/);
+  assert.equal(preview.split('\n\n').length, 2);
+});
+integrationTest('cleanAutoPreview is idempotent on hostile input (cleaning its own output changes nothing)', () => {
+  const { cleanAutoPreview } = load('core/repository-note-body.ts');
+  const hostile = ['`[^1]$= dv.pages()`', '<[^1]iframe src="https://e.example/">', '<!-[^1]- visual-agent-map:detail:end -->', '<?php x ?> <% tp.x %>', '# 標題\n\n[a](b) [[c|d]] ![[e.png]]'];
+  for (const raw of hostile) {
+    const once = cleanAutoPreview(raw, '正文', '摘要');
+    assert.equal(cleanAutoPreview(once, '正文', '摘要'), once, raw);
+  }
+});

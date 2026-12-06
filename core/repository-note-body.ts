@@ -11,6 +11,7 @@ import {
 } from "../i18n";
 import { sourcesHeadingKeys, standardTemplate, type DetailTemplate } from "../ai/detail-templates";
 import { fencedLines } from "../ai/markdown-blocks";
+import { neutralizeAiMarkdown } from "../ai/markdown-neutralize";
 import { contentHash } from "./content-hash";
 import { managedSectionValue } from "../note-values";
 import { dedupeImageEmbeds, imageKey, imageKeysIn } from "./image-keys";
@@ -484,25 +485,40 @@ const EMBED_IMAGE = /!\[[^\]\n]*\]\((<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g;
  * The caller has already run neutralizeAiMarkdown on the text.
  */
 export function cleanAutoPreview(raw: string, detail: string, summary: string): string {
-  const lines = raw.replace(/\r\n?/g, "\n").split("\n");
-  const code = fencedLines(lines);
   const images = imageKeysIn(detail);
   const embeds = new Set([...detail.matchAll(EMBED_WIKI)].map(match => match[1].trim()));
-  const kept: string[] = [];
-  lines.forEach((line, index) => {
-    if (code[index] || /^\s*\[\^[^\]\n]+\]:/.test(line)) return;
-    const text = line
-      .replace(EMBED_WIKI, (match, target: string) => (embeds.has(target.trim()) ? match : ""))
-      .replace(EMBED_IMAGE, (match, url: string) => (images.has(imageKey(url)) ? match : ""))
+  const strip = (text: string): string => {
+    const lines = text.split("\n");
+    const code = fencedLines(lines);
+    return lines
+      .filter((line, index) => !code[index] && !/^\s*\[[^\]\n]+\]:/.test(line))
+      .join("\n")
+      .replace(/!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]/g, (match, target: string) =>
+        embeds.has(target.trim()) ? match : ""
+      )
+      .replace(/!\[[^\]\n]*\]\((<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g, (match, url: string) =>
+        images.has(imageKey(url)) ? match : ""
+      )
+      .replace(/!\[[^[\]\n]*\](?:\[[^[\]\n]*\])?(?!\()/g, "")
+      .replace(/<img\b[^>]*>/gi, "")
       .replace(/\[\^[^\]\n]+\]/g, "")
       .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) => alias || target)
       .replace(/(?<!!)\[([^\]\n]*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g, "$1")
-      .replace(/<\/?a(?:\s[^>]*)?>/gi, "")
-      .replace(/^\s{0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/, "**$1**");
-    if (line.trim() && !text.trim()) return;
-    kept.push(text);
-  });
-  let paragraphs = normalizePreviewText(kept.join("\n")).split("\n\n").filter(Boolean);
+      .replace(/<\/?a(?:\s[^>]*)?>/gi, "");
+  };
+  // A deletion can join the text on both sides into new syntax (`![x[^1]](url)`, `<[^1]iframe>`): delete until nothing changes,
+  // and only then neutralize, so the stored text is what the neutralizer saw last.
+  let text = raw.replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n");
+  for (let round = 0; round < 20; round++) {
+    const next = strip(text);
+    if (next === text) break;
+    text = next;
+  }
+  text = text
+    .split("\n")
+    .map(line => line.replace(/^\s{0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/, "**$1**"))
+    .join("\n");
+  let paragraphs = normalizePreviewText(text).split("\n\n").filter(Boolean);
   if (paragraphs[0] !== undefined && normalizePreviewText(paragraphs[0]) === normalizePreviewText(summary))
     paragraphs = paragraphs.slice(1);
   const out: string[] = [];
@@ -512,7 +528,14 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
     if (size > AUTO_PREVIEW_MAX) break;
     out.push(paragraph);
   }
-  return out.join("\n\n");
+  // Last content step: neutralize (a topic card keeps its web pictures, which the allowlist above already limited), then no
+  // HTML comment is left, so no VAM section marker can be read back from the preview.
+  return out
+    .join("\n\n")
+    .split("\n")
+    .map(line => neutralizeAiMarkdown(line, { topicCard: true }))
+    .join("\n")
+    .replace(/<!--/g, "<\u200b!--");
 }
 
 /**

@@ -258,6 +258,32 @@ export interface BlockOptions {
 }
 
 const squash = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
+
+const WORD = /[0-9a-z\u00c0-\u024f_]/;
+const DIGIT = /[0-9]/;
+
+/** Whether the requirements state the value as a value: it is not a part of a longer number or word (Chinese text beside it is fine). */
+function stated(requirements: string, value: string): boolean {
+  const text = requirements.normalize("NFKC");
+  const wanted = value.normalize("NFKC");
+  if (!wanted) return false;
+  for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + 1)) {
+    const before = text[at - 1] ?? "";
+    const after = text[at + wanted.length] ?? "";
+    const first = wanted[0];
+    const last = wanted[wanted.length - 1];
+    const joinedBefore =
+      WORD.test(before) ||
+      (DIGIT.test(first) && /[-\u2212+]/.test(before)) ||
+      (/[.,]/.test(before) && DIGIT.test(text[at - 2] ?? "") && DIGIT.test(first));
+    const joinedAfter =
+      WORD.test(after) ||
+      (DIGIT.test(last) && after === "%") ||
+      (/[.,]/.test(after) && DIGIT.test(text[at + wanted.length + 1] ?? "") && DIGIT.test(last));
+    if (!(WORD.test(first) && joinedBefore) && !(WORD.test(last) && joinedAfter)) return true;
+  }
+  return false;
+}
 /** Text for one written line: cleaned, one line, and never the bare text of a label. */
 const lineText = (text: string): string => {
   const clean = cleanPlanField(text);
@@ -310,7 +336,7 @@ export function mergePlanBlock(
         now.value === wanted.value ||
         now.value !== was.value ||
         now.from !== was.from ||
-        !requirements.includes(squash(wanted.value))
+        !stated(requirements, squash(wanted.value))
       )
         continue;
       const at = scan(out).find(item => {

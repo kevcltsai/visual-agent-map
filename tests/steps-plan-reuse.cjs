@@ -374,3 +374,22 @@ test('0d: a figure name with an arrow reads back as the name written, in this ru
     deepEqual(third.figureNamesOf('a'), [stored], name);
   }
 });
+
+// ---- review round 7, B2: the value must be stated as a value, not as a part of a longer number or word ------------------------------
+test('B2: a new assumption value replaces the user\'s one only when the requirements state it with boundaries', () => {
+  const cur = ['> [!note]- Research plan', '> **Shared assumptions**', '> - Seats: 20 (my own measure)', '> **Who owns each figure**'];
+  const replaced = (value, requirements) => {
+    const plan = { assumptions: [{ name: 'Seats', value, from: 'user' }], figures: [], common: '', cards: [] };
+    const out = S.mergePlanBlock(cur, plan, 'r', { isRoot: true, names, language: 'en', usable: () => true, requirements, before: cur });
+    return out.some(line => line === `> - Seats: ${value}`);
+  };
+  // the reviewer's two examples
+  assert.equal(replaced('2', 'Open in 2027'), false, 'a 2 inside 2027');
+  assert.equal(replaced('5%', 'Margin is 15% now'), false, '5% inside 15%');
+  // longer numbers and words around the value: unclear, so the user's line stays
+  for (const [value, text] of [['5', 'we have 1.5 staff'], ['5', 'we have 5.5 staff'], ['500', 'we have 1,500 units'], ['5', 'we have -5 units'], ['5', 'take 5k'], ['5', 'about 5%'], ['5', 'ver5'], ['20坪', '房子120坪'], ['20', '房子120坪'], ['5', '共１５人']])
+    assert.equal(replaced(value, text), false, `${value} in ${text}`);
+  // stated as a value: replaced
+  for (const [value, text] of [['5', 'We will have 5 staff'], ['5', 'Seats: 5.'], ['5', '5'], ['1.5', 'use 1.5 staff'], ['1,500', 'we have 1,500 units'], ['20坪', '改成20坪'], ['20', '改成20坪'], ['20', '改成２０坪'], ['5%', 'Margin is 5%, not more'], ['5', 'we have 1.5 and 5 staff'], ['5', 'we have 15 and 5 staff'], ['5', '(5)']])
+    assert.equal(replaced(value, text), true, `${value} in ${text}`);
+});

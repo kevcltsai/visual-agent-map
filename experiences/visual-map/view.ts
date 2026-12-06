@@ -749,6 +749,7 @@ import {
 } from "./book-pipeline-start-modal";
 import { bookRerunMenuReason, chapterPagesOf, chapterPagesPlan } from "./book-pipeline-rerun";
 import { chatResearchReferenceGroups, type ResearchRequestWithReferences } from "./chat-research-sources";
+import { batchPlanModes, planBatchTrees, type ResearchPlanSession } from "../../core/research-plan";
 import { StructureReviewModal } from "./structure-review-modal";
 import {
   buildStructureReviewNodes,
@@ -4249,6 +4250,7 @@ export class VisualAgentMapView extends ItemView {
     this.closeMapSearch(false);
     this.exitPresentation(false);
     this.stopResearchAll();
+    this.stopPlanning();
     this.clickPan?.stop();
     this.branchFocus = null;
     // A run-all batch stops with its view: nothing it has in flight is written afterwards.
@@ -21529,7 +21531,9 @@ export class VisualAgentMapView extends ItemView {
     onResult?: (result: AiResult) => void,
     gate?: { shown: boolean },
     languageSource?: Pick<MapDocument, "title" | "outputLanguage">,
-    book?: { pipeline: NonNullable<ResearchStart["pipeline"]>; request: Partial<TaskContext>; template?: string }
+    book?: { pipeline: NonNullable<ResearchStart["pipeline"]>; request: Partial<TaskContext>; template?: string },
+    /** The research plan's text for this card and the figure names it owns (a planned batch only). */
+    plan?: { brief: string; figureNames: readonly string[] }
   ): Promise<void> {
     const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
     const outputLanguage =
@@ -21574,6 +21578,8 @@ export class VisualAgentMapView extends ItemView {
           : choices.rewrite
             ? { updateMode: "fresh" as const }
             : {}),
+        ...(plan?.brief ? { planBrief: plan.brief } : {}),
+        ...(plan?.figureNames.length ? { planFigureNames: [...plan.figureNames] } : {}),
         ...(book?.request ?? {}),
         task: [note.prompt || researchTopicTask(outputLanguage, note.title), choices.requirements]
           .filter(Boolean)
@@ -22452,7 +22458,14 @@ export class VisualAgentMapView extends ItemView {
   }
   private readonly researchAllRuns = new ResearchAllRuns();
   /** What each batch was started with (by coordinator key), so "retry with another provider" can repeat it with another model. */
-  private readonly batchRequests = new Map<string, ResearchRequestWithReferences>();
+  private readonly batchRequests = new Map<string, ResearchRequestWithReferences & { userWords?: readonly string[] }>();
+  /** The coordinator keys of the batches whose research plan is being made now (the status bar says so; closing the view stops them). */
+  private readonly planningBatches = new Set<string>();
+  /**
+   * The division-of-labour text of the card an integration is about to write, by note path: set just before the run and dropped
+   * after it. It is not part of the task options, which are kept for a retry (a brief of one run must not outlive it).
+   */
+  private readonly planBriefs = new Map<string, string>();
   private researchAllKey(): string {
     return `research-all:${this.path}`;
   }
@@ -22460,7 +22473,11 @@ export class VisualAgentMapView extends ItemView {
   private researchAllLeafKey(): string {
     return `research-all-leaves:${this.path}`;
   }
-  /** Stops 全部研究 on this map: the chain's controller, and its own leaf batch through the coordinator (processes killed, nothing written after). */
+  /** A research plan still being made stops with the view: no card starts after it. */
+  private stopPlanning(): void {
+    for (const planning of this.planningBatches) this.plugin.expansionCoordinator?.stop(planning);
+  }
+    /** Stops 全部研究 on this map: the chain's controller, and its own leaf batch through the coordinator (processes killed, nothing written after). */
   private stopResearchAll(): void {
     this.researchAllRuns.stop(this.researchAllKey());
     this.plugin.expansionCoordinator?.stop(this.researchAllLeafKey());
@@ -22534,37 +22551,9 @@ export class VisualAgentMapView extends ItemView {
         integrate: async (id, signal) => {
           const node = this.map?.nodes.find(item => item.id === id);
           if (!node) return "none";
-          let written = false;
-          let failedRun = false;
-          try {
-            await this.startSynthesis(
-              node,
-              {
-                ...chatSynthesisOptions({ outputLanguage: this.plugin.settings.language, referenceGroups }),
-                researchMode: "local",
-                subtreeIntegration: true,
-                skipCharts: true,
-                signal,
-                onProgress: () => {}
-              },
-              "",
-              () => {
-                failedRun = true;
-              },
-              () => {},
-              {
-                isOpen: () => false,
-                accepted: cancel => signal.addEventListener("abort", cancel, { once: true }),
-                onWritten: () => {
-                  written = true;
-                }
-              }
-            );
-          } catch {
-            failedRun = true;
-          }
+          const done = await this.integrateSubtree(node, signal, referenceGroups);
           if (live()) await this.hydrate();
-          return written ? "written" : failedRun ? "failed" : "none";
+          return done.outcome;
         }
       };
       const result = await runResearchAll(ports, controller.signal);
@@ -22652,7 +22641,9 @@ export class VisualAgentMapView extends ItemView {
     /** The topics to research; undefined takes the multi-selection (every caller but 全部研究). */
     explicitIds?: readonly string[],
     /** The coordinator key of the batch; undefined is this map's multi-research key (every caller but 全部研究). */
-    batchKey?: string
+    batchKey?: string,
+    /** The conversation's words for the research plan, and a plan already made for this batch (research all): then this batch plans nothing and never ends the session. */
+    plan?: { userWords?: readonly string[]; session?: ResearchPlanSession }
   ): Promise<void> {
     let told = false;
     const tell = (outcome: ChatResearchOutcome): void => {
@@ -22677,7 +22668,8 @@ export class VisualAgentMapView extends ItemView {
         },
         onTopic,
         explicitIds,
-        batchKey
+        batchKey,
+        plan
       );
     } finally {
       // Every way out that never started a batch tells it; a started one tells itself when it ends.
@@ -22693,7 +22685,8 @@ export class VisualAgentMapView extends ItemView {
     markStarted: () => void,
     onTopic?: (topic: ChatWorkTopic) => void,
     explicitIds?: readonly string[],
-    batchKey?: string
+    batchKey?: string,
+    plan?: { userWords?: readonly string[]; session?: ResearchPlanSession }
   ): Promise<void> {
     const wanted = explicitIds ?? [...this.selection.state.multiSelected];
     if (!this.map || !wanted.length) return;
@@ -22768,7 +22761,9 @@ export class VisualAgentMapView extends ItemView {
           requirements: request.requirements,
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(request.rewrite ? { rewrite: true } : {}),
-          ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {})
+          ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {}),
+          // The conversation's words, so a retry with another provider plans again with them.
+          ...(plan?.userWords?.length ? { userWords: plan.userWords } : {})
         });
         // The dialog, 全部研究 and "retry with another provider" take the quality settings; only the map chat adds its
         // "this time" words (images, videos, depth), which win for this batch and are never saved.
@@ -22805,6 +22800,70 @@ export class VisualAgentMapView extends ItemView {
             videos: !!(request.videosRequired || request.videosOff)
           });
         }
+        // The research plan of this batch (research editor): made once before any card starts, one per tree of two or more cards,
+        // held by this run only and dropped when the run ends however it ends. A plan handed in (research all) is not ours to end.
+        let session: ResearchPlanSession | undefined = plan?.session;
+        const ownsSession = !plan?.session;
+        const endSession = (): void => {
+          if (ownsSession) session?.end();
+        };
+        const batchIds = nodes.map(node => node.id);
+        const planExtras =
+          session || nodes.length >= 2
+            ? {
+                ...(session
+                  ? {}
+                  : {
+                      prepare: async (planSignal: AbortSignal): Promise<void> => {
+                        this.planningBatches.add(key);
+                        if (!this.closed) this.render();
+                        try {
+                          const tree = this.subtreePlanNodes();
+                          const modelId = request.model ?? (models.includes(current.model) ? current.model : models[0]);
+                          session = await planBatchTrees(
+                            this.plugin.researchPlan,
+                            {
+                              nodes: tree,
+                              describe: id => this.describeForReview(id),
+                              modes: batchPlanModes(tree, batchIds, new Set(tree.filter(item => item.researched).map(item => item.id))),
+                              requirements: request.requirements,
+                              userWords: plan?.userWords ?? [],
+                              base: {
+                                ...this.usageMapField(),
+                                language: this.plugin.settings.language,
+                                contentLanguage: outputLanguageForMap(
+                                  languageSource ?? this.map,
+                                  this.plugin.settings.language,
+                                  this.map?.title ?? ""
+                                ),
+                                model: modelId,
+                                reasoning: this.plugin.currentModelChoice().reasoning
+                              }
+                            },
+                            planSignal
+                          );
+                        } catch (error) {
+                          const code = (error as { code?: unknown } | null)?.code;
+                          if (code !== "stopped" && !planSignal.aborted)
+                            new Notice(
+                              code === "over_budget"
+                                ? t("ui.research_plan_too_large")
+                                : t("ui.research_plan_failed_0", errorMessage(error))
+                            );
+                          throw error;
+                        } finally {
+                          this.planningBatches.delete(key);
+                          if (!this.closed) this.render();
+                        }
+                      }
+                    }),
+                after: (child: MapNode): string[] =>
+                  (session?.prerequisitesOf(child.id) ?? []).flatMap(id => {
+                    const found = this.map?.nodes.find(item => item.id === id);
+                    return found ? [found.path] : [];
+                  })
+              }
+            : undefined;
         try {
           const gate = { shown: false };
           markStarted();
@@ -22819,25 +22878,59 @@ export class VisualAgentMapView extends ItemView {
               }
               const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
               try {
+                const planned = session?.has(child.id) === true;
                 const choices = {
                   ...choicesFor(),
                   sharedReferenceCondense: sources.sharedCondense,
+                  // A planned card never gets the raw requirements: the plan carries them.
+                  ...(planned ? { requirements: "" } : {}),
                   // The picked model, or the one current when the batch started (D4: never a topic's own model).
                   ...(request.model || !ownModel.has(child.path) ? { runOnce: current } : {})
                 };
-                await this.researchChild(
-                  child,
-                  batchSignal,
-                  accepted,
-                  choices,
-                  true,
-                  result => {
-                    if (choices.researchMode !== "research" || result.retrievals === undefined) return;
-                    web.searches += result.retrievals;
-                  },
-                  gate,
-                  languageSource
-                );
+                // The brief is made now, not at the start of the batch: the cards this one waited for have reported by this point.
+                const brief = planned
+                  ? session!.brief(
+                      child.id,
+                      id => this.notes.get(id)?.title ?? this.map?.nodes.find(item => item.id === id)?.path ?? id,
+                      choices.outputLanguage ??
+                        cardOutputLanguage(
+                          languageSource ?? this.map,
+                          this.plugin.settings.language,
+                          note.title,
+                          existingNoteLanguage(note)
+                        )
+                    )
+                  : "";
+                if (planned && session!.modeOf(child.id) === "integrate") {
+                  accepted();
+                  const integrated = await this.integrateSubtree(child, batchSignal, sources.groups, {
+                    planBrief: brief,
+                    ...(request.rewrite ? { rewrite: true } : {}),
+                    ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
+                    ...(choices.runOnce ? { runOnce: choices.runOnce } : {})
+                  });
+                  if (integrated.outcome !== "written")
+                    throw new Error(integrated.message || t("ui.research_plan_parent_not_written"));
+                } else
+                  await this.researchChild(
+                    child,
+                    batchSignal,
+                    accepted,
+                    choices,
+                    true,
+                    result => {
+                      // Only reached once the note is written: a failed card reports nothing and its dependants see the gap.
+                      if (planned) session!.report(child.id, result.figures);
+                      if (choices.researchMode !== "research" || result.retrievals === undefined) return;
+                      web.searches += result.retrievals;
+                    },
+                    gate,
+                    languageSource,
+                    undefined,
+                    planned
+                      ? { brief, figureNames: session!.figureNamesOf(child.id) }
+                      : undefined
+                  );
               } catch (error) {
                 come({
                   id: child.id,
@@ -22856,6 +22949,7 @@ export class VisualAgentMapView extends ItemView {
             },
             () => {
               const state = this.plugin.expansionBatches.get(key);
+              if (state && state.status !== "running") endSession();
               if (state && state.status !== "running" && !reported) {
                 reported = true;
                 // Research all (it passes a batch key) tells the outcome once, in its own notice; only a research the user started
@@ -22875,13 +22969,23 @@ export class VisualAgentMapView extends ItemView {
                   );
                 onSettled?.(web);
                 const stopped = state.status === "stopped";
-                for (const node of nodes)
+                for (const node of nodes) {
                   if (stopped && !topics.has(node.id))
                     topics.set(node.id, {
                       id: node.id,
                       title: this.notes.get(node.id)?.title ?? node.path,
                       status: "stopped"
                     });
+                  // A plan that failed ends every card without starting one: each is told as failed.
+                  const failure = state.failures.find(line => line.startsWith(`${node.path}: `));
+                  if (!stopped && !topics.has(node.id) && failure)
+                    topics.set(node.id, {
+                      id: node.id,
+                      title: this.notes.get(node.id)?.title ?? node.path,
+                      status: "failed",
+                      error: failure.slice(node.path.length + 2)
+                    });
+                }
                 tell({
                   kind: "settled",
                   succeeded: state.succeeded,
@@ -22892,9 +22996,11 @@ export class VisualAgentMapView extends ItemView {
               }
               if (!this.closed) this.render();
             },
-            signal
+            signal,
+            planExtras
           );
         } catch {
+          endSession();
           // Launch rejection from the coordinator (stopped or all failed) is reported by the summary Notice. A start that failed
           // before the batch existed has not told its outcome yet (a batch that ran has: telling twice changes nothing).
           tell({ kind: "not_started" });
@@ -22980,7 +23086,14 @@ export class VisualAgentMapView extends ItemView {
         ...(referenceGroups?.length ? { referenceGroups } : {}),
         model
       },
-      retryBatchKey
+      retryBatchKey,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { userWords: kept?.userWords ?? [] }
     );
   }
   /** Selects the failed topics and opens the multi-research dialog so the owner can pick another model. */
@@ -23008,8 +23121,9 @@ export class VisualAgentMapView extends ItemView {
       .map(path => this.map?.nodes.find(node => node.path === path))
       .map(node => (node ? this.notes.get(node.id)?.title : undefined))
       .filter((name): name is string => !!name);
-    const runningLabel =
-      names.length > 1
+    const runningLabel = this.planningBatches.has(key)
+      ? t("ui.research_plan_running")
+      : names.length > 1
         ? t(
             state.runningPaths.length > 2 ? "ui.multi_research_running_names_more" : "ui.multi_research_running_names",
             state.runningPaths.length,
@@ -23425,6 +23539,58 @@ export class VisualAgentMapView extends ItemView {
       };
     });
   }
+  /**
+   * Integrates a card from its subtree through the synthesis task, as research all and a planned batch do. `written` only when a
+   * note was really written; a failed run carries its message. The plan's brief goes in beside the options (never into them: the
+   * options are kept for a retry) and is dropped when the run ends. `rewrite` writes the card whole; otherwise the update mode
+   * is the one integration picks itself.
+   */
+  private async integrateSubtree(
+    node: MapNode,
+    signal: AbortSignal,
+    referenceGroups: ReferenceGroup[],
+    extra: { planBrief?: string; rewrite?: boolean; noteStyle?: TaskOptions["noteStyle"]; runOnce?: TaskOptions["runOnce"] } = {}
+  ): Promise<{ outcome: "written" | "failed" | "none"; message?: string }> {
+    let written = false;
+    let failedRun = false;
+    let message: string | undefined;
+    if (extra.planBrief) this.planBriefs.set(node.path, extra.planBrief);
+    try {
+      await this.startSynthesis(
+        node,
+        {
+          ...chatSynthesisOptions({ outputLanguage: this.plugin.settings.language, referenceGroups }),
+          researchMode: "local",
+          subtreeIntegration: true,
+          skipCharts: true,
+          signal,
+          onProgress: () => {},
+          ...(extra.rewrite ? { updateMode: "fresh" as const } : {}),
+          ...(extra.noteStyle ? { noteStyle: extra.noteStyle } : {}),
+          ...(extra.runOnce ? { runOnce: extra.runOnce } : {})
+        },
+        "",
+        failure => {
+          failedRun = true;
+          message = failure;
+        },
+        () => {},
+        {
+          isOpen: () => false,
+          accepted: cancel => signal.addEventListener("abort", cancel, { once: true }),
+          onWritten: () => {
+            written = true;
+          }
+        }
+      );
+    } catch (error) {
+      failedRun = true;
+      message = errorMessage(error);
+    } finally {
+      this.planBriefs.delete(node.path);
+    }
+    return written ? { outcome: "written" } : failedRun ? { outcome: "failed", ...(message ? { message } : {}) } : { outcome: "none" };
+  }
   private async integrateChildren(
     node: MapNode,
     options?: TaskOptions,
@@ -23547,6 +23713,7 @@ export class VisualAgentMapView extends ItemView {
             ...synthesisStyle.style,
             updateMode: updateMode ?? run.updateMode,
             ...(outlineText ? { subtreeOutline: outlineText } : {}),
+            ...(this.planBriefs.get(node.path) ? { planBrief: this.planBriefs.get(node.path) } : {}),
             addCharts: true
           },
           note
@@ -28488,6 +28655,12 @@ export class VisualAgentMapView extends ItemView {
       }
     };
   }
+  /** What the user wrote in this conversation (messages and follow-ups, not the plugin's own rounds): the words a research plan may rely on. */
+  private chatUserWords(): string[] {
+    return (this.chat?.transcript() ?? [])
+      .filter(item => item.role === "user" && !item.auto)
+      .flatMap(item => [item.text, ...(item.steers ?? []).map(steer => steer.text)]);
+  }
   /** "Run the ones not done again" on a chat batch that stopped: only the cards still on the map, with the request the batch had. */
   private async rerunChatBatch(message: MapChatMessage): Promise<void> {
     const batch = message.batch;
@@ -28532,7 +28705,10 @@ export class VisualAgentMapView extends ItemView {
           watch.settled(result);
         },
         undefined,
-        watch.onTopic
+        watch.onTopic,
+        undefined,
+        undefined,
+        { userWords: this.chatUserWords() }
       );
     } catch (error) {
       errorNotice(error);
@@ -28698,7 +28874,10 @@ export class VisualAgentMapView extends ItemView {
               },
               settle,
               work?.controller.signal,
-              watch?.onTopic
+              watch?.onTopic,
+              undefined,
+              undefined,
+              { userWords: [...(continuation ? [] : [message]), ...this.chatUserWords()].filter(Boolean) }
             )
           ).catch(error => {
             errorNotice(error);

@@ -9179,7 +9179,7 @@ function r5Batch(h, aDone, gate) {
   };
   h.view.integrateSubtree = async () => { await gate.promise; return { outcome: 'written' }; };
 }
-integrationTest('R5 T1: a two-card batch has written card a and card c is still running: the next message with a selected that deletes b is a plan card', async () => {
+integrationTest('R5 T1: a two-card batch has written card c and card a is still running: the next message with a selected that deletes b is a plan card', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); const gate = deferred(); const aDone = deferred(); r5Batch(h, aDone, gate);
   chainReplies(h, say('Researching.', [researchAct({ nodeIds: [h.ids.a, h.ids.c] })], ''));
   h.type('research a and c'); await h.view.sendMapChat(); await aDone.promise; await r5Wait();

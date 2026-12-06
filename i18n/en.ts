@@ -312,6 +312,11 @@ export const en = {
   "ui.research_plan_failed_0": "Research plan failed, no card started: {0}",
   "ui.research_plan_too_large": "The research plan is too large for one request. Research fewer cards at once.",
   "ui.research_plan_parent_not_written": "The parent card was not written after its sub-cards: nothing was changed.",
+  "ui.research_plan_map_changed":
+    "The map on screen changed during the batch, so the parent card was not written: nothing was changed.",
+  "ui.research_plan_no_child_content":
+    "None of the sub-cards has any content to integrate, so the parent card was not written: nothing was changed.",
+  "ui.research_plan_summary_only_0": "Older notes read as summaries only: {0}.",
   "ui.multi_research_all_skipped": "All selected topics are already running AI.",
   "ui.multi_research_already_running": "A multi-topic research is already running on this map.",
   "ui.multi_research_not_started": "The research did not start because the map could not be saved.",

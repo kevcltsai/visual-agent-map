@@ -31,7 +31,16 @@ const LABELS = {
       "別張卡負責的數字（不得在這張卡計算、估算或另查一個值；有已回報的值就照引並連到負責卡，沒有值就只連過去、不寫數字）：",
     owner: "負責卡",
     gapHead: "缺這一塊，",
-    gapTail: "不得自行估算，請寫明缺哪一張"
+    gapTail: "不得自行估算，請寫明缺哪一張",
+    incomplete: "這次沒有完成更新的前置卡（不得自行補寫它們的內容，請在成果中寫明缺哪一張）：",
+    failed: "這次更新失敗",
+    skipped: "這次略過",
+    stopped: "這次停止",
+    oldContent: "來源中若有它的內容，那是舊內容，不是這次的結果",
+    staleNote: "以下是舊內容",
+    sep: "；",
+    open: "【",
+    close: "】"
   },
   en: {
     shared: "Shared assumptions (use as given, do not change):",
@@ -46,9 +55,28 @@ const LABELS = {
       "Figures owned by other cards (do not compute, estimate or look up a value for them in this card; when a reported value is given, quote it as given and link the owner card; when none is given, only link the owner card and write no number):",
     owner: "owner",
     gapHead: "Missing. ",
-    gapTail: "Do not estimate; state which card is missing"
+    gapTail: "Do not estimate; state which card is missing",
+    incomplete:
+      "Prerequisite cards that were not updated this time (do not write their content yourself; say in the result which card is missing):",
+    failed: "this update failed",
+    skipped: "skipped this time",
+    stopped: "stopped this time",
+    oldContent: "any content of it in the sources is old content, not a result of this run",
+    staleNote: "the text below is old content",
+    sep: "; ",
+    open: "[",
+    close: "]"
   }
 } as const;
+
+/** How a batch card came out in this run. */
+export type CardOutcome = "written" | "failed" | "skipped" | "stopped";
+
+/** The line put before a source document of a card that was not updated in this run (its text is from an earlier run). */
+export function staleSourceNote(outcome: Exclude<CardOutcome, "written">, language: ContentLanguage): string {
+  const label = LABELS[instructionLanguageOf(language)];
+  return `${label.open}${label[outcome]}${label.sep}${label.staleNote}${label.close}`;
+}
 
 type Edges = Map<string, string[]>;
 const reaches = (edges: Edges, from: string, to: string): boolean => {
@@ -119,7 +147,11 @@ export function planParentMode(
  * Sent beside the brief, never into the prompt: it only vouches for a pasted video, a known source and a full-text request.
  */
 export function trustedPlanText(requirements: string, ask: string): string {
-  const assigned = new Set(urlRefsOf(requirements).filter(ref => askCarriesUrl(ask, ref, true)).map(ref => ref.full));
+  const assigned = new Set(
+    urlRefsOf(requirements)
+      .filter(ref => askCarriesUrl(ask, ref, true))
+      .map(ref => ref.full)
+  );
   if (!assigned.size) return "";
   const own = (match: string): boolean => assigned.has(urlRefsOf(match)[0]?.full ?? "");
   return requirements
@@ -170,6 +202,8 @@ export interface CardBriefInput {
   prerequisites: readonly string[];
   /** Figure name to what its owner reported; a failed or silent owner has no entry. */
   reported: ReadonlyMap<string, PlanReport>;
+  /** How each card of the run came out; a prerequisite that failed, was skipped or stopped is named in the brief whatever it owns. */
+  outcomes?: ReadonlyMap<string, CardOutcome>;
   language: ContentLanguage;
 }
 
@@ -222,6 +256,15 @@ export function buildCardBrief(input: CardBriefInput): string {
         return `${head}: ${value}${note ? ` (${note})` : ""}`;
       })
   );
+  section(
+    label.incomplete,
+    input.prerequisites.flatMap(id => {
+      const outcome = input.outcomes?.get(id);
+      return outcome && outcome !== "written"
+        ? [`[[${linkTitle(input.titleOf(id))}]] — ${label[outcome]}${label.sep}${label.oldContent}`]
+        : [];
+    })
+  );
   return lines.join("\n");
 }
 
@@ -263,6 +306,7 @@ interface SessionTree {
 export class ResearchPlanSession {
   private readonly trees = new Map<string, SessionTree>();
   private readonly cards = new Map<string, SessionTree>();
+  private readonly outcomes = new Map<string, CardOutcome>();
   private ended = false;
 
   add(tree: Omit<SessionTree, "reported">): void {
@@ -305,6 +349,7 @@ export class ResearchPlanSession {
       titleOf,
       prerequisites: tree.prerequisites[id] ?? [],
       reported: tree.reported,
+      outcomes: this.outcomes,
       language
     });
   }
@@ -316,11 +361,19 @@ export class ResearchPlanSession {
       if (figure.value && tree.plan.figures.some(item => item.name === figure.name && item.owner === id))
         tree.reported.set(figure.name, { value: figure.value, note: figure.note });
   }
+  /** Records how a card of the run came out (the brief of a card that waited for it names it when it was not written). */
+  settle(id: string, outcome: CardOutcome): void {
+    if (!this.ended && this.cards.has(id)) this.outcomes.set(id, outcome);
+  }
+  outcomeOf(id: string): CardOutcome | undefined {
+    return this.ended ? undefined : this.outcomes.get(id);
+  }
   /** Drops every plan and report (the run ended, stopped, or the view went away). */
   end(): void {
     this.ended = true;
     this.trees.clear();
     this.cards.clear();
+    this.outcomes.clear();
   }
 }
 

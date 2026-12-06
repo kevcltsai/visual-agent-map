@@ -7,6 +7,7 @@
  * A note or map without any of these keys reads and writes exactly as before.
  */
 
+import { READING_MINUTES_MAX, READING_MINUTES_MIN, clampReadingMinutes } from "./length-plan";
 import type { AppliedOp, StructureNode } from "./structure-edit";
 
 export const PIPELINE_STAGES = ["planned", "written", "checked", "needs-review"] as const;
@@ -166,6 +167,20 @@ export function bookTokenLimitFrontmatter(limit: number | undefined): Record<str
   return { "book-token-limit": limit === undefined ? null : clampBookTokenLimit(limit) };
 }
 
+/** The reading time the owner chose for the book (root `book-reading-minutes`, whole minutes, 10-600); absent = a run with the per-chapter length range (older books). */
+export const BOOK_READING_MINUTES_MIN = READING_MINUTES_MIN;
+export const BOOK_READING_MINUTES_MAX = READING_MINUTES_MAX;
+/** The stored minutes (a number or a numeric string, clamped), or undefined (no key, or anything unreadable). */
+export function readBookReadingMinutes(fm: Record<string, unknown>): number | undefined {
+  const raw = fm["book-reading-minutes"];
+  const value = typeof raw === "number" ? raw : typeof raw === "string" && /^\s*\d+\s*$/.test(raw) ? Number(raw) : NaN;
+  return Number.isFinite(value) ? clampReadingMinutes(value) : undefined;
+}
+/** Undefined removes the key. */
+export function bookReadingMinutesFrontmatter(minutes: number | undefined): Record<string, number | null> {
+  return { "book-reading-minutes": minutes === undefined ? null : clampReadingMinutes(minutes) };
+}
+
 export type StepAttempts = Record<PipelineStep, number>;
 export interface PipelineBudget {
   /** AI calls started (an internal safety cap, never shown while a token limit exists). */
@@ -189,6 +204,23 @@ export interface StructureEditState {
   /** The structure before any op: `nodes` in reading order, root included. */
   before: { rootId: string; nodes: StructureNode[] };
 }
+
+/**
+ * The book's length plan, snapshotted at start from the root's `book-reading-minutes`: the reading time, what the plan decided
+ * (`planned`, at most `minutes`: a thin map may hold less), the ceiling in the book's unit (`total`), the weight of each card (1-3),
+ * how many times the owner changed the length at the gate (`round`) and, when the book is done, how long it really is (`actual`, minutes).
+ */
+export interface BookLengthPlan {
+  minutes: number;
+  planned?: number;
+  unit: "字" | "words";
+  total: number;
+  weights: Record<string, number>;
+  round: number;
+  actual?: number;
+}
+/** A card left out of the book (it stays on the map; `into`: merged into that card). */
+export type BookLeftOut = Record<string, { into?: string }>;
 
 /** Map.md `bookPipeline`. `attempts.global` is the whole-book plan's count; every other key is a node id. */
 export interface BookPipelineData {
@@ -232,6 +264,10 @@ export interface BookPipelineData {
   planEditAttempts?: number;
   /** The chief editor's opening words to the author, written by that pass; shown once in the chat at the plan review. Cleared with {@link BookPipelineData.planEdited}. Absent = none. */
   planOpening?: string;
+  /** The length plan (reading time first). Absent = an older run: the per-chapter length range and 3-6 points. */
+  lengthPlan?: BookLengthPlan;
+  /** Cards that left `order` but stay on the map (and in `accepted`): left out by the editor, the program or the owner, or merged into another card. Absent = none. */
+  leftOut?: BookLeftOut;
   /** The map's card set (ids) the run accepted: the cards of the map when it started, or when the owner chose "carry on as before". Absent = older data: `order`. */
   accepted?: string[];
   /** New cards (not in `order`) the owner chose to leave out with "carry on as before". Absent = none. */
@@ -417,6 +453,20 @@ function aiProofShape(value: unknown): boolean {
   return value.refused === undefined || (isObject(value.refused) && Object.values(value.refused).every(isText));
 }
 
+function lengthPlanShape(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const minutes = (v: unknown): boolean => isCount(v) && v >= 1;
+  return (
+    minutes(value.minutes) &&
+    (value.planned === undefined || minutes(value.planned)) &&
+    (value.actual === undefined || isCount(value.actual)) &&
+    (value.unit === "字" || value.unit === "words") &&
+    isCount(value.total) &&
+    isCount(value.round) &&
+    isObject(value.weights) &&
+    Object.values(value.weights).every(w => typeof w === "number" && Number.isFinite(w))
+  );
+}
 const isTextList = (value: unknown): boolean => Array.isArray(value) && value.every(isText);
 const OP_TEXT_FIELDS: Record<string, readonly string[]> = {
   add: ["title", "summary", "parent", "ref"],
@@ -444,6 +494,8 @@ function structureEditShape(value: unknown): boolean {
     if (before.after !== undefined && !isText(before.after)) return false;
     if (before.summary !== undefined && !isText(before.summary)) return false;
     if (before.homes !== undefined && !isTextList(before.homes)) return false;
+    if (before.subtree !== undefined && !(Array.isArray(before.subtree) && before.subtree.every(structureNodeShape)))
+      return false;
   }
   if (!Array.isArray(value.rejected) || !value.rejected.every(r => isObject(r) && isText(r.id) && isText(r.code)))
     return false;
@@ -530,6 +582,13 @@ function problem(raw: unknown): string | undefined {
     (!Array.isArray(raw.trial) || raw.trial.some(id => typeof id !== "string" || !(raw.order as string[]).includes(id)))
   )
     return "trial";
+  if (raw.lengthPlan !== undefined && !lengthPlanShape(raw.lengthPlan)) return "lengthPlan";
+  if (
+    raw.leftOut !== undefined &&
+    (!isObject(raw.leftOut) ||
+      Object.values(raw.leftOut).some(entry => !isObject(entry) || (entry.into !== undefined && !isText(entry.into))))
+  )
+    return "leftOut";
   if (raw.planReview !== undefined && raw.planReview !== true) return "planReview";
   if (raw.planEdited !== undefined && raw.planEdited !== true) return "planEdited";
   if (raw.planEditAttempts !== undefined && !isCount(raw.planEditAttempts)) return "planEditAttempts";

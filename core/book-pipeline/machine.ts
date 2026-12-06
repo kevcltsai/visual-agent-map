@@ -26,6 +26,7 @@ import {
   type AiProofOpen,
   type AiProofPending,
   type AiProofState,
+  type BookLengthPlan,
   type BookPipelineData,
   type PipelineStage,
   type PipelineStep
@@ -103,6 +104,8 @@ export function newBookPipeline(input: {
   chapters?: Readonly<Record<string, { title: string; path: string }>>;
   /** The trial cards (`bookStructure().trialOf()`). Absent: the first two cards (a book of chapters only: the preface and chapter 1). */
   trial?: readonly string[];
+  /** The book's length plan (reading time first); absent = a run with the per-chapter range. */
+  lengthPlan?: BookLengthPlan;
 }): BookPipelineData {
   if (!input.order.length) throw new Error("empty order");
   if (input.order.includes("global")) throw new Error("reserved node id");
@@ -113,6 +116,7 @@ export function newBookPipeline(input: {
     status: "running",
     order: [...input.order],
     accepted: [...input.order],
+    ...(input.lengthPlan ? { lengthPlan: { ...input.lengthPlan, weights: { ...input.lengthPlan.weights } } } : {}),
     ...(input.chapters && Object.keys(input.chapters).length ? { chapters: { ...input.chapters } } : {}),
     globalPlanned: false,
     attempts: { global: 0 },

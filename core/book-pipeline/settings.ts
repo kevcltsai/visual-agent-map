@@ -365,8 +365,17 @@ const PAGE_RANGE: Record<LengthUnit, string> = { 字: "600–1000 字", words: "
 export function cardLengthSetting(
   length: string | undefined,
   chapterPage: boolean,
-  language?: string
+  language?: string,
+  /** The card's ceiling from the book's length plan (reading time first). With it the setting is only a ceiling: `不超過 N 字` / `at most N words`. */
+  ceiling?: { n: number; unit: LengthUnit }
 ): string | undefined {
+  if (ceiling) {
+    // The owner's own maximum also applies (the smaller wins) when it is counted in the same unit.
+    const owner = lengthRange(length);
+    const n = owner && owner.unit === ceiling.unit ? Math.min(ceiling.n, owner.max) : ceiling.n;
+    const capped = Math.max(1, Math.floor(n));
+    return ceiling.unit === "words" ? `at most ${capped} words` : `不超過 ${capped} 字`;
+  }
   if (!chapterPage) return length;
   // No length asked for: a caller that knows the book language still holds a chapter page to its range.
   if (!length?.trim() && language) return /^en/i.test(language) ? PAGE_RANGE.words : PAGE_RANGE.字;

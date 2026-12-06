@@ -151,6 +151,7 @@ import {
   readBookPipeline,
   reserveBudget,
   mergeBudget,
+  type BookLengthPlan,
   type BookPipelineData,
   type PipelineBudget,
   type StructureEditState,
@@ -276,6 +277,7 @@ import { isBadRequest } from "../../ai/bad-request";
 import type { ReasoningLevel } from "../../ai/types";
 import { translate, type ContentLanguage } from "../../i18n";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
+import { lengthTotal, plannedCards, unitForLanguage } from "../../core/book-pipeline/length-plan";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder } from "../../core/note-placeholder";
 import type { NotePatch } from "../../repository";
@@ -529,6 +531,8 @@ export interface PipelineCard {
   sourceCheck?: BookSourceCheck;
   /** The root's own `book-token-limit`, in tokens (absent = automatic: the estimate with a fifth to spare, at least 10 million). */
   tokenLimit?: number;
+  /** The root's own `book-reading-minutes` (absent = a book with the per-chapter length range). */
+  readingMinutes?: number;
 }
 export interface BookRunConfig {
   planModel: string;
@@ -1411,14 +1415,29 @@ export class BookPipelineRuns {
         // The root topic's `book-token-limit` as it is now (no key: automatic). A run does not re-read it later.
         const rootInfo = drive.cards.get(drive.rootId);
         const rootCard = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
+        // The reading time (root `book-reading-minutes`) as it is now, kept with the run like the token limit.
+        const unit = unitForLanguage(this.ports.config(mapPath).language);
+        const lengthPlan: BookLengthPlan | undefined =
+          rootCard?.readingMinutes === undefined
+            ? undefined
+            : {
+                minutes: rootCard.readingMinutes,
+                unit,
+                total: lengthTotal(rootCard.readingMinutes, unit),
+                weights: {},
+                round: 0
+              };
+        // With a reading time the book keeps fewer cards than the map has: the call cap and the token limit follow the planned count.
+        const paid = lengthPlan ? plannedCards(lengthPlan.total, order.length, unit) : order.length;
         const state = newBookPipeline({
           runId,
           order,
           trial: this.structureOf(drive, order).trialOf(),
           now: this.ports.now(),
           // The call cap is internal only (a runaway guard); the owner's token limit, else the automatic one for this many cards (the same count the start card's estimate used).
-          budgetLimit: bookCallCap(order.length, this.ports.config(mapPath).maxAutoCalls),
-          tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(order.length),
+          budgetLimit: bookCallCap(paid, this.ports.config(mapPath).maxAutoCalls),
+          tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(paid),
+          ...(lengthPlan ? { lengthPlan } : {}),
           staleStages: stale,
           chapters: Object.fromEntries(
             order.flatMap(id => {
@@ -1426,7 +1445,10 @@ export class BookPipelineRuns {
               return info ? [[id, { title: info.title, path: info.path }]] : [];
             })
           ),
-          autoRoles: [...new Set([...prior.filter(id => order.includes(id)), ...drive.missingRoles.keys()])]
+          // With a reading time no card gets a default role now (cards may be left out): the global plan writes the roles of the cards in the book.
+          autoRoles: [
+            ...new Set([...prior.filter(id => order.includes(id)), ...(lengthPlan ? [] : drive.missingRoles.keys())])
+          ]
         });
         if (this.dead(drive)) return;
         // The old run's callouts go first; a failure is logged and the next map opening cleans what is left (other run id).
@@ -1440,8 +1462,8 @@ export class BookPipelineRuns {
         });
         initial = state;
         // First start: a missing role gets its default (root and first-level topics intro, the rest body); an existing one is kept.
-        for (const [id, role] of drive.missingRoles) await this.writeRole(drive, id, role);
-        drive.missingRoles.clear();
+        if (!lengthPlan) for (const [id, role] of drive.missingRoles) await this.writeRole(drive, id, role);
+        if (!lengthPlan) drive.missingRoles.clear();
         // Attach right after the write: the repaint that follows it (main.mutate reads the views back) already asks for progress.
         this.attachStore(drive, state);
       });

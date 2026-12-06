@@ -85,6 +85,8 @@ export interface Note extends PipelineFields {
   bookSourceCheck?: BookSourceCheck;
   /** From root `book-token-limit` (tokens); absent = automatic (follows the estimate). */
   bookTokenLimit?: number;
+  /** From root `book-reading-minutes` (10-600); absent = the book has no reading time (older books: the per-chapter length range). */
+  bookReadingMinutes?: number;
   /** From `topic-kind` frontmatter; set only for a hypothesis (absent = ordinary topic). */
   topicKind?: Exclude<TopicKind, "topic">;
   /** From `hypothesis-leaning`; set only for a hypothesis (missing or invalid reads as undecided). */

@@ -36,6 +36,7 @@ export type Before = {
   after?: string;
   title: string;
   /** A merged card's summary when it was folded in (the target's plan reads it); set by the caller. */ summary?: string;
+  /** A removed or merged card's whole subtree, in reading order (the card itself not in it); an undo puts it back. Set by the simulation. */ subtree?: StructureNode[];
   /** A merged card's materials (names) whose home was this card; an undo points them back. Set by the caller. */ homes?: string[];
 };
 export type AppliedOp = { id: string; op: StructureOp; before: Before };

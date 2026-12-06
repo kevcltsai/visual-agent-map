@@ -150,6 +150,8 @@ import {
   bookSourceCheckFrontmatter,
   bookTokenLimitFrontmatter,
   readBookTokenLimit,
+  bookReadingMinutesFrontmatter,
+  readBookReadingMinutes,
   readBookSourceCheck,
   pipelineFrontmatter,
   readBookSettings,
@@ -953,6 +955,7 @@ export class Repository {
       ...(Object.keys(bookSettings).length ? { bookSettings } : {}),
       ...(readBookSourceCheck(fm) === "open" ? { bookSourceCheck: "open" as const } : {}),
       ...(readBookTokenLimit(fm) !== undefined ? { bookTokenLimit: readBookTokenLimit(fm) } : {}),
+      ...(readBookReadingMinutes(fm) !== undefined ? { bookReadingMinutes: readBookReadingMinutes(fm) } : {}),
       ...(topicKind !== "topic" ? { topicKind } : {}),
       ...(topicKind === "hypothesis"
         ? { hypothesisLeaning: readHypothesisLeaning(fm), hypothesisStrength: readHypothesisStrength(fm) }
@@ -1642,6 +1645,13 @@ export class Repository {
   async writeBookTokenLimit(path: string, limit: number | undefined): Promise<void> {
     await this.app.vault.process(this.file(path), content =>
       setFrontmatterKeys(content, bookTokenLimitFrontmatter(limit))
+    );
+  }
+
+  /** Sets or removes the root topic's `book-reading-minutes` only (undefined removes the key). */
+  async writeBookReadingMinutes(path: string, minutes: number | undefined): Promise<void> {
+    await this.app.vault.process(this.file(path), content =>
+      setFrontmatterKeys(content, bookReadingMinutesFrontmatter(minutes))
     );
   }
 

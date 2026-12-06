@@ -12,7 +12,7 @@ import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
 import { generatedConflictPlan } from '../scripts/resolve-generated-conflicts.mjs';
 import { matchingEvidence, recordDevEvent } from '../scripts/dev-metrics.mjs';
-import { ownerRunningWork, probeRunningWork, recordBusyReasons, runningWorkExpression, waitOwnerIdle } from '../scripts/owner-idle.mjs';
+import { ownerRunningWork, probeRunningWork, profileRunning, recordBusyReasons, runningWorkExpression, waitOwnerIdle } from '../scripts/owner-idle.mjs';
 import { policyAction, applyPolicy, policyExpression, parseFrontApp } from '../scripts/keep-background.mjs';
 
 function environment(t) {
@@ -558,6 +558,8 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
     assert.deepEqual(await probeRunningWork('/v', failing(message), () => false), []);
     await assert.rejects(probeRunningWork('/v', failing(message), () => true), /DevTools port/);
   }
+  // pgrep: 0 = found, 1 = no match; a failed lookup (2, 3, null) is unknown and must not count as no process.
+  for (const [status, alive] of [[0, true], [1, false], [2, true], [3, true], [null, true]]) assert.equal(profileRunning('/v', () => ({ status })), alive);
   assert.deepEqual(await probeRunningWork('/v', failing('No Obsidian main window on DevTools port 1.'), () => true), []);
   // The names the probe reads exist in the plugin source: a rename must not silently turn the guard off.
   const source = name => readFileSync(join(root, name), 'utf8');

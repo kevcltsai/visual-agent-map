@@ -105,7 +105,7 @@ if(views.some(view=>view.mapChatConversation?.applying))busy.push("chatApplying"
 if(views.some(view=>view.researchAllRuns?.runs.size>0))busy.push("researchAll");
 if(p.writing>0)busy.push("writing");return busy})()`;
 
-const profileRunning = vault => spawnSync("pgrep", ["-f", "--", instancePattern(join(vault, ".vam-app"))]).status === 0;
+export const profileRunning = (vault, run = spawnSync) => run("pgrep", ["-f", "--", instancePattern(join(vault, ".vam-app"))]).status !== 1; // 1 = no match; a failed pgrep is unknown
 
 // No Obsidian on this vault's profile or no window open: nothing can be running. Any other failure is an unknown state and refuses.
 export async function probeRunningWork(vault, connect = connectCdp, alive = profileRunning) {

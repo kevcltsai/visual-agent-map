@@ -317,7 +317,7 @@ integrationTest('importOutline creates the map, opens it, and starts shallow res
   assert.deepEqual(plain([researched[0].options.researchMode, researched[0].options.researchDepth, researched[0].options.visualMode, researched[0].options.mapAiMode]), ['local', 'fast', 'off', 'quick'], 'the default import research is the short Quick overview');
   const confirms = []; plugin.confirmAiUsage = async (model, run) => { confirms.push(model); await run(); return true; };
   await view.importOutline({ nodes, source: null, shallowResearch: true, aiMode: 'standard', model: 'model-x' });
-  assert.deepEqual(confirms, ['model-x']); assert.deepEqual(plain([researched[1].options.researchMode, researched[1].options.researchDepth, researched[1].options.visualMode, researched[1].options.mapAiMode]), ['research', 'fast', 'auto', 'standard']);
+  assert.deepEqual(confirms, ['model-x']); assert.deepEqual(plain([researched[1].options.researchMode, researched[1].options.researchDepth, researched[1].options.visualMode, researched[1].options.mapAiMode]), ['research', 'fast', 'on', 'standard']);
   const map = await repo.readMap(opened[2]);
   for (const node of map.nodes) assert.equal((await repo.readNote(node.path)).model, 'model-x');
 });
@@ -727,7 +727,7 @@ integrationTest('quick explore: the real create path researches every created su
   // Standard: the web and images, still the short overview.
   const web = await placementHarness();
   await web.view.quickOutline(web.oldRoot).create(nodes, { researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', referenceGroups: [], shallowResearch: true });
-  assert.deepEqual(plain([web.researched[0].options.researchMode, web.researched[0].options.researchDepth, web.researched[0].options.visualMode, web.researched[0].options.mapAiMode]), ['research', 'fast', 'auto', 'standard']);
+  assert.deepEqual(plain([web.researched[0].options.researchMode, web.researched[0].options.researchDepth, web.researched[0].options.visualMode, web.researched[0].options.mapAiMode]), ['research', 'fast', 'on', 'standard']);
   // No mode given (an older stored outline): Quick.
   const bare = await placementHarness();
   await bare.view.quickOutline(bare.oldRoot).create(nodes, { researchMode: 'research', researchDepth: 'normal', visualMode: 'auto', referenceGroups: [], shallowResearch: true });

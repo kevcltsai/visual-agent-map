@@ -388,12 +388,12 @@ const valueOf = page => typeof page.displayValue === 'function' ? page.displayVa
 const statusOf = page => typeof page.status === 'function' ? page.status() : page.status;
 const pageNamed = (tab, name) => allPages(tab.getSettingDefinitions()).find(p => p.name === name);
 
-test('settings page: five top-level groups in order, eighteen rows (the AI task time limit, the Picture book heading, four model rows and a note sit in the AI group; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
+test('settings page: five top-level groups in order, twenty rows (the AI task time limit, the Quality, time and usage heading with find images, diagrams and reasoning, the Picture book heading, four model rows and a note sit in the AI group; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
   const { tab } = groupedTab();
   const defs = tab.getSettingDefinitions();
   assert.ok(defs.every(d => d.type === 'group'), 'the top level holds only groups');
   assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Notes', 'Map', 'Advanced']);
-  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 18);
+  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 20);
   assert.deepEqual(plain(pagesOf(defs).map(p => p.name)), ['AI connection', 'Note style', 'Advanced and troubleshooting']);
   const note = pageNamed(tab, 'Note style');
   assert.deepEqual(plain(pagesOf(note.items).map(p => p.name)), [], 'the "By topic type" sub-page is gone (grilling Q11)');
@@ -402,7 +402,10 @@ test('settings page: five top-level groups in order, eighteen rows (the AI task 
 
 test('settings page: every control and saved key is still reachable after the regroup', () => {
   const rows = flattenDefinitions(groupedTab().tab.getSettingDefinitions());
-  assert.ok(rows.some(r => r.control && r.control.key === 'cliReasoning'));
+  const aiNames = defs => defs.find(d => d.heading === 'AI').items.map(i => i.name);
+  const ai = aiNames(groupedTab().tab.getSettingDefinitions());
+  assert.deepEqual(plain(ai.slice(ai.indexOf('Quality, time and usage'), ai.indexOf('Picture book'))), ['Quality, time and usage', 'Find images while researching', 'Add diagrams after research', 'Reasoning level'], 'the group holds find images, diagrams and reasoning, in that order');
+  assert.ok(!aiNames([{ heading: 'AI', items: groupedTab().tab.getSettingDefinitions().find(d => d.heading === 'Notes').items }]).includes('Add diagrams after research'), 'diagrams moved off the Notes page');
   assert.ok(rows.some(r => r.control && r.control.key === 'codexPath'));
   assert.ok(rows.some(r => r.control && r.control.key === 'claudePath'));
   assert.equal(rows.filter(r => r.render && MODEL_ROW.test(r.name)).length, 1);

@@ -423,27 +423,26 @@ test('AI-03 keyboard: arrows/Home/End move over the reachable controls and wrap,
   f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
 });
 // ---- owner 2026-12-03: "Find images while researching" in ⚙, and "Complete my prompt" beside Send ----
-const findImagesHost = (start = true, extra = {}) => { const s = { on: start, sets: [] }; return { s, hooks: { findImages: () => s.on, setFindImages: v => { s.sets.push(v); s.on = v; }, ...extra } }; };
+const findImagesHost = (start = true, extra = {}) => { const s = { on: start, opens: 0 }; return { s, hooks: { findImages: () => s.on, openFindImagesSettings: () => { s.opens++; }, ...extra } }; };
 const findRow = f => find(setMenu(f), i => hasClass(i, 'vam-map-chat-find-images'));
-test('find images: the switch sits in ⚙ after the auto-apply switch with its one-line explanation; a press calls setFindImages once and repaints; its keys come last in settingsKeys', () => {
+test('find images: ⚙ shows a status line (not a switch) after the auto-apply switch; its link opens the settings once; its key comes last in settingsKeys', () => {
   const { s, hooks } = findImagesHost(true); const f = autoHost(hooks);
   setBtn(f).click(); const row = findRow(f);
-  assert.equal(row.hidden, false); assert.match(visibleText(row), /Find images while researching/); assert.match(visibleText(row), /While researching, also find pictures on the web and put them in the notes\./);
+  assert.equal(row.hidden, false); assert.match(visibleText(row), /Find images: On/); assert.match(visibleText(row), /Change in settings/);
   const kids = setMenu(f).children; const at = kids.indexOf(row); assert.equal(kids[at - 1].tag, 'hr', 'a separator above it'); assert.equal(kids[at - 1].hidden, false, 'shown: the auto-apply switch is above');
   assert.ok(at > kids.indexOf(find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply'))), 'after the auto-apply switch');
-  const [off, on] = findAll(row, i => i.tag === 'button'); assert.equal(on.attrs['aria-pressed'], 'true'); assert.equal(off.attrs['aria-pressed'], 'false');
-  on.click(); eq(s.sets, [], 'pressing the segment that is on does nothing');
-  off.click(); eq(s.sets, [false]); assert.equal(off.attrs['aria-pressed'], 'true'); assert.equal(on.attrs['aria-pressed'], 'false');
-  const keys = f.panel.settingsKeys(); assert.ok(keys.at(-2) === off && keys.at(-1) === on, 'after Off and On of auto-apply'); assert.equal(keys.length, 4);
+  const buttons = findAll(row, i => i.tag === 'button'); assert.equal(buttons.length, 1, 'one link, no On/Off switch');
+  buttons[0].click(); assert.equal(s.opens, 1);
+  const keys = f.panel.settingsKeys(); assert.ok(keys.at(-1) === buttons[0], 'after the keys of auto-apply'); assert.equal(keys.length, 3);
   const none = autoHost(); setBtn(none).click(); assert.equal(findRow(none).hidden, true, 'a host without the hooks has no row'); assert.equal(none.panel.settingsKeys().length, 2);
 });
-test('find images: the opening screen has no auto-apply switch (owner 2026-12-03) but has the find-images row, without the separator', () => {
+test('find images: the status line says Off when the setting is off; the opening screen has no auto-apply switch but has the row, without the separator', () => {
   const { s, hooks } = findImagesHost(false); const f = heroFixture({ autoApply: () => false, setAutoApply: () => {}, ...hooks });
   setBtn(f).click();
   assert.equal(find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply')).hidden, true, 'no auto-apply switch on the opening screen');
-  const row = findRow(f); assert.equal(row.hidden, false); const kids = setMenu(f).children; assert.equal(kids[kids.indexOf(row) - 1].hidden, true, 'no separator above the only row');
-  const [off, on] = findAll(row, i => i.tag === 'button'); const keys = f.panel.settingsKeys(); assert.ok(keys.length === 2 && keys[0] === off && keys[1] === on, 'only its Off and On');
-  on.click(); eq(s.sets, [true]);
+  const row = findRow(f); assert.equal(row.hidden, false); assert.match(visibleText(row), /Find images: Off/); const kids = setMenu(f).children; assert.equal(kids[kids.indexOf(row) - 1].hidden, true, 'no separator above the only row');
+  const [link] = findAll(row, i => i.tag === 'button'); const keys = f.panel.settingsKeys(); assert.ok(keys.length === 1 && keys[0] === link, 'only its link');
+  link.click(); assert.equal(s.opens, 1);
 });
 const improveHost = () => {
   const asks = [];
@@ -4867,7 +4866,7 @@ integrationTest('D-231: the real startMultiResearch override path runs the batch
   const h = await harness(); await h.view.hydrate();
   const runs = [];
   h.view.researchChild = async (child, _signal, accepted, choices, charts, done) => { runs.push({ id: child.id, mode: choices.researchMode, depth: choices.researchDepth, visual: choices.visualMode, mapAiMode: choices.mapAiMode, charts }); accepted(); done?.({ retrievals: 2 }); };
-  for (const [mode, expected] of [['quick', { mode: 'local', depth: 'normal', visual: 'off', mapAiMode: 'quick', charts: false }], ['standard', { mode: 'research', depth: 'normal', visual: 'off', mapAiMode: 'standard', charts: true }]]) {
+  for (const [mode, expected] of [['quick', { mode: 'local', depth: 'normal', visual: 'off', mapAiMode: 'quick', charts: false }], ['standard', { mode: 'research', depth: 'normal', visual: 'on', mapAiMode: 'standard', charts: true }]]) {
     runs.length = 0; h.view.chatSelect([h.ids.a]);
     const request = chatResearchRequest({ ...researchAct({ nodeIds: [h.ids.a] }), mode }, undefined, m => aiModeOptions(m, 'research'));
     await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === 1), 3000);

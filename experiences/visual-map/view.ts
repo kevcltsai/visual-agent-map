@@ -21542,6 +21542,18 @@ export class VisualAgentMapView extends ItemView {
   private batchLanguageSource(): Pick<MapDocument, "title" | "outputLanguage"> | undefined {
     return this.map ? { title: this.map.title, outputLanguage: this.map.outputLanguage } : undefined;
   }
+  /** The language a batch card is written in: the batch's own map snapshot decides, not the map on screen now. */
+  private batchCardLanguage(
+    languageSource: Pick<MapDocument, "title" | "outputLanguage"> | undefined,
+    note: { title: string } & Parameters<typeof existingNoteLanguage>[0]
+  ): ContentLanguage {
+    return cardOutputLanguage(
+      languageSource ?? this.map,
+      this.plugin.settings.language,
+      note.title,
+      existingNoteLanguage(note)
+    );
+  }
   /** What every research entry sends: the find-images, find-videos and research-depth settings (the only place they are read). */
   private modeOptions(): AiModeOptions {
     const { mapChatFindImages, findVideos, researchDepth } = this.plugin.settings;
@@ -21561,14 +21573,7 @@ export class VisualAgentMapView extends ItemView {
     plan?: { brief: string; figureNames: readonly string[]; userText?: string }
   ): Promise<void> {
     const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
-    const outputLanguage =
-      choices.outputLanguage ??
-      cardOutputLanguage(
-        languageSource ?? this.map,
-        this.plugin.settings.language,
-        note.title,
-        existingNoteLanguage(note)
-      );
+    const outputLanguage = choices.outputLanguage ?? this.batchCardLanguage(languageSource, note);
     const runStyle = await this.detailTemplateFor(child, choices.noteStyle, gate, outputLanguage, book?.template);
     let started = false;
     let failure: string | undefined;
@@ -22669,7 +22674,7 @@ export class VisualAgentMapView extends ItemView {
               id,
               cardId =>
                 this.notes.get(cardId)?.title ?? this.map?.nodes.find(item => item.id === cardId)?.path ?? cardId,
-              cardOutputLanguage(this.map, this.plugin.settings.language, note.title, existingNoteLanguage(note))
+              this.batchCardLanguage(undefined, note)
             );
           }
           const done = await this.integrateSubtree(
@@ -23028,13 +23033,7 @@ export class VisualAgentMapView extends ItemView {
                   ? session!.brief(
                       child.id,
                       id => batchTitles.get(id) ?? batchPaths.get(id) ?? id,
-                      choices.outputLanguage ??
-                        cardOutputLanguage(
-                          languageSource ?? this.map,
-                          this.plugin.settings.language,
-                          note.title,
-                          existingNoteLanguage(note)
-                        )
+                      choices.outputLanguage ?? this.batchCardLanguage(languageSource, note)
                     )
                   : "";
                 // Only the original requirement lines whose link this card's own ask copied vouch for a pasted video, a source and a full-text request.

@@ -750,6 +750,33 @@ integrationTest('topic chat counterexample 4: expand makes the subtopics at once
   assert.equal((await h.saved()).length, before, 'one undo removes all of them');
 });
 
+integrationTest('topic chat expand: the usage notice names the tree model (automatic: the fast model of the content model\'s provider), asks once, and the generation runs on the model the notice named', async () => {
+  const h = await harness(); const asked = [], sent = [];
+  h.plugin.confirmAiUsage = async (model, run) => { asked.push(model); await run(); return true; };
+  h.plugin.outlineGeneration = { generate: async request => { sent.push(request); return outlineOf('# Body\n## Light'); } };
+  h.plugin.settings.cliModel = 'claude:opus'; h.plugin.settings.cliReasoning = 'high'; h.plugin.settings.treeModel = ''; h.plugin.settings.treeReasoning = 'medium';
+  await h.host('a').submit('expand', 'split by cause'); await finished(h);
+  assert.deepEqual(asked, ['claude:haiku'], 'one notice, for the fast model of Claude (not the content model, not the card\'s model)');
+  assert.equal(sent.length, 1); assert.equal(sent[0].model, 'claude:haiku', 'the generation runs on the noticed model'); assert.equal(sent[0].reasoning, 'medium', 'with the tree reasoning, not the content reasoning');
+  asked.length = 0; sent.length = 0;
+  h.plugin.settings.treeModel = 'gpt-6-luna';
+  await h.host('a').submit('expand', 'again'); await finished(h);
+  assert.deepEqual(asked, ['gpt-6-luna']); assert.equal(sent[0].model, 'gpt-6-luna');
+});
+
+integrationTest('topic chat expand: a card with its own model asks and runs on that model; a question asks the card\'s content model, never the tree model', async () => {
+  const h = await harness(); const asked = [], sent = [];
+  h.plugin.confirmAiUsage = async (model, run) => { asked.push(model); await run(); return true; };
+  h.plugin.outlineGeneration = { generate: async request => { sent.push(request); return outlineOf('# Body\n## Light'); } };
+  h.plugin.settings.treeModel = 'claude:haiku';
+  await h.repo.updateNote(h.node('a').path, { modelSource: 'manual', model: 'gpt-6-luna' }); await h.view.hydrate();
+  await h.host('a').submit('expand', 'x'); await finished(h);
+  assert.deepEqual(asked, ['gpt-6-luna'], 'the card\'s own model wins over the tree model'); assert.equal(sent[0].model, 'gpt-6-luna');
+  asked.length = 0; const calls = stubResearch(h);
+  await h.host('a').submit('research', 'dig'); await waitFor(() => calls.length === 1);
+  assert.deepEqual(asked, ['gpt-6-luna'], 'a research asks the content side (the card\'s model), not claude:haiku');
+});
+
 integrationTest('topic chat counterexample 5: closing the window does not stop the task; the result lands in the conversation and a Notice tells it; reopening shows it', async () => {
   const h = await harness(); const gate = deferred(); let signal;
   h.plugin.outlineGeneration = { generate: async (_r, s) => { signal = s; await gate.promise; return outlineOf('# Body\n## Light'); } };

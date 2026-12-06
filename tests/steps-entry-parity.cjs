@@ -317,3 +317,144 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
   // The map chat batch applies the same words with the same precedence (required wins over off).
   assert.match(src, /request\.imagesOff && !request\.imagesRequired \? \{ visualMode: "off" as const \}/);
 });
+
+// ---- Tree setting vs content setting ------------------------------------------------------------------------------
+// Every AI entry reads exactly one of the two settings.
+//   Tree (treeModel / treeReasoning): drawing the tree and the map chat (chat, helpers, picker, image placement), outline window,
+//   quickOutline, AI explore and chat expand, proposeChildren, structure review, place_image.
+//   Content (cliModel / cliReasoning): topic chat's question, every research (also one started from a chat), integration, merge,
+//   find_images on a card, the book. A subtopic expansion started from topic chat is a tree entry.
+// The check reads the source of each entry, so an entry that moves to the other setting fails here by name.
+const fs = require('node:fs');
+const path = require('node:path');
+const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+const VIEW = read('experiences/visual-map/view.ts');
+const MAIN = read('main.ts');
+const RUN = read('experiences/visual-map/topic-run.ts');
+
+/** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
+function member(source, header) {
+  const at = source.search(header);
+  assert.ok(at >= 0, `entry not found: ${header}`);
+  const end = source.slice(at).search(/^ {2}\};?$/m);
+  assert.ok(end > 0, `entry end not found: ${header}`);
+  return source.slice(at, at + end);
+}
+
+// What a tree entry may use / what only a content entry may use.
+const TREE_READ = /treeModelChoice\(\)|treeModelIdFor\(|this\.modelFor\(|ports\.treeModel\(\)|settings\.treeModel/;
+// The topic's own model (`note.model`, an override) is read by both kinds; only the settings and the current-model resolution tell them apart.
+const CONTENT_SETTING = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning/;
+const CONTENT_READ = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning|note\.model\b|note\.reasoning\b/;
+const TREE_NAMES = /treeModel|treeReasoning|treeModelIdFor|this\.modelFor\(/;
+
+const TREE_ENTRIES = [
+  ['map chat request', VIEW, /^ {2}private async buildChatRequest\(/m],
+  ['map chat: past-card ranking', VIEW, /^ {2}private async rankPastCards\(/m],
+  ['map chat: Complete my prompt', VIEW, /^ {2}private async improveChatPrompt\(/m],
+  ['map chat: image notice', VIEW, /^ {2}chatImageNotice\(/m],
+  ['map chat: model picker', VIEW, /^ {2}private chatModelChoices\(/m],
+  ['outline window: generator', VIEW, /^ {2}private outlineGenerator\(/m],
+  ['outline window: model label', VIEW, /^ {2}private async outlineModelLabel\(/m],
+  ['quickOutline', VIEW, /^ {2}private quickOutline\(/m],
+  ['structure review', VIEW, /^ {2}openStructureReview\(/m],
+  ['tree model for a run (AI explore, chat expand)', VIEW, /^ {2}private async modelFor\(/m],
+  ['usage notice of an expansion', VIEW, /^ {2}private treeModelIdFor\(/m],
+  ['proposeChildren', RUN, /^ {2}private async runProposal\(/m]
+];
+
+for (const [name, source, header] of TREE_ENTRIES) {
+  test(`parity: the tree entry "${name}" reads the tree setting and never the content setting`, () => {
+    const body = member(source, header);
+    assert.match(body, TREE_READ, `${name} must read the tree setting`);
+    const bad = body.split('\n').filter(line => CONTENT_SETTING.test(line) && !/^\s*\/\//.test(line));
+    assert.deepEqual(bad, [], `${name} reads the content setting`);
+  });
+}
+
+test('parity: place_image prices and checks its canvas image on the tree model', () => {
+  const line = VIEW.split('\n').find(item => item.includes('canvasModel:'));
+  assert.ok(line, 'canvasModel port');
+  assert.match(line, /this\.plugin\.treeModelChoice\(\)\.model/);
+  assert.doesNotMatch(line, CONTENT_SETTING);
+});
+
+test('parity: the map chat picker edits the tree setting, not the content one', () => {
+  const block = VIEW.slice(VIEW.indexOf('modelChoices: () => this.chatModelChoices()'), VIEW.indexOf('modelName: id =>'));
+  assert.ok(block.length > 100);
+  assert.match(block, /model: \(\) => this\.plugin\.settings\.treeModel/);
+  assert.match(block, /this\.plugin\.setTreeModel\(model\)/);
+  assert.match(block, /this\.plugin\.subscribeTreeModel\(changed\)/);
+  assert.doesNotMatch(block, /setCurrentModel|subscribeCurrentModel|settings\.cliModel/);
+});
+
+const CONTENT_ENTRIES = [
+  ['topic chat: the question request', VIEW, /^ {2}private async buildTopicChatRequest\(/m],
+  ['topic chat: a research started from the chat', VIEW, /^ {2}private async runTopicChatResearch\(/m, 'delegates'],
+  ['research: shallow', VIEW, /^ {2}private async startShallowResearch\(/m],
+  ['research: all', VIEW, /^ {2}private async startResearchAll\(/m],
+  ['research: several cards (also from a chat)', VIEW, /^ {2}private async runMultiResearch\(/m],
+  ['merge model', VIEW, /^ {2}private async mergeModel\(/m],
+  ['selection synthesis model', VIEW, /^ {2}private async selectionModel\(/m],
+  ['find_images on a card', MAIN, /^ {2}async searchImages\(/m, 'delegates'],
+  ['book: settings suggestion', MAIN, /^ {2}suggestBookSettings\(/m],
+  ['book: settings edit', MAIN, /^ {2}editBookSettings\(/m],
+  ['book: auto resume', MAIN, /^ {2}private async autoResumeBooks\(/m, 'delegates']
+];
+
+// 'delegates': the entry hands the model choice to a caller or runner, so only the absence of the tree setting is checked here
+// (the callers, and the callers' own entries above, hold the positive check).
+for (const [name, source, header, delegates] of CONTENT_ENTRIES) {
+  test(`parity: the content entry "${name}" reads the content setting and never the tree setting`, () => {
+    const body = member(source, header);
+    assert.doesNotMatch(body, TREE_NAMES, `${name} reads the tree setting`);
+    if (!delegates) assert.match(body, CONTENT_READ, `${name} must read the content setting`);
+  });
+}
+
+test('parity: integration, directions and research in topic-run.ts never read the tree model; only proposeChildren does', () => {
+  const proposal = member(RUN, /^ {2}private async runProposal\(/m);
+  const rest = RUN.replace(proposal, '');
+  assert.doesNotMatch(rest, /ports\.treeModel\(\)/);
+  // The proposal's own model: a run-once choice and the topic's model first, then the tree model; never the note's content model.
+  assert.match(proposal, /options\.runOnce\?\.model\.trim\(\) \|\| note\.modelOverride/);
+  assert.doesNotMatch(proposal, /note\.model\b/);
+});
+
+test('parity: the research path resolves its model with no tree model (the run-once choice, else the note\'s own)', () => {
+  const choose = member(RUN, /^ {2}private async modelOf\(/m);
+  assert.match(choose, /ports\.resolveModel\(path, map, runOnce\)/);
+  assert.match(choose, /note\.model/);
+  assert.doesNotMatch(choose, /treeModel/);
+  const prelude = member(RUN, /^ {2}private async researchPrelude\(/m);
+  assert.match(prelude, /ports\.resolveModel\(path, options\.map, options\.runOnce\)/);
+  assert.doesNotMatch(prelude, /treeModel/);
+});
+
+test('parity: topic chat asks the usage notice of the content model for a question and of the tree model for an expansion', () => {
+  const ask = VIEW.indexOf('// A question runs on the content model; an expansion draws the tree.');
+  assert.ok(ask > 0);
+  const call = VIEW.slice(ask, ask + 260);
+  assert.match(call, /kind === "expand" \? this\.treeModelIdFor\(note\) : note\.model/, 'expansion: tree; question: content');
+});
+
+test('parity: topic chat sends its question on the content setting', () => {
+  const body = member(VIEW, /^ {2}private async buildTopicChatRequest\(/m);
+  assert.match(body, /model: settings\.cliModel,/);
+  assert.match(body, /reasoning: normalizeReasoningLevel\(settings\.cliReasoning\)/);
+  assert.doesNotMatch(body, TREE_NAMES);
+});
+
+test('parity: topic chat expands through the tree entry (chatExpand -> proposeChildren), not through a content resolution', () => {
+  const body = member(VIEW, /^ {2}private async runTopicChatBody\(/m);
+  const at = body.indexOf('if (kind === "expand") {');
+  assert.ok(at > 0);
+  const branch = body.slice(at, at + 400);
+  assert.match(branch, /this\.chatExpand\(node, text, controller\.signal, steers\)/);
+  assert.doesNotMatch(branch, CONTENT_SETTING);
+  assert.doesNotMatch(branch, /note\.model\b/);
+});
+
+test('parity: a chat-started expansion asks the tree model\'s usage notice (map chat reply, expand batch)', () => {
+  assert.ok((VIEW.match(/confirmAiUsage\(\s*this\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
+});

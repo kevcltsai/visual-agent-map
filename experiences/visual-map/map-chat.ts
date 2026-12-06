@@ -532,7 +532,7 @@ export interface MapChatHost {
   activeElement(): Element | null;
   /** Models the chat can use (the current model is one of them, or an "unavailable" entry). */
   modelChoices(): { value: string; label: string; short?: string }[];
-  /** The current model (shared with the settings page). */
+  /** The current model (shared with the settings page); "" is automatic, and `modelName("")` then names the model that really runs. */
   model(): string;
   /** The user picked a model: it becomes the current model everywhere. */
   setModel(model: string): void;
@@ -1648,11 +1648,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private replyModelLabel(): string {
     if (this.host.planReview?.()) return t("ui.book_chief_editor");
     const id = this.host.model();
-    if (!id) return "";
+    if (!id && !this.host.modelName) return "";
     return (this.host.modelName?.(id) ?? this.currentModelLabel()).trim();
   }
   private currentModelLabel(): string {
     const model = this.host.model();
+    // An empty pick is automatic: name the model that really runs.
+    if (!model && this.host.modelName) return this.host.modelName(model);
     return this.host.modelChoices().find(choice => choice.value === model)?.label ?? model;
   }
   /** The stage name, with the model that does the work after it; applying a plan is local work and names none. */

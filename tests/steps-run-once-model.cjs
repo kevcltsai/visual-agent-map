@@ -165,11 +165,12 @@ test('AI outline generation gets the picked model only when the research option 
   dom.button(dom.find(shown.modal.contentEl, i => i.tag === 'details' && dom.hasCls(i, 'vam-outline-ai')), 'Generate outline').click(); await dom.tick();
   assert.equal(shown.requests[0].model, 'm1');
 });
-test('the view generator runs the picked model once with the current reasoning and asks usage for it; without a pick the current model', async () => {
+test('the view generator runs the picked model once with the tree reasoning and asks usage for it; without a pick the tree model (never the content model)', async () => {
   const h = await harness([['Old root', 'parent-model', 'manual', 'high']]);
   const calls = [];
   h.host.outlineGeneration = { generate: async request => { calls.push(request); return { markdown: '# T\n', nodes: [] }; } };
-  h.host.currentModelChoice = () => ({ model: 'cur-x', reasoning: 'medium' });
+  h.host.currentModelChoice = () => ({ model: 'content-y', reasoning: 'high' });
+  h.host.treeModelChoice = () => ({ model: 'cur-x', reasoning: 'medium' });
   const inputs = () => ({ topic: 'T', presetId: 'p', presetText: 'p', placement: 'tree', target: { map: 'editable' }, shallow: false, mode: 'quick' });
   const generator = h.view.outlineGenerator('T');
   await generator.generate({ topic: 'T', presetText: 'p', model: 'm1' }, new AbortController().signal, inputs);
@@ -178,11 +179,12 @@ test('the view generator runs the picked model once with the current reasoning a
   assert.deepEqual(h.confirms, ['m1', 'cur-x']);
   assert.equal(h.repo.settings.cliModel, 'gpt-6-luna', 'nothing is saved');
 });
-test('the host default label: the current model unless the target topic resolves to an override', async () => {
+test('the host default label: the tree model unless the target topic resolves to an override', async () => {
   const h = await harness([['Manual root', 'gpt-x', 'manual', 'high'], ['Plain root', 'gpt-6-luna', 'workspace']]);
   h.host.modelLabel = id => `L:${id}`;
   h.host.settings.cliModel = 'cur-x';
-  h.host.currentModelChoice = () => ({ model: 'cur-x', reasoning: 'low' });
+  h.host.currentModelChoice = () => ({ model: 'content-y', reasoning: 'low' });
+  h.host.treeModelChoice = () => ({ model: 'cur-x', reasoning: 'low' });
   assert.equal(await h.view.outlineModelLabel(null), 'Follow current model (L:cur-x)');
   assert.equal(await h.view.outlineModelLabel(h.nodes[0].id), 'Follow upper topic (L:gpt-x)');
   assert.equal(await h.view.outlineModelLabel(h.nodes[1].id), 'Follow current model (L:cur-x)');

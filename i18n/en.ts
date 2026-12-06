@@ -1243,7 +1243,7 @@ export const en = {
   "ui.enter_a_question_or_task_for_ai_first": "Enter a question or task for AI first.",
   "ui.current_model": "Current model",
   "ui.current_model_description":
-    "Chat and every new AI task use this model, except topics with a model override. The menu above the chat panel changes this same setting.",
+    "Research, integration, proofreading and topic chat use this model, except topics with a model override. The menu above the map chat panel changes the separate model for drawing the tree and the map chat.",
   "ui.ai_reasoning_level": "AI reasoning level",
   "ui.low": "Low",
   "ui.medium": "Medium",
@@ -1537,7 +1537,7 @@ export const en = {
   "ui.map_chat_improve_keep": "Keep mine",
   "ui.map_chat_improve_failed_0": "Could not complete the prompt: {0}",
   "ui.map_chat_stop": "Stop",
-  "ui.map_chat_model_label": "Current model: chat and new AI tasks use this one",
+  "ui.map_chat_model_label": "Model for the map chat and drawing the tree",
   "ui.map_chat_steer_placeholder": "What do you want to add? The AI reads it midway through this reply.",
   "ui.map_chat_steer_hint": "Enter to add",
   "ui.map_chat_steer_tag_live": "Added midway",
@@ -2965,7 +2965,13 @@ export const en = {
     "Every research looks for pictures on the web and puts them in the notes. Off means none. A chat request can change this for one run only.",
   "ui.settings_find_images_cost": "More searches, takes longer",
   "ui.settings_quality_note":
-    "All on / All off switch images, videos, diagrams, short research of new subtopics, reasoning and research depth. Model, time limit and call limit stay as you set them.",
+    "All on / All off switch images, videos, diagrams, short research of new subtopics, the reasoning level for writing content and research depth. The models, the reasoning level for drawing the tree and map chat, the time limit and the call limit stay as you set them.",
+  "ui.settings_tree_model_name": "Drawing the tree and map chat: model",
+  "ui.settings_tree_model_desc":
+    "Expanding, AI explore, outlines and the map chat use this one. Fast (automatic) uses the fast model of your current provider.",
+  "ui.settings_tree_model_auto": "Fast (automatic)",
+  "ui.settings_tree_model_cost": "Faster interrupts your thinking less",
+  "ui.settings_tree_reasoning_name": "Drawing the tree and map chat: reasoning level",
   "ui.settings_model_cost": "A stronger model gives better quality and uses more",
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
@@ -3145,9 +3151,10 @@ export const en = {
   "ui.settings_group_debug": "Debugging",
   "ui.settings_group_workspace": "Workspace",
   "ui.settings_language_desc": "Only changes VAM, not Obsidian's language.",
-  "ui.settings_model_name": "Model",
-  "ui.settings_model_desc": "Chat and new AI tasks use this model.",
-  "ui.settings_reasoning_name": "Reasoning level",
+  "ui.settings_model_name": "Writing content: model",
+  "ui.settings_model_desc":
+    "Research, integration, proofreading and topic chat use this model. Your earlier choice is kept.",
+  "ui.settings_reasoning_name": "Writing content: reasoning level",
   "ui.settings_reasoning_desc": "Auto: Low for simple tasks, Medium for complex synthesis.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
   "ui.settings_ai_task_timeout_desc":

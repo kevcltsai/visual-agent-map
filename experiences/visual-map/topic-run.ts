@@ -159,7 +159,8 @@ export interface RunRepository {
   resolveTopicModel(
     path: string,
     map?: MapDocument,
-    runOnce?: RunOnceModel | null
+    runOnce?: RunOnceModel | null,
+    current?: ModelChoice
   ): Promise<{ model: string; reasoning?: ReasoningLevel }>;
 }
 
@@ -196,8 +197,11 @@ export interface TopicRunPorts {
   resolveModel(
     path: string,
     map: MapDocument | undefined,
-    runOnce: RunOnceModel
+    runOnce: RunOnceModel | null,
+    current?: ModelChoice
   ): ReturnType<RunRepository["resolveTopicModel"]>;
+  /** The tree model (drawing the tree and chatting): what a proposal of subtopics runs on unless the topic has its own model or a run-once choice. Read on use. */
+  treeModel(): ModelChoice;
   /** Every open view except `origin` forgets its undo history (the note was changed by an AI run). */
   clearOtherHistory(origin: unknown): void;
   /** Every open view reloads and redraws after a run settles. */
@@ -709,9 +713,12 @@ export class TopicRuns {
         fail(t("ui.ai_locked_notice"), false);
         return;
       }
-      const used = options.runOnce?.model.trim()
-        ? await this.ports.resolveModel(path, options.map, options.runOnce)
-        : { model: note.model, reasoning: note.reasoning };
+      // Proposing subtopics draws the tree: a run-once choice, then the topic's own model, then the tree model.
+      const tree = this.ports.treeModel();
+      const used =
+        options.runOnce?.model.trim() || note.modelOverride
+          ? await this.ports.resolveModel(path, options.map, options.runOnce ?? null, tree)
+          : tree;
       if (controller.signal.aborted) throw aborted();
       const outputLanguage = options.outputLanguage ?? this.ports.settings().language;
       const result = await this.ports.askModel(

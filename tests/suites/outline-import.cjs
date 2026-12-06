@@ -885,7 +885,9 @@ integrationTest('the import window generator asks about AI usage first, hides th
   assert.equal(generator.initialTopic, 'Topic'); assert.equal(generator.presets, h.plugin);
   assert.equal(await generator.generate({ topic: 'T', presetText: 'p' }, new AbortController().signal, () => { order.push('started'); return draftInputs(); }), '# T\n## A\n');
   assert.deepEqual(order, ['confirm', 'started', 'provider'], 'the window hides after usage is confirmed and before the provider call');
-  assert.equal(calls[0].model, 'gpt-6-luna'); assert.equal(calls[0].language, 'en'); assert.deepEqual(h.confirms, ['gpt-6-luna']);
+  // The import window draws the tree: automatic is the fast model of the content model's provider (content gpt-6-luna is Codex), never the content model itself.
+  const fast = load('ai/model-resolution.ts').FAST_TREE_MODELS.codex;
+  assert.notEqual(fast, 'gpt-6-luna'); assert.equal(calls[0].model, fast); assert.equal(calls[0].reasoning, 'low'); assert.equal(calls[0].language, 'en'); assert.deepEqual(h.confirms, [fast]);
   // Declined: nothing starts, the window is never told to hide.
   h.plugin.confirmAiUsage = async () => false;
   let startedCalls = 0;

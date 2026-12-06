@@ -285,16 +285,19 @@ integrationTest('MS-04: merge model and reasoning follow the upper topic resolut
 
 /** The rows of a definitions tree, groups and pages opened (the order a person reads them). */
 function flattenDefinitions(items) { return items.flatMap(item => (item.type === 'group' || item.type === 'page') ? flattenDefinitions(item.items || []) : [item]); }
-const MODEL_ROW = /^(Model|模型)$|Current model|目前模型|当前模型/;
+// The content model row (the tree model row is separate: TREE_MODEL_ROW).
+const MODEL_ROW = /^(Model|模型)$|Current model|目前模型|当前模型|Writing content: model|寫內容：模型|写内容：模型/;
+const TREE_MODEL_ROW = /Drawing the tree and map chat: model|畫樹與心智圖對話：模型|画树与地图对话：模型/;
 
 function settingsTabHarness(initial = 'gpt-a') {
   const { VisualAgentMapSettingTab } = load('ui/settings-tab.ts', { obsidian: { ...obsidian, PluginSettingTab: class { hide() {} }, Setting: class {}, Modal: class {} } });
-  const listeners = new Set(), saved = [];
+  const listeners = new Set(), treeListeners = new Set(), saved = [];
   const plugin = {
-    settings: { cliModel: initial },
+    settings: { cliModel: initial, treeModel: '', treeReasoning: 'low' },
     currentModelListeners: listeners,
     subscribeModelDiscovery: () => () => {},
     subscribeCurrentModel: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+    subscribeTreeModel: fn => { treeListeners.add(fn); return () => treeListeners.delete(fn); },
     codexDiagnostic: () => ({ installed: true, executable: 'codex' }), claudeDiagnostic: () => ({ installed: true, executable: 'claude' }),
     availableModels: () => ['gpt-a', 'claude:sonnet'], modelLabel: id => `label:${id}`,
     modelDiscoveryState: () => ({ status: 'ready', models: [] }), refreshModelDiscovery: async () => {},
@@ -306,7 +309,7 @@ function settingsTabHarness(initial = 'gpt-a') {
   const setting = { descEl, desc: undefined, setName() { return this; }, setDesc(v) { this.desc = v; return this; }, addDropdown(cb) { cb({ selectEl: select, setValue: v => { select.value = v; }, onChange: fn => { onChange = fn; } }); return this; }, addButton() { return this; } };
   const item = flattenDefinitions(tab.getSettingDefinitions()).find(d => d.render && MODEL_ROW.test(d.name));
   item.render(setting);
-  return { tab, plugin, select, listeners, saved, status, setting, choose: v => onChange(v) };
+  return { tab, plugin, select, listeners, treeListeners, saved, status, setting, choose: v => onChange(v) };
 }
 
 test('MS-02: settings page picks the current model, the chat listener hears it, and an outside change updates the dropdown', async () => {
@@ -338,7 +341,7 @@ test('MS-02: the settings page stops listening when it is hidden, and re-renderi
 
 test('MS-02: settings description and the discovery summary are two separate elements; old i18n keys are gone', () => {
   const h = settingsTabHarness();
-  assert.match(h.setting.desc, /聊天|Chat|聊天/);
+  assert.match(h.setting.desc, /topic chat|議題對話|议题对话/); assert.doesNotMatch(h.setting.desc, /map chat|地圖對話|地图对话/);
   assert.notEqual(h.status.text, ''); assert.notEqual(h.status.text, h.setting.desc);
   const fs = require('node:fs'), path = require('node:path');
   for (const lang of ['zh-TW', 'zh-CN', 'en']) {
@@ -375,7 +378,7 @@ function groupedTab(overrides = {}) {
   ];
   const plugin = {
     settings: { cliModel: 'm', language: 'en', ...(overrides.settings || {}) },
-    subscribeModelDiscovery: () => () => {}, subscribeCurrentModel: () => () => {},
+    subscribeModelDiscovery: () => () => {}, subscribeCurrentModel: () => () => {}, subscribeTreeModel: () => () => {},
     codexDiagnostic: () => ({ installed: overrides.codex ?? true, executable: 'codex' }),
     claudeDiagnostic: () => ({ installed: overrides.claude ?? true, executable: 'claude' }),
     noteStyles: { listRecipes: () => overrides.recipes || recipes }
@@ -388,12 +391,12 @@ const valueOf = page => typeof page.displayValue === 'function' ? page.displayVa
 const statusOf = page => typeof page.status === 'function' ? page.status() : page.status;
 const pageNamed = (tab, name) => allPages(tab.getSettingDefinitions()).find(p => p.name === name);
 
-test('settings page: six top-level groups in order, twenty-five rows (the Quality, time and usage group holds the all on / all off note, the model, reasoning level, AI task time limit, research depth, short research for new subtopics, most AI calls in one automatic run, find images, find videos, diagrams, the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
+test('settings page: six top-level groups in order, twenty-seven rows (the Quality, time and usage group holds the all on / all off note, the tree model and tree reasoning level, the content model, reasoning level, AI task time limit, research depth, short research for new subtopics, most AI calls in one automatic run, find images, find videos, diagrams, the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
   const { tab } = groupedTab();
   const defs = tab.getSettingDefinitions();
   assert.ok(defs.every(d => d.type === 'group'), 'the top level holds only groups');
   assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Quality, time and usage', 'Notes', 'Map', 'Advanced']);
-  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 25);
+  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 27);
   assert.deepEqual(plain(pagesOf(defs).map(p => p.name)), ['AI connection', 'Note style', 'Advanced and troubleshooting']);
   const note = pageNamed(tab, 'Note style');
   assert.deepEqual(plain(pagesOf(note.items).map(p => p.name)), [], 'the "By topic type" sub-page is gone (grilling Q11)');
@@ -404,7 +407,7 @@ test('settings page: every control and saved key is still reachable after the re
   const rows = flattenDefinitions(groupedTab().tab.getSettingDefinitions());
   const namesOf = (defs, heading) => defs.find(d => d.heading === heading).items.map(i => i.name);
   const quality = namesOf(groupedTab().tab.getSettingDefinitions(), 'Quality, time and usage');
-  assert.deepEqual(plain(quality.slice(1, quality.indexOf('Models for picture books'))), ['Model', 'Reasoning level', 'AI task time limit', 'Research depth', 'Short research for new subtopics', 'Most AI calls in one automatic run', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.'], 'the group holds the model, reasoning, time limit, depth, short research, call limit, find images, find videos, diagrams and the note-style text row (no navigation), in that order');
+  assert.deepEqual(plain(quality.slice(1, quality.indexOf('Models for picture books'))), ['Drawing the tree and map chat: model', 'Drawing the tree and map chat: reasoning level', 'Writing content: model', 'Writing content: reasoning level', 'AI task time limit', 'Research depth', 'Short research for new subtopics', 'Most AI calls in one automatic run', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.'], 'the group holds the tree model and reasoning, the content model, reasoning, time limit, depth, short research, call limit, find images, find videos, diagrams and the note-style text row (no navigation), in that order');
   assert.ok(!namesOf(groupedTab().tab.getSettingDefinitions(), 'Notes').includes('Add diagrams after research'), 'diagrams moved off the Notes page');
   assert.ok(rows.some(r => r.control && r.control.key === 'codexPath'));
   assert.ok(rows.some(r => r.control && r.control.key === 'claudePath'));
@@ -760,4 +763,120 @@ test('saved settings normalization is available without the plugin shell and pre
     assert.equal(typeof direct[name], 'function');
     assert.equal(typeof shell[name], 'function');
   }
+});
+
+// ---- Tree model and reasoning (drawing the tree and the map chat) vs content model and reasoning ----
+const treeInput = (extra = {}) => ({ content: { model: 'claude:sonnet', reasoning: 'high' }, model: '', reasoning: 'medium', fastAvailable: () => true, ...extra });
+test('resolveTreeModel: automatic on Claude is the Claude fast model with the tree reasoning, never the content reasoning', () => {
+  assert.deepEqual(plain(modelResolution.resolveTreeModel(treeInput())), { model: 'claude:haiku', reasoning: 'medium' });
+  assert.deepEqual(plain(modelResolution.resolveTreeModel(treeInput({ model: '   ' }))), { model: 'claude:haiku', reasoning: 'medium' }, 'blank counts as automatic');
+});
+test('resolveTreeModel: automatic on Codex is the Codex fast model and stays on the content model\'s provider', () => {
+  const out = modelResolution.resolveTreeModel(treeInput({ content: { model: 'gpt-5.5', reasoning: 'high' } }));
+  assert.deepEqual(plain(out), { model: modelResolution.FALLBACK_MODEL, reasoning: 'medium' });
+  assert.equal(modelResolution.FAST_TREE_MODELS.claude, 'claude:haiku'); assert.equal(modelResolution.FAST_TREE_MODELS.codex, modelResolution.FALLBACK_MODEL);
+  const asked = []; modelResolution.resolveTreeModel(treeInput({ content: { model: 'gpt-5.5', reasoning: 'high' }, fastAvailable: model => { asked.push(model); return true; } }));
+  assert.deepEqual(asked, [modelResolution.FALLBACK_MODEL], 'availability is asked for the content provider\'s fast model only');
+});
+test('resolveTreeModel: when the fast model is missing the content model runs with low reasoning (tree reasoning high does not raise it)', () => {
+  for (const content of [{ model: 'claude:opus', reasoning: 'high' }, { model: 'gpt-5.5', reasoning: 'medium' }]) {
+    assert.deepEqual(plain(modelResolution.resolveTreeModel(treeInput({ content, reasoning: 'high', fastAvailable: () => false }))), { model: content.model, reasoning: 'low' });
+  }
+});
+test('resolveTreeModel: a chosen model runs with the tree reasoning; the content setting and availability are not consulted', () => {
+  let asked = 0;
+  const out = modelResolution.resolveTreeModel(treeInput({ model: ' claude:opus ', reasoning: 'high', fastAvailable: () => { asked++; return false; } }));
+  assert.deepEqual(plain(out), { model: 'claude:opus', reasoning: 'high' }); assert.equal(asked, 0);
+  assert.deepEqual(plain(modelResolution.resolveTreeModel(treeInput({ model: 'gpt-5.5', content: { model: 'claude:sonnet', reasoning: 'low' } }))), { model: 'gpt-5.5', reasoning: 'medium' }, 'a chosen model may be of the other provider');
+});
+
+test('saved settings: data from before the tree setting keeps the content model and reasoning and gets the tree defaults', () => {
+  const { settingsFromSaved } = load('main.ts', { obsidian });
+  const old = settingsFromSaved({ cliModel: 'claude:opus', cliReasoning: 'high', language: 'en' });
+  assert.equal(old.cliModel, 'claude:opus'); assert.equal(old.cliReasoning, 'high');
+  assert.equal(old.treeModel, ''); assert.equal(old.treeReasoning, 'low');
+  assert.equal(DEFAULT_SETTINGS.treeModel, ''); assert.equal(DEFAULT_SETTINGS.treeReasoning, 'low');
+  const fresh = settingsFromSaved(null);
+  assert.equal(fresh.treeModel, ''); assert.equal(fresh.treeReasoning, 'low'); assert.equal(fresh.cliModel, DEFAULT_SETTINGS.cliModel);
+});
+test('saved settings: a saved tree setting is kept (model trimmed), and invalid values fall back without touching the content setting', () => {
+  const { settingsFromSaved } = load('main.ts', { obsidian });
+  const kept = settingsFromSaved({ treeModel: ' claude:haiku ', treeReasoning: 'high', cliModel: 'gpt-5.5', cliReasoning: 'medium' });
+  assert.equal(kept.treeModel, 'claude:haiku'); assert.equal(kept.treeReasoning, 'high'); assert.equal(kept.cliModel, 'gpt-5.5'); assert.equal(kept.cliReasoning, 'medium');
+  for (const bad of [7, null, {}, ['x'], true]) assert.equal(settingsFromSaved({ treeModel: bad, treeReasoning: bad }).treeModel, '', `treeModel ${JSON.stringify(bad)}`);
+  for (const bad of ['', 'maximum', 7, null, {}]) assert.equal(settingsFromSaved({ treeReasoning: bad }).treeReasoning, 'low', `treeReasoning ${JSON.stringify(bad)}`);
+  const bad = settingsFromSaved({ treeModel: 7, treeReasoning: 'maximum', cliModel: 'claude:opus', cliReasoning: 'high' });
+  assert.equal(bad.cliModel, 'claude:opus'); assert.equal(bad.cliReasoning, 'high');
+});
+
+// Override and run-once win over both settings; an override without its own reasoning takes the level of the entry's own setting.
+async function treePrecedenceFixture() {
+  const fx = await reasoningFixture();
+  fx.repo.settings.cliReasoning = 'high';
+  fx.tree = { model: 'tree-model', reasoning: 'medium' };
+  return fx;
+}
+integrationTest('tree precedence: no override uses the tree model and reasoning; a content entry (no tree argument) keeps the content ones', async () => {
+  const { repo, root, tree } = await treePrecedenceFixture();
+  assert.deepEqual(plain(await repo.resolveTopicModel(root.path, undefined, undefined, tree)), { model: 'tree-model', reasoning: 'medium', origin: 'current' });
+  assert.deepEqual(plain(await repo.resolveTopicModel(root.path)), { model: 'cur-model', reasoning: 'high', origin: 'current' });
+});
+integrationTest('tree precedence: a topic override wins over the tree model; without a stored level its reasoning is the tree level for a tree entry and the content level for a content entry; a stored level wins over both', async () => {
+  const { repo, app, root, tree } = await treePrecedenceFixture();
+  await repo.updateNote(root.path, { model: 'own-model', modelSource: 'manual' });
+  await app.vault.process(repo.file(root.path), content => content.replace(/^reasoning-level:.*\n/m, ''));
+  assert.deepEqual(plain(await repo.resolveTopicModel(root.path, undefined, undefined, tree)), { model: 'own-model', reasoning: 'medium', origin: 'override' });
+  assert.deepEqual(plain(await repo.resolveTopicModel(root.path)), { model: 'own-model', reasoning: 'high', origin: 'override' });
+  await repo.updateNote(root.path, { model: 'own-model', modelSource: 'manual', reasoning: 'low' });
+  assert.equal((await repo.resolveTopicModel(root.path, undefined, undefined, tree)).reasoning, 'low');
+  assert.equal((await repo.resolveTopicModel(root.path)).reasoning, 'low');
+});
+integrationTest('tree precedence: a run-once choice wins over the override and both settings; without its own reasoning it takes the entry\'s own level', async () => {
+  const { repo, root, tree } = await treePrecedenceFixture();
+  await repo.updateNote(root.path, { model: 'own-model', modelSource: 'manual', reasoning: 'low' });
+  assert.deepEqual(plain(await repo.resolveTopicModel(root.path, undefined, { model: 'once' }, tree)), { model: 'once', reasoning: 'medium', origin: 'run-once' });
+  assert.deepEqual(plain(await repo.resolveTopicModel(root.path, undefined, { model: 'once' })), { model: 'once', reasoning: 'high', origin: 'run-once' });
+  assert.deepEqual(plain(await repo.resolveTopicModel(root.path, undefined, { model: 'once', reasoning: 'low' }, tree)), { model: 'once', reasoning: 'low', origin: 'run-once' });
+  assert.equal((await repo.resolveTopicModel(root.path, undefined, { model: '  ' }, tree)).origin, 'override', 'a blank run-once choice does not count');
+});
+
+test('settings page: the tree model and tree reasoning rows come first, right after the all on / all off row, and each exists once', () => {
+  const rows = flattenDefinitions(groupedTab().tab.getSettingDefinitions());
+  const names = rows.map(r => r.name);
+  const quality = rows.findIndex(r => r.name === 'Drawing the tree and map chat: model') - 1;
+  assert.deepEqual(plain(names.slice(quality + 1, quality + 5)), ['Drawing the tree and map chat: model', 'Drawing the tree and map chat: reasoning level', 'Writing content: model', 'Writing content: reasoning level']);
+  assert.equal(rows.filter(r => r.render && TREE_MODEL_ROW.test(r.name)).length, 1); assert.equal(rows.filter(r => r.render && MODEL_ROW.test(r.name)).length, 1);
+  assert.equal(names.filter(n => n === 'Drawing the tree and map chat: reasoning level').length, 1);
+});
+test('settings page: the tree model row has a fast (automatic) entry first, shows the tree setting, and a change saves treeModel only', async () => {
+  const h = settingsTabHarness('gpt-a');
+  const row = flattenDefinitions(h.tab.getSettingDefinitions()).find(d => d.render && TREE_MODEL_ROW.test(d.name));
+  const select = { options: [], value: '', isConnected: true, add(option) { this.options.push(option); }, replaceChildren() { this.options = []; } };
+  let onChange; const setting = { descEl: { createDiv: () => ({}) }, setName() { return this; }, setDesc() { return this; }, addDropdown(cb) { cb({ selectEl: select, setValue: v => { select.value = v; }, onChange: fn => { onChange = fn; } }); return this; } };
+  h.plugin.settings.treeModel = '';
+  const set = []; h.plugin.setTreeModel = async model => { set.push(model); h.plugin.settings.treeModel = model; for (const fn of [...h.treeListeners]) fn(model); };
+  row.render(setting);
+  assert.equal(select.options[0].value, ''); assert.equal(select.options[0].text, 'Fast (automatic)'); assert.equal(select.value, '');
+  assert.deepEqual(plain(select.options.map(o => o.value)), ['', 'gpt-a', 'claude:sonnet']);
+  assert.equal(h.treeListeners.size, 1, 'the tree row listens for the chat menu\'s changes');
+  onChange('claude:sonnet'); await new Promise(r => setImmediate(r));
+  assert.deepEqual(set, ['claude:sonnet']); assert.equal(h.plugin.settings.cliModel, 'gpt-a', 'the content model is untouched'); eq0(h.saved, []);
+  await h.plugin.setTreeModel('claude:gone'); assert.equal(select.value, 'claude:gone', 'an outside change is followed'); assert.ok(select.options.find(o => o.value === 'claude:gone' && o.disabled), 'an unavailable model stays visible and disabled');
+  h.tab.hide(); assert.equal(h.treeListeners.size, 0, 'hidden: no tree listener left');
+});
+function eq0(actual, expected) { assert.deepEqual(plain(actual), expected); }
+test('settings page: the tree reasoning saves treeReasoning only; an invalid value falls back to low', async () => {
+  const { tab, plugin } = groupedTab({ settings: { cliReasoning: 'high', treeReasoning: 'low' } });
+  let saves = 0; plugin.saveSettings = async () => { saves++; };
+  await tab.setControlValue('treeReasoning', 'medium');
+  assert.equal(plugin.settings.treeReasoning, 'medium'); assert.equal(plugin.settings.cliReasoning, 'high'); assert.equal(saves, 1);
+  await tab.setControlValue('treeReasoning', 'nonsense'); assert.equal(plugin.settings.treeReasoning, 'low');
+});
+test('settings page: all on and all off leave the tree model and tree reasoning alone and still change the content reasoning', async () => {
+  const { tab, plugin } = groupedTab({ settings: { treeModel: 'claude:opus', treeReasoning: 'medium', cliModel: 'gpt-a', cliReasoning: 'low' } });
+  plugin.saveSettings = async () => {}; plugin.rereadAllViews = () => {}; tab.updateKeepingFocus = () => {};
+  await tab.setQualityPreset(true);
+  assert.deepEqual(plain([plugin.settings.treeModel, plugin.settings.treeReasoning, plugin.settings.cliModel, plugin.settings.cliReasoning]), ['claude:opus', 'medium', 'gpt-a', 'high']);
+  await tab.setQualityPreset(false);
+  assert.deepEqual(plain([plugin.settings.treeModel, plugin.settings.treeReasoning, plugin.settings.cliModel, plugin.settings.cliReasoning]), ['claude:opus', 'medium', 'gpt-a', 'low']);
 });

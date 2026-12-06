@@ -690,7 +690,7 @@ class MarkdownView {}
 async function harness({ aim = false, document = false, empty = false, realRender = false, viaSync = false, language = 'en', records = false } = {}) {
   const { repo, app, contents, files } = fixture('en');
   app.vault.configDir = '.obsidian';
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', mapChatRecords: records };
+  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', treeModel: 'claude:sonnet', mapChatRecords: records };
   repo.settings = settings;
   const mapDoc = { id: 'map-a', title: 'Sleep map', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -736,10 +736,13 @@ async function harness({ aim = false, document = false, empty = false, realRende
     saveSettings: async () => { control.saves = (control.saves ?? 0) + 1; },
     // The real plugin's methods (main.ts) on this stand-in, so the view is tested against the shipped current-model logic.
     currentModelListeners: new Set(),
+    treeModelListeners: new Set(),
     mapChatRecordWriters: new Set(),
     // The real switch on a stand-in whose `views` lists the one view under test (the plugin's own `views` is the other windows) and whose vault holds no record file (the keep/delete question is tested with the modal).
     setMapChatRecords: on => realPlugin.prototype.setMapChatRecords.call({ settings, app: { vault: { getFiles: () => [] } }, mapChatRecordWriters: plugin.mapChatRecordWriters, saveSettings: plugin.saveSettings, views: () => [ctx.view] }, on),
     setCurrentModel: model => realPlugin.prototype.setCurrentModel.call(plugin, model),
+    setTreeModel: model => realPlugin.prototype.setTreeModel.call(plugin, model),
+    subscribeTreeModel: listener => realPlugin.prototype.subscribeTreeModel.call(plugin, listener),
     rereadAllViews() {},
     subscribeCurrentModel: listener => realPlugin.prototype.subscribeCurrentModel.call(plugin, listener),
     availableModels: () => control.claudeReady ? ['gpt-6-luna', 'claude:sonnet', 'claude:haiku'] : ['gpt-6-luna'], modelLabel: id => `label(${id})`,
@@ -1140,7 +1143,7 @@ integrationTest('map chat: F3 - two actions on the same card in one reply are no
 
 integrationTest('map chat: F4 - a chat-started expand asks the confirmation of the card\'s own model first; when it is declined no AI call is made', async () => {
   const h = await harness(); await h.view.hydrate();
-  const readNote = h.repo.readNote.bind(h.repo); h.repo.readNote = async (...args) => ({ ...(await readNote(...args)), model: 'claude:opus' }); // a card with its own model
+  const readNote = h.repo.readNote.bind(h.repo); h.repo.readNote = async (...args) => ({ ...(await readNote(...args)), model: 'claude:opus', modelOverride: true }); // a card with its own model
   const models = []; let proposed = 0;
   h.plugin.confirmAiUsage = async (model, run) => { models.push(model); h.control.calls.push('confirm'); if (h.control.decline) return false; await run(); return true; };
   h.view.chatExpand = async () => { proposed++; };
@@ -1961,8 +1964,8 @@ test('map chat window tweaks: when no model name can be read the reply is labell
 test('map chat C1: the model list has no follow-default entry, shows the current model, and a change is handed to the view', () => {
   const f = panelFixture(); f.prefs.model = 'claude:haiku'; f.panel.detach(); f.panel.mount(f.overlay);
   const select = f.panel.modelEl;
-  assert.equal(select.attrs['aria-label'], 'Current model: chat and new AI tasks use this one');
-  assert.equal(select.attrs.title, 'Current model: chat and new AI tasks use this one\nHaiku', 'the tooltip is the new label followed by the full model label');
+  assert.equal(select.attrs['aria-label'], 'Model for the map chat and drawing the tree');
+  assert.equal(select.attrs.title, 'Model for the map chat and drawing the tree\nHaiku', 'the tooltip is the new label followed by the full model label');
   eq(select.children.map(o => o.text), ['Haiku', 'GPT 6']); assert.ok(select.children.every(o => o.optionValue !== ''), 'no empty follow-default value');
   assert.equal(select.value, 'claude:haiku', 'the current model is selected');
   select.value = 'gpt-6'; select.change();
@@ -1979,27 +1982,32 @@ integrationTest('map chat C1: a normal send carries no style or redo field, on t
   eq(h.control.models, ['claude:sonnet']);
 });
 
-integrationTest('map chat C1: the current model (cliModel) is what is sent and what the usage notice is asked about; there is no follow-default entry', async () => {
+integrationTest('map chat C1: the tree model (treeModel) is what is sent and what the usage notice is asked about; automatic is the fast model of the content model\'s provider', async () => {
   const h = await harness(); await h.view.hydrate(); h.open();
-  h.plugin.settings.cliModel = 'claude:haiku';
+  h.plugin.settings.treeModel = 'claude:haiku'; h.plugin.settings.treeReasoning = 'medium';
   h.type('hello'); await h.view.sendMapChat();
-  assert.equal(h.control.requests[0].model, 'claude:haiku'); eq(h.control.models, ['claude:haiku']);
-  h.plugin.settings.cliModel = 'claude:sonnet';
+  assert.equal(h.control.requests[0].model, 'claude:haiku'); assert.equal(h.control.requests[0].reasoning, 'medium'); eq(h.control.models, ['claude:haiku']);
+  h.plugin.settings.treeModel = 'claude:sonnet';
   h.type('again'); await h.view.sendMapChat();
   assert.equal(h.control.requests[1].model, 'claude:sonnet'); eq(h.control.models, ['claude:haiku', 'claude:sonnet']);
-  assert.equal(h.view.chatModelChoices().some(c => c.value === '' || /Follow default/.test(c.label)), false);
+  // Automatic: the content model is Claude, so the fast model is Haiku; the content setting is never read.
+  h.plugin.settings.treeModel = ''; h.plugin.settings.cliModel = 'claude:opus'; h.plugin.settings.cliReasoning = 'high';
+  h.type('third'); await h.view.sendMapChat();
+  assert.equal(h.control.requests[2].model, 'claude:haiku'); assert.equal(h.control.requests[2].reasoning, 'medium'); eq(h.control.models.at(-1), 'claude:haiku');
 });
 
-integrationTest('map chat C1: the model pick in the menu is saved as the current model', async () => {
+integrationTest('map chat C1: the model pick in the menu is saved as the tree model and never touches the content model', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
-  chat.modelEl.value = 'claude:haiku'; chat.modelEl.change();
-  assert.equal(h.plugin.settings.cliModel, 'claude:haiku', 'the menu pick is the current model'); assert.equal(h.control.saves, 1);
+  chat.modelEl.value = 'claude:haiku'; chat.modelEl.change(); await tick();
+  assert.equal(h.plugin.settings.treeModel, 'claude:haiku', 'the menu pick is the tree model'); assert.equal(h.plugin.settings.cliModel, 'claude:sonnet', 'the content model is unchanged'); assert.equal(h.control.saves, 1);
+  chat.modelEl.value = ''; chat.modelEl.change(); await tick();
+  assert.equal(h.plugin.settings.treeModel, '', 'the automatic entry is saved as an empty value');
 });
 
-integrationTest('map chat C1: the chat model list is the settings list (no follow-default), and a current model that is gone stays selectable', async () => {
+integrationTest('map chat C1: the chat model list is fast (automatic) then the settings list, and a tree model that is gone stays selectable', async () => {
   const h = await harness(); await h.view.hydrate(); h.open();
-  eq(h.view.chatModelChoices().map(c => c.value), ['gpt-6-luna', 'claude:sonnet', 'claude:haiku']);
-  h.plugin.settings.cliModel = 'claude:gone';
+  eq(h.view.chatModelChoices().map(c => c.value), ['', 'gpt-6-luna', 'claude:sonnet', 'claude:haiku']); assert.equal(h.view.chatModelChoices()[0].label, 'Fast (automatic)');
+  h.plugin.settings.treeModel = 'claude:gone';
   eq(h.view.chatModelChoices().at(-1), { value: 'claude:gone', label: 'label(claude:gone) (Current model is unavailable)' });
 });
 
@@ -2029,14 +2037,14 @@ test('map chat C1 F2: the panel listens for model changes while built, repaints 
 
 integrationTest('map chat C1 F2: model discovery going from idle to ready makes the Claude models appear; closing the view unsubscribes', async () => {
   const h = await harness(); h.control.claudeReady = false; await h.view.hydrate(); const chat = h.open();
-  eq(chat.modelEl.children.map(o => o.optionValue), ['gpt-6-luna', 'claude:sonnet']);
-  assert.equal(h.control.listeners.length, 1); assert.equal(h.plugin.currentModelListeners.size, 1); assert.ok(h.control.refreshes.includes('claude'), 'a refresh was started');
+  eq(chat.modelEl.children.map(o => o.optionValue), ['', 'gpt-6-luna', 'claude:sonnet']);
+  assert.equal(h.control.listeners.length, 1); assert.equal(h.plugin.treeModelListeners.size, 1); assert.ok(h.control.refreshes.includes('claude'), 'a refresh was started');
   h.control.claudeReady = true; for (const listener of [...h.control.listeners]) listener();
-  eq(chat.modelEl.children.map(o => o.optionValue), ['gpt-6-luna', 'claude:sonnet', 'claude:haiku']);
-  h.plugin.settings.cliModel = 'gpt-6-luna'; chat.setOpen(false); chat.setOpen(true);
-  assert.equal(chat.modelEl.value, 'gpt-6-luna', 'the selected model follows cliModel when the window is opened');
-  assert.equal(chat.modelEl.attrs.title, 'Current model: chat and new AI tasks use this one\nlabel(gpt-6-luna)', 'the tooltip is the new label followed by the full model label');
-  await h.view.onClose(); assert.equal(h.control.listeners.length, 0); assert.equal(h.plugin.currentModelListeners.size, 0, 'both notifications are unsubscribed');
+  eq(chat.modelEl.children.map(o => o.optionValue), ['', 'gpt-6-luna', 'claude:sonnet', 'claude:haiku']);
+  h.plugin.settings.treeModel = 'gpt-6-luna'; chat.setOpen(false); chat.setOpen(true);
+  assert.equal(chat.modelEl.value, 'gpt-6-luna', 'the selected model follows treeModel when the window is opened');
+  assert.equal(chat.modelEl.attrs.title, 'Model for the map chat and drawing the tree\nlabel(gpt-6-luna)', 'the tooltip is the new label followed by the full model label');
+  await h.view.onClose(); assert.equal(h.control.listeners.length, 0); assert.equal(h.plugin.treeModelListeners.size, 0, 'both notifications are unsubscribed');
 });
 
 test('map chat C1 F3: loading saved settings drops an old chat style and never carries a chat model key (MS-02)', () => {
@@ -2084,19 +2092,20 @@ integrationTest('MS-02 migration: migrating does not touch any note frontmatter 
   eq([...h.contents], [...before.content]); eq(await h.repo.readNote(path), before.note);
 });
 
-integrationTest('MS-02: picking a model in the chat menu sets cliModel, saves once, and tells every listener; a closed view no longer hears it', async () => {
+integrationTest('MS-02: picking a model in the chat menu sets treeModel, saves once, and tells every listener; a closed view no longer hears it', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
-  const heard = []; const stop = h.plugin.subscribeCurrentModel(model => heard.push(model));
+  const heard = []; const stop = h.plugin.subscribeTreeModel(model => heard.push(model));
   chat.modelEl.value = 'claude:haiku'; chat.modelEl.change(); await tick();
-  assert.equal(h.plugin.settings.cliModel, 'claude:haiku'); assert.equal(h.control.saves, 1); eq(heard, ['claude:haiku']);
-  assert.equal(h.plugin.currentModelListeners.size, 2, 'the open view and this listener');
+  assert.equal(h.plugin.settings.treeModel, 'claude:haiku'); assert.equal(h.plugin.settings.cliModel, 'claude:sonnet'); assert.equal(h.control.saves, 1); eq(heard, ['claude:haiku']);
+  assert.equal(h.plugin.treeModelListeners.size, 2, 'the open view and this listener');
   // A change made elsewhere (the settings page) refreshes the open menu.
-  await h.plugin.setCurrentModel('gpt-6-luna'); assert.equal(chat.modelEl.value, 'gpt-6-luna'); eq(heard, ['claude:haiku', 'gpt-6-luna']);
-  await h.view.onClose(); assert.equal(h.plugin.currentModelListeners.size, 1, 'only the other listener is left');
+  await h.plugin.setTreeModel('gpt-6-luna'); assert.equal(chat.modelEl.value, 'gpt-6-luna'); eq(heard, ['claude:haiku', 'gpt-6-luna']);
+  await h.view.onClose(); assert.equal(h.plugin.treeModelListeners.size, 1, 'only the other listener is left');
   const stale = chat.modelEl.value;
-  await h.plugin.setCurrentModel('claude:sonnet'); assert.equal(chat.modelEl.value, stale, 'the closed view got no update'); eq(heard.at(-1), 'claude:sonnet');
+  await h.plugin.setTreeModel('claude:sonnet'); assert.equal(chat.modelEl.value, stale, 'the closed view got no update'); eq(heard.at(-1), 'claude:sonnet');
+  // The content model keeps its own rule: an empty pick is refused.
   for (const bad of ['', '  ', 7, null]) { const saves = h.control.saves; await h.plugin.setCurrentModel(bad); assert.equal(h.plugin.settings.cliModel, 'claude:sonnet'); assert.equal(h.control.saves, saves, 'an empty pick saves nothing'); }
-  stop(); assert.equal(h.plugin.currentModelListeners.size, 0);
+  stop(); assert.equal(h.plugin.treeModelListeners.size, 0);
 });
 
 // ---- Packet D1: only the note on screen is sent; the reply is laid out as Markdown --------------------------------
@@ -4502,9 +4511,11 @@ integrationTest('B2-0 F3: the model select in the composer gives way to the send
   const rule = css.split('\n').find(line => line.startsWith('.vam-map-chat-foot {')); assert.ok(rule);
   // Chat layout: the menu sits in the composer; it gives way (max-width, ellipsis) to the send key instead of taking the head's width.
   assert.match(rule, /max-width: calc\(100% - \d+px\);/); assert.match(css.split('\n').find(line => line.startsWith('.vam-map-chat-composer .vam-map-chat-model {')), /text-overflow: ellipsis/);
-  const h = await harness(); await h.view.hydrate(); h.plugin.settings.cliModel = 'gpt-6-luna'; h.plugin.modelLabel = id => id.startsWith('claude:') ? 'Claude Sonnet' : `OpenAI Codex · ${id}`;
+  const h = await harness(); await h.view.hydrate(); h.plugin.settings.treeModel = 'gpt-6-luna'; h.plugin.modelLabel = id => id.startsWith('claude:') ? 'Claude Sonnet' : `OpenAI Codex · ${id}`;
   const choices = h.view.chatModelChoices(); const current = choices.find(c => c.value === 'gpt-6-luna');
-  assert.equal(current.label, 'OpenAI Codex · gpt-6-luna', 'the full name is the label'); assert.equal(current.short, undefined); assert.equal(choices.some(c => c.value === ''), false);
+  assert.equal(current.label, 'OpenAI Codex · gpt-6-luna', 'the full name is the label'); assert.equal(current.short, undefined);
+  // The tree setting has one automatic entry (empty value), first, with its full label and no shortened form; every other entry has a real model id.
+  eq(choices.filter(c => c.value === '').map(c => c.label), ['Fast (automatic)']); assert.equal(choices[0].value, ''); assert.equal(choices[0].short, undefined); assert.ok(choices.slice(1).every(c => c.value !== ''));
 });
 
 // ---- B2-0 F5: maps with the same name can be told apart in the list --------------------------------------------------------
@@ -9538,7 +9549,7 @@ test('chat layout: the model menu is in the composer after the message field and
   const composer = find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-composer'));
   const order = composer.children.filter(c => [f.panel.inputEl, f.panel.modelEl.parent, f.panel.sendEl].includes(c)).map(c => c === f.panel.inputEl ? 'input' : c === f.panel.modelEl.parent ? 'model' : 'send');
   eq(order, ['input', 'model', 'send'], 'Tab order: the field, the model, then Send');
-  assert.equal(f.panel.modelEl.attrs['aria-label'], 'Current model: chat and new AI tasks use this one', 'the select keeps its accessible name');
+  assert.equal(f.panel.modelEl.attrs['aria-label'], 'Model for the map chat and drawing the tree', 'the select keeps its accessible name');
   const plain = panelFixture(); plain.panel.setOpen(true); eq(plain.panel.headEl.children.map(cls0), ['vam-map-chat-title', 'vam-map-chat-menu-anchor', 'vam-map-chat-close']);
 });
 
@@ -10028,11 +10039,11 @@ integrationTest('map sources 05: sources too large to condense are refused with 
   // late result
   const gate = deferred(); h.view.readMapSourceGroups = async () => [{ id: 'g', name: 'S', location: 'N', documents: [{ path: 'Notes/A.md', content: 'a'.repeat(70_000) }] }];
   h.plugin.aiTasks = { condenseReferences: async () => { await gate.promise; return 'LATE'; } };
-  const pending = h.view.chatMapSources(new AbortController().signal); h.view.resetChatResearch(); gate.resolve();
+  const pending = h.view.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }); h.view.resetChatResearch(); gate.resolve();
   assert.equal(await pending, undefined, 'the conversation changed: dropped'); assert.equal(h.view.chatSourceCache, null, 'and not cached');
   // abort
   h.view.taskSourceSettings = () => ({ mapSources: async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); } }); delete h.view.readMapSourceGroups;
-  await assert.rejects(h.view.chatMapSources(new AbortController().signal), error => error.name === 'AbortError');
+  await assert.rejects(h.view.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }), error => error.name === 'AbortError');
   // read failure: no sources, the chat goes on
   h.view.taskSourceSettings = () => ({ mapSources: async () => { throw new Error('unreadable'); } }); h.control.requests.length = 0;
   h.type('again'); await h.view.sendMapChat(); assert.equal(h.control.requests.length, 1); assert.equal(sentSources(h.control.requests[0]), undefined); assert.equal(h.view.chatReadsSources, false);

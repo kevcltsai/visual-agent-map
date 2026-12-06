@@ -111,7 +111,7 @@ import { duplicatedKnowledgeRefs, type KnowledgeRefIO } from "./experiences/visu
 import { MapDocument, MapNode, serializeMap, parseMap } from "./map-model";
 import type { ReasoningLevel } from "./ai/types";
 import { normalizeReasoningLevel } from "./ai/task-policy";
-import { resolveTaskModel } from "./ai/model-resolution";
+import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiWriteGate } from "./core/ai-write-gate";
@@ -748,17 +748,19 @@ export class Repository {
 
   /**
    * Resolve the model for a topic: run-once choice, then the topic's override (inherited upward), then the current
-   * model. Reasoning is resolved together with the model.
+   * model. Reasoning is resolved together with the model. `current` replaces the content model as the last step: a tree entry passes
+   * the tree model there (an override and a run-once choice still win).
    */
   async resolveTopicModel(
     path: string,
     map?: MapDocument,
-    runOnce?: { model: string; reasoning?: ReasoningLevel } | null
+    runOnce?: { model: string; reasoning?: ReasoningLevel } | null,
+    current?: ModelChoice
   ): Promise<ReturnType<typeof resolveTaskModel>> {
     const fm = frontmatter(await this.app.vault.read(this.file(path)));
     const source = this.modelSourceOf(fm);
     const effective = await this.effectiveModel(path, text(fm.model), source, map, text(fm["reasoning-level"]));
-    return this.chooseModel(effective, runOnce);
+    return this.chooseModel(effective, runOnce, current);
   }
 
   private modelSourceOf(fm: Record<string, unknown>): ModelSource {
@@ -773,10 +775,14 @@ export class Repository {
    */
   private chooseModel(
     effective: { model: string; overridden: boolean; reasoning?: string },
-    runOnce?: { model: string; reasoning?: ReasoningLevel } | null
+    runOnce?: { model: string; reasoning?: ReasoningLevel } | null,
+    treeCurrent?: ModelChoice
   ): ReturnType<typeof resolveTaskModel> {
-    const current = { model: this.settings.cliModel, reasoning: normalizeReasoningLevel(this.settings.cliReasoning) };
-    const overrideReasoning = normalizeReasoningLevel(effective.reasoning ?? this.settings.cliReasoning);
+    const current = treeCurrent ?? {
+      model: this.settings.cliModel,
+      reasoning: normalizeReasoningLevel(this.settings.cliReasoning)
+    };
+    const overrideReasoning = normalizeReasoningLevel(effective.reasoning ?? current.reasoning);
     return resolveTaskModel({
       runOnce,
       override: effective.overridden ? { model: effective.model, reasoning: overrideReasoning } : null,

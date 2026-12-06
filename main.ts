@@ -149,7 +149,7 @@ import {
   type Settings
 } from "./repository";
 import { effectiveReasoningLevel } from "./ai/task-policy";
-import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
+import { resolveTaskModel, resolveTreeModel, type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, AiTaskKind, Suggestion, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
@@ -171,7 +171,7 @@ import { providerShareTranslateRunner, ShareTranslateService } from "./experienc
 import { groupRibbonIcons } from "./ui/ribbon-group";
 import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
-import { CLAUDE_MODEL_CHOICES } from "./ai/providers/provider";
+import { CLAUDE_MODEL_CHOICES, providerForModel } from "./ai/providers/provider";
 import { prepareStep, type PreparedStep } from "./core/step-runner";
 import type { ImageCandidate } from "./core/image-candidates";
 import { imageSearchStep } from "./core/steps/image-search/step";
@@ -312,7 +312,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         detail: note.detail,
         ...(rewrite ? { rewrite } : {})
       }),
-    resolveModel: (path, map, runOnce) => this.repo.resolveTopicModel(path, map, runOnce),
+    resolveModel: (path, map, runOnce, current) => this.repo.resolveTopicModel(path, map, runOnce, current),
+    treeModel: () => this.treeModelChoice(),
     clearOtherHistory: origin => {
       for (const view of this.views()) if (view !== origin) view.clearUndoHistory();
     },
@@ -1248,6 +1249,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Token usage of every provider call (`ai-usage.json`); null until onload has the plugin folder. Views query and subscribe to it. */
   usage: AiUsageStore | null = null;
   private readonly currentModelListeners = new Set<(model: string) => void>();
+  private readonly treeModelListeners = new Set<(model: string) => void>();
   readonly modelDiscovery = new ModelDiscovery(
     () => this.codexDiagnostic().installed,
     () => this.loadCodexModels(),
@@ -2448,6 +2450,35 @@ export default class VisualAgentMapPlugin extends Plugin {
       current: { model: this.settings.cliModel, reasoning: normalizeReasoningLevel(this.settings.cliReasoning) }
     });
     return { model, reasoning };
+  }
+  /**
+   * The model and reasoning for drawing the tree and chatting (map chat, topic chat, expanding, AI explore, outlines), resolved the one
+   * way every tree entry shares; research and the other content work use {@link currentModelChoice}. Automatic follows the content
+   * model's provider; a Codex fast model missing from a ready model list is not used.
+   */
+  treeModelChoice(): ModelChoice {
+    return resolveTreeModel({
+      content: this.currentModelChoice(),
+      model: this.settings.treeModel,
+      reasoning: normalizeReasoningLevel(this.settings.treeReasoning),
+      fastAvailable: model =>
+        providerForModel(model) === "claude" ||
+        this.modelDiscovery.state("codex").status !== "ready" ||
+        this.availableModels().includes(model)
+    });
+  }
+  /** The tree model (settings page and chat menu share it): "" is fast (automatic). Saves it and tells every listener. */
+  async setTreeModel(model: string): Promise<void> {
+    if (typeof model !== "string") return;
+    this.settings.treeModel = model.trim();
+    await this.saveSettings();
+    for (const listener of [...this.treeModelListeners]) listener(this.settings.treeModel);
+  }
+  subscribeTreeModel(listener: (model: string) => void): () => void {
+    this.treeModelListeners.add(listener);
+    return () => {
+      this.treeModelListeners.delete(listener);
+    };
   }
   subscribeCurrentModel(listener: (model: string) => void): () => void {
     this.currentModelListeners.add(listener);

@@ -39,6 +39,7 @@ test('G-2: a pointerdown on a frame label chip does not start a pan; bare canvas
 // default entry says; reasoning stays the current model's (MS-06 D5).
 const { fixture, withExpansionCoordinator } = require('./support.cjs');
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
+// The outline window draws the tree: it reads the tree resolution (CURRENT here), never the content one (settings default gpt-5.6-luna, low).
 const CURRENT = { model: 'claude-sonnet-5-5', reasoning: 'high' };
 async function outlineHarness() {
   const { repo, app } = fixture('en');
@@ -48,7 +49,7 @@ async function outlineHarness() {
   const calls = { confirm: [], outline: [] };
   const plugin = withExpansionCoordinator({
     repo, settings: repo.settings, running: new Set(), mutate: async work => work(), releaseOutline() {},
-    currentModelChoice: () => ({ ...CURRENT }),
+    treeModelChoice: () => ({ ...CURRENT }),
     confirmAiUsage: async (model, run) => { calls.confirm.push(model); await run(); return true; },
     outlineGeneration: { generate: async request => { calls.outline.push(request); return { markdown: '# T\n', nodes: [] }; } }
   });
@@ -57,19 +58,24 @@ async function outlineHarness() {
   view.path = MAP; view.map = doc; view.render = () => {};
   const manual = await repo.createNote('Manual', 'gpt-x', doc, MAP, 'manual');
   const plain = await repo.createNote('Plain', 'settings-model-not-used', doc, MAP, 'workspace');
-  doc.nodes.push(manual, plain);
+  const bare = await repo.createNote('Bare', 'gpt-y', doc, MAP, 'manual');
+  await repo.updateNote(manual.path, { reasoning: 'medium' });
+  await app.vault.process(repo.file(bare.path), content => content.replace(/^reasoning-level:.*\n/m, ''));
+  doc.nodes.push(manual, plain, bare);
   const run = async request => {
     await view.outlineGenerator('T').generate({ topic: 'T', presetText: 'p', ...request }, new AbortController().signal, () => ({ topic: 'T', presetId: 'k', presetText: 'p', placement: 'under', target: { map: 'editable' }, shallow: false, mode: 'quick' }));
     return calls.outline.at(-1);
   };
-  return { run, calls, manual, plain };
+  return { run, calls, manual, plain, bare };
 }
-test('M1: under a topic with a manual model the default generates with that model; reasoning stays current', async () => {
+test('M1: under a topic with a manual model the default generates with that model and its stored reasoning; with none stored the tree reasoning', async () => {
   const h = await outlineHarness();
   const sent = await h.run({ placement: { kind: 'under', parentId: h.manual.id } });
   assert.equal(sent.model, 'gpt-x');
-  assert.equal(sent.reasoning, CURRENT.reasoning);
+  assert.equal(sent.reasoning, 'medium', 'the topic\'s own stored level wins over the tree level');
   assert.deepEqual(h.calls.confirm, ['gpt-x']);
+  const bare = await h.run({ placement: { kind: 'under', parentId: h.bare.id } });
+  assert.equal(bare.model, 'gpt-y'); assert.equal(bare.reasoning, CURRENT.reasoning, 'no stored level: the tree level');
 });
 test('M1: a new tree, an inherited-less parent and a picked model keep their models', async () => {
   const h = await outlineHarness();

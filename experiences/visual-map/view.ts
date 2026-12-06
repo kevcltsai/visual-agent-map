@@ -1748,7 +1748,7 @@ export class VisualAgentMapView extends ItemView {
     },
     fetchBytes: url => this.chatFetchImage(url),
     write: (block, candidate, alive, cover) => this.chatPlaceImageNow(block, candidate, alive, cover),
-    canvasModel: () => this.currentModelId(),
+    canvasModel: () => this.plugin.treeModelChoice().model,
     canvasPreflight: block => this.chatCanvasImageRefusal(block),
     writeCanvas: (block, _candidate, file, alive) => this.chatCanvasImageWrite(block, file, alive),
     added: (chat, blocks) => {
@@ -3371,8 +3371,7 @@ export class VisualAgentMapView extends ItemView {
             cards: usable.map(item => ({ id: item.id, title: item.card.title, excerpt: item.excerpt })),
             language: settings.language,
             ...(contentLanguage ? { contentLanguage } : {}),
-            model: settings.cliModel,
-            reasoning: normalizeReasoningLevel(settings.cliReasoning)
+            ...this.plugin.treeModelChoice()
           },
           { signal, admission: turnAdmission(this.chatTurnCalls) }
         )
@@ -5094,9 +5093,10 @@ export class VisualAgentMapView extends ItemView {
    */
   private async outlineModelLabel(parentId: string | null): Promise<string> {
     const parent = parentId ? this.map?.nodes.find(node => node.id === parentId) : undefined;
+    const tree = this.plugin.treeModelChoice();
     const resolved = parent
-      ? await this.plugin.repo.resolveTopicModel(parent.path, this.map ?? undefined)
-      : { ...this.plugin.currentModelChoice(), origin: "current" as const };
+      ? await this.plugin.repo.resolveTopicModel(parent.path, this.map ?? undefined, undefined, tree)
+      : { ...tree, origin: "current" as const };
     return t(
       resolved.origin === "override" ? "ui.follow_parent_topic_0" : "ui.follow_current_model_0",
       this.plugin.modelLabel(resolved.model)
@@ -5142,10 +5142,10 @@ export class VisualAgentMapView extends ItemView {
         };
         try {
           const settings = this.plugin.settings;
-          // The model menu's pick is for this generation only; the reasoning is the current model's (D5).
-          const current = this.plugin.currentModelChoice();
-          // Under a topic the default follows that topic's manual model (as the window's default entry says); the
-          // reasoning stays the current model's. A new tree or a parent with no manual model uses the current model.
+          // The model menu's pick is for this generation only; drawing the tree uses the tree model (and its reasoning).
+          const current = this.plugin.treeModelChoice();
+          // Under a topic the default follows that topic's manual model (as the window's default entry says), with the
+          // reasoning the topic stored or else the tree's. A new tree or a parent with no manual model uses the tree model.
           const parent =
             request.placement?.kind === "under"
               ? this.map?.nodes.find(node => node.id === (request.placement as { parentId: string }).parentId)
@@ -5158,12 +5158,14 @@ export class VisualAgentMapView extends ItemView {
             new Notice(t("ui.ai_locked_notice"));
             throw new Error(t("ui.ai_locked_notice"));
           }
-          const inherited = parent ? await this.plugin.repo.resolveTopicModel(parent.path, map) : null;
+          const inherited = parent
+            ? await this.plugin.repo.resolveTopicModel(parent.path, map, undefined, current)
+            : null;
           checkPreparing();
           const { model, reasoning } = resolveTaskModel({
             runOnce: request.model ? { model: request.model } : null,
             override:
-              inherited?.origin === "override" ? { model: inherited.model, reasoning: current.reasoning } : null,
+              inherited?.origin === "override" ? { model: inherited.model, reasoning: inherited.reasoning } : null,
             current
           });
           const { placement: _placement, ...forService } = request;
@@ -5432,7 +5434,7 @@ export class VisualAgentMapView extends ItemView {
             presetText: request.requirements ? `${preset.text}\n\n${request.requirements}` : preset.text,
             language: request.language,
             model: used.model,
-            reasoning: normalizeReasoningLevel(used.reasoning ?? settings.cliReasoning),
+            reasoning: used.reasoning,
             limits: request.limits,
             // The card's own note and its current subtopics, so the new subtopics follow the note and do not repeat (quoted as data).
             noteDetail: note.detail,
@@ -5573,7 +5575,7 @@ export class VisualAgentMapView extends ItemView {
       review: async (signal, started) => {
         if (!session() || signal.aborted) throw new Error(t("ui.structure_review_not_started"));
         const settings = this.plugin.settings;
-        const { model, reasoning } = this.plugin.currentModelChoice();
+        const { model, reasoning } = this.plugin.treeModelChoice();
         const controller = new AbortController();
         // Closing the window before AI starts (usage notice still open) cancels; after that only Stop does.
         const forward = (): void => controller.abort();
@@ -7106,7 +7108,7 @@ export class VisualAgentMapView extends ItemView {
   /** The map chat's "Complete my prompt": one call on the chat's current model; declining the usage notice closes it quietly (null). */
   private async improveChatPrompt(draft: string, signal: AbortSignal): Promise<PromptImproveResult | null> {
     const settings = this.plugin.settings;
-    const model = this.currentModelId();
+    const { model, reasoning } = this.plugin.treeModelChoice();
     let result: PromptImproveResult | null = null;
     await this.plugin.confirmAiUsage(model, async () => {
       result = await runPromptImprove(
@@ -7116,7 +7118,7 @@ export class VisualAgentMapView extends ItemView {
           draft,
           language: settings.language,
           model,
-          reasoning: normalizeReasoningLevel(settings.cliReasoning)
+          reasoning
         },
         signal
       );
@@ -15430,7 +15432,9 @@ export class VisualAgentMapView extends ItemView {
     // The usage notice is open (or about to open, while the request is prepared): nothing is built until the user agrees.
     if (
       chat.awaitingConsent ||
-      (chat.isBusy && chat.stageKind === "preparing" && this.plugin.usageNoticePending?.(this.plugin.settings.cliModel))
+      (chat.isBusy &&
+        chat.stageKind === "preparing" &&
+        this.plugin.usageNoticePending?.(this.plugin.treeModelChoice().model))
     )
       return "consent";
     if (chat.isBusy || this.chatApplying) return "building";
@@ -17866,7 +17870,10 @@ export class VisualAgentMapView extends ItemView {
    * per-turn limit, else their findings (condensed once, reused while the sources are unchanged). A stop is rethrown; a failed read
    * gives no sources. A result that arrives after the map changed or the view closed is dropped (nothing is cached or sent).
    */
-  private async chatMapSources(signal: AbortSignal): Promise<{ text: string; paths: string[] } | undefined> {
+  private async chatMapSources(
+    signal: AbortSignal,
+    used: ModelChoice
+  ): Promise<{ text: string; paths: string[] } | undefined> {
     const mapPath = this.path;
     const mapId = this.map?.id;
     const conversation = this.chatConversation;
@@ -17874,7 +17881,6 @@ export class VisualAgentMapView extends ItemView {
       !this.closed && this.path === mapPath && this.map?.id === mapId && this.chatConversation === conversation;
     this.chatTurnCalls = 0;
     const groups = await this.readMapSourceGroups(signal);
-    const settings = this.plugin.settings;
     const material = await mapChatSourceMaterial({
       groups,
       mapPath,
@@ -17897,8 +17903,8 @@ export class VisualAgentMapView extends ItemView {
             visualMode: "off",
             ...this.usageMapField()
           },
-          settings.cliModel,
-          normalizeReasoningLevel(settings.cliReasoning),
+          used.model,
+          used.reasoning,
           signal
         );
       },
@@ -18918,50 +18924,54 @@ export class VisualAgentMapView extends ItemView {
     }
     const controller = new AbortController();
     let started = false;
-    const went = await this.plugin.confirmAiUsage(note.model, async () => {
-      if (followUp) {
-        text = followUp.takeQueued().join("\n\n");
-        if (!text) return;
-        userTurn.text = text;
+    // A question runs on the content model; an expansion draws the tree.
+    const went = await this.plugin.confirmAiUsage(
+      kind === "expand" ? this.treeModelIdFor(note) : note.model,
+      async () => {
+        if (followUp) {
+          text = followUp.takeQueued().join("\n\n");
+          if (!text) return;
+          userTurn.text = text;
+        }
+        started = true;
+        // A card that was answered (or left for a new question) goes; its asking line is replaced by this run's own.
+        const pending = entry.session.choice;
+        if (pending) {
+          const at = entry.session.turns.indexOf(pending.turn);
+          if (depth !== undefined && at >= 0) entry.session.turns.splice(at, 1);
+          entry.session.choice = null;
+        }
+        entry.session.turns.push(userTurn);
+        entry.session.otherWays = otherWays;
+        if (otherWays)
+          entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_quick_scope_0", otherWays.children) });
+        entry.session.running = true;
+        entry.runningTurnId = this.newTopicTurnId();
+        // The owner of this run's additions, made in the same tick as `running = true`.
+        const folded: string[] = [];
+        const steers = new TopicChatSteers({
+          onChange: () => {
+            this.syncTopicSteerTurn(userTurn, folded, steers);
+            this.notifyTopicChat(entry);
+          },
+          alive: () => !this.closed && this.map?.id === entry.mapId
+        });
+        entry.steers = steers;
+        entry.steerFolded = folded;
+        entry.steerEnd = null;
+        entry.controller = controller;
+        this.writeTopicChatLine(entry, {
+          type: "turn",
+          id: entry.runningTurnId,
+          at: new Date().toISOString(),
+          kind,
+          mode: entry.session.mode,
+          message: text
+        });
+        this.notifyTopicChat(entry);
+        void this.runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth);
       }
-      started = true;
-      // A card that was answered (or left for a new question) goes; its asking line is replaced by this run's own.
-      const pending = entry.session.choice;
-      if (pending) {
-        const at = entry.session.turns.indexOf(pending.turn);
-        if (depth !== undefined && at >= 0) entry.session.turns.splice(at, 1);
-        entry.session.choice = null;
-      }
-      entry.session.turns.push(userTurn);
-      entry.session.otherWays = otherWays;
-      if (otherWays)
-        entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_quick_scope_0", otherWays.children) });
-      entry.session.running = true;
-      entry.runningTurnId = this.newTopicTurnId();
-      // The owner of this run's additions, made in the same tick as `running = true`.
-      const folded: string[] = [];
-      const steers = new TopicChatSteers({
-        onChange: () => {
-          this.syncTopicSteerTurn(userTurn, folded, steers);
-          this.notifyTopicChat(entry);
-        },
-        alive: () => !this.closed && this.map?.id === entry.mapId
-      });
-      entry.steers = steers;
-      entry.steerFolded = folded;
-      entry.steerEnd = null;
-      entry.controller = controller;
-      this.writeTopicChatLine(entry, {
-        type: "turn",
-        id: entry.runningTurnId,
-        at: new Date().toISOString(),
-        kind,
-        mode: entry.session.mode,
-        message: text
-      });
-      this.notifyTopicChat(entry);
-      void this.runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth);
-    });
+    );
     return went !== false && started;
   }
   /** The turn shows the additions it took (and those that wait), under its text; folded ones went in with the synthesis text. */
@@ -19466,7 +19476,7 @@ export class VisualAgentMapView extends ItemView {
           },
           { role: "assistant", text: turns[i + 1].text }
         );
-    const mapSources = await this.chatMapSources(signal);
+    const mapSources = await this.chatMapSources(signal, this.plugin.currentModelChoice());
     const context = buildMapChatContext({
       mapTitle: map.title,
       mapFolder: this.plugin.repo.topicRoot(this.path),
@@ -19561,8 +19571,16 @@ export class VisualAgentMapView extends ItemView {
           noticed = false;
         }
       } else if (action.action === "expand") {
-        const outcome = await this.chatExpand(target, action.direction, signal);
-        if (outcome.status === "succeeded") done++;
+        // The reply came from the content model; the expansion is its own call on the tree model, which asks for its usage notice.
+        const expanded: { outcome?: ChatExpandOutcome } = {};
+        await this.plugin.confirmAiUsage(this.treeModelIdFor(note), async () => {
+          expanded.outcome = await this.chatExpand(target, action.direction, signal);
+        });
+        const { outcome } = expanded;
+        if (!outcome) {
+          reason = t("ui.map_chat_skip_unavailable");
+          noticed = false;
+        } else if (outcome.status === "succeeded") done++;
         else if (outcome.status === "failed") {
           reason = outcome.reason;
           noticed = true;
@@ -25731,13 +25749,13 @@ export class VisualAgentMapView extends ItemView {
       stop: () => this.stopMapChat(),
       steer: () => this.steerMapChat(),
       modelChoices: () => this.chatModelChoices(),
-      model: () => this.plugin.settings.cliModel,
+      model: () => this.plugin.settings.treeModel,
       setModel: model => {
-        void this.plugin.setCurrentModel(model);
+        void this.plugin.setTreeModel(model);
       },
       watchModels: changed => {
         const stopDiscovery = this.plugin.subscribeModelDiscovery(changed);
-        const stopCurrent = this.plugin.subscribeCurrentModel(changed);
+        const stopCurrent = this.plugin.subscribeTreeModel(changed);
         void this.plugin.refreshModelDiscovery("codex");
         void this.plugin.refreshModelDiscovery("claude");
         return () => {
@@ -25752,7 +25770,7 @@ export class VisualAgentMapView extends ItemView {
       rerunBatch: message => {
         void this.rerunChatBatch(message).catch(error => errorNotice(error));
       },
-      modelName: id => this.plugin.modelLabel(id),
+      modelName: id => this.plugin.modelLabel(id || this.plugin.treeModelChoice().model),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
       resolveLink: link => {
         const file = this.app.metadataCache.getFirstLinkpathDest(link, this.sourceMarkdownFile()?.path ?? "");
@@ -25808,10 +25826,13 @@ export class VisualAgentMapView extends ItemView {
       locateTopic: id => this.locateChatTopic(id)
     };
   }
-  /** The chat's model list: the settings page's list, plus the current model when it has gone from that list. */
+  /** The map chat's model list (the tree setting): fast (automatic), the settings page's list, plus the chosen model when it has gone from that list. */
   private chatModelChoices(): { value: string; label: string; short?: string }[] {
-    const current = this.plugin.settings.cliModel;
-    const choices = this.plugin.availableModels().map(id => ({ value: id, label: this.plugin.modelLabel(id) }));
+    const current = this.plugin.settings.treeModel;
+    const choices = [
+      { value: "", label: t("ui.settings_tree_model_auto") },
+      ...this.plugin.availableModels().map(id => ({ value: id, label: this.plugin.modelLabel(id) }))
+    ];
     if (current && !choices.some(choice => choice.value === current))
       choices.push({
         value: current,
@@ -25937,7 +25958,7 @@ export class VisualAgentMapView extends ItemView {
    */
   chatImageNotice(): string | null {
     if (this.chatImage()?.kind !== "annotated") return null;
-    return this.plugin.aiCalls.capabilitiesFor(this.plugin.settings.cliModel).imageInput
+    return this.plugin.aiCalls.capabilitiesFor(this.plugin.treeModelChoice().model).imageInput
       ? null
       : t("ui.map_chat_image_unsupported");
   }
@@ -26201,10 +26222,10 @@ export class VisualAgentMapView extends ItemView {
     const picture = this.chatSelectedImage(origin.imageId);
     let imageDataUrl: string | undefined;
     if (picture?.selected.kind === "annotated") {
-      imageDataUrl = await this.readChatImage(picture.path, settings.cliModel, signal);
+      imageDataUrl = await this.readChatImage(picture.path, this.plugin.treeModelChoice().model, signal);
       picture.selected.imageAttached = true;
     }
-    const mapSources = await this.chatMapSources(signal);
+    const mapSources = await this.chatMapSources(signal, this.plugin.treeModelChoice());
     // The chat's own language, worked out once: the past-card ranking and the request below use the same value.
     const chatLanguage = outputLanguageForMap(map, settings.language, ...mapChatLanguageSources(message));
     const otherMapCards = await this.takeOtherMapCards(
@@ -26275,8 +26296,7 @@ export class VisualAgentMapView extends ItemView {
       ...(imageDataUrl ? { imageDataUrl } : {}),
       language: settings.language,
       contentLanguage: chatLanguage,
-      model: settings.cliModel,
-      reasoning: normalizeReasoningLevel(settings.cliReasoning)
+      ...this.plugin.treeModelChoice()
     };
   }
   /** The text of a failed turn; `wrapped` when it already says that the chat failed (so a reader is not told twice). */
@@ -28786,7 +28806,7 @@ export class VisualAgentMapView extends ItemView {
         for (const { parent, note } of infos) {
           const done = new Promise<ChatExpandOutcome>(resolve => {
             Promise.resolve(
-              this.plugin.confirmAiUsage(note.model, async () => {
+              this.plugin.confirmAiUsage(this.treeModelIdFor(note), async () => {
                 if (work?.controller.signal.aborted) {
                   resolve({ status: "stopped" });
                   return;
@@ -31357,17 +31377,21 @@ export class VisualAgentMapView extends ItemView {
     return result;
   }
   /**
-   * The model and reasoning a run really uses: a run-once choice first (never written to the topic), otherwise the
-   * topic's own resolution that `readNote` already did.
+   * The model and reasoning a tree entry really uses: a run-once choice first (never written to the topic), then the
+   * topic's own model, otherwise the tree model.
    */
   private async modelFor(
-    note: Pick<Note, "model" | "reasoning">,
+    note: Pick<Note, "modelOverride">,
     path: string,
     runOnce?: RunOnceModel
-  ): Promise<{ model: string; reasoning?: ReasoningLevel }> {
-    if (!runOnce?.model.trim()) return { model: note.model, reasoning: note.reasoning };
-    const { model, reasoning } = await this.plugin.repo.resolveTopicModel(path, this.map ?? undefined, runOnce);
-    return { model, reasoning };
+  ): Promise<{ model: string; reasoning: ReasoningLevel }> {
+    const tree = this.plugin.treeModelChoice();
+    if (!runOnce?.model.trim() && !note.modelOverride) return tree;
+    return this.plugin.repo.resolveTopicModel(path, this.map ?? undefined, runOnce, tree);
+  }
+  /** The model a tree entry (expansion) will run on for this card, for its usage notice: the card's own model, else the tree model. */
+  private treeModelIdFor(note: Pick<Note, "model" | "modelOverride">): string {
+    return note.modelOverride ? note.model : this.plugin.treeModelChoice().model;
   }
   /**
    * What the "only the new content" write-back needs from the vault: the whole text of the note file and a byte-exact backup

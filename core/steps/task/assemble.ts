@@ -60,6 +60,9 @@ import {
   DEFAULT_TASK,
   detailStructure,
   CONFLICT_RULE,
+  LABEL_ANCESTORS_PLAN,
+  PLAN_CONFLICT_RULE,
+  PLAN_TOP_VALUES,
   voiceBaseline,
   GENERAL_TASK,
   GENERAL_TASK_FRESH,
@@ -504,10 +507,17 @@ export function assembleTaskPrompt(
   // The writing baseline every voice shares follows the voice text.
   add(fixed(voiceBaseline(language), "voice-baseline"));
   // Only a merge update adds the conflict rule; top and fresh have their own mode text (the rest is unchanged).
+  // A planned run writes each figure once with this run's value, so it gets its own rule instead of the keep-both one.
+  const planned = !!context.planBrief;
   if ((isGeneral || step === "synthesize") && updateMode === "merge")
     add(
       fixed(inLanguage(modeFragment, language), "step"),
-      fixed(`\n\n${inLanguage(CONFLICT_RULE, language)}`, "conflict-rule")
+      fixed(`\n\n${inLanguage(planned ? PLAN_CONFLICT_RULE : CONFLICT_RULE, language)}`, "conflict-rule")
+    );
+  else if (planned && (isGeneral || step === "synthesize") && updateMode === "top")
+    add(
+      fixed(inLanguage(modeFragment, language), "step"),
+      fixed(`\n\n${inLanguage(PLAN_TOP_VALUES, language)}`, "plan-top-values")
     );
   else add(fixed(inLanguage(modeFragment, language), "step"));
   if (step === "decompose") add(fixed("", "template"));
@@ -534,7 +544,8 @@ export function assembleTaskPrompt(
   if (context.planBrief) add(fixed(inLanguage(PLAN_BRIEF_RULES, language), "plan-brief-rules"));
   if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));
-  add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
+  // A planned run has read every summary in the plan: the card's old summary is left out and the ancestors are titles only.
+  if (!planned) add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
   const detailLabel = updateMode === "top" && (isGeneral || step === "synthesize") ? LABEL_DETAIL_TOP : LABEL_DETAIL;
   const hideDetail = step === "decompose" || (updateMode === "fresh" && (isGeneral || step === "synthesize"));
   add(input(!hideDetail ? `${inLanguage(detailLabel, language)}:\n${context.detail || none}` : "", "detail"));
@@ -558,7 +569,18 @@ export function assembleTaskPrompt(
     add(input(`${inLanguage(LABEL_SUMMARY_DIRECTION, language)}:\n${context.summaryDirections}`, "summary-directions"));
   if (context.anchorContext)
     add(input(`${inLanguage(LABEL_ANCHOR_CONTEXT, language)}:\n${context.anchorContext}`, "anchor-context"));
-  add(input(`${inLanguage(LABEL_ANCESTORS, language)}:\n${context.ancestors || none}`, "ancestors"));
+  const ancestorTitles = context.ancestors
+    .split("\n")
+    .filter(line => line.startsWith("- "))
+    .join("\n");
+  add(
+    input(
+      planned
+        ? `${inLanguage(LABEL_ANCESTORS_PLAN, language)}:\n${ancestorTitles || none}`
+        : `${inLanguage(LABEL_ANCESTORS, language)}:\n${context.ancestors || none}`,
+      "ancestors"
+    )
+  );
   if (step === "synthesize" && context.subtreeOutline)
     add(input(`${inLanguage(LABEL_SYNTHESIZE_OUTLINE, language)}:\n${context.subtreeOutline}`, "subtree-outline"));
   if (context.planBrief) add(input(`${inLanguage(LABEL_PLAN_BRIEF, language)}:\n${context.planBrief}`, "plan-brief"));

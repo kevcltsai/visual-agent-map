@@ -179,11 +179,11 @@ for (const mode of ['merge', 'top', 'fresh']) {
 // ---- H1: missing inputs, wording and partial batches ----
 const figurePrompt = async language => (await promptsFor({ title: 'T', today: '2026-01-15', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', sourceContext: 'src', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', planBrief: '- Question to answer: Q', planFigureNames: ['Total'] }, { language })).at(-1).prompt;
 
-test('H1 figures: a missing additive input gives the result without it, says so in value and note; a missing multiplier or divisor gives the formula only; this beats the common requirements', async () => {
+test('H1 figures: a missing additive input gives the result without it, says so in value and note; a missing multiplier or divisor gives 2 or 3 conditional results labelled as assumptions (G4); this beats the common requirements', async () => {
   const zh = await figurePrompt('zh-TW');
-  for (const part of ['缺少加項', '不含', 'value', '缺少乘數或除數', '只寫算式', '不放進數字', '優先於', '共同要求']) assert.ok(zh.includes(part), `zh: ${part}`);
+  for (const part of ['缺少加項', '不含', 'value', '缺少乘數或除數', '條件式結果', '標明（假設）', '優先於', '共同要求']) assert.ok(zh.includes(part), `zh: ${part}`);
   const en = await figurePrompt('en');
-  for (const part of ['additive input is missing', 'excluding', 'in `value`', 'multiplier or divisor is missing', 'formula only', 'takes priority over', 'common requirements']) assert.ok(en.includes(part), `en: ${part}`);
+  for (const part of ['additive input is missing', 'excluding', 'in `value`', 'multiplier or divisor is missing', 'conditional results', 'labelled as an assumption', 'takes priority over', 'common requirements']) assert.ok(en.includes(part), `en: ${part}`);
 });
 test('H1 figures negative: an unsourced value is still forbidden; an estimate needs a cited source with its year or a labelled premise, never the author\'s own number', async () => {
   const zh = await figurePrompt('zh-TW');

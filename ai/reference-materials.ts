@@ -324,10 +324,18 @@ export function resolveDetailReferences(
   const defined = new Map<string, string>();
   const reserved = new Set<string>();
   const dropped = new Set<string>();
+  // `[^1]: [S1]` / `[^1]: [S1][S2]`: an alias for sources, not a source. It leaves no definition; the body marker points at the real source(s).
+  const aliases = new Map<string, string>();
   lines.forEach((line, index) => {
     if (!code[index]) {
       // The reply's own definition line for a marker (`[S1]: [[note]] …`, also in a list item or quote): VAM writes that definition, so the line is dropped.
       if (/^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]+)?\[S\d+\]:[ \t]*\[\[[^\]]+\]\]/.test(line)) return;
+      const alias = /^\[\^([^\]\s]+)\]:[ \t]*((?:\[S\d+\](?:[ \t]*,)?[ \t]*)+)$/.exec(line);
+      if (alias) {
+        const ids = [...new Set(alias[2].match(/\[S\d+\]/g))];
+        aliases.set(alias[1], ids.map(source).join(""));
+        return;
+      }
       const definition = sourceFootnoteDefinition(line);
       if (definition) {
         defined.set(definition.label, definition.target);
@@ -361,7 +369,8 @@ export function resolveDetailReferences(
     if (bodyCode[index]) return;
     outsideInlineCode(line, text => {
       for (const [, label] of text.matchAll(FOOTNOTE_REFERENCE))
-        if (!label.startsWith("src-") && !targetOf(label) && !dropped.has(label)) reserved.add(label);
+        if (!label.startsWith("src-") && !aliases.has(label) && !targetOf(label) && !dropped.has(label))
+          reserved.add(label);
       return text;
     });
   });
@@ -378,19 +387,18 @@ export function resolveDetailReferences(
     }
     return numbers.get(key)!;
   };
+  const renumberText = (text: string, useAliases: boolean): string =>
+    text.replace(FOOTNOTE_REFERENCE, (original, label: string) => {
+      if (useAliases && aliases.has(label)) return renumberText(aliases.get(label)!, false);
+      if (reserved.has(label)) return original;
+      const target = targetOf(label);
+      if (target) return `[^${number(target)}]`;
+      if (label.startsWith("src-")) return ` ${tNote("note.source_unconfirmed_0", label)}`;
+      // Copied from several reference notes that each define it: no single source, so drop the marker.
+      return dropped.has(label) ? "" : original;
+    });
   const renumbered = body.map((line, index) =>
-    bodyCode[index]
-      ? line
-      : outsideInlineCode(line, text =>
-          text.replace(FOOTNOTE_REFERENCE, (original, label: string) => {
-            if (reserved.has(label)) return original;
-            const target = targetOf(label);
-            if (target) return `[^${number(target)}]`;
-            if (label.startsWith("src-")) return ` ${tNote("note.source_unconfirmed_0", label)}`;
-            // Copied from several reference notes that each define it: no single source, so drop the marker.
-            return dropped.has(label) ? "" : original;
-          })
-        )
+    bodyCode[index] ? line : outsideInlineCode(line, text => renumberText(text, true))
   );
   // Removing definition lines can leave stacked blank lines outside code; keep one.
   const compact = renumbered.filter(

@@ -5178,6 +5178,8 @@ h4.eb-subtitle { font-size: 1.4em; }
 
 /* ---- what is not the running text must not look like it: boxes (callouts), captions, source lines and charts */
 .eb-prose .callout { margin: 1.4em 0; padding: 0.8em 1em; border-left: 3px solid var(--eb-accent); border-radius: 4px; background: var(--background-secondary); font-size: 0.94em; }
+/* A box the writer folded cannot be opened in a book: a title with nothing under it is not shown. */
+.eb-prose .callout.is-collapsed { display: none; }
 .eb-prose .callout-title { display: flex; align-items: center; gap: 0.4em; margin-bottom: 0.4em; font: 600 0.94em/1.5 var(--font-ui); color: var(--eb-accent); }
 .eb-prose .callout-icon { display: inline-flex; flex: none; }
 .eb-prose .callout-icon svg { width: 1.15em; height: 1.15em; }

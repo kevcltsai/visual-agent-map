@@ -147,7 +147,7 @@ export const SYNTHESIZE_FRESH: FragmentPair = pair(SynthesizeFreshZH, Synthesize
 export const SYNTHESIZE_PLAN: FragmentPair = pair(SynthesizePlanZH, SynthesizePlanEN);
 export const SYNTHESIZE_PLAN_TOP: FragmentPair = pair(SynthesizePlanTopZH, SynthesizePlanTopEN);
 export const SYNTHESIZE_PLAN_FRESH: FragmentPair = pair(SynthesizePlanFreshZH, SynthesizePlanFreshEN);
-/** Research editor: the label and the fixed rules around a card's division of labour. */
+/** Research editor: the label and the fixed rules around a card's brief. */
 export const LABEL_PLAN_BRIEF: FragmentPair = pair(LabelPlanBriefZH, LabelPlanBriefEN);
 export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);
 /** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */

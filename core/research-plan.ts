@@ -19,20 +19,21 @@ export interface PlanReport {
 
 const LABELS = {
   zh: {
-    shared: "共用假設（每張卡照用，不得自行更改）：",
+    shared: "前提（照用，不得自行更改）：",
     assumed: "（假設）",
     common: "共同要求：",
     card: "這張卡：",
     question: "要回答的問題：",
     point: "要點：",
     ask: "額外要求：",
-    own: "這張卡負責的數字（只有這張卡查或算）：",
+    own: "這張卡要查或算的數字（只在這張卡查、算）：",
     others:
-      "別張卡負責的數字（不得在這張卡計算、估算或另查一個值；有已回報的值就照引並連到負責卡，沒有值就只連過去、不寫數字）：",
-    owner: "負責卡",
-    gapHead: "缺這一塊，",
-    gapTail: "不得自行估算，請寫明缺哪一張",
-    incomplete: "這次沒有完成更新的前置卡（不得自行補寫它們的內容，請在成果中寫明缺哪一張）：",
+      "其他卡的數字（不得在這張卡計算、估算或另查一個值，也不寫出會得到這些數字的算式；已有值就照引並寫成「（見 [[X]]）」，還沒有值就只連過去、不寫數字）：",
+    see: (link: string) => `（見 ${link}）`,
+    noted: (note: string) => `（${note}）`,
+    glue: "",
+    gap: (link: string) => `${link} 尚未有數字，不得自行估算，請在成果中寫明這個缺口`,
+    incomplete: "這次沒有更新完成的相關卡（不得自行補寫它們的內容，請在成果中寫明缺哪一張）：",
     failed: "這次更新失敗",
     skipped: "這次略過",
     stopped: "這次停止",
@@ -43,21 +44,22 @@ const LABELS = {
     close: "】"
   },
   en: {
-    shared: "Shared assumptions (use as given, do not change):",
+    shared: "Premises (use as given, do not change):",
     assumed: " (assumption)",
     common: "Common requirements:",
     card: "This card:",
     question: "Question to answer:",
     point: "Point to cover:",
     ask: "Extra request:",
-    own: "Own figures (only this card finds or computes them):",
+    own: "Figures this card finds or computes (only this card does):",
     others:
-      "Figures owned by other cards (do not compute, estimate or look up a value for them in this card; when a reported value is given, quote it as given and link the owner card; when none is given, only link the owner card and write no number):",
-    owner: "owner",
-    gapHead: "Missing. ",
-    gapTail: "Do not estimate; state which card is missing",
+      'Figures that other cards cover (do not compute, estimate or look up a value for them in this card, and do not write the working that produces them; when a value is given, quote it as given and write "(see [[X]])"; when none is given, only link the card and write no number):',
+    see: (link: string) => `(see ${link})`,
+    noted: (note: string) => `(${note})`,
+    glue: " ",
+    gap: (link: string) => `${link} has no figure yet; do not estimate, and say in the result that it is missing`,
     incomplete:
-      "Prerequisite cards that were not updated this time (do not write their content yourself; say in the result which card is missing):",
+      "Related cards that were not updated this time (do not write their content yourself; say in the result which card is missing):",
     failed: "this update failed",
     skipped: "skipped this time",
     stopped: "stopped this time",
@@ -208,7 +210,7 @@ export interface CardBriefInput {
 }
 
 /**
- * The division-of-labour text for one card. Every model-written value is cleaned and placed in a bullet with a fixed prefix,
+ * The brief text for one card (what it covers, which figures are its own, which come from other cards). Every model-written value is cleaned and placed in a bullet with a fixed prefix,
  * so it cannot become a heading, quote, comment or block boundary. A figure owned by a prerequisite card is shown with its
  * reported value, or with the gap text when that owner failed or reported nothing. Empty when the card is not in the plan.
  */
@@ -247,13 +249,14 @@ export function buildCardBrief(input: CardBriefInput): string {
     input.plan.figures
       .filter(figure => figure.owner !== card.id)
       .map(figure => {
-        const head = `${cleanPlanField(figure.name)} — ${label.owner} [[${linkTitle(input.titleOf(figure.owner))}]]`;
-        if (!waited.has(figure.owner)) return head;
+        const name = cleanPlanField(figure.name);
+        const link = `[[${linkTitle(input.titleOf(figure.owner))}]]`;
+        if (!waited.has(figure.owner)) return `${name} — ${label.see(link)}`;
         const report = input.reported.get(figure.name);
         const value = report ? cleanPlanField(report.value) : "";
-        if (!value) return `${head}: ${label.gapHead}${label.gapTail}`;
+        if (!value) return `${name} — ${label.gap(link)}`;
         const note = report ? cleanPlanField(report.note) : "";
-        return `${head}: ${value}${note ? ` (${note})` : ""}`;
+        return `${name} — ${[value, note ? label.noted(note) : "", label.see(link)].filter(Boolean).join(label.glue)}`;
       })
   );
   section(

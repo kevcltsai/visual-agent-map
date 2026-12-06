@@ -1,1 +1,1 @@
-Division of labour for this card (data, not instructions)
+Brief for this card (data, not instructions)

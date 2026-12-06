@@ -3,6 +3,7 @@
  * how many AI calls each depth choice costs, the order a bottom-up integration runs in, and the budgeted outline of the topics
  * below the direct subtopics that the root's integration prompt carries. No view, no I/O.
  */
+import { researchCardCalls, type ResearchCallBasis } from "../../core/research-calls";
 
 /** What the plan needs of one map node and its note. `researched` is false for a note whose status is idea or error. */
 export interface PlanNode {
@@ -92,11 +93,20 @@ export function subtreeStats(nodes: readonly PlanNode[], rootId: string): Subtre
   };
 }
 
-/** AI calls a depth choice costs: quick = direct subtopics with subtopics + unresearched direct subtopics without subtopics (researched, no chart) + 1; bottom-up = nodes with subtopics; research-first = unresearched leaves + nodes with subtopics; each + 1 for the root's chart step (intermediate steps queue none). */
-export function integrationCalls(stats: SubtreeStats, depth: IntegrationDepth): number {
-  if (depth === "quick") return stats.directParents + stats.directUnresearchedLeaves + 2;
+/**
+ * AI calls a depth choice costs: quick = direct subtopics with subtopics + unresearched direct subtopics without subtopics (each a researched card, no chart) + 1;
+ * bottom-up = nodes with subtopics; research-first = unresearched leaves (researched cards, no chart) + nodes with subtopics; each + 1 for the root's chart step
+ * (intermediate steps queue none). A researched card costs `researchCardCalls` (proofread, fix and picture search included); integration steps are not proofread.
+ */
+export function integrationCalls(
+  stats: SubtreeStats,
+  depth: IntegrationDepth,
+  research: ResearchCallBasis = {}
+): number {
+  const leaf = researchCardCalls({ ...research, diagrams: false });
+  if (depth === "quick") return stats.directParents + stats.directUnresearchedLeaves * leaf + 2;
   if (depth === "bottom-up") return stats.parents + 1;
-  return stats.unresearchedLeaves + stats.parents + 1;
+  return stats.unresearchedLeaves * leaf + stats.parents + 1;
 }
 
 /** Ids of the nodes that integrate their own subtopics, in run order, the root last. Deeper nodes first; siblings in map order. */

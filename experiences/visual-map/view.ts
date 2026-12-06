@@ -562,6 +562,7 @@ import {
   expandFailureLine
 } from "./map-chat";
 import { imageMarkdown, type ImageCandidate } from "../../core/image-candidates";
+import { researchCardCalls, type ResearchCallBasis } from "../../core/research-calls";
 import {
   chatNoteName,
   transcriptMarkdown,
@@ -18917,6 +18918,7 @@ export class VisualAgentMapView extends ItemView {
       const nodes = this.subtreePlanNodes();
       const stats = subtreeStats(nodes, node.id);
       if (stats.levels > 1) {
+        const basis = this.researchCallBasis(oneTimeMediaFrom(text));
         depth = "quick";
         otherWays = {
           levels: stats.levels,
@@ -18925,9 +18927,9 @@ export class VisualAgentMapView extends ItemView {
           leaves: stats.unresearchedLeaves,
           children: nodes.filter(item => item.parentId === node.id).length,
           calls: {
-            quick: integrationCalls(stats, "quick"),
-            "bottom-up": integrationCalls(stats, "bottom-up"),
-            "research-first": integrationCalls(stats, "research-first")
+            quick: integrationCalls(stats, "quick", basis),
+            "bottom-up": integrationCalls(stats, "bottom-up", basis),
+            "research-first": integrationCalls(stats, "research-first", basis)
           },
           selected: "quick",
           text
@@ -19680,7 +19682,7 @@ export class VisualAgentMapView extends ItemView {
       notice: t => {
         new Notice(t);
       },
-      addDiagrams: () => this.plugin.settings.addDiagramsAfterResearch,
+      researchBasis: () => this.researchCallBasis(),
       window: e => (this.topicChatOpen?.entry === e ? this.topicChatOpen.win : null),
       notify: e => this.notifyTopicChat(e),
       writeLine: (e, l) => this.writeTopicChatLine(e, l),
@@ -21617,6 +21619,15 @@ export class VisualAgentMapView extends ItemView {
   private batchLanguageSource(): Pick<MapDocument, "title" | "outputLanguage"> | undefined {
     return this.map ? { title: this.map.title, outputLanguage: this.map.outputLanguage } : undefined;
   }
+  /** What decides the AI calls of a researched card as the settings are now (`once`: this request's own words for pictures win). */
+  private researchCallBasis(once: Partial<Pick<TaskOptions, "visualMode">> = {}): ResearchCallBasis {
+    const { researchDepth, addDiagramsAfterResearch } = this.plugin.settings;
+    return {
+      depth: researchDepth,
+      diagrams: addDiagramsAfterResearch,
+      images: (once.visualMode ?? this.modeOptions().visualMode) === "on"
+    };
+  }
   /** What every research entry sends: the find-images, find-videos and research-depth settings (the only place they are read). */
   private modeOptions(): AiModeOptions {
     const { mapChatFindImages, findVideos, researchDepth } = this.plugin.settings;
@@ -22715,6 +22726,8 @@ export class VisualAgentMapView extends ItemView {
     const dialog = new MultiResearchModal(
       this.app,
       names,
+      // At most: every topic's worst case on the settings as they are now.
+      names.length * researchCardCalls(this.researchCallBasis()),
       this.modelChoices(),
       request =>
         void (async () => {
@@ -26404,7 +26417,7 @@ export class VisualAgentMapView extends ItemView {
       selectionIds: () => this.chatSelectionIds(),
       imageExists: id => !!findAnnotatedImage(this.map?.canvasItems ?? [], id),
       autoApply: () => this.chatAutoApply,
-      diagrams: () => this.plugin.settings.addDiagramsAfterResearch,
+      researchBasis: () => this.researchCallBasis(),
       lastRecord: () => this.chatLastRecord,
       stopResearch: key => this.plugin.expansionCoordinator.stop(key),
       flushSteers: send => this.flushSteers(send),
@@ -26499,7 +26512,7 @@ export class VisualAgentMapView extends ItemView {
       researchSent: () => this.chatResearchSent,
       autoApply: () => this.chatAutoApply,
       planOptions: (run, request) => ({
-        diagrams: this.plugin.settings.addDiagramsAfterResearch,
+        ...this.researchCallBasis(),
         imageMode: this.chatImageMode(),
         imageAttached: !!request.imageDataUrl,
         chain: planChainOf(run.state),

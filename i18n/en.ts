@@ -295,7 +295,8 @@ export const en = {
   "ui.outline_import_selected_missing": "The selected topic is no longer on the map.",
   "ui.multi_research": "Research",
   "ui.multi_research_title": "Research selected topics",
-  "ui.multi_research_intro": "Research {0} selected topics in the background, up to {1} at a time. This uses AI quota.",
+  "ui.multi_research_intro":
+    "Research {0} selected topics in the background, up to {1} at a time. This uses AI quota: at most {2} AI calls.",
   "ui.multi_research_topics": "Topics to research",
   "ui.multi_research_progress": "In progress: {0} of {1} done",
   "ui.multi_research_ended": "Finished: {0} of {1} done",
@@ -1949,7 +1950,7 @@ export const en = {
   "ui.map_chat_image_unsupported":
     "This model cannot read pictures. Pick another model or select no picture. Nothing was sent.",
   "ui.map_chat_image_unreadable": "The selected picture could not be read. Nothing was sent.",
-  "ui.map_chat_plan_calls_0": "At least {0} AI calls",
+  "ui.map_chat_plan_calls_0": "At most {0} AI calls",
   "ui.map_chat_plan_calls_none": "No extra AI calls",
   "ui.map_chat_plan_apply": "Apply",
   "ui.map_chat_plan_cancel": "Cancel",
@@ -3365,13 +3366,13 @@ export const en = {
     "Below this topic there are {0} levels and {1} topics; only {2} were researched. How deep should the integration go?",
   "ui.topic_chat_choice_quick": "Quick",
   "ui.topic_chat_choice_quick_hint_0_1":
-    "Full content of {0} subtopics plus the titles and summaries of the other topics; about {1} AI calls",
+    "Full content of {0} subtopics plus the titles and summaries of the other topics; at most {1} AI calls",
   "ui.topic_chat_choice_bottom_up": "Integrate bottom-up",
   "ui.topic_chat_choice_bottom_up_hint_0":
-    "Integrate every level from the deepest up, no web search; about {0} AI calls",
+    "Integrate every level from the deepest up, no web search; at most {0} AI calls",
   "ui.topic_chat_choice_research_first": "Research first, then integrate",
   "ui.topic_chat_choice_research_first_hint_0_1":
-    "Research the {0} deepest topics first, then integrate level by level; about {1} AI calls",
+    "Research the {0} deepest topics first, then integrate level by level; at most {1} AI calls",
   "ui.topic_chat_choice_start": "Start",
   "ui.topic_chat_choice_cancel": "Cancel",
   "ui.topic_chat_choice_cancelled": "Cancelled. Nothing was run.",

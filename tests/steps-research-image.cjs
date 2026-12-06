@@ -42,6 +42,7 @@ async function harness({ detail = `${SENTENCE}\n\nThe guild met every spring.`, 
   });
   if (!noPort) host.imagePorts = {
     search: async (query, model, signal, run) => {
+      await run?.admission?.reserve();
       log.order.push('image'); log.rawAtSearch ??= contents.get(node.path);
       log.search.push({ query, model, run });
       return search ? search(query, model, signal, run) : [PICTURE];
@@ -186,6 +187,17 @@ for (const [name, search, reason] of failures) test(`${name}: the note stays byt
   assert.equal((await h.note()).status, 'completed');
   assert.deepEqual(outcome(h), { added: false, skipped: reason });
   assert.equal(h.log.search.length, 1, 'no retry');
+});
+
+test('a counting admission that is full after the writing call: no picture search is made, the note is kept, the outcome says budget', async () => {
+  const admission = { used: 1, async reserve() { if (this.used >= 1) throw Object.assign(new Error('budget-exhausted'), { name: 'BudgetExhaustedError' }); this.used++; } };
+  const h = await harness();
+  await h.run({ request: { admission } });
+  assert.deepEqual(h.log.order, ['write'], 'the refused search was never made');
+  const note = await h.note();
+  assert.equal(note.status, 'completed');
+  assert.ok(note.detail.includes(SENTENCE) && !note.detail.includes(EMBED));
+  assert.deepEqual(outcome(h), { added: false, skipped: 'budget' });
 });
 
 test('the call carries the run admission, the usage map and a time limit', async () => {

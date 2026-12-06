@@ -22,6 +22,7 @@ import { pendingResearchCount, type MapChatContext, type MapChatContinuationInpu
 import type { MapChatResult } from "../../core/map-chat-service";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import { estimateChatCalls, researchTargetsOf } from "../../core/map-chat-plan";
+import type { ResearchCallBasis } from "../../core/research-calls";
 import { t } from "../../i18n";
 import type { MapDocument } from "../../map-model";
 import {
@@ -183,8 +184,8 @@ export interface MapChatChainPorts {
   imageExists?(id: string): boolean;
   /** "Apply this whole conversation automatically" is on (read live). */
   autoApply(): boolean;
-  /** The setting that adds diagrams after research. */
-  diagrams(): boolean;
+  /** What decides the AI calls of a researched card (depth, pictures, diagrams) as the settings are now. */
+  researchBasis(): ResearchCallBasis;
   /** The record of the newest turn. */
   lastRecord(): MapChatTurnRecord | null;
   /** Stops the research batch `key`. */
@@ -437,7 +438,7 @@ export class MapChatChainRunner {
     run.appliedText = run.state.autoApply ? this.appliedDirectlyText(appliedActions, round.context.selectedCount) : "";
     const step = finishRound(run.state, {
       // The round's own request plus the AI calls its applied actions started (counted for the auto-apply limit).
-      calls: 1 + estimateChatCalls(appliedActions, round.context, { diagrams: this.ports.diagrams() }),
+      calls: 1 + estimateChatCalls(appliedActions, round.context, this.ports.researchBasis()),
       progress: round.result.progress ?? null,
       ...(round.result.droppedOnRetry ? { droppedOnRetry: true } : {}),
       remaining: round.result.remaining,

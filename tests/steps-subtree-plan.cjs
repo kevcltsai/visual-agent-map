@@ -34,7 +34,10 @@ function bigMap() {
 test('stats of the real-sample shape: 4 levels, 180 topics, 5 researched, 80 parents, 101 unresearched leaves', () => {
   const stats = M.subtreeStats(bigMap(), 'root');
   assert.deepEqual(plain(stats), { levels: 4, topics: 180, researched: 5, parents: 80, unresearchedLeaves: 101, directParents: 4, directUnresearchedLeaves: 0 });
-  assert.deepEqual(plain(['quick', 'bottom-up', 'research-first'].map(depth => M.integrationCalls(stats, depth))), [6, 81, 182]);
+  assert.deepEqual(plain(['quick', 'bottom-up', 'research-first'].map(depth => M.integrationCalls(stats, depth))), [6, 81, 485]);
+  // 101 leaves x 4 (write, proofread, fix, picture search; no chart in an integration) + 80 integrations + 1 root chart = 485; a brief run without pictures is one call per leaf (the old 182).
+  const brief = { depth: 'fast', images: false };
+  assert.deepEqual(plain(['quick', 'bottom-up', 'research-first'].map(depth => M.integrationCalls(stats, depth, brief))), [6, 81, 182]);
 });
 
 test('a root with only direct subtopics is one level; an empty root has none and costs the root call only when it has subtopics', () => {
@@ -66,7 +69,11 @@ test('quick also counts each childless unresearched direct subtopic (it is resea
   const nodes = [node('root', null), node('A', 'root'), node('B1', 'A', false), node('C', 'root', false), node('D', 'root', false), node('E', 'root')];
   const stats = M.subtreeStats(nodes, 'root');
   assert.equal(stats.directUnresearchedLeaves, 2);
-  assert.equal(M.integrationCalls(stats, 'quick'), 1 + 2 + 2);
+  // Worst case: the two childless subtopics are researched cards of 4 calls each (the chart setting never adds one here), 1 integration, 1 root chart step + 1.
+  assert.equal(M.integrationCalls(stats, 'quick'), 1 + 2 * 4 + 2);
+  assert.equal(M.integrationCalls(stats, 'quick', { depth: 'normal', images: false, diagrams: true }), 1 + 2 * 3 + 2);
+  assert.equal(M.integrationCalls(stats, 'quick', { depth: 'fast', images: true }), 1 + 2 * 2 + 2);
+  assert.equal(M.integrationCalls(stats, 'quick', { depth: 'fast', images: false }), 1 + 2 + 2);
   assert.equal(M.integrationCalls(M.subtreeStats(small(), 'root'), 'quick'), 4);
 });
 
@@ -74,7 +81,8 @@ test('research-first: the unresearched leaves are named deepest first and counte
   const nodes = small(id => !['A1a', 'A1b', 'B1', 'B2', 'A2'].includes(id));
   assert.deepEqual(plain(M.unresearchedLeaves(nodes, 'root')).slice(0, 2).sort(), ['A1a', 'A1b']);
   assert.equal(M.unresearchedLeaves(nodes, 'root').length, 5);
-  assert.equal(M.integrationCalls(M.subtreeStats(nodes, 'root'), 'research-first'), 5 + 4 + 1);
+  assert.equal(M.integrationCalls(M.subtreeStats(nodes, 'root'), 'research-first'), 5 * 4 + 4 + 1);
+  assert.equal(M.integrationCalls(M.subtreeStats(nodes, 'root'), 'research-first', { depth: 'fast', images: false }), 5 + 4 + 1, 'one call per brief leaf without pictures');
 });
 
 test('a cycle in a damaged map does not hang the plan', () => {

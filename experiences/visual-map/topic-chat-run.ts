@@ -3,6 +3,7 @@ import type { MapChatRequest, MapChatResult } from "../../core/map-chat-service"
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import type { TopicChatLineInput, TopicRecordStatus } from "../../core/topic-chat-records";
 import { planFor } from "../../core/map-chat-plan";
+import type { ResearchCallBasis } from "../../core/research-calls";
 import { t } from "../../i18n";
 import type { ContentLanguage } from "../../i18n";
 import type { MapDocument, MapNode } from "../../map-model";
@@ -54,7 +55,7 @@ export type TopicChatRunPorts = Pick<
   "closed" | "path" | "taskKey" | "registerTask" | "unregisterTask" | "requestChat" | "errorText" | "notice"
 > & {
   map(): Pick<MapDocument, "id" | "nodes"> | null;
-  addDiagrams(): boolean;
+  researchBasis(): ResearchCallBasis;
   buildRequest(
     entry: TopicChatEntry,
     node: MapNode,
@@ -138,7 +139,7 @@ export class TopicChatRun {
       // A reply that would need the user's yes first (a plan) is not applied here: the side panel has the plan screen.
       const plan = allowed.length
         ? planFor(allowed, request.context, {
-            diagrams: this.ports.addDiagrams(),
+            ...this.ports.researchBasis(),
             chatReadSources: entry.readsSources === true,
             changeRequested: result.changeRequested === true
           })

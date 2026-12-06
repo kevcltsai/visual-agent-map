@@ -27,6 +27,7 @@ async function harness({ detail = `${SENTENCE}\n\n${OTHER}`, script = {}, timeou
   const aiCalls = {
     run: async (prepared, options, finish) => {
       const kind = options.topic.endsWith('fix') ? 'fix' : 'proof';
+      await options.admission?.reserve();
       log[kind].push({ options, input: prepared.input });
       log.order.push(kind);
       log.rawAtProof ??= contents.get(node.path);
@@ -153,6 +154,33 @@ test('the calls carry the budget admission, the usage map and never the content 
     assert.equal(call.options.task.textOnly, true);
   }
   assert.equal(h.log.fix[0].input.model, 'gpt-6-luna');
+});
+
+// ---- a counting admission that runs out ----------------------------------------------------------------------------------------
+/** The run's admission: the writing call is already counted (`used` 1); every later call reserves one and is refused past `limit`. */
+const counting = limit => ({ used: 1, async reserve() { if (this.used >= limit) throw Object.assign(new Error('budget-exhausted'), { name: 'BudgetExhaustedError' }); this.used++; } });
+
+test('a counting admission that is full after the writing call: no proofread call is made, the note is kept, the outcome says budget', async () => {
+  const admission = counting(1);
+  const h = await harness({ script: { proof: () => proofReply(check()) } });
+  await h.run({ request: { admission } });
+  assert.deepEqual(h.log.order, ['write'], 'the refused call was never made');
+  assert.equal(admission.used, 1);
+  const note = await h.note();
+  assert.equal(note.status, 'completed');
+  assert.ok(note.detail.includes('built in 1530'), 'the written note is untouched');
+  assert.deepEqual(JSON.parse(JSON.stringify(h.log.done[0].proof.skipped)), { phase: 'proof', reason: 'budget' });
+});
+
+test('a counting admission that is full after the proofread: no fix call is made, the note is kept byte-identical, the outcome says budget', async () => {
+  const admission = counting(2);
+  const h = await harness({ script: { proof: () => proofReply(check()), fix: () => fixReply() } });
+  await h.run({ request: { admission } });
+  assert.deepEqual(h.log.order, ['write', 'proof']);
+  assert.equal(admission.used, 2);
+  assert.equal(h.raw(), h.log.rawAtProof);
+  assert.equal((await h.note()).status, 'completed');
+  assert.deepEqual(JSON.parse(JSON.stringify(h.log.done[0].proof.skipped)), { phase: 'fix', reason: 'budget' });
 });
 
 // ---- Stop, the time limit, late replies ---------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import { toSimplifiedFold } from "../i18n/han-fold";
 import type { MapAiMode, ResearchDepth, ResearchMode } from "../ai/types";
 import type { MapChatContext } from "./map-chat-context";
 import { mapChatAutoMaxCalls } from "./map-chat-chain";
+import { researchCardCalls, type ResearchCallBasis } from "./research-calls";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
 import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
 
@@ -208,7 +209,7 @@ export function researchTargetsOf(actions: readonly MapChatAction[], selectedCou
   return research;
 }
 
-/** Calls one research or synthesis makes on its own: the main call, then (when diagrams are on) the diagram call. */
+/** Calls one synthesis makes on its own: the main call, then (when diagrams are on) the diagram call. A researched card is counted by `researchCardCalls`. */
 export const mapChatCallsPerTask = (diagrams: boolean): number => (diagrams ? 2 : 1);
 
 const isFindImages = (action: MapChatAction): boolean =>
@@ -227,7 +228,7 @@ const isPlaceImage = (action: MapChatAction): boolean => action.kind === "place_
 export function estimateChatCalls(
   actions: readonly MapChatAction[],
   context: Pick<PlanContext, "selectedCount"> & Partial<Pick<PlanContext, "parents">>,
-  options: { diagrams?: boolean } = {}
+  options: ResearchCallBasis = {}
 ): number {
   const perTask = mapChatCallsPerTask(options.diagrams !== false);
   let calls = 0;
@@ -248,8 +249,13 @@ export function estimateChatCalls(
           );
           break;
         case "research_standard":
-          // The research call plus the diagram call.
-          calls += targetCount(action.nodeIds, selection) * perTask;
+          // The worst case of a researched card; this action's own "images this time" words win over the setting.
+          calls +=
+            targetCount(action.nodeIds, selection) *
+            researchCardCalls({
+              ...options,
+              ...(action.images ? { images: true } : action.imagesOff ? { images: false } : {})
+            });
           break;
         case "expand":
           calls += targetCount(action.nodeIds, selection) * MAP_CHAT_EXPAND_CALLS_PER_CARD;
@@ -314,8 +320,7 @@ export function isInsideMapFolder(path: string, folder: string | undefined): boo
 export function planFor(
   actions: readonly MapChatAction[],
   context: PlanContext,
-  options: {
-    diagrams?: boolean;
+  options: ResearchCallBasis & {
     imageMode?: MapChatImageMode;
     imageAttached?: boolean;
     chain?: MapChatPlanChain;

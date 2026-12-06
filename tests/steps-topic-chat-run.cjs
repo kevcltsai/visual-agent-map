@@ -53,7 +53,7 @@ function rig(options = {}) {
     requestChat: (...args) => { log.push(['chat']); return state.chat(...args); },
     errorText: error => ({ text: `E:${error.message}`, wrapped: false }),
     notice: text => log.push(['notice', text]),
-    addDiagrams: () => true,
+    researchBasis: () => ({ diagrams: true }),
     buildRequest: (...args) => { log.push(['build']); return state.build(...args); },
     applyActions: (...args) => { log.push(['apply']); state.applyArgs = args; return state.apply(...args); },
     runAction: (...args) => { log.push(['runAction', ...args]); return Promise.resolve({ status: 'done', text: 'x' }); },

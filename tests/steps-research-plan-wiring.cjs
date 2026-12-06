@@ -141,7 +141,7 @@ test('an owner that failed leaves the dependant the gap text and no number', asy
   await startRaw(h);
   await h.finished();
   const brief = h.asks.find(e => e.title === 'Kid2').planBrief;
-  assert.match(brief, /Missing\./);
+  assert.match(brief, /has no figure yet; do not estimate/);
   assert.equal(brief.includes('42'), false);
 });
 
@@ -294,7 +294,7 @@ test('two batches never share plans or reported values', async () => {
   await h.finished();
   const brief = second.slice(before).find(e => e.title === 'Kid2').planBrief;
   assert.equal(brief.includes('42'), false);
-  assert.match(brief, /Missing\./);
+  assert.match(brief, /has no figure yet; do not estimate/);
 });
 
 test('one card left on a retry is not planned and runs on the original requirements', async () => {

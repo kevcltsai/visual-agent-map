@@ -2,7 +2,7 @@
 // into screen pages without CSS columns (Obsidian's scan flags every column and fragmentation property). A page is a
 // slice of the flow shown through a window: the reader shifts the flow up and clips the window at the slice's end.
 // The rules follow what the column layout did: a chapter and the end matter start a page; the cover and the colophon end
-// one; a picture, a figure, the next-chapter card and a heading are never split; a heading stays with what follows it;
+// one; a picture, a figure, a callout box, the next-chapter card and a heading are never split; a heading stays with what follows it;
 // a paragraph splits between lines and leaves at least two lines on each side (Chrome's orphans and widows).
 
 /** One page: flow position `start` shows at the top of the page; only `top`..`bottom` of the flow is visible. */
@@ -17,7 +17,9 @@ const FORCE_AFTER = ".eb-cover, .eb-colophon";
 const HEAD =
   ".eb-prose h1, .eb-prose h2, .eb-prose h3, .eb-prose h4, .eb-prose h5, .eb-prose h6, .eb-prose p.eb-bold-head, .eb-subtitle";
 /** Kept whole when they fit a page; one taller than a page still splits, as the column layout did (the cover never does). */
-const WHOLE = `.eb-next, .eb-fig, .eb-prose p.vam-picture-paragraph, ${HEAD}`;
+const WHOLE = `.eb-next, .eb-fig, .eb-prose p.vam-picture-paragraph, .eb-prose .callout, ${HEAD}`;
+/** Never the last thing on a page: a heading, and the title of a box too tall to stay whole. */
+const KEEP = `${HEAD}, .eb-prose .callout-title`;
 const ATOMIC = /^(IMG|SVG|VIDEO|AUDIO|CANVAS|IFRAME|OBJECT|EMBED|PICTURE|HR|INPUT|BUTTON|SELECT|TEXTAREA|TR)$/;
 
 interface Line {
@@ -111,7 +113,7 @@ export function paginate(flow: HTMLElement, height: number, pad: number): EbookP
     // A block kept whole that is taller than a page starts a new page, then splits where it must.
     if (el.matches(FORCE_BEFORE) || (tall && el.matches(WHOLE))) force = true;
     if (isWhole(el, style, tall)) {
-      if (rect.height > 0) emit({ top, bottom, keep: el.matches(HEAD) });
+      if (rect.height > 0) emit({ top, bottom, keep: el.matches(KEEP) });
     } else {
       const before = items.length;
       const opened = pendingTop;

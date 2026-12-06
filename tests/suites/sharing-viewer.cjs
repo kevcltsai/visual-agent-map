@@ -4550,3 +4550,34 @@ for (const lang of ['zh-TW', 'en']) test(`sharing ebook reader: headings stand o
   assert.ok(report.end >= 1.9, `the end-matter title is as large as a chapter title: ${JSON.stringify(report)}`);
   assert.ok(Math.abs(report.gap - 0.7) < 0.05, `space between paragraphs: ${JSON.stringify(report)}`);
 });
+
+test('sharing ebook reader: what is not the running text does not look like it: callout boxes, captions, source lines, chart colours (headless Chrome, 375x640)', async t => {
+  const body = 'Body text that fills a few lines on a phone so that boxes land at every height of a page. '.repeat(3);
+  const box = n => `<div class="callout" data-callout="warning"><div class="callout-title"><div class="callout-icon"><svg width="24" height="24"></svg></div><div class="callout-title-inner">Note ${n}</div></div><div class="callout-content"><p>${body}</p></div></div>`;
+  const chart = '<svg class="pele pele-xychart" viewBox="0 0 700 100" width="700" height="100" style="--_fg:var(--pele-fg,#1f1f1f)" fill="var(--_fg)"><text class="pele-title" x="9" y="20">Chart</text></svg>';
+  const report = await ebookPage(t, 'ebook-not-body', 375, 640, async ({ evaluate, key, send }) => {
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    const result = await evaluate(`(() => {
+      ${EB_INDENT_JS}
+      const heat = document.querySelector('.eb-chapter[data-eb-id="heat"] .eb-prose');
+      const look = el => { const c = getComputedStyle(el); return { size: parseFloat(c.fontSize), color: c.color, bg: c.backgroundColor, left: parseFloat(c.borderLeftWidth) }; };
+      const lines = Array.from(heat.querySelectorAll('p.eb-note-line')).map(p => p.textContent);
+      return { body: look(heat.querySelector('p')), page: getComputedStyle(document.body).backgroundColor, box: look(heat.querySelector('.callout')), title: getComputedStyle(heat.querySelector('.callout-title')).display, boxIndent: indentOf(heat.querySelector('.callout p')),
+        lines, line: look(heat.querySelector('p.eb-note-line')), caption: look(heat.querySelector('p.vam-picture-paragraph')), chartText: getComputedStyle(heat.querySelector('svg.pele text')).fill };
+    })()`);
+    result.split = (await ebWalk(evaluate, key, `(() => { const w = document.querySelector('.eb-page').getBoundingClientRect();
+      return Array.from(document.querySelectorAll('.eb-prose .callout')).filter(e => { const r = e.getBoundingClientRect(); return r.height <= w.height && r.top < w.bottom - 1 && r.bottom > w.top + 1 && (r.top < w.top - 1 || r.bottom > w.bottom + 1); }).map(e => e.textContent.slice(0, 8)); })()`)).flat();
+    return result;
+  }, variantFile('ebook-not-body', data => {
+    Object.assign(data.nodes.find(node => node.id === 'heat'), { detailHtml: `<p>${body}</p>${chart}<p>Diagram | A chart (drawn from this chapter's text, not a source image)</p><p>資料出處：PNAS 2025</p><p>（概念示意，依 <a href="https://example.com">Wikipedia</a> 繪製）</p><p>Source: this line is under a source line too</p><p>${body}</p><p>Source: this one follows running text and stays</p><p class="vam-picture-paragraph"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="x"><br>A caption</p>` + [1, 2, 3, 4, 5].map(n => `<p>${body}</p>${box(n)}`).join('') });
+  }));
+  if (!report) return;
+  const seen = JSON.stringify(report);
+  assert.ok(report.box.left >= 2 && report.box.bg !== 'rgba(0, 0, 0, 0)' && report.box.bg !== report.page, `a callout is a box: ${seen}`);
+  assert.equal(report.title, 'flex', `icon and title share a line: ${seen}`);
+  assert.equal(report.boxIndent, 0, `no first-line indent in a box: ${seen}`);
+  assert.equal(report.lines.length, 4, `only the lines right under the chart belong to it: ${seen}`);
+  for (const part of [report.line, report.caption]) assert.ok(part.size < report.body.size && part.color !== report.body.color, `captions and source lines are smaller and quieter: ${seen}`);
+  assert.equal(report.chartText, report.body.color, `chart text takes the page's colour in dark: ${seen}`);
+  assert.deepEqual(report.split, [], `a box that fits a page is never split: ${seen}`);
+});

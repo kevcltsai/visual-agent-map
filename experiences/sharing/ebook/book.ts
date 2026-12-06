@@ -60,8 +60,11 @@ export function sameAsTitle(line: string, title: string, chapter: number | null)
 
 /** Heading texts that name a Sources section (zh-TW, zh-CN, en), with or without a closing colon. */
 export const SOURCES_HEADING = /^(?:來源|来源|出處|出处|參考資料|参考资料|sources?|references?)\s*[：:]?$/i;
-/** A line right after a picture that gives its credit ("來源：…", "Source: …"). */
-export const CREDIT_LINE = /^(?:圖片|图片)?(?:來源|来源|出處|出处|source|credit|photo)\s*[:：]/i;
+/** A line right after a picture, chart or table that gives its credit ("來源：…", "資料出處：…", "Source: …"). */
+export const CREDIT_LINE = /^(?:圖片|图片|資料|资料|數據|数据)?(?:來源|来源|出處|出处|source|credit|photo)\s*[:：]/i;
+
+/** A caption under a diagram: the book writer's own (diagramCaption in core/book-pipeline/image-slots.ts), or a line wholly in brackets. */
+export const DIAGRAM_LINE = /^(?:示意圖｜|示意图｜|Diagram \| |（[^（）]*）$|\([^()]*\)$)/;
 
 export interface Fold {
   nodes: Element[];

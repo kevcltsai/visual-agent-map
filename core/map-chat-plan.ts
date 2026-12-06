@@ -127,14 +127,16 @@ export interface MapChatTrusted {
  */
 export function isChainSafeFor(action: MapChatAction, trusted: MapChatTrusted = {}): boolean {
   if (!isChainSafe(action)) return false;
+  // A brief (the final question's prompt) is model-written text stored in a card: once a reply may have read untrusted text,
+  // it needs the plan, whatever card it is for. The first round (no untrusted text read yet) is never judged here.
+  if ((action.kind === "add_child" || action.kind === "set_topic_kind") && action.question) return false;
   const made = (id: string): boolean => id.startsWith(MAP_CHAT_NEW_PREFIX) || (trusted.createdIds?.has(id) ?? false);
   const every = (ids: readonly string[], ok: (id: string) => boolean): boolean => ids.length > 0 && ids.every(ok);
   switch (action.kind) {
     case "update_summary":
       return made(action.nodeId) || (trusted.researchedIds?.has(action.nodeId) ?? false);
     case "set_topic_kind":
-      // A brief (the final question's prompt) is model-written text stored in the card: a researched card is not enough.
-      return every(action.nodeIds, id => made(id) || (!action.question && (trusted.researchedIds?.has(id) ?? false)));
+      return every(action.nodeIds, id => made(id) || (trusted.researchedIds?.has(id) ?? false));
     case "run_map_action":
       // Research: a card researched before is not repeated without asking (Medium 4).
       return (

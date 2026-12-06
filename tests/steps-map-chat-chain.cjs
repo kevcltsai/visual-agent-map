@@ -208,18 +208,26 @@ test('R3 B2 plan counterexample: update_summary, set_topic_kind and research_sta
   assert.equal(plan([{ kind: 'set_appearance', nodeIds: ['a'] }, run('expand', { nodeIds: ['a'] })], r2), null, 'appearance and expand stay safe');
   assert.equal(isChainSafeFor(add(1)), true);
 });
-test('final question: a set_topic_kind that carries a brief is chain-safe only on a card this chain made, not on one only researched; without a brief it is unchanged', () => {
+test('final question: an action that carries a brief (add_child or set_topic_kind, any card) is never chain-safe once a reply may have read untrusted text; the first round creates the card directly; without a brief nothing changes', () => {
+  const addQ = { kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: 'Budget 1M' };
+  const addPlain = { kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion' };
   const brief = nodeIds => ({ kind: 'set_topic_kind', nodeIds, topicKind: 'conclusion', question: 'Budget 1M' });
-  const plain = nodeIds => ({ kind: 'set_topic_kind', nodeIds, topicKind: 'conclusion' });
+  const plainKind = nodeIds => ({ kind: 'set_topic_kind', nodeIds, topicKind: 'conclusion' });
   const trusted = { createdIds: new Set(['c1']), researchedIds: new Set(['r1']) };
-  assert.equal(isChainSafeFor(brief(['c1']), trusted), true, 'made by this chain');
-  assert.equal(isChainSafeFor(brief(['new:q']), trusted), true, 'made by this reply');
-  assert.equal(isChainSafeFor(brief(['r1']), trusted), false, 'researched is not enough');
-  assert.equal(isChainSafeFor(brief(['x']), trusted), false, 'an existing card');
-  assert.equal(isChainSafeFor(brief(['c1', 'r1']), trusted), false, 'one untrusted target');
-  assert.equal(isChainSafeFor(plain(['r1']), trusted), true, 'without a brief a researched card is still safe');
-  assert.ok(reasons([brief(['r1'])], { round: 2, researchSoFar: 0 }, { trusted }).includes('auto_round_other_actions'), 'later rounds go through the plan');
-  assert.equal(plan([brief(['c1'])], { round: 2, researchSoFar: 0 }, { trusted }), null);
+  assert.equal(isChainSafeFor(addQ, trusted), false, 'add_child with a brief');
+  assert.equal(isChainSafeFor(brief(['c1']), trusted), false, 'made by this chain');
+  assert.equal(isChainSafeFor(brief(['new:q']), trusted), false, 'made by this reply');
+  assert.equal(isChainSafeFor(brief(['r1']), trusted), false, 'researched');
+  assert.equal(isChainSafeFor(addPlain, trusted), true, 'add_child without a brief is as before');
+  assert.equal(isChainSafeFor(plainKind(['c1']), trusted), true, 'a type change without a brief on a made card is as before');
+  assert.equal(isChainSafeFor(plainKind(['r1']), trusted), true, 'a researched card is as before');
+  const later = { round: 2, researchSoFar: 0 };
+  assert.ok(reasons([addQ], later, { trusted }).includes('auto_round_other_actions'), 'a later round shows the plan for the brief');
+  assert.ok(reasons([brief(['c1'])], later, { trusted }).includes('auto_round_other_actions'));
+  assert.equal(plan([addPlain], later, { trusted }), null);
+  assert.equal(plan([addQ, brief(['new:q'])]), null, 'the first round, no research read: created directly');
+  assert.equal(plan([addQ], { round: 1, researchSoFar: 0 }), null, 'round 1 of a chain');
+  assert.ok(plan([addQ], undefined, { chatStartedResearch: true }), 'a conversation that read research text asks, also in the first round');
 });
 test('R3 plan: an empty-target research or expand after a select_topics with explicit ids (round-3 shape of the image chain) resolves to those ids; any other empty target stays unsafe', () => {
   const r3 = { round: 3, researchSoFar: 0 };

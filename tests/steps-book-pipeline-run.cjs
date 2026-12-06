@@ -7368,3 +7368,248 @@ test('P2b old runs: one without `accepted` and one with cards already in structu
   assert.equal(s.leftOut, undefined);
   void bRawBefore;
 });
+
+// ---- the reading time decides the size of the book: fit at the plan, change of length at the gate (packet 2c) ----------------------
+const LPLAN = S.load('core/book-pipeline/length-plan.ts');
+const LSUM = S.load('core/book-pipeline/length-summary.ts');
+const { bookParentOf } = S.load('core/book-pipeline/structure-edit.ts');
+/** 3 chapters with 5 sections each, then 5 chapters without sections: root + 23 = 24 cards. */
+const PARENTS24 = (() => { const p = [null]; for (let c = 0; c < 3; c++) { const at = p.length; p.push(0); for (let k = 0; k < 5; k++) p.push(at); } for (let k = 0; k < 5; k++) p.push(0); return p; })();
+/** A `leftRig` whose root note asks for `minutes` of reading. */
+const lengthRig = async (parents, minutes, structure = () => [], over = {}) => {
+  const out = await leftRig(parents, structure, over);
+  const base = out.r.ports.readCard;
+  out.r.ports.readCard = async path => { const card = await base(path); return path === out.r.nodes[0].path ? { ...card, readingMinutes: minutes } : card; };
+  out.r.runs.ports = out.r.ports;
+  return out;
+};
+const mapParent = map => { const by = new Map(map.nodes.map(n => [n.id, n.parentId ?? null])); return id => by.get(id); };
+/** The ceilings of the cards the run keeps, and which of them carry the text. */
+const keptCeilings = async r => {
+  const s = await r.state(); const map = await mapNow(r);
+  const root = s.order[0]; const parent = bookParentOf(s.order, mapParent(map), root);
+  const nodes = s.order.map(id => ({ id, parentId: id === root ? null : parent(id), title: id }));
+  const shape = LPLAN.lengthShapeOf(nodes, root);
+  return { s, shape, ceilings: LPLAN.cardCeilings({ total: s.lengthPlan.total, unit: s.lengthPlan.unit, weights: s.lengthPlan.weights }, shape), leaves: LPLAN.leafCards(shape) };
+};
+const untilQuiet = async r => { while (r.runs.isRunning(r.mapPath)) await tick(); await settle(); };
+
+test('P2c a 24-card map at 30 minutes reaches the gate: every leaf has at least the floor, the ceilings stay within the total, the map keeps every card, op ids start with r0-', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await settle();
+  const { s, ceilings, leaves } = await keptCeilings(r);
+  assert.equal(s.phase, 'gate1'); assert.equal(s.status, 'running');
+  assert.deepEqual([s.lengthPlan.minutes, s.lengthPlan.total, s.lengthPlan.round], [30, 7500, 0]);
+  assert.ok(Object.keys(s.leftOut).length > 0 && s.order.length < 24, 'cards that do not fit are left out');
+  assert.equal((await mapNow(r)).nodes.length, 24, 'the map keeps every card');
+  assert.ok(leaves.length > 0 && leaves.every(id => ceilings[id] >= LPLAN.cardFloor('字')), `every leaf at or above the floor: ${JSON.stringify(ceilings)}`);
+  assert.ok(Object.values(ceilings).reduce((a, b) => a + b, 0) <= 7500, 'the ceilings stay within the total');
+  assert.ok(s.structureEdit.applied.length > 0 && s.structureEdit.applied.every(a => /^r0-fit-\d+$/.test(a.id) && a.op.kind === 'remove' && /^program:/.test(a.op.reason)));
+  assert.equal(s.structureEdit.round, 0);
+  assert.ok(!r.stat.logs.some(l => /map_changed/.test(l)));
+});
+
+test('P2c the editor\'s own cuts and the fit are one change: editor ops keep their place with the r0- prefix, the fit builds on them', async () => {
+  const { r } = await lengthRig(PARENTS24, 30, rr => [{ id: 'o1', kind: 'remove', card: rr.nodes[20].id, reason: 'thin' }]);
+  const works = spyPort(r);
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.equal(works.length, 1, 'one structure change');
+  const ids = s.structureEdit.applied.map(a => a.id);
+  assert.equal(ids[0], 'r0-o1'); assert.ok(ids.slice(1).every(id => id.startsWith('r0-fit-')) && ids.length > 1);
+  assert.ok(s.leftOut[r.nodes[20].id]);
+});
+
+test('P2c a run without a length plan is as before: no fit, plain op ids, no round', async () => {
+  const { r } = await leftRig(PARENTS24, rr => [{ id: 'o1', kind: 'remove', card: rr.nodes[20].id, reason: 'thin' }]);
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.equal(s.lengthPlan, undefined);
+  same(s.structureEdit.applied.map(a => a.id), ['o1']);
+  assert.equal(s.structureEdit.round, undefined);
+  same(Object.keys(s.leftOut), [r.nodes[20].id]);
+});
+
+test('P2c the closing card and a locked card are never left out by the fit', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  const last = r.nodes[23].id;
+  const base = r.script.global;
+  r.script.global = (...a) => ({ ...base(...a), cards: base(...a).cards.map(c => c.id === last ? { ...c, role: 'closing' } : c) });
+  const lockedId = r.nodes[2].id;
+  await r.repo.updateNoteRawGuarded?.(r.nodes[2].path, raw => raw, {}).catch(() => undefined);
+  await r.repo.updateMap(r.mapPath, () => undefined);
+  const lockedRaw = r.contents.get(r.nodes[2].path);
+  r.contents.set(r.nodes[2].path, lockedRaw.replace(/^---\n/, '---\nai-locked: true\n'));
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.ok(s.order.includes(last), 'the closing card stays');
+  assert.ok(!s.leftOut[last] && !s.leftOut[lockedId], 'neither the closing nor the locked card is left out');
+});
+
+test('P2c change length 30 min to 3 h and back: the cut cards come back, then go again; the map never loses a card; the plan is made again each time', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  const globals = () => r.stat.plan.filter(x => x === 'global').length;
+  await r.runs.start(r.mapPath); await settle();
+  const first = await r.state(); const cut0 = Object.keys(first.leftOut).sort();
+  const original = await shapeOf(r);
+  assert.ok(cut0.length > 0);
+  await r.runs.changeLengthAtReview(r.mapPath, 180); await untilQuiet(r);
+  let s = await r.state();
+  assert.equal(s.phase, 'gate1'); assert.equal(s.status, 'running'); assert.equal(s.planReview, true);
+  assert.deepEqual([s.lengthPlan.minutes, s.lengthPlan.total, s.lengthPlan.round], [180, 45000, 1]);
+  assert.equal(s.leftOut, undefined, 'at 3 hours every card fits');
+  assert.equal(s.order.length, 24);
+  assert.ok(first.structureEdit.applied.every(a => s.structureEdit.undone.includes(a.id)));
+  same(await shapeOf(r), original, 'the map is as it was');
+  assert.equal(globals(), 2, 'the global plan was made again');
+  assert.ok(r.stat.plan.length - globals() >= first.order.length - 1 + s.order.length - 1, 'every card plan was made again');
+  const kept = await keptCeilings(r);
+  assert.ok(kept.leaves.every(id => kept.ceilings[id] >= LPLAN.cardFloor('字')));
+  await r.runs.changeLengthAtReview(r.mapPath, 30); await untilQuiet(r);
+  s = await r.state();
+  assert.deepEqual([s.lengthPlan.minutes, s.lengthPlan.round, s.phase], [30, 2, 'gate1']);
+  assert.deepEqual(Object.keys(s.leftOut).sort(), cut0, 'the same cards are cut again (deterministic)');
+  assert.ok(s.structureEdit.applied.some(a => /^r2-fit-/.test(a.id)) && s.structureEdit.applied.some(a => /^r0-fit-/.test(a.id)), 'ids of every round are kept apart');
+  assert.equal(s.structureEdit.round, 2);
+  same(await shapeOf(r), original);
+  same(mapDifference(s, bookReadingOrder(await mapNow(r))), { added: [], missing: [] });
+  assert.equal(globals(), 3);
+  // The same time again: nothing is redone.
+  await r.runs.changeLengthAtReview(r.mapPath, 30); await untilQuiet(r);
+  assert.equal(globals(), 3); assert.equal((await r.state()).lengthPlan.round, 2);
+});
+
+test('P2c the owner\'s own chat removal survives a change of length; the program\'s cuts do not', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await settle();
+  let s = await r.state(); const map = await mapNow(r);
+  const touched = new Set(s.structureEdit.applied.flatMap(a => [a.before.parent, a.before.after, a.op.card]));
+  const mine = s.order.find(id => id !== s.order[0] && !touched.has(id) && !map.nodes.some(n => n.parentId === id));
+  assert.ok(mine, 'a kept leaf the program did not touch');
+  const parent = bookParentOf(s.order, mapParent(map), s.order[0]);
+  const nodes = []; for (const id of s.order) nodes.push({ id, parentId: id === s.order[0] ? null : parent(id), title: (await r.repo.readNote(map.nodes.find(n => n.id === id).path)).title });
+  const out = await r.runs.editStructureAtReview(r.mapPath, [{ id: 'chat-1-0', kind: 'remove', card: mine, reason: 'mine' }], { runId: s.runId, phaseStartedAt: s.phaseStartedAt, nodes }, 'line');
+  await untilQuiet(r);
+  same(out.applied, ['chat-1-0']);
+  await r.runs.changeLengthAtReview(r.mapPath, 180); await untilQuiet(r);
+  s = await r.state();
+  same(Object.keys(s.leftOut), [mine], 'only the owner\'s own removal is still left out');
+  assert.ok(!s.order.includes(mine) && s.order.length === 23);
+  assert.ok(!(s.structureEdit.undone ?? []).includes('chat-1-0'));
+  await r.runs.changeLengthAtReview(r.mapPath, 30); await untilQuiet(r);
+  s = await r.state();
+  assert.ok(s.leftOut[mine], 'still left out after the way back');
+  assert.ok(s.structureEdit.applied.some(a => a.id === 'chat-1-0'));
+});
+
+test('P2c refused outside the plan gate or without a length plan; nothing changes', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  assert.equal(await codeOf(r.runs.changeLengthAtReview(r.mapPath, 60)), 'missing', 'no run yet');
+  await r.runs.start(r.mapPath); await settle();
+  assert.equal(await codeOf(r.runs.changeLengthAtReview(r.mapPath, Number.NaN)), 'empty');
+  const before = JSON.stringify(await r.state());
+  await r.runs.confirmGate1(r.mapPath); await finished(r);
+  assert.equal(await codeOf(r.runs.changeLengthAtReview(r.mapPath, 60)), 'finished', 'past the gate');
+  const done = await r.state();
+  assert.equal(done.lengthPlan.round, 0); assert.equal(done.lengthPlan.minutes, 30);
+  void before;
+  const plain = await leftRig(TREE, () => []);
+  await plain.r.runs.start(plain.r.mapPath); await settle();
+  const bare = async () => JSON.stringify(await plain.r.state()).replace(/,"gateTrace":\[[^\]]*\]/, '');
+  const old = await bare();
+  assert.equal(await codeOf(plain.r.runs.changeLengthAtReview(plain.r.mapPath, 60)), 'not_gate1', 'an old run has no length plan');
+  assert.equal(await bare(), old);
+});
+
+test('P2c stop in the middle of the redo, reload and continue; a late reply of the stopped drive changes nothing', async () => {
+  const hold = defer(); let held = 0;
+  const { r } = await lengthRig(PARENTS24, 30);
+  const reply = () => ({ thread: 't', cards: r.nodes.map((n2, i) => ({ id: n2.id, role: i ? 'body' : 'intro' })), materials: [{ name: 'm', use: 'u' }], decisions: { reader: 'kids' }, structure: [] });
+  r.script.global = async (request, n) => {
+    if (n === 2 && !held++) { await hold.promise; return { ...reply(), structure: [{ id: 'late', kind: 'remove', card: r.nodes[22].id, reason: 'late' }] }; }
+    return reply();
+  };
+  await r.runs.start(r.mapPath); await settle();
+  const original = await shapeOf(r);
+  await r.runs.changeLengthAtReview(r.mapPath, 180); await settle();
+  assert.equal(held, 1, 'the redo is waiting for the whole-book plan');
+  await r.runs.stop(r.mapPath, { saved: true }); await settle();
+  let s = await r.state();
+  assert.equal(s.status, 'stopped'); assert.equal(s.phase, 'planning'); assert.equal(s.lengthPlan.round, 1); assert.equal(s.globalPlanned, false);
+  // A reload: another runner continues.
+  const again = newRunner(r);
+  await again.resume(r.mapPath); await finished(r, again);
+  s = await r.state();
+  assert.equal(s.phase, 'gate1'); assert.equal(s.status, 'running'); assert.equal(s.lengthPlan.minutes, 180); assert.equal(s.leftOut, undefined);
+  const settled = JSON.stringify(s);
+  hold.resolve(); await settle();
+  assert.equal(JSON.stringify(await r.state()), settled, 'the late reply changed nothing');
+  same(await shapeOf(r), original);
+});
+
+test('P2c hand-edited chapters and owner-typed settings survive a change of length', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await settle();
+  const s0 = await r.state();
+  const keep = s0.order[1];
+  const index = r.nodes.findIndex(n => n.id === keep);
+  const typed = r.contents.get(r.nodes[index].path).replace(/\n---\n/, '\nbook-reader: typed by the owner\n---\n');
+  r.contents.set(r.nodes[index].path, typed);
+  const text = (await r.repo.readNote(r.nodes[index].path)).detail;
+  await r.runs.changeLengthAtReview(r.mapPath, 180); await untilQuiet(r);
+  assert.match(r.contents.get(r.nodes[index].path), /book-reader: typed by the owner/);
+  assert.equal((await r.repo.readNote(r.nodes[index].path)).detail, text, 'the chapter text is as it was');
+  // Cards the editor had left out are untouched by the undo.
+  for (const id of Object.keys(s0.leftOut)) assert.ok(r.contents.has(r.nodes.find(n => n.id === id).path));
+});
+
+test('P2c the length summary: kept, left out with their sections and codes, merged with their target; after a change of length and an undo', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await settle();
+  let s = await r.state(); let map = await mapNow(r);
+  let sum = LSUM.lengthSummary(s, mapParent(map));
+  assert.equal(sum.requestedMinutes, 30); assert.equal(sum.plannedMinutes, undefined);
+  assert.ok(sum.expectedMinutes >= 1 && sum.expectedMinutes <= 30);
+  assert.equal(sum.kept.length, s.order.length);
+  assert.ok(sum.kept.every(k => k.title && k.minutes >= 1));
+  assert.equal(sum.merged.length, 0);
+  assert.equal(sum.leftOut.length, s.structureEdit.applied.length);
+  assert.ok(sum.leftOut.every(l => l.opId.startsWith('r0-fit-') && l.reason === '' && /^fit_(section|chapter)$/.test(l.reasonCode)));
+  assert.ok(sum.leftOut.some(l => l.reasonCode === 'fit_chapter' ? l.sections >= 0 : true));
+  // An undo of one of the program's ops: it leaves the list and the card is back among the kept.
+  const one = s.structureEdit.applied[0];
+  await r.runs.undoStructureEdit(r.mapPath, [one.id]); await settle();
+  s = await r.state(); map = await mapNow(r);
+  sum = LSUM.lengthSummary(s, mapParent(map));
+  assert.ok(!sum.leftOut.some(l => l.opId === one.id));
+  assert.ok(sum.kept.some(k => k.id === one.op.card));
+  // After a change of length: nothing is left out; a thin map: the shorter time is named.
+  await r.runs.changeLengthAtReview(r.mapPath, 180); await untilQuiet(r);
+  s = await r.state(); map = await mapNow(r);
+  sum = LSUM.lengthSummary(s, mapParent(map));
+  assert.deepEqual([sum.requestedMinutes, sum.leftOut.length, sum.merged.length, sum.kept.length], [180, 0, 0, 24]);
+});
+
+test('P2c the length summary: merged cards name their target and reason; a thin plan names the shorter time; cards put back beyond the time raise the total at the floor', async () => {
+  const { r } = await lengthRig(TREE, 30, rr => [{ id: 'o1', kind: 'merge', card: rr.nodes[4].id, into: rr.nodes[5].id, reason: 'same ground' }], {});
+  await r.runs.start(r.mapPath); await settle();
+  let s = await r.state(); const map = await mapNow(r);
+  s = { ...s, lengthPlan: { ...s.lengthPlan, planned: 20 } };
+  const sum = LSUM.lengthSummary(s, mapParent(map));
+  assert.equal(sum.plannedMinutes, 20); assert.equal(sum.requestedMinutes, 30);
+  assert.ok(sum.merged.some(m => m.id === r.nodes[4].id && m.intoId === r.nodes[5].id && m.intoTitle === 'Card5' && m.reason === 'same ground' && m.opId === 'r0-o1' && m.reasonCode === undefined));
+  // Many leaves, a short time: the total is the floor of every leaf, not the time.
+  const crowded = { ...s, leftOut: undefined, structureEdit: undefined, order: r.nodes.map(n => n.id), lengthPlan: { ...s.lengthPlan, minutes: 10, planned: undefined } };
+  const wide = LSUM.lengthSummary({ ...crowded, chapters: Object.fromEntries(r.nodes.map(n => [n.id, { title: n.id, path: n.path }])) }, mapParent(map));
+  assert.ok(wide.expectedMinutes > 10, 'the total rises above the asked time');
+  assert.ok(wide.expectedMinutes >= 11, 'four leaves at the floor are 2,800 字');
+  assert.equal(LSUM.lengthSummary({ ...s, lengthPlan: undefined }, mapParent(map)), undefined);
+});
+
+test('P2c an older run (gate 1 with archived cards, no length plan) still opens and undoes as before', async () => {
+  const { r } = await undoRig();
+  const s = await r.state();
+  assert.equal(s.lengthPlan, undefined);
+  await newRunner(r).undoStructureEdit(r.mapPath, 'all'); await settle();
+  assert.equal((await r.state()).structureEdit.round, undefined);
+});

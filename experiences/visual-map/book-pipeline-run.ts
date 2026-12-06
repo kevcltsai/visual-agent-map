@@ -134,6 +134,8 @@ import {
   backToPlan,
   undoStructure,
   restructureAtReview,
+  relengthAtReview,
+  atPlanReview,
   samePlanReview,
   stopRun,
   failRun,
@@ -277,7 +279,13 @@ import { isBadRequest } from "../../ai/bad-request";
 import type { ReasoningLevel } from "../../ai/types";
 import { translate, type ContentLanguage } from "../../i18n";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
-import { lengthTotal, plannedCards, unitForLanguage } from "../../core/book-pipeline/length-plan";
+import {
+  clampReadingMinutes,
+  fitToLength,
+  lengthTotal,
+  plannedCards,
+  unitForLanguage
+} from "../../core/book-pipeline/length-plan";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder } from "../../core/note-placeholder";
 import type { NotePatch } from "../../repository";
@@ -1803,165 +1811,251 @@ export class BookPipelineRuns {
       ].filter(id => !undone.has(id));
       if (!ids.length) return;
       if (!this.ports.editBookStructure) throw new BookPipelineRunError("missing");
-      const picked = new Set(ids);
-      const order = effectiveOrder(data);
-      const bookParent = bookParentOf(order, id => drive.parents.get(id), drive.rootId);
-      const current: StructureNode[] = order.map(id => ({
-        id,
-        parentId: id === drive.rootId ? null : bookParent(id),
-        title: drive.cards.get(id)?.title ?? ""
-      }));
-      const nodes = structureAfterUndo(
-        { rootId: drive.rootId, nodes: current },
-        edit.before,
-        edit.applied,
-        picked,
-        undone
-      );
-      const nowIds = new Set(order);
-      const newIds = new Set(nodes.map(n => n.id));
-      const restored = nodes.map(n => n.id).filter(id => !nowIds.has(id));
-      const dropped = order.filter(id => !newIds.has(id));
-      // Only cards the editor added may vanish in an undo; anything else disappearing means the inverse is unsafe.
-      const added = new Set(
-        edit.applied.filter(a => picked.has(a.id) && a.op.kind === "add").map(a => (a.op as { ref: string }).ref)
-      );
-      if (dropped.some(id => !added.has(id))) throw new BookPipelineRunError("unsafe");
-      const parkedAt = edit.archived ?? {};
-      // A card the editor left out is still on the map (its note and place untouched); only an older run's removed card was parked.
-      const leftBack = new Set(restored.filter(id => data.leftOut?.[id]));
-      for (const id of leftBack) if (!drive.parents.has(id)) throw new BookPipelineRunError("missing");
-      // Every parked note must still be there, or nothing is changed.
-      for (const id of restored) {
-        if (leftBack.has(id)) continue;
-        const at = parkedAt[id];
-        if (
-          !at ||
-          !(await this.ports.readCard(at).then(
-            () => true,
-            () => false
-          ))
-        )
-          throw new BookPipelineRunError("missing");
-      }
-      const titleOf = new Map(nodes.map(n => [n.id, n.title]));
-      // The cards whose own plan no longer fits: the put-back ones, the merge targets, those that changed between chapter and section.
-      const affected = undoAffected(drive.rootId, current, nodes, edit.applied, picked);
-      const renamed = nodes.filter(n => nowIds.has(n.id) && drive.cards.get(n.id)?.title !== n.title);
-      const parkedNow: Record<string, string> = {};
-      let next: ((state: BookPipelineData) => BookPipelineData) | undefined;
-      const work: StructureWork = {
-        create: [],
-        archive: dropped.map(id => ({ id, path: (drive.cards.get(id) as CardInfo).path })),
-        restore: restored.filter(id => !leftBack.has(id)).map(id => ({ id, path: parkedAt[id] })),
-        rename: renamed.map(n => ({ id: n.id, path: (drive.cards.get(n.id) as CardInfo).path, title: n.title })),
-        edit: (map, tools) => {
-          const byId = new Map(map.nodes.map(node => [node.id, node]));
-          const renamedIds = new Set(renamed.map(n => n.id));
-          const currentParent = new Map(current.map(n => [n.id, n.parentId]));
-          const placed = nodes.map(item => {
-            if (leftBack.has(item.id)) {
-              const own = byId.get(item.id);
-              if (!own) throw new Error("card missing from the map");
-              return { ...own };
-            }
-            if (!nowIds.has(item.id))
-              return {
-                id: item.id,
-                path: tools.pathOf(parkedAt[item.id]),
-                parentId: item.parentId,
-                x: 0,
-                y: 0,
-                collapsed: false
-              };
+      await this.undoOps(drive, data, edit, ids);
+    });
+  }
+
+  /**
+   * The one undo transaction, for the owner's 還原 and for a change of length: puts the cards of the undone ops back (`ids` is already
+   * closed over their dependants), then commits the run state `finish` makes (the plain undo: back to planning, the touched cards planned
+   * again). `finish` gets the state with the new order and trial.
+   */
+  private async undoOps(
+    drive: Drive,
+    data: BookPipelineData,
+    edit: StructureEditState,
+    ids: readonly string[],
+    finish?: (
+      state: BookPipelineData,
+      now: string,
+      order: string[],
+      trial: string[],
+      affected: string[]
+    ) => BookPipelineData
+  ): Promise<void> {
+    const undone = new Set(edit.undone ?? []);
+    const picked = new Set(ids);
+    const order = effectiveOrder(data);
+    const bookParent = bookParentOf(order, id => drive.parents.get(id), drive.rootId);
+    const current: StructureNode[] = order.map(id => ({
+      id,
+      parentId: id === drive.rootId ? null : bookParent(id),
+      title: drive.cards.get(id)?.title ?? ""
+    }));
+    const nodes = structureAfterUndo(
+      { rootId: drive.rootId, nodes: current },
+      edit.before,
+      edit.applied,
+      picked,
+      undone
+    );
+    const nowIds = new Set(order);
+    const newIds = new Set(nodes.map(n => n.id));
+    const restored = nodes.map(n => n.id).filter(id => !nowIds.has(id));
+    const dropped = order.filter(id => !newIds.has(id));
+    // Only cards the editor added may vanish in an undo; anything else disappearing means the inverse is unsafe.
+    const added = new Set(
+      edit.applied.filter(a => picked.has(a.id) && a.op.kind === "add").map(a => (a.op as { ref: string }).ref)
+    );
+    if (dropped.some(id => !added.has(id))) throw new BookPipelineRunError("unsafe");
+    const parkedAt = edit.archived ?? {};
+    // A card the editor left out is still on the map (its note and place untouched); only an older run's removed card was parked.
+    const leftBack = new Set(restored.filter(id => data.leftOut?.[id]));
+    for (const id of leftBack) if (!drive.parents.has(id)) throw new BookPipelineRunError("missing");
+    // Every parked note must still be there, or nothing is changed.
+    for (const id of restored) {
+      if (leftBack.has(id)) continue;
+      const at = parkedAt[id];
+      if (
+        !at ||
+        !(await this.ports.readCard(at).then(
+          () => true,
+          () => false
+        ))
+      )
+        throw new BookPipelineRunError("missing");
+    }
+    const titleOf = new Map(nodes.map(n => [n.id, n.title]));
+    // The cards whose own plan no longer fits: the put-back ones, the merge targets, those that changed between chapter and section.
+    const affected = undoAffected(drive.rootId, current, nodes, edit.applied, picked);
+    const renamed = nodes.filter(n => nowIds.has(n.id) && drive.cards.get(n.id)?.title !== n.title);
+    const parkedNow: Record<string, string> = {};
+    let next: ((state: BookPipelineData) => BookPipelineData) | undefined;
+    const work: StructureWork = {
+      create: [],
+      archive: dropped.map(id => ({ id, path: (drive.cards.get(id) as CardInfo).path })),
+      restore: restored.filter(id => !leftBack.has(id)).map(id => ({ id, path: parkedAt[id] })),
+      rename: renamed.map(n => ({ id: n.id, path: (drive.cards.get(n.id) as CardInfo).path, title: n.title })),
+      edit: (map, tools) => {
+        const byId = new Map(map.nodes.map(node => [node.id, node]));
+        const renamedIds = new Set(renamed.map(n => n.id));
+        const currentParent = new Map(current.map(n => [n.id, n.parentId]));
+        const placed = nodes.map(item => {
+          if (leftBack.has(item.id)) {
             const own = byId.get(item.id);
             if (!own) throw new Error("card missing from the map");
-            // A card the undo did not move keeps its own parent on the map (it may hang under a card that is not in the book).
-            return {
-              ...own,
-              parentId: item.parentId === currentParent.get(item.id) ? own.parentId : item.parentId,
-              ...(renamedIds.has(item.id) ? { path: tools.pathOf(own.path) } : {})
-            };
-          });
-          for (const id of dropped) {
-            const node = byId.get(id);
-            if (!node) throw new Error("card missing from the map");
-            parkedNow[id] = tools.pathOf(node.path);
+            return { ...own };
           }
-          const survivors = new Set(placed.map(node => node.id));
-          const droppedSet = new Set(dropped);
-          const state = drive.store.state;
-          const known = new Set([
-            ...(state.accepted ?? []),
-            ...state.order,
-            ...(state.ignored ?? []),
-            ...(state.removed ?? []),
-            ...Object.keys(state.leftOut ?? {})
-          ]);
-          const rest = map.nodes.filter(node => !survivors.has(node.id) && !droppedSet.has(node.id));
-          if (rest.some(node => !known.has(node.id))) throw new Error("map changed");
-          const all = placeLeftOut(
-            placed,
-            rest,
-            bookReadingOrder(map),
-            new Map(map.nodes.map(node => [node.id, node.parentId]))
-          );
-          if (all.length !== map.nodes.length - dropped.length + restored.filter(id => !leftBack.has(id)).length)
-            throw new Error("map changed");
-          map.nodes = arrangeMap(all, undefined, undefined, layoutOf(map));
-          const reading = bookReadingOrder(map).filter(id => survivors.has(id));
-          if (reading.length !== placed.length) throw new Error("order differs");
-          const parentOf = new Map(map.nodes.map(node => [node.id, node.parentId]));
-          const chapters = Object.fromEntries(
-            map.nodes
-              .filter(node => survivors.has(node.id))
-              .map(node => [node.id, { title: titleOf.get(node.id) ?? "", path: node.path }])
-          );
-          next = state => {
-            const trial = bookStructure(reading, id => parentOf.get(id), drive.rootId).trialOf();
-            const kept = Object.fromEntries(Object.entries(parkedAt).filter(([id]) => !restored.includes(id)));
-            const noLeft = { ...state };
-            delete noLeft.leftOut;
-            const stay = Object.entries(state.leftOut ?? {}).filter(([id]) => !leftBack.has(id));
-            const leftNext = stay.length ? Object.fromEntries(stay) : undefined;
-            return undoStructure(
-              {
-                ...noLeft,
-                order: reading,
-                accepted: map.nodes.map(node => node.id),
-                chapters,
-                ...(state.trial ? { trial } : {}),
-                structureEdit: { ...(state.structureEdit as StructureEditState), archived: { ...kept, ...parkedNow } },
-                ...(leftNext ? { leftOut: leftNext } : {})
-              },
-              ids,
-              this.ports.now(),
-              [...affected]
-            );
+          if (!nowIds.has(item.id))
+            return {
+              id: item.id,
+              path: tools.pathOf(parkedAt[item.id]),
+              parentId: item.parentId,
+              x: 0,
+              y: 0,
+              collapsed: false
+            };
+          const own = byId.get(item.id);
+          if (!own) throw new Error("card missing from the map");
+          // A card the undo did not move keeps its own parent on the map (it may hang under a card that is not in the book).
+          return {
+            ...own,
+            parentId: item.parentId === currentParent.get(item.id) ? own.parentId : item.parentId,
+            ...(renamedIds.has(item.id) ? { path: tools.pathOf(own.path) } : {})
           };
-          const keptTrace = (map.bookPipeline as { gateTrace?: string[] } | undefined)?.gateTrace;
-          const made = next(drive.store.state);
-          map.bookPipeline = keptTrace ? { ...made, gateTrace: keptTrace } : made;
+        });
+        for (const id of dropped) {
+          const node = byId.get(id);
+          if (!node) throw new Error("card missing from the map");
+          parkedNow[id] = tools.pathOf(node.path);
         }
-      };
-      const outcome = await this.writeStructure(
-        drive,
-        work,
-        state => (next as (s: BookPipelineData) => BookPipelineData)(state),
-        parkedNow,
-        () => !this.dead(drive)
-      );
-      if (!outcome.ok) {
-        this.log(drive, "structure_undo_failed", "-", "plan", outcome.code);
-        if (outcome.rollbackFailed) throw new Error("structure_rollback");
-        throw new BookPipelineRunError(this.dead(drive) ? "disposed" : "stale");
+        const survivors = new Set(placed.map(node => node.id));
+        const droppedSet = new Set(dropped);
+        const state = drive.store.state;
+        const known = new Set([
+          ...(state.accepted ?? []),
+          ...state.order,
+          ...(state.ignored ?? []),
+          ...(state.removed ?? []),
+          ...Object.keys(state.leftOut ?? {})
+        ]);
+        const rest = map.nodes.filter(node => !survivors.has(node.id) && !droppedSet.has(node.id));
+        if (rest.some(node => !known.has(node.id))) throw new Error("map changed");
+        const all = placeLeftOut(
+          placed,
+          rest,
+          bookReadingOrder(map),
+          new Map(map.nodes.map(node => [node.id, node.parentId]))
+        );
+        if (all.length !== map.nodes.length - dropped.length + restored.filter(id => !leftBack.has(id)).length)
+          throw new Error("map changed");
+        map.nodes = arrangeMap(all, undefined, undefined, layoutOf(map));
+        const reading = bookReadingOrder(map).filter(id => survivors.has(id));
+        if (reading.length !== placed.length) throw new Error("order differs");
+        const parentOf = new Map(map.nodes.map(node => [node.id, node.parentId]));
+        const chapters = Object.fromEntries(
+          map.nodes
+            .filter(node => survivors.has(node.id))
+            .map(node => [node.id, { title: titleOf.get(node.id) ?? "", path: node.path }])
+        );
+        next = state => {
+          const trial = bookStructure(reading, id => parentOf.get(id), drive.rootId).trialOf();
+          const kept = Object.fromEntries(Object.entries(parkedAt).filter(([id]) => !restored.includes(id)));
+          const noLeft = { ...state };
+          delete noLeft.leftOut;
+          const stay = Object.entries(state.leftOut ?? {}).filter(([id]) => !leftBack.has(id));
+          const leftNext = stay.length ? Object.fromEntries(stay) : undefined;
+          const moved: BookPipelineData = {
+            ...noLeft,
+            order: reading,
+            accepted: map.nodes.map(node => node.id),
+            chapters,
+            ...(state.trial ? { trial } : {}),
+            structureEdit: { ...(state.structureEdit as StructureEditState), archived: { ...kept, ...parkedNow } },
+            ...(leftNext ? { leftOut: leftNext } : {})
+          };
+          return finish
+            ? finish(moved, this.ports.now(), reading, trial, [...affected])
+            : undoStructure(moved, [...ids], this.ports.now(), [...affected]);
+        };
+        const keptTrace = (map.bookPipeline as { gateTrace?: string[] } | undefined)?.gateTrace;
+        const made = next(drive.store.state);
+        map.bookPipeline = keptTrace ? { ...made, gateTrace: keptTrace } : made;
       }
-      await this.pointHomesBack(drive, edit, picked);
-      // The other cards' neighbour lines and numbers follow the restored order (a program rewrite; the loop's first round does it).
-      for (const id of effectiveOrder(drive.store.state))
-        if (id !== drive.rootId && !affected.has(id)) drive.planSkipped.add(id);
-      this.log(drive, "gate1", "-", "plan", `undo_structure:${ids.length}`);
-    });
+    };
+    const outcome = await this.writeStructure(
+      drive,
+      work,
+      state => (next as (s: BookPipelineData) => BookPipelineData)(state),
+      parkedNow,
+      () => !this.dead(drive)
+    );
+    if (!outcome.ok) {
+      this.log(drive, "structure_undo_failed", "-", "plan", outcome.code);
+      if (outcome.rollbackFailed) throw new Error("structure_rollback");
+      throw new BookPipelineRunError(this.dead(drive) ? "disposed" : "stale");
+    }
+    await this.pointHomesBack(drive, edit, picked);
+    // The other cards' neighbour lines and numbers follow the restored order (a program rewrite; the loop's first round does it).
+    for (const id of effectiveOrder(drive.store.state))
+      if (id !== drive.rootId && !affected.has(id)) drive.planSkipped.add(id);
+    this.log(drive, "gate1", "-", "plan", `undo_structure:${ids.length}`);
+  }
+
+  /**
+   * At the plan review: the owner picked another reading time (held to 10 minutes - 10 hours; the same time as now changes nothing).
+   * One undo transaction first puts back what the editor and the program left out (their remove and merge ops, and whatever later ops
+   * lean on them; the owner's own chat changes stay unless they do), then the run goes back to planning with the plan review kept: the
+   * whole-book plan (with its editor pass and the fit to the new length) and every card plan are made again, and the round rises so a
+   * result of the old round is dropped. Owner-typed settings and hand-edited chapters are not touched. Resolves as soon as the change is
+   * written; the redo goes on in the background. The root note's `book-reading-minutes` is the caller's to write once this resolves
+   * (a refusal leaves it as it was). Refused "not_gate1" outside a running plan review or for a run without a length plan, "busy" while a
+   * drive of the map runs, "empty" for a number that is not one.
+   */
+  async changeLengthAtReview(mapPath: string, minutes: number): Promise<void> {
+    return this.gateEnter(
+      "changeLength",
+      mapPath,
+      async drive => {
+        if (!Number.isFinite(minutes)) throw new BookPipelineRunError("empty");
+        const data = await this.openSaved(drive, mapPath);
+        const old = data.lengthPlan;
+        if (!atPlanReview(data) || !old) throw new BookPipelineRunError("not_gate1");
+        const asked = clampReadingMinutes(minutes);
+        if (asked === old.minutes) return;
+        const plan = { minutes: asked, unit: old.unit, total: lengthTotal(asked, old.unit), weights: old.weights };
+        const cards = new Set([...(data.accepted ?? []), ...data.order]).size;
+        const room = (state: BookPipelineData): BookPipelineData => {
+          // The redo and the longer book need calls the short one's cap did not hold: raised, never lowered (an owner-typed token limit stays).
+          const config = this.ports.config(mapPath);
+          const before = plannedCards(old.total, cards, old.unit);
+          const now = plannedCards(plan.total, cards, plan.unit);
+          const budget = { ...state.budget };
+          budget.limit = Math.max(budget.limit, budget.used + bookCallCap(now, config.maxAutoCalls));
+          if (budget.tokenLimit === bookAutoTokenLimit(before))
+            budget.tokenLimit = Math.max(budget.tokenLimit, (budget.tokensUsed ?? 0) + bookAutoTokenLimit(now));
+          return { ...state, budget };
+        };
+        const edit = data.structureEdit;
+        const undone = new Set(edit?.undone ?? []);
+        const program = (edit?.applied ?? []).filter(
+          a => !a.id.startsWith("chat-") && !undone.has(a.id) && (a.op.kind === "remove" || a.op.kind === "merge")
+        );
+        const ids =
+          edit && program.length
+            ? [
+                ...undoClosure(
+                  edit.applied,
+                  program.map(a => a.id),
+                  edit.before.rootId
+                )
+              ].filter(id => !undone.has(id))
+            : [];
+        if (edit && ids.length) {
+          if (!this.ports.editBookStructure) throw new BookPipelineRunError("missing");
+          await this.undoOps(drive, data, edit, ids, (state, now, order, trial) =>
+            room(relengthAtReview(state, now, plan, order, trial, ids))
+          );
+        } else {
+          await drive.store.commit(state => ({
+            state: room(relengthAtReview(state, this.ports.now(), plan, effectiveOrder(state), state.trial)),
+            accepted: true
+          }));
+        }
+        this.log(drive, "gate1", "-", "plan", `change_length:${asked}`);
+      },
+      true
+    );
   }
 
   /**
@@ -5167,10 +5261,7 @@ export class BookPipelineRuns {
       parentId: id === drive.rootId ? null : bookParent(id),
       title: (drive.cards.get(id) as CardInfo).title
     }));
-    const sim =
-      result.structure?.length && drive.store.state.structureEdit?.runId !== drive.store.state.runId
-        ? simulateStructure({ rootId: drive.rootId, nodes: baseNodes }, result.structure, locked)
-        : undefined;
+    const sim = this.proposeStructure(drive, result, baseNodes, locked);
     const titleAfter = this.titleAfter(drive, sim);
     // The section's own heading is added by replaceBookPlanSection; its body (the ### parts) is the composed text after it.
     const sectionWith = (titleOf: (id: string) => string | undefined): string =>
@@ -5227,6 +5318,49 @@ export class BookPipelineRuns {
     };
   }
 
+  /**
+   * The structure change of this plan round: the editor's proposal and, with a length plan, the program's fit to the length (cards left
+   * out until every leaf has room, after the editor's own changes are simulated), checked on the plain tree as one change. Once per
+   * run and length round: a second reply of the same round changes nothing. A run with a length plan names its ops `r<round>-…`, so a
+   * later round never meets an earlier op id. Protected from the fit: the locked cards and the closing card.
+   */
+  private proposeStructure(
+    drive: Drive,
+    result: GlobalPlanResult,
+    baseNodes: StructureNode[],
+    locked: ReadonlySet<string>
+  ): SimulatedStructure | undefined {
+    const state = drive.store.state;
+    const plan = state.lengthPlan;
+    const done = state.structureEdit?.runId === state.runId && (state.structureEdit.round ?? 0) === (plan?.round ?? 0);
+    if (done) return undefined;
+    const input = { rootId: drive.rootId, nodes: baseNodes };
+    const proposed = (result.structure ?? []).map(op => (plan ? { ...op, id: `r${plan.round}-${op.id}` } : op));
+    const first = proposed.length ? simulateStructure(input, proposed, locked) : undefined;
+    if (!plan) return first;
+    const reply = new Map(result.cards.map(card => [card.id, card.role]));
+    const closing = baseNodes
+      .map(node => node.id)
+      .filter(
+        id =>
+          (drive.ownerRoles.has(id) ? drive.cards.get(id)?.role : (reply.get(id) ?? drive.cards.get(id)?.role)) ===
+          "closing"
+      );
+    const fit = fitToLength({
+      total: plan.total,
+      unit: plan.unit,
+      weights: plan.weights,
+      nodes: first?.result ?? baseNodes,
+      rootId: drive.rootId,
+      protectedIds: new Set([...locked, ...closing]),
+      prefix: `r${plan.round}-fit`
+    });
+    if (!fit.length) return first;
+    // Over the editor's own cap nothing of the proposal applied: the fit still does.
+    const both = simulateStructure(input, first?.overCap ? fit : [...proposed, ...fit], locked);
+    return first?.overCap ? { ...both, overCap: true } : both;
+  }
+
   /** Cards the editor may not remove, merge, move or rename: the owner's hand is in them (and the root). A card that cannot be read now is the owner's too. */
   private async lockedCards(drive: Drive, order: readonly string[]): Promise<Set<string>> {
     const locked = new Set<string>([drive.rootId]);
@@ -5279,13 +5413,18 @@ export class BookPipelineRuns {
       `add:${count("add")},remove:${count("remove")},merge:${count("merge")},move:${count("move")},rename:${count("rename")},rejected:${sim.rejected.length}`
     );
     const runId = drive.store.state.runId;
+    const round = drive.store.state.lengthPlan?.round;
+    // A later length round adds to the record the run already has (the owner's chat changes and what was undone stay in it).
+    const kept = drive.store.state.structureEdit?.runId === runId ? drive.store.state.structureEdit : undefined;
     const record: StructureEditState = {
+      ...(kept ?? { before: { rootId: drive.rootId, nodes: baseNodes } }),
       runId,
-      applied: [],
+      applied: kept?.applied ?? [],
       rejected: sim.rejected.map(r => ({ id: r.op.id, code: r.code })),
       ...(sim.overCap ? { overCap: true as const } : {}),
-      before: { rootId: drive.rootId, nodes: baseNodes }
+      ...(round !== undefined ? { round } : {})
     };
+    if (!sim.overCap) delete record.overCap;
     if (!sim.applied.length) {
       if (record.rejected.length || record.overCap)
         await drive.store.commit(state => ({
@@ -5315,7 +5454,11 @@ export class BookPipelineRuns {
           : {}),
         chapters: parts.chapters,
         ...(state.trial ? { trial: parts.trial } : {}),
-        structureEdit: { ...record, applied: parts.applied, archived: parts.archived },
+        structureEdit: {
+          ...record,
+          applied: [...record.applied, ...parts.applied],
+          archived: { ...record.archived, ...parts.archived }
+        },
         revision: state.revision + 1
       })
     );

@@ -197,6 +197,8 @@ export interface StructureEditState {
   rejected: { id: string; code: string }[];
   /** More ops than the cap: none applied. */
   overCap?: true;
+  /** The length round (`lengthPlan.round`) the editor's and the program's ops were made in; absent = 0. A later round makes its own. */
+  round?: number;
   /** Op ids the owner undid (with the ops that depend on them). */
   undone?: string[];
   /** Where each removed or merged card's note was parked (card id -> Archive path), so an undo can put it back. */
@@ -501,6 +503,7 @@ function structureEditShape(value: unknown): boolean {
     return false;
   if (value.overCap !== undefined && value.overCap !== true) return false;
   if (value.undone !== undefined && !isTextList(value.undone)) return false;
+  if (value.round !== undefined && !isCount(value.round)) return false;
   if (value.archived !== undefined && !(isObject(value.archived) && Object.values(value.archived).every(isText)))
     return false;
   const before = value.before;

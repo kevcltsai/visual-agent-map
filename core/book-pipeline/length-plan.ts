@@ -134,6 +134,9 @@ export function leafCards(shape: LengthShape): string[] {
   return shape.chapters.flatMap(c => (c.sections.length ? [...c.sections] : [c.id]));
 }
 
+/** The reasons the program gives for a card it leaves out: codes (the op's `reason` is data, the screen translates it). */
+export const PROGRAM_REASON = { section: "program:fit_section", chapter: "program:fit_chapter" } as const;
+
 export interface FitInput extends LengthBasis {
   /** The tree after the editor's own changes, reading order, root included. */
   nodes: readonly StructureNode[];
@@ -182,7 +185,7 @@ export function fitToLength(input: FitInput): StructureOp[] {
           undefined
         );
         if (lowest !== undefined) {
-          pick = { card: lowest, reason: "program: not enough reading time for every section" };
+          pick = { card: lowest, reason: PROGRAM_REASON.section };
           break;
         }
       }
@@ -191,7 +194,7 @@ export function fitToLength(input: FitInput): StructureOp[] {
       if (leaves.length === 1 || leaves.length > 1) {
         // one leaf, or no section could go: the chapter goes whole when nothing in it is protected
         if (leaves.length === 1 && !chapterBlocked) {
-          pick = { card: chapter.id, reason: "program: not enough reading time for this chapter" };
+          pick = { card: chapter.id, reason: PROGRAM_REASON.chapter };
           break;
         }
       }

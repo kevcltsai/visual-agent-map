@@ -110,8 +110,8 @@ export function buildPreparedTaskContext(
     context.detail = "";
     context.workingFindings = "";
   }
-  // A fresh write-back never shows the old Detail to the model.
-  if (input.updateMode === "fresh") context.detail = "";
+  // A fresh write-back does not show the old Detail to the model; a fresh integration does (as one source among others).
+  if (input.updateMode === "fresh" && mode !== "synthesize") context.detail = "";
   // anchorContext is cut last: it is small (the data layer limits it) and it is what the user marked on purpose.
   const optional: ("sourceContext" | "workingFindings" | "detail" | "ancestors" | "anchorContext")[] = [
     "detail",

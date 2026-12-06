@@ -1059,7 +1059,7 @@ export class TopicRuns {
                 canonicalOnly = canonicalDetail(guarded, noteLanguage, detailTemplate);
                 // Links the parent's earlier research had and the rewrite dropped are kept (no AI call; part of the saved detail).
                 // "Only the new content" does not read the old Detail, so nothing is carried there.
-                return mode === "fresh" || keepsSections
+                return keepsSections
                   ? canonicalOnly
                   : carryForwardSources(
                       canonicalOnly,

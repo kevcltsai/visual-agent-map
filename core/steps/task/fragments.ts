@@ -64,6 +64,10 @@ import ArgumentEvidenceZH from "./argument-evidence.zh.md";
 import ArgumentEvidenceEN from "./argument-evidence.en.md";
 import ArgumentEvidenceContextZH from "./argument-evidence-context.zh.md";
 import ArgumentEvidenceContextEN from "./argument-evidence-context.en.md";
+import LabelDetailFreshZH from "./label-detail-fresh.zh.md";
+import LabelDetailFreshEN from "./label-detail-fresh.en.md";
+import IntegrationRuleZH from "./integration-rule.zh.md";
+import IntegrationRuleEN from "./integration-rule.en.md";
 import LabelDetailZH from "./label-detail.zh.md";
 import LabelDetailEN from "./label-detail.en.md";
 import LabelFindingsZH from "./label-findings.zh.md";
@@ -131,6 +135,8 @@ export const GENERAL_TASK_TOP: FragmentPair = pair(GeneralTaskTopZH, GeneralTask
 export const GENERAL_TASK_FRESH: FragmentPair = pair(GeneralTaskFreshZH, GeneralTaskFreshEN);
 export const SYNTHESIZE_TOP: FragmentPair = pair(SynthesizeTopZH, SynthesizeTopEN);
 export const SYNTHESIZE_FRESH: FragmentPair = pair(SynthesizeFreshZH, SynthesizeFreshEN);
+export const INTEGRATION_RULE: FragmentPair = pair(IntegrationRuleZH, IntegrationRuleEN);
+export const LABEL_DETAIL_FRESH: FragmentPair = pair(LabelDetailFreshZH, LabelDetailFreshEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
 export const JSON_CONTRACT: FragmentPair = pair(JsonZH, JsonEN);
 /** The argument-map evidence research reply contract; a template with a `<<needs>>` placeholder (see assemble.ts). */

@@ -60,6 +60,8 @@ import {
   DEFAULT_TASK,
   detailStructure,
   CONFLICT_RULE,
+  INTEGRATION_RULE,
+  LABEL_DETAIL_FRESH,
   voiceBaseline,
   GENERAL_TASK,
   GENERAL_TASK_FRESH,
@@ -482,8 +484,14 @@ export function assembleTaskPrompt(
   }
   // The writing baseline every voice shares follows the voice text.
   add(fixed(voiceBaseline(language), "voice-baseline"));
-  // Only a merge update adds the conflict rule; top and fresh have their own mode text (the rest is unchanged).
-  if ((isGeneral || step === "synthesize") && updateMode === "merge")
+  // Research in a merge update adds the conflict rule; an integration adds the integration rule in every mode (it replaces
+  // the conflict rule in a merge). Top and fresh have their own mode text (the rest is unchanged).
+  if (step === "synthesize")
+    add(
+      fixed(inLanguage(modeFragment, language), "step"),
+      fixed(`\n\n${inLanguage(INTEGRATION_RULE, language)}`, "integration-rule")
+    );
+  else if (isGeneral && updateMode === "merge")
     add(
       fixed(inLanguage(modeFragment, language), "step"),
       fixed(`\n\n${inLanguage(CONFLICT_RULE, language)}`, "conflict-rule")
@@ -513,8 +521,16 @@ export function assembleTaskPrompt(
   if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));
   add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
-  const detailLabel = updateMode === "top" && (isGeneral || step === "synthesize") ? LABEL_DETAIL_TOP : LABEL_DETAIL;
-  const hideDetail = step === "decompose" || (updateMode === "fresh" && (isGeneral || step === "synthesize"));
+  // A fresh integration shows the old note as one source among others; a fresh research still hides it.
+  const freshSynthesis = updateMode === "fresh" && step === "synthesize";
+  const detailLabel =
+    updateMode === "top" && (isGeneral || step === "synthesize")
+      ? LABEL_DETAIL_TOP
+      : freshSynthesis
+        ? LABEL_DETAIL_FRESH
+        : LABEL_DETAIL;
+  const hideDetail =
+    step === "decompose" || (updateMode === "fresh" && (isGeneral || (step === "synthesize" && !context.detail)));
   add(input(!hideDetail ? `${inLanguage(detailLabel, language)}:\n${context.detail || none}` : "", "detail"));
   add(input(`${inLanguage(LABEL_RULES, language)}:\n${context.rules || none}`, "rules"));
   add(

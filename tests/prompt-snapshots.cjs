@@ -52,6 +52,11 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
     const anchorContext = loadModule('experiences/visual-map/anchor-context.ts').anchorContextFor(ANCHOR_CASE_ITEMS[language === 'en' ? 'en' : 'zh'], 'rib', id => (language === 'en' ? 'Ribeye' : '肋眼'), language);
     await recordContext(`service.research-anchor-context.${tag}`, 'AiTaskService instructions: mode task, web research with an annotated-image anchorContext (two anchors, read-only data, not a source)', language, { ...ctx, anchorContext });
     await recordContext(`service.decompose-anchor-context.${tag}`, 'AiTaskService instructions: mode decompose (expand) with an annotated-image anchorContext', language, { ...ctx, mode: 'decompose', researchDepth: 'deep', anchorContext });
+    // Research editor S1a P2: a card's division of labour (planBrief) and the figures it owns; the integration text of a planned parent in each update mode. Existing cases above are unchanged.
+    const planBrief = language === 'en' ? '- Question to answer: What does the pilot cost?\n- Own figures: Total cost' : '- 要回答的問題：試辦要花多少錢？\n- 這張卡負責的數字：總額';
+    await recordContext(`service.task-plan-brief.${tag}`, 'AiTaskService instructions: mode task, web research with a research-editor planBrief and one owned figure (figures in the reply schema)', language, { ...ctx, planBrief, planFigureNames: [language === 'en' ? 'Total cost' : '總額'] });
+    for (const updateMode of [undefined, 'top', 'fresh'])
+      await recordContext(`service.synthesize-plan${updateMode ? `-${updateMode}` : ''}.${tag}`, `AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief${updateMode ? `, update mode ${updateMode}` : ''}`, language, { ...ctx, mode: 'synthesize', researchMode: 'local', visualMode: 'off', planBrief, ...(updateMode ? { updateMode } : {}) });
     // Note style recipe T4: the top and fresh write-backs have their own mode text and no conflict rule.
     for (const updateMode of ['top', 'fresh']) {
       await recordContext(`service.task-${updateMode}.${tag}`, `AiTaskService instructions: mode task, web research, update mode ${updateMode}`, language, { ...ctx, updateMode });

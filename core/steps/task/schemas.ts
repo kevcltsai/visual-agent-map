@@ -10,6 +10,33 @@ export interface TaskResponseShape {
   schema: unknown;
   /** Argument-evidence contract: the need ids the reply may cite (from the request, never from the reply). */
   argumentEvidenceNeedIds?: string[];
+  /** The figure names the reply may report (the request's `planFigureNames`); absent when the card owns none. */
+  planFigureNames?: string[];
+}
+
+/** Reply schema when the card owns plan figures: the usual one plus an optional `figures` list limited to the owned names. */
+function figuresSchema(responseSchema: typeof baseResponseSchema, names: readonly string[]): unknown {
+  return {
+    ...responseSchema,
+    properties: {
+      ...responseSchema.properties,
+      // Optional: not in `required`; Codex strict output makes it nullable, a malformed value is dropped by the parser.
+      figures: {
+        type: "array",
+        maxItems: names.length,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            name: { type: "string", enum: [...names] },
+            value: { type: "string" },
+            note: { type: "string" }
+          },
+          required: ["name", "value", "note"]
+        }
+      }
+    }
+  };
 }
 
 /** Reply schema of the argument-evidence contract: the usual summary and detail plus one entry per answered need. */
@@ -106,5 +133,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
+  const names = [...new Set(context.planFigureNames ?? [])];
+  if (names.length) return { schema: figuresSchema(responseSchema, names), planFigureNames: names };
   return { schema: responseSchema };
 }

@@ -68,11 +68,17 @@ import {
   LABEL_DETAIL,
   LABEL_DETAIL_TOP,
   LABEL_FINDINGS,
+  LABEL_PLAN_BRIEF,
   MERGE,
   omitEmptyDetailStructure,
   outputLanguage,
+  PLAN_BRIEF_RULES,
+  PLAN_FIGURES,
   SYNTHESIZE,
   SYNTHESIZE_FRESH,
+  SYNTHESIZE_PLAN,
+  SYNTHESIZE_PLAN_FRESH,
+  SYNTHESIZE_PLAN_TOP,
   SYNTHESIZE_TOP,
   textbookDetailStructure
 } from "./fragments";
@@ -426,10 +432,16 @@ export function assembleTaskPrompt(
       ? DECOMPOSE
       : step === "synthesize"
         ? updateMode === "top"
-          ? SYNTHESIZE_TOP
+          ? context.planBrief
+            ? SYNTHESIZE_PLAN_TOP
+            : SYNTHESIZE_TOP
           : updateMode === "fresh"
-            ? SYNTHESIZE_FRESH
-            : SYNTHESIZE
+            ? context.planBrief
+              ? SYNTHESIZE_PLAN_FRESH
+              : SYNTHESIZE_FRESH
+            : context.planBrief
+              ? SYNTHESIZE_PLAN
+              : SYNTHESIZE
         : step === "merge"
           ? MERGE
           : DEFAULT_TASK;
@@ -471,6 +483,15 @@ export function assembleTaskPrompt(
           : "")
       : inLanguage(JSON_CONTRACT, language);
   add(fixed(withProviderOutput(jsonContract, provider, language), "json-contract"));
+  // Research editor: the figures this card owns are reported in an optional `figures` array (the schema carries the field only then).
+  const figureNames = context.planFigureNames ?? [];
+  if (figureNames.length)
+    add(
+      fixed(
+        inLanguage(PLAN_FIGURES, language).replace("<<names>>", () => JSON.stringify([...figureNames])),
+        "plan-figures"
+      )
+    );
   {
     const body = selection.tone.body ?? bodyOf("tone", selection.tone.id);
     // An empty tone body (academic rigor) adds nothing, not even the tone rule sentence.
@@ -510,6 +531,7 @@ export function assembleTaskPrompt(
   }
   add(fixed(quick ? quickGuidance(context, language) : researchGuidance(context, language), "research-guidance"));
   for (const guidance of visualGuidance(context, language)) add(fixed(guidance, "visual-guidance"));
+  if (context.planBrief) add(fixed(inLanguage(PLAN_BRIEF_RULES, language), "plan-brief-rules"));
   if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));
   add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
@@ -539,6 +561,7 @@ export function assembleTaskPrompt(
   add(input(`${inLanguage(LABEL_ANCESTORS, language)}:\n${context.ancestors || none}`, "ancestors"));
   if (step === "synthesize" && context.subtreeOutline)
     add(input(`${inLanguage(LABEL_SYNTHESIZE_OUTLINE, language)}:\n${context.subtreeOutline}`, "subtree-outline"));
+  if (context.planBrief) add(input(`${inLanguage(LABEL_PLAN_BRIEF, language)}:\n${context.planBrief}`, "plan-brief"));
   add(input(`${inLanguage(LABEL_TASK, language)}:\n${context.task}`, "task"));
 
   const segments: PromptSegment[] = [];

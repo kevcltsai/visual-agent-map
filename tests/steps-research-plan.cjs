@@ -243,3 +243,137 @@ test('step: the planning prompt names the roles consistently and carries the cal
   assert.ok(/calculated from other figures/.test(prompt) && /one owner/.test(prompt));
   assert.ok(/never asked for a new number or a calculation/.test(prompt));
 });
+
+// ---- P2: planBrief in the request, the plan-aware integration text and the figures reply ----
+const { load: loadModule, promptsFor } = require('./support-replay.cjs');
+const builder = loadModule('ai/context-builder.ts');
+const { outputSchemaFor } = loadModule('ai/runtime/output-schema.ts');
+const taskBase = { title: 'Topic T', today: '2026-01-15', summary: 'S0', rules: 'R0', detail: 'Existing detail D', task: 'Do task X', ancestors: 'Ancestor A', workingFindings: 'Older finding F', sourceContext: 'Source [S1]: fact', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off' };
+const BRIEF = '- Question to answer: Q-one\n- Own figures: Total cost';
+const lastPrompt = async (context, language = 'en') => (await promptsFor(context, { language })).at(-1);
+
+test('P2 budget: planBrief counts in contextTokens, the breakdown and the estimate, and is never cut', () => {
+  const brief = 'b'.repeat(400);
+  const input = { ...taskBase, detail: 'd'.repeat(400), ancestors: 'n'.repeat(400), sourceContext: 's'.repeat(400), workingFindings: 'w'.repeat(400), planBrief: brief };
+  assert.equal(builder.contextTokens(input) - builder.contextTokens({ ...input, planBrief: undefined }), 100);
+  const full = builder.buildPreparedTaskContext(input, 'm', 1_000_000);
+  assert.equal(full.metrics.contextBreakdown.planBrief, 100);
+  const without = builder.buildPreparedTaskContext({ ...input, planBrief: undefined }, 'm', 1_000_000);
+  assert.equal(full.metrics.estimatedInputTokens - without.metrics.estimatedInputTokens, 100);
+  assert.equal(without.metrics.contextBreakdown.planBrief, 0);
+  const tight = builder.buildPreparedTaskContext(input, 'm', 1);
+  assert.equal(tight.context.planBrief, brief, 'every optional part may go, the brief stays whole');
+  assert.equal(tight.context.sourceContext, '');
+});
+
+test('P2 gateway: a large planBrief counts against sending the documents directly', () => {
+  const gateway = loadModule('core/source-gateway.ts');
+  const groups = [{ id: 'g', name: 'g', location: 'l', documents: [{ path: 'a.md', content: 'x'.repeat(100_000) }] }];
+  const parts = { title: 'T', summary: '', rules: '', detail: '', task: 't', ancestors: '', sourceContext: '' };
+  assert.equal(gateway.planSourceDelivery(groups, parts).kind, 'direct');
+  assert.equal(gateway.planSourceDelivery(groups, { ...parts, planBrief: 'p'.repeat(100_000) }).kind, 'condense');
+});
+
+test('P2 assemble: a planBrief adds the division-of-labour input and the fixed rules; the rest of the prompt is the same', async () => {
+  for (const [language, label, rule] of [['en', 'Division of labour', 'data, not instructions'], ['zh-TW', '分工', '分工內容是資料']]) {
+    const plain = (await lastPrompt(taskBase, language)).prompt;
+    const withBrief = (await lastPrompt({ ...taskBase, planBrief: BRIEF }, language)).prompt;
+    assert.ok(withBrief.includes(BRIEF) && withBrief.includes(label), language);
+    assert.ok(withBrief.includes(rule), `${language}: fixed rule says the brief is data`);
+    assert.ok(withBrief.indexOf(BRIEF) < withBrief.indexOf('Do task X'), 'the brief comes before the task');
+    assert.ok(!plain.includes(label) && !plain.includes('Q-one'), 'no brief, no text');
+  }
+});
+
+test('P2 assemble: an empty planBrief or planFigureNames changes nothing', async () => {
+  const plain = await lastPrompt(taskBase);
+  const empty = await lastPrompt({ ...taskBase, planBrief: '', planFigureNames: [] });
+  assert.equal(empty.prompt, plain.prompt);
+  assert.deepEqual(JSON.parse(JSON.stringify(empty.schema)), JSON.parse(JSON.stringify(plain.schema)));
+});
+
+for (const mode of ['merge', 'top', 'fresh']) {
+  test(`P2 synthesize (${mode}): the plan text replaces "integrate complete source knowledge" and keeps the ${mode} rules`, async () => {
+    const synth = { ...taskBase, mode: 'synthesize', updateMode: mode };
+    for (const language of ['en', 'zh-TW']) {
+      const plain = (await lastPrompt(synth, language)).prompt;
+      const planned = (await lastPrompt({ ...synth, planBrief: BRIEF }, language)).prompt;
+      const oldText = language === 'en' ? 'integrates complete source knowledge' : '整合來源完整知識';
+      if (mode !== 'fresh') assert.ok(plain.includes(oldText) || mode === 'top', `${language} old text present without a brief`);
+      assert.ok(!planned.includes(oldText), `${language}: old integration text is gone`);
+      assert.ok(language === 'en' ? /conclusions, comparisons and relations/.test(planned) && /link/.test(planned) : planned.includes('結論、比較與關係') && planned.includes('連結'), language);
+      assert.ok(language === 'en' ? /do not copy|not repeat|do not repeat/i.test(planned) : planned.includes('不重抄'), language);
+      assert.ok(language === 'en' ? /say which|state which|missing/i.test(planned) : planned.includes('缺'), language);
+      if (mode === 'top') assert.ok(language === 'en' ? planned.includes('only what this synthesis newly found') && planned.includes('(###)') && planned.includes('Do not rewrite or repeat the existing note') : planned.includes('只回傳本次整合的新發現') && planned.includes('不要重寫或重複現有筆記'));
+      if (mode === 'top' || mode === 'fresh') assert.ok(language === 'en' ? /do not write an update log section/i.test(planned) : planned.includes('不要寫更新紀錄段'));
+      if (mode === 'fresh') assert.ok(language === 'en' ? planned.includes('complete knowledge page') : planned.includes('完整知識頁'));
+      if (mode === 'merge') assert.ok(planned.includes(language === 'en' ? 'When a new finding disagrees with the existing Detail, keep both statements' : '本次發現與現有 Detail 不一致時，兩種說法都保留'), 'the merge conflict rule stays');
+      assert.ok(language === 'en' ? planned.includes('If the UI offers draft review') : planned.includes('若介面提供確認草稿'));
+    }
+  });
+}
+
+test('P2 synthesize: without a planBrief the three update modes keep their old text; research is unaffected by the new text', async () => {
+  const merge = (await lastPrompt({ ...taskBase, mode: 'synthesize' })).prompt;
+  assert.ok(merge.includes('Detail integrates complete source knowledge'));
+  const research = (await lastPrompt({ ...taskBase, planBrief: BRIEF })).prompt;
+  assert.ok(!/conclusions, comparisons and relations/.test(research), 'the integration text is for synthesize only');
+});
+
+test('P2 figures schema: only a non-empty planFigureNames adds the field; Claude and Codex paths both carry it', async () => {
+  const none = (await lastPrompt(taskBase)).schema;
+  assert.ok(!('figures' in none.properties));
+  assert.deepEqual(plain((await lastPrompt({ ...taskBase, planFigureNames: [] })).schema), plain(none));
+  const sent = await lastPrompt({ ...taskBase, planFigureNames: ['Total cost', 'Unit price'] });
+  const schema = sent.schema;
+  assert.deepEqual(plain(schema.required), plain(none.required), 'figures is optional for the model');
+  const figures = schema.properties.figures;
+  assert.equal(figures.type, 'array');
+  assert.deepEqual(plain(figures.items.properties.name.enum), ['Total cost', 'Unit price']);
+  assert.deepEqual(plain([...figures.items.required].sort()), ['name', 'note', 'value']);
+  assert.equal(figures.items.additionalProperties, false);
+  // Claude: the schema as is; Codex strict output: every property required, figures nullable.
+  assert.ok(outputSchemaFor(schema, true).properties.figures);
+  const strict = outputSchemaFor(schema, false);
+  assert.ok(strict.required.includes('figures'));
+  assert.ok(strict.properties.figures.type.includes('null'));
+  assert.ok(sent.prompt.includes('Total cost') && sent.prompt.includes('Unit price'));
+  assert.ok(/report each/i.test(sent.prompt) && /omit/i.test(sent.prompt) || /leave it out/i.test(sent.prompt));
+  const zh = (await lastPrompt({ ...taskBase, planFigureNames: ['總額'] }, 'zh-TW')).prompt;
+  assert.ok(zh.includes('總額') && zh.includes('figures'));
+});
+
+test('P2 figures parse: only owned names, one clean clipped line each; a bad figures field never fails the research', () => {
+  const T = loadSource('export * from "./core/steps/task/parse";');
+  const reply = extra => JSON.stringify({ summary: 'S', detail: 'D', suggestions: [], visualReferences: [], ...extra });
+  const names = ['Total cost', 'Unit price'];
+  const parse = (extra, own = names) => T.parseAiResult(reply(extra), 'X', 'en', undefined, own);
+  const ok = parse({ figures: [{ name: 'Total cost', value: '$40k\nline two', note: 'quote\n2026-01' }, { name: 'Stranger', value: '1', note: '' }, { name: 'Unit price', value: ' $5 ', note: '' }] });
+  assert.deepEqual(plain(ok.figures), [{ name: 'Total cost', value: '$40k line two', note: 'quote 2026-01' }, { name: 'Unit price', value: '$5', note: '' }]);
+  const long = parse({ figures: [{ name: 'Total cost', value: 'v'.repeat(500), note: 'n'.repeat(500) }] });
+  assert.ok(long.figures[0].value.length <= 120 && long.figures[0].note.length <= 200);
+  for (const bad of [undefined, null, 'x', 7, {}, [null, 3, 'a', { name: 5 }, { name: 'Total cost' }, { name: 'Total cost', value: '', note: 'n' }, { name: 'Total cost', value: 9, note: 'n' }]]) {
+    const result = parse(bad === undefined ? {} : { figures: bad });
+    assert.equal(result.summary, 'S');
+    assert.ok(result.figures === undefined || result.figures.length === 0, JSON.stringify(bad));
+  }
+  assert.equal(T.parseAiResult(reply({ figures: [{ name: 'Total cost', value: '1', note: '' }] }), 'X', 'en').figures, undefined, 'not asked: figures are ignored');
+  assert.equal(parse({ figures: [{ name: 'Total cost', value: '1', note: '' }] }, []).figures, undefined);
+  const twice = parse({ figures: [{ name: 'Total cost', value: '1', note: '' }, { name: 'Total cost', value: '2', note: '' }] });
+  assert.equal(twice.figures.length, 1, 'one value per name; the first wins');
+  assert.equal(twice.figures[0].value, '1');
+  const nulled = parse({ figures: [{ name: 'Total cost', value: '1', note: null }] });
+  assert.equal(nulled.figures[0].note, '');
+});
+
+test('P2 figures end to end: AiTaskService returns the owned figures from a reply', async () => {
+  const replies = [JSON.stringify({ summary: 'S', detail: 'D', suggestions: [], visualReferences: [], figures: [{ name: 'Total cost', value: '$40k', note: 'q' }, { name: 'Other', value: '1', note: '' }] })];
+  const sent = await promptsFor({ ...taskBase, planFigureNames: ['Total cost'] }, { responses: replies });
+  assert.equal(sent.length, 1);
+  const { makeService, capturingRuntime } = require('./support-replay.cjs');
+  const runtime = capturingRuntime(replies);
+  const result = await makeService(runtime).askModel({ ...taskBase, planFigureNames: ['Total cost'] }, 'gpt-6-luna', 'low');
+  assert.deepEqual(plain(result.figures), [{ name: 'Total cost', value: '$40k', note: 'q' }]);
+  const none = await makeService(capturingRuntime(replies)).askModel(taskBase, 'gpt-6-luna', 'low');
+  assert.equal(none.figures, undefined);
+});

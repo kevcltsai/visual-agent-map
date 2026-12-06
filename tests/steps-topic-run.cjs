@@ -1450,3 +1450,23 @@ test('fault injection (integrateChildren): every fault leaves the note as the fa
     assert.equal(h.running.size, 0, name);
   }
 });
+
+test('research: a plan brief and figure names ride the request into the ask, and the reply figures reach done(result)', async () => {
+  const figures = [{ name: 'Total cost', value: '$40k', note: 'quote' }];
+  const h = researchRuns({ reply: { figures } });
+  const done = [];
+  const handle = await h.runs.start('A.md', 'research', h.options({ request: { task: 'go', researchMode: 'local', planBrief: '- Question: Q', planFigureNames: ['Total cost'] }, done: r => done.push(r) }));
+  assert.ok(handle); await handle.finished;
+  assert.equal(h.log.asks[0].context.planBrief, '- Question: Q');
+  assert.deepEqual(JSON.parse(JSON.stringify(h.log.asks[0].context.planFigureNames)), ['Total cost']);
+  assert.equal(done.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(done[0].figures)), figures);
+  assert.equal(h.store.get('A.md').status, 'completed');
+});
+
+test('research: a run without a plan has neither planBrief nor planFigureNames in its context', async () => {
+  const h = researchRuns();
+  const handle = await h.runs.start('A.md', 'research', h.options());
+  await handle.finished;
+  assert.ok(!('planBrief' in h.log.asks[0].context) && !('planFigureNames' in h.log.asks[0].context));
+});

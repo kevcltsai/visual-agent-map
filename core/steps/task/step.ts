@@ -14,6 +14,8 @@ export interface TaskStepInput {
   providerLabel: string;
   /** Argument-evidence contract: the need ids the reply may cite. Absent for every other request. */
   argumentEvidenceNeedIds?: readonly string[];
+  /** Research editor: the figure names the reply may report; every other name in `figures` is dropped. Absent for every other request. */
+  planFigureNames?: readonly string[];
   /** Selects provider-specific output instructions; Codex prompts stay as they were. Absent: Codex. */
   provider?: AiProviderId;
 }
@@ -37,6 +39,7 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
     version: 1,
     schema,
     render: ({ context, language, provider }) => taskPrompt(context, language, provider),
-    parse: (raw, input) => parseAiResult(raw, input.providerLabel, input.language, input.argumentEvidenceNeedIds)
+    parse: (raw, input) =>
+      parseAiResult(raw, input.providerLabel, input.language, input.argumentEvidenceNeedIds, input.planFigureNames)
   };
 }

@@ -56,6 +56,18 @@ import SynthesizeTopZH from "./synthesize-top.zh.md";
 import SynthesizeTopEN from "./synthesize-top.en.md";
 import SynthesizeFreshZH from "./synthesize-fresh.zh.md";
 import SynthesizeFreshEN from "./synthesize-fresh.en.md";
+import SynthesizePlanZH from "./synthesize-plan.zh.md";
+import SynthesizePlanEN from "./synthesize-plan.en.md";
+import SynthesizePlanTopZH from "./synthesize-plan-top.zh.md";
+import SynthesizePlanTopEN from "./synthesize-plan-top.en.md";
+import SynthesizePlanFreshZH from "./synthesize-plan-fresh.zh.md";
+import SynthesizePlanFreshEN from "./synthesize-plan-fresh.en.md";
+import LabelPlanBriefZH from "./label-plan-brief.zh.md";
+import LabelPlanBriefEN from "./label-plan-brief.en.md";
+import PlanBriefRulesZH from "./plan-brief-rules.zh.md";
+import PlanBriefRulesEN from "./plan-brief-rules.en.md";
+import PlanFiguresZH from "./plan-figures.zh.md";
+import PlanFiguresEN from "./plan-figures.en.md";
 import LabelDetailTopZH from "./label-detail-top.zh.md";
 import LabelDetailTopEN from "./label-detail-top.en.md";
 import JsonZH from "./json.zh.md";
@@ -131,6 +143,15 @@ export const GENERAL_TASK_TOP: FragmentPair = pair(GeneralTaskTopZH, GeneralTask
 export const GENERAL_TASK_FRESH: FragmentPair = pair(GeneralTaskFreshZH, GeneralTaskFreshEN);
 export const SYNTHESIZE_TOP: FragmentPair = pair(SynthesizeTopZH, SynthesizeTopEN);
 export const SYNTHESIZE_FRESH: FragmentPair = pair(SynthesizeFreshZH, SynthesizeFreshEN);
+/** Research editor: the integration text of a card whose children were planned (conclusions, comparisons and relations only), one per update mode. */
+export const SYNTHESIZE_PLAN: FragmentPair = pair(SynthesizePlanZH, SynthesizePlanEN);
+export const SYNTHESIZE_PLAN_TOP: FragmentPair = pair(SynthesizePlanTopZH, SynthesizePlanTopEN);
+export const SYNTHESIZE_PLAN_FRESH: FragmentPair = pair(SynthesizePlanFreshZH, SynthesizePlanFreshEN);
+/** Research editor: the label and the fixed rules around a card's division of labour. */
+export const LABEL_PLAN_BRIEF: FragmentPair = pair(LabelPlanBriefZH, LabelPlanBriefEN);
+export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);
+/** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */
+export const PLAN_FIGURES: FragmentPair = pair(PlanFiguresZH, PlanFiguresEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
 export const JSON_CONTRACT: FragmentPair = pair(JsonZH, JsonEN);
 /** The argument-map evidence research reply contract; a template with a `<<needs>>` placeholder (see assemble.ts). */

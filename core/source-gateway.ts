@@ -26,6 +26,7 @@ export type SourceRequestParts = Pick<
   | "workingFindings"
   | "sourceContext"
   | "anchorContext"
+  | "planBrief"
   | "subtreeOutline"
 >;
 
@@ -39,6 +40,7 @@ const REQUEST_PART_KEYS = [
   "workingFindings",
   "sourceContext",
   "anchorContext",
+  "planBrief",
   "subtreeOutline"
 ] as const satisfies readonly (keyof SourceRequestParts)[];
 

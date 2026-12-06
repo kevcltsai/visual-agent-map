@@ -1,0 +1,1 @@
+This card owns these figures (JSON array of names): <<names>>. Add a "figures" array to the reply and report each one as {"name":"","value":"","note":""}: name copied exactly, value with its unit, note with the condition or date it holds for. A figure you cannot find or work out: leave it out of the array; never guess a value.

@@ -1,7 +1,13 @@
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
 import { truncateSummary } from "../../../ai/result-utils";
 import { wikimediaThumbnail, wikimediaThumbnails } from "../../image-candidates";
-import type { AiResult, ArgumentEvidenceFigure, ArgumentEvidenceItem, ArgumentEvidenceSecond } from "../../../ai/types";
+import type {
+  AiResult,
+  ArgumentEvidenceFigure,
+  ArgumentEvidenceItem,
+  ArgumentEvidenceSecond,
+  PlanFigureReport
+} from "../../../ai/types";
 import { foldText, QUOTE_MAX, QUOTE_MIN } from "../../argument-map/source-proof";
 import { t, type ContentLanguage, translateNote } from "../../../i18n";
 
@@ -173,11 +179,43 @@ export function parseArgumentEvidence(value: unknown, needIds: readonly string[]
   });
 }
 
+const PLAN_FIGURE_VALUE_MAX = 120;
+const PLAN_FIGURE_NOTE_MAX = 200;
+const oneLine = (value: string, max: number): string =>
+  Array.from(value.replace(/\s+/g, " ").trim()).slice(0, max).join("");
+
+/**
+ * The plan figures a research reply reported: only names the card owns, each once (the first wins), value and note on one clipped
+ * line, an entry without a text value dropped. Anything else (a missing, null or malformed list) gives nothing, never an error.
+ */
+function parsePlanFigures(value: unknown, owned: readonly string[]): PlanFigureReport[] {
+  if (!Array.isArray(value)) return [];
+  const names = new Set(owned);
+  const seen = new Set<string>();
+  const figures: PlanFigureReport[] = [];
+  for (const entry of value as unknown[]) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const item = entry as Record<string, unknown>;
+    if (typeof item.name !== "string" || typeof item.value !== "string") continue;
+    const name = item.name.trim();
+    const text = oneLine(item.value, PLAN_FIGURE_VALUE_MAX);
+    if (!names.has(name) || seen.has(name) || !text) continue;
+    seen.add(name);
+    figures.push({
+      name,
+      value: text,
+      note: typeof item.note === "string" ? oneLine(item.note, PLAN_FIGURE_NOTE_MAX) : ""
+    });
+  }
+  return figures;
+}
+
 export function parseAiResult(
   raw: string,
   label: string,
   language: ContentLanguage,
-  argumentEvidenceNeedIds?: readonly string[]
+  argumentEvidenceNeedIds?: readonly string[],
+  planFigureNames?: readonly string[]
 ): AiResult {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, "")
@@ -189,12 +227,14 @@ export function parseAiResult(
     suggestions?: unknown;
     visualReferences?: unknown;
     argumentEvidence?: unknown;
+    figures?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
     summary?: unknown;
     detail?: unknown;
     suggestions?: unknown;
     visualReferences?: unknown;
     argumentEvidence?: unknown;
+    figures?: unknown;
   };
   if (typeof parsed.summary !== "string" || typeof parsed.detail !== "string")
     throw new Error(t("error.ai_reply_missing_summary_0", label));
@@ -244,7 +284,8 @@ export function parseAiResult(
     visualReferences,
     ...(argumentEvidenceNeedIds
       ? { argumentEvidence: parseArgumentEvidence(parsed.argumentEvidence, argumentEvidenceNeedIds) }
-      : {})
+      : {}),
+    ...(planFigureNames?.length ? { figures: parsePlanFigures(parsed.figures, planFigureNames) } : {})
   };
   return result;
 }

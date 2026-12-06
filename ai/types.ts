@@ -77,6 +77,12 @@ export interface ArgumentEvidenceFigure {
   period: string;
   unit: string;
 }
+/** One figure a research card reported for the plan it owns. */
+export interface PlanFigureReport {
+  name: string;
+  value: string;
+  note: string;
+}
 export interface TaskContext {
   title: string;
   summary: string;
@@ -98,6 +104,13 @@ export interface TaskContext {
    * read-only data, never a source to cite. Research and expand only; empty or absent adds nothing.
    */
   anchorContext?: string;
+  /**
+   * The research editor's division-of-labour text for this card (built by core/research-plan): trusted-format data, counted in the
+   * budget and never cut. Empty or absent adds nothing.
+   */
+  planBrief?: string;
+  /** The figure names this card owns under its plan: when non-empty, the reply schema gains an optional `figures` field limited to these names. */
+  planFigureNames?: readonly string[];
   /**
    * Synthesize only: the outline of the topics below the direct subtopics (titles, short summaries, unresearched marks) and the
    * unresearched list, built by the topic chat's integration. Read-only, not a reference group; empty or absent adds nothing. Counted in the 32k budget.
@@ -201,6 +214,8 @@ export interface AiResult {
   };
   /** Argument-evidence contract only: the reply's per-need entries (ids already checked against the request). Absent otherwise. */
   argumentEvidence?: ArgumentEvidenceItem[];
+  /** Plan-owned figures the reply reported (only names in the request's `planFigureNames`, single line, clipped). Absent when none were asked or reported. */
+  figures?: PlanFigureReport[];
   /** Sections still off their template count after the repair request; present only when the context had counts. */
   formatIssues?: CountIssue[];
   /**

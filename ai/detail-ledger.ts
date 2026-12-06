@@ -11,6 +11,7 @@
  * Pure functions, no obsidian import.
  */
 import { contentHash } from "../core/content-hash";
+import { DETAIL_END, DETAIL_START } from "../core/repository-note-body";
 import { NOTE_LANGUAGES, translate } from "../i18n";
 import { fencedLines } from "./markdown-blocks";
 
@@ -41,6 +42,9 @@ const normalize = (text: string): string =>
     .trim();
 const COMMENT_ONLY = /^<!--[\s\S]*-->$/;
 const HEADING = /^#{1,6}[ \t]+(.*?)[ \t]*#*[ \t]*$/;
+// A footnote definition is a block of its own: the formatting step moves these lines to the end of the Detail, so a block that
+// held one would change (and look like new app text) after a re-format.
+const FOOTNOTE_DEFINITION = /^\[\^[^\]\s]+\]:/;
 
 /** Blocks of a Detail: runs of non-blank lines, a fenced block whole; headings and comment-only blocks (markers) are no block. */
 export function detailBlocks(detail: string): DetailBlock[] {
@@ -69,7 +73,11 @@ export function detailBlocks(detail: string): DetailBlock[] {
       flush();
       heading = match[1].trim();
     } else if (!line.trim()) flush();
-    else current.push(line);
+    else if (FOOTNOTE_DEFINITION.test(line)) {
+      flush();
+      current.push(line);
+      flush();
+    } else current.push(line);
   });
   flush();
   return blocks;
@@ -141,18 +149,38 @@ export function addKeptBlocks(existing: string, blocks: DetailBlock[]): string {
 }
 
 const keptHeadings = (): string[] => NOTE_LANGUAGES.map(language => translate(language, "note.kept_section_title"));
+const keptHeadingLine = (): RegExp => new RegExp(`^## (?:${keptHeadings().map(escape).join("|")})[ \\t]*\\r?$`);
 const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const keptHeadingPattern = (): RegExp => new RegExp(`^## (?:${keptHeadings().map(escape).join("|")})[ \\t]*\\r?$`, "m");
 
-/** A note body split into the kept section's text and the rest (the rest keeps the text before and after the section). */
+/**
+ * A note body split into the kept section's text and the rest (the rest keeps the text before and after the section).
+ * Only a `## ` line outside the Detail markers and outside fenced code counts, for the heading and for the end of the section:
+ * the user's text may hold a line like it.
+ */
 export function splitKeptSection(body: string): { rest: string; kept: string } {
-  const match = keptHeadingPattern().exec(body);
-  if (!match) return { rest: body, kept: "" };
-  const start = match.index + match[0].length;
-  const next = /^## .+$/m.exec(body.slice(start));
-  const end = next ? start + next.index : body.length;
+  const detailStart = body.indexOf(DETAIL_START);
+  const detailEnd = detailStart >= 0 ? body.indexOf(DETAIL_END, detailStart) : -1;
+  const lines = body.split("\n");
+  const offsets: number[] = [];
+  let offset = 0;
+  for (const line of lines) {
+    offsets.push(offset);
+    offset += line.length + 1;
+  }
+  const inDetail = (index: number): boolean =>
+    detailEnd > detailStart && offsets[index] >= detailStart && offsets[index] < detailEnd + DETAIL_END.length;
+  // Fences are read without the Detail, so an unclosed fence the user left in it cannot hide the sections after it.
+  const code = fencedLines(lines.map((line, index) => (inDetail(index) ? "" : line)));
+  const heading = keptHeadingLine();
+  const first = lines.findIndex((line, index) => !code[index] && !inDetail(index) && heading.test(line));
+  if (first < 0) return { rest: body, kept: "" };
+  const next = lines.findIndex(
+    (line, index) => index > first && !code[index] && !inDetail(index) && /^## .+$/.test(line)
+  );
+  const start = offsets[first] + lines[first].length;
+  const end = next >= 0 ? offsets[next] : body.length;
   return {
-    rest: `${body.slice(0, match.index).trimEnd()}${next ? `\n\n${body.slice(end)}` : ""}`.trimEnd(),
+    rest: `${body.slice(0, offsets[first]).trimEnd()}${next >= 0 ? `\n\n${body.slice(end)}` : ""}`.trimEnd(),
     kept: body.slice(start, end).trim()
   };
 }

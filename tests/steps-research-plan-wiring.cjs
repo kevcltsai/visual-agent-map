@@ -1071,3 +1071,56 @@ test('H2 i: a planned merge of a researched, not integrated child card is protec
   assert.ok(raw.includes('NEW-Kid1'));
   assert.ok(keptAfter(raw).includes('Kid handwritten paragraph, plain.'), raw);
 });
+
+// H2 edge cases through Repository.updateNote (the write every planned write ends in).
+const aiWrite = (h, detail, options = {}) => h.repo.updateNote(h.root.path, { detail, aiDetail: { keepDropped: true } }, options);
+const TITLES = ['en', 'zh-TW'].map(language => translate(language, 'note.kept_section_title'));
+
+test('H2 edge: the map language changes between two runs: one kept section, both texts, the new title', async () => {
+  const h = await harness({ plan: goodPlan });
+  await h.repo.updateNote(h.root.path, { detail: 'Mine one, plain.\n\nMine two, plain.' });
+  await aiWrite(h, 'AI one\n\nMine two, plain.', { contentLanguage: 'en' });
+  assert.ok(rawOf(h, h.root).includes(`## ${TITLES[0]}`));
+  await aiWrite(h, 'AI two', { contentLanguage: 'zh-TW' });
+  const raw = rawOf(h, h.root);
+  assert.equal(TITLES.reduce((n, title) => n + countOf(raw, `## ${title}`), 0), 1, 'one kept section');
+  assert.ok(raw.includes(`## ${TITLES[1]}`), 'under the title of the new language');
+  assert.equal(countOf(raw, 'Mine one, plain.'), 1);
+  assert.equal(countOf(raw, 'Mine two, plain.'), 1);
+  assert.equal((await h.repo.readNote(h.root.path)).keptDetail.includes('Mine one, plain.'), true);
+});
+
+test('H2 edge: a fence with a "## " line inside a kept block, a Detail heading with the title of the kept section, and the same paragraph twice', async () => {
+  const h = await harness({ plan: goodPlan });
+  const fence = '```md\n## inside the fence\n\n## also inside\n```';
+  const old = `### ${KEPT_TITLE}\n\nUnder a heading named like the kept section.\n\n${fence}\n\nTwice, plain.\n\nTwice, plain.\n\n\`\`\`md\n## ${KEPT_TITLE}\n\nfenced title line\n\`\`\``;
+  await h.repo.updateNote(h.root.path, { detail: old });
+  await aiWrite(h, 'AI one');
+  const first = rawOf(h, h.root);
+  const kept = (await h.repo.readNote(h.root.path)).keptDetail;
+  for (const part of [fence, 'Under a heading named like the kept section.', 'fenced title line']) assert.equal(countOf(kept, part), 1, part);
+  assert.equal(countOf(kept, 'Twice, plain.'), 1, 'the same paragraph twice is kept once');
+  assert.equal(countOf(first, `\n## ${KEPT_TITLE}\n`), 2, 'the real kept heading, and the user\'s fenced line kept inside it');
+  assert.equal(countOf(ledgerApi.splitKeptSection(first).rest, `\n## ${KEPT_TITLE}\n`), 0, 'nothing of it is left outside the section');
+  // a later write adds to the same section and keeps the earlier text, with the fence still whole
+  await aiWrite(h, 'AI two');
+  const again = rawOf(h, h.root);
+  assert.equal(keptAfter(again), keptAfter(first));
+  await h.repo.updateNote(h.root.path, { detail: `${(await h.repo.readNote(h.root.path)).detail}\n\nAdded later, plain.` });
+  await aiWrite(h, 'AI three');
+  const last = (await h.repo.readNote(h.root.path)).keptDetail;
+  assert.ok(last.startsWith(kept) && last.includes('Added later, plain.'));
+  assert.equal(countOf(last, fence), 1);
+});
+
+test('H2 edge: a Detail the format step re-formats (the chart write) keeps its user blocks the user\'s', async () => {
+  const h = await harness({ plan: goodPlan });
+  const user = 'Mine  with   odd spacing.  \nsecond line';
+  await h.repo.updateNote(h.root.path, { detail: user });
+  await aiWrite(h, `AI block\n\n${user}`);
+  const { canonicalDetail } = load('ai/result-utils.ts');
+  const reformatted = canonicalDetail((await h.repo.readNote(h.root.path)).detail, 'en');
+  await h.repo.updateNote(h.root.path, { detail: reformatted, aiDetail: { keepDropped: false } });
+  await aiWrite(h, 'AI two');
+  assert.equal(countOf(keptAfter(rawOf(h, h.root)), 'Mine  with   odd spacing.'), 1, 'still protected after the re-format');
+});

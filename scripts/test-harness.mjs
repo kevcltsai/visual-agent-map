@@ -568,14 +568,15 @@ export function assertSourceUnchanged(expected, directory = root) {
   if (sourceFingerprint(directory) !== expected) throw new Error("Source changed during verification; rerun the harness before E2E.");
 }
 
-// Only reuse full CI for a clean, already-landed candidate whose locally built install artifacts
-// are byte-identical to the commit. The existing full-CI lookup rejects affected runs and fails closed.
+// Only reuse full CI for a clean, pushed candidate (main or a feature branch: the branch push's full run tests this exact sha)
+// whose locally built install artifacts are byte-identical to the commit. The existing full-CI lookup rejects affected runs and fails closed.
 // Any local edit (including generated output), missing proof or lookup failure retains targeted verification.
 export function greenInstallRun(directory = root, lookup = (dir, sha) => execFileSync("sh", ["scripts/find-green-ci-run.sh", sha], { cwd: dir, encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] }).trim()) {
   const git = (...args) => execFileSync("git", args, { cwd: directory, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   try {
     const sha = git("rev-parse", "HEAD");
-    if (!/^[0-9a-f]{40}$/.test(sha) || sha !== git("rev-parse", "refs/remotes/origin/main")) return null;
+    const pushed = () => Boolean(git("branch", "-r", "--contains", sha));
+    if (!/^[0-9a-f]{40}$/.test(sha) || !pushed()) return null;
     const clean = () => !git("status", "--porcelain", "--untracked-files=all") &&
       git("ls-files", "-v").split("\n").every(line => !line || line.startsWith("H "));
     if (!clean()) return null;
@@ -585,7 +586,7 @@ export function greenInstallRun(directory = root, lookup = (dir, sha) => execFil
     });
     if (!matches()) return null;
     const id = lookup(directory, sha);
-    if (!/^\d+$/.test(id || "") || git("rev-parse", "HEAD") !== sha || git("rev-parse", "refs/remotes/origin/main") !== sha || !clean() || !matches()) return null;
+    if (!/^\d+$/.test(id || "") || git("rev-parse", "HEAD") !== sha || !pushed() || !clean() || !matches()) return null;
     return { sha, id };
   } catch { return null; }
 }

@@ -593,7 +593,7 @@ test('--owner-idle-confirmed only goes with --update-current; --which-installed 
   assert.match(whichInstalled(vault), /commit: unknown \(main\.js changed after the recorded install\)/);
 });
 
-test('owner install reuses full CI only for the exact clean landed commit with matching artifacts', t => {
+test('session prep reuses full CI only for the exact clean pushed commit (main or a feature branch) with matching artifacts', t => {
   const { folder } = environment(t);
   const { main: checkout } = repoWithWorktree(folder);
   const git = (...args) => execFileSync('git', args, { cwd: checkout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -621,7 +621,11 @@ test('owner install reuses full CI only for the exact clean landed commit with m
   assert.equal(greenInstallRun(checkout, () => { writeFileSync(join(checkout, 'a.txt'), 'changed during lookup'); return '12345'; }), null);
   git('restore', 'a.txt');
   writeFileSync(join(checkout, 'a.txt'), 'new candidate'); git('commit', '-qam', 'ahead');
-  assert.equal(greenInstallRun(checkout, () => '12345'), null);
+  assert.equal(greenInstallRun(checkout, () => '12345'), null, 'an unpushed commit has no CI run of its own');
+  git('push', '-q', 'origin', 'HEAD:refs/heads/task/x');
+  const branchSha = git('rev-parse', 'HEAD');
+  assert.deepEqual(greenInstallRun(checkout, (_dir, candidate) => { assert.equal(candidate, branchSha); return '67890'; }), { sha: branchSha, id: '67890' }, 'a feature-branch full run for the exact sha counts');
+  assert.equal(greenInstallRun(checkout, () => { throw new Error('no full green CI'); }), null);
 });
 
 test('plain npm test (the whole suite) asks the local full-run gate first; a mode argument does not', async () => {

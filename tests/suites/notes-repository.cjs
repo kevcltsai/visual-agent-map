@@ -3377,3 +3377,91 @@ integrationTest('cleanAutoPreview is idempotent on hostile input (cleaning its o
     assert.equal(cleanAutoPreview(once, '正文', '摘要'), once, raw);
   }
 });
+
+// Security (second review): the safety step is last and context free; nothing is deleted after it.
+const NID = 'https://example.com/not-in-detail.png';
+const activeLeft = preview => {
+  // Whatever is left once the allowlisted images are taken out: no backtick, no tag or comment opener, no image start.
+  const rest = preview.replace(/!\[[^\[\]\n|`<>]*\]\(https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/a\/a1\/Alpha\.jpg\)/g, '').replace(/!\[\[local\.png\]\]/g, '');
+  return [/`/, /<[A-Za-z\/!?%]/, /<!--/, /!\[/].filter(re => re.test(rest)).map(String);
+};
+integrationTest('counterexample: inline code split across lines cannot become an inline query', async () => {
+  const { repo } = fixture();
+  for (const [index, raw] of ['`[^1]\n$= dv.pages()`', '`[^1]\n= this.file.name`', '`\n$= dv.pages()`'].entries()) {
+    const n = await topicNote(repo, `Split code ${index}`, 'model-a', `map-split${index}`);
+    await repo.updateNote(n.path, { summary: '結論', detail: '正文', autoPreview: `前文。\n\n${raw}\n\n後文。` });
+    const preview = (await repo.readNote(n.path)).preview;
+    assert.deepEqual(activeLeft(preview), [], `case ${index}: ${JSON.stringify(preview)}`);
+  }
+});
+integrationTest('counterexample: image forms the Markdown parser reads differently from a regex are never an active image outside the allowlist', async () => {
+  const { repo } = fixture();
+  const forms = [`![a[b]](${NID})`, `![x](${NID} 'title')`, `![x](${NID} (title))`, `![x]( ${NID})`, `![x\ny](${NID})`, `![x](<${NID}>)`, `![x](${NID} "t")`, `![x](${NID}\n)`, `![[${NID}]]`, `![[ghost.png|x]]`];
+  for (const [index, raw] of forms.entries()) {
+    const n = await topicNote(repo, `Image form ${index}`, 'model-a', `map-form${index}`);
+    await repo.updateNote(n.path, { summary: '結論', detail: `正文\n\n![圖](${IMG})`, autoPreview: `前文。\n\n${raw}\n\n後文。` });
+    const preview = (await repo.readNote(n.path)).preview;
+    assert.deepEqual(activeLeft(preview), [], `case ${index}: ${JSON.stringify(preview)}`);
+  }
+});
+integrationTest('counterexample: deeply nested footnote joins cannot outlast the cleaning (no fixed round limit)', async () => {
+  const { repo } = fixture(), n = await topicNote(repo, 'Nested joins');
+  let inner = '1'; for (let i = 0; i < 40; i++) inner = `[^${inner}]`;
+  await repo.updateNote(n.path, { summary: '結論', detail: '正文', autoPreview: `前文。\n\n<${inner}iframe src="https://evil.example/">\n\n\`${inner}$= dv.pages()\`\n\n後文。` });
+  assert.deepEqual(activeLeft((await repo.readNote(n.path)).preview), []);
+});
+integrationTest('generated: dangerous fragments mixed with footnotes, links and tags leave no backtick, tag or comment opener, and no image outside the allowlist; tables, bold, lists, math and allowlisted images stay', async () => {
+  const { repo } = fixture();
+  const fragments = ['`', '$= dv.pages()', '= x', '<', 'iframe src="https://evil.example/"', '!--', '-->', '![', 'x', '](', NID, ')', '[^1]', '[a](https://l.example)', '<a href="https://l.example">', '</a>', '<img src="' + NID + '">', '![[', ']]', 'ghost.png', '<%', '%>', '\n', '\n\n', '[ref]: ' + NID, '![r][ref]', '```', 'visual-agent-map:detail:end', 'vam-living-node:begin v1'];
+  let seed = 12345; const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const keep = `**粗體** 與 $a < b$ 與 $c>d$\n\n- 項目一\n- 項目二\n\n${TABLE}\n\n![圖](${IMG})\n\n![[local.png]]`;
+  for (let round = 0; round < 60; round++) {
+    let noise = ''; const count = 3 + Math.floor(rand() * 14);
+    for (let i = 0; i < count; i++) noise += fragments[Math.floor(rand() * fragments.length)];
+    const n = await topicNote(repo, `Generated ${round}`, 'model-a', `map-gen${round}`);
+    await repo.updateNote(n.path, { summary: '結論', detail: `正文\n\n![圖](${IMG})\n\n![[local.png]]`, autoPreview: `${noise}\n\n${keep}\n\n${noise}` });
+    const preview = (await repo.readNote(n.path)).preview;
+    assert.deepEqual(activeLeft(preview), [], `round ${round}: ${JSON.stringify(noise)} -> ${JSON.stringify(preview)}`);
+    if (preview) {
+      for (const need of ['**粗體**', '- 項目一', TABLE, `![圖](${IMG})`, '![[local.png]]']) assert.ok(preview.includes(need), `round ${round} lost ${need}`);
+      await repo.updateNote(n.path, { summary: '第二次', detail: '新' });
+      assert.equal((await repo.readNote(n.path)).preview, '第二次', `round ${round}: hash after a re-read`);
+    }
+  }
+});
+
+// Mermaid fences (backtick and tilde) in an autoPreview, at every nesting a renderer reads as a code block.
+for (const fence of ['```', '~~~']) {
+  for (const [place, prefix] of [['top level', ''], ['blockquote', '> '], ['callout', '> '], ['list item', '- ']]) {
+    integrationTest(`counterexample: an autoPreview Mermaid block (${fence}, ${place}) leaves no fence in the note and Detail and later sections stay the same after a second updateNote`, async () => {
+      const { repo, contents } = fixture(), n = await topicNote(repo, `Mermaid ${fence}${place}`.replace(/\W/g, ' '), 'model-a', `map-mm${fence.length}${place.length}${fence[0] === '~' ? 't' : 'b'}`);
+      const block = [`${fence}mermaid`, 'graph TD', 'A-->B', 'click A "https://evil.example"', fence].map(l => `${prefix}${l}`).join('\n');
+      await repo.updateNote(n.path, { summary: '結論', detail: '正文\n\n第二段', autoPreview: `前文。\n\n${place === 'callout' ? '> [!info] x\n' : ''}${block}\n\n後文。` });
+      const first = contents.get(n.path);
+      const preview = (await repo.readNote(n.path)).preview;
+      assert.doesNotMatch(preview, /`{3}|~{3}|^\s*(?:[>-]\s*)*mermaid/im, JSON.stringify(preview));
+      assert.match(preview, /前文。/);
+      const detailAt = text => text.slice(text.search(/^## (?:Detail|詳細內容)\s*$/m));
+      await repo.updateNote(n.path, { summary: '第二次' });
+      const second = contents.get(n.path);
+      assert.equal((await repo.readNote(n.path)).detail, '正文\n\n第二段');
+      assert.equal(detailAt(second), detailAt(first), 'Detail and everything after it are unchanged');
+    });
+  }
+}
+integrationTest('autoPreview keeps tables, bold, lists, several paragraphs, strike-through, 2~3 and math; the stored hash matches after a re-read', async () => {
+  const { repo } = fixture(), n = await topicNote(repo, 'Keeps formatting');
+  const raw = `**粗體** 與 ~~刪除~~ 與 2~3 與 $a < b$\n\n- 項目一\n- 項目二\n\n${TABLE}\n\n![圖](${IMG})\n\n第四段。`;
+  await repo.updateNote(n.path, { summary: '結論', detail: `正文\n\n![圖](${IMG})`, autoPreview: raw });
+  assert.equal((await repo.readNote(n.path)).preview, raw);
+  await repo.updateNote(n.path, { summary: '第二次', detail: '新' });
+  assert.equal((await repo.readNote(n.path)).preview, '第二次');
+});
+integrationTest('counterexample: runs of three or more tildes and a lone `<` that can open a tag become entities, not backslashes', async () => {
+  const { repo } = fixture(), n = await topicNote(repo, 'Tilde entity');
+  await repo.updateNote(n.path, { summary: '結論', detail: '正文', autoPreview: 'a ~~~ b ~~~~~ c <b>x</b> <!-- y' });
+  const preview = (await repo.readNote(n.path)).preview;
+  assert.doesNotMatch(preview, /~{3}|<[A-Za-z!/]|\\/);
+  assert.match(preview, /&#126;&#126;&#126;/);
+  assert.match(preview, /&lt;b>/);
+});

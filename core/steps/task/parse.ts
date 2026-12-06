@@ -245,12 +245,20 @@ export function parseAiResult(
     suggestions,
     visualReferences,
     // Optional: only non-empty text counts; absent, null, empty or any other type is no preview, never an error.
-    ...(typeof parsed.preview === "string" && parsed.preview.trim()
-      ? { preview: wikimediaThumbnails(parsed.preview.trim()) }
-      : {}),
+    ...previewResult(parsed.preview),
     ...(argumentEvidenceNeedIds
       ? { argumentEvidence: parseArgumentEvidence(parsed.argumentEvidence, argumentEvidenceNeedIds) }
       : {})
   };
   return result;
+}
+
+/** The optional preview: same Mermaid check as Detail; a throw or a bad value is no preview, never a failed reply. */
+function previewResult(value: unknown): { preview?: string } {
+  if (typeof value !== "string" || !value.trim()) return {};
+  try {
+    return { preview: wikimediaThumbnails(neutralizeUnsafeMermaid(value.trim())) };
+  } catch {
+    return {};
+  }
 }

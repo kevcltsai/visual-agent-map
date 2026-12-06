@@ -476,44 +476,72 @@ const LEGACY_PREVIEW_IMAGE = /^!\[[^\]]*\]\(https?:\/\/[^)\s]+\)$/;
 /** Longest AI preview that is written (characters); a longer one is cut at a paragraph boundary. */
 const AUTO_PREVIEW_MAX = 1200;
 const EMBED_WIKI = /!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]/g;
+/** One strict Markdown image (a `"title"` allowed) or one strict `![[target]]` embed: the only forms read as the same thing by every parser. */
+const STRICT_IMAGE = /!\[([^[\]\n]*)\]\(\s*(<[^<>\n]*>|[^\s()<>]*)\s*(?:"[^"\n]*")?\)/g;
+const STRICT_EMBED = /!\[\[([^[\]\n|]*)(?:\|[^[\]\n]*)?\]\]/g;
+const STRICT_ANY = new RegExp(`${STRICT_IMAGE.source}|${STRICT_EMBED.source}`, "g");
+/** An image address or embed target that can be written back as it is: no character that ends, nests or opens anything. */
+const SAFE_URL = /^(?:https?:\/\/)?[^\s()<>`[\]"'\\~:]+(?:\?[^\s()<>`[\]"'\\~]*)?$|^https?:\/\/[^\s()<>`[\]"'\\~]+$/;
+const SAFE_TARGET = /^[^[\]|`<>\\~:\n]+$/;
+const SLOT = "\uE000";
+const canonicalImage = (alt: string, url: string): string => `![${alt.replace(/[[\]|`<>\\\n\r]/g, "")}](${url})`;
 
 /**
- * The AI's longer preview, made safe to store: it keeps only images the final Detail already has (Markdown images by image
- * key, `![[…]]` by target), turns links into plain text, drops footnotes and code blocks, turns heading lines into bold, drops a
- * first paragraph equal to the summary and cuts at a paragraph boundary over 1200 characters. "" = nothing left to write.
- * The caller has already run neutralizeAiMarkdown on the text.
+ * The AI's longer preview, made safe to store. Method (nothing is deleted after step 3): (1) one readability pass (code
+ * fences, footnotes and link syntax out, headings to bold, a first paragraph equal to the summary out, cut at a paragraph
+ * boundary over 1200 characters); (2) only images the final Detail already has stay, each re-emitted in one canonical form;
+ * (3) over the whole remaining text every active opener (backtick, `[`, `]`, a `<` that can open a tag or comment, a run of
+ * three or more `~`) becomes an HTML entity; (4) neutralizeAiMarkdown on the whole result; (5) a fail-closed check: "" when
+ * anything active is left (the note then falls back to the summary).
  */
 export function cleanAutoPreview(raw: string, detail: string, summary: string): string {
-  const images = imageKeysIn(detail);
-  const embeds = new Set([...detail.matchAll(EMBED_WIKI)].map(match => match[1].trim()));
-  const strip = (text: string): string => {
-    const lines = text.split("\n");
+  // Allowlist: image key -> the address Detail has it under; embed targets of Detail.
+  const urls = new Map<string, string>();
+  {
+    const lines = detail.split("\n");
     const code = fencedLines(lines);
-    return lines
-      .filter((line, index) => !code[index] && !/^\s*\[[^\]\n]+\]:/.test(line))
-      .join("\n")
-      .replace(/!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]/g, (match, target: string) =>
-        embeds.has(target.trim()) ? match : ""
-      )
-      .replace(/!\[[^\]\n]*\]\((<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g, (match, url: string) =>
-        images.has(imageKey(url)) ? match : ""
-      )
-      .replace(/!\[[^[\]\n]*\](?:\[[^[\]\n]*\])?(?!\()/g, "")
-      .replace(/<img\b[^>]*>/gi, "")
-      .replace(/\[\^[^\]\n]+\]/g, "")
-      .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) => alias || target)
-      .replace(/(?<!!)\[([^\]\n]*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g, "$1")
-      .replace(/<\/?a(?:\s[^>]*)?>/gi, "");
-  };
-  // A deletion can join the text on both sides into new syntax (`![x[^1]](url)`, `<[^1]iframe>`): delete until nothing changes,
-  // and only then neutralize, so the stored text is what the neutralizer saw last.
-  let text = raw.replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n");
-  for (let round = 0; round < 20; round++) {
-    const next = strip(text);
-    if (next === text) break;
-    text = next;
+    lines.forEach((line, index) => {
+      if (code[index]) return;
+      for (const match of line.matchAll(new RegExp(STRICT_IMAGE.source, "g"))) {
+        const url = match[2].trim().replace(/^<(.*)>$/, "$1");
+        if (SAFE_URL.test(url) && !urls.has(imageKey(url))) urls.set(imageKey(url), url);
+      }
+    });
   }
-  text = text
+  const embeds = new Set(
+    [...detail.matchAll(EMBED_WIKI)]
+      .map(match => match[1].trim())
+      .filter(target => SAFE_TARGET.test(target) && !target.includes("//"))
+  );
+  const allowedUrls = new Set(urls.values());
+
+  // 1. Readability, one pass.
+  const lines = raw
+    .replace(/[\uE000\uE001]/g, "")
+    .replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n")
+    .split("\n");
+  // A code block is a closed fence pair with no blank line inside; an opener without such a closer stays as text (entities
+  // below), so a stray fence cannot swallow the paragraphs around it.
+  const code = lines.map(() => false);
+  for (let at = 0; at < lines.length; at++) {
+    const open = /^ {0,3}(`{3,}|~{3,})/.exec(lines[at]);
+    if (!open) continue;
+    for (let end = at + 1; end < lines.length && lines[end].trim(); end++) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(lines[end]);
+      if (!close || close[1][0] !== open[1][0] || close[1].length < open[1].length) continue;
+      for (let k = at; k <= end; k++) code[k] = true;
+      at = end;
+      break;
+    }
+  }
+  let text = lines
+    .filter((line, index) => !code[index] && !/^\s*\[[^\]\n]+\]:/.test(line))
+    .join("\n")
+    .replace(/\[\^[^\]\n]+\]/g, "")
+    .replace(/<img\b[^>]*>/gi, "")
+    .replace(/<\/?a(?:\s[^>]*)?>/gi, "")
+    .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) => alias || target)
+    .replace(/(?<!!)\[([^\]\n]*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g, "$1")
     .split("\n")
     .map(line => line.replace(/^\s{0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/, "**$1**"))
     .join("\n");
@@ -527,14 +555,50 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
     if (size > AUTO_PREVIEW_MAX) break;
     out.push(paragraph);
   }
-  // Last content step: neutralize (a topic card keeps its web pictures, which the allowlist above already limited), then no
-  // HTML comment is left, so no VAM section marker can be read back from the preview.
-  return out
-    .join("\n\n")
-    .split("\n")
-    .map(line => neutralizeAiMarkdown(line, { topicCard: true }))
-    .join("\n")
-    .replace(/<!--/g, "<\u200b!--");
+  text = out.join("\n\n");
+
+  // 2. Allowlisted images only, in canonical form; each takes a slot so the next step cannot touch it.
+  const kept: string[] = [];
+  text = text.replace(
+    STRICT_ANY,
+    (_m, alt: string | undefined, url: string | undefined, target: string | undefined) => {
+      if (url !== undefined) {
+        const key = imageKey(url);
+        const own = urls.get(key);
+        if (own === undefined) return "";
+        kept.push(canonicalImage(alt ?? "", own));
+        return SLOT;
+      }
+      const name = (target ?? "").trim();
+      if (!embeds.has(name)) return "";
+      kept.push(`![[${name}]]`);
+      return SLOT;
+    }
+  );
+
+  // 3. Every active opener in the rest, over the whole string, becomes an entity.
+  text = text
+    .replace(/`/g, "&#96;")
+    .replace(/\[/g, "&#91;")
+    .replace(/\]/g, "&#93;")
+    .replace(/<(?=[A-Za-z/!?%\uE000])/g, "&lt;")
+    .replace(/~{3,}/g, run => "&#126;".repeat(run.length));
+  let next = 0;
+  text = text.replace(/\uE000/g, () => kept[next++] ?? "");
+
+  // 4. neutralize the whole result (a no-op on what step 3 left; it is the existing safety net).
+  text = normalizePreviewText(neutralizeAiMarkdown(text, { topicCard: true }));
+
+  // 5. Fail closed.
+  const rest = text.replace(
+    STRICT_ANY,
+    (match, alt: string | undefined, url: string | undefined, target: string | undefined) => {
+      if (url !== undefined) return allowedUrls.has(url) && match === canonicalImage(alt ?? "", url) ? "" : "\uFFFF";
+      return embeds.has((target ?? "").trim()) && match === `![[${(target ?? "").trim()}]]` ? "" : "\uFFFF";
+    }
+  );
+  if (/[`[\]\uFFFF\uE000]|<[A-Za-z/!?%]|<!--|`{3}|~{3}|!\[/.test(rest)) return "";
+  return text;
 }
 
 /**

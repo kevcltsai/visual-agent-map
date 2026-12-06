@@ -79,3 +79,17 @@ test('preview: one call per request, with or without the flag', async () => {
   assert.equal((await ask({ notePreview: true }, reply({ preview: 'p' }))).calls.length, 1);
   assert.equal((await ask({}, reply({}))).calls.length, 1);
 });
+
+const unsafeBlock = (fence, prefix) => [`${fence}mermaid`, 'graph TD', 'A-->B', 'click A "https://evil.example"', fence].map(line => `${prefix}${line}`).join('\n');
+const PREFIXES = { 'top level': '', blockquote: '> ', callout: '> ', 'list item': '- ' };
+for (const fence of ['```', '~~~']) {
+  for (const [place, prefix] of Object.entries(PREFIXES)) {
+    test(`preview: an unsafe Mermaid block (${fence}, ${place}) is turned into text like Detail, and the reply still succeeds`, async () => {
+      const raw = `前文。\n\n${place === 'callout' ? '> [!info] x\n' : ''}${unsafeBlock(fence, prefix)}\n\n後文。`;
+      const { result } = await ask({ notePreview: true }, reply({ preview: raw }));
+      assert.ok(result.preview, 'the preview is still there');
+      assert.doesNotMatch(result.preview, /mermaid/i);
+      assert.equal(result.summary, 'S');
+    });
+  }
+}

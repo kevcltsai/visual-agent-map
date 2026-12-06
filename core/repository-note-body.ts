@@ -476,7 +476,6 @@ const LEGACY_PREVIEW_IMAGE = /^!\[[^\]]*\]\(https?:\/\/[^)\s]+\)$/;
 /** Longest AI preview that is written (characters); a longer one is cut at a paragraph boundary. */
 const AUTO_PREVIEW_MAX = 1200;
 const EMBED_WIKI = /!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]/g;
-const EMBED_IMAGE = /!\[[^\]\n]*\]\((<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g;
 
 /**
  * The AI's longer preview, made safe to store: it keeps only images the final Detail already has (Markdown images by image

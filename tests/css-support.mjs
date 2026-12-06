@@ -296,6 +296,15 @@ test("hover card: a paragraph of the markdown preview shows in full (no 3-line c
   assert.equal(bold.margin, "0");
   assert.equal(bold["font-size"], "inherit");
   assert.equal(bold["line-height"], "inherit");
+  const table = decls(".vam-hover-markdown table"), cell = decls(".vam-hover-markdown th");
+  assert.deepEqual(decls(".vam-hover-markdown td"), cell, "th and td share one rule");
+  assert.equal(table["border-collapse"], "collapse", "table cells share one border");
+  assert.equal(table.width, "100%", "no width change");
+  assert.equal(cell.padding, "4px 6px");
+  assert.equal(cell.border, "1px solid var(--background-modifier-border)");
+  assert.ok(!("text-align" in cell), "a Markdown column alignment (attribute or inline style) is not overridden for every cell");
+  assert.equal(decls('.vam-hover-markdown th:not([align]):not([style*="text-align"])')["text-align"], "left", "an unaligned header is left, not centred");
+  assert.ok(!("white-space" in cell) && !("word-break" in cell), "long cells still wrap");
   assert.match(decls(".vam-hover-card")["max-height"] ?? "", /^420px$/);
   assert.equal(decls(".vam-hover-card").overflow, "auto");
   assert.match(decls(".vam-hover-card p")["-webkit-line-clamp"], /^3$/, "other hover paragraphs keep the clamp");

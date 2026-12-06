@@ -498,6 +498,10 @@ test('owner-idle guard: a plan nobody applied or cancelled refuses; applied, can
   assert.match(reasons(t, one(pending)).join('\n'), /甲：最後一輪（第 1 輪）有待套用的計畫/);
   for (const state of ['applied', 'cancelled', 'stopped']) assert.deepEqual(reasons(t, one([...pending, { v: 1, type: 'plan', turn: 1, state, at: ago(58) }])), []);
   assert.deepEqual(reasons(t, one([...pending, { v: 1, type: 'event', turn: 1, kind: 'chain_end', reason: 'plan_cancelled', at: ago(58) }])), []);
+  // A plan left for more than 24 hours was abandoned and passes; one just inside the window still refuses.
+  assert.deepEqual(reasons(t, one([start(1, 24 * 60 + 2), end(1, 'plan', 24 * 60 + 1)])), []);
+  assert.match(reasons(t, one([start(1, 24 * 60), end(1, 'plan', 24 * 60 - 1)])).join('\n'), /待套用的計畫/);
+  assert.match(reasons(t, one([start(1, 24 * 60 + 2), { v: 1, type: 'turn_end', turn: 1, status: 'plan' }])).join('\n'), /待套用的計畫/);
   // Only the newest conversation of a map decides: an older one left on a plan does not refuse.
   assert.deepEqual(reasons(t, { records: { 'Mind Maps/甲': { '20261114-010000-old000': pending, '20261115-010000-new000': [start(1, 50), end(1, 'done', 49)] } } }), []);
   // Every map counts.

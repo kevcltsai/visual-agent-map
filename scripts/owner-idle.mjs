@@ -1,5 +1,5 @@
 // Read-only check that the owner is not using their testing vault, run before anything installs into it.
-// Any one of these refuses: the newest conversation of a map ends on a plan nobody applied or cancelled; an automatic
+// Any one of these refuses: the newest conversation of a map ends, within the last 24 hours, on a plan nobody applied or cancelled; an automatic
 // continuation is running (the newest turn is an automatic round, `auto`, with no `chain_end` after it); a `turn_start` in the last 15 minutes;
 // an AI call in ai-exchanges.json in the last 15 minutes. A file that cannot be read or parsed refuses too.
 // waitOwnerIdle (--wait-idle) re-checks every minute for up to an hour instead of refusing at once.
@@ -11,6 +11,8 @@ export const OWNER_IDLE_WINDOW_MS = 15 * 60 * 1000;
 // A turn or call that started but has not ended counts as running this long (a chain waits up to 30 minutes for research);
 // older unfinished ones are left behind by a crash and must not block installing for ever.
 export const OWNER_RUNNING_WINDOW_MS = 60 * 60 * 1000;
+// A plan left unapplied for longer than this was abandoned (the owner closed the map); it must not block installing for ever.
+export const OWNER_PENDING_PLAN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const SKIP = new Set([harnessConfigDir, ".vam-app", ".trash", ".git", "node_modules"]);
 
 export const taiwanTime = ms => `${new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ")} 台灣時間`;
@@ -63,7 +65,8 @@ export function ownerBusyReasons(vault, { now = Date.now(), requireQuietWindow =
       if (lastTurnStart > turnEnd && (time(lines[lastTurnStart].at) ?? now) >= running)
         reasons.push(`${map}：第 ${lines[lastTurnStart].turn} 輪（${taiwanTime(time(lines[lastTurnStart].at) ?? now)} 開始）還沒結束`);
       if (name !== newest) continue;
-      if (turnEnd >= 0 && lines[turnEnd].status === "plan" && chainEnd < turnEnd && lastIndex(line => line?.type === "plan") < turnEnd)
+      if (turnEnd >= 0 && lines[turnEnd].status === "plan" && chainEnd < turnEnd && lastIndex(line => line?.type === "plan") < turnEnd
+        && (time(lines[turnEnd].at) ?? now) >= now - OWNER_PENDING_PLAN_WINDOW_MS)
         reasons.push(`${map}：最後一輪（第 ${lines[turnEnd].turn} 輪）有待套用的計畫，還沒套用或取消`);
       // A turn the user typed after an automatic round ends that continuation even when an older build wrote no chain_end.
       const lastStart = lastIndex(line => line?.type === "turn_start");

@@ -53,12 +53,16 @@ export function cleanImageQuery(text: string): string {
 }
 
 /**
- * The words of the one picture search of a researched card: the parent card's title and this card's own, nothing else (no
+ * The words of the one picture search of a researched card: the parent card's title (shortened when long) and this card's own, nothing else (no
  * summary, note text, reference, instruction or word the model wrote). "" when this card's title is nothing after the cleaning.
  */
 export function researchImageQuery(parentTitle: string, title: string): string {
   const own = cleanImageQuery(title);
-  return own ? cleanImageQuery([cleanImageQuery(parentTitle), own].filter(Boolean).join(" ")) || own : "";
+  // A long parent title is shortened; this card's own title is never pushed out of the words.
+  const parent = cleanImageQuery(parentTitle)
+    .slice(0, Math.max(CHAT_IMAGE_QUERY_MAX - own.length - 1, 0))
+    .trim();
+  return own ? [parent, own].filter(Boolean).join(" ") : "";
 }
 
 /**

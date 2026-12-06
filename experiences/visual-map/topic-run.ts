@@ -37,7 +37,7 @@ import {
 } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
-import { dedupeImageEmbeds, imageKey, imageKeysIn } from "../../core/image-keys";
+import { dedupeImageEmbeds, imageKey, imageKeysIn, pictureLinksIn } from "../../core/image-keys";
 import { checkCounts, standardTemplate } from "../../ai/detail-templates";
 import { carryForwardSources } from "../../core/steps/task/carry-sources";
 import { keepDroppedContent } from "../../core/steps/task/merge-check";
@@ -1321,6 +1321,50 @@ export class TopicRuns {
   }
 
   /**
+   * One Stop-and-time-limit window for a long step after the write (the proofread, the picture search): `signal` ends with Stop or
+   * after `limit`; `watch` ends a call with it and keeps the call's own error; `why` names why it ended; `end` releases it.
+   */
+  private stopWindow(controller: AbortController, limit: number) {
+    const own = new AbortController();
+    let timedOut = false;
+    // `untilAborted` rewraps a rejection that is not an Error of this realm; the reason is read from the call's own error.
+    let thrown: unknown;
+    const stop = (): void => own.abort();
+    if (controller.signal.aborted) own.abort();
+    else controller.signal.addEventListener("abort", stop, { once: true });
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      own.abort();
+    }, limit);
+    return {
+      signal: own.signal,
+      watch: <T>(work: Promise<T>): Promise<T> =>
+        untilAborted(
+          own.signal,
+          work.catch(error => {
+            thrown = error;
+            throw error;
+          })
+        ),
+      error: (caught: unknown): unknown => thrown ?? caught,
+      why: (caught: unknown): "failed" | "timeout" | "stopped" | "budget" => {
+        const error = thrown ?? caught;
+        return controller.signal.aborted
+          ? "stopped"
+          : timedOut || isTimeoutError(error)
+            ? "timeout"
+            : isBudgetExhausted(error)
+              ? "budget"
+              : "failed";
+      },
+      end: (): void => {
+        window.clearTimeout(timer);
+        controller.signal.removeEventListener("abort", stop);
+      }
+    };
+  }
+
+  /**
    * The proofread and fix of a note the research just wrote (Standard and Deep): one proofread call, and a fix call only when it found
    * fixable problems. It never fails the research: whatever goes wrong leaves the written note as it is and is the `skipped` reason.
    * The proofread and the fix share one time limit (the AI task limit); Stop and the limit end them, and a late reply is dropped.
@@ -1347,36 +1391,12 @@ export class TopicRuns {
     const outcome: ResearchProofOutcome = { fixed: 0, marked: 0, unreadable: 0, noSources: false };
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
-    const own = new AbortController();
-    let timedOut = false;
-    const stop = (): void => own.abort();
-    if (controller.signal.aborted) own.abort();
-    else controller.signal.addEventListener("abort", stop, { once: true });
-    const timer = window.setTimeout(() => {
-      timedOut = true;
-      own.abort();
-    }, limit);
-    // `untilAborted` rewraps a rejection that is not an Error of this realm; the reason is read from the call's own error.
-    let thrown: unknown;
-    const watch = <T>(work: Promise<T>): Promise<T> =>
-      untilAborted(
-        own.signal,
-        work.catch(error => {
-          thrown = error;
-          throw error;
-        })
-      );
+    const own = this.stopWindow(controller, limit);
+    const watch = own.watch;
     const why = (caught: unknown): ProofSkipReason => {
-      const error = thrown ?? caught;
-      return controller.signal.aborted
-        ? "stopped"
-        : timedOut || isTimeoutError(error)
-          ? "timeout"
-          : isBudgetExhausted(error)
-            ? "budget"
-            : error instanceof Error && error.name === "BookStepError"
-              ? "bad_reply"
-              : "failed";
+      const reason = own.why(caught);
+      const error = own.error(caught);
+      return reason === "failed" && error instanceof Error && error.name === "BookStepError" ? "bad_reply" : reason;
     };
     // A little longer than what is left, so this run's own timer is the one that fires.
     const run = (): { signal: AbortSignal; admission: typeof context.admission; timeoutMs: number } => ({
@@ -1447,8 +1467,7 @@ export class TopicRuns {
       outcome.skipped = { phase, reason: why(error) };
       return outcome;
     } finally {
-      window.clearTimeout(timer);
-      controller.signal.removeEventListener("abort", stop);
+      own.end();
     }
   }
 
@@ -1528,40 +1547,36 @@ export class TopicRuns {
     admission: TaskContext["admission"];
     /** Called with the note as it is after the picture was written. */
     written?: (after: Note) => void;
-  }): Promise<ResearchImageOutcome> {
+  }): Promise<ResearchImageOutcome | undefined> {
     const { path, saved, options, controller, ports } = input;
     const outcome: ResearchImageOutcome = { added: false };
     const limit = ports.timeoutMs();
-    const own = new AbortController();
-    let timedOut = false;
-    const stop = (): void => own.abort();
-    if (controller.signal.aborted) own.abort();
-    else controller.signal.addEventListener("abort", stop, { once: true });
-    const timer = window.setTimeout(() => {
-      timedOut = true;
-      own.abort();
-    }, limit);
-    let thrown: unknown;
-    const watch = <T>(work: Promise<T>): Promise<T> =>
-      untilAborted(
-        own.signal,
-        work.catch(error => {
-          thrown = error;
-          throw error;
-        })
-      );
-    const why = (caught: unknown): "failed" | "timeout" | "stopped" | "budget" => {
-      const error = thrown ?? caught;
-      return controller.signal.aborted
-        ? "stopped"
-        : timedOut || isTimeoutError(error)
-          ? "timeout"
-          : isBudgetExhausted(error)
-            ? "budget"
-            : "failed";
-    };
+    const own = this.stopWindow(controller, limit);
+    const { watch, why } = own;
     try {
       if (own.signal.aborted) throw new Error("aborted");
+      // A note with a picture that loads (a local one needs no check) gets no search and no line. A dead picture stays as it is.
+      const pictures = pictureLinksIn(saved.detail);
+      if (pictures.local) return undefined;
+      if (pictures.web.length) {
+        let alive: ImageCandidate[] | undefined;
+        try {
+          alive = await watch(
+            ports.probe(
+              pictures.web.map(url => ({ title: "", url, source: "" })),
+              own.signal
+            )
+          );
+        } catch (error) {
+          if (own.signal.aborted) throw error;
+        }
+        if (alive?.length) return undefined;
+        // The check itself could not run: the picture may be fine, so no second one is added.
+        if (!alive || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+          outcome.skipped = "probe_failed";
+          return outcome;
+        }
+      }
       const repo = this.ports.repository()!;
       const map = options.map;
       const parentId = map?.nodes.find(node => node.path === path)?.parentId;
@@ -1617,8 +1632,7 @@ export class TopicRuns {
       outcome.skipped = why(error);
       return outcome;
     } finally {
-      window.clearTimeout(timer);
-      controller.signal.removeEventListener("abort", stop);
+      own.end();
     }
   }
 
@@ -2116,7 +2130,12 @@ export class TopicRuns {
             // The picture search: only when the setting is on for this run (a "no images" this time makes it off), the book never, and
             // only when the saved note has no working picture. One search, no retry; every depth, Brief included.
             const imagePorts = this.ports.image?.();
-            if (!options.pipeline && imagePorts && context.visualMode === "on" && !imageKeysIn(written.detail).size) {
+            if (
+              !options.pipeline &&
+              imagePorts &&
+              context.visualMode === "on" &&
+              !pictureLinksIn(written.detail).local
+            ) {
               const imageId = `image-${++this.proofProgressSeq}`;
               const shown = this.ports.progress();
               shown?.begin(path, imageId, Date.now(), used.model);
@@ -2139,17 +2158,19 @@ export class TopicRuns {
                 shown?.end(path, imageId);
               }
             }
-            options.queueCharts?.({
-              path,
-              saved: written,
-              context: writeContext,
-              detail: written.detail,
-              formatIssues: mode === "top" ? [] : result.formatIssues,
-              model: used.model,
-              language: context.outputLanguage ?? settings().language,
-              template: writeContext.detailTemplate,
-              ...(mode === "top" ? this.chartGuard(mode, composed.record) : {})
-            });
+            // Stop during the proofread or the picture search ends this card's AI work: no chart call starts after it.
+            if (!controller.signal.aborted)
+              options.queueCharts?.({
+                path,
+                saved: written,
+                context: writeContext,
+                detail: written.detail,
+                formatIssues: mode === "top" ? [] : result.formatIssues,
+                model: used.model,
+                language: context.outputLanguage ?? settings().language,
+                template: writeContext.detailTemplate,
+                ...(mode === "top" ? this.chartGuard(mode, composed.record) : {})
+              });
             options.done?.(result);
           };
         })

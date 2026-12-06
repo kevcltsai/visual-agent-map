@@ -2484,6 +2484,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.image_reason_locked": "筆記在找圖期間被鎖定",
   "ui.image_reason_gone": "卡片已不存在",
   "ui.image_reason_no_title": "卡片沒有標題",
+  "ui.image_reason_probe_failed": "無法檢查筆記裡原有的圖是否能顯示",
   "log.stage_adding_charts": "加入配圖",
   "error.ai_reply_missing_summary_0": "{0} 沒有回傳 summary 與 detail",
   "error.codex_reply_no_json": "Codex 回應中找不到完整 JSON object",

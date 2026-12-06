@@ -106,3 +106,23 @@ test('through fetchProofSources a refused page is unreadable and never thrown', 
   assert.equal(source.status, 'unreadable');
   assert.equal(source.text, '');
 });
+
+// M4: the page is decoded in its own charset; an unknown one, or text that is mostly broken, is unreadable.
+const BIG5 = [0xa4, 0xa4, 0xa4, 0xe5, 0xa4, 0xa4, 0xa4, 0xe5];
+const readsAs = async (headers, bytes) => {
+  const r = rig(sends(200, headers, [Buffer.from(bytes)]));
+  const [source] = await sourcesMod.fetchProofSources({ texts: ['x https://gov.example.org/p'], allowed: ['https://gov.example.org/p'], fetch: r.fetch, parseHtml: x => x });
+  return source;
+};
+test('M4: a Big5 page named in the header, or only in the meta tag, is read as Chinese', async () => {
+  const byHeader = await readsAs({ 'content-type': 'text/html; charset=big5' }, BIG5);
+  assert.equal(byHeader.status, 'read');
+  assert.equal(byHeader.text, '中文中文');
+  const meta = [...Buffer.from('<meta charset="big5">'), ...BIG5];
+  assert.equal((await readsAs({ 'content-type': 'text/html' }, meta)).text.endsWith('中文中文'), true);
+  assert.equal((await readsAs({ 'content-type': 'text/html' }, Buffer.from('<p>héllo</p>'))).text, '<p>héllo</p>');
+});
+test('M4: an unknown charset, or Big5 bytes read as UTF-8, is unreadable and never "read"', async () => {
+  assert.equal((await readsAs({ 'content-type': 'text/html; charset=x-nonsense-9' }, BIG5)).status, 'unreadable');
+  assert.equal((await readsAs({ 'content-type': 'text/html' }, BIG5)).status, 'unreadable');
+});

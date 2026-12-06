@@ -13,6 +13,24 @@ import { createSafeLookup, isPrivateAddress } from "./picture-transport";
 export const PAGE_MAX_REDIRECTS = 4;
 const REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
 
+/**
+ * The page's text in its own charset: the Content-Type header's, else the HTML meta tag's (read in the first 2 KB), else UTF-8.
+ * "" (nothing readable) for a charset the runtime does not know or for text that is mostly replacement characters.
+ */
+function pageText(bytes: Uint8Array, headers: Record<string, string>): string {
+  const named = (value: string): string | undefined => /charset\s*=\s*["']?([\w.:-]+)/i.exec(value)?.[1];
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 2048));
+  const label = named(headers["content-type"] ?? "") ?? /<meta\b[^>]*charset\s*=\s*["']?([\w.:-]+)/i.exec(head)?.[1];
+  let text: string;
+  try {
+    text = new TextDecoder(label ?? "utf-8").decode(bytes);
+  } catch {
+    return "";
+  }
+  const broken = text.split("\uFFFD").length - 1;
+  return broken > text.length * 0.05 ? "" : text;
+}
+
 type Request = typeof httpsRequest;
 /** One hop's answer: where to go next, or the page. */
 type Hop = { redirect: string } | { status: number; headers: Record<string, string>; bytes: Uint8Array };
@@ -119,7 +137,7 @@ export function createPageFetch(
           throw new Error("url");
         const result = await hop(url, request, lookup, stop.signal);
         if (!("redirect" in result)) {
-          const text = new TextDecoder().decode(result.bytes);
+          const text = pageText(result.bytes, result.headers);
           return {
             status: result.status,
             headers: result.headers,

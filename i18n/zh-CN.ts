@@ -2483,6 +2483,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.image_reason_locked": "笔记在找图期间被锁定",
   "ui.image_reason_gone": "卡片已不存在",
   "ui.image_reason_no_title": "卡片没有标题",
+  "ui.image_reason_probe_failed": "无法检查笔记里原有的图是否能显示",
   "log.stage_adding_charts": "加入配图",
   "error.ai_reply_missing_summary_0": "{0} 没有返回 summary 与 detail",
   "error.codex_reply_no_json": "Codex 响应中找不到完整 JSON object",

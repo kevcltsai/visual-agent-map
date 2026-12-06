@@ -122,69 +122,70 @@ export const noteProofStep: StepDefinition<NoteProofRequest, RawAiProof> = {
   parse: raw => parseAiProof(raw)
 };
 
-/** ok, problem and unverifiable are the proofreader's; not_checked is the program's: a source the sentence cites was unreadable or cut. */
-export type NoteVerdict = AiVerdict | "not_checked";
-export interface NoteCheck {
-  check: AiCheck;
-  verdict: NoteVerdict;
-}
+/** ok, problem and unverifiable are the proofreader's; not_checked is the program's: a source the sentence may rest on was unreadable or cut. */
+type NoteVerdict = AiVerdict | "not_checked";
 export interface NoteProof {
-  checks: NoteCheck[];
   /** Fixable problems (never a not-checked one, never a quote holding a link). */
   targets: AiFixTarget[];
   /** Sentences the program may mark: unverifiable facts, numbers and citations, only when some source was available. */
   unverifiable: AiCheck[];
-  counts: Record<NoteVerdict, number>;
   /** Sources that were unreadable or only partly included. */
   unreadable: number;
-  cut: number;
 }
 
 const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
-const lineOf = (text: string, quote: string): string => text.split("\n").find(line => line.includes(quote)) ?? "";
+const FOOTNOTE_USE = /\[\^([^\]\s]+)\](?!:)/g;
+
+/** The line of the note holding `quote`, with the definition line of every footnote that line uses (a footnote cites for its sentence). */
+function citingText(parts: Parts, chapter: number, quote: string): string {
+  const line = (parts[chapter - 1] ?? "").split("\n").find(item => item.includes(quote)) ?? "";
+  const lines = parts.flatMap(part => part.split("\n"));
+  const defined = [...line.matchAll(FOOTNOTE_USE)].flatMap(use => {
+    const head = `[^${use[1]}]:`;
+    return lines.filter(item => item.trimStart().startsWith(head));
+  });
+  return [line, ...defined].join("\n");
+}
 
 /**
  * The program's reading of a reply: the checks that survive the quote rule (`reviewAiProof`), at most 12 facts/numbers/citations and 5
- * fluency problems. A fact, number or citation judged problem or unverifiable on a sentence whose line cites an unreadable or cut
- * source is not_checked: it is never marked or changed. An ok on a fact or number with no source at all counts as unverifiable.
+ * fluency problems. A fact, number or citation judged problem or unverifiable on a sentence that cites an unreadable or cut source (on its
+ * line or through a footnote) is not_checked: never marked or changed. An unverifiable sentence that cites no source is not_checked too
+ * while any source is unreadable or cut. An ok on a fact or number with no readable source counts as unverifiable.
  */
 export function reviewNoteProof(raw: RawAiProof, parts: Parts, sources: readonly ProofSource[]): NoteProof {
   const review = reviewAiProof(raw, { body: [...parts], kinds: AI_NOTE_CHECK_KINDS });
   const readable = sources.some(source => source.status !== "unreadable");
   const short = sources.filter(source => source.status !== "read");
-  const checks: NoteCheck[] = [];
+  const kept: { check: AiCheck; verdict: NoteVerdict }[] = [];
   let facts = 0;
   let fluency = 0;
   for (const check of review.checks) {
     if (check.kind === "fluency") {
-      if (check.verdict === "problem" && ++fluency <= NOTE_PROOF_MAX_FLUENCY)
-        checks.push({ check, verdict: "problem" });
+      if (check.verdict === "problem" && ++fluency <= NOTE_PROOF_MAX_FLUENCY) kept.push({ check, verdict: "problem" });
       continue;
     }
     if (++facts > NOTE_PROOF_MAX_FACTS) continue;
     let verdict: NoteVerdict = check.verdict;
     if (verdict === "ok" && !readable && (check.kind === "fact" || check.kind === "number")) verdict = "unverifiable";
     if (verdict !== "ok" && check.kind !== "consistency") {
-      const line = lineOf(parts[(check.chapter ?? 1) - 1] ?? "", check.quote);
-      if (short.some(source => citesSource(line, source))) verdict = "not_checked";
+      const cited = citingText(parts, check.chapter ?? 1, check.quote);
+      const uncited = !sources.some(source => citesSource(cited, source));
+      if (short.some(source => citesSource(cited, source)) || (uncited && verdict === "unverifiable" && short.length))
+        verdict = "not_checked";
     }
-    checks.push({ check, verdict });
+    kept.push({ check, verdict });
   }
-  const counts: Record<NoteVerdict, number> = { ok: 0, problem: 0, unverifiable: 0, not_checked: 0 };
-  for (const item of checks) counts[item.verdict]++;
   return {
-    checks,
-    targets: fixTargetsOf(checks.filter(item => item.verdict === "problem").map(item => item.check)).filter(
+    targets: fixTargetsOf(kept.filter(item => item.verdict === "problem").map(item => item.check)).filter(
       target => !LINK_IN_QUOTE.test(target.quote)
     ),
     unverifiable: readable
-      ? checks
+      ? kept
           .filter(item => item.verdict === "unverifiable" && item.check.kind !== "consistency")
           .map(item => item.check)
       : [],
-    counts,
-    unreadable: sources.filter(source => source.status === "unreadable").length,
-    cut: short.length - sources.filter(source => source.status === "unreadable").length
+    unreadable: sources.filter(source => source.status === "unreadable").length
   };
 }
 
@@ -314,8 +315,6 @@ function addsNothing(edit: RawAiEdit, target: AiFixTarget): boolean {
 
 export interface NoteProofApplied extends NoteText {
   fixed: number;
-  /** Edits the program refused (not the quoted sentence, adds content, or `applyAiEdits` refused it). */
-  refused: number;
   marked: number;
 }
 
@@ -334,7 +333,6 @@ export function applyNoteProof(
 ): NoteProofApplied {
   const texts = [note.summary, note.detail];
   let fixed = 0;
-  let refused = 0;
   let marked = 0;
   const marker = translateNote(language, "note.proof_unverifiable");
   const markers = NOTE_LANGUAGES.map(locale => translateNote(locale, "note.proof_unverifiable"));
@@ -347,9 +345,6 @@ export function applyNoteProof(
     const result = applyAiEdits(texts[chapter - 1], targets, valid, { shown: shown[chapter - 1] });
     texts[chapter - 1] = result.text;
     fixed += result.applied;
-    refused +=
-      new Set(edits.filter(edit => targets.some(item => item.id === edit.id)).map(edit => edit.id)).size -
-      result.applied;
     for (const check of proof.unverifiable.filter(item => (item.chapter ?? 1) === chapter)) {
       const next = markAfter(texts[chapter - 1], check.quote, markers, marker);
       if (next !== undefined) {
@@ -358,5 +353,5 @@ export function applyNoteProof(
       }
     }
   }
-  return { summary: texts[0], detail: texts[1], fixed, refused, marked };
+  return { summary: texts[0], detail: texts[1], fixed, marked };
 }

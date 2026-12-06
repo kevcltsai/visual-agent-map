@@ -1,4 +1,6 @@
 import { fencedLines } from "../ai/markdown-blocks";
+import { socialVideoOf } from "./social-video";
+import { youtubeVideoId } from "./video-embeds";
 
 /**
  * The identity of an image link, so the same picture written twice is recognised. On upload.wikimedia.org a thumbnail
@@ -69,6 +71,30 @@ export function imageKeysIn(markdown: string, options: ScanOptions = {}): Set<st
     for (const match of line.matchAll(EMBED)) keys.add(imageKey(match[1]));
   });
   return keys;
+}
+
+const WIKI_PICTURE = /!\[\[[^\]\n|]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp)(?:\|[^\]\n]*)?\]\]/i;
+
+/**
+ * The pictures of a note's Detail by where they load from: `local` (a vault file, a relative path or a data link, so it needs no
+ * network) and `web` (the http(s) addresses). A video embed (YouTube, Facebook, Instagram) is no picture; code fences are skipped.
+ */
+export function pictureLinksIn(markdown: string): { local: boolean; web: string[] } {
+  const lines = markdown.split("\n");
+  const code = fencedLines(lines);
+  const web = new Set<string>();
+  let local = false;
+  lines.forEach((line, index) => {
+    if (code[index]) return;
+    if (WIKI_PICTURE.test(line)) local = true;
+    for (const match of line.matchAll(EMBED)) {
+      const link = match[1].trim().replace(/^<(.*)>$/, "$1");
+      if (youtubeVideoId(link) || socialVideoOf(link)) continue;
+      if (/^https?:\/\//i.test(link)) web.add(link);
+      else local = true;
+    }
+  });
+  return { local, web: [...web] };
 }
 
 /**

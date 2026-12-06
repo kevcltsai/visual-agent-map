@@ -310,3 +310,102 @@ test('completion lines of the picture search, single and batch, zh-TW and en', (
   assert.equal(researchImageLine([add, none]), 'Picture search: 1 cards got a picture, no suitable picture was found for 1 cards');
   setUiLanguage('zh-TW');
 });
+
+// B2: what counts as a picture already in the note.
+const YOUTUBE = '![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)';
+for (const [name, video] of [['YouTube', YOUTUBE], ['Facebook', '![](https://www.facebook.com/watch/?v=1234567890123)']])
+  test(`B2: a note with only a ${name} video is searched for a picture, and the video stays`, async () => {
+    const h = await harness({ detail: `${SENTENCE}\n\n${video}` });
+    await h.run();
+    assert.equal(h.log.search.length, 1);
+    assert.equal(h.log.probe.length, 1, 'only the search result is probed, the video is not');
+    const note = await h.note();
+    assert.ok(note.detail.includes(video) && note.detail.includes(EMBED));
+    assert.deepEqual(outcome(h), { added: true });
+  });
+
+test('B2: a note whose only web picture does not load is searched; the dead picture stays in the note', async () => {
+  const dead = `![old](<${brokenPicture}>)`;
+  const h = await harness({ detail: `${SENTENCE}\n\n${dead}`, probe: async found => found.filter(item => item.url !== brokenPicture) });
+  await h.run();
+  assert.equal(h.log.search.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.log.probe[0].map(item => item.url))), [brokenPicture], 'the note picture is probed first');
+  const note = await h.note();
+  assert.ok(note.detail.includes(dead) && note.detail.includes(EMBED));
+  assert.deepEqual(outcome(h), { added: true });
+});
+
+test('B2: a web picture that loads, or any local picture, means no search; a local one is not probed', async () => {
+  const alive = await harness({ detail: `${SENTENCE}\n\n![x](<https://img.example.org/own.jpg>)` });
+  await alive.run();
+  assert.equal(alive.log.search.length, 0);
+  assert.equal(alive.log.done[0].image, undefined, 'no line for a note that has its picture');
+  for (const local of ['![[tower.png]]', '![x](assets/tower.png)']) {
+    const h = await harness({ detail: `${SENTENCE}\n\n${local}`, probe: async () => [] });
+    await h.run();
+    assert.deepEqual([h.log.search.length, h.log.probe.length], [0, 0], local);
+  }
+});
+
+test('B2: the check of the note picture ends with the time limit and with Stop, and starts no search', async () => {
+  const slow = { detail: `${SENTENCE}\n\n![x](<${brokenPicture}>)` };
+  const timed = await harness({ ...slow, timeoutMs: 80, probe: (_found, signal) => forever(signal) });
+  await timed.run();
+  assert.equal(timed.log.search.length, 0);
+  assert.deepEqual(outcome(timed), { added: false, skipped: 'timeout' });
+  const h = await harness({ ...slow, probe: (_found, signal) => forever(signal) });
+  const handle = await startResearch(h.host, h.node, { map: h.mapDoc, request: { task: 'go', ...research }, done: r => h.log.done.push(r), notify() {}, queueCharts: job => h.log.charts.push(job) });
+  await until(() => h.log.probe.length === 1);
+  h.host.activeTasks.get(h.node.path).abort();
+  await handle.finished;
+  assert.equal(h.log.search.length, 0);
+  assert.deepEqual(outcome(h), { added: false, skipped: 'stopped' });
+  assert.equal(h.log.charts.length, 0);
+});
+
+test('B2: a check that cannot run adds no second picture and says so truthfully', async () => {
+  const h = await harness({ detail: `${SENTENCE}\n\n![x](<${brokenPicture}>)`, probe: async () => { throw new Error('offline'); } });
+  await h.run();
+  assert.equal(h.log.search.length, 0);
+  assert.equal(h.raw(), h.log.rawAtSearch ?? h.raw());
+  assert.equal((await h.note()).detail.includes(EMBED), false);
+  assert.deepEqual(outcome(h), { added: false, skipped: 'probe_failed' });
+  setUiLanguage('zh-TW');
+  assert.equal(researchImageLine([{ added: false, skipped: 'probe_failed' }]), '沒有找圖（無法檢查筆記裡原有的圖是否能顯示），筆記已保留');
+  setUiLanguage('en');
+  assert.equal(researchImageLine([{ added: false, skipped: 'probe_failed' }]), 'Not searched (the pictures already in the note could not be checked); the note is kept');
+});
+
+// M1: Stop ends the card's AI work, charts included; a proofread that ran out of time still gets its charts.
+test('M1: Stop during the picture search starts no chart call', async () => {
+  const h = await harness({ search: (_q, _m, signal) => forever(signal) });
+  const handle = await startResearch(h.host, h.node, { map: h.mapDoc, request: { task: 'go', ...research }, done: r => h.log.done.push(r), notify() {}, queueCharts: job => h.log.charts.push(job) });
+  await until(() => h.log.search.length === 1);
+  h.host.activeTasks.get(h.node.path).abort();
+  await handle.finished;
+  assert.equal(h.log.charts.length, 0);
+});
+test('M1: Stop during the proofread starts no chart call; a proofread that timed out or failed still gets them', async () => {
+  const stalled = async (kind) => {
+    const h = await harness({ proof: true });
+    h.host.proofPorts = { ...h.host.proofPorts, timeoutMs: () => (kind === 'timeout' ? 80 : 60_000),
+      aiCalls: () => ({ run: async (_p, options) => { h.log.order.push('proof'); if (kind === 'fail') throw new Error('boom'); return forever(options.signal); } }) };
+    const handle = await startResearch(h.host, h.node, { map: h.mapDoc, request: { task: 'go', ...research, visualMode: 'off' }, done: r => h.log.done.push(r), notify() {}, queueCharts: job => h.log.charts.push(job) });
+    if (kind === 'stop') { await until(() => h.log.order.includes('proof')); h.host.activeTasks.get(h.node.path).abort(); }
+    await handle.finished;
+    return h;
+  };
+  assert.equal((await stalled('stop')).log.charts.length, 0);
+  const timed = await stalled('timeout');
+  assert.equal(timed.log.charts.length, 1);
+  assert.equal(timed.log.done[0].proof.skipped.reason, 'timeout');
+  assert.equal((await stalled('fail')).log.charts.length, 1);
+});
+
+// L1
+test('L1: a long parent title is shortened, the card own title is kept whole', async () => {
+  const h = await harness({ parentTitle: 'Medieval ' + 'towns and cities '.repeat(10), title: 'Leaning Tower' });
+  await h.run();
+  const query = h.log.search[0].query;
+  assert.ok(query.endsWith(' Leaning Tower') && query.startsWith('Medieval') && query.length <= 80, query);
+});

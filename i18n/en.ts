@@ -2640,6 +2640,7 @@ export const en = {
   "ui.image_reason_locked": "the note was locked during the search",
   "ui.image_reason_gone": "the card no longer exists",
   "ui.image_reason_no_title": "the card has no title",
+  "ui.image_reason_probe_failed": "the pictures already in the note could not be checked",
   "log.stage_adding_charts": "Adding diagrams",
   "error.ai_reply_missing_summary_0": "{0} did not return a summary and detail",
   "error.codex_reply_no_json": "No complete JSON object was found in the Codex reply",

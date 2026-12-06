@@ -26,6 +26,25 @@ test('preview: the schema requires a preview, last, only when the request opts i
   }
 });
 
+test('preview: a new-findings update asks for the existing note too, in the prompt and the field description; a merge never does', async () => {
+  for (const language of ['en', 'zh-TW']) {
+    const of = async extra => (await promptsFor({ ...base, outputLanguage: language, notePreview: true, ...extra }, { language }))[0];
+    const only = language === 'en' ? /from detail alone/ : /只從 detail 濃縮/;
+    const whole = language === 'en' ? /not only the new findings/ : /不是只有新發現/;
+    const governs = language === 'en' ? /governs detail, not preview/ : /只管 detail，不管 preview/;
+    for (const extra of [{}, { updateMode: 'fresh' }, { mode: 'synthesize' }, { mode: 'merge' }, { mode: 'merge', updateMode: 'top' }]) {
+      const call = await of(extra);
+      assert.match(call.prompt, only, JSON.stringify(extra)); assert.match(call.schema.properties.preview.description, only);
+      assert.doesNotMatch(call.prompt, governs);
+    }
+    for (const extra of [{ updateMode: 'top' }, { mode: 'synthesize', updateMode: 'top' }]) {
+      const call = await of(extra);
+      assert.match(call.prompt, governs, JSON.stringify(extra)); assert.match(call.schema.properties.preview.description, whole);
+      assert.doesNotMatch(call.prompt, only);
+    }
+  }
+});
+
 test('preview: the prompt rule is added in both instruction languages and only when flagged', async () => {
   const [zh] = await promptsFor({ ...base, outputLanguage: 'zh-TW', notePreview: true }, { language: 'zh-TW' });
   const [zhPlain] = await promptsFor({ ...base, outputLanguage: 'zh-TW' }, { language: 'zh-TW' });

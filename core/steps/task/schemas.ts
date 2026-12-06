@@ -2,7 +2,9 @@ import type { TaskContext } from "../../../ai/types";
 import SummaryDescription from "./schema-summary-description.md";
 import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
-import { wantsNotePreview } from "./prompt-policy";
+import { inLanguage } from "../_shared/fragments";
+import { PREVIEW_DESCRIPTION, PREVIEW_TOP_DESCRIPTION } from "./fragments";
+import { previewCoversExistingNote, wantsNotePreview } from "./prompt-policy";
 import baseResponseSchema from "../../../response-schema.json";
 import { instructionLanguageOf, languagePromptName, translate, type ContentLanguage } from "../../../i18n";
 
@@ -113,7 +115,16 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
     return {
       schema: {
         ...responseSchema,
-        properties: { ...responseSchema.properties, preview: { type: "string" } },
+        properties: {
+          ...responseSchema.properties,
+          preview: {
+            type: "string",
+            description: inLanguage(
+              previewCoversExistingNote(context) ? PREVIEW_TOP_DESCRIPTION : PREVIEW_DESCRIPTION,
+              language
+            )
+          }
+        },
         required: [...responseSchema.required, "preview"]
       }
     };

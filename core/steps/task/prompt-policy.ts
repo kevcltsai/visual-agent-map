@@ -17,6 +17,11 @@ export function wantsNotePreview(context: TaskContext): boolean {
   );
 }
 
+/** Whether Detail returns only new findings (update mode `top`; a merge has no such mode), so the preview is also written from the existing note. */
+export function previewCoversExistingNote(context: TaskContext): boolean {
+  return context.updateMode === "top" && context.mode !== "merge";
+}
+
 /**
  * A Quick map research or expansion (not a helper request, not a count repair, not an intermediate extraction):
  * the model may answer from its own knowledge, so the source-safety and local-research texts are swapped for the Quick ones.

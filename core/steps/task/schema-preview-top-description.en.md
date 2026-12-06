@@ -1,0 +1,1 @@
+What the whole topic has converged to, not only the new findings, about 100–200 words: the first paragraph gives the main conclusions the topic already had, the new findings start in the second; when it compares options it must include a Markdown table (at most 3 columns and 5 rows)

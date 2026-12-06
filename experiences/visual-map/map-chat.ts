@@ -93,6 +93,8 @@ export interface MapChatLine {
   loud?: boolean;
   /** A failed line whose own Notice was already raised (an expansion that failed): the run end adds none. In memory only. */
   noticed?: boolean;
+  /** A research count line (proofread, picture search): the topic chat shows it with the answer, not only in the line list. */
+  tally?: boolean;
   /** The one card the line is about: the panel offers "Locate" while it is on the map. In memory only (the record drops it). */
   nodeId?: string;
 }

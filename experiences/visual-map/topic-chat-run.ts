@@ -183,6 +183,9 @@ export class TopicChatRun {
       );
       let sentence = result.reply.trim() || lines.map(line => line.text).join("\n");
       if (problems.length) sentence = [sentence, ...problems.map(line => line.text)].filter(Boolean).join("\n\n");
+      // The research count lines (proofread, picture search) belong to the answer even when the reply has its own words.
+      const counts = lines.filter(line => line.tally).map(line => line.text);
+      if (counts.length && result.reply.trim()) sentence = [sentence, counts.join(" ")].join("\n\n");
       if (refused) sentence = [sentence, t("ui.topic_chat_out_of_scope")].filter(Boolean).join("\n\n");
       if (!sentence) sentence = t("ui.topic_chat_result_unknown");
       if (controller.signal.aborted) this.settle(entry, t("ui.topic_chat_stopped"), live, false, "stopped", true);

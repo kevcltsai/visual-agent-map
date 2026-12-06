@@ -2295,6 +2295,35 @@ integrationTest('topic chat research-first: the unresearched leaves are research
   assert.deepEqual(steps.map(s => s.key), ['c', 'a', 'root']);
 });
 
+const PROOF = { fixed: 0, marked: 0, unreadable: 0, noSources: false };
+const proofText = t('ui.proof_prefix_0', t('ui.proof_clean')), imageText = t('ui.image_prefix_0', t('ui.image_added'));
+
+integrationTest('topic chat batch research shows the proofread and picture lines: research-first children, plan steps and research_standard', async () => {
+  // Research-first children of a synthesis.
+  const h = await harness(); h.flatten(); const calls = stubResearch(h);
+  h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
+  const load0 = h.view.hydrate;
+  h.view.hydrate = async () => { await load0(); h.view.notes.get(h.ids.a).status = 'completed'; h.view.notes.get(h.ids.b).status = 'error'; };
+  await h.view.hydrate();
+  await h.host('root').submit('synthesize', 'all'); await waitFor(() => calls.length === 1);
+  calls[0].done({ summary: 'S', detail: 'D', proof: PROOF, image: { added: true } }); calls[0].gate.resolve();
+  await waitFor(() => !h.entry('root').session.running);
+  assert.equal(h.entry('root').session.turns.at(-1).text, `${t('ui.topic_chat_synthesis_researched_first_0_1', 1, 2)} ${proofText} ${imageText}`);
+  // Plan steps of a research-first chain.
+  const c = await harness(); await deepen(c); stubChain(c);
+  const agent = c.view.runAgent;
+  c.view.runAgent = (node, done, ...rest) => agent(node, result => done({ ...result, proof: PROOF, image: { added: true } }), ...rest);
+  const text = await startDeep(c, 'research-first');
+  assert.ok(text.includes(t('ui.proof_prefix_0', t('ui.proof_clean'))) && text.includes(t('ui.image_prefix_0', t('ui.image_batch_added_0', 2))), `two researched leaves, as counts: ${text}`);
+  // A research_standard action: the lines come with the answer.
+  const a = await harness(); const acalls = stubResearch(a);
+  mockChat(a, answer([ACT.runMap('research_standard', [a.ids.a])], 'Researching.'));
+  await a.host('a').submit('ask', 'research it'); await waitFor(() => acalls.length === 1);
+  acalls[0].done({ summary: 'S', detail: 'D', proof: PROOF, image: { added: true } }); acalls[0].gate.resolve(); await finished(a);
+  const answerText = a.entry('a').session.turns.at(-1).text;
+  assert.ok(answerText.startsWith('Researching.') && answerText.includes(proofText) && answerText.includes(imageText), answerText);
+});
+
 integrationTest('topic chat chain: a stop in the middle writes nothing for the steps not run and says how far it got', async () => {
   const h = await harness(); await deepen(h);
   const { steps } = stubChain(h, key => { if (key === 'a') h.entry('root').controller.abort(); return key !== 'a'; });

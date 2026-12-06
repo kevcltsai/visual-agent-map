@@ -165,7 +165,8 @@ test('the consumers print the line: tally, map chat, notices and topic chat', ()
   assert.match(view, /if \(result\.proof\) \(web\.proof \?\?= \[\]\)\.push\(result\.proof\)/);
   const lines = view.slice(view.indexOf('function researchWebLines'), view.indexOf('function researchWebLines') + 700);
   assert.match(lines, /researchProofLine\(web\.proof \?\? \[\]\)/);
-  assert.equal((view.match(/researchWebLines\(web\)/g) ?? []).length, 3, 'selection notice, research-all notice and the map chat line all go through researchWebLines');
+  assert.equal((view.match(/researchWebLines\(web\)/g) ?? []).length, 5, 'selection notice, research-all notice, the map chat line, and topic chat\'s research_standard and synthesis all go through researchWebLines');
+  assert.equal((view.match(/tallyResearch\(/g) ?? []).length, 4, 'topic chat research_standard, research-first children and chain steps fill the tally (plus its definition)');
   assert.match(view, /researchProofLine\(result\.proof \? \[result\.proof\] : \[\]\)/);
 });
 

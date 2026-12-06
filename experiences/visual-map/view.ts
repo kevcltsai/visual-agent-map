@@ -1267,6 +1267,8 @@ interface SubtreeChainOutcome {
   rewritten: number;
   /** Topics below the root the root's integration reads. */
   read: number;
+  /** What the proofread and picture search of the cards its research steps wrote came to. */
+  web: ResearchWebTally;
 }
 /** What `applyMapChatActions` is given beyond the reply: the context the basis is judged by and where the started work is collected. */
 interface ChatApplyOptions {
@@ -1284,6 +1286,11 @@ interface ChatApplyOptions {
     rootId: string;
     run?: (action: Extract<MapChatAction, { kind: "run_map_action" }>, targets: string[]) => Promise<ChatOutcome>;
   };
+}
+/** Adds what the proofread and the picture search of one researched card came to (nothing for a card that was not written). */
+function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "proof" | "image"> | undefined): void {
+  if (result?.proof) (web.proof ??= []).push(result.proof);
+  if (result?.image) (web.image ??= []).push(result.image);
 }
 /** The line that says how many web searches a research batch made (none when the AI made no search). */
 function researchWebLines(web: ResearchWebTally): MapChatLine[] {
@@ -19138,6 +19145,7 @@ export class VisualAgentMapView extends ItemView {
         return (status === "idea" || status === "error") && !this.topicChatBusy(item);
       });
       let researchedFirst = 0;
+      const web: ResearchWebTally = chain?.web ?? { searches: 0 };
       if (toResearch.length) {
         // The subtopic researches take no additions (they are not this request): what is typed meanwhile waits, and goes
         // into the integration's text below, once.
@@ -19158,6 +19166,7 @@ export class VisualAgentMapView extends ItemView {
             oneTimeMediaFrom(text)
           );
           if (done.result) researchedFirst++;
+          tallyResearch(web, done.result);
         }
         if (controller.signal.aborted) {
           endHooks();
@@ -19218,11 +19227,14 @@ export class VisualAgentMapView extends ItemView {
         }
       );
       endHooks();
+      const webText = researchWebLines(web).map(line => line.text);
       if (written && chain) {
         const finished = unresearchedList(this.subtreePlanNodes(), node.id);
         this.settleTopicChat(
           entry,
-          t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1),
+          [t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1), ...webText].join(
+            " "
+          ),
           live,
           false,
           "done"
@@ -19230,9 +19242,12 @@ export class VisualAgentMapView extends ItemView {
       } else if (written)
         this.settleTopicChat(
           entry,
-          researchedFirst
-            ? t("ui.topic_chat_synthesis_researched_first_0_1", researchedFirst, children)
-            : t("ui.topic_chat_synthesis_done_0", children),
+          [
+            researchedFirst
+              ? t("ui.topic_chat_synthesis_researched_first_0_1", researchedFirst, children)
+              : t("ui.topic_chat_synthesis_done_0", children),
+            ...webText
+          ].join(" "),
           live,
           false,
           "done"
@@ -19300,7 +19315,8 @@ export class VisualAgentMapView extends ItemView {
       done: 0,
       total,
       rewritten: 0,
-      read: subtreeStats(plan, root.id).topics
+      read: subtreeStats(plan, root.id).topics,
+      web: { searches: 0 }
     };
     // Additions typed meanwhile are not for these steps: they wait and go into the root's integration, once.
     steers.live(false);
@@ -19337,6 +19353,7 @@ export class VisualAgentMapView extends ItemView {
             once
           );
           if (done.result) outcome.done++;
+          tallyResearch(outcome.web, done.result);
         } else {
           let written = false;
           await this.startSynthesis(
@@ -19554,6 +19571,7 @@ export class VisualAgentMapView extends ItemView {
     let reason = t("ui.map_chat_skip_unavailable");
     // True while `reason` is one chatExpand already told by a Notice.
     let noticed = false;
+    const web: ResearchWebTally = { searches: 0 };
     for (const id of targets) {
       if (signal.aborted) break;
       const target = this.map?.nodes.find(item => item.id === id);
@@ -19590,6 +19608,7 @@ export class VisualAgentMapView extends ItemView {
           reason = run.failure;
           noticed = false;
         }
+        tallyResearch(web, run.result);
       } else if (action.action === "expand") {
         // The reply came from the content model; the expansion is its own call on the tree model, which asks for its usage notice.
         const expanded: { outcome?: ChatExpandOutcome } = {};
@@ -19633,7 +19652,10 @@ export class VisualAgentMapView extends ItemView {
         if (written) done++;
       }
     }
-    return done ? { status: "done" } : { status: "failed", reason, ...(noticed ? { noticed } : {}) };
+    const lines = researchWebLines(web).map(line => line.text);
+    return done
+      ? { status: "done", ...(lines.length ? { web: lines } : {}) }
+      : { status: "failed", reason, ...(noticed ? { noticed } : {}) };
   }
   private topicChatOpenFor(entry: TopicChatEntry): boolean {
     return this.topicChatOpen?.entry === entry;
@@ -27383,6 +27405,8 @@ export class VisualAgentMapView extends ItemView {
     const lost = (): ChatOutcome =>
       skipped(!this.closed && !alive() ? "ui.map_chat_skip_stopped" : "ui.map_chat_skip_map_changed");
     const lines: MapChatLine[] = [];
+    /** The research count lines the topic chat's actions ran (they follow the action lines). */
+    const webLines: MapChatLine[] = [];
     const later: number[] = [];
     /** Positions of the actions that get no result line (`read_md_file`). */
     const hidden = new Set<number>();
@@ -27921,6 +27945,8 @@ export class VisualAgentMapView extends ItemView {
         }
       }
       lines[index] = this.chatTargetLine(this.chatLine(label, outcome), action, run, run.created.length);
+      if (outcome.status === "done" && outcome.web)
+        webLines.push(...outcome.web.map(text => ({ status: "done" as const, text, tally: true })));
     }
     // What each new card was built from, judged from what this round was shown (never asked of the model).
     if (options.context) {
@@ -27933,6 +27959,7 @@ export class VisualAgentMapView extends ItemView {
     }
     // One line per action (a continuation reads them by position); the chat window says the picture searches of the reply once.
     const all = [...lines].filter((_, index) => !hidden.has(index));
+    all.push(...webLines);
     // A book code is said in words (once each); the others stay a count.
     const bookWhy = {
       book_busy: "ui.map_chat_rejected_book_busy",

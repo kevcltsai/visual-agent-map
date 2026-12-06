@@ -485,8 +485,12 @@ const SAFE_URL = /^(?:https?:\/\/)?[^\s()<>`[\]"'\\~:]+(?:\?[^\s()<>`[\]"'\\~]*)
 const SAFE_TARGET = /^[^[\]|`<>\\~:\n]+$/;
 /** A reference definition whose target is an address, or a footnote definition: dropped. Any other `[x]: text` line is text. */
 const REFERENCE_DEFINITION = /^\s*\[\^[^\]\n]+\]:|^\s*\[[^\]\n]+\]:\s*(?:<[^>\n]*>|[A-Za-z][A-Za-z0-9+.-]*:\/\/\S*)/;
-/** A link label that is only a citation number: 1, [1], ^1, 1,2. */
-const CITATION_LABEL = /^(?:\^?\d{1,2}(?:\s*[,，、]\s*\d{1,2})*|\[\d{1,2}(?:\s*[,，、]\s*\d{1,2})*\])$/;
+/** A link label that is only a number (1, 1-3, [1], **1**, 2024) is shown in brackets: bare, it would join the number before it. */
+const linkText = (label: string): string => {
+  const shown = label.trim();
+  if (!/\d/.test(shown) || !/^[\d\s.,，、;；:–—*_^[\]-]+$/.test(shown)) return label;
+  return `[${shown.replace(/^\[(.*)\]$/, "$1")}]`;
+};
 /** The only tags kept as tags: lowercase, no attributes, a short single line of letters, digits, spaces and + - − = ( ) , . / . */
 const SUB_SUP = /<(sub|sup)>((?![^<]*[wW]{3}\.)[\p{L}\p{N} +\-−=(),./]{1,12})<\/\1>/gu;
 /** Code written back as literal text: every ASCII punctuation character (and an edge space) is an entity. */
@@ -576,16 +580,12 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
   ];
   if (mathSpans.some(match => /[`[\]\uE001]|<(?=[A-Za-z/!?%\uE000\uE001])/.test(match[0]))) return "";
 
-  // Conversions that keep the meaning. A link keeps its label, but a citation number is removed like a footnote reference;
+  // Conversions that keep the meaning. A link keeps its label, a number label in brackets;
   // an exact <sub>/<sup> tag is a slot; paired s/del become "~~"; any other tag stays and the escaping step shows it as text.
   text = text
     .replace(
       /(?<!!)\[((?:\[[^[\]\n]*\]|[^[\]\n])*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g,
-      (_m, label: string) => {
-        const shown = label.trim();
-        if (CITATION_LABEL.test(shown)) return "";
-        return /^[\d.,，\s]+$/.test(shown) && /\d/.test(shown) ? `[${shown}]` : label;
-      }
+      (_m, label: string) => linkText(label)
     )
     .replace(/\[\^[^\]\n]+\]/g, "")
     .replace(/<img\b[^>]*>/gi, "")
@@ -594,7 +594,9 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
     .replace(/<(s|del)>([^\s<>~](?:[^<>\n~]*[^\s<>~])?)<\/\1>/gi, "~~$2~~")
     .replace(/<\/?(?:b|i|em|strong|u|mark|small|kbd)>/gi, "")
     .replace(/<\/?a(?:\s[^>]*)?>/gi, "")
-    .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) => alias || target);
+    .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) =>
+      linkText(alias || target)
+    );
   // A slot counts as what it is written back as.
   const written = (value: string): number =>
     value.replace(

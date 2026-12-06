@@ -3705,15 +3705,20 @@ integrationTest('R2-M3: ordinary counts 0 to 10 in a merge preview are kept; per
 });
 
 // Review round 3.
-integrationTest('R3-B2: a link whose label is only a citation number is removed whole; a word label stays; other digit labels show in escaped brackets', () => {
+integrationTest('R3-B2/R4-M1: a link or wikilink whose label is only a number shows it in escaped brackets, never removed or joined to the text before it; a word label stays', () => {
   const { cleanAutoPreview } = load('core/repository-note-body.ts');
-  const clean = raw => cleanAutoPreview(raw, '', '');
-  assert.equal(clean('營收 1200[1](https://x.example/a)，成長 30%[2](https://x.example/b)'), '營收 1200，成長 30%');
-  for (const label of ['1', '[1]', '^1', '1,2', '[1,2]', '12'])
-    assert.equal(clean(`營收 1200[${label}](https://x.example/a)。`), '營收 1200。', label);
-  assert.equal(clean('見[重點](https://x.example/a)。'), '見重點。');
-  assert.equal(clean('營收[2024](https://x.example/a)與[1,200](https://x.example/b)'), '營收&#91;2024&#93;與&#91;1,200&#93;');
-  assert.equal(clean('見[123](https://x.example/a)後'), '見&#91;123&#93;後');
+  const clean = raw => cleanAutoPreview(raw, '', '').replace(/&#91;/g, '[').replace(/&#93;/g, ']');
+  const url = '(https://x.example/a)';
+  assert.equal(clean(`營收 1200[1]${url}，成長 30%[2]${url}`), '營收 1200[1]，成長 30%[2]');
+  for (const label of ['1', '12', '1,2', '1-3', '1;2', '**1**', '2024', '1,200', '123'])
+    assert.equal(clean(`營收 1200[${label}]${url}。`), `營收 1200[${label}]。`, label);
+  assert.equal(clean(`營收 1200[[1]]${url}。`), '營收 1200[1]。');
+  assert.equal(clean(`營收 1200[^1]${url}。`), '營收 1200。', 'a footnote label is dropped like a footnote reference');
+  assert.equal(clean(`營收 [12]${url} 億，排名第 [3]${url}`), '營收 [12] 億，排名第 [3]');
+  assert.equal(clean(`iOS [17]${url}`), 'iOS [17]');
+  assert.equal(clean('營收 1200[[1]]。'), '營收 1200[1]。');
+  assert.equal(clean('營收 1200[[note|1]]。'), '營收 1200[1]。');
+  assert.equal(clean(`見[重點]${url}與[[筆記|別名]]與[12 億]${url}。`), '見重點與別名與12 億。');
 });
 integrationTest('R3-M1: single-line code is literal text with every active character an entity, so it reads the same without the backticks', () => {
   const { cleanAutoPreview } = load('core/repository-note-body.ts');

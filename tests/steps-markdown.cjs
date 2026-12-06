@@ -95,6 +95,10 @@ test('web image search keeps https image and source links, drops invented or uns
     { title: 'Fried egg', imageUrl: 'https://example.org/egg.jpg', sourceUrl: 'https://example.org/eggs' },
     { title: 'Dup', imageUrl: 'https://example.org/egg.jpg', sourceUrl: 'https://example.org/other' },
     { title: 'Plain http', imageUrl: 'http://example.org/a.png', sourceUrl: 'https://example.org/a' },
+    { title: 'Local', imageUrl: 'https://localhost/a.png', sourceUrl: 'https://example.org/a' },
+    { title: 'Private', imageUrl: 'https://192.168.1.5/a.png', sourceUrl: 'https://example.org/a' },
+    { title: 'Creds', imageUrl: 'https://u:p@example.org/a.png', sourceUrl: 'https://example.org/a' },
+    { title: 'Loopback6', imageUrl: 'https://[::1]/a.png', sourceUrl: 'https://example.org/a' },
     { title: 'No source', imageUrl: 'https://example.org/b.png' },
     { title: 'Script', imageUrl: 'javascript:alert(1)', sourceUrl: 'https://example.org/c' },
     ...Array.from({ length: 8 }, (_, n) => ({ title: `n${n}`, imageUrl: `https://img.example/${n}.webp`, sourceUrl: `https://page.example/${n}` }))

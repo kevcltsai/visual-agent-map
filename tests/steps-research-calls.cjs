@@ -8,8 +8,8 @@ const S = require('./support.cjs');
 const { loadSource } = require('./support-replay.cjs');
 
 const M = loadSource(`
-export { researchCardCalls } from "./core/research-calls";
-export { planFor, estimateChatCalls } from "./core/map-chat-plan";
+export { researchCardCalls, styleMayRepairCounts } from "./core/research-calls";
+export { planFor, estimateChatCalls, mapChatCallsPerTask } from "./core/map-chat-plan";
 export { integrationCalls } from "./experiences/visual-map/subtree-plan";
 export { t, setUiLanguage } from "./i18n";
 `);
@@ -57,7 +57,7 @@ test('parity: no consumer keeps a number of its own; each reads researchCardCall
   assert.doesNotMatch(caseBody, /perTask|mapChatCallsPerTask/, 'a researched card is not counted as writing + chart');
   assert.match(read('experiences/visual-map/subtree-plan.ts'), /researchCardCalls\(/);
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /names\.length \* researchCardCalls\(this\.researchCallBasis\(\)\)/, 'the multi-select window gets the most it can make');
+  assert.match(view, /names\.length \* researchCardCalls\(this\.researchCallBasis\(\{\}, this\.selection\.state\.multiSelected\)\)/, 'the multi-select window gets the most it can make');
   assert.match(view, /integrationCalls\(stats, "quick", basis\)/);
   // The ports that used to hand over only the diagrams setting now hand over the whole basis.
   for (const file of ['experiences/visual-map/map-chat-chain-run.ts', 'experiences/visual-map/topic-chat-run.ts']) assert.match(read(file), /researchBasis\(\)/, file);
@@ -70,8 +70,8 @@ test('parity: no consumer keeps a number of its own; each reads researchCardCall
 test('confirmation texts say the most calls: Brief and Standard, pictures on and off (zh-TW, en)', () => {
   const cases = [['fast', true, 2], ['fast', false, 1], ['normal', true, 5], ['normal', false, 4]];
   for (const [lang, plural, intro] of [
-    ['zh-TW', n => `最多 ${n} 次 AI 呼叫`, n => `最多 ${n} 次 AI 呼叫。`],
-    ['en', n => `At most ${n} AI calls`, n => `at most ${n} AI calls.`]
+    ['zh-TW', n => `最多 ${n} 次 AI 呼叫（整理很長的參考文件另計）`, n => `最多 ${n} 次 AI 呼叫（整理很長的參考文件另計）。`],
+    ['en', n => `At most ${n} AI calls (condensing very long reference documents is extra)`, n => `at most ${n} AI calls (condensing very long reference documents is extra).`]
   ]) {
     M.setUiLanguage(lang);
     for (const [depth, images, perCard] of cases) {
@@ -83,10 +83,10 @@ test('confirmation texts say the most calls: Brief and Standard, pictures on and
     }
   }
   M.setUiLanguage('zh-TW');
-  assert.equal(M.t('ui.multi_research_intro', 4, 12, 20), '在背景研究已選的 4 個議題，最多同時 12 個。會使用 AI 額度，最多 20 次 AI 呼叫。');
-  assert.equal(M.t('ui.topic_chat_choice_quick_hint_0_1', 2, 7), '2 個子議題完整內容＋其餘議題的標題與摘要，最多 7 次 AI');
+  assert.equal(M.t('ui.multi_research_intro', 4, 12, 20), '在背景研究已選的 4 個議題，最多同時 12 個。會使用 AI 額度，最多 20 次 AI 呼叫（整理很長的參考文件另計）。');
+  assert.equal(M.t('ui.topic_chat_choice_quick_hint_0_1', 2, 7), '2 個子議題完整內容＋其餘議題的標題與摘要，最多 7 次 AI（很長的參考文件另計）');
   M.setUiLanguage('zh-CN');
-  assert.equal(M.t('ui.map_chat_plan_calls_0', 7), '最多 7 次 AI 调用');
+  assert.equal(M.t('ui.map_chat_plan_calls_0', 7), '最多 7 次 AI 调用（整理很长的参考文档另计）');
   M.setUiLanguage('en');
 });
 
@@ -95,4 +95,25 @@ test('the book keeps its own estimate: it does not read researchCardCalls and it
   assert.deepEqual([1, 2, 5, 20].map(bookEstimatedCalls), [26, 56, 131, 500]);
   assert.deepEqual([1, 2, 5, 20].map(bookEstimatedTokens), [910000, 1960000, 4585000, 17500000]);
   for (const file of ['core/book-pipeline/estimate.ts', 'experiences/visual-map/book-pipeline-start-modal.ts']) assert.doesNotMatch(read(file), /research-calls/, file);
+});
+
+test('a style with section counts can make one count repair call: the card, the chat, synthesis and integration estimates add it', () => {
+  const style = (over = {}) => ({ template: { sections: [{ count: { min: 3 } }] }, contextFields: {}, updateMode: 'append', ...over });
+  assert.equal(M.styleMayRepairCounts(style()), true);
+  assert.equal(M.styleMayRepairCounts(style({ template: { sections: [{}] } })), false, 'no count');
+  assert.equal(M.styleMayRepairCounts(style({ contextFields: { aiSections: 'decide' } })), false, 'AI decides the sections');
+  assert.equal(M.styleMayRepairCounts(style({ updateMode: 'top' })), false, 'top write-back');
+  for (const basis of BASES) {
+    const on = { ...basis, countRepair: true };
+    assert.equal(M.researchCardCalls(on), M.researchCardCalls(basis) + 1, JSON.stringify(basis));
+    assert.equal(M.estimateChatCalls([research(['a', 'b'])], { selectedCount: 0 }, on), 2 * (M.researchCardCalls(basis) + 1));
+    const stats = { directParents: 2, directUnresearchedLeaves: 3, parents: 5, unresearchedLeaves: 7 };
+    const leaf = M.researchCardCalls({ ...on, diagrams: false });
+    assert.equal(M.integrationCalls(stats, 'quick', on), 3 * 2 + 3 * leaf + 1);
+    assert.equal(M.integrationCalls(stats, 'bottom-up', on), 5 * 2 + 1);
+    assert.equal(M.integrationCalls(stats, 'research-first', on), 7 * leaf + 5 * 2 + 1);
+  }
+  assert.equal(M.mapChatCallsPerTask(true, true), 3); assert.equal(M.mapChatCallsPerTask(false, true), 2);
+  const synth = { kind: 'run_map_action', action: 'synthesize', nodeIds: [], title: '', goal: '', direction: '', mode: '' };
+  assert.equal(M.estimateChatCalls([synth], { selectedCount: 0 }, { diagrams: true, countRepair: true }), 3);
 });

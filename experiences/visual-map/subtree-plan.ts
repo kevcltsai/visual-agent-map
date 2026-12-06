@@ -104,9 +104,11 @@ export function integrationCalls(
   research: ResearchCallBasis = {}
 ): number {
   const leaf = researchCardCalls({ ...research, diagrams: false });
-  if (depth === "quick") return stats.directParents + stats.directUnresearchedLeaves * leaf + 2;
-  if (depth === "bottom-up") return stats.parents + 1;
-  return stats.unresearchedLeaves * leaf + stats.parents + 1;
+  // An integration step is one writing call, which a style with section counts may follow with a repair call.
+  const repair = research.countRepair ? 1 : 0;
+  if (depth === "quick") return (stats.directParents + 1) * (1 + repair) + stats.directUnresearchedLeaves * leaf + 1;
+  if (depth === "bottom-up") return stats.parents * (1 + repair) + 1;
+  return stats.unresearchedLeaves * leaf + stats.parents * (1 + repair) + 1;
 }
 
 /** Ids of the nodes that integrate their own subtopics, in run order, the root last. Deeper nodes first; siblings in map order. */

@@ -562,7 +562,7 @@ import {
   expandFailureLine
 } from "./map-chat";
 import { imageMarkdown, type ImageCandidate } from "../../core/image-candidates";
-import { researchCardCalls, type ResearchCallBasis } from "../../core/research-calls";
+import { researchCardCalls, styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
 import {
   chatNoteName,
   transcriptMarkdown,
@@ -5787,8 +5787,15 @@ export class VisualAgentMapView extends ItemView {
    * Keeps the valid proposals of a card research (refs of the tree it saw, cards as they were then) for the proposal list.
    * Nothing here changes the map; a locked card or a merge the merge window would refuse for its structure is not kept.
    */
-  private keepTreeProposals(drafts: TreeProposalDraft[], refs: Record<string, string>, shown: PlanNode[]): void {
-    if (!this.map) return;
+  private keepTreeProposals(
+    drafts: TreeProposalDraft[],
+    refs: Record<string, string>,
+    shown: PlanNode[],
+    mapId: string | undefined
+  ): void {
+    // Locks and merge checks read this pane's map; if the pane now shows another map (or none), the research's map is not
+    // at hand, so nothing is stored (never under another map). Staleness and locks are checked again at adoption.
+    if (!this.map || this.map.id !== mapId) return;
     const byId = new Map(shown.map(item => [item.id, item]));
     const tree = buildStructureReviewNodes(shown, id => ({
       title: byId.get(id)?.title ?? "",
@@ -21835,13 +21842,29 @@ export class VisualAgentMapView extends ItemView {
     return this.map ? { title: this.map.title, outputLanguage: this.map.outputLanguage } : undefined;
   }
   /** What decides the AI calls of a researched card as the settings are now (`once`: this request's own words for pictures win). */
-  private researchCallBasis(once: Partial<Pick<TaskOptions, "visualMode">> = {}): ResearchCallBasis {
+  private researchCallBasis(
+    once: Partial<Pick<TaskOptions, "visualMode">> = {},
+    ids?: Iterable<string>
+  ): ResearchCallBasis {
     const { researchDepth, addDiagramsAfterResearch } = this.plugin.settings;
     return {
       depth: researchDepth,
       diagrams: addDiagramsAfterResearch,
-      images: (once.visualMode ?? this.modeOptions().visualMode) === "on"
+      images: (once.visualMode ?? this.modeOptions().visualMode) === "on",
+      countRepair: this.stylesMayRepairCounts(ids)
     };
+  }
+  /** The worst note style of a run: any card's (`ids`, else every card of the map) or the default style of a new card has section counts. */
+  private stylesMayRepairCounts(ids?: Iterable<string>): boolean {
+    const language = this.plugin.settings.language;
+    const notes = ids ? [...ids].flatMap(id => this.notes.get(id) ?? []) : [...this.notes.values()];
+    try {
+      if (styleMayRepairCounts(this.noteStyles.runStyle({ kind: "topic", outputLanguage: language }))) return true;
+      return notes.some(note => styleMayRepairCounts(this.topicStyle(note, undefined, language)));
+    } catch {
+      // A style that cannot be read stops that run on its own message; no estimate is made from it.
+      return false;
+    }
   }
   /** What every research entry sends: the find-images, find-videos and research-depth settings (the only place they are read). */
   private modeOptions(): AiModeOptions {
@@ -22944,7 +22967,7 @@ export class VisualAgentMapView extends ItemView {
       this.app,
       names,
       // At most: every topic's worst case on the settings as they are now.
-      names.length * researchCardCalls(this.researchCallBasis()),
+      names.length * researchCardCalls(this.researchCallBasis({}, this.selection.state.multiSelected)),
       this.modelChoices(),
       request =>
         void (async () => {
@@ -31725,6 +31748,7 @@ export class VisualAgentMapView extends ItemView {
   ): Promise<AgentTaskHandle | null> {
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
+    const startMapId = this.map?.id;
     return this.plugin.topicRuns.start(node.path, "research", {
       ...this.writebackHooks(),
       ...(steer ? { steer } : {}),
@@ -31742,7 +31766,7 @@ export class VisualAgentMapView extends ItemView {
       ancestors: language => this.ancestorContext(node, language),
       ancestorPath: () => this.ancestorPathContext(node),
       mapTree: instruction => buildCardTree((shown = this.subtreePlanNodes()), node.id, instruction),
-      onTreeProposals: (drafts, refs) => this.keepTreeProposals(drafts, refs, shown),
+      onTreeProposals: (drafts, refs) => this.keepTreeProposals(drafts, refs, shown, startMapId),
       userTexts: () => this.userTextContext(node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {

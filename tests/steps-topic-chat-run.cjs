@@ -98,6 +98,14 @@ test('2 build fails after abort: stopped, no Notice', async () => {
   assert.ok(!names(r.log).includes('notice'));
 });
 
+test('2b declining the usage notice (build throws the cancel text): stopped, no Notice, no register, no AI call', async () => {
+  const r = rig({ build: async () => { throw new Error('AI task cancelled'); } });
+  await r.ask();
+  assert.equal(lastTurn(r).text, 'Stopped.');
+  assert.equal(lines(r)[0].status, 'stopped');
+  assert.ok(!names(r.log).includes('notice') && !names(r.log).includes('register') && !names(r.log).includes('request'));
+});
+
 test('3 normal reply: register before hooks.begin, unregister and hooks.end once each, key from taskKey', async () => {
   const r = rig();
   await r.ask();

@@ -194,12 +194,29 @@ test('view.keepTreeProposals: valid proposals are stored under the map id, locke
   view.map = map;
   view.notes = new Map(nodes.map(n => [n.id, { aiLocked: n.id === 'c' }]));
   const shown = nodes.map(n => ({ ...n, title: n.id.toUpperCase(), summary: '', researched: true }));
-  view.keepTreeProposals([draft('merge', 'n4', 'n2', []), draft('merge', 'n6', 'n2', []), draft('move', 'n3', 'n5', []), draft('add', 'n5', '', ['X']), draft('split', 'n4', '', ['P', 'Q']), draft('merge', 'n2', 'n4', [])], refs, shown);
+  view.keepTreeProposals([draft('merge', 'n4', 'n2', []), draft('merge', 'n6', 'n2', []), draft('move', 'n3', 'n5', []), draft('add', 'n5', '', ['X']), draft('split', 'n4', '', ['P', 'Q']), draft('merge', 'n2', 'n4', [])], refs, shown, 'map-1');
   // merge b into a: siblings, kept. merge b1 into a: different parents, refused. move a1 under locked c: refused. add under locked c: refused; a sibling merge the other way is kept.
   assert.deepEqual(plain(store.get('map-1')).map(p => [p.kind, p.targetId]), [['merge', 'b'], ['split', 'b'], ['merge', 'a']]);
-  view.keepTreeProposals([draft('move', 'n3', 'n4', [])], refs, shown);
+  view.keepTreeProposals([draft('move', 'n3', 'n4', [])], refs, shown, 'map-1');
   assert.equal(store.get('map-1').length, 4);
   assert.equal(JSON.stringify(map), before);
-  view.keepTreeProposals([draft('move', 'n3', 'n4', [])], refs, shown);
+  view.keepTreeProposals([draft('move', 'n3', 'n4', [])], refs, shown, 'map-1');
   assert.equal(store.get('map-1').length, 4);
+});
+
+test('view.keepTreeProposals: a pane that shows another map, no map, or the same map reopened', () => {
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const mk = id => ({ id, nodes: nodes.map(n => ({ ...n, x: 0, y: 0, path: `${n.id}.md` })), viewport: {} });
+  const store = new Map();
+  const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: store, views: () => [] });
+  view.notes = new Map(nodes.map(n => [n.id, { aiLocked: false }]));
+  const shown = nodes.map(n => ({ ...n, title: n.id.toUpperCase(), summary: '', researched: true }));
+  const keep = () => view.keepTreeProposals([draft('merge', 'n4', 'n2', [])], refs, shown, 'map-A');
+  view.map = mk('map-B'); keep();
+  assert.equal(store.size, 0, 'map B open: nothing stored under B or A');
+  view.map = null; keep();
+  assert.equal(store.size, 0, 'pane closed');
+  view.map = mk('map-A'); keep();
+  assert.equal(store.get('map-A').length, 1, 'same map reopened is stored under A');
+  assert.equal(store.has('map-B'), false);
 });

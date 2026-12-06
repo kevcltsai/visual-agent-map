@@ -105,7 +105,7 @@ integrationTest('multi-select research dialog: the line says each topic keeps it
   const models = { list: () => [], watch: () => () => {} };
   const modal = new MultiResearchModal({}, ['A', 'B'], 8, models, request => submitted.push(request));
   modal.open();
-  assert.equal(find(modal.contentEl, i => hasCls(i, 'vam-modal-intro')).text, 'Research 2 selected topics in the background, up to 12 at a time. This uses AI quota: at most 8 AI calls.', 'the intro says the most AI calls the batch makes');
+  assert.equal(find(modal.contentEl, i => hasCls(i, 'vam-modal-intro')).text, 'Research 2 selected topics in the background, up to 12 at a time. This uses AI quota: at most 8 AI calls (condensing very long reference documents is extra).', 'the intro says the most AI calls the batch makes');
   // The separate "Writing tone" select is gone: the tone comes with the chosen note style.
   assert.equal(byLabel(modal.contentEl, 'Writing tone'), undefined);
   assert.equal(styleLine(modal.contentEl), "Note style: Each topic's own setting");

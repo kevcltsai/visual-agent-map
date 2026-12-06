@@ -376,6 +376,36 @@ test('B2: a check that cannot run adds no second picture and says so truthfully'
   assert.equal(researchImageLine([{ added: false, skipped: 'probe_failed' }]), 'Not searched (the pictures already in the note could not be checked); the note is kept');
 });
 
+test('B2: only https public addresses are probed, at most six; a filtered or capped one leaves the state unknown', async () => {
+  const bad = ['http://img.example.org/a.png', 'https://localhost/b.png', 'https://192.168.1.5/c.png', 'https://user:pw@img.example.org/d.png', 'https://[::1]/e.png'];
+  const good = Array.from({ length: 7 }, (_, i) => `https://img.example.org/g${i}.png`);
+  const embeds = urls => urls.map((u, i) => `![p${i}](<${u}>)`).join('\n\n');
+  const run = async urls => {
+    const h = await harness({ detail: `${SENTENCE}\n\n${embeds(urls)}`, probe: async () => [] });
+    await h.run();
+    return h;
+  };
+  const filtered = await run([...bad, good[0]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(filtered.log.probe[0].map(item => item.url))), [good[0]], 'only the public https address reaches the probe');
+  assert.equal(filtered.log.search.length, 0);
+  assert.deepEqual(outcome(filtered), { added: false, skipped: 'probe_failed' });
+  const capped = await run(good);
+  assert.deepEqual(JSON.parse(JSON.stringify(capped.log.probe[0].map(item => item.url))), good.slice(0, 6));
+  assert.deepEqual(outcome(capped), { added: false, skipped: 'probe_failed' });
+  const exact = await run(good.slice(0, 6));
+  assert.equal(exact.log.search.length, 1, 'all probed and none loads: the search runs');
+});
+
+test('B2: a probe that returns nothing while offline adds no picture and says probe_failed', async () => {
+  const h = await harness({ detail: `${SENTENCE}\n\n![x](<${brokenPicture}>)`, probe: async () => [] });
+  // The run module of this test sees a browser that is offline.
+  const offline = S.load('experiences/visual-map/topic-run.ts', { obsidian }, { navigator: { onLine: false } });
+  h.host.topicRuns = new offline.TopicRuns(h.host.topicRuns.ports);
+  await h.run();
+  assert.equal(h.log.search.length, 0);
+  assert.deepEqual(outcome(h), { added: false, skipped: 'probe_failed' });
+});
+
 // M1: Stop ends the card's AI work, charts included; a proofread that ran out of time still gets its charts.
 test('M1: Stop during the picture search starts no chart call', async () => {
   const h = await harness({ search: (_q, _m, signal) => forever(signal) });

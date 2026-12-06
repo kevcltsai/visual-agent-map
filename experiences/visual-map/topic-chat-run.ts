@@ -202,7 +202,9 @@ export class TopicChatRun {
         );
     } catch (error) {
       end();
-      const stopped = controller.signal.aborted;
+      // Declining the usage notice throws the cancel text: that reads as not sent, like a Stop, and is no failure.
+      const stopped =
+        controller.signal.aborted || (error as { message?: unknown } | null)?.message === t("ui.ai_task_cancelled");
       this.settle(
         entry,
         stopped ? t("ui.topic_chat_stopped") : t("ui.topic_chat_failed_0", this.ports.errorText(error).text),

@@ -209,8 +209,9 @@ export function researchTargetsOf(actions: readonly MapChatAction[], selectedCou
   return research;
 }
 
-/** Calls one synthesis makes on its own: the main call, then (when diagrams are on) the diagram call. A researched card is counted by `researchCardCalls`. */
-export const mapChatCallsPerTask = (diagrams: boolean): number => (diagrams ? 2 : 1);
+/** Calls one synthesis makes on its own: the main call, then (when diagrams are on) the diagram call, then (a style with section counts) the count repair. A researched card is counted by `researchCardCalls`. */
+export const mapChatCallsPerTask = (diagrams: boolean, countRepair = false): number =>
+  (diagrams ? 2 : 1) + (countRepair ? 1 : 0);
 
 const isFindImages = (action: MapChatAction): boolean =>
   action.kind === "run_map_action" && action.action === "find_images";
@@ -230,7 +231,7 @@ export function estimateChatCalls(
   context: Pick<PlanContext, "selectedCount"> & Partial<Pick<PlanContext, "parents">>,
   options: ResearchCallBasis = {}
 ): number {
-  const perTask = mapChatCallsPerTask(options.diagrams !== false);
+  const perTask = mapChatCallsPerTask(options.diagrams !== false, options.countRepair === true);
   let calls = 0;
   let selection = context.selectedCount;
   for (const action of actions) {

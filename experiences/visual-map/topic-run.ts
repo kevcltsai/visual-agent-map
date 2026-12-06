@@ -11,6 +11,7 @@ import type { ProofSkipReason, ResearchProofOutcome } from "../../core/steps/res
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 import { imageMarkdown, noteImageLink, type ImageCandidate } from "../../core/image-candidates";
 import { cleanImageTitle, researchImageQuery } from "./chat-image-finder";
+import { allowedUrl } from "../../core/argument-map/source-proof";
 import { fetchProofSources } from "../../core/steps/research-proof/sources";
 import { applyNoteProof, proofBody, runNoteFix, runNoteProof } from "../../core/steps/research-proof/step";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
@@ -1560,10 +1561,13 @@ export class TopicRuns {
       if (pictures.local) return undefined;
       if (pictures.web.length) {
         let alive: ImageCandidate[] | undefined;
+        // An address the model or a page wrote is requested only when it is https and passes the page fetch's check; at most six.
+        const safe = pictures.web.filter(url => url.startsWith("https://") && allowedUrl(url));
+        const probed = safe.slice(0, 6);
         try {
           alive = await watch(
             ports.probe(
-              pictures.web.map(url => ({ title: "", url, source: "" })),
+              probed.map(url => ({ title: "", url, source: "" })),
               own.signal
             )
           );
@@ -1571,8 +1575,12 @@ export class TopicRuns {
           if (own.signal.aborted) throw error;
         }
         if (alive?.length) return undefined;
-        // The check itself could not run: the picture may be fine, so no second one is added.
-        if (!alive || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+        // The check itself could not run, or not every picture was checked: the picture may be fine, so no second one is added.
+        if (
+          !alive ||
+          probed.length < pictures.web.length ||
+          (typeof navigator !== "undefined" && navigator.onLine === false)
+        ) {
           outcome.skipped = "probe_failed";
           return outcome;
         }

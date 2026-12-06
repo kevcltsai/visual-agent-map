@@ -1039,7 +1039,7 @@ integrationTest('tree proposals: arriving and opening the window never change th
   const h = await treeHarness([]);
   const before = await h.mapText();
   const shown = h.view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId, title: n.id, summary: '', researched: true }));
-  h.view.keepTreeProposals([{ kind: 'add', ref: 'n1', toRef: '', titles: ['New'], reason: 'r' }], { n1: h.ids.root }, shown);
+  h.view.keepTreeProposals([{ kind: 'add', ref: 'n1', toRef: '', titles: ['New'], reason: 'r' }], { n1: h.ids.root }, shown, 'map-a');
   assert.equal(h.store.get('map-a').length, 1);
   assert.equal(await h.mapText(), before);
   const w = h.open(); w.modal.close();

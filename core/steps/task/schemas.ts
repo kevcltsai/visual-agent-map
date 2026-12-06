@@ -2,7 +2,7 @@ import type { TaskContext } from "../../../ai/types";
 import SummaryDescription from "./schema-summary-description.md";
 import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
-import { outlineWanted } from "./prompt-policy";
+import { mapTreeWanted, outlineWanted } from "./prompt-policy";
 import baseResponseSchema from "../../../response-schema.json";
 import { instructionLanguageOf, languagePromptName, translate, type ContentLanguage } from "../../../i18n";
 
@@ -11,7 +11,27 @@ export interface TaskResponseShape {
   schema: unknown;
   /** Argument-evidence contract: the need ids the reply may cite (from the request, never from the reply). */
   argumentEvidenceNeedIds?: string[];
+  /** The reply carries `treeProposals` (a card research with the map tree). */
+  treeProposals?: true;
 }
+
+/** Up to three proposals to improve the map; every field is required (unused ones empty) so strict schema modes accept it. */
+const TREE_PROPOSALS_SCHEMA = {
+  type: "array",
+  maxItems: 3,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      kind: { type: "string", enum: ["merge", "split", "move", "add"] },
+      ref: { type: "string" },
+      toRef: { type: "string" },
+      titles: { type: "array", maxItems: 4, items: { type: "string" } },
+      reason: { type: "string" }
+    },
+    required: ["kind", "ref", "toRef", "titles", "reason"]
+  }
+};
 
 /** Reply schema of the argument-evidence contract: the usual summary and detail plus one entry per answered need. */
 function argumentEvidenceSchema(responseSchema: typeof baseResponseSchema, needIds: readonly string[]): unknown {
@@ -107,14 +127,19 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
-  // A card research with the map tree (standard and deep) writes its plan first: the program ignores the field.
-  if (outlineWanted(context))
-    return {
-      schema: {
-        ...responseSchema,
-        properties: { outline: { type: "string" }, ...responseSchema.properties },
-        required: ["outline", ...responseSchema.required]
-      }
-    };
-  return { schema: responseSchema };
+  if (!mapTreeWanted(context)) return { schema: responseSchema };
+  // A card research with the map tree may propose map changes; at standard and deep it writes its plan first (the program ignores the outline).
+  const planned = outlineWanted(context);
+  return {
+    schema: {
+      ...responseSchema,
+      properties: {
+        ...(planned ? { outline: { type: "string" } } : {}),
+        ...responseSchema.properties,
+        treeProposals: TREE_PROPOSALS_SCHEMA
+      },
+      required: [...(planned ? ["outline"] : []), ...responseSchema.required, "treeProposals"]
+    },
+    treeProposals: true
+  };
 }

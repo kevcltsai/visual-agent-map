@@ -74,13 +74,56 @@
         ],
         "additionalProperties": false
       }
+    },
+    "treeProposals": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "merge",
+              "split",
+              "move",
+              "add"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "toRef": {
+            "type": "string"
+          },
+          "titles": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "toRef",
+          "titles",
+          "reason"
+        ]
+      }
     }
   },
   "required": [
     "summary",
     "detail",
     "suggestions",
-    "visualReferences"
+    "visualReferences",
+    "treeProposals"
   ],
   "additionalProperties": false
 }

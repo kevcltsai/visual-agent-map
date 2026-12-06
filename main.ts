@@ -158,6 +158,7 @@ import { AiExchangeLog } from "./ai-exchange-log";
 import { AiUsageStore } from "./core/ai-usage-store";
 import { VaultWriteRecovery } from "./core/vault-write-recovery";
 import { PendingSuggestions } from "./pending-suggestions";
+import { isTreeProposal, type TreeProposal } from "./core/steps/structure-review/tree-proposals";
 import { KfOperationStore } from "./core/kf-operation-store";
 import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
@@ -1165,6 +1166,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Suggestions awaiting a decision; onload replaces it with the persisted store, {@link topicRuns} reads whichever is current. */
   pendingSuggestions: Map<string, Suggestion[]> = new Map();
+  /** Proposals to improve a map that card researches made, keyed by map id; kept for the proposal list. */
+  pendingTreeProposals: Map<string, TreeProposal[]> = new Map();
   /** Receipts of Knowledge Flow create operations (kf-operations.json); null when the plugin folder is not writable. */
   kfOperations: KfOperationStore | null = null;
   readonly pendingResearchOptions = new Map<string, TaskOptions>();
@@ -1578,6 +1581,17 @@ export default class VisualAgentMapPlugin extends Plugin {
           )
       );
       await (this.pendingSuggestions as PendingSuggestions).load();
+      this.pendingTreeProposals = new PendingSuggestions<TreeProposal>(
+        adapter,
+        normalizePath(`${this.manifest.dir}/pending-tree-proposals.json`),
+        error =>
+          this.logs.appendLog(
+            "error",
+            `pending-tree-proposals.json: ${error instanceof Error ? error.message : String(error)}`
+          ),
+        isTreeProposal
+      );
+      await (this.pendingTreeProposals as PendingSuggestions<TreeProposal>).load();
       this.kfOperations = new KfOperationStore(adapter, normalizePath(`${this.manifest.dir}/kf-operations.json`));
       await this.kfOperations.load();
       this.annotationStore = new AnnotationStore(

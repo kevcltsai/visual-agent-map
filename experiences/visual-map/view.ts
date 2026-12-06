@@ -511,7 +511,12 @@ import {
   type StylePicker,
   styleIssueText
 } from "./note-style-picker";
-import type { AiResult, ReasoningLevel, Suggestion, TaskContext } from "../../ai/types";
+import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
+import {
+  addTreeProposals,
+  resolveTreeProposals,
+  type TreeProposal
+} from "../../core/steps/structure-review/tree-proposals";
 import { placeHoverPreview, previewMetrics, shrinkHoverPreview } from "../../ui/preview-utils";
 import { fitImageForInput } from "../../ui/fit-image-input";
 import {
@@ -5740,6 +5745,42 @@ export class VisualAgentMapView extends ItemView {
         () => resolve(false)
       ).open();
     });
+  }
+  /**
+   * Keeps the valid proposals of a card research (refs of the tree it saw, cards as they were then) for the proposal list.
+   * Nothing here changes the map; a locked card or a merge the merge window would refuse for its structure is not kept.
+   */
+  private keepTreeProposals(drafts: TreeProposalDraft[], refs: Record<string, string>, shown: PlanNode[]): void {
+    if (!this.map) return;
+    const byId = new Map(shown.map(item => [item.id, item]));
+    const tree = buildStructureReviewNodes(shown, id => ({
+      title: byId.get(id)?.title ?? "",
+      summary: "",
+      status: ""
+    }));
+    const kept = resolveTreeProposals(drafts, refs, tree, proposal => this.treeProposalBlocked(proposal));
+    if (!kept.length) return;
+    const store = this.plugin.pendingTreeProposals;
+    store.set(this.map.id, addTreeProposals(store.get(this.map.id) ?? [], kept));
+  }
+  private treeProposalBlocked(proposal: TreeProposal): boolean {
+    const { targetId } = proposal;
+    switch (proposal.kind) {
+      case "move":
+        return !!this.aiLockReason("move", [targetId], undefined, { to: proposal.newParentId ?? null });
+      case "merge": {
+        const ids = [targetId, proposal.mergeIntoId ?? ""];
+        const eligible = mergeEligibility({
+          ids,
+          nodes: this.map?.nodes ?? [],
+          hasNote: () => true,
+          busy: () => false
+        });
+        return !eligible.ok || !!this.mergeLockReason(ids, eligible.targetId);
+      }
+      default:
+        return !!this.aiLockReason("addChild", [targetId]);
+    }
   }
   /** Why a structure suggestion may not be applied (AI lock), or null: what it adds, moves or removes, and where. */
   private structureLockReason(suggestion: StructureSuggestion, fresh?: ReadonlyMap<string, Note>): AiLockReason | null {
@@ -31365,6 +31406,8 @@ export class VisualAgentMapView extends ItemView {
     steer?: ResearchSteer,
     pipeline?: ResearchStart["pipeline"]
   ): Promise<AgentTaskHandle | null> {
+    // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
+    let shown: PlanNode[] = [];
     return this.plugin.topicRuns.start(node.path, "research", {
       ...this.writebackHooks(),
       ...(steer ? { steer } : {}),
@@ -31381,7 +31424,8 @@ export class VisualAgentMapView extends ItemView {
       resolveStyle: language => this.detailTemplateFor(node, undefined, undefined, language),
       ancestors: language => this.ancestorContext(node, language),
       ancestorPath: () => this.ancestorPathContext(node),
-      mapTree: instruction => buildCardTree(this.subtreePlanNodes(), node.id, instruction),
+      mapTree: instruction => buildCardTree((shown = this.subtreePlanNodes()), node.id, instruction),
+      onTreeProposals: (drafts, refs) => this.keepTreeProposals(drafts, refs, shown),
       userTexts: () => this.userTextContext(node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {

@@ -15,7 +15,7 @@ import {
   type NoteLanguage,
   type UiLanguage
 } from "../../i18n";
-import type { AiResult, ReasoningLevel, Suggestion, TaskContext } from "../../ai/types";
+import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
 import {
@@ -260,6 +260,8 @@ export interface ResearchStart extends WritebackHooks {
   ancestorPath?: () => Promise<string>;
   /** The map tree with this card marked, in the output language's instruction language; null for a one-card map. Never read for a picture-book run (`pipeline`). */
   mapTree?: (instruction: "zh" | "en") => CardTree | null;
+  /** Called after the result was written, with the reply's proposals to improve the map and the refs of the tree the prompt showed. */
+  onTreeProposals?: (drafts: TreeProposalDraft[], refs: Record<string, string>) => void;
   userTexts?: () => string;
   /** The anchors of annotated images that relate to this topic, as a read-only block; "" adds nothing (annotated-image P5b). */
   anchorContext?: (language: ContentLanguage) => string;
@@ -557,6 +559,8 @@ interface ResearchPrelude {
   used: { model: string; reasoning?: ReasoningLevel };
   context: TaskContext;
   styleLabel: string | undefined;
+  /** The tree refs (n1 → card id) of the map tree the prompt carries; absent when it carries none. */
+  treeRefs?: Record<string, string>;
 }
 
 export interface TopicRunHandle {
@@ -1419,7 +1423,7 @@ export class TopicRuns {
       runStyle.recipe.source !== "kind" || runStyle.recipe.ref !== "builtin:general"
         ? runStyleLabelText(runStyle.label, this.ports.settings().language)
         : undefined;
-    return { note, used, context, styleLabel };
+    return { note, used, context, styleLabel, ...(mapTree ? { treeRefs: mapTree.refs } : {}) };
   }
 
   private async startResearch(path: string, kind: "research", options: ResearchStart): Promise<AgentTaskHandle | null> {
@@ -1446,7 +1450,7 @@ export class TopicRuns {
       handle.release();
       return null;
     }
-    const { note, used, context, styleLabel } = prelude;
+    const { note, used, context, styleLabel, treeRefs } = prelude;
     if (isAiCard(note)) {
       handle.release();
       if (options.failed) options.failed(t("ui.living_node_use_run_card"));
@@ -1712,6 +1716,13 @@ export class TopicRuns {
           }
           const saved = await repo.readNote(path, options.map);
           options.onWritten?.({ before: { ...latest, status: note.status }, after: saved });
+          // Only a result that was really written leaves proposals; a failure to keep them never fails the research.
+          if (treeRefs && result.treeProposals?.length)
+            try {
+              options.onTreeProposals?.(result.treeProposals, treeRefs);
+            } catch (error) {
+              console.error("Visual Agent Map tree proposals", error);
+            }
           if (exchangeId) exchanges()?.completed(exchangeId);
           this.ports.clearOtherHistory(options.origin);
           options.queueCharts?.({

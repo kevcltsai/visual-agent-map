@@ -29,6 +29,14 @@ export interface Suggestion {
   parentTitle?: string;
   thinkingOriginBaseline?: string;
 }
+/** One proposal to improve the map as the card research reply wrote it: refs are the tree's own (n1, n2…), unchecked. */
+export interface TreeProposalDraft {
+  kind: "merge" | "split" | "move" | "add";
+  ref: string;
+  toRef: string;
+  titles: string[];
+  reason: string;
+}
 export type AiTaskKind = "task" | "decompose" | "synthesize" | "merge";
 export type AiResponseContract = "argument-evidence";
 /** One evidence need the argument map asks a research call to look up; `id` is the key the reply must cite. */
@@ -193,6 +201,8 @@ export interface AiResult {
   detail: string;
   suggestions: Suggestion[];
   visualReferences: VisualReference[];
+  /** Card research with the map tree only: the reply's proposals, as written (0-3, well-formed items only). */
+  treeProposals?: TreeProposalDraft[];
   /**
    * Web searches and page fetches the provider made for this answer. Set only on a standard research (Research mode);
    * 0 means it answered without the web. Absent on every other result.

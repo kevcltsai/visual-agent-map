@@ -1352,7 +1352,7 @@ integrationTest('map chat (requirement change D-2026-12-02): the research row na
   // MS-03: the result rows end with the model the task runs on (the harness labels a model as label(<id>)).
   const sfx = ' (label(claude:sonnet))';
   for (const mode of ['', 'standard', 'quick']) assert.equal(h.view.chatActionLabel(research(mode)), 'Start research on the selected topics' + sfx, `mode "${mode}": one label`);
-  h.view.map.aiWebMode = 'quick';
+  h.view.map.aiMode = 'quick';
   assert.equal(h.view.chatActionLabel(research('')), 'Start research on the selected topics' + sfx, 'an old stored map value changes nothing');
   const expand = h.view.chatActionLabel({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a, h.ids.b], title: '', goal: '', direction: '' });
   assert.equal(expand, 'Expand subtopics for 2 topics' + sfx); assert.equal(/suggest/i.test(expand), false);
@@ -4850,10 +4850,10 @@ integrationTest('B2/D-231 research: a named mode, images and the extra requireme
 });
 integrationTest('D-2026-12-02 counterexample (mode resolution): a named mode and a remembered map mode change nothing; every chat research is the web research; nothing is written for a mode', async () => {
   const h = await harness(); await h.view.hydrate(); const started = startedResearch(h);
-  h.view.map.aiWebMode = 'quick';
+  h.view.map.aiMode = 'quick';
   await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'quick' }), researchAct({ nodeIds: [h.ids.b] }), researchAct({ nodeIds: [h.ids.c], mode: 'standard' })]); await tick();
   eq(started.map(s => s.request.mapAiMode), ['standard', 'standard', 'standard']); eq(started.map(s => s.request.researchMode), ['research', 'research', 'research']);
-  assert.equal(h.view.map.aiWebMode, 'quick', 'a stored value is left as it is'); assert.equal((await h.repo.readMap(MAP)).aiWebMode, undefined, 'nothing was written for it');
+  assert.equal(h.view.map.aiMode, 'quick', 'a stored value is left as it is'); assert.equal((await h.repo.readMap(MAP)).aiMode, undefined, 'nothing was written for it');
 });
 integrationTest('D-2026-12-02: the real startMultiResearch override path runs the batch as the web research whatever mode the chat named (research, charts on)', async () => {
   const h = await harness(); await h.view.hydrate();
@@ -4870,7 +4870,7 @@ integrationTest('D-231: researching cards the reply created no longer means a fa
   const h = await harness(); await h.view.hydrate(); const started = startedResearch(h);
   await apply(h, [newCard('n1'), newCard('n2'), researchAct({ nodeIds: ['new:n1', 'new:n2'] })]); await tick();
   assert.equal(started.length, 1); eq(started[0].request, standardRequest); assert.equal(started[0].selected.length, 2);
-  h.view.map.aiWebMode = 'quick';
+  h.view.map.aiMode = 'quick';
   await apply(h, [newCard('n3'), researchAct({ nodeIds: ['new:n3'] })]); await tick();
   eq(started[1].request, standardRequest, 'new cards only: the remembered map mode no longer matters');
   await apply(h, [newCard('n4'), researchAct({ nodeIds: ['new:n4', h.ids.a], mode: 'standard' })]); await tick();

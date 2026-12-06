@@ -2,7 +2,7 @@ import type { MapAiMode, ResearchDepth, ResearchMode, VisualMode } from "../../a
 
 export type { MapAiMode };
 
-/** Kept only to sanitize a stored map file: the map's old `aiWebMode` value is no longer read or written (2026-12-06). */
+/** Kept only to sanitize a stored map file: the map's old `aiMode` value is no longer read or written (2026-12-06). */
 export function isMapAiMode(value: unknown): value is MapAiMode {
   return value === "quick" || value === "standard";
 }

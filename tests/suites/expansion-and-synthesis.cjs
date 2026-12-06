@@ -1292,14 +1292,14 @@ integrationTest('multi research dialog (requirement change D-2026-12-02): opens 
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   h.view.openMultiResearch();
   assert.equal(h.opened[0].initialMode, undefined, 'the dialog has no mode'); assert.equal(h.opened[0].modes, undefined);
-  h.view.map.aiWebMode = 'quick'; h.view.openMultiResearch();
+  h.view.map.aiMode = 'quick'; h.view.openMultiResearch();
   assert.equal(h.opened[1].initialMode, undefined, 'an old stored map value changes nothing'); h.opened.pop();
-  delete h.view.map.aiWebMode;
+  delete h.view.map.aiMode;
   // Cancel (nothing submitted): nothing starts.
   assert.equal(h.runs.length, 0);
   h.opened[0].submit({ requirements: '', researchMode: 'research', researchDepth: 'normal', imageSearch: true });
   await until(() => h.runs.length === 2);
-  assert.equal(h.view.map.aiWebMode, undefined, 'starting writes no mode on the map'); assert.equal(h.runs.length, h.nodes.length);
+  assert.equal(h.view.map.aiMode, undefined, 'starting writes no mode on the map'); assert.equal(h.runs.length, h.nodes.length);
   h.finish.get('A')(); h.finish.get('B')();
 });
 integrationTest('multi research dialog: the batch the dialog listed runs even if the selection is cleared or changed while the map is written', async () => {

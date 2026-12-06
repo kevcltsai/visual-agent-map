@@ -315,7 +315,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.outline_ai_running": "AI 正在撰写大纲…",
   "ui.outline_ai_stopped": "大纲生成已停止。",
   "ui.outline_ai_filled": "已在下方填入 {0} 个标题，加入前可以修改。",
-  "ui.synthesis_standard_first_hint": "资料不足时先对议题上网研究",
+  "ui.synthesis_standard_first_hint": "资料不足时先研究议题",
   "research.knowledge_gap_marker": "模型知识不足",
   "ui.outline_ai_not_started": "大纲生成没有开始。",
   "ui.aim_removed_notice": "这张图是用 AIM 建的。此功能已移除，地图仍可作一般地图使用。",
@@ -2146,7 +2146,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.block_academic_note":
     "<!-- 专业是默认口吻：AI 只照插件固定的中性、重证据规则写，不另加口吻指示。\n     想换一种写法，就在这段注释下面直接写你要的口吻，例如“多用比喻，句子短一点”。 -->",
   "ui.preview_step_research": "研究主题",
-  "ui.preview_step_quick": "不上网研究",
   "ui.preview_step_decompose": "拆成子主题",
   "ui.preview_step_synthesize": "整合子主题",
   "ui.preview_step_merge": "合并主题",
@@ -2329,6 +2328,8 @@ export const zhCN: Record<TranslationKey, string> = {
     "只使用本次提供的议题与来源背景，不要搜索网络或读取其他文件。若现有数据无法支持答案，明确写出“现有数据不足”及缺少什么，不得用模型记忆补成确定事实或编造来源。",
   "research.web":
     "需要外部事实时即可搜索，搜索次数与来源数没有固定上限。只要合理的新搜索仍可能解决会影响判断的不确定性，就继续查证；答案已有足够支撑或后续搜索的预期价值偏低时停止。明确列出仍未解的缺口。",
+  "research.web_required":
+    "这次研究必须联网。议题目前的 Detail 没有来源，或写着“尚未查证”时，要先搜索才能停止，并引用查到的来源。不得以“本次未进行外部搜索”之类的说明就结束；要么搜索，要么明确说明无法连上网络。",
   "research.web_judgement":
     "是否联网由你自己判断。答案取决于会变动或具体的事实（数字、日期、价格、人名、产品、近期事件，或用户说“最新”“今年”“今天”）时要搜索；只有不随时间变的概念，或纯改写、重新整理已给的文字，才可以不查。不确定就查。需要最新事实的议题，不得以“本次未进行外部搜索”之类的说明就结束：要么搜索，要么明确说明无法连上网络。",
   "ui.essential_context_exceeds_budget":

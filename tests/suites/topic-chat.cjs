@@ -705,7 +705,7 @@ integrationTest('topic chat counterexample 1 (requirement change D-2026-12-02): 
   assert.equal(seen[0].options.researchMode, 'local'); assert.equal(seen[1].options.researchMode, 'local');
   assert.equal(seen[0].direction, 'Integrate sleep');
   assert.equal(seen[0].options.visualMode, 'off'); assert.equal(seen[0].options.researchDepth, 'normal'); assert.deepEqual(plain(seen[0].options.referenceGroups), [mapGroup], 'the topic chat integration sends the map sources (the owner overturned D-2026-10-229 on sources)'); assert.deepEqual(plain(chatSynthesisOptions({ outputLanguage: 'en' }).referenceGroups), []);
-  assert.equal(h.view.map.aiWebMode, undefined, 'the map no longer remembers any mode');
+  assert.equal(h.view.map.aiMode, undefined, 'the map no longer remembers any mode');
   assert.equal(chatSynthesisOptions({ outputLanguage: 'en' }).researchMode, 'local', 'the sidebar integration is still Quick');
   // The task service turns the Standard value into a web search, Quick into none.
   const { default: Plugin } = load('main.ts', { obsidian });
@@ -846,7 +846,7 @@ integrationTest('E1b (requirement change D-2026-12-02): there is no web choice; 
     // requirement change D-2026-12-02: the chat's expand goes through the outline generation step; its request has the web available but optional (web-only sandbox, not forced to search).
     assert.deepEqual(seen.expand.map(webAllowed), seen.expand.map(() => true), `${model} expand: the web is available`);
     for (const request of [...seen.research, ...seen.expand]) assert.ok(request.controls.webSearchOnly === true && request.controls.optionalWebSearch === true, `${model}: web-only sandbox, search optional`);
-    for (const request of seen.expand) assert.ok(/Search when the answer depends on facts that change/.test(request.prompt) && /Today's date: \d{4}-\d{2}-\d{2}\./.test(request.prompt), `${model}: the outline prompt has the judgement rule and today's date`);
+    for (const request of seen.expand) assert.ok(/Search the web only to get the structure of a recent or unfamiliar topic right/.test(request.prompt) && /Today's date: \d{4}-\d{2}-\d{2}\./.test(request.prompt), `${model}: the outline prompt has its own short search line and today's date`);
     assert.equal(webAllowed(seen.synthesize.at(-1)), false, `${model}: the integration request carries no web tool`);
     assert.ok(seen.synthesize.slice(0, -1).every(webAllowed), `${model}: the subtopic research before it can use the web`);
   }
@@ -1389,22 +1389,22 @@ integrationTest('topic chat B2 (requirement change D-2026-12-02): a declined usa
   h.plugin.outlineGeneration = { generate: async () => outlineOf('# Body\n## Light') };
   h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
   mockChat(h, answer([], 'hi')); await researched(h);
-  assert.equal(h.view.map.aiWebMode, undefined);
+  assert.equal(h.view.map.aiMode, undefined);
   const host = h.host('a');
   h.control.decline = true;
   for (const kind of ['research', 'expand']) assert.equal(await host.submit(kind, 'go'), false, kind);
-  assert.equal(h.view.map.aiWebMode, undefined, 'a declined question writes nothing');
-  assert.equal((await h.saved()).length, 4); assert.equal((await core.parseMap(await h.app.vault.read(h.app.vault.getAbstractFileByPath(MAP)))).aiWebMode, undefined, 'nor on disk');
+  assert.equal(h.view.map.aiMode, undefined, 'a declined question writes nothing');
+  assert.equal((await h.saved()).length, 4); assert.equal((await core.parseMap(await h.app.vault.read(h.app.vault.getAbstractFileByPath(MAP)))).aiMode, undefined, 'nor on disk');
   h.control.decline = false;
   const root = h.host('root');
   await root.submit('synthesize', 'all'); await waitFor(() => !h.entry('root').session.running);
   await host.submit('ask', 'hi'); await finished(h);
-  assert.equal(h.view.map.aiWebMode, undefined, 'an integration and a free question write no mode');
+  assert.equal(h.view.map.aiMode, undefined, 'an integration and a free question write no mode');
   await host.submit('research', 'go'); await waitFor(() => calls.length === 1);
-  assert.equal(h.view.map.aiWebMode, undefined, 'a confirmed research writes no mode either');
+  assert.equal(h.view.map.aiMode, undefined, 'a confirmed research writes no mode either');
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   await host.submit('expand', 'split'); await finished(h);
-  assert.equal(h.view.map.aiWebMode, undefined, 'a confirmed expand writes no mode either');
+  assert.equal(h.view.map.aiMode, undefined, 'a confirmed expand writes no mode either');
 });
 
 integrationTest('topic chat B3: the parent topic edited while the integration was made keeps the edit, leaves no history or Undo, and one failure sentence is told', async () => {

@@ -31,7 +31,7 @@ const styleCases = language => ({
 const renderOf = (context, language, provider) =>
   M.createTaskStep('task.run', {}).render({ context, language, provider, providerLabel: 'x', strictGapAudit: false, webResearch: false });
 
-test('counter 6: the preview text is the text the task step renders, and its sections join to it (150 combinations)', () => {
+test('counter 6: the preview text is the text the task step renders, and its sections join to it (120 combinations)', () => {
   let combinations = 0;
   for (const step of M.PREVIEW_STEPS) for (const language of LANGUAGES) for (const provider of PROVIDERS) {
     for (const [name, fields] of Object.entries(styleCases(language))) {
@@ -44,11 +44,11 @@ test('counter 6: the preview text is the text the task step renders, and its sec
       combinations++;
     }
   }
-  assert.equal(combinations, 150);
+  assert.equal(combinations, 120);
 });
 
-test('counter 6 (sample inputs): the five steps map to their own prompt step, and the sample text is translated', () => {
-  const stepOf = { research: 'research', quick: 'quick', decompose: 'decompose', synthesize: 'synthesize', merge: 'merge' };
+test('counter 6 (sample inputs): the four steps map to their own prompt step, and the sample text is translated', () => {
+  const stepOf = { research: 'research', decompose: 'decompose', synthesize: 'synthesize', merge: 'merge' };
   assert.equal(M.PREVIEW_STEPS.map(step => step.id).join(), Object.keys(stepOf).join());
   for (const language of LANGUAGES) {
     const titles = new Set();
@@ -61,9 +61,7 @@ test('counter 6 (sample inputs): the five steps map to their own prompt step, an
     }
     assert.equal(titles.size, 1);
   }
-  assert.equal(M.sampleTaskContext('quick', 'en', {}).mapAiMode, 'quick');
-  assert.equal(M.sampleTaskContext('quick', 'en', {}).researchMode, 'local');
-  assert.equal(M.sampleTaskContext('quick', 'en', {}).mode, 'task');
+  assert.equal(M.sampleTaskContext('research', 'en', {}).searchOptional, true);
   for (const mode of ['decompose', 'synthesize', 'merge']) assert.equal(M.sampleTaskContext(mode, 'en', {}).mode, mode);
 });
 

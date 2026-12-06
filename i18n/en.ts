@@ -335,7 +335,7 @@ export const en = {
   "ui.outline_ai_running": "AI is writing the outline…",
   "ui.outline_ai_stopped": "Outline generation stopped.",
   "ui.outline_ai_filled": "{0} headings filled in below. Edit them before adding.",
-  "ui.synthesis_standard_first_hint": "If information is thin, research the topic on the web first.",
+  "ui.synthesis_standard_first_hint": "If the topics lack material, research them first.",
   "research.knowledge_gap_marker": "Model knowledge is insufficient",
   "ui.outline_ai_not_started": "Outline generation did not start.",
   "ui.aim_removed_notice":
@@ -2277,7 +2277,6 @@ export const en = {
   "ui.block_academic_note":
     "<!-- Professional is the default voice: the AI follows the plugin's fixed neutral, evidence-first rules and gets no extra voice instruction.\n     To change the voice, write it below this comment, for example 'use more metaphors and shorter sentences'. -->",
   "ui.preview_step_research": "Research a topic",
-  "ui.preview_step_quick": "No-web research",
   "ui.preview_step_decompose": "Break into subtopics",
   "ui.preview_step_synthesize": "Synthesize subtopics",
   "ui.preview_step_merge": "Merge topics",
@@ -2477,6 +2476,8 @@ export const en = {
     'Use only the provided topic and source context. Do not search the web or read other files. If the available evidence cannot support an answer, explicitly write "Insufficient information" and identify what is missing; do not present model memory or invented sources as verified facts.',
   "research.web":
     "Search when external facts are needed. There is no fixed query or source count. Continue while a likely useful search can resolve a decision-relevant uncertainty; stop when the answer is sufficiently supported or further searches have low expected value. Identify unresolved gaps.",
+  "research.web_required":
+    'This research must use the web. If the topic\'s current Detail cites no source, or says it is not verified yet, search before you stop and cite what you found. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
   "research.web_judgement":
     'Decide yourself whether to search the web. Search when the answer depends on facts that change or are specific (numbers, dates, prices, names, products, recent events, or the user says latest, this year or today). Skip the search only for timeless concepts or for pure rewriting or reorganising of the given text. When unsure, search. Do not finish with a note such as "no external search was done" for a topic that needs current facts: search, or say plainly that the web could not be reached.',
   "ui.essential_context_exceeds_budget":

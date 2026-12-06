@@ -142,14 +142,27 @@ test('B2 W1: a research whose provider counted no retrieval reports 0 searches (
   assert.equal(counted.retrievals, 1, 'only completed retrievals count'); assert.equal(seen.length, 2, 'the caller\'s own listener still hears every event');
 });
 
-test('D-2026-12-02: the research prompt carries the search judgement rule (every depth in research mode, all languages); local keeps the old text', () => {
+test('D-2026-12-02: a searchOptional research prompt carries the search judgement rule (every depth in research mode, all languages); local keeps the old text', () => {
   for (const language of ['en', 'zh-TW', 'zh-CN']) {
     const required = translate(language, 'research.web_judgement');
-    for (const depth of ['normal', 'deep']) assert.ok(taskPrompt(researchContext({ researchDepth: depth }), language).includes(required), `${language} ${depth}`);
-    assert.ok(taskPrompt(researchContext({ researchDepth: 'fast' }), language).includes(required), `${language} fast (a standard subtopic research)`);
+    for (const depth of ['normal', 'deep']) assert.ok(taskPrompt(researchContext({ researchDepth: depth, searchOptional: true }), language).includes(required), `${language} ${depth}`);
+    assert.ok(taskPrompt(researchContext({ researchDepth: 'fast', searchOptional: true }), language).includes(required), `${language} fast (a standard subtopic research)`);
     assert.ok(!taskPrompt(context({ researchMode: 'local', researchDepth: 'normal' }), language).includes(required), `${language} local`);
   }
   assert.match(translate('en', 'research.web_judgement'), /Search when the answer depends on facts that change or are specific \(numbers, dates, prices, names, products, recent events/); assert.match(translate('en', 'research.web_judgement'), /When unsure, search/); assert.match(translate('en', 'research.web_judgement'), /timeless concepts or for pure rewriting or reorganising/);
   assert.match(translate('zh-TW', 'research.web_judgement'), /數字、日期、價格、人名、產品、近期事件/); assert.match(translate('zh-TW', 'research.web_judgement'), /不確定就查/); assert.match(translate('zh-CN', 'research.web_judgement'), /不确定就查/);
-  assert.equal(translate('en', 'research.web_required'), 'research.web_required', 'the forced-search text is gone');
+});
+
+test('D-2026-12-02 counterexample: a research that must search (no searchOptional: argument-map evidence, picture-book author) keeps the must-use-web sentence, not the judgement rule', () => {
+  for (const language of ['en', 'zh-TW', 'zh-CN']) {
+    const required = translate(language, 'research.web_required'); const judged = translate(language, 'research.web_judgement');
+    assert.notEqual(required, 'research.web_required', 'the key exists'); assert.notEqual(required, judged);
+    for (const researchDepth of ['normal', 'deep', 'fast']) {
+      const forced = taskPrompt(researchContext({ researchDepth }), language);
+      assert.ok(forced.includes(required), `${language} ${researchDepth} forced path states the web is required`); assert.ok(!forced.includes(judged), `${language} ${researchDepth} forced path has no skip permission`);
+      const optional = taskPrompt(researchContext({ researchDepth, searchOptional: true }), language);
+      assert.ok(optional.includes(judged) && !optional.includes(required), `${language} ${researchDepth} optional path`);
+    }
+  }
+  assert.match(translate('en', 'research.web_required'), /This research must use the web/);
 });

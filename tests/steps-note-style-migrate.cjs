@@ -245,7 +245,7 @@ test('counter 6b (decisions #3): the old default becomes the topic style only wh
   assert.equal(await run({ detailTemplates: broken, defaultDetailTemplateId: 'bad' }), undefined);
 });
 
-test('counter 7 (AI semantics): for every custom template and tone of the fixture, a topic that names it gets the same prompt in all five steps and three output languages before the conversion (read-only fallback) and after it (the converted files)', async () => {
+test('counter 7 (AI semantics): for every custom template and tone of the fixture, a topic that names it gets the same prompt in all four steps and three output languages before the conversion (read-only fallback) and after it (the converted files)', async () => {
   const fieldsFrom = style => ({ detailTemplate: style.template, ...(style.toneText ? { toneText: style.toneText } : {}), ...style.contextFields });
   const promptsOf = async (migrate, language, topic) => {
     const w = world({ language });
@@ -284,10 +284,10 @@ test('counter 7 (AI semantics): for every custom template and tone of the fixtur
     assert.equal(after.style.recipe.implicit, true);
   }
   assert.equal(compared.length, 3 * topics.length * M.PREVIEW_STEPS.length);
-  assert.equal(differences.length, 3 * 2 * 4, 'the template with the custom log section differs in four of the five steps, with and without a tone, in three languages');
+  assert.equal(differences.length, 3 * 2 * 3, 'the template with the custom log section differs in three of the four steps, with and without a tone, in three languages');
 });
 
-test('counter 7b (AI semantics): the default template of the fixture, before the conversion as {template: id} and after it as a topic with no setting (the converted style file of the general topic), gives the same prompt in all five steps and three languages', async () => {
+test('counter 7b (AI semantics): the default template of the fixture, before the conversion as {template: id} and after it as a topic with no setting (the converted style file of the general topic), gives the same prompt in all four steps and three languages', async () => {
   const fieldsFrom = style => ({ detailTemplate: style.template, ...(style.toneText ? { toneText: style.toneText } : {}), ...style.contextFields });
   const defaults = [T_WEEKLY, T_FIELD, T_CONCLUSION, T_TEXTBOOK, 'textbook'];
   let compared = 0, differences = 0;
@@ -316,7 +316,7 @@ test('counter 7b (AI semantics): the default template of the fixture, before the
     });
   }
   assert.equal(compared, 3 * defaults.length * M.PREVIEW_STEPS.length);
-  assert.equal(differences, 3 * 4, 'only the custom-log-section template differs, in four of five steps, per language');
+  assert.equal(differences, 3 * 3, 'only the custom-log-section template differs, in three of four steps, per language');
 });
 
 test('counter 8: a template whose converted text does not read back the same (a description line that starts with "## ") is skipped: no file, no table entry, still read from detailTemplates; the other templates convert and the marker is set', async () => {

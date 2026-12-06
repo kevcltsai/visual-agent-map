@@ -315,7 +315,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.outline_ai_running": "AI 正在撰寫大綱…",
   "ui.outline_ai_stopped": "大綱生成已停止。",
   "ui.outline_ai_filled": "已在下方填入 {0} 個標題，加入前可以修改。",
-  "ui.synthesis_standard_first_hint": "資料不足時先對議題上網研究",
+  "ui.synthesis_standard_first_hint": "資料不足時先研究議題",
   "research.knowledge_gap_marker": "模型知識不足",
   "ui.outline_ai_not_started": "大綱生成沒有開始。",
   "ui.aim_removed_notice": "這張圖是用 AIM 建的。此功能已移除，地圖仍可作一般地圖使用。",
@@ -2147,7 +2147,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.block_academic_note":
     "<!-- 專業是預設口吻：AI 只照外掛固定的中性、重證據規則寫，不另加口吻指示。\n     想換一種寫法，就在這段註解下面直接寫你要的口吻，例如「多用比喻，句子短一點」。 -->",
   "ui.preview_step_research": "研究主題",
-  "ui.preview_step_quick": "不上網研究",
   "ui.preview_step_decompose": "拆成子主題",
   "ui.preview_step_synthesize": "整合子主題",
   "ui.preview_step_merge": "合併主題",
@@ -2329,6 +2328,8 @@ export const zhTW: Record<TranslationKey, string> = {
     "只使用本次提供的議題與來源背景，不要搜尋網路或讀取其他檔案。若現有資料無法支持答案，明確寫出「現有資料不足」及缺少什麼，不得用模型記憶補成確定事實或編造來源。",
   "research.web":
     "需要外部事實時即可搜尋，搜尋次數與來源數沒有固定上限。只要合理的新搜尋仍可能解決會影響判斷的不確定性，就繼續查證；答案已有足夠支撐或後續搜尋的預期價值偏低時停止。明確列出仍未解的缺口。",
+  "research.web_required":
+    "這次研究必須上網。議題目前的 Detail 沒有來源，或寫著「尚未查證」時，要先搜尋才能停止，並引用查到的來源。不得以「本次未進行外部搜尋」之類的說明就結束；要嘛搜尋，要嘛明確說明無法連上網路。",
   "research.web_judgement":
     "是否上網由你自己判斷。答案取決於會變動或具體的事實（數字、日期、價格、人名、產品、近期事件，或使用者說「最新」「今年」「今天」）時要搜尋；只有不隨時間變的概念，或純改寫、重新整理已給的文字，才可以不查。不確定就查。需要最新事實的議題，不得以「本次未進行外部搜尋」之類的說明就結束：要嘛搜尋，要嘛明確說明無法連上網路。",
   "ui.essential_context_exceeds_budget":

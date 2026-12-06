@@ -213,8 +213,8 @@ export const outlineGenerateStep: StepDefinition<OutlineGenerateRequest, Outline
     const hasNote = !!noteSection(request);
     return renderTemplate(template, {
       noteSection: `${sourceSection(request)}${noteSection(request)}`,
-      // The web is optional here (the AI decides), so the same judgement rule as the research prompts, and the date it needs.
-      webJudgement: `${translate(content, "research.web_judgement")}${request.today ? ` Today's date: ${request.today}.` : ""}`,
+      // The web is optional here (the AI decides); the date lets it tell what is recent.
+      todayLine: request.today ? ` Today's date: ${request.today}.` : "",
       summaryBasis: hasSource ? summaryBasisSource : hasNote ? summaryBasisNote : summaryBasis,
       languageInstruction: inLanguageNaming({ zh: languageZh, en: languageEn }, content, { language: "region" }, "en", {
         kind: "topic",

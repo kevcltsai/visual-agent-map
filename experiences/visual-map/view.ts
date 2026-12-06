@@ -20837,7 +20837,7 @@ export class VisualAgentMapView extends ItemView {
     );
     const title = sanitizeGeneratedTitle(suggestedTitle?.trim() ?? "").trim() || defaultName;
     const modelSource: ModelSource = parent ? "inherited" : "workspace";
-    // A new topic starts in the web mode, the default (a research of it may still be run without web).
+    // A new topic starts in Research mode: the web is available and the AI decides whether to search (no web choice in the UI).
     const initial: NewNoteInitial = {
       researchMode: "research",
       ...(typed ? { topicKind: kind } : {}),
@@ -22687,7 +22687,7 @@ export class VisualAgentMapView extends ItemView {
             errorNotice(error);
           }
         };
-        // Web activity of the topics that finished: Research mode only (a local run searches nothing, so it has nothing to report).
+        // Web searches of the topics that finished, counted for the summary line (the AI decides whether to search, so zero is normal).
         const web: ResearchWebTally = { searches: 0 };
         try {
           const gate = { shown: false };
@@ -29147,7 +29147,7 @@ export class VisualAgentMapView extends ItemView {
   /**
    * Expand from the chat: the multi-level outline expansion of the Next Step dialog (the same generator and the same writer),
    * with the map's default size (2 levels, at most 15 topics), every topic accepted and no review window. The new topics are
-   * written without a research (`research-mode: local`, no task text). Like the dialog's run, the card shows running and Stop
+   * written without a research (`research-mode: local`, no task text); only the outline generation may search the web (the AI decides). Like the dialog's run, the card shows running and Stop
    * while the outline is generated.
    */
   private async chatExpand(

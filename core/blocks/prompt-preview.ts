@@ -4,11 +4,10 @@ import { translate, type ContentLanguage, type TranslationKey } from "../../i18n
 import { assembledTaskPrompt } from "../steps/task/render";
 import type { AssembledPrompt, BlockIssue, PromptSegment } from "../steps/task/assemble";
 
-/** The five steps whose full prompt can be previewed, each with the translation key of its name. */
-export type PreviewStep = "research" | "quick" | "decompose" | "synthesize" | "merge";
+/** The four steps whose full prompt can be previewed, each with the translation key of its name. */
+export type PreviewStep = "research" | "decompose" | "synthesize" | "merge";
 export const PREVIEW_STEPS: readonly { readonly id: PreviewStep; readonly nameKey: TranslationKey }[] = [
   { id: "research", nameKey: "ui.preview_step_research" },
-  { id: "quick", nameKey: "ui.preview_step_quick" },
   { id: "decompose", nameKey: "ui.preview_step_decompose" },
   { id: "synthesize", nameKey: "ui.preview_step_synthesize" },
   { id: "merge", nameKey: "ui.preview_step_merge" }
@@ -36,7 +35,7 @@ export function sampleTaskContext(
   styleFields: PreviewStyleFields
 ): TaskContext {
   const sample = (suffix: string): string => translate(language, `ui.preview_sample_${suffix}` as TranslationKey);
-  const mode = step === "research" || step === "quick" ? "task" : step;
+  const mode = step === "research" ? "task" : step;
   return {
     title: sample("title"),
     summary: sample("summary"),
@@ -49,9 +48,10 @@ export function sampleTaskContext(
     outputLanguage: language,
     mode,
     researchMode: step === "research" ? "research" : "local",
+    // A research run lets the AI decide whether to search (as the map does), so the preview shows that rule.
+    ...(step === "research" ? { searchOptional: true } : {}),
     researchDepth: "normal",
     visualMode: step === "research" ? "auto" : "off",
-    ...(step === "quick" ? { mapAiMode: "quick" as const } : {}),
     ...styleFields
   };
 }

@@ -293,8 +293,8 @@ export class AiTaskService {
 
     console.debug("Visual Agent Map AI metrics", prepared.metrics);
     // A standard research (Research mode of a plain task, not a helper request): its web retrievals are counted for
-    // the result, and it must make at least one, whatever its answer length (the short overview of a Standard subtopic research
-    // included). A Quick run is not in Research mode, so it neither searches nor is checked.
+    // the result. It must make at least one only where the caller does not set `searchOptional` (argument-map evidence,
+    // picture-book author); every other run lets the AI decide. A local run is not in Research mode, so it is not checked.
     const countsWeb =
       (context.mode ?? "task") === "task" &&
       context.researchMode === "research" &&

@@ -36,6 +36,7 @@ import {
   LABEL_TOPIC,
   LABEL_USER_TEXT,
   LOCAL_FIRST,
+  SEARCH_ONLY,
   NONE,
   OBSIDIAN_FORMAT,
   REFERENCE_CITATIONS,
@@ -456,6 +457,7 @@ export function assembleTaskPrompt(
       "local-first"
     )
   );
+  if (context.searchOnly) add(fixed(inLanguage(SEARCH_ONLY, language), "search-only"));
   // The argument-map evidence research answers in its own structured form; every other request keeps the standard contract.
   const jsonContract =
     context.responseContract === "argument-evidence"

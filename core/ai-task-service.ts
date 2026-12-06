@@ -253,6 +253,7 @@ export class AiTaskService {
         ...context,
         sourceContext: sourceText(referenceGroups, findings, context.sourceContext),
         ...(sourcesWhole ? { sourcesWhole: true as const } : {}),
+        ...(context.researchMode !== "local" ? { searchOnly: true as const } : {}),
         referenceGroups: undefined,
         preparedReferenceFindings: undefined,
         sharedReferenceCondense: undefined
@@ -347,6 +348,7 @@ export class AiTaskService {
           : webEnabled && (context.mode === undefined || context.mode === "task" || context.mode === "decompose")
             ? { webSearchOnly: true, optionalWebSearch: true }
             : {}),
+        ...(context.searchOnly ? { webFetch: false } : {}),
         onAccepted: accepted,
         // Search depth guides investigation; it does not impose a per-task query cap.
         // Codex uses 0 as no steering budget; Claude receives webSearch separately.
@@ -434,7 +436,10 @@ export class AiTaskService {
       stage = t("log.stage_parsing_reply");
       let result = step.parse(raw);
       if (countsWeb) result.retrievals = retrievals;
-      const openedUrls = countsWeb ? openedUrlsFromEvents(webEvents) : [];
+      const pagesOpened = countsWeb ? openedUrlsFromEvents(webEvents) : [];
+      // A search-only run opens no page: the urls its search returned stand in for the opened ones (marking, videos).
+      const openedUrls =
+        countsWeb && context.searchOnly ? [...pagesOpened, ...searchedUrlsFromEvents(webEvents)] : pagesOpened;
       if (shape.argumentEvidenceNeedIds !== undefined)
         result.evidence = {
           openedUrls,
@@ -589,7 +594,7 @@ export class AiTaskService {
       // After the count repair, so the repair never sees (or rewrites) the fetched text.
       // Every reader-facing reply passes here: a block the model wrote under the VAM label is never kept as the program's.
       if (ownsFullText) {
-        const opened = fullText ? openedUrls : [];
+        const opened = fullText ? pagesOpened : [];
         let files = this.options.fetchPage && opened.length ? await fetchFullTexts(opened, this.options.fetchPage) : [];
         // A top reply is put above the old Detail, which keeps its blocks: only files it does not have yet are added.
         const top = input.updateMode === "top";

@@ -996,6 +996,47 @@ integrationTest('A local (no web) task reaches the providers without any web too
     assert.equal(sub.calls[0].options.webSearch, true, `${model}: Standard subtopic keeps the web`); assert.equal(sub.calls[0].options.webSearchOnly, true, `${model}: Standard subtopic research keeps the web-only sandbox`); assert.equal(sub.calls[0].options.optionalWebSearch, true, `${model}: Standard subtopic research accepts 0 retrievals`);
   }
 });
+// Reference documents are the user's own notes: a page URL could carry their text out, so such a run searches but opens no page.
+integrationTest('A web research, expansion or brief research that carries reference documents may search but not open pages; without them pages can be opened; the searched urls are not marked unverified', async () => {
+  const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
+  const referenceGroups = [{ id: 'g', name: 'Notes', location: 'Notes', documents: [{ key: 'p', path: 'private.md', content: 'PRIVATE-NOTE-TEXT' }] }];
+  const found = 'https://found.example.org/report', invented = 'https://invented.example.org/?q=PRIVATE';
+  const reply = JSON.stringify({ summary: 'S', detail: `A [found](${found}) and [invented](${invented}).`, suggestions: [], visualReferences: [], searchStatus: 'completed' });
+  const ask = async (model, context) => {
+    const { default: Plugin } = load('main.ts', { obsidian });
+    const plugin = new Plugin(); plugin.app = { vault: { adapter: new obsidian.FileSystemAdapter() } }; plugin.manifest = { dir: '.obsidian/plugins/visual-agent-map' };
+    const calls = [];
+    const runTask = async (prompt, _model, _effort, _schema, options) => {
+      calls.push({ prompt, options });
+      if (options.webSearch) options.onWebSearchEvent?.({ method: 'item/completed', params: { item: { id: 'w', type: 'webSearch', action: { type: 'search', query: 'q', urls: [found] } } } });
+      return reply;
+    };
+    plugin.claudeCli = () => ({ runTask }); plugin.runtime = () => ({ runTask });
+    const result = await plugin.askModel(context, model, 'low');
+    return { result, main: calls.at(-1), calls };
+  };
+  for (const model of ['claude:sonnet', 'gpt-test']) {
+    for (const kind of ['research', 'subtopic']) {
+      const base = { ...quickBase, sourceContext: undefined, ...aiModeOptions(kind) };
+      const withSources = await ask(model, { ...base, referenceGroups });
+      assert.ok(withSources.calls.some(call => call.prompt.includes('PRIVATE-NOTE-TEXT')), `${model} ${kind}: the documents are sent`);
+      for (const call of withSources.calls) assert.equal(call.options.webSearch === true && call.options.webFetch !== false, false, `${model} ${kind}: no request with them can open a page`);
+      assert.equal(withSources.main.options.webSearch, true, `${model} ${kind}: it may still search`);
+      assert.equal(withSources.main.options.webSearchOnly, true);
+      assert.equal(withSources.main.options.webFetch, false, `${model} ${kind}: no page can be opened`);
+      assert.ok(withSources.main.prompt.includes('web pages cannot be opened'));
+      if (kind === 'research') {
+        assert.equal(withSources.result.detail.includes(`[found](${found})（`) || withSources.result.detail.includes(`[found](${found}) (source`), false, 'a searched url stands in for an opened one');
+        assert.match(withSources.result.detail, /q=PRIVATE\) ?(\(source not verified\)|（來源未驗證）)/);
+      }
+      const without = await ask(model, base);
+      assert.equal('webFetch' in without.main.options, false, `${model} ${kind}: without documents pages can be opened`);
+      assert.equal(without.main.prompt.includes('web pages cannot be opened'), false);
+    }
+    const expansion = await ask(model, { ...quickBase, sourceContext: undefined, ...aiModeOptions('research'), mode: 'decompose', referenceGroups }).catch(error => assert.fail(String(error)));
+    assert.equal(expansion.main.options.webFetch, false, `${model}: an expansion too`);
+  }
+});
 // Ticket 03: research write-back is new AI text, so an angle-bracket link inside an inline tag is rewritten; the old Detail is not touched.
 integrationTest('research write-back: a <sup> line with an angle-bracket link is written without the brackets so later headings and mermaid still parse; the old Detail is kept as it was', async () => {
   for (const updateMode of ['merge', 'top']) {

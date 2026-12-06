@@ -23741,7 +23741,10 @@ export class VisualAgentMapView extends ItemView {
       await this.startSynthesis(
         node,
         {
-          ...chatSynthesisOptions({ outputLanguage: extra.outputLanguage ?? this.plugin.settings.language, referenceGroups }),
+          ...chatSynthesisOptions({
+            outputLanguage: extra.outputLanguage ?? this.plugin.settings.language,
+            referenceGroups
+          }),
           researchMode: "local",
           subtreeIntegration: true,
           skipCharts: true,
@@ -24912,7 +24915,10 @@ export class VisualAgentMapView extends ItemView {
         .filter(Boolean)
         .join("\n\n");
       // A planned parent's integration (fullPaths): the one rule of childContribution; otherwise every note in full.
-      const given = options.fullPaths && mode === "strong" ? childContribution(note, options.fullPaths.has(source.path)) : undefined;
+      const given =
+        options.fullPaths && mode === "strong"
+          ? childContribution(note, options.fullPaths.has(source.path))
+          : undefined;
       const full = given ? given === "full" || given === "detail" : mode === "strong";
       if (given === "summary" && note.detail.trim()) summaryOnly++;
       const staleOutcome = options.stale?.get(source.path);

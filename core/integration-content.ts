@@ -8,7 +8,10 @@ export type ChildContribution = "full" | "summary" | "detail" | "none";
  * to give); with neither, nothing. Whether the parent has anything to integrate, what is sent, the count of notes read as
  * summaries only and the change check of the sources all read this.
  */
-export function childContribution(note: { summary: string; detail: string }, writtenInThisRun: boolean): ChildContribution {
+export function childContribution(
+  note: { summary: string; detail: string },
+  writtenInThisRun: boolean
+): ChildContribution {
   const detail = note.detail.trim();
   if (writtenInThisRun && detail) return "full";
   const summary = note.summary.trim();

@@ -361,6 +361,20 @@ export async function enterHeavy(label, { env = process.env, dir = lockDir(env),
   if (blocking) for (const [signal, listener] of listeners) process.off(signal, listener);
 }
 
+// A whole local test suite is refused: branch CI full runs it (agents-spec git-and-host, since 2026-11-26), and local whole-suite runs only queue
+// on this lock (2026-11-22..12-05: 227 waits over a minute, 28.5 h). Passes: CI, a VAM_CI_SHARD runner, a child of a lock holder, a selection
+// (one test file or a small test:affected plan), or VAM_LOCAL_FULL_TEST=1 (explicit debugging; the pre-push verify on main/tags sets it).
+export function localFullRunRefusal(label, { env = process.env, selected = false } = {}) {
+  if (selected || env.CI === "true" || env.VAM_CI_SHARD || env.VAM_HEAVY_LOCK_HELD || env.VAM_LOCAL_FULL_TEST === "1") return null;
+  return `heavy-lock: 本機不跑整套測試（${label}）：測試由 branch 的 CI full 跑。只跑一個檔：VAM_AFFECTED_TESTS=<測試檔> npm run test:unit；確定要除錯整套：VAM_LOCAL_FULL_TEST=1 ${label}`;
+}
+export function refuseLocalFullRun(label, options) {
+  const message = localFullRunRefusal(label, options);
+  if (!message) return;
+  process.stderr.write(`${message}\n`);
+  process.exit(2);
+}
+
 // CLI wrapper: node scripts/heavy-lock.mjs <label> -- <command> [args...]
 //              node scripts/heavy-lock.mjs --require-held     (guard for a script that must only run under the lock)
 async function cli(argv) {

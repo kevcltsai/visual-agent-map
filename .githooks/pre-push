@@ -27,6 +27,8 @@ if [ "$full" = 1 ]; then
     exit 0
   fi
   echo "pre-push: npm run verify"
+  # The one local whole-suite run that stays: main/tag pushes with no green CI run (scripts/heavy-lock.mjs localFullRunRefusal).
+  export VAM_LOCAL_FULL_TEST=1
   exec npm run verify
 fi
 # lint and format:check use content caches (node_modules/.cache): a type change in one file can leave a cached lint result of another

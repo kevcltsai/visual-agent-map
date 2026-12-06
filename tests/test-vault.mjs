@@ -624,6 +624,18 @@ test('owner install reuses full CI only for the exact clean landed commit with m
   assert.equal(greenInstallRun(checkout, () => '12345'), null);
 });
 
+test('plain npm test (the whole suite) asks the local full-run gate first; a mode argument does not', async () => {
+  const events = [];
+  const refuse = label => events.push(`refuse ${label}`);
+  const enter = async () => events.push('lock');
+  const execute = async args => events.push(args);
+  await runHarnessCli([], { refuse, enter, execute });
+  assert.deepEqual(events, ['refuse npm test', 'lock', []]);
+  events.length = 0;
+  await runHarnessCli(['--ui'], { refuse, enter, execute });
+  assert.deepEqual(events, ['lock', ['--ui']]);
+});
+
 test('owner idle wait happens before the heavy lock and rechecks without waiting inside it', async () => {
   const events = [];
   const wait = () => events.push('wait');

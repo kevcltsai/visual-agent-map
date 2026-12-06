@@ -529,3 +529,28 @@ test('heavy lock: a run that already failed keeps its own exit code when it also
     assert.match(run.output, /留下仍存活的測試程序/);
   } finally { await stop(run); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('heavy lock: a whole local test suite is refused unless CI, a shard runner, a lock child, a selection or VAM_LOCAL_FULL_TEST=1', async () => {
+  const { localFullRunRefusal } = await lib();
+  assert.match(localFullRunRefusal('npm run test:unit', { env: {} }), /本機不跑整套測試（npm run test:unit）.*VAM_AFFECTED_TESTS=.*VAM_LOCAL_FULL_TEST=1 npm run test:unit/);
+  for (const env of [{ CI: 'true' }, { VAM_CI_SHARD: '1/4' }, { VAM_HEAVY_LOCK_HELD: 'abc' }, { VAM_LOCAL_FULL_TEST: '1' }]) assert.equal(localFullRunRefusal('npm test', { env }), null, JSON.stringify(env));
+  assert.equal(localFullRunRefusal('npm run test:affected', { env: {}, selected: true }), null);
+  assert.notEqual(localFullRunRefusal('npm test', { env: { CI: 'false', VAM_LOCAL_FULL_TEST: 'yes' } }), null);
+});
+
+test('heavy lock: test:unit run from a plain shell exits 2 before taking the lock; the pre-push full verify opts in', async () => {
+  const dir = tmp('vam-heavy-lock-');
+  try {
+    const env = cleanEnv(dir);
+    delete env.VAM_AFFECTED_TESTS; delete env.VAM_LOCAL_FULL_TEST; delete env.VAM_CI_SHARD;
+    const run = spawn(process.execPath, [path.join(root, 'scripts', 'test-unit.mjs')], { env, cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    run.stderr.on('data', chunk => { output += chunk; });
+    const code = await new Promise(resolve => run.on('close', resolve));
+    assert.equal(code, 2);
+    assert.match(output, /本機不跑整套測試/);
+    assert.deepEqual(fs.readdirSync(dir), []);
+    const hook = fs.readFileSync(path.join(root, '.githooks', 'pre-push'), 'utf8');
+    assert.match(hook, /export VAM_LOCAL_FULL_TEST=1\n\s*exec npm run verify\n/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

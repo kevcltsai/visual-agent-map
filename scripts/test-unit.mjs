@@ -45,7 +45,8 @@ const expand = word => {
 export const runnable = list => list.map(part => (part.args[0] === "--test" ? { ...part, args: ["--test", ...part.args.slice(1).flatMap(expand)] } : part));
 
 async function main() {
-  const { enterHeavy } = await import("./heavy-lock.mjs");
+  const { enterHeavy, refuseLocalFullRun } = await import("./heavy-lock.mjs");
+  refuseLocalFullRun("npm run test:unit", { selected: !!process.env.VAM_AFFECTED_TESTS });
   await enterHeavy("npm run test:unit");
   // Imported here so that importing this file (the wiring check does) does not load the runner.
   const { runParts, shardParts, parseShard } = await import("./test-integration.mjs");

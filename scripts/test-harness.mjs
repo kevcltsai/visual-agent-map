@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { focusAction, frontApp, instancePattern } from "./keep-background.mjs";
-import { enterHeavy, keepProfile } from "./heavy-lock.mjs";
+import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive } from "./provider-guard.mjs";
@@ -725,8 +725,10 @@ export function whichInstalled(vault = canonicalVault, checkout = root) {
 export async function runHarnessCli(argv, {
   wait = () => waitOwnerIdle(canonicalVault, { sleep: ms => spawnSync("sleep", [String(ms / 1000)]) }),
   enter = enterHeavy,
-  execute = main
+  execute = main,
+  refuse = refuseLocalFullRun
 } = {}) {
+  if (!argv.length) refuse("npm test"); // plain `npm test` is the whole suite
   const waitOutsideLock = argv.length === 2 && argv.includes("--update-current") && argv.includes("--wait-idle");
   if (waitOutsideLock) timedSync("owner-idle-wait", wait);
   // --help and read-only/session paths must not wait for the heavy lock.

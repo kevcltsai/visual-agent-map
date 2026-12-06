@@ -437,7 +437,9 @@ async function main(argv) {
     report(result, argv.includes("--json"));
     return;
   }
-  const { enterHeavy } = await import("./heavy-lock.mjs");
+  const { enterHeavy, refuseLocalFullRun } = await import("./heavy-lock.mjs");
+  // A near-full plan (the usual case: 163-335 of 339 files) is a whole-suite run; a small one is a selection.
+  refuseLocalFullRun("npm run test:affected", { selected: result.mode === "files" && (result.isolatedSuites || result.files.length <= MAX_ISOLATED_SUITES) });
   await enterHeavy("npm run test:affected", { blocking: true }); // spawnSync below: see enterHeavy
   // A queued run may see different sources when it finally owns the lock.
   result = planLocal();

@@ -11851,3 +11851,41 @@ integrationTest('pass-2: the "new message replaces the plan" line stays on the p
   openDetails(chat.logEl); chat.renderLog();
   assert.equal(hintHolder().length, 1, 'still one hint after the older card is rebuilt'); assert.equal(hintHolder()[0], planCard(h)[1], 'still on the pending card');
 });
+
+// ---- Research editor M3: the chat's own entries plan exactly once, before any research, with the user's words ----
+/** Counts the plan service's calls and how many cards had already started when each was made. */
+function countPlans(h, sent) {
+  const plans = [], original = h.plugin.researchPlan.plan;
+  h.plugin.researchPlan.plan = async (request, signal) => { plans.push({ request, runsBefore: sent.runs.length }); return original(request, signal); };
+  return plans;
+}
+integrationTest('M3: a chat research_standard on several cards makes the research plan once, before the first card starts, and carries the user words', async () => {
+  const h = await harness(); await h.view.hydrate(); h.open();
+  const sent = researchRuns(h), plans = countPlans(h, sent);
+  h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a, h.ids.c] })], rejected: [] });
+  h.type('research a and c with care'); await h.view.sendMapChat();
+  await until(() => sent.runs.length >= 1);
+  assert.equal(plans.length, 1, 'one plan for the batch');
+  assert.equal(plans[0].runsBefore, 0, 'the plan is made before any card starts');
+  assert.ok(JSON.stringify(plans[0].request.userWords).includes('research a and c with care'), 'the user\'s message is in the plan request');
+  eq([...plans[0].request.nodes.filter(node => node.role !== 'outside').map(node => node.id)].sort(), [h.ids.a, h.ids.c].sort());
+  sent.finishAll();
+});
+integrationTest('M3: "continue the unfinished" after a stop makes a new plan once, before its first card, with the user words', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open();
+  const sent = researchRuns(h), plans = countPlans(h, sent);
+  h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a, h.ids.c] })], rejected: [] });
+  h.type('research a and c with care'); await h.view.sendMapChat();
+  await until(() => sent.runs.length >= 1);
+  assert.equal(plans.length, 1);
+  h.view.stopMultiResearch(); sent.finishAll();
+  await r5Wait();
+  await until(() => chat.messages.at(-1)?.batch?.ended === true);
+  const message = chat.messages.at(-1), before = sent.runs.length;
+  await h.view.rerunChatBatch(message);
+  await until(() => plans.length === 2 && sent.runs.length > before);
+  assert.equal(plans.length, 2, 'the second round plans once more, not more');
+  assert.equal(plans[1].runsBefore, before, 'before the first card of the second round');
+  assert.ok(JSON.stringify(plans[1].request.userWords).includes('research a and c with care'), 'the user\'s words reach the second plan');
+  h.view.stopMultiResearch(); sent.finishAll();
+});

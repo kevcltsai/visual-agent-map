@@ -6,6 +6,7 @@ const { load, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, unt
 
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 const KEY = `multi-research:${MAP}`;
+const MAP_B = 'Agent Workspace/Topics/map-b/Map.md';
 const RAW = 'RAW-DIRECTION-TEXT';
 const plain = value => JSON.parse(JSON.stringify(value));
 const notices = [];
@@ -43,13 +44,14 @@ async function harness({ children = 2, extraTree = false, plan, ask } = {}) {
     pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {},
     recordFailure: (_label, error) => String(error?.message ?? error), views: () => [],
     mutate: async work => work(),
+    closeStaleDetails() {},
     confirmAiUsage: async (_model, run) => { await run(); return true; },
     currentModelChoice: () => ({ model: 'gpt-6-luna', reasoning: 'low' }),
     researchPlan,
     researchProgress: { get: () => undefined, begin() {}, newAttempt() {}, stage() {}, preview() {}, markSlow() {}, end() {} },
     askModel: async (context, model, reasoning, signal, _exchange, accepted) => {
       accepted?.();
-      const entry = { mode: context.mode, title: context.title, task: context.task, planBrief: context.planBrief, names: context.planFigureNames, updateMode: context.updateMode, context };
+      const entry = { mode: context.mode, title: context.title, task: context.task, planBrief: context.planBrief, names: context.planFigureNames, updateMode: context.updateMode, groups: context.referenceGroups, context };
       order.push(`ask:${context.title}`);
       asks.push(entry);
       active++; peak = Math.max(peak, active);
@@ -68,7 +70,7 @@ async function harness({ children = 2, extraTree = false, plan, ask } = {}) {
   const state = () => host.expansionBatches.get(KEY);
   const finished = () => until(() => state()?.status && state().status !== 'running');
   const select = ids => view.selection.replaceMulti(ids);
-  return { view, host, repo, root, kids, other, otherKid, asks, planCalls, order, peak: () => peak, state, finished, select, contents, researchPlan };
+  return { view, host, repo, app, root, kids, other, otherKid, asks, planCalls, order, peak: () => peak, state, finished, select, contents, researchPlan };
 }
 
 /** A plan that covers every batch card: Kid1 owns "Fig1"; Kid2 needs Kid1; the card with an ask text carries the url. */
@@ -454,4 +456,317 @@ test('research all: a usage notice that is refused starts nothing and plans noth
     assert.equal(h.planCalls.length, 0);
     assert.equal(h.asks.length, 0);
   } finally { h.restore(); }
+});
+
+// ---- F2: the map on screen changes during a batch (B1) ----
+/** A second map in the same vault: shown through the real openMap by `showOther`, and the first one again by `showFirst`. */
+async function otherMap(h) {
+  // What the real openMap touches beyond the vault: the workspace layout and the host's model and run lists.
+  h.app.workspace = h.app.workspace ?? { requestSaveLayout() {} };
+  Object.assign(h.host, { argumentRuns: { isRunning: () => false }, availableModels: () => [], isNoteTaskBusy: () => false, modelLabel: model => model, refreshModelDiscovery() {}, subscribeModelDiscovery: () => () => {} });
+  const doc = { id: 'map-b', title: 'map-b', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  await h.repo.ensureTopicFolders('Agent Workspace/Topics/map-b');
+  await h.app.vault.create(MAP_B, core.serializeMap(doc));
+  const node = await h.repo.createNote('Elsewhere', 'gpt-6-luna', doc, MAP_B, 'workspace');
+  doc.nodes.push(node);
+  await h.repo.saveMap(MAP_B, doc);
+}
+const showOther = h => h.view.openMap(MAP_B);
+const showFirst = h => h.view.openMap(MAP);
+const gate = () => { let open; const promise = new Promise(resolve => { open = resolve; }); return { promise, open }; };
+const SRC = { id: 'src', name: 'src', location: 'l', documents: [{ path: 'S.md', content: 'SOURCE-S' }] };
+const handWrite = h => h.repo.updateNote(h.root.path, { summary: 'HAND-S', detail: 'HANDWRITTEN ROOT' });
+const rootDetail = async h => (await h.repo.readNote(h.root.path)).detail;
+const hangingPlan = seen => (_request, signal) => new Promise((_resolve, reject) => { seen.signal = signal; signal.addEventListener('abort', () => reject(Object.assign(new Error('stopped'), { code: 'stopped' }))); });
+/** Leaves the screen the way the test asks: another map, or the view closed. */
+const leave = (h, how) => (how === 'close' ? h.view.onClose().catch(() => {}) : showOther(h));
+
+for (const how of ['swap', 'close']) {
+  test(`B1: ${how === 'swap' ? 'another map shown' : 'the view closed'} while the plan is made: the plan stops, no research call, the parent keeps its text, nothing is written afterwards`, async () => {
+    const seen = {};
+    const h = await harness({ plan: hangingPlan(seen) });
+    await otherMap(h);
+    await handWrite(h);
+    h.select(allIds(h));
+    const run = startRaw(h, { referenceGroups: [SRC] });
+    await until(() => seen.signal);
+    await leave(h, how);
+    assert.equal(seen.signal.aborted, true, 'the plan is told to stop');
+    await run.catch(() => {});
+    await h.finished();
+    assert.equal(h.planCalls.length, 1);
+    assert.equal(h.asks.length, 0, 'no research call');
+    assert.equal(h.state().status, 'stopped');
+    assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
+    if (how === 'swap') {
+      await showFirst(h);
+      await new Promise(resolve => setTimeout(resolve, 30));
+      assert.equal(h.asks.length, 0, 'coming back to the first map starts nothing');
+      assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
+    }
+  });
+
+  test(`B1: ${how === 'swap' ? 'another map shown' : 'the view closed'} while the research cards run (map sources on the batch): the cards finish, the parent asks nothing, writes nothing and is failed for the map change`, async () => {
+    const hook = {};
+    const h = await harness({ plan: goodPlan, ask: async entry => { if (entry.title === 'Kid1') await hook.during(); return reportFig1(entry); } });
+    await otherMap(h);
+    await handWrite(h);
+    hook.during = () => leave(h, how);
+    h.select(allIds(h));
+    const topics = [];
+    await h.view.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, referenceGroups: [SRC] }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
+    await h.finished();
+    assert.deepEqual(h.asks.map(e => `${e.mode}:${e.title}`), ['task:Kid1', 'task:Kid2'], 'the research cards run on, the parent is never asked');
+    assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT', 'the parent keeps its text');
+    assert.equal(h.state().succeeded, 2);
+    assert.equal(h.state().failures.length, 1, 'the parent is a failure, not a success');
+    assert.match(h.state().failures[0], new RegExp(`^${h.root.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: .*map`), 'the reason names the map change');
+    assert.equal(topics.find(t => t.title === 'Root').status, 'failed');
+    assert.match(topics.find(t => t.title === 'Root').error, /map/);
+    assert.equal(h.view.integrationScopes.size, 0);
+  });
+}
+
+test('B1: the screen changes to another map right as the parent integration starts (after its first check): it still asks nothing and writes nothing, with the map sources on the batch', async () => {
+  const h = await harness({ plan: goodPlan, ask: reportFig1 });
+  await otherMap(h);
+  await handWrite(h);
+  const second = await h.repo.readMap(MAP_B);
+  const busy = h.host.topicRuns.isBusy.bind(h.host.topicRuns);
+  // The change lands inside the integration's own start, where only the second fence can see it.
+  h.host.topicRuns.isBusy = path => { if (path === h.root.path && h.view.integrationScopes.has(path)) Object.assign(h.view, { path: MAP_B, map: second }); return busy(path); };
+  h.select(allIds(h));
+  await startRaw(h, { referenceGroups: [SRC] });
+  await h.finished();
+  assert.equal(h.asks.some(e => e.mode === 'synthesize'), false);
+  assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
+  assert.equal(h.state().failures.length, 1);
+});
+
+test('B1: another map shown and then the first one again while the cards run: it is the same map, so the parent integrates normally', async () => {
+  const hook = {};
+  const h = await harness({ plan: goodPlan, ask: async entry => { if (entry.title === 'Kid1') await hook.during(); return reportFig1(entry); } });
+  await otherMap(h);
+  hook.during = async () => { await showOther(h); await showFirst(h); };
+  h.select(allIds(h));
+  await startRaw(h, { referenceGroups: [SRC] });
+  await h.finished();
+  assert.deepEqual(h.asks.map(e => `${e.mode}:${e.title}`), ['task:Kid1', 'task:Kid2', 'synthesize:Root']);
+  assert.equal(h.state().failures.length, 0);
+  const paths = h.asks.at(-1).groups.flatMap(group => group.documents.map(doc => doc.path));
+  assert.ok(paths.includes(h.kids[0].path) && paths.includes(h.kids[1].path), 'the integration reads the sub-cards of the first map');
+});
+
+test('B1: the batch keeps the titles and the waiting order of the map it started on after another map is shown', async () => {
+  const hook = {};
+  const h = await harness({ plan: goodPlan, ask: async entry => { if (entry.title === 'Kid1') await hook.during(); return reportFig1(entry); } });
+  await otherMap(h);
+  hook.during = () => showOther(h);
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  const kid2 = h.asks.find(e => e.title === 'Kid2');
+  assert.ok(kid2, 'Kid2 still waited for Kid1 and ran after it');
+  assert.ok(h.asks.findIndex(e => e.title === 'Kid1') < h.asks.findIndex(e => e.title === 'Kid2'));
+  assert.match(kid2.planBrief, /Kid1/, 'the brief names the owner card by its title, not by its id or path');
+  assert.equal(kid2.planBrief.includes('Agent Workspace'), false);
+  assert.match(kid2.planBrief, /42/, 'the value the owner reported still reaches the dependant');
+});
+
+test('B1 (research all): another map shown or the view closed while the plan is made: stopped, no research, no integration', async () => {
+  for (const how of ['swap', 'close']) {
+    const seen = {};
+    const h = await raHarness({ plan: hangingPlan(seen) });
+    await otherMap(h);
+    await handWrite(h);
+    const run = h.view.startResearchAll();
+    await until(() => seen.signal);
+    await leave(h, how);
+    await run;
+    assert.equal(seen.signal.aborted, true, how);
+    assert.equal(h.asks.length, 0, how);
+    assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT', how);
+  }
+});
+
+test('B1 (research all): another map shown or the view closed while the leaves run: the leaves stop, the parent is not asked and keeps its text', async () => {
+  for (const how of ['swap', 'close']) {
+    const hook = {};
+    const h = await raHarness({ plan: goodPlan, ask: async (entry, signal) => { if (entry.title === 'Kid1') { await hook.during(); await new Promise(resolve => setTimeout(resolve, 20)); } return reportFig1(entry); } });
+    await otherMap(h);
+    await handWrite(h);
+    h.view.readMapSourceGroups = async () => [SRC];
+    hook.during = () => leave(h, how);
+    notices.length = 0;
+    await h.view.startResearchAll();
+    assert.equal(h.asks.some(e => e.mode === 'synthesize'), false, `${how}: the parent is never asked`);
+    assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT', how);
+    assert.match(lastNotice(), /stopped|0 done/, how);
+  }
+});
+
+// ---- F2: B5 no content to integrate, B6 how the cards came out, M2 full text only for this batch's cards ----
+const { translate } = load('i18n.ts');
+const rp = load('core/research-plan.ts');
+const synthOf = h => h.asks.find(e => e.mode === 'synthesize');
+const docsOf = h => synthOf(h).groups.at(-1).documents;
+const docOf = (h, node) => docsOf(h).find(doc => doc.path === node.path);
+const failureOf = (h, node) => h.state().failures.find(line => line.startsWith(`${node.path}: `));
+const failTasks = entry => { if (entry.mode === 'task') throw new Error('boom'); return reportFig1(entry); };
+
+test('B5: every sub-card failed and none had a text before: the parent is not asked, keeps its text and is failed for having no content', async () => {
+  const h = await harness({ plan: goodPlan, ask: failTasks });
+  await handWrite(h);
+  h.select(allIds(h));
+  const topics = [];
+  await h.view.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
+  await h.finished();
+  assert.equal(h.asks.some(e => e.mode === 'synthesize'), false, 'the integration is never asked');
+  assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
+  assert.equal(h.state().succeeded, 0);
+  assert.equal(h.state().failures.length, 3, 'the two cards and the parent are all failures');
+  assert.match(failureOf(h, h.root), /content/, 'the reason says there was nothing to integrate');
+  assert.doesNotMatch(failureOf(h, h.root), /map on screen/, 'not the map-change reason');
+  assert.equal(topics.find(t => t.title === 'Root').status, 'failed');
+});
+
+test('B5: every sub-card failed but they still have their old text: the parent integrates that old text, and each document says it is old (B6)', async () => {
+  const h = await harness({ plan: goodPlan, ask: failTasks });
+  for (const kid of h.kids) await h.repo.updateNote(kid.path, { summary: `SUM-${kid.path}`, detail: `OLD-${kid.path}` });
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  assert.ok(synthOf(h), 'the integration runs on the old text');
+  for (const kid of h.kids) {
+    const doc = docOf(h, kid);
+    assert.ok(doc.content.includes(`SUM-${kid.path}`), 'the old summary is there');
+    assert.ok(doc.content.includes(rp.staleSourceNote('failed', 'en')), 'and the document says this update failed and the text is old');
+  }
+});
+
+test('B6: a failed card that owns no figure is still named in the parent brief; a card that succeeded is not', async () => {
+  const run = async failKid2 => {
+    const h = await harness({ plan: goodPlan, ask: entry => { if (failKid2 && entry.title === 'Kid2') throw new Error('boom'); return reportFig1(entry); } });
+    h.select(allIds(h));
+    await startRaw(h);
+    await h.finished();
+    return h;
+  };
+  const ok = await run(false), bad = await run(true);
+  const lines = (h, text) => synthOf(h).planBrief.split('\n').filter(line => line.includes(text));
+  assert.equal(lines(ok, '[[Kid2]]').length, 0, 'a card that was updated is not listed as missing');
+  assert.ok(lines(bad, '[[Kid2]]').length >= 1, 'the failed card is named in the parent brief');
+  assert.deepEqual(lines(bad, '[[Kid1]]'), lines(ok, '[[Kid1]]'), 'the card that succeeded reads as it does when nothing failed');
+  const kid2 = bad.kids[1].id;
+  assert.equal(goodPlan(bad.planCalls[0]).figures.some(figure => figure.owner === kid2), false, 'Kid2 owns no figure: the naming does not come from a figure gap');
+  assert.ok(docOf(bad, bad.kids[1]).content.includes(rp.staleSourceNote('failed', 'en')), 'its document carries the failure note');
+  assert.equal(docOf(bad, bad.kids[0]).content.includes(rp.staleSourceNote('failed', 'en')), false);
+});
+
+test('B6: a card skipped (it became busy after the batch started) is named and marked as skipped, differently from a failed one', async () => {
+  const hook = {};
+  const h = await harness({ plan: goodPlan, ask: async entry => { if (entry.title === 'Kid1') hook.during?.(); return reportFig1(entry); } });
+  hook.during = () => h.host.quickExpandPending.add(h.kids[1].path);
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  assert.deepEqual(h.asks.map(e => e.title), ['Kid1', 'Root'], 'Kid2 was skipped');
+  assert.ok(synthOf(h).planBrief.includes('[[Kid2]]'), 'the parent brief names the skipped card');
+  const note = docOf(h, h.kids[1]).content;
+  assert.ok(note.includes(rp.staleSourceNote('skipped', 'en')));
+  assert.equal(note.includes(rp.staleSourceNote('failed', 'en')), false);
+});
+
+test('B6: the notes for failed, skipped and stopped differ from each other and from nothing; a written card has none', () => {
+  const notes = ['failed', 'skipped', 'stopped'].map(outcome => rp.staleSourceNote(outcome, 'en'));
+  assert.equal(new Set(notes).size, 3);
+  const plan = { assumptions: [], figures: [], common: '', cards: [{ id: 'root', question: 'Q', points: [], needs: [], ask: '' }] };
+  const briefOf = outcome => rp.buildCardBrief({ plan, cardId: 'root', titleOf: id => id.toUpperCase(), prerequisites: ['kid'], reported: new Map(), outcomes: outcome ? new Map([['kid', outcome]]) : undefined, language: 'en' });
+  const lineOf = outcome => briefOf(outcome).split('\n').filter(line => line.includes('[[KID]]'));
+  assert.equal(lineOf('written').length, 0);
+  assert.equal(lineOf(undefined).length, 0);
+  const lines = ['failed', 'skipped', 'stopped'].map(outcome => lineOf(outcome).join('|'));
+  for (const line of lines) assert.ok(line, 'named');
+  assert.equal(new Set(lines).size, 3, 'each outcome reads differently');
+});
+
+test('B6: stopping while a card runs: the batch is stopped and the parent is never asked', async () => {
+  const hook = {};
+  const h = await harness({ plan: goodPlan, ask: async (entry, signal) => { if (entry.title === 'Kid1') { hook.during(); await new Promise(resolve => { signal.addEventListener('abort', resolve); setTimeout(resolve, 200); }); } return reportFig1(entry); } });
+  hook.during = () => setImmediate(() => h.view.stopMultiResearch());
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  assert.equal(h.state().status, 'stopped');
+  assert.equal(h.asks.some(e => e.mode === 'synthesize'), false);
+});
+
+const DETAIL_AND_SUMMARY = (h, node, text) => h.repo.updateNote(node.path, text);
+/** Root with Kid1, Kid2 in the batch and Kid3 (summary and text), Kid4 (text only), Kid5 (nothing) older notes under it. */
+async function olderNotes(options = {}) {
+  const h = await (options.research ? raHarness : harness)({ children: 5, plan: goodPlan, ask: entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: `NEW-${entry.title}` }), ...options.harness });
+  const [, , k3, k4] = h.kids;
+  await DETAIL_AND_SUMMARY(h, k3, { summary: 'SUM-OLD-3', detail: 'OLD-DETAIL-3' });
+  await DETAIL_AND_SUMMARY(h, k4, { summary: '', detail: 'OLD-DETAIL-4' });
+  return h;
+}
+const summaryOnlyLine = count => translate('en', 'ui.research_plan_summary_only_0', count);
+
+test('M2: the parent reads the full text of the cards this batch wrote and only the summary of the older ones; the notice says how many', async () => {
+  const h = await olderNotes();
+  h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
+  notices.length = 0;
+  await startRaw(h);
+  await h.finished();
+  assert.equal(h.state().failures.length, 0, 'the check that sources did not change still passes, so the parent is written');
+  assert.equal(h.state().succeeded, 3);
+  assert.ok(docOf(h, h.kids[0]).content.includes('NEW-Kid1') && docOf(h, h.kids[1]).content.includes('NEW-Kid2'), 'this batch: full text');
+  const k3 = docOf(h, h.kids[2]).content, k4 = docOf(h, h.kids[3]).content, k5 = docOf(h, h.kids[4]).content;
+  assert.ok(k3.includes('SUM-OLD-3'), 'an older note gives its summary');
+  assert.equal(k3.includes('OLD-DETAIL-3'), false, 'and not its text');
+  assert.equal(k4.includes('OLD-DETAIL-4'), false);
+  assert.equal(k4, k5, 'an older note without a summary reads as a note with nothing (the same no-conclusion line)');
+  for (const doc of docsOf(h)) assert.ok(doc.nodeId && doc.rev, `${doc.path} keeps its node id and revision for the citation link and the change check`);
+  assert.ok(String(notices.at(-1)).includes(summaryOnlyLine(2)), 'two older notes with a text were read as summaries');
+});
+
+test('M2: no older note with a text: no summary-only line; a source whose summary changes while the parent is asked still blocks the write', async () => {
+  const h = await harness({ children: 3, plan: goodPlan, ask: async entry => { if (entry.mode === 'synthesize') await h.repo.updateNote(h.kids[2].path, { summary: 'CHANGED-UNDER-US' }); return reportFig1(entry); } });
+  h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
+  notices.length = 0;
+  await startRaw(h);
+  await h.finished();
+  assert.equal(String(notices.at(-1)).includes(summaryOnlyLine('').replace(/[:.\s]*$/, '')), false, 'no line when nothing was read as a summary');
+  assert.ok(failureOf(h, h.root), 'the older note changed while it was read, so the parent was not written');
+});
+
+test('M2 (research all): the parent reads the full text of the cards this run wrote, the summary of the older ones, and the notice counts them', async () => {
+  const h = await olderNotes({ research: true });
+  for (const kid of h.kids.slice(2)) h.view.notes.get(kid.id).status = 'completed';
+  notices.length = 0;
+  await h.view.startResearchAll();
+  assert.ok(synthOf(h), 'the parent integrated');
+  assert.ok(docOf(h, h.kids[0]).content.includes('NEW-Kid1'));
+  assert.equal(docOf(h, h.kids[2]).content.includes('OLD-DETAIL-3'), false);
+  assert.ok(docOf(h, h.kids[2]).content.includes('SUM-OLD-3'));
+  assert.ok(String(notices.at(-1)).includes(summaryOnlyLine(2)));
+});
+
+test('M2: an integration with no plan reads every sub-card in full, as before', async () => {
+  const h = await olderNotes();
+  await h.view.integrateSubtree(h.root, new AbortController().signal, [], {});
+  assert.ok(synthOf(h), 'asked');
+  assert.ok(docOf(h, h.kids[2]).content.includes('OLD-DETAIL-3'), 'full text of an older note');
+  assert.ok(docOf(h, h.kids[3]).content.includes('OLD-DETAIL-4'));
+});
+
+test('B5 (research all): every leaf failed and none had a text before: the parent is not asked and keeps its text', async () => {
+  const h = await raHarness({ plan: goodPlan, ask: failTasks });
+  await handWrite(h);
+  // The harness's hydrate marks every card that was asked as completed, failed or not: only the parent's own check can stop it.
+  notices.length = 0;
+  await h.view.startResearchAll();
+  assert.equal(h.asks.some(e => e.mode === 'synthesize'), false, 'the integration is never asked');
+  assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
+  assert.match(lastNotice(), /0 done/);
 });

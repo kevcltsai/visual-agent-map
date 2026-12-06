@@ -28,12 +28,19 @@ const NAMED_FILE =
 
 /**
  * True when the Detail already holds a VAM full-text block (as its placeholder), or when one of the topic's own fields both
- * names a file and asks for its full or original text. The fields are the title and the task, plus the current understanding
+ * names a file and asks for its full or original text. The fields are the title, the task and a planned card's own share of the requirements, plus the current understanding
  * only before the first research (afterwards the AI writes it). Inherited rules are never read.
  */
-export function wantsFullText(context: Pick<TaskContext, "title" | "summary" | "task" | "detail">): boolean {
+export function wantsFullText(
+  context: Pick<TaskContext, "title" | "summary" | "task" | "detail" | "planUserText">
+): boolean {
   if (placeholderPattern().test(context.detail ?? "")) return true;
-  const fields = [context.title, context.task, ...(context.detail?.trim() ? [] : [context.summary])];
+  const fields = [
+    context.title,
+    context.task,
+    context.planUserText,
+    ...(context.detail?.trim() ? [] : [context.summary])
+  ];
   return fields.some(field => typeof field === "string" && FULL_TEXT_WORDS.test(field) && NAMED_FILE.test(field));
 }
 

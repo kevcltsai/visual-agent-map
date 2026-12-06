@@ -165,8 +165,14 @@ export function buildResearchPlanNodes(
 const invalid = (detail: string): ResearchPlanError =>
   new ResearchPlanError("invalid", `The research plan could not be used: ${detail}`);
 
-const urlsOf = (requirements: string): string[] =>
-  (requirements.match(/https?:\/\/[^\s<>"'`，。、）)\]]+/g) ?? []).map(url => url.replace(/[.,;:!?]+$/, ""));
+/** Characters that end a link in prose: space, quotes, brackets, full-width punctuation and any CJK text right after it. */
+const URL_END =
+  "\\s<>\"'`，。、；：！？（）「」『』《》【】〔〕“”‘’)\\]\\u3000-\\u303f\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uff00-\\uffef";
+export const URL_PATTERN = new RegExp(`https?://[^${URL_END}]+`, "g");
+
+/** The links of a text, each cut where prose resumes (full-width punctuation, quotes, brackets, the Chinese right after it) and without trailing punctuation. */
+export const urlsOf = (text: string): string[] =>
+  (text.match(URL_PATTERN) ?? []).map(url => url.replace(/[.,;:!?]+$/, ""));
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -257,7 +263,10 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
   );
   const missing = batch.find(id => !seen.has(id));
   if (missing !== undefined) fail(`missing card ${missing}`);
-  const lost = urlsOf(request.requirements).find(url => !cards.some(card => card.ask.includes(url)));
+  // A link must reach a card that is researched (an integrating card reads no page); a tree with no such card takes any card.
+  const readers = cards.filter(card => roles.get(card.id) === "research");
+  const carriers = readers.length ? readers : cards;
+  const lost = urlsOf(request.requirements).find(url => !carriers.some(card => card.ask.includes(url)));
   if (lost !== undefined) fail(`url ${lost}`);
   return { assumptions, figures, common: cleanPlanField(value.common), cards };
 }

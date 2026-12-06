@@ -447,7 +447,8 @@ export class AiTaskService {
         (context.mode ?? "task") === "task" && role === undefined && !input.countRepair
           ? [
               ...(context.videoMode === "off" ? [] : openedUrls),
-              ...videoUrlsInText(`${input.task}\n${input.userTexts ?? ""}`)
+              ...videoUrlsInText(`${input.task}\n${input.userTexts ?? ""}`),
+              ...videoUrlsInText(input.planUserText ?? "")
             ]
           : null;
       const filterVideos = async (detail: string, urls: readonly string[]): Promise<string> => {
@@ -550,6 +551,7 @@ export class AiTaskService {
         const given = [
           input.task,
           input.userTexts,
+          input.planUserText,
           ...(input.referenceGroups ?? []).flatMap(group => group.documents.map(document => document.content))
         ];
         const markers = (["zh-TW", "en"] as const).map(language => translateNote(language, "note.source_unverified"));

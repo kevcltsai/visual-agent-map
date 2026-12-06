@@ -12,7 +12,7 @@ Rules:
 - A card that calculates something must list, in "needs", the owner card of every figure the calculation uses.
 - A card with role "integrate" only states conclusions, comparisons and relations across the cards below it in its points; it is never asked for a new number or a calculation.
 - Give the batch requirements below only to the cards they really concern, as part of their "ask". Do not copy them to every card.
-- Every link (URL) in the requirements must be copied exactly into the "ask" of at least one card that should read it.
+- Every link (URL) in the requirements must be copied exactly into the "ask" of at least one card with role "research" that should read it. A card with role "integrate" reads no web page, so a link given only to integrate cards is rejected.
 - Keep each field one short plain line: no headings, quotes, comment markers or links to other cards.
 - Return only JSON: {"assumptions":[{"name":"","value":"","from":"user|editor"}],"figures":[{"name":"","owner":""}],"common":"","cards":[{"id":"","question":"","points":[""],"needs":[""],"ask":""}]}. Do not add other fields.
 

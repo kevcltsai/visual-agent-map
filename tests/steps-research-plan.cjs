@@ -80,6 +80,71 @@ test('parse: a URL in the requirements must reach some card ask', () => {
   assert.equal(parse(goodPlan(), noUrls).cards.length, 6);
 });
 
+// ---- Review r1 F1: B3 url cut, M1 research card gets the url, B2 trusted text, L1 userWords ----
+const askUrl = (id, text) => goodPlan({ cards: goodPlan().cards.map(c => (c.id === id ? { ...c, ask: text } : c)) });
+test('B3 parse: a url cut at fullwidth punctuation, quotes and following Chinese is accepted when the ask copies it, rejected when it does not', () => {
+  const cases = [
+    ['https://example.com/a；https://example.com/b', ['https://example.com/a', 'https://example.com/b']],
+    ['「https://example.com/a」再寫', ['https://example.com/a']],
+    ['請讀https://example.com/a的成本', ['https://example.com/a']],
+    ['（https://example.com/a），或 (https://example.com/b).', ['https://example.com/a', 'https://example.com/b']],
+    ['看“https://example.com/a”，還有https://example.com/b：結論', ['https://example.com/a', 'https://example.com/b']],
+    ['read https://example.com/a, then https://example.com/b!', ['https://example.com/a', 'https://example.com/b']]
+  ];
+  for (const [requirements, urls] of cases) {
+    assert.deepEqual(plain(S.urlsOf(requirements)), urls, requirements);
+    const req = request({ requirements });
+    assert.equal(parse(askUrl('l2', `read ${urls.join(' and ')} first`), req).cards.length, 6, requirements);
+    rejects(askUrl('l2', urls.length > 1 ? `read ${urls[0]} only` : 'read https://other.example'), req);
+  }
+  rejects(askUrl('l2', 'read https://example.com/a only'), request({ requirements: '「https://example.com/a」和「https://example.com/b」' }));
+});
+
+test('M1 parse: with a researched card in the tree, a url only on an integrating card is rejected', () => {
+  const req = request({ requirements: 'Use https://example.com/data.csv' });
+  rejects(askUrl('p', 'read https://example.com/data.csv'), req);
+  assert.equal(parse(askUrl('l1', 'read https://example.com/data.csv'), req).cards.length, 6);
+  assert.equal(parse(goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'p' || c.id === 'm1' ? { ...c, ask: 'read https://example.com/data.csv' } : c)) }), req).cards.length, 6, 'one researched card among them is enough');
+});
+test('M1 prompt: the planner is told a link must go to a card that is researched', () => {
+  const prompt = S.researchPlanStep.render(request({ requirements: 'x' }));
+  assert.ok(prompt.includes('"ask" of at least one card with role "research"'), prompt);
+});
+
+test('B2 trustedPlanText: only requirement lines with a url this card ask copied, other urls removed; invented urls give nothing', () => {
+  const requirements = '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去\nwatch https://youtu.be/abcdefghijk and https://other.example/x\nno link here 全文';
+  assert.equal(S.trustedPlanText(requirements, 'read https://github.com/o/r/blob/main/SKILL.md'), '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去');
+  assert.equal(S.trustedPlanText(requirements, 'see https://youtu.be/abcdefghijk'), 'watch https://youtu.be/abcdefghijk and');
+  assert.equal(S.trustedPlanText(requirements, 'invented https://evil.example/z'), '', 'a url the model made up is not trusted');
+  assert.equal(S.trustedPlanText(requirements, ''), '');
+  assert.equal(S.trustedPlanText('', 'https://a.example'), '');
+  assert.equal(S.trustedPlanText(requirements, 'https://github.com/o/r/blob/main/SKILL.md.evil'), '', 'a longer address is another address');
+});
+
+test('L1 limitUserWords: repeats go (the latest copy stays), the most recent words are kept within the limit', () => {
+  assert.deepEqual(plain(S.limitUserWords(['a', 'b', 'a', '', 'c'])), ['b', 'a', 'c']);
+  const fits = 'o'.repeat(S.USER_WORDS_LIMIT - 10);
+  assert.deepEqual(plain(S.limitUserWords([fits, 'r1', 'r2'])), [fits, 'r1', 'r2']);
+  assert.deepEqual(plain(S.limitUserWords(['o'.repeat(S.USER_WORDS_LIMIT - 1), 'r1', 'r2'])), ['r1', 'r2'], 'the oldest goes first');
+  const huge = 'h'.repeat(S.USER_WORDS_LIMIT * 3);
+  const kept = S.limitUserWords(['older', huge, 'newest']);
+  assert.equal(kept.at(-1), 'newest');
+  assert.ok(kept.join('').length <= S.USER_WORDS_LIMIT, 'total length is limited');
+  assert.ok(!kept.includes('older'));
+  const alone = S.limitUserWords([huge]);
+  assert.equal(alone.length, 1);
+  assert.ok([...alone[0]].length <= S.USER_WORDS_LIMIT);
+});
+test('L1 planBatchTrees: the request carries the limited, de-duplicated words', async () => {
+  const seen = [];
+  const service = { plan: async req => { seen.push(req.userWords); return { assumptions: [], figures: [], common: '', cards: req.nodes.filter(n => n.role !== 'outside').map(n => card(n.id)) }; } };
+  const huge = 'h'.repeat(S.USER_WORDS_LIMIT * 2);
+  await S.planBatchTrees(service, { nodes: tree, describe, modes, requirements: '', userWords: ['first', huge, 'this turn', 'x', 'this turn'], base: { language: 'en', model: 'm', reasoning: 'low' } }, new AbortController().signal);
+  assert.equal(seen[0].filter(w => w === 'this turn').length, 1);
+  assert.equal(seen[0].at(-1), 'this turn');
+  assert.ok(seen[0].join('').length <= S.USER_WORDS_LIMIT);
+});
+
 test('parse: needs to an unknown card rejects; needs to itself, an integrating card or a duplicate is dropped', () => {
   rejects(goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'l1' ? { ...c, needs: ['ghost'] } : c)) }));
   const plan = parse(goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'l3' ? { ...c, needs: ['l3', 'p', 'l1', 'l1', 'r'] } : c)) }));
@@ -312,6 +377,25 @@ for (const mode of ['merge', 'top', 'fresh']) {
     }
   });
 }
+
+test('B4 synthesize (merge): the assembled prompt keeps the existing Detail and the user\'s own text, limits only the new part, and has no sentence that says otherwise', async () => {
+  const synth = { ...taskBase, mode: 'synthesize', planBrief: BRIEF };
+  const checks = {
+    en: { keep: /Keep everything in the existing Detail that is still valid, including text the user wrote by hand/, newOnly: /What you add in this synthesis is limited to the conclusions, comparisons and relations/, banned: /Detail writes only|detail writes only|Detail only/ },
+    'zh-TW': { keep: /現有 Detail 中仍有效的內容與使用者手寫的內容都要保留/, newOnly: /本次新增的部分只寫下層各卡之間的結論、比較與關係/, banned: /detail 只寫下層各卡|detail 只回傳/ }
+  };
+  for (const [language, check] of Object.entries(checks)) {
+    const prompt = (await lastPrompt(synth, language)).prompt;
+    assert.match(prompt, check.keep, language);
+    assert.match(prompt, check.newOnly, language);
+    assert.doesNotMatch(prompt, check.banned, `${language}: no whole-Detail "only" sentence`);
+    assert.ok(prompt.indexOf(language === 'en' ? 'integrate and replace fully' : '須整合後完整取代') > 0, `${language}: the existing-Detail label is still in the prompt`);
+    const top = (await lastPrompt({ ...synth, updateMode: 'top' }, language)).prompt;
+    const fresh = (await lastPrompt({ ...synth, updateMode: 'fresh' }, language)).prompt;
+    assert.doesNotMatch(top, check.keep, `${language}: top is unchanged`);
+    assert.doesNotMatch(fresh, check.keep, `${language}: fresh is unchanged`);
+  }
+});
 
 test('P2 synthesize: without a planBrief the three update modes keep their old text; research is unaffected by the new text', async () => {
   const merge = (await lastPrompt({ ...taskBase, mode: 'synthesize' })).prompt;

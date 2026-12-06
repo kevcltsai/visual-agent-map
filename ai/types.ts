@@ -109,6 +109,11 @@ export interface TaskContext {
    * budget and never cut. Empty or absent adds nothing.
    */
   planBrief?: string;
+  /**
+   * A planned card only: the lines of the user's original requirements that hold a link this card's ask copied (other links removed).
+   * Never sent to the model; it only vouches for a pasted video, a known source and a full-text request, like the task text of an unplanned card.
+   */
+  planUserText?: string;
   /** The figure names this card owns under its plan: when non-empty, the reply schema gains an optional `figures` field limited to these names. */
   planFigureNames?: readonly string[];
   /**

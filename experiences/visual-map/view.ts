@@ -752,7 +752,13 @@ import {
 import { bookRerunMenuReason, chapterPagesOf, chapterPagesPlan } from "./book-pipeline-rerun";
 import { chatResearchReferenceGroups, type ResearchRequestWithReferences } from "./chat-research-sources";
 import type { ResearchPlanRequest } from "../../core/steps/research-plan/step";
-import { batchPlanModes, planBatchTrees, plannedCardCount, type ResearchPlanSession } from "../../core/research-plan";
+import {
+  batchPlanModes,
+  planBatchTrees,
+  plannedCardCount,
+  trustedPlanText,
+  type ResearchPlanSession
+} from "../../core/research-plan";
 import { StructureReviewModal } from "./structure-review-modal";
 import {
   buildStructureReviewNodes,
@@ -21536,7 +21542,7 @@ export class VisualAgentMapView extends ItemView {
     languageSource?: Pick<MapDocument, "title" | "outputLanguage">,
     book?: { pipeline: NonNullable<ResearchStart["pipeline"]>; request: Partial<TaskContext>; template?: string },
     /** The research plan's text for this card and the figure names it owns (a planned batch only). */
-    plan?: { brief: string; figureNames: readonly string[] }
+    plan?: { brief: string; figureNames: readonly string[]; userText?: string }
   ): Promise<void> {
     const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
     const outputLanguage =
@@ -21582,6 +21588,7 @@ export class VisualAgentMapView extends ItemView {
             ? { updateMode: "fresh" as const }
             : {}),
         ...(plan?.brief ? { planBrief: plan.brief } : {}),
+        ...(plan?.userText ? { planUserText: plan.userText } : {}),
         ...(plan?.figureNames.length ? { planFigureNames: [...plan.figureNames] } : {}),
         ...(book?.request ?? {}),
         task: [note.prompt || researchTopicTask(outputLanguage, note.title), choices.requirements]
@@ -22469,6 +22476,7 @@ export class VisualAgentMapView extends ItemView {
    * after it. It is not part of the task options, which are kept for a retry (a brief of one run must not outlive it).
    */
   private readonly planBriefs = new Map<string, string>();
+  private readonly planUserTexts = new Map<string, string>();
   private researchAllKey(): string {
     return `research-all:${this.path}`;
   }
@@ -22967,10 +22975,15 @@ export class VisualAgentMapView extends ItemView {
                         )
                     )
                   : "";
+                // Only the original requirement lines whose link this card's own ask copied vouch for a pasted video, a source and a full-text request.
+                const planUserText = planned
+                  ? trustedPlanText(request.requirements ?? "", session!.askOf(child.id))
+                  : "";
                 if (planned && session!.modeOf(child.id) === "integrate") {
                   accepted();
                   const integrated = await this.integrateSubtree(child, batchSignal, sources.groups, {
                     planBrief: brief,
+                    planUserText,
                     keepUpdateMode: true,
                     ...(request.rewrite ? { rewrite: true } : {}),
                     ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
@@ -22994,7 +23007,9 @@ export class VisualAgentMapView extends ItemView {
                     gate,
                     languageSource,
                     undefined,
-                    planned ? { brief, figureNames: session!.figureNamesOf(child.id) } : undefined
+                    planned
+                      ? { brief, figureNames: session!.figureNamesOf(child.id), userText: planUserText }
+                      : undefined
                   );
               } catch (error) {
                 come({
@@ -23616,6 +23631,8 @@ export class VisualAgentMapView extends ItemView {
     referenceGroups: ReferenceGroup[],
     extra: {
       planBrief?: string;
+      /** The planned card's own share of the requirements (see {@link trustedPlanText}); kept like the brief and dropped when the run ends. */
+      planUserText?: string;
       rewrite?: boolean;
       /** A planned batch's parent: no rewrite means the user's own update mode, never the fresh that research all's integration picks. */
       keepUpdateMode?: boolean;
@@ -23627,6 +23644,7 @@ export class VisualAgentMapView extends ItemView {
     let failedRun = false;
     let message: string | undefined;
     if (extra.planBrief) this.planBriefs.set(node.path, extra.planBrief);
+    if (extra.planUserText) this.planUserTexts.set(node.path, extra.planUserText);
     try {
       await this.startSynthesis(
         node,
@@ -23661,6 +23679,7 @@ export class VisualAgentMapView extends ItemView {
       message = errorMessage(error);
     } finally {
       this.planBriefs.delete(node.path);
+      this.planUserTexts.delete(node.path);
     }
     return written
       ? { outcome: "written" }
@@ -23793,6 +23812,7 @@ export class VisualAgentMapView extends ItemView {
             updateMode: updateMode ?? run.updateMode,
             ...(outlineText ? { subtreeOutline: outlineText } : {}),
             ...(this.planBriefs.get(node.path) ? { planBrief: this.planBriefs.get(node.path) } : {}),
+            ...(this.planUserTexts.get(node.path) ? { planUserText: this.planUserTexts.get(node.path) } : {}),
             addCharts: true
           },
           note

@@ -5,7 +5,9 @@ import {
   ResearchPlanError,
   type PlanCard,
   type ResearchPlan,
-  type ResearchPlanRequest
+  type ResearchPlanRequest,
+  URL_PATTERN,
+  urlsOf
 } from "./steps/research-plan/step";
 
 /** A figure as its owner card reported it. */
@@ -107,6 +109,46 @@ export function planParentMode(
   researched: ReadonlySet<string>
 ): "research" | "integrate" {
   return childIds.some(id => batch.has(id) || researched.has(id)) ? "integrate" : "research";
+}
+
+/**
+ * The part of the original requirements that belongs to one planned card: the lines holding a link this card's ask copied,
+ * with every other link taken out. A link the model invented (not in the requirements) or gave to another card brings nothing.
+ * Sent beside the brief, never into the prompt: it only vouches for a pasted video, a known source and a full-text request.
+ */
+export function trustedPlanText(requirements: string, ask: string): string {
+  const assigned = new Set(urlsOf(requirements).filter(url => urlsOf(ask).includes(url)));
+  if (!assigned.size) return "";
+  return requirements
+    .split(/\r?\n/)
+    .filter(line => urlsOf(line).some(url => assigned.has(url)))
+    .map(line =>
+      line
+        .replace(URL_PATTERN, match => (assigned.has(urlsOf(match)[0] ?? "") ? match : ""))
+        .replace(/[ \t]{2,}/g, " ")
+        .trim()
+    )
+    .join("\n");
+}
+
+/** About 8 000 characters of the user's own words go to the planner: enough for a long conversation, far below the budget. */
+export const USER_WORDS_LIMIT = 8000;
+
+/** The user's words for a plan: empty and repeated entries gone (the latest copy stays), then the most recent ones within the limit. */
+export function limitUserWords(words: readonly string[], limit: number = USER_WORDS_LIMIT): string[] {
+  const unique = words.filter((word, index) => word && words.lastIndexOf(word) === index);
+  const kept: string[] = [];
+  let total = 0;
+  for (let index = unique.length - 1; index >= 0; index--) {
+    const characters = [...unique[index]];
+    if (total + characters.length > limit) {
+      if (!kept.length) kept.unshift(characters.slice(0, limit).join(""));
+      break;
+    }
+    kept.unshift(unique[index]);
+    total += characters.length;
+  }
+  return kept;
 }
 
 const linkTitle = (title: string): string =>
@@ -238,6 +280,11 @@ export class ResearchPlanSession {
   prerequisitesOf(id: string): string[] {
     return this.ended ? [] : [...(this.cards.get(id)?.prerequisites[id] ?? [])];
   }
+  /** What this card's own ask says (the plan's text, not the model's trusted words); empty when it is not planned. */
+  askOf(id: string): string {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    return tree?.plan.cards.find(card => card.id === id)?.ask ?? "";
+  }
   /** The figure names this card owns. */
   figureNamesOf(id: string): string[] {
     const tree = this.ended ? undefined : this.cards.get(id);
@@ -333,7 +380,7 @@ export async function planBatchTrees(
           rootQuestion: input.describe(rootId)?.title ?? "",
           nodes: planNodes,
           requirements: input.requirements,
-          userWords: [...input.userWords]
+          userWords: limitUserWords(input.userWords)
         },
         signal
       );

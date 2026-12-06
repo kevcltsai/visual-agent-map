@@ -85,6 +85,11 @@ export interface ResearchAllPorts {
    * notice first. Called only when there are two or more cards (a tree with one card is left unplanned by the view).
    */
   plan(cards: { research: string[]; integrate: string[] }, signal: AbortSignal): Promise<ResearchAllPlanOutcome>;
+  /**
+   * The check a run with exactly one card makes (nothing to plan): `failed` stops it before any AI call (two plan blocks in the
+   * card or its root). Absent: no check.
+   */
+  preflight?(cards: { research: string[]; integrate: string[] }, signal: AbortSignal): Promise<ResearchAllPlanOutcome>;
   /** Researches these leaves through the multi-research batch; resolves when it has ended (or never started). */
   research(ids: string[], signal: AbortSignal): Promise<ResearchAllLeafOutcome>;
   /** `missing` (gone from the map), `locked` (AI lock), `busy` (an AI run is on it) or `ready`. */
@@ -127,8 +132,10 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     integrating.push(id);
     known.add(id);
   }
-  if (readyLeaves.length + integrating.length >= 2) {
-    const planned = await ports.plan({ research: readyLeaves, integrate: integrating }, signal);
+  const count = readyLeaves.length + integrating.length;
+  const cards = { research: readyLeaves, integrate: integrating };
+  if (count >= 2 || (count === 1 && ports.preflight)) {
+    const planned = count >= 2 ? await ports.plan(cards, signal) : await ports.preflight!(cards, signal);
     if (planned.kind === "failed") {
       result.failed += planned.cards;
       return result;

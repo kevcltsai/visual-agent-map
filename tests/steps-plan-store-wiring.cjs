@@ -489,3 +489,97 @@ test('M4: the "not saved" notice does not name a reason that may not be the real
     assert.doesNotMatch(line, /locked|busy|AI card|鎖定|锁定|忙|AI 卡/i, line);
   }
 });
+
+// ---- review round 8, R8-1: every way to start research follows the stored plan and stops on two blocks (one shared check) -----------------
+const SEATS = ['> **Shared assumptions**', '> - Seats: 777', '> **Who owns each figure**', '> **Points**', '> - ROOT-POINT'];
+const kidDone = async (h, kid) => { h.view.notes.get(kid.id).status = 'completed'; await h.repo.updateNote(kid.path, { summary: 'KS', detail: 'KD', status: 'completed' }); };
+/** Research all over two trees where the second root (Other) has its one child already researched: Other is the lone card that integrates. */
+const loneIntegrate = async (options = {}) => {
+  const h = await raHarness({ extraTree: true, plan: goodPlan, ask: reportFig1, ...options });
+  await kidDone(h, h.otherKid);
+  return h;
+};
+const lone = nodes => nodes.map(n => n.id);
+
+test('R8-1: research all, a lone root whose children are researched, with a stored plan: its request holds the edited assumption and point', async () => {
+  const h = await loneIntegrate();
+  await h.repo.updatePlanBlock(h.other.path, () => SEATS);
+  await h.view.startResearchAll();
+  const ask = h.asks.find(a => a.title === 'Other');
+  assert.ok(ask, 'the lone root integrated');
+  assert.match(ask.planBrief ?? '', /777/);
+  assert.match(ask.planBrief ?? '', /ROOT-POINT/);
+});
+
+test('R8-1: research all, that root has two blocks and another tree is planned: no planning call, no AI call, notes unchanged, the notice names the card', async () => {
+  const h = await loneIntegrate();
+  h.contents.set(h.other.path, h.contents.get(h.other.path) + TWO('a') + TWO('b'));
+  const before = snapshot(h);
+  notices.length = 0;
+  await h.view.startResearchAll();
+  assert.equal(h.planCalls.length, 0);
+  assert.equal(h.asks.length, 0);
+  for (const [path, text] of before) assert.equal(h.contents.get(path), text, `${path} unchanged`);
+  assert.ok(notices.some(message => message.includes('Other') && !message.includes('OtherKid')), JSON.stringify(notices));
+});
+
+test('R8-1: research all, only that root is left to integrate and it has two blocks: the same stop', async () => {
+  const h = await raHarness({ children: 1, plan: goodPlan, ask: reportFig1 });
+  await kidDone(h, h.kids[0]);
+  h.contents.set(h.root.path, h.contents.get(h.root.path) + TWO('a') + TWO('b'));
+  const before = snapshot(h);
+  notices.length = 0;
+  await h.view.startResearchAll();
+  assert.equal(h.planCalls.length, 0);
+  assert.equal(h.asks.length, 0);
+  for (const [path, text] of before) assert.equal(h.contents.get(path), text, `${path} unchanged`);
+  assert.ok(notices.some(message => message.includes('Root')), JSON.stringify(notices));
+});
+
+const ENTRIES = [
+  { name: 'multi-select', ra: false, start: async h => { h.select([...h.kids.map(k => k.id), h.otherKid.id]); await startPlain(h); } },
+  { name: 'chat batch', ra: false, start: async h => { h.select([...h.kids.map(k => k.id), h.otherKid.id]); await startRaw(h); } },
+  { name: 'retry', ra: false, start: async h => { await h.view.retryWithOtherProvider([...h.kids, h.otherKid], 'gpt-6-luna'); } },
+  { name: 'research all', ra: true, start: async h => { await h.view.startResearchAll(); } },
+  { name: 'research all (integrate card)', ra: true, integrate: true, start: async h => { await h.view.startResearchAll(); } },
+  { name: 'topic chat single', ra: false, start: async h => { const node = h.otherKid; h.topic = await h.view.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }
+];
+for (const entry of ENTRIES) for (const where of ['card', 'root']) {
+  test(`R8-1 table: ${entry.name}, two blocks on the ${where}: 0 planning, 0 AI calls, notes unchanged, the card is named`, async () => {
+    const h = await (entry.ra ? raHarness : harness)({ extraTree: true, plan: goodPlan, ask: reportFig1 });
+    if (entry.integrate) await kidDone(h, h.otherKid);
+    const target = entry.integrate ? h.other : where === 'card' ? h.otherKid : h.other;
+    h.contents.set(target.path, h.contents.get(target.path) + TWO('a') + TWO('b'));
+    const before = snapshot(h);
+    notices.length = 0;
+    await entry.start(h);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(h.planCalls.length, 0, 'no planning call');
+    assert.equal(h.asks.length, 0, 'no AI call');
+    for (const [path, text] of before) assert.equal(h.contents.get(path), text, `${path} unchanged`);
+    const name = target === h.other ? 'Other' : 'OtherKid';
+    assert.ok(notices.some(message => message.includes(name)) || h.topic?.failure?.includes(name), JSON.stringify(notices));
+  });
+}
+
+test('R8-1: nothing stored: the lone integrate request carries no brief and keeps research all\'s fresh mode', async () => {
+  const h = await loneIntegrate();
+  await h.view.startResearchAll();
+  const ask = h.asks.find(a => a.title === 'Other');
+  assert.equal(ask.planBrief, undefined);
+  assert.equal(ask.updateMode, 'fresh');
+  assert.equal(h.contents.get(h.other.path).includes('visual-agent-map:plan:start'), false, 'no block is written');
+});
+
+test('R8-1 handwriting: a lone integrate card whose Detail the user edited keeps every line', async () => {
+  const HAND = ['USER-LINE-ONE', 'USER-LINE-TWO with detail'];
+  const h = await loneIntegrate({ ask: entry => ({ ...reportFig1(entry), detail: entry.mode === 'synthesize' ? 'AI-NEW-TEXT' : 'D' }) });
+  await h.repo.updateNote(h.other.path, { summary: 'HAND-S', detail: HAND.join('\n\n') });
+  await h.repo.updatePlanBlock(h.other.path, () => SEATS);
+  await h.view.startResearchAll();
+  const ask = h.asks.find(a => a.title === 'Other');
+  assert.match(ask.planBrief ?? '', /777/);
+  assert.notEqual(ask.updateMode, 'fresh');
+  const detail = (await h.repo.readNote(h.other.path)).detail;
+  for (const line of HAND) assert.ok(detail.includes(line), `lost "${line}": ${detail}`);
+});

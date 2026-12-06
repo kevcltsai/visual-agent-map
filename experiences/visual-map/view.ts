@@ -19375,8 +19375,9 @@ export class VisualAgentMapView extends ItemView {
     );
     const referenceGroups = await this.readMapSourceGroups(signal);
     // A card researched alone follows the plan stored in its notes; two plan blocks stop it before any AI call.
-    const stored = await this.storedBriefOf(node, language, signal);
-    if (stored === "ambiguous") return { failure: t("ui.research_plan_two_blocks_0", note.title), media };
+    if (await this.twoBlocksStop([node.id], signal))
+      return { failure: t("ui.research_plan_two_blocks_0", note.title), media };
+    const stored = (await this.storedBriefsFor([node], async () => language, signal)).get(node.id);
     const runStyle = await this.detailTemplateFor(node, undefined, undefined, language);
     const handle = await this.runAgent(
       node,
@@ -22631,8 +22632,9 @@ export class VisualAgentMapView extends ItemView {
     );
   }
   /**
-   * A card researched alone follows the plan stored in the notes (its own outline, the root's shared part): no planning call, no
-   * block written. `undefined` when nothing is stored; "ambiguous" has already told the user (the run must not start).
+   * A card without a plan of this run follows the plan stored in the notes (its own outline, the root's shared part): no planning
+   * call, no block written. `undefined` when nothing is stored; "ambiguous" only when the shared preflight ({@link twoBlocksStop})
+   * was skipped.
    */
   private async storedBriefOf(
     node: MapNode,
@@ -22661,11 +22663,34 @@ export class VisualAgentMapView extends ItemView {
       language,
       inTree: id => inTree.has(id)
     });
-    if (found.kind === "ambiguous") {
-      this.noticePlanFailure({ code: "ambiguous", detail: found.id }, signal);
-      return "ambiguous";
-    }
+    if (found.kind === "ambiguous") return "ambiguous";
     return found.kind === "brief" ? { text: found.text, figureNames: found.figureNames } : undefined;
+  }
+  /**
+   * The shared stored-plan brief of every entry: the brief of each of these cards that has no plan in this session (research and
+   * integrate alike). Cards with nothing stored are not in the result. Throws "ambiguous" (no notice: run {@link twoBlocksStop} first).
+   */
+  private async storedBriefsFor(
+    nodes: readonly MapNode[],
+    languageOf: (node: MapNode) => Promise<ContentLanguage>,
+    signal: AbortSignal
+  ): Promise<Map<string, { text: string; figureNames: readonly string[] }>> {
+    const briefs = new Map<string, { text: string; figureNames: readonly string[] }>();
+    for (const node of nodes) {
+      const found = await this.storedBriefOf(node, await languageOf(node), signal);
+      if (found === "ambiguous") throw Object.assign(new Error("ambiguous"), { code: "ambiguous", detail: node.id });
+      if (found) briefs.set(node.id, found);
+    }
+    return briefs;
+  }
+  /**
+   * The shared preflight of every entry: two plan blocks in any card of the run, or in its tree's root, stop it before any planning
+   * or AI call, with the notice naming the card. True when the run must not start.
+   */
+  private async twoBlocksStop(ids: readonly string[], signal: AbortSignal): Promise<boolean> {
+    const found = await this.firstTwoBlocks(ids, signal);
+    if (found) this.noticePlanFailure({ code: "ambiguous", detail: found }, signal);
+    return !!found;
   }
   /** The first note (a card or its tree's root) that holds two plan blocks, if any. */
   private async firstTwoBlocks(ids: readonly string[], signal: AbortSignal): Promise<string | undefined> {
@@ -22719,20 +22744,24 @@ export class VisualAgentMapView extends ItemView {
       // The research plan of this run: made once by the plan port, shared by the leaf batches and the parents' integrations, and
       // ended however the run ends.
       let session: ResearchPlanSession | undefined;
+      // Two plan blocks in any card of the run (research or integrate) or in its root stop it before any planning or AI call.
+      const preflight = async (
+        cards: { research: string[]; integrate: string[] },
+        planSignal: AbortSignal
+      ): Promise<ResearchAllPlanOutcome> =>
+        (await this.twoBlocksStop([...cards.research, ...cards.integrate], planSignal))
+          ? { kind: "failed", cards: [...cards.research, ...cards.integrate].length }
+          : { kind: "planned" };
       const ports: ResearchAllPorts = {
+        preflight,
         plan: async (cards, planSignal) => {
           let outcome: ResearchAllPlanOutcome = { kind: "planned" };
           // The usage notice comes first (once per model: the batches after it do not ask again).
           const confirmed = await this.plugin.confirmAiUsage(this.currentModelId(), async () => {
             const tree = this.subtreePlanNodes();
             const ids = [...cards.research, ...cards.integrate];
-            // A card alone in its tree is not planned, but two plan blocks on it (or its root) still stop the run before any AI call.
-            const alone = [...groupByRoot(tree, ids).values()]
-              .filter(group => group.length === 1 && cards.research.includes(group[0]))
-              .map(group => group[0]);
-            const twoBlocks = await this.firstTwoBlocks(alone, planSignal);
-            if (twoBlocks) {
-              this.noticePlanFailure({ code: "ambiguous", detail: twoBlocks }, planSignal);
+            const stopped = await preflight(cards, planSignal);
+            if (stopped.kind === "failed") {
               outcome = { kind: "failed", cards: plannedCardCount(tree, ids) };
               return;
             }
@@ -22809,7 +22838,8 @@ export class VisualAgentMapView extends ItemView {
           // A planned parent gets its brief now, when it starts: the cards under it have reported by this point.
           let planBrief = "";
           let outputLanguage: ContentLanguage | undefined;
-          if (session?.modeOf(id) === "integrate") {
+          const planned = session?.modeOf(id) === "integrate";
+          if (session && planned) {
             const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
             outputLanguage = this.batchCardLanguage(languageSource, note);
             this.settleUnran(session, id);
@@ -22819,6 +22849,15 @@ export class VisualAgentMapView extends ItemView {
                 this.notes.get(cardId)?.title ?? this.map?.nodes.find(item => item.id === cardId)?.path ?? cardId,
               outputLanguage
             );
+          } else if (!session?.has(id)) {
+            // A parent with no plan in this run follows the plan stored in its notes, as a planned one gets its brief.
+            const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+            const language = this.batchCardLanguage(languageSource, note);
+            const stored = (await this.storedBriefsFor([node], async () => language, signal)).get(id);
+            if (stored) {
+              planBrief = stored.text;
+              outputLanguage = language;
+            }
           }
           const done = await this.integrateSubtree(
             node,
@@ -22828,14 +22867,16 @@ export class VisualAgentMapView extends ItemView {
               ? {
                   planBrief,
                   outputLanguage,
-                  scope: this.integrationScopeOf(session!, node, { path: mapPath, id: mapId }, count => {
-                    summaryOnly += count;
-                  }),
+                  scope: planned
+                    ? this.integrationScopeOf(session!, node, { path: mapPath, id: mapId }, count => {
+                        summaryOnly += count;
+                      })
+                    : undefined,
                   keepUpdateMode: true
                 }
               : {}
           );
-          if (planBrief) session?.settle(id, done.outcome === "written" ? "written" : "failed");
+          if (planned) session?.settle(id, done.outcome === "written" ? "written" : "failed");
           if (live()) await this.hydrate();
           return done.outcome;
         }
@@ -23108,27 +23149,31 @@ export class VisualAgentMapView extends ItemView {
         // A card alone in its tree is never planned: it follows the plan stored in its notes (decided per tree, not per batch).
         const singles = new Map<string, { text: string; figureNames: readonly string[] }>();
         const fillSingles = async (ids: readonly string[], planSignal: AbortSignal): Promise<void> => {
-          for (const id of ids) {
-            const only = nodes.find(node => node.id === id);
-            if (!only) continue;
-            const language =
+          const found = await this.storedBriefsFor(
+            nodes.filter(node => ids.includes(node.id)),
+            async node =>
               choicesFor().outputLanguage ??
-              this.batchCardLanguage(languageSource, await this.plugin.repo.readNote(only.path, this.map ?? undefined));
-            const found = await this.storedBriefOf(only, language, planSignal);
-            if (found === "ambiguous") throw Object.assign(new Error("ambiguous"), { code: "ambiguous" });
-            if (found) singles.set(id, found);
-          }
+              this.batchCardLanguage(languageSource, await this.plugin.repo.readNote(node.path, this.map ?? undefined)),
+            planSignal
+          );
+          for (const [id, brief] of found) singles.set(id, brief);
         };
         const aloneIds = (): string[] =>
           [...groupByRoot(this.subtreePlanNodes(), batchIds).values()]
             .filter(group => group.length === 1)
             .map(group => group[0]);
+        // Two plan blocks in any card of the batch or in its roots stop it before any planning or AI call (research all checked already).
+        const stopOnTwoBlocks = async (planSignal: AbortSignal): Promise<void> => {
+          if (await this.twoBlocksStop(batchIds, planSignal))
+            throw Object.assign(new Error("ambiguous"), { code: "ambiguous" });
+        };
         // Research all planned before this batch: the cards it left out follow what is stored.
         const unplanned = (): string[] => batchIds.filter(id => !session!.has(id));
         const planExtras = nodes.length
           ? {
               prepare: async (planSignal: AbortSignal): Promise<void> => {
                 if (session) return fillSingles(unplanned(), planSignal);
+                await stopOnTwoBlocks(planSignal);
                 if (nodes.length < 2) return fillSingles(batchIds, planSignal);
                 // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
                 if (this.closed || this.path !== batchMap.path || this.map?.id !== batchMap.id)
@@ -23137,9 +23182,6 @@ export class VisualAgentMapView extends ItemView {
                 if (!this.closed) this.render();
                 const alone = aloneIds();
                 try {
-                  // Two plan blocks on a card alone in its tree stop the batch before the planning call too.
-                  const twoBlocks = await this.firstTwoBlocks(alone, planSignal);
-                  if (twoBlocks) throw Object.assign(new Error("ambiguous"), { code: "ambiguous", detail: twoBlocks });
                   const tree = this.subtreePlanNodes();
                   const modelId = request.model ?? (models.includes(current.model) ? current.model : models[0]);
                   session = await planBatchTrees(

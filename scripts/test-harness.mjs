@@ -453,6 +453,7 @@ export function prepareSessionCandidate({
   if (!green && canReuse && JSON.stringify(beforeBuild) !== JSON.stringify(built)) green = findProof();
   const testEnv = { ...env };
   for (const key of ["VAM_AFFECTED_TESTS", "VAM_ISOLATED_SUITES", "VAM_ISOLATED_TEST_LAYER", "VAM_CI_SHARD", "VAM_CI_REPORT_DIR"]) delete testEnv[key];
+  testEnv.VAM_LOCAL_FULL_TEST = "1"; // backend verification before acceptance is a required step, not a habit run (heavy-lock.mjs localFullRunRefusal)
   let verification;
   if (green) {
     process.stdout.write(`Vault: reusing full CI run ${green.id} for ${green.sha}; checking the local vault harness.\n`);

@@ -530,12 +530,16 @@ test('heavy lock: a run that already failed keeps its own exit code when it also
   } finally { await stop(run); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('heavy lock: a whole local test suite is refused unless CI, a shard runner, a lock child, a selection or VAM_LOCAL_FULL_TEST=1', async () => {
+test('heavy lock: a whole local test suite is refused unless CI, a real lock child, a selection or VAM_LOCAL_FULL_TEST=1', async () => {
   const { localFullRunRefusal } = await lib();
-  assert.match(localFullRunRefusal('npm run test:unit', { env: {} }), /本機不跑整套測試（npm run test:unit）.*VAM_AFFECTED_TESTS=.*VAM_LOCAL_FULL_TEST=1 npm run test:unit/);
-  for (const env of [{ CI: 'true' }, { VAM_CI_SHARD: '1/4' }, { VAM_HEAVY_LOCK_HELD: 'abc' }, { VAM_LOCAL_FULL_TEST: '1' }]) assert.equal(localFullRunRefusal('npm test', { env }), null, JSON.stringify(env));
-  assert.equal(localFullRunRefusal('npm run test:affected', { env: {}, selected: true }), null);
-  assert.notEqual(localFullRunRefusal('npm test', { env: { CI: 'false', VAM_LOCAL_FULL_TEST: 'yes' } }), null);
+  const no = () => false;
+  assert.match(localFullRunRefusal('npm run test:unit', { env: {}, reentrant: no }), /本機不跑整套測試（npm run test:unit）.*VAM_AFFECTED_TESTS=.*VAM_LOCAL_FULL_TEST=1 npm run test:unit/);
+  for (const env of [{ CI: 'true' }, { VAM_LOCAL_FULL_TEST: '1' }]) assert.equal(localFullRunRefusal('npm test', { env, reentrant: no }), null, JSON.stringify(env));
+  assert.equal(localFullRunRefusal('npm test', { env: {}, reentrant: () => true }), null, 'a real child of the lock holder');
+  // A stale or forged token, or a shard variable outside CI, is not a pass: only isReentrant decides re-entry.
+  for (const env of [{ VAM_HEAVY_LOCK_HELD: 'stale' }, { VAM_CI_SHARD: '1/1' }]) assert.notEqual(localFullRunRefusal('npm test', { env: { ...env, VAM_HEAVY_LOCK_DIR: tmp('vam-heavy-lock-') } }), null, JSON.stringify(env));
+  assert.equal(localFullRunRefusal('npm run test:affected', { env: {}, selected: true, reentrant: no }), null);
+  assert.notEqual(localFullRunRefusal('npm test', { env: { CI: 'false', VAM_LOCAL_FULL_TEST: 'yes' }, reentrant: no }), null);
 });
 
 test('heavy lock: test:unit run from a plain shell exits 2 before taking the lock; the pre-push full verify opts in', async () => {

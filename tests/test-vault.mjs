@@ -828,6 +828,15 @@ test('session full does not inherit selective test or CI shard settings', () => 
   prepareSessionCandidate({ mode: 'full', env, fingerprint: () => 'x', artifactHashes: () => ({ x: 'y' }), execute: (_command, args, childEnv) => calls.push({ args, env: childEnv }) });
   for (const call of calls.slice(1)) for (const key of Object.keys(env)) assert.equal(call.env[key], undefined);
 });
+test('session backend verification opts in to the local full-run gate for its test children (full and affected)', () => {
+  for (const mode of ['full', 'affected']) {
+    const calls = [];
+    prepareSessionCandidate({ mode, env: {}, fingerprint: () => 'x', artifactHashes: () => ({ x: 'y' }), execute: (_command, args, childEnv) => calls.push({ args, env: childEnv }) });
+    const tests = calls.filter(call => call.args.some(arg => /^test:/.test(arg)));
+    assert.ok(tests.length, mode);
+    for (const call of tests) assert.equal(call.env.VAM_LOCAL_FULL_TEST, '1', `${mode} ${call.args.join(' ')}`);
+  }
+});
 
 test('expensive affected plans refresh stale dependency tables without accepting unrelated or older proof', t => {
   const { folder } = environment(t);

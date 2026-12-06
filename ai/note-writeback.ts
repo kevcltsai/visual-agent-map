@@ -617,8 +617,11 @@ function composeTop(input: WritebackInput): WritebackResult {
   const inserts: WritebackInsert[] = [];
   for (const item of plan) {
     // Last, as in intakeAiMarkdown: a line left out above (log, placeholder, footnote, known source) can put a backtick next to `= …`.
-    const text = neutralizeAiMarkdown(item.text, { topicCard: true });
+    let text = neutralizeAiMarkdown(item.text, { topicCard: true });
     detail += old.slice(cursor, item.at);
+    // The same across the border with the old text, which stays as it is: the zero-width space goes into the insert.
+    if (/`[\s>]*$/.test(detail)) text = text.replace(/^([\s>]*)(?=\$?=)/, "$1\u200b");
+    if (/^[\s>]*\$?=/.test(old.slice(item.at))) text = text.replace(/`(?=[\s>]*$)/, "`\u200b");
     inserts.push({ offset: detail.length, text });
     detail += text;
     cursor = item.at;

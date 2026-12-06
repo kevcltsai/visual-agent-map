@@ -210,3 +210,18 @@ for (const planned of [true, false])
       assert.doesNotMatch(result.detail, /`[\s>]*\$?=/, name);
     }
   });
+test('the border between old and inserted text never joins a backtick and an inline script, in either direction', () => {
+  const write = (oldDetail, reply, planned) => {
+    const result = W.composeWriteback({ mode: 'top', oldDetail, aiDetail: neutralizeAiMarkdown(reply, { topicCard: true }), planned, summary: 'S', template: T, language: 'en', now: new Date(2026, 11, 7) });
+    assert.equal(result.ok, true);
+    assert.equal(W.verifyInserts(oldDetail, result.detail, result.record.inserts), true, 'the old text is untouched');
+    return result.detail;
+  };
+  for (const planned of [true, false]) {
+    const before = write(`### ${N[4]}\n\nold source \``, `### ${N[4]}\n\n$= dv.container.innerHTML = 1\``, planned);
+    assert.ok(before.includes('dv.container'));
+    assert.doesNotMatch(before, /`[\s>]*\$?=/, `old text first, planned ${planned}`);
+    const after = write(`### ${N[0]}\n= old line\``, `### ${N[0]}\n\nNew text \``, planned);
+    assert.doesNotMatch(after, /`[\s>]*\$?=/, `inserted text first, planned ${planned}`);
+  }
+});

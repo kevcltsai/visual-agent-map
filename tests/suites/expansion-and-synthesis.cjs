@@ -3038,10 +3038,10 @@ integrationTest('AI mode memory on the map: remembering writes aiWebMode once; t
   h.plugin.mutate = async work => work();
   h.view.mapChange = async (change, rebuild) => { await h.plugin.repo.updateMap(h.mapPath, change); change(h.view.map); h.mapChanges = (h.mapChanges ?? 0) + 1; assert.equal(rebuild, false, 'a mode change needs no derived-data rebuild'); };
   const memory = h.view.aiModeMemory();
-  assert.equal(memory.aiWebMode, undefined, 'a map that never ran one remembers nothing (the dialog then starts on web)');
+  assert.equal(memory.aiMode, undefined, 'a map that never ran one remembers nothing (the dialog then starts on web)');
   await memory.rememberAiMode('standard');
   assert.equal((await h.repo.readMap(h.mapPath)).aiWebMode, 'standard'); assert.equal(h.mapChanges, 1);
-  assert.equal(h.view.aiModeMemory().aiWebMode, 'standard');
+  assert.equal(h.view.aiModeMemory().aiMode, 'standard');
   await h.view.aiModeMemory().rememberAiMode('standard');
   assert.equal(h.mapChanges, 1, 'the same mode again writes nothing');
   await h.view.aiModeMemory().rememberAiMode('quick');

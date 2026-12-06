@@ -990,7 +990,7 @@ integrationTest('outline AI in the background: Review reopens the window with ev
   const radios = dom.findAll(modal.contentEl, i => i.type === 'radio');
   assert.equal(radios.find(r => r.checked && r.value === 'under') !== undefined, true, 'placement under the topic is back');
   assert.equal(dom.find(modal.contentEl, i => i.type === 'checkbox' && dom.hasCls(i.parent ?? {}, 'vam-outline-check')).checked, true, 'shallow research is back');
-  assert.deepEqual(plain(dom.findAll(modal.contentEl, i => i.tag === 'button' && i.attrs?.role === 'radio').map(r => [r.text, r.attrs['aria-checked']])), [['Web', 'false'], ['No web', 'true']], 'the AI mode is back');
+  assert.deepEqual(plain(dom.findAll(modal.contentEl, i => i.tag === 'button' && i.attrs?.role === 'radio').map(r => [r.text, r.attrs['aria-checked']])), [['Web', 'true'], ['No web', 'false']], 'the AI mode is back');
   assert.ok(dom.find(modal.contentEl, i => i.text === '3 topics, 3 levels'), 'previewed like pasted text');
 });
 integrationTest('outline AI in the background: a failure is a Notice plus a failed status entry; Review reopens with the inputs and the reason', async () => {
@@ -1126,7 +1126,7 @@ integrationTest('topics created by an outline import start in Quick mode, the ro
   for (const item of created) assert.equal((await h.repo.readNote(item.path, saved)).researchMode, 'research', 'created in web mode');
   assert.equal((await h.repo.readNote(h.oldChild.path, saved)).researchMode, 'local', 'an older topic (no research-mode) reads as Quick and is not touched');
   const text = await h.app.vault.cachedRead(h.app.vault.getAbstractFileByPath(created[0].path));
-  assert.match(text, /research-mode: local/); assert.doesNotMatch(text, /research-depth/);
+  assert.match(text, /research-mode: research/); assert.doesNotMatch(text, /research-depth/);
 });
 
 // MS-07 P7b (plan D6): when the model is a manual override only the top-level topic is written manual; its children inherit it.

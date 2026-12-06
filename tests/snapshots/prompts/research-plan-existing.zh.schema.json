@@ -22,12 +22,16 @@
               "user",
               "editor"
             ]
+          },
+          "quote": {
+            "type": "string"
           }
         },
         "required": [
           "name",
           "value",
-          "from"
+          "from",
+          "quote"
         ]
       }
     },

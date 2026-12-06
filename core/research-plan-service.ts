@@ -3,6 +3,7 @@ import { providerStepRunner, type ProviderStepRunner } from "./provider-step-run
 import { prepareStep } from "./step-runner";
 import {
   ResearchPlanError,
+  researchPlanExistingStep,
   researchPlanStep,
   type ResearchPlan,
   type ResearchPlanRequest
@@ -28,7 +29,8 @@ export class ResearchPlanService {
   async plan(request: ResearchPlanRequest, signal: AbortSignal): Promise<ResearchPlan> {
     const stopped = (): ResearchPlanError => new ResearchPlanError("stopped", "Research plan stopped");
     if (signal.aborted) throw stopped();
-    let prepared = prepareStep(researchPlanStep, request);
+    const step = request.existing ? researchPlanExistingStep : researchPlanStep;
+    let prepared = prepareStep(step, request);
     let reason = "";
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -41,7 +43,7 @@ export class ResearchPlanService {
         // The second try says why a reply was refused: the program's own short reason, never the model's words.
         if (error instanceof ResearchPlanError && error.code === "invalid" && error.detail) {
           try {
-            prepared = prepareStep(researchPlanStep, { ...request, retryReason: error.detail });
+            prepared = prepareStep(step, { ...request, retryReason: error.detail });
           } catch {
             // The longer prompt is over budget: try the same one again.
           }

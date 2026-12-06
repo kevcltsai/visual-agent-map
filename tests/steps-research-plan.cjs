@@ -437,8 +437,21 @@ test('brief: reported figures of prerequisites are shown; a missing or failed ow
   assert.ok(/do not estimate/i.test(gapLine), gapLine);
   const blank = briefFor('p', { prerequisites: ['l1'], reported: new Map([['Total cost', { value: '  ', note: '' }]]) });
   assert.ok(/do not estimate/i.test(blank.split('\n').find(line => line.includes('Total cost') && line.includes('[[Leaf One]]'))));
-  const notPrereq = briefFor('l3', { prerequisites: [], reported: new Map([['Total cost', { value: '$40k', note: '' }]]) });
-  assert.ok(!notPrereq.includes('$40k'), 'a figure from a card that is not a prerequisite is not passed on');
+});
+test('brief: a reported figure of a card that is not a prerequisite carries its value and note; an unreported one is a bare link with no gap wording; a prerequisite without a value keeps the gap line', () => {
+  const reported = new Map([['Total cost', { value: '$40k', note: 'from the quote' }]]);
+  const line = (text, name) => text.split('\n').find(item => item.startsWith(`- ${name}`));
+  const given = briefFor('l3', { prerequisites: [], reported });
+  assert.equal(line(given, 'Total cost'), '- Total cost — $40k (from the quote) (see [[Leaf One]])');
+  assert.equal(line(given, 'Unit price'), '- Unit price — (see [[Leaf Two]])', 'not reported: a bare link');
+  assert.ok(!/has no figure yet|do not estimate, and say/.test(given), 'a bare link is never called a gap');
+  const zh = briefFor('l3', { prerequisites: [], reported, language: 'zh-TW' });
+  assert.ok(!zh.includes('尚未有數字'), zh);
+  const gap = briefFor('p', { prerequisites: ['l1'], reported: new Map() });
+  assert.match(line(gap, 'Total cost'), /\[\[Leaf One\]\] has no figure yet/);
+  assert.equal(line(gap, 'Unit price'), '- Unit price — (see [[Leaf Two]])', 'a non-prerequisite with nothing reported stays a bare link next to a gap');
+  const own = briefFor('l1', { prerequisites: [], reported });
+  assert.ok(!own.split('\n').some(item => item.startsWith('- Total cost — ')), 'a card never receives the value of a figure it owns');
 });
 test('brief (zh): the gap text is the fixed Chinese wording', () => {
   const text = briefFor('p', { prerequisites: ['l1'], language: 'zh-TW' });
@@ -464,10 +477,10 @@ test('brief: an unknown card id gives an empty brief instead of throwing', () =>
 test('brief: the other-cards figures section forbids computing, estimating or looking up a value, in both languages', () => {
   const en = briefFor('l3');
   const enHead = en.split('\n').find(line => line.startsWith('Figures covered in other notes'));
-  assert.ok(/do not compute, estimate or look up/i.test(enHead) && /only link the card and write no number/i.test(enHead), enHead);
+  assert.ok(/do not compute, estimate or look up/i.test(enHead) && /link it if useful and write no number, and do not say whether it has a figure/i.test(enHead), enHead);
   const zh = briefFor('l3', { language: 'zh-TW' });
   const zhHead = zh.split('\n').find(line => line.startsWith('其他筆記已涵蓋的數字'));
-  assert.ok(zhHead.includes('不得在這篇筆記計算、估算或另查一個值') && zhHead.includes('還沒有值就只連過去、不寫數字'), zhHead);
+  assert.ok(zhHead.includes('不得在這篇筆記計算、估算或另查一個值') && zhHead.includes('只有連結時，需要就連過去，不寫數字，也不說它有沒有數字'), zhHead);
 });
 test('step: the planning prompt names the roles consistently and carries the calculation and integrate rules', () => {
   const prompt = S.researchPlanStep.render(request());

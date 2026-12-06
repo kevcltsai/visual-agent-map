@@ -23,16 +23,18 @@ const LABELS = {
     shared: "前提（照用，不得自行更改）：",
     assumed: "（假設）",
     common: "共同要求：",
-    card: "這張卡：",
+    card: "這篇筆記：",
     links: "要讀的連結（請打開並閱讀這些網址）：",
     orCut: (url: string) => `（若網址後面的中文其實是句子，網址是 ${url}）`,
     question: "要回答的問題：",
     point: "要點：",
     ask: "額外要求：",
-    own: "這張卡要查或算的數字（只在這張卡查、算）：",
+    own: "這篇筆記要查或算的數字（只在這篇筆記查、算）：",
     others:
-      "其他卡的數字（不得在這張卡計算、估算或另查一個值，也不寫出會得到這些數字的算式；已有值就照引並寫成「（見 [[X]]）」，還沒有值就只連過去、不寫數字）：",
+      "其他卡的數字（不得在這篇筆記計算、估算或另查一個值，也不寫出會得到這些數字的算式；已有值就照引並寫成「（見 [[X]]）」，還沒有值就只連過去、不寫數字）：",
     see: (link: string) => `（見 ${link}）`,
+    seeOutside: (link: string, summary: string) =>
+      `（見 ${link}；${summary ? `該筆記的摘要：「${summary}」；` : ""}只能引用該筆記摘要寫的內容，摘要沒有的數字不得自行補）`,
     noted: (note: string) => `（${note}）`,
     glue: "",
     gap: (link: string) => `${link} 尚未有數字，不得自行估算，請在成果中寫明這個缺口`,
@@ -50,16 +52,18 @@ const LABELS = {
     shared: "Premises (use as given, do not change):",
     assumed: " (assumption)",
     common: "Common requirements:",
-    card: "This card:",
+    card: "This note:",
     links: "Links to read (open and read these addresses):",
     orCut: (url: string) => ` (if the Chinese text after the address is really a sentence, the address is ${url})`,
     question: "Question to answer:",
     point: "Point to cover:",
     ask: "Extra request:",
-    own: "Figures this card finds or computes (only this card does):",
+    own: "Figures this note finds or computes (only this note does):",
     others:
-      'Figures that other cards cover (do not compute, estimate or look up a value for them in this card, and do not write the working that produces them; when a value is given, quote it as given and write "(see [[X]])"; when none is given, only link the card and write no number):',
+      'Figures that other cards cover (do not compute, estimate or look up a value for them in this note, and do not write the working that produces them; when a value is given, quote it as given and write "(see [[X]])"; when none is given, only link the card and write no number):',
     see: (link: string) => `(see ${link})`,
+    seeOutside: (link: string, summary: string) =>
+      `(see ${link}; ${summary ? `its summary: "${summary}"; ` : ""}use only what its summary says, and do not add a number the summary lacks)`,
     noted: (note: string) => `(${note})`,
     glue: " ",
     gap: (link: string) => `${link} has no figure yet; do not estimate, and say in the result that it is missing`,
@@ -220,6 +224,8 @@ export interface CardBriefInput {
   language: ContentLanguage;
   /** The requirement links by code; a card lists the ones it reads by code and the brief names the real address. */
   links?: readonly PlanLink[];
+  /** The summaries of the cards outside the batch, as they were when the plan was made. */
+  outsideSummaries?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -264,6 +270,8 @@ export function buildCardBrief(input: CardBriefInput): string {
     input.plan.figures.filter(figure => figure.owner === card.id).map(figure => cleanPlanField(figure.name))
   );
   const waited = new Set(input.prerequisites);
+  // A figure whose owner is no card of the plan lives on a card outside this batch: it is only pointed to, never waited for.
+  const planned = new Set(input.plan.cards.map(item => item.id));
   section(
     label.others,
     input.plan.figures
@@ -271,6 +279,8 @@ export function buildCardBrief(input: CardBriefInput): string {
       .map(figure => {
         const name = cleanPlanField(figure.name);
         const link = `[[${linkTitle(input.titleOf(figure.owner))}]]`;
+        if (!planned.has(figure.owner))
+          return `${name} — ${label.seeOutside(link, cleanPlanField(input.outsideSummaries?.get(figure.owner) ?? ""))}`;
         if (!waited.has(figure.owner)) return `${name} — ${label.see(link)}`;
         const report = input.reported.get(figure.name);
         const value = report ? cleanPlanField(report.value) : "";
@@ -322,6 +332,8 @@ interface SessionTree {
   reported: Map<string, PlanReport>;
   /** The batch requirements the plan was made from: the links and the card's trusted text come from them. */
   requirements?: string;
+  /** The summaries of the tree's cards that are not in the batch; a figure may live on one of them. */
+  outsideSummaries?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -377,7 +389,8 @@ export class ResearchPlanSession {
       reported: tree.reported,
       outcomes: this.outcomes,
       language,
-      links: planLinks(tree.requirements ?? "")
+      links: planLinks(tree.requirements ?? ""),
+      outsideSummaries: tree.outsideSummaries
     });
   }
   /** Records what a card reported after its note was written; names the card does not own are dropped. */
@@ -475,7 +488,10 @@ export async function planBatchTrees(
         plan,
         modes,
         prerequisites: planPrerequisites(plan, planNodes, ids, modes),
-        requirements: input.requirements
+        requirements: input.requirements,
+        outsideSummaries: new Map(
+          planNodes.filter(node => node.role === "outside").map(node => [node.id, node.summary])
+        )
       });
     }
   } catch (error) {

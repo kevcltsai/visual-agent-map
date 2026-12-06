@@ -126,7 +126,7 @@ test('wording: a reported value is quoted with a "see [[X]]" reference and a mis
   assert.ok(notYet.includes('見 [[Leaf A]]') && !/\d/.test(notYet), notYet);
   for (const [text, head] of [[brief(ID.c, 'zh-TW'), '其他卡'], [brief(ID.c, 'en'), 'Figures that other cards']]) {
     const line = text.split('\n').find(item => item.startsWith(head));
-    assert.ok(/不得在這張卡計算、估算|do not compute, estimate/.test(line) && /算式|working|formula/.test(line), line);
+    assert.ok(/不得在這篇筆記計算、估算|do not compute, estimate/.test(line) && /算式|working|formula/.test(line), line);
   }
 });
 test('wording: the fixed rules tell the card to keep the plan out of the note, cite as "(see [[X]])", write premises into sentences and gaps in plain words', async () => {
@@ -175,3 +175,118 @@ for (const mode of ['merge', 'top', 'fresh']) {
     }
   });
 }
+
+// ---- H1: missing inputs, wording and partial batches ----
+const figurePrompt = async language => (await promptsFor({ title: 'T', today: '2026-01-15', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', sourceContext: 'src', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', planBrief: '- Question to answer: Q', planFigureNames: ['Total'] }, { language })).at(-1).prompt;
+
+test('H1 figures: a missing additive input gives the result without it, says so in value and note; a missing multiplier or divisor gives the formula only; this beats the common requirements', async () => {
+  const zh = await figurePrompt('zh-TW');
+  for (const part of ['缺少加項', '不含', 'value', '缺少乘數或除數', '只寫算式', '不放進數字', '優先於', '共同要求']) assert.ok(zh.includes(part), `zh: ${part}`);
+  const en = await figurePrompt('en');
+  for (const part of ['additive input is missing', 'excluding', 'in `value`', 'multiplier or divisor is missing', 'formula only', 'takes priority over', 'common requirements']) assert.ok(en.includes(part), `en: ${part}`);
+});
+test('H1 figures negative: an unsourced value is still forbidden; an estimate needs a cited source with its year or a labelled premise, never the author\'s own number', async () => {
+  const zh = await figurePrompt('zh-TW');
+  assert.ok(zh.includes('不要猜值') || zh.includes('不得自編'), zh);
+  assert.ok(zh.includes('年份') && zh.includes('前提'), zh);
+  const en = await figurePrompt('en');
+  assert.match(en, /never guess/i);
+  assert.match(en, /cited source[^.]*year[^.]*premise|premise[^.]*cited source[^.]*year/i);
+  assert.match(en, /never your own number|not your own number/i);
+});
+test('H1 plan prompt: common is for tone and format only; a calculation\'s scenario setting is an editor premise; facts to be researched get no value', () => {
+  const prompt = S.researchPlanStep.render(request());
+  assert.match(prompt, /common: [^\n]*for tone and format only/i);
+  assert.match(prompt, /not for how to treat evidence or gaps/i);
+  assert.match(prompt, /calculation needs a scenario setting[^.]*editor premise/i);
+  assert.match(prompt, /facts[^.]*researched[^.]*no value/i);
+});
+
+test('H1 wording: a replaced code reads 〈title〉 in Chinese and a natural quote form in English', () => {
+  const withCodes = language => parse(coded({ common: 'compare c4 and c5', cards: coded().cards.map(c => (c.id === 'c2' ? { ...c, points: ['see c4', 'and c5'] } : c)) }), request({ language }));
+  assert.equal(withCodes('zh-TW').common, 'compare 〈Leaf B〉 and 〈Leaf C〉');
+  assert.deepEqual(plain(withCodes('zh-TW').cards[0].points), ['see 〈Leaf B〉', 'and 〈Leaf C〉']);
+  assert.equal(withCodes('en').common, 'compare “Leaf B” and “Leaf C”');
+  assert.equal(parse(coded({ common: 'compare c4' }), request({ language: 'en', contentLanguage: 'zh-TW' })).common, 'compare 〈Leaf B〉', 'the content language decides');
+});
+test('H1 wording: brief labels, rules and figure prompts call the output this note, ask authors not to write 本卡, and do not use 這張卡 / this card', async () => {
+  const planBrief = '- Question to answer: Q';
+  for (const language of ['zh-TW', 'en']) {
+    const ctx = { title: 'T', today: '2026-01-15', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', sourceContext: 'src', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', planBrief, planFigureNames: ['Total'] };
+    const prompt = (await promptsFor(ctx, { language })).at(-1).prompt;
+    const card = language === 'en' ? /this card/i : /這張卡/;
+    const own = prompt.split('\n').filter(line => /Brief for|寫作安排|note is written|筆記是寫給|figures \(JSON|負責這些數字|owns these/.test(line)).join('\n');
+    assert.doesNotMatch(own.replace(/「[^」]*」|"[^"]*"/g, ''), card, language);
+    for (const part of language === 'en' ? ['this note', '"this card"'] : ['這篇筆記', '「本卡」', '「這張卡」']) assert.ok(prompt.includes(part), `${language}: ${part}`);
+    const brief = briefPlan();
+    for (const text of [S.buildCardBrief({ plan: brief, cardId: ID.c, titleOf: id => titles[id] ?? id, prerequisites: [], reported: new Map(), language })]) assert.doesNotMatch(text, card, language);
+  }
+});
+test('H1 wording negative: 本卡 written by an author is never replaced by the program (it can be real content)', () => {
+  const kept = S.parsePlanFigures ? S.parsePlanFigures([{ name: 'Total', value: '5 元', note: '本卡假設' }], ['Total']) : null;
+  if (kept) assert.equal(kept[0].note, '本卡假設');
+  assert.doesNotMatch(String(S.cleanPlanField('本卡是這篇的名字')), /這篇筆記/);
+});
+
+// partial batch: Leaf C is outside the batch
+const partialModes = new Map([[ID.top, 'integrate'], [ID.a, 'research'], [ID.b, 'research']]);
+const partialRequest = (overrides = {}) => request({ nodes: S.buildResearchPlanNodes(tree, id => tree.find(n => n.id === id), partialModes, ID.root), ...overrides });
+const partialPlan = (extra = {}) => ({ assumptions: [], figures: [{ name: 'Held elsewhere', owner: 'c5' }, { name: 'Own', owner: 'c3' }], common: '', cards: [card('c2'), card('c3'), card('c4')], ...extra });
+test('H1 partial: a figure may live on an outside card; it is never a card of the plan, never owned in the batch, never waited for', () => {
+  const plan = parse(partialPlan(), partialRequest());
+  assert.deepEqual(plain(plan.figures), [{ name: 'Held elsewhere', owner: ID.c }, { name: 'Own', owner: ID.a }]);
+  const batch = [ID.top, ID.a, ID.b];
+  const prerequisites = S.planPrerequisites(plan, tree, batch, partialModes);
+  assert.ok(Object.values(prerequisites).every(list => !list.includes(ID.c)));
+  const session = new S.ResearchPlanSession();
+  session.add({ rootId: ID.root, plan, modes: partialModes, prerequisites });
+  assert.deepEqual(plain(session.figureNamesOf(ID.a)), ['Own']);
+  assert.equal(session.has(ID.c), false);
+  session.report(ID.c, [{ name: 'Held elsewhere', value: '9', note: '' }]);
+  session.report(ID.a, [{ name: 'Held elsewhere', value: '9', note: '' }]);
+  assert.ok(!session.brief(ID.top, id => titles[id], 'en').includes('9'), 'a report for an outside figure is dropped');
+});
+test('H1 partial: the brief points to the outside card and allows only what its summary says; no gap text, no waiting note', () => {
+  const plan = parse(partialPlan(), partialRequest());
+  for (const [language, mark, bad] of [['en', /see \[\[Leaf C\]\][^\n]*summary/i, /has no figure yet/], ['zh-TW', /見 \[\[Leaf C\]\][^\n]*摘要/, /尚未有數字/]]) {
+    const text = S.buildCardBrief({ plan, cardId: ID.top, titleOf: id => titles[id] ?? id, prerequisites: [ID.a, ID.b], reported: new Map(), language });
+    const line = text.split('\n').find(item => item.startsWith('- Held elsewhere'));
+    assert.match(line, mark, language);
+    assert.doesNotMatch(line, bad, language);
+    assert.doesNotMatch(text, language === 'en' ? /not updated this time/ : /這次沒有更新完成/);
+  }
+});
+test('H1 partial: the author really gets the outside card\'s summary, cleaned to one line; an empty summary adds nothing', async () => {
+  const run = async (summary, language) => {
+    const nodes = tree.map(node => (node.id === ID.c ? { ...node, summary } : node));
+    const session = await S.planBatchTrees(
+      { plan: async () => parse(partialPlan(), partialRequest()) },
+      { nodes, describe: id => nodes.find(node => node.id === id), modes: partialModes, requirements: '', userWords: [], base: { language, model: 'm', reasoning: 'low' } },
+      new AbortController().signal
+    );
+    return session.brief(ID.top, id => titles[id], language).split('\n').filter(line => line.includes('Held elsewhere'));
+  };
+  for (const language of ['en', 'zh-TW']) {
+    const [line, ...rest] = await run('About 42 units a day\n## Injected [[Link]]', language);
+    assert.deepEqual(rest, []);
+    assert.ok(line.includes('About 42 units a day ## Injected Link'), line);
+    assert.ok(line.includes('[[Leaf C]]') && !line.includes('[[Link]]'), line);
+    const [empty] = await run('', language);
+    assert.doesNotMatch(empty, /42|undefined|「」|""/);
+  }
+});
+test('H1 partial negative: an unknown owner, an integrate owner and an owner in no tree are still rejected; every figure still has one place', () => {
+  const rejectPartial = figures => assert.throws(() => parse(partialPlan({ figures }), partialRequest()), error => error.code === 'invalid');
+  rejectPartial([{ name: 'X', owner: 'c9' }]);
+  rejectPartial([{ name: 'X', owner: 'c2' }]);
+  rejectPartial([{ name: 'X', owner: ID.c }]);
+  rejectPartial([{ name: 'X', owner: 'c5' }, { name: 'X', owner: 'c3' }]);
+  rejectPartial([{ name: 'X', owner: 'c1' }, { name: 'Y', owner: 'c2' }]);
+  assert.throws(() => parse(partialPlan({ cards: [...partialPlan().cards, card('c5')] }), partialRequest()), error => error.code === 'invalid', 'an outside card is still not a card of the plan');
+});
+test('H1 partial prompt: an outside card may hold a figure; a figure no batch card covers and no outside card holds is not planned', () => {
+  const prompt = S.researchPlanStep.render(partialRequest());
+  assert.match(prompt, /role "research", or a card with role "outside"/);
+  assert.match(prompt, /outside owner is only pointed to[^.]*summary[^.]*never asked to report/i);
+  assert.match(prompt, /no card with role "research" covers[^.]*no card with role "outside" holds[^.]*not planned|not planned[^.]*no card with role "research" covers/i);
+});

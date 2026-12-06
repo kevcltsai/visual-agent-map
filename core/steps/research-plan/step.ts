@@ -1,5 +1,5 @@
 import { estimateTokens } from "../../../ai/context-builder";
-import type { ContentLanguage } from "../../../i18n";
+import { instructionLanguageOf, type ContentLanguage } from "../../../i18n";
 import { inLanguageNaming } from "../_shared/fragments";
 import type { ReasoningLevel } from "../../../ai/types";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -235,7 +235,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /**
  * Strict parser. A reply that breaks the shape or the division of labour rejects the whole plan (the service retries once):
  * not JSON, extra or missing keys, a figure with a value, a card missing, repeated, unknown or outside the batch, a figure name
- * repeated, a figure whose owner is not a card in mode research, points outside 2..6, a needs entry that names no batch card, a
+ * repeated, a figure whose owner is neither a card in role research nor a card outside the batch, points outside 2..6, a needs entry that names no batch card, a
  * link code that the requirements do not have, or a link of the requirements (u1, u2...) that no researched card lists in "links". A needs entry on the card itself or on an integrating card is dropped.
  * Every text field is cleaned with {@link cleanPlanField}; a known card code in it is replaced by the card title.
  */
@@ -268,13 +268,18 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
     ...request.userWords,
     ...request.nodes.flatMap(n => [n.title, n.summary])
   ].join("\n");
+  // A replaced title is set off so it reads as a note title: 〈title〉 in Chinese, curly quotes elsewhere.
+  const quoteTitle = (title: string): string =>
+    instructionLanguageOf(request.contentLanguage ?? request.language) === "zh" ? `〈${title}〉` : `“${title}”`;
   const titleOfCode = new Map(
     request.nodes.map(node => [codeOf.get(node.id) as string, cleanPlanField(node.title, 120)])
   );
   const named = (field: string): string =>
     field.replace(/(?<![A-Za-z0-9_])c\d+(?![A-Za-z0-9_])/g, token => {
       const title = titleOfCode.get(token);
-      return !title || new RegExp(`(?<![A-Za-z0-9_])${token}(?![A-Za-z0-9_])`, "i").test(userText) ? token : title;
+      return !title || new RegExp(`(?<![A-Za-z0-9_])${token}(?![A-Za-z0-9_])`, "i").test(userText)
+        ? token
+        : quoteTitle(title);
     });
   const codeText = (id: string): string => codeOf.get(id) ?? id;
   const realId = (code: unknown): string => (typeof code === "string" ? (idOf.get(code.trim()) ?? "") : "");
@@ -306,7 +311,8 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
     const owner = realId(item.owner);
     if (!name) fail(`figure #${index + 1} name`);
     if (figures.some(existing => existing.name === name)) fail(`figure #${index + 1} duplicate`);
-    if (roles.get(owner) !== "research") fail(`figure #${index + 1} owner`);
+    // A figure lives on a card researched in this batch, or on a card outside it that already holds it (only pointed to, never researched).
+    if (roles.get(owner) !== "research" && roles.get(owner) !== "outside") fail(`figure #${index + 1} owner`);
     figures.push({ name, owner });
   });
 

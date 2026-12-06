@@ -458,3 +458,38 @@ test('parity: topic chat expands through the tree entry (chatExpand -> proposeCh
 test('parity: a chat-started expansion asks the tree model\'s usage notice (map chat reply, expand batch)', () => {
   assert.ok((VIEW.match(/confirmAiUsage\(\s*this\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
 });
+
+// ---- the proofread of card research has one place (packet 4a) ----
+const sourceFiles = dir => require('node:fs').readdirSync(require('node:path').join(__dirname, '..', dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() && !['node_modules', 'tests', '.git'].includes(entry.name) ? sourceFiles(require('node:path').join(dir, entry.name)) : entry.name.endsWith('.ts') ? [require('node:path').join(dir, entry.name)] : []);
+const readSource = file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', file), 'utf8');
+
+test('the proofread and fix are started only by the shared research run (topic-run.ts) and the step files themselves', () => {
+  const owners = ['experiences/visual-map/topic-run.ts'];
+  for (const file of sourceFiles('.')) {
+    if (file.startsWith('core/steps/research-proof/') || owners.includes(file)) continue;
+    assert.doesNotMatch(readSource(file), /\b(runNoteProof|runNoteFix|fetchProofSources|applyNoteProof)\b/, `${file} must not start a proofread`);
+  }
+  const run = readSource('experiences/visual-map/topic-run.ts');
+  const start = run.indexOf('private async startResearch(');
+  const proofread = run.indexOf('private async proofread(');
+  assert.ok(start > 0 && proofread > 0);
+  for (const name of ['runNoteProof', 'runNoteFix']) assert.equal([...run.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].length, 1, `${name} is called once, in the proofread`);
+  // startResearch is the only caller of the proofread, after the write, and never for the book or Quick.
+  assert.equal([...run.matchAll(/this\.proofread\(/g)].length, 1);
+  const call = run.slice(start, run.indexOf('The current store of suggestions awaiting a decision'));
+  assert.match(call, /!options\.pipeline && proofPorts && context\.mode === "task" && context\.researchDepth !== "fast"/);
+  assert.ok(call.indexOf('options.onWritten?.(') < call.indexOf('this.proofread('), 'written before the proofread');
+  assert.ok(call.indexOf('this.proofread(') < call.indexOf('options.queueCharts?.('), 'charts after the proofread');
+});
+
+test('the plugin gives the run its proof port, and every card-research entry in the view goes through topicRuns.start(..., "research")', () => {
+  assert.match(readSource('main.ts'), /proof: \(\) => \(\{[\s\S]*?aiCalls: \(\) => this\.aiCalls[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
+  const view = readSource('experiences/visual-map/view.ts');
+  assert.equal([...view.matchAll(/topicRuns\.start\([^,]+, "research"/g)].length, 1, 'one research start in the view (runAgent)');
+  assert.match(view, /onProofWritten: /);
+  // Nothing else asks the AI for card research in task mode outside the shared run.
+  for (const file of sourceFiles('.')) {
+    if (file === 'experiences/visual-map/topic-run.ts') continue;
+    assert.doesNotMatch(readSource(file), /ports\.proof\b|onProofWritten\?\./, `${file}`);
+  }
+});

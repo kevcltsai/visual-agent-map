@@ -3,7 +3,13 @@
  * It imports neither obsidian nor the view; everything it needs from the plugin comes through lazy ports, because the
  * plugin replaces some of those objects after construction.
  */
+import { isTimeoutError, untilAborted } from "../../core/abort";
 import { isBudgetExhausted } from "../../core/admission";
+import type { AiCalls } from "../../core/ai-calls";
+import type { FetchPage } from "../../core/argument-map/source-proof";
+import type { ProofSkipReason, ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
+import { fetchProofSources } from "../../core/steps/research-proof/sources";
+import { applyNoteProof, proofBody, runNoteFix, runNoteProof } from "../../core/steps/research-proof/step";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import { isAiCard } from "./prompt-run";
@@ -170,6 +176,14 @@ export interface RunExchanges {
   getEntries(): readonly { id: string; status?: string }[];
 }
 
+/** The proofread's own calls: the AI, the page transport (closed by `signal`), the HTML reader and the one time limit it shares with the fix. */
+export interface ProofPorts {
+  aiCalls(): AiCalls;
+  pageFetch(signal: AbortSignal): FetchPage;
+  parseHtml(html: string): string;
+  timeoutMs(): number;
+}
+
 export interface TopicRunPorts {
   /** Read on every use, never captured at construction. */
   aiTasks(): ChartTasks;
@@ -208,6 +222,8 @@ export interface TopicRunPorts {
   refreshViews(): void;
   /** Test seam: replaces the pure write-back composer (a test uses it to prove a failed top invariant writes nothing). */
   composeWriteback?: (input: WritebackInput) => WritebackResult;
+  /** What the proofread of a researched card needs; absent: no proofread (a host without it runs exactly the writing call). */
+  proof?(): ProofPorts;
   /** The plugin's own Set and Map, read on every use: tests and onload replace them. */
   running(): Set<string>;
   pendingSuggestions(): Map<string, Suggestion[]>;
@@ -273,6 +289,8 @@ export interface ResearchStart extends WritebackHooks {
   onStarted?: () => Promise<void>;
   /** The note before and after the write, for the starting view's undo. */
   onWritten?: (change: { before: Note; after: Note }) => void;
+  /** The note before and after the proofread wrote (marks or fixes): its own undo step, after the one of `onWritten`. */
+  onProofWritten?: (change: { before: Note; after: Note }) => void;
   /** Queues the background chart step for the note that was just written. */
   queueCharts?: (job: QueuedCharts) => void;
   /** Takes user additions while the main call runs (the topic chat window). Absent: the run is exactly as before. */
@@ -1275,6 +1293,188 @@ export class TopicRuns {
     else await repo.updateNote(path, patch);
   }
 
+  /**
+   * The proofread and fix of a note the research just wrote (Standard and Deep): one proofread call, and a fix call only when it found
+   * fixable problems. It never fails the research: whatever goes wrong leaves the written note as it is and is the `skipped` reason.
+   * The proofread and the fix share one time limit (the AI task limit); Stop and the limit end them, and a late reply is dropped.
+   * The long calls are not in the mutation queue; only the final write is.
+   */
+  private async proofread(input: {
+    path: string;
+    saved: Note;
+    result: AiResult;
+    context: TaskContext;
+    model: string;
+    reasoning: ReasoningLevel;
+    language: ContentLanguage;
+    template: DetailTemplate | undefined;
+    /** top: the inserts of this run; the old text is not proofread and must come back byte for byte. */
+    record: WritebackRecord | undefined;
+    options: ResearchStart;
+    controller: AbortController;
+    ports: ProofPorts;
+    /** Called with the note as it is after the proofread wrote. */
+    written: (after: Note) => void;
+  }): Promise<ResearchProofOutcome> {
+    const { path, saved, result, context, options, controller, ports, record } = input;
+    const outcome: ResearchProofOutcome = { fixed: 0, marked: 0, unreadable: 0, noSources: false };
+    const limit = ports.timeoutMs();
+    const deadline = Date.now() + limit;
+    const own = new AbortController();
+    let timedOut = false;
+    const stop = (): void => own.abort();
+    if (controller.signal.aborted) own.abort();
+    else controller.signal.addEventListener("abort", stop, { once: true });
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      own.abort();
+    }, limit);
+    // `untilAborted` rewraps a rejection that is not an Error of this realm; the reason is read from the call's own error.
+    let thrown: unknown;
+    const watch = <T>(work: Promise<T>): Promise<T> =>
+      untilAborted(
+        own.signal,
+        work.catch(error => {
+          thrown = error;
+          throw error;
+        })
+      );
+    const why = (caught: unknown): ProofSkipReason => {
+      const error = thrown ?? caught;
+      return controller.signal.aborted
+        ? "stopped"
+        : timedOut || isTimeoutError(error)
+          ? "timeout"
+          : isBudgetExhausted(error)
+            ? "budget"
+            : error instanceof Error && error.name === "BookStepError"
+              ? "bad_reply"
+              : "failed";
+    };
+    // A little longer than what is left, so this run's own timer is the one that fires.
+    const run = (): { signal: AbortSignal; admission: typeof context.admission; timeoutMs: number } => ({
+      signal: own.signal,
+      admission: context.admission,
+      timeoutMs: Math.max(deadline - Date.now(), 1) + 2000
+    });
+    const base = { usageMapPath: options.usageMapPath ?? context.usageMapPath, language: input.language };
+    const request = { ...base, model: input.model, reasoning: input.reasoning };
+    let phase: "proof" | "fix" = "proof";
+    try {
+      if (own.signal.aborted) throw new Error("aborted");
+      // What the proofreader reads: both parts; for top only the new text of this run (the old text is never touched).
+      const detailText = record ? record.inserts.map(insert => insert.text).join("\n\n") : saved.detail;
+      const parts = [proofBody(saved.summary), proofBody(detailText)] as const;
+      if (!parts[0] && !parts[1]) return outcome;
+      const aiCalls = ports.aiCalls();
+      const sources = await watch(
+        fetchProofSources({
+          texts: parts,
+          allowed: result.sourceUrls ?? [],
+          fetch: ports.pageFetch(own.signal),
+          parseHtml: html => ports.parseHtml(html),
+          documents: (context.referenceGroups ?? []).flatMap(group => group.documents),
+          signal: own.signal,
+          timeoutMs: limit
+        })
+      );
+      const proof = await watch(runNoteProof(aiCalls, { ...request, parts, sources }, run()));
+      outcome.unreadable = proof.unreadable;
+      outcome.noSources = !sources.some(source => source.status !== "unreadable");
+      if (!proof.targets.length && !proof.unverifiable.length) return outcome;
+      phase = "fix";
+      const edits = proof.targets.length
+        ? await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()))
+        : [];
+      const applied = applyNoteProof(
+        { summary: saved.summary, detail: saved.detail },
+        parts,
+        proof,
+        edits,
+        input.language
+      );
+      // top: the old text must still be there, piece by piece, after the fix and the marks.
+      const sound = !record || chartPreserves(record, applied.detail);
+      if (!sound || (!applied.fixed && !applied.marked)) {
+        if (proof.targets.length || !sound) outcome.skipped = { phase, reason: "refused" };
+        return outcome;
+      }
+      const wrote = await this.writeProof(path, saved, applied, input, own.signal, why);
+      if (typeof wrote === "string") {
+        outcome.skipped = { phase, reason: wrote };
+        return outcome;
+      }
+      input.written(wrote);
+      outcome.fixed = applied.fixed;
+      outcome.marked = applied.marked;
+      return outcome;
+    } catch (error) {
+      outcome.skipped = { phase, reason: why(error) };
+      return outcome;
+    } finally {
+      window.clearTimeout(timer);
+      controller.signal.removeEventListener("abort", stop);
+    }
+  }
+
+  /** The proofread's own write, short and in the mutation queue: the note must be exactly as the research left it. A reason string: nothing was written. */
+  private async writeProof(
+    path: string,
+    saved: Note,
+    applied: { summary: string; detail: string },
+    input: { template: DetailTemplate | undefined; options: ResearchStart; controller: AbortController },
+    signal: AbortSignal,
+    why: (error: unknown) => ProofSkipReason
+  ): Promise<Note | ProofSkipReason> {
+    const repo = this.ports.repository()!;
+    const { options } = input;
+    let outcome: Note | ProofSkipReason = "failed";
+    await this.ports.mutate()(async () => {
+      let snapshot: { note: Note; content: string | undefined };
+      try {
+        snapshot = repo.readNoteSnapshot
+          ? await repo.readNoteSnapshot(path, options.map)
+          : { note: await repo.readNote(path, options.map), content: undefined };
+      } catch {
+        outcome = "gone";
+        return;
+      }
+      const now = snapshot.note;
+      const blocked = aiWriteGate({
+        owned: !signal.aborted,
+        aiLocked: now.aiLocked === true,
+        readOnly: isAiCard(now),
+        identity: { read: noteIdentity(saved), now: noteIdentity(now) },
+        version: { read: researchVersion(saved, saved.status), now: researchVersion(now, now.status) }
+      });
+      if (blocked.length) {
+        outcome = blocked.includes("owner_changed")
+          ? why(undefined)
+          : blocked.includes("ai_locked")
+            ? "locked"
+            : "edited";
+        return;
+      }
+      const guarded = await repo.updateNoteGuarded?.(
+        path,
+        { summary: neutralizeText(applied.summary), detail: neutralizeText(applied.detail) },
+        {
+          detailTemplate: input.template,
+          expectedContent: snapshot.content,
+          authorize: () => !signal.aborted
+        }
+      );
+      if (guarded !== "written") {
+        outcome = signal.aborted ? why(undefined) : "edited";
+        return;
+      }
+      outcome = await repo.readNote(path, options.map);
+      options.onProofWritten?.({ before: saved, after: outcome });
+      this.ports.clearOtherHistory(options.origin);
+    });
+    return outcome;
+  }
+
   /** What the chart step needs to keep a "top" write-back's old text: the diagrammed text must still hold it, byte for byte. */
   private chartGuard(mode: WritebackMode, record: WritebackRecord): Pick<QueuedCharts, "updateMode" | "preserve"> {
     return { updateMode: mode, preserve: charted => chartPreserves(record, charted) };
@@ -1543,6 +1743,7 @@ export class TopicRuns {
     };
     const exchanges = (): RunExchanges | null | undefined =>
       settings().aiExchangeLoggingEnabled ? this.ports.exchanges() : undefined;
+    let afterWrite: (() => Promise<void>) | undefined;
     const completion = this.ports
       .askModel(
         context,
@@ -1732,20 +1933,47 @@ export class TopicRuns {
             }
           if (exchangeId) exchanges()?.completed(exchangeId);
           this.ports.clearOtherHistory(options.origin);
-          options.queueCharts?.({
-            path,
-            saved,
-            context: writeContext,
-            detail: saved.detail,
-            formatIssues: mode === "top" ? [] : result.formatIssues,
-            model: used.model,
-            language: context.outputLanguage ?? settings().language,
-            template: writeContext.detailTemplate,
-            ...(mode === "top" ? this.chartGuard(mode, composed.record) : {})
-          });
-          options.done?.(result);
+          // What follows the written note runs outside the mutation queue: the proofread's calls are long.
+          afterWrite = async () => {
+            let written = saved;
+            // The book (`pipeline`), Quick and a host without the port run no proofread.
+            const proofPorts = this.ports.proof?.();
+            if (!options.pipeline && proofPorts && context.mode === "task" && context.researchDepth !== "fast") {
+              result.proof = await this.proofread({
+                path,
+                saved,
+                result,
+                context,
+                model: used.model,
+                reasoning: used.reasoning ?? "auto",
+                language: context.outputLanguage ?? settings().language,
+                template: writeContext.detailTemplate,
+                record: mode === "top" ? composed.record : undefined,
+                options,
+                controller,
+                ports: proofPorts,
+                written: after => {
+                  written = after;
+                }
+              });
+            }
+            // Packet 9: the image search goes here, after the proofread and before the charts.
+            options.queueCharts?.({
+              path,
+              saved: written,
+              context: writeContext,
+              detail: written.detail,
+              formatIssues: mode === "top" ? [] : result.formatIssues,
+              model: used.model,
+              language: context.outputLanguage ?? settings().language,
+              template: writeContext.detailTemplate,
+              ...(mode === "top" ? this.chartGuard(mode, composed.record) : {})
+            });
+            options.done?.(result);
+          };
         })
       )
+      .then(() => afterWrite?.())
       .catch(error =>
         this.ports.mutate()(async () => {
           progress.end();

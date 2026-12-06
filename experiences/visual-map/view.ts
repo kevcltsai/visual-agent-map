@@ -21590,7 +21590,7 @@ export class VisualAgentMapView extends ItemView {
     gate?: { shown: boolean },
     languageSource?: Pick<MapDocument, "title" | "outputLanguage">,
     book?: { pipeline: NonNullable<ResearchStart["pipeline"]>; request: Partial<TaskContext>; template?: string }
-  ): Promise<void> {
+  ): Promise<"written" | undefined> {
     const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
     const outputLanguage =
       choices.outputLanguage ??
@@ -21603,9 +21603,13 @@ export class VisualAgentMapView extends ItemView {
     const runStyle = await this.detailTemplateFor(child, choices.noteStyle, gate, outputLanguage, book?.template);
     let started = false;
     let failure: string | undefined;
+    let written = false;
     const handle = await this.runAgent(
       child,
-      onResult,
+      result => {
+        written = true;
+        onResult?.(result);
+      },
       message => {
         failure = message;
       },
@@ -21650,6 +21654,8 @@ export class VisualAgentMapView extends ItemView {
     if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
     await handle.finished;
     if (failure && !batchSignal.aborted) throw new Error(failure);
+    // A card whose note was written counts as done even when Stop came during its proofread.
+    return written ? "written" : undefined;
   }
   private bookPipelineSeen: { map: unknown; usable: boolean; phase?: PipelinePhase } | null = null;
   /** True when this map carries a usable `bookPipeline` (memoized per map object: the cards ask once each). */
@@ -22878,6 +22884,7 @@ export class VisualAgentMapView extends ItemView {
                 return "skipped";
               }
               const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
+              let outcome: "written" | undefined;
               try {
                 const choices = {
                   ...choicesFor(),
@@ -22885,7 +22892,7 @@ export class VisualAgentMapView extends ItemView {
                   // The picked model, or the one current when the batch started (D4: never a topic's own model).
                   ...(request.model || !ownModel.has(child.path) ? { runOnce: current } : {})
                 };
-                await this.researchChild(
+                outcome = await this.researchChild(
                   child,
                   batchSignal,
                   accepted,
@@ -22910,9 +22917,9 @@ export class VisualAgentMapView extends ItemView {
               come({
                 id: child.id,
                 title: note.title,
-                status: batchSignal.aborted ? "stopped" : "succeeded"
+                status: batchSignal.aborted && !outcome ? "stopped" : "succeeded"
               });
-              return undefined;
+              return outcome;
             },
             () => {
               const state = this.plugin.expansionBatches.get(key);
@@ -31475,6 +31482,8 @@ export class VisualAgentMapView extends ItemView {
           ],
           t("ui.research_task")
         ),
+      onProofWritten: ({ before, after }) =>
+        this.recordNoteWrite(node.path, before, after, ["summary", "detail"], t("ui.proof_fix")),
       queueCharts: job => this.queueCharts(job)
     });
   }

@@ -2418,6 +2418,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "log.chart_stale_not_applied": "笔记在写入后已变更，配图未应用。",
   "log.chart_stopped_not_applied": "已停止加入配图；笔记维持写入时的样子。",
   "ui.add_charts_history": "加入配图",
+  "ui.proof_fix": "校对修正",
   "log.stage_adding_charts": "加入配图",
   "error.ai_reply_missing_summary_0": "{0} 没有返回 summary 与 detail",
   "error.codex_reply_no_json": "Codex 响应中找不到完整 JSON object",

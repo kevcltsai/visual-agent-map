@@ -2572,6 +2572,7 @@ export const en = {
   "log.chart_stale_not_applied": "The note changed after it was written, so the diagrams were not applied.",
   "log.chart_stopped_not_applied": "Adding diagrams stopped; the note was left as written.",
   "ui.add_charts_history": "Add diagrams",
+  "ui.proof_fix": "Proofread fixes",
   "log.stage_adding_charts": "Adding diagrams",
   "error.ai_reply_missing_summary_0": "{0} did not return a summary and detail",
   "error.codex_reply_no_json": "No complete JSON object was found in the Codex reply",

@@ -31,7 +31,7 @@ export class ShallowExpansionCoordinator {
   async start(
     parentPath: string,
     children: MapNode[],
-    startChild: (child: MapNode, signal: AbortSignal, accepted: () => void) => Promise<void | "skipped">,
+    startChild: (child: MapNode, signal: AbortSignal, accepted: () => void) => Promise<void | "skipped" | "written">,
     changed: () => void,
     externalSignal?: AbortSignal
   ): Promise<void> {
@@ -88,7 +88,7 @@ export class ShallowExpansionCoordinator {
               }
             });
             if (!acceptedChild) throw new Error("Shallow research did not start.");
-            if (outcome !== "skipped" && !controller.signal.aborted) state.succeeded++;
+            if (outcome !== "skipped" && (outcome === "written" || !controller.signal.aborted)) state.succeeded++;
           } catch (error) {
             if (!controller.signal.aborted) {
               const message = error instanceof Error ? error.message : String(error);

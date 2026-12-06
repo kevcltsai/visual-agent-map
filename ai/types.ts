@@ -4,6 +4,7 @@ import type { ContentLanguage } from "../i18n";
 import type { ReferenceGroup } from "./reference-materials";
 import type { UpdateMode } from "./note-style-recipe";
 import type { AdmissionContext } from "../core/admission";
+import type { ResearchProofOutcome } from "../core/steps/research-proof/outcome";
 
 export type ReasoningLevel = "auto" | "low" | "medium" | "high";
 export type ResearchMode = "local" | "research";
@@ -229,6 +230,8 @@ export interface AiResult {
   decidedTemplate?: DetailTemplate;
   /** "AI suggested" first research only: the AI's sections were not usable and the Standard sections stand in. */
   aiSectionsFallback?: true;
+  /** Card research only, set by the shared research run after the note was written: what the proofread came to. Absent for Quick, the book and every other run. */
+  proof?: ResearchProofOutcome;
 }
 export interface AiRunMetrics {
   provider: string;

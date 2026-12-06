@@ -2419,6 +2419,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "log.chart_stale_not_applied": "筆記在寫入後已變更，配圖未套用。",
   "log.chart_stopped_not_applied": "已停止加入配圖；筆記維持寫入時的樣子。",
   "ui.add_charts_history": "加入配圖",
+  "ui.proof_fix": "校對修正",
   "log.stage_adding_charts": "加入配圖",
   "error.ai_reply_missing_summary_0": "{0} 沒有回傳 summary 與 detail",
   "error.codex_reply_no_json": "Codex 回應中找不到完整 JSON object",

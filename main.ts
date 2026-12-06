@@ -185,6 +185,7 @@ import { ResearchProgressStore } from "./experiences/visual-map/research-progres
 import { TopicRuns, type ChartJob } from "./experiences/visual-map/topic-run";
 import { ArgumentRuns, topicKindOfNote } from "./experiences/visual-map/argument-run";
 import { inertHtmlText } from "./core/argument-map/source-proof";
+import { createPageFetch } from "./experiences/visual-map/page-transport";
 import { askArgumentStep, providerArgumentRunner } from "./core/steps/argument-map/runner";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
@@ -301,6 +302,12 @@ export default class VisualAgentMapPlugin extends Plugin {
     pendingSuggestions: () => this.pendingSuggestions,
     activeTasks: () => this.activeTasks,
     askModel: (...args) => this.askModel(...args),
+    proof: () => ({
+      aiCalls: () => this.aiCalls,
+      pageFetch: signal => createPageFetch({ signal }),
+      parseHtml: inertHtmlText,
+      timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
+    }),
     settings: () => this.settings,
     exchanges: () => this.exchanges,
     recordFailure: (context, error) => this.recordFailure(context, error),

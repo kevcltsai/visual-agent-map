@@ -27,6 +27,7 @@ import {
   type BlockCategory
 } from "../core/blocks/builtin";
 import { parseTemplateBlock, trimFormatBody, type TemplateNotice } from "../core/blocks/template-block";
+import { detailWithoutKept } from "./detail-ledger";
 import { builtinTemplates, isBuiltinTemplateId, type DetailTemplate } from "./detail-templates";
 import { templateFromDetail } from "./detail-sections";
 import { NOTE_STYLE_LIMITS, type NoteStyleIssue } from "./note-style-file";
@@ -570,8 +571,9 @@ export class NoteStyleStore {
     };
     if (detail === undefined) return named("no-note", style.template, "ui.note_style_ai_sections_decide");
     // A whole rewrite is a first research again: the note's old sections do not bind it.
-    if (!detail.trim() || rewrite) return named("decide", style.template, "ui.note_style_ai_sections_decide");
-    const read = templateFromDetail(detail, noteLanguageOf(language));
+    const own = detailWithoutKept(detail);
+    if (!own.trim() || rewrite) return named("decide", style.template, "ui.note_style_ai_sections_decide");
+    const read = templateFromDetail(own, noteLanguageOf(language));
     return read.ok
       ? named("follow", read.template, "ui.note_style_ai_sections_follow")
       : named("note-unusable", style.template, undefined);

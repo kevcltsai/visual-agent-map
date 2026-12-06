@@ -928,7 +928,13 @@ test('M-d: another map is shown while the usage notice is open (before the plan 
 // H2: the user's own Detail text a planned merge drops is kept (ai/detail-ledger.ts), through the real write path.
 const ledgerApi = load('ai/detail-ledger.ts');
 const KEPT_TITLE = translate('en', 'note.kept_section_title');
-const keptAfter = text => ledgerApi.splitKeptSection(text).kept;
+/** The text of the kept part inside the Detail markers of a note file, without its title. */
+const keptAfter = raw => {
+  const detail = raw.slice(raw.indexOf('<!-- visual-agent-map:detail:start -->'), raw.indexOf('<!-- visual-agent-map:detail:end -->'));
+  const range = ledgerApi.keptRange(detail);
+  return range ? detail.slice(range.start, range.end).split('\n').slice(1).join('\n').trim() : '';
+};
+const mainOf = async (h, node) => ledgerApi.detailWithoutKept((await h.repo.readNote(node.path)).detail);
 const rawOf = (h, node) => h.contents.get(node.path);
 /** Root's first state: handwritten Detail (no ledger, as an older note); the next reply of the parent is `reply`. */
 async function keepHarness({ research = false, detail, reply = 'NEW-ROOT-TEXT', style } = {}) {
@@ -954,8 +960,8 @@ test('H2 a: a planned merge parent whose reply omits a handwritten paragraph kee
   assert.ok(h.asks.some(e => e.mode === 'synthesize' && e.updateMode === 'merge' && e.planBrief));
   assert.ok(raw.includes('NEW-ROOT-TEXT'));
   for (const paragraph of HAND) assert.ok(keptAfter(raw).includes(paragraph), paragraph);
-  assert.ok(raw.includes(`## ${KEPT_TITLE}`));
-  assert.equal((await h.repo.readNote(h.root.path)).detail.includes(HAND[0]), false, 'outside the Detail markers');
+  assert.ok(raw.includes(`\n### ${KEPT_TITLE}\n`));
+  assert.equal((await mainOf(h, h.root)).includes(HAND[0]), false, 'only in the kept part');
 });
 
 const countOf = (text, part) => text.split(part).length - 1;
@@ -1001,7 +1007,7 @@ test('H2 e: a note without a ledger keeps every dropped block once, even one tha
 test('H2 f: a handwritten block that survived one merge is still the user\'s on the next', async () => {
   const h = await keepHarness({ detail: HAND.join('\n\n'), reply: `NEW-ROOT-TEXT\n\n${HAND[0]}` });
   await h.run();
-  assert.ok((await h.repo.readNote(h.root.path)).detail.includes(HAND[0]), 'it survived in the Detail');
+  assert.ok((await mainOf(h, h.root)).includes(HAND[0]), 'it survived in the Detail');
   assert.equal(keptAfter(rawOf(h, h.root)).includes(HAND[0]), false, 'nothing to keep for it yet');
   assert.ok(keptAfter(rawOf(h, h.root)).includes(HAND[1]));
   h.reply = 'NEW-ROOT-TEXT-TWO';
@@ -1076,7 +1082,7 @@ test('H2 i: a planned merge of a researched, not integrated child card is protec
 const aiWrite = (h, detail, options = {}) => h.repo.updateNote(h.root.path, { detail, aiDetail: { keepDropped: true } }, options);
 const TITLES = ['en', 'zh-TW'].map(language => translate(language, 'note.kept_section_title'));
 
-test('H2 edge: the map language changes between two runs: one kept section, both texts, the new title', async () => {
+test('H2 edge: the map language changes between two runs: one kept part, both texts, the title it has', async () => {
   const h = await harness({ plan: goodPlan });
   await h.repo.updateNote(h.root.path, { detail: 'Mine one, plain.\n\nMine two, plain.' });
   await aiWrite(h, 'AI one\n\nMine two, plain.', { contentLanguage: 'en' });
@@ -1084,31 +1090,32 @@ test('H2 edge: the map language changes between two runs: one kept section, both
   await aiWrite(h, 'AI two', { contentLanguage: 'zh-TW' });
   const raw = rawOf(h, h.root);
   assert.equal(TITLES.reduce((n, title) => n + countOf(raw, `## ${title}`), 0), 1, 'one kept section');
-  assert.ok(raw.includes(`## ${TITLES[1]}`), 'under the title of the new language');
+  assert.ok(raw.includes(`\n### ${TITLES[0]}\n`), 'the kept part stays as it is, its title included');
   assert.equal(countOf(raw, 'Mine one, plain.'), 1);
   assert.equal(countOf(raw, 'Mine two, plain.'), 1);
-  assert.equal((await h.repo.readNote(h.root.path)).keptDetail.includes('Mine one, plain.'), true);
+  for (const text of ['Mine one, plain.', 'Mine two, plain.']) assert.ok(keptAfter(raw).includes(text), text);
 });
 
-test('H2 edge: a fence with a "## " line inside a kept block, a Detail heading with the title of the kept section, and the same paragraph twice', async () => {
+test('H2 edge: a fence with a "## " line inside a kept block, a Detail heading with the title of the kept part (it is the kept part), and the same paragraph twice', async () => {
   const h = await harness({ plan: goodPlan });
   const fence = '```md\n## inside the fence\n\n## also inside\n```';
-  const old = `### ${KEPT_TITLE}\n\nUnder a heading named like the kept section.\n\n${fence}\n\nTwice, plain.\n\nTwice, plain.\n\n\`\`\`md\n## ${KEPT_TITLE}\n\nfenced title line\n\`\`\``;
+  const old = `### ${KEPT_TITLE}\n\nUnder a heading named like the kept section.\n\n### Mine\n\n${fence}\n\nTwice, plain.\n\nTwice, plain.\n\n\`\`\`md\n## ${KEPT_TITLE}\n\nfenced title line\n\`\`\``;
   await h.repo.updateNote(h.root.path, { detail: old });
   await aiWrite(h, 'AI one');
   const first = rawOf(h, h.root);
-  const kept = (await h.repo.readNote(h.root.path)).keptDetail;
+  const kept = keptAfter(first);
   for (const part of [fence, 'Under a heading named like the kept section.', 'fenced title line']) assert.equal(countOf(kept, part), 1, part);
   assert.equal(countOf(kept, 'Twice, plain.'), 1, 'the same paragraph twice is kept once');
-  assert.equal(countOf(first, `\n## ${KEPT_TITLE}\n`), 2, 'the real kept heading, and the user\'s fenced line kept inside it');
-  assert.equal(countOf(ledgerApi.splitKeptSection(first).rest, `\n## ${KEPT_TITLE}\n`), 0, 'nothing of it is left outside the section');
+  assert.equal(countOf(first, `\n### ${KEPT_TITLE}\n`), 1, 'one kept heading');
+  assert.equal(countOf(first, `\n## ${KEPT_TITLE}\n`), 1, 'and the user\'s fenced line, kept inside it');
+  assert.equal(await mainOf(h, h.root), 'AI one', 'nothing of it is left outside the part');
   // a later write adds to the same section and keeps the earlier text, with the fence still whole
   await aiWrite(h, 'AI two');
   const again = rawOf(h, h.root);
   assert.equal(keptAfter(again), keptAfter(first));
   await h.repo.updateNote(h.root.path, { detail: `${(await h.repo.readNote(h.root.path)).detail}\n\nAdded later, plain.` });
   await aiWrite(h, 'AI three');
-  const last = (await h.repo.readNote(h.root.path)).keptDetail;
+  const last = keptAfter(rawOf(h, h.root));
   assert.ok(last.startsWith(kept) && last.includes('Added later, plain.'));
   assert.equal(countOf(last, fence), 1);
 });
@@ -1119,8 +1126,8 @@ test('H2 edge: a Detail the format step re-formats (the chart write) keeps its u
   await h.repo.updateNote(h.root.path, { detail: user });
   await aiWrite(h, `AI block\n\n${user}`);
   const { canonicalDetail } = load('ai/result-utils.ts');
-  const reformatted = canonicalDetail((await h.repo.readNote(h.root.path)).detail, 'en');
-  await h.repo.updateNote(h.root.path, { detail: reformatted, aiDetail: { keepDropped: false } });
+  const charted = (await h.repo.readNote(h.root.path)).detail;
+  await h.repo.updateNote(h.root.path, { detail: canonicalDetail(charted, 'en'), aiDetail: { keepDropped: false, beforeFormat: charted } });
   await aiWrite(h, 'AI two');
   assert.equal(countOf(keptAfter(rawOf(h, h.root)), 'Mine  with   odd spacing.'), 1, 'still protected after the re-format');
 });
@@ -1130,7 +1137,7 @@ const OLD_WITH_FIGURES = 'Old sentence: revenue was 42M last year [Report A](htt
 test('D14 b: a planned parent write carries the links of its old sources, not the old sentence or footnote text with its figures; an unplanned one is unchanged', async () => {
   const planned = await keepHarness({ detail: OLD_WITH_FIGURES });
   await planned.run();
-  const detail = (await planned.repo.readNote(planned.root.path)).detail;
+  const detail = await mainOf(planned, planned.root);
   assert.match(detail, /https:\/\/old\.example\/a/);
   assert.match(detail, /https:\/\/old\.example\/report/);
   assert.equal(detail.includes('revenue was 42M'), false, detail);
@@ -1141,7 +1148,7 @@ test('D14 b: a planned parent write carries the links of its old sources, not th
   assert.match(before, /revenue was 42M last year \[Report A\]/, 'the unplanned write carries the sentence as before');
   assert.match(before, /Annual report, revenue 42M/);
 });
-test('D14 b: a planned "AI suggested" research puts back the links it dropped, never the old line with its figure; its old text is kept outside the Detail', async () => {
+test('D14 b: a planned "AI suggested" research puts back the links it dropped, never the old line with its figure; its old text is only in the kept part', async () => {
   const detail = '### Findings\n\nOld sentence: revenue was 42M last year [Report A](https://old.example/a).\n\n### Sources\n\n- https://old.example/a';
   const h = await keepHarness({ detail: HAND[0] });
   await h.repo.updateNote(h.kids[0].path, { summary: 'OLD-K', detail });
@@ -1153,9 +1160,69 @@ test('D14 b: a planned "AI suggested" research puts back the links it dropped, n
   await h.run();
   const kid = h.asks.find(e => e.mode === 'task' && e.title === 'Kid1');
   assert.equal(kid.context.aiSections, 'general', 'the run really is the AI suggested one');
-  const after = (await h.repo.readNote(h.kids[0].path)).detail;
+  const after = await mainOf(h, h.kids[0]);
   assert.match(after, /NEW-Kid1/);
   assert.match(after, /https:\/\/old\.example\/a/);
   assert.equal(after.includes('42M'), false, after);
   assert.ok(keptAfter(rawOf(h, h.kids[0])).includes('revenue was 42M last year'));
+});
+
+// H3: the AI does not read the kept part, and a chart write leaves the user's lines the user's.
+const withKept = (main, kept) => [main, `### ${KEPT_TITLE}\n\n${kept}`].filter(Boolean).join('\n\n');
+
+test('H3: the kept part is in none of the planned AI contexts (research, integration, sub-card text); the rest is, and the part stays in the notes', async () => {
+  const h = await keepHarness({ detail: withKept('ROOT-MAIN', 'ROOT-KEPT') });
+  await h.repo.updateNote(h.kids[0].path, { summary: '', detail: withKept('KID-MAIN', 'KID-KEPT 99M ![k](https://example.test/k.png)') });
+  await h.run();
+  const task = h.asks.find(e => e.mode === 'task' && e.title === 'Kid1'), parent = h.asks.find(e => e.mode === 'synthesize');
+  assert.equal(task.context.detail, 'KID-MAIN');
+  assert.equal(parent.context.detail, 'ROOT-MAIN');
+  const child = docOf(h, h.kids[0]).content;
+  assert.ok(child.includes('NEW-Kid1'), child);
+  assert.equal(/KID-KEPT|k\.png/.test(child), false, child);
+  for (const [node, text] of [[h.root, 'ROOT-KEPT'], [h.kids[0], 'KID-KEPT 99M']]) assert.equal(countOf(keptAfter(rawOf(h, node)), text), 1, text);
+});
+
+test('H3: a card that has only a kept part gives the parent nothing, and that part is not written over', async () => {
+  const { childContribution } = load('core/integration-content.ts');
+  const only = withKept('', 'KID-KEPT');
+  for (const written of [true, false]) {
+    assert.equal(childContribution({ summary: '', detail: only }, written), 'none');
+    assert.equal(childContribution({ summary: 'S', detail: only }, written), 'summary');
+    assert.equal(childContribution({ summary: '', detail: withKept('text', 'KID-KEPT') }, written), written ? 'full' : 'detail');
+  }
+  const h = await keepHarness({ detail: HAND[0] });
+  await h.repo.updateNote(h.kids[0].path, { summary: '', detail: only });
+  await h.run();
+  assert.equal(h.asks.find(e => e.mode === 'task' && e.title === 'Kid1').context.detail, '');
+  assert.equal(await mainOf(h, h.kids[0]).then(text => text.includes('NEW-Kid1')), true);
+  assert.equal(keptAfter(rawOf(h, h.kids[0])), 'KID-KEPT');
+});
+
+test('H3: the real chart write formats the text but not the kept part, a user line it changes stays the user\'s, and undo puts the ledger back', async () => {
+  const h = await keepHarness({ detail: HAND[0] });
+  const { guardInlineHtmlLinks } = load('ai/markdown-blocks.ts');
+  const line = name => `${name} <sup><https://example.test/${name}></sup> end.`;
+  assert.notEqual(guardInlineHtmlLinks(line('MINE')), line('MINE'), 'the format step changes such a line');
+  await h.repo.updateNote(h.root.path, { detail: withKept(line('MINE'), line('KEPT')) });
+  await h.repo.updateNote(h.root.path, { detail: withKept(`AI text.\n\n${line('MINE')}`, line('KEPT')), aiDetail: { keepDropped: true } });
+  const saved = await h.repo.readNote(h.root.path), jobs = [];
+  h.host.addChartsAfterWrite = job => jobs.push(job);
+  delete h.view.queueCharts;
+  h.view.queueCharts({ path: h.root.path, saved, context: { title: 'Root' }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' });
+  const chart = '```mermaid\nflowchart LR\n  A --> B\n```';
+  assert.equal(await jobs[0].apply(saved.detail.replace('AI text.', `AI text.\n\n${chart}`)), true);
+  const charted = await h.repo.readNote(h.root.path);
+  assert.ok(charted.detail.includes('A --> B') && charted.detail.includes(guardInlineHtmlLinks(line('MINE'))), charted.detail);
+  assert.equal(keptAfter(rawOf(h, h.root)), line('KEPT'), 'the kept part as it was');
+  const entry = h.view.history.undoEntry;
+  await entry.undo();
+  const undone = await h.repo.readNote(h.root.path);
+  assert.deepEqual([undone.detail, undone.detailAiBlocks], [saved.detail, saved.detailAiBlocks]);
+  await entry.redo();
+  assert.equal((await h.repo.readNote(h.root.path)).detailAiBlocks, charted.detailAiBlocks);
+  await aiWrite(h, 'AI two');
+  const kept = keptAfter(rawOf(h, h.root));
+  assert.equal(countOf(kept, guardInlineHtmlLinks(line('MINE'))), 1, kept);
+  assert.equal(/A --> B|AI text/.test(kept), false, kept);
 });

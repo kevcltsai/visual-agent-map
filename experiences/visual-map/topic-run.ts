@@ -19,6 +19,7 @@ import {
   type ResearchStageName,
   type ResearchSteer
 } from "../../ai/research-observer";
+import { detailWithoutKept } from "../../ai/detail-ledger";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
@@ -1063,7 +1064,7 @@ export class TopicRuns {
                   ? canonicalOnly
                   : carryForwardSources(
                       canonicalOnly,
-                      [latest.summary, latest.detail, latest.newFindings, latest.visualReferences],
+                      [latest.summary, detailWithoutKept(latest.detail), latest.newFindings, latest.visualReferences],
                       [summary, canonicalOnly, references],
                       outputLanguage,
                       detailTemplate,
@@ -1383,7 +1384,7 @@ export class TopicRuns {
         title: note.title,
         summary: summaryForPrompt(note.summary, outputLanguage),
         rules: "",
-        detail: note.detail,
+        detail: detailWithoutKept(note.detail),
         task: note.prompt,
         ancestors: (await options.ancestors?.(outputLanguage)) ?? "",
         ...(options.ancestorPath ? { ancestorPath: await options.ancestorPath() } : {}),
@@ -1597,7 +1598,7 @@ export class TopicRuns {
                 latest.detail.trim()
               ) {
                 const kept = keepDroppedContent({
-                  oldDetail: latest.detail,
+                  oldDetail: detailWithoutKept(latest.detail),
                   newDetail: composed,
                   summary: result.summary,
                   references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),

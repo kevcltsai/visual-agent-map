@@ -38,7 +38,7 @@ async function card(language = 'en') {
     await repo.rebuildDerivedData();
     const after = await read();
     // The view's own undo entry of such a write.
-    VisualAgentMapView.prototype.recordNoteWrite.call({ plugin: { repo }, history: { push: entry => { h.entry = entry; } }, updateHistoryButtons() {} }, node.path, before, after, ['detail', 'visualReferences', 'previewSection', 'previewInitialized', 'previewAutoHash', ...(after.keptDetail !== undefined || before.keptDetail !== undefined ? ['keptDetail'] : []), 'detailAiBlocks'], 'x');
+    VisualAgentMapView.prototype.recordNoteWrite.call({ plugin: { repo }, history: { push: entry => { h.entry = entry; } }, updateHistoryButtons() {} }, node.path, before, after, ['detail', 'visualReferences', 'previewSection', 'previewInitialized', 'previewAutoHash', 'detailAiBlocks'], 'x');
   };
   /** The user edits the file itself. */
   h.type = edit => { const now = raw(), at = now.indexOf(START) + START.length, to = now.indexOf(END); contents.set(node.path, `${now.slice(0, at)}\n${edit(now.slice(at, to).trim())}\n${now.slice(to)}`); };

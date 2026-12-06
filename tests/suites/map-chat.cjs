@@ -1340,7 +1340,7 @@ integrationTest('map chat: select_topics(all) then research_standard starts the 
     { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '' }
   ]);
   eq(lines.map(l => l.status), ['done', 'done']); await tick();
-  assert.equal(started.length, 1); eq(started[0].request, quickRequest, 'no mode named and the map remembers none: Quick (D-2026-10-228)');
+  assert.equal(started.length, 1); eq(started[0].request, standardRequest, 'no mode named and the map remembers none: web (the default)');
   eq(started[0].selected.sort(), Object.values(h.ids).sort()); assert.equal(started[0].mutating, 0, 'not inside a mutate');
   assert.equal(h.view.selection.state.multiSelectMode, false, 'the AI highlight never takes the selection mode'); assert.equal(h.control.mutates, 0, 'selecting and starting research write nothing through the queue');
 });
@@ -1348,14 +1348,14 @@ integrationTest('map chat: select_topics(all) then research_standard starts the 
 integrationTest('map chat: the result rows name the mode the research really runs in, and the expand row says the subtopics are created directly', async () => {
   const h = await harness(); await h.view.hydrate();
   const research = mode => ({ kind: 'run_map_action', action: 'research_standard', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode });
-  delete h.view.map.aiMode;
+  delete h.view.map.aiWebMode;
   // MS-03: the result rows end with the model the task runs on (the harness labels a model as label(<id>)).
   const sfx = ' (label(claude:sonnet))';
-  assert.equal(h.view.chatActionLabel(research('')), 'Start quick research on the selected topics' + sfx, 'no mode named, none remembered: Quick');
+  assert.equal(h.view.chatActionLabel(research('')), 'Start standard research on the selected topics' + sfx, 'no mode named, none remembered: web');
   assert.equal(h.view.chatActionLabel(research('standard')), 'Start standard research on the selected topics' + sfx);
-  h.view.map.aiMode = 'standard';
-  assert.equal(h.view.chatActionLabel(research('')), 'Start standard research on the selected topics' + sfx, 'the remembered mode');
-  assert.equal(h.view.chatActionLabel(research('quick')), 'Start quick research on the selected topics' + sfx, 'the named mode wins');
+  h.view.map.aiWebMode = 'quick';
+  assert.equal(h.view.chatActionLabel(research('')), 'Start quick research on the selected topics' + sfx, 'the remembered mode');
+  assert.equal(h.view.chatActionLabel(research('standard')), 'Start standard research on the selected topics' + sfx, 'the named mode wins');
   const expand = h.view.chatActionLabel({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a, h.ids.b], title: '', goal: '', direction: '' });
   assert.equal(expand, 'Expand subtopics for 2 topics' + sfx); assert.equal(/suggest/i.test(expand), false);
 });
@@ -1385,7 +1385,7 @@ integrationTest('map chat: expand is the multi-level outline expansion (2 levels
   const titles = await Promise.all(created.map(async n => (await h.repo.readNote(n.path)).title));
   assert.ok(!titles.some(t => t.startsWith('Too deep')), 'a third level is dropped');
   assert.equal(created.filter(n => n.parentId === h.ids.a).length, 10, 'the first level sits under the card');
-  for (const node of created) assert.equal((await h.repo.readNote(node.path)).researchMode, 'local', 'new topics are Quick');
+  for (const node of created) assert.equal((await h.repo.readNote(node.path)).researchMode, 'research', 'new topics start in web mode');
   assert.equal(h.control.nested, 0); assert.equal(h.plugin.running.size, 0, 'the card is released'); assert.equal((h.control.modals ?? []).length, modalsBefore, 'no review dialog');
 });
 integrationTest('map chat: a chat-started expand sends the card\'s note and its current subtopics to the generator (the same quickOutline path as the panel)', async () => {
@@ -4848,20 +4848,20 @@ integrationTest('B2/D-231 research: a named mode, images and the extra requireme
     researchAct({ nodeIds: [h.ids.c], mode: 'quick', images: true })
   ]);
   eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines)); await tick();
-  eq(started.map(s => s.request), [quickRequest, { ...standardRequest, requirements: 'only peer-reviewed', imageSearch: true, imagesRequired: true }, quickRequest]);
+  eq(started.map(s => s.request), [standardRequest, { ...standardRequest, requirements: 'only peer-reviewed', imageSearch: true, imagesRequired: true }, quickRequest]);
   eq(started.map(s => s.selected), [[h.ids.a], [h.ids.b], [h.ids.c]]); assert.ok(started.every(s => s.depth === 0), 'outside any mutate');
 });
-integrationTest('D-231 counterexample (mode resolution): named Quick + map Standard = Quick; only "research" + map Standard = Standard; only "research" + no map mode = Quick; a chat research never changes the map mode', async () => {
+integrationTest('D-231 counterexample (mode resolution): named Quick + map Standard = Quick; only "research" + map Standard = Standard; only "research" + no map mode = web; a chat research never changes the map mode', async () => {
   const h = await harness(); await h.view.hydrate(); const started = startedResearch(h);
-  h.view.map.aiMode = 'standard';
+  h.view.map.aiWebMode = 'standard';
   await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'quick' }), researchAct({ nodeIds: [h.ids.b] })]); await tick();
   eq(started.map(s => s.request.mapAiMode), ['quick', 'standard']); eq(started.map(s => s.request.researchMode), ['local', 'research']);
-  delete h.view.map.aiMode;
+  delete h.view.map.aiWebMode;
   await apply(h, [researchAct({ nodeIds: [h.ids.a] })]); await tick();
-  assert.equal(started[2].request.mapAiMode, 'quick');
-  h.view.map.aiMode = 'quick'; await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'standard' })]); await tick();
-  assert.equal(started[3].request.mapAiMode, 'standard'); assert.equal(h.view.map.aiMode, 'quick', 'the map mode is remembered only by the dialog');
-  assert.equal((await h.repo.readMap(MAP)).aiMode, undefined, 'nothing was written for it');
+  assert.equal(started[2].request.mapAiMode, 'standard');
+  h.view.map.aiWebMode = 'quick'; await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'standard' })]); await tick();
+  assert.equal(started[3].request.mapAiMode, 'standard'); assert.equal(h.view.map.aiWebMode, 'quick', 'the map mode is remembered only by the dialog');
+  assert.equal((await h.repo.readMap(MAP)).aiWebMode, undefined, 'nothing was written for it');
 });
 integrationTest('D-231: the real startMultiResearch override path runs the batch in the mode the chat asked for (Quick: local, no charts, Quick prompt context; Standard: research)', async () => {
   const h = await harness(); await h.view.hydrate();
@@ -4877,17 +4877,17 @@ integrationTest('D-231: the real startMultiResearch override path runs the batch
 integrationTest('D-231: researching cards the reply created no longer means a fast first look: the mode comes from the user\'s words, the map mode, then Quick', async () => {
   const h = await harness(); await h.view.hydrate(); const started = startedResearch(h);
   await apply(h, [newCard('n1'), newCard('n2'), researchAct({ nodeIds: ['new:n1', 'new:n2'] })]); await tick();
-  assert.equal(started.length, 1); eq(started[0].request, quickRequest); assert.equal(started[0].selected.length, 2);
-  h.view.map.aiMode = 'standard';
+  assert.equal(started.length, 1); eq(started[0].request, standardRequest); assert.equal(started[0].selected.length, 2);
+  h.view.map.aiWebMode = 'quick';
   await apply(h, [newCard('n3'), researchAct({ nodeIds: ['new:n3'] })]); await tick();
-  eq(started[1].request, standardRequest, 'new cards only + map Standard: Standard, not fast');
-  await apply(h, [newCard('n4'), researchAct({ nodeIds: ['new:n4', h.ids.a], mode: 'quick' })]); await tick();
-  eq(started[2].request, quickRequest); assert.equal(started[2].selected.length, 2);
+  eq(started[1].request, quickRequest, 'new cards only + map no web: no web, not fast');
+  await apply(h, [newCard('n4'), researchAct({ nodeIds: ['new:n4', h.ids.a], mode: 'standard' })]); await tick();
+  eq(started[2].request, standardRequest); assert.equal(started[2].selected.length, 2);
   await apply(h, [newCard('n5'), researchAct({ nodeIds: [] })]); await tick();
-  eq(started[3].request, standardRequest, 'an empty target list (the current selection) follows the map mode');
+  eq(started[3].request, quickRequest, 'an empty target list (the current selection) follows the map mode');
 });
 integrationTest('B2 shallow research: researching 12 new cards waits as a plan; after Apply all 12 are in one Quick research batch', async () => {
-  const h = await harness(); await h.view.hydrate(); h.view.plugin.settings.mapChatFindImages = false; const chat = h.open(); const started = startedResearch(h);
+  const h = await harness(); await h.view.hydrate(); h.view.map.aiWebMode = 'quick'; h.view.plugin.settings.mapChatFindImages = false; const chat = h.open(); const started = startedResearch(h);
   const refs = Array.from({ length: 12 }, (_, i) => `r${i}`);
   h.control.reply = async () => ({ reply: 'I will build and research.', actions: [...refs.map(newCard), researchAct({ nodeIds: refs.map(r => `new:${r}`) })], rejected: [] });
   h.type('build and research'); await h.view.sendMapChat();
@@ -4896,14 +4896,14 @@ integrationTest('B2 shallow research: researching 12 new cards waits as a plan; 
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); await tick();
   assert.equal(started.length, 1); assert.equal(started[0].selected.length, 12); eq(started[0].request, quickRequest); assert.equal(h.view.map.nodes.length, 16);
 });
-integrationTest('find images (owner 2026-12-03, on by default): a chat research that names no mode looks for pictures, so it runs Standard; switched off it stays Quick', async () => {
+integrationTest('find images (owner 2026-12-03, on by default): a chat research that names no mode looks for pictures; switched off it runs web without pictures', async () => {
   const run = async on => {
     const h = await harness(); await h.view.hydrate(); if (on !== undefined) h.view.plugin.settings.mapChatFindImages = on; h.open(); const started = startedResearch(h);
     h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a] })], rejected: [] });
     h.type('research it'); await h.view.sendMapChat(); await until(() => started.length === 1); return started[0].request;
   };
   const byDefault = await run(); assert.equal(byDefault.mapAiMode, 'standard'); assert.equal(byDefault.imageSearch, true);
-  eq(await run(false), quickRequest);
+  eq(await run(false), standardRequest);
 });
 integrationTest('B2 shallow research: 9 new cards researched are applied at once with no plan card', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); const started = startedResearch(h);
@@ -6231,7 +6231,7 @@ integrationTest('MS-03: result rows end with the model label(s) of the task; sev
 integrationTest('MS-03: the result line a chat research shows carries the model label', async () => {
   const h = await harness(); await h.view.hydrate(); h.view.startMultiResearch = async () => {};
   const lines = await apply(h, [ms03Act('research_standard', [h.ids.a])]);
-  assert.equal(lines[0].text, 'Done: Start quick research on the selected topics (label(claude:sonnet))');
+  assert.equal(lines[0].text, 'Done: Start standard research on the selected topics (label(claude:sonnet))');
 });
 
 integrationTest('MS-03: every picture-search line (looking, placed, none, failed) ends with the model label of the card it runs on, also with an override', async () => {

@@ -241,18 +241,18 @@ integrationTest('one AI-mode widget with one default: the Next Step dialog and t
   const parent = element('div'); const seen = [];
   const widget = fields.aiModeField(parent, { onChange: mode => seen.push(mode) });
   const radios = findAll(parent, i => i.tag === 'button' && i.attrs.role === 'radio');
-  assert.deepEqual(radios.map(r => [r.text, r.attrs['aria-checked']]), [['Quick', 'true'], ['Standard', 'false']]);
-  assert.equal(widget.value(), 'quick');
-  radios[1].click(); assert.equal(widget.value(), 'standard'); assert.deepEqual(seen, ['standard']);
-  radios[1].click(); assert.deepEqual(seen, ['standard'], 'choosing the same mode again is no change');
+  assert.deepEqual(radios.map(r => [r.text, r.attrs['aria-checked']]), [['Web', 'true'], ['No web', 'false']]);
+  assert.equal(widget.value(), 'standard');
+  radios[1].click(); assert.equal(widget.value(), 'quick'); assert.deepEqual(seen, ['quick']);
+  radios[1].click(); assert.deepEqual(seen, ['quick'], 'choosing the same mode again is no change');
   assert.ok(hasCls(radios[1], 'is-active') && !hasCls(radios[0], 'is-active'), 'the checked state is a JS-toggled class');
-  widget.set('quick'); assert.equal(radios[0].attrs['aria-checked'], 'true'); assert.deepEqual(seen, ['standard'], 'set() is silent');
+  widget.set('standard'); assert.equal(radios[0].attrs['aria-checked'], 'true'); assert.deepEqual(seen, ['quick'], 'set() is silent');
   const outline = load('experiences/visual-map/outline-import-modal.ts', { obsidian: { ...obsidian, Modal } });
   const modal = new outline.OutlineImportModal({}, async () => {}); modal.open();
-  assert.deepEqual(findAll(modal.contentEl, i => i.tag === 'button' && i.attrs.role === 'radio').map(r => [r.text, r.attrs['aria-checked']]), [['Quick', 'true'], ['Standard', 'false']], 'the outline window starts on Quick');
+  assert.deepEqual(findAll(modal.contentEl, i => i.tag === 'button' && i.attrs.role === 'radio').map(r => [r.text, r.attrs['aria-checked']]), [['Web', 'true'], ['No web', 'false']], 'the outline window starts on web');
   const multi = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
   const dialog = new multi.MultiResearchModal({}, ['A'], { list: () => [], watch: () => () => {} }, () => {}); dialog.open();
-  assert.deepEqual(findAll(dialog.contentEl, i => i.tag === 'button' && i.attrs.role === 'radio').map(r => [r.text, r.attrs['aria-checked']]), [['Quick', 'true'], ['Standard', 'false']], 'multi-research shares the same widget (was: no mode choice of its own) and starts on Quick');
+  assert.deepEqual(findAll(dialog.contentEl, i => i.tag === 'button' && i.attrs.role === 'radio').map(r => [r.text, r.attrs['aria-checked']]), [['Web', 'true'], ['No web', 'false']], 'multi-research shares the same widget (was: no mode choice of its own) and starts on web');
 });
 integrationTest('map stylesheet: the AI-mode choice uses JS-toggled classes, so no :has() is left on the map or the AI dialog', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'styles.css'), 'utf8');
@@ -373,7 +373,7 @@ integrationTest('research Notice: a Quick answer with the knowledge-gap marker o
   assert.deepEqual(plain(actionNotices(h).map(n => n.actions.map(b => b.text))), [['View'], ['View']], 'no marker, or no result handed over: one button');
   hooks.completed('research', { summary: 'S', detail: 'Model knowledge is insufficient.', suggestions: [], visualReferences: [] });
   const notice = actionNotices(h).at(-1);
-  assert.deepEqual(plain(notice.actions.map(b => b.text)), ['View', 'Re-run with Standard']);
+  assert.deepEqual(plain(notice.actions.map(b => b.text)), ['View', 'Re-run with web search']);
   assert.match(h.notices.at(-1), /Research finished, but the model's knowledge was not enough: Parent/);
   notice.actions[1].click();
   assert.deepEqual(reruns, [h.parent.id]); assert.equal(notice.hidden, true, 'pressing a button closes the Notice');

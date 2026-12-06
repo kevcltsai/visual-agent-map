@@ -4541,13 +4541,13 @@ export class VisualAgentMapView extends ItemView {
   /** What the research and expansion dialog needs to preselect and record this map's AI mode (D-2026-10-228). */
   private aiModeMemory(): AiModeMemory {
     return {
-      ...(this.map?.aiMode ? { aiMode: this.map.aiMode } : {}),
+      ...(this.map?.aiWebMode ? { aiMode: this.map.aiWebMode } : {}),
       rememberAiMode: (mode: MapAiMode) =>
         this.plugin.mutate(async () => {
           // Unchanged: nothing to write (and no history entry).
-          if (this.map?.aiMode === mode) return;
+          if (this.map?.aiWebMode === mode) return;
           await this.mapChange(map => {
-            map.aiMode = mode;
+            map.aiWebMode = mode;
           }, false);
         })
     };
@@ -5493,7 +5493,7 @@ export class VisualAgentMapView extends ItemView {
           // The research of the new topics is the short overview in the dialog's AI mode (Quick when it has none).
           ...(options.shallowResearch
             ? {
-                aiMode: options.mapAiMode ?? ("quick" as const),
+                aiMode: options.mapAiMode ?? DEFAULT_MAP_AI_MODE,
                 researchOptions: {
                   referenceGroups: options.referenceGroups ?? [],
                   ...(options.outputLanguage ? { outputLanguage: options.outputLanguage } : {}),
@@ -6631,7 +6631,7 @@ export class VisualAgentMapView extends ItemView {
           root,
           children,
           {
-            ...aiModeOptions(request.aiMode ?? "quick", "subtopic"),
+            ...aiModeOptions(request.aiMode ?? DEFAULT_MAP_AI_MODE, "subtopic"),
             referenceGroups: [],
             // The style no longer becomes the new map's default (#44), so the research carries it.
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -6850,7 +6850,7 @@ export class VisualAgentMapView extends ItemView {
           top,
           children,
           {
-            ...aiModeOptions(request.aiMode ?? "quick", "subtopic"),
+            ...aiModeOptions(request.aiMode ?? DEFAULT_MAP_AI_MODE, "subtopic"),
             referenceGroups: [],
             ...request.researchOptions,
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -10019,7 +10019,7 @@ export class VisualAgentMapView extends ItemView {
       map,
       this.path,
       parent ? "inherited" : "workspace",
-      { researchMode: "local" }
+      { researchMode: "research" }
     );
     // Top level; the ring puts it in place when the write is made.
     node.parentId = null;
@@ -18066,7 +18066,7 @@ export class VisualAgentMapView extends ItemView {
       nodeId: node.id,
       mapId: map?.id ?? "",
       mapPath: this.path,
-      session: { turns: [], mode: map?.aiMode ?? DEFAULT_MAP_AI_MODE, running: false, draftKind: null, draftText: "" },
+      session: { turns: [], mode: map?.aiWebMode ?? DEFAULT_MAP_AI_MODE, running: false, draftKind: null, draftText: "" },
       watchers: new Set(),
       runningTurnId: null
     };
@@ -19896,7 +19896,7 @@ export class VisualAgentMapView extends ItemView {
           const researchOptions: TaskOptions | undefined = shallow.checked
             ? {
                 ...(this.plugin.pendingResearchOptions.get(node.path) ?? {
-                  ...aiModeOptions("quick", "subtopic"),
+                  ...aiModeOptions(DEFAULT_MAP_AI_MODE, "subtopic"),
                   referenceGroups: []
                 }),
                 shallowResearch: true
@@ -20979,9 +20979,9 @@ export class VisualAgentMapView extends ItemView {
     );
     const title = sanitizeGeneratedTitle(suggestedTitle?.trim() ?? "").trim() || defaultName;
     const modelSource: ModelSource = parent ? "inherited" : "workspace";
-    // A new topic starts in Quick mode (a research of it may still be run in Standard).
+    // A new topic starts in the web mode, the default (a research of it may still be run without web).
     const initial: NewNoteInitial = {
-      researchMode: "local",
+      researchMode: "research",
       ...(typed ? { topicKind: kind } : {}),
       ...(typed && kind === "hypothesis"
         ? {
@@ -21428,7 +21428,7 @@ export class VisualAgentMapView extends ItemView {
               : "",
           ...(researchOptions
             ? {
-                researchMode: "local" as const,
+                researchMode: "research" as const,
                 visualMode: researchOptions.visualMode
               }
             : {})
@@ -22656,7 +22656,7 @@ export class VisualAgentMapView extends ItemView {
       const note = this.notes.get(id);
       return note ? [{ name: note.title, mode: noteAiMode(note.researchMode) }] : [];
     });
-    const initialMode = this.map.aiMode ?? DEFAULT_MAP_AI_MODE;
+    const initialMode = this.map.aiWebMode ?? DEFAULT_MAP_AI_MODE;
     const names = shown.map(item => item.name);
     const dialog = new MultiResearchModal(
       this.app,
@@ -26413,7 +26413,7 @@ export class VisualAgentMapView extends ItemView {
       findImages: () => this.plugin.settings.mapChatFindImages,
       planOptions: (run, request) => ({
         diagrams: this.plugin.settings.addDiagramsAfterResearch,
-        mapAiMode: this.map?.aiMode,
+        mapAiMode: this.map?.aiWebMode,
         imageMode: this.chatImageMode(),
         imageAttached: !!request.imageDataUrl,
         chain: planChainOf(run.state),
@@ -27071,7 +27071,7 @@ export class VisualAgentMapView extends ItemView {
           case "research_standard":
             return (
               t(
-                chatResearchMode(action, this.map?.aiMode) === "quick"
+                chatResearchMode(action, this.map?.aiWebMode) === "quick"
                   ? "ui.map_chat_do_research_quick"
                   : "ui.map_chat_do_research_standard"
               ) + this.chatModelSuffix(this.chatTargetModels(action.nodeIds, selection))
@@ -28688,7 +28688,7 @@ export class VisualAgentMapView extends ItemView {
         // it researched, and the continuation (if any) waits on the same promise.
         // The cards without their own model run on the model the chat menu shows now, in every rerun too (kept in the record).
         const request: ChatBatchRequest = {
-          ...chatResearchRequest(action, this.map?.aiMode, mode => aiModeOptions(mode, "research")),
+          ...chatResearchRequest(action, this.map?.aiWebMode, mode => aiModeOptions(mode, "research")),
           ...(retryModel ? { model: retryModel } : {}),
           batchModel: this.currentModelId()
         };

@@ -723,7 +723,7 @@ integrationTest('topic chat counterexample 1: Standard integration is not Local 
   assert.equal(seen[0].options.researchMode, 'research'); assert.equal(seen[1].options.researchMode, 'local');
   assert.equal(seen[0].direction, 'Integrate sleep');
   assert.equal(seen[0].options.visualMode, 'off'); assert.equal(seen[0].options.researchDepth, 'normal'); assert.deepEqual(plain(seen[0].options.referenceGroups), [mapGroup], 'the topic chat integration sends the map sources (the owner overturned D-2026-10-229 on sources)'); assert.deepEqual(plain(chatSynthesisOptions({ outputLanguage: 'en' }).referenceGroups), []);
-  assert.equal(h.view.map.aiMode, undefined, 'an integration does not remember the mode on the map (only research and expand do)');
+  assert.equal(h.view.map.aiWebMode, undefined, 'an integration does not remember the mode on the map (only research and expand do)');
   assert.equal(chatSynthesisOptions({ outputLanguage: 'en' }).researchMode, 'local', 'the sidebar integration is still Quick');
   // The task service turns the Standard value into a web search, Quick into none.
   const { default: Plugin } = load('main.ts', { obsidian });
@@ -812,8 +812,7 @@ integrationTest('topic chat web search box at view level: ticked sends a researc
   const h = await harness(); const calls = stubResearch(h);
   const host = h.host('a');
   const box = () => find(h.win().el, i => hasClass(i, 'vam-topic-chat-web-box'));
-  assert.equal(box().checked, false, 'a new session starts unticked (quick)');
-  box().checked = true; box().change();
+  assert.equal(box().checked, true, 'a new session starts ticked (web, the default)');
   assert.equal(h.entry('a').session.mode, 'standard'); assert.equal(box().checked, true);
   await host.submit('research', 'with web'); await waitFor(() => calls.length === 1);
   assert.equal(calls[0].request.researchMode, 'research'); assert.equal(calls[0].request.addCharts, true);
@@ -858,7 +857,7 @@ integrationTest('E1b: with web search unticked, the research, expand and integra
     const requests = providerSpy(h);
     const seen = {};
     const run = async (key, kind, text) => {
-      const host = h.host(key); assert.equal(h.entry(key).session.mode, 'quick', 'unticked');
+      const host = h.host(key); host.setMode('quick'); assert.equal(h.entry(key).session.mode, 'quick', 'unticked');
       const from = requests.length;
       assert.equal(await host.submit(kind, text), true, kind);
       await idle(h, key).catch(error => { throw new Error(`${model} ${kind}: ${error.message} ${JSON.stringify(h.entry(key).session.turns.at(-1))}`); });
@@ -1012,7 +1011,7 @@ integrationTest('topic chat counterexample 5 (reload): the conversation is saved
   const host = h.host('a'); await host.submit('expand', 'split by cause'); await finished(h);
   const lines = await topicLines(h, 'a');
   assert.deepEqual(plain(lines.map(l => [l.v, l.type])), [[1, 'turn'], [1, 'result']]);
-  assert.equal(lines[0].kind, 'expand'); assert.equal(lines[0].mode, 'quick'); assert.equal(lines[0].message, 'split by cause');
+  assert.equal(lines[0].kind, 'expand'); assert.equal(lines[0].mode, 'standard'); assert.equal(lines[0].message, 'split by cause');
   assert.equal(lines[1].id, lines[0].id); assert.equal(lines[1].status, 'done');
   assert.equal(lines[1].text, t('ui.topic_chat_expand_done_0_1', 1, 'Light'));
   assert.ok(!JSON.stringify(lines).includes('prompt'), 'no prompt or context stored');
@@ -1419,22 +1418,22 @@ integrationTest('topic chat B2: the map remembers aiMode only after the usage qu
   h.plugin.outlineGeneration = { generate: async () => outlineOf('# Body\n## Light') };
   h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
   mockChat(h, answer([], 'hi')); await researched(h);
-  assert.equal(h.view.map.aiMode, undefined);
+  assert.equal(h.view.map.aiWebMode, undefined);
   const host = h.host('a'); host.setMode('standard');
   h.control.decline = true;
   for (const kind of ['research', 'expand']) assert.equal(await host.submit(kind, 'go'), false, kind);
-  assert.equal(h.view.map.aiMode, undefined, 'a declined question writes nothing');
-  assert.equal((await h.saved()).length, 4); assert.equal((await core.parseMap(await h.app.vault.read(h.app.vault.getAbstractFileByPath(MAP)))).aiMode, undefined, 'nor on disk');
+  assert.equal(h.view.map.aiWebMode, undefined, 'a declined question writes nothing');
+  assert.equal((await h.saved()).length, 4); assert.equal((await core.parseMap(await h.app.vault.read(h.app.vault.getAbstractFileByPath(MAP)))).aiWebMode, undefined, 'nor on disk');
   h.control.decline = false;
   const root = h.host('root'); root.setMode('standard');
   await root.submit('synthesize', 'all'); await waitFor(() => !h.entry('root').session.running);
   await host.submit('ask', 'hi'); await finished(h);
-  assert.equal(h.view.map.aiMode, undefined, 'an integration and a free question do not remember the mode');
+  assert.equal(h.view.map.aiWebMode, undefined, 'an integration and a free question do not remember the mode');
   await host.submit('research', 'go'); await waitFor(() => calls.length === 1);
-  assert.equal(h.view.map.aiMode, 'standard', 'a confirmed research remembers it');
+  assert.equal(h.view.map.aiWebMode, 'standard', 'a confirmed research remembers it');
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   host.setMode('quick'); await host.submit('expand', 'split'); await finished(h);
-  assert.equal(h.view.map.aiMode, 'quick', 'a confirmed expand remembers it');
+  assert.equal(h.view.map.aiWebMode, 'quick', 'a confirmed expand remembers it');
 });
 
 integrationTest('topic chat B3: the parent topic edited while the integration was made keeps the edit, leaves no history or Undo, and one failure sentence is told', async () => {

@@ -321,7 +321,7 @@ integrationTest('structural two-level child creation stores shallow-research set
   assert.deepEqual(researched, []);
   for (const node of saved.nodes.slice(1)) {
     const note = await repo.readNote(node.path);
-    assert.equal('researchDepth' in note, false); assert.equal(note.researchMode, 'local', 'a new subtopic starts as Quick (D-2026-10-244)'); assert.equal(note.visualMode, 'auto');
+    assert.equal('researchDepth' in note, false); assert.equal(note.researchMode, 'research', 'a new subtopic starts in web mode (web default)'); assert.equal(note.visualMode, 'auto');
   }
 });
 integrationTest('guided child creation stores shallow-research settings without dispatching', async () => {
@@ -335,7 +335,7 @@ integrationTest('guided child creation stores shallow-research settings without 
   const researched = []; researchSeam(view).run = async child => { researched.push(child.id); await repo.updateNote(child.path, { status: 'running' }); };
   await view.createChildBatch(parent, [{ title: 'Research me', task: 'Find evidence', contribution: '', parentTitle: '' }], { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: true });
   assert.deepEqual(researched, []);
-  assert.equal((await repo.readNote(view.map.nodes.at(-1).path)).researchMode, 'local');
+  assert.equal((await repo.readNote(view.map.nodes.at(-1).path)).researchMode, 'research');
 });
 integrationTest('one shallow-research startup failure marks that child and does not strand later children', async () => {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
@@ -1289,17 +1289,19 @@ integrationTest('multi research dialog opens on the map\'s remembered mode, reme
   h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id, researchMode: 'local' }]));
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   h.view.openMultiResearch();
-  assert.equal(h.opened[0].initialMode, 'quick', 'no remembered mode: Quick');
-  h.view.map.aiMode = 'standard'; h.view.openMultiResearch();
+  assert.equal(h.opened[0].initialMode, 'standard', 'no remembered mode: web');
+  h.view.map.aiMode = 'quick'; h.view.openMultiResearch();
+  assert.equal(h.opened[1].initialMode, 'standard', 'an old aiMode (the former Quick default) is ignored'); delete h.view.map.aiMode; h.opened.pop();
+  h.view.map.aiWebMode = 'standard'; h.view.openMultiResearch();
   assert.equal(h.opened[1].initialMode, 'standard');
   // Cancel (nothing submitted): the map keeps its mode and nothing starts.
-  assert.equal(h.view.map.aiMode, 'standard'); assert.equal(h.runs.length, 0);
+  assert.equal(h.view.map.aiWebMode, 'standard'); assert.equal(h.runs.length, 0);
   // Quick picked from the dialog: remembered, selection survives the map write, and both topics really start.
   // As the existing aiModeMemory test: the map write is a stub that applies the change and must not clear the selection.
   h.view.mapChange = async change => { change(h.view.map); };
   h.opened[1].submit({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.runs.length === 2);
-  assert.equal(h.view.map.aiMode, 'quick'); assert.equal(h.runs.length, h.nodes.length);
+  assert.equal(h.view.map.aiWebMode, 'quick'); assert.equal(h.runs.length, h.nodes.length);
   h.finish.get('A')(); h.finish.get('B')();
 });
 integrationTest('multi research dialog: a map write that fails starts nothing, shows a Notice and leaves no unhandled rejection', async () => {
@@ -2279,14 +2281,14 @@ integrationTest('S7: expansion subtopic research follows the AI mode: Quick = lo
   const quick = dialog('quick');
   const children = await view.createChildBatch(parent, [{ title: 'One', task: 'Why one?', contribution: '' }], quick);
   const stored = await repo.readNote(children[0].path);
-  assert.equal(stored.researchMode, 'local', 'the child note starts as Quick'); assert.equal('researchDepth' in stored, false);
+  assert.equal(stored.researchMode, 'research', 'the child note starts in web mode'); assert.equal('researchDepth' in stored, false);
   await view.startShallowResearch(parent, children, quick);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
   assert.deepEqual(plain(runs), [{ researchMode: 'local', researchDepth: 'fast', visualMode: 'off', mapAiMode: 'quick', addCharts: false }]);
   runs.length = 0;
   const standard = dialog('standard');
   const second = await view.createChildBatch(parent, [{ title: 'Two', task: 'Why two?', contribution: '' }], standard);
-  assert.equal((await repo.readNote(second[0].path)).researchMode, 'local', 'the research, once it writes, stores the mode it ran in');
+  assert.equal((await repo.readNote(second[0].path)).researchMode, 'research', 'a new child note starts in web mode (the research, once it writes, stores the mode it ran in)');
   await view.startShallowResearch(parent, second, standard);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
   assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', addCharts: true }]);
@@ -3031,29 +3033,29 @@ integrationTest('multi research without overrides runs each topic in its own not
   await until(() => quick.runs.length === 1);
   assert.deepEqual(plain([quick.runs[0].options.researchMode, quick.runs[0].options.researchDepth, quick.runs[0].options.visualMode, quick.runs[0].options.mapAiMode, quick.runs[0].options.addCharts]), ['local', 'normal', 'off', 'quick', false]);
 });
-integrationTest('AI mode memory on the map: remembering writes aiMode once; the same value again writes nothing; unknown stored values are dropped on read', async () => {
+integrationTest('AI mode memory on the map: remembering writes aiWebMode once; the same value again writes nothing; unknown stored values are dropped on read', async () => {
   const h = await templateHarness({ language: 'en' });
   h.plugin.mutate = async work => work();
   h.view.mapChange = async (change, rebuild) => { await h.plugin.repo.updateMap(h.mapPath, change); change(h.view.map); h.mapChanges = (h.mapChanges ?? 0) + 1; assert.equal(rebuild, false, 'a mode change needs no derived-data rebuild'); };
   const memory = h.view.aiModeMemory();
-  assert.equal(memory.aiMode, undefined, 'a map that never ran one remembers nothing (the dialog then starts on Quick)');
+  assert.equal(memory.aiWebMode, undefined, 'a map that never ran one remembers nothing (the dialog then starts on web)');
   await memory.rememberAiMode('standard');
-  assert.equal((await h.repo.readMap(h.mapPath)).aiMode, 'standard'); assert.equal(h.mapChanges, 1);
-  assert.equal(h.view.aiModeMemory().aiMode, 'standard');
+  assert.equal((await h.repo.readMap(h.mapPath)).aiWebMode, 'standard'); assert.equal(h.mapChanges, 1);
+  assert.equal(h.view.aiModeMemory().aiWebMode, 'standard');
   await h.view.aiModeMemory().rememberAiMode('standard');
   assert.equal(h.mapChanges, 1, 'the same mode again writes nothing');
   await h.view.aiModeMemory().rememberAiMode('quick');
-  assert.equal((await h.repo.readMap(h.mapPath)).aiMode, 'quick');
+  assert.equal((await h.repo.readMap(h.mapPath)).aiWebMode, 'quick');
   for (const bad of ['"deep"', '123', 'null', '{"a":1}']) {
     const text = h.contents.get(h.mapPath);
-    assert.match(text, /"aiMode": "quick"/);
-    h.contents.set(h.mapPath, text.replace('"aiMode": "quick"', `"aiMode": ${bad}`));
+    assert.match(text, /"aiWebMode": "quick"/);
+    h.contents.set(h.mapPath, text.replace('"aiWebMode": "quick"', `"aiWebMode": ${bad}`));
     const loaded = await h.repo.readMap(h.mapPath);
-    assert.equal('aiMode' in loaded, false, `aiMode ${bad} is dropped; the map still loads`);
+    assert.equal('aiWebMode' in loaded, false, `aiWebMode ${bad} is dropped; the map still loads`);
     assert.equal(loaded.nodes.length, 1);
-    await h.repo.updateMap(h.mapPath, map => { map.aiMode = 'quick'; });
+    await h.repo.updateMap(h.mapPath, map => { map.aiWebMode = 'quick'; });
   }
-  assert.equal((await h.repo.readMap(h.mapPath)).aiMode, 'quick', 'a valid value round-trips');
+  assert.equal((await h.repo.readMap(h.mapPath)).aiWebMode, 'quick', 'a valid value round-trips');
 });
 integrationTest('a topic added by hand or by an expansion without subtopic research starts in Quick mode too (addNode, D-2026-10-244)', async () => {
   const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
@@ -3064,8 +3066,8 @@ integrationTest('a topic added by hand or by an expansion without subtopic resea
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
   await view.createChildBatch(parent, [{ title: 'Plain child', task: 'Look', contribution: '', parentTitle: '' }]);
   const child = view.map.nodes.at(-1);
-  assert.equal((await repo.readNote(child.path)).researchMode, 'local');
-  assert.match(await app.vault.cachedRead(app.vault.getAbstractFileByPath(child.path)), /research-mode: local/);
+  assert.equal((await repo.readNote(child.path)).researchMode, 'research');
+  assert.match(await app.vault.cachedRead(app.vault.getAbstractFileByPath(child.path)), /research-mode: research/);
   assert.equal((await repo.readNote(parent.path)).researchMode, 'local', 'the parent (no research-mode) reads as Quick and is not touched');
 });
 // MapTransaction 02 C5: confirming a synthesis topic is one transaction entry; redo refuses (stale) after an unrecorded write.

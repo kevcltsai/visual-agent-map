@@ -7,7 +7,7 @@ import {
   type OutlineNode,
   type OutlineSource
 } from "./outline-import";
-import type { MapAiMode } from "./ai-mode";
+import { DEFAULT_MAP_AI_MODE, type MapAiMode } from "./ai-mode";
 import type { TaskOptions } from "./modals";
 import { aiModeField, modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
 import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";
@@ -122,7 +122,7 @@ export class OutlineImportModal extends Modal {
   private shallow!: HTMLInputElement;
   private nodes: OutlineNode[] = [];
   private submitting = false;
-  private mode: () => MapAiMode = () => "quick";
+  private mode: () => MapAiMode = () => DEFAULT_MAP_AI_MODE;
   private model: () => string | undefined = () => undefined;
   private noteStyle: () => string | undefined = () => undefined;
   private setModel: (id: string | undefined) => void = () => {};
@@ -191,8 +191,8 @@ export class OutlineImportModal extends Modal {
     this.shallow = shallowLabel.createEl("input", { type: "checkbox" });
     shallowLabel.createSpan({ text: t("ui.outline_import_shallow") });
     const researchOptions = research.createDiv("vam-outline-research-options");
-    // The mode is a per-import choice (Quick first); unlike the research dialogs it is not remembered on the map.
-    const mode = aiModeField(researchOptions, { initial: "quick" });
+    // The mode is a per-import choice (web first); unlike the research dialogs it is not remembered on the map.
+    const mode = aiModeField(researchOptions, { initial: DEFAULT_MAP_AI_MODE });
     this.mode = mode.value;
     this.setMode = mode.set;
     const model = modelField(

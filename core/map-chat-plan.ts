@@ -504,7 +504,7 @@ export function withChatImages(actions: MapChatAction[], findImages: boolean): M
 /**
  * The mode a research runs in: the mode the user named, then Standard when the model says the research needs the web
  * (`needsWeb`) or the user asked for images (`images`; the reply text is not scanned), then the mode the map remembers,
- * then Quick (D-2026-10-228, 231; the web rule replaces 228's "no guess at how unfamiliar the topic is", map chat only).
+ * then Standard, web on (2026-12-06 default; was Quick in D-2026-10-228, 231; the web rule replaces 228's "no guess at how unfamiliar the topic is", map chat only).
  * Whether the targets are all new cards no longer matters. Decided here, not by the model: it only states the fact.
  */
 export function chatResearchMode(
@@ -514,7 +514,7 @@ export function chatResearchMode(
   if (action.mode) return action.mode;
   // Images need a web image search, which only Standard runs: asking for them is a web signal like needsWeb.
   if (action.needsWeb === true || action.images === true) return "standard";
-  return mapAiMode || "quick";
+  return mapAiMode || "standard";
 }
 /** The research options of a mode (the view hands in `aiModeOptions(mode, "research")`; core does not import an experience). */
 export type ChatModeOptions = (mode: MapAiMode) => { researchMode: ResearchMode; researchDepth: ResearchDepth };

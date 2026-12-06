@@ -176,7 +176,7 @@ export interface MapChatChainPorts {
   notesLoading(): boolean;
   /** The path of the map the view shows. */
   path(): string;
-  map(): Pick<MapDocument, "id" | "aiMode" | "nodes"> | null;
+  map(): Pick<MapDocument, "id" | "aiWebMode" | "nodes"> | null;
   /** The cards selected on the canvas of the moment. */
   selectionIds(): string[];
   /** The canvas picture `id` is still an annotated image of the map (a deleted or replaced one is not sent). Absent = the next round's own check decides. */
@@ -441,7 +441,7 @@ export class MapChatChainRunner {
         1 +
         estimateChatCalls(appliedActions, round.context, {
           diagrams: this.ports.diagrams(),
-          mapAiMode: this.ports.map()?.aiMode
+          mapAiMode: this.ports.map()?.aiWebMode
         }),
       progress: round.result.progress ?? null,
       ...(round.result.droppedOnRetry ? { droppedOnRetry: true } : {}),

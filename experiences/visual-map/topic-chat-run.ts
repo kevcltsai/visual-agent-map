@@ -53,7 +53,7 @@ export type TopicChatRunPorts = Pick<
   MapChatConversationPorts,
   "closed" | "path" | "taskKey" | "registerTask" | "unregisterTask" | "requestChat" | "errorText" | "notice"
 > & {
-  map(): Pick<MapDocument, "id" | "nodes" | "aiMode"> | null;
+  map(): Pick<MapDocument, "id" | "nodes" | "aiWebMode"> | null;
   addDiagrams(): boolean;
   buildRequest(
     entry: TopicChatEntry,
@@ -141,7 +141,7 @@ export class TopicChatRun {
       const plan = allowed.length
         ? planFor(allowed, request.context, {
             diagrams: this.ports.addDiagrams(),
-            mapAiMode: map.aiMode,
+            mapAiMode: map.aiWebMode,
             chatReadSources: entry.readsSources === true,
             changeRequested: result.changeRequested === true
           })

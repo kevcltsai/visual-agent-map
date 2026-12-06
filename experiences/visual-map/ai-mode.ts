@@ -2,7 +2,8 @@ import type { MapAiMode, ResearchDepth, ResearchMode, VisualMode } from "../../a
 
 export type { MapAiMode };
 
-export const DEFAULT_MAP_AI_MODE: MapAiMode = "quick";
+/** Web search is on by default (2026-12-06; replaces the Quick default of D-2026-10-241). */
+export const DEFAULT_MAP_AI_MODE: MapAiMode = "standard";
 
 export function isMapAiMode(value: unknown): value is MapAiMode {
   return value === "quick" || value === "standard";

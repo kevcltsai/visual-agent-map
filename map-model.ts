@@ -53,8 +53,8 @@ export interface MapDocument {
    * language. Any content language, including the follow-the-input row. Unknown values are ignored (dropped on read).
    */
   outputLanguage?: ContentLanguage;
-  /** The AI mode (Quick or Standard) last used to run a research or expansion in this map; the dialogs' default. Unknown values are ignored (dropped on read). */
-  aiMode?: MapAiMode;
+  /** The AI mode (web or no web) last used to run a research or expansion in this map; the dialogs' default. Stored under its own key since web became the default: an old `aiMode` (the former Quick default) is ignored. Unknown values are ignored (dropped on read). */
+  aiWebMode?: MapAiMode;
   /** How the map is laid out; absent means "right". Unknown values are ignored (dropped on read). */
   layout?: MapLayout;
   detailTemplateId?: string;
@@ -580,7 +580,7 @@ export function parseMap(content: string, log?: RelationLogger): MapDocument {
   if (map.detailTemplateId !== undefined && typeof map.detailTemplateId !== "string") delete map.detailTemplateId;
   if (map.toneId !== undefined && typeof map.toneId !== "string") delete map.toneId;
   if (map.outputLanguage !== undefined && !isContentLanguage(map.outputLanguage)) delete map.outputLanguage;
-  if (map.aiMode !== undefined && !isMapAiMode(map.aiMode)) delete map.aiMode;
+  if (map.aiWebMode !== undefined && !isMapAiMode(map.aiWebMode)) delete map.aiWebMode;
   if (
     map.layout !== undefined &&
     (!map.layout || typeof map.layout !== "object" || Array.isArray(map.layout) || !isLayoutKind(map.layout.direction))

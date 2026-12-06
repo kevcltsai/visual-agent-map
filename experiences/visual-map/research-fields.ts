@@ -15,12 +15,12 @@ export interface ModelChoices {
   watch(changed: () => void): () => void;
 }
 
-/** The two AI modes in the order shown. */
-const AI_MODES: readonly MapAiMode[] = ["quick", "standard"];
+/** The two AI modes in the order shown (web first, the default). */
+const AI_MODES: readonly MapAiMode[] = ["standard", "quick"];
 
 /**
- * The one AI-mode choice (Quick / Standard): a two-button radio group with arrow-key movement, and a one-line hint beside
- * it about when to use Standard. The checked state is `aria-checked` plus the `is-active` class.
+ * The one AI-mode choice (web / no web): a two-button radio group with arrow-key movement, and a one-line hint beside
+ * it about the chosen mode. The checked state is `aria-checked` plus the `is-active` class.
  */
 export function aiModeField(
   parent: HTMLElement,

@@ -246,12 +246,12 @@ test('multi research modal: no per-topic depth radios (the mode is one switch wi
   assert.ok(modeSet >= 0 && modeSet < topicList, 'mode switch comes before the topic list');
   const modeButton = text => find(modal.contentEl, i => i.tag === 'button' && i.text === text);
   const note = () => find(modal.contentEl, i => /vam-multi-research-mode-note/.test(i.cls ?? ''));
-  // Opened on Quick with one Standard topic: the reminder is shown; Standard hides it; back to Quick shows it again.
-  assert.ok(modeButton('Quick') && modeButton('Standard'));
-  assert.equal(note().hidden, false); assert.match(note().text, /1 of these topics last used Standard and will use Quick this time\./);
-  modeButton('Standard').listeners.click(); assert.equal(note().hidden, true);
-  modeButton('Quick').listeners.click(); assert.equal(note().hidden, false);
-  modeButton('Standard').listeners.click();
+  // Opened on web with one web topic: no reminder; No web shows it; back to web hides it again.
+  assert.ok(modeButton('No web') && modeButton('Web'));
+  assert.equal(note().hidden, true);
+  modeButton('No web').listeners.click(); assert.equal(note().hidden, false); assert.match(note().text, /1 of these topics last used Standard and will use Quick this time\./);
+  modeButton('Web').listeners.click(); assert.equal(note().hidden, true);
+  modeButton('Web').listeners.click();
   const model = () => find(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model'); assert.equal(model().value, '');
   assert.deepEqual(plain(model().children.map(c => c.value)), ['']);
   models = [{ id: 'm1', label: 'Model One' }, { id: 'm2', label: 'Model Two' }]; changed();
@@ -274,7 +274,7 @@ test('multi research modal: no per-topic depth radios (the mode is one switch wi
   const style2 = find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run'); style2.value = 'file:Alpha style'; style2.listeners.change();
   find(m2.contentEl, i => i.tag === 'textarea').value = '  only 2025  ';
   find(m2.modalEl, i => i.tag === 'button' && i.text === 'Start research (1)').listeners.click();
-  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', researchMode: 'local', researchDepth: 'normal', imageSearch: false, model: 'm1', noteStyle: 'file:Alpha style' }, 'default is Quick');
+  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', researchMode: 'research', researchDepth: 'normal', imageSearch: true, model: 'm1', noteStyle: 'file:Alpha style' }, 'default is web');
   assert.equal(find(m2.contentEl, i => /vam-multi-research-mode-note/.test(i.cls ?? '')).hidden, true, 'no modes given: no reminder');
   // The remembered mode of the map is what the dialog opens on; all topics Quick or Standard chosen: no reminder.
   const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], { list: () => [], watch: () => () => {} }, r => third.push(r), { styles }, ['quick', 'standard'], 'standard'); m3.open();
@@ -1842,7 +1842,7 @@ test('ai-mode helpers: modes map to note values and task options; the knowledge-
   assert.deepEqual(plain(mode.aiModeOptions('quick', 'subtopic')), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', mapAiMode: 'quick' });
   assert.deepEqual(plain(mode.aiModeOptions('standard', 'research')), { researchMode: 'research', researchDepth: 'normal', visualMode: 'auto', mapAiMode: 'standard' });
   assert.deepEqual(plain(mode.aiModeOptions('standard', 'subtopic')), { researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard' });
-  assert.equal(mode.DEFAULT_MAP_AI_MODE, 'quick');
+  assert.equal(mode.DEFAULT_MAP_AI_MODE, 'standard');
   for (const text of ['模型知識不足', '模型知识不足', 'Model knowledge is insufficient', 'model KNOWLEDGE is insufficient', '### Core\n\n模型知識不足。需要更多資料。']) assert.equal(mode.hasKnowledgeGapMarker(text), true, text);
   for (const text of ['', '現有資料不足', 'Insufficient information', '模型知識很充足', 'knowledge is insufficient']) assert.equal(mode.hasKnowledgeGapMarker(text), false, text);
   // The sentence the Quick prompt asks for is the one the detector looks for, in each dictionary.
@@ -1866,12 +1866,12 @@ integrationTest('Re-run with Standard on the card: only for an idle Quick topic 
     view.notes = new Map([[topic.id, { title: 'Topic', summary: 'S', status: 'completed', researchMode: 'local', detail: 'Model knowledge is insufficient.', ...note }]]);
     const rerun = []; view.rerunStandard = target => rerun.push(target.id);
     view.renderNode(topic);
-    return { button: buttons.find(item => item.text === 'Re-run with Standard'), rerun };
+    return { button: buttons.find(item => item.text === 'Re-run with web search'), rerun };
   };
   const shown = render();
   assert.ok(shown.button, 'a Quick topic with the marker offers the Standard run');
   assert.equal(shown.button.tag, 'button', 'a real button: keyboard reachable');
-  assert.equal(shown.button['aria-label'], 'Re-run with Standard: Topic', 'it names the topic it acts on');
+  assert.equal(shown.button['aria-label'], 'Re-run with web search: Topic', 'it names the topic it acts on');
   shown.button.click({ stopPropagation() {} });
   assert.deepEqual(plain(shown.rerun), [topic.id], 'pressing it re-runs this topic');
   for (const detail of ['模型知識不足', '模型知识不足']) assert.ok(render({ note: { detail: `### 核心結論\n\n${detail}` } }).button, detail);
@@ -1968,7 +1968,7 @@ integrationTest('hypothesis-evidence: addNode hands createNote a topicKind only 
     f.view.plugin.repo.previewNote = (...args) => { seen.push([kind, args[args.length - 2]]); throw new Error('stop'); };
     await f.view.addNode(null, 'Title', true, false, kind).catch(error => assert.equal(error.message, 'stop'));
   }
-  assert.deepEqual(plain(seen), [['topic', { researchMode: 'local' }], ['hypothesis', { researchMode: 'local', topicKind: 'hypothesis' }], ['conclusion', { researchMode: 'local', topicKind: 'conclusion' }]]);
+  assert.deepEqual(plain(seen), [['topic', { researchMode: 'research' }], ['hypothesis', { researchMode: 'research', topicKind: 'hypothesis' }], ['conclusion', { researchMode: 'research', topicKind: 'conclusion' }]]);
 });
 integrationTest('hypothesis-evidence: switching the type is one undoable step; undo and redo leave id, parentId and relations as they were, and the strength stays in the file', async () => {
   const { fixture, DEFAULT_SETTINGS: settings } = require('../support.cjs');

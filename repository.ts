@@ -2886,7 +2886,7 @@ export class Repository {
         };
       });
       map.viewport = { ...source.viewport };
-      for (const key of ["outputLanguage", "aiMode", "layout", "detailTemplateId", "toneId"] as const)
+      for (const key of ["outputLanguage", "aiWebMode", "layout", "detailTemplateId", "toneId"] as const)
         if (source[key] !== undefined) (map as unknown as Record<string, unknown>)[key] = cloneJson(source[key]);
       // Cross-map references point at other maps and stay as they are; the ones hanging on a copied card hang on its copy.
       const refs = duplicatedKnowledgeRefs(source, new Map([...copies].map(([id, copy]) => [id, copy.id])));

@@ -5,6 +5,7 @@ import type { ReferenceGroup } from "./reference-materials";
 import type { UpdateMode } from "./note-style-recipe";
 import type { AdmissionContext } from "../core/admission";
 import type { ResearchProofOutcome } from "../core/steps/research-proof/outcome";
+import type { ResearchImageOutcome } from "../core/steps/research-image/outcome";
 
 export type ReasoningLevel = "auto" | "low" | "medium" | "high";
 export type ResearchMode = "local" | "research";
@@ -232,6 +233,8 @@ export interface AiResult {
   aiSectionsFallback?: true;
   /** Card research only, set by the shared research run after the note was written: what the proofread came to. Absent for Quick, the book and every other run. */
   proof?: ResearchProofOutcome;
+  /** What the one picture search of a researched card without a picture came to; absent when none was made or allowed. */
+  image?: ResearchImageOutcome;
 }
 export interface AiRunMetrics {
   provider: string;

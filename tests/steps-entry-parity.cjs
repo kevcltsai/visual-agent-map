@@ -493,3 +493,31 @@ test('the plugin gives the run its proof port, and every card-research entry in 
     assert.doesNotMatch(readSource(file), /ports\.proof\b|onProofWritten\?\./, `${file}`);
   }
 });
+
+// ---- the picture search of a researched card has one place (packet 9) ----
+test('the picture search of a researched card is started only by the shared research run, after the proofread and before the charts, never for the book', () => {
+  const run = readSource('experiences/visual-map/topic-run.ts');
+  assert.equal([...run.matchAll(/this\.findImage\(/g)].length, 1, 'one start, in startResearch');
+  assert.equal([...run.matchAll(/this\.ports\.image\?\.\(\)/g)].length, 1, 'the port is read in one place');
+  assert.equal([...run.matchAll(/\bports\.search\(/g)].length, 1, 'one search call, in findImage');
+  assert.equal([...run.matchAll(/researchImageQuery\(/g)].length, 1, 'the one query builder');
+  const start = run.indexOf('private async startResearch(');
+  const call = run.slice(start, run.indexOf('The current store of suggestions awaiting a decision'));
+  assert.match(call, /!options\.pipeline && imagePorts && context\.visualMode === "on" && !imageKeysIn\(written\.detail\)\.size/);
+  assert.ok(call.indexOf('this.proofread(') < call.indexOf('this.findImage('), 'the picture search follows the proofread');
+  assert.ok(call.indexOf('this.findImage(') < call.indexOf('options.queueCharts?.('), 'charts come after the picture search');
+  assert.ok(call.indexOf('options.onWritten?.(') < call.indexOf('this.findImage('), 'written before the picture search');
+  // The words of the search: only what researchImageQuery returns, and it takes the two titles.
+  assert.match(run, /const query = researchImageQuery\(parentTitle, saved\.title\);/);
+  assert.match(run, /ports\.search\(query, input\.model, own\.signal, \{/);
+  // No other file starts it or reads its port; the plugin gives the port and the view records its undo step.
+  for (const file of sourceFiles('.')) {
+    if (file === 'experiences/visual-map/topic-run.ts') continue;
+    assert.doesNotMatch(readSource(file), /\.findImage\(|ports\.image\b|onImageWritten\?\./, `${file}`);
+  }
+  assert.match(readSource('main.ts'), /image: \(\) => \(\{[\s\S]*?search: \(query, model, signal, run\) => this\.searchImages\(query, model, signal, run\)[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
+  assert.match(readSource('experiences/visual-map/view.ts'), /onImageWritten: /);
+  // The image search step has two callers: the map chat's finder and this port.
+  const callers = sourceFiles('.').filter(file => /\bsearchImages\(/.test(readSource(file)) && !file.startsWith('core/steps/book-pipeline/')).sort();
+  assert.deepEqual(callers, ['experiences/visual-map/chat-image-finder.ts', 'experiences/visual-map/view.ts', 'main.ts']);
+});

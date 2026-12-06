@@ -569,7 +569,7 @@ import {
   type TranscriptTurn
 } from "../../core/map-chat-transcript";
 import { loadableImages } from "../../ui/image-candidates";
-import { ChatImageFinder, newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
+import { ChatImageFinder, cleanImageTitle, newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
 import { planChainOf, type MapChatChainInterrupt } from "../../core/map-chat-chain";
 import {
   chatBasisFor,
@@ -787,7 +787,8 @@ import type { ResearchObserver, ResearchSteer } from "../../ai/research-observer
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
-import { researchProofLine } from "./research-proof-lines";
+import { researchImageLine, researchProofLine } from "./research-proof-lines";
+import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
@@ -1236,6 +1237,8 @@ interface ResearchWebTally {
   media?: string;
   /** What the proofread of each Standard or In-depth card came to; nothing for a card that was never proofread. */
   proof?: ResearchProofOutcome[];
+  /** What the picture search of each researched card without a picture came to; nothing for a card that was not searched or allowed a search. */
+  image?: ResearchImageOutcome[];
 }
 /** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
 function researchMediaLine(
@@ -1285,10 +1288,12 @@ interface ChatApplyOptions {
 /** The line that says how many web searches a research batch made (none when the AI made no search). */
 function researchWebLines(web: ResearchWebTally): MapChatLine[] {
   const proof = researchProofLine(web.proof ?? []);
+  const image = researchImageLine(web.image ?? []);
   return [
     ...(web.searches ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }] : []),
     ...(web.media ? [{ status: "done" as const, text: web.media }] : []),
-    ...(proof ? [{ status: "done" as const, text: proof }] : [])
+    ...(proof ? [{ status: "done" as const, text: proof }] : []),
+    ...(image ? [{ status: "done" as const, text: image }] : [])
   ];
 }
 /** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
@@ -1298,18 +1303,6 @@ const CHAT_TOOLS_GAP = 12;
 const SOURCES_PANEL_GAP = 6;
 /** Under this pane width the header keeps only the title, undo and ⋯ (the rest moves into ⋯). */
 const HEADER_NARROW_WIDTH = 480;
-/**
- * A found picture's title as it is written into a note: letters, digits, spaces and plain punctuation only. Nothing a Markdown
- * or Dataview reader would act on (a backtick, `%%`, `$=`, an embed, a table bar, a heading) survives; the rest becomes a space.
- */
-function cleanImageTitle(text: string): string {
-  return text
-    .replace(/[^\p{L}\p{M}\p{N}\s.,;:'"()\-_?+，。、：；？（）「」『』《》—…·]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 120)
-    .trim();
-}
 /** The size of a chat expand: the Next Step dialog's defaults (levels below the topic, topics in total). */
 const CHAT_EXPAND_LEVELS = 2;
 const CHAT_EXPAND_MAX_TOPICS = 15;
@@ -7090,6 +7083,8 @@ export class VisualAgentMapView extends ItemView {
         return t("ui.research_stage_charts");
       case "proof":
         return t("ui.research_stage_proof");
+      case "image":
+        return t("ui.research_stage_image");
       default:
         return t("ui.research_stage_waiting");
     }
@@ -19087,7 +19082,8 @@ export class VisualAgentMapView extends ItemView {
             entry,
             [
               `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.modeOptions(), { images: false, videos: false })}`,
-              researchProofLine(result.proof ? [result.proof] : [])
+              researchProofLine(result.proof ? [result.proof] : []),
+              researchImageLine(result.image ? [result.image] : [])
             ]
               .filter(Boolean)
               .join(" "),
@@ -22924,6 +22920,7 @@ export class VisualAgentMapView extends ItemView {
                   true,
                   result => {
                     if (result.proof) (web.proof ??= []).push(result.proof);
+                    if (result.image) (web.image ??= []).push(result.image);
                     if (choices.researchMode !== "research" || result.retrievals === undefined) return;
                     web.searches += result.retrievals;
                   },
@@ -31514,6 +31511,8 @@ export class VisualAgentMapView extends ItemView {
         ),
       onProofWritten: ({ before, after }) =>
         this.recordNoteWrite(node.path, before, after, ["summary", "detail"], t("ui.proof_fix")),
+      onImageWritten: ({ before, after }) =>
+        this.recordNoteWrite(node.path, before, after, ["detail"], t("ui.research_image_undo")),
       queueCharts: job => this.queueCharts(job)
     });
   }

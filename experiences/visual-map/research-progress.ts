@@ -1,7 +1,7 @@
 // Plugin-level progress store for in-flight research, keyed by note path. No DOM; views subscribe and re-read via get().
 import type { ResearchSource } from "../../ai/research-observer";
 
-export type ResearchStage = "waiting" | "searching" | "reading" | "writing" | "charts" | "proof";
+export type ResearchStage = "waiting" | "searching" | "reading" | "writing" | "charts" | "proof" | "image";
 export interface ResearchPreview {
   summary?: string;
   detailTail?: string;

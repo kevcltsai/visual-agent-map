@@ -8,6 +8,9 @@ import { isBudgetExhausted } from "../../core/admission";
 import type { AiCalls } from "../../core/ai-calls";
 import type { FetchPage } from "../../core/argument-map/source-proof";
 import type { ProofSkipReason, ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
+import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
+import { imageMarkdown, type ImageCandidate } from "../../core/image-candidates";
+import { cleanImageTitle, researchImageQuery } from "./chat-image-finder";
 import { fetchProofSources } from "../../core/steps/research-proof/sources";
 import { applyNoteProof, proofBody, runNoteFix, runNoteProof } from "../../core/steps/research-proof/step";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
@@ -34,7 +37,7 @@ import {
 } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
-import { imageKeysIn } from "../../core/image-keys";
+import { dedupeImageEmbeds, imageKey, imageKeysIn } from "../../core/image-keys";
 import { checkCounts, standardTemplate } from "../../ai/detail-templates";
 import { carryForwardSources } from "../../core/steps/task/carry-sources";
 import { keepDroppedContent } from "../../core/steps/task/merge-check";
@@ -135,7 +138,7 @@ export interface RunProgress extends ChartProgress {
   stage(
     path: string,
     attemptId: string,
-    stage: ResearchStageName | "charts" | "proof",
+    stage: ResearchStageName | "charts" | "proof" | "image",
     now: number,
     query?: string
   ): void;
@@ -190,6 +193,19 @@ export interface ProofPorts {
   timeoutMs(): number;
 }
 
+/** The one picture search of a researched card: the existing image search (web search, one call), its thumbnail check and its time limit. */
+export interface ImagePorts {
+  search(
+    query: string,
+    model: string,
+    signal: AbortSignal,
+    run: { admission: TaskContext["admission"]; timeoutMs: number; usageMapPath?: string }
+  ): Promise<ImageCandidate[]>;
+  /** Keeps the pictures that really load. */
+  probe(found: ImageCandidate[], signal: AbortSignal): Promise<ImageCandidate[]>;
+  timeoutMs(): number;
+}
+
 export interface TopicRunPorts {
   /** Read on every use, never captured at construction. */
   aiTasks(): ChartTasks;
@@ -230,6 +246,8 @@ export interface TopicRunPorts {
   composeWriteback?: (input: WritebackInput) => WritebackResult;
   /** What the proofread of a researched card needs; absent: no proofread (a host without it runs exactly the writing call). */
   proof?(): ProofPorts;
+  /** What the picture search of a researched card needs; absent: no picture search (a host without it runs exactly the writing call). */
+  image?(): ImagePorts;
   /** The plugin's own Set and Map, read on every use: tests and onload replace them. */
   running(): Set<string>;
   pendingSuggestions(): Map<string, Suggestion[]>;
@@ -297,6 +315,8 @@ export interface ResearchStart extends WritebackHooks {
   onWritten?: (change: { before: Note; after: Note }) => void;
   /** The note before and after the proofread wrote (marks or fixes): its own undo step, after the one of `onWritten`. */
   onProofWritten?: (change: { before: Note; after: Note }) => void;
+  /** The note before and after the picture search added its picture: its own undo step, after the one of `onProofWritten`. */
+  onImageWritten?: (change: { before: Note; after: Note }) => void;
   /** Queues the background chart step for the note that was just written. */
   queueCharts?: (job: QueuedCharts) => void;
   /** Takes user additions while the main call runs (the topic chat window). Absent: the run is exactly as before. */
@@ -1406,7 +1426,15 @@ export class TopicRuns {
         if (proof.targets.length || !sound) outcome.skipped = { phase, reason: "refused" };
         return outcome;
       }
-      const wrote = await this.writeProof(path, saved, applied, input, own.signal, why);
+      const wrote = await this.writeNoteGuarded(
+        path,
+        saved,
+        { summary: neutralizeText(applied.summary), detail: neutralizeText(applied.detail) },
+        input,
+        own.signal,
+        why,
+        options.onProofWritten
+      );
       if (typeof wrote === "string") {
         outcome.skipped = { phase, reason: wrote };
         return outcome;
@@ -1424,14 +1452,18 @@ export class TopicRuns {
     }
   }
 
-  /** The proofread's own write, short and in the mutation queue: the note must be exactly as the research left it. A reason string: nothing was written. */
-  private async writeProof(
+  /**
+   * The proofread's and the picture search's own write, short and in the mutation queue: the note must be exactly as the run left it
+   * (`saved`). `patch` is written as it is; `report` gets the note before and after (its own undo step). A reason string: nothing was written.
+   */
+  private async writeNoteGuarded(
     path: string,
     saved: Note,
-    applied: { summary: string; detail: string },
+    patch: { summary?: string; detail: string },
     input: { template: DetailTemplate | undefined; options: ResearchStart; controller: AbortController },
     signal: AbortSignal,
-    why: (error: unknown) => ProofSkipReason
+    why: (error: unknown) => ProofSkipReason,
+    report: ((change: { before: Note; after: Note }) => void) | undefined
   ): Promise<Note | ProofSkipReason> {
     const repo = this.ports.repository()!;
     const { options } = input;
@@ -1462,24 +1494,132 @@ export class TopicRuns {
             : "edited";
         return;
       }
-      const guarded = await repo.updateNoteGuarded?.(
-        path,
-        { summary: neutralizeText(applied.summary), detail: neutralizeText(applied.detail) },
-        {
-          detailTemplate: input.template,
-          expectedContent: snapshot.content,
-          authorize: () => !signal.aborted
-        }
-      );
+      const guarded = await repo.updateNoteGuarded?.(path, patch, {
+        detailTemplate: input.template,
+        expectedContent: snapshot.content,
+        authorize: () => !signal.aborted
+      });
       if (guarded !== "written") {
         outcome = signal.aborted ? why(undefined) : "edited";
         return;
       }
       outcome = await repo.readNote(path, options.map);
-      options.onProofWritten?.({ before: saved, after: outcome });
+      report?.({ before: saved, after: outcome });
       this.ports.clearOtherHistory(options.origin);
     });
     return outcome;
+  }
+
+  /**
+   * The one picture search of a researched card that ended without a picture, callable on its own for any card (`saved` is the note as
+   * it is on disk now): the query is the parent card's title and this card's title, nothing else; one search through the existing image
+   * search, the first picture that really loads is put at the end of the Detail as its own undo step. It never fails the research: whatever
+   * goes wrong leaves the note as it is and is the `skipped` reason. Stop and the time limit end it, and a late reply is dropped.
+   * The search is not in the mutation queue; only the write is.
+   */
+  async findImage(input: {
+    path: string;
+    saved: Note;
+    model: string;
+    template: DetailTemplate | undefined;
+    options: ResearchStart;
+    controller: AbortController;
+    ports: ImagePorts;
+    admission: TaskContext["admission"];
+    /** Called with the note as it is after the picture was written. */
+    written?: (after: Note) => void;
+  }): Promise<ResearchImageOutcome> {
+    const { path, saved, options, controller, ports } = input;
+    const outcome: ResearchImageOutcome = { added: false };
+    const limit = ports.timeoutMs();
+    const own = new AbortController();
+    let timedOut = false;
+    const stop = (): void => own.abort();
+    if (controller.signal.aborted) own.abort();
+    else controller.signal.addEventListener("abort", stop, { once: true });
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      own.abort();
+    }, limit);
+    let thrown: unknown;
+    const watch = <T>(work: Promise<T>): Promise<T> =>
+      untilAborted(
+        own.signal,
+        work.catch(error => {
+          thrown = error;
+          throw error;
+        })
+      );
+    const why = (caught: unknown): "failed" | "timeout" | "stopped" | "budget" => {
+      const error = thrown ?? caught;
+      return controller.signal.aborted
+        ? "stopped"
+        : timedOut || isTimeoutError(error)
+          ? "timeout"
+          : isBudgetExhausted(error)
+            ? "budget"
+            : "failed";
+    };
+    try {
+      if (own.signal.aborted) throw new Error("aborted");
+      const repo = this.ports.repository()!;
+      const map = options.map;
+      const parentId = map?.nodes.find(node => node.path === path)?.parentId;
+      const parent = map?.nodes.find(node => node.id === parentId);
+      const parentTitle = parent
+        ? await repo.readNote(parent.path, map).then(
+            note => note.title,
+            () => ""
+          )
+        : "";
+      const query = researchImageQuery(parentTitle, saved.title);
+      if (!query) {
+        outcome.skipped = "no_title";
+        return outcome;
+      }
+      const found = await watch(
+        ports.search(query, input.model, own.signal, {
+          admission: input.admission,
+          timeoutMs: limit + 2000,
+          usageMapPath: options.usageMapPath
+        })
+      );
+      const loadable = (await watch(ports.probe(found, own.signal))).filter(item => item.url.startsWith("https://"));
+      const seen = imageKeysIn(saved.detail);
+      const picked = loadable.find(item => !seen.has(imageKey(item.url)));
+      if (!picked) {
+        outcome.skipped = "none";
+        return outcome;
+      }
+      // The title is a whitelist (see cleanImageTitle); the old Detail stays byte for byte, the picture goes after it.
+      const addition = dedupeImageEmbeds(
+        imageMarkdown({ ...picked, title: cleanImageTitle(picked.title) || cleanImageTitle(saved.title) }),
+        { seen }
+      );
+      const gap = saved.detail.endsWith("\n\n") || !saved.detail ? "" : saved.detail.endsWith("\n") ? "\n" : "\n\n";
+      const wrote = await this.writeNoteGuarded(
+        path,
+        saved,
+        { detail: `${saved.detail}${gap}${addition}` },
+        input,
+        own.signal,
+        why,
+        options.onImageWritten
+      );
+      if (typeof wrote === "string") {
+        outcome.skipped = wrote === "refused" || wrote === "bad_reply" ? "failed" : wrote;
+        return outcome;
+      }
+      input.written?.(wrote);
+      outcome.added = true;
+      return outcome;
+    } catch (error) {
+      outcome.skipped = why(error);
+      return outcome;
+    } finally {
+      window.clearTimeout(timer);
+      controller.signal.removeEventListener("abort", stop);
+    }
   }
 
   /** What the chart step needs to keep a "top" write-back's old text: the diagrammed text must still hold it, byte for byte. */
@@ -1973,7 +2113,32 @@ export class TopicRuns {
                 shown?.end(path, proofId);
               }
             }
-            // Packet 9: the image search goes here, after the proofread and before the charts.
+            // The picture search: only when the setting is on for this run (a "no images" this time makes it off), the book never, and
+            // only when the saved note has no working picture. One search, no retry; every depth, Brief included.
+            const imagePorts = this.ports.image?.();
+            if (!options.pipeline && imagePorts && context.visualMode === "on" && !imageKeysIn(written.detail).size) {
+              const imageId = `image-${++this.proofProgressSeq}`;
+              const shown = this.ports.progress();
+              shown?.begin(path, imageId, Date.now(), used.model);
+              shown?.stage(path, imageId, "image", Date.now());
+              try {
+                result.image = await this.findImage({
+                  path,
+                  saved: written,
+                  model: used.model,
+                  template: writeContext.detailTemplate,
+                  options,
+                  controller,
+                  ports: imagePorts,
+                  admission: context.admission,
+                  written: after => {
+                    written = after;
+                  }
+                });
+              } finally {
+                shown?.end(path, imageId);
+              }
+            }
             options.queueCharts?.({
               path,
               saved: written,

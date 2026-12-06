@@ -173,7 +173,9 @@ import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/co
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
 import { CLAUDE_MODEL_CHOICES } from "./ai/providers/provider";
 import { prepareStep, type PreparedStep } from "./core/step-runner";
+import type { AdmissionContext } from "./core/admission";
 import type { ImageCandidate } from "./core/image-candidates";
+import { loadableImages } from "./ui/image-candidates";
 import { imageSearchStep } from "./core/steps/image-search/step";
 import { AiCalls } from "./core/ai-calls";
 import type { AiRuntimeId } from "./core/ai-runtime";
@@ -245,6 +247,12 @@ function noteStylePorts(plugin: VisualAgentMapPlugin): NoteStylePorts {
 }
 
 /** A rename event waiting in a batch: the move, the file, and whether it came while VAM was not writing. */
+/** What the picture search of a researched card adds to the existing image search: its run's call limit and time limit, and the map its usage is counted under. */
+interface ImageSearchRun {
+  admission?: AdmissionContext;
+  timeoutMs?: number;
+  usageMapPath?: string;
+}
 interface PendingRename {
   pair: RenamePair;
   file: TFile;
@@ -306,6 +314,11 @@ export default class VisualAgentMapPlugin extends Plugin {
       aiCalls: () => this.aiCalls,
       pageFetch: signal => createPageFetch({ signal }),
       parseHtml: inertHtmlText,
+      timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
+    }),
+    image: () => ({
+      search: (query, model, signal, run) => this.searchImages(query, model, signal, run),
+      probe: (found, signal) => loadableImages(found, signal),
       timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
     }),
     settings: () => this.settings,
@@ -3329,9 +3342,16 @@ export default class VisualAgentMapPlugin extends Plugin {
    * parsed to https candidates (at most six). The caller has already asked for the usage notice of `model`, so this does not
    * ask again; the thumbnail check is the caller's too.
    */
-  async searchImages(query: string, model: string, signal: AbortSignal): Promise<ImageCandidate[]> {
+  async searchImages(
+    query: string,
+    model: string,
+    signal: AbortSignal,
+    run?: ImageSearchRun
+  ): Promise<ImageCandidate[]> {
     const prepared = prepareStep(imageSearchStep, { query });
-    return prepared.parse(await this.runMarkdownContextAi(prepared, model, signal, undefined, true));
+    return prepared.parse(
+      await this.runMarkdownContextAi(prepared, model, signal, undefined, true, false, undefined, run)
+    );
   }
   private async runConfirmedMarkdownContextAi<Input, Output>(
     prepared: PreparedStep<Input, Output>,
@@ -3357,7 +3377,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     webSearch = false,
     generateImage = false,
     /** The web is offered but not required (the annotations run): a reply with no retrieval is accepted; each web event is reported. */
-    optionalWeb?: (event: CodexWebSearchEvent) => void
+    optionalWeb?: (event: CodexWebSearchEvent) => void,
+    /** A run that is counted and limited as part of a bigger one (the picture search of a researched card). */
+    own?: ImageSearchRun
   ): Promise<string> {
     const searching = webSearch || optionalWeb !== undefined;
     const capabilities = this.aiCalls.capabilitiesFor(model, { imageGeneration: generateImage });
@@ -3380,7 +3402,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         taskName: "markdown-context",
         signal,
         localCodex: !searching,
-        usage: { action: "writeback" },
+        usage: { action: "writeback", ...(own?.usageMapPath ? { mapPath: own.usageMapPath } : {}) },
+        ...(own?.admission ? { admission: own.admission } : {}),
         task: {
           textOnly: !searching && !generateImage,
           webSearchOnly: searching,
@@ -3390,7 +3413,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           imageDataUrl,
           searchBudget: searching ? 4 : 0,
           // Drawing takes longer than a text reply.
-          ...(generateImage ? { timeoutMs: 6 * 60 * 1000 } : {})
+          ...(generateImage ? { timeoutMs: 6 * 60 * 1000 } : own?.timeoutMs ? { timeoutMs: own.timeoutMs } : {})
         }
       },
       (raw, exchange) => {

@@ -1,5 +1,6 @@
 import { t } from "../../i18n";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
+import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 
 /**
  * The completion line of the proofread of one card or of a batch (counts, not a line per card); undefined when no card was
@@ -38,4 +39,27 @@ export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): st
     ...(notFixed ? [t("ui.proof_batch_unfixed_0", notFixed)] : [])
   ];
   return t("ui.proof_prefix_0", parts.length ? parts.join(join) : t("ui.proof_clean"));
+}
+
+/**
+ * The completion line of the picture search of one card or of a batch (counts, not a line per card); undefined when no card was
+ * searched or allowed a search. One card: the picture was added, none was found, or the search did not run and why.
+ */
+export function researchImageLine(outcomes: readonly ResearchImageOutcome[]): string | undefined {
+  if (!outcomes.length) return undefined;
+  if (outcomes.length === 1) {
+    const [one] = outcomes;
+    if (one.added) return t("ui.image_prefix_0", t("ui.image_added"));
+    if (!one.skipped || one.skipped === "none") return t("ui.image_prefix_0", t("ui.image_none"));
+    return t("ui.image_skipped_0", t(`ui.image_reason_${one.skipped}`));
+  }
+  const added = outcomes.filter(outcome => outcome.added).length;
+  const none = outcomes.filter(outcome => !outcome.added && (!outcome.skipped || outcome.skipped === "none")).length;
+  const notSearched = outcomes.length - added - none;
+  const parts = [
+    ...(added ? [t("ui.image_batch_added_0", added)] : []),
+    ...(none ? [t("ui.image_batch_none_0", none)] : []),
+    ...(notSearched ? [t("ui.image_batch_skipped_0", notSearched)] : [])
+  ];
+  return t("ui.image_prefix_0", parts.join(t("ui.proof_join")));
 }

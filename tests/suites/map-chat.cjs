@@ -1345,17 +1345,15 @@ integrationTest('map chat: select_topics(all) then research_standard starts the 
   assert.equal(h.view.selection.state.multiSelectMode, false, 'the AI highlight never takes the selection mode'); assert.equal(h.control.mutates, 0, 'selecting and starting research write nothing through the queue');
 });
 
-integrationTest('map chat: the result rows name the mode the research really runs in, and the expand row says the subtopics are created directly', async () => {
+integrationTest('map chat (requirement change D-2026-12-02): the research row names no mode, and the expand row says the subtopics are created directly', async () => {
   const h = await harness(); await h.view.hydrate();
   const research = mode => ({ kind: 'run_map_action', action: 'research_standard', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode });
-  delete h.view.map.aiWebMode;
+  // requirement change D-2026-12-02: no mode is named in the row (the AI decides about the web), whatever the action or the map carries.
   // MS-03: the result rows end with the model the task runs on (the harness labels a model as label(<id>)).
   const sfx = ' (label(claude:sonnet))';
-  assert.equal(h.view.chatActionLabel(research('')), 'Start research with the web on the selected topics' + sfx, 'no mode named, none remembered: web');
-  assert.equal(h.view.chatActionLabel(research('standard')), 'Start research with the web on the selected topics' + sfx);
+  for (const mode of ['', 'standard', 'quick']) assert.equal(h.view.chatActionLabel(research(mode)), 'Start research on the selected topics' + sfx, `mode "${mode}": one label`);
   h.view.map.aiWebMode = 'quick';
-  assert.equal(h.view.chatActionLabel(research('')), 'Start research without the web on the selected topics' + sfx, 'the remembered mode');
-  assert.equal(h.view.chatActionLabel(research('standard')), 'Start research with the web on the selected topics' + sfx, 'the named mode wins');
+  assert.equal(h.view.chatActionLabel(research('')), 'Start research on the selected topics' + sfx, 'an old stored map value changes nothing');
   const expand = h.view.chatActionLabel({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a, h.ids.b], title: '', goal: '', direction: '' });
   assert.equal(expand, 'Expand subtopics for 2 topics' + sfx); assert.equal(/suggest/i.test(expand), false);
 });
@@ -4912,14 +4910,16 @@ integrationTest('B2 research: a research batch already running is skipped with a
   const lines = await apply(h, [researchAct({ nodeIds: [h.ids.a] })]);
   eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /research is already running/); assert.equal(started.length, 0);
 });
-integrationTest('B2 research: the finished batch adds its search count to the answer; a topic with no search is warned about; a newer turn is not touched', async () => {
+integrationTest('B2 research: the finished batch adds its search count to the answer (no warning for a topic without a search, requirement change D-2026-12-02); a newer turn is not touched', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); const started = startedResearch(h);
   h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a, h.ids.b] })], rejected: [] });
   h.type('research a and b'); await h.view.sendMapChat(); await tick();
   assert.equal(started.length, 1); assert.equal(typeof started[0].onSettled, 'function');
   started[0].onSettled({ searches: 5, counted: 2, withoutSearch: 1 });
   const texts = chat.transcript().at(-1).lines.map(l => [l.status, l.text]);
-  eq(texts.slice(-2), [['done', 'Web searches made: 5.'], ['skipped', 'Warning: topics that finished without any web search: 1.']]);
+  // requirement change D-2026-12-02: the web is optional, so a topic without a search is no warning; only the count is added.
+  eq(texts.slice(-1), [['done', 'Web searches made: 5.']]);
+  assert.ok(!texts.some(([, text]) => /without any web search/.test(text)), 'no warning about topics without a search');
   started[0].onSettled({ searches: 0, counted: 0, withoutSearch: 0 });
   assert.equal(chat.transcript().at(-1).lines.length, texts.length, 'nothing to report adds nothing');
   h.control.reply = async () => ({ reply: 'Next.', actions: [], rejected: [] });
@@ -6225,7 +6225,7 @@ integrationTest('MS-03: result rows end with the model label(s) of the task; sev
 integrationTest('MS-03: the result line a chat research shows carries the model label', async () => {
   const h = await harness(); await h.view.hydrate(); h.view.startMultiResearch = async () => {};
   const lines = await apply(h, [ms03Act('research_standard', [h.ids.a])]);
-  assert.equal(lines[0].text, 'Done: Start research with the web on the selected topics (label(claude:sonnet))');
+  assert.equal(lines[0].text, 'Done: Start research on the selected topics (label(claude:sonnet))');
 });
 
 integrationTest('MS-03: every picture-search line (looking, placed, none, failed) ends with the model label of the card it runs on, also with an override', async () => {

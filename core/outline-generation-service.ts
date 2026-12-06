@@ -3,6 +3,7 @@ import type { ResearchSteer } from "../ai/research-observer";
 import { translate, uiLocale } from "../i18n";
 import type { AiCalls } from "./ai-calls";
 import { providerStepRunner, type ProviderStepHooks, type ProviderStepRunner } from "./provider-step-runner";
+import { localDate } from "./map-chat-transcript";
 import { prepareStep, type PreparedStep } from "./step-runner";
 import { renderTaskSteer } from "./steps/task-steer/steer";
 import {
@@ -26,6 +27,8 @@ export function buildOutlineGeneratePrompt(request: OutlineGenerateRequest): str
 export function providerOutlineRunner(aiCalls: AiCalls): OutlineGenerateRunner {
   return providerStepRunner<OutlineGenerateRequest, OutlineGenerateResult>(aiCalls, {
     name: "outline-generate",
+    // The web is available, never required (D-2026-12-02): the AI decides whether to search while it drafts the outline.
+    web: true,
     topic: request => `Outline · ${request.topic.trim().slice(0, 80)}`,
     stopped: () => new OutlineGenerateError("stopped", "Outline generation stopped")
   });
@@ -48,10 +51,10 @@ export class OutlineGenerationService {
     const stopped = (): OutlineGenerateError =>
       new OutlineGenerateError("stopped", translate(uiLocale(request.language), "error.outline_generate_stopped"));
     if (signal.aborted) throw stopped();
-    const prepared: PreparedStep<OutlineGenerateRequest, OutlineGenerateResult> = prepareStep(
-      outlineGenerateStep,
-      request
-    );
+    const prepared: PreparedStep<OutlineGenerateRequest, OutlineGenerateResult> = prepareStep(outlineGenerateStep, {
+      ...request,
+      today: request.today ?? localDate(new Date())
+    });
     // A reply with a heading that has no summary, or with a stray non-heading line (such as a `>` line before the root), is
     // asked for once more (one shared retry, at most 2 calls); any other failure goes straight out. The provider runner
     // already parses the reply (a refusal is thrown from `run`), so both calls sit in one guard.

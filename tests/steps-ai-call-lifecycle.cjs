@@ -43,7 +43,7 @@ const KINDS = {
   outline: {
     request: (extra = {}) => ({ topic: 'Sleep and memory', presetText: 'Make a tree for {research topic}.', language: 'en', model: 'gpt-6-luna', reasoning: 'low', ...extra }),
     good: '# Root\n> r\n## A\n> a', bad: 'Sorry, I cannot do that.',
-    name: 'outline-generate', topic: 'Outline · Sleep and memory', step: 'outline-generate@5', stopped: 'Outline generation stopped',
+    name: 'outline-generate', topic: 'Outline · Sleep and memory', step: 'outline-generate@6', stopped: 'Outline generation stopped', web: true, // requirement change D-2026-12-02: the outline run has the web available, optional
     schema: () => undefined, stream: false
   },
   'map-chat': {
@@ -129,11 +129,12 @@ for (const kind of Object.keys(KINDS)) {
     assert.equal(model, request.model.replace(/^claude:/, ''));
     assert.equal(effort, 'low');
     assert.equal(schema, spec.schema());
-    assert.equal(controls.textOnly, true); assert.equal(controls.searchBudget, 0);
+    if (spec.web) { assert.equal(controls.textOnly, undefined); assert.deepEqual([controls.webSearch, controls.webSearchOnly, controls.optionalWebSearch], [true, true, true]); } else assert.equal(controls.textOnly, true);
+    assert.equal(controls.searchBudget, 0);
     assert.ok(controls.signal instanceof AbortSignal); assert.notEqual(controls.signal, external.signal);
     assert.equal(controls.stream, spec.stream ? true : undefined);
     assert.equal(controls.onStructuredJson, spec.stream ? onJson : undefined);
-    if (!request.model.startsWith('claude:')) assert.deepEqual(f.state.codexLocal, [true], 'Codex always runs without web search');
+    if (!request.model.startsWith('claude:')) assert.deepEqual(f.state.codexLocal, [!spec.web], spec.web ? 'Codex runs with the web available' : 'Codex runs without web search');
     assert.equal(f.active.keysSet.length, 1);
     assert.ok(f.active.keysSet[0].startsWith(`${spec.name}:`)); assert.match(f.active.keysSet[0].slice(spec.name.length + 1), UUID);
     assert.equal(f.active.size, 0); assert.equal(external.state.listeners, 0);

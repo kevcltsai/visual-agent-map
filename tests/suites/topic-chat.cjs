@@ -810,8 +810,8 @@ function providerSpy(h) {
   // `requests.hold` (a deferred) keeps every reply back until it resolves: the user can change the note meanwhile.
   const answer = async (request, schema, controls) => { requests.push(request); controls.onAccepted?.(); await requests.hold?.promise; if (requests.refuse) throw requests.refuse; return reply(schema); };
   // The Claude CLI turns its controls into its command line the way runTask does (ai/runtime/claude-code-cli.ts).
-  real.aiRuntime.claude = () => ({ prewarm() {}, runTask: async (_prompt, model, effort, schema, controls) => answer({ provider: 'claude', controls, args: claudeTaskArgs(model, effort, schema, controls.webSearch ?? (controls.searchBudget ?? 0) > 0) }, schema, controls) });
-  real.aiRuntime.codex = (_dir, local) => ({ runTask: async (_prompt, _model, _effort, schema, controls) => answer({ provider: 'codex', local, controls }, schema, controls) });
+  real.aiRuntime.claude = () => ({ prewarm() {}, runTask: async (prompt, model, effort, schema, controls) => answer({ provider: 'claude', prompt, controls, args: claudeTaskArgs(model, effort, schema, controls.webSearch ?? (controls.searchBudget ?? 0) > 0) }, schema, controls) });
+  real.aiRuntime.codex = (_dir, local) => ({ runTask: async (prompt, _model, _effort, schema, controls) => answer({ provider: 'codex', prompt, local, controls }, schema, controls) });
   h.plugin.askModel = (...args) => real.askModel(...args);
   h.plugin.outlineGeneration = real.outlineGeneration;
   // A failure reads as the real plugin words it (the harness double gives only the label).
@@ -843,7 +843,10 @@ integrationTest('E1b (requirement change D-2026-12-02): there is no web choice; 
     assert.ok(seen.synthesize.length >= 2, `${model}: the subtopic research and the integration`);
     await run('b', 'expand', 'split by cause');
     assert.deepEqual(seen.research.map(webAllowed), seen.research.map(() => true), `${model} research: the web is available`);
-    // Not asserted for expand: the chat's expand goes through the outline generation step, which is not web-enabled today (reported to Primary; it was never asserted before either).
+    // requirement change D-2026-12-02: the chat's expand goes through the outline generation step; its request has the web available but optional (web-only sandbox, not forced to search).
+    assert.deepEqual(seen.expand.map(webAllowed), seen.expand.map(() => true), `${model} expand: the web is available`);
+    for (const request of [...seen.research, ...seen.expand]) assert.ok(request.controls.webSearchOnly === true && request.controls.optionalWebSearch === true, `${model}: web-only sandbox, search optional`);
+    for (const request of seen.expand) assert.ok(/Search when the answer depends on facts that change/.test(request.prompt) && /Today's date: \d{4}-\d{2}-\d{2}\./.test(request.prompt), `${model}: the outline prompt has the judgement rule and today's date`);
     assert.equal(webAllowed(seen.synthesize.at(-1)), false, `${model}: the integration request carries no web tool`);
     assert.ok(seen.synthesize.slice(0, -1).every(webAllowed), `${model}: the subtopic research before it can use the web`);
   }

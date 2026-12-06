@@ -137,10 +137,14 @@ test('outline service: provider path sends the prompt with no schema, logs the s
   const result = await service.generate(outlineRequest(), new AbortController().signal);
   assert.equal(result.nodes.length, 2); assert.equal(fx.active.size, 0);
   const [prompt, model, effort, schema, controls] = fx.calls[0];
-  assert.equal(prompt, outline.buildOutlineGeneratePrompt(outlineRequest())); assert.equal(model, 'gpt-6-luna'); assert.equal(effort, 'low');
-  assert.equal(schema, undefined); assert.equal(controls.textOnly, true); assert.equal(controls.searchBudget, 0);
+  const today = prompt.match(/Today's date: (\d{4}-\d{2}-\d{2})\./)?.[1];
+  assert.ok(today, 'the service puts the program date into the prompt (requirement change D-2026-12-02)');
+  assert.equal(prompt, outline.buildOutlineGeneratePrompt({ ...outlineRequest(), today })); assert.equal(model, 'gpt-6-luna'); assert.equal(effort, 'low');
+  assert.match(prompt, /Search when the answer depends on facts that change/);
+  // requirement change D-2026-12-02: the web is available but optional (web-only sandbox, not text-only, no retrieval required).
+  assert.equal(schema, undefined); assert.equal(controls.textOnly, undefined); assert.equal(controls.webSearch, true); assert.equal(controls.webSearchOnly, true); assert.equal(controls.optionalWebSearch, true); assert.equal(controls.searchBudget, 0);
   const [entry] = fx.log.getEntries();
-  assert.equal(entry.step, 'outline-generate@5'); assert.equal(entry.status, 'completed');
+  assert.equal(entry.step, 'outline-generate@6'); assert.equal(entry.status, 'completed');
 });
 
 test('outline service: invalid reply rejects with the typed error and nothing is returned; empty topic never reaches the provider', async () => {
@@ -286,7 +290,7 @@ test('outline prompt: the summary contract comes after the preset and overrides 
   assert.ok(prompt.indexOf('Output contract') > prompt.indexOf('只輸出 Markdown 標題'));
   assert.match(prompt, /overrides any output-format wording in the preset/);
   assert.match(prompt, /EVERY heading line, including the root/);
-  assert.equal(outlineGenerateStep.version, 5);
+  assert.equal(outlineGenerateStep.version, 6);
 });
 
 test('outline summaries: the bank finds each summary again by heading path; edited or typed headings stay empty', () => {

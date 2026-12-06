@@ -46,6 +46,8 @@ export interface OutlineGenerateRequest {
   existingChildren?: string[];
   /** Untrusted: the map's data sources (documents or condensed findings, then the source list), quoted as data in a block of its own before the note. Blank = none. */
   sourceMaterial?: string;
+  /** Today's date (YYYY-MM-DD) from the program clock; the service fills it in, so a request does not have to carry it. */
+  today?: string;
 }
 export interface OutlineGenerateResult {
   /** Heading-only Markdown (fence removed, summary lines taken out), ready for the outline textarea and `parseOutline`. */
@@ -204,13 +206,15 @@ export function parseOutlineReply(raw: string, language: ContentLanguage): Outli
  */
 export const outlineGenerateStep: StepDefinition<OutlineGenerateRequest, OutlineGenerateResult> = {
   id: "outline-generate",
-  version: 5,
+  version: 6,
   render: request => {
     const content = request.contentLanguage ?? request.language;
     const hasSource = !!sourceSection(request);
     const hasNote = !!noteSection(request);
     return renderTemplate(template, {
       noteSection: `${sourceSection(request)}${noteSection(request)}`,
+      // The web is optional here (the AI decides), so the same judgement rule as the research prompts, and the date it needs.
+      webJudgement: `${translate(content, "research.web_judgement")}${request.today ? ` Today's date: ${request.today}.` : ""}`,
       summaryBasis: hasSource ? summaryBasisSource : hasNote ? summaryBasisNote : summaryBasis,
       languageInstruction: inLanguageNaming({ zh: languageZh, en: languageEn }, content, { language: "region" }, "en", {
         kind: "topic",

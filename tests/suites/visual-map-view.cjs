@@ -7,29 +7,6 @@ const dom = require('../support-dom.cjs');
 const heSuggests = [];
 class HeInputSuggest { constructor(app, input) { this.app = app; this.inputEl = input; this.closed = 0; heSuggests.push(this); } close() { this.closed++; } open() {} setValue(v) { this.inputEl.value = v; } getValue() { return this.inputEl.value; } }
 const heObsidian = { ...obsidian, AbstractInputSuggest: HeInputSuggest };
-integrationTest('a finished brief research shows the no-web label on its card only when a child searched nothing; a running batch or a count of 0 does not', () => {
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
-  const element = tag => ({ tag, children: [], dataset: {}, style: {},
-    createDiv(options) { const child = element('div'); child.cls = options?.cls ?? options; this.children.push(child); return child; },
-    createEl(name, options) { const child = element(name); child.text = options?.text; this.children.push(child); return child; },
-    createSpan(options) { const child = element('span'); child.text = options?.text; this.children.push(child); return child; },
-    setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, toggleClass() {}, setPointerCapture() {},
-    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }
-  });
-  const texts = el => [el.text, ...el.children.flatMap(texts)];
-  const topic = node('parent');
-  const labelsFor = batch => {
-    const view = new VisualAgentMapView({ app: {} }, { pendingSuggestions: new Map(), expansionBatches: new Map([['parent.md', { parentPath: 'parent.md', queuedPaths: [], failures: [], failedPaths: [], succeeded: 2, total: 2, ...batch }]]), detailsShown: () => false, setOutlineActive() {}, settings: DEFAULT_SETTINGS });
-    view.stageEl = element('stage'); view.map = map([topic]); view.path = `${DEFAULT_SETTINGS.topicsFolder}/m/Map.md`;
-    view.notes = new Map([[topic.id, { title: 'Parent', summary: '', status: 'completed' }]]);
-    view.render = () => {}; view.renderNode(topic);
-    return texts(view.stageEl).filter(text => text === 'No web check').length;
-  };
-  assert.equal(labelsFor({ status: 'completed', noWeb: 2 }), 1, 'finished with children that searched nothing: labelled');
-  assert.equal(labelsFor({ status: 'completed' }), 0, 'every child searched (or Quick): no label');
-  assert.equal(labelsFor({ status: 'completed', noWeb: 0 }), 0);
-  assert.equal(labelsFor({ status: 'running', noWeb: 1 }), 0, 'a running batch is not labelled yet');
-});
 integrationTest('node plus adds a child without opening a duplicate right-click menu', () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   const events = new Map(), buttons = [];
@@ -421,9 +398,8 @@ integrationTest('proposal list groups children, links parent and child checks an
     { title: 'Water', task: 'T2', contribution: '', parentTitle: '' }
   ], items => { submitted = items; });
   modal.onOpen();
-  assert.equal(find(modal.contentEl, item => item.cls === 'vam-hint' && item.text === 'No web check'), undefined, 'a web run (or Quick) shows no no-web label');
-  const noWeb = new ChildProposalModal({}, [{ title: 'Heat', task: 'T1', contribution: '', parentTitle: '', noWebChecked: true }], () => {}); noWeb.onOpen();
-  assert.ok(find(noWeb.contentEl, item => item.cls === 'vam-hint' && item.text === 'No web check'), 'a proposal made without any retrieval says so');
+  // requirement change D-2026-12-02: the proposal has no web label any more (the AI decides about the web).
+  assert.equal(find(modal.contentEl, item => item.cls === 'vam-hint' && item.text === 'No web check'), undefined, 'no web label on a proposal');
   const rows = all(modal.contentEl, item => item.cls.split(' ').includes('vam-proposal'));
   const names = rows.map(row => find(row, item => item.tag === 'input' && item.type === 'text').value);
   assert.deepEqual(names, ['Heat', 'Water', 'Dry it']);
@@ -1854,39 +1830,6 @@ test('ai-mode helpers: the stored map value is still sanitized; the options are 
   assert.deepEqual(plain(mode.aiModeOptions('research')), { researchMode: 'research', researchDepth: 'normal', visualMode: 'auto', mapAiMode: 'standard', searchOptional: true });
   assert.deepEqual(plain(mode.aiModeOptions('subtopic')), { researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', searchOptional: true });
   for (const removed of ['noteAiMode', 'researchModeOf', 'hasKnowledgeGapMarker', 'DEFAULT_MAP_AI_MODE']) assert.equal(mode[removed], undefined, `${removed} is gone`);
-});
-integrationTest('Re-run with Standard on the card: only for an idle Quick topic whose Detail carries the marker, on an ordinary map; named for screen readers', () => {
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const makeElement = (tag, buttons) => ({ tag, children: [], dataset: {}, style: {},
-    createDiv(options) { const child = makeElement('div', buttons); child.cls = options?.cls ?? options; this.children.push(child); return child; },
-    createEl(name, options) { const child = makeElement(name, buttons); child.text = options?.text; this.children.push(child); if (name === 'button') buttons.push(child); return child; },
-    createSpan(options) { const child = makeElement('span', buttons); child.text = options?.text; this.children.push(child); return child; },
-    setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, setPointerCapture() {}, addEventListener(name, handler) { if (name === 'click') this.click = handler; }, removeEventListener() {}
-  });
-  const topic = node('topic');
-  const render = ({ note = {}, doc = map([topic]), integrationMode = false, plugin = {} } = {}) => {
-    const buttons = [];
-    const view = new VisualAgentMapView({ app: {} }, { pendingSuggestions: new Map(), expansionBatches: new Map(), running: new Set(), activeTasks: new Map(), quickExpandPending: new Set(), expansionCoordinator: { isQueued: () => false, isRunning: () => false }, ...plugin });
-    view.stageEl = makeElement('stage', buttons); view.map = doc; if (integrationMode) view.selection.toggleMultiSelect();
-    view.notes = new Map([[topic.id, { title: 'Topic', summary: 'S', status: 'completed', researchMode: 'local', detail: 'Model knowledge is insufficient.', ...note }]]);
-    const rerun = []; view.rerunStandard = target => rerun.push(target.id);
-    view.renderNode(topic);
-    return { button: buttons.find(item => item.text === 'Re-run with web search'), rerun };
-  };
-  const shown = render();
-  assert.ok(shown.button, 'a Quick topic with the marker offers the Standard run');
-  assert.equal(shown.button.tag, 'button', 'a real button: keyboard reachable');
-  assert.equal(shown.button['aria-label'], 'Re-run with web search: Topic', 'it names the topic it acts on');
-  shown.button.click({ stopPropagation() {} });
-  assert.deepEqual(plain(shown.rerun), [topic.id], 'pressing it re-runs this topic');
-  for (const detail of ['模型知識不足', '模型知识不足']) assert.ok(render({ note: { detail: `### 核心結論\n\n${detail}` } }).button, detail);
-  const none = [
-    ['a Standard note', { note: { researchMode: 'research' } }],
-    ['no marker', { note: { detail: 'A complete answer.' } }],
-    ['topic is running', { plugin: { running: new Set(['topic.md']) } }],
-    ['topic selection mode', { integrationMode: true }]
-  ];
-  for (const [name, options] of none) assert.equal(render(options).button, undefined, `no button: ${name}`);
 });
 // ---- hypothesis-evidence (P2): hypothesis cards, the evidence panel and the evidence line ----
 const heNotes = (list) => new Map(list.map(([id, extra]) => [id, { title: id.toUpperCase(), summary: '', status: 'completed', ...extra }]));
@@ -5069,7 +5012,7 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   width = 380; fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), true, '380px is narrow');
   more.click(); const narrow = menus.at(-1);
-  assert.deepEqual(narrow.items.slice(0, 8).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all: search the web to fill gaps', 'Reader']);
+  assert.deepEqual(narrow.items.slice(0, 8).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all', 'Reader']);
   assert.equal(narrow.items[5].disabled, true, 'run all is greyed out like its button (no AI card)');
   assert.equal(narrow.separators[0], 8, 'a separator after the moved tools');
   assert.equal(narrow.items[2].disabled, true, 'redo is greyed out with nothing to redo');

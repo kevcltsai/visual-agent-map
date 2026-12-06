@@ -48,8 +48,8 @@ export interface GlobalPlanResult {
 }
 
 export const MAX_MATERIALS = 40;
-/** More proposals than this in a reply are not read (the structure cap itself is enforced by `simulateStructure`). */
-const MAX_STRUCTURE_READ = 30;
+/** A reply may leave out every card (one remove each) and make this many other changes; more proposals are not read (the caps themselves are enforced by `simulateStructure`). */
+const MAX_STRUCTURE_READ = 6;
 const STRUCTURE_KINDS = ["add", "remove", "merge", "move", "rename"] as const;
 const STRUCTURE_FIELDS = [
   "id",
@@ -165,11 +165,11 @@ function structureOpOf(entry: unknown): StructureOp | undefined {
       return undefined;
   }
 }
-function structureOf(value: unknown): StructureOp[] {
+function structureOf(value: unknown, cards: number): StructureOp[] {
   if (!Array.isArray(value)) return [];
   const ids = new Set<string>();
   const ops: StructureOp[] = [];
-  for (const entry of value.slice(0, MAX_STRUCTURE_READ)) {
+  for (const entry of value.slice(0, cards + MAX_STRUCTURE_READ)) {
     const op = structureOpOf(entry);
     if (!op || ids.has(op.id)) continue;
     ids.add(op.id);
@@ -228,7 +228,7 @@ export function parseGlobalPlan(raw: string, request: GlobalPlanRequest): Global
     const line = singleLine(value, 300);
     if (line && !request.settings[field]?.trim()) decisions[field] = line;
   }
-  return { thread, cards, materials, decisions, structure: structureOf(item.structure) };
+  return { thread, cards, materials, decisions, structure: structureOf(item.structure, request.cards.length) };
 }
 
 const cap = (value: string, max: number): string => singleLine(value, max);

@@ -1280,7 +1280,7 @@ test('global plan structure: absent reads as [], valid items of every kind are k
   const result = globalPlan.globalPlanStep.parse(globalReply({ structure: [...bad.slice(0, 3), ...good, ...bad.slice(3)] }), request);
   assert.deepEqual(plain(result.structure), good);
   assert.equal(result.cards.length, 31, 'the rest of the reply is unaffected');
-  assert.equal(globalPlan.globalPlanStep.parse(globalReply({ structure: Array.from({ length: 80 }, (_, i) => ({ id: `x${i}`, kind: 'remove', card: 'n2', reason: 'r' })) }), request).structure.length <= 30, true, 'a flood is cut');
+  assert.equal(globalPlan.globalPlanStep.parse(globalReply({ structure: Array.from({ length: 80 }, (_, i) => ({ id: `x${i}`, kind: 'remove', card: 'n2', reason: 'r' })) }), request).structure.length, request.cards.length + 6, 'a flood is cut at the card count plus 6 (a reply may leave out every card)');
 });
 
 test('global plan structure: an add summary is one line of at most 500 characters (a smuggled heading cannot start a new line)', () => {

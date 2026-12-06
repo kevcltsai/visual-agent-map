@@ -22,6 +22,7 @@ import {
 import { readerSummaryRaw } from "../../core/book-pipeline/body-integrity";
 import { parseBookPlanBody, parseBookPlanDecisions, replaceBookPlanThread } from "../../core/book-pipeline/plan-text";
 import {
+  bookParentOf,
   chatStructureOps,
   simulateStructure,
   type StructureNode,
@@ -120,6 +121,8 @@ export async function bookPlanChatInput(deps: BookPlanChatDeps): Promise<MapChat
   const structure = structureOfMap(map, order, rootId);
   const cards = [];
   const nodes: StructureNode[] = [];
+  // A card hanging under one that is not in the book (left out, ignored) reads as a child of its nearest card in the book.
+  const parentOf = bookParentOf(order, id => map.nodes.find(item => item.id === id)?.parentId, rootId);
   const prompts: Record<string, { path: string; prompt: string; kind: string; title?: string; summary?: string }> = {};
   for (const id of order) {
     const node = map.nodes.find(item => item.id === id);
@@ -136,7 +139,7 @@ export async function bookPlanChatInput(deps: BookPlanChatDeps): Promise<MapChat
         planLockedRaw(card.raw, card.prompt) || card.aiLocked === true
       )
     );
-    nodes.push({ id, parentId: node.parentId ?? null, title: card.title });
+    nodes.push({ id, parentId: id === rootId ? null : parentOf(id), title: card.title });
     prompts[id] = { path: node.path, prompt: card.prompt, kind, title: card.title, summary: card.summary };
   }
   const settings = effectiveSettings(rootCard.settings, parseBookPlanDecisions(rootCard.raw));

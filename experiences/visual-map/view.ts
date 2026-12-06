@@ -8234,6 +8234,7 @@ export class VisualAgentMapView extends ItemView {
         {
           summary,
           detail,
+          ...(draft.preview && summary === draft.summary && detail === draft.detail ? { preview: draft.preview } : {}),
           visualReferences: draft.visualReferences,
           formatIssues: draft.formatIssues,
           sourceContent: task.sourceContent,
@@ -8254,6 +8255,8 @@ export class VisualAgentMapView extends ItemView {
     content?: {
       summary: string;
       detail: string;
+      /** The AI's own preview for this summary and Detail (absent when the text was edited or none came). */
+      preview?: string;
       visualReferences: AiResult["visualReferences"];
       formatIssues: AiResult["formatIssues"];
       sourceContent: string;
@@ -8365,6 +8368,7 @@ export class VisualAgentMapView extends ItemView {
             ? {
                 patch: {
                   summary: content.summary,
+                  ...(content.preview ? { autoPreview: content.preview } : {}),
                   // A new note: only an image repeated inside the merged Detail is dropped.
                   detail: dedupeImageEmbeds(
                     withSourceSupplement(
@@ -8485,6 +8489,7 @@ export class VisualAgentMapView extends ItemView {
       | {
           summary: string;
           detail: string;
+          preview?: string;
           visualReferences: AiResult["visualReferences"];
           formatIssues: AiResult["formatIssues"];
           supplement?: string | null;
@@ -8511,6 +8516,7 @@ export class VisualAgentMapView extends ItemView {
       const references = visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language));
       patch = {
         summary: content.summary,
+        ...(content.preview ? { autoPreview: content.preview } : {}),
         // The merge rewrites the target's Detail in full: only an image repeated inside the new Detail is dropped.
         detail: dedupeImageEmbeds(
           withSourceSupplement(
@@ -23547,7 +23553,8 @@ export class VisualAgentMapView extends ItemView {
             ...synthesisStyle.style,
             updateMode: updateMode ?? run.updateMode,
             ...(outlineText ? { subtreeOutline: outlineText } : {}),
-            addCharts: true
+            addCharts: true,
+            notePreview: true
           },
           note
         );
@@ -24429,7 +24436,8 @@ export class VisualAgentMapView extends ItemView {
           visualMode: runOptions.visualMode ?? "auto",
           detailTemplate: integrationStyle.template,
           ...integrationStyle.contextFields,
-          addCharts: true
+          addCharts: true,
+          notePreview: true
         };
         return draftContext;
       },
@@ -24643,6 +24651,7 @@ export class VisualAgentMapView extends ItemView {
         complete: {
           patch: {
             summary: result.summary,
+            ...(result.preview ? { autoPreview: result.preview } : {}),
             detail: dedupeImageEmbeds(
               canonicalDetail(guardInlineHtmlLinks(result.detail), noteLanguageOf(language), detailTemplate)
             ),

@@ -227,7 +227,9 @@ export class MergeDrafts {
         researchMode: "local",
         researchDepth: "normal",
         visualMode: "off",
-        detailTemplate: this.ports.detailTemplate(language)
+        detailTemplate: this.ports.detailTemplate(language),
+        // The merged card gets the AI's preview in the same reply. The repair keeps it (its result replaces the draft).
+        notePreview: true
       };
       const ask = (context: TaskContext): Promise<AiResult> =>
         // Each request is its own attempt of one entry: the repair request clears the first request's preview.
@@ -300,6 +302,8 @@ export class MergeDrafts {
             summary: result.summary,
             detail: result.detail,
             task: mergeSupplementTask(language),
+            // Only the supplement block is read from this reply: no preview is asked for.
+            notePreview: undefined,
             referenceGroups: supplementGroups
           });
           if (!(await sourcesUnchanged())) return;

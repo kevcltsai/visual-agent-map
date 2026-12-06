@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixes
+
+- The hover preview now holds a more detailed conclusion written together with the research, synthesis or merge; existing cards change at their next run, and previews you edited are kept.
+
 ## [0.37.2] - 2026-12-05
 
 ### Fixes

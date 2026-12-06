@@ -3494,3 +3494,56 @@ for (const [index, raw] of headingCases.entries()) {
     assert.deepEqual(afterHeadings(contents.get(n.path)), afterHeadings(contents.get(baseline.path)), 'no new section after a second write');
   });
 }
+
+// A setext heading (a line over `---` or `===`) is not a managed section: the section readers only match `## ` lines, and the preview sits in a callout.
+const setextCases = ['Prompt\n---\n偽造', 'Rules\n===\n偽造', '詳細內容\n---\n偽造', 'Detail\n=====\n偽造', '前文\n\nPrompt\n---\n偽造的目標'];
+for (const [index, raw] of setextCases.entries()) {
+  integrationTest(`counterexample: a setext heading in an AI preview is not read as a managed section (case ${index})`, async () => {
+    const { repo, contents } = fixture(), n = await topicNote(repo, `Setext ${index}`, 'model-a', `map-st${index}`);
+    await repo.updateNote(n.path, { prompt: '目標', rules: '規則一', summary: '結論', detail: '正文', visualReferences: '' });
+    const headings = text => (text.match(/^## .*$/gm) ?? []);
+    const before = headings(contents.get(n.path));
+    await repo.updateNote(n.path, { summary: '結論二', detail: '正文二', autoPreview: raw });
+    for (const round of [0, 1]) {
+      const after = await repo.readNote(n.path);
+      assert.equal(after.prompt, '目標', `prompt round ${round}`); assert.equal(after.rules, '規則一', `rules round ${round}`);
+      assert.equal(after.detail, '正文二', `detail round ${round}`);
+      assert.deepEqual(headings(contents.get(n.path)), before, `no new ## section round ${round}`);
+      await repo.updateNote(n.path, { summary: '第三次' });
+    }
+  });
+}
+
+// Four-level preview: the AI merge writes the preview from the same reply (new card and merge into the parent).
+const MERGE_PREVIEW = '合併後的收斂內容，比摘要詳細。\n\n| 項目 | 值 |\n| --- | --- |\n| a | 1 |';
+integrationTest('AI merge with a preview: the new card gets the AI preview from the same reply, one ask, and undo and redo restore it with the card', async () => {
+  const h = await aiMergeHarness(); const answer = h.answer;
+  h.answer = async (...args) => ({ ...(await answer(...args)), preview: MERGE_PREVIEW });
+  const { began, task } = await h.begin(); assert.equal(began, true); await h.untilSettled(task);
+  assert.equal(h.asks.length, 1, 'one AI call');
+  assert.equal(h.asks[0].context.notePreview, true);
+  const merged = await h.mergedNode('AI merged'); const note = await h.repo.readNote(merged.path);
+  assert.equal(note.summary, 'Merged one-liner'); assert.equal(note.preview, MERGE_PREVIEW);
+  assert.match(note.previewAutoHash, /^v1:/);
+  assert.equal(h.view.history.undoEntry.label, 'Merge topics');
+  await h.view.travel(false);
+  assert.equal(await h.mergedNode('AI merged'), undefined, 'undo removes the merged card');
+  await h.view.travel(true);
+  const again = await h.repo.readNote((await h.mergedNode('AI merged')).path);
+  assert.equal(again.preview, MERGE_PREVIEW); assert.equal(again.previewAutoHash, note.previewAutoHash);
+});
+integrationTest('AI merge with a preview, parent mode: the parent card gets the AI preview', async () => {
+  const h = await aiMergeHarness(); await parentOf(h);
+  const answer = h.answer; h.answer = async (...args) => ({ ...(await answer(...args)), preview: MERGE_PREVIEW });
+  const snapshot = parentSnapshot(h);
+  assert.equal(await h.view.startMergeDraft('Parent', snapshot, () => {}, new AbortController().signal), true);
+  await h.untilSettled(h.view.mergeDrafts.tasks.get(h.path));
+  const note = await h.repo.readNote(h.parent.path);
+  assert.equal(note.summary, 'Merged one-liner'); assert.equal(note.preview, MERGE_PREVIEW);
+});
+integrationTest('AI merge without a usable preview: a reply with no preview writes the summary as the preview, as before', async () => {
+  const h = await aiMergeHarness();
+  const { task } = await h.begin(); await h.untilSettled(task);
+  const note = await h.repo.readNote((await h.mergedNode('AI merged')).path);
+  assert.equal(note.preview, 'Merged one-liner');
+});

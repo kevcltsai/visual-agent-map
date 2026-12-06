@@ -259,3 +259,23 @@ test('merge drafts (V3.3 #04): the chat turn\'s attachments join the map sources
     assert.equal(w.writes.length, 1);
   }
 });
+
+test('merge drafts: the merge request and its repair ask for a preview, the supplement request does not', async () => {
+  const mapGroup = { id: 'map-source', name: 'Map sources', location: '', documents: [{ path: 'S.md', content: 's' }] };
+  let calls = 0;
+  const w = world({ mapGroups: [mapGroup], check: () => (calls++ === 0 ? FAILING : { ok: true, missing: [], added: [] }) });
+  const task = newTask('map.md');
+  w.drafts.start(task, () => {});
+  await flush();
+  w.asks[0].resolve(RESULT);
+  await flush();
+  w.asks[1].resolve({ ...RESULT, preview: 'repaired preview' });
+  await flush();
+  w.asks[2].resolve({ ...RESULT, detail: 'supplement' });
+  await task.run;
+  assert.equal(w.asks.length, 3, 'merge, one repair, one supplement: no extra call');
+  assert.equal(w.asks[0].context.notePreview, true, 'the merge request asks for a preview');
+  assert.equal(w.asks[1].context.notePreview, true, 'the repair keeps it: its result replaces the draft');
+  assert.equal(w.asks[2].context.notePreview, undefined, 'the supplement request does not');
+  assert.equal(w.writes[0][1].preview, 'repaired preview');
+});

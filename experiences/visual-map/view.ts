@@ -283,6 +283,7 @@ import {
   type ResearchAllLeafOutcome,
   type ResearchAllPorts
 } from "./research-all";
+import { basisIds, isFinalQuestion, withRootFallback, type BasisLink } from "./question-plan";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
 import { SidePanelRoom, type SideDock } from "./living-editor-room";
@@ -494,6 +495,7 @@ import {
   bottomUpOrder,
   buildSubtreeOutline,
   integrationCalls,
+  OUTLINE_MAX_CHARS,
   quickOrder,
   subtreeOutlineText,
   subtreeStats,
@@ -18828,7 +18830,7 @@ export class VisualAgentMapView extends ItemView {
       return false;
     }
     const userTurn: TopicChatTurn = { role: "user", kind, text };
-    if (kind === "synthesize" && !map.nodes.some(item => item.parentId === node.id)) {
+    if (kind === "synthesize" && !this.basisNodes(node.id).length) {
       entry.session.turns.push(userTurn, { role: "ai", text: t("ui.topic_chat_no_children") });
       const quickId = this.newTopicTurnId();
       const quickAt = new Date().toISOString();
@@ -22492,6 +22494,7 @@ export class VisualAgentMapView extends ItemView {
       if (controller.signal.aborted) return void new Notice(t("ui.research_all_stopped_0_1_2", 0, 0, 0));
       const ports: ResearchAllPorts = {
         nodes: () => this.subtreePlanNodes(),
+        relations: () => this.basisRelations(),
         live,
         research: (ids, signal) =>
           new Promise<ResearchAllLeafOutcome>(resolve => {
@@ -22587,7 +22590,7 @@ export class VisualAgentMapView extends ItemView {
       }
     };
     try {
-      const plan = planResearchAll(this.subtreePlanNodes());
+      const plan = planResearchAll(this.subtreePlanNodes(), this.basisRelations());
       // Leaves are confirmed by the batch itself (once per model); a plan with parents only asks for the current model here.
       if (plan.leafIds.length) await run();
       else await this.plugin.confirmAiUsage(this.currentModelId(), run);
@@ -23355,7 +23358,7 @@ export class VisualAgentMapView extends ItemView {
       failed(t("ui.no_mind_map_is_available"));
       return;
     }
-    const children = this.map.nodes.filter(item => item.parentId === node.id);
+    const children = this.basisNodes(node.id);
     await this.plugin.topicRuns.start(node.path, "integrateDirection", {
       map: () => this.map ?? undefined,
       runOnce: options.runOnce,
@@ -23412,6 +23415,45 @@ export class VisualAgentMapView extends ItemView {
       }
     });
   }
+  /** Whether this card is the map's final-question card (see question-plan.ts `isFinalQuestion`). */
+  private isFinalQuestionId(id: string): boolean {
+    const note = this.notes.get(id);
+    return (
+      !!this.map &&
+      this.map.bookPipeline === undefined &&
+      isFinalQuestion(note && { ...note, aiCard: isAiCard(note) }, false)
+    );
+  }
+  /** The map's links plus, for a final question with nothing linked to it, a link to the root of every other tree. */
+  private basisRelations(): BasisLink[] {
+    const nodes = this.subtreePlanNodes();
+    let relations: BasisLink[] = [...(this.map?.topicRelations ?? [])];
+    for (const node of this.map?.nodes ?? [])
+      if (node.parentId === null && this.isFinalQuestionId(node.id))
+        relations = withRootFallback(nodes, relations, node.id);
+    return relations;
+  }
+  /** The cards an integration of this card reads: its subtopics and the cards it derives from or that support it. */
+  private basisNodes(id: string): MapNode[] {
+    const live = this.map;
+    if (!live) return [];
+    return basisIds(this.subtreePlanNodes(), this.basisRelations(), id).flatMap(other => {
+      const found = live.nodes.find(item => item.id === other);
+      return found ? [found] : [];
+    });
+  }
+  /** The outline of each cited tree of a final question, sharing the one outline limit. */
+  private citedTreeOutlines(id: string): string[] {
+    if (!this.isFinalQuestionId(id)) return [];
+    const nodes = this.subtreePlanNodes();
+    const cited = basisIds(nodes, this.basisRelations(), id).filter(other =>
+      nodes.some(n => n.id === other && n.parentId !== id)
+    );
+    return cited.flatMap(other => {
+      const text = subtreeOutlineText(buildSubtreeOutline(nodes, other, Math.floor(OUTLINE_MAX_CHARS / cited.length)));
+      return text ? [`${nodes.find(n => n.id === other)?.title ?? ""}\n${text}`] : [];
+    });
+  }
   /** The map's nodes as the subtree plan reads them (title and summary from the note; a note not loaded counts as not researched). */
   private subtreePlanNodes(): PlanNode[] {
     return (this.map?.nodes ?? []).map(item => {
@@ -23440,10 +23482,9 @@ export class VisualAgentMapView extends ItemView {
     const map = this.map;
     const mapPath = this.path,
       mapId = map.id;
-    const children = map.nodes.filter(item => item.parentId === node.id);
+    const children = this.basisNodes(node.id);
     const childIds = (): string =>
-      (this.map?.nodes ?? [])
-        .filter(item => item.parentId === node.id)
+      this.basisNodes(node.id)
         .map(item => item.id)
         .sort()
         .join("|");
@@ -23481,7 +23522,7 @@ export class VisualAgentMapView extends ItemView {
         if (!children.length && !selectedSources.some(group => group.documents.length))
           return t("ui.the_selected_sources_contain_no_markdown_content_to_synthesi");
         const language = this.plugin.settings.language;
-        task = direction || synthesisGoalTask(language);
+        task = direction || (this.isFinalQuestionId(node.id) ? note.prompt : "") || synthesisGoalTask(language);
         const run = await this.detailTemplateFor(
           node,
           options?.noteStyle,
@@ -23514,9 +23555,12 @@ export class VisualAgentMapView extends ItemView {
           tone: run.toneText ? { toneText: run.toneText } : {},
           style: run.contextFields
         };
-        const outlineText = options?.subtreeIntegration
-          ? subtreeOutlineText(buildSubtreeOutline(this.subtreePlanNodes(), node.id))
-          : "";
+        const outlineText = [
+          options?.subtreeIntegration ? subtreeOutlineText(buildSubtreeOutline(this.subtreePlanNodes(), node.id)) : "",
+          ...this.citedTreeOutlines(node.id)
+        ]
+          .filter(Boolean)
+          .join("\n\n");
         return withThinkingOrigin(
           {
             title: note.title,
@@ -29390,7 +29434,7 @@ export class VisualAgentMapView extends ItemView {
     const turnGroups = this.chatTurnReferences;
     if (nodes.length === 1) {
       const node = nodes[0];
-      if (!map.nodes.some(item => item.parentId === node.id)) return skipped("ui.map_chat_skip_no_children");
+      if (!this.basisNodes(node.id).length) return skipped("ui.map_chat_skip_no_children");
       const task = this.plugin.topicRuns.syntheses(this).topics.get(node.path);
       if (
         this.plugin.topicRuns.isBusy(node.path) ||

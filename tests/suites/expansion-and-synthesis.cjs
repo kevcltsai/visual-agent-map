@@ -1069,6 +1069,60 @@ integrationTest('the retry of a failed subtree-chain step keeps the fresh defaul
   await until(() => f.contexts.length === 2 && !f.view.plugin.topicRuns.syntheses(f.view).topics.has(f.parent.path));
   assert.equal(f.contexts[1].updateMode, 'fresh'); assert.ok(f.contexts[1].subtreeOutline);
 });
+// A card cited from another tree is a source of the integration, and its edit during the run discards the result.
+async function citedFixture(ask) {
+  const f = await backgroundSynthesisFixture(ask ? call => ask(call, f) : async () => f.draftResult);
+  const map = f.view.map;
+  const cited = await f.repo.createNote('Cited', 'model-a', map, f.view.path, 'workspace'); map.nodes.push(cited);
+  map.topicRelations = [{ kind: 'derives_from', from: f.parent.id, to: cited.id }];
+  await f.repo.saveMap(f.view.path, map);
+  await f.repo.updateNote(cited.path, { status: 'completed', summary: 'Cited summary', detail: 'Cited finding.' });
+  f.view.notes = new Map(await Promise.all(map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)])));
+  return { ...f, cited };
+}
+integrationTest('a card cited from another tree is read as a source of the integration, beside the subtopics', async () => {
+  const f = await citedFixture();
+  await f.view.integrateChildren(f.parent, f.options(), 'Integrate', () => {}, m => assert.fail(m));
+  const documents = f.contexts[0].referenceGroups.flatMap(group => group.documents.map(doc => doc.path));
+  assert.ok(documents.includes(f.cited.path), documents.join('|'));
+  assert.ok(documents.some(path => path.includes('Child') || path !== f.cited.path), 'the subtopic is still a source');
+});
+integrationTest('a cited card edited while the integration runs discards the result and writes nothing', async () => {
+  const f = await citedFixture(async (_call, self) => { await self.repo.updateNote(self.cited.path, { summary: 'Edited meanwhile' }); return self.draftResult; });
+  const failures = [];
+  await f.view.integrateChildren(f.parent, f.options(), 'Integrate', () => assert.fail('wrote'), m => failures.push(m));
+  assert.equal(failures.length, 1, 'the run reports the change');
+  assert.equal((await f.repo.readNote(f.parent.path)).detail, 'Existing knowledge');
+});
+integrationTest('a card with no subtopics but a cited card is integrated; with neither it is refused as before', async () => {
+  const f = await citedFixture();
+  const map = f.view.map;
+  map.nodes = map.nodes.filter(item => item.parentId !== f.parent.id);
+  f.view.notes = new Map([...f.view.notes].filter(([id]) => map.nodes.some(item => item.id === id)));
+  assert.equal(f.view.basisNodes(f.parent.id).length, 1);
+  map.topicRelations = [];
+  assert.equal(f.view.basisNodes(f.parent.id).length, 0);
+});
+integrationTest('a final question with no subtopics and no direction still proposes directions from the other trees; an ordinary childless card is refused', async () => {
+  const f = await citedFixture();
+  const map = f.view.map;
+  map.nodes = map.nodes.filter(item => item.parentId !== f.parent.id);
+  map.topicRelations = [];
+  const reload = async () => { f.view.notes = new Map(await Promise.all(map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)]))); };
+  await reload();
+  let failure = '';
+  await f.view.proposeIntegrationDirections(f.parent, f.options(), () => {}, m => { failure = m; });
+  assert.match(failure, /Nothing to synthesize yet|choose another/i, 'an ordinary childless card is refused');
+  assert.equal(f.contexts.length, 0);
+  await f.repo.updateNote(f.parent.path, { prompt: 'Which one?' });
+  await reload();
+  f.view.notes.get(f.parent.id).topicKind = 'conclusion';
+  failure = '';
+  await f.view.proposeIntegrationDirections(f.parent, f.options(), () => {}, m => { failure = m; });
+  assert.doesNotMatch(failure, /Nothing to synthesize yet/, 'not the refusal');
+  assert.ok(f.contexts.length >= 1, 'the model was asked');
+  assert.ok(f.contexts[0].referenceGroups.flatMap(group => group.documents.map(doc => doc.path)).includes(f.cited.path));
+});
 integrationTest('a one-level subtree sends no outline; the direct subtopics travel as before', async () => {
   const f = await backgroundSynthesisFixture(async () => f.draftResult);
   await f.view.integrateChildren(f.parent, f.options(), 'Integrate', () => {}, m => assert.fail(m));

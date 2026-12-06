@@ -383,7 +383,7 @@ test('batchPlanModes: a parent integrates when a direct child is in the batch or
   const m = S.batchPlanModes(tree, ['p', 'l1', 'q', 'r'], new Set(['m1']));
   assert.deepEqual(plain([...m]), [['p', 'integrate'], ['l1', 'research'], ['q', 'integrate'], ['r', 'integrate']]);
   const alone = S.batchPlanModes(tree, ['p', 'l1'], new Set());
-  assert.equal(alone.get('p'), 'research'.replace('research', 'integrate'), 'l1 is a direct child in the batch');
+  assert.equal(alone.get('p'), 'integrate', 'l1 is a direct child in the batch');
   assert.equal(S.batchPlanModes(tree, ['q', 'p'], new Set()).get('q'), 'research', 'no child of q is in the batch or researched');
 });
 

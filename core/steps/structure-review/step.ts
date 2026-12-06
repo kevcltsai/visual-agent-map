@@ -11,7 +11,12 @@ import template from "./prompt.md";
 export type AiStructureSuggestionKind = "strengthen" | "reduce" | "move" | "merge";
 /** A suggestion in the review window: the four above, plus a title suggestion read from a researched note (never asked of the AI here). */
 export type StructureSuggestionKind = AiStructureSuggestionKind | "rename";
-export const STRUCTURE_SUGGESTION_KINDS: readonly AiStructureSuggestionKind[] = ["strengthen", "reduce", "move", "merge"];
+export const STRUCTURE_SUGGESTION_KINDS: readonly AiStructureSuggestionKind[] = [
+  "strengthen",
+  "reduce",
+  "move",
+  "merge"
+];
 export const STRUCTURE_REVIEW_MAX_SUGGESTIONS = 12;
 export const STRUCTURE_REVIEW_TOKEN_BUDGET = 32_000;
 const SUMMARY_LIMIT = 240;

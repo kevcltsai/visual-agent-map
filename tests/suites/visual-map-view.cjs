@@ -5207,3 +5207,77 @@ integrationTest('Aa reading size: styleNodeLeaf adds one header action to a VAM 
   assert.equal(view.actions[1].removed, 1, 'unload removes it');
   assert.equal(body['--vam-read-scale'], '', 'unload clears the body variable');
 });
+
+// ---- packet 1-ii: the title suggestion block on a card and the status bar (DOM level) ----
+const tsNotes = (extra = {}) => heNotes([['fact', {}], ['hyp', {}], ['other', {}]].map(([id, more]) => [id, { titleSuggestion: { title: `New ${id}`, reason: `Why ${id}.`, for: id.toUpperCase() }, ...more, ...(extra[id] ?? {}) }]));
+function tsCard(options = {}) {
+  const f = heFixture({ notes: tsNotes(options.notes) });
+  options.setup?.(f.view);
+  f.view.stageEl = hePatch(dom.element('stage')); f.view.cardEls = new Map();
+  const resolved = []; f.view.resolveTitleSuggestionOnCard = (n, note, suggestion, apply) => resolved.push([n.id, suggestion.title, apply]);
+  f.view.whenEditing = work => work();
+  const target = f.view.map.nodes.find(n => n.id === (options.id ?? 'fact'));
+  f.view.renderNode(target);
+  const card = f.view.stageEl.children[0];
+  const block = dom.find(card, i => dom.hasCls(i, 'vam-card-title-suggestion'));
+  return { ...f, card, block, resolved, node: target };
+}
+integrationTest('1-ii card: a pending title suggestion shows between the title and the summary with Apply and Keep buttons that name the card', () => {
+  const c = tsCard({ notes: { fact: { summary: 'A summary' } } });
+  assert.ok(c.block, 'the block is drawn');
+  assert.deepEqual(dom.texts(c.block), ['Suggested title: New fact', 'Why fact.', 'Apply', 'Keep title']);
+  assert.deepEqual(dom.findAll(c.block, i => i.tag === 'button').map(b => b.attrs['aria-label']), ['Apply title suggestion: FACT', 'Keep title: FACT']);
+  assert.equal(dom.find(c.card, i => dom.hasCls(i, 'vam-card-title-suggestion-title')) !== undefined, true);
+  const kids = c.card.children, at = predicate => kids.findIndex(k => predicate(k) || dom.find(k, predicate));
+  const blockAt = kids.indexOf(c.block);
+  const summaryAt = at(i => i.text === 'A summary');
+  assert.ok(blockAt >= 0 && (summaryAt < 0 || blockAt < summaryAt), `the block sits before the summary (block ${blockAt}, summary ${summaryAt})`);
+  assert.equal(tsCard({ notes: { fact: { titleSuggestion: undefined } } }).block, undefined, 'no suggestion, no block');
+  assert.equal(tsCard({ notes: { fact: { titleSuggestion: { title: 'Old', reason: 'r', for: 'Earlier title' } } } }).block, undefined, 'a suggestion made for another title is not shown');
+});
+integrationTest('1-ii card: the buttons act without selecting or dragging the card, and call apply or keep', () => {
+  const c = tsCard();
+  let cardClicks = 0; c.card.addEventListener('click', () => { cardClicks++; });
+  const [apply, keep] = dom.findAll(c.block, i => i.tag === 'button');
+  apply.click(); keep.click();
+  assert.equal(cardClicks, 0, 'the click does not reach the card');
+  assert.equal(c.view.selection.state.selected ?? null, null, 'the card is not selected');
+  assert.deepEqual(c.resolved, [['fact', 'New fact', true], ['fact', 'New fact', false]]);
+});
+integrationTest('1-ii card: the block is hidden in multi-select, when AI-locked, and while the card has a run or the map is researched', () => {
+  assert.ok(tsCard().block, 'control: shown');
+  assert.equal(tsCard({ setup: view => { view.selection.toggleMultiSelect(); } }).block, undefined, 'multi-select');
+  assert.equal(tsCard({ notes: { fact: { aiLocked: true } } }).block, undefined, 'AI-locked');
+  assert.equal(tsCard({ setup: view => { view.plugin.topicRuns.isBusy = path => path === 'fact.md'; } }).block, undefined, 'a run on the card');
+  assert.equal(tsCard({ setup: view => { view.plugin.topicRuns.isBusy = path => path === 'fact.md'; }, id: 'hyp' }).block !== undefined, true, 'a run on another card does not hide it');
+  assert.equal(tsCard({ setup: view => { view.startingTasks.set('fact.md', new AbortController()); } }).block, undefined, 'a run starting on the card');
+  assert.equal(tsCard({ setup: view => { view.researchAllRuns.isRunning = () => true; } }).block, undefined, 'Research All');
+  assert.equal(tsCard({ setup: view => { view.presentation = {}; } }).block, undefined, 'a presentation');
+});
+function tsBar(options = {}) {
+  const f = heFixture({ notes: tsNotes(options.notes) });
+  f.view.path = `${DEFAULT_SETTINGS.topicsFolder}/m/Map.md`;
+  options.setup?.(f.view);
+  let renders = 0; f.view.render = () => { renders++; };
+  let opened = 0; f.view.openTitleSuggestions = () => { opened++; };
+  const bar = () => { const parent = hePatch(dom.element('bars')); f.view.renderBackgroundBars(parent); return parent; };
+  return { ...f, bar, renders: () => renders, opened: () => opened };
+}
+const tsReview = parent => dom.find(parent, i => i.tag === 'button' && /^Review \d+ title suggestions$/.test(i.text));
+integrationTest('1-ii status bar: appears at two waiting suggestions, not at one (locked cards do not count), opens the review, and stays hidden after closing', () => {
+  const two = tsBar({ notes: { other: { titleSuggestion: undefined } } });
+  const shown = two.bar();
+  assert.ok(tsReview(shown), 'two: the bar is shown');
+  assert.match(dom.texts(shown).join('|'), /Title suggestions\|2 card titles do not match their research/);
+  tsReview(shown).click(); assert.equal(two.opened(), 1);
+  dom.find(shown, i => i.tag === 'button' && i.text === '×').click();
+  assert.equal(two.renders(), 1, 'closing repaints');
+  assert.equal(tsReview(two.bar()), undefined, 'closed: stays hidden on the next paint');
+  const one = tsBar({ notes: { hyp: { titleSuggestion: undefined }, other: { titleSuggestion: undefined } } });
+  assert.equal(tsReview(one.bar()), undefined, 'one: no bar');
+  const lockedOne = tsBar({ notes: { other: { titleSuggestion: undefined }, hyp: { aiLocked: true } } });
+  assert.equal(tsReview(lockedOne.bar()), undefined, 'two suggestions but one card is locked: only one can be applied, no bar');
+  const three = tsBar();
+  assert.match(dom.texts(three.bar()).join('|'), /3 card titles do not match/);
+  assert.equal(tsReview(tsBar({ setup: view => { view.researchAllRuns.isRunning = () => true; } }).bar()), undefined, 'Research All holds the map: no bar');
+});

@@ -2424,6 +2424,8 @@ export const en = {
   "ui.style_folder_backup_notes": "Notes",
   "ui.writeback_top_failed":
     "Could not add the new findings without touching your existing text, so the note was left as it is.",
+  "ui.writeback_top_nothing_added":
+    "The AI's reply had nothing that could be added to this note, so the note was left as it is. You can run it again.",
   "ui.writeback_backup_failed": "Could not save a backup of the note, so the note was left as it is.",
   "ui.recipe_key_structure": "structure",
   "ui.recipe_key_voice": "voice",

@@ -54,7 +54,10 @@ function linkTokens(line: string, wanted: (keys: string[]) => boolean): string[]
 /** Links whose own brackets say where they end: they are carried whole, whatever is in them. */
 const DELIMITED = /!?\[\[[^\]]+\]\]|!?\[[^\]]*\]\((?:[^()]|\([^()]*\))+\)|<https?:\/\/[^\s<>]+>/g;
 
-/** The links of a line in order: the text to carry, and every address it may stand for (the two readings of a bare address). */
+/**
+ * The links of a line in order: the text to carry ("" when the address is uncertain), and every address it may stand for (the
+ * two readings of a bare address).
+ */
 function lineLinks(line: string): { index: number; text: string; keys: string[] }[] {
   const found: { index: number; text: string; keys: string[] }[] = [];
   const rest = line.replace(DELIMITED, (token, index: number) => {
@@ -62,12 +65,13 @@ function lineLinks(line: string): { index: number; text: string; keys: string[] 
     return " ".repeat(token.length);
   });
   // A bare address before Chinese text: the shorter reading, so the sentence (and its old figure) is not carried as address.
-  // Chinese right after a slash, up to a space or the line end and without a digit, is a path (`/wiki/咖啡`) and stays.
-  for (const { raw, index, readings } of findUrls(rest)) {
+  // Chinese right after a slash is a path (`/wiki/咖啡`) and stays. With a digit in it, it may be a path (`/2024年`) or a
+  // sentence with an old figure (`/租金50000元`): not carried.
+  for (const { index, readings } of findUrls(rest)) {
     const [full, short = full] = readings;
-    const isPath =
-      short.endsWith("/") && !/\d/.test(full.slice(short.length)) && /^(?:\s|$)/.test(rest.slice(index + raw.length));
-    found.push({ index, text: `<${isPath ? full : short}>`, keys: readings.flatMap(keysOf) });
+    const path = short.endsWith("/") ? full.slice(short.length) : "";
+    const text = /\d/.test(path) ? "" : `<${short}${path}>`;
+    found.push({ index, text, keys: readings.flatMap(keysOf) });
   }
   return found.sort((a, b) => a.index - b.index);
 }
@@ -78,7 +82,7 @@ function carriedLinks(previousTexts: string[], nextTexts: string[]): string[] {
   const have = new Set(links(nextTexts).flatMap(link => link.keys));
   const lines: string[] = [];
   for (const { text, keys } of links(previousTexts)) {
-    if (!keys.length || keys.some(key => have.has(key))) continue;
+    if (!text || !keys.length || keys.some(key => have.has(key))) continue;
     for (const key of keys) have.add(key);
     lines.push(`- ${text}`);
   }

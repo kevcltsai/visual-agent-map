@@ -1036,6 +1036,7 @@ export class TopicRuns {
               oldDetail: latest.detail,
               // Appended on top: the old Detail stays, so an image it has is not embedded again.
               aiDetail: intakeAiMarkdown(draft, { kind: "task-detail", seenImages: imageKeysIn(latest.detail) }),
+              planned: !!context.planBrief,
               summary,
               template: detailTemplate,
               language: noteLanguage,
@@ -1293,6 +1294,8 @@ export class TopicRuns {
     path: string;
     oldDetail: string;
     aiDetail: string;
+    /** top: see {@link WritebackInput.planned}. */
+    planned?: boolean;
     summary: string;
     template: DetailTemplate;
     language: NoteLanguage;
@@ -1308,6 +1311,7 @@ export class TopicRuns {
       mode,
       oldDetail: input.oldDetail,
       aiDetail: input.aiDetail,
+      ...(input.planned ? { planned: true } : {}),
       summary: input.summary,
       template: input.template,
       language: input.language
@@ -1315,7 +1319,9 @@ export class TopicRuns {
     const compose = this.ports.composeWriteback ?? composeWriteback;
     if (mode !== "fresh") {
       const composed = compose({ ...base, now: new Date() });
-      return composed.ok ? composed : { ok: false, message: t("ui.writeback_top_failed") };
+      if (composed.ok) return composed;
+      const nothing = composed.reason === "nothing_added";
+      return { ok: false, message: t(nothing ? "ui.writeback_top_nothing_added" : "ui.writeback_top_failed") };
     }
     const stopped = { ok: false as const, message: t("ui.research_stopped_existing_content_was_preserved") };
     const failed = { ok: false as const, message: t("ui.writeback_backup_failed") };
@@ -1616,6 +1622,7 @@ export class TopicRuns {
             path,
             oldDetail: latest.detail,
             aiDetail,
+            planned: !!writeContext.planBrief,
             summary: result.summary,
             template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
             language: writeLanguage,

@@ -2284,6 +2284,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.style_folder_backup": "備份",
   "ui.style_folder_backup_notes": "筆記",
   "ui.writeback_top_failed": "無法在不動到現有文字的情況下加入新發現，所以沒有更動筆記。",
+  "ui.writeback_top_nothing_added": "AI 的回覆沒有可以加進這份筆記的內容，所以沒有更動筆記。可以再執行一次。",
   "ui.writeback_backup_failed": "無法備份這份筆記，所以沒有更動筆記。",
   "ui.recipe_key_structure": "段落結構",
   "ui.recipe_key_voice": "寫作口吻",

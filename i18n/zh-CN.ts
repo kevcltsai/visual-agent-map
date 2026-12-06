@@ -2282,6 +2282,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.style_folder_backup": "备份",
   "ui.style_folder_backup_notes": "笔记",
   "ui.writeback_top_failed": "无法在不动到现有文字的情况下加入新发现，所以没有更改笔记。",
+  "ui.writeback_top_nothing_added": "AI 的回复没有可以加入这份笔记的内容，所以没有更改笔记。可以再运行一次。",
   "ui.writeback_backup_failed": "无法备份这份笔记，所以没有更改笔记。",
   "ui.recipe_key_structure": "段落结构",
   "ui.recipe_key_voice": "写作口吻",

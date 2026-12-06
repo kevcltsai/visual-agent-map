@@ -204,7 +204,7 @@ for (const [name, act, reason] of dropped) test(`${name} during the proofread: t
   h = await harness({ script: { proof: () => proofReply(check()), fix: async () => { await act(h); return fixReply(); } } });
   await h.run();
   assert.deepEqual(JSON.parse(JSON.stringify(h.log.done[0].proof.skipped)), { phase: 'fix', reason });
-  if (reason !== 'gone') { const raw = h.raw(); assert.ok(!raw.includes('1503'), 'the fix is not written'); assert.ok(raw.includes('1530')); }
+  if (reason !== 'gone') { const raw = h.raw(); assert.ok(!raw.includes('built in 1503'), 'the fix is not written'); assert.ok(raw.includes('built in 1530')); }
   assert.equal(h.log.done.length, 1, 'the research still succeeded');
 });
 

@@ -2237,6 +2237,8 @@ export const en = {
   "detail.full_text_reason_status": "the address of {0} returned no file",
   "detail.full_text_reason_not_text": "{0} is not a text file",
   "detail.full_text_reason_too_large": "{0} is over the 200 KB limit and was not inserted",
+  "detail.full_text_reason_search_only":
+    "this run carried your reference documents, so web pages could not be opened; run it without data sources to get the original file",
   "detail.full_text_reason_no_url":
     "the AI did not open a raw file address this time (only GitHub files are supported)",
   "research.full_text":

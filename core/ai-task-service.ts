@@ -348,7 +348,8 @@ export class AiTaskService {
           : webEnabled && (context.mode === undefined || context.mode === "task" || context.mode === "decompose")
             ? { webSearchOnly: true, optionalWebSearch: true }
             : {}),
-        ...(context.searchOnly ? { webFetch: false } : {}),
+        // Codex honours webFetch only on its web-only thread, so both are set.
+        ...(context.searchOnly ? { webSearchOnly: true, optionalWebSearch: !requiresWeb, webFetch: false } : {}),
         onAccepted: accepted,
         // Search depth guides investigation; it does not impose a per-task query cap.
         // Codex uses 0 as no steering budget; Claude receives webSearch separately.
@@ -442,7 +443,7 @@ export class AiTaskService {
         countsWeb && context.searchOnly ? [...pagesOpened, ...searchedUrlsFromEvents(webEvents)] : pagesOpened;
       if (shape.argumentEvidenceNeedIds !== undefined)
         result.evidence = {
-          openedUrls,
+          openedUrls: pagesOpened,
           searchQueries: searchQueriesFromEvents(webEvents)
         };
       // A YouTube embed stays only when this call opened that video's page or the user pasted it (the task text or their own text
@@ -605,7 +606,8 @@ export class AiTaskService {
           files,
           outputLanguage,
           top ? [] : priorFullText.blocks,
-          requested
+          requested,
+          context.searchOnly
         );
       }
       if (signal?.aborted) throw cancelled();

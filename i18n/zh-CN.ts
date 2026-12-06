@@ -2114,6 +2114,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "detail.full_text_reason_status": "{0} 的网址没有返回文件",
   "detail.full_text_reason_not_text": "{0} 不是文本文件",
   "detail.full_text_reason_too_large": "{0} 超过 200 KB 上限，没有放入",
+  "detail.full_text_reason_search_only":
+    "这次带有你的参考资料，为避免内容外流不能打开网页；拿掉资料来源再研究一次就能取得原始文件",
   "detail.full_text_reason_no_url": "这次 AI 没有打开可直接下载的原始文件网址（目前只支持 GitHub 文件）",
   "research.full_text":
     "用户要的是文件原文全文。用网页工具直接打开那个文件；GitHub 文件用原始文件网址（https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>）。回复后 VAM 会自己抓那份原始文件，逐字放入并附网址。不要自己转贴文件内容，也不可把摘要写成全文；只有摘要就写明是摘要。",

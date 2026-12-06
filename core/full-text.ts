@@ -219,7 +219,8 @@ export function attachFullText(
   files: readonly FullTextFile[],
   language: ContentLanguage,
   prior: readonly PriorFullText[] = [],
-  requested = true
+  requested = true,
+  searchOnly = false
 ): string {
   const stripped = detail.replace(blockPattern(), "").replace(noticePattern(), "").replace(placeholderPattern(), "");
   const fetched = files.filter((file): file is Extract<FullTextFile, { ok: true }> => file.ok);
@@ -232,7 +233,7 @@ export function attachFullText(
   if (requested && !parts.length) {
     const why = failed.length
       ? failed.map(file => translateNote(language, `detail.full_text_reason_${file.reason}`, file.name)).join("；")
-      : translateNote(language, "detail.full_text_reason_no_url");
+      : translateNote(language, searchOnly ? "detail.full_text_reason_search_only" : "detail.full_text_reason_no_url");
     parts.push(`${prefix}${translateNote(language, "detail.full_text_missing", why)}`);
   } else {
     for (const file of failed)

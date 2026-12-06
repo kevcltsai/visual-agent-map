@@ -1033,6 +1033,9 @@ integrationTest('A web research, expansion or brief research that carries refere
       assert.equal('webFetch' in without.main.options, false, `${model} ${kind}: without documents pages can be opened`);
       assert.equal(without.main.prompt.includes('web pages cannot be opened'), false);
     }
+    const whole = await ask(model, { ...quickBase, sourceContext: undefined, ...aiModeOptions('research'), task: '把 SKILL.md 全文放進去', outputLanguage: 'zh-TW', referenceGroups });
+    assert.ok(whole.result.detail.includes('全文未取得：這次帶有你的參考資料'), `${model}: a full-text request says why the file is missing`);
+    assert.equal(whole.main.prompt.includes(load('i18n.ts').translate('zh-TW', 'research.full_text')), false, `${model}: it is not told to open the file`);
     const expansion = await ask(model, { ...quickBase, sourceContext: undefined, ...aiModeOptions('research'), mode: 'decompose', referenceGroups }).catch(error => assert.fail(String(error)));
     assert.equal(expansion.main.options.webFetch, false, `${model}: an expansion too`);
   }

@@ -2116,6 +2116,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "detail.full_text_reason_status": "{0} 的網址沒有回傳檔案",
   "detail.full_text_reason_not_text": "{0} 不是文字檔",
   "detail.full_text_reason_too_large": "{0} 超過 200 KB 上限，沒有放入",
+  "detail.full_text_reason_search_only":
+    "這次帶有你的參考資料，為避免內容外流不能開啟網頁；拿掉資料來源再研究一次就能取得原始檔",
   "detail.full_text_reason_no_url": "這次 AI 沒有打開可直接下載的原始檔網址（目前只支援 GitHub 檔案）",
   "research.full_text":
     "使用者要的是檔案原文全文。用網頁工具直接打開那個檔案；GitHub 檔案用原始檔網址（https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>）。回覆後 VAM 會自己抓那份原始檔，逐字放入並附網址。不要自己轉貼檔案內容，也不可把摘要寫成全文；只有摘要就寫明是摘要。",

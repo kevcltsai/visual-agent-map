@@ -771,11 +771,10 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         )
       ]
     };
-    // Built twice: the Notes group holds the page, the quality group links to the same page content (no settings moved).
-    const noteStylePage = (desc: string): SettingDefinitionPage => ({
+    const noteStylePage: SettingDefinitionPage = {
       type: "page",
       name: t("ui.note_style"),
-      desc,
+      desc: t("ui.settings_note_style_page_desc"),
       displayValue: () => this.noteStyleValue(),
       status: () => this.noteStyleStatus(),
       items: [
@@ -814,7 +813,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           ]
         }
       ]
-    });
+    };
     const advancedPage: SettingDefinitionPage = {
       type: "page",
       name: t("ui.settings_advanced_name"),
@@ -1115,7 +1114,10 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
               setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_diagrams_cost") });
             }
           },
-          noteStylePage(`${t("ui.settings_quality_note_style_desc")} ${t("ui.settings_quality_note_style_cost")}`),
+          {
+            name: t("ui.settings_quality_note_style_note"),
+            render: (setting: Setting) => setting.setName(t("ui.settings_quality_note_style_note"))
+          },
           {
             name: t("ui.settings_group_book"),
             render: (setting: Setting) => setting.setName(t("ui.settings_group_book")).setHeading()
@@ -1137,7 +1139,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         type: "group",
         heading: t("ui.settings_group_notes"),
         items: [
-          noteStylePage(t("ui.settings_note_style_page_desc")),
+          noteStylePage,
           {
             name: t("ui.settings_selection_ai_name"),
             render: setting => {

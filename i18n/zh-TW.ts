@@ -2816,11 +2816,11 @@ export const zhTW: Record<TranslationKey, string> = {
     "展開議題或匯入大綱後，逐一替新議題做一次簡短研究。這是那些對話框裡勾選框的起始值，單次仍可更改。",
   "ui.settings_auto_short_research_cost": "每個新議題多一次 AI 呼叫",
   "ui.settings_max_auto_calls_name": "一次自動作業最多幾次 AI 呼叫",
-  "ui.settings_max_auto_calls_desc": "地圖對話自動套用、圖文書都照這個上限，到了就停下來問你。",
+  "ui.settings_max_auto_calls_desc": "心智圖對話自動套用、圖文書都照這個上限，到了就停下來問你。",
   "ui.settings_max_auto_calls_cost": "上限越高越能一次做完，用量也可能越多",
   "ui.settings_max_auto_calls_0": "{0} 次",
-  "ui.settings_quality_note_style_desc": "筆記的段落結構、口吻與更新方式也會影響長度和品質。點進去開筆記風格設定。",
-  "ui.settings_quality_note_style_cost": "筆記越長用量越多。",
+  "ui.settings_quality_note_style_note":
+    "筆記風格（段落結構、口吻、更新方式）也會影響長度與品質，在『筆記風格』頁設定。",
   "ui.settings_book_plan_cost": "呼叫少、輸出短",
   "ui.settings_book_write_cost": "用量最大：每章都要寫",
   "ui.settings_book_image_cost": "每章都要上網搜尋；「研究時找圖」關閉時不執行",
@@ -2976,7 +2976,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_reasoning_desc": "自動：簡單任務用 Low，複雜整合用 Medium。",
   "ui.settings_ai_task_timeout_name": "AI 任務時間上限",
   "ui.settings_ai_task_timeout_desc":
-    "研究與對話任務執行超過這個時間會被中斷，未完成的結果不會套用。圖表、圖片檢查、卡片排序這類內部小步驟有自己較短的上限，地圖對話自動作業整串最多等 30 分鐘。長任務可調高。",
+    "研究與對話任務執行超過這個時間會被中斷，未完成的結果不會套用。圖表、圖片檢查、卡片排序這類內部小步驟有自己較短的上限，心智圖對話自動作業整串最多等 30 分鐘。長任務可調高。",
   "ui.settings_ai_task_timeout_minutes_0": "{0} 分鐘",
   "ui.reading_size": "閱讀字級",
   "ui.reading_size_small": "小",

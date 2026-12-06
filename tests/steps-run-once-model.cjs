@@ -270,17 +270,17 @@ test('find images setting: aiModeOptions (topic chat, re-run, subtopic follow-up
   }
   assert.equal(aiModeOptions('standard').visualMode, 'on', 'the setting defaults to on');
 });
-test('quality group: All on / All off set find images, find videos, diagrams and reasoning together; model, time limit and the book models stay', async () => {
+test('quality group: All on / All off set find images, find videos, diagrams, reasoning, research depth and short research together; model, time limit, call limit and the book models stay', async () => {
   const { VisualAgentMapSettingTab } = load('main.ts', { obsidian });
-  const kept = { cliModel: 'claude:sonnet', aiTaskTimeoutMinutes: 45, bookPlanModel: 'claude:p', bookWriteModel: 'claude:w', bookImageModel: 'claude:i', bookProofModel: 'claude:r' };
+  const kept = { cliModel: 'claude:sonnet', aiTaskTimeoutMinutes: 45, maxAutoCalls: 600, bookPlanModel: 'claude:p', bookWriteModel: 'claude:w', bookImageModel: 'claude:i', bookProofModel: 'claude:r' };
   const plugin = { settings: { ...DEFAULT_SETTINGS, ...kept }, saveSettings: async () => {}, rereadAllViews() {} };
   const tab = { plugin, updateKeepingFocus() {} };
-  const group = () => [plugin.settings.mapChatFindImages, plugin.settings.findVideos, plugin.settings.addDiagramsAfterResearch, plugin.settings.cliReasoning];
+  const group = () => [plugin.settings.mapChatFindImages, plugin.settings.findVideos, plugin.settings.addDiagramsAfterResearch, plugin.settings.cliReasoning, plugin.settings.researchDepth, plugin.settings.autoShortResearch];
   await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, false);
-  assert.deepEqual(group(), [false, false, false, 'low']);
+  assert.deepEqual(group(), [false, false, false, 'low', 'fast', false]);
   for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All off`);
   await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, true);
-  assert.deepEqual(group(), [true, true, true, 'high']);
+  assert.deepEqual(group(), [true, true, true, 'high', 'deep', true]);
   for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All on`);
 });
 

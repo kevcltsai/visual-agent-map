@@ -1982,7 +1982,8 @@ S.integrationTest('Living Node A26: unknown ids, foreign cards, unknown fields a
   await runLivingRound(g.port, ['parent']).catch(() => {});
   assert.ok(seen.length >= 1);
   for (const { task } of seen) {
-    assert.deepEqual(Object.keys(task).sort(), ['onWebSearchEvent', 'optionalWebSearch', 'searchBudget', 'textOnly', 'timeoutMs', 'webSearch', 'webSearchOnly']);
+    assert.deepEqual(Object.keys(task).sort(), ['onWebSearchEvent', 'optionalWebSearch', 'searchBudget', 'textOnly', 'webSearch', 'webSearchOnly']);
+    assert.equal('timeoutMs' in task, false, 'the first research obeys the AI task time limit setting');
     assert.equal(task.webSearchOnly, true);
   }
 });

@@ -2282,14 +2282,14 @@ integrationTest('S7: expansion subtopic research follows the AI mode: Quick = lo
   assert.equal(stored.researchMode, 'local', 'the child note starts as Quick'); assert.equal('researchDepth' in stored, false);
   await view.startShallowResearch(parent, children, quick);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
-  assert.deepEqual(plain(runs), [{ researchMode: 'local', researchDepth: 'fast', visualMode: 'off', mapAiMode: 'quick', addCharts: false }]);
+  assert.deepEqual(plain(runs), [{ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick', addCharts: false }]);
   runs.length = 0;
   const standard = dialog('standard');
   const second = await view.createChildBatch(parent, [{ title: 'Two', task: 'Why two?', contribution: '' }], standard);
   assert.equal((await repo.readNote(second[0].path)).researchMode, 'local', 'the research, once it writes, stores the mode it ran in');
   await view.startShallowResearch(parent, second, standard);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
-  assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'fast', visualMode: 'on', mapAiMode: 'standard', addCharts: true }]);
+  assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'normal', visualMode: 'on', mapAiMode: 'standard', addCharts: true }]);
   assert.equal(view.shallowChildOptions, undefined, 'the web checkbox helper for subtopic research is gone');
 });
 

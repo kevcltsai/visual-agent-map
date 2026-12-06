@@ -2997,9 +2997,8 @@ export const en = {
   "ui.settings_max_auto_calls_desc": "Map chat auto-apply and picture books stop at this many AI calls and ask you.",
   "ui.settings_max_auto_calls_cost": "A higher limit finishes more in one go and can use more",
   "ui.settings_max_auto_calls_0": "{0} calls",
-  "ui.settings_quality_note_style_desc":
-    "How a note is structured, its tone and how it is updated also change its length and quality. Opens the note style settings.",
-  "ui.settings_quality_note_style_cost": "Longer notes use more.",
+  "ui.settings_quality_note_style_note":
+    "Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.",
   "ui.settings_book_plan_cost": "Few calls, short output",
   "ui.settings_book_write_cost": "Biggest share of usage: writes every chapter",
   "ui.settings_book_image_cost": "Searches the web per chapter; skipped when Find images is off",

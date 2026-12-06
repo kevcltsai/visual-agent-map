@@ -281,6 +281,17 @@ test('outline modal: the one-line style choice sits in the research options and 
   assert.equal('noteStyle' in none, false); assert.equal('detailTemplateId' in none, false); assert.equal('toneId' in none, false);
 });
 
+test('outline modal: the short-research box starts from the autoShortResearch setting (off without it) and its options show with it', () => {
+  for (const [initial, args] of [[false, []], [false, [false]], [true, [true]]]) {
+    const h = modalHarness();
+    const modal = new h.mod.OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, async () => {}, undefined, undefined, undefined, undefined, undefined, undefined, ...args);
+    modal.open();
+    const shallow = h.find(modal.contentEl, item => item.tag === 'input' && item.type === 'checkbox');
+    const options = h.find(modal.contentEl, item => /vam-outline-research-options/.test(item.cls));
+    assert.equal(shallow.checked, initial, `checkbox ${args}`);
+    assert.equal(options.toggled['is-hidden'], !initial, `options hidden ${args}`);
+  }
+});
 // C2 (owner decision): the vault file picker is removed; an outline is pasted or generated with AI.
 test('outline modal: copy format instructions; there is no vault file picker and the source is always pasted text', async () => {
   const h = modalHarness(); const requests = [];
@@ -314,10 +325,10 @@ integrationTest('importOutline creates the map, opens it, and starts shallow res
   await view.importOutline({ nodes, source: null, shallowResearch: true });
   assert.equal(opened.length, 2); assert.equal(researched.length, 1);
   assert.equal(researched[0].children, 2);
-  assert.deepEqual(plain([researched[0].options.researchMode, researched[0].options.researchDepth, researched[0].options.visualMode, researched[0].options.mapAiMode]), ['local', 'fast', 'off', 'quick'], 'the default import research is the short Quick overview');
+  assert.deepEqual(plain([researched[0].options.researchMode, researched[0].options.researchDepth, researched[0].options.visualMode, researched[0].options.mapAiMode]), ['local', 'normal', 'off', 'quick'], 'the default import research is Quick, at the depth of the setting (default normal)');
   const confirms = []; plugin.confirmAiUsage = async (model, run) => { confirms.push(model); await run(); return true; };
   await view.importOutline({ nodes, source: null, shallowResearch: true, aiMode: 'standard', model: 'model-x' });
-  assert.deepEqual(confirms, ['model-x']); assert.deepEqual(plain([researched[1].options.researchMode, researched[1].options.researchDepth, researched[1].options.visualMode, researched[1].options.mapAiMode]), ['research', 'fast', 'on', 'standard']);
+  assert.deepEqual(confirms, ['model-x']); assert.deepEqual(plain([researched[1].options.researchMode, researched[1].options.researchDepth, researched[1].options.visualMode, researched[1].options.mapAiMode]), ['research', 'normal', 'on', 'standard']);
   const map = await repo.readMap(opened[2]);
   for (const node of map.nodes) assert.equal((await repo.readNote(node.path)).model, 'model-x');
 });
@@ -694,7 +705,7 @@ integrationTest('importOutline under the selected topic with shallow research: r
   assert.equal(h.researched[0].parent, sub.id);
   const expected = saved.nodes.filter(item => item.parentId === sub.id).map(item => item.id);
   assert.deepEqual(plain(h.researched[0].children), plain(expected));
-  assert.equal(h.researched[0].options.researchDepth, 'fast'); assert.equal(h.researched[0].options.researchMode, 'research'); assert.equal(h.researched[0].options.mapAiMode, 'standard');
+  assert.equal(h.researched[0].options.researchDepth, 'normal', 'the depth follows the setting'); assert.equal(h.researched[0].options.researchMode, 'research'); assert.equal(h.researched[0].options.mapAiMode, 'standard');
   assert.deepEqual(h.confirms, ['model-x']);
   for (const item of [sub, ...saved.nodes.filter(node => node.parentId === sub.id)]) assert.equal((await h.repo.readNote(item.path)).model, 'model-x');
 });
@@ -718,7 +729,7 @@ integrationTest('quick explore: the real create path researches every created su
   assert.deepEqual(plain(h.researched[0].children.slice().sort()), plain([food.id, breakfast.id].sort()), 'the single top heading is researched too');
   const options = h.researched[0].options;
   // Quick: local context and model knowledge only, the short overview, no images, and the Quick prompt.
-  assert.equal(options.researchMode, 'local'); assert.equal(options.researchDepth, 'fast', 'subtopic research is the short overview');
+  assert.equal(options.researchMode, 'local'); assert.equal(options.researchDepth, 'normal', 'subtopic research follows the depth setting (default normal)');
   assert.equal(options.mapAiMode, 'quick'); assert.equal(options.visualMode, 'off'); assert.equal(options.outputLanguage, 'zh-TW'); assert.equal(options.noteStyle, 'builtin:textbook'); assert.equal('toneId' in options, false);
   assert.equal(options.requirements, 'Keep it short'); assert.equal(JSON.stringify(options.referenceGroups), JSON.stringify([group]));
   assert.equal(options.signal, undefined); assert.equal(options.onProgress, undefined);
@@ -727,7 +738,7 @@ integrationTest('quick explore: the real create path researches every created su
   // Standard: the web and images, still the short overview.
   const web = await placementHarness();
   await web.view.quickOutline(web.oldRoot).create(nodes, { researchMode: 'research', researchDepth: 'fast', visualMode: 'auto', mapAiMode: 'standard', referenceGroups: [], shallowResearch: true });
-  assert.deepEqual(plain([web.researched[0].options.researchMode, web.researched[0].options.researchDepth, web.researched[0].options.visualMode, web.researched[0].options.mapAiMode]), ['research', 'fast', 'on', 'standard']);
+  assert.deepEqual(plain([web.researched[0].options.researchMode, web.researched[0].options.researchDepth, web.researched[0].options.visualMode, web.researched[0].options.mapAiMode]), ['research', 'normal', 'on', 'standard']);
   // No mode given (an older stored outline): Quick.
   const bare = await placementHarness();
   await bare.view.quickOutline(bare.oldRoot).create(nodes, { researchMode: 'research', researchDepth: 'normal', visualMode: 'auto', referenceGroups: [], shallowResearch: true });

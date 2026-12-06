@@ -266,7 +266,7 @@ test('multi research modal: no per-topic depth radios (the mode is one switch wi
   const start = find(modal.modalEl, i => i.tag === 'button' && i.text === 'Start research (2)');
   start.listeners.click(); start.listeners.click();
   assert.equal(modal.closed, 1); assert.equal(requests.length, 1); modal.onClose(); assert.equal(unwatched, 1);
-  assert.deepEqual(plain(requests[0]), { requirements: '', researchMode: 'research', researchDepth: 'normal', imageSearch: true }, 'Standard: the request overrides every topic with web search and images');
+  assert.deepEqual(plain(requests[0]), { requirements: '', researchMode: 'research', imageSearch: true }, 'Standard: the request overrides every topic with web search and images; it states no depth, the batch takes the research-depth setting');
   const second = []; const m2 = new mod.MultiResearchModal({}, ['A'], { list: () => [{ id: 'm1', label: 'Model One' }], watch: () => () => {} }, r => second.push(r), { styles }); m2.open();
   find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model').value = 'm1';
   // A style file is picked in the one-line choice itself.
@@ -274,7 +274,7 @@ test('multi research modal: no per-topic depth radios (the mode is one switch wi
   const style2 = find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run'); style2.value = 'file:Alpha style'; style2.listeners.change();
   find(m2.contentEl, i => i.tag === 'textarea').value = '  only 2025  ';
   find(m2.modalEl, i => i.tag === 'button' && i.text === 'Start research (1)').listeners.click();
-  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', researchMode: 'local', researchDepth: 'normal', imageSearch: false, model: 'm1', noteStyle: 'file:Alpha style' }, 'default is Quick');
+  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', researchMode: 'local', imageSearch: false, model: 'm1', noteStyle: 'file:Alpha style' }, 'default is Quick');
   assert.equal(find(m2.contentEl, i => /vam-multi-research-mode-note/.test(i.cls ?? '')).hidden, true, 'no modes given: no reminder');
   // The remembered mode of the map is what the dialog opens on; all topics Quick or Standard chosen: no reminder.
   const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], { list: () => [], watch: () => () => {} }, r => third.push(r), { styles }, ['quick', 'standard'], 'standard'); m3.open();
@@ -577,7 +577,7 @@ integrationTest('expansion suggestions panel uses the shared list, treats the to
   let created, closed = 0, rendered = 0;
   const view = {
     map: { nodes: [node] }, render() { rendered++; },
-    plugin: attachTopicRuns({ pendingSuggestions, pendingResearchOptions: new Map(), expansionCoordinator: { isRunning: () => false }, mutate: async work => work() }),
+    plugin: attachTopicRuns({ settings: { autoShortResearch: false }, pendingSuggestions, pendingResearchOptions: new Map(), expansionCoordinator: { isRunning: () => false }, mutate: async work => work() }),
     assertSuggestionOrigin: async () => {}, createChildBatch: async (_parent, items) => { created = items; return []; }, startShallowResearch: async () => {},
     // The create button checks the addChild AI lock first (P2); this topic is unlocked, so the lock check returns no reason.
     freshNotesOf: async () => new Map(), aiLockReason: () => null
@@ -1839,11 +1839,11 @@ test('ai-mode helpers: modes map to note values and task options; the knowledge-
   assert.equal(mode.noteAiMode('local'), 'quick'); assert.equal(mode.noteAiMode('research'), 'standard');
   assert.equal(mode.researchModeOf('quick'), 'local'); assert.equal(mode.researchModeOf('standard'), 'research');
   assert.deepEqual(plain(mode.aiModeOptions('quick')), { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', videoMode: 'off', mapAiMode: 'quick' });
-  assert.deepEqual(plain(mode.aiModeOptions('quick')), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', videoMode: 'off', mapAiMode: 'quick' });
+  assert.deepEqual(plain(mode.aiModeOptions('quick', true, true, 'fast')), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', videoMode: 'off', mapAiMode: 'quick' });
   assert.deepEqual(plain(mode.aiModeOptions('standard')), { researchMode: 'research', researchDepth: 'normal', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard' });
   assert.equal(mode.aiModeOptions('standard', false).visualMode, 'off', 'the find-images setting off');
   assert.equal(mode.aiModeOptions('standard', true, false).videoMode, 'off', 'the find-videos setting off');
-  assert.deepEqual(plain(mode.aiModeOptions('standard')), { researchMode: 'research', researchDepth: 'fast', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard' });
+  assert.deepEqual(plain(mode.aiModeOptions('standard', true, true, 'deep')), { researchMode: 'research', researchDepth: 'deep', visualMode: 'on', videoMode: 'on', mapAiMode: 'standard' });
   assert.equal(mode.DEFAULT_MAP_AI_MODE, 'quick');
   for (const text of ['模型知識不足', '模型知识不足', 'Model knowledge is insufficient', 'model KNOWLEDGE is insufficient', '### Core\n\n模型知識不足。需要更多資料。']) assert.equal(mode.hasKnowledgeGapMarker(text), true, text);
   for (const text of ['', '現有資料不足', 'Insufficient information', '模型知識很充足', 'knowledge is insufficient']) assert.equal(mode.hasKnowledgeGapMarker(text), false, text);

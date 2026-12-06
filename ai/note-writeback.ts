@@ -10,7 +10,6 @@
  */
 import { bareCalloutLines, titleBareCallouts } from "./callout-titles";
 import { NOTE_LANGUAGES, translate, type NoteLanguage } from "../i18n";
-import { isKeptTitle, keptRange } from "./detail-ledger";
 import { fencedLines } from "./markdown-blocks";
 import { withoutSourceIdentity } from "./result-utils";
 import { sectionLookup, type DetailTemplate } from "./detail-templates";
@@ -130,10 +129,8 @@ function scan(text: string, classify: Classifier): Scan {
   const headings: Heading[] = [];
   lines.forEach((line, index) => {
     if (code[index]) return;
-    const match = /^(#{1,6})\s+(.+?)\s*$/.exec(line);
-    // The kept part is a section of its own, whatever level its heading has.
-    if (match && (match[1] === "###" || isKeptTitle(match[2])))
-      headings.push({ line: index, text: match[2], key: classify.classify(match[2]) });
+    const match = /^###\s+(.+?)\s*$/.exec(line);
+    if (match) headings.push({ line: index, text: match[1], key: classify.classify(match[1]) });
   });
   return { text, lines, starts, code, headings };
 }
@@ -364,12 +361,7 @@ function composeTop(input: WritebackInput): WritebackResult {
   const sections = replySections(input.aiDetail, classify, template).filter(section => section.key !== classify.logKey);
 
   // Footnotes: definitions leave the section bodies; labels the reply defines itself are renumbered after the old ones.
-  // A definition in the kept part only blocks its label: new text goes in front of that part and does not share its sources.
-  const keptPart = keptRange(old) ?? { start: old.length, end: old.length };
-  const allDefinitions = definitions(oldView);
-  const oldDefinitions = allDefinitions.filter(
-    item => oldView.starts[item.first] < keptPart.start || oldView.starts[item.first] >= keptPart.end
-  );
+  const oldDefinitions = definitions(oldView);
   const oldTargets = new Map(oldDefinitions.map(item => [item.label, item.target]));
   let counter = 0;
   oldView.lines.forEach((line, index) => {
@@ -377,7 +369,7 @@ function composeTop(input: WritebackInput): WritebackResult {
     for (const match of line.matchAll(FOOTNOTE_REF))
       if (/^\d+$/.test(match[1])) counter = Math.max(counter, Number(match[1]));
   });
-  const used = new Set(allDefinitions.map(item => item.label));
+  const used = new Set([...oldTargets.keys()]);
   const map = new Map<string, string>();
   const newDefinitions: { label: string; text: string }[] = [];
   const seen = new Set<string>();
@@ -457,7 +449,7 @@ function composeTop(input: WritebackInput): WritebackResult {
     } else endParts.push(batch.join("\n\n"));
   }
 
-  // The plugin's own log line goes last in the log section; a missing section is added at the end, in front of the kept part.
+  // The plugin's own log line goes last in the log section; a missing section is added at the end.
   const logRange = sectionRange(oldView, classify.logKey);
   // The new line uses the same list marker as the old log lines, so the section stays one list.
   const logLine = `${logMarker(logLines(oldView, classify.logKey))}${summaryLine(now, input.summary)}`;
@@ -486,10 +478,8 @@ function composeTop(input: WritebackInput): WritebackResult {
   }
 
   if (endParts.length) {
-    const at = keptPart.start;
-    const main = old.slice(0, at);
-    const separator = !main || main.endsWith("\n\n") ? "" : main.endsWith("\n") ? "\n" : "\n\n";
-    plan.push({ at, text: `${separator}${endParts.join("\n\n")}${at < old.length ? "\n\n" : ""}`, order: 2 });
+    const separator = !old ? "" : old.endsWith("\n\n") ? "" : old.endsWith("\n") ? "\n" : "\n\n";
+    plan.push({ at: old.length, text: `${separator}${endParts.join("\n\n")}`, order: 2 });
   }
 
   plan.sort((a, b) => a.at - b.at || a.order - b.order);

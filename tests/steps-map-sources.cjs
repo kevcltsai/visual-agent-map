@@ -500,25 +500,3 @@ test('device file: when the file cannot be written the list falls back to local 
   assert.equal(app.store.size, 1);
   assert.deepEqual(plain(ext.loadExternalSources(app, 'm1')), [{ path: docs, label: 'docs' }]);
 }));
-
-test('H3: a VAM note read as a map source (file, folder, map) is read whole, with the user text kept in its Detail', async () => {
-  const { translate } = load('i18n.ts');
-  const data = fixture();
-  await data.app.vault.createFolder('Notes');
-  const title = translate('en', 'note.kept_section_title');
-  const withKept = `---\nagent-map-node: true\n---\n## Detail\n\nCURRENT-TEXT\n\n### ${title}\n\nKEPT-USER-TEXT\n`;
-  await addNote(data, 'Notes/kept.md', withKept);
-  await addNote(data, 'Notes/plain.md', '---\nagent-map-node: true\n---\n## Detail\n\nPLAIN-TEXT\n');
-  const mapPath = await mapWith(data, 'Other', 'other', ['Notes/kept.md']);
-  const read = async source => (await src.resolveMapSources(deps(data), [source], 'Current/Map.md', signal())).groups.flatMap(group => group.documents);
-  for (const source of [{ kind: 'file', path: 'Notes/kept.md' }, { kind: 'folder', path: 'Notes' }, { kind: 'map', path: mapPath }]) {
-    const kept = (await read(source)).find(document => document.path === 'Notes/kept.md');
-    assert.ok(kept, source.kind);
-    assert.equal(kept.content, withKept, source.kind);
-    assert.equal('rev' in kept, false, source.kind);
-  }
-  const documents = await read({ kind: 'folder', path: 'Notes' });
-  const plainDocument = documents.find(document => document.path === 'Notes/plain.md');
-  assert.equal(plainDocument.content, '---\nagent-map-node: true\n---\n## Detail\n\nPLAIN-TEXT\n', 'a note without a kept part too');
-  assert.equal('rev' in plainDocument, false);
-});

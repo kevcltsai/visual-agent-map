@@ -27,8 +27,8 @@ export interface Note extends PipelineFields {
   previewInitialized?: boolean;
   /** `""` = no `preview-auto-hash` key; `"manual"` = the user owns the preview; `"v1:<hex>"` = hash of the last auto-written text. */
   previewAutoHash: string;
-  /** Frontmatter `detail-ai-blocks`: hashes of the Detail lines the app wrote (see ai/detail-ledger.ts). `""` = none stored. */
-  detailAiBlocks?: string;
+  /** Frontmatter `detail-ai-hash` (see core/detail-ai-hash.ts); `""` = none. */
+  detailAiHash?: string;
   model: string;
   modelSource: ModelSource;
   /** True when the topic runs on its own model: a manual choice, or one inherited from a manual ancestor (the card shows a tag). */
@@ -106,9 +106,8 @@ export interface Note extends PipelineFields {
 }
 export type NotePatch = Partial<Note> & {
   /**
-   * Written only: this Detail was written by the app (an AI result, or a program step such as a chart). The ledger of its lines is
-   * stored in the same write, and the kept part of the old Detail is carried; `keepDropped` (a planned merge) also adds the user's old
-   * blocks the new Detail dropped to it. `beforeFormat`: see detailAfterAiWrite.
+   * Written only: who wrote this `detail`. `result` (an AI result) records the hash when Detail was pure AI before, else clears it;
+   * `rewrite` (a fresh rewrite) always records it; `follow-up` (a program step such as a chart) updates it only when it matched.
    */
-  aiDetail?: { keepDropped: boolean; beforeFormat?: string };
+  aiDetail?: "result" | "rewrite" | "follow-up";
 };

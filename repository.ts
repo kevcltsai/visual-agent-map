@@ -114,12 +114,12 @@ import { normalizeReasoningLevel } from "./ai/task-policy";
 import { resolveTaskModel } from "./ai/model-resolution";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import {
-  DETAIL_LEDGER_KEY,
-  detailAfterAiWrite,
-  formatDetailLedger,
-  mapDetailMain,
-  readDetailLedger
-} from "./ai/detail-ledger";
+  DETAIL_AI_HASH_KEY,
+  detailAiHash,
+  isPureAiDetail,
+  matchesAiHash,
+  readDetailAiHash
+} from "./core/detail-ai-hash";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiWriteGate } from "./core/ai-write-gate";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
@@ -838,14 +838,22 @@ export class Repository {
     return { note: await this.parseNote(path, content, map, ctx), content };
   }
 
+  /** The text of a note file as its sections are read. */
+  private readableNote(raw: string): { decoded: string; content: string } {
+    const decoded = decodeCalloutSections(upgradeLegacyAimText(raw));
+    // A torn or duplicated region is cut out before sections are read, so it cannot leak into Detail or Prompt; a paired region already ends its section.
+    return {
+      decoded,
+      content: livingMarkerState(decoded) === "corrupt" ? livingNoteWithoutManaged(decoded) : decoded
+    };
+  }
+
   /** Parses already-read note content; `readNote` reads the file once and calls this. */
   private async parseNote(path: string, raw: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
     // From the path, not the file: a card shown before its note is written has none (see `noteFromContent`).
     const basename = path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]*$/, ""),
-      decoded = decodeCalloutSections(upgradeLegacyAimText(raw)),
-      fm = frontmatter(decoded),
-      // A torn or duplicated region is cut out before sections are read, so it cannot leak into Detail or Prompt; a paired region already ends its section.
-      content = livingMarkerState(decoded) === "corrupt" ? livingNoteWithoutManaged(decoded) : decoded;
+      { decoded, content } = this.readableNote(raw),
+      fm = frontmatter(decoded);
     const status = text(fm.status, "idea");
     const normalized = status === "review" || status === "accepted" ? "completed" : status;
     const modelSource = this.modelSourceOf(fm);
@@ -938,7 +946,7 @@ export class Repository {
       previewSection: preview,
       previewInitialized: fm["preview-initialized"] === true,
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
-      ...(text(fm[DETAIL_LEDGER_KEY]) ? { detailAiBlocks: text(fm[DETAIL_LEDGER_KEY]) } : {}),
+      detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),
       model,
       modelSource,
       ...(effective.overridden ? { modelOverride: true } : {}),
@@ -1218,7 +1226,6 @@ export class Repository {
     if (patch.summary !== undefined) body = replaceSummarySection(body, patch.summary);
     if (patch.prompt !== undefined) body = replaceSection(body, "Prompt", patch.prompt);
     if (patch.rules !== undefined) body = replaceSection(body, "Rules", patch.rules);
-    const oldDetail = patch.aiDetail && patch.detail !== undefined ? splitOpenItems(section(body, "Detail")).text : "";
     // A new detail carries its own open items, if any; the marker of the old one goes with it.
     if (patch.detail !== undefined) body = replaceSection(splitOpenItems(body).text, "Detail", patch.detail);
     if (patch.thinkingOrigin !== undefined)
@@ -1229,32 +1236,14 @@ export class Repository {
         body = replaceSection(
           body,
           "Detail",
-          mapDetailMain(section(body, "Detail"), main =>
-            detailWithVisualReferences(
-              main,
-              patch.visualReferences ?? "",
-              options.detailTemplate ?? standardTemplate(language),
-              options.newVisualReferences === true
-            )
+          detailWithVisualReferences(
+            section(body, "Detail"),
+            patch.visualReferences,
+            options.detailTemplate ?? standardTemplate(language),
+            options.newVisualReferences === true
           )
         );
     }
-    if (patch.aiDetail && patch.detail !== undefined) {
-      const { text: newDetail, marker } = splitOpenItems(section(body, "Detail"));
-      const written = detailAfterAiWrite({
-        oldDetail,
-        newDetail,
-        ledger: readDetailLedger(fm[DETAIL_LEDGER_KEY]),
-        ...patch.aiDetail,
-        title: translate(textLanguage, "note.kept_section_title")
-      });
-      if (written.detail !== newDetail)
-        body = replaceSection(body, "Detail", [written.detail, marker].filter(Boolean).join("\n\n"));
-      fm[DETAIL_LEDGER_KEY] = formatDetailLedger(written.ledger);
-    }
-    // Undo and redo put the field back as it was ("" = none).
-    if (patch.detailAiBlocks !== undefined)
-      patch.detailAiBlocks ? (fm[DETAIL_LEDGER_KEY] = patch.detailAiBlocks) : delete fm[DETAIL_LEDGER_KEY];
     if (patch.newFindings !== undefined) {
       if (patch.newFindings.trim()) body = replaceSection(body, "Working Findings", patch.newFindings);
       else {
@@ -1298,7 +1287,22 @@ export class Repository {
       ),
       withoutFrontmatter
     );
-    return `---\n${keepFrontmatterFormatting(content, stringifyYaml(fm))}---\n${rendered}${separated.region ? `\n${separated.region}${trailing ? `${trailing}\n` : "\n"}` : ""}`;
+    const file = (): string =>
+      `---\n${keepFrontmatterFormatting(content, stringifyYaml(fm))}---\n${rendered}${separated.region ? `\n${separated.region}${trailing ? `${trailing}\n` : "\n"}` : ""}`;
+    // Undo and redo put the field back as it was ("" = none).
+    if (patch.detailAiHash !== undefined)
+      patch.detailAiHash ? (fm[DETAIL_AI_HASH_KEY] = patch.detailAiHash) : delete fm[DETAIL_AI_HASH_KEY];
+    if (patch.aiDetail && patch.detail !== undefined) {
+      const detailOf = (raw: string): string => detailWithOpenItems(this.readableNote(raw).content);
+      const before = { detail: detailOf(content), detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]) };
+      // Hashed as the saved file reads back, after all formatting: a Detail that nobody edited must match.
+      if (
+        patch.aiDetail === "follow-up" ? matchesAiHash(before) : patch.aiDetail === "rewrite" || isPureAiDetail(before)
+      )
+        fm[DETAIL_AI_HASH_KEY] = detailAiHash(detailOf(file()));
+      else if (patch.aiDetail === "result") delete fm[DETAIL_AI_HASH_KEY];
+    }
+    return file();
   }
 
   async createNote(

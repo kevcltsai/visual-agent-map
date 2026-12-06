@@ -429,8 +429,8 @@ import {
   AiWriterRefusal
 } from "../../repository";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
-import { detailWithoutKept } from "../../ai/detail-ledger";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
+import { plannedUpdateMode } from "../../core/detail-ai-hash";
 import { dedupeImageEmbeds, imageKeysIn } from "../../core/image-keys";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
@@ -14301,21 +14301,15 @@ export class VisualAgentMapView extends ItemView {
           {
             detail: top
               ? charted
-              : canonicalDetail(
-                  guardInlineHtmlLinks(detailWithoutKept(charted)),
-                  noteLanguageOf(job.language),
-                  job.template
-                ),
-            // The diagrams are program-written: they join the ledger, or they would count as handwriting. The kept part is
-            // carried by the write, not formatted.
-            aiDetail: { keepDropped: false, beforeFormat: charted }
+              : canonicalDetail(guardInlineHtmlLinks(charted), noteLanguageOf(job.language), job.template),
+            aiDetail: "follow-up"
           },
           { detailTemplate: job.template, expectedContent, rejectAiCard: true }
         );
         if (outcome !== "written") return false;
         const after = await this.plugin.repo.readNote(path, map);
         if (!this.closed)
-          this.recordNoteWrite(path, latest, after, ["detail", "detailAiBlocks"], t("ui.add_charts_history"));
+          this.recordNoteWrite(path, latest, after, ["detail", "detailAiHash"], t("ui.add_charts_history"));
         for (const view of this.plugin.views()) if (view !== this) view.history.clear();
         return true;
       }
@@ -14324,18 +14318,15 @@ export class VisualAgentMapView extends ItemView {
   private recordNoteWrite(path: string, before: Note, after: Note, fields: (keyof Note)[], label: string): void {
     const oldValues: NotePatch = {},
       newValues: NotePatch = {};
-    // A note without the ledger has no such field; undo and redo must still be able to put "none" back.
-    const valueOf = (note: Note, field: keyof Note): unknown =>
-      note[field] ?? (field === "detailAiBlocks" ? "" : undefined);
     for (const field of fields) {
-      (oldValues as Record<string, unknown>)[field] = valueOf(before, field);
-      (newValues as Record<string, unknown>)[field] = valueOf(after, field);
+      (oldValues as Record<string, unknown>)[field] = before[field];
+      (newValues as Record<string, unknown>)[field] = after[field];
     }
     const restore = async (expected: NotePatch, replacement: NotePatch, scope?: Repository): Promise<void> => {
       const repo = scope ?? this.plugin.repo;
       const latest = await repo.readNote(path);
       for (const field of fields)
-        if (JSON.stringify(valueOf(latest, field)) !== JSON.stringify(expected[field]))
+        if (JSON.stringify(latest[field]) !== JSON.stringify(expected[field]))
           throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
       await repo.updateNote(path, replacement);
     };
@@ -23874,9 +23865,12 @@ export class VisualAgentMapView extends ItemView {
         );
         const detailTemplate = run.template;
         synthesisRun = run;
-        updateMode =
+        updateMode = plannedUpdateMode(
           options?.updateMode ??
-          (options?.subtreeIntegration && !options.keepUpdateMode ? integrationUpdateMode(run) : run.updateMode);
+            (options?.subtreeIntegration && !options.keepUpdateMode ? integrationUpdateMode(run) : run.updateMode),
+          this.planBriefs.has(node.path),
+          note
+        );
         return {
           detailTemplate,
           updateMode,
@@ -23908,7 +23902,7 @@ export class VisualAgentMapView extends ItemView {
             title: note.title,
             summary: summaryForPrompt(note.summary, options?.outputLanguage ?? language),
             rules: "",
-            detail: detailWithoutKept(note.detail),
+            detail: note.detail,
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),
             ancestors: await this.ancestorContext(node, options?.outputLanguage ?? language),
             ancestorPath: await this.ancestorPathContext(node),
@@ -23962,7 +23956,7 @@ export class VisualAgentMapView extends ItemView {
             "previewSection",
             "previewInitialized",
             "previewAutoHash",
-            "detailAiBlocks",
+            "detailAiHash",
             "status",
             "lastError",
             "detailFormatIssues"
@@ -24925,21 +24919,22 @@ export class VisualAgentMapView extends ItemView {
     const documents = sources.map((source, index) => {
       const note = notes[index];
       const finding = note.newFindings.trim();
-      const detail = (options.fullPaths ? detailWithoutKept(note.detail) : note.detail).trim();
-      const visuals = [note.visualReferences.trim(), imageReferencesFromMarkdown(detail)].filter(Boolean).join("\n\n");
+      const visuals = [note.visualReferences.trim(), imageReferencesFromMarkdown(note.detail)]
+        .filter(Boolean)
+        .join("\n\n");
       // A planned parent's integration (fullPaths): the one rule of childContribution; otherwise every note in full.
       const given =
         options.fullPaths && mode === "strong"
           ? childContribution(note, options.fullPaths.has(source.path))
           : undefined;
       const full = given ? given === "full" || given === "detail" : mode === "strong";
-      if (given === "summary" && detail) summaryOnly++;
+      if (given === "summary" && note.detail.trim()) summaryOnly++;
       const staleOutcome = options.stale?.get(source.path);
       const content = [
         staleOutcome ? staleSourceNote(staleOutcome, language) : "",
         `${labelCurrentSummary(language)}: ${summaryForPrompt(note.summary, language) || translateNote(noteLanguageOf(language), "detail.no_conclusion_yet")}`,
         visuals ? `${labelVisualReferences(language)}\n${visuals}` : "",
-        full && detail ? `${labelFullKnowledge(language)}\n${detail}` : "",
+        full && note.detail.trim() ? `${labelFullKnowledge(language)}\n${note.detail.trim()}` : "",
         finding ? `${labelOldFindings(language)} ${finding}` : "",
         note.thinkingOrigin && options.origin !== false ? thinkingOriginDocumentBlock(note.thinkingOrigin) : ""
       ]
@@ -25054,6 +25049,7 @@ export class VisualAgentMapView extends ItemView {
             detail: dedupeImageEmbeds(
               canonicalDetail(guardInlineHtmlLinks(result.detail), noteLanguageOf(language), detailTemplate)
             ),
+            aiDetail: "result",
             visualReferences: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
             prompt: goal,
             // Every note it was read from, the references' originals included.
@@ -31819,7 +31815,7 @@ export class VisualAgentMapView extends ItemView {
             "previewSection",
             "previewInitialized",
             "previewAutoHash",
-            "detailAiBlocks",
+            "detailAiHash",
             "status",
             "lastError",
             "researchMode"

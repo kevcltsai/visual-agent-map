@@ -19,9 +19,9 @@ import {
   type ResearchStageName,
   type ResearchSteer
 } from "../../ai/research-observer";
-import { detailWithoutKept } from "../../ai/detail-ledger";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
+import { plannedUpdateMode } from "../../core/detail-ai-hash";
 import { imageKeysIn } from "../../core/image-keys";
 import { checkCounts, standardTemplate } from "../../ai/detail-templates";
 import { carryForwardSources } from "../../core/steps/task/carry-sources";
@@ -1064,7 +1064,7 @@ export class TopicRuns {
                   ? canonicalOnly
                   : carryForwardSources(
                       canonicalOnly,
-                      [latest.summary, detailWithoutKept(latest.detail), latest.newFindings, latest.visualReferences],
+                      [latest.summary, latest.detail, latest.newFindings, latest.visualReferences],
                       [summary, canonicalOnly, references],
                       outputLanguage,
                       detailTemplate,
@@ -1097,8 +1097,7 @@ export class TopicRuns {
           const patch: NotePatch = {
             summary: neutralizeText(summary),
             detail: neutralizeText(written),
-            // A planned merge keeps the user's blocks the reply dropped (top keeps them already; fresh has its backup).
-            aiDetail: { keepDropped: !!context.planBrief && mode === "merge" },
+            aiDetail: mode === "fresh" ? "rewrite" : "result",
             visualReferences: neutralizeText(references),
             // The findings are cleared only when the model saw them (the rewrite folds them in); unsent ones stay.
             ...(options.findingsSent() ? { newFindings: "" } : {}),
@@ -1384,7 +1383,7 @@ export class TopicRuns {
         title: note.title,
         summary: summaryForPrompt(note.summary, outputLanguage),
         rules: "",
-        detail: detailWithoutKept(note.detail),
+        detail: note.detail,
         task: note.prompt,
         ancestors: (await options.ancestors?.(outputLanguage)) ?? "",
         ...(options.ancestorPath ? { ancestorPath: await options.ancestorPath() } : {}),
@@ -1403,7 +1402,7 @@ export class TopicRuns {
         detailTemplate,
         ...runStyle.contextFields,
         // A run that asks for its own update mode (a whole rewrite from the map chat) wins over the style's.
-        updateMode: overrides.updateMode ?? runStyle.updateMode,
+        updateMode: plannedUpdateMode(overrides.updateMode ?? runStyle.updateMode, !!overrides.planBrief, note),
         addCharts: overrides.addCharts ?? true
       },
       note
@@ -1598,7 +1597,7 @@ export class TopicRuns {
                 latest.detail.trim()
               ) {
                 const kept = keepDroppedContent({
-                  oldDetail: detailWithoutKept(latest.detail),
+                  oldDetail: latest.detail,
                   newDetail: composed,
                   summary: result.summary,
                   references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
@@ -1635,7 +1634,7 @@ export class TopicRuns {
           const patch: NotePatch = {
             ...(options.pipeline?.keepSummary ? {} : { summary: neutralizeText(result.summary) }),
             detail: neutralizeText(composed.detail),
-            aiDetail: { keepDropped: !!writeContext.planBrief && mode === "merge" },
+            aiDetail: mode === "fresh" ? "rewrite" : "result",
             visualReferences: neutralizeText(
               visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))
             ),

@@ -99,7 +99,7 @@ async function harness(titles = ['A', 'B'], plugin = {}) {
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {} });
   await hydrate();
   const raw = node => contents.get(node.path);
-  return { repo, app, contents, view, host, nodes, calls, notices, raw, modals, hold: () => { gate = []; return gate; } };
+  return { repo, app, contents, view, host, nodes, calls, notices, raw, modals, reply, hold: () => { gate = []; return gate; } };
 }
 const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
 
@@ -1081,4 +1081,127 @@ test('A5: a locked card says "Locked" in words next to the lock icon; an unlocke
   h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: false, aiCard: true, aiStatus: 'done' });
   h.view.paintAiLock(card, header, a);
   assert.equal(label().length, 0, 'unlocked: no label');
+});
+
+// ---- packet 1-ii: title suggestion on a card (apply / keep go through the rename path; locked and stale rows are refused) ----
+const SUGGESTED = { title: 'Better A', reason: 'The run found the claim does not hold.', for: 'A' };
+async function suggestedHarness(titles = ['A', 'B']) {
+  const h = await harness(titles);
+  for (const n of h.nodes) await h.repo.updateNote(n.path, { titleSuggestion: { ...SUGGESTED, for: h.view.notes.get(n.id)?.title ?? n.title } });
+  await h.view.hydrate();
+  h.rowOf = (node, extra = {}) => { const note = h.view.notes.get(node.id); return { kind: 'rename', targetId: node.id, reason: SUGGESTED.reason, title: SUGGESTED.title, basis: { targetTitle: note.title, targetParentId: node.parentId ?? null }, ...extra }; };
+  // The real mutate() shows a failed write's message as a notice; mirror it here.
+  h.view.plugin.mutate = work => work().catch(error => { h.notices.push(error.message); throw error; });
+  return h;
+}
+
+test('1-ii rename: applying a suggestion renames in one undo step; the file path and the other fields stay, undo and redo restore title and suggestion together', async () => {
+  const h = await suggestedHarness(['A']);
+  const [a] = h.nodes;
+  const row = h.rowOf(a), pathBefore = a.path;
+  assert.equal(h.view.titleSuggestionStale(row), null);
+  await h.view.resolveTitleSuggestion(row, SUGGESTED.title);
+  let note = await h.repo.readNote(a.path);
+  assert.equal(note.title, 'Better A'); assert.equal(note.titleSuggestion, undefined);
+  assert.doesNotMatch(h.raw(a), /title-suggestion/); assert.equal(a.path, pathBefore); assert.ok(h.contents.has(pathBefore), 'the note file is not renamed');
+  await h.view.history.undo().undo();
+  note = await h.repo.readNote(a.path);
+  assert.equal(note.title, 'A'); assert.deepEqual(JSON.parse(JSON.stringify(note.titleSuggestion)), SUGGESTED);
+  assert.equal(h.view.history.canUndo, false, 'one step');
+  await h.view.history.redo().redo();
+  note = await h.repo.readNote(a.path);
+  assert.equal(note.title, 'Better A'); assert.equal(note.titleSuggestion, undefined);
+});
+
+test('1-ii rename: the edited title of the window row is what is applied; a title the note cannot hold is refused', async () => {
+  const h = await suggestedHarness(['A']);
+  const [a] = h.nodes;
+  await assert.rejects(h.view.resolveTitleSuggestion(h.rowOf(a), '[[Link]]'), error => error.message === t('ui.title_problem_brackets'));
+  assert.equal((await h.repo.readNote(a.path)).title, 'A', 'nothing written');
+  await h.view.resolveTitleSuggestion(h.rowOf(a), 'My own wording');
+  assert.equal((await h.repo.readNote(a.path)).title, 'My own wording');
+});
+
+test('1-ii keep: removes only the suggestion, as one undo step; the title is untouched', async () => {
+  const h = await suggestedHarness(['A']);
+  const [a] = h.nodes;
+  await h.view.resolveTitleSuggestion(h.rowOf(a), null);
+  let note = await h.repo.readNote(a.path);
+  assert.equal(note.title, 'A'); assert.equal(note.titleSuggestion, undefined);
+  await h.view.history.undo().undo();
+  note = await h.repo.readNote(a.path);
+  assert.deepEqual(JSON.parse(JSON.stringify(note.titleSuggestion)), SUGGESTED);
+  await h.view.history.redo().redo();
+  assert.equal((await h.repo.readNote(a.path)).titleSuggestion, undefined);
+});
+
+test('1-ii refuse: a card locked after the window opened (the view has not seen it) and a locked card in the view both refuse, writing nothing', async () => {
+  const h = await suggestedHarness(['A', 'B']);
+  const [a, b] = h.nodes;
+  await h.repo.writeAiLocked(a.path, true); // locked on disk only
+  const before = JSON.stringify([...h.contents]);
+  await assert.rejects(h.view.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title), LOCKED_NOTICE);
+  await assert.rejects(h.view.resolveTitleSuggestion(h.rowOf(a), null), LOCKED_NOTICE);
+  assert.equal(JSON.stringify([...h.contents]), before);
+  await h.view.setAiLock([b], true); // locked in the view
+  assert.match(h.view.titleSuggestionStale(h.rowOf(b)), LOCKED_NOTICE);
+  await h.view.hydrate();
+  assert.equal(h.view.titleSuggestionCards().length, 0, 'locked cards list no suggestion');
+});
+
+test('1-ii stale rows: title edited, suggestion replaced or removed since the window opened, a run on the card: refused with the existing messages', async () => {
+  const h = await suggestedHarness(['A', 'B', 'C']);
+  const [a, b, c] = h.nodes;
+  const rows = [a, b, c].map(n => h.rowOf(n));
+  await h.repo.updateNote(a.path, { title: 'Edited by hand' });
+  await h.repo.updateNote(b.path, { titleSuggestion: { ...SUGGESTED, title: 'Another suggestion', for: 'B' } });
+  await h.view.hydrate();
+  assert.equal(h.view.titleSuggestionStale(rows[0]), t('ui.structure_review_stale_changed'));
+  assert.equal(h.view.titleSuggestionStale(rows[1]), t('ui.structure_review_stale_changed'));
+  await h.repo.updateNote(c.path, { titleSuggestion: undefined });
+  await h.view.hydrate();
+  assert.equal(h.view.titleSuggestionStale(rows[2]), t('ui.structure_review_stale_changed'));
+  const before = JSON.stringify([...h.contents]);
+  for (const row of rows) await assert.rejects(h.view.resolveTitleSuggestion(row, SUGGESTED.title), error => error.message === t('ui.structure_review_stale_changed'));
+  assert.equal(JSON.stringify([...h.contents]), before);
+  // A run on the card holds it.
+  const run = await suggestedHarness(['A']);
+  run.host.running.add(run.nodes[0].path);
+  assert.equal(run.view.titleSuggestionStale(run.rowOf(run.nodes[0])), t('ui.ai_running_ai'));
+  await assert.rejects(run.view.resolveTitleSuggestion(run.rowOf(run.nodes[0]), SUGGESTED.title), error => error.message === t('ui.ai_running_ai'));
+});
+
+test('1-ii undo order: research writes the suggestion; apply, undo, redo and a manual edit each undo in turn, and undoing the research last restores the note', async () => {
+  const h = await suggestedHarness(['A']);
+  const [a] = h.nodes;
+  await h.repo.updateNote(a.path, { titleSuggestion: undefined });
+  await h.view.hydrate();
+  const original = h.raw(a);
+  h.view.mapStyle = async () => ({ style: undefined }); h.view.noteStyles = { folder: () => 'Styles' };
+  h.reply.titleSuggestion = { title: SUGGESTED.title, reason: SUGGESTED.reason };
+  const handle = await h.view.runAgent(a, undefined, undefined, { task: 'go', ...research });
+  await handle.finished;
+  await h.view.hydrate();
+  assert.equal(h.view.notes.get(a.id).titleSuggestion?.for, 'A', 'research stored the suggestion for the title it ran on');
+  assert.equal(h.view.history.canUndo, true);
+  await h.view.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title); // apply
+  assert.equal((await h.repo.readNote(a.path)).title, 'Better A');
+  await h.view.history.undo().undo(); // undo the apply
+  assert.equal((await h.repo.readNote(a.path)).title, 'A');
+  assert.equal((await h.repo.readNote(a.path)).titleSuggestion?.title, SUGGESTED.title);
+  await h.view.history.redo().redo(); // redo the apply
+  assert.equal((await h.repo.readNote(a.path)).title, 'Better A');
+  await h.view.history.undo().undo(); // undo again
+  // A manual title edit hides the suggestion (for != title); undoing the edit shows it again.
+  await h.view.noteChange(h.nodes[0], { title: 'Typed by hand' });
+  await h.view.hydrate();
+  assert.equal(h.view.titleSuggestionCards().length, 0, 'the edited title hides it');
+  await h.view.history.undo().undo();
+  await h.view.hydrate();
+  assert.equal(h.view.titleSuggestionCards().length, 1, 'undoing the edit shows it again');
+  await h.view.history.undo().undo(); // the research itself
+  const note = await h.repo.readNote(a.path);
+  assert.equal(note.titleSuggestion, undefined); assert.equal(note.title, 'A'); assert.equal(note.summary, (await h.repo.readNote(a.path)).summary);
+  assert.notEqual(h.raw(a), undefined); assert.equal(h.raw(a).includes('AI summary'), false, 'the research text is gone: ' + original.length);
+  h.reply.titleSuggestion = undefined;
 });

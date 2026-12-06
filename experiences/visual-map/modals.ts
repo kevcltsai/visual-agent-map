@@ -712,8 +712,8 @@ export class NextStepModal extends Modal {
     });
   }
 }
-/** What a proposal does: add a topic (the default), move or merge an existing one, or remove it. */
-export type ProposalKind = "add" | "move" | "merge" | "remove";
+/** What a proposal does: add a topic (the default), move or merge an existing one, remove it, or give it a new title. */
+export type ProposalKind = "add" | "move" | "merge" | "remove" | "rename";
 export interface ProposalItem extends Suggestion {
   kind?: ProposalKind;
   /** Why the AI suggests it, shown under the name. */
@@ -749,7 +749,9 @@ function renderProposalKind(head: HTMLElement, row: HTMLElement, item: ProposalI
           ? "ui.proposal_merge_into_0"
           : item.kind === "add"
             ? "ui.proposal_add_under_0"
-            : "ui.proposal_destination_0",
+            : item.kind === "rename"
+              ? "ui.proposal_current_0"
+              : "ui.proposal_destination_0",
         item.destination
       )
     });
@@ -837,8 +839,8 @@ export function renderProposalList(
     check.setAttr("aria-label", t("ui.select_proposal_0", item.title));
     const title = head.createEl("input", { type: "text", value: item.title, cls: "vam-proposal-title" });
     title.setAttr("aria-label", t("ui.proposal_name"));
-    // Only a new topic's name can be edited; move, merge and remove name an existing card.
-    title.readOnly = !!item.kind && item.kind !== "add";
+    // Only a new topic's name (or a suggested new title) can be edited; move, merge and remove name an existing card.
+    title.readOnly = !!item.kind && item.kind !== "add" && item.kind !== "rename";
     renderProposalKind(head, row, item);
     let task: HTMLTextAreaElement | undefined, contribution: HTMLTextAreaElement | undefined;
     if (!options.compact && (!item.kind || item.kind === "add")) {

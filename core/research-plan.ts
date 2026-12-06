@@ -32,7 +32,7 @@ const LABELS = {
     ask: "額外要求：",
     own: "這篇筆記涵蓋的數字：",
     others:
-      "其他筆記已涵蓋的數字（不得在這篇筆記計算、估算或另查一個值，也不寫出會得到這些數字的算式；已有值就照引並寫成「（見 [[X]]）」，值是條件式結果就連同條件一起引用、不寫成固定數字，上層可據此寫條件式結論；只有連結時，需要就連過去，不寫數字，也不說它有沒有數字）：",
+      "其他筆記已涵蓋的數字（不得在這篇筆記計算、估算或另查一個值，也不寫出會得到這些數字的算式；用其中的範圍計算時，照該範圍的下限與上限，不縮小、不放寬、不改取該筆記文字中的其他數字；已有值就照引並寫成「（見 [[X]]）」，值是條件式結果就連同條件一起引用、不寫成固定數字，上層可據此寫條件式結論；只有連結時，需要就連過去，不寫數字，也不說它有沒有數字）：",
     see: (link: string) => `（見 ${link}）`,
     seeOutside: (link: string, summary: string) =>
       summary
@@ -64,7 +64,7 @@ const LABELS = {
     ask: "Extra request:",
     own: "Figures covered in this note:",
     others:
-      'Figures covered in other notes (do not compute, estimate or look up a value for them in this note, and do not write the working that produces them; when a value is given, quote it as given and write "(see [[X]])"; when the value is a conditional result, quote it together with its condition and never as a fixed number, and a parent may draw a conditional conclusion from it; when only a link is given, link it if useful and write no number, and do not say whether it has a figure):',
+      'Figures covered in other notes (do not compute, estimate or look up a value for them in this note, and do not write the working that produces them; when you calculate with a range given here, use its lower and upper end as given, without narrowing, widening or taking another number from the text of that note; when a value is given, quote it as given and write "(see [[X]])"; when the value is a conditional result, quote it together with its condition and never as a fixed number, and a parent may draw a conditional conclusion from it; when only a link is given, link it if useful and write no number, and do not say whether it has a figure):',
     see: (link: string) => `(see ${link})`,
     seeOutside: (link: string, summary: string) =>
       summary

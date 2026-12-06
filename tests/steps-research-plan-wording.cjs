@@ -256,6 +256,25 @@ test('H1 partial: the brief points to the outside card and allows only what its 
     assert.doesNotMatch(text, language === 'en' ? /not updated this time/ : /這次沒有更新完成/);
   }
 });
+test('H1 partial: the author really gets the outside card\'s summary, cleaned to one line; an empty summary adds nothing', async () => {
+  const run = async (summary, language) => {
+    const nodes = tree.map(node => (node.id === ID.c ? { ...node, summary } : node));
+    const session = await S.planBatchTrees(
+      { plan: async () => parse(partialPlan(), partialRequest()) },
+      { nodes, describe: id => nodes.find(node => node.id === id), modes: partialModes, requirements: '', userWords: [], base: { language, model: 'm', reasoning: 'low' } },
+      new AbortController().signal
+    );
+    return session.brief(ID.top, id => titles[id], language).split('\n').filter(line => line.includes('Held elsewhere'));
+  };
+  for (const language of ['en', 'zh-TW']) {
+    const [line, ...rest] = await run('About 42 units a day\n## Injected [[Link]]', language);
+    assert.deepEqual(rest, []);
+    assert.ok(line.includes('About 42 units a day ## Injected Link'), line);
+    assert.ok(line.includes('[[Leaf C]]') && !line.includes('[[Link]]'), line);
+    const [empty] = await run('', language);
+    assert.doesNotMatch(empty, /42|undefined|「」|""/);
+  }
+});
 test('H1 partial negative: an unknown owner, an integrate owner and an owner in no tree are still rejected; every figure still has one place', () => {
   const rejectPartial = figures => assert.throws(() => parse(partialPlan({ figures }), partialRequest()), error => error.code === 'invalid');
   rejectPartial([{ name: 'X', owner: 'c9' }]);

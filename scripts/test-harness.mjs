@@ -427,7 +427,7 @@ export async function reloadSessionVault({ vault, source, artifact = root, conne
   }
 }
 
-// Session preparation has three distinct policies. Only an exact, landed, clean CI
+// Session preparation has three distinct policies. Only an exact, pushed (main or feature branch), clean CI
 // candidate can bypass build; preview is explicitly unverified and never a runtime PASS.
 export function prepareSessionCandidate({
   mode = "affected", execute = run, lookup = greenInstallRun, fingerprint = sourceFingerprint,
@@ -615,7 +615,7 @@ export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--
   --preview          session only: build and install for inspection; verification NOT RUN, not acceptance
   --full             session only: force build + full unit and integration tests
   --reload           session only: explicitly refresh a running owned idle session; refuses uncertain state
-  default session    reuse exact clean landed CI artifacts + local vault test, otherwise build + affected tests (full fallback)
+  default session    reuse exact clean pushed-sha full CI artifacts + local vault test, otherwise build + affected tests (full fallback)
   seed a picture-book map into a session vault: node scripts/book-fixture.mjs --session=<name>`;
 export const isHelp = args => args.includes("--help") || args.includes("-h");
 

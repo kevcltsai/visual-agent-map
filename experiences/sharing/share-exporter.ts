@@ -72,6 +72,7 @@ import { shareViewerUiFor } from "./share-viewer-text";
 import type { ShareTranslateDiagram, ShareTranslateSource } from "./share-translate-service";
 import { figuresOf, withoutFigures, type FigureProblem } from "./share-image-check";
 import { topLevelSvgs } from "./share-translate-segments";
+import { withoutPlanRegions } from "../../core/research-plan-region";
 
 /** Everything the exporter reads from the open map. A snapshot: later edits to the map do not change an export in progress. */
 export interface ShareSource {
@@ -621,7 +622,7 @@ export class ShareExporter {
       if (!card && mapFolder && file.path.startsWith(`${mapFolder}/`)) continue;
       const text = card ? shareNoteMarkdown(this.source.notes.get(card.id)) : await this.app.vault.cachedRead(file);
       if (!card && isManagedShareEmbed(text)) continue;
-      let content = extractEmbedContent(text, hash < 0 ? "" : target.slice(hash + 1));
+      let content = extractEmbedContent(withoutPlanRegions(text), hash < 0 ? "" : target.slice(hash + 1));
       if (!content) continue;
       // The embedded note's pictures are checked and dropped like the card's own (numbered after them), then every file
       // reference is anchored to the embedded note's own folder (internal folders and missing files become plain text).

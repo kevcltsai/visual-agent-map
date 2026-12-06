@@ -391,11 +391,11 @@ test('research all: one plan before any research, the leaf batch does not plan a
   } finally { h.restore(); }
 });
 
-test('research all keeps its own update mode for the integration (a style that sets none integrates whole)', async () => {
+test('research all: a planned parent keeps the update mode the user has (a style that sets none is merge, not whole; H2 keeps the handwriting)', async () => {
   const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
   try {
     await h.view.startResearchAll();
-    assert.equal(h.asks.find(e => e.mode === 'synthesize').updateMode, 'fresh');
+    assert.equal(h.asks.find(e => e.mode === 'synthesize').updateMode, 'merge');
   } finally { h.restore(); }
 });
 
@@ -923,4 +923,151 @@ test('M-d: another map is shown while the usage notice is open (before the plan 
   assert.equal(h.planCalls.length, 0, 'no plan is made');
   assert.equal(h.asks.length, 0, 'no card is researched on its raw direction, no parent rewritten');
   assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
+});
+
+// H2: the user's own Detail text a planned merge drops is kept (ai/detail-ledger.ts), through the real write path.
+const ledgerApi = load('ai/detail-ledger.ts');
+const KEPT_TITLE = translate('en', 'note.kept_section_title');
+const keptAfter = text => ledgerApi.splitKeptSection(text).kept;
+const rawOf = (h, node) => h.contents.get(node.path);
+/** Root's first state: handwritten Detail (no ledger, as an older note); the next reply of the parent is `reply`. */
+async function keepHarness({ research = false, detail, reply = 'NEW-ROOT-TEXT', style } = {}) {
+  const h = await (research ? raHarness : harness)({ plan: goodPlan, ask: entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: entry.mode === 'synthesize' ? h.reply : `NEW-${entry.title}` }) });
+  h.reply = reply;
+  await h.repo.updateNote(h.root.path, { summary: 'HAND-S', detail });
+  if (style) {
+    const original = h.view.detailTemplateFor.bind(h.view);
+    h.view.detailTemplateFor = async (...args) => ({ ...(await original(...args)), ...style });
+  }
+  h.run = async () => {
+    if (research) await h.view.startResearchAll();
+    else { h.select(allIds(h)); await startRaw(h); await h.finished(); }
+  };
+  return h;
+}
+const HAND = ['Mine one, a handwritten paragraph without any figure.', 'Mine two, also handwritten and plain.'];
+
+test('H2 a: a planned merge parent whose reply omits a handwritten paragraph keeps its exact text', async () => {
+  const h = await keepHarness({ detail: HAND.join('\n\n') });
+  await h.run();
+  const raw = rawOf(h, h.root);
+  assert.ok(h.asks.some(e => e.mode === 'synthesize' && e.updateMode === 'merge' && e.planBrief));
+  assert.ok(raw.includes('NEW-ROOT-TEXT'));
+  for (const paragraph of HAND) assert.ok(keptAfter(raw).includes(paragraph), paragraph);
+  assert.ok(raw.includes(`## ${KEPT_TITLE}`));
+  assert.equal((await h.repo.readNote(h.root.path)).detail.includes(HAND[0]), false, 'outside the Detail markers');
+});
+
+const countOf = (text, part) => text.split(part).length - 1;
+
+test('H2 b: the same through planned research all with an unset style', async () => {
+  const h = await keepHarness({ research: true, detail: HAND.join('\n\n') });
+  await h.run();
+  assert.equal(h.asks.find(e => e.mode === 'synthesize').updateMode, 'merge');
+  for (const paragraph of HAND) assert.ok(keptAfter(rawOf(h, h.root)).includes(paragraph), paragraph);
+});
+
+test('H2 c: a second run neither loses nor duplicates the kept text', async () => {
+  const h = await keepHarness({ detail: HAND.join('\n\n') });
+  await h.run();
+  h.reply = 'NEW-ROOT-TEXT-TWO';
+  await h.run();
+  const raw = rawOf(h, h.root);
+  for (const paragraph of HAND) assert.equal(countOf(raw, paragraph), 1, paragraph);
+  assert.equal(countOf(raw, `## ${KEPT_TITLE}`), 1);
+  assert.ok(raw.includes('NEW-ROOT-TEXT-TWO'));
+});
+
+test('H2 d: with a ledger, an AI block the next reply drops is not kept', async () => {
+  const h = await keepHarness({ detail: HAND.join('\n\n') });
+  await h.run();
+  h.reply = 'NEW-ROOT-TEXT-TWO';
+  await h.run();
+  assert.equal(keptAfter(rawOf(h, h.root)).includes('NEW-ROOT-TEXT'), false, 'the first AI text is not the user\'s');
+  assert.equal(countOf(rawOf(h, h.root), 'NEW-ROOT-TEXT\n'), 0);
+});
+
+test('H2 e: a note without a ledger keeps every dropped block once, even one that looks AI-written', async () => {
+  const h = await keepHarness({ detail: `${HAND.join('\n\n')}\n\n- a list\n- of two lines` });
+  assert.equal('detailAiBlocks' in (await h.repo.readNote(h.root.path)) && !!(await h.repo.readNote(h.root.path)).detailAiBlocks, false, 'no ledger yet (a hand write is no AI write)');
+  await h.run();
+  const first = keptAfter(rawOf(h, h.root));
+  for (const part of [...HAND, '- a list\n- of two lines']) assert.equal(countOf(first, part), 1, part);
+  h.reply = 'NEW-ROOT-TEXT-TWO';
+  await h.run();
+  assert.equal(keptAfter(rawOf(h, h.root)), first, 'the second run adds nothing');
+});
+
+test('H2 f: a handwritten block that survived one merge is still the user\'s on the next', async () => {
+  const h = await keepHarness({ detail: HAND.join('\n\n'), reply: `NEW-ROOT-TEXT\n\n${HAND[0]}` });
+  await h.run();
+  assert.ok((await h.repo.readNote(h.root.path)).detail.includes(HAND[0]), 'it survived in the Detail');
+  assert.equal(keptAfter(rawOf(h, h.root)).includes(HAND[0]), false, 'nothing to keep for it yet');
+  assert.ok(keptAfter(rawOf(h, h.root)).includes(HAND[1]));
+  h.reply = 'NEW-ROOT-TEXT-TWO';
+  await h.run();
+  assert.equal(countOf(keptAfter(rawOf(h, h.root)), HAND[0]), 1, 'kept now that the reply dropped it');
+  assert.equal(countOf(keptAfter(rawOf(h, h.root)), HAND[1]), 1);
+});
+
+/** The same scenario with the program's keep step removed (what a write gave before H2): the Detail must be identical. */
+async function detailWithoutLedger(make, run) {
+  const h = await make();
+  for (const name of ['updateNoteGuarded', 'updateNote']) {
+    const original = h.repo[name].bind(h.repo);
+    h.repo[name] = (path, patch, ...rest) => { const { aiDetail, ...plainPatch } = patch; return original(path, plainPatch, ...rest); };
+  }
+  await run(h);
+  return (await h.repo.readNote(h.root.path)).detail;
+}
+
+test('H2 g: top mode, explicit rewrite and unplanned writes give the Detail they gave before and create no kept section', async () => {
+  const topStyle = { updateMode: 'top' };
+  const cases = [
+    { name: 'top', make: () => keepHarness({ detail: HAND.join('\n\n'), style: topStyle }), run: async h => h.run() },
+    { name: 'rewrite', make: () => keepHarness({ detail: HAND.join('\n\n') }), run: async h => { h.select(allIds(h)); await startRaw(h, { rewrite: true }); await h.finished(); } },
+    { name: 'unplanned', make: () => keepHarness({ detail: HAND.join('\n\n') }), run: async h => { await h.view.integrateSubtree(h.root, new AbortController().signal, [], {}); } }
+  ];
+  for (const item of cases) {
+    const h = await item.make();
+    await item.run(h);
+    assert.ok(h.asks.some(e => e.mode === 'synthesize'), `${item.name}: the parent was written`);
+    const raw = rawOf(h, h.root);
+    assert.equal(raw.includes(KEPT_TITLE), false, `${item.name}: no kept section`);
+    const before = await detailWithoutLedger(item.make, item.run);
+    assert.equal((await h.repo.readNote(h.root.path)).detail, before, `${item.name}: the Detail is what it was without the keep step`);
+  }
+});
+
+test('H2 h: undo and redo of such a write restore the kept section and the ledger without duplicates', async () => {
+  const h = await keepHarness({ detail: HAND.join('\n\n') });
+  await h.run();
+  const written = rawOf(h, h.root);
+  const ledgerOf = raw => /detail-ai-blocks: (.*)/.exec(raw)?.[1];
+  assert.ok(ledgerOf(written), 'a ledger was written');
+  const entry = h.view.history.undoEntry;
+  await entry.undo();
+  const undone = rawOf(h, h.root);
+  assert.equal(undone.includes(KEPT_TITLE), false, 'undo removes the kept section');
+  assert.equal(ledgerOf(undone), undefined, 'undo puts "no ledger" back');
+  for (const paragraph of HAND) assert.equal(countOf(undone, paragraph), 1, paragraph);
+  await entry.redo();
+  const redone = rawOf(h, h.root);
+  assert.equal(ledgerOf(redone), ledgerOf(written));
+  assert.equal(countOf(redone, `## ${KEPT_TITLE}`), 1);
+  for (const paragraph of HAND) assert.equal(countOf(redone, paragraph), 1, paragraph);
+  assert.equal(keptAfter(redone), keptAfter(written));
+});
+
+test('H2 i: a planned merge of a researched, not integrated child card is protected too', async () => {
+  const h = await keepHarness({ detail: HAND.join('\n\n') });
+  await h.repo.updateNote(h.kids[0].path, { summary: 'OLD-K', detail: 'Kid handwritten paragraph, plain.' });
+  await h.run();
+  const kid = h.asks.find(e => e.mode === 'task' && e.title === 'Kid1');
+  assert.ok(kid.planBrief, 'planned');
+  assert.notEqual(kid.updateMode, 'top');
+  assert.notEqual(kid.updateMode, 'fresh');
+  const raw = rawOf(h, h.kids[0]);
+  assert.ok(raw.includes('NEW-Kid1'));
+  assert.ok(keptAfter(raw).includes('Kid handwritten paragraph, plain.'), raw);
 });

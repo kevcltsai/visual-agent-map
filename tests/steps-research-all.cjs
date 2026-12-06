@@ -345,3 +345,20 @@ test('wiring: research all ends its plan session however the chain ends, and han
   assert.match(view, /try \{\s*result = await runResearchAll\(ports, controller\.signal\);\s*\} finally \{\s*session\?\.end\(\);\s*\}/);
   assert.match(view, /session \? \{ session \} : undefined/);
 });
+
+// 研究總編輯 round 2 (G2).
+test('wiring (R2-3, M-c): a planned parent of research all is written in the card language and settles every card of the plan it did not run before its brief; the multi-selection route does the same', () => {
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const from = view.indexOf('integrate: async (id, signal) => {', view.indexOf('private async startResearchAll'));
+  const integrate = view.slice(from, view.indexOf('let result: ResearchAllResult;', from));
+  assert.match(integrate, /outputLanguage = this\.batchCardLanguage\(languageSource, note\);\s*this\.settleUnran\(session, id\);\s*planBrief = session\.brief\(/);
+  assert.match(integrate, /planBrief,\s*outputLanguage,\s*scope:/);
+  const multi = view.slice(view.indexOf('private async runMultiResearch'), view.indexOf('private async integrateChildren'));
+  assert.match(multi, /if \(planned\) this\.settleUnran\(session!, child\.id\);/);
+  assert.match(multi, /planUserText,\s*outputLanguage,/);
+  assert.match(view, /private settleUnran\([^)]*\): void \{\s*for \(const other of session\.prerequisitesOf\(id\)\) if \(!session\.outcomeOf\(other\)\) session\.settle\(other, "skipped"\)/);
+});
+test('wiring (M-d): the plan of a multi-selection batch starts with a comparison with the map the batch began on', () => {
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  assert.match(view, /prepare: async \(planSignal: AbortSignal\): Promise<void> => \{[^]{0,400}this\.path !== batchMap\.path \|\| this\.map\?\.id !== batchMap\.id\)\s*throw[^;]*;\s*this\.planningBatches\.add\(key\);/);
+});

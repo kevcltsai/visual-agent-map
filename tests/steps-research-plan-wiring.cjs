@@ -724,10 +724,10 @@ test('M2: the parent reads the full text of the cards this batch wrote and only 
   const k3 = docOf(h, h.kids[2]).content, k4 = docOf(h, h.kids[3]).content, k5 = docOf(h, h.kids[4]).content;
   assert.ok(k3.includes('SUM-OLD-3'), 'an older note gives its summary');
   assert.equal(k3.includes('OLD-DETAIL-3'), false, 'and not its text');
-  assert.equal(k4.includes('OLD-DETAIL-4'), false);
-  assert.equal(k4, k5, 'an older note without a summary reads as a note with nothing (the same no-conclusion line)');
+  assert.ok(k4.includes('OLD-DETAIL-4'), 'R2-2: an older note without a summary gives its text (a card that gives nothing would mislead the parent)');
+  assert.notEqual(k4, k5, 'and it no longer reads as a note with nothing');
   for (const doc of docsOf(h)) assert.ok(doc.nodeId && doc.rev, `${doc.path} keeps its node id and revision for the citation link and the change check`);
-  assert.ok(String(notices.at(-1)).includes(summaryOnlyLine(2)), 'two older notes with a text were read as summaries');
+  assert.ok(String(notices.at(-1)).includes(summaryOnlyLine(1)), 'one older note (the one with a summary) was read as a summary only; the one without a summary was read in full');
 });
 
 test('M2: no older note with a text: no summary-only line; a source whose summary changes while the parent is asked still blocks the write', async () => {
@@ -749,7 +749,7 @@ test('M2 (research all): the parent reads the full text of the cards this run wr
   assert.ok(docOf(h, h.kids[0]).content.includes('NEW-Kid1'));
   assert.equal(docOf(h, h.kids[2]).content.includes('OLD-DETAIL-3'), false);
   assert.ok(docOf(h, h.kids[2]).content.includes('SUM-OLD-3'));
-  assert.ok(String(notices.at(-1)).includes(summaryOnlyLine(2)));
+  assert.ok(String(notices.at(-1)).includes(summaryOnlyLine(1)));
 });
 
 test('M2: an integration with no plan reads every sub-card in full, as before', async () => {
@@ -769,4 +769,143 @@ test('B5 (research all): every leaf failed and none had a text before: the paren
   assert.equal(h.asks.some(e => e.mode === 'synthesize'), false, 'the integration is never asked');
   assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
   assert.match(lastNotice(), /0 done/);
+});
+
+// ---- Research editor round 2, G2: R2-2 (one rule for what a card gives), R2-3 (the map's language), M-c (cards that did not run), M-d (map changed before the plan) ----
+const claims = require('./support-parent-claims.cjs');
+const asksOf = h => h.asks.map(e => ({ mode: e.mode, title: e.title, planBrief: e.planBrief, groups: e.groups, context: e.context }));
+const claimRun = async (h, extra) => ({ asks: asksOf(h), parent: { title: 'Root', path: h.root.path, detail: await rootDetail(h), before: 'HANDWRITTEN ROOT' }, failed: h.state() ? failureOf(h, h.root) : undefined, ...extra });
+const gapRun = async (h, language) => claimRun(h, { language, gap: { title: 'Kid2', path: h.kids[1].path, outcome: 'skipped', oldSummary: 'OLD-SUM-2' } });
+const oldKid2 = h => h.repo.updateNote(h.kids[1].path, { summary: 'OLD-SUM-2', detail: 'OLD-DETAIL-2' });
+
+test('R2-2: sub-cards that failed and have an old text but no summary: the parent receives that text (never an empty document) and is written', async () => {
+  const h = await harness({ plan: goodPlan, ask: failTasks });
+  await handWrite(h);
+  for (const kid of h.kids) await h.repo.updateNote(kid.path, { summary: '', detail: `OLD-TEXT-${kid.path}` });
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  assert.ok(synthOf(h), 'there is a text to integrate, so the parent is asked');
+  for (const kid of h.kids) {
+    const doc = docOf(h, kid);
+    assert.ok(doc.content.includes(`OLD-TEXT-${kid.path}`), 'the old text is what is sent');
+    assert.ok(doc.content.includes(rp.staleSourceNote('failed', 'en')), 'and it is marked old');
+  }
+});
+
+test('R2-2: one older card with a text and no summary, none of the sub-cards failed: it is sent in full, and the notice counts only the ones read as summaries', async () => {
+  const h = await olderNotes();
+  h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
+  notices.length = 0;
+  await startRaw(h);
+  await h.finished();
+  assert.ok(docOf(h, h.kids[3]).content.includes('OLD-DETAIL-4'), 'no summary: the text is sent');
+  assert.equal(docOf(h, h.kids[4]).content.includes('OLD-DETAIL'), false, 'a card with nothing gives nothing');
+  assert.ok(String(notices.at(-1)).includes(summaryOnlyLine(1)), 'only the card that had a summary and a text counts as read by summary');
+  assert.equal(String(notices.at(-1)).includes(summaryOnlyLine(2)), false);
+});
+
+test('R2-2: every direct card gives nothing (no summary, no text): no AI call, nothing written, a failure', async () => {
+  const h = await harness({ plan: goodPlan, ask: failTasks });
+  await handWrite(h);
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  claims.assertParentNotMiswritten(await claimRun(h));
+  assert.match(failureOf(h, h.root), /content/);
+});
+
+test('R2-2: the source check reads what is sent: an older card without a summary whose text changes while the parent is asked blocks the write', async () => {
+  const h = await harness({ children: 3, plan: goodPlan, ask: async entry => { if (entry.mode === 'synthesize') await h.repo.updateNote(h.kids[2].path, { detail: 'CHANGED-TEXT' }); return reportFig1(entry); } });
+  await h.repo.updateNote(h.kids[2].path, { summary: '', detail: 'OLD-TEXT-3' });
+  h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
+  await startRaw(h);
+  await h.finished();
+  assert.ok(docOf(h, h.kids[2]).content.includes('OLD-TEXT-3'));
+  assert.ok(failureOf(h, h.root), 'its text changed after the read: not written');
+});
+
+for (const [ui, mapLanguage] of [['en', 'ja'], ['ja', 'zh-TW'], ['zh-TW', 'en']]) {
+  test(`R2-3: interface ${ui}, map written in ${mapLanguage}: the parent of a multi-selection is written in the map language, like its cards`, async () => {
+    const h = await harness({ plan: goodPlan, ask: reportFig1 });
+    h.host.settings.language = ui;
+    h.view.map.outputLanguage = mapLanguage;
+    await oldKid2(h);
+    h.view.plugin.quickExpandPending.add(h.kids[1].path);
+    h.select(allIds(h));
+    await startRaw(h);
+    await h.finished();
+    assert.equal(synthOf(h).context.outputLanguage, mapLanguage);
+    for (const entry of h.asks.filter(e => e.mode === 'task')) assert.equal(entry.context.outputLanguage, mapLanguage);
+  });
+  test(`R2-3: interface ${ui}, map written in ${mapLanguage}: the parent of research all is written in the map language too`, async () => {
+    const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
+    h.host.settings.language = ui;
+    h.view.map.outputLanguage = mapLanguage;
+    await h.view.startResearchAll();
+    assert.equal(synthOf(h).context.outputLanguage, mapLanguage);
+    for (const entry of h.asks.filter(e => e.mode === 'task')) assert.equal(entry.context.outputLanguage, mapLanguage);
+  });
+}
+
+test('R2-3: an integration with no plan keeps the interface language, as before', async () => {
+  const h = await harness({ children: 1, plan: goodPlan, ask: reportFig1 });
+  h.host.settings.language = 'ja';
+  h.view.map.outputLanguage = 'zh-TW';
+  await h.view.integrateSubtree(h.root, new AbortController().signal, [], {});
+  assert.equal(synthOf(h).context.outputLanguage, 'ja');
+});
+
+test('shared claims, multi-selection: a card that did not run (busy after the plan) leaves the parent unmiswritten, named, marked old, in the map language', async () => {
+  const hook = {};
+  const h = await harness({ plan: goodPlan, ask: async entry => { if (entry.title === 'Kid1') hook.during?.(); return reportFig1(entry); } });
+  hook.during = () => h.host.quickExpandPending.add(h.kids[1].path);
+  h.host.settings.language = 'en';
+  h.view.map.outputLanguage = 'ja';
+  await handWrite(h);
+  await oldKid2(h);
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  claims.assertParentWithGap(await gapRun(h, 'ja'));
+});
+
+test('shared claims, multi-selection: nothing for the parent to read: not miswritten', async () => {
+  const h = await harness({ plan: goodPlan, ask: failTasks });
+  await handWrite(h);
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  claims.assertParentNotMiswritten(await claimRun(h));
+});
+
+test('M-c (research all): a leaf that became busy while the plan was made is skipped: the parent brief names it and its old summary is marked old, in the map language', async () => {
+  const box = {};
+  const h = await raHarness({ plan: r => { box.h.host.quickExpandPending.add(box.h.kids[1].path); return goodPlan(r); }, ask: reportFig1 });
+  box.h = h;
+  h.view.map.outputLanguage = 'ja';
+  await handWrite(h);
+  await oldKid2(h);
+  await h.view.startResearchAll();
+  claims.assertParentWithGap(await gapRun(h, 'ja'));
+});
+
+test('shared claims, research all: nothing for the parent to read: not miswritten', async () => {
+  const h = await raHarness({ plan: goodPlan, ask: failTasks });
+  await handWrite(h);
+  await h.view.startResearchAll();
+  claims.assertParentNotMiswritten({ ...(await claimRun(h)), failed: 'research all counts it in its notice' });
+});
+
+test('M-d: another map is shown while the usage notice is open (before the plan starts): no plan, no research, nothing written', async () => {
+  const h = await harness({ plan: goodPlan, ask: reportFig1 });
+  await otherMap(h);
+  await handWrite(h);
+  h.host.confirmAiUsage = async (_m, run) => { await h.view.openMap(MAP_B); await run(); return true; };
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  assert.equal(h.planCalls.length, 0, 'no plan is made');
+  assert.equal(h.asks.length, 0, 'no card is researched on its raw direction, no parent rewritten');
+  assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
 });

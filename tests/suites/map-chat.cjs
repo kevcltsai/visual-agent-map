@@ -11889,3 +11889,38 @@ integrationTest('M3: "continue the unfinished" after a stop makes a new plan onc
   assert.ok(JSON.stringify(plans[1].request.userWords).includes('research a and c with care'), 'the user\'s words reach the second plan');
   h.view.stopMultiResearch(); sent.finishAll();
 });
+
+// ---- Research editor round 2 (G2): the chat batch makes the same claims about its parent as the other two routes ----
+const parentClaims = require('../support-parent-claims.cjs');
+const chatClaimRun = async (h, { language, mapLanguage, failAll = false }) => {
+  const asks = [];
+  h.view.map.outputLanguage = mapLanguage;
+  h.plugin.settings.language = language;
+  h.plugin.askModel = async context => {
+    asks.push({ mode: context.mode, title: context.title, planBrief: context.planBrief, groups: context.referenceGroups, context });
+    if (context.mode === 'task' && failAll) throw new Error('boom');
+    return { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };
+  };
+  const rootNode = h.view.map.nodes.find(n => n.id === h.ids.root), bNode = h.view.map.nodes.find(n => n.id === h.ids.b);
+  await h.repo.updateNote(rootNode.path, { summary: 'hand summary', detail: 'HANDWRITTEN ROOT' });
+  await h.repo.updateNote(bNode.path, failAll ? { summary: '', detail: '' } : { summary: 'OLD-SUM-B', detail: 'OLD-DETAIL-B' });
+  if (failAll) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids.a).path, { summary: '', detail: '' });
+  // The card Mind becomes busy right after the plan is made: it is in the plan and does not run.
+  const planOnce = h.plugin.researchPlan.plan;
+  h.plugin.researchPlan.plan = async (request, signal) => { const made = await planOnce(request, signal); if (!failAll) h.plugin.quickExpandPending.add(bNode.path); return made; };
+  h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: failAll ? [h.ids.root, h.ids.a] : [h.ids.root, h.ids.a, h.ids.b] })], rejected: [] });
+  h.type('research all of these'); await h.view.sendMapChat();
+  const key = `multi-research:${MAP}`;
+  await until(() => h.plugin.expansionBatches.get(key)?.status && h.plugin.expansionBatches.get(key).status !== 'running');
+  const state = h.plugin.expansionBatches.get(key);
+  const root = await h.repo.readNote(rootNode.path);
+  return { asks, parent: { title: 'Sleep', path: rootNode.path, detail: root.detail, before: 'HANDWRITTEN ROOT' }, failed: state.failures.find(line => line.startsWith(`${rootNode.path}: `)), language: mapLanguage, gap: { title: 'Mind', path: bNode.path, outcome: 'skipped', oldSummary: 'OLD-SUM-B' } };
+};
+integrationTest('G2 shared claims, chat batch: a card that did not run is named and marked old, the parent is written in the map language (interface en, map ja)', async () => {
+  const h = await harness(); await h.view.hydrate(); h.open();
+  parentClaims.assertParentWithGap(await chatClaimRun(h, { language: 'en', mapLanguage: 'ja' }));
+});
+integrationTest('G2 shared claims, chat batch: nothing for the parent to read: no AI call for it, nothing written, a failure', async () => {
+  const h = await harness(); await h.view.hydrate(); h.open();
+  parentClaims.assertParentNotMiswritten(await chatClaimRun(h, { language: 'en', mapLanguage: 'ja', failAll: true }));
+});

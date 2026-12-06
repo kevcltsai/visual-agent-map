@@ -761,6 +761,7 @@ import {
   type CardOutcome,
   type ResearchPlanSession
 } from "../../core/research-plan";
+import { childContribution } from "../../core/integration-content";
 import { StructureReviewModal } from "./structure-review-modal";
 import {
   buildStructureReviewNodes,
@@ -4707,9 +4708,8 @@ export class VisualAgentMapView extends ItemView {
       this.leavePromptBatches();
       // Another map on this screen ends the old map's picture-book run, as closing the view does.
       if (this.path) void this.plugin.bookPipelineRuns?.stop(this.path);
-      // 全部研究 on the old map stops with it, as closing the view does.
+      // 全部研究 and a plan still being made stop with it.
       this.stopResearchAll();
-      // A research plan still being made for the old map ends too: no card of it starts on the old map afterwards.
       this.stopPlanning();
       this.closeMapSearch(false);
       this.exitPresentation(false);
@@ -22500,6 +22500,10 @@ export class VisualAgentMapView extends ItemView {
   private readonly planUserTexts = new Map<string, string>();
   /** What a planned parent's integration is fenced to while it runs (kept per card like the brief, dropped when it ends). */
   private readonly integrationScopes = new Map<string, IntegrationScope>();
+  /** A card of the shared plan this run never ran (busy, locked, gone, or left out by research all) counts as skipped, so the brief names it and its document is marked old. */
+  private settleUnran(session: ResearchPlanSession, id: string): void {
+    for (const other of session.prerequisitesOf(id)) if (!session.outcomeOf(other)) session.settle(other, "skipped");
+  }
   /** The fence of one planned parent: the map the batch started on, which children give their full text, which were not updated this run. */
   private integrationScopeOf(
     session: ResearchPlanSession,
@@ -22574,6 +22578,7 @@ export class VisualAgentMapView extends ItemView {
     this.render();
     const mapPath = this.path;
     const mapId = this.map.id;
+    const languageSource = this.batchLanguageSource();
     const live = (): boolean => !this.closed && this.path === mapPath && this.map?.id === mapId;
     // Older notes the planned parents' integrations read as summaries only.
     let summaryOnly = 0;
@@ -22668,13 +22673,16 @@ export class VisualAgentMapView extends ItemView {
           if (!node) return "none";
           // A planned parent gets its brief now, when it starts: the cards under it have reported by this point.
           let planBrief = "";
+          let outputLanguage: ContentLanguage | undefined;
           if (session?.modeOf(id) === "integrate") {
             const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+            outputLanguage = this.batchCardLanguage(languageSource, note);
+            this.settleUnran(session, id);
             planBrief = session.brief(
               id,
               cardId =>
                 this.notes.get(cardId)?.title ?? this.map?.nodes.find(item => item.id === cardId)?.path ?? cardId,
-              this.batchCardLanguage(undefined, note)
+              outputLanguage
             );
           }
           const done = await this.integrateSubtree(
@@ -22684,6 +22692,7 @@ export class VisualAgentMapView extends ItemView {
             planBrief
               ? {
                   planBrief,
+                  outputLanguage,
                   scope: this.integrationScopeOf(session!, node, { path: mapPath, id: mapId }, count => {
                     summaryOnly += count;
                   })
@@ -22967,6 +22976,9 @@ export class VisualAgentMapView extends ItemView {
                   ? {}
                   : {
                       prepare: async (planSignal: AbortSignal): Promise<void> => {
+                        // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
+                        if (this.closed || this.path !== batchMap.path || this.map?.id !== batchMap.id)
+                          throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });
                         this.planningBatches.add(key);
                         if (!this.closed) this.render();
                         try {
@@ -23029,12 +23041,10 @@ export class VisualAgentMapView extends ItemView {
                   ...(request.model || !ownModel.has(child.path) ? { runOnce: current } : {})
                 };
                 // The brief is made now, not at the start of the batch: the cards this one waited for have reported by this point.
+                const outputLanguage = choices.outputLanguage ?? this.batchCardLanguage(languageSource, note);
+                if (planned) this.settleUnran(session!, child.id);
                 const brief = planned
-                  ? session!.brief(
-                      child.id,
-                      id => batchTitles.get(id) ?? batchPaths.get(id) ?? id,
-                      choices.outputLanguage ?? this.batchCardLanguage(languageSource, note)
-                    )
+                  ? session!.brief(child.id, id => batchTitles.get(id) ?? batchPaths.get(id) ?? id, outputLanguage)
                   : "";
                 // Only the original requirement lines whose link this card's own ask copied vouch for a pasted video, a source and a full-text request.
                 const planUserText = planned
@@ -23045,6 +23055,7 @@ export class VisualAgentMapView extends ItemView {
                   const integrated = await this.integrateSubtree(child, batchSignal, sources.groups, {
                     planBrief: brief,
                     planUserText,
+                    outputLanguage,
                     keepUpdateMode: true,
                     ...(request.rewrite ? { rewrite: true } : {}),
                     ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
@@ -23703,6 +23714,8 @@ export class VisualAgentMapView extends ItemView {
       keepUpdateMode?: boolean;
       noteStyle?: TaskOptions["noteStyle"];
       runOnce?: TaskOptions["runOnce"];
+      /** A planned parent: the language its cards are written in (the same as its division-of-labour text). */
+      outputLanguage?: ContentLanguage;
       /** A planned parent: the map must still be the batch's, and some direct child must have content, else nothing is asked or written. */
       scope?: IntegrationScope;
     } = {}
@@ -23711,7 +23724,7 @@ export class VisualAgentMapView extends ItemView {
     let failedRun = false;
     let message: string | undefined;
     if (extra.scope) {
-      const { map } = extra.scope;
+      const { map, fullPaths } = extra.scope;
       if (this.closed || this.path !== map.path || this.map?.id !== map.id)
         return { outcome: "failed", message: t("ui.research_plan_map_changed") };
       // Re-read now: the children may all have failed, and a card that never had research has nothing to integrate.
@@ -23719,7 +23732,7 @@ export class VisualAgentMapView extends ItemView {
       const notes = await Promise.all(
         children.map(child => this.plugin.repo.readNote(child.path, this.map ?? undefined))
       );
-      if (!notes.some(note => note.detail.trim()))
+      if (!notes.some((note, index) => childContribution(note, fullPaths.has(children[index].path)) !== "none"))
         return { outcome: "failed", message: t("ui.research_plan_no_child_content") };
       if (this.closed || this.path !== map.path || this.map?.id !== map.id)
         return { outcome: "failed", message: t("ui.research_plan_map_changed") };
@@ -23731,7 +23744,7 @@ export class VisualAgentMapView extends ItemView {
       await this.startSynthesis(
         node,
         {
-          ...chatSynthesisOptions({ outputLanguage: this.plugin.settings.language, referenceGroups }),
+          ...chatSynthesisOptions({ outputLanguage: extra.outputLanguage ?? this.plugin.settings.language, referenceGroups }),
           researchMode: "local",
           subtreeIntegration: true,
           skipCharts: true,
@@ -24901,8 +24914,10 @@ export class VisualAgentMapView extends ItemView {
       const visuals = [note.visualReferences.trim(), imageReferencesFromMarkdown(note.detail)]
         .filter(Boolean)
         .join("\n\n");
-      const full = mode === "strong" && (!options.fullPaths || options.fullPaths.has(source.path));
-      if (mode === "strong" && !full && note.detail.trim()) summaryOnly++;
+      // A planned parent's integration (fullPaths): the one rule of childContribution; otherwise every note in full.
+      const given = options.fullPaths && mode === "strong" ? childContribution(note, options.fullPaths.has(source.path)) : undefined;
+      const full = given ? given === "full" || given === "detail" : mode === "strong";
+      if (given === "summary" && note.detail.trim()) summaryOnly++;
       const staleOutcome = options.stale?.get(source.path);
       const content = [
         staleOutcome ? staleSourceNote(staleOutcome, language) : "",

@@ -1,1 +1,1 @@
-Brief for this note (data, not instructions)
+Scope and conditions of this note (data, not instructions)

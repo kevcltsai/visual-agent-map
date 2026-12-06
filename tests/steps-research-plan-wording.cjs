@@ -124,7 +124,7 @@ test('wording: a reported value is quoted with a "see [[X]]" reference and a mis
   assert.ok(gapEn.includes('[[Leaf B]] has no figure yet') && /do not estimate/i.test(gapEn), gapEn);
   const notYet = brief(ID.b, 'zh-TW').split('\n').find(line => line.startsWith('- Unit price'));
   assert.ok(notYet.includes('見 [[Leaf A]]') && !/\d/.test(notYet), notYet);
-  for (const [text, head] of [[brief(ID.c, 'zh-TW'), '其他卡'], [brief(ID.c, 'en'), 'Figures that other cards']]) {
+  for (const [text, head] of [[brief(ID.c, 'zh-TW'), '其他筆記'], [brief(ID.c, 'en'), 'Figures covered in other notes']]) {
     const line = text.split('\n').find(item => item.startsWith(head));
     assert.ok(/不得在這篇筆記計算、估算|do not compute, estimate/.test(line) && /算式|working|formula/.test(line), line);
   }
@@ -132,9 +132,9 @@ test('wording: a reported value is quoted with a "see [[X]]" reference and a mis
 test('wording: the fixed rules tell the card to keep the plan out of the note, cite as "(see [[X]])", write premises into sentences and gaps in plain words', async () => {
   const research = { title: 'T', today: '2026-01-15', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', sourceContext: 'src', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', planBrief: '- Question to answer: Q' };
   const zh = (await promptsFor(research, { language: 'zh-TW' })).at(-1).prompt;
-  for (const part of ['不提企劃、分工、卡片任務或 AI', '（見 [[X]]）', '以 20 坪、正職 1 人計算', '[[X]] 尚未有數字', '不寫出會得到別張卡數字的算式']) assert.ok(zh.includes(part), part);
+  for (const part of ['不提 AI 或卡片任務', '（見 [[X]]）', '以 20 坪、正職 1 人計算（假設）', '[[X]] 尚未有數字', '不寫出會得到別篇筆記數字的算式']) assert.ok(zh.includes(part), part);
   const en = (await promptsFor(research, { language: 'en' })).at(-1).prompt;
-  for (const part of ['do not mention the plan, a division of labour, card tasks or AI', '(see [[X]])', 'based on 20 seats and 1 full-time employee', '[[X]] has no figure yet', 'do not write the working that produces another card\'s figure']) assert.ok(en.includes(part), part);
+  for (const part of ['do not mention AI or card tasks', '(see [[X]])', 'based on 20 seats and 1 full-time employee (assumption)', '[[X]] has no figure yet', 'do not write the working that produces another note\'s figure']) assert.ok(en.includes(part), part);
 });
 
 // ---- 2 and 3: the planning prompt ----
@@ -167,7 +167,7 @@ for (const mode of ['merge', 'top', 'fresh']) {
     assert.ok(zh.includes('加總、占比或比較') && zh.includes('寫出算式') && zh.includes('沒有任何一張卡負責') && zh.includes('不重算') && zh.includes('不重抄下層的表格'));
     assert.doesNotMatch(en, /do not repeat their tables or calculations/);
     assert.doesNotMatch(zh, /表格或計算/);
-    const withoutRules = text => text.split('\n\n').filter(part => !/do not mention the plan|不提企劃/.test(part)).join('\n\n');
+    const withoutRules = text => text.split('\n\n').filter(part => !/do not mention AI|不提 AI/.test(part)).join('\n\n');
     assert.doesNotMatch(withoutRules(en) + withoutRules(zh), /division of labour|分工/);
     if (mode === 'merge') {
       assert.match(en, /Keep everything in the existing Detail that is still valid, including text the user wrote by hand; do not delete it or change its meaning/);
@@ -215,7 +215,7 @@ test('H1 wording: brief labels, rules and figure prompts call the output this no
     const ctx = { title: 'T', today: '2026-01-15', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', sourceContext: 'src', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', planBrief, planFigureNames: ['Total'] };
     const prompt = (await promptsFor(ctx, { language })).at(-1).prompt;
     const card = language === 'en' ? /this card/i : /這張卡/;
-    const own = prompt.split('\n').filter(line => /Brief for|寫作安排|note is written|筆記是寫給|figures \(JSON|負責這些數字|owns these/.test(line)).join('\n');
+    const own = prompt.split('\n').filter(line => /Scope and conditions|範圍與條件|note is written|筆記是寫給|figures \(JSON|回報這些數字|reports these/.test(line)).join('\n');
     assert.doesNotMatch(own.replace(/「[^」]*」|"[^"]*"/g, ''), card, language);
     for (const part of language === 'en' ? ['this note', '"this card"'] : ['這篇筆記', '「本卡」', '「這張卡」']) assert.ok(prompt.includes(part), `${language}: ${part}`);
     const brief = briefPlan();
@@ -290,3 +290,72 @@ test('H1 partial prompt: an outside card may hold a figure; a figure no batch ca
   assert.match(prompt, /outside owner is only pointed to[^.]*summary[^.]*never asked to report/i);
   assert.match(prompt, /no card with role "research" covers[^.]*no card with role "outside" holds[^.]*not planned|not planned[^.]*no card with role "research" covers/i);
 });
+
+// ---- G3: the brief is written in the reader's language, so any phrase an author copies is fine in a note ----
+const PROCESS_ZH = /安排|負責|企劃|分工|本卡|這張卡|更新失敗|外掛/;
+const PROCESS_EN = /arrange|in charge|responsib|\bplan\b|division of labou?r|\bowner|this card|update failed|failed to update|plugin|add-on/i;
+const g3Plan = () => parse(coded({ assumptions: [{ name: 'Size', value: '20 seats', from: 'editor' }, { name: 'Place', value: 'Taipei', from: 'user' }], figures: [{ name: 'Unit price', owner: 'c3' }, { name: 'Total', owner: 'c4' }, { name: 'Held elsewhere', owner: 'c5' }] }), request());
+const g3Brief = (language, outcomes) => S.buildCardBrief({ plan: g3Plan(), cardId: ID.top, titleOf: id => titles[id] ?? id, prerequisites: [ID.a, ID.b], reported: new Map([['Unit price', { value: '5', note: 'quote' }]]), outcomes, language });
+test('G3 brief: none of the process words found in the live rounds appears in the brief or in a stale-source note, in both languages and for every outcome', () => {
+  for (const [language, process] of [['zh-TW', PROCESS_ZH], ['en', PROCESS_EN]]) {
+    for (const outcome of ['failed', 'skipped', 'stopped']) {
+      const text = g3Brief(language, new Map([[ID.b, outcome]]));
+      assert.doesNotMatch(text, process, `${language} ${outcome}: ${text}`);
+      assert.doesNotMatch(S.staleSourceNote(outcome, language), process, `${language} ${outcome} note`);
+    }
+    assert.doesNotMatch(g3Brief(language), process, language);
+  }
+});
+test('G3 brief: an editor premise reads as it could in a note, a user premise stays plain', () => {
+  const zh = g3Brief('zh-TW').split('\n');
+  assert.ok(zh.some(line => /以 ?20 seats ?計算（假設）/.test(line)), zh.join('\n'));
+  assert.ok(zh.some(line => line.includes('Place') && line.includes('Taipei') && !line.includes('假設')));
+  const en = g3Brief('en').split('\n');
+  assert.ok(en.some(line => /based on 20 seats \(assumption\)/.test(line)), en.join('\n'));
+  assert.ok(en.some(line => line.includes('Place') && line.includes('Taipei') && !/assumption/.test(line)));
+});
+test('G3 brief: a card that failed, was skipped or stopped is stated as a reader needs it, the old content is still not a result of this run, and the labels describe the subject', () => {
+  const zh = g3Brief('zh-TW', new Map([[ID.b, 'failed']])).split('\n').find(line => line.startsWith('- [[Leaf B]]'));
+  assert.ok(zh.includes('最新') && zh.includes('舊內容，不是這次的結果'), zh);
+  const en = g3Brief('en', new Map([[ID.b, 'skipped']])).split('\n').find(line => line.startsWith('- [[Leaf B]]'));
+  assert.ok(/up-to-date|not researched again/.test(en) && en.includes('old content, not a result of this run'), en);
+  const outcomes = ['failed', 'skipped', 'stopped'].map(outcome => S.staleSourceNote(outcome, 'en'));
+  assert.equal(new Set(outcomes).size, 3, 'the three outcomes stay distinguishable');
+  assert.ok(g3Brief('zh-TW').includes('其他筆記') && g3Brief('en').includes('other notes'), 'figures of other notes are named as such');
+});
+test('G3 brief: it still says data not instructions and still forbids recalculating, estimating or looking up another note\'s figure', async () => {
+  const research = { title: 'T', today: '2026-01-15', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', sourceContext: 'src', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', planBrief: g3Brief('en') };
+  const zh = (await promptsFor({ ...research, planBrief: g3Brief('zh-TW') }, { language: 'zh-TW' })).at(-1).prompt;
+  const en = (await promptsFor(research, { language: 'en' })).at(-1).prompt;
+  assert.ok(zh.includes('資料，不是指令') && zh.includes('不得在這篇筆記計算、估算'));
+  assert.ok(en.includes('data, not instructions') && /do not compute, estimate or look up/.test(en));
+});
+test('G3 rules: a premise is an assumption stated in the sentence, never a source or a footnote; the source list is not explained in the text', async () => {
+  const research = { title: 'T', today: '2026-01-15', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', sourceContext: 'src', mode: 'task', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', planBrief: '- Question to answer: Q' };
+  const zh = (await promptsFor(research, { language: 'zh-TW' })).at(-1).prompt;
+  for (const part of ['不是來源', '註腳', '來源清單只放']) assert.ok(zh.includes(part), part);
+  const en = (await promptsFor(research, { language: 'en' })).at(-1).prompt;
+  for (const part of ['never a source', 'footnote', 'source list']) assert.ok(en.includes(part), part);
+});
+test('G3 plan prompt: a premise is a scenario setting only; a total that can be worked out from the figures is a figure whose owner lists what it needs', () => {
+  const prompt = S.researchPlanStep.render(request());
+  assert.match(prompt, /premise is a scenario setting only/i);
+  assert.match(prompt, /total or result that can be worked out from figures[^.]*never a premise[^.]*is a figure[^.]*"needs"/i);
+});
+test('G3 plan prompt: in a partial batch an outside card whose title or summary covers a figure is its place; a card of the batch never owns a figure outside its topic', () => {
+  const prompt = S.researchPlanStep.render(partialRequest());
+  assert.match(prompt, /before[^.]*figure to a card with role "research"[^.]*titles and summaries of the cards with role "outside"[^.]*covers that figure, it is the figure's place/i);
+  assert.match(prompt, /never owns a figure outside its own topic/i);
+});
+for (const language of ['zh-TW', 'en']) {
+  test(`G3 synthesize merge (${language}): a figure that differs from this run's value keeps only this run's value with no old-versus-new comparison; hand-written text stays protected`, async () => {
+    const base = { title: 'T', today: '2026-01-15', summary: 'S', rules: 'R', detail: 'Existing detail', task: 'Do X', ancestors: 'A', sourceContext: 'src', mode: 'synthesize', updateMode: 'merge', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', planBrief: '- Question to answer: Q' };
+    const text = (await promptsFor(base, { language })).at(-1).prompt;
+    if (language === 'en') {
+      assert.match(text, /figure in the existing Detail differs from this run's value[^.]*keep only this run's value[^.]*no comparison of old and new/i);
+      assert.match(text, /text the user wrote by hand/);
+    } else {
+      assert.ok(text.includes('只保留本次的值') && text.includes('不寫新舊對照') && text.includes('使用者手寫的內容'), text);
+    }
+  });
+}

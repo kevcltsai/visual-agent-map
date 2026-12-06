@@ -20,8 +20,9 @@ export interface PlanReport {
 
 const LABELS = {
   zh: {
-    shared: "前提（照用，不得自行更改）：",
-    assumed: "（假設）",
+    shared: "這篇筆記採用的條件（照用，不得更改）：",
+    premise: (name: string, value: string) => `${name}：以${value}計算（假設）`,
+    given: (name: string, value: string) => `${name}：${value}`,
     common: "共同要求：",
     card: "這篇筆記：",
     links: "要讀的連結（請打開並閱讀這些網址）：",
@@ -29,19 +30,19 @@ const LABELS = {
     question: "要回答的問題：",
     point: "要點：",
     ask: "額外要求：",
-    own: "這篇筆記要查或算的數字（只在這篇筆記查、算）：",
+    own: "這篇筆記涵蓋的數字：",
     others:
-      "其他卡的數字（不得在這篇筆記計算、估算或另查一個值，也不寫出會得到這些數字的算式；已有值就照引並寫成「（見 [[X]]）」，還沒有值就只連過去、不寫數字）：",
+      "其他筆記已涵蓋的數字（不得在這篇筆記計算、估算或另查一個值，也不寫出會得到這些數字的算式；已有值就照引並寫成「（見 [[X]]）」，還沒有值就只連過去、不寫數字）：",
     see: (link: string) => `（見 ${link}）`,
     seeOutside: (link: string, summary: string) =>
       `（見 ${link}；${summary ? `該筆記的摘要：「${summary}」；` : ""}只能引用該筆記摘要寫的內容，摘要沒有的數字不得自行補）`,
     noted: (note: string) => `（${note}）`,
     glue: "",
     gap: (link: string) => `${link} 尚未有數字，不得自行估算，請在成果中寫明這個缺口`,
-    incomplete: "這次沒有更新完成的相關卡（不得自行補寫它們的內容，請在成果中寫明缺哪一張）：",
-    failed: "這次更新失敗",
-    skipped: "這次略過",
-    stopped: "這次停止",
+    incomplete: "目前還沒有最新數字的相關筆記（不得自行補寫它們的內容，請在成果中寫明缺哪一篇）：",
+    failed: "尚未有最新數字",
+    skipped: "這次沒有重新研究",
+    stopped: "研究中途停止，尚未有最新數字",
     oldContent: "來源中若有它的內容，那是舊內容，不是這次的結果",
     staleNote: "以下是舊內容",
     sep: "；",
@@ -49,8 +50,9 @@ const LABELS = {
     close: "】"
   },
   en: {
-    shared: "Premises (use as given, do not change):",
-    assumed: " (assumption)",
+    shared: "Conditions this note is based on (use as given, do not change):",
+    premise: (name: string, value: string) => `${name}: based on ${value} (assumption)`,
+    given: (name: string, value: string) => `${name}: ${value}`,
     common: "Common requirements:",
     card: "This note:",
     links: "Links to read (open and read these addresses):",
@@ -58,9 +60,9 @@ const LABELS = {
     question: "Question to answer:",
     point: "Point to cover:",
     ask: "Extra request:",
-    own: "Figures this note finds or computes (only this note does):",
+    own: "Figures covered in this note:",
     others:
-      'Figures that other cards cover (do not compute, estimate or look up a value for them in this note, and do not write the working that produces them; when a value is given, quote it as given and write "(see [[X]])"; when none is given, only link the card and write no number):',
+      'Figures covered in other notes (do not compute, estimate or look up a value for them in this note, and do not write the working that produces them; when a value is given, quote it as given and write "(see [[X]])"; when none is given, only link the card and write no number):',
     see: (link: string) => `(see ${link})`,
     seeOutside: (link: string, summary: string) =>
       `(see ${link}; ${summary ? `its summary: "${summary}"; ` : ""}use only what its summary says, and do not add a number the summary lacks)`,
@@ -68,10 +70,10 @@ const LABELS = {
     glue: " ",
     gap: (link: string) => `${link} has no figure yet; do not estimate, and say in the result that it is missing`,
     incomplete:
-      "Related cards that were not updated this time (do not write their content yourself; say in the result which card is missing):",
-    failed: "this update failed",
-    skipped: "skipped this time",
-    stopped: "stopped this time",
+      "Related notes with no up-to-date figure yet (do not write their content yourself; say in the result which note is missing):",
+    failed: "no up-to-date figure yet",
+    skipped: "not researched again this time",
+    stopped: "research stopped partway, so no up-to-date figure yet",
     oldContent: "any content of it in the sources is old content, not a result of this run",
     staleNote: "the text below is old content",
     sep: "; ",
@@ -247,9 +249,8 @@ export function buildCardBrief(input: CardBriefInput): string {
   };
   section(
     label.shared,
-    input.plan.assumptions.map(
-      item =>
-        `${cleanPlanField(item.name)}: ${cleanPlanField(item.value)}${item.from === "editor" ? label.assumed : ""}`
+    input.plan.assumptions.map(item =>
+      (item.from === "editor" ? label.premise : label.given)(cleanPlanField(item.name), cleanPlanField(item.value))
     )
   );
   section(label.common, input.plan.common ? [cleanPlanField(input.plan.common)] : []);

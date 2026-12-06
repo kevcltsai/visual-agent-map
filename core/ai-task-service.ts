@@ -570,7 +570,8 @@ export class AiTaskService {
         const searchedAll = countsWeb ? searchedUrlsFromEvents(webEvents) : [];
         const searchedUrls = sourceCheck === "summary" ? searchedAll : [];
         // The pages a later proofread may fetch: opened by this run, returned by its search, or given.
-        result.sourceUrls = [...new Set([...pagesOpened, ...searchedAll, ...givenUrls])];
+        const sourceUrls = [...new Set([...pagesOpened, ...searchedAll, ...givenUrls])];
+        if (sourceUrls.length) result.sourceUrls = sourceUrls;
         const before = webUrlsIn(result.detail).length;
         if (sourceCheck === "open")
           // The book's "open the pages" check: a link this call did not open (and no input held) is removed, never marked.

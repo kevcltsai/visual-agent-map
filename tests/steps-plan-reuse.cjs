@@ -357,3 +357,20 @@ test('without ports planBatchTrees plans as before and stores nothing', async ()
   assert.equal(session.has('a'), true);
   deepEqual(session.unsaved, []);
 });
+
+test('0d: a figure name with an arrow reads back as the name written, in this run and in the next one, with no second line', async () => {
+  const named = ['Net → gross', 'x→', 'Cost →', '→ lead', '**Bold → name**', 'a  →  b', 'A → B → C'];
+  for (const name of named) {
+    const env = setup();
+    const service = fakeService(goodPlan({ figures: [{ name, owner: 'a' }] }));
+    const first = await run(service, env.ports);
+    const stored = S.cleanPlanField(name.replace(/^\*\*(.*)\*\*$/, '$1'), 80);
+    deepEqual(first.figureNamesOf('a'), [stored], name);
+    // The next run with a new requirement asks again and offers the same name: the line is not added twice.
+    const second = await run(service, env.ports, { requirements: 'new wish' });
+    deepEqual(second.figureNamesOf('a'), [stored], name);
+    assert.equal(env.store.get('r').filter(line => line.includes('[[')).length, 1, name);
+    const third = await run(fakeService(goodPlan({ figures: [] })), env.ports);
+    deepEqual(third.figureNamesOf('a'), [stored], name);
+  }
+});

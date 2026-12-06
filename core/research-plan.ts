@@ -10,9 +10,9 @@ import {
   usableFigures,
   type BlockTreeInput,
   type ParsedPlanBlock,
-  type PlanBlockNames,
-  type PlanBlockRead
+  type PlanBlockNames
 } from "./research-plan-block";
+import type { PlanBlockRead } from "./research-plan-region";
 import {
   buildResearchPlanNodes,
   cleanPlanField,

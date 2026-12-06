@@ -1,6 +1,7 @@
 import { App, TFile } from "obsidian";
 import { tNote } from "../i18n";
 import { contentHash } from "../core/content-hash";
+import { withoutPlanRegions } from "../core/research-plan-region";
 import { fencedLines, sourceFootnoteDefinition } from "./result-utils";
 import { sourcesHeadingKeys, standardTemplate, type DetailTemplate } from "./detail-templates";
 
@@ -33,7 +34,7 @@ export interface ReferenceGroup {
 export async function readMarkdownFile(app: App, file: TFile): Promise<ReferenceDocument> {
   if (file.extension.toLowerCase() !== "md")
     throw new Error(`Only Markdown can be used as local reference: ${file.path}`);
-  return { path: file.path, content: await app.vault.read(file) };
+  return { path: file.path, content: withoutPlanRegions(await app.vault.read(file)) };
 }
 
 export function dedupeReferenceGroups(groups: ReferenceGroup[]): ReferenceGroup[] {

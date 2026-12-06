@@ -7,8 +7,6 @@ import { cleanPlanField, type ExistingPlan, type PlanAssumption, type ResearchPl
  * (the single exception is {@link mergePlanBlock}'s new value of an assumption), and a line it does not understand is kept
  * and followed. Labels are recognised in every note language, so a note written in one language reads in any other.
  */
-export type PlanBlockRead = { kind: "none" } | { kind: "one"; lines: string[] } | { kind: "ambiguous" };
-
 /** How a card is written inside a wikilink and how a wikilink finds its card again. */
 export interface PlanBlockNames {
   /** The text between `[[` and `]]` for the card, for example `Folder/Note|Title`. */
@@ -136,7 +134,7 @@ export function parsePlanBlock(lines: readonly string[], resolve: PlanBlockNames
         block.assumptions.push(assumption);
     } else if (item.section === "figures") {
       const found = FIGURE.exec(text);
-      const name = found ? cleanPlanField(found[1], 80) : "";
+      const name = found ? figureName(found[1]) : "";
       if (found && name) block.figures.push({ name, owner: resolve(found[2]) ?? null });
       else keep(text);
     } else if (item.section === "needs") {
@@ -266,6 +264,12 @@ const lineText = (text: string): string => {
   return /^\*\*.*\*\*$/.test(clean) ? clean.replace(/^\*+|\*+$/g, "").trim() : clean;
 };
 
+/** A figure name as a line holds it and as it reads back: written and read through this one function, so they always match. */
+const figureName = (text: string): string => {
+  const clean = cleanPlanField(text, 80);
+  return /^\*\*.*\*\*$/.test(clean) ? cleanPlanField(clean.replace(/^\*+|\*+$/g, ""), 80) : clean;
+};
+
 /**
  * Adds to `current` what the plan has and the block lacks, never changing or removing a line: a missing label with its lines,
  * an assumption or figure the block does not have, a question, points or needs section that is empty. Only when this run's own
@@ -337,8 +341,8 @@ export function mergePlanBlock(
     if (!has("figures")) insert("figures", [], false);
     const owned = usableFigures(parsed(), options.usable);
     const figures = plan.figures
-      .filter(figure => !owned.some(item => item.name === figure.name))
-      .map(figure => `${lineText(figure.name)} → [[${options.names.link(figure.owner)}]]`);
+      .filter(figure => figureName(figure.name) && !owned.some(item => item.name === figureName(figure.name)))
+      .map(figure => `${figureName(figure.name)} → [[${options.names.link(figure.owner)}]]`);
     if (figures.length) insert("figures", figures, true);
   }
   if (card) {

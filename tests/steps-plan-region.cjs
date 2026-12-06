@@ -526,3 +526,32 @@ test('finalize: a region that first appears in the patched text goes through fin
   assert.equal(repo.finalizedWithPlan(known, known, text => (text.includes('<!--') ? clean(text) : text)).includes(BLOCK), true);
   assert.equal(repo.finalizedWithPlan(known, known, () => null), null);
 });
+
+// ---- packet C gaps: reference text, the book read-through edit ------------------------------------------------------------------------
+test('0a: a VAM note used as reference text does not carry its plan block; a note without one is byte-identical', async () => {
+  const api = S.load('ai/reference-materials.ts', { obsidian: S.obsidian });
+  const read = text => api.readMarkdownFile({ vault: { read: async () => text } }, { extension: 'md', path: 'Note.md' });
+  const noted = withBlock(INPUTS.shell);
+  const { content } = await read(noted);
+  assert.equal(content, region.withoutPlanRegions(noted));
+  assert.equal(/visual-agent-map:plan:|Research plan|- rent/.test(content), false);
+  for (const [name, text] of Object.entries(INPUTS)) assert.equal((await read(text)).content, text, name);
+});
+
+test('0b: the book read-through edit cannot touch or send a plan block that sits in Detail', () => {
+  const aiFix = S.load('core/book-pipeline/ai-fix.ts');
+  const notes = S.load('core/book-pipeline/note-sections.ts');
+  const raw = INPUTS.shell.replace('Body text\n', `Body text. Filler sentence here.\n\n${BLOCK}\n`);
+  const detail = notes.detailBlockOf(raw);
+  assert.ok(detail.includes(BLOCK), 'the block really sits in Detail');
+  // What the model is shown comes from the parsed card, which has no block (see F3).
+  const shown = region.withoutPlanRegions(raw);
+  assert.equal(shown.includes('visual-agent-map:plan'), false);
+  const cut = (quote, text = detail) => aiFix.applyAiEdits(text, [{ id: 'R1' }], [{ id: 'R1', quote, replacement: '' }], { shown: notes.detailBlockOf(shown), cutOnly: true });
+  const ok = cut(' Filler sentence here.');
+  assert.equal(ok.applied, 1);
+  assert.ok(ok.text.includes(BLOCK), 'the block is byte for byte after a cut elsewhere');
+  const inBlock = cut('rent');
+  assert.equal(inBlock.applied, 0, 'a quote that is only in the block is refused: the model never saw it');
+  assert.equal(notes.replaceDetailBlock(raw, ok.text).includes(BLOCK), true);
+});

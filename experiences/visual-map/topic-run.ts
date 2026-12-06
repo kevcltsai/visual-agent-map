@@ -132,7 +132,13 @@ export interface ChartJob {
 export interface RunProgress extends ChartProgress {
   begin(path: string, attemptId: string, now: number, model?: string, label?: string): void;
   newAttempt(path: string, attemptId: string, now: number): void;
-  stage(path: string, attemptId: string, stage: ResearchStageName | "charts", now: number, query?: string): void;
+  stage(
+    path: string,
+    attemptId: string,
+    stage: ResearchStageName | "charts" | "proof",
+    now: number,
+    query?: string
+  ): void;
   preview(path: string, attemptId: string, fields: ResearchPreviewFields): void;
   source?(path: string, attemptId: string, source: ResearchSource): void;
   markSlow(path: string, attemptId: string, slow: boolean, resend?: () => void): void;
@@ -606,6 +612,7 @@ export class TopicRuns {
   /** The progress entry each background chart job owns (the research run's own entry ends when the note is written). */
   private readonly chartProgressIds = new Map<string, string>();
   private chartProgressSeq = 0;
+  private proofProgressSeq = 0;
   /** Jobs waiting for a free slot, first in first out. */
   private readonly chartQueue: Array<{ controller: AbortController; start: () => void }> = [];
   private chartRunning = 0;
@@ -1939,23 +1946,32 @@ export class TopicRuns {
             // The book (`pipeline`), Quick and a host without the port run no proofread.
             const proofPorts = this.ports.proof?.();
             if (!options.pipeline && proofPorts && context.mode === "task" && context.researchDepth !== "fast") {
-              result.proof = await this.proofread({
-                path,
-                saved,
-                result,
-                context,
-                model: used.model,
-                reasoning: used.reasoning ?? "auto",
-                language: context.outputLanguage ?? settings().language,
-                template: writeContext.detailTemplate,
-                record: mode === "top" ? composed.record : undefined,
-                options,
-                controller,
-                ports: proofPorts,
-                written: after => {
-                  written = after;
-                }
-              });
+              // 校對中: the note is already written and readable; the entry ends with the proofread, on success, failure and Stop.
+              const proofId = `proof-${++this.proofProgressSeq}`;
+              const shown = this.ports.progress();
+              shown?.begin(path, proofId, Date.now(), used.model);
+              shown?.stage(path, proofId, "proof", Date.now());
+              try {
+                result.proof = await this.proofread({
+                  path,
+                  saved,
+                  result,
+                  context,
+                  model: used.model,
+                  reasoning: used.reasoning ?? "auto",
+                  language: context.outputLanguage ?? settings().language,
+                  template: writeContext.detailTemplate,
+                  record: mode === "top" ? composed.record : undefined,
+                  options,
+                  controller,
+                  ports: proofPorts,
+                  written: after => {
+                    written = after;
+                  }
+                });
+              } finally {
+                shown?.end(path, proofId);
+              }
             }
             // Packet 9: the image search goes here, after the proofread and before the charts.
             options.queueCharts?.({

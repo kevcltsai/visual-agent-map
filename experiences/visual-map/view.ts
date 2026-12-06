@@ -787,6 +787,8 @@ import type { ResearchObserver, ResearchSteer } from "../../ai/research-observer
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
+import { researchProofLine } from "./research-proof-lines";
+import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
 import {
@@ -1232,6 +1234,8 @@ interface ResearchWebTally {
   searches: number;
   /** The one line that says whether the run looked for images and videos, and why (settings or this chat request). */
   media?: string;
+  /** What the proofread of each Standard or In-depth card came to; nothing for a card that was never proofread. */
+  proof?: ResearchProofOutcome[];
 }
 /** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
 function researchMediaLine(
@@ -1280,9 +1284,11 @@ interface ChatApplyOptions {
 }
 /** The line that says how many web searches a research batch made (none when the AI made no search). */
 function researchWebLines(web: ResearchWebTally): MapChatLine[] {
+  const proof = researchProofLine(web.proof ?? []);
   return [
     ...(web.searches ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }] : []),
-    ...(web.media ? [{ status: "done" as const, text: web.media }] : [])
+    ...(web.media ? [{ status: "done" as const, text: web.media }] : []),
+    ...(proof ? [{ status: "done" as const, text: proof }] : [])
   ];
 }
 /** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
@@ -7080,6 +7086,8 @@ export class VisualAgentMapView extends ItemView {
         return t("ui.research_stage_writing");
       case "charts":
         return t("ui.research_stage_charts");
+      case "proof":
+        return t("ui.research_stage_proof");
       default:
         return t("ui.research_stage_waiting");
     }
@@ -19075,7 +19083,12 @@ export class VisualAgentMapView extends ItemView {
           if (!this.topicChatOpenFor(entry)) hooks.completed?.("research");
           this.settleTopicChat(
             entry,
-            `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.modeOptions(), { images: false, videos: false })}`,
+            [
+              `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.modeOptions(), { images: false, videos: false })}`,
+              researchProofLine(result.proof ? [result.proof] : [])
+            ]
+              .filter(Boolean)
+              .join(" "),
             live,
             false,
             "done"
@@ -22899,6 +22912,7 @@ export class VisualAgentMapView extends ItemView {
                   choices,
                   true,
                   result => {
+                    if (result.proof) (web.proof ??= []).push(result.proof);
                     if (choices.researchMode !== "research" || result.retrievals === undefined) return;
                     web.searches += result.retrievals;
                   },

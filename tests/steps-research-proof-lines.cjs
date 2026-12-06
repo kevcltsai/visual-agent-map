@@ -1,0 +1,181 @@
+// Packet 4b: the proofread shown to the user: the 校對中 stage, the completion lines (single and batch) and the consumers that print them.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const S = require('./support.cjs');
+const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, attachTopicRuns, startResearch, until } = S;
+
+const { loadSource } = require('./support-replay.cjs');
+const { researchProofLine, setUiLanguage } = loadSource('export { researchProofLine } from "./experiences/visual-map/research-proof-lines"; export { setUiLanguage } from "./i18n";');
+const { ResearchProgressStore } = S.load('experiences/visual-map/research-progress.ts');
+const read = file => fs.readFileSync(require('node:path').join(__dirname, '..', file), 'utf8');
+
+const o = (over = {}) => ({ fixed: 0, marked: 0, unreadable: 0, noSources: false, ...over });
+const skip = (phase, reason, over = {}) => o({ skipped: { phase, reason }, ...over });
+
+test('single card lines, zh-TW: every outcome', () => {
+  setUiLanguage('zh-TW');
+  const line = outcome => researchProofLine([outcome]);
+  assert.equal(line(o()), '校對：沒有發現問題');
+  assert.equal(line(o({ fixed: 2 })), '校對：修正 2 處');
+  assert.equal(line(o({ fixed: 2, marked: 1 })), '校對：修正 2 處，1 處無法查證已標示');
+  assert.equal(line(o({ fixed: 2, marked: 1, unreadable: 3 })), '校對：修正 2 處，1 處無法查證已標示，3 個來源讀不到');
+  assert.equal(line(o({ marked: 1 })), '校對：1 處無法查證已標示');
+  assert.equal(line(o({ unreadable: 2 })), '校對：2 個來源讀不到');
+  assert.equal(line(o({ noSources: true })), '校對：沒有可核對的來源，只檢查前後矛盾與通順');
+  assert.equal(line(skip('proof', 'timeout')), '未校對（逾時），筆記已保留');
+  assert.equal(line(skip('proof', 'stopped')), '未校對（已停止），筆記已保留');
+  assert.equal(line(skip('fix', 'refused')), '校對發現問題，但沒有修正（修正沒有通過檢查），筆記已保留');
+  assert.equal(line(skip('fix', 'edited')), '校對發現問題，但沒有修正（筆記在校對期間被修改），筆記已保留');
+  // A fix that was not written is never reported as written, even when the counts were filled in.
+  assert.equal(line(skip('fix', 'locked', { fixed: 3, marked: 2 })), '校對發現問題，但沒有修正（筆記在校對期間被鎖定），筆記已保留');
+  for (const reason of ['failed', 'timeout', 'stopped', 'bad_reply', 'budget', 'edited', 'locked', 'gone', 'refused'])
+    assert.ok(line(skip('proof', reason)).startsWith('未校對（') && !/ui\./.test(line(skip('proof', reason))), reason);
+});
+
+test('single card lines, en and zh-CN exist and read as one sentence', () => {
+  setUiLanguage('en');
+  assert.equal(researchProofLine([o({ fixed: 2, marked: 1 })]), 'Proofread: 2 fixed, 1 could not be verified and are marked');
+  assert.equal(researchProofLine([skip('proof', 'timeout')]), 'Not proofread (time limit reached); the note is kept');
+  setUiLanguage('zh-CN');
+  assert.equal(researchProofLine([o({ fixed: 2 })]), '校对：修正 2 处');
+  setUiLanguage('zh-TW');
+});
+
+test('batch lines give counts, not a line per card; nothing for no proofread card', () => {
+  setUiLanguage('zh-TW');
+  assert.equal(researchProofLine([]), undefined);
+  assert.equal(researchProofLine([o(), o(), o()]), '校對：沒有發現問題');
+  assert.equal(researchProofLine([o({ fixed: 2, marked: 1 }), o({ fixed: 1, unreadable: 2 }), o()]), '校對：修正 3 處，1 處無法查證已標示，2 個來源讀不到');
+  assert.equal(researchProofLine([o({ noSources: true }), o({ noSources: true }), o()]), '校對：2 張沒有可核對的來源，只檢查前後矛盾與通順');
+  assert.equal(researchProofLine([skip('proof', 'timeout'), skip('proof', 'budget'), o({ fixed: 1 })]), '校對：修正 1 處，2 張未校對，筆記已保留');
+  assert.equal(researchProofLine([skip('fix', 'refused', { fixed: 4 }), o()]), '校對：1 張發現問題但沒有修正，筆記已保留');
+  assert.equal(researchProofLine([skip('proof', 'timeout'), skip('proof', 'failed')]).split('\n').length, 1);
+});
+
+// ---- the real run ---------------------------------------------------------------------------------------------------------
+const MAP = 'Agent Workspace/Topics/map-a/Map.md';
+const SENTENCE = 'The tower was built in 1530 by the guild.';
+const check = () => ({ id: 'C1', kind: 'fact', chapter: 2, quote: SENTENCE, verdict: 'problem', problem: 'wrong year', fixable: true, why: '', suggestion: 'use 1503', sources: [] });
+const forever = signal => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+
+async function harness({ script = {}, depth = 'normal' } = {}) {
+  const { repo, app } = fixture('en');
+  const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
+  await app.vault.create(MAP, core.serializeMap(mapDoc));
+  const node = await repo.createNote('Tower', 'gpt-6-luna', mapDoc, MAP, 'workspace');
+  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.' });
+  mapDoc.nodes.push(node);
+  await repo.saveMap(MAP, mapDoc);
+  const log = { proof: 0, done: [], notices: [], stages: [], readable: [] };
+  const store = new ResearchProgressStore();
+  const tracked = Object.create(store);
+  for (const name of ['begin', 'stage', 'end']) tracked[name] = (...args) => {
+    store[name](...args);
+    log.stages.push(`${name}:${name === 'stage' ? args[2] : args[1]}`);
+    if (name === 'stage' && args[2] === 'proof') log.pending = repo.readNote(node.path, mapDoc).then(n => log.readable.push(n.status));
+  };
+  tracked.get = path => store.get(path);
+  const aiCalls = {
+    run: async (prepared, options, finish) => {
+      const kind = options.topic.endsWith('fix') ? 'fix' : 'proof';
+      if (kind === 'proof') log.proof++;
+      const reply = await (script[kind] ?? (() => (kind === 'proof' ? { checks: [], prior: [] } : { edits: [] })))(options);
+      return finish(JSON.stringify(reply), {});
+    }
+  };
+  const host = withExpansionCoordinator({
+    repo, settings: { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low', aiTaskTimeoutMinutes: 1 }, running: new Set(),
+    pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, researchProgress: tracked,
+    recordFailure: (_label, error) => String(error?.message ?? error), views: () => [], mutate: async work => work(),
+    confirmAiUsage: async (_model, run) => { await run(); return true; },
+    askModel: async (_c, _m, _r, _s, _e, accepted) => { accepted?.(); return { summary: 'AI summary', detail: `${SENTENCE}\n\nThe guild met every spring.`, visualReferences: [], suggestions: [], sourceUrls: [] }; }
+  });
+  host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => 60_000 };
+  repo.settings = host.settings;
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } } } });
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
+  view.armHighlightFade = () => {};
+  const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {} });
+  await hydrate();
+  const request = { researchMode: 'local', researchDepth: depth, visualMode: 'off', referenceGroups: [] };
+  const start = () => startResearch(host, node, { map: mapDoc, request: { task: 'go', ...request }, done: r => log.done.push(r), notify() {} });
+  return { host, view, node, log, mapDoc, hydrate, store, request, start, note: () => repo.readNote(node.path, mapDoc) };
+}
+
+test('校對中 begins after the write and ends on success, with the note readable while it shows', async () => {
+  const h = await harness({ script: { proof: () => ({ checks: [check()], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The tower was built in 1503 by the guild.' }] }) } });
+  await (await h.start()).finished;
+  await h.log.pending;
+  assert.ok(h.log.stages.includes('stage:proof'));
+  assert.deepEqual(h.log.readable, ['completed'], 'the note was written and readable when the stage showed');
+  assert.ok(h.log.stages.indexOf('end:proof-1') > h.log.stages.indexOf('stage:proof'));
+  assert.equal(h.store.get(h.node.path), undefined, 'nothing is left showing');
+});
+
+test('校對中 ends when the proofread fails and when Stop ends it, keeping the note', async () => {
+  const failing = await harness({ script: { proof: () => { throw new Error('boom'); } } });
+  await (await failing.start()).finished;
+  assert.ok(failing.log.stages.some(s => s.startsWith('end:proof-')));
+  assert.equal(failing.store.get(failing.node.path), undefined);
+  assert.equal((await failing.note()).status, 'completed');
+
+  const stopping = await harness({ script: { proof: options => forever(options.signal) } });
+  const handle = await stopping.start();
+  await until(() => stopping.log.stages.includes('stage:proof'));
+  assert.equal(stopping.store.get(stopping.node.path).stage, 'proof');
+  stopping.host.activeTasks.get(stopping.node.path).abort();
+  await handle.finished;
+  assert.equal(stopping.store.get(stopping.node.path), undefined);
+  assert.equal((await stopping.note()).status, 'completed');
+  assert.deepEqual(JSON.parse(JSON.stringify(stopping.log.done[0].proof.skipped)), { phase: 'proof', reason: 'stopped' });
+});
+
+test('Quick (簡要) shows no 校對中 and its result has no proof, so no line', async () => {
+  const h = await harness({ depth: 'fast' });
+  await (await h.start()).finished;
+  assert.ok(!h.log.stages.includes('stage:proof'));
+  assert.equal(h.log.done[0].proof, undefined);
+  assert.equal(researchProofLine(h.log.done.map(r => r.proof).filter(Boolean)), undefined);
+});
+
+test('the card and progress views name the stage 校對中 (all three languages)', () => {
+  for (const [lang, text] of [['en', 'Proofreading'], ['zh-TW', '校對中'], ['zh-CN', '校对中']]) assert.ok(read(`i18n/${lang === 'en' ? 'en' : lang}.ts`).includes(`"ui.research_stage_proof": "${text}`), lang);
+  assert.match(read('experiences/visual-map/view.ts'), /case "proof":\s*return t\("ui\.research_stage_proof"\)/);
+  assert.match(read('experiences/visual-map/research-progress.ts'), /"charts" \| "proof"/);
+});
+
+// ---- the consumers --------------------------------------------------------------------------------------------------------
+test('multi-select and 全部研究 research: the notice carries the proof line, as counts', async () => {
+  const h = await harness({ script: { proof: () => ({ checks: [check()], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The tower was built in 1503 by the guild.' }] }) } });
+  h.view.selection = h.view.selection ?? { state: { multiSelected: new Set(), multiSelectMode: false }, exitMultiSelect() {} };
+  let web;
+  await h.view.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
+  await until(() => web);
+  assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, marked: 0, unreadable: 0, noSources: true }]);
+  const notice = h.log.notices.join('\n');
+  assert.match(notice, /Proofread: 1 fixed, no source to check against, so only contradictions and fluency were checked/);
+});
+
+test('the consumers print the line: tally, map chat, notices and topic chat', () => {
+  const view = read('experiences/visual-map/view.ts');
+  assert.match(view, /proof\?: ResearchProofOutcome\[\]/);
+  assert.match(view, /if \(result\.proof\) \(web\.proof \?\?= \[\]\)\.push\(result\.proof\)/);
+  const lines = view.slice(view.indexOf('function researchWebLines'), view.indexOf('function researchWebLines') + 700);
+  assert.match(lines, /researchProofLine\(web\.proof \?\? \[\]\)/);
+  assert.equal((view.match(/researchWebLines\(web\)/g) ?? []).length, 3, 'selection notice, research-all notice and the map chat line all go through researchWebLines');
+  assert.match(view, /researchProofLine\(result\.proof \? \[result\.proof\] : \[\]\)/);
+});
+
+test('the settings text names the proofread, the cost and the shared time limit (no 地圖 in zh-TW)', () => {
+  const tw = read('i18n/zh-TW.ts'), en = read('i18n/en.ts'), cn = read('i18n/zh-CN.ts');
+  assert.ok(tw.includes('簡要：直接寫。標準：先想大綱再寫，另一個 AI 校對，有問題才修。深入：同樣步驟，查得更多。'));
+  assert.ok(tw.includes('標準與深入每張卡多 1–2 次 AI 呼叫'));
+  assert.ok(tw.includes('寫作一段時間；校對和修正合起來另有同樣長的時間。'));
+  assert.ok(en.includes('Standard and In-depth add 1–2 AI calls per card') && en.includes('the proofread and fix together get the same amount again'));
+  assert.ok(cn.includes('标准与深入每张卡多 1–2 次 AI 调用') && cn.includes('校对和修正合起来另有同样长的时间'));
+  for (const key of ['ui.settings_research_depth_desc', 'ui.settings_research_depth_cost'])
+    assert.ok(!new RegExp(`"${key}":\\s*\\n?\\s*"[^"]*地圖`).test(tw), key);
+});

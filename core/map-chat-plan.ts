@@ -133,7 +133,8 @@ export function isChainSafeFor(action: MapChatAction, trusted: MapChatTrusted = 
     case "update_summary":
       return made(action.nodeId) || (trusted.researchedIds?.has(action.nodeId) ?? false);
     case "set_topic_kind":
-      return every(action.nodeIds, id => made(id) || (trusted.researchedIds?.has(id) ?? false));
+      // A brief (the final question's prompt) is model-written text stored in the card: a researched card is not enough.
+      return every(action.nodeIds, id => made(id) || (!action.question && (trusted.researchedIds?.has(id) ?? false)));
     case "run_map_action":
       // Research: a card researched before is not repeated without asking (Medium 4).
       return (

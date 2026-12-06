@@ -1371,6 +1371,26 @@ integrationTest('map chat: research on named topics selects exactly those first'
   eq(seen, [[h.ids.a, h.ids.b]]);
 });
 
+integrationTest('final question: research aimed at it is taken out of the batch; a batch left empty ends as for an empty selection; without a final question nothing changes', async () => {
+  const h = await harness(); await h.view.hydrate(); const seen = [];
+  h.view.startMultiResearch = async () => { seen.push([...h.view.selection.state.multiSelected]); };
+  const research = nodeIds => ({ kind: 'run_map_action', action: 'research_standard', nodeIds, title: '', goal: '', direction: '' });
+  await apply(h, [research([h.ids.a, h.ids.b])]); await tick();
+  eq(seen, [[h.ids.a, h.ids.b]], 'no final question: both cards are researched');
+  seen.length = 0;
+  const note = h.view.notes.get(h.ids.b); note.topicKind = 'conclusion'; note.prompt = 'Which one?';
+  assert.equal(h.view.isFinalQuestionId(h.ids.b), true);
+  await apply(h, [research([h.ids.a, h.ids.b])]); await tick();
+  eq(seen, [[h.ids.a]], 'the final question is left out of the batch');
+  seen.length = 0;
+  const lines = await apply(h, [research([h.ids.b])]); await tick();
+  eq(seen, [], 'nothing left: no batch starts');
+  eq(lines.map(l => l.status), ['skipped']);
+  assert.match(lines[0].text, /not available for this map right now/);
+  const empty = await apply(h, [research(['nope'])]); await tick();
+  eq(empty.map(l => l.status), lines.map(l => l.status), 'the same outcome as an unknown card');
+});
+
 integrationTest('map chat: expand is the multi-level outline expansion (2 levels, at most 15 topics), every topic is added without a review window, the new topics are Quick (research-mode local), and a nested mutate inside it does not deadlock', async () => {
   const h = await harness(); await h.view.hydrate();
   const outline = ['# Body', ...Array.from({ length: 10 }, (_, i) => `## Part ${i}\n### Detail ${i}\n#### Too deep ${i}`)].join('\n');
@@ -6429,6 +6449,15 @@ integrationTest('bug bash #31: a chat add_child without a parent is labelled as 
   for (const empty of [undefined, null, '']) assert.equal(h.view.chatActionLabel(add(empty)), 'Add root topic “T”', `parentId=${String(empty)}`);
   assert.equal(h.view.chatActionLabel(add(h.ids.a)), 'Add subtopic “T”');
 });
+integrationTest('final question: the plan row of an add_child or set_topic_kind that carries a brief shows the whole brief, and one without does not change', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const brief = 'Budget 1M, Taipei\nChoose by rent per ping';
+  assert.equal(h.view.chatActionLabel({ kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: brief }), 'Add root topic “Q”\n' + brief);
+  assert.equal(h.view.chatActionLabel({ kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion' }), 'Add root topic “Q”');
+  const set = h.view.chatActionLabel({ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion', question: brief });
+  assert.ok(set.endsWith('\n' + brief) && set.length > brief.length + 1, set);
+  assert.equal(h.view.chatActionLabel({ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion' }), set.slice(0, set.length - brief.length - 1));
+});
 
 // Bug bash C Packet 2 (#27, #33): the real view in a real language switch (a fresh main.ts bundle, so the language is its own).
 async function languageView(language) {
@@ -7717,7 +7746,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 40 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 41 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');

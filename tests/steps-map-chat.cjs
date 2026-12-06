@@ -1294,6 +1294,64 @@ test('chat 03: on an AIM map every type action is skipped and counted; a typed a
   ]);
   assert.deepEqual(codes(got), ['0:no_topic_kinds', '1:no_topic_kinds', '2:no_topic_kinds']);
 });
+// ---- the final question: its brief is the detail of a conclusion card ----
+test('final question: a conclusion add_child, or a set_topic_kind on exactly one card, keeps its detail as the question (cut at 2,000); other kinds and several cards do not', () => {
+  const long = '問'.repeat(2500);
+  const got = parse(reply(
+    item('add_child', { parentId: '', title: '哪個行政區？', ref: 'q', topicKind: 'conclusion', detail: ' 預算 100 萬 ' }),
+    item('add_child', { parentId: 'a', title: 'Long', topicKind: 'conclusion', detail: long }),
+    item('add_child', { parentId: 'a', title: 'Fact', topicKind: 'atomic', detail: 'ignored' }),
+    item('add_child', { parentId: 'a', title: 'Plain', detail: 'ignored' }),
+    item('add_child', { parentId: 'a', title: 'Empty', topicKind: 'conclusion', detail: '' }),
+    item('set_topic_kind', { nodeIds: ['b'], topicKind: 'conclusion', detail: '新前提' }),
+    item('set_topic_kind', { nodeIds: ['a', 'b'], topicKind: 'conclusion', detail: 'two cards' }),
+    item('set_topic_kind', { nodeIds: ['a'], topicKind: 'evidence', detail: 'not a conclusion' })
+  ));
+  assert.equal(got.actions[0].question, '預算 100 萬');
+  assert.equal(got.actions[1].question.length, 2000);
+  for (const index of [2, 3, 4]) assert.equal('question' in got.actions[index], false, `action ${index}`);
+  assert.equal(got.actions[5].question, '新前提');
+  assert.equal('question' in got.actions[6], false, 'several cards');
+  assert.equal('question' in got.actions[7], false, 'another type');
+});
+test('final question: an AIM map or a book plan never keeps the question', () => {
+  const add = item('add_child', { parentId: 'a', title: 'Q', topicKind: 'conclusion', detail: 'brief' });
+  assert.equal('question' in parse(reply(add), context({ aim: true })).actions[0], false);
+  const set = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'conclusion', detail: 'brief' });
+  assert.equal(parse(reply(set), context({ aim: true })).actions.length, 0);
+  const book = context({ bookPlan: bookPlan() });
+  const kept = parse(reply(add, set), book).actions;
+  assert.equal(kept.some(action => 'question' in action), false);
+});
+test('final question: the context lists it with its uses and unresearched cards only when it exists, and a map without one is byte for byte as before', () => {
+  const none = context();
+  assert.equal('finalQuestions' in JSON.parse(none.json), false);
+  assert.equal(none.hasFinalQuestion, undefined);
+  assert.equal(context({ finalQuestions: [] }).json, none.json);
+  const many = Array.from({ length: 70 }, () => ({ id: 'b', title: 'T' }));
+  const ctx = context({ finalQuestions: [
+    { id: 'r', title: 'Which?', brief: 'x'.repeat(2500), uses: ['a', 'zz', 'b'], unresearched: many, open: true },
+    { id: 'missing', title: 'Gone', brief: 'b', uses: [], unresearched: [], open: false }
+  ] });
+  const sent = JSON.parse(ctx.json).finalQuestions;
+  assert.equal(sent.length, 1, 'a card not in the outline is left out');
+  assert.deepEqual(sent[0].uses, ['a', 'b']);
+  assert.equal(sent[0].brief.length <= 2000, true);
+  assert.equal(sent[0].unresearched.length, 60); assert.equal(sent[0].unresearchedCount, 70); assert.equal(sent[0].open, true);
+  assert.equal(ctx.hasFinalQuestion, true);
+  assert.equal(context({ aim: true, finalQuestions: [{ id: 'r', title: 'Q', brief: 'b', uses: [], unresearched: [], open: true }] }).hasFinalQuestion, undefined);
+});
+test('final question: the prompt holds the creation rule without one and the working rule with one, in both languages', () => {
+  const ask = (ctx, language) => mapChatStep.render({ ...request({ context: ctx, language }), today: '2026-12-07' });
+  const withQ = context({ finalQuestions: [{ id: 'r', title: 'Q', brief: 'b', uses: [], unresearched: [], open: true }] });
+  assert.match(ask(context(), 'zh-TW'), /第一輪就用 add_child 建一張根議題/);
+  assert.doesNotMatch(ask(context(), 'zh-TW'), /"finalQuestions" 是這張圖要回答的問題/);
+  assert.match(ask(withQ, 'zh-TW'), /"finalQuestions" 是這張圖要回答的問題/);
+  assert.doesNotMatch(ask(withQ, 'zh-TW'), /第一輪就用 add_child 建一張根議題/);
+  assert.match(ask(context(), 'en'), /create one root topic for it in the first round/);
+  assert.match(ask(withQ, 'en'), /"finalQuestions" is what this map has to answer/);
+  assert.match(ask(context(), 'en'), /except for the final question/);
+});
 test('chat 03: a reply of step version 6 (no topicKind or strength keys) still parses', () => {
   const old = item('add_child', { parentId: 'a', title: 'Old' }); delete old.topicKind; delete old.strength;
   assert.deepEqual(parse(reply(old)).actions, [{ kind: 'add_child', parentId: 'a', title: 'Old', summary: '' }]);

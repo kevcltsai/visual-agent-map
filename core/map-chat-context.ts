@@ -438,6 +438,8 @@ export interface MapChatTopicHash {
   parentId: string | null;
   summary?: string;
   detailHash?: string;
+  /** For a final-question card: the hash of the prompt the model was shown as its brief (a rewrite of it must still find that prompt). */
+  promptHash?: string;
   livingConfigRevision?: string;
 }
 
@@ -839,6 +841,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
         .filter(item => byId.has(item.id))
         .map(item => {
           const unresearched = item.unresearched.filter(card => byId.has(card.id));
+          topicHashes[item.id] = { ...topicHashes[item.id], promptHash: contentHash(item.brief) };
           return {
             id: item.id,
             title: clip(item.title, TITLE_LIMIT),

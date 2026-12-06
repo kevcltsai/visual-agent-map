@@ -347,3 +347,23 @@ test('requested own files are sent first from their own 40k allowance, whole or 
   assert.equal('requested' in json.ownFiles[0], false, 'no new field in what is sent');
   assert.match(MAP_CHAT_SHORTENED_NOTE, /ownFilesDeferred/);
 });
+
+// ---- the final question (map-chat v41) ----
+
+test('final question: a map without one, or with an empty list, builds the same bytes as the fixture built before it existed', () => {
+  for (const entry of FIXTURE) {
+    assert.equal(sha(buildMapChatContext({ ...entry.input, finalQuestions: [] }).json), entry.jsonSha256, entry.id);
+    assert.equal(buildMapChatContext(entry.input).hasFinalQuestion, undefined, entry.id);
+  }
+});
+
+test('final question: with 300 cards and two questions at their caps (2,000-character brief, 60 unresearched cards each) the context stays within the budget and still lists both', () => {
+  const outline = [node('r', '根', null, 0, '根'), ...Array.from({ length: 299 }, (_, i) => node(`n${i}`, `卡${i}`, 'r', 1, zhText(100, i + 1)))];
+  const unresearched = Array.from({ length: 80 }, (_, i) => ({ id: `n${i}`, title: `卡${i}` }));
+  const finalQuestions = ['n200', 'n201'].map(id => ({ id, title: `問題${id}`, brief: zhText(3000, 4), uses: ['r', 'n1'], unresearched, open: true }));
+  const built = buildMapChatContext({ ...base, outline, finalQuestions, history: Array.from({ length: 24 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: zhText(800, i + 5) })) });
+  const json = JSON.parse(built.json);
+  assert.equal(json.finalQuestions.length, 2);
+  assert.equal(json.finalQuestions[0].unresearched.length, 60); assert.equal(json.finalQuestions[0].unresearchedCount, 80);
+  assert.ok(estimateMapChatTokens(mapChatStep.render({ message: '整理', context: built, language: 'zh-TW' })) < MAP_CHAT_TOKEN_BUDGET);
+});

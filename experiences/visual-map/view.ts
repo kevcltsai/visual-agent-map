@@ -23337,6 +23337,8 @@ export class VisualAgentMapView extends ItemView {
     const lines: string[] = [];
     for (const n of this.ancestorChain(node))
       lines.push(`- ${(await this.plugin.repo.readNote(n.path, this.map ?? undefined)).title}`);
+    const premise = this.finalPremiseLine(node);
+    if (premise) lines.push(premise);
     return lines.join("\n");
   }
   private async ancestorContext(node: MapNode, language: ContentLanguage): Promise<string> {
@@ -23348,6 +23350,8 @@ export class VisualAgentMapView extends ItemView {
         `- ${info.title}\n  ${labelCurrentSummary(language)}: ${summaryForPrompt(info.summary, language)}`
       );
     }
+    const premise = this.finalPremiseLine(node);
+    if (premise) ancestors.push(premise);
     return ancestors.join("\n");
   }
   private referenceSourcePaths(note: Note, ownerPath: string): string[] {
@@ -23456,6 +23460,36 @@ export class VisualAgentMapView extends ItemView {
     return relations;
   }
   /** The map's final-question cards as the map chat sees them (see MapChatContextInput.finalQuestions). */
+  /** Every card a final question rests on, however far (through subtopics and cited cards), never the question itself. */
+  private finalQuestionSupport(nodes: PlanNode[], relations: BasisLink[], questionId: string): Set<string> {
+    const support = new Set<string>();
+    const walk = (id: string): void => {
+      for (const other of basisIds(nodes, relations, id)) {
+        if (support.has(other) || other === questionId) continue;
+        support.add(other);
+        walk(other);
+      }
+    };
+    walk(questionId);
+    return support;
+  }
+  /** One line (title and brief, 600 characters at most) of the final question this card is part of the support of, or "" for none. */
+  private finalPremiseLine(node: MapNode): string {
+    if (!this.map || this.map.bookPipeline !== undefined) return "";
+    const roots = this.map.nodes.filter(
+      item => item.parentId === null && item.id !== node.id && this.isFinalQuestionId(item.id)
+    );
+    if (!roots.length) return "";
+    const nodes = this.subtreePlanNodes();
+    const relations = this.basisRelations();
+    for (const root of roots) {
+      const note = this.notes.get(root.id);
+      if (!note || !this.finalQuestionSupport(nodes, relations, root.id).has(node.id)) continue;
+      const text = `${note.title}: ${note.prompt}`.replace(/\s+/g, " ").trim();
+      return `- (final question) ${[...text].slice(0, 600).join("")}`;
+    }
+    return "";
+  }
   private chatFinalQuestions(): MapChatFinalQuestion[] {
     const nodes = this.subtreePlanNodes();
     const relations = this.basisRelations();
@@ -23464,15 +23498,7 @@ export class VisualAgentMapView extends ItemView {
       if (node.parentId !== null || !this.isFinalQuestionId(node.id)) return [];
       const note = this.notes.get(node.id);
       if (!note) return [];
-      const support = new Set<string>();
-      const walk = (id: string): void => {
-        for (const other of basisIds(nodes, relations, id)) {
-          if (support.has(other) || other === node.id) continue;
-          support.add(other);
-          walk(other);
-        }
-      };
-      walk(node.id);
+      const support = this.finalQuestionSupport(nodes, relations, node.id);
       const unresearched = [...support].flatMap(id => {
         const card = this.notes.get(id);
         return card && (card.status === "idea" || card.status === "error") && !nodes.some(n => n.parentId === id)
@@ -27039,9 +27065,10 @@ export class VisualAgentMapView extends ItemView {
         const label = action.parentId
           ? t("ui.map_chat_do_add_child_0", action.title)
           : t("ui.map_chat_do_add_root_0", action.title);
+        const withBrief = action.question ? label + "\n" + action.question : label;
         return action.livingPrompt
           ? label + "\n" + t("ui.living_node_chat_configure_0", action.title) + "\n" + action.livingPrompt
-          : label;
+          : withBrief;
       }
       case "configure_ai_card":
         return t("ui.living_node_chat_configure_0", title(action.nodeId)) + "\n" + action.content;
@@ -27091,9 +27118,11 @@ export class VisualAgentMapView extends ItemView {
         return t("ui.map_chat_do_focus_0", title(action.nodeId));
       case "set_topic_kind": {
         const kind = this.chatKindText(action.topicKind, action.strength, action.leaning);
-        return action.nodeIds.length === 1
-          ? t("ui.map_chat_do_set_kind_0_1", title(action.nodeIds[0]), kind)
-          : t("ui.map_chat_do_set_kind_many_0_1", action.nodeIds.length, kind);
+        const text =
+          action.nodeIds.length === 1
+            ? t("ui.map_chat_do_set_kind_0_1", title(action.nodeIds[0]), kind)
+            : t("ui.map_chat_do_set_kind_many_0_1", action.nodeIds.length, kind);
+        return action.question ? text + "\n" + action.question : text;
       }
       case "ask_topic_kind":
         return t("ui.map_chat_do_ask_kind_0", this.chatKindText(action.topicKind));
@@ -28721,7 +28750,10 @@ export class VisualAgentMapView extends ItemView {
       case "research_standard": {
         // A picture book was asked for: this turn builds the outline only; the sources are looked up when the book is written.
         if (this.chat?.bookOutline) return skipped("ui.map_chat_skip_book_outline");
-        const researchTargets = targets.length ? targets : this.chatTargetIds(selection.ids);
+        // The final question is worked out from what the research finds, never looked up itself (the program integrates it last).
+        const researchTargets = (targets.length ? targets : this.chatTargetIds(selection.ids)).filter(
+          id => !this.isFinalQuestionId(id)
+        );
         if (!researchTargets.length) return skipped("ui.map_chat_skip_unavailable");
         this.chatSelect(researchTargets);
         if (!this.selection.state.multiSelected.size) return skipped("ui.map_chat_skip_unavailable");

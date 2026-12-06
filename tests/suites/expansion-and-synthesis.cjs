@@ -1123,6 +1123,34 @@ integrationTest('a final question with no subtopics and no direction still propo
   assert.ok(f.contexts.length >= 1, 'the model was asked');
   assert.ok(f.contexts[0].referenceGroups.flatMap(group => group.documents.map(doc => doc.path)).includes(f.cited.path));
 });
+integrationTest('final question: a card in its support gets one premise line (title and brief, 600 characters) in both ancestor contexts; the question itself, a card outside its support and a map without one get none', async () => {
+  const f = await citedFixture();
+  const map = f.view.map;
+  const reload = async () => { f.view.notes = new Map(await Promise.all(map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)]))); };
+  const real = Object.getPrototypeOf(f.view); // the fixture stubs the two methods on the instance
+  const both = async node => [await real.ancestorContext.call(f.view, node, 'en'), await real.ancestorPathContext.call(f.view, node)];
+  const child = map.nodes.find(item => item.parentId === f.parent.id);
+  const before = [await both(f.cited), await both(child)];
+  for (const text of before.flat()) assert.doesNotMatch(text, /final question/, 'no final question on the map');
+  await f.repo.updateNote(f.parent.path, { prompt: 'Budget 1M. ' + 'x'.repeat(800) });
+  await reload();
+  f.view.notes.get(f.parent.id).topicKind = 'conclusion';
+  for (const text of await both(f.cited)) {
+    const line = text.split('\n').find(item => item.startsWith('- (final question) '));
+    assert.ok(line, text);
+    assert.ok(line.includes(f.view.notes.get(f.parent.id).title + ': Budget 1M.'), line);
+    assert.equal([...line.slice('- (final question) '.length)].length, 600, 'cut at 600 characters');
+  }
+  for (const text of await both(child)) assert.match(text, /\(final question\)/, 'a subtopic of the question');
+  for (const text of await both(f.parent)) assert.doesNotMatch(text, /final question/, 'the question itself');
+  map.topicRelations = [];
+  map.nodes = map.nodes.filter(item => item.parentId !== f.parent.id);
+  await reload(); f.view.notes.get(f.parent.id).topicKind = 'conclusion';
+  for (const text of await both(f.cited)) assert.match(text, /\(final question\)/, 'the question uses every other root when nothing is linked');
+  map.nodes = map.nodes.filter(item => item.id !== f.cited.id);
+  await reload(); f.view.notes.get(f.parent.id).topicKind = 'conclusion';
+  assert.equal(f.view.finalPremiseLine(f.parent), '');
+});
 integrationTest('a one-level subtree sends no outline; the direct subtopics travel as before', async () => {
   const f = await backgroundSynthesisFixture(async () => f.draftResult);
   await f.view.integrateChildren(f.parent, f.options(), 'Integrate', () => {}, m => assert.fail(m));

@@ -22667,6 +22667,18 @@ export class VisualAgentMapView extends ItemView {
     }
     return found.kind === "brief" ? { text: found.text, figureNames: found.figureNames } : undefined;
   }
+  /** The first note (a card or its tree's root) that holds two plan blocks, if any. */
+  private async firstTwoBlocks(ids: readonly string[], signal: AbortSignal): Promise<string | undefined> {
+    const ports = this.planBlockPorts(signal);
+    const tree = this.subtreePlanNodes();
+    for (const id of ids) {
+      const rootId = [...groupByRoot(tree, [id]).keys()][0] ?? id;
+      for (const check of new Set([id, rootId])) {
+        if ((await ports.read(check)).kind === "ambiguous") return check;
+      }
+    }
+    return undefined;
+  }
   /** A research plan still being made stops with the view: no card starts after it. */
   private stopPlanning(): void {
     for (const planning of this.planningBatches) this.plugin.expansionCoordinator?.stop(planning);
@@ -22714,6 +22726,16 @@ export class VisualAgentMapView extends ItemView {
           const confirmed = await this.plugin.confirmAiUsage(this.currentModelId(), async () => {
             const tree = this.subtreePlanNodes();
             const ids = [...cards.research, ...cards.integrate];
+            // A card alone in its tree is not planned, but two plan blocks on it (or its root) still stop the run before any AI call.
+            const alone = [...groupByRoot(tree, ids).values()]
+              .filter(group => group.length === 1 && cards.research.includes(group[0]))
+              .map(group => group[0]);
+            const twoBlocks = await this.firstTwoBlocks(alone, planSignal);
+            if (twoBlocks) {
+              this.noticePlanFailure({ code: "ambiguous", detail: twoBlocks }, planSignal);
+              outcome = { kind: "failed", cards: plannedCardCount(tree, ids) };
+              return;
+            }
             try {
               session = await planBatchTrees(
                 this.plugin.researchPlan,
@@ -23083,73 +23105,79 @@ export class VisualAgentMapView extends ItemView {
           if (ownsSession) session?.end();
         };
         const batchIds = nodes.map(node => node.id);
-        let single: { text: string; figureNames: readonly string[] } | undefined;
-        const planExtras =
-          session || nodes.length >= 2
-            ? {
-                ...(session
-                  ? {}
-                  : {
-                      prepare: async (planSignal: AbortSignal): Promise<void> => {
-                        // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
-                        if (this.closed || this.path !== batchMap.path || this.map?.id !== batchMap.id)
-                          throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });
-                        this.planningBatches.add(key);
-                        if (!this.closed) this.render();
-                        try {
-                          const tree = this.subtreePlanNodes();
-                          const modelId = request.model ?? (models.includes(current.model) ? current.model : models[0]);
-                          session = await planBatchTrees(
-                            this.plugin.researchPlan,
-                            {
-                              nodes: tree,
-                              describe: id => this.describeForReview(id),
-                              modes: batchPlanModes(
-                                tree,
-                                batchIds,
-                                new Set(tree.filter(item => item.researched).map(item => item.id))
-                              ),
-                              requirements: request.requirements,
-                              userWords: plan?.userWords ?? [],
-                              base: this.planRequestBase(modelId, languageSource),
-                              blocks: this.planBlockPorts(planSignal)
-                            },
-                            planSignal
-                          );
-                          this.noticePlanUnsaved(session);
-                        } catch (error) {
-                          this.noticePlanFailure(error, planSignal);
-                          throw error;
-                        } finally {
-                          this.planningBatches.delete(key);
-                          if (!this.closed) this.render();
-                        }
-                      }
-                    }),
-                after: (child: MapNode): string[] =>
-                  (session?.prerequisitesOf(child.id) ?? []).flatMap(id => {
-                    const path = batchPaths.get(id);
-                    return path ? [path] : [];
-                  })
-              }
-            : nodes.length === 1
-              ? {
-                  // One card alone (a single pick, or a retry of one): it follows the plan stored in the notes, with no planning
-                  // call and nothing written. Two plan blocks stop it before any AI call.
-                  prepare: async (planSignal: AbortSignal): Promise<void> => {
-                    const only = nodes[0];
-                    const language =
-                      choicesFor().outputLanguage ??
-                      this.batchCardLanguage(
-                        languageSource,
-                        await this.plugin.repo.readNote(only.path, this.map ?? undefined)
-                      );
-                    const found = await this.storedBriefOf(only, language, planSignal);
-                    if (found === "ambiguous") throw Object.assign(new Error("ambiguous"), { code: "ambiguous" });
-                    single = found;
-                  }
+        // A card alone in its tree is never planned: it follows the plan stored in its notes (decided per tree, not per batch).
+        const singles = new Map<string, { text: string; figureNames: readonly string[] }>();
+        const fillSingles = async (ids: readonly string[], planSignal: AbortSignal): Promise<void> => {
+          for (const id of ids) {
+            const only = nodes.find(node => node.id === id);
+            if (!only) continue;
+            const language =
+              choicesFor().outputLanguage ??
+              this.batchCardLanguage(languageSource, await this.plugin.repo.readNote(only.path, this.map ?? undefined));
+            const found = await this.storedBriefOf(only, language, planSignal);
+            if (found === "ambiguous") throw Object.assign(new Error("ambiguous"), { code: "ambiguous" });
+            if (found) singles.set(id, found);
+          }
+        };
+        const aloneIds = (): string[] =>
+          [...groupByRoot(this.subtreePlanNodes(), batchIds).values()]
+            .filter(group => group.length === 1)
+            .map(group => group[0]);
+        const planExtras = nodes.length
+          ? {
+              prepare: async (planSignal: AbortSignal): Promise<void> => {
+                if (session) return fillSingles(batchIds.filter(id => !session!.has(id)), planSignal);
+                if (nodes.length < 2) return fillSingles(batchIds, planSignal);
+                // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
+                if (this.closed || this.path !== batchMap.path || this.map?.id !== batchMap.id)
+                  throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });
+                this.planningBatches.add(key);
+                if (!this.closed) this.render();
+                const alone = aloneIds();
+                try {
+                  // Two plan blocks on a card alone in its tree stop the batch before the planning call too.
+                  const twoBlocks = await this.firstTwoBlocks(alone, planSignal);
+                  if (twoBlocks) throw Object.assign(new Error("ambiguous"), { code: "ambiguous", detail: twoBlocks });
+                  const tree = this.subtreePlanNodes();
+                  const modelId = request.model ?? (models.includes(current.model) ? current.model : models[0]);
+                  session = await planBatchTrees(
+                    this.plugin.researchPlan,
+                    {
+                      nodes: tree,
+                      describe: id => this.describeForReview(id),
+                      modes: batchPlanModes(
+                        tree,
+                        batchIds,
+                        new Set(tree.filter(item => item.researched).map(item => item.id))
+                      ),
+                      requirements: request.requirements,
+                      userWords: plan?.userWords ?? [],
+                      base: this.planRequestBase(modelId, languageSource),
+                      blocks: this.planBlockPorts(planSignal)
+                    },
+                    planSignal
+                  );
+                  this.noticePlanUnsaved(session);
+                } catch (error) {
+                  this.noticePlanFailure(error, planSignal);
+                  throw error;
+                } finally {
+                  this.planningBatches.delete(key);
+                  if (!this.closed) this.render();
                 }
-              : undefined;
+                await fillSingles(alone, planSignal);
+              },
+              ...(session || nodes.length >= 2
+                ? {
+                    after: (child: MapNode): string[] =>
+                      (session?.prerequisitesOf(child.id) ?? []).flatMap(id => {
+                        const path = batchPaths.get(id);
+                        return path ? [path] : [];
+                      })
+                  }
+                : {})
+            }
+          : undefined;
         try {
           const gate = { shown: false };
           markStarted();
@@ -23214,8 +23242,8 @@ export class VisualAgentMapView extends ItemView {
                     undefined,
                     planned
                       ? { brief, figureNames: session!.figureNamesOf(child.id), userText: planUserText }
-                      : single
-                        ? { brief: single.text, figureNames: single.figureNames }
+                      : singles.has(child.id)
+                        ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
                         : undefined
                   );
               } catch (error) {

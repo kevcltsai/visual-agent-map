@@ -354,3 +354,94 @@ test('F16 (guard): a stop or a closed view after the plan came back and before a
     for (const node of [h.root, ...h.kids]) assert.equal(blockText(h, node), undefined, `${how}: ${node.path} has no block`);
   }
 });
+
+// ---- review round 7, B1: a card alone in its tree follows its stored plan even when the batch has cards of other trees ----------------
+const TWO = (note) => `\n<!-- visual-agent-map:plan:start -->\n> [!note]- Plan\n> **This card answers**\n> ${note}\n<!-- visual-agent-map:plan:end -->\n`;
+const LONE_LINES = ['> [!note]- Research plan', '> **Points**', '> - LONE-OWN-POINT'];
+async function twoTrees() {
+  const h = await harness({ extraTree: true, plan: goodPlan, ask: reportFig1 });
+  h.select([h.root.id, ...h.kids.map(k => k.id), h.other.id, h.otherKid.id]);
+  await startRaw(h);
+  await h.finished();
+  await h.repo.updatePlanBlock(h.otherKid.path, lines => lines.map(line => (line === '> - p' ? '> - LONE-OWN-POINT' : line)));
+  await h.repo.updatePlanBlock(h.kids[0].path, lines => lines.map(line => (line === '> - p' ? '> - KID-OWN-POINT' : line)));
+  h.asks.length = 0;
+  return h;
+}
+
+test('B1: two cards from two planned trees each follow their own stored plan: no planning call, raw requirements kept', async () => {
+  const h = await twoTrees();
+  const calls = h.planCalls.length;
+  h.select([h.kids[0].id, h.otherKid.id]);
+  await startRaw(h);
+  await h.finished();
+  assert.equal(h.planCalls.length, calls, 'no planning call');
+  assert.equal(h.asks.length, 2);
+  assert.match(h.asks.find(a => a.title === 'Kid1').planBrief, /KID-OWN-POINT/);
+  assert.match(h.asks.find(a => a.title === 'OtherKid').planBrief, /LONE-OWN-POINT/);
+  for (const ask of h.asks) assert.ok(ask.task.includes('RAW-DIRECTION-TEXT'), 'the raw requirements are still sent');
+});
+
+test('B1: one lone card plus a whole tree: the lone card follows its stored plan, the tree keeps its own plan', async () => {
+  const h = await twoTrees();
+  h.select([h.root.id, ...h.kids.map(k => k.id), h.otherKid.id]);
+  const before = snapshot(h);
+  const calls = h.planCalls.length;
+  await startPlain(h);
+  await h.finished();
+  assert.equal(h.planCalls.length, calls, 'the tree is stored and complete: no call');
+  assert.equal(h.asks.length, 4);
+  const lone = h.asks.find(a => a.title === 'OtherKid');
+  assert.match(lone.planBrief, /LONE-OWN-POINT/);
+  assert.match(h.asks.find(a => a.title === 'Kid1').planBrief, /KID-OWN-POINT/);
+  assert.equal(h.contents.get(h.otherKid.path).includes('LONE-OWN-POINT'), true);
+  assert.equal(BLOCK_RE.exec(h.contents.get(h.otherKid.path))[0], BLOCK_RE.exec(before.get(h.otherKid.path))[0], 'its block is not changed');
+});
+
+test('B1: a lone card with nothing stored in a mixed batch sends the request it sent before the feature', async () => {
+  const h = await harness({ extraTree: true, plan: goodPlan, ask: reportFig1 });
+  h.select([h.root.id, ...h.kids.map(k => k.id), h.otherKid.id]);
+  await startRaw(h);
+  await h.finished();
+  const lone = h.asks.find(a => a.title === 'OtherKid');
+  assert.equal(lone.planBrief, undefined);
+  assert.ok(lone.task.includes('RAW-DIRECTION-TEXT'));
+  assert.equal(h.planCalls.length, 1, 'only the tree of two is planned');
+});
+
+test('B1: two blocks on the lone card of a mixed batch stop everything before the first AI call, planning included', async () => {
+  for (const where of ['own', 'root']) {
+    const h = await harness({ extraTree: true, plan: goodPlan, ask: reportFig1 });
+    const target = where === 'own' ? h.otherKid : h.other;
+    h.contents.set(target.path, h.contents.get(target.path) + TWO('a') + TWO('b'));
+    const before = snapshot(h);
+    notices.length = 0;
+    h.select([h.root.id, ...h.kids.map(k => k.id), h.otherKid.id]);
+    await startRaw(h);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(h.planCalls.length, 0, `${where}: no planning call`);
+    assert.equal(h.asks.length, 0, `${where}: no AI call`);
+    for (const [path, text] of before) assert.equal(h.contents.get(path), text, `${where}: ${path} unchanged`);
+    assert.ok(notices.some(message => message.includes(target.id === h.other.id ? 'Other' : 'OtherKid')), `${where}: ${JSON.stringify(notices)}`);
+  }
+});
+
+test('B1 (guard): research all: a tree with one card left follows its stored plan, a root without children is left alone, two blocks stop the run before any call', async () => {
+  const run = async doubled => {
+    const h = await raHarness({ children: 0, extraTree: true, plan: goodPlan, ask: reportFig1 });
+    h.view.notes.get(h.other.id).status = 'completed';
+    await h.repo.updatePlanBlock(h.otherKid.path, () => LONE_LINES);
+    await h.repo.updatePlanBlock(h.root.path, () => LONE_LINES);
+    if (doubled) h.contents.set(h.otherKid.path, h.contents.get(h.otherKid.path) + TWO('a'));
+    notices.length = 0;
+    await h.view.startResearchAll();
+    return h;
+  };
+  const h = await run(false);
+  assert.equal(h.asks.some(a => a.title === 'Root'), false, 'the childless root is not researched');
+  assert.match(h.asks.find(a => a.title === 'OtherKid').planBrief, /LONE-OWN-POINT/);
+  const stopped = await run(true);
+  assert.equal(stopped.planCalls.length, 0);
+  assert.equal(stopped.asks.length, 0);
+  assert.ok(notices.some(message => message.includes('OtherKid')), JSON.stringify(notices));
+});

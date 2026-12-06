@@ -1,0 +1,76 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "number",
+              "duplicate",
+              "unresolved"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "card": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "summary",
+                    "detail"
+                  ]
+                },
+                "find": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "replace": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "card",
+                "field",
+                "find",
+                "replace"
+              ]
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "message",
+          "cards",
+          "edits"
+        ]
+      }
+    }
+  },
+  "required": [
+    "issues"
+  ]
+}

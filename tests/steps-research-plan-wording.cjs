@@ -147,6 +147,17 @@ test('wording: no prompt text tells the author to call a linked-only figure miss
     assert.match(text, language === 'en' ? /has no figure yet/ : /尚未有數字/, `${language}: the gap line of a prerequisite stays`);
   }
 });
+test('wording: the figure text says value is the basis the note uses, other market figures go in note, and a borrowed range keeps its ends; no contradictory sentence', async () => {
+  const zh = await figurePrompt('zh-TW');
+  assert.ok(zh.includes('採用的那一個值或範圍') && zh.includes('與筆記自己的結論相同') && zh.includes('不是採用值'), zh);
+  assert.doesNotMatch(zh, /value 含單位，note 寫成立/);
+  const en = await figurePrompt('en');
+  assert.ok(en.includes('the one value or range this note uses') && en.includes("the same as in the note's own conclusion") && en.includes('as not the basis'), en);
+  assert.doesNotMatch(en, /value with its unit, note with/);
+  assert.match(brief(ID.c, 'zh-TW'), /下限與上限，不縮小、不放寬/);
+  assert.match(brief(ID.c, 'en'), /lower and upper end as given, without narrowing, widening/);
+});
+
 // ---- 2 and 3: the planning prompt ----
 test('plan prompt: one result has one owner, variants are its figures, a card about a variant needs the owner and only quotes it', () => {
   const prompt = S.researchPlanStep.render(request());

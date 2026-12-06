@@ -31401,7 +31401,8 @@ export class VisualAgentMapView extends ItemView {
             "previewAutoHash",
             "status",
             "lastError",
-            "researchMode"
+            "researchMode",
+            "titleSuggestion"
           ],
           t("ui.research_task")
         ),

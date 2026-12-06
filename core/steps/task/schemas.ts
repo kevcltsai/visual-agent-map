@@ -106,5 +106,22 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
+  if (context.titleCheck) {
+    return {
+      schema: {
+        ...responseSchema,
+        properties: {
+          ...responseSchema.properties,
+          // Optional (not in `required`): Claude may leave it out; strict Codex output makes it required and nullable.
+          titleSuggestion: {
+            type: "object",
+            additionalProperties: false,
+            properties: { title: { type: "string" }, reason: { type: "string" } },
+            required: ["title", "reason"]
+          }
+        }
+      }
+    };
+  }
   return { schema: responseSchema };
 }

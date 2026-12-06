@@ -447,6 +447,66 @@ const names = template => JSON.parse(JSON.stringify(template.sections.map(sectio
 const aiDetail = ['Swing plane', 'Drills', 'Update log'].map(n => `### ${n}\n\n${n} body 12 km`).join('\n\n');
 const decidedFor = detail => detailSections.decidedTemplateFromDetail(detail, 'en').template;
 
+// ---- title suggestion (packet 1-i): a research reply may carry a corrected claim-title; it is stored as a pending suggestion only ----
+const SUGGESTION = { title: 'New claim', reason: 'The study found no effect.' };
+const written = h => h.log.writes.filter(([, patch]) => patch.status === 'completed').map(([, patch]) => patch);
+
+test('title suggestion: a plain research run asks for it and the reply is stored for the title it was made for, never as a rename', async () => {
+  const h = researchRuns({ notes: { 'A.md': fakeNote({ title: 'Old claim' }) }, reply: { titleSuggestion: SUGGESTION } });
+  await (await h.runs.start('A.md', 'research', h.options())).finished;
+  assert.equal(h.log.asks[0].context.titleCheck, true);
+  const [patch] = written(h);
+  assert.deepEqual(JSON.parse(JSON.stringify(patch.titleSuggestion)), { ...SUGGESTION, for: 'Old claim' });
+  assert.equal('title' in patch, false, 'the title itself is not in the write');
+  assert.equal(h.store.get('A.md').title, 'Old claim');
+});
+
+test('title suggestion: the next research replaces the old suggestion, or removes it (explicit undefined) when the reply has none', async () => {
+  const old = { title: 'Older', reason: 'old', for: 'T' };
+  const none = researchRuns({ notes: { 'A.md': fakeNote({ titleSuggestion: old }) } });
+  await (await none.runs.start('A.md', 'research', none.options())).finished;
+  const [patch] = written(none);
+  assert.equal('titleSuggestion' in patch, true); assert.equal(patch.titleSuggestion, undefined);
+  assert.equal(none.store.get('A.md').titleSuggestion, undefined);
+  const again = researchRuns({ notes: { 'A.md': fakeNote({ titleSuggestion: old }) }, reply: { titleSuggestion: SUGGESTION } });
+  await (await again.runs.start('A.md', 'research', again.options())).finished;
+  assert.deepEqual(JSON.parse(JSON.stringify(written(again)[0].titleSuggestion)), { ...SUGGESTION, for: 'T' });
+});
+
+test('title suggestion: nothing is stored for a question title or for the title it already has', async () => {
+  for (const [title, suggested] of [['Is it true?', SUGGESTION], ['全是真的嗎？', SUGGESTION], ['Same', { title: 'Same', reason: 'r' }]]) {
+    const h = researchRuns({ notes: { 'A.md': fakeNote({ title }) }, reply: { titleSuggestion: suggested } });
+    await (await h.runs.start('A.md', 'research', h.options())).finished;
+    assert.equal(written(h)[0].titleSuggestion, undefined, title);
+  }
+});
+
+test('title suggestion: a locked, edited or stopped topic gets nothing written, suggestion included', async () => {
+  const cases = {
+    locked: store => { store.aiLocked = true; },
+    retitled: store => { store.title = 'Edited by the user'; },
+    stopped: (_store, h) => h.activeTasks.get('A.md').abort()
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    let release; const gate = new Promise(r => { release = r; });
+    const h = researchRuns({ ask: async (_c, _m, _r, signal, _e, accepted) => { accepted(); await gate; if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); return { summary: 'NEW', detail: 'NEW', visualReferences: [], suggestions: [], titleSuggestion: SUGGESTION }; } });
+    const handle = await h.runs.start('A.md', 'research', h.options());
+    change(h.store.get('A.md'), h); release(); await handle.finished;
+    assert.equal(written(h).length, 0, name);
+    assert.equal(h.store.get('A.md').titleSuggestion, undefined, name);
+  }
+});
+
+test('title suggestion: the picture-book pipeline and a book map never ask for it', async () => {
+  const pipeline = researchRuns();
+  await (await pipeline.runs.start('A.md', 'research', pipeline.options({ pipeline: { authorize: () => true, onBudgetExhausted() {} } }))).finished;
+  assert.equal('titleCheck' in pipeline.log.asks[0].context, false);
+  const book = researchRuns();
+  await (await book.runs.start('A.md', 'research', book.options({ map: { bookPipeline: {} } }))).finished;
+  assert.equal('titleCheck' in book.log.asks[0].context, false);
+  assert.equal('titleSuggestion' in written(book)[0], false, 'a run that did not ask leaves the stored suggestion alone');
+});
+
 test('AI suggested: a decided template writes the note, the note update and the chart job; the flag does not travel on', async () => {
   const template = decidedFor(aiDetail);
   assert.deepEqual(names(template), ['Swing plane', 'Drills', 'Sources', 'Update log']);

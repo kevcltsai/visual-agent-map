@@ -60,6 +60,7 @@ import {
   DEFAULT_TASK,
   detailStructure,
   CONFLICT_RULE,
+  TITLE_CHECK,
   voiceBaseline,
   GENERAL_TASK,
   GENERAL_TASK_FRESH,
@@ -489,6 +490,7 @@ export function assembleTaskPrompt(
       fixed(`\n\n${inLanguage(CONFLICT_RULE, language)}`, "conflict-rule")
     );
   else add(fixed(inLanguage(modeFragment, language), "step"));
+  if (isGeneral && context.titleCheck) add(fixed(`\n\n${inLanguage(TITLE_CHECK, language)}`, "title-check"));
   if (step === "decompose") add(fixed("", "template"));
   else {
     const pieces: Piece[][] = [];

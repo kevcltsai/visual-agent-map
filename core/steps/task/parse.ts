@@ -3,6 +3,7 @@ import { truncateSummary } from "../../../ai/result-utils";
 import { wikimediaThumbnail, wikimediaThumbnails } from "../../image-candidates";
 import type { AiResult, ArgumentEvidenceFigure, ArgumentEvidenceItem, ArgumentEvidenceSecond } from "../../../ai/types";
 import { foldText, QUOTE_MAX, QUOTE_MIN } from "../../argument-map/source-proof";
+import { readTitleSuggestionReply } from "../../title-suggestion";
 import { t, type ContentLanguage, translateNote } from "../../../i18n";
 
 export function extractJsonObject(raw: string): string {
@@ -189,12 +190,14 @@ export function parseAiResult(
     suggestions?: unknown;
     visualReferences?: unknown;
     argumentEvidence?: unknown;
+    titleSuggestion?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
     summary?: unknown;
     detail?: unknown;
     suggestions?: unknown;
     visualReferences?: unknown;
     argumentEvidence?: unknown;
+    titleSuggestion?: unknown;
   };
   if (typeof parsed.summary !== "string" || typeof parsed.detail !== "string")
     throw new Error(t("error.ai_reply_missing_summary_0", label));
@@ -236,12 +239,14 @@ export function parseAiResult(
         .filter(item => /^https?:\/\//i.test(item.imageUrl) && /^https?:\/\//i.test(item.sourceUrl))
         .slice(0, 6)
     : [];
+  const titleSuggestion = readTitleSuggestionReply(parsed.titleSuggestion);
   const result: AiResult = {
     summary: wikimediaThumbnails(truncateSummary(parsed.summary)),
     // Checked before anything is written: an unsafe mermaid block is kept as plain code, never rendered.
     detail: wikimediaThumbnails(neutralizeUnsafeMermaid(parsed.detail.trim())),
     suggestions,
     visualReferences,
+    ...(titleSuggestion ? { titleSuggestion } : {}),
     ...(argumentEvidenceNeedIds
       ? { argumentEvidence: parseArgumentEvidence(parsed.argumentEvidence, argumentEvidenceNeedIds) }
       : {})

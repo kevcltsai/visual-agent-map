@@ -231,6 +231,16 @@ test('count repair success: first entry parsed then completed after the repair e
   assert.equal(h.state.calls[1].route, 'codex-local');
 });
 
+test('count repair: the repair is not asked for a title suggestion and the first reply\'s suggestion survives', async () => {
+  const suggestion = { title: '新標題', reason: '研究推翻了原標題。' };
+  const h = rig({ language: 'zh-TW', handler: call => answer(call, JSON.stringify({ summary: 'S', detail: detailWith(call.n === 1 ? 2 : 3), suggestions: [], visualReferences: [], ...(call.n === 1 ? { titleSuggestion: suggestion } : { titleSuggestion: { title: '修正回覆的標題', reason: 'r' } }) })) });
+  const result = await h.service.askModel({ ...repairInput(), titleCheck: true }, 'gpt-6-luna', 'low', undefined, h.mark);
+  assert.equal(h.state.calls.length, 2);
+  assert.ok(h.state.calls[0].prompt.includes('titleSuggestion') && 'titleSuggestion' in h.state.calls[0].schema.properties, 'the first call asks');
+  assert.ok(!h.state.calls[1].prompt.includes('titleSuggestion') && !('titleSuggestion' in h.state.calls[1].schema.properties), 'the repair does not ask again');
+  assert.deepEqual(JSON.parse(JSON.stringify(result.titleSuggestion)), suggestion);
+});
+
 test('count repair aborted: the first entry ends completed, the repair entry failed, AbortError is rethrown', async () => {
   const controller = new AbortController();
   const h = rig({ language: 'zh-TW', handler: call => {

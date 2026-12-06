@@ -1006,6 +1006,31 @@ integrationTest('topic remembers its content template and format issues in front
   assert.equal(note.detailTemplateId, undefined); assert.deepEqual(plain(note.detailFormatIssues), []);
   assert.doesNotMatch(await app.vault.read(app.vault.getAbstractFileByPath(node.path)), /detail-format-issues|detail-template/);
 });
+integrationTest('topic title suggestion: frontmatter round trip, removed by an explicit undefined, kept by a patch without the key, an old note reads the same', async () => {
+  const { repo, app } = fixture('en');
+  const map = { id: 'm', title: 'M', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  const mapPath = 'Agent Workspace/Topics/M/Map.md';
+  await repo.ensureTopicFolders('Agent Workspace/Topics/M'); await app.vault.create(mapPath, core.serializeMap(map));
+  const node = await repo.createNote('Old claim', 'model-a', map, mapPath, 'workspace');
+  const rawOf = () => app.vault.read(app.vault.getAbstractFileByPath(node.path));
+  assert.equal('titleSuggestion' in (await repo.readNote(node.path)), false);
+  assert.doesNotMatch(await rawOf(), /title-suggestion/);
+  const suggestion = { title: 'New claim: with colon', reason: 'The study found no effect.', for: 'Old claim' };
+  await repo.updateNote(node.path, { titleSuggestion: suggestion });
+  assert.deepEqual(plain((await repo.readNote(node.path)).titleSuggestion), suggestion);
+  assert.match(await rawOf(), /title-suggestion-for: /);
+  await repo.updateNote(node.path, { summary: 'later write' });
+  assert.deepEqual(plain((await repo.readNote(node.path)).titleSuggestion), suggestion, 'a patch without the key leaves it');
+  await repo.updateNote(node.path, { title: 'Renamed' });
+  const renamed = await repo.readNote(node.path);
+  assert.equal(renamed.title, 'Renamed'); assert.equal(renamed.titleSuggestion.for, 'Old claim', 'a rename alone does not touch it (the helper hides it)');
+  await repo.updateNote(node.path, { titleSuggestion: undefined });
+  assert.equal('titleSuggestion' in (await repo.readNote(node.path)), false);
+  assert.doesNotMatch(await rawOf(), /title-suggestion/);
+  // A note missing any of the three keys has none.
+  await repo.updateNote(node.path, { titleSuggestion: { ...suggestion, reason: '' } });
+  assert.equal('titleSuggestion' in (await repo.readNote(node.path)), false);
+});
 const { failureReason, LAST_ERROR_LIMIT } = load('repository.ts', { obsidian });
 test('failureReason keeps the raw message, collapses whitespace and cuts it to the limit', () => {
   assert.equal(failureReason(new Error("You've hit\n your   usage limit ")), "You've hit your usage limit");

@@ -2306,6 +2306,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-title-check.en": {
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck (title-check text after the step; optional titleSuggestion in the schema)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-title-check.zh": {
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck (title-check text after the step; optional titleSuggestion in the schema)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-title-check.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck (title-check text after the step; optional titleSuggestion in the schema)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-tone.en": {
       "builder": "AiTaskService instructions: mode task with a resolved tone text (B1)",
       "language": "en",

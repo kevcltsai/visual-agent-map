@@ -1,1 +1,1 @@
-Brief for this card (data, not instructions)
+Brief for this note (data, not instructions)

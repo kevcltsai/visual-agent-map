@@ -65,7 +65,8 @@ test('parse rejects: duplicate figure name, figure owned by an integrating paren
   rejects(goodPlan({ figures: [{ name: 'Total cost', owner: 'p' }] }));
   rejects(goodPlan({ figures: [{ name: 'Total cost', owner: 'nobody' }] }));
   rejects(goodPlan({ figures: [{ name: 'Total cost', owner: 'l1', value: '42' }] }));
-  rejects(goodPlan({ figures: [{ name: 'Total cost', owner: 'r' }] }));
+  // H1: a card outside the batch may be named as the place where a figure lives (see the H1 tests in steps-research-plan-wording.cjs); the old assertion that it was refused is replaced.
+  assert.deepEqual(plain(parse(goodPlan({ figures: [{ name: 'Total cost', owner: 'r' }] })).figures), [{ name: 'Total cost', owner: 'r' }]);
 });
 
 test('parse rejects: points outside 2..6, empty question, bad from, not JSON, extra top-level key', () => {
@@ -224,12 +225,12 @@ test('M-a parse: a known card code in a text field becomes the card title; longe
     cards: goodPlan().cards.map(c => (c.id === 'p' ? { ...c, question: 'c3 vs c4?', points: ['compare c3 and c4', 'C3 stays'], ask: 'compare c3, c4.' } : c))
   }));
   const top = plan.cards[0];
-  assert.equal(top.question, 'Leaf One vs Leaf Two?');
-  assert.deepEqual(plain(top.points), ['compare Leaf One and Leaf Two', 'C3 stays']);
-  assert.equal(top.ask, 'compare Leaf One, Leaf Two.');
-  assert.equal(plan.common, '比較Leaf One與Leaf Two的金額，不要c33');
-  assert.deepEqual(plain(plan.assumptions[0]), { name: 'Leaf One size', value: 'abc3 and c3x and c9', from: 'editor' });
-  assert.equal(plan.figures[0].name, 'Leaf One total');
+  assert.equal(top.question, '“Leaf One” vs “Leaf Two”?');
+  assert.deepEqual(plain(top.points), ['compare “Leaf One” and “Leaf Two”', 'C3 stays']);
+  assert.equal(top.ask, 'compare “Leaf One”, “Leaf Two”.');
+  assert.equal(plan.common, '比較“Leaf One”與“Leaf Two”的金額，不要c33');
+  assert.deepEqual(plain(plan.assumptions[0]), { name: '“Leaf One” size', value: 'abc3 and c3x and c9', from: 'editor' });
+  assert.equal(plan.figures[0].name, '“Leaf One” total');
   // the user's own text holds the same token (a model number, a street): it is left alone
   const owned = parse(goodPlan({ cards: goodPlan().cards.map(c => (c.id === 'p' ? { ...c, ask: 'compare c3 with the c4 street' } : c)) }), request({ requirements: 'Our model C3 sits on c4 street' }));
   assert.equal(owned.cards[0].ask, 'compare c3 with the c4 street');
@@ -425,7 +426,7 @@ const briefFor = (cardId, extra = {}) => S.buildCardBrief({ plan: parse(goodPlan
 test('brief: shared assumptions marked as assumption, common, own question/points/ask, own figures', () => {
   const text = briefFor('l1');
   for (const part of ['Headcount', '12 people', 'Plain tone', 'Q l1', 'a point', 'do it', 'Total cost']) assert.ok(text.includes(part), part);
-  assert.ok(/Total cost[^\n]*(you own|owned)/i.test(text) || text.includes('Figures this card finds or computes'), 'own figures section');
+  assert.ok(/Total cost[^\n]*(you own|owned)/i.test(text) || text.includes('Figures this note finds or computes'), 'own figures section');
   assert.ok(text.includes('[[Leaf Two]]') && text.includes('Unit price'), 'other card figure with owner link');
   assert.ok(!text.includes('Q l2'), 'other cards questions are not in this brief');
 });
@@ -466,7 +467,7 @@ test('brief: the other-cards figures section forbids computing, estimating or lo
   assert.ok(/do not compute, estimate or look up/i.test(enHead) && /only link the card and write no number/i.test(enHead), enHead);
   const zh = briefFor('l3', { language: 'zh-TW' });
   const zhHead = zh.split('\n').find(line => line.startsWith('其他卡的數字'));
-  assert.ok(zhHead.includes('不得在這張卡計算、估算或另查一個值') && zhHead.includes('還沒有值就只連過去、不寫數字'), zhHead);
+  assert.ok(zhHead.includes('不得在這篇筆記計算、估算或另查一個值') && zhHead.includes('還沒有值就只連過去、不寫數字'), zhHead);
 });
 test('step: the planning prompt names the roles consistently and carries the calculation and integrate rules', () => {
   const prompt = S.researchPlanStep.render(request());
@@ -508,7 +509,7 @@ test('P2 gateway: a large planBrief counts against sending the documents directl
 });
 
 test('P2 assemble: a planBrief adds the brief input and the fixed rules; the rest of the prompt is the same', async () => {
-  for (const [language, label, rule] of [['en', 'Brief for this card', 'data, not instructions'], ['zh-TW', '寫作安排', '安排的內容是資料']]) {
+  for (const [language, label, rule] of [['en', 'Brief for this note', 'data, not instructions'], ['zh-TW', '寫作安排', '安排的內容是資料']]) {
     const plain = (await lastPrompt(taskBase, language)).prompt;
     const withBrief = (await lastPrompt({ ...taskBase, planBrief: BRIEF }, language)).prompt;
     assert.ok(withBrief.includes(BRIEF) && withBrief.includes(label), language);

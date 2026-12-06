@@ -483,7 +483,15 @@ const STRICT_ANY = new RegExp(`${STRICT_IMAGE.source}|${STRICT_EMBED.source}`, "
 /** An image address or embed target that can be written back as it is: no character that ends, nests or opens anything. */
 const SAFE_URL = /^(?:https?:\/\/)?[^\s()<>`[\]"'\\~:]+(?:\?[^\s()<>`[\]"'\\~]*)?$|^https?:\/\/[^\s()<>`[\]"'\\~]+$/;
 const SAFE_TARGET = /^[^[\]|`<>\\~:\n]+$/;
-const SLOT = "\uE000";
+/** A reference definition whose target is an address, or a footnote definition: dropped. Any other `[x]: text` line is text. */
+const REFERENCE_DEFINITION = /^\s*\[\^[^\]\n]+\]:|^\s*\[[^\]\n]+\]:\s*(?:<[^>\n]*>|[A-Za-z][A-Za-z0-9+.-]*:\/\/\S*)/;
+/** A link label that is only a citation number: 1, [1], ^1, 1,2. */
+const CITATION_LABEL = /^(?:\^?\d{1,2}(?:\s*[,，、]\s*\d{1,2})*|\[\d{1,2}(?:\s*[,，、]\s*\d{1,2})*\])$/;
+/** The only tags kept as tags: lowercase, no attributes, a short single line of letters, digits, spaces and + - − = ( ) , . / . */
+const SUB_SUP = /<(sub|sup)>((?![^<]*[wW]{3}\.)[\p{L}\p{N} +\-−=(),./]{1,12})<\/\1>/gu;
+/** Code written back as literal text: every ASCII punctuation character (and an edge space) is an entity. */
+const literalCode = (span: string): string =>
+  span.replace(/[!-/:-@[-`{-~]/g, char => `&#${char.charCodeAt(0)};`).replace(/^\s|\s$/g, "&#32;");
 /** Parentheses in an image address are written percent-encoded, so the address never ends or nests the image syntax. */
 const encodeParens = (url: string): string => url.replace(/\(/g, "%28").replace(/\)/g, "%29");
 const canonicalImage = (alt: string, url: string): string => `![${alt.replace(/[[\]|`<>\\\n\r]/g, "")}](${url})`;
@@ -518,9 +526,10 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
   );
   const allowedUrls = new Set(urls.values());
 
-  // 1. Readability, one pass.
+  // 1. Readability. Code spans and kept images become indexed slots first (input text cannot hold a slot character), so no
+  // later conversion can touch them or join text across them.
   const lines = raw
-    .replace(/[\uE000\uE001]/g, "")
+    .replace(/[\uE000-\uE002]/g, "")
     .replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n")
     .split("\n");
   // A code block is a closed fence pair with no blank line inside; an opener without such a closer stays as text (entities
@@ -537,54 +546,75 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
       break;
     }
   }
+  const kept: string[] = []; // allowlisted images, canonical form
+  const pieces: string[] = []; // code spans and exact sub/sup tags, as they are written back last
+  const imageSlot = (value: string): string => `\uE000${kept.push(value) - 1}\uE002`;
+  const pieceSlot = (value: string): string => `\uE001${pieces.push(value) - 1}\uE002`;
   let text = lines
-    .filter((line, index) => !code[index] && !/^\s*\[[^\]\n]+\]:/.test(line))
+    .filter((line, index) => !code[index] && !REFERENCE_DEFINITION.test(line))
     .join("\n")
+    // A single-line code span is literal text: every punctuation character is an entity, so it reads the same without the backticks.
+    .replace(/`([^`\n]+)`/g, (_m, span: string) => pieceSlot(literalCode(span)))
+    // A footnote reference is removed before the images are read (what it joins is then read as it will be written); one
+    // followed by "(" is a link label and is read as a link below.
+    .replace(/\[\^[^\]\n]+\](?!\()/g, "")
+    // Allowlisted images only, in canonical form; any other image or embed is removed.
+    .replace(STRICT_ANY, (_m, alt: string | undefined, url: string | undefined, target: string | undefined) => {
+      if (url !== undefined) {
+        const own = urls.get(imageKey(encodeParens(url.trim().replace(/^<(.*)>$/, "$1"))));
+        return own === undefined ? "" : imageSlot(canonicalImage(alt ?? "", own));
+      }
+      const name = (target ?? "").trim();
+      return embeds.has(name) ? imageSlot(`![[${name}]]`) : "";
+    });
+
+  // Real math is not rewritten: when it holds a character the steps below would change, the whole preview falls back. This
+  // runs before any link or tag conversion.
+  const mathSpans = [
+    ...text.matchAll(/\$\$[\s\S]*?\$\$/g),
+    ...text.matchAll(/(?<![\\$])\$(?![\s$])[^$\n]*?[^\s$\\]\$(?![\d$])/g)
+  ];
+  if (mathSpans.some(match => /[`[\]\uE001]|<(?=[A-Za-z/!?%\uE000\uE001])/.test(match[0]))) return "";
+
+  // Conversions that keep the meaning. A link keeps its label, but a citation number is removed like a footnote reference;
+  // an exact <sub>/<sup> tag is a slot; paired s/del become "~~"; any other tag stays and the escaping step shows it as text.
+  text = text
+    .replace(
+      /(?<!!)\[((?:\[[^[\]\n]*\]|[^[\]\n])*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g,
+      (_m, label: string) => {
+        const shown = label.trim();
+        if (CITATION_LABEL.test(shown)) return "";
+        return /^[\d.,，\s]+$/.test(shown) && /\d/.test(shown) ? `[${shown}]` : label;
+      }
+    )
     .replace(/\[\^[^\]\n]+\]/g, "")
     .replace(/<img\b[^>]*>/gi, "")
     .replace(/<br\s*\/?>/gi, " ")
-    // Only a conversion that keeps the meaning: a paired sup is "^", a paired sub keeps its text, a paired s or del is "~~".
-    // An unpaired tag stays and the escaping step below shows it as text.
-    .replace(/<sup>([^\s<>]+)<\/sup>/gi, "^$1")
-    .replace(/<sub>([^<>\n]+)<\/sub>/gi, "$1")
+    .replace(SUB_SUP, (_m, tag: string, inner: string) => pieceSlot(`<${tag}>${inner}</${tag}>`))
     .replace(/<(s|del)>([^\s<>~](?:[^<>\n~]*[^\s<>~])?)<\/\1>/gi, "~~$2~~")
     .replace(/<\/?(?:b|i|em|strong|u|mark|small|kbd)>/gi, "")
-    .replace(/`([^`\n]+)`/g, "$1")
     .replace(/<\/?a(?:\s[^>]*)?>/gi, "")
-    .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) => alias || target)
-    .replace(/(?<!!)\[([^\]\n]*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g, "$1");
+    .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) => alias || target);
+  // A slot counts as what it is written back as.
+  const written = (value: string): number =>
+    value.replace(
+      /([\uE000\uE001])(\d+)\uE002/g,
+      (_m, kind: string, index: string) => (kind === "\uE000" ? kept : pieces)[+index] ?? ""
+    ).length;
   let paragraphs = normalizePreviewText(text).split("\n\n").filter(Boolean);
   if (paragraphs[0] !== undefined && normalizePreviewText(paragraphs[0]) === normalizePreviewText(summary))
     paragraphs = paragraphs.slice(1);
   const out: string[] = [];
   let size = 0;
   for (const paragraph of paragraphs) {
-    size += paragraph.length + (out.length ? 2 : 0);
+    size += written(paragraph) + (out.length ? 2 : 0);
     if (size > AUTO_PREVIEW_MAX) break;
     out.push(paragraph);
   }
   text = out.join("\n\n");
 
-  // 2. Allowlisted images only, in canonical form; each takes a slot so the next step cannot touch it.
-  const kept: string[] = [];
-  text = text.replace(
-    STRICT_ANY,
-    (_m, alt: string | undefined, url: string | undefined, target: string | undefined) => {
-      if (url !== undefined) {
-        const own = urls.get(imageKey(encodeParens(url.trim().replace(/^<(.*)>$/, "$1"))));
-        if (own === undefined) return "";
-        kept.push(canonicalImage(alt ?? "", own));
-        return SLOT;
-      }
-      const name = (target ?? "").trim();
-      if (!embeds.has(name)) return "";
-      kept.push(`![[${name}]]`);
-      return SLOT;
-    }
-  );
-
-  // An address is kept as readable text that no parser links: "://" is written with an entity (kept images are slots by now).
-  text = text.replace(/:\/\//g, "&#58;//");
+  // An address is kept as readable text that no parser links: "://" and "www." are written with an entity (images are slots).
+  text = text.replace(/:\/\//g, "&#58;//").replace(/(www)\./gi, "$1&#46;");
 
   // Every removal is done: only now do line starts mean anything. A heading line becomes bold (the last line-start step).
   text = text
@@ -592,38 +622,34 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
     .map(line => line.replace(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/, "**$1**"))
     .join("\n");
 
-  // Real math is not rewritten: when it holds a character the step below would change, the whole preview falls back.
-  const mathSpans = [
-    ...text.matchAll(/\$\$[\s\S]*?\$\$/g),
-    ...text.matchAll(/(?<![\\$])\$(?![\s$])[^$\n]*?[^\s$\\]\$(?![\d$])/g)
-  ];
-  if (mathSpans.some(match => /[`[\]]|<(?=[A-Za-z/!?%])/.test(match[0]))) return "";
-
   // 3. Every active opener in the rest, over the whole string, becomes an entity.
   text = text
     .replace(/`/g, "&#96;")
     .replace(/\[/g, "&#91;")
     .replace(/\]/g, "&#93;")
-    .replace(/<(?=[A-Za-z/!?%\uE000])/g, "&lt;")
-    .replace(/~{3,}/g, run => "&#126;".repeat(run.length));
-  let next = 0;
-  text = text.replace(/\uE000/g, () => kept[next++] ?? "");
+    .replace(/<(?=[A-Za-z/!?%\uE000\uE001])/g, "&lt;")
+    .replace(/~{3,}/g, run => "&#126;".repeat(run.length))
+    .replace(/\uE000(\d+)\uE002/g, (_m, index: string) => kept[+index] ?? "");
 
-  // 4. neutralize the whole result (a no-op on what step 3 left; it is the existing safety net).
-  text = normalizePreviewText(neutralizeAiMarkdown(text, { topicCard: true }));
+  // 4. neutralize the whole result (a no-op on what step 3 left; it is the existing safety net), then write the code spans
+  // and exact tags back (they are entities and fixed tags, so there is nothing left to neutralize in them).
+  text = neutralizeAiMarkdown(text, { topicCard: true }).replace(
+    /\uE001(\d+)\uE002/g,
+    (_m, index: string) => pieces[+index] ?? ""
+  );
+  text = normalizePreviewText(text);
 
   // 5. Fail closed.
-  const rest = text.replace(
-    STRICT_ANY,
-    (match, alt: string | undefined, url: string | undefined, target: string | undefined) => {
+  const rest = text
+    .replace(SUB_SUP, "\uFFFE")
+    .replace(STRICT_ANY, (match, alt: string | undefined, url: string | undefined, target: string | undefined) => {
       if (url !== undefined)
         return allowedUrls.has(url) && match === canonicalImage(alt ?? "", url) ? "\uFFFE" : "\uFFFF";
       return embeds.has((target ?? "").trim()) && match === `![[${(target ?? "").trim()}]]` ? "\uFFFE" : "\uFFFF";
-    }
-  );
+    });
   // No line may read as a heading (a managed section start) or a managed callout title once stored.
   if (/^ {0,3}#{1,6}(?:[ \t]|$)/m.test(text) || decodeCalloutSections(text) !== text) return "";
-  if (/[`[\]\uFFFF\uE000]|<[A-Za-z/!?%]|<!--|`{3}|~{3}|!\[|:\/\//.test(rest)) return "";
+  if (/[`[\]\uFFFF\uE000-\uE002]|<[A-Za-z/!?%]|<!--|`{3}|~{3}|!\[|:\/\/|www\./i.test(rest)) return "";
   return text;
 }
 

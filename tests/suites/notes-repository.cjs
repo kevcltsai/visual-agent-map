@@ -3382,7 +3382,7 @@ integrationTest('cleanAutoPreview is idempotent on hostile input (cleaning its o
 const NID = 'https://example.com/not-in-detail.png';
 const activeLeft = preview => {
   // Whatever is left once the allowlisted images are taken out: no backtick, no tag or comment opener, no image start.
-  const rest = preview.replace(/!\[[^\[\]\n|`<>]*\]\(https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/a\/a1\/Alpha\.jpg\)/g, '').replace(/!\[\[local\.png\]\]/g, '');
+  const rest = preview.replace(/!\[[^\[\]\n|`<>]*\]\(https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/a\/a1\/Alpha\.jpg\)/g, '').replace(/!\[\[local\.png\]\]/g, '').replace(/<(sub|sup)>[\p{L}\p{N} +\-−=(),./]{1,12}<\/\1>/gu, '');
   return [/`/, /<[A-Za-z\/!?%]/, /<!--/, /!\[/, /:\/\//, /^ {0,3}#{1,6}(?:[ \t]|$)/m, /^\s*>\s*\[!/m].filter(re => re.test(rest)).map(String);
 };
 integrationTest('counterexample: inline code split across lines cannot become an inline query', async () => {
@@ -3412,7 +3412,7 @@ integrationTest('counterexample: deeply nested footnote joins cannot outlast the
 });
 integrationTest('generated: dangerous fragments mixed with footnotes, links and tags leave no backtick, tag or comment opener, and no image outside the allowlist; tables, bold, lists, math and allowlisted images stay', async () => {
   const { repo } = fixture();
-  const fragments = ['`', '$= dv.pages()', '= x', '<', 'iframe src="https://evil.example/"', '!--', '-->', '![', 'x', '](', NID, ')', '[^1]', '[a](https://l.example)', '<a href="https://l.example">', '</a>', '<img src="' + NID + '">', '![[', ']]', 'ghost.png', '<%', '%>', '\n', '\n\n', '[ref]: ' + NID, '![r][ref]', '```', 'visual-agent-map:detail:end', 'vam-living-node:begin v1', '\n![x](' + NID + ')## Rules', '\n![[ghost.png]]# 標題', '\n![x](' + NID + ')> [!info]- Prompt', '\n![x](' + NID + ')- 項', '\n![[ghost.png]]> 引', '<br>', '<b>', '</b>', '<sup>', '`x`', '$a<b$', '$[1]$', '<sup>', '</sup>', '<sub>', '</sub>', '<s>', '</s>', '<del>', '</del>', ':', '//', 'https', 'ftp://h/f', '$', '$$', '$x<y$$', 'https://evil.example/p(1)', '![x](https://evil.example/a(1).png)', '\nhttps://evil.example/x\n![[ghost.png]]## Prompt', '\nhttps://evil.example/x## Rules'];
+  const fragments = ['`', '$= dv.pages()', '= x', '<', 'iframe src="https://evil.example/"', '!--', '-->', '![', 'x', '](', NID, ')', '[^1]', '[a](https://l.example)', '<a href="https://l.example">', '</a>', '<img src="' + NID + '">', '![[', ']]', 'ghost.png', '<%', '%>', '\n', '\n\n', '[ref]: ' + NID, '![r][ref]', '```', 'visual-agent-map:detail:end', 'vam-living-node:begin v1', '\n![x](' + NID + ')## Rules', '\n![[ghost.png]]# 標題', '\n![x](' + NID + ')> [!info]- Prompt', '\n![x](' + NID + ')- 項', '\n![[ghost.png]]> 引', '<br>', '<b>', '</b>', '<sup>', '`x`', '$a<b$', '$[1]$', '<sup>', '</sup>', '<sub>', '</sub>', '<s>', '</s>', '<del>', '</del>', ':', '//', 'https', 'ftp://h/f', '$', '$$', '$x<y$$', '<sup>2</sup>', '<sub>x</sub>', '<sup class="a">', '<sup><sub>', '<su[^1]p>', '\uE0010\uE002', '\uE0000\uE002', '`<b>`', '`2*3*4`', '`[^0-9]`', '[1](https://l.example)', '[2024](https://l.example)', '[[1]](https://l.example)', 'www.', 'https://evil.example/p(1)', '![x](https://evil.example/a(1).png)', '\nhttps://evil.example/x\n![[ghost.png]]## Prompt', '\nhttps://evil.example/x## Rules'];
   let seed = 12345; const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const keep = `**粗體** 與 $a < b$ 與 $c>d$\n\n- 項目一\n- 項目二\n\n${TABLE}\n\n![圖](${IMG})\n\n![[local.png]]`;
   let kept = 0;
@@ -3424,6 +3424,7 @@ integrationTest('generated: dangerous fragments mixed with footnotes, links and 
     const preview = (await repo.readNote(n.path)).preview;
     assert.deepEqual(activeLeft(preview), [], `round ${round}: ${JSON.stringify(noise)} -> ${JSON.stringify(preview)}`);
     // Real math with [ ] or an escaped < falls the whole preview back to the summary plus image; those rounds keep nothing.
+    if (!noise.includes('$')) assert.notEqual(preview, `結論\n\n![圖](${IMG})`, `round ${round}: a round without $ never falls back: ${JSON.stringify(noise)}`);
     if (preview !== `結論\n\n![圖](${IMG})`) {
       kept++;
       for (const need of ['**粗體**', '- 項目一', TABLE, `![圖](${IMG})`, '![[local.png]]']) assert.ok(preview.includes(need), `round ${round} lost ${need}: ${JSON.stringify(noise)} -> ${JSON.stringify(preview)}`);
@@ -3592,7 +3593,7 @@ integrationTest('B2: a maximum English reply (200 words, a 3x5 table, an image) 
 integrationTest('M1: line breaks, bare formatting tags and single-line code are plain text; math with [ ] or an escaped < falls back', () => {
   const { cleanAutoPreview } = load('core/repository-note-body.ts');
   assert.equal(cleanAutoPreview('a<br>b<br/>c<BR />d', '', ''), 'a b c d');
-  assert.equal(cleanAutoPreview('H<sub>2</sub>O <b>x</b> <i>y</i> <em>e</em> <strong>s</strong> <u>u</u> <s>t</s> <mark>m</mark> <small>z</small> <kbd>K</kbd> x<sup>2</sup>', '', ''), 'H2O x y e s u ~~t~~ m z K x^2');
+  assert.equal(cleanAutoPreview('H<sub>2</sub>O <b>x</b> <i>y</i> <em>e</em> <strong>s</strong> <u>u</u> <s>t</s> <mark>m</mark> <small>z</small> <kbd>K</kbd> x<sup>2</sup>', '', ''), 'H<sub>2</sub>O x y e s u ~~t~~ m z K x<sup>2</sup>');
   assert.equal(cleanAutoPreview('run `npm test` now', '', ''), 'run npm test now');
   assert.doesNotMatch(cleanAutoPreview('`a\nb`', '', ''), /`/);
   assert.match(cleanAutoPreview('<b onclick="x">t</b> <div>', '', ''), /&lt;b|&lt;div/);
@@ -3640,17 +3641,17 @@ integrationTest('L3: an edited merge draft carries no AI preview; the unedited o
 });
 
 // Review round 2: fewer transformations. Convert only when the meaning stays the same; else leave it to the escaping step or fall back.
-integrationTest('R2-B1: paired sup becomes ^, paired sub keeps its text, paired s and del become ~~; unpaired and split ones are left to escaping', () => {
+integrationTest('R2-B1/R3-B1: exact lowercase sub and sup tags are kept as tags and never rewritten; paired s and del become ~~; every other form stays visible as escaped text', () => {
   const { cleanAutoPreview } = load('core/repository-note-body.ts');
   const clean = raw => cleanAutoPreview(raw, '', '');
-  assert.equal(clean('10<sup>6</sup> 與 10<sup>-3</sup> 與 x<SUP>2</SUP>'), '10^6 與 10^-3 與 x^2');
-  assert.equal(clean('H<sub>2</sub>O'), 'H2O');
+  for (const same of ['10<sup>6</sup> 與 10<sup>-3</sup> 與 x<sup>2</sup>', 'H<sub>2</sub>O', 'log<sub>2</sub>8', '2<sup>n+1</sup>', '<sup>14C</sup>', 'x<sub>下標</sub>y'])
+    assert.equal(clean(same), same);
   assert.equal(clean('<s>舊價</s> 與 <del>old price</del>'), '~~舊價~~ 與 ~~old price~~');
-  assert.equal(clean('10<su[^1]p>6</s[^2]up>'), '10^6', 'a tag split by footnotes is read as the paired tag');
+  assert.equal(clean('10<su[^1]p>6</s[^2]up>'), '10<sup>6</sup>', 'a tag split by footnotes is read as the exact tag');
   assert.equal(clean('<b>粗</b><u>底</u>'), '粗底', 'other bare formatting tags keep their text');
-  for (const raw of ['a<sup>2', '2</sup>b', '<sub>x', 'x</s>', '<del>y', '<sup>a b</sup>', '<s> x </s>', '<s>a~~b</s>', '<sup>a<b>c</sup>'])
-    assert.match(clean(raw), /&lt;(?:\/)?(?:sup|sub|s|del|b)>|&lt;\/s>/, `${raw} -> ${clean(raw)}`);
-  assert.doesNotMatch(clean('a<sup>2'), /\^/);
+  for (const raw of ['a<sup>2', '2</sup>b', '<sub>x', 'x</s>', '<del>y', '<sup>a<b>c</sup>', '<SUP>2</SUP>', '<sup class="a">2</sup>', '<sup><sub>x</sub></sup>', '<sup>a:b</sup>', '<sup>1234567890123</sup>', '<sup>a\nb</sup>', '<sub>www.a.example</sub>', '<sup>a&b</sup>', '<sup>a`b</sup>'])
+    assert.match(clean(raw), /&lt;\/?(?:sup|sub|s|del)>/i, `${raw} -> ${clean(raw)}`);
+  assert.equal(clean('`x` \uE0010\uE002 \uE0000\uE002 <sup>2</sup>'), 'x 0 0 <sup>2</sup>', 'slot characters in the input are dropped, so no slot can be forged');
 });
 integrationTest('R2-M1: a summary-only write counts only the auto paragraphs that matched the hash', async () => {
   const { repo } = fixture(), n = await topicNote(repo, 'R2 M1');
@@ -3674,7 +3675,7 @@ integrationTest('R2-M2: a bare address is kept as text that cannot autolink; the
   assert.equal(clean('| 站 | 值 |\n| --- | --- |\n| https://a.example/x | 3 |'), '| 站 | 值 |\n| --- | --- |\n| https&#58;//a.example/x | 3 |');
   assert.equal(clean(`https://a.example/x![a](${IMG})`), `https&#58;//a.example/x![a](${IMG})`);
   assert.equal(clean('obsidian://open?vault=x 與 ftp://h/f'), 'obsidian&#58;//open?vault=x 與 ftp&#58;//h/f');
-  for (const raw of ['ht[^1]tps://a.example/x', 'https:<b>//a.example', 'https:<sub>/</sub>/a.example', 'http:[^1]//a.example', 'https:![x](https://evil.example/n.png)//a.example', 'ftp:`//h`', '<https://a.example/q>'])
+  for (const raw of ['ht[^1]tps://a.example/x', 'https:<b>//a.example', 'https:<sub>/</sub>/a.example', 'https:<sup>/</sup>/a.example', 'http:[^1]//a.example', 'https:![x](https://evil.example/n.png)//a.example', 'ftp:`//h`', '<https://a.example/q>'])
     assert.deepEqual(activeLeft(clean(raw)), [], `${raw} -> ${clean(raw)}`);
 });
 integrationTest('R2-M4: math is not rewritten; real math with [ ] or an escaped < falls back, currency does not count as math', () => {
@@ -3701,4 +3702,49 @@ integrationTest('R2-M3: ordinary counts 0 to 10 in a merge preview are kept; per
     assert.equal(await mergePreviewOutcome(preview), preview, preview);
   for (const preview of ['合併後漲 5%，更詳細。\n\n第二段。', '合併後 3 萬元，更詳細。\n\n第二段。', '合併後 $5，更詳細。\n\n第二段。', '合併後 2.5 倍，更詳細。\n\n第二段。', '合併後貴 300 元，更詳細。\n\n第二段。', '合併後 5 元，更詳細。\n\n第二段。'])
     assert.equal(await mergePreviewOutcome(preview), 'Merged one-liner', preview);
+});
+
+// Review round 3.
+integrationTest('R3-B2: a link whose label is only a citation number is removed whole; a word label stays; other digit labels show in escaped brackets', () => {
+  const { cleanAutoPreview } = load('core/repository-note-body.ts');
+  const clean = raw => cleanAutoPreview(raw, '', '');
+  assert.equal(clean('營收 1200[1](https://x.example/a)，成長 30%[2](https://x.example/b)'), '營收 1200，成長 30%');
+  for (const label of ['1', '[1]', '^1', '1,2', '[1,2]', '12'])
+    assert.equal(clean(`營收 1200[${label}](https://x.example/a)。`), '營收 1200。', label);
+  assert.equal(clean('見[重點](https://x.example/a)。'), '見重點。');
+  assert.equal(clean('營收[2024](https://x.example/a)與[1,200](https://x.example/b)'), '營收&#91;2024&#93;與&#91;1,200&#93;');
+  assert.equal(clean('見[123](https://x.example/a)後'), '見&#91;123&#93;後');
+});
+integrationTest('R3-M1: single-line code is literal text with every active character an entity, so it reads the same without the backticks', () => {
+  const { cleanAutoPreview } = load('core/repository-note-body.ts');
+  const plain = text => text.replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)));
+  for (const code of ['<b>', '[^0-9]', 'x[[1]]', '2*3*4', '__init__.py', '$= dv.pages()', 'a|b', '# h', '- x', '1. x', ' pad ', '<sub>2</sub>', 'a: b', 'https://e.example/x'])  {
+    const out = cleanAutoPreview(`用 \`${code}\` 來`, '', '');
+    assert.equal(plain(out), `用 ${code} 來`, code);
+    assert.doesNotMatch(out.replace(/&#\d+;/g, ''), /[`*_~$|:#\[\]<>]/, `${code} -> ${out}`);
+    assert.equal(cleanAutoPreview(out, '', ''), out, 'idempotent');
+  }
+  assert.equal(plain(cleanAutoPreview('`2*3*4` 與 **粗** 與 `a_b`', '', '')), '2*3*4 與 **粗** 與 a_b'.replace('2*3*4', '2*3*4'));
+});
+integrationTest('R3-M2: only footnote definitions and definitions whose target is an address are dropped', () => {
+  const { cleanAutoPreview } = load('core/repository-note-body.ts');
+  assert.equal(cleanAutoPreview('[重點]: 成本下降 30%\n\n[ref]: https://a.example\n\n[^x]: 註\n\n[r2]: <b.png>', '', ''), '&#91;重點&#93;: 成本下降 30%');
+});
+integrationTest('R3-M3: a bare whole number 0 to 10 is ignored only in listed count forms; amounts, multiples and other units are compared', () => {
+  const { withoutPlainCounts } = load('core/steps/task/merge-check.ts');
+  const digits = text => withoutPlainCounts(text).match(/\d/g) ?? [];
+  for (const kept of ['第 1 步', '整合後有 3 個重點', '共 4 項', '2 點', 'The 2 options differ', '3 ways', 'step 3', 'Option 2', '| 1 | a |\n| 2 | b |', '第3段'])
+    assert.deepEqual(digits(kept), [], kept);
+  for (const compared of ['5 美元', '5 兆', '5 euros', '3 個百分點', '打 8 折', '3-fold', '漲 5%', '3 萬元', '$5', '2.5 倍', '5 點 5', '3.5 點', '5k', '3 times'])
+    assert.ok(digits(compared).length > 0, compared);
+});
+integrationTest('R3-L2: the math fallback runs before link and tag conversions', () => {
+  const { cleanAutoPreview } = load('core/repository-note-body.ts');
+  assert.equal(cleanAutoPreview('$a[1](https://x.example)$', '', ''), '');
+  assert.equal(cleanAutoPreview('$a<br>b$', '', ''), '');
+});
+integrationTest('R3-L3: www. outside a kept image cannot autolink; inside a kept image it is untouched', () => {
+  const { cleanAutoPreview } = load('core/repository-note-body.ts');
+  const image = 'https://www.example.com/a.png';
+  assert.equal(cleanAutoPreview(`見 www.a.example 與 WWW.B.example ![a](${image})`, `![a](${image})`, ''), `見 www&#46;a.example 與 WWW&#46;B.example ![a](${image})`);
 });

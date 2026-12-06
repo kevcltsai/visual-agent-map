@@ -83,16 +83,25 @@ function numbersOf(texts: string[], logHeadings: string[]): Set<string> {
 
 /**
  * The merge preview is more detailed than the summary, so it counts things ("3 個重點", "第 1 步", a 1/2 index column). For the
- * preview check only, a bare whole number from 0 to 10 is not compared. A decimal, a percentage, an amount (a currency sign
- * before it or a unit such as 元, 萬, 倍, 成 after it), a multiple or a number joined to letters is still compared.
+ * preview check only, a bare whole number from 0 to 10 is not compared, and only in these count forms: 第N; N followed by 個,
+ * 點, 步, 段, 項, 種, 類 or 條 (not 個百分點, not a decimal); a table cell holding only the number; English N followed by
+ * options, points, steps, parts, items, ways, types, reasons or sections, or preceded by step, option or part. Every other
+ * number (amounts, multiples, other units, percentages, decimals) is still compared.
  */
 export function withoutPlainCounts(text: string): string {
   return text
     .normalize("NFKC")
-    .replace(
-      /(?<![\d.,])(?<![$€£¥]\s*)\b(?:10|[0-9])(?!\d|[.,]\d|[A-Za-z]|\s*(?:%|百|千|萬|万|億|亿|元|倍|成)|\s+(?:percent|dollars?|usd|million|billion|thousand|times|x)\b)/g,
-      " "
-    );
+    .replace(/(?<![\d.,])\b(?:10|[0-9])(?!\d|[.,]\d)/g, (number, offset: number, whole: string) => {
+      const before = whole.slice(Math.max(0, offset - 12), offset);
+      const after = whole.slice(offset + number.length, offset + number.length + 12);
+      const counted =
+        /第\s*$/.test(before) ||
+        (/^\s*[個个點点步段項项種种類类條条]/.test(after) && !/^\s*[個个]百分[點点]/.test(after)) ||
+        (/\|[ \t]*$/.test(before) && /^[ \t]*\|/.test(after)) ||
+        /^\s+(?:options|points|steps|parts|items|ways|types|reasons|sections)\b/i.test(after) ||
+        /\b(?:step|option|part)\s+$/i.test(before);
+      return counted ? " " : number;
+    });
 }
 
 export function checkMergePreservation(input: MergeCheckInput): MergeCheckResult {

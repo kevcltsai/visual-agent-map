@@ -158,6 +158,15 @@ test('R3-5: a delimited address is whole, and every link of a line is carried in
   assert.deepEqual(linkOnly('<https://a.example/咖啡> 與 [百科](https://b.example/Foo_(bar)) 與 ![圖](https://c.example/x.png)，另見 [[筆記 A]] https://d.example/p_(q).'),
     ['- <https://a.example/咖啡>', '- [百科](https://b.example/Foo_(bar))', '- [圖](https://c.example/x.png)', '- [[筆記 A]]', '- <https://d.example/p_(q)>']);
 });
+test('R4-5: a Chinese path segment (right after a slash, up to a space or the line end, no digit) stays in the address; prose never does', () => {
+  assert.deepEqual(linkOnly('見 https://zh.example/wiki/咖啡 說明'), ['- <https://zh.example/wiki/咖啡>']);
+  assert.deepEqual(linkOnly('見 https://zh.example/wiki/咖啡'), ['- <https://zh.example/wiki/咖啡>']);
+  assert.deepEqual(linkOnly('https://a.example/r，月營收為42萬元。'), ['- <https://a.example/r>']);
+  assert.deepEqual(linkOnly('https://a.example/r的舊租金是每月50000元'), ['- <https://a.example/r>']);
+  assert.deepEqual(linkOnly('https://a.example/r的舊租金是每月八萬元'), ['- <https://a.example/r>']);
+  assert.deepEqual(linkOnly('https://a.example/租金50000元'), ['- <https://a.example/>']);
+  assert.deepEqual(linkOnly('https://a.example/租金，每月八萬'), ['- <https://a.example/>']);
+});
 test('R3-7: an unplanned run keeps the address of a table row as it was written, end punctuation included', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(mod.carriedSourceLines(['| A | https://a.example/r. |'], ['New text.']))), ['- <https://a.example/r.>']);
   assert.deepEqual(JSON.parse(JSON.stringify(mod.carriedSourceLines(['參考 https://a.example/r的租金是8萬元'], ['New text.']))), ['- 參考 https://a.example/r的租金是8萬元']);

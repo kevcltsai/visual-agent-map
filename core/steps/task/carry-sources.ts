@@ -62,8 +62,13 @@ function lineLinks(line: string): { index: number; text: string; keys: string[] 
     return " ".repeat(token.length);
   });
   // A bare address before Chinese text: the shorter reading, so the sentence (and its old figure) is not carried as address.
-  for (const { index, readings } of findUrls(rest))
-    found.push({ index, text: `<${readings.at(-1)}>`, keys: readings.flatMap(keysOf) });
+  // Chinese right after a slash, up to a space or the line end and without a digit, is a path (`/wiki/咖啡`) and stays.
+  for (const { raw, index, readings } of findUrls(rest)) {
+    const [full, short = full] = readings;
+    const isPath =
+      short.endsWith("/") && !/\d/.test(full.slice(short.length)) && /^(?:\s|$)/.test(rest.slice(index + raw.length));
+    found.push({ index, text: `<${isPath ? full : short}>`, keys: readings.flatMap(keysOf) });
+  }
   return found.sort((a, b) => a.index - b.index);
 }
 

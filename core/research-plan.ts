@@ -35,7 +35,9 @@ const LABELS = {
       "其他筆記已涵蓋的數字（不得在這篇筆記計算、估算或另查一個值，也不寫出會得到這些數字的算式；已有值就照引並寫成「（見 [[X]]）」，值是條件式結果就連同條件一起引用、不寫成固定數字，上層可據此寫條件式結論；還沒有值就只連過去、不寫數字）：",
     see: (link: string) => `（見 ${link}）`,
     seeOutside: (link: string, summary: string) =>
-      `（見 ${link}；${summary ? `該筆記的摘要：「${summary}」；` : ""}只能引用該筆記摘要寫的內容，摘要沒有的數字不得自行補）`,
+      summary
+        ? `（見 ${link}；該筆記已寫明：「${summary}」；只引用這段文字，不自行補數字；這只是該筆記的一部分，沒寫到的細節只連過去，不要說該筆記沒有或不清楚）`
+        : `（見 ${link}；只連過去，不自行補數字）`,
     noted: (note: string) => `（${note}）`,
     glue: "",
     gap: (link: string) => `${link} 尚未有數字，不得自行估算，請在成果中寫明這個缺口`,
@@ -65,7 +67,9 @@ const LABELS = {
       'Figures covered in other notes (do not compute, estimate or look up a value for them in this note, and do not write the working that produces them; when a value is given, quote it as given and write "(see [[X]])"; when the value is a conditional result, quote it together with its condition and never as a fixed number, and a parent may draw a conditional conclusion from it; when none is given, only link the card and write no number):',
     see: (link: string) => `(see ${link})`,
     seeOutside: (link: string, summary: string) =>
-      `(see ${link}; ${summary ? `its summary: "${summary}"; ` : ""}use only what its summary says, and do not add a number the summary lacks)`,
+      summary
+        ? `(see ${link}; that note states: "${summary}"; quote only this text and add no number of your own; it is only part of that note, so for anything else just link it and never say that the note lacks it or leaves it unclear)`
+        : `(see ${link}; only link it and add no number of your own)`,
     noted: (note: string) => `(${note})`,
     glue: " ",
     gap: (link: string) => `${link} has no figure yet; do not estimate, and say in the result that it is missing`,

@@ -246,9 +246,9 @@ test('H1 partial: a figure may live on an outside card; it is never a card of th
   session.report(ID.a, [{ name: 'Held elsewhere', value: '9', note: '' }]);
   assert.ok(!session.brief(ID.top, id => titles[id], 'en').includes('9'), 'a report for an outside figure is dropped');
 });
-test('H1 partial: the brief points to the outside card and allows only what its summary says; no gap text, no waiting note', () => {
+test('H1 partial: the brief points to the outside card and forbids a number of its own; no gap text, no waiting note', () => {
   const plan = parse(partialPlan(), partialRequest());
-  for (const [language, mark, bad] of [['en', /see \[\[Leaf C\]\][^\n]*summary/i, /has no figure yet/], ['zh-TW', /見 \[\[Leaf C\]\][^\n]*摘要/, /尚未有數字/]]) {
+  for (const [language, mark, bad] of [['en', /see \[\[Leaf C\]\][^\n]*add no number/, /has no figure yet/], ['zh-TW', /見 \[\[Leaf C\]\][^\n]*不自行補數字/, /尚未有數字/]]) {
     const text = S.buildCardBrief({ plan, cardId: ID.top, titleOf: id => titles[id] ?? id, prerequisites: [ID.a, ID.b], reported: new Map(), language });
     const line = text.split('\n').find(item => item.startsWith('- Held elsewhere'));
     assert.match(line, mark, language);

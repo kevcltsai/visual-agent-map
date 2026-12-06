@@ -234,3 +234,28 @@ test('a merged log never joins an old backtick and an added inline script', () =
   assert.ok(detail.includes('2026-01-01 old `') && detail.includes('dv.container'));
   assert.doesNotMatch(detail, /`[\s>]*\$?=/);
 });
+
+for (const mode of ['merge', 'fresh']) test(`planned ${mode}: an empty section goes with its "nothing new" line; everything else stays`, () => {
+  const log = T.sections.find(section => section.role === 'log').name;
+  for (const nothing of ['本次無新增內容', 'No new content this time']) {
+    const aiDetail = [
+      `### ${N[0]}`, '', 'Claim.[^1]', '', `A sentence with ${nothing} inside stays.`, '', '```', nothing, '```', '',
+      `### ${N[1]}`, '', '#### Sub', '', nothing, '',
+      `### ${N[2]}`, '', nothing, '', 'Real text', '',
+      `### ${N[4]}`, '', nothing, '', '[^1]: [Title](https://a.example/r)', '',
+      `### ${log}`, '', nothing
+    ].join('\n');
+    const write = (planned, text = aiDetail) => W.composeWriteback({ mode, oldDetail: '', aiDetail: text, planned, summary: 'S', template: T, language: 'en', now: new Date(2026, 11, 7), backupPath: 'b.md' }).detail;
+    const on = write(true), off = write(false);
+    const gone = new Set([`### ${N[1]}`, '#### Sub']);
+    const lines = text => text.split('\n').filter(line => line.trim());
+    let inCode = false;
+    const expected = lines(off).filter(line => { if (line === '```') inCode = !inCode; return !gone.has(line) && (inCode || line !== nothing); });
+    assert.deepEqual(lines(on), expected, nothing);
+    assert.ok(on.includes(`### ${log}`) && on.includes(`### ${N[4]}`), 'the log, and a section with a footnote, stay');
+    const sources = write(true, `### ${N[0]}\n\nText\n\n### ${N[4]}\n\n${nothing}`);
+    assert.ok(!sources.includes(nothing) && !sources.includes(`### ${N[4]}`));
+    const clean = `### ${N[0]}\n\nText\n\n\n### ${N[4]}\n\n- a`;
+    assert.equal(write(true, clean), write(false, clean), 'nothing to leave out: byte for byte the same');
+  }
+});

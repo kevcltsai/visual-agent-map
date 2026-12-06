@@ -44,6 +44,7 @@ export interface WritebackInput {
   /**
    * top, a run with a plan: the whole reply is arranged into the note's sections first ({@link arrangeReply}), and a reply
    * that would add nothing without saying so is refused. Without it only the reply's own `###` sections are written.
+   * merge and fresh, a run with a plan: a "nothing new this time" line is left out, with the heading it leaves empty.
    */
   planned?: boolean;
   /** fresh: where the old note was backed up. */
@@ -687,6 +688,34 @@ export function chartPreserves(record: WritebackRecord, charted: string): boolea
   return true;
 }
 
+/** The Detail without its "nothing new this time" lines and the headings they leave empty; code and the log section stay. */
+function withoutNothingNew(detail: string, classify: Classifier): string {
+  const view = scan(detail, classify);
+  const log = sectionRange(view, classify.logKey);
+  const levelOf = (line: number): number =>
+    view.code[line] ? 0 : (/^(#{1,6})[ \t]/.exec(view.lines[line] ?? "")?.[1].length ?? 0);
+  const gone = new Set<number>();
+  const next = (line: number, step: 1 | -1): number => {
+    do line += step;
+    while (line >= 0 && line < view.lines.length && (gone.has(line) || !view.lines[line].trim()));
+    return line;
+  };
+  view.lines.forEach((line, index) => {
+    if (view.code[index] || line.startsWith(">") || (log && index >= log.from && index < log.to)) return;
+    if (!saysNothingNew(line)) return;
+    gone.add(index);
+    const after = next(index, 1);
+    for (let before = next(index, -1); levelOf(before); before = next(before, -1)) {
+      if (after < view.lines.length && !(levelOf(after) && levelOf(after) <= levelOf(before))) break;
+      gone.add(before);
+    }
+  });
+  if (!gone.size) return detail;
+  return view.lines
+    .filter((line, index) => !gone.has(index) && (line.trim() || view.code[index] || !gone.has(index - 1)))
+    .join("\n");
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Entry point
 
@@ -699,6 +728,7 @@ export function composeWriteback(raw: WritebackInput): WritebackResult {
   const classify = classifier(input.template, input.language);
   const key = classify.logKey;
   const heading = logHeadingName(input.template, input.language);
+  if (input.planned) input.aiDetail = withoutNothingNew(input.aiDetail, classify);
   const view = scan(input.aiDetail, classify);
   let detail: string;
   if (input.mode === "merge") {

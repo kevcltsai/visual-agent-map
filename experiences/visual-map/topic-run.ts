@@ -1084,6 +1084,7 @@ export class TopicRuns {
               path,
               oldDetail: latest.detail,
               aiDetail,
+              planned: !!context.planBrief,
               summary,
               template: detailTemplate,
               language: noteLanguage,
@@ -1294,7 +1295,7 @@ export class TopicRuns {
     path: string;
     oldDetail: string;
     aiDetail: string;
-    /** top: see {@link WritebackInput.planned}. */
+    /** See {@link WritebackInput.planned}. */
     planned?: boolean;
     summary: string;
     template: DetailTemplate;

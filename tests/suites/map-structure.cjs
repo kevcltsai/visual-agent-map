@@ -117,7 +117,7 @@ test('outline import: Generate hides the window once AI starts; the result comes
   assert.equal(h.modal.closeCount, 1, 'the window hid itself once the host said AI started');
   assert.equal(h.textarea().value, '', 'the hidden window is not written');
   assert.deepEqual(h.created, [], 'generating writes nothing');
-  assert.deepEqual(plain(h.startedInputs[0]), { topic: 'Sleep', presetId: 'knowledge-tree', presetText: 'Unsaved wording', placement: 'under', target: { map: 'editable', selected: { id: 'n1', title: 'Sleep' } }, shallow: true, mode: 'quick' });
+  assert.deepEqual(plain(h.startedInputs[0]), { topic: 'Sleep', presetId: 'knowledge-tree', presetText: 'Unsaved wording', placement: 'under', target: { map: 'editable', selected: { id: 'n1', title: 'Sleep' } }, shallow: true, mode: 'standard' });
   // Reopened by the host with the result: every input is back and the box is filled.
   const reopened = importHarness({ prefill: { inputs: h.startedInputs[0], markdown: '# Sleep\n## Stages\n### REM\n' } });
   assert.equal(byLabel(reopened.ai, 'Research topic').value, 'Sleep');

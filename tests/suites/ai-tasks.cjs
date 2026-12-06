@@ -59,7 +59,7 @@ integrationTest('Claude Code uses the shared task prompt and structured result p
   assert.ok(call[3] && typeof call[3] === 'object');
   assert.equal(call[4].searchBudget, 0);
   assert.equal(call[4].webSearch, true);
-  assert.deepEqual(plain(result), { summary: 'Claude result', detail: 'Claude detail', suggestions: [], visualReferences: [] });
+  assert.deepEqual(plain(result), { summary: 'Claude result', detail: 'Claude detail', suggestions: [], visualReferences: [], webRetrievals: 0 });
 });
 integrationTest('Claude Haiku is accepted by the AI task service and runs as the haiku alias', async () => {
   const { default: Plugin } = load('main.ts', { obsidian });

@@ -1,0 +1,1 @@
+Do not rewrite what another card owns: when a card elsewhere in the map already covers a topic by its title, mention it in one sentence that names that card (for example "see <card title> for this") and spend the space on the question this card answers.

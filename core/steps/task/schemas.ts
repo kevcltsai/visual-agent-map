@@ -2,6 +2,7 @@ import type { TaskContext } from "../../../ai/types";
 import SummaryDescription from "./schema-summary-description.md";
 import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
+import { outlineWanted } from "./prompt-policy";
 import baseResponseSchema from "../../../response-schema.json";
 import { instructionLanguageOf, languagePromptName, translate, type ContentLanguage } from "../../../i18n";
 
@@ -106,5 +107,14 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
+  // A card research with the map tree (standard and deep) writes its plan first: the program ignores the field.
+  if (outlineWanted(context))
+    return {
+      schema: {
+        ...responseSchema,
+        properties: { outline: { type: "string" }, ...responseSchema.properties },
+        required: ["outline", ...responseSchema.required]
+      }
+    };
   return { schema: responseSchema };
 }

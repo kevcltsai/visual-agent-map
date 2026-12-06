@@ -103,6 +103,11 @@ export interface TaskContext {
    * unresearched list, built by the topic chat's integration. Read-only, not a reference group; empty or absent adds nothing. Counted in the 32k budget.
    */
   subtreeOutline?: string;
+  /**
+   * Card research only: the bounded map tree with this card marked (built by the map's card-tree module), read-only data. Empty or
+   * absent adds nothing: no tree text, no outline step. Counted in the 32k budget like `subtreeOutline`.
+   */
+  mapTree?: string;
   workingFindings?: string;
   sourceContext?: string;
   referenceGroups?: ReferenceGroup[];

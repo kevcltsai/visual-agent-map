@@ -263,7 +263,8 @@ export class AiTaskService {
     const totalStarted = Date.now();
     let prepared: ReturnType<typeof buildPreparedTaskContext>;
     try {
-      const budget = SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline);
+      const budget =
+        SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline) - sourceBudgetTokens(context.mapTree);
       // Whole documents were checked against Claude's limit with every part counted, and a reference pass is sized by its
       // batch: nothing may be cut.
       prepared = buildPreparedTaskContext(

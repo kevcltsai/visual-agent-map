@@ -7,7 +7,14 @@ import { isBudgetExhausted } from "../../core/admission";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import { isAiCard } from "./prompt-run";
-import { noteLanguageOf, t, type ContentLanguage, type NoteLanguage, type UiLanguage } from "../../i18n";
+import {
+  instructionLanguageOf,
+  noteLanguageOf,
+  t,
+  type ContentLanguage,
+  type NoteLanguage,
+  type UiLanguage
+} from "../../i18n";
 import type { AiResult, ReasoningLevel, Suggestion, TaskContext } from "../../ai/types";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
@@ -41,6 +48,7 @@ import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
 import { withThinkingOrigin } from "./thinking-origin";
+import type { CardTree } from "./subtree-plan";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { formatIssuesPatch, originBaseline, summaryForPrompt } from "./note-write-helpers";
 
@@ -250,6 +258,8 @@ export interface ResearchStart extends WritebackHooks {
   ancestors?: (language: ContentLanguage) => Promise<string>;
   /** The root and path titles of `ancestors` (the part the context builder never cuts). */
   ancestorPath?: () => Promise<string>;
+  /** The map tree with this card marked, in the output language's instruction language; null for a one-card map. Never read for a picture-book run (`pipeline`). */
+  mapTree?: (instruction: "zh" | "en") => CardTree | null;
   userTexts?: () => string;
   /** The anchors of annotated images that relate to this topic, as a read-only block; "" adds nothing (annotated-image P5b). */
   anchorContext?: (language: ContentLanguage) => string;
@@ -1374,6 +1384,7 @@ export class TopicRuns {
       runStyle = this.ports.runStyle({ note, outputLanguage, ...(rewrite ? { rewrite } : {}) });
     const detailTemplate = runStyle.template;
     const anchorText = options.anchorContext?.(outputLanguage) || undefined;
+    const mapTree = options.pipeline ? null : options.mapTree?.(instructionLanguageOf(outputLanguage));
     const context: TaskContext = withThinkingOrigin(
       {
         title: note.title,
@@ -1386,6 +1397,7 @@ export class TopicRuns {
         userTexts: options.userTexts?.() ?? "",
         // Only when there is text: a topic without anchors keeps the exact request it had before.
         ...(anchorText ? { anchorContext: anchorText } : {}),
+        ...(mapTree ? { mapTree: mapTree.text } : {}),
         workingFindings: note.newFindings,
         sourceContext: "",
         mode: "task",

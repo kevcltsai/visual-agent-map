@@ -33,3 +33,19 @@ export function quickGuidance(context: TaskContext, language: ContentLanguage): 
   );
   return `${depth} ${quickKnowledge(language)}`;
 }
+
+/** A card research that carries the map tree (never a helper request, a count repair or an intermediate extraction). */
+export function mapTreeWanted(context: TaskContext): boolean {
+  return (
+    !!context.mapTree &&
+    (context.mode ?? "task") === "task" &&
+    !context.responseContract &&
+    !context.countRepair &&
+    !context.intermediateDetail
+  );
+}
+
+/** The outline-first step of a card research: standard and deep depth, with the map tree. */
+export function outlineWanted(context: TaskContext): boolean {
+  return mapTreeWanted(context) && context.researchDepth !== "fast";
+}

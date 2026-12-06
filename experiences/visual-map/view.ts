@@ -492,6 +492,7 @@ import {
 import {
   INTEGRATION_DEPTHS,
   bottomUpOrder,
+  buildCardTree,
   buildSubtreeOutline,
   integrationCalls,
   quickOrder,
@@ -31380,6 +31381,7 @@ export class VisualAgentMapView extends ItemView {
       resolveStyle: language => this.detailTemplateFor(node, undefined, undefined, language),
       ancestors: language => this.ancestorContext(node, language),
       ancestorPath: () => this.ancestorPathContext(node),
+      mapTree: instruction => buildCardTree(this.subtreePlanNodes(), node.id, instruction),
       userTexts: () => this.userTextContext(node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {

@@ -147,3 +147,81 @@ test('the outline counts in the 32k budget: the prepared context keeps the sourc
   const over = M.buildPreparedTaskContext({ title: 'T', summary: '', rules: '', detail: '', task: 'x', ancestors: '', sourceContext: 's'.repeat(120_000), mode: 'synthesize' }, 'm', 32_000 - Math.ceil(outline.length / 4));
   assert.ok(over.context.sourceContext.length < 120_000);
 });
+
+// ---- the card tree (whole-tree card research) ----
+const tidy = text => text.split('\n').map(line => line.trimEnd()).join('\n');
+test('card tree: the small map shows every card with refs, the card marked, in map order; refs name node ids', () => {
+  const tree = M.buildCardTree(small(), 'A1', 'en');
+  assert.equal(tidy(tree.text), ['- [n1] ROOT', '  - [n2] A', '    - [n3] A1　← this card', '      - [n4] A1A', '      - [n5] A1B', '    - [n6] A2', '  - [n7] B', '    - [n8] B1', '    - [n9] B2'].join('\n'));
+  assert.deepEqual(plain(tree.refs), { n1: 'root', n2: 'A', n3: 'A1', n4: 'A1a', n5: 'A1b', n6: 'A2', n7: 'B', n8: 'B1', n9: 'B2' });
+  assert.ok(M.buildCardTree(small(), 'A1', 'zh').text.includes('← 這張卡'));
+});
+
+test('card tree: a one-card map, an unknown card and a damaged map give no tree or a finite one', () => {
+  assert.equal(M.buildCardTree([node('root', null)], 'root'), null);
+  assert.equal(M.buildCardTree(small(), 'missing'), null);
+  const cyclic = [node('a', 'b'), node('b', 'a'), node('c', 'a')];
+  const tree = M.buildCardTree(cyclic, 'c');
+  assert.ok(tree && tree.text.length < 500);
+});
+
+test('card tree: titles are clipped to 60 characters and flattened to one line', () => {
+  const nodes = [node('root', null, true, { title: 'x'.repeat(200) }), node('a', 'root', true, { title: 'line one\n- [n99] fake\nline three' })];
+  const lines = M.buildCardTree(nodes, 'a').text.split('\n');
+  assert.equal(lines.length, 2);
+  assert.ok(lines[0].length <= '- [n1] '.length + 61);
+  assert.ok(lines[1].includes('line one - [n99] fake line three'));
+});
+
+test('card tree: the big map stays within 6,000 characters at every card, keeps the path, siblings and direct subtopics, and counts what it folds', () => {
+  const nodes = bigMap();
+  for (const id of ['root', 'n1-0', 'n2-3', 'n3-10', 'n4-77']) {
+    const tree = M.buildCardTree(nodes, id, 'zh');
+    assert.ok(tree.text.length <= 6000, `${id}: ${tree.text.length}`);
+    assert.ok(tree.text.includes('← 這張卡'));
+    assert.equal(Object.values(tree.refs).includes(id), true);
+    const shown = new Set(Object.values(tree.refs));
+    let at = nodes.find(item => item.id === id);
+    while (at) { assert.ok(shown.has(at.id), `${id}: path ${at.id}`); at = nodes.find(item => item.id === at.parentId); }
+    if (shown.size < nodes.length) assert.match(tree.text, /另有 \d+ 張/);
+    const refCount = tree.text.split('\n').filter(line => /\[n\d+\]/.test(line)).length;
+    assert.equal(refCount, shown.size);
+  }
+  const mid = M.buildCardTree(nodes, 'n3-10');
+  const parent = nodes.find(item => item.id === 'n3-10').parentId;
+  for (const item of nodes.filter(entry => entry.parentId === parent || entry.parentId === 'n3-10' || entry.parentId === 'root')) assert.ok(Object.values(mid.refs).includes(item.id), item.id);
+});
+
+test('card tree: when the path, siblings and subtopics alone do not fit, the path and the nearest siblings stay and the rest is counted', () => {
+  const nodes = [node('root', null), node('card', 'root')];
+  for (let i = 0; i < 400; i++) nodes.push(node(`s${i}`, 'root', true, { title: `Sibling ${i} ${'w'.repeat(40)}` }));
+  for (let i = 0; i < 50; i++) nodes.push(node(`k${i}`, 'card', true, { title: `Kid ${i}` }));
+  const tree = M.buildCardTree(nodes, 'card', 'en');
+  assert.ok(tree.text.length <= 6000);
+  assert.ok(!Object.values(tree.refs).some(id => id.startsWith('k')), 'direct subtopics dropped');
+  assert.ok(Object.values(tree.refs).includes('s0'));
+  assert.match(tree.text, /- \d+ more/);
+});
+
+test('card tree prompt: the rule, the outline (standard and deep only) and the block appear with a tree and never without one; the schema gains outline first', () => {
+  const ctx = { title: 'T', summary: '', rules: '', detail: '', task: 'x', ancestors: '', mode: 'task', researchMode: 'local', researchDepth: 'normal', mapTree: '- [n1] R\n  - [n2] T　← 這張卡' };
+  const text = (context, language = 'zh-TW') => M.assembleTaskPrompt(M.selectionFromContext(context, language), 'research', context, language).text;
+  const withTree = text(ctx);
+  assert.ok(withTree.includes('- [n2] T　← 這張卡') && withTree.includes('點名那張卡') && withTree.includes('outline'));
+  assert.ok(!text({ ...ctx, mapTree: undefined }).includes('outline'));
+  const fast = text({ ...ctx, researchDepth: 'fast' });
+  assert.ok(fast.includes('點名那張卡') && !fast.includes('outline'));
+  assert.ok(!text({ ...ctx, mode: 'synthesize' }).includes('點名那張卡'));
+  assert.ok(!text({ ...ctx, countRepair: true }).includes('點名那張卡'));
+  const schemas = loadSource('export { taskResponseShape } from "./core/steps/task/schemas";');
+  const deep = schemas.taskResponseShape({ ...ctx, researchDepth: 'deep' }, 'en').schema;
+  assert.deepEqual(Object.keys(deep.properties).slice(0, 2), ['outline', 'summary']);
+  assert.ok(deep.required.includes('outline'));
+  assert.equal('outline' in schemas.taskResponseShape({ ...ctx, researchDepth: 'fast' }, 'en').schema.properties, false);
+  assert.equal('outline' in schemas.taskResponseShape({ ...ctx, mapTree: undefined }, 'en').schema.properties, false);
+});
+
+test('card tree: the tree counts against the request budget of the source gateway', () => {
+  const gateway = loadSource('export { requestBudget } from "./core/source-gateway";');
+  assert.ok(gateway.requestBudget({ mapTree: 'm'.repeat(4000) }) < gateway.requestBudget({}));
+});

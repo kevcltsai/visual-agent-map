@@ -1991,6 +1991,36 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-map-tree-fast.en": {
+      "builder": "AiTaskService instructions: mode task, local research, fast depth with the map tree (rule only, no outline)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-map-tree-fast.zh": {
+      "builder": "AiTaskService instructions: mode task, local research, fast depth with the map tree (rule only, no outline)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-map-tree-fast.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, local research, fast depth with the map tree (rule only, no outline)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-map-tree.en": {
+      "builder": "AiTaskService instructions: mode task, web research, standard depth with the map tree (rule, outline-first step, outline in the schema)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-map-tree.zh": {
+      "builder": "AiTaskService instructions: mode task, web research, standard depth with the map tree (rule, outline-first step, outline in the schema)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-map-tree.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research, standard depth with the map tree (rule, outline-first step, outline in the schema)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-quick-count-repair.en": {
       "builder": "AiTaskService instructions: Quick AI mode research with count repair",
       "language": "en",

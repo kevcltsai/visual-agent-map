@@ -292,6 +292,20 @@ test('research: a normal run registers, asks the note model, writes in one updat
   assert.equal(h.log.refreshed, 1); assert.deepEqual(h.log.failed, []);
 });
 
+test('research: the map tree reaches the request, null adds nothing, and a picture-book run (pipeline) never reads the port', async () => {
+  const tree = { text: '- [n1] Root\n  - [n2] A\u3000\u2190 this', refs: { n1: 'root', n2: 'a' } };
+  const h = researchRuns();
+  await (await h.runs.start('A.md', 'research', h.options({ mapTree: instruction => (instruction === 'en' ? tree : null) }))).finished;
+  assert.equal(h.log.asks[0].context.mapTree, tree.text);
+  const none = researchRuns();
+  await (await none.runs.start('A.md', 'research', none.options({ mapTree: () => null }))).finished;
+  assert.equal('mapTree' in none.log.asks[0].context, false);
+  const calls = [];
+  const book = guardedRuns();
+  await (await book.runs.start('A.md', 'research', book.options({ mapTree: () => { calls.push(1); return tree; }, pipeline: hooks().pipeline }))).finished;
+  assert.deepEqual(calls, []); assert.equal('mapTree' in book.log.asks[0].context, false);
+});
+
 test('research: a mind-map research carries its map path as usageMapPath; without one the request has none', async () => {
   const h = researchRuns();
   await (await h.runs.start('A.md', 'research', h.options({ usageMapPath: 'Maps/Plan.vam' }))).finished;

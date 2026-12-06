@@ -91,7 +91,7 @@ const sameUrl = (line: string, key: string): boolean => webUrlsIn(line).some(url
 export const citesSource = (line: string, source: ProofSource): boolean =>
   source.url ? sameUrl(line, webUrlKey(source.url)) : !!source.path && line.includes(nameOf(source.path));
 
-/** The page text of one https address through `fetch`, or why not. Only the requested address is judged: see `fetchProofSources`. */
+/** The page text of one https address through `fetch` (a transport that reports the final address, such as `createPageFetch`), or why not. */
 async function readPage(url: string, input: ProofSourceInput): Promise<string | undefined> {
   const requested = new URL(url);
   requested.hash = "";
@@ -102,11 +102,10 @@ async function readPage(url: string, input: ProofSourceInput): Promise<string | 
     return undefined;
   }
   if (response === TIMED_OUT || input.signal?.aborted) return undefined;
-  // Where the transport reports the final address, a redirect that left the host or reached a blocked address is refused.
-  if (typeof response.url === "string" && response.url) {
-    const final = allowedUrl(response.url);
-    if (!final || final.protocol !== "https:" || final.host !== requested.host) return undefined;
-  }
+  // A transport that does not report the final address cannot show where a redirect went: the page is unreadable.
+  // (The transport checks every hop itself; a redirect to another public https host is fine.)
+  const final = typeof response.url === "string" && response.url ? allowedUrl(response.url) : null;
+  if (!final || final.protocol !== "https:") return undefined;
   if (response.status < 200 || response.status > 299) return undefined;
   const declared = Number(header(response.headers, "content-length"));
   if (Number.isFinite(declared) && declared > MAX_PAGE_BYTES) return undefined;
@@ -129,9 +128,10 @@ async function readPage(url: string, input: ProofSourceInput): Promise<string | 
  * share keeps the paragraphs that share a number or a name with the sentences citing it and is `cut`. A cited local document is passed
  * as text within {@link PROOF_REFERENCE_CHARS}. Never throws.
  *
- * Not covered: a DNS name that resolves to a private address, and (with Obsidian's `requestUrl`, which follows redirects itself and
- * reports no final address) a redirect from an allowed public page to a private one. What is fetched is only ever shown to the
- * proofreader and never written to the note.
+ * `fetch` must be a transport that refuses private addresses at connect time, checks every redirect hop and reports the final address
+ * (`createPageFetch`, experiences/visual-map/page-transport.ts); Obsidian's `requestUrl` is not one (it follows redirects itself and
+ * reports no final address), so with it every page is unreadable. What is fetched is only ever shown to the proofreader and never
+ * written to the note.
  */
 export async function fetchProofSources(input: ProofSourceInput): Promise<ProofSource[]> {
   const allowed = new Set(input.allowed.map(webUrlKey));

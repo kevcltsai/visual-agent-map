@@ -16,7 +16,7 @@ test('proofBody leaves out code, pictures, the update log, sources and full-text
 
 test('only a cited address the run opened, searched or was given is fetched; https only; the rest is unreadable', async () => {
   const asked = [];
-  const fetch = async request => { asked.push(request.url); return { status: 200, headers: { 'content-type': 'text/plain' }, text: 'page text' }; };
+  const fetch = async request => { asked.push(request.url); return { status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }; };
   const texts = ['See [a](https://example.org/a), [b](https://example.org/b), [c](http://example.org/c), [d](https://127.0.0.1/d).'];
   const sources = await sourcesMod.fetchProofSources({ texts, allowed: ['https://example.org/a', 'http://example.org/c', 'https://127.0.0.1/d', 'https://example.org/never-cited'], fetch, parseHtml: x => x });
   assert.deepEqual(plain(asked), ['https://example.org/a']);
@@ -24,16 +24,26 @@ test('only a cited address the run opened, searched or was given is fetched; htt
 });
 
 test('a redirect that leaves the host, a failed fetch and an oversize page are unreadable, never thrown', async () => {
-  const replies = { 'https://e.org/r': { status: 200, url: 'https://10.0.0.1/x', headers: {}, text: 'x' }, 'https://e.org/f': null, 'https://e.org/big': { status: 200, headers: { 'content-length': '9999999' }, text: 'x' } };
+  const replies = { 'https://e.org/r': { status: 200, url: 'https://10.0.0.1/x', headers: {}, text: 'x' }, 'https://e.org/f': null, 'https://e.org/big': { status: 200, url: 'https://e.org/big', headers: { 'content-length': '9999999' }, text: 'x' } };
   const fetch = async request => { if (!replies[request.url]) throw new Error('down'); return replies[request.url]; };
   const texts = ['[r](https://e.org/r) [f](https://e.org/f) [b](https://e.org/big)'];
   const sources = await sourcesMod.fetchProofSources({ texts, allowed: Object.keys(replies), fetch, parseHtml: x => x });
   assert.deepEqual(plain(sources.map(s => s.status)), ['unreadable', 'unreadable', 'unreadable']);
 });
 
+test('a transport that does not report the final address is unreadable; a redirect to another public https host is read', async () => {
+  const texts = ['[a](https://e.org/a)'];
+  const silent = async () => ({ status: 200, headers: { 'content-type': 'text/plain' }, text: 'x' });
+  assert.equal((await sourcesMod.fetchProofSources({ texts, allowed: ['https://e.org/a'], fetch: silent, parseHtml: x => x }))[0].status, 'unreadable');
+  const other = async () => ({ status: 200, url: 'https://cdn.example.net/a', headers: { 'content-type': 'text/plain' }, text: 'x' });
+  assert.equal((await sourcesMod.fetchProofSources({ texts, allowed: ['https://e.org/a'], fetch: other, parseHtml: x => x }))[0].status, 'read');
+  const plainHttp = async () => ({ status: 200, url: 'http://e.org/a', headers: { 'content-type': 'text/plain' }, text: 'x' });
+  assert.equal((await sourcesMod.fetchProofSources({ texts, allowed: ['https://e.org/a'], fetch: plainHttp, parseHtml: x => x }))[0].status, 'unreadable');
+});
+
 test('a long page is cut to the paragraphs sharing a number with the citing sentence', async () => {
   const page = Array.from({ length: 200 }, (_, i) => `Filler paragraph ${i} ${'x'.repeat(400)}`).concat('It was built in 1503 by Leonardo.').join('\n');
-  const fetch = async () => ({ status: 200, headers: { 'content-type': 'text/plain' }, text: page });
+  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: page });
   const [source] = await sourcesMod.fetchProofSources({ texts: ['Built in 1503 [a](https://example.org/a).'], allowed: ['https://example.org/a'], fetch, parseHtml: x => x });
   assert.equal(source.status, 'cut');
   assert.ok(source.text.includes('built in 1503') && source.text.length <= sourcesMod.PROOF_PAGE_CHARS);

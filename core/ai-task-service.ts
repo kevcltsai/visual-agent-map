@@ -434,7 +434,7 @@ export class AiTaskService {
       // nodes); a run that opens no pages (Quick) keeps only pasted ones. The count repair's detail goes through the same filter below.
       const videoUrls =
         (context.mode ?? "task") === "task" && role === undefined && !input.countRepair
-          ? [...openedUrls, ...videoUrlsInText(`${input.task}\n${input.userTexts ?? ""}`)]
+          ? [...(context.videoMode === "off" ? [] : openedUrls), ...videoUrlsInText(`${input.task}\n${input.userTexts ?? ""}`)]
           : null;
       const filterVideos = async (detail: string, urls: readonly string[]): Promise<string> => {
         let kept = keepOpenedVideoEmbeds(detail, urls, input.detail);

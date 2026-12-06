@@ -18,6 +18,12 @@ export interface MultiResearchRequest {
   imageSearch?: boolean;
   /** Map chat only: the user asked for images in words, so every topic must search and place them (visual mode "on", not "auto"). */
   imagesRequired?: boolean;
+  /** Map chat only: the user said "not this time" for images, so this batch finds none whatever the setting says (never saved). */
+  imagesOff?: boolean;
+  /** Map chat only: the user asked for videos in words, so every Standard topic asks for them whatever the setting says (never saved). */
+  videosRequired?: boolean;
+  /** Map chat only: the user said "not this time" for videos: this batch adds none whatever the setting says (never saved). */
+  videosOff?: boolean;
   requirements: string;
   /** Model for every started topic, for this batch only (never saved on a topic); undefined keeps each topic's model. */
   model?: string;

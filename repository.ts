@@ -159,7 +159,7 @@ import {
   type BookSourceCheck,
   type PipelineFieldsPatch
 } from "./core/book-pipeline/model";
-export type { ReasoningLevel, ResearchDepth, ResearchMode, VisualMode, VisualReference } from "./ai/types";
+export type { ReasoningLevel, ResearchDepth, ResearchMode, VideoMode, VisualMode, VisualReference } from "./ai/types";
 export { normalizeReasoningLevel } from "./ai/task-policy";
 export { linkAlias, safeName } from "./core/repository-names";
 export { noteHeadingLanguage, localizeHeadings } from "./core/repository-note-body";

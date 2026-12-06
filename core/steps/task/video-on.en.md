@@ -1,0 +1,1 @@
+Look for 1–2 YouTube videos that clearly help understand the topic, and embed each in the most relevant place of the detail as `![](https://www.youtube.com/watch?v=ID)`. Use only video pages you actually opened in this run; never write a video URL from memory. If no suitable video was opened, add none.

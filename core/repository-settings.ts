@@ -67,8 +67,10 @@ export interface Settings {
   mapChatOpen: boolean;
   /** The chat's switch "AI changes to a picture": show a preview first, or apply at once. Remembered between sessions. */
   mapChatImageMode: "preview" | "direct";
-  /** The chat's switch "Find images while researching": a research the chat starts also looks for pictures. Remembered; on by default. */
+  /** The settings page switch "Find images while researching" (it began as the chat's switch; the key stays): every Standard research looks for pictures. On by default. */
   mapChatFindImages: boolean;
+  /** The settings page switch "Find videos while researching": a Standard research asks for 1–2 YouTube videos it opened; off drops new video embeds. On by default. */
+  findVideos: boolean;
   cliReasoning: ReasoningLevel;
   /** Wall-clock limit for one AI task that sets no limit of its own (map chat, topic chat, …): one of AI_TASK_TIMEOUT_CHOICES minutes. */
   aiTaskTimeoutMinutes: number;
@@ -119,6 +121,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mapChatOpen: true,
   mapChatImageMode: "preview",
   mapChatFindImages: true,
+  findVideos: true,
   mapChatRecords: false,
   autoTidyOnFold: false,
   livingEditorDrafts: {},

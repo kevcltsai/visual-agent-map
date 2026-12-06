@@ -4584,7 +4584,7 @@ export class VisualAgentMapView extends ItemView {
           referenceDelivery: "direct",
           outputLanguage,
           rules: "",
-          ...aiModeOptions("standard", "research", this.plugin.settings.mapChatFindImages)
+          ...aiModeOptions("standard", "research", this.plugin.settings.mapChatFindImages, this.plugin.settings.findVideos)
         });
       });
     })().catch(error => errorNotice(error));
@@ -6637,7 +6637,12 @@ export class VisualAgentMapView extends ItemView {
           root,
           children,
           {
-            ...aiModeOptions(request.aiMode ?? "quick", "subtopic", this.plugin.settings.mapChatFindImages),
+            ...aiModeOptions(
+              request.aiMode ?? "quick",
+              "subtopic",
+              this.plugin.settings.mapChatFindImages,
+              this.plugin.settings.findVideos
+            ),
             referenceGroups: [],
             // The style no longer becomes the new map's default (#44), so the research carries it.
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -6856,7 +6861,12 @@ export class VisualAgentMapView extends ItemView {
           top,
           children,
           {
-            ...aiModeOptions(request.aiMode ?? "quick", "subtopic", this.plugin.settings.mapChatFindImages),
+            ...aiModeOptions(
+              request.aiMode ?? "quick",
+              "subtopic",
+              this.plugin.settings.mapChatFindImages,
+              this.plugin.settings.findVideos
+            ),
             referenceGroups: [],
             ...request.researchOptions,
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
@@ -19446,7 +19456,7 @@ export class VisualAgentMapView extends ItemView {
         signal,
         outputLanguage: language,
         rules: "",
-        ...aiModeOptions(mode, "research", this.plugin.settings.mapChatFindImages),
+        ...aiModeOptions(mode, "research", this.plugin.settings.mapChatFindImages, this.plugin.settings.findVideos),
         addCharts: charts
       },
       accepted,
@@ -21632,6 +21642,7 @@ export class VisualAgentMapView extends ItemView {
         researchMode: choices.researchMode,
         researchDepth: choices.researchDepth,
         visualMode: choices.visualMode,
+        ...(choices.videoMode ? { videoMode: choices.videoMode } : {}),
         mapAiMode: choices.mapAiMode,
         addCharts: charts,
         // A whole rewrite the user asked for: this run replaces the note (backup first) instead of the style's update mode.
@@ -22864,21 +22875,28 @@ export class VisualAgentMapView extends ItemView {
         // The dialog and the map chat set the research choices for the whole batch; only "retry with another provider" does
         // not, so each topic then runs in the mode its own note stores: Quick without the web and without charts, Standard with both.
         const findImages = this.plugin.settings.mapChatFindImages;
+        const findVideos = this.plugin.settings.findVideos;
         const choicesFor = (note: Note): TaskOptions =>
           request.researchMode !== undefined
             ? {
                 // The mode follows the override (local = Quick), so a Quick run gets the Quick prompt and no charts.
                 // visualMode follows the "find images" setting for Standard (on/off) and is off for Quick, for every entry.
-                ...aiModeOptions(noteAiMode(request.researchMode), "research", findImages),
+                ...aiModeOptions(noteAiMode(request.researchMode), "research", findImages, findVideos),
                 researchMode: request.researchMode,
                 researchDepth: request.researchDepth ?? "normal",
-                // Only the map chat sets imagesRequired (the user asked for pictures in this reply): it forces them on for Standard.
-                ...(request.imagesRequired && noteAiMode(request.researchMode) === "standard"
-                  ? { visualMode: "on" as const }
+                // Only the map chat sets these (the user said "this time" in words): they win over the settings for this batch
+                // and are never saved. Quick has no web, so they change nothing there.
+                ...(noteAiMode(request.researchMode) === "standard"
+                  ? {
+                      ...(request.imagesRequired ? { visualMode: "on" as const } : {}),
+                      ...(request.imagesOff && !request.imagesRequired ? { visualMode: "off" as const } : {}),
+                      ...(request.videosRequired ? { videoMode: "on" as const } : {}),
+                      ...(request.videosOff && !request.videosRequired ? { videoMode: "off" as const } : {})
+                    }
                   : {}),
                 ...shared
               }
-            : { ...aiModeOptions(noteAiMode(note.researchMode), "research", findImages), ...shared };
+            : { ...aiModeOptions(noteAiMode(note.researchMode), "research", findImages, findVideos), ...shared };
         // A retry replaces the failure state of the batch it came from (a running batch is never touched).
         if (retryBatchKey && this.plugin.expansionBatches.get(retryBatchKey)?.status !== "running")
           this.plugin.expansionBatches.delete(retryBatchKey);

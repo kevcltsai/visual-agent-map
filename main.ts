@@ -998,6 +998,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
     },
     drawDiagrams: (request, run) => runDrawDiagrams(this.aiCalls, request, run),
+    findImagesOn: () => this.settings.mapChatFindImages,
     diagramsOn: () => this.settings.addDiagramsAfterResearch,
     mermaidSyntax: (code: string) => this.mermaidSyntax(code),
     // requestUrl has no abort: searchCommons races its own timeout. Only the Commons API is asked (the address is built by the program).

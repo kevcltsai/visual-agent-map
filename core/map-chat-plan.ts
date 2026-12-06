@@ -483,6 +483,10 @@ export interface ChatResearchRequest {
   researchDepth: ResearchDepth;
   requirements: string;
   imageSearch: boolean;
+  /** "This time" only, from the user's words in the chat; they win over the settings for this research and never write them. Present only when true. */
+  imagesOff?: true;
+  videosRequired?: true;
+  videosOff?: true;
   /** The user explicitly asked for the whole note to be rewritten: this research replaces it ("fresh"). Present only when true. */
   rewrite?: true;
 }
@@ -496,7 +500,8 @@ export function withChatImages(actions: MapChatAction[], findImages: boolean): M
     action.kind === "run_map_action" &&
     action.action === "research_standard" &&
     action.mode !== "quick" &&
-    !action.images
+    !action.images &&
+    !action.imagesOff
       ? { ...action, images: true }
       : action
   );
@@ -513,7 +518,7 @@ export function chatResearchMode(
 ): MapAiMode {
   if (action.mode) return action.mode;
   // Images need a web image search, which only Standard runs: asking for them is a web signal like needsWeb.
-  if (action.needsWeb === true || action.images === true) return "standard";
+  if (action.needsWeb === true || action.images === true || action.videos === true) return "standard";
   return mapAiMode || "quick";
 }
 /** The research options of a mode (the view hands in `aiModeOptions(mode, "research")`; core does not import an experience). */
@@ -552,6 +557,9 @@ export function chatResearchRequest(
     researchDepth: options.researchDepth,
     requirements: action.direction,
     imageSearch: mode === "standard" && action.images === true,
+    ...(mode === "standard" && action.imagesOff ? { imagesOff: true as const } : {}),
+    ...(mode === "standard" && action.videos ? { videosRequired: true as const } : {}),
+    ...(mode === "standard" && action.videosOff ? { videosOff: true as const } : {}),
     ...(action.rewrite ? { rewrite: true as const } : {})
   };
 }

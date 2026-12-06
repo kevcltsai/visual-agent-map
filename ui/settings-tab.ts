@@ -576,11 +576,11 @@ export class ClaudeSetupModal extends Modal {
   }
 }
 type BookModelKey = "bookPlanModel" | "bookWriteModel" | "bookImageModel" | "bookProofModel";
-export const BOOK_MODEL_SETTINGS: { key: BookModelKey; name: TranslationKey; desc: TranslationKey }[] = [
-  { key: "bookPlanModel", name: "ui.settings_book_plan_name", desc: "ui.settings_book_plan_desc" },
-  { key: "bookWriteModel", name: "ui.settings_book_write_name", desc: "ui.settings_book_write_desc" },
-  { key: "bookImageModel", name: "ui.settings_book_image_name", desc: "ui.settings_book_image_desc" },
-  { key: "bookProofModel", name: "ui.settings_book_proof_name", desc: "ui.settings_book_proof_desc" }
+export const BOOK_MODEL_SETTINGS: { key: BookModelKey; name: TranslationKey; desc: TranslationKey; cost: TranslationKey }[] = [
+  { key: "bookPlanModel", name: "ui.settings_book_plan_name", desc: "ui.settings_book_plan_desc", cost: "ui.settings_book_plan_cost" },
+  { key: "bookWriteModel", name: "ui.settings_book_write_name", desc: "ui.settings_book_write_desc", cost: "ui.settings_book_write_cost" },
+  { key: "bookImageModel", name: "ui.settings_book_image_name", desc: "ui.settings_book_image_desc", cost: "ui.settings_book_image_cost" },
+  { key: "bookProofModel", name: "ui.settings_book_proof_name", desc: "ui.settings_book_proof_desc", cost: "ui.settings_book_proof_cost" }
 ];
 /** One picture-book model dropdown: same model list, order and labels as the AI model dropdown; an unavailable value stays shown. */
 export function renderBookModelSetting(
@@ -884,6 +884,40 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         heading: t("ui.settings_group_ai"),
         items: [
           {
+            name: t("ui.settings_map_chat_records_name"),
+            render: setting => {
+              setting
+                .setName(t("ui.settings_map_chat_records_name"))
+                .setDesc(t("ui.settings_map_chat_records_desc"))
+                .addToggle(toggle =>
+                  toggle.setValue(this.plugin.settings.mapChatRecords).onChange(value => {
+                    void this.plugin.setMapChatRecords(value);
+                  })
+                );
+            }
+          },
+          aiConnectionPage
+        ]
+      },
+      {
+        type: "group",
+        heading: t("ui.settings_group_quality"),
+        items: [
+          {
+            name: t("ui.settings_quality_note"),
+            render: (setting: Setting) =>
+              setting
+                .setName(t("ui.settings_quality_note"))
+                .addButton(button =>
+                  button.setButtonText(t("ui.settings_quality_all_on")).onClick(() => void this.setQualityPreset(true))
+                )
+                .addButton(button =>
+                  button
+                    .setButtonText(t("ui.settings_quality_all_off"))
+                    .onClick(() => void this.setQualityPreset(false))
+                )
+          },
+          {
             name: t("ui.settings_model_name"),
             render: setting => {
               this.followCurrentModel();
@@ -906,6 +940,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                     void this.plugin.refreshModelDiscovery("claude");
                   })
                 );
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_model_cost") });
               const statusEl = setting.descEl.createDiv({ cls: "vam-model-discovery-status" });
               this.modelStatusEls.add(statusEl);
               statusEl.setText(
@@ -918,80 +953,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                 void this.plugin.refreshModelDiscovery("codex");
               if (this.plugin.modelDiscoveryState("claude").status === "idle")
                 void this.plugin.refreshModelDiscovery("claude");
-            }
-          },
-          {
-            name: t("ui.settings_ai_task_timeout_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.settings_ai_task_timeout_name"))
-                .setDesc(t("ui.settings_ai_task_timeout_desc"))
-                .addDropdown(dropdown => {
-                  for (const minutes of AI_TASK_TIMEOUT_CHOICES)
-                    dropdown.addOption(String(minutes), t("ui.settings_ai_task_timeout_minutes_0", minutes));
-                  dropdown.setValue(String(this.plugin.settings.aiTaskTimeoutMinutes)).onChange(async value => {
-                    this.plugin.settings.aiTaskTimeoutMinutes = Number(value);
-                    await this.plugin.saveSettings();
-                  });
-                });
-            }
-          },
-          {
-            name: t("ui.settings_map_chat_records_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.settings_map_chat_records_name"))
-                .setDesc(t("ui.settings_map_chat_records_desc"))
-                .addToggle(toggle =>
-                  toggle.setValue(this.plugin.settings.mapChatRecords).onChange(value => {
-                    void this.plugin.setMapChatRecords(value);
-                  })
-                );
-            }
-          },
-          {
-            name: t("ui.settings_group_quality"),
-            render: (setting: Setting) =>
-              setting
-                .setName(t("ui.settings_group_quality"))
-                .setHeading()
-                .addButton(button =>
-                  button.setButtonText(t("ui.settings_quality_all_on")).onClick(() => void this.setQualityPreset(true))
-                )
-                .addButton(button =>
-                  button
-                    .setButtonText(t("ui.settings_quality_all_off"))
-                    .onClick(() => void this.setQualityPreset(false))
-                )
-          },
-          {
-            name: t("ui.map_chat_find_images_label"),
-            render: setting => {
-              setting
-                .setName(t("ui.map_chat_find_images_label"))
-                .setDesc(t("ui.settings_find_images_desc"))
-                .addToggle(toggle =>
-                  toggle.setValue(this.plugin.settings.mapChatFindImages).onChange(async value => {
-                    this.plugin.settings.mapChatFindImages = value;
-                    await this.plugin.saveSettings();
-                  })
-                );
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_find_images_cost") });
-            }
-          },
-          {
-            name: t("ui.add_diagrams_after_research"),
-            render: setting => {
-              setting
-                .setName(t("ui.add_diagrams_after_research"))
-                .setDesc(t("ui.settings_diagrams_desc"))
-                .addToggle(toggle =>
-                  toggle.setValue(this.plugin.settings.addDiagramsAfterResearch).onChange(async value => {
-                    this.plugin.settings.addDiagramsAfterResearch = value;
-                    await this.plugin.saveSettings();
-                  })
-                );
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_diagrams_cost") });
             }
           },
           {
@@ -1012,19 +973,82 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
             }
           },
           {
+            name: t("ui.settings_ai_task_timeout_name"),
+            render: setting => {
+              setting
+                .setName(t("ui.settings_ai_task_timeout_name"))
+                .setDesc(t("ui.settings_ai_task_timeout_desc"))
+                .addDropdown(dropdown => {
+                  for (const minutes of AI_TASK_TIMEOUT_CHOICES)
+                    dropdown.addOption(String(minutes), t("ui.settings_ai_task_timeout_minutes_0", minutes));
+                  dropdown.setValue(String(this.plugin.settings.aiTaskTimeoutMinutes)).onChange(async value => {
+                    this.plugin.settings.aiTaskTimeoutMinutes = Number(value);
+                    await this.plugin.saveSettings();
+                  });
+                });
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_ai_task_timeout_cost") });
+            }
+          },
+          {
+            name: t("ui.map_chat_find_images_label"),
+            render: setting => {
+              setting
+                .setName(t("ui.map_chat_find_images_label"))
+                .setDesc(t("ui.settings_find_images_desc"))
+                .addToggle(toggle =>
+                  toggle.setValue(this.plugin.settings.mapChatFindImages).onChange(async value => {
+                    this.plugin.settings.mapChatFindImages = value;
+                    await this.plugin.saveSettings();
+                  })
+                );
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_find_images_cost") });
+            }
+          },
+          {
+            name: t("ui.settings_find_videos_name"),
+            render: setting => {
+              setting
+                .setName(t("ui.settings_find_videos_name"))
+                .setDesc(t("ui.settings_find_videos_desc"))
+                .addToggle(toggle =>
+                  toggle.setValue(this.plugin.settings.findVideos).onChange(async value => {
+                    this.plugin.settings.findVideos = value;
+                    await this.plugin.saveSettings();
+                  })
+                );
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_find_videos_cost") });
+            }
+          },
+          {
+            name: t("ui.add_diagrams_after_research"),
+            render: setting => {
+              setting
+                .setName(t("ui.add_diagrams_after_research"))
+                .setDesc(t("ui.settings_diagrams_desc"))
+                .addToggle(toggle =>
+                  toggle.setValue(this.plugin.settings.addDiagramsAfterResearch).onChange(async value => {
+                    this.plugin.settings.addDiagramsAfterResearch = value;
+                    await this.plugin.saveSettings();
+                  })
+                );
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_diagrams_cost") });
+            }
+          },
+          {
             name: t("ui.settings_group_book"),
             render: (setting: Setting) => setting.setName(t("ui.settings_group_book")).setHeading()
           },
           ...BOOK_MODEL_SETTINGS.map(spec => ({
             name: t(spec.name),
-            render: (setting: Setting) =>
-              renderBookModelSetting(setting, this.plugin, spec, select => this.bookModelSelects.add(select))
+            render: (setting: Setting) => {
+              renderBookModelSetting(setting, this.plugin, spec, select => this.bookModelSelects.add(select));
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t(spec.cost) });
+            }
           })),
           {
             name: t("ui.settings_book_note"),
             render: (setting: Setting) => setting.setName(t("ui.settings_book_note"))
-          },
-          aiConnectionPage
+          }
         ]
       },
       {
@@ -1168,9 +1192,10 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       }
     };
   }
-  /** "All on" / "All off" of the quality, time and usage group: find images, diagrams, reasoning level together. */
+  /** "All on" / "All off" of the quality, time and usage group: find images, find videos, diagrams, reasoning level together; model and time limit stay. */
   async setQualityPreset(on: boolean): Promise<void> {
     this.plugin.settings.mapChatFindImages = on;
+    this.plugin.settings.findVideos = on;
     this.plugin.settings.addDiagramsAfterResearch = on;
     this.plugin.settings.cliReasoning = on ? "high" : "low";
     this.plugin.rereadAllViews();

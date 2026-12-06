@@ -55,6 +55,106 @@ test('a shallow batch with no accepted child rejects after all failures and rele
   assert.equal(states.get('parent.md').failures.length, 2);
   assert.equal(active.has('parent.md'), false);
 });
+// ---- S1a P3: the coordinator's optional prepare (plan) and after (run order) -------------------------------------------------
+const planned = () => {
+  const { ShallowExpansionCoordinator } = load('experiences/visual-map/expansion-batch.ts');
+  const active = new Map(), states = new Map();
+  return { coordinator: new ShallowExpansionCoordinator(active, states), active, states };
+};
+test('prepare runs once after the batch is running and before any card starts; a throw fails every card with zero starts', async () => {
+  const { coordinator, states, active } = planned();
+  const starts = [], seen = [];
+  await assert.rejects(coordinator.start('b', [node('a'), node('b2')], async child => { starts.push(child.path); }, () => {}, undefined, {
+    prepare: async () => { seen.push(states.get('b').status); throw new Error('plan broke'); }
+  }), /stopped before launch/);
+  assert.deepEqual(seen, ['running']);
+  assert.deepEqual(starts, []);
+  const state = states.get('b');
+  assert.equal(state.status, 'completed');
+  assert.deepEqual(plain(state.failedPaths), ['a.md', 'b2.md']);
+  assert.deepEqual(plain(state.failures), ['a.md: plan broke', 'b2.md: plan broke']);
+  assert.equal(state.completed, 2); assert.equal(state.succeeded, 0);
+  assert.equal(active.has('b'), false);
+});
+test('a stop during prepare is a stop: no failures, no card starts, even when prepare then throws', async () => {
+  const { coordinator, states } = planned();
+  const starts = [];
+  let release;
+  const launched = coordinator.start('b', [node('a'), node('c')], async child => { starts.push(child.path); }, () => {}, undefined, {
+    prepare: async signal => { await new Promise(resolve => { release = resolve; }); if (signal.aborted) throw new Error('stopped'); }
+  });
+  const rejected = assert.rejects(launched, /stopped before launch/);
+  await until(() => !!release);
+  coordinator.stop('b'); release();
+  await rejected;
+  const state = states.get('b');
+  assert.equal(state.status, 'stopped');
+  assert.deepEqual(starts, []);
+  assert.deepEqual(plain(state.failures), []);
+});
+test('after: a card waits in queued until its prerequisites end; failed and skipped prerequisites also release it', async () => {
+  const { coordinator, states } = planned();
+  const log = [], gates = new Map();
+  const wait = id => new Promise(resolve => gates.set(id, resolve));
+  const after = child => ({ 'top.md': ['mid.md', 'leaf.md'], 'mid.md': ['leaf.md'] })[child.path] ?? [];
+  const order = ['top', 'mid', 'leaf'].map(id => node(id));
+  await coordinator.start('b', order, async (child, _signal, accepted) => {
+    accepted(); log.push(`start:${child.id}`);
+    await wait(child.id);
+    if (child.id === 'leaf') throw new Error('leaf failed');
+    if (child.id === 'mid') return 'skipped';
+  }, () => {}, undefined, { after });
+  await until(() => gates.has('leaf'));
+  assert.deepEqual(log, ['start:leaf'], 'the topological order runs the prerequisite first');
+  assert.deepEqual(plain([...states.get('b').queuedPaths].sort()), ['mid.md', 'top.md'], 'waiting cards stay queued');
+  assert.deepEqual(plain(states.get('b').runningPaths), ['leaf.md']);
+  gates.get('leaf')();
+  await until(() => gates.has('mid'));
+  assert.deepEqual(plain(states.get('b').queuedPaths), ['top.md']);
+  gates.get('mid')();
+  await until(() => gates.has('top'));
+  gates.get('top')();
+  await until(() => states.get('b').status === 'completed');
+  assert.deepEqual(log, ['start:leaf', 'start:mid', 'start:top']);
+  assert.deepEqual(plain(states.get('b').failedPaths), ['leaf.md']);
+  assert.equal(states.get('b').succeeded, 1, 'only top succeeded: leaf failed, mid skipped');
+});
+test('after: a needs cycle and a self edge never deadlock; the batch finishes', async () => {
+  const { coordinator, states } = planned();
+  const log = [];
+  await coordinator.start('b', [node('x'), node('y'), node('z')], async (child, _s, accepted) => { accepted(); log.push(child.id); },
+    () => {}, undefined, { after: child => ({ 'x.md': ['y.md'], 'y.md': ['x.md'], 'z.md': ['z.md', 'ghost.md'] })[child.path] ?? [] });
+  await until(() => states.get('b').status === 'completed');
+  assert.deepEqual([...log].sort(), ['x', 'y', 'z']);
+  assert.equal(states.get('b').succeeded, 3);
+});
+test('after: more than twelve cards with many waiting still run to the end and never exceed twelve at once', async () => {
+  const { coordinator, states } = planned();
+  const ids = Array.from({ length: 30 }, (_, i) => `n${i}`);
+  const after = child => { const i = Number(child.id.slice(1)); return i % 2 === 1 ? [`n${i - 1}.md`] : i > 1 ? [`n${i - 2}.md`] : []; };
+  let running = 0, peak = 0; const done = [];
+  await coordinator.start('b', [...ids].reverse().map(id => node(id)), async (child, _s, accepted) => {
+    accepted(); running++; peak = Math.max(peak, running);
+    for (let i = 0; i < 3; i++) await new Promise(resolve => setImmediate(resolve)); running--; done.push(child.id);
+  }, () => {}, undefined, { after });
+  for (let i = 0; i < 5000 && states.get('b').status === 'running'; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(states.get('b').status, 'completed');
+  assert.equal(done.length, 30);
+  assert.ok(peak <= 12);
+  for (let i = 1; i < 30; i++) assert.ok(done.indexOf(`n${i}`) > done.indexOf(`n${i % 2 === 1 ? i - 1 : i - 2}`), `n${i} after its prerequisite`);
+});
+test('after: a stop while cards wait releases them with no further card started and the batch ends stopped', async () => {
+  const { coordinator, states } = planned();
+  const starts = []; let release;
+  await coordinator.start('b', [node('a'), node('b2'), node('c')], async (child, _s, accepted) => {
+    accepted(); starts.push(child.id); await new Promise(resolve => { release = resolve; });
+  }, () => {}, undefined, { after: child => (child.id === 'a' ? [] : ['a.md']) });
+  await until(() => starts.length === 1);
+  coordinator.stop('b'); release();
+  await until(() => states.get('b').status === 'stopped');
+  assert.deepEqual(starts, ['a']);
+  assert.deepEqual(plain(states.get('b').queuedPaths), []);
+});
 integrationTest('pending child suggestions persist across reload and disappear after dismissal', async () => {
   const { PendingSuggestions } = load('pending-suggestions.ts');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-proposals-'));

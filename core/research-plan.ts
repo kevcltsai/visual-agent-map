@@ -1,5 +1,12 @@
 import { instructionLanguageOf, type ContentLanguage } from "../i18n";
-import { cleanPlanField, type PlanCard, type ResearchPlan } from "./steps/research-plan/step";
+import {
+  buildResearchPlanNodes,
+  cleanPlanField,
+  ResearchPlanError,
+  type PlanCard,
+  type ResearchPlan,
+  type ResearchPlanRequest
+} from "./steps/research-plan/step";
 
 /** A figure as its owner card reported it. */
 export interface PlanReport {
@@ -169,4 +176,160 @@ export function buildCardBrief(input: CardBriefInput): string {
       })
   );
   return lines.join("\n");
+}
+
+export type PlanMode = "research" | "integrate";
+type TreeNode = { id: string; parentId: string | null };
+
+/** How each batch card takes part: a parent integrates when a direct child is in the batch or already researched. */
+export function batchPlanModes(
+  nodes: readonly TreeNode[],
+  batchIds: readonly string[],
+  researched: ReadonlySet<string>
+): Map<string, PlanMode> {
+  const batch = new Set(batchIds);
+  return new Map(
+    batchIds.map(id => [
+      id,
+      planParentMode(
+        nodes.filter(node => node.parentId === id).map(node => node.id),
+        batch,
+        researched
+      )
+    ])
+  );
+}
+
+/** The plan of one tree and what the cards of it reported. It lives only in memory, for one run. */
+interface SessionTree {
+  rootId: string;
+  plan: ResearchPlan;
+  modes: ReadonlyMap<string, PlanMode>;
+  prerequisites: Record<string, string[]>;
+  reported: Map<string, PlanReport>;
+}
+
+/**
+ * The plans and reported figures of ONE run (a batch or one "research all"). Held by the run's closure, never by the plugin,
+ * a map or a module, so two runs and two maps cannot read each other. `end` drops everything; after it no card is in a plan.
+ */
+export class ResearchPlanSession {
+  private readonly trees = new Map<string, SessionTree>();
+  private readonly cards = new Map<string, SessionTree>();
+  private ended = false;
+
+  add(tree: Omit<SessionTree, "reported">): void {
+    if (this.ended) return;
+    const entry: SessionTree = { ...tree, reported: new Map() };
+    this.trees.set(tree.rootId, entry);
+    for (const id of tree.modes.keys()) this.cards.set(id, entry);
+  }
+  /** Whether this card is planned (it then gets a brief and no raw requirements). */
+  has(id: string): boolean {
+    return !this.ended && this.cards.has(id);
+  }
+  get size(): number {
+    return this.ended ? 0 : this.cards.size;
+  }
+  modeOf(id: string): PlanMode | undefined {
+    return this.ended ? undefined : this.cards.get(id)?.modes.get(id);
+  }
+  /** The cards this card waits for (its batch descendants and its needs). */
+  prerequisitesOf(id: string): string[] {
+    return this.ended ? [] : [...(this.cards.get(id)?.prerequisites[id] ?? [])];
+  }
+  /** The figure names this card owns. */
+  figureNamesOf(id: string): string[] {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    return tree ? tree.plan.figures.filter(figure => figure.owner === id).map(figure => figure.name) : [];
+  }
+  /** The brief of one card as of now: call it when the card really starts, so the prerequisites' reports are in. */
+  brief(id: string, titleOf: (id: string) => string, language: ContentLanguage): string {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    if (!tree) return "";
+    return buildCardBrief({
+      plan: tree.plan,
+      cardId: id,
+      titleOf,
+      prerequisites: tree.prerequisites[id] ?? [],
+      reported: tree.reported,
+      language
+    });
+  }
+  /** Records what a card reported after its note was written; names the card does not own are dropped. */
+  report(id: string, figures: ReadonlyArray<{ name: string; value: string; note: string }> | undefined): void {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    if (!tree || !figures) return;
+    for (const figure of figures)
+      if (figure.value && tree.plan.figures.some(item => item.name === figure.name && item.owner === id))
+        tree.reported.set(figure.name, { value: figure.value, note: figure.note });
+  }
+  /** Drops every plan and report (the run ended, stopped, or the view went away). */
+  end(): void {
+    this.ended = true;
+    this.trees.clear();
+    this.cards.clear();
+  }
+}
+
+export interface PlanTreesInput {
+  /** Every card of the map. */
+  nodes: readonly TreeNode[];
+  describe: (id: string) => { title: string; summary: string } | undefined;
+  /** The batch cards in run order, each with how it takes part. */
+  modes: ReadonlyMap<string, PlanMode>;
+  requirements: string;
+  userWords: readonly string[];
+  base: Pick<ResearchPlanRequest, "usageMapPath" | "language" | "contentLanguage" | "model" | "reasoning">;
+}
+
+/**
+ * One plan per tree that has two or more batch cards, one after another (the first failure ends it: the batch must not start
+ * half planned). A tree with one batch card is not planned. The original requirements go only into these requests. A stop
+ * throws a `stopped` error; the service already retried a failed plan once.
+ */
+export async function planBatchTrees(
+  service: { plan(request: ResearchPlanRequest, signal: AbortSignal): Promise<ResearchPlan> },
+  input: PlanTreesInput,
+  signal: AbortSignal
+): Promise<ResearchPlanSession> {
+  const parentOf = new Map(input.nodes.map(node => [node.id, node.parentId]));
+  const rootOf = (id: string): string => {
+    const seen = new Set<string>();
+    let current = id;
+    for (; !seen.has(current); ) {
+      seen.add(current);
+      const parent = parentOf.get(current);
+      if (parent === null || parent === undefined || !parentOf.has(parent)) break;
+      current = parent;
+    }
+    return current;
+  };
+  const groups = new Map<string, string[]>();
+  for (const id of input.modes.keys()) groups.set(rootOf(id), [...(groups.get(rootOf(id)) ?? []), id]);
+  const session = new ResearchPlanSession();
+  try {
+    for (const [rootId, ids] of groups) {
+      if (ids.length < 2) continue;
+      if (signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
+      const modes = new Map(ids.map(id => [id, input.modes.get(id) as PlanMode]));
+      const planNodes = buildResearchPlanNodes(input.nodes, input.describe, modes, rootId);
+      const plan = await service.plan(
+        {
+          ...input.base,
+          rootQuestion: input.describe(rootId)?.title ?? "",
+          nodes: planNodes,
+          requirements: input.requirements,
+          userWords: [...input.userWords]
+        },
+        signal
+      );
+      if (signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
+      session.add({ rootId, plan, modes, prerequisites: planPrerequisites(plan, planNodes, ids, modes) });
+    }
+  } catch (error) {
+    session.end();
+    throw error;
+  }
+  return session;
 }

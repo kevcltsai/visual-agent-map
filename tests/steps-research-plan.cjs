@@ -377,3 +377,79 @@ test('P2 figures end to end: AiTaskService returns the owned figures from a repl
   const none = await makeService(capturingRuntime(replies)).askModel(taskBase, 'gpt-6-luna', 'low');
   assert.equal(none.figures, undefined);
 });
+
+// ---- P3: modes, planning per tree and the in-memory session ------------------------------------------------------------------
+test('batchPlanModes: a parent integrates when a direct child is in the batch or already researched, else it is researched alone', () => {
+  const m = S.batchPlanModes(tree, ['p', 'l1', 'q', 'r'], new Set(['m1']));
+  assert.deepEqual(plain([...m]), [['p', 'integrate'], ['l1', 'research'], ['q', 'integrate'], ['r', 'integrate']]);
+  const alone = S.batchPlanModes(tree, ['p', 'l1'], new Set());
+  assert.equal(alone.get('p'), 'research'.replace('research', 'integrate'), 'l1 is a direct child in the batch');
+  assert.equal(S.batchPlanModes(tree, ['q', 'p'], new Set()).get('q'), 'research', 'no child of q is in the batch or researched');
+});
+
+const forest = [...tree, { id: 's', parentId: null, title: 'Second root', summary: '' }, { id: 's1', parentId: 's', title: 'S one', summary: '' }, { id: 's2', parentId: 's', title: 'S two', summary: '' }];
+const describeForest = id => forest.find(item => item.id === id);
+const planFor = ids => ({ assumptions: [], figures: [{ name: `fig-${ids[0]}`, owner: ids.find(id => id.startsWith('l') || id.startsWith('s')) }], common: '', cards: ids.map(id => card(id, { needs: [] })) });
+const fakeService = (options = {}) => {
+  const calls = [];
+  return { calls, plan: async (req, signal) => {
+    calls.push(req);
+    if (options.failOn?.(req)) throw new S.ResearchPlanError('failed', 'The research plan failed twice: boom');
+    if (options.onCall) await options.onCall(req, signal);
+    const ids = req.nodes.filter(n => n.role !== 'outside').map(n => n.id);
+    return planFor(ids);
+  } };
+};
+const base = { language: 'en', model: 'm', reasoning: 'low' };
+const inputFor = (modes, extra = {}) => ({ nodes: forest, describe: describeForest, modes: new Map(modes), requirements: 'ORIGINAL DIRECTION https://example.com/a', userWords: ['hello'], base, ...extra });
+
+test('planBatchTrees: one call per tree with two or more batch cards, none for a lone card, requirements only in the plan request', async () => {
+  const service = fakeService();
+  const session = await S.planBatchTrees(service, inputFor([['p', 'integrate'], ['l1', 'research'], ['l2', 'research'], ['s1', 'research'], ['s2', 'research'], ['m1', 'research']]), new AbortController().signal);
+  assert.equal(service.calls.length, 2, 'tree r (p, l1, l2, m1) once, tree s once');
+  assert.deepEqual(plain(service.calls.map(c => c.rootQuestion)), ['Root question', 'Second root']);
+  for (const c of service.calls) { assert.equal(c.requirements, 'ORIGINAL DIRECTION https://example.com/a'); assert.deepEqual(plain(c.userWords), ['hello']); }
+  assert.equal(session.has('l1'), true);
+  assert.equal(session.has('s2'), true);
+  const lone = fakeService();
+  const loneSession = await S.planBatchTrees(lone, inputFor([['l1', 'research'], ['s1', 'research']]), new AbortController().signal);
+  assert.equal(lone.calls.length, 0, 'one card in each tree: nothing is planned');
+  assert.equal(loneSession.size, 0);
+  assert.equal(loneSession.has('l1'), false);
+});
+
+test('planBatchTrees: the first failure ends it (the later tree is never planned) and the stop is reported as stopped', async () => {
+  const failing = fakeService({ failOn: req => req.rootQuestion === 'Root question' });
+  await assert.rejects(S.planBatchTrees(failing, inputFor([['l1', 'research'], ['l2', 'research'], ['s1', 'research'], ['s2', 'research']]), new AbortController().signal), error => error.code === 'failed' && /boom/.test(error.message));
+  assert.equal(failing.calls.length, 1);
+  const controller = new AbortController();
+  const stopping = fakeService({ onCall: () => controller.abort() });
+  await assert.rejects(S.planBatchTrees(stopping, inputFor([['l1', 'research'], ['l2', 'research'], ['s1', 'research'], ['s2', 'research']]), controller.signal), error => error.code === 'stopped');
+  assert.equal(stopping.calls.length, 1, 'no second tree after the stop');
+  const before = new AbortController(); before.abort();
+  const never = fakeService();
+  await assert.rejects(S.planBatchTrees(never, inputFor([['l1', 'research'], ['l2', 'research']]), before.signal), error => error.code === 'stopped');
+  assert.equal(never.calls.length, 0);
+});
+
+test('session: figures are recorded only for their owner, a card sees its prerequisites report in the brief, end() forgets everything, sessions are isolated', async () => {
+  const modesA = [['l1', 'research'], ['l2', 'research'], ['p', 'integrate']];
+  const a = await S.planBatchTrees({ plan: async () => ({ assumptions: [], figures: [{ name: 'Unit price', owner: 'l1' }], common: '', cards: ['l1', 'l2', 'p'].map(id => card(id, { needs: id === 'l2' ? ['l1'] : [] })) }) }, inputFor(modesA), new AbortController().signal);
+  const b = await S.planBatchTrees({ plan: async () => ({ assumptions: [], figures: [{ name: 'Unit price', owner: 'l1' }], common: '', cards: ['l1', 'l2', 'p'].map(id => card(id)) }) }, inputFor(modesA), new AbortController().signal);
+  assert.deepEqual(plain(a.prerequisitesOf('l2')), ['l1']);
+  assert.deepEqual(plain(a.prerequisitesOf('p')).sort(), ['l1', 'l2']);
+  assert.deepEqual(plain(a.figureNamesOf('l1')), ['Unit price']);
+  const titleOf = id => describeForest(id).title;
+  assert.match(a.brief('l2', titleOf, 'en'), /Unit price — owner \[\[Leaf One\]\]: Missing/, 'nothing reported yet: the gap text');
+  a.report('l2', [{ name: 'Unit price', value: 'not mine', note: '' }]);
+  assert.match(a.brief('l2', titleOf, 'en'), /: Missing/, 'a card that does not own the name cannot report it');
+  a.report('l1', [{ name: 'Unit price', value: '$5', note: 'q' }, { name: 'Stranger', value: '9', note: '' }]);
+  assert.match(a.brief('l2', titleOf, 'en'), /Unit price — owner \[\[Leaf One\]\]: \$5 \(q\)/);
+  assert.doesNotMatch(a.brief('l2', titleOf, 'en'), /Stranger|not mine/);
+  assert.doesNotMatch(b.brief('l2', titleOf, 'en'), /\$5/, 'another run never sees this run reports');
+  a.end();
+  assert.equal(a.has('l1'), false);
+  assert.equal(a.brief('l1', titleOf, 'en'), '');
+  assert.deepEqual(plain(a.prerequisitesOf('p')), []);
+  assert.equal(b.has('l1'), true, 'ending one session leaves the other');
+});

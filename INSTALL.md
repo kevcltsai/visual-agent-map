@@ -52,7 +52,7 @@ A map has an AI chat window on its left side (open or close it from the map view
 
 To start from a goal, run **Build Bottom-up analysis tree**. The AI proposes a tree from this map's topics or from a topic you give; nothing is written until you review and create it. **Research all** then works through it using existing data only, or searching the web to fill gaps.
 
-Research and expansion have two AI modes. **Quick** answers from the model's knowledge and your sources without the web. **Standard** searches the web and may add images. Use Standard once the structure is settled or when the topic is new or obscure.
+Research and expansion have two AI modes. **Quick** answers from the model's knowledge and your sources without the web. **Standard** searches the web and, by default, looks for images and videos. Use Standard once the structure is settled or when the topic is new or obscure. In **Settings → Visual Agent Map → Quality, time and usage** you can turn finding images and videos on or off for every research entry, and set research depth, charts, reasoning level and the AI task time limit. A map chat request such as "no images this time" overrides it for that run only.
 
 ## Share a map
 
@@ -159,7 +159,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 想從一個目標出發，可執行「建立 Bottom-up 分析樹」。AI 會用這張圖的議題或你給的題目提出分析樹；在你審核並建立之前不會寫入任何東西。接著「全部研究」會逐步處理整棵樹，可只用已有資料，或上網補足。
 
-研究與展開有兩種 AI 模式。**快速**只用模型的知識與你提供的資料來源、不上網；**標準**會上網搜尋，並可配圖。架構穩定後、或題目較新較冷門時，用標準。
+研究與展開有兩種 AI 模式。**快速**只用模型的知識與你提供的資料來源、不上網；**標準**會上網搜尋，預設也會找圖與影片。架構穩定後、或題目較新較冷門時，用標準。在 **Settings → Visual Agent Map →「品質、時間與用量」** 可以讓所有研究入口一律開或關找圖與找影片，並設定研究深度、圖表、推理等級與 AI 任務時間上限；在地圖對話說「這次不要找圖」只影響那一次。
 
 ## 分享地圖
 

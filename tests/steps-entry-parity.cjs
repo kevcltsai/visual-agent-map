@@ -300,3 +300,19 @@ test('the map chat call limit is set and read through the module; a bad value fa
   assert.equal(bookCallCap(2), 300, 'no setting: the default limit');
   assert.ok(bookCallCap(20, 100) > 100, 'a large book still gets its estimate-based cap');
 });
+
+test('topic chat one-time words behave like the map chat: images/imagesOff/videos/videosOff of the reply win for that run only', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  // The topic chat reply goes through the same action schema and planFor.
+  const run = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/topic-chat-run.ts'), 'utf8');
+  assert.match(run, /planFor\(/);
+  const at = src.indexOf('private async runTopicChatAction');
+  const body = src.slice(at, at + 4000);
+  assert.match(body, /action\.images \? \{ visualMode: "on" as const \} : action\.imagesOff \? \{ visualMode: "off" as const \}/);
+  assert.match(body, /action\.videos \? \{ videoMode: "on" as const \} : action\.videosOff \? \{ videoMode: "off" as const \}/);
+  // The override is spread after the settings (so it wins) and never written to settings.
+  assert.match(src, /\.\.\.this\.modeOptions\(\),\s*\.\.\.once,/);
+  assert.doesNotMatch(body, /settings\.(mapChatFindImages|findVideos)\s*=/);
+  // The map chat batch applies the same words with the same precedence (required wins over off).
+  assert.match(src, /request\.imagesOff && !request\.imagesRequired \? \{ visualMode: "off" as const \}/);
+});

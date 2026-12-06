@@ -1223,6 +1223,24 @@ export function integrationUpdateMode(run: Pick<RunStyle, "updateMode" | "recipe
 /** Web activity of the topics a research batch finished: the searches made. */
 interface ResearchWebTally {
   searches: number;
+  /** The one line that says whether the run looked for images and videos, and why (settings, this chat request, quick research). */
+  media?: string;
+}
+/** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did; quick research does not look. */
+function researchMediaLine(
+  choices: Pick<TaskOptions, "visualMode" | "videoMode" | "researchDepth">,
+  byChat: { images: boolean; videos: boolean }
+): string {
+  const quick = choices.researchDepth === "fast";
+  const part = (mode: string | undefined, chat: boolean): string[] => [
+    t(mode === "on" && !quick ? "ui.research_media_on" : "ui.research_media_off"),
+    t(quick ? "ui.research_media_quick" : chat ? "ui.research_media_chat" : "ui.research_media_settings")
+  ];
+  return t(
+    "ui.research_media_line_0_1_2_3",
+    ...part(choices.visualMode, byChat.images),
+    ...part(choices.videoMode, byChat.videos)
+  );
 }
 /** How the steps below the root of a subtree integration ended: `halt` set means the root is not integrated. */
 interface SubtreeChainOutcome {
@@ -1256,8 +1274,10 @@ interface ChatApplyOptions {
 }
 /** The line that says how many web searches a research batch made (none when the AI made no search). */
 function researchWebLines(web: ResearchWebTally): MapChatLine[] {
-  if (!web.searches) return [];
-  return [{ status: "done", text: t("ui.multi_research_searches_0", web.searches) }];
+  return [
+    ...(web.searches ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }] : []),
+    ...(web.media ? [{ status: "done" as const, text: web.media }] : [])
+  ];
 }
 /** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
 const CHAT_RAIL_WIDTH = 28;
@@ -19279,7 +19299,9 @@ export class VisualAgentMapView extends ItemView {
     accepted?: () => void,
     launched?: () => void,
     steer?: ResearchSteer,
-    charts = true
+    charts = true,
+    /** The chat's "this time" words for images and videos: they win over the settings for this run only and are never saved. */
+    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {}
   ): Promise<{ result?: AiResult; failure?: string }> {
     let result: AiResult | undefined;
     let failure: string | undefined;
@@ -19303,6 +19325,7 @@ export class VisualAgentMapView extends ItemView {
         outputLanguage: language,
         rules: "",
         ...this.modeOptions(),
+        ...once,
         // Depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
         addCharts: charts && this.modeOptions().researchDepth !== "fast"
       },
@@ -19441,7 +19464,21 @@ export class VisualAgentMapView extends ItemView {
         continue;
       }
       if (action.action === "research_standard") {
-        const run = await this.runTopicChatResearch(target, note, language, action.direction, signal);
+        const run = await this.runTopicChatResearch(
+          target,
+          note,
+          language,
+          action.direction,
+          signal,
+          undefined,
+          undefined,
+          undefined,
+          true,
+          {
+            ...(action.images ? { visualMode: "on" as const } : action.imagesOff ? { visualMode: "off" as const } : {}),
+            ...(action.videos ? { videoMode: "on" as const } : action.videosOff ? { videoMode: "off" as const } : {})
+          }
+        );
         if (run.result) done++;
         else if (run.failure) {
           reason = run.failure;
@@ -22432,6 +22469,7 @@ export class VisualAgentMapView extends ItemView {
               undefined,
               settledWeb => {
                 web.searches += settledWeb.searches;
+                if (settledWeb.media) web.media = settledWeb.media;
               },
               outcome =>
                 resolve(
@@ -22726,6 +22764,13 @@ export class VisualAgentMapView extends ItemView {
         };
         // Web searches of the topics that finished, counted for the summary line (the AI decides whether to search, so zero is normal).
         const web: ResearchWebTally = { searches: 0 };
+        {
+          const choices = choicesFor();
+          web.media = researchMediaLine(choices, {
+            images: !!(request.imagesRequired || request.imagesOff),
+            videos: !!(request.videosRequired || request.videosOff)
+          });
+        }
         try {
           const gate = { shown: false };
           markStarted();

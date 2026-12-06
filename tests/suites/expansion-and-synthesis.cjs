@@ -2968,7 +2968,7 @@ integrationTest('web sources: a Standard research marks the URL it never opened 
     assert.ok(quickText.includes(`[o](${opened}) ${marker}`) && quickText.includes(`[f](${fake}) ${marker}`), `${language}: Quick marks every URL`);
   }
 });
-integrationTest('Re-run with Standard: one usage confirmation, Standard options, the plain research task without sources or extra requirements, and the Quick result is restored by one undo', async () => {
+integrationTest('Re-run with Standard: one usage confirmation, Standard options, the own card prompt without sources or extra requirements, and the Quick result is restored by one undo', async () => {
   const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Standard summary', detail: 'Standard detail with sources', visualReferences: [], suggestions: [] }) });
   await h.repo.updateNote(h.topic.path, { researchMode: 'local', summary: 'Quick summary', detail: GAP_DETAIL, status: 'completed', prompt: 'A stored custom prompt' });
   const confirms = [];
@@ -2977,8 +2977,7 @@ integrationTest('Re-run with Standard: one usage confirmation, Standard options,
   await until(() => h.contexts.length === 1); await until(() => !h.plugin.running.size);
   assert.deepEqual(plain(confirms), [(await h.repo.readNote(h.topic.path)).model], 'the usual usage confirmation, for the topic\'s model');
   const context = h.contexts[0];
-  const { researchTopicTask } = load('experiences/visual-map/steps/fragments.ts');
-  assert.equal(context.task, researchTopicTask('en', 'Topic'), 'the plain research task: no stored prompt text, no extra requirements');
+  assert.equal(context.task, 'A stored custom prompt', "the card's own prompt (same as every other entry), no extra requirements");
   assert.deepEqual(plain([context.researchMode, context.researchDepth, context.visualMode, context.mapAiMode, context.referenceGroups]), ['research', 'normal', 'auto', 'standard', []]);
   let note = await h.repo.readNote(h.topic.path);
   assert.deepEqual(plain([note.researchMode, note.summary]), ['research', 'Standard summary']);

@@ -169,3 +169,46 @@ test('chat edit_topic_note write-back runs the research canonical Detail step be
   assert.match(out, /^COMPOSED:body/);
   assert.equal(await intakeAiMarkdownChecked('body', { kind: 'chat-topic-detail' }, undefined), 'body');
 });
+
+test('chat research_standard builds the same mode settings as the dialog, and remembers by the same rule', () => {
+  const { chatResearchRequest } = S.load('core/map-chat-plan.ts');
+  const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: 'extra' };
+  for (const mode of ['quick', 'standard']) {
+    const dialog = aiModeOptions(mode, 'research');
+    const chat = chatResearchRequest({ ...action, mode }, undefined, m => aiModeOptions(m, 'research'));
+    for (const key of ['researchMode', 'researchDepth', 'mapAiMode']) assert.equal(chat[key], dialog[key], `${mode}: ${key}`);
+  }
+  // Nothing named: the map's mode, then Quick (as the dialog preselects).
+  assert.equal(chatResearchRequest(action, 'standard', m => aiModeOptions(m, 'research')).mapAiMode, 'standard');
+  assert.equal(chatResearchRequest(action, undefined, m => aiModeOptions(m, 'research')).mapAiMode, 'quick');
+});
+
+test('research all sends the same mode settings as the dialog and remembers the mode on the map', async () => {
+  const { view } = fixture();
+  const sent = [];
+  const remembered = [];
+  Object.assign(view, {
+    researchAllRuns: { begin: () => new AbortController(), end: () => {}, isRunning: () => false },
+    researchAllKey: () => 'all',
+    topicChatBusy: () => false,
+    researchAllLeafKey: () => 'all-leaf',
+    render: () => {},
+    hydrate: async () => {},
+    currentModelId: () => 'm',
+    subtreePlanNodes: () => [
+      { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },
+      { id: 'a', parentId: 'r', title: 'Topic', summary: '', researched: false }
+    ],
+    aiModeMemory: () => ({ rememberAiMode: async mode => { remembered.push(mode); } }),
+    startMultiResearch: async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); }
+  });
+  for (const [mode, dialogMode] of [['local', 'quick'], ['research', 'standard']]) {
+    await view.startResearchAll(mode);
+    const dialog = aiModeOptions(dialogMode, 'research');
+    const request = sent.at(-1);
+    assert.equal(request.researchMode, dialog.researchMode, `${mode}: researchMode`);
+    assert.equal(request.researchDepth, dialog.researchDepth, `${mode}: researchDepth`);
+    assert.deepEqual(JSON.parse(JSON.stringify(request.referenceGroups)), MAP_GROUPS, `${mode}: map sources`);
+    assert.equal(remembered.at(-1), dialogMode, `${mode}: remembered on the map`);
+  }
+});

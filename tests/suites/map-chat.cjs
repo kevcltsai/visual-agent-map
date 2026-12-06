@@ -941,6 +941,7 @@ integrationTest('map chat: F1 (reviewer probe) / chat 04 - a card moved by the u
   assert.ok(!redone.some(n => n.id === h.ids.a)); assert.equal(redone.find(n => n.id === h.ids.c).parentId, h.ids.b); assert.equal(redone.length, 4);
 });
 
+const CANON_REPLACED = ['### Core conclusions\n\nReplaced by the AI', ...['Background and mechanism', 'Disagreements and limits', 'Open questions to check', 'Sources', 'Update log'].map(h => `### ${h}\n\nNo new information in this task.`)].join('\n\n');
 integrationTest('map chat: F2 - edit_topic_note needs the card\'s Detail baseline: a card seen only in the outline is never overwritten', async () => {
   const h = await harness(); await h.view.hydrate();
   await h.repo.updateNote(h.node('a').path, { detail: 'Original body' }); await h.view.hydrate();
@@ -949,7 +950,7 @@ integrationTest('map chat: F2 - edit_topic_note needs the card\'s Detail baselin
   eq(blind.map(l => l.status), ['skipped']); assert.match(blind[0].text, /was not shown/);
   assert.notEqual((await h.note('a')).detail.trim(), 'Replaced by the AI'); assert.equal(blind.notice, false);
   const seen = await apply(h, act);
-  eq(seen.map(l => l.status), ['done']); assert.equal((await h.note('a')).detail.trim(), 'Replaced by the AI');
+  eq(seen.map(l => l.status), ['done']); assert.equal((await h.note('a')).detail.trim(), CANON_REPLACED); // the canonical Detail step (as research) adds the empty template sections
 });
 
 integrationTest('map chat: F2 - the Detail changed after the message was sent, so edit_topic_note is skipped and the new text stays', async () => {
@@ -1334,7 +1335,7 @@ integrationTest('map chat: select_topics(all) then research_standard starts the 
   const h = await harness(); await h.view.hydrate();
   const started = [];
   h.view.startMultiResearch = async request => { started.push({ request, selected: [...h.view.selection.state.multiSelected], mutating: h.control.depth }); };
-  h.control.mutates = 0;
+  h.view.map.aiMode = 'quick'; h.control.mutates = 0;
   const lines = await apply(h, [
     { kind: 'select_topics', nodeIds: Object.values(h.ids), all: true },
     { kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '' }
@@ -1342,7 +1343,7 @@ integrationTest('map chat: select_topics(all) then research_standard starts the 
   eq(lines.map(l => l.status), ['done', 'done']); await tick();
   assert.equal(started.length, 1); eq(started[0].request, quickRequest, 'no mode named and the map remembers none: Quick (D-2026-10-228)');
   eq(started[0].selected.sort(), Object.values(h.ids).sort()); assert.equal(started[0].mutating, 0, 'not inside a mutate');
-  assert.equal(h.view.selection.state.multiSelectMode, false, 'the AI highlight never takes the selection mode'); assert.equal(h.control.mutates, 0, 'selecting and starting research write nothing through the queue');
+  assert.equal(h.view.selection.state.multiSelectMode, false, 'the AI highlight never takes the selection mode'); assert.equal(h.control.mutates, 0, 'selecting and starting research write nothing through the queue (the map already remembers Quick, so D2 has nothing to write)');
 });
 
 integrationTest('map chat: the result rows name the mode the research really runs in, and the expand row says the subtopics are created directly', async () => {
@@ -4851,17 +4852,19 @@ integrationTest('B2/D-231 research: a named mode, images and the extra requireme
   eq(started.map(s => s.request), [quickRequest, { ...standardRequest, requirements: 'only peer-reviewed', imageSearch: true, imagesRequired: true }, quickRequest]);
   eq(started.map(s => s.selected), [[h.ids.a], [h.ids.b], [h.ids.c]]); assert.ok(started.every(s => s.depth === 0), 'outside any mutate');
 });
-integrationTest('D-231 counterexample (mode resolution): named Quick + map Standard = Quick; only "research" + map Standard = Standard; only "research" + no map mode = Quick; a chat research never changes the map mode', async () => {
+integrationTest('D-231 counterexample (mode resolution): named Quick + map Standard = Quick; only "research" + map Standard = Standard; only "research" + no map mode = Quick; a chat research remembers the mode it ran in (D2)', async () => {
   const h = await harness(); await h.view.hydrate(); const started = startedResearch(h);
   h.view.map.aiMode = 'standard';
-  await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'quick' }), researchAct({ nodeIds: [h.ids.b] })]); await tick();
+  await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'quick' })]); await tick();
+  assert.equal(h.view.map.aiMode, 'quick', 'the named mode is remembered on the map (D2)'); h.view.map.aiMode = 'standard';
+  await apply(h, [researchAct({ nodeIds: [h.ids.b] })]); await tick();
   eq(started.map(s => s.request.mapAiMode), ['quick', 'standard']); eq(started.map(s => s.request.researchMode), ['local', 'research']);
   delete h.view.map.aiMode;
   await apply(h, [researchAct({ nodeIds: [h.ids.a] })]); await tick();
   assert.equal(started[2].request.mapAiMode, 'quick');
   h.view.map.aiMode = 'quick'; await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'standard' })]); await tick();
-  assert.equal(started[3].request.mapAiMode, 'standard'); assert.equal(h.view.map.aiMode, 'quick', 'the map mode is remembered only by the dialog');
-  assert.equal((await h.repo.readMap(MAP)).aiMode, undefined, 'nothing was written for it');
+  assert.equal(started[3].request.mapAiMode, 'standard'); assert.equal(h.view.map.aiMode, 'standard', 'every entry remembers the mode (D2)');
+  assert.equal((await h.repo.readMap(MAP)).aiMode, 'standard', 'and it is written to the map file');
 });
 integrationTest('D-231: the real startMultiResearch override path runs the batch in the mode the chat asked for (Quick: local, no charts, Quick prompt context; Standard: research)', async () => {
   const h = await harness(); await h.view.hydrate();
@@ -4884,7 +4887,7 @@ integrationTest('D-231: researching cards the reply created no longer means a fa
   await apply(h, [newCard('n4'), researchAct({ nodeIds: ['new:n4', h.ids.a], mode: 'quick' })]); await tick();
   eq(started[2].request, quickRequest); assert.equal(started[2].selected.length, 2);
   await apply(h, [newCard('n5'), researchAct({ nodeIds: [] })]); await tick();
-  eq(started[3].request, standardRequest, 'an empty target list (the current selection) follows the map mode');
+  eq(started[3].request, quickRequest, 'an empty target list (the current selection) follows the map mode (now Quick: the turn above remembered it)');
 });
 integrationTest('B2 shallow research: researching 12 new cards waits as a plan; after Apply all 12 are in one Quick research batch', async () => {
   const h = await harness(); await h.view.hydrate(); h.view.plugin.settings.mapChatFindImages = false; const chat = h.open(); const started = startedResearch(h);
@@ -10095,7 +10098,7 @@ integrationTest('ticket 03: edit_topic_note detail rewrites an angle-bracket lin
   const lines = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail }]);
   eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
   const written = (await h.note('a')).detail;
-  assert.ok(written.startsWith(`${FIXED(1, 'Cited first.')}\n<details>\n`), written);
+  assert.ok(written.startsWith(`### Core conclusions\n\n${FIXED(1, 'Cited first.')}\n<details>\n`), written); // the chat write-back runs the canonical Detail step like research
   assert.ok(written.includes('```text\n<u>u</u> fenced\n```')); parses(written, 'edit_topic_note');
   const again = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: written }], {}, undefined, topicBaseline(h));
   eq(again.map(l => l.status), ['done'], JSON.stringify(again));

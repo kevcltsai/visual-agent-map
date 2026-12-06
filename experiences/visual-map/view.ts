@@ -27409,6 +27409,24 @@ export class VisualAgentMapView extends ItemView {
     // Every entry the writes push is held back, then pushed as the reply's one undo step (a create_map's map switch clears
     // the history, and so what was collected for the old map; the new map's writes are collected from there).
     this.history.openGroup();
+    // The mode a chat research of this reply runs in is remembered on the map (D2) here, with the reply's own writes: the
+    // research starts after the reply's undo step is closed, and a Map.md write after it would make that step stale.
+    const researchAction = result.actions.find(
+      (action): action is Extract<MapChatAction, { kind: "run_map_action" }> =>
+        action.kind === "run_map_action" && action.action === "research_standard"
+    );
+    const rememberedMode = researchAction
+      ? chatResearchRequest(researchAction, this.map?.aiMode, mode => aiModeOptions(mode, "research")).mapAiMode
+      : undefined;
+    let wrote = false;
+    if (rememberedMode && rememberedMode !== this.map?.aiMode) {
+      try {
+        await this.history.ownWrites(() => this.aiModeMemory().rememberAiMode!(rememberedMode));
+        wrote = true;
+      } catch {
+        // Not remembered: the reply goes on.
+      }
+    }
     // The cards this reply has already started a picture search for (a card is searched once per reply).
     const laterBatch = newChatImageBatch();
     // How many cards existed when the last auto_layout of the reply ran: the ones made after it are only roughly placed.
@@ -27422,7 +27440,6 @@ export class VisualAgentMapView extends ItemView {
     // The cards selected when the message was sent: an action that names no card works on these (a select_topics of the reply
     // replaces them). Never the selection of now: the user may have clicked other cards while the reply or its plan waited.
     const selection = { ids: [...(baseline.selectedIds ?? [])] };
-    let wrote = false;
     // True once a create_map failed: the rest would land in the map the user is looking at, which is not what was asked.
     let noNewMap = false;
     // ... and why: the map was never made, or it was made but could not be opened here.
@@ -28756,7 +28773,7 @@ export class VisualAgentMapView extends ItemView {
           batchModel: this.currentModelId()
         };
         // The mode this research runs in is remembered on the map from every entry (D2), as the dialog and the topic chat do.
-        if (request.mapAiMode) {
+        if (request.mapAiMode && request.mapAiMode !== this.map?.aiMode) {
           try {
             await this.aiModeMemory().rememberAiMode?.(request.mapAiMode);
           } catch {

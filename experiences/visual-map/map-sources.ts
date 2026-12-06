@@ -4,10 +4,12 @@ import { TFile, TFolder, parseYaml, type App } from "obsidian";
 import {
   dedupeReferenceGroups,
   readMarkdownFile,
+  sourceRevision,
   type ReferenceDocument,
   type ReferenceGroup
 } from "../../ai/reference-materials";
 import type { MapDocument } from "../../map-model";
+import { splitKeptSection } from "../../ai/detail-ledger";
 import { livingNoteForModel } from "./living-node-markdown";
 import { externalScrubRoots, readExternalSource, type ExternalScope, type ExternalSource } from "./external-sources";
 
@@ -98,13 +100,20 @@ function markdownFiles(folder: TFolder): TFile[] {
   return found;
 }
 
-const asDocument = (document: ReferenceDocument): ReferenceDocument => ({
-  path: document.path,
+const asDocument = (document: ReferenceDocument): ReferenceDocument => {
   // A Living Node note read as an ordinary source reaches the provider as its model view only.
-  content: livingNoteForModel(document.content),
-  external: false,
-  key: document.path
-});
+  const content = livingNoteForModel(document.content);
+  // The kept section of a VAM note holds text a planned run did not update: it is no source for another map. The revision a
+  // citation carries stays the one of the whole file, which is what a later check reads.
+  const { rest, kept } = splitKeptSection(content);
+  return {
+    path: document.path,
+    content: kept ? rest : content,
+    external: false,
+    key: document.path,
+    ...(kept ? { rev: sourceRevision(content) } : {})
+  };
+};
 
 async function readFiles(
   app: App,

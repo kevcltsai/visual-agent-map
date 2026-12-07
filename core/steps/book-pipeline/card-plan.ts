@@ -11,6 +11,7 @@ import {
 } from "../../book-pipeline/image-slots";
 import type { CoverPlan } from "../../book-pipeline/cover";
 import { imageCountRange } from "../../book-pipeline/settings";
+import { minutesOf, pointsRange, type ReadingUnit } from "../../book-pipeline/length-plan";
 import { singleLine } from "../../book-pipeline/text";
 import { bigramDice } from "../../book-pipeline/chapter-overlap";
 import { titleKey } from "../../book-pipeline/prose-checks";
@@ -32,6 +33,7 @@ import template from "./card-plan.md";
 import requestTemplate from "./card-plan-request.md";
 import mergedTemplate from "./card-plan-merged.md";
 import childrenTemplate from "./card-plan-children.md";
+import lengthTemplate from "./card-plan-length.md";
 import roleImagesTemplate from "./card-plan-images-role.md";
 import ownerImagesTemplate from "./card-plan-images-owner.md";
 import continuityTemplate from "./card-plan-continuity.md";
@@ -92,6 +94,8 @@ export interface CardPlanRequest extends BookStepBase {
   nextChapter?: CardNeighbour;
   /** The owner's one-line extra request for this card (single-card replan); absent on a normal plan. */
   instruction?: string;
+  /** This card's ceiling from the book's length plan: it sets how many points the card plans. Absent = a run without a length plan (3 to 6 points). */
+  ceiling?: { n: number; unit: ReadingUnit };
 }
 /** A topic the card leaves to another card; `to` is a card title that is in the book. */
 export interface CardLeaveResult {
@@ -128,6 +132,20 @@ export const MAX_CHECKLIST = 8;
 export const MIN_POINTS = 3;
 export const MAX_POINTS = 6;
 export const POINT_MAX = 40;
+/**
+ * How many points this card plans: with a ceiling from the length plan, what its size can carry ({@link pointsRange}); a card that
+ * guides its sections (a chapter page) and the preface (which has its own four parts) keep 3 to 6, and so does a run without a ceiling.
+ */
+export function pointsLimits(
+  ceiling: { n: number; unit: ReadingUnit } | undefined,
+  kind: CardKind,
+  hasChildren: boolean
+): { min: number; max: number } {
+  if (!ceiling) return { min: MIN_POINTS, max: MAX_POINTS };
+  return pointsRange(ceiling.n, ceiling.unit, kind === "preface" || (kind === "chapter" && hasChildren));
+}
+const limitsOf = (request: CardPlanRequest): { min: number; max: number } =>
+  pointsLimits(request.ceiling, request.card.kind, !!request.children?.length);
 export const MAX_OWNS = 4;
 export const MAX_LEAVES = 6;
 /** A point this close (bigram Dice) to a section title is that section's title. */
@@ -264,7 +282,8 @@ export function parseCardPlan(raw: string, request: CardPlanRequest): CardPlanRe
   };
   const points = allPoints.filter(point => !isChildPoint(point));
   let droppedChild = allPoints.length - points.length;
-  if (points.length < MIN_POINTS) fail(`points must have ${MIN_POINTS} to ${MAX_POINTS} items`);
+  const limits = limitsOf(request);
+  if (points.length < limits.min) fail(`points must have ${limits.min} to ${limits.max} items`);
   const entries = arrayOf(item.checklist, "checklist");
   if (entries.length < 1 || entries.length > MAX_CHECKLIST) fail(`checklist must have 1 to ${MAX_CHECKLIST} items`);
   const parsed = entries.map((entry): { type: ChecklistType; text: string } => {
@@ -337,7 +356,7 @@ export function parseCardPlan(raw: string, request: CardPlanRequest): CardPlanRe
     .slice(0, MAX_LEAVES);
   return {
     covers: singleLine(textOf(item.covers, "covers")),
-    points: points.slice(0, MAX_POINTS),
+    points: points.slice(0, limits.max),
     ...(owns.length ? { owns, leaves } : {}),
     entry: singleLine(textOf(item.entry, "entry")),
     handoff: singleLine(textOf(item.handoff, "handoff")),
@@ -420,6 +439,19 @@ const extraRequest = (instruction: string | undefined): string => {
   return line ? `\n\n${renderTemplate(requestTemplate, { instruction: JSON.stringify(line) })}` : "";
 };
 
+/** Appended only with a length plan (so a run without one keeps every prompt exactly as it was). */
+const lengthRequest = (request: CardPlanRequest): string => {
+  if (!request.ceiling) return "";
+  const { min, max } = limitsOf(request);
+  return `\n\n${renderTemplate(lengthTemplate, {
+    ceiling: String(request.ceiling.n),
+    unit: request.ceiling.unit,
+    minutes: String(minutesOf(request.ceiling.n, request.ceiling.unit)),
+    min: String(min),
+    max: String(max)
+  })}`;
+};
+
 /** Appended only when the editor folded cards into this one (so every other plan's prompt stays exactly as it was). */
 const mergedRequest = (request: CardPlanRequest): string =>
   request.mergedFrom?.length
@@ -451,6 +483,8 @@ export const CHAPTER_SUMMARY_MAX = 160;
 
 const baseRender = (request: CardPlanRequest, withSummaries: boolean): string =>
   renderTemplate(template, {
+    pointsRule: `${limitsOf(request).min} to ${limitsOf(request).max}`,
+    pointsExample: Array.from({ length: limitsOf(request).min }, () => '""').join(","),
     imagesRule: imagesRule(request),
     languageInstruction: languageInstruction(request.language, request.card.title),
     thread: JSON.stringify(cap(request.thread, 1200)),
@@ -500,7 +534,7 @@ export function fitCardPlan(request: CardPlanRequest): { prompt: string; shown: 
     title: cap(c.title, CHILD_TITLE_MAX),
     summary: cap(c.summary, CHILD_SUMMARY_MAX)
   }));
-  const extra = mergedRequest(request) + extraRequest(request.instruction);
+  const extra = lengthRequest(request) + mergedRequest(request) + extraRequest(request.instruction);
   const usedBy = (text: string): number => estimateTokens(text + extra + JSON.stringify(CARD_PLAN_SCHEMA));
   // The summaries are supplementary: when they make the list not fit, they are left out and only the whole list of titles must fit.
   let base = baseRender(request, true);
@@ -532,7 +566,9 @@ export const cardPlanStep: StepDefinition<CardPlanRequest, CardPlanResult> = {
   render: request => {
     const fitted = fitCardPlan(request);
     // A request that does not fit is refused by `policy` before it is sent; this only keeps `render` total.
-    return fitted ? fitted.prompt : baseRender(request, false) + extraRequest(request.instruction);
+    return fitted
+      ? fitted.prompt
+      : baseRender(request, false) + lengthRequest(request) + extraRequest(request.instruction);
   },
   schema: CARD_PLAN_SCHEMA,
   policy: (prompt, request) => {
@@ -542,3 +578,25 @@ export const cardPlanStep: StepDefinition<CardPlanRequest, CardPlanResult> = {
   },
   parse: parseCardPlan
 };
+/** The same step for a card with a ceiling: the schema asks for as many points as that card's size allows. Legacy cards keep {@link cardPlanStep}. */
+const lengthSteps = new Map<number, StepDefinition<CardPlanRequest, CardPlanResult>>();
+export function cardPlanStepFor(request: CardPlanRequest): StepDefinition<CardPlanRequest, CardPlanResult> {
+  if (!request.ceiling) return cardPlanStep;
+  const { min } = limitsOf(request);
+  let step = lengthSteps.get(min);
+  if (!step) {
+    step = {
+      ...cardPlanStep,
+      version: 6,
+      schema: {
+        ...CARD_PLAN_SCHEMA,
+        properties: {
+          ...CARD_PLAN_SCHEMA.properties,
+          points: { ...CARD_PLAN_SCHEMA.properties.points, minItems: min }
+        }
+      }
+    };
+    lengthSteps.set(min, step);
+  }
+  return step;
+}

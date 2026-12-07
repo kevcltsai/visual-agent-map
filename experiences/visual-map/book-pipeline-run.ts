@@ -280,11 +280,14 @@ import type { ReasoningLevel } from "../../ai/types";
 import { translate, type ContentLanguage } from "../../i18n";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
 import {
+  cardCeilings,
   clampReadingMinutes,
   fitToLength,
+  lengthShapeOf,
   lengthTotal,
   plannedCards,
-  unitForLanguage
+  unitForLanguage,
+  type ReadingUnit
 } from "../../core/book-pipeline/length-plan";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder } from "../../core/note-placeholder";
@@ -337,14 +340,16 @@ import {
 } from "../../core/steps/book-pipeline/plan-edit";
 import {
   cardPlanFits,
-  cardPlanStep,
+  cardPlanStepFor,
   placeText,
+  pointsLimits,
   type CardNeighbour,
   type CardPlanPlace,
   type CardPlanRequest,
   type CardPlanResult
 } from "../../core/steps/book-pipeline/card-plan";
 import {
+  globalPlanLengthStep,
   globalPlanStep,
   type GlobalPlanRequest,
   type GlobalPlanResult
@@ -2013,7 +2018,8 @@ export class BookPipelineRuns {
         if (!atPlanReview(data) || !old) throw new BookPipelineRunError("not_gate1");
         const asked = clampReadingMinutes(minutes);
         if (asked === old.minutes) return;
-        const plan = { minutes: asked, unit: old.unit, total: lengthTotal(asked, old.unit), weights: old.weights };
+        // The new time makes a new plan: the weights and the planned time of the old one are forgotten (the editor judges again).
+        const plan = { minutes: asked, unit: old.unit, total: lengthTotal(asked, old.unit), weights: {} };
         const cards = new Set([...(data.accepted ?? []), ...data.order]).size;
         const room = (state: BookPipelineData): BookPipelineData => {
           // The redo and the longer book need calls the short one's cap did not hold: raised, never lowered (an owner-typed token limit stays).
@@ -4017,6 +4023,7 @@ export class BookPipelineRuns {
               reason: a.op.reason
             }))
         : [];
+    const lengths = this.ceilingsOf(drive, order);
     for (const id of order) {
       const info = drive.cards.get(id);
       if (!info) return { kind: "failed", reason: "missing" };
@@ -4033,6 +4040,14 @@ export class BookPipelineRuns {
           drive.planSkipped.has(id)
         )
       );
+      // With a length plan every card plans as many points as its size carries (the same count its own plan was asked for).
+      const own = lengths?.ceilings[id];
+      if (lengths && own !== undefined)
+        cards[cards.length - 1].pointsRange = pointsLimits(
+          { n: own, unit: lengths.unit },
+          structure.placeOf(id)?.kind ?? "chapter",
+          this.childCardsOf(drive, id).length > 0
+        );
     }
     const request: PlanEditRequest = {
       ...this.base(drive, drive.config.planModel),
@@ -5229,6 +5244,7 @@ export class BookPipelineRuns {
     }
     const structure = this.structureOf(drive, order);
     const locked = await this.lockedCards(drive, order);
+    const lengthPlan = drive.store.state.lengthPlan;
     const request: GlobalPlanRequest = {
       ...this.base(drive, drive.config.planModel),
       bookTitle: before.title,
@@ -5244,11 +5260,17 @@ export class BookPipelineRuns {
           ...(children.length ? { children } : {}),
           ...(locked.has(id) ? { locked: true as const } : {})
         };
-      })
+      }),
+      ...(lengthPlan
+        ? { lengthPlan: { minutes: lengthPlan.minutes, unit: lengthPlan.unit, total: lengthPlan.total } }
+        : {})
     };
     const result: GlobalPlanResult = await untilAborted(
       signal,
-      this.ports.runPlan(globalPlanStep, request, { signal, admission: drive.admission })
+      this.ports.runPlan(lengthPlan ? globalPlanLengthStep : globalPlanStep, request, {
+        signal,
+        admission: drive.admission
+      })
     );
     const path = await this.stillOnMap(drive, drive.rootId);
     if (!path) return { kind: "failed", reason: "card_removed" };
@@ -5261,6 +5283,9 @@ export class BookPipelineRuns {
       parentId: id === drive.rootId ? null : bookParent(id),
       title: (drive.cards.get(id) as CardInfo).title
     }));
+    // The time the editor says the material carries (never above the request) and the cards' weights are the plan's from here on: the
+    // fit below and every ceiling use them. Only when this is still the round that asked (a change of the time at the gate makes a new one).
+    if (lengthPlan) await this.storeLengthDecision(drive, lengthPlan.round, result);
     const sim = this.proposeStructure(drive, result, baseNodes, locked);
     const titleAfter = this.titleAfter(drive, sim);
     // The section's own heading is added by replaceBookPlanSection; its body (the ### parts) is the composed text after it.
@@ -5316,6 +5341,55 @@ export class BookPipelineRuns {
         }
       }
     };
+  }
+
+  /**
+   * Keeps what the whole-book plan decided about the length: `planned` only when the editor found less than the request, the total of
+   * the time it carries, and the weights it gave (a card it gave none weighs the default). A reply of an older round changes nothing.
+   */
+  private async storeLengthDecision(drive: Drive, round: number, result: GlobalPlanResult): Promise<void> {
+    await drive.store.commit(state => {
+      const plan = state.lengthPlan;
+      if (!plan || plan.round !== round) return { state, accepted: false };
+      const planned = result.minutes !== undefined && result.minutes < plan.minutes ? result.minutes : undefined;
+      const next = { ...plan };
+      delete next.planned;
+      return {
+        state: {
+          ...state,
+          lengthPlan: {
+            ...next,
+            ...(planned === undefined ? {} : { planned }),
+            total: lengthTotal(planned ?? plan.minutes, plan.unit),
+            weights: Object.fromEntries(
+              result.cards.flatMap(card => (card.weight === undefined ? [] : [[card.id, card.weight]]))
+            )
+          },
+          revision: state.revision + 1
+        },
+        accepted: true
+      };
+    });
+  }
+
+  /** Every card's ceiling from the length plan (the cards in the book, their weights and the total), or undefined for a run without one. */
+  private ceilingsOf(
+    drive: Drive,
+    order: readonly string[]
+  ): { ceilings: Record<string, number>; unit: ReadingUnit } | undefined {
+    const plan = drive.store.state.lengthPlan;
+    if (!plan) return undefined;
+    const bookParent = bookParentOf(order, node => drive.parents.get(node), drive.rootId);
+    const nodes: StructureNode[] = order.map(node => ({
+      id: node,
+      parentId: node === drive.rootId ? null : bookParent(node),
+      title: ""
+    }));
+    const ceilings = cardCeilings(
+      { total: plan.total, unit: plan.unit, weights: plan.weights },
+      lengthShapeOf(nodes, drive.rootId)
+    );
+    return { ceilings, unit: plan.unit };
   }
 
   /**
@@ -5806,6 +5880,11 @@ export class BookPipelineRuns {
     const parentCard = around.parent === undefined ? undefined : drive.cards.get(around.parent);
     const parentChapter = around.parent === undefined ? undefined : structure.placeOf(around.parent)?.chapter;
     const children = this.childCardsOf(drive, nodeId);
+    const ceilings = this.ceilingsOf(drive, order);
+    const ceiling =
+      ceilings && ceilings.ceilings[nodeId] !== undefined
+        ? { n: ceilings.ceilings[nodeId], unit: ceilings.unit }
+        : undefined;
     // Cards the editor folded into this one in this run: the plan covers what they said (original title and summary).
     const edit = drive.store.state.structureEdit;
     const merged =
@@ -5854,7 +5933,8 @@ export class BookPipelineRuns {
       ...(merged.length ? { mergedFrom: merged } : {}),
       ...(parentCard && parentChapter ? { parent: { position: parentChapter, title: parentCard.title } } : {}),
       ...(nextChapter ? { nextChapter } : {}),
-      ...(drive.extra.has(nodeId) ? { instruction: drive.extra.get(nodeId) } : {})
+      ...(drive.extra.has(nodeId) ? { instruction: drive.extra.get(nodeId) } : {}),
+      ...(ceiling ? { ceiling } : {})
     };
     // The chapter list is the authority and is never shortened: when it alone does not fit, the step is refused here (no call is made).
     if (!cardPlanFits(request)) {
@@ -5863,7 +5943,7 @@ export class BookPipelineRuns {
     }
     const result: CardPlanResult = await untilAborted(
       signal,
-      this.ports.runPlan(cardPlanStep, request, { signal, admission: drive.admission })
+      this.ports.runPlan(cardPlanStepFor(request), request, { signal, admission: drive.admission })
     );
     const path = await this.stillOnMap(drive, nodeId);
     if (!path) return { kind: "failed", reason: "card_removed" };

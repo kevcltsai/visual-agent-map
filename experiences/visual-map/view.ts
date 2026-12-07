@@ -23595,6 +23595,12 @@ export class VisualAgentMapView extends ItemView {
    */
   private chatRollupRewrites(run: ChatChainRun, actions: readonly MapChatAction[]): { id: string; title: string }[] {
     const finals = this.chatFinalQuestions().map(question => question.id);
+    // A brief that turns an existing root card into a final question makes it one: it is rolled up after Apply, so it is listed.
+    for (const action of actions)
+      if (action.kind === "set_topic_kind" && action.question)
+        for (const id of action.nodeIds)
+          if (!finals.includes(id) && this.map?.nodes.some(node => node.id === id && node.parentId === null))
+            finals.push(id);
     if (!finals.length) return [];
     const selection = run.aiSelection ?? this.chatSelectionIds();
     const targets = new Set<string>();
@@ -24840,7 +24846,7 @@ export class VisualAgentMapView extends ItemView {
         .join("\n\n");
       const content = [
         `${labelCurrentSummary(language)}: ${summaryForPrompt(note.summary, language) || translateNote(noteLanguageOf(language), "detail.no_conclusion_yet")}`,
-        options.markUnresearched && (note.status === "idea" || note.status === "error")
+        options.markUnresearched && (note.status === "idea" || note.status === "error") && !note.detail.trim()
           ? `${UNRESEARCHED_MARK} placeholder summary, not researched`
           : "",
         visuals ? `${labelVisualReferences(language)}\n${visuals}` : "",
@@ -26744,6 +26750,7 @@ export class VisualAgentMapView extends ItemView {
       confirmAiUsage: (model, run, hooks) => this.plugin.confirmAiUsage(model, run, hooks),
       rollupRewrites: (run, actions) => this.chatRollupRewrites(run, actions),
       briefFallback: request => this.chatBriefFallback.get(request.context) ?? "",
+      briefAnyCard: request => this.chatBriefMayApply.has(request.context),
       beginRecord: (turn, request, origin) => this.beginChatRecord(this.chat!, turn, request, origin),
       endRecord: (status, fields) => this.endChatRecord(status, fields),
       markLogged: answer => this.chatRecordSession.markLogged(answer),
@@ -29081,7 +29088,12 @@ export class VisualAgentMapView extends ItemView {
               },
               settle,
               work?.controller.signal,
-              watch?.onTopic
+              watch
+                ? topic => {
+                    watch.onTopic(topic);
+                    work?.onResearchCard?.();
+                  }
+                : undefined
             )
           ).catch(error => {
             errorNotice(error);

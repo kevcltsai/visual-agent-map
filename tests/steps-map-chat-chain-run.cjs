@@ -923,25 +923,27 @@ test('roll-up in a one-round chain: a failed final card, a declined notice and t
   assert.deepEqual(ends(plainRound.log), []);
   assert.deepEqual(events(plainRound.log), []);
 });
-test('the 30 minutes re-arm per finished research card only when a final question is to be settled; otherwise they stay one total', async () => {
+test('the 30 minutes re-arm per card signal (one batch promise, as production) only when a final question is to be settled; otherwise they stay one total', async () => {
   const settle = async (facts, remaining = '') => {
     const r = rig({ ports: { finalFacts: () => facts } });
     const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'do it');
     run.changeRequested = true;
-    const gates = [deferred(), deferred()];
-    const work = newWork({ research: gates.map(gate => gate.promise), researchTargets: 2, researchIds: ['x0', 'x1'] });
+    const batch = deferred();
+    const work = newWork({ research: [batch.promise], researchTargets: 2, researchIds: ['x0', 'x1'] });
     run.work = work;
     r.runner.advanceChain(run, roundOf(work, { result: { reply: '', actions: [{ kind: 'add_child' }], remaining, progress: null }, lines: [{ status: 'done', text: 'x' }] }));
     assert.equal(run.state.phase, 'waiting');
     const armed = clock.timers.length;
-    gates[0].resolve({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [{ id: 'x0', status: 'succeeded' }] });
+    work.onResearchCard?.(); // the first card of the batch finishes; the batch promise is still open
     await flush();
-    return { r, run, rearmed: clock.timers.length - armed, first: clock.timers[armed - 1] };
+    return { r, run, rearmed: clock.timers.length - armed, first: clock.timers[armed - 1], work };
   };
   const withFinal = await settle({ due: true, leaves: false });
   assert.equal(withFinal.rearmed, 1, 'a final question: the wait restarts from the finished card');
   assert.equal(withFinal.first.cleared, true);
   assert.equal(clock.timers[clock.timers.length - 1].ms, WAIT);
+  withFinal.work.onResearchCard();
+  assert.equal(clock.timers.length - 1 - (clock.timers.indexOf(withFinal.first)), 2, 'a second card signal re-arms again');
   const without = await settle(null, 'more');
   assert.equal(without.rearmed, 0, 'no final question: one total, not re-armed');
   assert.equal(without.first.cleared, false);
@@ -952,6 +954,6 @@ test('the 30 minutes re-arm per finished research card only when a final questio
   run.work = work; // changeRequested stays false: a question-only chain has no final to settle
   asked.runner.advanceChain(run, roundOf(work, { result: { reply: '', actions: [{ kind: 'add_child' }], remaining: '', progress: null }, lines: [{ status: 'done', text: 'x' }] }));
   const before = clock.timers.length;
-  gate.resolve({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [{ id: 'x0', status: 'succeeded' }] }); await flush();
+  work.onResearchCard?.(); await flush();
   assert.equal(clock.timers.length, before, 'a chain that changed nothing is never re-armed');
 });

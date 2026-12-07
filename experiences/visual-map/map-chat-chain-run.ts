@@ -72,6 +72,8 @@ export interface ChatRoundWork {
   canvasImage?: Promise<string | null> | null;
   /** The cards the research actions of the round target (the chain tells which of them the final question rests on). */
   researchIds?: string[];
+  /** Set by the chain while it waits: the view calls it when one card of the batch finishes (the batch promise settles only at the end). */
+  onResearchCard?: () => void;
   /** A `synthesize` on the final question alone was asked: the chain rolls up instead of starting it here. */
   rollup?: boolean;
   /** An integration, a merge or a rating started: a continuation does not wait for these and ends. */
@@ -606,6 +608,8 @@ export class MapChatChainRunner {
         () => touch(),
         () => undefined
       );
+    // Production sends one promise per batch: the per-card signal is what restarts the wait while the batch runs.
+    if (research.length) work.onResearchCard = () => touch();
     arm();
     let researched: ChatResearchOutcome | undefined;
     const waited: ChatWorkTopic[] = [];

@@ -2445,6 +2445,16 @@ test('M6 plan: the estimate counts the cards the roll-up integrates again, and t
   const auto = plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 400, autoApply: true });
   assert.ok(auto.reasons.includes('call_budget') && auto.reasons.includes('rollup_rewrite'));
 });
+test('withTypedBrief N3: without anyCard only a card the same reply links with derives_from takes the typed message', () => {
+  const card = (extra = {}) => ({ kind: 'add_child', parentId: null, title: 'Q', summary: '', topicKind: 'conclusion', ref: 'q', ...extra });
+  const link = { kind: 'add_relation', fromId: 'new:q', toId: 'a', relationKind: 'derives_from' };
+  assert.equal(withTypedBrief([card()], 'x', false)[0].question, undefined, 'a plain conclusion card');
+  assert.equal(withTypedBrief([card(), { ...link, relationKind: 'supports' }], 'x', false)[0].question, undefined, 'another relation kind');
+  assert.equal(withTypedBrief([card({ ref: undefined }), link], 'x', false)[0].question, undefined, 'no ref to link');
+  assert.equal(withTypedBrief([card(), link], 'x', false)[0].question, 'x', 'derives_from from the card');
+  assert.equal(withTypedBrief([card(), { ...link, fromId: 'a', toId: 'new:q' }], 'x', false)[0].question, 'x', 'derives_from to the card');
+  assert.equal(withTypedBrief([card()], 'x', true)[0].question, 'x', 'anyCard: the first message on an empty map');
+});
 test('withTypedBrief: the first final-question card without a brief takes the typed message; nothing else changes', () => {
   const card = (extra = {}) => ({ kind: 'add_child', parentId: null, title: 'Q', summary: '', topicKind: 'conclusion', ...extra });
   const typed = ' Budget 1M. Which district? ';

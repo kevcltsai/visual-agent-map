@@ -8427,7 +8427,7 @@ const chainSpy = chat => {
   for (const name of ['beginAutoRound', 'setChainWaiting', 'endChain']) { const real = chat[name].bind(chat); chat[name] = (...args) => { calls.push([name, ...args]); return real(...args); }; }
   return { calls, ends: () => calls.filter(c => c[0] === 'endChain').map(c => c.slice(1)), reasons: () => calls.filter(c => c[0] === 'endChain').map(c => c[1]), rounds: () => calls.filter(c => c[0] === 'beginAutoRound').map(c => c[1]), waits: () => calls.filter(c => c[0] === 'setChainWaiting').map(c => c[1]) };
 };
-const researchStub = h => { const runs = []; h.view.startMultiResearch = async (request, _key, _onSettled, onOutcome, signal) => { runs.push({ request, onOutcome, signal, ids: [...h.view.selection.state.multiSelected] }); }; return runs; };
+const researchStub = h => { const runs = []; h.view.startMultiResearch = async (request, _key, _onSettled, onOutcome, signal, onTopic) => { runs.push({ request, onOutcome, signal, onTopic, ids: [...h.view.selection.state.multiSelected] }); }; return runs; };
 const workOutcome = (ids, status = 'succeeded', error) => ({ kind: 'settled', succeeded: status === 'succeeded' ? ids.length : 0, failed: status === 'failed' ? ids.length : 0, stopped: status === 'stopped' ? ids.length : 0, topics: ids.map(id => ({ id, title: `Card ${id.slice(0, 4)}`, status, ...(error ? { error } : {}) })) });
 const settleRun = (run, status, error) => run.onOutcome(workOutcome(run.ids, status, error));
 const chainReplies = (h, ...replies) => { h.control.reply = async (request, ...rest) => { const next = replies.shift(); if (!next) throw new Error('unexpected request'); return typeof next === 'function' ? next(request, ...rest) : next; }; };
@@ -12014,9 +12014,9 @@ integrationTest('brief fallback: a model-written brief is kept; the brief is cap
   g.type('x'.repeat(2500)); await g.view.sendMapChat(); await until(() => g.view.map.nodes.length === 1 && !chatG.isBusy);
   assert.equal(briefOf(g, 'Which district?').length, 2000);
 });
-integrationTest('brief fallback: on a map with cards the typed message is shown on the plan and stored on Apply', async () => {
+integrationTest('brief fallback: on a map with cards the typed message is shown on the plan and stored on Apply when the same reply links the card with derives_from', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
-  chainReplies(h, bareFinal());
+  chainReplies(h, say('Built the question.', [{ ...addRoot('q', 'Which district?'), topicKind: 'conclusion' }, { kind: 'add_relation', fromId: 'new:q', toId: h.ids.a, relationKind: 'derives_from' }], ''));
   h.type('Budget 1M in Taipei. Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
   openDetails(chat.logEl); chat.renderLog();
   assert.match(visibleText(planCard(h)[0]), /Budget 1M in Taipei\. Which district\?/, 'the plan shows the brief');
@@ -12043,6 +12043,27 @@ integrationTest('brief fallback: not on a map that already has a final question,
   assert.equal(briefOf(g, 'Child?'), '');
 });
 
+integrationTest('final question N3: on a map with cards, 「新增一張結論卡：先做大安區」 stays an ordinary conclusion card (no brief) and is never rolled up', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open(); const synth = finalFlow(h);
+  chainReplies(h, bareFinal());
+  h.type('新增一張結論卡：先做大安區'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null || briefOf(h, 'Which district?') !== undefined);
+  if (chat.pendingPlan()) { assert.doesNotMatch(visibleText(planCard(h)[0]), /新增一張結論卡/, 'the message is not offered as a brief'); planButton(h, 'apply').click(); }
+  await until(() => briefOf(h, 'Which district?') !== undefined && !chat.isBusy && !h.view.chatApplying);
+  assert.equal(briefOf(h, 'Which district?'), '', 'no brief'); eq(synth, [], 'nothing was integrated');
+  const node = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Which district?');
+  assert.equal(h.view.isFinalQuestionId(node.id), false);
+});
+integrationTest('final question N4: a brief that turns an existing root card into a final question lists it (and what rests on it) as a roll-up rewrite; an ordinary root with no brief in the reply is not listed', async () => {
+  const h = await harness(); const path = id => h.view.map.nodes.find(n => n.id === id).path;
+  await h.repo.updateNote(path(h.ids.b), { detail: 'Mind text', status: 'completed' }); await h.view.hydrate();
+  assert.equal(h.view.isFinalQuestionId(h.ids.root), false, 'an ordinary root card to begin with');
+  const run = () => ({ aiSelection: [], researched: new Set(), createdIds: new Set(), rollupAllowed: new Set() });
+  const research = researchAct({ nodeIds: [h.ids.c] });
+  const listed = actions => h.view.chatRollupRewrites(run(), actions).map(card => card.id);
+  assert.ok(listed([{ kind: 'set_topic_kind', nodeIds: [h.ids.root], topicKind: 'conclusion', question: 'Which sleep habit?' }, research]).includes(h.ids.root), 'the new final question is listed');
+  eq(listed([research]), [], 'no brief: still an ordinary root, nothing to list');
+  eq(listed([{ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion', question: 'Q?' }, research]), [], 'a card under a parent is never a final question');
+});
 // ---- the roll-up writes only what the chain made or the user agreed to on an applied plan ----
 // The map: Sleep (final question) over Body (over REM) and Mind. The reply researches REM, so the roll-up would write Body and Sleep again: both are
 // hand-written, so they go on the plan; Mind rests on nothing and is not part of it.
@@ -12065,6 +12086,15 @@ integrationTest('roll-up consent: the plan row lists the cards that will be inte
   const run = w.h.view.chatChain; eq([...run.rollupAllowed], [], 'nothing agreed to before Apply');
   planButton(w.h, 'cancel').click(); await tick();
   eq([...run.rollupAllowed], [], 'a rejected plan frees nothing'); assert.equal(w.runs.length, 0, 'the research did not start'); eq(w.synth, []);
+});
+integrationTest('final question N1: one batch promise and a signal per card; each finished card restarts the 30 minutes (through the view), a stuck batch ends 30 minutes after the last signal without a roll-up', async () => {
+  const w = await rollupWorld(); await w.ask();
+  planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
+  const run = w.h.view.chatChain; const MIN = 60_000; assert.equal(run.state.phase, 'waiting');
+  w.h.clock.advance(29 * MIN); w.runs[0].onTopic({ id: w.h.ids.c, status: 'succeeded' });
+  w.h.clock.advance(29 * MIN); assert.equal(run.state.phase, 'waiting', '58 minutes in, 29 after the signal: still waiting');
+  w.h.clock.advance(2 * MIN); await tick(); assert.equal(run.state.phase, 'ended', '30 minutes after the last signal the chain ends');
+  eq(w.synth, [], 'no roll-up for a stuck card');
 });
 integrationTest('roll-up consent: a card on an applied plan is integrated again, an existing card that is not on it is never written, also when a relation added after Apply makes it part of the roll-up', async () => {
   const w = await rollupWorld(); await w.ask();

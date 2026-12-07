@@ -179,6 +179,8 @@ export interface MapChatConversationPorts {
   rollupRewrites?(run: ChatChainRun, actions: readonly MapChatAction[]): { id: string; title: string }[];
   /** The typed message that becomes the brief of a final-question card the reply creates without one; "" when this request may not use it. */
   briefFallback?(request: MapChatRequest): string;
+  /** True when the typed message may become the brief of any such card (the first message on an empty map); else only a card the reply links with derives_from. */
+  briefAnyCard?(request: MapChatRequest): boolean;
   replyEntry(): TransactionEntry | undefined;
   markTurn(
     origin: MapChatOrigin,
@@ -920,7 +922,8 @@ export class MapChatConversation {
                   };
             // A final-question card made without a brief gets the user's own typed message (never an automatic round's text).
             const typedBrief = autoOrigin ? "" : (this.ports.briefFallback?.(request) ?? "");
-            if (typedBrief) result.actions = withTypedBrief(result.actions, typedBrief);
+            if (typedBrief)
+              result.actions = withTypedBrief(result.actions, typedBrief, this.ports.briefAnyCard?.(request) ?? false);
             // The research notes this request carried are "sent before" for the next round (they go last when the budget is short).
             // Only a reply that came back counts: a request that failed read nothing, so a retry still owes them.
             for (const id of request.context.research?.sent ?? []) this.ports.researchSent().add(id);

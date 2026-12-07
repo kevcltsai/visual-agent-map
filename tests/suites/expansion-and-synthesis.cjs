@@ -3301,3 +3301,19 @@ integrationTest('a tree root integrated on a map with a final question marks its
   await done.view.integrateChildren(done.parent, done.options(), 'Integrate', () => {}, m => assert.fail(m));
   assert.doesNotMatch(sourcesText(done.contexts[0]), /placeholder summary/, 'a researched child is never marked');
 });
+integrationTest('final question N2: a child whose research failed but whose earlier note stays (status error, detail present) is not marked as a placeholder; the same child with an empty detail is', async () => {
+  const run = async detail => {
+    const f = await backgroundSynthesisFixture(async () => f.draftResult);
+    const child = f.view.map.nodes.find(item => item.parentId === f.parent.id);
+    await f.repo.updateNote(child.path, { status: 'error', summary: 'Child summary', detail });
+    const question = await f.repo.createNote('Which one?', 'model-a', f.view.map, f.view.path, 'workspace'); f.view.map.nodes.push(question);
+    await f.repo.saveMap(f.view.path, f.view.map);
+    await f.repo.updateNote(question.path, { prompt: 'Which one should I choose?' }); await f.repo.writeTopicKind(question.path, 'conclusion');
+    f.view.notes = new Map(await Promise.all(f.view.map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)])));
+    assert.equal(f.view.isFinalQuestionId(question.id), true);
+    await f.view.integrateChildren(f.parent, f.options(), 'Integrate', () => {}, m => assert.fail(m));
+    return sourcesText(f.contexts[0]);
+  };
+  assert.doesNotMatch(await run('Earlier finding.'), /placeholder summary/, 'real content is not labelled a placeholder');
+  assert.match(await run(''), /\[unresearched\] placeholder summary, not researched/, 'an empty detail still is');
+});

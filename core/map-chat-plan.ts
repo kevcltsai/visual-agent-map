@@ -83,15 +83,24 @@ export const BRIEF_MAX_CHARS = 2_000;
 
 /**
  * A reply that creates the final-question card (a root `conclusion` with no brief) gets the user's own typed message as its brief:
- * the first such card only. Pure; the caller says when the message may be used (see the view's `briefFallback`).
+ * the first such card only. With `anyCard` (the reply answers the first message of an empty map) every such card qualifies; otherwise
+ * only a card the same reply links with `derives_from` (a plain conclusion card the user asked for must not become a final question).
+ * Pure; the caller says when the message may be used (see the view's `briefFallback`).
  */
-export function withTypedBrief(actions: readonly MapChatAction[], typed: string): MapChatAction[] {
+export function withTypedBrief(actions: readonly MapChatAction[], typed: string, anyCard = true): MapChatAction[] {
   const brief = typed.trim().slice(0, BRIEF_MAX_CHARS);
   if (!brief) return [...actions];
+  const derived = new Set<string>();
+  for (const action of actions)
+    if (action.kind === "add_relation" && action.relationKind === "derives_from") {
+      derived.add(action.fromId);
+      derived.add(action.toId);
+    }
   let used = false;
   return actions.map(action => {
     if (used || action.kind !== "add_child" || action.parentId || action.topicKind !== "conclusion" || action.question)
       return action;
+    if (!anyCard && !(action.ref && derived.has(`new:${action.ref}`))) return action;
     used = true;
     return { ...action, question: brief };
   });

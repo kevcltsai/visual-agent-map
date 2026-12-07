@@ -1780,6 +1780,7 @@ export const en = {
   "ui.map_chat_fail_unknown": "this step could not be completed",
   "ui.map_chat_skip_topic_gone": "the topic is no longer on the map",
   "ui.map_chat_skip_find_failed": "the text to replace was not found exactly once",
+  "ui.map_chat_skip_edit_reaches_outside": "the edit would change a picture, tag or link outside the replaced text",
   "ui.map_chat_skip_unsafe_mermaid": "the edit would add a diagram that is not allowed",
   "ui.map_chat_skip_invalid_mermaid": "the edit would add a diagram with a syntax error",
   "ui.map_chat_skip_file_missing": "the file does not exist",

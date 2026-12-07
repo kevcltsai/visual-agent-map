@@ -1674,6 +1674,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_fail_unknown": "这一步无法完成",
   "ui.map_chat_skip_topic_gone": "议题已不在心智图上",
   "ui.map_chat_skip_find_failed": "要替换的文字没有刚好出现一次",
+  "ui.map_chat_skip_edit_reaches_outside": "这个修改会动到被替换文字以外的图片、标签或链接",
   "ui.map_chat_skip_unsafe_mermaid": "这个修改会加入不被允许的图表",
   "ui.map_chat_skip_invalid_mermaid": "这个修改会加入语法错误的图表",
   "ui.map_chat_skip_file_missing": "文件不存在",

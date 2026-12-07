@@ -118,7 +118,7 @@ const WEB_TARGET = /:|^\s*\/\//;
  * `!` is escaped, so it reads as `!` and a link and loads nothing.
  */
 function neutralizeImages(text: string, webImages: boolean): string {
-  const embeds = text.replace(/(\\*)!\[\[([^\]\n]*)\]\]/g, (match, slashes: string, inner: string) =>
+  const embeds = text.replace(/(\\*)!\[\[((?:(?!!\[\[)[^\]\n])*)\]\]/g, (match, slashes: string, inner: string) =>
     slashes.length % 2 || !WEB_TARGET.test(inner.split("|")[0]) ? match : `${slashes}\\![[${inner}]]`
   );
   return webImages
@@ -362,6 +362,8 @@ interface Change {
   text: string;
   from: number;
   to: number;
+  /** A `]:` after other text than a list, quote or callout mark on its line: no definition starts there. */
+  plainText?: boolean;
 }
 
 /** The end of the next line after the one that ends at `lineEnd` that is not blank (the text end when none). */
@@ -404,7 +406,17 @@ function pictureEnd(text: string, start: number): number {
   const limit = paragraphEnd(text, start);
   WIKI_AT.lastIndex = start;
   const embed = WIKI_AT.exec(text);
-  if (embed) return start + embed[0].length;
+  if (embed) {
+    // A `(…)`, `[…]` or `:` right after it belongs to the construct: an edit that writes it is judged with the embed.
+    const after = start + embed[0].length;
+    const group =
+      text[after] === "("
+        ? closeAfter(text, after + 1, "(", ")", limit)
+        : text[after] === "["
+          ? closeAfter(text, after + 1, "[", "]", limit)
+          : -1;
+    return group >= 0 ? group : text[after] === ":" ? after + 1 : after;
+  }
   const alt = closeAfter(text, start + 2, "[", "]", limit);
   if (alt < 0) return limit;
   const after = text[alt];
@@ -424,6 +436,9 @@ function tagEnd(text: string, at: number): number {
   return close >= 0 && close < limit ? close + 1 : limit;
 }
 
+/** What may stand before a definition's `[` on its line: indent and list, quote or callout marks. */
+const CONTAINER_MARKS = /^[ \t>\-*+\d.)]*$/;
+
 /** `a[0` before its `]`: a definition's `[` opens a block, so one right after a letter or digit is never one (Python `if a[0]:`). */
 const CODE_INDEX = /[\p{L}\p{N}_]\[[^[\]\\]*$/u;
 
@@ -436,7 +451,8 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
     const start = (match.index ?? 0) + match[1].length;
     WIKI_AT.lastIndex = start;
     const embed = WIKI_AT.exec(text);
-    const cutEmbed = !!embed && EMBED_CUTTER.test(embed[0]);
+    // An empty `![[]]` is no embed to Obsidian: its target runs on to a later `]]`.
+    const cutEmbed = !!embed && (EMBED_CUTTER.test(embed[0]) || !embed[0].slice(3, -2).trim());
     const webEmbed = !!embed && WEB_TARGET.test(embed[0].slice(3, -2).split("|")[0]);
     if (embed && !cutEmbed && !webEmbed && !/[([:]/.test(text[start + embed[0].length] ?? "")) continue;
     const image = cutEmbed || webEmbed ? null : inlineImageAt(text, start);
@@ -445,7 +461,8 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
       keep = allowedAddress(image.address, given) && !cuttable(text, start, image, keptPictures);
       if (keep) keptPictures.push([start, start + image.construct.length]);
       else keep = !!old && hasLive(old, image.construct);
-    } else if (webEmbed) keep = !!old && !!embed && hasLive(old, embed[0]);
+    } else if (webEmbed && !cutEmbed && embed && !/[([:]/.test(text[start + embed[0].length] ?? ""))
+      keep = !!old && hasLive(old, embed[0]);
     else {
       const reference = old ? matchAt(REFERENCE_IMAGE, text, start) : null;
       const after = text[start + (reference?.[0].length ?? 0)];
@@ -470,15 +487,19 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
     if (keepsTag(text, at, given, old)) continue;
     changes.push({ start: at, end: at + 1, text: "<\u200b", from: at, to: tagEnd(text, at) });
   }
+  const oldLines = old === undefined ? null : new Set(old.split("\n"));
   // A link definition can give a reference-style picture its address: no `]:` is ever written as one (a footnote `[^name]:` at a line start is not a link definition, nor is an index such as `if a[0]:`).
   for (let lineStart = 0; lineStart <= text.length;) {
     const newline = text.indexOf("\n", lineStart);
     const lineEnd = newline < 0 ? text.length : newline;
     const line = text.slice(lineStart, lineEnd);
     const skip = /^\[\^[A-Za-z0-9_-]+\]:/.exec(line)?.[0].length ?? 0;
+    // A whole line of the user's old text with an address on it stays (its label is on this line).
+    const oldLine = !!oldLines?.has(line) && line.indexOf("[") >= 0;
     for (let at = line.indexOf("]:", skip); at >= 0; at = line.indexOf("]:", at + 2))
-      if (!CODE_INDEX.test(line.slice(0, at)))
+      if (!CODE_INDEX.test(line.slice(0, at)) && !(oldLine && line.slice(at + 2).trim()))
         changes.push({
+          plainText: line.lastIndexOf("[", at) >= 0 && !CONTAINER_MARKS.test(line.slice(0, line.lastIndexOf("[", at))),
           start: lineStart + at,
           end: lineStart + at + 2,
           text: "]\\:",
@@ -533,6 +554,7 @@ export function guardEditedRange(
   // blocked `![` deleted, say) is refused.
   const live = new Set(guardChanges(old, given, undefined).map(change => old.slice(change.from, change.to)));
   for (const change of guardChanges(next, given, old)) {
+    if (change.plainText && !(change.start >= from && change.end <= to)) continue;
     if (change.start >= from && change.end <= to) inside.push(change);
     else if ((change.from < to && change.to > from) || !live.has(next.slice(change.from, change.to))) return null;
   }

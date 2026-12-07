@@ -1676,6 +1676,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_fail_unknown": "這一步無法完成",
   "ui.map_chat_skip_topic_gone": "議題已不在心智圖上",
   "ui.map_chat_skip_find_failed": "要取代的文字沒有剛好出現一次",
+  "ui.map_chat_skip_edit_reaches_outside": "這個修改會動到被取代文字以外的圖片、標籤或連結",
   "ui.map_chat_skip_unsafe_mermaid": "這個修改會加入不被允許的圖表",
   "ui.map_chat_skip_invalid_mermaid": "這個修改會加入語法錯誤的圖表",
   "ui.map_chat_skip_file_missing": "檔案不存在",

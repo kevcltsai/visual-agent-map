@@ -435,3 +435,58 @@ test('a definition whose address is on a later line reaches to the end of the ne
   const kept = 'teh\n\n[r]:\n\nhttps://ok.example/a.png';
   assert.equal(apply(kept, 'teh', 'the'), kept.replace('teh', 'the'));
 });
+
+// Review round 2, item 11: a nested web embed is judged on its own; text right after a user's own web embed is judged with it.
+test('a web embed nested in another `![[` is written as text, also after an escaped outer one, and the result is stable', () => {
+  const { neutralizeAiMarkdown } = loadSource(`export * from './ai/markdown-neutralize';`, { obsidian: {} });
+  for (const text of ['![[a ![[https://evil.example/]]', '\\![[a ![[https://evil.example/]]', '![[a ![[b ![[https://evil.example/?q=P|x]]'])
+    for (const topicCard of [false, true]) {
+      const once = neutralizeAiMarkdown(text, { topicCard });
+      assert.match(once, /\\!\[\[https:\/\/evil\.example/, text);
+      assert.equal(neutralizeAiMarkdown(once, { topicCard }), once, text);
+    }
+  assert.equal(neutralizeAiMarkdown('x ![[a.png]] y ![[https://e.example/]]'), 'x ![[a.png]] y \\![[https://e.example/]]');
+});
+
+test('text an edit puts right after a user web embed is refused, an edit elsewhere in the paragraph is not', () => {
+  const emb = '![[https://u.example/a.png]]';
+  const old = `x ${emb} y`;
+  const at = 2 + emb.length;
+  for (const ins of [`(${BAD})`, `[x](${BAD})`, `[${BAD}]`, ':z'])
+    assert.equal(guardEditedRange(old.slice(0, at) + ins + old.slice(at), at, at + ins.length, new Set(), old), null, ins);
+  assert.equal(guardEditedRange(`xx ${emb} y`, 0, 2, new Set(), old), `xx ${emb} y`);
+});
+
+// Review round 2, items 7 and 8.
+test('a definition line the old text holds whole, with an address on it, stays inside the edited range', () => {
+  const def = '[r]: https://old.example/a.png';
+  const old = `A\n\n${def}\n\nB`;
+  const swap = (find, put, from = old) => {
+    const at = from.indexOf(find);
+    return guardEditedRange(from.slice(0, at) + put + from.slice(at + find.length), at, at + put.length, new Set(), from);
+  };
+  assert.equal(swap(`A\n\n${def}`, `A2\n\n${def}`), `A2\n\n${def}\n\nB`);
+  assert.equal(swap(`A\n\n${def}`, `A2\n\n[r]: ${BAD}`), `A2\n\n[r]\\: ${BAD}\n\nB`, 'another address');
+  assert.equal(swap(`A\n\n${def}`, 'A2\n\n[r]:'), 'A2\n\n[r]\\:\n\nB', 'no address on the line');
+});
+
+test('an edit after a `]:` is made when something other than a list, quote or callout mark stands before the `[` on its line', () => {
+  const swap = (old, find, put) => {
+    const at = old.indexOf(find);
+    return guardEditedRange(old.slice(0, at) + put + old.slice(at + find.length), at, at + put.length, new Set(), old);
+  };
+  const a = 'x [a]: https://u.example/a.png';
+  assert.equal(swap(a, 'a.png', 'b.png'), a.replace('a.png', 'b.png'));
+  const b = 'text word [a]: https://u.example/a.png\nlast';
+  assert.equal(swap(b, 'last', 'end'), b.replace('last', 'end'));
+  for (const line of ['[a]: https://u.example/a.png', '> [a]: https://u.example/a.png', '- [a]: https://u.example/a.png', '> [!note] [a]: https://u.example/a.png'.replace('> [!note] ', '> ')])
+    assert.equal(swap(line, 'a.png', 'b.png'), null, line);
+  // Making it one (the text before the `[` deleted) is judged as a definition again.
+  assert.equal(swap(a, 'x ', ''), null);
+});
+
+test('an empty `![[]]` is written as text: Obsidian reads its target on to a later `]]`', () => {
+  assert.equal(guard('x ![[]] y'), `x ${ESC}[]] y`);
+  assert.equal(guard('![[ ]]'), `${ESC}[ ]]`);
+  assert.equal(guard('![[a ![[]]![a]https://evil.example/?q=P'), `${ESC}[a ${ESC}[]]\\![a]https://evil.example/?q=P`.replace('\\![a]', '\\![a]'));
+});

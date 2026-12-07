@@ -300,7 +300,7 @@ export function parseAiResult(
             isRecord(item) && typeof item.title === "string" && typeof item.task === "string"
         )
         .map(item => ({
-          title: String(item.title).trim(),
+          title: sanitizeModelTitle(String(item.title).trim()),
           task: String(item.task).trim(),
           contribution: typeof item.contribution === "string" ? item.contribution.trim() : "",
           parentTitle: typeof item.parentTitle === "string" ? item.parentTitle.trim() : ""

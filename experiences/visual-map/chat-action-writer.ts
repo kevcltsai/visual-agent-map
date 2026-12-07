@@ -662,7 +662,7 @@ export class ChatActionWriter {
         });
         const next = guardEditedRange(taken, at, Math.max(at, taken.length - tail), given, source.text);
         // An edit the guard would have to change outside its own text (a picture, tag or definition that reaches into it) is not made.
-        if (next === null) return skipped("ui.map_chat_skip_find_failed");
+        if (next === null) return skipped("ui.map_chat_skip_edit_reaches_outside");
         // Only the mermaid blocks the edit adds are judged (allow-list, then parser); what the note already had stays as it is.
         const added = addedMermaidBlocks(source.text, next);
         if (added.some(block => block.unsafe)) return skipped("ui.map_chat_skip_unsafe_mermaid");

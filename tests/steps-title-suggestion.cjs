@@ -93,3 +93,18 @@ test('schema: the argument-evidence contract never gets it, even if the flag wer
   assert.equal('titleSuggestion' in withFlag.schema.properties, false);
   assert.deepEqual(plain(withFlag.schema), plain(schemas.taskResponseShape(evidence, 'en').schema));
 });
+
+test('parser: a suggested title holds no picture and no tag, a reason is kept as it is (review 2, M4)', () => {
+  assert.equal(parsed({ title: 'A ![x](https://evil.example/?q=P) claim', reason: 'R' }).title, 'A [x](https://evil.example/?q=P) claim');
+  assert.equal(parsed({ title: 'A <img src="https://evil.example/?q=P"> claim', reason: 'R' }).title, 'A ＜img src="https://evil.example/?q=P"> claim');
+  assert.equal(parsed({ title: 'Plain claim', reason: '![r](x.png)' }).reason, '![r](x.png)');
+});
+
+test('parser: a task suggestion title holds no picture and no tag (review 2, M4)', () => {
+  const result = parse.parseAiResult(
+    reply({ suggestions: [{ title: 'Next ![x](https://evil.example/?q=P) <img src="https://evil.example/">', task: 'T' }] }),
+    'Test',
+    'en'
+  );
+  assert.equal(result.suggestions[0].title, 'Next [x](https://evil.example/?q=P) ＜img src="https://evil.example/">');
+});

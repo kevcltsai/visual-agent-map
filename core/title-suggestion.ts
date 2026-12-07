@@ -1,4 +1,4 @@
-import { titleProblem } from "./title-safety";
+import { sanitizeModelTitle, titleProblem } from "./title-safety";
 
 /** A reply's corrected claim-title and the one-sentence reason (what the model gave, after cleaning). */
 export interface TitleSuggestionReply {
@@ -28,7 +28,7 @@ export function readTitleSuggestionReply(value: unknown): TitleSuggestionReply |
   const cleanReason = Array.from(oneLine(reason)).slice(0, REASON_MAX).join("").trim();
   if (!cleanTitle || !cleanReason) return undefined;
   if (Array.from(cleanTitle).length > TITLE_MAX || titleProblem(cleanTitle)) return undefined;
-  return { title: cleanTitle, reason: cleanReason };
+  return { title: sanitizeModelTitle(cleanTitle), reason: cleanReason };
 }
 
 /** The suggestion to store for a note whose current title is `currentTitle`; undefined for none, the same title, or a question title. */

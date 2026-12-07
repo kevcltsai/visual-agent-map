@@ -1032,3 +1032,12 @@ test('chat title: a title the model wrote loses `![` and tag starts; a typed nam
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../experiences/visual-map/chat-action-writer.ts'), 'utf8');
   assert.equal(/sanitizeGeneratedTitle/.test(source), false, 'the writer cleans model titles only with sanitizeModelTitle');
 });
+
+test('chat action writer: an edit the guard refuses says so, not that the text was missing (review 2, M6)', async () => {
+  const text = 'see ![a](https://u.example/a.png) here';
+  const w = world({ files: { 'notes/x.md': text } });
+  const baseline = w.baseline({ mdHashes: { 'notes/x.md': contentHash(text) } });
+  const { outcome } = await apply(w, { kind: 'edit_md_file', path: 'notes/x.md', find: 'a.png', replace: '?q=P' }, baseline);
+  assert.deepEqual(outcome, skippedOutcome('ui.map_chat_skip_edit_reaches_outside'));
+  assert.equal(w.files.get('notes/x.md'), text);
+});

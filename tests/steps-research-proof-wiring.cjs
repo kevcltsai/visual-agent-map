@@ -566,7 +566,7 @@ test('unchanged: a quote that holds a link and a refused quote are counted; prob
   assert.equal(proofOf(link).unchanged, 1, 'a link in the quote');
   assert.equal(link.raw(), link.log.rawAtProof);
   const refused = await unchangedOf({ proof: () => proofReply(check({ sources: [SA], quote: 'Not in the note at all.' })), fix: () => fixReply() });
-  assert.equal(proofOf(refused).unchanged, 0, 'a quote that is not in the note is ignored, not counted');
+  assert.equal(proofOf(refused).unchanged, 1, 'a quote that is not in the note changes nothing and is counted');
   const detail = `${MANY.join('\n\n')}`;
   const wording = await sourced({ detail, script: { proof: () => proofReply(...MANY.slice(0, 6).map((quote, i) => check({ id: `F${i}`, kind: 'fluency', quote, sources: [], suggestion: 'shorter' }))), fix: () => ({ edits: MANY.slice(0, 5).map((quote, i) => ({ id: `F${i}`, chapter: 2, quote, replacement: quote.replace('stands here', 'holds') })) }) } });
   await wording.run();

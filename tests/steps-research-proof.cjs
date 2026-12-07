@@ -50,7 +50,7 @@ test('a problem on a sentence citing an unreadable source is not checked, not a 
   const proof = step.reviewNoteProof({ checks: [raw({ quote }), raw({ id: 'C2', kind: 'consistency', quote: 'Two plus two is five.' }), raw({ id: 'C3', kind: 'fluency', quote: 'Two plus two is five.' })], prior: [] }, parts, sources, cite(parts));
   assert.equal(proof.problems, 3, 'every reported problem counts, the unchecked one too');
   assert.equal(proof.unverified, 0);
-  assert.deepEqual(plain(proof.targets.map(t => t.id)), ['C2', 'C3']);
+  assert.deepEqual(plain(proof.targets.map(t => t.id)), ['C3'], 'the contradiction cites nothing and a source of the note was not read');
   assert.equal(proof.unreadable, 1);
 });
 
@@ -100,7 +100,7 @@ const cases = [
   ['a footnote of a cut source', ['', `It has 12 floors.[^n]\n\n[^n]: [a](${A})`], [status(A, 'cut')], 'It has 12 floors.', 0],
   ['two sources, one unreadable', ['', `It has 12 floors.[^1][^2]\n\n[^1]: ${B}\n[^2]: ${A}`], [status(B, 'read'), status(A, 'unreadable')], 'It has 12 floors.', 0],
   ['a local document name', ['', 'It has 12 floors. [[Guide]]'], [{ id: 'S', path: 'Refs/Guide.md', status: 'cut', text: 'x' }], 'It has 12 floors.', 0],
-  ['the summary, citing nothing, while a source is unreadable', ['The tower was built in 1530.', `It has 12 floors.[^1]\n\n[^1]: ${A}`], [status(A, 'unreadable'), status(B, 'read')], 'The tower was built in 1530.', 1],
+  ['the summary, citing nothing, while a source is unreadable', ['The tower was built in 1530.', `It has 12 floors.[^1]\n\n[^1]: ${A}`], [status(A, 'unreadable'), status(B, 'read')], 'The tower was built in 1530.', 0],
   ['a sentence citing only a readable, complete source', ['', `It has 12 floors.[^1]\n\n[^1]: ${B}\n\nAnother line [a](${A})`], [status(B, 'read'), status(A, 'unreadable')], 'It has 12 floors.', 1]
 ];
 for (const [name, parts, sources, quote, changed] of cases)
@@ -127,7 +127,7 @@ test('a footnote mark followed by a colon inside a sentence is a citation; only 
   assert.deepEqual(shortcut, { urls: [A], docs: [], unresolved: false }, 'a shortcut reference followed by a colon is a citation');
 });
 
-test('a consistency problem needs every citation of its line read completely; a line that cites nothing needs none', () => {
+test('a consistency problem needs every citation of its line read completely; a line that cites nothing needs every source of the note', () => {
   const quote = 'It has 12 floors.';
   const cited = ['', `${quote} [a](${A})\n\nTwo plus two is five.`];
   const one = (sources, text = quote) => step.reviewNoteProof({ checks: [raw({ kind: 'consistency', quote: text, sources: [] })], prior: [] }, cited, sources, cite(cited));
@@ -135,7 +135,10 @@ test('a consistency problem needs every citation of its line read completely; a 
   assert.equal(one([status(A, 'cut')]).targets.length, 0);
   assert.equal(one([status(A, 'unreadable')]).problems, 1);
   assert.equal(one([status(A, 'read')]).targets.length, 1, 'read completely, no named source needed');
-  assert.equal(one([status(A, 'unreadable')], 'Two plus two is five.').targets.length, 1, 'cites nothing');
+  assert.equal(one([status(A, 'unreadable')], 'Two plus two is five.').targets.length, 0, 'cites nothing, a source was not read');
+  assert.equal(one([status(A, 'read')], 'Two plus two is five.').targets.length, 1, 'cites nothing, every source was read');
+  const none = ['', 'Two plus two is five.'];
+  assert.equal(step.reviewNoteProof({ checks: [raw({ kind: 'consistency', quote: none[1], sources: [] })], prior: [] }, none, [], cite(none)).targets.length, 1, 'a note with no sources');
 });
 
 test('B1: a sentence of a readable source that the proofreader finds wrong is still a problem to fix; an unverifiable sentence only counts', () => {
@@ -144,12 +147,12 @@ test('B1: a sentence of a readable source that the proofreader finds wrong is st
   const wrong = step.reviewNoteProof({ checks: [raw({ quote: 'Built in 1530.', sources: [B] })], prior: [] }, parts, sources, cite(parts));
   assert.deepEqual(plain(wrong.targets.map(t => t.id)), ['C1']);
   assert.equal(unverifiable(parts, sources, 'Plain claim.').unverified, 1);
-  // A problem on a sentence that cites no source stays a problem even when another source is unreadable.
+  // A sentence that cites nothing may rest on the source that was not read: it is not changed.
   const mixed = step.reviewNoteProof({ checks: [raw({ quote: 'Plain claim.', sources: [B] })], prior: [] }, parts, [...sources, status(A, 'unreadable')], cite(parts));
-  assert.equal(mixed.targets.length, 1);
+  assert.deepEqual([mixed.targets.length, mixed.problems], [0, 1]);
 });
 
-test('rule 3: a cut source never backs a change; a problem must name a read source; contradiction and fluency need none', () => {
+test('rule 3: a cut source never backs a change; a problem must name a read source; a contradiction names none but needs the sources read', () => {
   const parts = ['', `It has 12 floors. [a](${A})\n\nTwo plus two is five.`];
   const cut = [status(A, 'cut')];
   const review = (check, sources) => plain(step.reviewNoteProof({ checks: [check], prior: [] }, parts, sources, cite(parts)));
@@ -157,7 +160,48 @@ test('rule 3: a cut source never backs a change; a problem must name a read sour
   assert.equal(review(raw({ quote: 'It has 12 floors.', verdict: 'unverifiable', sources: [A] }), cut).targets.length, 0);
   assert.equal(review(raw({ quote: 'It has 12 floors.', sources: [A] }), [status(A, 'read')]).targets.length, 1);
   assert.equal(review(raw({ quote: 'It has 12 floors.', sources: [] }), [status(A, 'read')]).targets.length, 0, 'names no source');
-  assert.equal(review(raw({ quote: 'Two plus two is five.', kind: 'consistency', sources: [] }), cut).targets.length, 1);
+  assert.equal(review(raw({ quote: 'Two plus two is five.', kind: 'consistency', sources: [] }), cut).targets.length, 0);
+  assert.equal(review(raw({ quote: 'Two plus two is five.', kind: 'consistency', sources: [] }), [status(A, 'read')]).targets.length, 1);
+});
+
+test('a line that cites nothing is not changed on the strength of another source while one of the note was not read', () => {
+  const claim = '勞保普通事故費率為 11.5%';
+  const notes = [
+    [`${claim}。`, `${claim}[^1]。\n\n舊費率見[^2]。`, 1],
+    ['', `> [!summary] 重點\n> ${claim}。\n\n依公告[^1]，另見[^2]。`, 2],
+    ['', `依勞保局公告[^1]：\n- ${claim}。\n\n另見[^2]。`, 2],
+    ['', `${claim}。\n（來源見[^1]）\n\n另見[^2]。`, 2],
+    ['', `${claim} [1]。\n\n另見[^1][^2]。`, 2]
+  ];
+  for (const [summary, body, chapter] of notes) {
+    const parts = [summary, `${body}\n\n[^1]: ${A}\n[^2]: ${B}`];
+    for (const kind of ['fact', 'number', 'citation', 'consistency']) {
+      const of = first => step.reviewNoteProof({ checks: [raw({ kind, chapter, quote: claim, sources: [B] })], prior: [] }, parts, [status(A, first), status(B, 'read')], cite(parts));
+      assert.deepEqual([of('unreadable').targets.length, of('unreadable').problems], [0, 1], `${kind}: ${body}`);
+      assert.equal(of('read').targets.length, 1, `${kind}, all read: ${body}`);
+    }
+  }
+});
+
+test('every problem and every unverifiable item of the reply is counted, also the ones the program throws out', () => {
+  const parts = ['Short summary.', 'One 5 of [^2] two.'];
+  const count = (...checks) => { const proof = step.reviewNoteProof({ checks, prior: [] }, parts, [], cite(parts)); return [proof.problems, proof.unverified]; };
+  assert.deepEqual(count(raw({ quote: 'One 5 of two.' })), [1, 0], 'the footnote mark left out of the quote');
+  assert.deepEqual(count(raw({ quote: 'Short summary.', chapter: 2 })), [1, 0], 'the wrong part');
+  assert.deepEqual(count(raw({ quote: 'Short summary.', chapter: 1 }), raw({ quote: 'Short summary.', chapter: 1 })), [2, 0], 'a repeated id');
+  assert.deepEqual(count(raw({ quote: 'Short summary.', chapter: 1, problem: '' })), [1, 0], 'no problem text');
+  assert.deepEqual(count(raw({ quote: 'Short summary.', chapter: 1, kind: 'consistency', verdict: 'unverifiable' })), [0, 1]);
+  assert.deepEqual(count(raw({ quote: 'Elsewhere.', verdict: 'unverifiable' })), [0, 1]);
+});
+
+test('a wording fix keeps the numbers of its sentence, in their order', () => {
+  const quote = '費率由 10.5% 調高到 11.5%。';
+  const parts = ['', quote];
+  const proof = step.reviewNoteProof({ checks: [raw({ kind: 'fluency', quote, suggestion: '寫成 9.5%' })], prior: [] }, parts, [], cite(parts));
+  const fixed = replacement => step.applyNoteProof({ summary: '', detail: quote }, parts, proof, [{ id: 'C1', chapter: 2, quote, replacement }]).fixed;
+  assert.equal(fixed('費率由 11.5% 調低到 10.5%。'), 0);
+  assert.equal(fixed('費率由 10.5% 調高到 9.5%。'), 0);
+  assert.equal(fixed('費率從 10.5% 升到 11.5%。'), 1);
 });
 
 // ---- noteCitations ------------------------------------------------------------------------------------------------------------

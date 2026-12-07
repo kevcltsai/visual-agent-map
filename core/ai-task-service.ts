@@ -610,7 +610,8 @@ export class AiTaskService {
       // After the count repair, so the repair never sees (or rewrites) the fetched text.
       // Every reader-facing reply passes here: a block the model wrote under the VAM label is never kept as the program's.
       if (ownsFullText) {
-        const opened = fullText ? pagesOpened : [];
+        // A search-only run carries private documents: an address the model opened is never requested.
+        const opened = fullText && !context.searchOnly ? pagesOpened : [];
         let files = this.options.fetchPage && opened.length ? await fetchFullTexts(opened, this.options.fetchPage) : [];
         // A top reply is put above the old Detail, which keeps its blocks: only files it does not have yet are added.
         const top = input.updateMode === "top";

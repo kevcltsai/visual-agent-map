@@ -151,9 +151,9 @@ export interface NoteProof {
   targets: AiFixTarget[];
   /** The ids of the targets that are only about wording (fluency): fixing them changes no fact. */
   wording: string[];
-  /** Every problem the proofreader reported (quote in the note), also the ones the program ignores; what is not fixed is left unchanged. */
+  /** Every problem of the reply, also the ones the program ignores (a quote that is not in the note, a repeated id); what is not fixed is left unchanged. */
   problems: number;
-  /** Fact, number and citation checks the proofreader reported as unverifiable. Nothing is written to the note for them. */
+  /** Every check of the reply that is unverifiable, fluency aside. Nothing is written to the note for them. */
   unverified: number;
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send). */
   unreadable: number;
@@ -167,8 +167,9 @@ const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
  * - a fact, number or citation problem needs a reply that names at least one source, every source it names and every citation of the
  *   sentence (resolved) read completely; a cut source never backs a change. A name is a source's id (S1, S2, …) or its address
  *   (compared in the form `safeHref` gives); a name that matches no source blocks.
- * - a consistency problem needs every citation of its line resolved and read completely (a line that cites nothing needs none, and no
- *   named source).
+ * - a line that cites nothing (the summary, a callout, a list under a cited sentence) can rest on any source of the note, so there every
+ *   source of the note must be read completely.
+ * - a consistency problem needs the same, but no named source.
  * - a fluency problem needs none.
  * An unverifiable check changes nothing; it is only counted.
  */
@@ -186,15 +187,11 @@ export function reviewNoteProof(
   const kept: { check: AiCheck; verdict: NoteVerdict }[] = [];
   let facts = 0;
   let fluency = 0;
-  let problems = 0;
-  let unverified = 0;
   for (const check of review.checks) {
-    if (check.verdict === "problem") problems++;
     if (check.kind === "fluency") {
       if (check.verdict === "problem" && ++fluency <= NOTE_PROOF_MAX_FLUENCY) kept.push({ check, verdict: "problem" });
       continue;
     }
-    if (check.verdict === "unverifiable" && check.kind !== "consistency") unverified++;
     if (check.verdict !== "problem" || ++facts > NOTE_PROOF_MAX_FACTS) continue;
     const cited = citations.of(check.chapter ?? 1, check.quote);
     const resolved = sourcesOf(cited, sources);
@@ -207,15 +204,15 @@ export function reviewNoteProof(
     );
     const evidence =
       !cited.unresolved &&
-      resolved.every(backs) &&
+      (resolved.length ? resolved : sources).every(backs) &&
       (check.kind === "consistency" || (named.length > 0 && named.every(backs)));
     if (evidence) kept.push({ check, verdict: "problem" });
   }
   return {
     targets: fixTargetsOf(kept.map(item => item.check)).filter(target => !LINK_IN_QUOTE.test(target.quote)),
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
-    problems,
-    unverified,
+    problems: raw.checks.filter(check => check.verdict === "problem").length,
+    unverified: raw.checks.filter(check => check.verdict === "unverifiable" && check.kind !== "fluency").length,
     unreadable: sources.filter(source => source.status !== "read").length
   };
 }
@@ -323,9 +320,10 @@ export async function runNoteFix(aiCalls: AiCalls, request: NoteFixRequest, run:
   );
 }
 
-/** A replacement adds nothing: it stays near the length of its quote and every number in it is already in the quote or the problem text. */
-function addsNothing(edit: RawAiEdit, target: AiFixTarget): boolean {
+/** A replacement adds nothing: it stays near the length of its quote and every number in it is already in the quote or the problem text. A wording fix keeps the quote's numbers, in their order. */
+function addsNothing(edit: RawAiEdit, target: AiFixTarget, wording: boolean): boolean {
   if (edit.replacement.length > target.quote.length * 1.5 + 20) return false;
+  if (wording) return numbersIn(edit.replacement).join(" ") === numbersIn(target.quote).join(" ");
   const known = new Set(numbersIn(`${target.quote}\n${target.problem}\n${target.suggestion}`));
   return numbersIn(edit.replacement).every(number => known.has(number));
 }
@@ -351,7 +349,7 @@ export function applyNoteProof(
     const targets = proof.targets.filter(target => (target.chapter ?? 1) === chapter);
     const valid = edits.filter(edit => {
       const target = targets.find(item => item.id === edit.id);
-      return !!target && edit.quote === target.quote && addsNothing(edit, target);
+      return !!target && edit.quote === target.quote && addsNothing(edit, target, proof.wording.includes(target.id));
     });
     const result = applyAiEdits(texts[chapter - 1], targets, valid, { shown: shown[chapter - 1] });
     texts[chapter - 1] = result.text;

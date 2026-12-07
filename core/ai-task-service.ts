@@ -292,6 +292,7 @@ export class AiTaskService {
       provider,
       providerLabel: provider === "claude" ? "Claude Code" : "Codex App Server",
       argumentEvidenceNeedIds: shape.argumentEvidenceNeedIds,
+      planFigureNames: shape.planFigureNames,
       treeProposals: shape.treeProposals
     });
 
@@ -455,7 +456,8 @@ export class AiTaskService {
         (context.mode ?? "task") === "task" && role === undefined && !input.countRepair
           ? [
               ...(context.videoMode === "off" ? [] : openedUrls),
-              ...videoUrlsInText(`${input.task}\n${input.userTexts ?? ""}`)
+              ...videoUrlsInText(`${input.task}\n${input.userTexts ?? ""}`),
+              ...videoUrlsInText(input.planUserText ?? "")
             ]
           : null;
       const filterVideos = async (detail: string, urls: readonly string[]): Promise<string> => {
@@ -567,6 +569,7 @@ export class AiTaskService {
         const given = [
           input.task,
           input.userTexts,
+          input.planUserText,
           ...(input.referenceGroups ?? []).flatMap(group => group.documents.map(document => document.content))
         ];
         const markers = (["zh-TW", "en"] as const).map(language => translateNote(language, "note.source_unverified"));
@@ -975,7 +978,11 @@ export class AiTaskService {
     let working = referenceBatches(context.referenceGroups ?? []);
     // The user's ask steers what is kept (a request for the sources' own text keeps it verbatim). A merge's task is the
     // merge contract, not an ask about the sources, so its rounds stay as they were.
-    const focus = context.mode === "merge" ? undefined : { title: context.title, task: context.task };
+    // A planned card's own share of the user's requirements goes with the task, so condensing still sees the user's own words.
+    const focus =
+      context.mode === "merge"
+        ? undefined
+        : { title: context.title, task: [context.task, context.planUserText].filter(Boolean).join("\n") };
     let round = 0;
     let sent = 0;
     while (true) {

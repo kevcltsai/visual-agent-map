@@ -61,6 +61,9 @@ import {
   DEFAULT_TASK,
   detailStructure,
   CONFLICT_RULE,
+  LABEL_ANCESTORS_PLAN,
+  PLAN_CONFLICT_RULE,
+  PLAN_TOP_VALUES,
   TITLE_CHECK,
   voiceBaseline,
   GENERAL_TASK,
@@ -73,13 +76,19 @@ import {
   LABEL_DETAIL_TOP,
   LABEL_FINDINGS,
   LABEL_MAP_TREE,
+  LABEL_PLAN_BRIEF,
   MAP_TREE_RULE,
   MERGE,
   omitEmptyDetailStructure,
   outputLanguage,
+  PLAN_BRIEF_RULES,
+  PLAN_FIGURES,
   RESEARCH_OUTLINE,
   SYNTHESIZE,
   SYNTHESIZE_FRESH,
+  SYNTHESIZE_PLAN,
+  SYNTHESIZE_PLAN_FRESH,
+  SYNTHESIZE_PLAN_TOP,
   SYNTHESIZE_TOP,
   textbookDetailStructure
 } from "./fragments";
@@ -441,10 +450,16 @@ export function assembleTaskPrompt(
       ? DECOMPOSE
       : step === "synthesize"
         ? updateMode === "top"
-          ? SYNTHESIZE_TOP
+          ? context.planBrief
+            ? SYNTHESIZE_PLAN_TOP
+            : SYNTHESIZE_TOP
           : updateMode === "fresh"
-            ? SYNTHESIZE_FRESH
-            : SYNTHESIZE
+            ? context.planBrief
+              ? SYNTHESIZE_PLAN_FRESH
+              : SYNTHESIZE_FRESH
+            : context.planBrief
+              ? SYNTHESIZE_PLAN
+              : SYNTHESIZE
         : step === "merge"
           ? MERGE
           : DEFAULT_TASK;
@@ -487,6 +502,15 @@ export function assembleTaskPrompt(
           : "")
       : inLanguage(JSON_CONTRACT, language);
   add(fixed(withProviderOutput(jsonContract, provider, language), "json-contract"));
+  // Research editor: the figures this card owns are reported in an optional `figures` array (the schema carries the field only then).
+  const figureNames = context.planFigureNames ?? [];
+  if (figureNames.length)
+    add(
+      fixed(
+        inLanguage(PLAN_FIGURES, language).replace("<<names>>", () => JSON.stringify([...figureNames])),
+        "plan-figures"
+      )
+    );
   if (wantsNotePreview(context))
     add(
       previewCoversExistingNote(context)
@@ -505,10 +529,17 @@ export function assembleTaskPrompt(
   // The writing baseline every voice shares follows the voice text.
   add(fixed(voiceBaseline(language), "voice-baseline"));
   // Only a merge update adds the conflict rule; top and fresh have their own mode text (the rest is unchanged).
+  // A planned run writes each figure once with this run's value, so it gets its own rule instead of the keep-both one.
+  const planned = !!context.planBrief;
   if ((isGeneral || step === "synthesize") && updateMode === "merge")
     add(
       fixed(inLanguage(modeFragment, language), "step"),
-      fixed(`\n\n${inLanguage(CONFLICT_RULE, language)}`, "conflict-rule")
+      fixed(`\n\n${inLanguage(planned ? PLAN_CONFLICT_RULE : CONFLICT_RULE, language)}`, "conflict-rule")
+    );
+  else if (planned && (isGeneral || step === "synthesize") && updateMode === "top")
+    add(
+      fixed(inLanguage(modeFragment, language), "step"),
+      fixed(`\n\n${inLanguage(PLAN_TOP_VALUES, language)}`, "plan-top-values")
     );
   else add(fixed(inLanguage(modeFragment, language), "step"));
   if (isGeneral && context.titleCheck) add(fixed(`\n\n${inLanguage(TITLE_CHECK, language)}`, "title-check"));
@@ -535,9 +566,11 @@ export function assembleTaskPrompt(
   if (mapTreeWanted(context)) add(fixed(inLanguage(MAP_TREE_RULE, language), "map-tree-rule"));
   if (outlineWanted(context)) add(fixed(inLanguage(RESEARCH_OUTLINE, language), "research-outline"));
   for (const guidance of visualGuidance(context, language)) add(fixed(guidance, "visual-guidance"));
+  if (context.planBrief) add(fixed(inLanguage(PLAN_BRIEF_RULES, language), "plan-brief-rules"));
   if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));
-  add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
+  // A planned run has read every summary in the plan: the card's old summary is left out and the ancestors are titles only.
+  if (!planned) add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
   const detailLabel = updateMode === "top" && (isGeneral || step === "synthesize") ? LABEL_DETAIL_TOP : LABEL_DETAIL;
   const hideDetail = step === "decompose" || (updateMode === "fresh" && (isGeneral || step === "synthesize"));
   add(input(!hideDetail ? `${inLanguage(detailLabel, language)}:\n${context.detail || none}` : "", "detail"));
@@ -561,10 +594,18 @@ export function assembleTaskPrompt(
     add(input(`${inLanguage(LABEL_SUMMARY_DIRECTION, language)}:\n${context.summaryDirections}`, "summary-directions"));
   if (context.anchorContext)
     add(input(`${inLanguage(LABEL_ANCHOR_CONTEXT, language)}:\n${context.anchorContext}`, "anchor-context"));
-  add(input(`${inLanguage(LABEL_ANCESTORS, language)}:\n${context.ancestors || none}`, "ancestors"));
+  add(
+    input(
+      planned
+        ? `${inLanguage(LABEL_ANCESTORS_PLAN, language)}:\n${context.ancestorPath || none}`
+        : `${inLanguage(LABEL_ANCESTORS, language)}:\n${context.ancestors || none}`,
+      "ancestors"
+    )
+  );
   if (mapTreeWanted(context)) add(input(`${inLanguage(LABEL_MAP_TREE, language)}:\n${context.mapTree}`, "map-tree"));
   if (step === "synthesize" && context.subtreeOutline)
     add(input(`${inLanguage(LABEL_SYNTHESIZE_OUTLINE, language)}:\n${context.subtreeOutline}`, "subtree-outline"));
+  if (context.planBrief) add(input(`${inLanguage(LABEL_PLAN_BRIEF, language)}:\n${context.planBrief}`, "plan-brief"));
   add(input(`${inLanguage(LABEL_TASK, language)}:\n${context.task}`, "task"));
 
   const segments: PromptSegment[] = [];

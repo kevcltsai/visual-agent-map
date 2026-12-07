@@ -18,6 +18,7 @@ import {
   removeSection
 } from "../../core/repository-note-body";
 import { LIVING_NODE_BEGIN, LIVING_NODE_END } from "../../core/living-node-region";
+import { withoutPlanRegions } from "../../core/research-plan-region";
 
 export const LIVING_READER_VIEW = "vam-living-node-reader";
 
@@ -252,7 +253,7 @@ export class LivingReaderView extends ItemView {
     try {
       let markdown = this.preview;
       if (this.tab === "official") {
-        const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+        const body = withoutPlanRegions(raw).replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
         markdown = decodeCalloutSections(body);
         markdown = removeSection(markdown, "Prompt");
         markdown = removeSection(markdown, "Rules");

@@ -6,7 +6,8 @@ import type {
   ArgumentEvidenceFigure,
   TreeProposalDraft,
   ArgumentEvidenceItem,
-  ArgumentEvidenceSecond
+  ArgumentEvidenceSecond,
+  PlanFigureReport
 } from "../../../ai/types";
 import { sanitizeModelTitle } from "../../title-safety";
 import { foldText, QUOTE_MAX, QUOTE_MIN } from "../../argument-map/source-proof";
@@ -181,6 +182,44 @@ export function parseArgumentEvidence(value: unknown, needIds: readonly string[]
   });
 }
 
+const PLAN_FIGURE_VALUE_MAX = 300;
+const PLAN_FIGURE_NOTE_MAX = 200;
+/** One line of at most `max` characters; a longer one ends after a whole clause, or at least never inside a number. */
+const oneLine = (value: string, max: number): string => {
+  const chars = Array.from(value.replace(/\s+/g, " ").trim());
+  const cut = chars.slice(0, max).join("");
+  if (chars.length <= max) return cut;
+  const clause = Math.max(cut.lastIndexOf("；"), cut.lastIndexOf(";"), cut.lastIndexOf("。"));
+  if (clause > 0) return cut.slice(0, clause);
+  return /[\d.,]/.test(chars[max]) ? cut.replace(/\d[\d.,]*$/, "") : cut;
+};
+
+/**
+ * The plan figures a research reply reported: only names the card owns, each once (the first wins), value and note on one clipped
+ * line, an entry without a text value dropped. Anything else (a missing, null or malformed list) gives nothing, never an error.
+ */
+function parsePlanFigures(value: unknown, owned: readonly string[]): PlanFigureReport[] {
+  if (!Array.isArray(value)) return [];
+  const names = new Set(owned);
+  const seen = new Set<string>();
+  const figures: PlanFigureReport[] = [];
+  for (const entry of value as unknown[]) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const item = entry as Record<string, unknown>;
+    if (typeof item.name !== "string" || typeof item.value !== "string") continue;
+    const name = item.name.trim();
+    const text = oneLine(item.value, PLAN_FIGURE_VALUE_MAX);
+    if (!names.has(name) || seen.has(name) || !text) continue;
+    seen.add(name);
+    figures.push({
+      name,
+      value: text,
+      note: typeof item.note === "string" ? oneLine(item.note, PLAN_FIGURE_NOTE_MAX) : ""
+    });
+  }
+  return figures;
+}
+
 const PROPOSAL_KINDS: readonly string[] = ["merge", "split", "move", "add"];
 const PROPOSAL_MAX = 3;
 const PROPOSAL_TITLE_CHARS = 120;
@@ -223,7 +262,8 @@ export function parseAiResult(
   label: string,
   language: ContentLanguage,
   argumentEvidenceNeedIds?: readonly string[],
-  treeProposals = false
+  treeProposals = false,
+  planFigureNames?: readonly string[]
 ): AiResult {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, "")
@@ -236,6 +276,7 @@ export function parseAiResult(
     visualReferences?: unknown;
     preview?: unknown;
     argumentEvidence?: unknown;
+    figures?: unknown;
     treeProposals?: unknown;
     titleSuggestion?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
@@ -245,6 +286,7 @@ export function parseAiResult(
     visualReferences?: unknown;
     preview?: unknown;
     argumentEvidence?: unknown;
+    figures?: unknown;
     treeProposals?: unknown;
     titleSuggestion?: unknown;
   };
@@ -302,7 +344,8 @@ export function parseAiResult(
     ...previewResult(parsed.preview),
     ...(argumentEvidenceNeedIds
       ? { argumentEvidence: parseArgumentEvidence(parsed.argumentEvidence, argumentEvidenceNeedIds) }
-      : {})
+      : {}),
+    ...(planFigureNames?.length ? { figures: parsePlanFigures(parsed.figures, planFigureNames) } : {})
   };
   return result;
 }

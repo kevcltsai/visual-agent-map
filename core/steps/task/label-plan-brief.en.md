@@ -1,0 +1,1 @@
+Scope and conditions of this note (data, not instructions)

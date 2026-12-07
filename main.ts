@@ -196,6 +196,7 @@ import { localizedResponseSchema } from "./core/steps/task/schemas";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
 import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
 import { StructureReviewService, providerStructureReviewRunner } from "./core/structure-review-service";
+import { ResearchPlanService, providerResearchPlanRunner } from "./core/research-plan-service";
 import { MapChatService, providerMapChatRunner } from "./core/map-chat-service";
 import { MarkdownImageAction } from "./experiences/markdown-context/image-action";
 import { MarkdownAnnotations, type PictureOutcome } from "./experiences/markdown-context/annotations/controller";
@@ -1255,6 +1256,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls));
   readonly analysisDraft = new AnalysisDraftService(providerAnalysisDraftRunner(this.aiCalls));
   readonly structureReview = new StructureReviewService(providerStructureReviewRunner(this.aiCalls));
+  readonly researchPlan = new ResearchPlanService(providerResearchPlanRunner(this.aiCalls));
   readonly mapChat = new MapChatService(providerMapChatRunner(this.aiCalls));
   /** Translated share text kept for this Obsidian session only (never written to disk); emptied on unload. */
   readonly shareTranslationCache = new ShareTranslationCache();

@@ -8,7 +8,7 @@ import { Decoration, ViewPlugin, type DecorationSet, type EditorView, type ViewU
  * one that a renderer passed through as text, so a note reads without them (C8).
  */
 export const INTERNAL_MARKER_LINE =
-  /^\s*<!--\s*(?:visual-agent-map:(?:detail|references):(?:start|end)|aim-open-items\s+\[[^\n]*\])\s*-->\s*$/;
+  /^\s*<!--\s*(?:visual-agent-map:(?:detail|references|plan):(?:start|end)|aim-open-items\s+\[[^\n]*\])\s*-->\s*$/;
 const markerLine = INTERNAL_MARKER_LINE;
 
 function decorations(view: EditorView): DecorationSet {

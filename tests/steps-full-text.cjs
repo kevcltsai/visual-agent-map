@@ -51,6 +51,12 @@ function service(events, answer, fetchPage) {
   return { svc, rt, fetched };
 }
 
+test('wantsFullText reads planUserText too, so a planned card still asks for the full text', () => {
+  const planned = { summary: '', title: 'sharpen', task: 'Planned card', planBrief: '- ask: SKILL.md' };
+  assert.equal(ft.wantsFullText(context({ ...planned })), false, 'the brief alone is not the user\'s request');
+  assert.equal(ft.wantsFullText(context({ ...planned, planUserText: '把 https://github.com/o/r/blob/main/SKILL.md 全文放進去' })), true);
+  assert.equal(ft.wantsFullText(context({ ...planned, planUserText: '全文 only words, no file' })), false);
+});
 test('wantsFullText needs a named file and a full-text word in the same field; inherited rules and plain 原文 are not enough', () => {
   assert.equal(ft.wantsFullText(context()), true);
   assert.equal(ft.wantsFullText(context({ summary: '', title: 'sharpen', task: '把 SKILL.md 全文放進去' })), true);

@@ -107,6 +107,18 @@ test('the longer preview stays when no fact changed and the summary is as writte
   assert.doesNotMatch(shown, /1530|AI summary/, 'the old wording does not come back as a second paragraph of the preview');
 });
 
+test('a planned card: after a fix the note is still the AI text, and a figure the fix took out of the note is not reported', async () => {
+  const h = await harness({ read: true, script: { proof: () => proofReply(check()), fix: () => fixReply() } });
+  const ask = h.host.askModel;
+  h.host.askModel = async (...args) => ({ ...(await ask(...args)), figures: [{ name: 'Year', value: '1530', note: '' }, { name: 'Meeting', value: 'spring', note: '' }, { name: 'Floors', value: '7', note: '' }] });
+  await h.repo.updateNote(h.node.path, { detail: '' });
+  await h.run();
+  assert.equal(h.log.done[0].proof.fixed, 1);
+  const { isPureAiDetail } = S.load('core/detail-ai-hash.ts');
+  assert.equal(isPureAiDetail(await h.note()), true);
+  assert.deepEqual([...h.log.done[0].figures].map(figure => figure.name), ['Meeting', 'Floors']);
+});
+
 test('Deep runs the same steps as Standard; Quick (fast) is exactly the writing call', async () => {
   const deep = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   await deep.run({ request: { researchDepth: 'deep' } });
@@ -271,8 +283,10 @@ test('charts are queued after the proofread and see the fixed text', async () =>
 });
 
 // ---- the two undo steps (the real view) ---------------------------------------------------------------------------------------
-test('the fix is its own undo step: the first undo gives the unproofed text, the second the note before the research', async () => {
+// An empty Detail is pure AI text after the research (the hash is recorded); 'Old text.' is the user's.
+for (const start of ['Old text.', '']) test(`the fix is its own undo step: the first undo gives the unproofed text, the second the note before the research (from ${start ? 'user text' : 'an empty Detail'})`, async () => {
   const h = await harness({ read: true, script: { proof: () => proofReply(check()) } });
+  if (!start) { await h.repo.updateNote(h.node.path, { detail: '' }); await h.hydrate(); }
   const before = await h.note();
   await new Promise(resolve => h.view.runAgent(h.node, resolve, message => { throw new Error(message); }, { task: 'go', ...research }));
   const fixed = await h.note();

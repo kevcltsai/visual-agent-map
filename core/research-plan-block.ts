@@ -1,4 +1,4 @@
-import type { NoteLanguage } from "../i18n";
+import { NOTE_LANGUAGES, translateNote, type NoteLanguage, type TranslationKey } from "../i18n";
 import { cleanPlanField, type ExistingPlan, type PlanAssumption, type ResearchPlan } from "./steps/research-plan/step";
 
 /**
@@ -16,26 +16,18 @@ export interface PlanBlockNames {
 }
 
 type Kind = "shared" | "figures" | "question" | "points" | "needs";
-const LABELS: Record<NoteLanguage, Record<Kind | "title" | "assumed", string>> = {
-  "zh-TW": {
-    title: "研究企劃",
-    assumed: "假設",
-    shared: "共用假設",
-    figures: "數字由哪張卡負責",
-    question: "這張卡要回答",
-    points: "要點",
-    needs: "先看這些卡"
-  },
-  en: {
-    title: "Research plan",
-    assumed: "assumption",
-    shared: "Shared assumptions",
-    figures: "Who owns each figure",
-    question: "This card answers",
-    points: "Points",
-    needs: "Read these cards first"
-  }
+const LABEL_KEYS: Record<Kind | "title" | "assumed", TranslationKey> = {
+  title: "note.research_plan_title",
+  assumed: "note.research_plan_assumed",
+  shared: "note.research_plan_shared",
+  figures: "note.research_plan_figures",
+  question: "note.research_plan_question",
+  points: "note.research_plan_points",
+  needs: "note.research_plan_needs"
 };
+/** The label as a note of that language writes it. */
+const labelIn = (language: NoteLanguage, key: keyof typeof LABEL_KEYS): string =>
+  translateNote(language, LABEL_KEYS[key]);
 const KINDS: Kind[] = ["shared", "figures", "question", "points", "needs"];
 const normalized = (text: string): string =>
   text
@@ -43,7 +35,7 @@ const normalized = (text: string): string =>
     .trim()
     .toLowerCase();
 const kindOfLabel = (text: string): Kind | undefined =>
-  KINDS.find(kind => Object.values(LABELS).some(labels => normalized(labels[kind]) === normalized(text)));
+  KINDS.find(kind => NOTE_LANGUAGES.some(language => normalized(labelIn(language, kind)) === normalized(text)));
 
 const BULLET = /^[-*+]\s+/;
 const SUFFIX = /\s*[（(](?:假設|assumption)[）)]\s*$/i;
@@ -294,7 +286,7 @@ export function mergePlanBlock(
   cardId: string,
   options: BlockOptions
 ): string[] {
-  const labels = LABELS[options.language];
+  const labels = (key: keyof typeof LABEL_KEYS): string => labelIn(options.language, key);
   const out = [...current];
   const resolve = options.names.resolve;
   const parsed = (): ParsedPlanBlock => parsePlanBlock(out, resolve);
@@ -302,8 +294,8 @@ export function mergePlanBlock(
     const lines = texts.map(text => `> ${bullet ? "- " : ""}${text}`);
     const own = scan(out).filter(item => item.section === kind);
     if (own.length) return void out.splice(own[own.length - 1].index + 1, 0, ...lines);
-    if (!out.length) out.push(`> [!note]- ${labels.title}`);
-    out.push(`> **${labels[kind]}**`, ...lines);
+    if (!out.length) out.push(`> [!note]- ${labels("title")}`);
+    out.push(`> **${labels(kind)}**`, ...lines);
   };
   const has = (kind: Kind): boolean => scan(out).some(item => item.section === kind && item.header);
   const card = plan.cards.find(item => item.id === cardId);
@@ -340,12 +332,8 @@ export function mergePlanBlock(
         const name = lineText(item.name.replace(/[:：]/g, " "));
         const value = lineText(item.value);
         return item.from === "editor"
-          ? options.language === "en"
-            ? `${name}: ${value} (${labels.assumed})`
-            : `${name}：${value}（${labels.assumed}）`
-          : options.language === "en"
-            ? `${name}: ${value}`
-            : `${name}：${value}`;
+          ? translateNote(options.language, "note.research_plan_line_assumed", name, value, labels("assumed"))
+          : translateNote(options.language, "note.research_plan_line", name, value);
       })
       .filter(text => !text.startsWith(":") && !text.startsWith("："));
     if (added.length) insert("shared", added, true);

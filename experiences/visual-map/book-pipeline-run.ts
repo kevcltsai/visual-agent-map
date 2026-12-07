@@ -289,6 +289,7 @@ import {
   fitToLength,
   lengthShapeOf,
   lengthTotal,
+  minutesOf,
   plannedCards,
   unitForLanguage,
   type ReadingUnit
@@ -1732,6 +1733,7 @@ export class BookPipelineRuns {
         return { state: refusal ? state : next, accepted: true };
       });
       if (refusal) throw new BookPipelineRunError(refusal);
+      await this.recordActualLength(drive);
       this.log(drive, "gate2", "-", "proof", "finished");
     });
   }
@@ -2434,6 +2436,7 @@ export class BookPipelineRuns {
    * A failed page write is logged and the book stays as it was (a finished book is not turned back).
    */
   private async proofAfterRerun(drive: Drive, nodeId: string): Promise<void> {
+    await this.recordActualLength(drive);
     if (!this.ports.aiProof || !this.ports.aiFix || !this.ports.aiBookProof) return;
     const stage = drive.stages.get(nodeId);
     const proofread = stage === "checked" || stage === "needs-review";
@@ -3852,7 +3855,10 @@ export class BookPipelineRuns {
             state: advancePhase(state, this.stagesOf(drive), this.ports.now()),
             accepted: true
           }));
-          if (drive.store.state !== before) changed = true;
+          if (drive.store.state !== before) {
+            changed = true;
+            await this.recordActualLength(drive);
+          }
         } else if (action.type === "ai_proof" || action.type === "ai_fix") {
           if (drive.post.size >= BOOK_POST_POOL) continue;
           const key = action.nodeId;
@@ -5033,7 +5039,29 @@ export class BookPipelineRuns {
     return { checked, issues: issues.map(item => ({ ...item, severity: severityOf(item) })) };
   }
   /** Writes the closing page (one retry). False when it could not be written: the book must not show as done. */
+  /**
+   * A finished book with a length plan: how long it really is, in minutes, read from the text of the cards in the book (no AI call).
+   * Written when the book becomes done and again after a chapter of it was rewritten; a run without a length plan, or one not done, gets nothing.
+   */
+  private async recordActualLength(drive: Drive): Promise<void> {
+    const plan = drive.store.state.lengthPlan;
+    if (!plan || drive.store.state.phase !== "done" || this.dead(drive)) return;
+    let sum = 0;
+    for (const id of effectiveOrder(drive.store.state)) {
+      const info = drive.cards.get(id);
+      const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
+      if (card) sum += chapterLength(lengthBody(chapterBody(card.detail)), plan.unit);
+    }
+    const actual = minutesOf(sum, plan.unit);
+    if (actual === plan.actual) return;
+    await drive.store.commit(state =>
+      state.lengthPlan && state.phase === "done"
+        ? { state: { ...state, lengthPlan: { ...state.lengthPlan, actual } }, accepted: true }
+        : { state, accepted: true }
+    );
+  }
   private async writeClosingPage(drive: Drive): Promise<boolean> {
+    await this.recordActualLength(drive);
     const root = drive.cards.get(drive.rootId);
     if (!this.ports.writeOpenIssues || !root) return !this.ports.writeOpenIssues;
     for (let attempt = 0; attempt < 2; attempt++) {

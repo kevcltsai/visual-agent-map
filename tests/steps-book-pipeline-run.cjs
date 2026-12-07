@@ -8218,3 +8218,39 @@ test('ZZ4b M3 a shortening that is still over the ceiling ends checked with the 
   assert.match((await r.note(1)).pipelineIssue, /length unmet/);
   assert.equal(needsReviewMustReasonOf((await r.note(1)).pipelineIssue), undefined);
 });
+
+// ---- M6: a finished book keeps how long it really is, from the text of its cards ------------------------------------------------
+const { chapterLength, lengthBody } = S.load('core/book-pipeline/settings.ts');
+const actualRig = async () => {
+  const { r } = await lengthRig([null, 0, 0], 30);
+  r.script.author = lengthAuthor(r, [], 1800, 1800);
+  return r;
+};
+const expectedActual = async r => {
+  let sum = 0; const s = await r.state();
+  for (const id of s.order) { const n = r.nodes.find(x => x.id === id); sum += chapterLength(lengthBody(chapterBody((await r.repo.readNote(n.path)).detail)), '字'); }
+  return LPLAN.minutesOf(sum, '字');
+};
+test('ZZ8 M6 a finished book stores lengthPlan.actual from the real text of its cards, and a rewritten chapter updates it', async () => {
+  const r = await actualRig();
+  await r.runs.start(r.mapPath); await settle();
+  assert.equal((await r.state()).lengthPlan.actual, undefined, 'not before the book is done');
+  await confirmDone(r.runs, r.mapPath);
+  let s = await r.state();
+  assert.equal(s.phase, 'done');
+  const first = await expectedActual(r);
+  assert.ok(first >= 1);
+  assert.equal(s.lengthPlan.actual, first);
+  r.script.author = lengthAuthor(r, [], 6000, 6000);
+  await rerun(r, 1);
+  s = await r.state();
+  const second = await expectedActual(r);
+  assert.ok(second > first, `${first} -> ${second}`);
+  assert.equal(s.lengthPlan.actual, second, 'updated after the rewrite');
+});
+test('ZZ8b M6 a run without a length plan gets no actual', async () => {
+  const r = await rig();
+  await r.runs.start(r.mapPath); await settle(); await confirmDone(r.runs, r.mapPath);
+  const s = await r.state();
+  assert.equal(s.phase, 'done'); assert.equal(s.lengthPlan, undefined);
+});

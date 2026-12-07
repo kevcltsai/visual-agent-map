@@ -35,7 +35,7 @@ test('the registry is generic: a chapter-status source and an unknown source or 
   assert.equal(oi.reasonText({ source: 'ai-proof', reason: 'brand_new' }, 'zh-TW'), 'AI 沒能解決這處');
   assert.equal(oi.sourceLabel('chapter', 'zh-TW'), '章節狀態'); assert.equal(oi.sourceLabel('picture-x', 'en'), 'Other');
   const text = note([issue({ source: 'chapter', chapterTitle: '採收', problem: '', reason: 'too_short' })]);
-  assert.match(text, /^- 採收：字數低於設定的下限$/m);
+  assert.match(text, /^- 採收：字數低於舊設定的下限（僅供參考，不需修正）$/m, 'an old too_short is a hint, not a must-fix');
   // the registry must give every AI reason code a sentence in both languages
   for (const code of ['still_present', 'sources_conflict', 'source_unreachable', 'unfixable', 'fix_refused_picture', 'fix_refused_length', 'fix_quote_missing', 'fix_forbidden_syntax', 'hand_edited', 'fix_failed', 'proof_incomplete', 'not_fixed', 'not_fixed_in_time', 'ai_locked'])
     for (const lang of ['zh-TW', 'en']) assert.notEqual(oi.reasonText({ source: 'ai-proof', reason: code }, lang), oi.reasonText({ source: 'ai-proof', reason: 'brand_new' }, lang), `${code} ${lang}`);
@@ -171,8 +171,8 @@ test('B33-v: the "which pictures" problem line follows the page language: zh-CN 
 test('severity: citation, source_unreachable, pictures, an unverified source and the cover are advisory; everything else is must-fix', () => {
   const sev = (source, reason) => oi.severityOf({ source, reason });
   for (const reason of ['citation', 'source_unreachable', 'few_images', 'image_mismatch', 'facts_unverified']) assert.equal(sev('ai-proof', reason), 'advisory', reason);
-  assert.equal(sev('cover', 'mismatch'), 'advisory'); assert.equal(sev('chapter', 'image_mismatch'), 'advisory');
-  for (const reason of ['still_present', 'sources_conflict', 'too_short', 'no_text', 'proof_unmet', 'step_failed', 'proof_incomplete', 'unknown']) assert.equal(sev('chapter', reason), 'must', reason);
+  assert.equal(sev('chapter', 'too_short'), 'advisory', 'old too_short data is only a hint (the word count is a ceiling)'); assert.equal(sev('cover', 'mismatch'), 'advisory'); assert.equal(sev('chapter', 'image_mismatch'), 'advisory');
+  for (const reason of ['still_present', 'sources_conflict', 'no_text', 'proof_unmet', 'step_failed', 'proof_incomplete', 'unknown']) assert.equal(sev('chapter', reason), 'must', reason);
   assert.equal(oi.severityOf({ source: 'chapter', reason: 'image_mismatch', severity: 'must' }), 'must', 'a stored severity wins (an older needs-review chapter)');
 });
 
@@ -211,12 +211,15 @@ test('the page has two sections: 要修的 (with its one-line explanation) first
   assert.match(oi.composeOpenIssuesNote({ bookTitle: '艺术', language: 'zh-CN', checked: 0, issues: [issue()] }), /### 要修的：1 项/);
 });
 
-test('too long is an advisory hint (owner decision 2026-12-04), too short stays must-fix', () => {
+test('too long is an advisory hint (owner decision 2026-12-04), and so is an old too short (word count is a ceiling, 2026-12-07); an empty chapter (no_text) stays must-fix', () => {
   assert.deepEqual([...oi.advisoryReasonsOf('length unmet: length:over:241:100-200:字:v2')], ['too_long']);
-  assert.equal(oi.advisoryReasonsOf('length unmet: length:under:79:100-200:字:v2').length, 0);
+  assert.deepEqual([...oi.advisoryReasonsOf('length unmet: length:under:79:100-200:字:v2')], ['too_short']);
+  assert.equal(oi.needsReviewMustReasonOf('length unmet: length:under:79:100-200:字:v2'), undefined, 'an old under token no longer needs a person');
+  assert.equal(oi.needsReviewMustReasonOf('write failed: no_text'), 'no_text');
   assert.equal(oi.severityOf({ source: 'chapter', reason: 'too_long' }), 'advisory');
-  assert.equal(oi.severityOf({ source: 'chapter', reason: 'too_short' }), 'must');
+  assert.equal(oi.severityOf({ source: 'chapter', reason: 'too_short' }), 'advisory');
+  assert.equal(oi.severityOf({ source: 'chapter', reason: 'no_text' }), 'must');
   const text = oi.composeOpenIssuesNote({ bookTitle: 'Art', language: 'zh-TW', checked: 0, issues: [{ source: 'chapter', chapterTitle: 'Sleeping Well', problem: '', reason: 'too_long' }] });
   assert.match(text, /### .*分享前/);
-  assert.match(text, /- Sleeping Well：字數高於設定的上限/);
+  assert.match(text, /- Sleeping Well：字數高於上限（僅供參考）/);
 });

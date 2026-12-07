@@ -79,9 +79,47 @@ test('edit: a chapter holding a locked card cannot be removed, merged or demoted
   assert.equal(codes(run([op({ kind: 'move', card: 'c1', parent: 'r', after: 'c2' })], locked)).length, 0, 'reordering it is fine');
 });
 
-test('edit: removing or merging a card that still has children is refused', () => {
+test('edit: removing or merging a card that has children takes the whole subtree in one op and stores it', () => {
   const r = run([op({ kind: 'remove', card: 'c2' }), op({ kind: 'merge', card: 'c1', into: 'c3' })]);
-  assert.deepEqual(codes(r), ['has_children', 'has_children']);
+  assert.deepEqual(codes(r), []);
+  assert.equal(shape(r), 'r< c3<r');
+  assert.deepEqual(plain(r.applied[0].before.subtree), [N('s2a', 'c2')]);
+  assert.deepEqual(plain(r.applied[1].before.subtree), [N('s1a', 'c1'), N('s1b', 'c1')]);
+  assert.equal(r.applied[0].before.parent, 'r');
+  assert.equal(codes(run([op({ kind: 'remove', card: 'c2' }), op({ kind: 'rename', card: 's2a', title: 'X' })]))[0], 'unknown_card', 'a card below a removed one is gone for later ops');
+});
+
+test('edit: removing a card puts it and its subtree back on undo, in place, titles as they were', () => {
+  const r = run([op({ kind: 'rename', card: 's1b', title: 'Renamed' }), op({ kind: 'remove', card: 'c1' })]);
+  assert.equal(shape(r), 'r< c2<r s2a<c2 c3<r');
+  const ids = new Set(r.applied.map(a => a.id));
+  const inv = plain(E.inverseOps(r.applied, ids));
+  assert.deepEqual(inv[0].subtree.map(x => x.id), ['s1a', 's1b']);
+  const back = E.applyInverseOps({ rootId: 'r', nodes: r.result }, E.inverseOps(r.applied, ids));
+  assert.equal(back.map(x => `${x.id}<${x.parentId ?? ''}:${x.title}`).join(' '), 'r<:r c1<r:c1 s1a<c1:s1a s1b<c1:s1b' + ' c2<r:c2 s2a<c2:s2a c3<r:c3');
+  const alone = E.structureAfterUndo({ rootId: 'r', nodes: r.result }, INPUT, r.applied, new Set([r.applied[1].id]), new Set());
+  assert.equal(alone.map(x => `${x.id}:${x.title}`).join(' '), 'r:r c1:c1 s1a:s1a s1b:Renamed c2:c2 s2a:s2a c3:c3', 'the subtree comes back as it was when it left, here with the rename kept');
+});
+
+test('edit: removes and merges are uncapped; add, move and rename keep the cap of 6 and 3 adds', () => {
+  const wide = { rootId: 'r', nodes: [N('r', null), ...Array.from({ length: 12 }, (_, i) => N(`c${i}`, 'r'))] };
+  const removes = Array.from({ length: 10 }, (_, i) => op({ kind: i % 2 ? 'merge' : 'remove', card: `c${i}`, into: 'c11' }));
+  const r = E.simulateStructure(wide, removes, NONE);
+  assert.equal(r.overCap, undefined);
+  assert.equal(r.applied.length, 10);
+  const mixed = [...removes, ...Array.from({ length: 7 }, () => op({ kind: 'rename', card: 'c10', title: 'X' }))];
+  assert.equal(E.simulateStructure(wide, mixed, NONE).overCap, true, '7 renames are over the cap however many removes come with them');
+  assert.equal(E.simulateStructure(wide, mixed, NONE, { uncapped: true }).overCap, undefined, 'the undo replay skips the caps');
+});
+
+test('edit: a locked card anywhere below blocks a remove or merge; the last chapter cannot leave', () => {
+  const deep = { rootId: 'r', nodes: [N('r', null), N('c1', 'r'), N('s1', 'c1'), N('t1', 's1'), N('c2', 'r')] };
+  const sim = (ops, locked) => E.simulateStructure(deep, ops, locked);
+  assert.deepEqual(plain(sim([op({ kind: 'remove', card: 's1' })], new Set(['t1'])).rejected.map(x => x.code)), ['locked']);
+  assert.deepEqual(plain(sim([op({ kind: 'merge', card: 's1', into: 'c2' })], new Set(['t1'])).rejected.map(x => x.code)), ['locked']);
+  assert.deepEqual(plain(sim([op({ kind: 'remove', card: 'c1' }), op({ kind: 'remove', card: 'c2' })], NONE).rejected.map(x => x.code)), ['last_chapter']);
+  assert.deepEqual(plain(sim([op({ kind: 'merge', card: 'c1', into: 's1' })], NONE).rejected.map(x => x.code)), ['cycle'], 'a card cannot merge into its own subtree');
+  assert.equal(sim([op({ kind: 'remove', card: 's1' })], NONE).applied.length, 1);
 });
 
 test('edit: removing the children first lets the parent be removed', () => {
@@ -139,8 +177,8 @@ test('edit: ops leaning on a rejected add or on a card a rejected op named are d
     op({ kind: 'remove', card: 'c2' }),
     op({ kind: 'rename', card: 'c2', title: 'Z' }),
     op({ kind: 'move', card: 'c3', parent: 'r', after: 'c2' }),
-  ]);
-  assert.deepEqual(codes(r), ['bad_title', 'depends_on_rejected', 'has_children', 'depends_on_rejected', 'depends_on_rejected']);
+  ], new Set(['s2a']));
+  assert.deepEqual(codes(r), ['bad_title', 'depends_on_rejected', 'locked', 'depends_on_rejected', 'depends_on_rejected']);
   assert.equal(r.applied.length, 0);
 });
 
@@ -174,9 +212,9 @@ test('closure: picking an add brings the ops placed under it and later edits of 
   assert.deepEqual([...E.undoClosure(r.applied, [rn])], [rn], 'the last edit leans on nothing after it');
 });
 
-test('closure: a later op after a card that was moved comes along', () => {
+test('closure: a later op that only sits after a moved card stays', () => {
   const r = run([op({ kind: 'move', card: 'c3', parent: 'r' }), op({ kind: 'move', card: 'c2', parent: 'r', after: 'c3' })]);
-  assert.deepEqual([...E.undoClosure(r.applied, [r.applied[0].id])].sort(), plain(r.applied.map(x => x.id)).sort());
+  assert.deepEqual([...E.undoClosure(r.applied, [r.applied[0].id])], [r.applied[0].id]);
 });
 
 const roundTrip = ops => {
@@ -282,8 +320,7 @@ test('undo closure: a chapter that sat under the root does not pull in later roo
   const r = run(ops);
   assert.equal(r.applied.length, 2);
   assert.deepEqual([...E.undoClosure(r.applied, [ops[0].id], 'r')], [ops[0].id]);
-  // without the root id the old, wider rule still holds (callers always pass it)
-  assert.equal(E.undoClosure(r.applied, [ops[0].id]).size, 2);
+  assert.deepEqual([...E.undoClosure(r.applied, [ops[0].id])], [ops[0].id], 'sharing a parent ties nothing, with or without the root id');
 });
 
 test('undo closure: random edits, undoing any one op through its closure never loses a card that existed before', () => {
@@ -315,6 +352,12 @@ test('undo closure: random edits, undoing any one op through its closure never l
       for (const x of r.result) {
         if (x.id.startsWith('n')) continue;
         assert.ok(present.has(x.id), `round ${round}: undoing ${a.id} lost ${x.id}`);
+      }
+      // an added card goes only when it was chosen, or when the card it was added under goes with it
+      const addOf = ref => r.applied.find(y => y.op.kind === 'add' && y.op.ref === ref);
+      for (const y of r.applied) {
+        if (y.op.kind !== 'add' || y.id === a.id || !picked.has(y.id)) continue;
+        assert.ok(addOf(y.op.parent) && picked.has(addOf(y.op.parent).id), `round ${round}: undoing ${a.id} took the added ${y.op.ref}`);
       }
     }
   }
@@ -381,16 +424,18 @@ test('chatStructureOps: beforeId becomes the previous sibling (none = first), no
   assert.equal(shape(r), 'r< c3<r c1<r s1a<c1 s1b<c1 chat-T-new0<r c2<r s2a<c2');
 });
 
-test('chatStructureOps: an id that clashes with the tree gets a suffix; a branch delete removes deepest first and simulates clean', () => {
+test('chatStructureOps: an id that clashes with the tree gets a suffix; a delete, with or without branch, is one remove that takes the subtree', () => {
   const input = { rootId: 'r', nodes: [...INPUT.nodes, N('chat-T-0', 'r')] };
   const [a] = E.chatStructureOps([{ kind: 'rename', nodeId: 'c1', title: 'X' }], input, 'T');
   assert.equal(a.id, 'chat-T-0-2');
   const ops = items([{ kind: 'remove', nodeId: 'c1', branch: true }]);
-  assert.deepEqual(plain(ops.map(o => o.card)), ['s1a', 's1b', 'c1']);
+  assert.deepEqual(plain(ops.map(o => o.card)), ['c1']);
   const r = run(ops);
   assert.equal(r.rejected.length, 0);
   assert.equal(shape(r), 'r< c2<r s2a<c2 c3<r');
-  assert.deepEqual(codes(run(items([{ kind: 'remove', nodeId: 'c1' }]))), ['has_children']);
+  const plainDelete = run(items([{ kind: 'remove', nodeId: 'c1' }]));
+  assert.deepEqual(codes(plainDelete), [], 'a delete without branch used to be refused as has_children');
+  assert.equal(shape(plainDelete), 'r< c2<r s2a<c2 c3<r');
 });
 
 test('reviewAffected: add, move and a chapter/section change are planned again; remove and rename are not', () => {
@@ -403,4 +448,13 @@ test('reviewAffected: add, move and a chapter/section change are planned again; 
   assert.deepEqual(after([{ kind: 'move', nodeId: 'c3', newParentId: 'c1' }]), ['c3'], 'chapter to section');
   assert.deepEqual(after([{ kind: 'remove', nodeId: 'c3' }, { kind: 'rename', nodeId: 'c2', title: 'Z' }]), []);
   assert.deepEqual(after([{ kind: 'move', nodeId: 'c3', newParentId: 'r' }, { kind: 'remove', nodeId: 'c3' }]), [], 'a card removed later is not planned');
+});
+
+test('reviewAffected and undoAffected: a left-out card is never planned; its merge target and its former page are, a restored card is planned as new', () => {
+  const r = run([op({ kind: 'remove', card: 's1a' }), op({ kind: 'merge', card: 's2a', into: 's1b' })]);
+  assert.deepEqual([...E.reviewAffected('r', INPUT.nodes, r.result, r.applied)].sort(), ['c1', 'c2', 's1b']);
+  assert.ok(![...E.reviewAffected('r', INPUT.nodes, r.result, r.applied)].includes('s1a'));
+  const ids = new Set(r.applied.map(a => a.id));
+  const back = E.structureAfterUndo({ rootId: 'r', nodes: r.result }, INPUT, r.applied, ids, new Set());
+  assert.deepEqual([...E.undoAffected('r', r.result, back, r.applied, ids)].sort(), ['c1', 'c2', 's1a', 's1b', 's2a']);
 });

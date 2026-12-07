@@ -34,6 +34,16 @@ import type { ImpactItem, ImpactResult } from "../../core/map-impact";
 import { errorMessage } from "../../core/error-message";
 import { buildComparisonTable, comparisonColumnHeader, type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
+import {
+  BOOK_WORDS,
+  asksForBook,
+  askMinutes,
+  askPrefill,
+  renderBookAsk,
+  type BookAnswer,
+  type BookAsk,
+  type BookAskUi
+} from "./map-chat-book-ask";
 
 /**
  * How much of each earlier round's reply a chain keeps in history. A chain has up to {@link MAP_CHAT_CHAIN_MAX_ROUNDS} rounds in one
@@ -396,6 +406,8 @@ export interface MapChatMessage {
   replyBasis?: ReplyBasis;
   /** On an assistant message: it built a book outline asked for with the book example, so it offers the book start card (in memory only). */
   bookOffer?: true;
+  /** On an assistant message: the question before a book outline (reader and reading time) waiting for its button (in memory only). */
+  bookAsk?: BookAsk;
   /** On an assistant message: the reply's upgrade offers, waiting until something it wrote is on the map (in memory only). */
   upgrades?: MapChatUpgrade[];
 }
@@ -509,7 +521,9 @@ export interface MapChatHost {
   /** The opening screen's secondary button: a new empty map through the name box, no AI. Absent: no button. */
   createEmptyMap?(): void;
   /** The book start card (the toolbar's "Picture book"), opened from the button under a reply that built a book outline. */
-  startBook?(): void;
+  startBook?(prefill?: { reader?: string; minutes: number }): void;
+  /** The map already has chapter cards (a card with a parent): a book request then goes to the start card, with no question. Absent: no question. */
+  hasChapters?(): boolean;
   /** The map now has the shape a book starts from (one root topic and chapter cards under it). */
   bookReady?(): { ok: true } | { ok: false; reason: "root" | "empty" | "exists" };
   /** A picked upgrade offer: `text` is sent as the user's next message. Absent: no offer is shown. */
@@ -714,8 +728,6 @@ export function pickArgumentSuggestions<T>(pool: readonly T[], random: () => num
   return picked;
 }
 
-/** Words in a sent message that ask for a picture book (zh-TW, zh-CN, en). */
-const BOOK_WORDS = /圖文書|图文书|繪本|绘本|一本書|一本书|picture\s*book/i;
 const BOOK_REFUSAL_KEY = {
   root: "ui.book_refused_root",
   empty: "ui.book_refused_empty",
@@ -787,6 +799,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private examplesEl!: HTMLDivElement;
   /** The book example filled the field in this conversation: the reply that builds a book outline offers the book start card once. */
   private bookIntent = false;
+  /** What the owner answered before the outline of this map (cleared with the conversation); sizes the outline and prefills the start card. */
+  private bookAnswer: BookAnswer | null = null;
+  /** The question waiting for its button (its two messages) and its drawn controls. */
+  private bookAskTurn: MapChatTurnHandle | null = null;
+  private bookAskUi: BookAskUi | null = null;
   /** The reply whose book offer waits for the end of its chain (see {@link settleBookOffer}). */
   private bookOfferPending: MapChatMessage | null = null;
   private suggestionKeys: (typeof ARGUMENT_SUGGESTION_KEYS)[number][] = [];
@@ -1052,7 +1069,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     for (let at = 0; at + 1 < this.messages.length; at += 2) {
       const question = this.messages[at];
       const answer = this.messages[at + 1];
-      if (answer.streaming || answer.error || !answer.text.trim()) continue;
+      // An open question before a book outline is not a turn: nothing was asked of the AI, so there is nothing to save.
+      if (answer.streaming || answer.error || answer.bookAsk || !answer.text.trim()) continue;
       turns.push({ question, answer });
     }
     return turns;
@@ -2058,6 +2076,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.spokenLater = [];
     this.chips = [];
     this.bookIntent = false;
+    this.bookAnswer = null;
+    this.bookAskTurn = null;
+    this.bookAskUi = null;
     this.dismissedNote = null;
     this.noteChip = null;
     this.busy = false;
@@ -2992,6 +3013,48 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   get bookOutline(): boolean {
     return this.bookIntent;
   }
+  /** The owner's answer to the question before the outline, while the outline is being asked for (see {@link MapChatContextInput.bookLength}). */
+  get bookLengthAnswer(): BookAnswer | null {
+    return this.bookIntent ? (this.bookAnswer ?? null) : null;
+  }
+  /**
+   * A picture book asked for on a map with no chapters and no answer yet: the question comes first, as a local reply (no AI call, no
+   * record). Returns true when it did. Any other message (or a retry) first takes an open question away.
+   */
+  askBookFirst(text: string, retry: boolean): boolean {
+    this.dropBookAsk();
+    if (retry || this.bookAnswer || !asksForBook(text) || !this.host.startBook || this.host.hasChapters?.() !== false)
+      return false;
+    const turn = this.begin(text, undefined, false, "preparing");
+    turn.assistant.bookAsk = { minutes: askMinutes(text) };
+    this.bookAskTurn = turn;
+    this.finish(t("ui.map_chat_book_ask_intro"), []);
+    return true;
+  }
+  /** The keyboard goes to the question (after the window it is in has been placed). */
+  focusBookAsk(): void {
+    this.bookAskUi?.focus();
+  }
+  /** The question goes away with its two messages (a new message came, or the answer is being sent on). */
+  private dropBookAsk(): boolean {
+    const turn = this.bookAskTurn;
+    this.bookAskTurn = null;
+    this.bookAskUi = null;
+    return !!turn && this.retract(turn);
+  }
+  /** "Build outline": the answer is kept, the question leaves, and the owner's original message is sent on once, as typed. */
+  private submitBookAsk(turn: MapChatTurnHandle, answer: BookAnswer): boolean {
+    if (this.working || this.bookAskTurn !== turn || !this.built) return false;
+    const typed = this.inputEl.value;
+    const text = turn.user.text;
+    this.bookAnswer = answer;
+    if (!this.dropBookAsk()) return false;
+    this.inputEl.value = text;
+    this.host.send();
+    // A send that went out emptied the field; a text typed meanwhile comes back, after whatever the field still holds.
+    if (typed.trim()) this.inputEl.value = this.inputEl.value ? `${this.inputEl.value}\n${typed}` : typed;
+    return true;
+  }
   /** A reply that ended with the map in a book's shape, after a book was asked for, offers the book start card (once); a map that cannot be one gets the reason and the fix in one line. */
   private offerBook(message: MapChatMessage): void {
     if (!this.bookIntent || message.role !== "assistant" || message.error || !this.host.startBook) return;
@@ -3859,6 +3922,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         ? `cmpsave:${message.comparisonSave.state}:${message.comparisonSave.reason ?? ""}:${this.comparisonBlock(message) ?? ""}:${t("ui.map_chat_comparison_save")}:${t("ui.map_chat_comparison_saved")}:${t("ui.map_chat_comparison_saving")}`
         : "",
       message.bookOffer ? `book:${t("ui.map_chat_book_offer")}` : "",
+      message.bookAsk && this.bookAskTurn?.assistant === message ? `ask:${message.bookAsk.minutes}` : "",
       this.chainWaitingState && this.messages.at(-1) === message
         ? `wait:${this.chainWaitingState.kinds.join(",")}:${this.chainWaitingLeft}:${this.waitWord(this.chainWaitingState)}`
         : "",
@@ -4093,13 +4157,20 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       row.appendChild(actions);
     }
     if (undoable && message.replyUndo && actions) this.buildReplyUndo(actions, message.replyUndo.token);
+    if (message.bookAsk && this.bookAskTurn?.assistant === message) {
+      const turn = this.bookAskTurn;
+      this.bookAskUi = renderBookAsk(row, message.bookAsk.minutes, answer => this.submitBookAsk(turn, answer));
+      this.bookAskUi.setBusy(this.working);
+    }
     if (message.bookOffer) {
       const book = row.createEl("button", {
         cls: "mod-cta vam-map-chat-book-offer",
         text: t("ui.map_chat_book_offer"),
         attr: { type: "button" }
       });
-      book.addEventListener("click", () => this.host.startBook?.());
+      book.addEventListener("click", () =>
+        this.host.startBook?.(this.bookAnswer ? askPrefill(this.bookAnswer) : undefined)
+      );
     }
     // What the AI actually did comes straight after what it said; the buttons that act on the answer come last.
     let more: HTMLButtonElement | null = null;
@@ -5619,6 +5690,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     // The turn's own progress is in the AI bubble; this line only says that a plan is being applied.
     this.statusEl.setText(this.applying ? t("ui.map_chat_applying") : "");
     this.el.toggleClass("is-busy", this.working);
+    this.bookAskUi?.setBusy(this.working);
     this.refreshNewButton();
     this.sendEl.hidden = this.working;
     this.sendEl.toggleClass("is-hidden", this.working);

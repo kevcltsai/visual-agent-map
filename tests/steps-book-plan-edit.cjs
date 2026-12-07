@@ -311,3 +311,42 @@ test('plan opening: a successful pass stores it; a pass without one stores none;
     assert.equal(r.data.planOpening, undefined, 'the bad value is dropped');
   }
 });
+
+// ---- packet 3: each card has its own range of points with a reading time ----
+
+const ranged = () => request([card('a', 'intro', { pointsRange: { min: 3, max: 6 } }), card('b', 'body', { points: ['p1'], pointsRange: { min: 1, max: 2 } }), card('c', 'body', { pointsRange: { min: 2, max: 3 } }), card('d', 'body')]);
+
+test('P3 plan edit prompt: a card with a range shows it; the points rule points to it; a run without ranges keeps the 3 to 6 rule', () => {
+  const prompt = step.planEditStep.render(ranged());
+  assert.ok(prompt.includes('"pointsRange":"1 to 2"') && prompt.includes('"pointsRange":"2 to 3"'));
+  assert.ok(prompt.includes(`points is the complete list of headings, as many as the card's own "pointsRange" allows (3 to 6 for a card that has none)`));
+  assert.ok(!prompt.includes('points is the complete list of 3 to 6 headings'));
+  const old = step.planEditStep.render(request());
+  assert.ok(old.includes('points is the complete list of 3 to 6 headings') && !old.includes('pointsRange'));
+});
+
+test('P3 plan edit parse: the range of the card decides, a light card with one point is accepted with its checklist, a card without a range keeps 3 to 6', () => {
+  const check = [{ type: 'fact', text: 'x' }];
+  const parse = changes => plain(step.planEditStep.parse(JSON.stringify({ changes }), ranged()).changes);
+  assert.deepEqual(parse([{ id: 'b', points: ['one'], checklist: check }])[0].points, ['one'], 'light: one point');
+  assert.deepEqual(parse([{ id: 'b', points: ['one', 'two', 'three'], checklist: check }])[0].points, ['one', 'two'], 'light: cut to 2');
+  assert.deepEqual(parse([{ id: 'c', points: ['one'], checklist: check }]), [], 'normal: one point is too few');
+  assert.deepEqual(parse([{ id: 'c', points: ['one', 'two', 'three', 'four'], checklist: check }])[0].points, ['one', 'two', 'three']);
+  assert.deepEqual(parse([{ id: 'd', points: ['one', 'two'], checklist: check }]), [], 'no range: 3 to 6');
+  assert.deepEqual(parse([{ id: 'a', points: ['one', 'two'] }]), []);
+  assert.equal(parse([{ id: 'd', points: ['1', '2', '3', '4', '5', '6', '7'], checklist: check }])[0].points.length, 6);
+  // The shared parser: ranges are optional, the card's own range is looked up by id.
+  const known = new Set(['b']);
+  assert.equal(step.parseChange({ id: 'b', points: ['one'] }, known), undefined, 'without ranges: 3 to 6 as before');
+  assert.deepEqual(plain(step.parseChange({ id: 'b', points: ['one'] }, known, new Map([['b', { min: 1, max: 2 }]])).points), ['one']);
+});
+
+test('P3 a light card with one point is written into the Prompt by a plan edit and read back (zh-TW and en)', () => {
+  for (const language of ['zh-TW', 'en']) {
+    const prompt = planText.composeCardPrompt({ ...base, points: ['only'] }, language);
+    assert.deepEqual(plain(readBrief(prompt).points), ['only']);
+    const out = editedPrompt(prompt, { points: ['one'], checklist: [{ type: 'fact', text: 'a check' }] }, 'chapter', language);
+    assert.ok(out); assert.deepEqual(plain(readBrief(out).points), ['one']);
+    assert.deepEqual(plain(planText.parseCardPoints(out)), ['one']);
+  }
+});

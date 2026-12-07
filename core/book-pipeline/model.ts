@@ -7,6 +7,7 @@
  * A note or map without any of these keys reads and writes exactly as before.
  */
 
+import { READING_MINUTES_MAX, READING_MINUTES_MIN, clampReadingMinutes } from "./length-plan";
 import type { AppliedOp, StructureNode } from "./structure-edit";
 
 export const PIPELINE_STAGES = ["planned", "written", "checked", "needs-review"] as const;
@@ -24,8 +25,6 @@ export const BOOK_TOKENS_PER_CALL = 35_000;
 export const MAX_STEP_ATTEMPTS = 3;
 /** The automatic redo one card may get (the program's own retry of the author step after a proofread named unmet points). */
 export const MAX_AUTO_FIXES = 1;
-/** The extra in-place expand passes of a short chapter: writing-model calls only (no picture search, no proofread of their own). */
-export const BOOK_EXPAND_PASSES = 2;
 /** The most fix rounds (one fix call, then one re-check) the AI proofread may spend on one chapter, and on the whole book. */
 export const MAX_AI_FIX_ROUNDS = 2;
 /**
@@ -34,7 +33,7 @@ export const MAX_AI_FIX_ROUNDS = 2;
  */
 export const BOOK_FINISH_CALLS = 1 + MAX_AUTO_FIXES + (1 + 2 * MAX_AI_FIX_ROUNDS);
 /** The calls a new chapter may take at most after its plan (writes, pictures, looks, one diagram, then {@link BOOK_FINISH_CALLS}); the same sum as the estimate's chapter calls minus the plan. */
-export const BOOK_NEW_CHAPTER_CALLS = 1 + MAX_AUTO_FIXES + BOOK_EXPAND_PASSES + 2 * 2 + 3 + 1 + BOOK_FINISH_CALLS;
+export const BOOK_NEW_CHAPTER_CALLS = 1 + MAX_AUTO_FIXES + 2 * 2 + 3 + 1 + BOOK_FINISH_CALLS;
 export const STEPS = ["plan", "write", "proof"] as const;
 export type PipelineStep = (typeof STEPS)[number];
 
@@ -166,6 +165,20 @@ export function bookTokenLimitFrontmatter(limit: number | undefined): Record<str
   return { "book-token-limit": limit === undefined ? null : clampBookTokenLimit(limit) };
 }
 
+/** The reading time the owner chose for the book (root `book-reading-minutes`, whole minutes, 10-600); absent = a run with the per-chapter length range (older books). */
+export const BOOK_READING_MINUTES_MIN = READING_MINUTES_MIN;
+export const BOOK_READING_MINUTES_MAX = READING_MINUTES_MAX;
+/** The stored minutes (a number or a numeric string, clamped), or undefined (no key, or anything unreadable). */
+export function readBookReadingMinutes(fm: Record<string, unknown>): number | undefined {
+  const raw = fm["book-reading-minutes"];
+  const value = typeof raw === "number" ? raw : typeof raw === "string" && /^\s*\d+\s*$/.test(raw) ? Number(raw) : NaN;
+  return Number.isFinite(value) ? clampReadingMinutes(value) : undefined;
+}
+/** Undefined removes the key. */
+export function bookReadingMinutesFrontmatter(minutes: number | undefined): Record<string, number | null> {
+  return { "book-reading-minutes": minutes === undefined ? null : clampReadingMinutes(minutes) };
+}
+
 export type StepAttempts = Record<PipelineStep, number>;
 export interface PipelineBudget {
   /** AI calls started (an internal safety cap, never shown while a token limit exists). */
@@ -174,6 +187,8 @@ export interface PipelineBudget {
   /** Tokens spent (input + output of the calls) and the most the run may spend; both absent in a run saved before the token limit (then only the call cap applies). */
   tokensUsed?: number;
   tokenLimit?: number;
+  /** The program computed `tokenLimit` and may raise it when the book grows. Absent = the owner's number (or an older run): never raised on its own. */
+  tokenAuto?: true;
 }
 /** What the editor changed in the book's structure: the ops that were applied, the ones refused (codes only), and the tree before, so the gate can name "chapter A, section B" and an undo can restore it. */
 export interface StructureEditState {
@@ -182,6 +197,8 @@ export interface StructureEditState {
   rejected: { id: string; code: string }[];
   /** More ops than the cap: none applied. */
   overCap?: true;
+  /** The length round (`lengthPlan.round`) the editor's and the program's ops were made in; absent = 0. A later round makes its own. */
+  round?: number;
   /** Op ids the owner undid (with the ops that depend on them). */
   undone?: string[];
   /** Where each removed or merged card's note was parked (card id -> Archive path), so an undo can put it back. */
@@ -189,6 +206,23 @@ export interface StructureEditState {
   /** The structure before any op: `nodes` in reading order, root included. */
   before: { rootId: string; nodes: StructureNode[] };
 }
+
+/**
+ * The book's length plan, snapshotted at start from the root's `book-reading-minutes`: the reading time, what the plan decided
+ * (`planned`, at most `minutes`: a thin map may hold less), the ceiling in the book's unit (`total`), the weight of each card (1-3),
+ * how many times the owner changed the length at the gate (`round`) and, when the book is done, how long it really is (`actual`, minutes).
+ */
+export interface BookLengthPlan {
+  minutes: number;
+  planned?: number;
+  unit: "字" | "words";
+  total: number;
+  weights: Record<string, number>;
+  round: number;
+  actual?: number;
+}
+/** A card left out of the book (it stays on the map; `into`: merged into that card). */
+export type BookLeftOut = Record<string, { into?: string }>;
 
 /** Map.md `bookPipeline`. `attempts.global` is the whole-book plan's count; every other key is a node id. */
 export interface BookPipelineData {
@@ -218,9 +252,11 @@ export interface BookPipelineData {
   autoRoles?: string[];
   /** Per card, how many automatic redos it has used (at most {@link MAX_AUTO_FIXES}). Absent = none (older data); an owner stop or reopen never resets it. */
   autoFixes?: Record<string, number>;
+  /** Cards whose one automatic redo was queued for length alone (a shortening): a failed or refused redo keeps their text as checked with the length hint. Cleared with their redo count. Absent = none. */
+  lengthOnlyFixes?: string[];
   /** Steps begun and not yet ended (`write:<card>`, `global:global`, `ai:<card>`, `ai:book`): saved with the attempt that was counted for them, cleared when they end. One still here when a run is opened was cut off by an unload, so its attempt is given back (not a failure). Absent = none. */
   inflight?: string[];
-  /** Per card, the extra expand passes used in this run across all its fix rounds (at most {@link BOOK_EXPAND_PASSES}). Absent = none; a reopen keeps it. */
+  /** Saved by earlier versions (the expand passes of a short chapter, removed: the word count is a ceiling). Still read and kept so an old save opens; nothing writes it now. */
   expandPasses?: Record<string, number>;
   /** The trial cards (the preface, chapter 1 and its sections, see `bookStructure().trialOf`): only they run before gate 1, which shows their finished result. Absent = an older run: every card is planned before gate 1 as before. */
   trial?: string[];
@@ -232,6 +268,19 @@ export interface BookPipelineData {
   planEditAttempts?: number;
   /** The chief editor's opening words to the author, written by that pass; shown once in the chat at the plan review. Cleared with {@link BookPipelineData.planEdited}. Absent = none. */
   planOpening?: string;
+  /** The length plan (reading time first). Absent = an older run: the per-chapter length range and 3-6 points. */
+  lengthPlan?: BookLengthPlan;
+  /** Cards that left `order` but stay on the map (and in `accepted`): left out by the editor, the program or the owner, or merged into another card. Absent = none. */
+  leftOut?: BookLeftOut;
+  /** The role the whole-book plan gave to each card it left out (their notes stay untouched while they are out); a card put back at the gate takes it, else `body`. */
+  leftOutRoles?: Record<string, BookRole>;
+  /**
+   * Per card the plan wrote a card plan into (runs with a length plan only): `before` is the Summary the note had before the first plan, `wrote` the
+   * Summary the latest plan put there (both absent for a card whose own Summary the plan kept). When the card leaves the book unwritten, or the book is
+   * abandoned or started over, the Summary goes back if it is still the program's, the plan's Prompt comes off and `prompt` (the one the card had
+   * before the first plan, if any) goes back. Absent = nothing to give back.
+   */
+  planWrote?: Record<string, { before?: string; wrote?: string; prompt?: string }>;
   /** The map's card set (ids) the run accepted: the cards of the map when it started, or when the owner chose "carry on as before". Absent = older data: `order`. */
   accepted?: string[];
   /** New cards (not in `order`) the owner chose to leave out with "carry on as before". Absent = none. */
@@ -417,6 +466,20 @@ function aiProofShape(value: unknown): boolean {
   return value.refused === undefined || (isObject(value.refused) && Object.values(value.refused).every(isText));
 }
 
+function lengthPlanShape(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const minutes = (v: unknown): boolean => isCount(v) && v >= 1;
+  return (
+    minutes(value.minutes) &&
+    (value.planned === undefined || minutes(value.planned)) &&
+    (value.actual === undefined || isCount(value.actual)) &&
+    (value.unit === "字" || value.unit === "words") &&
+    isCount(value.total) &&
+    isCount(value.round) &&
+    isObject(value.weights) &&
+    Object.values(value.weights).every(w => typeof w === "number" && Number.isFinite(w))
+  );
+}
 const isTextList = (value: unknown): boolean => Array.isArray(value) && value.every(isText);
 const OP_TEXT_FIELDS: Record<string, readonly string[]> = {
   add: ["title", "summary", "parent", "ref"],
@@ -444,11 +507,14 @@ function structureEditShape(value: unknown): boolean {
     if (before.after !== undefined && !isText(before.after)) return false;
     if (before.summary !== undefined && !isText(before.summary)) return false;
     if (before.homes !== undefined && !isTextList(before.homes)) return false;
+    if (before.subtree !== undefined && !(Array.isArray(before.subtree) && before.subtree.every(structureNodeShape)))
+      return false;
   }
   if (!Array.isArray(value.rejected) || !value.rejected.every(r => isObject(r) && isText(r.id) && isText(r.code)))
     return false;
   if (value.overCap !== undefined && value.overCap !== true) return false;
   if (value.undone !== undefined && !isTextList(value.undone)) return false;
+  if (value.round !== undefined && !isCount(value.round)) return false;
   if (value.archived !== undefined && !(isObject(value.archived) && Object.values(value.archived).every(isText)))
     return false;
   const before = value.before;
@@ -521,6 +587,11 @@ function problem(raw: unknown): string | undefined {
   )
     return "autoFixes";
   if (
+    raw.lengthOnlyFixes !== undefined &&
+    (!Array.isArray(raw.lengthOnlyFixes) || raw.lengthOnlyFixes.some(id => typeof id !== "string"))
+  )
+    return "lengthOnlyFixes";
+  if (
     raw.expandPasses !== undefined &&
     (!isObject(raw.expandPasses) || Object.values(raw.expandPasses).some(value => !isCount(value)))
   )
@@ -530,6 +601,31 @@ function problem(raw: unknown): string | undefined {
     (!Array.isArray(raw.trial) || raw.trial.some(id => typeof id !== "string" || !(raw.order as string[]).includes(id)))
   )
     return "trial";
+  if (raw.lengthPlan !== undefined && !lengthPlanShape(raw.lengthPlan)) return "lengthPlan";
+  if (
+    raw.leftOut !== undefined &&
+    (!isObject(raw.leftOut) ||
+      Object.values(raw.leftOut).some(entry => !isObject(entry) || (entry.into !== undefined && !isText(entry.into))))
+  )
+    return "leftOut";
+  if (
+    raw.leftOutRoles !== undefined &&
+    (!isObject(raw.leftOutRoles) || Object.values(raw.leftOutRoles).some(role => readBookRole(role) === undefined))
+  )
+    return "leftOutRoles";
+  if (
+    raw.planWrote !== undefined &&
+    (!isObject(raw.planWrote) ||
+      Object.values(raw.planWrote).some(
+        entry =>
+          !isObject(entry) ||
+          (entry.before !== undefined && !isText(entry.before)) ||
+          (entry.wrote !== undefined && !isText(entry.wrote)) ||
+          (entry.prompt !== undefined && !isText(entry.prompt)) ||
+          (entry.before === undefined) !== (entry.wrote === undefined)
+      ))
+  )
+    return "planWrote";
   if (raw.planReview !== undefined && raw.planReview !== true) return "planReview";
   if (raw.planEdited !== undefined && raw.planEdited !== true) return "planEdited";
   if (raw.planEditAttempts !== undefined && !isCount(raw.planEditAttempts)) return "planEditAttempts";
@@ -539,7 +635,8 @@ function problem(raw: unknown): string | undefined {
     !isCount(raw.budget.limit) ||
     raw.budget.limit < 1 ||
     (raw.budget.tokensUsed !== undefined && !isCount(raw.budget.tokensUsed)) ||
-    (raw.budget.tokenLimit !== undefined && !isCount(raw.budget.tokenLimit))
+    (raw.budget.tokenLimit !== undefined && !isCount(raw.budget.tokenLimit)) ||
+    (raw.budget.tokenAuto !== undefined && raw.budget.tokenAuto !== true)
   )
     return "budget";
   if (raw.consistency !== undefined && !consistencyShape(raw.consistency)) return "consistency";
@@ -674,6 +771,7 @@ export function mergeBudget(latest: PipelineBudget, next: PipelineBudget): Pipel
     limit: latest.limit,
     ...(latest.tokenLimit !== undefined
       ? { tokensUsed: Math.max(latest.tokensUsed ?? 0, next.tokensUsed ?? 0), tokenLimit: latest.tokenLimit }
-      : {})
+      : {}),
+    ...(latest.tokenAuto ? { tokenAuto: true as const } : {})
   };
 }

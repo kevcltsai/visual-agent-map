@@ -31,7 +31,8 @@ const ADVISORY_REASONS: ReadonlySet<string> = new Set([
   "image_mismatch",
   "facts_unverified",
   "diagram_fallback",
-  "too_long"
+  "too_long",
+  "too_short"
 ]);
 /** The severity of an item: the cover and the reasons above are advisory, everything else must be fixed. */
 export const severityOf = (issue: Pick<BookOpenIssue, "source" | "reason" | "severity">): "must" | "advisory" =>
@@ -47,6 +48,8 @@ export function advisoryReasonsOf(issue: string): string[] {
   if (/(?:^|\s)images:off:\d/.test(issue) || /image_\d+_mismatch/.test(issue)) out.push("image_mismatch");
   if (/(?:^|\s)images:drawn(?=\s|$)/.test(issue)) out.push("diagram_fallback");
   if (/(?:^|\s)length:over:\d+:/.test(issue)) out.push("too_long");
+  // Saved by an earlier version (the word count was a minimum then): only a hint now, nothing rewrites the chapter.
+  if (/(?:^|\s)length:under:\d+:/.test(issue)) out.push("too_short");
   if (/^source notice:.*\bfacts_unverified\b/.test(issue)) out.push("facts_unverified");
   return out;
 }
@@ -57,15 +60,13 @@ export function advisoryReasonsOf(issue: string): string[] {
  */
 export function needsReviewMustReasonOf(issue: string): string | undefined {
   if (issue.trim() === `images unmet: ${coverOffToken}`) return undefined;
-  const reason = /length:under/.test(issue)
-    ? "too_short"
-    : /no_body|no_text/.test(issue)
-      ? "no_text"
-      : /hand_edited/.test(issue)
-        ? "hand_edited"
-        : /^(plan|write|proof) failed/.test(issue)
-          ? "step_failed"
-          : "";
+  const reason = /no_body|no_text/.test(issue)
+    ? "no_text"
+    : /hand_edited/.test(issue)
+      ? "hand_edited"
+      : /^(plan|write|proof) failed/.test(issue)
+        ? "step_failed"
+        : "";
   const found =
     reason ||
     (/fix interrupted/.test(issue)

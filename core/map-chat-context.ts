@@ -250,6 +250,13 @@ export interface MapChatResearchDeferred {
   /** The note was sent in an earlier turn and only rotated out this time; it is told to the model as read before (not coming later), is not shown as unread, and does not keep a chain going. */
   sentBefore?: true;
 }
+/** The owner's answer before a book outline: the reader (may be empty), the reading time in minutes and about how many cards fit. */
+export interface MapChatBookLength {
+  reader: string;
+  minutes: number;
+  cards: number;
+}
+
 /** What the next round is told about the one before it (second round on). All of it is untrusted text. */
 export interface MapChatContinuationInput {
   round: number;
@@ -309,6 +316,8 @@ export interface MapChatContextInput {
   noEditableMap?: boolean;
   /** A picture book was asked for: build the outline only and never start research (the sources are looked up when the book is written). */
   bookOutline?: boolean;
+  /** With `bookOutline`: the reader and reading time the owner answered, and about how many cards fit; the outline is sized to it. */
+  bookLength?: MapChatBookLength;
   /** The map still has its placeholder name (nobody named it): the first reply may name it with `rename_map`. */
   mapNeedsName?: boolean;
   /** The canvas image the user selected; omitted leaves the context exactly as it was. */
@@ -345,6 +354,8 @@ export interface MapChatContextInput {
     cards: Record<string, unknown>[];
     /** What the chief editor already said to the author. */
     opening?: string;
+    /** A run with a length plan: the points range of each card (the plan editor's own), not sent as is. Absent: 3 to 6 for every card. */
+    ranges?: Record<string, { min: number; max: number }>;
     /** The plan is too long to send whole. */
     tooLarge?: boolean;
     /** The book's thread now (the quoted lines of the plan's main line). */
@@ -387,6 +398,8 @@ export interface MapChatContext {
   aim: boolean;
   /** Present only under book intent (see {@link MapChatContextInput.bookOutline}): the prompt then adds the outline-only research rule. Not serialized. */
   bookOutline?: true;
+  /** Present only under book intent with an answer (see {@link MapChatContextInput.bookLength}): the prompt then adds the size sentence. Not serialized. */
+  bookLength?: MapChatBookLength;
   /** Vault paths of the notes the user showed the chat (open note, attached files): a new card's plain-text mention of one becomes a wikilink. */
   sourcePaths?: string[];
   /** The map's source files (normalised), never writable by a reply. Not serialized. Present only when `mapSources` was sent. */
@@ -402,6 +415,8 @@ export interface MapChatContext {
     thread: string;
     nodes: { id: string; parentId: string | null; title: string }[];
     busy: boolean;
+    /** Points range per card of a run with a length plan; absent = the plain limits. */
+    ranges?: Record<string, { min: number; max: number }>;
     prompts: Record<string, { path: string; prompt: string; kind: string; title?: string; summary?: string }>;
   };
   /** Parent links of the outline, for the parser's cycle check. */
@@ -1066,6 +1081,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     noEditableMap: !!input.noEditableMap,
     aim: !!input.aim,
     ...(input.bookOutline ? { bookOutline: true as const } : {}),
+    ...(input.bookOutline && input.bookLength ? { bookLength: input.bookLength } : {}),
     sourcePaths: [...input.files.map(file => file.path), ...(input.activeFile ? [input.activeFile.path] : [])],
     parents: Object.fromEntries(input.outline.map(node => [node.id, node.parentId])),
     relations: relations.map(link => ({ kind: link.kind, from: link.from, to: link.to })),
@@ -1083,6 +1099,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
             thread: bookPlan.thread ?? "",
             nodes: bookPlan.nodes ?? [],
             busy: !!(bookPlan.busy || bookPlan.tooLarge),
+            ...(bookPlan.ranges ? { ranges: bookPlan.ranges } : {}),
             unlocked: bookPlan.cards
               .filter(card => !card.locked && typeof card.id === "string")
               .map(card => card.id as string),

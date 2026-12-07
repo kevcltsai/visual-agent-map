@@ -1,6 +1,6 @@
 import { latestStoredProof, neutralizeText } from "../../core/book-pipeline/note-sections";
 import type { PipelineStage } from "../../core/book-pipeline/model";
-import { lengthNeeded, lengthTarget, type LengthReason } from "../../core/book-pipeline/settings";
+import { type LengthReason } from "../../core/book-pipeline/settings";
 import { BOOK_CHECK_IDS, isBookCheckId } from "../../core/book-pipeline/proof";
 import { bookChapterCalls } from "../../core/book-pipeline/estimate";
 import type { BookStructure } from "../../core/book-pipeline/structure";
@@ -133,13 +133,16 @@ export function proofFixInstruction(
   const leadStructure =
     "The chapter did not meet these structure points of its checklist (JSON strings; cover them in the chapter text with @@insert or @@replace blocks, not in the sources list): ";
   // The length point is short and fixed (numbers and constant words), so it is reserved first and never squeezed out by long notes.
-  // Too short: new text in @@insert blocks; too long: shorter passages in @@replace blocks.
-  const lengthPiece = length
-    ? length.kind === "under"
-      ? `The chapter came out at only ${length.measured} ${length.unit}, short of the asked ${length.min} to ${length.max} ${length.unit}: add about ${lengthNeeded(length)} ${length.unit} of new text in @@insert blocks as the expansion rules say; keep every checklist point. `
-      : `The chapter is ${length.measured} ${length.unit} long, over the asked ${length.min} to ${length.max} ${length.unit}: shorten it to at most ${length.max} ${length.unit}, about ${lengthTarget(length)} ${length.unit}, with @@replace blocks; keep every checklist point and every picture. `
+  // Only a chapter over its ceiling is asked to be shorter (@@replace blocks); a short chapter is never asked for more text.
+  const lengthPiece =
+    length?.kind === "over"
+      ? `The chapter is ${length.measured} ${length.unit} long, over the asked maximum of ${length.max} ${length.unit}: shorten it to at most ${length.max} ${length.unit} with @@replace blocks, dropping repetition and detail first; keep every planned point explained and every picture. `
+      : "";
+  // A planned point the chapter leaves out: only those points are added, before the ending, and nothing else grows.
+  const pointsPiece = items.some(item => item.id === BOOK_CHECK_IDS.points && item.status === "unmet")
+    ? "Add only the planned points that are missing, each as its own short explanation in an @@insert block before the ending; do not lengthen or rewrite what is already explained. "
     : "";
-  let room = FIX_INSTRUCTION_MAX - avoid.length - 1 - lengthPiece.length - voicePiece.length;
+  let room = FIX_INSTRUCTION_MAX - avoid.length - 1 - lengthPiece.length - pointsPiece.length - voicePiece.length;
   const piece = (list: typeof items, intro: string): string => {
     const before = room;
     room -= intro.length;
@@ -156,7 +159,7 @@ export function proofFixInstruction(
     if (!points.length) room = before;
     return points.length ? intro + points.join(" ") + " " : "";
   };
-  const text = voicePiece + piece(failed, lead) + piece(structure, leadStructure) + lengthPiece;
+  const text = voicePiece + piece(failed, lead) + piece(structure, leadStructure) + pointsPiece + lengthPiece;
   return neutralizeText(text + avoid);
 }
 /** What a rerun compares: the stage, the issue code and each proof item's id, status and sources. In memory only. */

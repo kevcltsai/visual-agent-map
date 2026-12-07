@@ -396,7 +396,11 @@ const EXPAND_DRAFT = ['## 開場', '', '開場段落。', '', mk(1), '', '### �
 const EXPAND_ANSWER = ['@@insert after: ### 土壤', '### 排水', '', `排水段落${'好'.repeat(140)}`].join('\n');
 async function expandWithFailingProbe({ editBlock }) {
   const flags = { redo: false };
-  const r = await coverRig({ titles: ['SecretRootTitle', 'SecondChapter'], finder: perCard, probe: async () => (flags.redo ? { ok: false, reason: 'load_failed' } : { ok: true }) });
+  // The rewrite is triggered by a failed fact on the first proofread of the second chapter (the automatic redo that still exists).
+  let factChecks = 0;
+  const checklist = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }, { id: 'C3', type: 'fact', text: 'a date' }];
+  const proof = async request => evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.type === 'fact' && request.title === 'SecondChapter' && ++factChecks === 1 ? 'unmet' : 'met', note: 'judged', sources: c.type === 'fact' ? ['https://example.org/p'] : [] })), request.checklist, ['https://example.org/p']);
+  const r = await coverRig({ titles: ['SecretRootTitle', 'SecondChapter'], finder: perCard, checklist, proof, probe: async () => (flags.redo ? { ok: false, reason: 'load_failed' } : { ok: true }) });
   await r.repo.writeBookSettings(r.nodes[0].path, { length: '每章 100–200 字' });
   r.script.author = async input => {
     await input.admission.reserve();

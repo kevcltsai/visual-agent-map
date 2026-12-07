@@ -1,4 +1,4 @@
-Expansion (hard requirement; this run adds to the chapter below, it does not rewrite it): the chapter text is 10 words, short of the asked 100 to 200 words. Write about 140 words of new text, never less than 90 words (the whole chapter must reach at least 100 words; aim at about 150): new ### sections or new paragraphs that develop the chapter with more explanation and concrete examples, without repeating what it already says.
+Shortening (hard requirement; this run edits the chapter below in place, it does not rewrite it): the chapter text is 260 words, over the asked maximum of 200 words. Cut it to at most 200 words with @@replace blocks that give a passage a shorter version (or nothing after @@with): drop repetition and detail first, keep every planned point explained and every picture line.
 
 Answer format (hard requirement): the Detail holds only change blocks, never the whole chapter. Each block starts with a line of its own:
 

@@ -480,6 +480,33 @@ test('bookPlanChatInput: only in the plan review; cards in reading order with th
   assert.equal(await bookPlanChatInput(none.deps), undefined);
 });
 
+test('P3 bookPlanChatInput: with a length plan each card carries its own point range (the preface keeps 3 to 6); without one, none', async () => {
+  const lp = load('core/book-pipeline/length-plan.ts');
+  const w = planWorld();
+  assert.ok(plain(await bookPlanChatInput(w.deps)).cards.every(card => card.pointsRange === undefined));
+  w.doc.bookPipeline.lengthPlan = { minutes: 30, unit: '字', total: 7500, weights: { a: 3, c: 1 }, round: 0 };
+  const input = plain(await bookPlanChatInput(w.deps));
+  const shape = lp.lengthShapeOf(['r', 'a', 'b', 'c'].map(id => ({ id, parentId: id === 'r' ? null : 'r', title: id })), 'r');
+  const ceilings = lp.cardCeilings({ total: 7500, unit: '字', weights: { a: 3, c: 1 } }, shape);
+  const by = Object.fromEntries(input.cards.map(card => [card.id, card.pointsRange]));
+  assert.equal(by.r, '3 to 6', 'the preface');
+  for (const id of ['a', 'b', 'c']) { const { min, max } = lp.pointsRange(ceilings[id], '字'); assert.equal(by[id], `${min} to ${max}`, id); }
+  assert.ok(ceilings.a > ceilings.c);
+});
+
+test('bookPlanChatInput: ranges are the plan editor\'s own per-card points range with a length plan, and absent without one', async () => {
+  const lp = load('core/book-pipeline/length-plan.ts');
+  const w = planWorld();
+  assert.equal(plain(await bookPlanChatInput(w.deps)).ranges, undefined);
+  w.doc.bookPipeline.lengthPlan = { minutes: 30, unit: '字', total: 7500, weights: { a: 3, c: 1 }, round: 0 };
+  const input = plain(await bookPlanChatInput(w.deps));
+  const shape = lp.lengthShapeOf(['r', 'a', 'b', 'c'].map(id => ({ id, parentId: id === 'r' ? null : 'r', title: id })), 'r');
+  const ceilings = lp.cardCeilings({ total: 7500, unit: '字', weights: { a: 3, c: 1 } }, shape);
+  for (const id of ['a', 'b', 'c']) assert.deepEqual(input.ranges[id], plain(lp.pointsRange(ceilings[id], '字')), id);
+  assert.deepEqual(input.ranges.r, { min: 3, max: 6 }, 'the preface');
+  for (const card of input.cards) assert.equal(card.pointsRange, `${input.ranges[card.id].min} to ${input.ranges[card.id].max}`, 'the text the model sees is the same range');
+});
+
 test('edit_book_plan: skipped cards are named with the reason (locked / changed since the proposal); a no-change card is only counted', async () => {
   const w = planWorld();
   w.cards.get('b.md').prompt += '\nthe reader added a line';
@@ -705,17 +732,18 @@ test('bookStructureCard: add, move, rename, remove lines; the cost equals the ru
   const rename = plain(bookStructureCard(structure([{ kind: 'rename', nodeId: 'ch2', title: 'Deux' }]), tree()));
   assert.deepEqual(lineTexts(rename), [t('ui.book_struct_rename_0_1', 'Two', 'Deux')]); assert.equal(rename.note, t('ui.map_chat_book_struct_cost_none'));
   const remove = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch2' }]), tree()));
-  assert.deepEqual(lineTexts(remove), [t('ui.book_struct_remove_0_1', 'Two', t('ui.book_struct_place_chapter_0', 2)), t('ui.map_chat_book_struct_archive_note')]);
+  assert.deepEqual(lineTexts(remove), [t('ui.book_struct_remove_0_1', 'Two', t('ui.book_struct_place_chapter_0', 2)), t('ui.map_chat_book_struct_leftout_note')]);
   assert.equal(remove.lines[1].small, true); assert.equal(remove.note, t('ui.map_chat_book_struct_cost_none'));
 });
 
-test('bookStructureCard: refusals the rules already predict (locked, has children, over the cap) and no cost when nothing applies', () => {
+test('bookStructureCard: refusals the rules already predict (locked, over the cap); a chapter now takes its sections and no cost when nothing applies', () => {
   const locked = plain(bookStructureCard(structure([{ kind: 'rename', nodeId: 'ch2', title: 'X' }]), tree(['ch1', 'sec'])));
   assert.deepEqual(lineTexts(locked), [t('ui.map_chat_skip_book_struct_locked_0', 'Two')]); assert.equal(locked.note, undefined);
+  // A chapter with sections is no longer refused: it goes with its sections, and the line says how many (stays on the map, not archived).
   const kids = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch1' }]), tree()));
-  assert.deepEqual(lineTexts(kids), [t('ui.map_chat_skip_book_struct_children_0', 'One')]);
+  assert.deepEqual(lineTexts(kids), [t('ui.book_struct_remove_sections_0_1_2', 'One', t('ui.book_struct_place_chapter_0', 1), 1), t('ui.map_chat_book_struct_leftout_note')]);
   const branch = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch1', branch: true }]), tree()));
-  assert.equal(branch.lines.length, 3, JSON.stringify(branch));
+  assert.equal(branch.lines.length, 2, JSON.stringify(branch)); // one remove that takes the subtree, then the note (was a remove per card)
   const many = plain(bookStructureCard(structure(Array.from({ length: 7 }, () => ({ kind: 'rename', nodeId: 'ch2', title: 'Z' }))), tree()));
   assert.deepEqual(lineTexts(many), [t('ui.map_chat_book_struct_over_cap_0', 7)]); assert.equal(many.note, undefined);
   assert.equal(bookStructureCard(structure([]), { bookPlan: { ...tree().bookPlan, nodes: [] } }), undefined);

@@ -4,7 +4,7 @@
  *  - the quote is not in the text exactly once, or sits on a reader's note (`hand_edited`: the reader's own words are never touched),
  *  - the new sentence holds program syntax (callout, link, `%%`, `==`, heading, a line break),
  *  - a picture would go or change, or a link would go,
- *  - the chapter would end below the asked minimum length, or shorter than it was while already below it.
+ *  - the chapter would end below the damage floor (see {@link damageGuard}: most of the text may not go), or shorter than it was while already below it.
  * The same picture and length rules the author's own length fix uses (`chapterLength`, `lengthBody`). The write itself (authorize, the
  * hand-edit fence, the body-integrity record) is the caller's single guarded write; this module only decides the new text.
  */
@@ -37,7 +37,7 @@ export interface AiFixApplied {
   applied: number;
 }
 export interface AiFixGuard {
-  /** The asked chapter length (see `lengthRange`); absent: no length rule. */
+  /** The damage guard (see {@link damageGuard}); absent: no length rule. */
   length?: { unit: LengthUnit; min: number };
   /** The text the model was shown: a quote that is not in it exactly once is refused, so no hidden callout, system section or picture line is ever edited. */
   shown?: string;
@@ -53,6 +53,24 @@ const PICTURE = /!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\)/g;
 const LINKS = /\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+/g;
 const tokens = (text: string, pattern: RegExp): string => JSON.stringify(text.match(pattern) ?? []);
 const withoutPictures = (text: string): string => text.replace(PICTURE, "");
+
+/** What a fix may not cut below: this share of the text's current length (60%); a shortening fix of a chapter over its ceiling, this share of the ceiling (80%). */
+export const DAMAGE_KEEP = 0.6;
+export const DAMAGE_KEEP_OVER = 0.8;
+/**
+ * The one guard that stops a fix (the author's redo, an AI proof fix, the read-through) from deleting most of a chapter. It replaces the
+ * asked minimum length, which also asked for more text: the word count is only a ceiling now, but a fix still may not shrink a chapter
+ * below {@link DAMAGE_KEEP} of what it has (or, shortening an `over` chapter, {@link DAMAGE_KEEP_OVER} of its ceiling). `text` is the
+ * chapter as stored (or its Detail); the result is the `length` an {@link AiFixGuard} takes.
+ */
+export const damageGuard = (
+  text: string,
+  unit: LengthUnit,
+  over?: { max: number }
+): { unit: LengthUnit; min: number } => ({
+  unit,
+  min: over ? Math.floor(over.max * DAMAGE_KEEP_OVER) : Math.floor(chapterLength(lengthBody(text), unit) * DAMAGE_KEEP)
+});
 
 const measure = (text: string, guard: AiFixGuard): number | undefined =>
   guard.length ? chapterLength(lengthBody(text), guard.length.unit) : undefined;

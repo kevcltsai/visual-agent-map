@@ -442,3 +442,23 @@ test('token budget: addTokenBudget raises token limit and call cap, ends a budge
   assert.equal(full.budget.limit, 302);
   assert.equal(full.budget.tokenLimit, 10_000_000);
 });
+
+test('leftOutRoles is optional: an old map reads without it, a valid one round-trips, a bad one is unusable', () => {
+  const ok = core.serializeMap(baseMap({ aiMode: 'quick', bookPipeline: { ...usable(), leftOutRoles: { b: 'gallery' } } }));
+  assert.equal(roundTrip(ok), ok);
+  assert.deepEqual(plain(model.readBookPipeline(core.parseMap(ok)).data.leftOutRoles), { b: 'gallery' });
+  for (const bad of [[1], 'x', { b: 'cover' }, { b: 1 }]) {
+    const text = core.serializeMap(baseMap({ aiMode: 'quick', bookPipeline: { ...usable(), leftOutRoles: bad } }));
+    assert.equal(model.readBookPipeline(core.parseMap(text)).kind, 'unusable', JSON.stringify(bad));
+  }
+});
+
+test('lengthOnlyFixes is optional: an old map reads without it, a valid one round-trips, a bad one is unusable', () => {
+  const ok = core.serializeMap(baseMap({ aiMode: 'quick', bookPipeline: { ...usable(), lengthOnlyFixes: ['b'] } }));
+  assert.equal(roundTrip(ok), ok);
+  assert.deepEqual(plain(model.readBookPipeline(core.parseMap(ok)).data.lengthOnlyFixes), ['b']);
+  for (const bad of [{ b: 1 }, 'x', [1]]) {
+    const text = core.serializeMap(baseMap({ aiMode: 'quick', bookPipeline: { ...usable(), lengthOnlyFixes: bad } }));
+    assert.equal(model.readBookPipeline(core.parseMap(text)).kind, 'unusable', JSON.stringify(bad));
+  }
+});

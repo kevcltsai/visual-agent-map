@@ -90,10 +90,10 @@ test('confirmation texts say the most calls: Brief and Standard, pictures on and
   M.setUiLanguage('en');
 });
 
-test('the book keeps its own estimate: it does not read researchCardCalls and its numbers are the ones before', () => {
+test('the book keeps its own estimate: it does not read researchCardCalls and its numbers have no expansion passes', () => {
   const { bookEstimatedCalls, bookEstimatedTokens } = S.load('core/book-pipeline/estimate.ts');
-  assert.deepEqual([1, 2, 5, 20].map(bookEstimatedCalls), [26, 56, 131, 500]);
-  assert.deepEqual([1, 2, 5, 20].map(bookEstimatedTokens), [910000, 1960000, 4585000, 17500000]);
+  assert.deepEqual([1, 2, 5, 20].map(bookEstimatedCalls), [23, 51, 119, 452]);
+  assert.deepEqual([1, 2, 5, 20].map(bookEstimatedTokens), [805000, 1785000, 4165000, 15820000]);
   for (const file of ['core/book-pipeline/estimate.ts', 'experiences/visual-map/book-pipeline-start-modal.ts']) assert.doesNotMatch(read(file), /research-calls/, file);
 });
 

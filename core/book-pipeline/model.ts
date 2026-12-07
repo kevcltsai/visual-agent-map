@@ -187,6 +187,8 @@ export interface PipelineBudget {
   /** Tokens spent (input + output of the calls) and the most the run may spend; both absent in a run saved before the token limit (then only the call cap applies). */
   tokensUsed?: number;
   tokenLimit?: number;
+  /** The program computed `tokenLimit` and may raise it when the book grows. Absent = the owner's number (or an older run): never raised on its own. */
+  tokenAuto?: true;
 }
 /** What the editor changed in the book's structure: the ops that were applied, the ones refused (codes only), and the tree before, so the gate can name "chapter A, section B" and an undo can restore it. */
 export interface StructureEditState {
@@ -613,7 +615,8 @@ function problem(raw: unknown): string | undefined {
     !isCount(raw.budget.limit) ||
     raw.budget.limit < 1 ||
     (raw.budget.tokensUsed !== undefined && !isCount(raw.budget.tokensUsed)) ||
-    (raw.budget.tokenLimit !== undefined && !isCount(raw.budget.tokenLimit))
+    (raw.budget.tokenLimit !== undefined && !isCount(raw.budget.tokenLimit)) ||
+    (raw.budget.tokenAuto !== undefined && raw.budget.tokenAuto !== true)
   )
     return "budget";
   if (raw.consistency !== undefined && !consistencyShape(raw.consistency)) return "consistency";
@@ -748,6 +751,7 @@ export function mergeBudget(latest: PipelineBudget, next: PipelineBudget): Pipel
     limit: latest.limit,
     ...(latest.tokenLimit !== undefined
       ? { tokensUsed: Math.max(latest.tokensUsed ?? 0, next.tokensUsed ?? 0), tokenLimit: latest.tokenLimit }
-      : {})
+      : {}),
+    ...(latest.tokenAuto ? { tokenAuto: true as const } : {})
   };
 }

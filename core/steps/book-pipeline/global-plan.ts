@@ -30,6 +30,7 @@ import {
 } from "./base";
 import template from "./global-plan.md";
 import childrenTemplate from "./global-plan-children.md";
+import legacyTemplate from "./global-plan-legacy.md";
 import lengthTemplate from "./global-plan-length.md";
 
 export interface GlobalPlanCard {
@@ -323,47 +324,45 @@ const entriesOf = (request: GlobalPlanRequest, shown: ReadonlyMap<number, number
     if (k < all.length) entry.moreChildren = all.length - k;
     return entry;
   });
-/** The blocks of {@link lengthTemplate}: a `[key]` line and the text under it. */
-const lengthBlocks = new Map(
-  lengthTemplate
-    .split(/^\[([a-z-]+)\]\n/m)
-    .slice(1)
-    .reduce<[string, string][]>(
-      (all, part, at, parts) => (at % 2 ? all : [...all, [part, parts[at + 1].replace(/\n+$/, "")]]),
-      []
-    )
-);
-const block = (key: string): string => lengthBlocks.get(key) ?? "";
-/** What a run without a length plan has in the places the length variant words differently (the text the template had before it). */
-const LEGACY = {
-  decisionFields: "reader, goal, angle, tone, length and style",
-  structureLimits:
-    "Every change must fix one of these four problems: do not rename or reorder for wording or taste alone. Return an empty array only when the order and the split already read well. At most 6 items, of which at most 3 add a card.",
-  removeNote: " (only a card with no child cards)",
-  mergeNote: " (the first card is folded into the second; only a card with no child cards)",
-  cardShape: '{"id":"","role":"intro|body|gallery|closing"}',
-  extraField: ""
+/** The blocks of a template: a `[key]` line and the text under it. */
+const blocksOf = (source: string): ((key: string) => string) => {
+  const blocks = new Map(
+    source
+      .split(/^\[([a-z-]+)\]\n/m)
+      .slice(1)
+      .reduce<[string, string][]>(
+        (all, part, at, parts) => (at % 2 ? all : [...all, [part, parts[at + 1].replace(/\n+$/, "")]]),
+        []
+      )
+  );
+  return key => blocks.get(key) ?? "";
 };
+const lengthBlock = blocksOf(lengthTemplate);
+/** What a run without a length plan has in the places the length variant words differently (the text the template had before it). */
+const legacyBlock = blocksOf(legacyTemplate);
+const variantFields = (block: (key: string) => string): Record<string, string> => ({
+  decisionFields: block("decisions"),
+  structureLimits: block("limits"),
+  removeNote: block("remove"),
+  mergeNote: block("merge"),
+  cardShape: block("card"),
+  extraField: block("extra")
+});
 const lengthVariables = (request: GlobalPlanRequest): Record<string, string> => {
   const plan = request.lengthPlan;
-  if (!plan) return { length: "", ...LEGACY };
+  if (!plan) return { length: "", ...variantFields(legacyBlock) };
   const target = cardTarget(plan.unit);
   return {
     length:
       "\n\n" +
-      renderTemplate(block("main"), {
+      renderTemplate(lengthBlock("main"), {
         minutes: String(plan.minutes),
         total: String(plan.total),
         unit: plan.unit,
         target: String(target),
         cards: String(Math.max(1, Math.round(plan.total / target)))
       }),
-    decisionFields: block("decisions"),
-    structureLimits: block("limits"),
-    removeNote: block("remove"),
-    mergeNote: block("merge"),
-    cardShape: block("card"),
-    extraField: block("extra")
+    ...variantFields(lengthBlock)
   };
 };
 const render = (request: GlobalPlanRequest, shown: ReadonlyMap<number, number>, rule: boolean): string =>

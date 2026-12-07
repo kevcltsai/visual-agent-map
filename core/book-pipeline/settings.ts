@@ -138,9 +138,8 @@ export function bookAuthorRequirements(
         .join("\n")}`
     : "";
   const groupText = group ? `\n\n${authorGroupRules(group, range)}` : "";
-  return lines.length
-    ? `${lengthRule}${BOOK_AUTHOR_RULES}\n\nWhole-book settings (follow them):\n${lines.join("\n")}${book}${plan}${groupText}`
-    : `${BOOK_AUTHOR_RULES}${book}${plan}${groupText}`;
+  const settingsText = lines.length ? `\n\nWhole-book settings (follow them):\n${lines.join("\n")}` : "";
+  return `${lengthRule}${BOOK_AUTHOR_RULES}${settingsText}${book}${plan}${groupText}`;
 }
 
 const unitName = (unit: LengthUnit): string => (unit === "字" ? "characters (字)" : "words");

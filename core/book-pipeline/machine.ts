@@ -97,6 +97,8 @@ export function newBookPipeline(input: {
   budgetLimit?: number;
   /** The most tokens the run may spend (input + output of every call); absent = no token limit. */
   tokenLimit?: number;
+  /** `tokenLimit` is the automatic one, not the owner's (see `PipelineBudget.tokenAuto`). */
+  tokenAuto?: boolean;
   /** Cards that carry a stage from before this run: it is stale (never trusted across runs) and gets cleared first. */
   staleStages?: readonly string[];
   /** Cards whose role the pipeline wrote itself (see `BookPipelineData.autoRoles`). */
@@ -129,7 +131,8 @@ export function newBookPipeline(input: {
     budget: {
       used: 0,
       limit: input.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
-      ...(input.tokenLimit !== undefined ? { tokensUsed: 0, tokenLimit: input.tokenLimit } : {})
+      ...(input.tokenLimit !== undefined ? { tokensUsed: 0, tokenLimit: input.tokenLimit } : {}),
+      ...(input.tokenLimit !== undefined && input.tokenAuto ? { tokenAuto: true as const } : {})
     },
     revision: 0,
     startedAt: input.now,
@@ -1449,6 +1452,8 @@ export function addTokenBudget(data: BookPipelineData, extraTokens: number): Boo
   if (!Number.isInteger(extraTokens) || extraTokens < 1) return data;
   const next = clone(data);
   if (next.budget.tokenLimit !== undefined) next.budget.tokenLimit += extraTokens;
+  // From here on the limit is the owner's own choice: the program does not raise it by itself.
+  delete next.budget.tokenAuto;
   next.budget.limit += Math.max(100, Math.ceil((1.5 * extraTokens) / BOOK_TOKENS_PER_CALL));
   if (next.pauseReason === "budget") {
     next.status = "running";

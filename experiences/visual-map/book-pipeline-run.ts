@@ -1521,7 +1521,7 @@ export class BookPipelineRuns {
           // The call cap is internal only (a runaway guard); the owner's token limit, else the automatic one for this many cards (the same count the start card's estimate used).
           budgetLimit: bookCallCap(paid, this.ports.config(mapPath).maxAutoCalls),
           tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(paid),
-          ...(lengthPlan ? { lengthPlan } : {}),
+          ...(lengthPlan ? { lengthPlan, tokenAuto: rootCard?.tokenLimit === undefined } : {}),
           staleStages: stale,
           chapters: Object.fromEntries(
             order.flatMap(id => {
@@ -1837,20 +1837,16 @@ export class BookPipelineRuns {
   }
 
   /**
-   * Cards put back make a longer book: the call cap is raised to the new size and an automatic token limit with it (one that still equals
-   * the automatic value of a smaller book); an owner-typed limit is never changed and nothing is lowered. Only for a run with a length plan.
+   * Cards put back make a longer book: the call cap is raised to the new size and an automatic token limit with it
+   * (`tokenAuto`); the owner's own limit is never changed, whatever its value, and nothing is lowered. Only for a run with a length plan.
    */
   private roomForCards(state: BookPipelineData, mapPath: string, cards: number): BookPipelineData {
     if (!state.lengthPlan) return state;
     const config = this.ports.config(mapPath);
     const budget = { ...state.budget };
     budget.limit = Math.max(budget.limit, budget.used + bookCallCap(cards, config.maxAutoCalls));
-    const known = Math.max(state.accepted?.length ?? 0, state.order.length);
-    let automatic = false;
-    const tokenLimit = budget.tokenLimit;
-    for (let k = 1; k <= known && !automatic; k++) automatic = tokenLimit === bookAutoTokenLimit(k);
-    if (tokenLimit !== undefined && automatic)
-      budget.tokenLimit = Math.max(tokenLimit, (budget.tokensUsed ?? 0) + bookAutoTokenLimit(cards));
+    if (budget.tokenLimit !== undefined && budget.tokenAuto)
+      budget.tokenLimit = Math.max(budget.tokenLimit, (budget.tokensUsed ?? 0) + bookAutoTokenLimit(cards));
     return { ...state, budget };
   }
 
@@ -2097,17 +2093,9 @@ export class BookPipelineRuns {
         // The new time makes a new plan: the weights and the planned time of the old one are forgotten (the editor judges again).
         const plan = { minutes: asked, unit: old.unit, total: lengthTotal(asked, old.unit), weights: {} };
         const cards = new Set([...(data.accepted ?? []), ...data.order]).size;
-        const room = (state: BookPipelineData): BookPipelineData => {
-          // The redo and the longer book need calls the short one's cap did not hold: raised, never lowered (an owner-typed token limit stays).
-          const config = this.ports.config(mapPath);
-          const before = plannedCards(old.total, cards, old.unit);
-          const now = plannedCards(plan.total, cards, plan.unit);
-          const budget = { ...state.budget };
-          budget.limit = Math.max(budget.limit, budget.used + bookCallCap(now, config.maxAutoCalls));
-          if (budget.tokenLimit === bookAutoTokenLimit(before))
-            budget.tokenLimit = Math.max(budget.tokenLimit, (budget.tokensUsed ?? 0) + bookAutoTokenLimit(now));
-          return { ...state, budget };
-        };
+        // The redo and the longer book need calls the short one's cap did not hold.
+        const room = (state: BookPipelineData): BookPipelineData =>
+          this.roomForCards(state, mapPath, plannedCards(plan.total, cards, plan.unit));
         const edit = data.structureEdit;
         const undone = new Set(edit?.undone ?? []);
         const program = (edit?.applied ?? []).filter(

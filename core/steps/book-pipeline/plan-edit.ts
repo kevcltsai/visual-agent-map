@@ -15,6 +15,7 @@ import {
 } from "./base";
 import { MAX_CHECKLIST, MAX_POINTS, MIN_POINTS, POINT_MAX, SUBJECTIVE, unconditionalPicture } from "./card-plan";
 import template from "./plan-edit.md";
+import pointsTemplate from "./plan-edit-points.md";
 
 /** One card as the chief editor reads it: its place and the brief fields as stored in its Prompt (empty when the Prompt has none). */
 export interface PlanEditCard {
@@ -130,7 +131,7 @@ export const shown = (card: PlanEditCard): Rec => ({
 const render = (request: PlanEditRequest): string =>
   renderTemplate(template, {
     pointsList: request.cards.some(card => card.pointsRange)
-      ? `headings, as many as the card's own "pointsRange" allows (3 to 6 for a card that has none)`
+      ? pointsTemplate.trim()
       : `${MIN_POINTS} to ${MAX_POINTS} headings`,
     pointMax: String(POINT_MAX),
     languageInstruction: languageInstruction(request.language, request.cards[0]?.title ?? request.bookTitle),

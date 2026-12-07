@@ -5506,7 +5506,7 @@ test('chat structure edit: ops appended, deleted card left out (not archived), n
   same(requests.card.map(q => q.card.id), [created], 'only the new card is planned');
   assert.equal(s.structureEdit.archived[r.nodes[2].id], undefined, 'the removed card is not archived');
   same(Object.keys(s.leftOut), [r.nodes[2].id]);
-  assert.equal(r.contents.get(bPath), bRaw, 'its note is untouched, still in Notes');
+  assert.equal(r.contents.get(bPath), bRaw.replace(/^pipeline-stage: .*\n/m, ''), 'its note is still in Notes; only the run\'s own stage field is gone');
   await r.runs.undoStructureEdit(r.mapPath, 'all');
   await settle();
   const back = await treeOf(r);
@@ -8257,6 +8257,7 @@ test('ZZ8b M6 a run without a length plan gets no actual', async () => {
 
 // ---- M7: putting cards back raises the call cap and an automatic token limit to the new size; an owner-typed limit and lowering never ----
 const { bookCallCap, bookAutoTokenLimit } = S.load('core/book-pipeline/estimate.ts');
+const { addTokenBudget } = S.load('core/book-pipeline/machine.ts');
 test('ZZ11 M7 putting every left-out card back raises the call cap to the new size and an automatic token limit with it', async () => {
   const { r } = await lengthRig(PARENTS24, 30);
   await r.runs.start(r.mapPath); await untilQuiet(r);
@@ -8267,16 +8268,49 @@ test('ZZ11 M7 putting every left-out card back raises the call cap to the new si
   assert.ok(s1.budget.limit > s0.budget.limit, 'raised');
   assert.ok(s1.budget.limit >= bookCallCap(s1.order.length, r.ports.config(r.mapPath).maxAutoCalls), `limit ${s1.budget.limit}`);
   assert.ok(s1.budget.limit >= s0.budget.limit, 'never lowered');
-  assert.ok(s1.budget.tokenLimit >= (s1.budget.tokensUsed ?? 0) + bookAutoTokenLimit(s1.order.length) || s1.budget.tokenLimit === s0.budget.tokenLimit);
+  assert.equal(s0.budget.tokenAuto, true); assert.ok(bookAutoTokenLimit(s1.order.length) > s0.budget.tokenLimit, 'the bigger book needs more');
+  assert.ok(s1.budget.tokenLimit >= bookAutoTokenLimit(s1.order.length), `token limit ${s1.budget.tokenLimit}`);
 });
-test('ZZ11b M7 an owner-typed token limit is never changed by putting cards back', async () => {
+/** A 30-minute run of 24 cards whose owner typed `typed` as the token limit on the start card. */
+const typedLimitRun = async typed => {
   const { r } = await lengthRig(PARENTS24, 30);
+  const base = r.ports.readCard;
+  r.ports.readCard = async path => { const card = await base(path); return path === r.nodes[0].path ? { ...card, tokenLimit: typed } : card; };
+  r.runs.ports = r.ports;
   await r.runs.start(r.mapPath); await untilQuiet(r);
-  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.tokenLimit = 12_345_678; d.bookPipeline.budget.limit = 3; });
-  await undoAll(r); await untilQuiet(r);
-  const s1 = await r.state();
-  assert.equal(s1.budget.tokenLimit, 12_345_678);
-  assert.ok(s1.budget.limit > 3, 'the call cap is raised');
+  return r;
+};
+test('ZZ11b M7 the owner\'s own token limit is never raised, also when it equals an automatic value: cards put back, and a longer time', async () => {
+  // 10 million is the automatic limit of every small book and a number an owner types.
+  assert.equal(bookAutoTokenLimit(5), 10_000_000);
+  for (const typed of [10_000_000, 12_345_678]) {
+    const r = await typedLimitRun(typed);
+    const s0 = await r.state();
+    assert.equal(s0.budget.tokenLimit, typed); assert.equal(s0.budget.tokenAuto, undefined);
+    await undoAll(r); await untilQuiet(r);
+    const s1 = await r.state();
+    assert.ok(s1.order.length > s0.order.length); assert.ok(s1.budget.limit > s0.budget.limit, 'the internal call cap is raised');
+    assert.equal(s1.budget.tokenLimit, typed, 'cards put back');
+    const q = await typedLimitRun(typed);
+    await q.runs.changeLengthAtReview(q.mapPath, 180); await untilQuiet(q);
+    const s2 = await q.state();
+    assert.equal(s2.lengthPlan.minutes, 180); assert.equal(s2.budget.tokenLimit, typed, 'a longer time');
+  }
+});
+test('ZZ11c M7 an automatic limit follows a longer time; a run that does not say whose limit it is, and one the owner added tokens to, are left alone', async () => {
+  const auto = (await lengthRig(PARENTS24, 30)).r;
+  await auto.runs.start(auto.mapPath); await untilQuiet(auto);
+  const before = (await auto.state()).budget.tokenLimit;
+  await auto.runs.changeLengthAtReview(auto.mapPath, 180); await untilQuiet(auto);
+  assert.ok((await auto.state()).budget.tokenLimit > before); assert.equal((await auto.state()).budget.tokenAuto, true, 'kept through the calls of the redo');
+  const old = (await lengthRig(PARENTS24, 30)).r;
+  await old.runs.start(old.mapPath); await untilQuiet(old);
+  await old.repo.updateMap(old.mapPath, d => { delete d.bookPipeline.budget.tokenAuto; });
+  const limit = (await old.state()).budget.tokenLimit;
+  await undoAll(old); await untilQuiet(old);
+  assert.equal((await old.state()).budget.tokenLimit, limit);
+  const added = addTokenBudget(await auto.state(), 1_000_000);
+  assert.equal(added.budget.tokenAuto, undefined, 'the owner chose this limit');
 });
 
 // ---- Lows: a card taken out after planning loses the run's fields, and starts fresh when put back -----------------------------------

@@ -1,1 +1,1 @@
-This topic's earlier note (one source among others: use its facts that still have support and keep their source links; do not keep an old conclusion that no subtopic or source supports any more)
+This topic's earlier note (one source among others: keep its facts that still have support, together with their source links; do not keep an old conclusion that no subtopic or source supports any more)

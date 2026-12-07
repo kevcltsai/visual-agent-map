@@ -8641,3 +8641,44 @@ for (const [from, to] of [[30, 180], [180, 30]]) {
     });
   }
 }
+
+// ---- Live round 1, F2: a change of length undoes the editor's moves and renames of the round before too ----
+const sectionsAfterTheirChapter = async r => {
+  const s = await r.state(); const parentOf = mapParent(await mapNow(r)); const root = s.order[0];
+  const parent = bookParentOf(s.order, parentOf, root);
+  for (const id of s.order) {
+    const up = id === root ? null : parent(id);
+    if (up === null || up === root) continue;
+    assert.ok(s.order.includes(up) && s.order.indexOf(up) < s.order.indexOf(id), `${id} stands after its chapter ${up}`);
+  }
+};
+test('F2-6 a section moved to chapter level while its chapter was merged away is under its chapter again after a change of length', async () => {
+  let round = 0;
+  const { r } = await lengthRig(PARENTS24, 180, rr => round++ ? [] : [
+    { id: 'o1', kind: 'move', card: rr.nodes[2].id, parent: rr.nodes[0].id, after: rr.nodes[1].id, reason: 'x' },
+    { id: 'o2', kind: 'merge', card: rr.nodes[1].id, into: rr.nodes[7].id, reason: 'same ground' }
+  ]);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s0 = await r.state();
+  same(s0.structureEdit.applied.map(a => a.id).filter(id => /^r0-o/.test(id)), ['r0-o1', 'r0-o2'], 'the editor\'s move and merge were applied');
+  assert.equal(mapParent(await mapNow(r))(r.nodes[2].id), r.nodes[0].id, 'the section stands at chapter level');
+  await r.runs.changeLengthAtReview(r.mapPath, 60); await untilQuiet(r);
+  assert.equal(mapParent(await mapNow(r))(r.nodes[2].id), r.nodes[1].id, 'the section is under its chapter again');
+  await sectionsAfterTheirChapter(r);
+  assert.equal((await r.state()).lengthPlan.minutes, 60);
+});
+test('F2-6b a rename of the round before is undone, an add stays, a chat op stays', async () => {
+  let round = 0;
+  const { r } = await lengthRig(PARENTS24, 180, rr => round++ ? [] : [
+    { id: 'o1', kind: 'rename', card: rr.nodes[1].id, title: 'Renamed by editor', reason: 'x' },
+    { id: 'o2', kind: 'add', title: 'Editor added', summary: 's', parent: rr.nodes[0].id, ref: 'new1', reason: 'gap' }
+  ]);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const added = (await mapNow(r)).nodes.find(n => n.title === 'Editor added' || false);
+  await chatEdit(r, [{ id: 'chat-1-0', kind: 'rename', card: r.nodes[7].id, title: 'Owner name', reason: '' }]);
+  const nodesBefore = (await mapNow(r)).nodes.length;
+  await r.runs.changeLengthAtReview(r.mapPath, 60); await untilQuiet(r);
+  assert.equal(await titleOfCard(r, 1), 'Card1', 'the editor\'s rename is undone');
+  assert.equal(await titleOfCard(r, 7), 'Owner name', 'the owner\'s rename stays');
+  assert.equal((await mapNow(r)).nodes.length, nodesBefore, 'the added card stays on the map');
+});

@@ -2108,7 +2108,7 @@ export class BookPipelineRuns {
         const edit = data.structureEdit;
         const undone = new Set(edit?.undone ?? []);
         const program = (edit?.applied ?? []).filter(
-          a => !a.id.startsWith("chat-") && !undone.has(a.id) && (a.op.kind === "remove" || a.op.kind === "merge")
+          a => !a.id.startsWith("chat-") && !undone.has(a.id) && a.op.kind !== "add"
         );
         // What the owner changed in chat stays: a cut that could only be undone together with such a change stays cut.
         const ids = edit

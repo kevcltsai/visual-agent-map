@@ -54,6 +54,7 @@ import {
   type ShareOptions
 } from "./share-format";
 import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
+import { readBookPipeline } from "../../core/book-pipeline/model";
 import { toEbookPayload } from "./share-ebook-format";
 import { ebookViewerUiFor } from "./share-ebook-text";
 import {
@@ -111,6 +112,14 @@ export function isIllustratedBook(source: Pick<ShareSource, "map" | "notes">): b
   if (source.map.bookPipeline !== undefined) return true;
   for (const note of source.notes?.values() ?? []) if (note.bookRole) return true;
   return false;
+}
+/**
+ * The cards of an illustrated book that are on the map but not in the book: the run's `leftOut` (left out, or merged into another
+ * card). Empty for a map with no run, an older run, unreadable run data and the retired v2 engine. `ignored` cards are not here.
+ */
+export function bookLeftOutIds(map: Pick<MapDocument, "bookPipeline">): Set<string> {
+  const read = readBookPipeline(map);
+  return new Set(read.kind === "usable" ? Object.keys(read.data.leftOut ?? {}) : []);
 }
 export type ShareProgress =
   | { phase: "render"; done: number; total: number }
@@ -1180,7 +1189,7 @@ export class ShareExporter {
     // The ebook layout scans what the book file carries as well: its shell and its whole JSON (the projection holds less than `payload`, so nothing the base scan blocks gets through).
     const ebook =
       options.layout === "ebook" && isIllustratedBook(this.source)
-        ? { ui: ebookViewerUiFor(language), payload: toEbookPayload(payload) }
+        ? { ui: ebookViewerUiFor(language), payload: toEbookPayload(payload, bookLeftOutIds(this.source.map)) }
         : null;
     if (ebook) {
       const ebookKey = `${language}|${(payload.languages ?? []).join(",")}`;
@@ -1206,7 +1215,34 @@ export class ShareExporter {
           .filter(node => scanPayloadForLeaks({ nodes: [node] } as unknown as SharePayload, forbidden).length)
           .map(node => ({ title: node.title, excerpt: leakExcerpt(node, forbidden) }))
       : [];
-    const scoped = scopeCountsToMode(options, { notesWithContent, failedImages: failed.size });
+    // The book counts only its own cards' notes.
+    const droppedNotes = ebook
+      ? (() => {
+          const left = bookLeftOutIds(this.source.map);
+          return this.source.map.nodes.filter(node => {
+            const note = left.has(node.id) ? this.source.notes.get(node.id) : undefined;
+            return note !== undefined && Boolean(shareNoteMarkdown(note).trim());
+          }).length;
+        })()
+      : 0;
+    // The book counts only the unreadable pictures of its own cards (a left-out card's picture is not in the file).
+    const bookFailed = ebook
+      ? (() => {
+          const left = bookLeftOutIds(this.source.map);
+          const names = new Set<string>();
+          for (const node of this.source.map.nodes) {
+            if (left.has(node.id)) continue;
+            for (const m of this.rendered.get(node.id)?.html.matchAll(/vam-asset:([^"]*)"/g) ?? []) names.add(m[1]);
+            const cover = this.coverNames.get(node.id);
+            if (cover) names.add(cover);
+          }
+          return [...failed].filter(name => names.has(name)).length;
+        })()
+      : failed.size;
+    const scoped = scopeCountsToMode(options, {
+      notesWithContent: notesWithContent - droppedNotes,
+      failedImages: bookFailed
+    });
     // The dialog counts what the file carries: the ebook payload when the ebook branch runs.
     const carried = ebook ? ebook.payload : payload;
     const counts = {

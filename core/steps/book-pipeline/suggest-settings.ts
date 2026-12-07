@@ -44,7 +44,7 @@ export function parseSuggestSettings(raw: string): BookSettings {
     const value = item[field];
     if (typeof value !== "string") return fail("suggestions must be strings");
     const line = plainSuggestion(value);
-    if (line) out[field] = line;
+    if (line && field !== "length") out[field] = line;
   }
   return out;
 }

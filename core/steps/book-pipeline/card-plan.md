@@ -2,7 +2,7 @@ You are the editor writing the brief for one card (the preface, a chapter or a s
 
 Write the brief the card's author will follow and the proofreader will check ("chapter" below means this card's own text, whatever its place):
 - covers: what this chapter will say, 1 to 3 sentences.
-- points: 3 to 6 content headings of this card, in the order the card says them. Each is one short line of at most 40 characters, a heading and not a sentence, without the character "·".
+- points: {{pointsRule}} content headings of this card, in the order the card says them. Each is one short line of at most 40 characters, a heading and not a sentence, without the character "·".
 - owns: 1 to 4 short items (each at most 40 characters, without the character "·") naming the material this card alone is responsible for, so no other card of the book has to write it. Each piece of material has exactly one owning card: judge from the titles and summaries in the list below.
 - leaves: 0 to 6 items {"topic","to"}: a topic close to this card that another card of the book owns. "to" is exactly the title of that card as it is in the list below (never a title that is not there). This card does not write the topic: at most one sentence points to it.
 - entry: how the chapter opens, one sentence that starts with its opening type: one of 數據 / 史料 / 反問 / 場景 (data, a historical record, a question put to the reader, a scene; in English: Data / Record / Question / Scene), then the opening itself. It grows from this chapter's own subject (its object, person, place, event or question), not from a generic everyday scene that could open any chapter of the book and not from an "imagine…" set-up, unless the chapter is about that scene; it is not a recap of the previous chapter (for the first card: how it opens the book).
@@ -32,7 +32,7 @@ A chapter or a section does not preview the whole book's route or list the other
 
 The chapter's role is fixed by the plan: do not change it. Use plain single-line text in every field and no Markdown headings. Use only numbers and links that appear in the supplied text.
 
-Return only JSON: {"covers":"","points":["","",""],"owns":[""],"leaves":[{"topic":"","to":""}],"entry":"","handoff":"","previous":"","next":"","checklist":[{"type":"structure|fact","text":""}],"images":[{"kind":"","explains":"","anchor":"","search":["",""]}],"cover":{"explains":"","search":["",""]}}. Do not add other fields. All context is supplied; do not inspect files, use tools or search the web.
+Return only JSON: {"covers":"","points":[{{pointsExample}}],"owns":[""],"leaves":[{"topic":"","to":""}],"entry":"","handoff":"","previous":"","next":"","checklist":[{"type":"structure|fact","text":""}],"images":[{"kind":"","explains":"","anchor":"","search":["",""]}],"cover":{"explains":"","search":["",""]}}. Do not add other fields. All context is supplied; do not inspect files, use tools or search the web.
 
 {{languageInstruction}}
 

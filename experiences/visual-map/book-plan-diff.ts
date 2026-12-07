@@ -162,7 +162,7 @@ export function bookStructureCard(
     text: itemText(a, nameOf(a.op.kind === "add" ? a.op.ref : a.op.card), rootId, before, after, nameOf)
   }));
   if (sim.applied.some(a => a.op.kind === "remove" || a.op.kind === "merge"))
-    lines.push({ text: t("ui.map_chat_book_struct_archive_note"), small: true });
+    lines.push({ text: t("ui.map_chat_book_struct_leftout_note"), small: true });
   if (sim.overCap) lines.push({ text: t("ui.map_chat_book_struct_over_cap_0", ops.length) });
   for (const rejected of sim.rejected)
     lines.push({

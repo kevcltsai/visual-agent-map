@@ -361,6 +361,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "book-card-plan-length.en": {
+      "builder": "core/steps/book-pipeline/card-plan.ts cardPlanStepFor (a light card with a ceiling: 1 to 2 points)",
+      "language": "en",
+      "schema": true
+    },
+    "book-card-plan-length.zh": {
+      "builder": "core/steps/book-pipeline/card-plan.ts cardPlanStepFor (a light card with a ceiling: 1 to 2 points)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "book-card-plan-length.zh-CN": {
+      "builder": "core/steps/book-pipeline/card-plan.ts cardPlanStepFor (a light card with a ceiling: 1 to 2 points)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "book-card-plan-merged.en": {
       "builder": "core/steps/book-pipeline/card-plan.ts cardPlanStep (cards folded into this one)",
       "language": "en",
@@ -541,6 +556,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "book-global-plan-length.en": {
+      "builder": "core/steps/book-pipeline/global-plan.ts globalPlanLengthStep (a reading time of 60 minutes)",
+      "language": "en",
+      "schema": true
+    },
+    "book-global-plan-length.zh": {
+      "builder": "core/steps/book-pipeline/global-plan.ts globalPlanLengthStep (a reading time of 60 minutes)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "book-global-plan-length.zh-CN": {
+      "builder": "core/steps/book-pipeline/global-plan.ts globalPlanLengthStep (a reading time of 60 minutes)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "book-global-plan.en": {
       "builder": "core/steps/book-pipeline/global-plan.ts globalPlanStep",
       "language": "en",
@@ -568,6 +598,21 @@
     },
     "book-image-fit-check.zh-CN": {
       "builder": "core/steps/book-pipeline/image-fit-check.ts imageFitCheckStep",
+      "language": "zh-CN",
+      "schema": false
+    },
+    "book-plan-edit-length.en": {
+      "builder": "core/steps/book-pipeline/plan-edit.ts planEditStep (cards with their own point range)",
+      "language": "en",
+      "schema": false
+    },
+    "book-plan-edit-length.zh": {
+      "builder": "core/steps/book-pipeline/plan-edit.ts planEditStep (cards with their own point range)",
+      "language": "zh-TW",
+      "schema": false
+    },
+    "book-plan-edit-length.zh-CN": {
+      "builder": "core/steps/book-pipeline/plan-edit.ts planEditStep (cards with their own point range)",
       "language": "zh-CN",
       "schema": false
     },
@@ -793,6 +838,21 @@
     },
     "map-chat-ai-locked.zh-CN": {
       "builder": "core/map-chat-service.ts buildMapChatPrompt (one card AI-locked)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "map-chat-book-length.en": {
+      "builder": "core/map-chat-service.ts buildMapChatPrompt (book outline with the reader, 30 minutes and about 5 cards)",
+      "language": "en",
+      "schema": true
+    },
+    "map-chat-book-length.zh": {
+      "builder": "core/map-chat-service.ts buildMapChatPrompt (book outline with the reader, 30 minutes and about 5 cards)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "map-chat-book-length.zh-CN": {
+      "builder": "core/map-chat-service.ts buildMapChatPrompt (book outline with the reader, 30 minutes and about 5 cards)",
       "language": "zh-CN",
       "schema": true
     },

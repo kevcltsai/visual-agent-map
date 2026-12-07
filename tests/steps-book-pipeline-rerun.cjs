@@ -536,20 +536,22 @@ test('proofFixInstruction: the whole-book points (names, research voice) come be
   assert.ok(line.length <= 1000);
 });
 
-test('proofFixInstruction: an under-length chapter is asked for the missing new text in @@insert blocks (the program keeps the chapter); over says shorten with the maximum in @@replace blocks', () => {
+test('proofFixInstruction: a chapter over its ceiling is asked to shorten in @@replace blocks; a short chapter (old under data, or none) is never asked for more text; a missing planned point is added only as its own short @@insert', () => {
   const R = S.load('experiences/visual-map/book-pipeline-rerun.ts');
+  const { BOOK_CHECK_IDS } = S.load('core/book-pipeline/proof.ts');
   const under = R.proofFixInstruction([], [], { kind: 'under', measured: 3184, min: 5000, max: 8000, unit: '字', version: 1 });
-  assert.match(under, /came out at only 3184 字, short of the asked 5000 to 8000 字: add about 3316 字 of new text in @@insert blocks/);
-  assert.doesNotMatch(under, /rewrite|lengthen/);
-  assert.ok(under.split(' Do not rely')[0].length <= 300, 'the length piece stays short, so fact points beside it keep their room');
-  const tiny = R.proofFixInstruction([], [], { kind: 'under', measured: 0, min: 100, max: 200, unit: '字', version: 1 });
-  assert.match(tiny, /add about 150 字 of new text/, 'a zero measure asks for the whole target');
+  assert.doesNotMatch(under, /3184|add about|new text|expansion/, 'a short chapter is not asked to grow (an old under reason is only a hint)');
   const over = R.proofFixInstruction([], [], { kind: 'over', measured: 9800, min: 5000, max: 8000, unit: '字', version: 1 });
-  assert.match(over, /9800 字 long, over the asked 5000 to 8000 字: shorten it to at most 8000 字, about 6500 字, with @@replace blocks/);
+  assert.match(over, /9800 字 long, over the asked maximum of 8000 字: shorten it to at most 8000 字 with @@replace blocks, dropping repetition and detail first; keep every planned point explained and every picture/);
   assert.doesNotMatch(over, /rewrite/, 'a too-long chapter is edited in place too');
+  assert.ok(over.split(' Do not rely')[0].length <= 300, 'the length piece stays short, so fact points beside it keep their room');
+  const missing = R.proofFixInstruction([{ id: BOOK_CHECK_IDS.points, type: 'structure', status: 'unmet', note: 'P1 left out', sources: [] }], [{ id: BOOK_CHECK_IDS.points, text: 'planned points' }]);
+  assert.match(missing, /Add only the planned points that are missing, each as its own short explanation in an @@insert block before the ending; do not lengthen or rewrite what is already explained/);
+  const met = R.proofFixInstruction([{ id: BOOK_CHECK_IDS.points, type: 'structure', status: 'met', note: '', sources: [] }], []);
+  assert.doesNotMatch(met, /Add only the planned points/, 'no unmet P1: no add-the-points sentence');
 });
 
-test('proofFixInstruction: with a too-short chapter the fact and whole-book points (N1/V1) still come first and say to fix them with change blocks', () => {
+test('proofFixInstruction: the fact and whole-book points (N1/V1) say to fix them with change blocks and come before the length point of a chapter over its ceiling (no length point: all three fit)', () => {
   const R = S.load('experiences/visual-map/book-pipeline-rerun.ts');
   const { BOOK_CHECKS } = S.load('core/book-pipeline/prose-checks.ts');
   const items = [
@@ -557,12 +559,14 @@ test('proofFixInstruction: with a too-short chapter the fact and whole-book poin
     { id: 'N1', type: 'structure', status: 'unmet', note: '「桃樂絲」→「多蘿西婭」', sources: [] },
     { id: 'V1', type: 'structure', status: 'unmet', note: '「本次搜尋」', sources: [] }
   ];
-  const line = R.proofFixInstruction(items, [{ id: 'C1', text: 'the year is right' }, ...BOOK_CHECKS], { kind: 'under', measured: 2253, min: 5000, max: 8000, unit: '字', version: 1 });
+  const line = R.proofFixInstruction(items, [{ id: 'C1', text: 'the year is right' }, ...BOOK_CHECKS]);
   assert.match(line, /fact check on these points \(JSON strings; correct each with a @@replace block/);
   assert.match(line, /structure points of its checklist \(JSON strings; cover them in the chapter text with @@insert or @@replace blocks/);
-  assert.ok(line.indexOf('wrong year') < line.indexOf('add about 4247 字'), 'facts first, then the length');
   assert.ok(line.includes('多蘿西婭') && line.includes('本次搜尋'), line);
   assert.ok(line.length <= 1000);
+  const withOver = R.proofFixInstruction(items.slice(0, 2), [{ id: 'C1', text: 'the year is right' }, ...BOOK_CHECKS], { kind: 'over', measured: 9800, min: 5000, max: 8000, unit: '字', version: 1 });
+  assert.ok(withOver.indexOf('wrong year') < withOver.indexOf('shorten it to at most 8000'), 'facts first, then the length');
+  assert.ok(withOver.length <= 1000);
 });
 
 test('T4 proofFixInstruction: a long note or many points never leave an unclosed JSON string; the line stays within 1000 characters', () => {
@@ -619,7 +623,7 @@ test('T5 pages: the chapter pages are the chapters that have sections, numbered 
 
 test('T5 pages estimate: each page costs one chapter\'s calls plus one read-through; a hand-edited page is skipped and not counted', () => {
   const per = Object.values(callsPerChapter()).reduce((a, b) => a + b, 0) + 1;
-  assert.equal(per, 21, 'today\'s estimate: 21 calls per page');
+  assert.equal(per, 19, 'today\'s estimate: 19 calls per page (no expand passes)');
   const pages = [{ id: 'a', number: 1, raw: 'ok' }, { id: 'b', number: 2, raw: 'edited' }, { id: 'c', number: 4, raw: 'ok' }];
   const plan = rerunMod.chapterPagesPlan(pages, raw => raw === 'ok');
   assert.deepEqual(plain(plan.rewrite.map(p => p.id)), ['a', 'c']);

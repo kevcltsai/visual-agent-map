@@ -13,7 +13,7 @@ import type { ReasoningLevel } from "../../../ai/types";
 import { languageVariables } from "../_shared/fragments";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { ANCHOR_LIMIT, ANCHOR_RELATION_LIMIT, NOTE_LIMIT } from "../../../experiences/visual-map/canvas-items";
-import type { MapChatContext, MapChatImageScope, MapChatRelation } from "../../map-chat-context";
+import type { MapChatBookLength, MapChatContext, MapChatImageScope, MapChatRelation } from "../../map-chat-context";
 import { aiCardsHidden } from "../../ai-cards-hidden";
 import { changesBrief, parseChange, type PlanEditChange } from "../book-pipeline/plan-edit";
 import type { ChatStructureItem } from "../../book-pipeline/structure-edit";
@@ -49,6 +49,8 @@ import finalQuestionEn from "./final-question.en.md";
 import finalQuestionNewEn from "./final-question-new.en.md";
 import finalQuestionNewZh from "./final-question-new.zh.md";
 import finalQuestionZh from "./final-question.zh.md";
+import bookLengthEn from "./book-length.en.md";
+import bookLengthZh from "./book-length.zh.md";
 
 export const MAP_CHAT_ACTION_KINDS = [
   "add_child",
@@ -679,7 +681,7 @@ export function linkSources(summary: string, paths: readonly string[] | undefine
 export function parseMapChat(
   raw: string,
   context: Pick<MapChatContext, "nodeIds" | "parents"> & {
-    bookPlan?: Pick<NonNullable<MapChatContext["bookPlan"]>, "unlocked"> & { busy?: boolean };
+    bookPlan?: Pick<NonNullable<MapChatContext["bookPlan"]>, "unlocked" | "ranges"> & { busy?: boolean };
     sourcePaths?: readonly string[];
     noEditableMap?: boolean;
     aim?: boolean;
@@ -981,7 +983,7 @@ export function parseMapChat(
           const changes: PlanEditChange[] = [];
           const codes: MapChatRejectCode[] = [];
           for (const one of item.changes) {
-            const change = parseChange(one, known);
+            const change = parseChange(one, known, new Map(Object.entries(plan.ranges ?? {})));
             // A card with a bad shape, an unknown or locked id, or a repeated id is dropped on its own; so is a change to covers, points or
             // previous that comes without the checklist written for it (the old checklist would describe the old ideas).
             if (!change || seen.has(change.id)) codes.push("bad_value");
@@ -1425,6 +1427,18 @@ export function renderMapChatSteer(text: string): string {
   return renderTemplate(steerTemplate, { text: JSON.stringify(text) });
 }
 
+/** The size sentence of an outline asked with an answer (reader, reading time, about how many cards fit); nothing without one. */
+function bookLengthRule(length: MapChatBookLength | undefined, zh: boolean): string {
+  if (!length) return "";
+  const reader = length.reader ? JSON.stringify(length.reader) : zh ? "未指定" : "not given";
+  const text = renderTemplate(zh ? bookLengthZh : bookLengthEn, {
+    reader,
+    minutes: String(length.minutes),
+    cards: String(length.cards)
+  });
+  return `${text} `;
+}
+
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
@@ -1445,7 +1459,9 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
         : zh
           ? finalQuestionNewZh
           : finalQuestionNewEn,
-      bookOutlineRule: request.context.bookOutline ? (zh ? bookOutlineZh : bookOutlineEn) : "",
+      bookOutlineRule: request.context.bookOutline
+        ? bookLengthRule(request.context.bookLength, zh) + (zh ? bookOutlineZh : bookOutlineEn)
+        : "",
       languageInstruction: renderTemplate(
         zh ? languageZh : languageEn,
         languageVariables(language, { language: "region" }, language, undefined, {

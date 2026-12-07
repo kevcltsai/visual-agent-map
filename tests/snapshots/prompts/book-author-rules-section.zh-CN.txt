@@ -1,6 +1,6 @@
 Chapter writing rules (follow them):
 - Write the chapter as the role named in the brief says.
-- The chapter text itself is required and comes first in the Detail, before any sources or notes sections: a result with only sources and notes, and no chapter text, is invalid. Do the research, then write the chapter in full.
+- The chapter text itself is required and comes first in the Detail, before any sources or notes sections: a result with only sources and notes, and no chapter text, is invalid. Do the research, then write the chapter text.
 - Open as the brief's entry says; its opening may be a figure, a historical record, a question or a scene, whichever the entry names. No opening formula: never open with a line that announces the chapter's task (no 「這一章要回答的就是…」「這一章想問的是…」, no "This chapter asks…"). Do not open by recapping or pointing back to the previous chapter (no opening such as 「上一章…」「前一章…」).
 - Somewhere after the opening (not as the opening), one paragraph gathers the earlier ideas named in the brief's line about the previous chapter or section (上一章 / 前一節 / Previous chapter / Previous section; skip it when that line says there is none) and shows, in the reader's terms, why they lead to this chapter's new idea: a few sentences, never a retelling of the earlier stories.
 - Call the parts of the book chapters, never cards (no 「卡片」「下一張」 in the text).

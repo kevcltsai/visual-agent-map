@@ -8,8 +8,11 @@ import {
   existingNoteLanguage,
   mapChatLanguageSources,
   outputLanguageForMap,
-  rememberedOutputLanguage
+  rememberedOutputLanguage,
+  selectionOutputLanguage
 } from "../../core/content-language";
+import { unitForLanguage } from "../../core/book-pipeline/length-plan";
+import { lengthSummary, type LengthSummary } from "../../core/book-pipeline/length-summary";
 import {
   addFreeTextNode,
   addImage,
@@ -473,6 +476,7 @@ import {
   type BookSettings,
   readBookPipeline,
   readPipelineStage,
+  type BookLeftOut,
   type BookPipelineData,
   v2BookSidecarPath
 } from "../../core/book-pipeline/model";
@@ -489,6 +493,7 @@ import {
   isBookGate1Waiting,
   renderBookBar,
   renderBookCardLabels,
+  renderBookLeftOut,
   runBookEntry,
   drawnMapKey
 } from "./book-pipeline-ui";
@@ -612,6 +617,7 @@ import {
 import { mapChatSourceMaterial, type MapChatSourceCache } from "../../core/map-chat-sources";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { MapChatFiles } from "../../core/map-chat-files";
+import { outlineSize } from "./map-chat-book-ask";
 import type { MapChatRequest, MapChatResult } from "../../core/map-chat-service";
 import { cardRevision } from "../../core/book-pipeline/machine";
 import { chapterInconsistencies } from "../../core/book-pipeline/consistency";
@@ -4819,6 +4825,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.path !== path) {
       this.dropFailedMergeDraft();
       this.dropBookReviewSession();
+      this.dropBookOwnerLength();
       this.cancelPendingRefresh();
       this.dropCanvasInteractionModes();
       this.hiddenAnchors.clear();
@@ -7452,6 +7459,7 @@ export class VisualAgentMapView extends ItemView {
       this.map = null;
       this.path = "";
       this.dropBookReviewSession();
+      this.dropBookOwnerLength();
       if (this.deletedMap?.path !== file.path) this.history.clear();
       this.render();
     } else this.changed(file);
@@ -16464,6 +16472,8 @@ export class VisualAgentMapView extends ItemView {
               }
             : undefined
         );
+        const left = this.bookLeftOut(node.id);
+        if (left) renderBookLeftOut(header, left, left.into ? this.notes.get(left.into)?.title : undefined);
       }
       // A picture-book card at gate 2 or when done: "rerun this card" always shown in the card header (the right-click item stays).
       const rerunWhy = this.selection.state.multiSelectMode ? undefined : this.bookRerunWhy(node, true);
@@ -22311,6 +22321,22 @@ export class VisualAgentMapView extends ItemView {
     }
     return this.bookPipelineSeen.usable;
   }
+  private bookLeftOutSeen: { raw: unknown; left: unknown; out?: BookLeftOut } | null = null;
+  /** The book mark of a card that left the book (memoized per `bookPipeline` value: the cards ask once each, no scan). */
+  private bookLeftOut(id: string): { into?: string } | undefined {
+    const raw = this.map?.bookPipeline;
+    const left = (raw as { leftOut?: unknown } | undefined)?.leftOut;
+    let seen = this.bookLeftOutSeen;
+    if (!seen || seen.raw !== raw || seen.left !== left) {
+      const read = this.map ? readBookPipeline(this.map) : undefined;
+      seen = this.bookLeftOutSeen = {
+        raw,
+        left,
+        ...(read?.kind === "usable" && read.data.leftOut ? { out: read.data.leftOut } : {})
+      };
+    }
+    return seen.out?.[id];
+  }
   /** The one check every card AI and structure entry asks: what a picture-book run that owns this map takes away now (bookCardLock). */
   private bookLock(): { ai: boolean; structure: boolean } {
     if (!this.hasBookPipeline()) return bookCardLock(undefined);
@@ -22390,6 +22416,7 @@ export class VisualAgentMapView extends ItemView {
     if (read.kind !== "usable") return;
     const path = this.path;
     const map = this.map;
+    const length = this.bookLengthSummaryFor(read.data);
     const state = bookBarState(
       read.data,
       this.plugin.getBookPipelineProgress(path),
@@ -22399,7 +22426,8 @@ export class VisualAgentMapView extends ItemView {
       this.bookStructureOf(effectiveOrder(read.data)),
       id => this.notes.get(id)?.title,
       id => this.notes.get(id)?.pipelineIssue,
-      id => this.isBookCardResolved(id)
+      id => this.isBookCardResolved(id),
+      length
     );
     this.syncChiefEditor();
     // The map-changed choice takes the keyboard once when it appears (the same way the inline asks do).
@@ -22456,6 +22484,7 @@ export class VisualAgentMapView extends ItemView {
       share: () => void this.plugin.openShare(this),
       openIssues: () => void this.openBookOpenIssues(),
       undoStructure: ids => void this.undoBookStructure(path, ids),
+      ...(state.length ? { length: this.bookLengthControl() } : {}),
       ...(state.structureEdit ? { structureAccept: this.bookStructureAccept(map.id, state.structureEdit.key) } : {}),
       openArchived: archived => void this.openBookArchived(archived),
       ...(this.bookStructureUndo ? { structureUndo: this.bookStructureUndo } : {}),
@@ -22466,6 +22495,7 @@ export class VisualAgentMapView extends ItemView {
   /** The bar's "Book settings": the root topic's six settings as the run reads them (its own value, else the plan's decision), read-only. */
   private async showBookSettings(): Promise<void> {
     const root = this.map?.nodes.find(node => !node.parentId);
+    const run = this.map ? readBookPipeline(this.map) : undefined;
     try {
       if (!root) throw new Error("missing");
       const card = await this.plugin.readBookCardForChat(root.path);
@@ -22474,7 +22504,9 @@ export class VisualAgentMapView extends ItemView {
           this.app,
           effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)),
           card.sourceCheck ?? "summary",
-          card.tokenLimit ?? null
+          card.tokenLimit ?? null,
+          // The run's own reading time (an older run has none: nothing is shown, and the old hint stays).
+          run?.kind === "usable" ? run.data.lengthPlan?.minutes : undefined
         )
       );
     } catch {
@@ -22508,6 +22540,7 @@ export class VisualAgentMapView extends ItemView {
     | "plan-go"
     | "again-cancel"
     | "again-opener"
+    | "length-toggle"
     | null = null;
   /** After an undo: which of the remaining undo buttons takes the keyboard (the one at the place of the pressed row); -1 means "start writing". */
   private bookStructureFocusAt = -1;
@@ -22534,7 +22567,8 @@ export class VisualAgentMapView extends ItemView {
       "structure-toggle": ".vam-book-structure-toggle",
       "plan-go": ".vam-book-confirm",
       "again-cancel": ".vam-book-fix-again-cancel",
-      "again-opener": ".vam-book-fix-again"
+      "again-opener": ".vam-book-fix-again",
+      "length-toggle": ".vam-book-length-toggle"
     }[focus];
     const target = this.contentEl.querySelector<HTMLElement>(selector);
     target?.focus();
@@ -22704,6 +22738,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** A save of a chapter note of the open book: its box may have been ticked or unticked. */
   private onBookNoteModified(path: string): void {
+    this.refreshBookOwnerLength(path);
     const read = this.map ? readBookPipeline(this.map) : null;
     if (!read || read.kind !== "usable" || read.data.phase !== "gate2") return;
     const id = this.map?.nodes.find(node => node.path === path)?.id;
@@ -22850,6 +22885,69 @@ export class VisualAgentMapView extends ItemView {
       }
     };
   }
+  /**
+   * The plan gate's length numbers: `lengthSummary` of the saved run with the map's parents and the owner's own chapter length (read from
+   * the root note once per run and round; until it is read the block is not drawn, so a number is never shown that the run would not use).
+   */
+  private bookLengthSummaryFor(data: BookPipelineData): LengthSummary | undefined {
+    const map = this.map;
+    const root = map?.nodes.find(node => !node.parentId);
+    if (!map || !root || !data.lengthPlan || data.phase !== "gate1" || !data.planReview) return undefined;
+    const key = `${this.path}|${root.path}|${data.runId}|${data.lengthPlan.round}`;
+    if (this.bookOwnerLength?.key !== key) {
+      if (this.bookOwnerLengthLoading !== key) this.loadBookOwnerLength(key, root.path);
+      return undefined;
+    }
+    const parents = new Map(map.nodes.map(node => [node.id, node.parentId]));
+    return lengthSummary(data, id => parents.get(id), this.bookOwnerLength.value);
+  }
+  /**
+   * Reads the owner's chapter length from the root note and draws again when it arrives. A failed read still lets the block be drawn
+   * (without the owner's limit). A newer read (`bookOwnerLengthGen`) or a dropped cache makes an older answer void.
+   */
+  private loadBookOwnerLength(key: string, rootPath: string): void {
+    const gen = ++this.bookOwnerLengthGen;
+    this.bookOwnerLengthLoading = key;
+    const settle = (value: string | undefined): void => {
+      if (gen === this.bookOwnerLengthGen) this.bookOwnerLength = { key, value };
+    };
+    void this.plugin
+      .readBookCardForChat(rootPath)
+      .then(card => settle(effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)).length))
+      .catch(() => settle(undefined))
+      .finally(() => {
+        if (gen !== this.bookOwnerLengthGen) return;
+        this.bookOwnerLengthLoading = null;
+        if (!this.closed) this.render();
+      });
+  }
+  /** The map or the run it was read for is gone: the next draw reads again. */
+  private dropBookOwnerLength(): void {
+    this.bookOwnerLengthGen++;
+    this.bookOwnerLength = null;
+    this.bookOwnerLengthLoading = null;
+  }
+  /** The root note was saved: the owner's chapter length may have changed. The old number stays on screen until the new one is read. */
+  private refreshBookOwnerLength(path: string): void {
+    const key = this.bookOwnerLengthLoading ?? this.bookOwnerLength?.key;
+    const root = this.map?.nodes.find(node => !node.parentId);
+    if (key !== undefined && root?.path === path) this.loadBookOwnerLength(key, path);
+  }
+  private bookOwnerLength: { key: string; value: string | undefined } | null = null;
+  private bookOwnerLengthLoading: string | null = null;
+  private bookOwnerLengthGen = 0;
+  /** The length block's fold (memory only: every open starts folded). */
+  private bookLengthExpanded = false;
+  private bookLengthControl(): NonNullable<BookBarActions["length"]> {
+    return {
+      expanded: this.bookLengthExpanded,
+      toggle: () => {
+        this.bookLengthExpanded = !this.bookLengthExpanded;
+        this.bookBarFocus = "length-toggle";
+        if (!this.closed) this.render();
+      }
+    };
+  }
   /** The structure list opened with "show" (memory only: every open of the view starts folded). */
   private bookStructureExpanded: string | null = null;
   /** The accept of this session, so the fold holds even where local storage is not available. */
@@ -22858,7 +22956,9 @@ export class VisualAgentMapView extends ItemView {
   private bookStructureUndo: "busy" | "failed" | undefined;
   private async undoBookStructure(path: string, ids: string[] | "all"): Promise<void> {
     if (this.bookStructureUndo === "busy") return;
-    const buttons = Array.from(this.contentEl.querySelectorAll<HTMLElement>(".vam-book-structure-row"));
+    const buttons = Array.from(
+      this.contentEl.querySelectorAll<HTMLElement>(".vam-book-structure-row, .vam-book-length-row")
+    );
     // The keyboard goes to the undo button now at the pressed row's place (the next one), or to "start writing" when none is left.
     this.bookStructureFocusAt =
       ids === "all"
@@ -22926,7 +23026,9 @@ export class VisualAgentMapView extends ItemView {
     );
   }
   /** The toolbar button and the command: start a picture-book run on this map. */
-  async startBookPipelineFromUi(options: { restart?: boolean } = {}): Promise<void> {
+  async startBookPipelineFromUi(
+    options: { restart?: boolean; prefill?: { reader?: string; minutes: number } } = {}
+  ): Promise<void> {
     const map = this.map;
     if (!this.path || !map) return;
     if (this.isV2BookMap()) {
@@ -22981,6 +23083,9 @@ export class VisualAgentMapView extends ItemView {
       settings: rootNote?.bookSettings ?? {},
       sourceCheck: rootNote?.bookSourceCheck ?? "summary",
       tokenLimit: rootNote?.bookTokenLimit,
+      ...(rootNote?.bookReadingMinutes !== undefined ? { readingMinutes: rootNote.bookReadingMinutes } : {}),
+      ...(options.prefill ? { prefill: options.prefill } : {}),
+      unit: unitForLanguage(selectionOutputLanguage(settings.language, "")),
       deletedChapterTitles: deletedChapterTitles(
         existing.kind === "usable" ? existing.data.chapters : undefined,
         chapterTitles
@@ -22998,6 +23103,7 @@ export class VisualAgentMapView extends ItemView {
                   settings: request.settings,
                   sourceCheck: request.sourceCheck,
                   tokenLimit: request.tokenLimit,
+                  readingMinutes: request.readingMinutes,
                   turns: request.turns
                 },
                 signal
@@ -23008,7 +23114,7 @@ export class VisualAgentMapView extends ItemView {
         window.clearTimeout(suggestTimer);
         suggesting.abort();
       },
-      onStart: (patch, picked, sourceCheck, tokenLimit) => {
+      onStart: (patch, picked, sourceCheck, tokenLimit, minutes) => {
         void this.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
           if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
@@ -23034,6 +23140,10 @@ export class VisualAgentMapView extends ItemView {
           // The token limit is stored on the root only when it changed (automatic removes the key).
           if (root && tokenLimit !== rootNote?.bookTokenLimit)
             await this.plugin.repo.writeBookTokenLimit(root.path, tokenLimit);
+          // The reading time is saved before the run starts: the runner reads it from the root and keeps it with the run. A failed write
+          // throws here, so the run never starts with another length.
+          if (root && minutes !== rootNote?.bookReadingMinutes)
+            await this.plugin.repo.writeBookReadingMinutes(root.path, minutes);
           await this.plugin.startBookPipeline(path, restart ? { restart: true } : undefined);
         });
       }
@@ -27205,7 +27315,8 @@ export class VisualAgentMapView extends ItemView {
   private chatHost(): MapChatHost {
     return {
       createEmptyMap: () => this.startBlankMap(),
-      startBook: () => void this.startBookPipelineFromUi(),
+      startBook: prefill => void this.startBookPipelineFromUi(prefill ? { prefill } : {}),
+      hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
       sendUpgrade: text => {
         const chat = this.chat;
         if (!chat || chat.isBusy || this.chatApplying || this.closed) return;
@@ -27773,6 +27884,14 @@ export class VisualAgentMapView extends ItemView {
       history: chat.turns(),
       ...(picture ? { selectedImage: picture.selected } : {}),
       ...(chat.bookOutline ? { bookOutline: true } : {}),
+      ...(chat.bookLengthAnswer
+        ? {
+            bookLength: outlineSize(
+              chat.bookLengthAnswer,
+              unitForLanguage(selectionOutputLanguage(this.plugin.settings.language, ""))
+            )
+          }
+        : {}),
       ...(researchNotes.length ? { researchNotes } : {}),
       ...(mapSources ? { mapSources } : {}),
       ...(otherMapCards.length ? { otherMapCards } : {}),

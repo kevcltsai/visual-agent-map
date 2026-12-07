@@ -15,6 +15,7 @@ import {
 } from "./base";
 import { MAX_CHECKLIST, MAX_POINTS, MIN_POINTS, POINT_MAX, SUBJECTIVE, unconditionalPicture } from "./card-plan";
 import template from "./plan-edit.md";
+import pointsTemplate from "./plan-edit-points.md";
 
 /** One card as the chief editor reads it: its place and the brief fields as stored in its Prompt (empty when the Prompt has none). */
 export interface PlanEditCard {
@@ -30,6 +31,8 @@ export interface PlanEditCard {
   previous: string;
   next: string;
   checklist: readonly string[];
+  /** With a length plan: how many points this card plans (from its ceiling). Absent = 3 to 6. */
+  pointsRange?: { min: number; max: number };
   /** True = the card's plan is not the program's to change (kept or hand-edited, or no readable plan): the editor leaves it alone. */
   locked?: boolean;
 }
@@ -122,12 +125,14 @@ export const shown = (card: PlanEditCard): Rec => ({
   previous: cap(card.previous, PLAN_EDIT_TEXT_CHARS),
   next: cap(card.next, PLAN_EDIT_TEXT_CHARS),
   checklist: card.checklist.slice(0, MAX_CHECKLIST).map(item => cap(item, PLAN_EDIT_CHECK_CHARS)),
+  ...(card.pointsRange ? { pointsRange: `${card.pointsRange.min} to ${card.pointsRange.max}` } : {}),
   ...(card.locked ? { locked: true } : {})
 });
 const render = (request: PlanEditRequest): string =>
   renderTemplate(template, {
-    pointsMin: String(MIN_POINTS),
-    pointsMax: String(MAX_POINTS),
+    pointsList: request.cards.some(card => card.pointsRange)
+      ? pointsTemplate.trim()
+      : `${MIN_POINTS} to ${MAX_POINTS} headings`,
     pointMax: String(POINT_MAX),
     languageInstruction: languageInstruction(request.language, request.cards[0]?.title ?? request.bookTitle),
     title: JSON.stringify(cap(request.bookTitle, 200)),
@@ -154,7 +159,12 @@ export const changesBrief = (change: PlanEditChange): boolean =>
   change.covers !== undefined || change.points !== undefined || change.previous !== undefined;
 
 /** One change, or undefined when its shape is wrong (the change is dropped, never the reply). */
-export function parseChange(entry: unknown, known: ReadonlySet<string>): PlanEditChange | undefined {
+export function parseChange(
+  entry: unknown,
+  known: ReadonlySet<string>,
+  /** Cards whose point count is not 3 to 6 (a run with a length plan). */
+  ranges?: ReadonlyMap<string, { min: number; max: number }>
+): PlanEditChange | undefined {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return undefined;
   const item = entry as Rec;
   if (Object.keys(item).some(key => !(FIELDS as readonly string[]).includes(key))) return undefined;
@@ -170,8 +180,9 @@ export function parseChange(entry: unknown, known: ReadonlySet<string>): PlanEdi
     if (!Array.isArray(item.points) || item.points.some(point => typeof point !== "string")) return undefined;
     const points = (item.points as string[]).map(point => cap(point, POINT_MAX).replace(/·/g, "・")).filter(Boolean);
     if (points.length) {
-      if (points.length < MIN_POINTS) return undefined;
-      change.points = points.slice(0, MAX_POINTS);
+      const range = ranges?.get(item.id) ?? { min: MIN_POINTS, max: MAX_POINTS };
+      if (points.length < range.min) return undefined;
+      change.points = points.slice(0, range.max);
     }
   }
   // A checklist belongs to the ideas it was written for: it is kept only with a new covers, points or previous (and then replaces the whole list).
@@ -200,10 +211,13 @@ export function parsePlanEdit(raw: string, request: PlanEditRequest): PlanEditRe
   if (!("changes" in value) || Object.keys(value).some(key => key !== "changes" && key !== "opening"))
     fail("The reply has unexpected fields");
   const known = new Set(request.cards.filter(card => !card.locked).map(card => card.id));
+  const ranges = new Map(
+    request.cards.flatMap(card => (card.pointsRange ? [[card.id, card.pointsRange] as const] : []))
+  );
   const seen = new Set<string>();
   const out: PlanEditChange[] = [];
   for (const entry of arrayOf(value.changes, "changes")) {
-    const change = parseChange(entry, known);
+    const change = parseChange(entry, known, ranges);
     if (!change || seen.has(change.id)) continue;
     seen.add(change.id);
     out.push(change);

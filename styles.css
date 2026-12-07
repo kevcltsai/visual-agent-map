@@ -1627,6 +1627,10 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat button.vam-map-chat-example.is-new { border-color: var(--interactive-accent); color: var(--text-accent); }
 .vam-map-chat .vam-map-chat-example-new { padding: 0 4px; border-radius: 6px; background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-smaller); }
 .vam-map-chat button.vam-map-chat-book-offer { align-self: flex-start; margin-top: 6px; }
+/* The question before a book outline: reader, reading time, one button. The reading choice wraps, so a narrow window keeps every option. */
+.vam-map-chat .vam-map-chat-book-ask { display: grid; gap: var(--size-4-2); min-width: 0; margin-top: var(--size-4-2); padding: var(--size-4-2) var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
+.vam-map-chat .vam-map-chat-book-ask-reader { box-sizing: border-box; width: 100%; min-width: 0; }
+.vam-map-chat .vam-map-chat-book-ask-actions { display: flex; justify-content: flex-end; }
 .vam-map-chat .vam-map-chat-argument-usage { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: var(--line-height-normal); }
 /* The model a card runs on when it is not the current model (MS-08): muted small text. */
 .vam-node-model-tag { display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-ui-smaller); line-height: 1.4; white-space: nowrap; color: var(--text-muted); }
@@ -2166,6 +2170,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-state.is-pending::before { border: 1.5px solid var(--vam-muted, var(--text-muted)); background: transparent; }
 .vam-book-elapsed { margin-left: var(--vam-space-1, 4px); font-variant-numeric: tabular-nums; }
 .vam-book-role { display: inline-block; padding: 0 6px; border: 1px solid var(--vam-border, var(--background-modifier-border)); border-radius: 4px; font-size: var(--font-ui-smaller); color: var(--vam-muted, var(--text-muted)); white-space: nowrap; }
+.vam-book-leftout { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; border: 1px dashed var(--vam-border, var(--background-modifier-border)); border-radius: 4px; font-size: var(--font-ui-smaller); color: var(--vam-muted, var(--text-muted)); white-space: nowrap; }
 .vam-book-summary-prefix { color: var(--text-faint); margin-right: 2px; }
 .vam-card-book-issue { margin: 6px 0 0; font-size: var(--font-ui-smaller); line-height: 1.45; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-normal)); overflow-wrap: anywhere; }
 .vam-book-bar button.vam-book-link { padding: 0 var(--vam-space-1, 4px); border: 0; background: transparent; box-shadow: none; color: var(--text-accent); text-decoration: underline; cursor: pointer; }
@@ -2187,6 +2192,20 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-structure-foot button { margin-left: auto; }
 .vam-book-structure-status.is-failed { color: var(--vam-error, var(--text-error)); }
 .vam-book-structure button[disabled] { opacity: 0.5; cursor: not-allowed; }
+.vam-book-length { display: grid; gap: 6px; min-width: 0; padding-top: var(--vam-space-2, 8px); border-top: 1px solid var(--vam-border, var(--background-modifier-border)); font-size: var(--font-ui-small); }
+.vam-book-length-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.vam-book-length-line { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.vam-book-length-thin { color: var(--vam-muted, var(--text-muted)); overflow-wrap: anywhere; }
+.vam-book-length-groups { display: grid; gap: var(--vam-space-2, 8px); min-width: 0; }
+.vam-book-length-group { display: grid; gap: 4px; min-width: 0; padding: 6px var(--vam-space-2, 8px); border: 1px solid var(--vam-border, var(--background-modifier-border)); border-radius: var(--radius-s); background: var(--vam-surface, var(--background-primary)); }
+.vam-book-length-card { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.vam-book-length-name { min-width: 0; overflow-wrap: anywhere; }
+.vam-book-length-tag { padding: 0 6px; border: 1px solid currentColor; border-radius: 999px; font-size: var(--font-ui-smaller); color: var(--vam-muted, var(--text-muted)); }
+.vam-book-length-minutes { margin-left: auto; color: var(--vam-muted, var(--text-muted)); }
+.vam-book-length-row .vam-book-length-undo { margin-left: auto; }
+.vam-book-length-why, .vam-book-length-sections { flex-basis: 100%; color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
+.vam-book-length button[disabled] { opacity: 0.5; cursor: not-allowed; }
+.vam-book-length .vam-book-structure-status.is-failed { color: var(--vam-error, var(--text-error)); }
 .vam-book-bar-eta { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
 .vam-book-state.is-seam { font-weight: 600; color: color-mix(in srgb, var(--vam-warning, var(--color-orange)) 75%, var(--vam-text, var(--text-normal))); }
 .vam-book-state.is-seam::before { background: var(--vam-warning, var(--color-orange)); }
@@ -2518,3 +2537,15 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-node.is-clipped .vam-card-title-suggestion > .vam-card-title-suggestion-title { flex: 0 0 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .vam-node.is-clipped .vam-card-title-suggestion > .vam-card-title-suggestion-reason { flex: 0 1 auto; min-height: 0; overflow: hidden; }
 .vam-node.is-clipped .vam-card-title-suggestion > .vam-card-title-suggestion-buttons { flex: 0 0 auto; }
+.vam-book-start-top { display: grid; gap: 6px; margin-bottom: 10px; }
+.vam-book-start-reader { display: grid; gap: 4px; }
+.vam-book-start-reading { display: grid; gap: 6px; }
+.vam-book-start-reading-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.vam-book-start-reading-option { display: inline-flex; align-items: center; padding: 4px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); cursor: pointer; font-size: var(--font-ui-small); }
+.vam-book-start-reading-option input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.vam-book-start-reading-option.is-on { background: var(--interactive-accent); color: var(--text-on-accent); border-color: var(--interactive-accent); }
+.vam-book-start-reading-option:focus-within { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.vam-book-start-reading-custom { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.vam-book-start-reading-custom input { width: 6em; }
+.vam-book-start-reading-hint { flex-basis: 100%; color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }
+.vam-book-start-fit { margin: 0; font-size: var(--font-ui-small); }

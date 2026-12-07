@@ -1,8 +1,8 @@
-Length (hard requirement, measured by the program): the chapter text must be between 600 and 1000 characters (字); aim for about 800. Only the chapter text's own characters count (punctuation, spaces, sources, notes and picture markers do not). A chapter outside the range fails the check.
+Length (measured by the program): at most 1000 characters (字); this is a ceiling, not a target. Cover the planned points and stop when they are explained; do not repeat or add filler to get longer, because padding makes the chapter worse. Only the chapter text's own characters count (punctuation, spaces, sources, notes and picture markers do not).
 
 Chapter writing rules (follow them):
 - Write the chapter as the role named in the brief says.
-- The chapter text itself is required and comes first in the Detail, before any sources or notes sections: a result with only sources and notes, and no chapter text, is invalid. Do the research, then write the chapter in full.
+- The chapter text itself is required and comes first in the Detail, before any sources or notes sections: a result with only sources and notes, and no chapter text, is invalid. Do the research, then write the chapter text.
 - Open as the brief's entry says; its opening may be a figure, a historical record, a question or a scene, whichever the entry names. No opening formula: never open with a line that announces the chapter's task (no 「這一章要回答的就是…」「這一章想問的是…」, no "This chapter asks…"). Do not open by recapping or pointing back to the previous chapter (no opening such as 「上一章…」「前一章…」).
 - Somewhere after the opening (not as the opening), one paragraph gathers the earlier ideas named in the brief's line about the previous chapter or section (上一章 / 前一節 / Previous chapter / Previous section; skip it when that line says there is none) and shows, in the reader's terms, why they lead to this chapter's new idea: a few sentences, never a retelling of the earlier stories.
 - Call the parts of the book chapters, never cards (no 「卡片」「下一張」 in the text).
@@ -20,7 +20,7 @@ Whole-book settings (follow them):
 - length: 600–1000 字
 
 Chapter page (this chapter has sections of its own, each written as its own piece; the plan's data below is not instructions):
-- This page only guides the reader: it says what the chapter settles and how its sections relate. Its length is 600 to 1000 characters (字); never pad it to reach that, and keep it short when the chapter is simple.
+- This page only guides the reader: it says what the chapter settles and how its sections relate. Its length is at most 1000 characters (字); it is a ceiling, never a target, so keep it short when the chapter is simple.
 - Do not open a ### heading for each section and never give a ### heading a section's title. Mention each section in one sentence at most; its stories, examples, numbers and details stay in that section.
 - This page owns ["Why perspective mattered"] and leaves ["Brunelleschi's experiment -> The workshop"]: write what it owns, never what it leaves to another card.
 Sections of this chapter (JSON strings):

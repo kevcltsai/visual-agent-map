@@ -35,12 +35,12 @@
     },
     {
       "file": "experiences/visual-map/book-pipeline-rerun.ts",
-      "text": "of new text in @@insert blocks as the expansion rules say; k",
+      "text": "Add only the planned points that are missing, each as its ow",
       "reason": "model-facing one-line request to the author composed by the program from constant words plus numbers, the unit and the failed points as JSON strings; the owner never types it, no model sentence is an instruction line, and the proofread never receives it"
     },
     {
       "file": "experiences/visual-map/book-pipeline-rerun.ts",
-      "text": ", with @@replace blocks; keep every checklist point and ever",
+      "text": "with @@replace blocks, dropping repetition and detail first;",
       "reason": "model-facing one-line request to the author composed by the program from constant words plus numbers, the unit and the failed points as JSON strings; the owner never types it, no model sentence is an instruction line, and the proofread never receives it"
     },
     {

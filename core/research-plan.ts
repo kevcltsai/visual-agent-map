@@ -4,24 +4,22 @@ import { mentionsFullText } from "./full-text";
 import {
   compact,
   existingPlanOf,
-  findSetting,
   mergePlanBlock,
   parsePlanBlock,
   planFromBlocks,
   planIsComplete,
-  settingKey,
-  settingValue,
+  settingEntries,
   usableFigures,
   type BlockTreeInput,
   type ParsedPlanBlock,
-  type PlanBlockNames
+  type PlanBlockNames,
+  type PlanSetting
 } from "./research-plan-block";
 import type { PlanBlockRead } from "./research-plan-region";
 import {
   buildResearchPlanNodes,
   cleanPlanField,
   ResearchPlanError,
-  type PlanAssumption,
   type PlanCard,
   type ResearchPlan,
   type ResearchPlanRequest,
@@ -365,17 +363,7 @@ interface SessionTree {
 export const settingTaken = (entry: { wanted: string; used: string }): boolean =>
   compact(entry.wanted) === compact(entry.used);
 
-/** One setting this run changed, refused or added; `wanted` is the value as the written line reads back. */
-export interface PlanSetting {
-  name: string;
-  wanted: string;
-  was: string;
-  used: string;
-  /** The planner added a setting the block did not have. */
-  added?: true;
-  /** The title of the tree's top card; only when the run plans more than one tree. */
-  tree?: string;
-}
+export type { PlanSetting };
 
 /**
  * The plans and reported figures of ONE run (a batch or one "research all"). Held by the run's closure, never by the plugin,
@@ -533,6 +521,7 @@ export async function planBatchTrees(
   const session = new ResearchPlanSession();
   const ports = input.blocks;
   const language = noteLanguageOf(input.base.contentLanguage ?? input.base.language);
+  const notSaved = new Set<PlanSetting>();
   try {
     const jobs: Array<{
       rootId: string;
@@ -604,44 +593,15 @@ export async function planBatchTrees(
         const finals = new Map<string, string[]>();
         const treeTitle = jobs.length > 1 ? { tree: input.describe(rootId)?.title ?? rootId } : {};
         // Every claimed change, refusal or addition of a setting, read from the root block as it stands (written before the next block).
-        const recordSettings = (rootLines: readonly string[]): void => {
-          const now = parsePlanBlock(rootLines, ports.names.resolve).assumptions;
-          const stored = tree.root?.assumptions ?? [];
-          for (const wanted of plan.assumptions) {
-            const value = settingValue(wanted.value) || cleanPlanField(wanted.value);
-            const quoted = compact(wanted.quote ?? "") !== "";
-            const old = findSetting(stored, wanted.name);
-            const list = (items: readonly PlanAssumption[]): string => items.map(item => item.value).join(" / ");
-            if (old === "ambiguous") {
-              const same = stored.filter(item => settingKey(item.name) === settingKey(wanted.name));
-              if ((wanted.from === "user" || quoted) && !same.some(item => compact(item.value) === compact(value)))
-                session.settings.push({
-                  name: wanted.name,
-                  wanted: value,
-                  was: list(same),
-                  used: list(same),
-                  ...treeTitle
-                });
-              continue;
-            }
-            if (old === undefined) {
-              const added = findSetting(now, wanted.name);
-              if (quoted && added && added !== "ambiguous" && compact(added.value) === compact(value))
-                session.settings.push({
-                  name: added.name,
-                  wanted: value,
-                  was: "",
-                  used: added.value,
-                  added: true,
-                  ...treeTitle
-                });
-              continue;
-            }
-            const used = now.find(item => item.name === old.name)?.value;
-            if (used === undefined || compact(old.value) === compact(value)) continue;
-            if (wanted.from === "user" || quoted)
-              session.settings.push({ name: wanted.name, wanted: value, was: old.value, used, ...treeTitle });
-          }
+        const recordSettings = (rootLines: readonly string[], saved: boolean): void => {
+          const entries = settingEntries(
+            plan.assumptions,
+            tree.root?.assumptions ?? [],
+            parsePlanBlock(rootLines, ports.names.resolve).assumptions,
+            treeTitle.tree
+          );
+          session.settings.push(...entries);
+          if (!saved) for (const entry of entries) notSaved.add(entry);
         };
         for (const id of new Set([rootId, ...ids])) {
           const read = reads.get(id);
@@ -659,12 +619,12 @@ export async function planBatchTrees(
           const now = await ports.read(id);
           const current = now.kind === "one" ? now.lines : now.kind === "none" ? [] : before;
           let lines = merge(current);
-          const finish = (done: string[]): void => {
+          const finish = (done: string[], saved: boolean): void => {
             finals.set(id, done);
-            if (id === rootId) recordSettings(done);
+            if (id === rootId) recordSettings(done, saved);
           };
           if (sameLines(lines, current)) {
-            finish(lines);
+            finish(lines, true);
             continue;
           }
           if (signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
@@ -674,14 +634,17 @@ export async function planBatchTrees(
           } catch {
             saved = false;
           }
+          if (!saved && signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
           if (!saved) {
             // The block as it is now, not as it was when the plan was sent: a line edited meanwhile stays.
+            // A note that reads as none now (moved or busy) keeps the block it had before planning, never an empty one.
             const again = await Promise.resolve(ports.read(id)).catch(() => undefined);
-            lines = merge(again?.kind === "one" ? again.lines : again?.kind === "none" ? [] : current);
+            lines = merge(again?.kind === "one" ? again.lines : again?.kind === "none" ? before : current);
             session.unsaved.push(id);
           }
-          finish(lines);
+          finish(lines, saved);
         }
+        if (signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
         const parse = (id: string): ParsedPlanBlock => parsePlanBlock(finals.get(id) ?? [], ports.names.resolve);
         final = planFromBlocks(
           {
@@ -707,9 +670,9 @@ export async function planBatchTrees(
     }
   } catch (error) {
     session.end();
-    // A stop may come after a setting was already written to a note: the caller still shows it.
-    if (session.settings.length && error && typeof error === "object")
-      Object.assign(error, { settings: [...session.settings] });
+    // A stop may come after a setting was already written to a note: the caller still shows those whose root was really saved.
+    const carried = session.settings.filter(entry => !notSaved.has(entry));
+    if (carried.length && error && typeof error === "object") Object.assign(error, { settings: carried });
     throw error;
   }
   return session;

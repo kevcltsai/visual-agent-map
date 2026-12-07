@@ -22630,11 +22630,13 @@ export class VisualAgentMapView extends ItemView {
   private noticePlanSettings(settings: readonly PlanSetting[]): void {
     if (!settings.length) return;
     const lines = settings.map(item => {
-      const line = item.added
-        ? t("ui.research_plan_setting_added", item.name, item.used)
-        : settingTaken(item)
-          ? t("ui.research_plan_setting_changed", item.name, item.wanted, item.was)
-          : t("ui.research_plan_setting_kept", item.name, item.used, item.wanted);
+      const line = item.missing
+        ? t("ui.research_plan_setting_missing", item.name, item.wanted)
+        : item.added
+          ? t("ui.research_plan_setting_added", item.name, item.used)
+          : settingTaken(item)
+            ? t("ui.research_plan_setting_changed", item.name, item.wanted, item.was)
+            : t("ui.research_plan_setting_kept", item.name, item.used, item.wanted);
       return item.tree === undefined ? line : t("ui.research_plan_setting_tree", item.tree, line);
     });
     new Notice(lines.join("\n"), 15000);

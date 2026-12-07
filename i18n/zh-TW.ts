@@ -296,6 +296,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_plan_setting_kept":
     "「{0}」仍用 {1}，沒有改成 {2}。要改的話，請停止研究，修改最上層卡片的研究企劃後再研究。",
   "ui.research_plan_setting_added": "這次研究新增設定「{0}：{1}」。",
+  "ui.research_plan_setting_missing": "設定「{0}」沒有套用：研究企劃裡沒有這個名稱的設定，所以沒有使用「{1}」。",
   "ui.research_plan_setting_tree": "{0}：{1}",
   "ui.research_plan_two_blocks_0": "卡片「{0}」有兩份研究企劃，所以沒有執行，也沒有任何變動。請刪掉其中一份再試。",
   "ui.research_plan_too_large": "研究規劃的內容太大，一次放不進一個請求。請一次研究較少的卡片。",

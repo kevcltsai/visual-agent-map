@@ -316,6 +316,8 @@ export const en = {
   "ui.research_plan_setting_kept":
     '"{0}" stays {1} and was not changed to {2}. To change it, stop the research, edit the research plan in the top card, then research again.',
   "ui.research_plan_setting_added": 'This research adds the setting "{0}: {1}".',
+  "ui.research_plan_setting_missing":
+    'The setting "{0}" was not applied: the research plan has no setting of that name, so "{1}" is not used.',
   "ui.research_plan_setting_tree": "{0}: {1}",
   "ui.research_plan_two_blocks_0":
     'The card "{0}" has two research plans, so nothing ran and nothing changed. Delete one of them, then try again.',

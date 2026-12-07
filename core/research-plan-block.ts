@@ -271,13 +271,6 @@ export const settingKey = (name: string): string =>
     .replace(/^[*_`~]+|[*_`~]+$/g, "")
     .toLowerCase();
 
-/** The setting of that name: the only one of its key, else the one with the exact name, else "ambiguous" (none: undefined). */
-export function findSetting(list: readonly PlanAssumption[], name: string): PlanAssumption | "ambiguous" | undefined {
-  const same = list.filter(item => settingKey(item.name) === settingKey(name));
-  if (same.length <= 1) return same[0];
-  return same.find(item => item.name === name) ?? "ambiguous";
-}
-
 /** Text for one written line: cleaned, one line, and never the bare text of a label. */
 const lineText = (text: string): string => {
   const clean = cleanPlanField(text);
@@ -286,6 +279,66 @@ const lineText = (text: string): string => {
 
 /** The value of a setting as its written line reads back: written and read through the same functions as a stored line. */
 export const settingValue = (value: string): string => parseAssumption(`x: ${lineText(value)}`)?.value ?? "";
+
+/**
+ * The key of a setting name as the writer writes it (a colon in a name becomes a space, then {@link settingKey}). Every lookup
+ * of a setting by name, in stored, current or written lines and between the claims of one reply, goes through this.
+ */
+export const nameKey = (name: string): string => settingKey(lineText(name.replace(/[:：]/g, " ")));
+
+/** The lines of that setting: those of its key; when there are several, the one with exactly that name, if there is one. */
+export function settingLines(list: readonly PlanAssumption[], name: string): PlanAssumption[] {
+  const same = list.filter(item => nameKey(item.name) === nameKey(name));
+  const exact = same.filter(item => item.name === name);
+  return same.length > 1 && exact.length === 1 ? exact : same;
+}
+
+/** One setting this run changed, refused or added; `wanted` is the value as the written line reads back. */
+export interface PlanSetting {
+  name: string;
+  wanted: string;
+  was: string;
+  /** The value(s) the run uses, joined with " / "; empty when `missing`. */
+  used: string;
+  /** The planner added a setting the block did not have. */
+  added?: true;
+  /** No setting of that name is in the plan the run uses: the claim could not be applied. */
+  missing?: true;
+  /** The title of the tree's top card; only when the run plans more than one tree. */
+  tree?: string;
+}
+
+/**
+ * The entry of every claim the notice owes: each assumption of the reply with a quote, and each marked "user" whose setting
+ * was stored, unless its value was the single stored one and is still in use. One entry per claim, no claim skipped silently.
+ * `stored` are the lines before the run, `used` the lines the run uses; the entry's kind follows from the value in use.
+ */
+export function settingEntries(
+  claims: readonly PlanAssumption[],
+  stored: readonly PlanAssumption[],
+  used: readonly PlanAssumption[],
+  tree?: string
+): PlanSetting[] {
+  const join = (list: readonly PlanAssumption[]): string => list.map(item => item.value).join(" / ");
+  return claims.flatMap(claim => {
+    const was = settingLines(stored, claim.name);
+    const now = settingLines(used, claim.name);
+    if (compact(claim.quote ?? "") === "" && !(claim.from === "user" && was.length)) return [];
+    const wanted = settingValue(claim.value) || cleanPlanField(claim.value);
+    const same = (item: PlanAssumption): boolean => compact(item.value) === compact(wanted);
+    if (was.length === 1 && same(was[0]) && now.some(same)) return [];
+    const entry = {
+      name: (now[0] ?? was[0])?.name ?? claim.name,
+      wanted,
+      was: join(was),
+      used: join(now),
+      ...(tree === undefined ? {} : { tree })
+    };
+    if (!now.length) return [{ ...entry, missing: true as const }];
+    if (now.length === 1 && same(now[0])) return [was.length ? entry : { ...entry, added: true as const }];
+    return [entry];
+  });
+}
 
 /** A figure name as a line holds it and as it reads back: written and read through this one function, so they always match. */
 const figureName = (text: string): string => {
@@ -325,12 +378,12 @@ export function mergePlanBlock(
     const before = options.before ? parsePlanBlock(options.before, resolve) : undefined;
     const requirements = options.requirements ?? "";
     for (const wanted of plan.assumptions) {
-      const now = findSetting(parsed().assumptions, wanted.name);
-      const was = now && now !== "ambiguous" ? before?.assumptions.find(item => item.name === now.name) : undefined;
+      const same = settingLines(parsed().assumptions, wanted.name);
+      const now = same.length === 1 ? same[0] : undefined;
+      const was = now ? before?.assumptions.find(item => item.name === now.name) : undefined;
       const value = settingValue(wanted.value);
       if (
         !now ||
-        now === "ambiguous" ||
         !was ||
         !value ||
         wanted.from !== "user" ||
@@ -349,10 +402,10 @@ export function mergePlanBlock(
       if (at && edited) out[at.index] = `${edited[1]}${lineText(wanted.value)}`;
     }
     if (!has("shared")) insert("shared", [], false);
-    const known = new Set(parsed().assumptions.map(item => settingKey(item.name)));
+    const known = new Set(parsed().assumptions.map(item => nameKey(item.name)));
     const added = plan.assumptions
       .filter(item => {
-        const key = settingKey(lineText(item.name.replace(/[:：]/g, " ")));
+        const key = nameKey(item.name);
         if (known.has(key)) return false;
         known.add(key);
         return true;

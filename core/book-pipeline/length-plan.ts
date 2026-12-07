@@ -240,8 +240,9 @@ export function fitToLength(input: FitInput): StructureOp[] {
 }
 
 /**
- * How many points a card of this ceiling plans: 1-2 up to 800 字, 2-3 up to 1500, 3-4 up to 3000, 4-5 up to 5000, 5-6 above (the
- * limits scale by 0.6 for words). No ceiling (a run without a length plan) or a chapter page keeps 3-6.
+ * How many points a card of this ceiling plans: 1-2 up to 800 字, 2-3 up to 1500, 4-5 up to 2500, 5-6 above (the limits scale by 0.6
+ * for words). The default writer explains a point in about 430 字 (two chapters measured on 2026-12-07); with fewer points a long book
+ * ends far below its time. No ceiling (a run without a length plan) or a chapter page keeps 3-6.
  */
 export function pointsRange(
   ceiling: number | undefined,
@@ -253,8 +254,7 @@ export function pointsRange(
   const bands: [number, number, number][] = [
     [800, 1, 2],
     [1500, 2, 3],
-    [3000, 3, 4],
-    [5000, 4, 5]
+    [2500, 4, 5]
   ];
   for (const [limit, min, max] of bands) if (ceiling <= limit * scale) return { min, max };
   return { min: 5, max: 6 };

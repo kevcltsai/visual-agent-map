@@ -176,9 +176,10 @@ test('fit: it gives up (no endless loop) when nothing may go; ops have unique id
 test('points: the range follows the ceiling (1-2 up to 800 .. 5-6 above 5000), scaled by 0.6 for words; a page or no ceiling keeps 3-6', () => {
   assert.deepEqual(plain(lp.pointsRange(800, '字')), { min: 1, max: 2 });
   assert.deepEqual(plain(lp.pointsRange(801, '字')), { min: 2, max: 3 });
-  assert.deepEqual(plain(lp.pointsRange(3000, '字')), { min: 3, max: 4 });
-  assert.deepEqual(plain(lp.pointsRange(5000, '字')), { min: 4, max: 5 });
-  assert.deepEqual(plain(lp.pointsRange(5001, '字')), { min: 5, max: 6 });
+  assert.deepEqual(plain(lp.pointsRange(1500, '字')), { min: 2, max: 3 });
+  assert.deepEqual(plain(lp.pointsRange(1501, '字')), { min: 4, max: 5 });
+  assert.deepEqual(plain(lp.pointsRange(2500, '字')), { min: 4, max: 5 });
+  assert.deepEqual(plain(lp.pointsRange(2501, '字')), { min: 5, max: 6 });
   assert.deepEqual(plain(lp.pointsRange(480, 'words')), { min: 1, max: 2 });
   assert.deepEqual(plain(lp.pointsRange(481, 'words')), { min: 2, max: 3 });
   assert.deepEqual(plain(lp.pointsRange(undefined, '字')), { min: 3, max: 6 });

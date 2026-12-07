@@ -15,6 +15,7 @@ import {
   type AppliedOp,
   type StructureNode
 } from "../../core/book-pipeline/structure-edit";
+import type { LengthSummary } from "../../core/book-pipeline/length-summary";
 import { isPictureNoticeToken, splitPictureIssue } from "../../core/book-pipeline/image-slots";
 import { addTokensToPass, fixAgainPlan, wrapUpCalls } from "../../core/book-pipeline/machine";
 import { advisoryReasonsOf, needsReviewMustReasonOf, severityOf } from "../../core/book-pipeline/open-issues";
@@ -92,6 +93,10 @@ export interface BookBarState {
   fixAgain?: { chapters: number; items: number; calls: number; stubborn: number; statusItems: number; book: boolean };
   /** A finished book that has no closing page (every chapter AI-locked, nothing checked): the bar shows no button to it. */
   noClosingPage?: true;
+  /** The plan review of a run with a length plan: the numbers and the three groups of the length block (absent for an older run). */
+  length?: LengthSummary;
+  /** A finished book: how long it really is, in minutes (`lengthPlan.actual`); absent for an older book. */
+  readMinutes?: number;
   /** Gate 1 only: what the editor changed in the book's structure (absent when it changed nothing and refused nothing). */
   structureEdit?: BookStructureEditView;
   /** The one progress model (lights, stage row, explanation, lit count): every surface reads this, none counts by itself. */
@@ -181,7 +186,9 @@ export function bookBarState(
   structure?: BookStructure,
   titleOf?: (nodeId: string) => string | undefined,
   issueOf?: (nodeId: string) => string | undefined,
-  resolved?: (nodeId: string) => boolean
+  resolved?: (nodeId: string) => boolean,
+  /** The plan gate's length numbers (`lengthSummary` of this run with the map's parents and the owner's own length); only read at the plan review. */
+  length?: LengthSummary
 ): BookBarState {
   // The saved "done" of the same run is final: a runner record that still says gate2 is older than the owner's acceptance.
   const savedDone = data.phase === "done" && (!progress || progress.runId === data.runId);
@@ -286,7 +293,9 @@ export function bookBarState(
     ...(gateChange && (gateChange.added || gateChange.missing) ? { mapChange: gateChange } : {}),
     ...(reordered ? { mapChange: reordered } : {}),
     ...(mode === "gate1" && data.planReview ? { planReview: true as const } : {}),
-    ...(mode === "gate1" && data.planReview ? structureEditField(data, titleOf) : {}),
+    ...(mode === "gate1" && data.planReview && data.lengthPlan && length ? { length } : {}),
+    ...(mode === "done" && data.lengthPlan?.actual ? { readMinutes: data.lengthPlan.actual } : {}),
+    ...(mode === "gate1" && data.planReview ? structureEditField(data, titleOf, !!data.lengthPlan) : {}),
     ...(mode === "stopped" && pauseReason === "failed" && failure ? { failure } : {}),
     ...(progress?.etaSeconds !== undefined && Number.isFinite(progress.etaSeconds) && progress.etaSeconds >= 0
       ? { etaSeconds: progress.etaSeconds }
@@ -331,7 +340,9 @@ export function bookProgressOf(
 /** The gate's structure list: one item per applied change (reading the saved ops and the tree before), or nothing when the editor changed and refused nothing. */
 function structureEditField(
   data: BookPipelineData,
-  titleOf?: (nodeId: string) => string | undefined
+  titleOf?: (nodeId: string) => string | undefined,
+  /** A run with a length plan lists what was taken out in the length block (with its put back), so this list keeps the other changes. */
+  withoutLeftOut = false
 ): { structureEdit?: BookStructureEditView } {
   const edit = data.structureEdit;
   if (!edit || (!edit.applied.length && !edit.rejected.length && !edit.overCap)) return {};
@@ -352,7 +363,8 @@ function structureEditField(
     );
   // An undone change is not in the tree any more: a later change is shown against the tree without it, and an undone one against the changes up to it.
   const afterActive = placeAfter(edit.applied.filter(a => !undone.has(a.id)));
-  const items: BookStructureItem[] = edit.applied.map((a, index) => {
+  const items: BookStructureItem[] = edit.applied.flatMap((a, index) => {
+    if (withoutLeftOut && (a.op.kind === "remove" || a.op.kind === "merge")) return [];
     const { op } = a;
     const after = undone.has(a.id)
       ? placeAfter(edit.applied.slice(0, index + 1).filter(x => x.id === a.id || !undone.has(x.id)))
@@ -364,15 +376,17 @@ function structureEditField(
       .filter(other => other !== a.id && !undone.has(other))
       .map(other => edit.applied.find(x => x.id === other) as AppliedOp)
       .map(x => ({ id: x.id, kind: x.op.kind, title: x.op.kind === "add" ? x.op.title : nameOf(x.op.card) }));
-    return {
-      id: a.id,
-      kind: op.kind,
-      text: itemText(a, nameOf(id), edit.before.rootId, before, after, nameOf, archivedPath !== undefined),
-      reason: op.reason,
-      undone: undone.has(a.id),
-      dependents,
-      ...(archivedPath ? { archivedPath } : {})
-    };
+    return [
+      {
+        id: a.id,
+        kind: op.kind,
+        text: itemText(a, nameOf(id), edit.before.rootId, before, after, nameOf, archivedPath !== undefined),
+        reason: op.reason,
+        undone: undone.has(a.id),
+        dependents,
+        ...(archivedPath ? { archivedPath } : {})
+      }
+    ];
   });
   const active = items.filter(i => !i.undone);
   const rejected = edit.rejected;
@@ -381,6 +395,7 @@ function structureEditField(
     edit.overCap || rejected.length
       ? { overCap: edit.overCap === true, locked, other: rejected.length - locked }
       : undefined;
+  if (!items.length && !notApplied) return {};
   return {
     structureEdit: {
       key: [edit.runId, ...edit.applied.map(a => a.id), ...rejected.map(r => r.id)].join("|"),
@@ -582,6 +597,8 @@ export interface BookBarActions {
   openArchived?: (path: string) => void;
   /** The structure list folds to one line ("N changes · show"); `expanded` opens its rows; once accepted the line is gone. */
   structureAccept?: { accepted: boolean; expanded: boolean; accept: () => void; toggle: () => void };
+  /** The plan gate's length block: its fold (memory only), "change length", and whether a change is running (the buttons wait). */
+  length?: { expanded: boolean; toggle: () => void; change: () => void; busy?: boolean };
   /** An undo is running (every undo button waits) or just failed (the map is back as it was; one line says so). Kept by the view. */
   structureUndo?: "busy" | "failed";
 }
@@ -693,6 +710,11 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
               state.ai.open
             )
     });
+    if (state.readMinutes && !state.again)
+      top.createSpan({
+        cls: "vam-book-bar-counts vam-book-done-minutes",
+        text: t("ui.book_bar_read_time_0", state.readMinutes)
+      });
     if (state.again) makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
     else {
       if (actions.openRoot) makeButton(buttons, t("ui.book_bar_read"), "mod-cta vam-book-read", actions.openRoot);
@@ -776,6 +798,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     renderFixAgainCard(bar, state.fixAgain, actions.fixAgain);
   if (state.mode === "gate1" && state.planReview)
     bar.createDiv("vam-book-plan-hint").createEl("b", { text: t("ui.book_bar_plan_hint") });
+  if (state.mode === "gate1" && state.planReview && state.length) renderLengthBlock(bar, state.length, actions);
   if (state.mode === "gate1" && state.planReview && state.structureEdit && !actions.structureAccept?.accepted)
     renderStructureEdit(bar, state.structureEdit, actions);
   if ((state.mode === "writing" || state.mode === "done" || state.mode === "stopped") && actions.rerunAsk)
@@ -1048,6 +1071,148 @@ function renderStructureEdit(bar: HTMLElement, view: BookStructureEditView, acti
     const line = list.createDiv("vam-book-structure-status is-failed");
     line.setAttr("role", "status");
     line.setText(t("ui.book_struct_failed"));
+  }
+}
+
+/** A reading time in words: whole hours as hours, anything else in minutes. */
+export const readingWords = (minutes: number): string =>
+  minutes >= 60 && minutes % 60 === 0 ? t("ui.book_len_hours_0", minutes / 60) : t("ui.book_start_minutes_0", minutes);
+
+const LEFT_OUT_REASON_KEY: Record<string, TranslationKey> = {
+  fit_section: "ui.book_len_why_fit_section",
+  fit_chapter: "ui.book_len_why_fit_chapter"
+};
+
+/**
+ * The plan gate's length block: one always visible line (kept, merged, left out, the longest time) with "change length", a line when the
+ * map holds less than was asked, and, opened, the three groups. A merged or left-out card has its own put back (the structure undo).
+ * The editor's reasons are plain text only. The first kept card is the root: it is the preface, never counted as a chapter.
+ */
+function renderLengthBlock(bar: HTMLElement, summary: LengthSummary, actions: BookBarActions): void {
+  const box = bar.createDiv("vam-book-length");
+  box.setAttr("role", "group");
+  box.setAttr("aria-label", t("ui.book_len_label"));
+  const control = actions.length;
+  const undoBusy = actions.structureUndo === "busy";
+  const waiting = undoBusy || control?.busy === true;
+  const head = box.createDiv("vam-book-length-head");
+  head.createSpan({
+    cls: "vam-book-length-line",
+    text: t(
+      "ui.book_len_line_0_1_2_3",
+      Math.max(0, summary.kept.length - 1),
+      summary.merged.length,
+      summary.leftOut.length,
+      summary.expectedMinutes
+    )
+  });
+  const expanded = !control || control.expanded;
+  if (control) {
+    const toggle = makeButton(
+      head,
+      t(control.expanded ? "ui.book_len_hide" : "ui.book_len_show"),
+      "vam-book-link vam-book-length-toggle",
+      control.toggle
+    );
+    toggle.setAttr("aria-expanded", String(control.expanded));
+    toggle.setAttr("aria-controls", "vam-book-length-groups");
+    const change = makeButton(head, t("ui.book_len_change"), "vam-book-length-change", control.change);
+    if (waiting) change.setAttr("disabled", "true");
+  }
+  if (summary.plannedMinutes !== undefined)
+    box.createDiv({
+      cls: "vam-book-length-thin",
+      text: t("ui.book_len_thin_0_1", readingWords(summary.requestedMinutes), readingWords(summary.plannedMinutes))
+    });
+  if (!expanded) return;
+  const groups = box.createDiv("vam-book-length-groups");
+  groups.id = "vam-book-length-groups";
+  const group = (title: string): HTMLElement => {
+    const g = groups.createDiv("vam-book-length-group");
+    g.createEl("strong", { text: title });
+    return g;
+  };
+  const putBack = (row: HTMLElement, opId: string, label: string, name: string): void => {
+    if (!actions.undoStructure) return;
+    const button = makeButton(row, label, "vam-book-link vam-book-length-undo vam-book-structure-undo", () =>
+      actions.undoStructure?.([opId])
+    );
+    button.setAttr("aria-label", t("ui.book_len_undo_0_1", label, name));
+    if (waiting) button.setAttr("disabled", "true");
+  };
+  const kept = group(t("ui.book_len_kept"));
+  summary.kept.forEach((card, index) => {
+    const row = kept.createDiv("vam-book-length-card");
+    row.createSpan({ cls: "vam-book-length-name", text: card.title });
+    if (index === 0) row.createSpan({ cls: "vam-book-length-tag", text: t("ui.book_len_preface") });
+    row.createSpan({ cls: "vam-book-length-minutes", text: t("ui.book_len_minutes_0", card.minutes) });
+  });
+  if (summary.merged.length) {
+    const merged = group(t("ui.book_len_merged"));
+    for (const card of summary.merged) {
+      const row = merged.createDiv("vam-book-length-card vam-book-length-row");
+      row.dataset.op = card.opId;
+      row.createSpan({ cls: "vam-book-length-name", text: t("ui.book_len_merge_into_0_1", card.title, card.intoTitle) });
+      putBack(row, card.opId, t("ui.book_len_restore"), card.title);
+      const why = card.reasonCode ? t(LEFT_OUT_REASON_KEY[card.reasonCode]) : card.reason;
+      if (why) row.createEl("small", { cls: "vam-book-length-why", text: why });
+    }
+  }
+  if (summary.leftOut.length) {
+    const left = group(t("ui.book_len_left"));
+    for (const card of summary.leftOut) {
+      const row = left.createDiv("vam-book-length-card vam-book-length-row");
+      row.dataset.op = card.opId;
+      row.createSpan({ cls: "vam-book-length-name", text: card.title });
+      putBack(row, card.opId, t("ui.book_len_put_back"), card.title);
+      const why = card.reasonCode ? t(LEFT_OUT_REASON_KEY[card.reasonCode]) : card.reason;
+      if (why) row.createEl("small", { cls: "vam-book-length-why", text: why });
+      if (card.sections) row.createEl("small", { cls: "vam-book-length-sections", text: t("ui.book_len_with_sections_0", card.sections) });
+    }
+  }
+  if (undoBusy) {
+    const line = groups.createDiv("vam-book-structure-status");
+    line.setAttr("role", "status");
+    line.setText(t("ui.book_struct_busy"));
+  } else if (actions.structureUndo === "failed") {
+    const line = groups.createDiv("vam-book-structure-status is-failed");
+    line.setAttr("role", "status");
+    line.setText(t("ui.book_struct_failed"));
+  }
+}
+
+/**
+ * The owner's "change length" at the gate, after the confirmation: the runner changes the plan first; only when it has, the root note's
+ * `book-reading-minutes` is written. A refusal changes nothing (one notice). If the note cannot be written the run stays as changed (the
+ * plan is right, the note is old): a notice says so and nothing is rolled back. `guard` keeps a second press from sending another.
+ */
+export async function changeBookLength(
+  minutes: number,
+  run: {
+    change: (minutes: number) => Promise<void>;
+    writeNote: (minutes: number) => Promise<void>;
+    notify: (message: string) => void;
+    guard: { busy: boolean };
+  }
+): Promise<"done" | "refused" | "note_failed" | "busy"> {
+  if (run.guard.busy) return "busy";
+  run.guard.busy = true;
+  try {
+    try {
+      await run.change(minutes);
+    } catch (error) {
+      run.notify(bookRefusalText(error));
+      return "refused";
+    }
+    try {
+      await run.writeNote(minutes);
+    } catch {
+      run.notify(t("ui.book_len_note_failed"));
+      return "note_failed";
+    }
+    return "done";
+  } finally {
+    run.guard.busy = false;
   }
 }
 

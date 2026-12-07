@@ -2684,6 +2684,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   undoBookStructure(mapPath: string, opIds: readonly string[] | "all"): Promise<void> {
     return this.bookPipelineRuns.undoStructureEdit(mapPath, opIds);
   }
+  changeBookLength(mapPath: string, minutes: number): Promise<void> {
+    return this.bookPipelineRuns.changeLengthAtReview(mapPath, minutes);
+  }
   editBookStructureAtReview(
     mapPath: string,
     ops: readonly StructureOp[],

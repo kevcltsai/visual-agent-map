@@ -37,6 +37,7 @@ import {
 } from "../../core/book-pipeline/estimate";
 import { syncModelSelect } from "../../core/model-discovery";
 import { BOOK_POOL } from "./book-pipeline-run";
+import { readingWords } from "./book-pipeline-ui";
 import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
 import {
   EDIT_MESSAGE_CHARS,
@@ -78,6 +79,161 @@ const READING_KEY: Record<(typeof READING_CHOICES)[number], TranslationKey> = {
   60: "ui.book_reading_60",
   180: "ui.book_reading_180"
 };
+
+/** The reading-time choice drawn by {@link renderReadingChoice}: its group (the caller may add lines under it), its label, and `select` to set it from outside. */
+export interface ReadingChoice {
+  group: HTMLElement;
+  label: HTMLElement;
+  /** Shows `value` (a ready choice's radio, else Custom with the number in its field); `custom` forces Custom. Does not call `onChange`. */
+  select(value: number, custom?: boolean): void;
+  /** The keyboard goes to the checked radio. */
+  focus(): void;
+}
+
+/**
+ * The reading time as a radio group (30 min, 1 hour, 3 hours, custom 10-600) with the custom field. The start card and the plan gate's
+ * "change length" both use it. `onChange` gets the number held to the range, on a pick and while the custom field is typed.
+ */
+export function renderReadingChoice(
+  parent: HTMLElement,
+  initial: number,
+  onChange: (minutes: number) => void
+): ReadingChoice {
+  let minutes = clampReadingMinutes(initial);
+  const radios = new Map<string, { radio: HTMLInputElement; option: HTMLElement }>();
+  const group = parent.createDiv({ cls: "vam-book-start-reading", attr: { role: "radiogroup" } });
+  const label = group.createEl("strong", { text: t("ui.book_reading_label"), attr: { id: "vam-book-reading-label" } });
+  group.setAttr("aria-labelledby", "vam-book-reading-label");
+  const options = group.createDiv({ cls: "vam-book-start-reading-options" });
+  const choices: { value: string; text: string }[] = [
+    ...READING_CHOICES.map(value => ({ value: String(value), text: t(READING_KEY[value]) })),
+    { value: "custom", text: t("ui.book_reading_custom") }
+  ];
+  const custom = group.createDiv({ cls: "vam-book-start-reading-custom" });
+  const input = custom.createEl("input", {
+    attr: {
+      type: "number",
+      id: "vam-book-reading-custom",
+      step: "1",
+      min: String(READING_MINUTES_MIN),
+      max: String(READING_MINUTES_MAX),
+      "aria-label": t("ui.book_reading_custom_aria")
+    }
+  });
+  const select = (value: number, forceCustom = false): void => {
+    minutes = clampReadingMinutes(value);
+    const preset = !forceCustom && (READING_CHOICES as readonly number[]).includes(minutes);
+    for (const [key, { radio, option }] of radios) {
+      radio.checked = preset ? key === String(minutes) : key === "custom";
+      option.toggleClass("is-on", radio.checked);
+    }
+    input.disabled = preset;
+    if (!preset) input.value = String(minutes);
+  };
+  for (const choice of choices) {
+    const option = options.createEl("label", { cls: "vam-book-start-reading-option" });
+    const radio = option.createEl("input", {
+      attr: { type: "radio", name: "vam-book-reading", value: choice.value }
+    });
+    option.createSpan({ text: choice.text });
+    radio.addEventListener("change", () => {
+      if (!radio.checked) return;
+      select(choice.value === "custom" ? minutes : Number(choice.value), choice.value === "custom");
+      onChange(minutes);
+    });
+    radios.set(choice.value, { radio, option });
+  }
+  custom.createEl("label", { text: t("ui.book_reading_custom_unit"), attr: { for: "vam-book-reading-custom" } });
+  custom.createEl("small", { cls: "vam-book-start-reading-hint", text: t("ui.book_reading_range_hint") });
+  // While typing the number is held to the range for the estimate; when the field is left the clamped number replaces the text.
+  input.addEventListener("input", () => {
+    const value = Number(input.value);
+    if (input.value.trim() && Number.isFinite(value)) {
+      minutes = clampReadingMinutes(value);
+      onChange(minutes);
+    }
+  });
+  input.addEventListener("change", () => {
+    input.value = String(minutes);
+  });
+  select(minutes);
+  return {
+    group,
+    label,
+    select,
+    focus: () => (Array.from(radios.values()).find(r => r.radio.checked)?.radio ?? input).focus()
+  };
+}
+
+/**
+ * "Change length" at the plan gate: the same reading-time choice as the start card, then one confirmation that says the plan is redone
+ * and edits to the plan's text are rewritten. Only the confirmation's button calls `onConfirm` (once); closing any other way
+ * calls nothing. `onClosed` runs on every close, so the caller can give the keyboard back to the bar.
+ */
+export class BookChangeLengthModal extends Modal {
+  private minutes: number;
+  private confirming = false;
+  private submitted = false;
+  private actionsEl: HTMLElement | null = null;
+  constructor(
+    app: App,
+    private readonly current: number,
+    private readonly onConfirm: (minutes: number) => void,
+    private readonly onClosed: () => void
+  ) {
+    super(app);
+    this.minutes = clampReadingMinutes(current);
+  }
+  onOpen(): void {
+    this.titleEl.setText(t("ui.book_len_change_title"));
+    this.actionsEl = modalActions(this);
+    this.render();
+  }
+  private render(): void {
+    const body = this.contentEl;
+    body.empty();
+    const actions = this.actionsEl;
+    if (!actions) return;
+    actions.empty();
+    if (!this.confirming) {
+      const choice = renderReadingChoice(body, this.minutes, minutes => {
+        this.minutes = minutes;
+        next.disabled = minutes === this.current;
+      });
+      const cancel = actions.createEl("button", { text: t("ui.cancel") });
+      cancel.addEventListener("click", () => this.close());
+      const next = actions.createEl("button", { cls: "mod-cta vam-book-len-next", text: t("ui.book_len_next") });
+      next.disabled = this.minutes === this.current;
+      next.addEventListener("click", () => {
+        if (this.minutes === this.current) return;
+        this.confirming = true;
+        this.render();
+      });
+      choice.focus();
+      return;
+    }
+    body.createEl("p", { cls: "vam-book-len-confirm", text: t("ui.book_len_confirm_0", readingWords(this.minutes)) });
+    const back = actions.createEl("button", { cls: "vam-book-len-back", text: t("ui.book_len_back") });
+    back.addEventListener("click", () => {
+      this.confirming = false;
+      this.render();
+    });
+    const redo = actions.createEl("button", { cls: "mod-cta vam-book-len-redo", text: t("ui.book_len_redo") });
+    redo.addEventListener("click", () => {
+      if (this.submitted) return;
+      this.submitted = true;
+      redo.disabled = true;
+      this.close();
+      this.onConfirm(this.minutes);
+    });
+    // The redo costs AI calls: the keyboard starts on "back", so a stray Enter never starts it.
+    back.focus();
+  }
+  onClose(): void {
+    this.contentEl.empty();
+    this.onClosed();
+  }
+}
 
 /** What a reading time holds of a map: the book's ceiling in the unit and about how many of the map's cards fit (usual card size {@link cardTarget}, at least 1, at most the map's). */
 export function bookStartFit(minutes: number, cards: number, unit: ReadingUnit): { total: number; fit: number } {
@@ -512,8 +668,7 @@ export class BookStartModal extends Modal {
   private limitChip: HTMLElement | null = null;
   /** The reading time (always 10-600), its radios, the custom field, the lines under it and the editor's chip. */
   private minutes = DEFAULT_READING_MINUTES;
-  private readingRadios = new Map<string, { radio: HTMLInputElement; option: HTMLElement }>();
-  private customInput: HTMLInputElement | null = null;
+  private reading: ReadingChoice | null = null;
   private readingLabel: HTMLElement | null = null;
   private fitEl: HTMLElement | null = null;
   private smallerEl: HTMLElement | null = null;
@@ -617,73 +772,24 @@ export class BookStartModal extends Modal {
       cancel.focus();
     }, 0);
   }
-  /** The reading time: a radio group (30 min, 1 hour, 3 hours, custom), what it holds of the map, and the "smaller wins" line. */
+  /** The reading time: the shared choice (30 min, 1 hour, 3 hours, custom), then what it holds of the map and the "smaller wins" line. */
   private renderReading(parent: HTMLElement): void {
-    const group = parent.createDiv({ cls: "vam-book-start-reading", attr: { role: "radiogroup" } });
-    this.readingLabel = group.createEl("strong", {
-      text: t("ui.book_reading_label"),
-      attr: { id: "vam-book-reading-label" }
+    const choice = renderReadingChoice(parent, this.minutes, minutes => {
+      this.minutes = minutes;
+      this.refreshReading();
     });
-    group.setAttr("aria-labelledby", "vam-book-reading-label");
-    const options = group.createDiv({ cls: "vam-book-start-reading-options" });
-    const choices: { value: string; text: string }[] = [
-      ...READING_CHOICES.map(minutes => ({ value: String(minutes), text: t(READING_KEY[minutes]) })),
-      { value: "custom", text: t("ui.book_reading_custom") }
-    ];
-    for (const choice of choices) {
-      const option = options.createEl("label", { cls: "vam-book-start-reading-option" });
-      const radio = option.createEl("input", {
-        attr: { type: "radio", name: "vam-book-reading", value: choice.value }
-      });
-      option.createSpan({ text: choice.text });
-      radio.addEventListener("change", () => {
-        if (!radio.checked) return;
-        if (choice.value !== "custom") this.setMinutes(Number(choice.value));
-        else this.setMinutes(this.minutes, true);
-      });
-      this.readingRadios.set(choice.value, { radio, option });
-    }
-    const custom = group.createDiv({ cls: "vam-book-start-reading-custom" });
-    const input = custom.createEl("input", {
-      attr: {
-        type: "number",
-        id: "vam-book-reading-custom",
-        step: "1",
-        min: String(READING_MINUTES_MIN),
-        max: String(READING_MINUTES_MAX),
-        "aria-label": t("ui.book_reading_custom_aria")
-      }
+    this.reading = choice;
+    this.readingLabel = choice.label;
+    this.fitEl = choice.group.createEl("p", { cls: "vam-book-start-fit", attr: { role: "status" } });
+    this.smallerEl = choice.group.createEl("p", {
+      cls: "vam-book-start-hint vam-book-start-length-smaller is-empty"
     });
-    custom.createEl("label", { text: t("ui.book_reading_custom_unit"), attr: { for: "vam-book-reading-custom" } });
-    custom.createEl("small", { cls: "vam-book-start-reading-hint", text: t("ui.book_reading_range_hint") });
-    // While typing the number is held to the range for the estimate; when the field is left the clamped number replaces the text.
-    input.addEventListener("input", () => {
-      const value = Number(input.value);
-      if (input.value.trim() && Number.isFinite(value)) {
-        this.minutes = clampReadingMinutes(value);
-        this.refreshReading();
-      }
-    });
-    input.addEventListener("change", () => {
-      input.value = String(this.minutes);
-    });
-    this.customInput = input;
-    this.fitEl = group.createEl("p", { cls: "vam-book-start-fit", attr: { role: "status" } });
-    this.smallerEl = group.createEl("p", { cls: "vam-book-start-hint vam-book-start-length-smaller is-empty" });
     this.setMinutes(this.minutes);
   }
   /** Select a reading time: a ready choice's radio, else Custom with the number in its field. `custom` forces Custom (the radio was pressed). */
   private setMinutes(value: number, custom = false): void {
     this.minutes = clampReadingMinutes(value);
-    const preset = !custom && (READING_CHOICES as readonly number[]).includes(this.minutes);
-    for (const [key, { radio, option }] of this.readingRadios) {
-      radio.checked = preset ? key === String(this.minutes) : key === "custom";
-      option.toggleClass("is-on", radio.checked);
-    }
-    if (this.customInput) {
-      this.customInput.disabled = preset;
-      if (!preset) this.customInput.value = String(this.minutes);
-    }
+    this.reading?.select(this.minutes, custom);
     this.refreshReading();
   }
   /** The reading time changed (or the per-chapter ceiling did): what it holds, the "smaller wins" line, the editor's chip, the estimate. */

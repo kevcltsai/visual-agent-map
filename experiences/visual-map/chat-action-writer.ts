@@ -36,7 +36,7 @@ import { ringMembers } from "./image-ring";
 import { type Note, type NotePatch, topicAppearanceValues, type TopicAppearanceChange } from "../../repository";
 import { intakeAiMarkdown, intakeAiMarkdownChecked } from "../../ai/markdown-intake";
 import { guardEditedRange, guardGivenMedia } from "../../ai/markdown-neutralize";
-import { sanitizeGeneratedTitle } from "../../core/title-safety";
+import { sanitizeModelTitle } from "../../core/title-safety";
 import {
   readAiLocked,
   resolveHypothesisWrite,
@@ -361,7 +361,15 @@ export class ChatActionWriter {
         if (action.livingPrompt) {
           if (!this.ports.createLivingNode || action.summary) return skipped("ui.map_chat_skip_unavailable");
           if (run.deferRebuild) run.ownershipDirty = true;
-          const made = await this.ports.createLivingNode(parent, action, !run.deferRebuild, same, allowedLivingSource);
+          // The Prompt is stored as the card's note text and later read by the card run: a picture address nobody gave is cut here too.
+          const prompt = guardGivenMedia(action.livingPrompt, given);
+          const made = await this.ports.createLivingNode(
+            parent,
+            { ...action, livingPrompt: prompt },
+            !run.deferRebuild,
+            same,
+            allowedLivingSource
+          );
           if (!made) return skipped("ui.map_chat_skip_unavailable");
           run.created.push(made.id);
           run.notes?.add(made.id);
@@ -376,7 +384,7 @@ export class ChatActionWriter {
         // Its leaning and strength go in the same creation (initial values), not a write after it.
         await this.ports.addNode(
           parent,
-          sanitizeGeneratedTitle(action.title),
+          sanitizeModelTitle(action.title),
           !run.deferRebuild,
           false,
           action.topicKind ?? "topic",
@@ -550,7 +558,7 @@ export class ChatActionWriter {
         const written = await this.ports.noteChange(
           node,
           action.kind === "rename_topic"
-            ? { title: sanitizeGeneratedTitle(action.title) }
+            ? { title: sanitizeModelTitle(action.title) }
             : action.kind === "update_summary"
               ? { summary: guardGivenMedia(action.summary, given) }
               : { detail }
@@ -653,6 +661,8 @@ export class ChatActionWriter {
           tail
         });
         const next = guardEditedRange(taken, at, Math.max(at, taken.length - tail), given, source.text);
+        // An edit the guard would have to change outside its own text (a picture, tag or definition that reaches into it) is not made.
+        if (next === null) return skipped("ui.map_chat_skip_find_failed");
         // Only the mermaid blocks the edit adds are judged (allow-list, then parser); what the note already had stays as it is.
         const added = addedMermaidBlocks(source.text, next);
         if (added.some(block => block.unsafe)) return skipped("ui.map_chat_skip_unsafe_mermaid");

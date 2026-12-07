@@ -403,6 +403,10 @@ function guardPictures(
     const edits: { index: number; insert: string }[] = [];
     order.forEach(({ change }, index) => {
       const guarded = guardEditedRange(next, spans[index].from, spans[index].to, given, doc);
+      if (guarded === null) {
+        drop.add(index);
+        return;
+      }
       if (guarded === next) return;
       const added = insertionsOf(next, guarded);
       // An insertion that belongs to another edit is that edit's own result to judge; one in text no edit wrote is the user's.

@@ -321,12 +321,25 @@ test('planBatch guard: an address in the annotation text or instruction, a vault
 
 test('planBatch guard: two annotations that together form a picture are written as text', () => {
   const { outcome, next } = plan('A one. B two.', [['A one.', 'pic ![x]('], ['B two.', `${EVIL}) end`]]);
-  assert.deepEqual(outcome.applied, ['a-t1', 'a-t2']);
-  assert.equal(next, `pic \\![x]( ${EVIL}) end`);
+  // The picture starts in the first edit and ends in the second: the second would have to change the first's text, so it is dropped.
+  assert.deepEqual(outcome.applied, ['a-t1']);
+  assert.deepEqual(outcome.failed, [{ id: 'a-t2', failure: 'unsupported' }]);
+  assert.equal(next.includes(EVIL), false);
   // Not even a given address survives a form the guard does not read as a clean picture.
   const given = mediaGiven(['https://given.example/p.png']);
   const split = plan('A one. B two.', [['A one.', 'pic ![x]('], ['B two.', 'https://given.example/p.png) end']], given);
   assert.equal(split.next.includes('\\!['), true);
+});
+
+test('planBatch guard: a plain typo fix beside the user\'s raw HTML, generics, a comment, a bracketed picture and a definition applies', () => {
+  for (const text of ['teh <img src="a.png" width=300> end', 'teh <!-- my note --> end', 'teh Map<String, Integer> end', 'teh ![see [1] fig](https://pic.example/a.png) end', 'teh\n[r]: https://u.example/a.png\n\n![x][r]']) {
+    const { outcome, next } = plan(text, [['teh', 'the']]);
+    assert.deepEqual(outcome.applied, ['a-t1'], text);
+    assert.equal(next, text.replace('teh', 'the'));
+  }
+  // An edit that completes a definition is judged on the result: a definition a first edit adds alone is written as text.
+  const first = plan('intro\n\nend', [['end', `[a]: ${EVIL}`]]);
+  assert.equal(first.next, `intro\n\n[a]\\: ${EVIL}`);
 });
 
 test('the controller gives only the instructions as typed words: an address in the annotated note text is not given', () => {

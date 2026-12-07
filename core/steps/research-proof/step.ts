@@ -1,7 +1,7 @@
 import type { AdmissionContext } from "../../admission";
 import { isNewSourcesHeading, isResearchNotesHeading } from "../../../ai/section-aliases";
 import { fencedLines } from "../../../ai/markdown-blocks";
-import { instructionLanguageOf, NOTE_LANGUAGES, translate, translateNote, type ContentLanguage } from "../../../i18n";
+import { instructionLanguageOf, NOTE_LANGUAGES, translate, type ContentLanguage } from "../../../i18n";
 import type { AiCalls } from "../../ai-calls";
 import { numbersIn } from "../../argument-map/source-proof";
 import { webUrlKey } from "../../web-sources";
@@ -151,24 +151,26 @@ export interface NoteProof {
   targets: AiFixTarget[];
   /** The ids of the targets that are only about wording (fluency): fixing them changes no fact. */
   wording: string[];
-  /** Sentences the program may mark: unverifiable facts, numbers and citations, only on positive evidence. */
-  unverifiable: AiCheck[];
+  /** Every problem the proofreader reported (quote in the note), also the ones the program ignores; what is not fixed is left unchanged. */
+  problems: number;
+  /** Fact, number and citation checks the proofreader reported as unverifiable. Nothing is written to the note for them. */
+  unverified: number;
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send). */
   unreadable: number;
-  /** Problems the proofreader reported that the program dropped for lack of evidence (a source not read completely, not named, not resolved). */
-  dropped: number;
 }
 
 const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
 
 /**
  * The program's reading of a reply: the checks that survive the quote rule (`reviewAiProof`), at most 12 facts/numbers/citations and 5
- * fluency problems. Evidence decides what a fact, number or citation check may do; contradictions and fluency need none.
- * - unverifiable is kept (the sentence may be marked) only when its citations are all resolved and every one is a source read completely
- *   (at least one), or it cites nothing and the note has sources and all of them were read completely. Else it is not_checked.
- * - problem is kept (the sentence may be changed) only when the reply names at least one source and every source it names, and every
- *   citation of the sentence (resolved), was read completely; a cut source never backs a mark or a change. Else it is not_checked.
- *   A name is a source's id (S1, S2, …) or its address (compared in the form `safeHref` gives); a name that matches no source blocks.
+ * fluency problems may change the note. Evidence decides which problem may change it:
+ * - a fact, number or citation problem needs a reply that names at least one source, every source it names and every citation of the
+ *   sentence (resolved) read completely; a cut source never backs a change. A name is a source's id (S1, S2, …) or its address
+ *   (compared in the form `safeHref` gives); a name that matches no source blocks.
+ * - a consistency problem needs every citation of its line resolved and read completely (a line that cites nothing needs none, and no
+ *   named source).
+ * - a fluency problem needs none.
+ * An unverifiable check changes nothing; it is only counted.
  */
 export function reviewNoteProof(
   raw: RawAiProof,
@@ -184,47 +186,37 @@ export function reviewNoteProof(
   const kept: { check: AiCheck; verdict: NoteVerdict }[] = [];
   let facts = 0;
   let fluency = 0;
-  let dropped = 0;
+  let problems = 0;
+  let unverified = 0;
   for (const check of review.checks) {
+    if (check.verdict === "problem") problems++;
     if (check.kind === "fluency") {
       if (check.verdict === "problem" && ++fluency <= NOTE_PROOF_MAX_FLUENCY) kept.push({ check, verdict: "problem" });
       continue;
     }
-    if (++facts > NOTE_PROOF_MAX_FACTS) continue;
-    let verdict: NoteVerdict = check.verdict;
-    if (verdict !== "ok" && check.kind !== "consistency") {
-      const cited = citations.of(check.chapter ?? 1, check.quote);
-      const resolved = sourcesOf(cited, sources);
-      const backs = (source: ProofSource | undefined): boolean => source?.status === "read";
-      const named = check.sources.map(name =>
-        sources.find(
-          source =>
-            source.id === name || (!!source.url && webUrlKey(safeHref(source.url) ?? source.url) === webUrlKey(name))
-        )
-      );
-      const evidence =
-        !cited.unresolved &&
-        resolved.every(backs) &&
-        (verdict === "problem"
-          ? named.length > 0 && named.every(backs)
-          : resolved.length > 0 || (sources.length > 0 && sources.every(source => source.status === "read")));
-      if (!evidence) {
-        if (verdict === "problem") dropped++;
-        verdict = "not_checked";
-      }
-    }
-    kept.push({ check, verdict });
+    if (check.verdict === "unverifiable" && check.kind !== "consistency") unverified++;
+    if (check.verdict !== "problem" || ++facts > NOTE_PROOF_MAX_FACTS) continue;
+    const cited = citations.of(check.chapter ?? 1, check.quote);
+    const resolved = sourcesOf(cited, sources);
+    const backs = (source: ProofSource | undefined): boolean => source?.status === "read";
+    const named = check.sources.map(name =>
+      sources.find(
+        source =>
+          source.id === name || (!!source.url && webUrlKey(safeHref(source.url) ?? source.url) === webUrlKey(name))
+      )
+    );
+    const evidence =
+      !cited.unresolved &&
+      resolved.every(backs) &&
+      (check.kind === "consistency" || (named.length > 0 && named.every(backs)));
+    if (evidence) kept.push({ check, verdict: "problem" });
   }
   return {
-    targets: fixTargetsOf(kept.filter(item => item.verdict === "problem").map(item => item.check)).filter(
-      target => !LINK_IN_QUOTE.test(target.quote)
-    ),
+    targets: fixTargetsOf(kept.map(item => item.check)).filter(target => !LINK_IN_QUOTE.test(target.quote)),
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
-    unverifiable: kept
-      .filter(item => item.verdict === "unverifiable" && item.check.kind !== "consistency")
-      .map(item => item.check),
-    unreadable: sources.filter(source => source.status !== "read").length,
-    dropped
+    problems,
+    unverified,
+    unreadable: sources.filter(source => source.status !== "read").length
   };
 }
 
@@ -331,21 +323,6 @@ export async function runNoteFix(aiCalls: AiCalls, request: NoteFixRequest, run:
   );
 }
 
-// Every run that could scan to the end of a line without a match is bounded, so a very long line of brackets costs linear time.
-const PICTURE = /!\[\[[^\]\n]{0,300}\]\]|!\[[^\]\n]{0,300}\]\([^)\n]{0,1000}\)/g;
-const LINKS = /\[\[[^\]\n]{0,300}\]\]|\[[^\]\n]{0,300}\]\([^)\n]{0,1000}\)|https?:\/\/[^\s<>)\]]+/g;
-const tokens = (text: string): string => JSON.stringify([text.match(PICTURE) ?? [], text.match(LINKS) ?? []]);
-
-/** `text` with the marker after the one place `quote` stands, or undefined: not exactly once, already marked, or the marker would touch a link or picture. */
-function markAfter(text: string, quote: string, markers: readonly string[], marker: string): string | undefined {
-  const at = text.indexOf(quote);
-  if (at < 0 || text.indexOf(quote, at + 1) >= 0) return undefined;
-  const end = at + quote.length;
-  if (markers.some(item => text.slice(end).trimStart().startsWith(item))) return undefined;
-  const next = `${text.slice(0, end)} ${marker}${text.slice(end)}`;
-  return tokens(next) === tokens(text) ? next : undefined;
-}
-
 /** A replacement adds nothing: it stays near the length of its quote and every number in it is already in the quote or the problem text. */
 function addsNothing(edit: RawAiEdit, target: AiFixTarget): boolean {
   if (edit.replacement.length > target.quote.length * 1.5 + 20) return false;
@@ -355,27 +332,21 @@ function addsNothing(edit: RawAiEdit, target: AiFixTarget): boolean {
 
 export interface NoteProofApplied extends NoteText {
   fixed: number;
-  marked: number;
 }
 
 /**
- * The note after the fix and the markers, as text; nothing is written here. `note` is the stored Summary and Detail, `shown` what the
- * proofreader saw (`proofBody`). An edit counts only for a target of this proofread, with exactly its quote, and adds nothing
- * (`addsNothing`); `applyAiEdits` still refuses a quote that is not in the stored text exactly once, a changed link or picture, and
- * program syntax. Each unverifiable sentence then gets the marker (the program's text, in the note's language), once.
+ * The note after the fix, as text; nothing is written here. `note` is the stored Summary and Detail, `shown` what the proofreader saw
+ * (`proofBody`). An edit counts only for a target of this proofread, with exactly its quote, and adds nothing (`addsNothing`);
+ * `applyAiEdits` still refuses a quote that is not in the stored text exactly once, a changed link or picture, and program syntax.
  */
 export function applyNoteProof(
   note: NoteText,
   shown: Parts,
   proof: NoteProof,
-  edits: readonly RawAiEdit[],
-  language: ContentLanguage
+  edits: readonly RawAiEdit[]
 ): NoteProofApplied {
   const texts = [note.summary, note.detail];
   let fixed = 0;
-  let marked = 0;
-  const marker = translateNote(language, "note.proof_unverifiable");
-  const markers = NOTE_LANGUAGES.map(locale => translateNote(locale, "note.proof_unverifiable"));
   for (const chapter of [1, 2]) {
     const targets = proof.targets.filter(target => (target.chapter ?? 1) === chapter);
     const valid = edits.filter(edit => {
@@ -385,13 +356,6 @@ export function applyNoteProof(
     const result = applyAiEdits(texts[chapter - 1], targets, valid, { shown: shown[chapter - 1] });
     texts[chapter - 1] = result.text;
     fixed += result.applied;
-    for (const check of proof.unverifiable.filter(item => (item.chapter ?? 1) === chapter)) {
-      const next = markAfter(texts[chapter - 1], check.quote, markers, marker);
-      if (next !== undefined) {
-        texts[chapter - 1] = next;
-        marked++;
-      }
-    }
   }
-  return { summary: texts[0], detail: texts[1], fixed, marked };
+  return { summary: texts[0], detail: texts[1], fixed };
 }

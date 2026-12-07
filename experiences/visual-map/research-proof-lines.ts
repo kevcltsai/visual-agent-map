@@ -4,7 +4,7 @@ import type { ResearchImageOutcome } from "../../core/steps/research-image/outco
 
 /**
  * The completion line of the proofread of one card or of a batch (counts, not a line per card); undefined when no card was
- * proofread (Brief and the book add none). A "fix" skip means nothing was written, so its marks and fixes are not reported.
+ * proofread (Brief and the book add none). A "fix" skip means nothing was written, so its fixes and unchanged problems are not reported.
  */
 export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): string | undefined {
   if (!outcomes.length) return undefined;
@@ -16,9 +16,9 @@ export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): st
     if (one.skipped) return t("ui.proof_unfixed_0", reason(one));
     const parts = [
       ...(one.fixed ? [t("ui.proof_fixed_0", one.fixed)] : []),
-      ...(one.marked ? [t("ui.proof_marked_0", one.marked)] : []),
+      ...(one.unverified ? [t("ui.proof_unverified_0", one.unverified)] : []),
+      ...(one.unchanged ? [t("ui.proof_unchanged_0", one.unchanged)] : []),
       ...(one.unreadable ? [t("ui.proof_unreadable_0", one.unreadable)] : []),
-      ...(one.dropped ? [t("ui.proof_dropped_0", one.dropped)] : []),
       ...(one.noSources ? [t("ui.proof_no_sources")] : [])
     ];
     return t("ui.proof_prefix_0", parts.length ? parts.join(join) : t("ui.proof_clean"));
@@ -26,17 +26,17 @@ export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): st
   const sum = (pick: (outcome: ResearchProofOutcome) => number): number =>
     outcomes.reduce((total, outcome) => total + pick(outcome), 0);
   const fixed = sum(outcome => (outcome.skipped ? 0 : outcome.fixed));
-  const marked = sum(outcome => (outcome.skipped ? 0 : outcome.marked));
+  const unverified = sum(outcome => outcome.unverified);
+  const unchanged = sum(outcome => (outcome.skipped ? 0 : outcome.unchanged));
   const unreadable = sum(outcome => outcome.unreadable);
-  const dropped = sum(outcome => outcome.dropped);
   const noSources = outcomes.filter(outcome => outcome.noSources).length;
   const notProofread = outcomes.filter(outcome => outcome.skipped?.phase === "proof").length;
   const notFixed = outcomes.filter(outcome => outcome.skipped?.phase === "fix").length;
   const parts = [
     ...(fixed ? [t("ui.proof_fixed_0", fixed)] : []),
-    ...(marked ? [t("ui.proof_marked_0", marked)] : []),
+    ...(unverified ? [t("ui.proof_unverified_0", unverified)] : []),
+    ...(unchanged ? [t("ui.proof_unchanged_0", unchanged)] : []),
     ...(unreadable ? [t("ui.proof_unreadable_0", unreadable)] : []),
-    ...(dropped ? [t("ui.proof_dropped_0", dropped)] : []),
     ...(noSources ? [t("ui.proof_batch_no_sources_0", noSources)] : []),
     ...(notProofread ? [t("ui.proof_batch_skipped_0", notProofread)] : []),
     ...(notFixed ? [t("ui.proof_batch_unfixed_0", notFixed)] : [])

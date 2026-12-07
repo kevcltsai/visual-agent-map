@@ -22,12 +22,14 @@ export interface Cited {
 const INLINE_CODE = /`[^`\n]*`/g;
 // A bracket never starts inside a name, a label or a link target here. Every run that could scan to the end of a line without a match is bounded, so a very long line of brackets costs linear time.
 const WIKILINK = /\[\[([^[\]\n]{0,300})\]\]/g;
-const FOOTNOTE_MARK = /\[\^([^[\]\n]{1,100})\](?![:：])/g;
+const FOOTNOTE_MARK = /\[\^([^[\]\n]{1,100})\]/g;
 const INLINE_LINK = /\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\(\s*(<[^>\n[]{0,2000}>|[^)\s[]{0,2000})(?:\s[^)\n[]{0,1000})?\)/g;
 const REFERENCE_LINK = /\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\[([^\]\n]*)\]/g;
-const SHORTCUT_LINK = /\[([^[\]\n^]+)\](?![[(:：])/g;
+const SHORTCUT_LINK = /\[([^[\]\n^]+)\](?![[(])/g;
 /** A definition line: `[^label]: …` or `[label]: …`, the colon also full-width. */
 export const DEFINITION = /^ {0,3}\[(\^?)([^\]\n]+)\][:：][ \t]*(.*)$/;
+/** The label of a definition at the start of a line. Only there `[x]:` is a definition; inside a sentence it is a citation followed by a colon. */
+const DEFINITION_LEAD = /^ {0,3}\[\^?[^\]\n]+\][:：]/;
 const label = (text: string): string => text.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 
 /** The text of every definition, by `^label` (footnote) or `label` (reference); a definition runs over the indented lines after it. */
@@ -106,7 +108,7 @@ export function noteCitations(input: CitationInput): NoteCitations {
       const path = documentOf(target, input.documents);
       if (path && !out.docs.includes(path)) out.docs.push(path);
     };
-    let rest = line.replace(INLINE_CODE, " ");
+    let rest = line.replace(DEFINITION_LEAD, " ").replace(INLINE_CODE, " ");
     out.urls.push(...webUrlsIn(rest));
     for (const match of rest.matchAll(WIKILINK)) addDocument(match[1]);
     rest = rest.replace(WIKILINK, " ");

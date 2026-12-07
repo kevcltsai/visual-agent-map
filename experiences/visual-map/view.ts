@@ -31818,7 +31818,13 @@ export class VisualAgentMapView extends ItemView {
           t("ui.research_task")
         ),
       onProofWritten: ({ before, after }) =>
-        this.recordNoteWrite(node.path, before, after, ["summary", "detail"], t("ui.proof_fix")),
+        this.recordNoteWrite(
+          node.path,
+          before,
+          after,
+          ["summary", "detail", "previewSection", "previewInitialized", "previewAutoHash"],
+          t("ui.proof_fix")
+        ),
       onImageWritten: ({ before, after }) =>
         this.recordNoteWrite(node.path, before, after, ["detail"], t("ui.research_image_undo")),
       queueCharts: job => this.queueCharts(job)

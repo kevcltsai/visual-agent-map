@@ -13,6 +13,7 @@ import { imageMarkdown, noteImageLink, type ImageCandidate } from "../../core/im
 import { cleanImageTitle, researchImageQuery } from "./chat-image-finder";
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { noteCitations } from "../../core/steps/research-proof/citations";
+import { OVER_BUDGET_MESSAGE } from "../../core/steps/book-pipeline/base";
 import { fetchProofSources } from "../../core/steps/research-proof/sources";
 import {
   applyNoteProof,
@@ -1402,7 +1403,7 @@ export class TopicRuns {
     written: (after: Note) => void;
   }): Promise<ResearchProofOutcome> {
     const { path, saved, result, context, options, controller, ports, record } = input;
-    const outcome: ResearchProofOutcome = { fixed: 0, marked: 0, unreadable: 0, dropped: 0, noSources: false };
+    const outcome: ResearchProofOutcome = { fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
     const own = this.stopWindow(controller, limit);
@@ -1410,7 +1411,8 @@ export class TopicRuns {
     const why = (caught: unknown): ProofSkipReason => {
       const reason = own.why(caught);
       const error = own.error(caught);
-      return reason === "failed" && error instanceof Error && error.name === "BookStepError" ? "bad_reply" : reason;
+      if (reason !== "failed" || !(error instanceof Error) || error.name !== "BookStepError") return reason;
+      return error.message === OVER_BUDGET_MESSAGE ? "too_long" : "bad_reply";
     };
     // A little longer than what is left, so this run's own timer is the one that fires.
     const run = (): { signal: AbortSignal; admission: typeof context.admission; timeoutMs: number } => ({
@@ -1451,24 +1453,17 @@ export class TopicRuns {
       );
       const proof = await watch(runNoteProof(aiCalls, { ...request, parts, sources, citations }, run()));
       outcome.unreadable = proof.unreadable;
-      outcome.dropped = proof.dropped;
+      outcome.unverified = proof.unverified;
+      outcome.unchanged = proof.problems;
       outcome.noSources = !sources.some(source => source.status === "read");
-      if (!proof.targets.length && !proof.unverifiable.length) return outcome;
+      if (!proof.targets.length) return outcome;
       phase = "fix";
-      const edits = proof.targets.length
-        ? await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()))
-        : [];
-      const applied = applyNoteProof(
-        { summary: saved.summary, detail: saved.detail },
-        parts,
-        proof,
-        edits,
-        input.language
-      );
-      // top: the old text must still be there, piece by piece, after the fix and the marks.
+      const edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
+      const applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits);
+      // top: the old text must still be there, piece by piece, after the fix.
       const sound = !record || chartPreserves(record, applied.detail);
-      if (!sound || (!applied.fixed && !applied.marked)) {
-        if (proof.targets.length || !sound) outcome.skipped = { phase, reason: "refused" };
+      if (!sound || !applied.fixed) {
+        outcome.skipped = { phase, reason: "refused" };
         return outcome;
       }
       const wrote = await this.writeNoteGuarded(
@@ -1477,9 +1472,12 @@ export class TopicRuns {
         {
           summary: neutralizeText(applied.summary),
           detail: neutralizeText(applied.detail),
-          // The AI's longer preview stays when no fact changed. The proofreader did not read it, so after a fact fix it could still
-          // say the old fact: the corrected summary takes its place.
-          ...(result.preview && edits.every(edit => proof.wording.includes(edit.id))
+          // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
+          // it, so after a fact fix it could still say the old fact, and after a reworded summary it would put the old wording back
+          // as a second paragraph: the corrected summary takes its place.
+          ...(result.preview &&
+          applied.summary === saved.summary &&
+          edits.every(edit => proof.wording.includes(edit.id))
             ? { autoPreview: neutralizeText(result.preview) }
             : {})
         },
@@ -1494,7 +1492,7 @@ export class TopicRuns {
       }
       input.written(wrote);
       outcome.fixed = applied.fixed;
-      outcome.marked = applied.marked;
+      outcome.unchanged = Math.max(proof.problems - applied.fixed, 0);
       return outcome;
     } catch (error) {
       outcome.skipped = { phase, reason: why(error) };
@@ -1670,7 +1668,7 @@ export class TopicRuns {
         options.onImageWritten
       );
       if (typeof wrote === "string") {
-        outcome.skipped = wrote === "refused" || wrote === "bad_reply" ? "failed" : wrote;
+        outcome.skipped = wrote === "refused" || wrote === "bad_reply" || wrote === "too_long" ? "failed" : wrote;
         return outcome;
       }
       input.written?.(wrote);

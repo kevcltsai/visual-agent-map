@@ -577,7 +577,9 @@ export class AiTaskService {
         const searchedAll = countsWeb ? searchedUrlsFromEvents(webEvents) : [];
         const searchedUrls = sourceCheck === "summary" ? searchedAll : [];
         // The pages a later proofread may fetch: opened by this run, returned by its search, or given.
-        const sourceUrls = [...new Set([...pagesOpened, ...searchedAll, ...givenUrls])];
+        // A search-only run carries private reference documents: it never lets the program request an address the model wrote, so the
+        // pages it "opened" (the model's own addresses) are left out.
+        const sourceUrls = [...new Set([...(context.searchOnly ? [] : pagesOpened), ...searchedAll, ...givenUrls])];
         if (sourceUrls.length) result.sourceUrls = sourceUrls;
         const before = webUrlsIn(result.detail).length;
         if (sourceCheck === "open")

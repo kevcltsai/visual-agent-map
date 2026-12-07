@@ -142,7 +142,12 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
     .filter(document => input.citations.docs.includes(document.path))
     .map(document => ({ path: document.path, text: squeeze(document.content) }));
   const noteChars = input.parts.reduce((sum, part) => sum + sent(part), 0);
-  const budget = PROOF_PAGE_CHARS + PROOF_REFERENCE_CHARS - Math.max(noteChars - PROOF_NOTE_CHARS, 0);
+  // The listed sources take room too, with no text: id, address or path and status of each (JSON, as the prompt has them).
+  const listed = [
+    ...input.citations.urls.map((url, at) => ({ id: `S${at + 1}`, url })),
+    ...documents.map((document, at) => ({ id: `S${input.citations.urls.length + at + 1}`, path: document.path }))
+  ].reduce((sum, item) => sum + JSON.stringify({ ...item, status: "unreadable", text: "" }).length + 1, 0);
+  const budget = PROOF_PAGE_CHARS + PROOF_REFERENCE_CHARS - Math.max(noteChars - PROOF_NOTE_CHARS, 0) - listed;
   const kept = fit(
     documents.map(document => document.text),
     Math.min(PROOF_REFERENCE_CHARS, budget)

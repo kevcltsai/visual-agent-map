@@ -18,7 +18,8 @@ const note = ({ core, more = '', eol = '\n' }) => [
 ].join(eol);
 const TABLE = '| Area | Rent |\n|---|---|\n| A | 40,000 |\n| B | 90,000 |';
 const WORKING = 'Oven working: price 12,000 + 8,000 install = 20,000; second-hand 12,000.';
-const cardsData = () => [
+const withNames = cards => cards.map(card => ({ link: card.title, sourcesHeadings: [], logHeadings: [], ...card }));
+const cardsData = () => withNames([
   { id: 'startup', title: 'Startup cost', summary: 'A pop-up bakery needs about 480,000–900,000 NT$ in total, the oven at 12,000–35,000 NT$.', leaf: false, editable: true,
     reported: [{ name: 'Total startup', value: '480,000–900,000 NT$' }],
     detail: note({ core: '- Total: 480,000–900,000 NT$ (assumption: 20 seats).\n- Oven: 12,000–35,000 NT$ (see [[Oven]]).', more: WORKING }) },
@@ -37,7 +38,7 @@ const cardsData = () => [
   { id: 'breakeven', title: 'Breakeven', summary: 'Breakeven needs 120 cups a day.', leaf: false, editable: true, reported: [],
     detail: note({ core: '- A flour sack costs 800 NT$ (see [[Flour]]).\n- Rent by area:\n\n' + TABLE, more: WORKING }) },
   { id: 'menu', title: 'Menu', summary: 'Five breads, 60 NT$ each.', leaf: true, editable: false, reported: [], detail: note({ core: '- Five breads.' }) }
-];
+]);
 const figures = [
   { name: 'Total startup', owner: 'startup' }, { name: 'Oven price', owner: 'oven' }, { name: 'Monthly rent', owner: 'rent' },
   { name: 'Flour price', owner: 'flour' }, { name: 'Hourly wage', owner: 'staff' }
@@ -54,6 +55,7 @@ const one = (edits, over, current) => check([issue('number', edits)], over, curr
 const FIX = {
   rent: issue('number', [edit('rent', 'detail', '40,000–95,000 NT$', '40,000–90,000 NT$')]),
   oven: issue('number', [edit('startup', 'summary', '12,000–35,000', '12,000–30,000'), edit('startup', 'detail', '12,000–35,000', '12,000–30,000')]),
+  // A reported "not found" never changes in this stage: this fix is listed, not applied (B2).
   flour: issue('number', [edit('flour', 'summary', 'No price for a 25 kg flour sack was found.', 'A 25 kg flour sack costs 800 NT$.'), edit('flour', 'detail', 'price not found', '800 NT$')]),
   wage: issue('number', [edit('staff', 'summary', '190 NT$', '183 NT$')]),
   table: issue('duplicate', [edit('breakeven', 'detail', TABLE, '[[Rent]] has the rent by area.')]),
@@ -61,17 +63,16 @@ const FIX = {
 };
 
 // ---- the check: the plan's four number errors and two duplicates ----
-test('check: four number errors and two duplicates are applied; five cards change, owners first', () => {
+test('check: three number errors and two duplicates are applied, the reported "not found" is kept (listed); owners first', () => {
   const result = check([FIX.table, FIX.rent, FIX.oven, FIX.flour, FIX.wage, FIX.working]);
-  assert.equal(result.listed.length, 0);
-  assert.equal(result.applied.length, 6);
-  assert.deepEqual(plain(result.cards.map(card => card.id)), ['startup', 'rent', 'flour', 'staff', 'breakeven']);
+  assert.deepEqual(plain(result.listed.map(item => [item.issue.edits[0].card, item.reason])), [['flour', 'lost-reported']]);
+  assert.equal(result.applied.length, 5);
+  assert.deepEqual(plain(result.cards.map(card => card.id)), ['startup', 'rent', 'staff', 'breakeven']);
   const byId = Object.fromEntries(result.cards.map(card => [card.id, card]));
   assert.match(byId.rent.detail, /Monthly rent: 40,000–90,000 NT\$\./);
   assert.equal(byId.rent.summary, undefined, 'a field that did not change is absent');
   assert.match(byId.startup.summary, /the oven at 12,000–30,000 NT\$\./);
   assert.match(byId.startup.detail, /The oven working is in \[\[Oven\]\]\./);
-  assert.match(byId.flour.summary, /costs 800 NT\$/);
   assert.equal(byId.staff.summary, 'Part-time wage is 183 NT$ per hour.');
   assert.match(byId.breakeven.detail, /\[\[Rent\]\] has the rent by area\./);
   assert.match(byId.rent.detail, /### Sources\n\n\[\^1\]: Shop, 2026-01-01, https:\/\/example.com\/a/, 'sources and log stay');
@@ -89,11 +90,12 @@ test('check: an unresolved issue is only listed, with or without edits; a number
 });
 
 test('check: number issues come first and at most 5 cards change; the sixth card is listed', () => {
-  const sixth = issue('number', [edit('oven', 'detail', 'Install: 8,000.', 'Install: 8,000 NT$.')]);
-  const result = check([FIX.table, FIX.rent, FIX.oven, FIX.flour, FIX.wage, FIX.working, sixth]);
-  // numbers: rent, startup, flour, staff, oven = 5 cards; the duplicate on breakeven would be the sixth; the one on startup is still the same card.
-  assert.deepEqual(plain(result.cards.map(card => card.id)).sort(), ['flour', 'oven', 'rent', 'staff', 'startup']);
-  assert.deepEqual(plain(result.listed.map(item => [item.issue.edits[0].card, item.reason])), [['breakeven', 'limit']]);
+  const extra = issue('number', [edit('flour', 'detail', 'Flour 25 kg sack', 'Flour 25 kg bag')]);
+  const sixth = issue('duplicate', [edit('oven', 'detail', 'Install: 8,000.', 'Install: 8,000 NT$.')]);
+  const result = check([FIX.table, FIX.rent, FIX.oven, extra, FIX.wage, FIX.working, sixth]);
+  // numbers: rent, startup, flour, staff = 4 cards; the duplicate on breakeven makes 5; the oven edit would be the sixth.
+  assert.deepEqual(plain(result.cards.map(card => card.id)).sort(), ['breakeven', 'flour', 'rent', 'staff', 'startup']);
+  assert.deepEqual(plain(result.listed.map(item => [item.issue.edits[0].card, item.reason])), [['oven', 'limit']]);
   assert.equal(result.applied.length, 6);
 });
 
@@ -145,15 +147,16 @@ test('rule: a link to a card that was not sent is listed; a link to a sent card 
   assert.deepEqual(reasons(one([edit('oven', 'detail', 'Install: 8,000.', 'Install: see [[Rent|the rent]].')])), []);
 });
 
-test('rule: a replacement that loses a reported value is listed (lost-reported)', () => {
+test('rule: an edit that drops a reported value or one of its numbers from its find is listed (lost-reported)', () => {
   const both = [edit('oven', 'summary', '12,000–30,000', '12,000–35,000'), edit('oven', 'detail', '12,000–30,000', '12,000–35,000')];
   assert.deepEqual(reasons(one(both)), ['lost-reported']);
-  // one place changed while the value still stands elsewhere in the note is fine
-  assert.deepEqual(reasons(one([both[0]])), []);
+  // the value standing elsewhere in the note no longer excuses it: the find itself holds the number
+  assert.deepEqual(reasons(one([both[0]])), ['lost-reported']);
+  assert.deepEqual(reasons(one([edit('oven', 'summary', '12,000–30,000 NT$', '12,000–30,000 NT$ (list price)')])), []);
 });
 
 test('rule: overlapping replacements in one field are listed, also across issues', () => {
-  const overlap = [edit('rent', 'summary', 'Monthly rent is 40,000–90,000', 'Monthly rent is 40,000'), edit('rent', 'summary', '40,000–90,000 NT$', '40,000 NT$')];
+  const overlap = [edit('rent', 'summary', 'Monthly rent is', 'The rent is'), edit('rent', 'summary', 'rent is 40,000', 'rent costs 40,000')];
   assert.deepEqual(reasons(one(overlap)), ['overlap']);
   const result = check([issue('number', [overlap[0]]), issue('number', [overlap[1]])]);
   assert.deepEqual(reasons(result), ['overlap']);
@@ -181,7 +184,7 @@ test('rule: VAM markers and the comment, highlight and marker text are listed (m
 
 test('rule: a summary replacement with a line end, an empty result, and a find equal to its replacement are listed', () => {
   assert.deepEqual(reasons(one([edit('rent', 'summary', 'Monthly rent is', 'Monthly\nrent is')])), ['shape']);
-  assert.deepEqual(reasons(one([edit('rent', 'summary', 'Monthly rent is 40,000–90,000 NT$.', '')])), ['empty-result']);
+  assert.deepEqual(reasons(one([edit('staff', 'summary', 'Part-time wage is 190 NT$ per hour.', '')])), ['empty-result']);
   assert.deepEqual(reasons(one([edit('rent', 'summary', 'Monthly', 'Monthly')])), ['shape']);
 });
 
@@ -247,7 +250,7 @@ test('request: shared assumptions, figures with owner and reported value, editab
   assert.equal(cards[2].editable, true);
   assert.ok(cards[2].detail.includes('| B | 90,000 |'));
   assert.equal(/Sources|Update log|example\.com|created/.test(cards[2].detail), false, 'sources and the update log are not sent');
-  assert.deepEqual(plain(cards[6]), { id: 'c7', title: 'Menu', editable: false, summary: 'Five breads, 60 NT$ each.' });
+  assert.deepEqual(plain(cards[6]), { id: 'c7', title: 'Menu', link: 'Menu', editable: false, summary: 'Five breads, 60 NT$ each.' });
   assert.equal(prompt.includes('"id":"rent"'), false, 'real ids never reach the prompt');
 });
 
@@ -272,7 +275,7 @@ test('prompt: it names the issue limit and is the same for every call', () => {
 });
 
 // ---- reduction order ----
-const fat = (id, over = {}) => ({ id, title: id, summary: 's ' + id, leaf: true, editable: true, reported: [], detail: note({ core: '- core ' + id, more: 'y'.repeat(4000) }), ...over });
+const fat = (id, over = {}) => ({ link: id, sourcesHeadings: [], logHeadings: [], id, title: id, summary: 's ' + id, leaf: true, editable: true, reported: [], detail: note({ core: '- core ' + id, more: 'y'.repeat(4000) }), ...over });
 const reducedIds = req => req.cards.filter(card => card.reduced).map(card => card.id);
 
 test('reduction: leaf notes with no reported value shrink first; the others stay whole', () => {
@@ -568,4 +571,121 @@ test('rule: an edit that joins text to a guarded paragraph is listed as protecte
     assert.deepEqual(reasons(ordinary), [], tail);
     assert.equal(ordinary.cards.length, 1);
   }
+});
+
+// ---- review round 2 (B1, B2, M1-M5, L1, L3) ----
+const withDetail = (id, mutate) => { const cards = cardsData(); const card = cards.find(item => item.id === id); mutate(card); return { cards, current: currentOf(cards) }; };
+
+test('B1: a line end the neutralising pass turns into "\\n" cannot forge a heading, a fence or a summary line', () => {
+  for (const [name, mark] of [['CR', '\r'], ['NEL', '\u0085'], ['LS', '\u2028'], ['PS', '\u2029'], ['VT', '\v']]) {
+    for (const tail of mark === '\v' ? [] : ['### Update log', '~~~', '## Fake', '```text']) {
+      const result = one([edit('oven', 'detail', INSTALL, `Install: 8,000.${mark}${tail}`)]);
+      assert.equal(result.cards.length, 0, `${name} ${tail}`);
+      assert.equal(result.listed.length, 1, `${name} ${tail}`);
+    }
+    const summary = one([edit('rent', 'summary', 'Monthly rent is', `Monthly${mark}### H${mark}rent is`)]);
+    assert.equal(summary.cards.length, 0, `summary ${name}`);
+  }
+});
+
+test('B1: what is written is the neutralised text and every result check ran on it', () => {
+  const ok = one([edit('rent', 'detail', '40,000–95,000 NT$', '40,000–90,000 NT$')]);
+  const detail = ok.cards[0].detail;
+  assert.equal(S.proofShownDetail(detail).includes('90,000'), true);
+  assert.equal(detail.includes('\r'), false);
+});
+
+test('B2: a reported value hidden only by a number in the Sources is still protected', () => {
+  const { cards, current } = withDetail('rent', card => {
+    card.reported = [{ name: 'Monthly rent', value: '12 萬元' }];
+    card.summary = 'Monthly rent overview.';
+    card.detail = note({ core: '- Monthly rent: 12 萬元 per month.' }).replace('2026-01-01', '2026-12-01');
+  });
+  assert.deepEqual(reasons(one([edit('rent', 'detail', '12 萬元', '3,500 萬元')], { cards }, current)), ['lost-reported']);
+  assert.deepEqual(reasons(one([edit('rent', 'detail', 'per month', 'a month')], { cards }, current)), []);
+});
+
+test('B2: a value without digits is protected as text; a join that drops a number is caught on the result', () => {
+  const { cards, current } = withDetail('flour', card => { card.reported = [{ name: 'Share', value: 'about a third' }]; card.detail = note({ core: '- Share: about a third of the cost.' }); card.summary = 'Share about a third.'; });
+  assert.deepEqual(reasons(one([edit('flour', 'detail', 'about a third', 'about a half')], { cards }, current)), ['lost-reported']);
+  const joined = withDetail('rent', card => { card.reported = [{ name: 'Monthly rent', value: '12 萬元' }]; card.summary = 'Rent 12 萬元.'; card.detail = note({ core: '- Rent 12 萬元 a month.' }); });
+  joined.cards[3].summary = 'Flour 2 bags.';
+  assert.deepEqual(reasons(one([edit('rent', 'summary', 'Rent 1', 'Rent '), edit('rent', 'detail', 'Rent 1', 'Rent ')], { cards: joined.cards }, joined.current)), ['lost-reported']);
+});
+
+test('B2: correcting the other text of an owner card towards its reported value still works', () => {
+  const { cards, current } = withDetail('rent', card => { card.reported = [{ name: 'Monthly rent', value: '6萬–28萬' }]; card.summary = '月租約6萬至24萬元。'; card.detail = note({ core: '- 月租約6萬至28萬元。' }); });
+  cards[0].summary = 'Startup 6萬 28萬 24萬.';
+  const result = one([edit('rent', 'summary', '6萬至24萬元', '6萬至28萬元')], { cards }, current);
+  assert.deepEqual(reasons(result), []);
+  assert.equal(result.cards[0].summary, '月租約6萬至28萬元。');
+});
+
+test('M1: a link is exactly the card\'s link; the title is for messages only', () => {
+  const cards = cardsData();
+  cards[2].link = 'Map/Rent';
+  const current = currentOf(cards);
+  const req = request({ cards });
+  assert.ok(S.researchProofStep.render(req).includes('"link":"Map/Rent"'));
+  const link = replace => S.checkProofReply(req, { issues: [issue('number', [edit('oven', 'detail', INSTALL, replace)])] }, current);
+  assert.deepEqual(reasons(link('Install: see [[Rent]].')), ['new-link']);
+  assert.deepEqual(reasons(link('Install: see [[Map/Rent]].')), []);
+  assert.deepEqual(reasons(link('Install: see [[Map/Rent|the rent]].')), []);
+});
+
+test('M2: the section names of the note style are the Sources and log; an ordinary heading with the same words is not', () => {
+  const tail = '\n\n### Change history\n\n- 2026-01-05: created 3,500\n\n### Sources of funding\n\nLoan 3,500 here\n\n### Bronnen\n\nShop 3,500 listing';
+  const make = names => withDetail('oven', card => { card.detail = note({ core: '- Deck oven: 12,000–30,000 NT$ [^1]' }) + tail; Object.assign(card, names); });
+  const ed = (find, replace, names) => { const { cards, current } = make(names); return reasons(one([edit('oven', 'detail', find, replace)], { cards }, current)); };
+  assert.deepEqual(ed('Loan 3,500', 'Loan 8,000', {}), [], 'Sources of funding is ordinary text');
+  assert.deepEqual(ed('created 3,500', 'created 8,000', {}), [], 'a log name that was not given is ordinary text');
+  assert.deepEqual(ed('created 3,500', 'created 8,000', { logHeadings: ['change history'] }), ['protected']);
+  assert.deepEqual(ed('Shop 3,500', 'Shop 8,000', { sourcesHeadings: ['Bronnen'] }), ['protected']);
+  assert.deepEqual(ed('Shop, 2026-01-01', 'Shop', {}), ['protected'], 'the built-in names still work');
+  const { cards } = make({ sourcesHeadings: ['Bronnen'], logHeadings: ['Change history'] });
+  const shown = S.buildProofRequest(input({ cards })).cards.find(card => card.id === 'oven').shownDetail;
+  assert.equal(/Bronnen|Change history|created 3,500/.test(shown), false, 'the named sections are not sent');
+  assert.equal(shown.includes('Sources of funding'), true);
+});
+
+test('M3: a replacement keeps the quote marks and the callout type its find has at the same line, and adds none', () => {
+  const quote = '> [!summary] Overview\n> Deck oven 12,000–30,000 NT$.\n> Install: 8,000.';
+  const { cards, current } = withDetail('oven', card => { card.detail = note({ core: quote }); });
+  const ed = (find, replace) => reasons(one([edit('oven', 'detail', find, replace)], { cards }, current));
+  assert.deepEqual(ed('> Install: 8,000.', '> Install: 8,000 NT$.'), [], 'a whole quote line');
+  assert.deepEqual(ed(quote, quote.replace('Deck oven', 'Deck oven price')), [], 'the whole callout');
+  assert.deepEqual(ed('> Install: 8,000.', 'Install: 8,000.'), [], 'dropping a prefix is fine');
+  assert.notDeepEqual(ed('Install: 8,000.', '> Install: 8,000.'), []);
+  assert.notDeepEqual(ed('> Install: 8,000.', '> Install: 8,000.\n> More'), []);
+  assert.notDeepEqual(ed('> Install: 8,000.', '> [!note] Install: 8,000.'), []);
+  assert.notDeepEqual(ed('> [!summary] Overview', '> [!warning] Overview'), []);
+  assert.notDeepEqual(ed('> Install: 8,000.', '>> Install: 8,000.'), []);
+});
+
+test('M4: the comment markers must be as many after as before: one lost is listed too', () => {
+  const { cards, current } = withDetail('oven', card => { card.detail = note({ core: 'Cost %%draft%% 12,000 total.\n\nRest 8,000.' }); });
+  assert.deepEqual(reasons(one([edit('oven', 'detail', '% 12,000 total', ' 12,000 total')], { cards }, current)), ['marker']);
+  assert.deepEqual(reasons(one([edit('oven', 'detail', 'Rest 8,000.', 'Rest 8,000 NT$.')], { cards }, current)), []);
+});
+
+test('M5: a duplicate may not link to its own card, nor remove text from a card an accepted duplicate points to', () => {
+  const self = issue('duplicate', [edit('oven', 'detail', 'Delivery 3,500 and install 8,000.', 'See [[Oven]].')]);
+  assert.deepEqual(reasons(check([self])), ['self-link']);
+  const first = issue('duplicate', [edit('startup', 'detail', WORKING, 'The oven working is in [[Oven]].')]);
+  const back = issue('duplicate', [edit('oven', 'detail', 'Delivery 3,500 and install 8,000.', 'See [[Startup cost]].')]);
+  const result = check([first, back]);
+  assert.equal(result.applied.length, 1);
+  assert.deepEqual(reasons(result), ['cited']);
+  const sameIssue = issue('duplicate', [first.edits[0], back.edits[0]]);
+  assert.deepEqual(reasons(check([sameIssue])), ['cited']);
+  assert.deepEqual(reasons(check([back, first])), ['cited'], 'either order: the card that was pointed to may not lose its text');
+});
+
+test('L1: full-width digits are read as digits; L3: no part of an embed can be edited', () => {
+  assert.deepEqual(reasons(one([edit('rent', 'detail', '40,000–95,000 NT$', '40,000–９９９ NT$')])), ['new-number']);
+  assert.deepEqual(reasons(one([edit('rent', 'detail', '40,000–95,000 NT$', '40,000–９０,０００ NT$')])), []);
+  const { cards, current } = withDetail('oven', card => { card.detail = note({ core: 'See ![[pic.png]] and 8,000.' }); });
+  for (const find of ['pic.png', '![[pic.png]]', 'See ![[pic'])
+    assert.deepEqual(reasons(one([edit('oven', 'detail', find, 'x')], { cards }, current)), ['protected'], find);
+  assert.deepEqual(reasons(one([edit('oven', 'detail', 'and 8,000.', 'and 8,000 NT$.')], { cards }, current)), ['protected'].slice(1), 'the text after the embed, one space away');
 });

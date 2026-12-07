@@ -1,7 +1,6 @@
 import { neutralizeAiMarkdown } from "../ai/markdown-neutralize";
 import type { ReasoningLevel } from "../ai/types";
 import type { ContentLanguage } from "../i18n";
-import { findUrls } from "./find-urls";
 import {
   RESEARCH_PROOF_MAX_CHARS,
   ResearchProofError,
@@ -34,12 +33,21 @@ const PLAIN_TEXT_LINE = /^(?![ \t]*(?:>|\||[-*+][ \t]|\d{1,9}[.)][ \t]|$))/;
 const FOOTNOTE_DEFINITION_HEAD = /\[\^[^\]\s]+\]:/g;
 const LINKED_PARAGRAPH = /\]\(|\]:|<[A-Za-z/]|\/\/|www\.|(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:(?=\S)/i;
 const INLINE_CODE = /(`+)(?!`)(?:(?!\1)[^\n])+?(?<!`)\1(?!`)/g;
-/** Sections the system writes or keeps: Sources and the update log (also Research notes). Their text is never shown or changed. */
-const SYSTEM_SECTION =
-  /^(?:來源|来源|出處|出处|參考資料|参考资料|Sources?|References?|更新紀錄|更新记录|Update log|研究備註|研究备注|Research notes)(?:[\s（(:：].*)?$|更新紀錄|更新记录|Update log/i;
+/** The headings the product writes for the Sources, the update log and the research notes (lower-cased, whole heading). */
+const BUILT_IN_SECTIONS = new Set(
+  (
+    "來源,来源,出處,出处,參考資料,参考资料,sources,source,references,reference,更新紀錄,更新记录,update log," +
+    "研究備註,研究备注,research notes"
+  ).split(",")
+);
+/** A heading that holds the log's name anywhere (as the merge check reads it). */
+const LOG_HEADING = /更新紀錄|更新记录|update log/;
+const EMBED = /!\[\[[^\]\n]*\]\]/g;
+/** The same normalisation as the note styles and the merge check: trimmed and lower-cased. */
+const headingKey = (value: string): string => value.trim().toLocaleLowerCase();
 
 interface FieldScan {
-  /** Character ranges [start, end) a replacement may not touch (headings, code, footnote definitions, sources, log, inline code). */
+  /** Character ranges [start, end) a replacement may not touch (headings, code, footnote definitions, sources, log, inline code, embeds). */
   guarded: Array<[number, number]>;
   /** The text of every line that is part of the note's structure, in order: a change that alters this list is refused. */
   structure: string[];
@@ -52,7 +60,12 @@ interface FieldScan {
 }
 
 /** Walks the text line by line (code fences, headings, footnote definitions, setext headings, system sections). */
-export function scanProofText(source: string): FieldScan {
+export function scanProofText(source: string, sectionNames: readonly string[] = []): FieldScan {
+  const names = new Set(sectionNames.map(headingKey).filter(Boolean));
+  const isSystem = (title: string): boolean => {
+    const key = headingKey(title.replace(/[ \t#]+$/, ""));
+    return BUILT_IN_SECTIONS.has(key) || names.has(key) || LOG_HEADING.test(key);
+  };
   const guarded: Array<[number, number]> = [];
   const structure: string[] = [];
   const system: Array<[number, number]> = [];
@@ -94,7 +107,7 @@ export function scanProofText(source: string): FieldScan {
         footnote = false;
         const level = heading[1].length;
         if (sectionLevel !== null && level <= sectionLevel) closeSection(start);
-        if (sectionLevel === null && SYSTEM_SECTION.test(heading[2].replace(/[ \t#]+$/, "").trim())) {
+        if (sectionLevel === null && isSystem(heading[2])) {
           sectionLevel = level;
           sectionStart = start;
         }
@@ -128,7 +141,7 @@ export function scanProofText(source: string): FieldScan {
       guarded.push([start, lines[index].end]);
       structure.push(line);
     } else {
-      for (const match of line.matchAll(INLINE_CODE))
+      for (const match of [...line.matchAll(INLINE_CODE), ...line.matchAll(EMBED)])
         guarded.push([start + (match.index ?? 0), start + (match.index ?? 0) + match[0].length]);
     }
   });
@@ -152,8 +165,8 @@ export function scanProofText(source: string): FieldScan {
 }
 
 /** The Detail the model is shown: Sources and the update log cut out; with `core`, only the conclusion. */
-export function proofShownDetail(detail: string, core = false): string {
-  const scan = scanProofText(detail);
+export function proofShownDetail(detail: string, core = false, sectionNames: readonly string[] = []): string {
+  const scan = scanProofText(detail, sectionNames);
   if (core) return detail.slice(0, scan.coreEnd).trimEnd();
   let shown = "";
   let at = 0;
@@ -172,9 +185,15 @@ export function proofShownDetail(detail: string, core = false): string {
 export interface ProofInputCard {
   id: string;
   title: string;
+  /** The exact text between `[[` and `]]` the product writes to link to this card. The only link target a replacement may add. */
+  link: string;
   summary: string;
   detail: string;
   reported: ProofReported[];
+  /** The names (and aliases) of this note's Sources section, as the note style has them: `sourcesHeadingKeys(template)`. */
+  sourcesHeadings: string[];
+  /** The names (and aliases) of this note's log section, as the merge check gets them (`logHeadings`). */
+  logHeadings: string[];
   /** A card with no card below it. */
   leaf: boolean;
   /** Written this run, its Detail still what the AI wrote, not written with `top`. False: only read. */
@@ -206,15 +225,18 @@ export function buildProofRequest(input: ProofInput): ResearchProofRequest {
   const make = (level: 0 | 1 | 2): ResearchProofRequest => {
     const cards: ProofCard[] = input.cards.map(card => {
       const editable = card.editable && !unsafeToEdit(card.summary) && !unsafeToEdit(card.detail);
-      const full = editable ? proofShownDetail(card.detail) : "";
+      const sectionNames = [...card.sourcesHeadings, ...card.logHeadings];
+      const full = editable ? proofShownDetail(card.detail, false, sectionNames) : "";
       const core = editable && (level === 2 || (level === 1 && card.leaf && card.reported.length === 0));
-      const shortened = core ? proofShownDetail(card.detail, true) : full;
+      const shortened = core ? proofShownDetail(card.detail, true, sectionNames) : full;
       return {
         id: card.id,
         title: card.title,
+        link: card.link,
         summary: card.summary,
         editable,
         reported: card.reported,
+        sectionNames,
         shownDetail: shortened,
         reduced: core && shortened.length < full.length
       };
@@ -261,6 +283,8 @@ export type ProofListReason =
   | "lost-reported"
   | "overlap"
   | "limit"
+  | "self-link"
+  | "cited"
   | "empty-result";
 
 export interface ProofCardChange {
@@ -278,20 +302,32 @@ export interface ProofCheckResult {
 export type ProofCurrentTexts = ReadonlyMap<string, { summary: string; detail: string }>;
 
 const KIND_RANK = { number: 0, duplicate: 1, unresolved: 2 } as const;
+const FIELDS = ["summary", "detail"] as const;
+type Texts = Record<ProofField, string>;
 const MARKER = /<!--|-->|%%|visual-agent-map/i;
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const LINE_END = /[\r\n\v\f\u0085\u2028\u2029]/;
 const FOOTNOTE_MARK = /\[\^[^\]\s]+\]/g;
 const WIKI_LINK = /!?\[\[([^\]\n]*)\]\]/g;
+/** The target of every wiki link that is not an embed, as written. */
+const targetsOf = (value: string): string[] => [...value.matchAll(/(?<!!)\[\[([^\]\n|]*)/g)].map(match => match[1]);
 
+/** Arabic digits as numbers, full-width ones included; a thousands comma is ignored. */
 const numberTokens = (value: string): Set<string> =>
   new Set(
     value
+      .normalize("NFKC")
       .replace(/\{,\}/g, ",")
       .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
       .match(/\d+(?:\.\d+)?/g) ?? []
   );
-const urlSet = (value: string): Set<string> => new Set(findUrls(value).map(match => match.readings[0]));
-const markerCount = (value: string): number => value.match(new RegExp(MARKER.source, "gi"))?.length ?? 0;
+/** How often each comment or VAM marker stands in the text. */
+const markerCounts = (value: string): string => {
+  const counts: Record<string, number> = {};
+  for (const [marker] of value.matchAll(new RegExp(MARKER.source, "gi")))
+    counts[marker.toLowerCase()] = (counts[marker.toLowerCase()] ?? 0) + 1;
+  return JSON.stringify(Object.entries(counts).sort());
+};
 const footnoteSet = (value: string): Set<string> => new Set(value.match(FOOTNOTE_MARK) ?? []);
 /** The whole target of every wiki link and embed, as written (never cut to its last path segment). */
 const linkSet = (value: string): Set<string> =>
@@ -300,23 +336,43 @@ const isSubset = <T>(inner: ReadonlySet<T>, outer: ReadonlySet<T>): boolean =>
   [...inner].every(item => outer.has(item));
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, index) => item === b[index]);
+/** True when a reported value stands in `from` but not in `to`: its text (always with `whole`, else only a value with no digit) or one of its numbers. */
+const loses = (values: readonly string[], from: string, to: string, whole: boolean): boolean => {
+  const had = numberTokens(from);
+  const has = numberTokens(to);
+  return values.some(value => {
+    const numbers = [...numberTokens(value)];
+    if ((whole || !numbers.length) && from.includes(value) && !to.includes(value)) return true;
+    return numbers.some(number => had.has(number) && !has.has(number));
+  });
+};
 
 const OWN_CONSTRUCTS = [/!?\[\[[^\]\n]*\]\]/g, /\[\^[^\]\s]+\]/g];
 const FORBIDDEN_IN_PROSE = /[[\]<>\\`]|\/\/|www\./i;
 const ENTITY = /&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9a-fA-F]+);/;
 const SCHEME = /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:(?=\S)/;
-/** Characters whose count in a text may not grow: each one can open a link, an image, a reference or a tag. */
-const COUNTED = ["](", "]:", "![", "][", "<", "//"];
+/** Characters whose count in a text may not grow: each one can open an image, a reference or a tag. */
+const COUNTED = ["![", "][", "<"];
 const occurrences = (text: string, token: string): number => text.split(token).length - 1;
+/** The quote marks and the callout type at the start of a line. */
+const QUOTE_HEAD = /^(?:[ \t]*>)+(?:[ \t]*\[![^\]\n]*\][+-]?)?/;
 
 /**
  * A replacement changes prose only. Each wiki link and footnote mark of `find` may stand once in `replace` for each time
- * `find` has it; a wiki link whose whole target is a title of this run may be new. What is left may hold no bracket, angle
- * bracket (except `<` or `>` before a digit or space, not at a line start), backslash, backtick, `//`, `www.`, entity or
- * `scheme:` followed by text, so no replacement carries a link or an address. A plain colon (`10:30`, `Note: x`) stays fine.
+ * `find` has it; a wiki link whose whole target is the link of a card of this run may be new. A line may keep the quote
+ * marks and callout type that the same line of `find` has, and no line may add them. What is left may hold no bracket,
+ * angle bracket (except `<` or `>` before a digit or space, not at a line start), backslash, backtick, `//`, `www.`, entity
+ * or `scheme:` followed by text, so no replacement carries a link or an address. A plain colon (`10:30`) stays fine.
  */
-function newSyntax(find: string, replace: string, titles: ReadonlySet<string>): ProofListReason | null {
-  let rest = replace;
+function newSyntax(find: string, replace: string, links: ReadonlySet<string>): ProofListReason | null {
+  const found = find.split("\n");
+  let rest = replace
+    .split("\n")
+    .map((line, index) => {
+      const head = QUOTE_HEAD.exec(found[index] ?? "")?.[0];
+      return head && line.startsWith(head) ? line.slice(head.length) : line;
+    })
+    .join("\n");
   const take = (piece: string): void => {
     let at = rest.indexOf(piece);
     while (at >= 0 && !piece.startsWith("!") && rest[at - 1] === "!") at = rest.indexOf(piece, at + 1);
@@ -324,7 +380,7 @@ function newSyntax(find: string, replace: string, titles: ReadonlySet<string>): 
   };
   for (const pattern of OWN_CONSTRUCTS) for (const match of find.matchAll(pattern)) take(match[0]);
   rest = rest.replace(/(?<!!)\[\[([^\]\n|]*)(?:\|([^\]\n]*))?\]\]/g, (whole, target: string, alias?: string) =>
-    titles.has(target) ? (alias ?? "") : whole
+    links.has(target) ? (alias ?? "") : whole
   );
   if (rest.includes("[^")) return "new-footnote";
   if (rest.includes("[[")) return "new-link";
@@ -337,30 +393,23 @@ function newSyntax(find: string, replace: string, titles: ReadonlySet<string>): 
   return null;
 }
 
-/** The checks a changed text must pass against the text it came from, as written and again after the neutralising pass. */
-function joinedReason(was: string, now: string, titles: ReadonlySet<string>): ProofListReason | null {
-  if (COUNTED.some(token => occurrences(now, token) > occurrences(was, token))) return "new-url";
-  if (!isSubset(urlSet(now), urlSet(was))) return "new-url";
-  if (!isSubset(footnoteSet(now), footnoteSet(was))) return "new-footnote";
-  if (markerCount(now) > markerCount(was)) return "marker";
-  if (!isSubset(linkSet(now), new Set([...titles, ...linkSet(was)]))) return "new-link";
-  return null;
-}
-
 interface Located {
   start: number;
   end: number;
   replace: string;
 }
+type Locations = Map<string, Record<ProofField, Located[]>>;
 
 /**
  * Checks a reply against the texts the notes hold now and returns the new text of every note it may change. An issue is
  * used whole or only listed with the reason of its first failing edit: its notes are all in the request, editable, and
  * unchanged by the neutralising pass; each `find` occurs once in its field outside code, headings, footnote definitions,
- * Sources and the update log; a replacement adds no number, web address, footnote or link to an unsent note that the sent
- * texts did not already have, drops no reported value of its note, and overlaps no other replacement of the field. Unresolved
- * issues are always listed. Number issues come first, at most {@link RESEARCH_PROOF_MAX_CHANGED_CARDS} notes change, and
- * the neutralising pass runs over every changed field last, with nothing cut or joined after it.
+ * embeds, Sources and the update log; a replacement adds no number, web address, footnote or link that the sent texts and
+ * the card links did not already have, drops no reported value of its note, and overlaps no other replacement of the field.
+ * The final text of a field is computed once, as the neutralising pass makes it, and everything about the result is checked
+ * on that: note structure, guarded paragraphs, markers, links, footnotes, numbers, token counts, the summary on one line.
+ * A duplicate issue may not link a card to itself nor remove text from a card that an accepted duplicate points to.
+ * Unresolved issues are always listed. Number issues come first and at most {@link RESEARCH_PROOF_MAX_CHANGED_CARDS} notes change.
  */
 export function checkProofReply(
   request: ResearchProofRequest,
@@ -368,7 +417,8 @@ export function checkProofReply(
   current: ProofCurrentTexts
 ): ProofCheckResult {
   const cards = new Map(request.cards.map(card => [card.id, card]));
-  const titles = new Set(request.cards.map(card => card.title.trim()));
+  const links = new Set(request.cards.map(card => card.link));
+  const idOfLink = new Map(request.cards.map(card => [card.link, card.id]));
   const sentText = [
     request.rootQuestion,
     ...request.assumptions.flatMap(item => [item.name, item.value]),
@@ -385,7 +435,7 @@ export function checkProofReply(
   const scanOf = (id: string, field: ProofField, source: string): FieldScan => {
     const key = `${id}\u0000${field}`;
     let scan = scans.get(key);
-    if (!scan) scans.set(key, (scan = scanProofText(source)));
+    if (!scan) scans.set(key, (scan = scanProofText(source, cards.get(id)?.sectionNames)));
     return scan;
   };
   const unsafe = new Map<string, boolean>();
@@ -399,6 +449,9 @@ export function checkProofReply(
   };
 
   const accepted = new Map<string, Record<ProofField, Located[]>>();
+  /** The final text of every changed note: the neutralised text, computed once when its issue is accepted. */
+  const finals = new Map<string, Texts>();
+  const pointedAt = new Set<string>();
   const apply = (source: string, edits: readonly Located[]): string => {
     let result = source;
     for (const edit of [...edits].sort((a, b) => b.start - a.start))
@@ -409,24 +462,37 @@ export function checkProofReply(
 
   const evaluate = (
     issue: ProofIssue
-  ): { reason: ProofListReason } | { located: Map<string, Record<ProofField, Located[]>> } => {
+  ): { reason: ProofListReason } | { located: Locations; texts: Map<string, Texts> } => {
     if (issue.kind === "unresolved") return { reason: "unresolved" };
     if (!issue.edits.length) return { reason: "no-edits" };
-    const located = new Map<string, Record<ProofField, Located[]>>();
+    const located: Locations = new Map();
     for (const edit of issue.edits) {
       const reason = locate(edit, located);
       if (reason) return { reason };
     }
     const changed = new Set([...accepted.keys(), ...located.keys()]);
     if (changed.size > RESEARCH_PROOF_MAX_CHANGED_CARDS) return { reason: "limit" };
-    for (const id of located.keys()) {
-      const reason = verifyCard(id, located.get(id) as Record<ProofField, Located[]>);
-      if (reason) return { reason };
+    if (issue.kind === "duplicate") {
+      const targets = pointedBy(issue);
+      for (const edit of issue.edits) {
+        if (targetsOf(edit.replace).some(link => idOfLink.get(link) === edit.card)) return { reason: "self-link" };
+        if ((pointedAt.has(edit.card) || targets.has(edit.card)) && edit.replace.length < edit.find.length)
+          return { reason: "cited" };
+      }
     }
-    return { located };
+    const texts = new Map<string, Texts>();
+    for (const id of located.keys()) {
+      const result = verifyCard(id, located.get(id) as Record<ProofField, Located[]>);
+      if (typeof result === "string") return { reason: result };
+      texts.set(id, result);
+    }
+    return { located, texts };
   };
+  /** The cards a duplicate issue sends the reader to. */
+  const pointedBy = (issue: ProofIssue): Set<string> =>
+    new Set(issue.edits.flatMap(edit => targetsOf(edit.replace).flatMap(link => idOfLink.get(link) ?? [])));
 
-  const locate = (edit: ProofEdit, located: Map<string, Record<ProofField, Located[]>>): ProofListReason | null => {
+  const locate = (edit: ProofEdit, located: Locations): ProofListReason | null => {
     const card = cards.get(edit.card);
     const texts = current.get(edit.card);
     if (!card || !texts) return "card";
@@ -437,7 +503,7 @@ export function checkProofReply(
       LONE_SURROGATE.test(edit.replace) ||
       edit.find.length > MAX_EDIT_CHARS ||
       edit.replace.length > MAX_EDIT_CHARS ||
-      (edit.field === "summary" && /[\r\n]/.test(edit.replace))
+      (edit.field === "summary" && LINE_END.test(edit.replace))
     )
       return "shape";
     if (MARKER.test(edit.find) || MARKER.test(edit.replace)) return "marker";
@@ -455,7 +521,9 @@ export function checkProofReply(
     if (scan.guarded.some(([from, to]) => start <= to && end >= from)) return "protected";
     if (edit.field === "detail" && card.reduced && end > scan.coreEnd) return "not-shown";
     if (!isSubset(numberTokens(replace), sentNumbers)) return "new-number";
-    const syntax = newSyntax(find, replace, titles);
+    if (loses(card.reported.map(entry => entry.value.trim()).filter(Boolean), find, replace, true))
+      return "lost-reported";
+    const syntax = newSyntax(find, replace, links);
     if (syntax) return syntax;
     const mine = located.get(edit.card) ?? { summary: [], detail: [] };
     const others = [...mine[edit.field], ...editsOf(edit.card)[edit.field]];
@@ -466,43 +534,37 @@ export function checkProofReply(
     return null;
   };
 
-  const verifyCard = (id: string, added: Record<ProofField, Located[]>): ProofListReason | null => {
-    const texts = current.get(id) as { summary: string; detail: string };
+  /** The final texts of a card with its new edits, or the reason they are refused. Everything is checked on the final text. */
+  const verifyCard = (id: string, added: Record<ProofField, Located[]>): ProofListReason | Texts => {
+    const texts = current.get(id) as Texts;
     const card = cards.get(id) as ProofCard;
     const before = editsOf(id);
-    const after = {
-      summary: apply(texts.summary, [...before.summary, ...added.summary]),
-      detail: apply(texts.detail, [...before.detail, ...added.detail])
-    };
-    if (!after.summary.trim() || !after.detail.trim()) return "empty-result";
-    for (const field of ["summary", "detail"] as const) {
-      const scan = scanProofText(after[field]);
+    const final = Object.fromEntries(
+      FIELDS.map(field => [
+        field,
+        neutralizeAiMarkdown(apply(texts[field], [...before[field], ...added[field]]), { topicCard: true })
+      ])
+    ) as Texts;
+    if (!final.summary.trim() || !final.detail.trim()) return "empty-result";
+    if (LINE_END.test(final.summary)) return "shape";
+    for (const field of FIELDS) {
       const was = scanOf(id, field, texts[field]);
-      if (!sameList(scan.structure, was.structure) || !sameList(scan.linked, was.linked)) return "protected";
-      // The text that is written is the neutralised one: the guarded paragraphs must be the same there too.
-      const written = scanProofText(neutralizeAiMarkdown(after[field], { topicCard: true }));
-      const original = scanProofText(neutralizeAiMarkdown(texts[field], { topicCard: true }));
-      if (!sameList(written.linked, original.linked)) return "protected";
+      const now = scanProofText(final[field], card.sectionNames);
+      if (!sameList(now.structure, was.structure) || !sameList(now.linked, was.linked)) return "protected";
     }
     const was = `${texts.summary}\n${texts.detail}`;
-    const now = `${after.summary}\n${after.detail}`;
+    const now = `${final.summary}\n${final.detail}`;
+    if (markerCounts(now) !== markerCounts(was)) return "marker";
+    if (COUNTED.some(token => occurrences(now, token) > occurrences(was, token))) return "new-url";
+    if (!isSubset(footnoteSet(now), footnoteSet(was))) return "new-footnote";
+    if (!isSubset(linkSet(now), new Set([...links, ...linkSet(was)]))) return "new-link";
     if (!isSubset(numberTokens(now), new Set([...numberTokens(was), ...sentNumbers]))) return "new-number";
-    for (const field of ["summary", "detail"] as const) {
-      if (after[field] === texts[field]) continue;
-      const reason = joinedReason(texts[field], after[field], titles);
-      if (reason) return reason;
-      // What is written is the neutralised text: compare it with the original through the same pass.
-      const written = joinedReason(
-        neutralizeAiMarkdown(texts[field], { topicCard: true }),
-        neutralizeAiMarkdown(after[field], { topicCard: true }),
-        titles
-      );
-      if (written) return written;
-    }
-    const reported = numberTokens(card.reported.map(entry => entry.value).join("\n"));
-    const kept = [...numberTokens(was)].filter(token => reported.has(token));
-    if (!isSubset(new Set(kept), numberTokens(now))) return "lost-reported";
-    return null;
+    // What the reader sees of a note: the summary and the Detail without its Sources and update log.
+    const shown = (value: Texts): string =>
+      `${value.summary}\n${proofShownDetail(value.detail, false, card.sectionNames)}`;
+    if (loses(card.reported.map(entry => entry.value.trim()).filter(Boolean), shown(texts), shown(final), false))
+      return "lost-reported";
+    return final;
   };
 
   const order = reply.issues
@@ -518,7 +580,9 @@ export function checkProofReply(
     for (const [id, edits] of result.located) {
       const now = editsOf(id);
       accepted.set(id, { summary: [...now.summary, ...edits.summary], detail: [...now.detail, ...edits.detail] });
+      finals.set(id, result.texts.get(id) as Texts);
     }
+    if (issue.kind === "duplicate") for (const id of pointedBy(issue)) pointedAt.add(id);
     verdicts.set(index, null);
   }
 
@@ -529,15 +593,10 @@ export function checkProofReply(
     .sort((a, b) => Number(owners.has(b)) - Number(owners.has(a)));
   const changes: ProofCardChange[] = [];
   for (const id of changedIds) {
-    const texts = current.get(id) as { summary: string; detail: string };
-    const edits = editsOf(id);
+    const texts = current.get(id) as Texts;
     const change: ProofCardChange = { id };
-    for (const field of ["summary", "detail"] as const) {
-      if (!edits[field].length) continue;
-      // The neutralising pass is the last step over the whole text: nothing is cut, joined or checked after it.
-      const final = neutralizeAiMarkdown(apply(texts[field], edits[field]), { topicCard: true });
-      if (final !== texts[field]) change[field] = final;
-    }
+    for (const field of FIELDS)
+      if ((finals.get(id) as Texts)[field] !== texts[field]) change[field] = (finals.get(id) as Texts)[field];
     if (change.summary !== undefined || change.detail !== undefined) changes.push(change);
   }
 

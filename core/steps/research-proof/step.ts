@@ -27,10 +27,14 @@ export interface ProofReported {
 export interface ProofCard {
   id: string;
   title: string;
+  /** The exact text between `[[` and `]]` that links to this card: the only link target a replacement may add. */
+  link: string;
   summary: string;
   /** False: the note is only read (listed, never changed). */
   editable: boolean;
   reported: ProofReported[];
+  /** The names of the Sources and log sections of this note's style (never sent; the check reads them). */
+  sectionNames: string[];
   /** The Detail the model is shown: without Sources and the update log, only the conclusion when `reduced`, empty when read-only. */
   shownDetail: string;
   reduced: boolean;
@@ -217,6 +221,7 @@ export const researchProofStep: StepDefinition<ResearchProofRequest, ResearchPro
           return {
             id: code(card.id),
             title: card.title,
+            link: card.link,
             editable: card.editable,
             summary: card.summary,
             ...(card.editable ? { detail: card.shownDetail } : {}),

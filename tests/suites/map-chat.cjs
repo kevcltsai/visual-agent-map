@@ -1430,7 +1430,7 @@ integrationTest('map chat: an expand that comes close to the 100-heading ceiling
     await withTimeout(until(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0), 4000);
     assert.equal((await h.saved()).length - before, count - 1, count + ' headings: all below the root are created');
     assert.equal(h.notices.some(n => /close to the limit of \d+ headings/.test(n)), notice, count + ' headings: notice ' + notice);
-    if (notice) assert.ok(h.notices.some(n => /limit of 90 headings/.test(n)), 'the notice names the count');
+    if (notice) assert.ok(h.notices.some(n => /limit of 100 headings/.test(n)), 'the notice names the limit');
   }
 });
 integrationTest('map chat: a chat-started expand sends the card\'s note and its current subtopics to the generator (the same quickOutline path as the panel)', async () => {
@@ -3865,6 +3865,14 @@ test('Upgrade offers: a reply that wrote cards shows its offers as buttons; a cl
   assert.deepEqual(choices().map(b => b.text), ['Bridge the chapters', 'Finish the stories']); assert.match(visibleText(c.logEl), /Ways to take this map further:/);
   assert.deepEqual(sent, [], 'nothing is sent before a click');
   choices()[0].click(); assert.deepEqual(sent, ['Add a bridge at the end of each chapter']); assert.ok(choices().every(b => b.disabled), 'one pick ends the offers');
+});
+test('Upgrade offers: the last automatic round that only checked the tree still shows its offers', () => {
+  const f = heroFixture({ sendUpgrade: () => {} }); const c = f.panel;
+  const live = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice') && !i.disabled);
+  c.begin('build'); c.finish('Built.', [{ status: 'done', text: 'Done: x' }]); c.attachUpgrades([{ label: 'a', message: 'A' }]);
+  c.beginAutoRound(2, 8, '', 'auto'); assert.equal(live().length, 0, 'the check round ends the offers of the reply before');
+  c.finish('The tree is complete.', []); c.attachUpgrades([{ label: 'b', message: 'B' }]);
+  assert.deepEqual(live().map(b => b.text), ['b']);
 });
 test('Upgrade offers: a reply that waits on its plan card shows them only once the plan is applied, never after a cancel', () => {
   const f = heroFixture({ sendUpgrade: () => {} }); const c = f.panel;

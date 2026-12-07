@@ -3004,7 +3004,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private offerUpgrades(message: MapChatMessage): void {
     const upgrades = message.upgrades;
     const host = this.host;
-    if (!upgrades || !host.sendUpgrade || !message.lines.some(line => line.status === "done")) return;
+    if (!upgrades || !host.sendUpgrade) return;
+    // The last round of a chain may only check the tree that earlier rounds built: its offers show although it wrote nothing.
+    const checked = !message.plan && !!this.messages[this.messages.indexOf(message) - 1]?.auto;
+    if (!checked && !message.lines.some(line => line.status === "done")) return;
     message.upgrades = undefined;
     // A question of the same reply still waiting for an answer (a topic type, which map to open) keeps its place.
     if (message.choices && !message.choices.picked) return;

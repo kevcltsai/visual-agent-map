@@ -1379,6 +1379,8 @@ integrationTest('final question: research aimed at it is taken out of the batch;
   eq(seen, [[h.ids.a, h.ids.b]], 'no final question: both cards are researched');
   seen.length = 0;
   const note = h.view.notes.get(h.ids.b); note.topicKind = 'conclusion'; note.prompt = 'Which one?';
+  assert.equal(h.view.isFinalQuestionId(h.ids.b), h.view.map.nodes.find(n => n.id === h.ids.b).parentId === null, 'only a root card is a final question');
+  h.view.map.nodes.find(n => n.id === h.ids.b).parentId = null;
   assert.equal(h.view.isFinalQuestionId(h.ids.b), true);
   await apply(h, [research([h.ids.a, h.ids.b])]); await tick();
   eq(seen, [[h.ids.a]], 'the final question is left out of the batch');
@@ -11927,15 +11929,22 @@ integrationTest('final question (owner flow): message 1 builds the final card an
   assert.match(synth[2].prompt, /Budget 1M/);
   assert.match(h.view.notes.get(ids['Which district should the cafe open in?']).summary, /^Integrated/);
   assert.match(synth[0].premise, /Budget 1M/, 'the cards of the tree are integrated with the premise');
-  // Message 2: the premise changes; the final card is rewritten from the same trees with the new premise.
+  // Message 2: the premise changes and every leaf is researched again; both trees' parents and then the final card are rewritten.
   const finalId = ids['Which district should the cafe open in?'];
-  chainReplies(h, say('Changed the budget and rewrote the answer.', [{ kind: 'set_topic_kind', nodeIds: [finalId], topicKind: 'conclusion', question: 'Budget 2M, near an MRT station. Choose by rent per ping.' }, { kind: 'run_map_action', action: 'synthesize', nodeIds: [finalId], title: '', goal: '', direction: '' }], ''));
+  const leafIds = [ids['Rent'], ids['Staff'], ids['Daan']];
+  chainReplies(h, say('Changed the budget and researched the leaves again.', [{ kind: 'set_topic_kind', nodeIds: [finalId], topicKind: 'conclusion', question: 'Budget 2M, near an MRT station. Choose by rent per ping.' }, researchAct({ nodeIds: leafIds })], ''));
   h.type('Actually the budget is 2M.'); await h.view.sendMapChat();
   await until(() => chat.pendingPlan() !== null); assert.equal(chat.pendingPlan().state, 'pending', 'the second message holds the brief for the plan: the conversation has an earlier turn');
-  assert.equal(planCard(h).length, 1, 'message 2: exactly one plan'); assert.match(visibleText(planCard(h)[0]), /Integrate again: .*Which district should the cafe open in\?/);
+  assert.equal(planCard(h).length, 1, 'message 2: exactly one plan');
+  const planText = visibleText(planCard(h)[0]);
+  for (const title of ['Cost tree', 'Area tree', 'Which district should the cafe open in?']) assert.match(planText, new RegExp('Integrate again: .*' + title), 'the plan lists ' + title);
   planButton(h, 'apply').click();
-  await until(() => h.view.chatChain === null && synth.length === 4 && !chat.isBusy && !h.view.chatApplying);
-  assert.equal(synth[3].id, finalId); assert.match(synth[3].prompt, /Budget 2M/); assert.doesNotMatch(synth[3].prompt, /Budget 1M/);
+  await until(() => runs.length === 2); eq([...runs[1].ids].sort(), [...leafIds].sort(), 'all three leaves are researched again');
+  for (const id of runs[1].ids) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched again ${id}`, status: 'completed' });
+  await h.view.hydrate(); settleRun(runs[1]);
+  await until(() => h.view.chatChain === null && synth.length === 6 && !chat.isBusy && !h.view.chatApplying);
+  eq(synth.slice(3).map(s => s.id), [ids['Cost tree'], ids['Area tree'], finalId], 'parent, parent, final card');
+  assert.match(synth[5].prompt, /Budget 2M/); assert.doesNotMatch(synth[5].prompt, /Budget 1M/);
   assert.equal(h.control.requests.length, 2, 'two messages, two requests');
   assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
 });
@@ -11983,6 +11992,55 @@ integrationTest('final question fail-closed: a restored conversation holding onl
   chainReplies(h, briefReply());
   h.type('Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
   assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(h.view.map.nodes.length, 0, 'nothing written before Apply');
+});
+
+// ---- a final-question card made without a brief takes the user's own typed message as its brief ----
+const bareFinal = () => say('Built the question.', [{ ...addRoot('q', 'Which district?'), topicKind: 'conclusion' }], '');
+const briefOf = (h, title) => { const node = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === title); return node ? h.view.notes.get(node.id).prompt : undefined; };
+integrationTest('brief fallback: an empty map, the first typed message: the final card without a detail gets that message as its brief, no plan', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chainReplies(h, bareFinal());
+  h.type('Budget 1M in Taipei. Which district?'); await h.view.sendMapChat(); await until(() => h.view.map.nodes.length === 1 && !chat.isBusy);
+  assert.equal(chat.pendingPlan(), null); assert.equal(briefOf(h, 'Which district?'), 'Budget 1M in Taipei. Which district?');
+  assert.equal(h.view.isFinalQuestionId(h.view.map.nodes[0].id), true);
+});
+integrationTest('brief fallback: a model-written brief is kept; the brief is capped at 2,000 characters', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chainReplies(h, briefReply());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => h.view.map.nodes.length === 1 && !chat.isBusy);
+  assert.equal(briefOf(h, 'Which district?'), 'Budget 1M. Choose by rent.');
+  const g = await harness({ empty: true }); await g.view.hydrate(); const chatG = g.open();
+  chainReplies(g, bareFinal());
+  g.type('x'.repeat(2500)); await g.view.sendMapChat(); await until(() => g.view.map.nodes.length === 1 && !chatG.isBusy);
+  assert.equal(briefOf(g, 'Which district?').length, 2000);
+});
+integrationTest('brief fallback: on a map with cards the typed message is shown on the plan and stored on Apply', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open();
+  chainReplies(h, bareFinal());
+  h.type('Budget 1M in Taipei. Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
+  openDetails(chat.logEl); chat.renderLog();
+  assert.match(visibleText(planCard(h)[0]), /Budget 1M in Taipei\. Which district\?/, 'the plan shows the brief');
+  assert.equal(briefOf(h, 'Which district?'), undefined, 'nothing written before Apply');
+  planButton(h, 'apply').click(); await until(() => briefOf(h, 'Which district?') !== undefined && !chat.isBusy && !h.view.chatApplying);
+  assert.equal(briefOf(h, 'Which district?'), 'Budget 1M in Taipei. Which district?');
+});
+integrationTest('brief fallback: never with a file attached (no brief; the card is made on Apply with no prompt)', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chat.addFile('Notes/brief.md'); chainReplies(h, bareFinal());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => h.view.map.nodes.length === 1 && !chat.isBusy);
+  assert.equal(briefOf(h, 'Which district?'), '', 'the file text is never taken as the brief');
+});
+integrationTest('brief fallback: not on a map that already has a final question, and not for a card under a parent', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chainReplies(h, briefReply(), say('More.', [{ ...addRoot('p', 'Another?'), topicKind: 'conclusion' }], '', false));
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => h.view.map.nodes.length === 1 && !chat.isBusy);
+  h.type('And another question?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null || h.view.map.nodes.length === 2);
+  if (chat.pendingPlan()) { planButton(h, 'apply').click(); await until(() => h.view.map.nodes.length === 2 && !h.view.chatApplying); }
+  assert.equal(briefOf(h, 'Another?'), '');
+  const g = await harness({ empty: true }); await g.view.hydrate(); const chatG = g.open();
+  chainReplies(g, say('Built.', [addRoot('r', 'Root'), { ...addRoot('c', 'Child?', 'new:r'), topicKind: 'conclusion' }], ''));
+  g.type('Which district?'); await g.view.sendMapChat(); await until(() => g.view.map.nodes.length === 2 && !chatG.isBusy);
+  assert.equal(briefOf(g, 'Child?'), '');
 });
 
 // ---- the roll-up writes only what the chain made or the user agreed to on an applied plan ----

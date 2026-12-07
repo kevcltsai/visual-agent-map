@@ -854,7 +854,8 @@ export function parseMapChat(
           // An AIM map has no types: the card is still added, as an ordinary topic, and its type is counted as skipped.
           const keepType = !context.aim && typed !== "" && typed !== "topic";
           if (context.aim && typed !== "" && typed !== "topic") rejected.push({ index, code: "no_topic_kinds" });
-          const question = keepType && typed === "conclusion" ? text("detail", false).slice(0, QUESTION_MAX_CHARS) : "";
+          const question =
+            keepType && typed === "conclusion" && !parentId ? text("detail", false).slice(0, QUESTION_MAX_CHARS) : "";
           actions.push({
             kind: "add_child",
             parentId,

@@ -78,6 +78,25 @@ export type MapChatImageMode = "preview" | "direct";
 export const carriesBrief = (action: MapChatAction): boolean =>
   (action.kind === "add_child" || action.kind === "set_topic_kind") && !!action.question;
 
+/** The longest brief a final question keeps (the same cap the parser applies to a model-written one). */
+export const BRIEF_MAX_CHARS = 2_000;
+
+/**
+ * A reply that creates the final-question card (a root `conclusion` with no brief) gets the user's own typed message as its brief:
+ * the first such card only. Pure; the caller says when the message may be used (see the view's `briefFallback`).
+ */
+export function withTypedBrief(actions: readonly MapChatAction[], typed: string): MapChatAction[] {
+  const brief = typed.trim().slice(0, BRIEF_MAX_CHARS);
+  if (!brief) return [...actions];
+  let used = false;
+  return actions.map(action => {
+    if (used || action.kind !== "add_child" || action.parentId || action.topicKind !== "conclusion" || action.question)
+      return action;
+    used = true;
+    return { ...action, question: brief };
+  });
+}
+
 /** The only actions a turn that sent an image may do without a plan (in "direct" mode). */
 const IMAGE_SAFE_KINDS: ReadonlySet<MapChatAction["kind"]> = new Set<MapChatAction["kind"]>([
   "add_anchor",
@@ -388,7 +407,8 @@ export function planFor(
   if (planned.length > MAP_CHAT_PLAN_ACTION_LIMIT && !imageAddsOnly && !autoOnlySafe && !auto)
     reasons.push("many_actions");
   const research = researchTargetsOf(actions, context.selectedCount);
-  const calls = estimateChatCalls(actions, context, options);
+  // The roll-up rewrites the user listed on the plan are calls too: the user consents to them.
+  const calls = estimateChatCalls(actions, context, options) + (options.rollupRewrites ?? 0);
   const createsMap = actions.some(action => action.kind === "create_map");
   if (!auto && research > 0 && research + (options.chain?.researchSoFar ?? 0) >= MAP_CHAT_PLAN_RESEARCH_LIMIT)
     reasons.push("many_research");

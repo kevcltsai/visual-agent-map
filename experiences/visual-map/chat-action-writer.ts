@@ -257,10 +257,10 @@ export interface ChatWriterPorts {
     baseline: Pick<MapChatContext, "bookPlan">
   ): Promise<ChatOutcome>;
 }
-/** Writes the actions of a map chat reply (one action at a time) to the map and the vault; the view keeps the loop and the undo step. */
 /** A final question's brief was refused by the guarded write (the note changed since it was read); thrown inside the transaction so nothing of the action stays. */
 class BriefDiscarded extends Error {}
 
+/** Writes the actions of a map chat reply (one action at a time) to the map and the vault; the view keeps the loop and the undo step. */
 export class ChatActionWriter {
   constructor(private readonly ports: ChatWriterPorts) {}
   private get map(): MapDocument | null {

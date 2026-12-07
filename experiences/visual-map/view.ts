@@ -1600,6 +1600,8 @@ export class VisualAgentMapView extends ItemView {
   private chatChipPaths = new WeakMap<object, Set<string>>();
   /** The contexts built for a request that may apply a model-written brief without a plan (see `planFor`'s `briefMayApply`). */
   private chatBriefMayApply = new WeakSet<object>();
+  /** The typed message a final-question card made without a brief takes as its brief (set only for a round that answers the user's own words). */
+  private chatBriefFallback = new WeakMap<object, string>();
   /** The file ledger of this conversation (what it wrote, what the user dragged in, what it may read back); the record marks are written here by {@link markOwnFilesRecorded}. */
   private chatFiles = new MapChatFiles({
     read: async key => {
@@ -23510,6 +23512,7 @@ export class VisualAgentMapView extends ItemView {
     return (
       !!this.map &&
       this.map.bookPipeline === undefined &&
+      this.map.nodes.some(node => node.id === id && node.parentId === null) &&
       isFinalQuestion(note && { ...note, aiCard: isAiCard(note) }, false)
     );
   }
@@ -23518,23 +23521,8 @@ export class VisualAgentMapView extends ItemView {
     const nodes = this.subtreePlanNodes();
     let relations: BasisLink[] = [...(this.map?.topicRelations ?? [])];
     for (const node of this.map?.nodes ?? [])
-      if (node.parentId === null && this.isFinalQuestionId(node.id))
-        relations = withRootFallback(nodes, relations, node.id);
+      if (this.isFinalQuestionId(node.id)) relations = withRootFallback(nodes, relations, node.id);
     return relations;
-  }
-  /** The map's final-question cards as the map chat sees them (see MapChatContextInput.finalQuestions). */
-  /** Every card a final question rests on, however far (through subtopics and cited cards), never the question itself. */
-  private finalQuestionSupport(nodes: PlanNode[], relations: BasisLink[], questionId: string): Set<string> {
-    const support = new Set<string>();
-    const walk = (id: string): void => {
-      for (const other of basisIds(nodes, relations, id)) {
-        if (support.has(other) || other === questionId) continue;
-        support.add(other);
-        walk(other);
-      }
-    };
-    walk(questionId);
-    return support;
   }
   /** One line (title and brief, 600 characters at most) of the final question this card is part of the support of, or "" for none. */
   private finalPremiseLine(node: MapNode): string {
@@ -23547,7 +23535,7 @@ export class VisualAgentMapView extends ItemView {
     const relations = this.basisRelations();
     for (const root of roots) {
       const note = this.notes.get(root.id);
-      if (!note || !this.finalQuestionSupport(nodes, relations, root.id).has(node.id)) continue;
+      if (!note || !supportOf(nodes, relations, root.id).includes(node.id)) continue;
       // Data, not instructions: the brief is model-written, so it goes in as a quoted value, cut so title and brief together are
       // 600 characters at most.
       const title = note.title.replace(/\s+/g, " ").trim();
@@ -23561,6 +23549,7 @@ export class VisualAgentMapView extends ItemView {
   /** The final questions of the map this chain works on (see MapChatChainPorts.finalFacts); null when there is none. */
   private chatFinalFacts(input: {
     researched: ReadonlySet<string>;
+    briefChanged: ReadonlySet<string>;
     created: readonly string[];
     asked: boolean;
   }): { due: boolean; leaves: boolean } | null {
@@ -23571,8 +23560,13 @@ export class VisualAgentMapView extends ItemView {
     let due = false;
     let leaves = false;
     for (const [id, question] of questions) {
-      const support = this.finalQuestionSupport(nodes, relations, id);
-      if (!input.asked && !input.created.includes(id) && ![...input.researched].some(other => support.has(other)))
+      const support = new Set(supportOf(nodes, relations, id));
+      if (
+        !input.asked &&
+        !input.briefChanged.has(id) &&
+        !input.created.includes(id) &&
+        ![...input.researched].some(other => support.has(other))
+      )
         continue;
       active = true;
       due = due || rollupOrder(nodes, relations, id, input.researched).length > 0;
@@ -23641,6 +23635,7 @@ export class VisualAgentMapView extends ItemView {
     for (const id of finals) {
       const touched =
         synthesized.has(id) ||
+        actions.some(action => action.kind === "set_topic_kind" && !!action.question && action.nodeIds.includes(id)) ||
         [...targets, ...added.map(node => node.id)].some(other => supportOf(nodes, relations, id).includes(other));
       if (!touched) continue;
       for (const card of rollupOrder(nodes, relations, id, changed))
@@ -23648,7 +23643,9 @@ export class VisualAgentMapView extends ItemView {
           !out.includes(card) &&
           !card.startsWith(MAP_CHAT_NEW_PREFIX) &&
           !run.createdIds.has(card) &&
-          !run.rollupAllowed.has(card)
+          !run.rollupAllowed.has(card) &&
+          // An AI card is never integrated: listing it as a rewrite would promise what can not be written.
+          !isAiCard(this.notes.get(card))
         )
           out.push(card);
     }
@@ -23675,15 +23672,16 @@ export class VisualAgentMapView extends ItemView {
       () => !this.closed && this.path === mapPath && this.map?.id === mapId
     );
   }
+  /** The map's final-question cards as the map chat sees them (see MapChatContextInput.finalQuestions). */
   private chatFinalQuestions(): MapChatFinalQuestion[] {
     const nodes = this.subtreePlanNodes();
     const relations = this.basisRelations();
     const stillOpen = /^(待查|尚未確定|To check|Not settled)/;
     return (this.map?.nodes ?? []).flatMap(node => {
-      if (node.parentId !== null || !this.isFinalQuestionId(node.id)) return [];
+      if (!this.isFinalQuestionId(node.id)) return [];
       const note = this.notes.get(node.id);
       if (!note) return [];
-      const support = this.finalQuestionSupport(nodes, relations, node.id);
+      const support = new Set(supportOf(nodes, relations, node.id));
       const unresearched = [...support].flatMap(id => {
         const card = this.notes.get(id);
         return card && (card.status === "idea" || card.status === "error") && !nodes.some(n => n.parentId === id)
@@ -26567,6 +26565,26 @@ export class VisualAgentMapView extends ItemView {
       visibleKnowledgeRefs(map).length === 0
     )
       this.chatBriefMayApply.add(context);
+    // The user's own typed message may become the brief of a final-question card the reply creates without one: a first round on a map
+    // with no final question (not AIM, not a book), with nothing read from research, files, images or the continuation.
+    if (
+      message.trim() &&
+      !origin.chain &&
+      !continuation &&
+      !map.bookPipeline &&
+      !context.aim &&
+      attached.length === 0 &&
+      snippets.length === 0 &&
+      files.length === 0 &&
+      ownFiles.length === 0 &&
+      !picture &&
+      !imageDataUrl &&
+      researchNotes.length === 0 &&
+      !mapSources &&
+      otherMapCards.length === 0 &&
+      this.chatFinalQuestions().length === 0
+    )
+      this.chatBriefFallback.set(context, message);
     if (foundNow.cards.length) this.chatFound.set(context, foundNow);
     return {
       message,
@@ -26642,7 +26660,7 @@ export class VisualAgentMapView extends ItemView {
           : this.currentModelId();
       },
       confirmUsage: (model, run) => this.plugin.confirmAiUsage(model, run),
-      finalOpen: () => this.chatFinalQuestions().some(question => question.open),
+      finalOpen: ids => this.chatFinalQuestions().some(question => ids.includes(question.id) && question.open),
       refresh: async () => {
         await this.hydrate();
       },
@@ -26725,6 +26743,7 @@ export class VisualAgentMapView extends ItemView {
       }),
       confirmAiUsage: (model, run, hooks) => this.plugin.confirmAiUsage(model, run, hooks),
       rollupRewrites: (run, actions) => this.chatRollupRewrites(run, actions),
+      briefFallback: request => this.chatBriefFallback.get(request.context) ?? "",
       beginRecord: (turn, request, origin) => this.beginChatRecord(this.chat!, turn, request, origin),
       endRecord: (status, fields) => this.endChatRecord(status, fields),
       markLogged: answer => this.chatRecordSession.markLogged(answer),

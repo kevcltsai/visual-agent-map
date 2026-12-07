@@ -1299,14 +1299,16 @@ test('final question: a conclusion add_child, or a set_topic_kind on exactly one
   const long = '問'.repeat(2500);
   const got = parse(reply(
     item('add_child', { parentId: '', title: '哪個行政區？', ref: 'q', topicKind: 'conclusion', detail: ' 預算 100 萬 ' }),
-    item('add_child', { parentId: 'a', title: 'Long', topicKind: 'conclusion', detail: long }),
+    item('add_child', { parentId: '', title: 'Long', topicKind: 'conclusion', detail: long }),
     item('add_child', { parentId: 'a', title: 'Fact', topicKind: 'atomic', detail: 'ignored' }),
     item('add_child', { parentId: 'a', title: 'Plain', detail: 'ignored' }),
     item('add_child', { parentId: 'a', title: 'Empty', topicKind: 'conclusion', detail: '' }),
     item('set_topic_kind', { nodeIds: ['b'], topicKind: 'conclusion', detail: '新前提' }),
     item('set_topic_kind', { nodeIds: ['a', 'b'], topicKind: 'conclusion', detail: 'two cards' }),
-    item('set_topic_kind', { nodeIds: ['a'], topicKind: 'evidence', detail: 'not a conclusion' })
+    item('set_topic_kind', { nodeIds: ['a'], topicKind: 'evidence', detail: 'not a conclusion' }),
+    item('add_child', { parentId: 'a', title: 'Under', topicKind: 'conclusion', detail: 'a brief under a parent is dropped' })
   ));
+  assert.equal('question' in got.actions[got.actions.length - 1], false, 'only a root card keeps a brief');
   assert.equal(got.actions[0].question, '預算 100 萬');
   assert.equal(got.actions[1].question.length, 2000);
   for (const index of [2, 3, 4]) assert.equal('question' in got.actions[index], false, `action ${index}`);

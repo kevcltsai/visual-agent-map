@@ -423,7 +423,8 @@ import {
   withoutPlainCounts,
   findingList,
   withSourceSupplement,
-  type MergeCheckResult
+  type MergeCheckResult,
+  withoutUpdateLog
 } from "../../core/steps/task/merge-check";
 import {
   expansionTask,
@@ -24247,6 +24248,9 @@ export class VisualAgentMapView extends ItemView {
     const selected = wanted
       .map(id => this.map!.nodes.find(node => node.id === id))
       .filter((node): node is MapNode => !!node);
+    // Cards researched together are written as one work: each replaces its old text (backup first), so no old figure or second
+    // conclusion stays beside the new ones. A card retried from such a batch does too.
+    const rewrite = request.rewrite ?? (selected.length >= 2 || retryBatchKey !== undefined);
     try {
       // The model of the batch is taken once, here: a switch while it runs changes the next batch only (the reasoning level is
       // still read when each card runs, as for any run-once model). A topic with its own
@@ -24303,13 +24307,13 @@ export class VisualAgentMapView extends ItemView {
           referenceGroups: sources.groups,
           requirements: request.requirements,
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
-          ...(request.rewrite ? { rewrite: true } : {})
+          ...(rewrite ? { rewrite: true } : {})
         };
         // Kept for "retry with another provider" (D4): the retry changes the model only.
         this.batchRequests.set(key, {
           requirements: request.requirements,
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
-          ...(request.rewrite ? { rewrite: true } : {}),
+          ...(rewrite ? { rewrite: true } : {}),
           ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {}),
           // The conversation's words, so a retry with another provider plans again with them.
           ...(plan?.userWords?.length ? { userWords: plan.userWords } : {})
@@ -24475,7 +24479,7 @@ export class VisualAgentMapView extends ItemView {
                     planUserText,
                     outputLanguage,
                     keepUpdateMode: true,
-                    ...(request.rewrite ? { rewrite: true } : {}),
+                    ...(rewrite ? { rewrite: true } : {}),
                     ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
                     ...(choices.runOnce ? { runOnce: choices.runOnce } : {}),
                     scope: this.integrationScopeOf(session!, child, batchMap, count => (summaryOnly += count))
@@ -25571,7 +25575,8 @@ export class VisualAgentMapView extends ItemView {
             title: note.title,
             summary: summaryForPrompt(note.summary, options?.outputLanguage ?? language),
             rules: "",
-            detail: note.detail,
+            // A planned parent that is written anew is made from its subtopics: its own old text would bring the old figures back.
+            detail: updateMode === "fresh" && this.planBriefs.has(node.path) ? "" : note.detail,
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),
             ancestors: await this.ancestorContext(node, options?.outputLanguage ?? language),
             ancestorPath: await this.ancestorPathContext(node),
@@ -26603,6 +26608,8 @@ export class VisualAgentMapView extends ItemView {
       const full = given ? given === "full" || given === "detail" : mode === "strong";
       if (given === "summary" && note.detail.trim()) summaryOnly++;
       const staleOutcome = options.stale?.get(source.path);
+      // The update log keeps the conclusions of earlier runs: a planned parent must not read them as the card's current ones.
+      const detail = (options.fullPaths ? withoutUpdateLog(note.detail) : note.detail).trim();
       const content = [
         staleOutcome ? staleSourceNote(staleOutcome, language) : "",
         `${labelCurrentSummary(language)}: ${summaryForPrompt(note.summary, language) || translateNote(noteLanguageOf(language), "detail.no_conclusion_yet")}`,
@@ -26610,7 +26617,7 @@ export class VisualAgentMapView extends ItemView {
           ? `${UNRESEARCHED_MARK} placeholder summary, not researched`
           : "",
         visuals ? `${labelVisualReferences(language)}\n${visuals}` : "",
-        full && note.detail.trim() ? `${labelFullKnowledge(language)}\n${note.detail.trim()}` : "",
+        full && detail ? `${labelFullKnowledge(language)}\n${detail}` : "",
         finding ? `${labelOldFindings(language)} ${finding}` : "",
         note.thinkingOrigin && options.origin !== false ? thinkingOriginDocumentBlock(note.thinkingOrigin) : ""
       ]

@@ -97,16 +97,32 @@ test('the integration that writes nothing is a failed card, not a success', asyn
   assert.equal(h.view.planBriefs.size, 0, 'the brief is dropped when the run ends');
 });
 
-test('rewrite writes the parent whole; without it the parent keeps the update mode the user set (never turned into fresh); the brief is not kept in the task options', async () => {
+test('rewrite writes the parent whole; with it turned off the parent keeps the update mode the user set (never turned into fresh); the brief is not kept in the task options', async () => {
   for (const rewrite of [true, false]) {
     const h = await harness({ plan: goodPlan });
     h.select(allIds(h));
-    await startRaw(h, rewrite ? { rewrite: true } : {});
+    await startRaw(h, { rewrite });
     await h.finished();
     const synth = h.asks.find(e => e.mode === 'synthesize');
     assert.ok(synth, 'the parent integrated');
     assert.equal(synth.updateMode, rewrite ? 'fresh' : 'merge', rewrite ? 'rewrite writes whole' : 'no rewrite keeps the update mode the user has (merge when none is set)');
   }
+});
+
+test('cards researched together replace their old text: every card is written fresh with no old line, and the parent is made from the new cards only', async () => {
+  const h = await harness({ plan: goodPlan, ask: entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: `NEW-${entry.title}\n\n### Update log\n\n- OLD-LOG-FIGURE` }) });
+  for (const node of [h.root, ...h.kids]) await h.repo.updateNote(node.path, { summary: 'OLD-SUMMARY', detail: 'OLD-LINE the price is 180.' });
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  assert.ok(h.asks.length >= 2);
+  assert.deepEqual([...new Set(h.asks.map(e => e.updateMode))], ['fresh']);
+  const parent = h.asks.find(e => e.mode === 'synthesize');
+  assert.equal(parent.context.detail, '', 'the parent does not get its own old text');
+  const sources = JSON.stringify(parent.groups);
+  assert.match(sources, /NEW-/);
+  assert.doesNotMatch(sources, /OLD-LOG-FIGURE/);
+  for (const node of [h.root, ...h.kids]) assert.doesNotMatch((await h.repo.readNote(node.path)).detail, /OLD-LINE/);
 });
 
 test('a parent of a batch runs the update mode the user chose (top), and rewrite still writes it whole', async () => {
@@ -115,7 +131,7 @@ test('a parent of a batch runs the update mode the user chose (top), and rewrite
     const original = h.view.detailTemplateFor.bind(h.view);
     h.view.detailTemplateFor = async (...args) => ({ ...(await original(...args)), updateMode: 'top' });
     h.select(allIds(h));
-    await startRaw(h, rewrite ? { rewrite: true } : {});
+    await startRaw(h, { rewrite });
     await h.finished();
     assert.equal(h.asks.find(e => e.mode === 'synthesize').updateMode, rewrite ? 'fresh' : 'top');
   }

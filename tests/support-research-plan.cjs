@@ -106,6 +106,9 @@ async function keepHarness({ research = false, detail, reply = 'NEW-ROOT-TEXT', 
     const original = h.view.detailTemplateFor.bind(h.view);
     h.view.detailTemplateFor = async (...args) => ({ ...(await original(...args)), ...style });
   }
+  // Cards researched together replace their old text by default; these tests are about the modes that keep it.
+  const runBatch = h.view.runMultiResearch.bind(h.view);
+  h.view.runMultiResearch = (request, ...rest) => runBatch({ rewrite: false, ...request }, ...rest);
   h.run = async () => {
     if (research) await h.view.startResearchAll();
     else { h.select(allIds(h)); await startRaw(h); await h.finished(); }

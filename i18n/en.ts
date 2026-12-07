@@ -297,6 +297,7 @@ export const en = {
   "ui.multi_research_title": "Research selected topics",
   "ui.multi_research_intro":
     "Research {0} selected topics in the background, up to {1} at a time. This uses AI quota: at most {2} AI calls (condensing very long reference documents is extra).",
+  "ui.multi_research_replaces": "Text already in a topic is replaced as a whole; the old version is backed up first.",
   "ui.multi_research_topics": "Topics to research",
   "ui.multi_research_progress": "In progress: {0} of {1} done",
   "ui.multi_research_ended": "Finished: {0} of {1} done",

@@ -41,7 +41,7 @@ const UPDATE_LOG_HEADING = /^(#{1,6})[ \t]+.*(?:更新紀錄|更新记录|Update
 const HEADING = /^(#{1,6})[ \t]+\S/;
 
 /** A section called Update log holds dated entries of its own; the merge replaces it with one new line. */
-function withoutUpdateLog(text: string, logHeadings: string[]): string {
+export function withoutUpdateLog(text: string, logHeadings: string[] = []): string {
   const names = new Set(logHeadings.map(name => name.trim().toLocaleLowerCase()).filter(Boolean));
   const isLog = (line: string): RegExpExecArray | null => {
     const match = UPDATE_LOG_HEADING.exec(line);

@@ -278,6 +278,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.multi_research_title": "研究已選議題",
   "ui.multi_research_intro":
     "在背景研究已選的 {0} 個議題，最多同時 {1} 個。會使用 AI 額度，最多 {2} 次 AI 呼叫（整理很長的參考文件另計）。",
+  "ui.multi_research_replaces": "議題裡已有的內容會整篇換掉，舊版會先自動備份。",
   "ui.multi_research_topics": "要研究的議題",
   "ui.multi_research_progress": "進行中：完成 {0}／{1}",
   "ui.multi_research_ended": "已結束：完成 {0}／{1}",

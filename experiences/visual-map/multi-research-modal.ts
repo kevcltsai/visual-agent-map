@@ -62,6 +62,7 @@ export class MultiResearchModal extends Modal {
       text: t("ui.multi_research_intro", this.names.length, MAX_BATCH_CONCURRENCY, this.maxCalls),
       cls: "vam-modal-intro"
     });
+    this.contentEl.createEl("p", { text: t("ui.multi_research_replaces"), cls: "vam-modal-intro" });
     const topics = this.contentEl.createDiv("vam-integration-sources");
     topics.createEl("strong", { text: t("ui.multi_research_topics") });
     for (const name of this.names) topics.createDiv({ cls: "vam-multi-research-topic" }).createSpan({ text: name });

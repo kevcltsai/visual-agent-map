@@ -278,6 +278,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.multi_research_title": "研究已选议题",
   "ui.multi_research_intro":
     "在背景研究已选的 {0} 个议题，最多同时 {1} 个。会使用 AI 额度，最多 {2} 次 AI 调用（整理很长的参考文档另计）。",
+  "ui.multi_research_replaces": "议题里已有的内容会整篇换掉，旧版会先自动备份。",
   "ui.multi_research_topics": "要研究的议题",
   "ui.multi_research_progress": "进行中：完成 {0}／{1}",
   "ui.multi_research_ended": "已结束：完成 {0}／{1}",

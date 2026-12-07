@@ -1,0 +1,1 @@
+Use only the pictures listed in the looked-up material: embed each in the relevant part of the detail with its source-page link and list it in visualReferences (the real image address and source-page address). If none is listed, add none; never search for or invent a picture.

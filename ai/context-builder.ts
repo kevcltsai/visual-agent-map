@@ -9,6 +9,16 @@ export class EssentialContextOverBudgetError extends Error {
     this.name = "EssentialContextOverBudgetError";
   }
 }
+/** The look-up material of `TaskContext.lookup` does not fit the budget even with every optional part cut (it is never cut itself). Thrown before any provider call; the caller falls back to the ordinary order. */
+export class LookupOverBudgetError extends Error {
+  constructor() {
+    super("The look-up material does not fit the task budget.");
+    this.name = "LookupOverBudgetError";
+  }
+}
+/** By name, like `isSearchNotPerformed`: the error can cross a module boundary that has its own copy of this file. */
+export const isLookupOverBudget = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && (error as { name?: unknown }).name === "LookupOverBudgetError";
 export const estimateTokens = (value: string | undefined): number => Math.ceil((value || "").length / 4);
 /** CJK characters (same set as `claudeTokens` in core/source-gateway.ts): about one token each, not one per 4 characters. */
 const CJK_CHAR = /[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;

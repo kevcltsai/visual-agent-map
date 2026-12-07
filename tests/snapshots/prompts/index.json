@@ -2186,6 +2186,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-lookup.en": {
+      "builder": "AiTaskService instructions: mode task, research after a look-up (no web, looked-up material as its own input, pictures and videos only from it)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-lookup.zh": {
+      "builder": "AiTaskService instructions: mode task, research after a look-up (no web, looked-up material as its own input, pictures and videos only from it)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-lookup.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, research after a look-up (no web, looked-up material as its own input, pictures and videos only from it)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-map-tree-fast.en": {
       "builder": "AiTaskService instructions: mode task, local research, fast depth with the map tree (rule only, no outline)",
       "language": "en",

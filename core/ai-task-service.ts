@@ -10,6 +10,7 @@ import {
 import {
   buildPreparedTaskContext,
   EssentialContextOverBudgetError,
+  LookupOverBudgetError,
   contextTokens,
   sourceBudgetTokens,
   SOURCE_CONTEXT_TOKEN_BUDGET
@@ -20,7 +21,7 @@ import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown
 import { checkCounts, countIssueText } from "../ai/detail-templates";
 import { decidedTemplateFromDetail, demoteUnknownHeadings } from "../ai/detail-sections";
 import type { AiResult, ReasoningLevel, TaskContext } from "../ai/types";
-import { isSearchNotPerformed } from "../ai/search-not-performed";
+import { isSearchNotPerformed, searchNotPerformedError } from "../ai/search-not-performed";
 import { noteLanguageOf, translate, translateNote, t, type ContentLanguage, type UiLanguage } from "../i18n";
 import { claudeModelChoice } from "../ai/providers/provider";
 import type { CodexAppServerRuntime, CodexWebSearchEvent } from "../ai/runtime/codex-app-server";
@@ -41,6 +42,7 @@ import {
   CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
 } from "./source-gateway";
 import { referenceTask } from "./steps/reference/step";
+import { lookupText, researchLookupStep, type LookupReply, type ResearchLookupRequest } from "./steps/research-lookup/step";
 import { taskResponseShape } from "./steps/task/schemas";
 import {
   fetchableSearches,
@@ -108,6 +110,12 @@ interface AttemptSetup {
   afterReply: () => void;
 }
 
+/** What a look-up returns: the cleaned material and the web events that vouch for its addresses (`TaskContext.lookup`). */
+export interface ResearchLookup {
+  text: string;
+  webEvents: CodexWebSearchEvent[];
+}
+
 export interface AiTaskServiceOptions {
   /** Clock of the first-event watchdog. Absent: the real one. */
   clock?: AttemptClock;
@@ -160,6 +168,110 @@ export class AiTaskService {
     observer?: ResearchObserver
   ): Promise<AiResult> {
     return this.execute(input, model, reasoning, signal, onExchange, onRequestAccepted, onWebSearchEvent, observer);
+  }
+
+  /**
+   * A card's look-up (the first stage of the fast multi-card research): one call of the card's own model that may search and open
+   * pages, whose reply is never trusted as written. The returned `text` keeps an address only where a web event this call
+   * received shows it (opened: with its link; only searched: a lead without one; neither: listed as not found), and `webEvents`
+   * are those events, for `TaskContext.lookup`. A call in which the model made no web retrieval at all throws the
+   * search-not-performed error. The overload retry belongs to the caller, once around each single call; this method does not
+   * repeat a call (the observer's slow-notice re-send of `sendObserved` is the only repeat).
+   */
+  async lookUp(
+    request: ResearchLookupRequest,
+    model: string,
+    reasoning: unknown,
+    signal?: AbortSignal,
+    onExchange?: (id: string) => void,
+    onRequestAccepted?: () => void,
+    onWebSearchEvent?: (event: CodexWebSearchEvent) => void,
+    observer?: ResearchObserver
+  ): Promise<ResearchLookup> {
+    if (
+      request.timeoutMs !== undefined &&
+      (!Number.isInteger(request.timeoutMs) || request.timeoutMs < 180_000 || request.timeoutMs > 600_000)
+    )
+      throw new Error("Invalid AI task timeout.");
+    if (this.runtimeIdFor(model) === "claude" && !claudeModelChoice(model))
+      throw new Error(t("ui.claude_model_is_not_supported_0", model));
+    if (signal?.aborted) throw cancelled();
+    const step = prepareStep(researchLookupStep, {
+      ...request,
+      today: request.today ?? this.options.today?.() ?? localDate(new Date())
+    });
+    const level = normalizeReasoningLevel(reasoning ?? this.options.defaultReasoning());
+    const effort = level === "auto" ? "low" : level;
+    const events: CodexWebSearchEvent[] = [];
+    const exchanges = this.options.exchangeLoggingEnabled() ? this.options.exchanges() : null;
+    const calls = this.callsIn(this.options.pluginDirectory(), exchanges);
+    const timeoutMs = request.timeoutMs === undefined ? undefined : Math.min(600_000, Math.max(180_000, request.timeoutMs));
+    const sendOnce = async (setup?: AttemptSetup): Promise<{ raw: string }> => {
+      events.length = 0;
+      let pending = true;
+      const live = (): boolean => pending && !setup?.signal.aborted && !signal?.aborted;
+      try {
+        const raw = await calls.run(
+          step,
+          {
+            model,
+            effort,
+            topic: request.title,
+            mode: "task",
+            taskName: "ai-lookup",
+            signal: setup?.signal ?? signal ?? new AbortController().signal,
+            localCodex: false,
+            usage: { action: "research", mapPath: request.usageMapPath },
+            ...(request.admission ? { admission: request.admission } : {}),
+            ...(request.noContentLog ? { noContentLog: true } : {}),
+            requestLog: "request",
+            stopped: cancelled,
+            task: {
+              ...(timeoutMs !== undefined
+                ? {
+                    timeoutMs,
+                    timeoutMessage: translate(this.options.language(), "ui.aim_task_timeout", Math.ceil(timeoutMs / 60_000))
+                  }
+                : {}),
+              // Search and page opening are both allowed; a call with no retrieval at all is refused below.
+              webSearchOnly: true,
+              searchBudget: 0,
+              webSearch: true,
+              onAccepted: onRequestAccepted,
+              onWebSearchEvent: event => {
+                if (!live()) return;
+                events.push(event);
+                onWebSearchEvent?.(event);
+                setup?.onWebEvent(event);
+              },
+              ...(setup ? setup.hooks : {})
+            },
+            ...(setup
+              ? { exchangeId: setup.exchangeId, extraMilestones: setup.extraMilestones, afterReply: setup.afterReply }
+              : {}),
+            onBegin: id => {
+              setup?.onExchange(id);
+              onExchange?.(id);
+            }
+          },
+          (raw, exchange) => {
+            if (!events.some(event => event.method === "item/completed")) throw searchNotPerformedError();
+            const reply = step.parse(raw);
+            exchange.parsed();
+            return JSON.stringify(reply);
+          }
+        );
+        return { raw };
+      } finally {
+        pending = false;
+      }
+    };
+    const { raw } = observer ? await this.sendObserved(observer, signal, onRequestAccepted, sendOnce) : await sendOnce();
+    if (signal?.aborted) throw cancelled();
+    return {
+      text: lookupText(JSON.parse(raw) as LookupReply, events, request.contentLanguage ?? request.language),
+      webEvents: [...events]
+    };
   }
 
   /**
@@ -268,9 +380,9 @@ export class AiTaskService {
 
     const totalStarted = Date.now();
     let prepared: ReturnType<typeof buildPreparedTaskContext>;
+    const budget =
+      SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline) - sourceBudgetTokens(context.mapTree);
     try {
-      const budget =
-        SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline) - sourceBudgetTokens(context.mapTree);
       // Whole documents were checked against Claude's limit with every part counted, and a reference pass is sized by its
       // batch: nothing may be cut.
       prepared = buildPreparedTaskContext(
@@ -283,6 +395,8 @@ export class AiTaskService {
       if (error instanceof EssentialContextOverBudgetError) throw new Error(t("ui.essential_context_exceeds_budget"));
       throw error;
     }
+    // The look-up is never cut: when it still does not fit once every optional part is cut, the caller falls back (a typed error).
+    if (context.lookup && !referencePass && contextTokens(prepared.context) > budget) throw new LookupOverBudgetError();
     if (prepared.context.sourceContext !== context.sourceContext) {
       throw new Error(t("ui.source_context_exceeds_budget"));
     }
@@ -311,9 +425,13 @@ export class AiTaskService {
       role === undefined &&
       !input.countRepair;
     // The picture-book's in-place fix edits a chapter that was researched when it was written: no retrieval is not a failure there (live v6).
-    const requiresWeb = countsWeb && !context.searchOptional;
+    // A writing call after a look-up (`context.lookup`): the web tools are off, but the run stays a research (its mode, its retrieval
+    // count and its source proof are those of the look-up's events, which stand in for the pages it opened).
+    const withLookup = !!context.lookup && role === undefined && !input.countRepair;
+    const lookupEvents: readonly CodexWebSearchEvent[] = withLookup ? (context.lookup?.webEvents ?? []) : [];
+    const requiresWeb = countsWeb && !context.searchOptional && !withLookup;
     // Any run that may search the web (a research, an expansion, a brief research; not a helper request).
-    const webEnabled = context.researchMode !== "local" && role === undefined && !input.countRepair;
+    const webEnabled = context.researchMode !== "local" && role === undefined && !input.countRepair && !withLookup;
     let retrievals = 0;
     // Research web events support source proof, video validation and full-text retrieval.
     const webEvents: CodexWebSearchEvent[] = [];
@@ -358,12 +476,14 @@ export class AiTaskService {
             ? { webSearchOnly: true, optionalWebSearch: true }
             : {}),
         // Codex honours webFetch only on its web-only thread, so both are set.
-        ...(context.searchOnly ? { webSearchOnly: true, optionalWebSearch: !requiresWeb, webFetch: false } : {}),
+        ...(context.searchOnly && !withLookup
+          ? { webSearchOnly: true, optionalWebSearch: !requiresWeb, webFetch: false }
+          : {}),
         onAccepted: accepted,
         // Search depth guides investigation; it does not impose a per-task query cap.
         // Codex uses 0 as no steering budget; Claude receives webSearch separately.
         searchBudget: 0,
-        webSearch: context.researchMode !== "local",
+        webSearch: context.researchMode !== "local" && !withLookup,
         onRequest: (): void => {
           stage = t("log.stage_waiting_reply");
         }
@@ -383,7 +503,7 @@ export class AiTaskService {
               mode: context.mode ?? "task",
               taskName: "ai-task",
               signal: setup?.signal ?? signal ?? new AbortController().signal,
-              localCodex: context.researchMode === "local",
+              localCodex: context.researchMode === "local" || withLookup,
               usage: { action: usageActionOf(context, role), mapPath: context.usageMapPath },
               ...(context.admission ? { admission: context.admission } : {}),
               ...(context.noContentLog ? { noContentLog: true } : {}),
@@ -445,15 +565,19 @@ export class AiTaskService {
       if (signal?.aborted) throw cancelled();
       stage = t("log.stage_parsing_reply");
       let result = step.parse(raw);
-      if (countsWeb) result.retrievals = retrievals;
-      const pagesOpened = countsWeb ? openedUrlsFromEvents(webEvents) : [];
+      // What proves a page was opened: the events of this call and, after a look-up, the look-up's (never the model's own claim).
+      const proofEvents = [...lookupEvents, ...webEvents];
+      const provesWeb = countsWeb || (withLookup && (context.mode ?? "task") !== "decompose");
+      if (countsWeb)
+        result.retrievals = retrievals + lookupEvents.filter(event => event.method === "item/completed").length;
+      const pagesOpened = provesWeb ? openedUrlsFromEvents(proofEvents) : [];
       // A search-only run opens no page: the urls its search returned stand in for the opened ones (marking, videos).
       const openedUrls =
-        countsWeb && context.searchOnly ? [...pagesOpened, ...searchedUrlsFromEvents(webEvents)] : pagesOpened;
+        provesWeb && context.searchOnly ? [...pagesOpened, ...searchedUrlsFromEvents(proofEvents)] : pagesOpened;
       if (shape.argumentEvidenceNeedIds !== undefined)
         result.evidence = {
           openedUrls: pagesOpened,
-          searchQueries: searchQueriesFromEvents(webEvents)
+          searchQueries: searchQueriesFromEvents(proofEvents)
         };
       // A YouTube embed stays only when this call opened that video's page or the user pasted it (the task text or their own text
       // nodes); a run that opens no pages (Quick) keeps only pasted ones. The count repair's detail goes through the same filter below.
@@ -541,6 +665,8 @@ export class AiTaskService {
                 sourceContext: "",
                 referenceGroups: [],
                 researchMode: "local",
+                // The repair never reads the look-up and never has it vouch for an address.
+                lookup: undefined,
                 notePreview: undefined,
                 countRepair: true,
                 // The first reply's suggestion survives (only its detail is taken from the repair); the repair never asks again.
@@ -590,7 +716,7 @@ export class AiTaskService {
         );
         const givenUrls = webUrlsIn(given.filter(Boolean).join("\n"));
         const sourceCheck = context.sourceCheck;
-        const searchedAll = countsWeb ? searchedUrlsFromEvents(webEvents) : [];
+        const searchedAll = provesWeb ? searchedUrlsFromEvents(proofEvents) : [];
         const searchedUrls = sourceCheck === "summary" ? searchedAll : [];
         // The pages a later proofread may fetch: opened by this run, returned by its search, or given.
         // A search-only run carries private reference documents: it never lets the program request an address the model wrote, so the
@@ -628,7 +754,10 @@ export class AiTaskService {
         // The user's own words (text nodes) count as they are; a note or document an earlier AI run may have written counts only by
         // its live pictures. That includes the task: it can be a stored Prompt that an earlier run's suggestion wrote.
         const given = mediaGiven(
-          [input.userTexts, webEnabled ? searchedUrlsFromEvents(fetchableSearches(webEvents)).join("\n") : undefined],
+          [
+            input.userTexts,
+            webEnabled || withLookup ? searchedUrlsFromEvents(fetchableSearches(proofEvents)).join("\n") : undefined
+          ],
           [
             input.task,
             input.detail,

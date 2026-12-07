@@ -1,0 +1,1 @@
+Use only the YouTube videos listed in the looked-up material and embed each in the most relevant place of the detail as `![](https://www.youtube.com/watch?v=ID)`. If none is listed, add none; never write a video URL from memory.

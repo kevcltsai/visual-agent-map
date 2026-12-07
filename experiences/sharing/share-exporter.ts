@@ -1224,9 +1224,23 @@ export class ShareExporter {
           }).length;
         })()
       : 0;
+    // The book counts only the unreadable pictures of its own cards (a left-out card's picture is not in the file).
+    const bookFailed = ebook
+      ? (() => {
+          const left = bookLeftOutIds(this.source.map);
+          const names = new Set<string>();
+          for (const node of this.source.map.nodes) {
+            if (left.has(node.id)) continue;
+            for (const m of this.rendered.get(node.id)?.html.matchAll(/vam-asset:([^"]*)"/g) ?? []) names.add(m[1]);
+            const cover = this.coverNames.get(node.id);
+            if (cover) names.add(cover);
+          }
+          return [...failed].filter(name => names.has(name)).length;
+        })()
+      : failed.size;
     const scoped = scopeCountsToMode(options, {
       notesWithContent: notesWithContent - droppedNotes,
-      failedImages: failed.size
+      failedImages: bookFailed
     });
     // The dialog counts what the file carries: the ebook payload when the ebook branch runs.
     const carried = ebook ? ebook.payload : payload;

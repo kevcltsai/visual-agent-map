@@ -156,7 +156,7 @@ export class BookRefindSlot {
     this.lastUndo = result;
     this.undoNotice?.hide();
     this.undoNotice = this.ports.noticeAction(
-      `${doneMessage ?? t("ui.book_refind_done")} · `,
+      `${doneMessage ?? t("ui.book_refind_done")}${result.atlas ? ` ${t("ui.book_refind_atlas_note")}` : ""} · `,
       t("ui.book_note_undo_label"),
       () => void this.undo(),
       REFIND_UNDO_MS

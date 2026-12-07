@@ -3646,6 +3646,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.command_book_dedupe_pictures": "圖文書：移除重複的圖片",
   "ui.book_refind_started": "正在找另一張圖。再選一次選單項目可停止。",
   "ui.book_refind_done": "已換成另一張圖",
+  "ui.book_refind_atlas_note": "圖旁的文字可能需要重寫。",
   "ui.book_refind_none": "沒有找到其他合適的圖，章節沒有改動。",
   "ui.book_refind_service_down": "找圖服務沒有回應，請稍後再試。章節沒有改動。",
   "ui.book_refind_timeout": "找圖花太久了，章節沒有改動。",

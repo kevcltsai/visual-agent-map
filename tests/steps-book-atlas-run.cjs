@@ -341,3 +341,42 @@ test('atlas sheet: a Wikimedia original that is an SVG is fetched only as its PN
   assert.equal(figures((await r.note(1)).detail).length, 5);
   assert.ok(urlsIn((await r.note(1)).detail).includes(svg(1)), 'the book keeps the original address');
 });
+
+test('atlas refind: replacing one picture of an atlas chapter says the text beside it may need a redo; an illustrated book does not', async () => {
+  const swapOne = async kind => {
+    const r = await atlasRig({ kind, wants: { ChapA: [1, 2, 3, 4, 5, 6], ChapB: [] }, planSlots: kind ? 6 : 2, arrange: async () => ({ pictures: [1, 2, 3, 4, 5].map(n => ({ n, shows: `kept ${n}` })), dropped: 1 }) });
+    await run(r);
+    const url = urlsIn((await r.note(1)).detail)[0];
+    r.ports.findImages = async (request, runInfo) => { await runInfo.admission.reserve(); return found({ 1: [cand(9)] }); };
+    const { createNoteWriter } = S.load('experiences/visual-map/book-pipeline-callouts.ts');
+    const writer = createNoteWriter({ openViews: () => [], rawGuarded: (p, tr, o) => r.repo.updateNoteRawGuarded(p, tr, o) });
+    r.ports.notes = { readText: async path => r.contents.get(path), write: (p, tr) => writer(p, tr) };
+    r.runs.ports = r.ports;
+    return plain(await r.runs.refindSlot(r.mapPath, r.nodes[1].id, url));
+  };
+  const atlas = await swapOne('atlas');
+  assert.equal(atlas.kind, 'replaced'); assert.equal(atlas.atlas, true);
+  const plainBook = await swapOne(null);
+  assert.equal(plainBook.kind, 'replaced'); assert.equal(plainBook.atlas, undefined);
+});
+
+test('atlas refind: the controller adds the note to the "replaced" notice for an atlas result only, in all three languages', async () => {
+  const { BookRefindSlot } = S.load('experiences/visual-map/book-pipeline-refind-slot.ts');
+  for (const file of ['en', 'zh-TW', 'zh-CN']) {
+    const mod = S.load(`i18n/${file}.ts`);
+    const table = mod.default ?? Object.values(mod).find(v => v && typeof v === 'object' && 'ui.book_refind_done' in v);
+    assert.ok(table['ui.book_refind_atlas_note'] && table['ui.book_refind_atlas_note'].length > 5, file);
+  }
+  const actions = [];
+  const ports = { run: async (path, url, signal) => ({ kind: 'replaced', path, before: 'a', after: 'b', swap: {}, language: 'en', ...(globalThis.__atlas ? { atlas: true } : {}) }), cancel() {}, mapBusy: () => null, codeOf: () => undefined, refusalText: () => '', reasonText: () => '', write: async () => 'written', notice() {}, noticeAction: (message) => { actions.push(message); return { hide() {} }; }, changed() {}, setTimer: () => 1, clearTimer() {} };
+  for (const atlas of [false, true]) {
+    globalThis.__atlas = atlas;
+    const ctl = new BookRefindSlot(ports);
+    ctl.press('N/c.md', 'https://x/y.jpg'); await settle();
+  }
+  delete globalThis.__atlas;
+  assert.equal(actions.length, 2);
+  const { t } = S.load('i18n.ts');
+  assert.ok(!actions[0].includes(t('ui.book_refind_atlas_note')));
+  assert.ok(actions[1].includes(t('ui.book_refind_atlas_note')) && actions[1].includes(t('ui.book_refind_done')), actions[1]);
+});

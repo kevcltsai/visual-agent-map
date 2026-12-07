@@ -1493,7 +1493,16 @@ export interface RefindDirection {
 export type RefindResult =
   | { kind: "none" }
   | { kind: "failed"; reason: "search_failed" }
-  | { kind: "replaced"; path: string; before: string; after: string; swap: FigureSwap; language: string };
+  | {
+      kind: "replaced";
+      path: string;
+      before: string;
+      after: string;
+      swap: FigureSwap;
+      language: string;
+      /** An atlas book: the text beside the picture may need a redo (the picture is the chapter's subject). */
+      atlas?: true;
+    };
 
 export class BookPipelineRuns {
   private readonly drives = new Map<string, Drive>();
@@ -3336,7 +3345,15 @@ export class BookPipelineRuns {
       throw new BookPipelineRunError("stale");
     }
     const { before, after } = done;
-    return { kind: "replaced", path, before, after, swap, language };
+    return {
+      kind: "replaced",
+      path,
+      before,
+      after,
+      swap,
+      language,
+      ...(bookKindOf(state.kind) === "atlas" ? { atlas: true as const } : {})
+    };
   }
 
   /** The body changed: both neighbours' joins are worth a look, as after a rerun. */

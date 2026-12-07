@@ -3884,6 +3884,7 @@ export const en = {
   "ui.command_book_dedupe_pictures": "Picture book: remove repeated pictures",
   "ui.book_refind_started": "Looking for another picture. Choose the menu item again to stop.",
   "ui.book_refind_done": "The picture was replaced",
+  "ui.book_refind_atlas_note": "The text beside the picture may need a redo.",
   "ui.book_refind_none": "No other fitting picture was found. The chapter was not changed.",
   "ui.book_refind_service_down": "The picture service did not answer. Try again later. The chapter was not changed.",
   "ui.book_refind_timeout": "The search took too long. The chapter was not changed.",

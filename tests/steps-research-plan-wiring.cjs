@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, obsidian, until, core } = require('./support.cjs');
-const { MAP, KEY, RAW, RA_KEY, notices, harness, raHarness, raFinished, keepHarness, goodPlan, reportFig1, allIds, startRaw } = require('./support-research-plan.cjs');
+const { MAP, KEY, RAW, RA_KEY, notices, harness, raHarness, raFinished, keepText, keepHarness, goodPlan, reportFig1, allIds, startRaw } = require('./support-research-plan.cjs');
 
 const MAP_B = 'Agent Workspace/Topics/map-b/Map.md';
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -123,6 +123,61 @@ test('cards researched together replace their old text: every card is written fr
   assert.match(sources, /NEW-/);
   assert.doesNotMatch(sources, /OLD-LOG-FIGURE/);
   for (const node of [h.root, ...h.kids]) assert.doesNotMatch((await h.repo.readNote(node.path)).detail, /OLD-LINE/);
+});
+
+test('全部研究 of several cards replaces leaves and parents alike, and the parent is not sent its own old text', async () => {
+  const h = await raHarness({ plan: goodPlan, ask: entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: `NEW-${entry.title}` }) });
+  for (const node of [h.root, ...h.kids]) await h.repo.updateNote(node.path, { summary: 'OLD-SUMMARY', detail: 'OLD-LINE the price is 180.' });
+  await h.view.startResearchAll();
+  assert.ok(h.asks.some(e => e.mode === 'synthesize'));
+  assert.deepEqual([...new Set(h.asks.map(e => e.updateMode))], ['fresh']);
+  assert.equal(h.asks.find(e => e.mode === 'synthesize').context.detail, '');
+  for (const { title } of h.asks) {
+    const node = [h.root, ...h.kids].find(item => item.path.endsWith(`/${title}.md`));
+    assert.doesNotMatch((await h.repo.readNote(node.path)).detail, /OLD-LINE/, title);
+  }
+});
+
+test('a card tried again with the other AI after a batch it did not fail in keeps its text', async () => {
+  const h = await harness({ plan: goodPlan, ask: reportFig1 });
+  h.view.readMapSourceGroups = async () => [];
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  const before = h.asks.length;
+  await h.repo.updateNote(h.kids[0].path, { detail: 'HAND-LINE' });
+  await h.view.retryWithOtherProvider([h.kids[0]], 'claude:sonnet', undefined);
+  await h.finished();
+  assert.equal(h.asks.length, before + 1);
+  assert.notEqual(h.asks.at(-1).updateMode, 'fresh');
+  assert.match((await h.repo.readNote(h.kids[0].path)).detail, /HAND-LINE/);
+});
+
+test('a retry does what its batch did: a batch of one card keeps the text, one card of a larger batch is replaced', async () => {
+  for (const several of [false, true]) {
+    const h = await harness({ plan: goodPlan, ask: reportFig1 });
+    await h.repo.updateNote(h.kids[0].path, { detail: 'HAND-LINE' });
+    h.select(several ? allIds(h) : [h.kids[0].id]);
+    await startRaw(h);
+    await h.finished();
+    const before = h.asks.length;
+    h.select([h.kids[0].id]);
+    await h.view.startMultiResearch({ requirements: '' }, KEY);
+    await h.finished();
+    assert.equal(h.asks.length, before + 1);
+    assert.equal(h.asks.at(-1).updateMode === 'fresh', several);
+  }
+});
+
+test('the log sections leave a source text; a code block and the footnotes below the log stay', () => {
+  const { withoutLogSections } = load('core/steps/task/merge-check.ts');
+  const foot = withoutLogSections('### A\n\nFact 5[^1]\n\n### 更新紀錄\n\n- OLD\n\n[^1]: [src](https://a.b/c)');
+  assert.doesNotMatch(foot, /OLD|更新紀錄/);
+  assert.match(foot, /\[\^1\]: \[src\]/);
+  const fence = '### A\n\n~~~sh\n# Update log\nrun\n~~~\n\nAFTER\n\n### B\n\nBB';
+  assert.equal(withoutLogSections(fence), fence);
+  assert.doesNotMatch(withoutLogSections('### A\n\nx\n\n### 研究備註\n\n> [!note]- 研究備註\n> OLD'), /OLD/);
+  assert.match(withoutLogSections('### 更新紀錄\n\n- OLD\n\n### B\n\nBB'), /^### B/);
 });
 
 test('a parent of a batch runs the update mode the user chose (top), and rewrite still writes it whole', async () => {
@@ -316,8 +371,9 @@ test('research all: one plan before any research, the leaf batch does not plan a
   } finally { h.restore(); }
 });
 
-test('research all: a planned parent keeps the update mode the user has (a style that sets none is merge, not whole)', async () => {
+test('research all in a mode that keeps the text: a planned parent keeps the update mode the user has (a style that sets none is merge, not whole)', async () => {
   const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
+  keepText(h, true);
   try {
     await h.view.startResearchAll();
     assert.equal(h.asks.find(e => e.mode === 'synthesize').updateMode, 'merge');

@@ -57,7 +57,7 @@ function fixture({ notes, available = ['gpt-5.6-luna', 'claude:sonnet'], current
   const nodes = Object.keys(notes).map(id => ({ id, path: `${id}.md`, parentId: null }));
   const started = [];
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), {
-    plugin: { availableModels: () => available, settings: { cliModel: current }, modelLabel: id => `L:${id}` },
+    plugin: { availableModels: () => available, settings: { cliModel: current }, expansionBatches: new Map(), modelLabel: id => `L:${id}` },
     notes: noteMap,
     map: { nodes },
     selection: new TopicSelection(),

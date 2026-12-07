@@ -288,6 +288,14 @@ test('6 view: a rerun that finishes every pending card leaves nothing to summari
   starts[0].outcome({ kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics: [] });
   assert.equal(batchCore.summarizeChatBatch(message.batch, false), null);
 });
+test('6 view: the one card left of a batch of several is replaced as the batch was; a batch of one card keeps its own way', async () => {
+  for (const [size, done, expected] of [[4, 3, true], [1, 0, undefined]]) {
+    const { instance, starts } = await rig();
+    await instance.rerunChatBatch({ batch: batchOf(size, done) });
+    assert.equal(starts[0].selected.length, 1);
+    assert.equal(starts[0].request.rewrite, expected);
+  }
+});
 test('7 view: a batch already running -> no start, a Notice, nothing changes', async () => {
   const notices = [];
   const { instance, starts } = await rig({ running: true });

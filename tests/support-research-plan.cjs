@@ -96,6 +96,14 @@ async function raHarness(options) {
   return h;
 }
 
+/** Cards researched together replace their old text by default; for the tests that are about the modes that keep it. */
+function keepText(h, research) {
+  const runBatch = h.view.runMultiResearch.bind(h.view);
+  h.view.runMultiResearch = (request, ...rest) => runBatch({ rewrite: false, ...request, ...(research ? { rewrite: false } : {}) }, ...rest);
+  const integrateOne = h.view.integrateOne.bind(h.view);
+  h.view.integrateOne = (id, signal, groups, live, planRun) => integrateOne(id, signal, groups, live, planRun && { ...planRun, rewrite: false });
+}
+
 /** Root's first state: `detail` as the user's own text (no hash, as an older note). The next reply of the parent is `h.reply`, of a card `h.kidReply(entry)`. */
 async function keepHarness({ research = false, detail, reply = 'NEW-ROOT-TEXT', style, language } = {}) {
   const h = await (research ? raHarness : harness)({ plan: goodPlan, language, ask: entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: entry.mode === 'synthesize' ? h.reply : h.kidReply(entry) }) });
@@ -106,9 +114,7 @@ async function keepHarness({ research = false, detail, reply = 'NEW-ROOT-TEXT', 
     const original = h.view.detailTemplateFor.bind(h.view);
     h.view.detailTemplateFor = async (...args) => ({ ...(await original(...args)), ...style });
   }
-  // Cards researched together replace their old text by default; these tests are about the modes that keep it.
-  const runBatch = h.view.runMultiResearch.bind(h.view);
-  h.view.runMultiResearch = (request, ...rest) => runBatch({ rewrite: false, ...request }, ...rest);
+  keepText(h, research);
   h.run = async () => {
     if (research) await h.view.startResearchAll();
     else { h.select(allIds(h)); await startRaw(h); await h.finished(); }
@@ -116,4 +122,4 @@ async function keepHarness({ research = false, detail, reply = 'NEW-ROOT-TEXT', 
   return h;
 }
 
-module.exports = { MAP, KEY, RAW, RA_KEY, notices, harness, raHarness, raFinished, keepHarness, goodPlan, reportFig1, allIds, startRaw };
+module.exports = { MAP, KEY, RAW, RA_KEY, notices, harness, raHarness, raFinished, keepText, keepHarness, goodPlan, reportFig1, allIds, startRaw };

@@ -51,7 +51,9 @@ export class MultiResearchModal extends Modal {
     private maxCalls: number,
     private models: ModelChoices,
     private submit: (request: MultiResearchRequest) => void,
-    private links: FieldLinks = {}
+    private links: FieldLinks = {},
+    /** The run replaces the text the topics already have: the dialog says so. */
+    private replaces = false
   ) {
     super(app);
   }
@@ -62,7 +64,7 @@ export class MultiResearchModal extends Modal {
       text: t("ui.multi_research_intro", this.names.length, MAX_BATCH_CONCURRENCY, this.maxCalls),
       cls: "vam-modal-intro"
     });
-    this.contentEl.createEl("p", { text: t("ui.multi_research_replaces"), cls: "vam-modal-intro" });
+    if (this.replaces) this.contentEl.createEl("p", { text: t("ui.multi_research_replaces"), cls: "vam-modal-intro" });
     const topics = this.contentEl.createDiv("vam-integration-sources");
     topics.createEl("strong", { text: t("ui.multi_research_topics") });
     for (const name of this.names) topics.createDiv({ cls: "vam-multi-research-topic" }).createSpan({ text: name });

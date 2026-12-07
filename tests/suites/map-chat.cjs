@@ -10298,15 +10298,15 @@ integrationTest('rewrite: research_standard with rewrite=true starts one researc
   await apply(h, [researchAct({ nodeIds: [h.ids.b] })]);
   assert.equal(started.length, 2); assert.equal('rewrite' in started[1].request, false);
 });
-integrationTest('rewrite: the real startMultiResearch hands rewrite to every started topic of the batch; a request without it hands none', async () => {
+integrationTest('rewrite: the real startMultiResearch hands rewrite to every topic of a batch of several, asked or not; a card alone gets it only when asked', async () => {
   const h = await harness(); await h.view.hydrate();
   const runs = [];
   h.view.researchChild = async (child, _signal, accepted, choices, charts, done) => { runs.push({ id: child.id, rewrite: choices.rewrite }); accepted(); done?.({ retrievals: 0 }); };
-  for (const [fields, expected] of [[{ rewrite: true }, true], [{}, undefined]]) {
-    runs.length = 0; h.view.chatSelect([h.ids.a, h.ids.b]);
-    const request = chatResearchRequest(researchAct({ nodeIds: [h.ids.a, h.ids.b], mode: 'quick', ...fields }), () => aiModeOptions());
-    await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === 2), 3000);
-    eq(runs.map(run => run.rewrite), [expected, expected]);
+  for (const [nodeIds, fields, expected] of [[[h.ids.a, h.ids.b], { rewrite: true }, true], [[h.ids.a, h.ids.b], {}, true], [[h.ids.a], { rewrite: true }, true], [[h.ids.a], {}, undefined]]) {
+    runs.length = 0; h.view.chatSelect(nodeIds);
+    const request = chatResearchRequest(researchAct({ nodeIds, mode: 'quick', ...fields }), () => aiModeOptions());
+    await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === nodeIds.length && !h.view.plugin.expansionCoordinator.isRunning(h.view.multiResearchKey())), 3000);
+    eq(runs.map(run => run.rewrite), nodeIds.map(() => expected));
   }
 });
 

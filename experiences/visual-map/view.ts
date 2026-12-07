@@ -424,7 +424,7 @@ import {
   findingList,
   withSourceSupplement,
   type MergeCheckResult,
-  withoutUpdateLog
+  withoutLogSections
 } from "../../core/steps/task/merge-check";
 import {
   expansionTask,
@@ -23910,6 +23910,7 @@ export class VisualAgentMapView extends ItemView {
       languageSource: ReturnType<VisualAgentMapView["batchLanguageSource"]>;
       map: { path: string; id: string };
       onSummaryOnly: (count: number) => void;
+      rewrite: boolean;
     }
   ): Promise<ResearchAllParentOutcome> {
     const node = this.map?.nodes.find(item => item.id === id);
@@ -23939,12 +23940,14 @@ export class VisualAgentMapView extends ItemView {
         outputLanguage = language;
       }
     }
+    const rewrite = planRun?.rewrite ? { rewrite: true } : {};
     const done = await this.integrateSubtree(
       node,
       signal,
       referenceGroups,
       planBrief
         ? {
+            ...rewrite,
             planBrief,
             outputLanguage,
             scope:
@@ -23953,7 +23956,7 @@ export class VisualAgentMapView extends ItemView {
                 : undefined,
             keepUpdateMode: true
           }
-        : {}
+        : rewrite
     );
     if (planned) session?.settle(id, done.outcome === "written" ? "written" : "failed");
     if (live()) await this.hydrate();
@@ -23991,14 +23994,19 @@ export class VisualAgentMapView extends ItemView {
       // The research plan of this run: made once by the plan port, shared by the leaf batches and the parents' integrations, and
       // ended however the run ends.
       let session: ResearchPlanSession | undefined;
+      // Two or more cards in the run replace their old text, leaves and parents alike (see runMultiResearch).
+      let rewrite = false;
       // Two plan blocks in any card of the run (research or integrate) or in its root stop it before any planning or AI call.
       const preflight = async (
         cards: { research: string[]; integrate: string[] },
         planSignal: AbortSignal
-      ): Promise<ResearchAllPlanOutcome> =>
-        (await this.twoBlocksStop([...cards.research, ...cards.integrate], planSignal))
-          ? { kind: "failed", cards: [...cards.research, ...cards.integrate].length }
+      ): Promise<ResearchAllPlanOutcome> => {
+        const ids = [...cards.research, ...cards.integrate];
+        rewrite = ids.length >= 2;
+        return (await this.twoBlocksStop(ids, planSignal))
+          ? { kind: "failed", cards: ids.length }
           : { kind: "planned" };
+      };
       const ports: ResearchAllPorts = {
         preflight,
         plan: async (cards, planSignal) => {
@@ -24047,6 +24055,7 @@ export class VisualAgentMapView extends ItemView {
             void this.startMultiResearch(
               {
                 requirements: "",
+                ...(rewrite ? { rewrite: true } : {}),
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
               undefined,
@@ -24088,7 +24097,8 @@ export class VisualAgentMapView extends ItemView {
             map: { path: mapPath, id: mapId },
             onSummaryOnly: count => {
               summaryOnly += count;
-            }
+            },
+            rewrite
           })
       };
       let result: ResearchAllResult;
@@ -24158,7 +24168,8 @@ export class VisualAgentMapView extends ItemView {
             retryBatchKey
           );
         })(),
-      this.fieldLinks()
+      this.fieldLinks(),
+      names.length >= 2 || (retryBatchKey !== undefined && this.batchRequests.get(retryBatchKey)?.rewrite === true)
     );
     this.openMapModal(dialog);
   }
@@ -24249,8 +24260,11 @@ export class VisualAgentMapView extends ItemView {
       .map(id => this.map!.nodes.find(node => node.id === id))
       .filter((node): node is MapNode => !!node);
     // Cards researched together are written as one work: each replaces its old text (backup first), so no old figure or second
-    // conclusion stays beside the new ones. A card retried from such a batch does too.
-    const rewrite = request.rewrite ?? (selected.length >= 2 || retryBatchKey !== undefined);
+    // conclusion stays beside the new ones. A card retried from a batch does what that batch did.
+    const rewrite =
+      request.rewrite ??
+      (selected.length >= 2 ||
+        (retryBatchKey !== undefined && this.batchRequests.get(retryBatchKey)?.rewrite === true));
     try {
       // The model of the batch is taken once, here: a switch while it runs changes the next batch only (the reasoning level is
       // still read when each card runs, as for any run-once model). A topic with its own
@@ -24654,6 +24668,9 @@ export class VisualAgentMapView extends ItemView {
     // D4: only the model changes; the batch's requirements, sources, note style and rewrite flag are kept (each topic still
     // runs in the mode its own note stores). A batch from before this view has none kept: the map's sources are read afresh.
     const kept = this.batchRequests.get(retryBatchKey ?? this.multiResearchKey());
+    // The button on one card names no batch: the kept flag is this card's only when it failed in that batch.
+    const failed = retryBatchKey ? [] : (this.plugin.expansionBatches.get(this.multiResearchKey())?.failedPaths ?? []);
+    const sameBatch = retryBatchKey !== undefined || nodes.every(node => failed.includes(node.path));
     let referenceGroups = kept?.referenceGroups;
     if (!kept) {
       try {
@@ -24666,7 +24683,7 @@ export class VisualAgentMapView extends ItemView {
       {
         requirements: kept?.requirements ?? "",
         ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
-        ...(kept?.rewrite ? { rewrite: true } : {}),
+        ...(sameBatch && kept?.rewrite ? { rewrite: true } : {}),
         ...(referenceGroups?.length ? { referenceGroups } : {}),
         model
       },
@@ -26609,7 +26626,7 @@ export class VisualAgentMapView extends ItemView {
       if (given === "summary" && note.detail.trim()) summaryOnly++;
       const staleOutcome = options.stale?.get(source.path);
       // The update log keeps the conclusions of earlier runs: a planned parent must not read them as the card's current ones.
-      const detail = (options.fullPaths ? withoutUpdateLog(note.detail) : note.detail).trim();
+      const detail = (options.fullPaths ? withoutLogSections(note.detail) : note.detail).trim();
       const content = [
         staleOutcome ? staleSourceNote(staleOutcome, language) : "",
         `${labelCurrentSummary(language)}: ${summaryForPrompt(note.summary, language) || translateNote(noteLanguageOf(language), "detail.no_conclusion_yet")}`,
@@ -30716,6 +30733,7 @@ export class VisualAgentMapView extends ItemView {
     }
     const summary = summarizeChatBatch(batch, batch.restored === true);
     if (!summary) return;
+    const total = batch.topics.length;
     // A card deleted since is not part of the batch any more.
     const onMap = new Set(this.map.nodes.map(node => node.id));
     batch.topics = batch.topics.filter(topic => onMap.has(topic.id) || batch.succeeded.includes(topic.id));
@@ -30738,6 +30756,8 @@ export class VisualAgentMapView extends ItemView {
         {
           ...batch.request,
           imagesRequired: batch.request.imageSearch,
+          // The cards left over do what the whole batch did, also when only one is left.
+          ...(total >= 2 ? { rewrite: true } : {}),
           ...(sourceGroups.length ? { referenceGroups: sourceGroups } : {})
         },
         undefined,

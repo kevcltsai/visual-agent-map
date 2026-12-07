@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
-const { MAP, KEY, notices, harness, raHarness, goodPlan, reportFig1, allIds, startRaw } = require('./support-research-plan.cjs');
+const { MAP, KEY, notices, harness, raHarness, goodPlan, reportFig1, allIds, startRaw, keepText } = require('./support-research-plan.cjs');
 
 const plain = value => JSON.parse(JSON.stringify(value));
 const hash = load('core/detail-ai-hash.ts');
@@ -573,9 +573,10 @@ test('R8-1: nothing stored: the lone integrate request carries no brief and keep
   assert.equal(h.contents.get(h.other.path).includes('visual-agent-map:plan:start'), false, 'no block is written');
 });
 
-test('R8-1 handwriting: a lone integrate card whose Detail the user edited keeps every line', async () => {
+test('R8-1 handwriting, in a mode that keeps the text: a lone integrate card whose Detail the user edited keeps every line', async () => {
   const HAND = ['USER-LINE-ONE', 'USER-LINE-TWO with detail'];
   const h = await loneIntegrate({ ask: entry => ({ ...reportFig1(entry), detail: entry.mode === 'synthesize' ? 'AI-NEW-TEXT' : 'D' }) });
+  keepText(h, true);
   await h.repo.updateNote(h.other.path, { summary: 'HAND-S', detail: HAND.join('\n\n') });
   await h.repo.updatePlanBlock(h.other.path, () => SEATS);
   await h.view.startResearchAll();

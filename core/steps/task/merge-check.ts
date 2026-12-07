@@ -1,5 +1,6 @@
 import { sectionLookup, type DetailTemplate } from "../../../ai/detail-templates";
 import { fencedLines } from "../../../ai/markdown-blocks";
+import { isResearchNotesHeading } from "../../../ai/section-aliases";
 import { translateNote, type ContentLanguage } from "../../../i18n";
 import { withoutHiddenCallouts } from "./program-callouts";
 import { linksOf, normalNumber, noteNumbers } from "../../evidence-tokens";
@@ -41,7 +42,7 @@ const UPDATE_LOG_HEADING = /^(#{1,6})[ \t]+.*(?:更新紀錄|更新记录|Update
 const HEADING = /^(#{1,6})[ \t]+\S/;
 
 /** A section called Update log holds dated entries of its own; the merge replaces it with one new line. */
-export function withoutUpdateLog(text: string, logHeadings: string[] = []): string {
+function withoutUpdateLog(text: string, logHeadings: string[]): string {
   const names = new Set(logHeadings.map(name => name.trim().toLocaleLowerCase()).filter(Boolean));
   const isLog = (line: string): RegExpExecArray | null => {
     const match = UPDATE_LOG_HEADING.exec(line);
@@ -65,6 +66,21 @@ export function withoutUpdateLog(text: string, logHeadings: string[] = []): stri
     }
   }
   return kept.join("\n");
+}
+
+/** `text` without its log sections (Update log, Research notes). Code blocks are no headings, and footnote definitions stay. */
+export function withoutLogSections(text: string): string {
+  const lines = text.split("\n"),
+    fenced = fencedLines(lines);
+  let skipping = 0;
+  return lines
+    .filter((line, index) => {
+      const heading = fenced[index] ? null : /^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*\r?$/.exec(line);
+      if (heading && (!skipping || heading[1].length <= skipping))
+        skipping = UPDATE_LOG_HEADING.test(line) || isResearchNotesHeading(heading[2]) ? heading[1].length : 0;
+      return !skipping || (!fenced[index] && /^\[\^[^\]]+\]:/.test(line));
+    })
+    .join("\n");
 }
 
 /** Numbering that markdown adds ("1." list items, "### 2. Title") is layout, not a quantity. */

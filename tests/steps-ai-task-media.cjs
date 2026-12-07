@@ -67,3 +67,16 @@ test('a run without documents is not touched', async () => {
   assert.equal(result.detail.split('\n')[0], `![e](${EVIL})`);
   assert.equal(result.visualReferences.length, 3);
 });
+
+test('a picture blocked in run 1 stays blocked in run 2, as the note and as a reference document', async () => {
+  const first = await ask({ referenceGroups: groups });
+  const blocked = first.detail.split('\n')[0];
+  assert.equal(blocked, `${ESC}e](${EVIL})`);
+  const again = await service(() => JSON.stringify({ summary: 'S', detail: `![e](${EVIL})\n![g](${GIVEN_URL})`, suggestions: [], visualReferences: [] }))
+    .askModel(context({ referenceDelivery: 'direct', referenceGroups: groups, detail: first.detail, summary: first.summary }), 'gpt-6-luna', 'low');
+  assert.equal(again.detail, `${ESC}e](${EVIL})\n![g](${GIVEN_URL})`);
+  const asDocument = [{ id: 'g', name: 'g', location: 'l', documents: [{ path: 'b.md', title: 'B', content: first.detail }] }];
+  const third = await service(() => JSON.stringify({ summary: 'S', detail: `![e](${EVIL})\n![g](${GIVEN_URL})`, suggestions: [], visualReferences: [] }))
+    .askModel(context({ referenceDelivery: 'direct', referenceGroups: asDocument }), 'gpt-6-luna', 'low');
+  assert.equal(third.detail.split('\n')[0], `${ESC}e](${EVIL})`);
+});

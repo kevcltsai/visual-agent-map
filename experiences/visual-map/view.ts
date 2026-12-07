@@ -23607,8 +23607,8 @@ export class VisualAgentMapView extends ItemView {
       requirements:
         (input.requirements ??
           (input.instruction
-            ? `${bookAuthorRequirements(input.settings, input.slots, input.chapters, input.group)}\n\n${input.instruction}`
-            : bookAuthorRequirements(input.settings, input.slots, input.chapters, input.group))) +
+            ? `${bookAuthorRequirements(input.settings, input.slots, input.chapters, input.group, input.kind)}\n\n${input.instruction}`
+            : bookAuthorRequirements(input.settings, input.slots, input.chapters, input.group, input.kind))) +
         (input.sourceCheck === "open" ? `\n\n${BOOK_OPEN_SOURCES_RULE}` : ""),
       outputLanguage: input.language
     };

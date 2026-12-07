@@ -40,6 +40,7 @@ import {
 } from "../../core/book-pipeline/ai-fix";
 import { chapterReferenceFindings, type ReferenceChapter } from "../../core/book-pipeline/chapter-references";
 import { bookStructure, type BookStructure, type CardKind } from "../../core/book-pipeline/structure";
+import { bookKindOf, kindTextCeiling, bookKindProfile, type StoredBookKind } from "../../core/book-pipeline/book-kind";
 import { compactChapters, removedChapterRefs } from "../../core/book-pipeline/consistency";
 import { directionFindings, numericFindings } from "../../core/book-pipeline/cross-checks";
 import { isBudgetExhausted } from "../../core/admission";
@@ -215,6 +216,7 @@ import {
   parseChecklist,
   parseCardCover,
   parseImageSlots,
+  replaceImageSlots,
   dropEntryLine,
   dropParentLine,
   dropEntryNaming,
@@ -309,6 +311,7 @@ import {
   type DrawDiagramsRequest
 } from "../../core/steps/book-pipeline/draw-diagrams";
 import { isDiagramKind } from "../../core/steps/book-pipeline/find-images";
+import type { ArrangePicturesRequest, ArrangedPictures } from "../../core/steps/book-pipeline/arrange-pictures";
 import type { MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 import {
   checkImageText,
@@ -526,6 +529,20 @@ export type BookRunRefusal =
   | "unsafe"
   /** Refind: the picture is not one the fill placed and recorded (the reader's own, moved or doubled): it is not searched for again. */
   | "not_slot";
+/**
+ * An atlas chapter's pictures before it is written: the slots as arranged (numbered 1..n, `explains` = what is visible), the candidate of
+ * each (its caption already the visible line), and the address and work keys the chapter claimed for them.
+ */
+interface AtlasReservation {
+  slots: ImageSlot[];
+  perSlot: Map<number, ProbedCandidate[]>;
+  /** `${slot}|${url}` of the pictures the sheet looked at: they fit their line, so none is recorded as off its text. */
+  lookedFit: Set<string>;
+  keys: string[];
+  works: string[];
+  /** Whether the Prompt's image plan has been rewritten to `slots`. */
+  promptWritten: boolean;
+}
 /** The parts of a drive the picture search uses (see `searchPictures`): a refind of one slot builds its own. */
 type PictureJob = Pick<Drive, "mapPath" | "controller" | "admission" | "config" | "commonsBudget" | "probeGate">;
 /** What the picture search of one chapter found, and its counts for the log. */
@@ -633,6 +650,8 @@ export interface PipelineCard {
   tokenLimit?: number;
   /** The root's own `book-reading-minutes` (absent = a book with the per-chapter length range). */
   readingMinutes?: number;
+  /** The root's `book-kind` (figures or atlas); absent = an illustrated book. Read once at start and copied into the run. */
+  bookKind?: StoredBookKind;
 }
 export interface BookRunConfig {
   planModel: string;
@@ -656,6 +675,8 @@ export interface AuthorInput {
   sourceCheck?: BookSourceCheck;
   /** The card's planned picture slots (from its `## Prompt`); empty when the plan has none or the Prompt has no image plan: the author then leaves no marker. */
   slots: readonly ImageSlot[];
+  /** The book's kind for a card that carries text (a leaf); absent = an illustrated book or a guide card: the requirements are exactly as they were. */
+  kind?: StoredBookKind;
   /** The whole book's chapters with each brief's covers line (`current` marks this one); absent for an expansion. */
   chapters?: readonly { title: string; covers: string; current?: boolean }[];
   /** The card's chapter group (a chapter page or one of its sections, whose plans have scope lines); absent for every other card and for an expansion. */
@@ -783,6 +804,13 @@ export interface BookPipelinePorts {
    * the model's image input and returns it as a data URL; undefined when refused or failed. Never writes to the vault.
    */
   fetchPicture?(url: string, model: string, signal: AbortSignal): Promise<string | undefined>;
+  /** Production: one numbered contact sheet (a JPEG data URL) of the given pictures (data URLs) in order, drawn in memory only (`ui/contact-sheet.ts`). Absent: an atlas chapter keeps the plan's order. */
+  contactSheet?(images: readonly string[], signal: AbortSignal): Promise<string>;
+  /** Production: `runArrangePictures(aiCalls, request, run)`: one call, one image: which pictures of the sheet to keep, in what order, and what each shows. Absent: an atlas chapter keeps the plan's order. */
+  arrangePictures?(
+    request: ArrangePicturesRequest,
+    run: { signal: AbortSignal; admission?: AdmissionContext }
+  ): Promise<ArrangedPictures>;
   /**
    * Production: `runDrawDiagrams(aiCalls, request, run)`: one tool-free call that may draw a short Mermaid chart from the chapter text for
    * each diagram-kind slot still without a picture. Absent: nothing is drawn.
@@ -1013,6 +1041,8 @@ interface Drive {
   commonsBudget: CommonsRunBudget;
   /** Work keys (see workKey) this run placed, by the card that placed them: one work is shown once in a book, even under another file name. */
   usedWorks: Map<string, string>;
+  /** In memory only: an atlas chapter's pictures searched, chosen, claimed and arranged for its next write (see {@link AtlasReservation}); a retry in the same run reuses it, a reload searches again. */
+  reserved: Map<string, AtlasReservation>;
   /** The drive-wide gate of picture probes in flight (see {@link PROBE_PARALLEL}). */
   probeGate: { active: number; waiters: Array<() => void> };
   /** True while the editor's structure change is being written: the map differs from the accepted set on purpose, so no pause for a map change. */
@@ -1555,8 +1585,9 @@ export class BookPipelineRuns {
           trial: this.structureOf(drive, order).trialOf(),
           now: this.ports.now(),
           // The call cap is internal only (a runaway guard); the owner's token limit, else the automatic one for this many cards (the same count the start card's estimate used).
-          budgetLimit: bookCallCap(paid, this.ports.config(mapPath).maxAutoCalls),
-          tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(paid),
+          budgetLimit: bookCallCap(paid, this.ports.config(mapPath).maxAutoCalls, rootCard?.bookKind),
+          tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(paid, rootCard?.bookKind),
+          ...(rootCard?.bookKind ? { kind: rootCard.bookKind } : {}),
           ...(lengthPlan ? { lengthPlan, tokenAuto: rootCard?.tokenLimit === undefined } : {}),
           staleStages: stale,
           chapters: Object.fromEntries(
@@ -1883,9 +1914,15 @@ export class BookPipelineRuns {
     if (!state.lengthPlan) return state;
     const config = this.ports.config(mapPath);
     const budget = { ...state.budget };
-    budget.limit = Math.max(budget.limit, budget.used + bookCallCap(cards, config.maxAutoCalls));
+    budget.limit = Math.max(
+      budget.limit,
+      budget.used + bookCallCap(cards, config.maxAutoCalls, bookKindOf(state.kind))
+    );
     if (budget.tokenLimit !== undefined && budget.tokenAuto)
-      budget.tokenLimit = Math.max(budget.tokenLimit, (budget.tokensUsed ?? 0) + bookAutoTokenLimit(cards));
+      budget.tokenLimit = Math.max(
+        budget.tokenLimit,
+        (budget.tokensUsed ?? 0) + bookAutoTokenLimit(cards, bookKindOf(state.kind))
+      );
     return { ...state, budget };
   }
 
@@ -3485,6 +3522,7 @@ export class BookPipelineRuns {
       usedImages: new Set<string>(),
       commonsBudget: { waited: 0, spent: false },
       usedWorks: new Map<string, string>(),
+      reserved: new Map<string, AtlasReservation>(),
       probeGate: { active: 0, waiters: [] },
       done: Promise.resolve()
     } as unknown as Drive;
@@ -3558,6 +3596,17 @@ export class BookPipelineRuns {
   }
 
   /** The book's structure of `order` (the cards the run works on) from the parents as the drive loaded them. */
+  /**
+   * The book's kind for a card that carries text (a section, or a chapter without sections), from the run's own copy; undefined = an
+   * illustrated book or a guide card (the preface, a chapter that has sections): such a card is made exactly as it always was.
+   */
+  private leafKindOf(drive: Drive, nodeId: string): StoredBookKind | undefined {
+    const kind = bookKindOf(drive.store.state.kind);
+    if (kind === "illustrated") return undefined;
+    const structure = this.structureOf(drive, effectiveOrder(drive.store.state));
+    const place = structure.placeOf(nodeId)?.kind;
+    return place === "section" || (place === "chapter" && !structure.sectionsOf(nodeId).length) ? kind : undefined;
+  }
   private structureOf(drive: Drive, order: readonly string[]): BookStructure {
     return bookStructure(order, id => drive.parents.get(id), drive.rootId);
   }
@@ -4185,7 +4234,14 @@ export class BookPipelineRuns {
           formatPipelineLog({ event: "step", runId: token.runId, card: key, step: logStep, attempt, result, ms })
         );
       };
+      // An atlas chapter's reserved pictures: kept for a retry of the same run; given back when the card is stopped, paused or fails for good.
+      const settleReserved = (release: boolean): void => {
+        if (action.type !== "card_write" || !nodeId) return;
+        if (release) this.releaseReserved(drive, nodeId);
+        else drive.reserved.delete(nodeId);
+      };
       if (outcome.kind === "ok") {
+        settleReserved(false);
         const done = await drive.store.commit(state => applySuccess(state, token));
         if (!done) return "none";
         if (!done.accepted) {
@@ -4199,10 +4255,12 @@ export class BookPipelineRuns {
         await report("ok");
         return "ok";
       } else if (outcome.kind === "cancelled") {
+        settleReserved(true);
         await drive.store.commit(state => applyCancelled(state, token));
         await report("cancelled");
         return "cancelled";
       } else if (outcome.kind === "budget") {
+        settleReserved(true);
         await drive.store.commit(state => applyBudgetExhausted(state, token));
         drive.controller.abort();
         await report("budget");
@@ -4222,6 +4280,7 @@ export class BookPipelineRuns {
           return "dropped";
         }
         drive.reasons.set(key, outcome.reason);
+        if (failed.needsReview || outcome.forceReview) settleReserved(true);
         if (nodeId && kind !== "global" && (failed.needsReview || outcome.forceReview))
           await this.markReview(drive, nodeId, kind, outcome.reason);
         await report(`failed:${code(outcome.reason)}`);
@@ -5007,7 +5066,11 @@ export class BookPipelineRuns {
     for (const id of effectiveOrder(drive.store.state)) {
       const info = drive.cards.get(id);
       const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
-      if (card) sum += chapterLength(lengthBody(chapterBody(card.detail)), plan.unit);
+      if (!card) continue;
+      // A leaf card of a kind holds only the kind's share of the time as text: its measured length is divided back by the share.
+      const kind = this.leafKindOf(drive, id);
+      const measured = chapterLength(lengthBody(chapterBody(card.detail), kind), plan.unit);
+      sum += kind ? measured / bookKindProfile(kind).textShare : measured;
     }
     const actual = minutesOf(sum, plan.unit);
     if (actual === plan.actual) return;
@@ -5163,7 +5226,11 @@ export class BookPipelineRuns {
     let issue = drive.fixIssues.get(nodeId) ?? (refused ? card.fields.pipelineIssue : undefined) ?? null;
     if (!issue) {
       // After a reload the in-memory issue is gone: it is derived again from the text that is still there.
-      const length = await this.lengthOf(drive, nodeId, lengthBody(chapterBody(card.detail)));
+      const length = await this.lengthOf(
+        drive,
+        nodeId,
+        lengthBody(chapterBody(card.detail), this.leafKindOf(drive, nodeId))
+      );
       issue = length ? `length unmet: ${lengthToken(length)}` : null;
     }
     drive.extra.delete(nodeId);
@@ -5899,11 +5966,13 @@ export class BookPipelineRuns {
   ): string | undefined {
     const lengths = this.ceilingsOf(drive, effectiveOrder(drive.store.state), ownerLength);
     const own = lengths?.ceilings[nodeId];
+    // A leaf card of a kind gives the author, the length check and the redo only the kind's share of its ceiling (the rest is for looking).
+    const share = own !== undefined ? kindTextCeiling(this.leafKindOf(drive, nodeId) ?? "illustrated", own) : undefined;
     return cardLengthSetting(
       ownerLength,
       page,
       language,
-      lengths && own !== undefined ? { n: own, unit: lengths.unit } : undefined
+      lengths && share !== undefined ? { n: share, unit: lengths.unit } : undefined
     );
   }
 
@@ -6186,7 +6255,8 @@ export class BookPipelineRuns {
       ...(parentCard && parentChapter ? { parent: { position: parentChapter, title: parentCard.title } } : {}),
       ...(nextChapter ? { nextChapter } : {}),
       ...(drive.extra.has(nodeId) ? { instruction: drive.extra.get(nodeId) } : {}),
-      ...(ceiling ? { ceiling } : {})
+      ...(ceiling ? { ceiling } : {}),
+      ...(this.leafKindOf(drive, nodeId) ? { kind: this.leafKindOf(drive, nodeId) } : {})
     };
     // The chapter list is the authority and is never shortened: when it alone does not fit, the step is refused here (no call is made).
     if (!cardPlanFits(request)) {
@@ -6314,11 +6384,12 @@ export class BookPipelineRuns {
       changedByHand = true;
       return false;
     };
-    const slots = this.plannedSlots(card.prompt);
+    const slots = this.plannedSlots(card.prompt, this.leafKindOf(drive, nodeId) === "atlas");
     const ownerSettings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
     // A chapter page (a chapter with sections, planned with scope lines) is held to the page length; every other card keeps the owner's.
     const page = this.chapterPageOf(drive, nodeId, card.prompt);
     const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page);
+    const leafKind = this.leafKindOf(drive, nodeId);
     const settings = { ...ownerSettings, ...(lengthSetting ? { length: lengthSetting } : {}) } as BookSettings;
     // The automatic redo (any reason; the length measured again now, so a changed setting counts) edits the chapter in place: the
     // author sees the chapter and returns only change blocks, which the program puts into the chapter as it is (one call; its pictures
@@ -6328,7 +6399,7 @@ export class BookPipelineRuns {
     const chapters = expanding ? undefined : await this.authorChapters(drive, nodeId, card);
     const oldBody = chapterBody(card.detail);
     // A chapter over its ceiling is asked to be shorter in this redo (the ceiling itself holds, not the 1.2x of the first verdict); a short one never is.
-    const now = expanding ? lengthReason(settings.length, lengthBody(oldBody), undefined, true) : undefined;
+    const now = expanding ? lengthReason(settings.length, lengthBody(oldBody, leafKind), undefined, true) : undefined;
     // The chapter's role and the other chapters (what it must not cover): told to the author, enforced in the merge.
     const ownScope = parseCardScope(card.prompt);
     const scope = {
@@ -6387,7 +6458,7 @@ export class BookPipelineRuns {
       const floor = damageGuard(oldBody, unit, now ? { max: now.max } : undefined).min;
       if (
         bodyImageUrls(`\n${oldBody}`).some(url => !pictures.has(url)) ||
-        chapterLength(lengthBody(body), unit) < floor
+        chapterLength(lengthBody(body, leafKind), unit) < floor
       ) {
         lostText = true;
         return null;
@@ -6475,6 +6546,17 @@ export class BookPipelineRuns {
     };
     // Why the author is called now (live v5: an intro's second writing call had no visible reason in the log).
     const attempt = attemptsOf(drive.store.state, nodeId).write;
+    // An atlas chapter: the pictures are found, looked at together and put in order first; the author then writes for exactly that list.
+    let atlas: AtlasReservation | undefined = drive.reserved.get(nodeId);
+    if (!expanding && leafKind === "atlas" && slots?.length) {
+      // A retry in the same run reuses the reservation; its claims come back if the fill gave them up.
+      if (atlas) for (const key of atlas.keys) drive.usedImages.add(key);
+      else {
+        const made = await this.arrangeAtlas(drive, token, nodeId, card, slots);
+        if ("outcome" in made) return made.outcome;
+        atlas = made.atlas;
+      }
+    } else atlas = undefined;
     // One author call: the write, or the fix round.
     const callAuthor = (): Promise<AuthorOutcome> => {
       this.ports.log(
@@ -6507,7 +6589,8 @@ export class BookPipelineRuns {
           path: info.path,
           settings,
           sourceCheck: root.sourceCheck ?? "summary",
-          slots: expanding ? [] : (slots ?? []),
+          slots: expanding ? [] : (atlas?.slots ?? slots ?? []),
+          ...(leafKind ? { kind: leafKind } : {}),
           ...(chapters ? { chapters } : {}),
           ...(group ? { group } : {}),
           language: drive.config.language,
@@ -6622,6 +6705,8 @@ export class BookPipelineRuns {
       });
       if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
     }
+    // The arranged order goes into the Prompt now, so a stop before the author finished leaves the plan as it was.
+    if (atlas && !(await this.writeAtlasPrompt(path, atlas, authorize))) return { kind: "failed", reason: "discarded" };
     // The author is done: the picture work (search, probes, cover download) runs under its own cap and frees this write's pool place.
     if (!expanding && slots) {
       while (drive.post.size >= BOOK_POST_POOL)
@@ -6635,7 +6720,7 @@ export class BookPipelineRuns {
     // An expansion keeps the chapter's pictures and their record: no new search, only a stray marker line goes.
     const filled = expanding
       ? await this.settleStrayMarkers(path, authorize)
-      : await this.fillSlots(drive, token, nodeId, path, slots, authorize);
+      : await this.fillSlots(drive, token, nodeId, path, atlas ? atlas.slots : slots, authorize, atlas);
     if (filled) return filled;
     drive.imagesDone.add(nodeId);
     return {
@@ -6664,12 +6749,230 @@ export class BookPipelineRuns {
     }
   }
 
+  /** An atlas chapter's reserved pictures go back (stopped, paused, failed for good): their claims are released so another chapter may use them. */
+  private releaseReserved(drive: Drive, nodeId: string): void {
+    const held = drive.reserved.get(nodeId);
+    if (!held) return;
+    for (const key of held.keys) drive.usedImages.delete(key);
+    for (const key of held.works) if (drive.usedWorks.get(key) === nodeId) drive.usedWorks.delete(key);
+    drive.reserved.delete(nodeId);
+  }
+
+  /** What the other chapters already show (address keys of their pictures and covers); not this card's own (a rerun may pick again). A card deleted meanwhile is skipped. */
+  private async otherPictureKeys(drive: Drive, path: string): Promise<Set<string>> {
+    const others = new Set<string>();
+    for (const info of drive.cards.values())
+      if (info.path !== path) {
+        const other = await this.ports.readCard(info.path).catch(() => undefined);
+        if (other) {
+          for (const url of bodyImageUrls(other.detail)) others.add(imageKey(url));
+          const cover = coverSourceKey(other.raw);
+          if (cover) others.add(cover);
+        }
+      }
+    return others;
+  }
+
+  /**
+   * An atlas chapter, before the author: search the planned slots (no drawing), choose and claim the pictures in one synchronous turn, look at
+   * them together on one numbered contact sheet and keep the ones the model puts in order. Every failure keeps the chapter going in the plan's
+   * order: a sheet or call that fails, fewer than the fewest usable kept (while that many were found) and a download that fails each fall back
+   * to the plan order with the file's own description; fewer than the fewest found writes the chapter with what was found (never stops, never pads).
+   * The result is reserved on the drive (a retry in the same run reuses it); the Prompt is rewritten only after the author has written.
+   */
+  private async arrangeAtlas(
+    drive: Drive,
+    token: StepToken,
+    nodeId: string,
+    card: PipelineCard,
+    slots: ImageSlot[]
+  ): Promise<{ atlas: AtlasReservation } | { outcome: Outcome }> {
+    const signal = drive.controller.signal;
+    const language = drive.config.language;
+    const attempt = attemptsOf(drive.store.state, nodeId).write;
+    const profile = bookKindProfile("atlas");
+    const range = profile.pictures as { keepMin: number; keepMax: number };
+    const rootInfo = drive.cards.get(drive.rootId);
+    const root = rootInfo ? await this.ports.readCard(rootInfo.path) : undefined;
+    const owner = root
+      ? imageCountRange(effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)))
+      : undefined;
+    const keepMin = owner?.min ?? range.keepMin;
+    const keepMax = owner?.max ?? range.keepMax;
+    const log = (result: string, counts: Record<string, number>): void =>
+      this.ports.log(
+        formatPipelineLog({
+          event: "atlas_arranged",
+          runId: token.runId,
+          card: nodeId,
+          step: "write",
+          attempt,
+          result,
+          ms: 0,
+          counts
+        })
+      );
+    const others = await this.otherPictureKeys(drive, card.path);
+    const exclude = [...new Set([...drive.usedImages, ...others])];
+    const taken = (key: string): boolean =>
+      drive.usedImages.has(key) || others.has(key) || (drive.usedWorks.get(key) ?? nodeId) !== nodeId;
+    let found: PictureSearch;
+    try {
+      found = await this.searchPictures(
+        drive,
+        card,
+        slots,
+        new Map(slots.map(slot => [slot.index, 0])),
+        undefined,
+        exclude,
+        taken,
+        { draw: false }
+      );
+    } catch (error) {
+      if (isBudgetExhausted(error)) return { outcome: { kind: "budget" } };
+      throw error;
+    }
+    if (!(await this.stillOnMap(drive, nodeId))) return { outcome: { kind: "failed", reason: "card_removed" } };
+    // Choose and claim in the same synchronous turn: chapters run side by side, so the exclude list alone cannot stop a repeat.
+    const outcomes = choosePictures(slots, found.perSlot, taken, language);
+    const picks: { slot: ImageSlot; item: ProbedCandidate; work?: string }[] = [];
+    for (const slot of slots) {
+      const outcome = outcomes.get(slot.index);
+      if (!outcome || !("figure" in outcome)) continue;
+      const item = (found.perSlot.get(slot.index) ?? []).find(one => one.href === outcome.figure.href);
+      if (item) picks.push({ slot, item, ...(outcome.figure.work ? { work: outcome.figure.work } : {}) });
+    }
+    const keyOf = (pick: { item: ProbedCandidate }): string => imageKey(pick.item.href as string);
+    const held: AtlasReservation = {
+      slots: [],
+      perSlot: new Map(),
+      lookedFit: new Set(),
+      keys: picks.map(keyOf),
+      works: picks.flatMap(pick => (pick.work && !drive.usedWorks.has(pick.work) ? [pick.work] : [])),
+      promptWritten: false
+    };
+    for (const key of held.keys) drive.usedImages.add(key);
+    for (const key of held.works) drive.usedWorks.set(key, nodeId);
+    drive.reserved.set(nodeId, held);
+    type Kept = { slot: ImageSlot; item: ProbedCandidate; work?: string; shows?: string };
+    let kept: Kept[] = picks;
+    let looked = false;
+    // The plan's order with the file's own description, unless too few were found to look at.
+    let describe = false;
+    let why = picks.length < profile.fewestUsable ? "few_found" : "";
+    if (!why) {
+      describe = true;
+      const urls = await Promise.all(
+        picks.map(pick =>
+          untilAborted(
+            signal,
+            this.ports.fetchPicture?.(pick.item.href as string, drive.config.imageModel, signal) ??
+              Promise.resolve(undefined)
+          ).catch((error: unknown) => {
+            if (signal.aborted) throw error;
+            return undefined;
+          })
+        )
+      );
+      const shown = picks.flatMap((pick, at) => (urls[at] ? [{ pick, url: urls[at] as string }] : []));
+      if (shown.length < profile.fewestUsable || !this.ports.contactSheet || !this.ports.arrangePictures) {
+        why = "no_sheet";
+      } else {
+        try {
+          const sheet = await untilAborted(
+            signal,
+            this.ports.contactSheet(
+              shown.map(one => one.url),
+              signal
+            )
+          );
+          const arranged = await untilAborted(
+            signal,
+            this.ports.arrangePictures(
+              {
+                ...this.base(drive, drive.config.imageModel),
+                chapter: imageSearchText(card),
+                points: parseCardPoints(card.prompt) ?? [],
+                count: shown.length,
+                keepMin,
+                keepMax,
+                imageDataUrl: sheet
+              },
+              { signal, admission: drive.admission }
+            )
+          );
+          const list: Kept[] = arranged.pictures.map(one => ({ ...shown[one.n - 1].pick, shows: one.shows }));
+          if (list.length < profile.fewestUsable) why = "kept_few";
+          else {
+            kept = list;
+            looked = true;
+            describe = false;
+          }
+        } catch (error) {
+          if (isBudgetExhausted(error)) return { outcome: { kind: "budget" } };
+          if (signal.aborted) throw error;
+          why = "sheet_failed";
+        }
+      }
+    }
+    // The pictures not kept go back to the book.
+    const keptKeys = new Set(kept.map(keyOf));
+    const keptWorks = new Set(kept.flatMap(pick => (pick.work ? [pick.work] : [])));
+    for (const key of held.keys) if (!keptKeys.has(key)) drive.usedImages.delete(key);
+    for (const key of held.works) if (!keptWorks.has(key)) drive.usedWorks.delete(key);
+    held.keys = held.keys.filter(key => keptKeys.has(key));
+    held.works = held.works.filter(key => keptWorks.has(key));
+    // One plain line, no marker brackets or markup that could read as a link or fence (it is escaped again when written into a note).
+    const plain = (value: string): string =>
+      value
+        .replace(/[〔〕<>[\]`|]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 200);
+    const inOrder = /^zh/i.test(language) ? "依序" : "in the given order";
+    kept.forEach((pick, at) => {
+      const index = at + 1;
+      const own = pick.shows ?? (describe ? plain(pick.item.candidate.caption || pick.item.candidate.title) : "");
+      const explains = own || pick.slot.explains;
+      held.slots.push({ ...pick.slot, index, explains, anchor: inOrder });
+      held.perSlot.set(index, [
+        pick.shows ? { ...pick.item, candidate: { ...pick.item.candidate, caption: pick.shows } } : pick.item
+      ]);
+      if (looked) held.lookedFit.add(`${index}|${pick.item.candidate.imageUrl}`);
+    });
+    log(why || "ok", { found: picks.length, kept: kept.length });
+    return { atlas: held };
+  }
+
+  /**
+   * The Prompt's image plan becomes the arranged slots (numbered 1..n, in the given order), after the author has written and before the fill:
+   * a stop between the search and the write leaves the plan as it was. Only the plan lines change (the cover line and the rest stay byte for
+   * byte), and the write is guarded against a card edited meanwhile.
+   */
+  private async writeAtlasPrompt(path: string, held: AtlasReservation, authorize: () => boolean): Promise<boolean> {
+    if (held.promptWritten) return true;
+    const now = await this.ports.readCard(path);
+    const next = replaceImageSlots(now.prompt, held.slots);
+    if (next === undefined) return false;
+    if (next !== now.prompt) {
+      const outcome = await this.ports.updateNoteGuarded(
+        path,
+        { prompt: next },
+        { expectedContent: now.raw, authorize }
+      );
+      if (outcome === "discarded") return false;
+    }
+    held.promptWritten = true;
+    return true;
+  }
+
   /**
    * The picture plan of a card's Prompt, or undefined when the "find images" setting is off: the chapter is then written and
    * checked like one with no picture plan (no marker asked, no search or record, only a stray marker line goes).
    */
-  private plannedSlots(prompt: string): ImageSlot[] | undefined {
-    return this.ports.findImagesOn?.() === false ? undefined : parseImageSlots(prompt);
+  private plannedSlots(prompt: string, always = false): ImageSlot[] | undefined {
+    // An atlas always finds pictures: the kind beats the global switch for its book.
+    return !always && this.ports.findImagesOn?.() === false ? undefined : parseImageSlots(prompt);
   }
 
   /** A card's own pictures are free to be picked again: its body pictures and its cover (see {@link coverSourceKey}). */
@@ -6693,7 +6996,8 @@ export class BookPipelineRuns {
     nodeId: string,
     path: string,
     slots: ImageSlot[] | undefined,
-    authorize: () => boolean
+    authorize: () => boolean,
+    reserved?: AtlasReservation
   ): Promise<Outcome | undefined> {
     const language = drive.config.language;
     const attempt = attemptsOf(drive.store.state, nodeId).write;
@@ -6717,28 +7021,31 @@ export class BookPipelineRuns {
           ms: 0
         })
       );
-    const others = new Set<string>();
-    if (slots.length || coverSlot) {
-      // What the other chapters already show (not this card's own old pictures: a rerun may pick again).
-      for (const info of drive.cards.values())
-        if (info.path !== path) {
-          // A card deleted meanwhile is skipped: it must not fail this chapter.
-          const other = await this.ports.readCard(info.path).catch(() => undefined);
-          if (other) {
-            for (const url of bodyImageUrls(other.detail)) others.add(imageKey(url));
-            const cover = coverSourceKey(other.raw);
-            if (cover) others.add(cover);
-          }
-        }
-    }
+    // What the other chapters already show (not this card's own old pictures: a rerun may pick again).
+    const others = slots.length || coverSlot ? await this.otherPictureKeys(drive, path) : new Set<string>();
     const exclude = [...new Set([...drive.usedImages, ...others])];
+    // The pictures an atlas chapter reserved are this chapter's own, though claimed.
+    const own = new Set([...(reserved?.keys ?? []), ...(reserved?.works ?? [])]);
     // A work key another chapter of this run claimed is taken; this chapter's own (a rerun) is not.
     const taken = (key: string): boolean =>
-      drive.usedImages.has(key) || others.has(key) || (drive.usedWorks.get(key) ?? nodeId) !== nodeId;
+      !own.has(key) &&
+      (drive.usedImages.has(key) || others.has(key) || (drive.usedWorks.get(key) ?? nodeId) !== nodeId);
     let unfitPlaced = 0;
     let found: PictureSearch;
     try {
-      found = await this.searchPictures(drive, first, slots, marked, coverSlot, exclude, taken);
+      // An atlas chapter's pictures are already found: only its cover is searched now.
+      found = await this.searchPictures(drive, first, reserved ? [] : slots, marked, coverSlot, exclude, taken);
+      if (reserved) {
+        // The cover never takes one of the chapter's own reserved pictures.
+        const cover = found.perSlot.get(COVER_INDEX);
+        if (cover)
+          found.perSlot.set(
+            COVER_INDEX,
+            cover.filter(item => !item.href || !own.has(imageKey(item.href)))
+          );
+        for (const [index, list] of reserved.perSlot) found.perSlot.set(index, list);
+        for (const key of reserved.lookedFit) found.lookedFit.add(key);
+      }
     } catch (error) {
       if (isBudgetExhausted(error)) return { kind: "budget" };
       throw error;
@@ -7675,7 +7982,11 @@ export class BookPipelineRuns {
     const checklist = parseChecklist(card.prompt);
     const chapter = chapterBody(card.detail);
     const body = projectProofBody(stripImageLines(chapter));
-    const imageCheck = checkImageText(chapter, this.plannedSlots(card.prompt), latestSlotsRecord(card.detail));
+    const imageCheck = checkImageText(
+      chapter,
+      this.plannedSlots(card.prompt, this.leafKindOf(drive, nodeId) === "atlas"),
+      latestSlotsRecord(card.detail)
+    );
     const imageLine = composeImageTextLine(drive.config.language, imageCheck);
     if (!checklist.length) return { kind: "failed", reason: "empty_list" };
     if (!body.trim()) return { kind: "failed", reason: "no_body" };
@@ -7688,11 +7999,11 @@ export class BookPipelineRuns {
     });
     // The length rule: a third reason beside the facts and the structure. It never lowers another failure; with nothing else wrong it
     // still makes the chapter need a look, and it stays so once the one automatic redo is spent (no silent "checked").
-    const length = await this.lengthOf(drive, nodeId, lengthBody(chapter));
+    const length = await this.lengthOf(drive, nodeId, lengthBody(chapter, this.leafKindOf(drive, nodeId)));
     const lengthIssue = length ? lengthToken(length) : "";
     // Fewer pictures than the owner's minimum, and any placed picture off its text, are reasons to look (never a rewrite of the
     // text): see pictureShortfallToken and pictureMismatchToken.
-    const minimum = await this.pictureMinimum(drive);
+    const minimum = await this.pictureMinimum(drive, nodeId);
     const limited = imageCheck.issues.some(issue => issue.code === "rate_limited");
     const offIndexes = imageCheck.issues.flatMap(issue =>
       issue.code === "mismatch" && issue.index !== undefined ? [issue.index] : []
@@ -7719,7 +8030,10 @@ export class BookPipelineRuns {
           {
             ...this.base(drive, drive.config.authorModel),
             body,
-            checklist: [...checklist, ...bookChecksFor(parseCardPoints(card.prompt), nodeId === drive.rootId)],
+            checklist: [
+              ...checklist,
+              ...bookChecksFor(parseCardPoints(card.prompt), nodeId === drive.rootId, this.leafKindOf(drive, nodeId))
+            ],
             title: card.title,
             role: drive.cards.get(nodeId)?.role,
             chapters: await this.proofChapters(drive, nodeId, card),
@@ -7825,7 +8139,10 @@ export class BookPipelineRuns {
             nodeId,
             proofFixInstruction(
               verdict.items,
-              [...checklist, ...bookChecksFor(parseCardPoints(card.prompt), nodeId === drive.rootId)],
+              [
+                ...checklist,
+                ...bookChecksFor(parseCardPoints(card.prompt), nodeId === drive.rootId, this.leafKindOf(drive, nodeId))
+              ],
               length,
               researchVoiceSentences(chapter)
             )
@@ -7922,11 +8239,18 @@ export class BookPipelineRuns {
   }
 
   /** The owner's minimum pictures per chapter (whole-book settings, see imageCountRange), or undefined without a picture setting. */
-  private async pictureMinimum(drive: Drive): Promise<number | undefined> {
+  private async pictureMinimum(drive: Drive, nodeId?: string): Promise<number | undefined> {
     const rootInfo = drive.cards.get(drive.rootId);
     if (!rootInfo) return undefined;
     const root = await this.ports.readCard(rootInfo.path);
-    return imageCountRange(effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)))?.min;
+    const own = imageCountRange(effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)))?.min;
+    // An atlas chapter with no count of the owner's is short of pictures below the number the sheet keeps at least.
+    return (
+      own ??
+      (nodeId && this.leafKindOf(drive, nodeId) === "atlas"
+        ? (bookKindProfile("atlas").pictures as { keepMin: number }).keepMin
+        : undefined)
+    );
   }
 
   /** Best effort: replaces the proof records in the research notes with the failed proof's partial record (its own key), under the same guards as every card write. Never throws. */

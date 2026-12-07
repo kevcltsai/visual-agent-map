@@ -1165,6 +1165,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       sourceCheck: note.bookSourceCheck ?? "summary",
       ...(note.bookTokenLimit !== undefined ? { tokenLimit: note.bookTokenLimit } : {}),
       ...(note.bookReadingMinutes !== undefined ? { readingMinutes: note.bookReadingMinutes } : {}),
+      ...(note.bookKind ? { bookKind: note.bookKind } : {}),
       fields: {
         ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}),
         ...(note.bookRole ? { bookRole: note.bookRole } : {}),

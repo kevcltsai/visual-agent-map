@@ -117,7 +117,8 @@ test('--live parsing: a model alone means claude, claude:<model> is the same, an
   const { parseLive } = await import(pathToFileURL(path.join(root, 'scripts', 'provider-guard.mjs')).href);
   assert.deepEqual({ ...parseLive('sonnet') }, { provider: 'claude', model: 'sonnet' });
   assert.deepEqual({ ...parseLive('claude:Sonnet') }, { provider: 'claude', model: 'sonnet' });
-  for (const bad of ['codex:gpt-5', 'claude:', 'claude:a b', '']) assert.throws(() => parseLive(bad), /--live/);
+  assert.deepEqual({ ...parseLive('Opus,haiku') }, { provider: 'claude', model: 'opus,haiku' });
+  for (const bad of ['codex:gpt-5', 'claude:', 'claude:a b', '', 'opus,', ',haiku', 'opus,,haiku', 'opus, haiku', 'opus,codex:gpt']) assert.throws(() => parseLive(bad), /--live/);
 });
 
 test('the harness accepts --live only where it applies, and --update-current never takes it', async () => {
@@ -184,6 +185,23 @@ integrationTest('(b) --live=sonnet: only claude with a sonnet model gets through
     assert.equal(log.split('\n').filter(line => line.startsWith('codex\t')).length, 3, log);
     assert.equal(log.split('\n').filter(line => line.startsWith('claude\t')).length, 1, log);
     service.dispose();
+  } finally { process.env.PATH = beforePath; fs.rmSync(box.dir, { recursive: true, force: true }); }
+});
+
+integrationTest('--live=opus,haiku: exactly the named claude models get through; another claude model, no model and codex stay blocked', async () => {
+  const { createTestVault } = await vaultLib();
+  const { parseLive } = await import(pathToFileURL(path.join(root, 'scripts', 'provider-guard.mjs')).href);
+  const box = sandbox();
+  const beforePath = process.env.PATH;
+  try {
+    process.env.PATH = `${box.bin}:${beforePath}`;
+    createTestVault({ vault: box.vault, profile: 'normal', live: parseLive('opus,haiku') });
+    const saved = settingsOf(box.vault);
+    const call = (file, ...args) => spawnSync(file, args, { encoding: 'utf8' });
+    for (const model of ['opus', 'haiku']) assert.doesNotMatch(call(saved.claudePath, '--model', model).stderr, /fail closed/, model);
+    for (const args of [['--model', 'sonnet'], ['--model', ','], []]) assert.match(call(saved.claudePath, ...args).stderr, /only claude model opus,haiku/, args.join(' '));
+    assert.match(call(saved.codexPath, '--model', 'opus').stderr, /provider=codex/);
+    assert.deepEqual(marked(box).trim().split('\n').map(line => line.match(/^(\w+) .*--model (\w+)/).slice(1).join(' ')), ['claude opus', 'claude haiku']);
   } finally { process.env.PATH = beforePath; fs.rmSync(box.dir, { recursive: true, force: true }); }
 });
 

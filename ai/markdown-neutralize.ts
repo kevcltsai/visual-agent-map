@@ -113,13 +113,20 @@ const IMAGE_START = /(\\*)!\[(?!\[)/g;
 const WEB_TARGET = /:|^\s*\/\//;
 
 /**
- * A wiki embed stays only for a vault target (no `:` or `//`); a web one is written `\![[…]]`, text and a wiki link, that loads
- * nothing and that no `!` before it can join into a picture. Unless `webImages`, no Markdown image stays an image either: its
- * `!` is escaped, so it reads as `!` and a link and loads nothing.
+ * A wiki embed stays only for a vault target (no `:` or `//`); a web one becomes a link, or, when a `!` or backslash stands
+ * right before it or a picture start earlier on its line (either could join the link into a picture), or it holds a bracket or space, `\![[…]]`: text that loads
+ * nothing. Unless `webImages`, no Markdown image stays an image either: its `!` is escaped, so it reads as `!` and a link.
  */
 function neutralizeImages(text: string, webImages: boolean): string {
-  const embeds = text.replace(/(\\*)!\[\[((?:(?!!\[\[)[^\]\n])*)\]\]/g, (match, slashes: string, inner: string) =>
-    slashes.length % 2 || !WEB_TARGET.test(inner.split("|")[0]) ? match : `${slashes}\\![[${inner}]]`
+  const embeds = text.replace(
+    /(\\*)!\[\[((?:(?!!\[\[)[^\]\n])*)\]\]/g,
+    (match, slashes: string, inner: string, at: number) => {
+      const [target, ...alias] = inner.split("|");
+      if (slashes.length % 2 || !WEB_TARGET.test(target)) return match;
+      const before = text.slice(text.lastIndexOf("\n", at) + 1, at);
+      const plain = !slashes && !/!\[|!$/.test(before) && alias.length < 2 && !/[[()\\`<>\s]/.test(inner);
+      return plain ? `[${alias[0] || target}](${target})` : `${slashes}\\![[${inner}]]`;
+    }
   );
   return webImages
     ? embeds
@@ -362,8 +369,6 @@ interface Change {
   text: string;
   from: number;
   to: number;
-  /** A `]:` after other text than a list, quote or callout mark on its line: no definition starts there. */
-  plainText?: boolean;
 }
 
 /** The end of the next line after the one that ends at `lineEnd` that is not blank (the text end when none). */
@@ -409,13 +414,10 @@ function pictureEnd(text: string, start: number): number {
   if (embed) {
     // A `(…)`, `[…]` or `:` right after it belongs to the construct: an edit that writes it is judged with the embed.
     const after = start + embed[0].length;
-    const group =
-      text[after] === "("
-        ? closeAfter(text, after + 1, "(", ")", limit)
-        : text[after] === "["
-          ? closeAfter(text, after + 1, "[", "]", limit)
-          : -1;
-    return group >= 0 ? group : text[after] === ":" ? after + 1 : after;
+    if (text[after] === ":") return after + 1;
+    if (text[after] !== "(" && text[after] !== "[") return after;
+    const group = closeAfter(text, after + 1, text[after], text[after] === "(" ? ")" : "]", limit);
+    return group < 0 ? limit : group;
   }
   const alt = closeAfter(text, start + 2, "[", "]", limit);
   if (alt < 0) return limit;
@@ -435,9 +437,6 @@ function tagEnd(text: string, at: number): number {
   const close = text.indexOf(">", at);
   return close >= 0 && close < limit ? close + 1 : limit;
 }
-
-/** What may stand before a definition's `[` on its line: indent and list, quote or callout marks. */
-const CONTAINER_MARKS = /^[ \t>\-*+\d.)]*$/;
 
 /** `a[0` before its `]`: a definition's `[` opens a block, so one right after a letter or digit is never one (Python `if a[0]:`). */
 const CODE_INDEX = /[\p{L}\p{N}_]\[[^[\]\\]*$/u;
@@ -499,7 +498,6 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
     for (let at = line.indexOf("]:", skip); at >= 0; at = line.indexOf("]:", at + 2))
       if (!CODE_INDEX.test(line.slice(0, at)) && !(oldLine && line.slice(at + 2).trim()))
         changes.push({
-          plainText: line.lastIndexOf("[", at) >= 0 && !CONTAINER_MARKS.test(line.slice(0, line.lastIndexOf("[", at))),
           start: lineStart + at,
           end: lineStart + at + 2,
           text: "]\\:",
@@ -554,7 +552,6 @@ export function guardEditedRange(
   // blocked `![` deleted, say) is refused.
   const live = new Set(guardChanges(old, given, undefined).map(change => old.slice(change.from, change.to)));
   for (const change of guardChanges(next, given, old)) {
-    if (change.plainText && !(change.start >= from && change.end <= to)) continue;
     if (change.start >= from && change.end <= to) inside.push(change);
     else if ((change.from < to && change.to > from) || !live.has(next.slice(change.from, change.to))) return null;
   }

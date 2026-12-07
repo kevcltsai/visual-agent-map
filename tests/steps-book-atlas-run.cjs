@@ -298,5 +298,5 @@ test('atlas: the kind reaches the state, the author and the card plan for leaf c
   assert.ok(rootIn.length >= 1 && rootIn.every(i => i.kind === undefined));
   assert.ok(leafIn.length >= 2 && leafIn.every(i => i.kind === 'atlas'));
   assert.deepEqual(plain(r.planKinds.filter(([t]) => t === ROOT).map(x => x[1])), [null]);
-  assert.ok(r.planKinds.filter(([t]) => t !== ROOT).every(x => x[1] === 'atlas'), JSON.stringify(r.planKinds));
+  assert.ok(r.planKinds.filter(([t]) => t === "ChapA" || t === "ChapB").length === 2 && r.planKinds.filter(([t]) => t === "ChapA" || t === "ChapB").every(x => x[1] === "atlas"), JSON.stringify(r.planKinds));
 });

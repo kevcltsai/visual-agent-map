@@ -16,7 +16,8 @@ const forever = signal => new Promise((_, reject) => signal?.addEventListener('a
 const outcome = h => JSON.parse(JSON.stringify(h.log.done[0].image));
 const brokenPicture = 'https://dead.example.org/gone.png';
 
-async function harness({ detail = `${SENTENCE}\n\nThe guild met every spring.`, search, probe, timeoutMs = 60_000, noPort = false, proof = false, parentTitle = 'Medieval Towns', title = 'Tower' } = {}) {
+const READ = 'https://e.org/a';
+async function harness({ proof = false, detail = `${SENTENCE}${proof ? ` [a](${READ})` : ''}\n\nThe guild met every spring.`, search, probe, timeoutMs = 60_000, noPort = false, parentTitle = 'Medieval Towns', title = 'Tower' } = {}) {
   const { repo, app, contents, files } = fixture('en');
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -37,7 +38,7 @@ async function harness({ detail = `${SENTENCE}\n\nThe guild met every spring.`, 
     researchProgress: { begin: (_p, id) => log.stages.push(['begin', id]), newAttempt() {}, stage: (_p, id, stage) => log.stages.push(['stage', stage]), end: (_p, id) => log.stages.push(['end', id]), preview() {}, markSlow() {} },
     askModel: async (_context, _model, _reasoning, _signal, _exchange, accepted) => {
       log.order.push('write'); accepted?.();
-      return { summary: 'SUMMARYMARK from the model', detail, visualReferences: [], suggestions: [], sourceUrls: [] };
+      return { summary: 'SUMMARYMARK from the model', detail, visualReferences: [], suggestions: [], sourceUrls: proof ? [READ] : [] };
     }
   });
   if (!noPort) host.imagePorts = {
@@ -52,10 +53,10 @@ async function harness({ detail = `${SENTENCE}\n\nThe guild met every spring.`, 
   };
   if (proof) {
     const edits = { edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The tower was built in 1503 by the guild.' }] };
-    const check = { id: 'C1', kind: 'fact', chapter: 2, quote: SENTENCE, verdict: 'problem', problem: 'wrong year', fixable: true, why: '', suggestion: 'use 1503', sources: [] };
+    const check = { id: 'C1', kind: 'fact', chapter: 2, quote: SENTENCE, verdict: 'problem', problem: 'wrong year', fixable: true, why: '', suggestion: 'use 1503', sources: [READ] };
     host.proofPorts = {
       aiCalls: () => ({ run: async (_prepared, options, finish) => { log.order.push('proof'); return finish(JSON.stringify(options.topic.endsWith('fix') ? edits : { checks: [check], prior: [] }), {}); } }),
-      pageFetch: () => async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => 60_000
+      pageFetch: () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }), parseHtml: x => x, timeoutMs: () => 60_000
     };
   }
   repo.settings = host.settings;
@@ -474,8 +475,7 @@ test('B2: a data:image link is probed like a web one, with no request to a host'
   assert.deepEqual(JSON.parse(JSON.stringify(live.log.probe[0].map(item => item.url))), [data]);
   assert.equal(live.log.search.length, 0);
   const dead = await searches(`![x](${data})`, { probe: async () => [] });
-  assert.equal(dead.log.search.length, 0, 'every picture of the note was probed and none loads: probe_failed, as for a web link');
-  assert.deepEqual(outcome(dead), { added: false, skipped: 'probe_failed' });
+  assert.equal(dead.log.search.length, 1, 'a data picture that does not load is searched for again, as a dead web picture is');
 });
 
 test('B2: an address with parentheses, or with a single-quoted title, is read whole', async () => {

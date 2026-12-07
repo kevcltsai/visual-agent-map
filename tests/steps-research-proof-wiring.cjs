@@ -7,14 +7,15 @@ const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, att
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 const SENTENCE = 'The tower was built in 1530 by the guild.';
 const OTHER = 'The guild met every spring.';
-const check = (over = {}) => ({ id: 'C1', kind: 'fact', chapter: 2, quote: SENTENCE, verdict: 'problem', problem: 'wrong year', fixable: true, why: '', suggestion: 'use 1503', sources: [], ...over });
+const READ = 'https://e.org/a';
+const check = (over = {}) => ({ id: 'C1', kind: 'fact', chapter: 2, quote: SENTENCE, verdict: 'problem', problem: 'wrong year', fixable: true, why: '', suggestion: 'use 1503', sources: [READ], ...over });
 const proofReply = (...checks) => ({ checks, prior: [] });
 const fixReply = (replacement = 'The tower was built in 1503 by the guild.', over = {}) => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement, ...over }] });
 const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
 const forever = signal => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))));
 
 /** One card, a plugin double whose writing call answers `detail`, and an AiCalls double that answers the proof and fix calls from `script`. */
-async function harness({ detail = `${SENTENCE}\n\n${OTHER}`, script = {}, timeoutMs = 60_000, noPort = false, plugin = {} } = {}) {
+async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})\n\n${OTHER}` : `${SENTENCE}\n\n${OTHER}`, script = {}, timeoutMs = 60_000, noPort = false, plugin = {} } = {}) {
   const { repo, app, contents, files } = fixture('en');
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -42,11 +43,11 @@ async function harness({ detail = `${SENTENCE}\n\n${OTHER}`, script = {}, timeou
     confirmAiUsage: async (_model, run) => { await run(); return true; },
     askModel: async (context, _model, _reasoning, _signal, _exchange, accepted) => {
       log.writing++; log.order.push('write'); accepted?.();
-      return { summary: 'AI summary', detail, visualReferences: [], suggestions: [], sourceUrls: [] };
+      return { summary: 'AI summary', detail, visualReferences: [], suggestions: [], sourceUrls: read ? [READ] : [] };
     },
     ...plugin
   });
-  if (!noPort) host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => timeoutMs };
+  if (!noPort) host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => read ? async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }) : async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => timeoutMs };
   repo.settings = host.settings;
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
@@ -74,7 +75,7 @@ test('Standard: the writing call, one proof call; a clean proofread writes nothi
 });
 
 test('Standard with a problem: writing, proof, fix (3 calls); the fixed sentence is written and the note is completed', async () => {
-  const h = await harness({ script: { proof: () => proofReply(check()), fix: () => fixReply() } });
+  const h = await harness({ read: true, script: { proof: () => proofReply(check()), fix: () => fixReply() } });
   await h.run();
   assert.deepEqual(h.log.order, ['write', 'proof', 'fix']);
   const note = await h.note();
@@ -85,10 +86,10 @@ test('Standard with a problem: writing, proof, fix (3 calls); the fixed sentence
 });
 
 test('Deep runs the same steps as Standard; Quick (fast) is exactly the writing call', async () => {
-  const deep = await harness({ script: { proof: () => proofReply(check()) } });
+  const deep = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   await deep.run({ request: { researchDepth: 'deep' } });
   assert.deepEqual(deep.log.order, ['write', 'proof', 'fix']);
-  const fast = await harness({ script: { proof: () => proofReply(check()) } });
+  const fast = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   await fast.run({ request: { researchDepth: 'fast' } });
   assert.deepEqual(fast.log.order, ['write']);
   assert.equal(fast.log.done[0].proof, undefined);
@@ -98,7 +99,7 @@ test('a host without the proof port, and the book (options.pipeline), run only t
   const bare = await harness({ noPort: true });
   await bare.run();
   assert.deepEqual(bare.log.order, ['write']);
-  const book = await harness({ script: { proof: () => proofReply(check()) } });
+  const book = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   const pipeline = { authorize: () => true, onDiscarded() {}, onBudgetExhausted() {}, keepSummary: false };
   await book.run({ start: { pipeline } });
   assert.deepEqual(book.log.order, ['write'], 'the book keeps its own proofread; this run adds none');
@@ -118,7 +119,7 @@ test('an unverifiable fact on a readable source is marked after its sentence, wi
 
 test('the note is written before the proofread starts', async () => {
   let seen;
-  const h = await harness({ script: { proof: async () => { seen = await h.note(); return proofReply(); } } });
+  const h = await harness({ read: true, script: { proof: async () => { seen = await h.note(); return proofReply(); } } });
   await h.run();
   assert.equal(seen.status, 'completed');
   assert.ok(seen.detail.includes(SENTENCE));
@@ -134,7 +135,7 @@ const reasons = [
   ['the fix edits nothing the program accepts', { proof: () => proofReply(check()), fix: () => fixReply('x'.repeat(500)) }, 'refused', 'fix']
 ];
 for (const [name, script, reason, phase] of reasons) test(`${name}: the written note stays byte-identical, the research succeeds, skipped is ${phase}/${reason}`, async () => {
-  const h = await harness({ script });
+  const h = await harness({ read: true, script });
   await h.run();
   assert.equal(h.raw(), h.log.rawAtProof);
   assert.equal((await h.note()).status, 'completed');
@@ -145,7 +146,7 @@ for (const [name, script, reason, phase] of reasons) test(`${name}: the written 
 
 test('the calls carry the budget admission, the usage map and never the content log; the fix sees the same parts', async () => {
   const admission = { reserve() {} };
-  const h = await harness({ script: { proof: () => proofReply(check()) } });
+  const h = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   await h.run({ request: { admission }, start: { usageMapPath: MAP } });
   for (const call of [...h.log.proof, ...h.log.fix]) {
     assert.equal(call.options.noContentLog, true);
@@ -162,7 +163,7 @@ const counting = limit => ({ used: 1, async reserve() { if (this.used >= limit) 
 
 test('a counting admission that is full after the writing call: no proofread call is made, the note is kept, the outcome says budget', async () => {
   const admission = counting(1);
-  const h = await harness({ script: { proof: () => proofReply(check()) } });
+  const h = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   await h.run({ request: { admission } });
   assert.deepEqual(h.log.order, ['write'], 'the refused call was never made');
   assert.equal(admission.used, 1);
@@ -174,7 +175,7 @@ test('a counting admission that is full after the writing call: no proofread cal
 
 test('a counting admission that is full after the proofread: no fix call is made, the note is kept byte-identical, the outcome says budget', async () => {
   const admission = counting(2);
-  const h = await harness({ script: { proof: () => proofReply(check()), fix: () => fixReply() } });
+  const h = await harness({ read: true, script: { proof: () => proofReply(check()), fix: () => fixReply() } });
   await h.run({ request: { admission } });
   assert.deepEqual(h.log.order, ['write', 'proof']);
   assert.equal(admission.used, 2);
@@ -185,7 +186,7 @@ test('a counting admission that is full after the proofread: no fix call is made
 
 // ---- Stop, the time limit, late replies ---------------------------------------------------------------------------------------
 test('Stop during the proofread: the topic stays running until it ends, the note is unchanged, the research succeeded', async () => {
-  const h = await harness({ script: { proof: (options) => forever(options.signal) } });
+  const h = await harness({ read: true, script: { proof: (options) => forever(options.signal) } });
   const handle = await startResearch(h.host, h.node, { map: h.mapDoc, request: { task: 'go', ...research }, done: r => h.log.done.push(r), notify() {} });
   await until(() => h.log.proof.length === 1);
   assert.equal(h.host.topicRuns.isRunning(h.node.path), true, 'still registered while the proofread runs');
@@ -201,7 +202,7 @@ test('Stop during the proofread: the topic stays running until it ends, the note
 test('Stop during the fix, and a late reply after Stop is dropped', async () => {
   let release;
   const late = new Promise(resolve => { release = resolve; });
-  const h = await harness({ script: { proof: () => proofReply(check()), fix: () => late } });
+  const h = await harness({ read: true, script: { proof: () => proofReply(check()), fix: () => late } });
   const handle = await startResearch(h.host, h.node, { map: h.mapDoc, request: { task: 'go', ...research }, done: r => h.log.done.push(r), notify() {} });
   await until(() => h.log.fix.length === 1);
   h.host.activeTasks.get(h.node.path).abort();
@@ -213,7 +214,7 @@ test('Stop during the fix, and a late reply after Stop is dropped', async () => 
 });
 
 test('one time limit covers the proofread and the fix together; a provider that never answers ends as timeout', async () => {
-  const h = await harness({ timeoutMs: 120, script: { proof: async () => { await new Promise(resolve => setTimeout(resolve, 80)); return proofReply(check()); }, fix: (options) => forever(options.signal) } });
+  const h = await harness({ read: true, timeoutMs: 120, script: { proof: async () => { await new Promise(resolve => setTimeout(resolve, 80)); return proofReply(check()); }, fix: (options) => forever(options.signal) } });
   await h.run();
   assert.deepEqual(JSON.parse(JSON.stringify(h.log.done[0].proof.skipped)), { phase: 'fix', reason: 'timeout' });
   assert.ok(h.log.fix[0].options.task.timeoutMs < h.log.proof[0].options.task.timeoutMs, 'the fix gets what is left of the one limit, not a fresh one');
@@ -229,7 +230,7 @@ const dropped = [
 ];
 for (const [name, act, reason] of dropped) test(`${name} during the proofread: the fix is dropped as ${reason} and nothing is overwritten`, async () => {
   let h;
-  h = await harness({ script: { proof: () => proofReply(check()), fix: async () => { await act(h); return fixReply(); } } });
+  h = await harness({ read: true, script: { proof: () => proofReply(check()), fix: async () => { await act(h); return fixReply(); } } });
   await h.run();
   assert.deepEqual(JSON.parse(JSON.stringify(h.log.done[0].proof.skipped)), { phase: 'fix', reason });
   if (reason !== 'gone') { const raw = h.raw(); assert.ok(!raw.includes('built in 1503'), 'the fix is not written'); assert.ok(raw.includes('built in 1530')); }
@@ -238,7 +239,7 @@ for (const [name, act, reason] of dropped) test(`${name} during the proofread: t
 
 // ---- charts come after the proofread, from the note as it then is ---------------------------------------------------------------
 test('charts are queued after the proofread and see the fixed text', async () => {
-  const h = await harness({ script: { proof: () => proofReply(check()) } });
+  const h = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   await h.run();
   assert.equal(h.log.charts.length, 1);
   assert.deepEqual(h.log.charts[0].at, ['write', 'proof', 'fix'], 'queued only after the proofread and the fix');
@@ -248,7 +249,7 @@ test('charts are queued after the proofread and see the fixed text', async () =>
 
 // ---- the two undo steps (the real view) ---------------------------------------------------------------------------------------
 test('the fix is its own undo step: the first undo gives the unproofed text, the second the note before the research', async () => {
-  const h = await harness({ script: { proof: () => proofReply(check()) } });
+  const h = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   const before = await h.note();
   await new Promise(resolve => h.view.runAgent(h.node, resolve, message => { throw new Error(message); }, { task: 'go', ...research }));
   const fixed = await h.note();
@@ -268,15 +269,15 @@ test('the fix is its own undo step: the first undo gives the unproofed text, the
 
 // ---- 「新的放上面」: the old text stays byte-identical ---------------------------------------------------------------------------
 const OLD = '### Core conclusions\n\nOld sentence one.\n\nOld sentence two.';
-async function topHarness(script, detail) {
-  const h = await harness({ detail, script });
+async function topHarness(script, detail, read = false) {
+  const h = await harness({ detail, script, read });
   await h.repo.updateNote(h.node.path, { detail: OLD });
   h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' });
   return h;
 }
 const oldPart = detail => detail.replace(/[\s\S]*?(Old sentence one\.\n\nOld sentence two\.)[\s\S]*/, '$1');
 test('top: the fix touches only the new text; the old text stays byte-identical', async () => {
-  const h = await topHarness({ proof: () => proofReply(check()), fix: () => fixReply() }, `### Core conclusions\n\n${SENTENCE}`);
+  const h = await topHarness({ proof: () => proofReply(check()), fix: () => fixReply() }, `### Core conclusions\n\n${SENTENCE} [a](${READ})`, true);
   await h.run({ request: { updateMode: 'top' } });
   const note = await h.note();
   assert.ok(note.detail.includes('built in 1503'), 'the new sentence was fixed');
@@ -324,7 +325,7 @@ test('a batch stopped while a card was proofread counts that card as succeeded; 
 });
 
 test('researchChild returns "written" once the note was written, also when Stop came during the proofread', async () => {
-  const h = await harness({ script: { proof: options => forever(options.signal) } });
+  const h = await harness({ read: true, script: { proof: options => forever(options.signal) } });
   const batch = new AbortController();
   const child = h.mapDoc.nodes[0];
   const running = h.view.researchChild(child, batch.signal, () => {}, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, true);
@@ -359,7 +360,7 @@ test('sources: the standard layout, footnote definitions under the Sources headi
   const h = await sourced({ detail: standard, script: two });
   await h.run();
   assert.deepEqual([...h.asked].sort(), [SA, SB]);
-  assert.deepEqual(h.log.proof[0].input.sources.map(s => s.status), ['read', 'read']);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.log.proof[0].input.sources.map(s => s.status))), ['read', 'read']);
   const note = await h.note();
   assert.ok(note.detail.includes('built in 1503') && note.detail.includes(MARK));
   assert.ok(note.detail.includes(`[^1]: Tower survey：${SA}（來源未驗證）\n[^2]: Guild book：${SB}`), 'the sources section stays as written');
@@ -467,5 +468,5 @@ test('sources top: the new text cites a footnote whose definition is in the old 
   await h.run({ request: { updateMode: 'top' } });
   assert.deepEqual([...h.asked], [SB]);
   assert.equal(proofOf(h).marked, 1);
-  assert.ok((await h.note()).detail.endsWith(old));
+  assert.ok((await h.note()).detail.includes(old.replace('### Core conclusions\n\n', '')), 'the old text and its sources section are whole');
 });

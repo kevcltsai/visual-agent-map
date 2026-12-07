@@ -2606,7 +2606,7 @@ export const en = {
   "ui.proof_clean": "no problems found",
   "ui.proof_fixed_0": "{0} fixed",
   "ui.proof_marked_0": "{0} could not be verified and are marked",
-  "ui.proof_unreadable_0": "{0} sources could not be read",
+  "ui.proof_unreadable_0": "{0} sources were not checked",
   "ui.proof_no_sources": "no source to check against, so only contradictions and fluency were checked",
   "ui.proof_batch_no_sources_0":
     "{0} cards had no source to check against, so only contradictions and fluency were checked",

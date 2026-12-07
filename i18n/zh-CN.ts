@@ -2451,7 +2451,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.proof_clean": "没有发现问题",
   "ui.proof_fixed_0": "修正 {0} 处",
   "ui.proof_marked_0": "{0} 处无法查证已标示",
-  "ui.proof_unreadable_0": "{0} 个来源读不到",
+  "ui.proof_unreadable_0": "{0} 个来源没有核对到",
   "ui.proof_no_sources": "没有可核对的来源，只检查前后矛盾与通顺",
   "ui.proof_batch_no_sources_0": "{0} 张没有可核对的来源，只检查前后矛盾与通顺",
   "ui.proof_skipped_0": "未校对（{0}），笔记已保留",

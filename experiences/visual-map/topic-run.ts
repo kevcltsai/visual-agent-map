@@ -1586,7 +1586,9 @@ export class TopicRuns {
       if (pictures.web.length) {
         let alive: ImageCandidate[] | undefined;
         // An address the model or a page wrote is requested only when it is https and passes the page fetch's check; at most six.
-        const safe = pictures.web.filter(url => /^data:image\//i.test(url) || (url.startsWith("https://") && allowedUrl(url)));
+        const safe = pictures.web.filter(
+          url => /^data:image\//i.test(url) || (url.startsWith("https://") && allowedUrl(url))
+        );
         const probed = safe.slice(0, 6);
         try {
           alive = await watch(

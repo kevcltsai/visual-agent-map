@@ -503,7 +503,7 @@ test('the picture search of a researched card is started only by the shared rese
   assert.equal([...run.matchAll(/researchImageQuery\(/g)].length, 1, 'the one query builder');
   const start = run.indexOf('private async startResearch(');
   const call = run.slice(start, run.indexOf('The current store of suggestions awaiting a decision'));
-  assert.match(call, /!options\.pipeline &&\s+imagePorts &&\s+context\.visualMode === "on" &&\s+!pictureLinksIn\(written\.detail\)\.local/);
+  assert.match(call, /!options\.pipeline &&\s+imagePorts &&\s+context\.visualMode === "on" &&\s+!this\.picturesIn\(written\.detail, path\)\.local/);
   assert.match(call, /if \(!controller\.signal\.aborted\)\s+options\.queueCharts\?\.\(/, 'Stop starts no chart call');
   assert.ok(call.indexOf('this.proofread(') < call.indexOf('this.findImage('), 'the picture search follows the proofread');
   assert.ok(call.indexOf('this.findImage(') < call.indexOf('options.queueCharts?.('), 'charts come after the picture search');

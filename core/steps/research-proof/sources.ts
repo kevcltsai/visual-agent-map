@@ -126,7 +126,12 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
   for (const url of input.citations.urls) {
     const source: ProofSource = { id: `S${sources.length + 1}`, url, status: "unreadable", text: "" };
     sources.push(source);
-    if (allowed.has(webUrlKey(url)) && url.startsWith("https://") && allowedUrl(url) && fetchable.length < PROOF_MAX_PAGES)
+    if (
+      allowed.has(webUrlKey(url)) &&
+      url.startsWith("https://") &&
+      allowedUrl(url) &&
+      fetchable.length < PROOF_MAX_PAGES
+    )
       fetchable.push(source);
   }
   await Promise.all(
@@ -161,13 +166,7 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
       id: `S${sources.length + 1}`,
       path: document.path,
       status: whole ? "read" : "cut",
-      text: whole
-        ? document.content
-        : relevantPart(
-            document.content,
-            input.citations.citingText(document),
-            kept[at]
-          )
+      text: whole ? document.content : relevantPart(document.content, input.citations.citingText(document), kept[at])
     });
   });
   return sources;

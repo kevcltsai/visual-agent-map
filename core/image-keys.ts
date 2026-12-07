@@ -81,7 +81,11 @@ const INLINE_CODE = /`[^`\n]*`/g;
 
 /** The picture file a local link names (decoded, no `#heading`, no `?query`), or undefined when it is not a picture file. */
 function pictureTarget(link: string): string | undefined {
-  let target = link.split(/[#?]/)[0].trim();
+  // The note writer puts a zero-width space after the `<` of an angle-bracket link (`<\u200bimages/a b.png>`); it is no part of the name.
+  let target = link
+    .replace(/\u200b/g, "")
+    .split(/[#?]/)[0]
+    .trim();
   try {
     target = decodeURIComponent(target);
   } catch {
@@ -95,7 +99,10 @@ function pictureTarget(link: string): string | undefined {
  * `exists` finds it, so it needs no network) and `web` (the http(s) addresses and `data:image/` links, which load without a request to a
  * host). A video embed (YouTube, Facebook, Instagram) is no picture; text in a code fence (also inside a quote) or inline code is skipped.
  */
-export function pictureLinksIn(markdown: string, exists: (target: string) => boolean): { local: boolean; web: string[] } {
+export function pictureLinksIn(
+  markdown: string,
+  exists: (target: string) => boolean
+): { local: boolean; web: string[] } {
   const lines = markdown.split("\n");
   const code = fencedLines(lines.map(line => line.replace(/^\s*(?:>\s?)*/, "")));
   const web = new Set<string>();

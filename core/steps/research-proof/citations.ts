@@ -7,7 +7,7 @@ import { webUrlKey, webUrlsIn } from "../../web-sources";
  * document) is `unresolved`, and an unresolved citation means the sentence is not checked.
  *
  * A source is cited by: a web address in the line (inline link, bare address, autolink); a footnote mark `[^x]` (the definition's lines,
- * continuation lines included, and the footnotes that definition marks in turn); a reference link `[text][label]`, `[label][]` or
+ * continuation lines included; one level only: a definition that marks or links to another definition makes the citation unresolved); a reference link `[text][label]`, `[label][]` or
  * `[label]` that has a definition; and a link to a local reference document (`[[Name]]`, `[text](Name.md)`). A document's bare name in a
  * sentence cites nothing. Labels are compared without case and with one space for any run of spaces.
  */
@@ -20,9 +20,10 @@ export interface Cited {
 }
 
 const INLINE_CODE = /`[^`\n]*`/g;
-const WIKILINK = /\[\[([^\]\n]*)\]\]/g;
-const FOOTNOTE_MARK = /\[\^([^\]\s]+)\](?!:)/g;
-const INLINE_LINK = /\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\(\s*(<[^>\n]*>|[^)\s]*)[^)\n]*\)/g;
+// A bracket never starts inside a name, a label or a link target here. Every run that could scan to the end of a line without a match is bounded, so a very long line of brackets costs linear time.
+const WIKILINK = /\[\[([^[\]\n]{0,300})\]\]/g;
+const FOOTNOTE_MARK = /\[\^([^[\]\n]{1,100})\](?!:)/g;
+const INLINE_LINK = /\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\(\s*(<[^>\n[]{0,2000}>|[^)\s[]{0,2000})(?:\s[^)\n[]{0,1000})?\)/g;
 const REFERENCE_LINK = /\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\[([^\]\n]*)\]/g;
 const SHORTCUT_LINK = /\[([^[\]\n^]+)\](?![[(:])/g;
 const DEFINITION = /^ {0,3}\[(\^?)([^\]\n]+)\]:[ \t]*(.*)$/;
@@ -94,20 +95,17 @@ export interface CitationInput {
 
 export function noteCitations(input: CitationInput): NoteCitations {
   const defs = definitionsIn(input.lookup);
-  const citedIn = (line: string, seen: ReadonlySet<string> = new Set()): Cited => {
-    const out: Cited = { urls: [], docs: [], unresolved: false };
+  /** What one line writes directly (no definition followed); `refs` are the definition keys it points to, `required` if it must have one. */
+  const directIn = (line: string): Cited & { refs: { key: string; required: boolean }[] } => {
+    const out: Cited & { refs: { key: string; required: boolean }[] } = {
+      urls: [],
+      docs: [],
+      unresolved: false,
+      refs: []
+    };
     const addDocument = (target: string): void => {
       const path = documentOf(target, input.documents);
       if (path && !out.docs.includes(path)) out.docs.push(path);
-    };
-    const follow = (key: string, required: boolean): void => {
-      const all = defs.get(key);
-      if (!all && !required) return;
-      if (all?.length !== 1 || seen.has(key)) return void (out.unresolved = true);
-      const inner = citedIn(all[0], new Set([...seen, key]));
-      out.urls.push(...inner.urls);
-      out.docs.push(...inner.docs);
-      if (inner.unresolved || (!inner.urls.length && !inner.docs.length)) out.unresolved = true;
     };
     let rest = line.replace(INLINE_CODE, " ");
     out.urls.push(...webUrlsIn(rest));
@@ -115,11 +113,33 @@ export function noteCitations(input: CitationInput): NoteCitations {
     rest = rest.replace(WIKILINK, " ");
     for (const match of rest.matchAll(INLINE_LINK)) addDocument(match[1]);
     rest = rest.replace(INLINE_LINK, " ");
-    for (const match of rest.matchAll(FOOTNOTE_MARK)) follow(`^${label(match[1])}`, true);
+    for (const match of rest.matchAll(FOOTNOTE_MARK)) out.refs.push({ key: `^${label(match[1])}`, required: true });
     rest = rest.replace(FOOTNOTE_MARK, " ");
-    for (const match of rest.matchAll(REFERENCE_LINK)) follow(label(match[2]) || label(match[1]), true);
+    for (const match of rest.matchAll(REFERENCE_LINK))
+      out.refs.push({ key: label(match[2]) || label(match[1]), required: true });
     rest = rest.replace(REFERENCE_LINK, " ");
-    for (const match of rest.matchAll(SHORTCUT_LINK)) follow(label(match[1]), false);
+    for (const match of rest.matchAll(SHORTCUT_LINK)) out.refs.push({ key: label(match[1]), required: false });
+    return out;
+  };
+  // One level only: a definition counts for what it writes itself; a definition that points to another one is unresolved (its own
+  // addresses still count as sources), so the work is bounded by the lines and definitions, never by how they point at each other.
+  const citedIn = (line: string): Cited => {
+    const { refs, ...out } = directIn(line);
+    const add = (from: Cited): void => {
+      for (const url of from.urls) if (!out.urls.includes(url)) out.urls.push(url);
+      for (const path of from.docs) if (!out.docs.includes(path)) out.docs.push(path);
+    };
+    for (const ref of refs) {
+      const all = defs.get(ref.key);
+      if (!all && !ref.required) continue;
+      if (all?.length !== 1) out.unresolved = true;
+      for (const body of all ?? []) {
+        const { refs: inner, ...own } = directIn(body);
+        add(own);
+        if (inner.some(item => defs.has(item.key) || item.required) || (!own.urls.length && !own.docs.length))
+          out.unresolved = true;
+      }
+    }
     return out;
   };
   const bodyLines = input.parts.map(part => part.split("\n"));

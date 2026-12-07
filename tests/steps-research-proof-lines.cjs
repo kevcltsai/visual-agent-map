@@ -19,9 +19,9 @@ test('single card lines, zh-TW: every outcome', () => {
   assert.equal(line(o()), '校對：沒有發現問題');
   assert.equal(line(o({ fixed: 2 })), '校對：修正 2 處');
   assert.equal(line(o({ fixed: 2, marked: 1 })), '校對：修正 2 處，1 處無法查證已標示');
-  assert.equal(line(o({ fixed: 2, marked: 1, unreadable: 3 })), '校對：修正 2 處，1 處無法查證已標示，3 個來源讀不到');
+  assert.equal(line(o({ fixed: 2, marked: 1, unreadable: 3 })), '校對：修正 2 處，1 處無法查證已標示，3 個來源沒有核對到');
   assert.equal(line(o({ marked: 1 })), '校對：1 處無法查證已標示');
-  assert.equal(line(o({ unreadable: 2 })), '校對：2 個來源讀不到');
+  assert.equal(line(o({ unreadable: 2 })), '校對：2 個來源沒有核對到');
   assert.equal(line(o({ noSources: true })), '校對：沒有可核對的來源，只檢查前後矛盾與通順');
   assert.equal(line(skip('proof', 'timeout')), '未校對（逾時），筆記已保留');
   assert.equal(line(skip('proof', 'stopped')), '未校對（已停止），筆記已保留');
@@ -46,7 +46,7 @@ test('batch lines give counts, not a line per card; nothing for no proofread car
   setUiLanguage('zh-TW');
   assert.equal(researchProofLine([]), undefined);
   assert.equal(researchProofLine([o(), o(), o()]), '校對：沒有發現問題');
-  assert.equal(researchProofLine([o({ fixed: 2, marked: 1 }), o({ fixed: 1, unreadable: 2 }), o()]), '校對：修正 3 處，1 處無法查證已標示，2 個來源讀不到');
+  assert.equal(researchProofLine([o({ fixed: 2, marked: 1 }), o({ fixed: 1, unreadable: 2 }), o()]), '校對：修正 3 處，1 處無法查證已標示，2 個來源沒有核對到');
   assert.equal(researchProofLine([o({ noSources: true }), o({ noSources: true }), o()]), '校對：2 張沒有可核對的來源，只檢查前後矛盾與通順');
   assert.equal(researchProofLine([skip('proof', 'timeout'), skip('proof', 'budget'), o({ fixed: 1 })]), '校對：修正 1 處，2 張未校對，筆記已保留');
   assert.equal(researchProofLine([skip('fix', 'refused', { fixed: 4 }), o()]), '校對：1 張發現問題但沒有修正，筆記已保留');
@@ -149,7 +149,7 @@ test('the card and progress views name the stage 校對中 (all three languages)
 
 // ---- the consumers --------------------------------------------------------------------------------------------------------
 test('multi-select and 全部研究 research: the notice carries the proof line, as counts', async () => {
-  const h = await harness({ script: { proof: () => ({ checks: [check()], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The tower was built in 1503 by the guild.' }] }) } });
+  const h = await harness({ script: { proof: () => ({ checks: [{ ...check(), kind: 'consistency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The tower was built in 1503 by the guild.' }] }) } });
   h.view.selection = h.view.selection ?? { state: { multiSelected: new Set(), multiSelectMode: false }, exitMultiSelect() {} };
   let web;
   await h.view.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);

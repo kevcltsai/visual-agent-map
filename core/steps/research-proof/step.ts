@@ -148,23 +148,12 @@ export interface NoteProof {
 const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
 
 /**
- * A cut source backs a problem only when the program can see the proofreader's part in it: the numbers the correction brings (those of
- * the problem and the suggestion that the quote does not hold) are all in the text that was included, and there is at least one.
- */
-function coversCut(check: AiCheck, source: ProofSource): boolean {
-  const own = new Set(numbersIn(check.quote));
-  const needed = numbersIn(`${check.problem}\n${check.suggestion}`).filter(number => !own.has(number));
-  const held = new Set(numbersIn(source.text));
-  return needed.length > 0 && needed.every(number => held.has(number));
-}
-
-/**
  * The program's reading of a reply: the checks that survive the quote rule (`reviewAiProof`), at most 12 facts/numbers/citations and 5
  * fluency problems. Evidence decides what a fact, number or citation check may do; contradictions and fluency need none.
  * - unverifiable is kept (the sentence may be marked) only when its citations are all resolved and every one is a source read completely
  *   (at least one), or it cites nothing and the note has sources and all of them were read completely. Else it is not_checked.
- * - problem is kept (the sentence may be changed) only when the reply names at least one source and every source it names was read (or is
- *   cut and `coversCut`), and every citation of the sentence is resolved and read (or cut and `coversCut`). Else it is not_checked.
+ * - problem is kept (the sentence may be changed) only when the reply names at least one source and every source it names, and every
+ *   citation of the sentence (resolved), was read completely; a cut source never backs a mark or a change. Else it is not_checked.
  */
 export function reviewNoteProof(
   raw: RawAiProof,
@@ -186,9 +175,10 @@ export function reviewNoteProof(
     if (verdict !== "ok" && check.kind !== "consistency") {
       const cited = citations.of(check.chapter ?? 1, check.quote);
       const resolved = sourcesOf(cited, sources);
-      const backs = (source: ProofSource | undefined): boolean =>
-        !!source && (source.status === "read" || (verdict === "problem" && source.status === "cut" && coversCut(check, source)));
-      const named = check.sources.map(address => sources.find(source => !!source.url && webUrlKey(source.url) === webUrlKey(address)));
+      const backs = (source: ProofSource | undefined): boolean => source?.status === "read";
+      const named = check.sources.map(address =>
+        sources.find(source => !!source.url && webUrlKey(source.url) === webUrlKey(address))
+      );
       const evidence =
         !cited.unresolved &&
         resolved.every(backs) &&

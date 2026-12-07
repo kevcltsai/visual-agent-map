@@ -36,6 +36,7 @@ import { buildComparisonTable, comparisonColumnHeader, type MapChatComparison } 
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
 import {
   BOOK_WORDS,
+  asksForBook,
   askMinutes,
   askPrefill,
   renderBookAsk,
@@ -3012,13 +3013,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
    */
   askBookFirst(text: string, retry: boolean): boolean {
     this.dropBookAsk();
-    if (
-      retry ||
-      this.bookAnswer ||
-      !BOOK_WORDS.test(text) ||
-      !this.host.startBook ||
-      this.host.hasChapters?.() !== false
-    )
+    if (retry || this.bookAnswer || !asksForBook(text) || !this.host.startBook || this.host.hasChapters?.() !== false)
       return false;
     const turn = this.begin(text, undefined, false, "preparing");
     turn.assistant.bookAsk = { minutes: askMinutes(text) };

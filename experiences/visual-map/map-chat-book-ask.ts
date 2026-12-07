@@ -11,6 +11,10 @@ import { bookStartFit, renderReadingChoice } from "./book-pipeline-start-modal";
 
 /** Words in a sent message that ask for a picture book (zh-TW, zh-CN, en). */
 export const BOOK_WORDS = /圖文書|图文书|繪本|绘本|一本書|一本书|picture\s*book/i;
+/** The owner wants a book made ("做一本書"), not one recommended or explained ("推薦一本書"). */
+const MAKE_WORDS =
+  /做|寫|写|製|制作|編|编|變成|变成|產生|产生|生成|想要|\b(?:make|create|write|turn|build|want|generate)\b/i;
+export const asksForBook = (text: string): boolean => BOOK_WORDS.test(text) && MAKE_WORDS.test(text);
 
 /** What the owner answered before the outline: who the book is for (may be empty) and how long they want to read. */
 export interface BookAnswer {

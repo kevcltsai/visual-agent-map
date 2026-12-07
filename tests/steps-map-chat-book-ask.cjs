@@ -48,6 +48,10 @@ test('statedMinutes: one reliable time is read, anything unsure is not', () => {
 });
 
 // ---- the question ----
+test('asksForBook: a book to make is asked about; a recommendation or a question is not', () => {
+  for (const text of ['我想做一本關於「睡眠」的圖文書，先幫我建大綱', '幫我寫一本書', '我想要一本繪本', 'Make a picture book about sleep']) assert.equal(Ask.asksForBook(text), true, text);
+  for (const text of ['推薦一本書', '圖文書是什麼？', 'What is a picture book?', '做一張表']) assert.equal(Ask.asksForBook(text), false, text);
+});
 test('item 1: a book asked for on a map with no chapters shows the question, no send, no AI call', () => {
   const p = panel();
   assert.equal(ask(p), true);

@@ -1470,3 +1470,18 @@ test('ebook export: only the cards in the book travel; the mind-map share keeps 
   for (const same of [build(run(), 'ebook'), build(run({ leftOut: {} }), 'ebook'), build(run({ ignored: ['c3'] }), 'ebook'), build(run({ leftOut: { c2: 5 } }), 'ebook'), build({ ...run(), v: 2, leftOut: { c2: {} } }, 'ebook'), build(undefined, 'ebook')])
     assert.equal(same.html, asBefore, 'ebook output is the old output');
 });
+
+test('ebook export: an unreadable picture counts as failed only when its card is in the book; the mind-map share counts every card', async () => {
+  const bookRun = leftOut => ({ v: 1, runId: 'r', phase: 'done', status: 'stopped', order: ['a'], globalPlanned: true, attempts: { global: 0 }, revisions: {}, budget: { used: 0, limit: 300 }, revision: 0, startedAt: 'a', phaseStartedAt: 'a', leftOut });
+  const covers = { a: 'Pics/shared.png', b: 'Pics/cover-b.png' };
+  const failedFor = async (unreadable, leftOut, layout) => {
+    const harness = matchMapHarness({ covers, notes: { a: 'Body' }, unreadable });
+    harness.map.bookPipeline = bookRun(leftOut);
+    await harness.prepare();
+    return harness.exporter.assemble({ includeDetail: true, includeImages: true, layout }).failedImages;
+  };
+  assert.equal(await failedFor(['Pics/cover-b.png'], { b: {} }, 'ebook'), 0, 'the failed picture belongs to a card outside the book');
+  assert.equal(await failedFor(['Pics/shared.png'], { b: {} }, 'ebook'), 1, 'the failed picture belongs to a card in the book');
+  assert.equal(await failedFor(['Pics/cover-b.png'], { b: {} }, 'map'), 1, 'the mind-map share holds every card');
+  assert.equal(await failedFor(['Pics/cover-b.png'], {}, 'ebook'), 1, 'nothing left out: counted as before');
+});

@@ -454,12 +454,30 @@ test('rule: a replacement may not add any link, image or embed destination its f
   for (const replace of bad) assert.deepEqual(reasons(one([edit('oven', 'detail', INSTALL, replace)])), ['new-url'], replace);
 });
 
-test('rule: a destination the find already had may stay; a wikilink to a sent card stays', () => {
+test('rule: a paragraph that holds a link, an address or a tag is guarded whole; another paragraph of the same note is still edited', () => {
   const cards = cardsData();
-  cards[1].detail = cards[1].detail.replace(INSTALL, 'Install: 8,000, see [shop](//shop.example/a) and ![p](https://shop.example/p.png).');
-  const result = check([issue('number', [edit('oven', 'detail', 'Install: 8,000, see [shop](//shop.example/a)', 'Install: 8,000, see [shop](//shop.example/a) [[Rent]]')])], { cards }, currentOf(cards));
-  assert.deepEqual(reasons(result), []);
-  assert.equal(result.applied.length, 1);
+  cards[1].detail = cards[1].detail.replace('Delivery 3,500 and install 8,000.', [
+    'Inline [a](https://good.example/x) paragraph with 3,500.', '',
+    'Bare https://good.example/y address with 3,500.', '',
+    '[r]: https://good.example/z', '',
+    'Auto <https://good.example/w> link with 3,500.', '',
+    'Tag <b>bold</b> with 3,500.', '',
+    'Plain paragraph: delivery 3,500 and install 8,000.'
+  ].join('\n'));
+  const current = currentOf(cards);
+  const touch = [['good.example/x', 'other.example/x'], ['good.example/y', 'other.example/y'], ['good.example/z', 'other.example/z'], ['good.example/w', 'other.example/w'], ['Tag', 'Label'], ['Inline', 'Line']];
+  for (const [find, replace] of touch) assert.deepEqual(reasons(one([edit('oven', 'detail', find, replace)], { cards }, current)), ['protected'], find);
+  const ordinary = one([edit('oven', 'detail', 'Plain paragraph: delivery 3,500', 'Plain paragraph: freight 3,500')], { cards }, current);
+  assert.deepEqual(reasons(ordinary), []);
+  assert.equal(ordinary.cards.length, 1);
+});
+
+test('rule: a replacement may not carry a URL or a link, not even one of a scheme or form the find had', () => {
+  const cards = cardsData();
+  cards[1].detail = cards[1].detail.replace('Delivery 3,500 and install 8,000.', 'Plain https://good.example/y address.\n\nOther 3,500 and install 8,000.');
+  const current = currentOf(cards);
+  for (const replace of ['Other 3,500 see https://second.example/q', 'Other 3,500 see [a](https://good.example/y)', 'Other 3,500 see https://good.example/y'])
+    assert.equal(one([edit('oven', 'detail', 'Other 3,500', replace)], { cards }, current).listed.length, 1, replace);
 });
 
 test('rule: edits that touch are listed (overlap); a gap between them is fine', () => {
@@ -472,20 +490,14 @@ test('rule: edits that touch are listed (overlap); a gap between them is fine', 
 
 test('rule: text that joins with its surroundings is checked on the assembled field (](, ]:, ![, ][, <, //)', () => {
   const cards = cardsData();
-  cards[1].detail = cards[1].detail.replace('Delivery 3,500 and install 8,000.', 'Delivery [note]x 3,500 and a <b>bold</b> install 8,000.');
+  cards[1].detail = cards[1].detail.replace('Delivery 3,500 and install 8,000.', 'Delivery [note]x 3,500 and install 8,000.');
   const current = currentOf(cards);
-  const joined = [['x 3,500', '(3,500)'], ['x 3,500', ': 3,500'], ['x 3,500', '[1] 3,500']];
-  for (const [find, replace] of joined) {
+  for (const [find, replace] of [['x 3,500', '(3,500)'], ['x 3,500', ': 3,500'], ['x 3,500', '[1] 3,500']]) {
     const result = one([edit('oven', 'detail', find, replace)], { cards }, current);
     assert.equal(result.cards.length, 0, replace);
     assert.equal(result.listed.length, 1, replace);
   }
-  // The same note with old content the pass leaves alone (a bare <b> tag): re-writing the tag is refused (no angle bracket in a replacement), a prose fix beside it is applied and the old < is not counted as new.
-  const fine = one([edit('oven', 'detail', 'and a <b>bold</b> install', 'and a <b>bold</b> setup')], { cards }, current);
-  assert.deepEqual(reasons(fine), ['new-url']);
-  const plainFix = one([edit('oven', 'detail', 'install 8,000.', 'setup 8,000.')], { cards }, current);
-  assert.deepEqual(reasons(plainFix), []);
-  assert.equal(plainFix.cards.length, 1);
+  assert.deepEqual(reasons(one([edit('oven', 'detail', 'install 8,000.', 'setup 8,000.')], { cards }, current)), []);
 });
 
 test('rule: a wiki link target must be a whole title: no heading, path, embed or web target', () => {

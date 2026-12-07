@@ -31,6 +31,8 @@ const FOOTNOTE_DEFINITION = /^[ \t]{0,3}\[\^[^\]\s]+\]:/;
 const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-{2,})[ \t]*$/;
 const RULE_LINE = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const PLAIN_TEXT_LINE = /^(?![ \t]*(?:>|\||[-*+][ \t]|\d{1,9}[.)][ \t]|$))/;
+const FOOTNOTE_DEFINITION_HEAD = /\[\^[^\]\s]+\]:/g;
+const LINKED_PARAGRAPH = /\]\(|\]:|<[A-Za-z/]|\/\/|www\.|(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:(?=\S)/i;
 const INLINE_CODE = /(`+)(?!`)(?:(?!\1)[^\n])+?(?<!`)\1(?!`)/g;
 /** Sections the system writes or keeps: Sources and the update log (also Research notes). Their text is never shown or changed. */
 const SYSTEM_SECTION =
@@ -128,6 +130,19 @@ export function scanProofText(source: string): FieldScan {
     }
   });
   closeSection(source.length);
+  // A paragraph (text between blank lines) that holds a link, an address or a tag is guarded whole: no edit touches any part of it.
+  let paragraph: { start: number; end: number; text: string[] } | null = null;
+  const closeParagraph = (): void => {
+    if (paragraph && LINKED_PARAGRAPH.test(paragraph.text.join("\n").replace(FOOTNOTE_DEFINITION_HEAD, "")))
+      guarded.push([paragraph.start, paragraph.end]);
+    paragraph = null;
+  };
+  for (const { start, end, line } of lines) {
+    if (!line.trim()) closeParagraph();
+    else if (paragraph) Object.assign(paragraph, { end, text: [...paragraph.text, line] });
+    else paragraph = { start, end, text: [line] };
+  }
+  closeParagraph();
   return { guarded, structure, system, coreEnd };
 }
 
@@ -281,19 +296,19 @@ const isSubset = <T>(inner: ReadonlySet<T>, outer: ReadonlySet<T>): boolean =>
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, index) => item === b[index]);
 
-const OWN_CONSTRUCTS = [/!?\[\[[^\]\n]*\]\]/g, /!?\[[^\]\n]*\]\([^)\n]*\)/g, /\[\^[^\]\s]+\]/g];
+const OWN_CONSTRUCTS = [/!?\[\[[^\]\n]*\]\]/g, /\[\^[^\]\s]+\]/g];
 const FORBIDDEN_IN_PROSE = /[[\]<>\\`]|\/\/|www\./i;
 const ENTITY = /&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9a-fA-F]+);/;
-const SCHEME = /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:(?=\S)/g;
+const SCHEME = /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:(?=\S)/;
 /** Characters whose count in a text may not grow: each one can open a link, an image, a reference or a tag. */
 const COUNTED = ["](", "]:", "![", "][", "<", "//"];
 const occurrences = (text: string, token: string): number => text.split(token).length - 1;
 
 /**
- * A replacement changes prose only. Each link construct of `find` (wiki link, inline link, footnote mark, web address) may
- * stand once in `replace` for each time `find` has it; a wiki link whose whole target is a title of this run may be new.
- * What is left may hold no bracket, angle bracket (except `<` or `>` before a digit or space, not at a line start), backslash,
- * backtick, `//`, `www.`, entity, or a `scheme:` that `find` did not have. A plain colon (`10:30`, `Note: x`) stays fine.
+ * A replacement changes prose only. Each wiki link and footnote mark of `find` may stand once in `replace` for each time
+ * `find` has it; a wiki link whose whole target is a title of this run may be new. What is left may hold no bracket, angle
+ * bracket (except `<` or `>` before a digit or space, not at a line start), backslash, backtick, `//`, `www.`, entity or
+ * `scheme:` followed by text, so no replacement carries a link or an address. A plain colon (`10:30`, `Note: x`) stays fine.
  */
 function newSyntax(find: string, replace: string, titles: ReadonlySet<string>): ProofListReason | null {
   let rest = replace;
@@ -303,7 +318,6 @@ function newSyntax(find: string, replace: string, titles: ReadonlySet<string>): 
     if (at >= 0) rest = rest.slice(0, at) + rest.slice(at + piece.length);
   };
   for (const pattern of OWN_CONSTRUCTS) for (const match of find.matchAll(pattern)) take(match[0]);
-  for (const match of findUrls(find)) take(match.raw);
   rest = rest.replace(/(?<!!)\[\[([^\]\n|]*)(?:\|([^\]\n]*))?\]\]/g, (whole, target: string, alias?: string) =>
     titles.has(target) ? (alias ?? "") : whole
   );
@@ -314,7 +328,7 @@ function newSyntax(find: string, replace: string, titles: ReadonlySet<string>): 
     .map(line => line.replace(/(?<=.)[<>](?=[\d ])/g, ""))
     .join("\n");
   if (FORBIDDEN_IN_PROSE.test(prose) || ENTITY.test(prose)) return "new-url";
-  for (const match of prose.matchAll(SCHEME)) if (!find.includes(match[0])) return "new-url";
+  if (SCHEME.test(prose)) return "new-url";
   return null;
 }
 

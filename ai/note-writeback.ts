@@ -746,6 +746,26 @@ export function composeWriteback(raw: WritebackInput): WritebackResult {
   return { ok: true, detail, record: { inserts: [], kept: [detail] } };
 }
 
+/**
+ * The Detail with one more line at the end of its update-log section (the section is added at the end when it is missing),
+ * in the list style and the folded callout the old lines use. `text` is one line the caller wrote: no old or new value of a change.
+ */
+export function appendUpdateLog(
+  detail: string,
+  input: { template: DetailTemplate; language: NoteLanguage; now: Date; text: string }
+): string {
+  // A Detail with CRLF line ends is worked on as LF and put back as CRLF, so the section it rewrites does not end up with both.
+  const crlf = detail.includes("\r\n");
+  const source = crlf ? detail.replace(/\r\n/g, "\n") : detail;
+  const classify = classifier(input.template, input.language);
+  const view = scan(source, classify);
+  const heading = logHeadingName(input.template, input.language);
+  const oldLines = logLines(view, classify.logKey);
+  const line = `${logMarker(oldLines)}${formatDate(input.now)}\u3000${input.text.replace(/\s+/g, " ").trim()}`;
+  const out = withLogLines(source, view, classify.logKey, heading, input.language, existing => [...existing, line]);
+  return crlf ? out.replace(/\n/g, "\r\n") : out;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Backup
 

@@ -329,6 +329,13 @@ test('planBatch guard: two annotations that together form a picture are written 
   assert.equal(split.next.includes('\\!['), true);
 });
 
+test('the controller gives only the instructions as typed words: an address in the annotated note text is not given', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../experiences/markdown-context/annotations/controller.ts'), 'utf8');
+  const call = /mediaGiven\(([\s\S]*?)\[doc\]/.exec(source)[1];
+  assert.match(call, /item\.instruction/);
+  assert.doesNotMatch(call, /item\.text/);
+});
+
 // ---- the store -----------------------------------------------------------------------------------------------------------
 function memoryAdapter(files = {}) {
   const writes = [];

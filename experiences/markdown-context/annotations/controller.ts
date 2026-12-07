@@ -948,9 +948,9 @@ function settle(
       return target.kind === "text" ? range : tableAt(doc, range.from);
     },
     clean,
-    // The user's words (instructions, annotated text) count as typed; the note counts by its live pictures.
+    // Only the instructions are typed words; the annotated text is note text, and the note counts by its live pictures.
     mediaGiven(
-      list.flatMap(item => [item.instruction, item.text]),
+      list.map(item => item.instruction),
       [doc]
     )
   );

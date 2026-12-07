@@ -36,6 +36,7 @@ import { ringMembers } from "./image-ring";
 import { type Note, type NotePatch, topicAppearanceValues, type TopicAppearanceChange } from "../../repository";
 import { intakeAiMarkdown, intakeAiMarkdownChecked } from "../../ai/markdown-intake";
 import { guardEditedRange, guardGivenMedia } from "../../ai/markdown-neutralize";
+import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import {
   readAiLocked,
   resolveHypothesisWrite,
@@ -375,7 +376,7 @@ export class ChatActionWriter {
         // Its leaning and strength go in the same creation (initial values), not a write after it.
         await this.ports.addNode(
           parent,
-          action.title,
+          sanitizeGeneratedTitle(action.title),
           !run.deferRebuild,
           false,
           action.topicKind ?? "topic",
@@ -449,7 +450,7 @@ export class ChatActionWriter {
               scoped,
               liveMap,
               nodeId,
-              action.content,
+              guardGivenMedia(action.content, given, current.note.prompt),
               current.note.prompt,
               stamp,
               stillCurrent,
@@ -549,7 +550,7 @@ export class ChatActionWriter {
         const written = await this.ports.noteChange(
           node,
           action.kind === "rename_topic"
-            ? { title: action.title }
+            ? { title: sanitizeGeneratedTitle(action.title) }
             : action.kind === "update_summary"
               ? { summary: guardGivenMedia(action.summary, given) }
               : { detail }

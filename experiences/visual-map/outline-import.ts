@@ -134,8 +134,8 @@ export function sanitizeOutlineDraft(markdown: string): string {
       const heading = HEADING.exec(line);
       if (!heading) return line;
       const title = outlineTitle((heading[2] ?? "").replace(/(^|[ \t]+)#+[ \t]*$/, ""));
-      if (!titleProblem(title)) return line;
-      return `${heading[1]} ${sanitizeGeneratedTitle(title)}`;
+      const safe = sanitizeGeneratedTitle(title);
+      return safe === title ? line : `${heading[1]} ${safe}`;
     })
     .join("\n");
 }

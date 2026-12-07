@@ -14,12 +14,15 @@ import { createScaleControl } from "../viewer/scale-control";
 import {
   CREDIT_LINE,
   DIAGRAM_LINE,
+  FIGURE_FLOOR,
+  PHOTO_FLOOR,
   buildTree,
   foldSources,
   formatChapterNumber,
   groupLeads,
   readerBookKind,
   sameAsTitle,
+  shrunkPictureWidth,
   stripChapterPrefix,
   type Fold
 } from "./book";
@@ -880,6 +883,38 @@ export function startEbook(doc: Document): void {
     const at = anchors.findIndex(item => item.id === id);
     return at < 0 ? -1 : anchorPages[at];
   };
+  /**
+   * 圖集 and 圖解書 only: a picture whose group (picture, caption lines, text) is taller than a page is shrunk just enough for the
+   * group to fit, as long as it stays above the floor (60% of the screen width for a photo, 80% for a chart or figure; on a
+   * desktop the reading column stands for the screen). Below the floor the picture keeps its size and the text moves or splits.
+   */
+  function fitGroups(flow: HTMLElement, pageH: number): void {
+    const leads = Array.from(flow.querySelectorAll<HTMLElement>("[data-eb-group]")).filter(
+      el => el.previousElementSibling?.getAttribute("data-eb-group") !== el.getAttribute("data-eb-group")
+    );
+    for (const lead of leads) lead.style.removeProperty("--eb-pic-w");
+    const pad = parseFloat(view.getComputedStyle(flow).paddingLeft) + parseFloat(view.getComputedStyle(flow).paddingRight);
+    const reference = narrow() ? view.innerWidth : flow.getBoundingClientRect().width - pad;
+    for (const lead of leads) {
+      const id = lead.getAttribute("data-eb-group");
+      let last: Element = lead;
+      while (last.nextElementSibling?.getAttribute("data-eb-group") === id) last = last.nextElementSibling;
+      const pic = lead.matches("svg") ? lead : lead.querySelector("img, svg");
+      if (!pic) continue;
+      const box = pic.getBoundingClientRect();
+      const extent = last.getBoundingClientRect().bottom - lead.getBoundingClientRect().top;
+      let ratio = 0;
+      if (pic instanceof HTMLImageElement) ratio = pic.naturalHeight > 0 ? pic.naturalWidth / pic.naturalHeight : 0;
+      else if (pic instanceof SVGSVGElement && pic.viewBox.baseVal.height > 0)
+        ratio = pic.viewBox.baseVal.width / pic.viewBox.baseVal.height;
+      // A picture held by its maximum height is narrower than its box: what is shown is the box's height at its own ratio.
+      const shownW = ratio > 0 ? Math.min(box.width, box.height * ratio) : 0;
+      const shownH = ratio > 0 ? shownW / ratio : 0;
+      const floor = lead.matches("p.vam-picture-paragraph, figure.eb-fig") ? PHOTO_FLOOR : FIGURE_FLOOR;
+      const width = shrunkPictureWidth(shownH, ratio, extent - pageH + 1, floor, reference);
+      if (width !== null) lead.style.setProperty("--eb-pic-w", `${width}px`);
+    }
+  }
   function measure(): void {
     if (!flow) return;
     const style = view.getComputedStyle(pagesEl);
@@ -888,6 +923,7 @@ export function startEbook(doc: Document): void {
     const height = Math.max(pagesEl.clientHeight - padTop - padBottom, 120);
     flow.style.setProperty("--eb-page-h", `${height}px`);
     pageWidth = Math.max(flow.getBoundingClientRect().width, 1);
+    if (bookKind) fitGroups(flow, height);
     pages = paginate(flow, height, padBottom);
     pageCount = pages.length;
     anchorPages = anchors.map(anchor => pageOf(anchor.el.classList.contains("eb-sub") ? anchor.focus : anchor.el));

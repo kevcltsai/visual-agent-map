@@ -191,6 +191,12 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb[data-eb-kind="atlas"] .eb-cover-img { object-fit: contain; }
 .eb[data-eb-kind="atlas"] .eb-next-img { height: auto; max-height: calc(var(--eb-page-h, 60vh) * 0.4); object-fit: contain; }
 
+/* A 圖集 or 圖解書 picture may be narrowed by the reader (--eb-pic-w, set by main.ts) so that its text fits its page. */
+.eb[data-eb-kind] .eb-fig img { width: var(--eb-pic-w, 100%); }
+.eb[data-eb-kind] .eb-prose p.vam-picture-paragraph > img { width: var(--eb-pic-w, auto); }
+.eb[data-eb-kind] .eb-prose .vam-figure { width: var(--eb-pic-w, 100%); }
+.eb[data-eb-kind] .eb-prose svg.pele[style*="--eb-pic-w"], .eb[data-eb-kind] .eb-prose [style*="--eb-pic-w"] svg.pele { width: var(--eb-pic-w); }
+
 /* ---- end matter */
 .eb-end { padding-top: 40px; }
 .eb-end-title { margin: 0; font-size: 2em; line-height: 1.3; outline: none; }

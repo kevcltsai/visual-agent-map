@@ -137,6 +137,22 @@ export function groupLeads(prose: HTMLElement, nextId: () => string): void {
   }
 }
 
+/** The smallest share of the reference width (the screen on a phone, the reading column on a desktop) a picture may be shrunk to so that its text fits its page. */
+export const PHOTO_FLOOR = 0.6;
+/** The same for a chart or a drawn figure, whose small text must stay readable. */
+export const FIGURE_FLOOR = 0.8;
+
+/**
+ * The width a picture needs so that its group (picture, caption lines, text) is `excess` pixels shorter: its shown height
+ * `shownH` shrinks by `excess`, the width follows the aspect ratio. Null when no shrink is needed, when it would go below
+ * `floor * reference`, or when a number is not usable: then the text moves or splits instead and the picture keeps its size.
+ */
+export function shrunkPictureWidth(shownH: number, ratio: number, excess: number, floor: number, reference: number): number | null {
+  if (!(excess > 0) || !(shownH > 0) || !(ratio > 0) || !(reference > 0)) return null;
+  const width = (shownH - excess) * ratio;
+  return width >= floor * reference ? Math.floor(width) : null;
+}
+
 export interface BookTree {
   byId: Map<string, EbookNode>;
   root: EbookNode | null;

@@ -60,7 +60,7 @@ test('reader: only `ai-locked: true` locks; anything else reads as unlocked', ()
   for (const value of [undefined, false, 'true', 1, null]) assert.equal(values.readAiLocked({ 'ai-locked': value }), false, String(value));
 });
 
-async function harness(titles = ['A', 'B'], plugin = {}) {
+async function harness(titles = ['A', 'B'], plugin = {}, modalBase = null) {
   const { repo, app, contents } = fixture('zh-TW');
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -92,7 +92,7 @@ async function harness(titles = ['A', 'B'], plugin = {}) {
   });
   repo.settings = host.settings;
   const modals = [];
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: class { constructor(app) { this.app = app; } open() { modals.push(this); } close() {} } } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: modalBase ? class extends modalBase { open() { modals.push(this); super.open(); } } : class { constructor(app) { this.app = app; } open() { modals.push(this); } close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.armHighlightFade = () => {}; // the 5 s fade is not under test here
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
@@ -1085,8 +1085,8 @@ test('A5: a locked card says "Locked" in words next to the lock icon; an unlocke
 
 // ---- packet 1-ii: title suggestion on a card (apply / keep go through the rename path; locked and stale rows are refused) ----
 const SUGGESTED = { title: 'Better A', reason: 'The run found the claim does not hold.', for: 'A' };
-async function suggestedHarness(titles = ['A', 'B']) {
-  const h = await harness(titles);
+async function suggestedHarness(titles = ['A', 'B'], modalBase = null) {
+  const h = await harness(titles, {}, modalBase);
   for (const n of h.nodes) await h.repo.updateNote(n.path, { titleSuggestion: { ...SUGGESTED, for: h.view.notes.get(n.id)?.title ?? n.title } });
   await h.view.hydrate();
   h.rowOf = (node, extra = {}) => { const note = h.view.notes.get(node.id); return { kind: 'rename', targetId: node.id, reason: SUGGESTED.reason, title: SUGGESTED.title, basis: { targetTitle: note.title, targetParentId: node.parentId ?? null }, ...extra }; };
@@ -1176,7 +1176,7 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
   const [a] = h.nodes;
   await h.repo.updateNote(a.path, { titleSuggestion: undefined });
   await h.view.hydrate();
-  const original = h.raw(a);
+  const original = h.raw(a), before = await h.repo.readNote(a.path);
   h.view.mapStyle = async () => ({ style: undefined }); h.view.noteStyles = { folder: () => 'Styles' };
   h.reply.titleSuggestion = { title: SUGGESTED.title, reason: SUGGESTED.reason };
   const handle = await h.view.runAgent(a, undefined, undefined, { task: 'go', ...research });
@@ -1201,7 +1201,43 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
   assert.equal(h.view.titleSuggestionCards().length, 1, 'undoing the edit shows it again');
   await h.view.history.undo().undo(); // the research itself
   const note = await h.repo.readNote(a.path);
-  assert.equal(note.titleSuggestion, undefined); assert.equal(note.title, 'A'); assert.equal(note.summary, (await h.repo.readNote(a.path)).summary);
+  assert.equal(note.titleSuggestion, undefined); assert.equal(note.title, 'A'); assert.equal(note.summary, before.summary, 'summary is back to its value before the run'); assert.equal(note.detail, before.detail, 'detail is back to its value before the run');
   assert.notEqual(h.raw(a), undefined); assert.equal(h.raw(a).includes('AI summary'), false, 'the research text is gone: ' + original.length);
   h.reply.titleSuggestion = undefined;
+});
+
+// ---- packet 1-ii review fixes: the real wiring (window opened from the view, a real card button into the note write) ----
+test('1-ii real wiring: the view opens the rename window; Apply renames one card, Keep drops the suggestion of another, each written to its note', async () => {
+  const h = await suggestedHarness(['A', 'B', 'C'], dom.makeModal());
+  const [a, b, c] = h.nodes;
+  h.view.openTitleSuggestions();
+  assert.equal(h.modals.length, 1, 'the view opened the window');
+  const modal = h.modals[0];
+  assert.equal(modal.titleEl.text, t('ui.title_suggestions'));
+  const rows = dom.findAll(modal.contentEl, i => dom.hasCls(i, 'vam-proposal'));
+  assert.equal(rows.length, 3);
+  const buttonOf = (row, cls) => dom.find(row, i => i.tag === 'button' && dom.hasCls(i, cls));
+  buttonOf(rows[0], 'vam-structure-apply').click(); await dom.tick(); await dom.tick(); await dom.tick();
+  buttonOf(rows[1], 'vam-structure-keep').click(); await dom.tick(); await dom.tick(); await dom.tick();
+  const na = await h.repo.readNote(a.path), nb = await h.repo.readNote(b.path), nc = await h.repo.readNote(c.path);
+  assert.equal(na.title, 'Better A'); assert.equal(na.titleSuggestion, undefined);
+  assert.equal(nb.title, 'B'); assert.equal(nb.titleSuggestion, undefined, 'Keep drops the suggestion and leaves the title');
+  assert.equal(nc.title, 'C'); assert.equal(nc.titleSuggestion?.title, SUGGESTED.title, 'the untouched row keeps its suggestion');
+  assert.equal(buttonOf(rows[0], 'vam-structure-apply').disabled, true); assert.equal(buttonOf(rows[1], 'vam-structure-keep').disabled, true);
+  assert.equal(buttonOf(rows[2], 'vam-structure-apply').disabled, false);
+  modal.close();
+  assert.equal(h.view.structureReviewWindow, null, 'closing the window releases it');
+});
+
+test('1-ii real wiring: the card Apply and Keep buttons write the note through the view (no stub between the click and the write)', async () => {
+  const h = await suggestedHarness(['A', 'B']);
+  const [a, b] = h.nodes;
+  const paint = node => { const card = dom.element('card'); h.view.paintTitleSuggestion(card, node, h.view.notes.get(node.id), h.view.notes.get(node.id).titleSuggestion); return card; };
+  const settle = async check => { for (let i = 0; i < 200; i++) { if (await check()) return; await dom.tick(); } assert.fail('the write did not land'); };
+  const clickIn = (card, label) => dom.find(card, i => i.tag === 'button' && i.text === label).click();
+  clickIn(paint(a), t('ui.structure_review_apply')); await settle(async () => { const n = await h.repo.readNote(a.path); return n.title === 'Better A' && !n.titleSuggestion; });
+  const na = await h.repo.readNote(a.path);
+  assert.equal(na.titleSuggestion, undefined); assert.equal(h.view.history.canUndo, true, 'one undoable change');
+  clickIn(paint(b), t('ui.title_suggestion_keep')); await settle(async () => (await h.repo.readNote(b.path)).titleSuggestion === undefined);
+  assert.equal((await h.repo.readNote(b.path)).title, 'B');
 });

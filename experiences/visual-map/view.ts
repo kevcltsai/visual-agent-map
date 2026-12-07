@@ -1895,8 +1895,8 @@ export class VisualAgentMapView extends ItemView {
   private disclosureSeq = 0;
   private backgroundEpoch = 0;
   private structureReviewWindow: StructureReviewModal | null = null;
-  /** Maps whose title-suggestion bar was closed in this session; it comes back after a reload (it is derived from the notes). */
-  private titleSuggestionBarClosed = new Set<string>();
+  /** Per map: the suggestions that were waiting when its title-suggestion bar was closed in this session. A new one brings the bar back, and so does a reload (the bar is derived from the notes). */
+  private titleSuggestionBarClosed = new Map<string, Set<string>>();
   private outlineStarting: AbortController | null = null;
   /** The AI structure review that hid its window. The view owns it: Stop, the result and the highlights. */
   private structureReviewTask: {
@@ -5388,10 +5388,15 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     // Derived from the notes, so it returns after a reload; not while Research All holds the map or in a presentation.
-    const waiting = this.titleSuggestionCards().length;
+    const waitingCards = this.titleSuggestionCards();
+    const waiting = waitingCards.length;
+    const waitingKeys = waitingCards.map(
+      ({ node, suggestion }) => `${node.id}\n${suggestion.title}\n${suggestion.reason}`
+    );
+    const closedKeys = this.titleSuggestionBarClosed.get(this.path);
     if (
       waiting >= 2 &&
-      !this.titleSuggestionBarClosed.has(this.path) &&
+      (!closedKeys || waitingKeys.some(key => !closedKeys.has(key))) &&
       !this.presentation &&
       this.outlineImportTarget().map === "editable" &&
       !this.researchAllRuns.isRunning(this.researchAllKey())
@@ -5404,7 +5409,7 @@ export class VisualAgentMapView extends ItemView {
         review: { label: t("ui.title_suggestions_view_0", waiting), open: () => this.openTitleSuggestions() },
         onDismiss: () => {
           if (this.closed || this.path !== path) return;
-          this.titleSuggestionBarClosed.add(path);
+          this.titleSuggestionBarClosed.set(path, new Set(waitingKeys));
           this.render();
         }
       });
@@ -5465,7 +5470,7 @@ export class VisualAgentMapView extends ItemView {
       this.plugin.topicRuns.hasTask(path) ||
       !!this.plugin.researchProgress?.get(path) ||
       this.plugin.topicRuns.chartJobs.has(path) ||
-      !!this.plugin.expansionBatches.get(path) ||
+      this.plugin.expansionBatches.get(path)?.status === "running" ||
       !!this.plugin.quickExpandPending?.has(path) ||
       this.startingTasks.has(path) ||
       this.plugin.expansionBatches.get(this.multiResearchKey())?.status === "running" ||
@@ -16289,7 +16294,7 @@ export class VisualAgentMapView extends ItemView {
       !(this.inlineName?.target === "card" && this.inlineName.id === node.id) &&
       !research &&
       !active &&
-      !batch &&
+      batch?.status !== "running" &&
       !this.titleSuggestionLocked(node, note) &&
       !this.titleSuggestionBusy(node)
     )

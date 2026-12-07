@@ -5231,7 +5231,8 @@ integrationTest('1-ii card: a pending title suggestion shows between the title a
   const kids = c.card.children, at = predicate => kids.findIndex(k => predicate(k) || dom.find(k, predicate));
   const blockAt = kids.indexOf(c.block);
   const summaryAt = at(i => i.text === 'A summary');
-  assert.ok(blockAt >= 0 && (summaryAt < 0 || blockAt < summaryAt), `the block sits before the summary (block ${blockAt}, summary ${summaryAt})`);
+  assert.ok(summaryAt >= 0, 'the summary is drawn');
+  assert.ok(blockAt >= 0 && blockAt < summaryAt, `the block sits before the summary (block ${blockAt}, summary ${summaryAt})`);
   assert.equal(tsCard({ notes: { fact: { titleSuggestion: undefined } } }).block, undefined, 'no suggestion, no block');
   assert.equal(tsCard({ notes: { fact: { titleSuggestion: { title: 'Old', reason: 'r', for: 'Earlier title' } } } }).block, undefined, 'a suggestion made for another title is not shown');
 });
@@ -5280,4 +5281,33 @@ integrationTest('1-ii status bar: appears at two waiting suggestions, not at one
   const three = tsBar();
   assert.match(dom.texts(three.bar()).join('|'), /3 card titles do not match/);
   assert.equal(tsReview(tsBar({ setup: view => { view.researchAllRuns.isRunning = () => true; } }).bar()), undefined, 'Research All holds the map: no bar');
+});
+integrationTest('1-ii card: a finished expansion batch (completed or stopped) leaves the suggestion shown and applicable; a running one hides it and makes it stale', () => {
+  const batchOf = status => view => { view.plugin.expansionBatches.set('fact.md', { parentPath: 'fact.md', total: 2, succeeded: status === 'completed' ? 2 : 1, abandoned: false, runningPaths: [], queuedPaths: [], failures: [], failedPaths: [], status }); };
+  for (const status of ['completed', 'stopped']) {
+    const c = tsCard({ setup: batchOf(status) });
+    assert.ok(c.block, `${status} batch: the block is shown`);
+    const row = { kind: 'rename', targetId: 'fact', title: 'New fact', reason: 'Why fact.', basis: { targetTitle: 'FACT', targetParentId: null } };
+    assert.equal(c.view.titleSuggestionStale(row), null, `${status} batch: applicable`);
+    assert.equal(c.view.titleSuggestionCards().length, 3);
+  }
+  const running = tsCard({ setup: batchOf('running') });
+  assert.equal(running.block, undefined, 'a running batch hides it');
+  assert.equal(running.view.titleSuggestionStale({ kind: 'rename', targetId: 'fact', title: 'New fact', reason: 'Why fact.', basis: { targetTitle: 'FACT', targetParentId: null } }), load('i18n.ts').translate('en', 'ui.ai_running_ai'), 'a running batch makes the row stale');
+});
+integrationTest('1-ii status bar: closing hides it only for the suggestions waiting then; another card or a new suggestion for the same card brings it back', () => {
+  const t0 = tsBar({ notes: { other: { titleSuggestion: undefined } } });
+  const shown = t0.bar();
+  dom.find(shown, i => i.tag === 'button' && i.text === '×').click();
+  assert.equal(tsReview(t0.bar()), undefined, 'closed: hidden while the same two wait');
+  t0.view.notes.get('hyp').titleSuggestion = undefined;
+  assert.equal(tsReview(t0.bar()), undefined, 'fewer waiting: still hidden');
+  t0.view.notes.set('hyp', { ...t0.view.notes.get('hyp'), titleSuggestion: { title: 'New hyp', reason: 'Why hyp.', for: 'HYP' } });
+  assert.equal(tsReview(t0.bar()), undefined, 'the same suggestion again: still hidden');
+  t0.view.notes.set('other', { ...t0.view.notes.get('other'), titleSuggestion: { title: 'New other', reason: 'Why other.', for: 'OTHER' } });
+  assert.ok(tsReview(t0.bar()), 'another card now waits: the bar is back');
+  const t1 = tsBar({ notes: { other: { titleSuggestion: undefined } } });
+  dom.find(t1.bar(), i => i.tag === 'button' && i.text === '×').click();
+  t1.view.notes.set('fact', { ...t1.view.notes.get('fact'), titleSuggestion: { title: 'A newer title', reason: 'Another reason.', for: 'FACT' } });
+  assert.ok(tsReview(t1.bar()), 'a new suggestion for the same card brings the bar back');
 });

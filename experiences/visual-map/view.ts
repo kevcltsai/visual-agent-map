@@ -4726,6 +4726,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.path !== path) {
       this.dropFailedMergeDraft();
       this.dropBookReviewSession();
+      this.dropBookOwnerLength();
       this.cancelPendingRefresh();
       this.dropCanvasInteractionModes();
       this.hiddenAnchors.clear();
@@ -7126,6 +7127,7 @@ export class VisualAgentMapView extends ItemView {
       this.map = null;
       this.path = "";
       this.dropBookReviewSession();
+      this.dropBookOwnerLength();
       if (this.deletedMap?.path !== file.path) this.history.clear();
       this.render();
     } else this.changed(file);
@@ -22247,6 +22249,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** A save of a chapter note of the open book: its box may have been ticked or unticked. */
   private onBookNoteModified(path: string): void {
+    this.refreshBookOwnerLength(path);
     const read = this.map ? readBookPipeline(this.map) : null;
     if (!read || read.kind !== "usable" || read.data.phase !== "gate2") return;
     const id = this.map?.nodes.find(node => node.path === path)?.id;
@@ -22401,35 +22404,49 @@ export class VisualAgentMapView extends ItemView {
     const map = this.map;
     const root = map?.nodes.find(node => !node.parentId);
     if (!map || !root || !data.lengthPlan || data.phase !== "gate1" || !data.planReview) return undefined;
-    const key = `${this.path}|${data.runId}|${data.lengthPlan.round}`;
+    const key = `${this.path}|${root.path}|${data.runId}|${data.lengthPlan.round}`;
     if (this.bookOwnerLength?.key !== key) {
-      if (this.bookOwnerLengthLoading !== key) {
-        this.bookOwnerLengthLoading = key;
-        void this.plugin
-          .readBookCardForChat(root.path)
-          .then(
-            card => {
-              this.bookOwnerLength = {
-                key,
-                value: effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)).length
-              };
-            },
-            () => {
-              this.bookOwnerLength = { key, value: undefined };
-            }
-          )
-          .finally(() => {
-            this.bookOwnerLengthLoading = null;
-            if (!this.closed) this.render();
-          });
-      }
+      if (this.bookOwnerLengthLoading !== key) this.loadBookOwnerLength(key, root.path);
       return undefined;
     }
     const parents = new Map(map.nodes.map(node => [node.id, node.parentId]));
     return lengthSummary(data, id => parents.get(id), this.bookOwnerLength.value);
   }
+  /**
+   * Reads the owner's chapter length from the root note and draws again when it arrives. A failed read still lets the block be drawn
+   * (without the owner's limit). A newer read (`bookOwnerLengthGen`) or a dropped cache makes an older answer void.
+   */
+  private loadBookOwnerLength(key: string, rootPath: string): void {
+    const gen = ++this.bookOwnerLengthGen;
+    this.bookOwnerLengthLoading = key;
+    const settle = (value: string | undefined): void => {
+      if (gen === this.bookOwnerLengthGen) this.bookOwnerLength = { key, value };
+    };
+    void this.plugin
+      .readBookCardForChat(rootPath)
+      .then(card => settle(effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)).length))
+      .catch(() => settle(undefined))
+      .finally(() => {
+        if (gen !== this.bookOwnerLengthGen) return;
+        this.bookOwnerLengthLoading = null;
+        if (!this.closed) this.render();
+      });
+  }
+  /** The map or the run it was read for is gone: the next draw reads again. */
+  private dropBookOwnerLength(): void {
+    this.bookOwnerLengthGen++;
+    this.bookOwnerLength = null;
+    this.bookOwnerLengthLoading = null;
+  }
+  /** The root note was saved: the owner's chapter length may have changed. The old number stays on screen until the new one is read. */
+  private refreshBookOwnerLength(path: string): void {
+    const key = this.bookOwnerLengthLoading ?? this.bookOwnerLength?.key;
+    const root = this.map?.nodes.find(node => !node.parentId);
+    if (key !== undefined && root?.path === path) this.loadBookOwnerLength(key, path);
+  }
   private bookOwnerLength: { key: string; value: string | undefined } | null = null;
   private bookOwnerLengthLoading: string | null = null;
+  private bookOwnerLengthGen = 0;
   /** The length block's fold (memory only: every open starts folded) and the one change that may run at a time. */
   private bookLengthExpanded = false;
   private readonly bookLengthGuard = { busy: false };

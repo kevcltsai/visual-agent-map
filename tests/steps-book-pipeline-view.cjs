@@ -2648,3 +2648,114 @@ test('T5 bar focus survives the repaint: paint drops the card focus target when 
   h.view.bookBarFocus = 'pages-go';
   assert.equal(h.view.applyBookBarFocus(), false, 'no button, no claim on the keyboard');
 });
+
+// ---- plan gate length block: the owner's own chapter length is read once per run and round (book length first, packet 6b) ----
+async function lengthRig() {
+  const h = await harness({ book: true, phase: 'gate1' });
+  const lengthPlan = round => ({ minutes: 60, unit: '字', total: 0, round, weights: {} });
+  const setRound = round => { h.view.map.bookPipeline = bookData({ phase: 'gate1', planReview: true, order: [h.ids.root, h.ids.a, h.ids.b], leftOut: {}, lengthPlan: lengthPlan(round) }); };
+  setRound(0);
+  const reads = [];
+  h.plugin.readBookCardForChat = path => new Promise((resolve, reject) => reads.push({ path, resolve, reject }));
+  const data = () => h.view.map.bookPipeline;
+  const summary = () => h.view.bookLengthSummaryFor(data());
+  const card = length => ({ settings: length ? { length } : {}, raw: '' });
+  const settle = async () => { for (let i = 0; i < 10; i++) await dom.tick(); };
+  return { ...h, reads, summary, card, settle, setRound };
+}
+
+test('length block owner length: not drawn until read; a render always follows the answer; one read per run and round', async () => {
+  const g = await lengthRig();
+  assert.equal(g.summary(), undefined, 'not read yet: no block');
+  assert.equal(g.summary(), undefined);
+  assert.equal(g.reads.length, 1, 'a second draw while reading does not read again');
+  const before = g.view.rendered ?? 0;
+  g.reads[0].resolve(g.card('100-200字'));
+  await g.settle();
+  assert.equal(g.view.rendered, before + 1, 'a render follows the arrival');
+  assert.ok(g.summary(), 'the block is drawn now');
+  assert.equal(g.summary().kept.every(k => k.minutes >= 0), true);
+  assert.equal(g.reads.length, 1, 'once per run and round');
+  g.setRound(1);
+  assert.equal(g.summary(), undefined, 'a new round reads again');
+  assert.equal(g.reads.length, 2);
+});
+
+test('length block owner length: a failed read, a read that gives nothing usable and a note without a limit still draw the block (without the limit); no read loop', async () => {
+  for (const fail of [r => r.reject(new Error('gone')), r => r.resolve(null), r => r.resolve({ settings: {}, raw: '' })]) {
+    const g = await lengthRig();
+    assert.equal(g.summary(), undefined);
+    const before = g.view.rendered ?? 0;
+    fail(g.reads[0]);
+    await g.settle();
+    assert.equal(g.view.rendered, before + 1, 'one render, not a loop');
+    assert.ok(g.summary(), 'the block is still drawn');
+    assert.equal(g.view.bookOwnerLength.value, undefined, 'without the owner limit');
+    assert.equal(g.reads.length, 1);
+  }
+});
+
+test('length block owner length: the owner limit caps the numbers; saving the root note reads again and keeps the old block until the new number arrives; another note changes nothing', async () => {
+  const g = await lengthRig();
+  g.summary();
+  g.reads[0].resolve(g.card());
+  await g.settle();
+  const free = g.summary().kept[1].minutes;
+  g.view.onBookNoteModified(g.view.map.nodes.find(n => n.id === g.ids.a).path);
+  assert.equal(g.reads.length, 1, 'a chapter note is not the root');
+  g.view.onBookNoteModified(g.view.map.nodes.find(n => !n.parentId).path);
+  assert.equal(g.reads.length, 2, 'the root note was saved');
+  assert.ok(g.summary(), 'the old block stays while it reads');
+  assert.equal(g.reads.length, 2, 'drawing meanwhile does not read a third time');
+  g.reads[1].resolve(g.card('10-20字'));
+  await g.settle();
+  assert.ok(g.summary().kept[1].minutes < free, 'the new limit shows');
+});
+
+test('length block owner length: a late answer of a replaced read or a dropped cache is ignored; the map being closed or changed drops the cache', async () => {
+  const g = await lengthRig();
+  g.summary();
+  g.setRound(1);
+  g.summary();
+  assert.equal(g.reads.length, 2);
+  g.reads[0].resolve(g.card('10-20字'));
+  await g.settle();
+  assert.equal(g.view.bookOwnerLength, null, 'the older answer is not kept');
+  g.reads[1].resolve(g.card());
+  await g.settle();
+  assert.equal(g.view.bookOwnerLength.key.endsWith('|1'), true);
+  g.view.dropBookOwnerLength();
+  assert.equal(g.view.bookOwnerLength, null);
+  g.summary();
+  assert.equal(g.reads.length, 3, 'read again after the drop');
+  g.view.deleted({ path: g.view.path });
+  g.reads[2].resolve(g.card());
+  await g.settle();
+  assert.equal(g.view.bookOwnerLength, null, 'a map that was closed while reading keeps nothing');
+  assert.match(view_ts, /if \(this\.path !== path\) \{[^}]*this\.dropBookOwnerLength\(\)/, 'opening another map drops it');
+  assert.match(view_ts, /this\.path = "";[^}]*this\.dropBookOwnerLength\(\)/, 'a deleted map drops it');
+});
+
+test('change length in the view: closing the dialog returns the keyboard to the button; the confirmation runs the runner first, then the note, once', async () => {
+  const g = await lengthRig();
+  const log = [];
+  let modal;
+  g.view.openMapModal = m => { modal = m; m.open(); };
+  g.plugin.changeBookLength = async (p, minutes) => { log.push(['runner', p, minutes]); };
+  g.plugin.repo.writeBookReadingMinutes = async (p, minutes) => { log.push(['note', minutes]); };
+  g.view.openBookLengthChange(MAP);
+  assert.ok(modal, 'the dialog opens');
+  modal.close();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(g.view.bookBarFocus, 'length-change', 'cancel: the keyboard goes back to the button');
+  assert.deepEqual(log, [], 'cancel sends nothing');
+  g.view.bookBarFocus = null;
+  g.view.openBookLengthChange(MAP);
+  const press = (cls) => dom.find(modal.modalEl, i => i.tag === 'button' && (i.cls ?? '').split(/\s+/).includes(cls)).listeners.click[0]({ stopPropagation() {} });
+  const radio = dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio' && i.attrs.value === '180')[0];
+  radio.checked = true; radio.listeners.change[0]({ target: radio });
+  press('vam-book-len-next'); press('vam-book-len-redo'); press('vam-book-len-redo');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(JSON.stringify(log), JSON.stringify([['runner', MAP, 180], ['note', 180]]), 'runner first, then the note, once');
+  assert.equal(g.view.bookBarFocus, 'length-change');
+});

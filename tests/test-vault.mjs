@@ -820,6 +820,8 @@ test('session preparation selects exactly one verification policy, preserves ful
     ['affected', green, { VAM_CLEAN_BUILD: '1' }, 'local-affected', ['run build', 'run test:affected']],
     ['affected', green, { CI: 'true' }, 'local-affected', ['run build', 'run test:affected']],
     ['preview', green, {}, 'preview-unverified', ['run build']],
+    ['owner', green, {}, 'ci-full', ['lookup', '--test tests/test-vault.mjs']],
+    ['owner', null, {}, 'preview-unverified', ['lookup', 'run build']],
     ['full', green, {}, 'local-full', ['run build', 'run test:unit', 'run test:integration']]
   ]) {
     const s = simulate(mode, proof, env);

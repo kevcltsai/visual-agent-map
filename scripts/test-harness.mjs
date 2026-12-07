@@ -429,18 +429,19 @@ export async function reloadSessionVault({ vault, source, artifact = root, conne
 }
 
 // Session preparation has three distinct policies. Only an exact, pushed (main or feature branch), clean CI
-// candidate can bypass build; preview is explicitly unverified and never a runtime PASS.
+// candidate can bypass build; preview is explicitly unverified and never a runtime PASS. "owner" (--update-current) reuses a
+// green CI run too, but without one it builds and runs no tests: the session tested its change before it installs it.
 export function prepareSessionCandidate({
   mode = "affected", execute = run, lookup = greenInstallRun, fingerprint = sourceFingerprint,
   artifactHashes = () => buildHashes(root),
   env = process.env
 } = {}) {
-  if (!["affected", "full", "preview"].includes(mode)) throw new Error("Unknown session verification mode.");
+  if (!["affected", "full", "preview", "owner"].includes(mode)) throw new Error("Unknown session verification mode.");
   const readFingerprint = () => timedSync("source-fingerprint", fingerprint);
   const readArtifacts = () => timedSync("artifact-hashes", artifactHashes);
   const findProof = () => timedSync("ci-proof-lookup", lookup);
   const before = readFingerprint();
-  const canReuse = mode === "affected" && env.CI !== "true" && env.VAM_CLEAN_BUILD !== "1";
+  const canReuse = (mode === "affected" || mode === "owner") && env.CI !== "true" && env.VAM_CLEAN_BUILD !== "1";
   let green = canReuse ? findProof() : null;
   const buildReused = !!green;
   let beforeBuild;
@@ -461,9 +462,9 @@ export function prepareSessionCandidate({
     timedSync("local-vault-test", () => execute(process.execPath, ["--test", "tests/test-vault.mjs"], testEnv));
     recordDevEvent("ci-reuse-install", 0, "ok", { commit: green.sha, runId: green.id });
     verification = { kind: "ci-full", ...green, localVaultTest: true, buildReused };
-  } else if (mode === "preview") {
+  } else if (mode === "preview" || mode === "owner") {
     verification = { kind: "preview-unverified" };
-    process.stdout.write("PREVIEW ONLY: backend verification NOT RUN; not acceptance evidence.\n");
+    process.stdout.write(mode === "owner" ? "Installing before full CI: the harness ran no tests for this build.\n" : "PREVIEW ONLY: backend verification NOT RUN; not acceptance evidence.\n");
   } else if (mode === "full") {
     execute("npm", ["run", "test:unit"], testEnv);
     execute("npm", ["run", "test:integration"], testEnv);
@@ -645,7 +646,7 @@ export function main(args = process.argv.slice(2)) {
     if (ownerIdleConfirmed) process.stdout.write("--owner-idle-confirmed: skipping the owner-idle check (only after the owner said 「可以裝」).\n");
     else if (waitIdle) waitOwnerIdle(canonicalVault, { sleep: ms => spawnSync("sleep", [String(ms / 1000)]) });
     else assertOwnerIdle(canonicalVault);
-    const { fingerprint, verification, artifacts } = timedSync("session-prepare", () => prepareSessionCandidate());
+    const { fingerprint, verification, artifacts } = timedSync("session-prepare", () => prepareSessionCandidate({ mode: "owner" }));
     const git = (...values) => execFileSync("git", values, { cwd: root, encoding: "utf8" });
     const source = { branch: git("branch", "--show-current").trim(), commit: git("rev-parse", "HEAD").trim(), status: git("status", "--short").trim(), fingerprint };
     const runtime = installedObsidianRuntime();

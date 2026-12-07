@@ -452,3 +452,13 @@ test('leftOutRoles is optional: an old map reads without it, a valid one round-t
     assert.equal(model.readBookPipeline(core.parseMap(text)).kind, 'unusable', JSON.stringify(bad));
   }
 });
+
+test('lengthOnlyFixes is optional: an old map reads without it, a valid one round-trips, a bad one is unusable', () => {
+  const ok = core.serializeMap(baseMap({ aiMode: 'quick', bookPipeline: { ...usable(), lengthOnlyFixes: ['b'] } }));
+  assert.equal(roundTrip(ok), ok);
+  assert.deepEqual(plain(model.readBookPipeline(core.parseMap(ok)).data.lengthOnlyFixes), ['b']);
+  for (const bad of [{ b: 1 }, 'x', [1]]) {
+    const text = core.serializeMap(baseMap({ aiMode: 'quick', bookPipeline: { ...usable(), lengthOnlyFixes: bad } }));
+    assert.equal(model.readBookPipeline(core.parseMap(text)).kind, 'unusable', JSON.stringify(bad));
+  }
+});

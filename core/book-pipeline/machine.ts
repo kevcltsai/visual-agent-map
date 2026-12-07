@@ -979,6 +979,7 @@ export function retryTrial(data: BookPipelineData, now: string): BookPipelineDat
     next.attempts[id] = emptyAttempts();
     next.revisions[id] = cardRevision(next, id) + 1;
     if (next.autoFixes) delete next.autoFixes[id];
+    if (next.lengthOnlyFixes) next.lengthOnlyFixes = next.lengthOnlyFixes.filter(other => other !== id);
     if (next.expandPasses) delete next.expandPasses[id];
     if (next.aiProof) delete next.aiProof[id];
   }
@@ -1017,6 +1018,7 @@ function resetAffected(next: BookPipelineData, affected: readonly string[]): voi
     next.attempts[id] = emptyAttempts();
     next.revisions[id] = cardRevision(next, id) + 1;
     if (next.autoFixes) delete next.autoFixes[id];
+    if (next.lengthOnlyFixes) next.lengthOnlyFixes = next.lengthOnlyFixes.filter(other => other !== id);
     if (next.expandPasses) delete next.expandPasses[id];
     if (next.aiProof) delete next.aiProof[id];
   }
@@ -1120,6 +1122,7 @@ export function backToPlan(data: BookPipelineData, now: string): BookPipelineDat
     next.attempts[id] = emptyAttempts();
     next.revisions[id] = cardRevision(next, id) + 1;
     if (next.autoFixes) delete next.autoFixes[id];
+    if (next.lengthOnlyFixes) next.lengthOnlyFixes = next.lengthOnlyFixes.filter(other => other !== id);
     if (next.expandPasses) delete next.expandPasses[id];
     if (next.aiProof) delete next.aiProof[id];
   }

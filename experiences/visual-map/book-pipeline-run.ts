@@ -5164,7 +5164,35 @@ export class BookPipelineRuns {
     drive.stages.set(nodeId, stage);
     await this.writeFields(drive, nodeId, { pipelineStage: stage, pipelineIssue: issue });
   }
+  /**
+   * A card whose one automatic redo was only a shortening (length was its only reason): when the redo fails or is refused it keeps its text
+   * as checked with the length hint, never a must-fix. Returns false when this does not apply (another reason, no text), so the caller goes on.
+   */
+  private async keepLengthOnly(drive: Drive, nodeId: string, reason: string, refused = false): Promise<boolean> {
+    const state = drive.store.state;
+    if (!state.lengthOnlyFixes?.includes(nodeId) || (!refused && autoFixesOf(state, nodeId) < 1)) return false;
+    if (["hand_edited", "ai_locked", "card_removed", "missing"].includes(reason)) return false;
+    const info = drive.cards.get(nodeId);
+    const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
+    if (!card || !chapterBody(card.detail).trim()) return false;
+    let issue = drive.fixIssues.get(nodeId) ?? (refused ? card.fields.pipelineIssue : undefined) ?? null;
+    if (!issue) {
+      // After a reload the in-memory issue is gone: it is derived again from the text that is still there.
+      const length = await this.lengthOf(drive, nodeId, lengthBody(chapterBody(card.detail)));
+      issue = length ? `length unmet: ${lengthToken(length)}` : null;
+    }
+    drive.extra.delete(nodeId);
+    drive.avoid.delete(nodeId);
+    drive.expand.delete(nodeId);
+    drive.fixable.delete(nodeId);
+    drive.reasons.delete(nodeId);
+    drive.reviewStep.delete(nodeId);
+    await this.setStage(drive, nodeId, "checked", issue);
+    this.syncReviewNotes(drive);
+    return true;
+  }
   private async markReview(drive: Drive, nodeId: string, step: PipelineStep, reason: string): Promise<void> {
+    if (step === "write" && (await this.keepLengthOnly(drive, nodeId, reason))) return;
     const failure = `${step} failed: ${code(reason)}`;
     // A failed rewrite of a chapter that still has its text keeps every reason it had (length, pictures, the proof's points) beside
     // the failure, and its latest proof section (live v6: 「寫作失敗」 alone replaced 「只有 2913 字」 and the picture shortfall).
@@ -5198,7 +5226,10 @@ export class BookPipelineRuns {
       const keptRaw = kept ? await this.ports.readCard(kept.path).catch(() => undefined) : undefined;
       if (keptRaw && isKeptRaw(keptRaw.raw)) continue;
       const done = await drive.store.commit(state => requestAutoFix(state, nodeId));
-      if (!done?.accepted) continue;
+      if (!done?.accepted) {
+        await this.keepLengthOnly(drive, nodeId, "refused", true);
+        continue;
+      }
       // The rewrite may pick this card's own pictures again (an expansion keeps them).
       const own = drive.cards.get(nodeId);
       const current = own ? await this.ports.readCard(own.path).catch(() => undefined) : undefined;
@@ -7651,6 +7682,21 @@ export class BookPipelineRuns {
           !drive.job &&
           autoFixesOf(drive.store.state, nodeId) === 0;
         const rewrite = verdict.aggregate === "needs-review" || shorten;
+        const lengthOnly = shorten && verdict.aggregate !== "needs-review";
+        if (!drive.job && autoFixesOf(drive.store.state, nodeId) === 0) {
+          // Saved with the run, so a stop or reload in the middle of the redo still knows length was its only reason.
+          await drive.store.commit(state => {
+            const had = state.lengthOnlyFixes?.includes(nodeId) ?? false;
+            if (had === lengthOnly) return { state, accepted: true };
+            const ids = (state.lengthOnlyFixes ?? []).filter(id => id !== nodeId);
+            const { lengthOnlyFixes: _old, ...rest } = state;
+            return {
+              state:
+                ids.length || lengthOnly ? { ...rest, lengthOnlyFixes: lengthOnly ? [...ids, nodeId] : ids } : rest,
+              accepted: true
+            };
+          });
+        }
         // A picture problem is an advisory notice, never needs-review: the chapter is checked and keeps the notice in its issue field.
         const stage = rewrite ? "needs-review" : "checked";
         if (rewrite && !drive.job && autoFixesOf(drive.store.state, nodeId) === 0) {

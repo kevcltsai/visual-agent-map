@@ -8191,3 +8191,30 @@ test('YY1c B3 the planned-points check is skipped for the preface only: a first-
   assert.ok(has('Card1'), 'an intro-role first-level chapter is checked');
   assert.ok(!has('SecretRootTitle'), 'the preface is not');
 });
+
+// ---- M3: when length was the only reason for the redo, a failed or poor shortening keeps the text and ends checked with the hint ----
+const lengthOnlyRig = async cut => {
+  const { r } = await lengthRig([null, 0, 0], 30);
+  const base = lengthAuthor(r, [], 5000, cut ?? 5000);
+  r.script.author = cut === undefined
+    ? async input => { if (input.requirements === undefined) return base(input);
+        await input.admission.reserve(); const out = await r.repo.updateNoteGuarded(input.path, { detail: 'nothing to cut' }, { authorize: input.authorize, finalize: input.finalize }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; }
+    : base;
+  await r.runs.start(r.mapPath); await settle(); await confirmDone(r.runs, r.mapPath);
+  return r;
+};
+test('ZZ4 M3 a redo for length only whose shortening gives no usable text ends checked with the length hint, text kept, no must-fix', async () => {
+  const r = await lengthOnlyRig();
+  const issue = (await r.note(1)).pipelineIssue;
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  assert.match(issue, /length unmet/);
+  assert.equal(needsReviewMustReasonOf(issue), undefined);
+  assert.ok((await r.note(1)).detail.length > 3000, 'the text is kept');
+  assert.ok((await r.state()).lengthOnlyFixes?.includes(r.nodes[1].id), 'length-only is kept in the saved run, so a stop or reload still knows');
+});
+test('ZZ4b M3 a shortening that is still over the ceiling ends checked with the length hint', async () => {
+  const r = await lengthOnlyRig(2500);
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  assert.match((await r.note(1)).pipelineIssue, /length unmet/);
+  assert.equal(needsReviewMustReasonOf((await r.note(1)).pipelineIssue), undefined);
+});

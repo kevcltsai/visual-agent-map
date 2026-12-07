@@ -250,6 +250,8 @@ export interface BookPipelineData {
   autoRoles?: string[];
   /** Per card, how many automatic redos it has used (at most {@link MAX_AUTO_FIXES}). Absent = none (older data); an owner stop or reopen never resets it. */
   autoFixes?: Record<string, number>;
+  /** Cards whose one automatic redo was queued for length alone (a shortening): a failed or refused redo keeps their text as checked with the length hint. Cleared with their redo count. Absent = none. */
+  lengthOnlyFixes?: string[];
   /** Steps begun and not yet ended (`write:<card>`, `global:global`, `ai:<card>`, `ai:book`): saved with the attempt that was counted for them, cleared when they end. One still here when a run is opened was cut off by an unload, so its attempt is given back (not a failure). Absent = none. */
   inflight?: string[];
   /** Saved by earlier versions (the expand passes of a short chapter, removed: the word count is a ceiling). Still read and kept so an old save opens; nothing writes it now. */
@@ -575,6 +577,11 @@ function problem(raw: unknown): string | undefined {
     (!isObject(raw.autoFixes) || Object.values(raw.autoFixes).some(value => !isCount(value)))
   )
     return "autoFixes";
+  if (
+    raw.lengthOnlyFixes !== undefined &&
+    (!Array.isArray(raw.lengthOnlyFixes) || raw.lengthOnlyFixes.some(id => typeof id !== "string"))
+  )
+    return "lengthOnlyFixes";
   if (
     raw.expandPasses !== undefined &&
     (!isObject(raw.expandPasses) || Object.values(raw.expandPasses).some(value => !isCount(value)))

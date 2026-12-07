@@ -689,3 +689,40 @@ test('L1: full-width digits are read as digits; L3: no part of an embed can be e
     assert.deepEqual(reasons(one([edit('oven', 'detail', find, 'x')], { cards }, current)), ['protected'], find);
   assert.deepEqual(reasons(one([edit('oven', 'detail', 'and 8,000.', 'and 8,000 NT$.')], { cards }, current)), ['protected'].slice(1), 'the text after the embed, one space away');
 });
+
+// ---- the reported-value rule, judged on whole lines ----
+const lineCase = (reported, summary, core, edits, name = 'rent') => {
+  const { cards, current } = withDetail('rent', card => { card.reported = [{ name: 'Monthly rent', value: reported }]; card.summary = summary; card.detail = note({ core }); });
+  cards[0].summary = 'Startup 5 0 15 12 90 6 24 28 萬元.';
+  return reasons(one(edits.map(([field, find, replace]) => edit(name, field, find, replace)), { cards }, current));
+};
+
+test('R1: the rent fix with the full wording is applied (24 leaves, 28 is a reported number)', () => {
+  const value = '20坪一樓月租約6萬–28萬元（推論）：精華街邊店約24萬–28萬';
+  const { cards, current } = withDetail('rent', card => { card.reported = [{ name: 'Monthly rent', value }]; card.summary = '月租粗估約6萬至24萬元'; card.detail = note({ core: '- 精華街邊店約 24 萬至 28 萬元。' }); });
+  cards[0].summary = 'Startup 6 24 28 20.';
+  const result = one([edit('rent', 'summary', '月租粗估約6萬至24萬元', '月租粗估約6萬至28萬元')], { cards }, current);
+  assert.deepEqual(reasons(result), []);
+  assert.equal(result.cards[0].summary, '月租粗估約6萬至28萬元');
+});
+
+test('R2: an edit that starts inside a reported number, or text of a reported value, is lost-reported', () => {
+  assert.deepEqual(lineCase('12 萬元', '租金 12 萬元。', '- 租金 12 萬元。', [['summary', '2 萬元。', '5 萬元。']]), ['lost-reported']);
+  assert.deepEqual(lineCase('12萬元', '租金12萬元。', '- 租金12萬元。', [['summary', '萬元。', '0萬元。']]), ['lost-reported']);
+  assert.deepEqual(lineCase('12–90 萬元', '租金 12–90 萬元。', '- 租金 12–90 萬元。', [['summary', '0 萬元。', '5 萬元。']]), ['lost-reported']);
+  assert.deepEqual(lineCase('約三成', '租金約三成。', '- 租金約三成。', [['summary', '三成', '五成']]), ['lost-reported']);
+  assert.deepEqual(lineCase('12 萬元', 'Rent overview.', '- 租金 12 萬元。', [['detail', ' 萬元。', ' 元。']]), ['lost-reported']);
+});
+
+test('R3: a reported number may leave a line only for another reported number; a line that keeps the value is fine', () => {
+  assert.deepEqual(lineCase('12 萬元', '租金 12 萬元。', '- 租金 12 萬元。', [['summary', '租金', '房租']]), []);
+  assert.deepEqual(lineCase('約三成', '租金約三成。', '- 租金約三成。', [['summary', '租金', '房租']]), []);
+});
+
+test('R4: a second footnote definition cannot be built inside a quote, and counts are kept per field', () => {
+  const { cards, current } = withDetail('oven', card => { card.detail = note({ core: '> [^1] says 12 here\n- Deck oven: 12,000–30,000 NT$' }); });
+  assert.deepEqual(reasons(one([edit('oven', 'detail', ' says', ': says')], { cards }, current)), ['new-url']);
+  // a "<" added to the summary is not paid for by one removed from the Detail of the same note
+  const two = withDetail('oven', card => { card.detail = note({ core: '- Deck oven: 12,000–30,000 NT$ 1 < 2' }); });
+  assert.deepEqual(reasons(one([edit('oven', 'detail', ' < ', ' vs '), edit('oven', 'summary', 'costs', 'costs <')], { cards: two.cards }, two.current)), ['new-url']);
+});

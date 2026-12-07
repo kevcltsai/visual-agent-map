@@ -11,8 +11,8 @@ import template from "./prompt.md";
 /** The most characters one proofreading prompt may have (as the picture-book consistency check). */
 export const RESEARCH_PROOF_MAX_CHARS = 100_000;
 export const RESEARCH_PROOF_MAX_ISSUES = 12;
-/** The most notes the check lets one reply change; the same number as RESEARCH_PROOF_MAX_CHANGED_CARDS in research-proof.ts (that file imports this one). */
-const MAX_CHANGED_CARDS = 5;
+/** The most notes one proofreading may change (the check and the prompt both read this). */
+export const RESEARCH_PROOF_MAX_CHANGED_CARDS = 5;
 const MAX_EDITS_PER_ISSUE = 6;
 const MESSAGE_LIMIT = 300;
 
@@ -29,7 +29,7 @@ export interface ProofReported {
 export interface ProofCard {
   id: string;
   title: string;
-  /** The exact text between `[[` and `]]` that links to this card: the only link target a replacement may add. */
+  /** The link target that links to this card, without an alias (`[[link]]`, `[[link|alias]]`): the only link target a replacement may add. */
   link: string;
   summary: string;
   /** False: the note is only read (listed, never changed). */
@@ -196,7 +196,7 @@ export const researchProofStep: StepDefinition<ResearchProofRequest, ResearchPro
     const figured = new Set(request.figures.map(figure => `${figure.owner}\u0000${figure.name}`));
     const prompt = renderTemplate(template, {
       maxIssues: String(RESEARCH_PROOF_MAX_ISSUES),
-      maxChangedCards: String(MAX_CHANGED_CARDS),
+      maxChangedCards: String(RESEARCH_PROOF_MAX_CHANGED_CARDS),
       languageInstruction: inLanguageNaming(
         { zh: languageZh, en: languageEn },
         request.contentLanguage ?? request.language,

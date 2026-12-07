@@ -2,6 +2,7 @@ import { neutralizeAiMarkdown } from "../ai/markdown-neutralize";
 import type { ReasoningLevel } from "../ai/types";
 import type { ContentLanguage } from "../i18n";
 import {
+  RESEARCH_PROOF_MAX_CHANGED_CARDS,
   RESEARCH_PROOF_MAX_CHARS,
   ResearchProofError,
   researchProofStep,
@@ -14,8 +15,6 @@ import {
   type ResearchProofRequest
 } from "./steps/research-proof/step";
 
-/** The most notes one proofreading may change. */
-export const RESEARCH_PROOF_MAX_CHANGED_CARDS = 5;
 const MAX_EDIT_CHARS = 6000;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -185,7 +184,7 @@ export function proofShownDetail(detail: string, core = false, sectionNames: rea
 export interface ProofInputCard {
   id: string;
   title: string;
-  /** The exact text between `[[` and `]]` the product writes to link to this card. The only link target a replacement may add. */
+  /** The link target the product writes to link to this card, without an alias (`[[link]]`, `[[link|alias]]`). The only link target a replacement may add. */
   link: string;
   summary: string;
   detail: string;
@@ -313,14 +312,14 @@ const WIKI_LINK = /!?\[\[([^\]\n]*)\]\]/g;
 const targetsOf = (value: string): string[] => [...value.matchAll(/(?<!!)\[\[([^\]\n|]*)/g)].map(match => match[1]);
 
 /** Arabic digits as numbers, full-width ones included; a thousands comma is ignored. */
-const numberTokens = (value: string): Set<string> =>
-  new Set(
-    value
-      .normalize("NFKC")
-      .replace(/\{,\}/g, ",")
-      .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
-      .match(/\d+(?:\.\d+)?/g) ?? []
-  );
+const numberList = (value: string): string[] =>
+  value
+    .normalize("NFKC")
+    .replace(/\{,\}/g, ",")
+    .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
+    .match(/\d+(?:\.\d+)?/g) ?? [];
+const numberTokens = (value: string): Set<string> => new Set(numberList(value));
+const countOf = (list: readonly string[], item: string): number => list.filter(entry => entry === item).length;
 /** How often each comment or VAM marker stands in the text. */
 const markerCounts = (value: string): string => {
   const counts: Record<string, number> = {};
@@ -347,12 +346,39 @@ const loses = (values: readonly string[], from: string, to: string, whole: boole
   });
 };
 
+/** The number-with-unit a value without digits holds, such as "三成" in "約三成". */
+const WORD_NUMBER = /[零〇一二兩两三四五六七八九十百千萬万億亿半]+[成分倍年月日天人坪元%％]*/gu;
+/**
+ * The reported-value rule for one edit, judged on the whole lines it touches (several lines together) and not on `find` and
+ * `replace` alone. A number of a reported value may leave the lines only if every number they gain is a reported number too;
+ * a reported value that stood on the lines as text must still stand there; for a value without digits, so must its own
+ * number-with-unit.
+ */
+function losesOnLines(card: ProofCard, source: string, start: number, end: number, replace: string): boolean {
+  const values = card.reported.map(entry => entry.value.trim()).filter(Boolean);
+  if (!values.length) return false;
+  const from = source.lastIndexOf("\n", start - 1) + 1;
+  const to = source.indexOf("\n", end) < 0 ? source.length : source.indexOf("\n", end);
+  const before = source.slice(from, to);
+  const after = source.slice(from, start) + replace + source.slice(end, to);
+  const reported = new Set(values.flatMap(value => [...numberTokens(value)]));
+  const had = numberList(before);
+  const has = numberList(after);
+  const leaves = [...new Set(had)].some(number => reported.has(number) && countOf(has, number) < countOf(had, number));
+  const gains = [...new Set(has)].some(number => !reported.has(number) && countOf(has, number) > countOf(had, number));
+  if (leaves && gains) return true;
+  return values.some(value => {
+    const pieces = numberTokens(value).size ? [value] : [value, ...(value.match(WORD_NUMBER) ?? [])];
+    return pieces.some(piece => before.includes(piece) && !after.includes(piece));
+  });
+}
+
 const OWN_CONSTRUCTS = [/!?\[\[[^\]\n]*\]\]/g, /\[\^[^\]\s]+\]/g];
 const FORBIDDEN_IN_PROSE = /[[\]<>\\`]|\/\/|www\./i;
 const ENTITY = /&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9a-fA-F]+);/;
 const SCHEME = /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:(?=\S)/;
 /** Characters whose count in a text may not grow: each one can open an image, a reference or a tag. */
-const COUNTED = ["![", "][", "<"];
+const COUNTED = ["![", "][", "]:", "<"];
 const occurrences = (text: string, token: string): number => text.split(token).length - 1;
 /** The quote marks and the callout type at the start of a line. */
 const QUOTE_HEAD = /^(?:[ \t]*>)+(?:[ \t]*\[![^\]\n]*\][+-]?)?/;
@@ -521,8 +547,7 @@ export function checkProofReply(
     if (scan.guarded.some(([from, to]) => start <= to && end >= from)) return "protected";
     if (edit.field === "detail" && card.reduced && end > scan.coreEnd) return "not-shown";
     if (!isSubset(numberTokens(replace), sentNumbers)) return "new-number";
-    if (loses(card.reported.map(entry => entry.value.trim()).filter(Boolean), find, replace, true))
-      return "lost-reported";
+    if (losesOnLines(card, source, start, end, replace)) return "lost-reported";
     const syntax = newSyntax(find, replace, links);
     if (syntax) return syntax;
     const mine = located.get(edit.card) ?? { summary: [], detail: [] };
@@ -552,10 +577,12 @@ export function checkProofReply(
       const now = scanProofText(final[field], card.sectionNames);
       if (!sameList(now.structure, was.structure) || !sameList(now.linked, was.linked)) return "protected";
     }
+    for (const field of FIELDS) {
+      if (markerCounts(final[field]) !== markerCounts(texts[field])) return "marker";
+      if (COUNTED.some(token => occurrences(final[field], token) > occurrences(texts[field], token))) return "new-url";
+    }
     const was = `${texts.summary}\n${texts.detail}`;
     const now = `${final.summary}\n${final.detail}`;
-    if (markerCounts(now) !== markerCounts(was)) return "marker";
-    if (COUNTED.some(token => occurrences(now, token) > occurrences(was, token))) return "new-url";
     if (!isSubset(footnoteSet(now), footnoteSet(was))) return "new-footnote";
     if (!isSubset(linkSet(now), new Set([...links, ...linkSet(was)]))) return "new-link";
     if (!isSubset(numberTokens(now), new Set([...numberTokens(was), ...sentNumbers]))) return "new-number";

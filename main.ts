@@ -2644,6 +2644,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       settings: BookSettings;
       sourceCheck?: BookSourceCheck;
       tokenLimit?: number;
+      readingMinutes?: number;
       turns: { owner: string; editor: string }[];
     },
     signal: AbortSignal
@@ -2659,6 +2660,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         settings: input.settings,
         ...(input.sourceCheck ? { sourceCheck: input.sourceCheck } : {}),
         ...(input.tokenLimit !== undefined ? { tokenLimit: input.tokenLimit } : {}),
+        ...(input.readingMinutes !== undefined ? { readingMinutes: input.readingMinutes } : {}),
         turns: input.turns
       },
       { signal }

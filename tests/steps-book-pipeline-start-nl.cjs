@@ -8,7 +8,8 @@ const { loadSource } = require('./support-replay.cjs');
 
 class OptionStub { constructor(text, value) { const o = dom.element('option', { text }); o.optionValue = value; o.value = value; o.disabled = false; return o; } }
 const bundle = loadSource(`
-export { BookStartModal, bookSettingsPatch } from "./experiences/visual-map/book-pipeline-start-modal";
+export { BookStartModal, BookSettingsViewModal, bookSettingsPatch, bookStartEstimate, bookStartEstimateText, bookStartFit } from "./experiences/visual-map/book-pipeline-start-modal";
+export { bookEstimatedTokens } from "./core/book-pipeline/estimate";
 export { setUiLanguage, t } from "./i18n";
 `, { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, Option: OptionStub, window: { setTimeout, clearTimeout, setInterval, clearInterval } });
 bundle.setUiLanguage('zh-TW');
@@ -24,15 +25,16 @@ const say = async (modal, text) => {
   await dom.tick(); await dom.tick();
 };
 const type = (modal, label, text) => { const f = field(modal, label); f.value = text; f.fire('input'); };
-const card = ({ edit, settings = {}, sourceCheck, tokenLimit, onStart = () => {} } = {}) => {
+const card = ({ edit, settings = {}, sourceCheck, tokenLimit, onStart = () => {}, cards = 3, extra = {} } = {}) => {
   const modal = new bundle.BookStartModal({}, {
-    cards: 3, trialCards: 2,
+    cards, trialCards: 2,
     models: { plan: 'a', write: 'b', images: 'c', proof: 'd' },
     modelChoice: { options: () => ['a', 'b', 'c', 'd', 'e'], label: x => x, onChange() {} },
     settings,
     ...(sourceCheck ? { sourceCheck } : {}),
     ...(tokenLimit !== undefined ? { tokenLimit } : {}),
     ...(edit ? { editSettings: edit } : {}),
+    ...extra,
     onStart
   });
   modal.open();
@@ -53,11 +55,13 @@ test('start nl: with the chief editor the request box is on top, then the new in
   assert.equal(details.length, 1);
   assert.equal(details[0].open, false, 'closed by default');
   assert.equal(details[0].children[0].tag, 'summary');
-  assert.equal(details[0].children[0].text, '進階設定（模型、讀者、語氣…八項）');
+  assert.equal(details[0].children[0].text, '進階設定（模型、語氣、每章最多字數…）');
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   const selects = dom.findAll(modal.modalEl, i => i.tag === 'select');
   assert.equal(areas.length, 6); assert.equal(selects.length, 4);
-  for (const el of [...areas, ...selects]) assert.ok(!shown(el), 'hidden while folded');
+  const reader = areas.find(a => a.attrs['aria-label'] === '讀者');
+  assert.ok(shown(reader), 'the reader sits on top, outside the fold');
+  for (const el of [...areas.filter(a => a !== reader), ...selects]) assert.ok(!shown(el), 'hidden while folded');
   assert.ok(shown(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-estimate'))), 'the estimate stays outside the fold');
   details[0].open = true;
   for (const el of [...areas, ...selects]) assert.ok(shown(el), 'shown once opened');
@@ -88,16 +92,16 @@ test('start nl: a sentence fills only the fields the owner left empty: prefilled
   assert.equal(field(modal, '讀者').value, '原本的讀者', 'prefilled value kept');
   assert.equal(field(modal, '語氣').value, '我手打的語氣', 'hand-typed value kept');
   assert.equal(field(modal, '學習目標').value, 'AI 目標', 'an empty field (grey suggestion) is filled');
-  assert.equal(field(modal, '每章字數').value, 'AI 篇幅');
+  assert.equal(field(modal, '每章最多字數').value, 'AI 篇幅');
   assert.equal(byCls(modal, 'vam-book-chat-kept')[0].text, '你已填的沒有改：讀者、語氣。要改請打開「進階設定」');
   assert.equal(byCls(modal, 'vam-book-start-edited').length, 2, 'only the filled fields are marked');
   // The editor's own values are not the owner's: the next turn may change them, but a hand edit since is kept.
-  type(modal, '每章字數', '我改的篇幅');
+  type(modal, '每章最多字數', '我改的篇幅');
   await say(modal, '目標再具體一點');
   assert.equal(sent[1].turns[0].editor, '好 （使用者已填，未改：讀者、語氣）', 'the next turn\'s history tells the editor which fields stayed');
   assert.equal(field(modal, '學習目標').value, 'AI 目標二');
-  assert.equal(field(modal, '每章字數').value, '我改的篇幅');
-  assert.equal(byCls(modal, 'vam-book-chat-kept')[1].text, '你已填的沒有改：每章字數。要改請打開「進階設定」');
+  assert.equal(field(modal, '每章最多字數').value, '我改的篇幅');
+  assert.equal(byCls(modal, 'vam-book-chat-kept')[1].text, '你已填的沒有改：每章最多字數。要改請打開「進階設定」');
   // Undo of the first turn puts back only what it wrote and is still there (goal now holds the second turn's text).
   byCls(modal, 'vam-book-chat-undo')[0].click();
   assert.equal(field(modal, '學習目標').value, 'AI 目標二');
@@ -178,13 +182,13 @@ test('start nl: undo of a later turn puts back the earlier turn\'s editor value 
 test('start nl: the source check radio group sits in Advanced settings after the models (summary by default, hints, keyboard-reachable radios); a hand pick and Start hand it to onStart', () => {
   const got = [];
   const modal = card({ edit: async () => ({ reply: 'ok', changes: {} }), onStart: (patch, models, sourceCheck) => got.push(sourceCheck) });
-  const group = dom.find(modal.modalEl, i => i.attrs.role === 'radiogroup');
+  const group = dom.find(modal.modalEl, i => i.attrs.role === 'radiogroup' && i.attrs['aria-labelledby'] === 'vam-book-source-check-label');
   assert.ok(group, 'a radiogroup');
   assert.equal(group.attrs['aria-labelledby'], 'vam-book-source-check-label');
   assert.ok(!shown(group), 'folded with the other advanced settings');
   const order = dom.findAll(modal.modalEl, () => true);
-  assert.ok(order.indexOf(dom.find(modal.modalEl, i => i.tag === 'select')) < order.indexOf(group) && order.indexOf(group) < order.indexOf(dom.find(modal.modalEl, i => i.tag === 'textarea')), 'after the models, before the six fields');
-  const radios = dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio');
+  assert.ok(order.indexOf(dom.find(modal.modalEl, i => i.tag === 'select')) < order.indexOf(group) && order.indexOf(group) < order.indexOf(field(modal, '學習目標')), 'after the models, before the other settings (the reader sits on top)');
+  const radios = dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio' && i.attrs.name === 'vam-book-source-check');
   assert.deepEqual(radios.map(r => r.attrs.value), ['summary', 'open']);
   assert.deepEqual(radios.map(r => !!r.checked), [true, false], 'summary by default');
   assert.ok(dom.texts(modal.modalEl).includes('較快。用搜尋結果的摘要寫，搜尋看過的網址不另外標記。'));
@@ -200,7 +204,7 @@ test('start nl: a stored "open" shows checked; the chief editor sets the radio, 
   const edit = async request => { ask = request; return ask.message === 'back' ? { reply: 'back', changes: {}, sourceCheck: 'summary' } : { reply: 'ok', changes: { tone: '輕鬆' }, sourceCheck: 'open' }; };
   const got = [];
   const modal = card({ edit, onStart: (patch, models, sourceCheck) => got.push(sourceCheck) });
-  const radios = () => dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio');
+  const radios = () => dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio' && i.attrs.name === 'vam-book-source-check');
   modal.setSuggestions({});
   await say(modal, '這本用原文核對');
   assert.equal(ask.sourceCheck, 'summary', 'the editor is told the current value');
@@ -220,12 +224,12 @@ test('start nl: a stored "open" shows checked; the chief editor sets the radio, 
   dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
   assert.deepEqual(got, ['summary']);
   const stored = card({ sourceCheck: 'open', onStart: (patch, models, sourceCheck) => got.push(sourceCheck) });
-  assert.deepEqual(dom.findAll(stored.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio').map(r => !!r.checked), [false, true], 'a stored open shows checked');
+  assert.deepEqual(dom.findAll(stored.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio' && i.attrs.name === 'vam-book-source-check').map(r => !!r.checked), [false, true], 'a stored open shows checked');
   dom.findAll(stored.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
   assert.deepEqual(got, ['summary', 'open']);
 });
 
-const limitBox = modal => dom.find(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'number');
+const limitBox = modal => dom.find(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'number' && i.attrs['aria-label'] === 'token 上限');
 const estimateText = modal => byCls(modal, 'vam-book-start-estimate')[0].text;
 const warnText = modal => byCls(modal, 'vam-book-start-limit-over')[0].text;
 const startBtn = modal => dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '開始');
@@ -235,7 +239,7 @@ test('start nl: the token limit field sits in Advanced settings (8th item), empt
   const box = limitBox(modal);
   assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '1,000', 'the automatic limit in 萬'); assert.equal(box.attrs.step, '100');
   assert.ok(!shown(box), 'folded with the other advanced settings');
-  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'summary')[0].text, '進階設定（模型、讀者、語氣…八項）');
+  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'summary')[0].text, '進階設定（模型、語氣、每章最多字數…）');
   assert.match(estimateText(modal), /約 263 萬 token（已含重試）$/, 'automatic: the book own estimate with retries (75 x 35k), not the 10M floor; 75 = ceil(1.2 x 62), 62 = 8 whole-book calls + 18 x 3 chapters');
   assert.ok(!/次/.test(estimateText(modal)), 'no call count');
   assert.equal(warnText(modal), '');
@@ -291,4 +295,140 @@ test('start nl: the chief editor sets the limit ("這本上限改 3000 萬") and
   assert.equal(limitBox(modal).value, ''); assert.equal(byCls(modal, 'vam-book-start-edited').length, 1);
   startBtn(modal).click();
   assert.deepEqual(got, [undefined]);
+});
+
+// ---- Book length first, packet 6a: reader and reading time on top ----
+const reading = modal => dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio' && i.attrs.name === 'vam-book-reading');
+const readingNow = modal => reading(modal).findIndex(r => r.checked);
+const customBox = modal => dom.find(modal.modalEl, i => i.tag === 'input' && i.attrs.id === 'vam-book-reading-custom');
+const fitText = modal => byCls(modal, 'vam-book-start-fit')[0].text;
+const pick = (modal, at) => { const r = reading(modal); r.forEach((x, i) => { x.checked = i === at; }); r[at].fire('change'); };
+const startWith = (modal) => startBtn(modal).click();
+
+test('length first: the reader and the reading time sit above the request box; 1 hour is preselected; four labelled radios in one group', () => {
+  const modal = card({ cards: 24, edit: async () => ({ reply: 'ok', changes: {} }) });
+  const order = dom.findAll(modal.modalEl, () => true);
+  const at = pred => order.findIndex(pred);
+  const iReader = at(i => i.tag === 'textarea' && i.attrs['aria-label'] === '讀者'), iGroup = at(i => i.attrs.role === 'radiogroup' && i.attrs['aria-labelledby'] === 'vam-book-reading-label');
+  const iAsk = at(i => i.cls.includes('vam-book-start-ask')), iEst = at(i => i.cls.includes('vam-book-start-estimate'));
+  assert.ok(iReader >= 0 && iReader < iGroup && iGroup < iAsk && iAsk < iEst, [iReader, iGroup, iAsk, iEst].join(','));
+  assert.deepEqual(reading(modal).map(r => r.attrs.value), ['30', '60', '180', 'custom']);
+  assert.equal(readingNow(modal), 1, '1 hour by default');
+  assert.deepEqual(byCls(modal, 'vam-book-start-reading-option').map(l => l.children.at(-1).text), ['30 分鐘', '1 小時', '3 小時', '自訂'], 'each radio sits inside its own label');
+  assert.ok(shown(reading(modal)[0]) && shown(customBox(modal)), 'on screen, outside the fold');
+  assert.equal(customBox(modal).disabled, true, 'the number field waits until Custom is chosen');
+  modal.close();
+});
+
+test('length first: a saved reading time is preselected (ready choice or custom with its number); the chat prefill wins; Start hands the minutes to onStart', () => {
+  const got = [];
+  const saved = card({ extra: { readingMinutes: 180 }, onStart: (p, m, s, l, minutes) => got.push(minutes) });
+  assert.equal(readingNow(saved), 2); startWith(saved);
+  const odd = card({ extra: { readingMinutes: 95 }, onStart: (p, m, s, l, minutes) => got.push(minutes) });
+  assert.equal(readingNow(odd), 3, 'custom'); assert.equal(customBox(odd).value, '95'); assert.equal(customBox(odd).disabled, false); startWith(odd);
+  const pre = card({ extra: { readingMinutes: 180, prefill: { reader: '常熬夜的上班族', minutes: 30 } }, settings: { reader: '舊讀者' }, onStart: (p, m, s, l, minutes) => got.push([minutes, p.reader]) });
+  assert.equal(readingNow(pre), 0, 'the chat answer beats the saved time'); assert.equal(field(pre, '讀者').value, '常熬夜的上班族'); startWith(pre);
+  const plain = card({ onStart: (p, m, s, l, minutes) => got.push(minutes) }); startWith(plain);
+  assert.deepEqual(got, [180, 95, [30, '常熬夜的上班族'], 60]);
+});
+
+test('length first: a custom time outside 10-600 is held to the range visibly (the field shows the clamped number); an empty or unreadable field keeps the last good time', () => {
+  const got = [];
+  const modal = card({ onStart: (p, m, s, l, minutes) => got.push(minutes) });
+  pick(modal, 3);
+  const box = customBox(modal);
+  assert.equal(box.disabled, false);
+  const type1 = text => { box.value = text; box.fire('input'); box.fire('change'); };
+  assert.equal(byCls(modal, 'vam-book-start-reading-hint')[0].text, '自訂可填 10 到 600 分鐘；超出會改成最接近的數。');
+  type1('5'); assert.equal(box.value, '10');
+  type1('9999'); assert.equal(box.value, '600'); assert.match(fitText(modal), /^全書最多約 150,000 字/);
+  type1('120.6'); assert.equal(box.value, '121');
+  type1(''); assert.equal(box.value, '121', 'empty goes back to the last good time');
+  type1('abc'); assert.equal(box.value, '121');
+  startWith(modal);
+  assert.deepEqual(got, [121]);
+});
+
+test('length first: "about N cards fit" uses the usual card size (1500 字), says what the editor does and that left-out cards stay on the map; all fit = the short line', () => {
+  const modal = card({ cards: 24 });
+  pick(modal, 0);
+  assert.equal(fitText(modal), '全書最多約 7,500 字。24 張卡大約放得下 5 張，企劃好會讓你看取捨（編輯會保留、合併或不放進）；沒放進的卡留在圖上。');
+  pick(modal, 1); assert.match(fitText(modal), /^全書最多約 15,000 字。24 張卡大約放得下 10 張/);
+  pick(modal, 2); assert.equal(fitText(modal), '全書最多約 45,000 字。24 張卡都放得下。');
+  const fit = (...a) => JSON.parse(JSON.stringify(bundle.bookStartFit(...a)));
+  assert.deepEqual(fit(30, 24, '字'), { total: 7500, fit: 5 });
+  assert.deepEqual(fit(10, 24, 'words'), { total: 2300, fit: 2 });
+  assert.deepEqual(fit(30, 2, '字'), { total: 7500, fit: 2 }, 'never more than the map has');
+  bundle.setUiLanguage('en');
+  const en = card({ cards: 24, extra: { unit: 'words' } });
+  assert.match(fitText(en), /^The book has at most about 13,800 words\. About 15 of the 24 cards fit/);
+  assert.match(fitText(en), /Cards left out stay on the map\.$/);
+  bundle.setUiLanguage('zh-TW');
+  modal.close();
+});
+
+test('length first: the cost line counts the cards the time holds, but calls and tokens follow the planned count (the most the floor allows); it changes with the time', () => {
+  const modal = card({ cards: 24 });
+  pick(modal, 0);
+  const planned30 = Math.floor(7500 / 700) + 1;
+  assert.match(estimateText(modal), /^約 5 張卡 · 製作約 \d+ 分鐘/, 'the shown count is the "about N fit" one');
+  assert.ok(estimateText(modal).endsWith(`約 ${bundle.bookEstimatedTokens(planned30) / 10_000 | 0} 萬 token（已含重試）`.replace(/(\d)(?=(\d{3})+ )/g, '$1,')), estimateText(modal));
+  const small = estimateText(modal);
+  pick(modal, 2);
+  assert.match(estimateText(modal), /^24 張卡 · 約 \d+ 分鐘/, 'all cards fit: the exact count, no "about"');
+  assert.notEqual(estimateText(modal), small);
+  const minutes = text => Number(/(?:製作約|約) (\d+) 分鐘/.exec(text)[1]);
+  assert.ok(minutes(estimateText(modal)) > minutes(small));
+  const at = box => limitBox(box).attrs.placeholder;
+  pick(modal, 0); const placeholder30 = at(modal); pick(modal, 2);
+  assert.notEqual(at(modal), placeholder30, 'the automatic limit follows the time');
+  modal.close();
+});
+
+test('length first: the "smaller wins" line shows only while the per-chapter ceiling holds a number', () => {
+  const modal = card({ settings: {} });
+  const line = () => byCls(modal, 'vam-book-start-length-smaller')[0];
+  assert.equal(line().text, '');
+  type(modal, '每章最多字數', '不超過 1200 字'); assert.equal(line().text, '進階設定裡的每章最多字數也有填時，兩個限制取比較小的。');
+  type(modal, '每章最多字數', ''); assert.equal(line().text, '');
+  modal.close();
+});
+
+test('length first: the chief editor can set the time ("改成三小時"): it is told the current minutes, the radio moves, the chip shows, undo hands the old time back and keeps a later hand pick', async () => {
+  const asks = [];
+  const edit = async request => { asks.push(request.readingMinutes); return { reply: '好', changes: {}, readingMinutes: 180 }; };
+  const got = [];
+  const modal = card({ edit, onStart: (p, m, s, l, minutes) => got.push(minutes) });
+  modal.setSuggestions({});
+  await say(modal, '改成三小時');
+  assert.deepEqual(asks, [60]);
+  assert.equal(readingNow(modal), 2); assert.equal(byCls(modal, 'vam-book-start-edited').length, 1);
+  byCls(modal, 'vam-book-chat-undo')[0].click();
+  assert.equal(readingNow(modal), 1); assert.equal(byCls(modal, 'vam-book-start-edited').length, 0);
+  await say(modal, '改成三小時');
+  pick(modal, 0);
+  assert.equal(byCls(modal, 'vam-book-start-edited').length, 0, 'a hand pick takes the chip away');
+  byCls(modal, 'vam-book-chat-undo')[0].click();
+  assert.equal(readingNow(modal), 0, 'undo keeps the later hand pick');
+  startWith(modal);
+  assert.deepEqual(got, [30]);
+});
+
+test('length first: the book settings view shows the run\'s reading time and points to "改長度"; a run without one keeps the old view', () => {
+  const rows = modal => { modal.open(); return dom.texts(modal.modalEl); };
+  const withTime = rows(new bundle.BookSettingsViewModal({}, { reader: 'r' }, 'summary', null, 90));
+  assert.ok(withTime.includes('讀完時間') && withTime.includes('最多約 90 分鐘'));
+  assert.ok(withTime.includes('要改，先按「停止」，再跟總編輯說。要改長度，到企劃關卡按「改長度」。'));
+  const old = rows(new bundle.BookSettingsViewModal({}, { reader: 'r' }, 'summary', null));
+  assert.ok(!old.includes('讀完時間'));
+  assert.ok(old.includes('要改，先按「停止」，再跟總編輯說。'));
+});
+
+test('length first: three languages carry the reading-time lines; the radio option has a focus ring and the on state in VAM-scoped CSS', () => {
+  const keys = ['ui.book_reading_label', 'ui.book_reading_30', 'ui.book_reading_60', 'ui.book_reading_180', 'ui.book_reading_custom', 'ui.book_reading_custom_aria', 'ui.book_reading_range_hint', 'ui.book_start_length_smaller', 'ui.book_settings_view_reading', 'ui.book_settings_view_hint_length'];
+  for (const lang of ['en', 'zh-CN', 'zh-TW']) { bundle.setUiLanguage(lang); for (const key of keys) assert.ok(bundle.t(key) && bundle.t(key) !== key, `${lang} ${key}`); }
+  bundle.setUiLanguage('zh-TW');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.match(css, /\.vam-book-start-reading-option:focus-within \{ outline:/);
+  assert.match(css, /\.vam-book-start-reading-option\.is-on \{/);
 });

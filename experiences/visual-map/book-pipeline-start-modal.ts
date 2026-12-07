@@ -13,7 +13,17 @@ import {
   clampBookTokenLimit,
   type BookSourceCheck
 } from "../../core/book-pipeline/model";
-import { BOOK_SETTING_INPUT_MAX, cleanBookSettingsInput } from "../../core/book-pipeline/settings";
+import { BOOK_SETTING_INPUT_MAX, cleanBookSettingsInput, lengthRange } from "../../core/book-pipeline/settings";
+import {
+  DEFAULT_READING_MINUTES,
+  READING_MINUTES_MAX,
+  READING_MINUTES_MIN,
+  cardTarget,
+  clampReadingMinutes,
+  lengthTotal,
+  plannedCards,
+  type ReadingUnit
+} from "../../core/book-pipeline/length-plan";
 import { PLAN_EDIT_MIN_CARDS } from "../../core/book-pipeline/machine";
 import {
   BOOK_IMAGE_CALLS_PER_SEARCH,
@@ -61,8 +71,25 @@ export const BOOK_STEP_SECONDS: Record<"global" | keyof BookStartModels, { secon
 };
 export { BOOK_IMAGE_SEARCHES, BOOK_IMAGE_CALLS_PER_SEARCH, bookChapterCalls, bookWholeCalls };
 
+/** The three ready choices of the reading time (minutes); anything else is "Custom". */
+export const READING_CHOICES = [30, 60, 180] as const;
+const READING_KEY: Record<(typeof READING_CHOICES)[number], TranslationKey> = {
+  30: "ui.book_reading_30",
+  60: "ui.book_reading_60",
+  180: "ui.book_reading_180"
+};
+
+/** What a reading time holds of a map: the book's ceiling in the unit and about how many of the map's cards fit (usual card size {@link cardTarget}, at least 1, at most the map's). */
+export function bookStartFit(minutes: number, cards: number, unit: ReadingUnit): { total: number; fit: number } {
+  const total = lengthTotal(clampReadingMinutes(minutes), unit);
+  return { total, fit: Math.max(0, Math.min(Math.floor(cards), Math.max(1, Math.floor(total / cardTarget(unit))))) };
+}
+
 export interface BookStartEstimate {
+  /** With a reading time: about how many cards fit (what the owner is shown); else the map's cards. */
   cards: number;
+  /** True when `cards` is the "about N fit" count, fewer than the map's (the line says "about"). */
+  approx?: boolean;
   /** The whole-book plan, then {@link bookChapterCalls} for each card, failed-step retries included. */
   calls: number;
   /** `calls` in tokens ({@link bookEstimatedTokens}): the number the card shows. */
@@ -86,9 +113,16 @@ export function bookStartEstimate(
   cards: number,
   trialCards: number,
   models?: BookStartModels,
-  tokenLimit?: number
+  tokenLimit?: number,
+  /** The chosen reading time: the calls, tokens, limit and time are for the cards the floor allows ({@link plannedCards}); the line shows how many fit. */
+  length?: { minutes: number; unit: ReadingUnit }
 ): BookStartEstimate {
-  const n = Math.max(0, Math.floor(cards));
+  const mapCards = Math.max(0, Math.floor(cards));
+  const total = length ? lengthTotal(clampReadingMinutes(length.minutes), length.unit) : 0;
+  const n = length && mapCards ? plannedCards(total, mapCards, length.unit) : mapCards;
+  const shown = length && mapCards ? bookStartFit(length.minutes, mapCards, length.unit).fit : n;
+  // "About N" only when the book cannot hold every card of the map.
+  const approx = shown < mapCards;
   const time = (step: keyof typeof BOOK_STEP_SECONDS): number => {
     const measured = BOOK_STEP_SECONDS[step];
     const model = step === "global" ? models?.plan : models?.[step];
@@ -108,7 +142,8 @@ export function bookStartEstimate(
   const trial = Math.min(n, Math.max(0, Math.floor(trialCards)));
   const rounds = Math.ceil(trial / BOOK_POOL) + Math.ceil((n - trial) / BOOK_POOL);
   return {
-    cards: n,
+    cards: shown,
+    ...(approx ? { approx: true } : {}),
     // The whole-book plan and proofread, and every chapter's calls: an upper bound.
     calls: bookEstimatedCalls(n),
     tokens: bookEstimatedTokens(n),
@@ -123,7 +158,7 @@ export function bookStartEstimateText(estimate: BookStartEstimate): string {
   const minutes = Math.round(estimate.seconds / 60);
   const time = minutes < 1 ? t("ui.book_start_under_minute") : t("ui.book_start_minutes_0", minutes);
   return t(
-    "ui.book_start_estimate_0_1_2",
+    estimate.approx ? "ui.book_start_estimate_about_0_1_2" : "ui.book_start_estimate_0_1_2",
     estimate.cards,
     time,
     bookTokensNumber(estimate.ownerLimit ? estimate.limit : estimate.tokens)
@@ -196,6 +231,12 @@ export interface BookStartInput {
   sourceCheck?: BookSourceCheck;
   /** The book's own token limit as stored, in tokens (absent = automatic). */
   tokenLimit?: number;
+  /** The reading time the root saved (`book-reading-minutes`); absent = one hour is preselected. */
+  readingMinutes?: number;
+  /** The unit of the book's language (字 or words); absent = 字. */
+  unit?: ReadingUnit;
+  /** Reader and reading time already answered (the chat's question before the outline): they win over the saved ones. */
+  prefill?: { reader?: string; minutes?: number };
   /** Titles of chapters that were in the book and are no longer on the map: a field that names one gets a warning line (never blocks). */
   deletedChapterTitles?: readonly string[];
   /** Titles of the chapters still on the map (a mention of one is not a mention of a deleted chapter inside it). */
@@ -211,18 +252,22 @@ export interface BookStartInput {
       sourceCheck: BookSourceCheck;
       /** The limit the card holds now, in tokens; absent = automatic. */
       tokenLimit?: number;
+      /** The reading time the card holds now, in minutes. */
+      readingMinutes: number;
       turns: EditSettingsTurn[];
       model: string;
     },
     signal: AbortSignal
   ) => Promise<EditSettingsResult>;
   /** Called once, after the card closed, with what the owner changed and the suggestions to take (possibly nothing), and the four models picked in the card (saved only now, never by a Cancel). */
+  /** `minutes`: the reading time chosen in the card (10-600); the caller saves it on the root before the run starts. */
   /** `tokenLimit`: the tokens the owner left in the field (typed in 10-thousands, held to 1 million..500 million), undefined when it is empty (automatic). */
   onStart: (
     patch: BookSettingsPatch,
     models: BookStartModels,
     sourceCheck: BookSourceCheck,
-    tokenLimit: number | undefined
+    tokenLimit: number | undefined,
+    minutes: number
   ) => void;
   /** Called when the card closes for any reason: a suggestion still being made is dropped. */
   onClose?: () => void;
@@ -244,7 +289,9 @@ export class BookSettingsViewModal extends Modal {
     private values: BookSettings,
     private sourceCheck?: BookSourceCheck,
     /** The stored token limit; null = automatic; undefined = not shown. */
-    private tokenLimit?: number | null
+    private tokenLimit?: number | null,
+    /** The run's reading time in minutes; undefined = a run without one (older books): nothing is shown. */
+    private readingMinutes?: number
   ) {
     super(app);
   }
@@ -257,6 +304,10 @@ export class BookSettingsViewModal extends Modal {
       list.createEl("dt", { text: t(FIELD_LABEL[field]) });
       const value = this.values[field]?.trim();
       list.createEl("dd", { text: value || t("ui.book_setting_empty"), cls: value ? "" : "is-empty" });
+    }
+    if (this.readingMinutes !== undefined) {
+      list.createEl("dt", { text: t("ui.book_settings_view_reading") });
+      list.createEl("dd", { text: t("ui.book_settings_view_reading_value_0", this.readingMinutes) });
     }
     if (this.sourceCheck !== undefined) {
       list.createEl("dt", { text: t("ui.book_source_check") });
@@ -273,7 +324,10 @@ export class BookSettingsViewModal extends Modal {
             : t("ui.book_token_limit_value_0", bookTokensNumber(this.tokenLimit))
       });
     }
-    contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_settings_view_hint") });
+    contentEl.createEl("p", {
+      cls: "vam-modal-intro",
+      text: t(this.readingMinutes !== undefined ? "ui.book_settings_view_hint_length" : "ui.book_settings_view_hint")
+    });
     const actions = modalActions(this);
     const close = actions.createEl("button", { text: t("ui.close") });
     close.addEventListener("click", () => this.close());
@@ -322,14 +376,17 @@ export function deletedChapterTitles(
 }
 /** The six whole-book fields, always open, prefilled with `current`. Shared with the trial-confirmation screen. */
 export function renderBookSettingsFields(
-  parent: HTMLElement,
+  parentAll: HTMLElement,
   current: BookSettings,
   deletedTitles: readonly string[] = [],
-  chapterTitles: readonly string[] = []
+  chapterTitles: readonly string[] = [],
+  /** Where a field is drawn (default: `parent`); the start card draws the reader on top. */
+  parentOf?: (field: BookSettingField) => HTMLElement
 ): BookSettingsFields {
   const areas = new Map<BookSettingField, HTMLTextAreaElement>();
   const labels = new Map<BookSettingField, HTMLElement>();
   for (const field of BOOK_SETTING_FIELDS) {
+    const parent = parentOf?.(field) ?? parentAll;
     const label = t(FIELD_LABEL[field]);
     const id = `vam-book-start-${field}`;
     labels.set(field, parent.createEl("label", { text: label, attr: { for: id } }));
@@ -453,6 +510,15 @@ export class BookStartModal extends Modal {
   private limitWarn: HTMLElement | null = null;
   private limitWritten: string | null = null;
   private limitChip: HTMLElement | null = null;
+  /** The reading time (always 10-600), its radios, the custom field, the lines under it and the editor's chip. */
+  private minutes = DEFAULT_READING_MINUTES;
+  private readingRadios = new Map<string, { radio: HTMLInputElement; option: HTMLElement }>();
+  private customInput: HTMLInputElement | null = null;
+  private readingLabel: HTMLElement | null = null;
+  private fitEl: HTMLElement | null = null;
+  private smallerEl: HTMLElement | null = null;
+  private readingWritten: number | null = null;
+  private readingChip: HTMLElement | null = null;
   constructor(
     app: App,
     private input: BookStartInput
@@ -485,6 +551,13 @@ export class BookStartModal extends Modal {
     const { contentEl } = this;
     contentEl.addClass("vam-tokens");
     this.titleEl.setText(t("ui.book_start_title"));
+    this.minutes = clampReadingMinutes(
+      this.input.prefill?.minutes ?? this.input.readingMinutes ?? DEFAULT_READING_MINUTES
+    );
+    // Reader and reading time come first (they decide the book), then the owner's own words.
+    const top = contentEl.createDiv({ cls: "vam-book-start-top" });
+    const readerBox = top.createDiv({ cls: "vam-book-start-reader" });
+    this.renderReading(top);
     // With the chief editor: the owner's own words come first and the models and six settings fold into "Advanced settings" (closed);
     // without it the card stays as it was (everything open).
     const ask = this.input.editSettings ? contentEl.createDiv({ cls: "vam-book-start-ask" }) : null;
@@ -521,13 +594,16 @@ export class BookStartModal extends Modal {
     this.suggestingEl.setAttr("role", "status");
     settings.addClass("is-loading");
     this.settingsEl = settings;
+    const prefillReader = this.input.prefill?.reader?.trim();
     this.fields = renderBookSettingsFields(
       settings,
-      this.input.settings,
+      prefillReader ? { ...this.input.settings, reader: prefillReader } : this.input.settings,
       this.input.deletedChapterTitles,
-      this.input.chapterTitles
+      this.input.chapterTitles,
+      field => (field === "reader" ? readerBox : settings)
     );
     for (const [field, area] of this.fields.areas) area.addEventListener("input", () => this.refreshMark(field));
+    this.fields.areas.get("length")?.addEventListener("input", () => this.refreshReading());
     this.refreshEstimate();
     const actions = modalActions(this);
     const cancel = actions.createEl("button", { text: t("ui.cancel") });
@@ -540,6 +616,98 @@ export class BookStartModal extends Modal {
       this.focusTimer = null;
       cancel.focus();
     }, 0);
+  }
+  /** The reading time: a radio group (30 min, 1 hour, 3 hours, custom), what it holds of the map, and the "smaller wins" line. */
+  private renderReading(parent: HTMLElement): void {
+    const group = parent.createDiv({ cls: "vam-book-start-reading", attr: { role: "radiogroup" } });
+    this.readingLabel = group.createEl("strong", {
+      text: t("ui.book_reading_label"),
+      attr: { id: "vam-book-reading-label" }
+    });
+    group.setAttr("aria-labelledby", "vam-book-reading-label");
+    const options = group.createDiv({ cls: "vam-book-start-reading-options" });
+    const choices: { value: string; text: string }[] = [
+      ...READING_CHOICES.map(minutes => ({ value: String(minutes), text: t(READING_KEY[minutes]) })),
+      { value: "custom", text: t("ui.book_reading_custom") }
+    ];
+    for (const choice of choices) {
+      const option = options.createEl("label", { cls: "vam-book-start-reading-option" });
+      const radio = option.createEl("input", {
+        attr: { type: "radio", name: "vam-book-reading", value: choice.value }
+      });
+      option.createSpan({ text: choice.text });
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        if (choice.value !== "custom") this.setMinutes(Number(choice.value));
+        else this.setMinutes(this.minutes, true);
+      });
+      this.readingRadios.set(choice.value, { radio, option });
+    }
+    const custom = group.createDiv({ cls: "vam-book-start-reading-custom" });
+    const input = custom.createEl("input", {
+      attr: {
+        type: "number",
+        id: "vam-book-reading-custom",
+        step: "1",
+        min: String(READING_MINUTES_MIN),
+        max: String(READING_MINUTES_MAX),
+        "aria-label": t("ui.book_reading_custom_aria")
+      }
+    });
+    custom.createEl("label", { text: t("ui.book_reading_custom_unit"), attr: { for: "vam-book-reading-custom" } });
+    custom.createEl("small", { cls: "vam-book-start-reading-hint", text: t("ui.book_reading_range_hint") });
+    // While typing the number is held to the range for the estimate; when the field is left the clamped number replaces the text.
+    input.addEventListener("input", () => {
+      const value = Number(input.value);
+      if (input.value.trim() && Number.isFinite(value)) {
+        this.minutes = clampReadingMinutes(value);
+        this.refreshReading();
+      }
+    });
+    input.addEventListener("change", () => {
+      input.value = String(this.minutes);
+    });
+    this.customInput = input;
+    this.fitEl = group.createEl("p", { cls: "vam-book-start-fit", attr: { role: "status" } });
+    this.smallerEl = group.createEl("p", { cls: "vam-book-start-hint vam-book-start-length-smaller is-empty" });
+    this.setMinutes(this.minutes);
+  }
+  /** Select a reading time: a ready choice's radio, else Custom with the number in its field. `custom` forces Custom (the radio was pressed). */
+  private setMinutes(value: number, custom = false): void {
+    this.minutes = clampReadingMinutes(value);
+    const preset = !custom && (READING_CHOICES as readonly number[]).includes(this.minutes);
+    for (const [key, { radio, option }] of this.readingRadios) {
+      radio.checked = preset ? key === String(this.minutes) : key === "custom";
+      option.toggleClass("is-on", radio.checked);
+    }
+    if (this.customInput) {
+      this.customInput.disabled = preset;
+      if (!preset) this.customInput.value = String(this.minutes);
+    }
+    this.refreshReading();
+  }
+  /** The reading time changed (or the per-chapter ceiling did): what it holds, the "smaller wins" line, the editor's chip, the estimate. */
+  private refreshReading(): void {
+    const unit = this.input.unit ?? "字";
+    const { total, fit } = bookStartFit(this.minutes, this.input.cards, unit);
+    const number = total.toLocaleString("en-US");
+    const words = unit === "words";
+    this.fitEl?.setText(
+      fit >= this.input.cards
+        ? t(words ? "ui.book_start_fit_all_words_0_1" : "ui.book_start_fit_all_chars_0_1", number, this.input.cards)
+        : t(words ? "ui.book_start_fit_words_0_1_2" : "ui.book_start_fit_chars_0_1_2", number, this.input.cards, fit)
+    );
+    const ceiling = lengthRange(this.fields?.areas.get("length")?.value.trim() || this.suggested.length || "");
+    this.smallerEl?.setText(ceiling ? t("ui.book_start_length_smaller") : "");
+    this.smallerEl?.toggleClass("is-empty", !ceiling);
+    const on = this.readingWritten !== null && this.readingWritten === this.minutes;
+    if (on && !this.readingChip && this.readingLabel)
+      this.readingChip = this.readingLabel.createSpan({ cls: "vam-book-start-edited", text: t("ui.book_chat_edited") });
+    if (!on && this.readingChip) {
+      this.readingChip.remove();
+      this.readingChip = null;
+    }
+    this.refreshEstimate();
   }
   private renderSourceCheck(parent: HTMLElement): void {
     const group = parent.createDiv({ cls: "vam-book-start-source-check", attr: { role: "radiogroup" } });
@@ -697,6 +865,7 @@ export class BookStartModal extends Modal {
       message,
       settings: this.visibleSettings(),
       sourceCheck: this.sourceCheck,
+      readingMinutes: this.minutes,
       ...(this.currentTokenLimit() !== undefined ? { tokenLimit: this.currentTokenLimit() } : {}),
       turns: this.turns.slice(),
       model: this.input.models.plan
@@ -783,6 +952,15 @@ export class BookStartModal extends Modal {
       this.limitWritten = limitUndo.written;
       this.setTokenLimitText(limitUndo.written);
     }
+    // The reading time is applied at once like the radio; one undo hands the old time back.
+    const readingUndo =
+      result.readingMinutes !== undefined && result.readingMinutes !== this.minutes
+        ? { before: this.minutes, beforeWritten: this.readingWritten, written: result.readingMinutes }
+        : null;
+    if (readingUndo) {
+      this.readingWritten = readingUndo.written;
+      this.setMinutes(readingUndo.written);
+    }
     const bubble = this.chatLog?.createDiv({ cls: "vam-book-chat-ed" });
     bubble?.createEl("b", { text: t("ui.book_chat_editor") });
     bubble?.createSpan({ cls: "vam-book-chat-reply", text: result.reply });
@@ -791,7 +969,7 @@ export class BookStartModal extends Modal {
         cls: "vam-book-chat-kept",
         text: t("ui.book_chat_kept_0", kept.join(t("ui.list_separator")))
       });
-    if (bubble && (undo.length || sourceUndo || limitUndo)) {
+    if (bubble && (undo.length || sourceUndo || limitUndo || readingUndo)) {
       const button = bubble.createEl("button", { cls: "vam-book-chat-undo", text: t("ui.book_chat_undo") });
       button.addEventListener("click", () => {
         // Only a field still holding what this turn wrote goes back; a field edited by hand since keeps the hand edit.
@@ -807,6 +985,10 @@ export class BookStartModal extends Modal {
         if (sourceUndo && this.sourceCheck === sourceUndo.written) {
           this.sourceWritten = sourceUndo.beforeWritten;
           this.setSourceCheck(sourceUndo.before);
+        }
+        if (readingUndo && this.minutes === readingUndo.written) {
+          this.readingWritten = readingUndo.beforeWritten;
+          this.setMinutes(readingUndo.before);
         }
         if (limitUndo && this.limitInput?.value === limitUndo.written) {
           this.limitWritten = limitUndo.beforeWritten;
@@ -824,15 +1006,19 @@ export class BookStartModal extends Modal {
   }
   /** The estimate follows the models in the dropdowns. */
   private refreshEstimate(): void {
+    const length = { minutes: this.minutes, unit: this.input.unit ?? ("字" as const) };
     const estimate = bookStartEstimate(
       this.input.cards,
       this.input.trialCards,
       this.input.models,
-      this.currentTokenLimit()
+      this.currentTokenLimit(),
+      length
     );
     this.estimateEl?.setText(bookStartEstimateText(estimate));
     // The empty field shows the automatic limit it stands for (the approved mockup: "1,710" beside 萬 token).
-    this.limitInput?.setAttr("placeholder", bookTokensNumber(bookAutoTokenLimit(this.input.cards)));
+    this.limitInput?.setAttr("placeholder", bookTokensNumber(
+        bookAutoTokenLimit(plannedCards(lengthTotal(this.minutes, length.unit), this.input.cards, length.unit))
+      ));
     this.limitHint?.setText(t("ui.book_token_limit_hint"));
     this.limitWarn?.setText(estimate.mayExceed ? t("ui.book_token_limit_over") : "");
     this.limitWarn?.toggleClass("is-empty", !estimate.mayExceed);
@@ -853,6 +1039,6 @@ export class BookStartModal extends Modal {
     for (const [field, area] of this.fields?.areas ?? []) typed[field] = area.value;
     const patch = bookSettingsPatch(this.input.settings, typed, this.suggested);
     this.close();
-    this.input.onStart(patch, { ...this.input.models }, this.sourceCheck, this.currentTokenLimit());
+    this.input.onStart(patch, { ...this.input.models }, this.sourceCheck, this.currentTokenLimit(), this.minutes);
   }
 }

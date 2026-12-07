@@ -8,8 +8,10 @@ import {
   existingNoteLanguage,
   mapChatLanguageSources,
   outputLanguageForMap,
-  rememberedOutputLanguage
+  rememberedOutputLanguage,
+  selectionOutputLanguage
 } from "../../core/content-language";
+import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import {
   addFreeTextNode,
   addImage,
@@ -21994,6 +21996,7 @@ export class VisualAgentMapView extends ItemView {
   /** The bar's "Book settings": the root topic's six settings as the run reads them (its own value, else the plan's decision), read-only. */
   private async showBookSettings(): Promise<void> {
     const root = this.map?.nodes.find(node => !node.parentId);
+    const run = this.map ? readBookPipeline(this.map) : undefined;
     try {
       if (!root) throw new Error("missing");
       const card = await this.plugin.readBookCardForChat(root.path);
@@ -22002,7 +22005,9 @@ export class VisualAgentMapView extends ItemView {
           this.app,
           effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)),
           card.sourceCheck ?? "summary",
-          card.tokenLimit ?? null
+          card.tokenLimit ?? null,
+          // The run's own reading time (an older run has none: nothing is shown, and the old hint stays).
+          run?.kind === "usable" ? run.data.lengthPlan?.minutes : undefined
         )
       );
     } catch {
@@ -22509,6 +22514,8 @@ export class VisualAgentMapView extends ItemView {
       settings: rootNote?.bookSettings ?? {},
       sourceCheck: rootNote?.bookSourceCheck ?? "summary",
       tokenLimit: rootNote?.bookTokenLimit,
+      ...(rootNote?.bookReadingMinutes !== undefined ? { readingMinutes: rootNote.bookReadingMinutes } : {}),
+      unit: unitForLanguage(selectionOutputLanguage(settings.language, "")),
       deletedChapterTitles: deletedChapterTitles(
         existing.kind === "usable" ? existing.data.chapters : undefined,
         chapterTitles
@@ -22526,6 +22533,7 @@ export class VisualAgentMapView extends ItemView {
                   settings: request.settings,
                   sourceCheck: request.sourceCheck,
                   tokenLimit: request.tokenLimit,
+                  readingMinutes: request.readingMinutes,
                   turns: request.turns
                 },
                 signal
@@ -22536,7 +22544,7 @@ export class VisualAgentMapView extends ItemView {
         window.clearTimeout(suggestTimer);
         suggesting.abort();
       },
-      onStart: (patch, picked, sourceCheck, tokenLimit) => {
+      onStart: (patch, picked, sourceCheck, tokenLimit, minutes) => {
         void this.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
           if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
@@ -22562,6 +22570,10 @@ export class VisualAgentMapView extends ItemView {
           // The token limit is stored on the root only when it changed (automatic removes the key).
           if (root && tokenLimit !== rootNote?.bookTokenLimit)
             await this.plugin.repo.writeBookTokenLimit(root.path, tokenLimit);
+          // The reading time is saved before the run starts: the runner reads it from the root and keeps it with the run. A failed write
+          // throws here, so the run never starts with another length.
+          if (root && minutes !== rootNote?.bookReadingMinutes)
+            await this.plugin.repo.writeBookReadingMinutes(root.path, minutes);
           await this.plugin.startBookPipeline(path, restart ? { restart: true } : undefined);
         });
       }

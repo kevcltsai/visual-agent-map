@@ -716,7 +716,7 @@ test('suggestions: one call on the picture model\'s entry with only the root tit
   assert.deepEqual(Object.keys(input).sort(), ['chapters', 'mapPath', 'summary', 'title']);
   assert.equal(input.mapPath, MAP);
   assert.equal(JSON.stringify(input.chapters), JSON.stringify(['a', 'b']));
-  for (const [label, key] of [['讀者', 'reader'], ['學習目標', 'goal'], ['想看的角度', 'angle'], ['語氣', 'tone'], ['每章字數', 'length'], ['寫作風格', 'style']]) {
+  for (const [label, key] of [['讀者', 'reader'], ['學習目標', 'goal'], ['想看的角度', 'angle'], ['語氣', 'tone'], ['每章最多字數', 'length'], ['寫作風格', 'style']]) {
     const area = field(modal, label);
     assert.equal(area.attrs.placeholder, SUGGEST[key]);
     assert.equal(area.value, '', 'the suggestion is a placeholder, not text the owner would have to delete');
@@ -905,6 +905,53 @@ test('start card: Start without touching the fields writes nothing to the root t
   await dom.tick();
   assert.equal(writes.length, 0);
   assert.equal(JSON.stringify(h.entries), JSON.stringify([['start', MAP]]));
+});
+
+const radiosOf = modal => dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio' && i.attrs.name === 'vam-book-reading');
+const pickTime = (modal, at) => { const r = radiosOf(modal); r.forEach((x, i) => { x.checked = i === at; }); r[at].fire('change'); };
+
+test('length first: Start writes the chosen reading time to the root note BEFORE the run starts (the runner reads it from there); a saved time is preselected; nothing else is rewritten', async () => {
+  const h = await harness({ book: false });
+  const seen = [];
+  h.plugin.startBookPipeline = async () => { seen.push((await h.plugin.repo.readNote(rootPath(h))).bookReadingMinutes); h.entries.push(['start', MAP]); };
+  let modal = await openCard(h);
+  assert.equal(radiosOf(modal).findIndex(r => r.checked), 1, '1 hour by default');
+  pickTime(modal, 0);
+  cardButton(modal, '開始').click();
+  await dom.tick(); await dom.tick();
+  assert.deepEqual(seen, [30], 'the note already held 30 when the run started');
+  modal = await openCard(h);
+  assert.equal(radiosOf(modal).findIndex(r => r.checked), 0, 'the saved 30 is preselected next time');
+  pickTime(modal, 2);
+  cardButton(modal, '開始').click();
+  await dom.tick(); await dom.tick();
+  assert.deepEqual(seen, [30, 180]);
+  assert.equal((await h.plugin.repo.readNote(rootPath(h))).bookReadingMinutes, 180);
+});
+
+test('length first: when saving the reading time fails the run does not start (no other length is used) and the owner gets a notice', async () => {
+  const h = await harness({ book: false });
+  h.plugin.repo.writeBookReadingMinutes = async () => { throw new Error('disk full'); };
+  const modal = await openCard(h);
+  pickTime(modal, 0);
+  cardButton(modal, '開始').click();
+  await dom.tick(); await dom.tick();
+  assert.equal(h.entries.length, 0, 'startBookPipeline was never called');
+  assert.ok(h.notices.length >= 1, 'a notice says why');
+  assert.equal((await h.plugin.repo.readNote(rootPath(h))).bookReadingMinutes, undefined, 'the note is as it was');
+});
+
+test('length first: the same time as saved is not rewritten; a root without a time opens fine (old books)', async () => {
+  const h = await harness({ book: false });
+  await h.plugin.repo.writeBookReadingMinutes(rootPath(h), 60);
+  const writes = [];
+  const original = h.plugin.repo.writeBookReadingMinutes.bind(h.plugin.repo);
+  h.plugin.repo.writeBookReadingMinutes = (path, minutes) => { writes.push(minutes); return original(path, minutes); };
+  const modal = await openCard(h);
+  cardButton(modal, '開始').click();
+  await dom.tick(); await dom.tick();
+  assert.equal(writes.length, 0);
+  assert.equal(h.entries.length, 1);
 });
 
 test('start card: only the fields the owner changed are written, to the root topic only; clearing a prefilled field removes it; other fields keep their bytes', async () => {

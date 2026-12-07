@@ -4,6 +4,7 @@ import {
   type BookSettings,
   type BookSourceCheck
 } from "../../book-pipeline/model";
+import { clampReadingMinutes } from "../../book-pipeline/length-plan";
 import { singleLine } from "../../book-pipeline/text";
 import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
@@ -26,6 +27,8 @@ export interface EditSettingsRequest extends BookStepBase {
   sourceCheck?: BookSourceCheck;
   /** The book's token limit (in tokens) as the card shows it now; absent = automatic. */
   tokenLimit?: number;
+  /** The reading time (minutes) the card shows now; absent = not shown. */
+  readingMinutes?: number;
   turns: readonly EditSettingsTurn[];
 }
 export interface EditSettingsResult {
@@ -37,6 +40,8 @@ export interface EditSettingsResult {
   sourceCheck?: BookSourceCheck;
   /** Set only when the message changes the token limit: "auto" (back to automatic) or a number of tokens (the told 10-thousands, held to the allowed range), other than the current one. */
   tokenLimit?: "auto" | number;
+  /** Set only when the message changes the reading time to a value other than the current one (whole minutes, held to 10-600). */
+  readingMinutes?: number;
 }
 
 /** The owner counts tokens in 10-thousands (wan); the model is told and answers in that unit. */
@@ -57,18 +62,29 @@ export const EDIT_SETTINGS_SCHEMA = {
       properties: {
         ...Object.fromEntries(BOOK_SETTING_FIELDS.map(field => [field, { type: "string" }])),
         sourceCheck: { type: "string", enum: ["", "summary", "open"] },
-        tokenLimit: { type: "string" }
+        tokenLimit: { type: "string" },
+        readingMinutes: { type: "string" }
       },
-      required: [...BOOK_SETTING_FIELDS, "sourceCheck", "tokenLimit"]
+      required: [...BOOK_SETTING_FIELDS, "sourceCheck", "tokenLimit", "readingMinutes"]
     }
   },
   required: ["reply", "changes"]
 };
 
+/** True when the owner's message gives a number of 字 or words (a digit or a Chinese numeral before 字, or the word "words"). */
+const namesChapterLength = (message: string): boolean =>
+  /\d|[一二兩两三四五六七八九十百千萬万]\s*[字個个]|words?\b/i.test(message);
+
 /** The reply as one plain line (at most 300 characters) and the changes that differ from the current values; any other shape is refused. */
 export function parseEditSettings(
   raw: string,
-  request?: { settings: BookSettings; sourceCheck?: BookSourceCheck; tokenLimit?: number }
+  request?: {
+    settings: BookSettings;
+    sourceCheck?: BookSourceCheck;
+    tokenLimit?: number;
+    readingMinutes?: number;
+    message?: string;
+  }
 ): EditSettingsResult {
   const item = parseJson(raw);
   exactKeys(item, ["reply", "changes"]);
@@ -78,8 +94,11 @@ export function parseEditSettings(
   const raws = item.changes;
   if (!raws || typeof raws !== "object" || Array.isArray(raws)) return fail("changes must be an object");
   const record = raws as Record<string, unknown>;
-  // Older reply shapes lack sourceCheck and/or tokenLimit; they still parse and leave those alone.
-  exactKeys(record, [...BOOK_SETTING_FIELDS, ...(["sourceCheck", "tokenLimit"] as const).filter(key => key in record)]);
+  // Older reply shapes lack sourceCheck, tokenLimit and/or readingMinutes; they still parse and leave those alone.
+  exactKeys(record, [
+    ...BOOK_SETTING_FIELDS,
+    ...(["sourceCheck", "tokenLimit", "readingMinutes"] as const).filter(key => key in record)
+  ]);
   const changes: BookSettings = {};
   for (const field of BOOK_SETTING_FIELDS) {
     const value = record[field];
@@ -87,6 +106,8 @@ export function parseEditSettings(
     const line = plainSuggestion(value);
     if (line && line !== singleLine(request?.settings[field] ?? "", EDIT_VALUE_CHARS)) changes[field] = line;
   }
+  // The reading time sets the length of the book; a per-chapter length is changed only when the owner's own message names one.
+  if (changes.length && request?.message !== undefined && !namesChapterLength(request.message)) delete changes.length;
   const check = "sourceCheck" in record ? record.sourceCheck : "";
   if (check !== "" && check !== "summary" && check !== "open") return fail("sourceCheck must be a known mode");
   const limit = "tokenLimit" in record ? record.tokenLimit : "";
@@ -100,11 +121,15 @@ export function parseEditSettings(
       : limit === ""
         ? undefined
         : clampBookTokenLimit(Number(limit) * TOKENS_PER_WAN);
+  const told = "readingMinutes" in record ? record.readingMinutes : "";
+  if (typeof told !== "string" || !/^(|\d{1,6})$/.test(told)) return fail("readingMinutes must be minutes or empty");
+  const readingMinutes = told === "" ? undefined : clampReadingMinutes(Number(told));
   return {
     reply,
     changes,
     ...(check !== "" && check !== (request?.sourceCheck ?? "summary") ? { sourceCheck: check } : {}),
-    ...(tokenLimit !== undefined && tokenLimit !== request?.tokenLimit ? { tokenLimit } : {})
+    ...(tokenLimit !== undefined && tokenLimit !== request?.tokenLimit ? { tokenLimit } : {}),
+    ...(readingMinutes !== undefined && readingMinutes !== request?.readingMinutes ? { readingMinutes } : {})
   };
 }
 
@@ -124,6 +149,7 @@ export const editSettingsStep: StepDefinition<EditSettingsRequest, EditSettingsR
       ),
       sourceCheck: request.sourceCheck ?? "summary",
       tokenLimit: request.tokenLimit === undefined ? "auto" : String(Math.round(request.tokenLimit / TOKENS_PER_WAN)),
+      readingMinutes: request.readingMinutes === undefined ? "not shown" : String(request.readingMinutes),
       turns: JSON.stringify(
         request.turns.slice(-EDIT_MAX_TURNS).map(turn => ({
           owner: cap(turn.owner, EDIT_MESSAGE_CHARS),

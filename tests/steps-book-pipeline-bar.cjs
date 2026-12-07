@@ -1076,7 +1076,7 @@ test('book settings modal: six labels with their values, the empty-field line fo
   modal.open();
   const dts = dom.findAll(modal.contentEl, i => i.tag === 'dt').map(i => i.text);
   const dds = dom.findAll(modal.contentEl, i => i.tag === 'dd');
-  assert.deepEqual(dts, ['讀者', '學習目標', '想看的角度', '語氣', '每章字數', '寫作風格']);
+  assert.deepEqual(dts, ['讀者', '學習目標', '想看的角度', '語氣', '每章最多字數', '寫作風格']);
   assert.equal(dds[0].text, EVIL, 'set as text, never parsed');
   assert.equal(dds[0].children.length, 0);
   assert.deepEqual(dds.map(d => d.text).slice(1), ['留空 → 由總編輯決定', '留空 → 由總編輯決定', 'calm', '留空 → 由總編輯決定', '留空 → 由總編輯決定']);

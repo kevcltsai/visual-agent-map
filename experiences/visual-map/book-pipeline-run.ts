@@ -162,6 +162,7 @@ import {
   type PipelineBudget,
   type StructureEditState,
   type BookRole,
+  readBookRole,
   type BookSettings,
   type BookSourceCheck,
   type PipelineFields,
@@ -1489,6 +1490,14 @@ export class BookPipelineRuns {
         // The root topic's `book-token-limit` as it is now (no key: automatic). A run does not re-read it later.
         const rootInfo = drive.cards.get(drive.rootId);
         const rootCard = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
+        // With a reading time a card without a role is `intro` only as the root (the plan gives the others theirs).
+        if (rootCard?.readingMinutes !== undefined)
+          for (const id of drive.missingRoles.keys()) {
+            const role = id === drive.rootId ? "intro" : "body";
+            drive.missingRoles.set(id, role);
+            const info = drive.cards.get(id);
+            if (info) info.role = role;
+          }
         // The reading time (root `book-reading-minutes`) as it is now, kept with the run like the token limit.
         const unit = unitForLanguage(this.ports.config(mapPath).language);
         const lengthPlan: BookLengthPlan | undefined =
@@ -3696,7 +3705,13 @@ export class BookPipelineRuns {
       !(read.data.status === "stopped" && read.data.pauseReason === "budget")
     )
       throw new BookPipelineRunError("finished");
-    await this.load(drive, map, effectiveOrder(read.data), new Set(read.data.autoRoles));
+    await this.load(
+      drive,
+      map,
+      effectiveOrder(read.data),
+      new Set(read.data.autoRoles),
+      read.data.lengthPlan ? (read.data.leftOutRoles ?? {}) : undefined
+    );
     if (this.dead(drive)) throw new BookPipelineRunError("disposed");
     // Steps still marked were cut off by an unload: their attempts are given back (saved with the next commit).
     this.attachStore(drive, recoverInflight(read.data));
@@ -3708,7 +3723,9 @@ export class BookPipelineRuns {
     drive: Drive,
     map: MapDocument,
     order: readonly string[],
-    autoRoles: ReadonlySet<string>
+    autoRoles: ReadonlySet<string>,
+    /** A run with a length plan (undefined: none): the roles its whole-book plan gave to cards left out; a card without a role of its own is `intro` only as the root. */
+    lengthRoles?: Readonly<Record<string, BookRole>>
   ): Promise<void> {
     drive.rootId = map.nodes.find(node => !node.parentId)?.id ?? "";
     if (map.nodes.filter(node => !node.parentId).length !== 1) throw new BookPipelineRunError("root");
@@ -3740,7 +3757,15 @@ export class BookPipelineRuns {
             if (f.bookRoleBy !== "owner" && byHand)
               await this.ports.writePipelineFields(node.path, { bookRoleBy: "owner" }).catch(() => undefined);
           }
-        } else drive.missingRoles.set(id, !node.parentId || node.parentId === drive.rootId ? "intro" : "body");
+        } else
+          drive.missingRoles.set(
+            id,
+            lengthRoles
+              ? (lengthRoles[id] ?? (id === drive.rootId ? "intro" : "body"))
+              : !node.parentId || node.parentId === drive.rootId
+                ? "intro"
+                : "body"
+          );
         drive.cards.set(id, {
           path: node.path,
           title: card.title,
@@ -5344,6 +5369,8 @@ export class BookPipelineRuns {
     return {
       kind: "ok",
       after: async () => {
+        // A card the plan left out keeps its note as it is: its role is kept in the run, for the day it is put back.
+        if (lengthPlan) await this.storeLeftOutRoles(drive, result);
         for (const { id, role } of result.cards) {
           const info = drive.cards.get(id);
           if (!info || drive.ownerRoles.has(id)) continue;
@@ -5367,6 +5394,20 @@ export class BookPipelineRuns {
    * Keeps what the whole-book plan decided about the length: `planned` only when the editor found less than the request, the total of
    * the time it carries, and the weights it gave (a card it gave none weighs the default). A reply of an older round changes nothing.
    */
+  private async storeLeftOutRoles(drive: Drive, result: GlobalPlanResult): Promise<void> {
+    await drive.store.commit(state => {
+      const roles = Object.fromEntries(
+        result.cards.flatMap(card =>
+          state.leftOut?.[card.id] && readBookRole(card.role) ? [[card.id, card.role]] : []
+        )
+      );
+      if (!Object.keys(roles).length) return { state, accepted: false };
+      return {
+        state: { ...state, leftOutRoles: { ...state.leftOutRoles, ...roles }, revision: state.revision + 1 },
+        accepted: true
+      };
+    });
+  }
   private async storeLengthDecision(drive: Drive, round: number, result: GlobalPlanResult): Promise<void> {
     await drive.store.commit(state => {
       const plan = state.lengthPlan;
@@ -5630,7 +5671,13 @@ export class BookPipelineRuns {
       drive.cards.clear();
       drive.stages.clear();
       drive.skippedRefreshed = false;
-      await this.load(drive, map, effectiveOrder(drive.store.state), new Set(drive.store.state.autoRoles));
+      await this.load(
+        drive,
+        map,
+        effectiveOrder(drive.store.state),
+        new Set(drive.store.state.autoRoles),
+        drive.store.state.lengthPlan ? (drive.store.state.leftOutRoles ?? {}) : undefined
+      );
       drive.members = new Set(map.nodes.map(node => node.id));
       const notes = Object.entries(parked).map(([id, path]) => ({ id, path }));
       if (notes.length && this.ports.callouts?.clearNotes)
@@ -7520,7 +7567,7 @@ export class BookPipelineRuns {
           {
             ...this.base(drive, drive.config.authorModel),
             body,
-            checklist: [...checklist, ...bookChecksFor(parseCardPoints(card.prompt), drive.cards.get(nodeId)?.role)],
+            checklist: [...checklist, ...bookChecksFor(parseCardPoints(card.prompt), nodeId === drive.rootId)],
             title: card.title,
             role: drive.cards.get(nodeId)?.role,
             chapters: await this.proofChapters(drive, nodeId, card),
@@ -7611,7 +7658,7 @@ export class BookPipelineRuns {
             nodeId,
             proofFixInstruction(
               verdict.items,
-              [...checklist, ...bookChecksFor(parseCardPoints(card.prompt), drive.cards.get(nodeId)?.role)],
+              [...checklist, ...bookChecksFor(parseCardPoints(card.prompt), nodeId === drive.rootId)],
               length,
               researchVoiceSentences(chapter)
             )

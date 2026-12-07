@@ -39,9 +39,9 @@ export const pointsCheck = (points: readonly string[]): ChecklistItem => ({
   type: "structure",
   text: `Each planned heading of this chapter is explained in its own words, not only mentioned in passing (a short chapter that explains every one is complete; say which ones are missing, if any). Planned headings (JSON strings): ${JSON.stringify(points.map(point => point.replace(/\s+/g, " ").trim().slice(0, 80)))}`
 });
-/** The whole-book items for one card's proofread: the fixed three, plus the planned-headings item when the card has points (the preface and an older card without points get none). */
-export const bookChecksFor = (points: readonly string[] | undefined, role?: BookRole): readonly ChecklistItem[] =>
-  points?.length && role !== "intro" ? [...BOOK_CHECKS, pointsCheck(points)] : BOOK_CHECKS;
+/** The whole-book items for one card's proofread: the fixed three, plus the planned-headings item when the card has points (only the preface, by its place in the book, and an older card without points get none). */
+export const bookChecksFor = (points: readonly string[] | undefined, isPreface?: boolean): readonly ChecklistItem[] =>
+  points?.length && !isPreface ? [...BOOK_CHECKS, pointsCheck(points)] : BOOK_CHECKS;
 
 /** Research-voice phrases (Traditional and Simplified Chinese, English); matched case-insensitively in the chapter text. */
 export const RESEARCH_VOICE_PHRASES: readonly string[] = [

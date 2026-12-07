@@ -8151,3 +8151,43 @@ test('ZZ10 B4 an owner maximum of 800 字 in a 60-minute book with 2 chapters: f
   await confirmDone(r.runs, r.mapPath);
   assert.equal(ceilingOfText(given.get(r.nodes[1].id)), 800, 'the author gets the same 800');
 });
+
+// ---- B3: the preface is exempt from the planned-points check by its place, a chapter put back is a real chapter -------------------
+const { BOOK_CHECK_IDS } = S.load('core/book-pipeline/proof.ts');
+/** Runs a 16-chapter book at 30 minutes to gate 1, then puts the first card the program left out back; returns the plans asked after that and the left-out note before and after. */
+const putBackRig = async roleOf => {
+  const { r } = await lengthRig(FLAT16, 30);
+  if (roleOf) r.script.global = () => ({ ...planRoles(r, r.nodes.map((_, i) => (i ? roleOf(i) : 'intro'))), structure: [] });
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s = await r.state(); const first = s.structureEdit.applied[0]; const id = first.op.card; const at = r.nodes.findIndex(n => n.id === id);
+  const noteWhileOut = r.raw(at);
+  const seen = []; const card = r.script.card; r.script.card = (q, n) => { seen.push(q); return card(q, n); };
+  await undoOne(r, first.id);
+  return { r, id, at, seen, noteWhileOut, plans: seen.map(q => [q.card.id, q.card.role]) };
+};
+test('YY1 B3 a chapter put back at the gate is planned with the role the global plan gave it, and its note was not touched while it was out', async () => {
+  const t = await putBackRig(() => 'gallery');
+  assert.deepEqual(t.plans.filter(([id]) => id === t.id), [[t.id, 'gallery']], JSON.stringify(t.plans));
+  assert.equal((await t.r.state()).leftOutRoles?.[t.id], 'gallery', 'kept in the run data');
+  assert.ok(!/book-role/.test(t.noteWhileOut), 'the left-out note got no role');
+});
+test('YY1b B3 no role from the global plan (or none kept): a chapter put back is a body chapter, never an intro', async () => {
+  const t = await putBackRig();
+  assert.deepEqual(t.plans.filter(([id]) => id === t.id), [[t.id, 'body']], JSON.stringify(t.plans));
+  const { r } = await lengthRig(FLAT16, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await r.repo.updateMap(r.mapPath, d => { delete d.bookPipeline.leftOutRoles; });
+  const s = await r.state(); const first = s.structureEdit.applied[0];
+  const seen = []; const card = r.script.card; r.script.card = (q, n) => { seen.push(q); return card(q, n); };
+  await undoOne(r, first.id);
+  assert.deepEqual(seen.filter(q => q.card.id === first.op.card).map(q => q.card.role), ['body']);
+});
+test('YY1c B3 the planned-points check is skipped for the preface only: a first-level chapter the editor marks intro is checked, the root is not', async () => {
+  const { r } = await lengthRig(FLAT16, 30);
+  r.script.global = () => ({ ...planRoles(r, r.nodes.map((_, i) => (i ? (i === 1 ? 'intro' : 'body') : 'intro'))), structure: [] });
+  r.script.card = POINTED.card;
+  await r.runs.start(r.mapPath); await untilQuiet(r); await confirmDone(r.runs, r.mapPath);
+  const has = title => (r.stat.proof.find(q => q.title === title)?.checklist ?? []).some(c => c.id === BOOK_CHECK_IDS.points);
+  assert.ok(has('Card1'), 'an intro-role first-level chapter is checked');
+  assert.ok(!has('SecretRootTitle'), 'the preface is not');
+});

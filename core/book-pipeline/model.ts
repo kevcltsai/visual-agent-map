@@ -268,6 +268,8 @@ export interface BookPipelineData {
   lengthPlan?: BookLengthPlan;
   /** Cards that left `order` but stay on the map (and in `accepted`): left out by the editor, the program or the owner, or merged into another card. Absent = none. */
   leftOut?: BookLeftOut;
+  /** The role the whole-book plan gave to each card it left out (their notes stay untouched while they are out); a card put back at the gate takes it, else `body`. */
+  leftOutRoles?: Record<string, BookRole>;
   /** The map's card set (ids) the run accepted: the cards of the map when it started, or when the owner chose "carry on as before". Absent = older data: `order`. */
   accepted?: string[];
   /** New cards (not in `order`) the owner chose to leave out with "carry on as before". Absent = none. */
@@ -590,6 +592,11 @@ function problem(raw: unknown): string | undefined {
       Object.values(raw.leftOut).some(entry => !isObject(entry) || (entry.into !== undefined && !isText(entry.into))))
   )
     return "leftOut";
+  if (
+    raw.leftOutRoles !== undefined &&
+    (!isObject(raw.leftOutRoles) || Object.values(raw.leftOutRoles).some(role => readBookRole(role) === undefined))
+  )
+    return "leftOutRoles";
   if (raw.planReview !== undefined && raw.planReview !== true) return "planReview";
   if (raw.planEdited !== undefined && raw.planEdited !== true) return "planEdited";
   if (raw.planEditAttempts !== undefined && !isCount(raw.planEditAttempts)) return "planEditAttempts";

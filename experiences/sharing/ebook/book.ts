@@ -48,6 +48,11 @@ export function stripChapterPrefix(title: string, n: number): string {
   return value === n && rest ? rest : title;
 }
 
+/** The layout kind a file asks for: only the two known kinds count; anything else (absent, a typo, a hand-edited value) reads as the plain book. */
+export function readerBookKind(value: unknown): "figures" | "atlas" | null {
+  return value === "figures" || value === "atlas" ? value : null;
+}
+
 const norm = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
 
 /** Whether a line says the same as the title (whole, or without the chapter prefix). */

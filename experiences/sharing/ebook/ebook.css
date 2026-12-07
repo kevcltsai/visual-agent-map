@@ -187,6 +187,10 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb-next-t { font-size: 18px; font-weight: 700; line-height: 1.35; }
 .eb .eb-next-img { order: -1; display: block; flex: none; width: 100%; height: calc(var(--eb-page-h, 60vh) * 0.28); object-fit: cover; }
 
+/* A 圖集 never crops its pictures: the cover and the next-chapter picture show whole (the rest of the book already does). */
+.eb[data-eb-kind="atlas"] .eb-cover-img { object-fit: contain; }
+.eb[data-eb-kind="atlas"] .eb-next-img { height: auto; max-height: calc(var(--eb-page-h, 60vh) * 0.4); object-fit: contain; }
+
 /* ---- end matter */
 .eb-end { padding-top: 40px; }
 .eb-end-title { margin: 0; font-size: 2em; line-height: 1.3; outline: none; }

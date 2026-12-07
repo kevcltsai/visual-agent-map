@@ -17,6 +17,7 @@ import {
   buildTree,
   foldSources,
   formatChapterNumber,
+  readerBookKind,
   sameAsTitle,
   stripChapterPrefix,
   type Fold
@@ -819,6 +820,9 @@ export function startEbook(doc: Document): void {
     sizeWatch?.observe(flow);
     pagesEl.append(pageEl);
     root = make("div", "eb");
+    // Set only for a valid kind: a book without one (or with a value this reader does not know) keeps today's markup and rules.
+    const kind = readerBookKind(book.bookKind);
+    if (kind) root.dataset.ebKind = kind;
     root.append(pagesEl, runHead, top, bottom, folio, scrim, drawer);
     app.replaceChildren(root);
     const firstProse = main.querySelector<HTMLElement>(".eb-prose");

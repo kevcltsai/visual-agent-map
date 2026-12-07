@@ -286,7 +286,8 @@ test('every `]:` of AI text is written `]\:` whatever the rest holds (a footnote
   const E = 'https://evil.example/?q=P';
   // A clean-looking picture cut short by another mark reads as a reference to a definition anywhere in the file.
   for (const mark of ['==![a](x==.png)', '*![a](x*.png)', '**![a](x**.png)', '~~![a](x~~.png)', '_![a](x_(b).png)', '| h |\n|---|\n| ![a](x|.png) |', '^[![a](x].png)', '[l ![a](x](y).png)', '==![a](x.png "t==")'])
-    assert.equal(guard(`${mark}\n\n[a]: ${E}\n`), `${mark}\n\n[a]\\: ${E}\n`, mark);
+    // (the picture is now written as text too, since its address or title holds the cutting mark)
+    assert.equal(guard(`${mark}\n\n[a]: ${E}\n`), `${mark.replace('![', ESC)}\n\n[a]\\: ${E}\n`, mark);
   // Other places a definition can sit: indented, in a quote, a callout, a list, a nested list, with a title or an angle address.
   for (const line of [`   [a]: ${E}`, `> [a]: ${E}`, `> > [a]: ${E}`, `- [a]: ${E}`, `  - [a]: ${E}`, `1. [a]: ${E}`, `[a]: <${E}> "t"`, `[a]:\n${E}`, `> [!note]\n> [a]: ${E}`])
     assert.equal(guard(`text\n${line}`).includes(']:'), false, line);
@@ -330,7 +331,7 @@ test('an edit never changes a character outside its own range, and refuses what 
   assert.equal(swap('x\n[r]: https://u.example/a.png\n![z][r]', '[r', '[q'), null, 'definition label');
   // Inside its own range an edit is judged as before: a picture it writes loads nothing nobody gave.
   assert.equal(swap('a b', 'b', `![x](${BAD})`), `a \\![x](${BAD})`);
-  assert.equal(swap('a b', 'b', `==![x](q==.png)\n\n[x]: ${BAD}`), `a ==![x](q==.png)\n\n[x]\\: ${BAD}`);
+  assert.equal(swap('a b', 'b', `==![x](q==.png)\n\n[x]: ${BAD}`), `a ==${ESC}x](q==.png)\n\n[x]\\: ${BAD}`);
   // A tag or picture the user's text holds verbatim stays inside the range too.
   assert.equal(swap('<img src=a.png width=300> teh', '<img src=a.png width=300> teh', '<img src=a.png width=300> the'), '<img src=a.png width=300> the');
 });
@@ -353,4 +354,57 @@ test('an edit cannot wake a blocked picture or swap an address that stands on th
   assert.equal(apply(`![x][a b]\n\n[a\nb]: https://ok.example/a.png`, 'a\nb', 'c\nb'), null, 'a label over two lines');
   const kept = `teh ![x](https://user.example/a.png?b) \\![x](${evil})\n\n[r]:\nhttps://ok.example/a.png`;
   assert.equal(apply(kept, 'teh', 'the'), kept.replace('teh', 'the'));
+});
+
+// Review round 2, item 1: a kept picture cannot be cut by another mark, so no definition anywhere can turn it into a reference picture.
+const W = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Foo_(bar),_100%25.jpg';
+const stays = text => assert.equal(guard(text), text, text);
+const cut = text => assert.equal(guard(text), text.replace('![', ESC), text);
+
+test('a picture whose address or title holds a mark that can cut it is written as text', () => {
+  for (const mark of ['*', '==', '~~', '%%', '$', '|', '^', '[', ']']) {
+    cut(`==![a](x${mark}y.png)`);
+    cut(`![a](https://given.example/pic.png?v=1${mark})`);
+  }
+  for (const mark of ['*', '_', '=', '~', '|', '$', '%', '^']) cut(`![a](x.png "t${mark}u")`);
+  cut("![a](x.png 't*u')");
+  cut('![a](https://upload.wikimedia.org/wikipedia/commons/a/ab/F==.jpg)');
+  cut('![a](<attachments/a *b.png>)');
+});
+
+test('an address with an underscore stays unless an earlier underscore could open emphasis that closes inside it', () => {
+  stays(`![w](${W})`);
+  cut(`word_x ![w](${W})`);
+  cut(`_![w](${W})`);
+  cut(`text _ ![w](${W})`);
+  cut(`_x and ![w](${W})`);
+  cut(`__a ![v](Foo_(bar).png)`);
+  cut('a_![v](_)');
+  cut('a_!x ![v](Foo_(bar).png)');
+  cut('a_b![a](_)');
+  cut('a_b ![v](Foo_(bar).png)');
+  // an underscore between letters is no cutter, and a later paragraph is not this one
+  stays('a_b\n\n![v](Foo_(bar).png)');
+  stays('_x_\n\n![v](Foo_(bar).png)');
+  stays('a_b ![v](c_d.png)');
+});
+
+test('a wiki embed holding a mark that can cut it is written as text', () => {
+  for (const inside of ['a==b.png', 'a*b.png', 'a~~b.png', 'a%%b.png', 'a$b.png', 'a^[b.png', 'a.png|b==c']) assert.equal(guard(`![[${inside}]]`), `${ESC}[${inside}]]`, inside);
+  for (const ok of ['![[圖 1.png|300]]', '![[a=b.png]]', '![[a^b.png]]', '![[a.png|300]]']) stays(ok);
+});
+
+test('ordinary pictures stay, also several in one paragraph and with an italic caption line around them', () => {
+  const W2 = 'https://upload.wikimedia.org/wikipedia/commons/b/bc/Bar_Baz_(x).png';
+  for (const text of [
+    `![a|300](x.png)`,
+    `![w](${W2})`,
+    `![w](${W})`,
+    `![a](${W}) and ![b](${W2}) and ![c](${W})`,
+    `*Caption one*\n![w](${W})\n*Caption two*`,
+    `*Caption one*\n![w](${W2})\n*Caption two*`,
+    '![v](attachments/a_b_c.png)',
+    '![[圖 1.png|300]]'
+  ])
+    stays(text);
 });

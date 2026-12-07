@@ -215,16 +215,18 @@ function keepsTag(text: string, at: number, given: ReadonlySet<string>, old: str
  * with `![` is written as text, so no other parser reading is ever relied on.
  */
 const INLINE_IMAGE =
-  /!\[([^\][\\`<>\p{Cc}\u2028\u2029]{0,500})\]\((<(?:[^\s<>\\`\p{Cc}]| ){1,1000}>|(?:[^()\s\\`<>\p{Cc}]|\([^()\s\\`<>\p{Cc}]*\))+)(?: +(?:"[^"\][\\`<>\p{Cc}\u2028\u2029]*"|'[^'\][\\`<>\p{Cc}\u2028\u2029]*'))? *\)/uy;
+  /!\[([^\][\\`<>\p{Cc}\u2028\u2029]{0,500})\]\((<(?:[^\s<>\\`\p{Cc}]| ){1,1000}>|(?:[^()\s\\`<>\p{Cc}]|\([^()\s\\`<>\p{Cc}]*\))+)(?: +("[^"\][\\`<>\p{Cc}\u2028\u2029]*"|'[^'\][\\`<>\p{Cc}\u2028\u2029]*'))? *\)/uy;
 /** Any `![`, with the backslashes before it (the wiki-embed case is decided by the guard itself). */
 const ANY_IMAGE_START = /(\\*)!\[/g;
 /** A complete `![[target]]` embed: no bracket, backslash (but the table form `\|`), backtick, `<` or line break inside. */
 const WIKI_AT = /!\[\[(?:[^\][\\`<\p{Cc}\u2028\u2029]|\\\|)*\]\]/uy;
+/** A mark inside a `![[…]]` embed that can cut it. */
+const EMBED_CUTTER = /==|\*|~~|%%|\$|\^\[/;
 /** A character that a parser may read as something else inside an address (escape, code span, tag, entity). */
 const AMBIGUOUS = /[\\`<]|&(?:#\w+|\w+);/;
 
 /** The clean inline image that starts at `at` (a `!`): its text and its address without `<>`; null when it is not one. */
-function inlineImageAt(text: string, at: number): { construct: string; address: string } | null {
+function inlineImageAt(text: string, at: number): { construct: string; address: string; title: string } | null {
   INLINE_IMAGE.lastIndex = at;
   const image = INLINE_IMAGE.exec(text);
   if (!image) return null;
@@ -232,7 +234,39 @@ function inlineImageAt(text: string, at: number): { construct: string; address: 
   const address = angled ? image[2].slice(1, -1) : image[2];
   // A `<…>` address with a space is a vault name only: no web address, however it is written.
   if (angled && address.includes(" ") && (!vaultAddress(address) || address.includes("//"))) return null;
-  return AMBIGUOUS.test(address) ? null : { construct: image[0], address: address.trim() };
+  return AMBIGUOUS.test(address) ? null : { construct: image[0], address: address.trim(), title: image[3] ?? "" };
+}
+
+/** A mark in an address that Obsidian reads as the start or end of a span (highlight, emphasis, strike, comment, math, table cell, footnote, bracket). */
+const ADDRESS_CUTTER = /\*|==|~~|%%|\$|\||\^|[[\]]/;
+/** A mark in a title that may open or close a span. */
+const TITLE_CUTTER = /[*_=~|$%^]/;
+/** An underscore that is not between two letters or digits: it may open or close emphasis. */
+const EDGE_UNDERSCORE = /(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/u;
+
+/**
+ * True when another mark in the paragraph could cut the picture at `start` (so a link definition anywhere would turn the
+ * cut-off `![alt]` into a reference picture): a mark in its address or title, or an underscore at the edge of a word in its
+ * address while any earlier underscore of the paragraph (outside the pictures kept before) could open emphasis that closes in it (Obsidian
+ * lets an underscore inside a word open one too).
+ */
+function cuttable(
+  text: string,
+  start: number,
+  image: { address: string; title: string },
+  kept: readonly [number, number][]
+): boolean {
+  if (ADDRESS_CUTTER.test(image.address) || TITLE_CUTTER.test(image.title)) return true;
+  if (!EDGE_UNDERSCORE.test(image.address)) return false;
+  const from = paragraphStart(text, start);
+  let before = "";
+  let at = from;
+  for (const [begin, end] of kept)
+    if (begin >= from && end <= start) {
+      before += text.slice(at, begin) + ")";
+      at = end;
+    }
+  return (before + text.slice(at, start)).includes("_");
 }
 
 /** True when `part` is in `text` at a place a backslash does not escape (an escaped `\![x](u)` is not the live `![x](u)`). */
@@ -392,6 +426,7 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
   const changes: Change[] = [];
   const converted: [number, number][] = [];
   const inConverted = (at: number): boolean => converted.some(([from, to]) => at >= from && at < to);
+  const keptPictures: [number, number][] = [];
   for (const match of text.matchAll(WIKI_EMBED)) {
     const [target, ...alias] = match[1].split("|");
     if (!/:|^\s*\/\//.test(target) || (old && hasLive(old, match[0]))) continue;
@@ -412,11 +447,15 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
     if (inConverted(start)) continue;
     WIKI_AT.lastIndex = start;
     const embed = WIKI_AT.exec(text);
-    if (embed && !/[([:]/.test(text[start + embed[0].length] ?? "")) continue;
-    const image = inlineImageAt(text, start);
+    const cutEmbed = !!embed && EMBED_CUTTER.test(embed[0]);
+    if (embed && !cutEmbed && !/[([:]/.test(text[start + embed[0].length] ?? "")) continue;
+    const image = cutEmbed ? null : inlineImageAt(text, start);
     let keep: boolean;
-    if (image) keep = allowedAddress(image.address, given) || (!!old && hasLive(old, image.construct));
-    else {
+    if (image) {
+      keep = allowedAddress(image.address, given) && !cuttable(text, start, image, keptPictures);
+      if (keep) keptPictures.push([start, start + image.construct.length]);
+      else keep = !!old && hasLive(old, image.construct);
+    } else {
       const reference = old ? matchAt(REFERENCE_IMAGE, text, start) : null;
       const after = text[start + (reference?.[0].length ?? 0)];
       // A reference picture of the user's stays when it is verbatim in `old`; every other form only when its whole paragraph is.

@@ -35,3 +35,9 @@ test('an unlinked anchor or a stale key hides nothing', () => {
   assert.deepEqual(ids(hide.anchorHiddenTopicIds(items, nodes, new Set([hide.anchorRef('img', 'p3'), hide.anchorRef('x', 'y')]))), []);
   assert.deepEqual([...hide.anchorTopicIds(items, 'img', 'p1')].sort(), ['a', 'gone']);
 });
+
+test('image root: hiding an anchor of a rooted picture hides its part and the part\'s branch, never the root', () => {
+  const rooted = [{ id: 'img', kind: 'annotated-image', path: 'a.png', x: 0, y: 0, w: 10, h: 10, topicId: 'hub', anchors: [anchor('p1')], relations: [{ kind: 'related', from: 'p1', to: 'part', ring: true }] }];
+  const tree = [{ id: 'hub', parentId: null }, { id: 'part', parentId: 'hub' }, { id: 'sub', parentId: 'part' }, { id: 'whole', parentId: 'hub' }];
+  assert.deepEqual(ids(hide.anchorHiddenTopicIds(rooted, tree, new Set([hide.anchorRef('img', 'p1')]))), ['part', 'sub']);
+});

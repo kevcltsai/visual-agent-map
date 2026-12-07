@@ -22,9 +22,9 @@ async function harness() {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices) } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = path; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {};
-  const image = relations => ({ id: 'g1', kind: 'annotated-image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, anchors: [anchor('p1'), anchor('p2')], relations });
-  const seed = async (relations, topicRelations) => {
-    mapDoc.canvasItems = [image(relations), { id: 'plain', kind: 'image', path: 'c.png', x: 0, y: 0, w: 5, h: 5 }];
+  const image = (relations, extra = {}) => ({ id: 'g1', kind: 'annotated-image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, anchors: [anchor('p1'), anchor('p2')], ...extra, relations });
+  const seed = async (relations, topicRelations, extra) => {
+    mapDoc.canvasItems = [image(relations, extra), { id: 'plain', kind: 'image', path: 'c.png', x: 0, y: 0, w: 5, h: 5 }];
     if (topicRelations) mapDoc.topicRelations = topicRelations;
     await repo.saveMap(path, mapDoc); view.map = await repo.readMap(path); await repo.rebuildDerivedData(); await view.hydrate();
   };
@@ -72,6 +72,57 @@ test('A3 delete: deleting the image takes its anchors and relations with it, the
   assert.deepEqual((await h.canvas()).map(i => i.id), ['plain']);
   assert.equal((await h.saved()).nodes.length, 5);
   assert.deepEqual(plain((await h.saved()).topicRelations), [rel('supports', h.ids.f2, h.ids.x)]);
+  await h.view.travel(false);
+  assert.deepEqual(await h.canvas(), before);
+});
+
+/** A picture whose root is `f1`, with `x` and `y` as its parts (the other fixture cards stay where they are). */
+async function rootedHarness() {
+  const h = await harness();
+  for (const key of ['x', 'y']) h.mapDoc.nodes.find(n => n.id === h.ids[key]).parentId = h.ids.f1;
+  await h.seed([rel('related', 'p1', h.ids.x, { ring: true }), rel('related', 'p2', h.ids.y, { ring: true })], undefined, { topicId: h.ids.f1 });
+  return h;
+}
+const tree = async h => plain((await h.saved()).nodes.map(n => [n.id, n.parentId ?? null]));
+const rootLink = async h => (await h.canvas()).find(i => i.id === 'g1')?.topicId;
+
+test('image root, delete the picture: the root and its parts stay as a tree; one undo step brings the picture back with its link', async () => {
+  const h = await rootedHarness();
+  const before = await h.canvas(), nodes = await tree(h), steps = h.view.history.past.length;
+  assert.equal(await rootLink(h), h.ids.f1, 'setup: the link is saved');
+  await h.view.removeCanvasItem('g1');
+  assert.equal((await h.canvas()).some(i => i.id === 'g1'), false);
+  assert.deepEqual(await tree(h), nodes, 'root and parts are a tree as before');
+  assert.equal(h.view.history.past.length, steps + 1, 'one step');
+  await h.view.travel(false);
+  assert.deepEqual(await h.canvas(), before, 'undo restores the picture and its link');
+  assert.equal(await rootLink(h), h.ids.f1);
+  await h.view.travel(true);
+  assert.equal((await h.canvas()).some(i => i.id === 'g1'), false, 'redo');
+});
+
+test('image root, delete the root: the picture stays with its link cleared; one undo step restores the link', async () => {
+  const h = await rootedHarness();
+  const before = await h.canvas(), steps = h.view.history.past.length;
+  await h.view.removeToUnassigned(h.notes.f1, false);
+  const after = (await h.canvas()).find(i => i.id === 'g1');
+  assert.ok(after, 'the picture stays');
+  assert.equal(after.topicId, undefined, 'the link is cleared');
+  assert.equal(after.anchors.length, 2, 'its anchors stay');
+  assert.equal(h.view.history.past.length, steps + 1, 'one step');
+  await h.view.travel(false);
+  assert.deepEqual(await h.canvas(), before);
+  assert.equal(await rootLink(h), h.ids.f1, 'undo restores the link');
+  await h.view.travel(true);
+  assert.equal(await rootLink(h), undefined, 'redo clears it again');
+});
+
+test('image root, delete the root with its branch: the picture stays, link cleared, one undo step restores it', async () => {
+  const h = await rootedHarness();
+  const before = await h.canvas();
+  await h.view.removeToUnassigned(h.notes.f1, true);
+  assert.equal((await h.canvas()).find(i => i.id === 'g1')?.topicId, undefined);
+  assert.equal((await h.canvas()).some(i => i.id === 'g1'), true);
   await h.view.travel(false);
   assert.deepEqual(await h.canvas(), before);
 });

@@ -40,7 +40,7 @@ test('schema and kinds carry add_anchor and link_anchor with the new required fi
   assert.equal(item.properties.y.type, 'number');
   assert.equal(item.properties.imageId.type, 'string');
   assert.ok(item.properties.kind.enum.includes('add_anchor'));
-  assert.equal(mapChatStep.version, 42);
+  assert.equal(mapChatStep.version, 43);
 });
 test('add_anchor and link_anchor are parsed with clamped coordinates, a cleaned one-line note and anchor refs', () => {
   const result = parse(reply(
@@ -95,6 +95,11 @@ test('bad_value: x or y not a finite number, a non-string note, an unknown relat
   ));
   assert.deepEqual(codes(result), Array(7).fill('bad_value'));
   assert.equal(result.actions.length, 0);
+});
+test('a link without a relation kind is kept as related (a live reply left it empty and two parts lost their anchor)', () => {
+  const result = parse(reply(linkItem({ relationKind: '' })));
+  assert.deepEqual(codes(result), []);
+  assert.deepEqual(result.actions.map(action => action.relationKind), ['related']);
 });
 test('too_many: anchors past ANCHOR_LIMIT and relations past ANCHOR_RELATION_LIMIT', () => {
   const full = Array.from({ length: ANCHOR_LIMIT - 1 }, (_, i) => ({ id: `anc-${i}`, x: 0, y: 0 }));
@@ -170,6 +175,14 @@ test('the fixed note is the same text whatever the image says', () => {
   const a = JSON.parse(ctx(annotated({ note: 'one' })).json).selectedImageNote;
   const b = JSON.parse(ctx(annotated({ note: 'two', anchors: [] })).json).selectedImageNote;
   assert.equal(a, b);
+});
+test('image root: selectedImage carries topicId (context JSON and scope) only when the picture has a root', () => {
+  const without = ctx(annotated());
+  assert.equal('topicId' in JSON.parse(without.json).selectedImage, false);
+  assert.equal('topicId' in plain(without.selectedImage), false);
+  const withRoot = ctx(annotated({ topicId: 'a' }));
+  assert.equal(JSON.parse(withRoot.json).selectedImage.topicId, 'a');
+  assert.equal(plain(withRoot.selectedImage).topicId, 'a');
 });
 test('a plain image is sent as an ordinary image with no anchors to act on', () => {
   const context = ctx({ id: 'img1', kind: 'plain', imageAttached: false });
@@ -265,30 +278,55 @@ test('the plan card files the anchor actions under create', () => {
   assert.equal(chatPlanGroupOf('link_anchor'), 'create');
 });
 
-// ---- P6 (image centre layout, A14): the prompt asks for one top-level topic per part, no root topic for the picture ----
-test('P6 A14: both prompts drop the "root topic, then a subtopic per part" instruction and ask for one top-level card per part; parentId stays documented', () => {
+// ---- image root: the card that stands for a picture (replaces P6 A14, which encoded the OLD rule) ----
+// INTENDED CONTRACT CHANGE: the picture is now a root card (add_child with imageId) and its parts are its children; the old prompt asked for
+// top-level parts and no card for the picture.
+test('image root (replaces P6 A14, an intended contract change): both prompts ask for the picture card with imageId, parts as its children; the old top-level-parts rule is gone', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const dir = path.join(__dirname, '..', 'core', 'steps', 'map-chat');
   const zh = fs.readFileSync(path.join(dir, 'prompt.zh.md'), 'utf8');
   const en = fs.readFileSync(path.join(dir, 'prompt.en.md'), 'utf8');
-  assert.equal(zh.includes('先用 add_child 建一個根議題'), false);
-  assert.equal(zh.includes('再為圖上每個部位各建一個子議題'), false);
-  assert.equal(en.includes('first add_child a root topic'), false);
-  assert.equal(en.includes('then add_child one subtopic'), false);
-  assert.ok(zh.includes('為圖上每個部位各建一個頂層議題（add_child，parentId 留空') && zh.includes('不要另建代表整張圖的議題'));
-  assert.ok(en.includes('add_child one top-level card (parentId empty, with a ref) for each part') && en.includes('do not add a card that stands for the whole picture'));
-  assert.ok(zh.includes('地圖已有議題時，優先把錨點連到既有議題'));
-  assert.ok(en.includes('When the map already has cards, prefer linking anchors to the existing cards'));
+  assert.equal(zh.includes('為圖上每個部位各建一個頂層議題'), false);
+  assert.equal(zh.includes('不要另建代表整張圖的議題'), false);
+  assert.equal(en.includes('add_child one top-level card (parentId empty, with a ref) for each part'), false);
+  assert.equal(en.includes('do not add a card that stands for the whole picture'), false);
+  assert.ok(zh.includes('先建代表這張圖的議題：add_child 帶 imageId 與 ref') && zh.includes('每個部位建成它的子議題') && zh.includes('"selectedImage.topicId" 有值就用它'));
+  assert.ok(en.includes('first add the card that stands for it: add_child with imageId and a ref') && en.includes('Add each part as its child') && en.includes('when "selectedImage.topicId" is set, use that card instead'));
   // The parentId field text of add_child (empty string = a new root topic) is unchanged.
   assert.ok(zh.includes('parentId（既有議題 id；或 "new:<ref>"') && zh.includes('或空字串，表示新的根議題'));
   assert.ok(en.includes('or an empty string for a new root topic'));
+});
+const rootItem = (fields = {}) => ({ kind: 'add_child', parentId: '', title: 'Back muscles', summary: '', ref: 'root', imageId: 'img1', ...fields });
+const partItem = (fields = {}) => ({ kind: 'add_child', parentId: 'new:root', title: 'Trapezius', summary: '', ref: 'p', ...fields });
+test('image root: add_child with the selected annotated picture id keeps imageId; the parts under it are ordinary cards', () => {
+  const result = parse(reply(rootItem(), partItem({ ref: 'p1' }), partItem({ ref: 'p2', title: 'Lats' })));
+  assert.deepEqual(result.rejected, []);
+  assert.equal(result.actions.length, 3);
+  assert.equal(result.actions[0].imageId, 'img1');
+  assert.equal('imageId' in result.actions[1] || 'imageId' in result.actions[2], false);
+});
+test('image root: a second picture card, a wrong id, a picture that already has a root and a part under new: are kept as ordinary cards without imageId', () => {
+  const second = parse(reply(rootItem(), rootItem({ ref: 'again', title: 'Again' })));
+  assert.deepEqual(second.rejected, []);
+  assert.equal(second.actions.length, 2);
+  assert.equal(second.actions[0].imageId, 'img1');
+  assert.equal('imageId' in second.actions[1], false);
+  const wrong = parse(reply(rootItem({ imageId: 'img9' })));
+  assert.equal(wrong.actions.length, 1);
+  assert.equal('imageId' in wrong.actions[0], false);
+  const has = parse(reply(rootItem()), ctx(annotated({ topicId: 'a' })));
+  assert.equal(has.actions.length, 1);
+  assert.equal('imageId' in has.actions[0], false);
+  const underNew = parse(reply(partItem({ ref: 'x', parentId: 'r' }), rootItem({ parentId: 'new:x', ref: 'y' })));
+  assert.equal(underNew.actions.length, 2);
+  assert.equal(underNew.actions.some(action => 'imageId' in action), false);
 });
 test('P6: MAP_CHAT_SCHEMA still has add_child parentId as a string and the same action fields', () => {
   const item = MAP_CHAT_SCHEMA.properties.actions.items;
   assert.equal(item.properties.parentId.type, 'string');
   assert.ok(item.required.includes('parentId'));
-  assert.equal(mapChatStep.version, 42);
+  assert.equal(mapChatStep.version, 43);
 });
 
 // ---- place_image (canvas-image-anchors P1) ----

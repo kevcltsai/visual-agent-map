@@ -561,7 +561,7 @@ test('C1: the prompt forbids counts in "reply" and keeps the one-sentence rule w
   assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只用一句話說明將要做什麼/);
 });
 test('C1: the style is not part of the action schema, and the step version is 22 (version 22: auditing the whole map researches its main cards, not only the root, and no requested item is announced as skipped; version 21: a batch whose notes are not in the context selects the cards instead of asking the user to, and a title plus a list is one root card with the items as children; version 20: find_images takes several targets and the picture is put in automatically; version 16 added the image anchor actions; the prompt lost the detailed and redo texts, gained the no-count rule, the topic-type and relation text and the change-kind text and the reply-undo text, and the add and remove relation text (chat 06) and the sibling order text (chat 07) and the appearance text (chat 08) and the reorder_topics text (persona 23), and the hypothesis leaning text (leaning, strength none); D-2026-10-231: mode replaces depth)', () => {
-  assert.equal(mapChatStep.version, 42);
+  assert.equal(mapChatStep.version, 43);
   assert.equal(JSON.stringify(MAP_CHAT_SCHEMA).includes('style'), false);
 });
 
@@ -1077,6 +1077,22 @@ test('B3 loadableImages: timers and listeners are cleared when a probe finishes 
   const aborted = loadableImages(candidates, signal);
   probes[0].onload(); for (const fn of [...listeners]) fn();
   const kept = await aborted; assert.deepEqual(plain(kept.map(c => c.title)), ['T1'], 'a probe that finished before the abort keeps its result; the rest are dropped'); assert.equal(timers.size, 0); assert.equal(listeners.size, 0);
+});
+
+test('loadableImages: with a smallest edge a picture whose longer side is shorter is left out; without one it stays', async () => {
+  const probes = [];
+  const createEl = () => { const img = {}; probes.push(img); return img; };
+  const { loadableImages } = load('ui/image-candidates.ts', {}, { window: { setTimeout: () => 1, clearTimeout: () => {} }, createEl });
+  const signal = { addEventListener: () => {}, removeEventListener: () => {} };
+  const candidates = ['small', 'tall', 'wide'].map(title => ({ title, url: `https://img.example/${title}.jpg`, source: 'https://page.example' }));
+  const run = async minEdge => {
+    probes.length = 0;
+    const done = loadableImages(candidates, signal, minEdge);
+    [[120, 120], [200, 400], [900, 90]].forEach(([w, h], i) => { probes[i].naturalWidth = w; probes[i].naturalHeight = h; probes[i].onload(); });
+    return plain((await done).map(c => c.title));
+  };
+  assert.deepEqual(await run(400), ['tall', 'wide']);
+  assert.deepEqual(await run(), ['small', 'tall', 'wide']);
 });
 
 // Ticket 15: the chat hands the runtime's model events down to a progress display, and drops them after a stop.
@@ -1872,7 +1888,7 @@ test('hypothesis-leaning: S21 both prompts explain leaning (three values) and st
   assert.match(zh, /只走一層/); assert.match(zh, /絕不用標題表達議題類型/);
 });
 test('hypothesis-leaning: S21 the step version is 22 (it was 15 before the image anchors), and a step-13 or step-14 reply without a leaning key still parses', () => {
-  assert.equal(mapChatStep.version, 42);
+  assert.equal(mapChatStep.version, 43);
   const old = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'hypothesis', strength: 'weak' }); delete old.leaning;
   const oldAdd = item('add_child', { parentId: 'a', title: 'Old', topicKind: 'hypothesis' }); delete oldAdd.leaning;
   assert.deepEqual(parse(reply(old, oldAdd)).actions, [
@@ -2151,9 +2167,9 @@ test('auto-apply plan (c): what still needs a plan, whatever else is in the repl
   assert.equal(autoPlan([anchor], { imageMode: 'direct', imageAttached: true }), null, 'an image turn applied directly is as before');
   assert.ok(autoPlan([anchor]), 'an anchor with no image in the turn is not allow-listed');
 });
-test('estimateChatCalls: a place_image is one call, like one find_images target', () => {
-  assert.equal(estimateChatCalls([{ kind: 'place_image', direction: 'a red barn' }], autoCtx), 1);
-  assert.equal(estimateChatCalls([{ kind: 'place_image', direction: 'a' }, { kind: 'place_image', direction: 'b' }], autoCtx), 2);
+test('estimateChatCalls: a place_image is four calls: the search and up to three looks at a found picture', () => {
+  assert.equal(estimateChatCalls([{ kind: 'place_image', direction: 'a red barn' }], autoCtx), 4);
+  assert.equal(estimateChatCalls([{ kind: 'place_image', direction: 'a' }, { kind: 'place_image', direction: 'b' }], autoCtx), 8);
 });
 test('auto-apply plan (d): estimateChatCalls is what planFor counts; call_budget when callsSoFar + estimate passes 300', () => {
   const acts = [autoRun('research_standard', ['a', 'b'], { mode: 'standard' }), autoRun('expand', ['a']), autoRun('merge', ['a', 'b']), autoRun('synthesize'), autoRun('find_images', ['a', 'b', 'a1'])];

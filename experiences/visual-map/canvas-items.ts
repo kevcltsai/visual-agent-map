@@ -73,6 +73,8 @@ export interface AnnotatedImageItem {
   h: number;
   /** What the picture is / what to research, one line, at most {@link NOTE_LIMIT} characters. */
   note?: string;
+  /** The ordinary topic that stands for this picture (its image root); the parts are that topic's children. At most one image per topic. */
+  topicId?: string;
   anchors: ImageAnchor[];
   relations?: AnchorRelation[];
 }
@@ -209,6 +211,7 @@ function cleanAnnotatedImage(raw: Record<string, unknown>, tally: Tally): Annota
   };
   const note = cleanNote(raw.note);
   if (note !== undefined) item.note = note;
+  if (typeof raw.topicId === "string" && ID.test(raw.topicId)) item.topicId = raw.topicId;
   const anchors: ImageAnchor[] = [];
   const anchorIds = new Set<string>();
   const rawAnchors = Array.isArray(raw.anchors) ? (raw.anchors as unknown[]) : [];
@@ -301,6 +304,7 @@ export function sanitizeCanvasItems(raw: unknown): CanvasItem[] {
   const out: CanvasItem[] = [];
   const seen = new Set<string>();
   const tally: Tally = { dropped: 0 };
+  const rooted = new Set<string>();
   for (const entry of raw) {
     if (!isRecord(entry) || typeof entry.kind !== "string") continue;
     let item: CanvasItem | null;
@@ -311,6 +315,13 @@ export function sanitizeCanvasItems(raw: unknown): CanvasItem[] {
     else if (entry.kind === "annotated-image") {
       item = cleanAnnotatedImage(entry, tally);
       if (!item) tally.dropped++;
+      else if (item.topicId !== undefined) {
+        // One topic stands for at most one picture: the first image keeps it.
+        if (rooted.has(item.topicId)) {
+          delete item.topicId;
+          tally.dropped++;
+        } else rooted.add(item.topicId);
+      }
     } else item = entry as UnknownItem;
     if (!item) continue;
     if (
@@ -578,6 +589,7 @@ export function pruneAnnotatedImages(
   nodeIds: ReadonlySet<string>
 ): { items: CanvasItem[]; dropped: number } {
   let dropped = 0;
+  const rooted = new Set<string>();
   const out = items.map(item => {
     if (!isAnnotatedImage(item)) return item;
     const anchors = item.anchors.filter(a => !nodeIds.has(a.id));
@@ -587,9 +599,21 @@ export function pruneAnnotatedImages(
       return topic !== null && nodeIds.has(topic);
     });
     const lost = item.anchors.length - anchors.length + (item.relations ?? []).length - relations.length;
-    if (!lost) return item;
-    dropped += lost;
-    return withRelations({ ...item, anchors }, relations);
+    let next: AnnotatedImageItem = item;
+    if (lost) {
+      dropped += lost;
+      next = withRelations({ ...item, anchors }, relations);
+    }
+    if (next.topicId !== undefined) {
+      // The root must exist, and only the first image names it.
+      if (!nodeIds.has(next.topicId) || rooted.has(next.topicId)) {
+        dropped++;
+        const { topicId: _gone, ...rest } = next;
+        void _gone;
+        next = rest;
+      } else rooted.add(next.topicId);
+    }
+    return next;
   });
   return dropped ? { items: out, dropped } : { items: [...items], dropped: 0 };
 }
@@ -633,21 +657,35 @@ export function pruneAfterText(
 export function removeAnchorRelationsForTopics(
   items: readonly CanvasItem[],
   topicIds: ReadonlySet<string>
-): { items: CanvasItem[]; dropped: number } {
+): { items: CanvasItem[]; dropped: number; unlinked: number } {
   let dropped = 0;
+  let unlinked = 0;
   const out = items.map(item => {
-    if (!isAnnotatedImage(item) || !item.relations) return item;
-    const rest = item.relations.filter(r => !topicIds.has(r.from) && !topicIds.has(r.to));
-    if (rest.length === item.relations.length) return item;
-    dropped += item.relations.length - rest.length;
-    return withRelations(item, rest);
+    if (!isAnnotatedImage(item)) return item;
+    let next: AnnotatedImageItem = item;
+    if (item.relations) {
+      const rest = item.relations.filter(r => !topicIds.has(r.from) && !topicIds.has(r.to));
+      if (rest.length !== item.relations.length) {
+        dropped += item.relations.length - rest.length;
+        next = withRelations(item, rest);
+      }
+    }
+    // A deleted root leaves the picture where it is; only the link goes.
+    if (next.topicId !== undefined && topicIds.has(next.topicId)) {
+      unlinked++;
+      const { topicId: _gone, ...rest } = next;
+      void _gone;
+      next = rest;
+    }
+    return next;
   });
-  return { items: out, dropped };
+  return { items: out, dropped, unlinked };
 }
 
 /**
  * Points the topic end of every anchor relation at `fromIds` to `toId` (a merge). When several relations of one image land on
- * the same pair (anchor + topic) only the first in list order stays; the rest are counted in `droppedSamePair`.
+ * the same pair (anchor + topic) only the first in list order stays; the rest are counted in `droppedSamePair`. An image root
+ * in `fromIds` becomes `toId`; when another image already has that root, the first image in list order keeps it.
  */
 export function retargetAnchorRelations(
   items: readonly CanvasItem[],
@@ -655,7 +693,20 @@ export function retargetAnchorRelations(
   toId: string
 ): { items: CanvasItem[]; droppedSamePair: number } {
   let droppedSamePair = 0;
-  const out = items.map(item => {
+  const rooted = new Set<string>();
+  const out = items.map(original => {
+    let item = original;
+    if (isAnnotatedImage(item) && item.topicId !== undefined) {
+      const root = fromIds.has(item.topicId) ? toId : item.topicId;
+      if (rooted.has(root)) {
+        const { topicId: _gone, ...rest } = item;
+        void _gone;
+        item = rest;
+      } else {
+        rooted.add(root);
+        if (root !== item.topicId) item = { ...item, topicId: root };
+      }
+    }
     if (!isAnnotatedImage(item) || !item.relations) return item;
     if (!item.relations.some(r => fromIds.has(r.from) || fromIds.has(r.to))) return item;
     const seen = new Set<string>();

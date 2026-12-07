@@ -1,4 +1,4 @@
-import { sanitizeGeneratedTitle, titleProblem } from "../../core/title-safety";
+import { sanitizeModelTitle, titleProblem } from "../../core/title-safety";
 import type { MapDocument, MapNode } from "../../map-model";
 import { isPlaceholder, safeName, type Repository } from "../../repository";
 import { arrangeMap } from "../../map-layout";
@@ -134,8 +134,13 @@ export function sanitizeOutlineDraft(markdown: string): string {
       const heading = HEADING.exec(line);
       if (!heading) return line;
       const title = outlineTitle((heading[2] ?? "").replace(/(^|[ \t]+)#+[ \t]*$/, ""));
-      if (!titleProblem(title)) return line;
-      return `${heading[1]} ${sanitizeGeneratedTitle(title)}`;
+      let safe = sanitizeModelTitle(title);
+      if (safe === title) return line;
+      // The box is parsed again, which resolves escapes once more (`\\!\\[x]` is `\!\[x]`, then `![x]`): a rewritten title must read
+      // back as itself, so it is cleaned again until it does (each round drops a backslash, so this ends).
+      for (let round = 0; round <= title.length && outlineTitle(safe) !== safe; round++)
+        safe = sanitizeModelTitle(outlineTitle(safe));
+      return `${heading[1]} ${safe}`;
     })
     .join("\n");
 }
@@ -285,7 +290,7 @@ export function parseOutline(input: string): OutlineParse {
 /** A summary as it may be written to a note: one line, no fence, no wikilink brackets; empty when nothing usable is left. */
 export function cleanOutlineSummary(summary: string | undefined): string {
   if (!summary) return "";
-  const text = sanitizeGeneratedTitle(summary.replace(/\s+/g, " ").trim());
+  const text = sanitizeModelTitle(summary.replace(/\s+/g, " ").trim());
   return isPlaceholder(text) ? "" : text.trim();
 }
 

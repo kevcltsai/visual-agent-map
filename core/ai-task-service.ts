@@ -42,7 +42,13 @@ import {
 } from "./source-gateway";
 import { referenceTask } from "./steps/reference/step";
 import { taskResponseShape } from "./steps/task/schemas";
-import { openedUrlsFromEvents, searchedUrlsFromEvents, searchQueriesFromEvents } from "./argument-map/source-proof";
+import {
+  fetchableSearches,
+  openedUrlsFromEvents,
+  searchedUrlsFromEvents,
+  searchQueriesFromEvents
+} from "./argument-map/source-proof";
+import { guardGivenMedia, mediaGiven } from "../ai/markdown-neutralize";
 import { dropUnverifiedUrls, markedUrlsIn, markUnverifiedUrls, webUrlKey, webUrlsIn } from "./web-sources";
 import { attachFullText, fetchFullTexts, splitFullText, wantsFullText, type FetchFile } from "./full-text";
 import {
@@ -611,6 +617,48 @@ export class AiTaskService {
             dropped: Math.max(0, before - after)
           });
         }
+      }
+      // A run that held private documents never lets the model's picture address through unless the program gave it (see guardGivenMedia).
+      if (role === undefined && !input.countRepair && referenceGroups.some(group => group.documents.length)) {
+        // The user's own words (text nodes) count as they are; a note or document an earlier AI run may have written counts only by
+        // its live pictures. That includes the task: it can be a stored Prompt that an earlier run's suggestion wrote.
+        const given = mediaGiven(
+          [input.userTexts, webEnabled ? searchedUrlsFromEvents(fetchableSearches(webEvents)).join("\n") : undefined],
+          [
+            input.task,
+            input.detail,
+            input.summary,
+            input.sourceContext,
+            ...referenceGroups.flatMap(group => group.documents.map(document => document.content))
+          ]
+        );
+        const guard = (text: string): string => guardGivenMedia(text, given);
+        result.detail = guard(result.detail);
+        result.summary = guard(result.summary);
+        if (result.preview !== undefined) result.preview = guard(result.preview);
+        result.suggestions = result.suggestions.map(item => ({
+          ...item,
+          task: guard(item.task),
+          contribution: guard(item.contribution)
+        }));
+        // A reference is written as `**title**`, `![title](imageUrl)` and text lines: every text field is guarded, and the item stays
+        // only when its own picture line (with the guarded title) is clean as it stands and no address holds a space or a change.
+        result.visualReferences = result.visualReferences.flatMap(item => {
+          const title = guard(item.title);
+          const picture = `![${title.trim()}](${item.imageUrl})`;
+          if (/\s/.test(item.imageUrl) || /\s/.test(item.sourceUrl) || guard(item.sourceUrl) !== item.sourceUrl)
+            return [];
+          if (guard(picture) !== picture || guard(`![](${item.imageUrl})`) !== `![](${item.imageUrl})`) return [];
+          return [
+            {
+              ...item,
+              title,
+              description: guard(item.description),
+              formula: guard(item.formula),
+              palette: item.palette.map(guard)
+            }
+          ];
+        });
       }
       // After the count repair, so the repair never sees (or rewrites) the fetched text.
       // Every reader-facing reply passes here: a block the model wrote under the VAM label is never kept as the program's.

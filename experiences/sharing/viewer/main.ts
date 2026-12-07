@@ -22,6 +22,7 @@ import { isBranchDirection } from "../../../layouts/compose";
 import { withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
 import { ringMembers, ringSide } from "../../visual-map/image-ring";
+import { dockImageRoots, imageRootBar, imageRootFollowers } from "../../visual-map/image-root";
 import {
   pointToBoxPathData,
   pointToBoxStraightPathData,
@@ -280,6 +281,9 @@ export function startViewer(doc: Document): void {
     if (node.parentId && (!byId.has(node.parentId) || node.parentId === node.id)) node.parentId = null;
   // Annotated images: position, anchors and the lines from anchors to topic cards; the picture only from `assets`.
   const images: ViewerImage[] = readImages(data.images, new Set(byId.keys()), assets);
+  /** Root topic id -> its picture: the topic's card is the picture's title bar (as on the map); readImages let each topic through once. */
+  const rootImages = new Map<string, ViewerImage>();
+  for (const image of images) if (image.topic !== undefined) rootImages.set(image.topic, image);
   // Text nodes (tree-text-node): plain text only. One hung under a topic keeps its offset from that topic; an orphan stays at its own spot.
   const texts: Array<{ id: string; parentId: string | null; text: string; dx: number; dy: number; links: string[] }> =
     [];
@@ -763,6 +767,7 @@ export function startViewer(doc: Document): void {
       y: image.y,
       w: image.w,
       h: image.h,
+      ...(image.topic !== undefined ? { topicId: image.topic } : {}),
       anchors: image.anchors.map(anchor => ({ id: anchor.id, at: { kind: "image-2d", x: anchor.x, y: anchor.y } })),
       relations: image.links.map(link => ({
         kind: "related" as const,
@@ -838,6 +843,17 @@ export function startViewer(doc: Document): void {
     const edgeDepth = treeDepthResolver(nodes, byId);
     const boxFor = edgeBoxReader(boxOf);
     const lines: SVGPathElement[] = [];
+    // Pictures with a root topic (as view.ts drawEdges): the root's lines start and end at the box of bar plus picture; a part with an
+    // anchor line has no tree line, one without an anchor gets a dashed line from the middle of the picture's lower edge.
+    const partOf = new Map<string, { anchored: boolean }>();
+    if (rootImages.size)
+      for (const member of ringMembers(imageItems(), nodes))
+        if (rootImages.get(byId.get(member.topicId)?.parentId ?? "")?.id === member.imageId)
+          partOf.set(member.topicId, { anchored: member.anchorId !== undefined });
+    const unionBox = (image: ViewerImage): RelationBox => {
+      const bar = imageRootBar(image);
+      return { x: image.x, y: bar.y, width: image.w, height: bar.height + image.h };
+    };
     const treeLine = (parent: HTMLElement, child: HTMLElement, direction: string, depth: number): string => {
       const a = boxFor(parent);
       const b = boxFor(child);
@@ -854,7 +870,26 @@ export function startViewer(doc: Document): void {
       if (!parent || !child || !node.parentId) continue;
       const direction = lineKind(nodes, afterText ?? node.parentId, node.id, directionOf(node.parentId));
       const path = doc.createElementNS(SVG_NS, "path");
-      path.setAttribute("d", treeLine(parent, child, direction, edgeDepth(node.id)));
+      const rootedParent = afterText ? undefined : rootImages.get(node.parentId);
+      const part = rootedParent ? partOf.get(node.id) : undefined;
+      if (part?.anchored) continue;
+      if (rootedParent && part) {
+        path.setAttribute("d", partLineData(rootedParent, boxFor(child)));
+        path.setAttribute("class", "vam-edge vam-image-part-line");
+        lines.push(path);
+        continue;
+      }
+      const rootedChild = rootImages.get(node.id);
+      if (rootedParent || rootedChild) {
+        const a = rootedParent ? unionBox(rootedParent) : boxFor(parent);
+        const b = rootedChild ? unionBox(rootedChild) : boxFor(child);
+        path.setAttribute(
+          "d",
+          direction === "right"
+            ? edgePathData(a.x + a.width, a.y + a.height / 2, b.x, b.y + b.height / 2)
+            : treeEdgePathData(a, b, direction as LayoutKind, edgeDepth(node.id))
+        );
+      } else path.setAttribute("d", treeLine(parent, child, direction, edgeDepth(node.id)));
       path.setAttribute("class", "vam-edge");
       const childInfo = info.get(node.id);
       if (childInfo && styleOf(childInfo).includes("line-thick")) path.setAttribute("data-line-thick", "");
@@ -914,6 +949,25 @@ export function startViewer(doc: Document): void {
     drawRelations(boxFor);
     drawAnchorLines(boxFor);
     drawSummaries();
+  }
+  /** The dashed line from a picture to a part of its root that has no anchor: from the exact middle of the picture's lower edge (view.ts partLineData). */
+  function partLineData(image: ViewerImage, box: RelationBox): string {
+    const point = { x: image.x + image.w / 2, y: image.y + image.h };
+    const cx = box.x + box.width / 2,
+      cy = box.y + box.height / 2;
+    const inside = cx > image.x && cx < image.x + image.w && cy > image.y && cy < image.y + image.h;
+    return inside
+      ? pointToBoxPathData(point, box, true)
+      : pointToBoxStraightPathData(
+          point,
+          box,
+          ringSide(
+            { x: image.x, y: image.y, w: image.w, h: image.h },
+            { x: box.x, y: box.y, w: box.width, h: box.height }
+          ),
+          true,
+          0
+        );
   }
   /** The middle of a path the geometry modules wrote ("M x y C x y, x y, x y"): where a relation's name sits. */
   function labelAt(d: string): { x: number; y: number } | undefined {
@@ -1053,10 +1107,20 @@ export function startViewer(doc: Document): void {
     const card = cards.get(id);
     const node = byId.get(id);
     if (!card || !node) return;
-    card.style.left = `${node.x}px`;
-    card.style.top = `${node.y}px`;
-    if (node.width) card.style.width = `${node.width}px`;
-    if (node.height) card.style.height = `${node.height}px`;
+    const rootOf = rootImages.get(id);
+    if (rootOf) {
+      // An image root is its picture's title bar: the box comes from the picture and nothing stored on the card counts.
+      const bar = imageRootBar(rootOf);
+      card.style.left = `${bar.x}px`;
+      card.style.top = `${bar.y}px`;
+      card.style.width = `${bar.width}px`;
+      card.style.height = `${bar.height}px`;
+    } else {
+      card.style.left = `${node.x}px`;
+      card.style.top = `${node.y}px`;
+      if (node.width) card.style.width = `${node.width}px`;
+      if (node.height) card.style.height = `${node.height}px`;
+    }
     placeTexts(id);
     for (const ref of refs) {
       const el = ref.parentId === id ? refEls.get(ref.id) : undefined;
@@ -1123,9 +1187,10 @@ export function startViewer(doc: Document): void {
       const item = info.get(node.id)!;
       const shown = textOf(item);
       const count = branchCount(node.id);
+      const rootImage = rootImages.get(node.id);
       const card = make(
         "div",
-        `vam-node${node.id === selected ? " is-selected" : ""}${node.id === readingId ? " is-reading" : ""}`
+        `vam-node${node.id === selected ? " is-selected" : ""}${node.id === readingId ? " is-reading" : ""}${rootImage ? " is-image-root" : ""}`
       );
       card.dataset.nodeId = node.id;
       card.dataset.status = item.status === "completed" ? "completed" : "idea";
@@ -1142,8 +1207,11 @@ export function startViewer(doc: Document): void {
       if (styles.includes("text-small")) card.dataset.topicStyleSize = "small";
       else if (styles.includes("text-large")) card.dataset.topicStyleSize = "large";
       // Only a whitelisted word becomes an attribute or a drawn shape; a kind alone takes the map's shape for it.
-      const kind = readViewerKind(item.kind);
-      const shape = readViewerShape(item.shape) ?? (kind ? readViewerShape(TOPIC_KIND_SHAPES[kind]) : undefined);
+      // An image root is a title bar: it keeps no type or shape (a shape would give the bar padding and a different outline).
+      const kind = rootImage ? undefined : readViewerKind(item.kind);
+      const shape = rootImage
+        ? undefined
+        : (readViewerShape(item.shape) ?? (kind ? readViewerShape(TOPIC_KIND_SHAPES[kind]) : undefined));
       if (kind) card.dataset.shareKind = kind;
       if (shape) {
         card.dataset.shareShape = shape;
@@ -1181,11 +1249,15 @@ export function startViewer(doc: Document): void {
       const title = make("h3", "vam-card-title", String(shown.title ?? ""));
       card.append(title);
       let summaryEl: HTMLElement | null = null;
-      if (typeof shown.summary === "string" && shown.summary.trim()) {
+      if (rootImage) {
+        // The bar shows one line: the title, the state and the number of anchors the old bar showed.
+        const anchorCount = make("span", "vam-annotated-count", fill(ui.annotatedAnchors, rootImage.anchors.length));
+        card.append(anchorCount);
+      } else if (typeof shown.summary === "string" && shown.summary.trim()) {
         summaryEl = make("p", "vam-card-summary", shown.summary);
         card.append(summaryEl);
       }
-      const cover = covers.get(node.id);
+      const cover = rootImage ? undefined : covers.get(node.id);
       if (cover) {
         // Same order and classes as the map card; a picture that cannot be decoded takes the cover out again.
         const frame = buildCover(doc, cover, coverShapes, afterCoverSized, () => {
@@ -1194,7 +1266,7 @@ export function startViewer(doc: Document): void {
         });
         placeCardCover(doc, card, frame, cover.position, title, summaryEl);
       }
-      if (node.height) {
+      if (node.height && !rootImage) {
         // card-height: a fixed-height card hides what does not fit; the fade and the ellipsis are real elements (the card's ::after is the scan line).
         const fade = make("span", "vam-card-fade");
         const more = make("span", "vam-card-more", "…");
@@ -1282,7 +1354,7 @@ export function startViewer(doc: Document): void {
       if (card) fitShapePadding(card, shape);
     }
     for (const [id, card] of cards) {
-      if (!byId.get(id)?.height) continue;
+      if (!byId.get(id)?.height || rootImages.has(id)) continue;
       card.classList.remove("is-clipped");
       card.classList.toggle("is-clipped", card.scrollHeight > card.clientHeight + 1);
     }
@@ -1297,7 +1369,8 @@ export function startViewer(doc: Document): void {
       const el = make("div", image.free ? "vam-canvas-image" : "vam-canvas-image is-annotated");
       el.dataset.itemId = image.id;
       el.setAttribute("role", "group");
-      if (!image.free) {
+      // A picture with a root topic has its title bar in the root's card; only one without keeps this bar.
+      if (!image.free && image.topic === undefined) {
         const bar = make("div", "vam-annotated-bar");
         const pill = make("span", "vam-annotated-pill");
         const pillIcon = make("span", "vam-annotated-pill-icon");
@@ -1388,6 +1461,19 @@ export function startViewer(doc: Document): void {
       el.style.height = `${image.h}px`;
     }
   }
+  /** Puts each image root's card (its position, as the layout reads it) on its picture, as the map does; a stored width or height does not count on a root. */
+  function dockRoots(): void {
+    if (!rootImages.size) return;
+    const docked = dockImageRoots(nodes, imageItems());
+    docked.forEach((placed, index) => {
+      nodes[index].x = placed.x;
+      nodes[index].y = placed.y;
+      if (rootImages.has(nodes[index].id)) {
+        delete nodes[index].width;
+        delete nodes[index].height;
+      }
+    });
+  }
   /** Arranges what is on screen the way the map does after a fold change or "Auto layout": the map's direction and spacing, branch layouts, and rings around pictures. */
   function layout(): void {
     const widthOf = (id: string): number | undefined => textEls.get(id)?.offsetWidth || undefined;
@@ -1398,7 +1484,7 @@ export function startViewer(doc: Document): void {
       texts.filter(text => text.parentId && textEls.has(text.id) && followers.has(text.id)).map(text => text.parentId)
     );
     const leading = texts.filter(text => text.parentId && textEls.has(text.id) && followed.has(text.parentId));
-    if (images.some(image => image.links.some(link => link.ring))) {
+    if (images.some(image => image.topic !== undefined || image.links.some(link => link.ring))) {
       // A picture with a ring of topics keeps their cards out of the arrangement and solves the ring after it (the map's arrangeAll).
       const out = arrangeMapWithRings(
         nodes,
@@ -1468,6 +1554,7 @@ export function startViewer(doc: Document): void {
         text.dy = placed.y - parent.y;
       });
     }
+    dockRoots();
     for (const id of cards.keys()) place(id);
     placeImages();
     markClipped();
@@ -1509,6 +1596,29 @@ export function startViewer(doc: Document): void {
       startY = event.clientY,
       originX = node.x,
       originY = node.y;
+    // The bar of a picture takes the whole picture with it, the parts below the root and every picture whose root is among them, at any depth
+    // (the map's rule, imageRootFollowers); any other card moves alone.
+    const carried = imageRootFollowers(
+      images.map(image => ({
+        id: image.id,
+        root: image.topic,
+        members: image.links.filter(link => link.ring).map(link => link.topic)
+      })),
+      id => {
+        const below = new Set<string>();
+        walkDescendants(graphChildren, id, below);
+        return below;
+      },
+      { topics: [node.id] }
+    );
+    const followers: Array<{ node: MapNode; x: number; y: number }> = [];
+    for (const id of carried.topics) {
+      const each = id === node.id ? undefined : byId.get(id);
+      if (each) followers.push({ node: each, x: each.x, y: each.y });
+    }
+    const pictures = images
+      .filter(image => carried.images.has(image.id))
+      .map(image => ({ image, x: image.x, y: image.y }));
     let dragging = false;
     const move = (e: PointerEvent): void => {
       const dx = e.clientX - startX,
@@ -1522,6 +1632,19 @@ export function startViewer(doc: Document): void {
       }
       node.x = originX + dx / view.zoom;
       node.y = originY + dy / view.zoom;
+      // The pictures first: a root's card is placed from its picture.
+      if (pictures.length) {
+        for (const picture of pictures) {
+          picture.image.x = picture.x + dx / view.zoom;
+          picture.image.y = picture.y + dy / view.zoom;
+        }
+        placeImages();
+      }
+      for (const follower of followers) {
+        follower.node.x = follower.x + dx / view.zoom;
+        follower.node.y = follower.y + dy / view.zoom;
+        place(follower.node.id);
+      }
       place(node.id);
       scheduleEdges();
     };
@@ -2345,6 +2468,7 @@ export function startViewer(doc: Document): void {
   setOutlineOpen(isNarrow() ? false : outlineWanted(), false);
   // The map as it was saved: cards and pictures where the file puts them, folds as saved. No arrangement and no folding on open;
   // an arrangement runs only when the reader folds, unfolds or picks "Auto layout".
+  dockRoots();
   renderImages();
   renderCards();
   drawEdges();

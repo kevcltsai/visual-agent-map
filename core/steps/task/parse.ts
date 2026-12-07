@@ -9,7 +9,7 @@ import type {
   ArgumentEvidenceSecond,
   PlanFigureReport
 } from "../../../ai/types";
-import { sanitizeGeneratedTitle } from "../../title-safety";
+import { sanitizeModelTitle } from "../../title-safety";
 import { foldText, QUOTE_MAX, QUOTE_MIN } from "../../argument-map/source-proof";
 import { readTitleSuggestionReply } from "../../title-suggestion";
 import { t, type ContentLanguage, translateNote } from "../../../i18n";
@@ -244,7 +244,7 @@ function parseTreeProposals(value: unknown): TreeProposalDraft[] {
     const reason = oneLineText(entry.reason, PROPOSAL_REASON_CHARS);
     if (typeof kind !== "string" || !PROPOSAL_KINDS.includes(kind) || !reason) continue;
     const titles = (Array.isArray(entry.titles) ? (entry.titles as unknown[]) : [])
-      .map(title => sanitizeGeneratedTitle(oneLineText(title, PROPOSAL_TITLE_CHARS)))
+      .map(title => sanitizeModelTitle(oneLineText(title, PROPOSAL_TITLE_CHARS)))
       .filter(Boolean);
     drafts.push({
       kind: kind as TreeProposalDraft["kind"],
@@ -300,7 +300,7 @@ export function parseAiResult(
             isRecord(item) && typeof item.title === "string" && typeof item.task === "string"
         )
         .map(item => ({
-          title: String(item.title).trim(),
+          title: sanitizeModelTitle(String(item.title).trim()),
           task: String(item.task).trim(),
           contribution: typeof item.contribution === "string" ? item.contribution.trim() : "",
           parentTitle: typeof item.parentTitle === "string" ? item.parentTitle.trim() : ""

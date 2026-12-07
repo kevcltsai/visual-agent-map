@@ -1,5 +1,6 @@
 import { escapeRegExp } from "../../escape-regexp";
 import { estimateTokens } from "../../../ai/context-builder";
+import { guardGivenMedia } from "../../../ai/markdown-neutralize";
 import { translate, uiLocale, type ContentLanguage } from "../../../i18n";
 import { inLanguage, inLanguageNaming } from "../_shared/fragments";
 import type { ReasoningLevel } from "../../../ai/types";
@@ -210,7 +211,8 @@ export function parseOutlineReply(raw: string, language: ContentLanguage): Outli
       "non_heading",
       translate(locale, "error.outline_generate_non_heading", parsed.ignoredLines + parsed.skippedLines)
     );
-  const summaries = split.summaries.map(summary => cleanOutlineSummary(summary));
+  // The request may carry the user's sources, and a one-line summary has no use for a web picture: no address counts as given.
+  const summaries = split.summaries.map(summary => guardGivenMedia(cleanOutlineSummary(summary), new Set()));
   const missing =
     parsed.nodes.length !== summaries.length ? parsed.nodes.length : summaries.filter(item => !item).length;
   if (missing)

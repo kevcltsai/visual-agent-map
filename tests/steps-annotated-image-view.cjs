@@ -14,7 +14,7 @@ const annotated = (over = {}) => ({ id: 'img1', kind: 'annotated-image', path: '
 const anchor = (id = 'a1') => ({ id, at: { kind: 'image-2d', x: 0.5, y: 0.5 }, note: 'cow back' });
 
 async function harness(items, lang = 'en') {
-  const { repo, app, contents } = fixture(lang, { linkIndex: true });
+  const { repo, app, contents, trashed } = fixture(lang, { linkIndex: true });
   const settings = { ...DEFAULT_SETTINGS, language: lang, cliModel: 'gpt-6-luna' };
   repo.settings = settings;
   const doc = { id: 'map-a', title: 'A', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
@@ -46,8 +46,8 @@ async function harness(items, lang = 'en') {
     addButton(cb) { const b = this.el.createEl('button'); cb({ setButtonText(t) { b.text = t; return this; }, onClick(fn) { b.addEventListener('click', fn); return this; } }); return this; }
   }
   const { VisualAgentMapView, setUiLanguage } = lang === 'en'
-    ? { ...load('main.ts', { obsidian: { ...obsidian, Menu, Modal, Setting, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment }), setUiLanguage() {} }
-    : loadSource('export { VisualAgentMapView } from "./main"; export { setUiLanguage } from "./i18n";', { obsidian: { ...obsidian, Menu, Modal, Setting, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment });
+    ? { ...load('main.ts', { obsidian: { ...obsidian, Menu, Modal, Setting, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment, createSvg: dom.createSvg, CSS: { escape: v => v }, requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} }), setUiLanguage() {} }
+    : loadSource('export { VisualAgentMapView } from "./main"; export { setUiLanguage } from "./i18n";', { obsidian: { ...obsidian, Menu, Modal, Setting, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment, createSvg: dom.createSvg, CSS: { escape: v => v }, requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   setUiLanguage(lang);
   let pending = Promise.resolve();
   const plugin = withExpansionCoordinator({
@@ -73,7 +73,7 @@ async function harness(items, lang = 'en') {
   };
   const titleOf = item => (typeof item.title === 'string' ? item.title : findAll(item.title, i => i.tag === 'span').map(i => i.text).join(' | '));
   const pick = (menu, text) => menu.items.find(i => titleOf(i).startsWith(text));
-  return { repo, app, view, settle, onDisk, imageEl, contextMenu, titleOf, pick, menus, modals, notices, opened, fileText: () => contents.get(MAP) };
+  return { repo, app, view, settle, onDisk, imageEl, contextMenu, titleOf, pick, menus, modals, notices, opened, contents, trashed, fileText: () => contents.get(MAP) };
 }
 
 const bar = el => find(el, i => i.hasClass('vam-annotated-bar'));
@@ -1602,4 +1602,695 @@ test('G04-y counter-example: without edit rights the binding answers only the im
   assert.equal(h.menus.length, before);
   for (const name of ['dragover', 'dragleave', 'drop', 'dragstart', 'dragend', 'pointerdown', 'pointermove'])
     assert.equal(h.view.viewportEl.listeners[name], undefined, name);
+});
+
+// ---- Image root (A2a): the picture's topic is a 44 px title bar on its top edge; the parts are its children ----------------
+const anchorHide = replay.load('experiences/visual-map/anchor-hide.ts');
+const at2 = (id, x = 0.5, y = 0.5) => ({ id, at: { kind: 'image-2d', x, y } });
+const pxOf = el => ['left', 'top', 'width', 'height'].map(k => parseFloat(el.style[k]));
+/** A map with a top topic, the picture's root `ir` under it, a part with an anchor (`pa`), a part without (`pn`) and a child under `pa`. */
+async function rootHarness({ w = 720, rooted = true, hidden, nested = false } = {}) {
+  const h = await harness([]);
+  const top = h.view.map.nodes[0];
+  top.x = 0; top.y = 0;
+  const ir = await addTopic(h, 'Cow', top.id, 400, 100);
+  const pa = await addTopic(h, 'Back', ir.id, 1300, 100), pn = await addTopic(h, 'Whole', ir.id, 1300, 400);
+  const kid = await addTopic(h, 'Kid', pa.id, 1700, 100);
+  h.view.map.canvasItems = [annotated({ x: 400, y: 300, w, h: w / 2, anchors: [at2('a1', 0.3, 0.4)], ...(rooted ? { topicId: ir.id } : {}), relations: [{ kind: 'related', from: 'a1', to: pa.id, ring: true }] })];
+  // nested: a second picture whose root `ir2` hangs under the part `pa` of the first, with its own parts `pb` (anchor) and `pc`, and an unrelated card `solo`.
+  let more = {};
+  if (nested) {
+    const ir2 = await addTopic(h, 'Inner', pa.id, 1800, 656);
+    const pb = await addTopic(h, 'InnerA', ir2.id, 2400, 700), pc = await addTopic(h, 'InnerB', ir2.id, 2400, 950);
+    const solo = await addTopic(h, 'Solo', top.id, 0, 700);
+    h.view.map.canvasItems.push(annotated({ id: 'img2', x: 1800, y: 700, w: 400, h: 200, anchors: [at2('a2', 0.5, 0.5)], topicId: ir2.id, relations: [{ kind: 'related', from: 'a2', to: pb.id, ring: true }] }));
+    more = { ir2: ir2.id, pb: pb.id, pc: pc.id, solo: solo.id };
+  }
+  await reload(h);
+  Object.assign(h.view, { cardEls: new Map(), textEls: new Map(), edgeEls: new Map(), relationEls: new Map(), relationHitEls: new Map(), relationGapEls: new Map(), anchorLinks: new Map(), stageEl: element('div'), contentEl: element('div'), labelCard() {}, alignCardTools() {} });
+  if (hidden) h.view.hiddenAnchors = hidden;
+  const ids = { top: top.id, ir: ir.id, pa: pa.id, pn: pn.id, kid: kid.id, ...more };
+  const paint = () => {
+    h.view.stageEl = element('div'); h.view.cardEls.clear();
+    h.view.edgesEl = dom.createSvg('svg');
+    h.view.relationsLayerEl = dom.createSvg('svg');
+    h.view.renderCanvasItems();
+    for (const n of h.view.canvasNodes()) h.view.renderNode(n);
+    for (const [id, el] of h.view.cardEls) {
+      const n = nodeIn(h.view.map, id);
+      Object.assign(el, { setPointerCapture() {}, offsetLeft: parseFloat(el.style.left ?? n.x), offsetTop: parseFloat(el.style.top ?? n.y), offsetWidth: parseFloat(el.style.width) || 280, offsetHeight: parseFloat(el.style.height) || 100 });
+    }
+    h.view.drawEdges();
+  };
+  paint();
+  return Object.assign(h, { ids, paint, card: id => h.view.cardEls.get(id) });
+}
+
+test('A2a root bar: the root card is the picture wide and 44 high on its top edge, for a 720 and for a 200 wide picture; it gets is-image-root', async () => {
+  for (const w of [720, 200]) {
+    const h = await rootHarness({ w });
+    const card = h.card(h.ids.ir);
+    assert.ok(card.hasClass('is-image-root'), `${w}: class`);
+    assert.deepEqual(pxOf(card), [400, 256, w, 44], `${w}: left, top, width, height (picture at 400, 300)`);
+    assert.equal(h.card(h.ids.pa).hasClass('is-image-root'), false, 'a part is an ordinary card');
+  }
+});
+
+test('A2a root bar: without a root the old title bar is drawn on the picture; with a root only the card carries it (no second bar)', async () => {
+  const plainBar = await rootHarness({ rooted: false });
+  assert.equal(findAll(plainBar.imageEl(), i => i.hasClass('vam-annotated-bar')).length, 1);
+  assert.equal(plainBar.card(plainBar.ids.ir).hasClass('is-image-root'), false);
+  const h = await rootHarness();
+  assert.equal(findAll(h.imageEl(), i => i.hasClass('vam-annotated-bar')).length, 0, 'the picture has no bar of its own');
+  assert.equal(findAll(h.card(h.ids.ir), i => i.hasClass('vam-annotated-pill')).length, 0);
+});
+
+test('A2a root bar: a picture without topicId is rendered exactly as before (same elements, no image-root class, no part line)', async () => {
+  const h = await rootHarness({ rooted: false });
+  assert.equal([...h.view.cardEls.values()].some(c => c.hasClass('is-image-root')), false);
+  assert.equal(h.view.partLineEls.size, 0);
+  assert.ok(h.view.edgeEls.has(`${h.ids.ir}\u0000${h.ids.pa}`), 'the tree line to every child is drawn as before');
+  assert.ok(h.view.edgeEls.has(`${h.ids.ir}\u0000${h.ids.pn}`));
+  assert.ok(!h.card(h.ids.ir).style.width, 'no width is forced on the card');
+  assert.equal(findAll(h.imageEl(), i => i.hasClass('vam-annotated-count'))[0].text, '1 anchor(s)');
+});
+
+test('A2a root bar: the anchor count sits in the root card and follows the anchors; the show-all button appears there while anchors are hidden', async () => {
+  const h = await rootHarness();
+  const count = el => findAll(el, i => i.hasClass('vam-annotated-count'));
+  assert.equal(count(h.card(h.ids.ir))[0].text, '1 anchor(s)');
+  assert.equal(count(h.imageEl()).length, 0, 'not on the picture');
+  assert.equal(findAll(h.card(h.ids.ir), i => i.hasClass('vam-annotated-showall')).length, 0, 'nothing hidden: no button');
+  const hid = await rootHarness({ hidden: new Set([anchorHide.anchorRef('img1', 'a1')]) });
+  assert.equal(findAll(hid.card(hid.ids.ir), i => i.hasClass('vam-annotated-showall')).length, 1, 'show all is in the root card');
+  assert.equal(findAll(hid.imageEl(), i => i.hasClass('vam-annotated-showall')).length, 0);
+});
+
+const num = d => d.match(/-?\d+(\.\d+)?/g).map(Number);
+const edgeD = (h, a, b) => h.view.edgeEls.get(`${a}\u0000${b}`)?.attrs.d;
+const down = (el, x = 0, y = 0, id = 1) => el.fire('pointerdown', { target: { closest: () => null }, button: 0, clientX: x, clientY: y, pointerId: id });
+
+test('A2a root lines: no tree line for a part with an anchor; a part without one gets a dashed line from the exact middle of the bottom edge', async () => {
+  const h = await rootHarness();
+  const { ir, pa, pn, kid } = h.ids;
+  assert.equal(h.view.edgeEls.has(`${ir}\u0000${pa}`), false, 'the part with an anchor: its line is the anchor line');
+  assert.equal(h.view.edgeEls.has(`${ir}\u0000${pn}`), false, 'the part without one has no tree line either');
+  const dashed = h.view.partLineEls.get(pn);
+  assert.ok(dashed.path.classes.includes('vam-image-part-line'));
+  assert.deepEqual(num(dashed.path.attrs.d).slice(0, 2), [760, 660], 'picture at 400,300, 720 x 360: middle of the bottom edge');
+  assert.ok(h.view.edgeEls.has(`${pa}\u0000${kid}`), 'below a part the tree line is as before');
+  assert.equal(h.view.partLineEls.has(pa), false);
+});
+
+test('A2a root lines: the root\'s own parent line ends at the box of bar plus picture', async () => {
+  const h = await rootHarness();
+  // top card is 0,0,280 x 100 (right): the line runs to the left edge (x 400) and the vertical middle of bar + picture (256 .. 660).
+  assert.deepEqual(num(edgeD(h, h.ids.top, h.ids.ir)), [280, 50, 340, 50, 340, 458, 400, 458]);
+});
+
+test('A2a root lines: the lines lie behind the bar (the edge layer is painted before the cards and neither is lifted)', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  assert.ok(src.indexOf('this.stageEl.appendChild(this.edgesEl)') < src.indexOf('for (const node of shown) this.renderNode(node, cut)'), 'edges first, cards after');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  for (const rule of css.split('\n').filter(line => /^\.vam-edges \{|is-image-root/.test(line))) assert.ok(!/z-index/.test(rule), rule.slice(0, 80));
+});
+
+test('A2a root drag: dragging the picture moves the bar, parts, their branch, lines and the root line at once; cancel puts all back; the drop is one undo step', async () => {
+  const h = await rootHarness();
+  const { top, ir, pa, pn, kid } = h.ids;
+  const before = plain(h.view.map.nodes);
+  const first = { dashed: h.view.partLineEls.get(pn).path.attrs.d, root: edgeD(h, top, ir), kid: edgeD(h, pa, kid) };
+  const el = h.imageEl();
+  down(el); el.fire('pointermove', { clientX: 40, clientY: 25 });
+  assert.deepEqual([h.card(ir).style.left, h.card(ir).style.top, h.card(ir).style.width], ['440px', '281px', '720px'], 'the bar moves with the picture');
+  assert.deepEqual([h.card(pa).style.left, h.card(pn).style.top, h.card(kid).style.left], ['1340px', '425px', '1740px'], 'parts and their branch');
+  assert.deepEqual(num(h.view.partLineEls.get(pn).path.attrs.d).slice(0, 2), [800, 685], 'the dashed line starts at the moved picture');
+  assert.deepEqual(num(edgeD(h, top, ir)).slice(-2), [440, 483], 'the root line ends at bar + picture (281 .. 685), not at the bar (281 .. 325)');
+  assert.deepEqual(num(edgeD(h, pa, kid)), num(first.kid).map((v, i) => v + (i % 2 ? 25 : 40)), 'the tree line below a part moved');
+  assert.equal(h.card(top).style.left, '0px', 'the topic above stays');
+  el.fire('pointercancel', {});
+  assert.deepEqual([h.card(ir).style.left, h.card(ir).style.top, h.card(pa).style.left], ['400px', '256px', '1300px']);
+  assert.deepEqual({ dashed: h.view.partLineEls.get(pn).path.attrs.d, root: edgeD(h, top, ir), kid: edgeD(h, pa, kid) }, first, 'every line is where it was');
+  assert.deepEqual(plain(h.view.map.nodes), before, 'nothing written');
+  assert.equal(h.view.history.past.length, 0);
+  down(el); el.fire('pointermove', { clientX: 40, clientY: 25 }); el.fire('pointerup', {});
+  await h.settle();
+  const after = await h.repo.readMap(MAP);
+  assert.equal(h.view.history.past.length, 1, 'one undo step');
+  assert.deepEqual([after.canvasItems[0].x, after.canvasItems[0].y], [440, 325]);
+  assert.deepEqual([nodeIn(after, ir).x, nodeIn(after, ir).y, 'width' in nodeIn(after, ir)], [440, 281, false]);
+  const was = id => before.find(n => n.id === id);
+  for (const id of [pa, pn, kid]) assert.deepEqual([nodeIn(after, id).x - was(id).x, nodeIn(after, id).y - was(id).y], [40, 25], id);
+  assert.deepEqual([nodeIn(after, top).x, nodeIn(after, top).y], [was(top).x, was(top).y], 'the topic above does not move');
+});
+
+test('A2a root drag: dragging the bar moves the same things as dragging the picture, in one undo step', async () => {
+  const viaPicture = await rootHarness();
+  down(viaPicture.imageEl()); viaPicture.imageEl().fire('pointermove', { clientX: 40, clientY: 25 }); viaPicture.imageEl().fire('pointerup', {});
+  await viaPicture.settle();
+  const h = await rootHarness();
+  const { top, ir, pa, pn, kid } = h.ids;
+  const bar = h.card(ir);
+  down(bar);
+  bar.fire('pointermove', { clientX: 40, clientY: 25 });
+  assert.deepEqual([bar.style.left, bar.style.top], ['440px', '281px']);
+  assert.deepEqual([h.imageEl().style.left, h.imageEl().style.top], ['440px', '325px'], 'the picture follows the bar');
+  assert.deepEqual([h.card(pa).style.left, h.card(kid).style.left], ['1340px', '1740px']);
+  assert.deepEqual(num(edgeD(h, top, ir)).slice(-2), [440, 483], 'the root line ends at bar + picture also when the bar is dragged');
+  assert.deepEqual(num(h.view.partLineEls.get(pn).path.attrs.d).slice(0, 2), [800, 685]);
+  bar.fire('pointerup', {});
+  await h.settle();
+  assert.equal(h.view.history.past.length, 1, 'one undo step');
+  const a = plain((await h.repo.readMap(MAP)).nodes.map(n => [n.x, n.y])), b = plain((await viaPicture.repo.readMap(MAP)).nodes.map(n => [n.x, n.y]));
+  assert.deepEqual(a, b, 'nodes end where a picture drag leaves them');
+  assert.deepEqual(plain((await h.repo.readMap(MAP)).canvasItems.map(i => [i.x, i.y])), plain((await viaPicture.repo.readMap(MAP)).canvasItems.map(i => [i.x, i.y])), 'and so does the picture');
+  await h.view.history.undoEntry.undo();
+  assert.deepEqual([nodeIn(await h.repo.readMap(MAP), ir).x, (await h.repo.readMap(MAP)).canvasItems[0].x], [400, 400], 'one undo brings everything back');
+});
+
+// ---- Nested pictures: the inner picture is one of the followers of the outer one (every drag path) ----------------------------
+const pos = (map, ids) => Object.fromEntries(ids.map(id => [id, [nodeIn(map, id).x, nodeIn(map, id).y]]));
+const picPos = map => Object.fromEntries(map.canvasItems.filter(i => i.kind === 'annotated-image').map(i => [i.id, [i.x, i.y]]));
+const NEST_NODES = ['top', 'ir', 'pa', 'pn', 'kid', 'ir2', 'pb', 'pc', 'solo'];
+const nestedOf = h => NEST_NODES.map(k => h.ids[k]);
+/** What a drag by (dx, dy) leaves: the listed nodes and pictures shifted, every other one where it was. */
+const expectMoved = (h, before, nodeKeys, picIds, dx, dy) => {
+  const pics = Object.fromEntries(Object.entries(before.pics).map(([id, at]) => [id, picIds.includes(id) ? [at[0] + dx, at[1] + dy] : at]));
+  // A moved root is docked on its picture (the bar's top is 44 above it); every other moved node is shifted.
+  const bars = { [h.ids.ir]: 'img1', [h.ids.ir2]: 'img2' };
+  const wanted = Object.fromEntries(nestedOf(h).map(id => {
+    if (!nodeKeys.some(k => h.ids[k] === id)) return [id, before.nodes[id]];
+    return [id, bars[id] ? [pics[bars[id]][0], pics[bars[id]][1] - 44] : [before.nodes[id][0] + dx, before.nodes[id][1] + dy]];
+  }));
+  return { wanted, pics };
+};
+const snap = h => ({ nodes: pos(h.view.map, nestedOf(h)), pics: picPos(h.view.map) });
+const picEl = (h, id) => h.view.canvasImageEls.get(id);
+const liveLeftTop = (h, id) => [picEl(h, id).style.left, picEl(h, id).style.top];
+const lineStarts = h => Object.fromEntries([...h.view.partLineEls].map(([id, { path }]) => [id, num(path.attrs.d).slice(0, 2)]));
+const anchorDs = h => Object.fromEntries([...h.view.anchorLinks.keys()].map(k => [k, h.view.relationEls.get(k)?.attrs.d]));
+const OUTER = ['ir', 'pa', 'pn', 'kid', 'ir2', 'pb', 'pc'];
+
+test('nested pictures, picture drag: the inner root, its parts, the inner picture, anchor, dashed and tree lines follow live; cancel puts all back; one write, one undo step', async () => {
+  const h = await rootHarness({ nested: true });
+  const { pa, ir2, pb, pc, solo, top } = h.ids;
+  const before = snap(h), first = { dashed: lineStarts(h), anchors: anchorDs(h), tree: edgeD(h, pa, ir2) };
+  assert.ok(Object.keys(first.anchors).length >= 2 && first.dashed[pc], 'the harness draws the inner picture\'s anchor and dashed lines');
+  const el = picEl(h, 'img1');
+  down(el); el.fire('pointermove', { clientX: 40, clientY: 25 });
+  assert.deepEqual(liveLeftTop(h, 'img2'), ['1840px', '725px'], 'the inner picture moves');
+  assert.deepEqual([h.card(ir2).style.left, h.card(ir2).style.top], ['1840px', '681px'], 'its bar is docked on it');
+  assert.deepEqual([h.card(pb).style.left, h.card(pc).style.top], ['2440px', '975px'], 'its parts');
+  assert.deepEqual(lineStarts(h)[pc], [2040, 925], 'the inner dashed line starts at the moved inner picture');
+  assert.deepEqual(num(edgeD(h, pa, ir2)), num(first.tree).map((v, i) => v + (i % 2 ? 25 : 40)), 'the tree line from the outer part to the inner root');
+  const a2 = Object.entries(anchorDs(h)).filter(([k]) => k.includes('img2'));
+  assert.ok(a2.length && a2.every(([k, d]) => d !== first.anchors[k]), 'the inner anchor line moved');
+  assert.equal(h.card(solo).style.left, '0px', 'an unrelated card stays');
+  el.fire('pointercancel', {});
+  assert.deepEqual(liveLeftTop(h, 'img2'), ['1800px', '700px']);
+  assert.deepEqual([h.card(ir2).style.left, h.card(pb).style.left, h.card(top).style.left], ['1800px', '2400px', '0px']);
+  assert.deepEqual({ dashed: lineStarts(h), anchors: anchorDs(h), tree: edgeD(h, pa, ir2) }, first, 'every line is where it was');
+  assert.deepEqual(snap(h), before);
+  assert.equal(h.view.history.past.length, 0);
+  down(el); el.fire('pointermove', { clientX: 40, clientY: 25 }); el.fire('pointerup', {});
+  await h.settle();
+  const after = await h.repo.readMap(MAP);
+  assert.equal(h.view.history.past.length, 1, 'one undo step');
+  const want = expectMoved(h, before, OUTER, ['img1', 'img2'], 40, 25);
+  assert.deepEqual({ nodes: pos(after, nestedOf(h)), pics: picPos(after) }, { nodes: want.wanted, pics: want.pics });
+  assert.deepEqual([nodeIn(after, ir2).x, nodeIn(after, ir2).y, 'width' in nodeIn(after, ir2)], [1840, 681, false], 'the inner root is docked');
+  await h.view.history.undoEntry.undo();
+  const undone = await h.repo.readMap(MAP);
+  assert.deepEqual({ nodes: pos(undone, nestedOf(h)), pics: picPos(undone) }, before, 'one undo brings everything back');
+});
+
+test('nested pictures, bar drag: the outer bar takes the inner picture as well; the inner bar takes only the inner picture and its parts', async () => {
+  const h = await rootHarness({ nested: true });
+  const { ir, ir2 } = h.ids;
+  const before = snap(h);
+  const outer = h.card(ir);
+  down(outer); outer.fire('pointermove', { clientX: 40, clientY: 25 });
+  assert.deepEqual(liveLeftTop(h, 'img2'), ['1840px', '725px'], 'the inner picture follows the outer bar live');
+  assert.deepEqual(lineStarts(h)[h.ids.pc], [2040, 925]);
+  outer.fire('pointerup', {});
+  await h.settle();
+  assert.equal(h.view.history.past.length, 1);
+  const want = expectMoved(h, before, OUTER, ['img1', 'img2'], 40, 25);
+  const after = await h.repo.readMap(MAP);
+  assert.deepEqual({ nodes: pos(after, nestedOf(h)), pics: picPos(after) }, { nodes: want.wanted, pics: want.pics });
+
+  const g = await rootHarness({ nested: true });
+  const b0 = snap(g), inner = g.card(g.ids.ir2);
+  down(inner); inner.fire('pointermove', { clientX: 40, clientY: 25 });
+  assert.equal(g.card(g.ids.ir).style.left, '400px', 'the outer bar stays');
+  inner.fire('pointerup', {});
+  await g.settle();
+  const w2 = expectMoved(g, b0, ['ir2', 'pb', 'pc'], ['img2'], 40, 25);
+  const a2 = await g.repo.readMap(MAP);
+  assert.deepEqual({ nodes: pos(a2, nestedOf(g)), pics: picPos(a2) }, { nodes: w2.wanted, pics: w2.pics });
+});
+
+test('nested pictures, ordinary card drag: a card moves alone (as on a map without pictures), so a picture below it stays with its root', async () => {
+  const h = await rootHarness({ nested: true });
+  const { pa, solo } = h.ids;
+  const before = snap(h);
+  for (const id of [pa, solo]) {
+    const card = h.card(id);
+    down(card); card.fire('pointermove', { clientX: 40, clientY: 25 });
+    assert.deepEqual(liveLeftTop(h, 'img2'), ['1800px', '700px'], 'the inner picture stays while the card is dragged');
+    assert.equal(h.card(h.ids.ir2).style.left, '1800px');
+    card.fire('pointercancel', { type: 'pointercancel' });
+  }
+  await h.settle();
+  assert.deepEqual(snap(h), before);
+  assert.equal(h.view.history.past.length, 0);
+});
+
+/** Picks the cards (selection mode) and drags `grab` by (40, 25); returns after the write. */
+async function groupDrag(h, picked, grab) {
+  h.view.selection.toggleMultiSelect();
+  h.view.selection.replaceMulti(picked.map(k => h.ids[k]));
+  const el = h.card(h.ids[grab]);
+  down(el);
+  el.fire('pointermove', { clientX: 40, clientY: 25 });
+  return el;
+}
+
+test('nested pictures, several cards picked with a bar: the picture, its parts and the inner picture move once each, docked, in one undo step; live too', async () => {
+  const h = await rootHarness({ nested: true });
+  const { ir2, solo } = h.ids;
+  const before = snap(h);
+  const el = await groupDrag(h, ['ir', 'pa', 'solo'], 'ir');
+  assert.deepEqual([h.card(solo).style.left, h.card(solo).style.top], ['40px', '725px'], 'a picked card moves once');
+  assert.deepEqual(liveLeftTop(h, 'img1'), ['440px', '325px'], 'the picture of the picked bar');
+  assert.deepEqual(liveLeftTop(h, 'img2'), ['1840px', '725px'], 'the inner picture');
+  assert.deepEqual([h.card(h.ids.pa).style.left, h.card(h.ids.pn).style.left, h.card(ir2).style.left, h.card(h.ids.pb).style.left], ['1340px', '1340px', '1840px', '2440px'], 'a picked part moves once, not twice');
+  assert.deepEqual(lineStarts(h)[h.ids.pc], [2040, 925]);
+  el.fire('pointerup', {});
+  await h.settle();
+  assert.equal(h.view.history.past.length, 1, 'one undo step');
+  const want = expectMoved(h, before, [...OUTER, 'solo'], ['img1', 'img2'], 40, 25);
+  const after = await h.repo.readMap(MAP);
+  assert.deepEqual({ nodes: pos(after, nestedOf(h)), pics: picPos(after) }, { nodes: want.wanted, pics: want.pics });
+  assert.deepEqual([nodeIn(after, h.ids.ir).x, nodeIn(after, h.ids.ir).y, 'width' in nodeIn(after, h.ids.ir)], [440, 281, false], 'docked');
+  await h.view.history.undoEntry.undo();
+  const undone = await h.repo.readMap(MAP);
+  assert.deepEqual({ nodes: pos(undone, nestedOf(h)), pics: picPos(undone) }, before);
+});
+
+test('nested pictures, several cards picked with a bar: a cancelled drag puts the pictures, parts and lines back', async () => {
+  const h = await rootHarness({ nested: true });
+  const before = snap(h), first = { dashed: lineStarts(h), anchors: anchorDs(h) };
+  const el = await groupDrag(h, ['ir2', 'solo'], 'solo');
+  assert.deepEqual(liveLeftTop(h, 'img2'), ['1840px', '725px'], 'the inner bar is picked: its picture follows');
+  assert.deepEqual(liveLeftTop(h, 'img1'), ['400px', '300px'], 'the outer picture stays');
+  el.fire('pointercancel', { type: 'pointercancel' });
+  assert.deepEqual(liveLeftTop(h, 'img2'), ['1800px', '700px']);
+  assert.deepEqual({ dashed: lineStarts(h), anchors: anchorDs(h) }, first);
+  assert.deepEqual(snap(h), before);
+  assert.equal(h.view.history.past.length, 0);
+});
+
+test('nested pictures, only the inner bar and an unrelated card picked: the inner picture and its parts move, the outer picture stays', async () => {
+  const h = await rootHarness({ nested: true });
+  const before = snap(h);
+  const el = await groupDrag(h, ['ir2', 'solo'], 'ir2');
+  el.fire('pointerup', {});
+  await h.settle();
+  const want = expectMoved(h, before, ['ir2', 'pb', 'pc', 'solo'], ['img2'], 40, 25);
+  const after = await h.repo.readMap(MAP);
+  assert.deepEqual({ nodes: pos(after, nestedOf(h)), pics: picPos(after) }, { nodes: want.wanted, pics: want.pics });
+  assert.equal(h.view.history.past.length, 1);
+});
+
+test('counter-example (no topicId): picked cards of a map whose pictures have no root move only themselves, live and written', async () => {
+  const h = await rootHarness({ rooted: false });
+  const { top, ir, pa } = h.ids;
+  const before = plain(h.view.map.nodes.map(n => [n.id, n.x, n.y])), pic = [h.view.map.canvasItems[0].x, h.view.map.canvasItems[0].y];
+  h.view.selection.toggleMultiSelect();
+  h.view.selection.replaceMulti([top, pa]);
+  const el = h.card(pa);
+  down(el); el.fire('pointermove', { clientX: 40, clientY: 25 });
+  assert.equal(h.card(ir).style.left, '400px', 'an unpicked card stays');
+  assert.equal(h.view.canvasImageEls.get('img1').style.left, '400px', 'the picture stays');
+  el.fire('pointerup', {});
+  await h.settle();
+  const after = await h.repo.readMap(MAP);
+  const moved = plain(after.nodes.map(n => [n.id, n.x, n.y])).filter((row, i) => row[1] !== before[i][1] || row[2] !== before[i][2]).map(r => r[0]).sort();
+  assert.deepEqual(moved, [top, pa].sort());
+  assert.deepEqual([after.canvasItems[0].x, after.canvasItems[0].y], pic);
+  assert.equal(h.view.history.past.length, 1);
+});
+
+test('A2a root resize: the bar stays as wide as the picture during the gesture and after cancel; the root line and the dashed line follow live', async () => {
+  const h = await rootHarness();
+  const { top, ir, pn } = h.ids;
+  const dashed0 = h.view.partLineEls.get(pn).path.attrs.d, root0 = edgeD(h, top, ir);
+  const el = h.imageEl();
+  find(el, i => i.hasClass('vam-canvas-image-handle')).fire('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 2 });
+  el.fire('pointermove', { clientX: 80, clientY: 0 });
+  assert.equal(el.style.width, '800px');
+  assert.equal(h.card(ir).style.width, '800px', 'the bar is as wide as the picture during the gesture');
+  assert.deepEqual(num(edgeD(h, top, ir)).slice(-2), [400, 256 + (44 + 400) / 2], 'the root line ends at the middle of bar + the grown picture');
+  assert.deepEqual(num(h.view.partLineEls.get(pn).path.attrs.d).slice(0, 2), [800, 700], 'the dashed line starts at the middle of the lower edge of the grown picture');
+  el.fire('pointercancel', {});
+  assert.equal(h.card(ir).style.width, '720px', 'after cancel');
+  assert.equal(el.style.width, '720px');
+  assert.deepEqual([edgeD(h, top, ir), h.view.partLineEls.get(pn).path.attrs.d], [root0, dashed0], 'the lines are back');
+  find(el, i => i.hasClass('vam-canvas-image-handle')).fire('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 3 });
+  el.fire('pointermove', { clientX: 80, clientY: 0 });
+  el.fire('pointerup', {});
+  await h.settle();
+  const after = await h.repo.readMap(MAP);
+  assert.equal(after.canvasItems[0].w, 800);
+  assert.equal('width' in nodeIn(after, ir), false, 'no width is stored; the bar is docked to the new width');
+  assert.equal(h.view.history.past.length, 1, 'one undo step');
+});
+
+test('A2a root fold (finding a): a folded root carries has-fold (a class, not :has) and an open one does not; no :has( is left in the stylesheet', async () => {
+  const h = await rootHarness();
+  const { ir, pa } = h.ids;
+  assert.equal(h.card(ir).hasClass('has-fold'), false, 'open');
+  nodeIn(h.view.map, ir).collapsed = true;
+  h.paint();
+  assert.equal(h.card(ir).hasClass('has-fold'), true, 'folded: the Expand button is in the header');
+  assert.ok(find(h.card(ir), i => i.hasClass('vam-collapse-button')));
+  nodeIn(h.view.map, ir).collapsed = false;
+  nodeIn(h.view.map, pa).collapsed = true;
+  h.paint();
+  assert.equal(h.card(pa).hasClass('has-fold'), false, 'an ordinary folded card is left as it was');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.ok(!css.includes(':has('), 'the store scan flags :has');
+  assert.ok(css.includes('.is-image-root.has-fold > .vam-card-title'), 'the overview rule reads the class');
+});
+
+test('A2a root bar (finding 8, 10): the bar has the frame of any not-yet-researched card (dashed idea frame is the common look) and builds its toolbar once, like an ordinary card', async () => {
+  const h = await rootHarness();
+  const { ir, pa } = h.ids;
+  assert.equal(h.card(ir).dataset.status, h.card(pa).dataset.status, 'same status as an ordinary new card');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.ok(/^\.vam-node:not\(\[data-aim-kind\]\)\[data-status="idea"\] \{ border-style: dashed;/m.test(css), 'the idea frame is dashed for every card');
+  assert.ok(!/is-image-root[^{]*\{[^}]*border-style/.test(css), 'and no root rule changes it');
+  const labels = id => findAll(h.card(id), i => i.tag === 'button').filter(b => { let up = b; while (up) { if (up.hasClass?.('vam-node-tools')) return true; up = up.parent; } return false; });
+  const rootTools = findAll(h.card(ir), i => i.hasClass('vam-node-tools')), partTools = findAll(h.card(pa), i => i.hasClass('vam-node-tools'));
+  assert.equal(rootTools.length, 1, 'one toolbar on the root');
+  assert.equal(partTools.length, 1);
+  assert.ok(labels(ir).length > 0, 'the toolbar has buttons');
+  assert.equal(labels(ir).length, labels(pa).length, 'as many buttons as an ordinary card');
+  const names = labels(ir).map(b => `${b.attrs?.['aria-label'] ?? ''}|${b.text ?? ''}`);
+  assert.equal(new Set(names).size, names.length, 'no button twice');
+});
+
+test('A2a resize (finding 6): the anchor lines follow the live width of the picture, with a root and without, and are back on cancel', async () => {
+  for (const rooted of [true, false]) {
+    const h = await rootHarness({ rooted });
+    const key = [...h.view.anchorLinks.keys()][0];
+    assert.ok(key, `${rooted}: an anchor line is drawn`);
+    const d0 = h.view.relationEls.get(key).attrs.d;
+    const el = h.imageEl();
+    find(el, i => i.hasClass('vam-canvas-image-handle')).fire('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 2 });
+    el.fire('pointermove', { clientX: 80, clientY: 0 });
+    const mid = h.view.relationEls.get(key).attrs.d;
+    assert.notEqual(mid, d0, `${rooted}: the line moved while the picture is being resized`);
+    assert.ok(Math.abs(num(mid)[0] - num(d0)[0] - 0.3 * 80) < 3, `${rooted}: its anchor end moved by 0.3 of the 80 px the picture grew (${num(d0)[0]} -> ${num(mid)[0]})`);
+    el.fire('pointercancel', {});
+    assert.equal(h.view.relationEls.get(key).attrs.d, d0, `${rooted}: back where it was on cancel`);
+  }
+});
+
+test('A2a root collapse: collapsing the root hides the parts with their tree and anchor lines; the picture and the bar stay', async () => {
+  const h = await rootHarness();
+  const { ir, pa, pn, kid } = h.ids;
+  assert.ok(h.view.cardEls.has(pa) && h.view.partLineEls.size === 1);
+  nodeIn(h.view.map, ir).collapsed = true;
+  h.paint();
+  for (const id of [pa, pn, kid]) assert.equal(h.view.cardEls.has(id), false, id);
+  assert.equal(h.view.partLineEls.size, 0, 'no dashed line');
+  assert.equal([...h.view.edgeEls.keys()].filter(k => k.includes(pa) || k.includes(pn) || k.includes(kid)).length, 0, 'no tree line');
+  assert.equal([...h.view.relationEls.keys()].filter(k => k.startsWith('anchor:')).length, 0, 'no anchor line');
+  assert.ok(h.imageEl(), 'the picture stays');
+  assert.ok(h.card(ir).hasClass('is-image-root'), 'and so does the bar');
+});
+
+// ---- Image root (A2b): "make this picture the root topic" ------------------------------------------------------------------
+const WEB_NOTE = '網路圖片：back muscles anatomy diagram labeled', HIP_NOTE = '髖部肌肉';
+const spread = (i, n) => [0.1 + 0.8 * ((i % 4) / 3), 0.1 + 0.8 * (Math.floor(i / 4) / Math.max(1, Math.floor((n - 1) / 4)))];
+/**
+ * A map for the conversion tests. `a`: two pictures of 12 (web note) and 5 (hip note) parentless ring parts; `b`: 12 ring parts and one
+ * unlinked anchor among 60 topics; `c`: 11 parts under one parent, linked by `related`, no ring flag (`fit`: already standing in a clean ring).
+ */
+async function convHarness(shape, { fit = false, w = 720, noteOf, draw = false } = {}) {
+  const h = await harness([]);
+  const top = h.view.map.nodes[0]; top.x = 0; top.y = 0;
+  const items = [], ids = { top: top.id, g1: [], g2: [], pa: null, filler: [] };
+  const make = async (key, count, parent, ring, pic) => {
+    const anchors = [], relations = [], list = [];
+    for (let i = 0; i < count; i++) {
+      const n = await addTopic(h, `${key}${i}`, parent, 5000 + 40 * i, 5000 + 300 * i);
+      const [x, y] = spread(i, count);
+      anchors.push(at2(`${key}-a${i}`, x, y)); relations.push({ kind: 'related', from: `${key}-a${i}`, to: n.id, ...(ring ? { ring: true } : {}) }); list.push(n.id);
+    }
+    Object.assign(pic, { anchors: [...pic.anchors, ...anchors], relations: [...(pic.relations ?? []), ...relations] });
+    return list;
+  };
+  if (shape === 'a') {
+    const p1 = annotated({ id: 'img1', x: 400, y: 300, w, h: w / 2, note: WEB_NOTE, anchors: [] }), p2 = annotated({ id: 'img2', x: 4000, y: 300, w, h: w / 2, note: HIP_NOTE, anchors: [] });
+    ids.g1 = await make('A', 12, null, true, p1); ids.g2 = await make('H', 5, null, true, p2); items.push(p1, p2);
+  } else if (shape === 'b') {
+    const p = annotated({ id: 'img1', x: 400, y: 300, w, h: w / 2, note: noteOf ?? HIP_NOTE, anchors: [at2('lonely', 0.5, 0.05)] });
+    ids.g1 = await make('B', 12, null, true, p); items.push(p);
+    for (let i = 0; i < 47; i++) ids.filler.push((await addTopic(h, `F${i}`, top.id, 8000 + 300 * (i % 8), 100 + 200 * Math.floor(i / 8))).id);
+  } else {
+    const parent = await addTopic(h, 'Parent', top.id, 400, 100); ids.pa = parent.id;
+    const p = annotated({ id: 'img1', x: 400, y: 600, w, h: w / 2, note: noteOf ?? HIP_NOTE, anchors: [] });
+    if (fit) { ids.g1 = await make('C', 11, null, true, p); items.push(p); }
+    else { ids.g1 = await make('C', 11, parent.id, false, p); items.push(p); }
+  }
+  h.view.map.canvasItems = items;
+  await reload(h);
+  if (fit) {
+    // The ring is solved once the cards are loaded (their real heights), then its parts are hung under the parent with no ring flag: an older map as it stood.
+    h.view.solveRingsIn(h.view.map, { enlarge: true });
+    const pic = h.view.map.canvasItems[0];
+    assert.equal(ringLayout.ringImagesInTheWay(h.view.map.nodes, h.view.map.canvasItems, h.view.cardHeightOf, h.view.textWidthOf, { images: new Set(['img1']) }).size, 0, 'setup: a clean ring');
+    for (const id of ids.g1) nodeIn(h.view.map, id).parentId = ids.pa;
+    for (const r of pic.relations) delete r.ring;
+    await reload(h);
+  }
+  if (!draw) h.view.render = () => {};
+  return Object.assign(h, { ids, disk: () => h.repo.readMap(MAP), titleOf: async id => (await h.repo.readNote(nodeIn(await h.repo.readMap(MAP), id).path)).title, files: () => [...h.contents.keys()].filter(f => !h.trashed.includes(f)).sort() });
+}
+const imageOnDisk = (map, id = 'img1') => map.canvasItems.find(i => i.id === id);
+
+test('A2b 1/6 (a): two pictures convert separately and once: a new root each, all parts under it, anchors and relations kept; web note -> map name, other note -> note; the title is in edit mode', async () => {
+  const h = await convHarness('a');
+  const before = plain(await h.disk()), files = h.files();
+  await h.view.makeImageRoot('img1');
+  let disk = await h.disk();
+  assert.equal(disk.nodes.length, before.nodes.length + 1);
+  const r1 = imageOnDisk(disk).topicId;
+  assert.ok(r1 && !before.nodes.some(n => n.id === r1));
+  assert.deepEqual(plain(disk.nodes.filter(n => n.parentId === r1).map(n => n.id)), h.ids.g1, '12 parts under the root');
+  assert.equal(nodeIn(disk, r1).parentId, null);
+  assert.deepEqual(plain(imageOnDisk(disk).relations), imageOnDisk(before).relations, 'relations kept (ring flags too)');
+  assert.deepEqual(plain(imageOnDisk(disk).anchors), imageOnDisk(before).anchors, 'anchors kept');
+  assert.equal(await h.titleOf(r1), 'A', 'a web-search note gives the map name');
+  assert.equal(h.view.inlineName?.id, r1); assert.equal(h.view.inlineName.target, 'card'); assert.equal(h.view.inlineName.fresh, true);
+  assert.equal(imageOnDisk(disk, 'img2').topicId, undefined, 'the other picture is untouched');
+  assert.ok(h.ids.g2.every(id => nodeIn(disk, id).parentId === null), 'its parts stay top-level');
+  h.view.inlineName = null;
+  await h.view.makeImageRoot('img1');
+  assert.equal((await h.disk()).nodes.length, before.nodes.length + 1, 'a second conversion of the same picture does nothing');
+  await h.view.makeImageRoot('img2');
+  disk = await h.disk();
+  const r2 = imageOnDisk(disk, 'img2').topicId;
+  assert.ok(r2 && r2 !== r1);
+  assert.equal(disk.nodes.length, before.nodes.length + 2);
+  assert.deepEqual(plain(disk.nodes.filter(n => n.parentId === r2).map(n => n.id)), h.ids.g2, '5 parts under the second root');
+  assert.deepEqual(plain(disk.nodes.filter(n => n.parentId === r1).map(n => n.id)), h.ids.g1, 'the first root keeps its own');
+  assert.equal(await h.titleOf(r2), HIP_NOTE, 'the note is the title');
+  assert.equal(h.files().length, files.length + 2, 'one note file per root');
+});
+
+test('A2b 1 (b): 12 parts and an unlinked anchor among 60 topics: one new root takes the 12; the lonely anchor and everything else stay', async () => {
+  const h = await convHarness('b');
+  const before = plain(await h.disk());
+  assert.equal(before.nodes.length, 60);
+  await h.view.makeImageRoot('img1');
+  const disk = await h.disk(), root = imageOnDisk(disk).topicId;
+  assert.equal(disk.nodes.length, before.nodes.length + 1);
+  assert.deepEqual(plain(disk.nodes.filter(n => n.parentId === root).map(n => n.id)), h.ids.g1);
+  assert.deepEqual(plain(imageOnDisk(disk).anchors), imageOnDisk(before).anchors, 'the unlinked anchor is kept');
+  assert.deepEqual(plain(imageOnDisk(disk).relations), imageOnDisk(before).relations);
+  for (const id of [h.ids.top, ...h.ids.filler]) assert.equal(nodeOf(disk, id).parentId, nodeOf(before, id).parentId, id);
+  assert.equal(await h.titleOf(root), HIP_NOTE);
+});
+const nodeOf = nodeIn;
+
+const rootOf = (map, id = 'img1') => imageOnDisk(map, id).topicId;
+const partsAt = (map, ids) => plain(ids.map(id => { const n = nodeIn(map, id); return [n.x, n.y]; }));
+const MAKE = 'Make this picture the root topic';
+
+test('A2b 2 (c): 11 parts under one parent: no new card, the parent becomes the root, the relations become ring relations', async () => {
+  const h = await convHarness('c', { w: 200 });
+  const before = plain(await h.disk()), files = h.files();
+  await h.view.makeImageRoot('img1');
+  const disk = await h.disk();
+  assert.equal(disk.nodes.length, before.nodes.length, 'no new card');
+  assert.deepEqual(h.files(), files, 'no new note file');
+  assert.equal(rootOf(disk), h.ids.pa);
+  assert.ok(imageOnDisk(disk).relations.every(r => r.ring === true));
+  assert.deepEqual(plain(imageOnDisk(disk).anchors), imageOnDisk(before).anchors);
+  assert.ok(h.ids.g1.every(id => nodeIn(disk, id).parentId === h.ids.pa), 'parts stay under the parent');
+  assert.equal(h.view.inlineName, null, 'no title editor: the parent already has its title');
+  assert.equal(nodeIn(disk, h.ids.pa).parentId, h.ids.top, 'the root keeps its own parent line');
+  const img = imageOnDisk(disk);
+  assert.deepEqual([nodeIn(disk, h.ids.pa).x, nodeIn(disk, h.ids.pa).y], [img.x, img.y - 44], 'the root card sits on the picture');
+  assert.deepEqual(plain(ringLib.ringViolations(img, statesOf(disk, img), { memberCount: 11 })), [], 'the parts are placed in a clean ring');
+  assert.equal(img.w, 200, 'a picture that fits its ring at its own size is not enlarged');
+});
+
+test('A2b 2 (c, finding 7): an adopted ring is brought into view with fitCards when a part stands outside it, and the view stays when everything is visible', async () => {
+  const framed = async (viewport, size) => {
+    const h = await convHarness('c', { w: 200 });
+    const calls = [];
+    Object.assign(h.view, { viewportEl: { clientWidth: size[0], clientHeight: size[1] }, fitCards: ids => calls.push(new Set(ids)) });
+    h.view.map.viewport = viewport;
+    await h.view.makeImageRoot('img1');
+    return { h, calls, disk: await h.disk() };
+  };
+  const small = await framed({ x: 0, y: 0, zoom: 1 }, [900, 600]);
+  assert.equal(small.calls.length, 1, 'parts outside a small view: framed once');
+  const root = imageOnDisk(small.disk).topicId;
+  assert.deepEqual([...small.calls[0]].sort(), [root, ...small.disk.nodes.filter(n => n.parentId === root).map(n => n.id)].sort(), 'the bar and its parts are framed (the picture comes with them)');
+  const wide = await framed({ x: 4000, y: 4000, zoom: 1 }, [20000, 20000]);
+  assert.equal(wide.calls.length, 0, 'everything already visible: the view does not move');
+  const created = await (async () => { const h = await convHarness('a'); const calls = []; Object.assign(h.view, { viewportEl: { clientWidth: 100, clientHeight: 100 }, fitCards: ids => calls.push(ids) }); await h.view.makeImageRoot('img1'); return calls; })();
+  assert.equal(created.length, 0, 'a new root card (no part moved) leaves the view alone');
+});
+
+test('A2b 2 (c, already a clean ring): the parts do not move and the picture does not grow; only the root card goes onto it', async () => {
+  const h = await convHarness('c', { fit: true, w: 300 });
+  const before = plain(await h.disk()), img0 = imageOnDisk(before);
+  await h.view.makeImageRoot('img1');
+  const disk = await h.disk(), img = imageOnDisk(disk);
+  assert.deepEqual(partsAt(disk, h.ids.g1), partsAt(before, h.ids.g1), 'no part moved');
+  assert.deepEqual([img.x, img.y, img.w, img.h], [img0.x, img0.y, img0.w, img0.h], 'the picture neither moved nor grew');
+  assert.equal(rootOf(disk), h.ids.pa);
+  assert.deepEqual([nodeIn(disk, h.ids.pa).x, nodeIn(disk, h.ids.pa).y], [img.x, img.y - 44]);
+});
+
+test('A2b 3: the menu offers it when the picture can convert, and not on maps or pictures that cannot', async () => {
+  const offers = async (setup, shape = 'c') => {
+    const h = await convHarness(shape, { draw: true });
+    h.view.render();
+    if (setup) await setup(h);
+    const menu = h.contextMenu();
+    return menu && h.pick(menu, MAKE) ? { h, menu, row: h.pick(menu, MAKE) } : { h, menu, row: null };
+  };
+  const yes = await offers();
+  assert.ok(yes.row && !yes.row.disabled && yes.row.fn, 'convertible: offered and live');
+  assert.equal(yes.row.icon, 'network');
+  assert.ok((await offers(null, 'a')).row, 'parentless ring parts: offered too');
+  const no = { 'AIM map': h => { h.view.map.aim = { kind: 'aim' }; }, 'argument map': h => { h.view.map.argumentMap = {}; }, 'structure-locked book map': h => { h.view.bookLock = () => ({ structure: true }); }, 'a map outside the managed folder': h => { h.view.path = 'Elsewhere/Map.md'; } };
+  for (const [label, setup] of Object.entries(no)) { const r = await offers(setup); assert.ok(r.menu, label); assert.equal(r.row, null, label); }
+  const shown = await offers(h => { h.view.presentation = {}; });
+  assert.equal(shown.menu, null, 'presented map: no menu at all');
+  const multi = await offers(h => { h.view.selection.toggleMultiSelect(); });
+  assert.ok(multi.row?.disabled && !multi.row.fn, 'selection mode: greyed, no click');
+  const bare0 = await harness([annotated({ note: 'n' })]); bare0.view.render();
+  assert.equal(bare0.pick(bare0.contextMenu(), MAKE), undefined, 'a picture with nothing linked');
+  const rooted = await rootHarness();
+  rooted.view.map.nodes.find(n => n.id === rooted.ids.ir).collapsed = false;
+  const stage = rooted.view.stageEl; void stage;
+  assert.equal(rooted.view.canMakeImageRoot('img1'), false, 'a picture that already has a root');
+  const staging = await offers(h => { h.view.chatMapBatch = { on: true, base: null, created: [], cards: [], path: h.view.path, mapId: 'map-a', historyAt: 0, abandoned: false, models: new Map() }; });
+  assert.equal(staging.row, null, 'while a reply is being staged');
+});
+
+test('A2b 3 (staged reply): makeImageRoot writes nothing and opens no editor while a chat reply is being staged', async () => {
+  const h = await convHarness('a');
+  const text = h.fileText(), files = h.files();
+  h.view.chatMapBatch = { on: true, base: null, created: [], cards: [], path: h.view.path, mapId: 'map-a', historyAt: 0, abandoned: false, models: new Map() };
+  await h.view.makeImageRoot('img1');
+  assert.equal(h.fileText(), text); assert.deepEqual(h.files(), files); assert.equal(h.view.inlineName, null);
+  assert.equal(h.view.history.past.length, 0);
+  assert.equal(h.view.map.canvasItems.every(i => i.topicId === undefined), true);
+});
+
+test('A2b 4: a failure at the note write or the map write leaves no note, an unchanged Map.md and no open title editor (the mock vault only records a trashed file: files() leaves those out)', async () => {
+  const cases = {
+    note: h => { const create = h.app.vault.create.bind(h.app.vault); h.app.vault.create = async (path, ...rest) => { if (path.includes('/Notes/')) throw new Error('disk full'); return create(path, ...rest); }; },
+    map: h => { let failed = false; for (const k of ['modify', 'process', 'adapter']) { if (typeof h.app.vault[k] !== 'function') continue; const f = h.app.vault[k].bind(h.app.vault); h.app.vault[k] = async (file, ...rest) => { if (file.path === MAP && !failed) { failed = true; throw new Error('read only'); } return f(file, ...rest); }; } }
+  };
+  for (const [name, arm] of Object.entries(cases)) {
+    const h = await convHarness('a');
+    const text = h.fileText(), files = h.files();
+    arm(h);
+    await assert.rejects(h.view.makeImageRoot('img1'), name);
+    assert.equal(h.fileText(), text, `${name}: Map.md unchanged`);
+    assert.deepEqual(h.files(), files, `${name}: no note left`);
+    assert.equal(h.view.inlineName, null, `${name}: no title editor`);
+    assert.equal(h.view.notes.size, h.view.map.nodes.length, `${name}: no stray note in memory`);
+    assert.equal(h.view.map.canvasItems[0].topicId, undefined, `${name}: the open map has no root`);
+  }
+});
+
+test('A2b 4 (derived data): a failing rebuild after the write leaves the map saved and undoable, as for every other operation; the new root keeps its note and its name field', async () => {
+  const h = await convHarness('a');
+  const text = h.fileText(), files = h.files();
+  h.view.plugin.rebuildDerivedData = async () => { throw new Error('index down'); };
+  await assert.rejects(h.view.makeImageRoot('img1'), /index down/);
+  assert.notEqual(h.fileText(), text, 'the change is saved');
+  assert.equal(h.files().length, files.length + 1, 'with its note');
+  assert.equal(h.view.history.past.length, 1, 'in history');
+  const root = imageOnDisk(await h.disk()).topicId;
+  assert.ok(root, 'the link is written');
+  assert.ok(h.view.notes.has(root) && h.view.inlineName?.id === root, 'the saved root keeps its note and name field');
+  h.view.plugin.rebuildDerivedData = async () => {};
+  await h.view.travel(false);
+  assert.equal(h.fileText(), text, 'Undo gives Map.md back');
+});
+
+for (const shape of ['a', 'c']) test(`A2b 5 (${shape}): one undo gives Map.md back exactly and removes the new note; redo restores both`, async () => {
+  const h = await convHarness(shape);
+  const text = h.fileText(), files = h.files(), entries = h.view.history.past.length;
+  await h.view.makeImageRoot('img1');
+  assert.equal(h.view.history.past.length, entries + 1, 'one undo step');
+  const done = h.fileText(), doneFiles = h.files();
+  assert.notEqual(done, text);
+  assert.equal(doneFiles.length, shape === 'a' ? files.length + 1 : files.length);
+  await h.view.travel(false);
+  assert.equal(h.fileText(), text, 'Map.md is back byte for byte');
+  assert.deepEqual(h.files().filter(f => !f.includes('/Unassigned/')), files, 'the new note is gone from the map (undo parks it in Unassigned, as for any created note)');
+  await h.view.travel(true);
+  assert.equal(h.fileText(), done, 'redo restores Map.md');
+  assert.deepEqual(h.files(), doneFiles, 'and the note');
+});
+
+for (const shape of ['a', 'c']) test(`A2b 6 (${shape}): after a conversion a second edit of the map raises no conflict (the open map and Map.md agree as text)`, async () => {
+  const h = await convHarness(shape);
+  await h.view.makeImageRoot('img1');
+  h.view.inlineName = null;
+  const converted = h.fileText();
+  assert.equal(JSON.stringify(h.view.map.canvasItems), JSON.stringify((await h.disk()).canvasItems), 'the open map and the saved one carry the same items, key for key');
+  const before = h.modals.length;
+  await h.view.changeCanvasItems('img1', items => items.map(i => (i.id === 'img1' ? { ...i, x: i.x + 40 } : i)));
+  assert.equal(h.modals.length, before, 'no conflict window opened');
+  assert.equal(h.view.conflictOpen, false);
+  assert.notEqual(h.fileText(), converted, 'the second edit was written');
+  assert.equal(imageOnDisk(await h.disk()).x, 440);
+});
+
+test('A2b 8: a hand-placed anchor makes its topic under the root when there is one, top-level when there is not', async () => {
+  const withRoot = await rootHarness();
+  await withRoot.view.commitAnchor('img1', { x: 0.5, y: 0.9 }, 'Leg', { kind: 'new' });
+  let disk = await withRoot.repo.readMap(MAP);
+  const made = disk.nodes.at(-1);
+  assert.equal(made.parentId, withRoot.ids.ir, 'under the root');
+  assert.equal(imageOnDisk(disk).relations.at(-1).to, made.id);
+  const without = await rootHarness({ rooted: false });
+  await without.view.commitAnchor('img1', { x: 0.5, y: 0.9 }, 'Leg', { kind: 'new' });
+  disk = await without.repo.readMap(MAP);
+  assert.equal(disk.nodes.at(-1).parentId, null, 'top-level without a root');
 });

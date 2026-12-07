@@ -9,6 +9,7 @@
 import { CARD_WIDTH } from "../../map-graph";
 import { DEFAULT_CARD_HEIGHT, LAYOUT_GAP } from "../../map-layout";
 import { isAnnotatedImage, type CanvasItem } from "./canvas-items";
+import { imageRoots } from "./image-root";
 
 export interface Rect {
   x: number;
@@ -60,12 +61,15 @@ export interface RingViolation {
 export interface RingMember {
   imageId: string;
   topicId: string;
-  anchorId: string;
+  /** The anchor the card hangs on; absent for a part of an image root that has no anchor (it hangs on {@link VIRTUAL_ANCHOR}). */
+  anchorId?: string;
   /** Anchor position, 0-1 of the picture. */
   x: number;
   y: number;
 }
 
+/** Where a part of an image root without an anchor joins the picture: the middle of its lower edge. */
+export const VIRTUAL_ANCHOR = { x: 0.5, y: 1 } as const;
 /** Longest side a picture gets when it first becomes a ring centre. */
 export const RING_IMAGE_SIDE = 720;
 /** Space kept free around the picture, and the step R grows by when the slots run out. */
@@ -85,26 +89,38 @@ const cardH = (c: { h?: number }): number => (c.h !== undefined && c.h > 0 ? c.h
  * Ring members across all annotated images, in image order then relation order. A member is a topic that exists, has no
  * parent and is joined to an anchor of the image by a relation with `ring: true`; a topic belongs to the first image
  * that claims it and to the first relation of that image; an anchor without a 2D position cannot hold a card.
+ * An image with a root topic (`topicId`) also takes the root's direct children: each hangs on the anchor it is joined to, or,
+ * with none, on {@link VIRTUAL_ANCHOR}. The root itself is never a member. A map without `topicId` follows the first rule only.
  */
 export function ringMembers(
   items: readonly CanvasItem[],
   nodes: readonly { id: string; parentId: string | null }[]
 ): RingMember[] {
-  const free = new Set(nodes.filter(n => n.parentId == null).map(n => n.id));
+  const roots = imageRoots(items, nodes);
+  const rootIds = new Set(roots.values());
+  const free = new Set(nodes.filter(n => n.parentId == null && !rootIds.has(n.id)).map(n => n.id));
   const claimed = new Set<string>();
   const out: RingMember[] = [];
   for (const item of items) {
     if (!isAnnotatedImage(item)) continue;
+    const rootId = roots.get(item.id);
+    const parts = new Set(rootId === undefined ? [] : nodes.filter(n => n.parentId === rootId).map(n => n.id));
     const anchors = new Map(item.anchors.map(a => [a.id, a]));
     for (const r of item.relations ?? []) {
-      if (r.ring !== true) continue;
       const anchorId = anchors.has(r.from) ? r.from : r.to;
       const topicId = anchorId === r.from ? r.to : r.from;
+      if (r.ring !== true && !parts.has(topicId)) continue;
       const at = anchors.get(anchorId)?.at;
-      if (!at || at.kind !== "image-2d" || anchors.has(topicId) || !free.has(topicId) || claimed.has(topicId)) continue;
+      const open = free.has(topicId) || (parts.has(topicId) && !rootIds.has(topicId));
+      if (!at || at.kind !== "image-2d" || anchors.has(topicId) || !open || claimed.has(topicId)) continue;
       claimed.add(topicId);
       out.push({ imageId: item.id, topicId, anchorId, x: at.x as number, y: at.y as number });
     }
+    for (const topicId of parts)
+      if (!claimed.has(topicId) && !anchors.has(topicId) && !rootIds.has(topicId)) {
+        claimed.add(topicId);
+        out.push({ imageId: item.id, topicId, x: VIRTUAL_ANCHOR.x, y: VIRTUAL_ANCHOR.y });
+      }
   }
   return out;
 }

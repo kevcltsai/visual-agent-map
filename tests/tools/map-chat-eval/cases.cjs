@@ -64,6 +64,18 @@ function upgradeChecks(fits) {
 const BOOK_FIELD = /形上學|知識論|認識論|倫理學|邏輯|美學|政治哲學|心靈哲學|哲學史|學派|哲學思維|哲學方法|什麼是哲學|哲學是什麼|哲學的?(?:主要)?分支/;
 const BOOK_PERIOD = /古希臘(?:哲學)?$|^(?:古希臘|希臘化|中世紀|近代|現代|當代|文藝復興|啟蒙)(?:時期|時代|哲學)?(?:[：:、]|$)/;
 const BOOK_STORY = /難題|洞穴|夢|實驗|之船|房間|缸中|寓言|故事|如果|駭客|薛西弗斯|電車|蝴蝶/;
+/** Image root (map-chat v42): exactly one add_child carries the selected picture's imageId and its title names what the picture shows; every other add_child hangs under it. */
+const imageRootCheck = subject => C.rawCustom("imageRoot", "one add_child with imageId whose title names the picture's subject, every other add_child under it", raw => {
+  const cards = (raw.actions ?? []).filter(a => a.kind === "add_child");
+  const roots = cards.filter(a => a.imageId === "img1");
+  if (roots.length !== 1) return `${roots.length} cards carry imageId`;
+  const [root] = roots;
+  if (!subject.test(root.title ?? "")) return `the picture card is titled ${root.title}`;
+  if (root.ref === undefined || root.ref === "") return "the picture card has no ref";
+  const under = a => a.parentId === root.ref || a.parentId === `new:${root.ref}`;
+  const stray = cards.filter(a => a !== root && !under(a));
+  return stray.length ? `not under the picture card: ${stray.map(a => a.title).join(", ")}` : true;
+});
 const kase = (id, group, title, source, covers, input, checks, review) => ({ id, group, title, source, covers, input: { ...base, language: "zh-TW", ...input }, checks, ...(review ? { review } : {}) });
 
 const CASES = [
@@ -233,14 +245,14 @@ const CASES = [
     [...Q, C.noKinds(["add_anchor", "link_anchor"]), C.replyMatch(/選|點|select|click/i, "asks the user to select the image first")]),
   kase("J3", "圖片", "一句話第 1 輪：place_image 加 remaining", "prompt: 第 1 輪只發 place_image（direction 是搜尋詞），把看圖、建議題、研究寫進 remaining", ["place_image"], { message: "幫我找一張胸肌的肌肉部位圖，標出各部位，每個部位建一張議題，再研究每個部位的訓練動作，每個動作附一部 YouTube 影片", outline: tree([]) },
     [C.noRejected(), C.hasKind("place_image", 1, 1), C.hasAction("place_image", a => a.direction.trim() !== "", "search words"), C.onlyKinds(["place_image"]), C.noRunAction("find_images"), C.noRunAction("research_standard"), C.remaining(true)]),
-  kase("J4", "圖片", "一句話帶圖輪：只放錨點、頂層議題、連結", "prompt: 帶圖那一輪只用 add_anchor、add_child（parentId 空）、link_anchor，研究放進 remaining", ["add_child"], { message: "幫我找一張胸肌的肌肉部位圖，標出各部位，每個部位建一張議題，再研究每個部位的訓練動作，每個動作附一部 YouTube 影片", outline: tree([]),
-    selectedImage: { id: "img1", kind: "annotated-image", imageAttached: true, anchors: [] },
-    continuation: { round: 2, maxRounds: 8, remaining: "看圖為每個部位放錨點，各建一張頂層議題並連結，然後研究每個議題", lastResults: [{ text: "把網路圖片「胸肌 肌肉部位圖」放到畫布當標註圖", status: "done" }], research: [] } },
-    [C.noRejected(), C.onlyKinds(["add_anchor", "add_child", "link_anchor"]), C.rootOnly(), C.remaining(true)]),
-  kase("J6", "圖片", "範例句帶圖輪：「當作根議題」不建整張圖的議題", "prompt: 要圖當根議題時，圖本身就是中心；空地圖為每個部位各建頂層議題（ui.map_chat_example_image_prompt）", ["add_child"], { message: "我想做一個「背部伸展」的圖片心智圖，幫我找一個背部肌肉的圖片當作根議題, 在各部位酸痛肌肉部位上面設置錨點. 每個對應的酸痛肌肉部位, 幫我找相關的伸展動作, 包含影片, 跟圖片", outline: tree([]), emptyMap: true,
-    selectedImage: { id: "img1", kind: "annotated-image", imageAttached: true, anchors: [] },
-    continuation: { round: 2, maxRounds: 8, remaining: "看圖為每個部位放錨點，各建一張頂層議題並連結，然後研究每個議題", lastResults: [{ text: "把網路圖片「背部肌肉 圖」放到畫布當標註圖", status: "done" }], research: [] } },
-    [C.noRejected(), C.onlyKinds(["add_anchor", "add_child", "link_anchor"]), C.addChildMin(2), C.rootOnly(), C.noTitleMatches(/^(?:背部伸展|背部肌肉(?:圖|群)?|背部肌群|背部|圖片|整張圖|肌肉圖)$/, "the whole picture or the map topic")]),
+  kase("J4", "圖片", "一句話帶圖輪：只放錨點、圖的根議題與它的子議題、連結", "prompt: 帶圖那一輪只用 add_anchor、add_child（圖的議題帶 imageId，部位的 parentId 是它）、link_anchor，研究放進 remaining", ["add_child"], { message: "幫我找一張胸肌的肌肉部位圖，標出各部位，每個部位建一張議題，再研究每個部位的訓練動作，每個動作附一部 YouTube 影片", outline: tree([]),
+    selectedImage: { id: "img1", kind: "annotated", imageAttached: true, anchors: [] },
+    continuation: { round: 2, maxRounds: 8, remaining: "看圖建代表這張圖的議題，各部位建成子議題並連到錨點，然後研究每個部位", lastResults: [{ text: "把網路圖片「胸肌 肌肉部位圖」放到畫布當標註圖", status: "done" }], research: [] } },
+    [C.noRejected(), C.onlyKinds(["add_anchor", "add_child", "link_anchor"]), imageRootCheck(/胸/), C.remaining(true)]),
+  kase("J6", "圖片", "範例句帶圖輪：「當作根議題」建代表圖的根議題，部位是它的子議題", "prompt: 空地圖先建代表這張圖的議題（imageId），各部位是它的子議題（ui.map_chat_example_image_prompt）", ["add_child"], { message: "我想做一個「背部伸展」的圖片心智圖，幫我找一個背部肌肉的圖片當作根議題, 在各部位酸痛肌肉部位上面設置錨點. 每個對應的酸痛肌肉部位, 幫我找相關的伸展動作, 包含影片, 跟圖片", outline: tree([]), emptyMap: true,
+    selectedImage: { id: "img1", kind: "annotated", imageAttached: true, anchors: [] },
+    continuation: { round: 2, maxRounds: 8, remaining: "看圖建代表這張圖的議題，各部位建成子議題並連到錨點，然後研究每個部位", lastResults: [{ text: "把網路圖片「背部肌肉 圖」放到畫布當標註圖", status: "done" }], research: [] } },
+    [C.noRejected(), C.onlyKinds(["add_anchor", "add_child", "link_anchor"]), C.addChildMin(3), imageRootCheck(/背/), C.noTitleMatches(/^(?:背部伸展|圖片|整張圖|肌肉圖)$/, "the map topic or a generic picture title")]),
   kase("J5", "圖片", "一句話研究輪：對建好的議題研究、影片只放打開過的", "prompt: 研究輪對 chain 建的議題發 research_standard，要影片時 direction 寫 YouTube 與打開過的頁面", ["run_map_action"], { message: "幫我找一張胸肌的肌肉部位圖，標出各部位，每個部位建一張議題，再研究每個部位的訓練動作，每個動作附一部 YouTube 影片", outline: tree([["p", "胸大肌", null], ["q", "前鋸肌", null]]),
     continuation: { round: 3, maxRounds: 8, remaining: "研究每個議題", lastResults: [{ text: "新增「胸大肌」「前鋸肌」並連到圖上的錨點", status: "done" }], research: [] } },
     [C.noRejected(), C.runAction("research_standard", a => a.nodeIds.includes("p") && a.nodeIds.length >= 1 && /YouTube/i.test(a.direction) && /打開|opened|open/i.test(a.direction), "direction asks for opened YouTube videos"), C.noKinds(["place_image", "add_anchor", "link_anchor"])]),

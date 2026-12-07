@@ -4,6 +4,7 @@ import {
   anchorRelationAllowed,
   ANCHOR_LIMIT,
   findAnnotatedImage,
+  isAnnotatedImage,
   isImage2dAnchor,
   updateAnchor,
   type AnchorRelation,
@@ -19,6 +20,7 @@ import { saveLivingConfig, type LivingConfigSave } from "./living-node-runtime";
 import { promptSourceLinks } from "./prompt-run";
 import { livingSaveReason } from "./living-node-trial-reason";
 import { errorMessage } from "../../core/error-message";
+import { BRIEF_MAX_CHARS } from "../../core/map-chat-plan";
 import {
   canParent,
   clone,
@@ -33,8 +35,11 @@ import { readKnowledgeRefs } from "./knowledge-refs";
 import { ringMemberIds } from "../../map-layout-text";
 import { isTopicMarker } from "../../topic-markers";
 import { ringMembers } from "./image-ring";
+import { imageRoots } from "./image-root";
 import { type Note, type NotePatch, topicAppearanceValues, type TopicAppearanceChange } from "../../repository";
 import { intakeAiMarkdown, intakeAiMarkdownChecked } from "../../ai/markdown-intake";
+import { guardEditedRange, guardGivenMedia } from "../../ai/markdown-neutralize";
+import { sanitizeModelTitle } from "../../core/title-safety";
 import {
   readAiLocked,
   resolveHypothesisWrite,
@@ -86,6 +91,8 @@ export interface ChatRun {
   ringImages?: Set<string>;
   /** Per picture with a ring made in this reply: whether it had ring members before the reply, and the members added. */
   ringAdded?: Map<string, { hadRing: boolean; topicIds: string[] }>;
+  /** The message this reply answers, in the user's own words: the purpose kept on a picture's root topic. */
+  message?: string;
   /** A card was (or may have been) written without rebuilding the derived data; one rebuild at the end of the reply does it. */
   ownershipDirty?: boolean;
   /** True for a held batch (five cards or more): its cards leave the derived data to the one rebuild at the end. */
@@ -171,7 +178,10 @@ export type ChatWriteAction = Exclude<
       | "place_image";
   }
 >;
-export type ChatWriteBaseline = Pick<MapChatContext, "mdHashes" | "topicHashes" | "mapSourcePaths" | "bookPlan">;
+export type ChatWriteBaseline = Pick<
+  MapChatContext,
+  "mdHashes" | "topicHashes" | "mapSourcePaths" | "bookPlan" | "givenMedia"
+>;
 export interface ChatWriterPorts {
   // Read from the view each time (never kept), so a view that has moved to another map or been closed is seen as it is now.
   map(): MapDocument | null;
@@ -303,6 +313,8 @@ export class ChatActionWriter {
     run: ChatRun
   ): Promise<ChatOutcome> {
     const hashes = baseline.mdHashes;
+    // The picture addresses the program gave this turn; a baseline without any gives none (every web picture is written as text).
+    const given = baseline.givenMedia ?? new Set<string>();
     // The shared AI write gate, owner part: the reply still writes to the map it was asked on.
     if (aiWriteGate({ owned: same() }).length || !this.map) return skipped("ui.map_chat_skip_map_changed");
     const nodeOf = (id: string): MapNode | undefined => this.map?.nodes.find(item => item.id === id);
@@ -361,13 +373,30 @@ export class ChatActionWriter {
         if (action.livingPrompt) {
           if (!this.ports.createLivingNode || action.summary) return skipped("ui.map_chat_skip_unavailable");
           if (run.deferRebuild) run.ownershipDirty = true;
-          const made = await this.ports.createLivingNode(parent, action, !run.deferRebuild, same, allowedLivingSource);
+          // The Prompt is stored as the card's note text and later read by the card run: a picture address nobody gave is cut here too.
+          const prompt = guardGivenMedia(action.livingPrompt, given);
+          const made = await this.ports.createLivingNode(
+            parent,
+            { ...action, livingPrompt: prompt },
+            !run.deferRebuild,
+            same,
+            allowedLivingSource
+          );
           if (!made) return skipped("ui.map_chat_skip_unavailable");
           run.created.push(made.id);
           run.notes?.add(made.id);
           if (action.ref) run.refs.set(action.ref, made.id);
           return done;
         }
+        const items = this.map.canvasItems ?? [];
+        const image = action.imageId ? findAnnotatedImage(items, action.imageId) : undefined;
+        if (action.imageId && !image) return skipped("ui.map_chat_skip_image_gone");
+        const roots = imageRoots(items, this.map.nodes);
+        // A picture stands for one topic: one that got its root since the message was sent keeps it.
+        if (image && roots.has(image.id)) return skipped("ui.map_chat_skip_topic_changed");
+        // A child of a picture's root is a part: it is placed around the picture when the reply ends.
+        const ringOf = parent ? [...roots].find(([, rootId]) => rootId === parent.id)?.[0] : undefined;
+        const hadRing = ringMembers(items, this.map.nodes).some(member => member.imageId === (image?.id ?? ringOf));
         const before = new Set(this.map.nodes.map(item => item.id));
         // The derived data (every map is read for it) is rebuilt once, when the reply ends, not after each card; marked first so
         // a card that was written before the action failed is covered too.
@@ -376,20 +405,44 @@ export class ChatActionWriter {
         // Its leaning and strength go in the same creation (initial values), not a write after it.
         await this.ports.addNode(
           parent,
-          action.title,
+          sanitizeModelTitle(action.title),
           !run.deferRebuild,
           false,
           action.topicKind ?? "topic",
           false,
           { leaning: action.leaning, strength: action.strength },
-          action.summary,
-          action.question
+          action.summary === undefined ? undefined : guardGivenMedia(action.summary, given),
+          // A picture's purpose is the user's own message, never text the model wrote after looking at the picture.
+          image
+            ? run.message?.trim().slice(0, BRIEF_MAX_CHARS)
+            : action.question === undefined
+              ? undefined
+              : guardGivenMedia(action.question, given)
         );
         const created = this.map?.nodes.find(item => !before.has(item.id));
         if (!created) return skipped("ui.map_chat_skip_unavailable");
         run.created.push(created.id);
         run.notes?.add(created.id);
         if (action.ref) run.refs.set(action.ref, created.id);
+        if (image)
+          await this.ports.mapChange(map => {
+            map.canvasItems = (map.canvasItems ?? []).map(item => {
+              if (!isAnnotatedImage(item) || item.id !== image.id) return item;
+              // `relations` stays after `topicId`, the order Map.md is read back in: another order looks like an outside edit and clears the undo history.
+              const { relations, ...head } = item;
+              return { ...head, topicId: created.id, ...(relations ? { relations } : {}) };
+            });
+          }, false);
+        const ringId = image?.id ?? ringOf;
+        if (ringId) {
+          (run.ringImages ??= new Set()).add(ringId);
+          const added = ((run.ringAdded ??= new Map()).get(ringId) ?? { hadRing, topicIds: [] }) as {
+            hadRing: boolean;
+            topicIds: string[];
+          };
+          if (!image) added.topicIds.push(created.id);
+          run.ringAdded.set(ringId, added);
+        }
         return done;
       }
       case "configure_ai_card": {
@@ -451,7 +504,7 @@ export class ChatActionWriter {
               scoped,
               liveMap,
               nodeId,
-              action.content,
+              guardGivenMedia(action.content, given, current.note.prompt),
               current.note.prompt,
               stamp,
               stillCurrent,
@@ -548,10 +601,11 @@ export class ChatActionWriter {
         const written = await this.ports.noteChange(
           node,
           action.kind === "rename_topic"
-            ? { title: action.title }
+            ? { title: sanitizeModelTitle(action.title) }
             : action.kind === "update_summary"
-              ? { summary: action.summary }
-              : { detail }
+              ? { summary: guardGivenMedia(action.summary, given, now?.summary) }
+              : // A picture the card shows already stays when the model writes the whole Detail again.
+                { detail: guardGivenMedia(detail, given, now?.detail) }
         );
         if (written === "discarded") return skipped("ui.map_chat_skip_stale");
         await this.chatTopicAccept(node.id, baseline.topicHashes);
@@ -643,7 +697,16 @@ export class ChatActionWriter {
         const at = source.text.indexOf(action.find);
         // An image the rest of the file already has (outside the replaced text) is not embedded again by the edit.
         const tail = source.text.length - at - action.find.length;
-        const next = intakeAiMarkdown(raw, { kind: "chat-file-edit", at, insertedLength: action.replace.length, tail });
+        // Only the paragraphs the edit touches are judged for pictures; the rest of the user's file stays byte-identical.
+        const taken = intakeAiMarkdown(raw, {
+          kind: "chat-file-edit",
+          at,
+          insertedLength: action.replace.length,
+          tail
+        });
+        const next = guardEditedRange(taken, at, Math.max(at, taken.length - tail), given, source.text);
+        // An edit the guard would have to change outside its own text (a picture, tag or definition that reaches into it) is not made.
+        if (next === null) return skipped("ui.map_chat_skip_edit_reaches_outside");
         // Only the mermaid blocks the edit adds are judged (allow-list, then parser); what the note already had stays as it is.
         const added = addedMermaidBlocks(source.text, next);
         if (added.some(block => block.unsafe)) return skipped("ui.map_chat_skip_unsafe_mermaid");
@@ -724,10 +787,9 @@ export class ChatActionWriter {
         const key = normalizeVaultPath(action.path);
         const exists = key ? !!this.app.vault.getAbstractFileByPath(key) : false;
         // Model-written file: same allow-list and parser check as an AI task result.
-        const content = await intakeAiMarkdownChecked(
-          action.content,
-          { kind: "chat-new-file" },
-          this.plugin.mermaidSyntax
+        const content = guardGivenMedia(
+          await intakeAiMarkdownChecked(action.content, { kind: "chat-new-file" }, this.plugin.mermaidSyntax),
+          given
         );
         const verdict = guardMapChatWrite({
           kind: "create",
@@ -1088,7 +1150,7 @@ export class ChatActionWriter {
         if (briefWrite) {
           const guarded = await scoped.updateNoteGuarded(
             path,
-            { prompt: action.question },
+            { prompt: guardGivenMedia(action.question ?? "", baseline?.givenMedia ?? new Set<string>()) },
             { expectedContent: written.get(node.id)!.content, rejectAiCard: true }
           );
           if (guarded !== "written") throw new BriefDiscarded();

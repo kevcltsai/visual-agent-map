@@ -383,3 +383,14 @@ test('default attachment setting (vault root): a dropped picture is stored in th
     assert.deepEqual(h.mediaFiles(), []);
   }
 });
+
+test('image root: a pasted or picked picture is an ordinary image and makes no root topic and no note', async () => {
+  const h = await harness();
+  const nodes = (await h.repo.readMap(MAP)).nodes.length, notes = [...h.contents.keys()].filter(p => p.endsWith('.md')).sort();
+  await h.view.insertCanvasImages([file(png(100, 50), { name: 'ok.png' })], { x: 5, y: 6 });
+  const items = await h.onDisk();
+  assert.equal(items.length, 1);
+  assert.equal(items.some(i => i.topicId !== undefined), false, 'no picture is linked to a topic');
+  assert.equal((await h.repo.readMap(MAP)).nodes.length, nodes, 'no topic made');
+  assert.deepEqual([...h.contents.keys()].filter(p => p.endsWith('.md')).sort(), notes, 'no note made');
+});

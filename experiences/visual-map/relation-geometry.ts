@@ -194,7 +194,8 @@ function pointToBoxStraight(
   original: { x: number; y: number },
   box: RelationBox,
   side: AnchorLineSide,
-  pointIsFrom: boolean
+  pointIsFrom: boolean,
+  anchorInset: number = ANCHOR_LINE_INSET
 ): { p1: { x: number; y: number }; p2: { x: number; y: number } } {
   const end =
     side === "top"
@@ -205,7 +206,7 @@ function pointToBoxStraight(
           ? { x: box.x + box.width, y: box.y + box.height / 2 }
           : { x: box.x, y: box.y + box.height / 2 };
   const run = Math.hypot(end.x - original.x, end.y - original.y) || 1,
-    inset = Math.min(ANCHOR_LINE_INSET, run / 2),
+    inset = Math.min(anchorInset, run / 2),
     start = {
       x: original.x + ((end.x - original.x) / run) * inset,
       y: original.y + ((end.y - original.y) / run) * inset
@@ -218,9 +219,11 @@ export function pointToBoxStraightPathData(
   point: { x: number; y: number },
   box: RelationBox,
   side: AnchorLineSide,
-  pointIsFrom: boolean
+  pointIsFrom: boolean,
+  /** How far the line starts from the point towards the card; 0 starts exactly on it. */
+  inset?: number
 ): string {
-  const { p1, p2 } = pointToBoxStraight(point, box, side, pointIsFrom);
+  const { p1, p2 } = pointToBoxStraight(point, box, side, pointIsFrom, inset);
   return `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
 }
 

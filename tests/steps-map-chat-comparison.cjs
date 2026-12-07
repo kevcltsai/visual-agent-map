@@ -67,7 +67,7 @@ test('F08a schema and version: comparison is optional with attributes and rows; 
   assert.equal(field.type, 'object');
   assert.deepEqual(plain(field.required), ['attributes', 'rows']);
   assert.equal(MAP_CHAT_SCHEMA.required.includes('comparison'), false);
-  assert.equal(mapChatStep.version, 42);
+  assert.equal(mapChatStep.version, 43);
 });
 
 // ---- pure builder ----

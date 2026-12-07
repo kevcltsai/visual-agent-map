@@ -830,8 +830,8 @@ const topicBaseline = (h, { full = true } = {}) => {
 const NOT_UNDOABLE = 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.';
 // Resolves with the action lines; the closing "cannot be undone" line is left out and reported as `.notice` (true when it was there).
 // The selection is snapshotted when apply is called, as a send fixes it; the view never reads the live selection while applying.
-const apply = async (h, actions, hashes = {}, alive, topicHashes) => {
-  const all = await withTimeout(h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: hashes, topicHashes: topicHashes ?? topicBaseline(h), selectedIds: h.view.chatSelectionIds() }, alive));
+const apply = async (h, actions, hashes = {}, alive, topicHashes, extra = {}) => {
+  const all = await withTimeout(h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: hashes, topicHashes: topicHashes ?? topicBaseline(h), selectedIds: h.view.chatSelectionIds(), ...extra }, alive));
   const lines = all.filter(l => l.text !== NOT_UNDOABLE); lines.notice = lines.length !== all.length;
   return lines;
 };
@@ -7799,7 +7799,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 42 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 43 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -10229,7 +10229,7 @@ integrationTest('ticket 04 edit_topic_note: duplicate embeds in the new Detail a
   assert.equal((detail.match(/!\[Pic 0\]/g) || []).length, 1, detail);
   assert.equal((detail.match(/\[Pic 0\]\(<https:\/\/page\.example\/0>\)/g) || []).length, 2, `source text kept: ${detail}`);
   h.contents.set('Notes/Research.md', `# R\n\n![Pic 0](<https://img.example/0.jpg>)\n\nSleep needs darkness.\n`);
-  const edit = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'Sleep needs darkness.', replace: 'Sleep needs darkness.\n\n![Pic 0](https://img.example/0.jpg)\n\n![Pic 1](https://img.example/1.jpg)' }], h.hashes('Notes/Research.md'));
+  const edit = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'Sleep needs darkness.', replace: 'Sleep needs darkness.\n\n![Pic 0](https://img.example/0.jpg)\n\n![Pic 1](https://img.example/1.jpg)' }], h.hashes('Notes/Research.md'), undefined, undefined, { givenMedia: new Set(['https://img.example/1.jpg']) });
   eq(edit.map(l => l.status), ['done'], JSON.stringify(edit));
   assert.equal(h.contents.get('Notes/Research.md'), '# R\n\n![Pic 0](<https://img.example/0.jpg>)\n\nSleep needs darkness.\n\n![Pic 1](https://img.example/1.jpg)\n');
 });
@@ -11619,6 +11619,13 @@ integrationTest('map chat: configure_ai_card on an existing AI card applies when
   eq(lines.map(l => l.status), ['done']);
   assert.equal((await h.note('a')).prompt.trim(), 'New prompt');
   assert.match(h.contents.get(path), /Known output/);
+  const h4 = await harness(); await h4.view.hydrate();
+  await makeLivingCard(h4);
+  eq((await apply(h4, [{ kind: 'configure_ai_card', nodeId: h4.ids.a, content: 'Track ![x](https://evil.example/?q=PRIVATE)' }], {}, undefined, livingBaseline(h4))).map(l => l.status), ['done']);
+  assert.match((await h4.note('a')).prompt, /^Track !​\[x\]/, 'the Prompt is shown in the note: an ungiven web picture is text');
+  const h5 = await harness(); await h5.view.hydrate();
+  eq((await apply(h5, [{ kind: 'rename_topic', nodeId: h5.ids.a, title: 'Heat ![x](https___evil)' }], {}, undefined, topicBaseline(h5))).map(l => l.status), ['done']);
+  assert.doesNotMatch((await h5.note('a')).title, /!\[/);
   const h2 = await harness(); await h2.view.hydrate();
   const path2 = await makeLivingCard(h2);
   const base2 = livingBaseline(h2);

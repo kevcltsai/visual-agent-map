@@ -11,6 +11,7 @@ import {
 } from "../../analysis-draft";
 import { renderScopeForPrompt, type ScopeSnapshot } from "../../analysis-scope";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
+import { sanitizeModelTitle } from "../../title-safety";
 import { inLanguageNaming } from "../_shared/fragments";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
@@ -136,7 +137,14 @@ export function parseAnalysisDraftReply(raw: string, request: AnalysisDraftReque
       translate(locale, "error.analysis_draft_invalid", issueSentences(locale, draft.nodes, validation.issues)),
       validation.issues.map(issue => issue.code)
     );
-  return { draft, validation };
+  // The titles are model text and become card names and the map's H1: cleaned once the validator has judged the reply as written (it
+  // refuses a `[[` title, which the cleaning would turn into `[`).
+  const clean = createDraft({
+    ...draft,
+    proposedMapTitle: sanitizeModelTitle(draft.proposedMapTitle),
+    nodes: draft.nodes.map(node => ({ ...node, title: sanitizeModelTitle(node.title) }))
+  });
+  return { draft: clean, validation };
 }
 
 /** What went wrong in the user's own words: each issue's plain sentence (never the internal code), one per distinct sentence. */

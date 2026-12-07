@@ -4,6 +4,7 @@ import { inLanguageNaming } from "../_shared/fragments";
 import type { ReasoningLevel } from "../../../ai/types";
 import { findUrls } from "../../find-urls";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
+import { neutralizeMathCommands } from "../../title-safety";
 import { buildStructureReviewNodes, type StructureNode } from "../structure-review/step";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
@@ -162,15 +163,16 @@ export const RESEARCH_PLAN_EXISTING_SCHEMA = {
 
 /**
  * One clean line for a model-written field: whitespace collapsed, comment and link markers removed, no leading heading or
- * quote mark, clipped. Whatever the field says, it cannot open a heading, a quote, a comment or a new managed block.
+ * quote mark, no picture or HTML tag, clipped. Whatever the field says, it cannot open a heading, a quote, a comment or a new
+ * managed block, and it holds no picture or tag that loads an address (a formula still can, see `ACTIVE_MATH_COMMAND`).
  */
 export function cleanPlanField(value: string, limit: number = FIELD_LIMIT): string {
   let result = String(value).replace(/\s+/g, " ");
   for (let previous = ""; previous !== result;) {
     previous = result;
-    result = result.replace(/<!--|-->|%%|\[\[|\]\]/g, "");
+    result = result.replace(/<!--|-->|%%|\[\[|\]\]|!(?=\[)/g, "").replace(/<(?=[A-Za-z/!?])/g, "＜");
   }
-  result = result.replace(/^[\s#>]+/, "").trim();
+  result = neutralizeMathCommands(result.replace(/^[\s#>]+/, "").trim());
   const characters = [...result];
   return characters.length > limit
     ? `${characters

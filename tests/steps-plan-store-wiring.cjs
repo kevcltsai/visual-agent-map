@@ -652,3 +652,37 @@ test('R9-1: research all shows a refused change before its first card starts', a
   assert.equal(seen[0].notices[0], SETTING_KEPT);
   for (const entry of h.asks) assert.match(entry.planBrief, /5%/, entry.title);
 });
+
+// ---- review round 10: a name written another way is the same setting; a stop after a written setting still says so ----------------
+const rateRun = async (line, name, { stop = false, quote = 'Rate goes to 9%' } = {}) => {
+  const { h, seen } = await withNoticeLog(request => ({ ...goodPlan(request), assumptions: [{ name, value: '9%', from: 'user', quote }] }), {});
+  await h.repo.updatePlanBlock(h.root.path, () => ['> [!note]- Plan', '> **Shared assumptions**', line]);
+  if (stop) {
+    const orig = h.repo.updatePlanBlock.bind(h.repo);
+    h.repo.updatePlanBlock = async (path, change, options) => { const out = await orig(path, change, options); if (path === h.root.path) h.host.expansionCoordinator.stop(KEY); return out; };
+  }
+  notices.length = 0;
+  h.select(allIds(h));
+  await h.view.startMultiResearch({ requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await new Promise(resolve => setTimeout(resolve, 200));
+  return { h, seen, root: (await h.repo.readPlanBlock(h.root.path)).lines.filter(line => /%/.test(line)) };
+};
+
+test('R10-1: a stored name in bold or with full-width brackets is the same setting as the planner\'s: one line, one value in the briefs, a notice', async () => {
+  for (const [line, name, expected] of [['> - **Rate**: 5%', 'Rate', '> - **Rate**: 9%'], ['> - Rate（yearly）: 5%', 'Rate(yearly)', '> - Rate（yearly）: 9%']]) {
+    const { h, seen, root } = await rateRun(line, name);
+    assert.deepEqual(plain(root), [expected], line);
+    assert.ok(seen.length >= 3, line);
+    for (const entry of h.asks) assert.equal((entry.planBrief.match(/%/g) || []).length, 1, `${line}: ${entry.title}`);
+    for (const entry of h.asks) assert.match(entry.planBrief, /9%/, entry.title);
+    assert.equal(notices.filter(message => /uses "/.test(message)).length, 1, line);
+    assert.match(seen[0].notices.join('\n'), /uses "/, `${line}: shown before the first card starts`);
+  }
+});
+
+test('R10-3: a stop right after the root block was written still shows the setting that changed, and no card starts', async () => {
+  const { h, root } = await rateRun('> - Rate: 5%', 'Rate', { stop: true });
+  assert.deepEqual(plain(root), ['> - Rate: 9%']);
+  assert.equal(h.asks.length, 0);
+  assert.equal(notices.filter(message => message === SETTING_CHANGED).length, 1);
+});

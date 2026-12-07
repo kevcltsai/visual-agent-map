@@ -295,6 +295,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_plan_setting_changed": "这次研究改用“{0}：{1}”（原本是 {2}）。",
   "ui.research_plan_setting_kept":
     "“{0}”仍用 {1}，没有改成 {2}。要改的话，请停止研究，修改最上层卡片的研究企划后再研究。",
+  "ui.research_plan_setting_added": "这次研究新增设置“{0}：{1}”。",
+  "ui.research_plan_setting_tree": "{0}：{1}",
   "ui.research_plan_two_blocks_0": "卡片“{0}”有两份研究企划，所以没有执行，也没有任何变动。请删掉其中一份再试。",
   "ui.research_plan_too_large": "研究规划的内容太大，一次放不进一个请求。请一次研究较少的卡片。",
   "ui.research_plan_parent_not_written": "上层卡片在子卡完成后没有写入，内容没有变动。",

@@ -260,11 +260,32 @@ export function quotedIn(requirements: string, quote: string | undefined): boole
   const wanted = compact(quote ?? "");
   return wanted !== "" && compact(requirements).includes(wanted);
 }
+/**
+ * The key of a setting name: names are the same setting when their keys are equal (width, spaces, emphasis marks around the
+ * name and letter case do not make a different setting). Used wherever a setting name is matched.
+ */
+export const settingKey = (name: string): string =>
+  name
+    .normalize("NFKC")
+    .replace(/\s+/g, "")
+    .replace(/^[*_`~]+|[*_`~]+$/g, "")
+    .toLowerCase();
+
+/** The setting of that name: the only one of its key, else the one with the exact name, else "ambiguous" (none: undefined). */
+export function findSetting(list: readonly PlanAssumption[], name: string): PlanAssumption | "ambiguous" | undefined {
+  const same = list.filter(item => settingKey(item.name) === settingKey(name));
+  if (same.length <= 1) return same[0];
+  return same.find(item => item.name === name) ?? "ambiguous";
+}
+
 /** Text for one written line: cleaned, one line, and never the bare text of a label. */
 const lineText = (text: string): string => {
   const clean = cleanPlanField(text);
   return /^\*\*.*\*\*$/.test(clean) ? clean.replace(/^\*+|\*+$/g, "").trim() : clean;
 };
+
+/** The value of a setting as its written line reads back: written and read through the same functions as a stored line. */
+export const settingValue = (value: string): string => parseAssumption(`x: ${lineText(value)}`)?.value ?? "";
 
 /** A figure name as a line holds it and as it reads back: written and read through this one function, so they always match. */
 const figureName = (text: string): string => {
@@ -304,13 +325,16 @@ export function mergePlanBlock(
     const before = options.before ? parsePlanBlock(options.before, resolve) : undefined;
     const requirements = options.requirements ?? "";
     for (const wanted of plan.assumptions) {
-      const now = parsed().assumptions.find(item => item.name === wanted.name);
-      const was = before?.assumptions.find(item => item.name === wanted.name);
+      const now = findSetting(parsed().assumptions, wanted.name);
+      const was = now && now !== "ambiguous" ? before?.assumptions.find(item => item.name === now.name) : undefined;
+      const value = settingValue(wanted.value);
       if (
         !now ||
+        now === "ambiguous" ||
         !was ||
+        !value ||
         wanted.from !== "user" ||
-        compact(now.value) === compact(wanted.value) ||
+        compact(now.value) === compact(value) ||
         now.value !== was.value ||
         now.from !== was.from ||
         !quotedIn(requirements, wanted.quote)
@@ -325,9 +349,14 @@ export function mergePlanBlock(
       if (at && edited) out[at.index] = `${edited[1]}${lineText(wanted.value)}`;
     }
     if (!has("shared")) insert("shared", [], false);
-    const known = new Set(parsed().assumptions.map(item => item.name));
+    const known = new Set(parsed().assumptions.map(item => settingKey(item.name)));
     const added = plan.assumptions
-      .filter(item => !known.has(item.name))
+      .filter(item => {
+        const key = settingKey(lineText(item.name.replace(/[:：]/g, " ")));
+        if (known.has(key)) return false;
+        known.add(key);
+        return true;
+      })
       .map(item => {
         const name = lineText(item.name.replace(/[:：]/g, " "));
         const value = lineText(item.value);

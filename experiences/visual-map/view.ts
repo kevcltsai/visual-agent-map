@@ -759,6 +759,7 @@ import {
   planBatchTrees,
   plannedCardCount,
   settingTaken,
+  type PlanSetting,
   singleCardBrief,
   staleSourceNote,
   type CardOutcome,
@@ -22620,23 +22621,29 @@ export class VisualAgentMapView extends ItemView {
   }
   /** One notice for the cards whose plan could not be saved this run (the run went on with the plan). */
   private noticePlanUnsaved(session: ResearchPlanSession): void {
-    if (session.settings.length) {
-      // Every replaced or refused setting, one line each, as plain text (the values are AI text).
-      const lines = session.settings.map(item =>
-        settingTaken(item)
-          ? t("ui.research_plan_setting_changed", item.name, item.wanted, item.was)
-          : t("ui.research_plan_setting_kept", item.name, item.used, item.wanted)
-      );
-      new Notice(lines.join("\n"), 15000);
-    }
+    this.noticePlanSettings(session.settings);
     if (!session.unsaved.length) return;
     const titles = [...new Set(session.unsaved)].map(id => this.describeForReview(id)?.title ?? id);
     new Notice(t("ui.research_plan_not_saved_0", titles.join(", ")));
   }
-  /** Tells why a research plan could not be made (a stop says nothing). */
+  /** Every added, replaced or refused setting, one line each, as plain text (the values are AI text). */
+  private noticePlanSettings(settings: readonly PlanSetting[]): void {
+    if (!settings.length) return;
+    const lines = settings.map(item => {
+      const line = item.added
+        ? t("ui.research_plan_setting_added", item.name, item.used)
+        : settingTaken(item)
+          ? t("ui.research_plan_setting_changed", item.name, item.wanted, item.was)
+          : t("ui.research_plan_setting_kept", item.name, item.used, item.wanted);
+      return item.tree === undefined ? line : t("ui.research_plan_setting_tree", item.tree, line);
+    });
+    new Notice(lines.join("\n"), 15000);
+  }
+  /** Tells why a research plan could not be made (a stop says nothing, except for settings already written to a note). */
   private noticePlanFailure(error: unknown, signal: AbortSignal): void {
     const code = (error as { code?: unknown } | null)?.code;
-    if (code === "stopped" || signal.aborted) return;
+    const written = (error as { settings?: readonly PlanSetting[] } | null)?.settings;
+    if (code === "stopped" || signal.aborted) return void (written && this.noticePlanSettings(written));
     if (code === "ambiguous") {
       const id = (error as { detail?: string }).detail ?? "";
       return void new Notice(t("ui.research_plan_two_blocks_0", this.describeForReview(id)?.title ?? id));

@@ -541,3 +541,101 @@ test('R8-2: the service sends the schema with a quote only for a request with a 
   assert.equal(sent[2], V.RESEARCH_PLAN_EXISTING_SCHEMA);
   assert.equal(sent[3], V.RESEARCH_PLAN_EXISTING_SCHEMA);
 });
+
+// ---- review round 10: one key for a setting name, the value as the line holds it, the current block, a stop, several trees ------
+const rootWith = (...lines) => ['> [!note]- Research plan', '> **Shared assumptions**', ...lines, '> **Who owns each figure**'];
+const ratePlan = (name, value, quote) => goodPlan({ assumptions: [{ name, value, from: 'user', ...(quote === undefined ? {} : { quote }) }] });
+const settingLines = (env, pattern) => env.store.get('r').filter(line => pattern.test(line));
+
+test('R10-1: a name that differs only by emphasis, width, spaces or case is the same setting: one line, one value in the briefs, and the change is shown', async () => {
+  const cases = [
+    ['bold in the note', '> - **Rate**: 5%', 'Rate', '> - **Rate**: 9%'],
+    ['full-width brackets', '> - Rate（yearly）: 5%', 'Rate(yearly)', '> - Rate（yearly）: 9%'],
+    ['letter case', '> - Seats: 5%', 'seats', '> - Seats: 9%'],
+    ['spaces', '> - Rate  of tax: 5%', 'Rate of tax', '> - Rate  of tax: 9%']
+  ];
+  for (const [label, stored, name, line] of cases) {
+    const env = setup({ r: rootWith(stored) });
+    const session = await run(fakeService(ratePlan(name, '9%', 'Rate goes to 9% please')), env.ports, { requirements: 'Rate goes to 9% please' });
+    deepEqual(settingLines(env, /%/), [line], label);
+    assert.equal(session.settings.length, 1, label);
+    assert.equal(S.settingTaken(session.settings[0]), true, label);
+    assert.equal((briefOf(session, 'a').match(/%/g) || []).length, 1, label);
+    assert.match(briefOf(session, 'a'), /9%/, label);
+  }
+  // without a quote the stored line stays, no second line is added, and the refusal is shown
+  const env = setup({ r: rootWith('> - **Rate**: 5%') });
+  const session = await run(fakeService(ratePlan('Rate', '9%', '')), env.ports, { requirements: 'x' });
+  deepEqual(settingLines(env, /%/), ['> - **Rate**: 5%']);
+  assert.equal(session.settings.length, 1);
+  assert.equal(S.settingTaken(session.settings[0]), false);
+  assert.equal((briefOf(session, 'a').match(/%/g) || []).length, 1);
+});
+
+test('R10-1: two stored lines of one key: the exact name decides; otherwise both stay, nothing is added and the refusal is shown', async () => {
+  const stored = rootWith('> - Rate: 5%', '> - **Rate**: 6%');
+  const exact = setup({ r: stored });
+  const done = await run(fakeService(ratePlan('Rate', '9%', 'Rate 9%')), exact.ports, { requirements: 'Rate 9%' });
+  deepEqual(settingLines(exact, /%/), ['> - Rate: 9%', '> - **Rate**: 6%']);
+  assert.equal(S.settingTaken(done.settings[0]), true);
+  const none = setup({ r: stored });
+  const refused = await run(fakeService(ratePlan('RATE', '9%', 'Rate 9%')), none.ports, { requirements: 'Rate 9%' });
+  deepEqual(settingLines(none, /%/), ['> - Rate: 5%', '> - **Rate**: 6%']);
+  assert.equal(refused.settings.length, 1);
+  assert.equal(S.settingTaken(refused.settings[0]), false);
+});
+
+test('R10-1: an assumption with a quote that matches no stored setting is written as a new line and shown as added', async () => {
+  const env = setup({ r: rootWith('> - Area: 20 ping') });
+  const plan = goodPlan({ assumptions: [{ name: 'Area', value: '20 ping', from: 'user', quote: '' }, { name: 'Parking', value: '2 lots', from: 'user', quote: 'with 2 lots of parking' }, { name: 'Owner', value: 'Ann', from: 'user', quote: '' }] });
+  const session = await run(fakeService(plan), env.ports, { requirements: 'with 2 lots of parking' });
+  assert.ok(env.store.get('r').includes('> - Parking: 2 lots'));
+  deepEqual(session.settings, [{ name: 'Parking', wanted: '2 lots', was: '', used: '2 lots', added: true }]);
+});
+
+test('R10-4: the wanted value is read back the way the written line is: bold or an assumption mark does not turn the notice around', async () => {
+  for (const wanted of ['**30坪**', '30坪（假設）']) {
+    const env = setup(zhFiles());
+    const session = await run(fakeService(zhPlan({ quote: '改成30坪', value: wanted })), env.ports, { requirements: '改成30坪' });
+    assert.equal(session.settings.length, 1, wanted);
+    assert.equal(session.settings[0].wanted, '30坪', wanted);
+    assert.equal(S.settingTaken(session.settings[0]), true, wanted);
+    assert.equal(S.settingTaken({ wanted: '30坪', used: session.settings[0].used }), true, wanted);
+  }
+});
+
+test('R10-5: when the root cannot be saved, the fallback uses the block as it is now: a line edited meanwhile is not overridden', async () => {
+  const files = { r: rootWith('> - Rate: 5%', '> - Rent: 1'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') };
+  const env = setup(files, { failWrite: ['r'] });
+  const service = fakeService(() => { env.store.set('r', rootWith('> - Rate: 7%', '> - Rent: 1', '> - Mine: kept')); return ratePlan('Rate', '9%', 'Rate 9%'); });
+  const session = await run(service, env.ports, { requirements: 'Rate 9%' });
+  deepEqual(session.unsaved, ['r']);
+  const brief = briefOf(session, 'a');
+  assert.match(brief, /Mine/);
+  assert.match(brief, /7%/);
+  assert.doesNotMatch(brief, /9%|5%/);
+  assert.equal(S.settingTaken(session.settings[0]), false);
+});
+
+test('R10-3: a stop while the blocks are saved still carries the settings already written to the note', async () => {
+  const env = setup({ r: rootWith('> - Rate: 5%'), a: blockOf(goodPlan(), 'a') });
+  const stop = new AbortController();
+  const ports = { ...env.ports, write: async (id, edit) => { await env.ports.write(id, edit); if (id === 'r') stop.abort(); } };
+  await assert.rejects(
+    S.planBatchTrees(fakeService(ratePlan('Rate', '9%', 'Rate 9%')), { nodes: tree, describe, modes: modesOf('a', 'b'), requirements: 'Rate 9%', userWords: [], base, blocks: ports }, stop.signal),
+    error => { assert.equal(error.code, 'stopped'); deepEqual(error.settings, [{ name: 'Rate', wanted: '9%', was: '5%', used: '9%' }]); return true; }
+  );
+  assert.ok(env.store.get('r').includes('> - Rate: 9%'));
+});
+
+test('R10-6: with more than one tree each setting carries the title of its top card; with one tree it does not', async () => {
+  const two = [...tree, { id: 'r2', parentId: null, title: 'Shop', summary: '' }, { id: 'a2', parentId: 'r2', title: 'Lease', summary: '' }, { id: 'b2', parentId: 'r2', title: 'Crew', summary: '' }];
+  const lookup = id => two.find(item => item.id === id);
+  const both = { link: id => `Notes/${id}|${lookup(id).title}`, resolve: target => two.find(item => `Notes/${item.id}|${item.title}` === target)?.id };
+  const env = setup({ r: rootWith('> - Rate: 5%'), r2: rootWith('> - Rate: 6%') });
+  const plan = request => ratePlan('Rate', '9%', 'Rate 9%') && goodPlan({ assumptions: [{ name: 'Rate', value: '9%', from: 'user', quote: 'Rate 9%' }], cards: request.nodes.filter(node => node.role !== 'outside').map(node => ({ ...card('x'), id: S.planCodes(request.nodes).codeOf.get(node.id) })) });
+  const session = await S.planBatchTrees(fakeService(plan), { nodes: two, describe: lookup, modes: modesOf('a', 'b', 'a2', 'b2'), requirements: 'Rate 9%', userWords: [], base, blocks: { ...env.ports, names: both } }, new AbortController().signal);
+  deepEqual(session.settings.map(item => item.tree).sort(), ['Cafe cost', 'Shop']);
+  const one = await run(fakeService(ratePlan('Rate', '9%', 'Rate 9%')), setup({ r: rootWith('> - Rate: 5%') }).ports, { requirements: 'Rate 9%' });
+  assert.equal('tree' in one.settings[0], false);
+});

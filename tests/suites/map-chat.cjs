@@ -11431,7 +11431,7 @@ integrationTest('map chat: dropped book codes are said in words once each, other
   assert.equal(texts.filter(x => /1 suggestion|invalid/i.test(x)).length, 1, JSON.stringify(texts));
 });
 
-integrationTest('book plan chat: a structure card lists remove with the archive note, and a refusal the rules already predict', async () => {
+integrationTest('book plan chat: a structure card lists remove with the stay-on-the-map note, and a refusal the rules already predict', async () => {
   const { h } = await planReviewHarness();
   // c gets a plan too (a card with no covers counts as the author's); a still has a section.
   await h.repo.updateNote(h.node('c').path, { prompt: planText.composeCardPrompt({ role: 'body', kind: 'chapter', covers: 'covers c', points: ['p'], entry: 'entry c', handoff: 'h', checklist: [{ id: 'C1', type: 'structure', text: 'c1' }] }, 'en') });
@@ -11442,8 +11442,8 @@ integrationTest('book plan chat: a structure card lists remove with the archive 
   openDetails(h.view.chat.logEl);
   const text = visibleText(planCard(h)[0]);
   assert.match(text, /Structure changes/);
-  assert.ok(text.includes('The notes stay in the archive and can be restored'), text);
-  assert.ok(text.includes('still has sections'), text);
+  assert.ok(text.includes('The cards and notes stay on the mind map; they are just not in this book'), text); // a removed card is outside the book, not archived
+  assert.ok(text.includes('this structure change breaks the structure rules'), text); // a chapter takes its sections, so no "still has sections" refusal
 });
 
 integrationTest('book plan chat: a Prompt changed after the proposal is not overwritten on Apply (the baseline is the proposal turn\'s, not rebuilt at apply time)', async () => {

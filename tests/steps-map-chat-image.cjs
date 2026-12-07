@@ -96,6 +96,11 @@ test('bad_value: x or y not a finite number, a non-string note, an unknown relat
   assert.deepEqual(codes(result), Array(7).fill('bad_value'));
   assert.equal(result.actions.length, 0);
 });
+test('a link without a relation kind is kept as related (a live reply left it empty and two parts lost their anchor)', () => {
+  const result = parse(reply(linkItem({ relationKind: '' })));
+  assert.deepEqual(codes(result), []);
+  assert.deepEqual(result.actions.map(action => action.relationKind), ['related']);
+});
 test('too_many: anchors past ANCHOR_LIMIT and relations past ANCHOR_RELATION_LIMIT', () => {
   const full = Array.from({ length: ANCHOR_LIMIT - 1 }, (_, i) => ({ id: `anc-${i}`, x: 0, y: 0 }));
   const fullCtx = ctx(annotated({ anchors: full, relations: [] }));

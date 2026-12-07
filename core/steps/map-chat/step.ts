@@ -1231,7 +1231,8 @@ export function parseMapChat(
             if (!anchorRefs.has(anchorId.slice(MAP_CHAT_ANCHOR_PREFIX.length))) throw new Dropped("bad_ref");
           } else if (!shown?.anchorIds.includes(anchorId)) throw new Dropped("unknown_node");
           const nodeId = node("nodeId", true);
-          const kindGiven = text("relationKind");
+          // Empty is the plain link: which part a dot belongs to must not be lost for a missing word.
+          const kindGiven = text("relationKind", false) || "related";
           if (!(TOPIC_RELATION_KINDS as readonly string[]).includes(kindGiven)) throw new Dropped("bad_value");
           const description = text("description", false).replace(/\s+/g, " ");
           if ([...description].length > RELATION_DESCRIPTION_MAX_LENGTH) throw new Dropped("bad_value");

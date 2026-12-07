@@ -84,7 +84,7 @@ test('sharing viewer: the edge curve is the plugin\'s edgePathData', () => {
 test('sharing viewer: the bundle is built from the plugin\'s own layout and nothing from Obsidian', () => {
   const result = buildSync({ entryPoints: [path.join(root, 'experiences/sharing/viewer/index.ts')], platform: 'browser', format: 'iife', metafile: true, external: [] });
   const inputs = Object.keys(result.metafile.inputs).map(file => path.relative(root, path.resolve(process.cwd(), file)).split(path.sep).join('/')).sort();
-  assert.deepEqual(inputs, ['core/social-video.ts', 'experiences/sharing/share-translate-compact.ts', 'experiences/sharing/share-translate-plan.ts', 'experiences/sharing/share-translate-segments.ts', 'experiences/sharing/share-viewer-ui.ts', 'experiences/sharing/viewer/cover-dom.ts', 'experiences/sharing/viewer/detail.ts', 'experiences/sharing/viewer/dom.ts', 'experiences/sharing/viewer/edge-path.ts', 'experiences/sharing/viewer/image-data.ts', 'experiences/sharing/viewer/index.ts', 'experiences/sharing/viewer/language.ts', 'experiences/sharing/viewer/main.ts', 'experiences/sharing/viewer/math.ts', 'experiences/sharing/viewer/reading.ts', 'experiences/sharing/viewer/relation-data.ts', 'experiences/sharing/viewer/scale-control.ts', 'experiences/sharing/viewer/topic-shapes.ts', 'experiences/sharing/viewer/video.ts', 'experiences/visual-map/canvas-items.ts', 'experiences/visual-map/cover-layout.ts', 'experiences/visual-map/image-ring.ts', 'experiences/visual-map/relation-geometry.ts', 'experiences/visual-map/tree-edge-rules.ts', 'experiences/visual-map/viewport-inset.ts', 'layouts/balanced.ts', 'layouts/compose.ts', 'layouts/fishbone.ts', 'layouts/push.ts', 'layouts/radial.ts', 'layouts/timeline.ts', 'layouts/vertical.ts', 'map-graph.ts', 'map-layout-text.ts', 'map-layout.ts', 'topic-colors.ts', 'topic-markers.ts']);
+  assert.deepEqual(inputs, ['core/social-video.ts', 'experiences/sharing/share-translate-compact.ts', 'experiences/sharing/share-translate-plan.ts', 'experiences/sharing/share-translate-segments.ts', 'experiences/sharing/share-viewer-ui.ts', 'experiences/sharing/viewer/cover-dom.ts', 'experiences/sharing/viewer/detail.ts', 'experiences/sharing/viewer/dom.ts', 'experiences/sharing/viewer/edge-path.ts', 'experiences/sharing/viewer/image-data.ts', 'experiences/sharing/viewer/index.ts', 'experiences/sharing/viewer/language.ts', 'experiences/sharing/viewer/main.ts', 'experiences/sharing/viewer/math.ts', 'experiences/sharing/viewer/reading.ts', 'experiences/sharing/viewer/relation-data.ts', 'experiences/sharing/viewer/scale-control.ts', 'experiences/sharing/viewer/topic-shapes.ts', 'experiences/sharing/viewer/video.ts', 'experiences/visual-map/canvas-items.ts', 'experiences/visual-map/cover-layout.ts', 'experiences/visual-map/image-ring.ts', 'experiences/visual-map/image-root.ts', 'experiences/visual-map/relation-geometry.ts', 'experiences/visual-map/tree-edge-rules.ts', 'experiences/visual-map/viewport-inset.ts', 'layouts/balanced.ts', 'layouts/compose.ts', 'layouts/fishbone.ts', 'layouts/push.ts', 'layouts/radial.ts', 'layouts/timeline.ts', 'layouts/vertical.ts', 'map-graph.ts', 'map-layout-text.ts', 'map-layout.ts', 'topic-colors.ts', 'topic-markers.ts']);
   // share-match-map: the map's own pure layout, ring, line and cover geometry joined the bundle; the view itself (which binds to Obsidian) never does.
   assert.ok(!inputs.some(file => /obsidian|visual-map\/view\.ts|share-exporter|share-format\.ts/.test(file)), 'no Obsidian-bound module is in the viewer bundle');
   const graph = load('map-graph.ts');
@@ -1579,6 +1579,286 @@ test('sharing viewer images: image-data keeps only what a viewer may draw (asset
   assert.equal(read([{ ...base, free: true }])[0].free, true);
   for (const free of [1, 'true', {}, null]) assert.equal(read([{ ...base, free }])[0].free, false, `free must be exactly true: ${JSON.stringify(free)}`);
   assert.equal(read([{ ...base, asset: 'web' }])[0].free, false, 'an old picture with no anchors, links or note stays annotated');
+});
+
+test('sharing viewer images: a root topic is kept only when it is a topic of the file, not free, and not already a picture\'s; anything else leaves an ordinary picture', () => {
+  const topics = new Set(['t1', 't2', 'root']);
+  const read = raw => plain(imageData.readImages(raw, topics, {}));
+  const base = { id: 'p', x: 1, y: 2, w: 100, h: 50, anchors: [] };
+  assert.equal(read([{ ...base, topic: 'root' }])[0].topic, 'root', 'a valid root is kept');
+  assert.equal(read([base])[0].topic, undefined, 'an old payload without topic reads as before');
+  for (const topic of ['ghost', '', 7, null, {}, ['root'], true, '__proto__', 'toString']) {
+    const [image] = read([{ ...base, topic }]);
+    assert.equal(image.topic, undefined, `dropped: ${JSON.stringify(topic)}`);
+    assert.equal(image.free, false, 'the picture is shown as an ordinary annotated one (the old bar)');
+    assert.equal(image.id, 'p');
+  }
+  assert.deepEqual(read([{ ...base, id: 'a', topic: 'root' }, { ...base, id: 'b', topic: 'root' }, { ...base, id: 'c', topic: 't1' }]).map(i => [i.id, i.topic]), [['a', 'root'], ['b', undefined], ['c', 't1']], 'a topic names one picture: the first');
+  assert.equal(read([{ ...base, free: true, topic: 'root' }])[0].topic, undefined, 'a free picture has no root');
+  assert.deepEqual(read([{ ...base, id: 'f', free: true, topic: 'root' }, { ...base, id: 'g', topic: 'root' }]).map(i => i.topic), [undefined, 'root'], 'a dropped claim does not take the topic from a later picture');
+  assert.deepEqual(read([{ ...base, id: 'a', topic: 'root' }, { ...base, id: 'a', topic: 't1' }]).map(i => i.topic), ['root'], 'a repeated picture id does not take another topic');
+});
+
+/** A picture 720 wide that is the root topic `rt` (a part with an anchor each side, one part without an anchor), under a parent topic `up`. */
+function rootedPayload() {
+  const data = payload();
+  data.assets = { chart: pngDataUri(4, 3, [200, 120, 80]) };
+  data.nodes = [
+    { ...NODE_BASE, id: 'up', parentId: null, x: 60, y: 100, title: 'Upper topic' },
+    { ...NODE_BASE, id: 'rt', parentId: 'up', x: 400, y: 100, title: 'Chart root' },
+    { ...NODE_BASE, id: 'p1', parentId: 'rt', x: 60, y: 500, title: 'Left part' },
+    { ...NODE_BASE, id: 'p2', parentId: 'rt', x: 600, y: 900, title: 'Loose part' },
+    { ...NODE_BASE, id: 'p3', parentId: 'rt', x: 1300, y: 500, title: 'Right part' }
+  ];
+  data.images = [{
+    id: 'img1', x: 500, y: 400, w: 720, h: 480, asset: 'chart', note: 'Beef chart', topic: 'rt',
+    anchors: [{ id: 'a1', x: 0.1, y: 0.5 }, { id: 'a3', x: 0.9, y: 0.5 }],
+    links: [{ anchor: 'a1', topic: 'p1', ring: true }, { anchor: 'a3', topic: 'p3', ring: true }]
+  }];
+  return data;
+}
+const ROOTED_STATE = `(() => {
+  const box = e => e && ({ x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight });
+  const pic = document.querySelector('.vam-canvas-image');
+  const num = d => (d.match(/-?\\d+(?:\\.\\d+)?/g) || []).map(Number);
+  return {
+    bar: box(document.querySelector('[data-node-id="rt"]')),
+    picture: box(pic),
+    oldBar: document.querySelectorAll('.vam-annotated-bar').length,
+    parts: Object.fromEntries(['p1', 'p2', 'p3'].map(id => [id, box(document.querySelector('[data-node-id="' + id + '"]'))])),
+    dashed: [...document.querySelectorAll('.vam-image-part-line')].map(p => num(p.getAttribute('d'))),
+    edges: document.querySelectorAll('.vam-edges path.vam-edge').length,
+    anchorLines: document.querySelectorAll('.vam-anchor-line').length,
+    barClass: document.querySelector('[data-node-id="rt"]').className,
+    title: document.querySelector('[data-node-id="rt"] .vam-card-title').textContent,
+    zoom: Number(/scale\\(([^)]+)\\)/.exec(document.querySelector('.vam-stage').style.transform)?.[1] ?? 1)
+  };
+})()`;
+const ROOTED_COLOURS = `(() => {
+  const parse = value => { const p = (/\\(([^)]+)\\)/.exec(value)?.[1] ?? '').split(/[ ,\\/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const card = document.querySelector('[data-node-id="rt"]');
+  let under = { r: 255, g: 255, b: 255, a: 1 };
+  for (let e = document.querySelector('.vam-viewport'); e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c.a > 0) { under = c; break; } }
+  const bg = parse(getComputedStyle(card).backgroundColor);
+  const back = { r: bg.r * bg.a + under.r * (1 - bg.a), g: bg.g * bg.a + under.g * (1 - bg.a), b: bg.b * bg.a + under.b * (1 - bg.a) };
+  const ratio = (fore, base) => { const x = lum(fore), y = lum(base); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const read = selector => ratio(parse(getComputedStyle(card.querySelector(selector)).color), back);
+  return { title: read('.vam-card-title'), count: read('.vam-annotated-count'), bg: getComputedStyle(card).backgroundColor, dark: matchMedia('(prefers-color-scheme: dark)').matches };
+})()`;
+
+test('sharing viewer image root: the bar is as wide as the picture and stands on its edge; no old bar; lines; fold; note; drag; both colour schemes (headless Chrome)', async t => {
+  await withChrome(t, 'vam-share-imgroot-', async (chrome, directory) => {
+    const report = await dumpDomLight(chrome, directory, await pageOf(directory, rootedPayload()), 60000, async send => {
+      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const mouse = async (type, x, y) => send('Input.dispatchMouseEvent', type === 'mouseMoved' ? { type, x, y } : { type, x, y, button: 'left', clickCount: 1 });
+      const result = {};
+      await wait(600);
+      result.opened = await evaluate(ROOTED_STATE);
+      result.light = await evaluate(ROOTED_COLOURS);
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+      await wait(200);
+      result.dark = await evaluate(ROOTED_COLOURS);
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+      // Selecting the root opens its note in the side panel (a press that does not move).
+      const centre = await evaluate(`(() => { const r = document.querySelector('[data-node-id="rt"] .vam-card-title').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+      await mouse('mouseMoved', centre.x, centre.y); await mouse('mousePressed', centre.x, centre.y); await mouse('mouseReleased', centre.x, centre.y);
+      await wait(300);
+      result.panel = await evaluate(`({ hidden: document.querySelector('.vam-inspector').hidden, title: document.querySelector('.vam-inspector h3')?.textContent ?? null, selected: document.querySelector('[data-node-id="rt"]').classList.contains('is-selected') })`);
+      // Dragging the bar moves the picture and the parts with it (the panel opening may have moved the view: find the bar again).
+      const grip = await evaluate(`(() => { const r = document.querySelector('[data-node-id="rt"] .vam-card-title').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+      await mouse('mouseMoved', grip.x, grip.y); await mouse('mousePressed', grip.x, grip.y);
+      // The first steps stay inside the bar (the card takes the pointer once the press has moved a few pixels), then it goes down.
+      for (const [x, y] of [[10, 0], [30, 0], [60, 0], [60, 30], [60, 60]]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: grip.x + x, y: grip.y + y, button: 'left' });
+      await mouse('mouseReleased', grip.x + 60, grip.y + 60);
+      await wait(300);
+      result.dragged = await evaluate(ROOTED_STATE);
+      // Folding the root hides the parts and their lines and keeps the picture.
+      await evaluate(`document.querySelector('[data-node-id="rt"] .vam-collapse-button').click()`);
+      await wait(400);
+      result.folded = await evaluate(`({ nodes: [...document.querySelectorAll('.vam-node')].map(n => n.dataset.nodeId).sort(), picture: !!document.querySelector('.vam-canvas-image'), bar: !!document.querySelector('[data-node-id="rt"]'), dashed: document.querySelectorAll('.vam-image-part-line').length, edges: document.querySelectorAll('.vam-edges path.vam-edge').length, anchorLines: document.querySelectorAll('.vam-anchor-line').length })`);
+      return result;
+    });
+    const { opened } = report;
+    // The bar: as wide as the 720 px picture, 44 px high, flush on its top edge; no old bar.
+    assert.deepEqual(plain({ x: opened.bar.x, w: opened.bar.w, h: opened.bar.h, bottom: opened.bar.y + opened.bar.h }), { x: 500, w: 720, h: 44, bottom: 400 });
+    assert.deepEqual(plain({ x: opened.picture.x, y: opened.picture.y, w: opened.picture.w, h: opened.picture.h }), { x: 500, y: 400, w: 720, h: 480 });
+    assert.match(opened.barClass, /is-image-root/);
+    assert.equal(opened.title, 'Chart root');
+    assert.equal(opened.oldBar, 0, 'the picture has no annotation bar of its own');
+    // Lines: one dashed line (the part without an anchor) from the middle of the lower edge; two anchor lines; one tree line (the root's parent); none for the anchored parts.
+    assert.equal(opened.dashed.length, 1);
+    assert.ok(Math.abs(opened.dashed[0][0] - (500 + 360)) <= 0.5 && Math.abs(opened.dashed[0][1] - (400 + 480)) <= 0.5, `the dashed line starts at the middle of the lower edge: ${opened.dashed[0].slice(0, 2)}`);
+    assert.equal(opened.anchorLines, 2);
+    assert.equal(opened.edges, 2, 'the root\'s parent line and the one dashed line; no tree line to a part that has an anchor');
+    // Both colour schemes keep the bar readable.
+    assert.equal(report.light.dark, false);
+    assert.equal(report.dark.dark, true);
+    for (const scheme of ['light', 'dark']) for (const name of ['title', 'count']) assert.ok(report[scheme][name] >= 4.5, `${scheme} ${name} contrast ${report[scheme][name]} (card ${report[scheme].bg})`);
+    // Selecting the root opens its note.
+    assert.equal(report.panel.hidden, false);
+    assert.equal(report.panel.title, 'Chart root');
+    assert.equal(report.panel.selected, true);
+    // Dragging the bar: the picture and the parts move by the same distance, the bar stays on the picture.
+    const { dragged } = report;
+    const dx = dragged.picture.x - opened.picture.x, dy = dragged.picture.y - opened.picture.y;
+    assert.ok(dx > 20 && dy > 10, `the picture moved (${dx}, ${dy})`);
+    assert.deepEqual(plain([dragged.bar.x - opened.bar.x, dragged.bar.y - opened.bar.y]), [dx, dy], 'the bar moves with the picture');
+    assert.deepEqual(plain([dragged.bar.w, dragged.bar.h, dragged.bar.y + dragged.bar.h]), [720, 44, dragged.picture.y], 'and stays flush on its top edge');
+    for (const id of ['p1', 'p2', 'p3']) assert.deepEqual(plain([dragged.parts[id].x - opened.parts[id].x, dragged.parts[id].y - opened.parts[id].y]), [dx, dy], `${id} moves with the picture`);
+    assert.equal(dragged.dashed.length, 1);
+    assert.ok(Math.abs(dragged.dashed[0][0] - (dragged.picture.x + 360)) <= 0.5, 'the dashed line follows the picture');
+    // Folding the root: parts and their lines go, the picture, the bar and the root's own parent line stay.
+    assert.deepEqual(report.folded.nodes, ['rt', 'up']);
+    assert.equal(report.folded.picture, true);
+    assert.deepEqual(plain([report.folded.dashed, report.folded.anchorLines, report.folded.edges]), [0, 0, 1]);
+  });
+});
+
+/** The rooted payload plus an inner picture: its root `ir` hangs under the part `p3` of the outer picture; it has a part `q1` (with an anchor) and `q2` (none). `side` is an unrelated card. */
+function nestedPayload() {
+  const data = rootedPayload();
+  data.nodes.push(
+    { ...NODE_BASE, id: 'ir', parentId: 'p3', x: 1700, y: 556, title: 'Inner root' },
+    { ...NODE_BASE, id: 'q1', parentId: 'ir', x: 2300, y: 600, title: 'Inner part' },
+    { ...NODE_BASE, id: 'q2', parentId: 'ir', x: 2300, y: 900, title: 'Inner loose' },
+    { ...NODE_BASE, id: 'side', parentId: 'up', x: 60, y: 1300, title: 'Side topic' }
+  );
+  data.images.push({ id: 'img2', x: 1700, y: 600, w: 400, h: 300, asset: 'chart', note: 'Inner', topic: 'ir', anchors: [{ id: 'b1', x: 0.5, y: 0.5 }], links: [{ anchor: 'b1', topic: 'q1', ring: true }] });
+  return data;
+}
+const NESTED_STATE = `(() => {
+  const box = e => e && [e.offsetLeft, e.offsetTop];
+  const pics = [...document.querySelectorAll('.vam-canvas-image')].map(e => box(e));
+  return { pics, nodes: Object.fromEntries(['up', 'rt', 'p1', 'p2', 'p3', 'ir', 'q1', 'q2', 'side'].map(id => [id, box(document.querySelector('[data-node-id="' + id + '"]'))])),
+    dashed: [...document.querySelectorAll('.vam-image-part-line')].map(p => (p.getAttribute('d').match(/-?\\d+(?:\\.\\d+)?/g) || []).slice(0, 2).map(Number)),
+    nan: [...document.querySelectorAll('.vam-edges path, .vam-anchor-line')].filter(p => /NaN|undefined/.test(p.getAttribute('d') || '')).length };
+})()`;
+
+test('sharing viewer nested pictures: dragging the outer bar takes the inner picture, its root and parts; a card with the inner root below it moves alone (headless Chrome)', async t => {
+  await withChrome(t, 'vam-share-nested-', async (chrome, directory) => {
+    const report = await dumpDomLight(chrome, directory, await pageOf(directory, nestedPayload()), 60000, async send => {
+      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const result = {};
+      const drag = async selector => {
+        const grip = await evaluate(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: grip.x, y: grip.y });
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: grip.x, y: grip.y, button: 'left', clickCount: 1 });
+        for (const [x, y] of [[10, 0], [30, 0], [60, 0], [60, 30], [60, 60]]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: grip.x + x, y: grip.y + y, button: 'left' });
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: grip.x + 60, y: grip.y + 60, button: 'left', clickCount: 1 });
+        await wait(300);
+      };
+      await wait(600);
+      result.opened = await evaluate(NESTED_STATE);
+      await drag('[data-node-id="rt"] .vam-card-title');
+      result.afterBar = await evaluate(NESTED_STATE);
+      await drag('[data-node-id="p3"] .vam-card-title');
+      result.afterCard = await evaluate(NESTED_STATE);
+      return result;
+    });
+    const { opened, afterBar, afterCard } = report;
+    assert.equal(opened.pics.length, 2);
+    const shift = (a, b) => plain([b[0] - a[0], b[1] - a[1]]);
+    const [dx, dy] = shift(opened.nodes.rt, afterBar.nodes.rt);
+    assert.ok(dx > 20 && dy > 10, `the outer bar moved (${dx}, ${dy})`);
+    for (const id of ['p1', 'p2', 'p3', 'ir', 'q1', 'q2']) assert.deepEqual(shift(opened.nodes[id], afterBar.nodes[id]), [dx, dy], `${id} moves with the outer picture`);
+    for (const i of [0, 1]) assert.deepEqual(shift(opened.pics[i], afterBar.pics[i]), [dx, dy], `picture ${i} moves`);
+    for (const id of ['up', 'side']) assert.deepEqual(afterBar.nodes[id], opened.nodes[id], `${id} stays`);
+    assert.equal(afterBar.dashed.length, opened.dashed.length);
+    assert.equal(afterBar.nan, 0);
+    // A card with the inner root below it moves alone: neither the inner picture nor its root follows.
+    const [cx, cy] = shift(afterBar.nodes.p3, afterCard.nodes.p3);
+    assert.ok(cx > 20 && cy > 10, `the part moved (${cx}, ${cy})`);
+    assert.deepEqual(afterCard.pics, afterBar.pics, 'no picture moves with a plain card');
+    for (const id of ['rt', 'p1', 'p2', 'ir', 'q1', 'q2', 'side', 'up']) assert.deepEqual(afterCard.nodes[id], afterBar.nodes[id], `${id} stays`);
+  });
+});
+
+// A one-line title must show its whole line (descenders, Chinese glyphs): the box is at least as high as the line and nothing is hidden below it.
+const TITLE_FIT = `(() => {
+  const title = document.querySelector('.vam-node.is-image-root > .vam-card-title');
+  const style = getComputedStyle(title);
+  const lineHeight = parseFloat(style.lineHeight);
+  const card = title.parentElement.getBoundingClientRect();
+  const rect = title.getBoundingClientRect();
+  return { box: rect.height, client: title.clientHeight, scroll: title.scrollHeight, lineHeight, inside: rect.top >= card.top - 0.5 && rect.bottom <= card.bottom + 0.5, display: style.display, ellipsis: style.textOverflow, wrap: style.whiteSpace };
+})()`;
+// In-page: where the folded-root button and the edge entry are, against the bar (screen pixels; `scale` is the stage's scale).
+const BAR_PARTS = scale => `(() => {
+  const bar = document.querySelector('.vam-node.is-image-root').getBoundingClientRect();
+  const title = document.querySelector('.is-image-root > .vam-card-title').getBoundingClientRect();
+  const fold = document.querySelector('.is-image-root .vam-collapse-button');
+  const foldRect = fold.getBoundingClientRect();
+  const pill = document.querySelector('.is-image-root .vam-card-edge-button').getBoundingClientRect();
+  const s = ${scale};
+  return { foldVisible: getComputedStyle(fold).visibility, foldInside: foldRect.left >= bar.left - 0.5 && foldRect.right <= bar.right + 0.5 && foldRect.top >= bar.top - 0.5 && foldRect.bottom <= bar.bottom + 0.5, titleEndsBeforeFold: title.right <= foldRect.left + 0.5,
+    pillAbove: (bar.top - pill.top) / s, pillIntoBar: (pill.bottom - bar.top) / s, pillMiddle: ((pill.left + pill.right) / 2 - (bar.left + bar.right) / 2) / s, pillHeight: pill.height / s };
+})()`;
+const TITLE_FIT_MESSAGE = 'the title box shows the whole line (no clipping at the bottom)';
+
+test('image root bar: the title is not clipped (viewer and map stylesheet, 100% / 63% / 30%), a folded root shows its Expand button, the edge entry stands in the ring margin above the bar (headless Chrome)', async t => {
+  await withChrome(t, 'vam-imgroot-title-', async (chrome, directory) => {
+    const viewer = await dumpDomLight(chrome, directory, await pageOf(directory, rootedPayload()), 60000, async send => {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      return (await send('Runtime.evaluate', { returnByValue: true, expression: TITLE_FIT })).result.value;
+    });
+    // The map's own rules (styles.css) around a card built like the view builds it: .vam-view > .vam-node.is-image-root > h3.vam-card-title.
+    const page = scale => `<!doctype html><meta charset="utf-8"><style>${read('styles.css')}</style><body style="font:15px sans-serif"><div class="vam-view"><div class="vam-viewport ${scale < 0.6 || scale === 0.63 ? 'is-zoom-overview' : ''}" style="--vam-zoom:${scale}"><div class="vam-stage" style="position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${scale})"><div class="vam-node is-image-root has-fold" data-topic-kind="atomic" style="left:20px;top:60px;width:720px;height:44px"><h3 class="vam-card-title">背部肌肉 gypsy Ägypten</h3><div class="vam-node-header"><button class="vam-collapse-button is-collapsed">Expand 12</button></div><div class="vam-card-edge is-edge-up"><button class="vam-card-edge-button vam-card-edge-add">＋ Topic card</button></div></div></div></div></div>`;
+    const reports = {};
+    for (const scale of [1, 0.63, 0.3]) {
+      const file = path.join(directory, `map-${scale}.html`);
+      fs.writeFileSync(file, page(scale));
+      reports[scale] = await dumpDomLight(chrome, directory, pathToFileURL(file).href, 60000, async send => {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const evaluate = async expression => (await send('Runtime.evaluate', { returnByValue: true, expression })).result.value;
+        return { ...(await evaluate(TITLE_FIT)), ...(await evaluate(BAR_PARTS(scale))) };
+      });
+    }
+    for (const [name, report] of [['viewer', viewer], ['map 100%', reports[1]], ['map 63% (zoomed-out tier)', reports[0.63]], ['map 30% (zoomed-out tier)', reports[0.3]]]) {
+      assert.ok(report.client >= report.lineHeight, `${name}: ${TITLE_FIT_MESSAGE} (box ${report.client} px, line ${report.lineHeight} px)`);
+      assert.ok(report.inside, `${name}: the title stays inside the bar`);
+      assert.ok(report.scroll <= report.client, `${name}: ${TITLE_FIT_MESSAGE} (content ${report.scroll} px in a box of ${report.client} px)`);
+      assert.equal(report.wrap, 'nowrap', `${name}: one line`);
+      assert.equal(report.ellipsis, 'ellipsis', `${name}: a long title ends in an ellipsis`);
+    }
+    // A folded root keeps its "Expand n" button in the bar at every zoom, including the overview, and the title ends before it.
+    for (const scale of [1, 0.63, 0.3]) {
+      const report = reports[scale];
+      assert.equal(report.foldVisible, 'visible', `zoom ${scale}: the folded sign is shown`);
+      assert.ok(report.foldInside, `zoom ${scale}: the folded sign is inside the bar`);
+      assert.ok(report.titleEndsBeforeFold, `zoom ${scale}: the title does not run under the folded sign`);
+    }
+    // The edge entry stands above the bar, inside the 64 px ring margin (20 px free above the 44 px bar; it reaches 2 px into the bar's top border), centred on the bar (at 100%).
+    const pill = reports[1];
+    assert.ok(pill.pillAbove <= 20.5 && pill.pillIntoBar <= 2.5, `the entry stays inside the margin above the bar (${pill.pillAbove} px above, ${pill.pillIntoBar} px into it, ${pill.pillHeight} px high)`);
+    assert.ok(Math.abs(pill.pillMiddle) <= 1, 'and is centred on the bar');
+    // It keeps its own size when the map is zoomed out (an ordinary entry grows by 1/zoom), so it stays inside the margin at 63% and 30% too.
+    for (const scale of [0.63, 0.3]) assert.ok(reports[scale].pillAbove <= 20.5, `zoom ${scale}: the entry stays inside the margin above the bar (${reports[scale].pillAbove} px above, ${reports[scale].pillHeight} px high)`);
+  });
+});
+
+test('sharing viewer image root: a payload with an unknown root, a missing root or missing parts draws no broken link (headless Chrome)', async t => {
+  await withChrome(t, 'vam-share-imgroot-bad-', async (chrome, directory) => {
+    const variants = {
+      unknown: data => { data.images[0].topic = 'ghost'; },
+      noRoot: data => { data.nodes = data.nodes.filter(node => node.id !== 'rt').map(node => (node.parentId === 'rt' ? { ...node, parentId: null } : node)); },
+      noParts: data => { data.nodes = data.nodes.filter(node => !['p1', 'p2', 'p3'].includes(node.id)); },
+      oldFile: data => { delete data.images[0].topic; }
+    };
+    for (const [name, change] of Object.entries(variants)) {
+      const data = rootedPayload();
+      change(data);
+      const report = await dumpDomLight(chrome, directory, await pageOf(directory, data, name), 60000, async send => {
+        await new Promise(resolve => setTimeout(resolve, 600));
+        return (await send('Runtime.evaluate', { returnByValue: true, expression: `({ oldBar: document.querySelectorAll('.vam-annotated-bar').length, roots: document.querySelectorAll('.is-image-root').length, dashed: document.querySelectorAll('.vam-image-part-line').length, anchorLines: document.querySelectorAll('.vam-anchor-line').length, pictures: document.querySelectorAll('.vam-canvas-image').length, nan: [...document.querySelectorAll('.vam-edges path')].filter(p => /NaN|undefined/.test(p.getAttribute('d'))).length })` })).result.value;
+      });
+      const expected = { unknown: [1, 0, 0, 2], noRoot: [1, 0, 0, 2], noParts: [0, 1, 0, 0], oldFile: [1, 0, 0, 2] }[name];
+      assert.deepEqual([report.oldBar, report.roots, report.dashed, report.anchorLines], expected, name);
+      assert.deepEqual([report.pictures, report.nan], [1, 0], `${name}: the picture is drawn and no line is broken`);
+    }
+  });
 });
 
 // A .vam-view rule that declares nothing but --vam-* custom properties (the V3.3 design-token rule) is allowed through; decided by the rule's content, not by its selector text.

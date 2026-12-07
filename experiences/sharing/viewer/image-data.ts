@@ -55,6 +55,8 @@ export interface ViewerImage {
   note: string;
   anchors: ViewerAnchor[];
   links: ViewerImageLink[];
+  /** The id of the topic that stands for the picture (its root, drawn as a title bar on the picture's top edge), or undefined. Only a topic of the file that no earlier picture has; never on a free picture. */
+  topic: string | undefined;
   /** The file marks it a free picture (`free: true`): drawn as a plain picture, without the annotation bar. An old annotated image never is. */
   free: boolean;
 }
@@ -96,7 +98,8 @@ const plainNote = (value: unknown): string =>
 
 /**
  * The annotated images of a payload. A picture needs finite numbers, a positive size and a unique id; an anchor needs finite
- * numbers (they are clamped to 0-1) and a unique id; a link needs an anchor of its picture and a topic that is in the file.
+ * numbers (they are clamped to 0-1) and a unique id; a link needs an anchor of its picture and a topic that is in the file;
+ * a root `topic` needs to be in the file and not belong to an earlier picture.
  */
 export function readImages(
   raw: unknown,
@@ -106,6 +109,7 @@ export function readImages(
   if (!Array.isArray(raw)) return [];
   const out: ViewerImage[] = [];
   const seen = new Set<string>();
+  const rooted = new Set<string>();
   for (const item of raw.slice(0, IMAGE_LIMIT)) {
     if (!isRecord(item) || typeof item.id !== "string" || !item.id || seen.has(item.id)) continue;
     const { x, y, w, h } = item;
@@ -145,6 +149,12 @@ export function readImages(
       });
     }
     const note = plainNote(item.note);
+    // An unknown, malformed or already taken topic id is dropped: the picture is then an ordinary one.
+    const topic =
+      item.free !== true && typeof item.topic === "string" && topicIds.has(item.topic) && !rooted.has(item.topic)
+        ? item.topic
+        : undefined;
+    if (topic !== undefined) rooted.add(topic);
     out.push({
       id: item.id,
       ...box,
@@ -152,6 +162,7 @@ export function readImages(
       note,
       anchors,
       links,
+      topic,
       free: item.free === true
     });
   }

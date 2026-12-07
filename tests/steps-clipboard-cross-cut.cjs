@@ -578,8 +578,8 @@ test('P7 counter-example M1c: a note is edited between the restore\'s read and i
 
 // ---- Annotated image P2 (A3): anchor relations of an image in the source map --------------------------------------------
 
-const withAnnotatedImage = async h => {
-  const image = { id: 'g1', kind: 'annotated-image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, anchors: [{ id: 'p1', at: { kind: 'image-2d', x: 0.5, y: 0.5 } }, { id: 'p2', at: { kind: 'image-2d', x: 0.1, y: 0.9 } }],
+const withAnnotatedImage = async (h, extra = {}) => {
+  const image = { ...extra, id: 'g1', kind: 'annotated-image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, anchors: [{ id: 'p1', at: { kind: 'image-2d', x: 0.5, y: 0.5 } }, { id: 'p2', at: { kind: 'image-2d', x: 0.1, y: 0.9 } }],
     relations: [{ kind: 'supports', from: 'p1', to: h.ids.p }, { kind: 'related', from: 'p2', to: h.ids.q }, { kind: 'related', from: 'p2', to: h.ids.top }] };
   await h.repo.updateMap(MAP_A, map => { map.canvasItems = [image]; });
   h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.hydrate();
@@ -599,6 +599,21 @@ test('A3 cross-map cut: the source image loses the relations of the cut topics, 
   assert.equal((await h.repo.readMap(MAP_B)).canvasItems, undefined, 'the target map gets no anchor relation');
   await h.viewB.travel(false); await h.idle();
   assert.deepEqual(JSON.parse(JSON.stringify((await h.repo.readMap(MAP_A)).canvasItems)), before, 'undo restores the image and its relations');
+});
+
+test('image root, cross-map cut of the root: the source picture stays, its link is cleared, the target map gets no picture; undo restores the link', async () => {
+  const h = await harness();
+  const before = await withAnnotatedImage(h, { topicId: h.ids.p });
+  assert.equal(before[0].topicId, h.ids.p, 'setup: the link is saved');
+  await cutAndPaste(h);
+  assert.deepEqual(h.errors, []);
+  const after = JSON.parse(JSON.stringify((await h.repo.readMap(MAP_A)).canvasItems));
+  assert.equal(after.length, 1, 'the picture stays in the source');
+  assert.equal(after[0].topicId, undefined, 'the link is cleared');
+  assert.deepEqual(after[0].anchors, before[0].anchors, 'anchors stay');
+  assert.equal((await h.repo.readMap(MAP_B)).canvasItems, undefined, 'no picture in the target map');
+  await h.viewB.travel(false); await h.idle();
+  assert.deepEqual(JSON.parse(JSON.stringify((await h.repo.readMap(MAP_A)).canvasItems)), before, 'undo restores the link');
 });
 
 test('A3 cross-map cut: with no annotated image there is no image Notice', async () => {

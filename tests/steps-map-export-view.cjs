@@ -649,6 +649,55 @@ test('annotated image (P3a): exported as a plain picture, with no title bar, pil
   assert.doesNotMatch(svg, /SECRET|Annotated image|map-pin/);
 });
 
+test('image root (finding 11): a very long bar title stays on one line inside the 44 px bar and ends in an ellipsis; a short one and an ordinary card are unchanged', async () => {
+  const h = await harness();
+  const LONG = 'A very long title for the picture\'s root topic that goes on and on well past the width of the bar and then some more words';
+  const root = h.view.cardEls.get(h.root.id);
+  Object.assign(root, { offsetLeft: 500, offsetTop: 356, offsetWidth: 300, offsetHeight: 44 });
+  root.addClass('is-image-root');
+  const titleEl = root.children.find(c => c.classes.includes('vam-card-title'));
+  titleEl.text = LONG; titleEl.textContent = LONG;
+  const titleOf = (scene, id) => scene.cards.find(c => c.x === 500 && c.y === 356);
+  let { scene } = await h.view.collectExportScene(() => true);
+  let bar = titleOf(scene);
+  assert.equal(bar.title.length, 1, 'one line');
+  assert.ok(String(bar.title[0]).endsWith('…'), `ends in an ellipsis: ${bar.title[0]}`);
+  assert.ok(LONG.startsWith(String(bar.title[0]).slice(0, -1).trimEnd()), 'the start of the title, cut');
+  assert.ok(String(bar.title[0]).length * 7 <= 300 - 28 + 7, 'within the bar width');
+  const svg = ex.buildMapSvg(scene);
+  assert.equal((svg.match(/<text[^>]*>A very long title/g) ?? []).length, 1, 'one text line in the SVG');
+  titleEl.text = 'Short'; titleEl.textContent = 'Short';
+  ({ scene } = await h.view.collectExportScene(() => true));
+  assert.deepEqual(JSON.parse(JSON.stringify(titleOf(scene).title)), ['Short']);
+  assert.deepEqual(JSON.parse(JSON.stringify(ex.oneLineTitle('中文標題很長很長很長很長', 80))), ['中文標題很…'].map(x => x), 'wide characters count 13');
+  assert.ok(ex.wrapText(LONG, 272).length > 1, 'the same title wraps on an ordinary card');
+});
+
+test('image root: the bar at the picture\'s full width, the picture and the dashed line to a part lie inside the exported area, and the part line is drawn dashed', async () => {
+  const h = await harness();
+  const root = h.view.cardEls.get(h.root.id);
+  Object.assign(root, { offsetLeft: 500, offsetTop: 356, offsetWidth: 720, offsetHeight: 44 });
+  const part = h.view.cardEls.get(h.child.id);
+  Object.assign(part, { offsetLeft: 700, offsetTop: 1000, offsetWidth: 280, offsetHeight: 60 });
+  h.view.map.canvasItems = [{ id: 'ai1', kind: 'annotated-image', path: `${MEDIA}/free.png`, x: 500, y: 400, w: 720, h: 480, topicId: h.root.id, anchors: [] }];
+  const dashed = element('path');
+  dashed.tagName = 'path'; dashed.attrs = { d: 'M 860 880 L 840 1000', class: 'vam-edge vam-image-part-line' };
+  dashed.getAttribute = n => dashed.attrs[n] ?? null; dashed.computed = style({ stroke: 'rgb(100, 100, 100)', display: 'inline' });
+  dashed.getBBox = () => ({ x: 840, y: 880, width: 20, height: 120 });
+  h.view.edgesEl.children.push(dashed);
+  const { scene } = await h.view.collectExportScene(() => true);
+  const inside = (x, y) => x >= scene.x && x <= scene.x + scene.width && y >= scene.y && y <= scene.y + scene.height;
+  const bar = scene.cards.find(c => c.title.join('') === 'Root');
+  assert.deepEqual([bar.x, bar.w, bar.h, bar.y + bar.h], [500, 720, 44, 400], 'the bar is as wide as the picture and stands on its top edge');
+  for (const [x, y] of [[500, 356], [1220, 356], [500, 880], [1220, 880], [860, 880], [840, 1000], [980, 1060]]) assert.ok(inside(x, y), `(${x}, ${y}) is inside the exported area`);
+  assert.deepEqual([scene.images.find(i => i.w === 720).x, scene.images.find(i => i.w === 720).y], [500, 400]);
+  const line = scene.edges.find(e => e.d === 'M 860 880 L 840 1000');
+  assert.ok(line, 'the part line is exported');
+  assert.equal(line.dashed, true);
+  assert.match(ex.buildMapSvg(scene), /d="M 860 880 L 840 1000" fill="none"[^>]*stroke-dasharray="5 4"/);
+  assert.equal(scene.edges.filter(e => e.dashed).length, 1, 'the ordinary lines stay solid');
+});
+
 test('default attachment setting (vault root): saving to the Vault writes into the map folder\'s Attachments, a second save gets " 1"', async () => {
   const h = await harness({ attachmentSetting: '' });
   const folder = `${TOPICS}/map-x/Attachments`;

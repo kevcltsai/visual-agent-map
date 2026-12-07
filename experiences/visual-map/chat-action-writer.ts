@@ -4,6 +4,7 @@ import {
   anchorRelationAllowed,
   ANCHOR_LIMIT,
   findAnnotatedImage,
+  isAnnotatedImage,
   isImage2dAnchor,
   updateAnchor,
   type AnchorRelation,
@@ -19,6 +20,7 @@ import { saveLivingConfig, type LivingConfigSave } from "./living-node-runtime";
 import { promptSourceLinks } from "./prompt-run";
 import { livingSaveReason } from "./living-node-trial-reason";
 import { errorMessage } from "../../core/error-message";
+import { BRIEF_MAX_CHARS } from "../../core/map-chat-plan";
 import {
   canParent,
   clone,
@@ -33,6 +35,7 @@ import { readKnowledgeRefs } from "./knowledge-refs";
 import { ringMemberIds } from "../../map-layout-text";
 import { isTopicMarker } from "../../topic-markers";
 import { ringMembers } from "./image-ring";
+import { imageRoots } from "./image-root";
 import { type Note, type NotePatch, topicAppearanceValues, type TopicAppearanceChange } from "../../repository";
 import { intakeAiMarkdown, intakeAiMarkdownChecked } from "../../ai/markdown-intake";
 import { guardEditedRange, guardGivenMedia } from "../../ai/markdown-neutralize";
@@ -88,6 +91,8 @@ export interface ChatRun {
   ringImages?: Set<string>;
   /** Per picture with a ring made in this reply: whether it had ring members before the reply, and the members added. */
   ringAdded?: Map<string, { hadRing: boolean; topicIds: string[] }>;
+  /** The message this reply answers, in the user's own words: the purpose kept on a picture's root topic. */
+  message?: string;
   /** A card was (or may have been) written without rebuilding the derived data; one rebuild at the end of the reply does it. */
   ownershipDirty?: boolean;
   /** True for a held batch (five cards or more): its cards leave the derived data to the one rebuild at the end. */
@@ -383,6 +388,15 @@ export class ChatActionWriter {
           if (action.ref) run.refs.set(action.ref, made.id);
           return done;
         }
+        const items = this.map.canvasItems ?? [];
+        const image = action.imageId ? findAnnotatedImage(items, action.imageId) : undefined;
+        if (action.imageId && !image) return skipped("ui.map_chat_skip_image_gone");
+        const roots = imageRoots(items, this.map.nodes);
+        // A picture stands for one topic: one that got its root since the message was sent keeps it.
+        if (image && roots.has(image.id)) return skipped("ui.map_chat_skip_topic_changed");
+        // A child of a picture's root is a part: it is placed around the picture when the reply ends.
+        const ringOf = parent ? [...roots].find(([, rootId]) => rootId === parent.id)?.[0] : undefined;
+        const hadRing = ringMembers(items, this.map.nodes).some(member => member.imageId === (image?.id ?? ringOf));
         const before = new Set(this.map.nodes.map(item => item.id));
         // The derived data (every map is read for it) is rebuilt once, when the reply ends, not after each card; marked first so
         // a card that was written before the action failed is covered too.
@@ -398,13 +412,37 @@ export class ChatActionWriter {
           false,
           { leaning: action.leaning, strength: action.strength },
           action.summary === undefined ? undefined : guardGivenMedia(action.summary, given),
-          action.question === undefined ? undefined : guardGivenMedia(action.question, given)
+          // A picture's purpose is the user's own message, never text the model wrote after looking at the picture.
+          image
+            ? run.message?.trim().slice(0, BRIEF_MAX_CHARS)
+            : action.question === undefined
+              ? undefined
+              : guardGivenMedia(action.question, given)
         );
         const created = this.map?.nodes.find(item => !before.has(item.id));
         if (!created) return skipped("ui.map_chat_skip_unavailable");
         run.created.push(created.id);
         run.notes?.add(created.id);
         if (action.ref) run.refs.set(action.ref, created.id);
+        if (image)
+          await this.ports.mapChange(map => {
+            map.canvasItems = (map.canvasItems ?? []).map(item => {
+              if (!isAnnotatedImage(item) || item.id !== image.id) return item;
+              // `relations` stays after `topicId`, the order Map.md is read back in: another order looks like an outside edit and clears the undo history.
+              const { relations, ...head } = item;
+              return { ...head, topicId: created.id, ...(relations ? { relations } : {}) };
+            });
+          }, false);
+        const ringId = image?.id ?? ringOf;
+        if (ringId) {
+          (run.ringImages ??= new Set()).add(ringId);
+          const added = ((run.ringAdded ??= new Map()).get(ringId) ?? { hadRing, topicIds: [] }) as {
+            hadRing: boolean;
+            topicIds: string[];
+          };
+          if (!image) added.topicIds.push(created.id);
+          run.ringAdded.set(ringId, added);
+        }
         return done;
       }
       case "configure_ai_card": {

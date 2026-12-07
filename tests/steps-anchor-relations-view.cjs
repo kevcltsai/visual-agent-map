@@ -272,7 +272,7 @@ test('counter-example P4: a line that is not a ring line keeps the curve (same p
 
 test('P4 ring line: moving the picture moves the straight line with it (the preview uses the moved picture, not the stored one)', () => {
   const h = ringHarness([rel('supports', 'p1', 'a', { ring: true })]);
-  const group = h.view.groupDragEdges(new Map([['a', h.view.cardEls.get('a')]]), 'img1');
+  const group = h.view.groupDragEdges(new Map([['a', h.view.cardEls.get('a')]]), new Set(['img1']));
   group.update(0, 0);
   assert.equal(h.pathOf(KEY('img1', 'p1', 'a')).attrs.d, geometry.pointToBoxStraightPathData({ x: 200, y: 650 }, { x: 400, y: 0, width: 280, height: 100 }, 'top', true));
   // The picture and the card move 1000 down together: still "top", still straight.
@@ -326,6 +326,27 @@ test('counter-example A11: selection and hover at once emphasise both; a hovered
   assert.ok(m.view.selection.state.multiSelectMode && m.view.selection.state.multiSelected.size === 2);
   m.view.syncRelationClasses();
   assert.deepEqual([state(m, KEY('img1', 'p1', 'a')), state(m, KEY('img1', 'p2', 'b')), state(m, KEY('img1', 'p1', 'root'))], ['R-', 'R-', '-D']);
+});
+
+test('image root: selecting (or hovering) the root keeps the lines from its own picture fully visible; a part still stands out alone; a picture without a root still fades (finding 2)', () => {
+  const rooted = () => {
+    const h = harness({ relations: [rel('supports', 'p1', 'a', { ring: true }), rel('related', 'p2', 'b', { ring: true })] });
+    h.doc.canvasItems[0].topicId = 'root';
+    h.view.draw();
+    return h;
+  };
+  const A = KEY('img1', 'p1', 'a'), B = KEY('img1', 'p2', 'b');
+  const h = rooted();
+  h.view.selection.setSelected('root'); h.view.syncRelationClasses();
+  assert.deepEqual([state(h, A), state(h, B)], ['--', '--'], 'root selected: no line of its picture is faded');
+  h.view.selection.setSelected(null); h.view.hoverTopic = 'root'; h.view.syncRelationClasses();
+  assert.deepEqual([state(h, A), state(h, B)], ['--', '--'], 'root hovered');
+  h.view.hoverTopic = null; h.view.selection.setSelected('a'); h.view.syncRelationClasses();
+  assert.deepEqual([state(h, A), state(h, B)], ['R-', '-D'], 'a selected part: its own line stands out, the other part\'s line fades as before');
+  // A picture without a root is unchanged: selecting a card that is no part of it fades its lines.
+  const plain = harness({ relations: [rel('supports', 'p1', 'a', { ring: true })] });
+  plain.view.draw(); plain.view.selection.setSelected('root'); plain.view.syncRelationClasses();
+  assert.equal(state(plain, A), '-D', 'no root: the old rule');
 });
 
 test('A11 wiring: the real card events (mouseenter/leave, focusin) emphasise the lines like a selection does; a multi-select mode hover does too', () => {

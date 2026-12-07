@@ -74,6 +74,7 @@ import { runPlanStep } from "./core/steps/book-pipeline/run";
 import { runProofread } from "./core/steps/book-pipeline/proofread";
 import { runFindImages } from "./core/steps/book-pipeline/find-images";
 import { downloadPicture, runImageFitCheck } from "./core/steps/book-pipeline/image-fit-check";
+import { runImageSuitability, type ImageLook, type ImageSuitabilityRequest } from "./core/steps/image-suitability/step";
 import { createPictureFetch } from "./experiences/visual-map/picture-transport";
 import { runDrawDiagrams } from "./core/steps/book-pipeline/draw-diagrams";
 import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
@@ -3351,6 +3352,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     return prepared.parse(
       await this.runMarkdownContextAi(prepared, model, signal, undefined, true, false, undefined, run)
     );
+  }
+  /** The picture suitability check of a place_image: one small call with the picture attached (the caller has asked for the usage notice). A provider error rejects. */
+  checkImageSuitability(request: ImageSuitabilityRequest, run: { signal: AbortSignal }): Promise<ImageLook> {
+    return runImageSuitability(this.aiCalls, request, run);
   }
   private async runConfirmedMarkdownContextAi<Input, Output>(
     prepared: PreparedStep<Input, Output>,

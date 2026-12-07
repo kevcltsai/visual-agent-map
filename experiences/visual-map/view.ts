@@ -390,7 +390,7 @@ import {
   arrangeMapWithRings,
   arrangeNewBranchWithRings,
   ringTreeIds,
-  arrangeNewTreeWithText,
+  arrangeNewTreeWithRings,
   directionWithRings,
   ringImagesInTheWay,
   ringMemberIds,
@@ -400,6 +400,17 @@ import {
   type TextWidthOf
 } from "../../map-layout-text";
 import { canvasImageSpot, placeNewMember, ringMembers, ringSide, type Rect as RingRect } from "./image-ring";
+import {
+  applyImageRootConversion,
+  dockImageRoots,
+  imageOfRoot,
+  imageRootBar,
+  imageRootFollowers,
+  imageRootIndex,
+  imageRootTitle,
+  imageRoots,
+  planImageRootConversion
+} from "./image-root";
 import { neighborKey, type NavigationSide } from "../../layouts/navigation";
 import { sideFromOffset, sideFromTextBox } from "../../layouts/balanced";
 import { allowsBranchLayout, branchDirectionOf, cleanBranchLayouts, type BranchDirection } from "../../layouts/compose";
@@ -593,6 +604,7 @@ import {
 } from "../../core/map-chat-transcript";
 import { loadableImages } from "../../ui/image-candidates";
 import { ChatImageFinder, cleanImageTitle, newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
+import type { ImageLook } from "../../core/steps/image-suitability/step";
 import { planChainOf, type MapChatChainInterrupt } from "../../core/map-chat-chain";
 import {
   chatBasisFor,
@@ -1835,7 +1847,7 @@ export class VisualAgentMapView extends ItemView {
     preflight: block => this.chatImagePreflight(block),
     confirmUsage: model => this.plugin.confirmAiUsage(model, async () => undefined),
     searchImages: (query, model, signal) => this.plugin.searchImages(query, model, signal),
-    probe: (found, signal) => this.chatProbeImages(found, signal),
+    probe: (found, signal, minEdge) => this.chatProbeImages(found, signal, minEdge),
     usedImageKeys: () => this.imageKeysOfMap(),
     coverWanted: block => {
       const node = this.chatCoverTarget(block);
@@ -1844,8 +1856,9 @@ export class VisualAgentMapView extends ItemView {
     fetchBytes: url => this.chatFetchImage(url),
     write: (block, candidate, alive, cover) => this.chatPlaceImageNow(block, candidate, alive, cover),
     canvasModel: () => this.plugin.treeModelChoice().model,
-    canvasPreflight: block => this.chatCanvasImageRefusal(block),
+    canvasPreflight: (block, model) => this.chatCanvasImageRefusal(block) ?? this.chatCanvasLookRefusal(model),
     writeCanvas: (block, _candidate, file, alive) => this.chatCanvasImageWrite(block, file, alive),
+    lookAtCanvasImage: look => this.chatLookAtCanvasImage(look),
     added: (chat, blocks) => {
       for (const block of blocks) {
         chat.addImages(block);
@@ -2067,6 +2080,8 @@ export class VisualAgentMapView extends ItemView {
   /** A viewport write is already waiting in the queue; it reads the viewport when it runs, so later saves join it. */
   private viewportQueued = false;
   private edgeEls = new Map<string, SVGPathElement>();
+  /** The dashed line from a picture to each part of its root that has no anchor, by part id (redrawn with the edges). */
+  private partLineEls = new Map<string, { path: SVGPathElement; line: AnchorLine }>();
   /** The spine of each fishbone head on screen, keyed by the head's node id; a drag recomputes it. */
   private spineEls = new Map<string, SVGPathElement>();
   /** Evidence and prerequisite links on screen, keyed `from\0to\0kind`; a drag moves them with their cards. */
@@ -2132,7 +2147,9 @@ export class VisualAgentMapView extends ItemView {
   /** Card element per topic id, rebuilt on every render, so a selection change touches only the affected cards. */
   private cardEls = new Map<string, HTMLElement>();
   /** Rendered card height in canvas units (offsetHeight ignores zoom). A card not on screen yet gets the median of the rendered ones; undefined when nothing is rendered. */
-  private cardHeightOf = (id: string): number | undefined =>
+  private cardHeightOf = (id: string, roots?: ReadonlyMap<string, AnnotatedImageItem>): number | undefined =>
+    // An image root is its picture's title bar: one fixed height.
+    this.imageRootBox(id, this.map, roots)?.h ||
     // A card being folded or unfolded is laid out at the height it last had in its new state (a folded card shows a badge).
     (this.heightPin?.id === id ? this.heightPin.height : undefined) ||
     this.layoutCardHeightOf(id) ||
@@ -2146,6 +2163,43 @@ export class VisualAgentMapView extends ItemView {
       : medianHeight(
           this.inZoomTier() ? [...this.heightsSeen.values()] : [...this.cardEls.values()].map(card => card.offsetHeight)
         ));
+  /** Root topic id -> picture of the paint under way (one lookup per pass, not one per card); null outside a paint. */
+  private paintRoots: ReadonlyMap<string, AnnotatedImageItem> | null = null;
+  /** The image roots of a map: the paint's own lookup while one runs on this map, else built now. A pass over many cards builds it once and hands it on. */
+  private rootsOf(map: MapDocument | null = this.map): ReadonlyMap<string, AnnotatedImageItem> {
+    if (map && map === this.map && this.paintRoots) return this.paintRoots;
+    return map?.canvasItems?.length ? imageRootIndex(map.canvasItems, map.nodes) : new Map();
+  }
+  /** The box of an image root (its picture's title bar, from the picture; no width is stored on the card), or undefined for any other topic. */
+  private imageRootBox(
+    id: string,
+    map: MapDocument | null = this.map,
+    roots: ReadonlyMap<string, AnnotatedImageItem> = this.rootsOf(map)
+  ): RingRect | undefined {
+    const image = roots.get(id);
+    if (!image) return undefined;
+    const bar = imageRootBar(image);
+    return { x: bar.x, y: bar.y, w: bar.width, h: bar.height };
+  }
+  /** The drawn width of an image root (its picture's width); undefined for any other card (the stored width counts). */
+  private cardWidthOf = (id: string): number | undefined => this.imageRootBox(id)?.w;
+  /** A topic's box on the map: an image root is its bar, any other card its stored position and width and its measured height. */
+  private topicBox(
+    node: MapNode,
+    fallbackHeight: number = DEFAULT_CARD_HEIGHT,
+    map: MapDocument | null = this.map,
+    roots?: ReadonlyMap<string, AnnotatedImageItem>
+  ): RingRect {
+    const known = roots ?? this.rootsOf(map);
+    return (
+      this.imageRootBox(node.id, map, known) ?? {
+        x: node.x,
+        y: node.y,
+        w: node.width ?? CARD_WIDTH,
+        h: this.cardHeightOf(node.id, known) ?? node.height ?? fallbackHeight
+      }
+    );
+  }
   private inZoomTier(): boolean {
     return this.zoomTier === "overview" || this.zoomTier === "detail";
   }
@@ -2389,7 +2443,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** A branch became a top-level tree: it is laid out below the rest; a text block with followers inside it goes with it, as it would in Auto layout. */
   private arrangeTree(map: MapDocument, rootId: string, ids: Set<string>): void {
-    const out = arrangeNewTreeWithText(
+    const out = arrangeNewTreeWithRings(
       map.nodes,
       map.canvasItems ?? [],
       rootId,
@@ -2661,6 +2715,7 @@ export class VisualAgentMapView extends ItemView {
     this.paintBranchSize = branchSizeResolver(this.paintChildren);
     this.paintCardIndex = cardIndex(this.map.nodes);
     this.paintAnalysisRoles = analysisRoles(this.map.nodes);
+    this.paintRoots = this.rootsOf(this.map);
     this.paintBookStructure = { value: this.bookStructureNow() };
     this.paintBookModel = { value: this.bookModel() };
     this.pendingCardFits = fits;
@@ -2685,6 +2740,7 @@ export class VisualAgentMapView extends ItemView {
       this.paintChildren = null;
       this.paintCardIndex = null;
       this.paintAnalysisRoles = null;
+      this.paintRoots = null;
       this.paintBookStructure = null;
       this.paintBookModel = null;
       this.pendingCardFits = null;
@@ -3653,7 +3709,7 @@ export class VisualAgentMapView extends ItemView {
         );
         if (!revealed.size) return;
         this.pushFrom(copy, revealed);
-        if (cardsOverlapAny(copy.nodes, revealed, this.cardHeightOf)) this.arrangeAll(copy);
+        if (cardsOverlapAny(copy.nodes, revealed, this.cardHeightOf, this.cardWidthOf)) this.arrangeAll(copy);
       });
       this.searchOpen = { expanded: open, positions, signature: mapSignature(map) };
     }
@@ -5563,7 +5619,11 @@ export class VisualAgentMapView extends ItemView {
       this.map?.bookPipeline === undefined
         ? nodes.find(item => item.parentId === null && item.id !== node.id && this.isFinalQuestionId(item.id))
         : undefined;
-    const note = asked ? this.notes.get(asked.id) : undefined;
+    const note = asked
+      ? this.notes.get(asked.id)
+      : this.map?.bookPipeline === undefined
+        ? this.imagePurposeAbove(node)
+        : undefined;
     return {
       ...(path.length ? { path } : {}),
       ...(siblings.length ? { siblings } : {}),
@@ -6358,11 +6418,12 @@ export class VisualAgentMapView extends ItemView {
     // A ring card is judged by its ring (below); every other card by the old rule.
     const members = ringMemberIds(map.nodes, items);
     const plain = members.size ? new Set([...resized].filter(id => !members.has(id))) : resized;
-    if (plain.size && cardsOverlapAny(map.nodes, plain, this.cardHeightOf)) {
+    if (plain.size && cardsOverlapAny(map.nodes, plain, this.cardHeightOf, this.cardWidthOf)) {
       // Where cards are placed locally, only what a grown card covers (and the siblings after it) is pushed.
       if (this.placesLocally(map)) this.pushFrom(map, plain);
       // A card that still covers another (a card under its own parent, a push that found no sibling to move) falls back to the whole layout.
-      if (!this.placesLocally(map) || cardsOverlapAny(map.nodes, plain, this.cardHeightOf)) this.arrangeAll(map);
+      if (!this.placesLocally(map) || cardsOverlapAny(map.nodes, plain, this.cardHeightOf, this.cardWidthOf))
+        this.arrangeAll(map);
       return true;
     }
     if (!members.size) return false;
@@ -9610,17 +9671,16 @@ export class VisualAgentMapView extends ItemView {
           y: Math.max(...kids.map(kid => kid.y + (this.cardHeightOf(kid.id) ?? DEFAULT_CARD_HEIGHT))) - parent!.y + 24
         }
       : null;
-    const at = { x: below?.x ?? (parent?.width ?? CARD_WIDTH) + 40, y: (below?.y ?? 0) + siblings * 90 };
+    const at = {
+      x: below?.x ?? (parent ? this.topicBox(parent).w : CARD_WIDTH) + 40,
+      y: (below?.y ?? 0) + siblings * 90
+    };
     if (parent) {
       // Then down, past whatever card or reference it would cover (a reference counts as 260×60, its widest).
       const byId = new Map(shown.map(node => [node.id, node]));
+      const roots = this.rootsOf(map);
       const boxes = [
-        ...shown.map(node => ({
-          x: node.x,
-          y: node.y,
-          w: node.width ?? CARD_WIDTH,
-          h: this.cardHeightOf(node.id) ?? DEFAULT_CARD_HEIGHT
-        })),
+        ...shown.map(node => this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)),
         ...visibleKnowledgeRefs(map).flatMap(item => {
           const owner = byId.get(item.parentId);
           return owner ? [{ x: owner.x + item.x, y: owner.y + item.y, w: 260, h: 60 }] : [];
@@ -9694,6 +9754,7 @@ export class VisualAgentMapView extends ItemView {
     layer?.setAttr("role", "group");
     layer?.setAttr("aria-label", t("ui.canvas_images_group"));
     this.canvasImageEls = new Map();
+    const rooted = this.map ? imageRoots(items, this.map.nodes) : null;
     for (const item of items) {
       if ((item.kind !== "image" && !isAnnotatedImage(item)) || !layer) continue;
       const image = item as ImageItem | AnnotatedImageItem,
@@ -9714,7 +9775,8 @@ export class VisualAgentMapView extends ItemView {
       el.style.height = `${image.h}px`;
       const file = this.app.vault.getAbstractFileByPath(image.path);
       const source = file instanceof TFile ? this.app.vault.getResourcePath?.(file) : undefined;
-      if (annotated) this.renderAnnotatedBar(el, annotated, name);
+      // A picture with a root topic has its title bar in the root's card (renderNode); only one without keeps this bar.
+      if (annotated && !rooted?.has(annotated.id)) this.renderAnnotatedBar(el, annotated, name);
       let picture: HTMLElement | null = null;
       const placeholder = (): void => {
         // An annotated image keeps its title bar (and handle) when the picture is missing.
@@ -10012,6 +10074,10 @@ export class VisualAgentMapView extends ItemView {
     const preview = this.previewAnchorsOf(image.id);
     const moves = this.previewMovesOf(image);
     el.querySelector(".vam-annotated-count")?.setText(this.annotatedCountText(image));
+    // An image root's card carries the count instead of the old bar.
+    const rootId = this.map ? imageRoots(this.map.canvasItems ?? [], this.map.nodes).get(image.id) : undefined;
+    if (rootId !== undefined)
+      this.cardEls.get(rootId)?.querySelector(".vam-annotated-count")?.setText(this.annotatedCountText(image));
     el.setAttr("aria-label", this.annotatedLabel(image, name));
     if (!preview.length && !moves.length) return;
     // Numbers only, clamped to the picture.
@@ -10419,7 +10485,16 @@ export class VisualAgentMapView extends ItemView {
     const mark = this.history.mark();
     await this.mapChangeSnapshots(
       map => {
-        if (added) map.nodes.push(added);
+        if (added) {
+          // A picture with a root takes its new part under the root; without one the topic stays top-level, as before.
+          const rootId = imageRoots(map.canvasItems ?? [], map.nodes).get(imageId);
+          const root = rootId === undefined ? undefined : map.nodes.find(n => n.id === rootId);
+          if (root) {
+            added.parentId = root.id;
+            root.collapsed = false;
+          }
+          map.nodes.push(added);
+        }
         let items = addAnchor(map.canvasItems ?? [], imageId, {
           id: anchorId,
           at: { kind: "image-2d", x: at.x, y: at.y },
@@ -10507,14 +10582,10 @@ export class VisualAgentMapView extends ItemView {
     const shown = visibleNodes(map.nodes);
     const shownIds = new Set(shown.map(node => node.id));
     const hidden = supersededAimNodeIds(map);
+    const roots = this.rootsOf(map);
     for (const node of shown) {
       if (keep.has(node.id) || hidden.has(node.id)) continue;
-      out.push({
-        x: node.x,
-        y: node.y,
-        w: node.width ?? CARD_WIDTH,
-        h: this.cardHeightOf(node.id) ?? node.height ?? DEFAULT_CARD_HEIGHT
-      });
+      out.push(this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots));
     }
     for (const item of map.canvasItems ?? []) {
       if (item.kind === "text") {
@@ -10573,6 +10644,10 @@ export class VisualAgentMapView extends ItemView {
     pill.createSpan({ text: t("ui.annotated_image_pill") });
     bar.createSpan({ text: image.note || name, cls: "vam-annotated-note" });
     bar.createSpan({ text: this.annotatedCountText(image), cls: "vam-annotated-count" });
+    this.renderShowAllAnchors(bar, image);
+  }
+  /** The "show all" button of a picture whose anchors are hidden, in its title bar (the old bar, or the root card's). */
+  private renderShowAllAnchors(bar: HTMLElement, image: AnnotatedImageItem): void {
     if (!this.hiddenAnchors?.size) return;
     const hidden = anchorHiddenTopicIds(
       this.map?.canvasItems ?? [],
@@ -10670,6 +10745,12 @@ export class VisualAgentMapView extends ItemView {
       menu.addItem(item =>
         writes(item.setTitle(t("ui.annotated_image_edit_note")).setIcon("pencil"), () => this.editImageNote(annotated))
       );
+      if (this.canMakeImageRoot(id))
+        menu.addItem(item =>
+          writes(item.setTitle(t("ui.annotated_image_make_root")).setIcon("network"), () =>
+            this.enqueue(() => this.makeImageRoot(id))
+          )
+        );
       const anchors = annotated.anchors.length;
       const make = (window as { createFragment?: typeof createFragment }).createFragment;
       menu.addItem(item => {
@@ -10749,6 +10830,147 @@ export class VisualAgentMapView extends ItemView {
     new ImageNoteModal(this.app, "convert", "", note =>
       this.enqueue(() => this.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note)))
     ).open();
+  }
+  /** A map that lets a picture become a root topic: an ordinary managed map, not an AIM or argument map, not presenting, not locked by a picture-book run. */
+  private imageRootAllowed(): boolean {
+    const map = this.map;
+    return (
+      !!map &&
+      !this.presentation &&
+      !map.aim &&
+      map.argumentMap === undefined &&
+      // A reply being staged changes the map in memory and its flush compares Map.md with its start: no picture write goes in between.
+      !this.chatMapBatch?.on &&
+      !this.bookLock().structure &&
+      isManagedMapPath(this.plugin.settings, this.path)
+    );
+  }
+  /** Whether the menu offers "make this picture the root topic": the map allows it and the picture can convert (see {@link planImageRootConversion}). */
+  private canMakeImageRoot(imageId: string): boolean {
+    const map = this.map;
+    return (
+      !!map &&
+      this.imageRootAllowed() &&
+      planImageRootConversion(map.canvasItems ?? [], map.nodes, imageId).kind !== "none"
+    );
+  }
+  /**
+   * Makes the picture's parts hang under a root topic, as one undo step: several parentless ring parts get a new root (its note is
+   * made in the same step), parts under one parent make that parent the root (no new card). The root's title is the picture's
+   * note, or the map's name for a web-search note, and its name field opens at once. No AI call. A failure leaves neither a note
+   * nor a changed map. Planned again inside the write, where nothing else can change the map.
+   */
+  private async makeImageRoot(imageId: string): Promise<void> {
+    const map = this.map;
+    if (!map || !this.imageRootAllowed() || !this.canEditCanvasItems()) return;
+    const plan = planImageRootConversion(map.canvasItems ?? [], map.nodes, imageId);
+    if (plan.kind === "none") return;
+    const mapPath = this.path,
+      mapId = map.id;
+    let card: PendingCard | null = null;
+    if (plan.kind === "create") {
+      const image = findAnnotatedImage(map.canvasItems ?? [], imageId);
+      const model = await this.imageRootModel(map);
+      if (!image || !this.map || this.path !== mapPath || this.map.id !== mapId) return;
+      const title =
+        sanitizeGeneratedTitle(imageRootTitle(image.note, map.title)).trim() ||
+        uniqueDefaultName(
+          t("ui.new_topic"),
+          map.nodes.map(item => this.notes.get(item.id)?.title ?? "")
+        );
+      const parent = map.nodes.find(n => !n.parentId) ?? null;
+      const modelSource: ModelSource = parent ? "inherited" : "workspace";
+      const initial: NewNoteInitial = { researchMode: "research" };
+      const shown = this.plugin.repo.previewNote(title, model, map, mapPath, modelSource, initial, new Set());
+      card = { node: shown.node, title, model, modelSource, initial };
+      this.notes.set(
+        shown.node.id,
+        await this.plugin.repo.noteFromContent(shown.node.path, shown.content, {
+          ...map,
+          nodes: [...map.nodes, shown.node]
+        })
+      );
+      this.inlineName = { target: "card", id: shown.node.id, draft: title, fresh: true, created: true };
+    }
+    const made = card;
+    try {
+      await this.mapChangeSnapshots(
+        written => {
+          if (written.id !== mapId) throw new Error("changed-target");
+          const fresh = planImageRootConversion(written.canvasItems ?? [], written.nodes, imageId);
+          if (fresh.kind !== plan.kind) throw new Error("changed-target");
+          if (made) written.nodes.push(made.node);
+          const out = applyImageRootConversion(written.canvasItems ?? [], written.nodes, fresh, made?.node.id);
+          written.canvasItems = out.items;
+          written.nodes = out.nodes;
+          // The parts already stand around the picture; only the root card goes onto it. Parts that hang under an existing
+          // parent are placed only when they are in the way, and the picture grows only when the ring does not fit without.
+          const only = new Set([imageId]);
+          if (fresh.kind === "adopt") this.settleAdoptedRing(written, only);
+          else written.nodes = dockImageRoots(written.nodes, written.canvasItems ?? [], only);
+        },
+        true,
+        [],
+        undefined,
+        undefined,
+        made ? [made] : []
+      );
+    } catch (error) {
+      // A failure after the write (the derived-data rebuild) leaves the root saved: its note and name field stay.
+      if (made && !this.map?.nodes.some(n => n.id === made.node.id)) {
+        this.notes.delete(made.node.id);
+        if (this.inlineName?.id === made.node.id) this.inlineName = null;
+      }
+      throw error;
+    }
+    if (made && this.inlineName?.id === made.node.id) {
+      this.inlineName.createdStep = this.history.undoEntry;
+      this.focusInlineName();
+    }
+    // An existing parent became the root: its parts were laid out again and may stand outside the view.
+    if (plan.kind === "adopt" && this.map?.id === mapId && this.path === mapPath) this.showImageRing(imageId);
+  }
+  /** Brings a picture, its root bar and its parts into view, with the same framing a reply's ring gets (`fitCards`); the view stays where it is when all of them are already visible. */
+  private showImageRing(imageId: string): void {
+    const map = this.map;
+    const image = map ? findAnnotatedImage(map.canvasItems ?? [], imageId) : undefined;
+    const rootId = image?.topicId;
+    if (!map || !image || rootId === undefined || !this.viewportEl) return;
+    const ids = new Set(map.nodes.filter(node => node.id === rootId || node.parentId === rootId).map(node => node.id));
+    const roots = this.rootsOf(map);
+    const boxes = [
+      { x: image.x, y: image.y, w: image.w, h: image.h },
+      ...map.nodes.filter(node => ids.has(node.id)).map(node => this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots))
+    ];
+    const size = { width: this.viewportEl.clientWidth, height: this.viewportEl.clientHeight };
+    if (anyBoxOffscreen(boxes, map.viewport, size)) this.fitCards(ids);
+  }
+  /** After a parent became a picture's root: dock its card; solve the ring only if its parts are in the way, enlarging the picture only if the ring is still in the way at its own size. */
+  private settleAdoptedRing(map: MapDocument, only: ReadonlySet<string>): void {
+    map.nodes = dockImageRoots(map.nodes, map.canvasItems ?? [], only);
+    const inTheWay = (): boolean =>
+      ringImagesInTheWay(
+        map.nodes,
+        map.canvasItems ?? [],
+        this.cardHeightOf,
+        this.textWidthOf,
+        { images: only },
+        supersededAimNodeIds(map)
+      ).size > 0;
+    if (!inTheWay()) return;
+    const { nodes, canvasItems } = map;
+    this.solveRingsIn(map, { imageIds: only });
+    if (!inTheWay()) return;
+    map.nodes = nodes;
+    map.canvasItems = canvasItems;
+    this.solveRingsIn(map, { imageIds: only, enlarge: true });
+  }
+  /** The model a new root note starts with: that of the map's first top-level topic, as for a topic made by an anchor. */
+  private async imageRootModel(map: MapDocument): Promise<string> {
+    const parent = map.nodes.find(n => !n.parentId) ?? null;
+    return parent
+      ? (await this.plugin.repo.resolveTopicModel(parent.path, map)).model
+      : this.plugin.currentModelChoice().model;
   }
   private editImageNote(image: AnnotatedImageItem): void {
     if (!this.canEditCanvasItems()) return;
@@ -12159,7 +12381,20 @@ export class VisualAgentMapView extends ItemView {
         width = from.w,
         done = false;
       // A picture with a ring takes its cards, branches, text blocks and lines along on screen.
-      const ring = !resize && isAnnotatedImage(image) ? this.ringDragPreview(image.id) : null;
+      const ring = !resize && isAnnotatedImage(image) ? this.ringDragPreview({ images: [image.id] }) : null;
+      // The root's bar is as wide as the picture, also while the picture is being resized.
+      const rootId =
+        isAnnotatedImage(image) && this.map
+          ? imageRoots(this.map.canvasItems ?? [], this.map.nodes).get(image.id)
+          : undefined;
+      const rootEl = resize && rootId !== undefined ? this.cardEls.get(rootId) : undefined;
+      // Its own parent line and the lines to its parts follow the picture's size.
+      const rootLines =
+        rootEl && rootId !== undefined && isAnnotatedImage(image)
+          ? this.groupDragEdges(new Map([[rootId, rootEl]]), undefined, image)
+          : null;
+      // The lines from its anchors to their cards follow the size too (a picture with a root or without one).
+      const anchorLines = resize && isAnnotatedImage(image) ? this.resizeAnchorLines(image) : null;
       el.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
         dx = (e.clientX - start.x) / zoom;
@@ -12169,6 +12404,9 @@ export class VisualAgentMapView extends ItemView {
           width = Math.max(from.w + dx, IMAGE_MIN_SIZE, IMAGE_MIN_SIZE / ratio);
           el.style.width = `${width}px`;
           el.style.height = `${width * ratio}px`;
+          if (rootEl) rootEl.style.width = `${width}px`;
+          rootLines?.update(0, 0, width);
+          anchorLines?.update(width);
         } else {
           el.style.left = `${from.x + dx}px`;
           el.style.top = `${from.y + dy}px`;
@@ -12187,6 +12425,9 @@ export class VisualAgentMapView extends ItemView {
         el.style.top = `${from.y}px`;
         el.style.width = `${from.w}px`;
         el.style.height = `${from.h}px`;
+        if (rootEl) rootEl.style.width = `${from.w}px`;
+        rootLines?.update(0, 0);
+        anchorLines?.update(from.w);
         ring?.update(0, 0);
         if (ring) this.syncDependencyHighlight();
       };
@@ -12215,30 +12456,79 @@ export class VisualAgentMapView extends ItemView {
     });
     handle.addEventListener("pointerdown", event => begin(event, true));
   }
+  /** While a picture is resized: puts the anchor lines at the anchors of the picture's live width (`update(from.w)` puts them back). Null when it has none drawn. */
+  private resizeAnchorLines(image: AnnotatedImageItem): { update: (width: number) => void } | null {
+    const lines = [...this.anchorLinks]
+      .filter(([, line]) => line.imageId === image.id)
+      .flatMap(([key, line]) => {
+        const el = this.lineEndEl(line.topicId);
+        return el ? [{ key, line, box: boxOf(el) }] : [];
+      });
+    if (!lines.length) return null;
+    return {
+      update: width => {
+        const scale = width / image.w;
+        for (const { key, line, box } of lines) {
+          const point = {
+            x: image.x + (line.point.x - image.x) * scale,
+            y: image.y + (line.point.y - image.y) * scale
+          };
+          this.placeAnchorLine(
+            key,
+            {
+              ...line,
+              point,
+              ...(line.image ? { image: { ...line.image, w: image.w * scale, h: image.h * scale } } : {})
+            },
+            box
+          );
+        }
+      }
+    };
+  }
   /**
-   * What follows a picture on screen while it is dragged: the cards of its ring and their branches, the text blocks under them,
-   * the tree edges and the anchor lines. `update(0, 0)` puts everything back. Null when the picture has no ring.
+   * What follows the dragged things on screen: the cards of their pictures' rings and branches (an inner picture and its ring too, at any
+   * depth), the pictures, the text blocks under them, the tree edges and the anchor lines. `seeds` are a picture, or the picked cards of a
+   * group. `update(0, 0)` puts everything back. Null when nothing but the seeds moves (a map without a root or ring: the caller moves its own).
    */
-  private ringDragPreview(imageId: string): { update: (dx: number, dy: number) => void } | null {
+  private ringDragPreview(seeds: {
+    topics?: readonly string[];
+    images?: readonly string[];
+  }): { update: (dx: number, dy: number) => void } | null {
     const map = this.map;
     if (!map) return null;
-    const moving = this.ringFollowers(map, imageId);
-    if (!moving.size) return null;
+    const follow = this.pictureFollowers(map, seeds);
+    const seedTopics = new Set(seeds.topics ?? []);
+    if (follow.images.size <= (seeds.images?.length ?? 0) && [...follow.topics].every(id => seedTopics.has(id)))
+      return null;
+    const moving = follow.topics;
+    const stay = this.textsStay(map, follow.images, seedTopics);
     const group = new Map<string, HTMLElement>();
     const origins = new Map<string, { x: number; y: number }>();
+    const roots = this.rootsOf(map);
     for (const node of map.nodes) {
       const el = moving.has(node.id) ? this.cardEls.get(node.id) : undefined;
       if (!el) continue;
       group.set(node.id, el);
-      origins.set(node.id, { x: node.x, y: node.y });
+      const box = this.imageRootBox(node.id, map, roots);
+      origins.set(node.id, { x: box?.x ?? node.x, y: box?.y ?? node.y });
     }
     const texts: { el: HTMLElement; x: number; y: number }[] = [];
+    const pictures: { el: HTMLElement; x: number; y: number }[] = [];
     for (const item of map.canvasItems ?? []) {
-      if (item.kind !== "text" || !moving.has((item as TextItem).parentId as string)) continue;
-      const el = this.textEls.get((item as TextItem).id);
-      if (el) texts.push({ el, x: (item as TextItem).x, y: (item as TextItem).y });
+      if (
+        item.kind === "text" &&
+        moving.has((item as TextItem).parentId as string) &&
+        !stay.has((item as TextItem).parentId as string)
+      ) {
+        const el = this.textEls.get((item as TextItem).id);
+        if (el) texts.push({ el, x: (item as TextItem).x, y: (item as TextItem).y });
+      } else if (isAnnotatedImage(item) && follow.images.has(item.id)) {
+        const el = this.canvasImageEls.get(item.id);
+        if (el) pictures.push({ el, x: item.x, y: item.y });
+      }
     }
-    const edges = this.groupDragEdges(group, imageId);
+    const edges = this.groupDragEdges(group, follow.images);
     return {
       update: (dx, dy) => {
         for (const [id, el] of group) {
@@ -12249,6 +12539,10 @@ export class VisualAgentMapView extends ItemView {
         for (const text of texts) {
           text.el.style.left = `${text.x + dx}px`;
           text.el.style.top = `${text.y + dy}px`;
+        }
+        for (const picture of pictures) {
+          picture.el.style.left = `${picture.x + dx}px`;
+          picture.el.style.top = `${picture.y + dy}px`;
         }
         edges.update(dx, dy);
       }
@@ -12277,30 +12571,66 @@ export class VisualAgentMapView extends ItemView {
       after?.(map);
     }, false);
   }
-  /** The topics of a picture's ring and everything below them (folded branches too): what moves with the picture. */
-  private ringFollowers(map: MapDocument, imageId: string): Set<string> {
-    const out = new Set<string>();
-    for (const member of ringMembers(map.canvasItems ?? [], map.nodes)) {
-      if (member.imageId !== imageId) continue;
-      out.add(member.topicId);
-      for (const id of descendants(map.nodes, member.topicId)) out.add(id);
+  /**
+   * What moves with the given topics and pictures (see {@link imageRootFollowers}): a picture takes its root, ring and every branch
+   * below them, an inner picture included at any depth; a topic that is a picture's root takes the picture. A plain card moves alone.
+   */
+  private pictureFollowers(
+    map: MapDocument,
+    seeds: { topics?: Iterable<string>; images?: Iterable<string> }
+  ): { topics: Set<string>; images: Set<string> } {
+    const items = map.canvasItems ?? [];
+    const roots = imageRoots(items, map.nodes);
+    const members = new Map<string, string[]>();
+    for (const member of ringMembers(items, map.nodes)) {
+      const list = members.get(member.imageId);
+      if (list) list.push(member.topicId);
+      else members.set(member.imageId, [member.topicId]);
     }
-    return out;
+    const pictures = items
+      .filter(isAnnotatedImage)
+      .map(item => ({ id: item.id, root: roots.get(item.id), members: members.get(item.id) }));
+    return imageRootFollowers(pictures, id => descendants(map.nodes, id), seeds);
   }
-  /** Moves an image by (dx, dy) in map units; a picture with a ring takes its cards, their branches and the text blocks under them along. */
+  /** The dragged topics whose text blocks stay put: a picked card that no picture carries (a card moves alone; a part moving with its picture takes its blocks). */
+  private textsStay(map: MapDocument, images: ReadonlySet<string>, seedTopics: ReadonlySet<string>): Set<string> {
+    const carried = images.size ? this.pictureFollowers(map, { images }).topics : new Set<string>();
+    return new Set([...seedTopics].filter(id => !carried.has(id)));
+  }
+  /**
+   * Moves what `follow` names by (dx, dy) on the map itself: the topics, the pictures, the text blocks under the topics, then docks the
+   * roots on their pictures. `done` are the topics, pictures and blocks the caller has moved already, so nothing moves twice.
+   */
+  private shiftFollowers(
+    map: MapDocument,
+    follow: { topics: ReadonlySet<string>; images: ReadonlySet<string> },
+    dx: number,
+    dy: number,
+    done: { topics?: ReadonlySet<string>; images?: ReadonlySet<string>; texts?: ReadonlySet<string> } = {}
+  ): void {
+    if (!follow.topics.size && !follow.images.size) return;
+    map.nodes = map.nodes.map(node =>
+      follow.topics.has(node.id) && !done.topics?.has(node.id) ? { ...node, x: node.x + dx, y: node.y + dy } : node
+    );
+    map.canvasItems = (map.canvasItems ?? []).map(item => {
+      if (isAnnotatedImage(item) && follow.images.has(item.id) && !done.images?.has(item.id))
+        return { ...item, x: item.x + dx, y: item.y + dy };
+      const parent = item.kind === "text" ? ((item as TextItem).parentId as string) : undefined;
+      return parent !== undefined && follow.topics.has(parent) && !done.texts?.has(parent)
+        ? { ...(item as TextItem), x: (item as TextItem).x + dx, y: (item as TextItem).y + dy }
+        : item;
+    });
+    map.nodes = dockImageRoots(map.nodes, map.canvasItems, new Set(follow.images));
+  }
+  /** Moves an image by (dx, dy) in map units; a picture with a ring takes its cards, their branches, the text blocks under them and the pictures below them along. */
   private async moveCanvasItem(id: string, dx: number, dy: number): Promise<void> {
     await this.changeCanvasItems(
       id,
       items => moveItem(items, id, dx, dy),
       map => {
-        const moving = this.ringFollowers(map, id);
-        if (!moving.size) return;
-        map.nodes = map.nodes.map(node => (moving.has(node.id) ? { ...node, x: node.x + dx, y: node.y + dy } : node));
-        map.canvasItems = (map.canvasItems ?? []).map(item =>
-          item.kind === "text" && moving.has((item as TextItem).parentId as string)
-            ? { ...(item as TextItem), x: (item as TextItem).x + dx, y: (item as TextItem).y + dy }
-            : item
-        );
+        const follow = this.pictureFollowers(map, { images: [id] });
+        if (!follow.topics.size && follow.images.size <= 1) return;
+        this.shiftFollowers(map, follow, dx, dy, { images: new Set([id]) });
       }
     );
   }
@@ -12311,6 +12641,7 @@ export class VisualAgentMapView extends ItemView {
       items => resizeKeepRatio(items, id, width),
       map => {
         this.tidyAfterResize(map, new Set(), new Set([id]));
+        map.nodes = dockImageRoots(map.nodes, map.canvasItems ?? [], new Set([id]));
       }
     );
   }
@@ -12682,6 +13013,8 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The side child cards grow toward (read from the layout, never changed); other layouts fall back to the right. */
   private edgeSideOf(node: MapNode): CardEdgeSide {
+    // An image root is a bar on its picture, and its parts stand in a ring right beside it: its entry sits above the bar, in the ring margin.
+    if (this.imageRootBox(node.id)) return "up";
     const direction = this.map ? this.directionOf(this.map, node.id) : "right";
     return direction === "left" || direction === "down" || direction === "up" ? direction : "right";
   }
@@ -13197,7 +13530,7 @@ export class VisualAgentMapView extends ItemView {
             if (revealed.size) {
               this.pushFrom(map, revealed);
               // A card still covered after the push (a revealed card over its own neighbour) falls back to the whole layout.
-              if (cardsOverlapAny(map.nodes, revealed, this.cardHeightOf)) this.arrangeAll(map);
+              if (cardsOverlapAny(map.nodes, revealed, this.cardHeightOf, this.cardWidthOf)) this.arrangeAll(map);
             }
           }
           this.heightPin = null;
@@ -15902,6 +16235,7 @@ export class VisualAgentMapView extends ItemView {
     this.paintBranchSize = this.paintChildren ? branchSizeResolver(this.paintChildren) : null;
     this.paintCardIndex = this.map ? cardIndex(this.map.nodes) : null;
     this.paintAnalysisRoles = this.map ? analysisRoles(this.map.nodes) : null;
+    this.paintRoots = this.rootsOf(this.map);
     this.paintBookStructure = { value: this.bookStructureNow() };
     this.paintBookModel = { value: this.bookModel() };
     const fits: Array<() => void> = [];
@@ -15915,6 +16249,7 @@ export class VisualAgentMapView extends ItemView {
       this.paintChildren = null;
       this.paintCardIndex = null;
       this.paintAnalysisRoles = null;
+      this.paintRoots = null;
       this.paintBookStructure = null;
       this.paintBookModel = null;
       this.pendingCardFits = null;
@@ -16320,6 +16655,17 @@ export class VisualAgentMapView extends ItemView {
     // A fixed-height card grows while its summary is being typed (otherwise the field would cut the text); saving or Esc repaints it at its height.
     const typingSummary = this.inlineSummary?.id === node.id;
     if (shownNode.height && !typingSummary) card.style.height = `${shownNode.height}px`;
+    // An image root is its picture's title bar: the box comes from the picture and nothing stored on the card counts.
+    const roots = this.rootsOf(this.map);
+    const rootBox = this.imageRootBox(node.id, this.map, roots);
+    const rootImage = rootBox ? roots.get(node.id) : undefined;
+    if (rootBox) {
+      card.addClass("is-image-root");
+      card.style.left = `${rootBox.x}px`;
+      card.style.top = `${rootBox.y}px`;
+      card.style.width = `${rootBox.w}px`;
+      card.style.height = `${rootBox.h}px`;
+    }
     card.tabIndex = node.id === this.selection.state.tabStopId ? 0 : -1;
     card.addEventListener("dragover", event => this.onCardDragOver(event, card, node));
     card.addEventListener("dragleave", event => this.onCardDragLeave(event, card));
@@ -16661,6 +17007,8 @@ export class VisualAgentMapView extends ItemView {
         );
         collapse.addClass("vam-collapse-button", "is-collapsed");
         collapse.setAttr("aria-expanded", "false");
+        // The card says so itself: an image root's overview title leaves room for this button (a class, not :has, which the store scan flags).
+        if (rootBox) card.addClass("has-fold");
       } else if (analysisRole === "root") {
         // An open conclusion counts its direct evidence.
         const evidence =
@@ -16678,6 +17026,11 @@ export class VisualAgentMapView extends ItemView {
     const title = card.createEl("h3", { text: shownTitle, cls: "vam-card-title" });
     title.setAttr("title", shownTitle);
     title.setAttr("dir", "auto");
+    // The picture's anchor count (and the "show all" button of hidden anchors) close the one-line bar.
+    if (rootImage) {
+      card.createSpan({ text: this.annotatedCountText(rootImage), cls: "vam-annotated-count" });
+      this.renderShowAllAnchors(card, rootImage);
+    }
     // An AI card's star, question line and glyph hang on the title, so they are painted once it exists.
     if (header) this.paintPromptState(card, header, node, note, toolbarContext);
     if (note && this.inlineName?.target === "card" && this.inlineName.id === node.id) {
@@ -16801,7 +17154,7 @@ export class VisualAgentMapView extends ItemView {
     );
     // Built during a presentation too: the stylesheet hides them and every handler returns early while presenting, so ending it needs no repaint.
     // Left as it was: an old AIM card keeps no resize handles (a source-text test pins this condition).
-    if (!this.selection.state.multiSelectMode && !this.map?.aim && !node.aimKind) {
+    if (!this.selection.state.multiSelectMode && !this.map?.aim && !node.aimKind && !rootBox) {
       this.attachResizeHandle(card, node);
       this.attachHeightHandle(card, node);
       this.attachCornerHandle(card, node);
@@ -16865,7 +17218,7 @@ export class VisualAgentMapView extends ItemView {
     });
     // Bottom, left and right need the whole card (the summary, the text column), so the cover is placed once it is built.
     this.arrangeCardCover(card);
-    if (shownNode.height && !typingSummary) this.ensureClipParts(card);
+    if (shownNode.height && !typingSummary && !rootBox) this.ensureClipParts(card);
     // During a paint every card is built first and measured afterwards: measuring each card as it is added would make the
     // browser lay out the whole stage once per card.
     const shapeKind = this.shapeKindOf(node.id);
@@ -17074,6 +17427,9 @@ export class VisualAgentMapView extends ItemView {
   private displayedNeighbor(node: MapNode, key: string): MapNode | undefined {
     if (!this.map || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) return undefined;
     const shown = this.canvasNodes();
+    // From a picture's root bar each arrow goes to the nearest part of its own ring that way; only with none there does the usual walk leave the ring.
+    const barPart = this.imageRootPartToward(node, key, shown);
+    if (barPart) return barPart;
     const byY = bySiblingAxis("y");
     const byX = bySiblingAxis("x");
     // Cards in a branch with its own arrangement follow that arrangement's keys; timeline, radial and fishbone follow the right map's.
@@ -17105,10 +17461,8 @@ export class VisualAgentMapView extends ItemView {
     }
     // The cards around a picture form one cycle of their own (clockwise); the other top-level topics do not walk into it.
     const ringMine = ringMembers(this.map.canvasItems ?? [], this.map.nodes);
-    if (!node.parentId && ringMine.length) {
-      if (ringMine.some(member => member.topicId === node.id)) {
-        if (move === "sibling-" || move === "sibling+") return this.ringCycleNeighbor(node, key, shown, ringMine);
-      }
+    if (ringMine.some(member => member.topicId === node.id)) {
+      if (move === "sibling-" || move === "sibling+") return this.ringCycleNeighbor(node, key, shown, ringMine);
     }
     let siblings = shown.filter(item => (item.parentId ?? null) === (node.parentId ?? null));
     if (!node.parentId && ringMine.length) {
@@ -17123,6 +17477,42 @@ export class VisualAgentMapView extends ItemView {
     siblings.sort(order);
     const index = siblings.findIndex(item => item.id === node.id);
     return move === "sibling-" ? siblings[index - 1] : move === "sibling+" ? siblings[index + 1] : undefined;
+  }
+  /**
+   * Arrow keys around an image root. From the bar: the part standing on that side of the PICTURE (left, right, above, below, as
+   * the ring places it) that is nearest the middle of that side. From a part: the arrow pointing at the picture goes to the bar.
+   * Undefined for any other card, or when no part stands on that side (the usual walk applies).
+   */
+  private imageRootPartToward(node: MapNode, key: string, shown: readonly MapNode[]): MapNode | undefined {
+    const roots = this.rootsOf(this.map);
+    const side = (card: MapNode, image: { x: number; y: number; w: number; h: number }) => {
+      const box = this.topicBox(card, DEFAULT_CARD_HEIGHT, this.map, roots);
+      return { side: ringSide(image, box), box };
+    };
+    const SIDE = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "top", ArrowDown: "bottom" } as const;
+    const TOWARD = { left: "ArrowRight", right: "ArrowLeft", top: "ArrowDown", bottom: "ArrowUp" } as const;
+    const image = roots.get(node.id);
+    if (!image) {
+      const parentImage = node.parentId ? roots.get(node.parentId) : undefined;
+      const parent = parentImage && shown.find(item => item.id === node.parentId);
+      return parent && parentImage && TOWARD[side(node, parentImage).side] === key ? parent : undefined;
+    }
+    const wanted = SIDE[key as keyof typeof SIDE];
+    const horizontal = wanted === "left" || wanted === "right";
+    const middle = horizontal ? image.y + image.h / 2 : image.x + image.w / 2;
+    let best: MapNode | undefined;
+    let bestDistance = Infinity;
+    for (const part of shown) {
+      if (part.parentId !== node.id) continue;
+      const { side: at, box } = side(part, image);
+      if (at !== wanted) continue;
+      const distance = Math.abs((horizontal ? box.y + box.h / 2 : box.x + box.w / 2) - middle);
+      if (distance < bestDistance) {
+        best = part;
+        bestDistance = distance;
+      }
+    }
+    return best;
   }
   /**
    * The next ring card for an arrow key: the cards of one picture are walked clockwise (top row left to right, right column
@@ -17657,7 +18047,8 @@ export class VisualAgentMapView extends ItemView {
   }
   private queueSettle(grew: Set<string>, previous: Map<string, number>): void {
     if (!this.map) return;
-    if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf) && !this.ringTidyNeeded(grew)) return;
+    if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf, this.cardWidthOf) && !this.ringTidyNeeded(grew))
+      return;
     this.settling = true;
     const mapId = this.map.id;
     // One write at a time with every other Map.md write: it waits in the plugin queue. With no step of the
@@ -17674,7 +18065,8 @@ export class VisualAgentMapView extends ItemView {
         for (const id of this.settleLater) grew.add(id);
         this.settleLater.clear();
         // What was seen may be stale after the wait (another job moved cards): write only for an overlap that is still there.
-        if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf) && !this.ringTidyNeeded(grew)) return;
+        if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf, this.cardWidthOf) && !this.ringTidyNeeded(grew))
+          return;
         // With "tidy map after fold / unfold" on, a card that grew late (a cover picture) tidies the whole map too.
         await this.mapChange(
           map => (this.plugin.settings.autoTidyOnFold ? this.arrangeAll(map) : this.tidyAfterResize(map, grew)),
@@ -22084,11 +22476,13 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map || !this.viewportEl || this.holdCamera(() => this.frameBranch(ids))) return;
     const shown = this.map.nodes.filter(node => ids.includes(node.id));
     if (!shown.length) return;
+    const roots = this.rootsOf(this.map);
+    const boxes = shown.map(n => this.topicBox(n, 180, this.map, roots));
     const bounds = {
-      minX: Math.min(...shown.map(n => n.x)),
-      maxX: Math.max(...shown.map(n => n.x + (n.width ?? CARD_WIDTH))),
-      minY: Math.min(...shown.map(n => n.y)),
-      maxY: Math.max(...shown.map(n => n.y + (this.cardHeightOf(n.id) ?? 180)))
+      minX: Math.min(...boxes.map(b => b.x)),
+      maxX: Math.max(...boxes.map(b => b.x + b.w)),
+      minY: Math.min(...boxes.map(b => b.y)),
+      maxY: Math.max(...boxes.map(b => b.y + b.h))
     };
     this.map.viewport = fitViewport(
       bounds,
@@ -24403,7 +24797,8 @@ export class VisualAgentMapView extends ItemView {
     const host = opener?.parentElement;
     if (open || !opener || !host || !this.map) return;
     const ids = [...this.selection.state.multiSelected];
-    const nodes = this.map.nodes.filter(node => ids.includes(node.id) && !node.aimKind);
+    const roots = this.rootsOf(this.map);
+    const nodes = this.map.nodes.filter(node => ids.includes(node.id) && !node.aimKind && !roots.has(node.id));
     const widths = new Set(nodes.map(node => node.width ?? CARD_WIDTH));
     const heights = new Set(nodes.map(node => node.height ?? null));
     const outside = (event: PointerEvent): void => {
@@ -24449,8 +24844,11 @@ export class VisualAgentMapView extends ItemView {
       applyCardSize(next, change);
       return next.width !== node.width || next.height !== node.height;
     };
+    const roots = this.rootsOf(this.map);
     const targets = new Set(
-      this.map.nodes.filter(node => ids.includes(node.id) && !node.aimKind && changed(node)).map(node => node.id)
+      this.map.nodes
+        .filter(node => ids.includes(node.id) && !node.aimKind && !roots.has(node.id) && changed(node))
+        .map(node => node.id)
     );
     if (!targets.size) return;
     const grew = this.drawCardSize(targets, change);
@@ -24736,27 +25134,44 @@ export class VisualAgentMapView extends ItemView {
       if (this.isFinalQuestionId(node.id)) relations = withRootFallback(nodes, relations, node.id);
     return relations;
   }
-  /** One line (title and brief, 600 characters at most) of the final question this card is part of the support of, or "" for none. */
+  /** Whether this card stands for a picture (see image-root.ts); its note's prompt is then the purpose the picture was opened for. */
+  private isImageRootId(id: string): boolean {
+    return !!this.map && !!imageOfRoot(this.map.canvasItems ?? [], this.map.nodes, id);
+  }
+  /** The nearest picture root above this card that has a purpose, or undefined. */
+  private imagePurposeAbove(node: MapNode): Note | undefined {
+    for (const item of this.ancestorChain(node).reverse()) {
+      if (!this.isImageRootId(item.id)) continue;
+      const note = this.notes.get(item.id);
+      if (note?.prompt.trim()) return note;
+    }
+    return undefined;
+  }
+  /** One line (title and brief, 600 characters at most) of the final question this card is part of the support of, else of the picture root above it; "" for none. */
   private finalPremiseLine(node: MapNode): string {
     if (!this.map || this.map.bookPipeline !== undefined) return "";
-    const roots = this.map.nodes.filter(
-      item => item.parentId === null && item.id !== node.id && this.isFinalQuestionId(item.id)
-    );
-    if (!roots.length) return "";
-    const nodes = this.subtreePlanNodes();
-    const relations = this.basisRelations();
-    for (const root of roots) {
-      const note = this.notes.get(root.id);
-      if (!note || !supportOf(nodes, relations, root.id).includes(node.id)) continue;
-      // Data, not instructions: the brief is model-written, so it goes in as a quoted value, cut so title and brief together are
-      // 600 characters at most.
+    // Data, not instructions: the brief goes in as a quoted value, cut so title and brief together are 600 characters at most.
+    const line = (note: Note): string => {
       const title = note.title.replace(/\s+/g, " ").trim();
       const brief = [...note.prompt.replace(/\s+/g, " ").trim()]
         .slice(0, Math.max(0, 600 - [...title].length))
         .join("");
       return premiseLine(title, brief);
+    };
+    const picture = this.imagePurposeAbove(node);
+    const otherwise = picture ? line(picture) : "";
+    const roots = this.map.nodes.filter(
+      item => item.parentId === null && item.id !== node.id && this.isFinalQuestionId(item.id)
+    );
+    if (!roots.length) return otherwise;
+    const nodes = this.subtreePlanNodes();
+    const relations = this.basisRelations();
+    for (const root of roots) {
+      const note = this.notes.get(root.id);
+      if (!note || !supportOf(nodes, relations, root.id).includes(node.id)) continue;
+      return line(note);
     }
-    return "";
+    return otherwise;
   }
   /** The final questions of the map this chain works on (see MapChatChainPorts.finalFacts); null when there is none. */
   private chatFinalFacts(input: {
@@ -25108,6 +25523,8 @@ export class VisualAgentMapView extends ItemView {
           return t("ui.the_selected_sources_contain_no_markdown_content_to_synthesi");
         const language = this.plugin.settings.language;
         task = direction || (this.isFinalQuestionId(node.id) ? note.prompt : "") || synthesisGoalTask(language);
+        // The screen always sends a direction, so a picture's purpose goes in front of it, not instead of it.
+        if (this.isImageRootId(node.id) && note.prompt.trim()) task = `${note.prompt.trim()}\n\n${task}`;
         const run = await this.detailTemplateFor(
           node,
           options?.noteStyle,
@@ -26774,11 +27191,18 @@ export class VisualAgentMapView extends ItemView {
     const v = initialViewport(this.map.viewport, this.canvasInset());
     const zoom = v.zoom || zoomHint;
     const tops: number[] = [];
+    const roots = this.rootsOf(this.map);
     for (const node of this.canvasNodes()) {
-      const left = node.x * zoom + v.x,
-        top = node.y * zoom + v.y;
-      const height = this.cardEls.get(node.id)?.offsetHeight || 180;
-      const rect = { left, top, right: left + (node.width ?? CARD_WIDTH) * zoom, bottom: top + height * zoom };
+      const rootBox = this.imageRootBox(node.id, this.map, roots);
+      const left = (rootBox?.x ?? node.x) * zoom + v.x,
+        top = (rootBox?.y ?? node.y) * zoom + v.y;
+      const height = rootBox?.h ?? (this.cardEls.get(node.id)?.offsetHeight || 180);
+      const rect = {
+        left,
+        top,
+        right: left + (rootBox?.w ?? node.width ?? CARD_WIDTH) * zoom,
+        bottom: top + height * zoom
+      };
       if (bars.some(bar => rectsIntersect(rect, bar))) tops.push(top);
     }
     return tops;
@@ -26796,9 +27220,12 @@ export class VisualAgentMapView extends ItemView {
       return;
     // `measured` (outline reveal): centre on the card's laid-out box; other callers keep the fixed +80 estimate.
     const card = measured ? this.cardEls.get(id) : undefined;
-    const centre = card?.offsetHeight
-      ? { x: target.x + (card.offsetWidth || (target.width ?? CARD_WIDTH)) / 2, y: target.y + card.offsetHeight / 2 }
-      : { x: target.x + (target.width ?? CARD_WIDTH) / 2, y: target.y + 80 };
+    const rootBox = this.imageRootBox(id);
+    const centre = rootBox
+      ? { x: rootBox.x + rootBox.w / 2, y: rootBox.y + rootBox.h / 2 }
+      : card?.offsetHeight
+        ? { x: target.x + (card.offsetWidth || (target.width ?? CARD_WIDTH)) / 2, y: target.y + card.offsetHeight / 2 }
+        : { x: target.x + (target.width ?? CARD_WIDTH) / 2, y: target.y + 80 };
     this.map.viewport = focusViewport(
       this.map.viewport,
       centre,
@@ -26821,12 +27248,16 @@ export class VisualAgentMapView extends ItemView {
     );
     if (!nodes.length && (only || !images.length)) return;
     // Free text blocks (canvas-text-node decision #8) count too: fit must not hide what the user placed.
-    const boxes = nodes.map(n => ({
-      x: n.x,
-      y: n.y,
-      w: n.width ?? CARD_WIDTH,
-      h: this.stageEl?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(n.id)}"]`)?.offsetHeight ?? 180
-    }));
+    const roots = this.rootsOf(this.map);
+    const boxes = nodes.map(
+      n =>
+        this.imageRootBox(n.id, this.map, roots) ?? {
+          x: n.x,
+          y: n.y,
+          w: n.width ?? CARD_WIDTH,
+          h: this.stageEl?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(n.id)}"]`)?.offsetHeight ?? 180
+        }
+    );
     // Show all takes in every image: a plain one the user placed must stay findable, and an annotated one gets its first anchor by right-clicking the picture.
     // Framing a ring (a reply's cards) takes in only its picture: with one to three cards it would otherwise be cut off.
     const ringImageIds = only
@@ -27649,11 +28080,13 @@ export class VisualAgentMapView extends ItemView {
     const image = item as ImageItem | AnnotatedImageItem;
     if (!isAnnotatedImage(image))
       return { selected: { id: image.id, kind: "plain", imageAttached: false }, path: image.path };
+    const rootId = this.map ? imageRoots(this.map.canvasItems ?? [], this.map.nodes).get(image.id) : undefined;
     return {
       selected: {
         id: image.id,
         kind: "annotated",
         note: image.note ?? "",
+        ...(rootId ? { topicId: rootId } : {}),
         anchors: image.anchors.filter(isImage2dAnchor).map(anchor => ({
           id: anchor.id,
           x: anchor.at.x,
@@ -28506,7 +28939,7 @@ export class VisualAgentMapView extends ItemView {
   private settleChatImages(
     chat: MapChatPanel,
     block: MapChatImages,
-    patch: Partial<Pick<MapChatImages, "state" | "reason" | "items">>
+    patch: Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>
   ): void {
     chat.settleImages(block, patch);
     const record = this.chatRecordSession.images.get(block);
@@ -29052,6 +29485,7 @@ export class VisualAgentMapView extends ItemView {
       refs: new Map(),
       // Shared with the round's work, which hands the ids to its chain.
       created: options.work?.created ?? [],
+      message: result.message,
       notes: new Set(),
       files: new Set(),
       parked: new Set(),
@@ -29205,7 +29639,10 @@ export class VisualAgentMapView extends ItemView {
             continue;
           }
           await settleStaged();
-          lines[index] = this.chatLine(label, await this.chatPlaceCanvasImage(action.direction, options.work));
+          lines[index] = this.chatLine(
+            label,
+            await this.chatPlaceCanvasImage(action.direction, options.work, result.message)
+          );
           continue;
         }
         if (
@@ -29353,7 +29790,10 @@ export class VisualAgentMapView extends ItemView {
         // The layout measures the cards, so the held repaint comes first. Looked at before any mutate is taken: a reply whose
         // cards still fit writes nothing more (one mutate per action).
         this.flushChatRender();
-        if (cardsOverlapAny(this.map.nodes, resized, this.cardHeightOf) || this.ringTidyNeeded(resized)) {
+        if (
+          cardsOverlapAny(this.map.nodes, resized, this.cardHeightOf, this.cardWidthOf) ||
+          this.ringTidyNeeded(resized)
+        ) {
           try {
             if (stage) stage.on = true;
             await queued(() =>
@@ -29656,11 +30096,14 @@ export class VisualAgentMapView extends ItemView {
     };
     let placed = nodes;
     const ringIds = ringMemberIds(nodes, items);
-    const tops = nodes.filter(node => fresh.has(node.id) && !(node.parentId && fresh.has(node.parentId)));
+    // A picture's root stays on its picture.
+    const roots = new Set(imageRoots(items, nodes).values());
+    const isFresh = (id: string): boolean => fresh.has(id) && !roots.has(id);
+    const tops = nodes.filter(node => isFresh(node.id) && !(node.parentId && isFresh(node.parentId)));
     const done = new Set<string>();
     for (const top of tops) {
       if (done.has(top.id)) continue;
-      if (!top.parentId && ringIds.has(top.id)) {
+      if (ringIds.has(top.id)) {
         // A ring member stays where the ring put it; only what grew from it is placed, growing outward.
         const ids = subtree(top.id);
         ids.delete(top.id);
@@ -30685,7 +31128,11 @@ export class VisualAgentMapView extends ItemView {
    * place_image: searches like find_images, but the picture goes on the canvas as an annotated image. The outcome is "done" once the
    * search is set up; the image arrives later (see {@link chatCanvasImageWrite}), and `work.canvasImage` settles with its id.
    */
-  private async chatPlaceCanvasImage(direction: string, work?: ChatRoundWork): Promise<ChatOutcome> {
+  private async chatPlaceCanvasImage(
+    direction: string,
+    work?: ChatRoundWork,
+    request: string = direction
+  ): Promise<ChatOutcome> {
     const map = this.map;
     const chat = this.chat;
     if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
@@ -30694,12 +31141,50 @@ export class VisualAgentMapView extends ItemView {
       chat,
       direction,
       newChatImageBatch(),
-      work?.controller.signal
+      work?.controller.signal,
+      request
     );
     if ("skipped" in found) return skipped(found.skipped);
     if ("failed" in found) return { status: "failed", reason: found.failed };
     if (work) work.canvasImage = found.placed;
     return { status: "done", images: [found.block] };
+  }
+  /** Why a canvas picture cannot be checked at all (the model cannot read pictures), or null. Told before the search: no call was made. */
+  private chatCanvasLookRefusal(model: string): string | null {
+    return this.plugin.aiCalls.capabilitiesFor(model).imageInput ? null : t("ui.map_chat_image_look_unsupported");
+  }
+  /** One look at a downloaded picture by the model of the chat (see {@link ChatImagePorts.lookAtCanvasImage}); the data URL is built without Buffer. A provider error rejects. */
+  private async chatLookAtCanvasImage(look: {
+    query: string;
+    request: string;
+    model: string;
+    mime: string;
+    data: ArrayBuffer;
+    signal: AbortSignal;
+  }): Promise<ImageLook> {
+    const model = look.model;
+    const limits = this.plugin.aiCalls.capabilitiesFor(model).imageInput;
+    if (!limits) throw new Error(t("ui.map_chat_image_look_unsupported"));
+    let imageDataUrl: string;
+    try {
+      imageDataUrl = await fitImageForInput(toDataUri(look.mime, look.data), limits, look.signal);
+    } catch (error) {
+      // One picture that cannot be decoded or shrunk is only unusable: the next candidate is tried. A Stop still aborts.
+      if (!look.signal.aborted && error instanceof Error && error.message === t("ui.context_ai_image_unavailable"))
+        return { unreadable: true };
+      throw error;
+    }
+    return this.plugin.checkImageSuitability(
+      {
+        ...this.usageMapField(),
+        query: look.query,
+        request: look.request || look.query,
+        imageDataUrl,
+        model,
+        reasoning: normalizeReasoningLevel(this.plugin.settings.cliReasoning)
+      },
+      { signal: look.signal }
+    );
   }
   /** Why a canvas picture cannot be put on the map of `block` now, or null. */
   private chatCanvasImageRefusal(block: MapChatImages): string | null {
@@ -30738,12 +31223,10 @@ export class VisualAgentMapView extends ItemView {
           w = Math.max(IMAGE_MIN_SIZE, Math.round(natural.width * scale)),
           h = Math.max(IMAGE_MIN_SIZE, Math.round(natural.height * scale)),
           id = `img-${randomUUID().slice(0, 8)}`;
-        const obstacles: RingRect[] = visibleNodes(map.nodes).map(node => ({
-          x: node.x,
-          y: node.y,
-          w: node.width ?? CARD_WIDTH,
-          h: this.cardHeightOf(node.id) ?? node.height ?? DEFAULT_CARD_HEIGHT
-        }));
+        const roots = this.rootsOf(map);
+        const obstacles: RingRect[] = visibleNodes(map.nodes).map(node =>
+          this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)
+        );
         for (const item of map.canvasItems ?? []) {
           if (item.kind !== "image" && item.kind !== "annotated-image") continue;
           const box = item as ImageItem | AnnotatedImageItem;
@@ -30785,8 +31268,8 @@ export class VisualAgentMapView extends ItemView {
     return outcome.result;
   }
   /** The thumbnail check of a search (a seam: it loads images, which only a real page can). */
-  private chatProbeImages(found: ImageCandidate[], signal: AbortSignal): Promise<ImageCandidate[]> {
-    return loadableImages(found, signal);
+  private chatProbeImages(found: ImageCandidate[], signal: AbortSignal, minEdge?: number): Promise<ImageCandidate[]> {
+    return loadableImages(found, signal, minEdge);
   }
   /** The image keys (see imageKey) of every picture in the Detail of this map's cards, as the view last read them. */
   private imageKeysOfMap(): Set<string> {
@@ -31650,6 +32133,14 @@ export class VisualAgentMapView extends ItemView {
         current.x = Math.round(origin.x + dx);
         current.y = Math.round(origin.y + dy);
       }
+      // A picked bar, or a picked card with a picture's root as itself, takes its picture, ring and inner pictures: each moves once,
+      // the picked cards already have their place, and the roots are docked on their pictures again.
+      const follow = this.pictureFollowers(map, { topics: from.keys() });
+      if (follow.images.size)
+        this.shiftFollowers(map, follow, Math.round(dx), Math.round(dy), {
+          topics: new Set(from.keys()),
+          texts: this.textsStay(map, follow.images, new Set(from.keys()))
+        });
       // Like a single dropped card: the group takes its place among its siblings, so Auto layout keeps the new order.
       if (map.aim) return;
       const rows = new Map<string, { x: number; y: number }>();
@@ -31693,8 +32184,9 @@ export class VisualAgentMapView extends ItemView {
       const wasSelected = this.selection.state.selected === node.id;
       this.dragging = true;
       this.dragOrigin = { id: this.map.id, path: this.path };
+      const barBox = this.imageRootBox(node.id);
       const start = { x: event.clientX, y: event.clientY },
-        origin = { x: currentNode.x, y: currentNode.y };
+        origin = { x: barBox?.x ?? currentNode.x, y: barBox?.y ?? currentNode.y };
       let position = { ...origin },
         moved = false,
         travelled = false;
@@ -31707,6 +32199,20 @@ export class VisualAgentMapView extends ItemView {
         if (member) groupOrigins.set(id, { x: member.x, y: member.y });
       }
       let delta = { x: 0, y: 0 };
+      // The bar of a picture is dragged as the picture: it, its ring, the lines and the root card itself follow the pointer, and one write moves them.
+      const rooted = !group && this.canEditCanvasItems() ? this.rootsOf(this.map).get(node.id) : undefined;
+      // A bar that cannot move its picture (no edit rights) stays where it is.
+      const pinned = !group && !rooted && !!barBox;
+      const picture = rooted ? this.canvasImageEls.get(rooted.id) : undefined;
+      const follow = rooted ? this.ringDragPreview({ images: [rooted.id] }) : null;
+      const placePicture = (dx: number, dy: number): void => {
+        if (!rooted) return;
+        if (picture) {
+          picture.style.left = `${rooted.x + dx}px`;
+          picture.style.top = `${rooted.y + dy}px`;
+        }
+        follow?.update(dx, dy);
+      };
       // Where on the card the pointer grabbed it, in map units, so the pointer's map position can be followed.
       const zoom0 = this.map.viewport.zoom;
       const rect0 = typeof card.getBoundingClientRect === "function" ? card.getBoundingClientRect() : null;
@@ -31739,8 +32245,10 @@ export class VisualAgentMapView extends ItemView {
         );
       };
       // Sizes and the far end of each touching edge are read once; a move then only writes.
-      const edges = group ? null : this.dragEdges(node.id, card);
-      const groupEdges = group ? this.groupDragEdges(group) : null;
+      const edges = group || rooted ? null : this.dragEdges(node.id, card);
+      // Picked bars (and the roots below picked cards) take their pictures, rings and inner pictures along; without one the picked cards move alone.
+      const groupFollow = group ? this.ringDragPreview({ topics: [...group.keys()] }) : null;
+      const groupEdges = group && !groupFollow ? this.groupDragEdges(group) : null;
       const placeGroup = (dx: number, dy: number): void => {
         for (const [id, el] of group ?? []) {
           const from = groupOrigins.get(id);
@@ -31749,6 +32257,7 @@ export class VisualAgentMapView extends ItemView {
           el.style.top = `${from.y + dy}px`;
         }
         groupEdges?.update(dx, dy);
+        groupFollow?.update(dx, dy);
       };
       card.setPointerCapture(event.pointerId);
       const paint = (): void => {
@@ -31760,6 +32269,7 @@ export class VisualAgentMapView extends ItemView {
         card.style.left = `${position.x}px`;
         card.style.top = `${position.y}px`;
         edges?.update(position.x, position.y);
+        placePicture(position.x - origin.x, position.y - origin.y);
       };
       // A merging card stays where it is; the drop reports why.
       const locked = group ? [...group.keys()].some(id => this.isMerging(id)) : this.isMerging(node.id);
@@ -31806,8 +32316,8 @@ export class VisualAgentMapView extends ItemView {
           if (!warned) new Notice(t("ui.merge_locked"));
           warned = true;
         }
-        if (!moved || locked) return;
-        setHover(overChat ? null : targetAt(e));
+        if (!moved || locked || pinned) return;
+        setHover(overChat || rooted ? null : targetAt(e));
         position = {
           x: origin.x + (e.clientX - start.x) / this.map!.viewport.zoom,
           y: origin.y + (e.clientY - start.y) / this.map!.viewport.zoom
@@ -31885,6 +32395,7 @@ export class VisualAgentMapView extends ItemView {
           card.style.left = `${origin.x}px`;
           card.style.top = `${origin.y}px`;
           edges?.update(origin.x, origin.y);
+          placePicture(0, 0);
         };
         if (e.type === "pointercancel" || e.type === "lostpointercapture") {
           putBack();
@@ -31924,8 +32435,14 @@ export class VisualAgentMapView extends ItemView {
           this.enqueueDrop(this.holdCanvas(() => this.mapChange(edit)));
           return;
         }
-        if (moved && locked) {
+        if (moved && (locked || pinned)) {
           // The Notice already showed when the drag started.
+        } else if (moved && rooted) {
+          // Dropped bar: the whole picture moved by the same offset, as one undo step (moveCanvasItem docks the root).
+          paint();
+          const dx = Math.round(position.x - origin.x),
+            dy = Math.round(position.y - origin.y);
+          this.enqueueDrop(this.holdCanvas(() => this.moveCanvasItem(rooted.id, dx, dy)));
         } else if (moved && landed) {
           // On a card: the dragged branch becomes its child; the picked cards stay picked.
           putBack();
@@ -32043,12 +32560,23 @@ export class VisualAgentMapView extends ItemView {
   }
   /**
    * The edges touching a group of cards that move by the same offset. An edge with both ends in the group moves
-   * with both; an edge with one end in the group keeps the other end where it was measured.
+   * with both; an edge with one end in the group keeps the other end where it was measured. An image root's tree lines
+   * meet the box of its bar and picture; `resizing` names a picture whose size is live (`update`'s third argument is its width).
    */
   private groupDragEdges(
     group: Map<string, HTMLElement>,
-    movingImageId?: string
-  ): { update: (dx: number, dy: number) => void } {
+    movingImages?: ReadonlySet<string>,
+    resizing?: AnnotatedImageItem
+  ): { update: (dx: number, dy: number, width?: number) => void } {
+    const rootImages = this.rootsOf(this.map);
+    let live: { w: number; h: number } | null = null;
+    /** A tree line's end: a root's box is its bar and its picture (live size while resized). */
+    const lineBox = (box: CardBox | undefined, id: string): CardBox | undefined => {
+      const image = box ? rootImages.get(id) : undefined;
+      if (!box || !image) return box;
+      const size = live && image.id === resizing?.id ? live : image;
+      return { ...box, width: live && image.id === resizing?.id ? live.w : box.width, height: box.height + size.h };
+    };
     const nodes = this.map?.nodes ?? [];
     const edgeDepth = treeDepthResolver(nodes);
     const directionOf = branchDirectionResolver(
@@ -32088,11 +32616,11 @@ export class VisualAgentMapView extends ItemView {
       if (!group.has(fromId) && !group.has(toId)) continue;
       if (boxFor(fromId) && boxFor(toId)) linked.push({ key, fromId, toId });
     }
-    // An anchor line stays on its anchor (the image does not move); only its card end follows. When the picture itself
-    // moves (`movingImageId`), its lines also start from the moved anchors, whichever card they end at.
+    // An anchor line stays on its anchor (the image does not move); only its card end follows. When a picture itself
+    // moves (`movingImages`), its lines also start from the moved anchors, whichever card they end at.
     const anchored: { key: string; line: AnchorLine }[] = [];
     for (const [key, line] of this.anchorLinks)
-      if ((group.has(line.topicId) || line.imageId === movingImageId) && boxFor(line.topicId))
+      if ((group.has(line.topicId) || movingImages?.has(line.imageId)) && boxFor(line.topicId))
         anchored.push({ key, line });
     // Each fishbone spine touched by a member (the head, or a first-level topic of the head) follows the move.
     const spineIds = new Set<string>();
@@ -32107,7 +32635,8 @@ export class VisualAgentMapView extends ItemView {
       return boxes ? [{ id, boxes }] : [];
     });
     return {
-      update: (dx, dy) => {
+      update: (dx, dy, width) => {
+        live = resizing && width !== undefined ? { w: width, h: width * (resizing.h / resizing.w) } : null;
         // Dependency overlays do not follow a drag; the next highlight pass draws them again.
         this.clearDependencyOverlays();
         for (const { id, boxes } of spines) {
@@ -32133,22 +32662,41 @@ export class VisualAgentMapView extends ItemView {
         for (const { key, line } of anchored) {
           const box = shifted(line.topicId, dx, dy);
           if (!box) continue;
-          const from =
-            line.imageId === movingImageId
+          const from = movingImages?.has(line.imageId)
+            ? {
+                ...line,
+                point: { x: line.point.x + dx, y: line.point.y + dy },
+                ...(line.image ? { image: { ...line.image, x: line.image.x + dx, y: line.image.y + dy } } : {})
+              }
+            : line;
+          this.placeAnchorLine(key, from, box);
+        }
+        for (const [partId, { path, line }] of this.partLineEls) {
+          const resized = line.imageId === resizing?.id && line.image;
+          const box = group.has(partId) ? shifted(partId, dx, dy) : resized ? boxFor(partId) : undefined;
+          if (!box) continue;
+          const moves = movingImages?.has(line.imageId) && line.image;
+          const from = moves
+            ? {
+                ...line,
+                point: { x: line.point.x + dx, y: line.point.y + dy },
+                image: { ...line.image!, x: line.image!.x + dx, y: line.image!.y + dy }
+              }
+            : resized && live
               ? {
                   ...line,
-                  point: { x: line.point.x + dx, y: line.point.y + dy },
-                  ...(line.image ? { image: { ...line.image, x: line.image.x + dx, y: line.image.y + dy } } : {})
+                  point: { x: line.image!.x + live.w / 2, y: line.image!.y + live.h },
+                  image: { ...line.image!, w: live.w, h: live.h }
                 }
               : line;
-          this.placeAnchorLine(key, from, box);
+          path.setAttribute("d", this.partLineData(from, box));
         }
         for (const [refId, { parentId }] of this.refCardEls)
           if (group.has(parentId)) this.placeRefConnector(refId, shifted(parentId, dx, dy));
         for (const edge of tree) {
           const path = this.edgeEls.get(edge.key);
-          const parent = shifted(edge.parentId, dx, dy),
-            child = shifted(edge.childId, dx, dy);
+          const parent = lineBox(shifted(edge.parentId, dx, dy), edge.parentId),
+            child = lineBox(shifted(edge.childId, dx, dy), edge.childId);
           if (!path || !parent || !child) continue;
           path.setAttribute(
             "d",
@@ -32197,6 +32745,7 @@ export class VisualAgentMapView extends ItemView {
       this.drawnTextParents(),
       this.ringDirections(this.map)
     );
+    const rootImages = this.rootsOf(this.map);
     const touching: {
       key: string;
       direction: string;
@@ -32207,14 +32756,21 @@ export class VisualAgentMapView extends ItemView {
     for (const key of this.edgeEls.keys()) {
       const [parentId, childId] = key.split("\u0000");
       if (parentId !== id && childId !== id) continue;
-      const other = this.lineEndEl(parentId === id ? childId : parentId);
+      const otherId = parentId === id ? childId : parentId;
+      const other = this.lineEndEl(otherId);
       if (!other) continue;
       touching.push({
         key,
         direction: lineKind(nodes, parentId, childId, directionOf(parentId)),
         depth: edgeDepth(childId),
         dragIsParent: parentId === id,
-        far: { x: other.offsetLeft, y: other.offsetTop, width: other.offsetWidth, height: other.offsetHeight }
+        // A root's line meets the box of its bar and picture.
+        far: {
+          x: other.offsetLeft,
+          y: other.offsetTop,
+          width: other.offsetWidth,
+          height: other.offsetHeight + (rootImages.get(otherId)?.h ?? 0)
+        }
       });
     }
     const linked: { key: string; dragIsFrom: boolean; far: CardBox }[] = [];
@@ -32252,6 +32808,8 @@ export class VisualAgentMapView extends ItemView {
           this.placeRelationLabel(link.key, relationLabelPoint(from, to, axis));
         }
         for (const [key, line] of anchored) this.placeAnchorLine(key, line, { x, y, ...size });
+        const part = this.partLineEls.get(id);
+        if (part) part.path.setAttribute("d", this.partLineData(part.line, { x, y, ...size }));
         for (const edge of touching) {
           // A background synchronize may redraw the edges mid-drag; always move the current path elements.
           const path = this.edgeEls.get(edge.key);
@@ -32327,6 +32885,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.edgesEl || !this.stageEl || !this.map) return;
     this.edgesEl.replaceChildren();
     this.edgeEls.clear();
+    this.partLineEls.clear();
     this.spineEls.clear();
     // A parent and child that also hold a relation show only the relation line, so one pair draws one line (decision 39).
     const related = new Set(
@@ -32361,6 +32920,23 @@ export class VisualAgentMapView extends ItemView {
     let promptArrow = false;
     let analysisArrow = false;
     const analysisOf = analysisRoles(allNodes);
+    // Pictures with a root topic: the root's lines start and end at the box of bar and picture; a part with an anchor line has
+    // no tree line, one without anchor gets a dashed line from the middle of the picture's lower edge.
+    const rootedImages = new Map<string, AnnotatedImageItem>();
+    const partOf = new Map<string, { anchored: boolean }>();
+    const itemsNow = this.map.canvasItems ?? [];
+    for (const [imageId, rootId] of imageRoots(itemsNow, allNodes)) {
+      const image = findAnnotatedImage(itemsNow, imageId);
+      if (image) rootedImages.set(rootId, image);
+    }
+    if (rootedImages.size)
+      for (const member of ringMembers(itemsNow, allNodes))
+        if (rootedImages.get(allNodes.find(n => n.id === member.topicId)?.parentId ?? "")?.id === member.imageId)
+          partOf.set(member.topicId, { anchored: member.anchorId !== undefined });
+    const unionBox = (image: AnnotatedImageItem): CardBox => {
+      const bar = imageRootBar(image);
+      return { x: image.x, y: bar.y, width: image.w, height: bar.height + image.h };
+    };
     for (const node of shown) {
       const parents = parentIdsForNode(node);
       for (const parentId of parents) {
@@ -32374,11 +32950,32 @@ export class VisualAgentMapView extends ItemView {
           child = this.cardEls.get(node.id);
         if (!parent || !child) continue;
         if (parentId === node.parentId && related.has(relationPairKey(parentId, node.id))) continue;
+        const rootedParent = parentId === node.parentId && !afterText ? rootedImages.get(parentId) : undefined;
+        const part = rootedParent ? partOf.get(node.id) : undefined;
+        if (part?.anchored && this.relationsEnabled()) continue;
+        if (rootedParent && part && !part.anchored) {
+          const line: AnchorLine = {
+            imageId: rootedParent.id,
+            anchorId: "",
+            topicId: node.id,
+            point: { x: rootedParent.x + rootedParent.w / 2, y: rootedParent.y + rootedParent.h },
+            fromAnchor: true,
+            anchorNote: "",
+            image: { x: rootedParent.x, y: rootedParent.y, w: rootedParent.w, h: rootedParent.h }
+          };
+          const dashed = createSvg("path");
+          dashed.setAttribute("d", this.partLineData(line, boxFor(child)));
+          dashed.addClass("vam-edge", "vam-image-part-line");
+          lines.push(dashed);
+          this.partLineEls.set(node.id, { path: dashed, line });
+          continue;
+        }
         const path = createSvg("path");
         // The edge follows its parent's arrangement, which a branch of its own may change.
         const direction = lineKind(allNodes, sourceId, node.id, directionOf(parentId)) as LayoutKind;
-        const a = boxFor(parent);
-        const b = boxFor(child);
+        const rootedChild = rootedImages.get(node.id);
+        const a = rootedParent ? unionBox(rootedParent) : boxFor(parent);
+        const b = rootedChild ? unionBox(rootedChild) : boxFor(child);
         path.setAttribute(
           "d",
           direction === "right"
@@ -32706,6 +33303,13 @@ export class VisualAgentMapView extends ItemView {
       ? pointToBoxStraightPathData(line.point, box, side, line.fromAnchor)
       : pointToBoxPathData(line.point, box, line.fromAnchor);
   }
+  /** The dashed line from a picture to a part of its root that has no anchor: from the exact middle of the picture's lower edge (no dot to leave room for). */
+  private partLineData(line: AnchorLine, box: RelationBox): string {
+    const side = this.anchorLineSide(line, box);
+    return side
+      ? pointToBoxStraightPathData(line.point, box, side, true, 0)
+      : pointToBoxPathData(line.point, box, line.fromAnchor);
+  }
   private anchorLabelPoint(line: AnchorLine, box: RelationBox): { x: number; y: number } {
     const side = this.anchorLineSide(line, box);
     return side
@@ -32861,6 +33465,9 @@ export class VisualAgentMapView extends ItemView {
     const aimed = new Set(chosen);
     if (this.hoverTopic) aimed.add(this.hoverTopic);
     const anchorsOn = new Set<string>();
+    // A picture's own lines never fade while its root topic (the title bar) is selected or hovered: they are its parts' lines.
+    const ownRootAimed = new Set<string>();
+    for (const [rootId, image] of this.rootsOf()) if (aimed.has(rootId)) ownRootAimed.add(image.id);
     for (const [key, path] of this.relationEls) {
       const anchored = this.anchorLinks.get(key);
       const [fromId, toId] = anchored ? [anchored.topicId, anchored.topicId] : key.split("\u0000");
@@ -32873,7 +33480,10 @@ export class VisualAgentMapView extends ItemView {
         const on = aimed.has(anchored.topicId) || this.hoverAnchor === `${anchored.imageId}\u0000${anchored.anchorId}`;
         if (on) anchorsOn.add(`${anchored.imageId}\u0000${anchored.anchorId}`);
         path.toggleClass("is-related", on);
-        path.toggleClass("is-dimmed", (aimed.size > 0 || !!this.hoverAnchor) && !on);
+        path.toggleClass(
+          "is-dimmed",
+          (aimed.size > 0 || !!this.hoverAnchor) && !on && !ownRootAimed.has(anchored.imageId)
+        );
       } else {
         path.toggleClass("is-related", related);
         path.toggleClass("is-dimmed", chosen.size > 0 && !related);

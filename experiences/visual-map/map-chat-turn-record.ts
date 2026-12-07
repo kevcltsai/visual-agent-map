@@ -1,6 +1,6 @@
 import type { RecordEventKind, RecordLineInput, RecordLineItem, RecordTurnStatus } from "../../core/map-chat-records";
 import type { MapChatImages, MapChatLine, MapChatMessage } from "./map-chat";
-import { onceImageLines, placedImage, settledLine } from "./map-chat";
+import { imageCheckWords, onceImageLines, placedImage, settledLine } from "./map-chat";
 import { t } from "../../i18n";
 import type { MapChatRecordWriter } from "./map-chat-record-writer";
 
@@ -21,8 +21,8 @@ const missedImageRows = (blocks: MapChatImages[]): RecordLineItem[] =>
       block.state === "stopped"
         ? t("ui.map_chat_images_stopped")
         : block.state === "failed"
-          ? t("ui.map_chat_images_failed_0", block.reason ?? "")
-          : (block.reason ?? t("ui.map_chat_images_none"));
+          ? (imageCheckWords(block) ?? t("ui.map_chat_images_failed_0", block.reason ?? ""))
+          : (block.reason ?? imageCheckWords(block) ?? t("ui.map_chat_images_none"));
     return [{ status: block.state === "failed" ? "failed" : "skipped", text: `${block.nodeTitle}: ${why}` }];
   });
 

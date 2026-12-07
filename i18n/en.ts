@@ -905,6 +905,7 @@ export const en = {
   "ui.annotated_image_open_original": "Open original file",
   "ui.annotated_image_delete_plain": "Delete image",
   "ui.annotated_image_edit_note": "Edit note…",
+  "ui.annotated_image_make_root": "Make this picture the root topic",
   "ui.annotated_image_convert_back": "Convert back to plain image",
   "ui.annotated_image_convert_back_blocked": "Delete the {0} anchor(s) first to convert back",
   "ui.annotated_image_delete": "Delete (with its anchors and relations)",
@@ -2146,6 +2147,15 @@ export const en = {
   "ui.map_chat_line_images_group_0_1": "Pictures put into {0} topic(s), {1} not found",
   "ui.map_chat_line_images_group_0": "Pictures put into {0} topic(s)",
   "ui.map_chat_images_none": "No loadable picture was found. Nothing was put in.",
+  "ui.map_chat_image_look_unsupported":
+    "This model cannot read pictures, so it cannot check whether a picture shows what is needed. No picture was searched for. Pick a model that can read pictures.",
+  "ui.map_chat_images_looking": "Checking that the picture shows the parts clearly…",
+  "ui.map_chat_images_none_fit_0":
+    "Looked at {0} pictures; none showed the parts that are needed clearly, so no picture was put in. Try other words, or paste your own picture.",
+  "ui.map_chat_images_none_fit":
+    "None of the pictures looked at showed the parts that are needed clearly, so no picture was put in. Try other words, or paste your own picture.",
+  "ui.map_chat_images_check_timeout": "Checking the picture took too long. No picture was put in.",
+  "ui.map_chat_images_check_failed": "Checking the picture failed. No picture was put in.",
   "ui.map_chat_images_failed_0": "The picture search failed: {0}",
   "ui.map_chat_images_stopped": "The picture search was stopped. Nothing was put in.",
   "ui.map_chat_images_inserted_0": "Picture put into “{0}”",

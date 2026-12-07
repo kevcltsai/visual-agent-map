@@ -263,6 +263,14 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-anchor-line { fill: none; stroke: var(--interactive-accent); stroke-width: 2.25px; pointer-events: none; }
 /* No picture in the file (images off, structure only, unreadable): a grey placeholder, not the accent frame the map draws around a picture it has. */
 .vam-view .vam-canvas-image.is-annotated.is-missing { background: var(--background-secondary); border-color: var(--background-modifier-border-hover); box-shadow: none; }
+/* An image root (a picture's topic): the map's rules are under .vam-view .vam-node in styles.css and are not picked up, so they are written here: the card is the picture's one-line title bar, as wide as the picture, standing on its top edge. The theme colours of .vam-node (light and dark) apply unchanged. */
+.vam-view .vam-node.is-image-root { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; border-radius: 8px 8px 0 0; font-weight: 650; }
+.vam-view .vam-node.is-image-root > .vam-card-title { order: 0; flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.vam-view .vam-node.is-image-root > .vam-node-header { order: 1; flex: none; flex-wrap: nowrap; }
+.vam-view .vam-node.is-image-root > .vam-annotated-count { order: 2; flex: none; font-size: var(--font-ui-smaller); font-weight: 400; color: var(--text-muted); white-space: nowrap; }
+.vam-view .vam-node.is-image-root > :is(p, ul, details, .vam-card-cover, .vam-card-side, .vam-card-loading-bars, .vam-tree-kind-label, .vam-card-fade, .vam-card-more) { display: none; }
+/* The line from a picture to a part of its root that has no anchor. */
+.vam-edges .vam-image-part-line { stroke-dasharray: 6 5; }
 /* Topic types and shapes (share-complete P2): the map's rules from styles.css (V1.6), keyed on the viewer's own whitelisted attributes data-share-kind and data-share-shape. */
 .vam-node[data-share-kind="atomic"] { --vam-kind-hue: var(--color-cyan); }
 .vam-node[data-share-kind="hypothesis"] { --vam-kind-hue: var(--color-purple); }

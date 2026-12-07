@@ -37,6 +37,15 @@ export function wikimediaThumbnail(url: string): string {
   return `https://upload.wikimedia.org/wikipedia/${project}/thumb/${a}/${ab}/${file}/1280px-${file}`;
 }
 
+/** A small Wikimedia thumbnail (under 960px wide) as the 1280px one of the same file; any other link unchanged. */
+export function largeWikimediaThumbnail(url: string): string {
+  const thumb =
+    /^(https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/[^/]+\/thumb\/[0-9a-f]\/[0-9a-f]{2}\/[^/?#]+\/)(\d+)(px-[^/?#]+)$/i.exec(
+      url
+    );
+  return thumb && Number(thumb[2]) < 960 ? `${thumb[1]}1280${thumb[3]}` : url;
+}
+
 /** Every Markdown image embed of the text, `![alt](url)` or `![alt](<url>)`, with Wikimedia originals swapped for thumbnails. */
 export function wikimediaThumbnails(markdown: string): string {
   return markdown.replace(

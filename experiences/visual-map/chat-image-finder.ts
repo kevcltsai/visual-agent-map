@@ -1,10 +1,11 @@
 import { errorMessage } from "../../core/error-message";
 import type { MapDocument } from "../../map-model";
-import type { ImageCandidate } from "../../core/image-candidates";
+import { largeWikimediaThumbnail, type ImageCandidate } from "../../core/image-candidates";
 import { imageKey } from "../../core/image-keys";
 import { t, type TranslationKey } from "../../i18n";
 import { acceptImage, safeImageName } from "./image-input";
-import type { MapChatImages, MapChatPanel } from "./map-chat";
+import type { ImageLook } from "../../core/steps/image-suitability/step";
+import type { ChatImageCheckCode, MapChatImages, MapChatPanel } from "./map-chat";
 
 /** What the picture searches of one reply share: the cards already searched, the usage notices answered, and the blocks. */
 export interface ChatImageBatch {
@@ -31,6 +32,13 @@ const chatImageTopicKey = (mapId: string, nodeId: string): string => `${mapId}\u
 const CHAT_IMAGE_QUERY_MAX = 80;
 /** How long the cover picture may take to download before the card keeps only the picture in its Detail. */
 const CHAT_IMAGE_DOWNLOAD_MS = 15000;
+/** How long one look at a picture (the suitability check) may take before the search stops. */
+const CHAT_IMAGE_LOOK_MS = 60000;
+/** With the suitability check: the most pictures a model looks at, and the most candidates tried to find them. */
+const CHAT_IMAGE_LOOK_MAX = 3;
+/** The longer side, in pixels, a picture from the web must have to be placed on the canvas. */
+export const CANVAS_IMAGE_MIN_EDGE = 400;
+const CHAT_IMAGE_LOOK_CANDIDATES = 6;
 /**
  * The words of one picture search as they leave the program: a link, a domain, a line break or a control character the model (or
  * a researched web page) put in the direction never reaches the search engine. Cut to {@link CHAT_IMAGE_QUERY_MAX} characters.
@@ -98,7 +106,7 @@ export interface ChatImagePorts {
   confirmUsage(model: string): Promise<boolean>;
   searchImages(query: string, model: string, signal: AbortSignal): Promise<ImageCandidate[]>;
   /** The thumbnail check of a search. */
-  probe(found: ImageCandidate[], signal: AbortSignal): Promise<ImageCandidate[]>;
+  probe(found: ImageCandidate[], signal: AbortSignal, minEdge?: number): Promise<ImageCandidate[]>;
   /** The image keys of every picture in the Detail of this map's cards. */
   usedImageKeys(): Set<string>;
   /** Whether the card of `block` may take a cover picture now (it has a target and no cover). */
@@ -109,7 +117,7 @@ export interface ChatImagePorts {
   /** The model a place_image search runs on (it belongs to no card). */
   canvasModel(): string;
   /** Why a place_image may not start now (the map cannot take a canvas image), or null. */
-  canvasPreflight(block: MapChatImages): string | null;
+  canvasPreflight(block: MapChatImages, model: string): string | null;
   /** Puts the downloaded picture on the canvas as an annotated image (one write, one undo step); the id of the new image. */
   writeCanvas(
     block: MapChatImages,
@@ -117,13 +125,28 @@ export interface ChatImagePorts {
     file: { name: string; data: ArrayBuffer },
     alive: () => boolean
   ): Promise<CanvasPlaceResult>;
+  /**
+   * Optional picture suitability check of a place_image: a model looks at one downloaded picture (`mime` and `data` are the bytes
+   * that passed the byte check) for the search words `query`, and says whether it fits or its reply could not be read. A provider
+   * error rejects. Absent: the first downloaded picture is written, as before. `signal` aborts the look (Stop, or the 60 s limit).
+   */
+  lookAtCanvasImage?(look: {
+    query: string;
+    /** What the user asked for in the message of this search. */
+    request: string;
+    /** The model whose usage the user confirmed for this search. */
+    model: string;
+    mime: string;
+    data: ArrayBuffer;
+    signal: AbortSignal;
+  }): Promise<ImageLook>;
   /** The blocks are shown in the chat (and recorded). */
   added(chat: MapChatPanel, blocks: MapChatImages[]): void;
   running(chat: MapChatPanel, block: MapChatImages): void;
   settle(
     chat: MapChatPanel,
     block: MapChatImages,
-    patch: Partial<Pick<MapChatImages, "state" | "reason" | "items">>
+    patch: Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>
   ): void;
 }
 
@@ -305,7 +328,9 @@ export class ChatImageFinder {
     direction: string,
     batch: ChatImageBatch,
     /** The chain's Stop signal: aborting it stops this search like the block's own Stop. */
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    /** The user's message of this search (the purpose a found picture must serve); the search words when absent. */
+    request?: string
   ): Promise<ChatCanvasImageFind> {
     const ports = this.ports;
     const query = cleanImageQuery(direction);
@@ -327,7 +352,7 @@ export class ChatImageFinder {
       state: "searching",
       items: []
     };
-    const refused = ports.canvasPreflight(block);
+    const refused = ports.canvasPreflight(block, model);
     if (refused) return { failed: refused };
     if (!batch.asked.has(model)) {
       let ok = false;
@@ -362,7 +387,7 @@ export class ChatImageFinder {
     const placed = (async (): Promise<string | null> => {
       const acquired = await this.acquireSlot(controller.signal);
       try {
-        return acquired ? await this.runCanvas(block, controller, chat, model) : null;
+        return acquired ? await this.runCanvas(block, controller, chat, model, request || query) : null;
       } catch {
         return null;
       } finally {
@@ -380,7 +405,8 @@ export class ChatImageFinder {
     block: MapChatImages,
     controller: AbortController,
     chat: MapChatPanel,
-    model: string
+    model: string,
+    request: string
   ): Promise<string | null> {
     const ports = this.ports;
     const current = (): boolean => {
@@ -401,18 +427,28 @@ export class ChatImageFinder {
     };
     if (!current()) return dropped();
     try {
-      const refused = ports.canvasPreflight(block);
+      const refused = ports.canvasPreflight(block, model);
       if (refused) {
         ports.settle(chat, block, { state: "empty", reason: refused });
         return null;
       }
       ports.running(chat, block);
-      const found = await ports.searchImages(block.query, model, controller.signal);
+      // Anchors are placed by looking at this picture, so a small thumbnail is never good enough.
+      const found = (await ports.searchImages(block.query, model, controller.signal)).map(item => ({
+        ...item,
+        url: largeWikimediaThumbnail(item.url)
+      }));
       if (!current()) return dropped();
-      const loadable = (await ports.probe(found, controller.signal)).filter(item => item.url.startsWith("https://"));
+      const loadable = (await ports.probe(found, controller.signal, CANVAS_IMAGE_MIN_EDGE)).filter(item =>
+        item.url.startsWith("https://")
+      );
       if (!current()) return dropped();
       // The first picture that downloads and passes the byte check (a few tries): a thumbnail that loads can still be refused here.
-      for (const candidate of loadable.slice(0, 3)) {
+      // With the suitability check: up to 6 candidates are tried so that a failed download is not a look; at most 3 are looked at.
+      const look = ports.lookAtCanvasImage !== undefined;
+      let looked = 0;
+      for (const candidate of look ? loadable.slice(0, CHAT_IMAGE_LOOK_CANDIDATES) : loadable.slice(0, 3)) {
+        if (look && looked >= CHAT_IMAGE_LOOK_MAX) break;
         let data: ArrayBuffer;
         try {
           data = await this.download(candidate.url, controller.signal);
@@ -424,6 +460,19 @@ export class ChatImageFinder {
         const accepted = acceptImage({ mime: "image/*", size: data.byteLength, bytes: data });
         const name = accepted.ok ? safeImageName(candidate.title, accepted.mime) : null;
         if (!name) continue;
+        if (look && accepted.ok) {
+          if (!current()) return dropped();
+          looked += 1;
+          block.looking = true;
+          ports.running(chat, block);
+          const verdict = await this.lookAt(block.query, request, model, accepted.mime, data, controller.signal);
+          if (!current()) return dropped();
+          if (verdict === "check-timeout" || verdict === "check-failed") {
+            ports.settle(chat, block, { state: "failed", code: verdict });
+            return null;
+          }
+          if (verdict !== "fits") continue;
+        }
         const work = (): Promise<CanvasPlaceResult> => ports.writeCanvas(block, candidate, { name, data }, current);
         const run = this.writes.then(work, work);
         this.writes = run.catch(() => undefined);
@@ -437,12 +486,58 @@ export class ChatImageFinder {
         else dropped();
         return null;
       }
-      ports.settle(chat, block, { state: "empty" });
+      if (looked > 0) {
+        block.code = "none-fits";
+        block.looked = looked;
+        ports.settle(chat, block, { state: "empty", code: "none-fits" });
+      } else ports.settle(chat, block, { state: "empty" });
       return null;
     } catch (error) {
       if (!current()) return dropped();
       ports.settle(chat, block, { state: "failed", reason: errorMessage(error) });
       return null;
+    }
+  }
+
+  /**
+   * One look at one picture, ending with Stop (`signal`) or after {@link CHAT_IMAGE_LOOK_MS}: "fits", "no" (not suitable or an
+   * unreadable reply: the next picture), or the code that stops the search. A late reply after the end is dropped.
+   */
+  private async lookAt(
+    query: string,
+    request: string,
+    model: string,
+    mime: string,
+    data: ArrayBuffer,
+    signal: AbortSignal
+  ): Promise<"fits" | "no" | ChatImageCheckCode> {
+    const own = new AbortController();
+    let timer: number | undefined;
+    let onAbort = (): void => undefined;
+    const ended = new Promise<ChatImageCheckCode>(resolve => {
+      timer = window.setTimeout(() => {
+        own.abort();
+        resolve("check-timeout");
+      }, CHAT_IMAGE_LOOK_MS);
+      // A Stop ends the wait at once; the caller checks `current()` first, so this code is never reported.
+      onAbort = () => {
+        own.abort();
+        resolve("check-failed");
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    try {
+      const reply = (
+        this.ports.lookAtCanvasImage?.({ query, request, model, mime, data, signal: own.signal }) ??
+        Promise.reject(new Error("no look"))
+      ).then(
+        (verdict): "fits" | "no" => ("fits" in verdict && verdict.fits ? "fits" : "no"),
+        (): ChatImageCheckCode => "check-failed"
+      );
+      return await Promise.race([reply, ended]);
+    } finally {
+      if (timer !== undefined) window.clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
     }
   }
 

@@ -347,6 +347,22 @@ export function wrapText(text: string, maxWidth: number): string[] {
   return lines;
 }
 
+/** A title kept to one line of at most `maxWidth` px (the same widths as `wrapText`): when it needs more, the line is cut and ends in "…". */
+export function oneLineTitle(text: string, maxWidth: number): string[] {
+  const lines = wrapText(
+    String(text ?? "")
+      .replace(/\s*\r?\n\s*/g, " ")
+      .trim(),
+    maxWidth
+  );
+  if (lines.length <= 1) return lines;
+  const WIDE = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
+  const chars = Array.from(lines[0].trimEnd());
+  const widthOf = (items: string[]): number => items.reduce((sum, ch) => sum + (WIDE.test(ch) ? 13 : 7), 0);
+  while (chars.length && widthOf(chars) + 7 > maxWidth) chars.pop();
+  return [`${chars.join("").trimEnd()}…`];
+}
+
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 /** `data:<mime>;base64,...` for bytes; no DOM API is needed. */
 export function toDataUri(mime: string, bytes: Uint8Array | ArrayBuffer): string {

@@ -61,6 +61,10 @@ function harness(options = {}) {
   return { ports, log, calls, controller, state, nodes };
 }
 
+test('image root: a picture root with its parts (leaves) plans the parts first and the root last; the plan has no notion of the picture', () => {
+  const nodes = [node('pic', null), node('part1', 'pic'), node('part2', 'pic'), node('part3', 'pic', true)];
+  assert.deepEqual(plain(M.planResearchAll(nodes)), { leafIds: ['part1', 'part2'], parentIds: ['pic'] });
+});
 test('plan: unresearched leaves of every root, parents deeper first with each root last; researched leaves are not planned', () => {
   assert.deepEqual(plain(M.planResearchAll(world())), { leafIds: ['l1', 'l2', 'l3', 'm1'], parentIds: ['p1', 'p2', 'r', 'q', 's'] });
   assert.equal(M.hasResearchedBasis(world(), [], 'p2'), true);

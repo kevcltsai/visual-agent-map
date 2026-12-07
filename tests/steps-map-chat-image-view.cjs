@@ -55,7 +55,7 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
   doc.canvasItems = items ?? [ANNOTATED({ anchors: [anchorOf('old1', 0.1, 0.1, 'Chuck')] }), PLAIN()];
   await repo.saveMap(MAP, doc);
   await repo.rebuildDerivedData();
-  const control = { reads: 0, readGate: null, missing: new Set(), requests: [], confirms: 0, calls: [], reply: async () => ({ reply: 'ok', actions: [], rejected: [] }), caps, queue: [...uuids] };
+  const control = { reads: 0, readGate: null, missing: new Set(), requests: [], confirms: 0, calls: [], reply: async () => ({ reply: 'ok', actions: [], rejected: [] }), caps, capModels: [], queue: [...uuids] };
   for (const path of ['attachments', 'attachments/a.png', 'attachments/b.png']) {
     if (path.endsWith('.png')) await app.vault.createBinary(path, PNG.buffer);
     else await app.vault.createFolder(path);
@@ -66,14 +66,14 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices) }, 'node:crypto': fakeCrypto }, {
     createSvg: dom.createSvg, requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {},
     // A picture that always loads, 4 x 4, so fitImageForInput leaves a small data URL alone.
-    createEl: tag => tag === 'img' ? { set src(v) { this._src = v; Promise.resolve().then(() => this.onload?.()); }, naturalWidth: 4, naturalHeight: 4 } : { getContext: () => null }
+    createEl: tag => tag === 'img' ? { set src(v) { this._src = v; Promise.resolve().then(() => control.imageBroken ? this.onerror?.() : this.onload?.()); }, naturalWidth: 4, naturalHeight: 4 } : { getContext: () => null }
   });
   let queue = Promise.resolve();
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(), releaseOutline() {}, syncOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     activeTasks: new Map(), quickExpandPending: new Set(), abortChartJobs() {}, addChartsAfterWrite() {}, views: () => [], modelLabel: id => id,
     currentModelChoice() { return { model: this.settings.cliModel, reasoning: normalizeReasoningLevel(this.settings.cliReasoning) }; },
-    aiCalls: { capabilitiesFor: () => control.caps },
+    aiCalls: { capabilitiesFor: model => { control.capModels.push(model); return control.caps; } },
     // Like main.ts: a write made inside mutate() raises `writing`, and a vault modify event is passed to the view only when it is 0.
     writing: 0,
     mutate(work) { queue = queue.then(async () => { plugin.writing++; try { await work(); } finally { plugin.writing--; } }); return queue; },
@@ -779,6 +779,7 @@ test('F-b M2 (counter-example): a pending plan keeps its dots when the picture s
 
 // ---- P5 (image centre layout): a reply that links new top-level topics to anchors makes a ring ----
 const replayRing = require('./support-replay.cjs').load('experiences/visual-map/image-ring.ts');
+const replayRoot = require('./support-replay.cjs').load('experiences/visual-map/image-root.ts');
 const topChild = (ref, title = ref) => ({ kind: 'add_child', parentId: '', title, ref });
 const fresh = (h, before) => h.view.map.nodes.filter(n => !before.has(n.id));
 const relationsOf = async h => ((await h.image()).relations ?? []);
@@ -1006,7 +1007,7 @@ const methodOf = (src, name) => {
 test('place_image: the dispatch goes to chatPlaceCanvasImage and hands the id promise to work.canvasImage; no placeholder is left', () => {
   const dispatch = VIEW_SRC.slice(VIEW_SRC.indexOf('if (action.kind === "place_image")'));
   const branch = dispatch.slice(0, dispatch.indexOf('continue;', dispatch.indexOf('chatPlaceCanvasImage')) + 10);
-  assert.match(branch, /await this\.chatPlaceCanvasImage\(action\.direction, options\.work\)/);
+  assert.match(branch, /await this\.chatPlaceCanvasImage\(\s*action\.direction,\s*options\.work,\s*result\.message\s*\)/);
   assert.doesNotMatch(branch, /skip_unavailable/, 'no placeholder for place_image');
   assert.match(methodOf(VIEW_SRC, 'chatPlaceCanvasImage'), /work\.canvasImage = found\.placed/);
   assert.match(methodOf(VIEW_SRC, 'chatPlaceCanvasImage'), /findCanvas\(/);
@@ -1015,7 +1016,7 @@ test('place_image: the dispatch goes to chatPlaceCanvasImage and hands the id pr
 
 test('place_image: the chain ports carry imageExists and the finder ports carry the canvas seams', () => {
   assert.match(methodOf(VIEW_SRC, 'chatChainPorts'), /imageExists: id => !!findAnnotatedImage\(this\.map\?\.canvasItems \?\? \[\], id\)/);
-  assert.match(VIEW_SRC, /canvasPreflight: block => this\.chatCanvasImageRefusal\(block\)/);
+  assert.match(VIEW_SRC, /canvasPreflight: \(block, model\) => this\.chatCanvasImageRefusal\(block\)/);
   assert.match(VIEW_SRC, /writeCanvas: \(block, _candidate, file, alive\) => this\.chatCanvasImageWrite\(block, file, alive\)/);
 });
 
@@ -1055,7 +1056,7 @@ test('place_image: settledLine words a canvas block as the canvas picture, not a
 
 test('place_image: buildImageResult says the canvas wording in the head and shows the words, not a card title', () => {
   const build = methodOf(CHAT_SRC, 'buildImageResult');
-  assert.match(build, /blocks\.every\(block => block\.canvas\)\s*\?\s*t\(placed \? "ui\.map_chat_images_canvas_done" : canvasMissedKey\(blocks\)\)/);
+  assert.match(build, /blocks\.every\(block => block\.canvas\)\s*\?\s*placed\s*\?\s*t\("ui\.map_chat_images_canvas_done"\)\s*:\s*\(imageCheckWords\(blocks\[0\]\) \?\? t\(canvasMissedKey\(blocks\)\)\)/);
   assert.match(build, /block\.canvas \? block\.query : block\.nodeTitle/);
   assert.match(build, /current\.nodeTitle \|\| current\.query/, 'a searching canvas block names its words');
 });
@@ -1302,4 +1303,184 @@ test('G06b (counter-example): the picture file replaced while the preview is up:
   const again = dom.find(h.view.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 0); assert.equal(moveLinks(again).length, 0);
   assert.equal(again.attrs['aria-label'], 'Annotated image: Cow cuts');
+});
+
+// ---- A4 wiring: the picture check of a place_image (port, wording of the codes, retry, the estimate) ----
+test('A4 port: the view looks at a picture with the user message as the request, builds the data URL without Buffer, and a provider error rejects', async () => {
+  const h = await harness();
+  const asked = [];
+  h.plugin.checkImageSuitability = async (request, run) => { asked.push({ request, run }); return { fits: true }; };
+  const findArgs = [];
+  h.view.chatImageFinder.findCanvas = async (...args) => { findArgs.push(args); return { skipped: 'ui.map_chat_skip_unavailable' }; };
+  await h.view.chatPlaceCanvasImage('back muscles anatomy', undefined, 'show the back muscles so I can name each one');
+  assert.equal(findArgs[0][5], 'show the back muscles so I can name each one', 'this search carries its own message through findCanvas');
+  const signal = new AbortController().signal;
+  const verdict = await h.view.chatLookAtCanvasImage({ query: 'back muscles anatomy', request: 'show the back muscles so I can name each one', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  assert.deepEqual(plain(verdict), { fits: true });
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].request.query, 'back muscles anatomy');
+  assert.equal(asked[0].request.request, 'show the back muscles so I can name each one', 'the purpose is the user message, not the search words');
+  assert.equal(asked[0].request.usageMapPath, MAP);
+  assert.match(asked[0].request.imageDataUrl, /^data:image\/png;base64,/);
+  assert.equal(asked[0].run.signal, signal);
+  h.plugin.checkImageSuitability = async () => { throw new Error('provider down'); };
+  await assert.rejects(() => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal }), /provider down/);
+  assert.doesNotMatch(methodOf(VIEW_SRC, 'chatLookAtCanvasImage'), /(?<!Array)Buffer/);
+});
+
+test('L3: a downloaded picture that cannot be decoded is unreadable (the next one is tried); a Stop still rejects and a provider error still rejects', async () => {
+  const h = await harness();
+  let asked = 0;
+  h.plugin.checkImageSuitability = async () => { asked++; return { fits: true }; };
+  const look = signal => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  h.control.imageBroken = true;
+  assert.deepEqual(plain(await look(new AbortController().signal)), { unreadable: true });
+  assert.equal(asked, 0, 'no call is made for a picture that cannot be read');
+  h.control.imageBroken = false;
+  const stopped = new AbortController(); stopped.abort();
+  await assert.rejects(() => look(stopped.signal), /cancelled/);
+  assert.equal(asked, 0);
+  h.plugin.checkImageSuitability = async () => { throw new Error('provider down'); };
+  await assert.rejects(() => look(new AbortController().signal), /provider down/);
+});
+
+test('A4 port: a model that cannot read pictures is told so before the search, with zero calls', async () => {
+  const h = await harness({ caps: { imageInput: undefined } });
+  let calls = 0;
+  h.plugin.checkImageSuitability = async () => { calls++; return { fits: true }; };
+  const refusal = h.view.chatCanvasLookRefusal('claude:confirmed');
+  assert.equal(refusal, require('./support.cjs').load('i18n.ts').t('ui.map_chat_image_look_unsupported'));
+  assert.equal(h.view.chatImageFinder.ports.canvasPreflight({ mapPath: MAP, mapId: 'map-a' }, 'claude:confirmed'), refusal, 'the finder preflight (before the search) carries it');
+  await assert.rejects(() => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal: new AbortController().signal }));
+  assert.equal(calls, 0);
+  const capable = await harness();
+  assert.equal(capable.view.chatCanvasLookRefusal('claude:confirmed'), null);
+});
+
+test('A4 model: a look and the preflight use the model that was confirmed, not the one the chat shows now', async () => {
+  const h = await harness();
+  const asked = [];
+  h.plugin.checkImageSuitability = async request => { asked.push(request); return { fits: true }; };
+  h.plugin.settings.cliModel = 'claude:changed-later';
+  h.control.capModels.length = 0;
+  const signal = new AbortController().signal;
+  await h.view.chatLookAtCanvasImage({ query: 'q', request: 'r', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  assert.equal(asked[0].model, 'claude:confirmed');
+  assert.deepEqual(h.control.capModels, ['claude:confirmed'], 'the capability lookup is for the confirmed model too');
+  h.control.capModels.length = 0;
+  h.view.chatCanvasLookRefusal('claude:confirmed');
+  assert.deepEqual(h.control.capModels, ['claude:confirmed']);
+});
+
+test('A4 wording: each code of a canvas search has its own sentence, in the line, the head, the row and the record', () => {
+  const { settledLine, imageCheckWords } = load('experiences/visual-map/map-chat.ts', { obsidian: { ...obsidian, Keymap: {}, setIcon() {} } });
+  const { t } = load('i18n.ts');
+  const block = over => ({ query: 'back', nodeId: '', nodeTitle: '', canvas: true, state: 'empty', items: [], ...over });
+  const line = blocks => ({ status: 'done', text: 'x', imageGroup: blocks });
+  const zh = require('node:fs').readFileSync('i18n/zh-TW.ts', 'utf8');
+  const zhText = key => JSON.parse(zh.match(new RegExp(`"${key}":\\s*(".*")`))[1]);
+  assert.equal(settledLine(line([block({ code: 'none-fits', looked: 3 })])).text, t('ui.map_chat_images_none_fit_0', 3));
+  assert.equal(zhText('ui.map_chat_images_none_fit_0'), '看了 {0} 張圖，都看不清楚需要的部位，所以沒有放圖。可以換個說法再找，或貼上你自己的圖。');
+  assert.equal(settledLine(line([block({ code: 'none-fits' })])).text, t('ui.map_chat_images_none_fit'), 'no count known: wording without a number');
+  assert.doesNotMatch(t('ui.map_chat_images_none_fit'), /\d/);
+  const timeout = settledLine(line([block({ state: 'failed', code: 'check-timeout' })]));
+  assert.equal(timeout.text, t('ui.map_chat_images_check_timeout'));
+  assert.equal(timeout.status, 'failed');
+  assert.equal(zhText('ui.map_chat_images_check_timeout'), '確認圖片時等太久，沒有放圖。');
+  assert.equal(settledLine(line([block({ state: 'failed', code: 'check-failed' })])).text, t('ui.map_chat_images_check_failed'));
+  assert.equal(zhText('ui.map_chat_images_check_failed'), '確認圖片時發生錯誤，沒有放圖。');
+  assert.equal(settledLine(line([block({ state: 'empty' })])).text, t('ui.map_chat_line_canvas_image_missed'), 'no code: as before');
+  assert.equal(imageCheckWords(block({})), undefined);
+  assert.equal(zhText('ui.map_chat_images_looking'), '正在確認圖片看不看得清楚各部位…');
+  for (const file of ['zh-TW', 'zh-CN', 'en'])
+    for (const key of ['image_look_unsupported', 'images_looking', 'images_none_fit_0', 'images_none_fit', 'images_check_timeout', 'images_check_failed'])
+      assert.match(require('node:fs').readFileSync(`i18n/${file}.ts`, 'utf8'), new RegExp(`"ui\\.map_chat_${key}"`), `${file} ${key}`);
+  // The failed row and the saved record use the same words; the code and the looking flag are kept by settle and drawn.
+  assert.match(methodOf(CHAT_SRC, 'buildImageResult'), /imageCheckWords\(block\)/);
+  assert.match(methodOf(CHAT_SRC, 'buildImageResult'), /current\.looking\s*\?\s*t\("ui\.map_chat_images_looking"\)/);
+  assert.match(methodOf(CHAT_SRC, 'settleImages'), /"code"/);
+  assert.match(fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-turn-record.ts'), 'utf8'), /imageCheckWords\(block\)/);
+  assert.match(methodOf(VIEW_SRC, 'settleChatImages'), /"code"/);
+});
+
+test('A4 retry: the two retryable codes give the message the existing retry button; none-fits and a restored (stale) message do not', () => {
+  const src = methodOf(CHAT_SRC, 'canRetry');
+  assert.match(src, /retryableCheck\(message\)/);
+  const check = CHAT_SRC.match(/const retryableCheck = [\s\S]*?;\n/)[0];
+  assert.match(check, /!message\.stale/);
+  assert.match(check, /check-timeout/);
+  assert.match(check, /check-failed/);
+  assert.doesNotMatch(check, /none-fits/);
+});
+
+// ---- image root: the picture is a root topic, its parts are its children, the purpose stays on the root ----
+const rootActions = (extra = {}, count = 3) => [
+  { kind: 'add_child', parentId: '', title: 'Back muscles', summary: '', ref: 'root', imageId: 'img1', question: 'WRITTEN BY THE MODEL', ...extra },
+  ...Array.from({ length: count }, (_, i) => `t${i + 1}`).map(ref => ({ kind: 'add_child', parentId: 'new:root', title: `Part ${ref}`, summary: '', ref })),
+  addAnchor('p1', 0.2, 0.3, 'one'), addAnchor('p2', 0.7, 0.3, 'two'),
+  link('anchor:p1', 'new:t1'), link('anchor:p2', 'new:t2')
+];
+const PURPOSE = 'Teach me the back muscles for rowing';
+const applyRoot = (h, actions = rootActions(), message = PURPOSE) => h.view.applyMapChatActions({ actions, rejected: [], message }, { mdHashes: {}, topicHashes: {} });
+
+test('image root: a reply with the picture card, three parts (one without an anchor), anchors and links makes one root with the parts as children, the purpose on the root, docked and a clean ring', async () => {
+  const h = await harness();
+  const before = new Set(h.view.map.nodes.map(n => n.id));
+  const lines = await applyRoot(h);
+  assert.ok(lines.every(l => l.status === 'done'), JSON.stringify(lines));
+  const made = fresh(h, before);
+  assert.equal(made.length, 4);
+  const image = await h.image();
+  const root = made.find(n => n.id === image.topicId);
+  assert.ok(root, 'image.topicId is the root');
+  assert.equal(made.filter(n => n.parentId === null).length, 1, 'one root node');
+  assert.equal(root.parentId, null);
+  const parts = made.filter(n => n.parentId === root.id);
+  assert.equal(parts.length, 3, 'the parts are its children');
+  assert.equal(h.view.notes.get(root.id).prompt, PURPOSE, 'the purpose is the user\'s own message');
+  assert.ok(!JSON.stringify(plain(h.view.notes.get(root.id))).includes('WRITTEN BY THE MODEL'), 'never what the model wrote');
+  const bar = replayRoot.imageRootBar(image);
+  assert.deepEqual([root.x, root.y], [bar.x, bar.y], 'the root is docked on the picture');
+  const imageBox = { x: image.x, y: image.y, w: image.w, h: image.h };
+  const members = replayRing.ringMembers(h.view.map.canvasItems, h.view.map.nodes);
+  assert.deepEqual(plain(members.map(m => m.topicId).sort()), plain(parts.map(n => n.id).sort()), 'every part is a ring member, the root is not');
+  for (const part of parts) assert.ok(!hitBox(boxOf(h, part), imageBox), 'a part does not cover the picture');
+  const cards = members.map(m => { const n = h.view.map.nodes.find(x => x.id === m.topicId); return { id: n.id, x: n.x, y: n.y, w: n.width ?? 280, h: h.view.cardHeightOf(n.id) ?? 120, anchorX: m.x, anchorY: m.y }; });
+  assert.deepEqual(plain(replayRing.ringViolations(imageBox, cards, { memberCount: cards.length })), [], 'ringViolations: none');
+});
+
+test('image root: one undo takes the whole reply back (root, parts, topicId, anchors) and redo brings it back', async () => {
+  const h = await harness();
+  const beforeSaved = plain(await h.saved());
+  h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
+  // Four parts: five new cards are a held batch; two to four new cards cannot be undone in this harness at all (see the report).
+  assert.ok((await applyRoot(h, [...rootActions({}, 4), addAnchor('p3', 0.4, 0.8, 'three'), link('anchor:p3', 'new:t3')])).every(l => l.status === 'done'));
+  const afterSaved = plain(await h.saved());
+  assert.ok(afterSaved.canvasItems.find(i => i.id === 'img1').topicId);
+  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
+  await h.view.travel(false);
+  assert.deepEqual(plain(await h.saved()), beforeSaved, 'one undo restores the map');
+  assert.equal(h.view.history.undoEntry.label, 'earlier');
+  await h.view.travel(true);
+  assert.deepEqual(plain(await h.saved()), afterSaved, 'redo brings it back');
+});
+
+test('image root: a picture that got a root meanwhile skips the action and overwrites nothing', async () => {
+  const h = await harness();
+  await h.edit(items => items.map(i => i.id === 'img1' ? { ...i, topicId: h.ids.a } : i));
+  const nodesBefore = h.view.map.nodes.length;
+  const lines = await applyRoot(h, [rootActions()[0]]);
+  assert.equal(lines[0].status, 'skipped', JSON.stringify(lines));
+  assert.equal((await h.image()).topicId, h.ids.a, 'the first root is kept');
+  assert.equal((await h.saved()).nodes.length, nodesBefore, 'no card was made');
+  assert.equal(h.view.notes.get(h.ids.a).prompt === PURPOSE, false, 'its note is not overwritten');
+});
+
+test('image root: on a picture that already has an anchor link, the map in memory is the text that is read back (another key order would look like an outside edit and clear the undo history)', async () => {
+  const h = await harness();
+  await h.edit(items => items.map(i => i.id === 'img1' ? { ...i, relations: [{ kind: 'related', from: 'old1', to: h.ids.a }] } : i));
+  assert.equal((await applyRoot(h, [rootActions()[0]]))[0].status, 'done');
+  const image = await h.image();
+  assert.ok(image.topicId && image.relations.length === 1);
+  assert.equal(JSON.stringify(h.view.map.canvasItems.find(i => i.id === 'img1')), JSON.stringify(image));
 });

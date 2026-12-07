@@ -18,6 +18,7 @@ import {
   normalizeCssColor,
   toDataUri,
   wrapText,
+  oneLineTitle,
   type MapScene,
   type SceneBoundary,
   type SceneSummary,
@@ -167,7 +168,10 @@ export async function collectExportScene(
       y: box.y,
       w: box.width,
       h: box.height,
-      title: wrapText(title, box.width - 28),
+      // An image root is a one-line title bar: a long title is cut with "…" instead of wrapping to a second line.
+      title: card.classList.contains("is-image-root")
+        ? oneLineTitle(title, box.width - 28)
+        : wrapText(title, box.width - 28),
       fill: colorOf(style.backgroundColor),
       stroke: colorOf(style.borderTopColor),
       textColor: colorOf(titleEl ? computed(titleEl).color : undefined),
@@ -351,7 +355,12 @@ export async function collectExportScene(
     edges.push({
       d,
       stroke,
-      ...((el.getAttribute("class") ?? "").split(/\s+/).includes("vam-text-link") ? { dashed: true } : {}),
+      // A text block's link and the line from a picture to a part of its root without an anchor are drawn dashed.
+      ...((el.getAttribute("class") ?? "")
+        .split(/\s+/)
+        .some(name => name === "vam-text-link" || name === "vam-image-part-line")
+        ? { dashed: true }
+        : {}),
       ...((el.getAttribute("data-line-thick") ?? null) !== null
         ? { width: parseFloat(style.strokeWidth) > 0 ? parseFloat(style.strokeWidth) : 4 }
         : {})

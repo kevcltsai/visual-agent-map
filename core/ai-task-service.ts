@@ -496,9 +496,14 @@ export class AiTaskService {
       result.detail = await demoteUnparsableMermaid(result.detail, this.options.mermaidSyntax);
       if (signal?.aborted) throw cancelled();
       if (this.options.exchangeLoggingEnabled()) exchanges?.parsed(exchangeId);
-      // "AI suggested", first research: the sections the AI wrote become the note's template (one call; no repair follows).
+      // "AI suggested", first research or a whole rewrite: the sections the AI wrote become the note's template (one call; no repair follows).
       const aiDecides = input.aiSections === "decide";
-      if (aiDecides && (input.mode ?? "task") === "task" && !input.countRepair && !input.detail?.trim()) {
+      if (
+        aiDecides &&
+        (input.mode ?? "task") === "task" &&
+        !input.countRepair &&
+        (input.updateMode === "fresh" || !input.detail?.trim())
+      ) {
         const decided = decidedTemplateFromDetail(result.detail, noteLanguageOf(outputLanguage));
         if (decided.ok) result.decidedTemplate = decided.template;
         else result.aiSectionsFallback = true;

@@ -686,3 +686,14 @@ test('keepDroppedContent: the program\'s own callouts (review box with its owner
   const author = keepDroppedContent({ ...base, template: noSources, oldDetail: `### ${first}\n> [!note] 查了 8 項\n`, newDetail: `### ${first}\nNothing.\n` });
   assert.ok(author.detail.includes('查了 8 項'), author.detail);
 });
+
+test('flow: a rewrite writes the sections the AI chose, with no general section around them and no "no new content" filler', async () => {
+  const h = await harness(); h.backups = [];
+  await h.run({ detail: FIRST });
+  await researchOnce(h, { detail: '### Conclusion\nA new one.\n\n### Payback\nTwo years.\n\n### Sources\n[S1] https://example.com/plane' }, { rewrite: true });
+  const detail = (await h.read()).detail;
+  assert.deepEqual(sectionsOf(detail).slice(0, 3), ['Conclusion', 'Payback', 'Sources'], detail);
+  for (const name of standardTemplate('en').sections.map(section => section.name).filter(name => !/sources|log/i.test(name)))
+    assert.ok(!sectionsOf(detail).includes(name), `${name}: ${detail}`);
+  assert.ok(!detail.includes(translate('en', 'note.no_new_information')), detail);
+});

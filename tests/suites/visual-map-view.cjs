@@ -229,7 +229,7 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   const styles = { refresh: async () => {}, recipes: () => [alphaStyle], openRecipe: async () => {} };
   let models = [], changed = null, unwatched = 0;
   const live = { list: () => models, watch: fn => { changed = fn; return () => { unwatched++; }; } };
-  const modal = new mod.MultiResearchModal({}, ['Alpha', 'Beta'], live, request => requests.push(request), { styles }); modal.open();
+  const modal = new mod.MultiResearchModal({}, ['Alpha', 'Beta'], 8, live, request => requests.push(request), { styles }); modal.open();
   assert.ok(find(modal.contentEl, i => i.text === 'Alpha')); assert.ok(find(modal.contentEl, i => i.text === 'Beta'));
   // D-2026-10-233 / D-2026-12-02: no web, image, depth or mode choice at all.
   assert.equal(find(modal.contentEl, i => i.tag === 'input' && i.type === 'checkbox'), undefined);
@@ -258,7 +258,7 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   start.listeners.click(); start.listeners.click();
   assert.equal(modal.closed, 1); assert.equal(requests.length, 1); modal.onClose(); assert.equal(unwatched, 1);
   assert.deepEqual(plain(requests[0]), { requirements: '' }, 'the request sets no mode, depth or images: every topic takes the quality settings (the web is always available)');
-  const second = []; const m2 = new mod.MultiResearchModal({}, ['A'], { list: () => [{ id: 'm1', label: 'Model One' }], watch: () => () => {} }, r => second.push(r), { styles }); m2.open();
+  const second = []; const m2 = new mod.MultiResearchModal({}, ['A'], 8, { list: () => [{ id: 'm1', label: 'Model One' }], watch: () => () => {} }, r => second.push(r), { styles }); m2.open();
   find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model').value = 'm1';
   // A style file is picked in the one-line choice itself.
   find(m2.contentEl, i => i.tag === 'button' && i.text === 'Use another style this time').listeners.click({ preventDefault() {} });
@@ -267,13 +267,13 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   find(m2.modalEl, i => i.tag === 'button' && i.text === 'Start research (1)').listeners.click();
   assert.deepEqual(plain(second[0]), { requirements: 'only 2025', model: 'm1', noteStyle: 'file:Alpha style' }, 'no mode choice: the request carries only what the dialog asks');
   // Two topics: the same single start entry, no mode of any kind (requirement change D-2026-12-02: the downgrade reminder is gone with the switch).
-  const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], { list: () => [], watch: () => () => {} }, r => third.push(r), { styles }); m3.open();
+  const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], 8, { list: () => [], watch: () => () => {} }, r => third.push(r), { styles }); m3.open();
   assert.equal(find(m3.contentEl, i => /vam-multi-research-mode/.test(i.cls ?? '')), undefined, 'no mode switch or reminder');
   assert.equal(find(m3.modalEl, i => i.tag === 'button' && (i.text === 'Web' || i.text === 'No web')), undefined, 'no Web / No web buttons');
   find(m3.modalEl, i => i.tag === 'button' && i.text === 'Start research (2)').listeners.click();
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in third[0], false, `no ${key}: the batch takes the quality settings`);
   // Cancel: nothing submitted.
-  const m5 = []; const cancelled = new mod.MultiResearchModal({}, ['A'], { list: () => [], watch: () => () => {} }, r => m5.push(r), { styles }); cancelled.open();
+  const m5 = []; const cancelled = new mod.MultiResearchModal({}, ['A'], 8, { list: () => [], watch: () => () => {} }, r => m5.push(r), { styles }); cancelled.open();
   find(cancelled.modalEl, i => i.tag === 'button' && i.text === 'Cancel').listeners.click();
   assert.equal(m5.length, 0); assert.equal(cancelled.closed, 1);
 });

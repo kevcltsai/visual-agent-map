@@ -45,7 +45,7 @@ function rig(options = {}) {
   const runner = new MapChatChainRunner({
     panel: () => state.panel, closed: () => state.closed, applying: () => state.applying, notesLoading: () => state.notesLoading,
     path: () => state.path, map: () => state.map, selectionIds: () => state.selection, autoApply: () => state.autoApply,
-    diagrams: () => state.diagrams, imageExists: id => (state.imageExists ? state.imageExists(id) : true), lastRecord: () => state.record, stopResearch: key => state.stops.push(key),
+    researchBasis: () => ({ diagrams: state.diagrams, ...(state.researchBasis || {}) }), imageExists: id => (state.imageExists ? state.imageExists(id) : true), lastRecord: () => state.record, stopResearch: key => state.stops.push(key),
     flushSteers: send => { state.flushes++; log.push(['flushSteers', send]); },
     send: (...args) => { state.sends.push(args); log.push(['send', args.length]); },
     ...(options.ports || {})
@@ -451,7 +451,7 @@ test('finishChatRound: queued follow-ups end the chain as user_took_over, then f
 });
 
 test('advanceChain: counts the round (calls with the diagrams port), keeps created ids and AI selection, shows the flow for auto-apply', () => {
-  const r = rig({ autoApply: true, diagrams: false });
+  const r = rig({ autoApply: true, diagrams: false, researchBasis: { depth: 'fast', images: false } });
   const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'one');
   const work = newWork({ created: ['n1'], selected: ['a'], expand: [{ id: 'x', title: 'X', path: 'x.md', done: deferred().promise }] });
   const research = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a', 'b'], source: 'web' };
@@ -462,9 +462,46 @@ test('advanceChain: counts the round (calls with the diagrams port), keeps creat
   assert.deepEqual([...run.createdIds], ['n1']);
   assert.deepEqual(run.aiSelection, ['a']);
   assert.equal(run.state.phase, 'waiting');
-  assert.equal(run.state.calls, 3, 'the request plus the two researches (diagrams off: one call each)');
+  assert.equal(run.state.calls, 3, 'the request plus the two researches (brief, no pictures: the writing call only, one each)');
   assert.equal(r.log.filter(e => e[0] === 'setFlowProgress').length, 1);
   assert.equal(r.log.find(e => e[0] === 'setFlowProgress')[1].maxCalls, 300);
+});
+
+test('advanceChain: a researched card counts its worst case from the settings (writing, proofread, fix, charts, picture search)', () => {
+  const research = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a', 'b'], source: 'web' };
+  const callsOf = researchBasis => {
+    const r = rig({ autoApply: true, researchBasis });
+    const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'one');
+    r.runner.advanceChain(run, roundOf(newWork({}), { result: { reply: '', actions: [research], remaining: 'more', progress: null }, lines: [{ status: 'done', text: 'Research 2' }] }));
+    return run.state.calls;
+  };
+  assert.equal(callsOf({ depth: 'normal', diagrams: true, images: true }), 11, '1 + 2 cards x (write, proofread, fix, charts, pictures = 5)');
+  assert.equal(callsOf({ depth: 'normal', diagrams: false, images: false }), 7, '1 + 2 x (write, proofread, fix = 3)');
+  assert.equal(callsOf({ depth: 'fast', diagrams: true, images: true }), 5, '1 + 2 x (write, pictures = 2): brief makes no chart call');
+});
+
+test('an auto chain whose round passes the call limit ends as call_limit after the round: what it started keeps running, the call count and a resume are shown; a longer card estimate gets there after fewer cards', () => {
+  const research = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a', 'b', 'c'], source: 'web' };
+  const attempt = researchBasis => {
+    const r = rig({ autoApply: true, researchBasis });
+    const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'one');
+    run.state = { ...run.state, calls: 290 };
+    const work = newWork({ researchTargets: 3, researchKeys: new Set(['k1', 'k2', 'k3']) });
+    r.runner.advanceChain(run, roundOf(work, { result: { reply: '', actions: [research], remaining: 'more', progress: null }, lines: [{ status: 'done', text: 'Research 3' }] }));
+    return { r, run };
+  };
+  // Worst case 290 + 1 + 3 x 5 = 306 passes 300: the chain ends, nothing started is stopped, the user can go on from a fresh segment.
+  const full = attempt({ depth: 'normal', diagrams: true, images: true });
+  assert.equal(full.run.state.phase, 'ended');
+  assert.deepEqual(ends(full.r.log).map(e => [e[1], e[4]]), [['call_limit', 306]]);
+  assert.deepEqual(full.r.state.stops, [], 'no research is stopped by the limit');
+  assert.equal(full.r.log.filter(e => e[0] === 'offerResume').length, 1, 'the user can continue');
+  assert.equal(full.r.log.filter(e => e[0] === 'setChainWaiting' && e[1]).length, 0, 'it does not wait on the work it left running');
+  // The old estimate (2 per card = 297) would have gone on waiting; brief without pictures (1 per card = 294) does too.
+  const brief = attempt({ depth: 'fast', diagrams: true, images: false });
+  assert.equal(brief.run.state.calls, 294);
+  assert.equal(brief.run.state.phase, 'waiting');
+  assert.equal(ends(brief.r.log).length, 0);
 });
 
 test('stopChainWork aborts the controller and stops every research key; without work it does nothing', () => {
@@ -591,7 +628,7 @@ test('failed round: the AI calls told are the real count (fail+retry+fail = 2, t
   once.runner.interruptChain(b, 'failed');
   assert.equal(callsTold(once), 1, 'a timeout is not retried: the one call');
 
-  const later = rig({ autoApply: true, diagrams: false });
+  const later = rig({ autoApply: true, diagrams: false, researchBasis: { depth: 'fast', images: false } });
   const c = later.runner.chainForRound(undefined, { ...ANCHOR }, 'one');
   const research = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a', 'b'], source: 'web' };
   later.runner.advanceChain(c, roundOf(newWork({}), { result: { reply: '', actions: [research], remaining: 'more', progress: null }, lines: [{ status: 'done', text: 'Research 2' }] }));

@@ -292,6 +292,20 @@ test('research: a normal run registers, asks the note model, writes in one updat
   assert.equal(h.log.refreshed, 1); assert.deepEqual(h.log.failed, []);
 });
 
+test('research: the map tree reaches the request, null adds nothing, and a picture-book run (pipeline) never reads the port', async () => {
+  const tree = { text: '- [n1] Root\n  - [n2] A\u3000\u2190 this', refs: { n1: 'root', n2: 'a' } };
+  const h = researchRuns();
+  await (await h.runs.start('A.md', 'research', h.options({ mapTree: instruction => (instruction === 'en' ? tree : null) }))).finished;
+  assert.equal(h.log.asks[0].context.mapTree, tree.text);
+  const none = researchRuns();
+  await (await none.runs.start('A.md', 'research', none.options({ mapTree: () => null }))).finished;
+  assert.equal('mapTree' in none.log.asks[0].context, false);
+  const calls = [];
+  const book = guardedRuns();
+  await (await book.runs.start('A.md', 'research', book.options({ mapTree: () => { calls.push(1); return tree; }, pipeline: hooks().pipeline }))).finished;
+  assert.deepEqual(calls, []); assert.equal('mapTree' in book.log.asks[0].context, false);
+});
+
 test('research: a mind-map research carries its map path as usageMapPath; without one the request has none', async () => {
   const h = researchRuns();
   await (await h.runs.start('A.md', 'research', h.options({ usageMapPath: 'Maps/Plan.vam' }))).finished;
@@ -659,7 +673,7 @@ test('research: a double click is registered before the note is read, so only th
 // ---- child-topic proposal run (ticket 03) ----
 const sugg = (title, over = {}) => ({ title, task: '', contribution: '', ...over });
 function proposalRuns({ reply, ask, notes, extra } = {}) {
-  const h = researchRuns({ notes, extra: { askModel: ask ?? (async (context, model, _r, _s, _e, accepted) => { h.log.asks.push({ context, model }); accepted(); return { summary: '', detail: '', visualReferences: [], suggestions: [sugg('X'), sugg('Y')], ...reply }; }), ...extra } });
+  const h = researchRuns({ notes, extra: { treeModel: () => ({ model: 'tree-m', reasoning: 'medium' }), askModel: ask ?? (async (context, model, _r, _s, _e, accepted) => { h.log.asks.push({ context, model }); accepted(); return { summary: '', detail: '', visualReferences: [], suggestions: [sugg('X'), sugg('Y')], ...reply }; }), ...extra } });
   h.events = []; h.offered = []; h.flushOrder = [];
   h.pending.flush = async () => { h.log.flushed++; h.events.push(['flush', h.pending.has('A.md')]); };
   h.opts = (over = {}) => ({
@@ -675,10 +689,24 @@ function proposalRuns({ reply, ask, notes, extra } = {}) {
 test('proposal: a normal run stores pending suggestions with the origin baseline, offers them, then frees the topic', async () => {
   const h = proposalRuns({ notes: { 'A.md': fakeNote({ thinkingOrigin: 'o1' }) } });
   await h.runs.start('A.md', 'proposeChildren', h.opts());
-  assert.equal(h.log.asks[0].context.mode, 'decompose'); assert.equal(h.log.asks[0].model, 'm1');
+  assert.equal(h.log.asks[0].context.mode, 'decompose'); assert.equal(h.log.asks[0].model, 'tree-m', 'a proposal draws the tree: the tree model, not the note\'s content model m1');
   const stored = h.pending.get('A.md'); assert.equal(stored.length, 2); assert.ok(stored.every(item => item.thinkingOriginBaseline !== undefined));
   assert.deepEqual(h.offered, [stored]); assert.deepEqual(h.log.failed, []);
   assert.equal(h.running.has('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false); assert.equal(h.runs.isRunning('A.md'), false);
+});
+
+test('proposal: the topic\'s own model and a run-once choice win over the tree model and are resolved with the tree model as the fallback', async () => {
+  const seen = [];
+  const resolveModel = async (_p, _map, runOnce, current) => { seen.push({ runOnce, current }); return { model: runOnce?.model || 'own-m', reasoning: 'low', origin: runOnce ? 'run-once' : 'override' }; };
+  const own = proposalRuns({ notes: { 'A.md': fakeNote({ modelOverride: true }) }, extra: { resolveModel } });
+  await own.runs.start('A.md', 'proposeChildren', own.opts());
+  assert.equal(own.log.asks[0].model, 'own-m'); assert.deepEqual(seen[0].current, { model: 'tree-m', reasoning: 'medium' });
+  const once = proposalRuns({ extra: { resolveModel } });
+  await once.runs.start('A.md', 'proposeChildren', once.opts({ runOnce: { model: 'once-m' } }));
+  assert.equal(once.log.asks[0].model, 'once-m');
+  const none = proposalRuns({ extra: { resolveModel: async () => assert.fail('no override and no run-once: the tree model is used as it is') } });
+  await none.runs.start('A.md', 'proposeChildren', none.opts());
+  assert.equal(none.log.asks[0].model, 'tree-m');
 });
 
 test('proposal: offered suggestions never carry a no-web label (D-2026-12-02), whatever web count a result holds', async () => {

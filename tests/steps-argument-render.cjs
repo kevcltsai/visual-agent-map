@@ -101,9 +101,10 @@ test('renderNode and refreshCard: managed cards skip the summary, the add-summar
   // Living Node replaces runPromptItem with the guarded formal/trial runtime. Retain the editor guard and assert the new write boundary separately.
   // P1.10a removed goal-suggest with its two lockedParent ports in view.ts: 24 - 2.
   // 全部研究 (analysis-tree v2 T4): its parent step checks the lock before integrating (one more call site, same guard, the leaf batch keeps its own): 22 + 1.
-  // Title suggestions add two call sites, both the same guard and no new AI entry: titleSuggestionLocked (an AI-locked or argument-flow card never shows or lists a suggestion) and the check on fresh bytes in resolveTitleSuggestion before Apply/Keep writes: 22 + 2.
-  // The roll-up of a final question checks the lock before each card it integrates (chatRollupCard; same guard): 24 + 1.
-  assert.equal(view.split('\n').filter(line => line.includes('aiLockReason(')).length, 25);
+  // Tree proposals (packet 6): the move and the add-child proposal each check the lock before they may be offered (two more call sites, same guard, no new AI entry): 22 + 2.
+  // Title suggestions add two call sites, both the same guard and no new AI entry: titleSuggestionLocked (an AI-locked or argument-flow card never shows or lists a suggestion) and the check on fresh bytes in resolveTitleSuggestion before Apply/Keep writes: 24 + 2.
+  // The roll-up of a final question checks the lock before each card it integrates (chatRollupCard; same guard): 26 + 1.
+  assert.equal(view.split('\n').filter(line => line.includes('aiLockReason(')).length, 27);
   // requirement change D-2026-12-02: the "Re-run with Standard" card action (one aiLockReason call site) was removed with the web/no-web choice: 23 - 1.
   const runtime = fs.readFileSync(path.join(root, 'experiences/visual-map/living-node-markdown.ts'), 'utf8');
   assert.match(runtime, /!readAiCard\(fm\)\s*\|\|\s*readAiLocked\(fm\)/);

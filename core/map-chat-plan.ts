@@ -2,7 +2,9 @@ import { toSimplifiedFold } from "../i18n/han-fold";
 import type { MapAiMode, ResearchDepth, ResearchMode } from "../ai/types";
 import type { MapChatContext } from "./map-chat-context";
 import { mapChatAutoMaxCalls } from "./map-chat-chain";
+import { researchCardCalls, type ResearchCallBasis } from "./research-calls";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
+import { oneTimeMediaFrom } from "./one-time-media";
 import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
 
 /**
@@ -250,8 +252,9 @@ export function researchTargetsOf(actions: readonly MapChatAction[], selectedCou
   return research;
 }
 
-/** Calls one research or synthesis makes on its own: the main call, then (when diagrams are on) the diagram call. */
-export const mapChatCallsPerTask = (diagrams: boolean): number => (diagrams ? 2 : 1);
+/** Calls one synthesis makes on its own: the main call, then (when diagrams are on) the diagram call, then (a style with section counts) the count repair. A researched card is counted by `researchCardCalls`. */
+export const mapChatCallsPerTask = (diagrams: boolean, countRepair = false): number =>
+  (diagrams ? 2 : 1) + (countRepair ? 1 : 0);
 
 const isFindImages = (action: MapChatAction): boolean =>
   action.kind === "run_map_action" && action.action === "find_images";
@@ -269,9 +272,9 @@ const isPlaceImage = (action: MapChatAction): boolean => action.kind === "place_
 export function estimateChatCalls(
   actions: readonly MapChatAction[],
   context: Pick<PlanContext, "selectedCount"> & Partial<Pick<PlanContext, "parents">>,
-  options: { diagrams?: boolean } = {}
+  options: ResearchCallBasis = {}
 ): number {
-  const perTask = mapChatCallsPerTask(options.diagrams !== false);
+  const perTask = mapChatCallsPerTask(options.diagrams !== false, options.countRepair === true);
   let calls = 0;
   let selection = context.selectedCount;
   for (const action of actions) {
@@ -290,8 +293,13 @@ export function estimateChatCalls(
           );
           break;
         case "research_standard":
-          // The research call plus the diagram call.
-          calls += targetCount(action.nodeIds, selection) * perTask;
+          // The worst case of a researched card; this action's own "images this time" words win over the setting.
+          calls +=
+            targetCount(action.nodeIds, selection) *
+            researchCardCalls({
+              ...options,
+              ...(action.images ? { images: true } : action.imagesOff ? { images: false } : {})
+            });
           break;
         case "expand":
           calls += targetCount(action.nodeIds, selection) * MAP_CHAT_EXPAND_CALLS_PER_CARD;
@@ -356,8 +364,7 @@ export function isInsideMapFolder(path: string, folder: string | undefined): boo
 export function planFor(
   actions: readonly MapChatAction[],
   context: PlanContext,
-  options: {
-    diagrams?: boolean;
+  options: ResearchCallBasis & {
     imageMode?: MapChatImageMode;
     imageAttached?: boolean;
     chain?: MapChatPlanChain;
@@ -557,6 +564,37 @@ export function keepPastedVideoUrls(actions: readonly MapChatAction[], userWords
     for (const url of urls) direction = direction.split(url).join("");
     return { ...action, direction };
   });
+}
+
+/**
+ * The user's own "no pictures this time" wins over the model's fields (a fast model said it would not look for pictures, sent
+ * `images:false` and left `imagesOff` out, and the picture search still ran). `userWords` are the user's words of this request only
+ * (the message and the follow-ups that went in), never the plugin's question text or the model's words. When they say "off", every
+ * research action gets `imagesOff` and `images:false`. If the research actions of one reply differ in `imagesOff` or `images` the model has
+ * followed a limit to some cards: its per-card values stay (`mixed`), and the caller keeps following the model for the rest of the
+ * request (`followModel`). `find_images` is not touched.
+ */
+export function applyUserImagesOff(
+  actions: readonly MapChatAction[],
+  userWords: string,
+  followModel = false
+): { actions: MapChatAction[]; mixed: boolean } {
+  const kept = { actions: [...actions], mixed: false };
+  if (followModel || oneTimeMediaFrom(userWords).visualMode !== "off") return kept;
+  const research = actions.filter(action => action.kind === "run_map_action" && action.action === "research_standard");
+  const differ = (field: "images" | "imagesOff"): boolean =>
+    new Set(research.map(action => action.kind === "run_map_action" && action[field] === true)).size > 1;
+  if (differ("imagesOff")) return { ...kept, mixed: true };
+  // Pictures asked for on some cards only: those keep them, the others are off.
+  const some = differ("images");
+  return {
+    actions: actions.map(action =>
+      action.kind === "run_map_action" && action.action === "research_standard" && !(some && action.images)
+        ? { ...action, images: false, imagesOff: true as const }
+        : action
+    ),
+    mixed: some
+  };
 }
 
 /**

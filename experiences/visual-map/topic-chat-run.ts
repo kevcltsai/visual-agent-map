@@ -3,6 +3,7 @@ import type { MapChatRequest, MapChatResult } from "../../core/map-chat-service"
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import type { TopicChatLineInput, TopicRecordStatus } from "../../core/topic-chat-records";
 import { planFor } from "../../core/map-chat-plan";
+import type { ResearchCallBasis } from "../../core/research-calls";
 import { t } from "../../i18n";
 import type { ContentLanguage } from "../../i18n";
 import type { MapDocument, MapNode } from "../../map-model";
@@ -54,7 +55,7 @@ export type TopicChatRunPorts = Pick<
   "closed" | "path" | "taskKey" | "registerTask" | "unregisterTask" | "requestChat" | "errorText" | "notice"
 > & {
   map(): Pick<MapDocument, "id" | "nodes"> | null;
-  addDiagrams(): boolean;
+  researchBasis(): ResearchCallBasis;
   buildRequest(
     entry: TopicChatEntry,
     node: MapNode,
@@ -138,7 +139,7 @@ export class TopicChatRun {
       // A reply that would need the user's yes first (a plan) is not applied here: the side panel has the plan screen.
       const plan = allowed.length
         ? planFor(allowed, request.context, {
-            diagrams: this.ports.addDiagrams(),
+            ...this.ports.researchBasis(),
             chatReadSources: entry.readsSources === true,
             changeRequested: result.changeRequested === true
           })
@@ -183,6 +184,9 @@ export class TopicChatRun {
       );
       let sentence = result.reply.trim() || lines.map(line => line.text).join("\n");
       if (problems.length) sentence = [sentence, ...problems.map(line => line.text)].filter(Boolean).join("\n\n");
+      // The research count lines (proofread, picture search) belong to the answer even when the reply has its own words.
+      const counts = lines.filter(line => line.tally).map(line => line.text);
+      if (counts.length && result.reply.trim()) sentence = [sentence, counts.join(" ")].join("\n\n");
       if (refused) sentence = [sentence, t("ui.topic_chat_out_of_scope")].filter(Boolean).join("\n\n");
       if (!sentence) sentence = t("ui.topic_chat_result_unknown");
       if (controller.signal.aborted) this.settle(entry, t("ui.topic_chat_stopped"), live, false, "stopped", true);
@@ -198,7 +202,9 @@ export class TopicChatRun {
         );
     } catch (error) {
       end();
-      const stopped = controller.signal.aborted;
+      // Declining the usage notice throws the cancel text: that reads as not sent, like a Stop, and is no failure.
+      const stopped =
+        controller.signal.aborted || (error as { message?: unknown } | null)?.message === t("ui.ai_task_cancelled");
       this.settle(
         entry,
         stopped ? t("ui.topic_chat_stopped") : t("ui.topic_chat_failed_0", this.ports.errorText(error).text),

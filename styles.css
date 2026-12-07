@@ -2502,6 +2502,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-start-limit-over.is-empty { display: none; }
 .vam-setting-subheading { font-weight: var(--font-semibold); }
 .vam-setting-cost { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: var(--radius-s); background: var(--background-modifier-hover); color: var(--text-accent); font-size: var(--font-ui-smaller); }
+.vam-tree-proposal-title { flex: 1 1 auto; min-width: 0; font-weight: var(--font-semibold); overflow-wrap: anywhere; }
+.vam-tree-proposal-acts { display: flex; flex: 0 0 auto; gap: 6px; }
 /* A researched card whose findings contradict its title: the suggested title, the reason and two buttons, between title and summary. Muted, not orange: it is a suggestion, not an error. */
 .vam-card-title-suggestion { margin: 6px 0 0; font-size: var(--font-ui-smaller); line-height: 1.45; color: var(--vam-muted); overflow-wrap: anywhere; }
 .vam-card-title-suggestion p { margin: 0; }

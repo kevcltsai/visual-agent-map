@@ -638,6 +638,7 @@ export function renderBookModelSetting(
 }
 export class VisualAgentMapSettingTab extends PluginSettingTab {
   private readonly modelSelects = new Set<HTMLSelectElement>();
+  private readonly treeModelSelects = new Set<HTMLSelectElement>();
   private readonly bookModelSelects = new Set<HTMLSelectElement>();
   private readonly modelStatusEls = new Set<HTMLElement>();
   private unsubscribeCurrentModel: (() => void) | null = null;
@@ -669,6 +670,10 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           t("ui.current_model_is_unavailable")
         );
       }
+      for (const select of [...this.treeModelSelects]) {
+        if (!select.isConnected) this.treeModelSelects.delete(select);
+        else this.showTreeModel(select, select.value);
+      }
       const codex = plugin.modelDiscoveryState("codex"),
         claude = plugin.modelDiscoveryState("claude");
       const status = modelDiscoverySummary(codex, claude);
@@ -690,15 +695,37 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
     );
     select.value = model;
   }
+  /** Shows the tree model in one dropdown: "" is the first entry (fast, automatic), an unavailable id stays as a disabled entry. */
+  private showTreeModel(select: HTMLSelectElement, model: string): void {
+    if (!Array.from(select.options).some(option => option.value === model)) select.add(new Option(model, model));
+    select.value = model;
+    syncModelSelect(
+      select,
+      ["", ...this.plugin.availableModels()],
+      id => (id ? this.plugin.modelLabel(id) : t("ui.settings_tree_model_auto")),
+      t("ui.current_model_is_unavailable")
+    );
+    select.value = model;
+  }
   /** The chat menu and this page edit one value: follow it while the page is open, drop it when the page closes. */
   private followCurrentModel(): void {
     this.unsubscribeCurrentModel?.();
-    this.unsubscribeCurrentModel = this.plugin.subscribeCurrentModel(model => {
+    const stopContent = this.plugin.subscribeCurrentModel(model => {
       for (const select of [...this.modelSelects]) {
         if (!select.isConnected) this.modelSelects.delete(select);
         else this.showCurrentModel(select, model);
       }
     });
+    const stopTree = this.plugin.subscribeTreeModel(model => {
+      for (const select of [...this.treeModelSelects]) {
+        if (!select.isConnected) this.treeModelSelects.delete(select);
+        else this.showTreeModel(select, model);
+      }
+    });
+    this.unsubscribeCurrentModel = () => {
+      stopContent();
+      stopTree();
+    };
   }
   hide(): void {
     this.unsubscribeCurrentModel?.();
@@ -942,6 +969,38 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                     .setButtonText(t("ui.settings_quality_all_off"))
                     .onClick(() => void this.setQualityPreset(false))
                 )
+          },
+          {
+            name: t("ui.settings_tree_model_name"),
+            render: setting => {
+              this.followCurrentModel();
+              setting
+                .setName(t("ui.settings_tree_model_name"))
+                .setDesc(t("ui.settings_tree_model_desc"))
+                .addDropdown(dropdown => {
+                  const select = (dropdown as unknown as { selectEl: HTMLSelectElement }).selectEl;
+                  this.treeModelSelects.add(select);
+                  this.showTreeModel(select, this.plugin.settings.treeModel);
+                  dropdown.onChange(value => {
+                    void this.setControlValue("treeModel", value);
+                  });
+                });
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_tree_model_cost") });
+            }
+          },
+          {
+            name: t("ui.settings_tree_reasoning_name"),
+            render: setting => {
+              setting.setName(t("ui.settings_tree_reasoning_name")).addDropdown(dropdown => {
+                dropdown
+                  .addOptions({ auto: t("ui.auto"), low: t("ui.low"), medium: t("ui.medium"), high: t("ui.high") })
+                  .setValue(normalizeReasoningLevel(this.plugin.settings.treeReasoning))
+                  .onChange(value => {
+                    void this.setControlValue("treeReasoning", value);
+                  });
+              });
+              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_reasoning_cost") });
+            }
           },
           {
             name: t("ui.settings_model_name"),
@@ -1295,6 +1354,13 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       return;
     } else if (key === "cliModel") {
       if (typeof value === "string") await this.plugin.setCurrentModel(value);
+      return;
+    } else if (key === "treeModel") {
+      if (typeof value === "string") await this.plugin.setTreeModel(value);
+      return;
+    } else if (key === "treeReasoning") {
+      this.plugin.settings.treeReasoning = normalizeReasoningLevel(value);
+      await this.plugin.saveSettings();
       return;
     } else if (typeof value === "string" && (key === "codexPath" || key === "claudePath"))
       this.plugin.settings[key] = value.trim();

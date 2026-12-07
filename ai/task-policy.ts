@@ -30,6 +30,8 @@ export function researchGuidance(context: TaskContext, language: ContentLanguage
   const standard = (context.mode ?? "task") === "task";
   if (!standard) return web;
   const judged = `${web} ${translate(language, context.searchOptional ? "research.web_judgement" : "research.web_required")}`;
-  // Asked for the original text: the service fetches the raw file the provider opens, so the model is told to open it, not copy it.
-  return wantsFullText(context) ? `${judged} ${translate(language, "research.full_text")}` : judged;
+  // Asked for the original text: the service fetches the raw file the provider opens, so the model is told to open it, not copy it (a search-only run cannot open it).
+  return wantsFullText(context) && !context.searchOnly
+    ? `${judged} ${translate(language, "research.full_text")}`
+    : judged;
 }

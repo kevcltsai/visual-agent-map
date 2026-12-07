@@ -523,7 +523,8 @@ export const MAP_CHAT_SCHEMA = {
           "images",
           "needsWeb",
           "otherProvider",
-          // Left out on purpose ("rewrite", "imagesOff", "videos", "videosOff"): a missing one reads as false, so one action that forgets it does not send the whole reply back.
+          "imagesOff",
+          // Left out on purpose ("rewrite", "videos", "videosOff"): a missing one reads as false, so one action that forgets it does not send the whole reply back. "imagesOff" is required because a fast model that said "no pictures this time" set only images:false and left it out, and the picture search still ran; the parser still reads a reply without it as false.
           "topicKind",
           "leaning",
           "strength",

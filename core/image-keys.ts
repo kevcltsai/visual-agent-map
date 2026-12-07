@@ -1,4 +1,6 @@
 import { fencedLines } from "../ai/markdown-blocks";
+import { socialVideoOf } from "./social-video";
+import { youtubeVideoId } from "./video-embeds";
 
 /**
  * The identity of an image link, so the same picture written twice is recognised. On upload.wikimedia.org a thumbnail
@@ -28,9 +30,12 @@ function wikimediaKey(project: string, file: string): string {
   return `wikimedia:${project.toLowerCase()}:${name.replace(/ /g, "_")}`;
 }
 
-const EMBED = /!\[[^\]\n]*\]\((<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g;
+// The destination: in angle brackets, or a run with one level of balanced parentheses (`F_(a).jpg`); an optional "title" or 'title'.
+// The runs that could scan to the end of a line without a match (alt text, angle brackets, wiki names) are bounded, so a very long line costs linear time.
+const DESTINATION = String.raw`(<[^>\n]{1,1000}>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?`;
+const EMBED = new RegExp(String.raw`!\[[^\]\n]{0,500}\]\(${DESTINATION}\)`, "g");
 /** A line that is one image embed and nothing else (a callout's `>` prefix allowed). */
-const EMBED_LINE = /^\s*(?:>\s*)*!\[[^\]\n]*\]\((<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\)\s*$/;
+const EMBED_LINE = new RegExp(String.raw`^\s*(?:>\s*)*!\[[^\]\n]*\]\(${DESTINATION}\)\s*$`);
 /** A note's Preview section (its callout does not count as an image the note already has). */
 const PREVIEW_SECTION = /^##\s+(?:Preview|預覽|预览)\s*$/;
 
@@ -69,6 +74,59 @@ export function imageKeysIn(markdown: string, options: ScanOptions = {}): Set<st
     for (const match of line.matchAll(EMBED)) keys.add(imageKey(match[1]));
   });
   return keys;
+}
+
+const PICTURE_EXTENSION = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i;
+// `![[a.png\|300]]` is the form inside a table: the bar is escaped.
+const WIKI_EMBED = /!\[\[((?:[^\]\n|\\]|\\(?!\|)){1,300})(?:\\?\|[^\]\n]{0,300})?\]\]/g;
+const INLINE_CODE = /`[^`\n]*`/g;
+
+/** The picture file a local link names (decoded, no `#heading`, no `?query`), or undefined when it is not a picture file. */
+function pictureTarget(link: string): string | undefined {
+  // The note writer puts a zero-width space after the `<` of an angle-bracket link (`<\u200bimages/a b.png>`); it is no part of the name.
+  let target = link
+    .replace(/\u200b/g, "")
+    .split(/[#?]/)[0]
+    .trim();
+  try {
+    target = decodeURIComponent(target);
+  } catch {
+    /* Written as it is. */
+  }
+  return PICTURE_EXTENSION.test(target) ? target : undefined;
+}
+
+/**
+ * The pictures of a note's Detail by where they load from: `local` (a picture file of the vault: it has a picture extension and
+ * `exists` finds it, so it needs no network) and `web` (the http(s) addresses and `data:image/` links, which load without a request to a
+ * host). A video embed (YouTube, Facebook, Instagram) is no picture; text in a code fence (also inside a quote) or inline code is skipped.
+ */
+export function pictureLinksIn(
+  markdown: string,
+  exists: (target: string) => boolean
+): { local: boolean; web: string[] } {
+  const lines = markdown.split("\n");
+  const code = fencedLines(lines.map(line => line.replace(/^\s*(?:>\s?)*/, "")));
+  const web = new Set<string>();
+  let local = false;
+  lines.forEach((raw, index) => {
+    if (code[index]) return;
+    const line = raw.replace(INLINE_CODE, " ");
+    for (const match of line.matchAll(WIKI_EMBED)) {
+      const target = pictureTarget(match[1]);
+      if (target && exists(target)) local = true;
+    }
+    for (const match of line.matchAll(EMBED)) {
+      const link = match[1].trim().replace(/^<(.*)>$/, "$1");
+      if (youtubeVideoId(link) || socialVideoOf(link)) continue;
+      if (/^https?:\/\//i.test(link) || /^data:image\//i.test(link)) web.add(link);
+      else {
+        const target = pictureTarget(link);
+        if (target && exists(target)) local = true;
+      }
+    }
+  });
+  return { local, web: [...web] };
 }
 
 /**

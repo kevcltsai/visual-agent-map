@@ -1,5 +1,6 @@
 // MS-05 P5b: manual add-topic, AI outline generation and structure review take their model from the one
-// resolution (plugin.currentModelChoice(), or repo.resolveTopicModel for a topic with a parent), never from settings directly.
+// resolution (plugin.currentModelChoice() for the content entries, plugin.treeModelChoice() for the tree entries, or repo.resolveTopicModel
+// for a topic with a parent), never from settings directly.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,6 +10,8 @@ const { load, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator } = 
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 // The settings model and the resolved model differ on purpose: only the resolved one may reach a task.
 const CURRENT = { model: 'claude-sonnet-5-5', reasoning: 'high' };
+// The tree entries (drawing the tree, structure review) read the tree resolution: a third model, so a content-setting read is seen.
+const TREE = { model: 'tree-model-resolved', reasoning: 'medium' };
 
 async function harness() {
   const { repo, app } = fixture('en');
@@ -19,6 +22,7 @@ async function harness() {
   const plugin = withExpansionCoordinator({
     repo, settings: repo.settings, running: new Set(), mutate: async work => work(), releaseOutline() {},
     currentModelChoice: () => ({ ...CURRENT }),
+    treeModelChoice: () => ({ ...TREE }),
     confirmAiUsage: async (model, run) => { calls.confirm.push(model); await run(); return true; },
     outlineGeneration: { generate: async request => { calls.outline.push(request); return { markdown: '# T\n', nodes: [] }; } }
   });
@@ -55,20 +59,20 @@ test('addNode under a manual parent inherits that parent model; under a non-manu
   assert.deepEqual(resolved, [plain.path], 'a parented add goes through resolveTopicModel');
 });
 
-test('the AI outline generator sends the resolved model and reasoning', async () => {
+test('the AI outline generator sends the tree model and reasoning, not the content ones', async () => {
   const h = await harness();
   await h.view.outlineGenerator('T').generate({ topic: 'T', presetText: 'p' }, new AbortController().signal, () => ({ topic: 'T', presetId: 'knowledge-tree', presetText: 'p', placement: 'tree', target: { map: 'editable' }, shallow: false, mode: 'quick' }));
-  assert.equal(h.calls.outline[0].model, CURRENT.model);
-  assert.equal(h.calls.outline[0].reasoning, CURRENT.reasoning);
-  assert.deepEqual(h.calls.confirm, [CURRENT.model], 'the usage notice is asked for the same model');
+  assert.equal(h.calls.outline[0].model, TREE.model);
+  assert.equal(h.calls.outline[0].reasoning, TREE.reasoning);
+  assert.deepEqual(h.calls.confirm, [TREE.model], 'the usage notice is asked for the same model');
 });
 
-test('structure review reads the one resolution (no direct settings model in those functions)', () => {
+test('structure review reads the tree resolution (no content resolution, no direct settings model in those functions)', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const body = (start, end, text = source) => { const from = text.indexOf(start); assert.ok(from >= 0, start); const to = text.indexOf(end, from); assert.ok(to > from, end); return text.slice(from, to); };
   const structure = body('  openStructureReview(scopeId', '  private reopenStructureReview(');
-  assert.match(structure, /const \{ model, reasoning \} = this\.plugin\.currentModelChoice\(\)/);
-  assert.doesNotMatch(structure, /settings\.cliModel|settings\.cliReasoning/);
+  assert.match(structure, /const \{ model, reasoning \} = this\.plugin\.treeModelChoice\(\)/);
+  assert.doesNotMatch(structure, /currentModelChoice|settings\.cliModel|settings\.cliReasoning|settings\.treeModel|settings\.treeReasoning/);
 });
 
 test('share translation defaults to the one resolution (#27)', () => {

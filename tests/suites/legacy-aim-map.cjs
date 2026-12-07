@@ -548,7 +548,7 @@ const recipesWithAim = [
 
 test('legacy-aim-map: N1 the settings have no AIM maps folder row and no AIM note style row', () => {
   const { VisualAgentMapSettingTab } = loadHidden('ui/settings-tab.ts', { obsidian: { ...obsidian, PluginSettingTab: class { hide() {} }, Setting: class {}, Modal: class {} } });
-  const plugin = { settings: { cliModel: 'm', language: 'en' }, subscribeModelDiscovery: () => () => {}, subscribeCurrentModel: () => () => {},
+  const plugin = { settings: { cliModel: 'm', language: 'en' }, subscribeModelDiscovery: () => () => {}, subscribeCurrentModel: () => () => {}, subscribeTreeModel: () => () => {},
     codexDiagnostic: () => ({ installed: true, executable: 'codex' }), claudeDiagnostic: () => ({ installed: true, executable: 'claude' }), noteStyles: { listRecipes: () => recipesWithAim } };
   const flatten = items => items.flatMap(item => (item.type === 'group' || item.type === 'page') ? [item, ...flatten(item.items || [])] : [item]);
   const names = flatten(new VisualAgentMapSettingTab({}, plugin).getSettingDefinitions()).map(row => row.name ?? row.heading).filter(Boolean);

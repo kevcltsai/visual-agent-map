@@ -1079,6 +1079,22 @@ test('B3 loadableImages: timers and listeners are cleared when a probe finishes 
   const kept = await aborted; assert.deepEqual(plain(kept.map(c => c.title)), ['T1'], 'a probe that finished before the abort keeps its result; the rest are dropped'); assert.equal(timers.size, 0); assert.equal(listeners.size, 0);
 });
 
+test('loadableImages: with a smallest edge a picture whose longer side is shorter is left out; without one it stays', async () => {
+  const probes = [];
+  const createEl = () => { const img = {}; probes.push(img); return img; };
+  const { loadableImages } = load('ui/image-candidates.ts', {}, { window: { setTimeout: () => 1, clearTimeout: () => {} }, createEl });
+  const signal = { addEventListener: () => {}, removeEventListener: () => {} };
+  const candidates = ['small', 'tall', 'wide'].map(title => ({ title, url: `https://img.example/${title}.jpg`, source: 'https://page.example' }));
+  const run = async minEdge => {
+    probes.length = 0;
+    const done = loadableImages(candidates, signal, minEdge);
+    [[120, 120], [200, 400], [900, 90]].forEach(([w, h], i) => { probes[i].naturalWidth = w; probes[i].naturalHeight = h; probes[i].onload(); });
+    return plain((await done).map(c => c.title));
+  };
+  assert.deepEqual(await run(400), ['tall', 'wide']);
+  assert.deepEqual(await run(), ['small', 'tall', 'wide']);
+});
+
 // Ticket 15: the chat hands the runtime's model events down to a progress display, and drops them after a stop.
 test('B3 progress hooks: Claude onFirstEvent and Codex onActivity reach the chat caller; nothing arrives after a stop; no hooks without a listener', async () => {
   const controlsSeen = [];

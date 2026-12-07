@@ -1847,7 +1847,7 @@ export class VisualAgentMapView extends ItemView {
     preflight: block => this.chatImagePreflight(block),
     confirmUsage: model => this.plugin.confirmAiUsage(model, async () => undefined),
     searchImages: (query, model, signal) => this.plugin.searchImages(query, model, signal),
-    probe: (found, signal) => this.chatProbeImages(found, signal),
+    probe: (found, signal, minEdge) => this.chatProbeImages(found, signal, minEdge),
     usedImageKeys: () => this.imageKeysOfMap(),
     coverWanted: block => {
       const node = this.chatCoverTarget(block);
@@ -31255,8 +31255,8 @@ export class VisualAgentMapView extends ItemView {
     return outcome.result;
   }
   /** The thumbnail check of a search (a seam: it loads images, which only a real page can). */
-  private chatProbeImages(found: ImageCandidate[], signal: AbortSignal): Promise<ImageCandidate[]> {
-    return loadableImages(found, signal);
+  private chatProbeImages(found: ImageCandidate[], signal: AbortSignal, minEdge?: number): Promise<ImageCandidate[]> {
+    return loadableImages(found, signal, minEdge);
   }
   /** The image keys (see imageKey) of every picture in the Detail of this map's cards, as the view last read them. */
   private imageKeysOfMap(): Set<string> {

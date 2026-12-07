@@ -1,6 +1,6 @@
 import { errorMessage } from "../../core/error-message";
 import type { MapDocument } from "../../map-model";
-import type { ImageCandidate } from "../../core/image-candidates";
+import { largeWikimediaThumbnail, type ImageCandidate } from "../../core/image-candidates";
 import { imageKey } from "../../core/image-keys";
 import { t, type TranslationKey } from "../../i18n";
 import { acceptImage, safeImageName } from "./image-input";
@@ -36,6 +36,8 @@ const CHAT_IMAGE_DOWNLOAD_MS = 15000;
 const CHAT_IMAGE_LOOK_MS = 60000;
 /** With the suitability check: the most pictures a model looks at, and the most candidates tried to find them. */
 const CHAT_IMAGE_LOOK_MAX = 3;
+/** The longer side, in pixels, a picture from the web must have to be placed on the canvas. */
+export const CANVAS_IMAGE_MIN_EDGE = 400;
 const CHAT_IMAGE_LOOK_CANDIDATES = 6;
 /**
  * The words of one picture search as they leave the program: a link, a domain, a line break or a control character the model (or
@@ -104,7 +106,7 @@ export interface ChatImagePorts {
   confirmUsage(model: string): Promise<boolean>;
   searchImages(query: string, model: string, signal: AbortSignal): Promise<ImageCandidate[]>;
   /** The thumbnail check of a search. */
-  probe(found: ImageCandidate[], signal: AbortSignal): Promise<ImageCandidate[]>;
+  probe(found: ImageCandidate[], signal: AbortSignal, minEdge?: number): Promise<ImageCandidate[]>;
   /** The image keys of every picture in the Detail of this map's cards. */
   usedImageKeys(): Set<string>;
   /** Whether the card of `block` may take a cover picture now (it has a target and no cover). */
@@ -431,9 +433,15 @@ export class ChatImageFinder {
         return null;
       }
       ports.running(chat, block);
-      const found = await ports.searchImages(block.query, model, controller.signal);
+      // Anchors are placed by looking at this picture, so a small thumbnail is never good enough.
+      const found = (await ports.searchImages(block.query, model, controller.signal)).map(item => ({
+        ...item,
+        url: largeWikimediaThumbnail(item.url)
+      }));
       if (!current()) return dropped();
-      const loadable = (await ports.probe(found, controller.signal)).filter(item => item.url.startsWith("https://"));
+      const loadable = (await ports.probe(found, controller.signal, CANVAS_IMAGE_MIN_EDGE)).filter(item =>
+        item.url.startsWith("https://")
+      );
       if (!current()) return dropped();
       // The first picture that downloads and passes the byte check (a few tries): a thumbnail that loads can still be refused here.
       // With the suitability check: up to 6 candidates are tried so that a failed download is not a look; at most 3 are looked at.

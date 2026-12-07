@@ -138,6 +138,23 @@ test('findCanvas: search, thumbnail check, download, write ends ready with the n
   assert.equal(w.finder.running, 0);
 });
 
+test('findCanvas: a small Wikimedia thumbnail is asked for at 1280px and too small pictures are probed out (a live run placed a 120px one and the anchors missed the body)', async () => {
+  const w = canvasWorld();
+  const thumb = (host, width) => `https://${host}.wikimedia.org/wikipedia/commons/thumb/9/90/Back_Muscles.jpg/${width}px-Back_Muscles.jpg`;
+  let edge;
+  w.ports.probe = async (found, signal, minEdge) => { edge = minEdge; w.probes.push(found); return found; };
+  const found = await w.canvas();
+  await flush();
+  w.searches[0].resolve([
+    { ...CANDIDATE, url: thumb('thumb', 120) },
+    { ...CANDIDATE, url: thumb('upload', 330) },
+    { ...CANDIDATE, url: thumb('upload', 960) },
+    CANDIDATE
+  ]);
+  await found.placed;
+  assert.equal(edge, 400);
+  assert.deepEqual([...w.probes[0]].map(item => item.url), [thumb('thumb', 1280), thumb('upload', 1280), thumb('upload', 960), CANDIDATE.url]);
+});
 test('findCanvas: Stop resolves null, writes nothing, the block stays stopped', async () => {
   const w = canvasWorld();
   const found = await w.canvas();

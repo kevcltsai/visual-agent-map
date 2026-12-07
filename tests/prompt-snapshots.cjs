@@ -438,4 +438,12 @@ test('collect snapshots: research plan step (no existing plan)', () => {
     record(`research-plan-existing.${tag}`, 'core/steps/research-plan/step.ts researchPlanStep (with a stored plan)', language, planStep.researchPlanStep.render({ rootQuestion: 'Pilot cost', nodes, requirements: 'Keep it short', userWords: ['Two staff'], language, model: 'm', reasoning: 'low', existing }), planStep.RESEARCH_PLAN_EXISTING_SCHEMA);
 });
 
+test('collect snapshots: research figures step', () => {
+  // Fast research flow packet 2: one call without web settles the figures of a group of cards.
+  const figuresStep = support.load('core/steps/research-figures/step.ts', { obsidian: support.obsidian });
+  const plan = { assumptions: [{ name: 'Headcount', value: '2', from: 'user' }], common: 'Metric units', figures: [{ name: 'Rent', owner: 'a' }, { name: 'Total cost', owner: 'b' }], cards: [{ id: 'a', question: 'What is the rent?', points: ['Monthly rent', 'Deposit'], needs: [], ask: '', links: [] }, { id: 'b', question: 'What is the total cost?', points: ['Rent plus staff'], needs: ['a'], ask: '', links: [] }] };
+  for (const [language, tag] of LANGUAGES)
+    record(`research-figures.${tag}`, 'core/steps/research-figures/step.ts researchFiguresStep (two cards of one group)', language, figuresStep.researchFiguresStep.render({ plan, ids: ['a', 'b'], titleOf: id => (id === 'a' ? 'Rent' : 'Total cost'), lookups: new Map([['a', '- Monthly rent in the area: 900 (2026; opened; [Listing](https://example.com/rent))']]), language, model: 'm', reasoning: 'low' }), figuresStep.RESEARCH_FIGURES_SCHEMA);
+});
+
 compareTest('prompt snapshots match the checked-in files byte for byte');

@@ -1,0 +1,170 @@
+// Fast multi-card research, packet 2: the stage state (groups, one figures call per group, who may write) and the figures
+// step. Pure logic with injected look-up and figures functions; no real AI, no vault.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { loadSource } = require('./support-replay.cjs');
+
+const S = loadSource(`
+export * from "./core/research-stages";
+export * from "./core/research-plan";
+export * from "./core/steps/research-figures/step";
+`, {}, { window: { setTimeout, clearTimeout } });
+
+// Tree: root r (outside); p integrates a b c d; q integrates e. Groups: a->b and c->d (b needs a, d needs c). e is independent.
+const tree = [
+  { id: 'r', parentId: null }, { id: 'p', parentId: 'r' }, { id: 'a', parentId: 'p' }, { id: 'b', parentId: 'p' },
+  { id: 'c', parentId: 'p' }, { id: 'd', parentId: 'p' }, { id: 'q', parentId: 'r' }, { id: 'e', parentId: 'q' }
+];
+const batchIds = ['p', 'a', 'b', 'c', 'd', 'q', 'e'];
+const modes = new Map([['p', 'integrate'], ['a', 'research'], ['b', 'research'], ['c', 'research'], ['d', 'research'], ['q', 'integrate'], ['e', 'research']]);
+const card = (id, needs = []) => ({ id, question: `Q ${id}`, points: ['x', 'y'], needs, ask: '', links: [] });
+const plan = (figures = [['Rent', 'a'], ['Total', 'b'], ['Staff', 'c'], ['Cost', 'd']]) => ({
+  assumptions: [], common: '', figures: figures.map(([name, owner]) => ({ name, owner })),
+  cards: [card('p'), card('a'), card('b', ['a']), card('c'), card('d', ['c']), card('q'), card('e')]
+});
+const fig = (card, name) => ({ card, name, value: `${name} 10`, note: 'n', working: `${name}=10` });
+const lookup = async id => ({ text: `facts ${id}`, webEvents: [] });
+const settleAll = async ({ ids }) => ids.flatMap(id => ({ a: ['Rent'], b: ['Total'], c: ['Staff'], d: ['Cost'] }[id] ?? []).map(name => fig(id, name)));
+const make = (over = {}, figures) => new S.ResearchStages({ plan: plan(figures), tree, batchIds, modes, lookup, settle: settleAll, ...over });
+const tick = () => new Promise(resolve => setTimeout(resolve, 5));
+const state = async promise => { let value; promise.then(v => { value = v; }); await tick(); return value; };
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('two groups do not wait for each other, an independent card stays out, a parent waits for every group below', async () => {
+  let openC; const held = new Promise(resolve => { openC = resolve; });
+  const stages = make({ lookup: async id => { if (id === 'c') await held; return lookup(id); } });
+  assert.deepEqual(['a', 'b', 'c', 'd', 'p'].map(id => stages.inFlow(id)), [true, true, true, true, true]);
+  assert.deepEqual(['e', 'q'].map(id => stages.inFlow(id)), [false, false]);
+  await Promise.all(['a', 'b', 'c', 'd'].map(id => stages.look(id).catch(() => {})).filter((_, i) => i < 2));
+  const a = await stages.ready('a');
+  assert.equal(a.kind, 'settled');
+  assert.equal(a.figures.get('Total').working, 'Total=10');
+  const b = stages.ready('b'); const p = stages.ready('p');
+  assert.equal(await state(b), undefined, 'b waits for a to be written');
+  stages.done('a', true);
+  assert.equal((await b).kind, 'settled');
+  stages.done('b', true);
+  assert.equal(await state(p), undefined, 'the parent waits for group c-d, which is still looking up');
+  openC(); await Promise.all([stages.look('c'), stages.look('d')]);
+  assert.equal(await state(p), undefined, 'settled but c and d are not written yet');
+  stages.done('c', true); stages.done('d', true);
+  const settled = await p;
+  assert.equal(settled.kind, 'settled');
+  assert.deepEqual(plain(settled.lookups.map(item => item.id)), ['a', 'b', 'c', 'd']);
+});
+
+test('no figure assigned to the group: the figures call is not made', async () => {
+  let calls = 0;
+  const stages = make({ settle: async () => { calls++; return []; } }, [['Rent', 'e']]);
+  await Promise.all(['a', 'b'].map(id => stages.look(id)));
+  assert.equal((await stages.ready('a')).kind, 'settled');
+  assert.equal(calls, 0);
+});
+
+test('a look-up or the figures call that fails twice sends only that group and its parent to the present order', async () => {
+  let lookupCalls = 0;
+  const lookupFails = make({ lookup: async id => { if (id === 'c') { lookupCalls++; throw new Error('down'); } return lookup(id); } });
+  await Promise.all(['a', 'b', 'c', 'd'].map(id => lookupFails.look(id)));
+  assert.equal(lookupCalls, 2);
+  assert.deepEqual((await Promise.all(['c', 'd', 'p'].map(id => lookupFails.ready(id)))).map(r => r.kind), ['present', 'present', 'present']);
+  assert.equal((await lookupFails.ready('a')).kind, 'settled');
+
+  let settleCalls = 0;
+  const settleFails = make({ settle: async ({ ids }) => { if (ids.includes('a')) { settleCalls++; throw new Error('bad'); } return settleAll({ ids }); } });
+  await Promise.all(['a', 'b', 'c', 'd'].map(id => settleFails.look(id)));
+  assert.deepEqual((await Promise.all(['a', 'b', 'p'].map(id => settleFails.ready(id)))).map(r => r.kind), ['present', 'present', 'present']);
+  assert.equal(settleCalls, 2);
+  assert.equal((await settleFails.ready('c')).kind, 'settled');
+});
+
+test('a busy, skipped or stopped card never leaves its group waiting', async () => {
+  const early = make();
+  const waiting = early.ready('b');
+  await early.look('a'); // b never looks up: it was busy or skipped
+  early.done('b', false);
+  assert.equal((await waiting).kind, 'present');
+  assert.equal((await early.ready('a')).kind, 'present');
+
+  const late = make();
+  await Promise.all(['a', 'b', 'c', 'd'].map(id => late.look(id)));
+  const b = late.ready('b'); const p = late.ready('p');
+  late.done('a', false); // a was stopped before it wrote
+  assert.equal((await b).kind, 'present');
+  late.done('b', false); late.done('c', true); late.done('d', true);
+  assert.equal((await p).kind, 'present');
+});
+
+test('an upstream not written with the settled figures withdraws its values and blocks everything downstream', async () => {
+  const chain = { ...plan(), cards: [...plan().cards.filter(item => item.id !== 'e'), card('e', ['b'])] };
+  const stages = new S.ResearchStages({ plan: chain, tree, batchIds, modes, lookup, settle: settleAll });
+  assert.equal(stages.inFlow('e'), true, 'e needs b, so it joins group a-b');
+  await Promise.all(['a', 'b', 'e'].map(id => stages.look(id)));
+  const e = stages.ready('e'); const b = stages.ready('b');
+  stages.done('a', false);
+  assert.equal((await b).kind, 'present');
+  assert.equal((await e).kind, 'present', 'the card after the downstream one does not write either');
+
+  const siblings = { ...plan(), cards: [card('p'), card('a'), card('b', ['a']), card('c', ['a']), card('d'), card('q'), card('e')] };
+  const sib = new S.ResearchStages({ plan: siblings, tree, batchIds, modes, lookup, settle: settleAll });
+  await Promise.all(['a', 'b', 'c'].map(id => sib.look(id)));
+  assert.equal((await sib.ready('a')).kind, 'settled'); sib.done('a', true);
+  assert.equal((await sib.ready('b')).kind, 'settled');
+  sib.done('b', false); // b ended without its figures
+  const c = await sib.ready('c');
+  assert.equal(c.kind, 'settled');
+  assert.equal(c.figures.has('Total'), false, 'the value of b is withdrawn');
+  assert.equal(c.figures.has('Rent'), true);
+});
+
+test('stopping the batch ends every wait without an unhandled rejection', async () => {
+  const rejections = []; const onReject = reason => rejections.push(reason);
+  process.on('unhandledRejection', onReject);
+  try {
+    const stages = make({
+      lookup: (id, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
+      settle: (_, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    });
+    const looks = ['a', 'b', 'c', 'd'].map(id => stages.look(id));
+    const waits = ['a', 'b', 'c', 'd', 'p'].map(id => stages.ready(id));
+    stages.stop();
+    assert.deepEqual((await Promise.all(waits)).map(r => r.kind), ['stopped', 'stopped', 'stopped', 'stopped', 'stopped']);
+    await Promise.all(looks);
+    assert.equal((await stages.ready('a')).kind, 'stopped');
+    await tick(); await tick();
+    assert.deepEqual(rejections, []);
+  } finally { process.off('unhandledRejection', onReject); }
+});
+
+test('figures outside the plan are dropped; assigned figures with none returned is a failure', async () => {
+  const stages = make({ settle: async ({ ids }) => [...(await settleAll({ ids })), fig('a', 'Invented'), fig('zzz', 'Rent')] });
+  await Promise.all(['a', 'b'].map(id => stages.look(id)));
+  const a = await stages.ready('a');
+  assert.deepEqual([...a.figures.keys()].sort(), ['Rent', 'Total']);
+
+  let calls = 0;
+  const none = make({ settle: async () => { calls++; return [fig('a', 'Invented')]; } });
+  await Promise.all(['a', 'b'].map(id => none.look(id)));
+  assert.equal((await none.ready('a')).kind, 'present');
+  assert.equal(calls, 2);
+
+  // The step's own parser applies the same rule to the model reply.
+  const request = { plan: plan(), ids: ['a', 'b'], titleOf: id => id, lookups: new Map(), language: 'en', model: 'm', reasoning: 'low' };
+  const reply = figures => JSON.stringify({ figures });
+  const row = (card, name) => ({ card, name, value: '5', note: '', working: '' });
+  assert.deepEqual(plain(S.researchFiguresStep.parse(reply([row('n1', 'Rent'), row('n1', 'Invented'), row('n2', 'Rent'), row('n9', 'Total')]), request)).map(item => [item.card, item.name]), [['a', 'Rent']]);
+  assert.throws(() => S.researchFiguresStep.parse(reply([row('n1', 'Invented')]), request), { code: 'none' });
+  assert.throws(() => S.researchFiguresStep.parse('nope', request), { code: 'invalid' });
+});
+
+test('the brief of the present flow is word for word what it was; the new flow adds settled values with their calculation', () => {
+  const base = { plan: plan(), cardId: 'a', titleOf: id => `T${id}`, prerequisites: [], reported: new Map(), language: 'en' };
+  const present = S.buildCardBrief(base);
+  // Captured from the brief builder before this packet; the new flow must not change it.
+  assert.equal(present, "This note:\n- Question to answer:Q a\n- Point to cover:x\n- Point to cover:y\n\nFigures covered in this note:\n- Rent\n\nFigures covered in other notes (do not compute, estimate or look up a value for them in this note, and do not write the working that produces them; when you calculate with a range given here, use its lower and upper end as given, without narrowing, widening or taking another number from the text of that note; when a value is given, quote it as given and write \"(see [[X]])\"; when the value is a conditional result, quote it together with its condition and never as a fixed number, and a parent may draw a conditional conclusion from it; when only a link is given, link it if useful and write no number, and do not say whether it has a figure):\n- Total — (see [[Tb]])\n- Staff — (see [[Tc]])\n- Cost — (see [[Td]])");
+  assert.equal(S.buildCardBrief({ ...base, settled: undefined }), present);
+  const settled = S.buildCardBrief({ ...base, settled: new Map([['Rent', { value: '10', note: 'monthly', working: '5 x 2' }]]) });
+  assert.match(settled, /- Rent — 10\(monthly\); working: 5 x 2/);
+  const withdrawn = S.buildCardBrief({ ...base, settled: new Map() });
+  assert.doesNotMatch(withdrawn, /; working:/);
+  assert.match(withdrawn, /- Rent\n/);
+});

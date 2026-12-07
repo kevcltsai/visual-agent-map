@@ -1016,6 +1016,21 @@
       "language": "zh-CN",
       "schema": false
     },
+    "research-figures.en": {
+      "builder": "core/steps/research-figures/step.ts researchFiguresStep (two cards of one group)",
+      "language": "en",
+      "schema": true
+    },
+    "research-figures.zh": {
+      "builder": "core/steps/research-figures/step.ts researchFiguresStep (two cards of one group)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-figures.zh-CN": {
+      "builder": "core/steps/research-figures/step.ts researchFiguresStep (two cards of one group)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "research-plan-existing.en": {
       "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
       "language": "en",

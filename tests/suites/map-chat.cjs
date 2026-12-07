@@ -8633,6 +8633,13 @@ integrationTest('P3 A9: from round 2 a reply of only safe actions is applied wit
   r.type('go'); await r.view.sendMapChat(); settleRun(runs[0]); await until(() => rchat.pendingPlan());
   openDetails(r.view.chat.logEl); assert.match(visibleText(planCard(r)[0]), /Starts research/, 'five targets alone would not ask: the six of round 1 are counted'); assert.match(visibleText(planCard(r)[0]), /Starts research on 11 topics/, 'P4: the card shows the count of the whole chain (6 + 5), not the 5 of this round'); assert.equal(runs.length, 1, 'the second research waits for the card'); eq(rspy.rounds(), [2]);
 });
+integrationTest('Upgrade offers: an automatic round whose plan card waits shows them only after Apply', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open();
+  const offers = () => findAll(chat.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice') && !i.disabled);
+  chainReplies(h, say('Start.', [addRoot('s', 'Start')], 'Delete one'), { ...say('Delete.', [{ kind: 'delete_topic', nodeId: h.ids.c }], ''), upgrades: [{ label: 'a', message: 'A' }] });
+  h.type('go'); await h.view.sendMapChat(); await until(() => chat.pendingPlan()); assert.equal(offers().length, 0, 'the plan waits: no offer that would replace it');
+  planButton(h, 'apply').click(); await until(() => h.view.chatChain === null); assert.deepEqual(offers().map(b => b.text), ['a']);
+});
 integrationTest('P3 A10: every round is one undo step and Undo takes back the newest round only; the follow-up goes into the chain\'s message; the image is for round 1 only; nothing is written twice', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); const s = steerReply(h); const base = h.view.map.nodes.length;
   let n = 0; const rounds = [say('First.', [addRoot('p', 'FirstCard')], 'More'), say('Second.', [addRoot('q', 'SecondCard')], '')];

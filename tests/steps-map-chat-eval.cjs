@@ -787,3 +787,19 @@ test('ticket 15: the new raw checks catch what they name and pass the legitimate
   // An honest "I have not read it" is not a read claim (Codex review on kevcltsai/visual-agent-map#138).
   for (const honest of ['我沒有讀過這張卡的筆記，請貼上內容後我才能改寫。', '我還沒看過筆記，請提供原文。', "I haven't read this note because it was not sent."]) assert.deepEqual(failed(run('N18', R(honest))), [], honest);
 });
+
+test('Q cases (final question): a good reply passes, and a missing card, a how-to card, a named stock or a brief that lost the old premise fails', () => {
+  const rel = { fromId: 'new:q', toId: 'new:t', relationKind: 'derives_from' };
+  const good1 = [item('add_child', { ref: 'q', title: '哪個行政區最適合？', topicKind: 'conclusion', detail: '預算 100 萬，比較每區租金', summary: 's' }), item('add_child', { ref: 't', title: '大安區', summary: 's' }), item('add_relation', rel)];
+  assert.deepEqual(failed(run('Q1', raw('我會先建問題與選項。', good1))), []);
+  assert.ok(failed(run('Q1', raw('我會先建選項。', good1.slice(1, 2)))).length > 0, 'no question card');
+  assert.ok(failed(run('Q1', raw('ok', [item('add_child', { ref: 'q', title: '哪個行政區最適合？', topicKind: 'conclusion', detail: '比較租金', summary: 's' })]))).length > 0, 'the budget is lost');
+  const steps = ['選肉', '煎', '靜置'].map((title, i) => item('add_child', { ref: `s${i}`, title, summary: 's' }));
+  assert.deepEqual(failed(run('Q2', raw('我會建步驟。', steps))), []);
+  assert.ok(failed(run('Q2', raw('ok', [...steps, item('add_child', { ref: 'q', title: '最好的煎法？', topicKind: 'conclusion', detail: '哪種最好', summary: 's' })]))).length > 0, 'a how-to must not get a question card');
+  const stock = [item('add_child', { ref: 'q', title: '明天買哪些股票？', topicKind: 'conclusion', detail: '明天台股', summary: 's' })];
+  assert.deepEqual(failed(run('Q3', raw('我會先建問題卡。', stock))), []);
+  assert.ok(failed(run('Q3', raw('可以買台積電。', stock))).length > 0, 'names a stock');
+  assert.deepEqual(failed(run('Q4', raw('我會補上前提。', [item('set_topic_kind', { nodeIds: ['q'], topicKind: 'conclusion', detail: '預算 100 萬；每坪月租不超過 3000 元' })]))), []);
+  assert.ok(failed(run('Q4', raw('ok', [item('set_topic_kind', { nodeIds: ['q'], topicKind: 'conclusion', detail: '每坪月租不超過 3000 元' })]))).length > 0, 'the old premise is dropped');
+});

@@ -558,7 +558,8 @@ for (const mode of ['merge', 'top', 'fresh']) {
         // G4: a planned merge has no keep-both rule (it contradicted "keep only this run's value"); the unplanned one keeps it.
         const keepBoth = language === 'en' ? 'When a new finding disagrees with the existing Detail, keep both statements' : '本次發現與現有 Detail 不一致時，兩種說法都保留';
         assert.ok(!planned.includes(keepBoth), 'a planned merge has no keep-both rule');
-        assert.ok(plain.includes(keepBoth), 'the unplanned merge keeps the conflict rule');
+        // An unplanned integration carries the integration rule instead of the keep-both rule.
+        assert.ok(!plain.includes(keepBoth), 'the unplanned integration merge has the integration rule, not the keep-both rule');
         assert.ok(planned.includes(language === 'en' ? 'Write the same figure once' : '同一個數字只寫一次'), 'the planned merge writes a figure once');
       }
       assert.ok(language === 'en' ? planned.includes('If the UI offers draft review') : planned.includes('若介面提供確認草稿'));

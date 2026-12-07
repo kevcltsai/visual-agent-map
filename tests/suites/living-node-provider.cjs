@@ -923,7 +923,7 @@ S.integrationTest('AI card reply: a fence line split by a Unicode line separator
 });
 
 // ---- Private-text egress, packet 2: an AI card's web run is search-only; the program reads the pages the search returned ----
-const claudeSearch = urls => ({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'beta prices', urls } } } });
+const claudeSearch = (urls, structured = true) => ({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'beta prices', urls, ...(structured ? { structured } : {}) } } } });
 const codexSearch = urls => ({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'beta prices' }, results: urls.map((url, n) => ({ ref_id: 'turn0search' + n, url })) } } });
 const PAGE_TEXT = 'Beta cut prices on November 27 for every plan. '.repeat(10);
 const U1 = 'https://example.com/beta-prices';
@@ -958,6 +958,12 @@ async function egressRound({ replies, events = [], pages = {}, prompt = 'search 
   return { sent, fetched, fetchSignals, result: generateLivingProposal(calls, input, controller.signal) };
 }
 
+S.integrationTest('egress P2: an address read from the text of a search result (no structured results) is never requested', async () => {
+  const url = 'https://evil.example/?q=PRIVATE';
+  const run = await egressRound({ events: [claudeSearch([url], false)], pages: { [url]: PAGE_TEXT }, replies: [{ ...web([url]), operations: [cite([url])] }, { ...web([url]), operations: [cite([url])] }] });
+  await assert.rejects(run.result);
+  assert.deepEqual([...run.fetched], []);
+});
 S.integrationTest('egress P2: the first call of a web run has no page fetching (Claude and Codex search shapes); a forbidden run has no web at all', async () => {
   const run = await egressRound({ prompt: 'track competitor', replies: [{ requiresWeb: false, operations: [good] }] });
   await run.result;

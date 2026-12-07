@@ -133,7 +133,7 @@ function promptOf(extra, language = 'zh-TW') {
   return M.assembleTaskPrompt(M.selectionFromContext(context, language), 'synthesize', context, language).text;
 }
 
-test('synthesize prompt carries the outline block only with an outline; fresh leaves out the old Detail', () => {
+test('synthesize prompt carries the outline block only with an outline; fresh reads the old Detail as one source, fresh research still hides it', () => {
   for (const language of ['zh-TW', 'en', 'zh-CN']) {
     const plain = promptOf({}, language);
     assert.ok(!plain.includes('[unresearched]'));
@@ -141,7 +141,10 @@ test('synthesize prompt carries the outline block only with an outline; fresh le
     assert.ok(withOutline.includes('- A\n  - B [unresearched]'), language);
     assert.ok(withOutline.length > plain.length);
     const fresh = promptOf({ subtreeOutline: '- X', updateMode: 'fresh' }, language);
-    assert.ok(!fresh.includes('OLD DETAIL'), 'fresh hides the old Detail');
+    assert.ok(fresh.includes('OLD DETAIL'), 'fresh integration reads the old Detail');
+    assert.match(fresh, language === 'en' ? /earlier note \(one source among others/ : /舊筆記（只是其中一個來源|旧笔记（只是其中一个来源/, 'under the one-source label');
+    const freshResearch = { title: 'T', summary: 's', rules: '', detail: 'OLD DETAIL', task: 'x', ancestors: '', mode: 'task', researchMode: 'local', visualMode: 'off', updateMode: 'fresh' };
+    assert.ok(!M.assembleTaskPrompt(M.selectionFromContext(freshResearch, language), 'research', freshResearch, language).text.includes('OLD DETAIL'), 'fresh research hides the old Detail');
     assert.ok(promptOf({ updateMode: 'merge' }, language).includes('OLD DETAIL'));
   }
   const research = M.assembleTaskPrompt(M.selectionFromContext({ mode: 'task' }, 'en'), 'research', { title: 'T', summary: '', rules: '', detail: '', task: 'x', ancestors: '', subtreeOutline: '- LEAK' }, 'en').text;

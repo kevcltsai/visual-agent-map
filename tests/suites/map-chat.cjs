@@ -1376,6 +1376,28 @@ integrationTest('map chat: research on named topics selects exactly those first'
   eq(seen, [[h.ids.a, h.ids.b]]);
 });
 
+integrationTest('final question: research aimed at it is taken out of the batch; a batch left empty ends as for an empty selection; without a final question nothing changes', async () => {
+  const h = await harness(); await h.view.hydrate(); const seen = [];
+  h.view.startMultiResearch = async () => { seen.push([...h.view.selection.state.multiSelected]); };
+  const research = nodeIds => ({ kind: 'run_map_action', action: 'research_standard', nodeIds, title: '', goal: '', direction: '' });
+  await apply(h, [research([h.ids.a, h.ids.b])]); await tick();
+  eq(seen, [[h.ids.a, h.ids.b]], 'no final question: both cards are researched');
+  seen.length = 0;
+  const note = h.view.notes.get(h.ids.b); note.topicKind = 'conclusion'; note.prompt = 'Which one?';
+  assert.equal(h.view.isFinalQuestionId(h.ids.b), h.view.map.nodes.find(n => n.id === h.ids.b).parentId === null, 'only a root card is a final question');
+  h.view.map.nodes.find(n => n.id === h.ids.b).parentId = null;
+  assert.equal(h.view.isFinalQuestionId(h.ids.b), true);
+  await apply(h, [research([h.ids.a, h.ids.b])]); await tick();
+  eq(seen, [[h.ids.a]], 'the final question is left out of the batch');
+  seen.length = 0;
+  const lines = await apply(h, [research([h.ids.b])]); await tick();
+  eq(seen, [], 'nothing left: no batch starts');
+  eq(lines.map(l => l.status), ['skipped']);
+  assert.match(lines[0].text, /not available for this map right now/);
+  const empty = await apply(h, [research(['nope'])]); await tick();
+  eq(empty.map(l => l.status), lines.map(l => l.status), 'the same outcome as an unknown card');
+});
+
 integrationTest('map chat: expand is the multi-level outline expansion (2 levels, at most 15 topics), every topic is added without a review window, the new topics are Quick (research-mode local), and a nested mutate inside it does not deadlock', async () => {
   const h = await harness(); await h.view.hydrate();
   const outline = ['# Body', ...Array.from({ length: 10 }, (_, i) => `## Part ${i}\n### Detail ${i}\n#### Too deep ${i}`)].join('\n');
@@ -1409,6 +1431,22 @@ integrationTest('map chat: a chat-started expand sends the card\'s note and its 
   await withTimeout(apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '' }]));
   await withTimeout(until(() => requests.length === 1 && h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0), 4000);
   assert.ok(note.detail.trim(), 'the fixture card has a note'); assert.equal(requests[0].noteDetail, note.detail); eq(requests[0].existingChildren, childTitles);
+});
+
+integrationTest('expand knows where it is: the request carries the titles above the card and beside it, and the final question when the map has one; with no final question it carries none', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const titleOf = async id => (await h.repo.readNote((await h.saved()).find(n => n.id === id).path)).title;
+  const requests = [];
+  h.plugin.outlineGeneration = { generate: async request => { requests.push(request); return { markdown: '# Body\n## X', nodes: outlineApi.parseOutline('# Body\n## X').nodes }; } };
+  const expand = async n => { await withTimeout(apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '' }])); await withTimeout(until(() => requests.length === n && h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0), 4000); };
+  await expand(1);
+  eq(requests[0].path, [await titleOf(h.ids.root)]); eq(requests[0].siblings, await Promise.all((await h.saved()).filter(n => n.parentId === h.view.map.nodes.find(x => x.id === h.ids.a).parentId && n.id !== h.ids.a).map(n => titleOf(n.id))));
+  assert.equal('finalQuestion' in requests[0], false, 'no final question on the map');
+  const root = (await h.saved()).find(n => n.id === h.ids.root);
+  await h.repo.updateNote(root.path, { prompt: 'Budget 1M. Which one?' }); await h.repo.writeTopicKind(root.path, 'conclusion'); await h.view.hydrate();
+  assert.equal(h.view.isFinalQuestionId(h.ids.root), true);
+  await expand(2);
+  assert.equal(requests[1].finalQuestion, `${await titleOf(h.ids.root)}: Budget 1M. Which one?`);
 });
 
 integrationTest('map chat: expand with an outline that has nothing below the root writes nothing and says so; Stop before the answer writes nothing', async () => {
@@ -6442,6 +6480,15 @@ integrationTest('bug bash #31: a chat add_child without a parent is labelled as 
   for (const empty of [undefined, null, '']) assert.equal(h.view.chatActionLabel(add(empty)), 'Add root topic “T”', `parentId=${String(empty)}`);
   assert.equal(h.view.chatActionLabel(add(h.ids.a)), 'Add subtopic “T”');
 });
+integrationTest('final question: the plan row of an add_child or set_topic_kind that carries a brief shows the whole brief, and one without does not change', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const brief = 'Budget 1M, Taipei\nChoose by rent per ping';
+  assert.equal(h.view.chatActionLabel({ kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: brief }), 'Add root topic “Q”\n' + brief);
+  assert.equal(h.view.chatActionLabel({ kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion' }), 'Add root topic “Q”');
+  const set = h.view.chatActionLabel({ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion', question: brief });
+  assert.ok(set.endsWith('\n' + brief) && set.length > brief.length + 1, set);
+  assert.equal(h.view.chatActionLabel({ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion' }), set.slice(0, set.length - brief.length - 1));
+});
 
 // Bug bash C Packet 2 (#27, #33): the real view in a real language switch (a fresh main.ts bundle, so the language is its own).
 async function languageView(language) {
@@ -7730,7 +7777,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 40 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 41 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -8393,7 +8440,7 @@ const chainSpy = chat => {
   for (const name of ['beginAutoRound', 'setChainWaiting', 'endChain']) { const real = chat[name].bind(chat); chat[name] = (...args) => { calls.push([name, ...args]); return real(...args); }; }
   return { calls, ends: () => calls.filter(c => c[0] === 'endChain').map(c => c.slice(1)), reasons: () => calls.filter(c => c[0] === 'endChain').map(c => c[1]), rounds: () => calls.filter(c => c[0] === 'beginAutoRound').map(c => c[1]), waits: () => calls.filter(c => c[0] === 'setChainWaiting').map(c => c[1]) };
 };
-const researchStub = h => { const runs = []; h.view.startMultiResearch = async (request, _key, _onSettled, onOutcome, signal) => { runs.push({ request, onOutcome, signal, ids: [...h.view.selection.state.multiSelected] }); }; return runs; };
+const researchStub = h => { const runs = []; h.view.startMultiResearch = async (request, _key, _onSettled, onOutcome, signal, onTopic) => { runs.push({ request, onOutcome, signal, onTopic, ids: [...h.view.selection.state.multiSelected] }); }; return runs; };
 const workOutcome = (ids, status = 'succeeded', error) => ({ kind: 'settled', succeeded: status === 'succeeded' ? ids.length : 0, failed: status === 'failed' ? ids.length : 0, stopped: status === 'stopped' ? ids.length : 0, topics: ids.map(id => ({ id, title: `Card ${id.slice(0, 4)}`, status, ...(error ? { error } : {}) })) });
 const settleRun = (run, status, error) => run.onOutcome(workOutcome(run.ids, status, error));
 const chainReplies = (h, ...replies) => { h.control.reply = async (request, ...rest) => { const next = replies.shift(); if (!next) throw new Error('unexpected request'); return typeof next === 'function' ? next(request, ...rest) : next; }; };
@@ -11872,6 +11919,381 @@ integrationTest('pass-2: the "new message replaces the plan" line stays on the p
   assert.equal(hintHolder().length, 1, 'still one hint after the older card is rebuilt'); assert.equal(hintHolder()[0], planCard(h)[1], 'still on the pending card');
 });
 
+// ---- the final question across two messages (P4): the owner's flow on an empty map ----
+// The research and the integration are stubs that tell their outcome; everything else (the plan rules, the chain, the roll-up ports,
+// the final-question facts) is the view's own.
+const finalFlow = h => {
+  const synth = [];
+  h.view.startSynthesis = async (node, options, _direction, _failed, accepted, observer) => {
+    accepted();
+    const note = h.view.notes.get(node.id);
+    synth.push({ id: node.id, title: note.title, prompt: note.prompt, premise: await h.view.ancestorContext(node, 'en'), options });
+    await h.repo.updateNote(node.path, { summary: `Integrated ${note.title} #${synth.length}`, detail: `Integrated text #${synth.length}`, status: 'completed' });
+    observer?.onWritten?.();
+  };
+  return synth;
+};
+integrationTest('final question (owner flow): message 1 builds the final card and two trees, researches the leaves, then the chain integrates both trees and writes the final card last; message 2 changes the premise and the final card is rewritten with it', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h); const synth = finalFlow(h);
+  const final = { ...addRoot('q', 'Which district should the cafe open in?'), topicKind: 'conclusion', question: 'Budget 1M, near an MRT station. Choose by rent per ping.' };
+  chainReplies(h, say('Built the question and two trees.', [final, addRoot('a', 'Cost tree'), addRoot('a1', 'Rent', 'new:a'), addRoot('a2', 'Staff', 'new:a'), addRoot('b', 'Area tree'), addRoot('b1', 'Daan', 'new:b'), researchAct({ nodeIds: ['new:a1', 'new:a2', 'new:b1'] })], ''));
+  h.type('Open a cafe in Taipei with 1M. Which district?'); await h.view.sendMapChat();
+  const titles = async () => Object.fromEntries(await Promise.all(h.view.map.nodes.map(async n => [(await titleOf(h, n)), n.id])));
+  const ids = await titles();
+  assert.equal(h.view.isFinalQuestionId(ids['Which district should the cafe open in?']), true, 'created directly in round 1, on an empty map');
+  assert.equal(runs.length, 1); assert.equal(h.view.chatChain.state.phase, 'waiting'); eq(synth, []);
+  assert.equal(planCard(h).length, 0, 'message 1: no plan, the chain made every card it writes');
+  // The research settles: the leaves now hold their text.
+  for (const id of runs[0].ids) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched ${id}`, status: 'completed' });
+  await h.view.hydrate(); settleRun(runs[0]);
+  await until(() => h.view.chatChain === null && synth.length === 3);
+  eq(synth.map(s => s.title.startsWith('Integrated') ? '' : s.title), ['Cost tree', 'Area tree', 'Which district should the cafe open in?'], 'bottom-up across both trees, the final card last');
+  assert.equal(h.control.requests.length, 1, 'no extra model round: the leaves were all researched and the final card was answered');
+  eq(spy.reasons(), [], 'one round: no notice'); assert.equal(h.view.chatChain, null);
+  assert.match(synth[2].prompt, /Budget 1M/);
+  assert.match(h.view.notes.get(ids['Which district should the cafe open in?']).summary, /^Integrated/);
+  assert.match(synth[0].premise, /Budget 1M/, 'the cards of the tree are integrated with the premise');
+  // Message 2: the premise changes and every leaf is researched again; both trees' parents and then the final card are rewritten.
+  const finalId = ids['Which district should the cafe open in?'];
+  const leafIds = [ids['Rent'], ids['Staff'], ids['Daan']];
+  chainReplies(h, say('Changed the budget and researched the leaves again.', [{ kind: 'set_topic_kind', nodeIds: [finalId], topicKind: 'conclusion', question: 'Budget 2M, near an MRT station. Choose by rent per ping.' }, researchAct({ nodeIds: leafIds })], ''));
+  h.type('Actually the budget is 2M.'); await h.view.sendMapChat();
+  await until(() => chat.pendingPlan() !== null); assert.equal(chat.pendingPlan().state, 'pending', 'the second message holds the brief for the plan: the conversation has an earlier turn');
+  assert.equal(planCard(h).length, 1, 'message 2: exactly one plan');
+  const planText = visibleText(planCard(h)[0]);
+  for (const title of ['Cost tree', 'Area tree', 'Which district should the cafe open in?']) assert.match(planText, new RegExp('Integrate again: .*' + title), 'the plan lists ' + title);
+  planButton(h, 'apply').click();
+  await until(() => runs.length === 2); eq([...runs[1].ids].sort(), [...leafIds].sort(), 'all three leaves are researched again');
+  for (const id of runs[1].ids) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched again ${id}`, status: 'completed' });
+  await h.view.hydrate(); settleRun(runs[1]);
+  await until(() => h.view.chatChain === null && synth.length === 6 && !chat.isBusy && !h.view.chatApplying);
+  eq(synth.slice(3).map(s => s.id), [ids['Cost tree'], ids['Area tree'], finalId], 'parent, parent, final card');
+  assert.match(synth[5].prompt, /Budget 2M/); assert.doesNotMatch(synth[5].prompt, /Budget 1M/);
+  assert.equal(h.control.requests.length, 2, 'two messages, two requests');
+  assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
+});
+
+// ---- a chain that works on a final question researches a card once: a reply that plans it again is cut before the plan is judged ----
+const ONCE_REMAINING = 'after the research, integrate the final card';
+const onceWorld = async (again) => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h); const synth = finalFlow(h);
+  const final = { ...addRoot('q', 'Which district should the cafe open in?'), topicKind: 'conclusion', question: 'Budget 1M, near an MRT station. Choose by rent per ping.' };
+  const ids = {};
+  chainReplies(h, say('Built the question and two trees.', [final, addRoot('a', 'Cost tree'), addRoot('a1', 'Rent', 'new:a'), addRoot('a2', 'Staff', 'new:a'), addRoot('b', 'Area tree'), addRoot('b1', 'Daan', 'new:b'), researchAct({ nodeIds: ['new:a1', 'new:a2', 'new:b1'] })], ONCE_REMAINING), ...again(ids));
+  h.type('Open a cafe in Taipei with 1M. Which district? Do the research.'); await h.view.sendMapChat();
+  for (const n of h.view.map.nodes) ids[await titleOf(h, n)] = n.id;
+  const leaves = [ids['Rent'], ids['Staff'], ids['Daan']];
+  const settleLeaves = async (run, only = leaves) => { for (const id of only) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched ${id}`, status: 'completed' }); await h.view.hydrate(); };
+  return { h, chat, spy, runs, synth, ids, leaves, settleLeaves };
+};
+const againReply = ids => () => say('Researching the cards.', [researchAct({ nodeIds: [ids['Rent'], ids['Staff'], ids['Daan']] })], ONCE_REMAINING);
+integrationTest('final question (research once): every reply after the research plans the same cards again with a non-empty remaining: one research batch, no second plan card, then the roll-up, end reason done', async () => {
+  const { h, chat, spy, runs, synth, ids, settleLeaves } = await onceWorld(ids => [againReply(ids), againReply(ids), againReply(ids), againReply(ids)]);
+  assert.equal(runs.length, 1); await settleLeaves(); settleRun(runs[0]);
+  await until(() => h.view.chatChain === null && synth.length === 3 && !chat.isBusy);
+  assert.equal(runs.length, 1, 'exactly one research batch'); assert.equal(planCard(h).length, 0, 'no plan card for the cards researched already');
+  eq(synth.map(s => s.title.startsWith('Integrated') ? '' : s.title), ['Cost tree', 'Area tree', 'Which district should the cafe open in?'], 'the roll-up ran, final card last');
+  eq(spy.reasons(), ['done']); assert.equal(h.control.requests.length, 2, 'round 1 and the one round that planned the same cards again');
+  assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
+  // A new message is a new chain: the same cards can be researched again (the existing cards go on a plan, as in the owner flow).
+  chainReplies(h, say('Researching again.', [researchAct({ nodeIds: [ids['Rent'], ids['Staff'], ids['Daan']] })], ''));
+  h.type('Research them again.'); await h.view.sendMapChat();
+  await until(() => chat.pendingPlan() !== null); planButton(h, 'apply').click();
+  await until(() => runs.length === 2); eq([...runs[1].ids].sort(), [ids['Rent'], ids['Staff'], ids['Daan']].sort(), 'a new message researches them again');
+  await settleLeaves(); settleRun(runs[1]); await until(() => h.view.chatChain === null && !chat.isBusy && !h.view.chatApplying);
+});
+integrationTest('final question (research once): the answer is still "To check" after the roll-up and the check round plans the same cards again: not researched again, in the first message and in a later one', async () => {
+  const { h, chat, spy, runs, synth, ids, leaves, settleLeaves } = await onceWorld(ids => [() => say('Nothing more.', [], ''), againReply(ids)]);
+  const integrate = h.view.startSynthesis;
+  h.view.startSynthesis = async (node, ...rest) => {
+    await integrate(node, ...rest);
+    if (node.id === ids['Which district should the cafe open in?']) await h.repo.updateNote(node.path, { summary: 'To check: the footfall.' });
+  };
+  await settleLeaves(); settleRun(runs[0]);
+  await until(() => h.view.chatChain === null && synth.length >= 3 && !chat.isBusy);
+  assert.match(JSON.stringify(h.control.requests.at(-1)), /finalCheckNote/, 'the check round ran after the roll-up');
+  assert.equal(h.control.requests.length, 3); assert.equal(runs.length, 1, 'message 1: one research batch'); assert.equal(planCard(h).length, 0, 'and no plan card for it');
+  eq(spy.reasons(), ['done']);
+  // A later message: the final card already exists, so it is not one this chain created.
+  chainReplies(h, say('Researching again.', [researchAct({ nodeIds: leaves })], ''), againReply(ids), againReply(ids));
+  h.type('Research them again.'); await h.view.sendMapChat();
+  await until(() => chat.pendingPlan() !== null); planButton(h, 'apply').click();
+  await until(() => runs.length === 2); await settleLeaves(); const before = synth.length; settleRun(runs[1]);
+  await until(() => h.view.chatChain === null && synth.length >= before + 3 && !chat.isBusy && !h.view.chatApplying);
+  assert.match(JSON.stringify(h.control.requests.at(-1)), /finalCheckNote/, 'the check round ran in message 2');
+  assert.equal(runs.length, 2, 'message 2: one research batch'); assert.equal(chat.pendingPlan()?.state === 'pending', false, 'no plan waits');
+  assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
+});
+integrationTest('final question (research once): a reply that plans researched cards again beside another action goes on with the rest and the next round is told why', async () => {
+  const { h, chat, runs, synth, ids, settleLeaves } = await onceWorld(ids => [() => say('More.', [researchAct({ nodeIds: [ids['Rent'], ids['Staff'], ids['Daan']] }), { ...addRoot('x', 'Extra', ids['Cost tree']) }], ONCE_REMAINING), () => say('Finished.', [], ''), () => say('Nothing more.', [], '')]);
+  await settleLeaves(); settleRun(runs[0]);
+  await until(() => h.view.chatChain === null && synth.length === 3 && !chat.isBusy);
+  assert.equal(runs.length, 1, 'the researched cards were not started again'); assert.equal(planCard(h).length, 0);
+  assert.ok(h.view.map.nodes.some(n => h.view.notes.get(n.id)?.title === 'Extra'), 'the other action of the reply was applied');
+  assert.match(JSON.stringify(h.control.requests[2]), /already researched in this chain/, 'the next round is told');
+});
+integrationTest('final question (research once): a card that failed may be researched again; only that card', async () => {
+  const { h, chat, runs, synth, ids, leaves } = await onceWorld(ids => [againReply(ids), againReply(ids)]);
+  const ok = [ids['Rent'], ids['Staff']], bad = ids['Daan'];
+  for (const id of ok) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched ${id}`, status: 'completed' }); await h.view.hydrate();
+  runs[0].onOutcome({ kind: 'settled', succeeded: 2, failed: 1, stopped: 0, topics: [...ok.map(id => ({ id, title: id, status: 'succeeded' })), { id: bad, title: 'Daan', status: 'failed', error: 'no answer' }] });
+  await until(() => runs.length === 2); eq(runs[1].ids, [bad], 'only the failed card is researched again');
+  await h.repo.updateNote(h.view.map.nodes.find(n => n.id === bad).path, { detail: 'researched Daan', status: 'completed' }); await h.view.hydrate(); settleRun(runs[1]);
+  await until(() => h.view.chatChain === null && synth.length === 3 && !chat.isBusy);
+  assert.equal(runs.length, 2);
+});
+integrationTest('final question (research once): a chain without a final question still researches what the model asks, twice if it asks twice', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open(); const runs = researchStub(h);
+  chainReplies(h, say('Built.', [addRoot('a', 'Tree'), addRoot('a1', 'Leaf', 'new:a'), researchAct({ nodeIds: ['new:a1'] })], 'research it once more'), () => say('Again.', [researchAct({ nodeIds: [h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf').id] })], ''));
+  h.type('Build a tree and research it.'); await h.view.sendMapChat();
+  const leaf = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf');
+  await h.repo.updateNote(leaf.path, { detail: 'researched', status: 'completed' }); await h.view.hydrate(); settleRun(runs[0]);
+  // Researching a card again is the old rule here (a plan asks first): nothing is cut for a chain without a final question.
+  await until(() => chat.pendingPlan() !== null); planButton(h, 'apply').click();
+  await until(() => runs.length === 2);
+  settleRun(runs[1]); await until(() => h.view.chatChain === null && !chat.isBusy);
+});
+
+// ---- the final-question brief applies without a click only on an empty map, first turn, nothing attached (fail closed) ----
+const briefReply = () => say('Built the question.', [{ ...addRoot('q', 'Which district?'), topicKind: 'conclusion', question: 'Budget 1M. Choose by rent.' }], '');
+integrationTest('final question fail-closed: a first message on a map that already has cards holds the brief for the plan', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open(); const before = h.view.map.nodes.length;
+  chainReplies(h, briefReply());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
+  assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(h.view.map.nodes.length, before, 'nothing written before Apply');
+});
+integrationTest('final question fail-closed: a first message on an empty map with a file attached holds the brief for the plan', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chat.addFile('Notes/brief.md');
+  chainReplies(h, briefReply());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
+  assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(h.view.map.nodes.length, 0, 'nothing written before Apply');
+});
+integrationTest('final question fail-closed: a first message on an empty map with a truncated file attached holds the brief for the plan', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  h.contents.set('Notes/Research.md', '# Research\n\n' + 'word '.repeat(20000)); chat.addFile('Notes/Research.md');
+  chainReplies(h, briefReply());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
+  assert.match(h.control.requests[0].context.json, /"truncated":true/, 'the file really went out cut'); assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(h.view.map.nodes.length, 0, 'nothing written before Apply');
+});
+integrationTest('final question fail-closed: a picture on an otherwise empty map holds the brief for the plan', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  h.view.map.canvasItems = [{ id: 'pic', kind: 'annotated-image', path: 'a.png', x: 0, y: 0, w: 320, h: 237, anchors: [], relations: [] }]; h.repaint();
+  chainReplies(h, briefReply());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
+  assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(h.view.map.nodes.length, 0, 'nothing written before Apply');
+});
+integrationTest('final question fail-closed: a free text box on an otherwise empty map holds the brief for the plan', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  h.view.map.canvasItems = [{ id: 'txt', kind: 'text', text: 'My notes', x: 0, y: 0, w: 120 }]; h.repaint();
+  chainReplies(h, briefReply());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
+  assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(h.view.map.nodes.length, 0, 'nothing written before Apply');
+});
+integrationTest('final question fail-closed: a restored conversation holding only a failed turn holds the brief for the plan', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chat.restore({ id: '20261105-134000-abcdef', restoredAt: null, turns: [{ message: 'earlier try', reply: '', lines: [], modelLabel: '', stalePlan: false }] });
+  eq(chat.turns(), [], 'a failed turn is not history, but it is an entry');
+  chainReplies(h, briefReply());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
+  assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(h.view.map.nodes.length, 0, 'nothing written before Apply');
+});
+
+// ---- a final-question card made without a brief takes the user's own typed message as its brief ----
+const bareFinal = () => say('Built the question.', [{ ...addRoot('q', 'Which district?'), topicKind: 'conclusion' }], '');
+const briefOf = (h, title) => { const node = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === title); return node ? h.view.notes.get(node.id).prompt : undefined; };
+integrationTest('brief fallback: an empty map, the first typed message: the final card without a detail gets that message as its brief, no plan', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chainReplies(h, bareFinal());
+  h.type('Budget 1M in Taipei. Which district?'); await h.view.sendMapChat(); await until(() => h.view.map.nodes.length === 1 && !chat.isBusy);
+  assert.equal(chat.pendingPlan(), null); assert.equal(briefOf(h, 'Which district?'), 'Budget 1M in Taipei. Which district?');
+  assert.equal(h.view.isFinalQuestionId(h.view.map.nodes[0].id), true);
+});
+integrationTest('brief fallback: a model-written brief is kept; the brief is capped at 2,000 characters', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chainReplies(h, briefReply());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => h.view.map.nodes.length === 1 && !chat.isBusy);
+  assert.equal(briefOf(h, 'Which district?'), 'Budget 1M. Choose by rent.');
+  const g = await harness({ empty: true }); await g.view.hydrate(); const chatG = g.open();
+  chainReplies(g, bareFinal());
+  g.type('x'.repeat(2500)); await g.view.sendMapChat(); await until(() => g.view.map.nodes.length === 1 && !chatG.isBusy);
+  assert.equal(briefOf(g, 'Which district?').length, 2000);
+});
+integrationTest('brief fallback: on a map with cards the typed message is shown on the plan and stored on Apply when the same reply links the card with derives_from', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open();
+  chainReplies(h, say('Built the question.', [{ ...addRoot('q', 'Which district?'), topicKind: 'conclusion' }, { kind: 'add_relation', fromId: 'new:q', toId: h.ids.a, relationKind: 'derives_from' }], ''));
+  h.type('Budget 1M in Taipei. Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
+  openDetails(chat.logEl); chat.renderLog();
+  assert.match(visibleText(planCard(h)[0]), /Budget 1M in Taipei\. Which district\?/, 'the plan shows the brief');
+  assert.equal(briefOf(h, 'Which district?'), undefined, 'nothing written before Apply');
+  planButton(h, 'apply').click(); await until(() => briefOf(h, 'Which district?') !== undefined && !chat.isBusy && !h.view.chatApplying);
+  assert.equal(briefOf(h, 'Which district?'), 'Budget 1M in Taipei. Which district?');
+});
+integrationTest('brief fallback: never with a file attached (no brief; the card is made on Apply with no prompt)', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chat.addFile('Notes/brief.md'); chainReplies(h, bareFinal());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => h.view.map.nodes.length === 1 && !chat.isBusy);
+  assert.equal(briefOf(h, 'Which district?'), '', 'the file text is never taken as the brief');
+});
+integrationTest('brief fallback: not on a map that already has a final question, and not for a card under a parent', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chainReplies(h, briefReply(), say('More.', [{ ...addRoot('p', 'Another?'), topicKind: 'conclusion' }], '', false));
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => h.view.map.nodes.length === 1 && !chat.isBusy);
+  h.type('And another question?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null || h.view.map.nodes.length === 2);
+  if (chat.pendingPlan()) { planButton(h, 'apply').click(); await until(() => h.view.map.nodes.length === 2 && !h.view.chatApplying); }
+  assert.equal(briefOf(h, 'Another?'), '');
+  const g = await harness({ empty: true }); await g.view.hydrate(); const chatG = g.open();
+  chainReplies(g, say('Built.', [addRoot('r', 'Root'), { ...addRoot('c', 'Child?', 'new:r'), topicKind: 'conclusion' }], ''));
+  g.type('Which district?'); await g.view.sendMapChat(); await until(() => g.view.map.nodes.length === 2 && !chatG.isBusy);
+  assert.equal(briefOf(g, 'Child?'), '');
+});
+
+integrationTest('final question N3: on a map with cards, 「新增一張結論卡：先做大安區」 stays an ordinary conclusion card (no brief) and is never rolled up', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open(); const synth = finalFlow(h);
+  chainReplies(h, bareFinal());
+  h.type('新增一張結論卡：先做大安區'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null || briefOf(h, 'Which district?') !== undefined);
+  if (chat.pendingPlan()) { assert.doesNotMatch(visibleText(planCard(h)[0]), /新增一張結論卡/, 'the message is not offered as a brief'); planButton(h, 'apply').click(); }
+  await until(() => briefOf(h, 'Which district?') !== undefined && !chat.isBusy && !h.view.chatApplying);
+  assert.equal(briefOf(h, 'Which district?'), '', 'no brief'); eq(synth, [], 'nothing was integrated');
+  const node = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Which district?');
+  assert.equal(h.view.isFinalQuestionId(node.id), false);
+});
+integrationTest('final question N4: a brief that turns an existing root card into a final question lists it (and what rests on it) as a roll-up rewrite; an ordinary root with no brief in the reply is not listed', async () => {
+  const h = await harness(); const path = id => h.view.map.nodes.find(n => n.id === id).path;
+  await h.repo.updateNote(path(h.ids.b), { detail: 'Mind text', status: 'completed' }); await h.view.hydrate();
+  assert.equal(h.view.isFinalQuestionId(h.ids.root), false, 'an ordinary root card to begin with');
+  const run = () => ({ aiSelection: [], researched: new Set(), createdIds: new Set(), rollupAllowed: new Set() });
+  const research = researchAct({ nodeIds: [h.ids.c] });
+  const listed = actions => h.view.chatRollupRewrites(run(), actions).map(card => card.id);
+  assert.ok(listed([{ kind: 'set_topic_kind', nodeIds: [h.ids.root], topicKind: 'conclusion', question: 'Which sleep habit?' }, research]).includes(h.ids.root), 'the new final question is listed');
+  eq(listed([research]), [], 'no brief: still an ordinary root, nothing to list');
+  eq(listed([{ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion', question: 'Q?' }, research]), [], 'a card under a parent is never a final question');
+});
+// ---- the roll-up writes only what the chain made or the user agreed to on an applied plan ----
+// The map: Sleep (final question) over Body (over REM) and Mind. The reply researches REM, so the roll-up would write Body and Sleep again: both are
+// hand-written, so they go on the plan; Mind rests on nothing and is not part of it.
+const rollupWorld = async () => {
+  const h = await harness(); const chat = h.open(); const runs = researchStub(h); const synth = finalFlow(h);
+  const path = id => h.view.map.nodes.find(n => n.id === id).path;
+await h.repo.updateNote(path(h.ids.root), { prompt: 'Which sleep habit?' }); await h.repo.writeTopicKind(path(h.ids.root), 'conclusion');
+  // Mind is already researched, so no card is left for the chain to ask about.
+  await h.repo.updateNote(path(h.ids.b), { detail: 'Mind text', status: 'completed' }); await h.view.hydrate();
+  assert.equal(h.view.isFinalQuestionId(h.ids.root), true);
+  const finish = async run => { await h.repo.updateNote(path(h.ids.c), { detail: 'REM text', status: 'completed' }); await h.view.hydrate(); settleRun(run); };
+  const ask = async () => { chainReplies(h, say('Researching REM.', [researchAct({ nodeIds: [h.ids.c] })], '')); h.type('Research REM'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null); };
+  return { h, chat, runs, synth, finish, ask };
+};
+const writtenTitles = synth => synth.map(s => s.title.startsWith('Integrated') ? '' : s.title);
+integrationTest('roll-up consent: the plan row lists the cards that will be integrated again; a rejected plan authorises nothing', async () => {
+  const w = await rollupWorld(); await w.ask();
+  assert.equal(planCard(w.h).length, 1);
+  assert.match(visibleText(planCard(w.h)[0]), /Integrate again: Body, Sleep/);
+  const run = w.h.view.chatChain; eq([...run.rollupAllowed], [], 'nothing agreed to before Apply');
+  planButton(w.h, 'cancel').click(); await tick();
+  eq([...run.rollupAllowed], [], 'a rejected plan frees nothing'); assert.equal(w.runs.length, 0, 'the research did not start'); eq(w.synth, []);
+});
+integrationTest('final question N1: one batch promise and a signal per card; each finished card restarts the 30 minutes (through the view), a stuck batch ends 30 minutes after the last signal without a roll-up', async () => {
+  const w = await rollupWorld(); await w.ask();
+  planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
+  const run = w.h.view.chatChain; const MIN = 60_000; assert.equal(run.state.phase, 'waiting');
+  w.h.clock.advance(29 * MIN); w.runs[0].onTopic({ id: w.h.ids.c, status: 'succeeded' });
+  w.h.clock.advance(29 * MIN); assert.equal(run.state.phase, 'waiting', '58 minutes in, 29 after the signal: still waiting');
+  w.h.clock.advance(2 * MIN); await tick(); assert.equal(run.state.phase, 'ended', '30 minutes after the last signal the chain ends');
+  eq(w.synth, [], 'no roll-up for a stuck card');
+});
+integrationTest('roll-up consent: a card on an applied plan is integrated again, an existing card that is not on it is never written, also when a relation added after Apply makes it part of the roll-up', async () => {
+  const w = await rollupWorld(); await w.ask();
+  planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
+  const run = w.h.view.chatChain; eq([...run.rollupAllowed].sort(), [w.h.ids.a, w.h.ids.root].sort(), 'frozen at Apply: Body and Sleep');
+  // After the confirmation a relation makes Mind rest on the researched REM: Mind would now be part of the roll-up, but nobody agreed to it.
+  w.h.view.map.topicRelations = [{ kind: 'supports', from: w.h.ids.c, to: w.h.ids.b }]; await w.h.repo.saveMap(MAP, w.h.view.map);
+  await w.finish(w.runs[0]);
+  await until(() => w.h.view.chatChain === null && w.synth.length >= 2);
+  eq(writtenTitles(w.synth), ['Body', 'Sleep'], 'the two listed cards, the final question last; Mind was not written');
+  eq([...run.rollupAllowed].sort(), [w.h.ids.a, w.h.ids.root].sort(), 'the relation widened nothing');
+});
+integrationTest('roll-up usage notice: each distinct model of the roll-up is asked once, and the cards of a declined model are skipped (through the view)', async () => {
+  const w = await rollupWorld();
+  // Body keeps its own model, the other cards the selected one.
+  const model = w.h.view.currentModelId(); const other = model === 'gpt-6-luna' ? 'claude:sonnet' : 'gpt-6-luna';
+  await w.h.repo.updateNote(w.h.view.map.nodes.find(n => n.id === w.h.ids.a).path, { modelSource: 'manual', model: other }); await w.h.view.hydrate();
+  await w.ask(); planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
+  const asked = []; w.h.plugin.confirmAiUsage = async (m, run) => { asked.push(m); if (m === other) return false; await run(); return true; };
+  await w.finish(w.runs[0]);
+  await until(() => w.h.view.chatChain === null);
+  eq(asked.slice().sort(), [model, other].sort(), 'one notice per distinct model');
+  eq(writtenTitles(w.synth), ['Sleep'], 'Body runs on the declined model: skipped; Sleep is written');
+});
+integrationTest('roll-up consent: Stop after Apply writes nothing later', async () => {
+  const w = await rollupWorld(); await w.ask();
+  planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
+  w.h.view.stopMapChat();
+  await w.finish(w.runs[0]); await tick(); await tick();
+  eq(w.synth, [], 'nothing written after the Stop'); assert.equal(w.h.view.chatChain, null);
+});
+integrationTest('roll-up consent: a link the reply itself adds counts for the prediction, so the card it makes part of the roll-up is on the plan and is written after Apply', async () => {
+  const w = await rollupWorld();
+  chainReplies(w.h, say('Researching REM and linking it.', [researchAct({ nodeIds: [w.h.ids.c] }), { kind: 'add_relation', fromId: w.h.ids.c, toId: w.h.ids.b, relationKind: 'supports' }], ''));
+  w.h.type('Research REM'); await w.h.view.sendMapChat(); await until(() => w.chat.pendingPlan() !== null);
+  assert.match(visibleText(planCard(w.h)[0]), /Integrate again: Body, Mind, Sleep/);
+  planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
+  await w.finish(w.runs[0]); await until(() => w.h.view.chatChain === null && w.synth.length >= 3);
+  eq(writtenTitles(w.synth), ['Body', 'Mind', 'Sleep']);
+});
+
+// ---- the typed-message brief: every condition that keeps read text from becoming the brief (buildChatRequest, called as sendMapChat does) ----
+const fallbackOf = async (h, message, origin = {}, arrange) => {
+  await h.view.hydrate(); const chat = h.open();
+  if (arrange) await arrange(h);
+  const request = await h.view.buildChatRequest(message, chat, { text: message, chips: [], selectedIds: [], ...origin });
+  return h.view.chatBriefFallback.get(request.context);
+};
+integrationTest('brief fallback conditions: the typed message is the brief only when nothing else was read or no final question exists, one case each', async () => {
+  const text = 'Budget 1M. Which district?';
+  assert.equal(await fallbackOf(await harness({ empty: true }), text), text, 'the plain first message');
+  const cases = [
+    ['a blank message', async () => fallbackOf(await harness({ empty: true }), '   ')],
+    ['a later round of a chain', async () => fallbackOf(await harness({ empty: true }), text, { chain: { seq: 1, state: {}, continuation: undefined } })],
+    ['a book map', async () => fallbackOf(await harness(), text, {}, h => { h.view.map.bookPipeline = reviewData(h.view); })],
+    ['an attached card', async () => fallbackOf(await harness({ empty: true }), text, { chips: [{ kind: 'topic', id: 'x' }] })],
+    ['an own file of the conversation', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatFiles.carry = async () => [{ path: 'Agent Workspace/own.md', content: 'x' }]; })],
+    ['a selected picture', async () => fallbackOf(await harness({ empty: true }), text, { imageId: 'img' }, h => { h.view.map.canvasItems = [{ id: 'img', kind: 'image', path: 'p.png', x: 0, y: 0, width: 1, height: 1 }]; })],
+    ['research text of the conversation', async () => fallbackOf(await harness(), text, {}, async h => { h.view.chatResearched.set(h.ids.c, { title: 'REM', status: 'succeeded' }); await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids.c).path, { detail: 'REM text', status: 'completed' }); })],
+    ['the map data sources', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatMapSources = async () => ({ text: 'Facts.', paths: [] }); })],
+    ['cards of other maps', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.takeOtherMapCards = async () => [{ id: 'o', title: 'Other', summary: '', detail: '', mapTitle: 'M', path: 'o.md' }]; })],
+    ['a final question already on the map', async () => fallbackOf(await harness(), text, {}, async h => {
+      const path = id => h.view.map.nodes.find(n => n.id === id).path;
+      await h.repo.updateNote(path(h.ids.root), { prompt: 'Which sleep habit?' }); await h.repo.writeTopicKind(path(h.ids.root), 'conclusion'); await h.view.hydrate();
+      assert.equal(h.view.isFinalQuestionId(h.ids.root), true);
+    })]
+  ];
+  for (const [label, run] of cases) assert.equal(await run(), undefined, 'no typed-message brief for ' + label);
+});
+
+// ---- the final question's facts, as the view tells the chain ----
+integrationTest('final facts: a changed brief makes the final card part of the chain; research outside its support, or nothing, does not', async () => {
+  const w = await rollupWorld(); const view = w.h.view;
+  const facts = (extra = {}) => view.chatFinalFacts({ researched: new Set(), briefChanged: new Set(), created: [], asked: false, ...extra });
+  assert.equal(facts(), null, 'nothing touches it');
+  assert.equal(facts({ researched: new Set(['not-on-the-map']) }), null, 'research of a card it does not rest on');
+  const changed = facts({ briefChanged: new Set([w.h.ids.root]) });
+  assert.ok(changed, 'a changed brief makes it active'); assert.equal(changed.due, true, 'and a researched card under it makes the final card due');
+  assert.equal(changed.leaves, true, 'REM is not researched yet');
+  assert.ok(facts({ asked: true }), 'asked to synthesize'); assert.ok(facts({ created: [w.h.ids.root] }), 'made by the chain');
+  assert.ok(facts({ researched: new Set([w.h.ids.c]) }), 'researched under it');
+  assert.equal(facts({ briefChanged: new Set(['other']) }), null, 'the brief of another card changes nothing here');
+});
+integrationTest('final facts: the chain re-checks only the finals its roll-up wrote (finalOpen takes the written ids)', async () => {
+  const w = await rollupWorld(); const view = w.h.view;
+  const open = ids => view.chatChainPorts().finalOpen(ids);
+  await w.h.repo.updateNote(view.map.nodes.find(n => n.id === w.h.ids.root).path, { summary: 'To check: the rent.', status: 'completed' }); await view.hydrate();
+  assert.equal(view.chatFinalQuestions().find(q => q.id === w.h.ids.root).open, true);
+  assert.equal(open([w.h.ids.root]), true, 'the written final is still open');
+  assert.equal(open([]), false, 'a final the roll-up did not write never asks for another round');
+  assert.equal(open([w.h.ids.a]), false, 'a card that is not a final question');
+  await w.h.repo.updateNote(view.map.nodes.find(n => n.id === w.h.ids.root).path, { summary: 'Sleep at 11.', status: 'completed' }); await view.hydrate();
+  assert.equal(open([w.h.ids.root]), false, 'an answered final is closed');
+});
 // ---- Research editor M3: the chat's own entries plan exactly once, before any research, with the user's words ----
 /** Counts the plan service's calls and how many cards had already started when each was made. */
 function countPlans(h, sent) {

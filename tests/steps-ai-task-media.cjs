@@ -27,7 +27,7 @@ const reply = JSON.stringify({
     { title: 'wiki', imageUrl: WIKI, sourceUrl: 'https://s.example/', description: 'd', palette: [], formula: '' }
   ]
 });
-const search = { method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', urls: [SEARCHED] } } } };
+const search = { method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', urls: [SEARCHED], structured: true } } } };
 function service(handler) {
   const runtime = { runTask: async (prompt, model, effort, schema, controls) => handler(controls) };
   return new AiTaskService({
@@ -58,6 +58,11 @@ test('a run with documents writes every picture nobody gave as text, in every fi
 test('a searched address of this web run is given', async () => {
   const result = await ask({ referenceGroups: groups, researchMode: 'research', researchDepth: 'normal' });
   assert.equal(result.detail.split('\n')[2], `![s](${SEARCHED})`);
+  // Addresses read from the text of a search result can be the model's own (its query is in that text).
+  const fromText = { method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', urls: [SEARCHED] } } } };
+  const text = await service(controls => { controls.onWebSearchEvent?.(fromText); return reply; })
+    .askModel(context({ referenceDelivery: 'direct', referenceGroups: groups, researchMode: 'research', researchDepth: 'normal' }), 'gpt-6-luna', 'low');
+  assert.equal(text.detail.split('\n')[2], `${ESC}s](${SEARCHED})`);
   assert.equal(result.detail.split('\n')[0], `${ESC}e](${EVIL})`);
 });
 

@@ -61,6 +61,8 @@ export type ChatOutcome =
       images?: MapChatImages[];
       skippedCards?: number;
       basis?: MapChatBasis;
+      /** A roll-up of the final question was queued for the chain (nothing is started here, and the chain does not end on it). */
+      rollup?: boolean;
       note?: string;
       /** Replaces the action's label on the result line (a count of what was really done, not of what was proposed). */
       label?: string;
@@ -216,7 +218,9 @@ export interface ChatWriterPorts {
     keyboardFocus?: boolean,
     hypothesisStart?: { leaning?: HypothesisLeaning; strength?: HypothesisStrength },
     /** The card's summary, written with its note when the note is made. */
-    summary?: string
+    summary?: string,
+    /** A final question's brief, written with the note. */
+    prompt?: string
   ): Promise<void>;
   /** Same prepublication configuration and creation path as the central editor. */
   createLivingNode?(
@@ -260,6 +264,9 @@ export interface ChatWriterPorts {
     baseline: Pick<MapChatContext, "bookPlan">
   ): Promise<ChatOutcome>;
 }
+/** A final question's brief was refused by the guarded write (the note changed since it was read); thrown inside the transaction so nothing of the action stays. */
+class BriefDiscarded extends Error {}
+
 /** Writes the actions of a map chat reply (one action at a time) to the map and the vault; the view keeps the loop and the undo step. */
 export class ChatActionWriter {
   constructor(private readonly ports: ChatWriterPorts) {}
@@ -390,7 +397,8 @@ export class ChatActionWriter {
           action.topicKind ?? "topic",
           false,
           { leaning: action.leaning, strength: action.strength },
-          action.summary === undefined ? undefined : guardGivenMedia(action.summary, given)
+          action.summary === undefined ? undefined : guardGivenMedia(action.summary, given),
+          action.question === undefined ? undefined : guardGivenMedia(action.question, given)
         );
         const created = this.map?.nodes.find(item => !before.has(item.id));
         if (!created) return skipped("ui.map_chat_skip_unavailable");
@@ -476,7 +484,7 @@ export class ChatActionWriter {
         return done;
       }
       case "set_topic_kind":
-        return this.chatSetTopicKind(action, real, run);
+        return this.chatSetTopicKind(action, real, run, baseline, sourceFileRefusal);
       case "add_relation":
       case "remove_relation":
         return this.chatChangeRelation(action, real);
@@ -1042,7 +1050,9 @@ export class ChatActionWriter {
   private async chatSetTopicKind(
     action: Extract<MapChatAction, { kind: "set_topic_kind" }>,
     real: (id: string) => string | null,
-    run?: ChatRun
+    run?: ChatRun,
+    baseline?: ChatWriteBaseline,
+    sourceFileRefusal?: (node: MapNode) => ChatOutcome | null
   ): Promise<ChatOutcome> {
     if (!this.map || !this.ports.relationsEnabled()) return skipped("ui.map_chat_skip_unavailable");
     const nodes = action.nodeIds
@@ -1053,6 +1063,26 @@ export class ChatActionWriter {
     const typed = nodes;
     if (typed.some(node => this.ports.isMerging(node.id))) return skipped("ui.map_chat_skip_merge_locked");
     const kind = action.topicKind;
+    // The model-written brief becomes the card's prompt, so it passes the gates of the other note writes, on the note as the
+    // vault has it now: not a data source, not an AI card (Living Node), not locked, and the prompt is still the one the model
+    // was shown (a card this reply made has none to compare). A refusal is for the whole action: nothing of it is written.
+    const written = new Map<string, { content: string }>();
+    if (action.question && kind === "conclusion") {
+      for (const node of typed) {
+        const sourceRefusal = sourceFileRefusal?.(node);
+        if (sourceRefusal) return sourceRefusal;
+        const snapshot = await this.plugin.repo.readNoteSnapshot(node.path, this.map);
+        if (!this.map) return skipped("ui.map_chat_skip_unavailable");
+        if (snapshot.note.aiLocked) return skipped("ui.ai_locked_notice");
+        if (snapshot.note.aiCard === true) return skipped("ui.living_node_use_run_card");
+        if (!run?.created.includes(node.id)) {
+          const seen = baseline?.topicHashes[node.id]?.promptHash;
+          if (seen === undefined) return skipped("ui.map_chat_skip_topic_not_seen");
+          if (seen !== contentHash(snapshot.note.prompt)) return skipped("ui.map_chat_skip_topic_changed");
+        }
+        written.set(node.id, { content: snapshot.content });
+      }
+    }
     const transaction = this.ports.beginMapTransaction();
     let changes = 0;
     for (const node of typed) {
@@ -1074,10 +1104,21 @@ export class ChatActionWriter {
       const leaningWrite = hypothesis && !!action.leaning && (kindChanges || target.leaning !== current.leaning);
       const strengthWrite =
         hypothesis && !!action.strength && (kindChanges || leaningWrite || target.strength !== current.strength);
-      if (!kindChanges && !leaningWrite && !strengthWrite) continue;
+      // A final question's new brief is written even when the type is already conclusion.
+      const briefWrite = written.has(node.id);
+      if (!kindChanges && !leaningWrite && !strengthWrite && !briefWrite) continue;
       changes++;
       run?.notes?.add(node.id);
       transaction.rewriteNote(node.path, async (path, _attachment, scoped) => {
+        // First, so a refused brief leaves the card as it was.
+        if (briefWrite) {
+          const guarded = await scoped.updateNoteGuarded(
+            path,
+            { prompt: guardGivenMedia(action.question ?? "", baseline?.givenMedia ?? new Set<string>()) },
+            { expectedContent: written.get(node.id)!.content, rejectAiCard: true }
+          );
+          if (guarded !== "written") throw new BriefDiscarded();
+        }
         if (kindChanges) await scoped.writeTopicKind(path, kind);
         if (leaningWrite) await scoped.writeHypothesisLeaning(path, target.leaning);
         if (strengthWrite) await scoped.writeHypothesisStrength(path, target.strength);
@@ -1085,13 +1126,29 @@ export class ChatActionWriter {
     }
     if (!changes) return { status: "done" };
     const viewport = clone(this.map.viewport);
-    const entry = await transaction
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_type") });
+    let entry: TransactionEntry;
+    try {
+      entry = await transaction
+        .editMap(this.path, map => {
+          map.viewport = clone(viewport);
+        })
+        .commit({ deferRebuild: true, label: t("ui.topic_type") });
+    } catch (error) {
+      if (error instanceof BriefDiscarded || (error as { cause?: unknown } | null)?.cause instanceof BriefDiscarded)
+        return skipped("ui.map_chat_skip_stale");
+      throw error;
+    }
     // Inside a reply this joins the reply's one undo step (see applyMapChatActions).
     this.history.push(entry);
+    if (written.size && baseline) {
+      for (const node of typed) {
+        if (!written.has(node.id)) continue;
+        const saved = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+        this.notes.set(node.id, saved);
+        const seen = baseline.topicHashes[node.id];
+        if (seen) baseline.topicHashes[node.id] = { ...seen, promptHash: contentHash(saved.prompt) };
+      }
+    }
     return { status: "done" };
   }
   /**

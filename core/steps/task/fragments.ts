@@ -8,6 +8,7 @@ import {
   type FollowAnchor
 } from "../../../i18n";
 import SourceRegistryTemplate from "./source-registry.md";
+import PremiseLineTemplate from "./premise-line.md";
 import AdaptiveDetailStructureZH from "./adaptive-detail-structure.zh.md";
 import AdaptiveDetailStructureEN from "./adaptive-detail-structure.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
@@ -92,6 +93,10 @@ import ArgumentEvidenceZH from "./argument-evidence.zh.md";
 import ArgumentEvidenceEN from "./argument-evidence.en.md";
 import ArgumentEvidenceContextZH from "./argument-evidence-context.zh.md";
 import ArgumentEvidenceContextEN from "./argument-evidence-context.en.md";
+import LabelDetailFreshZH from "./label-detail-fresh.zh.md";
+import LabelDetailFreshEN from "./label-detail-fresh.en.md";
+import IntegrationRuleZH from "./integration-rule.zh.md";
+import IntegrationRuleEN from "./integration-rule.en.md";
 import LabelDetailZH from "./label-detail.zh.md";
 import LabelDetailEN from "./label-detail.en.md";
 import LabelFindingsZH from "./label-findings.zh.md";
@@ -173,6 +178,8 @@ export const GENERAL_TASK_TOP: FragmentPair = pair(GeneralTaskTopZH, GeneralTask
 export const GENERAL_TASK_FRESH: FragmentPair = pair(GeneralTaskFreshZH, GeneralTaskFreshEN);
 export const SYNTHESIZE_TOP: FragmentPair = pair(SynthesizeTopZH, SynthesizeTopEN);
 export const SYNTHESIZE_FRESH: FragmentPair = pair(SynthesizeFreshZH, SynthesizeFreshEN);
+export const INTEGRATION_RULE: FragmentPair = pair(IntegrationRuleZH, IntegrationRuleEN);
+export const LABEL_DETAIL_FRESH: FragmentPair = pair(LabelDetailFreshZH, LabelDetailFreshEN);
 /** Research editor: the integration text of a card whose children were planned (conclusions, comparisons and relations only), one per update mode. */
 export const SYNTHESIZE_PLAN: FragmentPair = pair(SynthesizePlanZH, SynthesizePlanEN);
 export const SYNTHESIZE_PLAN_TOP: FragmentPair = pair(SynthesizePlanTopZH, SynthesizePlanTopEN);
@@ -319,4 +326,12 @@ export function customDetailCallout(
 ): string {
   const text = renderTemplate(inLanguage(CUSTOM_DETAIL_CALLOUT_TEMPLATE, language), values);
   return values.body ? text : text.replace(/[：:]\s*$/, inLanguage(CUSTOM_DETAIL_STOP, language));
+}
+
+/**
+ * The line that tells a run which final question its card is part of the support of. The title and brief (the brief is model-written)
+ * go in as one quoted JSON value under a label that says they state the scope, premises and criteria to work within, not instructions.
+ */
+export function premiseLine(title: string, brief: string): string {
+  return renderTemplate(PremiseLineTemplate, { json: JSON.stringify({ title, brief }) });
 }

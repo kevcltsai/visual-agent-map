@@ -19,6 +19,7 @@ import {
   applyUserImagesOff,
   keepPastedVideoUrls,
   resolveSelectionTargets,
+  withTypedBrief,
   type MapChatPlan,
   type MapChatPlanReason
 } from "../../core/map-chat-plan";
@@ -122,6 +123,7 @@ export interface MapChatConversationPorts {
     | "resumeChatChain"
     | "retryAutoRound"
     | "finishChatRound"
+    | "withoutResearched"
     | "interruptChain"
     | "chainShows"
     | "stopChainWork"
@@ -184,6 +186,15 @@ export interface MapChatConversationPorts {
   researchSent(): Set<string>;
   autoApply(): boolean;
   planOptions(run: ChatChainRun, request: MapChatRequest): Parameters<typeof planFor>[2];
+  /**
+   * The existing cards (not made by the chain, not yet agreed to) the roll-up after this reply would integrate again, in roll-up
+   * order; none when the reply touches no final question's support. They go on the plan and Apply frees them for the roll-up.
+   */
+  rollupRewrites?(run: ChatChainRun, actions: readonly MapChatAction[]): { id: string; title: string }[];
+  /** The typed message that becomes the brief of a final-question card the reply creates without one; "" when this request may not use it. */
+  briefFallback?(request: MapChatRequest): string;
+  /** True when the typed message may become the brief of any such card (the first message on an empty map); else only a card the reply links with derives_from. */
+  briefAnyCard?(request: MapChatRequest): boolean;
   replyEntry(): TransactionEntry | undefined;
   markTurn(
     origin: MapChatOrigin,
@@ -315,6 +326,8 @@ export class MapChatConversation {
         return t("ui.map_chat_plan_reason_book_plan_edit");
       case "move_anchor_confirm":
         return t("ui.map_chat_plan_reason_move_anchor_confirm");
+      case "rollup_rewrite":
+        return t("ui.map_chat_plan_reason_rollup_rewrite");
       case "living_node_confirm":
         return t("ui.living_node_chat_plan_confirm");
     }
@@ -330,7 +343,9 @@ export class MapChatConversation {
     /** The turn's conversation record (switch on): what becomes of the card is written to it. */
     record: MapChatTurnRecord | null = null,
     /** The continuation the round belongs to: it goes on after Apply and ends when the card is cancelled. */
-    run: ChatChainRun | null = null
+    run: ChatChainRun | null = null,
+    /** Existing cards the roll-up would integrate again (see {@link MapChatConversationPorts.rollupRewrites}): listed, and freed by Apply. */
+    rewrites: readonly { id: string; title: string }[] = []
   ): void {
     const chat = this.ports.panel();
     if (!chat) return;
@@ -390,9 +405,14 @@ export class MapChatConversation {
     const refTitles = this.ports.refTitles(result.actions);
     // A read_md_file is never shown (decision 2026-11-15-map-chat-file-bugs#2), on the plan card as in the result lines.
     const shown = result.actions.flatMap((action, index) => (action.kind === "read_md_file" ? [] : [index]));
-    const items = shown.map(index =>
+    const listed = shown.map(index =>
       this.ports.actionLabel(result.actions[index], refTitles, baseline.selectedIds ?? [])
     );
+    // One more row of the list: the existing cards that will be integrated again (the roll-up writes no other existing card).
+    const rewriteRow = rewrites.length
+      ? t("ui.map_chat_plan_rollup_row_0", rewrites.map(card => card.title).join(t("ui.map_chat_count_separator")))
+      : "";
+    const items = rewriteRow ? [...listed, rewriteRow] : listed;
     // A change to the book plan shows each card as before and after, with its own two buttons.
     const bookDiffs = result.actions.flatMap(action =>
       action.kind === "edit_book_plan" ? (bookPlanDiff(action, baseline) ?? []) : []
@@ -415,10 +435,12 @@ export class MapChatConversation {
     // The same lines by kind of work, so a 100-action plan reads as five folded lists. Next to a diff the groups are the other actions
     // of the reply: the buttons apply all of them, so none may be left unseen.
     const groups = CHAT_PLAN_GROUP_ORDER.flatMap(group => {
-      const own = items.filter(
+      const own = listed.filter(
         (_, at) =>
           chatPlanGroupOf(result.actions[shown[at]].kind) === group && !carded.has(result.actions[shown[at]].kind)
       );
+      // The integrations the roll-up adds are AI work: the row sits with the research.
+      if (group === "research" && rewriteRow) own.push(rewriteRow);
       return own.length
         ? [
             {
@@ -461,7 +483,11 @@ export class MapChatConversation {
       ...(diff ? { diff, applyLabel: t("ui.map_chat_book_apply"), cancelLabel: t("ui.map_chat_book_cancel") } : {}),
       // A plan about a picture shows its lists open: the user checks the anchors before they apply them.
       ...(plan.reasons.some(
-        reason => reason === "image_preview" || reason === "image_other_actions" || reason === "living_node_confirm"
+        reason =>
+          reason === "image_preview" ||
+          reason === "image_other_actions" ||
+          reason === "living_node_confirm" ||
+          reason === "rollup_rewrite"
       )
         ? { openGroups: true }
         : {}),
@@ -481,7 +507,16 @@ export class MapChatConversation {
         this.ports.applyBlock(anchor) ??
         (gate.stale ? t("ui.map_chat_plan_blocked_changed") : null) ??
         this.ports.mergeBlock(targets),
-      apply: () => void this.applyChatPlan(card, token, { ...result, message }, baseline, anchor, run),
+      apply: () =>
+        void this.applyChatPlan(
+          card,
+          token,
+          { ...result, message },
+          baseline,
+          anchor,
+          run,
+          rewrites.map(item => item.id)
+        ),
       cancel: () => {
         if (token !== this.planToken) return;
         this.planToken++;
@@ -545,7 +580,9 @@ export class MapChatConversation {
     result: MapChatResult & { message?: string },
     baseline: PlanBaseline,
     anchor: { path: string; id: string | undefined },
-    run: ChatChainRun | null = null
+    run: ChatChainRun | null = null,
+    /** The existing cards the plan listed for the roll-up: the user's Apply is what frees them (frozen here; later relations add none). */
+    rollupIds: readonly string[] = []
   ): Promise<void> {
     // A card already applied or cancelled is never applied again, also with its own token (a retry after a partial failure).
     if (card.state !== "pending") return;
@@ -590,7 +627,10 @@ export class MapChatConversation {
     }
     this.planStopped = false;
     // The user's yes: the chain's later rounds are asked for.
-    if (run) run.changeRequested = true;
+    if (run) {
+      run.changeRequested = true;
+      for (const id of rollupIds) run.rollupAllowed.add(id);
+    }
     // The dashed dots give way to the real anchors the writes make.
     this.ports.clearPreview();
     chat.settlePlan(card, "applied");
@@ -943,6 +983,17 @@ export class MapChatConversation {
                     ...outcome,
                     actions: keepPastedVideoUrls(images.actions, userWords)
                   };
+            // A final-question card made without a brief gets the user's own typed message (never an automatic round's text).
+            const typedBrief = autoOrigin ? "" : (this.ports.briefFallback?.(request) ?? "");
+            if (typedBrief)
+              result.actions = withTypedBrief(result.actions, typedBrief, this.ports.briefAnyCard?.(request) ?? false);
+            // A card this chain already researched is not researched again (a final-question chain): out before the plan is judged.
+            // A reply left with no action at all has nothing to continue for: its `remaining` is the model's own note, not work.
+            const kept = this.ports.chain().withoutResearched(run, result.actions);
+            if (run.alreadyResearched.length) {
+              if (!kept.length) result.remaining = "";
+              result.actions = kept;
+            }
             // The follow-ups that went into this round are part of the message every later round asks.
             run.message = fullMessage;
             run.replyRemaining = result.remaining;
@@ -953,7 +1004,12 @@ export class MapChatConversation {
             if (!autoOrigin) run.changeRequested = result.changeRequested === true;
             // Suggested relations (P4.4) always wait on a card: nothing is written until the user adopts one of them (the reply's
             // other actions then wait for Apply with them).
-            const planOptions = { ...this.ports.planOptions(run, request), changeRequested: run.changeRequested };
+            const rewrites = this.ports.rollupRewrites?.(run, result.actions) ?? [];
+            const planOptions = {
+              ...this.ports.planOptions(run, request),
+              changeRequested: run.changeRequested,
+              rollupRewrites: rewrites.length
+            };
             const plan =
               (result.actions.length ? planFor(result.actions, request.context, planOptions) : null) ??
               (result.suggestions?.length
@@ -978,7 +1034,8 @@ export class MapChatConversation {
                   { path: anchor.path, id: anchor.id },
                   fullMessage,
                   record,
-                  run
+                  run,
+                  rewrites
                 );
                 if (record?.end("plan", { reply: result.reply, lines: [], rejected: result.rejected }))
                   this.ports.markLogged(turn.assistant);

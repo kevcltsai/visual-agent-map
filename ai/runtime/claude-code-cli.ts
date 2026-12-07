@@ -195,6 +195,7 @@ const CLAUDE_STDOUT_LIMIT = 64 * 1024 * 1024;
 type ClaudeRecord = {
   type?: unknown;
   parent_tool_use_id?: unknown;
+  tool_use_result?: unknown;
   message?: {
     content?: Array<{
       type?: unknown;
@@ -243,6 +244,32 @@ export function webSearchResultUrls(content: unknown): string[] {
   return [...new Set(urls)];
 }
 
+/**
+ * The urls a completed WebSearch found, and `structured` when they are the CLI's own results. The result text repeats the model's query as written, so a query with a line break could hold
+ * its own `Links:` line: the CLI's structured results (`tool_use_result.results[].content[].url`) are used when the record has
+ * them, and the text only when the query is one line. The text can also hold a summary the query steers, so its addresses only mark
+ * sources: the program never requests them (see `fetchableSearches`).
+ */
+function searchedUrls(
+  record: ClaudeRecord,
+  content: unknown,
+  query: string | undefined
+): { urls?: string[]; structured?: true } {
+  const results = (record.tool_use_result as { results?: unknown } | null | undefined)?.results;
+  if (!Array.isArray(results)) {
+    const urls = /[\r\n\u2028\u2029]/.test(query ?? "") ? [] : webSearchResultUrls(content);
+    return urls.length ? { urls } : {};
+  }
+  const entries = results.flatMap((result: unknown): unknown[] => {
+    const found = (result as { content?: unknown } | null)?.content;
+    return Array.isArray(found) ? found : [];
+  });
+  const urls = entries
+    .map(entry => (entry as { url?: unknown } | null)?.url)
+    .filter((url): url is string => typeof url === "string" && /^https?:\/\//i.test(url));
+  return urls.length ? { urls: [...new Set(urls)], structured: true } : {};
+}
+
 /** Translates the main agent's WebSearch/WebFetch calls into provider-neutral web events and counts successful retrievals. */
 export class ClaudeWebActivity {
   private readonly pending = new Map<string, { action: "search" | "openPage"; url?: string; query?: string }>();
@@ -280,7 +307,7 @@ export class ClaudeWebActivity {
         this.pending.delete(item.tool_use_id);
         if (item.is_error === true) continue;
         this.retrievals++;
-        const urls = opened.action === "search" ? webSearchResultUrls(item.content) : [];
+        const found = opened.action === "search" ? searchedUrls(record, item.content, opened.query) : {};
         this.send({
           method: "item/completed",
           params: {
@@ -291,7 +318,7 @@ export class ClaudeWebActivity {
                 type: opened.action,
                 ...(opened.url ? { url: opened.url } : {}),
                 ...(opened.query ? { query: opened.query } : {}),
-                ...(urls.length ? { urls } : {})
+                ...found
               }
             }
           }

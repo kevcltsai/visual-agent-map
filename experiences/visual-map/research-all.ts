@@ -3,6 +3,7 @@
  * multi-research batch, then each parent bottom-up with the existing integrate step, each tree's root last), the per-map run
  * fence and the menu entries. Pure: the view hands in ports. No view, no I/O.
  */
+import { basisIds, orderByBasis, type BasisLink } from "./question-plan";
 import { bottomUpOrder, unresearchedLeaves, type PlanNode } from "./subtree-plan";
 
 export interface ResearchAllPlan {
@@ -12,20 +13,31 @@ export interface ResearchAllPlan {
   parentIds: string[];
 }
 
-/** Roots are the nodes with no parent; the plan reads each tree with the subtree-plan helpers. */
-export function planResearchAll(nodes: readonly PlanNode[]): ResearchAllPlan {
+/**
+ * Roots are the nodes with no parent; the plan reads each tree with the subtree-plan helpers. A root with no subtopics that cites
+ * other cards integrates too only when it is a final question (`isFinal`); a multi-select integration card or a hand-written cited
+ * root is left alone. A card runs after the cards it rests on, across trees.
+ */
+export function planResearchAll(
+  nodes: readonly PlanNode[],
+  relations: readonly BasisLink[] = [],
+  isFinal: (id: string) => boolean = () => false
+): ResearchAllPlan {
   const leafIds: string[] = [];
   const parentIds: string[] = [];
   for (const root of nodes.filter(node => node.parentId === null)) {
     leafIds.push(...unresearchedLeaves(nodes, root.id));
-    parentIds.push(...bottomUpOrder(nodes, root.id));
+    const order = bottomUpOrder(nodes, root.id);
+    if (!order.length && isFinal(root.id) && basisIds(nodes, relations, root.id).length) order.push(root.id);
+    parentIds.push(...order);
   }
-  return { leafIds, parentIds };
+  return { leafIds, parentIds: orderByBasis(parentIds, id => basisIds(nodes, relations, id)) };
 }
 
-/** A parent integrates only when at least one direct child has been researched. */
-export function hasResearchedChild(nodes: readonly PlanNode[], id: string): boolean {
-  return nodes.some(node => node.parentId === id && node.researched);
+/** A card integrates only when at least one card it rests on (a subtopic or a cited card) has been researched. */
+export function hasResearchedBasis(nodes: readonly PlanNode[], relations: readonly BasisLink[], id: string): boolean {
+  const researched = new Set(nodes.filter(node => node.researched).map(node => node.id));
+  return basisIds(nodes, relations, id).some(other => researched.has(other));
 }
 
 export interface ResearchAllMenuEntry {
@@ -78,6 +90,10 @@ export type ResearchAllPlanOutcome =
 export interface ResearchAllPorts {
   /** Current nodes of the map as the plan reads them (re-read before each step: notes change while the run goes). */
   nodes(): PlanNode[];
+  /** The map's card links; absent: none. */
+  relations?(): BasisLink[];
+  /** Whether this card is the map's final question (the only childless root the plan rewrites). */
+  isFinalQuestion?(id: string): boolean;
   /** False once the view is closed or shows another map. */
   live(): boolean;
   /**
@@ -113,7 +129,7 @@ export interface ResearchAllResult {
 export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSignal): Promise<ResearchAllResult> {
   const result: ResearchAllResult = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: false };
   const halted = (): boolean => signal.aborted || !ports.live();
-  const plan = planResearchAll(ports.nodes());
+  const plan = planResearchAll(ports.nodes(), ports.relations?.() ?? [], id => ports.isFinalQuestion?.(id) ?? false);
   // Leaves that are AI-locked or busy are skipped and counted; the rest go through one batch.
   const readyLeaves: string[] = [];
   for (const id of plan.leafIds) {
@@ -174,7 +190,7 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     }
     const state = ports.state(id);
     if (state === "missing") continue;
-    if (state !== "ready" || !hasResearchedChild(ports.nodes(), id)) {
+    if (state !== "ready" || !hasResearchedBasis(ports.nodes(), ports.relations?.() ?? [], id)) {
       result.skipped++;
       continue;
     }

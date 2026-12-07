@@ -42,7 +42,12 @@ import {
 } from "./source-gateway";
 import { referenceTask } from "./steps/reference/step";
 import { taskResponseShape } from "./steps/task/schemas";
-import { openedUrlsFromEvents, searchedUrlsFromEvents, searchQueriesFromEvents } from "./argument-map/source-proof";
+import {
+  fetchableSearches,
+  openedUrlsFromEvents,
+  searchedUrlsFromEvents,
+  searchQueriesFromEvents
+} from "./argument-map/source-proof";
 import { guardGivenMedia, mediaGiven } from "../ai/markdown-neutralize";
 import { dropUnverifiedUrls, markedUrlsIn, markUnverifiedUrls, webUrlKey, webUrlsIn } from "./web-sources";
 import { attachFullText, fetchFullTexts, splitFullText, wantsFullText, type FetchFile } from "./full-text";
@@ -618,7 +623,7 @@ export class AiTaskService {
         // The user's own words (text nodes) count as they are; a note or document an earlier AI run may have written counts only by
         // its live pictures. That includes the task: it can be a stored Prompt that an earlier run's suggestion wrote.
         const given = mediaGiven(
-          [input.userTexts, webEnabled ? searchedUrlsFromEvents(webEvents).join("\n") : undefined],
+          [input.userTexts, webEnabled ? searchedUrlsFromEvents(fetchableSearches(webEvents)).join("\n") : undefined],
           [
             input.task,
             input.detail,

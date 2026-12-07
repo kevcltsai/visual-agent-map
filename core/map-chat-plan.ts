@@ -43,6 +43,9 @@ export const MAP_CHAT_EXPAND_CALLS_PER_CARD = 2;
  *
  * `book_plan_edit`: the reply changes a book plan under review (cards, structure or thread); it writes the author's cards, so it is always a plan, auto-apply or not.
  *
+ * `rollup_rewrite`: the roll-up after this reply would integrate again existing cards the chain did not create (a final question's support or
+ * the final card itself); they are listed on the plan, and only those the user applies may be rewritten. Also under auto-apply.
+ *
  * `move_anchor_confirm`: the reply suggests moving an existing anchor; it is always a plan (never in {@link IMAGE_SAFE_KINDS}), auto-apply or not.
  *
  * `image_preview`: the reply places or links anchors and the user chose to see image changes first. `image_other_actions`: a turn
@@ -63,10 +66,47 @@ export type MapChatPlanReason =
   | "auto_apply_confirm"
   | "book_plan_edit"
   | "living_node_confirm"
+  | "rollup_rewrite"
   | "move_anchor_confirm";
 
 /** "AI changes to an image: show me first" or "apply at once"; the setting `mapChatImageMode`. */
 export type MapChatImageMode = "preview" | "direct";
+
+/**
+ * An action that stores a model-written final-question brief (the note's prompt). The brief is text the model may have taken from
+ * untrusted input, so it is gated at least as strictly as `livingPrompt`: it skips the plan only in the first round of a reply to the
+ * user's own typed message, when no image, file, card text, web, other-map or AI-found text was read, and never under auto-apply.
+ */
+export const carriesBrief = (action: MapChatAction): boolean =>
+  (action.kind === "add_child" || action.kind === "set_topic_kind") && !!action.question;
+
+/** The longest brief a final question keeps (the same cap the parser applies to a model-written one). */
+export const BRIEF_MAX_CHARS = 2_000;
+
+/**
+ * A reply that creates the final-question card (a root `conclusion` with no brief) gets the user's own typed message as its brief:
+ * the first such card only. With `anyCard` (the reply answers the first message of an empty map) every such card qualifies; otherwise
+ * only a card the same reply links with `derives_from` (a plain conclusion card the user asked for must not become a final question).
+ * Pure; the caller says when the message may be used (see the view's `briefFallback`).
+ */
+export function withTypedBrief(actions: readonly MapChatAction[], typed: string, anyCard = true): MapChatAction[] {
+  const brief = typed.trim().slice(0, BRIEF_MAX_CHARS);
+  if (!brief) return [...actions];
+  const derived = new Set<string>();
+  for (const action of actions)
+    if (action.kind === "add_relation" && action.relationKind === "derives_from") {
+      derived.add(action.fromId);
+      derived.add(action.toId);
+    }
+  let used = false;
+  return actions.map(action => {
+    if (used || action.kind !== "add_child" || action.parentId || action.topicKind !== "conclusion" || action.question)
+      return action;
+    if (!anyCard && !(action.ref && derived.has(`new:${action.ref}`))) return action;
+    used = true;
+    return { ...action, question: brief };
+  });
+}
 
 /** The only actions a turn that sent an image may do without a plan (in "direct" mode). */
 const IMAGE_SAFE_KINDS: ReadonlySet<MapChatAction["kind"]> = new Set<MapChatAction["kind"]>([
@@ -99,11 +139,13 @@ export const CHAIN_SAFE: ReadonlySet<MapChatAction["kind"]> = new Set<MapChatAct
   "auto_layout"
 ]);
 const CHAIN_SAFE_RUN: ReadonlySet<string> = new Set(["research_standard", "expand"]);
+/** An action a turn that sent an image may do without a plan (in "direct" mode); a brief never is. */
+const isImageSafe = (action: MapChatAction): boolean => IMAGE_SAFE_KINDS.has(action.kind) && !carriesBrief(action);
 /** True when the kind of action may be part of an automatic round without a plan (its targets are judged by {@link isChainSafeFor}). */
 export const isChainSafe = (action: MapChatAction): boolean =>
   action.kind === "run_map_action"
     ? CHAIN_SAFE_RUN.has(action.action)
-    : action.kind === "add_child" && action.livingPrompt
+    : carriesBrief(action) || (action.kind === "add_child" && action.livingPrompt)
       ? false
       : CHAIN_SAFE.has(action.kind);
 
@@ -332,6 +374,13 @@ export function planFor(
     chatStartedResearch?: boolean;
     /** This conversation sent the map's data sources in this turn or an earlier one: the same allow-list applies. */
     chatReadSources?: boolean;
+    /**
+     * The request was built on an empty map, with no earlier turn, as the first round and with nothing attached or included: only
+     * then may a model-written brief (a final question) apply without a plan. Missing means a plan.
+     */
+    briefMayApply?: boolean;
+    /** How many existing cards the roll-up after this reply would integrate again without the chain having made them: any means a plan. */
+    rollupRewrites?: number;
     /** "Apply this whole conversation automatically": skips the size and other-actions rules for the allow-listed actions; deleting, maps and files outside `mapFolder` still get a plan. */
     autoApply?: boolean;
     /** Folder of the current Map.md: md files inside it are allowed under `autoApply`. */
@@ -356,7 +405,7 @@ export function planFor(
   const imageAddsOnly =
     options.imageMode === "direct" &&
     options.imageAttached === true &&
-    actions.every(action => isFindImages(action) || IMAGE_SAFE_KINDS.has(action.kind));
+    actions.every(action => isFindImages(action) || isImageSafe(action));
   // A reply that may read web research text (an automatic round, or any turn of a conversation that has started research:
   // the text can reach the model through any card or earlier reply, decisions #16 and #17) does not do what
   // that text could have injected: only safe actions on safe cards go without a plan. An automatic round of only such actions is
@@ -374,7 +423,8 @@ export function planFor(
   if (planned.length > MAP_CHAT_PLAN_ACTION_LIMIT && !imageAddsOnly && !autoOnlySafe && !auto)
     reasons.push("many_actions");
   const research = researchTargetsOf(actions, context.selectedCount);
-  const calls = estimateChatCalls(actions, context, options);
+  // The roll-up rewrites the user listed on the plan are calls too: the user consents to them.
+  const calls = estimateChatCalls(actions, context, options) + (options.rollupRewrites ?? 0);
   const createsMap = actions.some(action => action.kind === "create_map");
   if (!auto && research > 0 && research + (options.chain?.researchSoFar ?? 0) >= MAP_CHAT_PLAN_RESEARCH_LIMIT)
     reasons.push("many_research");
@@ -405,18 +455,19 @@ export function planFor(
     reasons.push("image_preview");
   if (
     options.imageAttached &&
-    actions.some(action => !isFindImages(action) && action.kind !== "move_anchor" && !IMAGE_SAFE_KINDS.has(action.kind))
+    actions.some(action => !isFindImages(action) && action.kind !== "move_anchor" && !isImageSafe(action))
   )
     reasons.push("image_other_actions");
   // Under autoApply the allow-listed actions are not held back by the other-actions rules; anything else is.
   const autoAllowed = (action: MapChatAction): boolean =>
     isFindImages(action) ||
-    (action.kind === "run_map_action" ? AUTO_ALLOWED_RUN.has(action.action) : AUTO_ALLOWED_KINDS.has(action.kind)) ||
+    (!carriesBrief(action) &&
+      (action.kind === "run_map_action" ? AUTO_ALLOWED_RUN.has(action.action) : AUTO_ALLOWED_KINDS.has(action.kind))) ||
     ((action.kind === "edit_md_file" || action.kind === "create_md_file" || action.kind === "read_md_file") &&
       isInsideMapFolder(action.path, options.mapFolder)) ||
     (action.kind === "read_md_file" && isReadablePath(action.path, options.readablePaths)) ||
     (isPlaceImage(action) && !readsResearch && options.imageAttached !== true) ||
-    (imageAddsOnly && IMAGE_SAFE_KINDS.has(action.kind));
+    (imageAddsOnly && isImageSafe(action));
   const allAllowed = auto && actions.every(autoAllowed);
   if (readsResearch && !onlySafe && !allAllowed)
     reasons.push(
@@ -426,6 +477,11 @@ export function planFor(
           ? "research_text_other_actions"
           : "source_text_other_actions"
     );
+  // A brief skips the plan only when the request itself says so (`briefMayApply`: empty map, first turn, nothing attached);
+  // every other case, and a caller that does not say, confirms.
+  if (options.briefMayApply !== true && actions.some(carriesBrief) && !readsResearch && !reasons.length)
+    reasons.push("source_text_other_actions");
+  if ((options.rollupRewrites ?? 0) > 0) reasons.push("rollup_rewrite");
   if (auto && calls + (options.callsSoFar ?? 0) > mapChatAutoMaxCalls()) reasons.push("call_budget");
   // Nothing above caught an action that auto-apply does not allow (e.g. a delete with no research read): it is still a plan.
   if (auto && !allAllowed && !reasons.length) reasons.push("auto_apply_confirm");

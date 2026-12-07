@@ -61,6 +61,8 @@ import {
   DEFAULT_TASK,
   detailStructure,
   CONFLICT_RULE,
+  INTEGRATION_RULE,
+  LABEL_DETAIL_FRESH,
   LABEL_ANCESTORS_PLAN,
   PLAN_CONFLICT_RULE,
   PLAN_TOP_VALUES,
@@ -528,15 +530,28 @@ export function assembleTaskPrompt(
   }
   // The writing baseline every voice shares follows the voice text.
   add(fixed(voiceBaseline(language), "voice-baseline"));
-  // Only a merge update adds the conflict rule; top and fresh have their own mode text (the rest is unchanged).
+  // Research in a merge update adds the conflict rule; top and fresh have their own mode text (the rest is unchanged).
   // A planned run writes each figure once with this run's value, so it gets its own rule instead of the keep-both one.
+  // An integration adds the integration rule last in every mode (unplanned, it replaces the conflict rule in a merge).
   const planned = !!context.planBrief;
-  if ((isGeneral || step === "synthesize") && updateMode === "merge")
+  if (step === "synthesize") {
+    const plannedRule =
+      planned && updateMode === "merge"
+        ? fixed(`\n\n${inLanguage(PLAN_CONFLICT_RULE, language)}`, "conflict-rule")
+        : planned && updateMode === "top"
+          ? fixed(`\n\n${inLanguage(PLAN_TOP_VALUES, language)}`, "plan-top-values")
+          : null;
+    add(
+      fixed(inLanguage(modeFragment, language), "step"),
+      ...(plannedRule ? [plannedRule] : []),
+      fixed(`\n\n${inLanguage(INTEGRATION_RULE, language)}`, "integration-rule")
+    );
+  } else if (isGeneral && updateMode === "merge")
     add(
       fixed(inLanguage(modeFragment, language), "step"),
       fixed(`\n\n${inLanguage(planned ? PLAN_CONFLICT_RULE : CONFLICT_RULE, language)}`, "conflict-rule")
     );
-  else if (planned && (isGeneral || step === "synthesize") && updateMode === "top")
+  else if (planned && isGeneral && updateMode === "top")
     add(
       fixed(inLanguage(modeFragment, language), "step"),
       fixed(`\n\n${inLanguage(PLAN_TOP_VALUES, language)}`, "plan-top-values")
@@ -571,8 +586,16 @@ export function assembleTaskPrompt(
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));
   // A planned run has read every summary in the plan: the card's old summary is left out and the ancestors are titles only.
   if (!planned) add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
-  const detailLabel = updateMode === "top" && (isGeneral || step === "synthesize") ? LABEL_DETAIL_TOP : LABEL_DETAIL;
-  const hideDetail = step === "decompose" || (updateMode === "fresh" && (isGeneral || step === "synthesize"));
+  // A fresh integration shows the old note as one source among others; a fresh research still hides it.
+  const freshSynthesis = updateMode === "fresh" && step === "synthesize";
+  const detailLabel =
+    updateMode === "top" && (isGeneral || step === "synthesize")
+      ? LABEL_DETAIL_TOP
+      : freshSynthesis
+        ? LABEL_DETAIL_FRESH
+        : LABEL_DETAIL;
+  const hideDetail =
+    step === "decompose" || (updateMode === "fresh" && (isGeneral || (step === "synthesize" && !context.detail)));
   add(input(!hideDetail ? `${inLanguage(detailLabel, language)}:\n${context.detail || none}` : "", "detail"));
   add(input(`${inLanguage(LABEL_RULES, language)}:\n${context.rules || none}`, "rules"));
   add(

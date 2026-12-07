@@ -179,6 +179,14 @@ export interface MapChatChainOrigin {
   continuation: MapChatContinuationInput;
   /** Cards the chain created so far (real ids); a retry of the round starts from them. */
   createdIds?: string[];
+  /** Cards the chain researched since its last roll-up; a retry of the round keeps them, so the roll-up still fires. */
+  researched?: string[];
+  /** Every card the chain researched so far, roll-ups included; a retry keeps them, so none is researched twice. */
+  everResearched?: string[];
+  /** Final questions whose brief this chain changed since its last roll-up (a new premise); a retry keeps them like `researched`. */
+  briefChanged?: string[];
+  /** Existing cards the user agreed to have integrated again (listed on a plan they applied); a retry keeps them like `researched`. */
+  rollupAllowed?: string[];
   /** A round that goes on from a record after an interruption (not a round the live chain made). */
   resumed?: true;
   /** The cards the AI selected in an earlier round: later rounds read these, not the selection of the moment. */
@@ -1075,6 +1083,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     return turns;
   }
+  /**
+   * How many messages the conversation held before the turn being prepared, finished, failed or unfinished alike (the newest pair
+   * is that turn while its answer still streams). Unlike {@link turns} this skips nothing.
+   */
+  earlierEntries(): number {
+    const last = this.messages[this.messages.length - 1];
+    return Math.max(0, this.messages.length - (last?.streaming ? 2 : 0));
+  }
   transcript(): MapChatMessage[] {
     return this.messages.map(message => ({ ...message, lines: message.lines.map(settledLine) }));
   }
@@ -1380,6 +1396,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return this.chainWaitingState;
   }
   private waitWord(state: MapChatChainWaiting): string {
+    if (state.kinds.includes("integrate")) return t("ui.map_chat_chain_kind_integrate");
     const research = state.kinds.includes("research");
     const expand = state.kinds.includes("expand");
     return t(

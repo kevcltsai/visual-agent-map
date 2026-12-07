@@ -391,13 +391,14 @@ test('synthesis request (direct): a reply that copies a child footnote reference
   // Fixed 0.25 B6: the copied "[^1]" is defined by exactly one reference note, so it becomes that note's numbered source footnote.
   assert.deepEqual(undefinedLabels, []);
 });
-test('merge prompt never asks for synthesis (agreements, tradeoffs, open questions) or for added callouts; synthesize still does', async () => {
-  for (const [language, ask, forbid] of [['en', /agreements, disagreements, tradeoffs/, /Practical tips or examples/], ['zh-TW', /共識、分歧、取捨/, /實用提醒|實用技巧/]]) {
+test('merge prompt never asks for synthesis (the integration rule, agreements, tradeoffs) or for added callouts; synthesize carries the integration rule', async () => {
+  for (const [language, ask, forbid] of [['en', /First decide what kind of topic this is/, /Practical tips or examples/], ['zh-TW', /先判斷這張議題是哪一種/, /實用提醒|實用技巧/]]) {
     const merge = replayRuntime([{ response: mergeReply }]), synth = replayRuntime([{ response: JSON.stringify({ summary: '', detail: 'finding', suggestions: [], visualReferences: [] }) }, { response: mergeReply }]);
     await makeService(merge, { language }).askModel(mergeContext('a'), 'claude:sonnet', 'low');
     await makeService(synth, { language }).askModel(mergeContext('a', { mode: 'synthesize', referenceDelivery: undefined }), 'claude:sonnet', 'low');
     const mergePrompt = merge.calls.at(-1).prompt, synthPrompt = synth.calls.at(-1).prompt;
-    assert.doesNotMatch(mergePrompt, ask, `${language}: merge prompt has no synthesize instruction`); assert.match(synthPrompt, ask, `${language}: synthesize unchanged`);
+    assert.doesNotMatch(mergePrompt, ask, `${language}: merge prompt has no synthesize instruction`); assert.match(synthPrompt, ask, `${language}: synthesize has the integration rule`);
+    assert.doesNotMatch(mergePrompt, /agreements, disagreements, tradeoffs|共識、分歧、取捨/);
     assert.doesNotMatch(mergePrompt, /Synthesize mode|這是 Synthesize 模式/);
     assert.match(mergePrompt, /Merge mode|這是 Merge 模式/); assert.match(mergePrompt, /MERGE-TASK/);
     assert.match(mergePrompt, language === 'en' ? /Do not add comparisons, trends/ : /不得新增來源沒有的比較、趨勢/);

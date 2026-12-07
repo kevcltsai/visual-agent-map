@@ -7,7 +7,7 @@ const { estimateTokens } = load('ai/context-builder.ts');
 const { MAP_CHAT_TOKEN_BUDGET, renderMapChatSteer, mapChatStep, parseMapChat, MAP_CHAT_SCHEMA, MAP_CHAT_ACTION_KINDS, MAP_RUN_ACTIONS, MapChatError } = load('core/steps/map-chat/step.ts');
 const { buildMapChatContext, contentHash, isMdStale, MAP_CHAT_MAP_TITLE_LIMIT } = load('core/map-chat-context.ts');
 const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
-const { estimateChatCalls, isInsideMapFolder, planFor, matchMapTitle, chatResearchRequest, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
+const { estimateChatCalls, isInsideMapFolder, planFor, withTypedBrief, BRIEF_MAX_CHARS, matchMapTitle, chatResearchRequest, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
 const { guardMapChatWrite, normalizeVaultPath, applyMdEdit } = load('core/map-chat-guard.ts');
 const { mapChatSourceMaterial, mapSourcePaths, MAP_CHAT_SOURCE_CHAR_LIMIT } = load('core/map-chat-sources.ts');
 const { scrubReferenceGroups } = load('core/source-gateway.ts');
@@ -561,7 +561,7 @@ test('C1: the prompt forbids counts in "reply" and keeps the one-sentence rule w
   assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只用一句話說明將要做什麼/);
 });
 test('C1: the style is not part of the action schema, and the step version is 22 (version 22: auditing the whole map researches its main cards, not only the root, and no requested item is announced as skipped; version 21: a batch whose notes are not in the context selects the cards instead of asking the user to, and a title plus a list is one root card with the items as children; version 20: find_images takes several targets and the picture is put in automatically; version 16 added the image anchor actions; the prompt lost the detailed and redo texts, gained the no-count rule, the topic-type and relation text and the change-kind text and the reply-undo text, and the add and remove relation text (chat 06) and the sibling order text (chat 07) and the appearance text (chat 08) and the reorder_topics text (persona 23), and the hypothesis leaning text (leaning, strength none); D-2026-10-231: mode replaces depth)', () => {
-  assert.equal(mapChatStep.version, 40);
+  assert.equal(mapChatStep.version, 41);
   assert.equal(JSON.stringify(MAP_CHAT_SCHEMA).includes('style'), false);
 });
 
@@ -1319,6 +1319,127 @@ test('chat 03: on an AIM map every type action is skipped and counted; a typed a
   ]);
   assert.deepEqual(codes(got), ['0:no_topic_kinds', '1:no_topic_kinds', '2:no_topic_kinds']);
 });
+// ---- the final question: its brief is the detail of a conclusion card ----
+test('final question: a conclusion add_child, or a set_topic_kind on exactly one card, keeps its detail as the question (cut at 2,000); other kinds and several cards do not', () => {
+  const long = '問'.repeat(2500);
+  const got = parse(reply(
+    item('add_child', { parentId: '', title: '哪個行政區？', ref: 'q', topicKind: 'conclusion', detail: ' 預算 100 萬 ' }),
+    item('add_child', { parentId: '', title: 'Long', topicKind: 'conclusion', detail: long }),
+    item('add_child', { parentId: 'a', title: 'Fact', topicKind: 'atomic', detail: 'ignored' }),
+    item('add_child', { parentId: 'a', title: 'Plain', detail: 'ignored' }),
+    item('add_child', { parentId: 'a', title: 'Empty', topicKind: 'conclusion', detail: '' }),
+    item('set_topic_kind', { nodeIds: ['b'], topicKind: 'conclusion', detail: '新前提' }),
+    item('set_topic_kind', { nodeIds: ['a', 'b'], topicKind: 'conclusion', detail: 'two cards' }),
+    item('set_topic_kind', { nodeIds: ['a'], topicKind: 'evidence', detail: 'not a conclusion' }),
+    item('add_child', { parentId: 'a', title: 'Under', topicKind: 'conclusion', detail: 'a brief under a parent is dropped' })
+  ));
+  assert.equal('question' in got.actions[got.actions.length - 1], false, 'only a root card keeps a brief');
+  assert.equal(got.actions[0].question, '預算 100 萬');
+  assert.equal(got.actions[1].question.length, 2000);
+  for (const index of [2, 3, 4]) assert.equal('question' in got.actions[index], false, `action ${index}`);
+  assert.equal(got.actions[5].question, '新前提');
+  assert.equal('question' in got.actions[6], false, 'several cards');
+  assert.equal('question' in got.actions[7], false, 'another type');
+});
+test('final question: an AIM map or a book plan never keeps the question', () => {
+  const add = item('add_child', { parentId: 'a', title: 'Q', topicKind: 'conclusion', detail: 'brief' });
+  assert.equal('question' in parse(reply(add), context({ aim: true })).actions[0], false);
+  const set = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'conclusion', detail: 'brief' });
+  assert.equal(parse(reply(set), context({ aim: true })).actions.length, 0);
+  const book = context({ bookPlan: bookPlan() });
+  const kept = parse(reply(add, set), book).actions;
+  assert.equal(kept.some(action => 'question' in action), false);
+});
+test('final question: the context lists it with its uses and unresearched cards only when it exists, and a map without one is byte for byte as before', () => {
+  const none = context();
+  assert.equal('finalQuestions' in JSON.parse(none.json), false);
+  assert.equal(none.hasFinalQuestion, undefined);
+  assert.equal(context({ finalQuestions: [] }).json, none.json);
+  const many = Array.from({ length: 70 }, () => ({ id: 'b', title: 'T' }));
+  const ctx = context({ finalQuestions: [
+    { id: 'r', title: 'Which?', brief: 'x'.repeat(2500), uses: ['a', 'zz', 'b'], unresearched: many, open: true },
+    { id: 'missing', title: 'Gone', brief: 'b', uses: [], unresearched: [], open: false }
+  ] });
+  const sent = JSON.parse(ctx.json).finalQuestions;
+  assert.equal(sent.length, 1, 'a card not in the outline is left out');
+  assert.deepEqual(sent[0].uses, ['a', 'b']);
+  assert.equal(sent[0].brief.length <= 2000, true);
+  assert.equal(sent[0].unresearched.length, 60); assert.equal(sent[0].unresearchedCount, 70); assert.equal(sent[0].open, true);
+  assert.equal(ctx.hasFinalQuestion, true);
+  assert.equal(context({ aim: true, finalQuestions: [{ id: 'r', title: 'Q', brief: 'b', uses: [], unresearched: [], open: true }] }).hasFinalQuestion, undefined);
+});
+test('final question: the prompt holds the creation rule without one and the working rule with one, in both languages', () => {
+  const ask = (ctx, language) => mapChatStep.render({ ...request({ context: ctx, language }), today: '2026-12-07' });
+  const withQ = context({ finalQuestions: [{ id: 'r', title: 'Q', brief: 'b', uses: [], unresearched: [], open: true }] });
+  assert.match(ask(context(), 'zh-TW'), /第一輪就用 add_child 建一張根議題/);
+  assert.doesNotMatch(ask(context(), 'zh-TW'), /"finalQuestions" 是這張圖要回答的問題/);
+  assert.match(ask(withQ, 'zh-TW'), /"finalQuestions" 是這張圖要回答的問題/);
+  assert.doesNotMatch(ask(withQ, 'zh-TW'), /第一輪就用 add_child 建一張根議題/);
+  assert.match(ask(context(), 'en'), /create one root topic for it in the first round/);
+  assert.match(ask(withQ, 'en'), /"finalQuestions" is what this map has to answer/);
+  assert.match(ask(context(), 'en'), /except for the final question/);
+});
+// ---- the final-question brief is gated as strictly as livingPrompt on every path that can apply without a click ----
+const { carriesBrief } = load('core/map-chat-plan.ts');
+const addBrief = { kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: 'Budget 1M' };
+const setBrief = { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion', question: 'Budget 1M' };
+const addLiving = { kind: 'add_child', parentId: 'a', title: 'AI', summary: '', livingPrompt: 'Watch prices' };
+const reasonsOf = (actions, options) => plain(plan(actions, {}, options)?.reasons ?? null);
+test('final question: carriesBrief is true only for an add_child or set_topic_kind with a non-empty question', () => {
+  assert.equal(carriesBrief(addBrief), true); assert.equal(carriesBrief(setBrief), true);
+  assert.equal(carriesBrief({ ...addBrief, question: '' }), false);
+  assert.equal(carriesBrief({ kind: 'add_child', parentId: '', title: 'Q', summary: '' }), false);
+  assert.equal(carriesBrief({ kind: 'rename_topic', nodeId: 'a', title: 'x', question: 'x' }), false);
+});
+test('final question path: with the request\'s briefMayApply the first round creates the card at once (no plan), plain or on a chain\'s round 1; a missing flag confirms', () => {
+  for (const action of [addBrief, setBrief]) {
+    assert.equal(plan([action], {}, { briefMayApply: true }), null, action.kind);
+    assert.equal(plan([action], {}, { briefMayApply: true, chain: { round: 1, researchSoFar: 0 }, changeRequested: true }), null, action.kind + ' round 1');
+    assert.equal(plan([action], {}, { briefMayApply: true, chatReadSources: false, chatStartedResearch: false }), null);
+    assert.ok(reasonsOf([action], {}).length > 0, action.kind + ': a missing flag confirms');
+    assert.ok(reasonsOf([action], { briefMayApply: false }).length > 0, action.kind + ': false confirms');
+  }
+});
+test('final question path: an image turn (both image modes) holds a brief for a plan, while a plain add_child of the same turn still goes at once in direct mode', () => {
+  for (const imageMode of ['preview', 'direct']) {
+    for (const action of [addBrief, setBrief]) assert.ok(reasonsOf([action], { imageAttached: true, imageMode }).includes('image_other_actions'), `${imageMode} ${action.kind}`);
+  }
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { imageAttached: true, imageMode: 'direct' }), null);
+  assert.ok(reasonsOf([addBrief, { ...addBrief, question: undefined, title: 'x' }], { imageAttached: true, imageMode: 'direct' }).includes('image_other_actions'), 'one brief holds the whole reply');
+});
+test('final question path: auto-apply never applies a brief on its own, as with livingPrompt; a plain add_child is still applied', () => {
+  assert.ok(reasonsOf([addBrief], { autoApply: true }).length > 0); assert.ok(reasonsOf([setBrief], { autoApply: true }).length > 0);
+  assert.ok(reasonsOf([addLiving], { autoApply: true }).includes('living_node_confirm'), 'the model it follows');
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { autoApply: true }), null);
+  assert.ok(reasonsOf([addBrief], { autoApply: true, imageAttached: true, imageMode: 'direct' }).length > 0, 'auto-apply with an image');
+});
+test('final question path: text read in the conversation (research, data sources or other maps\' cards, an automatic round) holds a brief; the same reply without a brief does not change', () => {
+  for (const options of [{ chatStartedResearch: true }, { chatReadSources: true }, { chain: { round: 2, researchSoFar: 0 } }]) {
+    for (const action of [addBrief, setBrief]) assert.ok(reasonsOf([action], options).length > 0, JSON.stringify(options) + action.kind);
+  }
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { chatStartedResearch: true }), null, 'a plain add_child after research is as before');
+});
+test('final question path: briefMayApply never serializes into the context, and a plain add_child is unchanged without it', () => {
+  assert.equal('untrustedSent' in context({ selected: [topic('a')] }), false);
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, {}), null, 'a plain add_child is as before');
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { briefMayApply: false }), null);
+});
+test('final question path: the view computes briefMayApply once from the request (empty map, no earlier turn, first round, nothing attached or included); the topic chat never passes it', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const view = read('experiences/visual-map/view.ts');
+  assert.match(view, /briefMayApply: this\.chatBriefMayApply\.has\(request\.context\)/);
+  const at = view.indexOf('this.chatBriefMayApply.add(context)');
+  assert.ok(at > 0);
+  const guard = view.slice(view.lastIndexOf('if (', at - 1) - 0, at);
+  for (const part of ['outline.length === 0', 'chat.earlierEntries() === 0', 'this.chatUserTexts().length === 0', '(map.canvasItems ?? []).length === 0', '!origin.chain', '!continuation', '!this.chatReadsSources', '!this.chatStartedResearch', 'selectedIds.length === 0', 'attached.length === 0', 'snippets.length === 0', 'files.length === 0', 'ownFiles.length === 0', '!activeSource', '!picture', '!imageDataUrl', 'researchNotes.length === 0', '!mapSources', 'otherMapCards.length === 0', '!bookPlan', 'visibleKnowledgeRefs(map).length === 0'])
+    assert.ok(guard.includes(part), part);
+  assert.doesNotMatch(read('experiences/visual-map/topic-chat-run.ts'), /briefMayApply|untrustedSent|untrustedTextSent/);
+  assert.doesNotMatch(read('core/map-chat-context.ts') + read('core/map-chat-plan.ts') + view, /untrustedSent|untrustedTextSent/);
+  const plan = read('core/map-chat-plan.ts');
+  assert.equal((plan.match(/IMAGE_SAFE_KINDS\.has\(/g) ?? []).length, 1, 'one place reads the image allow-list');
+  assert.equal((plan.match(/AUTO_ALLOWED_KINDS\.has\(/g) ?? []).length, 1, 'one place reads the auto-apply allow-list');
+});
 test('chat 03: a reply of step version 6 (no topicKind or strength keys) still parses', () => {
   const old = item('add_child', { parentId: 'a', title: 'Old' }); delete old.topicKind; delete old.strength;
   assert.deepEqual(parse(reply(old)).actions, [{ kind: 'add_child', parentId: 'a', title: 'Old', summary: '' }]);
@@ -1751,7 +1872,7 @@ test('hypothesis-leaning: S21 both prompts explain leaning (three values) and st
   assert.match(zh, /只走一層/); assert.match(zh, /絕不用標題表達議題類型/);
 });
 test('hypothesis-leaning: S21 the step version is 22 (it was 15 before the image anchors), and a step-13 or step-14 reply without a leaning key still parses', () => {
-  assert.equal(mapChatStep.version, 40);
+  assert.equal(mapChatStep.version, 41);
   const old = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'hypothesis', strength: 'weak' }); delete old.leaning;
   const oldAdd = item('add_child', { parentId: 'a', title: 'Old', topicKind: 'hypothesis' }); delete oldAdd.leaning;
   assert.deepEqual(parse(reply(old, oldAdd)).actions, [
@@ -2351,4 +2472,53 @@ test("map chat prompt states today's date in both languages (an explicit date wi
     assert.match(buildMapChatPrompt(request), /Today's date: \d{4}-\d{2}-\d{2}\.\n\nContext/);
     assert.ok(buildMapChatPrompt({ ...request, today: '2030-02-03' }).includes("Today's date: 2030-02-03.\n\nContext"), language);
   }
+});
+
+test('M6 plan: the estimate counts the cards the roll-up integrates again, and they make a plan on their own', () => {
+  const run = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['x', 'y'], title: '', goal: '', direction: '', mode: '', images: false };
+  const estimate = (actions, options) => planFor([{ kind: 'create_map', title: 'Q' }, ...actions], { parents: {}, selectedCount: 0 }, options).estimatedCalls;
+  // A researched card is counted by researchCardCalls (card-writing: write, proofread, pictures, diagrams: 5 by default), so two cards are 10.
+  assert.equal(estimate([run]), 10);
+  assert.equal(estimate([run], { rollupRewrites: 3 }), 13, 'three rewrites add three calls');
+  assert.equal(estimate([run], { rollupRewrites: 0 }), 10);
+  const only = plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 2 });
+  assert.deepEqual(plain(only), { reasons: ['rollup_rewrite'], estimatedCalls: 2 });
+  assert.equal(plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 0 }), null);
+  // Under auto-apply the rewrites also feed the call budget.
+  const auto = plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 400, autoApply: true });
+  assert.ok(auto.reasons.includes('call_budget') && auto.reasons.includes('rollup_rewrite'));
+});
+test('withTypedBrief N3: without anyCard only a card the same reply links with derives_from takes the typed message', () => {
+  const card = (extra = {}) => ({ kind: 'add_child', parentId: null, title: 'Q', summary: '', topicKind: 'conclusion', ref: 'q', ...extra });
+  const link = { kind: 'add_relation', fromId: 'new:q', toId: 'a', relationKind: 'derives_from' };
+  assert.equal(withTypedBrief([card()], 'x', false)[0].question, undefined, 'a plain conclusion card');
+  assert.equal(withTypedBrief([card(), { ...link, relationKind: 'supports' }], 'x', false)[0].question, undefined, 'another relation kind');
+  assert.equal(withTypedBrief([card({ ref: undefined }), link], 'x', false)[0].question, undefined, 'no ref to link');
+  assert.equal(withTypedBrief([card(), link], 'x', false)[0].question, 'x', 'derives_from from the card');
+  assert.equal(withTypedBrief([card(), { ...link, fromId: 'a', toId: 'new:q' }], 'x', false)[0].question, 'x', 'derives_from to the card');
+  assert.equal(withTypedBrief([card()], 'x', true)[0].question, 'x', 'anyCard: the first message on an empty map');
+});
+test('withTypedBrief: the first final-question card without a brief takes the typed message; nothing else changes', () => {
+  const card = (extra = {}) => ({ kind: 'add_child', parentId: null, title: 'Q', summary: '', topicKind: 'conclusion', ...extra });
+  const typed = ' Budget 1M. Which district? ';
+  assert.equal(withTypedBrief([card()], typed)[0].question, 'Budget 1M. Which district?', 'trimmed');
+  assert.equal(withTypedBrief([card({ parentId: undefined })], typed)[0].question, 'Budget 1M. Which district?', 'an absent parent is a root too');
+  assert.equal(withTypedBrief([card({ parentId: '' })], typed)[0].question, 'Budget 1M. Which district?', 'an empty parent is a root too');
+  const two = withTypedBrief([card(), card({ title: 'Q2' })], typed);
+  assert.equal(two[0].question, 'Budget 1M. Which district?'); assert.equal(two[1].question, undefined, 'the first such card only');
+  assert.equal(withTypedBrief([card({ question: 'Mine.' })], typed)[0].question, 'Mine.', 'a brief the model wrote stays');
+  const skipped = withTypedBrief([card({ question: 'Mine.' }), card({ title: 'Q2' })], typed);
+  assert.equal(skipped[1].question, 'Budget 1M. Which district?', 'a card that already has a brief does not use up the message');
+  assert.equal(withTypedBrief([card({ parentId: 'a' })], typed)[0].question, undefined, 'a card under a parent');
+  assert.equal(withTypedBrief([card({ topicKind: 'fact' })], typed)[0].question, undefined, 'not a conclusion card');
+  assert.equal(withTypedBrief([card({ topicKind: undefined })], typed)[0].question, undefined, 'no kind');
+  const other = { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion' };
+  assert.equal(withTypedBrief([other], typed)[0].question, undefined, 'only an add_child');
+  const actions = [card()];
+  assert.equal(withTypedBrief(actions, '   ')[0].question, undefined, 'a blank message adds nothing');
+  assert.equal(withTypedBrief(actions, '')[0].question, undefined);
+  assert.notEqual(withTypedBrief(actions, '   '), actions, 'a new array, the input is not changed');
+  assert.equal(actions[0].question, undefined, 'the input action is not changed');
+  assert.equal(BRIEF_MAX_CHARS, 2000);
+  assert.equal(withTypedBrief([card()], 'x'.repeat(2500))[0].question.length, 2000, 'cut at 2,000');
 });

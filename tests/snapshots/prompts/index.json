@@ -956,6 +956,21 @@
       "language": "zh-CN",
       "schema": false
     },
+    "outline-generate-place.en": {
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (where the topic sits: path, siblings, final question, with an injection attempt)",
+      "language": "en",
+      "schema": false
+    },
+    "outline-generate-place.zh": {
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (where the topic sits: path, siblings, final question, with an injection attempt)",
+      "language": "zh-TW",
+      "schema": false
+    },
+    "outline-generate-place.zh-CN": {
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (where the topic sits: path, siblings, final question, with an injection attempt)",
+      "language": "zh-CN",
+      "schema": false
+    },
     "outline-generate-sources.en": {
       "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (map data sources with an injection attempt, then note and existing subtopics)",
       "language": "en",

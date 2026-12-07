@@ -439,7 +439,7 @@ test('a definition whose address is on a later line reaches to the end of the ne
 // Review round 2, item 11: a nested web embed is judged on its own; text right after a user's own web embed is judged with it.
 test('a web embed nested in another `![[` is written as text, also after an escaped outer one, and the result is stable', () => {
   const { neutralizeAiMarkdown } = loadSource(`export * from './ai/markdown-neutralize';`, { obsidian: {} });
-  for (const text of ['![[a ![[https://evil.example/]]', '\\![[a ![[https://evil.example/]]', '![[a ![[b ![[https://evil.example/?q=P|x]]'])
+  for (const text of ['![[a ![[https://evil.example/]]', '\\![[a ![[https://evil.example/]]', '![[a ![[b ![[https://evil.example/?q=P|x]]', '![[https://evil.example/?q=P|![[x]]', '![[https://evil.example/?q=P|!\u200b[[x]]', '![[https://evil.example/?q=P ![[x]]'])
     for (const topicCard of [false, true]) {
       const once = neutralizeAiMarkdown(text, { topicCard });
       assert.match(once, /!\u200b\[\[https:\/\/evil\.example/, text);

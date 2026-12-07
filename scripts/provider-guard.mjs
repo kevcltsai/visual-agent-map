@@ -8,11 +8,12 @@ import { fileURLToPath } from "node:url";
 // exits 97. The Codex runtime and the Claude runtime both show a failing child's stderr as the error, so the call fails loudly.
 export const guardExitCode = 97;
 
-// `--live=<model>` or `--live=claude:<model>`: the one provider and model a harness vault may really call. Only claude can be let through; codex never.
+// `--live=<model>` or `--live=claude:<model>`: the one provider and model a harness vault may really call; `--live=opus,haiku` names each model of a
+// run whose settings use more than one. Only claude can be let through; codex never.
 export function parseLive(value) {
   const [provider, model] = value.includes(":") ? value.split(/:(.*)/s) : ["claude", value];
   if (provider !== "claude") throw new Error(`--live=${value}: only claude can be let through (provider "${provider}" stays blocked).`);
-  if (!/^[A-Za-z0-9._-]+$/.test(model ?? "")) throw new Error(`--live=${value}: give a model such as sonnet (letters, digits, . _ - only).`);
+  if (!/^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$/.test(model ?? "")) throw new Error(`--live=${value}: give a model such as sonnet, or several as opus,haiku (letters, digits, . _ - only).`);
   return { provider, model: model.toLowerCase() };
 }
 
@@ -50,7 +51,7 @@ export function installProviderGuard(configDir, { live = null, env = process.env
     const allow = provider === "claude" && live ? `model=""; prev=""
 for a in "$@"; do [ "$prev" = "--model" ] && model="$a"; prev="$a"; done
 lower=$(printf '%s' "$model" | tr 'A-Z' 'a-z')
-case "$lower" in *${live.model}*) printf 'claude\\t%s\\t%s\\n' "$*" "$PWD" >> ${quote(join(directory, "live.log"))}; exec ${quote(real)} "$@" ;; esac
+case "$lower" in ${live.model.split(",").map(name => `*${name}*`).join("|")}) printf 'claude\\t%s\\t%s\\n' "$*" "$PWD" >> ${quote(join(directory, "live.log"))}; exec ${quote(real)} "$@" ;; esac
 ` : "";
     writeFileSync(shim, `#!/bin/sh
 [ -f ${quote(join(directory, "replay.json"))} ] && exec ${quote(process.execPath)} ${quote(replay)} ${provider} "$@"

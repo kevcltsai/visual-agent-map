@@ -119,15 +119,16 @@ const WEB_TARGET = /:|^\s*\/\//;
  * nothing and holds no `![` for code that looks for one. Unless `webImages`, no Markdown image stays an image either: its `!` is escaped, so it reads as `!` and a link.
  */
 function neutralizeImages(text: string, webImages: boolean): string {
-  const embeds = text.replace(
-    /(\\*)!\[\[((?:(?!!\u200b?\[\[)[^\]\n])*)\]\]/g,
-    (match, slashes: string, inner: string, at: number) => {
-      const [target, ...alias] = inner.split("|");
-      if (slashes.length % 2 || !WEB_TARGET.test(target)) return match;
-      const before = text.slice(text.lastIndexOf("\n", at) + 1, at);
-      const plain = !slashes && !/!\[|!$/.test(before) && alias.length < 2 && !/[[()\\`<>\s]/.test(inner);
-      return plain ? `[${alias[0] || target}](${target})` : `${slashes}!\u200b[[${inner}]]`;
-    }
+  const links = text.replace(
+    /(?<![!\\])!\[\[([^[\]()\\`<>\s|]+)(?:\|([^[\]()\\`<>\s|]*))?\]\]/g,
+    (match, target: string, alias: string | undefined, at: number) =>
+      WEB_TARGET.test(target) && !text.slice(text.lastIndexOf("\n", at) + 1, at).includes("![")
+        ? `[${alias || target}](${target})`
+        : match
+  );
+  // Each other `![[` is judged alone, by its own text up to a `|`, a `]` or the line end, so no start inside another hides one.
+  const embeds = links.replace(/(\\*)!\[\[(?=([^\]|\n]*))/g, (match, slashes: string, target: string) =>
+    slashes.length % 2 || !WEB_TARGET.test(target) ? match : `${slashes}!\u200b[[`
   );
   return webImages
     ? embeds

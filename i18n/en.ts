@@ -1693,6 +1693,7 @@ export const en = {
   "ui.map_chat_chain_kind_research": "Researching",
   "ui.map_chat_chain_kind_expand": "Expanding",
   "ui.map_chat_chain_kind_both": "Researching and expanding",
+  "ui.map_chat_chain_kind_integrate": "Integrating",
   "ui.map_chat_chain_wait_label_0_1_2": "{0} {1}/{2}",
   "ui.map_chat_chain_wait_tail": "It continues on its own when this is done",
   "ui.map_chat_chain_wait_live_0": "{0}. It continues on its own when this is done.",
@@ -1964,6 +1965,7 @@ export const en = {
   "ui.map_chat_skip_parent_missing": "the parent topic was not created",
   "ui.map_chat_skip_no_children": "the topic has no subtopics",
   "ui.map_chat_skip_research_running": "research is already running on this map",
+  "ui.map_chat_skip_researched_in_chain": "already researched in this chain",
   "ui.map_chat_skip_book_outline":
     "for a picture book only the outline is built now; sources are looked up when the book is written",
   "ui.map_chat_skip_synthesis_busy": "an integration is already running or waiting for this topic",
@@ -1994,6 +1996,8 @@ export const en = {
   "ui.map_chat_plan_reason_many_research_0": "Starts research on {0} topics",
   "ui.map_chat_plan_reason_new_map": "Creates a new map and opens it",
   "ui.map_chat_plan_reason_move_anchor_confirm": "Moves an anchor on the picture; it waits for your confirmation",
+  "ui.map_chat_plan_reason_rollup_rewrite": "Integrates existing cards again; they wait for your confirmation",
+  "ui.map_chat_plan_rollup_row_0": "Integrate again: {0}",
   "ui.map_chat_plan_reason_image_preview": "Places or links anchors on the picture",
   "ui.map_chat_plan_reason_image_other_actions":
     "This question came with a picture, and the reply wants more than anchors and new topics. The picture is not trusted",

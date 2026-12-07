@@ -6,7 +6,7 @@ const { loadSource } = require('./support-replay.cjs');
 
 const M = loadSource(`
 export { assembleTaskPrompt, selectionFromContext, promptStepOf } from "./core/steps/task/assemble";
-export { CONFLICT_RULE, GENERAL_TASK, SYNTHESIZE, GENERAL_TASK_TOP, GENERAL_TASK_FRESH, SYNTHESIZE_TOP, SYNTHESIZE_FRESH, LABEL_DETAIL, LABEL_DETAIL_TOP } from "./core/steps/task/fragments";
+export { CONFLICT_RULE, INTEGRATION_RULE, LABEL_DETAIL_FRESH, GENERAL_TASK, SYNTHESIZE, GENERAL_TASK_TOP, GENERAL_TASK_FRESH, SYNTHESIZE_TOP, SYNTHESIZE_FRESH, LABEL_DETAIL, LABEL_DETAIL_TOP } from "./core/steps/task/fragments";
 export { inLanguage } from "./core/steps/_shared/fragments";
 export { buildPreparedTaskContext } from "./ai/context-builder";
 `);
@@ -21,13 +21,20 @@ const promptOf = (language, extra = {}) => {
 const text = (fragment, language) => M.inLanguage(fragment, language).trim();
 const count = (haystack, needle) => haystack.split(needle).length - 1;
 
-test('merge research and synthesize prompts carry the conflict rule exactly once, right after the mode text', () => {
+test('merge research carries the conflict rule exactly once, right after the mode text; a merge integration carries the integration rule instead', () => {
   for (const language of LANGUAGES) {
     const rule = text(M.CONFLICT_RULE, language);
-    for (const [extra, mode] of [[{}, M.GENERAL_TASK], [{ mode: 'synthesize' }, M.SYNTHESIZE], [{ updateMode: 'merge' }, M.GENERAL_TASK]]) {
+    for (const extra of [{}, { updateMode: 'merge' }]) {
       const prompt = promptOf(language, extra).text;
       assert.equal(count(prompt, rule), 1, `${language} ${JSON.stringify(extra)}`);
-      assert.ok(prompt.includes(`${text(mode, language)}\n\n${rule}\n\n`), 'the rule follows the mode text');
+      assert.ok(prompt.includes(`${text(M.GENERAL_TASK, language)}\n\n${rule}\n\n`), 'the rule follows the mode text');
+    }
+    const integration = text(M.INTEGRATION_RULE, language);
+    for (const [extra, mode] of [[{ mode: 'synthesize' }, M.SYNTHESIZE], [{ mode: 'synthesize', updateMode: 'top' }, M.SYNTHESIZE_TOP], [{ mode: 'synthesize', updateMode: 'fresh' }, M.SYNTHESIZE_FRESH]]) {
+      const prompt = promptOf(language, extra).text;
+      assert.equal(count(prompt, integration), 1, `${language} ${JSON.stringify(extra)}`);
+      assert.ok(prompt.includes(`${text(mode, language)}\n\n${integration}\n\n`), 'the integration rule follows the mode text');
+      assert.equal(count(prompt, rule), 0, 'research conflict rule is not in an integration');
     }
   }
 });
@@ -73,17 +80,21 @@ test('top texts: only the new findings by ### heading, nothing rewritten, no upd
   assert.ok(text(M.SYNTHESIZE_TOP, 'en').includes('do not write an update log section'));
 });
 
-test('fresh sends no old Detail and no Detail label, in every language and for research and synthesize', () => {
+test('fresh research sends no old Detail and no Detail label; a fresh integration sends it under its own label', () => {
   for (const language of LANGUAGES) {
-    for (const extra of [{}, { mode: 'synthesize' }]) {
-      const prompt = promptOf(language, { ...extra, updateMode: 'fresh' }).text;
-      assert.ok(!prompt.includes(text(M.LABEL_DETAIL, language)));
-      assert.ok(!prompt.includes(text(M.LABEL_DETAIL_TOP, language)));
-      assert.ok(!prompt.includes(CANARY), 'the assembler leaves the old Detail out');
-      assert.ok(prompt.includes(text(extra.mode ? M.SYNTHESIZE_FRESH : M.GENERAL_TASK_FRESH, language)));
-      assert.ok(!prompt.includes(text(M.CONFLICT_RULE, language)));
-      assert.ok(!/replace|取代舊 Detail|吸收舊內容/.test(text(extra.mode ? M.SYNTHESIZE_FRESH : M.GENERAL_TASK_FRESH, language)), 'no mention of the old Detail');
-    }
+    const research = promptOf(language, { updateMode: 'fresh' }).text;
+    assert.ok(!research.includes(text(M.LABEL_DETAIL, language)));
+    assert.ok(!research.includes(text(M.LABEL_DETAIL_FRESH, language)));
+    assert.ok(!research.includes(CANARY), 'the assembler leaves the old Detail out of research');
+    assert.ok(research.includes(text(M.GENERAL_TASK_FRESH, language)));
+    assert.ok(!research.includes(text(M.CONFLICT_RULE, language)));
+    const synth = promptOf(language, { mode: 'synthesize', updateMode: 'fresh' }).text;
+    assert.ok(!synth.includes(text(M.LABEL_DETAIL, language)));
+    assert.ok(synth.includes(`${text(M.LABEL_DETAIL_FRESH, language)}:\n${base.detail}`), 'old note under the fresh label');
+    assert.ok(synth.includes(text(M.SYNTHESIZE_FRESH, language)));
+    const empty = promptOf(language, { mode: 'synthesize', updateMode: 'fresh', detail: '' }).text;
+    assert.ok(!empty.includes(text(M.LABEL_DETAIL_FRESH, language)), 'no old note, no label');
+    for (const fragment of [M.GENERAL_TASK_FRESH, M.SYNTHESIZE_FRESH]) assert.ok(!/replace|取代舊 Detail|吸收舊內容/.test(text(fragment, language)));
   }
 });
 
@@ -94,8 +105,9 @@ test('fresh mode text does not mention an old Detail; top and fresh carry no rep
   }
 });
 
-test('context builder: fresh empties the old Detail and reports 0 tokens; top and merge keep it', () => {
+test('context builder: fresh research empties the old Detail and reports 0 tokens; top and merge keep it; a fresh integration keeps it', () => {
   const sent = updateMode => M.buildPreparedTaskContext({ ...base, updateMode }, 'model');
+  assert.equal(M.buildPreparedTaskContext({ ...base, mode: 'synthesize', updateMode: 'fresh' }, 'model').context.detail, base.detail);
   const fresh = sent('fresh');
   assert.equal(fresh.context.detail, '');
   assert.equal(fresh.metrics.contextBreakdown.currentDetail, 0);
@@ -750,7 +762,7 @@ test('map chat starts no run of its own: its research goes through view.runAgent
   keepsOldLines(w.before.detail, saved.detail);
 });
 
-test('integrate children: top keeps the old text, fresh backs up and does not carry old links, merge adds one log line (counterexamples 8, 9)', async () => {
+test('integrate children: top keeps the old text, fresh backs up and carries old links over, merge adds one log line (counterexamples 8, 9)', async () => {
   const integrate = async (w, runStyle) => {
     const extra = { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: '來源內容' }] }], outputLanguage: 'zh-TW', researchMode: 'local' };
     const original = w.view.detailTemplateFor;
@@ -776,7 +788,7 @@ test('integrate children: top keeps the old text, fresh backs up and does not ca
   // The backup is the file from before the integration started: same status and same stamp, byte for byte.
   assert.equal(freshRun.contents.get(backupKeys(freshRun.files)[0]), rawBefore);
   const freshSaved = await freshRun.saved();
-  assert.ok(freshSaved.detail.includes('全新整合 F2') && !freshSaved.detail.includes('舊來源'), 'old links are not carried');
+  assert.ok(freshSaved.detail.includes('全新整合 F2') && freshSaved.detail.includes('舊來源'), 'a fresh integration carries the old links over');
   assert.equal(logBody(freshSaved.detail).length, logBody(freshRun.before.detail).length + 1);
 
   const merge = await wiring({ kind: 'topic', reply: () => reply(OLD.replace('舊結論', '新結論')) });

@@ -1,1 +1,1 @@
-Synthesize mode: summary is a high-quality integrated conclusion within 160 characters. Detail integrates complete source knowledge, removes duplication, and clearly presents agreements, disagreements, tradeoffs, and unresolved questions. If the UI offers draft review, write only after confirmation.
+Synthesize mode: summary follows the integration rule below, within 160 characters. Detail integrates complete source knowledge and removes duplication. If the UI offers draft review, write only after confirmation.

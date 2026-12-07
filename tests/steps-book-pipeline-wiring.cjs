@@ -233,3 +233,15 @@ test('runBookAuthor: open source check appends the open-pages rule to the requir
   assert.equal(h.calls[3][3].requirements, `EXPAND\n\n${BOOK_OPEN_SOURCES_RULE}`);
   assert.deepEqual(h.calls.map(call => call[8].request.sourceCheck), ['summary', 'summary', 'open', 'open']);
 });
+
+test('figures wiring: production passes the compose port and the Mermaid parser port; the compose port goes through aiCalls', async () => {
+  const plugin = new Plugin({}, { id: 'vam', version: '0.0.0' });
+  const ports = plugin.bookPipelineRuns.ports;
+  assert.equal(typeof ports.composeFigures, 'function');
+  assert.equal(typeof ports.mermaidSyntax, 'function', 'a chart is never written without the parser');
+  let seen;
+  plugin.aiCalls.run = async (prepared, options, parse) => { seen = options; return parse('{"blocks":[]}'); };
+  const out = await ports.composeFigures({ language: 'en', model: 'm', reasoning: 'low', chapter: 'c', sections: [], points: [], slots: [], ceiling: 100, unit: 'words' }, { signal: new AbortController().signal });
+  assert.deepEqual(JSON.parse(JSON.stringify(out)), []);
+  assert.ok(seen, 'the call went through aiCalls');
+});

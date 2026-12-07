@@ -8395,3 +8395,56 @@ test('ZZ13c R2-B1 a longer time does not undo the owner taking a chapter or sect
     assert.equal((await mapNow(r)).nodes.length, r.nodes.length, 'and every card is on the map');
   }
 });
+
+// ---- The family behind R1 B1, B2, M4, M5 and R2-B1: program cuts, then the owner's chat changes, then a change of length or one card put back ----
+test('ZZ14 random owner chat changes survive a change of length and a card put back: no card or note leaves the map, no chat change is undone', async () => {
+  const rounds = Number(process.env.VAM_BOOK_FUZZ ?? 6);
+  let used = 0;
+  for (let round = 0; round < rounds; round++) {
+    let seed = 1000 + round * 7919;
+    const rnd = k => ((seed = (seed * 1103515245 + 12345) % 2147483648), Math.floor(seed / 65536) % k);
+    const { r } = await lengthRig(PARENTS24, [30, 45, 60][rnd(3)]);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const done = [];
+    for (let k = 0, count = 1 + rnd(4); k < count; k++) {
+      const state = await r.state();
+      const parentOf = mapParent(await mapNow(r));
+      const root = state.order[0];
+      const kept = state.order.slice(1);
+      const chapters = kept.filter(id => parentOf(id) === root);
+      const pick = list => list[rnd(list.length)];
+      const id = `chat-${k + 1}-0`;
+      const op = [
+        () => ({ id, kind: 'add', title: `Owner ${k}`, summary: 'mine', parent: rnd(2) ? root : pick(chapters), ref: `n${k}`, reason: '' }),
+        () => ({ id, kind: 'remove', card: pick(kept), reason: 'no' }),
+        () => ({ id, kind: 'rename', card: pick(kept), title: `Named ${k}`, reason: '' }),
+        () => { const card = pick(kept); return { id, kind: 'move', card, parent: rnd(2) ? root : pick(chapters), reason: '' }; }
+      ][rnd(4)]();
+      const before = (await mapNow(r)).nodes.length;
+      const code = await codeOf(chatEdit(r, [op]));
+      if (code === undefined && (await r.state()).structureEdit.applied.some(a => a.id === id)) done.push(op);
+      assert.ok((await mapNow(r)).nodes.length >= before, `round ${round}: a chat change took a card off the map`);
+    }
+    if (!done.length) continue;
+    used++;
+    const was = await mapNow(r);
+    const state = await r.state();
+    const back = state.structureEdit.applied.filter(a => !a.id.startsWith('chat-') && !(state.structureEdit.undone ?? []).includes(a.id) && a.op.kind === 'remove');
+    const how = rnd(3) === 0 && back.length ? back[rnd(back.length)].id : 'length';
+    const what = `round ${round} (${how}) after ${JSON.stringify(done)}`;
+    const code = how === 'length' ? await codeOf(r.runs.changeLengthAtReview(r.mapPath, 180)) : await codeOf(r.runs.undoStructureEdit(r.mapPath, [how]));
+    assert.equal(code, undefined, `${what}: accepted`);
+    await untilQuiet(r);
+    const now = await mapNow(r);
+    const end = await r.state();
+    for (const n of was.nodes) {
+      const same = now.nodes.find(x => x.id === n.id);
+      assert.ok(same, `${what}: ${n.title} left the map`);
+      assert.equal(same.path, n.path, `${what}: the note moved`);
+    }
+    assert.equal(Object.keys(end.structureEdit?.archived ?? {}).length, 0, `${what}: archived`);
+    if (how === 'length') assert.equal((end.structureEdit?.undone ?? []).filter(id => id.startsWith('chat-')).join(), '', `${what}: a chat change was undone`);
+    assert.equal(end.status === 'stopped' && end.pause === 'map', false, `${what}: paused as map changed`);
+  }
+  assert.ok(used >= rounds / 2, `enough rounds had a chat change (${used} of ${rounds})`);
+});

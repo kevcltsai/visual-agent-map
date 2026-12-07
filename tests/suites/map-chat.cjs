@@ -11930,9 +11930,26 @@ integrationTest('final question (owner flow): message 1 builds the final card an
   const finalId = ids['Which district should the cafe open in?'];
   chainReplies(h, say('Changed the budget and rewrote the answer.', [{ kind: 'set_topic_kind', nodeIds: [finalId], topicKind: 'conclusion', question: 'Budget 2M, near an MRT station. Choose by rent per ping.' }, { kind: 'run_map_action', action: 'synthesize', nodeIds: [finalId], title: '', goal: '', direction: '' }], ''));
   h.type('Actually the budget is 2M.'); await h.view.sendMapChat();
-  if (chat.pendingPlan()) planButton(h, 'apply').click();
+  await until(() => chat.pendingPlan() !== null); assert.equal(chat.pendingPlan().state, 'pending', 'the second message holds the brief for the plan: the conversation has an earlier turn');
+  planButton(h, 'apply').click();
   await until(() => h.view.chatChain === null && synth.length === 4 && !chat.isBusy && !h.view.chatApplying);
   assert.equal(synth[3].id, finalId); assert.match(synth[3].prompt, /Budget 2M/); assert.doesNotMatch(synth[3].prompt, /Budget 1M/);
   assert.equal(h.control.requests.length, 2, 'two messages, two requests');
   assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
+});
+
+// ---- the final-question brief applies without a click only on an empty map, first turn, nothing attached (fail closed) ----
+const briefReply = () => say('Built the question.', [{ ...addRoot('q', 'Which district?'), topicKind: 'conclusion', question: 'Budget 1M. Choose by rent.' }], '');
+integrationTest('final question fail-closed: a first message on a map that already has cards holds the brief for the plan', async () => {
+  const h = await harness(); await h.view.hydrate(); const chat = h.open(); const before = h.view.map.nodes.length;
+  chainReplies(h, briefReply());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
+  assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(h.view.map.nodes.length, before, 'nothing written before Apply');
+});
+integrationTest('final question fail-closed: a first message on an empty map with a file attached holds the brief for the plan', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chat.addFile('Notes/brief.md');
+  chainReplies(h, briefReply());
+  h.type('Which district?'); await h.view.sendMapChat(); await until(() => chat.pendingPlan() !== null);
+  assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(h.view.map.nodes.length, 0, 'nothing written before Apply');
 });

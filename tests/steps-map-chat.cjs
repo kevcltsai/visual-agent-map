@@ -1364,11 +1364,13 @@ test('final question: carriesBrief is true only for an add_child or set_topic_ki
   assert.equal(carriesBrief({ kind: 'add_child', parentId: '', title: 'Q', summary: '' }), false);
   assert.equal(carriesBrief({ kind: 'rename_topic', nodeId: 'a', title: 'x', question: 'x' }), false);
 });
-test('final question path: the first round of a reply to the user\'s own typed message creates the card at once (no plan), plain or on a chain\'s round 1', () => {
+test('final question path: with the request\'s briefMayApply the first round creates the card at once (no plan), plain or on a chain\'s round 1; a missing flag confirms', () => {
   for (const action of [addBrief, setBrief]) {
-    assert.equal(plan([action], {}, {}), null, action.kind);
-    assert.equal(plan([action], {}, { chain: { round: 1, researchSoFar: 0 }, changeRequested: true }), null, action.kind + ' round 1');
-    assert.equal(plan([action], {}, { untrustedTextSent: false, chatReadSources: false, chatStartedResearch: false }), null);
+    assert.equal(plan([action], {}, { briefMayApply: true }), null, action.kind);
+    assert.equal(plan([action], {}, { briefMayApply: true, chain: { round: 1, researchSoFar: 0 }, changeRequested: true }), null, action.kind + ' round 1');
+    assert.equal(plan([action], {}, { briefMayApply: true, chatReadSources: false, chatStartedResearch: false }), null);
+    assert.ok(reasonsOf([action], {}).length > 0, action.kind + ': a missing flag confirms');
+    assert.ok(reasonsOf([action], { briefMayApply: false }).length > 0, action.kind + ': false confirms');
   }
 });
 test('final question path: an image turn (both image modes) holds a brief for a plan, while a plain add_child of the same turn still goes at once in direct mode', () => {
@@ -1390,24 +1392,23 @@ test('final question path: text read in the conversation (research, data sources
   }
   assert.equal(plan([{ ...addBrief, question: undefined }], {}, { chatStartedResearch: true }), null, 'a plain add_child after research is as before');
 });
-test('final question path: card or file text, a snippet or research notes in this turn\'s context (untrustedSent) hold a brief; an empty-map turn, a card without a note and the typed text alone do not', () => {
-  const flag = ctx => ctx.untrustedSent === true;
-  assert.equal(flag(context()), false);
-  assert.equal(flag(context({ selected: [topic('a', { detail: '' })] })), false, 'a card without a note');
-  assert.equal(flag(context({ selected: [topic('a')] })), true, 'a card read whole');
-  assert.equal(flag(context({ snippets: [{ path: 'Notes/s.md', text: 'frag', pathGuessed: true }] })), true, 'a text snippet');
-  assert.equal(flag(context({ files: [{ path: 'Notes/f.md', content: 'file text' }] })), true, 'an attached file');
-  assert.equal(flag(context({ activeFile: { path: 'Notes/o.md', content: 'open note' } })), true, 'the open note');
-  assert.equal(flag(context({ researchNotes: [{ id: 'a', title: 'A', path: 'Maps/Notes/a.md', detail: 'web text' }] })), true, 'research notes');
-  assert.equal('untrustedSent' in JSON.parse(context({ selected: [topic('a')] }).json), false, 'never serialized');
-  for (const action of [addBrief, setBrief]) assert.ok(reasonsOf([action], { untrustedTextSent: true }).length > 0, action.kind);
-  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { untrustedTextSent: true }), null, 'a plain add_child is as before');
+test('final question path: briefMayApply never serializes into the context, and a plain add_child is unchanged without it', () => {
+  assert.equal('untrustedSent' in context({ selected: [topic('a')] }), false);
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, {}), null, 'a plain add_child is as before');
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { briefMayApply: false }), null);
 });
-test('final question path: the map chat view and the topic chat both pass the untrusted-text signal to planFor, and no other file lists a brief as safe by itself', () => {
+test('final question path: the view computes briefMayApply once from the request (empty map, no earlier turn, first round, nothing attached or included); the topic chat never passes it', () => {
   const fs = require('node:fs'), path = require('node:path');
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-  assert.match(read('experiences/visual-map/view.ts'), /untrustedTextSent: request\.context\.untrustedSent === true/);
-  assert.match(read('experiences/visual-map/topic-chat-run.ts'), /untrustedTextSent: request\.context\.untrustedSent === true/);
+  const view = read('experiences/visual-map/view.ts');
+  assert.match(view, /briefMayApply: this\.chatBriefMayApply\.has\(request\.context\)/);
+  const at = view.indexOf('this.chatBriefMayApply.add(context)');
+  assert.ok(at > 0);
+  const guard = view.slice(view.lastIndexOf('if (', at - 1) - 0, at);
+  for (const part of ['outline.length === 0', 'chat.turns().length === 0', '!origin.chain', '!continuation', '!this.chatReadsSources', '!this.chatStartedResearch', 'selectedIds.length === 0', 'attached.length === 0', 'snippets.length === 0', 'files.length === 0', 'ownFiles.length === 0', '!activeSource', '!picture', '!imageDataUrl', 'researchNotes.length === 0', '!mapSources', 'otherMapCards.length === 0', '!bookPlan', 'visibleKnowledgeRefs(map).length === 0'])
+    assert.ok(guard.includes(part), part);
+  assert.doesNotMatch(read('experiences/visual-map/topic-chat-run.ts'), /briefMayApply|untrustedSent|untrustedTextSent/);
+  assert.doesNotMatch(read('core/map-chat-context.ts') + read('core/map-chat-plan.ts') + view, /untrustedSent|untrustedTextSent/);
   const plan = read('core/map-chat-plan.ts');
   assert.equal((plan.match(/IMAGE_SAFE_KINDS\.has\(/g) ?? []).length, 1, 'one place reads the image allow-list');
   assert.equal((plan.match(/AUTO_ALLOWED_KINDS\.has\(/g) ?? []).length, 1, 'one place reads the auto-apply allow-list');

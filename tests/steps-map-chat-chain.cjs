@@ -225,8 +225,9 @@ test('final question: an action that carries a brief (add_child or set_topic_kin
   assert.ok(reasons([addQ], later, { trusted }).includes('auto_round_other_actions'), 'a later round shows the plan for the brief');
   assert.ok(reasons([brief(['c1'])], later, { trusted }).includes('auto_round_other_actions'));
   assert.equal(plan([addPlain], later, { trusted }), null);
-  assert.equal(plan([addQ, brief(['new:q'])]), null, 'the first round, no research read: created directly');
-  assert.equal(plan([addQ], { round: 1, researchSoFar: 0 }), null, 'round 1 of a chain');
+  assert.equal(plan([addQ, brief(['new:q'])], undefined, { briefMayApply: true }), null, 'the first round, flagged by the request: created directly');
+  assert.ok(plan([addQ, brief(['new:q'])]), 'a missing flag confirms');
+  assert.equal(plan([addQ], { round: 1, researchSoFar: 0 }, { briefMayApply: true }), null, 'round 1 of a chain');
   assert.ok(plan([addQ], undefined, { chatStartedResearch: true }), 'a conversation that read research text asks, also in the first round');
 });
 test('R3 plan: an empty-target research or expand after a select_topics with explicit ids (round-3 shape of the image chain) resolves to those ids; any other empty target stays unsafe', () => {

@@ -140,7 +140,6 @@ export class TopicChatRun {
         ? planFor(allowed, request.context, {
             diagrams: this.ports.addDiagrams(),
             chatReadSources: entry.readsSources === true,
-            untrustedTextSent: request.context.untrustedSent === true,
             changeRequested: result.changeRequested === true
           })
         : null;

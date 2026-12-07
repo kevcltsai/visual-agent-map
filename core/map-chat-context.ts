@@ -413,11 +413,6 @@ export interface MapChatContext {
   };
   /** Parent links of the outline, for the parser's cycle check. */
   parents: Record<string, string | null>;
-  /**
-   * True when this turn sent text the user did not type in this message: a card or file read whole, a text snippet or research notes
-   * (the data sources and other maps' cards have `mapSourcesSent`). A model-written brief then waits for the plan. Not serialized.
-   */
-  untrustedSent?: true;
   /** True when `finalQuestions` was sent: the prompt then holds the rule for an existing final question. Not serialized. */
   hasFinalQuestion?: true;
   /** The relations sent (none on an AIM map), for the parser's checks of a relation the reply adds or removes. */
@@ -1097,9 +1092,6 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
         }
       : {}),
     ...(finalQuestions.length ? { hasFinalQuestion: true as const } : {}),
-    ...(basis.read.length || input.snippets.length || research.sent.length || research.deferred.length
-      ? { untrustedSent: true as const }
-      : {}),
     ...(research.sent.length || research.deferred.length
       ? { research: { sent: research.sent.map(note => note.id), deferred: research.deferred } }
       : {})

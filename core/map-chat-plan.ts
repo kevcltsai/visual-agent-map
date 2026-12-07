@@ -335,8 +335,11 @@ export function planFor(
     chatStartedResearch?: boolean;
     /** This conversation sent the map's data sources in this turn or an earlier one: the same allow-list applies. */
     chatReadSources?: boolean;
-    /** This turn's context holds text the user did not type (`MapChatContext.untrustedSent`): a model-written brief then needs a plan. */
-    untrustedTextSent?: boolean;
+    /**
+     * The request was built on an empty map, with no earlier turn, as the first round and with nothing attached or included: only
+     * then may a model-written brief (a final question) apply without a plan. Missing means a plan.
+     */
+    briefMayApply?: boolean;
     /** "Apply this whole conversation automatically": skips the size and other-actions rules for the allow-listed actions; deleting, maps and files outside `mapFolder` still get a plan. */
     autoApply?: boolean;
     /** Folder of the current Map.md: md files inside it are allowed under `autoApply`. */
@@ -432,10 +435,9 @@ export function planFor(
           ? "research_text_other_actions"
           : "source_text_other_actions"
     );
-  // A brief skips the plan only in a first-round reply to the user's own typed message with nothing untrusted read (an image, an
-  // automatic round, research or source text are caught above); card or file text, a snippet or research notes in this turn's context
-  // count too.
-  if (options.untrustedTextSent === true && actions.some(carriesBrief) && !readsResearch && !reasons.length)
+  // A brief skips the plan only when the request itself says so (`briefMayApply`: empty map, first turn, nothing attached);
+  // every other case, and a caller that does not say, confirms.
+  if (options.briefMayApply !== true && actions.some(carriesBrief) && !readsResearch && !reasons.length)
     reasons.push("source_text_other_actions");
   if (auto && calls + (options.callsSoFar ?? 0) > mapChatAutoMaxCalls()) reasons.push("call_budget");
   // Nothing above caught an action that auto-apply does not allow (e.g. a delete with no research read): it is still a plan.

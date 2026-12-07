@@ -1589,6 +1589,8 @@ export class VisualAgentMapView extends ItemView {
   /** The files the chips of the message being sent carry (their text is sent whole this round, whatever the folder). */
   /** The files dragged in as chips of the message a context was built for: an old plan's apply uses its own round's value, not the latest message's. */
   private chatChipPaths = new WeakMap<object, Set<string>>();
+  /** The contexts built for a request that may apply a model-written brief without a plan (see `planFor`'s `briefMayApply`). */
+  private chatBriefMayApply = new WeakSet<object>();
   /** The file ledger of this conversation (what it wrote, what the user dragged in, what it may read back); the record marks are written here by {@link markOwnFilesRecorded}. */
   private chatFiles = new MapChatFiles({
     read: async key => {
@@ -26446,6 +26448,29 @@ export class VisualAgentMapView extends ItemView {
     // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
     if (context.mapSourcesSent) this.chatReadsSources = true;
     this.chatChipPaths.set(context, chipPaths);
+    // A brief applies without a plan only on an empty map, with no earlier turn, as the first round, with nothing attached or included.
+    if (
+      outline.length === 0 &&
+      chat.turns().length === 0 &&
+      !origin.chain &&
+      !continuation &&
+      !this.chatReadsSources &&
+      !this.chatStartedResearch &&
+      selectedIds.length === 0 &&
+      attached.length === 0 &&
+      snippets.length === 0 &&
+      files.length === 0 &&
+      ownFiles.length === 0 &&
+      !activeSource &&
+      !picture &&
+      !imageDataUrl &&
+      researchNotes.length === 0 &&
+      !mapSources &&
+      otherMapCards.length === 0 &&
+      !bookPlan &&
+      visibleKnowledgeRefs(map).length === 0
+    )
+      this.chatBriefMayApply.add(context);
     if (foundNow.cards.length) this.chatFound.set(context, foundNow);
     return {
       message,
@@ -26619,7 +26644,7 @@ export class VisualAgentMapView extends ItemView {
         callsSoFar: run.state.calls,
         chatStartedResearch: this.chatStartedResearch,
         chatReadSources: this.chatReadsSources || request.context.mapSourcesSent === true,
-        untrustedTextSent: request.context.untrustedSent === true,
+        briefMayApply: this.chatBriefMayApply.has(request.context),
         trusted: {
           createdIds: run.createdIds,
           researchedIds: new Set(

@@ -3,7 +3,17 @@ import type { AiCalls } from "../../core/ai-calls";
 import { intakeAiMarkdownChecked } from "../../ai/markdown-intake";
 import { neutralizeAiMarkdown } from "../../ai/markdown-neutralize";
 import { mermaidSyntaxCheck, type MermaidSyntaxCheck } from "../../ai/mermaid-safety";
-import { allowedUrl, openedUrlsFromEvents, searchQueriesFromEvents } from "../../core/argument-map/source-proof";
+import {
+  allowedUrl,
+  inertHtmlText,
+  openedUrlsFromEvents,
+  searchedUrlsFromEvents,
+  fetchableSearches,
+  searchQueriesFromEvents,
+  type FetchPage
+} from "../../core/argument-map/source-proof";
+import { PROOF_MAX_PAGES, readPage } from "../../core/steps/research-proof/sources";
+import { createPageFetch } from "./page-transport";
 import { stepEffort } from "../../core/provider-step-runner";
 import { extractJsonObject } from "../../core/steps/task/parse";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../core/step-runner";
@@ -34,6 +44,10 @@ export interface LivingProviderInput extends ModelChoice {
   mapPath: string;
   /** The mermaid parser check; defaults to Obsidian's mermaid. A chart it rejects is written as a plain text block. */
   mermaidSyntax?: MermaidSyntaxCheck;
+  /** The page transport the program reads search results with, built with the run's stop signal; defaults to `createPageFetch`. */
+  pageFetch?: (signal: AbortSignal) => FetchPage;
+  /** Visible text of an HTML page (an inert document); defaults to `inertHtmlText`. */
+  parseHtml?: (html: string) => string;
 }
 
 const defaultMermaidSyntax = mermaidSyntaxCheck(loadMermaid);
@@ -53,6 +67,12 @@ const REPAIRABLE = new Set([
   "missing-evidence",
   "missing-new-evidence",
   "invalid-proposal-field"
+]);
+/** Also fixable, but only when a page the search returned could not be read by the program (the model cited a page it cannot have). */
+const REPAIRABLE_WHEN_UNREADABLE = new Set([
+  "unauthorized-web-excerpt",
+  "unauthorized-web-check",
+  "required-web-unavailable"
 ]);
 
 /** What a repair re-send tells the model: the rejection code, the 1-based operation and the ids it may cite. Never the
@@ -86,7 +106,7 @@ const repairNote = (repair: LivingRepair): string =>
 
 const step: StepDefinition<LivingStepInput, unknown> = {
   id: "living-node-change-set",
-  version: 9,
+  version: 10,
   render: input => projectionFor(input).prompt + (input.repair ? repairNote(input.repair) : ""),
   policy: text => {
     if (text.length > MAX_PROMPT_CHARS) throw new Error("living-node-context-too-large");
@@ -292,17 +312,78 @@ async function withSafeText(parsed: unknown, check: MermaidSyntaxCheck): Promise
   };
 }
 
+/** A cited or searched address as the checks compare it: an allowed http(s) URL, hash removed. Not `webUrlKey`: an address is equal only when it is the same address. */
+const pageKey = (raw: unknown): string | undefined => {
+  const url = typeof raw === "string" ? allowedUrl(raw) : null;
+  if (!url) return undefined;
+  url.hash = "";
+  return url.toString();
+};
+
+/** Every web address a reply cites (checkedWeb, webExcerpts urls, operation evidence), once each. */
+function citedKeys(parsed: unknown): string[] {
+  const keys = new Set<string>();
+  const add = (value: unknown): void => {
+    const key = pageKey(value);
+    if (key) keys.add(key);
+  };
+  const envelope = (parsed && typeof parsed === "object" ? parsed : {}) as {
+    checkedWeb?: unknown;
+    webExcerpts?: unknown;
+    operations?: unknown;
+  };
+  if (Array.isArray(envelope.checkedWeb)) for (const value of envelope.checkedWeb as unknown[]) add(value);
+  if (Array.isArray(envelope.webExcerpts))
+    for (const entry of envelope.webExcerpts as ({ url?: unknown } | null)[]) add(entry?.url);
+  if (Array.isArray(envelope.operations))
+    for (const operation of envelope.operations as ({ evidence?: unknown } | null)[])
+      if (Array.isArray(operation?.evidence)) for (const value of operation.evidence as unknown[]) add(value);
+  return [...keys];
+}
+
+/** The reply without the citations of the given addresses (pages that were searched but could not be read). */
+function withoutCitations(parsed: unknown, drop: ReadonlySet<string>): unknown {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return parsed;
+  const envelope = parsed as { checkedWeb?: unknown; webExcerpts?: unknown; operations?: unknown };
+  const kept = (value: unknown): boolean => {
+    const key = pageKey(value);
+    return !key || !drop.has(key);
+  };
+  return {
+    ...envelope,
+    ...(Array.isArray(envelope.checkedWeb) ? { checkedWeb: (envelope.checkedWeb as unknown[]).filter(kept) } : {}),
+    ...(Array.isArray(envelope.webExcerpts)
+      ? { webExcerpts: (envelope.webExcerpts as ({ url?: unknown } | null)[]).filter(entry => kept(entry?.url)) }
+      : {}),
+    ...(Array.isArray(envelope.operations)
+      ? {
+          operations: (envelope.operations as unknown[]).map(value => {
+            const operation = value as { evidence?: unknown } | null;
+            return operation && Array.isArray(operation.evidence)
+              ? { ...operation, evidence: (operation.evidence as unknown[]).filter(kept) }
+              : value;
+          })
+        }
+      : {})
+  };
+}
+
 export async function generateLivingProposal(calls: AiCalls, input: LivingProviderInput, signal: AbortSignal) {
   const policy = livingWebPolicy(input.prompt);
   const events: unknown[] = [];
   // What the run actually did on the web, stamped when each event arrived (never taken from model text).
   const activity: { url?: string; query?: string; at: string }[] = [];
   const { omitted } = projectionFor(input);
+  /** Pages the program read for this run, and whether a cited page that the search returned could not be read. Both outlive one `send`, so the repair sees them. */
+  const programRead = new Set<string>();
+  const tried = new Set<string>();
+  let citedUnreadable = false;
+  const openedNow = (): string[] => [...new Set([...openedUrlsFromEvents(events), ...programRead])];
   /** Every reply passes the same checks; a repair reply is still judged against pages the first call opened. */
   const check = (parsed: unknown) => {
     const normalized = normalizeLivingProposal(
       parsed,
-      openedUrlsFromEvents(events),
+      openedNow(),
       input.evidence,
       new Date().toISOString(),
       policy === "required",
@@ -331,6 +412,36 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
     // An AI output the owner's edit or deletion blocks is dropped by applyLivingChanges; it is disclosed, not failed.
     const aiLatestDropped = applyLivingChanges(input.base, normalized.proposal, normalized.context).warnings[0];
     return { normalized, droppedOperations, suppressedDropped, aiLatestDropped };
+  };
+  /**
+   * The model has no page tool: the program reads the pages it cites, and only those that this run's search returned (the same address),
+   * at most {@link PROOF_MAX_PAGES}. An invented address is never requested. A page read counts as opened. When some page was read,
+   * the citations of the searched pages that could not be read are dropped; when none was, nothing is stripped (the check refuses
+   * the reply, and one repair may follow), so a blocked page never turns into a silent "no match".
+   */
+  const readCited = async (parsed: unknown, stop: AbortSignal): Promise<unknown> => {
+    const searchedKeys = new Set(searchedUrlsFromEvents(fetchableSearches(events)).flatMap(url => pageKey(url) ?? []));
+    const cited = citedKeys(parsed).filter(key => searchedKeys.has(key));
+    const eventOpened = new Set(openedUrlsFromEvents(events).flatMap(url => pageKey(url) ?? []));
+    const todo = cited
+      .filter(key => key.startsWith("https://") && !programRead.has(key) && !tried.has(key) && !eventOpened.has(key))
+      .slice(0, Math.max(0, PROOF_MAX_PAGES - tried.size));
+    if (todo.length) {
+      const fetch = (input.pageFetch ?? (signal => createPageFetch({ signal })))(stop);
+      const parseHtml = input.parseHtml ?? inertHtmlText;
+      const texts = await Promise.all(todo.map(key => readPage(key, { fetch, parseHtml, signal: stop })));
+      if (stop.aborted) throw new Error("cancelled");
+      const at = new Date().toISOString();
+      todo.forEach((key, index) => {
+        tried.add(key);
+        if (!texts[index]) return;
+        programRead.add(key);
+        activity.push({ url: key, at });
+      });
+    }
+    const unreadable = new Set(cited.filter(key => !programRead.has(key) && !eventOpened.has(key)));
+    if (unreadable.size) citedUnreadable = true;
+    return unreadable.size && (programRead.size || eventOpened.size) ? withoutCitations(parsed, unreadable) : parsed;
   };
   /** The first operation (1-based) whose prefix fails with `code`: the same checks on fewer operations, no model call. */
   const locate = (parsed: unknown, code: string): number | undefined => {
@@ -376,6 +487,8 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
           : {
               webSearch: policy !== "forbidden",
               webSearchOnly: policy !== "forbidden",
+              // Search only: the card's own text rides in this prompt, so the model gets no tool that opens an address it composed.
+              ...(policy !== "forbidden" ? { webFetch: false } : {}),
               textOnly: policy === "forbidden",
               optionalWebSearch: policy === "optional",
               searchBudget: policy === "forbidden" ? 0 : 8,
@@ -389,7 +502,9 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
       },
       async (raw, exchange) => {
         if (exchange.signal.aborted) throw new Error("cancelled");
-        const parsed = await withSafeText(prepared.parse(raw), input.mermaidSyntax ?? defaultMermaidSyntax);
+        const safe = await withSafeText(prepared.parse(raw), input.mermaidSyntax ?? defaultMermaidSyntax);
+        if (exchange.signal.aborted) throw new Error("cancelled");
+        const parsed = policy === "forbidden" ? safe : await readCited(safe, exchange.signal);
         if (exchange.signal.aborted) throw new Error("cancelled");
         lastParsed = parsed;
         const { normalized, droppedOperations, suppressedDropped, aiLatestDropped } = check(parsed);
@@ -407,9 +522,10 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
     return await send(input, false);
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
-    if (!REPAIRABLE.has(code) || signal.aborted) throw error;
+    if (!(REPAIRABLE.has(code) || (citedUnreadable && REPAIRABLE_WHEN_UNREADABLE.has(code))) || signal.aborted)
+      throw error;
     const parsed = lastParsed;
-    const opened = openedUrlsFromEvents(events);
+    const opened = openedNow();
     const allowed = [...input.evidence.map(item => item.id), ...opened];
     let repairInput: LivingStepInput;
     try {

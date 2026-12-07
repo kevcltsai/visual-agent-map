@@ -1405,6 +1405,8 @@ const judgeFacets = verdicts => request => ({
 test('P7a #64 (counterexample 7): a second source on the same hostname, with agrees=false, or failing the source check leaves the need uncertain with no second; a missing tier counts as other; a good second source is stored', async () => {
   const cases = [
     ['same hostname', { tier: 'other', second: { url: 'https://www.stats.example.org/other', quote: QUOTE, claim: 'Rate rose', agrees: true } }, false],
+    ['a DOI as the second source (its final host is not the cited one)', { tier: 'other', second: { url: 'https://doi.org/10.1000/x', quote: QUOTE, claim: 'Rate rose', agrees: true } }, false],
+    ['a DOI as the first source', { tier: 'other', url: 'https://dx.doi.org/10.1000/x', second: { url: SECOND_URL, quote: QUOTE, claim: 'Rate rose', agrees: true } }, false],
     ['agrees=false', { tier: 'other', second: { url: SECOND_URL, quote: QUOTE, claim: 'Rate rose', agrees: false } }, false],
     ['check fails', { tier: 'other', second: { url: SECOND_URL, quote: 'a sentence that is nowhere on the page', claim: 'Rate rose', agrees: true } }, false],
     ['no second source', { tier: 'other' }, false],

@@ -307,6 +307,9 @@ export async function fetchWithTimeout(
   }
 }
 
+/** The hosts of a DOI address: the only cited hosts whose final address may be on another host. */
+export const DOI_HOSTS: ReadonlySet<string> = new Set(["doi.org", "dx.doi.org"]);
+
 export async function verifySource(input: VerifySourceInput): Promise<SourceCheck> {
   const fail = (reason: NotFoundReason): SourceCheck => ({ ok: false, result: "not_found", reason });
   const url = allowedUrl(input.url);
@@ -371,7 +374,14 @@ export async function verifySource(input: VerifySourceInput): Promise<SourceChec
         .toLowerCase()
         .replace(/\.$/, "")
         .replace(/^www\./, "");
-    if (!final || final.protocol !== asked.protocol || final.port !== asked.port || bare(final) !== bare(asked))
+    // A cited DOI address (exactly doi.org or dx.doi.org) always redirects to the publisher: any allowed https host, no port.
+    const viaDoi = DOI_HOSTS.has(asked.hostname.toLowerCase());
+    if (
+      !final ||
+      final.protocol !== asked.protocol ||
+      final.port !== asked.port ||
+      (bare(final) !== bare(asked) && !viaDoi)
+    )
       return fail("rejected_url");
   }
   const { status } = response;

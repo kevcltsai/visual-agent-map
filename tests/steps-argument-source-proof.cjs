@@ -313,6 +313,19 @@ test('egress: a redirect from the apex to www (and back) is accepted; any other 
   }
 });
 
+test('egress: a cited doi.org or dx.doi.org address may end on the publisher; no other cross-host redirect does, and the final address stays https, allowed and port-free', async () => {
+  for (const asked of ['https://doi.org/10.1000/x', 'https://dx.doi.org/10.1000/x', 'http://doi.org/10.1000/x', 'https://DOI.org/10.1000/x']) {
+    const r = await make(reply(200, PAGE, 'text/html', { url: 'https://publisher.example.com/article/1' })).run({ url: asked });
+    assert.equal(r.ok, true, asked);
+    assert.equal(r.proof.url, asked.replace('DOI.org', 'doi.org'), 'the proof keeps the cited address');
+  }
+  for (const final of ['http://publisher.example.com/a', 'https://publisher.example.com:8443/a', 'https://10.0.0.1/a', 'https://localhost/a', 'https://user@publisher.example.com/a'])
+    notFound(await make(reply(200, PAGE, 'text/html', { url: final })).run({ url: 'https://doi.org/10.1000/x', openedUrls: ['https://doi.org/10.1000/x'] }), 'rejected_url');
+  // Other hosts that only look like it get no such allowance.
+  for (const asked of ['https://www.doi.org/10.1000/x', 'https://doi.org.evil.net/x', 'https://notdoi.org/x', 'https://sub.doi.org/x'])
+    notFound(await make(reply(200, PAGE, 'text/html', { url: 'https://publisher.example.com/a' })).run({ url: asked, openedUrls: [asked] }), 'rejected_url');
+});
+
 test('egress: a redirect to a private address is refused even for a 403 the tool log would rescue', async () => {
   for (const final of ['https://10.0.0.1/', 'https://169.254.169.254/latest', 'https://localhost/x']) {
     notFound(await make(reply(403, 'no', 'text/html', { url: final })).run({ openedUrls: ['https://stats.example.org/report'] }), 'rejected_url');

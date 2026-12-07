@@ -93,7 +93,7 @@ import {
   SEARCH_LOG_MAX_TEXT
 } from "../../core/argument-map/model";
 import { arrangeArgumentMap } from "../../core/argument-map/layout";
-import { verifySource, type FetchPage } from "../../core/argument-map/source-proof";
+import { DOI_HOSTS, verifySource, type FetchPage } from "../../core/argument-map/source-proof";
 import {
   ARGUMENT_STEPS,
   withRetryReason,
@@ -1736,7 +1736,14 @@ export class ArgumentRuns {
       domainOf(url)
         .replace(/^www\./, "")
         .toLowerCase();
-    if (!second.agrees || host(second.url) === host(entry.url)) return { log: "mismatch" };
+    // A DOI address ends on the publisher's host, which the cited host does not show: it is never one of the two independent sources.
+    if (
+      !second.agrees ||
+      host(second.url) === host(entry.url) ||
+      DOI_HOSTS.has(host(second.url)) ||
+      DOI_HOSTS.has(host(entry.url))
+    )
+      return { log: "mismatch" };
     const check = await untilAborted(
       signal,
       verifySource({

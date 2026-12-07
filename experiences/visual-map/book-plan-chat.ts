@@ -188,8 +188,9 @@ export async function bookPlanChatInput(deps: BookPlanChatDeps): Promise<MapChat
     busy: false,
     ...(data.planOpening ? { opening: data.planOpening } : {})
   };
+  const ranges = Object.fromEntries(cards.flatMap(card => (card.pointsRange ? [[card.id, card.pointsRange]] : [])));
   return planEditFits(request)
-    ? { ...base, cards: cards.map(shown), prompts }
+    ? { ...base, cards: cards.map(shown), ...(Object.keys(ranges).length ? { ranges } : {}), prompts }
     : { ...base, cards: [], tooLarge: true, prompts: {} };
 }
 

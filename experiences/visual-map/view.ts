@@ -21855,11 +21855,12 @@ export class VisualAgentMapView extends ItemView {
   private bookLeftOut(id: string): { into?: string } | undefined {
     const raw = this.map?.bookPipeline;
     const left = (raw as { leftOut?: unknown } | undefined)?.leftOut;
-    if (this.bookLeftOutSeen?.raw !== raw || this.bookLeftOutSeen.left !== left) {
+    let seen = this.bookLeftOutSeen;
+    if (!seen || seen.raw !== raw || seen.left !== left) {
       const read = this.map ? readBookPipeline(this.map) : undefined;
-      this.bookLeftOutSeen = { raw, left, ...(read?.kind === "usable" && read.data.leftOut ? { out: read.data.leftOut } : {}) };
+      seen = this.bookLeftOutSeen = { raw, left, ...(read?.kind === "usable" && read.data.leftOut ? { out: read.data.leftOut } : {}) };
     }
-    return this.bookLeftOutSeen.out?.[id];
+    return seen.out?.[id];
   }
   /** The one check every card AI and structure entry asks: what a picture-book run that owns this map takes away now (bookCardLock). */
   private bookLock(): { ai: boolean; structure: boolean } {

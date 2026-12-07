@@ -337,6 +337,8 @@ export interface MapChatContextInput {
     cards: Record<string, unknown>[];
     /** What the chief editor already said to the author. */
     opening?: string;
+    /** A run with a length plan: the points range of each card (the plan editor's own), not sent as is. Absent: 3 to 6 for every card. */
+    ranges?: Record<string, { min: number; max: number }>;
     /** The plan is too long to send whole. */
     tooLarge?: boolean;
     /** The book's thread now (the quoted lines of the plan's main line). */
@@ -388,6 +390,8 @@ export interface MapChatContext {
     thread: string;
     nodes: { id: string; parentId: string | null; title: string }[];
     busy: boolean;
+    /** Points range per card of a run with a length plan; absent = the plain limits. */
+    ranges?: Record<string, { min: number; max: number }>;
     prompts: Record<string, { path: string; prompt: string; kind: string; title?: string; summary?: string }>;
   };
   /** Parent links of the outline, for the parser's cycle check. */
@@ -1039,6 +1043,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
             thread: bookPlan.thread ?? "",
             nodes: bookPlan.nodes ?? [],
             busy: !!(bookPlan.busy || bookPlan.tooLarge),
+            ...(bookPlan.ranges ? { ranges: bookPlan.ranges } : {}),
             unlocked: bookPlan.cards
               .filter(card => !card.locked && typeof card.id === "string")
               .map(card => card.id as string),

@@ -2087,6 +2087,23 @@ test('book plan: unknown, locked and repeated ids and a brief change without che
   assert.equal(result.actions[0].changes[1].checklist.length, 1);
   assert.equal(result.rejected.length, 4);
 });
+test('book plan: with a length plan the context carries each card\'s points range, a 2-point change is accepted with it and refused without, and one below the range is refused', () => {
+  const check = { type: 'structure', text: 'ok' };
+  const two = planChange('c1', { points: ['one', 'two'], covers: 'cv', checklist: [check] });
+  const ranges = { c1: { min: 1, max: 2 }, c2: { min: 2, max: 3 } };
+  const withRanges = context({ bookPlan: bookPlan({ ranges }) });
+  assert.deepEqual(plain(withRanges.bookPlan.ranges), ranges);
+  assert.equal('ranges' in JSON.parse(withRanges.json).bookPlan, false, 'the numbers reach the parser, not the text');
+  assert.equal(context({ bookPlan: bookPlan() }).bookPlan.ranges, undefined, 'a run without a length plan has none');
+  const accepted = parse(reply(planItem(two)), withRanges);
+  assert.deepEqual(accepted.actions[0].changes[0].points, ['one', 'two']);
+  const refused = parse(reply(planItem(two)), context({ bookPlan: bookPlan() }));
+  assert.deepEqual(refused.actions, []);
+  assert.deepEqual(refused.rejected.map(r => r.code), ['bad_value'], 'the plain limits are 3 to 6');
+  const below = parse(reply(planItem(planChange('c2', { points: ['only one'], covers: 'cv', checklist: [check] }))), withRanges);
+  assert.deepEqual(below.actions, []);
+  assert.deepEqual(below.rejected.map(r => r.code), ['bad_value'], 'one point is below the 2 to 3 of c2');
+});
 test('book plan: structure actions become one edit_book_structure last; reorder is dropped with its reason; the book edit and other actions stay', () => {
   const ctx = context({ bookPlan: bookPlan({ nodes: [] }) });
   const result = parse(reply(

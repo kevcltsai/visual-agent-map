@@ -667,7 +667,7 @@ export function linkSources(summary: string, paths: readonly string[] | undefine
 export function parseMapChat(
   raw: string,
   context: Pick<MapChatContext, "nodeIds" | "parents"> & {
-    bookPlan?: Pick<NonNullable<MapChatContext["bookPlan"]>, "unlocked"> & { busy?: boolean };
+    bookPlan?: Pick<NonNullable<MapChatContext["bookPlan"]>, "unlocked" | "ranges"> & { busy?: boolean };
     sourcePaths?: readonly string[];
     noEditableMap?: boolean;
     aim?: boolean;
@@ -966,7 +966,7 @@ export function parseMapChat(
           const changes: PlanEditChange[] = [];
           const codes: MapChatRejectCode[] = [];
           for (const one of item.changes) {
-            const change = parseChange(one, known);
+            const change = parseChange(one, known, new Map(Object.entries(plan.ranges ?? {})));
             // A card with a bad shape, an unknown or locked id, or a repeated id is dropped on its own; so is a change to covers, points or
             // previous that comes without the checklist written for it (the old checklist would describe the old ideas).
             if (!change || seen.has(change.id)) codes.push("bad_value");

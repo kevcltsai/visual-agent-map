@@ -494,6 +494,19 @@ test('P3 bookPlanChatInput: with a length plan each card carries its own point r
   assert.ok(ceilings.a > ceilings.c);
 });
 
+test('bookPlanChatInput: ranges are the plan editor\'s own per-card points range with a length plan, and absent without one', async () => {
+  const lp = load('core/book-pipeline/length-plan.ts');
+  const w = planWorld();
+  assert.equal(plain(await bookPlanChatInput(w.deps)).ranges, undefined);
+  w.doc.bookPipeline.lengthPlan = { minutes: 30, unit: '字', total: 7500, weights: { a: 3, c: 1 }, round: 0 };
+  const input = plain(await bookPlanChatInput(w.deps));
+  const shape = lp.lengthShapeOf(['r', 'a', 'b', 'c'].map(id => ({ id, parentId: id === 'r' ? null : 'r', title: id })), 'r');
+  const ceilings = lp.cardCeilings({ total: 7500, unit: '字', weights: { a: 3, c: 1 } }, shape);
+  for (const id of ['a', 'b', 'c']) assert.deepEqual(input.ranges[id], plain(lp.pointsRange(ceilings[id], '字')), id);
+  assert.deepEqual(input.ranges.r, { min: 3, max: 6 }, 'the preface');
+  for (const card of input.cards) assert.equal(card.pointsRange, `${input.ranges[card.id].min} to ${input.ranges[card.id].max}`, 'the text the model sees is the same range');
+});
+
 test('edit_book_plan: skipped cards are named with the reason (locked / changed since the proposal); a no-change card is only counted', async () => {
   const w = planWorld();
   w.cards.get('b.md').prompt += '\nthe reader added a line';

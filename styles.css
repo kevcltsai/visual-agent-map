@@ -685,6 +685,20 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-proposal.is-stale .vam-proposal-title { text-decoration: line-through; }
 .vam-structure-note { margin: 4px 0 0 26px; font-size: var(--font-ui-small); color: var(--text-muted); }
 .vam-proposal.is-stale .vam-structure-note { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
+/* Post-research check: every text from a note or the model is plain text, kept as written (pre-wrap) and scrolls when long. */
+.vam-research-check-modal { width: min(720px, calc(100vw - 32px)); }
+.vam-check-row { padding: 10px 0; border-bottom: 1px solid var(--background-modifier-border); }
+.vam-check-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.vam-check-title { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.vam-check-kind { padding: 1px 8px; border-radius: var(--radius-s); background: var(--background-secondary); color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
+.vam-check-meta { margin-top: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
+.vam-check-text { margin-top: 4px; padding: 4px 8px; max-height: 12em; overflow: auto; border-radius: var(--radius-s); white-space: pre-wrap; overflow-wrap: anywhere; }
+.vam-check-before { background: color-mix(in srgb, var(--color-red) 14%, transparent); }
+.vam-check-after { background: color-mix(in srgb, var(--color-green) 16%, transparent); }
+.vam-check-label { font-weight: 600; }
+.vam-check-source { margin: 6px 0 0; color: color-mix(in srgb, var(--color-orange) 70%, var(--text-normal)); font-size: var(--font-ui-small); }
+.vam-check-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.vam-check-note:empty { display: none; }
 .vam-structure-apply, .vam-structure-keep { flex: 0 0 auto; }
 .vam-proposal-kind { flex: 0 0 auto; padding: 1px 8px; border-radius: var(--radius-s); font-size: var(--font-ui-smaller); color: var(--text-muted); background: var(--background-modifier-hover); }
 .vam-proposal-kind-add { color: color-mix(in srgb, var(--color-green) 50%, var(--text-normal)); }

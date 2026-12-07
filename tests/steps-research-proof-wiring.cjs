@@ -283,8 +283,10 @@ test('charts are queued after the proofread and see the fixed text', async () =>
 });
 
 // ---- the two undo steps (the real view) ---------------------------------------------------------------------------------------
-test('the fix is its own undo step: the first undo gives the unproofed text, the second the note before the research', async () => {
+// An empty Detail is pure AI text after the research (the hash is recorded); 'Old text.' is the user's.
+for (const start of ['Old text.', '']) test(`the fix is its own undo step: the first undo gives the unproofed text, the second the note before the research (from ${start ? 'user text' : 'an empty Detail'})`, async () => {
   const h = await harness({ read: true, script: { proof: () => proofReply(check()) } });
+  if (!start) { await h.repo.updateNote(h.node.path, { detail: '' }); await h.hydrate(); }
   const before = await h.note();
   await new Promise(resolve => h.view.runAgent(h.node, resolve, message => { throw new Error(message); }, { task: 'go', ...research }));
   const fixed = await h.note();

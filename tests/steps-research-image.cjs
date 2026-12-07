@@ -249,8 +249,10 @@ for (const [name, act, reason] of dropped) test(`${name} during the search: the 
   assert.equal(h.log.done.length, 1, 'the research still succeeded');
 });
 
-test('undo order (the real view): the picture first, then the proofread fix, then the research', async () => {
+// An empty Detail is pure AI text after the research (the hash is recorded); 'Old text.' is the user's.
+for (const start of ['Old text.', '']) test(`undo order (the real view): the picture first, then the proofread fix, then the research (from ${start ? 'user text' : 'an empty Detail'})`, async () => {
   const h = await harness({ proof: true });
+  if (!start) { await h.repo.updateNote(h.node.path, { detail: '' }); await h.hydrate(); }
   const before = await h.note();
   await new Promise(resolve => h.view.runAgent(h.node, resolve, message => { throw new Error(message); }, { task: 'go', ...research }));
   assert.deepEqual(h.log.order, ['write', 'proof', 'proof', 'image']);

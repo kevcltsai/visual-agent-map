@@ -32682,11 +32682,11 @@ export class VisualAgentMapView extends ItemView {
           node.path,
           before,
           after,
-          ["summary", "detail", "previewSection", "previewInitialized", "previewAutoHash"],
+          ["summary", "detail", "detailAiHash", "previewSection", "previewInitialized", "previewAutoHash"],
           t("ui.proof_fix")
         ),
       onImageWritten: ({ before, after }) =>
-        this.recordNoteWrite(node.path, before, after, ["detail"], t("ui.research_image_undo")),
+        this.recordNoteWrite(node.path, before, after, ["detail", "detailAiHash"], t("ui.research_image_undo")),
       queueCharts: job => this.queueCharts(job)
     });
   }

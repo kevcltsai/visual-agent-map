@@ -252,7 +252,7 @@ const PAGE_JS = `(() => {
     const tl = u.text ? lines(textRects(u.text)) : [];
     row.text = u.text ? { shown: tl.filter(l => l.top >= win.top - 1 && l.bottom <= win.bottom + 1).length, total: tl.length } : null;
     const first = Math.min(rect.top, ...(u.caps.length && u.caps[0].matches('p.vam-picture-paragraph') ? [u.caps[0].getBoundingClientRect().top] : []));
-    const last = tl.length ? tl[tl.length - 1].bottom : capRects.length ? Math.max(...capRects.map(r => r.bottom)) : rect.bottom;
+    const last = u.text ? u.text.getBoundingClientRect().bottom : u.caps.length ? Math.max(...u.caps.map(c => c.getBoundingClientRect().bottom)) : rect.bottom;
     row.extent = Math.round(last - first);
     row.pageH = Math.round(pageH);
     // sideways overflow of any part

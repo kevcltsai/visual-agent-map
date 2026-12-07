@@ -17,6 +17,7 @@ import {
   buildTree,
   foldSources,
   formatChapterNumber,
+  groupLeads,
   readerBookKind,
   sameAsTitle,
   stripChapterPrefix,
@@ -149,6 +150,8 @@ export function startEbook(doc: Document): void {
   const app: HTMLElement = host;
   const book: EbookPayload = loaded;
   const view = doc.defaultView ?? window;
+  const bookKind = readerBookKind(book.bookKind);
+  let groupSeq = 0;
   const make = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
     cls?: string,
@@ -444,6 +447,7 @@ export function startEbook(doc: Document): void {
         next = next.nextElementSibling;
       }
     }
+    if (bookKind) groupLeads(el, () => `g${++groupSeq}`);
     // An svg may carry its own inline width limit or margin; drop them so the stylesheet's page-frame rule applies.
     for (const svg of Array.from(el.querySelectorAll("svg"))) {
       svg.style.removeProperty("max-width");
@@ -821,8 +825,7 @@ export function startEbook(doc: Document): void {
     pagesEl.append(pageEl);
     root = make("div", "eb");
     // Set only for a valid kind: a book without one (or with a value this reader does not know) keeps today's markup and rules.
-    const kind = readerBookKind(book.bookKind);
-    if (kind) root.dataset.ebKind = kind;
+    if (bookKind) root.dataset.ebKind = bookKind;
     root.append(pagesEl, runHead, top, bottom, folio, scrim, drawer);
     app.replaceChildren(root);
     const firstProse = main.querySelector<HTMLElement>(".eb-prose");

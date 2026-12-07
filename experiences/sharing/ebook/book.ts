@@ -100,6 +100,43 @@ export function foldSources(prose: HTMLElement): Fold[] {
   return folds;
 }
 
+/** What a picture or a drawn figure leads in a 圖集 or 圖解書: the lead itself (a picture paragraph, a `figure.eb-fig`, or a chart/figure, alone or alone in a wrapper). */
+const LEAD = "p.vam-picture-paragraph, figure.eb-fig, svg.pele, .vam-figure";
+const DRAWN = "svg.pele, .vam-figure";
+const isLead = (el: Element): boolean =>
+  el.matches(LEAD) || (el.children.length === 1 && !el.matches(".callout, p") && el.children[0].matches(DRAWN));
+/** The one plain paragraph that explains the picture before it: not a heading, a caption, a credit or another picture. */
+function isExplaining(el: Element): boolean {
+  if (el.tagName !== "P" || el.matches(".eb-dup, .eb-bold-head, .vam-picture-paragraph, .eb-blank")) return false;
+  const text = (el.textContent ?? "").trim();
+  return text !== "" && !el.querySelector("img, svg") && !CREDIT_LINE.test(text) && !DIAGRAM_LINE.test(text);
+}
+/**
+ * For a 圖集 or 圖解書 only: marks each picture or figure, its caption and credit lines and the paragraph that follows as one
+ * group (`data-eb-group`), so the pagination can keep them on one page when they fit. The lead and its note lines but the last are also
+ * marked `data-eb-keep` (no page break right after them); the text is not, so a group too big for a page still lets the text move. `nextId` gives each group a book-wide id.
+ */
+export function groupLeads(prose: HTMLElement, nextId: () => string): void {
+  const kids = Array.from(prose.children);
+  for (let i = 0; i < kids.length; i++) {
+    if (!isLead(kids[i])) continue;
+    const members: Element[] = [kids[i]];
+    let j = i + 1;
+    for (; j < kids.length && kids[j].tagName === "P"; j++) {
+      const line = (kids[j].textContent ?? "").trim();
+      if (!CREDIT_LINE.test(line) && !DIAGRAM_LINE.test(line)) break;
+      kids[j].classList.add("eb-note-line");
+      members.push(kids[j]);
+    }
+    // The lead and its note lines stay together; the text may still start a later page when the whole group does not fit one.
+    members.slice(0, -1).forEach(member => member.setAttribute("data-eb-keep", ""));
+    if (j < kids.length && isExplaining(kids[j])) members.push(kids[j++]);
+    const id = nextId();
+    for (const member of members) member.setAttribute("data-eb-group", id);
+    i = j - 1;
+  }
+}
+
 export interface BookTree {
   byId: Map<string, EbookNode>;
   root: EbookNode | null;

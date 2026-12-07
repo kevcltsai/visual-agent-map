@@ -7795,3 +7795,68 @@ test('new rule: a saved old run with an under issue opens as a hint, and continu
   assert.deepEqual(counts(), before, 'opening and continuing the finished book start no AI call');
   assert.equal((await r.state()).phase, 'done');
 });
+
+// ---- review round 1, fix A: what an undo puts back (B1, B2, M4, M5, M8) -----------------------------------------------------------
+const chatEdit = async (r, ops) => {
+  const s = await r.state(); const map = await mapNow(r); const root = s.order[0];
+  const parent = bookParentOf(s.order, mapParent(map), root);
+  const nodes = []; for (const id of s.order) nodes.push({ id, parentId: id === root ? null : parent(id), title: (await r.repo.readNote(map.nodes.find(n => n.id === id).path)).title });
+  const out = await r.runs.editStructureAtReview(r.mapPath, ops, { runId: s.runId, phaseStartedAt: s.phaseStartedAt, nodes }, 'line');
+  await untilQuiet(r); return out;
+};
+const FLAT16 = [null, ...Array(16).fill(0)];
+/** Every card a saved op names is a card of the map: a card the editor added and the fit left out never became a saved op. */
+const assertNoPhantom = async r => {
+  const s = await r.state(); const ids = new Set((await mapNow(r)).nodes.map(n => n.id));
+  const named = [];
+  for (const a of s.structureEdit?.applied ?? []) {
+    const o = a.op;
+    named.push(o.ref, o.card, o.into, o.parent, o.after, a.before.parent, a.before.after, ...(a.before.subtree ?? []).map(n => n.id));
+  }
+  for (const id of named.filter(x => typeof x === 'string')) assert.ok(ids.has(id), `a saved op names ${id}, which is no card of the map`);
+};
+const lengthWorks = async (r, minutes = 180) => {
+  assert.equal(await codeOf(r.runs.changeLengthAtReview(r.mapPath, minutes)), undefined, 'the change of length is accepted');
+  await untilQuiet(r);
+  assert.equal((await r.state()).lengthPlan.minutes, minutes);
+};
+
+test('B1 a chapter the editor adds and the fit leaves out is no saved op; the change of length works (wherever it is added)', async () => {
+  // Which equal chapter the fit drops is its own rule; adding at the start, the middle and the end makes the new one go in at least one of them.
+  for (const after of [undefined, 8, 16]) {
+    const { r } = await lengthRig(FLAT16, 30, rr => [{ id: 'o1', kind: 'move', card: rr.nodes[1].id, parent: rr.nodes[0].id, after: rr.nodes[3].id, reason: 'x' }, { id: 'o2', kind: 'add', title: 'NewChap', summary: 's', parent: rr.nodes[0].id, ...(after === undefined ? {} : { after: rr.nodes[after].id }), ref: 'new1', reason: 'gap' }]);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    assert.equal((await r.state()).phase, 'gate1');
+    await assertNoPhantom(r);
+    await lengthWorks(r);
+  }
+});
+
+test('B1 an added section inside a chapter that the fit leaves out is no saved op', async () => {
+  for (const at of [1, 13, 19, 23]) {
+    const { r } = await lengthRig(PARENTS24, 30, rr => [{ id: 'o1', kind: 'add', title: 'NewSec', summary: 's', parent: rr.nodes[at].id, ref: 'new1', reason: 'gap' }]);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    await assertNoPhantom(r);
+    await lengthWorks(r);
+  }
+});
+
+test('B1 a card moved under, or merged into, a chapter the editor added and the fit leaves out is no saved op', async () => {
+  const { r } = await lengthRig(FLAT16, 30, rr => [
+    { id: 'o1', kind: 'add', title: 'NewChap', summary: 's', parent: rr.nodes[0].id, after: rr.nodes[16].id, ref: 'new1', reason: 'gap' },
+    { id: 'o2', kind: 'move', card: rr.nodes[3].id, parent: 'new1', reason: 'x' },
+    { id: 'o3', kind: 'merge', card: rr.nodes[4].id, into: 'new1', reason: 'x' }]);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await assertNoPhantom(r);
+  await lengthWorks(r);
+  assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, 'all')), undefined); await untilQuiet(r);
+});
+
+test('B1 in chat, a chapter added and removed in one go leaves no saved op', async () => {
+  const { r } = await lengthRig(TREE, 600);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const n = i => r.nodes[i].id;
+  await chatEdit(r, [{ id: 'chat-1-0', kind: 'add', title: 'Tmp', summary: 's', parent: n(0), ref: 'tmp', reason: '' }, { id: 'chat-1-1', kind: 'remove', card: 'tmp', reason: '' }]);
+  await assertNoPhantom(r);
+  assert.equal(((await r.state()).structureEdit?.applied ?? []).length, 0, 'nothing is saved: the batch cancelled itself out');
+});

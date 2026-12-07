@@ -373,6 +373,8 @@ import {
   structureAfterUndo,
   simulateStructure,
   undoClosure,
+  withoutPhantoms,
+  finalTargetOf,
   undoAffected,
   reviewAffected,
   bookParentOf,
@@ -2097,11 +2099,10 @@ export class BookPipelineRuns {
           title: drive.cards.get(id)?.title ?? ""
         }));
         if (JSON.stringify(baseNodes) !== JSON.stringify(expect.nodes)) throw new BookPipelineRunError("stale");
-        const sim = simulateStructure(
-          { rootId: drive.rootId, nodes: baseNodes },
-          ops,
-          await this.lockedCards(drive, order)
-        );
+        const locked = await this.lockedCards(drive, order);
+        const sim = withoutPhantoms(ops, list =>
+          simulateStructure({ rootId: drive.rootId, nodes: baseNodes }, list, locked)
+        ) as SimulatedStructure;
         result.refused = sim.rejected.map(r => ({ id: r.op.id, code: r.code }));
         if (!sim.applied.length) return;
         let affected: string[] = [];
@@ -5382,8 +5383,6 @@ export class BookPipelineRuns {
     if (done) return undefined;
     const input = { rootId: drive.rootId, nodes: baseNodes };
     const proposed = (result.structure ?? []).map(op => (plan ? { ...op, id: `r${plan.round}-${op.id}` } : op));
-    const first = proposed.length ? simulateStructure(input, proposed, locked) : undefined;
-    if (!plan) return first;
     const reply = new Map(result.cards.map(card => [card.id, card.role]));
     const closing = baseNodes
       .map(node => node.id)
@@ -5392,19 +5391,35 @@ export class BookPipelineRuns {
           (drive.ownerRoles.has(id) ? drive.cards.get(id)?.role : (reply.get(id) ?? drive.cards.get(id)?.role)) ===
           "closing"
       );
-    const fit = fitToLength({
-      total: plan.total,
-      unit: plan.unit,
-      weights: plan.weights,
-      nodes: first?.result ?? baseNodes,
-      rootId: drive.rootId,
-      protectedIds: new Set([...locked, ...closing]),
-      prefix: `r${plan.round}-fit`
+    // The cards a merge folded into: they carry the folded cards' subjects, so the fit never leaves them out (the owner's earlier
+    // merges count too, and a target that was itself folded away is followed to where it ended).
+    const edit = state.structureEdit?.runId === state.runId ? state.structureEdit : undefined;
+    const liveMerges = (edit?.applied ?? []).flatMap(a =>
+      a.op.kind === "merge" && !edit?.undone?.includes(a.id) && state.leftOut?.[a.op.card] ? [a.op.into] : []
+    );
+    const targetsOf = (sim: SimulatedStructure | undefined): string[] => [
+      ...liveMerges.map(id => finalTargetOf(state.leftOut, id)),
+      ...(sim?.applied ?? []).flatMap(a => (a.op.kind === "merge" ? [a.op.into] : []))
+    ];
+    // The editor's own changes first, then the fit on what is left; a card the editor added and the fit leaves out again never exists
+    // (the proposal is made again without it and without the ops that name it).
+    return withoutPhantoms(proposed, list => {
+      const first = list.length ? simulateStructure(input, list, locked) : undefined;
+      if (!plan) return first;
+      const fit = fitToLength({
+        total: plan.total,
+        unit: plan.unit,
+        weights: plan.weights,
+        nodes: first?.result ?? baseNodes,
+        rootId: drive.rootId,
+        protectedIds: new Set([...locked, ...closing, ...targetsOf(first)]),
+        prefix: `r${plan.round}-fit`
+      });
+      if (!fit.length) return first;
+      // Over the editor's own cap nothing of the proposal applied: the fit still does.
+      const both = simulateStructure(input, first?.overCap ? fit : [...list, ...fit], locked);
+      return first?.overCap ? { ...both, overCap: true as const } : both;
     });
-    if (!fit.length) return first;
-    // Over the editor's own cap nothing of the proposal applied: the fit still does.
-    const both = simulateStructure(input, first?.overCap ? fit : [...proposed, ...fit], locked);
-    return first?.overCap ? { ...both, overCap: true } : both;
   }
 
   /** Cards the editor may not remove, merge, move or rename: the owner's hand is in them (and the root). A card that cannot be read now is the owner's too. */

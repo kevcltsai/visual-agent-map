@@ -295,6 +295,45 @@ export function simulateStructure(
   }
 }
 
+/** Where a merged card's subject ended: the target, and when that card was folded into another one itself, that one, and so on. */
+export function finalTargetOf(leftOut: Readonly<Record<string, { into?: string }>> | undefined, id: string): string {
+  let at = id;
+  for (let i = 0; i < 16; i++) {
+    const next = leftOut?.[at]?.into;
+    if (next === undefined || next === id) break;
+    at = next;
+  }
+  return at;
+}
+
+/** The cards an op names (the card, its target, its parent and the sibling it goes after; an add names its ref). */
+const namedBy = (op: StructureOp): string[] => [
+  ...(op.kind === "add" ? [op.ref] : [op.card]),
+  ...(op.kind === "add" || op.kind === "move" ? [op.parent, ...(op.after !== undefined ? [op.after] : [])] : []),
+  ...(op.kind === "merge" ? [op.into] : [])
+];
+
+/**
+ * Runs `simulate` on `ops` and drops, until none is left, every card the editor added and a later op of the same batch took out of the
+ * book again (a removed or merged add, or an add below a chapter that is left out), together with the ops that name such a card. That
+ * card never becomes a card of the map, so a saved op about it could never be undone; without it the rest of the batch stands as it is.
+ * `simulate` is called again on the shorter list (the program's fit is made again on the tree that is left).
+ */
+export function withoutPhantoms<T extends SimulatedStructure>(
+  ops: readonly StructureOp[],
+  simulate: (ops: readonly StructureOp[]) => T | undefined
+): T | undefined {
+  let list = ops;
+  for (;;) {
+    const sim = simulate(list);
+    if (!sim) return sim;
+    const left = new Set(sim.result.map(n => n.id));
+    const ghosts = new Set(sim.applied.flatMap(a => (a.op.kind === "add" && !left.has(a.op.ref) ? [a.op.ref] : [])));
+    if (!ghosts.size) return sim;
+    list = list.filter(op => !namedBy(op).some(id => ghosts.has(id)));
+  }
+}
+
 /** The ids to undo when `opIds` are chosen: those, plus every later op that leans on what they made or changed. */
 export function undoClosure(applied: readonly AppliedOp[], opIds: Iterable<string>, rootId?: string): Set<string> {
   const picked = new Set(opIds);

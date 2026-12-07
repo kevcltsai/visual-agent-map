@@ -673,6 +673,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-proposal-body { display: grid; gap: 8px; padding: 8px 0 4px 26px; }
 .vam-proposal-body[hidden] { display: none; }
 .vam-proposal-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 4px; color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-proposal-toolbar[hidden] { display: none; }
 .vam-review-modal .vam-proposal-list { max-height: none; overflow: visible; padding-right: 0; }
 .vam-proposal-field { display: grid; grid-template-columns: minmax(100px, 0.28fr) minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; }
 .vam-proposal-field > span { color: var(--text-muted); font-weight: 500; text-align: left; }
@@ -684,12 +685,13 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-proposal.is-stale .vam-proposal-title { text-decoration: line-through; }
 .vam-structure-note { margin: 4px 0 0 26px; font-size: var(--font-ui-small); color: var(--text-muted); }
 .vam-proposal.is-stale .vam-structure-note { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
-.vam-structure-apply { flex: 0 0 auto; }
+.vam-structure-apply, .vam-structure-keep { flex: 0 0 auto; }
 .vam-proposal-kind { flex: 0 0 auto; padding: 1px 8px; border-radius: var(--radius-s); font-size: var(--font-ui-smaller); color: var(--text-muted); background: var(--background-modifier-hover); }
 .vam-proposal-kind-add { color: color-mix(in srgb, var(--color-green) 50%, var(--text-normal)); }
 .vam-proposal-kind-move { color: color-mix(in srgb, var(--color-blue) 60%, var(--text-normal)); }
 .vam-proposal-kind-merge { color: color-mix(in srgb, var(--color-purple) 80%, var(--text-normal)); }
 .vam-proposal-kind-remove { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
+.vam-proposal-kind-rename { color: color-mix(in srgb, var(--color-cyan) 60%, var(--text-normal)); }
 .vam-proposal-reason, .vam-proposal-destination { margin: 4px 0 0 26px; color: var(--text-muted); font-size: var(--font-ui-small); }
 .vam-proposal-head > input[hidden] { display: none; }
 .vam-proposal.is-child.vam-proposal-depth-2 { margin-left: 52px; }
@@ -2502,3 +2504,17 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-setting-cost { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: var(--radius-s); background: var(--background-modifier-hover); color: var(--text-accent); font-size: var(--font-ui-smaller); }
 .vam-tree-proposal-title { flex: 1 1 auto; min-width: 0; font-weight: var(--font-semibold); overflow-wrap: anywhere; }
 .vam-tree-proposal-acts { display: flex; flex: 0 0 auto; gap: 6px; }
+/* A researched card whose findings contradict its title: the suggested title, the reason and two buttons, between title and summary. Muted, not orange: it is a suggestion, not an error. */
+.vam-card-title-suggestion { margin: 6px 0 0; font-size: var(--font-ui-smaller); line-height: 1.45; color: var(--vam-muted); overflow-wrap: anywhere; }
+.vam-card-title-suggestion p { margin: 0; }
+.vam-card-title-suggestion-title strong { color: var(--text-normal); font-weight: 600; }
+.vam-card-title-suggestion-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.vam-card-title-suggestion-buttons button { font-size: var(--font-ui-smaller); height: 26px; padding: var(--vam-space-1) var(--vam-space-2); }
+.vam-card-title-suggestion-buttons button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+/* Short fixed-height card: the reason gives way first, then the suggested title down to two lines; the buttons stay visible and above the fade. */
+.vam-node.has-title-suggestion.is-clipped > .vam-card-side > .vam-card-side-text { align-self: stretch; display: flex; flex-direction: column; min-height: 0; }
+.vam-node.has-title-suggestion.is-clipped > .vam-card-side > .vam-card-side-text > p { flex: 0 10000 auto; min-height: 0; overflow: hidden; }
+.vam-node.is-clipped > .vam-card-title-suggestion, .vam-node.is-clipped > .vam-card-side > .vam-card-side-text > .vam-card-title-suggestion { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 0 100 auto; min-height: calc(2.9em + 32px); overflow: hidden; }
+.vam-node.is-clipped .vam-card-title-suggestion > .vam-card-title-suggestion-title { flex: 0 0 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.vam-node.is-clipped .vam-card-title-suggestion > .vam-card-title-suggestion-reason { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.vam-node.is-clipped .vam-card-title-suggestion > .vam-card-title-suggestion-buttons { flex: 0 0 auto; }

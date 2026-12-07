@@ -153,7 +153,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
   // Required, because models skip an optional field; the parser still accepts a reply without it
   // (the note falls back to the summary), though a CLI that checks the schema first makes the model send the reply again.
   const preview = wantsNotePreview(context);
-  if (!tree && !preview) return { schema: responseSchema };
+  if (!tree && !preview && !context.titleCheck) return { schema: responseSchema };
   return {
     schema: {
       ...responseSchema,
@@ -161,7 +161,18 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         ...(planned ? { outline: { type: "string" } } : {}),
         ...responseSchema.properties,
         ...(preview ? { preview: previewSchema(context, language) } : {}),
-        ...(tree ? { treeProposals: TREE_PROPOSALS_SCHEMA } : {})
+        ...(tree ? { treeProposals: TREE_PROPOSALS_SCHEMA } : {}),
+        // Optional (not in `required`): Claude may leave it out; strict Codex output makes it required and nullable.
+        ...(context.titleCheck
+          ? {
+              titleSuggestion: {
+                type: "object",
+                additionalProperties: false,
+                properties: { title: { type: "string" }, reason: { type: "string" } },
+                required: ["title", "reason"]
+              }
+            }
+          : {})
       },
       required: [
         ...(planned ? ["outline"] : []),

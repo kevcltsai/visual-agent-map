@@ -206,6 +206,19 @@ export interface BrokenTopic {
   noteCount: number;
 }
 const NOTE_CSS_CLASS = "visual-agent-map-node";
+/** The note's pending title suggestion from its frontmatter; nothing unless all three keys are non-empty text. */
+function readTitleSuggestion(fm: Record<string, unknown>): Pick<Note, "titleSuggestion"> {
+  const { "title-suggestion": title, "title-suggestion-reason": reason, "title-suggestion-for": forTitle } = fm;
+  return typeof title === "string" &&
+    title &&
+    typeof reason === "string" &&
+    reason &&
+    typeof forTitle === "string" &&
+    forTitle
+    ? { titleSuggestion: { title, reason, for: forTitle } }
+    : {};
+}
+
 /** Longest `last-error` stored in a note. */
 export const LAST_ERROR_LIMIT = 300;
 /** The shared AI writer gate refused the bytes being replaced (a Living Node, damaged markers): nothing was written. */
@@ -983,6 +996,7 @@ export class Repository {
       detailFormatIssues: Array.isArray(fm["detail-format-issues"])
         ? fm["detail-format-issues"].filter((v): v is string => typeof v === "string")
         : [],
+      ...readTitleSuggestion(fm),
       lastError: text(fm["last-error"]),
       status: ["idea", "running", "completed", "error"].includes(normalized) ? (normalized as Status) : "idea",
       mapId: text(fm["agent-map-id"]),
@@ -1187,6 +1201,16 @@ export class Repository {
       patch.detailFormatIssues.length
         ? (fm["detail-format-issues"] = patch.detailFormatIssues)
         : delete fm["detail-format-issues"];
+    // `in`, not `!== undefined`: an explicit undefined removes the keys (undo of a research restores "no suggestion" this way).
+    if ("titleSuggestion" in patch) {
+      const suggestion = patch.titleSuggestion;
+      for (const [key, value] of [
+        ["title-suggestion", suggestion?.title],
+        ["title-suggestion-reason", suggestion?.reason],
+        ["title-suggestion-for", suggestion?.for]
+      ] as const)
+        value ? (fm[key] = value) : delete fm[key];
+    }
     // A completed write ends the failure it follows; running leaves it (a stopped run restores the old status).
     if (patch.lastError !== undefined) patch.lastError ? (fm["last-error"] = patch.lastError) : delete fm["last-error"];
     else if (patch.status === "completed") delete fm["last-error"];

@@ -529,7 +529,9 @@ export class AiTaskService {
                 referenceGroups: [],
                 researchMode: "local",
                 notePreview: undefined,
-                countRepair: true
+                countRepair: true,
+                // The first reply's suggestion survives (only its detail is taken from the repair); the repair never asks again.
+                titleCheck: undefined
               },
               model,
               reasoning,

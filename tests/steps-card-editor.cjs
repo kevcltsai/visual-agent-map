@@ -111,7 +111,7 @@ test('card copy: the dialog gets the map card itself, without tools, handles, ma
   live.createDiv('vam-card-cover');
   live.createEl('h3', { cls: 'vam-card-title', text: 'Title' });
   live.createEl('p', { cls: 'vam-card-summary', text: 'Summary' });
-  for (const cls of ['vam-card-resize', 'vam-card-resize-y', 'vam-card-fade', 'vam-card-more']) live.createSpan({ cls });
+  for (const cls of ['vam-card-resize', 'vam-card-resize-y', 'vam-card-fade', 'vam-card-more', 'vam-card-title-suggestion']) live.createSpan({ cls });
   live.cloneNode = () => {
     const copy = dom.element('div', { cls: live.cls });
     Object.assign(copy.style, live.style);
@@ -132,7 +132,7 @@ test('card copy: the dialog gets the map card itself, without tools, handles, ma
   const left = copy.children.map(c => c.cls);
   assert.deepEqual(left, ['vam-node-header', 'vam-card-cover', 'vam-card-title', 'vam-card-summary']);
   assert.equal(copy.children[0].children.length, 1, 'the header shows as on the map');
-  assert.equal(live.children.length, 9, 'the map card keeps everything');
+  assert.equal(live.children.length, 10, 'the map card keeps everything');
 });
 
 test('card copy: a topic whose card is not drawn gets a plain card with its width, title and summary', () => {

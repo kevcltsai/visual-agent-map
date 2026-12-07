@@ -68,6 +68,8 @@ import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } fr
 import { withThinkingOrigin } from "./thinking-origin";
 import type { CardTree } from "./subtree-plan";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
+import { readBookPipeline } from "../../core/book-pipeline/model";
+import { titleSuggestionToStore } from "../../core/title-suggestion";
 import { formatIssuesPatch, originBaseline, summaryForPrompt } from "./note-write-helpers";
 
 /** Which note the run read: another note at the same path (a different map or topic id) is not the run's topic. */
@@ -1831,7 +1833,11 @@ export class TopicRuns {
         ...runStyle.contextFields,
         // A run that asks for its own update mode (a whole rewrite from the map chat) wins over the style's.
         updateMode: overrides.updateMode ?? runStyle.updateMode,
-        addCharts: overrides.addCharts ?? true
+        addCharts: overrides.addCharts ?? true,
+        // A plain research run may report that the card's claim-title does not hold (never the picture-book pipeline).
+        ...(options.pipeline || (options.map && readBookPipeline(options.map).kind !== "absent")
+          ? {}
+          : { titleCheck: true as const })
       },
       note
     );
@@ -2072,7 +2078,12 @@ export class TopicRuns {
             ...(context.researchMode ? { researchMode: context.researchMode } : {}),
             // A Standard research that retrieved from the web records when (only that key; the URLs are not stored).
             ...(result.retrievals ? { researchRetrievedAt: new Date().toISOString() } : {}),
-            ...(mode === "top" ? { detailFormatIssues: [] } : formatIssuesPatch(result.formatIssues, language))
+            ...(mode === "top" ? { detailFormatIssues: [] } : formatIssuesPatch(result.formatIssues, language)),
+            // A title-check run replaces the old suggestion, or removes it when this run has none; the title is the one just read
+            // (the write is guarded, so a title edited meanwhile means nothing is written at all).
+            ...(context.titleCheck
+              ? { titleSuggestion: titleSuggestionToStore(result.titleSuggestion, latest.title) }
+              : {})
           };
           const writeOptions = { detailTemplate: writeContext.detailTemplate, newVisualReferences: true };
           const guard = options.pipeline;

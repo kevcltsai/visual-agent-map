@@ -307,6 +307,7 @@ import { chainRebase, type RenamePair } from "../../core/rename-batch";
 import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle, uniqueDefaultName } from "../../core/default-names";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
+import { activeTitleSuggestion, type StoredTitleSuggestion } from "../../core/title-suggestion";
 import {
   buildComparisonTable,
   comparisonColumnHeader,
@@ -1030,6 +1031,7 @@ function missingCoverFrame(path: string): HTMLElement {
 /** Map-only states a copied card must not carry into the dialog. */
 const CARD_EDITOR_STATES = [
   "is-clipped",
+  "has-title-suggestion",
   "is-selected",
   "is-drop-target",
   "is-cut",
@@ -1045,7 +1047,8 @@ const CARD_EDITOR_DROP = [
   ".vam-card-resize",
   ".vam-card-resize-y",
   ".vam-card-fade",
-  ".vam-card-more"
+  ".vam-card-more",
+  ".vam-card-title-suggestion"
 ].join(", ");
 /** Picture shapes (width over height) already seen, by image path, so a redraw sizes the frame at once and nothing jumps. */
 const coverShapes = new Map<string, number>();
@@ -1928,6 +1931,8 @@ export class VisualAgentMapView extends ItemView {
   private backgroundEpoch = 0;
   private structureReviewWindow: StructureReviewModal | null = null;
   private treeProposalsWindow: TreeProposalsModal | null = null;
+  /** Per map: the suggestions that were waiting when its title-suggestion bar was closed in this session. A new one brings the bar back, and so does a reload (the bar is derived from the notes). */
+  private titleSuggestionBarClosed = new Map<string, Set<string>>();
   private outlineStarting: AbortController | null = null;
   /** The AI structure review that hid its window. The view owns it: Stop, the result and the highlights. */
   private structureReviewTask: {
@@ -5433,6 +5438,33 @@ export class VisualAgentMapView extends ItemView {
         }
       });
     }
+    // Derived from the notes, so it returns after a reload; not while Research All holds the map or in a presentation.
+    const waitingCards = this.titleSuggestionCards();
+    const waiting = waitingCards.length;
+    const waitingKeys = waitingCards.map(
+      ({ node, suggestion }) => `${node.id}\n${suggestion.title}\n${suggestion.reason}`
+    );
+    const closedKeys = this.titleSuggestionBarClosed.get(this.path);
+    if (
+      waiting >= 2 &&
+      (!closedKeys || waitingKeys.some(key => !closedKeys.has(key))) &&
+      !this.presentation &&
+      this.outlineImportTarget().map === "editable" &&
+      !this.researchAllRuns.isRunning(this.researchAllKey())
+    ) {
+      const path = this.path;
+      renderBackgroundStatus(parent, {
+        title: t("ui.title_suggestions"),
+        value: t("ui.title_suggestions_mismatch_0", waiting),
+        running: false,
+        review: { label: t("ui.title_suggestions_view_0", waiting), open: () => this.openTitleSuggestions() },
+        onDismiss: () => {
+          if (this.closed || this.path !== path) return;
+          this.titleSuggestionBarClosed.set(path, new Set(waitingKeys));
+          this.render();
+        }
+      });
+    }
     const merge = this.mergeDrafts.tasks.get(this.path);
     if (merge) {
       const names = merge.sources.map(source => this.notes.get(source.id)?.title ?? source.path);
@@ -5448,6 +5480,171 @@ export class VisualAgentMapView extends ItemView {
             }
           : {})
       });
+    }
+  }
+  /** The suggestion block under a card's title: the new title, why, and two real buttons (the card is not selected or dragged by them). */
+  private paintTitleSuggestion(card: HTMLElement, node: MapNode, note: Note, suggestion: StoredTitleSuggestion): void {
+    card.addClass("has-title-suggestion");
+    const box = card.createDiv("vam-card-title-suggestion");
+    const title = box.createEl("p", { cls: "vam-card-title-suggestion-title", text: t("ui.title_suggestion_0", "") });
+    title.createEl("strong", { text: suggestion.title });
+    box.createEl("p", { cls: "vam-card-title-suggestion-reason", text: suggestion.reason });
+    const buttons = box.createDiv("vam-card-title-suggestion-buttons");
+    const apply = this.button(buttons, t("ui.structure_review_apply"), () =>
+      this.resolveTitleSuggestionOnCard(node, note, suggestion, true)
+    );
+    apply.addClass("mod-cta");
+    apply.setAttr("aria-label", t("ui.title_suggestion_apply_named", note.title));
+    const keep = this.button(buttons, t("ui.title_suggestion_keep"), () =>
+      this.resolveTitleSuggestionOnCard(node, note, suggestion, false)
+    );
+    keep.setAttr("aria-label", t("ui.title_suggestion_keep_named", note.title));
+  }
+  /** Cards with a pending title suggestion that can be applied now (not locked, not an AI card), in map order. */
+  private titleSuggestionCards(): { node: MapNode; note: Note; suggestion: StoredTitleSuggestion }[] {
+    const rows: { node: MapNode; note: Note; suggestion: StoredTitleSuggestion }[] = [];
+    for (const node of this.map?.nodes ?? []) {
+      const note = this.notes.get(node.id);
+      const suggestion = note && activeTitleSuggestion(note);
+      if (note && suggestion && !this.titleSuggestionLocked(node, note)) rows.push({ node, note, suggestion });
+    }
+    return rows;
+  }
+  /** A card the AI may not rewrite (AI lock, an argument-flow card, an AI card) never shows or takes a title suggestion. */
+  private titleSuggestionLocked(node: MapNode, note: Note): boolean {
+    return isAiCard(note) || !!this.aiLockReason("write", [node.id]);
+  }
+  /** A run, chart step, merge or Research All on the card (or the map) holds it: a rename now could be overwritten or discard a result. */
+  private titleSuggestionBusy(node: MapNode): boolean {
+    const path = node.path;
+    return (
+      this.isMerging(node.id) ||
+      this.plugin.topicRuns.isBusy(path) ||
+      this.plugin.topicRuns.hasTask(path) ||
+      !!this.plugin.researchProgress?.get(path) ||
+      this.plugin.topicRuns.chartJobs.has(path) ||
+      this.plugin.expansionBatches.get(path)?.status === "running" ||
+      !!this.plugin.quickExpandPending?.has(path) ||
+      this.startingTasks.has(path) ||
+      this.plugin.expansionBatches.get(this.multiResearchKey())?.status === "running" ||
+      this.researchAllRuns.isRunning(this.researchAllKey())
+    );
+  }
+  /** Why a title suggestion no longer applies as it was shown, or null: the card, its title or its suggestion changed, or a run holds it. */
+  private titleSuggestionStale(suggestion: StructureSuggestion): string | null {
+    const node = this.map?.nodes.find(item => item.id === suggestion.targetId);
+    const note = node ? this.notes.get(node.id) : undefined;
+    if (!node || !note) return t("ui.structure_review_stale_missing");
+    const active = activeTitleSuggestion(note);
+    if (
+      note.title !== suggestion.basis.targetTitle ||
+      !active ||
+      active.title !== suggestion.title ||
+      active.reason !== suggestion.reason
+    )
+      return t("ui.structure_review_stale_changed");
+    if (this.titleSuggestionLocked(node, note)) return t("ui.ai_locked_notice");
+    return this.titleSuggestionBusy(node) ? t("ui.ai_running_ai") : null;
+  }
+  /**
+   * Applies (title = the new title) or keeps (title = null) one title suggestion as one undo step: the title and the
+   * suggestion change together, so undo restores both. The note file keeps its path, so links stay. Throws the reason
+   * when the card or suggestion no longer fits; the bytes are read again at the write.
+   */
+  private async resolveTitleSuggestion(suggestion: StructureSuggestion, title: string | null): Promise<void> {
+    await this.plugin.mutate(async () => {
+      const node = this.map?.nodes.find(item => item.id === suggestion.targetId);
+      if (!node) throw new Error(t("ui.structure_review_stale_missing"));
+      const stale = this.titleSuggestionStale(suggestion);
+      if (stale) throw new Error(stale);
+      if (this.isMerging(node.id)) throw new Error(t("ui.merge_locked"));
+      const fresh = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+      const active = activeTitleSuggestion(fresh);
+      if (!active || active.title !== suggestion.title || active.reason !== suggestion.reason)
+        throw new Error(t("ui.structure_review_stale_changed"));
+      if (this.aiLockReason("write", [node.id], new Map([[node.id, fresh]]))) throw new Error(t("ui.ai_locked_notice"));
+      if (title !== null) {
+        const problem = titleProblemText(title);
+        if (problem) throw new Error(problem);
+      }
+      // The last argument (true): the bytes at the write must not be an AI card (Living Node), even when this view's cached note has not seen it yet.
+      const outcome = await this.noteChange(
+        node,
+        title === null ? { titleSuggestion: undefined } : { title, titleSuggestion: undefined },
+        undefined,
+        true
+      );
+      if (outcome === "discarded") throw new Error(t("ui.ai_locked_notice"));
+    });
+  }
+  /** The card's own 「建議標題」 buttons: errors are shown as the notice the write queue raises. */
+  private resolveTitleSuggestionOnCard(
+    node: MapNode,
+    note: Note,
+    suggestion: StoredTitleSuggestion,
+    apply: boolean
+  ): void {
+    this.whenEditing(() => {
+      const wanted: StructureSuggestion = {
+        kind: "rename",
+        targetId: node.id,
+        reason: suggestion.reason,
+        title: suggestion.title,
+        basis: { targetTitle: note.title, targetParentId: node.parentId }
+      };
+      void this.resolveTitleSuggestion(wanted, apply ? suggestion.title : null).catch(() => {});
+    });
+  }
+  /** The joint review: one rename row per card with a pending suggestion, in the structure-review window. */
+  openTitleSuggestions(): void {
+    if (this.closed || !this.map || this.outlineImportTarget().map !== "editable" || this.structureReviewWindow) return;
+    const rows = this.titleSuggestionCards();
+    if (!rows.length) return;
+    const session = this.captureBackgroundSession();
+    const result: StructureReviewResult = {
+      rejected: [],
+      suggestions: rows.map(({ node, note, suggestion }) => ({
+        kind: "rename",
+        targetId: node.id,
+        reason: suggestion.reason,
+        title: suggestion.title,
+        basis: { targetTitle: note.title, targetParentId: node.parentId }
+      }))
+    };
+    const current = (): boolean => session() && this.structureReviewWindow === modal;
+    const modal: StructureReviewModal = new StructureReviewModal(this.app, {
+      scope: "map",
+      mode: "rename",
+      review: async () => result,
+      initial: result,
+      titleOf: id => (current() ? (this.notes.get(id)?.title ?? "") : ""),
+      staleReason: suggestion =>
+        current() ? this.titleSuggestionStale(suggestion) : t("ui.structure_review_stale_missing"),
+      apply: async (suggestion, title) => {
+        await this.resolveTitleSuggestion(suggestion, title);
+        return true;
+      },
+      keep: suggestion => this.resolveTitleSuggestion(suggestion, null),
+      highlight: ids => {
+        if (current()) this.highlightStructure(ids);
+      }
+    });
+    const close = (): void => {
+      StructureReviewModal.prototype.onClose.call(modal);
+    };
+    modal.onClose = (): void => {
+      try {
+        close();
+      } finally {
+        if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
+      }
+    };
+    this.structureReviewWindow = modal;
+    try {
+      modal.open();
+    } catch (error) {
+      if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
+      throw error;
     }
   }
   /** Quick explore in the Next Step dialog: the same generator, reviewed in the dialog, then added under the topic. */
@@ -16394,6 +16591,22 @@ export class VisualAgentMapView extends ItemView {
       title.addClass("vam-sr-only");
       this.paintCardNameEdit(card, node, note);
     }
+    // A researched card whose own findings contradict its claim-title: the suggestion sits between title and summary.
+    const titleSuggestion = note && !loading && !argumentView ? activeTitleSuggestion(note) : undefined;
+    if (
+      note &&
+      titleSuggestion &&
+      !this.selection.state.multiSelectMode &&
+      !this.presentation &&
+      !this.notesLoading() &&
+      !(this.inlineName?.target === "card" && this.inlineName.id === node.id) &&
+      !research &&
+      !active &&
+      batch?.status !== "running" &&
+      !this.titleSuggestionLocked(node, note) &&
+      !this.titleSuggestionBusy(node)
+    )
+      this.paintTitleSuggestion(card, node, note, titleSuggestion);
     // Double-click on the title opens the inline title field, as F2 does; on the cover picture it opens "Edit card".
     // It is handled on the card: enableDrag captures the pointer on the card, so a real mouse reports the card (not the
     // title or the picture) as the dblclick target.
@@ -31813,7 +32026,8 @@ export class VisualAgentMapView extends ItemView {
             "previewAutoHash",
             "status",
             "lastError",
-            "researchMode"
+            "researchMode",
+            "titleSuggestion"
           ],
           t("ui.research_task")
         ),

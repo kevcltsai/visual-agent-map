@@ -152,6 +152,11 @@ export interface TaskContext {
   notePreview?: true;
   /** internal: this request is the single count repair. */
   countRepair?: boolean;
+  /**
+   * Trusted flag (never serialized): this research reply may carry a corrected claim-title (`titleSuggestion`). Set only for a plain
+   * research run; the count repair clears it.
+   */
+  titleCheck?: true;
   /** Selects a narrow trusted response schema (the argument-evidence contract). */
   responseContract?: AiResponseContract;
   /**
@@ -207,6 +212,8 @@ export interface AiResult {
     openedUrls: string[];
     /** Queries the provider's search events show (recorded by the program, not self-reported). */ searchQueries: string[];
   };
+  /** Title-check runs only: a corrected claim-title with its reason, already cleaned; never an applied rename. Absent otherwise. */
+  titleSuggestion?: { title: string; reason: string };
   /** Argument-evidence contract only: the reply's per-need entries (ids already checked against the request). Absent otherwise. */
   argumentEvidence?: ArgumentEvidenceItem[];
   /** Sections still off their template count after the repair request; present only when the context had counts. */

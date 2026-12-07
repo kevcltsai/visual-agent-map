@@ -264,13 +264,14 @@ const sampleReview = { suggestions: [
   { kind: 'reduce', targetId: 'a', reason: 'Body is out of scope.', basis: {} }
 ], rejected: [{ index: 4, code: 'unknown_target' }] };
 // The window alone, against a fake host.
-function windowHarness({ review, stale = () => null, apply, initial } = {}) {
+function windowHarness({ review, stale = () => null, apply, initial, mode, keep } = {}) {
   const Modal = dom.makeModal();
   const mod = load('experiences/visual-map/structure-review-modal.ts', { obsidian: { ...obsidian, Modal } });
-  const calls = { review: 0, apply: [], highlight: [], consumed: 0 };
+  const calls = { review: 0, apply: [], keep: [], highlight: [], consumed: 0 };
   const titles = { root: 'Sleep', a: 'Body', b: 'Mind', c: 'REM', d: 'Dreams' };
   const host = {
     scope: 'map',
+    ...(mode ? { mode, keep: keep ?? (async suggestion => { calls.keep.push(suggestion.targetId); }) } : {}),
     // Owner decision 2026-10-19: once AI starts the host calls `started`, the window hides and the result waits in the host.
     review: review ?? (async (_signal, started) => { calls.review++; started(); return sampleReview; }),
     ...(initial ? { initial, consumed: () => { calls.consumed++; } } : {}),
@@ -316,6 +317,53 @@ test('structure review window: reopened with the finished result it lists every 
   h.modal.close();
   assert.deepEqual(h.calls.highlight.at(-1), [], 'closing clears the marks');
   assert.equal(h.calls.consumed, 1, 'closing the reopened window drops the waiting result');
+});
+
+const renameReview = { rejected: [], suggestions: [
+  { kind: 'rename', targetId: 'a', title: 'Body is not the cause', reason: 'The run found the claim does not hold.', basis: { targetTitle: 'Body', targetParentId: 'root' } },
+  { kind: 'rename', targetId: 'b', title: 'Mind in sleep', reason: 'The findings are about the mind.', basis: { targetTitle: 'Mind', targetParentId: 'root' } }
+] };
+test('structure review window, rename mode: its own heading, Apply and Keep per row naming the card, no AI hint; Apply sends the (editable) new title, Keep drops the suggestion', async () => {
+  const h = windowHarness({ initial: renameReview, mode: 'rename' });
+  assert.equal(h.modal.titleEl.text, 'Title suggestions');
+  assert.equal(button(h.modal.modalEl, 'Start review'), undefined);
+  assert.equal(find(h.modal.contentEl, i => hasCls(i, 'vam-hint')), undefined, 'no "apply one by one" hint of the AI review');
+  const [first, second] = h.rows();
+  assert.deepEqual(h.rows().map(row => find(row, i => hasCls(i, 'vam-proposal-kind')).text.length > 0), [true, true]);
+  assert.deepEqual(h.rows().map(row => find(row, i => hasCls(i, 'vam-proposal-title')).value), ['Body is not the cause', 'Mind in sleep']);
+  assert.deepEqual(h.rows().map(row => find(row, i => hasCls(i, 'vam-proposal-reason')).text), ['The run found the claim does not hold.', 'The findings are about the mind.']);
+  const keepOf = row => find(row, i => i.tag === 'button' && hasCls(i, 'vam-structure-keep'));
+  assert.equal(h.applyOf(first).attrs['aria-label'], 'Apply title suggestion: Body');
+  assert.equal(keepOf(first).attrs['aria-label'], 'Keep title: Body');
+  assert.equal(keepOf(first).text, 'Keep title');
+  assert.equal(find(first, i => hasCls(i, 'vam-proposal-title')).readOnly, false, 'the suggested title can be edited first');
+  assert.deepEqual(h.calls.highlight.at(-1), ['a', 'b']);
+  const input = find(first, i => hasCls(i, 'vam-proposal-title'));
+  input.value = '   '; h.applyOf(first).click(); await tick();
+  assert.deepEqual(h.calls.apply, [], 'an empty title is not sent'); assert.ok(h.noteOf(first).length > 0);
+  input.value = 'Body is not enough'; h.applyOf(first).click(); await tick(); await tick();
+  assert.deepEqual(h.calls.apply, [['rename', 'Body is not enough']]);
+  assert.equal(h.applyOf(first).disabled, true); assert.equal(keepOf(first).disabled, true, 'a settled row has no Keep');
+  keepOf(second).click(); await tick(); await tick();
+  assert.deepEqual(h.calls.keep, ['b']); assert.deepEqual(h.calls.apply.length, 1, 'Keep applies nothing');
+  assert.ok(hasCls(second, 'is-applied')); assert.equal(h.applyOf(second).disabled, true); assert.equal(keepOf(second).disabled, true);
+  assert.equal(h.noteOf(second), 'Kept the title. Undo reverts this change.');
+  assert.deepEqual(h.calls.highlight.at(-1), [], 'settled rows are no longer marked');
+});
+
+test('structure review window, rename mode: a stale row (card changed, locked or busy) disables Apply and Keep and shows the reason; a failed Keep shows its message and leaves the row open', async () => {
+  let reason = null;
+  const h = windowHarness({ initial: renameReview, mode: 'rename', stale: suggestion => (suggestion.targetId === 'a' ? reason : null), keep: async () => { throw new Error('write refused'); } });
+  const [first, second] = h.rows();
+  const keepOf = row => find(row, i => i.tag === 'button' && hasCls(i, 'vam-structure-keep'));
+  assert.equal(h.applyOf(first).disabled, false); assert.equal(keepOf(first).disabled, false);
+  reason = 'This card changed since the suggestion.';
+  h.applyOf(first).click(); await tick();
+  assert.equal(h.applyOf(first).disabled, true); assert.equal(keepOf(first).disabled, true); assert.equal(h.noteOf(first), reason); assert.ok(hasCls(first, 'is-stale'));
+  assert.deepEqual(h.calls.apply, [], 'a stale row sends nothing');
+  assert.deepEqual(h.calls.highlight.at(-1), ['b'], 'a stale row is no longer marked');
+  keepOf(second).click(); await tick(); await tick();
+  assert.equal(h.noteOf(second), 'write refused'); assert.equal(keepOf(second).disabled, false); assert.ok(!hasCls(second, 'is-applied'));
 });
 
 test('structure review window: each suggestion is applied on its own; a new topic name can be edited first', async () => {

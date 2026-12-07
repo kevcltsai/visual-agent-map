@@ -97,6 +97,8 @@ import MergeRepairZH from "./merge-repair.zh.md";
 import MergeRepairEN from "./merge-repair.en.md";
 import SynthesizeZH from "./synthesize.zh.md";
 import SynthesizeEN from "./synthesize.en.md";
+import TitleCheckZH from "./title-check.zh.md";
+import TitleCheckEN from "./title-check.en.md";
 import VisualAutoZH from "./visual-auto.zh.md";
 import VisualAutoEN from "./visual-auto.en.md";
 import VisualEmbedZH from "./visual-embed.zh.md";
@@ -142,6 +144,8 @@ export function voiceBaseline(language: ContentLanguage): string {
     terms: verbatimHeadingLanguage(language) === null ? inLanguage(VOICE_BASELINE_TAIWAN, language) : ""
   });
 }
+/** Added after the step text only when the run carries `titleCheck`: the reply may name a corrected claim-title. */
+export const TITLE_CHECK: FragmentPair = pair(TitleCheckZH, TitleCheckEN);
 export const GENERAL_TASK_TOP: FragmentPair = pair(GeneralTaskTopZH, GeneralTaskTopEN);
 export const GENERAL_TASK_FRESH: FragmentPair = pair(GeneralTaskFreshZH, GeneralTaskFreshEN);
 export const SYNTHESIZE_TOP: FragmentPair = pair(SynthesizeTopZH, SynthesizeTopEN);

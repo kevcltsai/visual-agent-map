@@ -138,7 +138,7 @@ test('zh-CN prompt snapshots differ from zh-TW only on language names (one posit
   assert.ok(total > 0, 'the snapshots parameterise at least one language name');
 });
 
-test('zh-CN prompt snapshots: exactly 110 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
+test('zh-CN prompt snapshots: exactly 111 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
   const simplified = RESEARCH_KEYS.filter(key => zhCN[key] !== zhTW[key]).map(key => zhCN[key]);
   assert.ok(simplified.length > 0, 'some research.* texts are Simplified');
   const lines = bases.flatMap(base => fs.readFileSync(path.join(directory, cnFile(base)), 'utf8').split('\n').filter(line => simplified.some(text => line.includes(text))));
@@ -150,10 +150,11 @@ test('zh-CN prompt snapshots: exactly 110 lines carry a research.* text that dif
   // of note-style-recipe T4 F1, one line each = 99; + the two zh-CN snapshots service.{research,decompose}-anchor-context
   // of annotated-image P5a, one line each = 101; + the two zh-CN snapshots service.task-ai-{decided,followed} of
   // ai-proposed-note-style P2, one line each = 103; + the zh-CN snapshot service.synthesize-standard (topic chat P1b), one line = 104; + the zh-CN snapshot service.argument-evidence (argument map P4), one line = 105; + the zh-CN snapshot service.argument-evidence-context (V1 boost P3), one line = 106; + the zh-CN snapshot service.synthesize-prompt-default (Prompt run-all integration), one line = 107; + the four zh-CN outline-generate snapshots (D-2026-12-02 judgement rule in the outline prompt) = 111; the outline prompt then got its own short search line (no research.* text) = 107; + the three zh-CN snapshots service.{task,synthesize,merge}-note-preview (four-level preview; the extra research.* lines come from the rest of those snapshots' prompt, not from the json-preview text), one line each = 110.
-  assert.equal(lines.length, 110);
+  // + the zh-CN snapshot service.task-title-check (title suggestions: its paragraph is a fixed text shared by zh-TW and zh-CN), one line = 111.
+  assert.equal(lines.length, 111);
 });
 
-test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 108 output-language sentences and 96 clauses, none in zh-TW', () => {
+test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 109 output-language sentences and 97 clauses, none in zh-TW', () => {
   const total = { rules: 0, clauses: 0 };
   for (const file of fs.readdirSync(directory).filter(name => /\.zh-CN(\.\d+)?\.txt$/.test(name))) {
     const found = stripVerbatim(fs.readFileSync(path.join(directory, file), 'utf8'));
@@ -173,5 +174,6 @@ test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 108 out
   // Coffee Tables removal: its five zh-CN prompt snapshots carried five clauses and no sentence: 104 and 92.
   // The zh-CN snapshot service.synthesize-prompt-default (Prompt run-all integration) adds 1 sentence and 1 clause: 105 and 93.
   // The three zh-CN snapshots service.{task,synthesize,merge}-note-preview (four-level preview) add 3 sentences and 3 clauses: 108 and 96.
-  assert.deepEqual(total, { rules: 108, clauses: 96 });
+  // The zh-CN snapshot service.task-title-check (title suggestions) adds 1 sentence and 1 clause: 109 and 97.
+  assert.deepEqual(total, { rules: 109, clauses: 97 });
 });

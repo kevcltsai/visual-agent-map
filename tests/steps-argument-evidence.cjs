@@ -109,6 +109,9 @@ test('response shape: strict per-need schema; contract misuse throws; other cont
   const base = schemas.taskResponseShape(context({ responseContract: undefined, argumentEvidenceNeeds: undefined }), 'en');
   assert.equal('argumentEvidenceNeedIds' in base, false);
   assert.deepEqual(plain(base.schema), plain(schemas.localizedResponseSchema('en')));
+  // Packet 1-i: the title-check field is neither in the evidence schema nor in the plain one.
+  assert.equal('titleSuggestion' in schema.properties, false);
+  assert.equal('titleSuggestion' in plain(base.schema).properties, false);
 });
 
 const FIG = { number: '9.2', period: '2024-03', unit: 'percent' };

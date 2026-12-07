@@ -13,7 +13,7 @@ const outline = loadWithAiCalls('core/outline-generation-service.ts', { obsidian
 const review = loadWithAiCalls('core/structure-review-service.ts');
 const { prepareStep } = load('core/step-runner.ts');
 const { outlineGenerateStep, OUTLINE_GENERATE_TOKEN_BUDGET } = load('core/steps/outline-generate/step.ts', { obsidian });
-const { structureReviewStep, STRUCTURE_REVIEW_TOKEN_BUDGET } = load('core/steps/structure-review/step.ts');
+const { structureReviewStep, STRUCTURE_REVIEW_TOKEN_BUDGET, STRUCTURE_SUGGESTION_KINDS } = load('core/steps/structure-review/step.ts');
 const { AiExchangeLog } = load('ai-exchange-log.ts');
 const { translate } = load('i18n.ts');
 
@@ -397,6 +397,13 @@ test('structure parser accepts valid suggestions of all four kinds and records t
   assert.deepEqual(plain(parse(JSON.stringify({ suggestions: [{ kind: 'reduce', targetId: 'a1', reason: 'r' }] }))).suggestions.map(s => s.kind), ['reduce'], 'omitted unused fields are fine');
 });
 
+test('title suggestions are read from notes, never asked of the AI: the schema and the parser take only the four kinds', () => {
+  assert.deepEqual(plain(STRUCTURE_SUGGESTION_KINDS), ['strengthen', 'reduce', 'move', 'merge']);
+  assert.deepEqual(plain(review.STRUCTURE_REVIEW_SCHEMA.properties.suggestions.items.properties.kind.enum), ['strengthen', 'reduce', 'move', 'merge']);
+  assert.doesNotMatch(review.buildStructureReviewPrompt(reviewRequest()), /rename/);
+  assert.throws(() => parse(reply(item({ kind: 'rename', targetId: 'a', title: 'Better A' }))), error => error.name === 'StructureReviewError' && error.code === 'invalid', 'a rename from the model is a malformed reply as a whole');
+});
+
 test('structure parser drops suggestions with unknown ids or impossible shapes, reporting each, never applying them', () => {
   const result = parse(reply(
     item({ targetId: 'ghost' }),
@@ -421,6 +428,7 @@ test('structure parser rejects a malformed response as a whole with a typed erro
   fails(reply(item({ targetId: '' }))); fails(reply(item({ targetId: 5 }))); fails(reply(item({ title: '' })));
   fails(reply(item({ kind: 'move', title: '', newParentId: '' }))); fails(reply(item({ kind: 'merge', title: '', mergeIntoId: '' })));
   fails(reply(item({ surprise: 'x' })));
+  fails(reply(item({ kind: 'rename', title: 'Better A' })));
   fails(reply(item(), 'bad'), 'invalid');
   const many = Array.from({ length: 13 }, (_, i) => item({ targetId: 'a', reason: `r${i}` }));
   fails(reply(...many), 'too_many');

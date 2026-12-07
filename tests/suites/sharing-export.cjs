@@ -1400,3 +1400,73 @@ test('ebook export: the ebook layout assembles an ebook file, blocks a private p
   assert.equal(blocked.html, undefined);
   assert.equal(blocked.bytes, 0);
 });
+
+// ---- the ebook holds only the cards in the book (book-length-first packet 5)
+function leftOutPayload() {
+  const node = (id, parentId, title, extra = {}) => ({ id, parentId, x: 0, y: 0, collapsed: false, status: 'idea', title, summary: `S ${title}`, ...extra });
+  const img = name => `<p><img src="vam-asset:${name}" alt=""></p>`;
+  return {
+    format: 'vam-share', version: 1, title: 'Book', language: 'en', exportedAt: '2026-12-04T00:00:00.000Z', source: { vamVersion: '1', mapId: 'm1' }, viewport: { x: 0, y: 0, zoom: 1 },
+    nodes: [
+      node('root', null, 'Book'),
+      node('c1', 'root', 'Ch 1', { detailHtml: `<p>One <a href="#vam-node-c2">two</a> <a href="#vam-node-c3">three</a></p>${img('shared')}` }),
+      node('c2', 'root', 'Ch 2 (left out)', { detailHtml: img('only-dropped') + img('shared') + '<a class="vam-attachment-card" href="#vam-attachment-fileA">A.pdf</a>' }),
+      node('s2', 'c2', 'Sec under left-out'),
+      node('x2', 's2', 'Deep kept card', { detailHtml: '<a class="vam-attachment-card" href="#vam-attachment-fileB">B.pdf</a>' }),
+      node('c3', 'root', 'Ch 3 (merged)'),
+      node('c4', 'root', 'Ch 4'),
+      node('s1', 'c1', 'Sec 1 (left out)'),
+      node('s5', 'c1', 'Sec 2')
+    ],
+    assets: { shared: 'data:image/png;base64,AA', 'only-dropped': 'data:image/png;base64,BB', fileA: 'data:application/octet-stream;base64,AA', fileB: 'data:application/octet-stream;base64,BB' },
+    attachments: [{ name: 'fileA', file: 'A.pdf', size: 1, asset: 'fileA' }, { name: 'fileB', file: 'B.pdf', size: 1, asset: 'fileB' }]
+  };
+}
+
+test('ebook format: dropped cards leave the book with their sections, pictures and files; a kept card under one moves up in reading order', () => {
+  const { toEbookPayload } = load('experiences/sharing/share-ebook-format.ts');
+  const out = plain(toEbookPayload(leftOutPayload(), new Set(['c2', 'c3', 's1'])));
+  assert.deepEqual(out.nodes.map(n => [n.id, n.parentId]), [['root', null], ['c1', 'root'], ['s5', 'c1'], ['s2', 'root'], ['x2', 's2'], ['c4', 'root']]);
+  assert.deepEqual(Object.keys(out.assets).sort(), ['fileB', 'shared'], 'a picture only a dropped card used is not embedded; one a kept card shares is');
+  assert.deepEqual(out.attachments.map(a => a.name), ['fileB'], 'a file only a dropped card showed is not carried');
+  // a link to a dropped card stays in the html; the ebook viewer turns a link to a card it does not hold into plain text
+  assert.match(out.nodes[1].detailHtml, /#vam-node-c3/);
+  const viewer = require('fs').readFileSync(require('path').join(repoRoot, 'experiences/sharing/ebook/main.ts'), 'utf8');
+  assert.match(viewer, /tree\.byId\.has\(id\)[\s\S]{0,300}replaceWith\(doc\.createTextNode/);
+});
+
+test('ebook format: a left-out chapter takes its sections along; no dropped set, or an empty one, is the old output byte for byte', () => {
+  const { toEbookPayload } = load('experiences/sharing/share-ebook-format.ts');
+  const out = plain(toEbookPayload(leftOutPayload(), new Set(['c1', 's1', 's5'])));
+  assert.deepEqual(out.nodes.map(n => n.id), ['root', 'c2', 's2', 'x2', 'c3', 'c4']);
+  assert.deepEqual(Object.keys(out.assets).sort(), ['fileA', 'fileB', 'only-dropped', 'shared']);
+  const base = JSON.stringify(toEbookPayload(leftOutPayload()));
+  assert.equal(JSON.stringify(toEbookPayload(leftOutPayload(), new Set())), base);
+  assert.equal(JSON.stringify(toEbookPayload(leftOutPayload(), new Set(['gone-card']))), base, 'an id that is not on the map changes nothing');
+});
+
+test('ebook export: only the cards in the book travel; the mind-map share keeps every card; old, absent, unreadable and v2 runs export as before', () => {
+  class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
+  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
+  const ids = ['root', 'c1', 'c2', 's2', 'c3', 'c4'];
+  const parents = { c1: 'root', c2: 'root', s2: 'c2', c3: 'root', c4: 'root' };
+  const nodes = ids.map((id, i) => ({ id, path: `Folder/${id}.md`, parentId: parents[id] ?? null, x: i, y: 0, collapsed: false }));
+  const notes = new Map(ids.map(id => [id, { title: `T ${id}`, summary: `S ${id}`, status: 'idea', model: '', bookRole: 'body' }]));
+  const run = (extra = {}) => ({ v: 1, runId: 'r', phase: 'done', status: 'stopped', order: ['c1', 'c4'], globalPlanned: true, attempts: { global: 0 }, revisions: {}, budget: { used: 0, limit: 300 }, revision: 0, startedAt: 'a', phaseStartedAt: 'a', ...extra });
+  const build = (bookPipeline, layout) => {
+    const map = { id: 'map-1', title: 'Map', outputLanguage: 'en', viewport: { x: 0, y: 0, zoom: 1 }, nodes, ...(bookPipeline !== undefined ? { bookPipeline } : {}) };
+    return new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, { map, notes, mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en', now: () => new Date('2026-12-07T00:00:00Z') }).assemble({ includeDetail: false, includeImages: false, layout });
+  };
+  const carried = result => JSON.parse(/id="vam-ebook">([\s\S]*?)<\/script>/.exec(result.html)[1]);
+  const leftOut = build(run({ leftOut: { c2: {}, c3: { into: 'c1' } } }), 'ebook');
+  assert.deepEqual(carried(leftOut).nodes.map(n => [n.id, n.parentId]), [['root', null], ['c1', 'root'], ['s2', 'root'], ['c4', 'root']]);
+  assert.equal(leftOut.counts.topics, 4);
+  assert.equal(leftOut.html.includes('T c2') || leftOut.html.includes('T c3'), false, 'no text of a dropped card in the book');
+  const mapShare = build(run({ leftOut: { c2: {}, c3: {} } }), 'map');
+  assert.equal(plain(mapShare.payload).nodes.length, ids.length, 'the mind-map share holds every card');
+  assert.equal(mapShare.html.includes('T c2') && mapShare.html.includes('T c3'), true);
+  const asBefore = build({}, 'ebook').html; // unreadable run data
+  assert.equal(carried({ html: asBefore }).nodes.length, ids.length);
+  for (const same of [build(run(), 'ebook'), build(run({ leftOut: {} }), 'ebook'), build(run({ ignored: ['c3'] }), 'ebook'), build(run({ leftOut: { c2: 5 } }), 'ebook'), build({ ...run(), v: 2, leftOut: { c2: {} } }, 'ebook'), build(undefined, 'ebook')])
+    assert.equal(same.html, asBefore, 'ebook output is the old output');
+});

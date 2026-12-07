@@ -5,6 +5,8 @@ import type {
   ShareNodeTranslation,
   SharePayload
 } from "./share-format";
+import { bookParentOf } from "../../core/book-pipeline/structure-edit";
+import { ATTACHMENT_HREF_PREFIX } from "./share-node-links";
 
 /** The `vam-ebook` v1 file format: the reading projection of a share payload, with no map geometry at all. */
 export const EBOOK_FORMAT = "vam-ebook";
@@ -37,6 +39,7 @@ export interface EbookPayload {
 }
 
 const ASSET_REF = /\ssrc="vam-asset:([^"]*)"/g;
+const FILE_REF = new RegExp(`\\shref="${ATTACHMENT_HREF_PREFIX}([^"]*)"`, "g");
 
 /** Depth-first pre-order, children in array order (the viewer's `childIndex` order). Cards whose parent is missing come last, in array order. */
 function readingOrder(nodes: readonly ShareNodePayload[]): ShareNodePayload[] {
@@ -61,28 +64,51 @@ function readingOrder(nodes: readonly ShareNodePayload[]): ShareNodePayload[] {
   return out;
 }
 
-/** Projects a share payload to the book: reading order, text and pictures only, and only the assets the book uses. */
-export function toEbookPayload(payload: SharePayload): EbookPayload {
+/**
+ * Projects a share payload to the book: reading order, text and pictures only, and only the assets the book uses.
+ * `dropped` = cards that are on the map but not in the book (left out or merged): they and their pictures and files do not
+ * travel, and a kept card under one reads under its nearest kept ancestor, at the place the dropped card had.
+ */
+export function toEbookPayload(payload: SharePayload, dropped?: ReadonlySet<string>): EbookPayload {
   const used = new Set<string>();
+  const filter = Boolean(dropped?.size);
+  const rootId = payload.nodes.find(node => node.parentId === null)?.id ?? "";
+  const isKept = (id: string): boolean => !filter || id === rootId || !dropped!.has(id);
+  const parents = new Map(payload.nodes.map(node => [node.id, node.parentId] as const));
+  const keptParent = filter
+    ? bookParentOf(payload.nodes.map(node => node.id).filter(isKept), id => parents.get(id), rootId)
+    : null;
   const useHtml = (html: string | undefined): void => {
     if (html) for (const match of html.matchAll(ASSET_REF)) used.add(match[1]);
   };
-  const nodes: EbookNode[] = readingOrder(payload.nodes).map(node => {
-    useHtml(node.detailHtml);
-    if (node.cover) used.add(node.cover.asset);
-    if (node.translations) for (const item of Object.values(node.translations)) useHtml(item.detailHtml);
-    return {
-      id: node.id,
-      parentId: node.parentId,
-      title: node.title,
-      summary: node.summary,
-      ...(node.detailHtml !== undefined ? { detailHtml: node.detailHtml } : {}),
-      ...(node.cover ? { cover: { asset: node.cover.asset } } : {}),
-      ...(node.translations ? { translations: node.translations } : {}),
-      ...(node.links ? { links: node.links } : {})
-    };
-  });
-  const attachments = payload.attachments ?? [];
+  const fileRefs = new Set<string>();
+  const useFiles = (html: string | undefined): void => {
+    if (html) for (const match of html.matchAll(FILE_REF)) fileRefs.add(match[1]);
+  };
+  const nodes: EbookNode[] = readingOrder(payload.nodes)
+    .filter(node => isKept(node.id))
+    .map(node => {
+      useHtml(node.detailHtml);
+      useFiles(node.detailHtml);
+      if (node.cover) used.add(node.cover.asset);
+      if (node.translations)
+        for (const item of Object.values(node.translations)) {
+          useHtml(item.detailHtml);
+          useFiles(item.detailHtml);
+        }
+      return {
+        id: node.id,
+        parentId: keptParent ? keptParent(node.id) : node.parentId,
+        title: node.title,
+        summary: node.summary,
+        ...(node.detailHtml !== undefined ? { detailHtml: node.detailHtml } : {}),
+        ...(node.cover ? { cover: { asset: node.cover.asset } } : {}),
+        ...(node.translations ? { translations: node.translations } : {}),
+        ...(node.links ? { links: node.links } : {})
+      };
+    });
+  // A file card of a dropped card does not travel; a file a kept card also shows does.
+  const attachments = (payload.attachments ?? []).filter(item => !filter || fileRefs.has(item.name));
   for (const item of attachments) if (item.asset) used.add(item.asset);
   const assets: Record<string, string> = {};
   for (const name of Object.keys(payload.assets)) if (used.has(name)) assets[name] = payload.assets[name];

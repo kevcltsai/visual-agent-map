@@ -43,3 +43,12 @@ test('contact sheet grid: up to 4 across, enough rows for every cell', () => {
   assert.deepEqual(g(12), { columns: 4, rows: 3 });
   for (let n = 1; n <= 12; n++) assert.ok(g(n).columns * g(n).rows >= n);
 });
+
+test('sheet: a picture is drawn whole inside its cell below the number band, centred, whatever its shape', () => {
+  for (const [w, h] of [[1280, 973], [100, 100], [4000, 300], [300, 4000], [1, 1]]) {
+    const r = sheet.pictureRect(w, h);
+    assert.ok(r.x >= 0 && r.y >= sheet.SHEET_BADGE_H, `${w}x${h}: nothing under the number band`);
+    assert.ok(r.x + r.w <= sheet.SHEET_CELL_W && r.y + r.h <= sheet.SHEET_CELL_H, `${w}x${h}: inside the cell`);
+    assert.ok(Math.abs(r.w / r.h - w / h) < 0.05 * (w / h) + 0.02 || Math.min(r.w, r.h) <= 2, `${w}x${h}: same shape`);
+  }
+});

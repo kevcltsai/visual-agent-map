@@ -4,7 +4,18 @@ import { t } from "../i18n";
 export const SHEET_CELL_W = 380;
 export const SHEET_CELL_H = 290;
 export const SHEET_GAP = 6;
+/** The band above each picture that carries its number: the number never covers any part of the picture. */
+export const SHEET_BADGE_H = 34;
 const SHEET_MAX_COLUMNS = 4;
+
+/** Where a picture of `width` x `height` is drawn inside its cell (relative to the cell's top-left): whole, centred in the area under the number band. */
+export function pictureRect(width: number, height: number): { x: number; y: number; w: number; h: number } {
+  const areaH = SHEET_CELL_H - SHEET_BADGE_H;
+  const scale = Math.min(SHEET_CELL_W / width, areaH / height);
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  return { x: Math.round((SHEET_CELL_W - w) / 2), y: SHEET_BADGE_H + Math.round((areaH - h) / 2), w, h };
+}
 
 /** Columns and rows for `count` cells: up to 4 across, rows as needed. */
 export function sheetGrid(count: number): { columns: number; rows: number } {
@@ -13,8 +24,8 @@ export function sheetGrid(count: number): { columns: number; rows: number } {
 }
 
 /**
- * One numbered contact sheet: the pictures (data URLs, in order) in a grid, each shrunk to fit its cell with a badge `1..n` in the cell's top-left
- * corner (the model reads the numbers back). Returns a JPEG data URL. An image that cannot be decoded leaves its cell empty with its number, so the
+ * One numbered contact sheet: the pictures (data URLs, in order) in a grid, each shown whole, shrunk to fit its cell under a band that carries its number `1..n`
+ * (the model reads the numbers back; the number never covers the picture). Returns a JPEG data URL. An image that cannot be decoded leaves its cell empty with its number, so the
  * numbers still match the caller's list.
  */
 export async function drawContactSheet(images: readonly string[], signal: AbortSignal): Promise<string> {
@@ -39,17 +50,15 @@ export async function drawContactSheet(images: readonly string[], signal: AbortS
       image.src = images[i];
     });
     if (loaded && image.naturalWidth > 0 && image.naturalHeight > 0) {
-      const scale = Math.min(SHEET_CELL_W / image.naturalWidth, SHEET_CELL_H / image.naturalHeight);
-      const w = Math.max(1, Math.round(image.naturalWidth * scale));
-      const h = Math.max(1, Math.round(image.naturalHeight * scale));
-      context.drawImage(image, x + Math.round((SHEET_CELL_W - w) / 2), y + Math.round((SHEET_CELL_H - h) / 2), w, h);
+      const at = pictureRect(image.naturalWidth, image.naturalHeight);
+      context.drawImage(image, x + at.x, y + at.y, at.w, at.h);
     }
     context.fillStyle = "#000";
-    context.fillRect(x, y, 56, 40);
+    context.fillRect(x, y, SHEET_CELL_W, SHEET_BADGE_H);
     context.fillStyle = "#ff0";
-    context.font = "bold 30px sans-serif";
+    context.font = "bold 26px sans-serif";
     context.textBaseline = "middle";
-    context.fillText(String(i + 1), x + 8, y + 21);
+    context.fillText(String(i + 1), x + 8, y + SHEET_BADGE_H / 2 + 1);
   }
   return canvas.toDataURL("image/jpeg", 0.85);
 }

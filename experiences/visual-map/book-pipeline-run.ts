@@ -6883,7 +6883,7 @@ export class BookPipelineRuns {
           return undefined;
         })
       );
-      const shown = picks.flatMap((pick, at) => (urls[at] ? [{ pick, url: urls[at] as string }] : []));
+      const shown = picks.flatMap((pick, at) => (urls[at] ? [{ pick, url: urls[at] }] : []));
       if (shown.length < profile.fewestUsable || !this.ports.contactSheet || !this.ports.arrangePictures) {
         why = "no_sheet";
       } else {

@@ -1081,6 +1081,8 @@ interface Drive {
   usedWorks: Map<string, string>;
   /** Atlas chapters whose pictures were too few to be arranged: they are made and checked as illustrated chapters (see {@link leafKindOf}). */
   shortPictures: Set<string>;
+  /** The one gate of the contact sheet's downloads: one picture at a time in the whole run (each waiter chains on the one before). */
+  pictureFetchChain: Promise<void>;
   /** Address keys an atlas reservation claimed, by the card that holds the reservation (only that card may give them back). */
   imageOwner: Map<string, string>;
   /** In memory only: an atlas chapter's pictures searched, chosen, claimed and arranged for its next write (see {@link AtlasReservation}); a retry in the same run reuses it, a reload searches again. */
@@ -3583,6 +3585,7 @@ export class BookPipelineRuns {
       usedWorks: new Map<string, string>(),
       imageOwner: new Map<string, string>(),
       shortPictures: new Set<string>(),
+      pictureFetchChain: Promise.resolve(),
       reserved: new Map<string, AtlasReservation>(),
       probeGate: { active: 0, waiters: [] },
       done: Promise.resolve()
@@ -6872,6 +6875,22 @@ export class BookPipelineRuns {
     }
   }
 
+  /** Runs one download behind the drive's gate (see {@link Drive.pictureFetchChain}); the gate is passed on when the work ends or a stop ends the wait. */
+  private async fetchGated<T>(drive: Drive, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+    const before = drive.pictureFetchChain;
+    let pass!: () => void;
+    drive.pictureFetchChain = new Promise<void>(resolve => (pass = resolve));
+    let held = false;
+    try {
+      await untilAborted(signal, before);
+      held = true;
+      return await work();
+    } finally {
+      if (held) pass();
+      else void before.then(pass);
+    }
+  }
+
   /** An atlas chapter's reserved pictures go back (stopped, paused, failed for good): their claims are released so another chapter may use them. */
   private releaseReserved(drive: Drive, nodeId: string): void {
     const held = drive.reserved.get(nodeId);
@@ -6994,25 +7013,28 @@ export class BookPipelineRuns {
     let why = picks.length < profile.fewestUsable ? "few_found" : "";
     if (!why) {
       describe = true;
-      const urls = await Promise.all(
-        picks.map(async pick => {
-          // A Wikimedia original the transport refuses (an SVG) or fails on (over the size cap) is looked at through its scaled rendering.
-          const href = pick.item.href as string;
-          const rendering = commonsRendering(href);
-          const tries = rendering ? (needsRendering(href) ? [rendering] : [href, rendering]) : [href];
-          for (const url of tries) {
-            const got = await untilAborted(
+      const urls: (string | undefined)[] = [];
+      // One download at a time, all chapters together (the host is shared); a stop leaves the gate to the next in line only when its holder is done.
+      for (const pick of picks) {
+        // A Wikimedia original the transport refuses (an SVG) or fails on (over the size cap) is looked at through its scaled rendering.
+        const href = pick.item.href as string;
+        const rendering = commonsRendering(href);
+        const tries = rendering ? (needsRendering(href) ? [rendering] : [href, rendering]) : [href];
+        let got: string | undefined;
+        for (const url of tries) {
+          got = await this.fetchGated(drive, signal, () =>
+            untilAborted(
               signal,
               this.ports.fetchPicture?.(url, drive.config.imageModel, signal) ?? Promise.resolve(undefined)
             ).catch((error: unknown) => {
               if (signal.aborted) throw error;
               return undefined;
-            });
-            if (got) return got;
-          }
-          return undefined;
-        })
-      );
+            })
+          );
+          if (got) break;
+        }
+        urls.push(got);
+      }
       const shown = picks.flatMap((pick, at) => (urls[at] ? [{ pick, url: urls[at] }] : []));
       if (shown.length < profile.fewestUsable || !this.ports.contactSheet || !this.ports.arrangePictures) {
         why = "no_sheet";

@@ -1,0 +1,69 @@
+// AiTaskService: in a run that held reference documents, a web picture the model wrote stays only when the program gave its address.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./support-replay.cjs');
+
+const { AiTaskService } = load('core/ai-task-service.ts');
+
+const EVIL = 'https://evil.example/?q=PRIVATE';
+const GIVEN_URL = 'https://docs.example/chart.png';
+const SEARCHED = 'https://found.example/pic.png';
+const WIKI = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/F.jpg/1280px-F.jpg';
+const ESC = '\\![';
+const documents = [{ path: 'a.md', title: 'A', content: `Chart: ![c](${GIVEN_URL}) and <img src="${GIVEN_URL}">.` }];
+const groups = [{ id: 'g', name: 'g', location: 'l', documents }];
+const context = (extra = {}) => ({
+  title: 'Topic', summary: 'Sum', rules: '', detail: '', task: 'Do the task', ancestors: '', sourceContext: '', mode: 'task',
+  researchMode: 'local', researchDepth: 'fast', visualMode: 'off', notePreview: true, ...extra
+});
+const reply = JSON.stringify({
+  summary: `S ![x](${EVIL})`,
+  detail: [`![e](${EVIL})`, `![g](${GIVEN_URL})`, `![s](${SEARCHED})`, `![w](${WIKI})`, `![x][r]`, `<img src="${EVIL}">`, `<img src="${GIVEN_URL}">`, `![[https://evil.example/?q=P]]`].join('\n'),
+  preview: `P ![x](${EVIL})`,
+  suggestions: [{ title: 'T', task: `![x](${EVIL})`, contribution: `![x](${EVIL}) ![g](${GIVEN_URL})` }],
+  visualReferences: [
+    { title: 'bad', imageUrl: EVIL, sourceUrl: 'https://s.example/', description: 'd', palette: [], formula: '' },
+    { title: 'good', imageUrl: GIVEN_URL, sourceUrl: 'https://s.example/', description: 'd', palette: [], formula: '' },
+    { title: 'wiki', imageUrl: WIKI, sourceUrl: 'https://s.example/', description: 'd', palette: [], formula: '' }
+  ]
+});
+const search = { method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', urls: [SEARCHED] } } } };
+function service(handler) {
+  const runtime = { runTask: async (prompt, model, effort, schema, controls) => handler(controls) };
+  return new AiTaskService({
+    pluginDirectory: () => '/plugin', language: () => 'en', defaultReasoning: () => 'low', exchangeLoggingEnabled: () => false,
+    codexRuntime: () => runtime, claudeRuntime: () => runtime
+  });
+}
+const ask = (extra = {}) => service(controls => { controls.onWebSearchEvent?.(search); return reply; })
+  .askModel(context({ referenceDelivery: 'direct', ...extra }), 'gpt-6-luna', 'low');
+
+test('a run with documents writes every picture nobody gave as text, in every field', async () => {
+  const result = await ask({ referenceGroups: groups });
+  assert.equal(result.summary, `S ${ESC}x](${EVIL})`);
+  assert.equal(result.preview, `P ${ESC}x](${EVIL})`);
+  assert.equal(JSON.stringify(result.suggestions.map(s => [s.task, s.contribution])), JSON.stringify([[`${ESC}x](${EVIL})`, `${ESC}x](${EVIL}) ![g](${GIVEN_URL})`]]));
+  assert.equal(result.visualReferences.map(v => v.title).join(), 'good,wiki');
+  const lines = result.detail.split('\n');
+  assert.equal(lines[0], `${ESC}e](${EVIL})`);
+  assert.equal(lines[1], `![g](${GIVEN_URL})`);
+  assert.equal(lines[2], `${ESC}s](${SEARCHED})`);
+  assert.equal(lines[3], `![w](${WIKI})`);
+  assert.equal(lines[4], `${ESC}x][r]`);
+  assert.equal(lines[5], `<​img src="${EVIL}">`);
+  assert.equal(lines[6], `<img src="${GIVEN_URL}">`);
+  assert.ok(lines[7].startsWith('[https://evil.example/?q=P'), 'a web wiki embed is a link');
+});
+
+test('a searched address of this web run is given', async () => {
+  const result = await ask({ referenceGroups: groups, researchMode: 'research', researchDepth: 'normal' });
+  assert.equal(result.detail.split('\n')[2], `![s](${SEARCHED})`);
+  assert.equal(result.detail.split('\n')[0], `${ESC}e](${EVIL})`);
+});
+
+test('a run without documents is not touched', async () => {
+  const result = await ask({});
+  assert.equal(result.summary, `S ![x](${EVIL})`);
+  assert.equal(result.detail.split('\n')[0], `![e](${EVIL})`);
+  assert.equal(result.visualReferences.length, 3);
+});

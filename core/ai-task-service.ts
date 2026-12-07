@@ -43,6 +43,7 @@ import {
 import { referenceTask } from "./steps/reference/step";
 import { taskResponseShape } from "./steps/task/schemas";
 import { openedUrlsFromEvents, searchedUrlsFromEvents, searchQueriesFromEvents } from "./argument-map/source-proof";
+import { guardGivenMedia, mediaGiven } from "../ai/markdown-neutralize";
 import { dropUnverifiedUrls, markedUrlsIn, markUnverifiedUrls, webUrlKey, webUrlsIn } from "./web-sources";
 import { attachFullText, fetchFullTexts, splitFullText, wantsFullText, type FetchFile } from "./full-text";
 import {
@@ -608,6 +609,30 @@ export class AiTaskService {
             dropped: Math.max(0, before - after)
           });
         }
+      }
+      // A run that held private documents never lets the model's picture address through unless the program gave it (see guardGivenMedia).
+      if (role === undefined && !input.countRepair && referenceGroups.some(group => group.documents.length)) {
+        const given = mediaGiven([
+          input.detail,
+          input.summary,
+          input.task,
+          input.userTexts,
+          input.sourceContext,
+          ...referenceGroups.flatMap(group => group.documents.map(document => document.content)),
+          webEnabled ? searchedUrlsFromEvents(webEvents).join("\n") : undefined
+        ]);
+        const guard = (text: string): string => guardGivenMedia(text, given);
+        result.detail = guard(result.detail);
+        result.summary = guard(result.summary);
+        if (result.preview !== undefined) result.preview = guard(result.preview);
+        result.suggestions = result.suggestions.map(item => ({
+          ...item,
+          task: guard(item.task),
+          contribution: guard(item.contribution)
+        }));
+        result.visualReferences = result.visualReferences.filter(item =>
+          guard(`![](${item.imageUrl})`).startsWith("!")
+        );
       }
       // After the count repair, so the repair never sees (or rewrites) the fetched text.
       // Every reader-facing reply passes here: a block the model wrote under the VAM label is never kept as the program's.

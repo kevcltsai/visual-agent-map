@@ -366,7 +366,11 @@ export async function verifySource(input: VerifySourceInput): Promise<SourceChec
   // Same protocol and port as asked; the host may only gain or lose one leading "www.".
   if (typeof response.url === "string" && response.url) {
     const final = allowedUrl(response.url);
-    const bare = (url: URL): string => url.hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+    const bare = (url: URL): string =>
+      url.hostname
+        .toLowerCase()
+        .replace(/\.$/, "")
+        .replace(/^www\./, "");
     if (!final || final.protocol !== asked.protocol || final.port !== asked.port || bare(final) !== bare(asked))
       return fail("rejected_url");
   }

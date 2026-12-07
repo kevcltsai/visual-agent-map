@@ -425,13 +425,15 @@ test('sources: the same with one source unreadable: the other sentence is still 
   assert.deepEqual(proofOf(h), { fixed: 1, unverified: 1, unreadable: 1, unchanged: 0, noSources: false });
 });
 
-test('sources: a source only in the list at the end backs a problem on a sentence that cites nothing; unreadable, it does not', async () => {
+test('sources: a sentence that cites nothing is not changed on a source that is only in the list at the end, read or not; no fix call is made', async () => {
   const detail = `### Background\n\n${OTHER}\n\n### Sources\n\n- [Tower survey](${SA})`;
   const script = { proof: () => proofReply(problem(OTHER, { sources: [SA] })), fix: () => fixOther() };
   const read = await sourced({ detail, script });
   await read.run();
-  assert.equal(proofOf(read).fixed, 1);
-  assert.ok((await read.note()).detail.includes(FIXED_OTHER));
+  assert.deepEqual([...read.asked], [SA], 'the proofreader still gets it');
+  assert.deepEqual(proofOf(read), { fixed: 0, unverified: 0, unreadable: 0, unchanged: 1, noSources: false });
+  assert.equal(read.log.fix.length, 0);
+  assert.equal(read.raw(), read.log.rawAtProof);
   const down = await sourced({ detail, script, down: [SA] });
   await down.run();
   assert.deepEqual(proofOf(down), { fixed: 0, unverified: 0, unreadable: 1, unchanged: 1, noSources: true });
@@ -533,6 +535,15 @@ test('sources top: the new text cites a footnote whose definition is in the old 
   assert.deepEqual([...h.asked], [SB]);
   assert.equal(proofOf(h).fixed, 1);
   assert.ok((await h.note()).detail.includes(old.replace('### Core conclusions\n\n', '')), 'the old text and its sources section are whole');
+});
+
+test('sources top: a summary that repeats a fact of the old text is not changed on the strength of a new source', async () => {
+  const h = await sourced({ detail: `### Core conclusions\n\n${OTHER} [b](${SB})`, script: { proof: () => proofReply(problem('AI summary', { chapter: 1, sources: [SB] })), fix: () => ({ edits: [{ id: 'C1', chapter: 1, quote: 'AI summary', replacement: 'Changed' }] }) } });
+  await h.repo.updateNote(h.node.path, { detail: `${OLD} [a](${SA})` });
+  await h.run({ request: { updateMode: 'top' } });
+  assert.deepEqual([proofOf(h).fixed, proofOf(h).unchanged], [0, 1]);
+  assert.equal((await h.note()).summary, 'AI summary');
+  assert.equal(h.raw(), h.log.rawAtProof);
 });
 
 // ---- every reported problem that was not fixed counts as unchanged ---------------------------------------------------------------

@@ -127,7 +127,7 @@ test('a footnote mark followed by a colon inside a sentence is a citation; only 
   assert.deepEqual(shortcut, { urls: [A], docs: [], unresolved: false }, 'a shortcut reference followed by a colon is a citation');
 });
 
-test('a consistency problem needs every citation of its line read completely; a line that cites nothing needs every source of the note', () => {
+test('a consistency problem needs every citation of its line read completely; a line that cites nothing is never changed for one', () => {
   const quote = 'It has 12 floors.';
   const cited = ['', `${quote} [a](${A})\n\nTwo plus two is five.`];
   const one = (sources, text = quote) => step.reviewNoteProof({ checks: [raw({ kind: 'consistency', quote: text, sources: [] })], prior: [] }, cited, sources, cite(cited));
@@ -136,9 +136,9 @@ test('a consistency problem needs every citation of its line read completely; a 
   assert.equal(one([status(A, 'unreadable')]).problems, 1);
   assert.equal(one([status(A, 'read')]).targets.length, 1, 'read completely, no named source needed');
   assert.equal(one([status(A, 'unreadable')], 'Two plus two is five.').targets.length, 0, 'cites nothing, a source was not read');
-  assert.equal(one([status(A, 'read')], 'Two plus two is five.').targets.length, 1, 'cites nothing, every source was read');
+  assert.equal(one([status(A, 'read')], 'Two plus two is five.').targets.length, 0, 'cites nothing, every source was read');
   const none = ['', 'Two plus two is five.'];
-  assert.equal(step.reviewNoteProof({ checks: [raw({ kind: 'consistency', quote: none[1], sources: [] })], prior: [] }, none, [], cite(none)).targets.length, 1, 'a note with no sources');
+  assert.equal(step.reviewNoteProof({ checks: [raw({ kind: 'consistency', quote: none[1], sources: [] })], prior: [] }, none, [], cite(none)).targets.length, 0, 'a note with no sources');
 });
 
 test('B1: a sentence of a readable source that the proofreader finds wrong is still a problem to fix; an unverifiable sentence only counts', () => {
@@ -161,10 +161,10 @@ test('rule 3: a cut source never backs a change; a problem must name a read sour
   assert.equal(review(raw({ quote: 'It has 12 floors.', sources: [A] }), [status(A, 'read')]).targets.length, 1);
   assert.equal(review(raw({ quote: 'It has 12 floors.', sources: [] }), [status(A, 'read')]).targets.length, 0, 'names no source');
   assert.equal(review(raw({ quote: 'Two plus two is five.', kind: 'consistency', sources: [] }), cut).targets.length, 0);
-  assert.equal(review(raw({ quote: 'Two plus two is five.', kind: 'consistency', sources: [] }), [status(A, 'read')]).targets.length, 1);
+  assert.equal(review(raw({ quote: 'It has 12 floors.', kind: 'consistency', sources: [] }), [status(A, 'read')]).targets.length, 1);
 });
 
-test('a line that cites nothing is not changed on the strength of another source while one of the note was not read', () => {
+test('a line that cites nothing is never changed for a fact or a contradiction, also when every source was read; its wording can be', () => {
   const claim = '勞保普通事故費率為 11.5%';
   const notes = [
     [`${claim}。`, `${claim}[^1]。\n\n舊費率見[^2]。`, 1],
@@ -178,26 +178,18 @@ test('a line that cites nothing is not changed on the strength of another source
     for (const kind of ['fact', 'number', 'citation', 'consistency']) {
       const of = first => step.reviewNoteProof({ checks: [raw({ kind, chapter, quote: claim, sources: [B] })], prior: [] }, parts, [status(A, first), status(B, 'read')], cite(parts));
       assert.deepEqual([of('unreadable').targets.length, of('unreadable').problems], [0, 1], `${kind}: ${body}`);
-      assert.equal(of('read').targets.length, 1, `${kind}, all read: ${body}`);
+      assert.deepEqual([of('read').targets.length, of('read').problems], [0, 1], `${kind}, all read: ${body}`);
     }
+    assert.equal(step.reviewNoteProof({ checks: [raw({ kind: 'fluency', chapter, quote: claim })], prior: [] }, parts, [], cite(parts)).targets.length, 1);
   }
 });
 
-test('a line that cites nothing is not changed while the note names a source nobody can open, or a given document is not linked', () => {
-  const claim = '普通事故費率為 11.5%。';
-  const of = (extra, { documents = [], list = '' } = {}) => {
-    const parts = [claim, `健保費率為 5.17%[^2]。\n${extra}`];
-    const notes = [claim, `${parts[1]}\n\n### 來源\n- ${B}\n${list}\n\n[^2]: ${B}\n[^1]: 工商時報引述勞保局（未取得原報導網址）`];
-    const citations = noteCitations({ parts, notes, lookup: notes, documents });
-    const one = kind => step.reviewNoteProof({ checks: [raw({ kind, chapter: 1, quote: claim, sources: [B] })], prior: [] }, parts, [status(B, 'read')], citations);
-    return [one('fact').targets.length, one('consistency').targets.length, one('fact').unreadable];
-  };
-  assert.deepEqual(of('第二句。'), [1, 1, 0], 'every source is known and read');
-  assert.deepEqual(of('費率為 11.5%[^1]。'), [0, 0, 1], 'a footnote with no address');
-  assert.deepEqual(of('費率為 11.5%[^9]。'), [0, 0, 1], 'a mark with no definition');
-  assert.deepEqual(of('第二句。', { list: '- 勞動基準法第 38 條' }), [0, 0, 1], 'an entry of the source list with no address');
-  assert.deepEqual(of('- 內文清單，不是來源'), [1, 1, 0], 'a list in the body is no source');
-  assert.deepEqual(of('第二句。', { documents: ['Refs/人資年報.md'] }), [0, 0, 0], 'a given document the note does not link to');
+test('a footnote nobody can open counts as a source that was not read; one that points to another footnote is no further source', () => {
+  const of = text => step.reviewNoteProof({ checks: [], prior: [] }, ['', text], [status(B, 'read')], cite(['', text])).unreadable;
+  assert.equal(of(`甲[^1]。\n\n[^1]: ${B}`), 0);
+  assert.equal(of(`甲[^1]。乙[^2]，丙[^2]。\n\n[^1]: ${B}\n[^2]: 工商時報引述勞保局（未取得原報導網址）`), 1);
+  assert.equal(of(`甲[^1]。乙[^9]。\n\n[^1]: ${B}`), 1, 'no definition');
+  assert.equal(of(`甲[^1]。乙[^13]。\n\n[^1]: ${B}\n[^13]: 同[^1]，第4條`), 0);
 });
 
 test('every problem and every unverifiable item of the reply is counted, also the ones the program throws out', () => {

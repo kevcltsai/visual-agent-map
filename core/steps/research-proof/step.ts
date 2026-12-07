@@ -167,8 +167,8 @@ const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
  * - a fact, number or citation problem needs a reply that names at least one source, every source it names and every citation of the
  *   sentence (resolved) read completely; a cut source never backs a change. A name is a source's id (S1, S2, …) or its address
  *   (compared in the form `safeHref` gives); a name that matches no source blocks.
- * - a line that cites nothing (the summary, a callout, a list under a cited sentence) can rest on any source of the note, so there every
- *   source of the note must be known and read completely (`NoteCitations.complete`).
+ * - a line that cites nothing (the summary, a callout, a list under a cited sentence) is never changed for these or for a contradiction:
+ *   nothing shows which source it rests on, and that one may not have been read (or, for `top`, is in the old text).
  * - a consistency problem needs the same, but no named source.
  * - a fluency problem needs none.
  * An unverifiable check changes nothing; it is only counted.
@@ -204,7 +204,8 @@ export function reviewNoteProof(
     );
     const evidence =
       !cited.unresolved &&
-      (resolved.length ? resolved.every(backs) : citations.complete && sources.every(backs)) &&
+      resolved.length > 0 &&
+      resolved.every(backs) &&
       (check.kind === "consistency" || (named.length > 0 && named.every(backs)));
     if (evidence) kept.push({ check, verdict: "problem" });
   }

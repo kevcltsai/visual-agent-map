@@ -2,15 +2,12 @@
  * The image root: one ordinary topic that stands for an annotated picture (`AnnotatedImageItem.topicId`). Its children are
  * the picture's parts. Pure: no DOM, no view, no obsidian. A map without `topicId` is never touched by anything here.
  */
-import { CARD_WIDTH, CARD_WIDTH_MAX, CARD_WIDTH_MIN } from "../../map-graph";
 import { isAnnotatedImage, type AnchorRelation, type AnnotatedImageItem, type CanvasItem } from "./canvas-items";
 
 /** The root card sits as a one-line title bar of this height (px) on the picture's top edge. The mockup may change it. */
 export const IMAGE_ROOT_BAR_HEIGHT = 44;
 /** Where the bar stands: directly above the picture's top edge, so it lies inside the ring margin and no slot needs to move. */
 export const IMAGE_ROOT_BAR_PLACEMENT = "above-top-edge" as const;
-/** The longest a bar can be: a card's stored width has this maximum (it is 560, a 720 picture is wider), so a wider picture gets a centred bar. */
-export const IMAGE_ROOT_BAR_MAX_WIDTH = CARD_WIDTH_MAX;
 
 type NodeRef = { id: string; parentId: string | null };
 
@@ -32,6 +29,22 @@ export function imageRoots(items: readonly CanvasItem[], nodes: readonly { id: s
   return out;
 }
 
+/** Root topic id -> its picture, built once: a pass over every card asks this map instead of scanning the nodes for each card. Empty when no image has a `topicId`. */
+export function imageRootIndex(
+  items: readonly CanvasItem[],
+  nodes: readonly { id: string }[]
+): Map<string, AnnotatedImageItem> {
+  const roots = imageRoots(items, nodes);
+  const out = new Map<string, AnnotatedImageItem>();
+  if (!roots.size) return out;
+  for (const item of items) {
+    if (!isAnnotatedImage(item)) continue;
+    const rootId = roots.get(item.id);
+    if (rootId !== undefined) out.set(rootId, item);
+  }
+  return out;
+}
+
 /** The picture this topic is the root of, or undefined. */
 export function imageOfRoot(
   items: readonly CanvasItem[],
@@ -43,26 +56,20 @@ export function imageOfRoot(
   return undefined;
 }
 
-/** The root card's rect for a picture: width of the picture (at most the card maximum, at least the minimum; narrower ones are centred), height {@link IMAGE_ROOT_BAR_HEIGHT}, above the top edge. */
+/** The root card's rect for a picture: exactly the picture's width, {@link IMAGE_ROOT_BAR_HEIGHT} high, directly above its top edge. Nothing is clamped: the card's stored width limits do not apply (no width is stored). */
 export function imageRootBar(image: { x: number; y: number; w: number }): {
   x: number;
   y: number;
   width: number;
   height: number;
 } {
-  const width = Math.min(CARD_WIDTH_MAX, Math.max(CARD_WIDTH_MIN, Math.round(image.w)));
-  return {
-    x: Math.round(image.x + (image.w - width) / 2),
-    y: Math.round(image.y) - IMAGE_ROOT_BAR_HEIGHT,
-    width,
-    height: IMAGE_ROOT_BAR_HEIGHT
-  };
+  return { x: image.x, y: image.y - IMAGE_ROOT_BAR_HEIGHT, width: image.w, height: IMAGE_ROOT_BAR_HEIGHT };
 }
 
 /**
- * The nodes with every image root's card moved onto its picture (position and width; the width key is left out when it is the
- * standard one, as the map stores it). `only` limits it to those pictures. Returns the same array when nothing moves, and
- * never changes a node that is not a root, so a map without `topicId` comes back untouched.
+ * The nodes with every image root's card moved onto its picture (position only: the bar's width is the picture's, so no width
+ * is stored on an image root and a stored one is dropped). `only` limits it to those pictures. Returns the same array when
+ * nothing changes, and never changes a node that is not a root, so a map without `topicId` comes back untouched.
  */
 export function dockImageRoots<N extends { id: string; x: number; y: number; width?: number }>(
   nodes: readonly N[],
@@ -71,7 +78,7 @@ export function dockImageRoots<N extends { id: string; x: number; y: number; wid
 ): N[] {
   const roots = imageRoots(items, nodes);
   if (!roots.size) return nodes as N[];
-  const docked = new Map<string, { x: number; y: number; width: number }>();
+  const docked = new Map<string, { x: number; y: number }>();
   for (const item of items) {
     if (!isAnnotatedImage(item) || (only && !only.has(item.id))) continue;
     const rootId = roots.get(item.id);
@@ -81,12 +88,11 @@ export function dockImageRoots<N extends { id: string; x: number; y: number; wid
   const out = nodes.map(node => {
     const bar = docked.get(node.id);
     if (!bar) return node;
-    const width = bar.width === CARD_WIDTH ? undefined : bar.width;
-    if (node.x === bar.x && node.y === bar.y && node.width === width) return node;
+    if (node.x === bar.x && node.y === bar.y && node.width === undefined) return node;
     changed = true;
     const { width: _old, ...rest } = node;
     void _old;
-    return { ...rest, x: bar.x, y: bar.y, ...(width !== undefined ? { width } : {}) } as N;
+    return { ...rest, x: bar.x, y: bar.y } as N;
   });
   return changed ? out : (nodes as N[]);
 }

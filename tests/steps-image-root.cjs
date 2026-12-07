@@ -137,25 +137,21 @@ test('CE4: duplicating a map points topicId at the copied topic and the picture 
   assert.equal((await repo.readMap(mapPath)).canvasItems[0].topicId, r.id, 'the source is not changed');
 });
 
-test('docking: the root card takes the picture width, sits on its top edge, and is centred when the picture is wider than a card can be', () => {
+test('docking: the root card is exactly the picture wide and sits on its top edge; no width is stored (the rule changed in A2a: A1 clamped it to 560 and stored a width)', () => {
   const image = pic({ x: 100, y: 300, w: 720 });
-  const bar = ir.imageRootBar(image);
-  assert.equal(bar.height, ir.IMAGE_ROOT_BAR_HEIGHT);
-  assert.equal(bar.width, graph.CARD_WIDTH_MAX, 'a card is at most 560 wide: a 720 picture gets a centred bar');
-  assert.equal(bar.x, 100 + (720 - 560) / 2);
-  assert.equal(bar.y, 300 - ir.IMAGE_ROOT_BAR_HEIGHT);
+  assert.deepEqual(plain(ir.imageRootBar(image)), { x: 100, y: 300 - ir.IMAGE_ROOT_BAR_HEIGHT, width: 720, height: 44 });
+  assert.equal(ir.IMAGE_ROOT_BAR_HEIGHT, 44);
   assert.ok(ir.IMAGE_ROOT_BAR_HEIGHT < ring.RING_MARGIN, 'the bar stays inside the ring margin, so no slot moves');
-  const mid = ir.imageRootBar(pic({ x: 10, w: 400 }));
-  assert.deepEqual([mid.x, mid.width], [10, 400]);
-  const narrow = ir.imageRootBar(pic({ x: 10, w: 100 }));
-  assert.deepEqual([narrow.x, narrow.width], [-40, graph.CARD_WIDTH_MIN], 'a narrow picture still gets the minimum card width');
+  assert.deepEqual(plain(ir.imageRootBar(pic({ x: 10, y: 5.5, w: 400 }))), { x: 10, y: 5.5 - 44, width: 400, height: 44 });
+  assert.deepEqual(plain(ir.imageRootBar(pic({ x: 10, w: 200 }))), { x: 10, y: 256, width: 200, height: 44 }, 'a narrow picture gets a narrow bar, not the card minimum');
   const { nodes, items } = rooted();
   const docked = ir.dockImageRoots(deepFreeze(plain(nodes)), items);
   const root = docked.find(n => n.id === 'root');
-  assert.deepEqual([root.x, root.y, root.width], [bar.x, bar.y, 560]);
+  assert.deepEqual([root.x, root.y], [100, 256]);
+  assert.equal('width' in root, false, 'no width is stored on an image root');
   assert.deepEqual(plain(docked.filter(n => n.id !== 'root')), plain(nodes.filter(n => n.id !== 'root')), 'other cards are untouched');
-  const std = ir.dockImageRoots([node('root')], [pic({ topicId: 'root', w: CARD_STD() })]);
-  assert.equal('width' in std[0], false, 'the standard width is not stored');
+  const stored = ir.dockImageRoots([node('root', null, { x: 100, y: 256, width: 560 })], [pic({ topicId: 'root' })]);
+  assert.equal('width' in stored[0], false, 'a width that an older docking stored is dropped');
   const again = ir.dockImageRoots(docked, items);
   assert.equal(again, docked, 'docking an already docked root changes nothing');
 });
@@ -174,7 +170,7 @@ test('layout: solving the rings docks the root, puts the parts around the pictur
   const state = (n, id, at) => ({ id, x: n.x, y: n.y, w: 280, h: 120, anchorX: at[0], anchorY: at[1] });
   const violations = ring.ringViolations(image, [state(cards[0], 'p1', [0.2, 0.3]), state(cards[1], 'p2', [0.8, 0.3]), state(cards[2], 'p3', [0.5, 1])], { memberCount: 3 });
   assert.deepEqual(plain(violations).filter(v => v.code !== 'pairing'), []);
-  const barRect = { x: root.x, y: root.y, w: root.width, h: ir.IMAGE_ROOT_BAR_HEIGHT };
+  const barRect = { x: root.x, y: root.y, w: image.w, h: ir.IMAGE_ROOT_BAR_HEIGHT };
   for (const c of cards) assert.ok(!(c.x < barRect.x + barRect.w && barRect.x < c.x + 280 && c.y < barRect.y + barRect.h && barRect.y < c.y + 120), `${c.id} is clear of the bar`);
   assert.deepEqual(plain(out.nodes.filter(n => ['top', 'c1'].includes(n.id))), plain(nodes.filter(n => ['top', 'c1'].includes(n.id))), 'the tree stays put');
 });
@@ -287,4 +283,11 @@ test('anchor context: an image with a root is captioned by the root title; witho
   assert.match(without, /網路圖片：back muscles/);
   const blank = ac.anchorContextFor([pic({ ...base, topicId: 'gone' })], 't1', titleOf, 'zh-TW');
   assert.match(blank, /網路圖片：back muscles/, 'an unknown or untitled root falls back to the note');
+});
+
+test('A2a: imageRootIndex gives root id -> picture once; a map without topicId gives an empty index', () => {
+  const { nodes, items } = rooted();
+  assert.deepEqual([...ir.imageRootIndex(items, nodes)].map(([k, v]) => [k, v.id]), [['root', 'g1']]);
+  assert.equal(ir.imageRootIndex([pic()], nodes).size, 0);
+  assert.equal(ir.imageRootIndex([pic({ topicId: 'gone' })], nodes).size, 0, 'a topic that does not exist is no root');
 });

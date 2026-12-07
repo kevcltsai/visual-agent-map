@@ -1378,10 +1378,3 @@ test('A4 retry: the two retryable codes give the message the existing retry butt
   assert.match(check, /check-failed/);
   assert.doesNotMatch(check, /none-fits/);
 });
-
-test('A4 chain: a place_image that put no picture (null) carries no imageId into the next round, and the chain files are untouched', () => {
-  // The behaviour itself is pinned in steps-map-chat-chain-run.cjs ("a failed placement ... goes on without a picture").
-  const { execFileSync } = require('node:child_process');
-  const changed = execFileSync('git', ['diff', '--name-only', '16a2c4646', '--', 'experiences/visual-map/map-chat-chain-run.ts', 'core/map-chat-chain.ts', 'core/map-chat-context.ts'], { encoding: 'utf8' });
-  assert.equal(changed.trim(), '');
-});

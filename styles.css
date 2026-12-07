@@ -149,6 +149,15 @@
 .vam-view .vam-annotated-count { flex: none; color: var(--text-muted); }
 .vam-view button.vam-annotated-showall { flex: none; height: auto; padding: 0 6px; font-size: var(--font-ui-smaller); line-height: 1.4; color: var(--interactive-accent); background: transparent; border: 1px solid var(--interactive-accent); border-radius: 4px; box-shadow: none; cursor: pointer; }
 .vam-view button.vam-annotated-showall:hover { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
+/* An image root (the picture's topic): its card is the picture's one-line title bar, as wide as the picture, standing on its top edge. Written under .vam-view so the share viewer's stylesheet does not pick it up. The card keeps its own states (selected, running, error, locked) from the .vam-node rules. */
+.vam-view .vam-node.is-image-root { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; border-radius: 8px 8px 0 0; font-weight: 650; }
+.vam-view .vam-node.is-image-root > .vam-card-title { order: 0; flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.vam-view .vam-node.is-image-root > .vam-node-header { order: 1; flex: none; flex-wrap: nowrap; }
+.vam-view .vam-node.is-image-root > .vam-annotated-count { order: 2; flex: none; font-size: var(--font-ui-smaller); font-weight: 400; color: var(--text-muted); white-space: nowrap; }
+.vam-view .vam-node.is-image-root > button.vam-annotated-showall { order: 3; }
+.vam-view .vam-node.is-image-root > :is(p, ul, details, .vam-card-cover, .vam-card-side, .vam-card-loading-bars, .vam-tree-kind-label, .vam-card-fade, .vam-card-more, .vam-card-resize, .vam-card-resize-y, .vam-card-resize-corner) { display: none; }
+/* The line from a picture to a part of its root that has no anchor. */
+.vam-view .vam-edges .vam-image-part-line { stroke-dasharray: 6 5; }
 .vam-menu-subtitle { display: block; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .vam-annotated-note-hint { margin: 8px 0 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-annotated-note-input { width: 100%; }

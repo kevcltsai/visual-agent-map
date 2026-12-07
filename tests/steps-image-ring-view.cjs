@@ -464,3 +464,34 @@ test('B1: with two existing topics linked to the picture, solving the ring again
   for (let a = 0; a < rects.length; a++) for (let b = a + 1; b < rects.length; b++) assert.equal(hit(rects[a], rects[b]), false, `${rects[a].id}|${rects[b].id}`);
   for (const r of rects) assert.equal(hit(r, imageOf(map)), false, `${r.id} is clear of the picture`);
 });
+
+// ---- Image root (A2a): the root card is the picture's 44 px bar; layout and obstacles see it as that box --------------------
+test('image root: a root topic is the bar of its picture for every box taken (720 and 200 wide), other cards keep their stored box', () => {
+  for (const w of [720, 200]) {
+    const map = doc([node('r', null, 0, 0), node('root', 'r', 9, 9, { width: 560 }), node('p1', 'root', 900, 40)], [picture([['a1', 'p1', [0.5, 0.5]]], { topicId: 'root', x: 400, y: 300, w })]);
+    const view = bare(map, { root: 999, p1: 120 });
+    assert.deepEqual(plain(view.topicBox(map.nodes[1])), { x: 400, y: 256, w, h: 44 }, `${w}: stored position, width and measured height do not count`);
+    assert.deepEqual(plain(view.topicBox(map.nodes[2])), { x: 900, y: 40, w: 280, h: 120 });
+    assert.equal(view.imageRootBox('p1'), undefined);
+  }
+});
+
+test('image root: a map without topicId gives every card its stored box, as before', () => {
+  const map = doc(tree(), [picture(RING)]);
+  const view = bare(map);
+  for (const n of map.nodes) assert.deepEqual(plain(view.topicBox(n)), { x: n.x, y: n.y, w: 280, h: 120 });
+});
+
+test('image root: a pass over every card looks the roots up once, not once per card', () => {
+  const nodes = [node('r', null, 0, 0), node('root', 'r', 0, 0)];
+  for (let i = 0; i < 40; i++) nodes.push(node(`n${i}`, 'r', 900 + i, 40));
+  const map = doc(nodes, [picture([['a1', 'n0', [0.5, 0.5]]], { topicId: 'root' })]);
+  const view = bare(map);
+  let lookups = 0;
+  const rootsOf = view.rootsOf.bind(view);
+  view.rootsOf = (...args) => { lookups++; return rootsOf(...args); };
+  const obstacles = view.ringObstacles(map, 'img', new Set());
+  assert.equal(obstacles.length, 42);
+  assert.ok(obstacles.some(o => o.h === 44 && o.w === 720), 'the bar is an obstacle at its own size');
+  assert.equal(lookups, 1);
+});

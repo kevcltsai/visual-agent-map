@@ -306,7 +306,7 @@ import { needsReadBack, UnsyncedPaths } from "../../core/sync-scope";
 import { chainRebase, type RenamePair } from "../../core/rename-batch";
 import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle, uniqueDefaultName } from "../../core/default-names";
 import { titleProblemText } from "../../ui/modals/title-check";
-import { sanitizeGeneratedTitle } from "../../core/title-safety";
+import { sanitizeGeneratedTitle, sanitizeModelTitle } from "../../core/title-safety";
 import { activeTitleSuggestion, type StoredTitleSuggestion } from "../../core/title-suggestion";
 import {
   buildComparisonTable,
@@ -1670,7 +1670,7 @@ export class VisualAgentMapView extends ItemView {
     createLivingNode: (parent, action, rebuild, current, allowSource) =>
       this.createNode(
         parent,
-        action.title,
+        sanitizeModelTitle(action.title),
         rebuild,
         false,
         action.topicKind ?? "topic",

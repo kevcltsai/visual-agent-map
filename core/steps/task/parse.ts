@@ -8,7 +8,7 @@ import type {
   ArgumentEvidenceItem,
   ArgumentEvidenceSecond
 } from "../../../ai/types";
-import { sanitizeGeneratedTitle } from "../../title-safety";
+import { sanitizeModelTitle } from "../../title-safety";
 import { foldText, QUOTE_MAX, QUOTE_MIN } from "../../argument-map/source-proof";
 import { readTitleSuggestionReply } from "../../title-suggestion";
 import { t, type ContentLanguage, translateNote } from "../../../i18n";
@@ -205,7 +205,7 @@ function parseTreeProposals(value: unknown): TreeProposalDraft[] {
     const reason = oneLineText(entry.reason, PROPOSAL_REASON_CHARS);
     if (typeof kind !== "string" || !PROPOSAL_KINDS.includes(kind) || !reason) continue;
     const titles = (Array.isArray(entry.titles) ? (entry.titles as unknown[]) : [])
-      .map(title => sanitizeGeneratedTitle(oneLineText(title, PROPOSAL_TITLE_CHARS)))
+      .map(title => sanitizeModelTitle(oneLineText(title, PROPOSAL_TITLE_CHARS)))
       .filter(Boolean);
     drafts.push({
       kind: kind as TreeProposalDraft["kind"],

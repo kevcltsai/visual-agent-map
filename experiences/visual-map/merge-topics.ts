@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { descendants, inheritModel, type MapNode } from "../../map-model";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import { titleProblemText } from "../../ui/modals/title-check";
-import { sanitizeGeneratedTitle } from "../../core/title-safety";
+import { sanitizeGeneratedTitle, sanitizeModelTitle } from "../../core/title-safety";
 import { bodyStateRaw, readBodyRecord, stampDetail, stampRaw } from "../../core/book-pipeline/body-integrity";
 import type { TopicColor, TopicStyle } from "../../topic-colors";
 import type { TopicMarker } from "../../topic-markers";
@@ -152,7 +152,7 @@ export const MERGE_TITLE_MAX = 60;
  * wrapping quotes. A missing, blank or over-long title falls back to `fallback` (the first source card's title).
  */
 export function mergeTitleFromResult(result: { suggestions?: { title?: string }[] }, fallback: string): string {
-  const raw = sanitizeGeneratedTitle(result.suggestions?.[0]?.title ?? "")
+  const raw = sanitizeModelTitle(result.suggestions?.[0]?.title ?? "")
     .replace(/\s+/g, " ")
     .trim();
   const name = raw.replace(/^["'“”‘’「」『』]+|["'“”‘’「」『』]+$/g, "").trim();

@@ -2,6 +2,7 @@ import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
 import { chapterLength, type LengthUnit } from "../../book-pipeline/settings";
 import { noteNumbers, numberTokens, linksOf } from "../../evidence-tokens";
+import { neutralizeAiMarkdown } from "../../../ai/markdown-neutralize";
 import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import type { FigureCode } from "../../book-pipeline/figure-spec";
@@ -193,6 +194,9 @@ export const FIGURE_RETOLD_MAX = 0.5;
 const BLOCK_SYNTAX = /^(?:\s{4,}|\t|[#>|]|[-*+]\s|\d+[.)]\s|(?:`{3,}|~{3,}))/;
 /** A text that must not reach the note: block syntax, a fence, an image, HTML, a hidden comment or marker, or a callout line. */
 function unsafeText(text: string): boolean {
+  // The shared guard (inline queries, Templater tags, active HTML, address-loading math commands): anything it would change is refused.
+  const plain = text.replace(/\r\n?/g, "\n");
+  if (neutralizeAiMarkdown(plain) !== plain) return true;
   if (/[〔〕]|%%|<!--|!\[|<\s*[A-Za-z/!]|```|~~~/.test(text)) return true;
   return text.split(/\r?\n/).some(line => BLOCK_SYNTAX.test(line));
 }
@@ -256,7 +260,7 @@ export function checkComposedBlocks(
       continue;
     }
     const text = block.text.replace(/\r\n?/g, "\n").trim();
-    if (!text || unsafeText(text)) {
+    if (!text || unsafeText(text) || unsafeText(block.title)) {
       reject("unsafe_text");
       continue;
     }

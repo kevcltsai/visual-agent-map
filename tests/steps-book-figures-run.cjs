@@ -129,3 +129,16 @@ test('render: the prompt carries the draft, the points and the rule that the tex
   const again = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections, points: [], slots: [], ceiling: 400, unit: '字', again: { from: ['為什麼有效'], problems: [{ from: '為什麼有效', code: 'too_long' }] } });
   assert.match(again, /second try/); assert.ok(!again.includes('轉盤實驗'), 'only the asked sections are shown'); assert.match(again, /too_long/);
 });
+
+test('check: text or title that the shared markdown guard would change is refused (inline queries, Templater, address-loading math)', () => {
+  const bad = ['`= this.file.name` 之後', '`$= dv.pages()` 之後', '<% tp.file.title %> 之後', '公式 $\\style{background:url(https://e.com/x)}{x}$ 之後', '公式 $\\mmlToken{mi}{x}$ 之後'];
+  for (const text of bad) {
+    assert.deepEqual(codes([block({ text })]), ['unsafe_text'], 'text: ' + text);
+    assert.deepEqual(codes([block({ title: text })]), ['unsafe_text'], 'title: ' + text);
+  }
+});
+
+test('check: ordinary prose with inline code, a link, a footnote and a plain formula still passes; CRLF is not a change', () => {
+  const text = '呼叫 `anchor()` 後，見 [來源](https://example.org/anchor)[^1]，式子 $a+b=c$ 說明起點。\r\n第二段。';
+  assert.deepEqual(check([block({ text })]).rejected, []);
+});

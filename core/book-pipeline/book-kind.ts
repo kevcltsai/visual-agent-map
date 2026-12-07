@@ -1,0 +1,57 @@
+/**
+ * The kind of a book: 插圖書 (illustrated, today's book and the default), 圖解書 (figures: a figure explains each point, the text is short)
+ * and 圖集 (atlas: pictures are found, looked at together, culled and put in order before the author writes). Pure: no vault, no UI.
+ *
+ * Stored as root `book-kind: figures | atlas` (absent = illustrated; any other value reads as illustrated and never breaks a run) and
+ * kept with a run as `bookPipeline.kind` (absent = illustrated). Every number below is a starting value with no evidence behind it.
+ */
+
+export type BookKind = "illustrated" | "figures" | "atlas";
+/** The kinds the root and a run store (illustrated is the absence of the key). */
+export type StoredBookKind = Exclude<BookKind, "illustrated">;
+
+export const BOOK_KINDS: readonly BookKind[] = ["illustrated", "figures", "atlas"];
+
+export function isStoredBookKind(value: unknown): value is StoredBookKind {
+  return value === "figures" || value === "atlas";
+}
+
+/** The kind of a stored value (a root's `book-kind` or a run's `kind`): anything but a known non-default kind is illustrated. */
+export function bookKindOf(value: unknown): BookKind {
+  return isStoredBookKind(value) ? value : "illustrated";
+}
+
+/** The root's kind. */
+export function readBookKind(fm: Record<string, unknown>): BookKind {
+  return bookKindOf(fm["book-kind"]);
+}
+
+/** Illustrated removes the key. */
+export function bookKindFrontmatter(kind: BookKind): Record<string, string | null> {
+  return { "book-kind": isStoredBookKind(kind) ? kind : null };
+}
+
+export interface BookKindProfile {
+  /** The share of a card's text ceiling its author text may use (the rest of the reading time is for looking). Starting value, no evidence. */
+  textShare: number;
+  /** Pictures per card when the owner set no picture count: "role" = today's rule per card role; "point" = one per planned point; a range = plan `plan`, keep `keep`. */
+  pictures: "role" | "point" | { plan: number; keepMin: number; keepMax: number };
+  /** Fewest usable pictures (figures: drawn figures) a chapter needs to be made in its own kind; below it the chapter is made the illustrated way. */
+  fewestUsable: number;
+  /** AI calls one chapter adds on top of the illustrated chapter (atlas: the contact sheet and the cover's own search; figures: the one re-ask). */
+  extraCalls: number;
+}
+
+export const BOOK_KIND_PROFILE: Readonly<Record<BookKind, BookKindProfile>> = {
+  illustrated: { textShare: 1, pictures: "role", fewestUsable: 0, extraCalls: 0 },
+  figures: { textShare: 0.5, pictures: "point", fewestUsable: 1, extraCalls: 1 },
+  atlas: { textShare: 0.2, pictures: { plan: 12, keepMin: 5, keepMax: 10 }, fewestUsable: 3, extraCalls: 3 }
+};
+
+export const bookKindProfile = (kind: BookKind): BookKindProfile => BOOK_KIND_PROFILE[kind];
+
+/** A card's text ceiling in this kind. Illustrated returns it unchanged (no rounding), the others round down to a whole unit. */
+export function kindTextCeiling(kind: BookKind, ceiling: number): number {
+  const share = BOOK_KIND_PROFILE[kind].textShare;
+  return share === 1 ? ceiling : Math.floor(ceiling * share);
+}

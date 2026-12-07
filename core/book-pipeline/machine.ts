@@ -31,6 +31,7 @@ import {
   type PipelineStep
 } from "./model";
 import { aiProofKey } from "./ai-proof";
+import { isStoredBookKind, type BookKind } from "./book-kind";
 
 export type PipelineStepKind = "global" | PipelineStep;
 
@@ -109,6 +110,8 @@ export function newBookPipeline(input: {
   trial?: readonly string[];
   /** The book's length plan (reading time first); absent = a run with the per-chapter range. */
   lengthPlan?: BookLengthPlan;
+  /** The book's kind (root `book-kind`); absent or illustrated writes no field. */
+  kind?: BookKind;
 }): BookPipelineData {
   if (!input.order.length) throw new Error("empty order");
   if (input.order.includes("global")) throw new Error("reserved node id");
@@ -120,6 +123,7 @@ export function newBookPipeline(input: {
     order: [...input.order],
     accepted: [...input.order],
     ...(input.lengthPlan ? { lengthPlan: { ...input.lengthPlan, weights: { ...input.lengthPlan.weights } } } : {}),
+    ...(isStoredBookKind(input.kind) ? { kind: input.kind } : {}),
     ...(input.chapters && Object.keys(input.chapters).length ? { chapters: { ...input.chapters } } : {}),
     globalPlanned: false,
     attempts: { global: 0 },

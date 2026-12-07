@@ -27,12 +27,12 @@ const FENCE_OPEN = new RegExp(`^${FENCE_PREFIX}(\`{3,}|~{3,})`);
 const FENCE_CLOSE = new RegExp(`^${FENCE_PREFIX}(\`{3,}|~{3,})[ \\t]*$`);
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
 const FOOTNOTE_DEFINITION = /^[ \t]{0,3}\[\^[^\]\s]+\]:/;
-/** A line that holds `[^x]:` anywhere is protected whole (a definition in a list item or after other text too). */
+/** A line that holds `[^x]:` anywhere, or `$$`, is protected whole: a definition in a list item or after other text, a math block mark. */
 const FOOTNOTE_DEFINITION_ANYWHERE = /\[\^[^\]\s]+\]:/;
 const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-{2,})[ \t]*$/;
 const RULE_LINE = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const PLAIN_TEXT_LINE = /^(?![ \t]*(?:>|\||[-*+][ \t]|\d{1,9}[.)][ \t]|$))/;
-const FOOTNOTE_DEFINITION_HEAD = /\[\^[^\]\s]+\]:/g;
+const FOOTNOTE_DEFINITION_HEAD = new RegExp(FOOTNOTE_DEFINITION_ANYWHERE.source, "g");
 const LINKED_PARAGRAPH = /\]\(|\]:|<[A-Za-z/]|\/\/|www\.|(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:(?=\S)/i;
 const INLINE_CODE = /(`+)(?!`)(?:(?!\1)[^\n])+?(?<!`)\1(?!`)/g;
 /** The headings the product writes for the Sources, the update log and the research notes (lower-cased, whole heading). */
@@ -51,7 +51,7 @@ const headingKey = (value: string): string => value.trim().toLocaleLowerCase();
 interface FieldScan {
   /** Character ranges [start, end) a replacement may not touch (headings, code, footnote definitions, sources, log, inline code, embeds). */
   guarded: Array<[number, number]>;
-  /** The text of every line that is part of the note's structure, in order: a change that alters this list is refused. */
+  /** The text of every line that is part of the note's structure (and every line with `%%`), in order: a change that alters this list is refused. */
   structure: string[];
   /** The text of every guarded paragraph (one that holds a link, an address or a tag), in order: a change to this list is refused. */
   linked: string[];
@@ -125,7 +125,7 @@ export function scanProofText(source: string, sectionNames: readonly string[] = 
       } else if (FOOTNOTE_DEFINITION.test(line)) {
         structural = true;
         footnote = true;
-      } else if (FOOTNOTE_DEFINITION_ANYWHERE.test(line)) {
+      } else if (FOOTNOTE_DEFINITION_ANYWHERE.test(line) || line.includes("$$")) {
         structural = true;
         footnote = false;
       } else if (footnote && /^(?:[ \t]{2,}|\t)\S/.test(line)) {
@@ -146,6 +146,8 @@ export function scanProofText(source: string, sectionNames: readonly string[] = 
       guarded.push([start, lines[index].end]);
       structure.push(line);
     } else {
+      // A line with a comment mark is not guarded (its text may be read) but no change to it is accepted.
+      if (line.includes("%%")) structure.push(line);
       for (const match of [...line.matchAll(INLINE_CODE), ...line.matchAll(EMBED)])
         guarded.push([start + (match.index ?? 0), start + (match.index ?? 0) + match[0].length]);
     }
@@ -162,7 +164,10 @@ export function scanProofText(source: string, sectionNames: readonly string[] = 
   };
   for (const { start, end, line } of lines) {
     if (!line.trim()) closeParagraph();
-    else if (paragraph) Object.assign(paragraph, { end, text: [...paragraph.text, line] });
+    else if (paragraph) {
+      paragraph.end = end;
+      paragraph.text.push(line);
+    }
     else paragraph = { start, end, text: [line] };
   }
   closeParagraph();
@@ -301,12 +306,13 @@ export interface ProofCardChange {
 }
 /**
  * What one applied edit did, taken from the real text before and after (never from the model's `message`): the wiring stage
- * shows it to the user. `before` and `after` are the whole sentence or table row around the edit. `footnote`: the old passage
- * had no footnote mark (`none`), had one that the new passage dropped (`dropped`), or kept it while the claim changed (`kept`).
+ * shows it to the user. `before` and `after` are the whole sentence or table row around the edit, untrimmed; edits whose
+ * sentences meet are one entry. `footnote`: the old passage had no footnote mark (`none`), had one that the new passage
+ * dropped (`dropped`), or kept it while the claim changed (`kept`).
  */
 export interface ProofAppliedEdit {
-  /** The index of the issue in the reply. */
-  issueIndex: number;
+  /** The indexes of the issues in the reply that this entry shows (more than one when their edits share a sentence), ascending. */
+  issueIndexes: number[];
   card: string;
   field: ProofField;
   before: string;
@@ -324,31 +330,42 @@ export interface ProofCheckResult {
 export type ProofCurrentTexts = ReadonlyMap<string, { summary: string; detail: string }>;
 
 const SENTENCE_END = /[。！？!?；;]/;
-/** The whole sentence (or table row, or line) around `start`–`end` of a text, trimmed. */
-function passageAround(text: string, start: number, end: number): string {
+const FOOTNOTE_MARK_AT = /\[\^[^\]\s]+\]/y;
+/** The window [from, to) of the whole sentence (or table row, or line) around `start`–`end`; marks right after a sentence end go with that sentence. */
+function windowAround(text: string, start: number, end: number): [number, number] {
   const isEnd = (at: number): boolean =>
     SENTENCE_END.test(text[at]) || (text[at] === "." && (at + 1 >= text.length || /\s/.test(text[at + 1])));
   const lineStartOf = (at: number): number => (at <= 0 ? 0 : text.lastIndexOf("\n", at - 1) + 1);
   const lineEndOf = (at: number): number => (text.indexOf("\n", at) < 0 ? text.length : text.indexOf("\n", at));
   const isRow = (at: number): boolean => /^[ \t]*\|/.test(text.slice(lineStartOf(at), lineEndOf(at)));
+  const afterMarks = (from: number, limit: number): number => {
+    let at = from;
+    for (;;) {
+      FOOTNOTE_MARK_AT.lastIndex = at;
+      const mark = FOOTNOTE_MARK_AT.exec(text);
+      if (!mark || at + mark[0].length > limit) return at;
+      at += mark[0].length;
+    }
+  };
   let from = lineStartOf(start);
   if (!isRow(start))
     for (let at = start - 1; at >= from; at--)
       if (isEnd(at)) {
-        from = at + 1;
+        from = afterMarks(at + 1, start);
         break;
       }
   let to = lineEndOf(end);
   if (!isRow(end)) {
-    if (end > start && end - 1 >= from && isEnd(end - 1)) to = end;
+    if (end > start && end - 1 >= from && isEnd(end - 1)) to = afterMarks(end, to);
     else
       for (let at = end; at < to; at++)
         if (isEnd(at)) {
-          to = at + 1;
+          to = afterMarks(at + 1, to);
           break;
         }
   }
-  return text.slice(from, to).trim();
+  if (to > end && text[to - 1] === "\r") to--;
+  return [from, to];
 }
 /** Maps a position of the text a replacement was applied to onto the neutralised text (they differ only around a fix-up). */
 function positionMapper(applied: string, final: string): (position: number) => number {
@@ -367,6 +384,49 @@ function positionMapper(applied: string, final: string): (position: number) => n
       : position >= applied.length - suffix
         ? position + final.length - applied.length
         : Math.min(position, final.length - suffix);
+}
+const applyEdits = (source: string, edits: readonly Located[]): string => {
+  let result = source;
+  for (const edit of [...edits].sort((a, b) => b.start - a.start))
+    result = result.slice(0, edit.start) + edit.replace + result.slice(edit.end);
+  return result;
+};
+/**
+ * The list the user sees for one field: one window of the old text per group of edits (windows that meet are one group),
+ * `before` the old text of the window, `after` what stands in the written text for it. Nothing is trimmed, so replacing each
+ * `before` by its `after` gives the written field exactly. Null when that does not hold or a group did not change.
+ */
+function describeEdits(
+  source: string,
+  edits: readonly Located[],
+  final: string
+): Array<{ issues: number[]; before: string; after: string }> | null {
+  const sorted = [...edits].sort((a, b) => a.start - b.start);
+  const map = positionMapper(applyEdits(source, sorted), final);
+  const groups: Array<{ from: number; to: number; lead: number; delta: number; issues: Set<number> }> = [];
+  let shift = 0;
+  for (const edit of sorted) {
+    const [from, to] = windowAround(source, edit.start, edit.end);
+    const last = groups[groups.length - 1];
+    if (last && from <= last.to) {
+      last.to = Math.max(last.to, to);
+      last.issues.add(edit.issue);
+    } else groups.push({ from, to, lead: shift, delta: 0, issues: new Set([edit.issue]) });
+    groups[groups.length - 1].delta += edit.replace.length - (edit.end - edit.start);
+    shift += edit.replace.length - (edit.end - edit.start);
+  }
+  let rebuilt = "";
+  let at = 0;
+  const rows = [];
+  for (const group of groups) {
+    const before = source.slice(group.from, group.to);
+    const after = final.slice(map(group.from + group.lead), map(group.to + group.lead + group.delta));
+    if (before === after) return null;
+    rows.push({ issues: [...group.issues].sort((a, b) => a - b), before, after });
+    rebuilt += source.slice(at, group.from) + after;
+    at = group.to;
+  }
+  return rebuilt + source.slice(at) === final ? rows : null;
 }
 const footnoteChange = (before: string, after: string): ProofAppliedEdit["footnote"] => {
   const marks = before.match(FOOTNOTE_MARK) ?? [];
@@ -389,13 +449,14 @@ const WIKI_LINK = /!?\[\[([^\]\n]*)\]\]/g;
 const targetsOf = (value: string): string[] => [...value.matchAll(/(?<!!)\[\[([^\]\n|]*)/g)].map(match => match[1]);
 
 /** Arabic digits as numbers, full-width ones included; a thousands comma is ignored. */
-const numberList = (value: string): string[] =>
-  value
-    .normalize("NFKC")
-    .replace(/\{,\}/g, ",")
-    .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
-    .match(/\d+(?:\.\d+)?/g) ?? [];
-const numberTokens = (value: string): Set<string> => new Set(numberList(value));
+const numberTokens = (value: string): Set<string> =>
+  new Set(
+    value
+      .normalize("NFKC")
+      .replace(/\{,\}/g, ",")
+      .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
+      .match(/\d+(?:\.\d+)?/g) ?? []
+  );
 /** How often each comment or VAM marker stands in the text. */
 const markerCounts = (value: string): string => {
   const counts: Record<string, number> = {};
@@ -529,12 +590,6 @@ export function checkProofReply(
   /** The final text of every changed note: the neutralised text, computed once when its issue is accepted. */
   const finals = new Map<string, Texts>();
   const pointedAt = new Set<string>();
-  const apply = (source: string, edits: readonly Located[]): string => {
-    let result = source;
-    for (const edit of [...edits].sort((a, b) => b.start - a.start))
-      result = result.slice(0, edit.start) + edit.replace + result.slice(edit.end);
-    return result;
-  };
   const editsOf = (id: string): Record<ProofField, Located[]> => accepted.get(id) ?? { summary: [], detail: [] };
 
   const evaluate = (
@@ -619,18 +674,18 @@ export function checkProofReply(
     const final = Object.fromEntries(
       FIELDS.map(field => [
         field,
-        neutralizeAiMarkdown(apply(texts[field], [...before[field], ...added[field]]), { topicCard: true })
+        neutralizeAiMarkdown(applyEdits(texts[field], [...before[field], ...added[field]]), { topicCard: true })
       ])
     ) as Texts;
     if (!final.summary.trim() || !final.detail.trim()) return "empty-result";
     if (LINE_END.test(final.summary)) return "shape";
+    for (const field of FIELDS) if (markerCounts(final[field]) !== markerCounts(texts[field])) return "marker";
     for (const field of FIELDS) {
       const was = scanOf(id, field, texts[field]);
       const now = scanProofText(final[field], card.sectionNames);
       if (!sameList(now.structure, was.structure) || !sameList(now.linked, was.linked)) return "protected";
     }
     for (const field of FIELDS) {
-      if (markerCounts(final[field]) !== markerCounts(texts[field])) return "marker";
       if (COUNTED.some(token => occurrences(final[field], token) > occurrences(texts[field], token))) return "new-url";
     }
     const was = `${texts.summary}\n${texts.detail}`;
@@ -643,6 +698,10 @@ export function checkProofReply(
       `${value.summary}\n${proofShownDetail(value.detail, false, card.sectionNames)}`;
     if (loses(card.reported.map(entry => entry.value.trim()).filter(Boolean), shown(texts), shown(final)))
       return "lost-reported";
+    // The list the user sees must be true: an edit group that changes nothing, or that the list cannot reproduce, is listed.
+    for (const field of FIELDS)
+      if (final[field] !== texts[field] && !describeEdits(texts[field], [...before[field], ...added[field]], final[field]))
+        return "shape";
     return final;
   };
 
@@ -679,25 +738,16 @@ export function checkProofReply(
       if ((finals.get(id) as Texts)[field] !== texts[field]) change[field] = (finals.get(id) as Texts)[field];
     if (change.summary !== undefined || change.detail !== undefined) changes.push(change);
     for (const field of FIELDS) {
-      const edits = [...accepted.get(id)![field]].sort((a, b) => a.start - b.start);
-      if (!edits.length) continue;
-      const finalText = (finals.get(id) as Texts)[field];
-      const map = positionMapper(apply(texts[field], edits), finalText);
-      let shift = 0;
-      for (const edit of edits) {
-        const from = edit.start + shift;
-        shift += edit.replace.length - (edit.end - edit.start);
-        const before = passageAround(texts[field], edit.start, edit.end);
-        const after = passageAround(finalText, map(from), map(from + edit.replace.length));
+      const text = (finals.get(id) as Texts)[field];
+      for (const row of describeEdits(texts[field], accepted.get(id)![field], text) ?? [])
         appliedEdits.push({
-          issueIndex: edit.issue,
+          issueIndexes: row.issues,
           card: id,
           field,
-          before,
-          after,
-          footnote: footnoteChange(before, after)
+          before: row.before,
+          after: row.after,
+          footnote: footnoteChange(row.before, row.after)
         });
-      }
     }
   }
 

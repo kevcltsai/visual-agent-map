@@ -789,3 +789,127 @@ test('N7: the effort floor: auto and low become medium, medium and high stay', (
   for (const [given, sent] of [['auto', 'medium'], ['low', 'medium'], ['medium', 'medium'], ['high', 'high']])
     assert.equal(request({ reasoning: given }).reasoning, sent, given);
 });
+
+// ---- the list the user sees is true (one window per edit group), `$$` and `%%` lines are structure ----
+/** True when replacing each `before` (in text order, at some position) by its `after` gives exactly `final`. */
+const replays = (text, entries, final) => {
+  const go = (index, at, out) => {
+    if (index === entries.length) return out + text.slice(at) === final;
+    const { before, after } = entries[index];
+    for (let place = text.indexOf(before, at); place >= 0; place = text.indexOf(before, place + 1))
+      if (go(index + 1, place + before.length, out + text.slice(at, place) + after)) return true;
+    return false;
+  };
+  return go(0, 0, '');
+};
+const listIsTrue = (result, current) => {
+  const bad = [];
+  const changed = new Set(result.cards.flatMap(card => ['summary', 'detail'].filter(field => card[field] !== undefined).map(field => `${card.id}/${field}`)));
+  for (const card of result.cards)
+    for (const field of ['summary', 'detail']) {
+      const entries = result.edits.filter(row => row.card === card.id && row.field === field);
+      if (card[field] === undefined) { if (entries.length) bad.push(`${card.id}/${field}: entries for an unchanged field`); continue; }
+      if (!entries.length) bad.push(`${card.id}/${field}: no entries`);
+      else if (!replays(current.get(card.id)[field], entries, card[field])) bad.push(`${card.id}/${field}: list does not reproduce the written text`);
+    }
+  for (const row of result.edits) {
+    if (row.before === row.after) bad.push(`same before and after: ${JSON.stringify(row.before)}`);
+    if (!changed.has(`${row.card}/${row.field}`)) bad.push(`${row.card}/${row.field}: entry for a field that was not written`);
+    if (!Array.isArray(row.issueIndexes) || !row.issueIndexes.length) bad.push('entry without issueIndexes');
+  }
+  return bad;
+};
+const withBody = (body, eol = '\n', summary) => withDetail('oven', card => {
+  card.detail = note({ core: body, eol });
+  if (summary) card.summary = summary;
+});
+
+test('P1-B1: deleting a sentence shows that sentence and nothing after it; an indentation-only change differs', () => {
+  const { cards, current } = withBody('- Deck oven: 12,000–30,000 NT$ [^1]\n\nAlpha one. Beta two. Gamma three.');
+  const gone = one([edit('oven', 'detail', 'Beta two.', '')], { cards }, current);
+  assert.deepEqual(reasons(gone), []);
+  assert.deepEqual(plain(gone.edits).map(row => [row.before, row.after]), [[' Beta two.', ' ']]);
+  assert.deepEqual(listIsTrue(gone, current), []);
+  const dent = withBody('- Deck oven: 12,000–30,000 NT$ [^1]\n\nAlpha one.\n\nBeta line.');
+  const result = one([edit('oven', 'detail', 'Beta', '    Beta')], { cards: dent.cards }, dent.current);
+  assert.deepEqual(plain(result.edits).map(row => [row.before, row.after]), [['Beta line.', '    Beta line.']]);
+});
+
+test('P1-B1: edits whose windows meet share one entry; every issue is named (issueIndexes)', () => {
+  const { cards, current } = withBody('- Deck oven: 12,000–30,000 NT$ [^1]\n\nAlpha 12,000 to 30,000 end. Next sentence.');
+  const result = check([issue('number', [edit('oven', 'detail', 'Alpha 12,000', 'Alpha 8,000')]), issue('number', [edit('oven', 'detail', 'to 30,000', 'to 8,000')])], { cards }, current);
+  assert.deepEqual(reasons(result), []);
+  assert.equal(result.edits.length, 1);
+  assert.deepEqual(plain(result.edits[0].issueIndexes), [0, 1]);
+  assert.equal(result.edits[0].before, 'Alpha 12,000 to 30,000 end.');
+  assert.equal(result.edits[0].after, 'Alpha 8,000 to 8,000 end.');
+  assert.deepEqual(listIsTrue(result, current), []);
+});
+
+test('P1-M1: a mark that stands after a sentence end belongs to that sentence; a mark lost in a merged sentence is "dropped"', () => {
+  const { cards, current } = withBody('- Deck oven: 12,000–30,000 NT$ [^1]\n\n租金 12,000 元。[^1]乙二。');
+  const next = one([edit('oven', 'detail', '乙二', '乙三')], { cards }, current);
+  assert.deepEqual(plain(next.edits).map(row => [row.before, row.after, row.footnote]), [['乙二。', '乙三。', 'none']]);
+  const same = one([edit('oven', 'detail', '12,000 元', '8,000 元')], { cards }, current);
+  assert.deepEqual(plain(same.edits).map(row => [row.before, row.after, row.footnote]), [['租金 12,000 元。[^1]', '租金 8,000 元。[^1]', 'kept']]);
+  const two = withBody('- Deck oven: 12,000–30,000 NT$ [^1]\n\n租金 12,000 萬[^1]。押金 8,000 萬[^1]。');
+  const dropped = one([edit('oven', 'detail', '12,000 萬[^1]。', '8,000 萬，')], { cards: two.cards }, two.current);
+  assert.deepEqual(plain(dropped.edits).map(row => row.footnote), ['dropped']);
+  assert.deepEqual(listIsTrue(dropped, two.current), []);
+});
+
+test('P1-B2: a line that holds "$$" is structure: it cannot be added, removed, moved, edited or built from two "$"', () => {
+  const body = 'Lead 12,000 end.\n\n$$\nx = 12,000\n$$\n\nOmega 8,000. Cost $ 8,000 and $ more.';
+  const { cards, current } = withBody(body);
+  const cases = [
+    ['open at a paragraph start', 'Omega 8,000.', '$$Omega 8,000.'],
+    ['add a block', 'Lead 12,000 end.\n', 'Lead 12,000 end.\n$$\n12,000\n$$\n'],
+    ['remove the close', 'x = 12,000\n$$', 'x = 12,000'],
+    ['edit the mark line', '$$\nx', '$$ \nx'],
+    ['build from two $', ' 8,000 and ', '']
+  ];
+  for (const [name, find, replace] of cases)
+    assert.deepEqual(reasons(one([edit('oven', 'detail', find, replace)], { cards }, current)), ['protected'], name);
+  assert.deepEqual(reasons(one([edit('oven', 'detail', 'x = 12,000', 'x = 12,000 + 8,000')], { cards }, current)), [], 'a line inside the block, with no mark, can change');
+});
+
+test('P1-M2: a "%%" comment cannot be moved to a line start; an edit of a line with "%%" is listed', () => {
+  const { cards, current } = withBody('Front 12,000 %%note\nsecond line%% back.\n\nRest 8,000.');
+  assert.equal(one([edit('oven', 'detail', 'Front 12,000 ', 'Front 8,000\n')], { cards }, current).applied.length, 0);
+  assert.equal(one([edit('oven', 'detail', 'Rest 8,000.', 'Rest 8,000 NT$.')], { cards }, current).applied.length, 1);
+});
+
+test('P1-B1 property: for every field, the entries reproduce the written text and every written field has entries', () => {
+  let seed = 20261207;
+  const random = n => { seed = (seed * 1664525 + 1013904223) % 4294967296; return Math.floor((seed / 4294967296) * n); };
+  const pick = list => list[random(list.length)];
+  const pool = [
+    'Alpha one. Beta two. Gamma three.', 'Same line. Same line. Tail 12,000.', '- Item a\n- Item b 8,000\n- Item c', '| H | V |\n|---|---|\n| x | 12,000 |\n| y | 8,000 |',
+    '  indented text 8,000', 'Rent 12,000 NT$[^1]。Deposit 8,000 NT$[^1]。', 'First line of a paragraph.\nSecond line 8,000.\nThird line.',
+    '中文句子。第二句 12,000。[^1]第三句。', '> quoted 12,000\n> more quoted', 'Cost $ 8,000 and $ more. Value = 8,000 == done.', 'A.B. Approx. 8,000 per month. Done.'
+  ];
+  const pieces = ['', ' ', 'Z', 'Z. Y.', '\n', '\n\n', '  ', '- ', 'Alpha. ', '。', '，', '新句子。', '$', '=', ' 12,000 ', '[^1]', '. ', '\r\n'];
+  let appliedCases = 0;
+  const problems = [];
+  for (let round = 0; round < 2500; round++) {
+    const eol = random(4) === 0 ? '\r\n' : '\n';
+    const body = ['- Deck oven: 12,000–30,000 NT$ [^1]', ...Array.from({ length: 1 + random(3) }, () => pick(pool))].join('\n\n').replace(/\n/g, eol);
+    const summary = 'A deck oven costs 12,000–30,000 NT$. Second sentence 8,000. Third one.';
+    const { cards, current } = withBody(body, eol, summary);
+    const detail = current.get('oven').detail;
+    const issues = Array.from({ length: 1 + random(3) }, () => issue('number', Array.from({ length: 1 + random(3) }, () => {
+      const inSummary = random(8) === 0;
+      const text = inSummary ? summary : detail.slice(0, detail.indexOf('### Sources'));
+      const from = random(text.length);
+      const find = text.slice(from, from + 1 + random(random(2) ? 6 : 40));
+      return edit('oven', inSummary ? 'summary' : 'detail', find, pick(pieces) + (random(3) === 0 ? pick(['Beta', 'Item', 'line', '']) : ''));
+    })));
+    let result;
+    try { result = check(issues, { cards }, current); } catch (error) { problems.push(`${round}: threw ${error.message}`); continue; }
+    if (result.applied.length) appliedCases++;
+    const bad = listIsTrue(result, current);
+    if (bad.length) problems.push(`${round}: ${bad[0]} | ${JSON.stringify(issues.map(i => i.edits.map(e => [e.field, e.find, e.replace])))}`);
+  }
+  assert.deepEqual(problems.slice(0, 5), []);
+  assert.ok(appliedCases > 300, `only ${appliedCases} generated cases were applied`);
+});

@@ -956,6 +956,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "research-proof.en": {
+      "builder": "core/steps/research-proof/step.ts researchProofStep",
+      "language": "en",
+      "schema": true
+    },
+    "research-proof.zh": {
+      "builder": "core/steps/research-proof/step.ts researchProofStep",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-proof.zh-CN": {
+      "builder": "core/steps/research-proof/step.ts researchProofStep",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.argument-evidence-context.en": {
       "builder": "AiTaskService instructions: argument-evidence contract, one need carries a scope context (period and definitions)",
       "language": "en",

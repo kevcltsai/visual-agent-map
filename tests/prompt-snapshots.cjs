@@ -415,4 +415,17 @@ test('collect snapshots: research plan step (no existing plan)', () => {
     record(`research-plan-existing.${tag}`, 'core/steps/research-plan/step.ts researchPlanStep (with a stored plan)', language, planStep.researchPlanStep.render({ rootQuestion: 'Pilot cost', nodes, requirements: 'Keep it short', userWords: ['Two staff'], language, model: 'm', reasoning: 'low', existing }), planStep.RESEARCH_PLAN_EXISTING_SCHEMA);
 });
 
+test('collect snapshots: research proof step', () => {
+  // Research proofreading P1: three invented cards, one read-only.
+  const proofStep = support.load('core/steps/research-proof/step.ts', { obsidian: support.obsidian });
+  const cards = [
+    { id: 'a', title: 'Rent', link: 'Map/Rent', summary: 'Monthly rent is 40,000 NT$.', editable: true, reported: [{ name: 'Monthly rent', value: '40,000 NT$' }], shownDetail: '### Core conclusion\n\n- Monthly rent: 40,000 NT$.', reduced: false },
+    { id: 'b', title: 'Total', link: 'Map/Total', summary: 'The total includes rent of 45,000 NT$.', editable: true, reported: [], shownDetail: '### Core conclusion\n\n- Rent 45,000 NT$ (see [[Rent]]).', reduced: false },
+    { id: 'c', title: 'Menu', link: 'Map/Menu', summary: 'Five breads.', editable: false, reported: [], shownDetail: '', reduced: false }
+  ];
+  const request = { rootQuestion: 'Pilot cost', language: 'en', model: 'm', reasoning: 'low', assumptions: [{ name: 'Seats', value: '20' }], figures: [{ name: 'Monthly rent', owner: 'a' }], cards, reducedCount: 0 };
+  for (const [language, tag] of LANGUAGES)
+    record(`research-proof.${tag}`, 'core/steps/research-proof/step.ts researchProofStep', language, proofStep.researchProofStep.render({ ...request, language }), proofStep.RESEARCH_PROOF_SCHEMA);
+});
+
 compareTest('prompt snapshots match the checked-in files byte for byte');

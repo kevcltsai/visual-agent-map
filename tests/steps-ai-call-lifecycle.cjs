@@ -43,7 +43,7 @@ const KINDS = {
   outline: {
     request: (extra = {}) => ({ topic: 'Sleep and memory', presetText: 'Make a tree for {research topic}.', language: 'en', model: 'gpt-6-luna', reasoning: 'low', ...extra }),
     good: '# Root\n> r\n## A\n> a', bad: 'Sorry, I cannot do that.',
-    name: 'outline-generate', topic: 'Outline · Sleep and memory', step: 'outline-generate@6', stopped: 'Outline generation stopped', web: true, // requirement change D-2026-12-02: the outline run has the web available, optional
+    name: 'outline-generate', topic: 'Outline · Sleep and memory', step: 'outline-generate@7', stopped: 'Outline generation stopped', web: true, // requirement change D-2026-12-02: the outline run has the web available, optional
     schema: () => undefined, stream: false
   },
   'map-chat': {

@@ -5414,6 +5414,26 @@ export class VisualAgentMapView extends ItemView {
       });
     }
   }
+  /** Where the card sits, for an expansion: the titles above it, the titles beside it and the map's final question (none of them when empty). */
+  private outlinePlace(node: MapNode): { path?: string[]; siblings?: string[]; finalQuestion?: string } {
+    const nodes = this.map?.nodes ?? [];
+    const titleOf = (item: MapNode): string => this.notes.get(item.id)?.title ?? "";
+    const path = this.ancestorChain(node).map(titleOf).filter(Boolean);
+    const siblings = nodes
+      .filter(item => item.parentId === node.parentId && item.id !== node.id)
+      .map(titleOf)
+      .filter(Boolean);
+    const asked =
+      this.map?.bookPipeline === undefined
+        ? nodes.find(item => item.parentId === null && item.id !== node.id && this.isFinalQuestionId(item.id))
+        : undefined;
+    const note = asked ? this.notes.get(asked.id) : undefined;
+    return {
+      ...(path.length ? { path } : {}),
+      ...(siblings.length ? { siblings } : {}),
+      ...(note ? { finalQuestion: `${note.title}: ${note.prompt}` } : {})
+    };
+  }
   /** Quick explore in the Next Step dialog: the same generator, reviewed in the dialog, then added under the topic. */
   private quickOutline(node: MapNode): QuickOutline {
     const session = this.captureBackgroundSession();
@@ -5445,7 +5465,8 @@ export class VisualAgentMapView extends ItemView {
             noteDetail: note.detail,
             existingChildren: (this.map?.nodes ?? [])
               .filter(item => item.parentId === node.id)
-              .map(item => this.notes.get(item.id)?.title ?? "")
+              .map(item => this.notes.get(item.id)?.title ?? ""),
+            ...this.outlinePlace(node)
           },
           signal,
           request.chatSources

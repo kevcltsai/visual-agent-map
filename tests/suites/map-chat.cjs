@@ -1426,6 +1426,22 @@ integrationTest('map chat: a chat-started expand sends the card\'s note and its 
   assert.ok(note.detail.trim(), 'the fixture card has a note'); assert.equal(requests[0].noteDetail, note.detail); eq(requests[0].existingChildren, childTitles);
 });
 
+integrationTest('expand knows where it is: the request carries the titles above the card and beside it, and the final question when the map has one; with no final question it carries none', async () => {
+  const h = await harness(); await h.view.hydrate();
+  const titleOf = async id => (await h.repo.readNote((await h.saved()).find(n => n.id === id).path)).title;
+  const requests = [];
+  h.plugin.outlineGeneration = { generate: async request => { requests.push(request); return { markdown: '# Body\n## X', nodes: outlineApi.parseOutline('# Body\n## X').nodes }; } };
+  const expand = async n => { await withTimeout(apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '' }])); await withTimeout(until(() => requests.length === n && h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0), 4000); };
+  await expand(1);
+  eq(requests[0].path, [await titleOf(h.ids.root)]); eq(requests[0].siblings, await Promise.all((await h.saved()).filter(n => n.parentId === h.view.map.nodes.find(x => x.id === h.ids.a).parentId && n.id !== h.ids.a).map(n => titleOf(n.id))));
+  assert.equal('finalQuestion' in requests[0], false, 'no final question on the map');
+  const root = (await h.saved()).find(n => n.id === h.ids.root);
+  await h.repo.updateNote(root.path, { prompt: 'Budget 1M. Which one?' }); await h.repo.writeTopicKind(root.path, 'conclusion'); await h.view.hydrate();
+  assert.equal(h.view.isFinalQuestionId(h.ids.root), true);
+  await expand(2);
+  assert.equal(requests[1].finalQuestion, `${await titleOf(h.ids.root)}: Budget 1M. Which one?`);
+});
+
 integrationTest('map chat: expand with an outline that has nothing below the root writes nothing and says so; Stop before the answer writes nothing', async () => {
   const h = await harness(); await h.view.hydrate();
   h.plugin.outlineGeneration = { generate: async () => ({ markdown: '# Body', nodes: outlineApi.parseOutline('# Body').nodes }) };

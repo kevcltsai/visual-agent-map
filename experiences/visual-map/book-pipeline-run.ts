@@ -557,9 +557,14 @@ interface AtlasReservation {
   lookedFit: Set<string>;
   keys: string[];
   works: string[];
-  /** Whether the Prompt's image plan has been rewritten to `slots`. */
-  promptWritten: boolean;
+  /** The Prompt's image plan this was made from: a reservation is reused only while the card still has this plan. */
+  source: ImageSlot[];
+  /** Original slot indexes Commons' request limit kept from being searched. */
+  cut: number[];
 }
+/** The same image plan (slot by slot, every field). */
+const sameSlots = (a: readonly ImageSlot[] | undefined, b: readonly ImageSlot[] | undefined): boolean =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /** The parts of a drive the picture search uses (see `searchPictures`): a refind of one slot builds its own. */
 type PictureJob = Pick<Drive, "mapPath" | "controller" | "admission" | "config" | "commonsBudget" | "probeGate">;
 /** What the picture search of one chapter found, and its counts for the log. */
@@ -1063,6 +1068,8 @@ interface Drive {
   commonsBudget: CommonsRunBudget;
   /** Work keys (see workKey) this run placed, by the card that placed them: one work is shown once in a book, even under another file name. */
   usedWorks: Map<string, string>;
+  /** Address keys an atlas reservation claimed, by the card that holds the reservation (only that card may give them back). */
+  imageOwner: Map<string, string>;
   /** In memory only: an atlas chapter's pictures searched, chosen, claimed and arranged for its next write (see {@link AtlasReservation}); a retry in the same run reuses it, a reload searches again. */
   reserved: Map<string, AtlasReservation>;
   /** The drive-wide gate of picture probes in flight (see {@link PROBE_PARALLEL}). */
@@ -3561,6 +3568,7 @@ export class BookPipelineRuns {
       usedImages: new Set<string>(),
       commonsBudget: { waited: 0, spent: false },
       usedWorks: new Map<string, string>(),
+      imageOwner: new Map<string, string>(),
       reserved: new Map<string, AtlasReservation>(),
       probeGate: { active: 0, waiters: [] },
       done: Promise.resolve()
@@ -4277,7 +4285,11 @@ export class BookPipelineRuns {
       const settleReserved = (release: boolean): void => {
         if (action.type !== "card_write" || !nodeId) return;
         if (release) this.releaseReserved(drive, nodeId);
-        else drive.reserved.delete(nodeId);
+        else {
+          for (const key of drive.reserved.get(nodeId)?.keys ?? [])
+            if (drive.imageOwner.get(key) === nodeId) drive.imageOwner.delete(key);
+          drive.reserved.delete(nodeId);
+        }
       };
       if (outcome.kind === "ok") {
         settleReserved(false);
@@ -6597,14 +6609,27 @@ export class BookPipelineRuns {
     // An atlas chapter: the pictures are found, looked at together and put in order first; the author then writes for exactly that list.
     let atlas: AtlasReservation | undefined = drive.reserved.get(nodeId);
     if (!expanding && leafKind === "atlas" && slots?.length) {
-      // A retry in the same run reuses the reservation; its claims come back if the fill gave them up.
-      if (atlas) for (const key of atlas.keys) drive.usedImages.add(key);
-      else {
+      // A retry in the same run reuses the reservation only while it is still this card's: the same plan, and every claim still its own.
+      if (
+        atlas &&
+        !(
+          sameSlots(atlas.source, slots) &&
+          atlas.keys.every(key => drive.imageOwner.get(key) === nodeId) &&
+          atlas.works.every(key => drive.usedWorks.get(key) === nodeId)
+        )
+      ) {
+        this.releaseReserved(drive, nodeId);
+        atlas = undefined;
+      }
+      if (!atlas) {
         const made = await this.arrangeAtlas(drive, token, nodeId, card, slots);
         if ("outcome" in made) return made.outcome;
         atlas = made.atlas;
       }
-    } else atlas = undefined;
+    } else {
+      this.releaseReserved(drive, nodeId);
+      atlas = undefined;
+    }
     // One author call: the write, or the fix round.
     const callAuthor = (): Promise<AuthorOutcome> => {
       this.ports.log(
@@ -6753,8 +6778,6 @@ export class BookPipelineRuns {
       });
       if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
     }
-    // The arranged order goes into the Prompt now, so a stop before the author finished leaves the plan as it was.
-    if (atlas && !(await this.writeAtlasPrompt(path, atlas, authorize))) return { kind: "failed", reason: "discarded" };
     // A figure book: the researched draft becomes blocks of one figure and a short text (program-checked), before the fill.
     let composedFigures: Map<number, SlotDiagram> | undefined;
     if (!expanding && leafKind === "figures" && slots?.length && this.ports.composeFigures) {
@@ -6827,7 +6850,11 @@ export class BookPipelineRuns {
   private releaseReserved(drive: Drive, nodeId: string): void {
     const held = drive.reserved.get(nodeId);
     if (!held) return;
-    for (const key of held.keys) drive.usedImages.delete(key);
+    for (const key of held.keys)
+      if (drive.imageOwner.get(key) === nodeId) {
+        drive.usedImages.delete(key);
+        drive.imageOwner.delete(key);
+      }
     for (const key of held.works) if (drive.usedWorks.get(key) === nodeId) drive.usedWorks.delete(key);
     drive.reserved.delete(nodeId);
   }
@@ -6852,7 +6879,7 @@ export class BookPipelineRuns {
    * them together on one numbered contact sheet and keep the ones the model puts in order. Every failure keeps the chapter going in the plan's
    * order: a sheet or call that fails, fewer than the fewest usable kept (while that many were found) and a download that fails each fall back
    * to the plan order with the file's own description; fewer than the fewest found writes the chapter with what was found (never stops, never pads).
-   * The result is reserved on the drive (a retry in the same run reuses it); the Prompt is rewritten only after the author has written.
+   * The result is reserved on the drive (a retry in the same run reuses it); the Prompt is rewritten only in the fill's own write.
    */
   private async arrangeAtlas(
     drive: Drive,
@@ -6923,9 +6950,13 @@ export class BookPipelineRuns {
       lookedFit: new Set(),
       keys: picks.map(keyOf),
       works: picks.flatMap(pick => (pick.work && !drive.usedWorks.has(pick.work) ? [pick.work] : [])),
-      promptWritten: false
+      source: slots,
+      cut: [...found.commonsCut]
     };
-    for (const key of held.keys) drive.usedImages.add(key);
+    for (const key of held.keys) {
+      drive.usedImages.add(key);
+      drive.imageOwner.set(key, nodeId);
+    }
     for (const key of held.works) drive.usedWorks.set(key, nodeId);
     drive.reserved.set(nodeId, held);
     type Kept = { slot: ImageSlot; item: ProbedCandidate; work?: string; shows?: string };
@@ -6999,7 +7030,11 @@ export class BookPipelineRuns {
     // The pictures not kept go back to the book.
     const keptKeys = new Set(kept.map(keyOf));
     const keptWorks = new Set(kept.flatMap(pick => (pick.work ? [pick.work] : [])));
-    for (const key of held.keys) if (!keptKeys.has(key)) drive.usedImages.delete(key);
+    for (const key of held.keys)
+      if (!keptKeys.has(key)) {
+        drive.usedImages.delete(key);
+        drive.imageOwner.delete(key);
+      }
     for (const key of held.works) if (!keptWorks.has(key)) drive.usedWorks.delete(key);
     held.keys = held.keys.filter(key => keptKeys.has(key));
     held.works = held.works.filter(key => keptWorks.has(key));
@@ -7025,11 +7060,6 @@ export class BookPipelineRuns {
     return { atlas: held };
   }
 
-  /**
-   * The Prompt's image plan becomes the arranged slots (numbered 1..n, in the given order), after the author has written and before the fill:
-   * a stop between the search and the write leaves the plan as it was. Only the plan lines change (the cover line and the rest stay byte for
-   * byte), and the write is guarded against a card edited meanwhile.
-   */
   /**
    * A figure book's chapter after the author's write: one call turns the draft into blocks (a figure and a short text each), the program
    * checks every block, one more call asks again for the sections that failed, and a section still without a block keeps its draft text.
@@ -7219,23 +7249,6 @@ export class BookPipelineRuns {
     return { drawn };
   }
 
-  private async writeAtlasPrompt(path: string, held: AtlasReservation, authorize: () => boolean): Promise<boolean> {
-    if (held.promptWritten) return true;
-    const now = await this.ports.readCard(path);
-    const next = replaceImageSlots(now.prompt, held.slots);
-    if (next === undefined) return false;
-    if (next !== now.prompt) {
-      const outcome = await this.ports.updateNoteGuarded(
-        path,
-        { prompt: next },
-        { expectedContent: now.raw, authorize }
-      );
-      if (outcome === "discarded") return false;
-    }
-    held.promptWritten = true;
-    return true;
-  }
-
   /**
    * The picture plan of a card's Prompt, or undefined when the "find images" setting is off: the chapter is then written and
    * checked like one with no picture plan (no marker asked, no search or record, only a stray marker line goes).
@@ -7422,9 +7435,10 @@ export class BookPipelineRuns {
       if (why) off.add(slot.index);
       if (why === "unfit") unfitPlaced++;
     }
+    // A chapter's reserved pictures stay claimed through a failed fill (its retry places them); they go back only with the reservation.
     const release = (): void => {
-      for (const key of claimed) drive.usedImages.delete(key);
-      for (const key of works) drive.usedWorks.delete(key);
+      for (const key of claimed) if (!own.has(key)) drive.usedImages.delete(key);
+      for (const key of works) if (!own.has(key)) drive.usedWorks.delete(key);
     };
     // The cover: download and save its file, then re-read the card (the download took time) before the one write that carries it.
     const coverOutcome = coverSlot ? outcomes.get(COVER_INDEX) : undefined;
@@ -7470,11 +7484,43 @@ export class BookPipelineRuns {
       }
     }
     try {
+      // An atlas chapter's Prompt gets the arranged plan in this same write, from the Prompt as it is now; a plan the owner changed meanwhile is never overwritten.
+      let prompt: string | undefined;
+      if (reserved) {
+        const next = sameSlots(parseImageSlots(latest.prompt), reserved.source)
+          ? replaceImageSlots(latest.prompt, reserved.slots)
+          : undefined;
+        if (next === undefined) {
+          release();
+          releaseCover();
+          return { kind: "failed", reason: "discarded" };
+        }
+        if (next !== latest.prompt) prompt = next;
+      }
       const bodyOutcomes = new Map([...outcomes].filter(([index]) => index !== COVER_INDEX));
-      const result = await this.writeFilled(latest, slots, bodyOutcomes, language, authorize, off, coverWrite);
+      const result = await this.writeFilled(
+        latest,
+        slots,
+        bodyOutcomes,
+        language,
+        authorize,
+        off,
+        coverWrite,
+        prompt
+      );
       if (typeof result === "string") {
         release();
+        releaseCover();
         return { kind: "failed", reason: result };
+      }
+      // The reserved pictures the fill did not place (a marker the author left out) go back to the book.
+      if (reserved) {
+        const placedKeys = new Set(result.placed.map(item => imageKey(item.href)));
+        for (const key of reserved.keys)
+          if (!placedKeys.has(key) && drive.imageOwner.get(key) === nodeId) {
+            drive.usedImages.delete(key);
+            drive.imageOwner.delete(key);
+          }
       }
       // The owner took the cover over between the re-read and the write: nothing was written for it, so its claim is given back.
       if (coverWrite?.held) {
@@ -8193,7 +8239,9 @@ export class BookPipelineRuns {
     language: string,
     authorize: () => boolean,
     off?: ReadonlySet<number>,
-    cover?: CoverWrite
+    cover?: CoverWrite,
+    /** An atlas chapter's arranged image plan, written with the fill. */
+    prompt?: string
   ): Promise<FillResult | string> {
     const result = fillSlotMarkers(latest.detail, slots, outcomes, language);
     const bad = verifyFill(latest.detail, result, slots);
@@ -8212,11 +8260,11 @@ export class BookPipelineRuns {
     const slotted = slots.length ? replaceResearchRecord(withSources, composeSlotsRecord(result, off)) : withSources;
     // The slot fill is the program's own change of the text: its fingerprint follows only if the text it started from still had it.
     const detail = programStamp(latest.detail, slotted);
-    if (detail === latest.detail && !cover) return result;
+    if (detail === latest.detail && !cover && prompt === undefined) return result;
     const outside = residualMarkerLines(latest.raw).length - residualMarkerLines(latest.detail).length;
     const outcome = await this.ports.updateNoteGuarded(
       latest.path,
-      { detail },
+      { detail, ...(prompt !== undefined ? { prompt } : {}) },
       {
         expectedContent: latest.raw,
         authorize,

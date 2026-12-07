@@ -431,7 +431,7 @@ test('B2: a stop at the fill (after the author wrote) leaves the original image 
     const r = await atlasRig({ wants, planSlots: 12 });
     const up = r.ports.updateNoteGuarded;
     r.ports.updateNoteGuarded = async (p, patch, o) => {
-      if (!stopped && p === r.nodes[1].path && (patch.prompt !== undefined || /!\[/.test(patch.detail ?? ''))) { stopped = true; void r.runs.stop(r.mapPath); return 'discarded'; }
+      if (!stopped && p === r.nodes[1].path && firstInput(r, 1) && /!\[|book-slots:v1/.test(patch.detail ?? '')) { stopped = true; void r.runs.stop(r.mapPath); return 'discarded'; }
       return up(p, patch, o);
     };
     r.runs.ports = r.ports;
@@ -450,7 +450,7 @@ test('B2: the Prompt gets the arranged plan in the same guarded write as the fil
   const r = await atlasRig();
   const writes = [];
   const up = r.ports.updateNoteGuarded;
-  r.ports.updateNoteGuarded = (p, patch, o) => { if (p === r.nodes[1].path) writes.push(Object.keys(patch).sort().join('+') + (/!\[/.test(patch.detail ?? '') ? ':figures' : '')); return up(p, patch, o); };
+  r.ports.updateNoteGuarded = (p, patch, o) => { if (p === r.nodes[1].path && firstInput(r, 1)) writes.push(Object.keys(patch).sort().join('+') + (/!\[/.test(patch.detail ?? '') ? ':figures' : '')); return up(p, patch, o); };
   r.runs.ports = r.ports;
   await run(r);
   assert.ok(!writes.some(w => w === 'prompt'), writes.join(' | '));
@@ -497,7 +497,7 @@ test('B4: the owner edits the image plan after the author wrote and before the f
   const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, author: async (input, n, rr) => { const out = await writeAuthor(rr, (t, one) => one.slots.map(s => mk(s.index, s.explains)).join('\n\n') || 'x')(input); if (!edited && input.nodeId === rr.nodes[1].id) { edited = true; await rr.repo.updateNoteRawGuarded(input.path, c => c.replace('plan line 1', 'OWNERS OWN PICTURE'), {}); } return out; } });
   const promptWrites = [];
   const up = r.ports.updateNoteGuarded;
-  r.ports.updateNoteGuarded = (p, patch, o) => { if (p === r.nodes[1].path && patch.prompt !== undefined) promptWrites.push(patch.prompt); return up(p, patch, o); };
+  r.ports.updateNoteGuarded = (p, patch, o) => { if (p === r.nodes[1].path && firstInput(r, 1) && patch.prompt !== undefined) promptWrites.push(patch.prompt); return up(p, patch, o); };
   r.runs.ports = r.ports;
   await run(r);
   assert.ok(edited);

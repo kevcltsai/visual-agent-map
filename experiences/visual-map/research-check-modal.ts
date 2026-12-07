@@ -209,7 +209,7 @@ export class ResearchCheckModal extends Modal {
       for (const edit of preview.shown) {
         const block = element.createDiv({ cls: "vam-check-edit" });
         const card = visibleText(this.host.titleOf(edit.card) || edit.card);
-        block.createEl("div", {
+        block.createDiv({
           cls: "vam-check-meta",
           text: `${card} · ${t(edit.field === "summary" ? "ui.draft_summary" : "ui.zoom_tier_detail")}`
         });

@@ -49,7 +49,7 @@ export interface ResearchPlanRequest {
   contentLanguage?: ContentLanguage;
   model: string;
   reasoning: ReasoningLevel;
-  /** The plan the notes already hold; it is fixed input and only what is missing is planned. */
+  /** The plan the notes already hold: only what is missing is planned, and a setting changes only when this request changes it. */
   existing?: ExistingPlan;
   /** Set by the service on the second try: why the first reply was refused (fixed words and card codes only, never model text). */
   retryReason?: string;

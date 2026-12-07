@@ -17,6 +17,7 @@ import {
 import { noteTextAiLocked } from "../../../note-values";
 import { livingEditorRefusal } from "../../../core/living-node-region";
 import { prepareStep, type PreparedStep } from "../../../core/step-runner";
+import { mediaGiven } from "../../../ai/markdown-neutralize";
 import { intakeAiMarkdownChecked } from "../../../ai/markdown-intake";
 import { mermaidSyntaxCheck } from "../../../ai/mermaid-safety";
 import { t } from "../../../i18n";
@@ -946,7 +947,12 @@ function settle(
       if (!range) return null;
       return target.kind === "text" ? range : tableAt(doc, range.from);
     },
-    clean
+    clean,
+    // The user's words (instructions, annotated text) count as typed; the note counts by its live pictures.
+    mediaGiven(
+      list.flatMap(item => [item.instruction, item.text]),
+      [doc]
+    )
   );
   const applied = new Set(outcome.applied);
   const failures = new Map(outcome.failed.map(item => [item.id, item]));

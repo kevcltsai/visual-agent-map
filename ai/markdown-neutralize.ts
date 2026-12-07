@@ -327,50 +327,60 @@ export function guardGivenMedia(text: string, given: ReadonlySet<string>, old?: 
       let keep: boolean;
       if (image) keep = allowed(image.address) || (!!old && hasLive(old, image.construct));
       else {
-        const reference = matchAt(REFERENCE_IMAGE, whole, start);
-        const next = whole[start + (reference?.[0].length ?? 0)];
-        if (reference && !(reference[2] === undefined && (next === "(" || next === "["))) {
-          // A reference picture of the user's: it stays when it is verbatim in `old` and every definition of its label is a whole line of `old`.
-          const label = labelKey(reference[2] || reference[1]);
-          const oldLines = lineSet(old);
-          keep =
-            !!old &&
-            hasLive(old, reference[0]) &&
-            definitionsIn(whole).every(item => labelKey(item.label) !== label || oldLines.has(item.line));
-        } else {
-          const rest = whole.slice(start).split(/\n\s*\n/)[0];
-          const oldLines = lineSet(old);
-          keep = !!old && hasLive(old, rest) && definitionsIn(whole).every(item => oldLines.has(item.line));
-        }
+        const reference = old ? matchAt(REFERENCE_IMAGE, whole, start) : null;
+        const after = whole[start + (reference?.[0].length ?? 0)];
+        // A reference picture of the user's stays when it is verbatim in `old` (a definition an edit adds is written as text by
+        // `guardEditedRange`); every other form only when its whole paragraph is verbatim in `old`.
+        keep =
+          !!old &&
+          (reference && !(reference[2] === undefined && (after === "(" || after === "["))
+            ? hasLive(old, reference[0])
+            : paragraphsOf(old).includes(paragraphAt(whole, start)));
       }
       return keep ? match : `${slashes}\\![`;
     })
     .replace(TAG_START, (_start, at: number, whole: string) => (keepsTag(whole, at, given, old) ? "<" : "<\u200b"));
 }
 
-/** A reference-style picture: full `![a][r]`, collapsed `![r][]` or shortcut `![r]`. */
-const REFERENCE_IMAGE = /!\[([^\][\n]*)\](?:\[([^\][\n]*)\])?/y;
-/** A link reference definition, or anything that reads like one, after any blockquote or list prefix; a footnote `[^1]:` is none. */
-const DEFINITION_LIKE = /^([ \t]*(?:>[ \t]*|(?:[-*+]|\d+[.)])[ \t]+)*)\[(?!\^)([^\]]+)\]:(.*)$/gm;
-const labelKey = (label: string): string => label.trim().replace(/\s+/g, " ").toLowerCase();
-const lineSet = (text: string | undefined): Set<string> => new Set((text ?? "").split(/\r?\n/));
+/** A reference-style picture: full `![a][r]`, collapsed `![r][]` or shortcut `![r]`; its labels hold no bracket, backslash, backtick, `<`, `>` or control character. */
+const REFERENCE_IMAGE = /!\[([^\][\\`<>\p{Cc}]*)\](?:\[([^\][\\`<>\p{Cc}]*)\])?/uy;
+const BLANK_LINE = /\n[ \t]*\n/;
 
-/** Every definition-like line of `text`: the whole line, its prefix, label and what follows the colon. */
-function definitionsIn(text: string): { line: string; prefix: string; label: string; rest: string }[] {
-  return [...text.matchAll(DEFINITION_LIKE)].map(match => ({
-    line: match[0],
-    prefix: match[1],
-    label: match[2],
-    rest: match[3]
-  }));
+/** The paragraphs of `text`: runs of whole lines between blank lines. */
+const paragraphsOf = (text: string): string[] => text.split(new RegExp(BLANK_LINE, "g"));
+
+/** The paragraph of `text` that holds `at`. */
+function paragraphAt(text: string, at: number): string {
+  let start = 0;
+  for (const gap of text.slice(0, at).matchAll(new RegExp(BLANK_LINE, "g"))) start = (gap.index ?? 0) + gap[0].length;
+  const stop = new RegExp(BLANK_LINE, "g");
+  stop.lastIndex = at;
+  const end = stop.exec(text);
+  return text.slice(start, end ? end.index : text.length);
 }
 
-/** The one strict definition form that may be added: `[label]: address "title"` on one line with no prefix, its address one that may load. */
-function strictDefinition(item: { prefix: string; label: string; rest: string }, given: ReadonlySet<string>): boolean {
-  if (!/^ {0,3}$/.test(item.prefix) || item.label.includes("\n")) return false;
-  const parts = /^[ \t]*<?([^\s<>\\`]+)>?(?:[ \t]+(?:"[^"\\`<]*"|'[^'\\`<]*'))?[ \t]*$/.exec(item.rest);
-  return !!parts && !AMBIGUOUS.test(parts[1]) && allowedAddress(parts[1], given);
+/** True when `text` holds a `![` that is not a clean inline picture or a clean `![[…]]` embed: only such a start can use a link definition. */
+function hasReferenceCapablePicture(text: string): boolean {
+  for (const match of text.matchAll(ANY_IMAGE_START)) {
+    if (match[1].length % 2) continue;
+    const start = (match.index ?? 0) + match[1].length;
+    WIKI_AT.lastIndex = start;
+    const embed = WIKI_AT.exec(text);
+    if (embed && !/[([:]/.test(text[start + embed[0].length] ?? "")) continue;
+    if (!inlineImageAt(text, start)) return true;
+  }
+  return false;
 }
+
+/** Every `]:` of a paragraph written `]\:`, but a footnote definition `[^name]:` at a line start. */
+const breakDefinitions = (paragraph: string): string =>
+  paragraph
+    .split("\n")
+    .map(line => {
+      const footnote = /^\[\^[A-Za-z0-9_-]+\]:/.exec(line)?.[0] ?? "";
+      return footnote + line.slice(footnote.length).replace(/\]:/g, "]\\:");
+    })
+    .join("\n");
 
 /**
  * An edit of a user's file: only the paragraphs the edit touches (`from` to `to` in `next`, the text after the edit) are judged
@@ -393,13 +403,15 @@ export function guardEditedRange(
   const stop = blank.exec(next);
   const end = stop ? stop.index : next.length;
   const window = next.slice(start, end);
-  const oldLines = lineSet(old);
-  const guarded = guardGivenMedia(window, given, old).replace(
-    DEFINITION_LIKE,
-    (line, prefix: string, label: string) =>
-      oldLines.has(line) || strictDefinition({ prefix, label, rest: line.slice(prefix.length + label.length + 3) }, given)
-        ? line
-        : `${prefix}\\[${label}]:${line.slice(prefix.length + label.length + 3)}`
-  );
+  let guarded = guardGivenMedia(window, given, old);
+  // A link definition can give a reference-style picture its address, so when the new text has such a picture start, every
+  // paragraph this edit touches that is not verbatim in `old` has its `]:` written `]\:` (no label or address is read).
+  if (hasReferenceCapablePicture(next.slice(0, start) + guarded + next.slice(end))) {
+    const oldParagraphs = new Set(paragraphsOf(old));
+    guarded = guarded
+      .split(new RegExp(`(${BLANK_LINE.source})`))
+      .map((part, index) => (index % 2 || oldParagraphs.has(part) ? part : breakDefinitions(part)))
+      .join("");
+  }
   return next.slice(0, start) + guarded + next.slice(end);
 }

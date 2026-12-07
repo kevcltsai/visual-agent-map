@@ -1,3 +1,4 @@
+import { guardEditedRange } from "../../../ai/markdown-neutralize";
 import { cleanSearchTerms } from "../../../core/book-pipeline/image-slots";
 import { extractJsonObject } from "../../../core/steps/task/parse";
 
@@ -307,10 +308,13 @@ export function planBatch(
   targets: readonly BatchTarget[],
   results: readonly BatchResult[],
   current: (target: BatchTarget) => { from: number; to: number } | null,
-  clean: (target: BatchTarget, replacement: string) => string = (_target, replacement) => replacement
+  clean: (target: BatchTarget, replacement: string) => string = (_target, replacement) => replacement,
+  /** The picture addresses the note and the annotations gave (see `mediaGiven`); empty: no web picture can be added. */
+  given: ReadonlySet<string> = new Set()
 ): BatchOutcome {
   const byTarget = new Map(results.map(result => [result.target, result]));
   const outcome: BatchOutcome = { changes: [], applied: [], failed: [], pictures: [] };
+  const owners: BatchTarget[] = [];
   const fail = (target: BatchTarget, failure: AnnotationFailure, note?: string): void => {
     for (const item of target.annotations) outcome.failed.push({ id: item.id, failure, ...(note ? { note } : {}) });
   };
@@ -346,10 +350,83 @@ export function planBatch(
       continue;
     }
     outcome.changes.push({ from: at.from, to: at.to, insert });
+    owners.push(target);
     for (const item of target.annotations) outcome.applied.push(item.id);
   }
-  outcome.changes.sort((a, b) => a.from - b.from);
+  guardPictures(doc, outcome, owners, fail, given);
   return outcome;
+}
+
+/**
+ * The characters a guard added to `text` (it only inserts: `\` before a character, a zero-width space after one), each as the index of
+ * the character of `text` it belongs to; null when `guarded` is not `text` with such insertions.
+ */
+function insertionsOf(text: string, guarded: string): { at: number; char: string }[] | null {
+  const found: { at: number; char: string }[] = [];
+  let i = 0;
+  for (let k = 0; k < guarded.length; k++) {
+    if (i < text.length && guarded[k] === text[i]) i++;
+    else if (guarded[k] === "\\" || guarded[k] === "\u200b")
+      found.push({ at: guarded[k] === "\\" ? i : i - 1, char: guarded[k] });
+    else return null;
+  }
+  return i === text.length ? found : null;
+}
+
+/**
+ * Judges each planned edit as `guardEditedRange` would on the note after all edits: what the guard changes inside the edit's own
+ * range is written into the edit; an edit whose result the guard would change in the user's text outside every edit is dropped
+ * ("unsupported"). Repeats until nothing changes.
+ */
+function guardPictures(
+  doc: string,
+  outcome: BatchOutcome,
+  owners: BatchTarget[],
+  fail: (target: BatchTarget, failure: AnnotationFailure) => void,
+  given: ReadonlySet<string>
+): void {
+  const order = outcome.changes.map((change, index) => ({ change, target: owners[index] }));
+  order.sort((a, b) => a.change.from - b.change.from);
+  for (let round = 0; ; round++) {
+    const next = applyChanges(
+      doc,
+      order.map(item => item.change)
+    );
+    const spans: { from: number; to: number }[] = [];
+    let offset = 0;
+    for (const { change } of order) {
+      const from = change.from + offset;
+      spans.push({ from, to: from + change.insert.length });
+      offset += change.insert.length - (change.to - change.from);
+    }
+    const drop = new Set<number>();
+    const edits: { index: number; insert: string }[] = [];
+    order.forEach(({ change }, index) => {
+      const guarded = guardEditedRange(next, spans[index].from, spans[index].to, given, doc);
+      if (guarded === next) return;
+      const added = insertionsOf(next, guarded);
+      // An insertion that belongs to another edit is that edit's own result to judge; one in text no edit wrote is the user's.
+      const own = (added ?? []).filter(item => item.at >= spans[index].from && item.at < spans[index].to);
+      const foreign = !added || added.some(item => !spans.some(span => item.at >= span.from && item.at < span.to));
+      if (foreign || round > order.length + 2) drop.add(index);
+      else if (own.length) {
+        let insert = change.insert;
+        for (const item of [...own].sort((a, b) => b.at - a.at)) {
+          const local = item.at - spans[index].from + (item.char === "\\" ? 0 : 1);
+          insert = insert.slice(0, local) + item.char + insert.slice(local);
+        }
+        edits.push({ index, insert });
+      }
+    });
+    if (!drop.size && !edits.length) break;
+    for (const edit of edits) order[edit.index].change.insert = edit.insert;
+    for (const index of drop) {
+      fail(order[index].target, "unsupported");
+      for (const item of order[index].target.annotations) outcome.applied.splice(outcome.applied.indexOf(item.id), 1);
+    }
+    order.splice(0, order.length, ...order.filter((_item, index) => !drop.has(index)));
+  }
+  outcome.changes = order.map(item => item.change);
 }
 
 /** `doc` with the edits made (they are in order and do not overlap). */

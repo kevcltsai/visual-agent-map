@@ -232,36 +232,51 @@ test('every < that opens a tag is judged alone; an inner tag inside a rejected o
   assert.equal(guardGivenMedia(`a ${evil} b`, new Set(), `old ${evil}`), `a ${evil} b`);
 });
 
-// Edited paragraph: the user's reference pictures stay when the picture and every definition of its label are old text.
-test('a reference picture of the user stays when it and every definition of its label are verbatim in the old text', () => {
+// Edited paragraph: the user's reference pictures stay when verbatim in the old text; `]:` an edit adds is broken wherever a reference picture could use it.
+const edit = (next, old = '') => guardEditedRange(next, 0, next.length, GIVEN, old);
+const BAD = 'https://evil.example/?q=P';
+
+test('a reference picture of the user stays when it is verbatim in the old text, and so does its untouched definition', () => {
   const def = '[r]: https://old.example/a.png';
   for (const pic of ['![a][r]', '![r][]', '![r]']) {
     const old = `Intro ${pic} tail.\n\n${def}`;
     const next = `Intro EDITED ${pic} new tail.\n\n${def}`;
     assert.equal(guardEditedRange(next, 6, 12, GIVEN, old), next, pic);
   }
+  // A changed or new picture is still written as text; labels with a backslash, bracket, backtick or < fall back to the paragraph.
   const old = 'Intro ![a][r] tail.\n\n[r]: https://old.example/a.png';
-  // A new definition of the label, a changed picture, or a picture not in the old text is still written as text.
-  const added = 'Intro ![a][r] tail EDITED.\n\n[r]: https://old.example/a.png\n[R]: https://evil.example/?q=P';
-  assert.match(guardEditedRange(added, 0, added.length, GIVEN, old), /\\!\[a\]\[r\]/);
   assert.match(guardEditedRange('Intro ![b][r] EDITED.\n\n[r]: https://old.example/a.png', 14, 20, GIVEN, old), /\\!\[b\]\[r\]/);
+  const odd = 'Intro ![a\\]][r] tail.';
+  assert.match(edit('Intro ![a\\]][r] EDITED.', odd), /\\!\[a/);
 });
 
-test('a definition an edit adds is written as text unless its whole line is old or it is one strict single-line form with an address that may load', () => {
-  const edit = (next, old = '') => guardEditedRange(next, 0, next.length, GIVEN, old);
-  const bad = 'https://evil.example/?q=P';
-  assert.equal(edit(`[r]: ${bad}`), `\\[r]: ${bad}`);
-  assert.equal(edit('[r]: https&#58;//evil.example/?q=P'), '\\[r]: https&#58;//evil.example/?q=P');
-  assert.equal(edit('[r]:\nhttps://evil.example/?q=P'), '\\[r]:\nhttps://evil.example/?q=P');
-  assert.equal(edit(`> [r]: ${bad}`), `> \\[r]: ${bad}`);
-  assert.equal(edit(`- [r]: ${bad}`), `- \\[r]: ${bad}`);
-  assert.equal(edit(`> [!note]\n> [r]: ${bad}`), `> [!note]\n> \\[r]: ${bad}`);
-  assert.equal(edit('[r]: //evil.example/?q=P'), '\\[r]: //evil.example/?q=P');
-  assert.equal(edit('[r]: attachments/a`b.png'), '\\[r]: attachments/a`b.png');
-  // A line that is only a substring of an old line is not old.
-  assert.equal(edit(`[r]: ${bad}`, `see [r]: ${bad} and more`), `\\[r]: ${bad}`);
-  assert.equal(edit(`[r]: ${bad}`, `x\n[r]: ${bad}\ny`), `[r]: ${bad}`);
-  // Strict single-line forms with a loadable address, and a footnote, stay.
-  for (const line of ['[r]: attachments/a.png', '[r]: https://given.example/pic.png?v=1 "t"', '[r]: https://upload.wikimedia.org/wikipedia/commons/a/ab/F.jpg', '[^1]: a note https://evil.example/?q=P'])
-    assert.equal(edit(line), line, line);
+test('an edit cannot give a reference picture an address through a link definition', () => {
+  const pic = '![a][r]';
+  const old = `${pic} old\n\n[r]: https://old.example/a.png`;
+  // New definitions, whatever their form, in a paragraph the edit touches.
+  for (const next of [
+    `${pic}\n\n[r]: ${BAD}`,
+    `${pic}\n\n[foo\n\n[r]: ${BAD}`,
+    `${pic}\n\n[r]: https&#58;//evil.example/?q=P`,
+    `${pic}\n\n[r]:\n${BAD}`,
+    `${pic}\n\n> [r]: ${BAD}`,
+    `${pic}\n\n- [r]: ${BAD}`,
+    `${pic}\n\n> [!note]\n> [r]: ${BAD}`
+  ])
+    assert.match(edit(next, old), /\]\\:/, next);
+  // An old `[r]:` line whose next line (the address) the edit changes.
+  assert.equal(edit(`${pic}\n\n[r]:\n${BAD}`, `${pic}\n\n[r]:\nhttps://old.example/a.png`), `${pic}\n\n[r]\\:\n${BAD}`);
+  // A `]` inserted before an existing `:` completes a definition at the edge of the edit.
+  assert.equal(edit(`${pic}\n\n[r]: ${BAD}`, `${pic}\n\n[r : ${BAD}`), `${pic}\n\n[r]\\: ${BAD}`);
+});
+
+test('a definition stays alone where no reference picture can use it, and a footnote and an untouched paragraph always stay', () => {
+  // No `![` other than clean pictures and embeds: nothing to break.
+  const plain = 'See ![v](a.png) and ![[b.png]].\n\n[r]: https://new.example/x\n\n[^1]: a note';
+  assert.equal(edit(plain, 'old'), plain);
+  // With a reference picture in the file: a footnote and a verbatim old paragraph stay; an edited definition does not.
+  const doc = '![a][r]\n\n[^1]: note [x]: y\n\n[r]: https://old.example/a.png\n\nmore';
+  assert.equal(guardEditedRange(doc, 0, 3, GIVEN, doc.replace('[^1]: note [x]: y', '[^1]: note')), doc);
+  const same = '![a][r]\n\n[r]: https://old.example/a.png';
+  assert.equal(guardEditedRange(same + ' ', 0, 1, GIVEN, same), same + ' ');
 });

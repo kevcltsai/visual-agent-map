@@ -7957,3 +7957,147 @@ test('R1 M8 an older run whose parked note is gone: the undo is refused as missi
   const mapWas = JSON.parse(mapBefore); delete mapWas.bookPipeline.gateTrace;
   assert.deepEqual(mapAfter, mapWas, 'the map is as it was');
 });
+
+const planSeen = r => { const seen = []; const card = r.script.card; r.script.card = (q, n) => { seen.push(q); return card(q, n); }; return seen; };
+const lastPlanOf = (seen, title) => seen.filter(q => q.card.title === title).at(-1);
+
+test('R1 M4 a card an editor merge folded into is never left out by the fit', async () => {
+  const { r } = await lengthRig(FLAT16, 30, rr => [{ id: 'o1', kind: 'merge', card: rr.nodes[9].id, into: rr.nodes[2].id, reason: 'same' }]);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s = await r.state();
+  assert.ok(s.order.includes(r.nodes[2].id), 'the merge target stays in the book');
+  const sum = LSUM.lengthSummary(s, mapParent(await mapNow(r)));
+  same(sum.merged.map(m => [m.id, m.intoId, m.intoTitle]), [[r.nodes[9].id, r.nodes[2].id, 'Card2']]);
+});
+
+test('R1 M4 a chain (A into B, then B into C): both subjects reach the plan of C, the list shows both under C with titles; the targets stay', async () => {
+  for (const chat of [false, true]) {
+    const chain = rr => [{ id: 'o1', kind: 'merge', card: rr.nodes[9].id, into: rr.nodes[2].id, reason: 'same' }, { id: 'o2', kind: 'merge', card: rr.nodes[2].id, into: rr.nodes[3].id, reason: 'same' }];
+    const { r } = await lengthRig(FLAT16, 30, chat ? () => [] : chain);
+    const seen = planSeen(r);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    let [a, b, c] = [9, 2, 3];
+    if (chat) {
+      // three cards the book kept (which ones the fit keeps is its own rule)
+      [a, b, c] = (await r.state()).order.slice(1, 4).map(id => r.nodes.findIndex(n => n.id === id));
+      same((await chatEdit(r, [{ id: 'chat-1-0', kind: 'merge', card: r.nodes[a].id, into: r.nodes[b].id, reason: '' }])).applied, ['chat-1-0']);
+      same((await chatEdit(r, [{ id: 'chat-2-0', kind: 'merge', card: r.nodes[b].id, into: r.nodes[c].id, reason: '' }])).applied, ['chat-2-0']);
+    }
+    const s = await r.state();
+    assert.ok(s.order.includes(r.nodes[c].id), 'the end of the chain stays in the book');
+    const sum = LSUM.lengthSummary(s, mapParent(await mapNow(r)));
+    const mine = sum.merged.filter(m => m.id === r.nodes[a].id || m.id === r.nodes[b].id);
+    same(mine.map(m => [m.id, m.intoId, m.intoTitle]).sort(), [[r.nodes[b].id, r.nodes[c].id, `Card${c}`], [r.nodes[a].id, r.nodes[c].id, `Card${c}`]].sort());
+    const plan = lastPlanOf(seen, `Card${c}`);
+    assert.ok(plan, `Card${c} was planned`);
+    same((plan.mergedFrom ?? []).map(m => m.title).sort(), [`Card${a}`, `Card${b}`].sort());
+  }
+});
+
+test('R1 M4 undoing one link of a chain leaves a consistent state', async () => {
+  const chain = rr => [{ id: 'o1', kind: 'merge', card: rr.nodes[9].id, into: rr.nodes[2].id, reason: 'same' }, { id: 'o2', kind: 'merge', card: rr.nodes[2].id, into: rr.nodes[3].id, reason: 'same' }];
+  const agree = async r => {
+    const s = await r.state();
+    for (let i = 1; i !== FLAT16.length; i++) assert.notEqual(s.order.includes(r.nodes[i].id), !!(s.leftOut ?? {})[r.nodes[i].id], `card ${i} is in the book xor left out`);
+    same(mapDifference(s, bookReadingOrder(await mapNow(r))), { added: [], missing: [] });
+    return s;
+  };
+  // the second link: B comes back, A stays folded into B
+  let { r } = await lengthRig(FLAT16, 30, chain);
+  let seen = planSeen(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await undoOne(r, 'r0-o2');
+  let s = await agree(r);
+  assert.ok(s.order.includes(r.nodes[2].id) && !s.order.includes(r.nodes[9].id));
+  assert.equal(s.leftOut[r.nodes[9].id].into, r.nodes[2].id);
+  same((lastPlanOf(seen, 'Card2').mergedFrom ?? []).map(m => m.title), ['Card9']);
+  const sum = LSUM.lengthSummary(s, mapParent(await mapNow(r)));
+  same(sum.merged.map(m => [m.id, m.intoId, m.intoTitle]), [[r.nodes[9].id, r.nodes[2].id, 'Card2']]);
+  // the first link: A comes back, B stays folded into C
+  ({ r } = await lengthRig(FLAT16, 30, chain));
+  seen = planSeen(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await undoOne(r, 'r0-o1');
+  s = await agree(r);
+  assert.ok(s.order.includes(r.nodes[9].id) && !s.order.includes(r.nodes[2].id));
+  assert.equal(s.leftOut[r.nodes[2].id].into, r.nodes[3].id);
+  same((lastPlanOf(seen, 'Card3').mergedFrom ?? []).map(m => m.title), ['Card2']);
+  // and everything
+  await undoAll(r);
+  s = await agree(r);
+  assert.ok(s.order.includes(r.nodes[2].id) && s.order.includes(r.nodes[9].id));
+});
+
+test('R1 fuzz: after random edits, undos and changes of length, undoing everything restores parents, sibling order and titles; order and leftOut never disagree', async () => {
+  let seed = 7;
+  const rnd = n => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  const problems = [];
+  const P = [null, 0, 1, 1, 0, 4, 4, 0, 0, 0];
+  for (let it = 0; it !== 9; it++) {
+    const mins = [10, 30, 600][rnd(3)];
+    const { r } = await lengthRig(P, mins);
+    const orig = await shapeOf(r);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const trail = [`#${it} ${mins}min`];
+    const bad = what => problems.push(`${what}: ${trail.join(' | ')}`);
+    for (let k = 0; k !== 5; k++) {
+      const s = await r.state();
+      if (s.phase !== 'gate1') { bad(`left the plan review (${s.phase} ${s.status} ${s.pauseReason})`); break; }
+      const ids = s.order.slice(1);
+      const pick = () => ids[rnd(ids.length)];
+      const what = rnd(7);
+      let code;
+      if (what === 5) {
+        const m = [10, 30, 180][rnd(3)];
+        code = await codeOf(r.runs.changeLengthAtReview(r.mapPath, m)); trail.push(`len${m}`);
+      } else if (what === 6) {
+        const gone = s.structureEdit?.undone ?? [];
+        const live = (s.structureEdit?.applied ?? []).filter(a => !gone.includes(a.id));
+        if (live.length) { const a = live[rnd(live.length)]; code = await codeOf(r.runs.undoStructureEdit(r.mapPath, [a.id])); trail.push(`undo ${a.id}`); }
+      } else {
+        const card = pick();
+        const kind = ['remove', 'merge', 'move', 'rename', 'remove'][what];
+        const op = { id: `chat-${k}-0`, kind, card, reason: '' };
+        if (kind === 'merge') op.into = pick();
+        if (kind === 'move') op.parent = [s.order[0], pick()][rnd(2)];
+        if (kind === 'rename') op.title = `T${k}`;
+        try { const out = await chatEdit(r, [op]); trail.push(`${kind}${r.nodes.findIndex(n => n.id === card)}${out.applied.length ? '' : '-refused'}`); } catch (e) { code = e.code || e.message; trail.push(`${kind}!${code}`); }
+      }
+      await untilQuiet(r);
+      if (code) bad(`refused ${code}`);
+      const now = await r.state(); const m = await mapNow(r);
+      for (const id of orig.ids) {
+        if (!m.nodes.some(n => n.id === id)) bad('card lost');
+        if (now.order.includes(id) === !!(now.leftOut && now.leftOut[id])) bad('order and leftOut disagree');
+      }
+      const d = mapDifference(now, bookReadingOrder(m));
+      if (d.added.length || d.missing.length) bad('the run and the map disagree');
+    }
+    if ((await r.state()).structureEdit) {
+      const c = await codeOf(r.runs.undoStructureEdit(r.mapPath, 'all'));
+      await untilQuiet(r);
+      if (c) { bad(`undo all refused ${c}`); continue; }
+    }
+    const end = await shapeOf(r);
+    const sorted = o => JSON.stringify(Object.entries(o).sort());
+    if (JSON.stringify(end.ids) !== JSON.stringify(orig.ids)) bad('ids differ');
+    if (sorted(end.parents) !== sorted(orig.parents)) bad('parents differ');
+    else if (JSON.stringify(end.reading) !== JSON.stringify(orig.reading)) bad('sibling order differs');
+    if ((await r.state()).leftOut) bad('leftOut remains');
+    for (let i = 1; i !== P.length; i++) if ((await titleOfCard(r, i)) !== `Card${i}`) bad(`title of card ${i} differs`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+
+test('R1 B2 a section moved under a chapter that is then left out with it goes back to its first place, also after a program cut was undone', async () => {
+  const { r } = await lengthRig([null, 0, 1, 1, 0, 4, 4, 0, 0, 0], 10);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const before = await shapeOf(r); const n = i => r.nodes[i].id;
+  assert.ok(await (async () => (await r.state()).order.includes(n(7)) && (await r.state()).order.includes(n(9)))(), 'both chapters are kept by the fit');
+  same((await chatEdit(r, [{ id: 'chat-0-0', kind: 'move', card: n(9), parent: n(7), reason: '' }])).applied, ['chat-0-0']);
+  same((await chatEdit(r, [{ id: 'chat-1-0', kind: 'remove', card: n(7), reason: '' }])).applied, ['chat-1-0']);
+  await undoOne(r, 'r0-fit-0');
+  await undoAll(r);
+  same(await shapeOf(r), before);
+});

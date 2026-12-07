@@ -15,7 +15,7 @@ import {
   lengthTotal,
   minutesOf
 } from "./length-plan";
-import { bookParentOf } from "./structure-edit";
+import { bookParentOf, mergeEndOf } from "./structure-edit";
 
 /** Why the program (not the editor, not the owner) left a card out; the screen turns the code into words. */
 export type LengthReasonCode = "fit_section" | "fit_chapter";
@@ -90,11 +90,13 @@ export function lengthSummary(
   const merged: LengthSummaryMerged[] = [];
   const leftOut: LengthSummaryLeftOut[] = [];
   const undone = new Set(data.structureEdit?.undone ?? []);
+  // A card folded into one that was folded away itself (a chain) is listed under the card its subject ended in.
+  const endOf = mergeEndOf(data.structureEdit?.applied ?? [], undone);
   for (const applied of data.structureEdit?.applied ?? []) {
     const { op, before } = applied;
     if (undone.has(applied.id) || (op.kind !== "remove" && op.kind !== "merge") || !data.leftOut?.[op.card]) continue;
     const common = { id: op.card, title: before.title, ...reasonOf(op.reason), opId: applied.id };
-    if (op.kind === "merge") merged.push({ ...common, intoId: op.into, intoTitle: titleOf(op.into) });
+    if (op.kind === "merge") merged.push({ ...common, intoId: endOf(op.into), intoTitle: titleOf(endOf(op.into)) });
     else leftOut.push({ ...common, sections: before.subtree?.length ?? 0 });
   }
   return {

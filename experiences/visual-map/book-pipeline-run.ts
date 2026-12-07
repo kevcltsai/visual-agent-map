@@ -374,7 +374,7 @@ import {
   simulateStructure,
   undoClosure,
   withoutPhantoms,
-  finalTargetOf,
+  mergeEndOf,
   undoAffected,
   reviewAffected,
   bookParentOf,
@@ -1853,19 +1853,14 @@ export class BookPipelineRuns {
       parentId: id === drive.rootId ? null : bookParent(id),
       title: drive.cards.get(id)?.title ?? ""
     }));
-    let nodes = structureAfterUndo(
-      { rootId: drive.rootId, nodes: current },
-      edit.before,
-      edit.applied,
-      picked,
-      undone
-    );
+    let nodes = structureAfterUndo({ rootId: drive.rootId, nodes: current }, edit.before, edit.applied, picked, undone);
     // A left-out card the owner deleted from the map meanwhile: a change of length goes on without it (undoing that card by itself is
     // refused below).
     const goneIds = new Set<string>();
     if (skipGone) {
       const inNow = new Set(order);
-      for (const n of nodes) if (!inNow.has(n.id) && data.leftOut?.[n.id] && !drive.parents.has(n.id)) goneIds.add(n.id);
+      for (const n of nodes)
+        if (!inNow.has(n.id) && data.leftOut?.[n.id] && !drive.parents.has(n.id)) goneIds.add(n.id);
       if (goneIds.size) {
         const upOf = new Map(nodes.map(n => [n.id, n.parentId]));
         const alive = (id: string | null): string | null => {
@@ -1915,7 +1910,13 @@ export class BookPipelineRuns {
         if (own) here.set(n.id, { path: own.path, title: own.title });
       } else if (leftBack.has(n.id)) {
         const path = mapNodes.find(node => node.id === n.id)?.path;
-        const title = path === undefined ? undefined : await this.ports.readCard(path).then(card => card.title, () => undefined);
+        const title =
+          path === undefined
+            ? undefined
+            : await this.ports.readCard(path).then(
+                card => card.title,
+                () => undefined
+              );
         if (path === undefined || title === undefined) throw new BookPipelineRunError("missing");
         here.set(n.id, { path, title });
       }
@@ -1931,6 +1932,12 @@ export class BookPipelineRuns {
       edit: (map, tools) => {
         const byId = new Map(map.nodes.map(node => [node.id, node]));
         const renamedIds = new Set(renamed.map(n => n.id));
+        const currentParent = new Map(current.map(n => [n.id, n.parentId]));
+        const projected = bookParentOf(
+          nodes.map(n => n.id),
+          id => drive.parents.get(id),
+          drive.rootId
+        );
         const placed = nodes.map(item => {
           if (!nowIds.has(item.id) && !leftBack.has(item.id))
             return {
@@ -1943,11 +1950,15 @@ export class BookPipelineRuns {
             };
           const own = byId.get(item.id);
           if (!own) throw new Error("card missing from the map");
-          // A card now under the parent it should have keeps its own parent on the map (it may hang under a card that is not in the
-          // book, and is read under the nearest one that is); otherwise it goes to the parent the undo worked out, left-out cards too.
+          // A card the undo did not move keeps its own parent on the map (it may hang under a card that is not in the book). A card put
+          // back from the left-out ones goes to the parent the undo worked out, unless its own parent is still out of the book and the
+          // nearest card that is in it is that parent.
+          const keep = leftBack.has(item.id)
+            ? item.parentId === projected(item.id)
+            : item.parentId === currentParent.get(item.id);
           return {
             ...own,
-            parentId: item.parentId === bookParent(item.id) ? own.parentId : item.parentId,
+            parentId: keep ? own.parentId : item.parentId,
             ...(renamedIds.has(item.id) ? { path: tools.pathOf(own.path) } : {})
           };
         });
@@ -5426,11 +5437,12 @@ export class BookPipelineRuns {
     // The cards a merge folded into: they carry the folded cards' subjects, so the fit never leaves them out (the owner's earlier
     // merges count too, and a target that was itself folded away is followed to where it ended).
     const edit = state.structureEdit?.runId === state.runId ? state.structureEdit : undefined;
+    const endOf = mergeEndOf(edit?.applied ?? [], edit?.undone);
     const liveMerges = (edit?.applied ?? []).flatMap(a =>
-      a.op.kind === "merge" && !edit?.undone?.includes(a.id) && state.leftOut?.[a.op.card] ? [a.op.into] : []
+      a.op.kind === "merge" && !edit?.undone?.includes(a.id) && state.leftOut?.[a.op.card] ? [endOf(a.op.into)] : []
     );
     const targetsOf = (sim: SimulatedStructure | undefined): string[] => [
-      ...liveMerges.map(id => finalTargetOf(state.leftOut, id)),
+      ...liveMerges,
       ...(sim?.applied ?? []).flatMap(a => (a.op.kind === "merge" ? [a.op.into] : []))
     ];
     // The editor's own changes first, then the fit on what is left; a card the editor added and the fit leaves out again never exists
@@ -5927,10 +5939,12 @@ export class BookPipelineRuns {
         : undefined;
     // Cards the editor folded into this one in this run: the plan covers what they said (original title and summary).
     const edit = drive.store.state.structureEdit;
+    const endOf = mergeEndOf(edit?.applied ?? [], edit?.undone);
     const merged =
       edit && edit.runId === drive.store.state.runId
         ? edit.applied.flatMap(a =>
-            a.op.kind === "merge" && a.op.into === nodeId && !edit.undone?.includes(a.id)
+            // A card folded into one that was folded into this one (a chain) reaches this plan too.
+            a.op.kind === "merge" && endOf(a.op.into) === nodeId && !edit.undone?.includes(a.id)
               ? [
                   { title: a.before.title, summary: a.before.summary ?? "" },
                   // The cards below it were left out with it; their titles say what they covered.

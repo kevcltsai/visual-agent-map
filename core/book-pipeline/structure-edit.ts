@@ -295,15 +295,22 @@ export function simulateStructure(
   }
 }
 
-/** Where a merged card's subject ended: the target, and when that card was folded into another one itself, that one, and so on. */
-export function finalTargetOf(leftOut: Readonly<Record<string, { into?: string }>> | undefined, id: string): string {
-  let at = id;
-  for (let i = 0; i < 16; i++) {
-    const next = leftOut?.[at]?.into;
-    if (next === undefined || next === id) break;
-    at = next;
-  }
-  return at;
+/**
+ * Where a merged card's subject ends: its target and, when that card was folded into another one itself (a chain A into B, B into C),
+ * that one, and so on. Only the merges still in force count (not the undone ones). A card that was not merged is its own end.
+ */
+export function mergeEndOf(
+  applied: readonly AppliedOp[],
+  undone: Iterable<string> | undefined
+): (id: string) => string {
+  const gone = new Set(undone ?? []);
+  const into = new Map<string, string>();
+  for (const a of applied) if (a.op.kind === "merge" && !gone.has(a.id)) into.set(a.op.card, a.op.into);
+  return id => {
+    let at = id;
+    for (let i = 0; i < 32 && into.has(at); i++) at = into.get(at) as string;
+    return at;
+  };
 }
 
 /** The cards an op names (the card, its target, its parent and the sibling it goes after; an add names its ref). */
@@ -472,9 +479,14 @@ export function undoAffected(
   const kindAfter = kindOf(after);
   const affected = new Set<string>(after.map(n => n.id).filter(id => !now.has(id)));
   const live = new Set(after.map(n => n.id));
+  const endOf = mergeEndOf(applied, undefined);
   for (const a of applied) {
     if (!picked.has(a.id)) continue;
-    if (a.op.kind === "merge") affected.add(a.op.into);
+    if (a.op.kind === "merge") {
+      affected.add(a.op.into);
+      // Down a chain (A into B, B into C) the subject reached C's plan too.
+      if (live.has(endOf(a.op.into))) affected.add(endOf(a.op.into));
+    }
     // The page the card was left out of lists it: its plan is made again.
     const page = a.before.parent;
     if ((a.op.kind === "remove" || a.op.kind === "merge") && page && page !== rootId && live.has(page) && now.has(page))

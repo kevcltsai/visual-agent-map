@@ -128,6 +128,43 @@ test('fit: a chapter with one leaf is left out whole; never a protected card, a 
   assert.ok(!guarded.some(op => op.card === 'c1' || op.card === 'c1s1'), 'a chapter with a locked section below stays');
 });
 
+test('R1 M1 fit: with equal weights the later chapter goes first and the earlier ones (the foundations) stay; the closing card is never the one', () => {
+  const nodes = tree(16);
+  const ops = lp.fitToLength({ total: 7500, unit: '字', nodes, rootId: 'r', protectedIds: new Set() });
+  assert.ok(ops.length > 3);
+  assert.deepEqual(plain(ops.map(o => o.card)), Array.from({ length: ops.length }, (_, i) => `c${16 - i}`), 'c16, c15, ... in that order');
+  const withClosing = lp.fitToLength({ total: 7500, unit: '字', nodes, rootId: 'r', protectedIds: new Set(['c16']) });
+  assert.ok(!withClosing.some(o => o.card === 'c16'));
+  assert.deepEqual(plain(withClosing.map(o => o.card)), Array.from({ length: withClosing.length }, (_, i) => `c${15 - i}`));
+});
+
+test('R1 M1 fit: equal sections of one chapter also lose the later one first', () => {
+  const ops = lp.fitToLength({ total: 3000, unit: '字', nodes: tree(1, 6).concat([node('c2', 'r')]), rootId: 'r', protectedIds: new Set() });
+  const sections = ops.map(o => o.card).filter(id => id.startsWith('c1s'));
+  assert.ok(sections.length >= 2);
+  assert.deepEqual(plain(sections), Array.from({ length: sections.length }, (_, i) => `c1s${6 - i}`));
+});
+
+test('R1 B4 M2 effective ceilings: a leaf never counts below the floor, the owner\'s own maximum (the same unit) is the smaller one, pages and the preface follow it too', () => {
+  const nodes = tree(8, 3);
+  const raw = lp.cardCeilings({ total: 3000, unit: '字' }, lp.lengthShapeOf(nodes, 'r'));
+  const shape = lp.lengthShapeOf(nodes, 'r');
+  const eff = lp.effectiveCeilings({ total: 3000, unit: '字' }, shape);
+  assert.ok(lp.leafCards(shape).some(id => raw[id] < 700), 'the raw split is below the floor');
+  assert.ok(lp.leafCards(shape).every(id => eff[id] === Math.max(raw[id], 700)), 'every leaf is held at the floor');
+  assert.ok(Object.keys(raw).filter(id => !lp.leafCards(shape).includes(id)).every(id => eff[id] === raw[id]), 'a page and the preface are as split');
+  const capped = lp.effectiveCeilings({ total: 45000, unit: '字', ownerLength: '最多 800 字' }, lp.lengthShapeOf(tree(2), 'r'));
+  assert.deepEqual(plain(capped), { r: 800, c1: 800, c2: 800 });
+  const range = lp.effectiveCeilings({ total: 45000, unit: '字', ownerLength: '5000–8000 字' }, lp.lengthShapeOf(tree(2), 'r'));
+  assert.equal(range.c1, 8000);
+  const other = lp.effectiveCeilings({ total: 45000, unit: '字', ownerLength: 'at most 800 words' }, lp.lengthShapeOf(tree(2), 'r'));
+  assert.equal(other.c1, lp.cardCeilings({ total: 45000, unit: '字' }, lp.lengthShapeOf(tree(2), 'r')).c1, 'another unit is not compared');
+  const tiny = lp.effectiveCeilings({ total: 45000, unit: '字', ownerLength: '最多 300 字' }, lp.lengthShapeOf(tree(2), 'r'));
+  assert.equal(tiny.c1, 300, 'the owner\'s maximum wins over the floor');
+  assert.equal(lp.effectiveCeilings({ total: 45000, unit: '字', ownerLength: '不明' }, lp.lengthShapeOf(tree(2), 'r')).c1, raw2());
+  function raw2() { return lp.cardCeilings({ total: 45000, unit: '字' }, lp.lengthShapeOf(tree(2), 'r')).c1; }
+});
+
 test('fit: it gives up (no endless loop) when nothing may go; ops have unique ids', () => {
   const ops = lp.fitToLength({ total: 100, unit: '字', nodes: tree(3), rootId: 'r', protectedIds: new Set(['c1', 'c2', 'c3']) });
   assert.deepEqual(plain(ops), []);

@@ -3,11 +3,14 @@
  *
  *  - the reading time (minutes) becomes a total in the book's unit (字 or words) through {@link READING_SPEED};
  *  - {@link cardCeilings} splits the total over the preface, the chapters (by weight) and the sections of a chapter;
+ *  - {@link effectiveCeilings} is what every consumer reads (summary, plans, author, length check): the split with each leaf held at the
+ *    floor and the owner's own maximum applied;
  *  - {@link fitToLength} leaves cards out (never deletes them) until every card that carries text has room for at least
  *    {@link cardFloor}, so a short book has fewer chapters instead of padded ones;
  *  - {@link pointsRange} tells how many planned points a card of that ceiling can carry.
  * A run without a length plan (saved before it existed) keeps the per-chapter range and 3-6 points.
  */
+import { lengthRange } from "./settings";
 import type { StructureNode, StructureOp } from "./structure-edit";
 
 export type ReadingUnit = "字" | "words";
@@ -134,6 +137,26 @@ export function leafCards(shape: LengthShape): string[] {
   return shape.chapters.flatMap(c => (c.sections.length ? [...c.sections] : [c.id]));
 }
 
+export interface EffectiveBasis extends LengthBasis {
+  /** The owner's own `length` setting (text); its maximum, when counted in the same unit, caps every card. */
+  ownerLength?: string;
+}
+
+/**
+ * The ceiling every consumer uses for each card of the book (the gate's summary, the card plan, the plan edit, the chat's input, the
+ * author, the length check, the expected time): {@link cardCeilings} with each leaf held at {@link cardFloor} (cards the owner put back
+ * beyond the time never shrink below it: the total rises instead) and then the owner's own maximum (the smaller wins, even below the
+ * floor). Nobody computes a ceiling of their own.
+ */
+export function effectiveCeilings(basis: EffectiveBasis, shape: LengthShape): Record<string, number> {
+  const out = cardCeilings(basis, shape);
+  const floor = cardFloor(basis.unit);
+  for (const id of leafCards(shape)) out[id] = Math.max(out[id] ?? 0, floor);
+  const owner = lengthRange(basis.ownerLength);
+  if (owner && owner.unit === basis.unit) for (const id of Object.keys(out)) out[id] = Math.min(out[id], owner.max);
+  return out;
+}
+
 /** The reasons the program gives for a card it leaves out: codes (the op's `reason` is data, the screen translates it). */
 export const PROGRAM_REASON = { section: "program:fit_section", chapter: "program:fit_chapter" } as const;
 
@@ -149,7 +172,7 @@ export interface FitInput extends LengthBasis {
 
 /**
  * Leaves cards out until every leaf has a ceiling of at least {@link cardFloor}: it takes the chapter whose smallest leaf is the
- * tightest and leaves out its lowest-weight leaf (the later one of two equals); a chapter with one leaf is left out whole (with its
+ * tightest (the later one of two equals) and leaves out its lowest-weight leaf (the later one of two equals); a chapter with one leaf is left out whole (with its
  * sections). Never a protected card, a chapter with a protected card below it, or the last chapter. Deterministic, no AI call. The
  * result is ordinary `remove` ops with a program reason, so the gate shows and undoes them like the editor's. Gives up (returns what
  * it has) when nothing may be left out.
@@ -164,12 +187,13 @@ export function fitToLength(input: FitInput): StructureOp[] {
     const shape = lengthShapeOf(nodes, rootId);
     const ceilings = cardCeilings(input, shape);
     const tight = shape.chapters
-      .map(chapter => {
+      .map((chapter, at) => {
         const leaves = chapter.sections.length ? chapter.sections : [chapter.id];
-        return { chapter, leaves, smallest: Math.min(...leaves.map(id => ceilings[id] ?? 0)) };
+        return { chapter, at, leaves, smallest: Math.min(...leaves.map(id => ceilings[id] ?? 0)) };
       })
       .filter(entry => entry.smallest < floor)
-      .sort((a, b) => a.smallest - b.smallest);
+      // equally tight chapters: the later one first, so the book keeps its foundations
+      .sort((a, b) => a.smallest - b.smallest || b.at - a.at);
     if (!tight.length) break;
     let pick: { card: string; reason: string } | undefined;
     for (const entry of tight) {

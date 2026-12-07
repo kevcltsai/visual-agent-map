@@ -143,6 +143,21 @@ test('after: more than twelve cards with many waiting still run to the end and n
   assert.ok(peak <= 12);
   for (let i = 1; i < 30; i++) assert.ok(done.indexOf(`n${i}`) > done.indexOf(`n${i % 2 === 1 ? i - 1 : i - 2}`), `n${i} after its prerequisite`);
 });
+test('after: a waiting card holds no slot; every card with nothing to wait for starts at once (up to twelve)', async () => {
+  const { ShallowExpansionCoordinator } = load('experiences/visual-map/expansion-batch.ts');
+  const coordinator = new ShallowExpansionCoordinator(new Map(), new Map());
+  const started = [], release = [];
+  // `first` is free, four cards wait for it, eleven more are free and come later in the given order.
+  const ids = ['first', 'w1', 'w2', 'w3', 'w4', ...Array.from({ length: 11 }, (_, i) => `f${i}`)];
+  await coordinator.start('p', ids.map(id => ({ id, path: `${id}.md` })), async (child, _signal, accepted) => {
+    started.push(child.id); accepted();
+    await new Promise(resolve => release.push(resolve));
+  }, () => {}, undefined, { after: child => (child.id.startsWith('w') ? ['first.md'] : []) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, ['first', ...ids.slice(5)]);
+  while (coordinator.isRunning('p')) { release.splice(0).forEach(resolve => resolve()); await new Promise(resolve => setImmediate(resolve)); }
+  assert.equal(started.length, ids.length, 'the waiting cards run too');
+});
 test('after: a stop while cards wait releases them with no further card started and the batch ends stopped', async () => {
   const { coordinator, states } = planned();
   const starts = []; let release;

@@ -105,8 +105,7 @@ export class ShallowExpansionCoordinator {
     });
     void (async () => {
       let dispatchAccepted = false;
-      let nextChild = 0;
-      let queue = children;
+      let queue = [...children];
       let waits = new Map<string, string[]>();
       // Settles when a card has ended for good (done, failed, skipped, or never run); cards that wait for it hear it.
       const ended = new Map<string, () => void>();
@@ -119,26 +118,21 @@ export class ShallowExpansionCoordinator {
           : controller.signal.addEventListener("abort", () => resolve(), { once: true })
       );
       const runningPaths = new Set<string>();
+      const endedPaths = new Set<string>();
       const updateCurrent = (): void => {
         state.runningPaths = [...runningPaths];
         state.currentPath = state.runningPaths[0];
         changed();
       };
       const worker = async (): Promise<void> => {
-        while (nextChild < queue.length) {
-          const child = queue[nextChild++];
-          if (controller.signal.aborted) {
-            ended.get(child.path)?.();
-            break;
+        while (queue.length && !controller.signal.aborted) {
+          // The first card with nothing left to wait for: a card that still waits never holds a slot.
+          const ready = queue.findIndex(child => (waits.get(child.path) ?? []).every(path => endedPaths.has(path)));
+          if (ready < 0) {
+            await Promise.race([...[...runningPaths].map(path => endedPromise.get(path)), aborted]);
+            continue;
           }
-          const before = (waits.get(child.path) ?? []).map(path => endedPromise.get(path) as Promise<void>);
-          if (before.length) {
-            await Promise.race([Promise.all(before), aborted]);
-            if (controller.signal.aborted) {
-              ended.get(child.path)?.();
-              break;
-            }
-          }
+          const [child] = queue.splice(ready, 1);
           state.queuedPaths = state.queuedPaths.filter(path => path !== child.path);
           runningPaths.add(child.path);
           updateCurrent();
@@ -163,6 +157,7 @@ export class ShallowExpansionCoordinator {
           } finally {
             state.completed++;
             runningPaths.delete(child.path);
+            endedPaths.add(child.path);
             ended.get(child.path)?.();
             updateCurrent();
           }

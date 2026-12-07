@@ -3951,7 +3951,8 @@ export const en = {
   "ui.book_len_with_sections_0": "Putting it back brings its {0} section(s) back too",
   "ui.book_len_why_fit_section": "Left out to fit the length you chose",
   "ui.book_len_why_fit_chapter": "Left out to fit the length you chose",
-  "ui.book_len_thin_0_1": "You chose {0}; this map is enough for about {1} at most, and much less when there is little to say",
+  "ui.book_len_thin_0_1":
+    "You chose {0}; this map is enough for about {1} at most, and much less when there is little to say",
   "ui.book_bar_read_time_0": "Reads in about {0} min",
   "ui.book_bar_plan_go": "Direction is right, start writing",
   "ui.book_bar_ai_0_1": "AI fixing {0} · still open {1}",

@@ -13,6 +13,7 @@
  * {@link COMMONS_CHAPTER_MS}. Chapters run side by side, so every request of every chapter goes through one shared queue: one
  * request in flight, {@link COMMONS_SPACING_MS} between the end of one and the start of the next (a burst is what draws the 429).
  */
+import { abortableSleep } from "../abort";
 import { askWords, wordHits, wrongGenre } from "./file-fit";
 import { bySubject, fileSourceOf, isDocumentFile } from "./image-quality";
 
@@ -298,17 +299,6 @@ export class CommonsQueue {
   private pause(): Promise<void> {
     return this.spacing > 0 ? this.sleep(this.spacing) : Promise.resolve();
   }
-}
-function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise(resolve => {
-    const done = (): void => {
-      window.clearTimeout(timer);
-      signal?.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = window.setTimeout(done, ms);
-    signal?.addEventListener("abort", done, { once: true });
-  });
 }
 /** The wait a 429 answer names (Retry-After: seconds or an HTTP date), in ms; undefined when it names none. */
 export function retryAfterMs(headers: Record<string, string> | undefined, now: number): number | undefined {

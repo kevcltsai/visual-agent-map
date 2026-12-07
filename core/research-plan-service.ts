@@ -1,4 +1,5 @@
 import type { AiCalls } from "./ai-calls";
+import { isOverloaded, retryOverloaded } from "./overload-retry";
 import { providerStepRunner, type ProviderStepRunner } from "./provider-step-runner";
 import { prepareStep } from "./step-runner";
 import {
@@ -34,12 +35,15 @@ export class ResearchPlanService {
     let reason = "";
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const raw = await this.run(prepared.input, signal, prepared);
+        const sent = prepared;
+        const raw = await retryOverloaded(signal, () => this.run(sent.input, signal, sent));
         if (signal.aborted) throw stopped();
         return prepared.parse(raw);
       } catch (error) {
         if (signal.aborted || (error instanceof ResearchPlanError && error.code === "stopped")) throw stopped();
         reason = error instanceof Error ? error.message : String(error);
+        // Its waits are used up: a second round would only double them.
+        if (isOverloaded(error)) break;
         // The second try says why a reply was refused: the program's own short reason, never the model's words.
         if (error instanceof ResearchPlanError && error.code === "invalid" && error.detail) {
           try {

@@ -32,3 +32,16 @@ export const timeoutError = (message: string): Error => Object.assign(new Error(
 export const isTimeoutError = (error: unknown): boolean =>
   (error as { code?: unknown } | null)?.code === "timeout" ||
   /time(d)?[\s-]?out/i.test(String((error as { message?: unknown } | null)?.message ?? error));
+
+/** Waits `ms`, or less when `signal` aborts meanwhile; it never rejects. */
+export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    const done = (): void => {
+      window.clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
+  });
+}

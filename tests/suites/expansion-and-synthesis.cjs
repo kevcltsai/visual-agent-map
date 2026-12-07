@@ -1389,6 +1389,20 @@ integrationTest('closing the modal after dispatch does not abort background synt
   const saved = await f.repo.readNote(f.parent.path);
   assert.equal(saved.summary, 'Draft summary'); assert.match(saved.detail, /Draft detail/); assert.equal(saved.status, 'completed'); assert.deepEqual(failures, []);
 });
+integrationTest('an integration refused as overloaded waits to be sent again instead of failing; Stop ends the wait and the note is kept', async () => {
+  let calls = 0;
+  const f = await backgroundSynthesisFixture(async (_call, _signal, onAccepted) => { calls++; onAccepted(); throw new Error('API Error: 529 Overloaded.'); });
+  const failures = [];
+  const started = f.view.startSynthesis(f.parent, f.options(), 'Integrate', message => failures.push(message), () => {});
+  await until(() => calls === 1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual([failures.length, f.plugin.running.has(f.parent.path)], [0, true], 'still running while it waits');
+  f.plugin.activeTasks.get(f.parent.path).abort();
+  await started;
+  assert.equal(calls, 1);
+  const note = await f.repo.readNote(f.parent.path);
+  assert.deepEqual([note.summary, f.plugin.running.size], ['Existing conclusion', 0]);
+});
 integrationTest('direct synthesis write: Undo restores the parent note verbatim, Redo rewrites it, and a later edit blocks Undo', async () => {
   const f = await backgroundSynthesisFixture(async call => call === 1 ? f.directionsResult : f.draftResult);
   const before = await f.repo.readNote(f.parent.path);

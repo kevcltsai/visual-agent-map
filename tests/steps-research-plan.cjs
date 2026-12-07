@@ -8,7 +8,7 @@ const S = loadSource(`
 export * from "./core/steps/research-plan/step";
 export * from "./core/research-plan";
 export * from "./core/research-plan-service";
-`);
+`, {}, { window: { setTimeout, clearTimeout } });
 const plain = value => JSON.parse(JSON.stringify(value));
 
 // Tree: root r; p (integrates) with l1 l2 l3; q (integrates) with m1. Batch = p, l1, l2, l3, m1; r is outside.
@@ -368,6 +368,15 @@ test('service: a runner failure is retried once', async () => {
   const { run, calls } = runnerOf([new Error('network'), goodPlan()]);
   await new S.ResearchPlanService(run).plan(request(), new AbortController().signal);
   assert.equal(calls.length, 2);
+});
+test('service: an overloaded server is waited for, not asked again at once; Stop ends the wait', async () => {
+  const { run, calls } = runnerOf([new Error('API Error: 529 Overloaded.'), goodPlan()]);
+  const controller = new AbortController();
+  const planned = new S.ResearchPlanService(run).plan(request(), controller.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(planned, error => error.code === 'stopped');
+  assert.equal(calls.length, 1);
 });
 test('service: two failures throw an error that carries the reason, after exactly two calls', async () => {
   const { run, calls } = runnerOf([new Error('boom one'), 'junk']);

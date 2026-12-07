@@ -53,6 +53,7 @@ import { dedupeImageEmbeds, imageKey, imageKeysIn, pictureLinksIn } from "../../
 import { checkCounts, standardTemplate } from "../../ai/detail-templates";
 import { carryForwardSources } from "../../core/steps/task/carry-sources";
 import { keepDroppedContent } from "../../core/steps/task/merge-check";
+import { retryOverloaded } from "../../core/overload-retry";
 import { failureReason, type Note, type NotePatch } from "../../repository";
 import type { RunStyle } from "../../ai/note-style-store";
 import type { UpdateMode } from "../../ai/note-style-recipe";
@@ -1065,16 +1066,18 @@ export class TopicRuns {
     const changed = (): Error => new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
     try {
       const context = await options.buildContext(note);
-      const result = await this.ports.askModel(
-        context,
-        used.model,
-        used.reasoning,
-        signal,
-        undefined,
-        options.accepted,
-        undefined,
-        // No progress entry, no observer: one is not made up for the steer, it would change the stream mode.
-        steerObserver(progress.observer, options.steer)
+      const result = await retryOverloaded(signal, () =>
+        this.ports.askModel(
+          context,
+          used.model,
+          used.reasoning,
+          signal,
+          undefined,
+          options.accepted,
+          undefined,
+          // No progress entry, no observer: one is not made up for the steer, it would change the stream mode.
+          steerObserver(progress.observer, options.steer)
+        )
       );
       // The answer is final (or about to be dropped): the unsaved preview goes away before anything is written.
       progress.end();
@@ -1989,8 +1992,8 @@ export class TopicRuns {
     const exchanges = (): RunExchanges | null | undefined =>
       settings().aiExchangeLoggingEnabled ? this.ports.exchanges() : undefined;
     let afterWrite: (() => Promise<void>) | undefined;
-    const completion = this.ports
-      .askModel(
+    const ask = (): Promise<AiResult> =>
+      this.ports.askModel(
         context,
         used.model,
         used.reasoning,
@@ -2001,7 +2004,9 @@ export class TopicRuns {
         markAccepted,
         undefined,
         steerObserver(observer, options.steer)
-      )
+      );
+    // The book counts its calls and has its own retries.
+    const completion = (options.pipeline ? ask() : retryOverloaded(controller.signal, ask))
       .then(result =>
         this.ports.mutate()(async () => {
           // The answer is final (or about to be dropped): the unsaved preview goes away before anything is written.

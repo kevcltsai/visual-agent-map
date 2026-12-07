@@ -11,6 +11,7 @@ import {
 } from "../i18n";
 import { sourcesHeadingKeys, standardTemplate, type DetailTemplate } from "../ai/detail-templates";
 import { fencedLines } from "../ai/markdown-blocks";
+import { neutralizeAiMarkdown } from "../ai/markdown-neutralize";
 import { contentHash } from "./content-hash";
 import { managedSectionValue } from "../note-values";
 import { dedupeImageEmbeds, imageKey, imageKeysIn } from "./image-keys";
@@ -471,6 +472,209 @@ export const readPreviewAutoHash = (value: unknown): string =>
   typeof value === "string" && (value === PREVIEW_MANUAL || /^v1:[0-9a-f]{14}$/.test(value)) ? value : "";
 const LEGACY_PREVIEW_BLOCK_START = /^(?:#|>|-|\*|\+|\||<|!|```|\d+[.)])/;
 const LEGACY_PREVIEW_IMAGE = /^!\[[^\]]*\]\(https?:\/\/[^)\s]+\)$/;
+
+/** Longest AI preview that is written (characters); a longer one is cut at a paragraph boundary. */
+const AUTO_PREVIEW_MAX = 3000;
+const EMBED_WIKI = /!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]/g;
+/** One strict Markdown image (a `"title"` allowed) or one strict `![[target]]` embed: the only forms read as the same thing by every parser. */
+const STRICT_IMAGE = /!\[([^[\]\n]*)\]\(\s*(<[^<>\n]*>|(?:[^\s()<>]|\([^\s()<>]*\))*)\s*(?:"[^"\n]*")?\)/g;
+const STRICT_EMBED = /!\[\[([^[\]\n|]*)(?:\|[^[\]\n]*)?\]\]/g;
+const STRICT_ANY = new RegExp(`${STRICT_IMAGE.source}|${STRICT_EMBED.source}`, "g");
+/** An image address or embed target that can be written back as it is: no character that ends, nests or opens anything. */
+const SAFE_URL = /^(?:https?:\/\/)?[^\s()<>`[\]"'\\~:]+(?:\?[^\s()<>`[\]"'\\~]*)?$|^https?:\/\/[^\s()<>`[\]"'\\~]+$/;
+const SAFE_TARGET = /^[^[\]|`<>\\~:\n]+$/;
+/** A reference definition whose target is an address, or a footnote definition: dropped. Any other `[x]: text` line is text. */
+const REFERENCE_DEFINITION = /^\s*\[\^[^\]\n]+\]:|^\s*\[[^\]\n]+\]:\s*(?:<[^>\n]*>|[A-Za-z][A-Za-z0-9+.-]*:\/\/\S*)/;
+/** A link label that is only a number (1, 1-3, [1], **1**, 2024) is shown in brackets: bare, it would join the number before it. */
+const linkText = (label: string): string => {
+  const shown = label.trim();
+  if (!/\d/.test(shown) || !/^[\d\s.,，、;；:–—*_^[\]-]+$/.test(shown)) return label;
+  return `[${shown.replace(/^\[(.*)\]$/, "$1")}]`;
+};
+/** The only tags kept as tags: lowercase, no attributes, a short single line of letters, digits, spaces and + - − = ( ) , . / . */
+const SUB_SUP = /<(sub|sup)>((?![^<]*[wW]{3}\.)[\p{L}\p{N} +\-−=(),./]{1,12})<\/\1>/gu;
+/** Code written back as literal text: every ASCII punctuation character (and an edge space) is an entity. */
+const literalCode = (span: string): string =>
+  span.replace(/[!-/:-@[-`{-~]/g, char => `&#${char.charCodeAt(0)};`).replace(/^\s|\s$/g, "&#32;");
+/** Parentheses in an image address are written percent-encoded, so the address never ends or nests the image syntax. */
+const encodeParens = (url: string): string => url.replace(/\(/g, "%28").replace(/\)/g, "%29");
+const canonicalImage = (alt: string, url: string): string => `![${alt.replace(/[[\]|`<>\\\n\r]/g, "")}](${url})`;
+
+/**
+ * The AI's longer preview, made safe to store. Method (nothing is deleted after step 3): (1) one readability pass (code
+ * fences, footnotes and link syntax out, headings to bold, a first paragraph equal to the summary out, cut at a paragraph
+ * boundary over 3000 characters); (2) only images the final Detail already has stay, each re-emitted in one canonical form;
+ * (3) over the whole remaining text every active opener (backtick, `[`, `]`, a `<` that can open a tag or comment, a run of
+ * three or more `~`) becomes an HTML entity, and "://" is written "&#58;//" so an address stays readable but cannot link (real
+ * math holding one of those characters makes the whole preview fall back instead of being rewritten); (4) neutralizeAiMarkdown on the whole result; (5) a fail-closed check: "" when
+ * anything active is left (the note then falls back to the summary).
+ */
+export function cleanAutoPreview(raw: string, detail: string, summary: string): string {
+  // Allowlist: image key -> the address Detail has it under; embed targets of Detail.
+  const urls = new Map<string, string>();
+  {
+    const lines = detail.split("\n");
+    const code = fencedLines(lines);
+    lines.forEach((line, index) => {
+      if (code[index]) return;
+      for (const match of line.matchAll(new RegExp(STRICT_IMAGE.source, "g"))) {
+        const url = encodeParens(match[2].trim().replace(/^<(.*)>$/, "$1"));
+        if (SAFE_URL.test(url) && !urls.has(imageKey(url))) urls.set(imageKey(url), url);
+      }
+    });
+  }
+  const embeds = new Set(
+    [...detail.matchAll(EMBED_WIKI)]
+      .map(match => match[1].trim())
+      .filter(target => SAFE_TARGET.test(target) && !target.includes("//"))
+  );
+  const allowedUrls = new Set(urls.values());
+
+  // 1. Readability. Code spans and kept images become indexed slots first (input text cannot hold a slot character), so no
+  // later conversion can touch them or join text across them.
+  const lines = raw
+    .replace(/[\uE000-\uE002]/g, "")
+    .replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n")
+    .split("\n");
+  // A code block is a closed fence pair with no blank line inside; an opener without such a closer stays as text (entities
+  // below), so a stray fence cannot swallow the paragraphs around it.
+  const code = lines.map(() => false);
+  for (let at = 0; at < lines.length; at++) {
+    const open = /^ {0,3}(`{3,}|~{3,})/.exec(lines[at]);
+    if (!open) continue;
+    for (let end = at + 1; end < lines.length && lines[end].trim(); end++) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(lines[end]);
+      if (!close || close[1][0] !== open[1][0] || close[1].length < open[1].length) continue;
+      for (let k = at; k <= end; k++) code[k] = true;
+      at = end;
+      break;
+    }
+  }
+  const kept: string[] = []; // allowlisted images, canonical form
+  const pieces: string[] = []; // code spans and exact sub/sup tags, as they are written back last
+  const imageSlot = (value: string): string => `\uE000${kept.push(value) - 1}\uE002`;
+  const pieceSlot = (value: string): string => `\uE001${pieces.push(value) - 1}\uE002`;
+  let text = lines
+    .filter((line, index) => !code[index] && !REFERENCE_DEFINITION.test(line))
+    .join("\n")
+    // A single-line code span is literal text: every punctuation character is an entity, so it reads the same without the backticks.
+    .replace(/`([^`\n]+)`/g, (_m, span: string) => pieceSlot(literalCode(span)))
+    // A footnote reference is removed before the images are read (what it joins is then read as it will be written); one
+    // followed by "(" is a link label and is read as a link below.
+    .replace(/\[\^[^\]\n]+\](?!\()/g, "")
+    // Allowlisted images only, in canonical form; any other image or embed is removed.
+    .replace(STRICT_ANY, (_m, alt: string | undefined, url: string | undefined, target: string | undefined) => {
+      if (url !== undefined) {
+        const own = urls.get(imageKey(encodeParens(url.trim().replace(/^<(.*)>$/, "$1"))));
+        return own === undefined ? "" : imageSlot(canonicalImage(alt ?? "", own));
+      }
+      const name = (target ?? "").trim();
+      return embeds.has(name) ? imageSlot(`![[${name}]]`) : "";
+    });
+
+  // Real math is not rewritten: when it holds a character the steps below would change, the whole preview falls back. This
+  // runs before any link or tag conversion.
+  const mathSpans = [
+    ...text.matchAll(/\$\$[\s\S]*?\$\$/g),
+    ...text.matchAll(/(?<![\\$])\$(?![\s$])[^$\n]*?[^\s$\\]\$(?![\d$])/g)
+  ];
+  if (mathSpans.some(match => /[`[\]\uE001]|<(?=[A-Za-z/!?%\uE000\uE001])/.test(match[0]))) return "";
+
+  // Conversions that keep the meaning. A link keeps its label, a number label in brackets;
+  // an exact <sub>/<sup> tag is a slot; paired s/del become "~~"; any other tag stays and the escaping step shows it as text.
+  text = text
+    .replace(
+      /(?<!!)\[((?:\[[^[\]\n]*\]|[^[\]\n])*)\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/g,
+      (_m, label: string) => linkText(label)
+    )
+    .replace(/\[\^[^\]\n]+\]/g, "")
+    .replace(/<img\b[^>]*>/gi, "")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(SUB_SUP, (_m, tag: string, inner: string) => pieceSlot(`<${tag}>${inner}</${tag}>`))
+    .replace(/<(s|del)>([^\s<>~](?:[^<>\n~]*[^\s<>~])?)<\/\1>/gi, "~~$2~~")
+    .replace(/<\/?(?:b|i|em|strong|u|mark|small|kbd)>/gi, "")
+    .replace(/<\/?a(?:\s[^>]*)?>/gi, "")
+    .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) =>
+      linkText(alias || target)
+    );
+  // A slot counts as what it is written back as.
+  const written = (value: string): number =>
+    value.replace(
+      /([\uE000\uE001])(\d+)\uE002/g,
+      (_m, kind: string, index: string) => (kind === "\uE000" ? kept : pieces)[+index] ?? ""
+    ).length;
+  let paragraphs = normalizePreviewText(text).split("\n\n").filter(Boolean);
+  if (paragraphs[0] !== undefined && normalizePreviewText(paragraphs[0]) === normalizePreviewText(summary))
+    paragraphs = paragraphs.slice(1);
+  const out: string[] = [];
+  let size = 0;
+  for (const paragraph of paragraphs) {
+    size += written(paragraph) + (out.length ? 2 : 0);
+    if (size > AUTO_PREVIEW_MAX) break;
+    out.push(paragraph);
+  }
+  text = out.join("\n\n");
+
+  // An address is kept as readable text that no parser links: "://" and "www." are written with an entity (images are slots).
+  text = text.replace(/:\/\//g, "&#58;//").replace(/(www)\./gi, "$1&#46;");
+
+  // Every removal is done: only now do line starts mean anything. A heading line becomes bold (the last line-start step).
+  text = text
+    .split("\n")
+    .map(line => line.replace(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/, "**$1**"))
+    .join("\n");
+
+  // 3. Every active opener in the rest, over the whole string, becomes an entity.
+  text = text
+    .replace(/`/g, "&#96;")
+    .replace(/\[/g, "&#91;")
+    .replace(/\]/g, "&#93;")
+    .replace(/<(?=[A-Za-z/!?%\uE000\uE001])/g, "&lt;")
+    .replace(/~{3,}/g, run => "&#126;".repeat(run.length))
+    .replace(/\uE000(\d+)\uE002/g, (_m, index: string) => kept[+index] ?? "");
+
+  // 4. neutralize the whole result (a no-op on what step 3 left; it is the existing safety net), then write the code spans
+  // and exact tags back (they are entities and fixed tags, so there is nothing left to neutralize in them).
+  text = neutralizeAiMarkdown(text, { topicCard: true }).replace(
+    /\uE001(\d+)\uE002/g,
+    (_m, index: string) => pieces[+index] ?? ""
+  );
+  text = normalizePreviewText(text);
+
+  // 5. Fail closed.
+  const rest = text
+    .replace(SUB_SUP, "\uFFFE")
+    .replace(STRICT_ANY, (match, alt: string | undefined, url: string | undefined, target: string | undefined) => {
+      if (url !== undefined)
+        return allowedUrls.has(url) && match === canonicalImage(alt ?? "", url) ? "\uFFFE" : "\uFFFF";
+      return embeds.has((target ?? "").trim()) && match === `![[${(target ?? "").trim()}]]` ? "\uFFFE" : "\uFFFF";
+    });
+  // No line may read as a heading (a managed section start) or a managed callout title once stored.
+  if (/^ {0,3}#{1,6}(?:[ \t]|$)/m.test(text) || decodeCalloutSections(text) !== text) return "";
+  if (/[`[\]\uFFFF\uE000-\uE002]|<[A-Za-z/!?%]|<!--|`{3}|~{3}|!\[|:\/\/|www\./i.test(rest)) return "";
+  return text;
+}
+
+/**
+ * A summary-only write (no new Detail) leaves the preview alone when it is an auto-written one (its hash matches) that is
+ * more than the summary. Old summary present: it is kept unless its first paragraph is the old summary (the whole paragraph,
+ * not a longer one that begins with it). Old summary empty or a placeholder: it is kept only with two or more paragraphs that
+ * are not image-only (a table counts); a one-paragraph preview then follows the new summary.
+ */
+export function detailedPreviewKept(current: string, hash: string, oldSummary: string): boolean {
+  if (!/^v1:/.test(hash) || isPlaceholder(current)) return false;
+  const text = normalizePreviewText(current);
+  const paragraphs = text.split("\n\n");
+  const old = normalizePreviewText(isPlaceholder(oldSummary) ? "" : oldSummary);
+  let matched = 0;
+  for (let k = 1; k <= paragraphs.length && !matched; k++)
+    if (previewHash(paragraphs.slice(0, k).join("\n\n")) === hash) matched = k;
+  if (!matched) return false;
+  if (old) return text !== old && !text.startsWith(`${old}\n\n`);
+  // Only the paragraphs the hash covers are the auto preview; text the user added after them does not make it detailed.
+  const imageOnly = /^(?:!\[[^\]\n]*\]\([^)\n]*\)|!\[\[[^\]\n]*\]\])$/;
+  return paragraphs.slice(0, matched).filter(paragraph => !imageOnly.test(paragraph.trim())).length >= 2;
+}
 
 /** What a new summary does to the preview: the new preview text (null = leave it) and the hash to store. */
 export function followedPreview(

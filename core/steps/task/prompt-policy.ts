@@ -7,6 +7,21 @@ export function readerFacingDetail(context: TaskContext): boolean {
   return context.mode !== "decompose" && !context.intermediateDetail;
 }
 
+/** Whether this request asks for the `preview` field: the opt-in flag, a reader-facing detail, no count repair, no argument-evidence contract. */
+export function wantsNotePreview(context: TaskContext): boolean {
+  return (
+    context.notePreview === true &&
+    readerFacingDetail(context) &&
+    !context.countRepair &&
+    context.responseContract !== "argument-evidence"
+  );
+}
+
+/** Whether Detail returns only new findings (update mode `top`; a merge has no such mode) and there is an existing note, so the preview is also written from that note. */
+export function previewCoversExistingNote(context: TaskContext): boolean {
+  return context.updateMode === "top" && context.mode !== "merge" && Boolean(context.detail.trim());
+}
+
 /**
  * A Quick map research or expansion (not a helper request, not a count repair, not an intermediate extraction):
  * the model may answer from its own knowledge, so the source-safety and local-research texts are swapped for the Quick ones.

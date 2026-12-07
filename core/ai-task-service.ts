@@ -57,7 +57,7 @@ import { createTaskStep, taskStepId, type TaskStepRole } from "./steps/task/step
 import { chartStep, ChartRejected } from "./steps/chart/step";
 import { applyCharts, existingDiagrams, type ChartCode } from "./steps/chart/insert";
 import { localDate } from "./map-chat-transcript";
-import { readerFacingDetail } from "./steps/task/render";
+import { readerFacingDetail, wantsNotePreview } from "./steps/task/render";
 import { chartsWanted, selectionFromContext } from "./steps/task/assemble";
 import { renderTaskSteer } from "./steps/task-steer/steer";
 
@@ -475,6 +475,12 @@ export class AiTaskService {
         result.summary = normalizeMathDelimiters(result.summary);
       }
       if (referenceGroups.length) result.summary = resolveSummaryReferences(result.summary, referenceGroups);
+      // The optional preview is read only when this request asked for it; like the summary it carries no [S#] markers and uses the note's math delimiters.
+      if (!wantsNotePreview(input)) delete result.preview;
+      else if (result.preview !== undefined) {
+        result.preview = normalizeMathDelimiters(result.preview);
+        if (referenceGroups.length) result.preview = resolveSummaryReferences(result.preview, referenceGroups);
+      }
       // Runs without sources too, so a source footnote kept from the previous detail keeps its definition.
       if (referenceGroups.length || /\[\^/.test(result.detail))
         result.detail = resolveDetailReferences(result.detail, referenceGroups, input.detail, input.detailTemplate);
@@ -522,6 +528,7 @@ export class AiTaskService {
                 sourceContext: "",
                 referenceGroups: [],
                 researchMode: "local",
+                notePreview: undefined,
                 countRepair: true
               },
               model,

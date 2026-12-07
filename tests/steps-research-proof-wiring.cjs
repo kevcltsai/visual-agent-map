@@ -85,6 +85,23 @@ test('Standard with a problem: writing, proof, fix (3 calls); the fixed sentence
   assert.equal(h.log.done[0].proof.skipped, undefined);
 });
 
+test('the longer preview stays when the proofread only marks or rewords, and gives way to the corrected summary when a fact changed', async () => {
+  const preview = 'A short overview.\n\nThe tower dates from 1530.';
+  const of = async (proof, fix) => {
+    const h = await harness({ read: true, script: { proof: () => proofReply(proof), fix: () => fix } });
+    const ask = h.host.askModel;
+    h.host.askModel = async (...args) => ({ ...(await ask(...args)), preview });
+    await h.run();
+    assert.equal(h.log.done[0].proof.fixed + h.log.done[0].proof.marked, 1, 'the proofread wrote');
+    return h.raw();
+  };
+  assert.match(await of(check({ verdict: 'unverifiable' })), /The tower dates from 1530/);
+  assert.match(await of(check({ kind: 'fluency', quote: OTHER, sources: [], suggestion: 'shorter' }), { edits: [{ id: 'C1', chapter: 2, quote: OTHER, replacement: 'The guild met in spring.' }] }), /The tower dates from 1530/);
+  const fixed = await of(check(), fixReply());
+  assert.doesNotMatch(fixed, /1530/, 'no old fact is left in the preview');
+  assert.match(fixed, /AI summary/);
+});
+
 test('Deep runs the same steps as Standard; Quick (fast) is exactly the writing call', async () => {
   const deep = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   await deep.run({ request: { researchDepth: 'deep' } });

@@ -267,7 +267,7 @@ test('a long note takes its length from the source budget, so the proofread stil
     assert.doesNotThrow(() => step.noteProofStep.policy(prompt, request), `a note of ${length} characters`);
     return sources.filter(source => source.status === 'read').length;
   };
-  const read = [await readOf(8_000), await readOf(25_000), await readOf(60_000), await readOf(90_000)];
+  const read = [await readOf(8_000), await readOf(30_000), await readOf(60_000), await readOf(90_000)];
   assert.ok(read[0] > read[1] && read[1] > read[2] && read[2] > read[3] && read[3] >= 1, String(read));
 });
 

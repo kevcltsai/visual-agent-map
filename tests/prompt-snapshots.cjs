@@ -149,6 +149,8 @@ test('collect snapshots: style combinations per step (safety net before the prom
         ['style-file-callouts-placed', withStyle(context, styles.calloutsPlaced), 'a note style file with callouts placed only']];
       for (const [name, variant, text] of variants) await recordContext(`service.${step}-${name}.${tag}`, `AiTaskService instructions: mode ${step} with ${text}`, language, variant);
     }
+    // Four-level preview: the opt-in notePreview flag adds the optional preview rule and schema field; the snapshots above carry no flag and stay as they were.
+    for (const step of ['task', 'synthesize', 'merge']) await recordContext(`service.${step}-note-preview.${tag}`, `AiTaskService instructions: mode ${step} with the notePreview opt-in (optional preview field)`, language, step === 'task' ? { ...ctx, notePreview: true } : { ...steps[step], notePreview: true });
     await recordContext(`claude.task-merge.${tag}`, 'AiTaskService instructions for Claude: mode merge, local', language, steps.merge, claude);
     await recordContext(`service.task-intermediate.${tag}`, 'AiTaskService instructions: mode task with intermediate detail', language, { ...ctx, intermediateDetail: true });
     await recordContext(`service.task-quick-count-repair.${tag}`, 'AiTaskService instructions: Quick AI mode research with count repair', language, { ...steps.quick, countRepair: true });

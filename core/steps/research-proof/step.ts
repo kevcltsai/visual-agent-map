@@ -149,6 +149,8 @@ type NoteVerdict = AiVerdict | "not_checked";
 export interface NoteProof {
   /** Fixable problems (never a not-checked one, never a quote holding a link). */
   targets: AiFixTarget[];
+  /** The ids of the targets that are only about wording (fluency): fixing them changes no fact. */
+  wording: string[];
   /** Sentences the program may mark: unverifiable facts, numbers and citations, only on positive evidence. */
   unverifiable: AiCheck[];
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send). */
@@ -217,6 +219,7 @@ export function reviewNoteProof(
     targets: fixTargetsOf(kept.filter(item => item.verdict === "problem").map(item => item.check)).filter(
       target => !LINK_IN_QUOTE.test(target.quote)
     ),
+    wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
     unverifiable: kept
       .filter(item => item.verdict === "unverifiable" && item.check.kind !== "consistency")
       .map(item => item.check),

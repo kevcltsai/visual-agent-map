@@ -16,11 +16,27 @@ export function sanitizeGeneratedTitle(text: string): string {
 }
 
 /**
+ * The math commands that make Obsidian's MathJax load an address (measured, 1.15.1): `\style` and `\mmlToken` carry a style or
+ * attribute, and `\U` writes any character back into the parse stream (`\U{5C}style{…}`). A name is followed by no letter, so
+ * `\Upsilon`, `\Uparrow` and `\styleX` are other commands. Every other command (`\bbox`, `\class`, `\cssId`, `\data`, `\href`,
+ * `\color`, `\unicode`) was measured to load nothing.
+ */
+export const ACTIVE_MATH_COMMAND = /\\(?:style|mmlToken|U)(?![A-Za-z])/g;
+
+/** AI text with each of those commands written as text: a zero-width space after its backslash, the rest unchanged. Idempotent. */
+export function neutralizeMathCommands(text: string): string {
+  return text.replace(ACTIVE_MATH_COMMAND, match => `\\\u200b${match.slice(1)}`);
+}
+
+/**
  * A title a model wrote. It is the note's H1, so nothing in it may load an address either: on top of
- * {@link sanitizeGeneratedTitle}, `![` becomes `[` and a `<` that opens a tag becomes `＜`. Never for a name the user typed.
+ * {@link sanitizeGeneratedTitle}, `![` becomes `[`, a `<` that opens a tag becomes `＜` and a math command that loads an address is
+ * written as text ({@link neutralizeMathCommands}). Never for a name the user typed.
  */
 export function sanitizeModelTitle(text: string): string {
-  return sanitizeGeneratedTitle(text)
-    .replace(/!+(?=\[)/g, "")
-    .replace(/<(?=[A-Za-z/!?])/g, "＜");
+  return neutralizeMathCommands(
+    sanitizeGeneratedTitle(text)
+      .replace(/!+(?=\[)/g, "")
+      .replace(/<(?=[A-Za-z/!?])/g, "＜")
+  );
 }

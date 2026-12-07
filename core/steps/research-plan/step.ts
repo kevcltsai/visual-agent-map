@@ -4,6 +4,7 @@ import { inLanguageNaming } from "../_shared/fragments";
 import type { ReasoningLevel } from "../../../ai/types";
 import { findUrls } from "../../find-urls";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
+import { neutralizeMathCommands } from "../../title-safety";
 import { buildStructureReviewNodes, type StructureNode } from "../structure-review/step";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
@@ -171,7 +172,7 @@ export function cleanPlanField(value: string, limit: number = FIELD_LIMIT): stri
     previous = result;
     result = result.replace(/<!--|-->|%%|\[\[|\]\]|!(?=\[)/g, "").replace(/<(?=[A-Za-z/!?])/g, "＜");
   }
-  result = result.replace(/^[\s#>]+/, "").trim();
+  result = neutralizeMathCommands(result.replace(/^[\s#>]+/, "").trim());
   const characters = [...result];
   return characters.length > limit
     ? `${characters

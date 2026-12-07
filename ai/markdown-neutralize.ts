@@ -1,5 +1,6 @@
 import { wikimediaThumbnail } from "../core/image-candidates";
 import { youtubeVideoId } from "../core/video-embeds";
+import { ACTIVE_MATH_COMMAND, neutralizeMathCommands } from "../core/title-safety";
 import { webUrlsIn } from "../core/web-sources";
 
 /**
@@ -141,7 +142,8 @@ function neutralizeImages(text: string, webImages: boolean): string {
  * becomes a link. A Markdown image is written as `!` and a link, except for a `topicCard`: its research embeds web
  * pictures and videos on purpose (such a URL can still carry text to its host), its links may be `<a href="url">` (web
  * or mail address, no other attribute) and `</a>`, and its text-only `<` is `<` and a zero-width space. Every rule applies to every line, inside
- * code too: no fence or code span state is tracked, so none can be confused. Idempotent.
+ * code too: no fence or code span state is tracked, so none can be confused. A math command that makes MathJax load an address
+ * (`\style`, `\mmlToken`, `\U`) is written as text too: a zero-width space after its backslash. Idempotent.
  */
 export function neutralizeAiMarkdown(text: string, options: { topicCard?: boolean } = {}): string {
   const topicCard = options.topicCard === true;
@@ -149,7 +151,7 @@ export function neutralizeAiMarkdown(text: string, options: { topicCard?: boolea
   // that way, and it still reads as `<` inside a code block, where `&lt;` would show as it is (code samples, fetched full text).
   const lt = topicCard ? "<\u200b" : "&lt;";
   return neutralizeImages(
-    text
+    neutralizeMathCommands(text)
       // Every character a JavaScript `$`/`.` treats as a line end becomes "\n", so a fence line is read whole; a topic card
       // keeps its "\r\n" (`.` stops at its "\r" too).
       .replace(topicCard ? TOPIC_LINE_ENDS : /\r\n?|[\u0085\u2028\u2029]/g, "\n")
@@ -441,6 +443,28 @@ function tagEnd(text: string, at: number): number {
 /** `a[0` before its `]`: a definition's `[` opens a block, so one right after a letter or digit is never one (Python `if a[0]:`). */
 const CODE_INDEX = /[\p{L}\p{N}_]\[[^[\]\\]*$/u;
 
+/**
+ * Where the math command that starts at `at` (its backslash) ends: after the `{…}` and `[…]` groups that follow it (for `\U` also
+ * the letters between them, as in `\U{5C}style{…}`); the paragraph end when a group never closes.
+ */
+function mathCommandEnd(text: string, at: number, name: string): number {
+  const limit = paragraphEnd(text, at);
+  let end = at + 1 + name.length;
+  for (;;) {
+    let next = end;
+    while (text[next] === " ") next++;
+    const open = text[next];
+    if (open === "{" || open === "[") {
+      const close = closeAfter(text, next + 1, open, open === "{" ? "}" : "]", limit);
+      if (close < 0) return limit;
+      end = close;
+    } else if (name === "U" && /[A-Za-z]/.test(open ?? "")) {
+      while (/[A-Za-z]/.test(text[next] ?? "")) next++;
+      end = next;
+    } else return end;
+  }
+}
+
 /** Every change the guard makes to `text`, each with the construct it belongs to (see {@link guardGivenMedia}). */
 function guardChanges(text: string, given: ReadonlySet<string>, old: string | undefined): Change[] {
   const changes: Change[] = [];
@@ -485,6 +509,18 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
     const at = start.index ?? 0;
     if (keepsTag(text, at, given, old)) continue;
     changes.push({ start: at, end: at + 1, text: "<\u200b", from: at, to: tagEnd(text, at) });
+  }
+  // A math command that makes MathJax load an address is written as text unless the user's old text holds the same piece.
+  const livePieces = (source: string): string[] =>
+    [...source.matchAll(ACTIVE_MATH_COMMAND)].map(match =>
+      source.slice(match.index ?? 0, mathCommandEnd(source, match.index ?? 0, match[0].slice(1)))
+    );
+  const oldPieces = new Set(old === undefined ? [] : livePieces(old));
+  for (const match of text.matchAll(ACTIVE_MATH_COMMAND)) {
+    const at = match.index ?? 0;
+    const to = mathCommandEnd(text, at, match[0].slice(1));
+    if (oldPieces.has(text.slice(at, to))) continue;
+    changes.push({ start: at + 1, end: at + 1, text: "\u200b", from: at, to });
   }
   const oldLines = old === undefined ? null : new Set(old.split("\n"));
   // A link definition can give a reference-style picture its address: no `]:` is ever written as one (a footnote `[^name]:` at a line start is not a link definition, nor is an index such as `if a[0]:`).

@@ -46,6 +46,7 @@ import {
 } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
+import { guardGivenMedia } from "../../ai/markdown-neutralize";
 import { plannedUpdateMode } from "../../core/detail-ai-hash";
 import { noteNumbers, numberTokens } from "../../core/evidence-tokens";
 import { dedupeImageEmbeds, imageKey, imageKeysIn, pictureLinksIn } from "../../core/image-keys";
@@ -1475,12 +1476,16 @@ export class TopicRuns {
         outcome.skipped = { phase, reason: "refused" };
         return outcome;
       }
+      // A run that held private documents: a fix may not bring back a picture or tag the writing guard wrote as text (removing the
+      // backslash of `\![x](url)`). The saved note is `old` and nothing is newly given, so what was live there stays.
+      const guard = (text: string, old: string): string =>
+        documents.length ? guardGivenMedia(text, new Set(), old) : text;
       const wrote = await this.writeNoteGuarded(
         path,
         saved,
         {
-          summary: neutralizeText(applied.summary),
-          detail: neutralizeText(applied.detail),
+          summary: neutralizeText(guard(applied.summary, saved.summary)),
+          detail: neutralizeText(guard(applied.detail, saved.detail)),
           // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
           // it, so after a fact fix it could still say the old fact, and after a reworded summary it would put the old wording back
           // as a second paragraph: the corrected summary takes its place.

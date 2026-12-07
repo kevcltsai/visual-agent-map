@@ -3,6 +3,7 @@ import { translate, uiLocale, type ContentLanguage } from "../../../i18n";
 import { inLanguageNaming } from "../_shared/fragments";
 import type { ReasoningLevel } from "../../../ai/types";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
+import { sanitizeModelTitle } from "../../title-safety";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
 import template from "./prompt.md";
@@ -255,7 +256,7 @@ export function parseStructureReview(
       kind,
       targetId,
       reason,
-      ...(kind === "strengthen" ? { title } : {}),
+      ...(kind === "strengthen" ? { title: sanitizeModelTitle(title) } : {}),
       ...(kind === "move" ? { newParentId } : {}),
       ...(kind === "merge" ? { mergeIntoId } : {}),
       basis: { targetTitle: target.title, targetParentId: target.parentId }

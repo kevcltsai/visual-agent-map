@@ -19,7 +19,8 @@ export function sanitizeGeneratedTitle(text: string): string {
  * The math commands that make Obsidian's MathJax load an address (measured, 1.15.1): `\style` and `\mmlToken` carry a style or
  * attribute, and `\U` writes any character back into the parse stream (`\U{5C}style{…}`). A name is followed by no letter, so
  * `\Upsilon`, `\Uparrow` and `\styleX` are other commands. Every other command (`\bbox`, `\class`, `\cssId`, `\data`, `\href`,
- * `\color`, `\unicode`) was measured to load nothing.
+ * `\color`, `\unicode`) was measured to load nothing by itself. This is a partial measure: it finds only names written
+ * directly, and other commands can build these names.
  */
 export const ACTIVE_MATH_COMMAND = /\\(?:style|mmlToken|U)(?![A-Za-z])/g;
 
@@ -29,8 +30,8 @@ export function neutralizeMathCommands(text: string): string {
 }
 
 /**
- * A title a model wrote. It is the note's H1, so nothing in it may load an address either: on top of
- * {@link sanitizeGeneratedTitle}, `![` becomes `[`, a `<` that opens a tag becomes `＜` and a math command that loads an address is
+ * A title a model wrote. It is the note's H1, so no picture or tag in it may load an address either: on top of
+ * {@link sanitizeGeneratedTitle}, `![` becomes `[`, a `<` that opens a tag becomes `＜` and a directly written math command that loads an address is
  * written as text ({@link neutralizeMathCommands}). Never for a name the user typed.
  */
 export function sanitizeModelTitle(text: string): string {

@@ -1,5 +1,5 @@
-// AI text must not make Obsidian's math load an address: `\style`, `\mmlToken` and `\U` (which can write a backslash back into the
-// parse stream) are written as text (`\` + U+200B), unless the user's own old text already holds the same piece.
+// The math commands that load an address when written directly: `\style`, `\mmlToken` and `\U` (which can write a backslash back
+// into the parse stream). Formulas that build these names are not covered. The commands are written as text (`\` + U+200B), unless the user's own old text already holds the same piece.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadSource } = require('./support-replay.cjs');

@@ -164,7 +164,7 @@ export const RESEARCH_PLAN_EXISTING_SCHEMA = {
 /**
  * One clean line for a model-written field: whitespace collapsed, comment and link markers removed, no leading heading or
  * quote mark, no picture or HTML tag, clipped. Whatever the field says, it cannot open a heading, a quote, a comment or a new
- * managed block, and it loads no address.
+ * managed block, and it holds no picture or tag that loads an address (a formula still can, see `ACTIVE_MATH_COMMAND`).
  */
 export function cleanPlanField(value: string, limit: number = FIELD_LIMIT): string {
   let result = String(value).replace(/\s+/g, " ");

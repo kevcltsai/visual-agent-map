@@ -144,7 +144,9 @@ function neutralizeImages(text: string, webImages: boolean): string {
  * pictures and videos on purpose (such a URL can still carry text to its host), its links may be `<a href="url">` (web
  * or mail address, no other attribute) and `</a>`, and its text-only `<` is `<` and a zero-width space. Every rule applies to every line, inside
  * code too: no fence or code span state is tracked, so none can be confused. A math command that makes MathJax load an address
- * (`\style`, `\mmlToken`, `\U`) is written as text too: a zero-width space after its backslash. Idempotent.
+ * (`\style`, `\mmlToken`, `\U`) is written as text too: a zero-width space after its backslash. That
+ * does not close formulas: other commands can build those names, and a Mermaid label decodes its text before it draws a formula.
+ * Idempotent.
  */
 export function neutralizeAiMarkdown(text: string, options: { topicCard?: boolean } = {}): string {
   const topicCard = options.topicCard === true;

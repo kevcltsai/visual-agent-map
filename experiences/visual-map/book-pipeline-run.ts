@@ -6767,7 +6767,9 @@ export class BookPipelineRuns {
     let written = await this.ports.readCard(path);
     // An atlas chapter's markers must stand in the arranged order: a wrong order is asked again (the reservation stays); on the last try it is kept and logged, and the proof shows the notice.
     if (atlas && !atlas.plain) {
-      const lines = [...scanSlotMarkers(written.detail, atlas.slots).found].sort((a, b) => a[0] - b[0]).map(one => one[1]);
+      const lines = [...scanSlotMarkers(written.detail, atlas.slots).found]
+        .sort((a, b) => a[0] - b[0])
+        .map(one => one[1]);
       if (lines.some((at, i) => i > 0 && at < lines[i - 1])) {
         const tries = attemptsOf(drive.store.state, nodeId).write;
         this.ports.log(
@@ -8336,10 +8338,7 @@ export class BookPipelineRuns {
     const recorded = limitedExtra?.length
       ? {
           ...result,
-          missing: [
-            ...result.missing,
-            ...limitedExtra.map(index => ({ index, reasonCode: "rate_limited" as const }))
-          ]
+          missing: [...result.missing, ...limitedExtra.map(index => ({ index, reasonCode: "rate_limited" as const }))]
         }
       : result;
     const slotted =

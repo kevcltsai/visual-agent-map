@@ -3414,8 +3414,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_reading_custom_aria": "自定义分钟数（10 到 600）",
   "ui.book_reading_custom_unit": "分钟",
   "ui.book_reading_range_hint": "自定义可填 10 到 600 分钟；超出会改成最接近的数。",
-  "ui.book_start_fit_chars_0_1_2": "全书最多约 {0} 字。{1} 张卡大约放得下 {2} 张，企划好会让你看取舍（编辑会保留、合并或不放进）；没放进的卡留在图上。",
-  "ui.book_start_fit_words_0_1_2": "全书最多约 {0} 个英文单词。{1} 张卡大约放得下 {2} 张，企划好会让你看取舍（编辑会保留、合并或不放进）；没放进的卡留在图上。",
+  "ui.book_start_fit_chars_0_1_2":
+    "全书最多约 {0} 字。{1} 张卡大约放得下 {2} 张，企划好会让你看取舍（编辑会保留、合并或不放进）；没放进的卡留在图上。",
+  "ui.book_start_fit_words_0_1_2":
+    "全书最多约 {0} 个英文单词。{1} 张卡大约放得下 {2} 张，企划好会让你看取舍（编辑会保留、合并或不放进）；没放进的卡留在图上。",
   "ui.book_start_fit_all_chars_0_1": "全书最多约 {0} 字。{1} 张卡都放得下。",
   "ui.book_start_fit_all_words_0_1": "全书最多约 {0} 个英文单词。{1} 张卡都放得下。",
   "ui.book_start_length_smaller": "高级设置里的每章最多字数也有填时，两个限制取比较小的。",

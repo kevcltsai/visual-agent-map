@@ -994,7 +994,26 @@ test('suggest-settings: the prompt carries only the root title, summary and at m
   assert.ok(!/[\n*`#\[\]()]/.test(long.reader), long.reader);
   assert.ok(Array.from(long.reader).length <= 200);
   assert.ok(long.reader.startsWith('Curious adults'));
-  assert.deepEqual(plain(suggest.parseSuggestSettings(JSON.stringify(sug))), sug);
+  const { length: _length, ...withoutLength } = sug;
+  assert.deepEqual(plain(suggest.parseSuggestSettings(JSON.stringify(sug))), withoutLength, 'a suggested length is dropped: the owner chooses the reading time');
+});
+
+test('edit-settings: the reading time is read and held to 10-600; a chapter length is kept only when the owner names one', () => {
+  const edit = loadWithAiCalls('core/steps/book-pipeline/edit-settings.ts');
+  const changes = { reader: '', goal: '', angle: '', tone: '', length: '', style: '', sourceCheck: '', tokenLimit: '', readingMinutes: '' };
+  const parse = (message, over, readingMinutes = 60) => edit.parseEditSettings(JSON.stringify({ reply: 'ok', changes: { ...changes, ...over } }), { settings: {}, readingMinutes, message });
+  assert.equal(parse('改成三小時', { readingMinutes: '180' }).readingMinutes, 180);
+  assert.equal(parse('x', { readingMinutes: '3' }).readingMinutes, 10);
+  assert.equal(parse('x', { readingMinutes: '9999' }).readingMinutes, 600);
+  assert.equal(parse('x', { readingMinutes: '60' }).readingMinutes, undefined, 'the current value is no change');
+  assert.equal(parse('x', {}).readingMinutes, undefined);
+  assert.throws(() => parse('x', { readingMinutes: 'three hours' }), /readingMinutes/);
+  for (const message of ['改成 3 小時', '改成三個小時', '分成 12 章', '寫短一點', 'make it 3 hours', 'in other words, shorter']) {
+    assert.equal(parse(message, { length: '3000' }).changes.length, undefined, message);
+  }
+  for (const message of ['每章 1500 字', '每章最多一千五百字', '每章字數改成 1500', '每章 1500', 'at most 800 words per chapter', 'words per chapter: 800']) {
+    assert.equal(parse(message, { length: '1500' }).changes.length, '1500', message);
+  }
 });
 
 test('suggest-settings: a reply with a missing, extra or non-string field is refused (the card then stays blank)', () => {

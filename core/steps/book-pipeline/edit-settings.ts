@@ -71,9 +71,15 @@ export const EDIT_SETTINGS_SCHEMA = {
   required: ["reply", "changes"]
 };
 
-/** True when the owner's message gives a number of 字 or words (a digit or a Chinese numeral before 字, or the word "words"). */
-const namesChapterLength = (message: string): boolean =>
-  /\d|[一二兩两三四五六七八九十百千萬万]\s*[字個个]|words?\b/i.test(message);
+/** A number of characters or words for a chapter in the owner's own message ("每章 1500 字", "字數 1500", "800 words"); a number of hours or chapters is not one. */
+const CHAPTER_LENGTH = [
+  /[\d０-９一二兩两三四五六七八九十百千萬万]\s*[多來来個个]?\s*文?字/,
+  /字[數数][^。\n]{0,12}[\d０-９一二兩两三四五六七八九十百千萬万]/,
+  /每一?章[^。\n]{0,10}\d{3,}/,
+  /(?:\dk?|hundred|thousand)\s*(?:words?|characters?)\b/i,
+  /\b(?:words?|characters?)\b[^.\n]{0,20}\d{3,}/i
+];
+const namesChapterLength = (message: string): boolean => CHAPTER_LENGTH.some(pattern => pattern.test(message));
 
 /** The reply as one plain line (at most 300 characters) and the changes that differ from the current values; any other shape is refused. */
 export function parseEditSettings(

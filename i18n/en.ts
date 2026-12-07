@@ -3638,15 +3638,19 @@ export const en = {
   "ui.book_reading_custom_aria": "Custom minutes (10 to 600)",
   "ui.book_reading_custom_unit": "minutes",
   "ui.book_reading_range_hint": "Custom: 10 to 600 minutes; anything outside is changed to the nearest.",
-  "ui.book_start_fit_chars_0_1_2": "The book has at most about {0} characters. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
-  "ui.book_start_fit_words_0_1_2": "The book has at most about {0} words. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
+  "ui.book_start_fit_chars_0_1_2":
+    "The book has at most about {0} characters. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
+  "ui.book_start_fit_words_0_1_2":
+    "The book has at most about {0} words. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
   "ui.book_start_fit_all_chars_0_1": "The book has at most about {0} characters. All {1} cards fit.",
   "ui.book_start_fit_all_words_0_1": "The book has at most about {0} words. All {1} cards fit.",
-  "ui.book_start_length_smaller": "If \"Most words per chapter\" in Advanced settings is also set, the smaller limit wins.",
+  "ui.book_start_length_smaller":
+    'If "Most words per chapter" in Advanced settings is also set, the smaller limit wins.',
   "ui.book_start_estimate_about_0_1_2": "About {0} cards · about {1} to make · about {2}M tokens (retries included)",
   "ui.book_settings_view_reading": "Reading time",
   "ui.book_settings_view_reading_value_0": "At most about {0} minutes",
-  "ui.book_settings_view_hint_length": "To change them, press Stop first, then tell the chief editor. To change the length, press \"Change length\" at the plan gate.",
+  "ui.book_settings_view_hint_length":
+    'To change them, press Stop first, then tell the chief editor. To change the length, press "Change length" at the plan gate.',
   "ui.book_progress_step_images": "Pictures",
   "ui.book_stage_planning": "Planning",
   "ui.book_stage_images": "Finding pictures",

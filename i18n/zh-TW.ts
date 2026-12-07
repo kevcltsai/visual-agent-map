@@ -3417,8 +3417,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_reading_custom_aria": "自訂分鐘數（10 到 600）",
   "ui.book_reading_custom_unit": "分鐘",
   "ui.book_reading_range_hint": "自訂可填 10 到 600 分鐘；超出會改成最接近的數。",
-  "ui.book_start_fit_chars_0_1_2": "全書最多約 {0} 字。{1} 張卡大約放得下 {2} 張，企劃好會讓你看取捨（編輯會保留、合併或不放進）；沒放進的卡留在圖上。",
-  "ui.book_start_fit_words_0_1_2": "全書最多約 {0} 個英文字。{1} 張卡大約放得下 {2} 張，企劃好會讓你看取捨（編輯會保留、合併或不放進）；沒放進的卡留在圖上。",
+  "ui.book_start_fit_chars_0_1_2":
+    "全書最多約 {0} 字。{1} 張卡大約放得下 {2} 張，企劃好會讓你看取捨（編輯會保留、合併或不放進）；沒放進的卡留在圖上。",
+  "ui.book_start_fit_words_0_1_2":
+    "全書最多約 {0} 個英文字。{1} 張卡大約放得下 {2} 張，企劃好會讓你看取捨（編輯會保留、合併或不放進）；沒放進的卡留在圖上。",
   "ui.book_start_fit_all_chars_0_1": "全書最多約 {0} 字。{1} 張卡都放得下。",
   "ui.book_start_fit_all_words_0_1": "全書最多約 {0} 個英文字。{1} 張卡都放得下。",
   "ui.book_start_length_smaller": "進階設定裡的每章最多字數也有填時，兩個限制取比較小的。",

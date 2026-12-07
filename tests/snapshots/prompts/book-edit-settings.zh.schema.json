@@ -37,6 +37,9 @@
         },
         "tokenLimit": {
           "type": "string"
+        },
+        "readingMinutes": {
+          "type": "string"
         }
       },
       "required": [
@@ -47,7 +50,8 @@
         "length",
         "style",
         "sourceCheck",
-        "tokenLimit"
+        "tokenLimit",
+        "readingMinutes"
       ]
     }
   },

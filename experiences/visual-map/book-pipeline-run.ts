@@ -7578,7 +7578,9 @@ export class BookPipelineRuns {
         authorize,
         off,
         coverWrite,
-        prompt
+        prompt,
+        // The slots Commons' request limit kept the atlas search from asking are not in the arranged plan: the record still says so (the notice is images:limited).
+        reserved ? reserved.cut.map((_, at) => slots.length + at + 1) : undefined
       );
       if (typeof result === "string") {
         release();
@@ -8313,7 +8315,9 @@ export class BookPipelineRuns {
     off?: ReadonlySet<number>,
     cover?: CoverWrite,
     /** An atlas chapter's arranged image plan, written with the fill. */
-    prompt?: string
+    prompt?: string,
+    /** Slot numbers (beyond the plan) recorded as missing for the request limit. */
+    limitedExtra?: readonly number[]
   ): Promise<FillResult | string> {
     const result = fillSlotMarkers(latest.detail, slots, outcomes, language);
     const bad = verifyFill(latest.detail, result, slots);
@@ -8329,7 +8333,19 @@ export class BookPipelineRuns {
       cover?.source ? [...result.sources, cover.source] : result.sources,
       language
     );
-    const slotted = slots.length ? replaceResearchRecord(withSources, composeSlotsRecord(result, off)) : withSources;
+    const recorded = limitedExtra?.length
+      ? {
+          ...result,
+          missing: [
+            ...result.missing,
+            ...limitedExtra.map(index => ({ index, reasonCode: "rate_limited" as const }))
+          ]
+        }
+      : result;
+    const slotted =
+      slots.length || limitedExtra?.length
+        ? replaceResearchRecord(withSources, composeSlotsRecord(recorded, off))
+        : withSources;
     // The slot fill is the program's own change of the text: its fingerprint follows only if the text it started from still had it.
     const detail = programStamp(latest.detail, slotted);
     if (detail === latest.detail && !cover && prompt === undefined) return result;

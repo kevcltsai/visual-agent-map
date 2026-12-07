@@ -197,16 +197,15 @@ test('rule: a card shown as its conclusion only cannot be edited below the concl
   assert.deepEqual(reasons(S.checkProofReply(req, { issues: [issue('number', [hidden])] }, current)), ['not-shown']);
 });
 
-test('seam: a replacement that puts a backtick next to = or $= gets a zero-width space, and nothing is cut after that', () => {
+test('seam: a replacement that touches an inline code span (so could put = or $= right after a backtick) is listed as protected', () => {
   const cards = cardsData();
   cards[1].detail = cards[1].detail.replace('Delivery 3,500 and install 8,000.', 'Delivered by `courier`3,500 NT$ flat.');
   const current = currentOf(cards);
-  for (const lead of ['= 3,500', '$= 3,500']) {
-    const result = one([edit('oven', 'detail', '3,500 NT$ flat', `${lead} NT$ flat`)], { cards }, current);
-    assert.equal(result.cards.length, 1, lead);
-    assert.equal(result.cards[0].detail.includes('`' + lead[0]), false);
-    assert.ok(result.cards[0].detail.includes(`\`​${lead} NT$ flat`));
-  }
+  for (const lead of ['= 3,500', '$= 3,500'])
+    assert.deepEqual(reasons(one([edit('oven', 'detail', '3,500 NT$ flat', `${lead} NT$ flat`)], { cards }, current)), ['protected'], lead);
+  // One character away from the span the same fix is applied.
+  const apart = one([edit('oven', 'detail', ' NT$ flat', ' NT$ in total')], { cards }, current);
+  assert.deepEqual(reasons(apart), []);
 });
 
 test('rule: a tag a replacement writes is listed, so nothing the neutralising pass would have to fix is applied', () => {
@@ -544,5 +543,23 @@ test('regex: a long run of list or quote marks is scanned in linear time and fen
     const scan = S.scanProofText(`${prefix}\`\`\`\ncode 12\n${prefix}\`\`\`\nplain`);
     assert.ok(scan.guarded.length > 0 || scan.structure.length > 0, `prefix ${JSON.stringify(prefix)}`);
     assert.ok(scan.structure.includes('code 12'), `prefix ${JSON.stringify(prefix)}`);
+  }
+});
+
+test('rule: an edit that joins text to a guarded paragraph is listed as protected, by the edit and by the assembled result', () => {
+  const guardedTail = ['see www.good.example', 'see //good.example', 'see HTTPS://good.example/x', 'see mailto:a@good.example'];
+  for (const tail of guardedTail) {
+    const cards = cardsData();
+    cards[1].detail = cards[1].detail.replace('Delivery 3,500 and install 8,000.', `Before ${tail}\n\nMiddle 3,500.\n\nAfter text.\n\nFar away 8,000 here.`);
+    const current = currentOf(cards);
+    // The blank line after the guarded paragraph, and the blank line before the next guarded one.
+    assert.deepEqual(reasons(one([edit('oven', 'detail', '\n\nMiddle', ' Middle')], { cards }, current)), ['protected'], tail);
+    assert.deepEqual(reasons(one([edit('oven', 'detail', 'Middle 3,500.\n\nAfter', 'Middle 3,500. After')], { cards }, current)), [], tail);
+    const front = cardsData();
+    front[1].detail = front[1].detail.replace('Delivery 3,500 and install 8,000.', `Plain 3,500.\n\nGuarded ${tail}\n\nFar away 8,000 here.`);
+    assert.deepEqual(reasons(one([edit('oven', 'detail', '3,500.\n\nGuarded', '3,500. Guarded')], { cards: front }, currentOf(front))), ['protected'], tail);
+    const ordinary = one([edit('oven', 'detail', 'Far away 8,000 here', 'Far away 8,000 there')], { cards: front }, currentOf(front));
+    assert.deepEqual(reasons(ordinary), [], tail);
+    assert.equal(ordinary.cards.length, 1);
   }
 });

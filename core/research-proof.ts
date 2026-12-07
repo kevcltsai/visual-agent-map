@@ -43,6 +43,8 @@ interface FieldScan {
   guarded: Array<[number, number]>;
   /** The text of every line that is part of the note's structure, in order: a change that alters this list is refused. */
   structure: string[];
+  /** The text of every guarded paragraph (one that holds a link, an address or a tag), in order: a change to this list is refused. */
+  linked: string[];
   /** The ranges of the Sources and update log sections. */
   system: Array<[number, number]>;
   /** The end of the conclusion: the first section (up to the next heading of its level or higher). */
@@ -54,6 +56,7 @@ export function scanProofText(source: string): FieldScan {
   const guarded: Array<[number, number]> = [];
   const structure: string[] = [];
   const system: Array<[number, number]> = [];
+  const linked: string[] = [];
   const lines: Array<{ start: number; end: number; line: string }> = [];
   let position = 0;
   for (const raw of source.split("\n")) {
@@ -133,8 +136,10 @@ export function scanProofText(source: string): FieldScan {
   // A paragraph (text between blank lines) that holds a link, an address or a tag is guarded whole: no edit touches any part of it.
   let paragraph: { start: number; end: number; text: string[] } | null = null;
   const closeParagraph = (): void => {
-    if (paragraph && LINKED_PARAGRAPH.test(paragraph.text.join("\n").replace(FOOTNOTE_DEFINITION_HEAD, "")))
+    if (paragraph && LINKED_PARAGRAPH.test(paragraph.text.join("\n").replace(FOOTNOTE_DEFINITION_HEAD, ""))) {
       guarded.push([paragraph.start, paragraph.end]);
+      linked.push(paragraph.text.join("\n"));
+    }
     paragraph = null;
   };
   for (const { start, end, line } of lines) {
@@ -143,7 +148,7 @@ export function scanProofText(source: string): FieldScan {
     else paragraph = { start, end, text: [line] };
   }
   closeParagraph();
-  return { guarded, structure, system, coreEnd };
+  return { guarded, structure, linked, system, coreEnd };
 }
 
 /** The Detail the model is shown: Sources and the update log cut out; with `core`, only the conclusion. */
@@ -447,7 +452,7 @@ export function checkProofReply(
     if (source.indexOf(find, start + 1) >= 0) return "ambiguous";
     const end = start + find.length;
     const scan = scanOf(edit.card, edit.field, source);
-    if (scan.guarded.some(([from, to]) => start < to && end > from)) return "protected";
+    if (scan.guarded.some(([from, to]) => start <= to && end >= from)) return "protected";
     if (edit.field === "detail" && card.reduced && end > scan.coreEnd) return "not-shown";
     if (!isSubset(numberTokens(replace), sentNumbers)) return "new-number";
     const syntax = newSyntax(find, replace, titles);
@@ -471,8 +476,13 @@ export function checkProofReply(
     };
     if (!after.summary.trim() || !after.detail.trim()) return "empty-result";
     for (const field of ["summary", "detail"] as const) {
-      if (!sameList(scanProofText(after[field]).structure, scanOf(id, field, texts[field]).structure))
-        return "protected";
+      const scan = scanProofText(after[field]);
+      const was = scanOf(id, field, texts[field]);
+      if (!sameList(scan.structure, was.structure) || !sameList(scan.linked, was.linked)) return "protected";
+      // The text that is written is the neutralised one: the guarded paragraphs must be the same there too.
+      const written = scanProofText(neutralizeAiMarkdown(after[field], { topicCard: true }));
+      const original = scanProofText(neutralizeAiMarkdown(texts[field], { topicCard: true }));
+      if (!sameList(written.linked, original.linked)) return "protected";
     }
     const was = `${texts.summary}\n${texts.detail}`;
     const now = `${after.summary}\n${after.detail}`;

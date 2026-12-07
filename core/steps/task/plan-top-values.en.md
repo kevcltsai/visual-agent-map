@@ -1,0 +1,1 @@
+For each figure in the new findings, state its current value and the date it holds for; do not discuss or compare the older wording in the existing note. Disagreement between sources is still stated.

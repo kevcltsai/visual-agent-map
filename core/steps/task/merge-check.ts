@@ -81,6 +81,29 @@ function numbersOf(texts: string[], logHeadings: string[]): Set<string> {
   return out;
 }
 
+/**
+ * The merge preview is more detailed than the summary, so it counts things ("3 個重點", "第 1 步", a 1/2 index column). For the
+ * preview check only, a bare whole number from 0 to 10 is not compared, and only in these count forms: 第N; N followed by 個,
+ * 點, 步, 段, 項, 種, 類 or 條 (not 個百分點, not a decimal); a table cell holding only the number; English N followed by
+ * options, points, steps, parts, items, ways, types, reasons or sections, or preceded by step, option or part. Every other
+ * number (amounts, multiples, other units, percentages, decimals) is still compared.
+ */
+export function withoutPlainCounts(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(/(?<![\d.,])\b(?:10|[0-9])(?!\d|[.,]\d)/g, (number, offset: number, whole: string) => {
+      const before = whole.slice(Math.max(0, offset - 12), offset);
+      const after = whole.slice(offset + number.length, offset + number.length + 12);
+      const counted =
+        /第\s*$/.test(before) ||
+        (/^\s*[個个點点步段項项種种類类條条]/.test(after) && !/^\s*[個个]百分[點点]/.test(after)) ||
+        (/\|[ \t]*$/.test(before) && /^[ \t]*\|/.test(after)) ||
+        /^\s+(?:options|points|steps|parts|items|ways|types|reasons|sections)\b/i.test(after) ||
+        /\b(?:step|option|part)\s+$/i.test(before);
+      return counted ? " " : number;
+    });
+}
+
 export function checkMergePreservation(input: MergeCheckInput): MergeCheckResult {
   const logs = input.logHeadings ?? [];
   const missing: string[] = [],
@@ -115,6 +138,7 @@ const key = (value: string): string => value.trim().toLocaleLowerCase();
  * (`> `) at the end of the section of the same name, under a callout title. A quoted line is not a list item or a `####`
  * heading, so the template's counts do not change. Lines in code, headings and the log section are not taken. A run again
  * on a note that already has the quoted lines takes them once more as one quote, not nested.
+ * `linkOnly` (a planned run): only the links go back; an old line would put its old figure beside the new one.
  * `restored` is how many missing items the new detail has again.
  */
 export function keepDroppedContent(input: {
@@ -124,6 +148,7 @@ export function keepDroppedContent(input: {
   references: string;
   template: DetailTemplate;
   language: ContentLanguage;
+  linkOnly?: boolean;
 }): { detail: string; restored: number } {
   const { template, language } = input;
   // A mermaid fence is a chart: the chart step may draw it again and its numbers are not facts (the merge check ignores them
@@ -155,9 +180,12 @@ export function keepDroppedContent(input: {
   if (!before.length) return { detail: input.newDetail, restored: 0 };
   let detail = input.newDetail;
   if (template.sections.some(section => section.role === "sources"))
-    detail = carryForwardSources(detail, [oldDetail], [input.summary, detail, input.references], language, template);
+    detail = carryForwardSources(detail, [oldDetail], [input.summary, detail, input.references], language, template, {
+      linkOnly: input.linkOnly
+    });
   const missing = new Set(check(detail).missing);
-  if (missing.size) detail = quoteMissingLines(oldDetail, detail, missing, template, language, logHeadings, kept);
+  if (missing.size && !input.linkOnly)
+    detail = quoteMissingLines(oldDetail, detail, missing, template, language, logHeadings, kept);
   const added = addedLines(input.newDetail, detail);
   const rest = check(detail, added.join("\n")).missing.length;
   return { detail, restored: Math.max(0, before.length - rest) };

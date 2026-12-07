@@ -26,7 +26,9 @@ export type SourceRequestParts = Pick<
   | "workingFindings"
   | "sourceContext"
   | "anchorContext"
+  | "planBrief"
   | "subtreeOutline"
+  | "mapTree"
 >;
 
 const REQUEST_PART_KEYS = [
@@ -39,7 +41,9 @@ const REQUEST_PART_KEYS = [
   "workingFindings",
   "sourceContext",
   "anchorContext",
-  "subtreeOutline"
+  "planBrief",
+  "subtreeOutline",
+  "mapTree"
 ] as const satisfies readonly (keyof SourceRequestParts)[];
 
 /** Most model requests one condensing may send (extract + reduce), checked before sending and again while running. */
@@ -67,9 +71,9 @@ export function claudeTokens(value: string | undefined): number {
   return cjk + Math.ceil(((text.length - cjk) * 2) / 5);
 }
 
-/** The tokens the service lets the request use: the source budget minus the outline that is counted separately. */
-export function requestBudget(parts: Pick<SourceRequestParts, "subtreeOutline">): number {
-  return SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(parts.subtreeOutline);
+/** The tokens the service lets the request use: the source budget minus the outline and the map tree that are counted separately. */
+export function requestBudget(parts: Pick<SourceRequestParts, "subtreeOutline" | "mapTree">): number {
+  return SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(parts.subtreeOutline) - sourceBudgetTokens(parts.mapTree);
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   type FollowAnchor
 } from "../../../i18n";
 import SourceRegistryTemplate from "./source-registry.md";
+import PremiseLineTemplate from "./premise-line.md";
 import AdaptiveDetailStructureZH from "./adaptive-detail-structure.zh.md";
 import AdaptiveDetailStructureEN from "./adaptive-detail-structure.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
@@ -52,18 +53,50 @@ import GeneralTaskFreshZH from "./general-task-fresh.zh.md";
 import GeneralTaskFreshEN from "./general-task-fresh.en.md";
 import ConflictRuleZH from "./conflict-rule.zh.md";
 import ConflictRuleEN from "./conflict-rule.en.md";
+import PlanConflictRuleZH from "./plan-conflict-rule.zh.md";
+import PlanConflictRuleEN from "./plan-conflict-rule.en.md";
+import PlanTopValuesZH from "./plan-top-values.zh.md";
+import PlanTopValuesEN from "./plan-top-values.en.md";
+import LabelAncestorsPlanZH from "./label-ancestors-plan.zh.md";
+import LabelAncestorsPlanEN from "./label-ancestors-plan.en.md";
 import SynthesizeTopZH from "./synthesize-top.zh.md";
 import SynthesizeTopEN from "./synthesize-top.en.md";
 import SynthesizeFreshZH from "./synthesize-fresh.zh.md";
 import SynthesizeFreshEN from "./synthesize-fresh.en.md";
+import SynthesizePlanZH from "./synthesize-plan.zh.md";
+import SynthesizePlanEN from "./synthesize-plan.en.md";
+import SynthesizePlanTopZH from "./synthesize-plan-top.zh.md";
+import SynthesizePlanTopEN from "./synthesize-plan-top.en.md";
+import SynthesizePlanFreshZH from "./synthesize-plan-fresh.zh.md";
+import SynthesizePlanFreshEN from "./synthesize-plan-fresh.en.md";
+import LabelPlanBriefZH from "./label-plan-brief.zh.md";
+import LabelPlanBriefEN from "./label-plan-brief.en.md";
+import PlanBriefRulesZH from "./plan-brief-rules.zh.md";
+import PlanBriefRulesEN from "./plan-brief-rules.en.md";
+import PlanFiguresZH from "./plan-figures.zh.md";
+import PlanFiguresEN from "./plan-figures.en.md";
 import LabelDetailTopZH from "./label-detail-top.zh.md";
 import LabelDetailTopEN from "./label-detail-top.en.md";
 import JsonZH from "./json.zh.md";
 import JsonEN from "./json.en.md";
+import JsonPreviewZH from "./json-preview.zh.md";
+import JsonPreviewEN from "./json-preview.en.md";
+import JsonPreviewTopZH from "./json-preview-top.zh.md";
+import JsonPreviewTopEN from "./json-preview-top.en.md";
+import PreviewDescriptionZH from "./schema-preview-description.zh.md";
+import PreviewDescriptionEN from "./schema-preview-description.en.md";
+import PreviewKnownDescriptionZH from "./schema-preview-known-description.zh.md";
+import PreviewKnownDescriptionEN from "./schema-preview-known-description.en.md";
+import PreviewFindingsDescriptionZH from "./schema-preview-findings-description.zh.md";
+import PreviewFindingsDescriptionEN from "./schema-preview-findings-description.en.md";
 import ArgumentEvidenceZH from "./argument-evidence.zh.md";
 import ArgumentEvidenceEN from "./argument-evidence.en.md";
 import ArgumentEvidenceContextZH from "./argument-evidence-context.zh.md";
 import ArgumentEvidenceContextEN from "./argument-evidence-context.en.md";
+import LabelDetailFreshZH from "./label-detail-fresh.zh.md";
+import LabelDetailFreshEN from "./label-detail-fresh.en.md";
+import IntegrationRuleZH from "./integration-rule.zh.md";
+import IntegrationRuleEN from "./integration-rule.en.md";
 import LabelDetailZH from "./label-detail.zh.md";
 import LabelDetailEN from "./label-detail.en.md";
 import LabelFindingsZH from "./label-findings.zh.md";
@@ -82,6 +115,14 @@ import MergeRepairZH from "./merge-repair.zh.md";
 import MergeRepairEN from "./merge-repair.en.md";
 import SynthesizeZH from "./synthesize.zh.md";
 import SynthesizeEN from "./synthesize.en.md";
+import LabelMapTreeZH from "./label-map-tree.zh.md";
+import LabelMapTreeEN from "./label-map-tree.en.md";
+import MapTreeRuleZH from "./map-tree-rule.zh.md";
+import MapTreeRuleEN from "./map-tree-rule.en.md";
+import ResearchOutlineZH from "./research-outline.zh.md";
+import ResearchOutlineEN from "./research-outline.en.md";
+import TitleCheckZH from "./title-check.zh.md";
+import TitleCheckEN from "./title-check.en.md";
 import VisualAutoZH from "./visual-auto.zh.md";
 import VisualAutoEN from "./visual-auto.en.md";
 import VisualEmbedZH from "./visual-embed.zh.md";
@@ -112,6 +153,10 @@ const DETAIL_STRUCTURE_TEMPLATE: FragmentPair = { zh: DetailStructureZH, en: Det
 export const GENERAL_TASK: FragmentPair = pair(GeneralTaskZH, GeneralTaskEN);
 /** Update-mode fragments (note style recipe): merge keeps GENERAL_TASK/SYNTHESIZE plus the conflict rule; top and fresh replace them. */
 export const CONFLICT_RULE: FragmentPair = pair(ConflictRuleZH, ConflictRuleEN);
+/** A planned run states each figure once with this run's value, so it gets this rule in place of the keep-both one. */
+export const PLAN_CONFLICT_RULE: FragmentPair = pair(PlanConflictRuleZH, PlanConflictRuleEN);
+export const PLAN_TOP_VALUES: FragmentPair = pair(PlanTopValuesZH, PlanTopValuesEN);
+export const LABEL_ANCESTORS_PLAN: FragmentPair = pair(LabelAncestorsPlanZH, LabelAncestorsPlanEN);
 /** A template, not text: {@link voiceBaseline} fills its `{{terms}}` placeholder (the zh file only). */
 const VOICE_BASELINE_TEMPLATE: FragmentPair = { zh: VoiceBaselineZH, en: VoiceBaselineEN };
 const VOICE_BASELINE_TAIWAN: FragmentPair = pair(VoiceBaselineTaiwanZH, VoiceBaselineTaiwanEN);
@@ -127,12 +172,37 @@ export function voiceBaseline(language: ContentLanguage): string {
     terms: verbatimHeadingLanguage(language) === null ? inLanguage(VOICE_BASELINE_TAIWAN, language) : ""
   });
 }
+/** Added after the step text only when the run carries `titleCheck`: the reply may name a corrected claim-title. */
+export const TITLE_CHECK: FragmentPair = pair(TitleCheckZH, TitleCheckEN);
 export const GENERAL_TASK_TOP: FragmentPair = pair(GeneralTaskTopZH, GeneralTaskTopEN);
 export const GENERAL_TASK_FRESH: FragmentPair = pair(GeneralTaskFreshZH, GeneralTaskFreshEN);
 export const SYNTHESIZE_TOP: FragmentPair = pair(SynthesizeTopZH, SynthesizeTopEN);
 export const SYNTHESIZE_FRESH: FragmentPair = pair(SynthesizeFreshZH, SynthesizeFreshEN);
+export const INTEGRATION_RULE: FragmentPair = pair(IntegrationRuleZH, IntegrationRuleEN);
+export const LABEL_DETAIL_FRESH: FragmentPair = pair(LabelDetailFreshZH, LabelDetailFreshEN);
+/** Research editor: the integration text of a card whose children were planned (conclusions, comparisons and relations only), one per update mode. */
+export const SYNTHESIZE_PLAN: FragmentPair = pair(SynthesizePlanZH, SynthesizePlanEN);
+export const SYNTHESIZE_PLAN_TOP: FragmentPair = pair(SynthesizePlanTopZH, SynthesizePlanTopEN);
+export const SYNTHESIZE_PLAN_FRESH: FragmentPair = pair(SynthesizePlanFreshZH, SynthesizePlanFreshEN);
+/** Research editor: the label and the fixed rules around a card's brief. */
+export const LABEL_PLAN_BRIEF: FragmentPair = pair(LabelPlanBriefZH, LabelPlanBriefEN);
+export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);
+/** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */
+export const PLAN_FIGURES: FragmentPair = pair(PlanFiguresZH, PlanFiguresEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
 export const JSON_CONTRACT: FragmentPair = pair(JsonZH, JsonEN);
+/** Added after the JSON contract only for a request that asks for the preview (see wantsNotePreview). */
+export const JSON_PREVIEW: FragmentPair = pair(JsonPreviewZH, JsonPreviewEN);
+/** The same when Detail returns only new findings: the preview still covers the existing note (see previewCoversExistingNote). */
+export const JSON_PREVIEW_TOP: FragmentPair = pair(JsonPreviewTopZH, JsonPreviewTopEN);
+/** The schema's description of the preview field; the model follows it more reliably than the prompt rule alone. */
+export const PREVIEW_DESCRIPTION: FragmentPair = pair(PreviewDescriptionZH, PreviewDescriptionEN);
+/** The two parts of the preview of a new-findings update (see previewCoversExistingNote). */
+export const PREVIEW_KNOWN_DESCRIPTION: FragmentPair = pair(PreviewKnownDescriptionZH, PreviewKnownDescriptionEN);
+export const PREVIEW_FINDINGS_DESCRIPTION: FragmentPair = pair(
+  PreviewFindingsDescriptionZH,
+  PreviewFindingsDescriptionEN
+);
 /** The argument-map evidence research reply contract; a template with a `<<needs>>` placeholder (see assemble.ts). */
 export const ARGUMENT_EVIDENCE_CONTRACT: FragmentPair = pair(ArgumentEvidenceZH, ArgumentEvidenceEN);
 /** One sentence appended after the needs, only when a need carries a context (period and definitions). */
@@ -168,6 +238,10 @@ export function outputLanguage(language: ContentLanguage, anchor?: FollowAnchor,
 /** Merge mode: organize only what the sources say (no synthesis of agreements, tradeoffs or open questions). */
 export const MERGE: FragmentPair = pair(MergeZH, MergeEN);
 export const SYNTHESIZE: FragmentPair = pair(SynthesizeZH, SynthesizeEN);
+/** Card research with the map tree: the block label, the leave-it-to-the-owning-card rule, and (standard and deep) the outline-first step. */
+export const LABEL_MAP_TREE: FragmentPair = pair(LabelMapTreeZH, LabelMapTreeEN);
+export const MAP_TREE_RULE: FragmentPair = pair(MapTreeRuleZH, MapTreeRuleEN);
+export const RESEARCH_OUTLINE: FragmentPair = pair(ResearchOutlineZH, ResearchOutlineEN);
 export const VISUAL_AUTO: FragmentPair = pair(VisualAutoZH, VisualAutoEN);
 export const VISUAL_EMBED: FragmentPair = pair(VisualEmbedZH, VisualEmbedEN);
 export const VIDEO_OFF: FragmentPair = pair(VideoOffZH, VideoOffEN);
@@ -252,4 +326,12 @@ export function customDetailCallout(
 ): string {
   const text = renderTemplate(inLanguage(CUSTOM_DETAIL_CALLOUT_TEMPLATE, language), values);
   return values.body ? text : text.replace(/[：:]\s*$/, inLanguage(CUSTOM_DETAIL_STOP, language));
+}
+
+/**
+ * The line that tells a run which final question its card is part of the support of. The title and brief (the brief is model-written)
+ * go in as one quoted JSON value under a label that says they state the scope, premises and criteria to work within, not instructions.
+ */
+export function premiseLine(title: string, brief: string): string {
+  return renderTemplate(PremiseLineTemplate, { json: JSON.stringify({ title, brief }) });
 }

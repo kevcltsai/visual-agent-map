@@ -361,6 +361,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "book-card-plan-length.en": {
+      "builder": "core/steps/book-pipeline/card-plan.ts cardPlanStepFor (a light card with a ceiling: 1 to 2 points)",
+      "language": "en",
+      "schema": true
+    },
+    "book-card-plan-length.zh": {
+      "builder": "core/steps/book-pipeline/card-plan.ts cardPlanStepFor (a light card with a ceiling: 1 to 2 points)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "book-card-plan-length.zh-CN": {
+      "builder": "core/steps/book-pipeline/card-plan.ts cardPlanStepFor (a light card with a ceiling: 1 to 2 points)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "book-card-plan-merged.en": {
       "builder": "core/steps/book-pipeline/card-plan.ts cardPlanStep (cards folded into this one)",
       "language": "en",
@@ -541,6 +556,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "book-global-plan-length.en": {
+      "builder": "core/steps/book-pipeline/global-plan.ts globalPlanLengthStep (a reading time of 60 minutes)",
+      "language": "en",
+      "schema": true
+    },
+    "book-global-plan-length.zh": {
+      "builder": "core/steps/book-pipeline/global-plan.ts globalPlanLengthStep (a reading time of 60 minutes)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "book-global-plan-length.zh-CN": {
+      "builder": "core/steps/book-pipeline/global-plan.ts globalPlanLengthStep (a reading time of 60 minutes)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "book-global-plan.en": {
       "builder": "core/steps/book-pipeline/global-plan.ts globalPlanStep",
       "language": "en",
@@ -568,6 +598,21 @@
     },
     "book-image-fit-check.zh-CN": {
       "builder": "core/steps/book-pipeline/image-fit-check.ts imageFitCheckStep",
+      "language": "zh-CN",
+      "schema": false
+    },
+    "book-plan-edit-length.en": {
+      "builder": "core/steps/book-pipeline/plan-edit.ts planEditStep (cards with their own point range)",
+      "language": "en",
+      "schema": false
+    },
+    "book-plan-edit-length.zh": {
+      "builder": "core/steps/book-pipeline/plan-edit.ts planEditStep (cards with their own point range)",
+      "language": "zh-TW",
+      "schema": false
+    },
+    "book-plan-edit-length.zh-CN": {
+      "builder": "core/steps/book-pipeline/plan-edit.ts planEditStep (cards with their own point range)",
       "language": "zh-CN",
       "schema": false
     },
@@ -811,6 +856,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "map-chat-book-length.en": {
+      "builder": "core/map-chat-service.ts buildMapChatPrompt (book outline with the reader, 30 minutes and about 5 cards)",
+      "language": "en",
+      "schema": true
+    },
+    "map-chat-book-length.zh": {
+      "builder": "core/map-chat-service.ts buildMapChatPrompt (book outline with the reader, 30 minutes and about 5 cards)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "map-chat-book-length.zh-CN": {
+      "builder": "core/map-chat-service.ts buildMapChatPrompt (book outline with the reader, 30 minutes and about 5 cards)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "map-chat-image.en": {
       "builder": "core/map-chat-service.ts buildMapChatPrompt (annotated image selected)",
       "language": "en",
@@ -911,6 +971,21 @@
       "language": "zh-CN",
       "schema": false
     },
+    "outline-generate-place.en": {
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (where the topic sits: path, siblings, final question, with an injection attempt)",
+      "language": "en",
+      "schema": false
+    },
+    "outline-generate-place.zh": {
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (where the topic sits: path, siblings, final question, with an injection attempt)",
+      "language": "zh-TW",
+      "schema": false
+    },
+    "outline-generate-place.zh-CN": {
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (where the topic sits: path, siblings, final question, with an injection attempt)",
+      "language": "zh-CN",
+      "schema": false
+    },
     "outline-generate-sources.en": {
       "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (map data sources with an injection attempt, then note and existing subtopics)",
       "language": "en",
@@ -940,6 +1015,36 @@
       "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (preset with topic placeholder)",
       "language": "zh-CN",
       "schema": false
+    },
+    "research-plan-existing.en": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
+      "language": "en",
+      "schema": true
+    },
+    "research-plan-existing.zh": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-plan-existing.zh-CN": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "research-plan.en": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
+      "language": "en",
+      "schema": true
+    },
+    "research-plan.zh": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-plan.zh-CN": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
+      "language": "zh-CN",
+      "schema": true
     },
     "service.argument-evidence-context.en": {
       "builder": "AiTaskService instructions: argument-evidence contract, one need carries a scope context (period and definitions)",
@@ -1118,6 +1223,21 @@
     },
     "service.default-adaptive.zh-CN": {
       "builder": "AiTaskService instructions: no mode, adaptive detail, no sources",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.merge-note-preview.en": {
+      "builder": "AiTaskService instructions: mode merge with the notePreview opt-in (optional preview field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.merge-note-preview.zh": {
+      "builder": "AiTaskService instructions: mode merge with the notePreview opt-in (optional preview field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.merge-note-preview.zh-CN": {
+      "builder": "AiTaskService instructions: mode merge with the notePreview opt-in (optional preview field)",
       "language": "zh-CN",
       "schema": true
     },
@@ -1616,6 +1736,66 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.synthesize-note-preview.en": {
+      "builder": "AiTaskService instructions: mode synthesize with the notePreview opt-in (optional preview field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.synthesize-note-preview.zh": {
+      "builder": "AiTaskService instructions: mode synthesize with the notePreview opt-in (optional preview field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.synthesize-note-preview.zh-CN": {
+      "builder": "AiTaskService instructions: mode synthesize with the notePreview opt-in (optional preview field)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.synthesize-plan-fresh.en": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode fresh",
+      "language": "en",
+      "schema": true
+    },
+    "service.synthesize-plan-fresh.zh": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode fresh",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.synthesize-plan-fresh.zh-CN": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode fresh",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.synthesize-plan-top.en": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode top",
+      "language": "en",
+      "schema": true
+    },
+    "service.synthesize-plan-top.zh": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode top",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.synthesize-plan-top.zh-CN": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode top",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.synthesize-plan.en": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief",
+      "language": "en",
+      "schema": true
+    },
+    "service.synthesize-plan.zh": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.synthesize-plan.zh-CN": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.synthesize-prompt-default.en": {
       "builder": "AiTaskService instructions: mode synthesize, local, visual off, task = a Prompt topic integration (the Prompt then the default organise-only instruction)",
       "language": "en",
@@ -2006,6 +2186,66 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-map-tree-fast.en": {
+      "builder": "AiTaskService instructions: mode task, local research, fast depth with the map tree (rule only, no outline)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-map-tree-fast.zh": {
+      "builder": "AiTaskService instructions: mode task, local research, fast depth with the map tree (rule only, no outline)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-map-tree-fast.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, local research, fast depth with the map tree (rule only, no outline)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-map-tree.en": {
+      "builder": "AiTaskService instructions: mode task, web research, standard depth with the map tree (rule, outline-first step, outline in the schema)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-map-tree.zh": {
+      "builder": "AiTaskService instructions: mode task, web research, standard depth with the map tree (rule, outline-first step, outline in the schema)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-map-tree.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research, standard depth with the map tree (rule, outline-first step, outline in the schema)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-note-preview.en": {
+      "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-note-preview.zh": {
+      "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-note-preview.zh-CN": {
+      "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-plan-brief.en": {
+      "builder": "AiTaskService instructions: mode task, web research with a research-editor planBrief and one owned figure (figures in the reply schema)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-plan-brief.zh": {
+      "builder": "AiTaskService instructions: mode task, web research with a research-editor planBrief and one owned figure (figures in the reply schema)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-plan-brief.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research with a research-editor planBrief and one owned figure (figures in the reply schema)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-quick-count-repair.en": {
       "builder": "AiTaskService instructions: Quick AI mode research with count repair",
       "language": "en",
@@ -2318,6 +2558,21 @@
     },
     "service.task-textbook.zh-CN": {
       "builder": "AiTaskService instructions: mode task with the built-in Textbook template (intro, six sections, empty sections omitted)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-title-check.en": {
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-title-check.zh": {
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-title-check.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)",
       "language": "zh-CN",
       "schema": true
     },

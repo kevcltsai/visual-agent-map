@@ -187,6 +187,63 @@ integrationTest('a successful AI task immediately updates summary and MD detail'
   assert.equal((await repo.readNote(n.path)).previewInitialized, true);
   assert.match((await repo.readNote(n.path)).previewAutoHash, /^v1:/);
 });
+
+integrationTest('research with an AI preview: the same reply writes summary, Detail and the preview, one undo and redo restore all of them, and the request asked for it', async () => {
+  const { repo, app, contents } = fixture(), n = await topicNote(repo, 'Direct write', 'a');
+  await repo.updateNote(n.path, { prompt: 'Research this', rules: 'Use a comparison table.', detail: 'Existing detail', newFindings: 'Legacy finding', sourcePaths: ['Other.md'] });
+  const mapPath = 'Agent Workspace/Topics/map-a/Map.md';
+  const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [n], viewport: { x: 0, y: 0, zoom: 1 } };
+  await app.vault.create(mapPath, core.serializeMap(mapDoc));
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); let view;
+  let acceptedLaunch = false, acceptedSignal;
+  let finishAi, askedFlag;
+  const plugin = {
+    repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), pendingSuggestions: new Map(),
+    askModel: (context, _model, _reasoning, signal, _onExchange, onAccepted) => { acceptedSignal = signal; askedFlag = context.notePreview; assert.equal(context.mode, 'task'); assert.equal(context.task, 'One-time request'); assert.equal(context.rules, ''); assert.equal(context.detail, 'Existing detail'); assert.equal(context.workingFindings, 'Legacy finding'); assert.equal(context.sourceContext, ''); onAccepted?.(); return new Promise(resolve => { finishAi = () => resolve({ summary: 'Direct summary', detail: '### 核心結論\n\nDirect detail\n\n### 關鍵知識\n\nExisting detail; Legacy finding\n\n### 證據與來源\n\nSource\n\n### 取捨與限制\n\nNone\n\n### 待確認事項\n\nNone\n\n### 更新紀錄\n\n- Updated', suggestions: [], preview: '預覽第一段，比摘要詳細。\n\n| 項目 | 值 |\n| --- | --- |\n| a | 1 |' }); }); },
+    rebuildDerivedData: async () => {}, mutate: async work => work(), views: () => [view]
+  };
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  const run = view.runAgent(n, undefined, undefined, { task: 'One-time request' }, () => {
+    acceptedLaunch = true;
+    assert.ok(plugin.activeTasks.has(n.path)); assert.ok(plugin.running.has(n.path));
+    assert.equal(acceptedSignal.aborted, false);
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(acceptedLaunch, true);
+  finishAi();
+  await run; await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(acceptedLaunch, true); assert.equal(acceptedSignal.aborted, false);
+  const updated = await repo.readNote(n.path);
+  assert.equal(updated.prompt, 'Research this'); assert.equal(updated.summary, 'Direct summary'); assert.equal(updated.rules, 'Use a comparison table.');
+  assert.equal(updated.status, 'completed');
+  assert.equal(updated.newFindings, '');
+  assert.match(updated.detail, /Direct detail/);
+  assert.match(updated.detail, /Legacy finding/);
+  assert.match(updated.detail, /Existing detail/);
+  assert.doesNotMatch(contents.get(n.path), /## Working Findings/);
+  assert.equal(askedFlag, true, 'a normal research asks for a preview');
+  assert.equal(updated.previewInitialized, true);
+  assert.match(updated.previewAutoHash, /^v1:/);
+  assert.equal(updated.preview, '預覽第一段，比摘要詳細。\n\n| 項目 | 值 |\n| --- | --- |\n| a | 1 |');
+  const written = { preview: updated.preview, hash: updated.previewAutoHash };
+  await view.travel(false);
+  const restored = await repo.readNote(n.path);
+  assert.equal(restored.status, 'idea');
+  assert.equal(restored.previewInitialized, false);
+  assert.doesNotMatch(restored.previewSection, /Direct summary/);
+  assert.equal(restored.previewAutoHash, '');
+  assert.doesNotMatch(contents.get(n.path), /preview-auto-hash/);
+  await view.travel(true);
+  const redone = await repo.readNote(n.path);
+  assert.equal(redone.previewInitialized, true); assert.equal(redone.preview, written.preview); assert.equal(redone.previewAutoHash, written.hash);
+  assert.equal(redone.summary, 'Direct summary'); assert.match(redone.detail, /Direct detail/);
+  await repo.updateNote(n.path, { preview: '使用者自己改的預覽' });
+  await view.travel(false).catch(() => {});
+  const stale = await repo.readNote(n.path);
+  assert.equal(stale.preview, '使用者自己改的預覽', 'an undo after the user edited the preview is refused by the stale check');
+  assert.equal(stale.summary, 'Direct summary');
+  assert.equal(stale.previewAutoHash, 'manual');
+});
 integrationTest('cancelling a node task keeps its earlier Markdown and status', async () => {
   const { repo, app } = fixture(), n = await topicNote(repo, 'Cancel');
   await repo.updateNote(n.path, { prompt: 'Research', detail: 'Keep this' });
@@ -994,6 +1051,50 @@ integrationTest('A local (no web) task reaches the providers without any web too
     const sub = make(); await sub.plugin.askModel(research('subtopic'), model, 'low');
     // Web-default (2026-12-06, requirement change): the brief research may search but is not failed when it did not.
     assert.equal(sub.calls[0].options.webSearch, true, `${model}: Standard subtopic keeps the web`); assert.equal(sub.calls[0].options.webSearchOnly, true, `${model}: Standard subtopic research keeps the web-only sandbox`); assert.equal(sub.calls[0].options.optionalWebSearch, true, `${model}: Standard subtopic research accepts 0 retrievals`);
+  }
+});
+// Reference documents are the user's own notes: a page URL could carry their text out, so such a run searches but opens no page.
+integrationTest('A web research, expansion or brief research that carries reference documents may search but not open pages; without them pages can be opened; the searched urls are not marked unverified', async () => {
+  const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
+  const referenceGroups = [{ id: 'g', name: 'Notes', location: 'Notes', documents: [{ key: 'p', path: 'private.md', content: 'PRIVATE-NOTE-TEXT' }] }];
+  const found = 'https://found.example.org/report', invented = 'https://invented.example.org/?q=PRIVATE';
+  const reply = JSON.stringify({ summary: 'S', detail: `A [found](${found}) and [invented](${invented}).`, suggestions: [], visualReferences: [], searchStatus: 'completed' });
+  const ask = async (model, context) => {
+    const { default: Plugin } = load('main.ts', { obsidian });
+    const plugin = new Plugin(); plugin.app = { vault: { adapter: new obsidian.FileSystemAdapter() } }; plugin.manifest = { dir: '.obsidian/plugins/visual-agent-map' };
+    const calls = [];
+    const runTask = async (prompt, _model, _effort, _schema, options) => {
+      calls.push({ prompt, options });
+      if (options.webSearch) options.onWebSearchEvent?.({ method: 'item/completed', params: { item: { id: 'w', type: 'webSearch', action: { type: 'search', query: 'q', urls: [found] } } } });
+      return reply;
+    };
+    plugin.claudeCli = () => ({ runTask }); plugin.runtime = () => ({ runTask });
+    const result = await plugin.askModel(context, model, 'low');
+    return { result, main: calls.at(-1), calls };
+  };
+  for (const model of ['claude:sonnet', 'gpt-test']) {
+    for (const kind of ['research', 'subtopic']) {
+      const base = { ...quickBase, sourceContext: undefined, ...aiModeOptions(kind) };
+      const withSources = await ask(model, { ...base, referenceGroups });
+      assert.ok(withSources.calls.some(call => call.prompt.includes('PRIVATE-NOTE-TEXT')), `${model} ${kind}: the documents are sent`);
+      for (const call of withSources.calls) assert.equal(call.options.webSearch === true && call.options.webFetch !== false, false, `${model} ${kind}: no request with them can open a page`);
+      assert.equal(withSources.main.options.webSearch, true, `${model} ${kind}: it may still search`);
+      assert.equal(withSources.main.options.webSearchOnly, true);
+      assert.equal(withSources.main.options.webFetch, false, `${model} ${kind}: no page can be opened`);
+      assert.ok(withSources.main.prompt.includes('web pages cannot be opened'));
+      if (kind === 'research') {
+        assert.equal(withSources.result.detail.includes(`[found](${found})（`) || withSources.result.detail.includes(`[found](${found}) (source`), false, 'a searched url stands in for an opened one');
+        assert.match(withSources.result.detail, /q=PRIVATE\) ?(\(source not verified\)|（來源未驗證）)/);
+      }
+      const without = await ask(model, base);
+      assert.equal('webFetch' in without.main.options, false, `${model} ${kind}: without documents pages can be opened`);
+      assert.equal(without.main.prompt.includes('web pages cannot be opened'), false);
+    }
+    const whole = await ask(model, { ...quickBase, sourceContext: undefined, ...aiModeOptions('research'), task: '把 SKILL.md 全文放進去', outputLanguage: 'zh-TW', referenceGroups });
+    assert.ok(whole.result.detail.includes('全文未取得：這次帶有你的參考資料'), `${model}: a full-text request says why the file is missing`);
+    assert.equal(whole.main.prompt.includes(load('i18n.ts').translate('zh-TW', 'research.full_text')), false, `${model}: it is not told to open the file`);
+    const expansion = await ask(model, { ...quickBase, sourceContext: undefined, ...aiModeOptions('research'), mode: 'decompose', referenceGroups }).catch(error => assert.fail(String(error)));
+    assert.equal(expansion.main.options.webFetch, false, `${model}: an expansion too`);
   }
 });
 // Ticket 03: research write-back is new AI text, so an angle-bracket link inside an inline tag is rewritten; the old Detail is not touched.

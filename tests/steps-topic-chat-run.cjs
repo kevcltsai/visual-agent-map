@@ -53,7 +53,7 @@ function rig(options = {}) {
     requestChat: (...args) => { log.push(['chat']); return state.chat(...args); },
     errorText: error => ({ text: `E:${error.message}`, wrapped: false }),
     notice: text => log.push(['notice', text]),
-    addDiagrams: () => true,
+    researchBasis: () => ({ diagrams: true }),
     buildRequest: (...args) => { log.push(['build']); return state.build(...args); },
     applyActions: (...args) => { log.push(['apply']); state.applyArgs = args; return state.apply(...args); },
     runAction: (...args) => { log.push(['runAction', ...args]); return Promise.resolve({ status: 'done', text: 'x' }); },
@@ -96,6 +96,14 @@ test('2 build fails after abort: stopped, no Notice', async () => {
   assert.equal(lastTurn(r).text, 'Stopped.');
   assert.equal(lines(r)[0].status, 'stopped');
   assert.ok(!names(r.log).includes('notice'));
+});
+
+test('2b declining the usage notice (build throws the cancel text): stopped, no Notice, no register, no AI call', async () => {
+  const r = rig({ build: async () => { throw new Error('AI task cancelled'); } });
+  await r.ask();
+  assert.equal(lastTurn(r).text, 'Stopped.');
+  assert.equal(lines(r)[0].status, 'stopped');
+  assert.ok(!names(r.log).includes('notice') && !names(r.log).includes('register') && !names(r.log).includes('request'));
 });
 
 test('3 normal reply: register before hooks.begin, unregister and hooks.end once each, key from taskKey', async () => {

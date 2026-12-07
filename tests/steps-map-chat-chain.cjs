@@ -28,7 +28,7 @@ const parseRemaining = fields => parseMapChat(raw(fields), context()).remaining;
 test('remaining: a required string in the schema; a missing field or a value that is not a string reads as "" and never continues', () => {
   assert.ok(MAP_CHAT_SCHEMA.required.includes('remaining'));
   assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.remaining), { type: 'string' });
-  assert.equal(mapChatStep.version, 40);
+  assert.equal(mapChatStep.version, 41);
   assert.equal(parseMapChat(JSON.stringify({ reply: 'ok', actions: [] }), context()).remaining, '', 'a version 15/16/17 reply has none');
   for (const value of [null, 0, 12, true, false, ['x'], { a: 1 }, undefined]) assert.equal(parseRemaining({ remaining: value }), '', JSON.stringify(value));
 });
@@ -207,6 +207,28 @@ test('R3 B2 plan counterexample: update_summary, set_topic_kind and research_sta
   assert.ok(reasons([run('research_standard', { nodeIds: [] })], r2, created).includes('auto_round_other_actions'));
   assert.equal(plan([{ kind: 'set_appearance', nodeIds: ['a'] }, run('expand', { nodeIds: ['a'] })], r2), null, 'appearance and expand stay safe');
   assert.equal(isChainSafeFor(add(1)), true);
+});
+test('final question: an action that carries a brief (add_child or set_topic_kind, any card) is never chain-safe once a reply may have read untrusted text; the first round creates the card directly; without a brief nothing changes', () => {
+  const addQ = { kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: 'Budget 1M' };
+  const addPlain = { kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion' };
+  const brief = nodeIds => ({ kind: 'set_topic_kind', nodeIds, topicKind: 'conclusion', question: 'Budget 1M' });
+  const plainKind = nodeIds => ({ kind: 'set_topic_kind', nodeIds, topicKind: 'conclusion' });
+  const trusted = { createdIds: new Set(['c1']), researchedIds: new Set(['r1']) };
+  assert.equal(isChainSafeFor(addQ, trusted), false, 'add_child with a brief');
+  assert.equal(isChainSafeFor(brief(['c1']), trusted), false, 'made by this chain');
+  assert.equal(isChainSafeFor(brief(['new:q']), trusted), false, 'made by this reply');
+  assert.equal(isChainSafeFor(brief(['r1']), trusted), false, 'researched');
+  assert.equal(isChainSafeFor(addPlain, trusted), true, 'add_child without a brief is as before');
+  assert.equal(isChainSafeFor(plainKind(['c1']), trusted), true, 'a type change without a brief on a made card is as before');
+  assert.equal(isChainSafeFor(plainKind(['r1']), trusted), true, 'a researched card is as before');
+  const later = { round: 2, researchSoFar: 0 };
+  assert.ok(reasons([addQ], later, { trusted }).includes('auto_round_other_actions'), 'a later round shows the plan for the brief');
+  assert.ok(reasons([brief(['c1'])], later, { trusted }).includes('auto_round_other_actions'));
+  assert.equal(plan([addPlain], later, { trusted }), null);
+  assert.equal(plan([addQ, brief(['new:q'])], undefined, { briefMayApply: true }), null, 'the first round, flagged by the request: created directly');
+  assert.ok(plan([addQ, brief(['new:q'])]), 'a missing flag confirms');
+  assert.equal(plan([addQ], { round: 1, researchSoFar: 0 }, { briefMayApply: true }), null, 'round 1 of a chain');
+  assert.ok(plan([addQ], undefined, { chatStartedResearch: true }), 'a conversation that read research text asks, also in the first round');
 });
 test('R3 plan: an empty-target research or expand after a select_topics with explicit ids (round-3 shape of the image chain) resolves to those ids; any other empty target stays unsafe', () => {
   const r3 = { round: 3, researchSoFar: 0 };
@@ -605,4 +627,113 @@ test('place_image: a place_image action that was applied counts as a write, so a
   assert.equal(step.state.wrote, true);
   assert.equal(chain.finishWait(step.state, {}).decision.kind, 'next', 'image failed (null): the next round runs');
   assert.equal(chain.finishWait(step.state, { timedOut: true }).decision.kind, 'end');
+});
+
+// ---- the final question: finalCheck round and roll-up (P4) ----
+const ROUNDUP = { due: true, leaves: false };
+const nothingLeft = (fields = {}) => roundEnd({ remaining: '', actions: wrote, ...fields });
+test('final question: no facts means every transition is the one a chain without a final question takes', () => {
+  const cases = [
+    [at(2), nothingLeft()], [at(8), roundEnd()], [at(1), roundEnd({ actions: text })], [at(1), roundEnd({ started: started(2) })],
+    [at(2), roundEnd({ started: started(0, 0, true) })], [at(1), nothingLeft({ researchDeferred: 2 })], [at(1), roundEnd()]
+  ];
+  for (const [state, round] of cases) {
+    const bare = chain.finishRound(state, round);
+    for (const absent of [undefined, null]) assert.deepEqual(plain(chain.finishRound(state, { ...round, final: absent })), plain(bare));
+  }
+  assert.deepEqual(plain(chain.finishWait({ ...at(1), phase: 'waiting', wrote: true }, {})), plain(chain.finishWait({ ...at(1), phase: 'waiting', wrote: true }, { final: null })));
+});
+test('final question: unresearched leaves start one finalCheck round, once; the next ending goes on to the roll-up', () => {
+  const first = chain.finishRound(at(2), nothingLeft({ final: { due: true, leaves: true } }));
+  assert.equal(first.decision.kind, 'next'); assert.equal(first.decision.round, 3);
+  assert.equal(first.state.finalChecking, true); assert.equal(first.state.nudged, true); assert.equal(first.state.phase, 'round');
+  const second = chain.finishRound(first.state, nothingLeft({ final: { due: true, leaves: true } }));
+  assert.equal(second.decision.kind, 'rollup', 'never a second nudge');
+  assert.equal(second.state.finalChecking, undefined, 'the flag belongs to the round in flight');
+  assert.equal(second.state.phase, 'waiting'); assert.equal(second.state.rollups, 1); assert.equal(second.state.rollingFrom, 'done');
+  end(chain.finishRound({ ...first.state }, nothingLeft({ final: { due: false, leaves: true } })), 'done');
+});
+test('final question: no finalCheck round when no round is left; the roll-up still runs', () => {
+  const step = chain.finishRound(at(8), nothingLeft({ final: { due: true, leaves: true } }));
+  assert.equal(step.decision.kind, 'rollup'); assert.equal(step.state.rollingFrom, 'done');
+  end(chain.finishRound(at(8), nothingLeft({ final: { due: false, leaves: true } })), 'done');
+});
+test('final question: max_rounds still rolls up and keeps its reason; no_progress too', () => {
+  const max = chain.finishRound(at(8), roundEnd({ final: ROUNDUP }));
+  assert.equal(max.decision.kind, 'rollup'); assert.equal(max.state.rollingFrom, 'max_rounds');
+  end(chain.finishRollup(max.state, { calls: 3, wrote: false, open: false }), 'max_rounds');
+  end(chain.finishRollup(max.state, { calls: 3, wrote: true, open: false }), 'max_rounds');
+  const stuck = chain.finishRound(at(2), roundEnd({ actions: text, final: ROUNDUP }));
+  assert.equal(stuck.decision.kind, 'rollup'); assert.equal(stuck.state.rollingFrom, 'no_progress');
+  end(chain.finishRollup(stuck.state, { calls: 2, wrote: true, open: false }), 'done');
+  end(chain.finishRollup(stuck.state, { calls: 2, wrote: false, open: false }), 'no_progress');
+});
+test('final question: a final card that was not written turns done into no_progress', () => {
+  const step = chain.finishRound(at(2), nothingLeft({ final: ROUNDUP }));
+  end(chain.finishRollup(step.state, { calls: 1, wrote: false, open: false }), 'no_progress');
+  end(chain.finishRollup(step.state, { calls: 1, wrote: true, open: false }), 'done');
+});
+test('final question: at most two roll-ups; the second only after the first card was still open, and no third', () => {
+  const one = chain.finishRound(at(2), nothingLeft({ final: ROUNDUP }));
+  const check = chain.finishRollup(one.state, { calls: 2, wrote: true, open: true });
+  assert.equal(check.decision.kind, 'next'); assert.equal(check.state.finalChecking, true); assert.equal(check.state.calls, 2);
+  const two = chain.finishRound(check.state, nothingLeft({ final: ROUNDUP }));
+  assert.equal(two.decision.kind, 'rollup'); assert.equal(two.state.rollups, 2);
+  end(chain.finishRollup(two.state, { calls: 2, wrote: true, open: true }), 'done');
+  const again = chain.finishRound({ ...two.state, phase: 'round', finalChecking: true }, nothingLeft({ final: ROUNDUP }));
+  end(again, 'done');
+  // Not open after the first roll-up, or not written, or no round left: no check round.
+  end(chain.finishRollup(one.state, { calls: 1, wrote: true, open: false }), 'done');
+  end(chain.finishRollup(one.state, { calls: 1, wrote: false, open: true }), 'no_progress');
+  end(chain.finishRollup({ ...one.state, round: 8 }, { calls: 1, wrote: true, open: true }), 'done');
+});
+test('final question: a roll-up that timed out or hit the call limit ends for that reason', () => {
+  const step = chain.finishRound(at(2), nothingLeft({ final: ROUNDUP }));
+  end(chain.finishRollup(step.state, { calls: 1, wrote: false, open: false, timedOut: true }), 'wait_timeout');
+  end(chain.finishRollup(step.state, { calls: 1, wrote: false, open: false, callLimit: true }), 'call_limit');
+  assert.equal(chain.finishRollup(step.state, { calls: 4, wrote: true, open: false }).state.calls, 4);
+  assert.equal(chain.finishRollup(at(2), { calls: 1, wrote: true, open: false }).decision.kind, 'ignored', 'no roll-up running');
+});
+test('final question: deferred research notes do not block a due roll-up; without a roll-up they still continue', () => {
+  const due = chain.finishRound(at(2), nothingLeft({ researchDeferred: 3, final: ROUNDUP }));
+  assert.equal(due.decision.kind, 'rollup');
+  const notDue = chain.finishRound(at(2), nothingLeft({ researchDeferred: 3, final: { due: false, leaves: false } }));
+  assert.equal(notDue.decision.kind, 'next');
+});
+test('final question: research still running is waited for, then the final step follows', () => {
+  const step = chain.finishRound(at(2), roundEnd({ remaining: '', started: started(2), final: ROUNDUP }));
+  assert.deepEqual(plain(step.decision), { kind: 'wait', waitFor: ['research'] });
+  assert.equal(step.state.phase, 'waiting'); assert.equal(step.state.finishing, 'done');
+  const ok = { research: { kind: 'settled', succeeded: 2, failed: 0, stopped: 0 } };
+  const roll = chain.finishWait(step.state, { ...ok, final: ROUNDUP });
+  assert.equal(roll.decision.kind, 'rollup'); assert.equal(roll.state.rollingFrom, 'done'); assert.equal(roll.state.finishing, undefined);
+  const nudge = chain.finishWait(step.state, { ...ok, final: { due: true, leaves: true } });
+  assert.equal(nudge.decision.kind, 'next'); assert.equal(nudge.state.finalChecking, true);
+  end(chain.finishWait(step.state, { ...ok, final: null }), 'done');
+  end(chain.finishWait(step.state, { timedOut: true }), 'wait_timeout');
+  // The last batch failed completely: with nothing of this chain to roll up (final null) the chain ends; with earlier success (due) it still rolls up.
+  const allFailed = { research: { kind: 'settled', succeeded: 0, failed: 2, stopped: 0 } };
+  end(chain.finishWait(step.state, { ...allFailed, final: null }), 'research_failed');
+  const failedRoll = chain.finishWait(step.state, { ...allFailed, final: ROUNDUP });
+  assert.equal(failedRoll.decision.kind, 'rollup'); assert.equal(failedRoll.state.rollingFrom, 'research_failed');
+  end(chain.finishRollup(failedRoll.state, { calls: 1, wrote: true, open: false }), 'research_failed');
+  // A chain that is not finishing (a middle round) still ends on a failed batch; a stop by the user never rolls up.
+  end(chain.finishWait({ ...step.state, finishing: undefined }, { ...allFailed, final: ROUNDUP }), 'research_failed');
+  end(chain.finishWait(step.state, { research: { kind: 'settled', succeeded: 0, failed: 0, stopped: 2 }, final: ROUNDUP }), 'research_stopped');
+  assert.equal(chain.finishWait({ ...step.state, rollingFrom: 'done' }, ok).decision.kind, 'ignored', 'a roll-up is not a wait');
+});
+test('final question: other endings (background work, call limit) never roll up; a reply that lost its actions ends as no_progress and rolls up', () => {
+  end(chain.finishRound(at(2), roundEnd({ started: started(0, 0, true), final: ROUNDUP })), 'other_background_work');
+  end(chain.finishRound(chain.startAutoChain(), roundEnd({ calls: 400, final: ROUNDUP })), 'call_limit');
+  // A reply that lost its actions on a retry ends as no_progress, which still rolls up what exists (and keeps that reason when nothing is written).
+  const lost = chain.finishRound(at(1), roundEnd({ droppedOnRetry: true, actions: text, final: ROUNDUP }));
+  assert.equal(lost.decision.kind, 'rollup'); assert.equal(lost.state.rollingFrom, 'no_progress');
+});
+test('continuation: a finalCheck round says so with a fixed note; other rounds carry neither', () => {
+  const base = { round: 3, maxRounds: 8, remaining: '', lastResults: [], research: [] };
+  const sent = json(context({ continuation: { ...base, finalCheck: true } }));
+  assert.equal(sent.continuation.finalCheck, true);
+  assert.match(sent.finalCheckNote, /final question is not answered yet/); assert.match(sent.finalCheckNote, /leave remaining empty/);
+  const plainRound = json(context({ continuation: base }));
+  assert.equal('finalCheck' in plainRound.continuation, false); assert.equal('finalCheckNote' in plainRound, false);
 });

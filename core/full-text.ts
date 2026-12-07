@@ -22,18 +22,27 @@ export const FETCH_TIMEOUT_MS = 15_000;
 
 /** Words that ask for the original text rather than a summary. */
 const FULL_TEXT_WORDS = /全文|原文|逐字|完整原始|full[\s-]?text|verbatim|word[\s-]for[\s-]word/i;
+/** Whether a text asks for the original text rather than a summary (the words only; a file need not be named). */
+export const mentionsFullText = (text: string): boolean => FULL_TEXT_WORDS.test(text);
 /** A named file (`SKILL.md`, `config.yaml`) or a GitHub address: a full-text request is about a file, not a phrase like 「原文指出」. */
 const NAMED_FILE =
   /[\w-]\.(?:md|markdown|mdx|txt|rst|ya?ml|json|toml|ini|cfg|csv|py|sh|ipynb)(?![\w./])|github(?:usercontent)?\.com\//i;
 
 /**
  * True when the Detail already holds a VAM full-text block (as its placeholder), or when one of the topic's own fields both
- * names a file and asks for its full or original text. The fields are the title and the task, plus the current understanding
+ * names a file and asks for its full or original text. The fields are the title, the task and a planned card's own share of the requirements, plus the current understanding
  * only before the first research (afterwards the AI writes it). Inherited rules are never read.
  */
-export function wantsFullText(context: Pick<TaskContext, "title" | "summary" | "task" | "detail">): boolean {
+export function wantsFullText(
+  context: Pick<TaskContext, "title" | "summary" | "task" | "detail" | "planUserText">
+): boolean {
   if (placeholderPattern().test(context.detail ?? "")) return true;
-  const fields = [context.title, context.task, ...(context.detail?.trim() ? [] : [context.summary])];
+  const fields = [
+    context.title,
+    context.task,
+    context.planUserText,
+    ...(context.detail?.trim() ? [] : [context.summary])
+  ];
   return fields.some(field => typeof field === "string" && FULL_TEXT_WORDS.test(field) && NAMED_FILE.test(field));
 }
 
@@ -176,6 +185,10 @@ export function splitFullText(
   return { detail: blocks.length || notices ? tidy(stripped) : detail, blocks, notices };
 }
 
+/** The Detail without any VAM full-text block, notice or placeholder (the program's own text, never a claim of the note). */
+export const withoutFullText = (detail: string): string =>
+  tidy(detail.replace(blockPattern(), "").replace(noticePattern(), "").replace(placeholderPattern(), ""));
+
 function fence(text: string): string {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map(run => run.length));
   return "`".repeat(Math.max(4, longest + 1));
@@ -219,7 +232,8 @@ export function attachFullText(
   files: readonly FullTextFile[],
   language: ContentLanguage,
   prior: readonly PriorFullText[] = [],
-  requested = true
+  requested = true,
+  searchOnly = false
 ): string {
   const stripped = detail.replace(blockPattern(), "").replace(noticePattern(), "").replace(placeholderPattern(), "");
   const fetched = files.filter((file): file is Extract<FullTextFile, { ok: true }> => file.ok);
@@ -232,7 +246,7 @@ export function attachFullText(
   if (requested && !parts.length) {
     const why = failed.length
       ? failed.map(file => translateNote(language, `detail.full_text_reason_${file.reason}`, file.name)).join("；")
-      : translateNote(language, "detail.full_text_reason_no_url");
+      : translateNote(language, searchOnly ? "detail.full_text_reason_search_only" : "detail.full_text_reason_no_url");
     parts.push(`${prefix}${translateNote(language, "detail.full_text_missing", why)}`);
   } else {
     for (const file of failed)

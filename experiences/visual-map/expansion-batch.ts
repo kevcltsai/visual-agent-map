@@ -22,6 +22,47 @@ export interface ExpansionBatchState {
   status: "running" | "stopped" | "completed";
 }
 
+/** Optional extras of a batch: a step that runs once before any card starts, and which cards each card waits for. */
+export interface ExpansionBatchPlan {
+  /** Runs after the batch is `running` and before any card starts. A throw (not caused by a stop) fails every card with no start. */
+  prepare?: (signal: AbortSignal) => Promise<void>;
+  /** The note paths a card waits for. A prerequisite ends when it succeeded, failed, was skipped or never ran. Unknown paths and self edges are ignored. */
+  after?: (child: MapNode) => readonly string[];
+}
+
+/**
+ * Stable topological order over `after`: cards keep their given order unless a prerequisite comes later. When nothing is
+ * left that is free (a cycle), the first remaining card goes next with its not yet placed prerequisites dropped, so the order
+ * always exists. Returns the order and, per path, the prerequisites that remain.
+ */
+function runOrder(
+  children: MapNode[],
+  after: (child: MapNode) => readonly string[]
+): { order: MapNode[]; waits: Map<string, string[]> } {
+  const paths = new Set(children.map(child => child.path));
+  const wanted = new Map(
+    children.map(child => [
+      child.path,
+      [...new Set(after(child))].filter(path => paths.has(path) && path !== child.path)
+    ])
+  );
+  const placed = new Set<string>();
+  const order: MapNode[] = [];
+  const waits = new Map<string, string[]>();
+  let rest = children;
+  while (rest.length) {
+    const free = rest.find(child => (wanted.get(child.path) ?? []).every(path => placed.has(path))) ?? rest[0];
+    waits.set(
+      free.path,
+      (wanted.get(free.path) ?? []).filter(path => placed.has(path))
+    );
+    placed.add(free.path);
+    order.push(free);
+    rest = rest.filter(child => child !== free);
+  }
+  return { order, waits };
+}
+
 export class ShallowExpansionCoordinator {
   constructor(
     private readonly activeTasks: Map<string, AbortController>,
@@ -31,9 +72,10 @@ export class ShallowExpansionCoordinator {
   async start(
     parentPath: string,
     children: MapNode[],
-    startChild: (child: MapNode, signal: AbortSignal, accepted: () => void) => Promise<void | "skipped">,
+    startChild: (child: MapNode, signal: AbortSignal, accepted: () => void) => Promise<void | "skipped" | "written">,
     changed: () => void,
-    externalSignal?: AbortSignal
+    externalSignal?: AbortSignal,
+    extras?: ExpansionBatchPlan
   ): Promise<void> {
     if (this.isRunning(parentPath)) throw new Error("Shallow research is already running for this topic.");
     const controller = new AbortController();
@@ -63,17 +105,35 @@ export class ShallowExpansionCoordinator {
     });
     void (async () => {
       let dispatchAccepted = false;
-      let nextChild = 0;
+      let queue = [...children];
+      let waits = new Map<string, string[]>();
+      // Settles when a card has ended for good (done, failed, skipped, or never run); cards that wait for it hear it.
+      const ended = new Map<string, () => void>();
+      const endedPromise = new Map<string, Promise<void>>();
+      for (const child of children)
+        endedPromise.set(child.path, new Promise<void>(resolve => ended.set(child.path, resolve)));
+      const aborted = new Promise<void>(resolve =>
+        controller.signal.aborted
+          ? resolve()
+          : controller.signal.addEventListener("abort", () => resolve(), { once: true })
+      );
       const runningPaths = new Set<string>();
+      const endedPaths = new Set<string>();
       const updateCurrent = (): void => {
         state.runningPaths = [...runningPaths];
         state.currentPath = state.runningPaths[0];
         changed();
       };
       const worker = async (): Promise<void> => {
-        while (nextChild < children.length) {
-          const child = children[nextChild++];
-          if (controller.signal.aborted) break;
+        // `running` ends the loop too: after a throw outside a card the batch is over and nothing is left to wait for.
+        while (queue.length && !controller.signal.aborted && state.status === "running") {
+          // The first card with nothing left to wait for: a card that still waits never holds a slot.
+          const ready = queue.findIndex(child => (waits.get(child.path) ?? []).every(path => endedPaths.has(path)));
+          if (ready < 0) {
+            await Promise.race([...[...runningPaths].map(path => endedPromise.get(path)), aborted]);
+            continue;
+          }
+          const [child] = queue.splice(ready, 1);
           state.queuedPaths = state.queuedPaths.filter(path => path !== child.path);
           runningPaths.add(child.path);
           updateCurrent();
@@ -88,7 +148,7 @@ export class ShallowExpansionCoordinator {
               }
             });
             if (!acceptedChild) throw new Error("Shallow research did not start.");
-            if (outcome !== "skipped" && !controller.signal.aborted) state.succeeded++;
+            if (outcome !== "skipped" && (outcome === "written" || !controller.signal.aborted)) state.succeeded++;
           } catch (error) {
             if (!controller.signal.aborted) {
               const message = error instanceof Error ? error.message : String(error);
@@ -98,13 +158,41 @@ export class ShallowExpansionCoordinator {
           } finally {
             state.completed++;
             runningPaths.delete(child.path);
+            endedPaths.add(child.path);
+            ended.get(child.path)?.();
             updateCurrent();
           }
         }
       };
       try {
-        await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, children.length) }, () => worker()));
+        let prepared = true;
+        if (extras?.prepare) {
+          try {
+            await extras.prepare(controller.signal);
+          } catch (error) {
+            prepared = false;
+            if (!controller.signal.aborted) {
+              const message =
+                error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
+              for (const child of children) {
+                state.failures.push(`${child.path}: ${message}`);
+                state.failedPaths.push(child.path);
+              }
+              state.completed = children.length;
+            }
+          }
+        }
+        if (prepared && !controller.signal.aborted) {
+          if (extras?.after) {
+            const sorted = runOrder(children, extras.after);
+            queue = sorted.order;
+            waits = sorted.waits;
+            state.queuedPaths = queue.map(child => child.path);
+          }
+          await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, () => worker()));
+        }
       } finally {
+        for (const settle of ended.values()) settle();
         state.status = controller.signal.aborted ? "stopped" : "completed";
         state.currentPath = undefined;
         state.runningPaths = [];

@@ -249,6 +249,13 @@ export interface MapChatResearchDeferred {
   /** The note was sent in an earlier turn and only rotated out this time; it is told to the model as read before (not coming later), is not shown as unread, and does not keep a chain going. */
   sentBefore?: true;
 }
+/** The owner's answer before a book outline: the reader (may be empty), the reading time in minutes and about how many cards fit. */
+export interface MapChatBookLength {
+  reader: string;
+  minutes: number;
+  cards: number;
+}
+
 /** What the next round is told about the one before it (second round on). All of it is untrusted text. */
 export interface MapChatContinuationInput {
   round: number;
@@ -263,7 +270,22 @@ export interface MapChatContinuationInput {
   progress?: MapChatProgress;
   /** This round checks whether the work is really done (the chain's `checkingDone`): sent with {@link MAP_CHAT_CHECK_DONE_NOTE}. */
   checkDone?: boolean;
+  /** This round follows the final question that is not answered yet (the chain's `finalChecking`): sent with {@link MAP_CHAT_FINAL_CHECK_NOTE}. */
+  finalCheck?: boolean;
 }
+
+/** A final-question card as the model sees it; see {@link MapChatContextInput.finalQuestions}. */
+export interface MapChatFinalQuestion {
+  id: string;
+  title: string;
+  brief: string;
+  uses: string[];
+  unresearched: { id: string; title: string }[];
+  open: boolean;
+}
+/** Characters of a final question's brief, and how many unresearched cards are listed (the rest only counted). */
+export const MAP_CHAT_BRIEF_LIMIT = 2_000;
+export const MAP_CHAT_UNRESEARCHED_LIMIT = 60;
 
 export interface MapChatContextInput {
   /**
@@ -290,6 +312,12 @@ export interface MapChatContextInput {
   summaries?: MapChatSummary[];
   /** The map's relations between cards; a relation with an end not in the outline is left out. Omitted or empty sends none. */
   relations?: MapChatRelation[];
+  /**
+   * The map's final-question cards (a card holding the user's question in its prompt; see question-plan.ts). `uses` are the cards it
+   * rests on, `unresearched` the cards under it not yet researched, `open` that it still has no settled answer. Ids not in the
+   * outline are left out; omitted or empty leaves the context exactly as it was.
+   */
+  finalQuestions?: MapChatFinalQuestion[];
   /** The map's own knowledge references (V3.3 P4.4): id, and the title only when already resolved. A relation may end at one. Omitted or empty sends none. */
   knowledgeRefs?: { id: string; title?: string }[];
   /** An AIM map: it has no topic types, strengths or relations, so none of them is sent even when given. */
@@ -306,6 +334,8 @@ export interface MapChatContextInput {
   noEditableMap?: boolean;
   /** A picture book was asked for: build the outline only and never start research (the sources are looked up when the book is written). */
   bookOutline?: boolean;
+  /** With `bookOutline`: the reader and reading time the owner answered, and about how many cards fit; the outline is sized to it. */
+  bookLength?: MapChatBookLength;
   /** The map still has its placeholder name (nobody named it): the first reply may name it with `rename_map`. */
   mapNeedsName?: boolean;
   /** The canvas image the user selected; omitted leaves the context exactly as it was. */
@@ -337,6 +367,8 @@ export interface MapChatContextInput {
     cards: Record<string, unknown>[];
     /** What the chief editor already said to the author. */
     opening?: string;
+    /** A run with a length plan: the points range of each card (the plan editor's own), not sent as is. Absent: 3 to 6 for every card. */
+    ranges?: Record<string, { min: number; max: number }>;
     /** The plan is too long to send whole. */
     tooLarge?: boolean;
     /** The book's thread now (the quoted lines of the plan's main line). */
@@ -373,6 +405,8 @@ export interface MapChatContext {
   aim: boolean;
   /** Present only under book intent (see {@link MapChatContextInput.bookOutline}): the prompt then adds the outline-only research rule. Not serialized. */
   bookOutline?: true;
+  /** Present only under book intent with an answer (see {@link MapChatContextInput.bookLength}): the prompt then adds the size sentence. Not serialized. */
+  bookLength?: MapChatBookLength;
   /** Vault paths of the notes the user showed the chat (open note, attached files): a new card's plain-text mention of one becomes a wikilink. */
   sourcePaths?: string[];
   /** The map's source files (normalised), never writable by a reply. Not serialized. Present only when `mapSources` was sent. */
@@ -388,10 +422,14 @@ export interface MapChatContext {
     thread: string;
     nodes: { id: string; parentId: string | null; title: string }[];
     busy: boolean;
+    /** Points range per card of a run with a length plan; absent = the plain limits. */
+    ranges?: Record<string, { min: number; max: number }>;
     prompts: Record<string, { path: string; prompt: string; kind: string; title?: string; summary?: string }>;
   };
   /** Parent links of the outline, for the parser's cycle check. */
   parents: Record<string, string | null>;
+  /** True when `finalQuestions` was sent: the prompt then holds the rule for an existing final question. Not serialized. */
+  hasFinalQuestion?: true;
   /** The relations sent (none on an AIM map), for the parser's checks of a relation the reply adds or removes. */
   relations?: MapChatRelation[];
   /** Ids of the knowledge references sent (none on an AIM map): a relation may end at one of them. */
@@ -417,6 +455,8 @@ export interface MapChatTopicHash {
   parentId: string | null;
   summary?: string;
   detailHash?: string;
+  /** For a final-question card: the hash of the prompt the model was shown as its brief (a rewrite of it must still find that prompt). */
+  promptHash?: string;
   livingConfigRevision?: string;
 }
 
@@ -812,6 +852,25 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
           to: link.to,
           ...(link.description ? { description: link.description } : {})
         }));
+  const finalQuestions = input.aim
+    ? []
+    : (input.finalQuestions ?? [])
+        .filter(item => byId.has(item.id))
+        .map(item => {
+          const unresearched = item.unresearched.filter(card => byId.has(card.id));
+          topicHashes[item.id] = { ...topicHashes[item.id], promptHash: contentHash(item.brief) };
+          return {
+            id: item.id,
+            title: clip(item.title, TITLE_LIMIT),
+            brief: clip(item.brief, MAP_CHAT_BRIEF_LIMIT),
+            uses: item.uses.filter(id => byId.has(id)),
+            unresearched: unresearched
+              .slice(0, MAP_CHAT_UNRESEARCHED_LIMIT)
+              .map(card => ({ id: card.id, title: clip(card.title, TITLE_LIMIT) })),
+            ...(unresearched.length > MAP_CHAT_UNRESEARCHED_LIMIT ? { unresearchedCount: unresearched.length } : {}),
+            open: item.open
+          };
+        });
   // Same order as before (selected, then references), so the Detail budget is spent the same way.
   const selectedOut = input.selected.map(ref => topic(ref, true));
   const referencesOut = input.references.map(ref => topic(ref, false));
@@ -933,6 +992,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
         }
       : {}),
     ...(relations.length ? { relations } : {}),
+    ...(finalQuestions.length ? { finalQuestions } : {}),
     ...(knowledgeRefs.length ? { knowledgeRefs } : {}),
     selected: selectedOut,
     references: referencesOut,
@@ -1022,6 +1082,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     noEditableMap: !!input.noEditableMap,
     aim: !!input.aim,
     ...(input.bookOutline ? { bookOutline: true as const } : {}),
+    ...(input.bookOutline && input.bookLength ? { bookLength: input.bookLength } : {}),
     sourcePaths: [...input.files.map(file => file.path), ...(input.activeFile ? [input.activeFile.path] : [])],
     parents: Object.fromEntries(input.outline.map(node => [node.id, node.parentId])),
     relations: relations.map(link => ({ kind: link.kind, from: link.from, to: link.to })),
@@ -1039,6 +1100,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
             thread: bookPlan.thread ?? "",
             nodes: bookPlan.nodes ?? [],
             busy: !!(bookPlan.busy || bookPlan.tooLarge),
+            ...(bookPlan.ranges ? { ranges: bookPlan.ranges } : {}),
             unlocked: bookPlan.cards
               .filter(card => !card.locked && typeof card.id === "string")
               .map(card => card.id as string),
@@ -1046,6 +1108,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
           }
         }
       : {}),
+    ...(finalQuestions.length ? { hasFinalQuestion: true as const } : {}),
     ...(research.sent.length || research.deferred.length
       ? { research: { sent: research.sent.map(note => note.id), deferred: research.deferred } }
       : {})
@@ -1099,6 +1162,10 @@ export function pendingResearchCount(context: Pick<MapChatContext, "research">):
 export const MAP_CHAT_CHECK_DONE_NOTE =
   "checkDone: your last reply left remaining empty, but the progress steps are not all done, or that reply was resent with fewer actions than first written. Compare the progress steps, the files and the map with the user's message. If work is left, do the next part now and fill remaining with what is still to do after it. If everything is really done, return no actions, remaining empty and every progress step done.";
 
+/** The fixed note of a round that follows an unanswered final question (`continuation.finalCheck`). */
+export const MAP_CHAT_FINAL_CHECK_NOTE =
+  "finalCheck: the map's final question is not answered yet. If what is missing can be looked up, research it now (existing topics in unresearched, or add the missing topic and research it). If it depends on the user, or no source can have it yet, return no actions, leave remaining empty and say in reply what is missing.";
+
 /** `continuation` and its fixed note, as put in the context JSON. */
 function continuationFields(input: MapChatContinuationInput): Record<string, unknown> {
   const lines = input.lastResults.slice(0, MAP_CHAT_CONTINUATION_LINES);
@@ -1119,9 +1186,11 @@ function continuationFields(input: MapChatContinuationInput): Record<string, unk
       ...(input.progress
         ? { progress: { steps: input.progress.steps.map(step => ({ name: step.name, status: step.status })) } }
         : {}),
-      ...(input.checkDone ? { checkDone: true } : {})
+      ...(input.checkDone ? { checkDone: true } : {}),
+      ...(input.finalCheck ? { finalCheck: true } : {})
     },
     continuationNote: MAP_CHAT_CONTINUATION_NOTE,
-    ...(input.checkDone ? { checkDoneNote: MAP_CHAT_CHECK_DONE_NOTE } : {})
+    ...(input.checkDone ? { checkDoneNote: MAP_CHAT_CHECK_DONE_NOTE } : {}),
+    ...(input.finalCheck ? { finalCheckNote: MAP_CHAT_FINAL_CHECK_NOTE } : {})
   };
 }

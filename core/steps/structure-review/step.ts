@@ -7,8 +7,16 @@ import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
 import template from "./prompt.md";
 
-export type StructureSuggestionKind = "strengthen" | "reduce" | "move" | "merge";
-export const STRUCTURE_SUGGESTION_KINDS: readonly StructureSuggestionKind[] = ["strengthen", "reduce", "move", "merge"];
+/** What the AI may suggest (the schema and the parser take only these four). */
+export type AiStructureSuggestionKind = "strengthen" | "reduce" | "move" | "merge";
+/** A suggestion in the review window: the four above, plus a title suggestion read from a researched note (never asked of the AI here). */
+export type StructureSuggestionKind = AiStructureSuggestionKind | "rename";
+export const STRUCTURE_SUGGESTION_KINDS: readonly AiStructureSuggestionKind[] = [
+  "strengthen",
+  "reduce",
+  "move",
+  "merge"
+];
 export const STRUCTURE_REVIEW_MAX_SUGGESTIONS = 12;
 export const STRUCTURE_REVIEW_TOKEN_BUDGET = 32_000;
 const SUMMARY_LIMIT = 240;
@@ -43,7 +51,7 @@ export interface StructureSuggestion {
   kind: StructureSuggestionKind;
   targetId: string;
   reason: string;
-  /** strengthen: title of the new child card under `targetId`. */
+  /** strengthen: title of the new child card under `targetId`. rename: the suggested new title of `targetId`. */
   title?: string;
   /** move: the new parent of `targetId`. */
   newParentId?: string;
@@ -118,7 +126,8 @@ const clip = (value: string, limit: number): string => {
 export function buildStructureReviewNodes(
   nodes: ReadonlyArray<{ id: string; parentId: string | null }>,
   describe: (id: string) => { title: string; summary: string; status: string } | undefined,
-  scopeRootId?: string | null
+  scopeRootId?: string | null,
+  summaryLimit: number = SUMMARY_LIMIT
 ): StructureNode[] {
   const children = new Map<string | null, string[]>();
   const ids = new Set(nodes.map(node => node.id));
@@ -135,7 +144,7 @@ export function buildStructureReviewNodes(
     result.push({
       id,
       title: clip(info?.title ?? "", TITLE_LIMIT),
-      summary: clip(info?.summary ?? "", SUMMARY_LIMIT),
+      summary: clip(info?.summary ?? "", summaryLimit),
       status: info?.status ?? "",
       parentId,
       depth

@@ -515,12 +515,14 @@ test('bookExpandRequirements: new text may only develop what the plan and text h
   assert.match(text, /New text always goes before the closing paragraph, which stays the last paragraph of the chapter, whichever heading you name/);
 });
 
-test('bookExpandRequirements: the chapter goes in as data, the amount is the target minus the measure, the length setting is left out and the point list comes last', () => {
+test('bookExpandRequirements: the chapter goes in as data, an over chapter is asked to shorten to the ceiling (no amount to add), the length setting is left out and the point list comes last', () => {
   const { bookExpandRequirements } = load('core/book-pipeline/settings.ts');
-  const text = bookExpandRequirements({ tone: '親切', length: '每章約5000至8000字' }, '## 開場\n內容', { kind: 'under', measured: 2253, min: 5000, max: 8000, unit: '字', version: 1 }, 'POINTS');
-  assert.match(text, /the chapter text is 2253 characters \(字\), short of the asked 5000 to 8000/);
-  // The ask is the setting's minimum at least (never the 0.8x tolerance), aiming at the midpoint.
-  assert.match(text, /Write about 4247 characters \(字\) of new text, never less than 2747 characters \(字\) \(the whole chapter must reach at least 5000 characters \(字\); aim at about 6500\)/);
+  const text = bookExpandRequirements({ tone: '親切', length: '每章約5000至8000字' }, '## 開場\n內容', { kind: 'over', measured: 9800, min: 5000, max: 8000, unit: '字', version: 3 }, 'POINTS');
+  assert.match(text, /the chapter text is 9800 characters \(字\), over the asked maximum of 8000 characters \(字\)\. Cut it to at most 8000 characters \(字\) with @@replace blocks.*keep every planned point explained and every picture line/);
+  assert.doesNotMatch(text, /Write about|of new text|never less than|aim at/, 'no amount of new text is ever asked for');
+  const short = bookExpandRequirements({ tone: '親切', length: '每章約5000至8000字' }, '## 開場\n內容', { kind: 'under', measured: 2253, min: 5000, max: 8000, unit: '字', version: 1 }, 'POINTS');
+  assert.doesNotMatch(short, /2253|short of|Write about|Expansion/, 'an old under reason is ignored: the short chapter is only corrected at the named points');
+  assert.match(short, /^Correction \(hard requirement/);
   assert.match(text, /<<<CHAPTER\n## 開場\n內容\nCHAPTER>>>\n\nPOINTS$/);
   assert.match(text, /- tone: 親切/);
   assert.doesNotMatch(text, /- length:/);
@@ -534,26 +536,17 @@ test('bookExpandRequirements: the chapter goes in as data, the amount is the tar
   assert.match(closing, /This chapter's role: closing\. Deepen its own covers only/);
 });
 
-test('lengthReason: the exact under-limit boundary: one character below the minimum is under (must-fix, too short), exactly the minimum is not; the first verdict flips at 0.8x the same way', () => {
-  const { lengthReason, lengthToken } = load('core/book-pipeline/settings.ts');
+test('lengthReason: the ceiling is the only limit: a chapter of any shortness is no reason, one character over the ceiling is over after the redo (strict), the first verdict holds the 1.2x tolerance', () => {
+  const { lengthReason, lengthToken, LENGTH_RULE_VERSION } = load('core/book-pipeline/settings.ts');
   const strict = n => lengthReason('100-200 字', '好'.repeat(n), undefined, true);
-  assert.equal(strict(99)?.kind, 'under'); assert.equal(strict(99)?.measured, 99);
-  assert.match(lengthToken(strict(99)), /^length:under:99:100-200:字:v\d+$/);
-  assert.equal(strict(100), undefined);
-  assert.equal(lengthReason('100-200 字', '好'.repeat(79))?.kind, 'under');
-  assert.equal(lengthReason('100-200 字', '好'.repeat(80)), undefined);
-});
-
-test('lengthReason: the first verdict keeps the 0.8x / 1.2x tolerance; after the fix round (strict) a chapter below the minimum is under and one above the maximum is over', () => {
-  const { lengthReason } = load('core/book-pipeline/settings.ts');
-  const body = '好'.repeat(90);
-  assert.equal(lengthReason('100-200 字', body), undefined, '90 of 100 is within the tolerance');
-  assert.equal(lengthReason('100-200 字', body, undefined, true)?.kind, 'under');
-  assert.equal(lengthReason('100-200 字', body, undefined, true)?.measured, 90);
-  assert.equal(lengthReason('100-200 字', '好'.repeat(100), undefined, true), undefined, 'the minimum itself is enough');
-  assert.equal(lengthReason('100-200 字', '好'.repeat(230)), undefined, 'first verdict: 230 of 200 is within the 1.2x tolerance');
-  assert.equal(lengthReason('100-200 字', '好'.repeat(230), undefined, true)?.kind, 'over', 'strict holds the maximum itself too (owner decision, book reverify 3)');
-  assert.equal(lengthReason('100-200 字', '好'.repeat(200), undefined, true), undefined, 'the maximum itself is allowed');
+  assert.equal(LENGTH_RULE_VERSION, 3);
+  for (const n of [0, 1, 79, 99, 100, 200]) { assert.equal(strict(n), undefined, `${n} of 100-200 is no reason (a short chapter that explains its plan is finished)`); assert.equal(lengthReason('100-200 字', '好'.repeat(n)), undefined); }
+  assert.equal(strict(201)?.kind, 'over'); assert.equal(strict(201)?.measured, 201);
+  assert.match(lengthToken(strict(201)), /^length:over:201:100-200:字:v3$/);
+  assert.equal(lengthReason('100-200 字', '好'.repeat(240)), undefined, 'first verdict: 240 of 200 is exactly 1.2x, within the tolerance');
+  assert.equal(lengthReason('100-200 字', '好'.repeat(241))?.kind, 'over', 'first verdict: above 1.2x of the ceiling is over');
+  assert.equal(lengthReason('100-200 字', '好'.repeat(230), undefined, true)?.kind, 'over', 'strict holds the ceiling itself (owner decision, book reverify 3)');
+  assert.equal(lengthReason(undefined, '好'.repeat(9999)), undefined, 'no length setting: no reason');
 });
 
 test('V1 (live v5): every expand or fix request carries the author voice rules (no research voice, no vague source), the first draft keeps them too', () => {

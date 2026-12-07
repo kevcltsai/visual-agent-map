@@ -1,0 +1,1 @@
+The book has a set reading time, so this card has a limit: its text is at most {{ceiling}} {{unit}} (about {{minutes}} minutes of reading). Plan only the points that this much text can explain properly, {{min}} to {{max}} of them. A few points that are explained are better than many that are only named, and a point is never added to make the card longer.

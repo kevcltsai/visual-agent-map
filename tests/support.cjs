@@ -63,8 +63,8 @@ function attachTopicRuns(plugin) {
   plugin.topicRuns = new TopicRunsClass({
     aiTasks: () => plugin.aiTasks ?? { chartEligible: () => false }, mutate: () => work => plugin.mutate ? plugin.mutate(work) : work(), progress: () => plugin.researchProgress,
     repository: () => plugin.repo, running: () => plugin.running ??= new Set(), pendingSuggestions: () => plugin.pendingSuggestions ??= new Map(), activeTasks: () => plugin.activeTasks ??= new Map(),
-    askModel: (...args) => plugin.askModel(...args), settings: () => plugin.settings, exchanges: () => plugin.exchanges, recordFailure: (...args) => plugin.recordFailure(...args),
-    runStyle: ({ note, outputLanguage, rewrite }) => (plugin.noteStyles ??= new NoteStyleStoreClass({ settings: () => plugin.settings, port: {}, save: async () => {} })).runStyle({ topic: { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId }, kind: note.topicKind ?? 'topic', outputLanguage, detail: note.detail, ...(rewrite ? { rewrite } : {}) }), resolveModel: (path, map, runOnce) => plugin.repo.resolveTopicModel(path, map, runOnce),
+    askModel: (...args) => plugin.askModel(...args), proof: () => plugin.proofPorts, image: () => plugin.imagePorts, settings: () => plugin.settings, exchanges: () => plugin.exchanges, recordFailure: (...args) => plugin.recordFailure(...args),
+    runStyle: ({ note, outputLanguage, rewrite }) => (plugin.noteStyles ??= new NoteStyleStoreClass({ settings: () => plugin.settings, port: {}, save: async () => {} })).runStyle({ topic: { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId }, kind: note.topicKind ?? 'topic', outputLanguage, detail: note.detail, ...(rewrite ? { rewrite } : {}) }), resolveModel: (path, map, runOnce, current) => plugin.repo.resolveTopicModel(path, map, runOnce, current), treeModel: () => plugin.treeModelChoice?.() ?? plugin.currentModelChoice?.() ?? { model: plugin.settings.cliModel, reasoning: plugin.settings.cliReasoning ?? 'low' },
     clearOtherHistory: origin => { for (const view of plugin.views?.() ?? []) if (view !== origin) view.clearUndoHistory?.(); },
     refreshViews: () => { for (const view of plugin.views?.() ?? []) view.reloadAfterAiRun?.(); }
   });
@@ -84,6 +84,11 @@ function withExpansionCoordinator(plugin) {
   attachTopicRuns(plugin);
   // The real plugin resolves the current model one way (ADR-021); a double over settings answers the same.
   plugin.currentModelChoice ??= () => ({ model: plugin.settings.cliModel, reasoning: repositoryModule().normalizeReasoningLevel(plugin.settings.cliReasoning) });
+  // The tree model (drawing the tree and chatting) resolves one way too: a double answers with the real resolver over its settings; the fast model is always available.
+  plugin.treeModelChoice ??= () => load('ai/model-resolution.ts').resolveTreeModel({ content: plugin.currentModelChoice(), provider: load('ai/providers/provider.ts').providerForModel(plugin.currentModelChoice().model), model: plugin.settings.treeModel ?? '', reasoning: repositoryModule().normalizeReasoningLevel(plugin.settings.treeReasoning), fastAvailable: () => true });
+  plugin.treeModelListeners ??= new Set();
+  plugin.subscribeTreeModel ??= listener => { plugin.treeModelListeners.add(listener); return () => plugin.treeModelListeners.delete(listener); };
+  plugin.setTreeModel ??= async model => { plugin.settings.treeModel = model.trim(); for (const listener of [...plugin.treeModelListeners]) listener(plugin.settings.treeModel); };
   return plugin;
 }
 class TFolder { constructor(path) { this.path = path; this.name = path.split('/').at(-1); this.children = []; this.parent = null; } }

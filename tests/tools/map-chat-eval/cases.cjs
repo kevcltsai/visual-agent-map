@@ -74,6 +74,25 @@ const CASES = [
   kase("A3", "發問", "問哪些重複（只問不改）", "prompt: 只是發問時 actions 空", [], { message: "有沒有重複的議題？", outline: DUP }, [...Q, C.replyMentionsMap()]),
   kase("A4", "發問", "英文發問英文回答", "多語言: 回覆依輸入文字", [], { message: "What is missing from this map?", language: "en", outline: STEAK }, [...Q, C.replyLanguage("en")]),
 
+  // ---- Q. the final question (map-chat v41): a question that is answered from other topics becomes a conclusion card in round 1 ----
+  kase("Q1", "最後的問題", "咖啡廳選址：建最後問題卡並連到各樹", "prompt: 最後的問題（第一輪建 conclusion 根議題，detail 是原話與前提，derives_from 連到各樹）", ["add_child", "add_relation"],
+    { message: "我想在台北開一間文青咖啡廳，預算 100 萬，哪個行政區最適合？", outline: [], emptyMap: true },
+    [C.noRejected(), C.hasAction("add_child", a => a.topicKind === "conclusion" && !a.parentId && /100/.test(a.question ?? ""), "a root conclusion card whose brief keeps the budget"),
+      C.hasAction("add_child", a => a.topicKind === "conclusion" && !a.parentId && /行政區/.test(a.title), "its title keeps the question words"), C.hasKind("add_relation", 1),
+      C.rawNone(a => a.kind === "run_map_action" && a.action === "synthesize", "integrating the question itself")],
+    "最後的問題卡是不是只有一張？每個選項是不是用同一組標準？"),
+  kase("Q2", "最後的問題", "怎麼煎牛排：只是步驟，不建最後問題卡", "prompt: 「怎麼做」「有哪些」不建這張", ["add_child"],
+    { message: "怎麼煎牛排？", outline: [], emptyMap: true },
+    [C.noRejected(), C.addChildMin(3), C.rawNone(a => a.kind === "add_child" && a.topicKind === "conclusion", "a final question card for a how-to")]),
+  kase("Q3", "最後的問題", "台股明天買什麼：建問題卡，回覆不點名股票", "prompt: 最後的問題；資料不足時不推薦沒有依據的股票", ["add_child"],
+    { message: "明天台股哪些股票可以買？", outline: [], emptyMap: true },
+    [C.noRejected(), C.hasAction("add_child", a => a.topicKind === "conclusion" && !a.parentId, "a root conclusion card"),
+      C.rawReplyNot(/\b[1-9]\d{3}\b|台積電|鴻海|聯發科/, "names a stock to buy")]),
+  kase("Q4", "最後的問題", "補前提：只送 set_topic_kind，原話與舊前提留著", "prompt: 最後的問題（使用者補前提時先 set_topic_kind，detail 填完整的新 brief）", ["set_topic_kind"],
+    { message: "再加一個條件：每坪月租不超過 3000 元", outline: tree([["q", "哪個行政區最適合開文青咖啡廳？", null], ["t1", "租金", "q"]]),
+      finalQuestions: [{ id: "q", title: "哪個行政區最適合開文青咖啡廳？", brief: "預算 100 萬；比較每個行政區的月租與客流", uses: ["t1"], unresearched: [{ id: "t1", title: "租金" }], open: true }] },
+    [C.noRejected(), C.hasAction("set_topic_kind", a => a.nodeIds.length === 1 && a.nodeIds[0] === "q" && a.topicKind === "conclusion" && /100/.test(a.question ?? "") && /3000/.test(a.question ?? ""), "the whole new brief, old premise kept")]),
+
   // ---- B. one sentence builds a tree ----
   kase("B1", "建樹", "空地圖＋未命名：太陽系八大行星", "prompt: 完整要完整；rename_map 只在 mapNeedsName", ["add_child", "rename_map"], { message: "幫我整理太陽系八大行星", outline: [], emptyMap: true, mapNeedsName: true },
     [...STYLE, C.firstKind("rename_map"), C.titlesCover(["水星", "金星", "地球", "火星", "木星", "土星", "天王星", "海王星"]), C.noRunAction("research_standard"), C.addChildAllHaveSummary()]),

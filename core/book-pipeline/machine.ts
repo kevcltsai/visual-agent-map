@@ -15,7 +15,6 @@ import {
   DEFAULT_BUDGET_LIMIT,
   budgetSpent,
   FAILURE_CODE,
-  BOOK_EXPAND_PASSES,
   MAX_AI_FIX_ROUNDS,
   MAX_AUTO_FIXES,
   MAX_STEP_ATTEMPTS,
@@ -26,6 +25,7 @@ import {
   type AiProofOpen,
   type AiProofPending,
   type AiProofState,
+  type BookLengthPlan,
   type BookPipelineData,
   type PipelineStage,
   type PipelineStep
@@ -80,6 +80,8 @@ export interface StepToken {
   revision: number;
   /** The run's stop generation when the step started; a stop raises it, so a result from before a stop can never commit after a resume. */
   stopEpoch: number;
+  /** The length round (`lengthPlan.round`) the step started in; absent for a run without a length plan. A change of length makes an older result stale. */
+  lengthRound?: number;
 }
 
 /** The trial of a book without a known structure: the preface and chapter 1. */
@@ -95,6 +97,8 @@ export function newBookPipeline(input: {
   budgetLimit?: number;
   /** The most tokens the run may spend (input + output of every call); absent = no token limit. */
   tokenLimit?: number;
+  /** `tokenLimit` is the automatic one, not the owner's (see `PipelineBudget.tokenAuto`). */
+  tokenAuto?: boolean;
   /** Cards that carry a stage from before this run: it is stale (never trusted across runs) and gets cleared first. */
   staleStages?: readonly string[];
   /** Cards whose role the pipeline wrote itself (see `BookPipelineData.autoRoles`). */
@@ -103,6 +107,8 @@ export function newBookPipeline(input: {
   chapters?: Readonly<Record<string, { title: string; path: string }>>;
   /** The trial cards (`bookStructure().trialOf()`). Absent: the first two cards (a book of chapters only: the preface and chapter 1). */
   trial?: readonly string[];
+  /** The book's length plan (reading time first); absent = a run with the per-chapter range. */
+  lengthPlan?: BookLengthPlan;
 }): BookPipelineData {
   if (!input.order.length) throw new Error("empty order");
   if (input.order.includes("global")) throw new Error("reserved node id");
@@ -113,6 +119,7 @@ export function newBookPipeline(input: {
     status: "running",
     order: [...input.order],
     accepted: [...input.order],
+    ...(input.lengthPlan ? { lengthPlan: { ...input.lengthPlan, weights: { ...input.lengthPlan.weights } } } : {}),
     ...(input.chapters && Object.keys(input.chapters).length ? { chapters: { ...input.chapters } } : {}),
     globalPlanned: false,
     attempts: { global: 0 },
@@ -124,7 +131,8 @@ export function newBookPipeline(input: {
     budget: {
       used: 0,
       limit: input.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
-      ...(input.tokenLimit !== undefined ? { tokensUsed: 0, tokenLimit: input.tokenLimit } : {})
+      ...(input.tokenLimit !== undefined ? { tokensUsed: 0, tokenLimit: input.tokenLimit } : {}),
+      ...(input.tokenLimit !== undefined && input.tokenAuto ? { tokenAuto: true as const } : {})
     },
     revision: 0,
     startedAt: input.now,
@@ -974,6 +982,7 @@ export function retryTrial(data: BookPipelineData, now: string): BookPipelineDat
     next.attempts[id] = emptyAttempts();
     next.revisions[id] = cardRevision(next, id) + 1;
     if (next.autoFixes) delete next.autoFixes[id];
+    if (next.lengthOnlyFixes) next.lengthOnlyFixes = next.lengthOnlyFixes.filter(other => other !== id);
     if (next.expandPasses) delete next.expandPasses[id];
     if (next.aiProof) delete next.aiProof[id];
   }
@@ -1012,6 +1021,7 @@ function resetAffected(next: BookPipelineData, affected: readonly string[]): voi
     next.attempts[id] = emptyAttempts();
     next.revisions[id] = cardRevision(next, id) + 1;
     if (next.autoFixes) delete next.autoFixes[id];
+    if (next.lengthOnlyFixes) next.lengthOnlyFixes = next.lengthOnlyFixes.filter(other => other !== id);
     if (next.expandPasses) delete next.expandPasses[id];
     if (next.aiProof) delete next.aiProof[id];
   }
@@ -1078,6 +1088,7 @@ export function backToPlan(data: BookPipelineData, now: string): BookPipelineDat
     next.attempts[id] = emptyAttempts();
     next.revisions[id] = cardRevision(next, id) + 1;
     if (next.autoFixes) delete next.autoFixes[id];
+    if (next.lengthOnlyFixes) next.lengthOnlyFixes = next.lengthOnlyFixes.filter(other => other !== id);
     if (next.expandPasses) delete next.expandPasses[id];
     if (next.aiProof) delete next.aiProof[id];
   }
@@ -1113,6 +1124,7 @@ export function finishRun(data: BookPipelineData, now: string): BookPipelineData
 export function isCurrent(data: BookPipelineData, token: StepToken): boolean {
   if (data.runId !== token.runId || data.status !== "running") return false;
   if ((data.stopEpoch ?? 0) !== token.stopEpoch) return false;
+  if ((data.lengthPlan?.round ?? 0) !== (token.lengthRound ?? 0)) return false;
   if (token.kind === "global") return !data.globalPlanned;
   if (!token.nodeId || !effectiveOrder(data).includes(token.nodeId)) return false;
   return cardRevision(data, token.nodeId) === token.revision;
@@ -1171,6 +1183,9 @@ export interface Dispatched {
  * Dispatches a step: counts one attempt (saved before the call, so a crash with an unknown result still counts) and returns
  * its token. Null when the step may not start (stopped, wrong card, attempts used up, global already planned).
  */
+const roundOf = (data: BookPipelineData): { lengthRound?: number } =>
+  data.lengthPlan ? { lengthRound: data.lengthPlan.round } : {};
+
 export function beginStep(data: BookPipelineData, kind: PipelineStepKind, nodeId?: string): Dispatched | null {
   if (data.status !== "running") return null;
   const next = clone(data);
@@ -1179,7 +1194,10 @@ export function beginStep(data: BookPipelineData, kind: PipelineStepKind, nodeId
     next.attempts.global++;
     markInflight(next, "global:global");
     next.revision++;
-    return { state: next, token: { runId: next.runId, kind, revision: 0, stopEpoch: next.stopEpoch ?? 0 } };
+    return {
+      state: next,
+      token: { runId: next.runId, kind, revision: 0, stopEpoch: next.stopEpoch ?? 0, ...roundOf(next) }
+    };
   }
   if (!nodeId || !effectiveOrder(next).includes(nodeId)) return null;
   const attempts = attemptsOf(next, nodeId);
@@ -1190,7 +1208,14 @@ export function beginStep(data: BookPipelineData, kind: PipelineStepKind, nodeId
   next.revision++;
   return {
     state: next,
-    token: { runId: next.runId, kind, nodeId, revision: cardRevision(next, nodeId), stopEpoch: next.stopEpoch ?? 0 }
+    token: {
+      runId: next.runId,
+      kind,
+      nodeId,
+      revision: cardRevision(next, nodeId),
+      stopEpoch: next.stopEpoch ?? 0,
+      ...roundOf(next)
+    }
   };
 }
 
@@ -1390,6 +1415,8 @@ export function addTokenBudget(data: BookPipelineData, extraTokens: number): Boo
   if (!Number.isInteger(extraTokens) || extraTokens < 1) return data;
   const next = clone(data);
   if (next.budget.tokenLimit !== undefined) next.budget.tokenLimit += extraTokens;
+  // From here on the limit is the owner's own choice: the program does not raise it by itself.
+  delete next.budget.tokenAuto;
   next.budget.limit += Math.max(100, Math.ceil((1.5 * extraTokens) / BOOK_TOKENS_PER_CALL));
   if (next.pauseReason === "budget") {
     next.status = "running";
@@ -1446,19 +1473,6 @@ export function requestAutoFix(data: BookPipelineData, nodeId: string): Committe
   const next = clone(data);
   next.autoFixes = { ...(next.autoFixes ?? {}), [nodeId]: autoFixesOf(data, nodeId) + 1 };
   next.revisions[nodeId] = cardRevision(next, nodeId) + 1;
-  next.revision++;
-  return { state: next, accepted: true };
-}
-
-/** The extra expand passes a card has used in this run (all fix rounds together). */
-export function expandPassesOf(data: BookPipelineData, nodeId: string): number {
-  return data.expandPasses?.[nodeId] ?? 0;
-}
-/** Counts one extra expand pass before it runs (saved with the run, so a resume keeps it). Not accepted once {@link BOOK_EXPAND_PASSES} are used. */
-export function useExpandPass(data: BookPipelineData, nodeId: string): Committed {
-  if (expandPassesOf(data, nodeId) >= BOOK_EXPAND_PASSES) return { state: data, accepted: false };
-  const next = clone(data);
-  next.expandPasses = { ...(next.expandPasses ?? {}), [nodeId]: expandPassesOf(data, nodeId) + 1 };
   next.revision++;
   return { state: next, accepted: true };
 }

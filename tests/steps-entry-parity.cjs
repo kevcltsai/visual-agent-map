@@ -35,7 +35,7 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal')
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), {
     plugin: {
       settings: { language: 'zh-TW', cliModel: 'm', mapChatFindImages: findImages, findVideos, researchDepth },
-      repo: { readNote: async () => NOTE },
+      repo: { readNote: async () => NOTE, readPlanBlock: async () => ({ kind: 'none' }) },
       topicRuns: { isBusy: () => false },
       confirmAiUsage: async (_model, run) => { await run(); return true; }
     },
@@ -316,4 +316,209 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
   assert.doesNotMatch(body, /settings\.(mapChatFindImages|findVideos)\s*=/);
   // The map chat batch applies the same words with the same precedence (required wins over off).
   assert.match(src, /request\.imagesOff && !request\.imagesRequired \? \{ visualMode: "off" as const \}/);
+});
+
+// ---- Tree setting vs content setting ------------------------------------------------------------------------------
+// Every AI entry reads exactly one of the two settings.
+//   Tree (treeModel / treeReasoning): drawing the tree and the map chat (chat, helpers, picker, image placement), outline window,
+//   quickOutline, AI explore and chat expand, proposeChildren, structure review, place_image.
+//   Content (cliModel / cliReasoning): topic chat's question, every research (also one started from a chat), integration, merge,
+//   find_images on a card, the book. A subtopic expansion started from topic chat is a tree entry.
+// The check reads the source of each entry, so an entry that moves to the other setting fails here by name.
+const fs = require('node:fs');
+const path = require('node:path');
+const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+const VIEW = read('experiences/visual-map/view.ts');
+const MAIN = read('main.ts');
+const RUN = read('experiences/visual-map/topic-run.ts');
+
+/** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
+function member(source, header) {
+  const at = source.search(header);
+  assert.ok(at >= 0, `entry not found: ${header}`);
+  const end = source.slice(at).search(/^ {2}\};?$/m);
+  assert.ok(end > 0, `entry end not found: ${header}`);
+  return source.slice(at, at + end);
+}
+
+// What a tree entry may use / what only a content entry may use.
+const TREE_READ = /treeModelChoice\(\)|treeModelIdFor\(|this\.modelFor\(|ports\.treeModel\(\)|settings\.treeModel/;
+// The topic's own model (`note.model`, an override) is read by both kinds; only the settings and the current-model resolution tell them apart.
+const CONTENT_SETTING = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning/;
+const CONTENT_READ = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning|note\.model\b|note\.reasoning\b/;
+const TREE_NAMES = /treeModel|treeReasoning|treeModelIdFor|this\.modelFor\(/;
+
+const TREE_ENTRIES = [
+  ['map chat request', VIEW, /^ {2}private async buildChatRequest\(/m],
+  ['map chat: past-card ranking', VIEW, /^ {2}private async rankPastCards\(/m],
+  ['map chat: Complete my prompt', VIEW, /^ {2}private async improveChatPrompt\(/m],
+  ['map chat: image notice', VIEW, /^ {2}chatImageNotice\(/m],
+  ['map chat: model picker', VIEW, /^ {2}private chatModelChoices\(/m],
+  ['outline window: generator', VIEW, /^ {2}private outlineGenerator\(/m],
+  ['outline window: model label', VIEW, /^ {2}private async outlineModelLabel\(/m],
+  ['quickOutline', VIEW, /^ {2}private quickOutline\(/m],
+  ['structure review', VIEW, /^ {2}openStructureReview\(/m],
+  ['tree model for a run (AI explore, chat expand)', VIEW, /^ {2}private async modelFor\(/m],
+  ['usage notice of an expansion', VIEW, /^ {2}private treeModelIdFor\(/m],
+  ['proposeChildren', RUN, /^ {2}private async runProposal\(/m]
+];
+
+for (const [name, source, header] of TREE_ENTRIES) {
+  test(`parity: the tree entry "${name}" reads the tree setting and never the content setting`, () => {
+    const body = member(source, header);
+    assert.match(body, TREE_READ, `${name} must read the tree setting`);
+    const bad = body.split('\n').filter(line => CONTENT_SETTING.test(line) && !/^\s*\/\//.test(line));
+    assert.deepEqual(bad, [], `${name} reads the content setting`);
+  });
+}
+
+test('parity: place_image prices and checks its canvas image on the tree model', () => {
+  const line = VIEW.split('\n').find(item => item.includes('canvasModel:'));
+  assert.ok(line, 'canvasModel port');
+  assert.match(line, /this\.plugin\.treeModelChoice\(\)\.model/);
+  assert.doesNotMatch(line, CONTENT_SETTING);
+});
+
+test('parity: the map chat picker edits the tree setting, not the content one', () => {
+  const block = VIEW.slice(VIEW.indexOf('modelChoices: () => this.chatModelChoices()'), VIEW.indexOf('modelName: id =>'));
+  assert.ok(block.length > 100);
+  assert.match(block, /model: \(\) => this\.plugin\.settings\.treeModel/);
+  assert.match(block, /this\.plugin\.setTreeModel\(model\)/);
+  assert.match(block, /this\.plugin\.subscribeTreeModel\(changed\)/);
+  assert.doesNotMatch(block, /setCurrentModel|subscribeCurrentModel|settings\.cliModel/);
+});
+
+const CONTENT_ENTRIES = [
+  ['topic chat: the question request', VIEW, /^ {2}private async buildTopicChatRequest\(/m],
+  ['topic chat: a research started from the chat', VIEW, /^ {2}private async runTopicChatResearch\(/m, 'delegates'],
+  ['research: shallow', VIEW, /^ {2}private async startShallowResearch\(/m],
+  ['research: all', VIEW, /^ {2}private async startResearchAll\(/m],
+  ['research: several cards (also from a chat)', VIEW, /^ {2}private async runMultiResearch\(/m],
+  ['merge model', VIEW, /^ {2}private async mergeModel\(/m],
+  ['selection synthesis model', VIEW, /^ {2}private async selectionModel\(/m],
+  ['find_images on a card', MAIN, /^ {2}async searchImages\(/m, 'delegates'],
+  ['book: settings suggestion', MAIN, /^ {2}suggestBookSettings\(/m],
+  ['book: settings edit', MAIN, /^ {2}editBookSettings\(/m],
+  ['book: auto resume', MAIN, /^ {2}private async autoResumeBooks\(/m, 'delegates']
+];
+
+// 'delegates': the entry hands the model choice to a caller or runner, so only the absence of the tree setting is checked here
+// (the callers, and the callers' own entries above, hold the positive check).
+for (const [name, source, header, delegates] of CONTENT_ENTRIES) {
+  test(`parity: the content entry "${name}" reads the content setting and never the tree setting`, () => {
+    const body = member(source, header);
+    assert.doesNotMatch(body, TREE_NAMES, `${name} reads the tree setting`);
+    if (!delegates) assert.match(body, CONTENT_READ, `${name} must read the content setting`);
+  });
+}
+
+test('parity: integration, directions and research in topic-run.ts never read the tree model; only proposeChildren does', () => {
+  const proposal = member(RUN, /^ {2}private async runProposal\(/m);
+  const rest = RUN.replace(proposal, '');
+  assert.doesNotMatch(rest, /ports\.treeModel\(\)/);
+  // The proposal's own model: a run-once choice and the topic's model first, then the tree model; never the note's content model.
+  assert.match(proposal, /options\.runOnce\?\.model\.trim\(\) \|\| note\.modelOverride/);
+  assert.doesNotMatch(proposal, /note\.model\b/);
+});
+
+test('parity: the research path resolves its model with no tree model (the run-once choice, else the note\'s own)', () => {
+  const choose = member(RUN, /^ {2}private async modelOf\(/m);
+  assert.match(choose, /ports\.resolveModel\(path, map, runOnce\)/);
+  assert.match(choose, /note\.model/);
+  assert.doesNotMatch(choose, /treeModel/);
+  const prelude = member(RUN, /^ {2}private async researchPrelude\(/m);
+  assert.match(prelude, /ports\.resolveModel\(path, options\.map, options\.runOnce\)/);
+  assert.doesNotMatch(prelude, /treeModel/);
+});
+
+test('parity: topic chat asks the usage notice of the content model for a question and of the tree model for an expansion', () => {
+  const ask = VIEW.indexOf('// A question runs on the content model; an expansion draws the tree.');
+  assert.ok(ask > 0);
+  const call = VIEW.slice(ask, ask + 260);
+  assert.match(call, /kind === "expand" \? this\.treeModelIdFor\(note\) : note\.model/, 'expansion: tree; question: content');
+});
+
+test('parity: topic chat sends its question on the content setting', () => {
+  const body = member(VIEW, /^ {2}private async buildTopicChatRequest\(/m);
+  assert.match(body, /model: settings\.cliModel,/);
+  assert.match(body, /reasoning: normalizeReasoningLevel\(settings\.cliReasoning\)/);
+  assert.doesNotMatch(body, TREE_NAMES);
+});
+
+test('parity: topic chat expands through the tree entry (chatExpand -> proposeChildren), not through a content resolution', () => {
+  const body = member(VIEW, /^ {2}private async runTopicChatBody\(/m);
+  const at = body.indexOf('if (kind === "expand") {');
+  assert.ok(at > 0);
+  const branch = body.slice(at, at + 400);
+  assert.match(branch, /this\.chatExpand\(node, text, controller\.signal, steers\)/);
+  assert.doesNotMatch(branch, CONTENT_SETTING);
+  assert.doesNotMatch(branch, /note\.model\b/);
+});
+
+test('parity: a chat-started expansion asks the tree model\'s usage notice (map chat reply, expand batch)', () => {
+  assert.ok((VIEW.match(/confirmAiUsage\(\s*this\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
+});
+
+// ---- the proofread of card research has one place (packet 4a) ----
+const sourceFiles = dir => require('node:fs').readdirSync(require('node:path').join(__dirname, '..', dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() && !['node_modules', 'tests', '.git'].includes(entry.name) ? sourceFiles(require('node:path').join(dir, entry.name)) : entry.name.endsWith('.ts') ? [require('node:path').join(dir, entry.name)] : []);
+const readSource = file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', file), 'utf8');
+
+test('the proofread and fix are started only by the shared research run (topic-run.ts) and the step files themselves', () => {
+  const owners = ['experiences/visual-map/topic-run.ts'];
+  for (const file of sourceFiles('.')) {
+    if (file.startsWith('core/steps/research-proof/') || owners.includes(file)) continue;
+    assert.doesNotMatch(readSource(file), /\b(runNoteProof|runNoteFix|fetchProofSources|applyNoteProof)\b/, `${file} must not start a proofread`);
+  }
+  const run = readSource('experiences/visual-map/topic-run.ts');
+  const start = run.indexOf('private async startResearch(');
+  const proofread = run.indexOf('private async proofread(');
+  assert.ok(start > 0 && proofread > 0);
+  for (const name of ['runNoteProof', 'runNoteFix']) assert.equal([...run.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].length, 1, `${name} is called once, in the proofread`);
+  // startResearch is the only caller of the proofread, after the write, and never for the book or Quick.
+  assert.equal([...run.matchAll(/this\.proofread\(/g)].length, 1);
+  const call = run.slice(start, run.indexOf('The current store of suggestions awaiting a decision'));
+  assert.match(call, /!options\.pipeline && proofPorts && context\.mode === "task" && context\.researchDepth !== "fast"/);
+  assert.ok(call.indexOf('options.onWritten?.(') < call.indexOf('this.proofread('), 'written before the proofread');
+  assert.ok(call.indexOf('this.proofread(') < call.indexOf('options.queueCharts?.('), 'charts after the proofread');
+});
+
+test('the plugin gives the run its proof port, and every card-research entry in the view goes through topicRuns.start(..., "research")', () => {
+  assert.match(readSource('main.ts'), /proof: \(\) => \(\{[\s\S]*?aiCalls: \(\) => this\.aiCalls[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
+  const view = readSource('experiences/visual-map/view.ts');
+  assert.equal([...view.matchAll(/topicRuns\.start\([^,]+, "research"/g)].length, 1, 'one research start in the view (runAgent)');
+  assert.match(view, /onProofWritten: /);
+  // Nothing else asks the AI for card research in task mode outside the shared run.
+  for (const file of sourceFiles('.')) {
+    if (file === 'experiences/visual-map/topic-run.ts') continue;
+    assert.doesNotMatch(readSource(file), /ports\.proof\b|onProofWritten\?\./, `${file}`);
+  }
+});
+
+// ---- the picture search of a researched card has one place (packet 9) ----
+test('the picture search of a researched card is started only by the shared research run, after the proofread and before the charts, never for the book', () => {
+  const run = readSource('experiences/visual-map/topic-run.ts');
+  assert.equal([...run.matchAll(/this\.findImage\(/g)].length, 1, 'one start, in startResearch');
+  assert.equal([...run.matchAll(/this\.ports\.image\?\.\(\)/g)].length, 1, 'the port is read in one place');
+  assert.equal([...run.matchAll(/\bports\.search\(/g)].length, 1, 'one search call, in findImage');
+  assert.equal([...run.matchAll(/researchImageQuery\(/g)].length, 1, 'the one query builder');
+  const start = run.indexOf('private async startResearch(');
+  const call = run.slice(start, run.indexOf('The current store of suggestions awaiting a decision'));
+  assert.match(call, /!options\.pipeline &&\s+imagePorts &&\s+context\.visualMode === "on" &&\s+!this\.picturesIn\(written\.detail, path\)\.local/);
+  assert.match(call, /if \(!controller\.signal\.aborted\)\s+options\.queueCharts\?\.\(/, 'Stop starts no chart call');
+  assert.ok(call.indexOf('this.proofread(') < call.indexOf('this.findImage('), 'the picture search follows the proofread');
+  assert.ok(call.indexOf('this.findImage(') < call.indexOf('options.queueCharts?.('), 'charts come after the picture search');
+  assert.ok(call.indexOf('options.onWritten?.(') < call.indexOf('this.findImage('), 'written before the picture search');
+  // The words of the search: only what researchImageQuery returns, and it takes the two titles.
+  assert.match(run, /const query = researchImageQuery\(parentTitle, saved\.title\);/);
+  assert.match(run, /ports\.search\(query, input\.model, own\.signal, \{/);
+  // No other file starts it or reads its port; the plugin gives the port and the view records its undo step.
+  for (const file of sourceFiles('.')) {
+    if (file === 'experiences/visual-map/topic-run.ts') continue;
+    assert.doesNotMatch(readSource(file), /\.findImage\(|ports\.image\b|onImageWritten\?\./, `${file}`);
+  }
+  assert.match(readSource('main.ts'), /image: \(\) => \(\{[\s\S]*?search: \(query, model, signal, run\) => this\.searchImages\(query, model, signal, run\)[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
+  assert.match(readSource('experiences/visual-map/view.ts'), /onImageWritten: /);
+  // The image search step has two callers: the map chat's finder and this port.
+  const callers = sourceFiles('.').filter(file => /\bsearchImages\(/.test(readSource(file)) && !file.startsWith('core/steps/book-pipeline/')).sort();
+  assert.deepEqual(callers, ['experiences/visual-map/chat-image-finder.ts', 'experiences/visual-map/view.ts', 'main.ts']);
 });

@@ -57,7 +57,7 @@ import { createTaskStep, taskStepId, type TaskStepRole } from "./steps/task/step
 import { chartStep, ChartRejected } from "./steps/chart/step";
 import { applyCharts, existingDiagrams, type ChartCode } from "./steps/chart/insert";
 import { localDate } from "./map-chat-transcript";
-import { readerFacingDetail } from "./steps/task/render";
+import { readerFacingDetail, wantsNotePreview } from "./steps/task/render";
 import { chartsWanted, selectionFromContext } from "./steps/task/assemble";
 import { renderTaskSteer } from "./steps/task-steer/steer";
 
@@ -253,6 +253,7 @@ export class AiTaskService {
         ...context,
         sourceContext: sourceText(referenceGroups, findings, context.sourceContext),
         ...(sourcesWhole ? { sourcesWhole: true as const } : {}),
+        ...(context.researchMode !== "local" ? { searchOnly: true as const } : {}),
         referenceGroups: undefined,
         preparedReferenceFindings: undefined,
         sharedReferenceCondense: undefined
@@ -262,7 +263,8 @@ export class AiTaskService {
     const totalStarted = Date.now();
     let prepared: ReturnType<typeof buildPreparedTaskContext>;
     try {
-      const budget = SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline);
+      const budget =
+        SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline) - sourceBudgetTokens(context.mapTree);
       // Whole documents were checked against Claude's limit with every part counted, and a reference pass is sized by its
       // batch: nothing may be cut.
       prepared = buildPreparedTaskContext(
@@ -288,7 +290,9 @@ export class AiTaskService {
       language: outputLanguage,
       provider,
       providerLabel: provider === "claude" ? "Claude Code" : "Codex App Server",
-      argumentEvidenceNeedIds: shape.argumentEvidenceNeedIds
+      argumentEvidenceNeedIds: shape.argumentEvidenceNeedIds,
+      planFigureNames: shape.planFigureNames,
+      treeProposals: shape.treeProposals
     });
 
     console.debug("Visual Agent Map AI metrics", prepared.metrics);
@@ -347,6 +351,8 @@ export class AiTaskService {
           : webEnabled && (context.mode === undefined || context.mode === "task" || context.mode === "decompose")
             ? { webSearchOnly: true, optionalWebSearch: true }
             : {}),
+        // Codex honours webFetch only on its web-only thread, so both are set.
+        ...(context.searchOnly ? { webSearchOnly: true, optionalWebSearch: !requiresWeb, webFetch: false } : {}),
         onAccepted: accepted,
         // Search depth guides investigation; it does not impose a per-task query cap.
         // Codex uses 0 as no steering budget; Claude receives webSearch separately.
@@ -434,10 +440,13 @@ export class AiTaskService {
       stage = t("log.stage_parsing_reply");
       let result = step.parse(raw);
       if (countsWeb) result.retrievals = retrievals;
-      const openedUrls = countsWeb ? openedUrlsFromEvents(webEvents) : [];
+      const pagesOpened = countsWeb ? openedUrlsFromEvents(webEvents) : [];
+      // A search-only run opens no page: the urls its search returned stand in for the opened ones (marking, videos).
+      const openedUrls =
+        countsWeb && context.searchOnly ? [...pagesOpened, ...searchedUrlsFromEvents(webEvents)] : pagesOpened;
       if (shape.argumentEvidenceNeedIds !== undefined)
         result.evidence = {
-          openedUrls,
+          openedUrls: pagesOpened,
           searchQueries: searchQueriesFromEvents(webEvents)
         };
       // A YouTube embed stays only when this call opened that video's page or the user pasted it (the task text or their own text
@@ -446,7 +455,8 @@ export class AiTaskService {
         (context.mode ?? "task") === "task" && role === undefined && !input.countRepair
           ? [
               ...(context.videoMode === "off" ? [] : openedUrls),
-              ...videoUrlsInText(`${input.task}\n${input.userTexts ?? ""}`)
+              ...videoUrlsInText(`${input.task}\n${input.userTexts ?? ""}`),
+              ...videoUrlsInText(input.planUserText ?? "")
             ]
           : null;
       const filterVideos = async (detail: string, urls: readonly string[]): Promise<string> => {
@@ -467,6 +477,12 @@ export class AiTaskService {
         result.summary = normalizeMathDelimiters(result.summary);
       }
       if (referenceGroups.length) result.summary = resolveSummaryReferences(result.summary, referenceGroups);
+      // The optional preview is read only when this request asked for it; like the summary it carries no [S#] markers and uses the note's math delimiters.
+      if (!wantsNotePreview(input)) delete result.preview;
+      else if (result.preview !== undefined) {
+        result.preview = normalizeMathDelimiters(result.preview);
+        if (referenceGroups.length) result.preview = resolveSummaryReferences(result.preview, referenceGroups);
+      }
       // Runs without sources too, so a source footnote kept from the previous detail keeps its definition.
       if (referenceGroups.length || /\[\^/.test(result.detail))
         result.detail = resolveDetailReferences(result.detail, referenceGroups, input.detail, input.detailTemplate);
@@ -514,7 +530,10 @@ export class AiTaskService {
                 sourceContext: "",
                 referenceGroups: [],
                 researchMode: "local",
-                countRepair: true
+                notePreview: undefined,
+                countRepair: true,
+                // The first reply's suggestion survives (only its detail is taken from the repair); the repair never asks again.
+                titleCheck: undefined
               },
               model,
               reasoning,
@@ -549,6 +568,7 @@ export class AiTaskService {
         const given = [
           input.task,
           input.userTexts,
+          input.planUserText,
           ...(input.referenceGroups ?? []).flatMap(group => group.documents.map(document => document.content))
         ];
         const markers = (["zh-TW", "en"] as const).map(language => translateNote(language, "note.source_unverified"));
@@ -559,7 +579,13 @@ export class AiTaskService {
         );
         const givenUrls = webUrlsIn(given.filter(Boolean).join("\n"));
         const sourceCheck = context.sourceCheck;
-        const searchedUrls = countsWeb && sourceCheck === "summary" ? searchedUrlsFromEvents(webEvents) : [];
+        const searchedAll = countsWeb ? searchedUrlsFromEvents(webEvents) : [];
+        const searchedUrls = sourceCheck === "summary" ? searchedAll : [];
+        // The pages a later proofread may fetch: opened by this run, returned by its search, or given.
+        // A search-only run carries private reference documents: it never lets the program request an address the model wrote, so the
+        // pages it "opened" (the model's own addresses) are left out.
+        const sourceUrls = [...new Set([...(context.searchOnly ? [] : pagesOpened), ...searchedAll, ...givenUrls])];
+        if (sourceUrls.length) result.sourceUrls = sourceUrls;
         const before = webUrlsIn(result.detail).length;
         if (sourceCheck === "open")
           // The book's "open the pages" check: a link this call did not open (and no input held) is removed, never marked.
@@ -589,7 +615,8 @@ export class AiTaskService {
       // After the count repair, so the repair never sees (or rewrites) the fetched text.
       // Every reader-facing reply passes here: a block the model wrote under the VAM label is never kept as the program's.
       if (ownsFullText) {
-        const opened = fullText ? openedUrls : [];
+        // A search-only run carries private documents: an address the model opened is never requested.
+        const opened = fullText && !context.searchOnly ? pagesOpened : [];
         let files = this.options.fetchPage && opened.length ? await fetchFullTexts(opened, this.options.fetchPage) : [];
         // A top reply is put above the old Detail, which keeps its blocks: only files it does not have yet are added.
         const top = input.updateMode === "top";
@@ -600,7 +627,8 @@ export class AiTaskService {
           files,
           outputLanguage,
           top ? [] : priorFullText.blocks,
-          requested
+          requested,
+          context.searchOnly
         );
       }
       if (signal?.aborted) throw cancelled();
@@ -922,7 +950,11 @@ export class AiTaskService {
     let working = referenceBatches(context.referenceGroups ?? []);
     // The user's ask steers what is kept (a request for the sources' own text keeps it verbatim). A merge's task is the
     // merge contract, not an ask about the sources, so its rounds stay as they were.
-    const focus = context.mode === "merge" ? undefined : { title: context.title, task: context.task };
+    // A planned card's own share of the user's requirements goes with the task, so condensing still sees the user's own words.
+    const focus =
+      context.mode === "merge"
+        ? undefined
+        : { title: context.title, task: [context.task, context.planUserText].filter(Boolean).join("\n") };
     let round = 0;
     let sent = 0;
     while (true) {

@@ -10,9 +10,10 @@
  */
 import { bareCalloutLines, titleBareCallouts } from "./callout-titles";
 import { NOTE_LANGUAGES, translate, type NoteLanguage } from "../i18n";
-import { fencedLines } from "./markdown-blocks";
+import { fencedLines, normalizeDetailHeadings } from "./markdown-blocks";
+import { neutralizeAiMarkdown } from "./markdown-neutralize";
 import { withoutSourceIdentity } from "./result-utils";
-import { sectionLookup, type DetailTemplate } from "./detail-templates";
+import { sectionLookup, standardTemplate, type DetailTemplate } from "./detail-templates";
 import { isResearchNotesHeading } from "./section-aliases";
 
 export type WritebackMode = "merge" | "top" | "fresh";
@@ -40,6 +41,12 @@ export interface WritebackInput {
   template: DetailTemplate;
   language: NoteLanguage;
   now: Date;
+  /**
+   * top, a run with a plan: the whole reply is arranged into the note's sections first ({@link arrangeReply}), and a reply
+   * that would add nothing without saying so is refused. Without it only the reply's own `###` sections are written.
+   * merge and fresh, a run with a plan: a "nothing new this time" line is left out, with the heading it leaves empty.
+   */
+  planned?: boolean;
   /** fresh: where the old note was backed up. */
   backupPath?: string;
   /** Test seam: lets a test damage the assembled top result to prove the invariant check blocks it. */
@@ -47,7 +54,7 @@ export interface WritebackInput {
 }
 
 export type WritebackResult =
-  { ok: true; detail: string; record: WritebackRecord } | { ok: false; reason: "top_invariant" };
+  { ok: true; detail: string; record: WritebackRecord } | { ok: false; reason: "top_invariant" | "nothing_added" };
 
 const LOG_LINE_SUMMARY_LIMIT = 60;
 const DATE_PREFIX = /^(?:[-*+][ \t]+)?\d{4}-\d{2}-\d{2}[ \t\u3000:：]*/;
@@ -71,6 +78,15 @@ const placeholderTexts = (): Set<string> =>
     "本次無新增內容"
   ]);
 const isPlaceholder = (text: string): boolean => placeholderTexts().has(text.trim().replace(/[.。]$/, ""));
+
+/** A line that only says there is nothing new, also as a list item, a quote or a dated log line. */
+const saysNothingNew = (line: string): boolean => {
+  const text = line
+    .replace(/^[\s>*+_-]+/, "")
+    .replace(DATE_PREFIX, "")
+    .replace(/[\s*_]+$/, "");
+  return isPlaceholder(text) || /^本次无(?:新增|添加)内容[.。]?$/.test(text);
+};
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Scanning
@@ -274,6 +290,8 @@ function mergeLogLines(existing: string[], oldLines: string[], summary: string, 
   const marker = logMarker(oldLines);
   const old = new Set(oldLines.map(line => line.trim()));
   const added = existing.filter(line => !old.has(line.trim()));
+  // The AI text was made safe on its own; next to an old line that ends in a backtick its start needs it again.
+  if (added.length && /`\s*$/.test(oldLines.at(-1) ?? "")) added[0] = added[0].replace(/^([\s>]*)(?=\$?=)/, "$1\u200b");
   // Every old log line stays, in its order, whether or not the AI copied it back.
   const kept = oldLines;
   if (added.length === 1) return [...kept, added[0]];
@@ -298,15 +316,22 @@ interface NewSection {
   body: string;
 }
 
-/** Splits a reply into sections by heading (code fences respected); the text before the first heading is not a section. */
-function replySections(reply: string, classify: Classifier, template: DetailTemplate): NewSection[] {
+/**
+ * Splits a reply into sections by heading (code fences respected); the text before the first heading is not a section.
+ * `arranged`: the parts of one section are joined without the blank lines around them.
+ */
+function replySections(reply: string, classify: Classifier, template: DetailTemplate, arranged: boolean): NewSection[] {
   const view = scan(reply, classify);
   const found = new Map<string, NewSection>();
   view.headings.forEach((heading, position) => {
     const to = view.headings[position + 1]?.line ?? view.lines.length;
     const body = view.lines.slice(heading.line + 1, to);
     const existing = found.get(heading.key);
-    const part = body.join("\n");
+    const part = arranged ? body.join("\n").replace(/^(?:[ \t]*\n)+|\s+$/g, "") : body.join("\n");
+    if (arranged && existing && !(part && existing.body)) {
+      existing.body ||= part;
+      return;
+    }
     if (existing) {
       existing.body = `${existing.body}\n\n${part}`;
       return;
@@ -326,6 +351,94 @@ function replySections(reply: string, classify: Classifier, template: DetailTemp
     .map((section, position) => ({ section, position }))
     .sort((a, b) => order(a.section) - order(b.section) || a.position - b.position)
     .map(item => item.section);
+}
+
+/** What ends the update-log lines of a reply: a table, an image or a heading that is not a date. */
+const NOT_LOG = /^(?:\||!\[|#{1,6}[ \t]+(?!\d{4}-\d{2}))/;
+
+/**
+ * A planned top run: the reply with every line under a section the template or the note has, as `canonicalDetail` does for
+ * a merge. Text before the first section goes to the first section that is neither log nor sources; an unknown section stays
+ * in the one before it as a sub-section (after the log or the sources: in that first section). The log lines, which the
+ * plugin writes itself, and lines that only say there is nothing new are left out.
+ */
+function arrangeReply(
+  reply: string,
+  old: Scan,
+  classify: Classifier,
+  template: DetailTemplate,
+  language: NoteLanguage
+): { reply: string; nothingNew: boolean } {
+  const view = scan(normalizeDetailHeadings(reply), classify);
+  const headings = new Map(view.headings.map(heading => [heading.line, heading]));
+  const definition = definitionLines(view);
+  const inNote = new Set(old.headings.map(heading => heading.key));
+  const logNames = new Set(NOTE_LANGUAGES.map(locale => `h:${translate(locale, "detail.update_log").toLowerCase()}`));
+  const plain = [...template.sections, ...standardTemplate(language).sections].find(
+    section => section.role === "none"
+  )!;
+  const toFirst = ["", `### ${plain.name}`, ""];
+  const out = [...toFirst];
+  let at: "text" | "sources" | "log" = "text";
+  let nothingNew = false;
+  const levelOf = (line: number): number =>
+    view.code[line] ? 0 : (/^(#{1,6})[ \t]/.exec(view.lines[line] ?? "")?.[1].length ?? 0);
+  view.lines.forEach((line, index) => {
+    const heading = headings.get(index);
+    if (heading) {
+      if (heading.key === classify.logKey || logNames.has(heading.key)) at = "log";
+      else if (heading.key.startsWith("t") || inNote.has(heading.key)) {
+        at = heading.key === classify.sourcesKey ? "sources" : "text";
+        out.push(line);
+      } else {
+        if (at !== "text") out.push(...toFirst);
+        at = "text";
+        out.push(`#${line}`);
+      }
+      return;
+    }
+    // A footnote definition is taken out of whatever section it is in, so it may follow any line.
+    if (definition.has(index)) return void out.push(line);
+    if (!view.code[index] && saysNothingNew(line)) {
+      nothingNew = true;
+      // A sub-heading with only this line under it goes too.
+      let before = index - 1;
+      while (before >= 0 && !view.lines[before].trim()) before--;
+      let after = index + 1;
+      while (after < view.lines.length && !view.lines[after].trim()) after++;
+      const ends = after === view.lines.length || (levelOf(after) > 0 && levelOf(after) <= levelOf(before));
+      if (at !== "log" && ends && levelOf(before)) {
+        while (!out[out.length - 1].trim()) out.pop();
+        if (/^#{4,6}[ \t]/.test(out[out.length - 1])) out.pop();
+      }
+      return;
+    }
+    if (at === "log") {
+      if (!view.code[index] && !NOT_LOG.test(line)) return;
+      out.push(...toFirst);
+      at = "text";
+    }
+    out.push(line);
+  });
+  return { reply: out.join("\n"), nothingNew };
+}
+
+/** Planned top, sources: the lines the old section lacks. A table, quote or code block is left out only as a whole. */
+function newSourceLines(body: string, existing: string): string {
+  const lines = body.split("\n");
+  const code = fencedLines(lines);
+  const old = existing.split("\n").map(line => line.trim());
+  const oldText = `\n${old.join("\n")}\n`;
+  const out: string[] = [];
+  for (let index = 0; index < lines.length; index++) {
+    const kind = (line: number): string => (code[line] ? "code" : (/^\s*([|>])/.exec(lines[line] ?? "")?.[1] ?? ""));
+    const first = index;
+    if (kind(first)) while (index + 1 < lines.length && kind(index + 1) === kind(first)) index++;
+    const block = lines.slice(first, index + 1);
+    const text = block.map(line => line.trim()).join("\n");
+    if (!text || !oldText.includes(`\n${text}\n`)) out.push(...block);
+  }
+  return out.join("\n").trim();
 }
 
 /** A sub-heading inside inserted content must sit below the `####` date heading. */
@@ -358,7 +471,10 @@ function composeTop(input: WritebackInput): WritebackResult {
   const classify = classifier(template, language);
   const oldView = scan(old, classify);
   const date = formatDate(now);
-  const sections = replySections(input.aiDetail, classify, template).filter(section => section.key !== classify.logKey);
+  const arranged = input.planned ? arrangeReply(input.aiDetail, oldView, classify, template, language) : null;
+  const sections = replySections(arranged?.reply ?? input.aiDetail, classify, template, !!arranged).filter(
+    section => section.key !== classify.logKey
+  );
 
   // Footnotes: definitions leave the section bodies; labels the reply defines itself are renumbered after the old ones.
   const oldDefinitions = definitions(oldView);
@@ -371,7 +487,7 @@ function composeTop(input: WritebackInput): WritebackResult {
   });
   const used = new Set([...oldTargets.keys()]);
   const map = new Map<string, string>();
-  const newDefinitions: { label: string; text: string }[] = [];
+  const newDefinitions: { label: string; text: string; target: string }[] = [];
   const seen = new Set<string>();
   const bodies = sections.map(section => {
     const lines = section.body.split("\n");
@@ -380,7 +496,9 @@ function composeTop(input: WritebackInput): WritebackResult {
     const drop = new Set<number>();
     for (const item of defined) {
       for (let line = item.first; line <= item.last; line++) drop.add(line);
-      if (seen.has(item.label)) continue;
+      const again = seen.has(item.label);
+      // A second definition of one label is never shown; a planned run still keeps its text, under a label of its own.
+      if (again && (!arranged || newDefinitions.some(known => known.target === item.target))) continue;
       seen.add(item.label);
       // The same source wikilink is the same definition, whether or not either carries the `%%vam-src:…%%` comment.
       const oldTarget = oldTargets.get(item.label);
@@ -395,8 +513,8 @@ function composeTop(input: WritebackInput): WritebackResult {
         label = `${label}-${suffix}`;
       }
       used.add(label);
-      if (label !== item.label) map.set(item.label, label);
-      newDefinitions.push({ label: item.label, text: item.text });
+      if (label !== item.label && !again) map.set(item.label, label);
+      newDefinitions.push({ label, text: item.text, target: item.target });
     }
     return lines.filter((_line, index) => !drop.has(index)).join("\n");
   });
@@ -426,20 +544,36 @@ function composeTop(input: WritebackInput): WritebackResult {
       return;
     }
     const last = lastContentLine(oldView, range.from, range.to);
-    const existing = new Set(oldView.lines.slice(range.from, range.to).map(line => line.trim()));
-    const items = body
-      .split("\n")
-      .filter(line => !line.trim() || !existing.has(line.trim()))
-      .join("\n")
-      .trim();
+    const oldLines = oldView.lines.slice(range.from, range.to);
+    const existing = new Set(oldLines.map(line => line.trim()));
+    const items = arranged
+      ? newSourceLines(body, oldLines.join("\n"))
+      : body
+          .split("\n")
+          .filter(line => !line.trim() || !existing.has(line.trim()))
+          .join("\n")
+          .trim();
     if (!items) return;
     const at = lineEnd(oldView, last >= 0 ? last : range.heading.line);
+    // One list goes on as one list; a planned reply's table or paragraph must not run into the old last line.
+    const joins = last >= 0 && (!arranged || [oldView.lines[last], items].every(text => /^\s*[-*+][ \t]/.test(text)));
     plan.push({
       at,
-      text: `${last >= 0 ? "\n" : "\n\n"}${items}${last >= 0 || !needsBlank(at) ? "" : "\n"}`,
+      text: `${joins ? "\n" : "\n\n"}${items}${last >= 0 || !needsBlank(at) ? "" : "\n"}`,
       order: 0
     });
   });
+
+  // Nothing would be written but the log line: right for a reply that is empty or says so, else its text would be lost.
+  if (
+    arranged &&
+    !arranged.nothingNew &&
+    input.aiDetail.trim() &&
+    !plan.length &&
+    !batch.length &&
+    !newDefinitions.length
+  )
+    return { ok: false, reason: "nothing_added" };
 
   if (batch.length) {
     if (oldView.headings.length) {
@@ -469,9 +603,7 @@ function composeTop(input: WritebackInput): WritebackResult {
   }
 
   if (newDefinitions.length) {
-    const text = newDefinitions
-      .map(item => item.text.replace(/^\[\^([^\]\s]+)\]/, (_whole, label: string) => `[^${map.get(label) ?? label}]`))
-      .join("\n");
+    const text = newDefinitions.map(item => item.text.replace(/^\[\^[^\]\s]+\]/, () => `[^${item.label}]`)).join("\n");
     const last = oldDefinitions[oldDefinitions.length - 1];
     if (last) plan.push({ at: lineEnd(oldView, last.last), text: `\n${text}`, order: -1 });
     else endParts.push(text);
@@ -487,9 +619,14 @@ function composeTop(input: WritebackInput): WritebackResult {
   let cursor = 0;
   const inserts: WritebackInsert[] = [];
   for (const item of plan) {
+    // Last, as in intakeAiMarkdown: a line left out above (log, placeholder, footnote, known source) can put a backtick next to `= …`.
+    let text = neutralizeAiMarkdown(item.text, { topicCard: true });
     detail += old.slice(cursor, item.at);
-    inserts.push({ offset: detail.length, text: item.text });
-    detail += item.text;
+    // The same across the border with the old text, which stays as it is: the zero-width space goes into the insert.
+    if (/`[\s>]*$/.test(detail)) text = text.replace(/^([\s>]*)(?=\$?=)/, "$1\u200b");
+    if (/^[\s>]*\$?=/.test(old.slice(item.at))) text = text.replace(/`(?=[\s>]*$)/, "`\u200b");
+    inserts.push({ offset: detail.length, text });
+    detail += text;
     cursor = item.at;
   }
   detail += old.slice(cursor);
@@ -551,6 +688,36 @@ export function chartPreserves(record: WritebackRecord, charted: string): boolea
   return true;
 }
 
+/** The Detail without its "nothing new this time" lines and the headings they leave empty; code and the log section stay. */
+function withoutNothingNew(detail: string, classify: Classifier): string {
+  const view = scan(detail, classify);
+  const log = sectionRange(view, classify.logKey);
+  const levelOf = (line: number): number =>
+    view.code[line] ? 0 : (/^(#{1,6})[ \t]/.exec(view.lines[line] ?? "")?.[1].length ?? 0);
+  const gone = new Set<number>();
+  const next = (line: number, step: 1 | -1): number => {
+    do line += step;
+    while (line >= 0 && line < view.lines.length && (gone.has(line) || !view.lines[line].trim()));
+    return line;
+  };
+  view.lines.forEach((line, index) => {
+    if (view.code[index] || line.startsWith(">") || (log && index >= log.from && index < log.to)) return;
+    if (!saysNothingNew(line)) return;
+    gone.add(index);
+    const after = next(index, 1);
+    for (let before = next(index, -1); levelOf(before); before = next(before, -1)) {
+      if (after < view.lines.length && !(levelOf(after) && levelOf(after) <= levelOf(before))) break;
+      gone.add(before);
+    }
+  });
+  if (!gone.size) return detail;
+  const kept = view.lines
+    .filter((line, index) => !gone.has(index) && (line.trim() || view.code[index] || !gone.has(index - 1)))
+    .join("\n");
+  // Lines that were apart now follow each other: made safe again as they are written.
+  return neutralizeAiMarkdown(kept, { topicCard: true });
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Entry point
 
@@ -563,6 +730,7 @@ export function composeWriteback(raw: WritebackInput): WritebackResult {
   const classify = classifier(input.template, input.language);
   const key = classify.logKey;
   const heading = logHeadingName(input.template, input.language);
+  if (input.planned) input.aiDetail = withoutNothingNew(input.aiDetail, classify);
   const view = scan(input.aiDetail, classify);
   let detail: string;
   if (input.mode === "merge") {

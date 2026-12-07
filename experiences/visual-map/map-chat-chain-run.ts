@@ -5,6 +5,7 @@ import {
   MAP_CHAT_CHAIN_WAIT_MS,
   chainEndNeedsNotice,
   finishRound,
+  finishRollup,
   finishWait,
   resumeRound,
   interrupt as interruptChainState,
@@ -16,12 +17,15 @@ import {
   type MapChatChainEndReason,
   type MapChatChainInterrupt,
   type MapChatChainState,
+  type MapChatFinalFacts,
+  type MapChatRollupEnd,
   type MapChatWaitEnd
 } from "../../core/map-chat-chain";
 import { pendingResearchCount, type MapChatContext, type MapChatContinuationInput } from "../../core/map-chat-context";
 import type { MapChatResult } from "../../core/map-chat-service";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import { estimateChatCalls, researchTargetsOf } from "../../core/map-chat-plan";
+import type { ResearchCallBasis } from "../../core/research-calls";
 import { t } from "../../i18n";
 import type { MapDocument } from "../../map-model";
 import {
@@ -67,6 +71,12 @@ export interface ChatRoundWork {
    * work out (it never rejects in the view's hands; a rejection is read as null). The chain waits for it and sends it with the next round.
    */
   canvasImage?: Promise<string | null> | null;
+  /** The cards the research actions of the round target (the chain tells which of them the final question rests on). */
+  researchIds?: string[];
+  /** Set by the chain while it waits: the view calls it when one card of the batch finishes (the batch promise settles only at the end). */
+  onResearchCard?: () => void;
+  /** A `synthesize` on the final question alone was asked: the chain rolls up instead of starting it here. */
+  rollup?: boolean;
   /** An integration, a merge or a rating started: a continuation does not wait for these and ends. */
   otherBackground: boolean;
   /** The cards a select_topics of the round selected (the chain keeps them for its later rounds). */
@@ -79,6 +89,7 @@ export const newChatWork = (): ChatRoundWork => ({
   research: [],
   researchTargets: 0,
   researchKeys: new Set(),
+  researchIds: [],
   created: [],
   expand: [],
   canvasImage: null,
@@ -102,6 +113,11 @@ export interface ChatChainRun {
   anchor: { path: string; id: string | undefined };
   /** The message every round asks: the user's words plus the follow-ups that went into earlier rounds. */
   message: string;
+  /**
+   * A reply of this request limited "no pictures" to some cards only: the model's own values are followed for the rest of the
+   * request instead of the user's words. In memory only: a chain resumed from a record starts again from the user's words.
+   */
+  imagesFollowModel?: true;
   /** The turn of the round in flight, or of the last one. */
   turn: MapChatTurnHandle | null;
   record: MapChatTurnRecord | null;
@@ -144,6 +160,23 @@ export interface ChatChainRun {
    * plan card. Automatic rounds read it; a question's chain never writes on its own.
    */
   changeRequested: boolean;
+  /** Cards this chain researched since its last roll-up (the roll-up integrates what rests on them). */
+  researched: Set<string>;
+  /** Every card this chain researched, roll-ups included: researching one again would replace text the final question already cites. */
+  everResearched: Set<string>;
+  /** Final questions whose brief a round of this chain changed since the last roll-up. */
+  briefChanged: Set<string>;
+  /**
+   * Cards the user agreed to have integrated again: the existing cards listed on a plan they applied in this chain (frozen at Apply).
+   * The roll-up writes only these and the cards the chain created; any other card only serves as a source.
+   */
+  rollupAllowed: Set<string>;
+  /** A `synthesize` on the final question was asked and no roll-up has run since. */
+  rollupAsked: boolean;
+  /** Titles of cards the latest reply asked to research again that this chain already researched (dropped; told to the next round). */
+  alreadyResearched: string[];
+  /** Aborts the roll-up's work when the chain ends, whatever the reason: no card starts and none writes after it. */
+  rollup: AbortController | null;
 }
 /** The lines of research and expansions that did not work out, one line each, for the end notice of a chain. */
 export const chainWorkDetail = (item: { title: string; status: string; error?: string }): string =>
@@ -177,18 +210,43 @@ export interface MapChatChainPorts {
   /** The path of the map the view shows. */
   path(): string;
   map(): Pick<MapDocument, "id" | "nodes"> | null;
+  /** The title of card `id` (for the results line told to the next round); absent = the id. */
+  titleOf?(id: string): string;
   /** The cards selected on the canvas of the moment. */
   selectionIds(): string[];
   /** The canvas picture `id` is still an annotated image of the map (a deleted or replaced one is not sent). Absent = the next round's own check decides. */
   imageExists?(id: string): boolean;
   /** "Apply this whole conversation automatically" is on (read live). */
   autoApply(): boolean;
-  /** The setting that adds diagrams after research. */
-  diagrams(): boolean;
+  /** What decides the AI calls of a researched card (depth, pictures, diagrams) as the settings are now. */
+  researchBasis(): ResearchCallBasis;
   /** The record of the newest turn. */
   lastRecord(): MapChatTurnRecord | null;
   /** Stops the research batch `key`. */
   stopResearch(key: string): void;
+  /**
+   * The map's final question as this chain works on it, or null (no final question, or this chain does not touch it). `researched`:
+   * cards the chain researched (or started to research); `created`: cards the chain created; `asked`: a roll-up was asked for.
+   */
+  finalFacts?(input: {
+    researched: ReadonlySet<string>;
+    /** Final questions whose brief the chain changed: a new premise makes the card due even with no research. */
+    briefChanged: ReadonlySet<string>;
+    created: readonly string[];
+    asked: boolean;
+  }): MapChatFinalFacts | null;
+  /** The cards a roll-up integrates, in order (the final question last), and which of them are final questions. */
+  rollupPlan?(changed: ReadonlySet<string>): { cards: { id: string; title: string }[]; finals: string[] };
+  /** Integrates one card; "skipped" for a card that is gone, locked or busy. Never writes after `signal` aborted. Refreshes the notes. */
+  rollupCard?(id: string, signal: AbortSignal): Promise<"written" | "failed" | "none" | "skipped">;
+  /** The model a roll-up of card `id` runs on (its own, else the selected one). */
+  rollupModel?(id: string): Promise<string>;
+  /** Asks the usage notice of `model` once, then runs `run`; false when it was declined or the model is not ready (`run` never ran). */
+  confirmUsage?(model: string, run: () => Promise<void>): Promise<boolean>;
+  /** One of these final questions (the ones this roll-up wrote) is still open (its answer says what is to check). Read after the notes are fresh. */
+  finalOpen?(ids: readonly string[]): boolean;
+  /** Re-reads the notes (they lag the writes by a debounce). */
+  refresh?(): Promise<void>;
   flushSteers(send: boolean): void;
   /** Sends a round; read at call time from the view's own send, whose failure notice is the view's. */
   send(again: MapChatOrigin, restore?: string, retryOf?: ChatChainRun): void;
@@ -248,7 +306,14 @@ export class MapChatChainRunner {
       createdFiles: new Set(),
       retriedRound: null,
       appliedText: "",
-      changeRequested: origin?.changeRequested === true
+      changeRequested: origin?.changeRequested === true,
+      researched: new Set(origin?.researched ?? []),
+      everResearched: new Set(origin?.everResearched ?? []),
+      briefChanged: new Set(origin?.briefChanged ?? []),
+      rollupAllowed: new Set(origin?.rollupAllowed ?? []),
+      rollupAsked: false,
+      alreadyResearched: [],
+      rollup: null
     };
     this.current = run;
     return run;
@@ -337,7 +402,7 @@ export class MapChatChainRunner {
   }
   /** The continuation is more than a single answer (a later round, or one that said something was left): its end is told and recorded. */
   chainShows(run: ChatChainRun): boolean {
-    return run.state.round >= 2 || !!run.replyRemaining || !!run.state.remaining;
+    return run.state.round >= 2 || !!run.replyRemaining || !!run.state.remaining || !!run.state.rollups;
   }
   /** Ends the chain from the outside (Stop, a new message, a failure, a map change): the first ending wins, a later one changes nothing. */
   interruptChain(run: ChatChainRun | null, reason: MapChatChainInterrupt): void {
@@ -357,6 +422,7 @@ export class MapChatChainRunner {
     if (this.current === run) this.current = null;
     if (run.timer !== null) window.clearTimeout(run.timer);
     run.timer = null;
+    run.rollup?.abort();
     run.state = { ...run.state, phase: "ended" };
     if (this.ports.closed()) return;
     const chat = this.ports.panel();
@@ -417,6 +483,28 @@ export class MapChatChainRunner {
     work.controller.abort();
     for (const key of work.researchKeys) this.ports.stopResearch(key);
   }
+  /**
+   * A chain that works on a final question researches a card once: a `research_standard` target this chain already researched
+   * successfully is taken out before the reply is judged (an action left with no target is dropped). The titles are kept for the
+   * next round's results. Chains without a final question, and cards that failed, are not touched.
+   */
+  withoutResearched(run: ChatChainRun, actions: readonly MapChatAction[]): MapChatAction[] {
+    run.alreadyResearched = [];
+    if (!run.everResearched.size || !this.finalFacts(run, [...run.everResearched])) return [...actions];
+    const out: MapChatAction[] = [];
+    for (const action of actions) {
+      if (action.kind !== "run_map_action" || action.action !== "research_standard" || !action.nodeIds.length) {
+        out.push(action);
+        continue;
+      }
+      const left = action.nodeIds.filter(id => !run.everResearched.has(id));
+      for (const id of action.nodeIds)
+        if (run.everResearched.has(id)) run.alreadyResearched.push(this.ports.titleOf?.(id) ?? id);
+      if (left.length === action.nodeIds.length) out.push(action);
+      else if (left.length) out.push({ ...action, nodeIds: left });
+    }
+    return out;
+  }
   /** A round ended with its reply applied (or its plan): the chain goes on, waits or ends, unless the user spoke meanwhile. */
   finishChatRound(run: ChatChainRun, round: ChatRoundEnd): void {
     // Follow-ups that waited are the user speaking: the chain ends and they are sent once as the next message.
@@ -428,16 +516,32 @@ export class MapChatChainRunner {
     if (this.current !== run || run.state.phase === "ended") return;
     run.partial = null;
     for (const id of round.work.created) run.createdIds.add(id);
+    if (round.work.rollup) run.rollupAsked = true;
     if (round.work.selected) run.aiSelection = [...round.work.selected];
     run.lastResults = chatResultLines(round.lines).map(line => ({ text: line.text, status: line.status }));
+    if (run.alreadyResearched.length)
+      run.lastResults.push({
+        text: t(
+          "ui.map_chat_line_skipped_0_1",
+          run.alreadyResearched.join(", "),
+          t("ui.map_chat_skip_researched_in_chain")
+        ),
+        status: "skipped"
+      });
+    run.alreadyResearched = [];
     run.anchor = { path: round.anchor.path, id: round.anchor.id };
     // The switch of the moment decides the limits of the segment from here on.
     run.state = syncAutoApply(run.state, this.ports.autoApply());
     const appliedActions = round.result.actions.filter((_, index) => round.lines[index]?.status === "done");
+    for (const action of appliedActions)
+      if (action.kind === "set_topic_kind" && action.question)
+        for (const id of action.nodeIds) run.briefChanged.add(id);
     run.appliedText = run.state.autoApply ? this.appliedDirectlyText(appliedActions, round.context.selectedCount) : "";
+    const final = this.finalFacts(run, round.work.researchIds ?? []);
     const step = finishRound(run.state, {
+      ...(final ? { final } : {}),
       // The round's own request plus the AI calls its applied actions started (counted for the auto-apply limit).
-      calls: 1 + estimateChatCalls(appliedActions, round.context, { diagrams: this.ports.diagrams() }),
+      calls: 1 + estimateChatCalls(appliedActions, round.context, this.ports.researchBasis()),
       progress: round.result.progress ?? null,
       ...(round.result.droppedOnRetry ? { droppedOnRetry: true } : {}),
       remaining: round.result.remaining,
@@ -497,6 +601,19 @@ export class MapChatChainRunner {
     if (decision.kind === "end") this.endChatChain(run, decision.reason, decision.remaining);
     else if (decision.kind === "wait" && work) this.waitForChain(run, decision.waitFor, work);
     else if (decision.kind === "next") this.startNextRound(run, decision.round, decision.remaining);
+    else if (decision.kind === "rollup") this.startRollup(run);
+  }
+  /** What the map's final question asks of this chain now (see {@link MapChatChainPorts.finalFacts}); undefined for a chain that did not change anything. */
+  private finalFacts(run: ChatChainRun, inFlight: readonly string[] = []): MapChatFinalFacts | undefined {
+    if (!run.changeRequested || !this.ports.finalFacts) return undefined;
+    return (
+      this.ports.finalFacts({
+        researched: new Set([...run.researched, ...inFlight]),
+        briefChanged: run.state.rollups ? new Set<string>() : run.briefChanged,
+        created: run.state.rollups ? [] : [...run.createdIds],
+        asked: run.rollupAsked
+      }) ?? undefined
+    );
   }
   /** Waits for the research and expansions the round started; the 30 minutes only end the chain, never the work (auto-apply: 30 minutes with none finishing). */
   private waitForChain(run: ChatChainRun, waitFor: ("research" | "expand" | "image")[], work: ChatRoundWork): void {
@@ -511,15 +628,20 @@ export class MapChatChainRunner {
     };
     chat?.setChainWaiting(waiting, run.state.remaining);
     run.waitShown = true;
+    // The 30 minutes are one total, except with auto-apply or a final question to settle: then they count from the last card that
+    // finished, so a slow batch does not end as wait_timeout before the roll-up.
+    const settlesFinal = !!this.finalFacts(run, work.researchIds ?? []);
+    const touch = (always = false): void => {
+      if (!(always || settlesFinal) || run.timer === null || this.current !== run || run.state.phase !== "waiting")
+        return;
+      window.clearTimeout(run.timer);
+      arm();
+    };
     const progress = (by: number): void => {
       if (this.current !== run || run.state.phase !== "waiting") return;
       waiting.settled = Math.min(waiting.total, waiting.settled + by);
       this.ports.panel()?.setChainWaiting(waiting, run.state.remaining);
-      // Auto-apply: the 30 minutes count from the last research or expansion that finished, not from the start of the wait.
-      if (this.ports.autoApply()) {
-        if (run.timer !== null) window.clearTimeout(run.timer);
-        arm();
-      }
+      touch(this.ports.autoApply());
     };
     const arm = (): void => {
       run.timer = window.setTimeout(() => {
@@ -527,6 +649,13 @@ export class MapChatChainRunner {
         this.settleChainWait(run, { timedOut: true }, []);
       }, MAP_CHAT_CHAIN_WAIT_MS);
     };
+    for (const outcome of research)
+      void outcome.then(
+        () => touch(),
+        () => undefined
+      );
+    // Production sends one promise per batch: the per-card signal is what restarts the wait while the batch runs.
+    if (research.length) work.onResearchCard = () => touch();
     arm();
     let researched: ChatResearchOutcome | undefined;
     const waited: ChatWorkTopic[] = [];
@@ -547,6 +676,13 @@ export class MapChatChainRunner {
               }
             : { kind: "not_started" };
           if (researched.kind === "settled") waited.push(...researched.topics);
+          // Only for the chain that is still waiting: a late result of a chain that has ended is not kept.
+          if (researched.kind === "settled" && this.current === run && run.state.phase === "waiting")
+            for (const topic of researched.topics)
+              if (topic.status === "succeeded") {
+                run.researched.add(topic.id);
+                run.everResearched.add(topic.id);
+              }
           progress(work.researchTargets);
         })
       );
@@ -578,7 +714,9 @@ export class MapChatChainRunner {
             progress(1);
           })
       );
-    void Promise.all(pending).then(() =>
+    void Promise.all(pending).then(async () => {
+      // A chain about to end reads the final question's facts after the writes of the work: the notes lag them.
+      if (run.state.finishing) await this.ports.refresh?.().catch(() => undefined);
       this.settleChainWait(
         run,
         {
@@ -587,8 +725,8 @@ export class MapChatChainRunner {
         },
         waited,
         placed
-      )
-    );
+      );
+    });
   }
   /** What the chain waited for is over (or the 30 minutes are). A late or repeated call, for a chain that has moved on, changes nothing. */
   private settleChainWait(
@@ -622,7 +760,8 @@ export class MapChatChainRunner {
       ...(item.error ? { error: item.error } : {})
     }));
     run.details = waited.filter(item => item.status !== "succeeded").map(chainWorkDetail);
-    const step = finishWait(run.state, end);
+    const final = run.state.finishing ? this.finalFacts(run) : undefined;
+    const step = finishWait(run.state, final ? { ...end, final } : end);
     run.state = step.state;
     // Research that partly failed and goes on is told on the separator of the next round (it is not an ending).
     run.partial =
@@ -632,6 +771,138 @@ export class MapChatChainRunner {
       end.research.succeeded > 0
         ? { failed: end.research.failed, succeeded: end.research.succeeded }
         : null;
+    this.followChainDecision(run, step.decision, null);
+  }
+  /**
+   * The roll-up: the cards the final question rests on are integrated one after the other, bottom-up across the trees, the final
+   * question last. The chain is `waiting` (the row says "Integrating n/N"). Before every card: this chain is still the live one, its
+   * work was not aborted, the view still shows the map. Whatever ends the chain aborts the work (`endChatChain`).
+   */
+  private startRollup(run: ChatChainRun): void {
+    const chat = this.ports.panel();
+    if (
+      this.ports.closed() ||
+      !chat ||
+      this.ports.path() !== run.anchor.path ||
+      this.ports.map()?.id !== run.anchor.id ||
+      (run.turn !== null && !chat.hasTurn(run.turn))
+    ) {
+      this.interruptChain(run, "map_changed");
+      return;
+    }
+    const changed = new Set(run.researched);
+    run.researched.clear();
+    run.briefChanged.clear();
+    run.rollupAsked = false;
+    run.waited = [];
+    // Consent: only cards this chain created and cards the user agreed to on an applied plan are written; the rest are sources only.
+    const mayWrite = (id: string): boolean => run.createdIds.has(id) || run.rollupAllowed.has(id);
+    const planned = this.ports.rollupPlan?.(changed);
+    const plan = planned && {
+      cards: planned.cards.filter(card => mayWrite(card.id)),
+      finals: planned.finals.filter(mayWrite)
+    };
+    const ports = this.ports;
+    const work = newChatWork();
+    run.work = work;
+    run.rollup = work.controller;
+    if (!plan || !plan.cards.length || !ports.rollupCard || !ports.rollupModel || !ports.confirmUsage) {
+      this.settleRollup(run, { calls: 0, wrote: false }, []);
+      return;
+    }
+    const signal = work.controller.signal;
+    const waiting = { kinds: ["integrate" as const], total: plan.cards.length, settled: 0 };
+    chat.setChainWaiting(waiting, run.state.remaining);
+    run.waitShown = true;
+    let started = 0;
+    let wrote = false;
+    const arm = (): void => {
+      if (run.timer !== null) window.clearTimeout(run.timer);
+      run.timer = window.setTimeout(() => {
+        run.timer = null;
+        work.controller.abort();
+        this.settleRollup(run, { calls: started, wrote, timedOut: true }, plan.finals);
+      }, MAP_CHAT_CHAIN_WAIT_MS);
+    };
+    arm();
+    const alive = (): boolean =>
+      this.current === run &&
+      run.state.phase === "waiting" &&
+      !signal.aborted &&
+      !this.ports.closed() &&
+      this.ports.path() === run.anchor.path &&
+      this.ports.map()?.id === run.anchor.id;
+    let callLimit = false;
+    const runCards = async (): Promise<void> => {
+      // The usage notice of every model the roll-up really uses, once each, before the first card; a declined model's cards are
+      // skipped and nothing is sent to it.
+      const modelOf = new Map<string, string>();
+      for (const card of plan.cards) modelOf.set(card.id, await ports.rollupModel!(card.id));
+      const approved = new Set<string>();
+      for (const model of new Set(modelOf.values())) {
+        if (!alive()) return;
+        try {
+          await ports.confirmUsage!(model, async () => void approved.add(model));
+        } catch {
+          // Not ready or refused: its cards are skipped.
+        }
+      }
+      for (const card of plan.cards) {
+        if (!alive()) return;
+        if (!approved.has(modelOf.get(card.id)!)) {
+          waiting.settled++;
+          this.ports.panel()?.setChainWaiting(waiting, run.state.remaining);
+          continue;
+        }
+        if (run.state.autoApply && run.state.calls + started >= mapChatAutoMaxCalls()) {
+          callLimit = true;
+          return;
+        }
+        let outcome: "written" | "failed" | "none" | "skipped";
+        try {
+          outcome = await ports.rollupCard!(card.id, signal);
+        } catch {
+          outcome = "failed";
+        }
+        // A result that lands after the chain moved on (Stop, a new message, a map change) is not counted and starts nothing.
+        if (!alive()) return;
+        if (outcome !== "skipped") started++;
+        if (outcome === "written" && plan.finals.includes(card.id)) wrote = true;
+        if (outcome === "failed") run.details.push(card.title);
+        waiting.settled++;
+        this.ports.panel()?.setChainWaiting(waiting, run.state.remaining);
+        arm();
+      }
+    };
+    void (async () => {
+      try {
+        await runCards();
+      } catch {
+        // A failure of the notice or the model lookup: what was written stays; the roll-up ends below.
+      }
+      this.settleRollup(run, { calls: started, wrote, ...(callLimit ? { callLimit } : {}) }, plan.finals);
+    })();
+  }
+  /** The roll-up is over. A late or repeated call, for a chain that has moved on, changes nothing. */
+  private settleRollup(run: ChatChainRun, end: Omit<MapChatRollupEnd, "open">, finals: readonly string[]): void {
+    if (this.current !== run || run.state.phase !== "waiting" || !run.state.rollingFrom) return;
+    if (run.timer !== null) window.clearTimeout(run.timer);
+    run.timer = null;
+    const chat = this.ports.panel();
+    if (
+      this.ports.closed() ||
+      !chat ||
+      this.ports.path() !== run.anchor.path ||
+      this.ports.map()?.id !== run.anchor.id ||
+      (run.turn !== null && !chat.hasTurn(run.turn))
+    ) {
+      this.interruptChain(run, "map_changed");
+      return;
+    }
+    chat.setChainWaiting(null);
+    run.waitShown = false;
+    const step = finishRollup(run.state, { ...end, open: !!this.ports.finalOpen?.(finals) });
+    run.state = step.state;
     this.followChainDecision(run, step.decision, null);
   }
   /** Round `round` of the chain begins now, as a message of its own: the same preparation, request, plan rules and apply as any send. */
@@ -668,6 +939,10 @@ export class MapChatChainRunner {
         ...(run.aiSelection ? { aiSelection: [...run.aiSelection] } : {}),
         state: run.state,
         createdIds: [...run.createdIds],
+        researched: [...run.researched],
+        everResearched: [...run.everResearched],
+        briefChanged: [...run.briefChanged],
+        rollupAllowed: [...run.rollupAllowed],
         continuation: {
           round,
           maxRounds: run.state.maxRounds,
@@ -675,7 +950,8 @@ export class MapChatChainRunner {
           lastResults: run.lastResults,
           research: run.waited,
           ...(run.state.progress ? { progress: run.state.progress } : {}),
-          ...(run.state.checkingDone ? { checkDone: true } : {})
+          ...(run.state.checkingDone ? { checkDone: true } : {}),
+          ...(run.state.finalChecking ? { finalCheck: true } : {})
         }
       }
     };

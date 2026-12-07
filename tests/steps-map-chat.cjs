@@ -7,7 +7,7 @@ const { estimateTokens } = load('ai/context-builder.ts');
 const { MAP_CHAT_TOKEN_BUDGET, renderMapChatSteer, mapChatStep, parseMapChat, MAP_CHAT_SCHEMA, MAP_CHAT_ACTION_KINDS, MAP_RUN_ACTIONS, MapChatError } = load('core/steps/map-chat/step.ts');
 const { buildMapChatContext, contentHash, isMdStale, MAP_CHAT_MAP_TITLE_LIMIT } = load('core/map-chat-context.ts');
 const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
-const { estimateChatCalls, isInsideMapFolder, planFor, matchMapTitle, chatResearchRequest, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
+const { estimateChatCalls, isInsideMapFolder, planFor, withTypedBrief, BRIEF_MAX_CHARS, matchMapTitle, chatResearchRequest, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
 const { guardMapChatWrite, normalizeVaultPath, applyMdEdit } = load('core/map-chat-guard.ts');
 const { mapChatSourceMaterial, mapSourcePaths, MAP_CHAT_SOURCE_CHAR_LIMIT } = load('core/map-chat-sources.ts');
 const { scrubReferenceGroups } = load('core/source-gateway.ts');
@@ -138,7 +138,7 @@ test('parser rejects a malformed whole reply and caps the number of actions', ()
   assert.ok(result.rejected.every(entry => entry.code === 'too_many'));
 });
 // A missing one reads as false, so one action that forgets it does not send the whole reply back.
-const MAP_CHAT_OPTIONAL = ['rewrite', 'imagesOff', 'videos', 'videosOff'];
+const MAP_CHAT_OPTIONAL = ['rewrite', 'videos', 'videosOff'];
 test('schema lists exactly the kinds and run actions, and every property but the one-time optional ones is required', () => {
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.kind.enum), plain(MAP_CHAT_ACTION_KINDS));
@@ -428,11 +428,16 @@ test('schema: "rewrite" is not required for Claude (a missing one reads as false
   const strict = itemOf(outputSchemaFor(MAP_CHAT_SCHEMA, false));
   assert.equal(strict.required.includes('rewrite'), true);
   assert.deepEqual(plain(strict.properties.rewrite.type), ['boolean', 'null']);
-  for (const key of ['imagesOff', 'videos', 'videosOff']) {
+  for (const key of ['videos', 'videosOff']) {
     assert.equal(itemOf(claudeOutputSchema(MAP_CHAT_SCHEMA)).required.includes(key), false, key);
     assert.equal(strict.required.includes(key), true, key);
     assert.deepEqual(plain(strict.properties[key].type), ['boolean', 'null'], key);
   }
+  // "imagesOff" is required for Claude too: a fast model that said "no pictures this time" left it out and the picture search still ran.
+  assert.equal(itemOf(claudeOutputSchema(MAP_CHAT_SCHEMA)).required.includes('imagesOff'), true);
+  assert.equal(MAP_CHAT_SCHEMA.properties.actions.items.required.includes('imagesOff'), true);
+  assert.equal(strict.required.includes('imagesOff'), true);
+  assert.equal(strict.properties.imagesOff.type, 'boolean', 'a required field is not nullable');
   const ctx = context({ selected: [topic('a')] });
   const without = item('run_map_action', { nodeIds: ['a'], action: 'research_standard' });
   delete without.rewrite;
@@ -556,7 +561,7 @@ test('C1: the prompt forbids counts in "reply" and keeps the one-sentence rule w
   assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只用一句話說明將要做什麼/);
 });
 test('C1: the style is not part of the action schema, and the step version is 22 (version 22: auditing the whole map researches its main cards, not only the root, and no requested item is announced as skipped; version 21: a batch whose notes are not in the context selects the cards instead of asking the user to, and a title plus a list is one root card with the items as children; version 20: find_images takes several targets and the picture is put in automatically; version 16 added the image anchor actions; the prompt lost the detailed and redo texts, gained the no-count rule, the topic-type and relation text and the change-kind text and the reply-undo text, and the add and remove relation text (chat 06) and the sibling order text (chat 07) and the appearance text (chat 08) and the reorder_topics text (persona 23), and the hypothesis leaning text (leaning, strength none); D-2026-10-231: mode replaces depth)', () => {
-  assert.equal(mapChatStep.version, 40);
+  assert.equal(mapChatStep.version, 41);
   assert.equal(JSON.stringify(MAP_CHAT_SCHEMA).includes('style'), false);
 });
 
@@ -783,9 +788,9 @@ test('chat 04: deleting a branch no longer needs a plan (the reply is one undo s
 test('B1 plan: 10 research targets need a plan, 9 do not; no targets means the selection at that point', () => {
   assert.equal(MAP_CHAT_PLAN_RESEARCH_LIMIT, 10);
   assert.equal(plan([researchOn(ids(9))]), null);
-  assert.deepEqual(plain(plan([researchOn(ids(10))], {}, { mapAiMode: 'standard' })), { reasons: ['many_research'], estimatedCalls: 20 }, 'Standard: each research is its main call plus the diagram call');
-  assert.deepEqual(plain(plan([researchOn(ids(10))])), { reasons: ['many_research'], estimatedCalls: 20 }, 'no map mode = Standard (web default): main call plus diagram call each');
-  assert.deepEqual(plain(plan([researchOn(ids(10))], {}, { mapAiMode: 'quick' })), { reasons: ['many_research'], estimatedCalls: 20 }, 'a remembered Quick map no longer changes the count (D-2026-12-02): main call plus diagram call each');
+  assert.deepEqual(plain(plan([researchOn(ids(10))], {}, { mapAiMode: 'standard' })), { reasons: ['many_research'], estimatedCalls: 50 }, 'Standard: each research is at most 5 calls (write, proofread, fix, charts, picture search)');
+  assert.deepEqual(plain(plan([researchOn(ids(10))])), { reasons: ['many_research'], estimatedCalls: 50 }, 'no map mode = Standard (web default): at most 5 calls each');
+  assert.deepEqual(plain(plan([researchOn(ids(10))], {}, { mapAiMode: 'quick' })), { reasons: ['many_research'], estimatedCalls: 50 }, 'a remembered Quick map no longer changes the count (D-2026-12-02): at most 5 calls each');
   assert.deepEqual(plain(plan([researchOn([])], { selectedCount: 10 }).reasons), ['many_research']);
   assert.equal(plan([researchOn([])], { selectedCount: 9 }), null);
   assert.deepEqual(plain(plan([{ kind: 'select_topics', nodeIds: ids(12), all: false }, researchOn([])]).reasons), ['many_research'], 'a select_topics before it sets the selection');
@@ -796,20 +801,26 @@ test('B1 plan: create_map needs a plan', () => {
   assert.equal(plan([{ kind: 'open_map', title: 'Q' }]), null);
   assert.deepEqual(plain(plan([{ kind: 'create_map', title: 'Q' }, ...renameRows(15)]).reasons), ['many_actions', 'new_map']);
 });
-test('B1/B2 plan: the estimate counts research and synthesis (main call plus diagram call), expanded cards, one rating, one merge, and nothing for writes or view operations', () => {
+test('B1/B2 plan: the estimate counts research (the worst case of a researched card: write, proofread, fix, charts, picture search) and synthesis (main call plus diagram call), expanded cards, one rating, one merge, and nothing for writes or view operations', () => {
   const run = (action, extra = {}) => ({ kind: 'run_map_action', action, nodeIds: [], title: 'm', goal: 'g', direction: '', mode: '', images: false, ...extra });
   const estimate = (actions, selectedCount = 0, options) => planFor([{ kind: 'create_map', title: 'Q' }, ...actions], { parents: {}, selectedCount }, options).estimatedCalls;
   assert.equal(estimate([]), 0);
   const standard = { mapAiMode: 'standard' };
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, standard), 6, 'Standard, three topics: three research calls and three diagram calls');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { ...standard, diagrams: false }), 3, 'with "Add diagrams after research" off there is no diagram call');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })]), 6, 'no map mode = Standard (web default): research plus diagram call each');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { mapAiMode: 'quick' }), 6, 'a remembered Quick map no longer changes the count: research plus diagram call each');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'quick' })], 0, standard), 2, 'a named Quick is ignored (D-2026-12-02): research plus diagram call');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'standard' })], 0, { mapAiMode: 'quick' }), 2, 'a remembered Quick map is ignored');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })]), 2, 'research plus diagram call');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true, mode: 'quick' })], 0, standard), 2, 'a named Quick is ignored');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })], 0, { mapAiMode: 'quick', diagrams: false }), 1, 'diagrams off: no diagram call');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, standard), 15, 'Standard, three topics: 3 x 5 (write, proofread, fix, charts, picture search)');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { ...standard, diagrams: false }), 12, 'with "Add diagrams after research" off there is no chart call: 3 x 4');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'normal', images: false }), 12, 'pictures off: 3 x 4');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'deep', diagrams: false, images: false }), 9, 'deep, no charts, no pictures: 3 x 3');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'fast' }), 6, 'brief makes no chart call, proofread or fix: 3 x (write + picture search)');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'fast', images: false }), 3, 'brief without pictures: 3 x 1');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], images: true })], 0, { depth: 'fast', images: false }), 2, 'this request asks for pictures: they win over the setting');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], imagesOff: true })], 0, { depth: 'fast', images: true }), 1, 'this request says no pictures: it wins over the setting');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })]), 15, 'no map mode = Standard (web default): 5 each');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { mapAiMode: 'quick' }), 15, 'a remembered Quick map no longer changes the count: 5 each');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'quick' })], 0, standard), 5, 'a named Quick is ignored (D-2026-12-02): one card, 5');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'standard' })], 0, { mapAiMode: 'quick' }), 5, 'a remembered Quick map is ignored');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })]), 5, 'one card, 5');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true, mode: 'quick' })], 0, standard), 5, 'a named Quick is ignored');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })], 0, { mapAiMode: 'quick', diagrams: false }), 4, 'diagrams off: no chart call, the other 4 stay');
   assert.equal(estimate([run('expand', { nodeIds: ['x', 'y'] })]), 4, 'expand: two outline calls per card (the ask-again when a summary is missing is counted, R1 L3)');
   assert.equal(estimate([run('expand')], 4), 8, 'no targets = the selection');
   assert.equal(estimate([run('merge')]), 1);
@@ -817,7 +828,7 @@ test('B1/B2 plan: the estimate counts research and synthesis (main call plus dia
   assert.equal(estimate([run('synthesize', { nodeIds: ['x', 'y'] })]), 2, 'several cards are still one integration');
   assert.equal(estimate([run('synthesize')], 0, { diagrams: false }), 1);
   assert.equal(estimate([{ kind: 'collapse_topic', nodeId: 'x' }, { kind: 'auto_layout' }, { kind: 'focus_topic', nodeId: 'x' }, { kind: 'rename_topic', nodeId: 'x', title: 'T' }]), 0);
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y'] }), run('expand', { nodeIds: ['x'] }), run('merge')], 0, standard), 7);
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y'] }), run('expand', { nodeIds: ['x'] }), run('merge')], 0, standard), 13, '2 x 5 + 2 outline calls + 1 merge');
 });
 test('B1 open_map matching: exact first, then contains; case, spacing and Traditional/Simplified are ignored; none, one and many are told apart', () => {
   const maps = [{ title: 'Coffee industry' }, { title: '咖啡產業' }, { title: 'Coffee' }, { title: 'Tea' }];
@@ -915,10 +926,24 @@ test('rewrite: optional schema field (one action without it does not send the re
   assert.equal(ask({ rewrite: true }).rewrite, true);
   assert.equal('rewrite' in ask({ rewrite: false }), false, 'false: the request is exactly as before');
 });
+test('imagesOff: a reply without the field still parses and reads as false; a true one is kept', () => {
+  const ctx = context({ selected: [topic('a')] });
+  const without = researchItem({ images: false });
+  delete without.imagesOff;
+  const parsed = parse(JSON.stringify({ reply: 'r', actions: [without], remaining: '' }), ctx);
+  assert.equal(parsed.actions.length, 1);
+  assert.equal('imagesOff' in parsed.actions[0], false, 'a missing field is false, and false is left out');
+  assert.equal(parse(reply(researchItem({ imagesOff: true })), ctx).actions[0].imagesOff, true);
+});
+test('imagesOff prompt (zh and en): the field is told to be always given, images:false alone does not switch the search off', () => {
+  const en = mapChatStep.render(request({ language: 'en' })), zh = mapChatStep.render(request({ language: 'zh-TW' }));
+  assert.match(en, /imagesOff \(research_standard only: always give it; true when the user says, for this time only, no pictures \/ do not look for pictures; images:false alone does not turn the picture search off, imagesOff does; otherwise false\)/);
+  assert.match(zh, /imagesOff（研究專用，必填：使用者說這次不要找圖才 true，只寫 images:false 關不掉找圖；否則 false）/);
+});
 test('rewrite prompt (zh and en): rewrite is only for an explicit whole-note rewrite and is listed in the JSON template', () => {
   const en = mapChatStep.render(request({ language: 'en' })), zh = mapChatStep.render(request({ language: 'zh-TW' }));
-  for (const pattern of [/rewrite \(research_standard only: true only when the user explicitly asks for the whole note to be rewritten/, /"otherProvider":false,"rewrite":false/, /with rewrite=true and let the research write the new note; do not write the new note yourself or delete or edit the old text with edit_topic_note or edit_md_file/]) assert.match(en, pattern, String(pattern));
-  for (const pattern of [/rewrite（只用於 research_standard：只有使用者明確要求整篇重寫/, /"otherProvider":false,"rewrite":false/, /設 rewrite=true，由研究寫出新筆記；不要自己用 edit_topic_note 或 edit_md_file 寫新筆記/]) assert.match(zh, pattern, String(pattern));
+  for (const pattern of [/rewrite \(research_standard only: true only when the user explicitly asks for the whole note to be rewritten/, /"otherProvider":false,"imagesOff":false,"rewrite":false/, /with rewrite=true and let the research write the new note; do not write the new note yourself or delete or edit the old text with edit_topic_note or edit_md_file/]) assert.match(en, pattern, String(pattern));
+  for (const pattern of [/rewrite（只用於 research_standard：只有使用者明確要求整篇重寫/, /"otherProvider":false,"imagesOff":false,"rewrite":false/, /設 rewrite=true，由研究寫出新筆記；不要自己用 edit_topic_note 或 edit_md_file 寫新筆記/]) assert.match(zh, pattern, String(pattern));
 });
 test('D-2026-12-02 research request: mode and map mode no longer matter; images only when asked; requirements carry the direction', () => {
   const action = (fields = {}) => parse(reply(researchItem(fields))).actions[0];
@@ -1027,7 +1052,7 @@ test('B3 web flags: the chat request is text only with no search budget; the pic
   const main = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'main.ts'), 'utf8');
   const start = main.indexOf('async searchImages('); const body = main.slice(start, main.indexOf('private async runConfirmedMarkdownContextAi', start));
   assert.ok(start > 0 && /prepareStep\(imageSearchStep, \{ query \}\)/.test(body));
-  assert.ok(/this\.runMarkdownContextAi\(prepared, model, signal, undefined, true\)/.test(body), 'web search on; the usage notice was asked by the caller, so not twice');
+  assert.ok(body.includes('this.runMarkdownContextAi(prepared, model, signal, undefined, true, false, undefined, run)'), 'web search on, no image generation or optional web, admission and usage by `run`; the usage notice was asked by the caller, so not twice');
   assert.ok(!/runConfirmedMarkdownContextAi/.test(body));
   const markdownStart = main.indexOf('private async runMarkdownContextAi'); const markdown = main.slice(markdownStart, markdownStart + 4000);
   assert.ok(/textOnly: !searching && !generateImage/.test(markdown) && /webSearchOnly: searching/.test(markdown) && /searching = webSearch \|\| optionalWeb !== undefined/.test(markdown), 'webSearch=true (or the optional web of annotation runs) turns web search on for that call only');
@@ -1293,6 +1318,127 @@ test('chat 03: on an AIM map every type action is skipped and counted; a typed a
     { kind: 'add_child', parentId: 'a', title: 'Plain', summary: '' }
   ]);
   assert.deepEqual(codes(got), ['0:no_topic_kinds', '1:no_topic_kinds', '2:no_topic_kinds']);
+});
+// ---- the final question: its brief is the detail of a conclusion card ----
+test('final question: a conclusion add_child, or a set_topic_kind on exactly one card, keeps its detail as the question (cut at 2,000); other kinds and several cards do not', () => {
+  const long = '問'.repeat(2500);
+  const got = parse(reply(
+    item('add_child', { parentId: '', title: '哪個行政區？', ref: 'q', topicKind: 'conclusion', detail: ' 預算 100 萬 ' }),
+    item('add_child', { parentId: '', title: 'Long', topicKind: 'conclusion', detail: long }),
+    item('add_child', { parentId: 'a', title: 'Fact', topicKind: 'atomic', detail: 'ignored' }),
+    item('add_child', { parentId: 'a', title: 'Plain', detail: 'ignored' }),
+    item('add_child', { parentId: 'a', title: 'Empty', topicKind: 'conclusion', detail: '' }),
+    item('set_topic_kind', { nodeIds: ['b'], topicKind: 'conclusion', detail: '新前提' }),
+    item('set_topic_kind', { nodeIds: ['a', 'b'], topicKind: 'conclusion', detail: 'two cards' }),
+    item('set_topic_kind', { nodeIds: ['a'], topicKind: 'evidence', detail: 'not a conclusion' }),
+    item('add_child', { parentId: 'a', title: 'Under', topicKind: 'conclusion', detail: 'a brief under a parent is dropped' })
+  ));
+  assert.equal('question' in got.actions[got.actions.length - 1], false, 'only a root card keeps a brief');
+  assert.equal(got.actions[0].question, '預算 100 萬');
+  assert.equal(got.actions[1].question.length, 2000);
+  for (const index of [2, 3, 4]) assert.equal('question' in got.actions[index], false, `action ${index}`);
+  assert.equal(got.actions[5].question, '新前提');
+  assert.equal('question' in got.actions[6], false, 'several cards');
+  assert.equal('question' in got.actions[7], false, 'another type');
+});
+test('final question: an AIM map or a book plan never keeps the question', () => {
+  const add = item('add_child', { parentId: 'a', title: 'Q', topicKind: 'conclusion', detail: 'brief' });
+  assert.equal('question' in parse(reply(add), context({ aim: true })).actions[0], false);
+  const set = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'conclusion', detail: 'brief' });
+  assert.equal(parse(reply(set), context({ aim: true })).actions.length, 0);
+  const book = context({ bookPlan: bookPlan() });
+  const kept = parse(reply(add, set), book).actions;
+  assert.equal(kept.some(action => 'question' in action), false);
+});
+test('final question: the context lists it with its uses and unresearched cards only when it exists, and a map without one is byte for byte as before', () => {
+  const none = context();
+  assert.equal('finalQuestions' in JSON.parse(none.json), false);
+  assert.equal(none.hasFinalQuestion, undefined);
+  assert.equal(context({ finalQuestions: [] }).json, none.json);
+  const many = Array.from({ length: 70 }, () => ({ id: 'b', title: 'T' }));
+  const ctx = context({ finalQuestions: [
+    { id: 'r', title: 'Which?', brief: 'x'.repeat(2500), uses: ['a', 'zz', 'b'], unresearched: many, open: true },
+    { id: 'missing', title: 'Gone', brief: 'b', uses: [], unresearched: [], open: false }
+  ] });
+  const sent = JSON.parse(ctx.json).finalQuestions;
+  assert.equal(sent.length, 1, 'a card not in the outline is left out');
+  assert.deepEqual(sent[0].uses, ['a', 'b']);
+  assert.equal(sent[0].brief.length <= 2000, true);
+  assert.equal(sent[0].unresearched.length, 60); assert.equal(sent[0].unresearchedCount, 70); assert.equal(sent[0].open, true);
+  assert.equal(ctx.hasFinalQuestion, true);
+  assert.equal(context({ aim: true, finalQuestions: [{ id: 'r', title: 'Q', brief: 'b', uses: [], unresearched: [], open: true }] }).hasFinalQuestion, undefined);
+});
+test('final question: the prompt holds the creation rule without one and the working rule with one, in both languages', () => {
+  const ask = (ctx, language) => mapChatStep.render({ ...request({ context: ctx, language }), today: '2026-12-07' });
+  const withQ = context({ finalQuestions: [{ id: 'r', title: 'Q', brief: 'b', uses: [], unresearched: [], open: true }] });
+  assert.match(ask(context(), 'zh-TW'), /第一輪就用 add_child 建一張根議題/);
+  assert.doesNotMatch(ask(context(), 'zh-TW'), /"finalQuestions" 是這張圖要回答的問題/);
+  assert.match(ask(withQ, 'zh-TW'), /"finalQuestions" 是這張圖要回答的問題/);
+  assert.doesNotMatch(ask(withQ, 'zh-TW'), /第一輪就用 add_child 建一張根議題/);
+  assert.match(ask(context(), 'en'), /create one root topic for it in the first round/);
+  assert.match(ask(withQ, 'en'), /"finalQuestions" is what this map has to answer/);
+  assert.match(ask(context(), 'en'), /except for the final question/);
+});
+// ---- the final-question brief is gated as strictly as livingPrompt on every path that can apply without a click ----
+const { carriesBrief } = load('core/map-chat-plan.ts');
+const addBrief = { kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: 'Budget 1M' };
+const setBrief = { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion', question: 'Budget 1M' };
+const addLiving = { kind: 'add_child', parentId: 'a', title: 'AI', summary: '', livingPrompt: 'Watch prices' };
+const reasonsOf = (actions, options) => plain(plan(actions, {}, options)?.reasons ?? null);
+test('final question: carriesBrief is true only for an add_child or set_topic_kind with a non-empty question', () => {
+  assert.equal(carriesBrief(addBrief), true); assert.equal(carriesBrief(setBrief), true);
+  assert.equal(carriesBrief({ ...addBrief, question: '' }), false);
+  assert.equal(carriesBrief({ kind: 'add_child', parentId: '', title: 'Q', summary: '' }), false);
+  assert.equal(carriesBrief({ kind: 'rename_topic', nodeId: 'a', title: 'x', question: 'x' }), false);
+});
+test('final question path: with the request\'s briefMayApply the first round creates the card at once (no plan), plain or on a chain\'s round 1; a missing flag confirms', () => {
+  for (const action of [addBrief, setBrief]) {
+    assert.equal(plan([action], {}, { briefMayApply: true }), null, action.kind);
+    assert.equal(plan([action], {}, { briefMayApply: true, chain: { round: 1, researchSoFar: 0 }, changeRequested: true }), null, action.kind + ' round 1');
+    assert.equal(plan([action], {}, { briefMayApply: true, chatReadSources: false, chatStartedResearch: false }), null);
+    assert.ok(reasonsOf([action], {}).length > 0, action.kind + ': a missing flag confirms');
+    assert.ok(reasonsOf([action], { briefMayApply: false }).length > 0, action.kind + ': false confirms');
+  }
+});
+test('final question path: an image turn (both image modes) holds a brief for a plan, while a plain add_child of the same turn still goes at once in direct mode', () => {
+  for (const imageMode of ['preview', 'direct']) {
+    for (const action of [addBrief, setBrief]) assert.ok(reasonsOf([action], { imageAttached: true, imageMode }).includes('image_other_actions'), `${imageMode} ${action.kind}`);
+  }
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { imageAttached: true, imageMode: 'direct' }), null);
+  assert.ok(reasonsOf([addBrief, { ...addBrief, question: undefined, title: 'x' }], { imageAttached: true, imageMode: 'direct' }).includes('image_other_actions'), 'one brief holds the whole reply');
+});
+test('final question path: auto-apply never applies a brief on its own, as with livingPrompt; a plain add_child is still applied', () => {
+  assert.ok(reasonsOf([addBrief], { autoApply: true }).length > 0); assert.ok(reasonsOf([setBrief], { autoApply: true }).length > 0);
+  assert.ok(reasonsOf([addLiving], { autoApply: true }).includes('living_node_confirm'), 'the model it follows');
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { autoApply: true }), null);
+  assert.ok(reasonsOf([addBrief], { autoApply: true, imageAttached: true, imageMode: 'direct' }).length > 0, 'auto-apply with an image');
+});
+test('final question path: text read in the conversation (research, data sources or other maps\' cards, an automatic round) holds a brief; the same reply without a brief does not change', () => {
+  for (const options of [{ chatStartedResearch: true }, { chatReadSources: true }, { chain: { round: 2, researchSoFar: 0 } }]) {
+    for (const action of [addBrief, setBrief]) assert.ok(reasonsOf([action], options).length > 0, JSON.stringify(options) + action.kind);
+  }
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { chatStartedResearch: true }), null, 'a plain add_child after research is as before');
+});
+test('final question path: briefMayApply never serializes into the context, and a plain add_child is unchanged without it', () => {
+  assert.equal('untrustedSent' in context({ selected: [topic('a')] }), false);
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, {}), null, 'a plain add_child is as before');
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { briefMayApply: false }), null);
+});
+test('final question path: the view computes briefMayApply once from the request (empty map, no earlier turn, first round, nothing attached or included); the topic chat never passes it', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const view = read('experiences/visual-map/view.ts');
+  assert.match(view, /briefMayApply: this\.chatBriefMayApply\.has\(request\.context\)/);
+  const at = view.indexOf('this.chatBriefMayApply.add(context)');
+  assert.ok(at > 0);
+  const guard = view.slice(view.lastIndexOf('if (', at - 1) - 0, at);
+  for (const part of ['outline.length === 0', 'chat.earlierEntries() === 0', 'this.chatUserTexts().length === 0', '(map.canvasItems ?? []).length === 0', '!origin.chain', '!continuation', '!this.chatReadsSources', '!this.chatStartedResearch', 'selectedIds.length === 0', 'attached.length === 0', 'snippets.length === 0', 'files.length === 0', 'ownFiles.length === 0', '!activeSource', '!picture', '!imageDataUrl', 'researchNotes.length === 0', '!mapSources', 'otherMapCards.length === 0', '!bookPlan', 'visibleKnowledgeRefs(map).length === 0'])
+    assert.ok(guard.includes(part), part);
+  assert.doesNotMatch(read('experiences/visual-map/topic-chat-run.ts'), /briefMayApply|untrustedSent|untrustedTextSent/);
+  assert.doesNotMatch(read('core/map-chat-context.ts') + read('core/map-chat-plan.ts') + view, /untrustedSent|untrustedTextSent/);
+  const plan = read('core/map-chat-plan.ts');
+  assert.equal((plan.match(/IMAGE_SAFE_KINDS\.has\(/g) ?? []).length, 1, 'one place reads the image allow-list');
+  assert.equal((plan.match(/AUTO_ALLOWED_KINDS\.has\(/g) ?? []).length, 1, 'one place reads the auto-apply allow-list');
 });
 test('chat 03: a reply of step version 6 (no topicKind or strength keys) still parses', () => {
   const old = item('add_child', { parentId: 'a', title: 'Old' }); delete old.topicKind; delete old.strength;
@@ -1726,7 +1872,7 @@ test('hypothesis-leaning: S21 both prompts explain leaning (three values) and st
   assert.match(zh, /只走一層/); assert.match(zh, /絕不用標題表達議題類型/);
 });
 test('hypothesis-leaning: S21 the step version is 22 (it was 15 before the image anchors), and a step-13 or step-14 reply without a leaning key still parses', () => {
-  assert.equal(mapChatStep.version, 40);
+  assert.equal(mapChatStep.version, 41);
   const old = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'hypothesis', strength: 'weak' }); delete old.leaning;
   const oldAdd = item('add_child', { parentId: 'a', title: 'Old', topicKind: 'hypothesis' }); delete oldAdd.leaning;
   assert.deepEqual(parse(reply(old, oldAdd)).actions, [
@@ -2011,10 +2157,10 @@ test('estimateChatCalls: a place_image is four calls: the search and up to three
 });
 test('auto-apply plan (d): estimateChatCalls is what planFor counts; call_budget when callsSoFar + estimate passes 300', () => {
   const acts = [autoRun('research_standard', ['a', 'b'], { mode: 'standard' }), autoRun('expand', ['a']), autoRun('merge', ['a', 'b']), autoRun('synthesize'), autoRun('find_images', ['a', 'b', 'a1'])];
-  assert.equal(estimateChatCalls(acts, autoCtx, {}), 4 + 2 + 1 + 2 + 3);
-  assert.equal(estimateChatCalls(acts, autoCtx, { diagrams: false }), 2 + 2 + 1 + 1 + 3);
+  assert.equal(estimateChatCalls(acts, autoCtx, {}), 10 + 2 + 1 + 2 + 3, 'two researched cards are 5 each');
+  assert.equal(estimateChatCalls(acts, autoCtx, { diagrams: false }), 8 + 2 + 1 + 1 + 3, 'no charts: 4 each; a synthesis loses its diagram call');
   assert.equal(estimateChatCalls([{ kind: 'select_topics', nodeIds: ['a', 'b'], all: false }, autoRun('expand', [])], autoCtx), 4, 'selection');
-  assert.equal(estimateChatCalls([autoRun('research_standard', [])], { selectedCount: 3 }, { mapAiMode: 'quick' }), 6, 'the remembered mode no longer changes the count');
+  assert.equal(estimateChatCalls([autoRun('research_standard', [])], { selectedCount: 3 }, { mapAiMode: 'quick' }), 15, 'the remembered mode no longer changes the count');
   assert.equal(estimateChatCalls([], autoCtx), 0);
   const exp = n => [autoRun('expand', Array.from({ length: n }, (_, i) => 'n' + i))];
   assert.equal(autoPlan(exp(150)), null, '300 exactly is allowed');
@@ -2086,6 +2232,23 @@ test('book plan: unknown, locked and repeated ids and a brief change without che
   assert.deepEqual(result.actions[0].changes.map(c => c.id), ['c1', 'c2']);
   assert.equal(result.actions[0].changes[1].checklist.length, 1);
   assert.equal(result.rejected.length, 4);
+});
+test('book plan: with a length plan the context carries each card\'s points range, a 2-point change is accepted with it and refused without, and one below the range is refused', () => {
+  const check = { type: 'structure', text: 'ok' };
+  const two = planChange('c1', { points: ['one', 'two'], covers: 'cv', checklist: [check] });
+  const ranges = { c1: { min: 1, max: 2 }, c2: { min: 2, max: 3 } };
+  const withRanges = context({ bookPlan: bookPlan({ ranges }) });
+  assert.deepEqual(plain(withRanges.bookPlan.ranges), ranges);
+  assert.equal('ranges' in JSON.parse(withRanges.json).bookPlan, false, 'the numbers reach the parser, not the text');
+  assert.equal(context({ bookPlan: bookPlan() }).bookPlan.ranges, undefined, 'a run without a length plan has none');
+  const accepted = parse(reply(planItem(two)), withRanges);
+  assert.deepEqual(accepted.actions[0].changes[0].points, ['one', 'two']);
+  const refused = parse(reply(planItem(two)), context({ bookPlan: bookPlan() }));
+  assert.deepEqual(refused.actions, []);
+  assert.deepEqual(refused.rejected.map(r => r.code), ['bad_value'], 'the plain limits are 3 to 6');
+  const below = parse(reply(planItem(planChange('c2', { points: ['only one'], covers: 'cv', checklist: [check] }))), withRanges);
+  assert.deepEqual(below.actions, []);
+  assert.deepEqual(below.rejected.map(r => r.code), ['bad_value'], 'one point is below the 2 to 3 of c2');
 });
 test('book plan: structure actions become one edit_book_structure last; reorder is dropped with its reason; the book edit and other actions stay', () => {
   const ctx = context({ bookPlan: bookPlan({ nodes: [] }) });
@@ -2309,4 +2472,53 @@ test("map chat prompt states today's date in both languages (an explicit date wi
     assert.match(buildMapChatPrompt(request), /Today's date: \d{4}-\d{2}-\d{2}\.\n\nContext/);
     assert.ok(buildMapChatPrompt({ ...request, today: '2030-02-03' }).includes("Today's date: 2030-02-03.\n\nContext"), language);
   }
+});
+
+test('M6 plan: the estimate counts the cards the roll-up integrates again, and they make a plan on their own', () => {
+  const run = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['x', 'y'], title: '', goal: '', direction: '', mode: '', images: false };
+  const estimate = (actions, options) => planFor([{ kind: 'create_map', title: 'Q' }, ...actions], { parents: {}, selectedCount: 0 }, options).estimatedCalls;
+  // A researched card is counted by researchCardCalls (card-writing: write, proofread, pictures, diagrams: 5 by default), so two cards are 10.
+  assert.equal(estimate([run]), 10);
+  assert.equal(estimate([run], { rollupRewrites: 3 }), 13, 'three rewrites add three calls');
+  assert.equal(estimate([run], { rollupRewrites: 0 }), 10);
+  const only = plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 2 });
+  assert.deepEqual(plain(only), { reasons: ['rollup_rewrite'], estimatedCalls: 2 });
+  assert.equal(plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 0 }), null);
+  // Under auto-apply the rewrites also feed the call budget.
+  const auto = plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 400, autoApply: true });
+  assert.ok(auto.reasons.includes('call_budget') && auto.reasons.includes('rollup_rewrite'));
+});
+test('withTypedBrief N3: without anyCard only a card the same reply links with derives_from takes the typed message', () => {
+  const card = (extra = {}) => ({ kind: 'add_child', parentId: null, title: 'Q', summary: '', topicKind: 'conclusion', ref: 'q', ...extra });
+  const link = { kind: 'add_relation', fromId: 'new:q', toId: 'a', relationKind: 'derives_from' };
+  assert.equal(withTypedBrief([card()], 'x', false)[0].question, undefined, 'a plain conclusion card');
+  assert.equal(withTypedBrief([card(), { ...link, relationKind: 'supports' }], 'x', false)[0].question, undefined, 'another relation kind');
+  assert.equal(withTypedBrief([card({ ref: undefined }), link], 'x', false)[0].question, undefined, 'no ref to link');
+  assert.equal(withTypedBrief([card(), link], 'x', false)[0].question, 'x', 'derives_from from the card');
+  assert.equal(withTypedBrief([card(), { ...link, fromId: 'a', toId: 'new:q' }], 'x', false)[0].question, 'x', 'derives_from to the card');
+  assert.equal(withTypedBrief([card()], 'x', true)[0].question, 'x', 'anyCard: the first message on an empty map');
+});
+test('withTypedBrief: the first final-question card without a brief takes the typed message; nothing else changes', () => {
+  const card = (extra = {}) => ({ kind: 'add_child', parentId: null, title: 'Q', summary: '', topicKind: 'conclusion', ...extra });
+  const typed = ' Budget 1M. Which district? ';
+  assert.equal(withTypedBrief([card()], typed)[0].question, 'Budget 1M. Which district?', 'trimmed');
+  assert.equal(withTypedBrief([card({ parentId: undefined })], typed)[0].question, 'Budget 1M. Which district?', 'an absent parent is a root too');
+  assert.equal(withTypedBrief([card({ parentId: '' })], typed)[0].question, 'Budget 1M. Which district?', 'an empty parent is a root too');
+  const two = withTypedBrief([card(), card({ title: 'Q2' })], typed);
+  assert.equal(two[0].question, 'Budget 1M. Which district?'); assert.equal(two[1].question, undefined, 'the first such card only');
+  assert.equal(withTypedBrief([card({ question: 'Mine.' })], typed)[0].question, 'Mine.', 'a brief the model wrote stays');
+  const skipped = withTypedBrief([card({ question: 'Mine.' }), card({ title: 'Q2' })], typed);
+  assert.equal(skipped[1].question, 'Budget 1M. Which district?', 'a card that already has a brief does not use up the message');
+  assert.equal(withTypedBrief([card({ parentId: 'a' })], typed)[0].question, undefined, 'a card under a parent');
+  assert.equal(withTypedBrief([card({ topicKind: 'fact' })], typed)[0].question, undefined, 'not a conclusion card');
+  assert.equal(withTypedBrief([card({ topicKind: undefined })], typed)[0].question, undefined, 'no kind');
+  const other = { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion' };
+  assert.equal(withTypedBrief([other], typed)[0].question, undefined, 'only an add_child');
+  const actions = [card()];
+  assert.equal(withTypedBrief(actions, '   ')[0].question, undefined, 'a blank message adds nothing');
+  assert.equal(withTypedBrief(actions, '')[0].question, undefined);
+  assert.notEqual(withTypedBrief(actions, '   '), actions, 'a new array, the input is not changed');
+  assert.equal(actions[0].question, undefined, 'the input action is not changed');
+  assert.equal(BRIEF_MAX_CHARS, 2000);
+  assert.equal(withTypedBrief([card()], 'x'.repeat(2500))[0].question.length, 2000, 'cut at 2,000');
 });

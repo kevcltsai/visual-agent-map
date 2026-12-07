@@ -130,7 +130,9 @@ test("changing an ancestor's model updates the inherited child's note.model and 
   await h.plugin.mutate(() => h.repo.updateNote(root.path, { model: 'm2', reasoning: 'high' }));
   assert.equal(noteOf(view, kid).model, 'm2');
   assert.equal(noteOf(view, kid).reasoning, 'high');
-  assert.deepEqual({ ...(await view.modelFor(noteOf(view, kid), kid.path)) }, { model: 'm2', reasoning: 'high' });
+  // A tree entry's run: the ancestor's override (with its stored level) wins over the tree model; the result says it is an override.
+  h.plugin.treeModelChoice = () => ({ model: 'tree-m', reasoning: 'medium' });
+  assert.deepEqual({ ...(await view.modelFor(noteOf(view, kid), kid.path)) }, { model: 'm2', reasoning: 'high', origin: 'override' });
   assert.equal(h.readsUnder(other.folder), 0);
 });
 

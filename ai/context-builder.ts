@@ -54,6 +54,7 @@ export function contextTokens(
     | "workingFindings"
     | "sourceContext"
     | "anchorContext"
+    | "planBrief"
   >
 ): number {
   return [
@@ -65,7 +66,8 @@ export function contextTokens(
     context.ancestors,
     context.workingFindings,
     context.sourceContext,
-    context.anchorContext
+    context.anchorContext,
+    context.planBrief
   ].reduce((sum, value) => sum + sourceBudgetTokens(value), 0);
 }
 
@@ -110,8 +112,8 @@ export function buildPreparedTaskContext(
     context.detail = "";
     context.workingFindings = "";
   }
-  // A fresh write-back never shows the old Detail to the model.
-  if (input.updateMode === "fresh") context.detail = "";
+  // A fresh write-back does not show the old Detail to the model; a fresh integration does (as one source among others).
+  if (input.updateMode === "fresh" && mode !== "synthesize") context.detail = "";
   // anchorContext is cut last: it is small (the data layer limits it) and it is what the user marked on purpose.
   const optional: ("sourceContext" | "workingFindings" | "detail" | "ancestors" | "anchorContext")[] = [
     "detail",
@@ -151,7 +153,9 @@ export function buildPreparedTaskContext(
     ancestors: sourceBudgetTokens(context.ancestors),
     workingFindings: sourceBudgetTokens(context.workingFindings),
     sourceContext: sourceBudgetTokens(context.sourceContext),
-    anchorContext: sourceBudgetTokens(context.anchorContext)
+    anchorContext: sourceBudgetTokens(context.anchorContext),
+    // Counted, never in `optional`: the division of labour is not cut to make room.
+    planBrief: sourceBudgetTokens(context.planBrief)
   };
   const estimatedInputTokens = [
     contextBreakdown.task,
@@ -161,7 +165,8 @@ export function buildPreparedTaskContext(
     contextBreakdown.ancestors,
     contextBreakdown.workingFindings,
     contextBreakdown.sourceContext,
-    contextBreakdown.anchorContext
+    contextBreakdown.anchorContext,
+    contextBreakdown.planBrief
   ].reduce((sum, count) => sum + count, 0);
   return {
     context,

@@ -1,3 +1,4 @@
+import type { AiProviderId } from "./providers/provider";
 import type { ReasoningLevel } from "./types";
 
 /** The only hard-coded model id. Every other place reads the current model from settings or resolves it here. */
@@ -28,4 +29,33 @@ export function resolveTaskModel(
   const own = input.override?.model?.trim();
   if (input.override && own) return { model: own, reasoning: input.override.reasoning, origin: "override" };
   return { model: input.current.model, reasoning: input.current.reasoning, origin: "current" };
+}
+
+/** The fast model of each provider, used when the tree setting is automatic. */
+export const FAST_TREE_MODELS: Record<AiProviderId, string> = { claude: "claude:haiku", codex: FALLBACK_MODEL };
+
+interface TreeModelInput {
+  /** The content model and reasoning (`cliModel`, `cliReasoning`). */
+  content: ModelChoice;
+  /** The provider that serves the content model (the caller asks the AI runtime). */
+  provider: AiProviderId;
+  /** The tree setting: "" is fast (automatic). */
+  model: string;
+  reasoning: ReasoningLevel;
+  /** Whether the provider's fast model can be used now; when it cannot, the content model runs with low reasoning. */
+  fastAvailable: (model: string) => boolean;
+}
+
+/**
+ * The model for drawing the tree and chatting. A chosen model runs with the tree reasoning level. Automatic stays on the provider of
+ * the content model (never another service): its fast model with the tree reasoning level, or the content model with low reasoning
+ * when that fast model is not available.
+ */
+export function resolveTreeModel(input: TreeModelInput): ModelChoice {
+  const chosen = input.model.trim();
+  if (chosen) return { model: chosen, reasoning: input.reasoning };
+  const fast = FAST_TREE_MODELS[input.provider];
+  return input.fastAvailable(fast)
+    ? { model: fast, reasoning: input.reasoning }
+    : { model: input.content.model, reasoning: "low" };
 }

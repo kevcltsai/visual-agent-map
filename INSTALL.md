@@ -36,7 +36,7 @@ Do not install files from the repository's `main` branch into a production vault
 1. Install either the [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview).
 2. Open the CLI in Terminal and complete sign-in with the corresponding account.
 3. Return to VAM and open **Settings → Visual Agent Map**. Check or set the installed CLI path and use **Check again**.
-4. In VAM settings, choose a **Model** from the available provider models (Claude models include Haiku); the map chat and most AI tasks use it. Some task windows, such as researching several topics or the AI outline import, let you pick another model for that run. A task keeps its provider for the full run; it will not switch providers automatically. A topic given its own model in an earlier version keeps it (shown as a tag on the card).
+4. In VAM settings, choose a **Model** from the available provider models (Claude models include Haiku); research, integration, proofreading and topic chat use it (this model writes content). **Drawing the tree and the map chat** have their own model and reasoning level in the same settings; they are automatic by default, which means the fast model of the same provider. Some task windows, such as researching several topics or the AI outline import, let you pick another model for that run. A task keeps its provider for the full run; it will not switch providers automatically. A topic given its own model in an earlier version keeps it (shown as a tag on the card).
 
 VAM never installs or updates either CLI for you. At least one provider must be installed; the other can remain unavailable.
 
@@ -52,7 +52,7 @@ A map has an AI chat window on its left side (open or close it from the map view
 
 To start from a goal, run **Build Bottom-up analysis tree**. The AI proposes a tree from this map's topics or from a topic you give; nothing is written until you review and create it. **Research all** then works through it using existing data only, or searching the web to fill gaps.
 
-Research and expansion may use the web: the AI decides whether a search is needed. In **Settings → Visual Agent Map → Quality, time and usage** you control, for every research entry, whether to find images and find videos, the research depth, charts after research, the reasoning level, the AI task time limit, and the maximum number of AI calls for automatic runs. A map chat request such as "no images this time" applies to that run only. When a research finishes, its message says whether images and videos were looked for.
+Research and expansion may use the web: the AI decides whether a search is needed. In **Settings → Visual Agent Map → Quality, time and usage** you control, for every research entry, whether to find images and find videos, the research depth (Brief writes directly; Standard and In-depth outline, write, then have a separate AI call proofread the note against the sources it cites and fix only the problem sentences, and the completion message tells how many could not be verified; if the proofread fails, times out or is stopped the note is kept and the message says it was not proofread), charts after research, the reasoning level, the AI task time limit, and the maximum number of AI calls for automatic runs. When a researched note ends without a picture and finding images is on, one extra image search runs using only the parent's and the card's titles. A map chat request such as "no images this time" applies to that run only. Estimates and confirmations say "at most N AI calls" and include these steps. The AI may propose merging, splitting, moving or adding cards while researching; nothing changes until you press **Apply** in the list that appears. When a research finishes, its message says whether images and videos were looked for.
 
 ## Share a map
 
@@ -71,7 +71,7 @@ In a Markdown note you can add AI annotations (**Add AI annotation to selection*
 
 VAM has no telemetry and does not store API keys. AI tasks send relevant content, including research context and selected background files, through your local CLI to OpenAI or Anthropic. The map AI chat also sends the map outline, the titles of your other maps, the cards you select or reference, the note open beside the map in full (shown as a chip you can remove), notes and text you drop in, and the last few messages; the chat can edit those notes and create new Markdown notes in your vault, but not inside the Obsidian settings folder. It can also send up to 5 cards from your other maps, read-only: cards you add, or cards VAM finds by matching words of your message (the chat names those it found). When many cards match, an extra AI call first sends titles and short excerpts of up to 20 of them to rank them. **Build Bottom-up analysis tree**, when it uses this map's topics as material, sends the titles and summaries of the topics in the chosen scope. Your provider allowance or charges may apply. AI request/reply logging is off by default; when enabled, the local exchange log can include full prompts, requests, replies, search queries, and provider error text, including private note content. Treat it as private data before copying, sharing, or syncing the plugin folder.
 
-The CLI inherits Obsidian's OS permissions; read-only or tool restrictions are not an OS sandbox. VAM runs the CLI program you installed, and when the AI decides to search the web during research, or when you use picture search, that program searches the web for you. Thumbnails of picture candidates are loaded from their websites. VAM may read vault Markdown paths to find its workspace and probe CLI paths outside the vault. Share files are written only where you choose in the save window; VAM never uploads them. Optional AI exchange logs and temporary files are stored in plugin data. Copy actions write requested text to the clipboard; VAM does not read clipboard contents or install/update your CLI.
+The CLI inherits Obsidian's OS permissions; read-only or tool restrictions are not an OS sandbox. VAM runs the CLI program you installed, and when the AI decides to search the web during research, or when you use picture search, that program searches the web for you. Research that carries your reference documents works from search results and does not open pages; updating a living card with reference documents can still open pages. Picture addresses in notes are loaded from their own websites. The proofread reads only the pages the note cites that the research opened, searched or was given, fetched by VAM without following redirects to private addresses. VAM asks for your consent for a provider before any AI call to it. Thumbnails of picture candidates are loaded from their websites. VAM may read vault Markdown paths to find its workspace and probe CLI paths outside the vault. Share files are written only where you choose in the save window; VAM never uploads them. Optional AI exchange logs and temporary files are stored in plugin data. Copy actions write requested text to the clipboard; VAM does not read clipboard contents or install/update your CLI.
 
 The map AI chat also sends an annotated image you select (the picture itself). Research, expansion and synthesis read the items in the map's data sources. A data source can be a folder outside the vault that you add; VAM reads it only as reference for that map, and the folder list stays on this device. Saving map AI conversations is off by default; when turned on, they are stored in your vault. When a research request asks for the full or original text of a file, VAM itself downloads the raw file from GitHub addresses the AI opened during that request (up to 3 files). When the picture-book writer's picture search leaves a picture position empty, VAM itself searches Wikimedia Commons (commons.wikimedia.org), sending only a short search line for that position. When research writes a YouTube video into a note, VAM asks YouTube's oEmbed service (www.youtube.com) whether that video is public and playable, sending only the video address, and removes the video if it is private or deleted. A picture book may take a body picture from any website (the cover uses only Wikimedia Commons); VAM sends at most 3 non-Wikimedia candidate pictures per chapter to the AI to look at, downloading each once in memory (shrunk before it is sent) and never saving it, and skips a picture it cannot read. Images in a share file that link to the web are loaded by the reader's browser from the original site; whether to publish a share file is up to you. When you share, VAM lists the pictures whose licence is unknown or restricted so you can decide whether to leave them out.
 
@@ -87,7 +87,7 @@ Desktop only. Windows and Linux remain unverified.
 
 Research can search the web and provide source links, but finding a source does not prove its claims are true. AI judgments, unavailable sources, and account limits can leave research incomplete. Check important claims against the original sources.
 
-Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
+A Standard or In-depth research uses up to 5 AI calls per card (writing, proofread, fix, charts, image search). Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
 
 Images found by AI web search may not be free to reuse; check each source page. Map undo/redo is temporary and clears when you switch maps or close the view.
 
@@ -143,7 +143,7 @@ VAM 不需要專屬 API key。獨立 CLI 不需要 npm；只有從原始碼建�
 1. 安裝 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview)。
 2. 在 Terminal 開啟安裝的 CLI，並依照流程使用對應帳號登入。
 3. 回到 VAM，開啟 **Settings → Visual Agent Map**，確認該服務的 CLI 路徑並選擇 **重新檢查**。
-4. 在 VAM 設定的「模型」從可用模型中選擇（Claude 模型包含 Haiku）；地圖對話與大多數 AI 任務都用它。部分任務視窗（例如一次研究多個議題、AI 大綱匯入）可以為該次執行另選模型。任務執行期間固定使用同一個服務，不會自動切換。舊版為議題指定的模型會保留（卡片上會顯示模型標籤）。
+4. 在 VAM 設定的「模型」從可用模型中選擇（Claude 模型包含 Haiku）；研究、整合、校對與議題對話都用它（這個模型負責寫內容）。同一個設定頁另有「畫樹與地圖對話」的模型與推理等級，預設自動，也就是同一個服務的快速模型。部分任務視窗（例如一次研究多個議題、AI 大綱匯入）可以為該次執行另選模型。任務執行期間固定使用同一個服務，不會自動切換。舊版為議題指定的模型會保留（卡片上會顯示模型標籤）。
 
 VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個可未安裝。
 
@@ -159,7 +159,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 想從一個目標出發，可執行「建立 Bottom-up 分析樹」。AI 會用這張圖的議題或你給的題目提出分析樹；在你審核並建立之前不會寫入任何東西。接著「全部研究」會逐步處理整棵樹，可只用已有資料，或上網補足。
 
-研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「品質、時間與用量」** 可以讓所有研究入口一律開或關找圖與找影片，並設定研究深度、研究後的圖表、推理等級、AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限；在地圖對話說「這次不要找圖」只影響那一次。研究完成時的訊息會說明這次有沒有找圖與影片。
+研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「品質、時間與用量」** 可以讓所有研究入口一律開或關找圖與找影片，並設定研究深度（簡要直接寫；標準與深入先擬大綱再寫，另一次 AI 呼叫對照筆記引用的來源校對，只修有問題的句子，完成訊息會說明有幾處沒有查證到；校對失敗、逾時或被停止時筆記照樣保留並說明未校對）、研究後的圖表、推理等級、AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限；研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在地圖對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
 
 ## 分享地圖
 
@@ -178,7 +178,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 VAM 不含遙測，也不儲存 API key。AI 任務會透過本機 CLI 將相關內容，包括研究脈絡與選取的背景檔，傳送至 OpenAI 或 Anthropic，可能使用帳號額度或產生費用。地圖 AI 對話另外會送出地圖大綱、你其他地圖的標題、你選取或加入參考的議題、地圖旁開著的整篇筆記（以可移除的標籤顯示）、你拖入的筆記與文字，以及最近幾則訊息；對話可以修改這些筆記，也能在 vault 新增 Markdown 筆記，但不會寫進 Obsidian 設定資料夾。對話也可能以唯讀方式送出最多 5 張其他地圖的議題卡：你自己加入的，或 VAM 比對你訊息中的字詞找到的（對話會列出它找到的卡）。符合的卡很多時，會先多一次 AI 呼叫，送出最多 20 張的標題與短節錄來排序。「建立 Bottom-up 分析樹」以這張圖的議題為素材時，會送出所選範圍內議題的標題與摘要。AI 請求／回覆紀錄預設關閉；啟用後，本機交換紀錄可能包含完整提示詞、請求、回覆、搜尋文字、提供者錯誤文字及私人筆記。複製、分享或同步外掛資料夾前，請將紀錄視為私人資料。
 
-CLI 繼承 Obsidian 的作業系統權限；唯讀或工具限制不等於 OS sandbox。VAM 會執行你安裝的 CLI 程式；AI 在研究中決定上網搜尋，或你使用找圖時，該程式會代你上網搜尋。找圖候選的縮圖會直接從各網站載入。分享檔只會寫到你在存檔視窗選的位置，VAM 不會上傳。VAM 可能讀取 Vault 的 Markdown 路徑來尋找工作區，也會探測 Vault 外的 CLI 路徑。選用的 AI 往返紀錄與暫存檔會保存在外掛資料中。複製操作只將指定文字寫入剪貼簿；VAM 不讀取剪貼簿內容，也不會自行安裝或更新 CLI。
+CLI 繼承 Obsidian 的作業系統權限；唯讀或工具限制不等於 OS sandbox。VAM 會執行你安裝的 CLI 程式；AI 在研究中決定上網搜尋，或你使用找圖時，該程式會代你上網搜尋。帶有你的參考文件的研究只用搜尋結果、不開網頁；活卡帶參考文件的更新仍可能開網頁。筆記裡的圖片網址會從各自的網站載入。校對只讀筆記引用、且研究開啟過、搜尋到或你提供的網頁，由 VAM 抓取，不跟隨轉址到私有位址。任何 AI 呼叫前，VAM 都會先請你同意該服務的用量。找圖候選的縮圖會直接從各網站載入。分享檔只會寫到你在存檔視窗選的位置，VAM 不會上傳。VAM 可能讀取 Vault 的 Markdown 路徑來尋找工作區，也會探測 Vault 外的 CLI 路徑。選用的 AI 往返紀錄與暫存檔會保存在外掛資料中。複製操作只將指定文字寫入剪貼簿；VAM 不讀取剪貼簿內容，也不會自行安裝或更新 CLI。
 
 地圖 AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開與收斂會讀取地圖資料來源裡的項目。資料來源也可以是你加入的 Vault 外資料夾；VAM 只把它當成該地圖的參考讀取，資料夾清單只存在這台裝置。保存地圖 AI 對話預設關閉；開啟後對話會存在你的 vault。研究要求某個檔案的全文或原文時，VAM 會自己從 AI 在該次要求中開啟過的 GitHub 位址下載原始檔（最多 3 個）。圖文書找圖後仍有空著的圖位時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）搜尋，只送出該圖位的一行簡短搜尋文字。研究把 YouTube 影片寫進筆記時，VAM 會向 YouTube 的 oEmbed 服務（www.youtube.com）確認該影片是公開且可播放的，只送出影片網址；私人或已刪除的影片會被移除。圖文書的內文圖片可能來自任何網站（封面只用 Wikimedia Commons）；VAM 每章最多把 3 張非 Wikimedia 的候選圖片交給 AI 檢視，每張只在記憶體下載一次（送出前先縮小）、不存檔，讀不了的圖片會略過。分享檔裡連到網路的圖片，會由讀者的瀏覽器向原網站載入；要不要發佈分享檔由你決定。分享時，VAM 會列出授權不明或受限的圖片，讓你決定是否拿掉。
 
@@ -194,7 +194,7 @@ VAM 透過 Repository 修改既有 Markdown 檔之前，會先在外掛資料夾
 
 研究可以搜尋網路並提供來源連結，但找到來源不代表內容已證實。AI 判斷、無法存取的來源與帳號額度，都可能讓研究未能完成。重要主張請回到原始來源核對。
 
-同時研究多個議題會用掉較多額度，模型忙碌時部分議題可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
+標準與深入研究每張卡最多用到 5 次 AI 呼叫（寫作、校對、修正、圖表、找圖）。同時研究多個議題會用掉較多額度，模型忙碌時部分議題可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
 
 AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。地圖的復原／重做是暫存紀錄，切換地圖或關閉視圖後會清除。
 

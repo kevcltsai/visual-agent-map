@@ -21,6 +21,7 @@ import sourceBlock from "./source-block.md";
 import sourceChildren from "./source-children.md";
 import sourceMaterial from "./source-material.md";
 import sourceNote from "./source-note.md";
+import sourcePlace from "./source-place.md";
 import summaryBasis from "./summary-basis.md";
 import summaryBasisNote from "./summary-basis-note.md";
 import summaryBasisSource from "./summary-basis-source.md";
@@ -44,6 +45,12 @@ export interface OutlineGenerateRequest {
   noteDetail?: string;
   /** Untrusted: titles of the topic's current subtopics, quoted as data; the outline must not repeat them. */
   existingChildren?: string[];
+  /** Untrusted: the titles above the topic, root first (expansion only). */
+  path?: string[];
+  /** Untrusted: titles of the topics beside it, at most {@link PLACE_SIBLING_LIMIT}. */
+  siblings?: string[];
+  /** Untrusted: title and brief of the map's final question, when it has one (cut at {@link PLACE_QUESTION_LIMIT} characters). */
+  finalQuestion?: string;
   /** Untrusted: the map's data sources (documents or condensed findings, then the source list), quoted as data in a block of its own before the note. Blank = none. */
   sourceMaterial?: string;
   /** Today's date (YYYY-MM-DD) from the program clock; the service fills it in, so a request does not have to carry it. */
@@ -94,6 +101,22 @@ export function applyTopicToPreset(presetText: string, topic: string, language: 
   return `${presetText.trimEnd()}\n\n${line}`;
 }
 
+export const PLACE_SIBLING_LIMIT = 60;
+export const PLACE_QUESTION_LIMIT = 2_000;
+/** Where the topic sits, as its own quoted, untrusted block. Empty when the request carries no path, no siblings and no final question. */
+function placeSection(request: OutlineGenerateRequest): string {
+  const clean = (list?: string[]): string[] => (list ?? []).map(item => item.trim()).filter(Boolean);
+  const path = clean(request.path);
+  const siblings = clean(request.siblings).slice(0, PLACE_SIBLING_LIMIT);
+  const finalQuestion = [...(request.finalQuestion?.trim() ?? "")].slice(0, PLACE_QUESTION_LIMIT).join("");
+  if (!path.length && !siblings.length && !finalQuestion) return "";
+  const place = {
+    ...(path.length ? { path } : {}),
+    ...(siblings.length ? { siblings } : {}),
+    ...(finalQuestion ? { finalQuestion } : {})
+  };
+  return `${renderTemplate(sourcePlace, { json: JSON.stringify(place) })}\n\n`;
+}
 /** The note and existing subtopics a request carries (blank note and blank titles dropped). */
 function noteInputs(request: OutlineGenerateRequest): { note: string; children: string[] } {
   return {
@@ -206,13 +229,13 @@ export function parseOutlineReply(raw: string, language: ContentLanguage): Outli
  */
 export const outlineGenerateStep: StepDefinition<OutlineGenerateRequest, OutlineGenerateResult> = {
   id: "outline-generate",
-  version: 6,
+  version: 7,
   render: request => {
     const content = request.contentLanguage ?? request.language;
     const hasSource = !!sourceSection(request);
     const hasNote = !!noteSection(request);
     return renderTemplate(template, {
-      noteSection: `${sourceSection(request)}${noteSection(request)}`,
+      noteSection: `${sourceSection(request)}${placeSection(request)}${noteSection(request)}`,
       // The web is optional here (the AI decides); the date lets it tell what is recent.
       todayLine: request.today ? ` Today's date: ${request.today}.` : "",
       summaryBasis: hasSource ? summaryBasisSource : hasNote ? summaryBasisNote : summaryBasis,

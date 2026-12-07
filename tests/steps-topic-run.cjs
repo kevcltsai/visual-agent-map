@@ -292,6 +292,20 @@ test('research: a normal run registers, asks the note model, writes in one updat
   assert.equal(h.log.refreshed, 1); assert.deepEqual(h.log.failed, []);
 });
 
+test('research: the map tree reaches the request, null adds nothing, and a picture-book run (pipeline) never reads the port', async () => {
+  const tree = { text: '- [n1] Root\n  - [n2] A\u3000\u2190 this', refs: { n1: 'root', n2: 'a' } };
+  const h = researchRuns();
+  await (await h.runs.start('A.md', 'research', h.options({ mapTree: instruction => (instruction === 'en' ? tree : null) }))).finished;
+  assert.equal(h.log.asks[0].context.mapTree, tree.text);
+  const none = researchRuns();
+  await (await none.runs.start('A.md', 'research', none.options({ mapTree: () => null }))).finished;
+  assert.equal('mapTree' in none.log.asks[0].context, false);
+  const calls = [];
+  const book = guardedRuns();
+  await (await book.runs.start('A.md', 'research', book.options({ mapTree: () => { calls.push(1); return tree; }, pipeline: hooks().pipeline }))).finished;
+  assert.deepEqual(calls, []); assert.equal('mapTree' in book.log.asks[0].context, false);
+});
+
 test('research: a mind-map research carries its map path as usageMapPath; without one the request has none', async () => {
   const h = researchRuns();
   await (await h.runs.start('A.md', 'research', h.options({ usageMapPath: 'Maps/Plan.vam' }))).finished;
@@ -447,6 +461,66 @@ const names = template => JSON.parse(JSON.stringify(template.sections.map(sectio
 const aiDetail = ['Swing plane', 'Drills', 'Update log'].map(n => `### ${n}\n\n${n} body 12 km`).join('\n\n');
 const decidedFor = detail => detailSections.decidedTemplateFromDetail(detail, 'en').template;
 
+// ---- title suggestion (packet 1-i): a research reply may carry a corrected claim-title; it is stored as a pending suggestion only ----
+const SUGGESTION = { title: 'New claim', reason: 'The study found no effect.' };
+const written = h => h.log.writes.filter(([, patch]) => patch.status === 'completed').map(([, patch]) => patch);
+
+test('title suggestion: a plain research run asks for it and the reply is stored for the title it was made for, never as a rename', async () => {
+  const h = researchRuns({ notes: { 'A.md': fakeNote({ title: 'Old claim' }) }, reply: { titleSuggestion: SUGGESTION } });
+  await (await h.runs.start('A.md', 'research', h.options())).finished;
+  assert.equal(h.log.asks[0].context.titleCheck, true);
+  const [patch] = written(h);
+  assert.deepEqual(JSON.parse(JSON.stringify(patch.titleSuggestion)), { ...SUGGESTION, for: 'Old claim' });
+  assert.equal('title' in patch, false, 'the title itself is not in the write');
+  assert.equal(h.store.get('A.md').title, 'Old claim');
+});
+
+test('title suggestion: the next research replaces the old suggestion, or removes it (explicit undefined) when the reply has none', async () => {
+  const old = { title: 'Older', reason: 'old', for: 'T' };
+  const none = researchRuns({ notes: { 'A.md': fakeNote({ titleSuggestion: old }) } });
+  await (await none.runs.start('A.md', 'research', none.options())).finished;
+  const [patch] = written(none);
+  assert.equal('titleSuggestion' in patch, true); assert.equal(patch.titleSuggestion, undefined);
+  assert.equal(none.store.get('A.md').titleSuggestion, undefined);
+  const again = researchRuns({ notes: { 'A.md': fakeNote({ titleSuggestion: old }) }, reply: { titleSuggestion: SUGGESTION } });
+  await (await again.runs.start('A.md', 'research', again.options())).finished;
+  assert.deepEqual(JSON.parse(JSON.stringify(written(again)[0].titleSuggestion)), { ...SUGGESTION, for: 'T' });
+});
+
+test('title suggestion: nothing is stored for a question title or for the title it already has', async () => {
+  for (const [title, suggested] of [['Is it true?', SUGGESTION], ['全是真的嗎？', SUGGESTION], ['Same', { title: 'Same', reason: 'r' }]]) {
+    const h = researchRuns({ notes: { 'A.md': fakeNote({ title }) }, reply: { titleSuggestion: suggested } });
+    await (await h.runs.start('A.md', 'research', h.options())).finished;
+    assert.equal(written(h)[0].titleSuggestion, undefined, title);
+  }
+});
+
+test('title suggestion: a locked, edited or stopped topic gets nothing written, suggestion included', async () => {
+  const cases = {
+    locked: store => { store.aiLocked = true; },
+    retitled: store => { store.title = 'Edited by the user'; },
+    stopped: (_store, h) => h.activeTasks.get('A.md').abort()
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    let release; const gate = new Promise(r => { release = r; });
+    const h = researchRuns({ ask: async (_c, _m, _r, signal, _e, accepted) => { accepted(); await gate; if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); return { summary: 'NEW', detail: 'NEW', visualReferences: [], suggestions: [], titleSuggestion: SUGGESTION }; } });
+    const handle = await h.runs.start('A.md', 'research', h.options());
+    change(h.store.get('A.md'), h); release(); await handle.finished;
+    assert.equal(written(h).length, 0, name);
+    assert.equal(h.store.get('A.md').titleSuggestion, undefined, name);
+  }
+});
+
+test('title suggestion: the picture-book pipeline and a book map never ask for it', async () => {
+  const pipeline = researchRuns();
+  await (await pipeline.runs.start('A.md', 'research', pipeline.options({ pipeline: { authorize: () => true, onBudgetExhausted() {} } }))).finished;
+  assert.equal('titleCheck' in pipeline.log.asks[0].context, false);
+  const book = researchRuns();
+  await (await book.runs.start('A.md', 'research', book.options({ map: { bookPipeline: {} } }))).finished;
+  assert.equal('titleCheck' in book.log.asks[0].context, false);
+  assert.equal('titleSuggestion' in written(book)[0], false, 'a run that did not ask leaves the stored suggestion alone');
+});
+
 test('AI suggested: a decided template writes the note, the note update and the chart job; the flag does not travel on', async () => {
   const template = decidedFor(aiDetail);
   assert.deepEqual(names(template), ['Swing plane', 'Drills', 'Sources', 'Update log']);
@@ -599,7 +673,7 @@ test('research: a double click is registered before the note is read, so only th
 // ---- child-topic proposal run (ticket 03) ----
 const sugg = (title, over = {}) => ({ title, task: '', contribution: '', ...over });
 function proposalRuns({ reply, ask, notes, extra } = {}) {
-  const h = researchRuns({ notes, extra: { askModel: ask ?? (async (context, model, _r, _s, _e, accepted) => { h.log.asks.push({ context, model }); accepted(); return { summary: '', detail: '', visualReferences: [], suggestions: [sugg('X'), sugg('Y')], ...reply }; }), ...extra } });
+  const h = researchRuns({ notes, extra: { treeModel: () => ({ model: 'tree-m', reasoning: 'medium' }), askModel: ask ?? (async (context, model, _r, _s, _e, accepted) => { h.log.asks.push({ context, model }); accepted(); return { summary: '', detail: '', visualReferences: [], suggestions: [sugg('X'), sugg('Y')], ...reply }; }), ...extra } });
   h.events = []; h.offered = []; h.flushOrder = [];
   h.pending.flush = async () => { h.log.flushed++; h.events.push(['flush', h.pending.has('A.md')]); };
   h.opts = (over = {}) => ({
@@ -615,10 +689,24 @@ function proposalRuns({ reply, ask, notes, extra } = {}) {
 test('proposal: a normal run stores pending suggestions with the origin baseline, offers them, then frees the topic', async () => {
   const h = proposalRuns({ notes: { 'A.md': fakeNote({ thinkingOrigin: 'o1' }) } });
   await h.runs.start('A.md', 'proposeChildren', h.opts());
-  assert.equal(h.log.asks[0].context.mode, 'decompose'); assert.equal(h.log.asks[0].model, 'm1');
+  assert.equal(h.log.asks[0].context.mode, 'decompose'); assert.equal(h.log.asks[0].model, 'tree-m', 'a proposal draws the tree: the tree model, not the note\'s content model m1');
   const stored = h.pending.get('A.md'); assert.equal(stored.length, 2); assert.ok(stored.every(item => item.thinkingOriginBaseline !== undefined));
   assert.deepEqual(h.offered, [stored]); assert.deepEqual(h.log.failed, []);
   assert.equal(h.running.has('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false); assert.equal(h.runs.isRunning('A.md'), false);
+});
+
+test('proposal: the topic\'s own model and a run-once choice win over the tree model and are resolved with the tree model as the fallback', async () => {
+  const seen = [];
+  const resolveModel = async (_p, _map, runOnce, current) => { seen.push({ runOnce, current }); return { model: runOnce?.model || 'own-m', reasoning: 'low', origin: runOnce ? 'run-once' : 'override' }; };
+  const own = proposalRuns({ notes: { 'A.md': fakeNote({ modelOverride: true }) }, extra: { resolveModel } });
+  await own.runs.start('A.md', 'proposeChildren', own.opts());
+  assert.equal(own.log.asks[0].model, 'own-m'); assert.deepEqual(seen[0].current, { model: 'tree-m', reasoning: 'medium' });
+  const once = proposalRuns({ extra: { resolveModel } });
+  await once.runs.start('A.md', 'proposeChildren', once.opts({ runOnce: { model: 'once-m' } }));
+  assert.equal(once.log.asks[0].model, 'once-m');
+  const none = proposalRuns({ extra: { resolveModel: async () => assert.fail('no override and no run-once: the tree model is used as it is') } });
+  await none.runs.start('A.md', 'proposeChildren', none.opts());
+  assert.equal(none.log.asks[0].model, 'tree-m');
 });
 
 test('proposal: offered suggestions never carry a no-web label (D-2026-12-02), whatever web count a result holds', async () => {
@@ -1289,6 +1377,20 @@ test('research pipeline: the summary and the visual references the author wrote 
   assert.ok(w && !/vam-book/i.test(`${w.summary}${w.detail}${w.visualReferences}`) && w.summary.includes('[!note]- x') && w.detail.includes('[!note]- d') && w.visualReferences.includes('SPAM'), 'a plain research write: no hidden type in summary, detail or references');
 });
 
+test('research pipeline: a picture-book research request carries no preview flag and a preview in the reply is not written; a plain research request carries it', async () => {
+  const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [], preview: 'A longer preview.' };
+  const book = guardedRuns({ reply });
+  await (await book.runs.start('A.md', 'research', book.options({ pipeline: hooks().pipeline }))).finished;
+  assert.deepEqual(book.log.failed, []);
+  assert.equal(book.log.asks.length, 1);
+  assert.equal('notePreview' in book.log.asks[0].context, false, 'the book request does not ask for a preview');
+  assert.equal('autoPreview' in book.guardedCalls[0].patch, false, 'a preview in the reply is not written');
+  const plain = researchRuns({ reply });
+  await (await plain.runs.start('A.md', 'research', plain.options())).finished;
+  assert.equal(plain.log.asks[0].context.notePreview, true, 'a plain research asks for it');
+  assert.ok(plain.log.writes.some(([, x]) => x.autoPreview === 'A longer preview.'), 'and writes it');
+});
+
 test('research pipeline: keepSummary (a chapter expansion) writes the detail and leaves the Summary out of the patch; without it the summary is written', async () => {
   const h = guardedRuns();
   await (await h.runs.start('A.md', 'research', h.options({ pipeline: hooks({ keepSummary: true }).pipeline }))).finished;
@@ -1449,4 +1551,24 @@ test('fault injection (integrateChildren): every fault leaves the note as the fa
     assert.equal(h.fails.length, 1, `${name}: one report`);
     assert.equal(h.running.size, 0, name);
   }
+});
+
+test('research: a plan brief and figure names ride the request into the ask, and the reply figures reach done(result)', async () => {
+  const figures = [{ name: 'Total cost', value: '$40k', note: 'quote' }];
+  const h = researchRuns({ reply: { figures } });
+  const done = [];
+  const handle = await h.runs.start('A.md', 'research', h.options({ request: { task: 'go', researchMode: 'local', planBrief: '- Question: Q', planFigureNames: ['Total cost'] }, done: r => done.push(r) }));
+  assert.ok(handle); await handle.finished;
+  assert.equal(h.log.asks[0].context.planBrief, '- Question: Q');
+  assert.deepEqual(JSON.parse(JSON.stringify(h.log.asks[0].context.planFigureNames)), ['Total cost']);
+  assert.equal(done.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(done[0].figures)), figures);
+  assert.equal(h.store.get('A.md').status, 'completed');
+});
+
+test('research: a run without a plan has neither planBrief nor planFigureNames in its context', async () => {
+  const h = researchRuns();
+  const handle = await h.runs.start('A.md', 'research', h.options());
+  await handle.finished;
+  assert.ok(!('planBrief' in h.log.asks[0].context) && !('planFigureNames' in h.log.asks[0].context));
 });

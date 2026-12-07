@@ -41,7 +41,7 @@ const CHAT_IMAGE_LOOK_CANDIDATES = 6;
  * The words of one picture search as they leave the program: a link, a domain, a line break or a control character the model (or
  * a researched web page) put in the direction never reaches the search engine. Cut to {@link CHAT_IMAGE_QUERY_MAX} characters.
  */
-function cleanImageQuery(text: string): string {
+export function cleanImageQuery(text: string): string {
   const plain = Array.from(text, char => {
     const code = char.charCodeAt(0);
     return code < 32 || (code >= 127 && code <= 159) || code === 0x2028 || code === 0x2029 ? " " : char;
@@ -55,6 +55,32 @@ function cleanImageQuery(text: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, CHAT_IMAGE_QUERY_MAX)
+    .trim();
+}
+
+/**
+ * The words of the one picture search of a researched card: the parent card's title (shortened when long) and this card's own, nothing else (no
+ * summary, note text, reference, instruction or word the model wrote). "" when this card's title is nothing after the cleaning.
+ */
+export function researchImageQuery(parentTitle: string, title: string): string {
+  const own = cleanImageQuery(title);
+  // A long parent title is shortened; this card's own title is never pushed out of the words.
+  const parent = cleanImageQuery(parentTitle)
+    .slice(0, Math.max(CHAT_IMAGE_QUERY_MAX - own.length - 1, 0))
+    .trim();
+  return own ? [parent, own].filter(Boolean).join(" ") : "";
+}
+
+/**
+ * A found picture's title as it is written into a note: letters, digits, spaces and plain punctuation only. Nothing a Markdown
+ * or Dataview reader would act on (a backtick, `%%`, `$=`, an embed, a table bar, a heading) survives; the rest becomes a space.
+ */
+export function cleanImageTitle(text: string): string {
+  return text
+    .replace(/[^\p{L}\p{M}\p{N}\s.,;:'"()\-_?+，。、：；？（）「」『』《》—…·]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120)
     .trim();
 }
 

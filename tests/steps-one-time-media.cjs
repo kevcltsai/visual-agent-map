@@ -22,3 +22,12 @@ test('one-time media: ordinary text, charts, and contradictions give nothing', (
   for (const text of ['', 'dig deeper', '深入研究這個主題', '這次不要圖表', '不要圖形化', '圖片很重要', '影片很長', 'images and videos are discussed', '不要附影片', '這次不要找圖，這次要找圖', 'without videos but with videos'])
     assert.deepEqual(oneTimeMediaFrom(text), {}, text);
 });
+
+test('map chat: 「A 要找圖，B 這次不要找圖」 keeps the pictures of the card that asked for them, without imagesOff in the reply', () => {
+  const { applyUserImagesOff } = load('core/map-chat-plan.ts');
+  const research = (id, fields) => ({ kind: 'run_map_action', action: 'research_standard', nodeIds: [id], title: '', direction: '', mode: '', ...fields });
+  const of = (words, ...actions) => { const out = applyUserImagesOff(actions, words); return [out.actions.map(action => [action.images, action.imagesOff === true]), out.mixed]; };
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(of('研究 A 和 B，A 加上示意照片，B 這次不要找圖', research('a', { images: true }), research('b', { images: false }))), [[[true, false], [false, true]], true]);
+  assert.deepEqual(plain(of('研究 A 和 B，這次不要找圖', research('a', { images: true }), research('b', { images: true }))), [[[false, true], [false, true]], false]);
+});

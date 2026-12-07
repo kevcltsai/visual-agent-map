@@ -161,42 +161,45 @@ test('lengthBody (rule v2): one prose-only measure; a 200-300 chapter of 319 pro
   assert.equal(L.chapterLength(L.lengthBody('好%%a reader note%%\n\n> [!vam-book]- 研究筆記\n> 筆記不算'), '字'), 1, 'notes and the program\'s callout do not count');
 });
 
-test('lengthReason: above max x 1.2 is over, below min x 0.8 is under, the edges are inside; the token round-trips and carries range, unit, count and rule version', () => {
+test('lengthReason (ceiling, owner 2026-12-07): only above max x 1.2 is over, a short chapter is never a reason; an old under token still parses; the token carries range, unit, count and rule version', () => {
   const ask = (n, setting = '每章 100–200 字') => L.lengthReason(setting, '字'.repeat(n));
   assert.equal(ask(240), undefined); assert.equal(ask(80), undefined);
-  const over = ask(241); const under = ask(79);
+  assert.equal(ask(79), undefined, 'below the old minimum: no reason any more');
+  assert.equal(ask(0), undefined, 'an empty chapter is the proofread\'s no_body, not a length reason');
+  const over = ask(241);
   assert.deepEqual({ ...over }, { min: 100, max: 200, unit: '字', kind: 'over', measured: 241, version: L.LENGTH_RULE_VERSION });
-  assert.equal(under.kind, 'under');
-  assert.equal(L.lengthToken(over), 'length:over:241:100-200:字:v2', 'rule v2: one prose-only measure, strict both ways after the fix round');
-  assert.deepEqual({ ...L.splitLengthIssue('proof unmet: C1 length:over:241:100-200:字:v2').length }, { ...over });
+  assert.equal(L.LENGTH_RULE_VERSION, 3);
+  assert.equal(L.lengthToken(over), 'length:over:241:100-200:字:v3', 'rule v3: the word count is a ceiling');
+  assert.deepEqual({ ...L.splitLengthIssue('proof unmet: C1 length:over:241:100-200:字:v3').length }, { ...over });
   assert.equal(L.splitLengthIssue('proof unmet: C1 length:over:241:100-200:字:v1').rest, 'proof unmet: C1');
-  assert.equal(L.splitLengthIssue('length unmet: length:under:79:100-200:字:v1').rest, '');
+  assert.equal(L.splitLengthIssue('length unmet: length:under:79:100-200:字:v1').rest, '', 'old saved under token still reads');
+  assert.equal(L.splitLengthIssue('length unmet: length:under:79:100-200:字:v1').length.kind, 'under');
   assert.equal(L.splitLengthIssue('proof unmet: C1').length, undefined);
   assert.equal(L.lengthReason('', '字'.repeat(999)), undefined);
+  assert.equal(L.lengthReason('每章 100–200 字', '字'.repeat(201), undefined, true).kind, 'over', 'strict holds the ceiling itself');
 });
 
-test('bookAuthorRequirements: a hard length rule line appears only when the length setting is one readable range', () => {
-  assert.match(L.bookAuthorRequirements({ length: '每章 300–500 字' }), /Length \(hard requirement, measured by the program\): the chapter text must be between 300 and 500 characters \(字\); aim for about 400\./);
-  assert.match(L.bookAuthorRequirements({ length: '300-500 words' }), /between 300 and 500 words/);
-  assert.doesNotMatch(L.bookAuthorRequirements({ length: '短一點' }), /hard requirement/);
-  assert.doesNotMatch(L.bookAuthorRequirements({ length: '300–500 字，200–300 words' }), /hard requirement/);
-  assert.doesNotMatch(L.bookAuthorRequirements({ tone: 'warm' }), /hard requirement/);
+test('bookAuthorRequirements: the length rule is a ceiling (at most N; cover the planned points; stop when explained; no filler), only when the length setting is one readable range', () => {
+  const zh = L.bookAuthorRequirements({ length: '每章 300–500 字' });
+  assert.match(zh, /Length \(measured by the program\): at most 500 characters \(字\); this is a ceiling, not a target\./);
+  assert.match(zh, /Cover the planned points and stop when they are explained; do not repeat or add filler to get longer, because padding makes the chapter worse\./);
+  assert.match(L.bookAuthorRequirements({ length: '300-500 words' }), /at most 500 words; this is a ceiling/);
+  assert.doesNotMatch(zh, /between 300|aim for|at least|do not finish before|hard requirement, measured/);
+  assert.doesNotMatch(L.bookAuthorRequirements({ length: '短一點' }), /Length \(measured/);
+  assert.doesNotMatch(L.bookAuthorRequirements({ length: '300–500 字，200–300 words' }), /Length \(measured/);
+  assert.doesNotMatch(L.bookAuthorRequirements({ tone: 'warm' }), /Length \(measured/);
 });
 
-test('bookAuthorRequirements: the length rule comes first, before the chapter rules, and a long range gets a section plan that scales with it', () => {
+test('bookAuthorRequirements: the length rule comes first, before the chapter rules, and no range asks for sections, a target or a minimum', () => {
   const text = L.bookAuthorRequirements({ length: '每章約5000至8000字，搭配6至10張示意照片或範例圖' });
-  assert.ok(text.startsWith('Length (hard requirement'), 'the length rule leads the requirements');
-  assert.ok(text.indexOf('Length (hard requirement') < text.indexOf('Chapter writing rules'));
-  assert.match(text, /between 5000 and 8000 characters \(字\); aim for about 6500\. Only the chapter text's own characters count \(punctuation/);
-  assert.match(text, /plan it as about 7 ### sections of about 950 characters \(字\) each/);
-  assert.match(text, /do not finish before the text reaches 5000 characters/);
+  assert.ok(text.startsWith('Length (measured by the program)'), 'the length rule leads the requirements');
+  assert.ok(text.indexOf('Length (measured') < text.indexOf('Chapter writing rules'));
+  assert.match(text, /at most 8000 characters \(字\); this is a ceiling, not a target\. .*Only the chapter text's own characters count \(punctuation/);
   assert.match(text, /- length: 每章約5000至8000字/, 'the setting line itself stays');
-  assert.match(L.bookAuthorRequirements({ length: '每章 10000–14000 字' }), /about 12 ### sections of about 1000 characters/);
-  assert.match(L.bookAuthorRequirements({ length: '每章 30000–40000 字' }), /about 12 ### sections/, 'the plan is bounded at 12 sections');
-  assert.doesNotMatch(L.bookAuthorRequirements({ length: '每章 300–500 字' }), /### sections/, 'a short chapter gets no section plan');
-  assert.match(L.bookAuthorRequirements({ length: '2000-3000 words' }), /about 4 ### sections of about 650 words each/);
-  assert.doesNotMatch(L.bookAuthorRequirements({ length: '不超過 8000 字' }), /### sections/, 'a maximum-only setting gets no "do not finish before" plan');
-  assert.match(L.bookAuthorRequirements({ length: '不超過 8000 字' }), /between 1 and 8000 characters/);
+  for (const setting of ['每章 5000–8000 字', '每章 10000–14000 字', '每章 30000–40000 字', '2000-3000 words', '不超過 8000 字']) {
+    assert.doesNotMatch(L.bookAuthorRequirements({ length: setting }), /### sections|do not finish before|aim for|at least \d|between \d/, setting);
+  }
+  assert.match(L.bookAuthorRequirements({ length: '不超過 8000 字' }), /at most 8000 characters/);
 });
 
 test('T10c splitLengthIssue: notice tokens beside a pure length issue are part of the issue but leave no text of their own', () => {
@@ -228,7 +231,7 @@ test('T2 chapter page: its length rule asks for no ### sections; the group block
   const asPage = L.bookAuthorRequirements({ length: page }, [], [], group);
   assert.match(asPage, /Chapter page/);
   assert.match(asPage, /never give a ### heading a section's title/);
-  assert.match(asPage, /600–1000 字|600 to 1000/);
+  assert.match(asPage, /at most 1000 characters/);
   const asSection = L.bookAuthorRequirements({}, [], [], { ...group, self: 'section', sections: [{ ...group.sections[0], current: true }] });
   assert.match(asSection, /Section of a chapter/);
   assert.match(asSection, /\(this section\) "Sec"/);
@@ -236,14 +239,15 @@ test('T2 chapter page: its length rule asks for no ### sections; the group block
 });
 
 test('T2 expand: a card with scope lines is told to deepen only what it owns, one case at a time; a chapter page also gets the page sentence; no scope = old wording', () => {
-  const under = { kind: 'under', measured: 10, min: 100, max: 200, unit: '字', version: 1 };
-  const old = L.bookExpandRequirements({}, '## A\nB.', under, undefined, {});
-  const scoped = L.bookExpandRequirements({}, '## A\nB.', under, undefined, { owns: ['the eye'], leaves: [{ topic: 'the brain', to: 'Brain' }] });
+  const over = { kind: 'over', measured: 300, min: 100, max: 200, unit: '字', version: 3 };
+  const old = L.bookExpandRequirements({}, '## A\nB.', over, undefined, {});
+  const scoped = L.bookExpandRequirements({}, '## A\nB.', over, undefined, { owns: ['the eye'], leaves: [{ topic: 'the brain', to: 'Brain' }] });
   assert.match(scoped, /Deepen only what this card owns: \["the eye"\]/);
   assert.match(scoped, /the brain -> Brain/);
   assert.match(scoped, /one case, one counter-example or one reader question/);
   assert.doesNotMatch(old, /Deepen only what this card owns/);
-  assert.match(L.bookExpandRequirements({ length: '每章 3000–5000 字' }, '## A\nB.', L.lengthReason(L.cardLengthSetting('每章 3000–5000 字', true), 'x'.repeat(300), undefined), undefined, { owns: ['o'], page: true }), /chapter page: a guide over its own sections/);
-  assert.match(L.bookExpandRequirements({}, '## A\nB.', L.lengthReason('每章 3000–5000 字', 'x'.repeat(300)), undefined, { owns: ['o'] }), /3000/, 'a section keeps the owner target');
-  assert.match(L.bookExpandRequirements({}, '## A\nB.', L.lengthReason(L.cardLengthSetting('每章 3000–5000 字', true), 'x'.repeat(300)), undefined, { page: true }), /1000/, 'a chapter page target stays within 1,000');
+  assert.match(L.bookExpandRequirements({ length: '每章 3000–5000 字' }, '## A\nB.', undefined, undefined, { owns: ['o'], page: true }), /chapter page: a guide over its own sections/);
+  const short = L.bookExpandRequirements({ length: '每章 3000–5000 字' }, '## A\nB.', L.lengthReason('每章 3000–5000 字', 'x'.repeat(300)), undefined, { owns: ['o'] });
+  assert.doesNotMatch(short, /3000|5000|Expansion|new text of about|at least/, 'a short chapter is never asked for more text: the redo only corrects');
+  assert.match(L.bookExpandRequirements({}, '## A\nB.', L.lengthReason('每章 100–200 字', '字'.repeat(300), undefined, true), undefined, {}), /over the asked maximum of 200 characters \(字\)\. Cut it to at most 200/);
 });

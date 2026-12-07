@@ -150,7 +150,7 @@ import {
   type Settings
 } from "./repository";
 import { effectiveReasoningLevel } from "./ai/task-policy";
-import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
+import { resolveTaskModel, resolveTreeModel, type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, AiTaskKind, Suggestion, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
@@ -159,6 +159,7 @@ import { AiExchangeLog } from "./ai-exchange-log";
 import { AiUsageStore } from "./core/ai-usage-store";
 import { VaultWriteRecovery } from "./core/vault-write-recovery";
 import { PendingSuggestions } from "./pending-suggestions";
+import { isTreeProposal, type TreeProposal } from "./core/steps/structure-review/tree-proposals";
 import { KfOperationStore } from "./core/kf-operation-store";
 import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
@@ -173,7 +174,9 @@ import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/co
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
 import { CLAUDE_MODEL_CHOICES } from "./ai/providers/provider";
 import { prepareStep, type PreparedStep } from "./core/step-runner";
+import type { AdmissionContext } from "./core/admission";
 import type { ImageCandidate } from "./core/image-candidates";
+import { loadableImages } from "./ui/image-candidates";
 import { imageSearchStep } from "./core/steps/image-search/step";
 import { AiCalls } from "./core/ai-calls";
 import type { AiRuntimeId } from "./core/ai-runtime";
@@ -185,6 +188,7 @@ import { ResearchProgressStore } from "./experiences/visual-map/research-progres
 import { TopicRuns, type ChartJob } from "./experiences/visual-map/topic-run";
 import { ArgumentRuns, topicKindOfNote } from "./experiences/visual-map/argument-run";
 import { inertHtmlText } from "./core/argument-map/source-proof";
+import { createPageFetch } from "./experiences/visual-map/page-transport";
 import { askArgumentStep, providerArgumentRunner } from "./core/steps/argument-map/runner";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
@@ -193,6 +197,7 @@ import { localizedResponseSchema } from "./core/steps/task/schemas";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
 import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
 import { StructureReviewService, providerStructureReviewRunner } from "./core/structure-review-service";
+import { ResearchPlanService, providerResearchPlanRunner } from "./core/research-plan-service";
 import { MapChatService, providerMapChatRunner } from "./core/map-chat-service";
 import { MarkdownImageAction } from "./experiences/markdown-context/image-action";
 import { MarkdownAnnotations, type PictureOutcome } from "./experiences/markdown-context/annotations/controller";
@@ -244,6 +249,12 @@ function noteStylePorts(plugin: VisualAgentMapPlugin): NoteStylePorts {
 }
 
 /** A rename event waiting in a batch: the move, the file, and whether it came while VAM was not writing. */
+/** What the picture search of a researched card adds to the existing image search: its run's call limit and time limit, and the map its usage is counted under. */
+interface ImageSearchRun {
+  admission?: AdmissionContext;
+  timeoutMs?: number;
+  usageMapPath?: string;
+}
 interface PendingRename {
   pair: RenamePair;
   file: TFile;
@@ -303,6 +314,17 @@ export default class VisualAgentMapPlugin extends Plugin {
     pendingSuggestions: () => this.pendingSuggestions,
     activeTasks: () => this.activeTasks,
     askModel: (...args) => this.askModel(...args),
+    proof: () => ({
+      aiCalls: () => this.aiCalls,
+      pageFetch: signal => createPageFetch({ signal }),
+      parseHtml: inertHtmlText,
+      timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
+    }),
+    image: () => ({
+      search: (query, model, signal, run) => this.searchImages(query, model, signal, run),
+      probe: (found, signal) => loadableImages(found, signal),
+      timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
+    }),
     settings: () => this.settings,
     exchanges: () => this.exchanges,
     recordFailure: (context, error) => this.recordFailure(context, error),
@@ -314,7 +336,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         detail: note.detail,
         ...(rewrite ? { rewrite } : {})
       }),
-    resolveModel: (path, map, runOnce) => this.repo.resolveTopicModel(path, map, runOnce),
+    resolveModel: (path, map, runOnce, current) => this.repo.resolveTopicModel(path, map, runOnce, current),
+    treeModel: () => this.treeModelChoice(),
     clearOtherHistory: origin => {
       for (const view of this.views()) if (view !== origin) view.clearUndoHistory();
     },
@@ -1149,6 +1172,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       settings: note.bookSettings ?? {},
       sourceCheck: note.bookSourceCheck ?? "summary",
       ...(note.bookTokenLimit !== undefined ? { tokenLimit: note.bookTokenLimit } : {}),
+      ...(note.bookReadingMinutes !== undefined ? { readingMinutes: note.bookReadingMinutes } : {}),
       fields: {
         ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}),
         ...(note.bookRole ? { bookRole: note.bookRole } : {}),
@@ -1168,6 +1192,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Suggestions awaiting a decision; onload replaces it with the persisted store, {@link topicRuns} reads whichever is current. */
   pendingSuggestions: Map<string, Suggestion[]> = new Map();
+  /** Proposals to improve a map that card researches made, keyed by map id; kept for the proposal list. */
+  pendingTreeProposals: Map<string, TreeProposal[]> = new Map();
   /** Receipts of Knowledge Flow create operations (kf-operations.json); null when the plugin folder is not writable. */
   kfOperations: KfOperationStore | null = null;
   readonly pendingResearchOptions = new Map<string, TaskOptions>();
@@ -1240,6 +1266,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly outlineGeneration = new OutlineGenerationService(providerOutlineRunner(this.aiCalls));
   readonly analysisDraft = new AnalysisDraftService(providerAnalysisDraftRunner(this.aiCalls));
   readonly structureReview = new StructureReviewService(providerStructureReviewRunner(this.aiCalls));
+  readonly researchPlan = new ResearchPlanService(providerResearchPlanRunner(this.aiCalls));
   readonly mapChat = new MapChatService(providerMapChatRunner(this.aiCalls));
   /** Translated share text kept for this Obsidian session only (never written to disk); emptied on unload. */
   readonly shareTranslationCache = new ShareTranslationCache();
@@ -1248,6 +1275,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Token usage of every provider call (`ai-usage.json`); null until onload has the plugin folder. Views query and subscribe to it. */
   usage: AiUsageStore | null = null;
   private readonly currentModelListeners = new Set<(model: string) => void>();
+  private readonly treeModelListeners = new Set<(model: string) => void>();
   readonly modelDiscovery = new ModelDiscovery(
     () => this.codexDiagnostic().installed,
     () => this.loadCodexModels(),
@@ -1581,6 +1609,17 @@ export default class VisualAgentMapPlugin extends Plugin {
           )
       );
       await (this.pendingSuggestions as PendingSuggestions).load();
+      this.pendingTreeProposals = new PendingSuggestions<TreeProposal>(
+        adapter,
+        normalizePath(`${this.manifest.dir}/pending-tree-proposals.json`),
+        error =>
+          this.logs.appendLog(
+            "error",
+            `pending-tree-proposals.json: ${error instanceof Error ? error.message : String(error)}`
+          ),
+        isTreeProposal
+      );
+      await (this.pendingTreeProposals as PendingSuggestions<TreeProposal>).load();
       this.kfOperations = new KfOperationStore(adapter, normalizePath(`${this.manifest.dir}/kf-operations.json`));
       await this.kfOperations.load();
       this.annotationStore = new AnnotationStore(
@@ -2438,6 +2477,37 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     return { model, reasoning };
   }
+  /**
+   * The model and reasoning for drawing the tree and chatting (map chat, topic chat, expanding, AI explore, outlines), resolved the one
+   * way every tree entry shares; research and the other content work use {@link currentModelChoice}. Automatic follows the content
+   * model's provider; a Codex fast model missing from a ready model list is not used.
+   */
+  treeModelChoice(): ModelChoice {
+    const content = this.currentModelChoice();
+    return resolveTreeModel({
+      content,
+      provider: this.runtimeIdFor(content.model),
+      model: this.settings.treeModel,
+      reasoning: normalizeReasoningLevel(this.settings.treeReasoning),
+      fastAvailable: model =>
+        this.runtimeIdFor(model) === "claude" ||
+        this.modelDiscovery.state("codex").status !== "ready" ||
+        this.availableModels().includes(model)
+    });
+  }
+  /** The tree model (settings page and chat menu share it): "" is fast (automatic). Saves it and tells every listener. */
+  async setTreeModel(model: string): Promise<void> {
+    if (typeof model !== "string") return;
+    this.settings.treeModel = model.trim();
+    await this.saveSettings();
+    for (const listener of [...this.treeModelListeners]) listener(this.settings.treeModel);
+  }
+  subscribeTreeModel(listener: (model: string) => void): () => void {
+    this.treeModelListeners.add(listener);
+    return () => {
+      this.treeModelListeners.delete(listener);
+    };
+  }
   subscribeCurrentModel(listener: (model: string) => void): () => void {
     this.currentModelListeners.add(listener);
     return () => {
@@ -2644,6 +2714,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       settings: BookSettings;
       sourceCheck?: BookSourceCheck;
       tokenLimit?: number;
+      readingMinutes?: number;
       turns: { owner: string; editor: string }[];
     },
     signal: AbortSignal
@@ -2659,6 +2730,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         settings: input.settings,
         ...(input.sourceCheck ? { sourceCheck: input.sourceCheck } : {}),
         ...(input.tokenLimit !== undefined ? { tokenLimit: input.tokenLimit } : {}),
+        ...(input.readingMinutes !== undefined ? { readingMinutes: input.readingMinutes } : {}),
         turns: input.turns
       },
       { signal }
@@ -3278,9 +3350,16 @@ export default class VisualAgentMapPlugin extends Plugin {
    * parsed to https candidates (at most six). The caller has already asked for the usage notice of `model`, so this does not
    * ask again; the thumbnail check is the caller's too.
    */
-  async searchImages(query: string, model: string, signal: AbortSignal): Promise<ImageCandidate[]> {
+  async searchImages(
+    query: string,
+    model: string,
+    signal: AbortSignal,
+    run?: ImageSearchRun
+  ): Promise<ImageCandidate[]> {
     const prepared = prepareStep(imageSearchStep, { query });
-    return prepared.parse(await this.runMarkdownContextAi(prepared, model, signal, undefined, true));
+    return prepared.parse(
+      await this.runMarkdownContextAi(prepared, model, signal, undefined, true, false, undefined, run)
+    );
   }
   /** The picture suitability check of a place_image: one small call with the picture attached (the caller has asked for the usage notice). A provider error rejects. */
   checkImageSuitability(request: ImageSuitabilityRequest, run: { signal: AbortSignal }): Promise<ImageLook> {
@@ -3310,7 +3389,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     webSearch = false,
     generateImage = false,
     /** The web is offered but not required (the annotations run): a reply with no retrieval is accepted; each web event is reported. */
-    optionalWeb?: (event: CodexWebSearchEvent) => void
+    optionalWeb?: (event: CodexWebSearchEvent) => void,
+    /** A run that is counted and limited as part of a bigger one (the picture search of a researched card). */
+    own?: ImageSearchRun
   ): Promise<string> {
     const searching = webSearch || optionalWeb !== undefined;
     const capabilities = this.aiCalls.capabilitiesFor(model, { imageGeneration: generateImage });
@@ -3333,7 +3414,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         taskName: "markdown-context",
         signal,
         localCodex: !searching,
-        usage: { action: "writeback" },
+        usage: { action: "writeback", ...(own?.usageMapPath ? { mapPath: own.usageMapPath } : {}) },
+        ...(own?.admission ? { admission: own.admission } : {}),
         task: {
           textOnly: !searching && !generateImage,
           webSearchOnly: searching,
@@ -3343,7 +3425,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           imageDataUrl,
           searchBudget: searching ? 4 : 0,
           // Drawing takes longer than a text reply.
-          ...(generateImage ? { timeoutMs: 6 * 60 * 1000 } : {})
+          ...(generateImage ? { timeoutMs: 6 * 60 * 1000 } : own?.timeoutMs ? { timeoutMs: own.timeoutMs } : {})
         }
       },
       (raw, exchange) => {

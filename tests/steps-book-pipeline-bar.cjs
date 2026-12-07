@@ -19,6 +19,7 @@ export { VisualAgentMapView } from "./experiences/visual-map/view";
 export { setUiLanguage } from "./i18n";
 export { shortHash } from "./core/book-pipeline/image-slots";
 export { bookStructure } from "./core/book-pipeline/structure";
+export { lengthSummary } from "./core/book-pipeline/length-summary";
 `, { obsidian: { ...S.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice(notices), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, window: { setTimeout, clearTimeout, setInterval, clearInterval } });
 const { setUiLanguage } = bundle;
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -1076,7 +1077,7 @@ test('book settings modal: six labels with their values, the empty-field line fo
   modal.open();
   const dts = dom.findAll(modal.contentEl, i => i.tag === 'dt').map(i => i.text);
   const dds = dom.findAll(modal.contentEl, i => i.tag === 'dd');
-  assert.deepEqual(dts, ['讀者', '學習目標', '想看的角度', '語氣', '每章字數', '寫作風格']);
+  assert.deepEqual(dts, ['讀者', '學習目標', '想看的角度', '語氣', '每章最多字數', '寫作風格']);
   assert.equal(dds[0].text, EVIL, 'set as text, never parsed');
   assert.equal(dds[0].children.length, 0);
   assert.deepEqual(dds.map(d => d.text).slice(1), ['留空 → 由總編輯決定', '留空 → 由總編輯決定', 'calm', '留空 → 由總編輯決定', '留空 → 由總編輯決定']);
@@ -1124,19 +1125,19 @@ test('T6 budget bar: one mod-cta "加額度繼續（約 X 萬 token）" with X c
   const got = [];
   const stages = { a: 'checked', b: 'needs-review' };
   const state = bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget', budget: { used: 100, limit: 400, tokensUsed: 9_900_000, tokenLimit: 10_000_000 } }), undefined, id => stages[id]);
-  assert.equal(JSON.stringify(state.budgetWrap), JSON.stringify({ done: 2, left: 1, addTokens: 1_230_000 }), 'two started chapters x 7 + one chapter left x 19 + the whole-book 5 = 38 calls = 1,330,000 tokens, less the 100,000 left, in whole 10-thousands');
+  assert.equal(JSON.stringify(state.budgetWrap), JSON.stringify({ done: 2, left: 1, addTokens: 1_160_000 }), 'two started chapters x 7 + one chapter left x 17 + the whole-book 5 = 36 calls = 1,260,000 tokens, less the 100,000 left, in whole 10-thousands');
   const bar = drawSettings(state, { addBudget: n => got.push(n), stop: () => got.push('stop'), abandon: { asking: false, ask: () => got.push('abandon'), cancel() {}, confirm() {} } });
   assert.equal(bundle.bookTitleText(state), '額度快用完：寫好的 2 章已收尾，還差 1 章');
   assert.equal(dom.findAll(bar, i => i.tag === 'input').length, 0, 'the number box is gone');
   const buttons = dom.findAll(bar, i => i.tag === 'button');
   const ctas = buttons.filter(b => (b.cls ?? '').split(/\s+/).includes('mod-cta'));
-  assert.equal(ctas.length, 1, 'one primary button'); assert.equal(ctas[0].text, '加額度繼續（約 123 萬 token）');
+  assert.equal(ctas.length, 1, 'one primary button'); assert.equal(ctas[0].text, '加額度繼續（約 116 萬 token）');
   const link = text => buttons.find(b => b.text === text && (b.cls ?? '').split(/\s+/).includes('vam-book-link'));
   assert.ok(link('停止')); assert.ok(link('放棄這本'), 'no menu in the bar: give-up stays a plain link');
   assert.equal(buttons.some(b => /再加/.test(b.text)), false);
   ctas[0].click(); link('停止').click(); link('放棄這本').click();
-  assert.deepEqual(got, [1_230_000, 'stop', 'abandon'], 'one click hands X over');
-  for (const [lang, text] of [['en', 'Add budget and continue (about 1.2M tokens)'], ['zh-CN', '加额度继续（约 123 万 token）']]) {
+  assert.deepEqual(got, [1_160_000, 'stop', 'abandon'], 'one click hands X over');
+  for (const [lang, text] of [['en', 'Add budget and continue (about 1.2M tokens)'], ['zh-CN', '加额度继续（约 116 万 token）']]) {
     setUiLanguage(lang);
     assert.equal(dom.findAll(drawSettings(state, {}), i => i.tag === 'button' && (i.cls ?? '').includes('mod-cta'))[0].text, text, lang);
   }
@@ -1196,4 +1197,127 @@ test('picture notices (images:*, image_*, cover:off) are never counted as unmet 
   }
   const mixed = bundle.bookCardView({ pipelineStage: 'checked', pipelineIssue: 'structure unmet: C2 images:drawn' });
   assert.match(mixed.issueText, /1/);
+});
+
+// ---- plan gate length block (book length first, packet 6b) ----
+const lengthCase = () => {
+  const parents = { a: 'r', b: 'r', c: 'r', d: 'r', e: 'c' };
+  const titles = { r: 'Book', a: 'Alpha', b: 'Beta' };
+  const before = { rootId: 'r', nodes: [{ id: 'r', parentId: null, title: 'Book' }, { id: 'a', parentId: 'r', title: 'Alpha' }, { id: 'b', parentId: 'r', title: 'Beta' }, { id: 'c', parentId: 'r', title: 'Gamma' }, { id: 'e', parentId: 'c', title: 'Gamma one' }, { id: 'd', parentId: 'r', title: 'Delta' }] };
+  const applied = [
+    { id: 'o1', op: { id: 'o1', kind: 'remove', card: 'c', reason: 'off topic <b>x</b>' }, before: { parent: 'r', title: 'Gamma', subtree: ['e'] } },
+    { id: 'o2', op: { id: 'o2', kind: 'merge', card: 'd', into: 'a', reason: 'program:fit_chapter' }, before: { parent: 'r', title: 'Delta' } },
+    { id: 'o3', op: { id: 'o3', kind: 'remove', card: 'z', reason: 'undone one' }, before: { parent: 'r', title: 'Zed' } }
+  ];
+  const data = (over = {}, plan = {}) => ({
+    v: 1, runId: 'r1', phase: 'gate1', status: 'running', order: ['r', 'a', 'b'], planReview: true, globalPlanned: true, budget: { used: 1, limit: 300 }, revision: 1, startedAt: 'x', phaseStartedAt: 'x',
+    lengthPlan: { minutes: 30, unit: 'words', total: 0, round: 0, weights: {}, ...plan },
+    leftOut: { c: {}, d: { into: 'a' }, z: {} },
+    chapters: { r: { title: 'Book', path: 'r.md' }, a: { title: 'Alpha', path: 'a.md' }, b: { title: 'Beta', path: 'b.md' } },
+    structureEdit: { runId: 'r1', applied, rejected: [], before, undone: ['o3'] },
+    ...over
+  });
+  const summary = d => bundle.lengthSummary(d, id => parents[id]);
+  const state = (d, length = summary(d)) => bundle.bookBarState(d, undefined, () => undefined, undefined, undefined, id => titles[id], undefined, undefined, length);
+  const control = (over = {}) => ({ expanded: true, toggle() {}, ...over });
+  const draw = (st, actions = {}) => { const bar = dom.element('div'); bundle.renderBookBar(bar, st, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, ...actions }); return bar; };
+  return { data, summary, state, control, draw };
+};
+const clickEl = el => el.listeners?.click?.[0]?.({ stopPropagation() {} });
+
+test('length block: the line carries the numbers of lengthSummary, the preface is not a chapter, merged shows its target and left out a translated reason', () => {
+  setUiLanguage('zh-TW');
+  const { data, summary, state, control, draw } = lengthCase();
+  const d = data();
+  const sum = summary(d);
+  assert.ok(sum.expectedMinutes > 0);
+  const bar = draw(state(d), { length: control(), undoStructure() {} });
+  const line = one(bar, 'vam-book-length-line').text;
+  assert.equal(line, `保留 ${sum.kept.length - 1}・合併 ${sum.merged.length}・沒放進 ${sum.leftOut.length}・最多約 ${sum.expectedMinutes} 分鐘`);
+  assert.equal(sum.kept.length, 3, 'root, Alpha, Beta');
+  assert.ok(line.startsWith('保留 2・'), 'the preface is not counted as a chapter');
+  assert.deepEqual(all(bar, 'vam-book-length-tag').map(x => x.text), ['前言']);
+  assert.equal(all(bar, 'vam-book-length-card')[0].children[0].text, 'Book', 'the tag sits on the first kept card');
+  const merged = all(bar, 'vam-book-length-row').find(r => r.dataset.op === 'o2');
+  assert.equal(one(merged, 'vam-book-length-name').text, 'Delta → 併入「Alpha」');
+  assert.equal(one(merged, 'vam-book-length-why').text, '為了符合你選的長度，這一章沒放進來', 'the program reason is words, not the code');
+  const left = all(bar, 'vam-book-length-row').find(r => r.dataset.op === 'o1');
+  assert.equal(one(left, 'vam-book-length-why').text, 'off topic <b>x</b>', 'the editor reason is plain text');
+  assert.equal(all(bar, 'vam-book-length-row').length, 2, 'the undone remove is not listed');
+  // the structure list keeps the other changes and does not repeat a taken-out card
+  assert.equal(state(d).structureEdit?.items.some(i => i.kind === 'remove' || i.kind === 'merge') ?? false, false);
+  setUiLanguage('en');
+  assert.equal(one(draw(state(d), { length: control() }), 'vam-book-length-line').text, `Kept 2 · merged 1 · left out 1 · up to about ${sum.expectedMinutes} min`);
+  setUiLanguage('zh-TW');
+});
+
+test('length block: put back calls the undo with that op id; a chapter says how many sections come back; busy and refused states', () => {
+  setUiLanguage('zh-TW');
+  const { data, state, control, draw } = lengthCase();
+  const calls = [];
+  const bar = draw(state(data()), { length: control(), undoStructure: ids => calls.push(ids) });
+  const rows = all(bar, 'vam-book-length-row');
+  const leftRow = rows.find(r => r.dataset.op === 'o1');
+  const mergedRow = rows.find(r => r.dataset.op === 'o2');
+  assert.equal(one(leftRow, 'vam-book-length-sections').text, '放回來時會連同底下 1 節一起回來');
+  assert.equal(all(mergedRow, 'vam-book-length-sections').length, 0, 'a merged card has no sections line');
+  clickEl(one(leftRow, 'vam-book-length-undo'));
+  clickEl(one(mergedRow, 'vam-book-length-undo'));
+  assert.equal(JSON.stringify(calls), '[["o1"],["o2"]]');
+  assert.equal(one(leftRow, 'vam-book-length-undo').text, '放回來');
+  assert.equal(one(mergedRow, 'vam-book-length-undo').text, '還原');
+  const busy = draw(state(data()), { length: control(), undoStructure() {}, structureUndo: 'busy' });
+  assert.ok(all(busy, 'vam-book-length-undo').length === 2 && all(busy, 'vam-book-length-undo').every(b => b.attrs.disabled === 'true'));
+  assert.ok(texts(busy).includes('還原中，請稍候…'));
+  const refused = draw(state(data()), { length: control(), undoStructure() {}, structureUndo: 'failed' });
+  assert.ok(texts(refused).includes('還原沒有成功，心智圖已回到還原前的樣子。'));
+  assert.ok(all(refused, 'vam-book-length-undo').every(b => !b.attrs.disabled), 'the owner can try again');
+  assert.equal(all(draw(state(data()), { length: control() }), 'vam-book-length-undo').length, 0, 'no undo handler, no put back');
+  const folded = draw(state(data()), { length: control({ expanded: false }) });
+  assert.equal(all(folded, 'vam-book-length-groups').length, 0);
+  assert.equal(one(folded, 'vam-book-length-toggle').attrs['aria-expanded'], 'false');
+  assert.equal(all(folded, 'vam-book-length-line').length, 1, 'the line stays when folded');
+});
+
+test('length block: the thin-content line only when planned < requested; the done time only with lengthPlan.actual; no lengthPlan draws the old gate', () => {
+  setUiLanguage('zh-TW');
+  const { data, state, control, draw } = lengthCase();
+  const thin = (plan) => all(draw(state(data({}, plan)), { length: control() }), 'vam-book-length-thin');
+  assert.equal(thin({}).length, 0, 'no planned: no line');
+  assert.equal(thin({ planned: 30 }).length, 0, 'planned equal to the request: no line');
+  assert.equal(thin({ planned: 45 }).length, 0, 'planned above the request: no line');
+  const short = thin({ planned: 10 });
+  assert.equal(short.length, 1);
+  assert.equal(short[0].text, '你選 30 分鐘；這張圖最多約夠 10 分鐘，內容少時會短很多');
+  // done time
+  const doneData = (plan = {}) => ({ ...data({}, plan), phase: 'done', status: 'running', planReview: undefined });
+  const doneBar = d => draw(bundle.bookBarState(d, undefined, () => undefined));
+  assert.ok(texts(doneBar(doneData({ actual: 27 }))).includes('讀完約 27 分鐘'));
+  assert.equal(texts(doneBar(doneData())).some(x => x.startsWith('讀完約')), false);
+  const noPlan = data(); delete noPlan.lengthPlan;
+  assert.equal(texts(doneBar({ ...noPlan, phase: 'done', status: 'running', planReview: undefined })).some(x => x.startsWith('讀完約')), false);
+  // a run without lengthPlan: no block, the same bar as before
+  const plain = data(); delete plain.lengthPlan; delete plain.leftOut;
+  const stOld = bundle.bookBarState(plain, undefined, () => undefined);
+  assert.equal(stOld.length, undefined);
+  assert.equal(all(draw(stOld, { length: control() }), 'vam-book-length').length, 0);
+  assert.equal(JSON.stringify(state(plain, undefined)), JSON.stringify(stOld));
+  // only the plan review shows it
+  assert.equal(state(data({ planReview: undefined })).length, undefined);
+});
+
+test('length block: the archive wording only for a run whose structureEdit.archived holds that card', () => {
+  setUiLanguage('zh-TW');
+  const { data, state, draw } = lengthCase();
+  const remove = (archived, withLength) => {
+    const d = data({}, {}); delete d.lengthPlan; // the structure list (old gate) is where the wording lives
+    d.structureEdit = { ...d.structureEdit, ...(archived ? { archived } : {}), undone: [] };
+    d.structureEdit.applied = [d.structureEdit.applied[0]];
+    return texts(draw(state(d, undefined), { undoStructure() {} })).filter(x => x.includes('Gamma'));
+  };
+  const text = list => list.join('|');
+  assert.ok(text(remove({ c: 'Archive/Gamma.md' })).includes('移到封存'), 'an older run that parked the note');
+  assert.equal(text(remove(undefined)).includes('封存'), false, 'a run without archived: stays on the map');
+  assert.equal(text(remove({ other: 'Archive/Other.md' })).includes('移到封存'), false, 'archived holds another card only');
+  assert.ok(text(remove(undefined)).includes('留在心智圖上'));
 });

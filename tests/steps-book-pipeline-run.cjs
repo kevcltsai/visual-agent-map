@@ -27,7 +27,8 @@ const assertUnsafeBox = async (r, i, label = '') => {
 };
 const { proofKey, evaluateProof, composeProofRecord } = S.load('core/book-pipeline/proof.ts');
 const { findStoredProof, withoutResearchNotes, chapterBody, appendResearchNote, dropPlaceholderSections, markOldProofRecords } = S.load('core/book-pipeline/note-sections.ts');
-const { parseChecklist } = S.load('core/book-pipeline/plan-text.ts');
+const { parseChecklist, parseCardPoints } = S.load('core/book-pipeline/plan-text.ts');
+const { readBrief } = S.load('core/book-pipeline/plan-edit.ts');
 const { stampDetail } = S.load('core/book-pipeline/body-integrity.ts');
 const { frontmatter } = S.load('core/repository-frontmatter.ts', { obsidian: S.obsidian });
 const { readAiLocked } = S.load('note-values.ts');
@@ -365,7 +366,7 @@ test('T6 wrap-up: near the token limit the chapters already running finish, no n
   r.ports.runPlan = (step, request, run) => { run.admission.spend(35_000); return runPlan(step, request, run); };
   await r.runs.start(r.mapPath);
   // Room for only a few chapters: 7 calls is more than one chapter's write + proof and less than all twelve.
-  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.tokenLimit = (d.bookPipeline.budget.tokensUsed ?? 0) + 40 * 35_000; });
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.tokenLimit = (d.bookPipeline.budget.tokensUsed ?? 0) + 24 * 35_000; });
   await confirmDone(r.runs, r.mapPath);
   let s = await r.state();
   assert.equal(s.status, 'stopped'); assert.equal(s.pauseReason, 'budget'); assert.equal(s.phase, 'writing');
@@ -1225,6 +1226,37 @@ test('T1 anchors (integration): the author write turns anchors into links; a tag
   assert.ok(!detail.includes('](javascript') && !/<a /i.test(detail) && !detail.includes('](https://e.com/a)'));
   assert.equal(bodyImageUrls(detail).length, 0);
   assert.equal(stageOf(r.raw(1)), 'checked');
+});
+
+test('citation links: `[n](<https://…>)` is written as a plain clickable link, and no `<` is let through for it', async () => {
+  const none = new Map();
+  // Real sentences of two finished books.
+  const ok = [
+    ['400 毫克則連提早十二小時都會干擾睡眠 [3](<https://pmc.ncbi.nlm.nih.gov/articles/PMC11985402/>)。', '400 毫克則連提早十二小時都會干擾睡眠 [3](https://pmc.ncbi.nlm.nih.gov/articles/PMC11985402/)。'],
+    ['也可以長到九個半小時（[NCBI Bookshelf](<https://www.ncbi.nlm.nih.gov/books/NBK223808/>)）。', '也可以長到九個半小時（[NCBI Bookshelf](https://www.ncbi.nlm.nih.gov/books/NBK223808/)）。'],
+    ["協助修補細胞和組織。[1](<https://my.clevelandclinic.org/health/articles/23309-human-growth-hormone-hgh>)[2](<https://wellnessatnih.ors.od.nih.gov/news/Pages/How's-Your-Sleep-Health.aspx>)", "協助修補細胞和組織。[1](https://my.clevelandclinic.org/health/articles/23309-human-growth-hormone-hgh)[2](https://wellnessatnih.ors.od.nih.gov/news/Pages/How%27s-Your-Sleep-Health.aspx)"],
+    ['[w](<https://example.com/Sleep_(biology)>)', '[w](https://example.com/Sleep_%28biology%29)']
+  ];
+  for (const [input, expected] of ok) {
+    const out = replaceBodyImages(input, none);
+    assert.equal(out, expected);
+    assert.equal(replaceBodyImages(out, none), out, 'a second cleaning changes nothing');
+    assert.equal(unsafeBody(out, new Set()), false);
+  }
+  const refused = [
+    '[x](<javascript:alert(1)>)', '[x](<http://e.com/a>)', '[x](<https://u:p@e.com/a>)', '[x](<https://e.com/a b>)', '[x](<https://e.com/a\nb>)',
+    '[x](<https://e.com/<img src=x onerror=y>>)', '[x](<img src=x onerror=alert(1)>)', '[x](</script>)', '[x](<!-- c -->)', '<https://e.com/a>'
+  ];
+  for (const input of refused) {
+    const out = replaceBodyImages(input, none);
+    assert.ok(!/<[A-Za-z/!?]/.test(out) && out.includes('&lt;'), out);
+    assert.equal(unsafeBody(out, new Set()), false, out);
+  }
+  const mixed = replaceBodyImages('[1](<https://e.com/a>)<img src=x onerror=y>', none);
+  assert.equal(mixed, '[1](https://e.com/a)&lt;img src=x onerror=y>');
+  const r = await rig({ script: { author: async input => { await input.admission.reserve(); await r.repo.updateNoteGuarded(input.path, { detail: ok[0][0] }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' }; } } });
+  await finish(r);
+  assert.ok((await r.note(1)).detail.includes(ok[0][1]));
 });
 
 test('T1 data compatibility: text with no anchor and no placeholder passes the new cleaning byte for byte; a map with no bookPipeline and a plain note write are unchanged', async () => {
@@ -2825,6 +2857,10 @@ const lengthAuthor = (r, seen, first, later) => async input => {
   return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
 };
 
+/** A proof script that fails the fact point C2 of the chapter titled `title` on its first check only: it drives the one automatic redo, whatever the chapter's length. */
+const wrongOnce = title => { let n = 0; return async request => (request.title === title && ++n === 1 ? verdictOf(request, 'unmet', 'WRONGDATE') : verdictOf(request, 'met')); };
+const redoRig = (over = {}, setting = LEN_SETTING) => lenRig({ ...over, script: { ...factCard, proof: wrongOnce(TITLES[1]), ...(over.script ?? {}) } }, setting);
+
 test('T10c length: a chapter over the range is only a hint (owner decision 2026-12-04): no auto-fix, it ends checked and keeps the `length unmet:` notice token, whatever its size', async () => {
   const seen = [];
   const r = await lenRig();
@@ -2836,13 +2872,15 @@ test('T10c length: a chapter over the range is only a hint (owner decision 2026-
   assert.equal(seen.filter(([id, instruction]) => id === r.nodes[1].id && instruction !== undefined).length, 0);
 });
 
-test('T10c length: a chapter that is too short is asked for new text in change blocks; a failed fact and the length together keep both in the issue and in the one instruction', async () => {
+test('T10c length: a chapter far below the number is complete (checked, no redo, no issue, one author call); a failed fact and an over-long chapter together keep both in the issue and in the one instruction', async () => {
   const under = [];
   const a = await lenRig();
   a.script.author = lengthAuthor(a, under, 10, 10);
   await a.runs.start(a.mapPath); await confirmDone(a.runs, a.mapPath);
-  assert.match(under.find(([id, instruction]) => id === a.nodes[1].id && instruction !== undefined)[1], /add about \d+ 字 of new text in @@insert blocks/);
-  assert.match((await a.note(1)).pipelineIssue, /length:under:\d+:100-200/);
+  assert.equal(under.filter(([id]) => id === a.nodes[1].id).length, 1, 'no AI call exists only to add length');
+  assert.equal(stageOf(a.raw(1)), 'checked');
+  assert.equal((await a.note(1)).pipelineIssue ?? '', '', 'no length token for a short chapter');
+  assert.equal(((await a.state()).autoFixes ?? {})[a.nodes[1].id] ?? 0, 0);
   const seen = [];
   const r = await lenRig({ script: { ...factCard, proof: async request => verdictOf(request, 'unmet', 'WRONGDATE') } });
   r.script.author = lengthAuthor(r, seen, 500, 500);
@@ -2854,9 +2892,9 @@ test('T10c length: a chapter that is too short is asked for new text in change b
   assert.match((await r.note(1)).pipelineIssue, /^proof unmet: C2 length:over:\d+:100-200:字:v\d+$/, 'length does not lower the fact failure, and sits beside it');
 });
 
-test('R trial fix: a trial chapter still too short after its one redo gets no second fix round (not at the trial gate, not after the owner\'s OK); the log names why the author is called', async () => {
+test('R trial fix: a trial chapter still unmet after its one redo gets no second fix round (not at the trial gate, not after the owner\'s OK); the log names why the author is called', async () => {
   const seen = [];
-  const r = await lenRig({ trial: true });
+  const r = await redoRig({ trial: true, script: { proof: async request => verdictOf(request, 'unmet', 'WRONGDATE') } });
   r.script.author = lengthAuthor(r, seen, 10, 10);
   await r.runs.start(r.mapPath);
   while (r.runs.isRunning(r.mapPath)) await new Promise(resolve => setImmediate(resolve));
@@ -2893,10 +2931,10 @@ test('W trial (live v6 〈土壤〉): the reasons a trial chapter had survive to
   assert.equal((await r.state()).phase, 'done');
   assert.equal(seen.filter(([at, instruction]) => at === id && instruction !== undefined).length >= 1, true, 'the fix round ran and failed');
   const issue = (await r.note(1)).pipelineIssue;
-  assert.match(issue, /^write failed: author_failed \+ /); assert.match(issue, /C2/); assert.match(issue, /length:under/);
+  assert.match(issue, /^write failed: author_failed \+ /); assert.match(issue, /C2/); assert.doesNotMatch(issue, /length:/, 'a short chapter adds no length reason');
   assert.equal(stageOf(r.raw(1)), 'needs-review');
   const problems = (await boxReasons(r, 1)).map(p => p.text).join(' / ');
-  assert.match(problems, /writing call failed/, problems); assert.match(problems, /WRONGDATE/, problems); assert.match(problems, /shorter than the 100–200/, problems);
+  assert.match(problems, /writing call failed/, problems); assert.match(problems, /WRONGDATE/, problems); assert.doesNotMatch(problems, /shorter than/, problems);
 });
 
 // The expansion of a too-short chapter: the one redo sees the chapter and returns change blocks; the program puts them in.
@@ -2911,7 +2949,7 @@ const expandAuthor = (r, seen, answer) => async input => {
 
 test('expand cap: an answer with more than 3 new sections keeps the first 3, drops the rest and logs how many', async () => {
   const seen = [];
-  const r = await lenRig();
+  const r = await redoRig();
   const section = name => [`### ${name}`, '', `${name}段落${'好'.repeat(40)}`, ''];
   const answer = ['@@insert after: ### 土壤', ...section('甲節'), ...section('乙節'), ...section('丙節'), ...section('丁節')].join('\n');
   r.script.author = async input => expandAuthor(r, seen, input.nodeId === r.nodes[1].id ? answer : DRAFT + '\n\n' + '好'.repeat(150))(input);
@@ -2921,9 +2959,9 @@ test('expand cap: an answer with more than 3 new sections keeps the first 3, dro
   assert.match(r.stat.logs.join('\n'), new RegExp(`expand_capped [^\\n]*card=${r.nodes[1].id} [^\\n]*dropped=1`));
 });
 
-test('T10c length expand: the one redo of a too-short chapter gets the chapter text and the missing amount; the blocks land after their heading and before the ending; the chapter reaches the range with no extra call', async () => {
+test('T10c length expand: the one redo (a failed fact) gets the chapter text and no amount to add; the blocks land after their heading and before the ending; no extra call', async () => {
   const seen = [];
-  const r = await lenRig();
+  const r = await redoRig();
   const added = '好'.repeat(140);
   const answer = ['@@insert after: ### 土壤', '### 排水', '', `排水段落${added}`, '@@replace', '土壤段落。', '@@with', '土壤段落（已更正）。'].join('\n');
   r.script.author = async input => expandAuthor(r, seen, input.nodeId === r.nodes[1].id ? answer : DRAFT + '\n\n' + '好'.repeat(150))(input);
@@ -2932,9 +2970,9 @@ test('T10c length expand: the one redo of a too-short chapter gets the chapter t
   assert.equal(calls.length, 2, 'first draft plus the one redo: no extra call');
   const fix = calls[1];
   assert.equal(fix.requirements.includes('<<<CHAPTER\n## 開場'), true, 'the redo sees the chapter it adds to');
-  assert.match(fix.requirements, /the chapter text is \d+ characters \(字\), short of the asked 100 to 200/);
-  assert.match(fix.requirements, /Write about \d+ characters \(字\) of new text/);
-  assert.match(fix.requirements, /add about \d+ 字 of new text in @@insert blocks/, 'the point list rides along, last');
+  assert.match(fix.requirements, /^Correction \(hard requirement/);
+  assert.doesNotMatch(fix.requirements, /short of|Write about|of new text|add about/, 'the word count is only a ceiling: no amount of new text is asked for');
+  assert.match(fix.requirements, /WRONGDATE/, 'the point list rides along, last');
   assert.deepEqual([...fix.slots], [], 'no picture markers asked for');
   const detail = (await r.note(1)).detail;
   const at = name => detail.indexOf(name);
@@ -2948,7 +2986,7 @@ test('T10c length expand: the one redo of a too-short chapter gets the chapter t
   assert.equal(bodyStateRaw(r.raw(1)), 'clean', 'the merged text carries the program\'s fingerprint');
 });
 
-test('T10c length expand: a fact failure beside the length keeps the fact points (first) in the redo; an answer with no block lines is never put in (no rewrite): the chapter stays, needs-review with fix_no_edits', async () => {
+test('T10c length expand: a failed fact keeps its points in the redo; an answer with no block lines is never put in (no rewrite): the chapter stays, needs-review with fix_no_edits', async () => {
   const seen = [];
   const r = await lenRig({ script: { ...factCard, proof: async request => verdictOf(request, 'unmet', 'WRONGDATE') } });
   r.script.author = expandAuthor(r, seen, '新增的一段，沒有區塊行。');
@@ -2956,12 +2994,12 @@ test('T10c length expand: a fact failure beside the length keeps the fact points
   const fix = seen.filter(input => input.nodeId === r.nodes[1].id)[1];
   assert.ok(fix, 'the one redo ran');
   assert.ok(fix.requirements.indexOf('WRONGDATE') > fix.requirements.indexOf('CHAPTER>>>'), 'the points follow the chapter data');
-  assert.ok(fix.requirements.indexOf('WRONGDATE') < fix.requirements.indexOf('add about'), 'facts before the length');
+  assert.doesNotMatch(fix.requirements, /add about|short of/, 'no length is asked for');
   const detail = (await r.note(1)).detail;
   assert.ok(detail.includes('開場段落。') && detail.includes('結尾一句') && !detail.includes('新增的一段'), detail);
   assert.equal(stageOf(r.raw(1)), 'needs-review');
-  // Contract change W (live v6): the failed fix keeps the reasons the chapter had (here the fact point and the length).
-  assert.equal((await r.note(1)).pipelineIssue, 'write failed: fix_no_edits + proof unmet: C2 length:under:23:100-200:字:v2');
+  // Contract change W (live v6): the failed fix keeps the reasons the chapter had (here the fact point; a short chapter has no length reason).
+  assert.equal((await r.note(1)).pipelineIssue, 'write failed: fix_no_edits + proof unmet: C2');
 });
 
 test('expansionUnsafe: only what the merged chapter adds is checked; a second copy of an old record line, a new tag, a picture outside old ∪ answer or a slot marker the answer did not have is refused', () => {
@@ -3001,7 +3039,7 @@ test('T10c length expand (security): an answer that adds an unsafe or http pictu
   };
   for (const [name, bad] of Object.entries(injections)) {
     const seen = [];
-    const r = await lenRig();
+    const r = await redoRig();
     r.script.author = expandAuthor(r, seen, ['@@insert after: ### 土壤', '好'.repeat(140), bad].join('\n'));
     await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
     assert.equal(seen.filter(input => input.nodeId === r.nodes[1].id).length, 2, `${name}: the redo ran`);
@@ -3036,7 +3074,7 @@ test('fix in place: a chapter sent back only for research voice (V1) gets a corr
   const { r, fix, detail } = await v1Rig(['@@replace', V1_LINE, '@@with', '常見的做法有兩種。'].join('\n'));
   assert.ok(fix, 'the one redo ran');
   assert.match(fix.requirements, /^Correction \(hard requirement; this run edits the chapter below in place, it does not rewrite it\)/);
-  assert.match(fix.requirements, /at least 100 characters/, 'the minimum is named');
+  assert.doesNotMatch(fix.requirements, /at least \d+ characters|never shorten it below/, 'no minimum is named: the word count is only a ceiling');
   assert.ok(fix.requirements.includes(`<<<CHAPTER\n## 澆水`) && fix.requirements.includes(V1_LINE), 'the redo sees the chapter it edits');
   assert.match(fix.instruction ?? fix.requirements, /note V1/);
   assert.equal(fix.keepSummary, true);
@@ -3081,7 +3119,7 @@ test('fix in place: mixed reasons (a fact, research voice and too long) ask for 
 
 test('fix in place: an expansion line that echoes the request is dropped (the live run\'s exact line, and a copied instruction sentence); the new paragraph goes in', async () => {
   const seen = [];
-  const r = await lenRig();
+  const r = await redoRig();
   const echoed = '（本章結構以既有標題為準，以下新增段落接在章節正文各處；若找不到對應標題，請放在結語之前。）';
   const added = `排水段落${'好'.repeat(140)}`;
   r.script.author = expandAuthor(r, seen, ['@@insert after: ### 土壤', echoed, '', added, '', 'Keep the chapter\'s voice and terms.'].join('\n'));
@@ -3095,7 +3133,7 @@ test('fix in place: an expansion line that echoes the request is dropped (the li
 
 test('fix in place (live v4): a process note the expansion leaves in is deleted by the program; the redo is told the role and the other chapters as "do not cover"', async () => {
   const seen = [];
-  const r = await lenRig();
+  const r = await redoRig();
   const note = '至於一天中什麼時候採，現有資料不足，我沒有查到可靠的官方建議，所以這裡只分享常見的家庭做法，請當作參考。';
   const kept = `很多人習慣在早上或傍晚採葉菜${'好'.repeat(140)}。`;
   r.script.author = expandAuthor(r, seen, ['@@insert after: ### 土壤', '### 採收時間', '', note + kept].join('\n'));
@@ -3127,138 +3165,25 @@ test('T10c length v2 (200-300): captions never count; 319 prose with a caption (
   assert.equal((await r.note(2)).pipelineIssue ?? '', '');
   assert.equal(seen.filter(([id, req]) => id === r.nodes[1].id && req !== undefined).length, 0, 'an over-length chapter is not rewritten');
   assert.equal(stageOf(r.raw(1)), 'checked');
-  assert.equal((await r.note(1)).pipelineIssue, 'length unmet: length:over:400:200-300:字:v2');
+  assert.equal((await r.note(1)).pipelineIssue, 'length unmet: length:over:400:200-300:字:v3');
 });
 
-test('T10c length (strict after the fix round): an expansion that lands between 0.8x and the minimum is not silently accepted: needs-review with the length reason; the redo asked for the minimum at least', async () => {
+test('T10c length (after the redo): an expansion that lands far below the old minimum is accepted as it is: checked, no length reason; nothing asks for more text', async () => {
   const seen = [];
-  const r = await lenRig();
-  r.script.author = expandAuthor(r, seen, ['@@insert after: ### 土壤', '### 排水', '', `排水段落${'好'.repeat(58)}`].join('\n'));
+  const r = await redoRig();
+  r.script.author = expandAuthor(r, seen, ['@@insert after: ### 土壤', '### 排水', '', `排水段落${'好'.repeat(8)}`].join('\n'));
   await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const fix = seen.filter(input => input.nodeId === r.nodes[1].id)[1];
-  assert.match(fix.requirements, /never less than \d+ characters \(字\) \(the whole chapter must reach at least 100 characters \(字\)/);
+  const calls = seen.filter(input => input.nodeId === r.nodes[1].id);
+  assert.equal(calls.length, 2, 'draft and the one redo: no expand pass');
+  assert.doesNotMatch(calls[1].requirements, /never less than|at least \d+ characters/);
   assert.ok((await r.note(1)).detail.includes('### 排水'), 'the expansion was put in');
-  const issue = (await r.note(1)).pipelineIssue;
-  const m = /length:under:(\d+):100-200/.exec(issue);
-  assert.ok(m && Number(m[1]) >= 80 && Number(m[1]) < 100, issue);
-  assert.equal(stageOf(r.raw(1)), 'needs-review');
-});
-
-// Extra expand passes (live v5: one expand adds about 1.4–2.2k characters whatever is asked): an author whose every fix call adds one new section.
-const passAuthor = (r, seen, adds) => async input => {
-  seen.push(input);
-  await input.admission.reserve();
-  const mine = seen.filter(call => call.nodeId === input.nodeId).length;
-  const n = adds(mine - 1, input.nodeId);
-  const fix = input.requirements !== undefined;
-  const answer = n ? ['@@insert after: ### 土壤', `### 新節${n}`, '', `新節段落${'好'.repeat(n)}`].join('\n') : '@@insert after: ### 土壤\n本次無新增內容。';
-  const out = await r.repo.updateNoteGuarded(input.path, { detail: fix ? answer : DRAFT }, { authorize: input.authorize, finalize: input.finalize });
-  return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
-};
-
-test('expand passes: two short chapters still under the minimum after the fix round get extra expand passes until they reach it; every call is within the estimate and logged', async () => {
-  const seen = [];
-  const r = await lenRig();
-  r.script.author = passAuthor(r, seen, (call, id) => (id === r.nodes[0].id ? 150 + call : 20 + call));
-  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const { MAX_AUTO_FIXES, BOOK_EXPAND_PASSES } = S.load('core/book-pipeline/model.ts');
-  const log = r.stat.logs.join('\n');
-  for (const at of [1, 2]) {
-    const id = r.nodes[at].id;
-    const calls = seen.filter(input => input.nodeId === id);
-    assert.equal(calls.length, 4, 'first draft, the fix round and two expand passes');
-    assert.ok(calls.length <= 1 + MAX_AUTO_FIXES + BOOK_EXPAND_PASSES, 'within the estimate');
-    assert.match(calls[3].requirements, /Expansion \(hard requirement/);
-    assert.ok(calls[3].requirements.includes('### 新節22'), 'the pass sees the chapter as the passes before left it');
-    assert.equal(calls[3].instruction, undefined, 'the fix points are not asked again');
-    const detail = (await r.note(at)).detail;
-    for (const n of [21, 22, 23]) assert.ok(detail.includes(`### 新節${n}`), detail);
-    assert.equal(stageOf(r.raw(at)), 'checked', `chapter ${at} reached the minimum`);
-    assert.equal(log.split('\n').filter(line => line.includes('author_call') && line.includes(`card=${id} `) && line.includes('result=expand_pass')).length, 2);
-    assert.match(log, new RegExp(`expand_merge [^\\n]*card=${id} [^\\n]*result=written [^\\n]*pass=2 requested=\\d+ parsed=1 applied=1 [^\\n]*net=\\d+`));
-  }
-});
-
-// Contract change X (live v6): a pass with no usable block no longer ends the passes; the next one (while any is left) asks again with BOOK_EXPAND_RETRY_INSTRUCTION.
-test('expand passes: a pass that adds nothing is asked once more with the retry request (X), then the cap ends the passes; the chapter keeps what it has and needs review with the length reason', async () => {
-  const seen = [];
-  const r = await lenRig();
-  r.script.author = passAuthor(r, seen, (call, id) => (id === r.nodes[1].id ? (call === 1 ? 30 : 0) : 150 + call));
-  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const id = r.nodes[1].id;
-  const calls = seen.filter(input => input.nodeId === id);
-  assert.equal(calls.length, 4, 'first draft, the fix round, two passes that added nothing (the second with the retry request): no third');
-  const { BOOK_EXPAND_RETRY_INSTRUCTION } = S.load('core/book-pipeline/settings.ts');
-  assert.ok(!calls[2].requirements.includes(BOOK_EXPAND_RETRY_INSTRUCTION));
-  assert.ok(calls[3].requirements.includes(BOOK_EXPAND_RETRY_INSTRUCTION));
-  assert.ok((await r.note(1)).detail.includes('### 新節30'));
-  assert.equal(stageOf(r.raw(1)), 'needs-review');
-  assert.match((await r.note(1)).pipelineIssue, /length:under:\d+:100-200/);
-  assert.match(r.stat.logs.join('\n'), new RegExp(`expand_merge [^\\n]*card=${id} [^\\n]*result=no_edits [^\\n]*pass=1 [^\\n]*noop=1`));
-});
-
-test('expand passes (live v6 〈澆水〉, X): a fix round with no usable block is followed by a pass that asks with the retry request; when that pass writes, the chapter keeps it', async () => {
-  const seen = [];
-  const r = await lenRig();
-  r.script.author = passAuthor(r, seen, (call, id) => (id === r.nodes[1].id ? (call === 1 ? 0 : 150) : 150 + call));
-  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const id = r.nodes[1].id;
-  const calls = seen.filter(input => input.nodeId === id);
-  assert.equal(calls.length, 3, 'first draft, the fix round with no block, one pass that wrote');
-  const { BOOK_EXPAND_RETRY_INSTRUCTION } = S.load('core/book-pipeline/settings.ts');
-  assert.ok(!calls[1].requirements.includes(BOOK_EXPAND_RETRY_INSTRUCTION));
-  assert.ok(calls[2].requirements.includes(BOOK_EXPAND_RETRY_INSTRUCTION), 'the pass after no_edits asks for concrete new sections');
-  assert.ok((await r.note(1)).detail.includes('### 新節150'));
   assert.equal(stageOf(r.raw(1)), 'checked');
-  assert.ok(!/fix_no_edits/.test((await r.note(1)).pipelineIssue ?? ''));
-});
-
-test('expand passes: a trial chapter has one fix round and at most BOOK_EXPAND_PASSES extra passes; its writing calls stay at draft + one fix round + the capped passes', async () => {
-  const seen = [];
-  // The plan-review flow: the run stops at the plan review, "try" writes the trial to its gate 1, then the rest; the bound is the same.
-  const r = await trialRig({ titles: ['A', 'B', 'C', 'D', 'E'], planReview: true });
-  await r.repo.writeBookSettings(r.nodes[0].path, { length: LEN_SETTING });
-  r.script.author = passAuthor(r, seen, call => 5 + call);
-  await r.runs.start(r.mapPath); await idle(r);
-  assert.equal((await r.state()).planReview, true); assert.equal(seen.length, 0, 'nothing is written at the plan review');
-  await r.runs.startTrial(r.mapPath); await idle(r);
-  assert.equal((await r.state()).phase, 'gate1', 'the trial gate waits for the owner');
-  await confirmDone(r.runs, r.mapPath);
-  assert.equal((await r.state()).phase, 'done');
-  const { MAX_AUTO_FIXES, BOOK_EXPAND_PASSES } = S.load('core/book-pipeline/model.ts');
-  const trial = r.nodes.slice(0, 3);
-  const log = r.stat.logs.join('\n');
-  const s = await r.state();
-  for (const node of trial) {
-    const calls = seen.filter(input => input.nodeId === node.id).length;
-    assert.equal(calls, 1 + MAX_AUTO_FIXES + BOOK_EXPAND_PASSES, 'draft, the fix round, the capped passes');
-    assert.ok(calls <= 1 + MAX_AUTO_FIXES + BOOK_EXPAND_PASSES, `${node.id}: ${calls} writing calls`);
-    assert.ok(log.split('\n').filter(line => line.includes('author_call') && line.includes(`card=${node.id} `) && line.includes('result=expand_pass')).length <= BOOK_EXPAND_PASSES);
-    assert.ok((s.expandPasses?.[node.id] ?? 0) <= BOOK_EXPAND_PASSES);
-  }
-  assert.ok(trial.some(node => s.expandPasses?.[node.id] === BOOK_EXPAND_PASSES), 'the cap was reached');
-});
-
-test('expand passes: the budget running out during an extra pass ends the passes; the chapter carries on to its proofread and the run continues', async () => {
-  const seen = [];
-  const r = await lenRig();
-  const base = passAuthor(r, seen, call => 5 + call);
-  r.script.author = async input => {
-    const mine = seen.filter(call => call.nodeId === input.nodeId).length;
-    if (input.nodeId === r.nodes[1].id && mine === 2) { seen.push(input); return { outcome: 'budget-exhausted' }; }
-    return base(input);
-  };
-  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const id = r.nodes[1].id;
-  assert.equal(seen.filter(input => input.nodeId === id).length, 3, 'first draft, fix round, one pass that hit the budget: no second pass');
-  assert.equal(r.stat.proof.length >= 3, true, 'the chapter was still proofread');
-  assert.equal((await r.state()).phase, 'done');
-  assert.equal((await r.state()).expandPasses[id], 1);
+  assert.equal((await r.note(1)).pipelineIssue ?? '', '');
 });
 
 test('T10c length expand: the redo keeps the card\'s Summary (keepSummary reaches the author only for the expansion)', async () => {
   const seen = [];
-  const r = await lenRig();
+  const r = await redoRig();
   r.script.author = expandAuthor(r, seen, ['@@insert', '好'.repeat(140)].join('\n'));
   await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
   const calls = seen.filter(input => input.nodeId === r.nodes[1].id);
@@ -3269,14 +3194,14 @@ test('T10c length expand: the redo keeps the card\'s Summary (keepSummary reache
 test('T10c length: a single-card rerun (job) has no automatic redo; an over-length chapter ends checked with the length notice', async () => {
   const r = await lenRig();
   await finish(r);
-  assert.equal(stageOf(r.raw(1)), 'needs-review', 'the first run wrote a 25 character chapter, below the range');
+  assert.equal(stageOf(r.raw(1)), 'checked', 'the first run wrote a 25 character chapter, below the range: a short chapter is complete');
   const seen = [];
   r.script.author = lengthAuthor(r, seen, 500, 500);
-  const fixes = (await r.state()).autoFixes[r.nodes[1].id];
+  const fixes = ((await r.state()).autoFixes ?? {})[r.nodes[1].id];
   await rerun(r, 1);
   assert.equal(seen.filter(([id]) => id === r.nodes[1].id).length, 1, 'one write, no redo');
   assert.ok(seen.every(([, instruction]) => instruction === undefined || typeof instruction === 'string'));
-  assert.equal((await r.state()).autoFixes[r.nodes[1].id], fixes, 'the job did not spend an automatic redo');
+  assert.equal(((await r.state()).autoFixes ?? {})[r.nodes[1].id], fixes, 'the job did not spend an automatic redo');
   assert.equal(stageOf(r.raw(1)), 'checked');
   assert.match((await r.note(1)).pipelineIssue, /length:over:/);
 });
@@ -4273,10 +4198,10 @@ test('worst-case calls with picture search: every step uses its whole allowance 
     const calls = r.stat.plan.length + r.stat.planEdit.length + r.stat.author.length + r.stat.proof.length + r.stat.ai.length + imageCalls;
     assert.equal(s.phase, 'done');
     assert.equal(s.budget.used, calls, 'the budget counts exactly the calls made');
-    const base = (titles.length >= 3 ? 7 : 6) + 20 * titles.length;
+    const base = (titles.length >= 3 ? 7 : 6) + 18 * titles.length;
     const estimate = bookStartEstimate(titles.length, titles.length).calls;
     const readThroughs = Math.floor(Math.max(0, titles.length - 1) / 2);
-    assert.equal(estimate, Math.ceil((base + readThroughs) * 1.2), 'the estimate is the whole-book calls (the plan edit with three cards or more, one possible chapter read-through per two further cards) and 20 per card (3 of them picture looks, 1 the diagram call), a fifth more for retries; the covers add nothing');
+    assert.equal(estimate, Math.ceil((base + readThroughs) * 1.2), 'the estimate is the whole-book calls (the plan edit with three cards or more, one possible chapter read-through per two further cards) and 18 per card (3 of them picture looks, 1 the diagram call), a fifth more for retries; the covers add nothing');
     counted.set(`${variant}:${titles.length}`, calls);
     if (variant === 'cover-bare-root') {
       assert.ok(coverAsked >= 1, 'the bare root searched for its cover alone');
@@ -4288,7 +4213,7 @@ test('worst-case calls with picture search: every step uses its whole allowance 
       assert.equal(calls, counted.get(`plain:${titles.length}`), 'with and without a cover the same number of calls');
     }
     assert.ok(calls <= estimate && calls <= 300);
-    if (titles.length === 10 && variant === 'plain') assert.equal(estimate, 254, '211 calls (the read-throughs included) and a fifth for retries');
+    if (titles.length === 10 && variant === 'plain') assert.equal(estimate, 230, '191 calls (the read-throughs included) and a fifth for retries');
   }
   }
 });
@@ -5123,9 +5048,11 @@ test('a structure change rebuilds only its own map: a book card of another map k
   assert.match(r.contents.get(renamed), /agent-map-references/, 'the own map\'s derived data is still rebuilt');
 });
 
-test('P2a apply: add, merge (archive) and rename in one transaction; the map and the run agree and the run never pauses for the map change', async () => {
+test('P2a apply: add, merge (left out, not archived) and rename in one transaction; the map and the run agree and the run never pauses for the map change', async () => {
   const { r, requests } = await structureRig(SOP);
-  const bRaw = r.raw(2);
+  const works = []; const port = r.ports.editBookStructure;
+  r.ports.editBookStructure = (mapPath, work) => { if (!works.length) works.push(r.raw(2)); return port(mapPath, work); };
+  r.runs.ports = r.ports;
   const bPath = r.nodes[2].path;
   await r.runs.start(r.mapPath);
   const s = await r.state();
@@ -5135,7 +5062,8 @@ test('P2a apply: add, merge (archive) and rename in one transaction; the map and
   const map = await mapNow(r);
   same(mapDifference(s, bookReadingOrder(map)), { added: [], missing: [] });
   assert.equal(s.order.length, 3);
-  same(s.order, bookReadingOrder(map));
+  assert.equal(map.nodes.length, 4, 'the merged card is still on the map');
+  same(s.order, bookReadingOrder(map).filter(id => id !== r.nodes[2].id));
   assert.equal(s.order[0], r.nodes[0].id); assert.equal(s.order[1], r.nodes[1].id);
   const created = s.order[2];
   assert.ok(![r.nodes[1].id, r.nodes[0].id, r.nodes[2].id].includes(created));
@@ -5146,19 +5074,16 @@ test('P2a apply: add, merge (archive) and rename in one transaction; the map and
   assert.equal(s.structureEdit.applied.length, 3);
   assert.equal(s.structureEdit.applied.find(a => a.id === 'o2').op.ref, created, 'the ref became the real id');
   assert.equal(s.structureEdit.applied.find(a => a.id === 'o1').before.summary, 'summary of SecretTitleB');
-  const archivePath = s.structureEdit.archived[r.nodes[2].id];
-  assert.match(archivePath, /\/Archive\//);
-  const bodyOf2 = raw => raw.slice(raw.indexOf('\n---\n') + 5);
-  assert.equal(bodyOf2(r.contents.get(archivePath)), bodyOf2(bRaw), 'the archived note keeps its text (only the lifecycle fields change)');
-  assert.match(r.contents.get(archivePath), /title: SecretTitleB/);
-  assert.ok(!r.contents.has(bPath), 'and no longer in Notes');
+  same(s.leftOut, { [r.nodes[2].id]: { into: r.nodes[1].id } }, 'the merged card is only marked as left out, into its target');
+  assert.equal(s.structureEdit.archived[r.nodes[2].id], undefined, 'it is not archived');
+  assert.equal(r.contents.get(bPath), works[0], 'the merged note is byte for byte as the edit found it, still in Notes');
   assert.ok(r.stat.logs.some(l => /structure_edit/.test(l) && /add:1_remove:0_merge:1_move:0_rename:1_rejected:0/.test(l)), 'the log has counts only');
   assert.ok(!r.stat.logs.some(l => /NewChapter|RenamedA|fresh summary/.test(l)));
   // The merge target's plan carries the folded card; the new card is planned.
   const target = requests.card.find(q => q.card.id === r.nodes[1].id);
   same(target.mergedFrom, [{ title: 'SecretTitleB', summary: 'summary of SecretTitleB' }]);
   assert.ok(requests.card.some(q => q.card.id === created), 'the new card is planned');
-  assert.ok(!requests.card.some(q => q.card.id === r.nodes[2].id), 'the archived card is not');
+  assert.ok(!requests.card.some(q => q.card.id === r.nodes[2].id), 'the left-out card is not');
   assert.ok(!requests.card.find(q => q.card.id === created).mergedFrom);
 });
 
@@ -5291,7 +5216,7 @@ test('P2b undo one op (the added card): it is parked, the others stay, the run g
   const s = await r.state();
   same(s.structureEdit.undone, ['o2']);
   same(s.order, [r.nodes[0].id, r.nodes[1].id]);
-  same(await idsNow(r), s.order);
+  same(await idsNow(r), [...s.order, r.nodes[2].id], 'the merged card is still on the map, after the cards of the book');
   assert.match(s.structureEdit.archived[created], /\/Archive\//);
   assert.ok(!r.contents.has(createdPath), 'the new card left Notes');
   assert.match(r.contents.get(s.structureEdit.archived[created]), /title: NewChapter/);
@@ -5301,12 +5226,11 @@ test('P2b undo one op (the added card): it is parked, the others stay, the run g
   assert.equal(requests.card.length, plansBefore, 'the dropped card is not planned; nothing else was affected');
 });
 
-test('P2b undo all: the merged card is back in Notes with its text, titles and places as before, the new card parked, nothing lost', async () => {
+test('P2b undo all: the merged card is back in the book (it never left Notes) with its text, titles and places as before, the new card parked, nothing lost', async () => {
   const { r, requests } = await undoRig();
   const s1 = await r.state();
   const created = s1.order[2];
-  const archivePath = s1.structureEdit.archived[r.nodes[2].id];
-  const archivedDetail = (await r.repo.readNote(archivePath)).detail;
+  const archivedDetail = (await r.repo.readNote(r.nodes[2].path)).detail;
   requests.card.length = 0;
   let hold = defer();
   await r.runs.undoStructureEdit(r.mapPath, 'all');
@@ -5318,7 +5242,7 @@ test('P2b undo all: the merged card is back in Notes with its text, titles and p
   const map = await mapNow(r);
   const bNode = map.nodes.find(n => n.id === r.nodes[2].id);
   assert.match(bNode.path, /\/Notes\//);
-  assert.ok(!r.contents.has(archivePath), 'the archived note moved out of Archive');
+  assert.equal(bNode.path, r.nodes[2].path, 'the merged card never left its note');
   assert.equal((await r.repo.readNote(bNode.path)).detail, archivedDetail, 'the text did not change');
   assert.equal((await r.repo.readNote(bNode.path)).title, 'SecretTitleB');
   assert.equal((await r.repo.readNote(map.nodes.find(n => n.id === r.nodes[1].id).path)).title, 'SecretTitleA', 'the rename was undone');
@@ -5389,10 +5313,9 @@ test('P2b undo is refused while a drive of the map runs', async () => {
   gate.resolve(); await started.catch(() => undefined); await settle();
 });
 
-test('P2b a parked note that is gone: the whole undo is refused and nothing moves', async () => {
+test('P2b a left-out card that is gone from the map: the whole undo is refused and nothing moves', async () => {
   const { r } = await undoRig();
-  const s1 = await r.state();
-  r.contents.delete(s1.structureEdit.archived[r.nodes[2].id]);
+  await r.repo.updateMap(r.mapPath, d => { d.nodes = d.nodes.filter(n => n.id !== r.nodes[2].id); });
   const mapBefore = r.mapRaw();
   const notesBefore = [...r.contents.keys()].sort();
   assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, 'all')), 'missing');
@@ -5493,7 +5416,8 @@ test('P2b undo closure: moving the only section out of a chapter, then removing 
   ]);
   await r.runs.start(r.mapPath);
   assert.equal((await r.state()).structureEdit.applied.length, 2);
-  assert.ok(!(await idsNow(r)).includes(r.nodes[1].id));
+  assert.ok(!(await r.state()).order.includes(r.nodes[1].id), 'the emptied chapter is out of the book');
+  assert.ok((await idsNow(r)).includes(r.nodes[1].id), 'but still on the map');
   await r.runs.undoStructureEdit(r.mapPath, ['o1']); await settle();
   const s = await r.state();
   same(s.structureEdit.undone.slice().sort(), ['o1', 'o2']);
@@ -5592,7 +5516,7 @@ const CHAT_OPS = r => [
   { id: 'c2', kind: 'remove', card: r.nodes[2].id, reason: 'not needed' }
 ];
 
-test('chat structure edit: ops appended, deleted note archived, new card planned, neighbours rewritten, back at gate1 without the editor pass; undo all restores', async () => {
+test('chat structure edit: ops appended, deleted card left out (not archived), new card planned, neighbours rewritten, back at gate1 without the editor pass; undo all restores', async () => {
   const { r, requests } = await chatRig();
   const original = (await treeOf(r)).nodes;
   const bPath = r.nodes[2].path;
@@ -5611,10 +5535,9 @@ test('chat structure edit: ops appended, deleted note archived, new card planned
   const created = s.order[2];
   assert.equal(nodes[2].title, 'ChatChapter');
   same(requests.card.map(q => q.card.id), [created], 'only the new card is planned');
-  const archived = s.structureEdit.archived[r.nodes[2].id];
-  assert.match(archived, /\/Archive\//);
-  assert.ok(!r.contents.has(bPath)); assert.match(r.contents.get(archived), /title: SecretTitleB/);
-  assert.ok(r.contents.get(archived).includes(bRaw.slice(bRaw.indexOf('\n---\n') + 5)), 'its text is kept');
+  assert.equal(s.structureEdit.archived[r.nodes[2].id], undefined, 'the removed card is not archived');
+  same(Object.keys(s.leftOut), [r.nodes[2].id]);
+  assert.equal(r.contents.get(bPath), bRaw.replace(/^pipeline-stage: .*\n/m, ''), 'its note is still in Notes; only the run\'s own stage field is gone');
   await r.runs.undoStructureEdit(r.mapPath, 'all');
   await settle();
   const back = await treeOf(r);
@@ -6770,8 +6693,8 @@ test('token limit: a new run takes the root card\'s tokenLimit, else the automat
   assert.equal((await startWith({}, 1_000_000)).state.budget.tokenLimit, 1_000_000, 'even below the estimate: the owner decides');
   const titles = Array.from({ length: 20 }, (_, i) => `T${i}`);
   const big = (await startWith({ titles }, undefined)).state.budget;
-  assert.equal(big.limit, Math.ceil(1.5 * 500), '20 cards: the call cap is 1.5 times the estimate (416 calls with the read-throughs plus a fifth for retries = 500)');
-  assert.equal(big.tokenLimit, 500 * 35_000, '20 cards: the automatic token limit is the estimate itself (retries are already in it)');
+  assert.equal(big.limit, Math.ceil(1.5 * 452), '20 cards: the call cap is 1.5 times the estimate (376 calls with the read-throughs plus a fifth for retries = 452)');
+  assert.equal(big.tokenLimit, 452 * 35_000, '20 cards: the automatic token limit is the estimate itself (retries are already in it)');
   assert.equal((await startWith({ titles }, 100_000_000)).state.budget.tokenLimit, 100_000_000);
   // The limit is stored in the run: changing the setting later is not re-read.
   typed.r.ports.readCard = async path => ({ ...(await typed.base(path)), tokenLimit: 999_000_000 });
@@ -6869,15 +6792,15 @@ test('auto resume: a stop removes the entry; a stopped, budget- or failure-pause
 
 // ---- T2 (book-chapter-scope): a chapter page's own length range, and the author's chapter group ----
 const SCOPED = { card: request => ({ covers: `covers of ${request.card.title}`, points: [`${request.card.title} a`, `${request.card.title} b`, `${request.card.title} c`], owns: [`${request.card.title} own material`], leaves: [], entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }] }) };
-const pageRig = async (script, seen) => {
+const pageRig = async (script, seen, size = 800) => {
   const r = await lenRig({ nested: true, titles: ['PageRoot', 'PageChap', 'PageSec'], script });
-  r.script.author = async input => { seen.push(input); return lengthAuthor(r, [], 800, 800)(input); };
+  r.script.author = async input => { seen.push(input); return lengthAuthor(r, [], size, size)(input); };
   return r;
 };
 
-test('T2 chapter page: a chapter with sections and a plan with scope lines is held to 600-1000 字, and its author gets the page group', async () => {
+test('T2 chapter page: a chapter with sections and a plan with scope lines has a ceiling of 1000 字 (the owner\'s 5000 does not apply to it), and its author gets the page group', async () => {
   const seen = [];
-  const r = await pageRig(SCOPED, seen);
+  const r = await pageRig(SCOPED, seen, 1300);
   await r.repo.writeBookSettings(r.nodes[0].path, { length: '每章 3000–5000 字' });
   await r.runs.start(r.mapPath);
   await confirmDone(r.runs, r.mapPath);
@@ -6888,20 +6811,20 @@ test('T2 chapter page: a chapter with sections and a plan with scope lines is he
   same(page.group.sections.map(s => s.title), ['PageSec']);
   assert.equal(section.group.sections[0].current, true);
   assert.equal(section.group.page.title, 'PageChap');
-  assert.equal((await r.note(1)).pipelineIssue ?? '', '', 'an 800-character chapter page is inside the page range');
-  assert.match((await r.note(2)).pipelineIssue ?? '', /length unmet/, 'a section keeps the owner range (3000-5000): 800 is too short');
+  assert.match((await r.note(1)).pipelineIssue ?? '', /length unmet: length:over:\d+:\d+-1000:字/, 'a 1300-character chapter page is over its 1000 ceiling (a hint)');
+  assert.equal((await r.note(2)).pipelineIssue ?? '', '', 'a section keeps the owner maximum (5000): 1300 is far inside it');
   assert.equal(seen.find(input => input.nodeId === r.nodes[0].id).group, undefined, 'the root is no chapter group');
 });
 
-test('T2 old plan: a chapter with sections whose plan has no 負責 line keeps the owner length and the old prompt (no group)', async () => {
+test('T2 old plan: a chapter with sections whose plan has no 負責 line keeps the owner maximum and the old prompt (no group)', async () => {
   const seen = [];
-  const r = await pageRig({}, seen);
+  const r = await pageRig({}, seen, 1300);
   await r.repo.writeBookSettings(r.nodes[0].path, { length: '每章 3000–5000 字' });
   await r.runs.start(r.mapPath);
   await confirmDone(r.runs, r.mapPath);
   const page = seen.find(input => input.nodeId === r.nodes[1].id);
   assert.equal(page.group, undefined);
-  assert.match((await r.note(1)).pipelineIssue ?? '', /length unmet/, 'the old chapter page is still held to the owner 3000-5000');
+  assert.equal((await r.note(1)).pipelineIssue ?? '', '', 'the old chapter page keeps the owner maximum 5000: 1300 is no issue (no 1000 page ceiling)');
 });
 
 // ---- T4b (book-chapter-scope): the chapter read-through in the run ----
@@ -7189,3 +7112,1521 @@ test('unload resume: a step that failed on its own keeps the old rules (three at
   assert.equal(stageOf(r.raw(1)), 'needs-review');
   assert.equal((await r.note(1)).pipelineIssue, 'write failed: failed');
 });
+
+// ---- leaving cards out of the book never moves them (packet 2b): the structure change is written to the map and undone without loss ----
+/** A rig of `parents.length` cards (`parents[i]` = index of card i's parent, null for the root); the global plan carries `structure(r)`. */
+const leftRig = async (parents, structure, over = {}) => {
+  const holder = {};
+  const out = await structureRig(structure, {
+    ...over,
+    titles: parents.map((_, i) => (i ? `Card${i}` : 'SecretRootTitle')),
+    script: { global: () => ({ ...planRoles(holder.r, parents.map((_, i) => (i ? 'body' : 'intro'))), structure: structure(holder.r) }) }
+  });
+  holder.r = out.r;
+  await out.r.repo.updateMap(out.r.mapPath, d => parents.forEach((p, i) => {
+    const node = d.nodes.find(x => x.id === out.r.nodes[i].id);
+    node.parentId = p === null ? null : out.r.nodes[p].id; node.x = 0; node.y = i * 100;
+  }));
+  return out;
+};
+const TREE = [null, 0, 1, 1, 0, 0]; // root; ch1 with sections s1, s2; ch2; ch3
+const shapeOf = async r => { const m = await mapNow(r); return { ids: m.nodes.map(n => n.id).sort(), parents: Object.fromEntries(m.nodes.map(n => [n.id, n.parentId ?? null])), reading: bookReadingOrder(m) }; };
+const rawsOf = (r, idx) => idx.map(i => r.contents.get(r.nodes[i].path));
+const REMOVE_CH1 = r => [{ id: 'o1', kind: 'remove', card: r.nodes[1].id, reason: 'x' }];
+const MERGE_CH1 = r => [{ id: 'o1', kind: 'merge', card: r.nodes[1].id, into: r.nodes[4].id, reason: 'x' }];
+/** The works the structure port is given; `works.raws` is the notes of cards 1-3 as the first call found them. */
+const spyPort = r => {
+  const works = [];
+  const port = r.ports.editBookStructure;
+  r.ports.editBookStructure = (mapPath, work) => { if (!works.length) works.raws = rawsOf(r, [1, 2, 3]); works.push(work); return port(mapPath, work); };
+  r.runs.ports = r.ports;
+  return works;
+};
+
+for (const [name, mk, into] of [['remove', REMOVE_CH1, false], ['merge', MERGE_CH1, true]]) {
+  test(`P2b ${name} a chapter with sections: nothing moves, the run records it in leftOut; a reload and undo give back ids, parents, sibling order and notes`, async () => {
+    const { r } = await leftRig(TREE, mk);
+    const works = spyPort(r);
+    const original = await shapeOf(r);
+    const gone = [1, 2, 3];
+    await r.runs.start(r.mapPath); await settle();
+    let s = await r.state();
+    assert.equal(s.phase, 'gate1'); assert.equal(s.status, 'running');
+    same(Object.keys(s.leftOut).sort(), gone.map(i => r.nodes[i].id).sort());
+    for (const i of gone) same(s.leftOut[r.nodes[i].id], into ? { into: r.nodes[4].id } : {});
+    same(s.order, [r.nodes[0].id, r.nodes[4].id, r.nodes[5].id]);
+    same(await shapeOf(r), original, 'the map has the same cards, parents and order');
+    assert.equal(s.accepted.length, 6, 'the run accepts every card of the map');
+    same(rawsOf(r, gone), works.raws, 'the notes of the left-out cards are byte for byte as they were');
+    assert.ok(works.length && works.every(w => w.archive.length === 0 && w.restore.length === 0), 'no card was sent to the archive');
+    assert.ok(![...r.contents.keys()].some(k => /\/Archive\//.test(k)), 'nothing is in Archive');
+    assert.equal(s.structureEdit.archived && Object.keys(s.structureEdit.archived).length, 0);
+    // A reload: another runner reads the saved run and undoes it.
+    const again = newRunner(r);
+    await again.undoStructureEdit(r.mapPath, 'all');
+    await settle();
+    s = await r.state();
+    same(await shapeOf(r), original, 'ids, parents and sibling order are as before the edit');
+    same(s.order, original.reading);
+    assert.equal(s.leftOut, undefined, 'nothing is left out any more');
+    for (const i of gone) assert.equal((await r.repo.readNote(r.nodes[i].path)).title, `Card${i}`);
+    same(await shapeOf(r), original);
+    assert.ok(![...r.contents.keys()].some(k => /\/Archive\//.test(k)));
+    for (const w of works) assert.equal(w.archive.length, 0, 'the undo parked nothing either');
+    same(mapDifference(s, bookReadingOrder(await mapNow(r))), { added: [], missing: [] });
+  });
+}
+
+test('P2b after a removal the run does not pause as "map changed", and a card really added to the map still does', async () => {
+  const { r } = await leftRig(TREE, REMOVE_CH1);
+  await r.runs.start(r.mapPath); await settle();
+  assert.ok(!r.stat.logs.some(l => /map_changed/.test(l)));
+  await r.runs.confirmGate1(r.mapPath); await finished(r);
+  let s = await r.state();
+  assert.equal(s.phase, 'done'); assert.equal(s.status, 'running'); assert.notEqual(s.pauseReason, 'map');
+  assert.equal(r.stat.author.length, 3, 'only the three cards in the book are written');
+  assert.ok(![1, 2, 3].some(i => r.stat.author.includes(r.nodes[i].id)), 'a left-out card is not written');
+  // Another run: a card added by hand after the removal is still seen.
+  const second = await leftRig(TREE, REMOVE_CH1);
+  await second.r.runs.start(second.r.mapPath); await settle();
+  const fresh = await addCard(second.r, 'SecretTitleNew');
+  await second.r.runs.confirmGate1(second.r.mapPath); await finished(second.r);
+  s = await second.r.state();
+  assert.equal(s.status, 'stopped'); assert.equal(s.pauseReason, 'map');
+  same(s.changed.added, [fresh.id]); same(s.changed.missing, []);
+});
+
+test('P2b a failed transaction, or a map that changes meanwhile: zero writes', async () => {
+  // The transaction fails.
+  let throws = 1;
+  const wrap = repo => new Proxy(repo, { get: (t, k, rcv) => k === 'saveMap' ? (...a) => { if (throws-- > 0) throw new Error('disk'); return t.saveMap(...a); } : typeof t[k] === 'function' ? t[k].bind(t) : Reflect.get(t, k, rcv) });
+  const failing = await leftRig(TREE, REMOVE_CH1, { wrap });
+  const failingShape = await shapeOf(failing.r);
+  await failing.r.runs.start(failing.r.mapPath); await settle();
+  let s = await failing.r.state();
+  assert.equal(s.leftOut, undefined); assert.equal(s.structureEdit, undefined);
+  assert.ok(failing.r.stat.logs.some(l => /structure_failed/.test(l)));
+  assert.equal(s.order.length, 6, 'the run goes on with the old structure');
+  same(await shapeOf(failing.r), failingShape, 'the map is as before');
+  assert.ok(![...failing.r.contents.keys()].some(k => /\/Archive\//.test(k)));
+  // The map changes while the transaction starts: a card the run does not know.
+  const holder = {};
+  const meanwhile = await leftRig(TREE, REMOVE_CH1);
+  const meanwhileParents = (await mapNow(meanwhile.r)).nodes.map(n => n.parentId ?? null).sort();
+  const real = meanwhile.r.ports.editBookStructure;
+  meanwhile.r.ports.editBookStructure = async (mapPath, work) => { holder.card = await addCard(meanwhile.r, 'SecretTitleLate'); return real(mapPath, work); };
+  meanwhile.r.runs.ports = meanwhile.r.ports;
+  await meanwhile.r.runs.start(meanwhile.r.mapPath); await settle();
+  s = await meanwhile.r.state();
+  assert.equal(s.leftOut, undefined, 'nothing was recorded');
+  assert.equal((await mapNow(meanwhile.r)).nodes.length, 7, 'the map has exactly the original cards and the late one');
+  same((await mapNow(meanwhile.r)).nodes.filter(n => n.id !== holder.card.id).map(n => n.parentId ?? null).sort(), meanwhileParents);
+  assert.ok(![...meanwhile.r.contents.keys()].some(k => /\/Archive\//.test(k)));
+  assert.ok(meanwhile.r.stat.logs.some(l => /structure_failed/.test(l)));
+  for (const i of [1, 2, 3]) assert.ok(meanwhile.r.contents.has(meanwhile.r.nodes[i].path));
+});
+
+test('P2b more than six removals in one go work', async () => {
+  const parents = [null, ...Array.from({ length: 9 }, () => 0)];
+  const ops = r => Array.from({ length: 8 }, (_, k) => ({ id: `o${k + 1}`, kind: 'remove', card: r.nodes[k + 2].id, reason: 'x' }));
+  const { r } = await leftRig(parents, ops);
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.equal(s.structureEdit.applied.length, 8);
+  assert.equal(Object.keys(s.leftOut).length, 8);
+  same(s.order, [r.nodes[0].id, r.nodes[1].id]);
+  assert.equal((await mapNow(r)).nodes.length, 10);
+  assert.notEqual(s.status, 'paused');
+});
+
+test('P2b a card the owner moved under a left-out card keeps its own parent on the map through the next edit', async () => {
+  const { r } = await leftRig([null, 0, 0, 0], REMOVE_CH1);
+  await r.runs.start(r.mapPath); await settle();
+  // The owner drags card 2 under the left-out card 1 (the map still holds every card).
+  await r.repo.updateMap(r.mapPath, d => { d.nodes.find(n => n.id === r.nodes[2].id).parentId = r.nodes[1].id; });
+  const s = await r.state();
+  const root = r.nodes[0].id;
+  const nodes = [];
+  for (const id of s.order) nodes.push({ id, parentId: id === root ? null : root, title: (await r.repo.readNote((await mapNow(r)).nodes.find(n => n.id === id).path)).title });
+  const out = await r.runs.editStructureAtReview(r.mapPath, [{ id: 'c1', kind: 'rename', card: r.nodes[3].id, title: 'Renamed3', reason: 'x' }], { runId: s.runId, phaseStartedAt: s.phaseStartedAt, nodes }, 'line');
+  await settle();
+  same(out.applied, ['c1']);
+  const map = await mapNow(r);
+  assert.equal(map.nodes.find(n => n.id === r.nodes[2].id).parentId, r.nodes[1].id, 'it still hangs under the left-out card');
+  assert.equal(map.nodes.find(n => n.id === r.nodes[1].id).parentId, root);
+  assert.ok((await r.state()).leftOut[r.nodes[1].id]);
+  same(mapDifference(await r.state(), bookReadingOrder(map)), { added: [], missing: [] });
+});
+
+test('P2b old runs: one without `accepted` and one with cards already in structureEdit.archived open, continue and undo as before', async () => {
+  // Without `accepted`.
+  const { r } = await undoRig();
+  await r.repo.updateMap(r.mapPath, d => { delete d.bookPipeline.accepted; });
+  await newRunner(r).undoStructureEdit(r.mapPath, ['o2']); await settle();
+  let s = await r.state();
+  same(s.structureEdit.undone, ['o2']);
+  same((await idsNow(r)).sort(), [...s.order, r.nodes[2].id].sort());
+  // With a card parked in Archive by the older rule.
+  const old = await structureRig(() => []);
+  await old.r.runs.start(old.r.mapPath); await settle();
+  const b = old.r.nodes[2];
+  const bRawBefore = old.r.contents.get(b.path);
+  const doc = await mapNow(old.r);
+  const parked = {};
+  const work = { create: [], archive: [{ id: b.id, path: b.path }], restore: [], rename: [], edit: (map, tools) => { parked[b.id] = tools.pathOf(b.path); map.nodes = map.nodes.filter(n => n.id !== b.id); } };
+  const result = await old.r.ports.editBookStructure(old.r.mapPath, work);
+  assert.equal(result.ok, true);
+  const nodesBefore = doc.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null, title: TITLES[old.r.nodes.findIndex(x => x.id === n.id)] }));
+  await old.r.repo.updateMap(old.r.mapPath, d => {
+    const bp = d.bookPipeline;
+    bp.order = bp.order.filter(id => id !== b.id); bp.accepted = [...bp.order]; delete bp.chapters[b.id];
+    bp.structureEdit = { runId: bp.runId, rejected: [], before: { rootId: old.r.nodes[0].id, nodes: nodesBefore }, applied: [{ id: 'o1', op: { id: 'o1', kind: 'remove', card: b.id, reason: 'x' }, before: { parent: old.r.nodes[0].id, after: old.r.nodes[1].id, title: 'SecretTitleB' } }], archived: { [b.id]: parked[b.id] } };
+  });
+  s = await old.r.state();
+  assert.equal(s.leftOut, undefined);
+  await newRunner(old.r).undoStructureEdit(old.r.mapPath, 'all'); await settle();
+  s = await old.r.state();
+  same(s.structureEdit.undone, ['o1']);
+  assert.equal(s.structureEdit.archived[b.id], undefined);
+  same(s.order, old.r.nodes.map(n => n.id));
+  assert.ok(old.r.contents.has(b.path) || (await mapNow(old.r)).nodes.some(n => n.id === b.id));
+  assert.equal(s.leftOut, undefined);
+  void bRawBefore;
+});
+
+// ---- the reading time decides the size of the book: fit at the plan, change of length at the gate (packet 2c) ----------------------
+const LPLAN = S.load('core/book-pipeline/length-plan.ts');
+const LSUM = S.load('core/book-pipeline/length-summary.ts');
+const { bookParentOf } = S.load('core/book-pipeline/structure-edit.ts');
+/** 3 chapters with 5 sections each, then 5 chapters without sections: root + 23 = 24 cards. */
+const PARENTS24 = (() => { const p = [null]; for (let c = 0; c < 3; c++) { const at = p.length; p.push(0); for (let k = 0; k < 5; k++) p.push(at); } for (let k = 0; k < 5; k++) p.push(0); return p; })();
+/** A `leftRig` whose root note asks for `minutes` of reading. */
+const lengthRig = async (parents, minutes, structure = () => [], over = {}) => {
+  const out = await leftRig(parents, structure, over);
+  const base = out.r.ports.readCard;
+  out.r.ports.readCard = async path => { const card = await base(path); return path === out.r.nodes[0].path ? { ...card, readingMinutes: minutes } : card; };
+  out.r.runs.ports = out.r.ports;
+  return out;
+};
+const mapParent = map => { const by = new Map(map.nodes.map(n => [n.id, n.parentId ?? null])); return id => by.get(id); };
+/** The ceilings of the cards the run keeps, and which of them carry the text. */
+const keptCeilings = async r => {
+  const s = await r.state(); const map = await mapNow(r);
+  const root = s.order[0]; const parent = bookParentOf(s.order, mapParent(map), root);
+  const nodes = s.order.map(id => ({ id, parentId: id === root ? null : parent(id), title: id }));
+  const shape = LPLAN.lengthShapeOf(nodes, root);
+  return { s, shape, ceilings: LPLAN.cardCeilings({ total: s.lengthPlan.total, unit: s.lengthPlan.unit, weights: s.lengthPlan.weights }, shape), leaves: LPLAN.leafCards(shape) };
+};
+const untilQuiet = async r => { while (r.runs.isRunning(r.mapPath)) await tick(); await settle(); };
+
+test('P2c a 24-card map at 30 minutes reaches the gate: every leaf has at least the floor, the ceilings stay within the total, the map keeps every card, op ids start with r0-', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await settle();
+  const { s, ceilings, leaves } = await keptCeilings(r);
+  assert.equal(s.phase, 'gate1'); assert.equal(s.status, 'running');
+  assert.deepEqual([s.lengthPlan.minutes, s.lengthPlan.total, s.lengthPlan.round], [30, 7500, 0]);
+  assert.ok(Object.keys(s.leftOut).length > 0 && s.order.length < 24, 'cards that do not fit are left out');
+  assert.equal((await mapNow(r)).nodes.length, 24, 'the map keeps every card');
+  assert.ok(leaves.length > 0 && leaves.every(id => ceilings[id] >= LPLAN.cardFloor('字')), `every leaf at or above the floor: ${JSON.stringify(ceilings)}`);
+  assert.ok(Object.values(ceilings).reduce((a, b) => a + b, 0) <= 7500, 'the ceilings stay within the total');
+  assert.ok(s.structureEdit.applied.length > 0 && s.structureEdit.applied.every(a => /^r0-fit-\d+$/.test(a.id) && a.op.kind === 'remove' && /^program:/.test(a.op.reason)));
+  assert.equal(s.structureEdit.round, 0);
+  assert.ok(!r.stat.logs.some(l => /map_changed/.test(l)));
+});
+
+test('P2c the editor\'s own cuts and the fit are one change: editor ops keep their place with the r0- prefix, the fit builds on them', async () => {
+  const { r } = await lengthRig(PARENTS24, 30, rr => [{ id: 'o1', kind: 'remove', card: rr.nodes[20].id, reason: 'thin' }]);
+  const works = spyPort(r);
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.equal(works.length, 1, 'one structure change');
+  const ids = s.structureEdit.applied.map(a => a.id);
+  assert.equal(ids[0], 'r0-o1'); assert.ok(ids.slice(1).every(id => id.startsWith('r0-fit-')) && ids.length > 1);
+  assert.ok(s.leftOut[r.nodes[20].id]);
+});
+
+test('P2c a run without a length plan is as before: no fit, plain op ids, no round', async () => {
+  const { r } = await leftRig(PARENTS24, rr => [{ id: 'o1', kind: 'remove', card: rr.nodes[20].id, reason: 'thin' }]);
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.equal(s.lengthPlan, undefined);
+  same(s.structureEdit.applied.map(a => a.id), ['o1']);
+  assert.equal(s.structureEdit.round, undefined);
+  same(Object.keys(s.leftOut), [r.nodes[20].id]);
+});
+
+test('P2c the closing card and a locked card are never left out by the fit', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  const last = r.nodes[23].id;
+  const base = r.script.global;
+  r.script.global = (...a) => ({ ...base(...a), cards: base(...a).cards.map(c => c.id === last ? { ...c, role: 'closing' } : c) });
+  const lockedId = r.nodes[2].id;
+  await r.repo.updateNoteRawGuarded?.(r.nodes[2].path, raw => raw, {}).catch(() => undefined);
+  await r.repo.updateMap(r.mapPath, () => undefined);
+  const lockedRaw = r.contents.get(r.nodes[2].path);
+  r.contents.set(r.nodes[2].path, lockedRaw.replace(/^---\n/, '---\nai-locked: true\n'));
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.ok(s.order.includes(last), 'the closing card stays');
+  assert.ok(!s.leftOut[last] && !s.leftOut[lockedId], 'neither the closing nor the locked card is left out');
+});
+
+test('P2c the length summary: kept, left out with their sections and codes, merged with their target; after an undo', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await settle();
+  let s = await r.state(); let map = await mapNow(r);
+  let sum = LSUM.lengthSummary(s, mapParent(map));
+  assert.equal(sum.requestedMinutes, 30); assert.equal(sum.plannedMinutes, undefined);
+  assert.ok(sum.expectedMinutes >= 1 && sum.expectedMinutes <= 30);
+  assert.equal(sum.kept.length, s.order.length);
+  assert.ok(sum.kept.every(k => k.title && k.minutes >= 1));
+  assert.equal(sum.merged.length, 0);
+  assert.equal(sum.leftOut.length, s.structureEdit.applied.length);
+  assert.ok(sum.leftOut.every(l => l.opId.startsWith('r0-fit-') && l.reason === '' && /^fit_(section|chapter)$/.test(l.reasonCode)));
+  assert.ok(sum.leftOut.some(l => l.reasonCode === 'fit_chapter' ? l.sections >= 0 : true));
+  // An undo of one of the program's ops: it leaves the list and the card is back among the kept.
+  const one = s.structureEdit.applied[0];
+  await r.runs.undoStructureEdit(r.mapPath, [one.id]); await settle();
+  s = await r.state(); map = await mapNow(r);
+  sum = LSUM.lengthSummary(s, mapParent(map));
+  assert.ok(!sum.leftOut.some(l => l.opId === one.id));
+  assert.ok(sum.kept.some(k => k.id === one.op.card));
+});
+
+test('P2c the length summary: merged cards name their target and reason; a thin plan names the shorter time; cards put back beyond the time raise the total at the floor', async () => {
+  const { r } = await lengthRig(TREE, 30, rr => [{ id: 'o1', kind: 'merge', card: rr.nodes[4].id, into: rr.nodes[5].id, reason: 'same ground' }], {});
+  await r.runs.start(r.mapPath); await settle();
+  let s = await r.state(); const map = await mapNow(r);
+  s = { ...s, lengthPlan: { ...s.lengthPlan, planned: 20 } };
+  const sum = LSUM.lengthSummary(s, mapParent(map));
+  assert.equal(sum.plannedMinutes, 20); assert.equal(sum.requestedMinutes, 30);
+  assert.ok(sum.merged.some(m => m.id === r.nodes[4].id && m.intoId === r.nodes[5].id && m.intoTitle === 'Card5' && m.reason === 'same ground' && m.opId === 'r0-o1' && m.reasonCode === undefined));
+  // Many leaves, a short time: the total is the floor of every leaf, not the time.
+  const crowded = { ...s, leftOut: undefined, structureEdit: undefined, order: r.nodes.map(n => n.id), lengthPlan: { ...s.lengthPlan, minutes: 10, planned: undefined } };
+  const wide = LSUM.lengthSummary({ ...crowded, chapters: Object.fromEntries(r.nodes.map(n => [n.id, { title: n.id, path: n.path }])) }, mapParent(map));
+  assert.ok(wide.expectedMinutes > 10, 'the total rises above the asked time');
+  assert.ok(wide.expectedMinutes >= 11, 'four leaves at the floor are 2,800 字');
+  assert.equal(LSUM.lengthSummary({ ...s, lengthPlan: undefined }, mapParent(map)), undefined);
+});
+
+test('P2c an older run (gate 1 with archived cards, no length plan) still opens and undoes as before', async () => {
+  const { r } = await undoRig();
+  const s = await r.state();
+  assert.equal(s.lengthPlan, undefined);
+  await newRunner(r).undoStructureEdit(r.mapPath, 'all'); await settle();
+  assert.equal((await r.state()).structureEdit.round, undefined);
+});
+
+// ---- packet 3: the whole-book plan decides weights and the time the material carries; the card plans get a ceiling and a point range ----
+/** A `lengthRig` whose whole-book reply also gives `weights` (card index -> weight) and `minutes`; `again` is used from the second plan on. */
+const decidedRig = async (parents, asked, weights, minutes, again) => {
+  const out = await lengthRig(parents, asked);
+  const base = out.r.script.global;
+  const answer = (w, m) => (request, n) => { const x = base(request, n); return { ...x, cards: x.cards.map((c, i) => (w && w[i] !== undefined ? { ...c, weight: w[i] } : c)), ...(m === undefined ? {} : { minutes: m }) }; };
+  const first = answer(weights, minutes); const second = again ? answer(again.weights, again.minutes) : first;
+  out.r.script.global = (request, n) => (n === 1 ? first : second)(request, n);
+  return out;
+};
+
+test('P3 the weights of the reply are stored, reach the ceilings, and a heavy card has more room than a light one', async () => {
+  const { r } = await decidedRig(PARENTS24, 180, { 19: 3, 22: 1 });
+  await r.runs.start(r.mapPath); await settle();
+  const { s, ceilings } = await keptCeilings(r);
+  assert.equal(s.lengthPlan.weights[r.nodes[19].id], 3); assert.equal(s.lengthPlan.weights[r.nodes[22].id], 1);
+  assert.equal(s.lengthPlan.planned, undefined, 'no shorter time was named'); assert.equal(s.lengthPlan.total, 45000);
+  assert.ok(s.order.includes(r.nodes[19].id) && s.order.includes(r.nodes[22].id));
+  assert.ok(ceilings[r.nodes[19].id] > ceilings[r.nodes[22].id], `heavy ${ceilings[r.nodes[19].id]} over light ${ceilings[r.nodes[22].id]}`);
+});
+
+test('P3 a card the reply gave no weight is not stored; a run whose reply has no weights keeps an empty weight map', async () => {
+  const { r } = await decidedRig(PARENTS24, 180, { 3: 2 });
+  await r.runs.start(r.mapPath); await settle();
+  const w = (await r.state()).lengthPlan.weights;
+  assert.deepEqual(plain(w), { [r.nodes[3].id]: 2 });
+  const plainRun = await decidedRig(PARENTS24, 180, undefined, undefined);
+  await plainRun.r.runs.start(plainRun.r.mapPath); await settle();
+  assert.deepEqual(plain((await plainRun.r.state()).lengthPlan.weights), {});
+});
+
+test('P3 weights reach the fit: the card that weighs 1 is left out first when the book has to shrink', async () => {
+  const weights = Object.fromEntries(PARENTS24.map((_, i) => [i, 3])); weights[20] = 1;
+  const { r } = await decidedRig(PARENTS24, 30, weights);
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.ok(s.leftOut[r.nodes[20].id], 'the light chapter is cut');
+  const cut = Object.keys(s.leftOut);
+  const plainRun = await lengthRig(PARENTS24, 30);
+  await plainRun.r.runs.start(plainRun.r.mapPath); await settle();
+  assert.notDeepEqual(cut.sort(), Object.keys((await plainRun.r.state()).leftOut).sort(), 'the weights change what is cut');
+});
+
+test('P3 minutes below the request set `planned` and a smaller total: fewer or smaller cards; minutes at or above the request set nothing', async () => {
+  const full = await decidedRig(PARENTS24, 120, undefined, undefined);
+  await full.r.runs.start(full.r.mapPath); await settle();
+  const a = await keptCeilings(full.r);
+  const short = await decidedRig(PARENTS24, 120, undefined, 30);
+  await short.r.runs.start(short.r.mapPath); await settle();
+  const b = await keptCeilings(short.r);
+  assert.equal(b.s.lengthPlan.planned, 30); assert.equal(b.s.lengthPlan.minutes, 120);
+  assert.equal(b.s.lengthPlan.total, LPLAN.lengthTotal(30, '字')); assert.ok(b.s.lengthPlan.total < a.s.lengthPlan.total);
+  const sum = o => Object.values(o.ceilings).reduce((x, y) => x + y, 0);
+  assert.ok(b.s.order.length < a.s.order.length || sum(b) < sum(a), 'fewer cards or smaller ones');
+  assert.equal(a.s.lengthPlan.planned, undefined);
+  for (const m of [120, 600]) {
+    const same2 = await decidedRig(PARENTS24, 120, undefined, m);
+    await same2.r.runs.start(same2.r.mapPath); await settle();
+    const c = (await same2.r.state()).lengthPlan;
+    assert.equal(c.planned, undefined, `minutes ${m} is not shorter`); assert.equal(c.total, 30000);
+  }
+});
+
+test('P3 a whole-book reply of an older round stores nothing (the plan made again for the new round decides)', async () => {
+  const { r } = await decidedRig(PARENTS24, 120, { 5: 3 }, 30, { weights: undefined, minutes: undefined });
+  const reply = r.script.global;
+  r.script.global = async (request, n) => {
+    // The length changes while the first plan is being made: the reply that comes back belongs to the older round.
+    if (n === 1) {
+      const { store } = [...r.runs.drives.values()][0];
+      await store.commit(state => ({ state: { ...state, lengthPlan: { ...state.lengthPlan, round: state.lengthPlan.round + 1 }, revision: state.revision + 1 }, accepted: true }));
+    }
+    return reply(request, n);
+  };
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.equal(s.lengthPlan.planned, undefined, 'the old reply\'s 30 minutes were not kept');
+  assert.deepEqual(plain(s.lengthPlan.weights), {}, 'its weights were not kept');
+  assert.equal(s.lengthPlan.total, 30000);
+});
+
+test('P3 every card plan is asked with its ceiling (the one the plan keeps), the plan edit with the point range of its card; a run without a length plan has neither', async () => {
+  const seen = [];
+  const { r } = await decidedRig(PARENTS24, 180, { 19: 3, 22: 1 });
+  const card = r.script.card;
+  r.script.card = (request, n) => { seen.push(request); return card(request, n); };
+  await r.runs.start(r.mapPath); await settle();
+  const { ceilings } = await keptCeilings(r);
+  assert.ok(seen.length >= 20);
+  for (const request of seen) assert.deepEqual(plain(request.ceiling), { n: ceilings[request.card.id], unit: '字' }, request.card.id);
+  assert.ok(r.stat.planEdit.length > 0, 'the plan edit ran');
+  for (const request of r.stat.planEdit) for (const c of request.cards) {
+    assert.ok(c.pointsRange && c.pointsRange.min >= 1 && c.pointsRange.max >= c.pointsRange.min, c.id);
+    const page = c.id === r.nodes[0].id || [1, 7, 13].some(i => r.nodes[i].id === c.id); // the preface and a chapter that has sections keep 3 to 6
+    assert.deepEqual(plain(c.pointsRange), plain(LPLAN.pointsRange(ceilings[c.id], '字', page)), `${c.id} index ${r.nodes.findIndex(n => n.id === c.id)} place ${c.place} ceiling ${ceilings[c.id]}`);
+  }
+  const old = await leftRig(PARENTS24, () => []);
+  const oldSeen = []; const oc = old.r.script.card; old.r.script.card = (request, n) => { oldSeen.push(request); return oc(request, n); };
+  await old.r.runs.start(old.r.mapPath); await settle();
+  assert.ok(oldSeen.length > 0 && oldSeen.every(x => x.ceiling === undefined));
+  for (const request of old.r.stat.planEdit) assert.ok(request.cards.every(c => c.pointsRange === undefined));
+});
+
+test('P3 a light card with one point is saved in its Prompt and read back (the text the author and the plan edit read)', async () => {
+  const { r } = await decidedRig(PARENTS24, 180, undefined);
+  const card = r.script.card;
+  r.script.card = (request, n) => ({ ...card(request, n), points: ['the one point'] });
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.equal(s.phase, 'gate1');
+  const leaf = r.nodes[22];
+  const note = await r.repo.readNote(leaf.path);
+  assert.deepEqual(plain(parseCardPoints(note.prompt)), ['the one point']);
+  assert.deepEqual(plain(readBrief(note.prompt).points), ['the one point']);
+  assert.ok(r.stat.planEdit.length > 0 && r.stat.planEdit[0].cards.find(c => c.id === leaf.id).points.length === 1, 'the plan edit is shown the one point');
+});
+
+// ---- Packet 4 point 2: the damage guard (a fix may not delete most of a chapter) at each fix site ----
+const GUARD_LONG = 100;
+const guardAuthor = holder => input => lengthAuthor(holder.r, [], GUARD_LONG, GUARD_LONG)(input);
+test('damage guard, AI chapter fix: a reply that replaces most of the text with a stub is refused and the note stays byte for byte; a small cut is accepted', async () => {
+  for (const [replacement, quote, accepted] of [['X', null, false], ['Body', 'SecretBody', true]]) {
+    let before = '';
+    const holder = {};
+    const r = await aiRig({
+      author: guardAuthor(holder),
+      aiProof: async request => ({ checks: request.title === 'SecretTitleA' ? [problem(request)] : [], prior: [], dropped: {} }),
+      aiFix: async request => { before = holder.r.raw(1); return [{ id: 'P1', quote: quote ?? request.chapters[0].text, replacement }]; }
+    });
+    holder.r = r;
+    await runToEnd(r);
+    if (accepted) {
+      assert.match((await r.note(1)).detail, /Body SecretTitleA/, 'the small cut is applied');
+      assert.doesNotMatch((await r.note(1)).detail, /SecretBody/);
+    } else {
+      assert.ok((await r.note(1)).detail.startsWith(longBody('SecretTitleA', GUARD_LONG)), 'the chapter text is as written');
+      same((await r.state()).aiProof[r.nodes[1].id].open.map(item => item.reason), ['fix_refused_length']);
+      assert.ok(before.includes(longBody('SecretTitleA', GUARD_LONG)));
+    }
+  }
+});
+
+test('damage guard, AI whole-book fix: a reply that replaces most of a chapter with a stub is refused and the note stays byte for byte; a small cut is accepted', async () => {
+  for (const [replacement, quote, accepted] of [['X', null, false], ['Body', 'SecretBody', true]]) {
+    let fixed = false;
+    let before = '';
+    const holder = {};
+    const r = await aiRig({
+      author: guardAuthor(holder),
+      aiBookProof: async request => ({ checks: fixed ? [] : [bookProblem(request, 2, 3)], prior: fixed ? [{ id: 'B1', status: 'resolved' }] : [], dropped: {} }),
+      aiFix: async request => { fixed = true; before = holder.r.raw(2); return [{ id: 'B1', chapter: 2, quote: quote ?? request.chapters[1].text, replacement }]; }
+    });
+    holder.r = r;
+    await runToEnd(r); await settleRuns(r);
+    const detail = (await r.note(2)).detail;
+    if (accepted) assert.match(detail, /Body SecretTitleB/, 'the small cut is applied');
+    else {
+      assert.ok(detail.startsWith(longBody('SecretTitleB', GUARD_LONG)), 'the chapter text is as written');
+      assert.ok(before.includes(longBody('SecretTitleB', GUARD_LONG)));
+    }
+  }
+});
+
+test('damage guard, read-through: a cut that deletes most of a page is refused (the note stays byte for byte); cutting a real repetition from a short page still works', async () => {
+  let holder;
+  let before = '';
+  const refused = await rtRig(async () => { before = holder.raw(1); return [{ id: 'E1', chapter: 1, quote: `${'甲'.repeat(400)}${RT_DUP}`, replacement: '' }]; });
+  holder = refused;
+  await runToEnd(refused);
+  assert.equal(refused.raw(1), before, 'the page is byte for byte');
+  assert.match(readLogs(refused)[0], /applied=0/); assert.match(readLogs(refused)[0], /refused=1/);
+  // The page is 820 characters; the repeated sentence is about 20 of them (2%), far inside the 60% that must stay.
+  const cut = await rtRig(async request => cutDup(request));
+  await runToEnd(cut);
+  assert.doesNotMatch((await cut.note(1)).detail, new RegExp(RT_DUP));
+  assert.match(readLogs(cut)[0], /applied=1/);
+});
+
+// ---- Packet 4 point 3: the word count is a ceiling, never a target ----
+const { needsReviewMustReasonOf } = S.load('core/book-pipeline/open-issues.ts');
+const authorCalls = (r, i) => r.stat.author.filter(id => id === r.nodes[i].id).length;
+/** A proof whose planned-points item (P1) is unmet while `unmet(request, n)` says so (n counts this chapter's proofs). */
+const pointsProof = (title, unmet) => { let n = 0; return async request => {
+  const mine = request.title === title ? ++n : 0;
+  return evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.id === 'P1' && mine && unmet(mine) ? 'unmet' : 'met', note: c.id === 'P1' ? `missing: ${title} b` : 'ok', sources: [] })), request.checklist, ['https://example.org/p']);
+}; };
+
+test('new rule: a short chapter that explains what it planned is complete (a reading-time run too): one author call, no extra call, not needs-review, no issue', async () => {
+  const { r } = await lengthRig([null, 0, 0], 30);
+  r.script.author = lengthAuthor(r, [], 40, 40);
+  await r.runs.start(r.mapPath); await settle();
+  await confirmDone(r.runs, r.mapPath);
+  assert.ok((await r.state()).lengthPlan, 'a run with a reading time');
+  for (const i of [1, 2]) {
+    assert.equal(authorCalls(r, i), 1, `chapter ${i}: no AI call exists only to add length`);
+    assert.equal(stageOf(r.raw(i)), 'checked');
+    assert.equal((await r.note(i)).pipelineIssue ?? '', '');
+  }
+  assert.equal(r.stat.proof.filter(p => p.title === 'Card1').length, 1, 'one proofread, no second one');
+});
+
+test('new rule: a planned point the chapter leaves out (P1) gets the one redo; fixed by it, the chapter is checked', async () => {
+  const r = await rig({ script: { ...SCOPED, proof: pointsProof('SecretTitleA', n => n === 1) } });
+  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
+  assert.ok(r.stat.proof.some(p => p.title === 'SecretTitleA' && p.checklist.some(c => c.id === 'P1')), 'the proofread carries the planned-points item');
+  assert.equal(authorCalls(r, 1), 2, 'the write and one redo');
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  assert.equal(authorCalls(r, 2), 1, 'the other chapter had nothing missing: no redo');
+});
+
+test('new rule: a planned point still missing after the one redo is a must-fix (needs-review, the issue names P1), and no further call is made', async () => {
+  const r = await rig({ script: { ...SCOPED, proof: pointsProof('SecretTitleA', () => true) } });
+  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
+  assert.equal(authorCalls(r, 1), 2, 'the write and one redo only');
+  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  assert.match((await r.note(1)).pipelineIssue, /^proof unmet: .*P1/);
+  assert.equal(needsReviewMustReasonOf((await r.note(1)).pipelineIssue) !== undefined, true, 'the issue is a must-fix, not a hint');
+});
+
+test('new rule: an empty chapter is a must-fix (needs-review, write failed: no_body)', async () => {
+  const r = await rig({ script: { author: async input => {
+    await input.admission.reserve();
+    await r.repo.updateNoteGuarded(input.path, { detail: '   ' }, { authorize: input.authorize, finalize: input.finalize });
+    return { outcome: 'written' };
+  } } });
+  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
+  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  assert.equal((await r.note(1)).pipelineIssue, 'write failed: no_body');
+  assert.equal(needsReviewMustReasonOf('write failed: no_body'), 'no_text', 'the empty-text reason is a must-fix');
+});
+
+test('new rule: in a reading-time run a chapter over 1.2 x its ceiling is shortened once, then only gets a hint; inside 1.2 x or cut to the ceiling it is clean', async () => {
+  // The two chapters of a 30-minute book each have a ceiling of 3375 字 (1.2 x = 4050).
+  const run = async (first, later) => {
+    const { r } = await lengthRig([null, 0, 0], 30);
+    const seen = [];
+    r.script.author = lengthAuthor(r, seen, first, later);
+    await r.runs.start(r.mapPath); await settle();
+    await confirmDone(r.runs, r.mapPath);
+    return { r, redo: seen.filter(([id, instruction]) => id === r.nodes[1].id && instruction !== undefined) };
+  };
+  const still = await run(5000, 3800);
+  assert.equal(still.redo.length, 1, 'shortened once');
+  assert.match(still.redo[0][1], /shorten|Shorten/i);
+  assert.equal(stageOf(still.r.raw(1)), 'checked', 'still over after the one redo: a hint, not needs-review');
+  assert.match((await still.r.note(1)).pipelineIssue, /^length unmet: length:over:\d+:\d+-3375:字:v\d+$/);
+  assert.equal(authorCalls(still.r, 1), 2, 'no second shortening');
+  const cut = await run(5000, 3000);
+  assert.equal(cut.redo.length, 1);
+  assert.equal((await cut.r.note(1)).pipelineIssue ?? '', '', 'cut to the ceiling: clean');
+  const inside = await run(3900, 3900);
+  assert.equal(inside.redo.length, 0, 'over the ceiling but inside 1.2 x: no call');
+  assert.equal(stageOf(inside.r.raw(1)), 'checked');
+});
+
+test('new rule: a saved old run with an under issue opens as a hint, and continuing or opening the finished old book starts no AI call', async () => {
+  const v = pageVault();
+  const r = await aiRig({}, { ports: { writeOpenIssues: v.port } });
+  await finishAi(r);
+  assert.equal((await r.state()).phase, 'done');
+  // An earlier version left this chapter needing review for being too short.
+  await r.repo.writePipelineFields(r.nodes[1].path, { pipelineStage: 'needs-review', pipelineIssue: 'length unmet: length:under:79:100-200:字:v2' });
+  await r.repo.updateMap(r.mapPath, d => { delete d.bookPipeline.aiProof[r.nodes[1].id]; });
+  const counts = () => [r.stat.plan.length, r.stat.planEdit.length, r.stat.author.length, r.stat.proof.length, r.stat.ai.length];
+  const before = counts();
+  v.files.clear();
+  await new BookPipelineRuns(r.ports).repairFinished(r.mapPath); await settle();
+  const text = pageFiles(v)[0]?.[1] ?? '';
+  assert.match(text, /SecretTitleA：字數低於舊設定的下限（僅供參考，不需修正）/, 'listed as a hint');
+  assert.equal(needsReviewMustReasonOf('length unmet: length:under:79:100-200:字:v2'), undefined, 'not a must-fix');
+  await r.runs.resume(r.mapPath).catch(() => undefined); await settleRuns(r);
+  assert.deepEqual(counts(), before, 'opening and continuing the finished book start no AI call');
+  assert.equal((await r.state()).phase, 'done');
+});
+
+// ---- review round 1, fix A: what an undo puts back (B1, B2, M4, M5, M8) -----------------------------------------------------------
+const chatEdit = async (r, ops) => {
+  const s = await r.state(); const map = await mapNow(r); const root = s.order[0];
+  const parent = bookParentOf(s.order, mapParent(map), root);
+  const nodes = []; for (const id of s.order) nodes.push({ id, parentId: id === root ? null : parent(id), title: (await r.repo.readNote(map.nodes.find(n => n.id === id).path)).title });
+  const out = await r.runs.editStructureAtReview(r.mapPath, ops, { runId: s.runId, phaseStartedAt: s.phaseStartedAt, nodes }, 'line');
+  await untilQuiet(r); return out;
+};
+const FLAT16 = [null, ...Array(16).fill(0)];
+/** Every card a saved op names is a card of the map: a card the editor added and the fit left out never became a saved op. */
+const assertNoPhantom = async r => {
+  const s = await r.state(); const ids = new Set((await mapNow(r)).nodes.map(n => n.id));
+  const named = [];
+  for (const a of s.structureEdit?.applied ?? []) {
+    const o = a.op;
+    named.push(o.ref, o.card, o.into, o.parent, o.after, a.before.parent, a.before.after, ...(a.before.subtree ?? []).map(n => n.id));
+  }
+  for (const id of named.filter(x => typeof x === 'string')) assert.ok(ids.has(id), `a saved op names ${id}, which is no card of the map`);
+};
+
+test('B1 a chapter the editor adds and the fit leaves out is no saved op (wherever it is added)', async () => {
+  // Which equal chapter the fit drops is its own rule; adding at the start, the middle and the end makes the new one go in at least one of them.
+  for (const after of [undefined, 8, 16]) {
+    const { r } = await lengthRig(FLAT16, 30, rr => [{ id: 'o1', kind: 'move', card: rr.nodes[1].id, parent: rr.nodes[0].id, after: rr.nodes[3].id, reason: 'x' }, { id: 'o2', kind: 'add', title: 'NewChap', summary: 's', parent: rr.nodes[0].id, ...(after === undefined ? {} : { after: rr.nodes[after].id }), ref: 'new1', reason: 'gap' }]);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    assert.equal((await r.state()).phase, 'gate1');
+    await assertNoPhantom(r);
+  }
+});
+
+test('B1 an added section inside a chapter that the fit leaves out is no saved op', async () => {
+  for (const at of [1, 13, 19, 23]) {
+    const { r } = await lengthRig(PARENTS24, 30, rr => [{ id: 'o1', kind: 'add', title: 'NewSec', summary: 's', parent: rr.nodes[at].id, ref: 'new1', reason: 'gap' }]);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    await assertNoPhantom(r);
+  }
+});
+
+test('B1 a card moved under, or merged into, a chapter the editor added and the fit leaves out is no saved op', async () => {
+  const { r } = await lengthRig(FLAT16, 30, rr => [
+    { id: 'o1', kind: 'add', title: 'NewChap', summary: 's', parent: rr.nodes[0].id, after: rr.nodes[16].id, ref: 'new1', reason: 'gap' },
+    { id: 'o2', kind: 'move', card: rr.nodes[3].id, parent: 'new1', reason: 'x' },
+    { id: 'o3', kind: 'merge', card: rr.nodes[4].id, into: 'new1', reason: 'x' }]);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await assertNoPhantom(r);
+  assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, 'all')), undefined); await untilQuiet(r);
+});
+
+test('B1 in chat, a chapter added and removed in one go leaves no saved op', async () => {
+  const { r } = await lengthRig(TREE, 600);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const n = i => r.nodes[i].id;
+  await chatEdit(r, [{ id: 'chat-1-0', kind: 'add', title: 'Tmp', summary: 's', parent: n(0), ref: 'tmp', reason: '' }, { id: 'chat-1-1', kind: 'remove', card: 'tmp', reason: '' }]);
+  await assertNoPhantom(r);
+  assert.equal(((await r.state()).structureEdit?.applied ?? []).length, 0, 'nothing is saved: the batch cancelled itself out');
+});
+
+const undoAll = async r => { assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, 'all')), undefined, 'undo all is accepted'); await untilQuiet(r); };
+const undoProgramOps = async r => {
+  const edit = (await r.state()).structureEdit;
+  const ids = edit.applied.filter(a => !a.id.startsWith('chat-') && !(edit.undone ?? []).includes(a.id)).map(a => a.id);
+  assert.ok(ids.length, 'the program cut something');
+  assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, ids)), undefined, 'the put back is accepted'); await untilQuiet(r);
+};
+const undoOne = async (r, id) => { assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, [id])), undefined, `undo ${id} is accepted`); await untilQuiet(r); };
+const titleOfCard = async (r, i) => (await r.repo.readNote((await mapNow(r)).nodes.find(n => n.id === r.nodes[i].id).path)).title;
+
+test('R1 B2 a section moved to another chapter and taken out of the book later goes back to its first chapter when both are undone', async () => {
+  const { r } = await lengthRig(TREE, 600);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const before = await shapeOf(r); const n = i => r.nodes[i].id;
+  same((await chatEdit(r, [{ id: 'chat-1-0', kind: 'move', card: n(2), parent: n(4), reason: '' }])).applied, ['chat-1-0']);
+  same((await chatEdit(r, [{ id: 'chat-2-0', kind: 'remove', card: n(2), reason: '' }])).applied, ['chat-2-0']);
+  await undoAll(r);
+  same(await shapeOf(r), before, 'parent and place as before the two changes');
+  same((await r.state()).structureEdit.undone.slice().sort(), ['chat-1-0', 'chat-2-0']);
+});
+
+test('R1 B2 the same, one op at a time and in either order', async () => {
+  for (const order of [['chat-2-0', 'chat-1-0'], ['chat-1-0', 'chat-2-0']]) {
+    const { r } = await lengthRig(TREE, 600);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const before = await shapeOf(r); const n = i => r.nodes[i].id;
+    await chatEdit(r, [{ id: 'chat-1-0', kind: 'move', card: n(2), parent: n(4), reason: '' }]);
+    await chatEdit(r, [{ id: 'chat-2-0', kind: 'remove', card: n(2), reason: '' }]);
+    await undoOne(r, order[0]);
+    if (order[0] === 'chat-2-0') assert.equal((await shapeOf(r)).parents[n(2)], n(4), 'only the remove is undone: the card is back, still in the second chapter');
+    await undoOne(r, order[1]).catch(() => undefined);
+    same(await shapeOf(r), before, order.join(' then '));
+  }
+});
+
+test('R1 B2 a card renamed and taken out of the book later gets its first title back, in either order', async () => {
+  for (const order of [['chat-2-0', 'chat-1-0'], ['chat-1-0']]) {
+    const { r } = await lengthRig(TREE, 600);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const n = i => r.nodes[i].id;
+    await chatEdit(r, [{ id: 'chat-1-0', kind: 'rename', card: n(2), title: 'NewName', reason: '' }]);
+    await chatEdit(r, [{ id: 'chat-2-0', kind: 'remove', card: n(2), reason: '' }]);
+    assert.equal(await titleOfCard(r, 2), 'NewName');
+    await undoOne(r, order[0]);
+    assert.equal(await titleOfCard(r, 2), order.length === 2 ? 'NewName' : 'Card2', 'only the remove undone: the new title stays');
+    if (order[1]) await undoOne(r, order[1]);
+    assert.equal(await titleOfCard(r, 2), 'Card2', order.join(' then '));
+    assert.equal((await r.state()).chapters[n(2)].title, 'Card2');
+  }
+});
+
+test('R1 B2 a card renamed and removed in one batch: undoing the remove alone brings the new title, undoing all the old one', async () => {
+  const { r } = await lengthRig(TREE, 600);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const n = i => r.nodes[i].id;
+  await chatEdit(r, [{ id: 'chat-1-0', kind: 'rename', card: n(2), title: 'NewName', reason: '' }, { id: 'chat-1-1', kind: 'remove', card: n(2), reason: '' }]);
+  await undoOne(r, 'chat-1-1');
+  assert.equal(await titleOfCard(r, 2), 'NewName');
+  await undoOne(r, 'chat-1-0');
+  assert.equal(await titleOfCard(r, 2), 'Card2');
+});
+
+test('R1 M5 a left-out card the owner deleted from the map undoing that card alone is refused as missing and writes nothing', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s = await r.state(); const map = await mapNow(r);
+  const gone = Object.keys(s.leftOut).find(id => !map.nodes.some(n => n.parentId === id) && s.structureEdit.applied.some(a => a.op.kind === 'remove' && a.op.card === id));
+  assert.ok(gone, 'a left-out leaf');
+  await r.repo.updateMap(r.mapPath, d => { d.nodes = d.nodes.filter(n => n.id !== gone); });
+  const opId = s.structureEdit.applied.find(a => a.op.card === gone).id;
+  const before = JSON.stringify((await r.state()).order);
+  assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, [opId])), 'missing');
+  assert.equal(JSON.stringify((await r.state()).order), before, 'the refusal wrote nothing');
+});
+
+test('R1 M8 an older run whose parked note is gone: the undo is refused as missing and nothing is written', async () => {
+  const old = await structureRig(() => []);
+  await old.r.runs.start(old.r.mapPath); await settle();
+  const b = old.r.nodes[2];
+  const nodesBefore = (await mapNow(old.r)).nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null, title: TITLES[old.r.nodes.findIndex(x => x.id === n.id)] }));
+  // The run as an earlier version wrote it: card B removed from the map and parked in Archive (`structureEdit.archived`), the note gone since.
+  await old.r.repo.updateMap(old.r.mapPath, d => {
+    d.nodes = d.nodes.filter(n => n.id !== b.id);
+    const bp = d.bookPipeline; bp.order = bp.order.filter(id => id !== b.id); bp.accepted = [...bp.order]; delete bp.chapters[b.id];
+    bp.structureEdit = { runId: bp.runId, rejected: [], before: { rootId: old.r.nodes[0].id, nodes: nodesBefore }, applied: [{ id: 'o1', op: { id: 'o1', kind: 'remove', card: b.id, reason: 'x' }, before: { parent: old.r.nodes[0].id, after: old.r.nodes[1].id, title: 'SecretTitleB' } }], archived: { [b.id]: 'Nowhere/Archive/gone.md' } };
+  });
+  const stateBefore = JSON.stringify(await old.r.state()); const mapBefore = JSON.stringify(await mapNow(old.r));
+  assert.equal(await codeOf(newRunner(old.r).undoStructureEdit(old.r.mapPath, 'all')), 'missing');
+  // The only trace of the refusal is the gate's own diagnostic line.
+  const after = JSON.parse(JSON.stringify(await old.r.state()));
+  assert.match(after.gateTrace.join('\n'), /undoStructure refused:missing/);
+  delete after.gateTrace;
+  assert.deepEqual(after, JSON.parse(stateBefore), 'the run is as it was');
+  const mapAfter = JSON.parse(JSON.stringify(await mapNow(old.r))); delete mapAfter.bookPipeline.gateTrace;
+  const mapWas = JSON.parse(mapBefore); delete mapWas.bookPipeline.gateTrace;
+  assert.deepEqual(mapAfter, mapWas, 'the map is as it was');
+});
+
+const planSeen = r => { const seen = []; const card = r.script.card; r.script.card = (q, n) => { seen.push(q); return card(q, n); }; return seen; };
+const lastPlanOf = (seen, title) => seen.filter(q => q.card.title === title).at(-1);
+
+test('R1 M4 a card an editor merge folded into is never left out by the fit', async () => {
+  const { r } = await lengthRig(FLAT16, 30, rr => [{ id: 'o1', kind: 'merge', card: rr.nodes[9].id, into: rr.nodes[2].id, reason: 'same' }]);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s = await r.state();
+  assert.ok(s.order.includes(r.nodes[2].id), 'the merge target stays in the book');
+  const sum = LSUM.lengthSummary(s, mapParent(await mapNow(r)));
+  same(sum.merged.map(m => [m.id, m.intoId, m.intoTitle]), [[r.nodes[9].id, r.nodes[2].id, 'Card2']]);
+});
+
+test('R1 M4 a chain (A into B, then B into C): both subjects reach the plan of C, the list shows both under C with titles; the targets stay', async () => {
+  for (const chat of [false, true]) {
+    const chain = rr => [{ id: 'o1', kind: 'merge', card: rr.nodes[9].id, into: rr.nodes[2].id, reason: 'same' }, { id: 'o2', kind: 'merge', card: rr.nodes[2].id, into: rr.nodes[3].id, reason: 'same' }];
+    const { r } = await lengthRig(FLAT16, 30, chat ? () => [] : chain);
+    const seen = planSeen(r);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    let [a, b, c] = [9, 2, 3];
+    if (chat) {
+      // three cards the book kept (which ones the fit keeps is its own rule)
+      [a, b, c] = (await r.state()).order.slice(1, 4).map(id => r.nodes.findIndex(n => n.id === id));
+      same((await chatEdit(r, [{ id: 'chat-1-0', kind: 'merge', card: r.nodes[a].id, into: r.nodes[b].id, reason: '' }])).applied, ['chat-1-0']);
+      same((await chatEdit(r, [{ id: 'chat-2-0', kind: 'merge', card: r.nodes[b].id, into: r.nodes[c].id, reason: '' }])).applied, ['chat-2-0']);
+    }
+    const s = await r.state();
+    assert.ok(s.order.includes(r.nodes[c].id), 'the end of the chain stays in the book');
+    const sum = LSUM.lengthSummary(s, mapParent(await mapNow(r)));
+    const mine = sum.merged.filter(m => m.id === r.nodes[a].id || m.id === r.nodes[b].id);
+    same(mine.map(m => [m.id, m.intoId, m.intoTitle]).sort(), [[r.nodes[b].id, r.nodes[c].id, `Card${c}`], [r.nodes[a].id, r.nodes[c].id, `Card${c}`]].sort());
+    const plan = lastPlanOf(seen, `Card${c}`);
+    assert.ok(plan, `Card${c} was planned`);
+    same((plan.mergedFrom ?? []).map(m => m.title).sort(), [`Card${a}`, `Card${b}`].sort());
+  }
+});
+
+test('R1 M4 undoing one link of a chain leaves a consistent state', async () => {
+  const chain = rr => [{ id: 'o1', kind: 'merge', card: rr.nodes[9].id, into: rr.nodes[2].id, reason: 'same' }, { id: 'o2', kind: 'merge', card: rr.nodes[2].id, into: rr.nodes[3].id, reason: 'same' }];
+  const agree = async r => {
+    const s = await r.state();
+    for (let i = 1; i !== FLAT16.length; i++) assert.notEqual(s.order.includes(r.nodes[i].id), !!(s.leftOut ?? {})[r.nodes[i].id], `card ${i} is in the book xor left out`);
+    same(mapDifference(s, bookReadingOrder(await mapNow(r))), { added: [], missing: [] });
+    return s;
+  };
+  // the second link: B comes back, A stays folded into B
+  let { r } = await lengthRig(FLAT16, 30, chain);
+  let seen = planSeen(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await undoOne(r, 'r0-o2');
+  let s = await agree(r);
+  assert.ok(s.order.includes(r.nodes[2].id) && !s.order.includes(r.nodes[9].id));
+  assert.equal(s.leftOut[r.nodes[9].id].into, r.nodes[2].id);
+  same((lastPlanOf(seen, 'Card2').mergedFrom ?? []).map(m => m.title), ['Card9']);
+  const sum = LSUM.lengthSummary(s, mapParent(await mapNow(r)));
+  same(sum.merged.map(m => [m.id, m.intoId, m.intoTitle]), [[r.nodes[9].id, r.nodes[2].id, 'Card2']]);
+  // the first link: A comes back, B stays folded into C
+  ({ r } = await lengthRig(FLAT16, 30, chain));
+  seen = planSeen(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await undoOne(r, 'r0-o1');
+  s = await agree(r);
+  assert.ok(s.order.includes(r.nodes[9].id) && !s.order.includes(r.nodes[2].id));
+  assert.equal(s.leftOut[r.nodes[2].id].into, r.nodes[3].id);
+  same((lastPlanOf(seen, 'Card3').mergedFrom ?? []).map(m => m.title), ['Card2']);
+  // and everything
+  await undoAll(r);
+  s = await agree(r);
+  assert.ok(s.order.includes(r.nodes[2].id) && s.order.includes(r.nodes[9].id));
+});
+
+test('R1 fuzz: after random edits and undos, undoing everything restores parents, sibling order and titles; order and leftOut never disagree', async () => {
+  let seed = 7;
+  const rnd = n => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  const problems = [];
+  const P = [null, 0, 1, 1, 0, 4, 4, 0, 0, 0];
+  for (let it = 0; it !== 9; it++) {
+    const mins = [10, 30, 600][rnd(3)];
+    const { r } = await lengthRig(P, mins);
+    const orig = await shapeOf(r);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const trail = [`#${it} ${mins}min`];
+    const bad = what => problems.push(`${what}: ${trail.join(' | ')}`);
+    for (let k = 0; k !== 5; k++) {
+      const s = await r.state();
+      if (s.phase !== 'gate1') { bad(`left the plan review (${s.phase} ${s.status} ${s.pauseReason})`); break; }
+      const ids = s.order.slice(1);
+      const pick = () => ids[rnd(ids.length)];
+      const what = rnd(6);
+      let code;
+      if (what === 5) {
+        const gone = s.structureEdit?.undone ?? [];
+        const live = (s.structureEdit?.applied ?? []).filter(a => !gone.includes(a.id));
+        if (live.length) { const a = live[rnd(live.length)]; code = await codeOf(r.runs.undoStructureEdit(r.mapPath, [a.id])); trail.push(`undo ${a.id}`); }
+      } else {
+        const card = pick();
+        const kind = ['remove', 'merge', 'move', 'rename', 'remove'][what];
+        const op = { id: `chat-${k}-0`, kind, card, reason: '' };
+        if (kind === 'merge') op.into = pick();
+        if (kind === 'move') op.parent = [s.order[0], pick()][rnd(2)];
+        if (kind === 'rename') op.title = `T${k}`;
+        try { const out = await chatEdit(r, [op]); trail.push(`${kind}${r.nodes.findIndex(n => n.id === card)}${out.applied.length ? '' : '-refused'}`); } catch (e) { code = e.code || e.message; trail.push(`${kind}!${code}`); }
+      }
+      await untilQuiet(r);
+      if (code) bad(`refused ${code}`);
+      const now = await r.state(); const m = await mapNow(r);
+      for (const id of orig.ids) {
+        if (!m.nodes.some(n => n.id === id)) bad('card lost');
+        if (now.order.includes(id) === !!(now.leftOut && now.leftOut[id])) bad('order and leftOut disagree');
+      }
+      const d = mapDifference(now, bookReadingOrder(m));
+      if (d.added.length || d.missing.length) bad('the run and the map disagree');
+    }
+    if ((await r.state()).structureEdit) {
+      const c = await codeOf(r.runs.undoStructureEdit(r.mapPath, 'all'));
+      await untilQuiet(r);
+      if (c) { bad(`undo all refused ${c}`); continue; }
+    }
+    const end = await shapeOf(r);
+    const sorted = o => JSON.stringify(Object.entries(o).sort());
+    if (JSON.stringify(end.ids) !== JSON.stringify(orig.ids)) bad('ids differ');
+    if (sorted(end.parents) !== sorted(orig.parents)) bad('parents differ');
+    else if (JSON.stringify(end.reading) !== JSON.stringify(orig.reading)) bad('sibling order differs');
+    if ((await r.state()).leftOut) bad('leftOut remains');
+    for (let i = 1; i !== P.length; i++) if ((await titleOfCard(r, i)) !== `Card${i}`) bad(`title of card ${i} differs`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+
+test('R1 B2 a section moved under a chapter that is then left out with it goes back to its first place, also after a program cut was undone', async () => {
+  const { r } = await lengthRig([null, 0, 1, 1, 0, 4, 4, 0, 0, 0], 10);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const before = await shapeOf(r); const n = i => r.nodes[i].id;
+  assert.ok(await (async () => (await r.state()).order.includes(n(7)) && (await r.state()).order.includes(n(9)))(), 'both chapters are kept by the fit');
+  same((await chatEdit(r, [{ id: 'chat-0-0', kind: 'move', card: n(9), parent: n(7), reason: '' }])).applied, ['chat-0-0']);
+  same((await chatEdit(r, [{ id: 'chat-1-0', kind: 'remove', card: n(7), reason: '' }])).applied, ['chat-1-0']);
+  await undoOne(r, 'r0-fit-0');
+  await undoAll(r);
+  same(await shapeOf(r), before);
+});
+
+// ---- B4/M2: one ceiling for every consumer (summary, card plan, author, length check), the owner's maximum included ----------------
+const ceilingOfText = text => Number(/(\d+)/.exec(text ?? '')?.[1]);
+/** An author that records the `length` setting it is given for each card, and writes a body that is over every ceiling (so the check names its limit). */
+const recordingAuthor = (r, given) => async input => {
+  given.set(input.nodeId, input.settings.length);
+  return lengthAuthor(r, [], 6000, 6000)(input);
+};
+
+test('ZZ5 B4 24 cards at 30 minutes, everything put back: summary, card plan, author and length check give the same ceiling, every leaf has at least 700 字, and the shown time rises', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  const planned = new Map(); const card = r.script.card;
+  r.script.card = (q, n) => { planned.set(q.card.id, q.ceiling && q.ceiling.n); return card(q, n); };
+  const given = new Map(); r.script.author = recordingAuthor(r, given);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const before = LSUM.lengthSummary((await r.state()), mapParent(await mapNow(r)));
+  planned.clear(); await undoAll(r);
+  const k = await keptCeilings(r);
+  assert.equal(k.s.order.length, 24, 'every card is back');
+  const effective = LPLAN.effectiveCeilings({ total: k.s.lengthPlan.total, unit: k.s.lengthPlan.unit, weights: k.s.lengthPlan.weights }, k.shape);
+  const sum = LSUM.lengthSummary(k.s, mapParent(await mapNow(r)));
+  assert.ok(k.leaves.every(id => effective[id] >= 700), 'every leaf at least 700 字');
+  assert.equal(sum.expectedMinutes, LPLAN.minutesOf(Object.values(effective).reduce((a, b) => a + b, 0), '字'), 'the summary shows the effective total');
+  assert.ok(sum.expectedMinutes > before.expectedMinutes, `the shown time rises: ${before.expectedMinutes} -> ${sum.expectedMinutes}`);
+  assert.ok(planned.size >= 10, 'the cards put back are planned');
+  for (const [id, n] of planned) assert.equal(n, effective[id], `card plan of ${id} reads the effective ceiling`);
+  await confirmDone(r.runs, r.mapPath);
+  for (const id of k.leaves) {
+    assert.equal(ceilingOfText(given.get(id)), effective[id], `author of ${id} gets the effective ceiling`);
+    const i = r.nodes.findIndex(n => n.id === id);
+    assert.equal(ceilingOfText(/length:over:\d+:(?:[\d]+-)?(\d+)/.exec((await r.note(i)).pipelineIssue ?? '')?.[1]), effective[id], `length check of ${id} names the effective ceiling`);
+  }
+});
+
+test('ZZ10 B4 an owner maximum of 800 字 in a 60-minute book with 2 chapters: few points are planned, the author gets the same 800, the shown time is not overstated', async () => {
+  const { r } = await lengthRig([null, 0, 0], 60);
+  await r.repo.writeBookSettings(r.nodes[0].path, { length: '最多 800 字' });
+  const seen = []; const card = r.script.card; r.script.card = (q, n) => { seen.push(q); return card(q, n); };
+  const given = new Map(); r.script.author = recordingAuthor(r, given);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s = await r.state();
+  const CP = S.load('core/steps/book-pipeline/card-plan.ts');
+  const q = seen.find(x => x.card.title === 'Card1');
+  assert.equal(q.ceiling.n, 800, 'the card plan reads the owner maximum');
+  assert.ok(CP.pointsLimits(q.ceiling, 'chapter', false).max <= 3, `few points: ${JSON.stringify(CP.pointsLimits(q.ceiling, 'chapter', false))}`);
+  const sum = LSUM.lengthSummary(s, mapParent(await mapNow(r)), '最多 800 字');
+  assert.ok(sum.expectedMinutes <= LPLAN.minutesOf(3 * 800, '字'), `the shown time is not overstated: ${sum.expectedMinutes}`);
+  await confirmDone(r.runs, r.mapPath);
+  assert.equal(ceilingOfText(given.get(r.nodes[1].id)), 800, 'the author gets the same 800');
+});
+
+// ---- B3: the preface is exempt from the planned-points check by its place, a chapter put back is a real chapter -------------------
+const { BOOK_CHECK_IDS } = S.load('core/book-pipeline/proof.ts');
+/** Runs a 16-chapter book at 30 minutes to gate 1, then puts the first card the program left out back; returns the plans asked after that and the left-out note before and after. */
+const putBackRig = async roleOf => {
+  const { r } = await lengthRig(FLAT16, 30);
+  if (roleOf) r.script.global = () => ({ ...planRoles(r, r.nodes.map((_, i) => (i ? roleOf(i) : 'intro'))), structure: [] });
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s = await r.state(); const first = s.structureEdit.applied[0]; const id = first.op.card; const at = r.nodes.findIndex(n => n.id === id);
+  const noteWhileOut = r.raw(at);
+  const seen = []; const card = r.script.card; r.script.card = (q, n) => { seen.push(q); return card(q, n); };
+  await undoOne(r, first.id);
+  return { r, id, at, seen, noteWhileOut, plans: seen.map(q => [q.card.id, q.card.role]) };
+};
+test('YY1 B3 a chapter put back at the gate is planned with the role the global plan gave it, and its note was not touched while it was out', async () => {
+  const t = await putBackRig(() => 'gallery');
+  assert.deepEqual(t.plans.filter(([id]) => id === t.id), [[t.id, 'gallery']], JSON.stringify(t.plans));
+  assert.equal((await t.r.state()).leftOutRoles?.[t.id], 'gallery', 'kept in the run data');
+  assert.ok(!/book-role/.test(t.noteWhileOut), 'the left-out note got no role');
+});
+test('YY1b B3 no role from the global plan (or none kept): a chapter put back is a body chapter, never an intro', async () => {
+  const t = await putBackRig();
+  assert.deepEqual(t.plans.filter(([id]) => id === t.id), [[t.id, 'body']], JSON.stringify(t.plans));
+  const { r } = await lengthRig(FLAT16, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await r.repo.updateMap(r.mapPath, d => { delete d.bookPipeline.leftOutRoles; });
+  const s = await r.state(); const first = s.structureEdit.applied[0];
+  const seen = []; const card = r.script.card; r.script.card = (q, n) => { seen.push(q); return card(q, n); };
+  await undoOne(r, first.id);
+  assert.deepEqual(seen.filter(q => q.card.id === first.op.card).map(q => q.card.role), ['body']);
+});
+test('YY1c B3 the planned-points check is skipped for the preface only: a first-level chapter the editor marks intro is checked, the root is not', async () => {
+  const { r } = await lengthRig(FLAT16, 30);
+  r.script.global = () => ({ ...planRoles(r, r.nodes.map((_, i) => (i ? (i === 1 ? 'intro' : 'body') : 'intro'))), structure: [] });
+  r.script.card = POINTED.card;
+  await r.runs.start(r.mapPath); await untilQuiet(r); await confirmDone(r.runs, r.mapPath);
+  const has = title => (r.stat.proof.find(q => q.title === title)?.checklist ?? []).some(c => c.id === BOOK_CHECK_IDS.points);
+  assert.ok(has('Card1'), 'an intro-role first-level chapter is checked');
+  assert.ok(!has('SecretRootTitle'), 'the preface is not');
+});
+
+// ---- M3: when length was the only reason for the redo, a failed or poor shortening keeps the text and ends checked with the hint ----
+const lengthOnlyRig = async cut => {
+  const { r } = await lengthRig([null, 0, 0], 30);
+  const base = lengthAuthor(r, [], 5000, cut ?? 5000);
+  r.script.author = cut === undefined
+    ? async input => { if (input.requirements === undefined) return base(input);
+        await input.admission.reserve(); const out = await r.repo.updateNoteGuarded(input.path, { detail: 'nothing to cut' }, { authorize: input.authorize, finalize: input.finalize }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; }
+    : base;
+  await r.runs.start(r.mapPath); await settle(); await confirmDone(r.runs, r.mapPath);
+  return r;
+};
+test('ZZ4 M3 a redo for length only whose shortening gives no usable text ends checked with the length hint, text kept, no must-fix', async () => {
+  const r = await lengthOnlyRig();
+  const issue = (await r.note(1)).pipelineIssue;
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  assert.match(issue, /length unmet/);
+  assert.equal(needsReviewMustReasonOf(issue), undefined);
+  assert.ok((await r.note(1)).detail.length > 3000, 'the text is kept');
+  assert.ok((await r.state()).lengthOnlyFixes?.includes(r.nodes[1].id), 'length-only is kept in the saved run, so a stop or reload still knows');
+});
+test('ZZ4b M3 a shortening that is still over the ceiling ends checked with the length hint', async () => {
+  const r = await lengthOnlyRig(2500);
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  assert.match((await r.note(1)).pipelineIssue, /length unmet/);
+  assert.equal(needsReviewMustReasonOf((await r.note(1)).pipelineIssue), undefined);
+});
+
+// ---- M6: a finished book keeps how long it really is, from the text of its cards ------------------------------------------------
+const { chapterLength, lengthBody } = S.load('core/book-pipeline/settings.ts');
+const actualRig = async () => {
+  const { r } = await lengthRig([null, 0, 0], 30);
+  r.script.author = lengthAuthor(r, [], 1800, 1800);
+  return r;
+};
+const expectedActual = async r => {
+  let sum = 0; const s = await r.state();
+  for (const id of s.order) { const n = r.nodes.find(x => x.id === id); sum += chapterLength(lengthBody(chapterBody((await r.repo.readNote(n.path)).detail)), '字'); }
+  return LPLAN.minutesOf(sum, '字');
+};
+test('ZZ8 M6 a finished book stores lengthPlan.actual from the real text of its cards, and a rewritten chapter updates it', async () => {
+  const r = await actualRig();
+  await r.runs.start(r.mapPath); await settle();
+  assert.equal((await r.state()).lengthPlan.actual, undefined, 'not before the book is done');
+  await confirmDone(r.runs, r.mapPath);
+  let s = await r.state();
+  assert.equal(s.phase, 'done');
+  const first = await expectedActual(r);
+  assert.ok(first >= 1);
+  assert.equal(s.lengthPlan.actual, first);
+  r.script.author = lengthAuthor(r, [], 6000, 6000);
+  await rerun(r, 1);
+  s = await r.state();
+  const second = await expectedActual(r);
+  assert.ok(second > first, `${first} -> ${second}`);
+  assert.equal(s.lengthPlan.actual, second, 'updated after the rewrite');
+});
+test('ZZ8b M6 a run without a length plan gets no actual', async () => {
+  const r = await rig();
+  await r.runs.start(r.mapPath); await settle(); await confirmDone(r.runs, r.mapPath);
+  const s = await r.state();
+  assert.equal(s.phase, 'done'); assert.equal(s.lengthPlan, undefined);
+});
+
+// ---- M7: putting cards back raises the call cap and an automatic token limit to the new size; an owner-typed limit and lowering never ----
+const { bookCallCap, bookAutoTokenLimit } = S.load('core/book-pipeline/estimate.ts');
+const { addTokenBudget } = S.load('core/book-pipeline/machine.ts');
+test('ZZ11 M7 putting every left-out card back raises the call cap to the new size and an automatic token limit with it', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s0 = await r.state();
+  await undoAll(r); await untilQuiet(r);
+  const s1 = await r.state();
+  assert.ok(s1.order.length > s0.order.length);
+  assert.ok(s1.budget.limit > s0.budget.limit, 'raised');
+  assert.ok(s1.budget.limit >= bookCallCap(s1.order.length, r.ports.config(r.mapPath).maxAutoCalls), `limit ${s1.budget.limit}`);
+  assert.ok(s1.budget.limit >= s0.budget.limit, 'never lowered');
+  assert.equal(s0.budget.tokenAuto, true); assert.ok(bookAutoTokenLimit(s1.order.length) > s0.budget.tokenLimit, 'the bigger book needs more');
+  assert.ok(s1.budget.tokenLimit >= bookAutoTokenLimit(s1.order.length), `token limit ${s1.budget.tokenLimit}`);
+});
+/** A 30-minute run of 24 cards whose owner typed `typed` as the token limit on the start card. */
+const typedLimitRun = async typed => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  const base = r.ports.readCard;
+  r.ports.readCard = async path => { const card = await base(path); return path === r.nodes[0].path ? { ...card, tokenLimit: typed } : card; };
+  r.runs.ports = r.ports;
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  return r;
+};
+test('ZZ11b M7 the owner\'s own token limit is never raised, also when it equals an automatic value: cards put back', async () => {
+  // 10 million is the automatic limit of every small book and a number an owner types.
+  assert.equal(bookAutoTokenLimit(5), 10_000_000);
+  for (const typed of [10_000_000, 12_345_678]) {
+    const r = await typedLimitRun(typed);
+    const s0 = await r.state();
+    assert.equal(s0.budget.tokenLimit, typed); assert.equal(s0.budget.tokenAuto, undefined);
+    await undoAll(r); await untilQuiet(r);
+    const s1 = await r.state();
+    assert.ok(s1.order.length > s0.order.length); assert.ok(s1.budget.limit > s0.budget.limit, 'the internal call cap is raised');
+    assert.equal(s1.budget.tokenLimit, typed, 'cards put back');
+  }
+});
+test('ZZ11c M7 a run that does not say whose limit it is, and one the owner added tokens to, are left alone', async () => {
+  const auto = (await lengthRig(PARENTS24, 30)).r;
+  await auto.runs.start(auto.mapPath); await untilQuiet(auto);
+  assert.equal((await auto.state()).budget.tokenAuto, true);
+  const old = (await lengthRig(PARENTS24, 30)).r;
+  await old.runs.start(old.mapPath); await untilQuiet(old);
+  await old.repo.updateMap(old.mapPath, d => { delete d.bookPipeline.budget.tokenAuto; });
+  const limit = (await old.state()).budget.tokenLimit;
+  await undoAll(old); await untilQuiet(old);
+  assert.equal((await old.state()).budget.tokenLimit, limit);
+  const added = addTokenBudget(await auto.state(), 1_000_000);
+  assert.equal(added.budget.tokenAuto, undefined, 'the owner chose this limit');
+});
+
+// ---- Lows: a card taken out after planning loses the run's fields, and starts fresh when put back -----------------------------------
+test('ZZ12 a card the editor takes out after planning loses its stage, issue and seam, keeps its text and title; put back, it starts fresh', async () => {
+  const { r } = await lengthRig([null, 0, 0, 0], 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const out = r.nodes[2]; const before = await r.repo.readNote(out.path);
+  await r.repo.updateNoteGuarded(out.path, { detail: `${before.detail}\nOwnerWords` }, {});
+  await r.repo.writePipelineFields(out.path, { pipelineStage: 'checked', pipelineIssue: 'length unmet: STALE', pipelineSeam: 'STALESEAM' });
+  assert.equal(stageOf(r.raw(2)), 'checked');
+  const res = await chatEdit(r, [{ id: 'c1', kind: 'remove', card: out.id, reason: 'x' }]);
+  assert.ok(res, 'the edit is accepted');
+  const gone = await r.repo.readNote(out.path);
+  assert.equal(stageOf(r.raw(2)), undefined); assert.ok(!/STALE/.test(r.raw(2)), 'issue and seam are gone');
+  assert.equal(gone.title, before.title); assert.ok(gone.detail.includes('OwnerWords'), 'the text is kept');
+  assert.ok((await r.state()).leftOut[out.id], 'it is left out');
+  await undoOne(r, 'c1');
+  assert.ok(!/STALE/.test(r.raw(2)), 'put back, it starts fresh');
+  assert.notEqual(stageOf(r.raw(2)), 'checked');
+});
+
+// ---- R2-B1: what the owner did in chat survives 「改長度」 and 「放回來」 ----
+const ownerAdds = async (r, op) => {
+  const before = new Set((await mapNow(r)).nodes.map(n => n.id));
+  await chatEdit(r, [{ kind: 'add', title: 'Owner card', summary: 'mine', ref: 'n1', reason: '', ...op }]);
+  const card = (await mapNow(r)).nodes.find(n => !before.has(n.id));
+  assert.ok(card, 'the owner card is on the map');
+  await r.repo.updateNote(card.path, { detail: 'OWNER TEXT I TYPED' });
+  return card;
+};
+const keepsOwnerCard = async (r, card) => {
+  const now = (await mapNow(r)).nodes.find(n => n.id === card.id);
+  assert.ok(now, 'still on the map');
+  assert.equal(now.path, card.path, 'the note was not moved');
+  const state = await r.state();
+  assert.deepEqual(plain(state.structureEdit.archived ?? {}), {}, 'nothing was archived');
+  assert.ok(!(state.structureEdit.undone ?? []).some(id => id.startsWith('chat-')), 'no chat change was undone');
+};
+for (const [name, opOf] of [
+  ['section in a chapter with cut sections', r => ({ id: 'chat-1-0', parent: r.nodes[1].id })],
+  ['chapter after the first one', r => ({ id: 'chat-1-0', parent: r.nodes[0].id, after: r.nodes[1].id })]
+]) {
+  test(`ZZ13 R2-B1 putting the program cuts back keeps the owner own ${name}`, async () => {
+    const { r } = await lengthRig(PARENTS24, 30);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const card = await ownerAdds(r, opOf(r));
+    const cut = Object.keys((await r.state()).leftOut).length;
+    await undoProgramOps(r);
+    await keepsOwnerCard(r, card);
+    assert.ok(Object.keys((await r.state()).leftOut ?? {}).length < cut, 'the program cuts did come back');
+    assert.ok((await r.state()).order.includes(card.id), 'and the card is in the book');
+  });
+}
+test('ZZ13b R2-B1 putting one section back brings back that one only and keeps the owner section', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const card = await ownerAdds(r, { id: 'chat-1-0', parent: r.nodes[1].id });
+  const before = await r.state();
+  const fit = before.structureEdit.applied.find(a => a.op.kind === 'remove' && a.before.parent === r.nodes[1].id);
+  await undoOne(r, fit.id);
+  await keepsOwnerCard(r, card);
+  const gone = Object.keys(before.leftOut);
+  const after = Object.keys((await r.state()).leftOut);
+  assert.deepEqual(gone.filter(id => !after.includes(id)), [fit.op.card]);
+});
+
+// ---- The family behind R1 B1, B2, M4, M5 and R2-B1: program cuts, then the owner's chat changes, then one card put back ----
+test('ZZ14 random owner chat changes survive a card put back: no card or note leaves the map, no chat change is undone', async () => {
+  const rounds = Number(process.env.VAM_BOOK_FUZZ ?? 6);
+  let used = 0;
+  for (let round = 0; round < rounds; round++) {
+    let seed = 1000 + round * 7919;
+    const rnd = k => ((seed = (seed * 1103515245 + 12345) % 2147483648), Math.floor(seed / 65536) % k);
+    // the editor's first round also moves, renames, merges and adds
+    let asked = 0;
+    const editor = rr => {
+      if (asked++) return [];
+      const chapter = () => rr.nodes[[1, 7, 13][rnd(3)]].id;
+      const card = () => rr.nodes[1 + rnd(rr.nodes.length - 1)].id;
+      return Array.from({ length: rnd(4) }, (_, k) => [
+        () => ({ id: `e${k}`, kind: 'move', card: card(), parent: rnd(2) ? rr.nodes[0].id : chapter(), reason: 'x' }),
+        () => ({ id: `e${k}`, kind: 'rename', card: card(), title: `Editor ${k}`, reason: 'x' }),
+        () => ({ id: `e${k}`, kind: 'merge', card: card(), into: card(), reason: 'x' }),
+        () => ({ id: `e${k}`, kind: 'add', title: `Added ${k}`, summary: 's', parent: chapter(), ref: `new${k}`, reason: 'x' })
+      ][rnd(4)]());
+    };
+    const { r } = await lengthRig(PARENTS24, [30, 45, 60, 180][rnd(4)], editor);
+    const firstNotes = new Map();
+    for (const n of r.nodes) firstNotes.set(n.id, (await r.repo.readNote(n.path)).summary);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const done = [];
+    for (let k = 0, count = 1 + rnd(4); k < count; k++) {
+      const state = await r.state();
+      const parentOf = mapParent(await mapNow(r));
+      const root = state.order[0];
+      const kept = state.order.slice(1);
+      const chapters = kept.filter(id => parentOf(id) === root);
+      const pick = list => list[rnd(list.length)];
+      const id = `chat-${k + 1}-0`;
+      const op = [
+        () => ({ id, kind: 'add', title: `Owner ${k}`, summary: 'mine', parent: rnd(2) ? root : pick(chapters), ref: `n${k}`, reason: '' }),
+        () => ({ id, kind: 'remove', card: pick(kept), reason: 'no' }),
+        () => ({ id, kind: 'rename', card: pick(kept), title: `Named ${k}`, reason: '' }),
+        () => { const card = pick(kept); return { id, kind: 'move', card, parent: rnd(2) ? root : pick(chapters), reason: '' }; }
+      ][rnd(4)]();
+      const before = (await mapNow(r)).nodes.length;
+      const code = await codeOf(chatEdit(r, [op]));
+      if (code === undefined && (await r.state()).structureEdit.applied.some(a => a.id === id)) done.push(op);
+      assert.ok((await mapNow(r)).nodes.length >= before, `round ${round}: a chat change took a card off the map`);
+    }
+    if (!done.length) continue;
+    used++;
+    const was = await mapNow(r);
+    const state = await r.state();
+    const back = state.structureEdit.applied.filter(a => !a.id.startsWith('chat-') && !(state.structureEdit.undone ?? []).includes(a.id) && a.op.kind === 'remove');
+    if (!back.length) continue;
+    const how = back[rnd(back.length)].id;
+    const what = `round ${round} (${how}) after ${JSON.stringify(done)}`;
+    const code = await codeOf(r.runs.undoStructureEdit(r.mapPath, [how]));
+    assert.equal(code, undefined, `${what}: accepted`);
+    await untilQuiet(r);
+    const now = await mapNow(r);
+    const end = await r.state();
+    for (const n of was.nodes) {
+      const same = now.nodes.find(x => x.id === n.id);
+      assert.ok(same, `${what}: ${n.title} left the map`);
+      // the file follows the title: only a rename by the editor that this put back took back may change it
+      const renamedBack = (end.structureEdit?.applied ?? []).some(x => x.op.kind === 'rename' && x.op.card === n.id && !x.id.startsWith('chat-') && (end.structureEdit.undone ?? []).includes(x.id));
+      if (renamedBack) assert.ok(!/Archive/.test(same.path), `${what}: the note went to the archive`);
+      else assert.equal(same.path, n.path, `${what}: the note moved`);
+    }
+    assert.equal(Object.keys(end.structureEdit?.archived ?? {}).length, 0, `${what}: archived`);
+    assert.equal(end.status === 'stopped' && end.pause === 'map', false, `${what}: paused as map changed`);
+    for (const id of Object.keys(end.leftOut ?? {})) {
+      if (!firstNotes.has(id)) continue;
+      const note = now.nodes.find(n => n.id === id).path;
+      assert.equal((await r.repo.readNote(note)).summary, firstNotes.get(id), `${what}: a left-out card kept the plan's Summary`);
+    }
+  }
+  assert.ok(used >= rounds / 2, `enough rounds had a chat change (${used} of ${rounds})`);
+});
+
+// ---- Live round 1, F1: a card planned first and left out later is as it was before the book ----
+const { pipelineWroteRaw } = S.load('core/book-pipeline/body-integrity.ts');
+const noteTexts = async r => {
+  const out = new Map(); const map = await mapNow(r);
+  for (const n of map.nodes) { const note = await r.repo.readNote(n.path); out.set(n.id, { summary: note.summary, detail: note.detail }); }
+  return out;
+};
+const rawOfCard = async (r, id) => r.contents.get((await mapNow(r)).nodes.find(n => n.id === id).path);
+/** Every card in `ids` has the Summary and Detail it had before the run, no hidden box, no run field, and the program did not write it. */
+const assertAsBefore = async (r, before, ids, label) => {
+  assert.ok(ids.length > 0, `${label}: there are cards to check`);
+  for (const id of ids) {
+    const path = (await mapNow(r)).nodes.find(n => n.id === id).path;
+    const note = await r.repo.readNote(path); const raw = r.contents.get(path);
+    assert.equal(note.summary, before.get(id).summary, `${label}: ${note.title} Summary`);
+    assert.equal(note.detail, before.get(id).detail, `${label}: ${note.title} Detail`);
+    assert.ok(!/\[!vam-book\]/.test(raw), `${label}: ${note.title} has no hidden box`);
+    assert.ok(!/^pipeline-(?:stage|issue|seam):/m.test(raw), `${label}: ${note.title} has no run field`);
+    assert.equal(pipelineWroteRaw(raw), false, `${label}: ${note.title} is not the program's`);
+  }
+};
+const plannedAndOut = async r => { const s = await r.state(); return Object.keys(s.leftOut ?? {}).filter(id => r.stat.plan.includes(id)); };
+/** Stop at the gate and start the run again with another reading time (the owner's way to a new time). */
+const restartAt = async (r, minutes) => {
+  await r.runs.stop(r.mapPath, { saved: true }); setMinutes(r, minutes);
+  await r.runs.start(r.mapPath, { restart: true }); await untilQuiet(r);
+};
+const setMinutes = (r, minutes) => {
+  const base = r.ports.readCard;
+  r.ports.readCard = async path => { const card = await base(path); return path === r.nodes[0].path ? { ...card, readingMinutes: minutes } : card; };
+  r.runs.ports = r.ports;
+};
+
+test('F1-1 3 hours to 30 minutes: every card that leaves the book is as before the run', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  const before = await noteTexts(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  assert.equal(Object.keys((await r.state()).leftOut ?? {}).length, 0, 'nothing is cut at 3 hours');
+  await restartAt(r, 30);
+  const out = await plannedAndOut(r);
+  assert.ok(out.length >= 10, `many planned cards left: ${out.length}`);
+  await assertAsBefore(r, before, out, '180 to 30');
+  assert.deepEqual(Object.keys((await r.state()).planWrote ?? {}).filter(id => out.includes(id)), [], 'their records are given up');
+});
+
+test('F1-1b a chat removal and a chat merge give the card back as it was', async () => {
+  for (const kind of ['remove', 'merge']) {
+    const { r } = await lengthRig(PARENTS24, 180);
+    const before = await noteTexts(r);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const op = kind === 'remove' ? { id: 'chat-1-0', kind, card: r.nodes[8].id, reason: 'x' } : { id: 'chat-1-0', kind, card: r.nodes[8].id, into: r.nodes[9].id, reason: 'x' };
+    await chatEdit(r, [op]);
+    assert.ok((await r.state()).leftOut[r.nodes[8].id], `${kind}: it left the book`);
+    await assertAsBefore(r, before, [r.nodes[8].id], kind);
+    const target = (await r.repo.readNote(r.nodes[9].path)).summary;
+    assert.ok(target !== before.get(r.nodes[9].id).summary || kind === 'remove', 'the merge target keeps its own plan (not given back)');
+  }
+});
+
+test('F1-1c the Prompt the card had before the book comes back, also after two plans', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  for (const n of r.nodes.slice(1)) await r.repo.updateNote(n.path, { prompt: `OWN PROMPT ${n.id}` });
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await restartAt(r, 120);
+  await restartAt(r, 30);
+  const out = Object.keys((await r.state()).leftOut);
+  assert.ok(out.length >= 10);
+  for (const id of out) assert.equal((await r.repo.readNote(r.nodes.find(n => n.id === id).path)).prompt, `OWN PROMPT ${id}`);
+});
+
+test('F1-2 a Summary the owner changed after the plan stays when the card leaves', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const map = await mapNow(r);
+  for (const [i, n] of r.nodes.entries()) if (i) await r.repo.updateNote(map.nodes.find(x => x.id === n.id).path, { summary: `OWNER ${i}` });
+  await restartAt(r, 30);
+  const out = await plannedAndOut(r);
+  assert.ok(out.length > 0);
+  for (const id of out) {
+    const i = r.nodes.findIndex(n => n.id === id);
+    assert.equal((await r.repo.readNote(r.nodes[i].path)).summary, `OWNER ${i}`);
+    assert.ok(!/\[!vam-book\]/.test(await rawOfCard(r, id)), 'the boxes still go');
+  }
+});
+
+test('F1-3 30 minutes, 3 hours, 30 minutes: the original Summary comes back, not the first plan\'s', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  const before = await noteTexts(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const first = Object.keys((await r.state()).leftOut);
+  await restartAt(r, 180);
+  assert.equal(Object.keys((await r.state()).leftOut ?? {}).length, 0);
+  await restartAt(r, 30);
+  const out = await plannedAndOut(r);
+  assert.ok(out.length > 0 && first.length > 0);
+  await assertAsBefore(r, before, Object.keys((await r.state()).leftOut), '30-180-30');
+});
+
+test('F1-4 a card put back afterwards is planned as new and in the book', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  const before = await noteTexts(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await restartAt(r, 30);
+  const s = await r.state();
+  const fit = s.structureEdit.applied.find(a => a.op.kind === 'remove' && !(s.structureEdit.undone ?? []).includes(a.id) && r.stat.plan.includes(a.op.card));
+  assert.ok(fit, 'a cut card that was planned');
+  const id = fit.op.card;
+  await assertAsBefore(r, before, [id], 'cut');
+  await undoOne(r, fit.id);
+  const end = await r.state();
+  assert.ok(end.order.includes(id) && !end.leftOut?.[id], 'in the book again');
+  assert.equal(stageOf(await rawOfCard(r, id)), 'planned');
+  assert.ok(/\[!vam-book\]- 提示/.test(await rawOfCard(r, id)), 'planned afresh');
+  assert.equal(end.planWrote[id].before, before.get(id).summary, 'the new record starts from the original');
+});
+
+test('F1-5 a stop and reload between the plan and the cut still restores', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  const before = await noteTexts(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  r.runs.dispose?.();
+  r.runs = new BookPipelineRuns(r.ports);
+  await restartAt(r, 30);
+  await assertAsBefore(r, before, await plannedAndOut(r), 'after reload');
+});
+
+test('F1-8 a run without a length plan writes no record and restores nothing', async () => {
+  const { r } = await leftRig(PARENTS24, () => []);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  assert.equal((await r.state()).planWrote, undefined);
+  const id = r.nodes[8].id;
+  const planned = (await r.repo.readNote(r.nodes[8].path)).summary;
+  await chatEdit(r, [{ id: 'chat-1-0', kind: 'remove', card: id, reason: 'x' }]);
+  const s = await r.state();
+  assert.equal(s.planWrote, undefined);
+  assert.equal((await r.repo.readNote(r.nodes[8].path)).summary, planned, 'its Summary is as the plan left it, as before this change');
+});
+
+test('F1-a a card cut in the global plan is never written, also in a later round', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  const before = new Map(r.nodes.map(n => [n.id, r.contents.get(n.path)]));
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const cut = Object.keys((await r.state()).leftOut);
+  assert.ok(cut.length > 0);
+  for (const id of cut) {
+    assert.ok(!r.stat.plan.includes(id), 'no plan was made for it');
+    const raw = await rawOfCard(r, id);
+    assert.ok(!/\[!vam-book\]|pipeline-stage/.test(raw), 'nothing of the run in it');
+  }
+  assert.deepEqual(Object.keys((await r.state()).planWrote ?? {}).filter(id => cut.includes(id)), []);
+});
+
+test('F1-c abandoning gives every unwritten card its Summary back and takes the plan\'s boxes and fields off', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  const before = await noteTexts(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await r.runs.stop(r.mapPath, { saved: true });
+  await r.runs.abandon(r.mapPath);
+  assert.equal((await r.repo.readMap(r.mapPath)).bookPipeline, undefined);
+  await assertAsBefore(r, before, r.nodes.slice(1).map(n => n.id), 'abandon');
+});
+
+test('F1-c2 abandoning a finished book leaves the written chapters\' text', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await r.runs.confirmGate1(r.mapPath); await untilQuiet(r);
+  const s = await r.state(); assert.equal(s.phase, 'done');
+  const written = new Map(); for (const id of s.order) written.set(id, (await r.repo.readNote((await mapNow(r)).nodes.find(n => n.id === id).path)).detail);
+  await r.runs.abandon(r.mapPath);
+  for (const [id, detail] of written) assert.equal((await r.repo.readNote((await mapNow(r)).nodes.find(n => n.id === id).path)).detail, detail, 'chapter text stays');
+});
+
+for (const [from, to] of [[30, 180], [180, 30]]) {
+  for (const stage of ['gate', 'planning']) {
+    test(`F1-d ${from} minutes, stop at the ${stage}, start again with ${to}: all cards on the map, notes as before, new minutes, every card considered`, async () => {
+      const hold = defer(); let calls = 0;
+      const { r } = await lengthRig(PARENTS24, from, () => [], stage === 'gate' ? {} : { script: {} });
+      const before = await noteTexts(r);
+      if (stage === 'gate') {
+        await r.runs.start(r.mapPath); await untilQuiet(r);
+      } else {
+        const base = r.script.card;
+        r.script.card = async (request, n) => { if (++calls > 6) await hold.promise; return base(request, n); };
+        const started = r.runs.start(r.mapPath);
+        while (calls <= 6) await tick();
+        await r.runs.stop(r.mapPath); hold.resolve(); await started.catch(() => undefined);
+        r.script.card = base;
+      }
+      if (stage === 'gate') await r.runs.stop(r.mapPath, { saved: true });
+      const old = await r.state();
+      assert.equal(old.status, 'stopped');
+      assert.equal(old.phase, stage === 'gate' ? 'gate1' : 'planning', 'stopped where the case says');
+      if (stage === 'planning') assert.ok(Object.keys(old.planWrote ?? {}).length > 0, 'part of the book was planned');
+      const out = Object.keys(old.leftOut ?? {});
+      setMinutes(r, to);
+      await r.runs.start(r.mapPath, { restart: true }); await untilQuiet(r);
+      const s = await r.state();
+      assert.equal(s.lengthPlan.minutes, to, 'the new run has the new minutes');
+      assert.equal((await mapNow(r)).nodes.length, 24, 'all cards on the map');
+      assert.equal(s.phase, 'gate1');
+      const all = new Set([...s.order, ...Object.keys(s.leftOut ?? {})]);
+      assert.equal(all.size, 24, 'the new run considers every card, the ones the old run left out too');
+      for (const id of out) assert.ok(all.has(id));
+      // The cards the new run left out are as before the book.
+      if (to === 30) await assertAsBefore(r, before, Object.keys(s.leftOut), `${from}-${to}`);
+    });
+  }
+}
+
+// ---- Live round 1, F2 ----
+const sectionsAfterTheirChapter = async r => {
+  const s = await r.state(); const parentOf = mapParent(await mapNow(r)); const root = s.order[0];
+  const parent = bookParentOf(s.order, parentOf, root);
+  for (const id of s.order) {
+    const up = id === root ? null : parent(id);
+    if (up === null || up === root) continue;
+    assert.ok(s.order.includes(up) && s.order.indexOf(up) < s.order.indexOf(id), `${id} stands after its chapter ${up}`);
+  }
+};
+// ---- Review round 4: what a card gets back when it leaves the book unwritten ----
+const leaveBook = async (r, way) => {
+  if (way === 'remove') return chatEdit(r, [{ id: 'chat-1-0', kind: 'remove', card: r.nodes[8].id, reason: 'x' }]);
+  await r.runs.stop(r.mapPath, { saved: true });
+  if (way === 'abandon') return r.runs.abandon(r.mapPath);
+  // Started over with a time so short that the card is not in the new book.
+  setMinutes(r, 10); await r.runs.start(r.mapPath, { restart: true }); await untilQuiet(r);
+  assert.ok((await r.state()).leftOut?.[r.nodes[8].id], 'restart: the card is not in the new book');
+};
+for (const way of ['remove', 'abandon', 'restart']) {
+  test(`R4-B1 ${way}: the owner's Preview (text and picture) stays, as an ordinary box`, async () => {
+    const { r } = await lengthRig(PARENTS24, 180);
+    const path = r.nodes[8].path;
+    await r.repo.updateNote(path, { preview: 'OWNER PREVIEW\n\n![[own.png]]' });
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    await leaveBook(r, way);
+    const note = await r.repo.readNote(path);
+    assert.equal(note.preview, 'OWNER PREVIEW\n\n![[own.png]]');
+    assert.equal(note.previewAutoHash, 'manual');
+    assert.ok(!/\[!vam-book\]/.test(r.contents.get(path)));
+  });
+  test(`R4-B2 ${way}: the Summary comes back after the editor's pass changed what the card covers`, async () => {
+    const { r } = await lengthRig(PARENTS24, 180);
+    let n = 0;
+    r.script.planEdit = req => n++ ? [] : req.cards.slice(1).map(c => ({ id: c.id, covers: `EDITED ${c.id}`, checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }] }));
+    const before = await noteTexts(r); const id = r.nodes[8].id;
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    assert.equal((await r.note(8)).summary, `EDITED ${id}`, 'the editor changed it');
+    await leaveBook(r, way);
+    await assertAsBefore(r, before, [id], way);
+  });
+  test(`R4-B3 ${way}: a card with its own Prompt is not the program's afterwards; text typed later is the owner's`, async () => {
+    const { r } = await lengthRig(PARENTS24, 180);
+    const path = r.nodes[8].path; const before = await noteTexts(r);
+    await r.repo.updateNote(path, { prompt: 'MINE' });
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    await leaveBook(r, way);
+    await assertAsBefore(r, before, [r.nodes[8].id], way);
+    assert.equal((await r.repo.readNote(path)).prompt, 'MINE');
+    await r.repo.updateNote(path, { detail: 'OWNER DETAIL typed later.' });
+    const raw = r.contents.get(path);
+    assert.equal(pipelineWroteRaw(raw), false);
+    assert.equal(S.load('core/book-pipeline/body-integrity.ts').mayRewriteRaw(raw), false, 'never rewritten without asking');
+  });
+}
+test('R4-B3b a role the owner chose stays when the card leaves', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  await r.repo.writePipelineFields(r.nodes[8].path, { bookRole: 'gallery', bookRoleBy: 'owner' });
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await leaveBook(r, 'remove');
+  assert.equal((await r.note(8)).bookRole, 'gallery');
+});
+for (const way of ['remove', 'abandon', 'restart']) {
+  test(`R5-1 ${way}: the Summary also comes back when the changed covers hold %, < or >`, async () => {
+    const { r } = await lengthRig(PARENTS24, 180);
+    let n = 0; const covers = '為什麼 30% 的人 <很快> 放棄（1）';
+    r.script.planEdit = req => n++ ? [] : req.cards.slice(1).map(c => ({ id: c.id, covers, checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }] }));
+    const before = await noteTexts(r);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    assert.equal((await r.note(8)).summary, covers, 'the editor changed it');
+    await leaveBook(r, way);
+    await assertAsBefore(r, before, [r.nodes[8].id], way);
+  });
+  for (const typed of [true, false]) test(`R5-2 ${way}: a card without a Summary ${typed ? 'keeps the paragraph the owner typed into its Preview' : 'has no Preview again'}`, async () => {
+    const { r } = await lengthRig(PARENTS24, 180);
+    const path = r.nodes[8].path;
+    await r.repo.updateNote(path, { summary: '', previewSection: '', previewInitialized: false, previewAutoHash: '' });
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const auto = (await r.repo.readNote(path)).previewSection.trim();
+    assert.ok(auto, 'the plan filled the Preview');
+    if (typed) {
+      const next = r.contents.get(path).replace(/(> \[!vam-book\]- 預覽\n(?:>[^\n]*\n)*)/, '$1>\n> OWNER PARAGRAPH\n');
+      assert.ok(next.includes('OWNER PARAGRAPH')); r.contents.set(path, next);
+    }
+    await leaveBook(r, way);
+    assert.equal((await r.repo.readNote(path)).previewSection.trim(), typed ? 'OWNER PARAGRAPH' : '');
+  });
+}

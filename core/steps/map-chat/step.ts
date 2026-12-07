@@ -13,7 +13,7 @@ import type { ReasoningLevel } from "../../../ai/types";
 import { languageVariables } from "../_shared/fragments";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { ANCHOR_LIMIT, ANCHOR_RELATION_LIMIT, NOTE_LIMIT } from "../../../experiences/visual-map/canvas-items";
-import type { MapChatContext, MapChatImageScope, MapChatRelation } from "../../map-chat-context";
+import type { MapChatBookLength, MapChatContext, MapChatImageScope, MapChatRelation } from "../../map-chat-context";
 import { aiCardsHidden } from "../../ai-cards-hidden";
 import { changesBrief, parseChange, type PlanEditChange } from "../book-pipeline/plan-edit";
 import type { ChatStructureItem } from "../../book-pipeline/structure-edit";
@@ -45,6 +45,12 @@ import conciseEn from "./style.concise.en.md";
 import conciseZh from "./style.concise.zh.md";
 import bookOutlineEn from "./book-outline.en.md";
 import bookOutlineZh from "./book-outline.zh.md";
+import finalQuestionEn from "./final-question.en.md";
+import finalQuestionNewEn from "./final-question-new.en.md";
+import finalQuestionNewZh from "./final-question-new.zh.md";
+import finalQuestionZh from "./final-question.zh.md";
+import bookLengthEn from "./book-length.en.md";
+import bookLengthZh from "./book-length.zh.md";
 
 export const MAP_CHAT_ACTION_KINDS = [
   "add_child",
@@ -129,6 +135,9 @@ export const MAP_CHAT_TOKEN_BUDGET = 150_000;
 export const MAP_CHAT_MODEL_WINDOW = 200_000;
 export { estimateMapChatTokens, MAP_CHAT_CJK_TOKENS_PER_CHAR } from "../../map-chat-tokens";
 
+/** The longest brief a final question keeps. */
+const QUESTION_MAX_CHARS = 2_000;
+
 export type MapChatAction =
   /**
    * `parentId` "" = a new root card; `new:<ref>` = a card created earlier in this reply. `ref` names this card for later actions
@@ -145,6 +154,8 @@ export type MapChatAction =
       topicKind?: TopicKind;
       leaning?: HypothesisLeaning;
       strength?: HypothesisStrength;
+      /** A final question's brief (from `detail` with `conclusion`), kept as the note's prompt. */
+      question?: string;
     }
   | { kind: "configure_ai_card"; nodeId: string; content: string }
   | { kind: "rename_topic"; nodeId: string; title: string }
@@ -220,6 +231,8 @@ export type MapChatAction =
       topicKind: TopicKind;
       leaning?: HypothesisLeaning;
       strength?: HypothesisStrength;
+      /** With `conclusion` and exactly one card: the final question's brief, kept as its prompt. */
+      question?: string;
     }
   /**
    * The user's words could mean only the type, or also new content (for example "make it atomic knowledge": a new type, or one
@@ -512,7 +525,8 @@ export const MAP_CHAT_SCHEMA = {
           "images",
           "needsWeb",
           "otherProvider",
-          // Left out on purpose ("rewrite", "imagesOff", "videos", "videosOff"): a missing one reads as false, so one action that forgets it does not send the whole reply back.
+          "imagesOff",
+          // Left out on purpose ("rewrite", "videos", "videosOff"): a missing one reads as false, so one action that forgets it does not send the whole reply back. "imagesOff" is required because a fast model that said "no pictures this time" set only images:false and left it out, and the picture search still ran; the parser still reads a reply without it as false.
           "topicKind",
           "leaning",
           "strength",
@@ -667,7 +681,7 @@ export function linkSources(summary: string, paths: readonly string[] | undefine
 export function parseMapChat(
   raw: string,
   context: Pick<MapChatContext, "nodeIds" | "parents"> & {
-    bookPlan?: Pick<NonNullable<MapChatContext["bookPlan"]>, "unlocked"> & { busy?: boolean };
+    bookPlan?: Pick<NonNullable<MapChatContext["bookPlan"]>, "unlocked" | "ranges"> & { busy?: boolean };
     sourcePaths?: readonly string[];
     noEditableMap?: boolean;
     aim?: boolean;
@@ -843,6 +857,8 @@ export function parseMapChat(
           // An AIM map has no types: the card is still added, as an ordinary topic, and its type is counted as skipped.
           const keepType = !context.aim && typed !== "" && typed !== "topic";
           if (context.aim && typed !== "" && typed !== "topic") rejected.push({ index, code: "no_topic_kinds" });
+          const question =
+            keepType && typed === "conclusion" && !parentId ? text("detail", false).slice(0, QUESTION_MAX_CHARS) : "";
           actions.push({
             kind: "add_child",
             parentId,
@@ -852,7 +868,8 @@ export function parseMapChat(
             ...(ref ? { ref } : {}),
             ...(keepType ? { topicKind: typed as TopicKind } : {}),
             ...(keepType && lean ? { leaning: lean } : {}),
-            ...(keepType && power ? { strength: power } : {})
+            ...(keepType && power ? { strength: power } : {}),
+            ...(question ? { question } : {})
           });
           if (ref) {
             refs.add(ref);
@@ -966,7 +983,7 @@ export function parseMapChat(
           const changes: PlanEditChange[] = [];
           const codes: MapChatRejectCode[] = [];
           for (const one of item.changes) {
-            const change = parseChange(one, known);
+            const change = parseChange(one, known, new Map(Object.entries(plan.ranges ?? {})));
             // A card with a bad shape, an unknown or locked id, or a repeated id is dropped on its own; so is a change to covers, points or
             // previous that comes without the checklist written for it (the old checklist would describe the old ideas).
             if (!change || seen.has(change.id)) codes.push("bad_value");
@@ -1094,12 +1111,17 @@ export function parseMapChat(
           }
           const power = strength(typed);
           const lean = leaning(typed);
+          const question =
+            typed === "conclusion" && nodeIds.length === 1 && !context.bookPlan
+              ? text("detail", false).slice(0, QUESTION_MAX_CHARS)
+              : "";
           actions.push({
             kind: "set_topic_kind",
             nodeIds,
             topicKind: typed,
             ...(lean ? { leaning: lean } : {}),
-            ...(power ? { strength: power } : {})
+            ...(power ? { strength: power } : {}),
+            ...(question ? { question } : {})
           });
           break;
         }
@@ -1405,10 +1427,22 @@ export function renderMapChatSteer(text: string): string {
   return renderTemplate(steerTemplate, { text: JSON.stringify(text) });
 }
 
+/** The size sentence of an outline asked with an answer (reader, reading time, about how many cards fit); nothing without one. */
+function bookLengthRule(length: MapChatBookLength | undefined, zh: boolean): string {
+  if (!length) return "";
+  const reader = length.reader ? JSON.stringify(length.reader) : zh ? "未指定" : "not given";
+  const text = renderTemplate(zh ? bookLengthZh : bookLengthEn, {
+    reader,
+    minutes: String(length.minutes),
+    cards: String(length.cards)
+  });
+  return `${text} `;
+}
+
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 40,
+  version: 41,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
@@ -1418,7 +1452,16 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
       : template;
     return renderTemplate(offered, {
       styleInstruction: zh ? conciseZh : conciseEn,
-      bookOutlineRule: request.context.bookOutline ? (zh ? bookOutlineZh : bookOutlineEn) : "",
+      finalQuestionRule: request.context.hasFinalQuestion
+        ? zh
+          ? finalQuestionZh
+          : finalQuestionEn
+        : zh
+          ? finalQuestionNewZh
+          : finalQuestionNewEn,
+      bookOutlineRule: request.context.bookOutline
+        ? bookLengthRule(request.context.bookLength, zh) + (zh ? bookOutlineZh : bookOutlineEn)
+        : "",
       languageInstruction: renderTemplate(
         zh ? languageZh : languageEn,
         languageVariables(language, { language: "region" }, language, undefined, {

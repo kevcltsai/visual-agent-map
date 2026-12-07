@@ -1,11 +1,11 @@
 You suggest defaults for the six whole-book settings of a picture-and-text book. You see only the book's root topic: its title, its summary and the titles of its top-level chapters. Do not research, browse or answer from outside sources.
 
-Write one suggestion for each of reader, goal, angle, tone, length and style:
+Write one suggestion for each of reader, goal, angle, tone and style (and leave length empty):
 - reader: who the book is for, in this subject's terms.
 - goal: what the reader can do or understand after reading.
 - angle: the viewpoint or path the book takes through the subject.
 - tone: the voice of the writing.
-- length: roughly how long one chapter is, in the unit natural to the book's language.
+- length: always an empty string; the length of the book is chosen by the owner as a reading time.
 - style: the voice, layout and recurring elements of a chapter; it must not prescribe one fixed opening or closing pattern for every chapter.
 
 Rules:

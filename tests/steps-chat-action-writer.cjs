@@ -39,7 +39,16 @@ function world(options = {}) {
   const plugin = {
     mermaidSyntax: undefined,
     repo: {
+      writeTopicKind: async (path, kind) => log('writeTopicKind', path, kind),
       readNote: async path => ({ ...notes.get([...notes.keys()].find(id => `${id}.md` === path)) }),
+      readNoteSnapshot: async path => { const note = notes.get([...notes.keys()].find(id => `${id}.md` === path)); return { note: { ...note }, content: `raw:${note.prompt ?? ''}` }; },
+      // The guarded write: the same refusals as the repository (the text is not what was read, or an AI card), on what the note is at that moment.
+      updateNoteGuarded: async (path, patch, options) => {
+        const note = notes.get([...notes.keys()].find(id => `${id}.md` === path));
+        state.beforeGuarded?.(note);
+        if ((options.expectedContent !== undefined && options.expectedContent !== `raw:${note.prompt ?? ''}`) || (options.rejectAiCard && note.aiCard)) { log('guardedDiscarded', path, patch); return 'discarded'; }
+        log('guardedWrite', path, patch); Object.assign(note, patch); return 'written';
+      },
       writeTopicAppearance: async (path, change) => log('writeTopicAppearance', path, plain(change))
     }
   };
@@ -47,7 +56,7 @@ function world(options = {}) {
   const ports = {
     map: () => map, path: () => 'map.md', plugin: () => plugin, notes: () => notes, history: () => ({ push: entry => history.push(entry) }),
     isMerging: () => false, relationsEnabled: () => true,
-    topicKindOf: () => 'topic', hypothesisLeaningOf: () => undefined, hypothesisStrengthOf: () => undefined,
+    topicKindOf: id => options.kinds?.[id] ?? 'topic', hypothesisLeaningOf: () => undefined, hypothesisStrengthOf: () => undefined,
     mapChange: async change => { log('mapChange'); change(map); },
     beginMapTransaction: () => {
       const transaction = {
@@ -105,11 +114,20 @@ test('chat action writer: add_child passes the type, leaning and strength to add
   const w = world();
   const { outcome, run } = await apply(w, { kind: 'add_child', parentId: 'a', title: 'X1', ref: 'r1', summary: 'S1', topicKind: 'hypothesis', leaning: 'supported', strength: 'weak' });
   assert.deepEqual(outcome, { status: 'done' });
-  assert.deepEqual(w.only('addNode'), [['addNode', 'a', 'X1', true, false, 'hypothesis', false, { leaning: 'supported', strength: 'weak' }, 'S1']]);
+  assert.deepEqual(w.only('addNode'), [['addNode', 'a', 'X1', true, false, 'hypothesis', false, { leaning: 'supported', strength: 'weak' }, 'S1', null]]);
   assert.deepEqual(run.created, ['n1']);
   assert.equal(run.refs.get('r1'), 'n1');
   assert.deepEqual([...run.notes], ['n1']);
   assert.deepEqual(w.only('noteChange'), [], 'no second write of the note for the summary');
+});
+
+test('chat action writer: a final question creates its card with the brief handed to addNode in the same creation, no second write', async () => {
+  const w = world();
+  const { outcome } = await apply(w, { kind: 'add_child', parentId: '', title: 'Which district?', ref: 'q', summary: '', topicKind: 'conclusion', question: 'Budget 1M' });
+  assert.deepEqual(outcome, { status: 'done' });
+  const call = w.only('addNode')[0];
+  assert.equal(call[5], 'conclusion'); assert.equal(call[call.length - 1], 'Budget 1M');
+  assert.deepEqual(w.only('noteChange'), []);
 });
 
 test('chat action writer: rename_topic writes the title and moves the baseline; a card the user changed is skipped and not written', async () => {
@@ -480,6 +498,33 @@ test('bookPlanChatInput: only in the plan review; cards in reading order with th
   assert.equal(await bookPlanChatInput(none.deps), undefined);
 });
 
+test('P3 bookPlanChatInput: with a length plan each card carries its own point range (the preface keeps 3 to 6); without one, none', async () => {
+  const lp = load('core/book-pipeline/length-plan.ts');
+  const w = planWorld();
+  assert.ok(plain(await bookPlanChatInput(w.deps)).cards.every(card => card.pointsRange === undefined));
+  w.doc.bookPipeline.lengthPlan = { minutes: 30, unit: '字', total: 7500, weights: { a: 3, c: 1 }, round: 0 };
+  const input = plain(await bookPlanChatInput(w.deps));
+  const shape = lp.lengthShapeOf(['r', 'a', 'b', 'c'].map(id => ({ id, parentId: id === 'r' ? null : 'r', title: id })), 'r');
+  const ceilings = lp.cardCeilings({ total: 7500, unit: '字', weights: { a: 3, c: 1 } }, shape);
+  const by = Object.fromEntries(input.cards.map(card => [card.id, card.pointsRange]));
+  assert.equal(by.r, '3 to 6', 'the preface');
+  for (const id of ['a', 'b', 'c']) { const { min, max } = lp.pointsRange(ceilings[id], '字'); assert.equal(by[id], `${min} to ${max}`, id); }
+  assert.ok(ceilings.a > ceilings.c);
+});
+
+test('bookPlanChatInput: ranges are the plan editor\'s own per-card points range with a length plan, and absent without one', async () => {
+  const lp = load('core/book-pipeline/length-plan.ts');
+  const w = planWorld();
+  assert.equal(plain(await bookPlanChatInput(w.deps)).ranges, undefined);
+  w.doc.bookPipeline.lengthPlan = { minutes: 30, unit: '字', total: 7500, weights: { a: 3, c: 1 }, round: 0 };
+  const input = plain(await bookPlanChatInput(w.deps));
+  const shape = lp.lengthShapeOf(['r', 'a', 'b', 'c'].map(id => ({ id, parentId: id === 'r' ? null : 'r', title: id })), 'r');
+  const ceilings = lp.cardCeilings({ total: 7500, unit: '字', weights: { a: 3, c: 1 } }, shape);
+  for (const id of ['a', 'b', 'c']) assert.deepEqual(input.ranges[id], plain(lp.pointsRange(ceilings[id], '字')), id);
+  assert.deepEqual(input.ranges.r, { min: 3, max: 6 }, 'the preface');
+  for (const card of input.cards) assert.equal(card.pointsRange, `${input.ranges[card.id].min} to ${input.ranges[card.id].max}`, 'the text the model sees is the same range');
+});
+
 test('edit_book_plan: skipped cards are named with the reason (locked / changed since the proposal); a no-change card is only counted', async () => {
   const w = planWorld();
   w.cards.get('b.md').prompt += '\nthe reader added a line';
@@ -705,17 +750,18 @@ test('bookStructureCard: add, move, rename, remove lines; the cost equals the ru
   const rename = plain(bookStructureCard(structure([{ kind: 'rename', nodeId: 'ch2', title: 'Deux' }]), tree()));
   assert.deepEqual(lineTexts(rename), [t('ui.book_struct_rename_0_1', 'Two', 'Deux')]); assert.equal(rename.note, t('ui.map_chat_book_struct_cost_none'));
   const remove = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch2' }]), tree()));
-  assert.deepEqual(lineTexts(remove), [t('ui.book_struct_remove_0_1', 'Two', t('ui.book_struct_place_chapter_0', 2)), t('ui.map_chat_book_struct_archive_note')]);
+  assert.deepEqual(lineTexts(remove), [t('ui.book_struct_remove_0_1', 'Two', t('ui.book_struct_place_chapter_0', 2)), t('ui.map_chat_book_struct_leftout_note')]);
   assert.equal(remove.lines[1].small, true); assert.equal(remove.note, t('ui.map_chat_book_struct_cost_none'));
 });
 
-test('bookStructureCard: refusals the rules already predict (locked, has children, over the cap) and no cost when nothing applies', () => {
+test('bookStructureCard: refusals the rules already predict (locked, over the cap); a chapter now takes its sections and no cost when nothing applies', () => {
   const locked = plain(bookStructureCard(structure([{ kind: 'rename', nodeId: 'ch2', title: 'X' }]), tree(['ch1', 'sec'])));
   assert.deepEqual(lineTexts(locked), [t('ui.map_chat_skip_book_struct_locked_0', 'Two')]); assert.equal(locked.note, undefined);
+  // A chapter with sections is no longer refused: it goes with its sections, and the line says how many (stays on the map, not archived).
   const kids = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch1' }]), tree()));
-  assert.deepEqual(lineTexts(kids), [t('ui.map_chat_skip_book_struct_children_0', 'One')]);
+  assert.deepEqual(lineTexts(kids), [t('ui.book_struct_remove_sections_0_1_2', 'One', t('ui.book_struct_place_chapter_0', 1), 1), t('ui.map_chat_book_struct_leftout_note')]);
   const branch = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch1', branch: true }]), tree()));
-  assert.equal(branch.lines.length, 3, JSON.stringify(branch));
+  assert.equal(branch.lines.length, 2, JSON.stringify(branch)); // one remove that takes the subtree, then the note (was a remove per card)
   const many = plain(bookStructureCard(structure(Array.from({ length: 7 }, () => ({ kind: 'rename', nodeId: 'ch2', title: 'Z' }))), tree()));
   assert.deepEqual(lineTexts(many), [t('ui.map_chat_book_struct_over_cap_0', 7)]); assert.equal(many.note, undefined);
   assert.equal(bookStructureCard(structure([]), { bookPlan: { ...tree().bookPlan, nodes: [] } }), undefined);
@@ -896,4 +942,73 @@ test('chat action writer: P2.1-b (iii) topic chat update_summary on a, the owner
     assert.deepEqual(late.only('noteChange'), [], field);
     assert.equal(late.notes.get('a')[field], 'OWNER-EDIT', field);
   }
+});
+
+// ---- set_topic_kind with a final question's brief ----
+const briefWorld = (extra = {}) => world({ kinds: { a: 'conclusion' }, notes: { a: { title: 'A', prompt: 'old brief', ...extra }, b: { title: 'B' }, c: { title: 'C' } } });
+const briefBaseline = w => w.baseline({ topicHashes: { ...w.baseline().topicHashes, a: { title: 'A', parentId: null, promptHash: contentHash('old brief') } } });
+const setBrief = { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion', question: 'New brief' };
+const nothingWritten = w => { assert.deepEqual(w.only('guardedWrite'), []); assert.deepEqual(w.only('writeTopicKind'), []); assert.equal(w.history.length, 0); assert.equal(w.notes.get('a').prompt, 'old brief'); };
+test('chat action writer: set_topic_kind writes the brief through the guarded write also when the type is unchanged, in one undo step', async () => {
+  const w = briefWorld();
+  const baseline = briefBaseline(w);
+  const { outcome } = await apply(w, setBrief, baseline);
+  assert.deepEqual(outcome, { status: 'done' });
+  assert.deepEqual(w.only('guardedWrite'), [['guardedWrite', 'a.md', { prompt: 'New brief' }]]);
+  assert.deepEqual(w.only('writeTopicKind'), [], 'the type was already conclusion');
+  assert.equal(w.transactions.length, 1); assert.equal(w.transactions[0].commits.length, 1); assert.equal(w.history.length, 1);
+  assert.equal(baseline.topicHashes.a.promptHash, contentHash('New brief'), 'the baseline follows the reply\'s own write');
+  const again = await apply(w, { ...setBrief, question: 'Newer' }, baseline);
+  assert.deepEqual(again.outcome, { status: 'done' }, 'a second brief in the same reply is not mistaken for a user edit');
+});
+test('chat action writer: a brief with a type change writes the brief and the type in the same transaction', async () => {
+  const w = world({ notes: { a: { title: 'A', prompt: 'old brief' }, b: { title: 'B' }, c: { title: 'C' } } });
+  const { outcome } = await apply(w, setBrief, briefBaseline(w));
+  assert.deepEqual(outcome, { status: 'done' });
+  assert.deepEqual(w.only('writeTopicKind'), [['writeTopicKind', 'a.md', 'conclusion']]);
+  assert.equal(w.transactions.length, 1); assert.equal(w.only('guardedWrite').length, 1);
+});
+test('chat action writer: a brief is refused for an AI card, a locked card (disk or lock check) and a map source file, and nothing is written', async () => {
+  const living = briefWorld({ aiCard: true });
+  assert.deepEqual((await apply(living, setBrief, briefBaseline(living))).outcome, skippedOutcome('ui.living_node_use_run_card'));
+  nothingWritten(living);
+  const lockedOnDisk = briefWorld({ aiLocked: true });
+  assert.deepEqual((await apply(lockedOnDisk, setBrief, briefBaseline(lockedOnDisk))).outcome, skippedOutcome('ui.ai_locked_notice'));
+  nothingWritten(lockedOnDisk);
+  const locked = briefWorld(); locked.state.lock = 'locked';
+  assert.deepEqual((await apply(locked, setBrief, briefBaseline(locked))).outcome, skippedOutcome('ui.ai_locked_notice'));
+  nothingWritten(locked);
+  const source = briefWorld();
+  const reference = await apply(briefWorld(), { kind: 'update_summary', nodeId: 'a', summary: 'S' }, { ...briefBaseline(source), mapSourcePaths: ['a.md'] });
+  const refused = await apply(source, setBrief, { ...briefBaseline(source), mapSourcePaths: ['a.md'] });
+  assert.equal(refused.outcome.status, 'skipped');
+  assert.deepEqual(refused.outcome, reference.outcome, 'the same refusal as the other note writes');
+  nothingWritten(source);
+});
+test('chat action writer: a brief is refused when the prompt is not the one the model saw (changed, or never shown), and for a card this reply made it needs no baseline', async () => {
+  const changed = briefWorld();
+  const baseline = briefBaseline(changed); baseline.topicHashes.a.promptHash = contentHash('what the model saw');
+  assert.deepEqual((await apply(changed, setBrief, baseline)).outcome, skippedOutcome('ui.map_chat_skip_topic_changed'));
+  nothingWritten(changed);
+  const unseen = briefWorld();
+  assert.deepEqual((await apply(unseen, setBrief, unseen.baseline())).outcome, skippedOutcome('ui.map_chat_skip_topic_not_seen'));
+  nothingWritten(unseen);
+  const made = briefWorld(); const run = made.run(); run.created.push('a');
+  assert.deepEqual((await apply(made, setBrief, made.baseline(), run)).outcome, { status: 'done' });
+  assert.equal(made.only('guardedWrite').length, 1);
+});
+test('chat action writer: a prompt edited between the read and the write is discarded as stale, and the type is not written either', async () => {
+  const w = world({ notes: { a: { title: 'A', prompt: 'old brief' }, b: { title: 'B' }, c: { title: 'C' } } });
+  w.state.beforeGuarded = note => { note.prompt = 'typed by the user meanwhile'; };
+  const { outcome } = await apply(w, setBrief, briefBaseline(w));
+  assert.deepEqual(outcome, skippedOutcome('ui.map_chat_skip_stale'));
+  assert.deepEqual(w.only('guardedDiscarded').length, 1);
+  assert.deepEqual(w.only('writeTopicKind'), []); assert.equal(w.history.length, 0);
+  assert.equal(w.notes.get('a').prompt, 'typed by the user meanwhile');
+});
+test('chat action writer: a set_topic_kind without a brief never reads or writes the prompt', async () => {
+  const w = world();
+  const { outcome } = await apply(w, { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion' });
+  assert.deepEqual(outcome, { status: 'done' });
+  assert.deepEqual(w.only('guardedWrite'), []);
 });

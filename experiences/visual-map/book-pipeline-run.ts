@@ -6003,7 +6003,7 @@ export class BookPipelineRuns {
     ownerLength: string | undefined,
     page: boolean,
     language?: string,
-    /** The figure book's researched draft: the author gets the whole ceiling; the composed text and the length check keep the share. */
+    /** A figure book's chapter as it stands (draft, kept sections or composed): the author, the length check and the redo get the whole ceiling; only the compose step keeps the share. */
     draft = false
   ): string | undefined {
     const lengths = this.ceilingsOf(drive, effectiveOrder(drive.store.state), ownerLength);
@@ -6431,8 +6431,8 @@ export class BookPipelineRuns {
     const ownerSettings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
     // A chapter page (a chapter with sections, planned with scope lines) is held to the page length; every other card keeps the owner's.
     const page = this.chapterPageOf(drive, nodeId, card.prompt);
-    const redoing = drive.avoid.has(nodeId) && drive.expand.has(nodeId);
-    const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page, undefined, !redoing);
+    // A figure book's author, its length check and its in-place redo hold the whole ceiling (a chapter that kept draft sections is a complete draft); only the compose step holds the share.
+    const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page, undefined, true);
     const composedLength = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page);
     const leafKind = this.leafKindOf(drive, nodeId);
     const settings = { ...ownerSettings, ...(lengthSetting ? { length: lengthSetting } : {}) } as BookSettings;
@@ -7119,8 +7119,13 @@ export class BookPipelineRuns {
           block.text
         ].join("\n");
         let code: ComposeRejectCode | "" = this.exitCheck(lines, new Set()) ? "unsafe" : "";
-        if (!code && !block.fence && this.ports.mermaidSyntax)
-          if ((await untilAborted(signal, this.ports.mermaidSyntax(block.body))) === "invalid") code = "syntax";
+        // A Mermaid chart is never written without the parser's verdict: no parser port refuses it (the program's own figures need none).
+        if (!code && !block.fence)
+          code =
+            !this.ports.mermaidSyntax ||
+            (await untilAborted(signal, this.ports.mermaidSyntax(block.body))) === "invalid"
+              ? "syntax"
+              : "";
         if (code) rejected.push({ from: sections[block.section].heading, code });
         else accepted.push({ ...block, title });
       }
@@ -7171,7 +7176,19 @@ export class BookPipelineRuns {
       log("whole_draft", counts);
       return {};
     }
-    const next = replaceChapterBody(written.detail, assembleComposed(sections, accepted));
+    // The assembled marker is bare (`〔圖位 n〕`); the fill reads only the full form `〔圖位 n：what it shows〕`, so each gets its slot's own words.
+    const assembled = assembleComposed(
+      sections,
+      accepted,
+      new Set(slots.filter(slot => !isDiagramKind(slot.kind)).map(slot => slot.index))
+    ).replace(/^〔圖位 (\d+)〕$/gm, (bare, n: string) => {
+      const words = slots
+        .find(slot => slot.index === Number(n))
+        ?.explains.replace(/[〔〕\s]+/g, " ")
+        .trim();
+      return words ? `〔圖位 ${n}：${words}〕` : bare;
+    });
+    const next = replaceChapterBody(written.detail, assembled);
     const outcome = await this.ports.updateNoteGuarded(
       path,
       { detail: programStamp(written.detail, next) },
@@ -8263,7 +8280,10 @@ export class BookPipelineRuns {
     const pictureIssue = [
       ...(minimum !== undefined && imageCheck.placed + imageCheck.diagrams < minimum
         ? [pictureShortfallToken(imageCheck.placed + imageCheck.diagrams, minimum)]
-        : []),
+        : // A figure book's chapter without a drawn figure needs a look; photos do not count as the figure.
+          this.leafKindOf(drive, nodeId) === "figures" && imageCheck.diagrams < bookKindProfile("figures").fewestUsable
+          ? [pictureShortfallToken(imageCheck.diagrams, bookKindProfile("figures").fewestUsable)]
+          : []),
       ...(limited ? [PICTURE_LIMITED_TOKEN] : []),
       ...(offIndexes.length ? [pictureMismatchToken(offIndexes)] : []),
       // The cover is not a counted picture, but a cover the block itself says may not fit is a reason to look too.
@@ -8483,7 +8503,9 @@ export class BookPipelineRuns {
       drive,
       nodeId,
       settings.length,
-      this.chapterPageOf(drive, nodeId, own?.prompt ?? "")
+      this.chapterPageOf(drive, nodeId, own?.prompt ?? ""),
+      undefined,
+      true
     );
     const ignored = (reason: LengthIgnored): void => this.log(drive, "length_rule_ignored", nodeId, "proof", reason);
     // After the automatic fix round the ceiling itself holds (before it, 1.2x of it).

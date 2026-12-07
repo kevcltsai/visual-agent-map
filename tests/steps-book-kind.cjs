@@ -56,15 +56,15 @@ test('profile: text shares, picture plans and the fewest usable pictures (starti
   assert.equal(kind.kindTextCeiling('atlas', 1500), 300);
 });
 
-test('estimate: no kind or illustrated = today\'s numbers; atlas adds 3 calls a chapter, figures 1', () => {
+test('estimate: no kind or illustrated = today\'s numbers; atlas adds 3 calls a chapter, figures 2', () => {
   assert.equal(JSON.stringify(est.bookChapterCalls()), JSON.stringify({ plan: 1, write: 2, images: 4, look: 3, diagram: 1, proof: 2, aiProof: 5 }));
   assert.equal(JSON.stringify(est.bookChapterCalls('illustrated')), JSON.stringify(est.bookChapterCalls()));
   assert.equal(est.bookChapterCalls('atlas').kind, 3);
-  assert.equal(est.bookChapterCalls('figures').kind, 1);
+  assert.equal(est.bookChapterCalls('figures').kind, 2);
   for (const n of [1, 2, 10]) {
     assert.equal(est.bookBaseCalls(n, 'illustrated'), est.bookBaseCalls(n));
     assert.equal(est.bookBaseCalls(n, 'atlas'), est.bookBaseCalls(n) + 3 * n);
-    assert.equal(est.bookBaseCalls(n, 'figures'), est.bookBaseCalls(n) + n);
+    assert.equal(est.bookBaseCalls(n, 'figures'), est.bookBaseCalls(n) + 2 * n);
     assert.equal(est.bookEstimatedCalls(n, 'atlas'), Math.ceil(est.bookBaseCalls(n, 'atlas') * 1.2));
   }
   assert.equal(est.bookCallCap(10, 300, 'atlas'), Math.max(300, Math.ceil(1.5 * est.bookEstimatedCalls(10, 'atlas'))));

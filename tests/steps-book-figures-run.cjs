@@ -123,6 +123,17 @@ test('assemble: heading, marker, text in the draft order; a section with no bloc
   assert.equal(kept, '### A\n〔圖位 1〕\n甲內文\n\n### B\n\n〔圖位 2〕\n\n乙的簡短說明');
 });
 
+test('assemble: a photo slot of an accepted section keeps its marker after the text; the block\'s own slot and slots another block took do not come back', () => {
+  const marked = compose.splitDraft('### A\n〔圖位 1〕\n〔圖位 3〕\n甲內文\n### B\n〔圖位 2〕\n乙內文');
+  const acc = [
+    { section: 0, text: '甲說明', slot: 1, title: 't', body: 'x', fence: 'vam-figure' },
+    { section: 1, text: '乙說明', slot: 2, title: 't', body: 'x', fence: 'vam-figure' }
+  ];
+  const photos = new Set([1, 2, 3]);
+  assert.equal(compose.assembleComposed(marked, acc, photos), '### A\n\n〔圖位 1〕\n\n甲說明\n\n〔圖位 3〕\n\n### B\n\n〔圖位 2〕\n\n乙說明');
+  assert.ok(!compose.assembleComposed(marked, acc).includes('〔圖位 3〕'), 'without the photo set nothing extra is kept');
+});
+
 test('render: the prompt carries the draft, the points and the rule that the text must say what the figure cannot', () => {
   const prompt = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: '錨定效應', sections, points: ['轉盤'], slots: [{ index: 1, kind: 'diagram', explains: '估計' }], ceiling: 400, unit: '字' });
   assert.match(prompt, /轉盤實驗/); assert.match(prompt, /what the figure cannot show/); assert.match(prompt, /about 400 字/);
@@ -141,4 +152,347 @@ test('check: text or title that the shared markdown guard would change is refuse
 test('check: ordinary prose with inline code, a link, a footnote and a plain formula still passes; CRLF is not a change', () => {
   const text = '呼叫 `anchor()` 後，見 [來源](https://example.org/anchor)[^1]，式子 $a+b=c$ 說明起點。\r\n第二段。';
   assert.deepEqual(check([block({ text })]).rejected, []);
+});
+
+// ---- run tests: the rig below is copied from tests/steps-book-atlas-run.cjs ----------------------------------------------------
+const C = S.load('core/book-pipeline/commons-search.ts');
+const run = async r => { await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath); };
+const figures = detail => detail.match(/!\[[^\]]*\]\([^)\s]+\)/g) ?? [];
+const { load: loadReplay } = require('./support-replay.cjs');
+const { BookPipelineRuns, BookPipelineRunError, bodyImageUrls, replaceBodyImages, unsafeBody } = S.load('experiences/visual-map/book-pipeline-run.ts');
+const { imageKey } = S.load('core/book-pipeline/image-dedupe.ts');
+const { BudgetExhaustedError } = S.load('core/admission.ts');
+const { readBookPipeline } = S.load('core/book-pipeline/model.ts');
+const { cardRevision } = S.load('core/book-pipeline/machine.ts');
+const { proofKey, evaluateProof } = S.load('core/book-pipeline/proof.ts');
+const { findStoredProof, withoutResearchNotes } = S.load('core/book-pipeline/note-sections.ts');
+const { parseChecklist } = S.load('core/book-pipeline/plan-text.ts');
+const { stampDetail, bodyStateRaw, bodyState, readBodyRecord, integrityFp } = S.load('core/book-pipeline/body-integrity.ts');
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const defer = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+const settle = async () => { for (let i = 0; i < 30; i++) await tick(); };
+const TITLES = ['SecretRootTitle', 'SecretTitleA', 'SecretTitleB'];
+const bodyOf = title => `SecretBody ${title}`;
+const stageOf = raw => /^pipeline-stage: "?([a-z-]+)"?$/m.exec(raw)?.[1];
+
+/** A map of one root and two child cards (reading order: root, A, B), the fake ports and call counters. `over` replaces ports/script. */
+const confirmDone = async (runs, mapPath) => { await runs.confirmGate1(mapPath); while (runs.isRunning(mapPath)) await new Promise(resolve => setImmediate(resolve)); };
+async function rig(over = {}) {
+  const data = S.fixture('zh-TW');
+  const { repo, contents } = data;
+  const mapPath = await repo.createMap('Book');
+  const doc = await repo.readMap(mapPath);
+  const nodes = [];
+  for (const title of over.titles ?? TITLES) nodes.push(await repo.createNote(title, 'model-a', doc, mapPath, 'workspace', { summary: `summary of ${title}` }));
+  nodes.forEach((node, i) => { node.x = i * 300; node.y = 0; if (i) node.parentId = nodes[0].id; });
+  await repo.updateMap(mapPath, d => { d.nodes.push(...nodes); });
+  const stat = { logs: [], plan: [], author: [], proof: [], probes: [], backups: [], writes: 0 };
+  let queue = Promise.resolve();
+  let ids = 0;
+  const script = { global: () => ({ thread: 'one thread', cards: nodes.map((n, i) => ({ id: n.id, role: i ? 'body' : 'intro' })), materials: [{ name: 'm', use: 'u' }], decisions: { reader: 'kids' } }),
+    card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }] }),
+    author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
+    proof: async request => ({ items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' }),
+    probe: async () => ({ ok: true }), ...over.script };
+  const ports = {
+    mutate: work => { const next = queue.then(work); queue = next.catch(() => undefined); return next; },
+    readMap: path => repo.readMap(path),
+    // These tests pin the older run without a trial (every card planned before gate 1): the run's `trial` is dropped.
+    updateMap: (path, change) => repo.updateMap(path, d => { change(d); if (d.bookPipeline) delete d.bookPipeline.trial; }),
+    readCard: async path => {
+      const note = await repo.readNote(path);
+      return { path, title: note.title, summary: note.summary, prompt: note.prompt, detail: note.detail, raw: contents.get(path), settings: note.bookSettings ?? {}, fields: { ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}), ...(note.bookRole ? { bookRole: note.bookRole } : {}), ...(note.pipelineRole ? { pipelineRole: note.pipelineRole } : {}), ...(note.pipelineIssue ? { pipelineIssue: note.pipelineIssue } : {}) } };
+    },
+    writePipelineFields: (path, patch) => { stat.writes++; return repo.writePipelineFields(path, patch); },
+    updateNoteGuarded: (path, patch, options) => repo.updateNoteGuarded(path, patch, options),
+    updateNoteRawGuarded: (path, transform, options) => repo.updateNoteRawGuarded(path, transform, options),
+    runPlan: async (step, request, run) => {
+      if (step.id === 'book-pipeline.global-plan') { stat.plan.push('global'); await run.admission.reserve(); return script.global(request, stat.plan.filter(x => x === 'global').length); }
+      stat.plan.push(request.card.id); await run.admission.reserve(); return script.card(request, stat.plan.filter(x => x === request.card.id).length);
+    },
+    runProofread: async (request, run) => { stat.proof.push(request); await run.admission.reserve(); return script.proof(request, stat.proof.length); },
+    author: input => { stat.author.push(input.nodeId); return script.author(input, stat.author.filter(x => x === input.nodeId).length); },
+    probeImage: async (url, signal) => { stat.probes.push(url); return script.probe(url, signal, stat.probes.length); },
+    backupNote: async path => { stat.backups.push(path); return { ok: true, path: `${path}.bak` }; },
+    blocked: () => false,
+    config: () => ({ planModel: 'm1', authorModel: 'm2', imageModel: 'm4', proofModel: 'm3', reasoning: 'low', language: 'zh-TW' }),
+    now: () => '2026-11-17T00:00:00.000Z',
+    newId: () => `run-${++ids}`,
+    log: line => stat.logs.push(line),
+    ...over.ports
+  };
+  const runs = new BookPipelineRuns(ports);
+  const state = async () => readBookPipeline(await repo.readMap(mapPath)).data;
+  const note = async i => repo.readNote(nodes[i].path);
+  const raw = i => contents.get(nodes[i].path);
+  return { ...data, runs, ports, stat, script, mapPath, nodes, state, note, raw, contents, mapRaw: () => contents.get(mapPath) };
+}
+/** Lowers the saved call limit (the pipeline has no port for it; the file is the owner's control). */
+const setLimit = (r, limit) => r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.limit = limit; });
+
+const BODY = '正文開頭《蒙娜麗莎》結尾。';
+const writeAuthor = (r, text) => async input => { await input.admission.reserve(); const n = await r.repo.readNote(input.path); const out = await r.repo.updateNoteGuarded(input.path, { detail: typeof text === 'function' ? text(n.title, input) : text }, { authorize: input.authorize, finalize: input.finalize }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; };
+const cand = (n, over = {}) => ({ title: `Work ${n}`, caption: `Caption ${n}`, url: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/W${n}.jpg/1280px-W${n}.jpg`, source: `https://commons.wikimedia.org/wiki/File:W${n}.jpg`, ...over });
+/** The finder's answer: `{ 1: [cand...], 2: [...] }` by slot index. */
+const found = bySlotObj => { const bySlot = new Map(Object.entries(bySlotObj).map(([k, v]) => [Number(k), v])); return { bySlot, found: [...bySlot.values()].reduce((n, v) => n + v.length, 0), offTopic: 0 }; };
+/** The stage of a chapter whose placed pictures the fixture text names nothing of: a picture off its text is an advisory notice (image_N_mismatch), never a reason to hold the chapter (owner decision 2026-12-04). */
+const MISMATCH_STAGE = 'checked';
+const NOTICE = /image_\d+_mismatch/;
+const slotsOf = n => Array.from({ length: n }, (_, i) => ({ index: i + 1, kind: 'diagram', explains: `explains ${i + 1} perspective`, anchor: `after paragraph ${i + 1}` }));
+const mk = (n, text = `explains ${n} perspective`) => `〔圖位 ${n}：${text}〕`;
+/** Two paragraphs, each followed by its marker line, then a Sources section. */
+const twoMarkers = title => `正文一。${title}\n\n${mk(1)}\n\n正文二。\n\n${mk(2)}\n\n正文三。\n\n### 來源\n- https://example.com/a\n`;
+/** A rig whose card plan arranges `slots` pictures (null: an old Prompt without an image plan) and whose author writes `text`; `finder` is the fake picture search (request, run, callNumber) -> found(). */
+async function picRig({ finder, probe, text = twoMarkers, titles, proof, slots = 2, ports, checklist, cover } = {}) {
+  const calls = [];
+  const holder = {};
+  const r = await rig({
+    titles: titles ?? ['SecretRootTitle', 'FillerChapter'],
+    script: { card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: checklist ?? [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }], ...(slots === null ? {} : { images: Array.isArray(slots) ? slots : slotsOf(slots) }), ...(cover ? { cover } : {}) }),
+      author: (input, n) => writeAuthor(holder.r, text)(input), ...(probe ? { probe } : {}), ...(proof ? { proof } : {}) },
+    // A Commons queue without the production 1 s spacing (the queue's own tests check the spacing and the 429 waits).
+    ports: { commonsQueue: new C.CommonsQueue(0, async () => {}), findImages: async (request, run) => { if (!titles && /FillerChapter/.test(request.chapter)) { await run.admission.reserve(); return found({}); } calls.push(request); await run.admission.reserve(); return finder(request, run, calls.length); }, ...ports }
+  });
+  holder.r = r;
+  r.calls = calls;
+  return r;
+}
+const { planLockedRaw } = S.load('core/book-pipeline/plan-edit.ts');
+const { parseImageSlots } = S.load('core/book-pipeline/plan-text.ts');
+const ROOT = 'SecretRootTitle';
+const dataOf = url => `data:image/png;base64,${Buffer.from(url).toString('base64')}`;
+const urlOf = n => cand(n).url;
+const slotsFor = (n, offset = 0) => Array.from({ length: n }, (_, i) => ({ index: i + 1, kind: 'diagram', explains: `plan line ${offset + i + 1}`, anchor: `after paragraph ${i + 1}`, search: `search ${offset + i + 1}` }));
+
+// ---- the figure book in the run ---------------------------------------------------------------------------------------------------
+const FIG_BAR1 = { type: 'bar', unit: '%', groups: [{ label: '轉盤 10', values: [{ value: '25' }] }, { label: '轉盤 65', values: [{ value: '45' }] }] };
+const FIG_BAR2 = { type: 'bar', unit: '%', groups: [{ label: '有錨', values: [{ value: '45' }] }, { label: '無錨', values: [{ value: '25' }] }] };
+const H1 = '轉盤實驗', H2 = '為什麼有效';
+const pad = (n, ch = '字') => ch.repeat(n);
+/** The author's researched draft: two ### sections, each with its picture marker (slot 1, 2) and an optional photo marker (slot 3). */
+const figDraft = ({ photo = false, extra = 0 } = {}) => [
+  `### ${H1}`, `受試者先看到轉盤停在 10 時，估計約 25%；停在 65 時，估計約 45%。數字本身沒有意義，卻拉動了判斷。${pad(extra)}`, mk(1, 'anchor bars'), ...(photo ? [mk(3, 'the wheel')] : []), '',
+  `### ${H2}`, `人會把眼前的數字當作起點，再從那裡調整，通常調得不夠。${pad(extra)}`, mk(2, 'why it works'), ''
+].join('\n');
+const FIG_TEXT = { [H1]: '先看到的數字像一個錨，後面的估計都繞著它。', [H2]: '調整不足，所以起點留下痕跡。' };
+const goodBlocks = request => (request.again ? request.sections.filter(s => request.again.from.includes(s.heading)) : request.sections).map(s => ({ from: s.heading, slot: s.heading === H1 ? 1 : 2, title: s.heading === H1 ? '錨定' : '調整', text: FIG_TEXT[s.heading] ?? '一段簡短說明。', figure: s.heading === H1 ? FIG_BAR1 : FIG_BAR2 }));
+/**
+ * A root (kind figures) and two chapters; only ChapA has a picture plan (3 slots: two diagrams and one photo). `compose(request, n, r)` is the compose step
+ * (default: a good block for every section asked); `syntax` the Mermaid parser port; `draft` what the author writes; `minutes` gives the book a reading time.
+ */
+async function figRig({ kind = 'figures', compose, draft, ports, syntax, minutes, author, finder, composePort = true } = {}) {
+  const order = []; const composeCalls = []; const inputs = [];
+  const holder = {};
+  const titleOf = text => /ChapA/.test(text) ? 'ChapA' : /ChapB/.test(text) ? 'ChapB' : ROOT;
+  const slotList = [{ index: 1, kind: 'diagram', explains: 'anchor bars', anchor: 'after paragraph 1', search: 's1' }, { index: 2, kind: 'diagram', explains: 'why it works', anchor: 'after paragraph 2', search: 's2' }, { index: 3, kind: 'painting', explains: 'the wheel', anchor: 'after paragraph 1', search: 's3' }];
+  const r = await rig({
+    titles: [ROOT, 'ChapA', 'ChapB'],
+    script: {
+      card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }], ...(request.card.title === 'ChapA' ? { images: slotList } : {}) }),
+      author: (input, n) => { order.push(`author:${holder.titles.get(input.path)}`); inputs.push(input); if (author) return author(input, n, holder.r); return writeAuthor(holder.r, (title) => title === 'ChapA' ? (typeof draft === 'function' ? draft(n) : draft ?? figDraft({ photo: true })) : '另一章的正文。')(input); }
+    },
+    ports: {
+      commonsQueue: new C.CommonsQueue(0, async () => {}),
+      findImages: async (request, run) => { order.push(`search:${titleOf(request.chapter)}`); await run.admission.reserve(); return finder ? finder(request, run) : found({}); },
+      ...(composePort ? { composeFigures: async (request, run) => { order.push('compose'); composeCalls.push(request); await run.admission.reserve(); return compose ? compose(request, composeCalls.length, holder.r) : goodBlocks(request); } } : {}),
+      ...(syntax ? { mermaidSyntax: syntax } : {}),
+      ...ports
+    }
+  });
+  holder.r = r; holder.titles = new Map(r.nodes.map((n, i) => [n.path, [ROOT, 'ChapA', 'ChapB'][i]]));
+  const base = r.ports.readCard;
+  r.ports.readCard = async path => { const card = await base(path); return path === r.nodes[0].path ? { ...card, ...(kind ? { bookKind: kind } : {}), ...(minutes ? { readingMinutes: minutes } : {}) } : card; };
+  r.runs.ports = r.ports;
+  Object.assign(r, { order, composeCalls, inputs });
+  return r;
+}
+const urlsIn = detail => (detail.match(/!\[[^\]]*\]\(([^)\s]+)\)/g) ?? []).map(f => /\(([^)]+)\)/.exec(f)[1]);
+const worksIn = detail => urlsIn(detail).map(u => Number(/\/W(\d+)\.jpg/.exec(u)[1]));
+const fences = detail => (detail.match(/```vam-figure|```mermaid/g) ?? []).length;
+const issueOfNote = async (r, i) => (await r.note(i)).pipelineIssue ?? '';
+const detailA = async r => (await r.note(1)).detail;
+
+test('figures run: the order is author, compose, then the fill; both sections become a figure and a short text, with the "drawn from this chapter" caption', async () => {
+  const r = await figRig();
+  await run(r);
+  assert.ok(r.order.indexOf('author:ChapA') < r.order.indexOf('compose') && r.order.indexOf('compose') < r.order.indexOf('search:ChapA'), r.order.join());
+  assert.equal(r.composeCalls.length, 1);
+  const detail = await detailA(r);
+  assert.equal(fences(detail), 2, detail);
+  assert.match(detail, /先看到的數字像一個錨/); assert.match(detail, /調整不足/);
+  assert.ok(!/數字本身沒有意義/.test(detail), 'the draft text of a composed section is replaced');
+  assert.equal((detail.match(/示意圖｜[^\n]*（依本章資料整理，非史料原圖）/g) ?? []).length, 2, detail);
+  assert.ok(!/圖位/.test(detail.replace(/book-slots[\s\S]*$/, '')), 'every marker is settled');
+  assert.ok(!r.order.includes('compose:ChapB'));
+  assert.ok(!SHORT.test(await issueOfNote(r, 1)), await issueOfNote(r, 1));
+});
+const SHORT = /images:under/;
+
+const goWith = async (r, compose) => { await r.runs.start(r.mapPath); await r.runs.confirmGate1(r.mapPath); await settle(); };
+const stopHeld = async (r, hold) => { await r.runs.stop(r.mapPath); hold.resolve(); await settle(); };
+
+test('figures run: a number that is not in the draft, in the figure or in the text, is refused; one re-ask asks only for that section; a second failure keeps the draft section', async () => {
+  for (const [name, bad] of [['figure', b => ({ ...b, figure: { ...FIG_BAR1, groups: [{ label: 'A', values: [{ value: '25' }] }, { label: 'B', values: [{ value: '77' }] }] } })], ['text', b => ({ ...b, text: '大約有 88% 的人被影響。' })]]) {
+    const r = await figRig({ compose: request => goodBlocks(request).map(b => b.from === H1 ? bad(b) : b) });
+    await run(r);
+    assert.equal(r.composeCalls.length, 2, `${name}: ask and one re-ask`);
+    assert.deepEqual(plain(r.composeCalls[1].again.from), [H1], `${name}: only the refused section is asked again`);
+    assert.equal(r.composeCalls[1].sections.length, 2);
+    const detail = await detailA(r);
+    assert.ok(!/77|88/.test(detail.replace(/book-[a-z]+:v1[^\n]*/g, '')), `${name}: the invented number never reaches the note`);
+    assert.ok(detail.includes('數字本身沒有意義'), `${name}: the draft section stays`);
+    assert.equal(fences(detail), 1, name);
+    assert.match(detail, /調整不足/);
+  }
+  const mended = await figRig({ compose: (request, n) => goodBlocks(request).map(b => n === 1 && b.from === H1 ? { ...b, text: '約 88% 的人。' } : b) });
+  await run(mended);
+  assert.equal(fences(await detailA(mended)), 2, 'a re-ask that is right is used');
+});
+
+test('figures run: text the shared markdown guard would change (an inline query) gets one re-ask, then the draft section stays; nothing of it is in the note', async () => {
+  const r = await figRig({ compose: request => goodBlocks(request).map(b => b.from === H2 ? { ...b, text: '見 `= this.file.name` 的結果。' } : b) });
+  await run(r);
+  assert.equal(r.composeCalls.length, 2);
+  const detail = await detailA(r);
+  assert.ok(!detail.includes('this.file.name'));
+  assert.ok(detail.includes('人會把眼前的數字當作起點'), 'the draft section stays');
+  assert.equal(fences(detail), 1);
+});
+
+test('figures run: a draft with fewer than two ### headings is one section and gets one block; when that fails twice the whole draft stays, with the shortfall notice', async () => {
+  const flat = '受試者先看到轉盤停在 10 時，估計約 25%；停在 65 時，估計約 45%。人會把眼前的數字當作起點。\n\n' + mk(1, 'anchor bars') + '\n\n' + mk(2, 'why it works');
+  const one = await figRig({ draft: flat, compose: request => request.sections.map(s => ({ from: s.heading, slot: 1, title: '錨定', text: '像一個錨。', figure: FIG_BAR1 })) });
+  await run(one);
+  assert.equal(one.composeCalls[0].sections.length, 1); assert.equal(one.composeCalls.length, 1);
+  assert.equal(fences(await detailA(one)), 1);
+  const none = await figRig({ draft: flat, compose: () => [] });
+  await run(none);
+  assert.equal(none.composeCalls.length, 2);
+  const detail = await detailA(none);
+  assert.equal(fences(detail), 0); assert.ok(detail.includes('人會把眼前的數字當作起點'));
+  assert.match(await issueOfNote(none, 1), /images:under:0:1/);
+  assert.ok(none.stat.logs.some(l => /figures_composed/.test(l) && /whole_draft/.test(l)));
+});
+
+test('figures run: a section whose block fails twice keeps its draft text with no dangling marker; the accepted section keeps its figure; the chapter still shows no shortfall notice', async () => {
+  const r = await figRig({ compose: request => goodBlocks(request).filter(b => b.from === H1) });
+  await run(r);
+  const detail = (await detailA(r)).replace(/book-[a-z]+:v1[^\n]*/g, '');
+  assert.equal(fences(detail), 1);
+  assert.ok(detail.includes(`### ${H2}`) && detail.includes('通常調得不夠'));
+  assert.ok(!/〔|圖位|見圖|如圖/.test(detail), detail);
+  assert.ok(!SHORT.test(await issueOfNote(r, 1)), await issueOfNote(r, 1));
+});
+
+test('figures run: a stop while the compose call runs leaves the draft and a stage that is not written; no figure, no composed text', async () => {
+  const hold = defer();
+  const r = await figRig({ compose: async request => { await hold.promise; return goodBlocks(request); } });
+  await goWith(r);
+  assert.ok(r.order.includes('compose'), r.order.join());
+  await stopHeld(r, hold);
+  const detail = await detailA(r);
+  assert.ok(detail.includes('數字本身沒有意義') && fences(detail) === 0 && !detail.includes('像一個錨'), detail);
+  assert.notEqual(stageOf(r.raw(1)), 'written');
+});
+
+test('figures run: a stop after the compose write leaves the short text with its markers and no figure, the stage not written; a resume writes the chapter again from the author', async () => {
+  const hold = defer();
+  const r = await figRig({ finder: async () => { await hold.promise; return found({}); } });
+  await goWith(r);
+  assert.ok(r.order.includes('search:ChapA'), r.order.join());
+  await stopHeld(r, hold);
+  const stopped = await detailA(r);
+  assert.ok(stopped.includes('先看到的數字像一個錨') && fences(stopped) === 0, stopped);
+  assert.match(stopped, /〔圖位 1：/); assert.match(stopped, /〔圖位 3：/, 'the photo marker is kept');
+  assert.notEqual(stageOf(r.raw(1)), 'written');
+  const authors = r.order.filter(x => x === 'author:ChapA').length;
+  await r.runs.resume(r.mapPath); while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  assert.equal(r.order.filter(x => x === 'author:ChapA').length, authors + 1, 'the chapter is written again from the author');
+  const done = await detailA(r);
+  assert.equal(fences(done), 2); assert.ok(!/〔圖位/.test(done.replace(/book-[a-z]+:v1[^\n]*/g, '')));
+});
+
+test('figures run: a hand edit made while the compose call runs is never overwritten: the run returns hand_edited and the card needs a look', async () => {
+  const hold = defer();
+  const r = await figRig({ compose: async request => { await hold.promise; return goodBlocks(request); } });
+  await goWith(r);
+  await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace('數字本身沒有意義', '數字本身沒有意義（我改的）'), {});
+  hold.resolve(); await settle(); while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  const detail = await detailA(r);
+  assert.ok(detail.includes('（我改的）') && fences(detail) === 0 && !detail.includes('像一個錨'), detail);
+  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  assert.match(await issueOfNote(r, 1), /hand_edited/);
+});
+
+test('figures run: the caption keeps the 示意圖｜ prefix and says the figure is drawn from the chapter, in zh-TW; a chapter with no kind keeps today\'s caption', async () => {
+  const r = await figRig();
+  await run(r);
+  const caps = (await detailA(r)).match(/^示意圖｜.*$/gm) ?? [];
+  assert.equal(caps.length, 2);
+  assert.ok(caps.every(c => c.startsWith('示意圖｜') && c.endsWith('（依本章資料整理，非史料原圖）')), caps.join('\n'));
+  const { diagramCaption } = S.load('core/book-pipeline/image-slots.ts');
+  assert.equal(diagramCaption('t', 'zh-TW'), '示意圖｜t（依本章內文整理，非史料原圖）', 'the caption of other books is unchanged');
+  assert.equal(diagramCaption('t', 'en', true), "Diagram | t (drawn from this chapter's research, not a source image)");
+  assert.ok(diagramCaption('t', 'zh-CN', true).startsWith('示意图｜'));
+});
+
+test('figures run: without a kind the order is today\'s (author, search, fill); compose is never called and the draft stays', async () => {
+  const r = await figRig({ kind: null });
+  await run(r);
+  assert.equal(r.composeCalls.length, 0);
+  assert.ok(r.order.indexOf('author:ChapA') < r.order.indexOf('search:ChapA'));
+  const detail = await detailA(r);
+  assert.ok(detail.includes('數字本身沒有意義') && fences(detail) === 0);
+  assert.equal((await r.state()).kind, undefined);
+});
+
+test('figures run (decision 2): a photo slot that stood in an accepted section is not lost: its marker follows the block text and the normal search places the picture', async () => {
+  const r = await figRig({ finder: async request => found(Object.fromEntries(request.slots.filter(s => s.index === 3).map(s => [3, [cand(7)]]))) });
+  await run(r);
+  const detail = await detailA(r);
+  assert.equal(fences(detail), 2);
+  assert.deepEqual(worksIn(detail), [7], detail);
+  assert.ok(detail.indexOf('先看到的數字像一個錨') < detail.indexOf('W7.jpg'), 'the picture follows the text of its section');
+  assert.ok(r.order.includes('search:ChapA'));
+});
+
+test('figures run (decision 3): a chapter that ends with photos but no drawn figure shows the shortfall notice (photos do not count as the figure); with a figure there is none', async () => {
+  const photoOnly = await figRig({ compose: () => [], finder: async request => found({ 3: [cand(7)] }) });
+  await run(photoOnly);
+  assert.equal(worksIn(await detailA(photoOnly)).length, 1);
+  assert.equal(fences(await detailA(photoOnly)), 0);
+  assert.match(await issueOfNote(photoOnly, 1), /images:under:0:1/);
+  const drawn = await figRig();
+  await run(drawn);
+  assert.ok(!SHORT.test(await issueOfNote(drawn, 1)));
+  const plainBook = await figRig({ kind: null, finder: async () => found({ 3: [cand(7)] }) });
+  await run(plainBook);
+  assert.ok(!SHORT.test(await issueOfNote(plainBook, 1)), 'a book of no kind never gets the figure notice');
+});
+
+const MERMAID_OK = 'flowchart LR\n  A["轉盤"] --> B["估計"]';
+test('figures run: a Mermaid chart is placed only after the parser port says it parses; an invalid verdict or no parser port refuses it (then the draft section stays); an unavailable parser lets it through like the other drawing paths', async () => {
+  const blocks = request => goodBlocks(request).map(b => b.from === H1 ? { from: b.from, slot: b.slot, title: '錨定', text: b.text, mermaid: MERMAID_OK } : b);
+  const verdicts = new Map([['ok', 1], ['unavailable', 1], ['invalid', 0], [undefined, 0]]);
+  for (const [verdict, expected] of verdicts) {
+    const r = await figRig({ compose: blocks, syntax: verdict ? async () => verdict : undefined });
+    await run(r);
+    const detail = await detailA(r);
+    assert.equal((detail.match(/```mermaid/g) ?? []).length, expected, `${verdict}: ${detail}`);
+    assert.equal(fences(detail) - expected, 1, `${verdict}: the other section keeps its figure`);
+    if (!expected) assert.ok(detail.includes('數字本身沒有意義'), `${verdict}: the draft section stays`);
+  }
+});
+
+test('figures run (decision 1): a chapter that kept its whole draft (nothing composed) at 0.78 of the card ceiling is held to the full ceiling: no length hint; the same chapter in a book of no kind is held the same', async () => {
+  const draft = figDraft({ extra: 300 });
+  const kept = await figRig({ minutes: 8, draft, compose: () => [] });
+  await run(kept);
+  const body = (await detailA(kept)).replace(/^> .*$/gm, '');
+  assert.ok(body.length > 600 && body.length < 900, `the draft is between the half and the whole ceiling: ${body.length}`);
+  assert.ok(!/length unmet/.test(await issueOfNote(kept, 1)), await issueOfNote(kept, 1));
+  const tooLong = await figRig({ minutes: 8, draft: figDraft({ extra: 600 }), compose: () => [] });
+  await run(tooLong);
+  assert.match(await issueOfNote(tooLong, 1), /length unmet/, 'a draft over the whole ceiling still gets the hint');
 });

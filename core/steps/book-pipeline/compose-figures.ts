@@ -320,15 +320,23 @@ export function sectionCaps(sections: readonly DraftSection[], ceiling: number, 
   return lengths.map(n => Math.max(1, Math.ceil((1.2 * ceiling * n) / total)));
 }
 
-/** The assembled chapter: the draft's own heading (when it has one), the figure's marker and the text, section by section in the draft's order; a section with no block keeps its draft text, keeping only the markers of slots no block took. */
-export function assembleComposed(sections: readonly DraftSection[], accepted: readonly AcceptedBlock[]): string {
+/** The assembled chapter: the draft's own heading (when it has one), the figure's marker and the text, section by section in the draft's order; a section with no block keeps its draft text, keeping only the markers of slots no block took; a section with a block keeps, after its text, the markers of the slots in `photos` that no block took. */
+export function assembleComposed(
+  sections: readonly DraftSection[],
+  accepted: readonly AcceptedBlock[],
+  photos?: ReadonlySet<number>
+): string {
   const taken = new Set(accepted.map(block => block.slot));
   const parts = sections.map((section, at) => {
     const block = accepted.find(item => item.section === at);
     if (!block) {
       return section.raw.replace(MARKER, (marker, n: string) => (taken.has(Number(n)) ? "" : marker));
     }
-    return [section.heading ? `### ${section.heading}` : "", `〔圖位 ${block.slot}〕`, block.text]
+    // A photo slot (the caller says which) that stood in this section keeps its marker after the text for the normal search; a slot some block took does not.
+    const kept = [...section.raw.matchAll(MARKER)]
+      .filter(found => photos?.has(Number(found[1])) && !taken.has(Number(found[1])))
+      .map(found => found[0]);
+    return [section.heading ? `### ${section.heading}` : "", `〔圖位 ${block.slot}〕`, block.text, ...kept]
       .filter(Boolean)
       .join("\n\n");
   });

@@ -38,13 +38,14 @@ export interface BookKindProfile {
   pictures: "role" | "point" | { plan: number; keepMin: number; keepMax: number };
   /** Fewest usable pictures (figures: drawn figures) a chapter needs to be made in its own kind; below it the chapter is made the illustrated way. */
   fewestUsable: number;
-  /** AI calls one chapter adds on top of the illustrated chapter (atlas: the contact sheet and the cover's own search; figures: the one re-ask). */
+  /** AI calls one chapter adds on top of the illustrated chapter (atlas: the contact sheet and the cover's own search; figures: the compose call and its re-ask). */
   extraCalls: number;
 }
 
 export const BOOK_KIND_PROFILE: Readonly<Record<BookKind, BookKindProfile>> = {
   illustrated: { textShare: 1, pictures: "role", fewestUsable: 0, extraCalls: 0 },
-  figures: { textShare: 0.5, pictures: "point", fewestUsable: 1, extraCalls: 1 },
+  // figures: the compose call and its one re-ask are 2 extra; the fallback draw call (a slot no block took) is the one the estimate already holds.
+  figures: { textShare: 0.5, pictures: "point", fewestUsable: 1, extraCalls: 2 },
   atlas: { textShare: 0.2, pictures: { plan: 12, keepMin: 5, keepMax: 10 }, fewestUsable: 3, extraCalls: 3 }
 };
 

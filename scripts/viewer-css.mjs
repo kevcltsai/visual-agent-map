@@ -33,7 +33,7 @@ const VIEW_ALLOW = new RegExp(`^(?:\\.theme-dark\\s+)?\\.vam-view\\s+\\.(?:${VIE
  * forbids (the goal button, level and context inputs). `:not([data-aim-kind])` is how plugin rules say "ordinary topic".
  */
 const DENY =
-  /relevance-(?:goal|level|context|tier|reason|manual)|vam-goal-bar|model-tag|source-notes|agent-map-references|content-language|(?:^|[^a-z])aim(?:[^a-z]|$)|marquee|add-child|research|structure|conclusion|new-map|topic-more|ai-explore|is-selecting|sample-tour|sample-start|empty|proposal|inspector-topic|inspector-section/;
+  /relevance-(?:goal|level|context|tier|reason|manual)|vam-goal-bar|model-tag|source-notes|agent-map-references|content-language|(?:^|[^a-z])aim(?:[^a-z]|$)|marquee|add-child|research|structure|conclusion|new-map|topic-more|ai-explore|is-selecting|sample-tour|sample-start|empty|proposal|inspector-topic|inspector-section|title-suggestion/;
 const ORDINARY_TOPIC = ":not([data-aim-kind])";
 
 /** Splits CSS into top-level chunks `{ prelude, body, text }`; comments are dropped, strings respected. */

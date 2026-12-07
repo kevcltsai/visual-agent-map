@@ -42,6 +42,8 @@ import type { ModelChoice } from "../../ai/model-resolution";
 import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
 import { withThinkingOrigin } from "./thinking-origin";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
+import { readBookPipeline } from "../../core/book-pipeline/model";
+import { titleSuggestionToStore } from "../../core/title-suggestion";
 import { formatIssuesPatch, originBaseline, summaryForPrompt } from "./note-write-helpers";
 
 /** Which note the run read: another note at the same path (a different map or topic id) is not the run's topic. */
@@ -1093,6 +1095,10 @@ export class TopicRuns {
           }
           const patch: NotePatch = {
             summary: neutralizeText(summary),
+            // The AI's preview only goes with the AI's own text: an edited summary or draft carries none.
+            ...(result.preview && summary === result.summary && draft === result.detail
+              ? { autoPreview: neutralizeText(result.preview) }
+              : {}),
             detail: neutralizeText(written),
             visualReferences: neutralizeText(references),
             // The findings are cleared only when the model saw them (the rewrite folds them in); unsent ones stay.
@@ -1394,12 +1400,18 @@ export class TopicRuns {
         visualMode: note.visualMode,
         ...(runStyle.toneText ? { toneText: runStyle.toneText } : {}),
         ...(options.usageMapPath ? { usageMapPath: options.usageMapPath } : {}),
+        // Only a normal research asks for the preview: the picture-book pipeline writes its own text.
+        ...(options.pipeline ? {} : { notePreview: true as const }),
         ...overrides,
         detailTemplate,
         ...runStyle.contextFields,
         // A run that asks for its own update mode (a whole rewrite from the map chat) wins over the style's.
         updateMode: overrides.updateMode ?? runStyle.updateMode,
-        addCharts: overrides.addCharts ?? true
+        addCharts: overrides.addCharts ?? true,
+        // A plain research run may report that the card's claim-title does not hold (never the picture-book pipeline).
+        ...(options.pipeline || (options.map && readBookPipeline(options.map).kind !== "absent")
+          ? {}
+          : { titleCheck: true as const })
       },
       note
     );
@@ -1628,6 +1640,7 @@ export class TopicRuns {
           // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
           const patch: NotePatch = {
             ...(options.pipeline?.keepSummary ? {} : { summary: neutralizeText(result.summary) }),
+            ...(result.preview && !options.pipeline ? { autoPreview: neutralizeText(result.preview) } : {}),
             detail: neutralizeText(composed.detail),
             visualReferences: neutralizeText(
               visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))
@@ -1638,7 +1651,12 @@ export class TopicRuns {
             ...(context.researchMode ? { researchMode: context.researchMode } : {}),
             // A Standard research that retrieved from the web records when (only that key; the URLs are not stored).
             ...(result.retrievals ? { researchRetrievedAt: new Date().toISOString() } : {}),
-            ...(mode === "top" ? { detailFormatIssues: [] } : formatIssuesPatch(result.formatIssues, language))
+            ...(mode === "top" ? { detailFormatIssues: [] } : formatIssuesPatch(result.formatIssues, language)),
+            // A title-check run replaces the old suggestion, or removes it when this run has none; the title is the one just read
+            // (the write is guarded, so a title edited meanwhile means nothing is written at all).
+            ...(context.titleCheck
+              ? { titleSuggestion: titleSuggestionToStore(result.titleSuggestion, latest.title) }
+              : {})
           };
           const writeOptions = { detailTemplate: writeContext.detailTemplate, newVisualReferences: true };
           const guard = options.pipeline;

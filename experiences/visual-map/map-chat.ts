@@ -171,6 +171,8 @@ export interface MapChatChainOrigin {
   createdIds?: string[];
   /** Cards the chain researched since its last roll-up; a retry of the round keeps them, so the roll-up still fires. */
   researched?: string[];
+  /** Every card the chain researched so far, roll-ups included; a retry keeps them, so none is researched twice. */
+  everResearched?: string[];
   /** Final questions whose brief this chain changed since its last roll-up (a new premise); a retry keeps them like `researched`. */
   briefChanged?: string[];
   /** Existing cards the user agreed to have integrated again (listed on a plan they applied); a retry keeps them like `researched`. */

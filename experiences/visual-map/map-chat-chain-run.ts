@@ -162,6 +162,8 @@ export interface ChatChainRun {
   changeRequested: boolean;
   /** Cards this chain researched since its last roll-up (the roll-up integrates what rests on them). */
   researched: Set<string>;
+  /** Every card this chain researched, roll-ups included: researching one again would replace text the final question already cites. */
+  everResearched: Set<string>;
   /** Final questions whose brief a round of this chain changed since the last roll-up. */
   briefChanged: Set<string>;
   /**
@@ -306,6 +308,7 @@ export class MapChatChainRunner {
       appliedText: "",
       changeRequested: origin?.changeRequested === true,
       researched: new Set(origin?.researched ?? []),
+      everResearched: new Set(origin?.everResearched ?? []),
       briefChanged: new Set(origin?.briefChanged ?? []),
       rollupAllowed: new Set(origin?.rollupAllowed ?? []),
       rollupAsked: false,
@@ -487,16 +490,16 @@ export class MapChatChainRunner {
    */
   withoutResearched(run: ChatChainRun, actions: readonly MapChatAction[]): MapChatAction[] {
     run.alreadyResearched = [];
-    if (!run.researched.size || !this.finalFacts(run)) return [...actions];
+    if (!run.everResearched.size || !this.finalFacts(run, [...run.everResearched])) return [...actions];
     const out: MapChatAction[] = [];
     for (const action of actions) {
       if (action.kind !== "run_map_action" || action.action !== "research_standard" || !action.nodeIds.length) {
         out.push(action);
         continue;
       }
-      const left = action.nodeIds.filter(id => !run.researched.has(id));
+      const left = action.nodeIds.filter(id => !run.everResearched.has(id));
       for (const id of action.nodeIds)
-        if (run.researched.has(id)) run.alreadyResearched.push(this.ports.titleOf?.(id) ?? id);
+        if (run.everResearched.has(id)) run.alreadyResearched.push(this.ports.titleOf?.(id) ?? id);
       if (left.length === action.nodeIds.length) out.push(action);
       else if (left.length) out.push({ ...action, nodeIds: left });
     }
@@ -675,7 +678,11 @@ export class MapChatChainRunner {
           if (researched.kind === "settled") waited.push(...researched.topics);
           // Only for the chain that is still waiting: a late result of a chain that has ended is not kept.
           if (researched.kind === "settled" && this.current === run && run.state.phase === "waiting")
-            for (const topic of researched.topics) if (topic.status === "succeeded") run.researched.add(topic.id);
+            for (const topic of researched.topics)
+              if (topic.status === "succeeded") {
+                run.researched.add(topic.id);
+                run.everResearched.add(topic.id);
+              }
           progress(work.researchTargets);
         })
       );
@@ -933,6 +940,7 @@ export class MapChatChainRunner {
         state: run.state,
         createdIds: [...run.createdIds],
         researched: [...run.researched],
+        everResearched: [...run.everResearched],
         briefChanged: [...run.briefChanged],
         rollupAllowed: [...run.rollupAllowed],
         continuation: {

@@ -11995,6 +11995,28 @@ integrationTest('final question (research once): every reply after the research 
   await until(() => runs.length === 2); eq([...runs[1].ids].sort(), [ids['Rent'], ids['Staff'], ids['Daan']].sort(), 'a new message researches them again');
   await settleLeaves(); settleRun(runs[1]); await until(() => h.view.chatChain === null && !chat.isBusy && !h.view.chatApplying);
 });
+integrationTest('final question (research once): the answer is still "To check" after the roll-up and the check round plans the same cards again: not researched again, in the first message and in a later one', async () => {
+  const { h, chat, spy, runs, synth, ids, leaves, settleLeaves } = await onceWorld(ids => [() => say('Nothing more.', [], ''), againReply(ids)]);
+  const integrate = h.view.startSynthesis;
+  h.view.startSynthesis = async (node, ...rest) => {
+    await integrate(node, ...rest);
+    if (node.id === ids['Which district should the cafe open in?']) await h.repo.updateNote(node.path, { summary: 'To check: the footfall.' });
+  };
+  await settleLeaves(); settleRun(runs[0]);
+  await until(() => h.view.chatChain === null && synth.length >= 3 && !chat.isBusy);
+  assert.match(JSON.stringify(h.control.requests.at(-1)), /finalCheckNote/, 'the check round ran after the roll-up');
+  assert.equal(h.control.requests.length, 3); assert.equal(runs.length, 1, 'message 1: one research batch'); assert.equal(planCard(h).length, 0, 'and no plan card for it');
+  eq(spy.reasons(), ['done']);
+  // A later message: the final card already exists, so it is not one this chain created.
+  chainReplies(h, say('Researching again.', [researchAct({ nodeIds: leaves })], ''), againReply(ids), againReply(ids));
+  h.type('Research them again.'); await h.view.sendMapChat();
+  await until(() => chat.pendingPlan() !== null); planButton(h, 'apply').click();
+  await until(() => runs.length === 2); await settleLeaves(); const before = synth.length; settleRun(runs[1]);
+  await until(() => h.view.chatChain === null && synth.length >= before + 3 && !chat.isBusy && !h.view.chatApplying);
+  assert.match(JSON.stringify(h.control.requests.at(-1)), /finalCheckNote/, 'the check round ran in message 2');
+  assert.equal(runs.length, 2, 'message 2: one research batch'); assert.equal(chat.pendingPlan()?.state === 'pending', false, 'no plan waits');
+  assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
+});
 integrationTest('final question (research once): a reply that plans researched cards again beside another action goes on with the rest and the next round is told why', async () => {
   const { h, chat, runs, synth, ids, settleLeaves } = await onceWorld(ids => [() => say('More.', [researchAct({ nodeIds: [ids['Rent'], ids['Staff'], ids['Daan']] }), { ...addRoot('x', 'Extra', ids['Cost tree']) }], ONCE_REMAINING), () => say('Finished.', [], ''), () => say('Nothing more.', [], '')]);
   await settleLeaves(); settleRun(runs[0]);

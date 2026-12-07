@@ -398,6 +398,21 @@ test('reference rounds carry the topic and the user ask, so a request for verbat
   }
 });
 
+test('F1b reference rounds of a planned card also carry the card\'s own share of the user requirements; without one they are unchanged', async () => {
+  const big = JSON.stringify({ summary: 'S', detail: 'e'.repeat(9_001), suggestions: [], visualReferences: [] });
+  const documents = [1, 2, 3, 4].map(n => ({ path: `n${n}.md`, content: 'x'.repeat(90_001) }));
+  const groups = [{ id: 'g', name: 'g', location: 'l', documents }];
+  const isReference = call => call.prompt.includes('Extract relevant facts') || call.prompt.includes('Combine the supplied extracted evidence');
+  const planned = rig({ handler: call => answer(call, isReference(call) ? big : GOOD) });
+  await planned.service.askModel(context({ title: 'T', task: 'Research it.', planUserText: 'https://example.com/a\nPUT THE WHOLE FILE IN', referenceGroups: groups }), 'gpt-6-luna', 'low', undefined, planned.mark);
+  const rounds = planned.state.calls.filter(isReference);
+  assert.equal(rounds.length, 5);
+  for (const call of rounds) assert.ok(call.prompt.includes('Research request: Research it.\nhttps://example.com/a\nPUT THE WHOLE FILE IN'), 'every round sees the user words');
+  const plain = rig({ handler: call => answer(call, isReference(call) ? big : GOOD) });
+  await plain.service.askModel(context({ title: 'T', task: 'Research it.', referenceGroups: groups }), 'gpt-6-luna', 'low', undefined, plain.mark);
+  for (const call of plain.state.calls.filter(isReference)) assert.ok(call.prompt.includes('Research request: Research it.') && !call.prompt.includes('PUT THE WHOLE'), 'no plan, no change');
+});
+
 // ---- 6. log switches ----
 test('logging off from the start: no log write, no onExchange, the result is returned', async () => {
   const h = rig({ logging: false, handler: call => answer(call) });

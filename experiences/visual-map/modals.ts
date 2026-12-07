@@ -73,6 +73,8 @@ export interface TaskOptions {
    * Set by the topic chat chain: the integration sends the subtree outline and an unset note style as a whole rewrite. Absent: the older behaviour (the style's own update mode, no outline).
    */
   subtreeIntegration?: boolean;
+  /** With `subtreeIntegration`: the integration runs the update mode the note style gives (a planned batch's parent), instead of turning an unset one into a whole rewrite. */
+  keepUpdateMode?: boolean;
   /** An AI card's own update mode ("keep old data" is "top", unticked is "fresh"); it wins over the note style's. Absent: the older behaviour. */
   updateMode?: UpdateMode;
   /** Set for the chain's intermediate integrations: the note is material for the level above, so no chart step is queued after the write. */

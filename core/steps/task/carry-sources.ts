@@ -2,12 +2,16 @@ import { sourcesHeadingKeys, type DetailTemplate } from "../../../ai/detail-temp
 import { fencedLines } from "../../../ai/markdown-blocks";
 import { type ContentLanguage, translateNote } from "../../../i18n";
 import { linksOf } from "../../evidence-tokens";
+import { findUrls } from "../../find-urls";
 
 /**
  * Deterministic carry-forward for the child synthesis write. The model rewrites the parent's Detail from the child
  * notes and may drop the links the parent's earlier research had. Every link (same identity as the merge check) that the
  * earlier text had and the new text lacks is appended once, in the earlier order, to a "Sources from earlier research"
  * block at the end of the sources section. Nothing is carried when nothing is missing.
+ *
+ * `linkOnly` (a planned run, decision D14 b): only the link itself is carried, not the earlier sentence, table row or footnote
+ * text around it, so an earlier figure does not stand beside the new one.
  */
 const HEADING_KEY = "note.earlier_research_sources" as const;
 const ANY_HEADING = /^#{3,4}[ \t]+(?:先前研究的來源|Sources from earlier research)[ \t]*$/i;
@@ -47,7 +51,50 @@ function linkTokens(line: string, wanted: (keys: string[]) => boolean): string[]
   return out;
 }
 
-export function carriedSourceLines(previousTexts: string[], nextTexts: string[]): string[] {
+/** Links whose own brackets say where they end: they are carried whole, whatever is in them. */
+const DELIMITED = /!?\[\[[^\]]+\]\]|!?\[[^\]]*\]\((?:[^()]|\([^()]*\))+\)|<https?:\/\/[^\s<>]+>/g;
+
+/**
+ * The links of a line in order: the text to carry ("" when the address is uncertain), and every address it may stand for (the
+ * two readings of a bare address).
+ */
+function lineLinks(line: string): { index: number; text: string; keys: string[] }[] {
+  const found: { index: number; text: string; keys: string[] }[] = [];
+  const rest = line.replace(DELIMITED, (token, index: number) => {
+    found.push({ index, text: token.replace(/^!/, ""), keys: keysOf(token) });
+    return " ".repeat(token.length);
+  });
+  // A bare address before Chinese text: the shorter reading, so the sentence (and its old figure) is not carried as address.
+  // Chinese right after a slash or "=" is address (`/wiki/咖啡`, `?q=咖啡`) and stays. With a digit in it, it may be a path (`/2024年`) or a
+  // sentence with an old figure (`/租金50000元`): not carried.
+  for (const { index, readings } of findUrls(rest)) {
+    const [full, short = full] = readings;
+    const path = /[/=]$/.test(short) ? full.slice(short.length) : "";
+    const text = /\d/.test(path) ? "" : `<${short}${path}>`;
+    found.push({ index, text, keys: readings.flatMap(keysOf) });
+  }
+  return found.sort((a, b) => a.index - b.index);
+}
+
+/** A planned run: each link the new text lacks, once, without the text around it. */
+function carriedLinks(previousTexts: string[], nextTexts: string[]): string[] {
+  const links = (texts: string[]): ReturnType<typeof lineLinks> => texts.flatMap(outsideCode).flatMap(lineLinks);
+  const have = new Set(links(nextTexts).flatMap(link => link.keys));
+  const lines: string[] = [];
+  for (const { text, keys } of links(previousTexts)) {
+    if (!text || !keys.length || keys.some(key => have.has(key))) continue;
+    for (const key of keys) have.add(key);
+    lines.push(`- ${text}`);
+  }
+  return lines;
+}
+
+export function carriedSourceLines(
+  previousTexts: string[],
+  nextTexts: string[],
+  options: { linkOnly?: boolean } = {}
+): string[] {
+  if (options.linkOnly) return carriedLinks(previousTexts, nextTexts);
   const have = new Set(linksOf(nextTexts.flatMap(outsideCode)).keys());
   const missing = new Set([...linksOf(previousTexts.flatMap(outsideCode)).keys()].filter(key => !have.has(key)));
   if (!missing.size) return [];
@@ -74,9 +121,10 @@ export function carryForwardSources(
   previousTexts: string[],
   nextTexts: string[],
   language: ContentLanguage,
-  template: DetailTemplate
+  template: DetailTemplate,
+  options: { linkOnly?: boolean } = {}
 ): string {
-  const carried = carriedSourceLines(previousTexts, nextTexts);
+  const carried = carriedSourceLines(previousTexts, nextTexts, options);
   if (!carried.length) return detail;
   const heading = translateNote(language, HEADING_KEY);
   const lines = detail.split("\n");

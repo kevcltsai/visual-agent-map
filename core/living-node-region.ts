@@ -1,4 +1,5 @@
 import { contentHash } from "./content-hash";
+import { withoutPlanRegions } from "./research-plan-region";
 
 /** Saved configuration baseline shared by editor and chat; no knowledge or diagnostics. */
 export function livingConfigurationStamp(prompt: string, fm: Record<string, unknown>): string {
@@ -33,7 +34,8 @@ export function splitLivingNodeRegion(content: string): { body: string; region: 
  * provider when the richer model view is unavailable. A note with none of these is returned unchanged.
  */
 export function livingNoteWithoutManaged(content: string): string {
-  let out = content;
+  // The stored research plan is configuration, not knowledge.
+  let out = withoutPlanRegions(content);
   const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/.exec(out);
   if (match && /(^|\n)["']?living-node-/.test(match[2])) {
     let inLiving = false;

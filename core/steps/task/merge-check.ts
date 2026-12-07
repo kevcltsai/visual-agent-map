@@ -138,6 +138,7 @@ const key = (value: string): string => value.trim().toLocaleLowerCase();
  * (`> `) at the end of the section of the same name, under a callout title. A quoted line is not a list item or a `####`
  * heading, so the template's counts do not change. Lines in code, headings and the log section are not taken. A run again
  * on a note that already has the quoted lines takes them once more as one quote, not nested.
+ * `linkOnly` (a planned run): only the links go back; an old line would put its old figure beside the new one.
  * `restored` is how many missing items the new detail has again.
  */
 export function keepDroppedContent(input: {
@@ -147,6 +148,7 @@ export function keepDroppedContent(input: {
   references: string;
   template: DetailTemplate;
   language: ContentLanguage;
+  linkOnly?: boolean;
 }): { detail: string; restored: number } {
   const { template, language } = input;
   // A mermaid fence is a chart: the chart step may draw it again and its numbers are not facts (the merge check ignores them
@@ -178,9 +180,12 @@ export function keepDroppedContent(input: {
   if (!before.length) return { detail: input.newDetail, restored: 0 };
   let detail = input.newDetail;
   if (template.sections.some(section => section.role === "sources"))
-    detail = carryForwardSources(detail, [oldDetail], [input.summary, detail, input.references], language, template);
+    detail = carryForwardSources(detail, [oldDetail], [input.summary, detail, input.references], language, template, {
+      linkOnly: input.linkOnly
+    });
   const missing = new Set(check(detail).missing);
-  if (missing.size) detail = quoteMissingLines(oldDetail, detail, missing, template, language, logHeadings, kept);
+  if (missing.size && !input.linkOnly)
+    detail = quoteMissingLines(oldDetail, detail, missing, template, language, logHeadings, kept);
   const added = addedLines(input.newDetail, detail);
   const rest = check(detail, added.join("\n")).missing.length;
   return { detail, restored: Math.max(0, before.length - rest) };

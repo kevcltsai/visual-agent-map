@@ -20,6 +20,8 @@ const world = () => [
 function harness(options = {}) {
   const nodes = world();
   const log = [];
+  // Every port call in order, the plan included (log keeps the research and integrate calls only, as before the plan port).
+  const calls = [];
   const state = { live: true, ...options.state };
   const controller = new AbortController();
   const ports = {
@@ -27,6 +29,7 @@ function harness(options = {}) {
     live: () => state.live,
     research: async (ids, signal) => {
       log.push(`research:${ids.join(',')}`);
+      calls.push(`research:${ids.join(',')}`);
       if (options.onResearch) await options.onResearch({ ids, signal, controller, state });
       if (options.notStarted) return { kind: 'not_started' };
       let succeeded = 0, failed = 0;
@@ -38,10 +41,16 @@ function harness(options = {}) {
       }
       return { kind: 'settled', succeeded, failed, stopped: ids.length - succeeded - failed };
     },
+    plan: async (cards, signal) => {
+      calls.push(`plan:${cards.research.join(',')}|${cards.integrate.join(',')}`);
+      if (options.onPlan) await options.onPlan({ cards, signal, controller, state });
+      return options.planOutcome ?? { kind: 'planned' };
+    },
     refresh: async () => { if (options.onRefresh) options.onRefresh(nodes); },
     state: id => (options.locked ?? []).includes(id) ? 'locked' : (options.busy ?? []).includes(id) ? 'busy' : 'ready',
     integrate: async (id, signal) => {
       log.push(`integrate:${id}`);
+      calls.push(`integrate:${id}`);
       if (options.onIntegrate) await options.onIntegrate({ id, signal, controller, state });
       if ((options.failParents ?? []).includes(id)) return 'failed';
       if (signal.aborted) return 'none';
@@ -49,7 +58,7 @@ function harness(options = {}) {
       return 'written';
     }
   };
-  return { ports, log, controller, state, nodes };
+  return { ports, log, calls, controller, state, nodes };
 }
 
 test('plan: unresearched leaves of every root, parents deeper first with each root last; researched leaves are not planned', () => {
@@ -209,7 +218,7 @@ test('stop: kills the leaf batch under its own research-all key, never the multi
   assert.match(view, /researchAllLeafKey\(\): string \{\s*return `research-all-leaves:\$\{this\.path\}`;/);
   assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
   // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
-  assert.match(view, /ids,\s*this\.researchAllLeafKey\(\)\s*\);/);
+  assert.match(view, /ids,\s*this\.researchAllLeafKey\(\),\s*session \? \{ session \} : undefined\s*\);/);
   assert.match(view, /const key = batchKey \?\? this\.multiResearchKey\(\);/);
 });
 
@@ -242,11 +251,114 @@ test('(b) wiring: a multi-research run started with a batch key (research all) p
 
 test('research all keeps its one notice and puts the leaf batches\' web lines in it', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const at = view.indexOf('const result = await runResearchAll(');
+  const at = view.indexOf('result = await runResearchAll(');
   assert.ok(at > 0);
   const after = view.slice(at, at + 900);
   assert.equal((after.match(/new Notice\(/g) || []).length, 2, 'one not-started notice and one outcome notice');
   assert.match(after, /ui\.research_all_finished_0_1_2[\s\S]*\.\.\.researchWebLines\(web\)/, 'the outcome notice carries the web lines');
   const start = view.slice(view.lastIndexOf('const run = async', at), at);
   assert.match(start, /settledWeb => \{[\s\S]*web\.searches \+= settledWeb\.searches/, 'each leaf batch adds its tally');
+});
+
+// 研究總編輯 P3c: the plan port of research all.
+test('plan: one call, before any research, with the ready leaves and the parents that will integrate', async () => {
+  const h = harness();
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(h.calls[0], 'plan:l1,l2,l3,m1|p1,p2,r,q,s', 'every parent has a leaf in the batch or a researched child');
+  assert.equal(h.calls.filter(line => line.startsWith('plan')).length, 1);
+  assert.equal(h.calls[1], 'research:l1,l2,l3,m1');
+  assert.equal(result.done, 9);
+});
+
+test('plan: a locked leaf or a parent with nothing under it is not planned', async () => {
+  const h = harness({ locked: ['l1', 'l2', 'p2'] });
+  await M.runResearchAll(h.ports, h.controller.signal);
+  // p1 has only locked leaves and p2 is locked itself, so neither integrates and r (their parent) has nothing under it either.
+  assert.equal(h.calls[0], 'plan:l3,m1|q,s');
+});
+
+test('plan: parents only (no leaf to research) are planned once before the first integration', async () => {
+  const h = harness();
+  for (const item of h.nodes) if (['l1', 'l2', 'l3', 'm1'].includes(item.id)) item.researched = true;
+  await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.calls.slice(0, 2), ['plan:|p1,p2,r,q,s', 'integrate:p1']);
+});
+
+test('plan: one integrating parent alone is not planned and the run is unchanged', async () => {
+  const h = harness();
+  h.nodes.length = 0;
+  h.nodes.push(node('x', null), node('y', 'x', true));
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.calls, ['integrate:x']);
+  assert.equal(result.done, 1);
+});
+
+test('plan failed: no research, no integration, the covered cards are counted failed on top of the skips', async () => {
+  const h = harness({ planOutcome: { kind: 'failed', cards: 9 } });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.deepEqual(h.calls.map(line => line.split(':')[0]), ['plan']);
+  assert.deepEqual(plain(result), { done: 0, skipped: 0, failed: 9, stopped: false, notStarted: false });
+});
+
+test('plan failed keeps the skip counts of locked cards', async () => {
+  const h = harness({ locked: ['l1'], planOutcome: { kind: 'failed', cards: 5 } });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(plain(result), { done: 0, skipped: 1, failed: 5, stopped: false, notStarted: false });
+});
+
+test('stopped while planning: stopped, no research, no integration', async () => {
+  const h = harness({ planOutcome: { kind: 'stopped' } });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(plain(result), { done: 0, skipped: 0, failed: 0, stopped: true, notStarted: false });
+});
+
+test('the signal aborted while the plan was made: stopped, no research', async () => {
+  const h = harness({ onPlan: ({ controller }) => controller.abort() });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(h.calls.some(line => line.startsWith('research') || line.startsWith('integrate')), false);
+  assert.equal(result.stopped, true);
+});
+
+test('usage notice refused in the plan: notStarted, nothing runs', async () => {
+  const h = harness({ planOutcome: { kind: 'not_started' } });
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(h.calls.length, 1);
+  assert.equal(result.notStarted, true);
+});
+
+test('a lock that appears after the plan still skips the card on the existing per-card check', async () => {
+  const h = harness();
+  h.calls.length = 0;
+  let planned = false;
+  const stateOf = h.ports.state;
+  h.ports.plan = async cards => { planned = true; return { kind: 'planned' }; };
+  h.ports.state = id => (planned && id === 'p1' ? 'locked' : stateOf(id));
+  const result = await M.runResearchAll(h.ports, h.controller.signal);
+  assert.equal(h.calls.includes('integrate:p1'), false);
+  assert.equal(result.skipped, 1);
+});
+
+test('wiring: research all ends its plan session however the chain ends, and hands the same session to the leaf batch', () => {
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  assert.match(view, /try \{\s*result = await runResearchAll\(ports, controller\.signal\);\s*\} finally \{\s*session\?\.end\(\);\s*\}/);
+  assert.match(view, /session \? \{ session \} : undefined/);
+});
+
+// 研究總編輯 round 2 (G2).
+test('wiring (R2-3, M-c): a planned parent of research all is written in the card language and settles every card of the plan it did not run before its brief; the multi-selection route does the same', () => {
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const from = view.indexOf('integrate: async (id, signal) => {', view.indexOf('private async startResearchAll'));
+  const integrate = view.slice(from, view.indexOf('let result: ResearchAllResult;', from));
+  assert.match(integrate, /outputLanguage = this\.batchCardLanguage\(languageSource, note\);\s*this\.settleUnran\(session, id\);\s*planBrief = session\.brief\(/);
+  assert.match(integrate, /planBrief,\s*outputLanguage,\s*scope:/);
+  const multi = view.slice(view.indexOf('private async runMultiResearch'), view.indexOf('private async integrateChildren'));
+  assert.match(multi, /if \(planned\) this\.settleUnran\(session!, child\.id\);/);
+  assert.match(multi, /planUserText,\s*outputLanguage,/);
+  assert.match(view, /private settleUnran\([^)]*\): void \{\s*for \(const other of session\.prerequisitesOf\(id\)\) if \(!session\.outcomeOf\(other\)\) session\.settle\(other, "skipped"\)/);
+});
+test('wiring (M-d): the plan of a multi-selection batch starts with a comparison with the map the batch began on', () => {
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  assert.match(view, /prepare: async \(planSignal: AbortSignal\): Promise<void> => \{[^]{0,400}this\.path !== batchMap\.path \|\| this\.map\?\.id !== batchMap\.id\)\s*throw[^;]*;\s*this\.planningBatches\.add\(key\);/);
 });

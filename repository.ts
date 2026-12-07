@@ -71,6 +71,15 @@ import {
   resetLivingCopyDiagnostics,
   splitLivingNodeRegion
 } from "./core/living-node-region";
+import {
+  putPlanRegions,
+  readPlanLines,
+  takePlanRegions,
+  withoutPlanMarkers,
+  withoutPlanRegions,
+  writePlanLines,
+  type PlanBlockRead
+} from "./core/research-plan-region";
 import { redactLivingShareText } from "./experiences/sharing/living-node-redaction";
 import {
   livingDamageKind,
@@ -115,6 +124,13 @@ import type { ReasoningLevel } from "./ai/types";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
+import {
+  DETAIL_AI_HASH_KEY,
+  detailAiHash,
+  isPureAiDetail,
+  matchesAiHash,
+  readDetailAiHash
+} from "./core/detail-ai-hash";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiWriteGate } from "./core/ai-write-gate";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
@@ -865,14 +881,24 @@ export class Repository {
     return { note: await this.parseNote(path, content, map, ctx), content };
   }
 
+  /** The text of a note file as its sections are read. */
+  private readableNote(raw: string): { decoded: string; content: string } {
+    // The stored research plan is not part of any section: it is taken out before anything is read.
+    const decoded = decodeCalloutSections(upgradeLegacyAimText(withoutPlanRegions(raw)));
+    // A torn or duplicated region is cut out before sections are read, so it cannot leak into Detail or Prompt; a paired region already ends its section.
+    return {
+      decoded,
+      content: livingMarkerState(decoded) === "corrupt" ? livingNoteWithoutManaged(decoded) : decoded
+    };
+  }
+
   /** Parses already-read note content; `readNote` reads the file once and calls this. */
-  private async parseNote(path: string, raw: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
+  private async parseNote(path: string, source: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
+    const raw = withoutPlanRegions(source);
     // From the path, not the file: a card shown before its note is written has none (see `noteFromContent`).
     const basename = path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]*$/, ""),
-      decoded = decodeCalloutSections(upgradeLegacyAimText(raw)),
-      fm = frontmatter(decoded),
-      // A torn or duplicated region is cut out before sections are read, so it cannot leak into Detail or Prompt; a paired region already ends its section.
-      content = livingMarkerState(decoded) === "corrupt" ? livingNoteWithoutManaged(decoded) : decoded;
+      { decoded, content } = this.readableNote(raw),
+      fm = frontmatter(decoded);
     const status = text(fm.status, "idea");
     const normalized = status === "review" || status === "accepted" ? "completed" : status;
     const modelSource = this.modelSourceOf(fm);
@@ -965,6 +991,7 @@ export class Repository {
       previewSection: preview,
       previewInitialized: fm["preview-initialized"] === true,
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
+      detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),
       model,
       modelSource,
       ...(effective.overridden ? { modelOverride: true } : {}),
@@ -1071,7 +1098,7 @@ export class Repository {
       }
       if (rejectAiCard || writeOptions.newVisualReferences) this.admitAiWriter(content);
       const next = this.patchedNote(path, content, patch, writeOptions);
-      const final = finalize ? finalize(next) : next;
+      const final = finalize ? this.finalizedWithPlan(content, next, finalize) : next;
       if (final === null) {
         outcome = "discarded";
         return content;
@@ -1106,6 +1133,36 @@ export class Repository {
       return transform(content);
     });
     return outcome;
+  }
+
+  /** The stored research plan of a note: its raw lines between the markers, or none, or more than one block (which is the user's is not known). */
+  async readPlanBlock(path: string): Promise<PlanBlockRead> {
+    return readPlanLines(await this.app.vault.read(this.file(path)));
+  }
+
+  /**
+   * Replaces the lines of the note's plan block, changing nothing else in the file (the frontmatter `updated` included). Same
+   * guards as `updateNoteRawGuarded` with `rejectAiCard`, on the bytes being replaced. With two or more blocks nothing is written.
+   */
+  async updatePlanBlock(
+    path: string,
+    change: (lines: string[]) => string[],
+    options: { authorize?: () => boolean } = {}
+  ): Promise<"written" | "discarded"> {
+    let refused = false;
+    const outcome = await this.updateNoteRawGuarded(
+      path,
+      content => {
+        const current = readPlanLines(content);
+        if (current.kind === "ambiguous") {
+          refused = true;
+          return content;
+        }
+        return writePlanLines(content, change(current.kind === "one" ? current.lines : [])) ?? content;
+      },
+      { ...options, rejectAiCard: true }
+    );
+    return refused ? "discarded" : outcome;
   }
 
   /**
@@ -1175,6 +1232,27 @@ export class Repository {
     return setFrontmatterKeys(content, values);
   }
 
+  /** The text with its plan regions taken out, `change` applied to the rest, and the regions put back unchanged. */
+  private keepingPlan(content: string, change: (body: string) => string): string {
+    const { body, regions } = takePlanRegions(content);
+    if (!regions.length) return change(content);
+    const next = change(body);
+    return next === body ? content : putPlanRegions(next, regions);
+  }
+
+  /**
+   * `finalize` sees the text without the plan regions that the file already had (a book cleanup would turn their markers into
+   * text); they are put back after. A region that first appears in the patched text is no exception: it goes through `finalize`.
+   * A region counts as already there when it is the same apart from the blank lines at its edges.
+   */
+  private finalizedWithPlan(before: string, text: string, finalize: (content: string) => string | null): string | null {
+    const known = new Set(takePlanRegions(before).regions.map(region => region.text.trim()));
+    const { body, regions } = takePlanRegions(text, region => known.has(region.text.trim()));
+    if (!regions.length) return finalize(text);
+    const done = finalize(body);
+    return done === null ? null : putPlanRegions(done, regions);
+  }
+
   private patchedNote(
     path: string,
     content: string,
@@ -1182,6 +1260,27 @@ export class Repository {
     options: { contentLanguage?: NoteLanguage; detailTemplate?: DetailTemplate; newVisualReferences?: boolean }
   ): string {
     if (livingMarkerState(content) === "corrupt") return this.damagedMarkerPatch(content, patch);
+    // A plan marker inside a text field (AI or typed) would make a block of its own: it is cut out.
+    const clean = Object.values(patch).some(
+      value => typeof value === "string" && value.includes("visual-agent-map:plan:")
+    )
+      ? (Object.fromEntries(
+          Object.entries(patch).map(([key, value]) => [
+            key,
+            typeof value === "string" ? withoutPlanMarkers(value) : value
+          ])
+        ) as NotePatch)
+      : patch;
+    const { body, regions } = takePlanRegions(content);
+    return putPlanRegions(this.patchedNoteBody(path, regions.length ? body : content, clean, options), regions);
+  }
+
+  private patchedNoteBody(
+    path: string,
+    content: string,
+    patch: NotePatch,
+    options: { contentLanguage?: NoteLanguage; detailTemplate?: DetailTemplate; newVisualReferences?: boolean }
+  ): string {
     const fm = frontmatter(content);
     // One decision for every label this write emits: the note's own scaffolding language (see scaffoldLanguage).
     const language = this.scaffoldLanguage(content, fm);
@@ -1330,7 +1429,22 @@ export class Repository {
       ),
       withoutFrontmatter
     );
-    return `---\n${keepFrontmatterFormatting(content, stringifyYaml(fm))}---\n${rendered}${separated.region ? `\n${separated.region}${trailing ? `${trailing}\n` : "\n"}` : ""}`;
+    const file = (): string =>
+      `---\n${keepFrontmatterFormatting(content, stringifyYaml(fm))}---\n${rendered}${separated.region ? `\n${separated.region}${trailing ? `${trailing}\n` : "\n"}` : ""}`;
+    // Undo and redo put the field back as it was ("" = none).
+    if (patch.detailAiHash !== undefined)
+      patch.detailAiHash ? (fm[DETAIL_AI_HASH_KEY] = patch.detailAiHash) : delete fm[DETAIL_AI_HASH_KEY];
+    if (patch.aiDetail && patch.detail !== undefined) {
+      const detailOf = (raw: string): string => detailWithOpenItems(this.readableNote(raw).content);
+      const before = { detail: detailOf(content), detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]) };
+      // Hashed as the saved file reads back, after all formatting: a Detail that nobody edited must match.
+      if (
+        patch.aiDetail === "follow-up" ? matchesAiHash(before) : patch.aiDetail === "rewrite" || isPureAiDetail(before)
+      )
+        fm[DETAIL_AI_HASH_KEY] = detailAiHash(detailOf(file()));
+      else if (patch.aiDetail === "result") delete fm[DETAIL_AI_HASH_KEY];
+    }
+    return file();
   }
 
   async createNote(
@@ -1420,8 +1534,11 @@ export class Repository {
       status: "idea",
       cssclasses: [NOTE_CSS_CLASS]
     };
-    const origin = initial.thinkingOrigin ? `## Thinking Origin\n\n${originMarkdown(initial.thinkingOrigin)}` : "";
-    const shell = `---\n${stringifyYaml(metadata)}---\n${localizeHeadings(noteBody(title, initial.summary ?? placeholder(this.noteLanguage), this.noteLanguage, "", "", placeholder(this.noteLanguage), initial.detail ?? "", "", "", origin), this.headingsFor(this.noteLanguage))}`;
+    // A plan marker typed into the first text must not make a plan block.
+    const origin = initial.thinkingOrigin
+      ? `## Thinking Origin\n\n${originMarkdown(withoutPlanMarkers(initial.thinkingOrigin))}`
+      : "";
+    const shell = `---\n${stringifyYaml(metadata)}---\n${localizeHeadings(noteBody(title, withoutPlanMarkers(initial.summary ?? placeholder(this.noteLanguage)), this.noteLanguage, "", "", placeholder(this.noteLanguage), withoutPlanMarkers(initial.detail ?? ""), "", "", origin), this.headingsFor(this.noteLanguage))}`;
     return { id, shell };
   }
 
@@ -1784,7 +1901,9 @@ export class Repository {
 
   /** Removes the Prompt section (an AI card whose question was cleared); other sections and `updated` are left as they are. */
   async clearPrompt(path: string): Promise<void> {
-    await this.app.vault.process(this.file(path), content => removeSection(content, "Prompt"));
+    await this.app.vault.process(this.file(path), content =>
+      this.keepingPlan(content, body => removeSection(body, "Prompt"))
+    );
   }
 
   /**
@@ -2716,6 +2835,19 @@ export class Repository {
 
   /** The node note with derived lifecycle fields and references applied, or null when it is not a VAM node note. */
   private derivedNoteContent(
+    file: TFile,
+    content: string,
+    ownership: Map<string, { map: MapDocument; mapPath: string; node: MapNode }>,
+    topics: Map<string, { map: MapDocument; mapPath: string }>
+  ): string | null {
+    const { body, regions } = takePlanRegions(content);
+    if (!regions.length) return this.derivedBody(file, content, ownership, topics);
+    // The plan block stays where it is unless the rebuild changes the text around it.
+    const derived = this.derivedBody(file, body, ownership, topics);
+    return derived === null ? null : derived === body ? content : putPlanRegions(derived, regions);
+  }
+
+  private derivedBody(
     file: TFile,
     content: string,
     ownership: Map<string, { map: MapDocument; mapPath: string; node: MapNode }>,

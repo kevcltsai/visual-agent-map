@@ -106,6 +106,13 @@ test('AiTaskService: a Standard run marks only the URL it never opened; opened, 
   assert.equal(lines.filter(line => line.includes(M)).length, 1, result.detail);
   assert.ok(lines.find(line => line.includes(FAKE)).endsWith(M));
 });
+test('AiTaskService: a url in planUserText is a known source; one only the plan brief names is still marked', async () => {
+  const detail = ['[u](https://user.example/b)', '[m](https://model.example/made)'].join('\n');
+  const result = await rig([OPENED], detail).askModel(standard({ planBrief: '- ask: read https://model.example/made', planUserText: 'Use https://user.example/b' }), 'gpt-6-luna', 'low');
+  const lines = result.detail.split('\n');
+  assert.ok(!lines.find(line => line.includes('user.example')).includes(M), 'the user\'s url stays plain');
+  assert.ok(lines.find(line => line.includes('model.example')).endsWith(M), 'a url from the brief only is marked');
+});
 test('AiTaskService: a Quick run opens nothing, so every URL the model wrote is marked, and no other line is added', async () => {
   const result = await rig([], `A [one](${FAKE})\nB https://other.example/x`).askModel(ctx(), 'gpt-6-luna', 'low');
   assert.equal(result.detail, `A [one](${FAKE}) ${M}\nB https://other.example/x ${M}`);

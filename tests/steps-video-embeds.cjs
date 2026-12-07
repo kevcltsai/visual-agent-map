@@ -272,6 +272,14 @@ test('AiTaskService: a video the user pasted in the task stays even when no page
   assert.ok(result.detail.includes(`![](https://www.youtube.com/watch?v=${A})`), 'the pasted video stays');
   assert.ok(!result.detail.includes(B), 'a video nobody pasted or opened is still removed');
 });
+test('AiTaskService: a video the user pasted, carried to a planned card as planUserText, stays; an invented one still goes', async () => {
+  const h = rigService(() => reply(`x\n\n![](https://www.youtube.com/watch?v=${A})\n\n![](https://youtu.be/${B})\n`));
+  const result = await h.service.askModel(ctx({ task: 'Planned card', planBrief: '- ask: watch it', planUserText: `watch https://youtu.be/${A}` }), 'gpt-6-luna', 'low');
+  assert.ok(result.detail.includes(`![](https://www.youtube.com/watch?v=${A})`), 'the pasted video stays');
+  assert.ok(!result.detail.includes(B), 'a video only the model wrote is removed');
+  const without = rigService(() => reply(`x\n\n![](https://youtu.be/${A})\n`));
+  assert.ok(!(await without.service.askModel(ctx({ task: 'Planned card', planBrief: `- ask: watch https://youtu.be/${A}` }), 'gpt-6-luna', 'low')).detail.includes(A), 'the brief alone does not vouch');
+});
 test('AiTaskService: a video in the user\'s own text nodes counts as pasted', async () => {
   const h = rigService(() => reply(`x\n\n![](https://youtu.be/${A})\n`));
   const result = await h.service.askModel(ctx({ userTexts: `- my note https://www.youtube.com/watch?v=${A}` }), 'gpt-6-luna', 'low');

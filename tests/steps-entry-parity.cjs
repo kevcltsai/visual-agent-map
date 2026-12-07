@@ -35,7 +35,7 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal')
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), {
     plugin: {
       settings: { language: 'zh-TW', cliModel: 'm', mapChatFindImages: findImages, findVideos, researchDepth },
-      repo: { readNote: async () => NOTE },
+      repo: { readNote: async () => NOTE, readPlanBlock: async () => ({ kind: 'none' }) },
       topicRuns: { isBusy: () => false },
       confirmAiUsage: async (_model, run) => { await run(); return true; }
     },

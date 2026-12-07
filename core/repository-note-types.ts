@@ -28,6 +28,8 @@ export interface Note extends PipelineFields {
   previewInitialized?: boolean;
   /** `""` = no `preview-auto-hash` key; `"manual"` = the user owns the preview; `"v1:<hex>"` = hash of the last auto-written text. */
   previewAutoHash: string;
+  /** Frontmatter `detail-ai-hash` (see core/detail-ai-hash.ts); `""` = none. */
+  detailAiHash?: string;
   model: string;
   modelSource: ModelSource;
   /** True when the topic runs on its own model: a manual choice, or one inherited from a manual ancestor (the card shows a tag). */
@@ -111,5 +113,12 @@ export interface Note extends PipelineFields {
   /** Written only: `research-retrieved-at`, when a Standard research last retrieved from the web (ISO, replaced each time). readNote leaves it unset. */
   researchRetrievedAt?: string;
 }
-/** `autoPreview` is write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
-export type NotePatch = Partial<Note> & { autoPreview?: string };
+export type NotePatch = Partial<Note> & {
+  /** Write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
+  autoPreview?: string;
+  /**
+   * Written only: who wrote this `detail`. `result` (an AI result) records the hash when Detail was pure AI before, else clears it;
+   * `rewrite` (a fresh rewrite) always records it; `follow-up` (a program step such as a chart) updates it only when it matched.
+   */
+  aiDetail?: "result" | "rewrite" | "follow-up";
+};

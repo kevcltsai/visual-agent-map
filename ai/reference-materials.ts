@@ -1,6 +1,7 @@
 import { App, TFile } from "obsidian";
 import { tNote } from "../i18n";
 import { contentHash } from "../core/content-hash";
+import { withoutPlanRegions } from "../core/research-plan-region";
 import { fencedLines, sourceFootnoteDefinition } from "./result-utils";
 import { sourcesHeadingKeys, standardTemplate, type DetailTemplate } from "./detail-templates";
 
@@ -33,7 +34,7 @@ export interface ReferenceGroup {
 export async function readMarkdownFile(app: App, file: TFile): Promise<ReferenceDocument> {
   if (file.extension.toLowerCase() !== "md")
     throw new Error(`Only Markdown can be used as local reference: ${file.path}`);
-  return { path: file.path, content: await app.vault.read(file) };
+  return { path: file.path, content: withoutPlanRegions(await app.vault.read(file)) };
 }
 
 export function dedupeReferenceGroups(groups: ReferenceGroup[]): ReferenceGroup[] {
@@ -175,6 +176,8 @@ export function resolveSummaryReferences(summary: string, groups: ReferenceGroup
   return createWikilinkResolver(documents)(stripped);
 }
 
+/** `[^1]: [S1]`, `[^1]: [S1][S2]`, with `,` `、` `，` between and one final `.` or `。`: an alias for sources, not a source. */
+const ALIAS_LINE = /^\[\^([^\]\s]+)\]:[ \t]*((?:\[S\d+\](?:[ \t]*[,、，])?[ \t]*)+?)[.。]?[ \t]*$/;
 const FOOTNOTE_REFERENCE = /\[\^([^\]\s]+)\](?!\()/g;
 const FRONTMATTER = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 
@@ -323,10 +326,29 @@ export function resolveDetailReferences(
   const defined = new Map<string, string>();
   const reserved = new Set<string>();
   const dropped = new Set<string>();
+  // `[^1]: [S1]` / `[^1]: [S1][S2]`: an alias for sources, not a source. It leaves no definition; the body marker points at the real source(s).
+  const aliases = new Map<string, string>();
+  const previous = sourceDefinitions(previousDetail);
+  const writerLabels = footnoteDefinitionLabels(previousDetail);
+  // Decided after every line is read: a label that also has an ordinary definition in the reply, or is one of the writer's own
+  // labels (defined in the previous detail, not a source), is the user's footnote, not an alias.
+  const ordinary = new Set<string>();
+  lines.forEach((line, index) => {
+    const label = code[index] || ALIAS_LINE.test(line) ? undefined : /^\[\^([^\]\s]+)\]:/.exec(line)?.[1];
+    if (label && !sourceFootnoteDefinition(line)) ordinary.add(label);
+  });
+  const isAlias = (label: string): boolean =>
+    !ordinary.has(label) && !(writerLabels.has(label) && !previous.has(label));
   lines.forEach((line, index) => {
     if (!code[index]) {
       // The reply's own definition line for a marker (`[S1]: [[note]] …`, also in a list item or quote): VAM writes that definition, so the line is dropped.
       if (/^[ \t]*(?:>[ \t]*)*(?:[-*+][ \t]+)?\[S\d+\]:[ \t]*\[\[[^\]]+\]\]/.test(line)) return;
+      const alias = ALIAS_LINE.exec(line);
+      if (alias && isAlias(alias[1])) {
+        const ids = [...new Set(alias[2].match(/\[S\d+\]/g))];
+        aliases.set(alias[1], ids.map(source).join(""));
+        return;
+      }
       const definition = sourceFootnoteDefinition(line);
       if (definition) {
         defined.set(definition.label, definition.target);
@@ -338,8 +360,6 @@ export function resolveDetailReferences(
     body.push(code[index] ? line : outsideInlineCode(line, source));
     bodyCode.push(code[index]);
   });
-  const previous = sourceDefinitions(previousDetail);
-  const writerLabels = footnoteDefinitionLabels(previousDetail);
   const byLabel = new Map(documents.map(document => [documentFootnoteLabel(document), document]));
   const targetOf = (label: string): string | undefined => {
     const target = cited.get(label) ?? defined.get(label) ?? previous.get(label);
@@ -360,7 +380,8 @@ export function resolveDetailReferences(
     if (bodyCode[index]) return;
     outsideInlineCode(line, text => {
       for (const [, label] of text.matchAll(FOOTNOTE_REFERENCE))
-        if (!label.startsWith("src-") && !targetOf(label) && !dropped.has(label)) reserved.add(label);
+        if (!label.startsWith("src-") && !aliases.has(label) && !targetOf(label) && !dropped.has(label))
+          reserved.add(label);
       return text;
     });
   });
@@ -377,19 +398,39 @@ export function resolveDetailReferences(
     }
     return numbers.get(key)!;
   };
+  const markers = /^(?:\[\^[^\]\s]+\])+$/;
+  // `collapse`: the text came from an alias, so two identical markers side by side are one.
+  const renumberText = (text: string, useAliases: boolean, collapse = false): string => {
+    let out = "";
+    let at = 0;
+    let last: { end: number; alias: boolean; piece: string } | undefined;
+    for (const match of text.matchAll(FOOTNOTE_REFERENCE)) {
+      const label = match[1];
+      const fromAlias = useAliases && aliases.has(label);
+      let piece = match[0];
+      if (fromAlias) piece = renumberText(aliases.get(label)!, false, true);
+      else if (reserved.has(label)) piece = match[0];
+      else {
+        const target = targetOf(label);
+        if (target) piece = `[^${number(target)}]`;
+        else if (label.startsWith("src-")) piece = ` ${tNote("note.source_unconfirmed_0", label)}`;
+        // Copied from several reference notes that each define it: no single source, so drop the marker.
+        else piece = dropped.has(label) ? "" : match[0];
+      }
+      out += text.slice(at, match.index);
+      const side = last?.end === match.index && (collapse || fromAlias || last.alias);
+      if (side && markers.test(piece) && markers.test(last!.piece)) {
+        const first = /^\[\^[^\]\s]+\]/.exec(piece)![0];
+        if (last!.piece.endsWith(first)) piece = piece.slice(first.length);
+      }
+      out += piece;
+      at = match.index + match[0].length;
+      last = { end: at, alias: fromAlias, piece: piece || (side ? last!.piece : "") };
+    }
+    return out + text.slice(at);
+  };
   const renumbered = body.map((line, index) =>
-    bodyCode[index]
-      ? line
-      : outsideInlineCode(line, text =>
-          text.replace(FOOTNOTE_REFERENCE, (original, label: string) => {
-            if (reserved.has(label)) return original;
-            const target = targetOf(label);
-            if (target) return `[^${number(target)}]`;
-            if (label.startsWith("src-")) return ` ${tNote("note.source_unconfirmed_0", label)}`;
-            // Copied from several reference notes that each define it: no single source, so drop the marker.
-            return dropped.has(label) ? "" : original;
-          })
-        )
+    bodyCode[index] ? line : outsideInlineCode(line, text => renumberText(text, true))
   );
   // Removing definition lines can leave stacked blank lines outside code; keep one.
   const compact = renumbered.filter(

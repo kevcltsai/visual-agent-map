@@ -1038,7 +1038,7 @@ const frontmatterLength = (content: string): number =>
 const labelOf = (value: string): string => value.trim().replace(/\s+/g, " ").toLowerCase();
 /** Every tag or comment start (also a `<` ending a chunk, which an image follows) becomes `&lt;`; only the note's own section markers (an exact comment with no payload) stay. */
 const neutralize = (text: string): string =>
-  text.replace(/<(?=[A-Za-z/!?]|$)(?!!-- visual-agent-map:(?:detail|references):(?:start|end) -->)/g, "&lt;");
+  text.replace(/<(?=[A-Za-z/!?]|$)(?!!-- visual-agent-map:(?:detail|references|plan):(?:start|end) -->)/g, "&lt;");
 /**
  * The machine line of a stored proof record (`<!-- book-proof:v1 {json} -->`, also as a `> ` quote line of the callout) must pass the
  * body cleaning byte for byte: a rerun's author step keeps the old records, and neutralize would turn their `<` into `&lt;`.
@@ -1319,7 +1319,7 @@ function rebuildBody(content: string, resolve: Resolve): string {
   return content.slice(0, at) + rebuildImages(text, defs, used, resolve);
 }
 
-const MARKERS = /<!-- visual-agent-map:(?:detail|references):(?:start|end) -->/g;
+const MARKERS = /<!-- visual-agent-map:(?:detail|references|plan):(?:start|end) -->/g;
 /**
  * Exit check, independent of the rebuild: true when the body of `content` still has an HTML tag start (the app's markers aside),
  * an `![alt](url)` whose url is not one of `allowed` (the https addresses that were probed), any other `![` form, or an `![[...]]`

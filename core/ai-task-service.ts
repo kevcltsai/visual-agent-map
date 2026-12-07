@@ -612,10 +612,12 @@ export class AiTaskService {
       }
       // A run that held private documents never lets the model's picture address through unless the program gave it (see guardGivenMedia).
       if (role === undefined && !input.countRepair && referenceGroups.some(group => group.documents.length)) {
-        // The user's own words count as they are; a note or document an earlier AI run may have written counts only by its live pictures.
+        // The user's own words (text nodes) count as they are; a note or document an earlier AI run may have written counts only by
+        // its live pictures. That includes the task: it can be a stored Prompt that an earlier run's suggestion wrote.
         const given = mediaGiven(
-          [input.task, input.userTexts, webEnabled ? searchedUrlsFromEvents(webEvents).join("\n") : undefined],
+          [input.userTexts, webEnabled ? searchedUrlsFromEvents(webEvents).join("\n") : undefined],
           [
+            input.task,
             input.detail,
             input.summary,
             input.sourceContext,

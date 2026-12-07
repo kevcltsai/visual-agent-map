@@ -80,3 +80,19 @@ test('a picture blocked in run 1 stays blocked in run 2, as the note and as a re
     .askModel(context({ referenceDelivery: 'direct', referenceGroups: asDocument }), 'gpt-6-luna', 'low');
   assert.equal(third.detail.split('\n')[0], `${ESC}e](${EVIL})`);
 });
+
+test('a suggestion task saved as the card Prompt and run again does not give its blocked address', async () => {
+  const first = await ask({ referenceGroups: groups });
+  const stored = first.suggestions[0].task;
+  assert.equal(stored, `${ESC}x](${EVIL})`);
+  const again = await service(() => JSON.stringify({ summary: 'S', detail: `![e](${EVIL})\n![g](${GIVEN_URL})`, suggestions: [], visualReferences: [] }))
+    .askModel(context({ referenceDelivery: 'direct', referenceGroups: groups, task: stored }), 'gpt-6-luna', 'low');
+  assert.equal(again.detail, `${ESC}e](${EVIL})\n![g](${GIVEN_URL})`);
+  // A live picture in the stored Prompt still counts; the words typed for this run (userTexts) still count as typed.
+  const live = await service(() => JSON.stringify({ summary: 'S', detail: `![k](${SEARCHED})`, suggestions: [], visualReferences: [] }))
+    .askModel(context({ referenceDelivery: 'direct', referenceGroups: groups, task: `see ![k](${SEARCHED})` }), 'gpt-6-luna', 'low');
+  assert.equal(live.detail, `![k](${SEARCHED})`);
+  const typed = await service(() => JSON.stringify({ summary: 'S', detail: `![k](${SEARCHED})`, suggestions: [], visualReferences: [] }))
+    .askModel(context({ referenceDelivery: 'direct', referenceGroups: groups, userTexts: `- ${SEARCHED}` }), 'gpt-6-luna', 'low');
+  assert.equal(typed.detail, `![k](${SEARCHED})`);
+});

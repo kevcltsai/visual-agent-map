@@ -538,15 +538,12 @@ export class ChatActionWriter {
         // Done before the merge and stale checks so no await sits between the stale check and the write.
         const detail =
           action.kind === "edit_topic_note"
-            ? guardGivenMedia(
-                await intakeAiMarkdownChecked(
-                  action.detail,
-                  // The same canonical Detail as a research write-back; the images are deduped inside the new text only,
-                  // as a research that rewrites the note does (the old Detail is replaced, so its images are not "seen").
-                  { kind: "chat-topic-detail", compose: await this.ports.canonicalDetailOf(node) },
-                  this.plugin.mermaidSyntax
-                ),
-                given
+            ? await intakeAiMarkdownChecked(
+                action.detail,
+                // The same canonical Detail as a research write-back; the images are deduped inside the new text only,
+                // as a research that rewrites the note does (the old Detail is replaced, so its images are not "seen").
+                { kind: "chat-topic-detail", compose: await this.ports.canonicalDetailOf(node) },
+                this.plugin.mermaidSyntax
               )
             : "";
         if (this.ports.isMerging(node.id)) return skipped("ui.map_chat_skip_merge_locked");
@@ -568,8 +565,9 @@ export class ChatActionWriter {
           action.kind === "rename_topic"
             ? { title: sanitizeModelTitle(action.title) }
             : action.kind === "update_summary"
-              ? { summary: guardGivenMedia(action.summary, given) }
-              : { detail }
+              ? { summary: guardGivenMedia(action.summary, given, now?.summary) }
+              : // A picture the card shows already stays when the model writes the whole Detail again.
+                { detail: guardGivenMedia(detail, given, now?.detail) }
         );
         if (written === "discarded") return skipped("ui.map_chat_skip_stale");
         await this.chatTopicAccept(node.id, baseline.topicHashes);

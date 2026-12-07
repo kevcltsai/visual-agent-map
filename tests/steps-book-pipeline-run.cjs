@@ -366,7 +366,7 @@ test('T6 wrap-up: near the token limit the chapters already running finish, no n
   r.ports.runPlan = (step, request, run) => { run.admission.spend(35_000); return runPlan(step, request, run); };
   await r.runs.start(r.mapPath);
   // Room for only a few chapters: 7 calls is more than one chapter's write + proof and less than all twelve.
-  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.tokenLimit = (d.bookPipeline.budget.tokensUsed ?? 0) + 40 * 35_000; });
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.tokenLimit = (d.bookPipeline.budget.tokensUsed ?? 0) + 24 * 35_000; });
   await confirmDone(r.runs, r.mapPath);
   let s = await r.state();
   assert.equal(s.status, 'stopped'); assert.equal(s.pauseReason, 'budget'); assert.equal(s.phase, 'writing');
@@ -4167,10 +4167,10 @@ test('worst-case calls with picture search: every step uses its whole allowance 
     const calls = r.stat.plan.length + r.stat.planEdit.length + r.stat.author.length + r.stat.proof.length + r.stat.ai.length + imageCalls;
     assert.equal(s.phase, 'done');
     assert.equal(s.budget.used, calls, 'the budget counts exactly the calls made');
-    const base = (titles.length >= 3 ? 7 : 6) + 20 * titles.length;
+    const base = (titles.length >= 3 ? 7 : 6) + 18 * titles.length;
     const estimate = bookStartEstimate(titles.length, titles.length).calls;
     const readThroughs = Math.floor(Math.max(0, titles.length - 1) / 2);
-    assert.equal(estimate, Math.ceil((base + readThroughs) * 1.2), 'the estimate is the whole-book calls (the plan edit with three cards or more, one possible chapter read-through per two further cards) and 20 per card (3 of them picture looks, 1 the diagram call), a fifth more for retries; the covers add nothing');
+    assert.equal(estimate, Math.ceil((base + readThroughs) * 1.2), 'the estimate is the whole-book calls (the plan edit with three cards or more, one possible chapter read-through per two further cards) and 18 per card (3 of them picture looks, 1 the diagram call), a fifth more for retries; the covers add nothing');
     counted.set(`${variant}:${titles.length}`, calls);
     if (variant === 'cover-bare-root') {
       assert.ok(coverAsked >= 1, 'the bare root searched for its cover alone');
@@ -4182,7 +4182,7 @@ test('worst-case calls with picture search: every step uses its whole allowance 
       assert.equal(calls, counted.get(`plain:${titles.length}`), 'with and without a cover the same number of calls');
     }
     assert.ok(calls <= estimate && calls <= 300);
-    if (titles.length === 10 && variant === 'plain') assert.equal(estimate, 254, '211 calls (the read-throughs included) and a fifth for retries');
+    if (titles.length === 10 && variant === 'plain') assert.equal(estimate, 230, '191 calls (the read-throughs included) and a fifth for retries');
   }
   }
 });
@@ -6662,8 +6662,8 @@ test('token limit: a new run takes the root card\'s tokenLimit, else the automat
   assert.equal((await startWith({}, 1_000_000)).state.budget.tokenLimit, 1_000_000, 'even below the estimate: the owner decides');
   const titles = Array.from({ length: 20 }, (_, i) => `T${i}`);
   const big = (await startWith({ titles }, undefined)).state.budget;
-  assert.equal(big.limit, Math.ceil(1.5 * 500), '20 cards: the call cap is 1.5 times the estimate (416 calls with the read-throughs plus a fifth for retries = 500)');
-  assert.equal(big.tokenLimit, 500 * 35_000, '20 cards: the automatic token limit is the estimate itself (retries are already in it)');
+  assert.equal(big.limit, Math.ceil(1.5 * 452), '20 cards: the call cap is 1.5 times the estimate (376 calls with the read-throughs plus a fifth for retries = 452)');
+  assert.equal(big.tokenLimit, 452 * 35_000, '20 cards: the automatic token limit is the estimate itself (retries are already in it)');
   assert.equal((await startWith({ titles }, 100_000_000)).state.budget.tokenLimit, 100_000_000);
   // The limit is stored in the run: changing the setting later is not re-read.
   typed.r.ports.readCard = async path => ({ ...(await typed.base(path)), tokenLimit: 999_000_000 });
@@ -6761,15 +6761,15 @@ test('auto resume: a stop removes the entry; a stopped, budget- or failure-pause
 
 // ---- T2 (book-chapter-scope): a chapter page's own length range, and the author's chapter group ----
 const SCOPED = { card: request => ({ covers: `covers of ${request.card.title}`, points: [`${request.card.title} a`, `${request.card.title} b`, `${request.card.title} c`], owns: [`${request.card.title} own material`], leaves: [], entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }] }) };
-const pageRig = async (script, seen) => {
+const pageRig = async (script, seen, size = 800) => {
   const r = await lenRig({ nested: true, titles: ['PageRoot', 'PageChap', 'PageSec'], script });
-  r.script.author = async input => { seen.push(input); return lengthAuthor(r, [], 800, 800)(input); };
+  r.script.author = async input => { seen.push(input); return lengthAuthor(r, [], size, size)(input); };
   return r;
 };
 
-test('T2 chapter page: a chapter with sections and a plan with scope lines is held to 600-1000 字, and its author gets the page group', async () => {
+test('T2 chapter page: a chapter with sections and a plan with scope lines has a ceiling of 1000 字 (the owner\'s 5000 does not apply to it), and its author gets the page group', async () => {
   const seen = [];
-  const r = await pageRig(SCOPED, seen);
+  const r = await pageRig(SCOPED, seen, 1300);
   await r.repo.writeBookSettings(r.nodes[0].path, { length: '每章 3000–5000 字' });
   await r.runs.start(r.mapPath);
   await confirmDone(r.runs, r.mapPath);
@@ -6780,20 +6780,20 @@ test('T2 chapter page: a chapter with sections and a plan with scope lines is he
   same(page.group.sections.map(s => s.title), ['PageSec']);
   assert.equal(section.group.sections[0].current, true);
   assert.equal(section.group.page.title, 'PageChap');
-  assert.equal((await r.note(1)).pipelineIssue ?? '', '', 'an 800-character chapter page is inside the page range');
-  assert.match((await r.note(2)).pipelineIssue ?? '', /length unmet/, 'a section keeps the owner range (3000-5000): 800 is too short');
+  assert.match((await r.note(1)).pipelineIssue ?? '', /length unmet: length:over:\d+:\d+-1000:字/, 'a 1300-character chapter page is over its 1000 ceiling (a hint)');
+  assert.equal((await r.note(2)).pipelineIssue ?? '', '', 'a section keeps the owner maximum (5000): 1300 is far inside it');
   assert.equal(seen.find(input => input.nodeId === r.nodes[0].id).group, undefined, 'the root is no chapter group');
 });
 
-test('T2 old plan: a chapter with sections whose plan has no 負責 line keeps the owner length and the old prompt (no group)', async () => {
+test('T2 old plan: a chapter with sections whose plan has no 負責 line keeps the owner maximum and the old prompt (no group)', async () => {
   const seen = [];
-  const r = await pageRig({}, seen);
+  const r = await pageRig({}, seen, 1300);
   await r.repo.writeBookSettings(r.nodes[0].path, { length: '每章 3000–5000 字' });
   await r.runs.start(r.mapPath);
   await confirmDone(r.runs, r.mapPath);
   const page = seen.find(input => input.nodeId === r.nodes[1].id);
   assert.equal(page.group, undefined);
-  assert.match((await r.note(1)).pipelineIssue ?? '', /length unmet/, 'the old chapter page is still held to the owner 3000-5000');
+  assert.equal((await r.note(1)).pipelineIssue ?? '', '', 'the old chapter page keeps the owner maximum 5000: 1300 is no issue (no 1000 page ceiling)');
 });
 
 // ---- T4b (book-chapter-scope): the chapter read-through in the run ----

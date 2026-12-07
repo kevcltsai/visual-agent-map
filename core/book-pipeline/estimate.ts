@@ -14,7 +14,7 @@ export const BOOK_IMAGE_CALLS_PER_SEARCH = 2;
  * The cover adds nothing to the estimate: a chapter's or section's cover rides in the first picture search the card already makes, and the
  * book's own cover (a root with no picture slots) is one search plus its caption-language retry, 2 calls, inside the 4 picture calls
  * bookChapterCalls() already reserves for every card. So the estimate stays the real maximum, 7 + 18 n (6 + 18 n below three cards, where there is no plan edit);
- * the 20 is the 16 plus the {@link LOOKS_PER_CHAPTER} picture looks plus the one diagram call.
+ * the 18 is the 14 plus the {@link LOOKS_PER_CHAPTER} picture looks plus the one diagram call.
  */
 
 /**

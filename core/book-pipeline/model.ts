@@ -277,7 +277,7 @@ export interface BookPipelineData {
   /**
    * Per card the plan wrote a card plan into (runs with a length plan only): `before` is the Summary the note had before the first plan, `wrote` the
    * Summary the latest plan put there (both absent for a card whose own Summary the plan kept). When the card leaves the book unwritten, or the book is
-   * abandoned or started over, the Summary goes back if it is still `wrote`, the plan's hidden boxes come off and `prompt` (the one the card had
+   * abandoned or started over, the Summary goes back if it is still the program's, the plan's Prompt comes off and `prompt` (the one the card had
    * before the first plan, if any) goes back. Absent = nothing to give back.
    */
   planWrote?: Record<string, { before?: string; wrote?: string; prompt?: string }>;

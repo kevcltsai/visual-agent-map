@@ -8716,3 +8716,56 @@ test('F2-6b a rename of the round before is undone, an add stays, a chat op stay
   assert.equal(await titleOfCard(r, 7), 'Owner name', 'the owner\'s rename stays');
   assert.equal((await mapNow(r)).nodes.length, nodesBefore, 'the added card stays on the map');
 });
+
+// ---- Review round 4: what a card gets back when it leaves the book unwritten ----
+const leaveBook = async (r, way) => {
+  if (way === 'remove') return chatEdit(r, [{ id: 'chat-1-0', kind: 'remove', card: r.nodes[8].id, reason: 'x' }]);
+  await r.runs.stop(r.mapPath, { saved: true });
+  if (way === 'abandon') return r.runs.abandon(r.mapPath);
+  // Started over with a time so short that the card is not in the new book.
+  setMinutes(r, 10); await r.runs.start(r.mapPath, { restart: true }); await untilQuiet(r);
+  assert.ok((await r.state()).leftOut?.[r.nodes[8].id], 'restart: the card is not in the new book');
+};
+for (const way of ['remove', 'abandon', 'restart']) {
+  test(`R4-B1 ${way}: the owner's Preview (text and picture) stays, as an ordinary box`, async () => {
+    const { r } = await lengthRig(PARENTS24, 180);
+    const path = r.nodes[8].path;
+    await r.repo.updateNote(path, { preview: 'OWNER PREVIEW\n\n![[own.png]]' });
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    await leaveBook(r, way);
+    const note = await r.repo.readNote(path);
+    assert.equal(note.preview, 'OWNER PREVIEW\n\n![[own.png]]');
+    assert.equal(note.previewAutoHash, 'manual');
+    assert.ok(!/\[!vam-book\]/.test(r.contents.get(path)));
+  });
+  test(`R4-B2 ${way}: the Summary comes back after the editor's pass changed what the card covers`, async () => {
+    const { r } = await lengthRig(PARENTS24, 180);
+    let n = 0;
+    r.script.planEdit = req => n++ ? [] : req.cards.slice(1).map(c => ({ id: c.id, covers: `EDITED ${c.id}`, checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }] }));
+    const before = await noteTexts(r); const id = r.nodes[8].id;
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    assert.equal((await r.note(8)).summary, `EDITED ${id}`, 'the editor changed it');
+    await leaveBook(r, way);
+    await assertAsBefore(r, before, [id], way);
+  });
+  test(`R4-B3 ${way}: a card with its own Prompt is not the program's afterwards; text typed later is the owner's`, async () => {
+    const { r } = await lengthRig(PARENTS24, 180);
+    const path = r.nodes[8].path; const before = await noteTexts(r);
+    await r.repo.updateNote(path, { prompt: 'MINE' });
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    await leaveBook(r, way);
+    await assertAsBefore(r, before, [r.nodes[8].id], way);
+    assert.equal((await r.repo.readNote(path)).prompt, 'MINE');
+    await r.repo.updateNote(path, { detail: 'OWNER DETAIL typed later.' });
+    const raw = r.contents.get(path);
+    assert.equal(pipelineWroteRaw(raw), false);
+    assert.equal(S.load('core/book-pipeline/body-integrity.ts').mayRewriteRaw(raw), false, 'never rewritten without asking');
+  });
+}
+test('R4-B3b a role the owner chose stays when the card leaves', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  await r.repo.writePipelineFields(r.nodes[8].path, { bookRole: 'gallery', bookRoleBy: 'owner' });
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await leaveBook(r, 'remove');
+  assert.equal((await r.note(8)).bookRole, 'gallery');
+});

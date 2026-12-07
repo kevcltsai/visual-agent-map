@@ -204,7 +204,6 @@ import {
   emptyExpandStats,
   expandChapterDetail,
   replaceDetailBlock,
-  removePlanBoxes,
   neutralizeText
 } from "../../core/book-pipeline/note-sections";
 import {
@@ -583,6 +582,15 @@ function unmetIds(items: readonly { id: string; type: string; status: string }[]
 
 /** A card's summary as a neighbour description: the "no conclusion yet" placeholder says nothing, so it is blank. */
 const summaryText = (summary: string): string => (isPlaceholder(summary.trim()) ? "" : summary);
+/**
+ * Whether the card's Summary is still the program's: what the card plan wrote, or the `covers` of the Prompt beside it (the editor's pass
+ * and a chat change of the plan write both together).
+ */
+const planSummaryKept = (card: { summary: string; prompt: string }, wrote: string | undefined): boolean => {
+  const flat = (text: string): string => text.replace(/\s+/g, " ").trim();
+  const now = flat(card.summary);
+  return now === flat(wrote ?? "") || (!!now && now === flat(summaryText(parseCardPrompt(card.prompt).covers ?? "")));
+};
 
 export class BookPipelineRunError extends Error {
   constructor(readonly code: BookRunRefusal) {
@@ -6062,7 +6070,7 @@ export class BookPipelineRuns {
     await drive.store.commit(state => {
       const old = state.planWrote?.[nodeId];
       const keep =
-        summary && old?.before !== undefined && old.wrote !== undefined && summary.before.trim() === old.wrote.trim();
+        summary && old?.before !== undefined && planSummaryKept({ summary: summary.before, prompt }, old.wrote);
       const ownPrompt = old ? old.prompt : prompt.trim() ? prompt : undefined;
       const entry = {
         ...(summary
@@ -6081,8 +6089,8 @@ export class BookPipelineRuns {
 
   /**
    * Gives back what the card plan wrote into notes that leave the book (left out, merged, abandoned, started over): a card still at its plan
-   * stage gets its Summary back when it is still what the plan wrote (the reader's own change stays), loses the plan's hidden Preview and Prompt
-   * boxes and its stage, issue and seam fields. A card with chapter text from the program, or no longer in the map, is not touched. Returns
+   * stage gets its Summary back when it is still what the plan wrote (the reader's own change stays), gets the Prompt it had (or none), and
+   * loses its stage, issue and seam fields and the role the program gave it. A Preview the owner wrote stays. A card with chapter text from the program, or no longer in the map, is not touched. Returns
    * the entries that could not be given back (kept in the run for next time; the failure is logged).
    */
   private async restorePlanned(
@@ -6099,19 +6107,29 @@ export class BookPipelineRuns {
         const stage = card.fields.pipelineStage;
         if (stage !== undefined && stage !== "planned") continue;
         if (card.aiLocked) throw new Error("ai_locked");
-        const authorize = (): boolean => !this.dead(drive);
-        if (entry.before !== undefined && entry.wrote !== undefined && card.summary.trim() === entry.wrote.trim()) {
-          if ((await this.ports.updateNoteGuarded(path, { summary: entry.before }, { authorize })) === "discarded")
-            throw new Error("discarded");
-        }
-        if ((await this.ports.updateNoteRawGuarded(path, removePlanBoxes, { authorize })) === "discarded")
-          throw new Error("discarded");
-        if (
-          entry.prompt !== undefined &&
-          (await this.ports.updateNoteGuarded(path, { prompt: entry.prompt }, { authorize })) === "discarded"
-        )
-          throw new Error("discarded");
-        await this.ports.writePipelineFields(path, { pipelineStage: null, pipelineIssue: null, pipelineSeam: null });
+        // The program's role goes first: a card without one gets its Prompt and Preview back as ordinary boxes. A role the owner chose stays.
+        const f = card.fields;
+        const ownRole = f.bookRoleBy === "owner" || !f.pipelineRole || f.bookRole !== f.pipelineRole;
+        await this.ports.writePipelineFields(path, {
+          pipelineStage: null,
+          pipelineIssue: null,
+          pipelineSeam: null,
+          ...(ownRole ? {} : { bookRole: null, pipelineRole: null })
+        });
+        const giveBack = entry.before !== undefined && planSummaryKept(card, entry.wrote);
+        // A card without a Summary before the book had no Preview made from one; a Preview the owner wrote always stays.
+        const noPreview =
+          giveBack && !summaryText(entry.before ?? "").trim() && !/^preview-auto-hash:[ \t]*["']?manual/m.test(card.raw);
+        const written = await this.ports.updateNoteGuarded(
+          path,
+          {
+            prompt: entry.prompt ?? "",
+            ...(giveBack ? { summary: entry.before } : {}),
+            ...(noPreview ? { previewSection: "", previewAutoHash: "" } : {})
+          },
+          { authorize: () => !this.dead(drive) }
+        );
+        if (written === "discarded") throw new Error("discarded");
       } catch (error) {
         failed[id] = entry;
         this.log(drive, "plan_restore_failed", id, "plan", error instanceof Error ? error.message : "error");
@@ -6143,7 +6161,7 @@ export class BookPipelineRuns {
     const info = drive.cards.get(nodeId);
     const rootInfo = drive.cards.get(drive.rootId);
     if (!info || !rootInfo) return { kind: "failed", reason: "missing" };
-    const card = await this.ports.readCard(info.path);
+    let card = await this.ports.readCard(info.path);
     if (card.aiLocked) return this.aiLockedStep(drive, nodeId, "plan");
     // The reader's own Summary (a kept chapter, or a card the pipeline never wrote that has text): the plan and the write keep it.
     if (readerSummaryRaw(card.raw)) drive.ownSummary.add(nodeId);
@@ -6154,6 +6172,9 @@ export class BookPipelineRuns {
       return { kind: "ok", after: () => this.setStage(drive, nodeId, "planned", null) };
     }
     drive.planSkipped.delete(nodeId);
+    // A card put back into the book has no role in its note yet (it went when the card left): without one its plan would show as an ordinary box.
+    if (drive.store.state.lengthPlan && !card.fields.bookRole && (await this.writeRole(drive, nodeId, info.role)))
+      card = await this.ports.readCard(info.path);
     const root = await this.ports.readCard(rootInfo.path);
     const book = parseBookPlanBody(root.raw);
     const settings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));

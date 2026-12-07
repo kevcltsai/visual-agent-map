@@ -34,6 +34,7 @@ import {
 import {
   applyAiEdits,
   damageGuard,
+  figureTokens,
   refusedReasons,
   type AiFixRefusal,
   type RawAiEdit
@@ -199,6 +200,7 @@ import {
   replaceProofSection,
   replaceResearchRecord,
   chapterBody,
+  replaceChapterBody,
   readerCallouts,
   detailBlockOf,
   dropProcessNotes,
@@ -314,6 +316,17 @@ import {
 } from "../../core/steps/book-pipeline/draw-diagrams";
 import { isDiagramKind } from "../../core/steps/book-pipeline/find-images";
 import type { ArrangePicturesRequest, ArrangedPictures } from "../../core/steps/book-pipeline/arrange-pictures";
+import {
+  assembleComposed,
+  checkComposedBlocks,
+  sectionCaps,
+  splitDraft,
+  type AcceptedBlock,
+  type ComposedBlock,
+  type ComposeRejectCode,
+  type ComposeFiguresRequest,
+  type RejectedBlock
+} from "../../core/steps/book-pipeline/compose-figures";
 import type { MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 import {
   checkImageText,
@@ -813,6 +826,11 @@ export interface BookPipelinePorts {
     request: ArrangePicturesRequest,
     run: { signal: AbortSignal; admission?: AdmissionContext }
   ): Promise<ArrangedPictures>;
+  /** Production: `runComposeFigures(aiCalls, request, run)`: one tool-free call that turns the researched draft of a figure-book chapter into blocks of a figure and a short text. Absent: a figure-book chapter stays the draft. */
+  composeFigures?(
+    request: ComposeFiguresRequest,
+    run: { signal: AbortSignal; admission?: AdmissionContext }
+  ): Promise<ComposedBlock[]>;
   /**
    * Production: `runDrawDiagrams(aiCalls, request, run)`: one tool-free call that may draw a short Mermaid chart from the chapter text for
    * each diagram-kind slot still without a picture. Absent: nothing is drawn.
@@ -4475,7 +4493,8 @@ export class BookPipelineRuns {
       if (this.dead(drive)) return;
       const result = applyAiEdits(detailBlockOf(raw) ?? "", targets, edits, {
         shown: body,
-        length: damageGuard(detailBlockOf(raw) ?? "", unitForLanguage(drive.config.language))
+        length: damageGuard(detailBlockOf(raw) ?? "", unitForLanguage(drive.config.language)),
+        ...(this.leafKindOf(drive, nodeId) === "figures" ? { figures: true } : {})
       });
       const refused = refusedReasons(result.outcomes);
       let newKey: string | undefined;
@@ -4762,7 +4781,8 @@ export class BookPipelineRuns {
         const own = edits.filter(edit => owner.get(edit.id) === at + 1);
         const result = applyAiEdits(detailBlockOf(chapter.raw) ?? "", mine, own, {
           shown: chapter.text,
-          length: damageGuard(detailBlockOf(chapter.raw) ?? "", unitForLanguage(drive.config.language))
+          length: damageGuard(detailBlockOf(chapter.raw) ?? "", unitForLanguage(drive.config.language)),
+          ...(this.leafKindOf(drive, chapter.id) === "figures" ? { figures: true } : {})
         });
         Object.assign(refused, refusedReasons(result.outcomes));
         if (result.applied === 0) continue;
@@ -4929,7 +4949,8 @@ export class BookPipelineRuns {
         const result = applyAiEdits(detailBlockOf(each.raw) ?? "", mine, mine, {
           shown: each.card.text,
           cutOnly: true,
-          length: damageGuard(detailBlockOf(each.raw) ?? "", unitForLanguage(drive.config.language))
+          length: damageGuard(detailBlockOf(each.raw) ?? "", unitForLanguage(drive.config.language)),
+          ...(this.leafKindOf(drive, each.id) === "figures" ? { figures: true } : {})
         });
         refused += result.outcomes.filter(outcome => !outcome.applied).length;
         if (result.applied === 0) continue;
@@ -5981,12 +6002,15 @@ export class BookPipelineRuns {
     nodeId: string,
     ownerLength: string | undefined,
     page: boolean,
-    language?: string
+    language?: string,
+    /** The figure book's researched draft: the author gets the whole ceiling; the composed text and the length check keep the share. */
+    draft = false
   ): string | undefined {
     const lengths = this.ceilingsOf(drive, effectiveOrder(drive.store.state), ownerLength);
     const own = lengths?.ceilings[nodeId];
     // A leaf card of a kind gives the author, the length check and the redo only the kind's share of its ceiling (the rest is for looking).
-    const share = own !== undefined ? kindTextCeiling(this.leafKindOf(drive, nodeId) ?? "illustrated", own) : undefined;
+    const kind = this.leafKindOf(drive, nodeId) ?? "illustrated";
+    const share = own !== undefined ? (draft && kind === "figures" ? own : kindTextCeiling(kind, own)) : undefined;
     return cardLengthSetting(
       ownerLength,
       page,
@@ -6403,11 +6427,13 @@ export class BookPipelineRuns {
       changedByHand = true;
       return false;
     };
-    const slots = this.plannedSlots(card.prompt, this.leafKindOf(drive, nodeId) === "atlas");
+    const slots = this.plannedSlots(card.prompt, this.leafKindOf(drive, nodeId) !== undefined);
     const ownerSettings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
     // A chapter page (a chapter with sections, planned with scope lines) is held to the page length; every other card keeps the owner's.
     const page = this.chapterPageOf(drive, nodeId, card.prompt);
-    const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page);
+    const redoing = drive.avoid.has(nodeId) && drive.expand.has(nodeId);
+    const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page, undefined, !redoing);
+    const composedLength = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page);
     const leafKind = this.leafKindOf(drive, nodeId);
     const settings = { ...ownerSettings, ...(lengthSetting ? { length: lengthSetting } : {}) } as BookSettings;
     // The automatic redo (any reason; the length measured again now, so a changed setting counts) edits the chapter in place: the
@@ -6477,7 +6503,8 @@ export class BookPipelineRuns {
       const floor = damageGuard(oldBody, unit, now ? { max: now.max } : undefined).min;
       if (
         bodyImageUrls(`\n${oldBody}`).some(url => !pictures.has(url)) ||
-        chapterLength(lengthBody(body, leafKind), unit) < floor
+        chapterLength(lengthBody(body, leafKind), unit) < floor ||
+        (leafKind === "figures" && figureTokens(body) !== figureTokens(oldBody))
       ) {
         lostText = true;
         return null;
@@ -6726,6 +6753,23 @@ export class BookPipelineRuns {
     }
     // The arranged order goes into the Prompt now, so a stop before the author finished leaves the plan as it was.
     if (atlas && !(await this.writeAtlasPrompt(path, atlas, authorize))) return { kind: "failed", reason: "discarded" };
+    // A figure book: the researched draft becomes blocks of one figure and a short text (program-checked), before the fill.
+    let composedFigures: Map<number, SlotDiagram> | undefined;
+    if (!expanding && leafKind === "figures" && slots?.length && this.ports.composeFigures) {
+      const composed = await this.composeFigures(
+        drive,
+        token,
+        nodeId,
+        path,
+        card,
+        slots,
+        composedLength,
+        authorizeWrite
+      );
+      if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
+      if ("outcome" in composed) return composed.outcome;
+      composedFigures = composed.drawn;
+    }
     // The author is done: the picture work (search, probes, cover download) runs under its own cap and frees this write's pool place.
     if (!expanding && slots) {
       while (drive.post.size >= BOOK_POST_POOL)
@@ -6739,7 +6783,16 @@ export class BookPipelineRuns {
     // An expansion keeps the chapter's pictures and their record: no new search, only a stray marker line goes.
     const filled = expanding
       ? await this.settleStrayMarkers(path, authorize)
-      : await this.fillSlots(drive, token, nodeId, path, atlas ? atlas.slots : slots, authorize, atlas);
+      : await this.fillSlots(
+          drive,
+          token,
+          nodeId,
+          path,
+          atlas ? atlas.slots : slots,
+          authorize,
+          atlas,
+          composedFigures
+        );
     if (filled) return filled;
     drive.imagesDone.add(nodeId);
     return {
@@ -6975,6 +7028,168 @@ export class BookPipelineRuns {
    * a stop between the search and the write leaves the plan as it was. Only the plan lines change (the cover line and the rest stay byte for
    * byte), and the write is guarded against a card edited meanwhile.
    */
+  /**
+   * A figure book's chapter after the author's write: one call turns the draft into blocks (a figure and a short text each), the program
+   * checks every block, one more call asks again for the sections that failed, and a section still without a block keeps its draft text.
+   * No block at all keeps the draft as the chapter. The chapter body is then replaced in one guarded write (the rest of the note stays);
+   * a stop before it leaves the draft, a stop after it leaves the composed text with its markers and the stage not "written", so a resume writes the chapter again.
+   * Returns the figures to place (by slot), none when the draft stays, or the outcome that ends the step.
+   */
+  private async composeFigures(
+    drive: Drive,
+    token: StepToken,
+    nodeId: string,
+    path: string,
+    card: PipelineCard,
+    slots: readonly ImageSlot[],
+    lengthSetting: string | undefined,
+    authorizeWrite: (current?: string) => boolean
+  ): Promise<{ drawn?: Map<number, SlotDiagram> } | { outcome: Outcome }> {
+    const signal = drive.controller.signal;
+    const language = drive.config.language;
+    const attempt = attemptsOf(drive.store.state, nodeId).write;
+    const log = (result: string, counts: Record<string, number>): void =>
+      this.ports.log(
+        formatPipelineLog({
+          event: "figures_composed",
+          runId: token.runId,
+          card: nodeId,
+          step: "write",
+          attempt,
+          result,
+          ms: 0,
+          counts
+        })
+      );
+    const written = await this.ports.readCard(path);
+    // The draft is what the author's intake left in the note (cleaned, https pictures only), never the raw reply.
+    const body = stripFigureFences(stripImageLines(chapterBody(written.detail)));
+    const sections = splitDraft(body);
+    if (!sections.some(section => section.text.trim())) {
+      log("no_draft", { sections: 0 });
+      return {};
+    }
+    const draft = body.replace(/〔圖位[^〕]*〕/g, "");
+    const range = lengthRange(lengthSetting);
+    const unit = range?.unit ?? unitForLanguage(language);
+    const ceiling = range?.max ?? Math.max(50, Math.floor(chapterLength(draft, unit) / 2));
+    const caps = sectionCaps(sections, ceiling, unit);
+    const slotNumbers = slots.map(slot => slot.index);
+    const points = slots.map(slot => slot.explains);
+    const accepted: AcceptedBlock[] = [];
+    const asked = (from?: readonly string[], problems?: readonly RejectedBlock[]): Promise<ComposedBlock[]> =>
+      untilAborted(
+        signal,
+        this.ports.composeFigures!(
+          {
+            ...this.base(drive, drive.config.authorModel),
+            chapter: `${written.title}`,
+            sections,
+            points,
+            slots: slots.map(({ index, kind, explains }) => ({ index, kind, explains })),
+            ceiling,
+            unit,
+            ...(from && problems ? { again: { from, problems } } : {})
+          },
+          { signal, admission: drive.admission }
+        )
+      );
+    // The program's checks of the blocks one ask returned; a chart the parser or the exit check refuses is dropped alone.
+    const judge = async (blocks: ComposedBlock[], open: ReadonlySet<number>): Promise<RejectedBlock[]> => {
+      const result = checkComposedBlocks(blocks, {
+        sections,
+        draft,
+        slots: slotNumbers,
+        caps,
+        unit,
+        open,
+        taken: new Set(accepted.map(block => block.slot))
+      });
+      const rejected = [...result.rejected];
+      for (const block of result.accepted) {
+        const slot = slots.find(item => item.index === block.slot);
+        const title = diagramTitle(block.title, slot?.explains ?? "", language);
+        const lines = [
+          "```" + (block.fence ?? "mermaid"),
+          block.body,
+          "```",
+          "",
+          diagramCaption(title, language, true),
+          "",
+          block.text
+        ].join("\n");
+        let code: ComposeRejectCode | "" = this.exitCheck(lines, new Set()) ? "unsafe" : "";
+        if (!code && !block.fence && this.ports.mermaidSyntax)
+          if ((await untilAborted(signal, this.ports.mermaidSyntax(block.body))) === "invalid") code = "syntax";
+        if (code) rejected.push({ from: sections[block.section].heading, code });
+        else accepted.push({ ...block, title });
+      }
+      return rejected;
+    };
+    const failures = (rejected: readonly RejectedBlock[]): RejectedBlock[] =>
+      sections.flatMap((section, at) =>
+        accepted.some(block => block.section === at)
+          ? []
+          : [rejected.find(item => item.from === section.heading) ?? { from: section.heading, code: "no_block" }]
+      );
+    let asks = 0;
+    let rejected: RejectedBlock[] = [];
+    try {
+      const all = new Set(sections.keys());
+      asks++;
+      let blocks: ComposedBlock[] = [];
+      try {
+        blocks = await asked();
+      } catch (error) {
+        if (isBudgetExhausted(error) || signal.aborted) throw error;
+        rejected = [{ from: "", code: "call_failed" }];
+      }
+      rejected = [...rejected, ...(await judge(blocks, all))];
+      const pending = failures(rejected);
+      if (pending.length) {
+        asks++;
+        const open = new Set(
+          sections.flatMap((section, at) => (pending.some(item => item.from === section.heading) ? [at] : []))
+        );
+        let again: ComposedBlock[] = [];
+        try {
+          again = await asked(
+            pending.map(item => item.from),
+            pending
+          );
+        } catch (error) {
+          if (isBudgetExhausted(error) || signal.aborted) throw error;
+        }
+        rejected = [...rejected, ...(await judge(again, open))];
+      }
+    } catch (error) {
+      if (isBudgetExhausted(error)) return { outcome: { kind: "budget" } };
+      throw error;
+    }
+    const counts = { sections: sections.length, blocks: accepted.length, kept: failures(rejected).length, asks };
+    if (!accepted.length) {
+      log("whole_draft", counts);
+      return {};
+    }
+    const next = replaceChapterBody(written.detail, assembleComposed(sections, accepted));
+    const outcome = await this.ports.updateNoteGuarded(
+      path,
+      { detail: programStamp(written.detail, next) },
+      { expectedContent: written.raw, authorize: authorizeWrite }
+    );
+    if (outcome === "discarded") return { outcome: { kind: "failed", reason: "discarded" } };
+    log(counts.kept ? "blocks_kept_draft" : "ok", counts);
+    const drawn = new Map<number, SlotDiagram>();
+    for (const block of accepted)
+      drawn.set(block.slot, {
+        title: block.title,
+        mermaid: block.body,
+        composed: true,
+        ...(block.fence ? { fence: block.fence } : {})
+      });
+    return { drawn };
+  }
+
   private async writeAtlasPrompt(path: string, held: AtlasReservation, authorize: () => boolean): Promise<boolean> {
     if (held.promptWritten) return true;
     const now = await this.ports.readCard(path);
@@ -7023,7 +7238,9 @@ export class BookPipelineRuns {
     path: string,
     slots: ImageSlot[] | undefined,
     authorize: () => boolean,
-    reserved?: AtlasReservation
+    reserved?: AtlasReservation,
+    /** A figure book's figures, already drawn and checked: these slots are not searched. */
+    composed?: ReadonlyMap<number, SlotDiagram>
   ): Promise<Outcome | undefined> {
     const language = drive.config.language;
     const attempt = attemptsOf(drive.store.state, nodeId).write;
@@ -7060,7 +7277,16 @@ export class BookPipelineRuns {
     let found: PictureSearch;
     try {
       // An atlas chapter's pictures are already found: only its cover is searched now.
-      found = await this.searchPictures(drive, first, reserved ? [] : slots, marked, coverSlot, exclude, taken);
+      found = await this.searchPictures(
+        drive,
+        first,
+        reserved ? [] : composed ? slots.filter(slot => !composed.has(slot.index)) : slots,
+        marked,
+        coverSlot,
+        exclude,
+        taken
+      );
+      if (composed) for (const [index, diagram] of composed) found.drawnDiagrams.set(index, diagram);
       if (reserved) {
         // The cover never takes one of the chapter's own reserved pictures.
         const cover = found.perSlot.get(COVER_INDEX);
@@ -8010,7 +8236,7 @@ export class BookPipelineRuns {
     const body = projectProofBody(stripImageLines(chapter));
     const imageCheck = checkImageText(
       chapter,
-      this.plannedSlots(card.prompt, this.leafKindOf(drive, nodeId) === "atlas"),
+      this.plannedSlots(card.prompt, this.leafKindOf(drive, nodeId) !== undefined),
       latestSlotsRecord(card.detail)
     );
     const imageLine = composeImageTextLine(drive.config.language, imageCheck);

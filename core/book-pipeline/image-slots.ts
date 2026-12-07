@@ -290,6 +290,8 @@ export interface SlotDiagram {
   mermaid: string;
   /** Present for a structured figure: its code fence is ```vam-figure instead of ```mermaid. */
   fence?: "vam-figure";
+  /** Drawn by the figure-book step from the researched draft, which is no longer the chapter's text: the caption says so (see {@link diagramCaption}). */
+  composed?: true;
 }
 export type SlotOutcome =
   { figure: SlotFigure } | { diagram: SlotDiagram } | { reasonCode: SlotReasonCode; reasonText?: string };
@@ -319,7 +321,13 @@ export function diagramTitle(title: string, explains: string, language: string):
   return out || (/^zh/i.test(language) ? traditionalIf(language, "本章內容") : "chapter content");
 }
 /** The caption line under a drawn diagram (it says the diagram is drawn from the chapter text, not a source picture). */
-export function diagramCaption(title: string, language: string): string {
+export function diagramCaption(title: string, language: string, composed?: boolean): string {
+  // A figure book's figure is drawn from the researched draft, not from the short text beside it. The prefix stays: the ebook matches it.
+  if (composed) {
+    if (/^zh-(?:CN|Hans)/i.test(language)) return `示意图｜${title}（依本章资料整理，非史料原图）`;
+    if (/^zh/i.test(language)) return `示意圖｜${title}（依本章資料整理，非史料原圖）`;
+    return `Diagram | ${title} (drawn from this chapter's research, not a source image)`;
+  }
   if (/^zh-(?:CN|Hans)/i.test(language)) return `示意图｜${title}（依本章内文整理，非史料原图）`;
   if (/^zh/i.test(language)) return `示意圖｜${title}（依本章內文整理，非史料原圖）`;
   return `Diagram | ${title} (drawn from this chapter's text, not a source image)`;
@@ -571,7 +579,7 @@ export function fillSlotMarkers(
         `\`\`\`${diagram.fence ?? "mermaid"}`,
         ...diagram.mermaid.split("\n"),
         "```",
-        diagramCaption(diagram.title, language)
+        diagramCaption(diagram.title, language, diagram.composed)
       ].map(text => `${text}${cr}`);
       out.push(...written);
       added.push(...written.filter(text => !isBlank(text)));

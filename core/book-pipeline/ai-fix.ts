@@ -46,12 +46,20 @@ export interface AiFixGuard {
    * only removes or shortens text and adds none. Absent: every rule above as it was.
    */
   cutOnly?: boolean;
+  /** A figure book's chapter: no edit may change or drop a fence or the caption line of a figure (see {@link figureTokens}). Absent: every rule above as it was. */
+  figures?: boolean;
 }
 
 const ACTIVE_SYNTAX = "#[]()<>!%=|\\*_~$^`";
 const PICTURE = /!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\)/g;
 const LINKS = /\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+/g;
 const tokens = (text: string, pattern: RegExp): string => JSON.stringify(text.match(pattern) ?? []);
+/** What makes a drawn figure in a note: every fenced block and every figure caption line (`示意圖｜`, `示意图｜`, `Diagram | `). A figure book's fix and redo may not change it. */
+export function figureTokens(text: string): string {
+  const fences = text.match(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n[ \t]*\1[ \t]*$/gm) ?? [];
+  const captions = text.match(/^(?:示意圖｜|示意图｜|Diagram \| ).*$/gm) ?? [];
+  return JSON.stringify([fences, captions]);
+}
 const withoutPictures = (text: string): string => text.replace(PICTURE, "");
 
 /** What a fix may not cut below: this share of the text's current length (60%); a shortening fix of a chapter over its ceiling, this share of the ceiling (80%). */
@@ -101,6 +109,7 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
     guard.cutOnly && !edit.replacement && /(^|\n)$/.test(head) ? text.slice(end).replace(/^\n+/, "") : text.slice(end);
   const next = head + edit.replacement + tail;
   if (tokens(next, PICTURE) !== tokens(text, PICTURE)) return { reason: "fix_refused_picture" };
+  if (guard.figures && figureTokens(next) !== figureTokens(text)) return { reason: "fix_refused_picture" };
   if (tokens(withoutPictures(next), LINKS) !== tokens(withoutPictures(text), LINKS))
     return { reason: "fix_forbidden_syntax" };
   const before = measure(text, guard);

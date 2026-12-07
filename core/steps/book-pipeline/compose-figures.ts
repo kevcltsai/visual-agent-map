@@ -156,6 +156,8 @@ export type ComposeRejectCode =
   | "figure_retold"
   | "syntax"
   | "unsafe"
+  | "no_block"
+  | "call_failed"
   | DiagramRejectCode
   | FigureCode;
 

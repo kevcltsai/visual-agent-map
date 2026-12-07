@@ -270,6 +270,8 @@ export interface MapChatContinuationInput {
   progress?: MapChatProgress;
   /** This round checks whether the work is really done (the chain's `checkingDone`): sent with {@link MAP_CHAT_CHECK_DONE_NOTE}. */
   checkDone?: boolean;
+  /** This round checks the whole tree against the request (the chain's `checkingTree`): sent with {@link MAP_CHAT_CHECK_TREE_NOTE}. */
+  checkTree?: boolean;
   /** This round follows the final question that is not answered yet (the chain's `finalChecking`): sent with {@link MAP_CHAT_FINAL_CHECK_NOTE}. */
   finalCheck?: boolean;
 }
@@ -1162,6 +1164,10 @@ export function pendingResearchCount(context: Pick<MapChatContext, "research">):
 export const MAP_CHAT_CHECK_DONE_NOTE =
   "checkDone: your last reply left remaining empty, but the progress steps are not all done, or that reply was resent with fewer actions than first written. Compare the progress steps, the files and the map with the user's message. If work is left, do the next part now and fill remaining with what is still to do after it. If everything is really done, return no actions, remaining empty and every progress step done.";
 
+/** The fixed note of a tree check round (`continuation.checkTree`). */
+export const MAP_CHAT_CHECK_TREE_NOTE =
+  "checkTree: your last reply left remaining empty. Before the tree counts as done, check the whole map against the user's request. First write \"reply\": one or two sentences naming the main parts that a good book on exactly this topic would have and, among them, the ones the map lacks or covers with only a card or two (for this reply that replaces the one-sentence rule; write no numbers). Then act on it: (1) add every part a reader needs that no card covers yet, and split it down; (2) go through the branches one by one, minor ones included, and split a leaf that still holds several ideas a reader needs; (3) add only what passes tree rule 3: nothing that is merely related to the topic, and nothing that restates a card above it, beside it or elsewhere on the map. Finding nothing to add is a normal answer, above all for a small topic: then say that the tree is complete, return no actions and leave remaining empty. Put in remaining only what does not fit this reply.";
+
 /** The fixed note of a round that follows an unanswered final question (`continuation.finalCheck`). */
 export const MAP_CHAT_FINAL_CHECK_NOTE =
   "finalCheck: the map's final question is not answered yet. If what is missing can be looked up, research it now (existing topics in unresearched, or add the missing topic and research it). If it depends on the user, or no source can have it yet, return no actions, leave remaining empty and say in reply what is missing.";
@@ -1187,10 +1193,12 @@ function continuationFields(input: MapChatContinuationInput): Record<string, unk
         ? { progress: { steps: input.progress.steps.map(step => ({ name: step.name, status: step.status })) } }
         : {}),
       ...(input.checkDone ? { checkDone: true } : {}),
+      ...(input.checkTree ? { checkTree: true } : {}),
       ...(input.finalCheck ? { finalCheck: true } : {})
     },
     continuationNote: MAP_CHAT_CONTINUATION_NOTE,
     ...(input.checkDone ? { checkDoneNote: MAP_CHAT_CHECK_DONE_NOTE } : {}),
+    ...(input.checkTree ? { checkTreeNote: MAP_CHAT_CHECK_TREE_NOTE } : {}),
     ...(input.finalCheck ? { finalCheckNote: MAP_CHAT_FINAL_CHECK_NOTE } : {})
   };
 }

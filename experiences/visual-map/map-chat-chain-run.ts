@@ -196,6 +196,7 @@ export type ChatChainPanel = Pick<
   | "hasQueuedSteers"
   | "setFlowProgress"
   | "settleBookOffer"
+  | "bookOutline"
 >;
 /** What the chain needs from the view; it never reaches for the plugin, the vault or the view's other state itself. */
 export interface MapChatChainPorts {
@@ -388,7 +389,8 @@ export class MapChatChainRunner {
           remaining: point.remaining,
           lastResults: point.lastResults,
           research: [],
-          ...(point.progress ? { progress: point.progress } : {})
+          ...(point.progress ? { progress: point.progress } : {}),
+          ...(point.checkingTree ? { checkTree: true } : {})
         }
       }
     };
@@ -426,6 +428,9 @@ export class MapChatChainRunner {
     run.state = { ...run.state, phase: "ended" };
     if (this.ports.closed()) return;
     const chat = this.ports.panel();
+    // A limit that stops a tree check round has nothing in `remaining`: the end notice would not say the tree was not checked to the end.
+    if ((reason === "max_rounds" || reason === "call_limit") && run.state.checkingTree && !remaining.trim())
+      remaining = t("ui.map_chat_chain_tree_unchecked");
     // The book offer (or its refusal) waits for the end of the chain: a round that only built the root is not the end of the outline.
     chat?.settleBookOffer();
     if (run.waitShown) chat?.setChainWaiting(null);
@@ -466,6 +471,8 @@ export class MapChatChainRunner {
         chat.offerResume({
           ...next,
           ...(run.state.progress ? { progress: run.state.progress } : {}),
+          ...(run.state.builtAtomic ? { builtAtomic: true as const } : {}),
+          ...(run.state.checkingTree ? { checkingTree: true as const } : {}),
           stoppedRound: run.state.round,
           reason,
           message: run.message,
@@ -544,6 +551,10 @@ export class MapChatChainRunner {
       calls: 1 + estimateChatCalls(appliedActions, round.context, this.ports.researchBasis()),
       progress: round.result.progress ?? null,
       ...(round.result.droppedOnRetry ? { droppedOnRetry: true } : {}),
+      ...(appliedActions.some(action => action.kind === "add_child" && action.topicKind === "atomic")
+        ? { atomicBuilt: true }
+        : {}),
+      ...(this.ports.panel()?.bookOutline ? { bookOutline: true } : {}),
       remaining: round.result.remaining,
       researchDeferred: pendingResearchCount(round.context),
       // A read has no line of its own: the lines are the other actions', in order.
@@ -951,6 +962,8 @@ export class MapChatChainRunner {
           research: run.waited,
           ...(run.state.progress ? { progress: run.state.progress } : {}),
           ...(run.state.checkingDone ? { checkDone: true } : {}),
+          // A final-question round (started after a "done") is not a tree check; the check it carries over is asked again only if it wrote.
+          ...(run.state.checkingTree && !run.state.finalChecking ? { checkTree: true } : {}),
           ...(run.state.finalChecking ? { finalCheck: true } : {})
         }
       }

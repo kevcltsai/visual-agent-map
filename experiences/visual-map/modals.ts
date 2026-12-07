@@ -25,7 +25,7 @@ import {
   type VisualMode
 } from "../../repository";
 import type { ReasoningLevel, Suggestion } from "../../ai/types";
-import { type OutlineLimits, type OutlineNode } from "./outline-import";
+import { type OutlineNode } from "./outline-import";
 import { FOLLOW_DEFAULT_MODEL } from "../../core/model-discovery";
 import { styleChoiceField } from "./research-fields";
 import { errorNotice, stylePickerFor } from "./note-style-picker";
@@ -131,7 +131,8 @@ export interface QuickOutline {
       presetId: string;
       requirements: string;
       language: ContentLanguage;
-      limits: OutlineLimits;
+      /** The content decides how far to split (no cap of its own; the outline ceiling still holds). */
+      byContent?: true;
       /** The dialog's one-run model; absent: the topic's own. */
       runOnce?: RunOnceModel;
       /** Sent beside the map's sources (what a map chat turn attached); absent: the map's sources only. */

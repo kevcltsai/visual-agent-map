@@ -387,7 +387,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.i_ve_finished_check_again": "我已完成，重新檢查",
   "ui.installation_guide": "安裝說明",
   "ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to":
-    "AI 認為目前不需要拆解，或沒有提出 3 至 7 個可建立的子議題。",
+    "AI 看過這張議題，認為不需要再拆。",
+  "ui.expand_near_limit": "這次展開接近單次上限（{0} 個標題），可能還有沒拆完的。可以選子議題再展開。",
   "ui.save": "儲存",
   "ui.select": "選擇",
   "ui.mermaid_zoom_open": "放大圖表",
@@ -1590,6 +1591,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_role_auto": "自動接續",
   "ui.map_chat_auto_round_0_1": "自動接續・第 {0}／{1} 輪",
   "ui.map_chat_chain_left_0": "剩下：{0}",
+  "ui.map_chat_chain_tree_unchecked": "還沒把整棵樹檢查完",
   "ui.map_chat_chain_left_end_0": "剩下：{0}。",
   "ui.map_chat_chain_partial_0_1": "有 {0} 張卡研究失敗，只依成功的 {1} 篇接著做。",
   "ui.map_chat_chain_kind_research": "研究中",

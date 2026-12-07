@@ -684,7 +684,6 @@ import {
   applyOutlineSummaries,
   cleanOutlineSummary,
   createOutlineMap,
-  limitOutline,
   OUTLINE_NODE_LIMIT,
   type OutlineSummaryBank,
   OUTLINE_TITLE_LIMIT,
@@ -1355,9 +1354,8 @@ const CHAT_TOOLS_GAP = 12;
 const SOURCES_PANEL_GAP = 6;
 /** Under this pane width the header keeps only the title, undo and ⋯ (the rest moves into ⋯). */
 const HEADER_NARROW_WIDTH = 480;
-/** The size of a chat expand: the Next Step dialog's defaults (levels below the topic, topics in total). */
-const CHAT_EXPAND_LEVELS = 2;
-const CHAT_EXPAND_MAX_TOPICS = 15;
+/** A chat expand that produced this many headings (root included) or more tells the user it came close to the ceiling (OUTLINE_NODE_LIMIT). */
+const EXPAND_NEAR_LIMIT = 90;
 /** A chat write action reached a note that is one of the map's data sources (read-only). */
 class MapSourceWriteError extends Error {
   constructor() {
@@ -5761,7 +5759,7 @@ export class VisualAgentMapView extends ItemView {
             language: request.language,
             model: used.model,
             reasoning: used.reasoning,
-            limits: request.limits,
+            ...(request.byContent ? { byContent: true as const } : {}),
             // The card's own note and its current subtopics, so the new subtopics follow the note and do not repeat (quoted as data).
             noteDetail: note.detail,
             existingChildren: (this.map?.nodes ?? [])
@@ -31099,7 +31097,6 @@ export class VisualAgentMapView extends ItemView {
         return { status: "failed", reason: t("ui.ai_locked_notice") };
       }
       const outline = this.quickOutline(parent);
-      const limits = { levels: CHAT_EXPAND_LEVELS, maxTopics: CHAT_EXPAND_MAX_TOPICS };
       const generated = await outline.generate(
         {
           presetId: DEFAULT_OUTLINE_PRESET_ID,
@@ -31111,19 +31108,19 @@ export class VisualAgentMapView extends ItemView {
             this.outputLanguageMemory().outputLanguage,
             this.map?.title
           ),
-          limits,
+          byContent: true,
           ...(turnGroups.length ? { chatSources: turnGroups } : {})
         },
         controller.signal,
         steer
       );
       if (controller.signal.aborted || this.closed) return { status: "stopped" };
-      const { nodes } = limitOutline(generated, limits);
-      const items = outlineProposals(nodes);
+      const items = outlineProposals(generated);
       if (!items.length) {
         new Notice(t("ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to"));
         return { status: "failed", reason: t("ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to") };
       }
+      if (generated.length >= EXPAND_NEAR_LIMIT) new Notice(t("ui.expand_near_limit", generated.length));
       // The parent may have been removed while the AI worked; the writer then refuses and says so.
       await outline.create(proposalOutline(items), {
         researchMode: "local",

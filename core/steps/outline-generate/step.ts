@@ -8,7 +8,6 @@ import {
   OUTLINE_NODE_LIMIT,
   parseOutline,
   sanitizeOutlineDraft,
-  type OutlineLimits,
   type OutlineNode
 } from "../../../experiences/visual-map/outline-import";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -39,8 +38,8 @@ export interface OutlineGenerateRequest {
   contentLanguage?: ContentLanguage;
   model: string;
   reasoning: ReasoningLevel;
-  /** Quick explore's chosen levels and size; they override the preset's own and are enforced after parsing. */
-  limits?: OutlineLimits;
+  /** The content decides how far to split: replaces the preset's own count and depth (the outline ceiling still holds). */
+  byContent?: true;
   /** Untrusted: the topic's current note body, quoted as data in the prompt (expansion only). Blank = none. */
   noteDetail?: string;
   /** Untrusted: titles of the topic's current subtopics, quoted as data; the outline must not repeat them. */
@@ -229,7 +228,7 @@ export function parseOutlineReply(raw: string, language: ContentLanguage): Outli
  */
 export const outlineGenerateStep: StepDefinition<OutlineGenerateRequest, OutlineGenerateResult> = {
   id: "outline-generate",
-  version: 7,
+  version: 8,
   render: request => {
     const content = request.contentLanguage ?? request.language;
     const hasSource = !!sourceSection(request);
@@ -243,11 +242,8 @@ export const outlineGenerateStep: StepDefinition<OutlineGenerateRequest, Outline
         kind: "topic",
         text: request.topic
       }),
-      preset: request.limits
-        ? `${applyTopicToPreset(request.presetText, request.topic, content)}\n\n${renderTemplate(
-            inLanguage({ zh: limitsZh, en: limitsEn }, content),
-            { levels: String(request.limits.levels), maxTopics: String(request.limits.maxTopics) }
-          )}`
+      preset: request.byContent
+        ? `${applyTopicToPreset(request.presetText, request.topic, content)}\n\n${inLanguage({ zh: limitsZh, en: limitsEn }, content)}`
         : applyTopicToPreset(request.presetText, request.topic, content)
     });
   },

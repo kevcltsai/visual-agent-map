@@ -87,10 +87,10 @@ Node design requirements:
 
 1. One cut per level: the headings on one level are divided in one way only (mechanism, object, stage, option and so on); pick the one that best explains the topic, and when two ways are mixed, add a level of grouping first.
 2. Pick the skeleton for the kind of topic: a subject or body of knowledge goes from foundational to advanced concepts; a skill follows the order of learning and includes the common sticking points and how to practise; a historical event goes cause, course, effects, debates; a decision lists the options, the criteria, the risks and the next steps.
-3. Split further while a reader would still ask more: a node is a leaf only when one sentence covers it; a node the size of a whole chapter is split further; each of the two or three branches you put first goes at least three levels below the root; leaves sit at different depths, not all on the same level.
-4. Give every first-level branch at least one way in for the reader: a question a reader really asks, a common misconception, a concrete example or a practical use.
-5. Rank the branches: put the two or three most important first and give them the most depth and nodes; merge the minor ones or keep them shallow.
-6. Check for gaps before output: what would a reader think of first that the outline lacks? Add it, and keep each concept in one place only, dropping reworded repeats until one is left; every first-level branch has a reader entry; leaves sit at two or more depths.
+3. Let the content decide how far to split: split only when a reader really needs it and the new nodes say something the node above and the nodes beside them do not; otherwise stop. A node the size of a whole chapter is split further; the figures, times and conditions of one fact stay in one node.
+4. Ways in for the reader (a question a reader really asks, a common misconception, a concrete example or a practical use) go in the branch they belong to when they pass rule 3; do not add one just so that every branch has one.
+5. Rank the branches: put the most important first; minor ones come later and are split by rule 3 as well.
+6. Check for gaps before output: what would a reader think of first that the outline lacks? Add it, and keep each concept in one place only, dropping reworded repeats until one is left; every branch has been checked by rule 3.
 
 ## 8. Quality check before output
 

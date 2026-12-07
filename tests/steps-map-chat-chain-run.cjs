@@ -994,3 +994,54 @@ test('the 30 minutes re-arm per card signal (one batch promise, as production) o
   work.onResearchCard?.(); await flush();
   assert.equal(clock.timers.length, before, 'a chain that changed nothing is never re-armed');
 });
+
+// ---- the tree check round (the view side): which applied actions count, the book outline, the end notice, the resume point ----
+const atomicAdd = { kind: 'add_child', topicKind: 'atomic', title: 'T', summary: '', detail: '' };
+const plainAdd = { kind: 'add_child', topicKind: undefined, title: 'T', summary: '', detail: '' };
+const lineDone = { status: 'done', text: 'Added' };
+const treeRound = (r, run, actions, lines, remaining = '') => r.runner.advanceChain(run, roundOf(newWork(), { result: { reply: '', actions, remaining, progress: null }, lines }));
+test('tree check: an applied atomic add_child makes the "nothing left" round a check round, sent with checkTree; a plain card or a refused one does not', () => {
+  const r = rig();
+  const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'split it');
+  treeRound(r, run, [atomicAdd], [lineDone]);
+  assert.equal(run.state.checkingTree, true); assert.equal(run.state.phase, 'round'); assert.equal(r.state.sends.length, 1);
+  const continuation = r.state.sends[0][0].chain.continuation;
+  assert.equal(continuation.checkTree, true); assert.equal('checkDone' in continuation, false);
+  // The check round finds nothing: done.
+  treeRound(r, run, [], []);
+  assert.equal(run.state.phase, 'ended'); assert.deepEqual(ends(r.log).map(e => e[1]), ['done']);
+  for (const [actions, lines] of [[[plainAdd], [lineDone]], [[atomicAdd], [{ status: 'skipped', text: 'x' }]]]) {
+    const q = rig(); const other = q.runner.chainForRound(undefined, { ...ANCHOR }, 'x');
+    treeRound(q, other, actions, lines);
+    assert.equal(other.state.phase, 'ended', 'no atomic card applied: ends as today');
+  }
+});
+test('tree check: a book outline chain does not start a check round', () => {
+  const r = rig();
+  r.panel.bookOutline = true;
+  const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'book');
+  treeRound(r, run, [atomicAdd], [lineDone]);
+  assert.equal(run.state.phase, 'ended'); assert.equal(r.state.sends.length, 0);
+});
+test('tree check: stopped at the round limit while checking, the end notice and the resume point still say the tree was not checked, and the resume keeps checking', () => {
+  const r = rig();
+  const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'split it');
+  run.state = { ...run.state, round: 8, builtAtomic: true };
+  treeRound(r, run, [], []);
+  assert.equal(run.state.phase, 'ended');
+  const [, reason, remaining] = ends(r.log)[0];
+  assert.equal(reason, 'max_rounds'); assert.match(remaining, /tree/i, 'not blank');
+  const offered = r.log.find(e => e[0] === 'offerResume')[1];
+  assert.equal(offered.checkingTree, true); assert.equal(offered.builtAtomic, true); assert.equal(offered.remaining, remaining);
+  const q = rig();
+  const p = point({ round: 9, maxRounds: 16, checkingTree: true, builtAtomic: true });
+  q.panel.point = p;
+  assert.equal(q.runner.resumeChatChain({ text: 'a', resume: p }), true);
+  const sent = q.state.sends[0][0];
+  assert.equal(sent.chain.state.builtAtomic, true); assert.equal(sent.chain.state.checkingTree, true); assert.equal(sent.chain.continuation.checkTree, true);
+  // An ordinary stop with remaining filled keeps the remaining it had.
+  const s = rig(); const other = s.runner.chainForRound(undefined, { ...ANCHOR }, 'y');
+  other.state = { ...other.state, round: 8 };
+  treeRound(s, other, [plainAdd], [lineDone], 'still to do');
+  assert.equal(ends(s.log)[0][2], 'still to do');
+});

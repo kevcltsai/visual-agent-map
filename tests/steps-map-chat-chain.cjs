@@ -28,7 +28,7 @@ const parseRemaining = fields => parseMapChat(raw(fields), context()).remaining;
 test('remaining: a required string in the schema; a missing field or a value that is not a string reads as "" and never continues', () => {
   assert.ok(MAP_CHAT_SCHEMA.required.includes('remaining'));
   assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.remaining), { type: 'string' });
-  assert.equal(mapChatStep.version, 41);
+  assert.equal(mapChatStep.version, 42);
   assert.equal(parseMapChat(JSON.stringify({ reply: 'ok', actions: [] }), context()).remaining, '', 'a version 15/16/17 reply has none');
   for (const value of [null, 0, 12, true, false, ['x'], { a: 1 }, undefined]) assert.equal(parseRemaining({ remaining: value }), '', JSON.stringify(value));
 });
@@ -736,4 +736,69 @@ test('continuation: a finalCheck round says so with a fixed note; other rounds c
   assert.match(sent.finalCheckNote, /final question is not answered yet/); assert.match(sent.finalCheckNote, /leave remaining empty/);
   const plainRound = json(context({ continuation: base }));
   assert.equal('finalCheck' in plainRound.continuation, false); assert.equal('finalCheckNote' in plainRound, false);
+});
+
+// ---- the tree check round: a chain that built atomic cards checks the whole tree before it is done ----
+test('tree check: atomic built, nothing left: one check round; it adds again: another; it finds nothing: done (auto-apply off too)', () => {
+  const built = chain.finishRound(at(2), roundEnd({ remaining: '', atomicBuilt: true }));
+  assert.equal(built.decision.kind, 'next'); assert.equal(built.state.checkingTree, true); assert.equal(built.state.builtAtomic, true); assert.equal(built.state.checkingDone, false, 'checkDone is for its own reason only');
+  const more = chain.finishRound({ ...built.state, phase: 'round' }, roundEnd({ remaining: '' }));
+  assert.equal(more.decision.kind, 'next'); assert.equal(more.state.checkingTree, true, 'the check round wrote: check again');
+  end(chain.finishRound({ ...more.state, phase: 'round' }, roundEnd({ remaining: '', actions: text })), 'done', '');
+  // A check round that only reads/selects, or starts research, is not idle.
+  assert.deepEqual(plain(chain.finishRound({ ...built.state, phase: 'round' }, roundEnd({ remaining: '', actions: text, started: started(1) })).decision), { kind: 'wait', waitFor: ['research'] });
+  // A check round that fills remaining again is an ordinary round.
+  const back = chain.finishRound({ ...built.state, phase: 'round' }, roundEnd());
+  assert.equal(back.decision.kind, 'next'); assert.equal(back.state.checkingTree, false); assert.equal(back.state.builtAtomic, true);
+});
+test('tree check: the fact is remembered from an earlier round; no atomic cards, or a book outline, ends as before', () => {
+  const earlier = chain.finishRound(at(1), roundEnd({ atomicBuilt: true }));
+  assert.equal(earlier.state.builtAtomic, true);
+  const later = chain.finishRound({ ...earlier.state, phase: 'round', round: 3 }, roundEnd({ remaining: '' }));
+  assert.equal(later.decision.kind, 'next'); assert.equal(later.state.checkingTree, true);
+  end(chain.finishRound(at(2), roundEnd({ remaining: '' })), 'done', '');
+  end(chain.finishRound(at(2), roundEnd({ remaining: '', atomicBuilt: true, bookOutline: true })), 'done', '');
+  end(chain.finishRound({ ...earlier.state, phase: 'round', round: 3 }, roundEnd({ remaining: '', bookOutline: true })), 'done', '');
+});
+test('tree check: the round limit and the call limit end a chain that is still checking, and say so in the state', () => {
+  const state = { ...chain.startChain(), round: 8, builtAtomic: true };
+  const limited = chain.finishRound(state, roundEnd({ remaining: '' }));
+  end(limited, 'max_rounds', ''); assert.equal(limited.state.checkingTree, true);
+  const auto = chain.finishRound({ ...chain.startAutoChain(), round: 5, calls: 299, builtAtomic: true }, roundEnd({ remaining: '', calls: 1 }));
+  end(auto, 'call_limit', ''); assert.equal(auto.state.checkingTree, true);
+});
+test('tree check: both reasons at once need both checks; each flag only for its own reason', () => {
+  const open = progressApi.normalizeProgress({ steps: steps(['A', 'done'], ['B', 'current']) });
+  const auto = { ...chain.startAutoChain(), round: 4 };
+  const both = chain.finishRound(auto, roundEnd({ remaining: '', atomicBuilt: true, progress: open }));
+  assert.equal(both.decision.kind, 'next'); assert.equal(both.state.checkingDone, true); assert.equal(both.state.checkingTree, true);
+  end(chain.finishRound({ ...both.state, phase: 'round' }, roundEnd({ remaining: '', actions: text })), 'done', '');
+  // Only the old reason (no atomic cards): checkingTree stays off. Only the new one (no auto-apply): checkingDone stays off.
+  const old = chain.finishRound(auto, roundEnd({ remaining: '', progress: open }));
+  assert.equal(old.state.checkingDone, true); assert.equal(old.state.checkingTree, false);
+});
+test('tree check: with a final question the tree check comes first, then the roll-up; a final-check round is not a tree check', () => {
+  const final = { due: true, leaves: false };
+  const built = chain.finishRound(at(2), nothingLeft({ atomicBuilt: true, final }));
+  assert.equal(built.decision.kind, 'next', 'not yet: the tree check goes before the roll-up');
+  const idle = chain.finishRound({ ...built.state, phase: 'round' }, nothingLeft({ actions: text, final }));
+  assert.equal(idle.decision.kind, 'rollup'); assert.equal(idle.state.rollups, 1);
+  const withLeaves = chain.finishRound({ ...built.state, phase: 'round' }, nothingLeft({ actions: text, final: { due: true, leaves: true } }));
+  assert.equal(withLeaves.state.finalChecking, true);
+  const afterFinalCheck = chain.finishRound(withLeaves.state, nothingLeft({ actions: text, final: { due: true, leaves: true } }));
+  assert.equal(afterFinalCheck.decision.kind, 'rollup', 'an idle final-check round does not start a third check');
+});
+test('tree check: a resumed chain keeps the fact; the continuation carries checkTree and its fixed note only for it', () => {
+  const resumed = chain.resumedChain({ round: 9, maxRounds: 16, remaining: 'x', builtAtomic: true, checkingTree: true });
+  assert.equal(resumed.builtAtomic, true); assert.equal(resumed.checkingTree, true);
+  end(chain.finishRound(resumed, roundEnd({ remaining: '', actions: text })), 'done', '');
+  assert.equal(chain.resumedChain({ round: 9, maxRounds: 16, remaining: 'x' }).builtAtomic, undefined);
+  const base = { round: 4, maxRounds: 8, remaining: '', lastResults: [], research: [] };
+  const sent = json(context({ continuation: { ...base, checkTree: true } }));
+  assert.equal(sent.continuation.checkTree, true); assert.equal('checkDone' in sent.continuation, false);
+  assert.match(sent.checkTreeNote, /^checkTree: your last reply left remaining empty/); assert.match(sent.checkTreeNote, /tree rule 3/); assert.equal('checkDoneNote' in sent, false);
+  const both = json(context({ continuation: { ...base, checkDone: true, checkTree: true } }));
+  assert.ok(both.checkDoneNote && both.checkTreeNote);
+  const plainRound = json(context({ continuation: base }));
+  assert.equal('checkTree' in plainRound.continuation, false); assert.equal('checkTreeNote' in plainRound, false);
 });

@@ -417,7 +417,8 @@ export const en = {
   "ui.i_ve_finished_check_again": "I've finished — check again",
   "ui.installation_guide": "Installation guide",
   "ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to":
-    "AI does not recommend decomposition, or did not propose 3 to 7 child topics that can be created.",
+    "AI does not recommend splitting this topic further.",
+  "ui.expand_near_limit": "This expansion came close to the limit of {0} headings for one run, so some parts may not be split yet. Select a subtopic and expand it.",
   "ui.save": "Save",
   "ui.select": "Select",
   "ui.mermaid_zoom_open": "Enlarge diagram",
@@ -1687,6 +1688,7 @@ export const en = {
   "ui.map_chat_role_auto": "Automatic continuation",
   "ui.map_chat_auto_round_0_1": "Automatic continuation · round {0} of {1}",
   "ui.map_chat_chain_left_0": "Left to do: {0}",
+  "ui.map_chat_chain_tree_unchecked": "the whole tree has not been checked to the end yet",
   "ui.map_chat_chain_left_end_0": "Left to do: {0}.",
   "ui.map_chat_chain_partial_0_1":
     "Some research failed (failed: {0}, worked: {1}), so this round builds only on what worked.",

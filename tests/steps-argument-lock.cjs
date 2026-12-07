@@ -192,7 +192,7 @@ test('entry expand: proposing subtopics, creating them, quick explore and chat e
   assert.equal(h.contents.get(MAP), mapBefore);
   let outlineCalls = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '' }; } };
-  await assert.rejects(h.view.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', limits: { levels: 2, maxTopics: 5 } }, signal()), LOCKED_NOTICE);
+  await assert.rejects(h.view.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', byContent: true }, signal()), LOCKED_NOTICE);
   await h.view.chatExpand(p, '');
   assert.equal(outlineCalls, 0);
   assert.equal(h.calls.length, 0);

@@ -1042,26 +1042,18 @@ integrationTest('outline AI in the background: view close or another map aborts 
   second.run.catch(() => {});
 });
 
-test('limitOutline keeps the chosen levels below the root and the chosen number of topics, parents before children', () => {
-  const { parseOutline, limitOutline } = load('experiences/visual-map/outline-import.ts', { obsidian });
-  const nodes = parseOutline('# Root\n## A\n### A1\n#### A1x\n### A2\n## B\n### B1').nodes;
-  const titles = result => plain(result.nodes.map(node => node.title));
-  assert.deepEqual(titles(limitOutline(nodes, { levels: 1, maxTopics: 30 })), ['Root', 'A', 'B']);
-  assert.deepEqual(titles(limitOutline(nodes, { levels: 2, maxTopics: 3 })), ['Root', 'A', 'A1', 'B'], 'every main branch before any grows deeper, in document order');
-  assert.equal(limitOutline(nodes, { levels: 2, maxTopics: 3 }).dropped, 3);
-  assert.deepEqual(titles(limitOutline(nodes, { levels: 2, maxTopics: 1 })), ['Root', 'A']);
-  assert.deepEqual(titles(limitOutline(nodes, { levels: 6, maxTopics: 30 })), titles({ nodes }), 'within bounds nothing changes');
-  const forest = [{ index: 0, title: 'A', level: 1, parent: null, line: 1 }, { index: 1, title: 'A1', level: 2, parent: 0, line: 2 }, { index: 2, title: 'B', level: 1, parent: null, line: 3 }];
-  assert.deepEqual(titles(limitOutline(forest, { levels: 1, maxTopics: 30 })), ['A', 'B'], 'several top headings are the first level');
-});
-test('the outline prompt states the chosen levels and size after the preset only when they are given', () => {
+test('the outline prompt asks for a split by content after the preset only when byContent is given, in both languages', () => {
   const { buildOutlineGeneratePrompt } = load('core/outline-generation-service.ts', { obsidian });
   const base = { topic: 'Sleep', presetText: 'Preset {research topic}', model: 'gpt-test', reasoning: 'low' };
-  const zh = buildOutlineGeneratePrompt({ ...base, language: 'zh-TW', limits: { levels: 3, maxTopics: 12 } });
-  assert.match(zh, /展開 3 層子標題/); assert.match(zh, /最多 12 個標題/);
-  assert.ok(zh.indexOf('Preset') < zh.indexOf('展開 3 層'), 'the limits follow the preset, so they override it');
-  assert.match(buildOutlineGeneratePrompt({ ...base, language: 'en', limits: { levels: 2, maxTopics: 15 } }), /expand 2 levels of sub-headings/);
-  assert.doesNotMatch(buildOutlineGeneratePrompt({ ...base, language: 'en' }), /Levels and size for this run/);
+  const zh = buildOutlineGeneratePrompt({ ...base, language: 'zh-TW', byContent: true });
+  assert.match(zh, /拆多細看內容，不看標題數量或層數/); assert.match(zh, /一次最多 100 個標題/);
+  assert.ok(zh.indexOf('Preset') < zh.indexOf('拆多細看內容'), 'the text follows the preset, so it overrides it');
+  assert.doesNotMatch(zh, /15|展開 2 層/);
+  const en = buildOutlineGeneratePrompt({ ...base, language: 'en', byContent: true });
+  assert.match(en, /the content decides how far to split, not a number of headings or levels/); assert.match(en, /at most 100 headings in one run/);
+  assert.match(en, /merely related/); assert.match(en, /before and after, and its two sides/);
+  assert.doesNotMatch(buildOutlineGeneratePrompt({ ...base, language: 'en' }), /the content decides how far to split/);
+  assert.doesNotMatch(buildOutlineGeneratePrompt({ ...base, language: 'zh-TW' }), /拆多細看內容，不看標題數量/);
 });
 
 integrationTest('importOutline under a manual parent: a shallow-research model equal to the workspace model but different from the parent is kept as a manual choice on the top-level topic only', async () => {

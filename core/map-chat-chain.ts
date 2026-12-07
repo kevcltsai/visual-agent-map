@@ -110,6 +110,10 @@ export interface MapChatChainState {
    * not done (or its reply was resent with fewer actions). It ends as `done` once such a round writes and starts nothing.
    */
   checkingDone?: boolean;
+  /** This chain applied an add_child of an atomic card (any round so far): a "nothing left" is then followed by a tree check round. */
+  builtAtomic?: boolean;
+  /** The round in flight checks the whole tree ({@link builtAtomic}): it ends as `done` once it writes and starts nothing. */
+  checkingTree?: boolean;
   /** The last finished round went on only because it selected cards (so the next one could read their notes); a second one in a row does not. */
   selectedOnly?: boolean;
   /** Roll-ups of the final question's support started in this chain (two at most). */
@@ -140,14 +144,23 @@ export const startAutoChain = (): MapChatChainState => ({ ...startChain(MAP_CHAT
  * round keeps counting.
  */
 export const resumedChain = (
-  resume: { round: number; maxRounds: number; remaining: string; progress?: MapChatProgress },
+  resume: {
+    round: number;
+    maxRounds: number;
+    remaining: string;
+    progress?: MapChatProgress;
+    builtAtomic?: boolean;
+    checkingTree?: boolean;
+  },
   autoApply = false
 ): MapChatChainState => ({
   ...startChain(resume.maxRounds),
   round: resume.round,
   remaining: resume.remaining,
   ...(autoApply ? { autoApply: true } : {}),
-  ...(resume.progress ? { progress: resume.progress } : {})
+  ...(resume.progress ? { progress: resume.progress } : {}),
+  ...(resume.builtAtomic ? { builtAtomic: true } : {}),
+  ...(resume.checkingTree ? { checkingTree: true } : {})
 });
 /**
  * The toggle of the moment decides the segment limits of a running chain: on gives the auto-apply limits, off the plain ones.
@@ -213,6 +226,10 @@ export interface MapChatRoundEnd {
   final?: MapChatFinalFacts | null;
   /** The reply that was taken has fewer actions than one the provider did not take (rejected or replaced): work may have been dropped. */
   droppedOnRetry?: boolean;
+  /** The round applied an add_child of an atomic card. */
+  atomicBuilt?: boolean;
+  /** The chain builds a book outline: no tree check round. */
+  bookOutline?: boolean;
   started: {
     /** Research targets started. */
     research: number;
@@ -249,10 +266,20 @@ function roundStep(state: MapChatChainState, end: MapChatRoundEnd): Step {
   const nothingLeft = !remaining && end.researchDeferred <= 0 && !read;
   // An auto-apply chain does not take "nothing left" on trust while its own steps are open or its reply lost actions on a retry:
   // a check round compares them first, and the chain is done once a check round writes and starts nothing.
-  const doubt = !!state.autoApply && (hasOpenSteps(progress) || !!end.droppedOnRetry);
+  const doubtDone = !!state.autoApply && (hasOpenSteps(progress) || !!end.droppedOnRetry);
+  // A chain that built atomic cards (not a book outline) checks the whole tree too, with or without auto-apply.
+  if (state.builtAtomic || end.atomicBuilt) next.builtAtomic = true;
+  const doubtTree = !!next.builtAtomic && !end.bookOutline;
   const idle = !next.wrote && end.started.research <= 0 && end.started.expand <= 0;
-  if (nothingLeft && (!doubt || (state.checkingDone && idle))) return ended(next, "done");
-  next.checkingDone = nothingLeft;
+  if (
+    nothingLeft &&
+    (!doubtDone || state.checkingDone) &&
+    (!doubtTree || state.checkingTree) &&
+    (idle || (!doubtDone && !doubtTree))
+  )
+    return ended(next, "done");
+  next.checkingDone = nothingLeft && doubtDone;
+  next.checkingTree = nothingLeft && doubtTree;
   if (end.started.otherBackground) return ended(next, "other_background_work");
   if (state.round >= state.maxRounds) return ended(next, "max_rounds");
   if (state.autoApply && next.calls >= autoMaxCalls) return ended(next, "call_limit");
@@ -262,7 +289,8 @@ function roundStep(state: MapChatChainState, end: MapChatRoundEnd): Step {
     // The file it asked to read comes in the next round: that is progress, and the round limit still ends a chain that only reads.
     if (read) return startNext(next);
     // The first check round is owed even when this round wrote nothing.
-    if (next.checkingDone && !state.checkingDone) return startNext(next);
+    if ((next.checkingDone && !state.checkingDone) || (next.checkingTree && !state.checkingTree))
+      return startNext(next);
     if (state.selectedOnly || !selectedCards(end.actions)) return ended(next, "no_progress");
     return startNext({ ...next, selectedOnly: true });
   }

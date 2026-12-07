@@ -201,6 +201,9 @@ export interface MapChatChainOrigin {
 export type MapChatResumePoint = Omit<RestoredChainResume, "turn"> & {
   conversationId: string | null;
   changeRequested?: true;
+  /** In memory only, like `changeRequested`: the chain built atomic cards, and was still checking the tree when it stopped. */
+  builtAtomic?: true;
+  checkingTree?: true;
 };
 
 /** A reply that waits for the user's yes: what it would do, what it costs, and the two buttons. */

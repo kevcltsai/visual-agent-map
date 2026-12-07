@@ -1398,7 +1398,7 @@ integrationTest('final question: research aimed at it is taken out of the batch;
   eq(empty.map(l => l.status), lines.map(l => l.status), 'the same outcome as an unknown card');
 });
 
-integrationTest('map chat: expand is the multi-level outline expansion (2 levels, at most 15 topics), every topic is added without a review window, the new topics are Quick (research-mode local), and a nested mutate inside it does not deadlock', async () => {
+integrationTest('map chat: expand splits by content (no 15-topic or 2-level cut: all 30 headings over 3 levels are created and byContent is sent), every topic is added without a review window, the new topics are Quick (research-mode local), and a nested mutate inside it does not deadlock', async () => {
   const h = await harness(); await h.view.hydrate();
   const outline = ['# Body', ...Array.from({ length: 10 }, (_, i) => `## Part ${i}\n### Detail ${i}\n#### Too deep ${i}`)].join('\n');
   const requests = [];
@@ -1409,15 +1409,29 @@ integrationTest('map chat: expand is the multi-level outline expansion (2 levels
   const lines = await withTimeout(apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: 'sleep hygiene' }]));
   eq(lines.map(l => l.status), ['done']);
   await withTimeout(until(() => h.plugin.running.size === 0 && requests.length === 1 && h.plugin.activeTasks.size === 0), 4000);
-  eq(requests.map(r => [r.request.limits, r.request.topic, r.request.presetText.endsWith('\n\nsleep hygiene'), r.aborted]), [[{ levels: 2, maxTopics: 15 }, 'Body', true, false]]);
+  eq(requests.map(r => [r.request.byContent, r.request.topic, r.request.presetText.endsWith('\n\nsleep hygiene'), r.aborted]), [[true, 'Body', true, false]]);
   const created = (await h.saved()).filter(n => ![h.ids.root, h.ids.a, h.ids.b, h.ids.c].includes(n.id));
   assert.equal(before + created.length, (await h.saved()).length);
-  assert.equal(created.length, 15, 'the outline has 30 headings: the first 2 levels are 20 topics, kept up to the 15-topic limit');
+  assert.equal(created.length, 30, 'the outline has 30 headings below the root over 3 levels: all are created');
   const titles = await Promise.all(created.map(async n => (await h.repo.readNote(n.path)).title));
-  assert.ok(!titles.some(t => t.startsWith('Too deep')), 'a third level is dropped');
+  assert.ok(titles.some(t => t.startsWith('Too deep')), 'the third level is kept');
+  assert.equal(h.notices.some(n => /close to the limit/.test(n)), false, 'far from the ceiling: no near-limit notice');
   assert.equal(created.filter(n => n.parentId === h.ids.a).length, 10, 'the first level sits under the card');
   for (const node of created) assert.equal((await h.repo.readNote(node.path)).researchMode, 'research', 'new topics start in web mode');
   assert.equal(h.control.nested, 0); assert.equal(h.plugin.running.size, 0, 'the card is released'); assert.equal((h.control.modals ?? []).length, modalsBefore, 'no review dialog');
+});
+integrationTest('map chat: an expand that comes close to the 100-heading ceiling is created in full and says so; a smaller one says nothing', async () => {
+  for (const [count, notice] of [[89, false], [90, true]]) {
+    const h = await harness(); await h.view.hydrate();
+    const outline = ['# Body', ...Array.from({ length: count - 1 }, (_, i) => `## Part ${i}`)].join('\n');
+    h.plugin.outlineGeneration = { generate: async () => ({ markdown: outline, nodes: outlineApi.parseOutline(outline).nodes }) };
+    const before = (await h.saved()).length;
+    await withTimeout(apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '' }]));
+    await withTimeout(until(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0), 4000);
+    assert.equal((await h.saved()).length - before, count - 1, count + ' headings: all below the root are created');
+    assert.equal(h.notices.some(n => /close to the limit of \d+ headings/.test(n)), notice, count + ' headings: notice ' + notice);
+    if (notice) assert.ok(h.notices.some(n => /limit of 90 headings/.test(n)), 'the notice names the count');
+  }
 });
 integrationTest('map chat: a chat-started expand sends the card\'s note and its current subtopics to the generator (the same quickOutline path as the panel)', async () => {
   const h = await harness(); await h.view.hydrate();
@@ -1455,7 +1469,7 @@ integrationTest('map chat: expand with an outline that has nothing below the roo
   const before = (await h.saved()).length;
   await apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '' }]);
   await withTimeout(until(() => h.plugin.running.size === 0 && h.notices.length > 0), 4000);
-  assert.equal((await h.saved()).length, before); assert.match(h.notices.at(-1), /does not recommend/i);
+  assert.equal((await h.saved()).length, before); assert.match(h.notices.at(-1), /does not recommend splitting this topic further/i);
   const gate = deferred(); let signal;
   h.plugin.outlineGeneration = { generate: async (_r, s2) => { signal = s2; await gate.promise; return { markdown: '# Body\n## X', nodes: outlineApi.parseOutline('# Body\n## X').nodes }; } };
   await apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '' }]);
@@ -7777,7 +7791,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 41 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 42 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');

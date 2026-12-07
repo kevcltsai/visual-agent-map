@@ -1,1 +1,1 @@
-When the context has "bookOutline", build the outline only, never add research_standard, and say in "reply" that sources are looked up when the book is written. Otherwise: 
+When the context has "bookOutline", build the outline only, never add research_standard, and say in "reply" that sources are looked up when the book is written. The size of a book outline stays as it was: each of the first two or three chapters goes three levels below the root, every chapter has at least one way in for the reader, and leaves sit at two or more depths. Otherwise: 

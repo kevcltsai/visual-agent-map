@@ -4,6 +4,7 @@ import type { ContentLanguage } from "../i18n";
 import {
   RESEARCH_PROOF_MAX_CHANGED_CARDS,
   RESEARCH_PROOF_MAX_CHARS,
+  RESEARCH_PROOF_MAX_EDITS,
   ResearchProofError,
   researchProofStep,
   type ProofCard,
@@ -26,6 +27,8 @@ const FENCE_OPEN = new RegExp(`^${FENCE_PREFIX}(\`{3,}|~{3,})`);
 const FENCE_CLOSE = new RegExp(`^${FENCE_PREFIX}(\`{3,}|~{3,})[ \\t]*$`);
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
 const FOOTNOTE_DEFINITION = /^[ \t]{0,3}\[\^[^\]\s]+\]:/;
+/** A line that holds `[^x]:` anywhere is protected whole (a definition in a list item or after other text too). */
+const FOOTNOTE_DEFINITION_ANYWHERE = /\[\^[^\]\s]+\]:/;
 const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-{2,})[ \t]*$/;
 const RULE_LINE = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const PLAIN_TEXT_LINE = /^(?![ \t]*(?:>|\||[-*+][ \t]|\d{1,9}[.)][ \t]|$))/;
@@ -122,6 +125,9 @@ export function scanProofText(source: string, sectionNames: readonly string[] = 
       } else if (FOOTNOTE_DEFINITION.test(line)) {
         structural = true;
         footnote = true;
+      } else if (FOOTNOTE_DEFINITION_ANYWHERE.test(line)) {
+        structural = true;
+        footnote = false;
       } else if (footnote && /^(?:[ \t]{2,}|\t)\S/.test(line)) {
         structural = true;
       } else {
@@ -246,7 +252,7 @@ export function buildProofRequest(input: ProofInput): ResearchProofRequest {
       language: input.language,
       contentLanguage: input.contentLanguage,
       model: input.model,
-      reasoning: input.reasoning,
+      reasoning: input.reasoning === "auto" || input.reasoning === "low" ? "medium" : input.reasoning,
       assumptions: input.assumptions,
       figures: input.figures,
       cards,
@@ -282,6 +288,7 @@ export type ProofListReason =
   | "lost-reported"
   | "overlap"
   | "limit"
+  | "too-many-edits"
   | "self-link"
   | "cited"
   | "empty-result";
@@ -292,13 +299,83 @@ export interface ProofCardChange {
   summary?: string;
   detail?: string;
 }
+/**
+ * What one applied edit did, taken from the real text before and after (never from the model's `message`): the wiring stage
+ * shows it to the user. `before` and `after` are the whole sentence or table row around the edit. `footnote`: the old passage
+ * had no footnote mark (`none`), had one that the new passage dropped (`dropped`), or kept it while the claim changed (`kept`).
+ */
+export interface ProofAppliedEdit {
+  /** The index of the issue in the reply. */
+  issueIndex: number;
+  card: string;
+  field: ProofField;
+  before: string;
+  after: string;
+  footnote: "none" | "dropped" | "kept";
+}
 export interface ProofCheckResult {
   /** Changed notes: the owners of a figure first, then the notes that cite them. */
   cards: ProofCardChange[];
+  /** Every applied edit with its old and new passage, in the order of `cards`, then summary before detail, then text order. */
+  edits: ProofAppliedEdit[];
   applied: ProofIssue[];
   listed: Array<{ issue: ProofIssue; reason: ProofListReason }>;
 }
 export type ProofCurrentTexts = ReadonlyMap<string, { summary: string; detail: string }>;
+
+const SENTENCE_END = /[。！？!?；;]/;
+/** The whole sentence (or table row, or line) around `start`–`end` of a text, trimmed. */
+function passageAround(text: string, start: number, end: number): string {
+  const isEnd = (at: number): boolean =>
+    SENTENCE_END.test(text[at]) || (text[at] === "." && (at + 1 >= text.length || /\s/.test(text[at + 1])));
+  const lineStartOf = (at: number): number => (at <= 0 ? 0 : text.lastIndexOf("\n", at - 1) + 1);
+  const lineEndOf = (at: number): number => (text.indexOf("\n", at) < 0 ? text.length : text.indexOf("\n", at));
+  const isRow = (at: number): boolean => /^[ \t]*\|/.test(text.slice(lineStartOf(at), lineEndOf(at)));
+  let from = lineStartOf(start);
+  if (!isRow(start))
+    for (let at = start - 1; at >= from; at--)
+      if (isEnd(at)) {
+        from = at + 1;
+        break;
+      }
+  let to = lineEndOf(end);
+  if (!isRow(end)) {
+    if (end > start && end - 1 >= from && isEnd(end - 1)) to = end;
+    else
+      for (let at = end; at < to; at++)
+        if (isEnd(at)) {
+          to = at + 1;
+          break;
+        }
+  }
+  return text.slice(from, to).trim();
+}
+/** Maps a position of the text a replacement was applied to onto the neutralised text (they differ only around a fix-up). */
+function positionMapper(applied: string, final: string): (position: number) => number {
+  let prefix = 0;
+  while (prefix < applied.length && prefix < final.length && applied[prefix] === final[prefix]) prefix++;
+  let suffix = 0;
+  while (
+    suffix < applied.length - prefix &&
+    suffix < final.length - prefix &&
+    applied[applied.length - 1 - suffix] === final[final.length - 1 - suffix]
+  )
+    suffix++;
+  return position =>
+    position <= prefix
+      ? position
+      : position >= applied.length - suffix
+        ? position + final.length - applied.length
+        : Math.min(position, final.length - suffix);
+}
+const footnoteChange = (before: string, after: string): ProofAppliedEdit["footnote"] => {
+  const marks = before.match(FOOTNOTE_MARK) ?? [];
+  if (!marks.length) return "none";
+  const kept = after.match(FOOTNOTE_MARK) ?? [];
+  return marks.some(mark => kept.filter(item => item === mark).length < marks.filter(item => item === mark).length)
+    ? "dropped"
+    : "kept";
+};
 
 const KIND_RANK = { number: 0, duplicate: 1, unresolved: 2 } as const;
 const FIELDS = ["summary", "detail"] as const;
@@ -319,7 +396,6 @@ const numberList = (value: string): string[] =>
     .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
     .match(/\d+(?:\.\d+)?/g) ?? [];
 const numberTokens = (value: string): Set<string> => new Set(numberList(value));
-const countOf = (list: readonly string[], item: string): number => list.filter(entry => entry === item).length;
 /** How often each comment or VAM marker stands in the text. */
 const markerCounts = (value: string): string => {
   const counts: Record<string, number> = {};
@@ -335,50 +411,27 @@ const isSubset = <T>(inner: ReadonlySet<T>, outer: ReadonlySet<T>): boolean =>
   [...inner].every(item => outer.has(item));
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, index) => item === b[index]);
-/** True when a reported value stands in `from` but not in `to`: its text (always with `whole`, else only a value with no digit) or one of its numbers. */
-const loses = (values: readonly string[], from: string, to: string, whole: boolean): boolean => {
+/**
+ * Accident check on the final note: true when a reported value stood in the shown text (`from`) and is gone from it (`to`),
+ * as one of its numbers, or as its own text when it has no digits. It does not detect a changed unit, a Chinese numeral, or a
+ * number that still stands elsewhere in the note; those are accepted limits, not a guarantee.
+ */
+const loses = (values: readonly string[], from: string, to: string): boolean => {
   const had = numberTokens(from);
   const has = numberTokens(to);
   return values.some(value => {
     const numbers = [...numberTokens(value)];
-    if ((whole || !numbers.length) && from.includes(value) && !to.includes(value)) return true;
+    if (!numbers.length && from.includes(value) && !to.includes(value)) return true;
     return numbers.some(number => had.has(number) && !has.has(number));
   });
 };
-
-/** The number-with-unit a value without digits holds, such as "三成" in "約三成". */
-const WORD_NUMBER = /[零〇一二兩两三四五六七八九十百千萬万億亿半]+[成分倍年月日天人坪元%％]*/gu;
-/**
- * The reported-value rule for one edit, judged on the whole lines it touches (several lines together) and not on `find` and
- * `replace` alone. A number of a reported value may leave the lines only if every number they gain is a reported number too;
- * a reported value that stood on the lines as text must still stand there; for a value without digits, so must its own
- * number-with-unit.
- */
-function losesOnLines(card: ProofCard, source: string, start: number, end: number, replace: string): boolean {
-  const values = card.reported.map(entry => entry.value.trim()).filter(Boolean);
-  if (!values.length) return false;
-  const from = source.lastIndexOf("\n", start - 1) + 1;
-  const to = source.indexOf("\n", end) < 0 ? source.length : source.indexOf("\n", end);
-  const before = source.slice(from, to);
-  const after = source.slice(from, start) + replace + source.slice(end, to);
-  const reported = new Set(values.flatMap(value => [...numberTokens(value)]));
-  const had = numberList(before);
-  const has = numberList(after);
-  const leaves = [...new Set(had)].some(number => reported.has(number) && countOf(has, number) < countOf(had, number));
-  const gains = [...new Set(has)].some(number => !reported.has(number) && countOf(has, number) > countOf(had, number));
-  if (leaves && gains) return true;
-  return values.some(value => {
-    const pieces = numberTokens(value).size ? [value] : [value, ...(value.match(WORD_NUMBER) ?? [])];
-    return pieces.some(piece => before.includes(piece) && !after.includes(piece));
-  });
-}
 
 const OWN_CONSTRUCTS = [/!?\[\[[^\]\n]*\]\]/g, /\[\^[^\]\s]+\]/g];
 const FORBIDDEN_IN_PROSE = /[[\]<>\\`]|\/\/|www\./i;
 const ENTITY = /&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9a-fA-F]+);/;
 const SCHEME = /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:(?=\S)/;
 /** Characters whose count in a text may not grow: each one can open an image, a reference or a tag. */
-const COUNTED = ["![", "][", "]:", "<"];
+const COUNTED = ["![", "][", "]:", "<", "<!", "<?"];
 const occurrences = (text: string, token: string): number => text.split(token).length - 1;
 /** The quote marks and the callout type at the start of a line. */
 const QUOTE_HEAD = /^(?:[ \t]*>)+(?:[ \t]*\[![^\]\n]*\][+-]?)?/;
@@ -387,7 +440,7 @@ const QUOTE_HEAD = /^(?:[ \t]*>)+(?:[ \t]*\[![^\]\n]*\][+-]?)?/;
  * A replacement changes prose only. Each wiki link and footnote mark of `find` may stand once in `replace` for each time
  * `find` has it; a wiki link whose whole target is the link of a card of this run may be new. A line may keep the quote
  * marks and callout type that the same line of `find` has, and no line may add them. What is left may hold no bracket,
- * angle bracket (except `<` or `>` before a digit or space, not at a line start), backslash, backtick, `//`, `www.`, entity
+ * angle bracket (no `<` or `>` at all), backslash, backtick, `//`, `www.`, entity
  * or `scheme:` followed by text, so no replacement carries a link or an address. A plain colon (`10:30`) stays fine.
  */
 function newSyntax(find: string, replace: string, links: ReadonlySet<string>): ProofListReason | null {
@@ -410,12 +463,8 @@ function newSyntax(find: string, replace: string, links: ReadonlySet<string>): P
   );
   if (rest.includes("[^")) return "new-footnote";
   if (rest.includes("[[")) return "new-link";
-  const prose = rest
-    .split("\n")
-    .map(line => line.replace(/(?<=.)[<>](?=[\d ])/g, ""))
-    .join("\n");
-  if (FORBIDDEN_IN_PROSE.test(prose) || ENTITY.test(prose)) return "new-url";
-  if (SCHEME.test(prose)) return "new-url";
+  if (FORBIDDEN_IN_PROSE.test(rest) || ENTITY.test(rest)) return "new-url";
+  if (SCHEME.test(rest)) return "new-url";
   return null;
 }
 
@@ -423,6 +472,8 @@ interface Located {
   start: number;
   end: number;
   replace: string;
+  /** The index of the issue in the reply. */
+  issue: number;
 }
 type Locations = Map<string, Record<ProofField, Located[]>>;
 
@@ -487,13 +538,15 @@ export function checkProofReply(
   const editsOf = (id: string): Record<ProofField, Located[]> => accepted.get(id) ?? { summary: [], detail: [] };
 
   const evaluate = (
-    issue: ProofIssue
+    issue: ProofIssue,
+    index: number
   ): { reason: ProofListReason } | { located: Locations; texts: Map<string, Texts> } => {
     if (issue.kind === "unresolved") return { reason: "unresolved" };
     if (!issue.edits.length) return { reason: "no-edits" };
+    if (issue.edits.length > RESEARCH_PROOF_MAX_EDITS) return { reason: "too-many-edits" };
     const located: Locations = new Map();
     for (const edit of issue.edits) {
-      const reason = locate(edit, located);
+      const reason = locate(edit, located, index);
       if (reason) return { reason };
     }
     const changed = new Set([...accepted.keys(), ...located.keys()]);
@@ -518,7 +571,7 @@ export function checkProofReply(
   const pointedBy = (issue: ProofIssue): Set<string> =>
     new Set(issue.edits.flatMap(edit => targetsOf(edit.replace).flatMap(link => idOfLink.get(link) ?? [])));
 
-  const locate = (edit: ProofEdit, located: Locations): ProofListReason | null => {
+  const locate = (edit: ProofEdit, located: Locations, index: number): ProofListReason | null => {
     const card = cards.get(edit.card);
     const texts = current.get(edit.card);
     if (!card || !texts) return "card";
@@ -547,14 +600,13 @@ export function checkProofReply(
     if (scan.guarded.some(([from, to]) => start <= to && end >= from)) return "protected";
     if (edit.field === "detail" && card.reduced && end > scan.coreEnd) return "not-shown";
     if (!isSubset(numberTokens(replace), sentNumbers)) return "new-number";
-    if (losesOnLines(card, source, start, end, replace)) return "lost-reported";
     const syntax = newSyntax(find, replace, links);
     if (syntax) return syntax;
     const mine = located.get(edit.card) ?? { summary: [], detail: [] };
     const others = [...mine[edit.field], ...editsOf(edit.card)[edit.field]];
     // Edits that touch (no character between them) are refused too: together they could build what neither holds alone.
     if (others.some(other => start <= other.end && end >= other.start)) return "overlap";
-    mine[edit.field].push({ start, end, replace });
+    mine[edit.field].push({ start, end, replace, issue: index });
     located.set(edit.card, mine);
     return null;
   };
@@ -589,7 +641,7 @@ export function checkProofReply(
     // What the reader sees of a note: the summary and the Detail without its Sources and update log.
     const shown = (value: Texts): string =>
       `${value.summary}\n${proofShownDetail(value.detail, false, card.sectionNames)}`;
-    if (loses(card.reported.map(entry => entry.value.trim()).filter(Boolean), shown(texts), shown(final), false))
+    if (loses(card.reported.map(entry => entry.value.trim()).filter(Boolean), shown(texts), shown(final)))
       return "lost-reported";
     return final;
   };
@@ -599,7 +651,7 @@ export function checkProofReply(
     .sort((a, b) => KIND_RANK[a.issue.kind] - KIND_RANK[b.issue.kind] || a.index - b.index);
   const verdicts = new Map<number, ProofListReason | null>();
   for (const { issue, index } of order) {
-    const result = evaluate(issue);
+    const result = evaluate(issue, index);
     if ("reason" in result) {
       verdicts.set(index, result.reason);
       continue;
@@ -619,12 +671,34 @@ export function checkProofReply(
     .filter(id => accepted.has(id))
     .sort((a, b) => Number(owners.has(b)) - Number(owners.has(a)));
   const changes: ProofCardChange[] = [];
+  const appliedEdits: ProofAppliedEdit[] = [];
   for (const id of changedIds) {
     const texts = current.get(id) as Texts;
     const change: ProofCardChange = { id };
     for (const field of FIELDS)
       if ((finals.get(id) as Texts)[field] !== texts[field]) change[field] = (finals.get(id) as Texts)[field];
     if (change.summary !== undefined || change.detail !== undefined) changes.push(change);
+    for (const field of FIELDS) {
+      const edits = [...accepted.get(id)![field]].sort((a, b) => a.start - b.start);
+      if (!edits.length) continue;
+      const finalText = (finals.get(id) as Texts)[field];
+      const map = positionMapper(apply(texts[field], edits), finalText);
+      let shift = 0;
+      for (const edit of edits) {
+        const from = edit.start + shift;
+        shift += edit.replace.length - (edit.end - edit.start);
+        const before = passageAround(texts[field], edit.start, edit.end);
+        const after = passageAround(finalText, map(from), map(from + edit.replace.length));
+        appliedEdits.push({
+          issueIndex: edit.issue,
+          card: id,
+          field,
+          before,
+          after,
+          footnote: footnoteChange(before, after)
+        });
+      }
+    }
   }
 
   const applied: ProofIssue[] = [];
@@ -634,5 +708,5 @@ export function checkProofReply(
     if (reason === null) applied.push(issue);
     else listed.push({ issue, reason: reason ?? "no-edits" });
   });
-  return { cards: changes, applied, listed };
+  return { cards: changes, edits: appliedEdits, applied, listed };
 }

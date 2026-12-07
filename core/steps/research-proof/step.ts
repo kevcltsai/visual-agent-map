@@ -13,7 +13,8 @@ export const RESEARCH_PROOF_MAX_CHARS = 100_000;
 export const RESEARCH_PROOF_MAX_ISSUES = 12;
 /** The most notes one proofreading may change (the check and the prompt both read this). */
 export const RESEARCH_PROOF_MAX_CHANGED_CARDS = 5;
-const MAX_EDITS_PER_ISSUE = 6;
+/** The most edits one issue may have: an issue above it is listed, not applied (the check and the prompt both read this). */
+export const RESEARCH_PROOF_MAX_EDITS = 20;
 const MESSAGE_LIMIT = 300;
 
 export type ProofKind = "number" | "duplicate" | "unresolved";
@@ -132,7 +133,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /**
  * Strict parser. A reply that breaks the shape rejects the whole reply (the service retries once): not JSON, extra or
  * missing keys, more than {@link RESEARCH_PROOF_MAX_ISSUES} issues, an unknown kind or field, an empty message or `find`,
- * non-string texts, or too many edits. A card code the request does not have is not an error here: in `cards` it is dropped,
+ * non-string texts, or edits that are not a list. A card code the request does not have is not an error here: in `cards` it is dropped,
  * in an edit it becomes the card "" that the check lists. Only `message` is cleaned (and its codes written as titles);
  * `find` and `replace` are kept exactly as written.
  */
@@ -171,7 +172,7 @@ export function parseResearchProof(raw: string, request: ResearchProofRequest): 
       const id = idOf.get(code.trim());
       if (id !== undefined && !cards.includes(id)) cards.push(id);
     }
-    if (!Array.isArray(item.edits) || item.edits.length > MAX_EDITS_PER_ISSUE) throw invalid(`${where} edits`);
+    if (!Array.isArray(item.edits)) throw invalid(`${where} edits`);
     const edits = item.edits.map((edit, at): ProofEdit => {
       if (!isRecord(edit) || Object.keys(edit).sort().join(",") !== "card,field,find,replace")
         throw invalid(`${where} edit #${at + 1} keys`);
@@ -197,6 +198,7 @@ export const researchProofStep: StepDefinition<ResearchProofRequest, ResearchPro
     const prompt = renderTemplate(template, {
       maxIssues: String(RESEARCH_PROOF_MAX_ISSUES),
       maxChangedCards: String(RESEARCH_PROOF_MAX_CHANGED_CARDS),
+      maxEdits: String(RESEARCH_PROOF_MAX_EDITS),
       languageInstruction: inLanguageNaming(
         { zh: languageZh, en: languageEn },
         request.contentLanguage ?? request.language,

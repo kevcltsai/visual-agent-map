@@ -1847,9 +1847,10 @@ export class BookPipelineRuns {
     budget.limit = Math.max(budget.limit, budget.used + bookCallCap(cards, config.maxAutoCalls));
     const known = Math.max(state.accepted?.length ?? 0, state.order.length);
     let automatic = false;
-    for (let k = 1; k <= known && !automatic; k++) automatic = budget.tokenLimit === bookAutoTokenLimit(k);
-    if (automatic)
-      budget.tokenLimit = Math.max(budget.tokenLimit, (budget.tokensUsed ?? 0) + bookAutoTokenLimit(cards));
+    const tokenLimit = budget.tokenLimit;
+    for (let k = 1; k <= known && !automatic; k++) automatic = tokenLimit === bookAutoTokenLimit(k);
+    if (tokenLimit !== undefined && automatic)
+      budget.tokenLimit = Math.max(tokenLimit, (budget.tokensUsed ?? 0) + bookAutoTokenLimit(cards));
     return { ...state, budget };
   }
 

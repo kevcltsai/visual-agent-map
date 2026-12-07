@@ -263,6 +263,8 @@ export interface MapChatContinuationInput {
   progress?: MapChatProgress;
   /** This round checks whether the work is really done (the chain's `checkingDone`): sent with {@link MAP_CHAT_CHECK_DONE_NOTE}. */
   checkDone?: boolean;
+  /** This round follows the final question that is not answered yet (the chain's `finalChecking`): sent with {@link MAP_CHAT_FINAL_CHECK_NOTE}. */
+  finalCheck?: boolean;
 }
 
 /** A final-question card as the model sees it; see {@link MapChatContextInput.finalQuestions}. */
@@ -1151,6 +1153,10 @@ export function pendingResearchCount(context: Pick<MapChatContext, "research">):
 export const MAP_CHAT_CHECK_DONE_NOTE =
   "checkDone: your last reply left remaining empty, but the progress steps are not all done, or that reply was resent with fewer actions than first written. Compare the progress steps, the files and the map with the user's message. If work is left, do the next part now and fill remaining with what is still to do after it. If everything is really done, return no actions, remaining empty and every progress step done.";
 
+/** The fixed note of a round that follows an unanswered final question (`continuation.finalCheck`). */
+export const MAP_CHAT_FINAL_CHECK_NOTE =
+  "finalCheck: the map's final question is not answered yet. If what is missing can be looked up, research it now (existing topics in unresearched, or add the missing topic and research it). If it depends on the user, or no source can have it yet, return no actions, leave remaining empty and say in reply what is missing.";
+
 /** `continuation` and its fixed note, as put in the context JSON. */
 function continuationFields(input: MapChatContinuationInput): Record<string, unknown> {
   const lines = input.lastResults.slice(0, MAP_CHAT_CONTINUATION_LINES);
@@ -1171,9 +1177,11 @@ function continuationFields(input: MapChatContinuationInput): Record<string, unk
       ...(input.progress
         ? { progress: { steps: input.progress.steps.map(step => ({ name: step.name, status: step.status })) } }
         : {}),
-      ...(input.checkDone ? { checkDone: true } : {})
+      ...(input.checkDone ? { checkDone: true } : {}),
+      ...(input.finalCheck ? { finalCheck: true } : {})
     },
     continuationNote: MAP_CHAT_CONTINUATION_NOTE,
-    ...(input.checkDone ? { checkDoneNote: MAP_CHAT_CHECK_DONE_NOTE } : {})
+    ...(input.checkDone ? { checkDoneNote: MAP_CHAT_CHECK_DONE_NOTE } : {}),
+    ...(input.finalCheck ? { finalCheckNote: MAP_CHAT_FINAL_CHECK_NOTE } : {})
   };
 }

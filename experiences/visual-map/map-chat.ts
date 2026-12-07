@@ -1360,6 +1360,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return this.chainWaitingState;
   }
   private waitWord(state: MapChatChainWaiting): string {
+    if (state.kinds.includes("integrate")) return t("ui.map_chat_chain_kind_integrate");
     const research = state.kinds.includes("research");
     const expand = state.kinds.includes("expand");
     return t(

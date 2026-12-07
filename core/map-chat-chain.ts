@@ -51,7 +51,7 @@ export const chainEndNeedsNotice = (reason: MapChatChainEndReason): boolean => r
 
 /** What the chat panel shows of a chain (the view uses it; P4 implements it). `Origin` and `Turn` are the panel's own types. */
 export interface MapChatChainWaiting {
-  kinds: ("research" | "expand" | "image")[];
+  kinds: ("research" | "expand" | "image" | "integrate")[];
   total: number;
   settled: number;
 }
@@ -112,6 +112,16 @@ export interface MapChatChainState {
   checkingDone?: boolean;
   /** The last finished round went on only because it selected cards (so the next one could read their notes); a second one in a row does not. */
   selectedOnly?: boolean;
+  /** Roll-ups of the final question's support started in this chain (two at most). */
+  rollups?: number;
+  /** A `finalCheck` round was started before (the first one, with unresearched leaves left, is started once). */
+  nudged?: boolean;
+  /** The round in flight is a `finalCheck` round (its continuation carries the fixed note). */
+  finalChecking?: boolean;
+  /** The chain ends for this reason once the work it waits for is done, unless a roll-up or a `finalCheck` round comes first. */
+  finishing?: MapChatChainEndReason;
+  /** A roll-up is running (phase `waiting`); the reason the chain ends with when it is over. */
+  rollingFrom?: MapChatChainEndReason;
   ended?: { reason: MapChatChainEndReason; remaining: string };
 }
 export const startChain = (maxRounds = MAP_CHAT_CHAIN_MAX_ROUNDS): MapChatChainState => ({
@@ -161,6 +171,8 @@ export type MapChatChainDecision =
   | { kind: "next"; round: number; remaining: string }
   /** Wait for this work, then call {@link finishWait}. */
   | { kind: "wait"; waitFor: ("research" | "expand" | "image")[] }
+  /** Integrate the final question's support bottom-up, then call {@link finishRollup}. */
+  | { kind: "rollup" }
   | { kind: "end"; reason: MapChatChainEndReason; remaining: string }
   /** A late or repeated event for a chain that has moved on: do nothing. */
   | { kind: "ignored" };
@@ -197,6 +209,8 @@ export interface MapChatRoundEnd {
   calls?: number;
   /** The reply's `progress` (already normalized); merged into the chain's. Absent or null = the old one stays. */
   progress?: MapChatProgress | null;
+  /** The final question facts (see {@link MapChatFinalFacts}); absent: none. */
+  final?: MapChatFinalFacts | null;
   /** The reply that was taken has fewer actions than one the provider did not take (rejected or replaced): work may have been dropped. */
   droppedOnRetry?: boolean;
   started: {
@@ -216,8 +230,7 @@ export interface MapChatRoundEnd {
  * research request is not followed up). A round that wrote nothing but selected cards goes on once, so the next round reads the
  * notes of the cards it selected; a second such round in a row is no progress.
  */
-export function finishRound(state: MapChatChainState, end: MapChatRoundEnd): Step {
-  if (state.phase !== "round" && state.phase !== "plan") return ignored(state);
+function roundStep(state: MapChatChainState, end: MapChatRoundEnd): Step {
   const remaining = typeof end.remaining === "string" ? end.remaining.trim() : "";
   const next: MapChatChainState = {
     ...state,
@@ -243,10 +256,7 @@ export function finishRound(state: MapChatChainState, end: MapChatRoundEnd): Ste
   if (end.started.otherBackground) return ended(next, "other_background_work");
   if (state.round >= state.maxRounds) return ended(next, "max_rounds");
   if (state.autoApply && next.calls >= autoMaxCalls) return ended(next, "call_limit");
-  const waitFor: ("research" | "expand" | "image")[] = [];
-  if (end.started.research > 0) waitFor.push("research");
-  if (end.started.expand > 0) waitFor.push("expand");
-  if ((end.started.image ?? 0) > 0) waitFor.push("image");
+  const waitFor = waitList(end);
   if (waitFor.length) return { state: { ...next, phase: "waiting" }, decision: { kind: "wait", waitFor } };
   if (!next.wrote) {
     // The file it asked to read comes in the next round: that is progress, and the round limit still ends a chain that only reads.
@@ -259,15 +269,118 @@ export function finishRound(state: MapChatChainState, end: MapChatRoundEnd): Ste
   return startNext(next);
 }
 
+const waitList = (end: MapChatRoundEnd): ("research" | "expand" | "image")[] => {
+  const waitFor: ("research" | "expand" | "image")[] = [];
+  if (end.started.research > 0) waitFor.push("research");
+  if (end.started.expand > 0) waitFor.push("expand");
+  if ((end.started.image ?? 0) > 0) waitFor.push("image");
+  return waitFor;
+};
+
 const startNext = (state: MapChatChainState): Step => ({
   state: { ...state, phase: "round", round: state.round + 1, wrote: false },
   decision: { kind: "next", round: state.round + 1, remaining: state.remaining }
 });
 
+/**
+ * What the view says of the map's final question while this chain works on it (absent: the map has none, or this chain does not
+ * touch it, so every transition below is the one a chain without a final question takes).
+ */
+export interface MapChatFinalFacts {
+  /** A roll-up would integrate at least one card: the chain changed something the final question rests on, and a card of its support is researched. */
+  due: boolean;
+  /** The final question's support still has cards that were never researched. */
+  leaves: boolean;
+}
+/** The endings a final question can still add to: the work is over, and nothing but the final question is left. */
+const FINAL_ENDS: ReadonlySet<MapChatChainEndReason> = new Set<MapChatChainEndReason>([
+  "done",
+  "no_progress",
+  "max_rounds"
+]);
+const withoutKey = <K extends keyof MapChatChainState>(state: MapChatChainState, key: K): MapChatChainState => {
+  const { [key]: _gone, ...rest } = state;
+  return rest as MapChatChainState;
+};
+const roundsLeft = (state: MapChatChainState): boolean =>
+  state.round < state.maxRounds && !(state.autoApply && state.calls >= autoMaxCalls);
+
+/**
+ * The work is over and the chain would end for `reason`. With a final question this chain works on: first one `finalCheck` round
+ * (once) while its support has unresearched cards and rounds are left; then, when due, at most two roll-ups per chain; else the end.
+ */
+function settleFinal(
+  state: MapChatChainState,
+  reason: MapChatChainEndReason,
+  final: MapChatFinalFacts | null | undefined
+): Step {
+  if (!final) return ended(state, reason);
+  if (final.leaves && !state.nudged && roundsLeft(state))
+    return startNext({ ...state, nudged: true, finalChecking: true });
+  if (final.due && (state.rollups ?? 0) < 2)
+    return {
+      state: { ...state, phase: "waiting", rollups: (state.rollups ?? 0) + 1, rollingFrom: reason },
+      decision: { kind: "rollup" }
+    };
+  return ended(state, reason);
+}
+
+/**
+ * A round is over (see {@link roundStep}). With a final question the chain works on, a `done`, `no_progress` or `max_rounds` ending
+ * first waits for the work still running (research of this round), then goes through {@link settleFinal}. Oversize or deferred
+ * research notes do not hold the chain when a roll-up is due: the integration reads the notes itself.
+ */
+export function finishRound(state: MapChatChainState, end: MapChatRoundEnd): Step {
+  if (state.phase !== "round" && state.phase !== "plan") return ignored(state);
+  const open = state.finalChecking ? withoutKey(state, "finalChecking") : state;
+  const final = end.final;
+  const step = roundStep(open, final?.due ? { ...end, researchDeferred: 0 } : end);
+  if (!final || step.decision.kind !== "end" || !FINAL_ENDS.has(step.decision.reason)) return step;
+  const reason = step.decision.reason;
+  const { ended: _ended, ...rest } = step.state;
+  const reopened: MapChatChainState = { ...rest, phase: "round" };
+  const waitFor = waitList(end);
+  if (waitFor.length)
+    return { state: { ...reopened, phase: "waiting", finishing: reason }, decision: { kind: "wait", waitFor } };
+  return settleFinal(reopened, reason, final);
+}
+
+/** What a roll-up came to. */
+export interface MapChatRollupEnd {
+  /** AI calls the roll-up started (one per card integrated). */
+  calls: number;
+  /** A final question card was written. */
+  wrote: boolean;
+  /** A final question is still open after it (its answer says what is to check, or it was not written). */
+  open: boolean;
+  /** The next card would have passed the auto-apply call limit. */
+  callLimit?: boolean;
+  /** The 30 minutes ran out. */
+  timedOut?: boolean;
+}
+/**
+ * The roll-up is over. A final question written but still open gets one `finalCheck` round after the first roll-up (rounds left);
+ * otherwise the chain ends with the reason it was about to end with, `no_progress` read as `done` once the question was written
+ * and `done` as `no_progress` when it was not (declined, locked, failed).
+ */
+export function finishRollup(state: MapChatChainState, end: MapChatRollupEnd): Step {
+  if (state.phase !== "waiting" || !state.rollingFrom) return ignored(state);
+  const from = state.rollingFrom;
+  const next: MapChatChainState = { ...withoutKey(state, "rollingFrom"), calls: state.calls + Math.max(0, end.calls) };
+  if (end.timedOut) return ended(next, "wait_timeout");
+  if (end.callLimit) return ended(next, "call_limit");
+  if (end.wrote && end.open && next.rollups === 1 && roundsLeft(next))
+    return startNext({ ...next, nudged: true, finalChecking: true });
+  const reason = end.wrote ? (from === "no_progress" ? "done" : from) : from === "done" ? "no_progress" : from;
+  return ended(next, reason);
+}
+
 /** What the waited-for work came to. A part that was not waited for is left out. */
 export interface MapChatWaitEnd {
   /** The 30 minutes ran out ({@link MAP_CHAT_CHAIN_WAIT_MS}). */
   timedOut?: boolean;
+  /** The final question facts after the work (read when the chain was only waiting to end). */
+  final?: MapChatFinalFacts | null;
   research?: { kind: "not_started" } | { kind: "settled"; succeeded: number; failed: number; stopped: number };
   expand?: { succeeded: number; failed: number };
 }
@@ -277,7 +390,7 @@ export interface MapChatWaitEnd {
  * the failed ones are told to the next round. A round with no success and no write is no progress.
  */
 export function finishWait(state: MapChatChainState, end: MapChatWaitEnd): Step {
-  if (state.phase !== "waiting") return ignored(state);
+  if (state.phase !== "waiting" || state.rollingFrom) return ignored(state);
   if (end.timedOut) return ended(state, "wait_timeout");
   const research = end.research;
   const researchSucceeded = research?.kind === "settled" ? research.succeeded : 0;
@@ -296,6 +409,8 @@ export function finishWait(state: MapChatChainState, end: MapChatWaitEnd): Step 
       return ended(state, "research_not_started");
   }
   if (!state.wrote && researchSucceeded === 0 && expandSucceeded === 0) return ended(state, "no_progress");
+  if (state.finishing)
+    return settleFinal({ ...withoutKey(state, "finishing"), phase: "round" }, state.finishing, end.final);
   return startNext(state);
 }
 

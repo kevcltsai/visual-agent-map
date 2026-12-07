@@ -59,6 +59,8 @@ export type ChatOutcome =
       images?: MapChatImages[];
       skippedCards?: number;
       basis?: MapChatBasis;
+      /** A roll-up of the final question was queued for the chain (nothing is started here, and the chain does not end on it). */
+      rollup?: boolean;
       note?: string;
       /** Replaces the action's label on the result line (a count of what was really done, not of what was proposed). */
       label?: string;

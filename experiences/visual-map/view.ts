@@ -281,9 +281,10 @@ import {
   researchAllMenu,
   runResearchAll,
   type ResearchAllLeafOutcome,
+  type ResearchAllParentOutcome,
   type ResearchAllPorts
 } from "./research-all";
-import { basisIds, isFinalQuestion, withRootFallback, type BasisLink } from "./question-plan";
+import { basisIds, isFinalQuestion, rollupOrder, withRootFallback, type BasisLink } from "./question-plan";
 import { premiseLine } from "../../core/steps/task/fragments";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
@@ -22511,6 +22512,47 @@ export class VisualAgentMapView extends ItemView {
     this.researchAllRuns.stop(this.researchAllKey());
     this.plugin.expansionCoordinator?.stop(this.researchAllLeafKey());
   }
+  /** Integrates one card from its basis, written into it only while the signal holds and `live()` (全部研究 and the chat roll-up). */
+  private async integrateOne(
+    id: string,
+    signal: AbortSignal,
+    referenceGroups: ReferenceGroup[],
+    live: () => boolean
+  ): Promise<ResearchAllParentOutcome> {
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (!node) return "none";
+    let written = false;
+    let failedRun = false;
+    try {
+      await this.startSynthesis(
+        node,
+        {
+          ...chatSynthesisOptions({ outputLanguage: this.plugin.settings.language, referenceGroups }),
+          researchMode: "local",
+          subtreeIntegration: true,
+          skipCharts: true,
+          signal,
+          onProgress: () => {}
+        },
+        "",
+        () => {
+          failedRun = true;
+        },
+        () => {},
+        {
+          isOpen: () => false,
+          accepted: cancel => signal.addEventListener("abort", cancel, { once: true }),
+          onWritten: () => {
+            written = true;
+          }
+        }
+      );
+    } catch {
+      failedRun = true;
+    }
+    if (live()) await this.hydrate();
+    return written ? "written" : failedRun ? "failed" : "none";
+  }
   /** 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last. */
   private async startResearchAll(): Promise<void> {
     if (!this.map || this.closed) return;
@@ -22578,41 +22620,7 @@ export class VisualAgentMapView extends ItemView {
           if (this.aiLockReason("write", [id])) return "locked";
           return this.topicChatBusy(node) ? "busy" : "ready";
         },
-        integrate: async (id, signal) => {
-          const node = this.map?.nodes.find(item => item.id === id);
-          if (!node) return "none";
-          let written = false;
-          let failedRun = false;
-          try {
-            await this.startSynthesis(
-              node,
-              {
-                ...chatSynthesisOptions({ outputLanguage: this.plugin.settings.language, referenceGroups }),
-                researchMode: "local",
-                subtreeIntegration: true,
-                skipCharts: true,
-                signal,
-                onProgress: () => {}
-              },
-              "",
-              () => {
-                failedRun = true;
-              },
-              () => {},
-              {
-                isOpen: () => false,
-                accepted: cancel => signal.addEventListener("abort", cancel, { once: true }),
-                onWritten: () => {
-                  written = true;
-                }
-              }
-            );
-          } catch {
-            failedRun = true;
-          }
-          if (live()) await this.hydrate();
-          return written ? "written" : failedRun ? "failed" : "none";
-        }
+        integrate: (id, signal) => this.integrateOne(id, signal, referenceGroups, live)
       };
       const result = await runResearchAll(ports, controller.signal);
       if (result.notStarted) new Notice(t("ui.research_all_not_started"));
@@ -23516,6 +23524,62 @@ export class VisualAgentMapView extends ItemView {
       return premiseLine(title, brief);
     }
     return "";
+  }
+  /** The final questions of the map this chain works on (see MapChatChainPorts.finalFacts); null when there is none. */
+  private chatFinalFacts(input: {
+    researched: ReadonlySet<string>;
+    created: readonly string[];
+    asked: boolean;
+  }): { due: boolean; leaves: boolean } | null {
+    const nodes = this.subtreePlanNodes();
+    const relations = this.basisRelations();
+    const questions = new Map(this.chatFinalQuestions().map(question => [question.id, question]));
+    let active = false;
+    let due = false;
+    let leaves = false;
+    for (const [id, question] of questions) {
+      const support = this.finalQuestionSupport(nodes, relations, id);
+      if (!input.asked && !input.created.includes(id) && ![...input.researched].some(other => support.has(other)))
+        continue;
+      active = true;
+      due = due || rollupOrder(nodes, relations, id, input.researched).length > 0;
+      leaves = leaves || question.unresearched.length > 0;
+    }
+    return active ? { due, leaves } : null;
+  }
+  /** The cards a roll-up integrates for every final question of the map: bottom-up, each question last, no card twice. */
+  private chatRollupPlan(changed: ReadonlySet<string>): { cards: { id: string; title: string }[]; finals: string[] } {
+    const nodes = this.subtreePlanNodes();
+    const relations = this.basisRelations();
+    const finals = this.chatFinalQuestions().map(question => question.id);
+    const ids: string[] = [];
+    for (const id of finals)
+      for (const other of rollupOrder(nodes, relations, id, changed)) if (!ids.includes(other)) ids.push(other);
+    return {
+      cards: ids.map(id => ({ id, title: this.notes.get(id)?.title ?? id })),
+      finals: finals.filter(id => ids.includes(id))
+    };
+  }
+  /** One card of the roll-up: skipped when it is gone, locked or busy; the map sources are read once per roll-up. */
+  private readonly rollupSources = new WeakMap<AbortSignal, Promise<ReferenceGroup[]>>();
+  private async chatRollupCard(id: string, signal: AbortSignal): Promise<"written" | "failed" | "none" | "skipped"> {
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (!node || this.aiLockReason("write", [id]) || this.topicChatBusy(node)) return "skipped";
+    let sources = this.rollupSources.get(signal);
+    if (!sources) {
+      sources = this.readMapSourceGroups(signal).catch(() => []);
+      this.rollupSources.set(signal, sources);
+    }
+    const referenceGroups = await sources;
+    if (signal.aborted) return "skipped";
+    const mapPath = this.path;
+    const mapId = this.map?.id;
+    return this.integrateOne(
+      id,
+      signal,
+      referenceGroups,
+      () => !this.closed && this.path === mapPath && this.map?.id === mapId
+    );
   }
   private chatFinalQuestions(): MapChatFinalQuestion[] {
     const nodes = this.subtreePlanNodes();
@@ -26447,6 +26511,14 @@ export class VisualAgentMapView extends ItemView {
       diagrams: () => this.plugin.settings.addDiagramsAfterResearch,
       lastRecord: () => this.chatLastRecord,
       stopResearch: key => this.plugin.expansionCoordinator.stop(key),
+      finalFacts: input => this.chatFinalFacts(input),
+      rollupPlan: changed => this.chatRollupPlan(changed),
+      rollupCard: (id, signal) => this.chatRollupCard(id, signal),
+      confirmUsage: run => this.plugin.confirmAiUsage(this.currentModelId(), run),
+      finalOpen: () => this.chatFinalQuestions().some(question => question.open),
+      refresh: async () => {
+        await this.hydrate();
+      },
       flushSteers: send => this.flushSteers(send),
       // Read at call time (a wrapped or replaced sendMapChat is used); the failure notice is the view's.
       send: (...args) => {
@@ -27962,6 +28034,7 @@ export class VisualAgentMapView extends ItemView {
             if (
               options.work &&
               outcome.status === "done" &&
+              !outcome.rollup &&
               resolved?.action.kind === "run_map_action" &&
               ["synthesize", "merge"].includes(resolved.action.action)
             )
@@ -28871,6 +28944,7 @@ export class VisualAgentMapView extends ItemView {
         if (work) {
           work.research.push(outcome);
           work.researchTargets += researchIds.length;
+          work.researchIds = [...(work.researchIds ?? []), ...researchIds];
           work.researchKeys.add(key);
         }
         return { status: "done" };
@@ -28961,8 +29035,19 @@ export class VisualAgentMapView extends ItemView {
         }
         return { status: "done", ...(allBasis ? { basis: allBasis } : {}) };
       }
-      case "synthesize":
-        return this.chatSynthesize(targets.length ? targets : this.chatTargetIds(selection.ids), message);
+      case "synthesize": {
+        const ids = targets.length ? targets : this.chatTargetIds(selection.ids);
+        // The final question alone: the chain integrates it, and what it rests on, when its work is done (it is waited for).
+        if (work && ids.length === 1 && this.isFinalQuestionId(ids[0])) {
+          if (
+            !this.basisNodes(ids[0]).some(card => this.subtreePlanNodes().some(n => n.id === card.id && n.researched))
+          )
+            return skipped("ui.map_chat_skip_no_children");
+          work.rollup = true;
+          return { status: "done", rollup: true };
+        }
+        return this.chatSynthesize(ids, message);
+      }
       case "merge": {
         const mergeIds = targets.length ? targets : this.chatTargetIds(selection.ids);
         if (!mergeIds.length) return skipped("ui.map_chat_skip_unavailable");

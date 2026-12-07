@@ -1541,6 +1541,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_chain_kind_research": "研究中",
   "ui.map_chat_chain_kind_expand": "展开中",
   "ui.map_chat_chain_kind_both": "研究与展开中",
+  "ui.map_chat_chain_kind_integrate": "整合中",
   "ui.map_chat_chain_wait_label_0_1_2": "{0} {1}／{2}",
   "ui.map_chat_chain_wait_tail": "完成后会自动接着做",
   "ui.map_chat_chain_wait_live_0": "{0}，完成后会自动接着做。",

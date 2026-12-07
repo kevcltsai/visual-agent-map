@@ -1634,6 +1634,7 @@ export const en = {
   "ui.map_chat_chain_kind_research": "Researching",
   "ui.map_chat_chain_kind_expand": "Expanding",
   "ui.map_chat_chain_kind_both": "Researching and expanding",
+  "ui.map_chat_chain_kind_integrate": "Integrating",
   "ui.map_chat_chain_wait_label_0_1_2": "{0} {1}/{2}",
   "ui.map_chat_chain_wait_tail": "It continues on its own when this is done",
   "ui.map_chat_chain_wait_live_0": "{0}. It continues on its own when this is done.",

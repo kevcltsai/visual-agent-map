@@ -1841,7 +1841,8 @@ export class BookPipelineRuns {
       order: string[],
       trial: string[],
       affected: string[]
-    ) => BookPipelineData
+    ) => BookPipelineData,
+    skipGone = false
   ): Promise<void> {
     const undone = new Set(edit.undone ?? []);
     const picked = new Set(ids);
@@ -1852,13 +1853,29 @@ export class BookPipelineRuns {
       parentId: id === drive.rootId ? null : bookParent(id),
       title: drive.cards.get(id)?.title ?? ""
     }));
-    const nodes = structureAfterUndo(
+    let nodes = structureAfterUndo(
       { rootId: drive.rootId, nodes: current },
       edit.before,
       edit.applied,
       picked,
       undone
     );
+    // A left-out card the owner deleted from the map meanwhile: a change of length goes on without it (undoing that card by itself is
+    // refused below).
+    const goneIds = new Set<string>();
+    if (skipGone) {
+      const inNow = new Set(order);
+      for (const n of nodes) if (!inNow.has(n.id) && data.leftOut?.[n.id] && !drive.parents.has(n.id)) goneIds.add(n.id);
+      if (goneIds.size) {
+        const upOf = new Map(nodes.map(n => [n.id, n.parentId]));
+        const alive = (id: string | null): string | null => {
+          let up = id;
+          for (let i = 0; up !== null && goneIds.has(up) && i < 64; i++) up = upOf.get(up) ?? null;
+          return up;
+        };
+        nodes = nodes.filter(n => !goneIds.has(n.id)).map(n => ({ ...n, parentId: alive(n.parentId) }));
+      }
+    }
     const nowIds = new Set(order);
     const newIds = new Set(nodes.map(n => n.id));
     const restored = nodes.map(n => n.id).filter(id => !nowIds.has(id));
@@ -1888,25 +1905,34 @@ export class BookPipelineRuns {
     const titleOf = new Map(nodes.map(n => [n.id, n.title]));
     // The cards whose own plan no longer fits: the put-back ones, the merge targets, those that changed between chapter and section.
     const affected = undoAffected(drive.rootId, current, nodes, edit.applied, picked);
-    const renamed = nodes.filter(n => nowIds.has(n.id) && drive.cards.get(n.id)?.title !== n.title);
+    // The title and note of each card now on the map, the left-out ones read from their notes: whichever differs from the title the
+    // undo works out is renamed (a card renamed first and left out later gets its first title back, and the other way round).
+    const here = new Map<string, { path: string; title: string }>();
+    const mapNodes = leftBack.size ? (await this.ports.readMap(drive.mapPath)).nodes : [];
+    for (const n of nodes) {
+      if (nowIds.has(n.id)) {
+        const own = drive.cards.get(n.id);
+        if (own) here.set(n.id, { path: own.path, title: own.title });
+      } else if (leftBack.has(n.id)) {
+        const path = mapNodes.find(node => node.id === n.id)?.path;
+        const title = path === undefined ? undefined : await this.ports.readCard(path).then(card => card.title, () => undefined);
+        if (path === undefined || title === undefined) throw new BookPipelineRunError("missing");
+        here.set(n.id, { path, title });
+      }
+    }
+    const renamed = nodes.filter(n => here.has(n.id) && here.get(n.id)?.title !== n.title);
     const parkedNow: Record<string, string> = {};
     let next: ((state: BookPipelineData) => BookPipelineData) | undefined;
     const work: StructureWork = {
       create: [],
       archive: dropped.map(id => ({ id, path: (drive.cards.get(id) as CardInfo).path })),
       restore: restored.filter(id => !leftBack.has(id)).map(id => ({ id, path: parkedAt[id] })),
-      rename: renamed.map(n => ({ id: n.id, path: (drive.cards.get(n.id) as CardInfo).path, title: n.title })),
+      rename: renamed.map(n => ({ id: n.id, path: (here.get(n.id) as { path: string }).path, title: n.title })),
       edit: (map, tools) => {
         const byId = new Map(map.nodes.map(node => [node.id, node]));
         const renamedIds = new Set(renamed.map(n => n.id));
-        const currentParent = new Map(current.map(n => [n.id, n.parentId]));
         const placed = nodes.map(item => {
-          if (leftBack.has(item.id)) {
-            const own = byId.get(item.id);
-            if (!own) throw new Error("card missing from the map");
-            return { ...own };
-          }
-          if (!nowIds.has(item.id))
+          if (!nowIds.has(item.id) && !leftBack.has(item.id))
             return {
               id: item.id,
               path: tools.pathOf(parkedAt[item.id]),
@@ -1917,10 +1943,11 @@ export class BookPipelineRuns {
             };
           const own = byId.get(item.id);
           if (!own) throw new Error("card missing from the map");
-          // A card the undo did not move keeps its own parent on the map (it may hang under a card that is not in the book).
+          // A card now under the parent it should have keeps its own parent on the map (it may hang under a card that is not in the
+          // book, and is read under the nearest one that is); otherwise it goes to the parent the undo worked out, left-out cards too.
           return {
             ...own,
-            parentId: item.parentId === currentParent.get(item.id) ? own.parentId : item.parentId,
+            parentId: item.parentId === bookParent(item.id) ? own.parentId : item.parentId,
             ...(renamedIds.has(item.id) ? { path: tools.pathOf(own.path) } : {})
           };
         });
@@ -1963,7 +1990,7 @@ export class BookPipelineRuns {
           const kept = Object.fromEntries(Object.entries(parkedAt).filter(([id]) => !restored.includes(id)));
           const noLeft = { ...state };
           delete noLeft.leftOut;
-          const stay = Object.entries(state.leftOut ?? {}).filter(([id]) => !leftBack.has(id));
+          const stay = Object.entries(state.leftOut ?? {}).filter(([id]) => !leftBack.has(id) && !goneIds.has(id));
           const leftNext = stay.length ? Object.fromEntries(stay) : undefined;
           const moved: BookPipelineData = {
             ...noLeft,
@@ -2054,8 +2081,13 @@ export class BookPipelineRuns {
             : [];
         if (edit && ids.length) {
           if (!this.ports.editBookStructure) throw new BookPipelineRunError("missing");
-          await this.undoOps(drive, data, edit, ids, (state, now, order, trial) =>
-            room(relengthAtReview(state, now, plan, order, trial, ids))
+          await this.undoOps(
+            drive,
+            data,
+            edit,
+            ids,
+            (state, now, order, trial) => room(relengthAtReview(state, now, plan, order, trial, ids)),
+            true
           );
         } else {
           await drive.store.commit(state => ({

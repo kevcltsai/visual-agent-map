@@ -7860,3 +7860,100 @@ test('B1 in chat, a chapter added and removed in one go leaves no saved op', asy
   await assertNoPhantom(r);
   assert.equal(((await r.state()).structureEdit?.applied ?? []).length, 0, 'nothing is saved: the batch cancelled itself out');
 });
+
+const undoAll = async r => { assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, 'all')), undefined, 'undo all is accepted'); await untilQuiet(r); };
+const undoOne = async (r, id) => { assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, [id])), undefined, `undo ${id} is accepted`); await untilQuiet(r); };
+const titleOfCard = async (r, i) => (await r.repo.readNote((await mapNow(r)).nodes.find(n => n.id === r.nodes[i].id).path)).title;
+
+test('R1 B2 a section moved to another chapter and taken out of the book later goes back to its first chapter when both are undone', async () => {
+  const { r } = await lengthRig(TREE, 600);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const before = await shapeOf(r); const n = i => r.nodes[i].id;
+  same((await chatEdit(r, [{ id: 'chat-1-0', kind: 'move', card: n(2), parent: n(4), reason: '' }])).applied, ['chat-1-0']);
+  same((await chatEdit(r, [{ id: 'chat-2-0', kind: 'remove', card: n(2), reason: '' }])).applied, ['chat-2-0']);
+  await undoAll(r);
+  same(await shapeOf(r), before, 'parent and place as before the two changes');
+  same((await r.state()).structureEdit.undone.slice().sort(), ['chat-1-0', 'chat-2-0']);
+});
+
+test('R1 B2 the same, one op at a time and in either order', async () => {
+  for (const order of [['chat-2-0', 'chat-1-0'], ['chat-1-0', 'chat-2-0']]) {
+    const { r } = await lengthRig(TREE, 600);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const before = await shapeOf(r); const n = i => r.nodes[i].id;
+    await chatEdit(r, [{ id: 'chat-1-0', kind: 'move', card: n(2), parent: n(4), reason: '' }]);
+    await chatEdit(r, [{ id: 'chat-2-0', kind: 'remove', card: n(2), reason: '' }]);
+    await undoOne(r, order[0]);
+    if (order[0] === 'chat-2-0') assert.equal((await shapeOf(r)).parents[n(2)], n(4), 'only the remove is undone: the card is back, still in the second chapter');
+    await undoOne(r, order[1]).catch(() => undefined);
+    same(await shapeOf(r), before, order.join(' then '));
+  }
+});
+
+test('R1 B2 a card renamed and taken out of the book later gets its first title back, in either order', async () => {
+  for (const order of [['chat-2-0', 'chat-1-0'], ['chat-1-0']]) {
+    const { r } = await lengthRig(TREE, 600);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const n = i => r.nodes[i].id;
+    await chatEdit(r, [{ id: 'chat-1-0', kind: 'rename', card: n(2), title: 'NewName', reason: '' }]);
+    await chatEdit(r, [{ id: 'chat-2-0', kind: 'remove', card: n(2), reason: '' }]);
+    assert.equal(await titleOfCard(r, 2), 'NewName');
+    await undoOne(r, order[0]);
+    assert.equal(await titleOfCard(r, 2), order.length === 2 ? 'NewName' : 'Card2', 'only the remove undone: the new title stays');
+    if (order[1]) await undoOne(r, order[1]);
+    assert.equal(await titleOfCard(r, 2), 'Card2', order.join(' then '));
+    assert.equal((await r.state()).chapters[n(2)].title, 'Card2');
+  }
+});
+
+test('R1 B2 a card renamed and removed in one batch: undoing the remove alone brings the new title, undoing all the old one', async () => {
+  const { r } = await lengthRig(TREE, 600);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const n = i => r.nodes[i].id;
+  await chatEdit(r, [{ id: 'chat-1-0', kind: 'rename', card: n(2), title: 'NewName', reason: '' }, { id: 'chat-1-1', kind: 'remove', card: n(2), reason: '' }]);
+  await undoOne(r, 'chat-1-1');
+  assert.equal(await titleOfCard(r, 2), 'NewName');
+  await undoOne(r, 'chat-1-0');
+  assert.equal(await titleOfCard(r, 2), 'Card2');
+});
+
+test('R1 M5 a left-out card the owner deleted from the map does not block a change of length; undoing that card alone is still refused', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s = await r.state(); const map = await mapNow(r);
+  const gone = Object.keys(s.leftOut).find(id => !map.nodes.some(n => n.parentId === id) && s.structureEdit.applied.some(a => a.op.kind === 'remove' && a.op.card === id));
+  assert.ok(gone, 'a left-out leaf');
+  await r.repo.updateMap(r.mapPath, d => { d.nodes = d.nodes.filter(n => n.id !== gone); });
+  const opId = s.structureEdit.applied.find(a => a.op.card === gone).id;
+  const before = JSON.stringify((await r.state()).order);
+  assert.equal(await codeOf(r.runs.undoStructureEdit(r.mapPath, [opId])), 'missing');
+  assert.equal(JSON.stringify((await r.state()).order), before, 'the refusal wrote nothing');
+  await lengthWorks(r, 180);
+  const now = await r.state();
+  assert.ok(!now.order.includes(gone) && !(now.leftOut ?? {})[gone], 'the deleted card is nowhere in the run');
+  assert.ok(now.order.length > s.order.length, 'the other left-out cards came back');
+  same(mapDifference(now, bookReadingOrder(await mapNow(r))), { added: [], missing: [] });
+});
+
+test('R1 M8 an older run whose parked note is gone: the undo is refused as missing and nothing is written', async () => {
+  const old = await structureRig(() => []);
+  await old.r.runs.start(old.r.mapPath); await settle();
+  const b = old.r.nodes[2];
+  const nodesBefore = (await mapNow(old.r)).nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null, title: TITLES[old.r.nodes.findIndex(x => x.id === n.id)] }));
+  // The run as an earlier version wrote it: card B removed from the map and parked in Archive (`structureEdit.archived`), the note gone since.
+  await old.r.repo.updateMap(old.r.mapPath, d => {
+    d.nodes = d.nodes.filter(n => n.id !== b.id);
+    const bp = d.bookPipeline; bp.order = bp.order.filter(id => id !== b.id); bp.accepted = [...bp.order]; delete bp.chapters[b.id];
+    bp.structureEdit = { runId: bp.runId, rejected: [], before: { rootId: old.r.nodes[0].id, nodes: nodesBefore }, applied: [{ id: 'o1', op: { id: 'o1', kind: 'remove', card: b.id, reason: 'x' }, before: { parent: old.r.nodes[0].id, after: old.r.nodes[1].id, title: 'SecretTitleB' } }], archived: { [b.id]: 'Nowhere/Archive/gone.md' } };
+  });
+  const stateBefore = JSON.stringify(await old.r.state()); const mapBefore = JSON.stringify(await mapNow(old.r));
+  assert.equal(await codeOf(newRunner(old.r).undoStructureEdit(old.r.mapPath, 'all')), 'missing');
+  // The only trace of the refusal is the gate's own diagnostic line.
+  const after = JSON.parse(JSON.stringify(await old.r.state()));
+  assert.match(after.gateTrace.join('\n'), /undoStructure refused:missing/);
+  delete after.gateTrace;
+  assert.deepEqual(after, JSON.parse(stateBefore), 'the run is as it was');
+  const mapAfter = JSON.parse(JSON.stringify(await mapNow(old.r))); delete mapAfter.bookPipeline.gateTrace;
+  const mapWas = JSON.parse(mapBefore); delete mapWas.bookPipeline.gateTrace;
+  assert.deepEqual(mapAfter, mapWas, 'the map is as it was');
+});

@@ -55,6 +55,7 @@ export function contextTokens(
     | "sourceContext"
     | "anchorContext"
     | "planBrief"
+    | "lookup"
   >
 ): number {
   return [
@@ -67,7 +68,8 @@ export function contextTokens(
     context.workingFindings,
     context.sourceContext,
     context.anchorContext,
-    context.planBrief
+    context.planBrief,
+    context.lookup?.text
   ].reduce((sum, value) => sum + sourceBudgetTokens(value), 0);
 }
 
@@ -155,7 +157,9 @@ export function buildPreparedTaskContext(
     sourceContext: sourceBudgetTokens(context.sourceContext),
     anchorContext: sourceBudgetTokens(context.anchorContext),
     // Counted, never in `optional`: the division of labour is not cut to make room.
-    planBrief: sourceBudgetTokens(context.planBrief)
+    planBrief: sourceBudgetTokens(context.planBrief),
+    // Counted, never cut either: a look-up that does not fit makes the request refuse (the caller falls back).
+    lookup: sourceBudgetTokens(context.lookup?.text)
   };
   const estimatedInputTokens = [
     contextBreakdown.task,
@@ -166,7 +170,8 @@ export function buildPreparedTaskContext(
     contextBreakdown.workingFindings,
     contextBreakdown.sourceContext,
     contextBreakdown.anchorContext,
-    contextBreakdown.planBrief
+    contextBreakdown.planBrief,
+    contextBreakdown.lookup
   ].reduce((sum, count) => sum + count, 0);
   return {
     context,

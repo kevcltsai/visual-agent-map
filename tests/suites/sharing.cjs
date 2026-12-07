@@ -1272,9 +1272,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for release |UNRELEASED CANDIDATE )[^\n]*<\/p>/, '<p>SOURCE</p>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
-    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering).
-    assert.equal(hashOf([]), '275489b5da9a6dfe0b465dc8e0d9af27ae6721cb5fb411418ac24c436fcb73cf');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'cdafaf05d3f5180e619722f993a285e23014cea93fe066e00255acf9feae65ca');
+    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19.
+    assert.equal(hashOf([]), '6a06e535cc215f855cfb838dcb65e878b4bd7f444a84c59b10299e486b1048fc');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '3947cc339202be22b8a404950889305e885bf951e99181cbae3172848fc3d96f');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

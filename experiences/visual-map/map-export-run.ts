@@ -351,7 +351,12 @@ export async function collectExportScene(
     edges.push({
       d,
       stroke,
-      ...((el.getAttribute("class") ?? "").split(/\s+/).includes("vam-text-link") ? { dashed: true } : {}),
+      // A text block's link and the line from a picture to a part of its root without an anchor are drawn dashed.
+      ...((el.getAttribute("class") ?? "")
+        .split(/\s+/)
+        .some(name => name === "vam-text-link" || name === "vam-image-part-line")
+        ? { dashed: true }
+        : {}),
       ...((el.getAttribute("data-line-thick") ?? null) !== null
         ? { width: parseFloat(style.strokeWidth) > 0 ? parseFloat(style.strokeWidth) : 4 }
         : {})

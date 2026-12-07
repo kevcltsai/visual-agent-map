@@ -201,6 +201,8 @@ export interface ShareImagePayload {
   note?: string;
   /** Optional (share-complete): `true` for a free picture (a plain image of the map, not an annotated one); the viewer draws it without the annotation bar. */
   free?: true;
+  /** Optional: the id of the topic in `nodes` that stands for this picture (the picture's root, a title bar on its top edge). Written only when that topic is in the file; the viewer checks it again. */
+  topic?: string;
   anchors: ShareAnchorPayload[];
   /** anchor -> topic relations (either direction in the map). `kind` and `description` are optional (share-complete), plain text only; the viewer checks `kind` again. */
   links?: Array<{ anchor: string; topic: string; ring?: true; kind?: ShareRelationKind; description?: string }>;
@@ -470,6 +472,7 @@ function shareImages(
 ): ShareImagePayload[] {
   const out: ShareImagePayload[] = [];
   const seen = new Set<string>();
+  const rooted = new Set<string>();
   for (const item of map.canvasItems ?? []) {
     const raw = item as unknown as Record<string, unknown>;
     if (
@@ -496,6 +499,16 @@ function shareImages(
     if (asset && assets[asset]) image.asset = asset;
     const note = typeof raw.note === "string" ? optionalText(plain(raw.note)) : undefined;
     if (note) image.note = note;
+    // A picture's root topic travels only when that topic is in the file and no earlier picture already has it.
+    if (
+      raw.kind === "annotated-image" &&
+      typeof raw.topicId === "string" &&
+      nodeIds.has(raw.topicId) &&
+      !rooted.has(raw.topicId)
+    ) {
+      rooted.add(raw.topicId);
+      image.topic = raw.topicId;
+    }
     const anchorIds = new Set<string>();
     for (const entry of Array.isArray(raw.anchors) ? raw.anchors : []) {
       const anchor = entry as { id?: unknown; at?: { kind?: unknown; x?: unknown; y?: unknown }; note?: unknown };

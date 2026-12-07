@@ -110,3 +110,40 @@ test('P6 A15 share payload: ring relations travel as ring links on the image, an
   const text = share.serializeShareJson(share.buildSharePayload(ringMap(true), notesById, options));
   for (const word of ['canvasItems', 'Pics/', '"path"', '"kind":"image"', '"kind":"annotated-image"']) assert.equal(text.includes(word), false, word);
 });
+
+// Image root (A3): the share payload names the topic that stands for the picture (`topic`), only when that topic is in the share.
+const rootOptions = { includeDetail: true, includeImages: true, language: 'en', vamVersion: '0.31.0', exportedAt: '2026-11-05T00:00:00.000Z', assets: {} };
+const rootNotes = { r: { title: 'Root' }, c: { title: 'Kid' }, d: { title: 'Kid 2' } };
+const rootMap = items => ({ id: 'map-x', title: 'Plan', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, topicRelations: [], canvasItems: items });
+const picture = (id, extra = {}) => ({ id, kind: 'annotated-image', path: `Pics/${id}.png`, x: 500, y: 0, w: 200, h: 100, anchors: [], ...extra });
+const topicsOf = items => plain(share.buildSharePayload(rootMap(items), rootNotes, rootOptions).images).map(image => image.topic);
+
+test('image root share payload: topic is written only for a topic that is in the share, and only on the first picture that names it', () => {
+  assert.deepEqual(topicsOf([picture('p1', { topicId: 'r' })]), ['r']);
+  assert.deepEqual(topicsOf([picture('p1', { topicId: 'ghost' })]), [undefined], 'a topic that is not in the share is not written');
+  assert.deepEqual(topicsOf([picture('p1', { topicId: 'r' }), picture('p2', { topicId: 'r' }), picture('p3', { topicId: 'c' })]), ['r', undefined, 'c'], 'a second picture naming the same topic does not get it');
+  const text = share.serializeShareJson(share.buildSharePayload(rootMap([picture('p1', { topicId: 'ghost' })]), rootNotes, rootOptions));
+  assert.equal(text.includes('ghost'), false);
+});
+
+test('image root share payload: a map without topicId gives the same bytes as before the field existed', () => {
+  const items = [picture('p1', { note: 'n', anchors: [{ id: 'a1', at: { kind: 'image-2d', x: 0.5, y: 0.5 } }], relations: [{ kind: 'related', from: 'a1', to: 'c' }] })];
+  const text = share.serializeShareJson(share.buildSharePayload(rootMap(items), rootNotes, rootOptions));
+  assert.deepEqual(JSON.parse(text).images.map(image => 'topic' in image), [false]);
+  // The only difference a topicId makes is the one `topic` field.
+  const rooted = share.serializeShareJson(share.buildSharePayload(rootMap([{ ...items[0], topicId: 'r' }]), rootNotes, rootOptions));
+  assert.equal(rooted.replace(',"topic":"r"', ''), text);
+});
+
+test('image root share payload and page: the text of the root note\'s Prompt section is in neither, as for every other note', () => {
+  const { section } = load('core/repository-note-body.ts', { obsidian });
+  const { renderShareHtml } = load('experiences/sharing/share-html.ts', { obsidian });
+  const { shareViewerUiFor } = load('experiences/sharing/share-viewer-text.ts', { obsidian });
+  const body = '## Current Summary\n\nroot summary\n\n## Detail\n\nroot detail\n\n## Prompt\n\nROOT-PROMPT-SECRET the owner purpose\n';
+  const notesById = { ...rootNotes, r: { title: 'Root', detailHtml: `<p>${section(body, 'Detail').replace(/^#.*\n+/, '')}</p>` } };
+  const payload = share.buildSharePayload(rootMap([picture('p1', { topicId: 'r' })]), notesById, rootOptions);
+  const json = share.serializeShareJson(payload);
+  assert.ok(json.includes('root detail'), 'the root note\'s detail travels');
+  assert.equal(json.includes('ROOT-PROMPT-SECRET'), false);
+  assert.equal(renderShareHtml(payload, shareViewerUiFor('en')).includes('ROOT-PROMPT-SECRET'), false);
+});

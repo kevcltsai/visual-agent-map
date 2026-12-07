@@ -649,6 +649,31 @@ test('annotated image (P3a): exported as a plain picture, with no title bar, pil
   assert.doesNotMatch(svg, /SECRET|Annotated image|map-pin/);
 });
 
+test('image root: the bar at the picture\'s full width, the picture and the dashed line to a part lie inside the exported area, and the part line is drawn dashed', async () => {
+  const h = await harness();
+  const root = h.view.cardEls.get(h.root.id);
+  Object.assign(root, { offsetLeft: 500, offsetTop: 356, offsetWidth: 720, offsetHeight: 44 });
+  const part = h.view.cardEls.get(h.child.id);
+  Object.assign(part, { offsetLeft: 700, offsetTop: 1000, offsetWidth: 280, offsetHeight: 60 });
+  h.view.map.canvasItems = [{ id: 'ai1', kind: 'annotated-image', path: `${MEDIA}/free.png`, x: 500, y: 400, w: 720, h: 480, topicId: h.root.id, anchors: [] }];
+  const dashed = element('path');
+  dashed.tagName = 'path'; dashed.attrs = { d: 'M 860 880 L 840 1000', class: 'vam-edge vam-image-part-line' };
+  dashed.getAttribute = n => dashed.attrs[n] ?? null; dashed.computed = style({ stroke: 'rgb(100, 100, 100)', display: 'inline' });
+  dashed.getBBox = () => ({ x: 840, y: 880, width: 20, height: 120 });
+  h.view.edgesEl.children.push(dashed);
+  const { scene } = await h.view.collectExportScene(() => true);
+  const inside = (x, y) => x >= scene.x && x <= scene.x + scene.width && y >= scene.y && y <= scene.y + scene.height;
+  const bar = scene.cards.find(c => c.title.join('') === 'Root');
+  assert.deepEqual([bar.x, bar.w, bar.h, bar.y + bar.h], [500, 720, 44, 400], 'the bar is as wide as the picture and stands on its top edge');
+  for (const [x, y] of [[500, 356], [1220, 356], [500, 880], [1220, 880], [860, 880], [840, 1000], [980, 1060]]) assert.ok(inside(x, y), `(${x}, ${y}) is inside the exported area`);
+  assert.deepEqual([scene.images.find(i => i.w === 720).x, scene.images.find(i => i.w === 720).y], [500, 400]);
+  const line = scene.edges.find(e => e.d === 'M 860 880 L 840 1000');
+  assert.ok(line, 'the part line is exported');
+  assert.equal(line.dashed, true);
+  assert.match(ex.buildMapSvg(scene), /d="M 860 880 L 840 1000" fill="none"[^>]*stroke-dasharray="5 4"/);
+  assert.equal(scene.edges.filter(e => e.dashed).length, 1, 'the ordinary lines stay solid');
+});
+
 test('default attachment setting (vault root): saving to the Vault writes into the map folder\'s Attachments, a second save gets " 1"', async () => {
   const h = await harness({ attachmentSetting: '' });
   const folder = `${TOPICS}/map-x/Attachments`;

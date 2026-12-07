@@ -533,11 +533,17 @@ test('allowed: a number fix, a link to the card that owns the figure, a kept foo
 });
 
 test('regex: a long run of list or quote marks is scanned in linear time and fences are still seen after the same prefixes', () => {
-  for (const line of ['- '.repeat(40) + 'x', '> '.repeat(40) + 'x', '1. '.repeat(40) + 'x', '-\t'.repeat(40) + 'x']) {
-    const started = Date.now();
-    S.scanProofText(`${line}\n\ntext`);
-    S.proofShownDetail(`### Core\n\n${line}\n\n### Sources\n\n[^1]: a`);
-    assert.ok(Date.now() - started < 500, `slow: ${line.slice(0, 6)}`);
+  // Exponential backtracking would make the long line millions of times slower than the short one; linear is a few times.
+  const spent = text => {
+    const begun = performance.now();
+    S.scanProofText(`${text}\n\ntext`);
+    S.proofShownDetail(`### Core\n\n${text}\n\n### Sources\n\n[^1]: a`);
+    return performance.now() - begun;
+  };
+  for (const mark of ['- ', '> ', '1. ', '-\t']) {
+    const base = spent(mark.repeat(8) + 'x');
+    const long = spent(mark.repeat(40) + 'x');
+    assert.ok(long <= (base + 1) * 200, `slow: ${JSON.stringify(mark)}`);
   }
   for (const prefix of ['', '> ', '- ', '  - ', '1. ', '> - ', '>> ', '- > ', '1) > - ']) {
     const scan = S.scanProofText(`${prefix}\`\`\`\ncode 12\n${prefix}\`\`\`\nplain`);

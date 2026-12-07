@@ -2758,26 +2758,3 @@ test('length block owner length: a late answer of a replaced read or a dropped c
   assert.match(view_ts, /this\.path = "";[^}]*this\.dropBookOwnerLength\(\)/, 'a deleted map drops it');
 });
 
-test('change length in the view: closing the dialog returns the keyboard to the button; the confirmation runs the runner first, then the note, once', async () => {
-  const g = await lengthRig();
-  const log = [];
-  let modal;
-  g.view.openMapModal = m => { modal = m; m.open(); };
-  g.plugin.changeBookLength = async (p, minutes) => { log.push(['runner', p, minutes]); };
-  g.plugin.repo.writeBookReadingMinutes = async (p, minutes) => { log.push(['note', minutes]); };
-  g.view.openBookLengthChange(MAP);
-  assert.ok(modal, 'the dialog opens');
-  modal.close();
-  await new Promise(resolve => setTimeout(resolve, 5));
-  assert.equal(g.view.bookBarFocus, 'length-change', 'cancel: the keyboard goes back to the button');
-  assert.deepEqual(log, [], 'cancel sends nothing');
-  g.view.bookBarFocus = null;
-  g.view.openBookLengthChange(MAP);
-  const press = (cls) => dom.find(modal.modalEl, i => i.tag === 'button' && (i.cls ?? '').split(/\s+/).includes(cls)).listeners.click[0]({ stopPropagation() {} });
-  const radio = dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio' && i.attrs.value === '180')[0];
-  radio.checked = true; radio.listeners.change[0]({ target: radio });
-  press('vam-book-len-next'); press('vam-book-len-redo'); press('vam-book-len-redo');
-  await new Promise(resolve => setTimeout(resolve, 5));
-  assert.equal(JSON.stringify(log), JSON.stringify([['runner', MAP, 180], ['note', 180]]), 'runner first, then the note, once');
-  assert.equal(g.view.bookBarFocus, 'length-change');
-});

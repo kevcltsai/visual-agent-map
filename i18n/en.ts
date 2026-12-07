@@ -3735,7 +3735,7 @@ export const en = {
   "ui.book_settings_view_reading": "Reading time",
   "ui.book_settings_view_reading_value_0": "At most about {0} minutes",
   "ui.book_settings_view_hint_length":
-    'To change them, press Stop first, then tell the chief editor. To change the length, press "Change length" at the plan gate.',
+    'To change them, press Stop first, then tell the chief editor. To change the length, press Stop first, then press "Change settings and start over" and pick the time.',
   "ui.book_progress_step_images": "Pictures",
   "ui.book_stage_planning": "Planning",
   "ui.book_stage_images": "Finding pictures",
@@ -3907,7 +3907,6 @@ export const en = {
   "ui.book_len_line_0_1_2_3": "Kept {0} · merged {1} · left out {2} · up to about {3} min",
   "ui.book_len_show": "Details ▸",
   "ui.book_len_hide": "Hide ▾",
-  "ui.book_len_change": "Change length",
   "ui.book_len_kept": "Kept",
   "ui.book_len_merged": "Merged",
   "ui.book_len_left": "Not in this book (the cards stay on the map)",
@@ -3922,14 +3921,6 @@ export const en = {
   "ui.book_len_why_fit_section": "Left out to fit the length you chose",
   "ui.book_len_why_fit_chapter": "Left out to fit the length you chose",
   "ui.book_len_thin_0_1": "You chose {0}; the content of this map is enough for about {1}, so the book will be shorter",
-  "ui.book_len_change_title": "Change length",
-  "ui.book_len_next": "Next",
-  "ui.book_len_back": "Back",
-  "ui.book_len_redo": "Redo the plan",
-  "ui.book_len_confirm_0":
-    "Changing to {0} redoes the plan: the whole-book plan and every card's plan are made again, and edits you made to the plan text are rewritten. The settings you typed and chapters you edited by hand stay.",
-  "ui.book_len_note_failed":
-    "The plan was redone for the new length, but the root topic's reading time could not be saved. Check it again before you restart this book.",
   "ui.book_bar_read_time_0": "Reads in about {0} min",
   "ui.book_bar_plan_go": "Direction is right, start writing",
   "ui.book_bar_ai_0_1": "AI fixing {0} · still open {1}",

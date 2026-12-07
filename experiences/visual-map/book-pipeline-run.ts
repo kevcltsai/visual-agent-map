@@ -139,8 +139,6 @@ import {
   backToPlan,
   undoStructure,
   restructureAtReview,
-  relengthAtReview,
-  atPlanReview,
   samePlanReview,
   stopRun,
   failRun,
@@ -285,7 +283,6 @@ import { translate, type ContentLanguage } from "../../i18n";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
 import {
   effectiveCeilings,
-  clampReadingMinutes,
   fitToLength,
   lengthShapeOf,
   lengthTotal,
@@ -1868,23 +1865,14 @@ export class BookPipelineRuns {
   }
 
   /**
-   * The one undo transaction, for the owner's 還原 and for a change of length: puts the cards of the undone ops back (`ids` is already
-   * closed over their dependants), then commits the run state `finish` makes (the plain undo: back to planning, the touched cards planned
-   * again). `finish` gets the state with the new order and trial.
+   * The one undo transaction, for the owner's 還原: puts the cards of the undone ops back (`ids` is already closed over their
+   * dependants), then commits the plain undo (back to planning, the touched cards planned again).
    */
   private async undoOps(
     drive: Drive,
     data: BookPipelineData,
     edit: StructureEditState,
-    ids: readonly string[],
-    finish?: (
-      state: BookPipelineData,
-      now: string,
-      order: string[],
-      trial: string[],
-      affected: string[]
-    ) => BookPipelineData,
-    skipGone = false
+    ids: readonly string[]
   ): Promise<void> {
     const undone = new Set(edit.undone ?? []);
     const picked = new Set(ids);
@@ -1896,23 +1884,6 @@ export class BookPipelineRuns {
       title: drive.cards.get(id)?.title ?? ""
     }));
     let nodes = structureAfterUndo({ rootId: drive.rootId, nodes: current }, edit.before, edit.applied, picked, undone);
-    // A left-out card the owner deleted from the map meanwhile: a change of length goes on without it (undoing that card by itself is
-    // refused below).
-    const goneIds = new Set<string>();
-    if (skipGone) {
-      const inNow = new Set(order);
-      for (const n of nodes)
-        if (!inNow.has(n.id) && data.leftOut?.[n.id] && !drive.parents.has(n.id)) goneIds.add(n.id);
-      if (goneIds.size) {
-        const upOf = new Map(nodes.map(n => [n.id, n.parentId]));
-        const alive = (id: string | null): string | null => {
-          let up = id;
-          for (let i = 0; up !== null && goneIds.has(up) && i < 64; i++) up = upOf.get(up) ?? null;
-          return up;
-        };
-        nodes = nodes.filter(n => !goneIds.has(n.id)).map(n => ({ ...n, parentId: alive(n.parentId) }));
-      }
-    }
     const nowIds = new Set(order);
     const newIds = new Set(nodes.map(n => n.id));
     const restored = nodes.map(n => n.id).filter(id => !nowIds.has(id));
@@ -2043,7 +2014,7 @@ export class BookPipelineRuns {
           const kept = Object.fromEntries(Object.entries(parkedAt).filter(([id]) => !restored.includes(id)));
           const noLeft = { ...state };
           delete noLeft.leftOut;
-          const stay = Object.entries(state.leftOut ?? {}).filter(([id]) => !leftBack.has(id) && !goneIds.has(id));
+          const stay = Object.entries(state.leftOut ?? {}).filter(([id]) => !leftBack.has(id));
           const leftNext = stay.length ? Object.fromEntries(stay) : undefined;
           const moved: BookPipelineData = {
             ...noLeft,
@@ -2054,13 +2025,11 @@ export class BookPipelineRuns {
             structureEdit: { ...(state.structureEdit as StructureEditState), archived: { ...kept, ...parkedNow } },
             ...(leftNext ? { leftOut: leftNext } : {})
           };
-          return finish
-            ? finish(moved, this.ports.now(), reading, trial, [...affected])
-            : this.roomForCards(
-                undoStructure(moved, [...ids], this.ports.now(), [...affected]),
-                drive.mapPath,
-                reading.length
-              );
+          return this.roomForCards(
+            undoStructure(moved, [...ids], this.ports.now(), [...affected]),
+            drive.mapPath,
+            reading.length
+          );
         };
         const keptTrace = (map.bookPipeline as { gateTrace?: string[] } | undefined)?.gateTrace;
         const made = next(drive.store.state);
@@ -2084,71 +2053,6 @@ export class BookPipelineRuns {
     for (const id of effectiveOrder(drive.store.state))
       if (id !== drive.rootId && !affected.has(id)) drive.planSkipped.add(id);
     this.log(drive, "gate1", "-", "plan", `undo_structure:${ids.length}`);
-  }
-
-  /**
-   * At the plan review: the owner picked another reading time (held to 10 minutes - 10 hours; the same time as now changes nothing).
-   * One undo transaction first puts back what the editor and the program left out (their remove and merge ops, and whatever later ops
-   * lean on them; the owner's own chat changes stay unless they do), then the run goes back to planning with the plan review kept: the
-   * whole-book plan (with its editor pass and the fit to the new length) and every card plan are made again, and the round rises so a
-   * result of the old round is dropped. Owner-typed settings and hand-edited chapters are not touched. Resolves as soon as the change is
-   * written; the redo goes on in the background. The root note's `book-reading-minutes` is the caller's to write once this resolves
-   * (a refusal leaves it as it was). Refused "not_gate1" outside a running plan review or for a run without a length plan, "busy" while a
-   * drive of the map runs, "empty" for a number that is not one.
-   */
-  async changeLengthAtReview(mapPath: string, minutes: number): Promise<void> {
-    return this.gateEnter(
-      "changeLength",
-      mapPath,
-      async drive => {
-        if (!Number.isFinite(minutes)) throw new BookPipelineRunError("empty");
-        const data = await this.openSaved(drive, mapPath);
-        const old = data.lengthPlan;
-        if (!atPlanReview(data) || !old) throw new BookPipelineRunError("not_gate1");
-        const asked = clampReadingMinutes(minutes);
-        if (asked === old.minutes) return;
-        // The new time makes a new plan: the weights and the planned time of the old one are forgotten (the editor judges again).
-        const plan = { minutes: asked, unit: old.unit, total: lengthTotal(asked, old.unit), weights: {} };
-        const cards = new Set([...(data.accepted ?? []), ...data.order]).size;
-        // The redo and the longer book need calls the short one's cap did not hold.
-        const room = (state: BookPipelineData): BookPipelineData =>
-          this.roomForCards(state, mapPath, plannedCards(plan.total, cards, plan.unit));
-        const edit = data.structureEdit;
-        const undone = new Set(edit?.undone ?? []);
-        const program = (edit?.applied ?? []).filter(
-          a => !a.id.startsWith("chat-") && !undone.has(a.id) && a.op.kind !== "add"
-        );
-        // What the owner changed in chat stays: a cut that could only be undone together with such a change stays cut.
-        const ids = edit
-          ? [
-              ...new Set(
-                program.flatMap(a => {
-                  const all = [...undoClosure(edit.applied, [a.id], edit.before.rootId)].filter(id => !undone.has(id));
-                  return all.some(id => id.startsWith("chat-")) ? [] : all;
-                })
-              )
-            ]
-          : [];
-        if (edit && ids.length) {
-          if (!this.ports.editBookStructure) throw new BookPipelineRunError("missing");
-          await this.undoOps(
-            drive,
-            data,
-            edit,
-            ids,
-            (state, now, order, trial) => room(relengthAtReview(state, now, plan, order, trial, ids)),
-            true
-          );
-        } else {
-          await drive.store.commit(state => ({
-            state: room(relengthAtReview(state, this.ports.now(), plan, effectiveOrder(state), state.trial)),
-            accepted: true
-          }));
-        }
-        this.log(drive, "gate1", "-", "plan", `change_length:${asked}`);
-      },
-      true
-    );
   }
 
   /**

@@ -37,7 +37,6 @@ import {
 } from "../../core/book-pipeline/estimate";
 import { syncModelSelect } from "../../core/model-discovery";
 import { BOOK_POOL } from "./book-pipeline-run";
-import { readingWords } from "./book-pipeline-ui";
 import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
 import {
   EDIT_MESSAGE_CHARS,
@@ -165,76 +164,6 @@ export function renderReadingChoice(
     select,
     focus: () => (Array.from(radios.values()).find(r => r.radio.checked)?.radio ?? input).focus()
   };
-}
-
-/**
- * "Change length" at the plan gate: the same reading-time choice as the start card, then one confirmation that says the plan is redone
- * and edits to the plan's text are rewritten. Only the confirmation's button calls `onConfirm` (once); closing any other way
- * calls nothing. `onClosed` runs on every close, so the caller can give the keyboard back to the bar.
- */
-export class BookChangeLengthModal extends Modal {
-  private minutes: number;
-  private confirming = false;
-  private submitted = false;
-  private actionsEl: HTMLElement | null = null;
-  constructor(
-    app: App,
-    private readonly current: number,
-    private readonly onConfirm: (minutes: number) => void,
-    private readonly onClosed: () => void
-  ) {
-    super(app);
-    this.minutes = clampReadingMinutes(current);
-  }
-  onOpen(): void {
-    this.titleEl.setText(t("ui.book_len_change_title"));
-    this.actionsEl = modalActions(this);
-    this.render();
-  }
-  private render(): void {
-    const body = this.contentEl;
-    body.empty();
-    const actions = this.actionsEl;
-    if (!actions) return;
-    actions.empty();
-    if (!this.confirming) {
-      const choice = renderReadingChoice(body, this.minutes, minutes => {
-        this.minutes = minutes;
-        next.disabled = minutes === this.current;
-      });
-      const cancel = actions.createEl("button", { text: t("ui.cancel") });
-      cancel.addEventListener("click", () => this.close());
-      const next = actions.createEl("button", { cls: "mod-cta vam-book-len-next", text: t("ui.book_len_next") });
-      next.disabled = this.minutes === this.current;
-      next.addEventListener("click", () => {
-        if (this.minutes === this.current) return;
-        this.confirming = true;
-        this.render();
-      });
-      choice.focus();
-      return;
-    }
-    body.createEl("p", { cls: "vam-book-len-confirm", text: t("ui.book_len_confirm_0", readingWords(this.minutes)) });
-    const back = actions.createEl("button", { cls: "vam-book-len-back", text: t("ui.book_len_back") });
-    back.addEventListener("click", () => {
-      this.confirming = false;
-      this.render();
-    });
-    const redo = actions.createEl("button", { cls: "mod-cta vam-book-len-redo", text: t("ui.book_len_redo") });
-    redo.addEventListener("click", () => {
-      if (this.submitted) return;
-      this.submitted = true;
-      redo.disabled = true;
-      this.close();
-      this.onConfirm(this.minutes);
-    });
-    // The redo costs AI calls: the keyboard starts on "back", so a stray Enter never starts it.
-    back.focus();
-  }
-  onClose(): void {
-    this.contentEl.empty();
-    this.onClosed();
-  }
 }
 
 /** What a reading time holds of a map: the book's ceiling in the unit and about how many of the map's cards fit (usual card size {@link cardTarget}, at least 1, at most the map's). */

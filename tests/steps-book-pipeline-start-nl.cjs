@@ -414,11 +414,11 @@ test('length first: the chief editor can set the time ("改成三小時"): it is
   assert.deepEqual(got, [30]);
 });
 
-test('length first: the book settings view shows the run\'s reading time and points to "改長度"; a run without one keeps the old view', () => {
+test('length first: the book settings view shows the run\'s reading time and points to stop and a new start for another length; a run without one keeps the old view', () => {
   const rows = modal => { modal.open(); return dom.texts(modal.modalEl); };
   const withTime = rows(new bundle.BookSettingsViewModal({}, { reader: 'r' }, 'summary', null, 90));
   assert.ok(withTime.includes('讀完時間') && withTime.includes('最多約 90 分鐘'));
-  assert.ok(withTime.includes('要改，先按「停止」，再跟總編輯說。要改長度，到企劃關卡按「改長度」。'));
+  assert.ok(withTime.includes('要改，先按「停止」，再跟總編輯說。要改長度，先按「停止」，再按「重新設定再開始」並選時間。'));
   const old = rows(new bundle.BookSettingsViewModal({}, { reader: 'r' }, 'summary', null));
   assert.ok(!old.includes('讀完時間'));
   assert.ok(old.includes('要改，先按「停止」，再跟總編輯說。'));

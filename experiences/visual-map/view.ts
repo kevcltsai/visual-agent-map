@@ -472,7 +472,6 @@ import { renderBookV2Bar } from "./book-v2";
 import {
   type BookBarActions,
   bookBarState,
-  changeBookLength,
   bookCardView,
   bookProgressAnswerText,
   bookProgressOf,
@@ -758,7 +757,6 @@ import {
 } from "./card-actions";
 import {
   BOOK_SUGGEST_TIMEOUT_MS,
-  BookChangeLengthModal,
   BookSettingsViewModal,
   BookStartModal,
   deletedChapterTitles,
@@ -22371,7 +22369,7 @@ export class VisualAgentMapView extends ItemView {
       share: () => void this.plugin.openShare(this),
       openIssues: () => void this.openBookOpenIssues(),
       undoStructure: ids => void this.undoBookStructure(path, ids),
-      ...(state.length ? { length: this.bookLengthControl(path) } : {}),
+      ...(state.length ? { length: this.bookLengthControl() } : {}),
       ...(state.structureEdit ? { structureAccept: this.bookStructureAccept(map.id, state.structureEdit.key) } : {}),
       openArchived: archived => void this.openBookArchived(archived),
       ...(this.bookStructureUndo ? { structureUndo: this.bookStructureUndo } : {}),
@@ -22428,7 +22426,6 @@ export class VisualAgentMapView extends ItemView {
     | "again-cancel"
     | "again-opener"
     | "length-toggle"
-    | "length-change"
     | null = null;
   /** After an undo: which of the remaining undo buttons takes the keyboard (the one at the place of the pressed row); -1 means "start writing". */
   private bookStructureFocusAt = -1;
@@ -22456,8 +22453,7 @@ export class VisualAgentMapView extends ItemView {
       "plan-go": ".vam-book-confirm",
       "again-cancel": ".vam-book-fix-again-cancel",
       "again-opener": ".vam-book-fix-again",
-      "length-toggle": ".vam-book-length-toggle",
-      "length-change": ".vam-book-length-change"
+      "length-toggle": ".vam-book-length-toggle"
     }[focus];
     const target = this.contentEl.querySelector<HTMLElement>(selector);
     target?.focus();
@@ -22825,54 +22821,17 @@ export class VisualAgentMapView extends ItemView {
   private bookOwnerLength: { key: string; value: string | undefined } | null = null;
   private bookOwnerLengthLoading: string | null = null;
   private bookOwnerLengthGen = 0;
-  /** The length block's fold (memory only: every open starts folded) and the one change that may run at a time. */
+  /** The length block's fold (memory only: every open starts folded). */
   private bookLengthExpanded = false;
-  private readonly bookLengthGuard = { busy: false };
-  private bookLengthControl(path: string): NonNullable<BookBarActions["length"]> {
+  private bookLengthControl(): NonNullable<BookBarActions["length"]> {
     return {
       expanded: this.bookLengthExpanded,
-      busy: this.bookLengthGuard.busy,
       toggle: () => {
         this.bookLengthExpanded = !this.bookLengthExpanded;
         this.bookBarFocus = "length-toggle";
         if (!this.closed) this.render();
-      },
-      change: () => this.openBookLengthChange(path)
+      }
     };
-  }
-  /** "Change length" at the plan gate: the reading-time choice and its confirmation; the keyboard returns to the button when the dialog closes. */
-  private openBookLengthChange(path: string): void {
-    if (this.bookLengthGuard.busy) return;
-    const read = this.map ? readBookPipeline(this.map) : null;
-    const root = this.map?.nodes.find(node => !node.parentId);
-    const current = read?.kind === "usable" ? read.data.lengthPlan?.minutes : undefined;
-    if (!root || current === undefined) return;
-    this.openMapModal(
-      new BookChangeLengthModal(
-        this.app,
-        current,
-        minutes => void this.changeBookLengthFromUi(path, root.path, minutes),
-        () =>
-          window.setTimeout(() => {
-            this.bookBarFocus = "length-change";
-            if (!this.closed) this.render();
-          }, 0)
-      )
-    );
-  }
-  private async changeBookLengthFromUi(path: string, rootPath: string, minutes: number): Promise<void> {
-    const done = changeBookLength(minutes, {
-      change: value => this.plugin.changeBookLength(path, value),
-      writeNote: value => this.plugin.repo.writeBookReadingMinutes(rootPath, value),
-      notify: message => new Notice(message),
-      guard: this.bookLengthGuard
-    });
-    if (!this.closed) this.render();
-    await done;
-    if (!this.closed) {
-      this.bookBarFocus = "length-change";
-      this.render();
-    }
   }
   /** The structure list opened with "show" (memory only: every open of the view starts folded). */
   private bookStructureExpanded: string | null = null;

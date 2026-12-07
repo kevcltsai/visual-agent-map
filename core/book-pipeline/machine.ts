@@ -1062,43 +1062,6 @@ export function restructureAtReview(
   return next;
 }
 
-/**
- * At the plan review: the owner picked another reading time. `plan` carries the new minutes, unit and total (and the weights to start
- * from); `planned` and `actual` of the old plan are forgotten and the round rises, so a result of the old round can no longer commit.
- * `order` and `trial` are what the caller's undo of the editor's and the program's cuts left (`undone` = the op ids it undid). The run
- * goes back to planning with the plan review kept: the whole-book plan and every card plan are made again (so are the editor's pass
- * and its fit; the owner's chat changes stay). A no-op (same state) outside a running plan review or for a run without a length plan. The caller restores the map and notes.
- */
-export function relengthAtReview(
-  data: BookPipelineData,
-  now: string,
-  plan: Pick<BookLengthPlan, "minutes" | "unit" | "total" | "weights">,
-  order: readonly string[],
-  trial: readonly string[] | undefined,
-  undone: readonly string[] = []
-): BookPipelineData {
-  if (!atPlanReview(data) || !data.lengthPlan) return data;
-  const next = clone(data);
-  next.lengthPlan = {
-    minutes: plan.minutes,
-    unit: plan.unit,
-    total: plan.total,
-    weights: { ...plan.weights },
-    round: data.lengthPlan.round + 1
-  };
-  next.order = [...order];
-  if (next.trial) next.trial = trial ? [...trial] : next.trial.filter(id => order.includes(id));
-  if (next.structureEdit && undone.length)
-    next.structureEdit.undone = [...new Set([...(next.structureEdit.undone ?? []), ...undone])];
-  next.phase = "planning";
-  next.phaseStartedAt = now;
-  next.globalPlanned = false;
-  next.attempts.global = 0;
-  clearPlanEdit(next);
-  resetAffected(next, order);
-  return next;
-}
-
 /** At the plan review (gate 1 before the trial ran): the owner chose to run the trial. A no-op elsewhere. */
 export function startTrial(data: BookPipelineData, now: string): BookPipelineData {
   if (data.phase !== "gate1" || data.status !== "running" || !data.planReview || !data.trial?.length) return data;

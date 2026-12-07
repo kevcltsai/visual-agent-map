@@ -3513,7 +3513,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_start_estimate_about_0_1_2": "約 {0} 張卡 · 製作約 {1} · 約 {2} 萬 token（已含重試）",
   "ui.book_settings_view_reading": "讀完時間",
   "ui.book_settings_view_reading_value_0": "最多約 {0} 分鐘",
-  "ui.book_settings_view_hint_length": "要改，先按「停止」，再跟總編輯說。要改長度，到企劃關卡按「改長度」。",
+  "ui.book_settings_view_hint_length":
+    "要改，先按「停止」，再跟總編輯說。要改長度，先按「停止」，再按「重新設定再開始」並選時間。",
   "ui.book_progress_step_images": "找圖",
   "ui.book_stage_planning": "企劃中",
   "ui.book_stage_images": "找圖中",
@@ -3674,7 +3675,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_len_line_0_1_2_3": "保留 {0}・合併 {1}・沒放進 {2}・最多約 {3} 分鐘",
   "ui.book_len_show": "看明細 ▸",
   "ui.book_len_hide": "收起 ▾",
-  "ui.book_len_change": "改長度",
   "ui.book_len_kept": "保留",
   "ui.book_len_merged": "合併",
   "ui.book_len_left": "沒放進這本書（卡片留在圖上）",
@@ -3689,14 +3689,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_len_why_fit_section": "為了符合你選的長度，這一節沒放進來",
   "ui.book_len_why_fit_chapter": "為了符合你選的長度，這一章沒放進來",
   "ui.book_len_thin_0_1": "你選 {0}；這張圖的內容約夠 {1}，書會短一些",
-  "ui.book_len_change_title": "改長度",
-  "ui.book_len_next": "下一步",
-  "ui.book_len_back": "返回",
-  "ui.book_len_redo": "重做企劃",
-  "ui.book_len_confirm_0":
-    "改成 {0} 會重做企劃：全書企劃和每張卡的企劃都重新產生，你在企劃文字上改過的內容會被改寫。你填的設定和手改過的章不會動。",
-  "ui.book_len_note_failed":
-    "企劃已照新長度重做，但根主題筆記上的「想讀多久」沒寫成功；之後重新開始這本書前，請再確認一次。",
   "ui.book_bar_read_time_0": "讀完約 {0} 分鐘",
   "ui.book_bar_plan_go": "方向對，開始寫",
   "ui.book_bar_ai_0_1": "AI 修正中 {0}・仍有問題 {1}",

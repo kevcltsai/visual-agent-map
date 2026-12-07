@@ -597,8 +597,8 @@ export interface BookBarActions {
   openArchived?: (path: string) => void;
   /** The structure list folds to one line ("N changes · show"); `expanded` opens its rows; once accepted the line is gone. */
   structureAccept?: { accepted: boolean; expanded: boolean; accept: () => void; toggle: () => void };
-  /** The plan gate's length block: its fold (memory only), "change length", and whether a change is running (the buttons wait). */
-  length?: { expanded: boolean; toggle: () => void; change: () => void; busy?: boolean };
+  /** The plan gate's length block: its fold (memory only). */
+  length?: { expanded: boolean; toggle: () => void };
   /** An undo is running (every undo button waits) or just failed (the map is back as it was; one line says so). Kept by the view. */
   structureUndo?: "busy" | "failed";
 }
@@ -1084,7 +1084,7 @@ const LEFT_OUT_REASON_KEY: Record<string, TranslationKey> = {
 };
 
 /**
- * The plan gate's length block: one always visible line (kept, merged, left out, the longest time) with "change length", a line when the
+ * The plan gate's length block: one always visible line (kept, merged, left out, the longest time), a line when the
  * map holds less than was asked, and, opened, the three groups. A merged or left-out card has its own put back (the structure undo).
  * The editor's reasons are plain text only. The first kept card is the root: it is the preface, never counted as a chapter.
  */
@@ -1094,7 +1094,7 @@ function renderLengthBlock(bar: HTMLElement, summary: LengthSummary, actions: Bo
   box.setAttr("aria-label", t("ui.book_len_label"));
   const control = actions.length;
   const undoBusy = actions.structureUndo === "busy";
-  const waiting = undoBusy || control?.busy === true;
+  const waiting = undoBusy;
   const head = box.createDiv("vam-book-length-head");
   head.createSpan({
     cls: "vam-book-length-line",
@@ -1116,8 +1116,6 @@ function renderLengthBlock(bar: HTMLElement, summary: LengthSummary, actions: Bo
     );
     toggle.setAttr("aria-expanded", String(control.expanded));
     toggle.setAttr("aria-controls", "vam-book-length-groups");
-    const change = makeButton(head, t("ui.book_len_change"), "vam-book-length-change", control.change);
-    if (waiting) change.setAttr("disabled", "true");
   }
   if (summary.plannedMinutes !== undefined)
     box.createDiv({
@@ -1185,41 +1183,6 @@ function renderLengthBlock(bar: HTMLElement, summary: LengthSummary, actions: Bo
     const line = groups.createDiv("vam-book-structure-status is-failed");
     line.setAttr("role", "status");
     line.setText(t("ui.book_struct_failed"));
-  }
-}
-
-/**
- * The owner's "change length" at the gate, after the confirmation: the runner changes the plan first; only when it has, the root note's
- * `book-reading-minutes` is written. A refusal changes nothing (one notice). If the note cannot be written the run stays as changed (the
- * plan is right, the note is old): a notice says so and nothing is rolled back. `guard` keeps a second press from sending another.
- */
-export async function changeBookLength(
-  minutes: number,
-  run: {
-    change: (minutes: number) => Promise<void>;
-    writeNote: (minutes: number) => Promise<void>;
-    notify: (message: string) => void;
-    guard: { busy: boolean };
-  }
-): Promise<"done" | "refused" | "note_failed" | "busy"> {
-  if (run.guard.busy) return "busy";
-  run.guard.busy = true;
-  try {
-    try {
-      await run.change(minutes);
-    } catch (error) {
-      run.notify(bookRefusalText(error));
-      return "refused";
-    }
-    try {
-      await run.writeNote(minutes);
-    } catch {
-      run.notify(t("ui.book_len_note_failed"));
-      return "note_failed";
-    }
-    return "done";
-  } finally {
-    run.guard.busy = false;
   }
 }
 

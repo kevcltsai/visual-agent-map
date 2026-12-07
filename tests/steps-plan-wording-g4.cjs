@@ -43,7 +43,8 @@ for (const c of cases) {
       assert.ok(planned.includes(LABEL_NEW_ANC[language]), `${language}: the ancestors have a reader-facing label`);
       assert.ok(planned.includes('Ancestor Title One') && planned.includes('Ancestor Title Two'), `${language}: the titles stay`);
       assert.ok(planned.includes('FINDINGMARK') && planned.includes('Do task X'), `${language}: findings and task stay`);
-      if (c.mode === 'fresh') assert.ok(!planned.includes('DETAILMARK'), `${language}: fresh never shows the Detail`);
+      // A fresh integration shows the old note as one source (LABEL_DETAIL_FRESH); a fresh research never shows it.
+      if (c.mode === 'fresh' && c.extra.mode === 'task') assert.ok(!planned.includes('DETAILMARK'), `${language}: fresh research never shows the Detail`);
       else assert.ok(planned.includes('DETAILMARK'), `${language}: the Detail stays`);
       // The same context without a plan is untouched.
       const plain = await lastPrompt(base, language);
@@ -59,7 +60,9 @@ for (const c of cases.filter(item => item.mode === 'merge')) {
       const base = { ...ctxFor(language), ...c.extra };
       const planned = await lastPrompt({ ...base, planBrief: BRIEF }, language);
       const plain = await lastPrompt(base, language);
-      assert.ok(plain.includes(KEEP_BOTH[language]) && plain.includes(LOG_LINE[language]), `${language}: unplanned has the rule`);
+      // An unplanned integration carries the integration rule in place of the conflict rule (keep-both and log line).
+      if (c.extra.mode === 'synthesize') assert.ok(!plain.includes(KEEP_BOTH[language]) && !plain.includes(LOG_LINE[language]), `${language}: unplanned integration has no conflict rule`);
+      else assert.ok(plain.includes(KEEP_BOTH[language]) && plain.includes(LOG_LINE[language]), `${language}: unplanned has the rule`);
       assert.ok(!planned.includes(KEEP_BOTH[language]), `${language}: no keep-both`);
       assert.ok(!planned.includes(LOG_LINE[language]), `${language}: no log line`);
       assert.ok(planned.toLowerCase().includes(THIS_RUN[language]), `${language}: this run's value`);

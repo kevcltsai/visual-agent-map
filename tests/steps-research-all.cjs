@@ -63,8 +63,32 @@ function harness(options = {}) {
 
 test('plan: unresearched leaves of every root, parents deeper first with each root last; researched leaves are not planned', () => {
   assert.deepEqual(plain(M.planResearchAll(world())), { leafIds: ['l1', 'l2', 'l3', 'm1'], parentIds: ['p1', 'p2', 'r', 'q', 's'] });
-  assert.equal(M.hasResearchedChild(world(), 'p2'), true);
-  assert.equal(M.hasResearchedChild(world(), 'p1'), false);
+  assert.equal(M.hasResearchedBasis(world(), [], 'p2'), true);
+  assert.equal(M.hasResearchedBasis(world(), [], 'p1'), false);
+});
+
+test('plan with a final question: a childless root that cites roots integrates after both trees; without links the plan is the same', () => {
+  const nodes = [node('Q', null), ...world()];
+  const cites = [{ kind: 'derives_from', from: 'Q', to: 'r' }, { kind: 'derives_from', from: 'Q', to: 's' }];
+  assert.deepEqual(plain(M.planResearchAll(nodes, cites, id => id === 'Q')), { leafIds: ['l1', 'l2', 'l3', 'm1'], parentIds: ['p1', 'p2', 'r', 'q', 's', 'Q'] });
+  assert.deepEqual(plain(M.planResearchAll(nodes)), { leafIds: ['l1', 'l2', 'l3', 'm1'], parentIds: ['p1', 'p2', 'r', 'q', 's'] });
+  // Listed first, it still runs after what it cites.
+  const first = [node('Q', null), ...world()];
+  assert.equal(M.planResearchAll(first, cites, id => id === 'Q').parentIds.at(-1), 'Q');
+  assert.equal(M.hasResearchedBasis(nodes, cites, 'Q'), false);
+  nodes.find(item => item.id === 'r').researched = true;
+  assert.equal(M.hasResearchedBasis(nodes, cites, 'Q'), true);
+});
+
+test('plan: a childless root that cites cards (a multi-select integration card, a hand-written cited root) is not rewritten; only a final question is', () => {
+  const nodes = [node('I', null, true), node('H', null, true), ...world()];
+  const links = [
+    { kind: 'derives_from', from: 'I', to: 'r' }, { kind: 'derives_from', from: 'I', to: 's' },
+    { kind: 'supports', from: 'r', to: 'H' }
+  ];
+  assert.deepEqual(plain(M.planResearchAll(nodes, links, id => id === 'Q')).parentIds, ['p1', 'p2', 'r', 'q', 's']);
+  assert.deepEqual(plain(M.planResearchAll(nodes, links)).parentIds, ['p1', 'p2', 'r', 'q', 's']);
+  assert.deepEqual(plain(M.planResearchAll(nodes, links, id => id === 'I')).parentIds.at(-1), 'I');
 });
 
 test('two roots: one leaf batch of all leaves, then every parent bottom-up with each root after its own tree', async () => {
@@ -349,8 +373,9 @@ test('wiring: research all ends its plan session however the chain ends, and han
 // 研究總編輯 round 2 (G2).
 test('wiring (R2-3, M-c): a planned parent of research all is written in the card language and settles every card of the plan it did not run before its brief; the multi-selection route does the same', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const from = view.indexOf('integrate: async (id, signal) => {', view.indexOf('private async startResearchAll'));
-  const integrate = view.slice(from, view.indexOf('let result: ResearchAllResult;', from));
+  // The integrate port hands research all's plan run to integrateOne, which the chat roll-up shares (it passes none).
+  const from = view.indexOf('private async integrateOne(');
+  const integrate = view.slice(from, view.indexOf('/** 全部研究 (map level)', from));
   assert.match(integrate, /outputLanguage = this\.batchCardLanguage\(languageSource, note\);\s*this\.settleUnran\(session, id\);\s*planBrief = session\.brief\(/);
   assert.match(integrate, /planBrief,\s*outputLanguage,\s*scope:/);
   const multi = view.slice(view.indexOf('private async runMultiResearch'), view.indexOf('private async integrateChildren'));

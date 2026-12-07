@@ -103,8 +103,9 @@ test('renderNode and refreshCard: managed cards skip the summary, the add-summar
   // 全部研究 (analysis-tree v2 T4): its parent step checks the lock before integrating (one more call site, same guard, the leaf batch keeps its own): 22 + 1.
   // Tree proposals (packet 6): the move and the add-child proposal each check the lock before they may be offered (two more call sites, same guard, no new AI entry): 22 + 2.
   // Title suggestions add two call sites, both the same guard and no new AI entry: titleSuggestionLocked (an AI-locked or argument-flow card never shows or lists a suggestion) and the check on fresh bytes in resolveTitleSuggestion before Apply/Keep writes: 24 + 2.
-  // Stored research plan: the lock check before a plan block is written to a card's note (planBlockPorts, one more call site): 26 + 1.
-  assert.equal(view.split('\n').filter(line => line.includes('aiLockReason(')).length, 27);
+  // The roll-up of a final question checks the lock before each card it integrates (chatRollupCard; same guard): 26 + 1.
+  // Stored research plan: the lock check before a plan block is written to a card's note (planBlockPorts, one more call site, on top of the roll-up's): 27 + 1.
+  assert.equal(view.split('\n').filter(line => line.includes('aiLockReason(')).length, 28);
   // requirement change D-2026-12-02: the "Re-run with Standard" card action (one aiLockReason call site) was removed with the web/no-web choice: 23 - 1.
   const runtime = fs.readFileSync(path.join(root, 'experiences/visual-map/living-node-markdown.ts'), 'utf8');
   assert.match(runtime, /!readAiCard\(fm\)\s*\|\|\s*readAiLocked\(fm\)/);

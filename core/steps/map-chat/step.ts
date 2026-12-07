@@ -45,6 +45,10 @@ import conciseEn from "./style.concise.en.md";
 import conciseZh from "./style.concise.zh.md";
 import bookOutlineEn from "./book-outline.en.md";
 import bookOutlineZh from "./book-outline.zh.md";
+import finalQuestionEn from "./final-question.en.md";
+import finalQuestionNewEn from "./final-question-new.en.md";
+import finalQuestionNewZh from "./final-question-new.zh.md";
+import finalQuestionZh from "./final-question.zh.md";
 import bookLengthEn from "./book-length.en.md";
 import bookLengthZh from "./book-length.zh.md";
 
@@ -131,6 +135,9 @@ export const MAP_CHAT_TOKEN_BUDGET = 150_000;
 export const MAP_CHAT_MODEL_WINDOW = 200_000;
 export { estimateMapChatTokens, MAP_CHAT_CJK_TOKENS_PER_CHAR } from "../../map-chat-tokens";
 
+/** The longest brief a final question keeps. */
+const QUESTION_MAX_CHARS = 2_000;
+
 export type MapChatAction =
   /**
    * `parentId` "" = a new root card; `new:<ref>` = a card created earlier in this reply. `ref` names this card for later actions
@@ -147,6 +154,8 @@ export type MapChatAction =
       topicKind?: TopicKind;
       leaning?: HypothesisLeaning;
       strength?: HypothesisStrength;
+      /** A final question's brief (from `detail` with `conclusion`), kept as the note's prompt. */
+      question?: string;
     }
   | { kind: "configure_ai_card"; nodeId: string; content: string }
   | { kind: "rename_topic"; nodeId: string; title: string }
@@ -222,6 +231,8 @@ export type MapChatAction =
       topicKind: TopicKind;
       leaning?: HypothesisLeaning;
       strength?: HypothesisStrength;
+      /** With `conclusion` and exactly one card: the final question's brief, kept as its prompt. */
+      question?: string;
     }
   /**
    * The user's words could mean only the type, or also new content (for example "make it atomic knowledge": a new type, or one
@@ -846,6 +857,8 @@ export function parseMapChat(
           // An AIM map has no types: the card is still added, as an ordinary topic, and its type is counted as skipped.
           const keepType = !context.aim && typed !== "" && typed !== "topic";
           if (context.aim && typed !== "" && typed !== "topic") rejected.push({ index, code: "no_topic_kinds" });
+          const question =
+            keepType && typed === "conclusion" && !parentId ? text("detail", false).slice(0, QUESTION_MAX_CHARS) : "";
           actions.push({
             kind: "add_child",
             parentId,
@@ -855,7 +868,8 @@ export function parseMapChat(
             ...(ref ? { ref } : {}),
             ...(keepType ? { topicKind: typed as TopicKind } : {}),
             ...(keepType && lean ? { leaning: lean } : {}),
-            ...(keepType && power ? { strength: power } : {})
+            ...(keepType && power ? { strength: power } : {}),
+            ...(question ? { question } : {})
           });
           if (ref) {
             refs.add(ref);
@@ -1097,12 +1111,17 @@ export function parseMapChat(
           }
           const power = strength(typed);
           const lean = leaning(typed);
+          const question =
+            typed === "conclusion" && nodeIds.length === 1 && !context.bookPlan
+              ? text("detail", false).slice(0, QUESTION_MAX_CHARS)
+              : "";
           actions.push({
             kind: "set_topic_kind",
             nodeIds,
             topicKind: typed,
             ...(lean ? { leaning: lean } : {}),
-            ...(power ? { strength: power } : {})
+            ...(power ? { strength: power } : {}),
+            ...(question ? { question } : {})
           });
           break;
         }
@@ -1423,7 +1442,7 @@ function bookLengthRule(length: MapChatBookLength | undefined, zh: boolean): str
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 40,
+  version: 41,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
@@ -1433,6 +1452,13 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
       : template;
     return renderTemplate(offered, {
       styleInstruction: zh ? conciseZh : conciseEn,
+      finalQuestionRule: request.context.hasFinalQuestion
+        ? zh
+          ? finalQuestionZh
+          : finalQuestionEn
+        : zh
+          ? finalQuestionNewZh
+          : finalQuestionNewEn,
       bookOutlineRule: request.context.bookOutline
         ? bookLengthRule(request.context.bookLength, zh) + (zh ? bookOutlineZh : bookOutlineEn)
         : "",

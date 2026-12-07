@@ -39,7 +39,16 @@ function world(options = {}) {
   const plugin = {
     mermaidSyntax: undefined,
     repo: {
+      writeTopicKind: async (path, kind) => log('writeTopicKind', path, kind),
       readNote: async path => ({ ...notes.get([...notes.keys()].find(id => `${id}.md` === path)) }),
+      readNoteSnapshot: async path => { const note = notes.get([...notes.keys()].find(id => `${id}.md` === path)); return { note: { ...note }, content: `raw:${note.prompt ?? ''}` }; },
+      // The guarded write: the same refusals as the repository (the text is not what was read, or an AI card), on what the note is at that moment.
+      updateNoteGuarded: async (path, patch, options) => {
+        const note = notes.get([...notes.keys()].find(id => `${id}.md` === path));
+        state.beforeGuarded?.(note);
+        if ((options.expectedContent !== undefined && options.expectedContent !== `raw:${note.prompt ?? ''}`) || (options.rejectAiCard && note.aiCard)) { log('guardedDiscarded', path, patch); return 'discarded'; }
+        log('guardedWrite', path, patch); Object.assign(note, patch); return 'written';
+      },
       writeTopicAppearance: async (path, change) => log('writeTopicAppearance', path, plain(change))
     }
   };
@@ -47,7 +56,7 @@ function world(options = {}) {
   const ports = {
     map: () => map, path: () => 'map.md', plugin: () => plugin, notes: () => notes, history: () => ({ push: entry => history.push(entry) }),
     isMerging: () => false, relationsEnabled: () => true,
-    topicKindOf: () => 'topic', hypothesisLeaningOf: () => undefined, hypothesisStrengthOf: () => undefined,
+    topicKindOf: id => options.kinds?.[id] ?? 'topic', hypothesisLeaningOf: () => undefined, hypothesisStrengthOf: () => undefined,
     mapChange: async change => { log('mapChange'); change(map); },
     beginMapTransaction: () => {
       const transaction = {
@@ -105,11 +114,20 @@ test('chat action writer: add_child passes the type, leaning and strength to add
   const w = world();
   const { outcome, run } = await apply(w, { kind: 'add_child', parentId: 'a', title: 'X1', ref: 'r1', summary: 'S1', topicKind: 'hypothesis', leaning: 'supported', strength: 'weak' });
   assert.deepEqual(outcome, { status: 'done' });
-  assert.deepEqual(w.only('addNode'), [['addNode', 'a', 'X1', true, false, 'hypothesis', false, { leaning: 'supported', strength: 'weak' }, 'S1']]);
+  assert.deepEqual(w.only('addNode'), [['addNode', 'a', 'X1', true, false, 'hypothesis', false, { leaning: 'supported', strength: 'weak' }, 'S1', null]]);
   assert.deepEqual(run.created, ['n1']);
   assert.equal(run.refs.get('r1'), 'n1');
   assert.deepEqual([...run.notes], ['n1']);
   assert.deepEqual(w.only('noteChange'), [], 'no second write of the note for the summary');
+});
+
+test('chat action writer: a final question creates its card with the brief handed to addNode in the same creation, no second write', async () => {
+  const w = world();
+  const { outcome } = await apply(w, { kind: 'add_child', parentId: '', title: 'Which district?', ref: 'q', summary: '', topicKind: 'conclusion', question: 'Budget 1M' });
+  assert.deepEqual(outcome, { status: 'done' });
+  const call = w.only('addNode')[0];
+  assert.equal(call[5], 'conclusion'); assert.equal(call[call.length - 1], 'Budget 1M');
+  assert.deepEqual(w.only('noteChange'), []);
 });
 
 test('chat action writer: rename_topic writes the title and moves the baseline; a card the user changed is skipped and not written', async () => {
@@ -924,4 +942,73 @@ test('chat action writer: P2.1-b (iii) topic chat update_summary on a, the owner
     assert.deepEqual(late.only('noteChange'), [], field);
     assert.equal(late.notes.get('a')[field], 'OWNER-EDIT', field);
   }
+});
+
+// ---- set_topic_kind with a final question's brief ----
+const briefWorld = (extra = {}) => world({ kinds: { a: 'conclusion' }, notes: { a: { title: 'A', prompt: 'old brief', ...extra }, b: { title: 'B' }, c: { title: 'C' } } });
+const briefBaseline = w => w.baseline({ topicHashes: { ...w.baseline().topicHashes, a: { title: 'A', parentId: null, promptHash: contentHash('old brief') } } });
+const setBrief = { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion', question: 'New brief' };
+const nothingWritten = w => { assert.deepEqual(w.only('guardedWrite'), []); assert.deepEqual(w.only('writeTopicKind'), []); assert.equal(w.history.length, 0); assert.equal(w.notes.get('a').prompt, 'old brief'); };
+test('chat action writer: set_topic_kind writes the brief through the guarded write also when the type is unchanged, in one undo step', async () => {
+  const w = briefWorld();
+  const baseline = briefBaseline(w);
+  const { outcome } = await apply(w, setBrief, baseline);
+  assert.deepEqual(outcome, { status: 'done' });
+  assert.deepEqual(w.only('guardedWrite'), [['guardedWrite', 'a.md', { prompt: 'New brief' }]]);
+  assert.deepEqual(w.only('writeTopicKind'), [], 'the type was already conclusion');
+  assert.equal(w.transactions.length, 1); assert.equal(w.transactions[0].commits.length, 1); assert.equal(w.history.length, 1);
+  assert.equal(baseline.topicHashes.a.promptHash, contentHash('New brief'), 'the baseline follows the reply\'s own write');
+  const again = await apply(w, { ...setBrief, question: 'Newer' }, baseline);
+  assert.deepEqual(again.outcome, { status: 'done' }, 'a second brief in the same reply is not mistaken for a user edit');
+});
+test('chat action writer: a brief with a type change writes the brief and the type in the same transaction', async () => {
+  const w = world({ notes: { a: { title: 'A', prompt: 'old brief' }, b: { title: 'B' }, c: { title: 'C' } } });
+  const { outcome } = await apply(w, setBrief, briefBaseline(w));
+  assert.deepEqual(outcome, { status: 'done' });
+  assert.deepEqual(w.only('writeTopicKind'), [['writeTopicKind', 'a.md', 'conclusion']]);
+  assert.equal(w.transactions.length, 1); assert.equal(w.only('guardedWrite').length, 1);
+});
+test('chat action writer: a brief is refused for an AI card, a locked card (disk or lock check) and a map source file, and nothing is written', async () => {
+  const living = briefWorld({ aiCard: true });
+  assert.deepEqual((await apply(living, setBrief, briefBaseline(living))).outcome, skippedOutcome('ui.living_node_use_run_card'));
+  nothingWritten(living);
+  const lockedOnDisk = briefWorld({ aiLocked: true });
+  assert.deepEqual((await apply(lockedOnDisk, setBrief, briefBaseline(lockedOnDisk))).outcome, skippedOutcome('ui.ai_locked_notice'));
+  nothingWritten(lockedOnDisk);
+  const locked = briefWorld(); locked.state.lock = 'locked';
+  assert.deepEqual((await apply(locked, setBrief, briefBaseline(locked))).outcome, skippedOutcome('ui.ai_locked_notice'));
+  nothingWritten(locked);
+  const source = briefWorld();
+  const reference = await apply(briefWorld(), { kind: 'update_summary', nodeId: 'a', summary: 'S' }, { ...briefBaseline(source), mapSourcePaths: ['a.md'] });
+  const refused = await apply(source, setBrief, { ...briefBaseline(source), mapSourcePaths: ['a.md'] });
+  assert.equal(refused.outcome.status, 'skipped');
+  assert.deepEqual(refused.outcome, reference.outcome, 'the same refusal as the other note writes');
+  nothingWritten(source);
+});
+test('chat action writer: a brief is refused when the prompt is not the one the model saw (changed, or never shown), and for a card this reply made it needs no baseline', async () => {
+  const changed = briefWorld();
+  const baseline = briefBaseline(changed); baseline.topicHashes.a.promptHash = contentHash('what the model saw');
+  assert.deepEqual((await apply(changed, setBrief, baseline)).outcome, skippedOutcome('ui.map_chat_skip_topic_changed'));
+  nothingWritten(changed);
+  const unseen = briefWorld();
+  assert.deepEqual((await apply(unseen, setBrief, unseen.baseline())).outcome, skippedOutcome('ui.map_chat_skip_topic_not_seen'));
+  nothingWritten(unseen);
+  const made = briefWorld(); const run = made.run(); run.created.push('a');
+  assert.deepEqual((await apply(made, setBrief, made.baseline(), run)).outcome, { status: 'done' });
+  assert.equal(made.only('guardedWrite').length, 1);
+});
+test('chat action writer: a prompt edited between the read and the write is discarded as stale, and the type is not written either', async () => {
+  const w = world({ notes: { a: { title: 'A', prompt: 'old brief' }, b: { title: 'B' }, c: { title: 'C' } } });
+  w.state.beforeGuarded = note => { note.prompt = 'typed by the user meanwhile'; };
+  const { outcome } = await apply(w, setBrief, briefBaseline(w));
+  assert.deepEqual(outcome, skippedOutcome('ui.map_chat_skip_stale'));
+  assert.deepEqual(w.only('guardedDiscarded').length, 1);
+  assert.deepEqual(w.only('writeTopicKind'), []); assert.equal(w.history.length, 0);
+  assert.equal(w.notes.get('a').prompt, 'typed by the user meanwhile');
+});
+test('chat action writer: a set_topic_kind without a brief never reads or writes the prompt', async () => {
+  const w = world();
+  const { outcome } = await apply(w, { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion' });
+  assert.deepEqual(outcome, { status: 'done' });
+  assert.deepEqual(w.only('guardedWrite'), []);
 });

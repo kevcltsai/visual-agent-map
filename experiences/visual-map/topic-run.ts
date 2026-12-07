@@ -53,7 +53,11 @@ import { dedupeImageEmbeds, imageKey, imageKeysIn, pictureLinksIn } from "../../
 import { checkCounts, standardTemplate } from "../../ai/detail-templates";
 import { carryForwardSources } from "../../core/steps/task/carry-sources";
 import { keepDroppedContent } from "../../core/steps/task/merge-check";
+import { isLookupOverBudget } from "../../ai/context-builder";
 import { retryOverloaded } from "../../core/overload-retry";
+import type { LookupResult } from "../../core/research-stages";
+import type { ResearchFiguresRequest, SettledFigure } from "../../core/steps/research-figures/step";
+import type { ResearchLookupRequest } from "../../core/steps/research-lookup/step";
 import { failureReason, type Note, type NotePatch } from "../../repository";
 import type { RunStyle } from "../../ai/note-style-store";
 import type { UpdateMode } from "../../ai/note-style-recipe";
@@ -223,6 +227,37 @@ export interface ImagePorts {
   timeoutMs(): number;
 }
 
+/** The two calls of the fast multi-card research: a card's look-up and a group's figures. Each is one call; the retries are the caller's. */
+export interface StagePorts {
+  lookUp(
+    request: ResearchLookupRequest,
+    model: string,
+    reasoning: ReasoningLevel | undefined,
+    signal: AbortSignal,
+    onRequestAccepted: () => void,
+    observer: ResearchObserver
+  ): Promise<LookupResult>;
+  settle(request: ResearchFiguresRequest, signal: AbortSignal): Promise<SettledFigure[]>;
+}
+
+/**
+ * A researched card of the fast flow (research-flow.ts): where it looks up, waits and may save. Every wait ends with `signal`
+ * by throwing. Absent: one writing call that does its own web research.
+ */
+export interface StagedResearch {
+  /** Looks up and waits for the figures; the parts of the writing request, or null when the card goes the present way. */
+  look(
+    lookUp: (about: { scope: string; known: string }, signal: AbortSignal) => Promise<LookupResult>,
+    signal: AbortSignal
+  ): Promise<Partial<TaskContext> | null>;
+  /** Asked with the draft in hand: false when a card it builds on was not saved as settled (the draft is dropped). */
+  maySave(signal: AbortSignal): Promise<boolean>;
+  /** Waits until the cards it builds on have ended; the parts of the present request. */
+  present(signal: AbortSignal): Promise<Partial<TaskContext>>;
+  /** The note was written; its proofread has not started yet. */
+  saved(): void;
+}
+
 export interface TopicRunPorts {
   /** Read on every use, never captured at construction. */
   aiTasks(): ChartTasks;
@@ -265,6 +300,8 @@ export interface TopicRunPorts {
   proof?(): ProofPorts;
   /** What the picture search of a researched card needs; absent: no picture search (a host without it runs exactly the writing call). */
   image?(): ImagePorts;
+  /** What the fast multi-card research needs; absent: every batch runs in the present order. */
+  stages?(): StagePorts | undefined;
   /** The plugin's own Set and Map, read on every use: tests and onload replace them. */
   running(): Set<string>;
   pendingSuggestions(): Map<string, Suggestion[]>;
@@ -338,6 +375,8 @@ export interface ResearchStart extends WritebackHooks {
   queueCharts?: (job: QueuedCharts) => void;
   /** Takes user additions while the main call runs (the topic chat window). Absent: the run is exactly as before. */
   steer?: ResearchSteer;
+  /** A card of the fast multi-card research. Absent: the run is exactly as before. */
+  staged?: StagedResearch;
   /**
    * The picture-book pipeline's author step only; absent: the run is exactly as before. `authorize` is checked inside the
    * write itself (with the file text the run started from), so a stopped or replaced pipeline run, or a note the owner
@@ -438,6 +477,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   /** Runs after the status was set to running (the view reloads and redraws). */
   onStarted?: () => Promise<void>;
   buildContext: (note: Note) => Promise<TaskContext>;
+  /** Runs around the call (its overload retry included), before anything is settled or written; an AbortError it throws leaves the topic as it was. */
+  around?: (ask: () => Promise<AiResult>, signal: AbortSignal) => Promise<AiResult>;
   /** True only when the whole of the parent's Working Findings was in the prompt. */
   findingsSent: () => boolean;
   accepted?: () => void;
@@ -1066,19 +1107,21 @@ export class TopicRuns {
     const changed = (): Error => new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
     try {
       const context = await options.buildContext(note);
-      const result = await retryOverloaded(signal, () =>
-        this.ports.askModel(
-          context,
-          used.model,
-          used.reasoning,
-          signal,
-          undefined,
-          options.accepted,
-          undefined,
-          // No progress entry, no observer: one is not made up for the steer, it would change the stream mode.
-          steerObserver(progress.observer, options.steer)
-        )
-      );
+      const ask = (): Promise<AiResult> =>
+        retryOverloaded(signal, () =>
+          this.ports.askModel(
+            context,
+            used.model,
+            used.reasoning,
+            signal,
+            undefined,
+            options.accepted,
+            undefined,
+            // No progress entry, no observer: one is not made up for the steer, it would change the stream mode.
+            steerObserver(progress.observer, options.steer)
+          )
+        );
+      const result = await (options.around ? options.around(ask, signal) : ask());
       // The answer is final (or about to be dropped): the unsaved preview goes away before anything is written.
       progress.end();
       options.accepted?.();
@@ -1232,7 +1275,7 @@ export class TopicRuns {
         }
       }
     } catch (error) {
-      if (signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+      if (signal.aborted || (error as Error | null)?.name === "AbortError") {
         await this.settleRunning(repo, path, { status: note.status });
         fail(t("ui.research_stopped_existing_content_was_preserved"));
       } else {
@@ -1905,7 +1948,8 @@ export class TopicRuns {
       handle.release();
       return null;
     }
-    const { note, used, context, styleLabel, treeRefs } = prelude;
+    const { note, used, styleLabel, treeRefs } = prelude;
+    let context = prelude.context;
     if (isAiCard(note)) {
       handle.release();
       if (options.failed) options.failed(t("ui.living_node_use_run_card"));
@@ -1992,9 +2036,9 @@ export class TopicRuns {
     const exchanges = (): RunExchanges | null | undefined =>
       settings().aiExchangeLoggingEnabled ? this.ports.exchanges() : undefined;
     let afterWrite: (() => Promise<void>) | undefined;
-    const ask = (): Promise<AiResult> =>
+    const ask = (request = context): Promise<AiResult> =>
       this.ports.askModel(
-        context,
+        request,
         used.model,
         used.reasoning,
         controller.signal,
@@ -2005,8 +2049,69 @@ export class TopicRuns {
         undefined,
         steerObserver(observer, options.steer)
       );
+    // The fast flow: each of its calls has its own overload retry, so a busy server never repeats a look-up that is done.
+    const askStaged = async (staged: StagedResearch, ports: StagePorts): Promise<AiResult> => {
+      const { signal } = controller;
+      const write = (parts: Partial<TaskContext>): Promise<AiResult> => {
+        // What follows the write (proofread, charts) reads the request without the looked-up material.
+        context = { ...context, ...parts, lookup: undefined };
+        return retryOverloaded(signal, () => ask({ ...context, lookup: parts.lookup }));
+      };
+      const settled = await staged.look(
+        (about, lookSignal) =>
+          retryOverloaded(lookSignal, () =>
+            ports.lookUp(
+              {
+                title: context.title,
+                scope: [context.task, about.scope].filter(Boolean).join("\n\n"),
+                known: about.known,
+                language: settings().language,
+                ...(context.outputLanguage ? { contentLanguage: context.outputLanguage } : {}),
+                ...(context.usageMapPath ? { usageMapPath: context.usageMapPath } : {}),
+                researchDepth: context.researchDepth,
+                pictures: context.visualMode === "on",
+                videos: context.videoMode === "on"
+              },
+              used.model,
+              used.reasoning,
+              lookSignal,
+              markAccepted,
+              observer
+            )
+          ),
+        signal
+      );
+      if (settled) {
+        let draft: AiResult | undefined;
+        try {
+          draft = await write(settled);
+        } catch (error) {
+          // Too much was found for one writing request: this card goes the present way, nothing is cut.
+          if (!isLookupOverBudget(error)) throw error;
+        }
+        let save = false;
+        try {
+          save = !!draft && (await staged.maySave(signal));
+        } finally {
+          if (draft && !save && exchangeId)
+            exchanges()?.failed(
+              exchangeId,
+              t(signal.aborted ? "log.stopped_result_not_written" : "log.stale_result_not_written")
+            );
+        }
+        if (draft && save) return draft;
+      }
+      return write(await staged.present(signal));
+    };
+    const stagePorts = options.staged && this.stagePorts();
     // The book counts its calls and has its own retries.
-    const completion = (options.pipeline ? ask() : retryOverloaded(controller.signal, ask))
+    const completion = (
+      options.pipeline
+        ? ask()
+        : options.staged && stagePorts
+          ? askStaged(options.staged, stagePorts)
+          : retryOverloaded(controller.signal, () => ask())
+    )
       .then(result =>
         this.ports.mutate()(async () => {
           // The answer is final (or about to be dropped): the unsaved preview goes away before anything is written.
@@ -2183,6 +2288,7 @@ export class TopicRuns {
           }
           const saved = await repo.readNote(path, options.map);
           options.onWritten?.({ before: { ...latest, status: note.status }, after: saved });
+          options.staged?.saved();
           // Only a result that was really written leaves proposals; a failure to keep them never fails the research.
           if (treeRefs && result.treeProposals?.length)
             try {
@@ -2323,6 +2429,11 @@ export class TopicRuns {
   /** The current store of suggestions awaiting a decision (onload swaps the plugin's for the persisted one). */
   get pendingSuggestions(): Map<string, Suggestion[]> {
     return this.ports.pendingSuggestions();
+  }
+
+  /** The calls of the fast multi-card research; undefined on a host without them. */
+  stagePorts(): StagePorts | undefined {
+    return this.ports.stages?.();
   }
 
   isRunning(path: string): boolean {

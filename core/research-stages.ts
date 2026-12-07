@@ -1,4 +1,5 @@
 import type { WebSearchEvent } from "../ai/types";
+import { isOverloaded } from "./overload-retry";
 import { planPrerequisites, type SettledReport } from "./research-plan";
 import type { SettledFigure } from "./steps/research-figures/step";
 import type { ResearchPlan } from "./steps/research-plan/step";
@@ -215,8 +216,9 @@ export class ResearchStages {
     for (let attempt = 0; attempt < 2 && !this.stopped; attempt++)
       try {
         return await call(this.abort.signal);
-      } catch {
-        /* try once more */
+      } catch (error) {
+        // Its waits are used up: a second round would only double them.
+        if (isOverloaded(error)) break;
       }
     return undefined;
   }

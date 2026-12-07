@@ -197,7 +197,7 @@ import { localizedResponseSchema } from "./core/steps/task/schemas";
 import { OutlineGenerationService, providerOutlineRunner } from "./core/outline-generation-service";
 import { AnalysisDraftService, providerAnalysisDraftRunner } from "./core/analysis-draft-service";
 import { StructureReviewService, providerStructureReviewRunner } from "./core/structure-review-service";
-import { ResearchPlanService, providerResearchPlanRunner } from "./core/research-plan-service";
+import { ResearchPlanService, providerResearchFigures, providerResearchPlanRunner } from "./core/research-plan-service";
 import { MapChatService, providerMapChatRunner } from "./core/map-chat-service";
 import { MarkdownImageAction } from "./experiences/markdown-context/image-action";
 import { MarkdownAnnotations, type PictureOutcome } from "./experiences/markdown-context/annotations/controller";
@@ -324,6 +324,11 @@ export default class VisualAgentMapPlugin extends Plugin {
       search: (query, model, signal, run) => this.searchImages(query, model, signal, run),
       probe: (found, signal) => loadableImages(found, signal),
       timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
+    }),
+    stages: () => ({
+      lookUp: (request, model, reasoning, signal, accepted, observer) =>
+        this.aiTasks.lookUp(request, model, reasoning, signal, undefined, accepted, undefined, observer),
+      settle: (request, signal) => this.researchFigures(request, signal)
     }),
     settings: () => this.settings,
     exchanges: () => this.exchanges,
@@ -1259,6 +1264,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly analysisDraft = new AnalysisDraftService(providerAnalysisDraftRunner(this.aiCalls));
   readonly structureReview = new StructureReviewService(providerStructureReviewRunner(this.aiCalls));
   readonly researchPlan = new ResearchPlanService(providerResearchPlanRunner(this.aiCalls));
+  private readonly researchFigures = providerResearchFigures(this.aiCalls);
   readonly mapChat = new MapChatService(providerMapChatRunner(this.aiCalls));
   /** Translated share text kept for this Obsidian session only (never written to disk); emptied on unload. */
   readonly shareTranslationCache = new ShareTranslationCache();

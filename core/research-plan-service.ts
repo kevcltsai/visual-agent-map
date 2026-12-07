@@ -3,6 +3,12 @@ import { isOverloaded, retryOverloaded } from "./overload-retry";
 import { providerStepRunner, type ProviderStepRunner } from "./provider-step-runner";
 import { prepareStep } from "./step-runner";
 import {
+  ResearchFiguresError,
+  researchFiguresStep,
+  type ResearchFiguresRequest,
+  type SettledFigure
+} from "./steps/research-figures/step";
+import {
   ResearchPlanError,
   researchPlanExistingStep,
   researchPlanStep,
@@ -18,6 +24,21 @@ export function providerResearchPlanRunner(aiCalls: AiCalls): ResearchPlanRunner
     topic: request => `Research plan · ${request.rootQuestion.trim().slice(0, 80)}`,
     stopped: () => new ResearchPlanError("stopped", "Research plan stopped")
   });
+}
+
+/** The one figures call of a group (fast multi-card research), no web. One try: the retries are the caller's. */
+export function providerResearchFigures(
+  aiCalls: AiCalls
+): (request: ResearchFiguresRequest, signal: AbortSignal) => Promise<SettledFigure[]> {
+  const run = providerStepRunner<ResearchFiguresRequest, SettledFigure[]>(aiCalls, {
+    name: "research-figures",
+    topic: request => `Research figures · ${request.ids.length}`,
+    stopped: () => new ResearchFiguresError("stopped", "Research figures stopped")
+  });
+  return async (request, signal) => {
+    const step = prepareStep(researchFiguresStep, request);
+    return step.parse(await run(step.input, signal, step));
+  };
 }
 
 export class ResearchPlanService {

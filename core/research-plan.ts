@@ -436,8 +436,44 @@ export class ResearchPlanSession {
     const tree = this.ended ? undefined : this.cards.get(id);
     return tree ? tree.plan.figures.filter(figure => figure.owner === id).map(figure => figure.name) : [];
   }
-  /** The brief of one card as of now: call it when the card really starts, so the prerequisites' reports are in. */
-  brief(id: string, titleOf: (id: string) => string, language: ContentLanguage): string {
+  /** The plan of the card's tree and how its cards take part; undefined when the card is not planned. */
+  planOf(id: string): { plan: ResearchPlan; modes: ReadonlyMap<string, PlanMode> } | undefined {
+    return this.ended ? undefined : this.cards.get(id);
+  }
+  /** What the look-up of one card is about: the card's own part of the brief, and the figures other cards hold. */
+  lookupScope(
+    id: string,
+    titleOf: (id: string) => string,
+    language: ContentLanguage
+  ): { scope: string; known: string } {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    if (!tree) return { scope: "", known: "" };
+    return {
+      scope: buildCardBrief({
+        plan: { ...tree.plan, figures: tree.plan.figures.filter(figure => figure.owner === id) },
+        cardId: id,
+        titleOf,
+        prerequisites: [],
+        reported: new Map(),
+        language,
+        links: planLinks(tree.requirements ?? "")
+      }),
+      known: tree.plan.figures
+        .filter(figure => figure.owner !== id)
+        .map(figure => cleanPlanField(figure.name))
+        .join("\n")
+    };
+  }
+  /**
+   * The brief of one card as of now: call it when the card really starts, so the prerequisites' reports are in. `settled`: the
+   * figures the fast flow settled (its cards write before the prerequisites have reported).
+   */
+  brief(
+    id: string,
+    titleOf: (id: string) => string,
+    language: ContentLanguage,
+    settled?: ReadonlyMap<string, SettledReport>
+  ): string {
     const tree = this.ended ? undefined : this.cards.get(id);
     if (!tree) return "";
     return buildCardBrief({
@@ -445,11 +481,12 @@ export class ResearchPlanSession {
       cardId: id,
       titleOf,
       prerequisites: tree.prerequisites[id] ?? [],
-      reported: tree.reported,
+      reported: settled ? new Map<string, PlanReport>([...tree.reported, ...settled]) : tree.reported,
       outcomes: this.outcomes,
       language,
       links: planLinks(tree.requirements ?? ""),
-      outsideSummaries: tree.outsideSummaries
+      outsideSummaries: tree.outsideSummaries,
+      ...(settled ? { settled } : {})
     });
   }
   /** Records what a card reported after its note was written; names the card does not own are dropped. */

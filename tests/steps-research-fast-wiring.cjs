@@ -1,0 +1,303 @@
+// Fast multi-card research, packet 3: the real batch code over fake AI calls that are held and released, so each test shows the
+// order and what runs at the same time, not only the final text.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+// The waits of the overload retry run at once here; set before support.cjs loads the product code.
+const waits = [], realSetTimeout = global.setTimeout;
+global.setTimeout = (run, ms, ...rest) => { if (ms !== 60_000 && ms !== 120_000) return realSetTimeout(run, ms, ...rest); waits.push(ms); return realSetTimeout(run, 0, ...rest); };
+const { load } = require('./support.cjs');
+const { harness, raHarness, raFinished, goodPlan, reportFig1, allIds, startRaw } = require('./support-research-plan.cjs');
+
+const until = async (check, what = '') => { for (let i = 0; i < 400; i++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 5)); } throw new Error(`not reached: ${what || check}`); };
+const settled = () => new Promise(resolve => setTimeout(resolve, 15));
+/** A call that waits: `gate.hit` holds the names that arrived; `open(name)` lets one go, `fail(name)` refuses it. `open()` opens everything, now and later. */
+function gates() {
+  const waiting = new Map(), hit = [];
+  let all = false;
+  const wait = (name, signal) => {
+    hit.push(name);
+    if (all) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      waiting.set(name, { resolve, reject });
+      signal?.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })), { once: true });
+    });
+  };
+  const open = name => { if (name) return waiting.get(name).resolve(); all = true; for (const item of waiting.values()) item.resolve(); };
+  return { hit, wait, open, fail: (name, message = 'boom') => waiting.get(name).reject(new Error(message)) };
+}
+const found = title => ({ text: `FACTS-${title}`, webEvents: [{ method: 'item/completed', params: { item: { id: title } } }] });
+const figures = request => request.plan.figures.filter(item => request.ids.includes(item.owner)).map(item => ({ card: item.owner, name: item.name, value: '77', note: 'n', working: '70+7' }));
+const answer = entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: `NEW-${entry.title}${entry.lookup ? '' : '-PRESENT'}` });
+
+/** A harness with the fast flow; `holds` says which calls wait for the test ('look', 'figures', 'ask'). Kid2 needs Kid1, which owns Fig1. */
+async function fast({ holds = [], make = harness, ask = answer, lookUp, settle, ...rest } = {}) {
+  const look = gates(), fig = gates(), write = gates();
+  if (!holds.includes('look')) look.open();
+  if (!holds.includes('figures')) fig.open();
+  if (!holds.includes('ask')) write.open();
+  const h = await make({
+    plan: goodPlan,
+    lookUp: async (entry, signal) => { await look.wait(entry.title, signal); return lookUp ? lookUp(entry) : found(entry.title); },
+    settle: async (request, signal) => { await fig.wait('figures', signal); return settle ? settle(request) : figures(request); },
+    ask: async (entry, signal) => { await write.wait(entry.lookup ? entry.title : `${entry.title}-PRESENT`, signal); return ask(entry); },
+    ...rest
+  });
+  // The product's mutation queue: one write at a time, so a wait inside a write would hang here as it would there.
+  let queue = Promise.resolve();
+  h.host.mutate = work => { const result = queue.then(work); queue = result.catch(() => {}); return result; };
+  const raw = node => h.app.vault.read(h.app.vault.getAbstractFileByPath(node.path));
+  const note = node => h.repo.readNote(node.path, h.view.map);
+  const finished = () => until(() => h.state()?.status && h.state().status !== 'running', 'the batch ends');
+  return { ...h, finished, look, fig, write, raw, note, start: () => { h.select(allIds(h)); return startRaw(h); } };
+}
+const backups = h => [...h.contents].filter(([path]) => /Backup/i.test(path));
+const steps = h => h.order.filter(item => !item.startsWith('plan'));
+
+test('1: every look-up starts at once, then the figures, then every note with its parent at the same time; saved upstream first', async () => {
+  const h = await fast({ holds: ['look', 'figures', 'ask'], children: 3 });
+  const run = h.start();
+  await until(() => h.look.hit.length === 3);
+  assert.deepEqual(steps(h), ['look:Kid1', 'look:Kid2', 'look:Kid3']);
+  assert.ok(h.state().queuedPaths.includes(h.root.path), 'the parent waits in the queue, without a slot');
+  h.look.open('Kid1'); h.look.open('Kid3'); await settled();
+  assert.equal(h.fig.hit.length, 0, 'the group waits for its last look-up');
+  assert.deepEqual(h.write.hit, ['Kid3'], 'the other group goes on alone');
+  h.look.open('Kid2');
+  await until(() => h.fig.hit.length === 1);
+  await settled();
+  assert.deepEqual(h.write.hit, ['Kid3'], 'nothing of the group is written before its figures');
+  h.fig.open('figures');
+  await until(() => h.write.hit.length === 4);
+  assert.deepEqual([...h.write.hit].sort(), ['Kid1', 'Kid2', 'Kid3', 'Root'], 'the parent is written at the same time');
+  assert.equal(h.peak(), 4);
+  h.write.open('Root'); h.write.open('Kid2'); await settled();
+  assert.doesNotMatch(await h.raw(h.kids[1]), /NEW-Kid2/, 'the draft of Kid2 waits until Kid1 is saved');
+  assert.doesNotMatch(await h.raw(h.root), /NEW-Root/);
+  h.write.open('Kid1'); h.write.open('Kid3');
+  await run; await h.finished();
+  for (const node of [h.root, ...h.kids]) assert.match(await h.raw(node), /NEW-(Root|Kid\d)\n/);
+  assert.equal(h.state().succeeded, 4);
+  const [kid1, kid2, root] = ['Kid1', 'Kid2', 'Root'].map(title => h.asks.find(item => item.title === title));
+  assert.match(kid1.planBrief, /Fig1 — 77.*70\+7/);
+  assert.match(kid2.planBrief, /Fig1 — 77/);
+  assert.equal(kid2.lookup.text, 'FACTS-Kid2');
+  assert.match(root.lookup.text, /FACTS-Kid1[\s\S]*FACTS-Kid2/);
+  assert.equal(root.lookup.webEvents.length, 3);
+  assert.equal(root.groups.flatMap(group => group.documents).length, 0);
+  assert.equal(h.asks.length, 4, 'nothing is written twice');
+});
+
+test('2: each note is backed up as it was; a card locked or edited while it is written keeps its text, and what builds on it is redone', async () => {
+  const h = await fast();
+  for (const node of [h.root, ...h.kids]) await h.repo.updateNote(node.path, { detail: `OLD-${node.id}` });
+  await h.start(); await h.finished();
+  assert.equal(h.state().succeeded, 3);
+  for (const node of [h.root, ...h.kids]) assert.ok(backups(h).some(([, text]) => text.includes(`OLD-${node.id}`)), node.path);
+  for (const patch of [{ aiLocked: true }, { detail: 'MY-EDIT' }]) {
+    const e = await fast({ holds: ['ask'] });
+    const run = e.start();
+    await until(() => e.write.hit.length === 3);
+    if (patch.aiLocked) await e.repo.writeAiLocked(e.kids[0].path, true);
+    else await e.repo.updateNote(e.kids[0].path, patch);
+    e.write.open(); await run; await e.finished();
+    assert.doesNotMatch(await e.raw(e.kids[0]), /NEW-/, 'the locked or edited card is not written');
+    if (patch.detail) assert.match(await e.raw(e.kids[0]), /MY-EDIT/);
+    assert.match(await e.raw(e.kids[1]), /NEW-Kid2-PRESENT/);
+    assert.doesNotMatch(await e.raw(e.kids[1]), /NEW-Kid2\n/);
+  }
+});
+
+test('3: the cards written below do not make the parent stale; a card outside the batch that changed still blocks it', async () => {
+  for (const change of [false, true]) {
+    const h = await fast({ holds: ['ask'], children: 3 });
+    const outside = h.kids[2];
+    await h.repo.updateNote(outside.path, { summary: 'OUT-S', detail: 'OUT-D', status: 'completed' });
+    h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
+    const run = startRaw(h);
+    await until(() => h.write.hit.length === 3);
+    const root = h.asks.find(item => item.title === 'Root');
+    assert.deepEqual([...root.groups].flatMap(group => [...group.documents].map(doc => doc.path)), [outside.path]);
+    h.write.open('Kid1'); h.write.open('Kid2');
+    await settled();
+    if (change) await h.repo.updateNote(outside.path, { summary: 'CHANGED' });
+    h.write.open(); await run; await h.finished();
+    assert.equal(/NEW-Root/.test(await h.raw(h.root)), !change);
+    assert.deepEqual([...h.state().failedPaths], change ? [h.root.path] : []);
+  }
+});
+
+test('4: an upstream card that fails: what builds on it ends with the request of the present order', async () => {
+  const bad = entry => { if (entry.title === 'Kid1') throw new Error('kid1 broke'); return answer(entry); };
+  const h = await fast({ ask: bad });
+  await h.start(); await h.finished();
+  assert.deepEqual(h.looks.map(item => item.title), ['Kid1', 'Kid2'], 'the batch began in the fast flow');
+  const now = await harness({ plan: goodPlan, ask: bad });
+  now.select(allIds(now)); await startRaw(now); await now.finished();
+  const same = (from, title) => { const entry = from.asks.filter(item => item.title === title && !item.lookup).at(-1); return { brief: entry.planBrief, names: entry.names, docs: entry.groups.flatMap(group => group.documents.map(doc => doc.content)) }; };
+  const clean = value => JSON.parse(JSON.stringify(value));
+  for (const title of ['Kid2', 'Root']) assert.deepEqual(clean(same(h, title)), clean(same(now, title)), title);
+  assert.doesNotMatch(same(h, 'Kid2').brief, /77/);
+  assert.match(await h.raw(h.kids[1]), /NEW-Kid2-PRESENT/);
+  assert.match(await h.raw(h.root), /NEW-Root-PRESENT/);
+  assert.deepEqual([...h.state().failedPaths], [h.kids[0].path]);
+});
+
+for (const at of ['look', 'figures', 'ask', 'upstream'])
+  test(`5: the batch stopped while it waits for ${at}: nothing is written, every card has its old state`, async () => {
+    const h = await fast({ holds: [at === 'upstream' ? 'ask' : at] });
+    const before = await Promise.all([h.root, ...h.kids].map(h.note));
+    const run = h.start();
+    await until(() => (at === 'look' ? h.look.hit.length === 2 : at === 'figures' ? h.fig.hit.length === 1 : h.write.hit.length === 3));
+    if (at === 'upstream') { h.write.open('Kid2'); h.write.open('Root'); await settled(); }
+    const asked = h.asks.length;
+    h.host.expansionCoordinator.stop('multi-research:' + h.view.path);
+    await run; await h.finished(); await settled();
+    h.look.open(); h.fig.open(); h.write.open(); await settled();
+    const after = await Promise.all([h.root, ...h.kids].map(h.note));
+    assert.deepEqual(after.map(item => [item.status, item.summary, item.detail]), before.map(item => [item.status, item.summary, item.detail]));
+    assert.equal(h.asks.length, asked, 'nothing is asked after the stop');
+    assert.equal(h.state().status, 'stopped');
+    assert.equal(h.host.running.size, 0);
+  });
+
+test('5: one card stopped in its look-up: it alone stops, the others take the present order', async () => {
+  const h = await fast({ holds: ['look'] });
+  const run = h.start();
+  await until(() => h.look.hit.length === 2);
+  h.host.topicRuns.stopTask(h.kids[0].path);
+  await run; await h.finished();
+  assert.deepEqual(h.look.hit, ['Kid1', 'Kid2'], 'no look-up is tried again after a stop');
+  assert.doesNotMatch(await h.raw(h.kids[0]), /NEW-/);
+  assert.match(await h.raw(h.kids[1]), /NEW-Kid2-PRESENT/);
+  assert.match(await h.raw(h.root), /NEW-Root-PRESENT/);
+});
+
+test('6: with sources, 13 cards, no rewrite or no calls on the host the order is the present one', async () => {
+  const doc = { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'x.md', content: 'MINE' }] }] };
+  const run = async (options, extra = {}, ids) => {
+    const h = await fast(options); h.select(ids ? ids(h) : allIds(h));
+    await startRaw(h, extra); await h.finished();
+    return h;
+  };
+  for (const [name, h] of [['sources', await run({}, doc)], ['no rewrite', await run({}, { rewrite: false })], ['no calls', await run({ lookUp: undefined, settle: undefined, make: async options => harness({ ...options, lookUp: undefined, settle: undefined }) })]]) {
+    assert.deepEqual(steps(h), ['ask:Kid1', 'ask:Kid2', 'ask:Root'], name);
+    assert.ok(h.asks.every(item => !item.lookup), name);
+  }
+  const many = await run({ children: 12 });
+  assert.equal(many.looks.length, 0);
+  assert.equal(steps(many).at(-1), 'ask:Root');
+  assert.ok(steps(many).indexOf('ask:Kid2') > steps(many).indexOf('ask:Kid1'));
+  const most = await run({ children: 11 });
+  assert.equal(most.looks.length, 11, 'twelve cards are still in the flow, the parent takes no slot from a look-up');
+  assert.equal(most.state().succeeded, 12);
+});
+
+test('7: each card looks up and writes with its own model', async () => {
+  const h = await fast();
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[1].path), text => text.replace(/^model(-source)?:.*\n/gm, '').replace(/^---\n/, '---\nmodel: gpt-6-sol\nmodel-source: manual\n'));
+  await h.start(); await h.finished();
+  const modelOf = (list, title) => list.find(item => item.title === title).model;
+  assert.notEqual(modelOf(h.looks, 'Kid1'), modelOf(h.looks, 'Kid2'));
+  for (const title of ['Kid1', 'Kid2']) assert.equal(modelOf(h.looks, title), modelOf(h.asks, title));
+  assert.equal(modelOf(h.looks, 'Kid2'), 'gpt-6-sol');
+});
+
+test('8: research all: the lower cards take the fast flow, the parent is integrated after them as now', async () => {
+  const h = await fast({ make: raHarness, holds: ['ask'] });
+  const run = h.view.startResearchAll();
+  await until(() => h.write.hit.length === 2);
+  assert.deepEqual(steps(h).slice(0, 3), ['look:Kid1', 'look:Kid2', 'figures']);
+  assert.deepEqual([...h.write.hit].sort(), ['Kid1', 'Kid2']);
+  h.write.open(); await run; await raFinished(h);
+  assert.equal(steps(h).at(-1), 'ask:Root');
+  const root = h.asks.find(item => item.title === 'Root');
+  assert.equal(root.lookup, undefined);
+  assert.ok(root.groups.flatMap(group => group.documents).some(doc => doc.content.includes('NEW-Kid1')));
+});
+
+test('a look-up that fails is tried once more; failing twice, or figures that fail twice, sends the cards to the present order', async () => {
+  let tries = 0;
+  const once = await fast({ lookUp: entry => { if (entry.title === 'Kid1' && !tries++) throw new Error('timed out'); return found(entry.title); } });
+  await once.start(); await once.finished();
+  assert.deepEqual([once.looks.filter(item => item.title === 'Kid1').length, once.asks.every(item => item.lookup)], [2, true]);
+  for (const broken of [{ lookUp: entry => { if (entry.title === 'Kid1') throw new Error('no'); return found(entry.title); } }, { settle: () => { throw new Error('no'); } }]) {
+    const h = await fast(broken);
+    await h.start(); await h.finished();
+    assert.deepEqual(steps(h).filter(item => item.startsWith('ask')), ['ask:Kid1', 'ask:Kid2', 'ask:Root']);
+    assert.ok(h.asks.every(item => !item.lookup));
+    assert.match(h.asks.find(item => item.title === 'Kid2').planBrief, /Fig1 — 42/, 'the value Kid1 really reported');
+    assert.doesNotMatch(h.asks.find(item => item.title === 'Kid2').planBrief, /Incomplete|skipped/i);
+    assert.equal(h.state().succeeded, 3);
+  }
+});
+
+test('material that does not fit the writing request: that card, and what builds on it, take the present order', async () => {
+  const over = title => entry => {
+    if (entry.title === title && entry.lookup) throw new (load('ai/context-builder.ts').LookupOverBudgetError)();
+    return answer(entry);
+  };
+  for (const title of ['Kid1', 'Root']) {
+    const h = await fast({ ask: over(title) });
+    await h.start(); await h.finished();
+    assert.equal(h.state().succeeded, 3, title);
+    assert.match(await h.raw(h.root), /NEW-Root-PRESENT/);
+    assert.equal(/PRESENT/.test(await h.raw(h.kids[0])), title === 'Kid1');
+    assert.equal(/PRESENT/.test(await h.raw(h.kids[1])), title === 'Kid1');
+  }
+});
+
+test('an overloaded server: the one call it refused is sent again, never the steps before it', async () => {
+  for (const [at, want] of [['look', [3, 1, 3]], ['figures', [2, 2, 3]], ['ask', [2, 1, 4]], ['parent', [2, 1, 4]]]) {
+    waits.length = 0;
+    let refused = 0;
+    const busy = (here, value) => { if (here && !refused++) throw new Error('API Error: 529 Overloaded'); return value; };
+    const h = await fast({
+      lookUp: entry => busy(at === 'look' && entry.title === 'Kid1', found(entry.title)),
+      settle: request => busy(at === 'figures', figures(request)),
+      ask: entry => busy((at === 'ask' && entry.title === 'Kid2') || (at === 'parent' && entry.title === 'Root'), answer(entry))
+    });
+    await h.start(); await h.finished();
+    assert.deepEqual([h.looks.length, h.settles.length, h.asks.length], want, at);
+    assert.deepEqual(waits, [60_000], at);
+    assert.ok(h.asks.every(item => item.lookup), at);
+    assert.equal(h.state().succeeded, 3, at);
+  }
+});
+
+test('a writing call that fails: that card is failed for the retry button, the card beside it is saved', async () => {
+  const h = await fast({ ask: entry => { if (entry.title === 'Kid2') throw new Error('broke'); return answer(entry); } });
+  await h.start(); await h.finished();
+  assert.deepEqual([...h.state().failedPaths], [h.kids[1].path]);
+  assert.match(await h.raw(h.kids[0]), /NEW-Kid1\n/);
+  assert.equal((await h.note(h.kids[1])).status, 'error');
+  assert.match(await h.raw(h.root), /NEW-Root-PRESENT/);
+});
+
+for (const linked of [false, true])
+  test(`a parent over an older card only, ${linked ? 'which needs a researched card: written at the same time from what it reads' : 'not in the flow: the parent above waits for it'}`, async () => {
+    const plan = request => { const made = goodPlan(request); if (!linked) made.cards.forEach(card => { card.needs = []; }); return made; };
+    const h = await fast({ children: 3, plan });
+    // Kid3 is an older researched card under Kid2, so Kid2 is integrated from it and has no look-up below.
+    h.view.map.nodes.find(node => node.id === h.kids[2].id).parentId = h.kids[1].id;
+    await h.repo.updateNote(h.kids[2].path, { summary: 'OLD', detail: 'OLD', status: 'completed' });
+    Object.assign(h.view.notes.get(h.kids[2].id), { summary: 'OLD', detail: 'OLD', status: 'completed' });
+    h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
+    await startRaw(h); await h.finished();
+    const entry = title => h.asks.find(item => item.title === title);
+    assert.equal(h.state().succeeded, 3);
+    assert.equal(h.asks.length, 3);
+    assert.equal(entry('Kid1').lookup.text, 'FACTS-Kid1');
+    assert.equal(entry('Kid2').lookup, undefined);
+    assert.ok(entry('Kid2').groups.some(group => group.documents.some(doc => doc.path === h.kids[2].path)));
+    if (linked) { assert.match(entry('Kid2').planBrief, /Fig1 — 77/); assert.match(entry('Root').lookup.text, /^Kid1\nFACTS-Kid1$/); }
+    else { assert.equal(steps(h).at(-1), 'ask:Root'); assert.equal(entry('Root').lookup, undefined); }
+  });
+
+test('undo takes back one note at a time, the parent too', async () => {
+  const h = await fast();
+  const steps = [];
+  const record = h.view.recordNoteWrite.bind(h.view);
+  h.view.recordNoteWrite = (path, ...rest) => { steps.push(path); return record(path, ...rest); };
+  await h.start(); await h.finished();
+  assert.deepEqual(steps, [h.kids[0].path, h.kids[1].path, h.root.path]);
+});

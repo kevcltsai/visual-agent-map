@@ -842,10 +842,11 @@ import type { ResearchObserver, ResearchSteer } from "../../ai/research-observer
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
+import { ResearchFlow, type StagedParent } from "./research-flow";
 import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
-import type { ExpansionBatchState } from "./expansion-batch";
+import { MAX_BATCH_CONCURRENCY, type CardRun, type ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
 import {
   hasMergeContent,
@@ -1551,6 +1552,8 @@ interface IntegrationScope {
   stale: ReadonlyMap<string, Exclude<CardOutcome, "written">>;
   /** Hears how many older notes (with a full text) went in as summaries only. */
   onSummaryOnly: (count: number) => void;
+  /** The fast flow: written from the look-ups of the batch cards below while those are written; only the other cards are read. */
+  staged?: StagedParent;
 }
 
 /** Why a suggestion no longer fits the cards (`isSuggestionStale`), as the suffix of its message keys; null when it still does. */
@@ -22644,7 +22647,9 @@ export class VisualAgentMapView extends ItemView {
     languageSource?: Pick<MapDocument, "title" | "outputLanguage">,
     book?: { pipeline: NonNullable<ResearchStart["pipeline"]>; request: Partial<TaskContext>; template?: string },
     /** The research plan's text for this card and the figure names it owns (a planned batch only). */
-    plan?: { brief: string; figureNames: readonly string[]; userText?: string }
+    plan?: { brief: string; figureNames: readonly string[]; userText?: string },
+    /** A card of the fast flow: its brief comes with its stages. */
+    staged?: ResearchStart["staged"]
   ): Promise<"written" | undefined> {
     const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
     const outputLanguage = choices.outputLanguage ?? this.batchCardLanguage(languageSource, note);
@@ -22700,7 +22705,8 @@ export class VisualAgentMapView extends ItemView {
       },
       choices.runOnce,
       undefined,
-      book?.pipeline
+      book?.pipeline,
+      staged
     );
     if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
     await handle.finished;
@@ -24400,10 +24406,38 @@ export class VisualAgentMapView extends ItemView {
         };
         // Research all planned before this batch: the cards it left out follow what is stored.
         const unplanned = (): string[] => batchIds.filter(id => !session!.has(id));
+        const titleOf = (id: string): string => batchTitles.get(id) ?? batchPaths.get(id) ?? id;
+        // The fast flow (look up, settle the figures, write at the same time): a planned whole rewrite of 2 to 12 cards without
+        // sources, on a host with its calls. Every other batch, and every card outside it, runs in the present order.
+        let flow: ResearchFlow | undefined;
+        const startFlow = (planSignal: AbortSignal): void => {
+          const ports = this.plugin.topicRuns.stagePorts();
+          if (
+            !ports ||
+            !rewrite ||
+            !session ||
+            nodes.length < 2 ||
+            // A card of the flow holds a slot while it waits for the others' look-ups: every card needs one.
+            nodes.length > MAX_BATCH_CONCURRENCY ||
+            sources.groups.some(group => group.documents.length) ||
+            choicesFor().researchMode !== "research"
+          )
+            return;
+          flow = new ResearchFlow({
+            session,
+            batchIds,
+            tree: this.subtreePlanNodes(),
+            basisOf: id => this.basisNodes(id).map(node => node.id),
+            titleOf,
+            ports,
+            base: this.planRequestBase(models.includes(current.model) ? current.model : models[0], languageSource),
+            signal: planSignal
+          });
+        };
         const planExtras = nodes.length
           ? {
               prepare: async (planSignal: AbortSignal): Promise<void> => {
-                if (session) return fillSingles(unplanned(), planSignal);
+                if (session) return fillSingles(unplanned(), planSignal).then(() => startFlow(planSignal));
                 await stopOnTwoBlocks(planSignal);
                 if (nodes.length < 2) return fillSingles(batchIds, planSignal);
                 // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
@@ -24441,14 +24475,16 @@ export class VisualAgentMapView extends ItemView {
                   if (!this.closed) this.render();
                 }
                 await fillSingles(alone, planSignal);
+                startFlow(planSignal);
               },
               ...(session || nodes.length >= 2
                 ? {
                     after: (child: MapNode): string[] =>
-                      (session?.prerequisitesOf(child.id) ?? []).flatMap(id => {
+                      (flow?.has(child.id) ? [] : (session?.prerequisitesOf(child.id) ?? [])).flatMap(id => {
                         const path = batchPaths.get(id);
                         return path ? [path] : [];
-                      })
+                      }),
+                    gate: (child: MapNode) => flow?.gate(child.id)
                   }
                 : {})
             }
@@ -24456,10 +24492,20 @@ export class VisualAgentMapView extends ItemView {
         try {
           const gate = { shown: false };
           markStarted();
+          // However a card ends, the cards that wait for it hear it.
+          const heard =
+            (run: CardRun): CardRun =>
+            async (child, batchSignal, accepted) => {
+              try {
+                return await run(child, batchSignal, accepted);
+              } finally {
+                flow?.end(child.id);
+              }
+            };
           await this.plugin.expansionCoordinator.start(
             key,
             nodes,
-            async (child, batchSignal, accepted) => {
+            heard(async (child, batchSignal, accepted) => {
               if (busy(child)) {
                 skipped++;
                 session?.settle(child.id, "skipped");
@@ -24478,26 +24524,39 @@ export class VisualAgentMapView extends ItemView {
                   // The picked model, or the one current when the batch started (D4: never a topic's own model).
                   ...(request.model || !ownModel.has(child.path) ? { runOnce: current } : {})
                 };
-                // The brief is made now, not at the start of the batch: the cards this one waited for have reported by this point.
                 const outputLanguage = choices.outputLanguage ?? this.batchCardLanguage(languageSource, note);
-                if (planned) this.settleUnran(session!, child.id);
-                const brief = planned
-                  ? session!.brief(child.id, id => batchTitles.get(id) ?? batchPaths.get(id) ?? id, outputLanguage)
-                  : "";
+                // Called when the cards this one waits for have ended: only then have they reported.
+                const presentBrief = (): string => {
+                  if (planned) this.settleUnran(session!, child.id);
+                  return planned ? session!.brief(child.id, titleOf, outputLanguage) : "";
+                };
+                // A card of the fast flow starts before them and gets its brief from its stages.
+                const inFlow = flow?.has(child.id) === true;
+                const brief = inFlow ? "" : presentBrief();
                 // Only the links the plan gave this card (and the lines beside them) vouch for a pasted video, a source and a full-text request.
                 const planUserText = planned ? session!.userTextOf(child.id) : "";
                 if (planned && session!.modeOf(child.id) === "integrate") {
                   accepted();
-                  const integrated = await this.integrateSubtree(child, batchSignal, sources.groups, {
-                    planBrief: brief,
-                    planUserText,
-                    outputLanguage,
-                    keepUpdateMode: true,
-                    ...(rewrite ? { rewrite: true } : {}),
-                    ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
-                    ...(choices.runOnce ? { runOnce: choices.runOnce } : {}),
-                    scope: this.integrationScopeOf(session!, child, batchMap, count => (summaryOnly += count))
-                  });
+                  const integrate = (
+                    planBrief: string,
+                    staged?: StagedParent
+                  ): ReturnType<typeof this.integrateSubtree> =>
+                    this.integrateSubtree(child, batchSignal, sources.groups, {
+                      planBrief,
+                      planUserText,
+                      outputLanguage,
+                      keepUpdateMode: true,
+                      ...(rewrite ? { rewrite: true } : {}),
+                      ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
+                      ...(choices.runOnce ? { runOnce: choices.runOnce } : {}),
+                      scope: {
+                        ...this.integrationScopeOf(session!, child, batchMap, count => (summaryOnly += count)),
+                        ...(staged ? { staged } : {})
+                      }
+                    });
+                  const staged = inFlow ? await flow!.parent(child.id, outputLanguage, batchSignal) : undefined;
+                  let integrated = staged ? await integrate(staged.planBrief, staged) : undefined;
+                  if (!integrated || staged?.redo) integrated = await integrate(inFlow ? presentBrief() : brief);
                   if (integrated.outcome !== "written")
                     throw new Error(integrated.message || t("ui.research_plan_parent_not_written"));
                   outcome = "written";
@@ -24523,7 +24582,8 @@ export class VisualAgentMapView extends ItemView {
                       ? { brief, figureNames: session!.figureNamesOf(child.id), userText: planUserText }
                       : singles.has(child.id)
                         ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
-                        : undefined
+                        : undefined,
+                    inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined
                   );
               } catch (error) {
                 session?.settle(child.id, batchSignal.aborted ? "stopped" : "failed");
@@ -24542,7 +24602,7 @@ export class VisualAgentMapView extends ItemView {
                 status: batchSignal.aborted && !outcome ? "stopped" : "succeeded"
               });
               return outcome;
-            },
+            }),
             () => {
               const state = this.plugin.expansionBatches.get(key);
               if (state && state.status !== "running") endSession();
@@ -25417,7 +25477,10 @@ export class VisualAgentMapView extends ItemView {
       const notes = await Promise.all(
         children.map(child => this.plugin.repo.readNote(child.path, this.map ?? undefined))
       );
-      if (!notes.some((note, index) => childContribution(note, fullPaths.has(children[index].path)) !== "none"))
+      if (
+        !extra.scope.staged &&
+        !notes.some((note, index) => childContribution(note, fullPaths.has(children[index].path)) !== "none")
+      )
         return { outcome: "failed", message: t("ui.research_plan_no_child_content") };
       if (this.closed || this.path !== map.path || this.map?.id !== map.id)
         return { outcome: "failed", message: t("ui.research_plan_map_changed") };
@@ -25454,6 +25517,7 @@ export class VisualAgentMapView extends ItemView {
           accepted: cancel => signal.addEventListener("abort", cancel, { once: true }),
           onWritten: () => {
             written = true;
+            extra.scope?.staged?.saved();
           }
         }
       );
@@ -25501,9 +25565,12 @@ export class VisualAgentMapView extends ItemView {
       failed?.(t("ui.research_plan_map_changed"));
       return;
     }
+    const staged = scope?.staged;
+    // The fast flow writes the batch cards below at the same time: only the other cards are read, waited for and compared.
+    const read = staged ? children.filter(child => !staged.below.has(child.id)) : children;
     // `count`: the first read tells how many older notes went in as summaries only (the check read after it does not count again).
     const readSources = (count = false): Promise<ReferenceGroup> =>
-      this.topicReferenceGroup(children, options?.synthesisContent === "summary" ? "summary" : "strong", {
+      this.topicReferenceGroup(read, options?.synthesisContent === "summary" ? "summary" : "strong", {
         language: options?.outputLanguage,
         // On a map with a final question the integration must see which cards were never researched.
         markUnresearched: this.chatFinalQuestions().length > 0,
@@ -25533,7 +25600,7 @@ export class VisualAgentMapView extends ItemView {
           return t("ui.choose_another_note_source_first");
         // Children still being researched write back after this read and would fail the sources check: wait for them.
         await this.plugin.topicRuns.whenIdle(
-          children.map(child => child.path),
+          read.map(child => child.path),
           options?.signal
         );
         childSources = await readSources(true);
@@ -25603,7 +25670,8 @@ export class VisualAgentMapView extends ItemView {
             onWorkingFindingsSent: sent => {
               findingsSent = sent === note.newFindings;
             },
-            referenceGroups: [...selectedSources, childSources!],
+            referenceGroups: [...selectedSources, ...(staged && !read.length ? [] : [childSources!])],
+            ...(staged?.lookup ? { lookup: staged.lookup } : {}),
             // Within budget the sources go in as written (one request); only over-budget sources are extracted first.
             referenceDelivery: "direct",
             onProgress: options?.onProgress,
@@ -25628,6 +25696,7 @@ export class VisualAgentMapView extends ItemView {
       },
       findingsSent: () => findingsSent,
       accepted,
+      ...(staged ? { around: staged.around } : {}),
       drafted:
         drafted ??
         (async (_result, write, summary, detail, note) => {
@@ -33794,7 +33863,8 @@ export class VisualAgentMapView extends ItemView {
     onLaunchAccepted?: () => void,
     runOnce?: RunOnceModel,
     steer?: ResearchSteer,
-    pipeline?: ResearchStart["pipeline"]
+    pipeline?: ResearchStart["pipeline"],
+    staged?: ResearchStart["staged"]
   ): Promise<AgentTaskHandle | null> {
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
@@ -33803,6 +33873,7 @@ export class VisualAgentMapView extends ItemView {
       ...this.writebackHooks(),
       ...(steer ? { steer } : {}),
       ...(pipeline ? { pipeline } : {}),
+      ...(staged ? { staged } : {}),
       origin: this,
       map: this.map ?? undefined,
       usageMapPath: this.path || undefined,

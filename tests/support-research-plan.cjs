@@ -6,8 +6,9 @@ const KEY = `multi-research:${MAP}`;
 const RAW = 'RAW-DIRECTION-TEXT';
 const notices = [];
 
-/** Map: R with children C1..Cn; optional second tree S with one child T. Every card is an unresearched idea. */
-async function harness({ children = 2, extraTree = false, plan, ask, language = 'en' } = {}) {
+/** `lookUp(entry, signal)` and `settle(request, signal)` give the host the calls of the fast flow (both or none): `order` gets `look:<title>` and `figures`.
+ *  Map: R with children C1..Cn; optional second tree S with one child T. Every card is an unresearched idea. */
+async function harness({ children = 2, extraTree = false, plan, ask, language = 'en', lookUp, settle } = {}) {
   const { repo, app, contents } = fixture(language);
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -46,7 +47,7 @@ async function harness({ children = 2, extraTree = false, plan, ask, language = 
     researchProgress: { get: () => undefined, begin() {}, newAttempt() {}, stage() {}, preview() {}, markSlow() {}, end() {} },
     askModel: async (context, model, reasoning, signal, _exchange, accepted) => {
       accepted?.();
-      const entry = { mode: context.mode, title: context.title, task: context.task, planBrief: context.planBrief, names: context.planFigureNames, updateMode: context.updateMode, groups: context.referenceGroups, context };
+      const entry = { model, lookup: context.lookup, mode: context.mode, title: context.title, task: context.task, planBrief: context.planBrief, names: context.planFigureNames, updateMode: context.updateMode, groups: context.referenceGroups, context };
       order.push(`ask:${context.title}`);
       asks.push(entry);
       active++; peak = Math.max(peak, active);
@@ -57,6 +58,16 @@ async function harness({ children = 2, extraTree = false, plan, ask, language = 
       } finally { active--; }
     }
   });
+  const looks = [], settles = [];
+  if (lookUp && settle) host.stagePorts = {
+    lookUp: async (request, model, reasoning, signal, accepted) => {
+      accepted();
+      const entry = { title: request.title, request, model, reasoning };
+      order.push(`look:${request.title}`); looks.push(entry);
+      return lookUp(entry, signal);
+    },
+    settle: async (request, signal) => { order.push('figures'); settles.push(request); return settle(request, signal); }
+  };
   repo.settings = host.settings;
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
@@ -65,7 +76,7 @@ async function harness({ children = 2, extraTree = false, plan, ask, language = 
   const state = () => host.expansionBatches.get(KEY);
   const finished = () => until(() => state()?.status && state().status !== 'running');
   const select = ids => view.selection.replaceMulti(ids);
-  return { view, host, repo, app, root, kids, other, otherKid, asks, planCalls, order, peak: () => peak, state, finished, select, contents, researchPlan };
+  return { view, host, repo, app, root, kids, other, otherKid, asks, planCalls, order, peak: () => peak, state, finished, select, contents, researchPlan, looks, settles };
 }
 
 /** A plan that covers every batch card: Kid1 owns "Fig1"; Kid2 needs Kid1; the card with an ask text carries the url. */

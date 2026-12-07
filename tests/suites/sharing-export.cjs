@@ -1310,6 +1310,27 @@ test('ebook format: toEbookPayload keeps only what exists; no translations, no a
   assert.deepEqual(out.nodes, [{ id: 'a', parentId: null, title: 'A', summary: '' }]);
 });
 
+test('ebook format: the book kind is written only for figures and atlas; illustrated, absent and unknown values write no field', () => {
+  const { toEbookPayload } = load('experiences/sharing/share-ebook-format.ts');
+  const base = { format: 'vam-share', version: 1, title: 'B', language: 'en', exportedAt: '2026-12-08T00:00:00.000Z', source: { vamVersion: '1', mapId: 'm' }, nodes: [{ id: 'root', parentId: null, title: 'R', summary: 'S' }], assets: {} };
+  for (const kind of ['figures', 'atlas']) assert.equal(toEbookPayload(base, undefined, kind).bookKind, kind);
+  const without = plain(toEbookPayload(base));
+  for (const kind of [undefined, null, 'illustrated', 'comic', '', 'Atlas', 7, {}]) {
+    const out = plain(toEbookPayload(base, undefined, kind));
+    assert.equal('bookKind' in out, false, `no field for ${JSON.stringify(kind)}`);
+    assert.deepEqual(out, without, `the file is the same as one without a kind for ${JSON.stringify(kind)}`);
+  }
+});
+
+test('share exporter: bookKindOfRun gives the stored kind of a usable run and nothing for illustrated, no run, an older or unreadable run', () => {
+  const { bookKindOfRun } = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
+  const run = extra => ({ v: 1, runId: 'r', phase: 'writing', status: 'running', order: [], globalPlanned: false, attempts: { global: 0 }, revisions: {}, revision: 0, budget: { used: 0, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', ...extra });
+  assert.equal(bookKindOfRun({ bookPipeline: run({ kind: 'atlas' }) }), 'atlas');
+  assert.equal(bookKindOfRun({ bookPipeline: run({ kind: 'figures' }) }), 'figures');
+  for (const bookPipeline of [run({}), run({ kind: 'comic' }), run({ kind: 'illustrated' }), undefined, {}, { v: 2 }, 'x'])
+    assert.equal(bookKindOfRun({ bookPipeline }), undefined, JSON.stringify(bookPipeline));
+});
+
 test('share exporter: isIllustratedBook is true for a bookPipeline, or for any card with a book role, and false for neither', () => {
   const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
   const map = { id: 'm', nodes: [] };

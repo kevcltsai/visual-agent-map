@@ -36,7 +36,7 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
     const ctx = { ...base, outputLanguage: language };
     await recordContext(`service.task-web.${tag}`, 'AiTaskService instructions: mode task, web research, visual auto', language, ctx);
     // Packet 1-i: a plain research run carries titleCheck (a corrected claim-title may come back); no other case does.
-    await recordContext(`service.task-title-check.${tag}`, 'AiTaskService instructions: mode task, web research, titleCheck (title-check text after the step; optional titleSuggestion in the schema)', language, { ...ctx, titleCheck: true });
+    await recordContext(`service.task-title-check.${tag}`, 'AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)', language, { ...ctx, notePreview: true, titleCheck: true });
     await recordContext(`service.task-web-visual-on.${tag}`, 'AiTaskService instructions: mode task, visual on', language, { ...ctx, visualMode: 'on' });
     await recordContext(`service.task-local-fast.${tag}`, 'AiTaskService instructions: mode task, local research, fast', language, { ...ctx, researchMode: 'local', researchDepth: 'fast' });
     // AI mode Quick (D-2026-10-228, 240): the Quick source-safety and knowledge texts replace the local research text; Standard prompts above are untouched.

@@ -2352,17 +2352,17 @@
       "schema": true
     },
     "service.task-title-check.en": {
-      "builder": "AiTaskService instructions: mode task, web research, titleCheck (title-check text after the step; optional titleSuggestion in the schema)",
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)",
       "language": "en",
       "schema": true
     },
     "service.task-title-check.zh": {
-      "builder": "AiTaskService instructions: mode task, web research, titleCheck (title-check text after the step; optional titleSuggestion in the schema)",
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)",
       "language": "zh-TW",
       "schema": true
     },
     "service.task-title-check.zh-CN": {
-      "builder": "AiTaskService instructions: mode task, web research, titleCheck (title-check text after the step; optional titleSuggestion in the schema)",
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)",
       "language": "zh-CN",
       "schema": true
     },

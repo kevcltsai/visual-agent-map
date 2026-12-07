@@ -60,6 +60,8 @@ test('schema and parser: a run that asks for the preview and the title check get
   assert.ok(both.required.includes('preview') && !both.required.includes('titleSuggestion'));
   const only = schemas.taskResponseShape({ ...base, notePreview: true }, 'en').schema;
   assert.ok(only.properties.preview && !only.properties.titleSuggestion);
+  const result = parse.parseAiResult(JSON.stringify({ summary: 'S', detail: 'D', preview: 'P', suggestions: [], visualReferences: [], titleSuggestion: { title: 'New', reason: 'R' } }), 'Test', 'en');
+  assert.equal(result.preview, 'P'); assert.deepEqual(plain(result.titleSuggestion), { title: 'New', reason: 'R' });
 });
 
 test('schema: only a titleCheck run has titleSuggestion, optional with both strings required; the plain schema is unchanged', () => {

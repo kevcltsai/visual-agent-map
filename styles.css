@@ -2510,7 +2510,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-card-title-suggestion-buttons button { font-size: var(--font-ui-smaller); height: 26px; padding: var(--vam-space-1) var(--vam-space-2); }
 .vam-card-title-suggestion-buttons button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 /* Short fixed-height card: the reason gives way first, then the suggested title down to two lines; the buttons stay visible and above the fade. */
-.vam-node.is-clipped > .vam-card-title-suggestion { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 0 100 auto; min-height: calc(2.9em + 32px); overflow: hidden; }
+.vam-node.is-clipped > .vam-card-side > .vam-card-side-text { align-self: stretch; display: flex; flex-direction: column; min-height: 0; }
+.vam-node.is-clipped > .vam-card-side > .vam-card-side-text > p { flex: 0 10000 auto; min-height: 0; overflow: hidden; }
+.vam-node.is-clipped .vam-card-title-suggestion { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 0 100 auto; min-height: calc(2.9em + 32px); overflow: hidden; }
 .vam-node.is-clipped .vam-card-title-suggestion-title { flex: 0 0 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .vam-node.is-clipped .vam-card-title-suggestion-reason { flex: 0 1 auto; min-height: 0; overflow: hidden; }
 .vam-node.is-clipped .vam-card-title-suggestion-buttons { flex: 0 0 auto; }

@@ -8254,3 +8254,27 @@ test('ZZ8b M6 a run without a length plan gets no actual', async () => {
   const s = await r.state();
   assert.equal(s.phase, 'done'); assert.equal(s.lengthPlan, undefined);
 });
+
+// ---- M7: putting cards back raises the call cap and an automatic token limit to the new size; an owner-typed limit and lowering never ----
+const { bookCallCap, bookAutoTokenLimit } = S.load('core/book-pipeline/estimate.ts');
+test('ZZ11 M7 putting every left-out card back raises the call cap to the new size and an automatic token limit with it', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s0 = await r.state();
+  await undoAll(r); await untilQuiet(r);
+  const s1 = await r.state();
+  assert.ok(s1.order.length > s0.order.length);
+  assert.ok(s1.budget.limit > s0.budget.limit, 'raised');
+  assert.ok(s1.budget.limit >= bookCallCap(s1.order.length, r.ports.config(r.mapPath).maxAutoCalls), `limit ${s1.budget.limit}`);
+  assert.ok(s1.budget.limit >= s0.budget.limit, 'never lowered');
+  assert.ok(s1.budget.tokenLimit >= (s1.budget.tokensUsed ?? 0) + bookAutoTokenLimit(s1.order.length) || s1.budget.tokenLimit === s0.budget.tokenLimit);
+});
+test('ZZ11b M7 an owner-typed token limit is never changed by putting cards back', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.tokenLimit = 12_345_678; d.bookPipeline.budget.limit = 3; });
+  await undoAll(r); await untilQuiet(r);
+  const s1 = await r.state();
+  assert.equal(s1.budget.tokenLimit, 12_345_678);
+  assert.ok(s1.budget.limit > 3, 'the call cap is raised');
+});

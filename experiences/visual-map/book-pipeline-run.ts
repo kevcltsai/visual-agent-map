@@ -1837,6 +1837,23 @@ export class BookPipelineRuns {
   }
 
   /**
+   * Cards put back make a longer book: the call cap is raised to the new size and an automatic token limit with it (one that still equals
+   * the automatic value of a smaller book); an owner-typed limit is never changed and nothing is lowered. Only for a run with a length plan.
+   */
+  private roomForCards(state: BookPipelineData, mapPath: string, cards: number): BookPipelineData {
+    if (!state.lengthPlan) return state;
+    const config = this.ports.config(mapPath);
+    const budget = { ...state.budget };
+    budget.limit = Math.max(budget.limit, budget.used + bookCallCap(cards, config.maxAutoCalls));
+    const known = Math.max(state.accepted?.length ?? 0, state.order.length);
+    let automatic = false;
+    for (let k = 1; k <= known && !automatic; k++) automatic = budget.tokenLimit === bookAutoTokenLimit(k);
+    if (automatic)
+      budget.tokenLimit = Math.max(budget.tokenLimit, (budget.tokensUsed ?? 0) + bookAutoTokenLimit(cards));
+    return { ...state, budget };
+  }
+
+  /**
    * The one undo transaction, for the owner's 還原 and for a change of length: puts the cards of the undone ops back (`ids` is already
    * closed over their dependants), then commits the run state `finish` makes (the plain undo: back to planning, the touched cards planned
    * again). `finish` gets the state with the new order and trial.
@@ -2025,7 +2042,11 @@ export class BookPipelineRuns {
           };
           return finish
             ? finish(moved, this.ports.now(), reading, trial, [...affected])
-            : undoStructure(moved, [...ids], this.ports.now(), [...affected]);
+            : this.roomForCards(
+                undoStructure(moved, [...ids], this.ports.now(), [...affected]),
+                drive.mapPath,
+                reading.length
+              );
         };
         const keptTrace = (map.bookPipeline as { gateTrace?: string[] } | undefined)?.gateTrace;
         const made = next(drive.store.state);

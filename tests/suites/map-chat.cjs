@@ -11962,6 +11962,24 @@ const finalFlow = h => {
   };
   return synth;
 };
+// The brief as a model really wrote it (2026-12-07): the question, the premises and the criteria under "## " headings of their own.
+const headedBrief = '## 問題\n\n在台北哪裡開咖啡廳比較好？\n\n## 前提\n\n- 規模：20～30 坪\n\n## 比較標準\n\n- 店租：元/坪/月\n\n## Detail\n\n- 首選與備選行政區';
+integrationTest('final question: a brief with "## " headings of its own is kept whole, makes the card the final question, and the chain waits for the research and writes it last', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); h.open(); const runs = researchStub(h); const synth = finalFlow(h);
+  const final = { ...addRoot('q', 'Which district?'), topicKind: 'conclusion', question: headedBrief };
+  chainReplies(h, say('Built.', [final, addRoot('b', 'Area tree'), addRoot('b1', 'Daan', 'new:b'), researchAct({ nodeIds: ['new:b1'] })], ''));
+  h.type('Which district should my cafe open in?'); await h.view.sendMapChat();
+  const node = h.view.map.nodes.find(n => h.view.notes.get(n.id).title === 'Which district?');
+  assert.equal((await h.repo.readNote(node.path)).prompt, headedBrief);
+  assert.equal(h.view.isFinalQuestionId(node.id), true);
+  assert.equal(h.view.chatChain?.state.phase, 'waiting', 'the chain waits for the research');
+  for (const id of runs[0].ids) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: 'researched', status: 'completed' });
+  await h.view.hydrate(); settleRun(runs[0]);
+  await until(() => h.view.chatChain === null && synth.length === 2);
+  eq(synth.map(s => s.title), ['Area tree', 'Which district?']);
+  assert.equal(synth[1].prompt, headedBrief);
+  assert.equal((await h.repo.readNote(node.path)).prompt, headedBrief, 'the answer was written and the brief is still whole');
+});
 integrationTest('final question (owner flow): message 1 builds the final card and two trees, researches the leaves, then the chain integrates both trees and writes the final card last; message 2 changes the premise and the final card is rewritten with it', async () => {
   const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h); const synth = finalFlow(h);
   const final = { ...addRoot('q', 'Which district should the cafe open in?'), topicKind: 'conclusion', question: 'Budget 1M, near an MRT station. Choose by rent per ping.' };

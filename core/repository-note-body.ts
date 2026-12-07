@@ -191,6 +191,12 @@ const CALLOUT_SECTION = /^> \[!(?:info|vam-book)\][+-]? (預覽|Preview|Prompt)[
 /** A picture-book card: its frontmatter has `pipeline-stage` or `book-role`. */
 export const isBookCardFrontmatter = (fm: Record<string, unknown>): boolean =>
   fm["pipeline-stage"] !== undefined || fm["book-role"] !== undefined;
+/**
+ * A Prompt may hold "## " headings of its own. While it is a `## Prompt` section they carry one leading space, so none of them ends
+ * the section or passes for a managed one; `section` gives the text back as it was written, and the saved callout holds it as it is.
+ */
+const guardPromptHeadings = (value: string): string => value.replace(/^## /gm, " ## ");
+const plainPromptHeadings = (value: string): string => value.replace(/^ ## /gm, "## ");
 export function decodeCalloutSections(content: string): string {
   const lines = canonicalHeadings(content, noteHeadingSet(content) ?? CANONICAL_HEADINGS).split("\n");
   const code = fencedOutsideDetail(lines);
@@ -214,12 +220,8 @@ export function decodeCalloutSections(content: string): string {
     // A callout ends at the first line without ">" or at the next Preview/Prompt callout title.
     let end = index + 1;
     while (end < lines.length && lines[end].startsWith(">") && !CALLOUT_SECTION.test(lines[end])) end++;
-    out.push(
-      `## ${callout[1]}`,
-      "",
-      ...lines.slice(index + 1, end).map(item => item.replace(/^> ?/, "").replace(/\r$/, "")),
-      ""
-    );
+    const text = lines.slice(index + 1, end).map(item => item.replace(/^> ?/, "").replace(/\r$/, ""));
+    out.push(`## ${callout[1]}`, "", ...(callout[1] === "Prompt" ? text.map(guardPromptHeadings) : text), "");
     index = end - 1;
   }
   return out.join("\n");
@@ -304,21 +306,22 @@ export function detailWithOpenItems(content: string): string {
 
 export function section(content: string, heading: NoteSection): string {
   const bounds = sectionBounds(content, heading);
-  return bounds ? content.slice(bounds.start, bounds.end).trim() : "";
+  const value = bounds ? content.slice(bounds.start, bounds.end).trim() : "";
+  return heading === "Prompt" ? plainPromptHeadings(value) : value;
 }
 
 export function replaceSection(content: string, heading: NoteSection, value: string): string {
   const bounds = sectionBounds(content, heading);
+  const text = heading === "Prompt" ? guardPromptHeadings(managedSectionValue(value)) : managedSectionValue(value);
   if (bounds) {
     if (heading === "Detail" && !content.slice(0, bounds.start).includes(DETAIL_START)) {
-      return `${content.slice(0, bounds.start)}\n\n${DETAIL_START}\n${managedSectionValue(value)}\n${DETAIL_END}\n\n${content.slice(bounds.end).replace(/^\s*/, "")}`;
+      return `${content.slice(0, bounds.start)}\n\n${DETAIL_START}\n${text}\n${DETAIL_END}\n\n${content.slice(bounds.end).replace(/^\s*/, "")}`;
     }
-    return `${content.slice(0, bounds.start)}\n${managedSectionValue(value)}\n${content.slice(bounds.end)}`;
+    return `${content.slice(0, bounds.start)}\n${text}\n${content.slice(bounds.end)}`;
   }
   const reference = content.indexOf(REFERENCE_START);
   const at = reference >= 0 ? reference : content.length;
-  const managed =
-    heading === "Detail" ? `${DETAIL_START}\n${managedSectionValue(value)}\n${DETAIL_END}` : managedSectionValue(value);
+  const managed = heading === "Detail" ? `${DETAIL_START}\n${text}\n${DETAIL_END}` : text;
   return `${content.slice(0, at).trimEnd()}\n\n## ${heading}\n\n${managed}\n\n${content.slice(at).trimStart()}`;
 }
 
@@ -727,7 +730,7 @@ export function noteBody(
         `# ${title}`,
         coverBlock,
         `## Current Summary\n\n${summary.trim() || placeholder(language)}`,
-        `## Prompt\n\n${prompt.trim()}`,
+        `## Prompt\n\n${guardPromptHeadings(prompt.trim())}`,
         rules.trim() ? `## Rules\n\n${rules.trim()}` : "",
         `## ${previewHeading(language)}\n\n${preview.trim()}`,
         `## Detail\n\n${legacyBlock}`,

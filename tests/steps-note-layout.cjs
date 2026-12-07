@@ -156,6 +156,34 @@ test('P1-a: quoted Thinking Origin text that looks like a callout title stays Th
   assert.equal(read.prompt, 'Real task.');
 });
 
+test('a Prompt with "## " headings of its own reads back whole after every write, in a callout and in an older "## Prompt" note', async () => {
+  const prompt = '## 問題\n\n哪一區？\n\n## Detail\n\n- 甲\n\n### 小節\n\n```md\n## code\n```\n\n## 詳細內容\n\n- 乙';
+  for (const language of ['en', 'zh-TW']) {
+    const { repo, contents, note } = await calloutNote(language);
+    await repo.updateNote(note.path, { prompt, detail: 'D.' });
+    const saved = contents.get(note.path);
+    assert.ok(saved.includes('\n> ## 問題\n') && !/^## 問題/m.test(saved), 'the headings stay inside the callout');
+    await repo.updateNote(note.path, { status: 'completed' });
+    await repo.updateNote(note.path, { detail: 'D2.' });
+    const read = await repo.readNote(note.path);
+    assert.equal(read.prompt, prompt); assert.equal(read.detail, 'D2.');
+    await repo.updateNote(note.path, { prompt: 'Short.' });
+    assert.equal((await repo.readNote(note.path)).prompt, 'Short.');
+    assert.ok(!contents.get(note.path).includes('哪一區'), 'a new Prompt replaces the whole old one');
+    // The user's own section after the callout is not part of the Prompt.
+    contents.set(note.path, contents.get(note.path).replace('> Short.', '> Short.\n\n## 我的筆記\n\n自己寫的。'));
+    await repo.updateNote(note.path, { prompt });
+    assert.equal((await repo.readNote(note.path)).prompt, prompt);
+    assert.match(contents.get(note.path), /^## 我的筆記\n\n自己寫的。$/m);
+  }
+  const { repo, contents, note } = await calloutNote('en');
+  contents.set(note.path, contents.get(note.path).replace('## Detail', '## Prompt\n\nOld.\n\n## Detail'));
+  await repo.updateNote(note.path, { prompt });
+  await repo.updateNote(note.path, { detail: 'D.' });
+  const read = await repo.readNote(note.path);
+  assert.equal(read.prompt, prompt); assert.equal(read.detail, 'D.');
+});
+
 test('P1-a: callouts without a blank line between them, or with CRLF line ends, still read separately', async () => {
   const { repo, contents, note } = await calloutNote('en');
   await repo.updateNote(note.path, { summary: 'S1', prompt: 'P' });

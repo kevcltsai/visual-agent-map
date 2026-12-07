@@ -7,7 +7,7 @@ const { estimateTokens } = load('ai/context-builder.ts');
 const { MAP_CHAT_TOKEN_BUDGET, renderMapChatSteer, mapChatStep, parseMapChat, MAP_CHAT_SCHEMA, MAP_CHAT_ACTION_KINDS, MAP_RUN_ACTIONS, MapChatError } = load('core/steps/map-chat/step.ts');
 const { buildMapChatContext, contentHash, isMdStale, MAP_CHAT_MAP_TITLE_LIMIT } = load('core/map-chat-context.ts');
 const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
-const { estimateChatCalls, isInsideMapFolder, planFor, matchMapTitle, chatResearchRequest, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
+const { estimateChatCalls, isInsideMapFolder, planFor, withTypedBrief, BRIEF_MAX_CHARS, matchMapTitle, chatResearchRequest, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
 const { guardMapChatWrite, normalizeVaultPath, applyMdEdit } = load('core/map-chat-guard.ts');
 const { mapChatSourceMaterial, mapSourcePaths, MAP_CHAT_SOURCE_CHAR_LIMIT } = load('core/map-chat-sources.ts');
 const { scrubReferenceGroups } = load('core/source-gateway.ts');
@@ -2430,4 +2430,42 @@ test("map chat prompt states today's date in both languages (an explicit date wi
     assert.match(buildMapChatPrompt(request), /Today's date: \d{4}-\d{2}-\d{2}\.\n\nContext/);
     assert.ok(buildMapChatPrompt({ ...request, today: '2030-02-03' }).includes("Today's date: 2030-02-03.\n\nContext"), language);
   }
+});
+
+test('M6 plan: the estimate counts the cards the roll-up integrates again, and they make a plan on their own', () => {
+  const run = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['x', 'y'], title: '', goal: '', direction: '', mode: '', images: false };
+  const estimate = (actions, options) => planFor([{ kind: 'create_map', title: 'Q' }, ...actions], { parents: {}, selectedCount: 0 }, options).estimatedCalls;
+  assert.equal(estimate([run]), 4);
+  assert.equal(estimate([run], { rollupRewrites: 3 }), 7, 'three rewrites add three calls');
+  assert.equal(estimate([run], { rollupRewrites: 0 }), 4);
+  const only = plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 2 });
+  assert.deepEqual(plain(only), { reasons: ['rollup_rewrite'], estimatedCalls: 2 });
+  assert.equal(plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 0 }), null);
+  // Under auto-apply the rewrites also feed the call budget.
+  const auto = plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 400, autoApply: true });
+  assert.ok(auto.reasons.includes('call_budget') && auto.reasons.includes('rollup_rewrite'));
+});
+test('withTypedBrief: the first final-question card without a brief takes the typed message; nothing else changes', () => {
+  const card = (extra = {}) => ({ kind: 'add_child', parentId: null, title: 'Q', summary: '', topicKind: 'conclusion', ...extra });
+  const typed = ' Budget 1M. Which district? ';
+  assert.equal(withTypedBrief([card()], typed)[0].question, 'Budget 1M. Which district?', 'trimmed');
+  assert.equal(withTypedBrief([card({ parentId: undefined })], typed)[0].question, 'Budget 1M. Which district?', 'an absent parent is a root too');
+  assert.equal(withTypedBrief([card({ parentId: '' })], typed)[0].question, 'Budget 1M. Which district?', 'an empty parent is a root too');
+  const two = withTypedBrief([card(), card({ title: 'Q2' })], typed);
+  assert.equal(two[0].question, 'Budget 1M. Which district?'); assert.equal(two[1].question, undefined, 'the first such card only');
+  assert.equal(withTypedBrief([card({ question: 'Mine.' })], typed)[0].question, 'Mine.', 'a brief the model wrote stays');
+  const skipped = withTypedBrief([card({ question: 'Mine.' }), card({ title: 'Q2' })], typed);
+  assert.equal(skipped[1].question, 'Budget 1M. Which district?', 'a card that already has a brief does not use up the message');
+  assert.equal(withTypedBrief([card({ parentId: 'a' })], typed)[0].question, undefined, 'a card under a parent');
+  assert.equal(withTypedBrief([card({ topicKind: 'fact' })], typed)[0].question, undefined, 'not a conclusion card');
+  assert.equal(withTypedBrief([card({ topicKind: undefined })], typed)[0].question, undefined, 'no kind');
+  const other = { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion' };
+  assert.equal(withTypedBrief([other], typed)[0].question, undefined, 'only an add_child');
+  const actions = [card()];
+  assert.equal(withTypedBrief(actions, '   ')[0].question, undefined, 'a blank message adds nothing');
+  assert.equal(withTypedBrief(actions, '')[0].question, undefined);
+  assert.notEqual(withTypedBrief(actions, '   '), actions, 'a new array, the input is not changed');
+  assert.equal(actions[0].question, undefined, 'the input action is not changed');
+  assert.equal(BRIEF_MAX_CHARS, 2000);
+  assert.equal(withTypedBrief([card()], 'x'.repeat(2500))[0].question.length, 2000, 'cut at 2,000');
 });

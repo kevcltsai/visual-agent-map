@@ -3274,3 +3274,30 @@ integrationTest('multi-select synthesis with a preview: the draft request asks f
   const redone = await h.repo.readNote(made.path);
   assert.equal(redone.preview, SYN_PREVIEW); assert.equal(redone.previewAutoHash, written.previewAutoHash);
 });
+// On a map with a final question an integration must see which cards were never researched, in the tree root's own sources too.
+const sourcesText = context => context.referenceGroups.flatMap(group => group.documents.map(doc => doc.content)).join('\n');
+integrationTest('a tree root integrated on a map with a final question marks its unresearched child as a placeholder; a map without one marks nothing', async () => {
+  const plain = await backgroundSynthesisFixture(async () => plain.draftResult);
+  const child = plain.view.map.nodes.find(item => item.parentId === plain.parent.id);
+  assert.notEqual((await plain.repo.readNote(child.path)).status, 'completed', 'the child was never researched');
+  await plain.view.integrateChildren(plain.parent, plain.options(), 'Integrate', () => {}, m => assert.fail(m));
+  assert.doesNotMatch(sourcesText(plain.contexts[0]), /placeholder summary, not researched/, 'no final question: nothing marked');
+  const f = await backgroundSynthesisFixture(async () => f.draftResult);
+  const map = f.view.map;
+  const question = await f.repo.createNote('Which one?', 'model-a', map, f.view.path, 'workspace'); map.nodes.push(question);
+  await f.repo.saveMap(f.view.path, map);
+  await f.repo.updateNote(question.path, { prompt: 'Which one should I choose?' }); await f.repo.writeTopicKind(question.path, 'conclusion');
+  f.view.notes = new Map(await Promise.all(map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)])));
+  assert.equal(f.view.isFinalQuestionId(question.id), true);
+  await f.view.integrateChildren(f.parent, f.options(), 'Integrate', () => {}, m => assert.fail(m));
+  assert.match(sourcesText(f.contexts[0]), /\[unresearched\] placeholder summary, not researched/, 'the unresearched child is marked');
+  const done = await backgroundSynthesisFixture(async () => done.draftResult);
+  const doneChild = done.view.map.nodes.find(item => item.parentId === done.parent.id);
+  await done.repo.updateNote(doneChild.path, { status: 'completed', summary: 'Child summary', detail: 'Child finding.' });
+  const doneQ = await done.repo.createNote('Q', 'model-a', done.view.map, done.view.path, 'workspace'); done.view.map.nodes.push(doneQ);
+  await done.repo.saveMap(done.view.path, done.view.map);
+  await done.repo.updateNote(doneQ.path, { prompt: 'Which?' }); await done.repo.writeTopicKind(doneQ.path, 'conclusion');
+  done.view.notes = new Map(await Promise.all(done.view.map.nodes.map(async item => [item.id, await done.repo.readNote(item.path)])));
+  await done.view.integrateChildren(done.parent, done.options(), 'Integrate', () => {}, m => assert.fail(m));
+  assert.doesNotMatch(sourcesText(done.contexts[0]), /placeholder summary/, 'a researched child is never marked');
+});

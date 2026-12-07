@@ -12105,3 +12105,57 @@ integrationTest('roll-up consent: a link the reply itself adds counts for the pr
   await w.finish(w.runs[0]); await until(() => w.h.view.chatChain === null && w.synth.length >= 3);
   eq(writtenTitles(w.synth), ['Body', 'Mind', 'Sleep']);
 });
+
+// ---- the typed-message brief: every condition that keeps read text from becoming the brief (buildChatRequest, called as sendMapChat does) ----
+const fallbackOf = async (h, message, origin = {}, arrange) => {
+  await h.view.hydrate(); const chat = h.open();
+  if (arrange) await arrange(h);
+  const request = await h.view.buildChatRequest(message, chat, { text: message, chips: [], selectedIds: [], ...origin });
+  return h.view.chatBriefFallback.get(request.context);
+};
+integrationTest('brief fallback conditions: the typed message is the brief only when nothing else was read or no final question exists, one case each', async () => {
+  const text = 'Budget 1M. Which district?';
+  assert.equal(await fallbackOf(await harness({ empty: true }), text), text, 'the plain first message');
+  const cases = [
+    ['a blank message', async () => fallbackOf(await harness({ empty: true }), '   ')],
+    ['a later round of a chain', async () => fallbackOf(await harness({ empty: true }), text, { chain: { seq: 1, state: {}, continuation: undefined } })],
+    ['a book map', async () => fallbackOf(await harness(), text, {}, h => { h.view.map.bookPipeline = reviewData(h.view); })],
+    ['an attached card', async () => fallbackOf(await harness({ empty: true }), text, { chips: [{ kind: 'topic', id: 'x' }] })],
+    ['an own file of the conversation', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatFiles.carry = async () => [{ path: 'Agent Workspace/own.md', content: 'x' }]; })],
+    ['a selected picture', async () => fallbackOf(await harness({ empty: true }), text, { imageId: 'img' }, h => { h.view.map.canvasItems = [{ id: 'img', kind: 'image', path: 'p.png', x: 0, y: 0, width: 1, height: 1 }]; })],
+    ['research text of the conversation', async () => fallbackOf(await harness(), text, {}, async h => { h.view.chatResearched.set(h.ids.c, { title: 'REM', status: 'succeeded' }); await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids.c).path, { detail: 'REM text', status: 'completed' }); })],
+    ['the map data sources', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatMapSources = async () => ({ text: 'Facts.', paths: [] }); })],
+    ['cards of other maps', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.takeOtherMapCards = async () => [{ id: 'o', title: 'Other', summary: '', detail: '', mapTitle: 'M', path: 'o.md' }]; })],
+    ['a final question already on the map', async () => fallbackOf(await harness(), text, {}, async h => {
+      const path = id => h.view.map.nodes.find(n => n.id === id).path;
+      await h.repo.updateNote(path(h.ids.root), { prompt: 'Which sleep habit?' }); await h.repo.writeTopicKind(path(h.ids.root), 'conclusion'); await h.view.hydrate();
+      assert.equal(h.view.isFinalQuestionId(h.ids.root), true);
+    })]
+  ];
+  for (const [label, run] of cases) assert.equal(await run(), undefined, 'no typed-message brief for ' + label);
+});
+
+// ---- the final question's facts, as the view tells the chain ----
+integrationTest('final facts: a changed brief makes the final card part of the chain; research outside its support, or nothing, does not', async () => {
+  const w = await rollupWorld(); const view = w.h.view;
+  const facts = (extra = {}) => view.chatFinalFacts({ researched: new Set(), briefChanged: new Set(), created: [], asked: false, ...extra });
+  assert.equal(facts(), null, 'nothing touches it');
+  assert.equal(facts({ researched: new Set(['not-on-the-map']) }), null, 'research of a card it does not rest on');
+  const changed = facts({ briefChanged: new Set([w.h.ids.root]) });
+  assert.ok(changed, 'a changed brief makes it active'); assert.equal(changed.due, true, 'and a researched card under it makes the final card due');
+  assert.equal(changed.leaves, true, 'REM is not researched yet');
+  assert.ok(facts({ asked: true }), 'asked to synthesize'); assert.ok(facts({ created: [w.h.ids.root] }), 'made by the chain');
+  assert.ok(facts({ researched: new Set([w.h.ids.c]) }), 'researched under it');
+  assert.equal(facts({ briefChanged: new Set(['other']) }), null, 'the brief of another card changes nothing here');
+});
+integrationTest('final facts: the chain re-checks only the finals its roll-up wrote (finalOpen takes the written ids)', async () => {
+  const w = await rollupWorld(); const view = w.h.view;
+  const open = ids => view.chatChainPorts().finalOpen(ids);
+  await w.h.repo.updateNote(view.map.nodes.find(n => n.id === w.h.ids.root).path, { summary: 'To check: the rent.', status: 'completed' }); await view.hydrate();
+  assert.equal(view.chatFinalQuestions().find(q => q.id === w.h.ids.root).open, true);
+  assert.equal(open([w.h.ids.root]), true, 'the written final is still open');
+  assert.equal(open([]), false, 'a final the roll-up did not write never asks for another round');
+  assert.equal(open([w.h.ids.a]), false, 'a card that is not a final question');
+  await w.h.repo.updateNote(view.map.nodes.find(n => n.id === w.h.ids.root).path, { summary: 'Sleep at 11.', status: 'completed' }); await view.hydrate();
+  assert.equal(open([w.h.ids.root]), false, 'an answered final is closed');
+});

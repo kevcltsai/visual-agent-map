@@ -80,6 +80,8 @@ export function scanProofText(source: string, sectionNames: readonly string[] = 
   }
   const marked = new Set<number>();
   let fence: { char: string; length: number } | null = null;
+  /** Inside a `$$` block (a line left `$$` open): every line up to the closing mark is structure, like a code fence. */
+  let math = false;
   let sectionLevel: number | null = null;
   let sectionStart = 0;
   let footnote = false;
@@ -93,7 +95,11 @@ export function scanProofText(source: string, sectionNames: readonly string[] = 
   lines.forEach(({ start, line }, index) => {
     let structural = false;
     let heading: RegExpExecArray | null = null;
-    if (fence) {
+    if (math) {
+      structural = true;
+      footnote = false;
+      if (line.split("$$").length % 2 === 0) math = false;
+    } else if (fence) {
       structural = true;
       const close = FENCE_CLOSE.exec(line)?.[1];
       if (close && close[0] === fence.char && close.length >= fence.length) fence = null;
@@ -139,6 +145,7 @@ export function scanProofText(source: string, sectionNames: readonly string[] = 
           marked.add(index + 1);
         }
       }
+      if (!fence && line.split("$$").length % 2 === 0) math = true;
     }
     if (marked.has(index)) structural = true;
     if (sectionLevel !== null) structural = true;
@@ -326,6 +333,12 @@ export interface ProofCheckResult {
   edits: ProofAppliedEdit[];
   applied: ProofIssue[];
   listed: Array<{ issue: ProofIssue; reason: ProofListReason }>;
+  /** The ids of the cards that applied duplicates point to, with `earlier.pointedAt`: the wiring passes it to the next call. */
+  pointedAt: string[];
+}
+/** What an earlier call of the same run left behind (issues are applied one at a time). */
+export interface ProofEarlier {
+  pointedAt?: readonly string[];
 }
 export type ProofCurrentTexts = ReadonlyMap<string, { summary: string; detail: string }>;
 
@@ -552,7 +565,8 @@ type Locations = Map<string, Record<ProofField, Located[]>>;
 export function checkProofReply(
   request: ResearchProofRequest,
   reply: ResearchProofReply,
-  current: ProofCurrentTexts
+  current: ProofCurrentTexts,
+  earlier: ProofEarlier = {}
 ): ProofCheckResult {
   const cards = new Map(request.cards.map(card => [card.id, card]));
   const links = new Set(request.cards.map(card => card.link));
@@ -589,7 +603,7 @@ export function checkProofReply(
   const accepted = new Map<string, Record<ProofField, Located[]>>();
   /** The final text of every changed note: the neutralised text, computed once when its issue is accepted. */
   const finals = new Map<string, Texts>();
-  const pointedAt = new Set<string>();
+  const pointedAt = new Set<string>(earlier.pointedAt ?? []);
   const editsOf = (id: string): Record<ProofField, Located[]> => accepted.get(id) ?? { summary: [], detail: [] };
 
   const evaluate = (
@@ -699,9 +713,11 @@ export function checkProofReply(
     if (loses(card.reported.map(entry => entry.value.trim()).filter(Boolean), shown(texts), shown(final)))
       return "lost-reported";
     // The list the user sees must be true: an edit group that changes nothing, or that the list cannot reproduce, is listed.
-    for (const field of FIELDS)
-      if (final[field] !== texts[field] && !describeEdits(texts[field], [...before[field], ...added[field]], final[field]))
-        return "shape";
+    for (const field of FIELDS) {
+      const all = [...before[field], ...added[field]];
+      if (added[field].length && final[field] === texts[field]) return "shape";
+      if (final[field] !== texts[field] && !describeEdits(texts[field], all, final[field])) return "shape";
+    }
     return final;
   };
 
@@ -758,5 +774,5 @@ export function checkProofReply(
     if (reason === null) applied.push(issue);
     else listed.push({ issue, reason: reason ?? "no-edits" });
   });
-  return { cards: changes, edits: appliedEdits, applied, listed };
+  return { cards: changes, edits: appliedEdits, applied, listed, pointedAt: [...pointedAt] };
 }

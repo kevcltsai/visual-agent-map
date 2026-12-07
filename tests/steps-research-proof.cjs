@@ -80,7 +80,7 @@ test('check: three number errors and two duplicates are applied, the reported "n
 });
 
 test('check: no issues and an empty list change nothing', () => {
-  assert.deepEqual(plain(check([])), { cards: [], edits: [], applied: [], listed: [] });
+  assert.deepEqual(plain(check([])), { cards: [], edits: [], applied: [], listed: [], pointedAt: [] });
 });
 
 test('check: an unresolved issue is only listed, with or without edits; a number issue with no edits is listed', () => {
@@ -870,7 +870,35 @@ test('P1-B2: a line that holds "$$" is structure: it cannot be added, removed, m
   ];
   for (const [name, find, replace] of cases)
     assert.deepEqual(reasons(one([edit('oven', 'detail', find, replace)], { cards }, current)), ['protected'], name);
-  assert.deepEqual(reasons(one([edit('oven', 'detail', 'x = 12,000', 'x = 12,000 + 8,000')], { cards }, current)), [], 'a line inside the block, with no mark, can change');
+  // a multi-line block is guarded like a code fence, from the opening to the closing mark (was: the lines between could change)
+  assert.deepEqual(reasons(one([edit('oven', 'detail', 'x = 12,000', 'x = 12,000 + 8,000')], { cards }, current)), ['protected'], 'a line inside the block');
+  const listed = withBody('- Deck oven: 12,000–30,000 NT$ [^1]\n\n- 公式\n\n  $$\n  x = 12\n  $$\n\n後文。');
+  assert.deepEqual(reasons(one([edit('oven', 'detail', 'x = 12', 'x = 8,000\n\n新段落。\n')], { cards: listed.cards }, listed.current)), ['protected'], 'a split inside an indented block');
+  const open = withBody('- Deck oven: 12,000–30,000 NT$ [^1]\n\n$$\nx = 12\n\n### Details x\n\ntail 8,000.');
+  assert.deepEqual(reasons(one([edit('oven', 'detail', 'tail 8,000.', 'tail 12,000.')], { cards: open.cards }, open.current)), ['protected'], 'an unclosed block runs to the end');
+  const loose = withBody('- Deck oven: 12,000–30,000 NT$ [^1]\n\n$$ x = 1\nmiddle 12,000\ny $$\n\nafter 8,000.');
+  assert.deepEqual(reasons(one([edit('oven', 'detail', 'middle 12,000', 'middle 8,000')], { cards: loose.cards }, loose.current)), ['protected'], 'opens on a content line');
+  assert.deepEqual(reasons(one([edit('oven', 'detail', 'after 8,000.', 'after 12,000.')], { cards: loose.cards }, loose.current)), [], 'after the closing mark text is editable again');
+});
+
+test('P1-shape: an issue whose edits change nothing is listed, never applied empty', () => {
+  const { cards, current } = withBody('- Deck oven: 12,000–30,000 NT$ [^1]\n\nxyxyz。\n\n丁 12。');
+  const cancel = one([edit('oven', 'detail', 'xyx', 'x'), edit('oven', 'detail', 'z', 'xyz'), edit('oven', 'detail', '丁 12', '丁 8,000')], { cards }, current);
+  assert.deepEqual(reasons(cancel), ['shape']);
+  assert.equal(cancel.applied.length + cancel.cards.length + cancel.edits.length, 0);
+  const whole = one([edit('oven', 'detail', 'xyx', 'x'), edit('oven', 'detail', 'z', 'xyz')], { cards }, current);
+  assert.deepEqual(reasons(whole), ['shape']);
+  assert.equal(whole.applied.length + whole.cards.length + whole.edits.length, 0);
+});
+
+test('P1-cited across calls: the cards an earlier call pointed at are passed in and returned', () => {
+  const first = S.checkProofReply(request(), { issues: [issue('duplicate', [edit('startup', 'detail', WORKING, 'The oven working is in [[Oven]].')])] }, currentOf());
+  assert.equal(first.applied.length, 1);
+  assert.deepEqual(plain(first.pointedAt), ['oven']);
+  const now = currentOf(); now.get('startup').detail = first.cards[0].detail;
+  const back = issue('duplicate', [edit('oven', 'detail', 'Delivery 3,500 and install 8,000.', 'See [[Startup cost]].')]);
+  assert.deepEqual(reasons(S.checkProofReply(request(), { issues: [back] }, now, { pointedAt: first.pointedAt })), ['cited']);
+  assert.equal(S.checkProofReply(request(), { issues: [back] }, now).applied.length, 1, 'without the input, as before');
 });
 
 test('P1-M2: a "%%" comment cannot be moved to a line start; an edit of a line with "%%" is listed', () => {

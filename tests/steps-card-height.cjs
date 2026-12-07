@@ -306,7 +306,7 @@ test('A6 the corner handle is hidden from assistive tech and not a tab stop; the
   assert.equal(h.corner.attrs['aria-hidden'], 'true');
   assert.equal(h.corner.attrs.role, undefined);
   const source = require('node:fs').readFileSync(path.join(root, 'experiences', 'visual-map', 'view.ts'), 'utf8');
-  assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.map\?\.aim && !node\.aimKind\) \{\s*this\.attachResizeHandle\(card, node\);\s*this\.attachHeightHandle\(card, node\);\s*this\.attachCornerHandle\(card, node\);/);
+  assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.map\?\.aim && !node\.aimKind && !rootBox\) \{\s*this\.attachResizeHandle\(card, node\);\s*this\.attachHeightHandle\(card, node\);\s*this\.attachCornerHandle\(card, node\);/);
 });
 
 // ---- P4: presentation mode and export clipping --------------------------------------------------------------------------

@@ -636,10 +636,9 @@ export async function planBatchTrees(
           }
           if (!saved && signal.aborted) throw new ResearchPlanError("stopped", "Research plan stopped");
           if (!saved) {
-            // The block as it is now, not as it was when the plan was sent: a line edited meanwhile stays.
-            // A note that reads as none, as two blocks or not at all now (moved or busy) keeps the block it had before planning, never an empty one.
-            const again = await Promise.resolve(ports.read(id)).catch(() => undefined);
-            lines = merge(again?.kind === "one" ? again.lines : before);
+            // The first read after planning, so a line the user edited meanwhile counts for this run.
+            // A note that did not read as exactly one block then (none, two blocks, moved or busy) keeps the block it had before planning, never an empty one.
+            lines = merge(now.kind === "one" ? now.lines : before);
             session.unsaved.push(id);
           }
           finish(lines, saved);

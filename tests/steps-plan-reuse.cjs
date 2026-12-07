@@ -644,13 +644,16 @@ test('R10-6: with more than one tree each setting carries the title of its top c
 const claim = (name, value, quote, from = 'user') => ({ name, value, from, quote });
 const planOf = (...claims) => goodPlan({ assumptions: claims });
 /** One run over in-memory notes; `during` edits the notes while the plan is being made, `gone` hides the root after planning, `refuse` makes the root's write fail. */
-async function caseRun({ files, requirements, claims, during, gone = false, refuse = false, signal, laterRead }) {
+async function caseRun({ files, requirements, claims, during, gone = false, refuse = false, signal, laterRead, flaky = false }) {
   const store = new Map(Object.entries(files));
   let hidden = false;
   let reads = 0;
+  let planned = false;
+  let after = 0;
   const ports = {
     names,
     read: id => {
+      if (flaky && planned && id === 'r' && after++ > 0) return { kind: 'ambiguous' };
       if (hidden && id === 'r') return laterRead && reads++ > 0 ? { kind: 'ambiguous' } : { kind: 'none' };
       const lines = store.get(id);
       return lines ? { kind: 'one', lines } : { kind: 'none' };
@@ -662,6 +665,7 @@ async function caseRun({ files, requirements, claims, during, gone = false, refu
   const service = fakeService(request => {
     during?.(store);
     hidden = gone;
+    planned = true;
     const codes = S.planCodes(request.nodes).codeOf;
     const reply = {
       assumptions: claims.map(item => (request.existing ? item : { name: item.name, value: item.value, from: item.from })),
@@ -765,11 +769,15 @@ test('R12-1: the same with an editor restatement first and a stored assumption l
   deepEqual(settingLinesOf(out), ['> - Rate: 9%']);
   deepEqual(summary(out), [['changed', '9%', '5%', '9%']]);
 });
-test('R12-1: a new setting listed twice, unquoted 5% and then quoted 9%: the first line is written, the quoted change is shown as not taken', async () => {
+test('R13-2: a new setting listed twice, unquoted 5% and then quoted 9%: the quoted user claim is written and shown as added, the unquoted one has no line', async () => {
   const out = await rate(['> - Other: 1'], [claim('Rate', '5%', ''), claim('Rate', '9%', RATE_Q)]);
+  deepEqual(settingLinesOf(out), ['> - Rate: 9%']);
+  deepEqual(summary(out), [['added', '9%', '', '9%']]);
+  assert.ok(out.brief.includes('- Rate: 9%'));
+});
+test('R13-2: a new setting listed twice with no quoted user claim: the first claim is written as before', async () => {
+  const out = await rate(['> - Other: 1'], [claim('Rate', '5%', ''), claim('Rate', '9%', 'nobody said 9%'), claim('Rate', '7%', RATE_Q, 'editor')]);
   deepEqual(settingLinesOf(out), ['> - Rate: 5%']);
-  deepEqual(summary(out), [['kept', '9%', '', '5%']]);
-  assert.ok(out.brief.includes('- Rate: 5%'));
 });
 test('R12-1: two quoted values for one name: the first is used, the second is shown as not used', async () => {
   const out = await rate(['> - Rate: 5%'], [claim('Rate', '9%', RATE_Q), claim('Rate', '8%', 'Rate goes to 8%')], `${RATE_Q} or Rate goes to 8%`);
@@ -788,6 +796,21 @@ test('R12-2: a stored line with the colon inside the emphasis is read without it
   deepEqual(parsedBlock.assumptions.map(item => [item.name, item.value]), [['Rate', '5%']]);
 });
 
+test('R13-1: the emphasis marker is not part of a name: the name stays whole and a change writes clean Markdown', async () => {
+  const read = line => S.parsePlanBlock(rootWith(line), names.resolve).assumptions.map(item => [item.name, item.value]);
+  deepEqual(read('> - **租金**（月）：**30 萬**'), [['**租金**（月）', '**30 萬**']]);
+  deepEqual(read('> - **Rent** (monthly): **30k**'), [['**Rent** (monthly)', '**30k**']]);
+  deepEqual(read('> - **租金：**30 萬'), [['租金', '30 萬']]);
+  for (const [line, name, value, expected] of [
+    ['> - **租金**（月）：**30 萬**', '**租金**（月）', '40 萬', '> - **租金**（月）：40 萬'],
+    ['> - **Rent** (monthly): **30k**', '**Rent** (monthly)', '40k', '> - **Rent** (monthly): 40k']
+  ]) {
+    const out = await caseRun({ files: { r: rootWith(line), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') }, requirements: 'change to 40', claims: [claim(name, value, 'change to 40')] });
+    deepEqual(out.store.get('r').filter(item => /租金|Rent/.test(item)), [expected], line);
+    deepEqual(summary(out).map(item => item[0]), ['changed'], line);
+  }
+});
+
 test('R12-3: a value that already ends in the assumption mark is written with the mark once, and the notice says it was taken', async () => {
   const out = await rate(['> - Other: 1'], [claim('Rate', '30（假設）', RATE_Q, 'editor'), claim('Area', '20 (assumption)', RATE_Q, 'editor')]);
   deepEqual(out.store.get('r').filter(line => /Rate|Area/.test(line)), ['> - Rate: 30 (assumption)', '> - Area: 20 (assumption)']);
@@ -795,6 +818,14 @@ test('R12-3: a value that already ends in the assumption mark is written with th
   const replaced = await rate(['> - Rate: 5%'], [claim('Rate', '9%（假設）', RATE_Q)]);
   deepEqual(settingLinesOf(replaced), ['> - Rate: 9%']);
   deepEqual(summary(replaced), [['changed', '9%', '5%', '9%']]);
+});
+
+test('R13-3: a failed save with the root still readable as one block: the first read after planning is used, so an edit made meanwhile stays', async () => {
+  const edited = ['> - Rate: 6%'];
+  const out = await rate(['> - Rate: 5%'], [claim('Rate', '9%', ''), claim('Area', '20', '')], 'x', { refuse: true, flaky: true, during: store => store.set('r', rootWith(...edited)) });
+  assert.ok(out.brief.includes('- Rate: 6%'));
+  assert.ok(!out.brief.some(line => /5%|9%/.test(line)));
+  deepEqual(out.session.unsaved, ['r']);
 });
 
 test('R12-5: a root that reads as none after a failed save and later as two blocks falls back to the block from before planning', async () => {

@@ -91,9 +91,9 @@ export interface ParsedPlanBlock {
 
 const colon = /[:：]/;
 /** A name with the colon inside the emphasis: `**Rate:** 5%` or `__Rate：__ 5%`. */
-const EMPHASISED = /^(\*\*|__)([^:：]*?[^:：*_\s])[:：]\1\s*(.*)$/;
+const EMPHASISED = /^(\*\*|__)((?:(?!\1)[^:：])*?[^:：*_\s])[:：]\1\s*(.*)$/;
 /** The start of a written assumption line up to where its value begins (bullet, name, colon and the spaces after). */
-const LINE_HEAD = /^(\s*>?\s*(?:[-*+]\s+)?(?:(?:\*\*|__)[^:：]*?[^:：*_\s][:：](?:\*\*|__)|[^:：]*?[:：])\s*)/;
+const LINE_HEAD = /^(\s*>?\s*(?:[-*+]\s+)?(?:(\*\*|__)(?:(?!\2)[^:：])*?[^:：*_\s][:：]\2|[^:：]*?[:：])\s*)/;
 function parseAssumption(text: string): PlanAssumption | undefined {
   const emphasised = EMPHASISED.exec(text);
   const at = text.search(colon);
@@ -427,6 +427,10 @@ export function mergePlanBlock(
       .filter(item => {
         const key = nameKey(item.name);
         if (known.has(key)) return false;
+        // Listed more than once: the first claim from the user whose quote is in the requirements, else the first.
+        const same = plan.assumptions.filter(other => nameKey(other.name) === key);
+        const chosen = same.find(other => other.from === "user" && quotedIn(requirements, other.quote)) ?? same[0];
+        if (chosen !== item) return false;
         known.add(key);
         return true;
       })

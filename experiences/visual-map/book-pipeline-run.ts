@@ -293,6 +293,12 @@ import {
 } from "../../core/book-pipeline/length-plan";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder } from "../../core/note-placeholder";
+import {
+  decodeCalloutSections,
+  followedPreview,
+  PREVIEW_MANUAL,
+  previewSection
+} from "../../core/repository-note-body";
 import type { NotePatch } from "../../repository";
 import { isBookStepError, type BookStepBase } from "../../core/steps/book-pipeline/base";
 import { stripFigureFences } from "../../core/book-pipeline/figure-spec";
@@ -584,9 +590,21 @@ const summaryText = (summary: string): string => (isPlaceholder(summary.trim()) 
  * and a chat change of the plan write both together).
  */
 const planSummaryKept = (card: { summary: string; prompt: string }, wrote: string | undefined): boolean => {
-  const flat = (text: string): string => text.replace(/\s+/g, " ").trim();
+  // Both sides in the Prompt's own spelling: it writes `<`, `>` and `%` full-width, which reading it back does not undo.
+  const flat = (text: string): string => escapeMarkdownText(text, Infinity);
   const now = flat(card.summary);
   return now === flat(wrote ?? "") || (!!now && now === flat(summaryText(parseCardPrompt(card.prompt).covers ?? "")));
+};
+/** The Preview without what the program made from its Summary: text the owner wrote in it stays (then it is the owner's Preview). */
+const previewWithoutAuto = (
+  raw: string
+): Pick<NotePatch, "previewSection" | "previewInitialized" | "previewAutoHash"> => {
+  const hash = /^preview-auto-hash:[ \t]*["']?(v1:[0-9a-f]{14})\b/m.exec(raw)?.[1];
+  const rest = hash ? followedPreview(previewSection(decodeCalloutSections(raw)), "", hash, true).preview : null;
+  if (rest === null) return {};
+  return rest.trim()
+    ? { previewSection: rest.trim(), previewAutoHash: PREVIEW_MANUAL }
+    : { previewSection: "", previewInitialized: false, previewAutoHash: "" };
 };
 
 export class BookPipelineRunError extends Error {
@@ -6021,17 +6039,13 @@ export class BookPipelineRuns {
           ...(ownRole ? {} : { bookRole: null, pipelineRole: null })
         });
         const giveBack = entry.before !== undefined && planSummaryKept(card, entry.wrote);
-        // A card without a Summary before the book had no Preview made from one; a Preview the owner wrote always stays.
-        const noPreview =
-          giveBack &&
-          !summaryText(entry.before ?? "").trim() &&
-          !/^preview-auto-hash:[ \t]*["']?manual/m.test(card.raw);
         const written = await this.ports.updateNoteGuarded(
           path,
           {
             prompt: entry.prompt ?? "",
             ...(giveBack ? { summary: entry.before } : {}),
-            ...(noPreview ? { previewSection: "", previewAutoHash: "" } : {})
+            // A card without a Summary before the book had no Preview made from one.
+            ...(giveBack && !summaryText(entry.before ?? "").trim() ? previewWithoutAuto(card.raw) : {})
           },
           { authorize: () => !this.dead(drive) }
         );

@@ -8573,3 +8573,29 @@ test('R4-B3b a role the owner chose stays when the card leaves', async () => {
   await leaveBook(r, 'remove');
   assert.equal((await r.note(8)).bookRole, 'gallery');
 });
+for (const way of ['remove', 'abandon', 'restart']) {
+  test(`R5-1 ${way}: the Summary also comes back when the changed covers hold %, < or >`, async () => {
+    const { r } = await lengthRig(PARENTS24, 180);
+    let n = 0; const covers = '為什麼 30% 的人 <很快> 放棄（1）';
+    r.script.planEdit = req => n++ ? [] : req.cards.slice(1).map(c => ({ id: c.id, covers, checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }] }));
+    const before = await noteTexts(r);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    assert.equal((await r.note(8)).summary, covers, 'the editor changed it');
+    await leaveBook(r, way);
+    await assertAsBefore(r, before, [r.nodes[8].id], way);
+  });
+  for (const typed of [true, false]) test(`R5-2 ${way}: a card without a Summary ${typed ? 'keeps the paragraph the owner typed into its Preview' : 'has no Preview again'}`, async () => {
+    const { r } = await lengthRig(PARENTS24, 180);
+    const path = r.nodes[8].path;
+    await r.repo.updateNote(path, { summary: '', previewSection: '', previewInitialized: false, previewAutoHash: '' });
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const auto = (await r.repo.readNote(path)).previewSection.trim();
+    assert.ok(auto, 'the plan filled the Preview');
+    if (typed) {
+      const next = r.contents.get(path).replace(/(> \[!vam-book\]- 預覽\n(?:>[^\n]*\n)*)/, '$1>\n> OWNER PARAGRAPH\n');
+      assert.ok(next.includes('OWNER PARAGRAPH')); r.contents.set(path, next);
+    }
+    await leaveBook(r, way);
+    assert.equal((await r.repo.readNote(path)).previewSection.trim(), typed ? 'OWNER PARAGRAPH' : '');
+  });
+}

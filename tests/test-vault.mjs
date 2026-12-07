@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
-import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanMain, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
+import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
@@ -193,31 +193,31 @@ const sub = (folder, name) => { const d = join(folder, name); mkdirSync(d); retu
 test('a same-repo worktree exactly at origin/main may update a vault owned by the main checkout', t => {
   const { folder } = environment(t); const { main, wt } = repoWithWorktree(folder);
   const vault = join(folder, 'v'); vaultWithOwner(vault, main);
-  assert.equal(sameRepoCleanMain(main, wt), true);
+  assert.equal(sameRepoCleanCandidate(main, wt), true);
 });
 
 test('only the generated main.js may differ from HEAD; styles.css is source', t => {
   const { folder } = environment(t);
   const base = (name, file) => { const r = repoWithWorktree(sub(folder, name)); writeFileSync(join(r.main, 'main.js'), '1'); writeFileSync(join(r.main, 'styles.css'), '1'); execFileSync('git', ['add', 'main.js', 'styles.css'], { cwd: r.main }); execFileSync('git', ['commit', '-qm', 'assets'], { cwd: r.main }); execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: r.main }); execFileSync('git', ['fetch', '-q', 'origin'], { cwd: r.main }); execFileSync('git', ['checkout', '-q', '--detach', 'origin/main'], { cwd: r.wt }); writeFileSync(join(r.wt, file), 'edited'); return r; };
   const js = base('g', 'main.js'), css = base('h', 'styles.css');
-  assert.equal(sameRepoCleanMain(js.main, js.wt), true);
-  assert.equal(sameRepoCleanMain(css.main, css.wt), false);
+  assert.equal(sameRepoCleanCandidate(js.main, js.wt), true);
+  assert.equal(sameRepoCleanCandidate(css.main, css.wt), false);
 });
 
 test('a same-repo worktree behind origin/main, edited, or a different repo is refused', t => {
   const { folder } = environment(t);
   const behind = repoWithWorktree(mkdirSync(join(folder, 'b'), { recursive: true }) ?? join(folder, 'b'), { behind: true });
-  assert.equal(sameRepoCleanMain(behind.main, behind.wt), false);
+  assert.equal(sameRepoCleanCandidate(behind.main, behind.wt), false);
   const dirty = repoWithWorktree(mkdirSync(join(folder, 'd'), { recursive: true }) ?? join(folder, 'd'), { dirty: true });
-  assert.equal(sameRepoCleanMain(dirty.main, dirty.wt), false);
+  assert.equal(sameRepoCleanCandidate(dirty.main, dirty.wt), false);
   const a = repoWithWorktree(mkdirSync(join(folder, 'x'), { recursive: true }) ?? join(folder, 'x'));
   const other = repoWithWorktree(mkdirSync(join(folder, 'y'), { recursive: true }) ?? join(folder, 'y'));
-  assert.equal(sameRepoCleanMain(a.main, other.wt), false);
-  assert.equal(sameRepoCleanMain('/does/not/exist', a.wt), false);
+  assert.equal(sameRepoCleanCandidate(a.main, other.wt), false);
+  assert.equal(sameRepoCleanCandidate('/does/not/exist', a.wt), false);
   const ahead = repoWithWorktree(sub(folder, 'e'), { ahead: true });
-  assert.equal(sameRepoCleanMain(ahead.main, ahead.wt), false);
+  assert.equal(sameRepoCleanCandidate(ahead.main, ahead.wt), true, 'a committed branch on top of origin/main is installed before it is merged');
   const untracked = repoWithWorktree(sub(folder, 'f'), { untracked: true });
-  assert.equal(sameRepoCleanMain(untracked.main, untracked.wt), false);
+  assert.equal(sameRepoCleanCandidate(untracked.main, untracked.wt), false);
 });
 
 test('--update-current refuses a candidate that does not contain origin/main, after fetching origin', t => {

@@ -43,14 +43,15 @@ function ownerCheckoutState(owner) {
 }
 
 // A vault recorded for one checkout may also be updated from another checkout of the SAME git repo (e.g. a worktree), but only when that
-// checkout is exactly origin/main with no tracked source edits: it can neither be behind main nor carry unmerged experiments.
+// checkout contains origin/main (main itself, or a tested branch on top of it that is installed before it is merged) and has no
+// uncommitted or untracked source: it can neither be behind main nor carry edits that no commit names.
 // The generated main.js is tracked and rewritten by every build, so it alone is ignored here; styles.css is hand-written source.
-export function sameRepoCleanMain(owner, checkout) {
+export function sameRepoCleanCandidate(owner, checkout) {
   const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const common = dir => realpathSync(resolve(dir, git(dir, "rev-parse", "--git-common-dir")));
   try {
     if (common(owner) !== common(checkout)) return false;
-    if (git(checkout, "rev-parse", "HEAD") !== git(checkout, "rev-parse", "refs/remotes/origin/main")) return false;
+    git(checkout, "merge-base", "--is-ancestor", "refs/remotes/origin/main", "HEAD");
     return git(checkout, "status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude)main.js") === "";
   } catch { return false; }
 }
@@ -141,7 +142,7 @@ export function updateCurrentTestVault({ vault = canonicalVault, artifact = root
   if (!existsSync(vault) || lstatSync(vault).isSymbolicLink() || !lstatSync(vault).isDirectory() || !existsSync(join(vault, marker))) throw new Error("Refusing to update a missing or unowned test vault.");
   const recordPath = join(vault, marker), record = json(recordPath);
   if (record.kind !== "vam-disposable-test-vault") throw new Error("Refusing to update a missing or unowned test vault.");
-  if (record.owner !== realpathSync(root) && !sameRepoCleanMain(record.owner, root)) throw new Error(`Refusing to update a test vault owned by another checkout: ${ownerCheckoutState(record.owner)}. Run --update-current from that checkout once it is on main, or from a worktree of the same repo that is exactly origin/main (fetch first) with no source edits; if another session holds it, tell the session that opened you what you are waiting for.`);
+  if (record.owner !== realpathSync(root) && !sameRepoCleanCandidate(record.owner, root)) throw new Error(`Refusing to update a test vault owned by another checkout: ${ownerCheckoutState(record.owner)}. Run --update-current from that checkout once it is on main, or from a worktree of the same repo that contains origin/main (fetch first) with every source edit committed; if another session holds it, tell the session that opened you what you are waiting for.`);
   const manifest = json(join(artifact, "manifest.json"));
   const plugin = join(vault, ".obsidian/plugins/visual-agent-map");
   if (!existsSync(plugin) || lstatSync(plugin).isSymbolicLink() || !lstatSync(plugin).isDirectory()) throw new Error("Refusing an invalid installed plugin directory.");

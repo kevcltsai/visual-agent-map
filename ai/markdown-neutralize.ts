@@ -181,15 +181,18 @@ function plainTag(tag: string): boolean {
   return /^<a href="(?:https?|mailto):[^"<>\s]*">$/i.test(tag);
 }
 /**
- * One inline image, `![alt](dest "title")`, read from the `!`. Alt and title hold no backslash, backtick, `<` or bracket (a
- * parser may end them elsewhere than this one): such an image is not read as one, so it is never kept.
+ * The one picture form that may stay, as a whitelist: `![alt](dest)` or `![alt](dest "title")` on one line, ASCII spaces only
+ * as separators and none right after `(`. Alt and title hold no bracket, backslash, backtick, `<`, `>`, line break or control
+ * character; dest is one run of visible characters (no whitespace, control character, backslash, backtick, `<` or `>`) with
+ * its parentheses balanced one level deep, or `<…>` with the same limits but ASCII spaces allowed. Anything else that starts
+ * with `![` is written as text, so no other parser reading is ever relied on.
  */
 const INLINE_IMAGE =
-  /!\[([^\]\n[\\`<]{0,500})\]\(\s*(<[^>\n]{1,1000}>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"\n\\`<]*"|'[^'\n\\`<]*'))?\s*\)/y;
+  /!\[([^\][\\`<>\p{Cc}\u2028\u2029]{0,500})\]\((<(?:[^\s<>\\`\p{Cc}]| ){1,1000}>|(?:[^()\s\\`<>\p{Cc}]|\([^()\s\\`<>\p{Cc}]*\))+)(?: +(?:"[^"\][\\`<>\p{Cc}\u2028\u2029]*"|'[^'\][\\`<>\p{Cc}\u2028\u2029]*'))? *\)/uy;
 /** Any `![`, with the backslashes before it (the wiki-embed case is decided by the guard itself). */
 const ANY_IMAGE_START = /(\\*)!\[/g;
-/** A complete `![[target]]` embed. */
-const WIKI_AT = /!\[\[[^\]\n]*\]\]/y;
+/** A complete `![[target]]` embed: no bracket, backslash (but the table form `\|`), backtick, `<` or line break inside. */
+const WIKI_AT = /!\[\[(?:[^\][\\`<\p{Cc}\u2028\u2029]|\\\|)*\]\]/uy;
 /** A character that a parser may read as something else inside an address (escape, code span, tag, entity). */
 const AMBIGUOUS = /[\\`<]|&(?:#\w+|\w+);/;
 
@@ -198,8 +201,11 @@ function inlineImageAt(text: string, at: number): { construct: string; address: 
   INLINE_IMAGE.lastIndex = at;
   const image = INLINE_IMAGE.exec(text);
   if (!image) return null;
-  const address = image[2].replace(/^<(.*)>$/s, "$1").trim();
-  return AMBIGUOUS.test(address) ? null : { construct: image[0], address };
+  const angled = image[2].startsWith("<");
+  const address = angled ? image[2].slice(1, -1) : image[2];
+  // A `<…>` address with a space is a vault name only: no web address, however it is written.
+  if (angled && address.includes(" ") && (!vaultAddress(address) || address.includes("//"))) return null;
+  return AMBIGUOUS.test(address) ? null : { construct: image[0], address: address.trim() };
 }
 
 /** True when `part` is in `text` at a place a backslash does not escape (an escaped `\![x](u)` is not the live `![x](u)`). */
@@ -290,7 +296,7 @@ export function guardGivenMedia(text: string, given: ReadonlySet<string>, old?: 
       const start = at + slashes.length;
       WIKI_AT.lastIndex = start;
       const embed = WIKI_AT.exec(whole);
-      if (embed && !/[([]/.test(whole[start + embed[0].length] ?? "")) return match;
+      if (embed && !/[([:]/.test(whole[start + embed[0].length] ?? "")) return match;
       const image = inlineImageAt(whole, start);
       let keep: boolean;
       if (image) keep = allowed(image.address) || (!!old && hasLive(old, image.construct));

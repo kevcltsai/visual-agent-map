@@ -152,3 +152,49 @@ test('any raw HTML tag with an attribute is written as text unless the same tag 
   assert.equal(guardGivenMedia(`a ${styled}b</span>`, new Set(), `old ${styled}`), `a ${styled}b</span>`);
   assert.equal(guard('<span style="background:url(https://evil.example/?q=P)">', '<span style="color:red">'), `${ZW}span style="background:url(https://evil.example/?q=P)">`);
 });
+
+test('only one narrow picture form stays; every other ![ is written as text', () => {
+  const NB = ' ';
+  const blocked = [
+    '![[a[b]] c](https://evil.example/?q=P)',
+    '![[a\\]] c](https://evil.example/?q=P)',
+    '![[a`]] c](https://evil.example/?q=P)',
+    '![[a<]] c](https://evil.example/?q=P)',
+    '![a](\n\nx.png)\n\n[a]: https://evil.example/?q=P',
+    '![a](https://given.example/pic.png?v=1\t"t")',
+    `![a](https://given.example/pic.png?v=1${NB}"t")`,
+    '![a](https://given.example/pic.png?v=1 "t")',
+    '![a](\thttps://given.example/pic.png?v=1)',
+    '![a]( https://given.example/pic.png?v=1)',
+    `![a](${NB}https://given.example/pic.png?v=1)`,
+    '![a\tb](https://given.example/pic.png?v=1)',
+    '![a b](https://given.example/pic.png?v=1)',
+    '![a](https://given.example/pic.png?v=1 "t[")',
+    '![a](https://given.example/pic.png?v=1 "t]")',
+    '![a](https://given.example/p(q(r)).png)',
+    '![a](<attachments/a\tb.png>)',
+    '![a](<https://evil.example/?q=P Q>)',
+    '![a](<attachments/a b//c.png>)',
+    '![a](<attachments/a b.png\\>)',
+    '![a](<attachments/a`b.png>)'
+  ];
+  for (const text of blocked) assert.equal(guard(text), `${ESC}${text.slice(2)}`, JSON.stringify(text));
+  assert.equal(guard('![[a|b]](x)'), `${ESC}[a|b]](x)`);
+  assert.equal(guard('![[a:b]]'), '[a:b](a:b)');
+  assert.equal(guard('![[a]]:'), `${ESC}[a]]:`);
+  assert.equal(guard('![[a]]['), `${ESC}[a]][`);
+});
+
+test('ordinary pictures and embeds stay', () => {
+  const kept = [
+    '![圖一](圖/一.png)',
+    '![v|300](attachments/a.png)',
+    '![圖|300](<attachments/圖 一.png>)',
+    '![w](https://upload.wikimedia.org/wikipedia/commons/a/ab/Foo_(bar),_100%25.jpg)',
+    '![w](https://upload.wikimedia.org/wikipedia/commons/a/ab/Foo.jpg "A title")',
+    '![[圖 1.png|300]]',
+    '![[note#Heading]]',
+    '| ![[a.png\\|300]] |'
+  ];
+  for (const text of kept) assert.equal(guard(text), text, text);
+});

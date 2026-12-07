@@ -2826,6 +2826,10 @@ const lengthAuthor = (r, seen, first, later) => async input => {
   return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
 };
 
+/** A proof script that fails the fact point C2 of the chapter titled `title` on its first check only: it drives the one automatic redo, whatever the chapter's length. */
+const wrongOnce = title => { let n = 0; return async request => (request.title === title && ++n === 1 ? verdictOf(request, 'unmet', 'WRONGDATE') : verdictOf(request, 'met')); };
+const redoRig = (over = {}, setting = LEN_SETTING) => lenRig({ ...over, script: { ...factCard, proof: wrongOnce(TITLES[1]), ...(over.script ?? {}) } }, setting);
+
 test('T10c length: a chapter over the range is only a hint (owner decision 2026-12-04): no auto-fix, it ends checked and keeps the `length unmet:` notice token, whatever its size', async () => {
   const seen = [];
   const r = await lenRig();
@@ -2837,13 +2841,15 @@ test('T10c length: a chapter over the range is only a hint (owner decision 2026-
   assert.equal(seen.filter(([id, instruction]) => id === r.nodes[1].id && instruction !== undefined).length, 0);
 });
 
-test('T10c length: a chapter that is too short is asked for new text in change blocks; a failed fact and the length together keep both in the issue and in the one instruction', async () => {
+test('T10c length: a chapter far below the number is complete (checked, no redo, no issue, one author call); a failed fact and an over-long chapter together keep both in the issue and in the one instruction', async () => {
   const under = [];
   const a = await lenRig();
   a.script.author = lengthAuthor(a, under, 10, 10);
   await a.runs.start(a.mapPath); await confirmDone(a.runs, a.mapPath);
-  assert.match(under.find(([id, instruction]) => id === a.nodes[1].id && instruction !== undefined)[1], /add about \d+ 字 of new text in @@insert blocks/);
-  assert.match((await a.note(1)).pipelineIssue, /length:under:\d+:100-200/);
+  assert.equal(under.filter(([id]) => id === a.nodes[1].id).length, 1, 'no AI call exists only to add length');
+  assert.equal(stageOf(a.raw(1)), 'checked');
+  assert.equal((await a.note(1)).pipelineIssue ?? '', '', 'no length token for a short chapter');
+  assert.equal(((await a.state()).autoFixes ?? {})[a.nodes[1].id] ?? 0, 0);
   const seen = [];
   const r = await lenRig({ script: { ...factCard, proof: async request => verdictOf(request, 'unmet', 'WRONGDATE') } });
   r.script.author = lengthAuthor(r, seen, 500, 500);
@@ -2855,9 +2861,9 @@ test('T10c length: a chapter that is too short is asked for new text in change b
   assert.match((await r.note(1)).pipelineIssue, /^proof unmet: C2 length:over:\d+:100-200:字:v\d+$/, 'length does not lower the fact failure, and sits beside it');
 });
 
-test('R trial fix: a trial chapter still too short after its one redo gets no second fix round (not at the trial gate, not after the owner\'s OK); the log names why the author is called', async () => {
+test('R trial fix: a trial chapter still unmet after its one redo gets no second fix round (not at the trial gate, not after the owner\'s OK); the log names why the author is called', async () => {
   const seen = [];
-  const r = await lenRig({ trial: true });
+  const r = await redoRig({ trial: true, script: { proof: async request => verdictOf(request, 'unmet', 'WRONGDATE') } });
   r.script.author = lengthAuthor(r, seen, 10, 10);
   await r.runs.start(r.mapPath);
   while (r.runs.isRunning(r.mapPath)) await new Promise(resolve => setImmediate(resolve));
@@ -2894,10 +2900,10 @@ test('W trial (live v6 〈土壤〉): the reasons a trial chapter had survive to
   assert.equal((await r.state()).phase, 'done');
   assert.equal(seen.filter(([at, instruction]) => at === id && instruction !== undefined).length >= 1, true, 'the fix round ran and failed');
   const issue = (await r.note(1)).pipelineIssue;
-  assert.match(issue, /^write failed: author_failed \+ /); assert.match(issue, /C2/); assert.match(issue, /length:under/);
+  assert.match(issue, /^write failed: author_failed \+ /); assert.match(issue, /C2/); assert.doesNotMatch(issue, /length:/, 'a short chapter adds no length reason');
   assert.equal(stageOf(r.raw(1)), 'needs-review');
   const problems = (await boxReasons(r, 1)).map(p => p.text).join(' / ');
-  assert.match(problems, /writing call failed/, problems); assert.match(problems, /WRONGDATE/, problems); assert.match(problems, /shorter than the 100–200/, problems);
+  assert.match(problems, /writing call failed/, problems); assert.match(problems, /WRONGDATE/, problems); assert.doesNotMatch(problems, /shorter than/, problems);
 });
 
 // The expansion of a too-short chapter: the one redo sees the chapter and returns change blocks; the program puts them in.
@@ -2912,7 +2918,7 @@ const expandAuthor = (r, seen, answer) => async input => {
 
 test('expand cap: an answer with more than 3 new sections keeps the first 3, drops the rest and logs how many', async () => {
   const seen = [];
-  const r = await lenRig();
+  const r = await redoRig();
   const section = name => [`### ${name}`, '', `${name}段落${'好'.repeat(40)}`, ''];
   const answer = ['@@insert after: ### 土壤', ...section('甲節'), ...section('乙節'), ...section('丙節'), ...section('丁節')].join('\n');
   r.script.author = async input => expandAuthor(r, seen, input.nodeId === r.nodes[1].id ? answer : DRAFT + '\n\n' + '好'.repeat(150))(input);
@@ -2922,9 +2928,9 @@ test('expand cap: an answer with more than 3 new sections keeps the first 3, dro
   assert.match(r.stat.logs.join('\n'), new RegExp(`expand_capped [^\\n]*card=${r.nodes[1].id} [^\\n]*dropped=1`));
 });
 
-test('T10c length expand: the one redo of a too-short chapter gets the chapter text and the missing amount; the blocks land after their heading and before the ending; the chapter reaches the range with no extra call', async () => {
+test('T10c length expand: the one redo (a failed fact) gets the chapter text and no amount to add; the blocks land after their heading and before the ending; no extra call', async () => {
   const seen = [];
-  const r = await lenRig();
+  const r = await redoRig();
   const added = '好'.repeat(140);
   const answer = ['@@insert after: ### 土壤', '### 排水', '', `排水段落${added}`, '@@replace', '土壤段落。', '@@with', '土壤段落（已更正）。'].join('\n');
   r.script.author = async input => expandAuthor(r, seen, input.nodeId === r.nodes[1].id ? answer : DRAFT + '\n\n' + '好'.repeat(150))(input);
@@ -2933,9 +2939,9 @@ test('T10c length expand: the one redo of a too-short chapter gets the chapter t
   assert.equal(calls.length, 2, 'first draft plus the one redo: no extra call');
   const fix = calls[1];
   assert.equal(fix.requirements.includes('<<<CHAPTER\n## 開場'), true, 'the redo sees the chapter it adds to');
-  assert.match(fix.requirements, /the chapter text is \d+ characters \(字\), short of the asked 100 to 200/);
-  assert.match(fix.requirements, /Write about \d+ characters \(字\) of new text/);
-  assert.match(fix.requirements, /add about \d+ 字 of new text in @@insert blocks/, 'the point list rides along, last');
+  assert.match(fix.requirements, /^Correction \(hard requirement/);
+  assert.doesNotMatch(fix.requirements, /short of|Write about|of new text|add about/, 'the word count is only a ceiling: no amount of new text is asked for');
+  assert.match(fix.requirements, /WRONGDATE/, 'the point list rides along, last');
   assert.deepEqual([...fix.slots], [], 'no picture markers asked for');
   const detail = (await r.note(1)).detail;
   const at = name => detail.indexOf(name);
@@ -2949,7 +2955,7 @@ test('T10c length expand: the one redo of a too-short chapter gets the chapter t
   assert.equal(bodyStateRaw(r.raw(1)), 'clean', 'the merged text carries the program\'s fingerprint');
 });
 
-test('T10c length expand: a fact failure beside the length keeps the fact points (first) in the redo; an answer with no block lines is never put in (no rewrite): the chapter stays, needs-review with fix_no_edits', async () => {
+test('T10c length expand: a failed fact keeps its points in the redo; an answer with no block lines is never put in (no rewrite): the chapter stays, needs-review with fix_no_edits', async () => {
   const seen = [];
   const r = await lenRig({ script: { ...factCard, proof: async request => verdictOf(request, 'unmet', 'WRONGDATE') } });
   r.script.author = expandAuthor(r, seen, '新增的一段，沒有區塊行。');
@@ -2957,12 +2963,12 @@ test('T10c length expand: a fact failure beside the length keeps the fact points
   const fix = seen.filter(input => input.nodeId === r.nodes[1].id)[1];
   assert.ok(fix, 'the one redo ran');
   assert.ok(fix.requirements.indexOf('WRONGDATE') > fix.requirements.indexOf('CHAPTER>>>'), 'the points follow the chapter data');
-  assert.ok(fix.requirements.indexOf('WRONGDATE') < fix.requirements.indexOf('add about'), 'facts before the length');
+  assert.doesNotMatch(fix.requirements, /add about|short of/, 'no length is asked for');
   const detail = (await r.note(1)).detail;
   assert.ok(detail.includes('開場段落。') && detail.includes('結尾一句') && !detail.includes('新增的一段'), detail);
   assert.equal(stageOf(r.raw(1)), 'needs-review');
-  // Contract change W (live v6): the failed fix keeps the reasons the chapter had (here the fact point and the length).
-  assert.equal((await r.note(1)).pipelineIssue, 'write failed: fix_no_edits + proof unmet: C2 length:under:23:100-200:字:v2');
+  // Contract change W (live v6): the failed fix keeps the reasons the chapter had (here the fact point; a short chapter has no length reason).
+  assert.equal((await r.note(1)).pipelineIssue, 'write failed: fix_no_edits + proof unmet: C2');
 });
 
 test('expansionUnsafe: only what the merged chapter adds is checked; a second copy of an old record line, a new tag, a picture outside old ∪ answer or a slot marker the answer did not have is refused', () => {
@@ -3002,7 +3008,7 @@ test('T10c length expand (security): an answer that adds an unsafe or http pictu
   };
   for (const [name, bad] of Object.entries(injections)) {
     const seen = [];
-    const r = await lenRig();
+    const r = await redoRig();
     r.script.author = expandAuthor(r, seen, ['@@insert after: ### 土壤', '好'.repeat(140), bad].join('\n'));
     await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
     assert.equal(seen.filter(input => input.nodeId === r.nodes[1].id).length, 2, `${name}: the redo ran`);
@@ -3037,7 +3043,7 @@ test('fix in place: a chapter sent back only for research voice (V1) gets a corr
   const { r, fix, detail } = await v1Rig(['@@replace', V1_LINE, '@@with', '常見的做法有兩種。'].join('\n'));
   assert.ok(fix, 'the one redo ran');
   assert.match(fix.requirements, /^Correction \(hard requirement; this run edits the chapter below in place, it does not rewrite it\)/);
-  assert.match(fix.requirements, /at least 100 characters/, 'the minimum is named');
+  assert.doesNotMatch(fix.requirements, /at least \d+ characters|never shorten it below/, 'no minimum is named: the word count is only a ceiling');
   assert.ok(fix.requirements.includes(`<<<CHAPTER\n## 澆水`) && fix.requirements.includes(V1_LINE), 'the redo sees the chapter it edits');
   assert.match(fix.instruction ?? fix.requirements, /note V1/);
   assert.equal(fix.keepSummary, true);
@@ -3082,7 +3088,7 @@ test('fix in place: mixed reasons (a fact, research voice and too long) ask for 
 
 test('fix in place: an expansion line that echoes the request is dropped (the live run\'s exact line, and a copied instruction sentence); the new paragraph goes in', async () => {
   const seen = [];
-  const r = await lenRig();
+  const r = await redoRig();
   const echoed = '（本章結構以既有標題為準，以下新增段落接在章節正文各處；若找不到對應標題，請放在結語之前。）';
   const added = `排水段落${'好'.repeat(140)}`;
   r.script.author = expandAuthor(r, seen, ['@@insert after: ### 土壤', echoed, '', added, '', 'Keep the chapter\'s voice and terms.'].join('\n'));
@@ -3096,7 +3102,7 @@ test('fix in place: an expansion line that echoes the request is dropped (the li
 
 test('fix in place (live v4): a process note the expansion leaves in is deleted by the program; the redo is told the role and the other chapters as "do not cover"', async () => {
   const seen = [];
-  const r = await lenRig();
+  const r = await redoRig();
   const note = '至於一天中什麼時候採，現有資料不足，我沒有查到可靠的官方建議，所以這裡只分享常見的家庭做法，請當作參考。';
   const kept = `很多人習慣在早上或傍晚採葉菜${'好'.repeat(140)}。`;
   r.script.author = expandAuthor(r, seen, ['@@insert after: ### 土壤', '### 採收時間', '', note + kept].join('\n'));
@@ -3128,138 +3134,25 @@ test('T10c length v2 (200-300): captions never count; 319 prose with a caption (
   assert.equal((await r.note(2)).pipelineIssue ?? '', '');
   assert.equal(seen.filter(([id, req]) => id === r.nodes[1].id && req !== undefined).length, 0, 'an over-length chapter is not rewritten');
   assert.equal(stageOf(r.raw(1)), 'checked');
-  assert.equal((await r.note(1)).pipelineIssue, 'length unmet: length:over:400:200-300:字:v2');
+  assert.equal((await r.note(1)).pipelineIssue, 'length unmet: length:over:400:200-300:字:v3');
 });
 
-test('T10c length (strict after the fix round): an expansion that lands between 0.8x and the minimum is not silently accepted: needs-review with the length reason; the redo asked for the minimum at least', async () => {
+test('T10c length (after the redo): an expansion that lands far below the old minimum is accepted as it is: checked, no length reason; nothing asks for more text', async () => {
   const seen = [];
-  const r = await lenRig();
-  r.script.author = expandAuthor(r, seen, ['@@insert after: ### 土壤', '### 排水', '', `排水段落${'好'.repeat(58)}`].join('\n'));
+  const r = await redoRig();
+  r.script.author = expandAuthor(r, seen, ['@@insert after: ### 土壤', '### 排水', '', `排水段落${'好'.repeat(8)}`].join('\n'));
   await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const fix = seen.filter(input => input.nodeId === r.nodes[1].id)[1];
-  assert.match(fix.requirements, /never less than \d+ characters \(字\) \(the whole chapter must reach at least 100 characters \(字\)/);
+  const calls = seen.filter(input => input.nodeId === r.nodes[1].id);
+  assert.equal(calls.length, 2, 'draft and the one redo: no expand pass');
+  assert.doesNotMatch(calls[1].requirements, /never less than|at least \d+ characters/);
   assert.ok((await r.note(1)).detail.includes('### 排水'), 'the expansion was put in');
-  const issue = (await r.note(1)).pipelineIssue;
-  const m = /length:under:(\d+):100-200/.exec(issue);
-  assert.ok(m && Number(m[1]) >= 80 && Number(m[1]) < 100, issue);
-  assert.equal(stageOf(r.raw(1)), 'needs-review');
-});
-
-// Extra expand passes (live v5: one expand adds about 1.4–2.2k characters whatever is asked): an author whose every fix call adds one new section.
-const passAuthor = (r, seen, adds) => async input => {
-  seen.push(input);
-  await input.admission.reserve();
-  const mine = seen.filter(call => call.nodeId === input.nodeId).length;
-  const n = adds(mine - 1, input.nodeId);
-  const fix = input.requirements !== undefined;
-  const answer = n ? ['@@insert after: ### 土壤', `### 新節${n}`, '', `新節段落${'好'.repeat(n)}`].join('\n') : '@@insert after: ### 土壤\n本次無新增內容。';
-  const out = await r.repo.updateNoteGuarded(input.path, { detail: fix ? answer : DRAFT }, { authorize: input.authorize, finalize: input.finalize });
-  return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
-};
-
-test('expand passes: two short chapters still under the minimum after the fix round get extra expand passes until they reach it; every call is within the estimate and logged', async () => {
-  const seen = [];
-  const r = await lenRig();
-  r.script.author = passAuthor(r, seen, (call, id) => (id === r.nodes[0].id ? 150 + call : 20 + call));
-  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const { MAX_AUTO_FIXES, BOOK_EXPAND_PASSES } = S.load('core/book-pipeline/model.ts');
-  const log = r.stat.logs.join('\n');
-  for (const at of [1, 2]) {
-    const id = r.nodes[at].id;
-    const calls = seen.filter(input => input.nodeId === id);
-    assert.equal(calls.length, 4, 'first draft, the fix round and two expand passes');
-    assert.ok(calls.length <= 1 + MAX_AUTO_FIXES + BOOK_EXPAND_PASSES, 'within the estimate');
-    assert.match(calls[3].requirements, /Expansion \(hard requirement/);
-    assert.ok(calls[3].requirements.includes('### 新節22'), 'the pass sees the chapter as the passes before left it');
-    assert.equal(calls[3].instruction, undefined, 'the fix points are not asked again');
-    const detail = (await r.note(at)).detail;
-    for (const n of [21, 22, 23]) assert.ok(detail.includes(`### 新節${n}`), detail);
-    assert.equal(stageOf(r.raw(at)), 'checked', `chapter ${at} reached the minimum`);
-    assert.equal(log.split('\n').filter(line => line.includes('author_call') && line.includes(`card=${id} `) && line.includes('result=expand_pass')).length, 2);
-    assert.match(log, new RegExp(`expand_merge [^\\n]*card=${id} [^\\n]*result=written [^\\n]*pass=2 requested=\\d+ parsed=1 applied=1 [^\\n]*net=\\d+`));
-  }
-});
-
-// Contract change X (live v6): a pass with no usable block no longer ends the passes; the next one (while any is left) asks again with BOOK_EXPAND_RETRY_INSTRUCTION.
-test('expand passes: a pass that adds nothing is asked once more with the retry request (X), then the cap ends the passes; the chapter keeps what it has and needs review with the length reason', async () => {
-  const seen = [];
-  const r = await lenRig();
-  r.script.author = passAuthor(r, seen, (call, id) => (id === r.nodes[1].id ? (call === 1 ? 30 : 0) : 150 + call));
-  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const id = r.nodes[1].id;
-  const calls = seen.filter(input => input.nodeId === id);
-  assert.equal(calls.length, 4, 'first draft, the fix round, two passes that added nothing (the second with the retry request): no third');
-  const { BOOK_EXPAND_RETRY_INSTRUCTION } = S.load('core/book-pipeline/settings.ts');
-  assert.ok(!calls[2].requirements.includes(BOOK_EXPAND_RETRY_INSTRUCTION));
-  assert.ok(calls[3].requirements.includes(BOOK_EXPAND_RETRY_INSTRUCTION));
-  assert.ok((await r.note(1)).detail.includes('### 新節30'));
-  assert.equal(stageOf(r.raw(1)), 'needs-review');
-  assert.match((await r.note(1)).pipelineIssue, /length:under:\d+:100-200/);
-  assert.match(r.stat.logs.join('\n'), new RegExp(`expand_merge [^\\n]*card=${id} [^\\n]*result=no_edits [^\\n]*pass=1 [^\\n]*noop=1`));
-});
-
-test('expand passes (live v6 〈澆水〉, X): a fix round with no usable block is followed by a pass that asks with the retry request; when that pass writes, the chapter keeps it', async () => {
-  const seen = [];
-  const r = await lenRig();
-  r.script.author = passAuthor(r, seen, (call, id) => (id === r.nodes[1].id ? (call === 1 ? 0 : 150) : 150 + call));
-  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const id = r.nodes[1].id;
-  const calls = seen.filter(input => input.nodeId === id);
-  assert.equal(calls.length, 3, 'first draft, the fix round with no block, one pass that wrote');
-  const { BOOK_EXPAND_RETRY_INSTRUCTION } = S.load('core/book-pipeline/settings.ts');
-  assert.ok(!calls[1].requirements.includes(BOOK_EXPAND_RETRY_INSTRUCTION));
-  assert.ok(calls[2].requirements.includes(BOOK_EXPAND_RETRY_INSTRUCTION), 'the pass after no_edits asks for concrete new sections');
-  assert.ok((await r.note(1)).detail.includes('### 新節150'));
   assert.equal(stageOf(r.raw(1)), 'checked');
-  assert.ok(!/fix_no_edits/.test((await r.note(1)).pipelineIssue ?? ''));
-});
-
-test('expand passes: a trial chapter has one fix round and at most BOOK_EXPAND_PASSES extra passes; its writing calls stay at draft + one fix round + the capped passes', async () => {
-  const seen = [];
-  // The plan-review flow: the run stops at the plan review, "try" writes the trial to its gate 1, then the rest; the bound is the same.
-  const r = await trialRig({ titles: ['A', 'B', 'C', 'D', 'E'], planReview: true });
-  await r.repo.writeBookSettings(r.nodes[0].path, { length: LEN_SETTING });
-  r.script.author = passAuthor(r, seen, call => 5 + call);
-  await r.runs.start(r.mapPath); await idle(r);
-  assert.equal((await r.state()).planReview, true); assert.equal(seen.length, 0, 'nothing is written at the plan review');
-  await r.runs.startTrial(r.mapPath); await idle(r);
-  assert.equal((await r.state()).phase, 'gate1', 'the trial gate waits for the owner');
-  await confirmDone(r.runs, r.mapPath);
-  assert.equal((await r.state()).phase, 'done');
-  const { MAX_AUTO_FIXES, BOOK_EXPAND_PASSES } = S.load('core/book-pipeline/model.ts');
-  const trial = r.nodes.slice(0, 3);
-  const log = r.stat.logs.join('\n');
-  const s = await r.state();
-  for (const node of trial) {
-    const calls = seen.filter(input => input.nodeId === node.id).length;
-    assert.equal(calls, 1 + MAX_AUTO_FIXES + BOOK_EXPAND_PASSES, 'draft, the fix round, the capped passes');
-    assert.ok(calls <= 1 + MAX_AUTO_FIXES + BOOK_EXPAND_PASSES, `${node.id}: ${calls} writing calls`);
-    assert.ok(log.split('\n').filter(line => line.includes('author_call') && line.includes(`card=${node.id} `) && line.includes('result=expand_pass')).length <= BOOK_EXPAND_PASSES);
-    assert.ok((s.expandPasses?.[node.id] ?? 0) <= BOOK_EXPAND_PASSES);
-  }
-  assert.ok(trial.some(node => s.expandPasses?.[node.id] === BOOK_EXPAND_PASSES), 'the cap was reached');
-});
-
-test('expand passes: the budget running out during an extra pass ends the passes; the chapter carries on to its proofread and the run continues', async () => {
-  const seen = [];
-  const r = await lenRig();
-  const base = passAuthor(r, seen, call => 5 + call);
-  r.script.author = async input => {
-    const mine = seen.filter(call => call.nodeId === input.nodeId).length;
-    if (input.nodeId === r.nodes[1].id && mine === 2) { seen.push(input); return { outcome: 'budget-exhausted' }; }
-    return base(input);
-  };
-  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
-  const id = r.nodes[1].id;
-  assert.equal(seen.filter(input => input.nodeId === id).length, 3, 'first draft, fix round, one pass that hit the budget: no second pass');
-  assert.equal(r.stat.proof.length >= 3, true, 'the chapter was still proofread');
-  assert.equal((await r.state()).phase, 'done');
-  assert.equal((await r.state()).expandPasses[id], 1);
+  assert.equal((await r.note(1)).pipelineIssue ?? '', '');
 });
 
 test('T10c length expand: the redo keeps the card\'s Summary (keepSummary reaches the author only for the expansion)', async () => {
   const seen = [];
-  const r = await lenRig();
+  const r = await redoRig();
   r.script.author = expandAuthor(r, seen, ['@@insert', '好'.repeat(140)].join('\n'));
   await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
   const calls = seen.filter(input => input.nodeId === r.nodes[1].id);
@@ -3270,14 +3163,14 @@ test('T10c length expand: the redo keeps the card\'s Summary (keepSummary reache
 test('T10c length: a single-card rerun (job) has no automatic redo; an over-length chapter ends checked with the length notice', async () => {
   const r = await lenRig();
   await finish(r);
-  assert.equal(stageOf(r.raw(1)), 'needs-review', 'the first run wrote a 25 character chapter, below the range');
+  assert.equal(stageOf(r.raw(1)), 'checked', 'the first run wrote a 25 character chapter, below the range: a short chapter is complete');
   const seen = [];
   r.script.author = lengthAuthor(r, seen, 500, 500);
-  const fixes = (await r.state()).autoFixes[r.nodes[1].id];
+  const fixes = ((await r.state()).autoFixes ?? {})[r.nodes[1].id];
   await rerun(r, 1);
   assert.equal(seen.filter(([id]) => id === r.nodes[1].id).length, 1, 'one write, no redo');
   assert.ok(seen.every(([, instruction]) => instruction === undefined || typeof instruction === 'string'));
-  assert.equal((await r.state()).autoFixes[r.nodes[1].id], fixes, 'the job did not spend an automatic redo');
+  assert.equal(((await r.state()).autoFixes ?? {})[r.nodes[1].id], fixes, 'the job did not spend an automatic redo');
   assert.equal(stageOf(r.raw(1)), 'checked');
   assert.match((await r.note(1)).pipelineIssue, /length:over:/);
 });

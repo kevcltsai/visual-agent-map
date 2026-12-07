@@ -1352,6 +1352,66 @@ test('final question: the prompt holds the creation rule without one and the wor
   assert.match(ask(withQ, 'en'), /"finalQuestions" is what this map has to answer/);
   assert.match(ask(context(), 'en'), /except for the final question/);
 });
+// ---- the final-question brief is gated as strictly as livingPrompt on every path that can apply without a click ----
+const { carriesBrief } = load('core/map-chat-plan.ts');
+const addBrief = { kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: 'Budget 1M' };
+const setBrief = { kind: 'set_topic_kind', nodeIds: ['a'], topicKind: 'conclusion', question: 'Budget 1M' };
+const addLiving = { kind: 'add_child', parentId: 'a', title: 'AI', summary: '', livingPrompt: 'Watch prices' };
+const reasonsOf = (actions, options) => plain(plan(actions, {}, options)?.reasons ?? null);
+test('final question: carriesBrief is true only for an add_child or set_topic_kind with a non-empty question', () => {
+  assert.equal(carriesBrief(addBrief), true); assert.equal(carriesBrief(setBrief), true);
+  assert.equal(carriesBrief({ ...addBrief, question: '' }), false);
+  assert.equal(carriesBrief({ kind: 'add_child', parentId: '', title: 'Q', summary: '' }), false);
+  assert.equal(carriesBrief({ kind: 'rename_topic', nodeId: 'a', title: 'x', question: 'x' }), false);
+});
+test('final question path: the first round of a reply to the user\'s own typed message creates the card at once (no plan), plain or on a chain\'s round 1', () => {
+  for (const action of [addBrief, setBrief]) {
+    assert.equal(plan([action], {}, {}), null, action.kind);
+    assert.equal(plan([action], {}, { chain: { round: 1, researchSoFar: 0 }, changeRequested: true }), null, action.kind + ' round 1');
+    assert.equal(plan([action], {}, { untrustedTextSent: false, chatReadSources: false, chatStartedResearch: false }), null);
+  }
+});
+test('final question path: an image turn (both image modes) holds a brief for a plan, while a plain add_child of the same turn still goes at once in direct mode', () => {
+  for (const imageMode of ['preview', 'direct']) {
+    for (const action of [addBrief, setBrief]) assert.ok(reasonsOf([action], { imageAttached: true, imageMode }).includes('image_other_actions'), `${imageMode} ${action.kind}`);
+  }
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { imageAttached: true, imageMode: 'direct' }), null);
+  assert.ok(reasonsOf([addBrief, { ...addBrief, question: undefined, title: 'x' }], { imageAttached: true, imageMode: 'direct' }).includes('image_other_actions'), 'one brief holds the whole reply');
+});
+test('final question path: auto-apply never applies a brief on its own, as with livingPrompt; a plain add_child is still applied', () => {
+  assert.ok(reasonsOf([addBrief], { autoApply: true }).length > 0); assert.ok(reasonsOf([setBrief], { autoApply: true }).length > 0);
+  assert.ok(reasonsOf([addLiving], { autoApply: true }).includes('living_node_confirm'), 'the model it follows');
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { autoApply: true }), null);
+  assert.ok(reasonsOf([addBrief], { autoApply: true, imageAttached: true, imageMode: 'direct' }).length > 0, 'auto-apply with an image');
+});
+test('final question path: text read in the conversation (research, data sources or other maps\' cards, an automatic round) holds a brief; the same reply without a brief does not change', () => {
+  for (const options of [{ chatStartedResearch: true }, { chatReadSources: true }, { chain: { round: 2, researchSoFar: 0 } }]) {
+    for (const action of [addBrief, setBrief]) assert.ok(reasonsOf([action], options).length > 0, JSON.stringify(options) + action.kind);
+  }
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { chatStartedResearch: true }), null, 'a plain add_child after research is as before');
+});
+test('final question path: card or file text, a snippet or research notes in this turn\'s context (untrustedSent) hold a brief; an empty-map turn, a card without a note and the typed text alone do not', () => {
+  const flag = ctx => ctx.untrustedSent === true;
+  assert.equal(flag(context()), false);
+  assert.equal(flag(context({ selected: [topic('a', { detail: '' })] })), false, 'a card without a note');
+  assert.equal(flag(context({ selected: [topic('a')] })), true, 'a card read whole');
+  assert.equal(flag(context({ snippets: [{ path: 'Notes/s.md', text: 'frag', pathGuessed: true }] })), true, 'a text snippet');
+  assert.equal(flag(context({ files: [{ path: 'Notes/f.md', content: 'file text' }] })), true, 'an attached file');
+  assert.equal(flag(context({ activeFile: { path: 'Notes/o.md', content: 'open note' } })), true, 'the open note');
+  assert.equal(flag(context({ researchNotes: [{ id: 'a', title: 'A', path: 'Maps/Notes/a.md', detail: 'web text' }] })), true, 'research notes');
+  assert.equal('untrustedSent' in JSON.parse(context({ selected: [topic('a')] }).json), false, 'never serialized');
+  for (const action of [addBrief, setBrief]) assert.ok(reasonsOf([action], { untrustedTextSent: true }).length > 0, action.kind);
+  assert.equal(plan([{ ...addBrief, question: undefined }], {}, { untrustedTextSent: true }), null, 'a plain add_child is as before');
+});
+test('final question path: the map chat view and the topic chat both pass the untrusted-text signal to planFor, and no other file lists a brief as safe by itself', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  assert.match(read('experiences/visual-map/view.ts'), /untrustedTextSent: request\.context\.untrustedSent === true/);
+  assert.match(read('experiences/visual-map/topic-chat-run.ts'), /untrustedTextSent: request\.context\.untrustedSent === true/);
+  const plan = read('core/map-chat-plan.ts');
+  assert.equal((plan.match(/IMAGE_SAFE_KINDS\.has\(/g) ?? []).length, 1, 'one place reads the image allow-list');
+  assert.equal((plan.match(/AUTO_ALLOWED_KINDS\.has\(/g) ?? []).length, 1, 'one place reads the auto-apply allow-list');
+});
 test('chat 03: a reply of step version 6 (no topicKind or strength keys) still parses', () => {
   const old = item('add_child', { parentId: 'a', title: 'Old' }); delete old.topicKind; delete old.strength;
   assert.deepEqual(parse(reply(old)).actions, [{ kind: 'add_child', parentId: 'a', title: 'Old', summary: '' }]);

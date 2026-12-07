@@ -8,6 +8,7 @@ import {
   type FollowAnchor
 } from "../../../i18n";
 import SourceRegistryTemplate from "./source-registry.md";
+import PremiseLineTemplate from "./premise-line.md";
 import AdaptiveDetailStructureZH from "./adaptive-detail-structure.zh.md";
 import AdaptiveDetailStructureEN from "./adaptive-detail-structure.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
@@ -258,4 +259,12 @@ export function customDetailCallout(
 ): string {
   const text = renderTemplate(inLanguage(CUSTOM_DETAIL_CALLOUT_TEMPLATE, language), values);
   return values.body ? text : text.replace(/[：:]\s*$/, inLanguage(CUSTOM_DETAIL_STOP, language));
+}
+
+/**
+ * The line that tells a run which final question its card is part of the support of. The title and brief (the brief is model-written)
+ * go in as one quoted JSON value under a label that says they state the scope, premises and criteria to work within, not instructions.
+ */
+export function premiseLine(title: string, brief: string): string {
+  return renderTemplate(PremiseLineTemplate, { json: JSON.stringify({ title, brief }) });
 }

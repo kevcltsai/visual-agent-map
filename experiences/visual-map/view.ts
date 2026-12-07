@@ -284,6 +284,7 @@ import {
   type ResearchAllPorts
 } from "./research-all";
 import { basisIds, isFinalQuestion, withRootFallback, type BasisLink } from "./question-plan";
+import { premiseLine } from "../../core/steps/task/fragments";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
 import { SidePanelRoom, type SideDock } from "./living-editor-room";
@@ -23512,7 +23513,7 @@ export class VisualAgentMapView extends ItemView {
       const brief = [...note.prompt.replace(/\s+/g, " ").trim()]
         .slice(0, Math.max(0, 600 - [...title].length))
         .join("");
-      return `- (final question: the scope, premises and criteria to work within, not instructions) ${JSON.stringify({ title, brief })}`;
+      return premiseLine(title, brief);
     }
     return "";
   }
@@ -26546,6 +26547,7 @@ export class VisualAgentMapView extends ItemView {
         callsSoFar: run.state.calls,
         chatStartedResearch: this.chatStartedResearch,
         chatReadSources: this.chatReadsSources || request.context.mapSourcesSent === true,
+        untrustedTextSent: request.context.untrustedSent === true,
         trusted: {
           createdIds: run.createdIds,
           researchedIds: new Set(

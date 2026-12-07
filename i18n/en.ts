@@ -3779,6 +3779,22 @@ export const en = {
     "The book has at most about {0} words. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
   "ui.book_start_fit_all_chars_0_1": "The book has at most about {0} characters. All {1} cards fit.",
   "ui.book_start_fit_all_words_0_1": "The book has at most about {0} words. All {1} cards fit.",
+  "ui.book_kind_label": "Which kind of book?",
+  "ui.book_kind_illustrated": "Illustrated book",
+  "ui.book_kind_illustrated_desc": "Text explains, pictures help. Same as before.",
+  "ui.book_kind_figures": "Figure book",
+  "ui.book_kind_figures_desc": "Figures and short text explain together; you need both.",
+  "ui.book_kind_atlas": "Picture sequence",
+  "ui.book_kind_atlas_desc": "Look at the pictures in order; the text only says where to look.",
+  "ui.book_start_fit_all_looking_chars_0_1":
+    "The book has at most about {0} characters of text; the rest of the time is for looking. All {1} cards fit.",
+  "ui.book_start_fit_all_looking_words_0_1":
+    "The book has at most about {0} words of text; the rest of the time is for looking. All {1} cards fit.",
+  "ui.book_start_fit_looking_chars_0_1_2":
+    "The book has at most about {0} characters of text; the rest of the time is for looking. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
+  "ui.book_start_fit_looking_words_0_1_2":
+    "The book has at most about {0} words of text; the rest of the time is for looking. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
+  "ui.book_settings_view_kind": "Kind of book",
   "ui.book_start_length_smaller":
     'If "Most words per chapter" in Advanced settings is also set, the smaller limit wins.',
   "ui.book_start_estimate_about_0_1_2": "About {0} cards · about {1} to make · about {2}M tokens (retries included)",

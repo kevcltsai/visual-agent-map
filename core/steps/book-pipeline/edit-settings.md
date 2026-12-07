@@ -45,7 +45,7 @@ Token limit as it stands ("auto" or a number of units of 10,000 tokens):
 {{tokenLimit}}
 
 Reading time as it stands (minutes, or "not shown"):
-{{readingMinutes}}
+{{readingMinutes}}{{kindNote}}
 
 Earlier turns, oldest first (JSON array of {"owner","editor"}):
 {{turns}}

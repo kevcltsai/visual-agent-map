@@ -68,6 +68,7 @@ import {
 import type { EditorView } from "@codemirror/view";
 import { countNotes } from "./core/book-pipeline/book-notes";
 import { effectiveOrder, readBookPipeline } from "./core/book-pipeline/model";
+import type { BookKind } from "./core/book-pipeline/book-kind";
 import { repairChapterPaths } from "./core/book-pipeline/repair-chapters";
 import { giveUpV2Book } from "./experiences/visual-map/book-v2";
 import { runPlanStep } from "./core/steps/book-pipeline/run";
@@ -2716,6 +2717,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       sourceCheck?: BookSourceCheck;
       tokenLimit?: number;
       readingMinutes?: number;
+      kind?: BookKind;
       turns: { owner: string; editor: string }[];
     },
     signal: AbortSignal
@@ -2732,6 +2734,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         ...(input.sourceCheck ? { sourceCheck: input.sourceCheck } : {}),
         ...(input.tokenLimit !== undefined ? { tokenLimit: input.tokenLimit } : {}),
         ...(input.readingMinutes !== undefined ? { readingMinutes: input.readingMinutes } : {}),
+        ...(input.kind ? { kind: input.kind } : {}),
         turns: input.turns
       },
       { signal }

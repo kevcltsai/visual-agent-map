@@ -10,6 +10,8 @@ class OptionStub { constructor(text, value) { const o = dom.element('option', { 
 const bundle = loadSource(`
 export { BookStartModal, BookSettingsViewModal, bookSettingsPatch, bookStartEstimate, bookStartEstimateText, bookStartFit } from "./experiences/visual-map/book-pipeline-start-modal";
 export { bookEstimatedTokens } from "./core/book-pipeline/estimate";
+export { bookKindProfile } from "./core/book-pipeline/book-kind";
+export { bookTokensNumber } from "./experiences/visual-map/book-tokens-text";
 export { setUiLanguage, t } from "./i18n";
 `, { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, Option: OptionStub, window: { setTimeout, clearTimeout, setInterval, clearInterval } });
 bundle.setUiLanguage('zh-TW');
@@ -431,4 +433,145 @@ test('length first: three languages carry the reading-time lines; the radio opti
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
   assert.match(css, /\.vam-book-start-reading-option:focus-within \{ outline:/);
   assert.match(css, /\.vam-book-start-reading-option\.is-on \{/);
+});
+
+// ---- Book kinds, packet 5a: "which kind of book?" on the start card ----
+const kinds = modal => dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio' && i.attrs.name === 'vam-book-kind');
+const kindNow = modal => kinds(modal).findIndex(r => r.checked);
+const pickKind = (modal, at) => { const r = kinds(modal); r.forEach((x, i) => { x.checked = i === at; }); r[at].fire('change'); };
+const byId = (modal, id) => dom.find(modal.modalEl, i => i.attrs.id === id);
+
+test('book kinds: a radio group "想做哪一種書？" sits above the reader and the reading time, outside the fold; 插圖書 is selected by default and the fit line is the old one', () => {
+  const modal = card({ cards: 10, edit: async () => ({ reply: 'ok', changes: {} }) });
+  const order = dom.findAll(modal.modalEl, () => true);
+  const at = pred => order.findIndex(pred);
+  const iKind = at(i => i.attrs.role === 'radiogroup' && i.attrs['aria-labelledby'] === 'vam-book-kind-label');
+  const iReader = at(i => i.tag === 'textarea' && i.attrs['aria-label'] === '讀者'), iTime = at(i => i.attrs['aria-labelledby'] === 'vam-book-reading-label');
+  assert.ok(iKind >= 0 && iKind < iReader && iReader < iTime, [iKind, iReader, iTime].join(','));
+  assert.equal(byId(modal, 'vam-book-kind-label').text, '想做哪一種書？');
+  assert.deepEqual(kinds(modal).map(r => r.attrs.value), ['illustrated', 'figures', 'atlas']);
+  assert.equal(kindNow(modal), 0, '插圖書 by default');
+  assert.ok(shown(kinds(modal)[0]));
+  assert.deepEqual(byCls(modal, 'vam-book-kind-option').map(l => l.cls.includes('is-on')), [true, false, false]);
+  assert.equal(fitText(modal), '全書最多約 15,000 字。10 張卡都放得下。', 'the old line, as in the mockup');
+  modal.close();
+});
+
+test('book kinds: each radio is named by its kind and described by its line (aria-labelledby / aria-describedby point at real elements); the drawing is hidden from assistive technology; the radios are native, so the arrow keys move the choice', () => {
+  const modal = card();
+  const expected = [['插圖書', '文字說明，圖片幫忙。跟現在一樣。'], ['圖解書', '圖表和短文一起講，少了一邊就看不懂。'], ['圖集', '照順序看圖，文字只提示看哪裡。']];
+  kinds(modal).forEach((radio, i) => {
+    assert.equal(byId(modal, radio.attrs['aria-labelledby']).text, expected[i][0]);
+    assert.equal(byId(modal, radio.attrs['aria-describedby']).text, expected[i][1]);
+  });
+  const ids = dom.findAll(modal.modalEl, i => i.attrs.id).map(i => i.attrs.id);
+  assert.equal(new Set(ids).size, ids.length, 'every id on the card is unique');
+  assert.equal(byCls(modal, 'vam-book-kind-pic').length, 3);
+  for (const pic of byCls(modal, 'vam-book-kind-pic')) assert.equal(pic.attrs['aria-hidden'], 'true');
+  assert.equal(new Set(kinds(modal).map(r => r.attrs.name)).size, 1, 'one native radio group');
+  assert.ok(kinds(modal).every(r => r.parent.tag === 'label'), 'each radio sits inside its own label: a click on the words or the drawing picks it');
+  assert.equal(dom.focusedNow().text, '取消', 'the keyboard still starts on Cancel');
+  modal.close();
+});
+
+test('book kinds: a saved kind is selected when the card opens; an unknown value reads as 插圖書; Start hands the chosen kind as the last argument', () => {
+  const got = [];
+  const onStart = (...args) => got.push(args.at(-1));
+  const saved = card({ extra: { kind: 'atlas' }, onStart });
+  assert.equal(kindNow(saved), 2); startWith(saved);
+  const odd = card({ extra: { kind: 'bogus' }, onStart });
+  assert.equal(kindNow(odd), 0); startWith(odd);
+  const changed = card({ extra: { kind: 'atlas' }, onStart });
+  pickKind(changed, 1);
+  assert.deepEqual(byCls(changed, 'vam-book-kind-option').map(l => l.cls.includes('is-on')), [false, true, false]);
+  startWith(changed);
+  const plain = card({ onStart }); startWith(plain);
+  assert.deepEqual(got, ['atlas', 'illustrated', 'figures', 'illustrated']);
+});
+
+test('book kinds: the line under the reading time follows the kind: text share from the profile, "all fit" and "some fit", characters and words', () => {
+  const share = kind => bundle.bookKindProfile(kind).textShare;
+  const total = 15000;
+  const num = kind => Math.floor(total * share(kind)).toLocaleString('en-US');
+  const all = card({ cards: 10 });
+  assert.equal(fitText(all), '全書最多約 15,000 字。10 張卡都放得下。');
+  pickKind(all, 1);
+  assert.equal(fitText(all), `全書文字最多約 ${num('figures')} 字，其餘時間看圖。10 張卡都放得下。`);
+  assert.equal(fitText(all), '全書文字最多約 7,500 字，其餘時間看圖。10 張卡都放得下。', 'as in the mockup');
+  pickKind(all, 2);
+  assert.equal(fitText(all), '全書文字最多約 3,000 字，其餘時間看圖。10 張卡都放得下。', 'as in the mockup');
+  pickKind(all, 0);
+  assert.equal(fitText(all), '全書最多約 15,000 字。10 張卡都放得下。', 'back to the old line');
+  all.close();
+  const some = card({ cards: 24, extra: { kind: 'atlas', readingMinutes: 30 } });
+  assert.equal(fitText(some), '全書文字最多約 1,500 字，其餘時間看圖。24 張卡大約放得下 5 張，企劃好會讓你看取捨（編輯會保留、合併或不放進）；沒放進的卡留在圖上。');
+  some.close();
+  const words = card({ cards: 24, extra: { kind: 'figures', unit: 'words', readingMinutes: 10 } });
+  assert.match(fitText(words), /^全書文字最多約 [\d,]+ 個英文字，其餘時間看圖。24 張卡大約放得下 \d+ 張/);
+  words.close();
+  const wordsAll = card({ cards: 2, extra: { kind: 'atlas', unit: 'words' } });
+  assert.match(fitText(wordsAll), /^全書文字最多約 [\d,]+ 個英文字，其餘時間看圖。2 張卡都放得下。$/);
+  wordsAll.close();
+  const mixed = card({ cards: 12 });
+  pickKind(mixed, 1); pick(mixed, 0);
+  assert.match(fitText(mixed), /^全書文字最多約 3,750 字/, 'a new reading time keeps the kind');
+  mixed.close();
+});
+
+test('book kinds: the cost line and the automatic limit use the chosen kind (more calls for 圖解書 and 圖集); 插圖書 keeps today\'s numbers', () => {
+  const modal = card({ cards: 10 });
+  const tokensOf = text => Number(/約 ([\d,.]+) 萬 token/.exec(text)[1].replace(/,/g, ''));
+  const planned = 10;
+  const shownTokens = kind => tokensOf(`約 ${bundle.bookTokensNumber(bundle.bookEstimatedTokens(planned, kind))} 萬 token`);
+  const plain = estimateText(modal), plainLimit = limitBox(modal).attrs.placeholder;
+  assert.equal(tokensOf(plain), shownTokens(undefined));
+  pickKind(modal, 1);
+  assert.equal(tokensOf(estimateText(modal)), shownTokens('figures'));
+  const figures = tokensOf(estimateText(modal));
+  pickKind(modal, 2);
+  assert.equal(tokensOf(estimateText(modal)), shownTokens('atlas'));
+  assert.ok(tokensOf(estimateText(modal)) > figures && figures > tokensOf(plain));
+  pickKind(modal, 0);
+  assert.equal(estimateText(modal), plain, 'back to the same line');
+  assert.equal(limitBox(modal).attrs.placeholder, plainLimit);
+  const est = kind => bundle.bookStartEstimate(10, 2, { plan: 'a', write: 'b', images: 'c', proof: 'd' }, undefined, undefined, kind);
+  assert.deepEqual(JSON.parse(JSON.stringify(est(undefined))), JSON.parse(JSON.stringify(est('illustrated'))));
+  assert.ok(est('atlas').calls > est('figures').calls && est('figures').calls > est('illustrated').calls);
+  assert.ok(est('atlas').seconds > est('illustrated').seconds && est('figures').seconds > est('illustrated').seconds);
+  modal.close();
+});
+
+test('book kinds: the chief editor is told the kind the card holds now (read-only context), and the card does not change its kind from the editor\'s answer', async () => {
+  const sent = [];
+  const modal = card({ edit: async request => { sent.push(request.kind); return { reply: 'ok', changes: {}, kind: 'atlas' }; } });
+  modal.setSuggestions(SUGGEST);
+  await say(modal, '好');
+  pickKind(modal, 1);
+  await say(modal, '再');
+  assert.deepEqual(sent, ['illustrated', 'figures']);
+  assert.equal(kindNow(modal), 1, 'the editor cannot move the choice');
+  modal.close();
+});
+
+test('book kinds: the settings view shows the run\'s kind (a run without one reads as 插圖書); no run, nothing is shown', () => {
+  const rows = kind => { const m = new bundle.BookSettingsViewModal({}, { reader: 'r' }, 'summary', null, 90, kind); m.open(); return dom.texts(m.modalEl); };
+  const atlas = rows('atlas');
+  assert.ok(atlas.includes('書的種類') && atlas.includes('圖集'));
+  assert.ok(rows('figures').includes('圖解書'));
+  assert.ok(rows('illustrated').includes('插圖書'));
+  assert.ok(!rows(undefined).includes('書的種類'));
+});
+
+test('book kinds: three languages carry the new lines; the choice has a focus ring, an on state and a narrow-window rule in VAM-scoped CSS made of plugin variables', () => {
+  const keys = ['ui.book_kind_label', 'ui.book_kind_illustrated', 'ui.book_kind_illustrated_desc', 'ui.book_kind_figures', 'ui.book_kind_figures_desc', 'ui.book_kind_atlas', 'ui.book_kind_atlas_desc', 'ui.book_start_fit_all_looking_chars_0_1', 'ui.book_start_fit_all_looking_words_0_1', 'ui.book_start_fit_looking_chars_0_1_2', 'ui.book_start_fit_looking_words_0_1_2', 'ui.book_settings_view_kind'];
+  for (const lang of ['en', 'zh-CN', 'zh-TW']) { bundle.setUiLanguage(lang); for (const key of keys) assert.ok(bundle.t(key) && bundle.t(key) !== key, `${lang} ${key}`); }
+  bundle.setUiLanguage('en');
+  assert.equal(bundle.t('ui.book_kind_label'), 'Which kind of book?');
+  bundle.setUiLanguage('zh-TW');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.match(css, /\.vam-book-kind-option:focus-within \{ outline:/);
+  assert.match(css, /\.vam-book-kind-option\.is-on \{/);
+  const block = css.split('\n').filter(l => l.startsWith('.vam-book-kind')).join('\n');
+  assert.doesNotMatch(block, /#[0-9a-f]{3,8}\b/i, 'no fixed colours: light and dark follow the theme');
+  assert.match(block, /minmax\(0, 1fr\)/, 'the words column can shrink on a narrow window');
 });

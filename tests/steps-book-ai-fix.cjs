@@ -157,3 +157,31 @@ test('with `shown`, a quote the model was not shown (or sees twice) is refused a
   assert.equal(run([edit('P1', S1, '改')], { shown: S1 }, text).applied, 1);
   assert.equal(run([edit('P1', S1, '改')], { shown: `${S1}${S1}` }, text).applied, 0);
 });
+
+// Book kinds P4: a figure book's chapter holds drawn figures (a fence and its caption line); `figures: true` keeps them byte for byte.
+const FIG_TEXT = ['### 轉盤實驗', '', '先看到的數字像一個錨。', '', '```mermaid', 'pie title 錨', '  "轉盤 10" : 25', '```', '', '示意圖｜錨定（依本章資料整理，非史料原圖）', '', '調整不足，所以起點留下痕跡。'].join('\n');
+const figRun = (edits, guard) => run(edits, guard, FIG_TEXT);
+
+test('figures guard: an edit of a figure caption or of a line inside its fence is refused with figures:true; without it the same edit applies (other books are unchanged)', () => {
+  for (const [quote, replacement] of [['示意圖｜錨定（依本章資料整理，非史料原圖）', '示意圖｜錨定（改）（依本章資料整理，非史料原圖）'], ['  "轉盤 10" : 25', '  "轉盤 10" : 26']]) {
+    const guarded = figRun([edit('P1', quote, replacement)], { figures: true });
+    assert.deepEqual(plain(guarded.outcomes), [{ id: 'P1', applied: false, reason: 'fix_refused_picture' }], quote); assert.equal(guarded.text, FIG_TEXT);
+    const open = figRun([edit('P1', quote, replacement)]);
+    assert.equal(open.applied, 1, 'without the flag: ' + quote); assert.ok(open.text.includes(replacement));
+  }
+});
+
+test('figures guard: an edit of the prose beside a figure still applies with figures:true; the fence and caption stay byte for byte', () => {
+  const r = figRun([edit('P1', '調整不足，所以起點留下痕跡。', '調整往往不足，所以起點留下痕跡。')], { figures: true });
+  assert.equal(r.applied, 1);
+  assert.equal(r.text, FIG_TEXT.replace('調整不足', '調整往往不足'));
+  assert.equal(fix.figureTokens(r.text), fix.figureTokens(FIG_TEXT));
+});
+
+test('figures guard: an edit whose quote swallows a whole fence cannot drop it (the figure tokens differ)', () => {
+  const quote = FIG_TEXT.slice(FIG_TEXT.indexOf('先看到'), FIG_TEXT.indexOf('調整不足'));
+  const r = figRun([edit('P1', quote, '先看到的數字像一個錨。')], { figures: true });
+  assert.equal(r.outcomes[0].reason, 'fix_refused_picture'); assert.equal(r.text, FIG_TEXT);
+  const open = figRun([edit('P1', quote, '先看到的數字像一個錨。')]);
+  assert.equal(open.applied, 1, 'without the flag the figure is dropped'); assert.equal(fix.figureTokens(open.text), JSON.stringify([[], []]));
+});

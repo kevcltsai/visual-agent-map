@@ -284,6 +284,7 @@ import {
   type CoverRecordValue
 } from "../../core/book-pipeline/cover-block";
 import { isBadRequest } from "../../ai/bad-request";
+import { neutralizeAiMarkdown } from "../../ai/markdown-neutralize";
 import type { ReasoningLevel } from "../../ai/types";
 import { translate, type ContentLanguage } from "../../i18n";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
@@ -331,6 +332,7 @@ import type { MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 import {
   checkImageText,
   choosePictures,
+  cleanSlotText,
   composeImageTextLine,
   diagramCaption,
   diagramTitle,
@@ -7182,12 +7184,22 @@ export class BookPipelineRuns {
       accepted,
       new Set(slots.filter(slot => !isDiagramKind(slot.kind)).map(slot => slot.index))
     ).replace(/^〔圖位 (\d+)〕$/gm, (bare, n: string) => {
-      const words = slots
-        .find(slot => slot.index === Number(n))
-        ?.explains.replace(/[〔〕\s]+/g, " ")
-        .trim();
+      // The slot's words are raw plan text: made inert like the plan's own line (the fill reads the number, never these words).
+      const explains = slots.find(slot => slot.index === Number(n))?.explains;
+      const words =
+        explains === undefined ? "" : neutralizeAiMarkdown(escapeMarkdownText(cleanSlotText(explains, 200), 200));
       return words ? `〔圖位 ${n}：${words}〕` : bare;
     });
+    // Whatever is not a line of the draft as it stood in the note is checked once more as a whole: the shared guard must leave it as it is.
+    const had = new Set(body.split(/\r?\n/));
+    const added = assembled
+      .split("\n")
+      .filter(line => !had.has(line))
+      .join("\n");
+    if (neutralizeAiMarkdown(added) !== added) {
+      log("unsafe_assembled", { sections: sections.length });
+      return {};
+    }
     const next = replaceChapterBody(written.detail, assembled);
     const outcome = await this.ports.updateNoteGuarded(
       path,

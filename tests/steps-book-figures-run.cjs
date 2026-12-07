@@ -187,13 +187,14 @@ async function rig(over = {}) {
   for (const title of over.titles ?? TITLES) nodes.push(await repo.createNote(title, 'model-a', doc, mapPath, 'workspace', { summary: `summary of ${title}` }));
   nodes.forEach((node, i) => { node.x = i * 300; node.y = 0; if (i) node.parentId = nodes[0].id; });
   await repo.updateMap(mapPath, d => { d.nodes.push(...nodes); });
-  const stat = { logs: [], plan: [], author: [], proof: [], probes: [], backups: [], writes: 0 };
+  const stat = { logs: [], plan: [], author: [], proof: [], probes: [], backups: [], writes: 0, ai: [] };
   let queue = Promise.resolve();
   let ids = 0;
   const script = { global: () => ({ thread: 'one thread', cards: nodes.map((n, i) => ({ id: n.id, role: i ? 'body' : 'intro' })), materials: [{ name: 'm', use: 'u' }], decisions: { reader: 'kids' } }),
     card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }] }),
     author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
     proof: async request => ({ items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' }),
+    aiProof: async () => ({ checks: [], prior: [], dropped: {} }), aiFix: async () => [], aiBookProof: async () => ({ checks: [], prior: [], dropped: {} }),
     probe: async () => ({ ok: true }), ...over.script };
   const ports = {
     mutate: work => { const next = queue.then(work); queue = next.catch(() => undefined); return next; },
@@ -214,6 +215,11 @@ async function rig(over = {}) {
     runProofread: async (request, run) => { stat.proof.push(request); await run.admission.reserve(); return script.proof(request, stat.proof.length); },
     author: input => { stat.author.push(input.nodeId); return script.author(input, stat.author.filter(x => x === input.nodeId).length); },
     probeImage: async (url, signal) => { stat.probes.push(url); return script.probe(url, signal, stat.probes.length); },
+    ...(over.ai ? {
+      aiProof: async (request, run) => { stat.ai.push(['proof', request]); await run.admission.reserve(); return script.aiProof(request, stat.ai.length); },
+      aiFix: async (request, run) => { stat.ai.push(['fix', request]); await run.admission.reserve(); return script.aiFix(request, stat.ai.length, run); },
+      aiBookProof: async (request, run) => { stat.ai.push(['book', request]); await run.admission.reserve(); return script.aiBookProof(request, stat.ai.length); }
+    } : {}),
     backupNote: async path => { stat.backups.push(path); return { ok: true, path: `${path}.bak` }; },
     blocked: () => false,
     config: () => ({ planModel: 'm1', authorModel: 'm2', imageModel: 'm4', proofModel: 'm3', reasoning: 'low', language: 'zh-TW' }),
@@ -281,15 +287,16 @@ const goodBlocks = request => (request.again ? request.sections.filter(s => requ
  * A root (kind figures) and two chapters; only ChapA has a picture plan (3 slots: two diagrams and one photo). `compose(request, n, r)` is the compose step
  * (default: a good block for every section asked); `syntax` the Mermaid parser port; `draft` what the author writes; `minutes` gives the book a reading time.
  */
-async function figRig({ kind = 'figures', compose, draft, ports, syntax, minutes, author, finder, composePort = true } = {}) {
+async function figRig({ kind = 'figures', ai, scriptExtra, checklist, slotsOver, compose, draft, ports, syntax, minutes, author, finder, composePort = true } = {}) {
   const order = []; const composeCalls = []; const inputs = [];
   const holder = {};
   const titleOf = text => /ChapA/.test(text) ? 'ChapA' : /ChapB/.test(text) ? 'ChapB' : ROOT;
   const slotList = [{ index: 1, kind: 'diagram', explains: 'anchor bars', anchor: 'after paragraph 1', search: 's1' }, { index: 2, kind: 'diagram', explains: 'why it works', anchor: 'after paragraph 2', search: 's2' }, { index: 3, kind: 'painting', explains: 'the wheel', anchor: 'after paragraph 1', search: 's3' }];
   const r = await rig({
-    titles: [ROOT, 'ChapA', 'ChapB'],
+    titles: [ROOT, 'ChapA', 'ChapB'], ...(ai ? { ai: true } : {}),
     script: {
-      card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }], ...(request.card.title === 'ChapA' ? { images: slotList } : {}) }),
+      ...scriptExtra,
+      card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: checklist ?? [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }], ...(request.card.title === 'ChapA' ? { images: slotsOver ?? slotList } : {}) }),
       author: (input, n) => { order.push(`author:${holder.titles.get(input.path)}`); inputs.push(input); if (author) return author(input, n, holder.r); return writeAuthor(holder.r, (title) => title === 'ChapA' ? (typeof draft === 'function' ? draft(n) : draft ?? figDraft({ photo: true })) : '另一章的正文。')(input); }
     },
     ports: {
@@ -495,4 +502,156 @@ test('figures run (decision 1): a chapter that kept its whole draft (nothing com
   const tooLong = await figRig({ minutes: 8, draft: figDraft({ extra: 600 }), compose: () => [] });
   await run(tooLong);
   assert.match(await issueOfNote(tooLong, 1), /length unmet/, 'a draft over the whole ceiling still gets the hint');
+});
+
+const HOSTILE = [
+  { index: 1, kind: 'diagram', explains: '`= this.file.name` and `$= dv.pages().length` and <% tp.system.prompt() %> and ![x](https://evil.example/x.png)', anchor: 'after paragraph 1', search: 's1' },
+  { index: 2, kind: 'diagram', explains: 'why it works', anchor: 'after paragraph 2', search: 's2' },
+  { index: 3, kind: 'painting', explains: 'the wheel', anchor: 'after paragraph 1', search: 's3' }
+];
+const ACTIVE = /`=|`\$=|<%|!\[[^\]]*\]\(https:\/\/evil/;
+
+test('figures run: marker words from the plan are made inert; a stop after the compose write leaves nothing active in the note, the other slot still gets its figure', async () => {
+  const hold = defer();
+  const r = await figRig({ slotsOver: HOSTILE, draft: figDraft({ photo: true }), finder: async () => { await hold.promise; return found({}); } });
+  await goWith(r);
+  assert.ok(r.order.includes('search:ChapA'), r.order.join());
+  await stopHeld(r, hold);
+  const stopped = await detailA(r);
+  assert.match(stopped, /〔圖位 1：/, stopped); assert.match(stopped, /〔圖位 2：why it works〕/, stopped);
+  assert.ok(!ACTIVE.test(stopped), stopped);
+});
+
+test('figures run: a hostile slot text still gets its figure when the run finishes; the figure, its title and caption show no escape characters', async () => {
+  const r = await figRig({ slotsOver: HOSTILE, draft: figDraft() });
+  await run(r);
+  const detail = await detailA(r);
+  assert.equal(fences(detail), 2, r.stat.logs.filter(l => /figures_composed/.test(l)).join('\n') + detail);
+  assert.ok(!ACTIVE.test(detail), detail);
+  assert.ok(!/示意圖｜[^\n]*\\/.test(detail), 'no backslash in a caption: ' + detail);
+});
+
+// ---- the fence guard in the run: an AI fix and an author redo may change the prose beside a figure, never the figure -------------------
+const aiProblem = (request, id = 'P1') => ({ id, kind: 'fact', quote: request.body.slice(0, 11), verdict: 'problem', problem: 'wrong', fixable: true, suggestion: 'fix it', sources: [] });
+const aiOpen = async (r, i) => plain((await r.state()).aiProof[r.nodes[i].id].open.map(item => item.reason));
+const FENCE_PROSE = '調整不足，所以起點留下痕跡。';
+/** One AI fix whose edits are chosen from the text the fix step was shown; the problem stays reported (the re-check keeps it) when `keep` is set. */
+function fixRun(edit, { keep = true } = {}) {
+  const shown = [];
+  let fixed = false;
+  return figRig({
+    ai: true,
+    scriptExtra: {
+      aiProof: async request => ({ checks: request.title === 'ChapA' && (keep || !fixed) ? [aiProblem(request)] : [], prior: [], dropped: {} }),
+      aiFix: async request => { fixed = true; shown.push(request.chapters[0].text); return [{ id: 'P1', ...edit(request.chapters[0].text) }]; }
+    }
+  }).then(r => Object.assign(r, { shown }));
+}
+const captionLine = text => /^示意圖｜.*$/m.exec(text)[0];
+const fenceLine = text => /^.*轉盤 10.*$/m.exec(text.slice(text.indexOf('```')))[0];
+
+test('figure guard in the AI fix: the text the fix is shown holds the fences and captions; an edit of a caption or of a line inside a figure is refused, the figure stays and the problem stays open', async () => {
+  for (const [name, edit] of [
+    ['caption', text => ({ quote: captionLine(text), replacement: captionLine(text).replace('示意圖｜', '示意圖｜新') })],
+    ['inside the fence', text => ({ quote: fenceLine(text), replacement: fenceLine(text).replace('轉盤 10', '轉盤 11') })]
+  ]) {
+    const r = await fixRun(edit);
+    await run(r);
+    assert.ok(r.shown.length, `${name}: the fix ran`);
+    assert.ok(/```/.test(r.shown[0]) && /示意圖｜/.test(r.shown[0]), `${name}: the fix step is shown the figures: ${r.shown[0]}`);
+    const detail = await detailA(r);
+    assert.equal(fences(detail), 2, name); assert.ok(!detail.includes('新') && !detail.includes('轉盤 11'), `${name}: ${detail}`);
+    assert.deepEqual(await aiOpen(r, 1), ['fix_refused_picture'], name);
+  }
+});
+
+test('figure guard in the AI fix: a fix that only changes the prose beside a figure still goes through, the figures untouched', async () => {
+  const r = await fixRun(() => ({ quote: FENCE_PROSE, replacement: '調整往往不足，所以起點留下痕跡。' }), { keep: false });
+  await run(r);
+  const detail = await detailA(r);
+  assert.ok(detail.includes('調整往往不足') && !detail.includes(FENCE_PROSE), detail);
+  assert.equal(fences(detail), 2);
+  assert.deepEqual(await aiOpen(r, 1), []);
+});
+
+const REDO_CHECKS = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'a date' }];
+const verdict = (request, factStatus) => evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.type === 'fact' ? factStatus : 'met', note: c.type === 'fact' ? 'judged' : 'ok', sources: c.type === 'fact' ? ['https://example.org/p'] : [] })), request.checklist, ['https://example.org/p']);
+/** A book whose ChapA fails its fact point once, so the author is asked once for an in-place correction; `answer(detail)` is the correction it gives (@@replace blocks). */
+function redoRun(answer) {
+  const redo = [];
+  let judged = 0;
+  return figRig({
+    checklist: REDO_CHECKS,
+    scriptExtra: { proof: async request => verdict(request, request.title === 'ChapA' && ++judged === 1 ? 'unmet' : 'met') },
+    author: async (input, n, r) => {
+      await input.admission.reserve();
+      const note = await r.repo.readNote(input.path);
+      let detail;
+      if (input.requirements !== undefined && note.title === 'ChapA') { redo.push(input.requirements); detail = answer(note.detail); }
+      else detail = note.title === 'ChapA' ? figDraft({ photo: true }) : '另一章的正文。';
+      const out = await r.repo.updateNoteGuarded(input.path, { detail }, { authorize: input.authorize, finalize: input.finalize });
+      return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
+    }
+  }).then(r => Object.assign(r, { redo }));
+}
+const replaceBlock = (quote, next) => ['@@replace', quote, '@@with', next].join('\n');
+
+test('figure guard in the author redo: a correction that changes a caption or a line inside a figure is refused whole (fix_lost_text); the figure stays, the problem stays open', async () => {
+  for (const [name, answer] of [
+    ['caption', detail => replaceBlock(captionLine(detail), captionLine(detail).replace('示意圖｜', '示意圖｜新'))],
+    ['inside the fence', detail => replaceBlock(fenceLine(detail), fenceLine(detail).replace('轉盤 10', '轉盤 11'))]
+  ]) {
+    const r = await redoRun(answer);
+    await run(r);
+    assert.equal(r.redo.length, 1, `${name}: the redo ran once`);
+    assert.ok(/```/.test(r.redo[0]) && /示意圖｜/.test(r.redo[0]), `${name}: the redo sees the figures`);
+    const detail = await detailA(r);
+    assert.equal(fences(detail), 2, name); assert.ok(!detail.includes('新') && !detail.includes('轉盤 11'), `${name}: ${detail}`);
+    assert.match(await issueOfNote(r, 1), /fix_lost_text/, `${name}: ${await issueOfNote(r, 1)}`);
+  }
+});
+
+test('figure guard in the author redo: a correction that only changes the prose beside a figure goes through with the figures untouched', async () => {
+  const r = await redoRun(() => replaceBlock(FENCE_PROSE, '調整往往不足，所以起點留下痕跡。'));
+  await run(r);
+  const detail = await detailA(r);
+  assert.ok(detail.includes('調整往往不足') && !detail.includes(FENCE_PROSE), detail);
+  assert.equal(fences(detail), 2);
+  assert.ok(!/fix_lost_text|fix_refused/.test(await issueOfNote(r, 1)), await issueOfNote(r, 1));
+});
+
+test('figures run: an image link inside a chart label is never written (the chart check refuses it; the run\'s exit check behind it is not reachable with the real checks); the draft section stays', async () => {
+  const bad = MERMAID_OK.replace(/\n/, '\n  Z["![x](https://evil.example/x.png)"]\n');
+  const blocks = request => goodBlocks(request).map(b => b.from === H1 ? { from: b.from, slot: b.slot, title: '錨定', text: b.text, mermaid: bad } : b);
+  const r = await figRig({ compose: blocks, syntax: async () => 'ok' });
+  await run(r);
+  const detail = await detailA(r);
+  assert.ok(!detail.includes('evil.example'), detail);
+  assert.equal((detail.match(/```mermaid/g) ?? []).length, 0, detail);
+  assert.ok(detail.includes('數字本身沒有意義'), 'the draft section stays');
+});
+
+/** The whole-book proofread's fix of ChapA (chapter 2 of root, A, B): `edit(text)` is chosen from the text the fix was shown. */
+function bookFixRun(edit, { keep }) {
+  let fixed = false;
+  return figRig({
+    ai: true,
+    scriptExtra: {
+      aiBookProof: async request => ({ checks: keep || !fixed ? [{ id: 'B1', kind: 'consistency', chapter: 2, otherChapter: 3, quote: request.chapters[1].text.slice(0, 20), verdict: 'problem', problem: 'chapters disagree', fixable: true, suggestion: 'use one value', why: '', sources: [] }] : [], prior: [], dropped: {} }),
+      aiFix: async request => { fixed = true; return [{ id: 'B1', chapter: 2, ...edit(request.chapters[1].text) }]; }
+    }
+  });
+}
+
+test('figure guard in the whole-book AI fix: an edit of a caption is refused and the figure stays; an edit of the prose beside it goes through', async () => {
+  const refused = await bookFixRun(text => ({ quote: captionLine(text), replacement: captionLine(text).replace('示意圖｜', '示意圖｜新') }), { keep: true });
+  await run(refused);
+  const kept = await detailA(refused);
+  assert.equal(fences(kept), 2); assert.ok(!kept.includes('示意圖｜新'), kept);
+  assert.deepEqual(plain((await refused.state()).bookProof.open.map(item => item.reason)), ['fix_refused_picture']);
+  const ok = await bookFixRun(() => ({ quote: FENCE_PROSE, replacement: '調整往往不足，所以起點留下痕跡。' }), { keep: false });
+  await run(ok);
+  const done = await detailA(ok);
+  assert.ok(done.includes('調整往往不足') && fences(done) === 2, done);
+  assert.deepEqual(plain((await ok.state()).bookProof.open), []);
 });

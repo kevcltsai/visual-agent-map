@@ -2166,6 +2166,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-state.is-pending::before { border: 1.5px solid var(--vam-muted, var(--text-muted)); background: transparent; }
 .vam-book-elapsed { margin-left: var(--vam-space-1, 4px); font-variant-numeric: tabular-nums; }
 .vam-book-role { display: inline-block; padding: 0 6px; border: 1px solid var(--vam-border, var(--background-modifier-border)); border-radius: 4px; font-size: var(--font-ui-smaller); color: var(--vam-muted, var(--text-muted)); white-space: nowrap; }
+.vam-book-leftout { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; border: 1px dashed var(--vam-border, var(--background-modifier-border)); border-radius: 4px; font-size: var(--font-ui-smaller); color: var(--vam-muted, var(--text-muted)); white-space: nowrap; }
 .vam-book-summary-prefix { color: var(--text-faint); margin-right: 2px; }
 .vam-card-book-issue { margin: 6px 0 0; font-size: var(--font-ui-smaller); line-height: 1.45; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-normal)); overflow-wrap: anywhere; }
 .vam-book-bar button.vam-book-link { padding: 0 var(--vam-space-1, 4px); border: 0; background: transparent; box-shadow: none; color: var(--text-accent); text-decoration: underline; cursor: pointer; }

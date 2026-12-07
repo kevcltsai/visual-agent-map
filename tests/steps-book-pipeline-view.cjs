@@ -281,6 +281,28 @@ test('card view: summary prefix follows the stage; the reason shows only on need
   assert.equal(ui.bookCardView({ pipelineStage: 'needs-review' }).issueText, undefined, 'no issue text, no line');
 });
 
+test('view: a card left out of the book carries a chip, merged ones name the target by its current title; it follows the data and goes with it', async () => {
+  const h = await harness({ book: true, phase: 'gate1', keys: ['root', 'a', 'b', 'c'] });
+  const chips = () => dom.findAll(h.paint(), i => i.cls === 'vam-book-leftout').map(i => i.text);
+  assert.deepEqual(chips(), [], 'a run without leftOut draws nothing new');
+  const raw = h.view.map.bookPipeline;
+  h.view.map.bookPipeline = { ...raw, leftOut: { [h.ids.a]: {}, [h.ids.b]: { into: h.ids.c } } };
+  assert.deepEqual(chips(), ['不在這本書', '已併入〈c〉'], 'repainted from the same map object, no reopen');
+  const chip = dom.findAll(h.paint(), i => i.cls === 'vam-book-leftout')[1];
+  assert.equal(chip.attrs?.title ?? chip.title, '已併入〈c〉', 'the full text is also the tooltip, as readable text for a screen reader');
+  h.view.notes.get(h.ids.c).title = 'C2';
+  assert.deepEqual(chips(), ['不在這本書', '已併入〈C2〉'], 'the target was renamed');
+  h.view.notes.delete(h.ids.c);
+  assert.deepEqual(chips(), ['不在這本書', '不在這本書'], 'the target is gone: the first text');
+  h.view.map.bookPipeline = { ...raw, leftOut: { [h.ids.b]: { into: h.ids.c } } };
+  assert.deepEqual(chips(), ['不在這本書'], 'a card put back loses its chip');
+  h.view.map.bookPipeline = undefined;
+  assert.deepEqual(chips(), [], 'an abandoned book (plain mind map) has no chip');
+  for (const language of ['en', 'zh-CN']) { lang(language); const header = dom.element('div'); ui.renderBookLeftOut(header, { into: 'x' }, 'T'); ui.renderBookLeftOut(header, {}); assert.ok(texts(header).every(text => text.length > 2)); }
+  lang('zh-TW');
+  assert.match(css, /\.vam-book-leftout \{[^}]*white-space: nowrap/);
+});
+
 test('view: proof marks (needs-review pill, issue line, seam pill) show at gate 2 and are hidden once the book is done; other pills stay', async () => {
   const marks = async phase => {
     const h = await harness({ book: true, phase, stages: { root: 'planned', a: 'checked', b: 'needs-review' }, issue: 'write failed: invalid_reply' });

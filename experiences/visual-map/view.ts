@@ -462,6 +462,7 @@ import {
   type BookSettings,
   readBookPipeline,
   readPipelineStage,
+  type BookLeftOut,
   type BookPipelineData,
   v2BookSidecarPath
 } from "../../core/book-pipeline/model";
@@ -479,6 +480,7 @@ import {
   isBookGate1Waiting,
   renderBookBar,
   renderBookCardLabels,
+  renderBookLeftOut,
   runBookEntry,
   drawnMapKey
 } from "./book-pipeline-ui";
@@ -16106,6 +16108,8 @@ export class VisualAgentMapView extends ItemView {
               }
             : undefined
         );
+        const left = this.bookLeftOut(node.id);
+        if (left) renderBookLeftOut(header, left, left.into ? this.notes.get(left.into)?.title : undefined);
       }
       // A picture-book card at gate 2 or when done: "rerun this card" always shown in the card header (the right-click item stays).
       const rerunWhy = this.selection.state.multiSelectMode ? undefined : this.bookRerunWhy(node, true);
@@ -21845,6 +21849,17 @@ export class VisualAgentMapView extends ItemView {
       };
     }
     return this.bookPipelineSeen.usable;
+  }
+  private bookLeftOutSeen: { raw: unknown; left: unknown; out?: BookLeftOut } | null = null;
+  /** The book mark of a card that left the book (memoized per `bookPipeline` value: the cards ask once each, no scan). */
+  private bookLeftOut(id: string): { into?: string } | undefined {
+    const raw = this.map?.bookPipeline;
+    const left = (raw as { leftOut?: unknown } | undefined)?.leftOut;
+    if (this.bookLeftOutSeen?.raw !== raw || this.bookLeftOutSeen.left !== left) {
+      const read = this.map ? readBookPipeline(this.map) : undefined;
+      this.bookLeftOutSeen = { raw, left, ...(read?.kind === "usable" && read.data.leftOut ? { out: read.data.leftOut } : {}) };
+    }
+    return this.bookLeftOutSeen.out?.[id];
   }
   /** The one check every card AI and structure entry asks: what a picture-book run that owns this map takes away now (bookCardLock). */
   private bookLock(): { ai: boolean; structure: boolean } {

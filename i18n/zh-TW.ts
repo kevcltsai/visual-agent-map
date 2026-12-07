@@ -3660,6 +3660,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_place_preface": "前言",
   "ui.book_place_chapter_0": "第 {0} 章",
   "ui.book_place_section": "節",
+  "ui.book_left_out": "不在這本書",
+  "ui.book_merged_into_0": "已併入〈{0}〉",
   "ui.book_progress_line_plan_cards_0_1": "正在企劃第 {0}／{1} 張卡",
   "ui.book_progress_line_write_cards_0_1": "正在寫第 {0}／{1} 張卡",
   "ui.book_progress_line_done_cards_0_1": "已完成 {0}／{1} 張卡",

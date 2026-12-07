@@ -3657,6 +3657,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_place_preface": "前言",
   "ui.book_place_chapter_0": "第 {0} 章",
   "ui.book_place_section": "节",
+  "ui.book_left_out": "不在这本书",
+  "ui.book_merged_into_0": "已并入〈{0}〉",
   "ui.book_progress_line_plan_cards_0_1": "正在企划第 {0}／{1} 张卡",
   "ui.book_progress_line_write_cards_0_1": "正在写第 {0}／{1} 张卡",
   "ui.book_progress_line_done_cards_0_1": "已完成 {0}／{1} 张卡",

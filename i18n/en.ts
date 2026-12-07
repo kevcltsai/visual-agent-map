@@ -3895,6 +3895,8 @@ export const en = {
   "ui.book_place_preface": "Preface",
   "ui.book_place_chapter_0": "Chapter {0}",
   "ui.book_place_section": "Section",
+  "ui.book_left_out": "Not in this book",
+  "ui.book_merged_into_0": "Merged into \"{0}\"",
   "ui.book_progress_line_plan_cards_0_1": "Planning card {0}/{1}",
   "ui.book_progress_line_write_cards_0_1": "Writing card {0}/{1}",
   "ui.book_progress_line_done_cards_0_1": "{0}/{1} cards done",

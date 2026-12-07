@@ -1632,6 +1632,12 @@ export function renderBookCardLabels(
   if (label) header.createSpan({ cls: "vam-book-role", text: label });
 }
 
+/** The chip of a card that is on the map but not in the book: "not in this book", or "merged into X" (X: the target's title now; the target gone: the first text). Never written to the note. */
+export function renderBookLeftOut(header: HTMLElement, entry: { into?: string }, targetTitle?: string): void {
+  const text = entry.into && targetTitle ? t("ui.book_merged_into_0", targetTitle) : t("ui.book_left_out");
+  header.createSpan({ cls: "vam-book-leftout", text }).setAttr("title", text);
+}
+
 const LIGHT_KEY = { plan: "ui.book_light_plan", write: "ui.book_light_write", proof: "ui.book_light_proof" } as const;
 const LIGHT_STATE_KEY: Record<LightState, TranslationKey> = {
   off: "ui.book_light_off",

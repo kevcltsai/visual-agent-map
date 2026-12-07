@@ -36,6 +36,7 @@ import {
   LABEL_TOPIC,
   LABEL_USER_TEXT,
   LOCAL_FIRST,
+  SEARCH_ONLY,
   NONE,
   OBSIDIAN_FORMAT,
   REFERENCE_CITATIONS,
@@ -63,20 +64,26 @@ import {
   LABEL_ANCESTORS_PLAN,
   PLAN_CONFLICT_RULE,
   PLAN_TOP_VALUES,
+  TITLE_CHECK,
   voiceBaseline,
   GENERAL_TASK,
   GENERAL_TASK_FRESH,
   GENERAL_TASK_TOP,
   JSON_CONTRACT,
+  JSON_PREVIEW,
+  JSON_PREVIEW_TOP,
   LABEL_DETAIL,
   LABEL_DETAIL_TOP,
   LABEL_FINDINGS,
+  LABEL_MAP_TREE,
   LABEL_PLAN_BRIEF,
+  MAP_TREE_RULE,
   MERGE,
   omitEmptyDetailStructure,
   outputLanguage,
   PLAN_BRIEF_RULES,
   PLAN_FIGURES,
+  RESEARCH_OUTLINE,
   SYNTHESIZE,
   SYNTHESIZE_FRESH,
   SYNTHESIZE_PLAN,
@@ -85,7 +92,15 @@ import {
   SYNTHESIZE_TOP,
   textbookDetailStructure
 } from "./fragments";
-import { isQuickTask, quickGuidance, readerFacingDetail } from "./prompt-policy";
+import {
+  isQuickTask,
+  mapTreeWanted,
+  outlineWanted,
+  quickGuidance,
+  readerFacingDetail,
+  previewCoversExistingNote,
+  wantsNotePreview
+} from "./prompt-policy";
 import { renderTemplate } from "../../step-runner";
 import SynthesizeOutlineLabelZH from "./synthesize-outline-label.zh.md";
 import SynthesizeOutlineLabelEN from "./synthesize-outline-label.en.md";
@@ -471,6 +486,7 @@ export function assembleTaskPrompt(
       "local-first"
     )
   );
+  if (context.searchOnly) add(fixed(inLanguage(SEARCH_ONLY, language), "search-only"));
   // The argument-map evidence research answers in its own structured form; every other request keeps the standard contract.
   const jsonContract =
     context.responseContract === "argument-evidence"
@@ -494,6 +510,12 @@ export function assembleTaskPrompt(
         inLanguage(PLAN_FIGURES, language).replace("<<names>>", () => JSON.stringify([...figureNames])),
         "plan-figures"
       )
+    );
+  if (wantsNotePreview(context))
+    add(
+      previewCoversExistingNote(context)
+        ? fixed(inLanguage(JSON_PREVIEW_TOP, language), "json-preview-top")
+        : fixed(inLanguage(JSON_PREVIEW, language), "json-preview")
     );
   {
     const body = selection.tone.body ?? bodyOf("tone", selection.tone.id);
@@ -520,6 +542,7 @@ export function assembleTaskPrompt(
       fixed(`\n\n${inLanguage(PLAN_TOP_VALUES, language)}`, "plan-top-values")
     );
   else add(fixed(inLanguage(modeFragment, language), "step"));
+  if (isGeneral && context.titleCheck) add(fixed(`\n\n${inLanguage(TITLE_CHECK, language)}`, "title-check"));
   if (step === "decompose") add(fixed("", "template"));
   else {
     const pieces: Piece[][] = [];
@@ -540,6 +563,8 @@ export function assembleTaskPrompt(
     add(...withSeparators(pieces));
   }
   add(fixed(quick ? quickGuidance(context, language) : researchGuidance(context, language), "research-guidance"));
+  if (mapTreeWanted(context)) add(fixed(inLanguage(MAP_TREE_RULE, language), "map-tree-rule"));
+  if (outlineWanted(context)) add(fixed(inLanguage(RESEARCH_OUTLINE, language), "research-outline"));
   for (const guidance of visualGuidance(context, language)) add(fixed(guidance, "visual-guidance"));
   if (context.planBrief) add(fixed(inLanguage(PLAN_BRIEF_RULES, language), "plan-brief-rules"));
   if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
@@ -577,6 +602,7 @@ export function assembleTaskPrompt(
       "ancestors"
     )
   );
+  if (mapTreeWanted(context)) add(input(`${inLanguage(LABEL_MAP_TREE, language)}:\n${context.mapTree}`, "map-tree"));
   if (step === "synthesize" && context.subtreeOutline)
     add(input(`${inLanguage(LABEL_SYNTHESIZE_OUTLINE, language)}:\n${context.subtreeOutline}`, "subtree-outline"));
   if (context.planBrief) add(input(`${inLanguage(LABEL_PLAN_BRIEF, language)}:\n${context.planBrief}`, "plan-brief"));

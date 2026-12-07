@@ -2,6 +2,9 @@ import type { TaskContext } from "../../../ai/types";
 import SummaryDescription from "./schema-summary-description.md";
 import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
+import { inLanguage } from "../_shared/fragments";
+import { PREVIEW_DESCRIPTION, PREVIEW_FINDINGS_DESCRIPTION, PREVIEW_KNOWN_DESCRIPTION } from "./fragments";
+import { mapTreeWanted, outlineWanted, previewCoversExistingNote, wantsNotePreview } from "./prompt-policy";
 import baseResponseSchema from "../../../response-schema.json";
 import { instructionLanguageOf, languagePromptName, translate, type ContentLanguage } from "../../../i18n";
 
@@ -12,32 +15,46 @@ export interface TaskResponseShape {
   argumentEvidenceNeedIds?: string[];
   /** The figure names the reply may report (the request's `planFigureNames`); absent when the card owns none. */
   planFigureNames?: string[];
+  /** The reply carries `treeProposals` (a card research with the map tree). */
+  treeProposals?: true;
 }
 
-/** Reply schema when the card owns plan figures: the usual one plus an optional `figures` list limited to the owned names. */
-function figuresSchema(responseSchema: typeof baseResponseSchema, names: readonly string[]): unknown {
+/** The optional `figures` list of a card that owns plan figures, limited to the owned names. */
+function figuresSchema(names: readonly string[]): unknown {
+  // Optional: not in `required`; Codex strict output makes it nullable, a malformed value is dropped by the parser.
   return {
-    ...responseSchema,
-    properties: {
-      ...responseSchema.properties,
-      // Optional: not in `required`; Codex strict output makes it nullable, a malformed value is dropped by the parser.
-      figures: {
-        type: "array",
-        maxItems: names.length,
-        items: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            name: { type: "string", enum: [...names] },
-            value: { type: "string" },
-            note: { type: "string" }
-          },
-          required: ["name", "value", "note"]
-        }
-      }
+    type: "array",
+    maxItems: names.length,
+    items: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        name: { type: "string", enum: [...names] },
+        value: { type: "string" },
+        note: { type: "string" }
+      },
+      required: ["name", "value", "note"]
     }
   };
 }
+
+/** Up to three proposals to improve the map; every field is required (unused ones empty) so strict schema modes accept it. */
+const TREE_PROPOSALS_SCHEMA = {
+  type: "array",
+  maxItems: 3,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      kind: { type: "string", enum: ["merge", "split", "move", "add"] },
+      ref: { type: "string" },
+      toRef: { type: "string" },
+      titles: { type: "array", maxItems: 4, items: { type: "string" } },
+      reason: { type: "string" }
+    },
+    required: ["kind", "ref", "toRef", "titles", "reason"]
+  }
+};
 
 /** Reply schema of the argument-evidence contract: the usual summary and detail plus one entry per answered need. */
 function argumentEvidenceSchema(responseSchema: typeof baseResponseSchema, needIds: readonly string[]): unknown {
@@ -117,6 +134,24 @@ export function localizedResponseSchema(language: ContentLanguage): typeof baseR
   };
 }
 
+/**
+ * The `preview` field. A new-findings update answers in two required parts, because one text kept leaving out what the note already
+ * said; the parser joins them. One field, not two: each further top-level required field is one more a resent reply can miss.
+ */
+function previewSchema(context: TaskContext, language: ContentLanguage): unknown {
+  if (!previewCoversExistingNote(context))
+    return { type: "string", description: inLanguage(PREVIEW_DESCRIPTION, language) };
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      known: { type: "string", description: inLanguage(PREVIEW_KNOWN_DESCRIPTION, language) },
+      findings: { type: "string", description: inLanguage(PREVIEW_FINDINGS_DESCRIPTION, language) }
+    },
+    required: ["known", "findings"]
+  };
+}
+
 export function taskResponseShape(context: TaskContext, language: ContentLanguage): TaskResponseShape {
   const responseSchema = localizedResponseSchema(language);
   if (context.responseContract === "argument-evidence") {
@@ -133,7 +168,44 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
+  // A card research with the map tree may propose map changes; at standard and deep it writes its plan first (the program ignores the outline).
+  const tree = mapTreeWanted(context);
+  const planned = tree && outlineWanted(context);
+  // Required, because models skip an optional field; the parser still accepts a reply without it
+  // (the note falls back to the summary), though a CLI that checks the schema first makes the model send the reply again.
+  const preview = wantsNotePreview(context);
+  // Research editor: the figures this card owns.
   const names = [...new Set(context.planFigureNames ?? [])];
-  if (names.length) return { schema: figuresSchema(responseSchema, names), planFigureNames: names };
-  return { schema: responseSchema };
+  if (!tree && !preview && !context.titleCheck && !names.length) return { schema: responseSchema };
+  return {
+    schema: {
+      ...responseSchema,
+      properties: {
+        ...(planned ? { outline: { type: "string" } } : {}),
+        ...responseSchema.properties,
+        ...(preview ? { preview: previewSchema(context, language) } : {}),
+        ...(tree ? { treeProposals: TREE_PROPOSALS_SCHEMA } : {}),
+        // Optional (not in `required`): Claude may leave it out; strict Codex output makes it required and nullable.
+        ...(context.titleCheck
+          ? {
+              titleSuggestion: {
+                type: "object",
+                additionalProperties: false,
+                properties: { title: { type: "string" }, reason: { type: "string" } },
+                required: ["title", "reason"]
+              }
+            }
+          : {}),
+        ...(names.length ? { figures: figuresSchema(names) } : {})
+      },
+      required: [
+        ...(planned ? ["outline"] : []),
+        ...responseSchema.required,
+        ...(preview ? ["preview"] : []),
+        ...(tree ? ["treeProposals"] : [])
+      ]
+    },
+    ...(tree ? { treeProposals: true } : {}),
+    ...(names.length ? { planFigureNames: names } : {})
+  };
 }

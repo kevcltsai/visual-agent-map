@@ -35,12 +35,18 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
   for (const [language, tag] of LANGUAGES) {
     const ctx = { ...base, outputLanguage: language };
     await recordContext(`service.task-web.${tag}`, 'AiTaskService instructions: mode task, web research, visual auto', language, ctx);
+    // Packet 1-i: a plain research run carries titleCheck (a corrected claim-title may come back); no other case does.
+    await recordContext(`service.task-title-check.${tag}`, 'AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)', language, { ...ctx, notePreview: true, titleCheck: true });
     await recordContext(`service.task-web-visual-on.${tag}`, 'AiTaskService instructions: mode task, visual on', language, { ...ctx, visualMode: 'on' });
     await recordContext(`service.task-local-fast.${tag}`, 'AiTaskService instructions: mode task, local research, fast', language, { ...ctx, researchMode: 'local', researchDepth: 'fast' });
     // AI mode Quick (D-2026-10-228, 240): the Quick source-safety and knowledge texts replace the local research text; Standard prompts above are untouched.
     const quick = { ...ctx, researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick' };
     await recordContext(`service.task-quick.${tag}`, 'AiTaskService instructions: Quick AI mode research (knowledge text, Quick source safety, no web, no images)', language, quick);
     await recordContext(`service.task-quick-subtopic.${tag}`, 'AiTaskService instructions: Quick AI mode subtopic research (short overview depth)', language, { ...quick, researchDepth: 'fast' });
+    // Whole-tree card research: the map tree with the card marked, the leave-it-to-the-owning-card rule, and (standard and deep) the outline-first step and its schema; fast has the rule and the tree only.
+    const mapTree = loadModule('experiences/visual-map/subtree-plan.ts').buildCardTree([{ id: 'r', parentId: null, title: 'Root', summary: '', researched: true }, { id: 'a', parentId: 'r', title: 'Topic T', summary: '', researched: true }, { id: 'b', parentId: 'r', title: 'Branch B', summary: '', researched: true }, { id: 'b1', parentId: 'b', title: 'Leaf B1', summary: '', researched: false }], 'a', language === 'en' ? 'en' : 'zh').text;
+    await recordContext(`service.task-map-tree.${tag}`, 'AiTaskService instructions: mode task, web research, standard depth with the map tree (rule, outline-first step, outline in the schema)', language, { ...ctx, mapTree });
+    await recordContext(`service.task-map-tree-fast.${tag}`, 'AiTaskService instructions: mode task, local research, fast depth with the map tree (rule only, no outline)', language, { ...ctx, researchMode: 'local', researchDepth: 'fast', mapTree });
     await recordContext(`service.decompose-deep.${tag}`, 'AiTaskService instructions: mode decompose, deep research', language, { ...ctx, mode: 'decompose', researchDepth: 'deep' });
     await recordContext(`service.synthesize-local.${tag}`, 'AiTaskService instructions: mode synthesize, local, visual off', language, { ...ctx, mode: 'synthesize', researchMode: 'local', visualMode: 'off' });
     // Topic chat integration in Standard: the same synthesize prompt with web research on (the side-bar integration stays local).
@@ -151,6 +157,8 @@ test('collect snapshots: style combinations per step (safety net before the prom
         ['style-file-callouts-placed', withStyle(context, styles.calloutsPlaced), 'a note style file with callouts placed only']];
       for (const [name, variant, text] of variants) await recordContext(`service.${step}-${name}.${tag}`, `AiTaskService instructions: mode ${step} with ${text}`, language, variant);
     }
+    // Four-level preview: the opt-in notePreview flag adds the optional preview rule and schema field; the snapshots above carry no flag and stay as they were.
+    for (const step of ['task', 'synthesize', 'merge']) await recordContext(`service.${step}-note-preview.${tag}`, `AiTaskService instructions: mode ${step} with the notePreview opt-in (optional preview field)`, language, step === 'task' ? { ...ctx, notePreview: true } : { ...steps[step], notePreview: true });
     await recordContext(`claude.task-merge.${tag}`, 'AiTaskService instructions for Claude: mode merge, local', language, steps.merge, claude);
     await recordContext(`service.task-intermediate.${tag}`, 'AiTaskService instructions: mode task with intermediate detail', language, { ...ctx, intermediateDetail: true });
     await recordContext(`service.task-quick-count-repair.${tag}`, 'AiTaskService instructions: Quick AI mode research with count repair', language, { ...steps.quick, countRepair: true });

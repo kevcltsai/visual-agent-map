@@ -42,6 +42,8 @@ export interface OutlineImportRequest {
   source: OutlineSource;
   /** The outline came straight from the AI (quick explore, the chat's expand): the AI lock applies to its parent. */
   aiGenerated?: boolean;
+  /** Runs inside the write queue just before the topics are added; throwing refuses the import (a tree proposal's locks and staleness). */
+  guard?: () => void;
   shallowResearch: boolean;
   /**
    * The research choices for the shallow research (quick explore passes its dialog's); without them it searches the

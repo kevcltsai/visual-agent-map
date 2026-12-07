@@ -1,0 +1,1 @@
+This request carries the user's own reference documents, so web pages cannot be opened: work from search results. Never put text or private details from those documents in a search query. Cite only URLs the search returned; where another instruction asks for a page you opened, a URL the search returned counts.

@@ -619,7 +619,7 @@ test('P2 figures parse: only owned names, one clean clipped line each; a bad fig
   const T = loadSource('export * from "./core/steps/task/parse";');
   const reply = extra => JSON.stringify({ summary: 'S', detail: 'D', suggestions: [], visualReferences: [], ...extra });
   const names = ['Total cost', 'Unit price'];
-  const parse = (extra, own = names) => T.parseAiResult(reply(extra), 'X', 'en', undefined, own);
+  const parse = (extra, own = names) => T.parseAiResult(reply(extra), 'X', 'en', undefined, false, own);
   const ok = parse({ figures: [{ name: 'Total cost', value: '$40k\nline two', note: 'quote\n2026-01' }, { name: 'Stranger', value: '1', note: '' }, { name: 'Unit price', value: ' $5 ', note: '' }] });
   assert.deepEqual(plain(ok.figures), [{ name: 'Total cost', value: '$40k line two', note: 'quote 2026-01' }, { name: 'Unit price', value: '$5', note: '' }]);
   const long = parse({ figures: [{ name: 'Total cost', value: 'v'.repeat(500), note: 'n'.repeat(500) }] });

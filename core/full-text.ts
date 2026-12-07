@@ -185,6 +185,10 @@ export function splitFullText(
   return { detail: blocks.length || notices ? tidy(stripped) : detail, blocks, notices };
 }
 
+/** The Detail without any VAM full-text block, notice or placeholder (the program's own text, never a claim of the note). */
+export const withoutFullText = (detail: string): string =>
+  tidy(detail.replace(blockPattern(), "").replace(noticePattern(), "").replace(placeholderPattern(), ""));
+
 function fence(text: string): string {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map(run => run.length));
   return "`".repeat(Math.max(4, longest + 1));
@@ -228,7 +232,8 @@ export function attachFullText(
   files: readonly FullTextFile[],
   language: ContentLanguage,
   prior: readonly PriorFullText[] = [],
-  requested = true
+  requested = true,
+  searchOnly = false
 ): string {
   const stripped = detail.replace(blockPattern(), "").replace(noticePattern(), "").replace(placeholderPattern(), "");
   const fetched = files.filter((file): file is Extract<FullTextFile, { ok: true }> => file.ok);
@@ -241,7 +246,7 @@ export function attachFullText(
   if (requested && !parts.length) {
     const why = failed.length
       ? failed.map(file => translateNote(language, `detail.full_text_reason_${file.reason}`, file.name)).join("；")
-      : translateNote(language, "detail.full_text_reason_no_url");
+      : translateNote(language, searchOnly ? "detail.full_text_reason_search_only" : "detail.full_text_reason_no_url");
     parts.push(`${prefix}${translateNote(language, "detail.full_text_missing", why)}`);
   } else {
     for (const file of failed)

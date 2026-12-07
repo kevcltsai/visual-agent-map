@@ -47,6 +47,8 @@ export class MultiResearchModal extends Modal {
   constructor(
     app: App,
     private names: string[],
+    /** The most AI calls the batch makes (`researchCardCalls` per topic, on the settings as they are). */
+    private maxCalls: number,
     private models: ModelChoices,
     private submit: (request: MultiResearchRequest) => void,
     private links: FieldLinks = {}
@@ -57,7 +59,7 @@ export class MultiResearchModal extends Modal {
   onOpen(): void {
     this.titleEl.setText(t("ui.multi_research_title"));
     this.contentEl.createEl("p", {
-      text: t("ui.multi_research_intro", this.names.length, MAX_BATCH_CONCURRENCY),
+      text: t("ui.multi_research_intro", this.names.length, MAX_BATCH_CONCURRENCY, this.maxCalls),
       cls: "vam-modal-intro"
     });
     const topics = this.contentEl.createDiv("vam-integration-sources");

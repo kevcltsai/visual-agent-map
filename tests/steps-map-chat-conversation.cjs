@@ -457,9 +457,12 @@ function turnRig(options = {}) {
     chain: () => chain, plans: () => plans,
     showPreview: () => {}, clearPreview: () => log.push(['clearPreview']), applyBlock: () => null, mergeBlock: () => null, targetStamps: async () => ({}), refTitles: () => new Map(), actionLabel: a => a.kind,
     applyActions: (...args) => { log.push(['apply']); return Promise.resolve(state.applyLines); },
-    buildRequest: (message, origin, signal) => { log.push(['build', message]); state.buildSignal = signal; return state.build(message, origin, signal); },
+    modelChoice: () => { state.resolved = (state.resolved ?? 0) + 1; return state.choices ? state.choices.shift() : { model: 'm1', reasoning: 'low' }; },
+    usageNoticePending: () => state.pending === true,
+    buildRequest: (message, origin, signal, choice) => { log.push(['build', message]); (state.builtWith ??= []).push(choice.model); state.buildSignal = signal; return state.build(message, origin, signal); },
     confirmAiUsage: async (model, run, hooks) => {
-      log.push(['confirm']);
+      log.push(['confirm']); (state.confirmedFor ??= []).push(model);
+      if (state.pending && !state.confirmAs.startsWith('hold')) { if (state.confirmAs === 'declined') { hooks.noticeOpening?.(); return false; } state.pending = false; }
       if (state.confirmAs === 'throw') throw new Error('confirm boom');
       if (state.confirmAs === 'declined') { hooks.noticeOpening?.(); return false; }
       if (state.confirmAs === 'notReady') return false;
@@ -1245,3 +1248,139 @@ test('chain end note of a failed auto round tells the AI calls used; a non-auto 
     });
   }
 }
+
+test('turn: a notice still pending for the model is asked before anything is built; declined builds nothing and keeps the draft', async () => {
+  const r = turnRig({ pending: true, confirmAs: 'declined' });
+  await start(r);
+  assert.equal(all(r, 'build').length, 0, 'no AI call can happen while the request is built');
+  assert.equal(all(r, 'confirm').length, 1);
+  assert.equal(r.state.requests.length, 0);
+  assert.deepEqual(all(r, 'retract')[0], ['retract', 'hello']);
+  assert.equal(all(r, 'interrupt').at(-1)[1], 'not_ready');
+  assert.equal(all(r, 'notice').length, 1);
+});
+
+test('turn: a pending notice is accepted once, before the build; the build and the send use the one model resolved for the turn', async () => {
+  const r = turnRig({ pending: true, choices: [{ model: 'claude:sonnet', reasoning: 'low' }, { model: 'gpt-other', reasoning: 'low' }] });
+  await start(r);
+  const kinds = r.log.map(entry => entry[0]);
+  assert.ok(kinds.indexOf('confirm') < kinds.indexOf('build'), 'consent before the build');
+  assert.equal(r.state.confirmedFor[0], 'claude:sonnet', 'the notice is for the turn\'s model');
+  assert.equal(r.state.resolved, 1, 'the model is resolved once per turn');
+  assert.deepEqual(r.state.builtWith, ['claude:sonnet']);
+});
+
+test('turn: a notice already accepted behaves as before: the build comes first, one confirm after it', async () => {
+  const r = turnRig({});
+  await start(r);
+  const kinds = r.log.map(entry => entry[0]);
+  assert.ok(kinds.indexOf('build') < kinds.indexOf('confirm'));
+  assert.equal(all(r, 'confirm').length, 1);
+});
+
+test('topic chat: the usage notice of the content model is asked before the sources are condensed', () => {
+  const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const body = view.slice(view.indexOf('private async buildTopicChatRequest('), view.indexOf('private async runTopicChatAction('));
+  const choice = body.indexOf('const choice = this.plugin.currentModelChoice()');
+  assert.ok(choice > 0);
+  assert.ok(body.indexOf('usageNoticePending?.(choice.model)') > choice);
+  assert.ok(body.indexOf('confirmAiUsage(choice.model') < body.indexOf('chatMapSources(signal, choice)'), 'consent before the first AI call');
+});
+
+// ---- "no pictures this time": the user's own words win over the reply's fields (fast model sent images:false and no imagesOff) ----
+const NO_PICTURES = '研究咖啡機與設備，這次不要找圖';
+const research = (fields = {}) => ({ kind: 'run_map_action', action: 'research_standard', nodeIds: ['a'], title: '', goal: '', direction: '', mode: '', images: false, ...fields });
+const findImages = { kind: 'run_map_action', action: 'find_images', nodeIds: ['a'], title: '', goal: '', direction: 'x', mode: '', images: true };
+function picturesRig(options = {}) {
+  const r = turnRig({ build: message => Promise.resolve({ ...REQUEST(), message }), ...options });
+  r.applied = [];
+  r.plans = [];
+  r.ports.applyActions = (result, ...rest) => { r.applied.push(JSON.parse(JSON.stringify(result))); return Promise.resolve(r.state.applyLines); };
+  r.ports.planOptions = () => ({ images: true, depth: 'standard' });
+  const offerChatPlan = r.conv.offerChatPlan.bind(r.conv);
+  r.conv.offerChatPlan = (result, plan, ...rest) => { r.plans.push(plan); return offerChatPlan(result, plan, ...rest); };
+  r.run = { state: { round: 1, maxRounds: 3, remaining: 0, autoApply: false, calls: 0, phase: 'round' }, createdIds: new Set() };
+  r.state.run = r.run;
+  // A round of the user (draft) or an automatic round (the chain's message, as startNextRound hands it over).
+  r.user = async (reply, text = NO_PICTURES) => { r.panel.text = text; r.state.run = r.run = { ...r.run, message: undefined }; await start(r); r.state.requests.at(-1).resolve(reply); await r.sending; };
+  r.auto = async reply => {
+    r.panel.isBusy = false;
+    r.sending = r.conv.sendMapChat({ text: r.run.message, chips: [], selectedIds: [], chain: { seq: 1, state: r.run.state, continuation: { round: 2, maxRounds: 3, remaining: 'x', lastResults: [], research: [] } } });
+    await settle();
+    r.state.requests.at(-1).resolve(reply);
+    await r.sending;
+  };
+  return r;
+}
+const lastApplied = r => r.applied.at(-1).actions;
+
+for (const [name, fields] of [['images:false and no imagesOff', { images: false }], ['images:true and no imagesOff', { images: true }]]) {
+  test(`pictures off: the user's "no pictures this time" and a reply with ${name}: research is off, no picture search is counted`, async () => {
+    const r = picturesRig({ applyLines: [] });
+    await r.user(REPLY([research(fields), findImages]));
+    const [one, images] = lastApplied(r);
+    assert.equal(one.images, false);
+    assert.equal(one.imagesOff, true, 'the research runs with visualMode "off"');
+    assert.deepEqual(images, plain(findImages), 'find_images is not touched');
+    assert.equal(r.run.message, NO_PICTURES);
+  });
+}
+
+test('pictures off: the plan gate estimate does not count a picture search (the same actions are applied)', async () => {
+  const r = picturesRig();
+  await r.user(REPLY([research({ images: true })], { changeRequested: false }));
+  assert.equal(r.plans.length, 1);
+  const off = r.plans[0].estimatedCalls;
+  const free = picturesRig();
+  await free.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
+  assert.equal(free.plans.length, 1);
+  assert.equal(free.plans[0].estimatedCalls, off + 1, 'without the words the picture search is one more call');
+  assert.equal(off, 4, 'one research card: the research, two passes and the diagram, no picture search');
+});
+
+test('pictures off: a later automatic round of the same request is off too, whatever its reply says', async () => {
+  const r = picturesRig({ applyLines: [] });
+  await r.user(REPLY([research({ images: false })]));
+  await r.auto(REPLY([research({ images: true })]));
+  assert.equal(r.state.requests.at(-1).request.message, NO_PICTURES, 'the round asks the user\'s words, not the plugin\'s question');
+  assert.deepEqual(lastApplied(r).map(a => [a.images, a.imagesOff]), [[false, true]]);
+});
+
+test('pictures off: the next user message without those words follows the setting again', async () => {
+  const r = picturesRig({ applyLines: [] });
+  await r.user(REPLY([research({ images: false })]));
+  await r.user(REPLY([research({ images: true })]), '再研究一次咖啡機');
+  const [action] = lastApplied(r);
+  assert.equal(action.images, true);
+  assert.equal('imagesOff' in action, false);
+  assert.equal(r.run.imagesFollowModel, undefined);
+});
+
+test('pictures off: the plugin\'s own question text and the model\'s words never count (an automatic round without the words)', async () => {
+  const r = picturesRig({ applyLines: [] });
+  await r.user(REPLY([research({ images: true })]), '研究咖啡機');
+  r.state.transcript = [{ role: 'user', auto: true, text: '這次不要找圖 (continue)' }];
+  await r.auto(REPLY([research({ images: true })], { reply: '這次不要找圖' }));
+  assert.deepEqual(lastApplied(r).map(a => [a.images, 'imagesOff' in a]), [[true, false]]);
+});
+
+test('pictures off: research actions that differ in imagesOff are kept, and so is every later round of the request', async () => {
+  const r = picturesRig({ applyLines: [] });
+  await r.user(REPLY([research({ nodeIds: ['a'], imagesOff: true }), research({ nodeIds: ['b'], images: true })]));
+  assert.deepEqual(lastApplied(r).map(a => [a.images, a.imagesOff]), [[false, true], [true, undefined]]);
+  assert.equal(r.run.imagesFollowModel, true);
+  await r.auto(REPLY([research({ images: true })]));
+  assert.deepEqual(lastApplied(r).map(a => [a.images, a.imagesOff]), [[true, undefined]], 'the model is followed in later rounds');
+});
+
+test('pictures off: a follow-up typed during the run that says it counts, for the plan gate and the run', async () => {
+  const r = picturesRig({ applyLines: [] });
+  r.panel.takeSteerTexts = () => ['這次不要找圖'];
+  await r.user(REPLY([research({ images: true })]), '研究咖啡機');
+  assert.deepEqual(lastApplied(r).map(a => [a.images, a.imagesOff]), [[false, true]]);
+  assert.equal(r.run.message, '研究咖啡機\n\n這次不要找圖', 'the next automatic rounds ask the follow-up too');
+  const gate = picturesRig();
+  gate.panel.takeSteerTexts = () => ['這次不要找圖'];
+  await gate.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
+  assert.equal(gate.plans[0].estimatedCalls, 4);
+});

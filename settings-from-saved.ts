@@ -135,6 +135,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     codexPath: saved?.codexPath || legacy?.cliPath || DEFAULT_SETTINGS.codexPath,
     claudePath: saved?.claudePath || DEFAULT_SETTINGS.claudePath,
     cliModel: migratedChatModel(saved) || saved?.cliModel || DEFAULT_SETTINGS.cliModel,
+    treeModel: typeof saved?.treeModel === "string" ? saved.treeModel.trim() : DEFAULT_SETTINGS.treeModel,
     mapChatWidth: normalizeMapChatWidth(saved?.mapChatWidth),
     mapChatOpen: normalizeMapChatOpen(saved?.mapChatOpen),
     mapChatImageMode: normalizeMapChatImageMode(saved?.mapChatImageMode),
@@ -149,6 +150,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     bookImageModel: savedModel(saved?.bookImageModel, DEFAULT_SETTINGS.bookImageModel),
     bookProofModel: savedModel(saved?.bookProofModel, defaultProofModel(bookWriteModel)),
     cliReasoning: normalizeReasoningLevel(saved?.cliReasoning),
+    treeReasoning: normalizeReasoningLevel(saved?.treeReasoning),
     aiTaskTimeoutMinutes: (AI_TASK_TIMEOUT_CHOICES as readonly number[]).includes(Number(saved?.aiTaskTimeoutMinutes))
       ? Number(saved?.aiTaskTimeoutMinutes)
       : DEFAULT_SETTINGS.aiTaskTimeoutMinutes,

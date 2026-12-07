@@ -103,14 +103,15 @@ integrationTest('multi-select research dialog: the line says each topic keeps it
   const { MultiResearchModal } = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
   const submitted = [];
   const models = { list: () => [], watch: () => () => {} };
-  const modal = new MultiResearchModal({}, ['A', 'B'], models, request => submitted.push(request));
+  const modal = new MultiResearchModal({}, ['A', 'B'], 8, models, request => submitted.push(request));
   modal.open();
+  assert.equal(find(modal.contentEl, i => hasCls(i, 'vam-modal-intro')).text, 'Research 2 selected topics in the background, up to 12 at a time. This uses AI quota: at most 8 AI calls (condensing very long reference documents is extra).', 'the intro says the most AI calls the batch makes');
   // The separate "Writing tone" select is gone: the tone comes with the chosen note style.
   assert.equal(byLabel(modal.contentEl, 'Writing tone'), undefined);
   assert.equal(styleLine(modal.contentEl), "Note style: Each topic's own setting");
   button(modal.modalEl, 'Start research (2)').click();
   noStyleKeys(submitted[0]);
-  const second = new MultiResearchModal({}, ['A', 'B'], models, request => submitted.push(request));
+  const second = new MultiResearchModal({}, ['A', 'B'], 8, models, request => submitted.push(request));
   second.open(); pick(openStyle(second.contentEl), 'builtin:textbook'); button(second.modalEl, 'Start research (2)').click();
   assert.equal(submitted[1].noteStyle, 'builtin:textbook');
   assert.equal('toneId' in submitted[1], false); assert.equal('detailTemplateId' in submitted[1], false);
@@ -119,7 +120,7 @@ integrationTest('tone picker: the research dialog has no tone library link any m
   const Modal = dom.makeModal();
   const { MultiResearchModal } = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
   const models = { list: () => [], watch: () => () => {} };
-  const modal = new MultiResearchModal({}, ['A', 'B'], models, () => {});
+  const modal = new MultiResearchModal({}, ['A', 'B'], 8, models, () => {});
   modal.open();
   assert.equal(byLabel(modal.contentEl, 'Writing tone'), undefined, 'no tone select: the tone comes with the note style');
   assert.equal(button(modal.contentEl, 'Edit tones…'), undefined);
@@ -138,7 +139,7 @@ integrationTest('style and model pickers: a style file with a problem offers Ope
   const recipes = [{ ref: 'file:Mine', kind: 'file', name: 'Mine', fileName: 'Mine.md', structure: part('Standard'), voice: part('Academic rigor'), format: part('Standard'), update: 'merge', issues: [] },
     { ref: 'file:Broken', kind: 'file', name: 'Broken', fileName: 'Broken.md', structure: part('Standard'), voice: part('Academic rigor'), format: part('Standard'), update: 'merge', issues: [{ line: 3, code: 'ui.detail_template_error_section_name_taken', values: [2], message: 'x' }] }];
   const styles = { refresh: async () => {}, recipes: () => recipes, openRecipe: async ref => { opened.push(ref); } };
-  const modal = new MultiResearchModal({}, ['A', 'B'], models, () => {}, { repair: model => repaired.push(model), styles });
+  const modal = new MultiResearchModal({}, ['A', 'B'], 8, models, () => {}, { repair: model => repaired.push(model), styles });
   modal.open();
   // The template and tone selects are gone, and so is "Edit this style": a problem row opens its file instead.
   assert.equal(byLabel(modal.contentEl, 'Content template'), undefined);
@@ -150,7 +151,7 @@ integrationTest('style and model pickers: a style file with a problem offers Ope
   byLabel(modal.contentEl, 'Model').value = 'gpt-a';
   button(modal.contentEl, 'Fix connection…').click();
   assert.deepEqual(repaired, ['gpt-a'], 'the fix link checks the chosen model');
-  const bare = new MultiResearchModal({}, ['A'], models, () => {}); bare.open();
+  const bare = new MultiResearchModal({}, ['A'], 8, models, () => {}); bare.open();
   assert.equal(button(bare.contentEl, 'Open this file'), undefined, 'no file link without a style folder');
   assert.equal(button(bare.contentEl, 'Fix connection…'), undefined);
 });
@@ -243,7 +244,7 @@ integrationTest('no mode switch in the Next Step dialog or outline import (requi
   const modal = new outline.OutlineImportModal({}, async () => {}); modal.open();
   assert.equal(radios(modal.contentEl).length, 0, 'the outline window has no mode switch');
   const multi = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
-  const dialog = new multi.MultiResearchModal({}, ['A'], { list: () => [], watch: () => () => {} }, () => {}); dialog.open();
+  const dialog = new multi.MultiResearchModal({}, ['A'], 8, { list: () => [], watch: () => () => {} }, () => {}); dialog.open();
   assert.equal(radios(dialog.contentEl).length, 0, 'multi-research has no mode switch');
   const d = nextStepHarness();
   assert.equal(radios(d.modal.contentEl).length, 0, 'the Next Step dialog has no mode switch');
@@ -591,7 +592,7 @@ integrationTest('multi-select research dialog: one style line "Each topic\'s own
   const Modal = dom.makeModal();
   const { MultiResearchModal } = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
   const submitted = []; const models = { list: () => [], watch: () => () => {} };
-  const modal = new MultiResearchModal({}, ['A', 'B'], models, request => submitted.push(request));
+  const modal = new MultiResearchModal({}, ['A', 'B'], 8, models, request => submitted.push(request));
   modal.open();
   assert.equal(findAll(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run').length, 1);
   assert.equal(styleSelect(modal.contentEl).children[0].text, "Keep (Each topic's own setting)");

@@ -64,6 +64,8 @@ export type ChatOutcome =
       label?: string;
       /** The line is shown without "View details" (it tells the reader something to wait for). */
       loud?: boolean;
+      /** The proofread and picture lines of the research this action ran, as counts (topic chat's research_standard). */
+      web?: string[];
     }
   | {
       status: "skipped" | "failed";

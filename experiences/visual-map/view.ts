@@ -309,6 +309,7 @@ import { chainRebase, type RenamePair } from "../../core/rename-batch";
 import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle, uniqueDefaultName } from "../../core/default-names";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
+import { activeTitleSuggestion, type StoredTitleSuggestion } from "../../core/title-suggestion";
 import {
   buildComparisonTable,
   comparisonColumnHeader,
@@ -394,6 +395,7 @@ import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds, anchorTopicIds } from "./anchor-hide";
 import {
   checkMergePreservation,
+  withoutPlainCounts,
   findingList,
   withSourceSupplement,
   type MergeCheckResult
@@ -495,6 +497,7 @@ import {
 import {
   INTEGRATION_DEPTHS,
   bottomUpOrder,
+  buildCardTree,
   buildSubtreeOutline,
   integrationCalls,
   quickOrder,
@@ -513,7 +516,12 @@ import {
   type StylePicker,
   styleIssueText
 } from "./note-style-picker";
-import type { AiResult, ReasoningLevel, Suggestion, TaskContext } from "../../ai/types";
+import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
+import {
+  addTreeProposals,
+  resolveTreeProposals,
+  type TreeProposal
+} from "../../core/steps/structure-review/tree-proposals";
 import { placeHoverPreview, previewMetrics, shrinkHoverPreview } from "../../ui/preview-utils";
 import { fitImageForInput } from "../../ui/fit-image-input";
 import {
@@ -559,6 +567,7 @@ import {
   expandFailureLine
 } from "./map-chat";
 import { imageMarkdown, type ImageCandidate } from "../../core/image-candidates";
+import { researchCardCalls, styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
 import {
   chatNoteName,
   transcriptMarkdown,
@@ -566,7 +575,7 @@ import {
   type TranscriptTurn
 } from "../../core/map-chat-transcript";
 import { loadableImages } from "../../ui/image-candidates";
-import { ChatImageFinder, newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
+import { ChatImageFinder, cleanImageTitle, newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
 import { planChainOf, type MapChatChainInterrupt } from "../../core/map-chat-chain";
 import {
   chatBasisFor,
@@ -770,6 +779,7 @@ import { noteLink } from "../../core/repository-note-references";
 import { linkAlias } from "../../core/repository-names";
 import { childContribution } from "../../core/integration-content";
 import { StructureReviewModal } from "./structure-review-modal";
+import { TreeProposalsModal } from "./tree-proposals-modal";
 import {
   buildStructureReviewNodes,
   isSuggestionStale,
@@ -801,6 +811,9 @@ import type { ResearchObserver, ResearchSteer } from "../../ai/research-observer
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
+import { researchImageLine, researchProofLine } from "./research-proof-lines";
+import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
+import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
 import {
@@ -1038,6 +1051,7 @@ function missingCoverFrame(path: string): HTMLElement {
 /** Map-only states a copied card must not carry into the dialog. */
 const CARD_EDITOR_STATES = [
   "is-clipped",
+  "has-title-suggestion",
   "is-selected",
   "is-drop-target",
   "is-cut",
@@ -1053,7 +1067,8 @@ const CARD_EDITOR_DROP = [
   ".vam-card-resize",
   ".vam-card-resize-y",
   ".vam-card-fade",
-  ".vam-card-more"
+  ".vam-card-more",
+  ".vam-card-title-suggestion"
 ].join(", ");
 /** Picture shapes (width over height) already seen, by image path, so a redraw sizes the frame at once and nothing jumps. */
 const coverShapes = new Map<string, number>();
@@ -1246,6 +1261,10 @@ interface ResearchWebTally {
   searches: number;
   /** The one line that says whether the run looked for images and videos, and why (settings or this chat request). */
   media?: string;
+  /** What the proofread of each Standard or In-depth card came to; nothing for a card that was never proofread. */
+  proof?: ResearchProofOutcome[];
+  /** What the picture search of each researched card without a picture came to; nothing for a card that was not searched or allowed a search. */
+  image?: ResearchImageOutcome[];
 }
 /** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
 function researchMediaLine(
@@ -1274,6 +1293,8 @@ interface SubtreeChainOutcome {
   rewritten: number;
   /** Topics below the root the root's integration reads. */
   read: number;
+  /** What the proofread and picture search of the cards its research steps wrote came to. */
+  web: ResearchWebTally;
 }
 /** What `applyMapChatActions` is given beyond the reply: the context the basis is judged by and where the started work is collected. */
 interface ChatApplyOptions {
@@ -1292,11 +1313,20 @@ interface ChatApplyOptions {
     run?: (action: Extract<MapChatAction, { kind: "run_map_action" }>, targets: string[]) => Promise<ChatOutcome>;
   };
 }
+/** Adds what the proofread and the picture search of one researched card came to (nothing for a card that was not written). */
+function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "proof" | "image"> | undefined): void {
+  if (result?.proof) (web.proof ??= []).push(result.proof);
+  if (result?.image) (web.image ??= []).push(result.image);
+}
 /** The line that says how many web searches a research batch made (none when the AI made no search). */
 function researchWebLines(web: ResearchWebTally): MapChatLine[] {
+  const proof = researchProofLine(web.proof ?? []);
+  const image = researchImageLine(web.image ?? []);
   return [
     ...(web.searches ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }] : []),
-    ...(web.media ? [{ status: "done" as const, text: web.media }] : [])
+    ...(web.media ? [{ status: "done" as const, text: web.media }] : []),
+    ...(proof ? [{ status: "done" as const, text: proof }] : []),
+    ...(image ? [{ status: "done" as const, text: image }] : [])
   ];
 }
 /** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
@@ -1306,18 +1336,6 @@ const CHAT_TOOLS_GAP = 12;
 const SOURCES_PANEL_GAP = 6;
 /** Under this pane width the header keeps only the title, undo and ⋯ (the rest moves into ⋯). */
 const HEADER_NARROW_WIDTH = 480;
-/**
- * A found picture's title as it is written into a note: letters, digits, spaces and plain punctuation only. Nothing a Markdown
- * or Dataview reader would act on (a backtick, `%%`, `$=`, an embed, a table bar, a heading) survives; the rest becomes a space.
- */
-function cleanImageTitle(text: string): string {
-  return text
-    .replace(/[^\p{L}\p{M}\p{N}\s.,;:'"()\-_?+，。、：；？（）「」『』《》—…·]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 120)
-    .trim();
-}
 /** The size of a chat expand: the Next Step dialog's defaults (levels below the topic, topics in total). */
 const CHAT_EXPAND_LEVELS = 2;
 const CHAT_EXPAND_MAX_TOPICS = 15;
@@ -1504,6 +1522,24 @@ interface IntegrationScope {
   /** Hears how many older notes (with a full text) went in as summaries only. */
   onSummaryOnly: (count: number) => void;
 }
+
+/** Why a suggestion no longer fits the cards (`isSuggestionStale`), as the suffix of its message keys; null when it still does. */
+function structureStaleKind(
+  suggestion: StructureSuggestion,
+  current: ReturnType<typeof buildStructureReviewNodes>
+): "missing" | "changed" | "structure" | null {
+  if (!isSuggestionStale(suggestion, current)) return null;
+  const byId = new Map(current.map(item => [item.id, item]));
+  const target = byId.get(suggestion.targetId);
+  const destination = suggestion.newParentId ?? suggestion.mergeIntoId;
+  if (!target || (destination && !byId.has(destination))) return "missing";
+  if (target.title !== suggestion.basis.targetTitle || target.parentId !== suggestion.basis.targetParentId)
+    return "changed";
+  return "structure";
+}
+
+/** Tree proposals being applied now, across windows on any view: one proposal is applied once. */
+const applyingTreeProposals = new Set<TreeProposal>();
 
 export class VisualAgentMapView extends ItemView {
   private map: MapDocument | null = null;
@@ -1774,7 +1810,7 @@ export class VisualAgentMapView extends ItemView {
     },
     fetchBytes: url => this.chatFetchImage(url),
     write: (block, candidate, alive, cover) => this.chatPlaceImageNow(block, candidate, alive, cover),
-    canvasModel: () => this.currentModelId(),
+    canvasModel: () => this.plugin.treeModelChoice().model,
     canvasPreflight: block => this.chatCanvasImageRefusal(block),
     writeCanvas: (block, _candidate, file, alive) => this.chatCanvasImageWrite(block, file, alive),
     added: (chat, blocks) => {
@@ -1926,6 +1962,9 @@ export class VisualAgentMapView extends ItemView {
   private disclosureSeq = 0;
   private backgroundEpoch = 0;
   private structureReviewWindow: StructureReviewModal | null = null;
+  private treeProposalsWindow: TreeProposalsModal | null = null;
+  /** Per map: the suggestions that were waiting when its title-suggestion bar was closed in this session. A new one brings the bar back, and so does a reload (the bar is derived from the notes). */
+  private titleSuggestionBarClosed = new Map<string, Set<string>>();
   private outlineStarting: AbortController | null = null;
   /** The AI structure review that hid its window. The view owns it: Stop, the result and the highlights. */
   private structureReviewTask: {
@@ -3397,8 +3436,7 @@ export class VisualAgentMapView extends ItemView {
             cards: usable.map(item => ({ id: item.id, title: item.card.title, excerpt: item.excerpt })),
             language: settings.language,
             ...(contentLanguage ? { contentLanguage } : {}),
-            model: settings.cliModel,
-            reasoning: normalizeReasoningLevel(settings.cliReasoning)
+            ...(this.chatTurnChoice ?? this.plugin.treeModelChoice())
           },
           { signal, admission: turnAdmission(this.chatTurnCalls) }
         )
@@ -3407,6 +3445,8 @@ export class VisualAgentMapView extends ItemView {
     this.foundByWords = picked.byWords;
     return picked.cards.map(item => item.card);
   }
+  /** The model choice of the map chat turn being built (set by `buildChatRequest`): the past-card ranking uses it. */
+  private chatTurnChoice: ModelChoice | undefined;
   /** Set by the last `findPastCards`: there were more candidates than the chat takes and they stayed in the order of their words. */
   private foundByWords = false;
   /** Requests this turn already spent from the call budget (the source condensing, at its worst case); reset by `chatMapSources`. */
@@ -4687,11 +4727,13 @@ export class VisualAgentMapView extends ItemView {
     const review = this.structureReviewTask;
     const draft = this.outlineDraftTask;
     const reviewWindow = this.structureReviewWindow;
+    const proposalsWindow = this.treeProposalsWindow;
     const preparing = this.outlineStarting;
     const starting = [...this.startingTasks.values()];
     this.structureReviewTask = null;
     this.outlineDraftTask = null;
     this.structureReviewWindow = null;
+    this.treeProposalsWindow = null;
     this.outlineStarting = null;
     this.startingTasks.clear();
     this.startingExpand.clear();
@@ -4700,6 +4742,7 @@ export class VisualAgentMapView extends ItemView {
     review?.controller.abort();
     draft?.controller.abort();
     reviewWindow?.close();
+    proposalsWindow?.close();
     this.highlightStructure([]);
   }
   async openMap(path: string): Promise<void> {
@@ -5122,9 +5165,10 @@ export class VisualAgentMapView extends ItemView {
    */
   private async outlineModelLabel(parentId: string | null): Promise<string> {
     const parent = parentId ? this.map?.nodes.find(node => node.id === parentId) : undefined;
+    const tree = this.plugin.treeModelChoice();
     const resolved = parent
-      ? await this.plugin.repo.resolveTopicModel(parent.path, this.map ?? undefined)
-      : { ...this.plugin.currentModelChoice(), origin: "current" as const };
+      ? await this.plugin.repo.resolveTopicModel(parent.path, this.map ?? undefined, undefined, tree)
+      : { ...tree, origin: "current" as const };
     return t(
       resolved.origin === "override" ? "ui.follow_parent_topic_0" : "ui.follow_current_model_0",
       this.plugin.modelLabel(resolved.model)
@@ -5170,10 +5214,10 @@ export class VisualAgentMapView extends ItemView {
         };
         try {
           const settings = this.plugin.settings;
-          // The model menu's pick is for this generation only; the reasoning is the current model's (D5).
-          const current = this.plugin.currentModelChoice();
-          // Under a topic the default follows that topic's manual model (as the window's default entry says); the
-          // reasoning stays the current model's. A new tree or a parent with no manual model uses the current model.
+          // The model menu's pick is for this generation only; drawing the tree uses the tree model (and its reasoning).
+          const current = this.plugin.treeModelChoice();
+          // Under a topic the default follows that topic's manual model (as the window's default entry says), with the
+          // reasoning the topic stored or else the tree's. A new tree or a parent with no manual model uses the tree model.
           const parent =
             request.placement?.kind === "under"
               ? this.map?.nodes.find(node => node.id === (request.placement as { parentId: string }).parentId)
@@ -5186,12 +5230,14 @@ export class VisualAgentMapView extends ItemView {
             new Notice(t("ui.ai_locked_notice"));
             throw new Error(t("ui.ai_locked_notice"));
           }
-          const inherited = parent ? await this.plugin.repo.resolveTopicModel(parent.path, map) : null;
+          const inherited = parent
+            ? await this.plugin.repo.resolveTopicModel(parent.path, map, undefined, current)
+            : null;
           checkPreparing();
           const { model, reasoning } = resolveTaskModel({
             runOnce: request.model ? { model: request.model } : null,
             override:
-              inherited?.origin === "override" ? { model: inherited.model, reasoning: current.reasoning } : null,
+              inherited?.origin === "override" ? { model: inherited.model, reasoning: inherited.reasoning } : null,
             current
           });
           const { placement: _placement, ...forService } = request;
@@ -5389,6 +5435,14 @@ export class VisualAgentMapView extends ItemView {
         }
       });
     }
+    const proposals = this.treeProposalsOfMap().length;
+    if (proposals)
+      renderBackgroundStatus(parent, {
+        title: t("ui.tree_proposals_bar_0", proposals),
+        value: "",
+        running: false,
+        review: { label: t("ui.tree_proposals_view"), open: () => this.openTreeProposals() }
+      });
     const draft = this.outlineDraftTask;
     if (draft && draft.mapPath === this.path) {
       const running = draft.state === "running";
@@ -5418,6 +5472,33 @@ export class VisualAgentMapView extends ItemView {
         }
       });
     }
+    // Derived from the notes, so it returns after a reload; not while Research All holds the map or in a presentation.
+    const waitingCards = this.titleSuggestionCards();
+    const waiting = waitingCards.length;
+    const waitingKeys = waitingCards.map(
+      ({ node, suggestion }) => `${node.id}\n${suggestion.title}\n${suggestion.reason}`
+    );
+    const closedKeys = this.titleSuggestionBarClosed.get(this.path);
+    if (
+      waiting >= 2 &&
+      (!closedKeys || waitingKeys.some(key => !closedKeys.has(key))) &&
+      !this.presentation &&
+      this.outlineImportTarget().map === "editable" &&
+      !this.researchAllRuns.isRunning(this.researchAllKey())
+    ) {
+      const path = this.path;
+      renderBackgroundStatus(parent, {
+        title: t("ui.title_suggestions"),
+        value: t("ui.title_suggestions_mismatch_0", waiting),
+        running: false,
+        review: { label: t("ui.title_suggestions_view_0", waiting), open: () => this.openTitleSuggestions() },
+        onDismiss: () => {
+          if (this.closed || this.path !== path) return;
+          this.titleSuggestionBarClosed.set(path, new Set(waitingKeys));
+          this.render();
+        }
+      });
+    }
     const merge = this.mergeDrafts.tasks.get(this.path);
     if (merge) {
       const names = merge.sources.map(source => this.notes.get(source.id)?.title ?? source.path);
@@ -5433,6 +5514,171 @@ export class VisualAgentMapView extends ItemView {
             }
           : {})
       });
+    }
+  }
+  /** The suggestion block under a card's title: the new title, why, and two real buttons (the card is not selected or dragged by them). */
+  private paintTitleSuggestion(card: HTMLElement, node: MapNode, note: Note, suggestion: StoredTitleSuggestion): void {
+    card.addClass("has-title-suggestion");
+    const box = card.createDiv("vam-card-title-suggestion");
+    const title = box.createEl("p", { cls: "vam-card-title-suggestion-title", text: t("ui.title_suggestion_0", "") });
+    title.createEl("strong", { text: suggestion.title });
+    box.createEl("p", { cls: "vam-card-title-suggestion-reason", text: suggestion.reason });
+    const buttons = box.createDiv("vam-card-title-suggestion-buttons");
+    const apply = this.button(buttons, t("ui.structure_review_apply"), () =>
+      this.resolveTitleSuggestionOnCard(node, note, suggestion, true)
+    );
+    apply.addClass("mod-cta");
+    apply.setAttr("aria-label", t("ui.title_suggestion_apply_named", note.title));
+    const keep = this.button(buttons, t("ui.title_suggestion_keep"), () =>
+      this.resolveTitleSuggestionOnCard(node, note, suggestion, false)
+    );
+    keep.setAttr("aria-label", t("ui.title_suggestion_keep_named", note.title));
+  }
+  /** Cards with a pending title suggestion that can be applied now (not locked, not an AI card), in map order. */
+  private titleSuggestionCards(): { node: MapNode; note: Note; suggestion: StoredTitleSuggestion }[] {
+    const rows: { node: MapNode; note: Note; suggestion: StoredTitleSuggestion }[] = [];
+    for (const node of this.map?.nodes ?? []) {
+      const note = this.notes.get(node.id);
+      const suggestion = note && activeTitleSuggestion(note);
+      if (note && suggestion && !this.titleSuggestionLocked(node, note)) rows.push({ node, note, suggestion });
+    }
+    return rows;
+  }
+  /** A card the AI may not rewrite (AI lock, an argument-flow card, an AI card) never shows or takes a title suggestion. */
+  private titleSuggestionLocked(node: MapNode, note: Note): boolean {
+    return isAiCard(note) || !!this.aiLockReason("write", [node.id]);
+  }
+  /** A run, chart step, merge or Research All on the card (or the map) holds it: a rename now could be overwritten or discard a result. */
+  private titleSuggestionBusy(node: MapNode): boolean {
+    const path = node.path;
+    return (
+      this.isMerging(node.id) ||
+      this.plugin.topicRuns.isBusy(path) ||
+      this.plugin.topicRuns.hasTask(path) ||
+      !!this.plugin.researchProgress?.get(path) ||
+      this.plugin.topicRuns.chartJobs.has(path) ||
+      this.plugin.expansionBatches.get(path)?.status === "running" ||
+      !!this.plugin.quickExpandPending?.has(path) ||
+      this.startingTasks.has(path) ||
+      this.plugin.expansionBatches.get(this.multiResearchKey())?.status === "running" ||
+      this.researchAllRuns.isRunning(this.researchAllKey())
+    );
+  }
+  /** Why a title suggestion no longer applies as it was shown, or null: the card, its title or its suggestion changed, or a run holds it. */
+  private titleSuggestionStale(suggestion: StructureSuggestion): string | null {
+    const node = this.map?.nodes.find(item => item.id === suggestion.targetId);
+    const note = node ? this.notes.get(node.id) : undefined;
+    if (!node || !note) return t("ui.structure_review_stale_missing");
+    const active = activeTitleSuggestion(note);
+    if (
+      note.title !== suggestion.basis.targetTitle ||
+      !active ||
+      active.title !== suggestion.title ||
+      active.reason !== suggestion.reason
+    )
+      return t("ui.structure_review_stale_changed");
+    if (this.titleSuggestionLocked(node, note)) return t("ui.ai_locked_notice");
+    return this.titleSuggestionBusy(node) ? t("ui.ai_running_ai") : null;
+  }
+  /**
+   * Applies (title = the new title) or keeps (title = null) one title suggestion as one undo step: the title and the
+   * suggestion change together, so undo restores both. The note file keeps its path, so links stay. Throws the reason
+   * when the card or suggestion no longer fits; the bytes are read again at the write.
+   */
+  private async resolveTitleSuggestion(suggestion: StructureSuggestion, title: string | null): Promise<void> {
+    await this.plugin.mutate(async () => {
+      const node = this.map?.nodes.find(item => item.id === suggestion.targetId);
+      if (!node) throw new Error(t("ui.structure_review_stale_missing"));
+      const stale = this.titleSuggestionStale(suggestion);
+      if (stale) throw new Error(stale);
+      if (this.isMerging(node.id)) throw new Error(t("ui.merge_locked"));
+      const fresh = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+      const active = activeTitleSuggestion(fresh);
+      if (!active || active.title !== suggestion.title || active.reason !== suggestion.reason)
+        throw new Error(t("ui.structure_review_stale_changed"));
+      if (this.aiLockReason("write", [node.id], new Map([[node.id, fresh]]))) throw new Error(t("ui.ai_locked_notice"));
+      if (title !== null) {
+        const problem = titleProblemText(title);
+        if (problem) throw new Error(problem);
+      }
+      // The last argument (true): the bytes at the write must not be an AI card (Living Node), even when this view's cached note has not seen it yet.
+      const outcome = await this.noteChange(
+        node,
+        title === null ? { titleSuggestion: undefined } : { title, titleSuggestion: undefined },
+        undefined,
+        true
+      );
+      if (outcome === "discarded") throw new Error(t("ui.ai_locked_notice"));
+    });
+  }
+  /** The card's own 「建議標題」 buttons: errors are shown as the notice the write queue raises. */
+  private resolveTitleSuggestionOnCard(
+    node: MapNode,
+    note: Note,
+    suggestion: StoredTitleSuggestion,
+    apply: boolean
+  ): void {
+    this.whenEditing(() => {
+      const wanted: StructureSuggestion = {
+        kind: "rename",
+        targetId: node.id,
+        reason: suggestion.reason,
+        title: suggestion.title,
+        basis: { targetTitle: note.title, targetParentId: node.parentId }
+      };
+      void this.resolveTitleSuggestion(wanted, apply ? suggestion.title : null).catch(() => {});
+    });
+  }
+  /** The joint review: one rename row per card with a pending suggestion, in the structure-review window. */
+  openTitleSuggestions(): void {
+    if (this.closed || !this.map || this.outlineImportTarget().map !== "editable" || this.structureReviewWindow) return;
+    const rows = this.titleSuggestionCards();
+    if (!rows.length) return;
+    const session = this.captureBackgroundSession();
+    const result: StructureReviewResult = {
+      rejected: [],
+      suggestions: rows.map(({ node, note, suggestion }) => ({
+        kind: "rename",
+        targetId: node.id,
+        reason: suggestion.reason,
+        title: suggestion.title,
+        basis: { targetTitle: note.title, targetParentId: node.parentId }
+      }))
+    };
+    const current = (): boolean => session() && this.structureReviewWindow === modal;
+    const modal: StructureReviewModal = new StructureReviewModal(this.app, {
+      scope: "map",
+      mode: "rename",
+      review: async () => result,
+      initial: result,
+      titleOf: id => (current() ? (this.notes.get(id)?.title ?? "") : ""),
+      staleReason: suggestion =>
+        current() ? this.titleSuggestionStale(suggestion) : t("ui.structure_review_stale_missing"),
+      apply: async (suggestion, title) => {
+        await this.resolveTitleSuggestion(suggestion, title);
+        return true;
+      },
+      keep: suggestion => this.resolveTitleSuggestion(suggestion, null),
+      highlight: ids => {
+        if (current()) this.highlightStructure(ids);
+      }
+    });
+    const close = (): void => {
+      StructureReviewModal.prototype.onClose.call(modal);
+    };
+    modal.onClose = (): void => {
+      try {
+        close();
+      } finally {
+        if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
+      }
+    };
+    this.structureReviewWindow = modal;
+    try {
+      modal.open();
+    } catch (error) {
+      if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
+      throw error;
     }
   }
   /** Quick explore in the Next Step dialog: the same generator, reviewed in the dialog, then added under the topic. */
@@ -5460,7 +5706,7 @@ export class VisualAgentMapView extends ItemView {
             presetText: request.requirements ? `${preset.text}\n\n${request.requirements}` : preset.text,
             language: request.language,
             model: used.model,
-            reasoning: normalizeReasoningLevel(used.reasoning ?? settings.cliReasoning),
+            reasoning: used.reasoning,
             limits: request.limits,
             // The card's own note and its current subtopics, so the new subtopics follow the note and do not repeat (quoted as data).
             noteDetail: note.detail,
@@ -5537,15 +5783,8 @@ export class VisualAgentMapView extends ItemView {
     const rootQuestion = scopeId ? (this.describeForReview(scopeId)?.title ?? "") : this.map.title;
     const staleReason = (suggestion: StructureSuggestion): string | null => {
       if (!session()) return t("ui.structure_review_stale_missing");
-      const current = tree();
-      if (!isSuggestionStale(suggestion, current)) return null;
-      const byId = new Map(current.map(item => [item.id, item]));
-      const target = byId.get(suggestion.targetId);
-      const destination = suggestion.newParentId ?? suggestion.mergeIntoId;
-      if (!target || (destination && !byId.has(destination))) return t("ui.structure_review_stale_missing");
-      if (target.title !== suggestion.basis.targetTitle || target.parentId !== suggestion.basis.targetParentId)
-        return t("ui.structure_review_stale_changed");
-      return t("ui.structure_review_stale_structure");
+      const why = structureStaleKind(suggestion, tree());
+      return why && t(`ui.structure_review_stale_${why}`);
     };
     const showWindow = (
       extra: Partial<ConstructorParameters<typeof StructureReviewModal>[1]> & {
@@ -5601,7 +5840,7 @@ export class VisualAgentMapView extends ItemView {
       review: async (signal, started) => {
         if (!session() || signal.aborted) throw new Error(t("ui.structure_review_not_started"));
         const settings = this.plugin.settings;
-        const { model, reasoning } = this.plugin.currentModelChoice();
+        const { model, reasoning } = this.plugin.treeModelChoice();
         const controller = new AbortController();
         // Closing the window before AI starts (usage notice still open) cancels; after that only Stop does.
         const forward = (): void => controller.abort();
@@ -5701,7 +5940,9 @@ export class VisualAgentMapView extends ItemView {
     title: string,
     staleReason: (suggestion: StructureSuggestion) => string | null,
     /** The content version of a card as the review sent it; absent: no content check (the structure checks still run). */
-    reviewed?: (id: string) => string | undefined
+    reviewed?: (id: string) => string | undefined,
+    /** A new card opens its name field (the structure review window); false: it is only added. */
+    focus = true
   ): Promise<boolean> {
     const guard = (): void => {
       const reason = staleReason(suggestion);
@@ -5743,7 +5984,7 @@ export class VisualAgentMapView extends ItemView {
         await work();
       });
     if (suggestion.kind === "strengthen")
-      return write(() => this.addNode(nodeOf(suggestion.targetId), title)).then(() => true);
+      return write(() => this.addNode(nodeOf(suggestion.targetId), title, true, focus)).then(() => true);
     if (suggestion.kind === "move")
       return write(() => this.moveTopic(nodeOf(suggestion.targetId), nodeOf(suggestion.newParentId ?? ""))).then(
         () => true
@@ -5773,6 +6014,211 @@ export class VisualAgentMapView extends ItemView {
         () => resolve(false)
       ).open();
     });
+  }
+  /**
+   * Keeps the valid proposals of a card research (refs of the tree it saw, cards as they were then) for the proposal list.
+   * Nothing here changes the map; a locked card or a merge the merge window would refuse for its structure is not kept.
+   */
+  private keepTreeProposals(
+    drafts: TreeProposalDraft[],
+    refs: Record<string, string>,
+    shown: PlanNode[],
+    mapId: string | undefined
+  ): void {
+    // Locks and merge checks read this pane's map; if the pane now shows another map (or none), the research's map is not
+    // at hand, so nothing is stored (never under another map). Staleness and locks are checked again at adoption.
+    if (!this.map || this.map.id !== mapId) return;
+    const byId = new Map(shown.map(item => [item.id, item]));
+    const tree = buildStructureReviewNodes(shown, id => ({
+      title: byId.get(id)?.title ?? "",
+      summary: "",
+      status: ""
+    }));
+    const kept = resolveTreeProposals(drafts, refs, tree, proposal => this.treeProposalBlocked(proposal));
+    if (!kept.length) return;
+    const store = this.plugin.pendingTreeProposals;
+    store.set(this.map.id, addTreeProposals(store.get(this.map.id) ?? [], kept));
+  }
+  private treeProposalBlocked(proposal: TreeProposal): boolean {
+    const { targetId } = proposal;
+    switch (proposal.kind) {
+      case "move":
+        return !!this.aiLockReason("move", [targetId], undefined, { to: proposal.newParentId ?? null });
+      case "merge": {
+        const ids = [targetId, proposal.mergeIntoId ?? ""];
+        const eligible = mergeEligibility({
+          ids,
+          nodes: this.map?.nodes ?? [],
+          hasNote: () => true,
+          busy: () => false
+        });
+        return !eligible.ok || !!this.mergeLockReason(ids, eligible.targetId);
+      }
+      default:
+        return !!this.aiLockReason("addChild", [targetId]);
+    }
+  }
+  /** This map's undecided tree proposals; the store is keyed by map id, so another map's never show here. */
+  private treeProposalsOfMap(): TreeProposal[] {
+    return this.map ? (this.plugin.pendingTreeProposals?.get(this.map.id) ?? []) : [];
+  }
+  private dropTreeProposals(gone: readonly TreeProposal[]): void {
+    const store = this.plugin.pendingTreeProposals;
+    if (!this.map || !gone.length || !store) return;
+    const rest = this.treeProposalsOfMap().filter(proposal => !gone.includes(proposal));
+    if (rest.length) store.set(this.map.id, rest);
+    else store.delete(this.map.id);
+  }
+  /** Why a proposal no longer fits the cards (card gone, renamed, under another parent, a loop), or null. */
+  private treeProposalStale(proposal: TreeProposal): string | null {
+    if (!this.map) return t("ui.tree_proposal_stale_missing");
+    const why = structureStaleKind(
+      proposal as StructureSuggestion,
+      buildStructureReviewNodes(this.map.nodes, id => this.describeForReview(id), null)
+    );
+    return why && t(`ui.tree_proposal_stale_${why}`);
+  }
+  /** Why a proposal may not be applied now (book structure lock, a running card, AI lock), or null; asked again at the write. */
+  private treeProposalLock(proposal: TreeProposal, fresh?: ReadonlyMap<string, Note>): string | null {
+    if (this.bookLock().structure) return t("ui.tree_proposal_book_locked");
+    const ids = [proposal.targetId, proposal.newParentId, proposal.mergeIntoId].filter((id): id is string => !!id);
+    if (ids.some(id => this.map?.nodes.some(node => node.id === id && this.mergeBusy(node))))
+      return t("ui.tree_proposal_busy");
+    // A split adds children under its card, which is what the structure review's add checks.
+    const locked = this.structureLockReason(
+      { ...proposal, kind: proposal.kind === "split" ? "strengthen" : proposal.kind },
+      fresh
+    );
+    return locked ? t("ui.ai_locked_notice") : null;
+  }
+  /** Taken before a many-card research: the returned function tells once how many proposals it added (none: says nothing). */
+  private treeProposalsReporter(): () => void {
+    const session = this.captureBackgroundSession();
+    const before = new Set(this.treeProposalsOfMap());
+    return () => {
+      if (!session()) return;
+      const added = this.treeProposalsOfMap().filter(proposal => !before.has(proposal)).length;
+      if (added)
+        backgroundResultNotice(t("ui.tree_proposals_found_0", added), {
+          label: t("ui.tree_proposals_view"),
+          open: () => this.openTreeProposals()
+        });
+    };
+  }
+  /** Opens the list of tree proposals (a second call while it is open does nothing). */
+  openTreeProposals(): void {
+    if (this.closed || !this.map || this.treeProposalsWindow || !this.treeProposalsOfMap().length) return;
+    const session = this.captureBackgroundSession();
+    const title = (id: string | undefined): string => (id ? (this.describeForReview(id)?.title ?? "") : "");
+    const reason = (proposal: TreeProposal, extra: string): string =>
+      [proposal.reason, extra].filter(Boolean).join(" ");
+    const stale = (proposal: TreeProposal): string | null => {
+      if (!session()) return t("ui.tree_proposal_stale_missing");
+      return this.treeProposalStale(proposal);
+    };
+    const modal: TreeProposalsModal = new TreeProposalsModal(this.app, {
+      proposals: () => (session() ? this.treeProposalsOfMap() : []),
+      describe: proposal => {
+        switch (proposal.kind) {
+          case "merge":
+            return {
+              title: t("ui.tree_proposal_merge_0_1", title(proposal.targetId), title(proposal.mergeIntoId)),
+              note: reason(proposal, t("ui.tree_proposal_merge_note"))
+            };
+          case "split":
+            return {
+              title: t("ui.tree_proposal_split_0", title(proposal.targetId)),
+              note: reason(
+                proposal,
+                t("ui.tree_proposal_split_note_0", (proposal.titles ?? []).join(t("ui.list_separator")))
+              )
+            };
+          case "move":
+            return {
+              title: t("ui.tree_proposal_move_0_1", title(proposal.targetId), title(proposal.newParentId)),
+              note: reason(proposal, "")
+            };
+          default:
+            return {
+              title: t("ui.tree_proposal_add_0_1", title(proposal.targetId), proposal.title ?? ""),
+              note: reason(proposal, "")
+            };
+        }
+      },
+      staleReason: stale,
+      apply: proposal => this.applyTreeProposal(proposal, session),
+      dismiss: proposal => {
+        if (!session() || !this.treeProposalsOfMap().includes(proposal)) return;
+        this.dropTreeProposals([proposal]);
+        this.render();
+      },
+      closed: gone => {
+        if (this.treeProposalsWindow === modal) this.treeProposalsWindow = null;
+        if (!session()) return;
+        this.dropTreeProposals(gone);
+        this.render();
+      }
+    });
+    this.treeProposalsWindow = modal;
+    modal.open();
+  }
+  /**
+   * Applies one tree proposal after checking staleness and the locks again, as one undo step; false when the user cancelled
+   * the merge window. The proposal is dropped only once it has been written. Rejects with the reason; nothing is changed then.
+   */
+  private async applyTreeProposal(proposal: TreeProposal, session: () => boolean): Promise<boolean> {
+    if (!session() || !this.map || !this.treeProposalsOfMap().includes(proposal) || applyingTreeProposals.has(proposal))
+      throw new Error(t("ui.tree_proposal_gone"));
+    const mapId = this.map.id;
+    const blocked = (item: TreeProposal, fresh?: ReadonlyMap<string, Note>): string | null => {
+      if (!session() || this.map?.id !== mapId) return t("ui.tree_proposal_gone");
+      const stale = this.treeProposalStale(item);
+      return stale ? t("ui.tree_proposal_stale_0", stale) : this.treeProposalLock(item, fresh);
+    };
+    const first = blocked(proposal);
+    if (first) throw new Error(first);
+    applyingTreeProposals.add(proposal);
+    try {
+      if (proposal.kind === "merge") {
+        const merged = await new Promise<boolean>(resolve =>
+          this.openMerge(new Set([proposal.targetId, proposal.mergeIntoId ?? ""]), resolve)
+        );
+        if (!merged) return false;
+      } else if (proposal.kind === "split") {
+        await this.importOutline({
+          nodes: (proposal.titles ?? []).map((name, index) => ({
+            index,
+            title: name,
+            level: 1,
+            parent: null,
+            line: index + 1
+          })),
+          placement: { kind: "under", parentId: proposal.targetId },
+          source: null,
+          aiGenerated: true,
+          shallowResearch: false,
+          guard: () => {
+            const reason = blocked(proposal);
+            if (reason) throw new Error(reason);
+          }
+        });
+      } else {
+        await this.applyStructureSuggestion(
+          proposal as StructureSuggestion,
+          proposal.title ?? "",
+          item => blocked(item as TreeProposal),
+          undefined,
+          false
+        );
+      }
+    } finally {
+      applyingTreeProposals.delete(proposal);
+    }
+    if (session()) {
+      this.dropTreeProposals([proposal]);
+      this.render();
+    }
+    return true;
   }
   /** Why a structure suggestion may not be applied (AI lock), or null: what it adds, moves or removes, and where. */
   private structureLockReason(suggestion: StructureSuggestion, fresh?: ReadonlyMap<string, Note>): AiLockReason | null {
@@ -6670,6 +7116,7 @@ export class VisualAgentMapView extends ItemView {
         let current;
         try {
           current = target();
+          request.guard?.();
         } catch (error) {
           state.rejection = error instanceof Error ? error : new Error(String(error));
           return;
@@ -7070,6 +7517,10 @@ export class VisualAgentMapView extends ItemView {
         return t("ui.research_stage_writing");
       case "charts":
         return t("ui.research_stage_charts");
+      case "proof":
+        return t("ui.research_stage_proof");
+      case "image":
+        return t("ui.research_stage_image");
       default:
         return t("ui.research_stage_waiting");
     }
@@ -7098,7 +7549,7 @@ export class VisualAgentMapView extends ItemView {
   /** The map chat's "Complete my prompt": one call on the chat's current model; declining the usage notice closes it quietly (null). */
   private async improveChatPrompt(draft: string, signal: AbortSignal): Promise<PromptImproveResult | null> {
     const settings = this.plugin.settings;
-    const model = this.currentModelId();
+    const { model, reasoning } = this.plugin.treeModelChoice();
     let result: PromptImproveResult | null = null;
     await this.plugin.confirmAiUsage(model, async () => {
       result = await runPromptImprove(
@@ -7108,7 +7559,7 @@ export class VisualAgentMapView extends ItemView {
           draft,
           language: settings.language,
           model,
-          reasoning: normalizeReasoningLevel(settings.cliReasoning)
+          reasoning
         },
         signal
       );
@@ -7860,16 +8311,25 @@ export class VisualAgentMapView extends ItemView {
     });
   }
   /** Asks for the merged topic's name, then merges in the write queue (which checks everything again). */
-  private openMerge(): void {
-    if (!this.map || this.mergeOpen || !this.selection.state.multiSelected.size) return;
+  private openMerge(
+    ids: ReadonlySet<string> = this.selection.state.multiSelected,
+    /** The tree proposal's merge: told once, true only when the merge really happened (not cancelled, not handed to the AI). */
+    settled?: (merged: boolean) => void
+  ): void {
+    if (!this.map || this.mergeOpen || !ids.size) {
+      settled?.(false);
+      return;
+    }
     // One AI merge per map: a running one is only reported.
     if (this.mergeDrafts.has(this.path)) {
       new Notice(t("ui.merge_locked"));
+      settled?.(false);
       return;
     }
-    const check = this.mergeCheck();
+    const check = this.mergeCheck(ids);
     if (!check.ok) {
       new Notice(t(check.reason));
+      settled?.(false);
       return;
     }
     const snapshot = {
@@ -7899,17 +8359,34 @@ export class VisualAgentMapView extends ItemView {
         ?.title ?? "",
       title =>
         this.enqueue(async () => {
+          let merged = false;
           try {
             await this.mergeSelected(title, snapshot);
+            merged = snapshot.sources.every(
+              source => source.id === check.targetId || !this.map?.nodes.some(node => node.id === source.id)
+            );
           } finally {
             this.mergeOpen = false;
+            settled?.(merged);
           }
         }),
       () => {
         this.mergeOpen = false;
+        settled?.(false);
       },
       withContent
-        ? { start: (title, started, signal) => this.startMergeDraft(title, snapshot, started, signal) }
+        ? {
+            start: (title, started, signal) =>
+              this.startMergeDraft(
+                title,
+                snapshot,
+                () => {
+                  started();
+                  settled?.(false);
+                },
+                signal
+              )
+          }
         : undefined,
       check.targetId ? (this.notes.get(check.targetId)?.title ?? "") : undefined
     ).open();
@@ -8246,13 +8723,28 @@ export class VisualAgentMapView extends ItemView {
     const notes = await Promise.all(
       task.sources.map(source => this.plugin.repo.readNote(source.path, this.map ?? undefined))
     );
+    const sourceTexts = notes.flatMap(note => [note.summary, note.detail, note.newFindings]);
+    const allowedTexts = task.sources.map(source => source.path);
+    const logHeadings = this.mapStyleCached(this.plugin.settings.language)
+      .template.sections.filter(section => section.role === "log")
+      .flatMap(section => [section.name, ...section.aliases]);
+    // The preview is not part of the preserved text: a number in it that no source has drops the preview, never the merge.
+    // Ordinary counts (a bare 0 to 10) are not compared here; percentages, amounts and multiples are.
+    if (
+      result.preview &&
+      checkMergePreservation({
+        sourceTexts,
+        allowedTexts,
+        logHeadings,
+        mergedTexts: [withoutPlainCounts(result.preview)]
+      }).added.length
+    )
+      result.preview = undefined;
     return checkMergePreservation({
-      sourceTexts: notes.flatMap(note => [note.summary, note.detail, note.newFindings]),
+      sourceTexts,
       sourceLinkTexts: notes.map(note => note.visualReferences),
-      allowedTexts: task.sources.map(source => source.path),
-      logHeadings: this.mapStyleCached(this.plugin.settings.language)
-        .template.sections.filter(section => section.role === "log")
-        .flatMap(section => [section.name, ...section.aliases]),
+      allowedTexts,
+      logHeadings,
       mergedTexts: [result.summary, result.detail],
       mergedLinkTexts: result.visualReferences.map(reference => `${reference.imageUrl} ${reference.sourceUrl}`)
     });
@@ -8268,6 +8760,7 @@ export class VisualAgentMapView extends ItemView {
         {
           summary,
           detail,
+          ...(draft.preview && summary === draft.summary && detail === draft.detail ? { preview: draft.preview } : {}),
           visualReferences: draft.visualReferences,
           formatIssues: draft.formatIssues,
           sourceContent: task.sourceContent,
@@ -8288,6 +8781,8 @@ export class VisualAgentMapView extends ItemView {
     content?: {
       summary: string;
       detail: string;
+      /** The AI's own preview for this summary and Detail (absent when the text was edited or none came). */
+      preview?: string;
       visualReferences: AiResult["visualReferences"];
       formatIssues: AiResult["formatIssues"];
       sourceContent: string;
@@ -8399,6 +8894,7 @@ export class VisualAgentMapView extends ItemView {
             ? {
                 patch: {
                   summary: content.summary,
+                  ...(content.preview ? { autoPreview: content.preview } : {}),
                   // A new note: only an image repeated inside the merged Detail is dropped.
                   detail: dedupeImageEmbeds(
                     withSourceSupplement(
@@ -8519,6 +9015,7 @@ export class VisualAgentMapView extends ItemView {
       | {
           summary: string;
           detail: string;
+          preview?: string;
           visualReferences: AiResult["visualReferences"];
           formatIssues: AiResult["formatIssues"];
           supplement?: string | null;
@@ -8545,6 +9042,7 @@ export class VisualAgentMapView extends ItemView {
       const references = visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language));
       patch = {
         summary: content.summary,
+        ...(content.preview ? { autoPreview: content.preview } : {}),
         // The merge rewrites the target's Detail in full: only an image repeated inside the new Detail is dropped.
         detail: dedupeImageEmbeds(
           withSourceSupplement(
@@ -15424,7 +15922,9 @@ export class VisualAgentMapView extends ItemView {
     // The usage notice is open (or about to open, while the request is prepared): nothing is built until the user agrees.
     if (
       chat.awaitingConsent ||
-      (chat.isBusy && chat.stageKind === "preparing" && this.plugin.usageNoticePending?.(this.plugin.settings.cliModel))
+      (chat.isBusy &&
+        chat.stageKind === "preparing" &&
+        this.plugin.usageNoticePending?.(this.plugin.treeModelChoice().model))
     )
       return "consent";
     if (chat.isBusy || this.chatApplying) return "building";
@@ -16127,6 +16627,22 @@ export class VisualAgentMapView extends ItemView {
       title.addClass("vam-sr-only");
       this.paintCardNameEdit(card, node, note);
     }
+    // A researched card whose own findings contradict its claim-title: the suggestion sits between title and summary.
+    const titleSuggestion = note && !loading && !argumentView ? activeTitleSuggestion(note) : undefined;
+    if (
+      note &&
+      titleSuggestion &&
+      !this.selection.state.multiSelectMode &&
+      !this.presentation &&
+      !this.notesLoading() &&
+      !(this.inlineName?.target === "card" && this.inlineName.id === node.id) &&
+      !research &&
+      !active &&
+      batch?.status !== "running" &&
+      !this.titleSuggestionLocked(node, note) &&
+      !this.titleSuggestionBusy(node)
+    )
+      this.paintTitleSuggestion(card, node, note, titleSuggestion);
     // Double-click on the title opens the inline title field, as F2 does; on the cover picture it opens "Edit card".
     // It is handled on the card: enableDrag captures the pointer on the card, so a real mouse reports the card (not the
     // title or the picture) as the dblclick target.
@@ -17860,7 +18376,10 @@ export class VisualAgentMapView extends ItemView {
    * per-turn limit, else their findings (condensed once, reused while the sources are unchanged). A stop is rethrown; a failed read
    * gives no sources. A result that arrives after the map changed or the view closed is dropped (nothing is cached or sent).
    */
-  private async chatMapSources(signal: AbortSignal): Promise<{ text: string; paths: string[] } | undefined> {
+  private async chatMapSources(
+    signal: AbortSignal,
+    used: ModelChoice
+  ): Promise<{ text: string; paths: string[] } | undefined> {
     const mapPath = this.path;
     const mapId = this.map?.id;
     const conversation = this.chatConversation;
@@ -17868,7 +18387,6 @@ export class VisualAgentMapView extends ItemView {
       !this.closed && this.path === mapPath && this.map?.id === mapId && this.chatConversation === conversation;
     this.chatTurnCalls = 0;
     const groups = await this.readMapSourceGroups(signal);
-    const settings = this.plugin.settings;
     const material = await mapChatSourceMaterial({
       groups,
       mapPath,
@@ -17891,8 +18409,8 @@ export class VisualAgentMapView extends ItemView {
             visualMode: "off",
             ...this.usageMapField()
           },
-          settings.cliModel,
-          normalizeReasoningLevel(settings.cliReasoning),
+          used.model,
+          used.reasoning,
           signal
         );
       },
@@ -18893,6 +19411,7 @@ export class VisualAgentMapView extends ItemView {
       const nodes = this.subtreePlanNodes();
       const stats = subtreeStats(nodes, node.id);
       if (stats.levels > 1) {
+        const basis = this.researchCallBasis(oneTimeMediaFrom(text));
         depth = "quick";
         otherWays = {
           levels: stats.levels,
@@ -18901,9 +19420,9 @@ export class VisualAgentMapView extends ItemView {
           leaves: stats.unresearchedLeaves,
           children: nodes.filter(item => item.parentId === node.id).length,
           calls: {
-            quick: integrationCalls(stats, "quick"),
-            "bottom-up": integrationCalls(stats, "bottom-up"),
-            "research-first": integrationCalls(stats, "research-first")
+            quick: integrationCalls(stats, "quick", basis),
+            "bottom-up": integrationCalls(stats, "bottom-up", basis),
+            "research-first": integrationCalls(stats, "research-first", basis)
           },
           selected: "quick",
           text
@@ -18912,50 +19431,54 @@ export class VisualAgentMapView extends ItemView {
     }
     const controller = new AbortController();
     let started = false;
-    const went = await this.plugin.confirmAiUsage(note.model, async () => {
-      if (followUp) {
-        text = followUp.takeQueued().join("\n\n");
-        if (!text) return;
-        userTurn.text = text;
+    // A question runs on the content model; an expansion draws the tree.
+    const went = await this.plugin.confirmAiUsage(
+      kind === "expand" ? this.treeModelIdFor(note) : note.model,
+      async () => {
+        if (followUp) {
+          text = followUp.takeQueued().join("\n\n");
+          if (!text) return;
+          userTurn.text = text;
+        }
+        started = true;
+        // A card that was answered (or left for a new question) goes; its asking line is replaced by this run's own.
+        const pending = entry.session.choice;
+        if (pending) {
+          const at = entry.session.turns.indexOf(pending.turn);
+          if (depth !== undefined && at >= 0) entry.session.turns.splice(at, 1);
+          entry.session.choice = null;
+        }
+        entry.session.turns.push(userTurn);
+        entry.session.otherWays = otherWays;
+        if (otherWays)
+          entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_quick_scope_0", otherWays.children) });
+        entry.session.running = true;
+        entry.runningTurnId = this.newTopicTurnId();
+        // The owner of this run's additions, made in the same tick as `running = true`.
+        const folded: string[] = [];
+        const steers = new TopicChatSteers({
+          onChange: () => {
+            this.syncTopicSteerTurn(userTurn, folded, steers);
+            this.notifyTopicChat(entry);
+          },
+          alive: () => !this.closed && this.map?.id === entry.mapId
+        });
+        entry.steers = steers;
+        entry.steerFolded = folded;
+        entry.steerEnd = null;
+        entry.controller = controller;
+        this.writeTopicChatLine(entry, {
+          type: "turn",
+          id: entry.runningTurnId,
+          at: new Date().toISOString(),
+          kind,
+          mode: entry.session.mode,
+          message: text
+        });
+        this.notifyTopicChat(entry);
+        void this.runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth);
       }
-      started = true;
-      // A card that was answered (or left for a new question) goes; its asking line is replaced by this run's own.
-      const pending = entry.session.choice;
-      if (pending) {
-        const at = entry.session.turns.indexOf(pending.turn);
-        if (depth !== undefined && at >= 0) entry.session.turns.splice(at, 1);
-        entry.session.choice = null;
-      }
-      entry.session.turns.push(userTurn);
-      entry.session.otherWays = otherWays;
-      if (otherWays)
-        entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_quick_scope_0", otherWays.children) });
-      entry.session.running = true;
-      entry.runningTurnId = this.newTopicTurnId();
-      // The owner of this run's additions, made in the same tick as `running = true`.
-      const folded: string[] = [];
-      const steers = new TopicChatSteers({
-        onChange: () => {
-          this.syncTopicSteerTurn(userTurn, folded, steers);
-          this.notifyTopicChat(entry);
-        },
-        alive: () => !this.closed && this.map?.id === entry.mapId
-      });
-      entry.steers = steers;
-      entry.steerFolded = folded;
-      entry.steerEnd = null;
-      entry.controller = controller;
-      this.writeTopicChatLine(entry, {
-        type: "turn",
-        id: entry.runningTurnId,
-        at: new Date().toISOString(),
-        kind,
-        mode: entry.session.mode,
-        message: text
-      });
-      this.notifyTopicChat(entry);
-      void this.runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth);
-    });
+    );
     return went !== false && started;
   }
   /** The turn shows the additions it took (and those that wait), under its text; folded ones went in with the synthesis text. */
@@ -19059,7 +19582,13 @@ export class VisualAgentMapView extends ItemView {
           if (!this.topicChatOpenFor(entry)) hooks.completed?.("research");
           this.settleTopicChat(
             entry,
-            `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.modeOptions(), { images: false, videos: false })}`,
+            [
+              `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.modeOptions(), { images: false, videos: false })}`,
+              researchProofLine(result.proof ? [result.proof] : []),
+              researchImageLine(result.image ? [result.image] : [])
+            ]
+              .filter(Boolean)
+              .join(" "),
             live,
             false,
             "done"
@@ -19111,6 +19640,7 @@ export class VisualAgentMapView extends ItemView {
         return (status === "idea" || status === "error") && !this.topicChatBusy(item);
       });
       let researchedFirst = 0;
+      const web: ResearchWebTally = chain?.web ?? { searches: 0 };
       if (toResearch.length) {
         // The subtopic researches take no additions (they are not this request): what is typed meanwhile waits, and goes
         // into the integration's text below, once.
@@ -19131,6 +19661,7 @@ export class VisualAgentMapView extends ItemView {
             oneTimeMediaFrom(text)
           );
           if (done.result) researchedFirst++;
+          tallyResearch(web, done.result);
         }
         if (controller.signal.aborted) {
           endHooks();
@@ -19191,11 +19722,14 @@ export class VisualAgentMapView extends ItemView {
         }
       );
       endHooks();
+      const webText = researchWebLines(web).map(line => line.text);
       if (written && chain) {
         const finished = unresearchedList(this.subtreePlanNodes(), node.id);
         this.settleTopicChat(
           entry,
-          t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1),
+          [t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1), ...webText].join(
+            " "
+          ),
           live,
           false,
           "done"
@@ -19203,9 +19737,12 @@ export class VisualAgentMapView extends ItemView {
       } else if (written)
         this.settleTopicChat(
           entry,
-          researchedFirst
-            ? t("ui.topic_chat_synthesis_researched_first_0_1", researchedFirst, children)
-            : t("ui.topic_chat_synthesis_done_0", children),
+          [
+            researchedFirst
+              ? t("ui.topic_chat_synthesis_researched_first_0_1", researchedFirst, children)
+              : t("ui.topic_chat_synthesis_done_0", children),
+            ...webText
+          ].join(" "),
           live,
           false,
           "done"
@@ -19273,7 +19810,8 @@ export class VisualAgentMapView extends ItemView {
       done: 0,
       total,
       rewritten: 0,
-      read: subtreeStats(plan, root.id).topics
+      read: subtreeStats(plan, root.id).topics,
+      web: { searches: 0 }
     };
     // Additions typed meanwhile are not for these steps: they wait and go into the root's integration, once.
     steers.live(false);
@@ -19310,6 +19848,7 @@ export class VisualAgentMapView extends ItemView {
             once
           );
           if (done.result) outcome.done++;
+          tallyResearch(outcome.web, done.result);
         } else {
           let written = false;
           await this.startSynthesis(
@@ -19470,7 +20009,16 @@ export class VisualAgentMapView extends ItemView {
           },
           { role: "assistant", text: turns[i + 1].text }
         );
-    const mapSources = await this.chatMapSources(signal);
+    // The condensing is an AI call on this model: it waits for this model's usage notice (the question's own notice may be the
+    // topic's model, another provider).
+    const choice = this.plugin.currentModelChoice();
+    if (
+      this.plugin.usageNoticePending?.(choice.model) &&
+      !(await this.plugin.confirmAiUsage(choice.model, async () => {}))
+    )
+      throw new Error(t("ui.ai_task_cancelled"));
+    if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
+    const mapSources = await this.chatMapSources(signal, choice);
     const context = buildMapChatContext({
       mapTitle: map.title,
       mapFolder: this.plugin.repo.topicRoot(this.path),
@@ -19528,6 +20076,7 @@ export class VisualAgentMapView extends ItemView {
     let reason = t("ui.map_chat_skip_unavailable");
     // True while `reason` is one chatExpand already told by a Notice.
     let noticed = false;
+    const web: ResearchWebTally = { searches: 0 };
     for (const id of targets) {
       if (signal.aborted) break;
       const target = this.map?.nodes.find(item => item.id === id);
@@ -19564,9 +20113,18 @@ export class VisualAgentMapView extends ItemView {
           reason = run.failure;
           noticed = false;
         }
+        tallyResearch(web, run.result);
       } else if (action.action === "expand") {
-        const outcome = await this.chatExpand(target, action.direction, signal);
-        if (outcome.status === "succeeded") done++;
+        // The reply came from the content model; the expansion is its own call on the tree model, which asks for its usage notice.
+        const expanded: { outcome?: ChatExpandOutcome } = {};
+        await this.plugin.confirmAiUsage(this.treeModelIdFor(note), async () => {
+          expanded.outcome = await this.chatExpand(target, action.direction, signal);
+        });
+        const { outcome } = expanded;
+        if (!outcome) {
+          reason = t("ui.map_chat_skip_unavailable");
+          noticed = false;
+        } else if (outcome.status === "succeeded") done++;
         else if (outcome.status === "failed") {
           reason = outcome.reason;
           noticed = true;
@@ -19599,7 +20157,10 @@ export class VisualAgentMapView extends ItemView {
         if (written) done++;
       }
     }
-    return done ? { status: "done" } : { status: "failed", reason, ...(noticed ? { noticed } : {}) };
+    const lines = researchWebLines(web).map(line => line.text);
+    return done
+      ? { status: "done", ...(lines.length ? { web: lines } : {}) }
+      : { status: "failed", reason, ...(noticed ? { noticed } : {}) };
   }
   private topicChatOpenFor(entry: TopicChatEntry): boolean {
     return this.topicChatOpen?.entry === entry;
@@ -19624,7 +20185,7 @@ export class VisualAgentMapView extends ItemView {
       notice: t => {
         new Notice(t);
       },
-      addDiagrams: () => this.plugin.settings.addDiagramsAfterResearch,
+      researchBasis: () => this.researchCallBasis(),
       window: e => (this.topicChatOpen?.entry === e ? this.topicChatOpen.win : null),
       notify: e => this.notifyTopicChat(e),
       writeLine: (e, l) => this.writeTopicChatLine(e, l),
@@ -21573,6 +22134,31 @@ export class VisualAgentMapView extends ItemView {
       existingNoteLanguage(note)
     );
   }
+  /** What decides the AI calls of a researched card as the settings are now (`once`: this request's own words for pictures win). */
+  private researchCallBasis(
+    once: Partial<Pick<TaskOptions, "visualMode">> = {},
+    ids?: Iterable<string>
+  ): ResearchCallBasis {
+    const { researchDepth, addDiagramsAfterResearch } = this.plugin.settings;
+    return {
+      depth: researchDepth,
+      diagrams: addDiagramsAfterResearch,
+      images: (once.visualMode ?? this.modeOptions().visualMode) === "on",
+      countRepair: this.stylesMayRepairCounts(ids)
+    };
+  }
+  /** The worst note style of a run: any card's (`ids`, else every card of the map) or the default style of a new card has section counts. */
+  private stylesMayRepairCounts(ids?: Iterable<string>): boolean {
+    const language = this.plugin.settings.language;
+    const notes = ids ? [...ids].flatMap(id => this.notes.get(id) ?? []) : [...this.notes.values()];
+    try {
+      if (styleMayRepairCounts(this.noteStyles.runStyle({ kind: "topic", outputLanguage: language }))) return true;
+      return notes.some(note => styleMayRepairCounts(this.topicStyle(note, undefined, language)));
+    } catch {
+      // A style that cannot be read stops that run on its own message; no estimate is made from it.
+      return false;
+    }
+  }
   /** What every research entry sends: the find-images, find-videos and research-depth settings (the only place they are read). */
   private modeOptions(): AiModeOptions {
     const { mapChatFindImages, findVideos, researchDepth } = this.plugin.settings;
@@ -21590,15 +22176,19 @@ export class VisualAgentMapView extends ItemView {
     book?: { pipeline: NonNullable<ResearchStart["pipeline"]>; request: Partial<TaskContext>; template?: string },
     /** The research plan's text for this card and the figure names it owns (a planned batch only). */
     plan?: { brief: string; figureNames: readonly string[]; userText?: string }
-  ): Promise<void> {
+  ): Promise<"written" | undefined> {
     const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
     const outputLanguage = choices.outputLanguage ?? this.batchCardLanguage(languageSource, note);
     const runStyle = await this.detailTemplateFor(child, choices.noteStyle, gate, outputLanguage, book?.template);
     let started = false;
     let failure: string | undefined;
+    let written = false;
     const handle = await this.runAgent(
       child,
-      onResult,
+      result => {
+        written = true;
+        onResult?.(result);
+      },
       message => {
         failure = message;
       },
@@ -21646,6 +22236,8 @@ export class VisualAgentMapView extends ItemView {
     if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
     await handle.finished;
     if (failure && !batchSignal.aborted) throw new Error(failure);
+    // A card whose note was written counts as done even when Stop came during its proofread.
+    return written ? "written" : undefined;
   }
   private bookPipelineSeen: { map: unknown; usable: boolean; phase?: PipelinePhase } | null = null;
   /** True when this map carries a usable `bookPipeline` (memoized per map object: the cards ask once each). */
@@ -22755,6 +23347,7 @@ export class VisualAgentMapView extends ItemView {
     let summaryOnly = 0;
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
+      const reportProposals = this.treeProposalsReporter();
       // The leaf batches' web tally, added up: research all posts the one notice, so the web lines belong in it.
       const web: ResearchWebTally = { searches: 0 };
       let referenceGroups: ReferenceGroup[] = [];
@@ -22924,6 +23517,7 @@ export class VisualAgentMapView extends ItemView {
             ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
           ].join(" ")
         );
+      reportProposals();
       if (live()) {
         await this.hydrate();
         this.render();
@@ -22950,6 +23544,8 @@ export class VisualAgentMapView extends ItemView {
     const dialog = new MultiResearchModal(
       this.app,
       names,
+      // At most: every topic's worst case on the settings as they are now.
+      names.length * researchCardCalls(this.researchCallBasis({}, this.selection.state.multiSelected)),
       this.modelChoices(),
       request =>
         void (async () => {
@@ -23084,6 +23680,7 @@ export class VisualAgentMapView extends ItemView {
               await confirmEach(index + 1, run);
             });
       await confirmEach(0, async () => {
+        const reportProposals = this.treeProposalsReporter();
         if (this.plugin.expansionCoordinator.isRunning(key)) {
           new Notice(t("ui.multi_research_already_running"));
           return;
@@ -23259,6 +23856,7 @@ export class VisualAgentMapView extends ItemView {
                 return "skipped";
               }
               const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
+              let outcome: "written" | undefined;
               try {
                 const planned = session?.has(child.id) === true;
                 const choices = {
@@ -23291,8 +23889,9 @@ export class VisualAgentMapView extends ItemView {
                   });
                   if (integrated.outcome !== "written")
                     throw new Error(integrated.message || t("ui.research_plan_parent_not_written"));
+                  outcome = "written";
                 } else
-                  await this.researchChild(
+                  outcome = await this.researchChild(
                     child,
                     batchSignal,
                     accepted,
@@ -23301,6 +23900,8 @@ export class VisualAgentMapView extends ItemView {
                     result => {
                       // Only reached once the note is written: a failed card reports nothing and its dependants see the gap.
                       if (planned) session!.report(child.id, result.figures);
+                      if (result.proof) (web.proof ??= []).push(result.proof);
+                      if (result.image) (web.image ??= []).push(result.image);
                       if (choices.researchMode !== "research" || result.retrievals === undefined) return;
                       web.searches += result.retrievals;
                     },
@@ -23323,13 +23924,13 @@ export class VisualAgentMapView extends ItemView {
                 });
                 throw error;
               }
-              session?.settle(child.id, batchSignal.aborted ? "stopped" : "written");
+              session?.settle(child.id, batchSignal.aborted && !outcome ? "stopped" : "written");
               come({
                 id: child.id,
                 title: note.title,
-                status: batchSignal.aborted ? "stopped" : "succeeded"
+                status: batchSignal.aborted && !outcome ? "stopped" : "succeeded"
               });
-              return undefined;
+              return outcome;
             },
             () => {
               const state = this.plugin.expansionBatches.get(key);
@@ -23352,6 +23953,7 @@ export class VisualAgentMapView extends ItemView {
                       ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
                     ].join(" ")
                   );
+                if (!batchKey) reportProposals();
                 onSettled?.(web);
                 const stopped = state.status === "stopped";
                 for (const node of nodes) {
@@ -24157,7 +24759,8 @@ export class VisualAgentMapView extends ItemView {
             ...(outlineText ? { subtreeOutline: outlineText } : {}),
             ...(this.planBriefs.get(node.path) ? { planBrief: this.planBriefs.get(node.path) } : {}),
             ...(this.planUserTexts.get(node.path) ? { planUserText: this.planUserTexts.get(node.path) } : {}),
-            addCharts: true
+            addCharts: true,
+            notePreview: true
           },
           note
         );
@@ -25040,7 +25643,8 @@ export class VisualAgentMapView extends ItemView {
           visualMode: runOptions.visualMode ?? "auto",
           detailTemplate: integrationStyle.template,
           ...integrationStyle.contextFields,
-          addCharts: true
+          addCharts: true,
+          notePreview: true
         };
         return draftContext;
       },
@@ -25274,6 +25878,7 @@ export class VisualAgentMapView extends ItemView {
         complete: {
           patch: {
             summary: result.summary,
+            ...(result.preview ? { autoPreview: result.preview } : {}),
             detail: dedupeImageEmbeds(
               canonicalDetail(guardInlineHtmlLinks(result.detail), noteLanguageOf(language), detailTemplate)
             ),
@@ -26321,13 +26926,13 @@ export class VisualAgentMapView extends ItemView {
       stop: () => this.stopMapChat(),
       steer: () => this.steerMapChat(),
       modelChoices: () => this.chatModelChoices(),
-      model: () => this.plugin.settings.cliModel,
+      model: () => this.plugin.settings.treeModel,
       setModel: model => {
-        void this.plugin.setCurrentModel(model);
+        void this.plugin.setTreeModel(model);
       },
       watchModels: changed => {
         const stopDiscovery = this.plugin.subscribeModelDiscovery(changed);
-        const stopCurrent = this.plugin.subscribeCurrentModel(changed);
+        const stopCurrent = this.plugin.subscribeTreeModel(changed);
         void this.plugin.refreshModelDiscovery("codex");
         void this.plugin.refreshModelDiscovery("claude");
         return () => {
@@ -26342,7 +26947,7 @@ export class VisualAgentMapView extends ItemView {
       rerunBatch: message => {
         void this.rerunChatBatch(message).catch(error => errorNotice(error));
       },
-      modelName: id => this.plugin.modelLabel(id),
+      modelName: id => this.plugin.modelLabel(id || this.plugin.treeModelChoice().model),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
       resolveLink: link => {
         const file = this.app.metadataCache.getFirstLinkpathDest(link, this.sourceMarkdownFile()?.path ?? "");
@@ -26398,10 +27003,13 @@ export class VisualAgentMapView extends ItemView {
       locateTopic: id => this.locateChatTopic(id)
     };
   }
-  /** The chat's model list: the settings page's list, plus the current model when it has gone from that list. */
+  /** The map chat's model list (the tree setting): fast (automatic), the settings page's list, plus the chosen model when it has gone from that list. */
   private chatModelChoices(): { value: string; label: string; short?: string }[] {
-    const current = this.plugin.settings.cliModel;
-    const choices = this.plugin.availableModels().map(id => ({ value: id, label: this.plugin.modelLabel(id) }));
+    const current = this.plugin.settings.treeModel;
+    const choices = [
+      { value: "", label: t("ui.settings_tree_model_auto") },
+      ...this.plugin.availableModels().map(id => ({ value: id, label: this.plugin.modelLabel(id) }))
+    ];
     if (current && !choices.some(choice => choice.value === current))
       choices.push({
         value: current,
@@ -26527,7 +27135,7 @@ export class VisualAgentMapView extends ItemView {
    */
   chatImageNotice(): string | null {
     if (this.chatImage()?.kind !== "annotated") return null;
-    return this.plugin.aiCalls.capabilitiesFor(this.plugin.settings.cliModel).imageInput
+    return this.plugin.aiCalls.capabilitiesFor(this.plugin.treeModelChoice().model).imageInput
       ? null
       : t("ui.map_chat_image_unsupported");
   }
@@ -26656,8 +27264,11 @@ export class VisualAgentMapView extends ItemView {
     message: string,
     chat: MapChatPanel,
     origin: MapChatOrigin,
-    signal: AbortSignal = new AbortController().signal
+    signal: AbortSignal = new AbortController().signal,
+    /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */
+    choice: ModelChoice = this.plugin.treeModelChoice()
   ): Promise<MapChatRequest> {
+    this.chatTurnChoice = choice;
     const continuation = origin.chain?.continuation;
     const map = this.map!;
     const settings = this.plugin.settings;
@@ -26791,10 +27402,10 @@ export class VisualAgentMapView extends ItemView {
     const picture = this.chatSelectedImage(origin.imageId);
     let imageDataUrl: string | undefined;
     if (picture?.selected.kind === "annotated") {
-      imageDataUrl = await this.readChatImage(picture.path, settings.cliModel, signal);
+      imageDataUrl = await this.readChatImage(picture.path, choice.model, signal);
       picture.selected.imageAttached = true;
     }
-    const mapSources = await this.chatMapSources(signal);
+    const mapSources = await this.chatMapSources(signal, choice);
     // The chat's own language, worked out once: the past-card ranking and the request below use the same value.
     const chatLanguage = outputLanguageForMap(map, settings.language, ...mapChatLanguageSources(message));
     const otherMapCards = await this.takeOtherMapCards(
@@ -26865,8 +27476,7 @@ export class VisualAgentMapView extends ItemView {
       ...(imageDataUrl ? { imageDataUrl } : {}),
       language: settings.language,
       contentLanguage: chatLanguage,
-      model: settings.cliModel,
-      reasoning: normalizeReasoningLevel(settings.cliReasoning)
+      ...choice
     };
   }
   /** The text of a failed turn; `wrapped` when it already says that the chat failed (so a reader is not told twice). */
@@ -26920,7 +27530,7 @@ export class VisualAgentMapView extends ItemView {
       selectionIds: () => this.chatSelectionIds(),
       imageExists: id => !!findAnnotatedImage(this.map?.canvasItems ?? [], id),
       autoApply: () => this.chatAutoApply,
-      diagrams: () => this.plugin.settings.addDiagramsAfterResearch,
+      researchBasis: () => this.researchCallBasis(),
       lastRecord: () => this.chatLastRecord,
       stopResearch: key => this.plugin.expansionCoordinator.stop(key),
       flushSteers: send => this.flushSteers(send),
@@ -26996,8 +27606,10 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.notesLoading(),
       selectionIds: () => this.chatSelectionIds(),
       imageId: () => this.chatImageId,
-      buildRequest: async (message, origin, signal) => ({
-        ...(await this.buildChatRequest(message, this.chat!, origin, signal)),
+      modelChoice: () => this.plugin.treeModelChoice(),
+      usageNoticePending: model => this.plugin.usageNoticePending?.(model) ?? false,
+      buildRequest: async (message, origin, signal, choice) => ({
+        ...(await this.buildChatRequest(message, this.chat!, origin, signal, choice)),
         ...this.usageMapField()
       }),
       confirmAiUsage: (model, run, hooks) => this.plugin.confirmAiUsage(model, run, hooks),
@@ -27013,7 +27625,7 @@ export class VisualAgentMapView extends ItemView {
       researchSent: () => this.chatResearchSent,
       autoApply: () => this.chatAutoApply,
       planOptions: (run, request) => ({
-        diagrams: this.plugin.settings.addDiagramsAfterResearch,
+        ...this.researchCallBasis(),
         imageMode: this.chatImageMode(),
         imageAttached: !!request.imageDataUrl,
         chain: planChainOf(run.state),
@@ -27919,6 +28531,8 @@ export class VisualAgentMapView extends ItemView {
     const lost = (): ChatOutcome =>
       skipped(!this.closed && !alive() ? "ui.map_chat_skip_stopped" : "ui.map_chat_skip_map_changed");
     const lines: MapChatLine[] = [];
+    /** The research count lines the topic chat's actions ran (they follow the action lines). */
+    const webLines: MapChatLine[] = [];
     const later: number[] = [];
     /** Positions of the actions that get no result line (`read_md_file`). */
     const hidden = new Set<number>();
@@ -28457,6 +29071,8 @@ export class VisualAgentMapView extends ItemView {
         }
       }
       lines[index] = this.chatTargetLine(this.chatLine(label, outcome), action, run, run.created.length);
+      if (outcome.status === "done" && outcome.web)
+        webLines.push(...outcome.web.map(text => ({ status: "done" as const, text, tally: true })));
     }
     // What each new card was built from, judged from what this round was shown (never asked of the model).
     if (options.context) {
@@ -28469,6 +29085,7 @@ export class VisualAgentMapView extends ItemView {
     }
     // One line per action (a continuation reads them by position); the chat window says the picture searches of the reply once.
     const all = [...lines].filter((_, index) => !hidden.has(index));
+    all.push(...webLines);
     // A book code is said in words (once each); the others stay a count.
     const bookWhy = {
       book_busy: "ui.map_chat_rejected_book_busy",
@@ -29388,7 +30005,7 @@ export class VisualAgentMapView extends ItemView {
         for (const { parent, note } of infos) {
           const done = new Promise<ChatExpandOutcome>(resolve => {
             Promise.resolve(
-              this.plugin.confirmAiUsage(note.model, async () => {
+              this.plugin.confirmAiUsage(this.treeModelIdFor(note), async () => {
                 if (work?.controller.signal.aborted) {
                   resolve({ status: "stopped" });
                   return;
@@ -31959,17 +32576,21 @@ export class VisualAgentMapView extends ItemView {
     return result;
   }
   /**
-   * The model and reasoning a run really uses: a run-once choice first (never written to the topic), otherwise the
-   * topic's own resolution that `readNote` already did.
+   * The model and reasoning a tree entry really uses: a run-once choice first (never written to the topic), then the
+   * topic's own model, otherwise the tree model.
    */
   private async modelFor(
-    note: Pick<Note, "model" | "reasoning">,
+    note: Pick<Note, "modelOverride">,
     path: string,
     runOnce?: RunOnceModel
-  ): Promise<{ model: string; reasoning?: ReasoningLevel }> {
-    if (!runOnce?.model.trim()) return { model: note.model, reasoning: note.reasoning };
-    const { model, reasoning } = await this.plugin.repo.resolveTopicModel(path, this.map ?? undefined, runOnce);
-    return { model, reasoning };
+  ): Promise<{ model: string; reasoning: ReasoningLevel }> {
+    const tree = this.plugin.treeModelChoice();
+    if (!runOnce?.model.trim() && !note.modelOverride) return tree;
+    return this.plugin.repo.resolveTopicModel(path, this.map ?? undefined, runOnce, tree);
+  }
+  /** The model a tree entry (expansion) will run on for this card, for its usage notice: the card's own model, else the tree model. */
+  private treeModelIdFor(note: Pick<Note, "model" | "modelOverride">): string {
+    return note.modelOverride ? note.model : this.plugin.treeModelChoice().model;
   }
   /**
    * What the "only the new content" write-back needs from the vault: the whole text of the note file and a byte-exact backup
@@ -32008,6 +32629,9 @@ export class VisualAgentMapView extends ItemView {
     steer?: ResearchSteer,
     pipeline?: ResearchStart["pipeline"]
   ): Promise<AgentTaskHandle | null> {
+    // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
+    let shown: PlanNode[] = [];
+    const startMapId = this.map?.id;
     return this.plugin.topicRuns.start(node.path, "research", {
       ...this.writebackHooks(),
       ...(steer ? { steer } : {}),
@@ -32024,6 +32648,8 @@ export class VisualAgentMapView extends ItemView {
       resolveStyle: language => this.detailTemplateFor(node, undefined, undefined, language),
       ancestors: language => this.ancestorContext(node, language),
       ancestorPath: () => this.ancestorPathContext(node),
+      mapTree: instruction => buildCardTree((shown = this.subtreePlanNodes()), node.id, instruction),
+      onTreeProposals: (drafts, refs) => this.keepTreeProposals(drafts, refs, shown, startMapId),
       userTexts: () => this.userTextContext(node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {
@@ -32046,10 +32672,21 @@ export class VisualAgentMapView extends ItemView {
             "detailAiHash",
             "status",
             "lastError",
-            "researchMode"
+            "researchMode",
+            "titleSuggestion"
           ],
           t("ui.research_task")
         ),
+      onProofWritten: ({ before, after }) =>
+        this.recordNoteWrite(
+          node.path,
+          before,
+          after,
+          ["summary", "detail", "previewSection", "previewInitialized", "previewAutoHash"],
+          t("ui.proof_fix")
+        ),
+      onImageWritten: ({ before, after }) =>
+        this.recordNoteWrite(node.path, before, after, ["detail"], t("ui.research_image_undo")),
       queueCharts: job => this.queueCharts(job)
     });
   }

@@ -4,6 +4,8 @@ import type { ContentLanguage } from "../i18n";
 import type { ReferenceGroup } from "./reference-materials";
 import type { UpdateMode } from "./note-style-recipe";
 import type { AdmissionContext } from "../core/admission";
+import type { ResearchProofOutcome } from "../core/steps/research-proof/outcome";
+import type { ResearchImageOutcome } from "../core/steps/research-image/outcome";
 
 export type ReasoningLevel = "auto" | "low" | "medium" | "high";
 export type ResearchMode = "local" | "research";
@@ -28,6 +30,14 @@ export interface Suggestion {
   contribution: string;
   parentTitle?: string;
   thinkingOriginBaseline?: string;
+}
+/** One proposal to improve the map as the card research reply wrote it: refs are the tree's own (n1, n2…), unchecked. */
+export interface TreeProposalDraft {
+  kind: "merge" | "split" | "move" | "add";
+  ref: string;
+  toRef: string;
+  titles: string[];
+  reason: string;
 }
 export type AiTaskKind = "task" | "decompose" | "synthesize" | "merge";
 export type AiResponseContract = "argument-evidence";
@@ -121,11 +131,18 @@ export interface TaskContext {
    * unresearched list, built by the topic chat's integration. Read-only, not a reference group; empty or absent adds nothing. Counted in the 32k budget.
    */
   subtreeOutline?: string;
+  /**
+   * Card research only: the bounded map tree with this card marked (built by the map's card-tree module), read-only data. Empty or
+   * absent adds nothing: no tree text, no outline step. Counted in the 32k budget like `subtreeOutline`.
+   */
+  mapTree?: string;
   workingFindings?: string;
   sourceContext?: string;
   referenceGroups?: ReferenceGroup[];
   /** The documents in `sourceContext` are whole, above the usual budget (Claude, one card): the prompt says to read every one. */
   sourcesWhole?: true;
+  /** Set by AiTaskService: a web run with reference documents may search but not open pages, so a page URL cannot carry their text out. */
+  searchOnly?: true;
   /** "direct" (merge and synthesize): send the reference documents themselves when they fit one batch, instead of extracting findings first. */
   referenceDelivery?: "direct";
   /** Findings the caller already condensed from `referenceGroups` (AiTaskService.condenseReferences): used as they are, no extraction runs. The catalog still comes from `referenceGroups`. */
@@ -162,8 +179,19 @@ export interface TaskContext {
   toneText?: string;
   /** Trusted flag: after the note is written, run the chart step once. Never serialized into a prompt. */
   addCharts?: boolean;
+  /**
+   * Trusted opt-in (never serialized): the reply may carry an optional `preview`, the longer converged content for the card's
+   * preview. Set only by the research, child synthesis, multi-select synthesis and AI merge requests; a count repair, the
+   * argument-evidence contract and a decompose request never ask for it, whatever this says.
+   */
+  notePreview?: true;
   /** internal: this request is the single count repair. */
   countRepair?: boolean;
+  /**
+   * Trusted flag (never serialized): this research reply may carry a corrected claim-title (`titleSuggestion`). Set only for a plain
+   * research run; the count repair clears it.
+   */
+  titleCheck?: true;
   /** Selects a narrow trusted response schema (the argument-evidence contract). */
   responseContract?: AiResponseContract;
   /**
@@ -204,6 +232,10 @@ export interface AiResult {
   detail: string;
   suggestions: Suggestion[];
   visualReferences: VisualReference[];
+  /** Card research with the map tree only: the reply's proposals, as written (0-3, well-formed items only). */
+  treeProposals?: TreeProposalDraft[];
+  /** The reply's optional longer preview (only when the request asked for it and it is non-empty text); absent otherwise. */
+  preview?: string;
   /**
    * Web searches and page fetches the provider made for this answer. Set only on a standard research (Research mode);
    * 0 means it answered without the web. Absent on every other result.
@@ -217,6 +249,10 @@ export interface AiResult {
     openedUrls: string[];
     /** Queries the provider's search events show (recorded by the program, not self-reported). */ searchQueries: string[];
   };
+  /** Reader-facing task results: the web addresses this run opened, got from its search or was given (the proofread fetches only cited ones among them). */
+  sourceUrls?: string[];
+  /** Title-check runs only: a corrected claim-title with its reason, already cleaned; never an applied rename. Absent otherwise. */
+  titleSuggestion?: { title: string; reason: string };
   /** Argument-evidence contract only: the reply's per-need entries (ids already checked against the request). Absent otherwise. */
   argumentEvidence?: ArgumentEvidenceItem[];
   /** Plan-owned figures the reply reported (only names in the request's `planFigureNames`, single line, clipped). Absent when none were asked or reported. */
@@ -230,6 +266,10 @@ export interface AiResult {
   decidedTemplate?: DetailTemplate;
   /** "AI suggested" first research only: the AI's sections were not usable and the Standard sections stand in. */
   aiSectionsFallback?: true;
+  /** Card research only, set by the shared research run after the note was written: what the proofread came to. Absent for Quick, the book and every other run. */
+  proof?: ResearchProofOutcome;
+  /** What the one picture search of a researched card without a picture came to; absent when none was made or allowed. */
+  image?: ResearchImageOutcome;
 }
 export interface AiRunMetrics {
   provider: string;

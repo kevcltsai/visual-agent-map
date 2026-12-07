@@ -93,6 +93,8 @@ export interface MapChatLine {
   loud?: boolean;
   /** A failed line whose own Notice was already raised (an expansion that failed): the run end adds none. In memory only. */
   noticed?: boolean;
+  /** A research count line (proofread, picture search): the topic chat shows it with the answer, not only in the line list. */
+  tally?: boolean;
   /** The one card the line is about: the panel offers "Locate" while it is on the map. In memory only (the record drops it). */
   nodeId?: string;
 }
@@ -532,7 +534,7 @@ export interface MapChatHost {
   activeElement(): Element | null;
   /** Models the chat can use (the current model is one of them, or an "unavailable" entry). */
   modelChoices(): { value: string; label: string; short?: string }[];
-  /** The current model (shared with the settings page). */
+  /** The current model (shared with the settings page); "" is automatic, and `modelName("")` then names the model that really runs. */
   model(): string;
   /** The user picked a model: it becomes the current model everywhere. */
   setModel(model: string): void;
@@ -1606,12 +1608,18 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return this.host.now?.() ?? Date.now();
   }
   /**
-   * The turn moved on to a later stage (a model event, or its actions are being applied). A stage never goes back, an event
+   * The turn moved on to a later stage (a model event, or its actions are being applied). A stage never goes back (but the notice
+   * agreed before the build returns to "preparing"), an event
    * that arrives with no turn running changes nothing, and the new name is said once through the live region.
    */
   setStage(kind: MapChatStage): void {
     const current = this.stage;
-    if (!current || STAGE_ORDER[kind] <= STAGE_ORDER[current.kind]) return;
+    // The one way back: the usage notice was agreed before the request was built, so the build follows it.
+    if (
+      !current ||
+      (STAGE_ORDER[kind] <= STAGE_ORDER[current.kind] && !(current.kind === "consent" && kind === "preparing"))
+    )
+      return;
     // A later stage is a model event (or the actions): the slow notice has nothing left to say.
     this.slow = null;
     // The seconds of waiting and writing run together from the question; applying counts its own, and so does the model's work
@@ -1648,11 +1656,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private replyModelLabel(): string {
     if (this.host.planReview?.()) return t("ui.book_chief_editor");
     const id = this.host.model();
-    if (!id) return "";
+    if (!id && !this.host.modelName) return "";
     return (this.host.modelName?.(id) ?? this.currentModelLabel()).trim();
   }
   private currentModelLabel(): string {
     const model = this.host.model();
+    // An empty pick is automatic: name the model that really runs.
+    if (!model && this.host.modelName) return this.host.modelName(model);
     return this.host.modelChoices().find(choice => choice.value === model)?.label ?? model;
   }
   /** The stage name, with the model that does the work after it; applying a plan is local work and names none. */

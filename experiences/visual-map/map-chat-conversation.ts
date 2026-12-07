@@ -16,6 +16,7 @@ import {
   estimateChatCalls,
   planFor,
   researchTargetsOf,
+  applyUserImagesOff,
   keepPastedVideoUrls,
   resolveSelectionTargets,
   type MapChatPlan,
@@ -24,6 +25,7 @@ import {
 import type { RecordTurnStatus } from "../../core/map-chat-records";
 import type { MapChatRequest, MapChatResult, MapChatService } from "../../core/map-chat-service";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
+import type { ModelChoice } from "../../ai/model-resolution";
 import { t } from "../../i18n";
 import type { MapDocument } from "../../map-model";
 import type {
@@ -157,7 +159,16 @@ export interface MapChatConversationPorts {
     anchor: { path: string; id: string | undefined },
     options: ChatPlanApplyOptions
   ): Promise<MapChatLine[]>;
-  buildRequest(message: string, origin: MapChatOrigin, signal: AbortSignal): Promise<MapChatRequest>;
+  /** The model (and reasoning) of this turn's AI calls, resolved once: building the request and sending it use this one. */
+  modelChoice(): ModelChoice;
+  /** True while running AI with this model would first ask for its usage notice. */
+  usageNoticePending(model: string): boolean;
+  buildRequest(
+    message: string,
+    origin: MapChatOrigin,
+    signal: AbortSignal,
+    choice: ModelChoice
+  ): Promise<MapChatRequest>;
   confirmAiUsage(model: string, run: () => Promise<void>, hooks: { noticeOpening?: () => void }): Promise<boolean>;
   beginRecord(turn: MapChatTurnHandle, request: MapChatRequest, origin: MapChatOrigin): MapChatTurnRecord | null;
   endRecord(status: RecordTurnStatus, fields?: TurnEndFields): void;
@@ -750,9 +761,34 @@ export class MapChatConversation {
     };
     this.steer = steerState;
     const notSent = (): string => t(again ? "ui.map_chat_not_sent_kept" : "ui.map_chat_not_sent_draft");
+    // Building the request can call the AI (source condensing, past-card ranking): it starts only once this model's usage notice is
+    // accepted. A notice already accepted opens nothing here, and the question below then asks nothing.
+    const choice = this.ports.modelChoice();
+    if (this.ports.usageNoticePending(choice.model)) {
+      let ready = false;
+      try {
+        ready = await this.ports.confirmAiUsage(choice.model, async () => {}, {
+          noticeOpening: () => {
+            if (preparingCurrent()) chat.setStage("consent");
+          }
+        });
+      } catch (error) {
+        abandon(this.ports.closed() ? undefined : errorMessage(error), "failed");
+        return;
+      }
+      if (!preparingCurrent()) {
+        abandon();
+        return;
+      }
+      if (!ready) {
+        abandon(notSent(), "not_ready");
+        return;
+      }
+      chat.setStage("preparing");
+    }
     let request: MapChatRequest;
     try {
-      request = await this.ports.buildRequest(message, origin, preparing.signal);
+      request = await this.ports.buildRequest(message, origin, preparing.signal, choice);
     } catch (error) {
       abandon(this.ports.closed() ? undefined : errorMessage(error), "failed");
       return;
@@ -874,21 +910,30 @@ export class MapChatConversation {
                 .filter(item => item.role === "user" && !item.auto)
                 .flatMap(item => [item.text, ...(item.steers ?? []).map(steer => steer.text)])
             ].join("\n");
+            // The research notes this request carried are "sent before" for the next round (they go last when the budget is short).
+            // Only a reply that came back counts: a request that failed read nothing, so a retry still owes them.
+            for (const id of request.context.research?.sent ?? []) this.ports.researchSent().add(id);
+            // Follow-ups still being handed over settle first; later ones wait for the next message. The ones that went in are
+            // part of the message the plan and the actions are applied for, so this comes before the actions are prepared.
+            await steerState.steers.close();
+            if (!alive()) return;
+            const fullMessage = [request.message, ...chat.takeSteerTexts()].join("\n\n");
+            // The user's "no pictures this time" (this request's own words: the message and its follow-ups, never an automatic
+            // round's question) wins over the reply's fields; the plan gate, the call estimate and the run below all read the result.
+            // A reply that limited it to some cards only is kept as it is, and so is every later round of this request.
+            const images = applyUserImagesOff(
+              resolveSelectionTargets(outcome.actions),
+              fullMessage,
+              run.imagesFollowModel === true
+            );
+            if (images.mixed) run.imagesFollowModel = true;
             const result =
               outcome.droppedOnRetry && !outcome.actions.length
                 ? { ...outcome, reply: t("ui.map_chat_reply_format_rejected") }
                 : {
                     ...outcome,
-                    actions: keepPastedVideoUrls(resolveSelectionTargets(outcome.actions), userWords)
+                    actions: keepPastedVideoUrls(images.actions, userWords)
                   };
-            // The research notes this request carried are "sent before" for the next round (they go last when the budget is short).
-            // Only a reply that came back counts: a request that failed read nothing, so a retry still owes them.
-            for (const id of request.context.research?.sent ?? []) this.ports.researchSent().add(id);
-            // Follow-ups still being handed over settle first; later ones wait for the next message. The ones that went in are
-            // part of the message the plan and the actions are applied for.
-            await steerState.steers.close();
-            if (!alive()) return;
-            const fullMessage = [request.message, ...chat.takeSteerTexts()].join("\n\n");
             // The follow-ups that went into this round are part of the message every later round asks.
             run.message = fullMessage;
             run.replyRemaining = result.remaining;

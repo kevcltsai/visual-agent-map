@@ -92,6 +92,13 @@ test('rawFileUrl accepts only GitHub file addresses over https', () => {
   ]) assert.equal(ft.rawFileUrl(url), undefined, url);
 });
 
+test('full-text request in a search-only run (private documents): an address the model opened is never requested', async () => {
+  const { svc, fetched } = service([opened(BLOB)], reply(), async () => textFile(SKILL));
+  const result = await svc.askModel(context({ searchOnly: true }), 'claude:sonnet', 'low');
+  assert.deepEqual(fetched, []);
+  assert.doesNotMatch(result.detail, /#### 全文：SKILL\.md/);
+});
+
 test('full-text request: the raw file the provider opened is written word for word, labelled, inside the original-text section', async () => {
   const { svc, rt, fetched } = service([opened(BLOB)], reply(), async () => textFile(SKILL + '\r\n'));
   const result = await svc.askModel(context(), 'claude:sonnet', 'low');

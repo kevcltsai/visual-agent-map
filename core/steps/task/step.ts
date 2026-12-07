@@ -16,6 +16,8 @@ export interface TaskStepInput {
   argumentEvidenceNeedIds?: readonly string[];
   /** Research editor: the figure names the reply may report; every other name in `figures` is dropped. Absent for every other request. */
   planFigureNames?: readonly string[];
+  /** Card research with the map tree: the reply may carry `treeProposals`. */
+  treeProposals?: boolean;
   /** Selects provider-specific output instructions; Codex prompts stay as they were. Absent: Codex. */
   provider?: AiProviderId;
 }
@@ -40,6 +42,13 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
     schema,
     render: ({ context, language, provider }) => taskPrompt(context, language, provider),
     parse: (raw, input) =>
-      parseAiResult(raw, input.providerLabel, input.language, input.argumentEvidenceNeedIds, input.planFigureNames)
+      parseAiResult(
+        raw,
+        input.providerLabel,
+        input.language,
+        input.argumentEvidenceNeedIds,
+        input.treeProposals,
+        input.planFigureNames
+      )
   };
 }

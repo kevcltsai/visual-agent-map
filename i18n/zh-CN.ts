@@ -3799,6 +3799,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_reason_images_under_0_1": "图片不足：放了 {0} 张，设置至少 {1} 张",
   "ui.book_reason_caption_latin": "图说的中文里夹着英文字，请检查用字",
   "ui.book_reason_images_limited": "Commons 暂时限制请求，图位未补齐",
+  "ui.book_reason_images_order": "图片的先后与为这一章排好的顺序不同",
   "ui.book_reason_images_off_0": "第 {0} 张图和前后文对不上",
   "ui.book_reason_cover_off": "封面图可能对不上这一章，请看一下",
   "ui.book_length_unit_chars": "字",

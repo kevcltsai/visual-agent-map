@@ -1430,6 +1430,7 @@ export function pictureSentences(pictures: ReturnType<typeof splitPictureIssue>)
   return [
     ...(pictures.shortfall ? [shortfallText(pictures.shortfall)] : []),
     ...(pictures.limited ? [t("ui.book_reason_images_limited")] : []),
+    ...(pictures.order ? [t("ui.book_reason_images_order")] : []),
     ...(pictures.off?.length
       ? [t("ui.book_reason_images_off_0", pictures.off.map(String).join(t("ui.argument_list_sep")))]
       : []),

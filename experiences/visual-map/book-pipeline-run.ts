@@ -345,6 +345,8 @@ import {
   pictureMismatchToken,
   splitPictureIssue,
   PICTURE_LIMITED_TOKEN,
+  PICTURE_ORDER_TOKEN,
+  placedOrderWrong,
   stripImageLines,
   fillSlotMarkers,
   residualMarkerLines,
@@ -6763,6 +6765,25 @@ export class BookPipelineRuns {
     const path = await this.stillOnMap(drive, nodeId);
     if (!path) return { kind: "failed", reason: "card_removed" };
     let written = await this.ports.readCard(path);
+    // An atlas chapter's markers must stand in the arranged order: a wrong order is asked again (the reservation stays); on the last try it is kept and logged, and the proof shows the notice.
+    if (atlas && !atlas.plain) {
+      const lines = [...scanSlotMarkers(written.detail, atlas.slots).found].sort((a, b) => a[0] - b[0]).map(one => one[1]);
+      if (lines.some((at, i) => i > 0 && at < lines[i - 1])) {
+        const tries = attemptsOf(drive.store.state, nodeId).write;
+        this.ports.log(
+          formatPipelineLog({
+            event: "atlas_order",
+            runId: token.runId,
+            card: nodeId,
+            step: "write",
+            attempt: tries,
+            result: tries < MAX_STEP_ATTEMPTS ? "again" : "accepted",
+            ms: 0
+          })
+        );
+        if (tries < MAX_STEP_ATTEMPTS) return { kind: "failed", reason: "atlas_order" };
+      }
+    }
     // A rewrite that replaced the whole Detail drops the work records and the picture section: the card's earlier log lines, its latest proof record
     // (its lines are in `knownLines` by construction) and its `### 圖像` section come back; the next proof replaces the record.
     // The write-back's own log section (or an older Research notes section) is turned into the hidden callout first, the card's first write in the new form.
@@ -8396,6 +8417,9 @@ export class BookPipelineRuns {
           ? [pictureShortfallToken(imageCheck.diagrams, bookKindProfile("figures").fewestUsable)]
           : []),
       ...(limited ? [PICTURE_LIMITED_TOKEN] : []),
+      ...(this.leafKindOf(drive, nodeId) === "atlas" && placedOrderWrong(chapter, latestSlotsRecord(card.detail))
+        ? [PICTURE_ORDER_TOKEN]
+        : []),
       ...(offIndexes.length ? [pictureMismatchToken(offIndexes)] : []),
       // The cover is not a counted picture, but a cover the block itself says may not fit is a reason to look too.
       ...(coverIsOff(card.raw) ? [coverOffToken] : []),

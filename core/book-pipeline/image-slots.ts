@@ -1042,6 +1042,30 @@ export const pictureShortfallToken = (placed: number, minimum: number): string =
  * shortfall: the chapter is needs-review (run it again later), without a rewrite of its text.
  */
 export const PICTURE_LIMITED_TOKEN = "images:limited";
+/** The issue token of an atlas chapter whose pictures are not in the arranged order (the author kept the wrong order of its markers on its last try). */
+export const PICTURE_ORDER_TOKEN = "images:order";
+/**
+ * Whether the placed pictures stand in another order than their slot numbers (an atlas chapter's slots are numbered in the arranged order),
+ * by the first line each placed picture's address is on. A chapter with fewer than two placed pictures is never out of order.
+ */
+export function placedOrderWrong(body: string, record: SlotsRecord | undefined): boolean {
+  if (!record) return false;
+  const lines = body.split("\n");
+  const guarded = protectedLines(lines);
+  const lineOf = new Map<string, number>();
+  lines.forEach((line, at) => {
+    if (guarded[at]) return;
+    for (const m of line.matchAll(IMAGE_IN_LINE)) {
+      const hash = shortHash(m[1]);
+      if (!lineOf.has(hash)) lineOf.set(hash, at);
+    }
+  });
+  const positions = record.slots
+    .filter(item => item.state === "placed" && item.hash !== undefined)
+    .sort((a, b) => a.index - b.index)
+    .flatMap(item => (lineOf.has(item.hash as string) ? [lineOf.get(item.hash as string) as number] : []));
+  return positions.some((at, i) => i > 0 && at < positions[i - 1]);
+}
 /**
  * The issue token of the placed pictures the program's check found off their text (`images:off:2,3,8`). Every such picture is a
  * reason to look (Primary decision after the v5 run): the chapter is needs-review without a rewrite of its text.
@@ -1050,6 +1074,7 @@ export const pictureMismatchToken = (indexes: readonly number[]): string => `ima
 const SHORTFALL = /(?:^|\s)images:under:(\d+):(\d+)(?=\s|$)/;
 const CAPTION_LATIN = /(?:^|\s)captions:latin(?=\s|$)/;
 const LIMITED = /(?:^|\s)images:limited(?=\s|$)/;
+const ORDER = /(?:^|\s)images:order(?=\s|$)/;
 /** The needs-review token of a card whose cover may not fit it (`coverOffToken` in cover.ts, which imports this file, so the word is written here too; a test keeps them equal). */
 const COVER_OFF = /(?:^|\s)cover:off(?=\s|$)/;
 const OFF = /(?:^|\s)images:off:(\d+(?:,\d+)*)(?=\s|$)/;
@@ -1058,6 +1083,7 @@ export function splitPictureIssue(issue: string): {
   rest: string;
   shortfall?: { placed: number; minimum: number };
   limited?: true;
+  order?: true;
   off?: number[];
   captionLatin?: true;
   coverOff?: true;
@@ -1065,12 +1091,14 @@ export function splitPictureIssue(issue: string): {
   const m = SHORTFALL.exec(issue);
   const o = OFF.exec(issue);
   const limited = LIMITED.test(issue);
+  const order = ORDER.test(issue);
   const latin = CAPTION_LATIN.test(issue);
   const coverOff = COVER_OFF.test(issue);
-  if (!m && !o && !limited && !latin && !coverOff) return { rest: issue };
+  if (!m && !o && !limited && !order && !latin && !coverOff) return { rest: issue };
   const rest = issue
     .replace(SHORTFALL, "")
     .replace(LIMITED, "")
+    .replace(ORDER, "")
     .replace(OFF, "")
     .replace(CAPTION_LATIN, "")
     .replace(COVER_OFF, "")
@@ -1080,6 +1108,7 @@ export function splitPictureIssue(issue: string): {
     rest,
     ...(m ? { shortfall: { placed: Number(m[1]), minimum: Number(m[2]) } } : {}),
     ...(limited ? { limited: true as const } : {}),
+    ...(order ? { order: true as const } : {}),
     ...(o ? { off: o[1].split(",").map(Number) } : {}),
     ...(latin ? { captionLatin: true as const } : {}),
     ...(coverOff ? { coverOff: true as const } : {})

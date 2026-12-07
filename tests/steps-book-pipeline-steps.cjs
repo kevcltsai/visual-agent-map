@@ -1596,3 +1596,13 @@ test('T3 runProofread: a card of a chapter group sends the group scope to the pr
   await proofMod.runProofread(bare.proofCalls, proofRequest({ body: BODY, checklist: list, title: '感知' }), { signal: signal() });
   assert.ok(!bare.runs[0][0].includes('Repetition also covers'));
 });
+
+test('a run with a reading time: the author rules state the ceiling once, the owner range is not listed beside it; runs without one list the owner setting', () => {
+  const settings = loadWithAiCalls('core/book-pipeline/settings.ts');
+  const ceiling = settings.cardLengthSetting('每章 800–1200 字', false, undefined, { n: 900, unit: '字' });
+  const planned = settings.bookAuthorRequirements({ tone: 'warm', length: ceiling });
+  assert.ok(!/- length:/.test(planned), 'no length line beside the at-most rule');
+  assert.ok(/tone: warm/.test(planned) && /at most 900/.test(planned));
+  const own = settings.bookAuthorRequirements({ tone: 'warm', length: '每章 800–1200 字' });
+  assert.ok(/- length: 每章 800–1200 字/.test(own), 'without a reading time the owner setting is listed as before');
+});

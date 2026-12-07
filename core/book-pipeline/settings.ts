@@ -102,6 +102,8 @@ export function authorGroupRules(group: AuthorGroup, range?: LengthRange): strin
   ].join("\n");
 }
 
+/** What {@link cardLengthSetting} returns for a card with a ceiling from the length plan. */
+const CEILING_SETTING = /^(?:不超過 \d+ 字|at most \d+ words)$/;
 /** The author's extra requirements: the fixed chapter rules, then the effective whole-book settings (when the owner set any). */
 export function bookAuthorRequirements(
   settings: BookSettings,
@@ -111,7 +113,12 @@ export function bookAuthorRequirements(
   /** The card's chapter group (a chapter with sections whose plans have scope lines); absent = no extra block. */
   group?: AuthorGroup
 ): string {
-  const lines = BOOK_SETTING_FIELDS.filter(field => settings[field]).map(field => `- ${field}: ${settings[field]}`);
+  // A run with a reading time holds the chapter to its ceiling (`cardLengthSetting`): that ceiling is the "at most" rule below, so it is not
+  // listed a second time among the settings (a run without a reading time lists the owner's own setting as before).
+  const ceilingOnly = CEILING_SETTING.test(settings.length ?? "");
+  const lines = BOOK_SETTING_FIELDS.filter(field => settings[field] && !(ceilingOnly && field === "length")).map(
+    field => `- ${field}: ${settings[field]}`
+  );
   const range = lengthRange(settings.length);
   const lengthRule = range ? `${bookLengthRule(range)}\n\n` : "";
   const book = chapters.length

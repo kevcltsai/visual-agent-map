@@ -8278,3 +8278,22 @@ test('ZZ11b M7 an owner-typed token limit is never changed by putting cards back
   assert.equal(s1.budget.tokenLimit, 12_345_678);
   assert.ok(s1.budget.limit > 3, 'the call cap is raised');
 });
+
+// ---- Lows: a card taken out after planning loses the run's fields, and starts fresh when put back -----------------------------------
+test('ZZ12 a card the editor takes out after planning loses its stage, issue and seam, keeps its text and title; put back, it starts fresh', async () => {
+  const { r } = await lengthRig([null, 0, 0, 0], 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const out = r.nodes[2]; const before = await r.repo.readNote(out.path);
+  await r.repo.updateNoteGuarded(out.path, { detail: `${before.detail}\nOwnerWords` }, {});
+  await r.repo.writePipelineFields(out.path, { pipelineStage: 'checked', pipelineIssue: 'length unmet: STALE', pipelineSeam: 'STALESEAM' });
+  assert.equal(stageOf(r.raw(2)), 'checked');
+  const res = await chatEdit(r, [{ id: 'c1', kind: 'remove', card: out.id, reason: 'x' }]);
+  assert.ok(res, 'the edit is accepted');
+  const gone = await r.repo.readNote(out.path);
+  assert.equal(stageOf(r.raw(2)), undefined); assert.ok(!/STALE/.test(r.raw(2)), 'issue and seam are gone');
+  assert.equal(gone.title, before.title); assert.ok(gone.detail.includes('OwnerWords'), 'the text is kept');
+  assert.ok((await r.state()).leftOut[out.id], 'it is left out');
+  await undoOne(r, 'c1');
+  assert.ok(!/STALE/.test(r.raw(2)), 'put back, it starts fresh');
+  assert.notEqual(stageOf(r.raw(2)), 'checked');
+});

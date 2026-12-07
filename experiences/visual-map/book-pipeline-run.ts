@@ -5747,6 +5747,7 @@ export class BookPipelineRuns {
         outcome = (await this.ports.editBookStructure?.(drive.mapPath, work)) ?? outcome;
       });
       if (!outcome.ok) return outcome;
+      const leftBefore = new Set(Object.keys(drive.store.state.leftOut ?? {}));
       await drive.store.commit(state => ({ state: next(state), accepted: true }));
       const map = await this.ports.readMap(drive.mapPath);
       drive.cards.clear();
@@ -5761,6 +5762,17 @@ export class BookPipelineRuns {
       );
       drive.members = new Set(map.nodes.map(node => node.id));
       const notes = Object.entries(parked).map(([id, path]) => ({ id, path }));
+      // A card left out by this write is no longer part of the run: its stage, issue and seam fields and its boxes go (its text, title and the
+      // owner's fields stay); put back, it starts fresh and is planned again.
+      for (const id of Object.keys(drive.store.state.leftOut ?? {})) {
+        if (leftBefore.has(id)) continue;
+        const path = map.nodes.find(node => node.id === id)?.path;
+        if (!path) continue;
+        notes.push({ id, path });
+        await this.ports
+          .writePipelineFields(path, { pipelineStage: null, pipelineIssue: null, pipelineSeam: null })
+          .catch(() => undefined);
+      }
       if (notes.length && this.ports.callouts?.clearNotes)
         await this.ports.callouts.clearNotes(drive.mapPath, drive.store.state.runId, notes).catch(() => false);
       return outcome;
